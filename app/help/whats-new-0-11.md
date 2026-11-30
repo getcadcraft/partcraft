@@ -2,7 +2,7 @@
 title: What's new in 0.11 (earlier)
 summary: Manufacture gets 3D roughing and rest machining, 3+2 and 5-axis toolpaths, 4th-axis rotary finishing, turning on a lathe, probing for the work offset and posts with rotary, lathe and probing codes, plus a BimCraft element round trip.
 section: start
-order: 6
+order: 7
 keywords: whats new 0.11, earlier release, whats new, what's new, 0.11, release notes, changelog, changes, version, new features, manufacture, cam, 3d rough, roughing, rest machining, 3+2, tilted, 4-axis, 5-axis, rotary, turning, lathe, face, groove, part off, thread, drill on center, probing, probe, work offset, post processor, post format, bimcraft element, part links, print stage, 3d print, assembly, 50 mb, assistant, cursor, dock, interface style, icons, theme
 ---
 

@@ -2,7 +2,7 @@
 title: What's new in 0.10 (earlier)
 summary: Big parts open without freezing the window, an assembly over the part limit says how many parts it places, and fixes for DXF units, the Design toolbar and Library items.
 section: start
-order: 7
+order: 8
 keywords: whats new 0.10, earlier release, whats new, what's new, 0.10, release notes, changelog, changes, version, new features, big parts, freeze, holes, plate, large assembly, part limit, 50000 parts, instance list, dxf, inches, units, design toolbar, enter, library, ifc class, pro layouts, trackpad, swipe, tour
 ---
 
