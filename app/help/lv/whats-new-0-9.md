@@ -2,7 +2,7 @@
 title: Kas jauns 0.9 versijā (iepriekšējā)
 summary: PartCraft 0.9 pievieno noapaļojumus starp virsmām un biezuma piešķiršanu cietiem ķermeņiem, tūkstošiem detaļu montāžas, Dokumentu glabātavu ar pārskatījumiem, Solid FEM spriegumu papildinājumu, desmit loka metodes, Lielbritānijas tērauda izmērus, drukas posmu un sveķu drukāšanas papildinājumus.
 keywords: kas jauns 0.9, iepriekšēja versija, kas jauns, izlaiduma piezīmes, izmaiņu žurnāls, 0.9, noapaļojums starp virsmām, noapaļojuma ripojošā lode, noapaļot vairākas malas, sabiezināt, cietais ķermenis no virsmām, STEP čaula, IGES cietais ķermenis, skenējuma noapaļojumi, liela montāža, vienkāršotais attēlojums, 20000 detaļas, dokumenti, glabātava, izņemšana, pārskatījums, izlaidums, Rhino saite, Grasshopper, 3dm, kursori, rūpnīcas cehs, darba rinda, Solid FEM, galīgo elementu metode, fon Mizess, dabiskā frekvence, loka metodes, 3 punktu loks, Lielbritānijas tērauda profili, zilā grāmata, drukas posms, sveķi, goo, ctb, galds, izlīdzināt, kas pirmais salūst, slodzes koeficients, nelineārs, plūšana, plastiskā deformācija, kontakts, CalculiX, kustības pētījums, atstarpe, virsmas, NURBS, izlīdzināt, čaula, zebra, inženieris, ģenerators, ģenerēta korpuss, skice no fotogrāfijas, mērogs drukāšanai, sadalīt drukāšanai, saraušanās, izvietotas loksnes, G-kods, rasējums, izmērīt caurumus, MI palīgs, mcp, valodas, rīkjoslas rindas
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Šeit ir izmaiņas PartCraft 0.9 salīdzinājumā ar 0.8.1. Brīvas formas virsmas tagad aizveras līdz cietiem ķermeņiem, tūkstošiem detaļu sastāvi paliek lietojami, Dokumentu glabātava uztur pārskatījumus, un Solid FEM papildinājums pārbauda spriegumu detaļā. Katrs vienums norāda, kur to atrast.

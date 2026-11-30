@@ -2,7 +2,7 @@
 title: 0.9 တွင် အသစ်ရှိသည်များ (ယခင်)
 summary: PartCraft 0.9 တွင် မျက်နှာများကြား fillet နှင့် solids အဖြစ် ထူခြင်း၊ ပစ္စည်းထောင်ပေါင်းများစွာ၏ assemblies၊ revisions ပါသော Documents vault၊ Solid FEM stress add-on၊ arc နည်းလမ်း ဆယ်မျိုး၊ UK steel အရွယ်အစားများ၊ Print stage နှင့် resin printing add-ons ပါဝင်သည်။
 keywords: whats new 0.9, earlier release, whats new, what's new, release notes, changelog, 0.9, fillet between faces, rolling ball, fillet several edges, thicken, solid from surfaces, step shell, iges solid, scan fillets, large assembly, lightweight display, 20000 parts, documents, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, whats new, what's new, release notes, changelog, changes, 0.8, 0.8.1, version, new features, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows
-from: 1dafd7c8
+from: 924bb306
 ---
 
 ဤသည်မှာ PartCraft 0.9 တွင် 0.8.1 နှင့် နှိုင်းယှဉ်လျှင် ပြောင်းလဲသွားသော အရာများ ဖြစ်သည်။ Freeform မျက်နှာများသည် ယခု solids အဖြစ် ပိတ်လာပြီး ပစ္စည်း ထောင်ပေါင်းများစွာပါသော assemblies သည် အသုံးဝင်ဆဲ ဖြစ်ပြီး Documents vault က revisions ကို ထိန်းသည်၊ Solid FEM add-on က part တစ်ခု၏ stress ကို စစ်ဆေးသည်။ အရာတစ်ခုစီက ၎င်းကို ဘယ်မှာ တွေ့ရမည်ကို ပြောသည်။

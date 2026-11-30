@@ -2,7 +2,7 @@
 title: Mis on uut versioonis 0.9 (varasem)
 summary: PartCraft 0.9 lisab ümarused tahkude vahel ja paksenduse tahkisteks, tuhandetest detailidest koostud, dokumentide hoidla koos versioonidega, Solid FEM pingeanalüüsi lisandmooduli, kümme kaarmeetodit, Ühendkuningriigi terasmõõdud, printimise staadiumi ja vaigu printimise lisandmoodulid.
 keywords: uuendused 0.9, varasem versioon, mis on uut, versioonimärkmed, muudatuste loend, 0.9, ümardus tahkude vahel, veerev pall, mitme serva ümardus, paksenda, tahkis pindadest, STEP-kest, IGES-tahkis, skaneeringu ümardused, suur koost, kergvaade, 20000 detaili, dokumendid, hoidla, võta välja, versioon, Rhino-link, Grasshopper, 3dm, kursorid, tehase põrand, tööjärjekord, Solid FEM, lõplike elementide meetod, von Mises, loomulik sagedus, kaarmeetodid, 3-punktiline kaar, Ühendkuningriigi terasprofiilid, printimise staadium, vaik, GOO, CTB, alus, lamesta, muutmise ajal uuendamine, mis puruneb esimesena, koormustegur, mittelineaarne, voolavus, plastne deformatsioon, kontakt, CalculiX, liikumisuuring, kliirens, pinnad, NURBS, sujuvaks tegemine, hull, zebra, insener, generaator, genereeritud keha, visand fotost, mõõtkava printimiseks, jaotamine printimiseks, kahanemine, paigutatud lehed, G-kood, joonis, mõõtmesta augud, assistent, MCP, keeled, tööriistariba read
-from: 1dafd7c8
+from: 924bb306
 ---
 
 See on, mis muutus PartCraft'is 0.9 võrreldes versiooniga 0.8.1. Vabakujulised pinnad sulguvad nüüd tahkisteks, tuhandetest detailidest koosted jäävad kasutatavaks, dokumentide hoidla hoiab versioone ja Solid FEM lisandmoodul kontrollib detailis pinget. Iga punkt ütleb, kust seda leida.

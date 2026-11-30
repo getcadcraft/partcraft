@@ -1,0 +1,54 @@
+{
+ "cases": [
+  {
+   "id": "fields-dipole",
+   "name": "Half-wave dipole against the textbook values",
+   "result": "A thin half-wave dipole (radius one hundred-thousandth of a wavelength) comes out within 3 percent of 73.1 ohms, within 2 ohms of 42.5 ohms reactance and within 1 percent of directivity 1.643, with radiated power equal to input power (bin/test-emfields.mjs)"
+  },
+  {
+   "id": "fields-skin",
+   "name": "Skin effect against closed forms",
+   "result": "The field entering a conducting slab matches the exact hyperbolic-sine profile, and a round copper wire's resistance ratio and internal inductance match the Bessel-function formula within 0.5 percent from zero frequency to five skin depths (bin/test-emfields.mjs)"
+  },
+  {
+   "id": "fields-cap",
+   "name": "Capacitance against closed forms",
+   "result": "A coaxial line is within 0.5 percent of 2 pi epsilon over ln(b/a), plates without edges equal epsilon w over d for one and two layers, three coaxial cylinders give the exact 2 by 2 matrix within 0.5 percent, and every matrix is symmetric (bin/test-emfields.mjs)"
+  },
+  {
+   "id": "fields-machines",
+   "name": "Motor and transformer sheets against worked examples",
+   "result": "The induction motor sheet reproduces the worked 460 V four-pole example (18.88 A, 0.833 power factor, 62.8 N·m, 83.7 percent), the transformer sheet reproduces the worked 20 kVA test example, and the permanent-magnet torque equals the sizing equation (bin/test-emfields.mjs)"
+  },
+  {
+   "id": "fields-cooling",
+   "name": "Thermal network and correlations",
+   "result": "A two-resistor network matches hand calculation, the vertical-plate correlation reproduces a worked textbook case (Nusselt number 147 at a Rayleigh number of 1.81e9), air properties at 300 K are within 1 percent of table values, and heat leaving equals heat released (bin/test-emfields.mjs)"
+  },
+  {
+   "id": "fields-fdtd",
+   "name": "3-D full-wave solver against closed forms",
+   "result": "A metal box rings within 0.6 percent of the closed-form resonances and within 0.04 percent of the exact grid dispersion relation, a short dipole radiates within 3 percent of the textbook power and the same power through two different surfaces, the absorbing layer leaves under 1 percent against a larger grid, and reciprocity holds to 1e-9 with metal, a slot and a lossy dielectric in the way (bin/test-fdtd3d.mjs)"
+  },
+  {
+   "id": "fields-surge",
+   "name": "Surge waveforms and coupling",
+   "result": "The front and half-value times of three impulses are reproduced to 1e-6, the discharge current matches its four numbers within 1 percent, the integrals match closed forms and the mutual inductance matches the Neumann double integral within 1 percent. The waveform numbers themselves are not checked against the standards (bin/test-fdtd3d.mjs)"
+  },
+  {
+   "id": "fields-motor3d",
+   "name": "Magnet field and rotor against closed forms",
+   "result": "A current loop matches its on-axis formula, a long wire matches mu0 I over 2 pi r, a block magnet matches the published on-axis closed form to 1e-5 and a far cube is a dipole, and the flux linkage of alternating poles reverses after half a cycle with only odd harmonics (bin/test-fdtd3d.mjs)"
+  },
+  {
+   "id": "fields-generator",
+   "name": "Generator sheet identities",
+   "result": "The power balance closes exactly, the power limit equals a sweep of the load angle, and the terminal voltage is recovered from the internal voltage and the current (bin/test-fdtd3d.mjs)"
+  },
+  {
+   "id": "fields-browser",
+   "name": "In a real browser",
+   "result": "In PartCraft in the lab the add-on is switched on, each of the thirteen calculators is run, the figures and checks are read from the page and a CSV file is saved, with no console errors (tools/emfields/browser.mjs)"
+  }
+ ]
+}

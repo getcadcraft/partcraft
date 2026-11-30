@@ -2,7 +2,7 @@
 title: มีอะไรใหม่ใน 0.9 (รุ่นก่อนหน้า)
 summary: PartCraft 0.9 เพิ่มฟิลเลตระหว่างหน้าและการทำให้หนาเป็นโซลิด แอสเซมบลีหลายพันชิ้น คลังเอกสารที่มีการแก้ไข ส่วนเสริมการวิเคราะห์ความเค้น FEM ของโซลิด วิธีส่วนโค้งสิบวิธี ขนาดเหล็กของสหราชอาณาจักร ขั้นตอนการพิมพ์ และส่วนเสริมการพิมพ์เรซิน
 keywords: มีอะไรใหม่ 0.9, รุ่นก่อนหน้า, มีอะไรใหม่, บันทึกการเปลี่ยนแปลง, changelog, 0.9, ฟิลเลตระหว่างหน้า, fillet between faces, rolling ball, ฟิลเลตหลายขอบ, ทำให้หนา, โซลิดจากพื้นผิว, step shell, iges solid, ฟิลเลตจากการสแกน, แอสเซมบลีขนาดใหญ่, large assembly, การแสดงผลแบบเบา, 20000 parts, เอกสาร, คลังเอกสาร, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, เคอร์เซอร์, พื้นที่โรงงาน, คิวงาน, solid fem, finite element, von mises, ความถี่ธรรมชาติ, วิธีส่วนโค้ง, 3-point arc, หน้าตัดเหล็กสหราชอาณาจักร, blue book, ขั้นตอนการพิมพ์, print stage, เรซิน, resin, goo, ctb, แท่นพิมพ์, bed, lay flat, อะไรพังก่อน, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows, แถวแถบเครื่องมือ
-from: 1dafd7c8
+from: 924bb306
 ---
 
 นี่คือสิ่งที่เปลี่ยนใน PartCraft 0.9 เทียบกับ 0.8.1 พื้นผิวอิสระตอนนี้ปิดเป็นโซลิดได้ แอสเซมบลีหลายพันชิ้นยังใช้งานได้ คลังเอกสารเก็บการแก้ไข และส่วนเสริม Solid FEM ตรวจความเค้นในชิ้นส่วน แต่ละรายการบอกว่าจะหาได้ที่ใด

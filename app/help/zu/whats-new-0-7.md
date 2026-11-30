@@ -2,7 +2,7 @@
 title: Okusha ku-0.7 (ngaphambili)
 summary: I-PartCraft 0.7 yengeza indawo yokusebenza ye-Illustrate yemihlahlandlela, amafayela e-STEP, STL, OBJ, 3MF namafayela e-.3dm avulwa njengezidumbu eziqinile, izakhiwo zensimbi ezihlanganisiwe, amaluphu avaliwe, izingxenye ezinezakhiwo eziningi, iphekhi yamavarianti kusuka ezilungiselelweni zakho, amapost ongawahlela nge-3D finishing nomtapo wamathuluzi, okuseleyo okugcinwa phakathi kwama-nest, izinhlelo ze-laser, ukuthumela kwe-USD namathuluzi womsizi wakho we-AI.
 keywords: okusha 0.7, ukukhishwa kwangaphambili, amanothi okukhishwa, ushintsho, izinguquko, 0.7, inguqulo, izici ezintsha, illustrate, umhlahlandlela, umdwebo wezobuchwepheshe, umbono ohlukanisiwe, amabhamuni, uhlu lwezingxenye, imiyalelo, 3d ehlanganyelayo, ukunyakaza, step, stp, stl, obj, 3mf, 3dm, i-mesh iye esolidini, vula i-mesh, isakhiwo sensimbi esihlanganisiwe, ingxenye yesakhiwo, uhlaka, uhlu lokusika, iluphu evaliwe, uxhumo, amabha amane, ingxenye enkulu, izakhiwo eziningi, iphekhi yamavarianti, amavarianti, umlungiseleli, isiphathi se-post, hlela i-post, cpost, okulinganayo, scallop, ukuqeda i-3d, umtapo wamathuluzi, imibala yesitoko, okuseleyo, insalela, laser, usd, usdz, umsizi, mcp, okuhlangene, izinyunithi, isiputukezi
-from: 236f6da8
+from: c6518c72
 ---
 
 Lezi yizinto ezishintshe ku-PartCraft 0.7, uma kuqhathaniswa ne-0.6. Izingxenye ziza kusuka emafayeleni amaningi, futhi indawo entsha yenza imihlahlandlela ngokusuka kuklama lwakho.

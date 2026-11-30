@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * fcstd-ui.js — Open an .FCStd file (0.12 ORS4.5): reads it (fcstd-part.js), shows what comes and what does not, and
+ * opens the result as a new, unsaved part. Loaded on first use (files-ui.js openFile).
+ *
+ *   openFcstdFile({ ST, ui, status, ask, ready, openText, download }, file)
+ *   reportRows(report) → { bodies: [text], sketches: [text], left: [text], notes: [text] }   (also the saved text report)
+ */
+import * as P from './part.js';
+import { el } from './ui-util.js';
+import { t } from './i18n.js';
+import { readFcstdBytes, planImport } from './fcstd-part.js';
+
+const MAX_LINES = 60;
+
+const say = (why) => {
+  if (!why) return '';
+  const vars = { ...(why.vars || {}) };
+  if (vars.why) vars.why = say(vars.why);
+  return t(why.key, vars);
+};
+
+export function reportRows(report) {
+  const bodies = report.bodies.map((b) => {
+    if (b.how === 'history') return t('ccfc.row.history', { name: b.name, n: report.history.steps.length, steps: report.history.steps.map((s) => s.name).join(', '), off: report.history.off.toFixed(3) });
+    if (b.how === 'shape') return t('ccfc.row.shape', { name: b.name, n: b.triangles, why: say(b.why) });
+    return t('ccfc.row.none', { name: b.name });
+  });
+  const s = report.sketches;
+  const sketches = [t('ccfc.row.sketches', { brought: s.brought, found: s.found })];
+  if (s.found) sketches.push(t('ccfc.row.relations', { kept: s.relations, left: s.relationsLeft }));
+  if (s.curvesLeft) sketches.push(t('ccfc.row.curves_left', { n: s.curvesLeft }));
+  if (s.external) sketches.push(t('ccfc.row.external', { n: s.external }));
+  if (s.reference) sketches.push(t('ccfc.row.reference', { n: s.reference }));
+  const left = report.left.map((l) => t('ccfc.row.left', { name: l.name, why: say(l.why) }));
+  const notes = report.notes.map(say);
+  notes.push(t('ccfc.note.always'));
+  return { bodies, sketches, left, notes };
+}
+
+const SECTIONS = [['bodies', 'ccfc.ui.bodies'], ['sketches', 'ccfc.ui.sketches'], ['left', 'ccfc.ui.left'], ['notes', 'ccfc.ui.notes']];
+
+const reportText = (name, rows) => [t('ccfc.ui.title', { name }), '', ...SECTIONS.flatMap(([k, h]) => (rows[k].length ? [t(h), ...rows[k].map((x) => '- ' + x), ''] : []))].join('\n');
+
+export async function openFcstdFile({ ST, ui, status, ask, ready, openText, download }, file) {
+  const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
+  const refuse = async (err) => {
+    const why = err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err);
+    status(t('ccfc.ui.cannot', { name: file.name, why }), true);
+    await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
+    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+  };
+  const base = file.name.replace(/\.fcstd$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
+  let history = true;
+  let doc;
+  for (;;) {
+    let plan;
+    try {
+      await busy(t('ccfc.ui.reading', { name: file.name }));
+      await ready;
+      if (!ST.M) throw new Error(t('ccfc.err.no_kernel'));
+      doc ||= await readFcstdBytes(file.bytes ? await file.bytes() : new Uint8Array(await file.arrayBuffer()));   // a host file (host.js) or a File
+      plan = await planImport(doc, { M: ST.M, name: base, history, progress: (what) => busy(t('ccfc.ui.working', { what })) });
+    } catch (err) { ui.busy.hidden = true; await refuse(err); return; } finally { ui.busy.hidden = true; }
+    const { part, report } = plan;
+    const rows = reportRows(report);
+    const section = ([key, heading]) => {
+      if (!rows[key].length) return null;
+      const shown = rows[key].slice(0, MAX_LINES);
+      if (rows[key].length > MAX_LINES) shown.push(t('ccfc.ui.more', { n: rows[key].length - MAX_LINES }));
+      return el('section', { dataset: { fcstd: key } }, el('h3', { className: 'pc-h' }, t(heading)), el('ul', {}, ...shown.map((x) => el('li', {}, x))));
+    };
+    // i18n-ignore: download file name
+    const save = el('button', { type: 'button', className: 'pc-btn', dataset: { fcstdSave: '' }, onclick: () => download(reportText(file.name, rows), base + ' - import report.txt', 'text/plain') }, el('i', { className: 'bi bi-download', 'aria-hidden': 'true' }), ' ', t('ccfc.ui.save_report'));
+    const body = el('div', { className: 'pc-mesh', dataset: { fcstdReport: report.history ? 'history' : 'shapes' } },
+      el('p', {}, t(report.history ? 'ccfc.ui.lead_history' : 'ccfc.ui.lead_shapes')),
+      ...SECTIONS.map(section), el('p', {}, save));
+    const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn']];
+    if (report.history) buttons.push(['shapes', t('ccfc.ui.shapes_only'), 'pc-btn']);
+    buttons.push(['open', t('ccfc.ui.open'), 'pc-btn is-primary']);
+    const choice = await ask({ title: t('ccfc.ui.title', { name: file.name }), body, buttons, wide: true });
+    if (choice === 'shapes') { history = false; continue; }
+    if (choice !== 'open') return;
+    ST.saveTarget = null;
+    await openText(P.toJSON(part), part.name);
+    ST.dirty = true;   // a new part, not yet a file of its own
+    status(t(report.history ? 'ccfc.ui.opened_history' : 'ccfc.ui.opened_shapes', { name: file.name, n: ST.part.features.length }), true);
+    return;
+  }
+}

@@ -2,7 +2,7 @@
 title: Yang baru di 0.9 (sebelumnya)
 summary: PartCraft 0.9 menambahkan fillet di antara muka dan penebalan menjadi solid, rakitan dengan ribuan bagian, brankas Dokumen dengan revisi, add-on Solid FEM untuk tegangan, sepuluh metode busur, ukuran baja UK, tahap Cetak, dan add-on pencetakan resin.
 keywords: yang baru 0.9, rilis sebelumnya, yang baru, what's new, catatan rilis, changelog, 0.9, fillet di antara muka, rolling ball, fillet beberapa tepi, pertebal, solid dari permukaan, step shell, iges solid, fillet dari scan, rakitan besar, tampilan ringan, 20000 bagian, dokumen, brankas, check out, revisi, rilis, di mana dipakai, tautan rhino, grasshopper, 3dm, kursor, lantai pabrik, antrean job, solid fem, elemen hingga, von mises, frekuensi alami, metode busur, busur 3 titik, profil baja UK, buku biru, tahap cetak, resin, goo, ctb, bed, bentangkan, yang baru, catatan rilis, changelog, perubahan, 0.8, 0.8.1, versi, fitur baru, analisis langsung, perbarui saat mengedit, pecahkan, apa yang rusak lebih dulu, faktor beban, nonlinear, yield, regangan plastis, kontak, calculix, studi gerak, clearance, permukaan, nurbs, haluskan, hull, zebra, engineer, generator, bodi hasil generator, sketsa dari foto, skala untuk pencetakan, pisahkan untuk pencetakan, penyusutan, lembaran bersarang, g-code, gambar, beri dimensi lubang, asisten, mcp, bahasa, baris bilah alat
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Ini yang berubah di PartCraft 0.9, dibandingkan dengan 0.8.1. Permukaan bentuk bebas kini menutup menjadi solid, rakitan dengan ribuan bagian tetap dapat dipakai, brankas Dokumen menyimpan revisi, dan add-on Solid FEM memeriksa tegangan dalam sebuah benda. Setiap butir menyebutkan di mana menemukannya.

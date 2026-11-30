@@ -2,7 +2,7 @@
 title: "0.9'da yenilikler (önceki)"
 summary: "PartCraft 0.9 yüzler arasında köşe yuvarlatmalar ve katılara kalınlaştırma, binlerce parçalık montajlar, revizyonlu bir Dokümanlar kasası, bir Solid FEM gerilme eklentisi, on yay yöntemi, İngiltere çelik boyutları, bir Baskı aşaması ve reçine baskı eklentileri ekler."
 keywords: "0.9'da yenilikler, yenilikler, önceki sürüm, yüzler arası köşe yuvarlatma, yuvarlanan top, birden fazla kenar köşe yuvarlatma, kalınlaştır, yüzeylerden katı, step kabuk, iges katı, tarama köşe yuvarlatmaları, büyük montaj, hafif görüntüleme, 20000 parça, dokümanlar, kasa, check out, revizyon, sürüm, nerede kullanıldı, rhino bağlantısı, grasshopper, 3dm, imleçler, fabrika zemini, iş kuyruğu, solid fem, sonlu elemanlar, von Mises, doğal frekans, yay yöntemleri, İngiltere çelik profilleri, baskı aşaması, reçine, GOO, CTB, tabla, düze aç, değişiklikler, 0.8, 0.8.1, sürüm, yeni özellikler, canlı analiz, düzenlerken güncelle, ne önce kırılır, yük katsayısı, doğrusal olmayan, akma, plastik gerinim, temas, calculix, hareket çalışması, açıklık, yüzeyler, NURBS, düzgünleştir, gövde, üretici, üretilen gövde, fotoğraftan eskiz, baskı için ölçekleme, baskı için bölme, büzülme, iç içe saclar, G kodu, çizim, delik ölçülendirme, asistan, MCP, diller, araç çubuğu satırları"
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Bu, PartCraft 0.9'da 0.8.1'e göre neyin değiştiğidir. Yüzeyler artık katılara kapanır, binlerce parçalı montajlar kullanılabilir kalır, bir Dokümanlar kasası revizyonları tutar ve bir Solid FEM eklentisi bir parçadaki gerilmeyi denetler. Her madde nerede bulunacağını söyler.

@@ -2,7 +2,7 @@
 title: Kas jauns versijā 0.7 (iepriekšējā)
 summary: PartCraft 0.7 pievieno darba vidi Illustrate rokasgrāmatām, STEP, STL, OBJ, 3MF un .3dm failu atvēršanu kā cietus ķermeņus, metinātus rāmjus no tērauda profiliem, slēgtas cilpas mehānismiem, detaļas ar simtiem elementu, variantu komplektu no konfigurācijām, postprocesorus, ko var rediģēt, ar 3D apstrādi un instrumentu bibliotēku, atgriezumus, kas saglabājas starp izvietojumiem, lāzera programmas, USD eksportu un rīkus jūsu AI asistentam.
 keywords: kas jauns 0.7, iepriekšējais laidiens, laidiena piezīmes, izmaiņu žurnāls, izmaiņas, 0.7, versija, jaunas funkcijas, illustrate, rokasgrāmata, tehniskā ilustrācija, izvērsts skats, baloni, detaļu saraksts, instrukcijas, interaktīvs 3d, animācija, step, stp, stl, obj, 3mf, 3dm, tīkls kā cietais ķermenis, atvērts tīkls, metināts rāmis, konstrukcijas elements, rāmis, griežamo daļu saraksts, slēgta cilpa, mehānisms, četrsaite, liela detaļa, daudz elementu, variantu komplekts, varianti, konfigurators, postprocesors, rediģēt postprocesoru, cpost, paralēlā, skalops, 3D apstrāde, instrumentu bibliotēka, krājuma krāsas, atgriezums, atlikums, lāzers, usd, usdz, asistents, mcp, kompakts, mērvienības, portugāļu
-from: 236f6da8
+from: c6518c72
 ---
 
 Šeit ir izmaiņas PartCraft 0.7 versijā salīdzinājumā ar 0.6. Detaļas tiek ielādētas no vairāk failiem, un jauna darba vide veido rokasgrāmatas no jūsu konstrukcijas.

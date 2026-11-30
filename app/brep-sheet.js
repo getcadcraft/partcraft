@@ -148,5 +148,8 @@ export function installSheet(FEATURES, lib) {
     return { tools };
   };
 
+  // 0.12 ORS4.3: the features added later are built by the mesh kernel only (sheet-mesh.js)
+  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
+
   return { openChain };
 }

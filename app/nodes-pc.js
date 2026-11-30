@@ -24,7 +24,9 @@ const S = { host: null, win: null, root: null, loading: null };
 async function ensure(host) {
   S.host = host;
   if (host.manifold) N.nodesSolid.setEngine(host.manifold);   // the solid nodes' Booleans (0.9 SU.747c) run on the part's own manifold-3d
-  S.loading ??= import('/assets/js/app-nodes.js').then(({ openNodesWindow }) => {
+  // FX.426: the shared window from this file's place (dev/ or a release folder -> assets/js/), so a packed edition finds it too;
+  // the resolved address is still the one the page's import map names
+  S.loading ??= import(new URL('../../../js/app-nodes.js', import.meta.url).href).then(({ openNodesWindow }) => {
     S.root = new THREE.Group(); S.root.name = 'nodes';
     S.win = openNodesWindow({
       isSwipe: (e) => !e.ctrlKey && !!S.host.view.isPad?.(e),   // D7.56: PartCraft's own trackpad rule (Settings › PartCraft › Scrolling)

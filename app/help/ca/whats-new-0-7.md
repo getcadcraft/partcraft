@@ -2,7 +2,7 @@
 title: Novetats de la 0.7 (anteriors)
 summary: PartCraft 0.7 afegeix l'espai de treball Il·lustra per a manuals, STEP, STL, OBJ, 3MF i fitxers .3dm oberts com a cossos sòlids, bastidors soldats a partir de perfils d'acer, mecanismes de bucle tancat, peces amb centenars d'operacions, un paquet de variants a partir de les vostres configuracions, posts editables amb acabat 3D i una biblioteca d'eines, retalls conservats entre imbricacions, programes de làser, exportació USD i eines per al vostre assistent d'IA.
 keywords: novetats 0.7, versió anterior, notes de la versió, registre de canvis, canvis, 0.7, versió, noves funcions, il·lustra, manual, il·lustració tècnica, vista explosionada, bolles, llista de peces, instruccions, 3D interactiu, animació, step, stp, stl, obj, 3mf, 3dm, malla a sòlid, malla oberta, conjunt soldat, barra estructural, bastidor, llista de talls, bucle tancat, quatre barres, peça gran, moltes operacions, paquet de variants, variants, configurador, post processador, edita el post, cpost, paral·lel, scallop, acabat 3D, biblioteca d'eines, colors d'estoc, retall, resta, làser, usd, usdz, assistent, mcp, compacte, unitats, portuguès
-from: 236f6da8
+from: c6518c72
 ---
 
 Això és el que ha canviat a PartCraft 0.7, respecte de la 0.6. Les peces arriben des de més fitxers, i un espai de treball nou fa manuals a partir del vostre disseny.

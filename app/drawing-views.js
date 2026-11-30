@@ -1,0 +1,141 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * drawing-views.js (0.12 ORS4.12): where the added views look from and how the part is cut for them. DOM-free and
+ * kernel-neutral: a "recipe" says the view's basis, what is cut away and where the cut faces lie; drawing.js carries a
+ * recipe out on the mesh kernel (facets), brep-draw.js on the exact kernel (hidden-line removal). The same recipes, so the
+ * two cannot drift apart.
+ *
+ * A basis is { right, up, dir } (unit model vectors, right x up = dir, dir points at the viewer). A view square to a line
+ * in its parent is the parent unfolded about that line (foldBasis): n is the 2D direction in the parent view toward the
+ * side the new view is taken from. In third angle the new view goes on that side of the parent, in first angle on the
+ * other side; the picture itself is the same either way.
+ */
+import * as V from './vec.js';
+import { addedView } from './drawing-model.js';
+
+const iso = () => { const d = V.norm([1, 1, 1]); const r = V.norm(V.cross([0, 1, 0], d)); return { right: r, up: V.cross(d, r), dir: d }; };
+export const STD_BASIS = {
+  front: { right: [1, 0, 0], up: [0, 1, 0], dir: [0, 0, 1] },
+  back: { right: [-1, 0, 0], up: [0, 1, 0], dir: [0, 0, -1] },
+  right: { right: [0, 0, -1], up: [0, 1, 0], dir: [1, 0, 0] },
+  left: { right: [0, 0, 1], up: [0, 1, 0], dir: [-1, 0, 0] },
+  top: { right: [1, 0, 0], up: [0, 0, -1], dir: [0, 1, 0] },
+  bottom: { right: [1, 0, 0], up: [0, 0, 1], dir: [0, -1, 0] },
+  iso: iso(),
+};
+
+const unit2 = (a) => { const l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; };
+export const rot90 = ([x, y]) => [-y, x];
+
+/** The basis of the view taken from the side n (2D, in the parent's view coordinates) of parent basis P. */
+export function foldBasis(P, n2) {
+  const n = unit2(n2), e = [n[1], -n[0]];
+  const E = V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1]));
+  const away = V.mul(P.dir, -1);
+  return {
+    right: V.add(V.mul(E, e[0]), V.mul(away, n[0])),
+    up: V.add(V.mul(E, e[1]), V.mul(away, n[1])),
+    dir: V.add(V.mul(P.right, n[0]), V.mul(P.up, n[1])),
+  };
+}
+
+/** The way a section looks (2D in its parent): to the left of the first leg of its line, or the other way when flipped. */
+export function sectionSight(line, flip, leg = 0) {
+  const e = unit2([line[leg + 1][0] - line[leg][0], line[leg + 1][1] - line[leg][1]]);
+  const s = rot90(e);
+  return flip ? [-s[0], -s[1]] : s;
+}
+/** The side an auxiliary view is taken from (2D in its parent): square to the chosen edge. */
+export const auxSide = (v) => sectionSight(v.edge, v.flip);
+
+/** The 2D direction in the parent from which view `id` is taken (what the "fold" alignment runs along), or null. */
+export function foldSide(d, id) {
+  if (id === 'top') return [0, 1];
+  if (id === 'right') return [1, 0];
+  const v = addedView(d, id);
+  if (v?.type === 'aux') return auxSide(v);
+  if (v?.type === 'section' && v.line) { const s = sectionSight(v.line, v.flip); return [-s[0], -s[1]]; }
+  return null;
+}
+
+/** The basis of any view of a drawing (null for a flat pattern, which is not a projection of the solid). */
+export function basisOf(d, id, seen = new Set()) {
+  if (seen.has(id)) return null;
+  seen.add(id);
+  if (STD_BASIS[id]) return STD_BASIS[id];
+  if (id === 'section') return d.section ? STD_BASIS[d.section.of] : null;
+  if (id === 'detail') return d.detail ? basisOf(d, d.detail.of, seen) : null;
+  const v = addedView(d, id);
+  if (!v) return null;
+  if (v.type === 'standard') return STD_BASIS[v.std];
+  if (v.type === 'flat') return null;
+  if (v.type === 'section' && v.look) return STD_BASIS[v.look];
+  const P = basisOf(d, v.of, seen);
+  if (!P) return null;
+  if (v.type === 'detail') return P;
+  return foldBasis(P, foldSide(d, id));
+}
+
+const at3 = (P, [u, v]) => V.add(V.mul(P.right, u), V.mul(P.up, v));
+const extent = (bbox, dir) => {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 8; i++) { const k = V.dot([bbox[i & 1 ? 'max' : 'min'][0], bbox[i & 2 ? 'max' : 'min'][1], bbox[i & 4 ? 'max' : 'min'][2]], dir); lo = Math.min(lo, k); hi = Math.max(hi, k); }
+  return [lo, hi];
+};
+
+/**
+ * How one view (or one broken-out section) is made from the solid. bbox = { min, max } of the solid.
+ *   → { basis, hidden: boolean,
+ *       pieces: [{ keep: [{ n, d }] (keep n·p <= d), turn?: { o, axis, angle } }] | null (the whole solid),
+ *       cutAt: w along basis.dir where cut faces lie | null,
+ *       trace: { view, pts: [[u,v]…] (parent view coords), sight: [2D at each end], letter } | null }
+ */
+export function recipeOf(d, v, bbox) {
+  const basis = basisOf(d, v.id);
+  if (!basis || v.type === 'flat' || v.type === 'detail') return null;
+  if (v.type === 'standard') return { basis, hidden: v.std !== 'iso', pieces: null, cutAt: null, trace: null };
+  if (v.type === 'aux') return { basis, hidden: true, pieces: null, cutAt: null, trace: null };
+  if (v.look) {
+    const [lo, hi] = extent(bbox, basis.dir);
+    const at = Number.isFinite(v.at) ? v.at : (lo + hi) / 2;
+    return { basis, hidden: false, pieces: [{ keep: [{ n: basis.dir, d: at }] }], cutAt: at, trace: null };
+  }
+  const P = basisOf(d, v.of);
+  const line = v.line;
+  const sightA = sectionSight(line, v.flip, 0);
+  const trace = { view: v.of, pts: line.map((p) => [...p]), sight: [sightA, line.length === 3 ? sectionSight(line, v.flip, 1) : sightA], letter: v.letter };
+  const cutAt = V.dot(basis.dir, at3(P, line[0]));
+  if (line.length === 2) return { basis, hidden: false, pieces: [{ keep: [{ n: basis.dir, d: cutAt }] }], cutAt, trace };
+  // aligned: two legs meeting at line[1]; the second is turned about the axis there until it lies along the first
+  const mid = at3(P, line[1]);
+  const along = (leg) => { const e = unit2([line[leg + 1][0] - line[leg][0], line[leg + 1][1] - line[leg][1]]); return V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1])); };
+  const EA = along(0), EB = along(1);
+  const sB = trace.sight[1];
+  const dirB = V.mul(V.add(V.mul(P.right, sB[0]), V.mul(P.up, sB[1])), -1);
+  const angle = Math.atan2(V.dot(V.cross(EB, EA), P.dir), V.dot(EB, EA));
+  return {
+    basis, hidden: false, cutAt, trace,
+    pieces: [
+      { keep: [{ n: basis.dir, d: cutAt }, { n: EA, d: V.dot(EA, mid) }] },
+      { keep: [{ n: dirB, d: V.dot(dirB, mid) }, { n: V.mul(EB, -1), d: -V.dot(EB, mid) }], turn: { o: mid, axis: P.dir, angle } },
+    ],
+  };
+}
+
+/** The recipe of a broken-out section b of its view: a round pocket opened from the viewer's side down to `depth`. */
+export function breakoutRecipe(d, b, bbox) {
+  const basis = basisOf(d, b.of);
+  if (!basis) return null;
+  const [lo, hi] = extent(bbox, basis.dir);
+  const depth = Number.isFinite(b.depth) ? b.depth : (lo + hi) / 2;
+  return { basis, depth, top: hi + Math.max(1, (hi - lo) * 0.1), at: b.at, r: b.r };
+}
+
+/** Rotate point p about the line through o along unit axis k by `angle` radians. */
+export function turnPoint(p, { o, axis, angle }) {
+  const q = V.sub(p, o), c = Math.cos(angle), s = Math.sin(angle);
+  return V.add(o, V.add(V.add(V.mul(q, c), V.mul(V.cross(axis, q), s)), V.mul(axis, V.dot(axis, q) * (1 - c))));
+}
+
+/** The added views of a drawing that need their own geometry (a detail is cut out of its parent when the sheet is composed). */
+export const geometryViews = (d) => (d.views || []).filter((v) => v.type !== 'detail' && v.type !== 'flat');

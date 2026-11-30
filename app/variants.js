@@ -33,7 +33,9 @@ import * as PR from './params.js';
 import * as PP from './params-part.js';
 import { stepFaceted, zipStored } from './export.js';
 import { partIfc } from './ifc-export.js';
-import { composeSheet, meshViews } from './drawing.js';
+import { exportInSchema, noteLines } from './ifc/export-schema.js';
+import { composeSheet, meshViews, partHoles } from './drawing.js';
+import { dimModel } from './drawing-dims.js';   // ORS4.11
 import { sheetDwg } from './drawing-dwg.js';
 import { itemFromVariants } from './variants-item.js';
 import { t } from './i18n.js';
@@ -138,7 +140,7 @@ const sizeOf = (mesh) => {
 };
 
 export async function buildPack(part, opts = {}) {
-  const { names = null, formats = PACK_FORMATS, build, step = null, item = true, now = new Date(), progress = null } = opts;
+  const { names = null, formats = PACK_FORMATS, build, step = null, item = true, now = new Date(), progress = null, ifcSchema = 'IFC4' } = opts;   // ifcSchema (0.11 IFC43.2): 'IFC4' | 'IFC4X3_ADD2'
   if (typeof build !== 'function') throw new Error('buildPack needs opts.build');   // i18n-ignore: a programming error
   const want = new Set(formats.filter((f) => PACK_FORMATS.includes(f)));
   const out = { files: [], manifest: null, notes: [], problems: [], variants: [] };
@@ -148,7 +150,7 @@ export async function buildPack(part, opts = {}) {
 
   const stems = new Set();
   const built = [], fileMap = {}, stats = {};
-  let faceted = false, meshDrawing = false;
+  let faceted = false, meshDrawing = false, ifcMoved = false, ifcNotes = [];
   let done = 0;
   for (const v of chosen.variants) {
     if (progress) await progress(done++, chosen.variants.length, v.name);
@@ -169,9 +171,17 @@ export async function buildPack(part, opts = {}) {
         if (!text) { text = stepFaceted(regen.mesh, part.name, { date: now }).text; faceted = true; }
         add('step', 'step', text);
       }
-      if (want.has('ifc')) add('ifc', 'ifc', partIfc({ ...ap.part, name: title }, regen, { evaluate: PR.evaluateVars, fileName: `${stem}.ifc`, now }).text);   // i18n-ignore: a file name
+      if (want.has('ifc')) {
+        let text = partIfc({ ...ap.part, name: title }, regen, { evaluate: PR.evaluateVars, fileName: `${stem}.ifc`, now }).text;   // i18n-ignore: a file name
+        if (ifcSchema !== 'IFC4') {
+          const r = await exportInSchema(text, ifcSchema);
+          if (r.refused) throw new Error(t('ifc.schema.refused', { why: r.problems[0] ? r.problems[0].text : '' }));
+          text = r.text; ifcMoved = true; ifcNotes.push(...noteLines(r, 3).map((x) => v.name + ': ' + x)); if (r.n > 3) ifcNotes.push(v.name + ': ' + t('ifc.schema.problems', { n: r.n }));
+        }
+        add('ifc', 'ifc', text);
+      }
       if (want.has('dwg')) {
-        const sheet = composeSheet(meshViews(regen.mesh, { iso: true }), { name: title, date: now, drawing: ap.part.drawing || {}, material: ap.part.material?.name || '' });
+        const sheet = composeSheet(meshViews(regen.mesh, { iso: true }), { name: title, date: now, drawing: ap.part.drawing || {}, material: ap.part.material?.name || '', model: dimModel(ap.part, regen, partHoles(ap.part, regen)) });   // ORS4.11: sheet 1's dimensions follow each variant
         add('dwg', 'dwg', sheetDwg(sheet, { title }));
         meshDrawing = true;
       }
@@ -191,6 +201,7 @@ export async function buildPack(part, opts = {}) {
   const table = variantTable(part, built);
   if (faceted) out.notes.push(t('variants.note.faceted'));
   if (meshDrawing) out.notes.push(t('variants.note.drawing'));
+  if (ifcMoved) out.notes.push(t('ifc.schema.note.43'), ...ifcNotes);
   if (want.has('preview')) out.notes.push(t('variants.note.preview'));
   out.files.push({ name: 'variants.csv', data: tableCsv(table, fileMap) });
   out.files.push({ name: 'variants.json', data: tableJson(table, { part, now, files: fileMap, stats, notes: out.notes }) });

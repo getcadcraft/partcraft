@@ -71,6 +71,45 @@ The X and Y of a face are those of the first part's face; the joint's centre is 
 4. Set **Centre on** to "Axis of Revolve1" for both sides. The flanges now share an axis.
 5. Type `22.5` in **Angle (°)** to line up the bolt holes, or drag the slider.
 
+## Fasteners and parts that snap
+
+{{ui:Fasten}} places the screw, washers and nut for a hole, and a part can remember how it mates so that it snaps there when you drop it: see [Fasten a hole, and parts that snap into place](topic:fasten-and-snap).
+
+## Sub-assemblies: an assembly inside an assembly
+
+In an assembly, choose {{ui:Sub-assembly}} (or {{ui:Insert}}) and pick a `.partcraft-asm.json` file. PartCraft says what the file holds and asks how to bring it in:
+
+- {{ui:Insert a copy}}: the parts and joints become part of this assembly.
+- {{ui:Insert linked}}: also a copy, so this assembly still opens by itself, but it remembers the file. After changing that file, select the sub-assembly, choose {{ui:Update from the file}} and pick the file again. **Nothing updates by itself:** a web page cannot watch a file on your disk.
+
+The list shows a sub-assembly as one row with its parts under it, and sub-assemblies inside it (up to 12 levels) under those. Parts that are the same in several places are one part in the parts list.
+
+- **Placing it.** A joint to any one of its parts places the whole of it. While nothing joins it, select it and use **Move by hand**: all its parts move together. A part that no joint held in its own file stays beside the others.
+- **Its own joints** still move, each occurrence by itself: a gearbox turns inside a machine. Their values can be changed here; to change a joint's type or faces, or remove it, dissolve the sub-assembly or edit its file.
+- **Updating a linked one** puts the file's content back: joint values and part edits made here are replaced (PartCraft asks first when a part was edited here; one undo brings them back). Joints you made to its parts stay. If the file no longer has a part, the joints to it are removed and named. Every occurrence of the same version of that file updates together. A sub-assembly inside another changes with the one around it.
+- The panel also has {{ui:Insert a copy}} (another occurrence), {{ui:Save as its own file}}, {{ui:Unlink}}, {{ui:Dissolve}} (the parts and joints stay as ordinary ones) and {{ui:Remove}}.
+
+An assembly with sub-assemblies or couplings is saved as version 7, which earlier PartCraft versions refuse to open instead of losing them. Files without either are saved as before.
+
+## Couplings: gears, rack and pinion, screws and cams
+
+A **coupling** makes one joint value drive another. Select a joint that moves and choose {{ui:Couple to another joint…}}, or choose {{ui:Couple}} in the toolbar.
+
+| Kind | What it does | You type |
+|---|---|---|
+| **Gear** | A turn drives a turn: the driven turns teeth on the driver ÷ teeth on the driven as far, the other way | the two tooth counts |
+| **Rack and pinion** | A turn drives a slide: one turn moves π × the pitch diameter. Either side can be the one you move | the pinion's pitch diameter |
+| **Screw** | A turn drives a slide: one turn moves the lead. Both can be on one cylindrical joint | the lead |
+| **Cam** | The cam's angle drives a follower (a slide or a turn) by a table, repeating every turn | lines of "angle value", straight or eased between them |
+
+- Setting or dragging either value of a gear, rack or screw moves the other. A cam's follower cannot turn the cam, so its box is off.
+- Adding a gear, rack or screw keeps both joints where they are (**Driven value when the driver is 0** shows the offset). Each joint turns about its own face's direction, so tick **Reverse the direction** if the driven part goes the wrong way.
+- Couplings chain (a gear driving a screw). A value can be driven by one coupling only, and couplings cannot drive each other in a circle.
+- If a driven value would pass its joint's limits, the joint is held at the limit and the panel says so.
+- {{ui:Check the motion for clashes}} and {{ui:Motion}} drive the **driver**; the coupled values follow.
+
+A coupling is arithmetic on joint values. PartCraft does not check that your parts' shapes match the numbers, and it works out no tooth contact, backlash or forces.
+
 ## Closed loops: linkages
 
 Parts joined in a ring (a four-bar linkage, a crank and slider, a frame braced on both sides) form a **loop**. PartCraft solves
@@ -119,7 +158,7 @@ Bringing the change back is one step in the assembly's undo list.
 
 An assembly can hold thousands of copies of a few parts. Copies of one part are drawn together, a joint you turn places only the parts behind it, and the part list shows its first rows with a "Show more" button under them (the selected part is always listed).
 
-- While you turn or zoom the view, an assembly of more than about 300,000 triangles is drawn as one box per part, then in full a moment after you stop.
+- While you turn or zoom the view, the parts stay drawn as their real shapes. PartCraft times the frames: only if your computer draws fewer than about 20 a second does it leave out the edge lines while the view moves, then draw at a lower resolution. It falls back to one box per part only if frames still take longer than a fifth of a second. A moment after you stop, everything is drawn in full again.
 - {{ui:Views}} › {{ui:Lightweight display}} keeps the boxes on all the time. Picking a part and joints still use the real parts.
 - How fast it turns also depends on your graphics card. The numbers PartCraft has measured are in the release notes with the machine they came from.
 

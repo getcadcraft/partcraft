@@ -807,7 +807,7 @@ section('assemblies: two flanges face to face');
   ok(back.instances.length === 3 && back.joints.length === 3 && Object.keys(back.parts).length === 1, 'assembly file round trip');
   const t = JSON.parse(A.toJSON(asm)); t.joints[0].b.inst = 'i999';
   ok(throws(() => A.readAssembly(JSON.stringify(t)), /missing part/), 'a joint to a missing instance is refused');
-  const t2 = JSON.parse(A.toJSON(asm)); t2.version = 9;
+  const t2 = JSON.parse(A.toJSON(asm)); t2.version = A.VERSION + 1;
   ok(throws(() => A.readAssembly(JSON.stringify(t2)), /newer PartCraft/), 'a newer assembly version is refused');
   ok(throws(() => A.addJoint(asm, 'revolute', { inst: i1.id, plane: bottom }, { inst: i1.id, plane: top }), /two different parts/), 'a part cannot be joined to itself');
 }
@@ -1239,17 +1239,25 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
 
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });   // 0.12 ORS4.20 (lane sketch): ellipses, conics, NURBS, reference dimensions, linked patterns, projected edges, typed coordinates
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-arcs.mjs'))).runSketchArcTests({ ok, section, near });   // 0.9 FX.137
 await (await import(path.join(REPO, 'tools/partcraft-test/test-assembly-tools.mjs'))).runAssemblyToolsTests({ ok, section, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-workspaces.mjs'))).runWorkspaceTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-illustrate.mjs'))).runIllustrateTests({ ok, section, near, M });   // 0.7 Track TP (session illustrate; after the workspaces test, which lists the switcher)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-design-features.mjs'))).runDesignFeatureTests({ ok, section, oc, skip, M });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sheetmetal.mjs'))).runSheetMetalTests({ ok, section, oc, skip });   // 0.4 P15–P17
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-asm.mjs'))).runOrs4AsmTests({ ok, section, M });   // 0.12 ORS4.4, ORS4.6 (lane asm): sub-assemblies, couplings, contact stop, robot files
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-fasten.mjs'))).runOrs4FastenTests({ ok, section, M });   // 0.12 ORS4.16 (lane fasten): fastener stacks, remembered mates, coped corners
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sheet.mjs'))).runOrs4SheetTests({ ok, section, M });   // 0.12 ORS4.3 (lane sheet): sheet metal on the mesh kernel, flat lengths against hand-worked bend allowances
 await (await import(path.join(REPO, 'tools/partcraft-test/test-nest.mjs'))).runNestTests({ ok, section, oc, skip });   // 0.6 LC.17 (session lc-make)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-offcuts.mjs'))).runOffcutTests({ ok, section });   // 0.7 SU.755 (offcut stock)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stackup.mjs'))).runStackupTests({ ok, section });   // 0.6 LC.18 (session lc-make)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stackdir.mjs'))).runStackDirTests({ ok, section });   // 0.8 STACK-DIR (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-motion.mjs'))).runMotionTests({ ok, section, M });   // 0.8 EG.7 (session part_PART_2)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-addonfeat.mjs'))).runAddonFeatureTests({ ok, section, M });   // 0.12 ORS4.18 (lane addonfeat)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-freecad.mjs'))).runFcstdTests({ ok, section, M, skip });   // 0.12 ORS4.5 (lane freecad): open .FCStd files
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sw.mjs'))).runSldprtTests({ ok, section, M, skip });   // 0.12 ORS4.17 (lane sw): open .sldprt and .sldasm files
+{ section('.sc design files (tools/partcraft-test/test-ors4-sc.mjs)'); const r = spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-ors4-sc.mjs')], { encoding: 'utf8', maxBuffer: 1 << 26 }); ok(r.status === 0, 'ors4-sc: ' + r.stdout.trim().split('\n').pop() + (r.status ? '\n' + r.stdout.split('\n').filter((l) => /FAIL/.test(l)).join('\n') : '')); }   // 0.12 ORS4.46 (lane sc)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-cost.mjs'))).runCostTests({ ok, section, M });   // 0.8 EG.76 (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-photo-sketch.mjs'))).runPhotoSketchTests({ ok, section, M });   // 0.8 EG.38 (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-hydrostatics.mjs'))).runHydrostaticsTests({ ok, section });   // 0.8 EG.26 (session part_PART_2)
@@ -1307,6 +1315,9 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-magnet-study.mjs'
 await (await import(path.join(REPO, 'tools/partcraft-test/test-live-where.mjs'))).runLiveWhereTests({ ok, section, skip });   // 0.8 EG.41 PartCraft live adapter (part_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-print-export.mjs'))).runPrintExportTests({ ok, section, M });   // 0.8 SU.934 + SU.929 step 5 as exports (part_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-drawing-auto.mjs'))).runDrawingAutoTests({ ok, section, M });   // 0.8 EG.20 / EG.56 PartCraft half (part_PART_3)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-views.mjs'))).runDrawViewTests({ ok, section, M, oc });   // 0.12 ORS4.12: sheets and views of a drawing
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawDimTests({ ok, section, M, oc });   // 0.12 ORS4.11 / ORS4.15: dimensions, and drawings that follow the part
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-notes.mjs'))).runDrawNoteTests({ ok, section, M });   // 0.12 ORS4.13 / ORS4.14: sheet notes, tables, hatch, symbols; the assembly drawing
 { // 0.8 EG.26 (part_PART_3): cc-hull fairness — its own stand-alone test
   section('Hull lines fairness (tools/hull/test.mjs)');
   const r = spawnSync(process.execPath, [path.join(REPO, 'tools/hull/test.mjs')], { encoding: 'utf8' });
@@ -1321,6 +1332,10 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-script.mjs'))).ru
 await (await import(path.join(REPO, 'tools/partcraft-test/test-pu.mjs'))).runPuTests({ ok, section, M });   // 0.6 PU.1–PU.6
 await (await import(path.join(REPO, 'tools/partcraft-test/test-large.mjs'))).runLargeTests({ ok, section, M });   // 0.7 D7.51 (750 features, batched build, checkpoints)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-assembly-large.mjs'))).runAssemblyLargeTests({ ok, section });   // 0.9 SU.749 (large lattices, placing only what moved)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-render.mjs'))).runOrs4RenderTests({ ok, section });   // 0.12 ORS4.21 (lane render): render a part or assembly with the shared renderer
+section('0.12 ORS4 menu order (lane menu): File first, only the active workspace\'s groups');
+// pretest-12: it reads all eight apps' dev builds; a copy that carries only some of them (the workstation run) skips it, like the ModelCraft copy check above
+if (!['markupcraft', 'takeoffcraft', 'civilcraft', 'detailcraft'].every((a) => fs.existsSync(path.join(REPO, 'public_html/assets/apps', a, 'dev/ui.inc')))) skip('ORS4 menu order: not every app is in this checkout (node tools/partcraft-test/test-ors4-menu.mjs where they are)'); else { const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-ors4-menu.mjs')], { encoding: 'utf8' }); ok(r.status === 0, r.stdout.trim()); }
 
 section('exact kernel: hygiene');
 {

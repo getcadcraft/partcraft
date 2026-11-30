@@ -25,6 +25,8 @@ General notes about keys in the browser, and on keyboards without function keys:
 
 In a panel's number box, {{key:Mod+Z}} is the browser's own text undo. In the number box over a sketch dimension, it undoes in PartCraft.
 
+The File menu (and the Help menu of the menu styles) also holds {{ui:About PartCraft}}, which shows the version and edition you are running, a link to the app's page and a {{ui:Report a problem}} button; the command palette finds it too.
+
 ## Copy, paste and duplicate
 
 They act on what you are working in: the selected geometry in an open sketch, the selected feature in the history, or the selected part in an assembly. Details in [Copy, paste and duplicate](topic:copy-paste).

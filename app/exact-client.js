@@ -39,9 +39,14 @@ export function exactKernelUrl() {
 /** Blob URLs for build modules and everything they import relatively ('./x.js' or './folder/x.js', single quotes, each
  *  relative to the importing module's own folder): Map file (path from the build folder) → blob URL.
  *  Also used by compute-worker.js for plain compute workers. */
-export async function blobModules(files) {
+export async function blobModules(files, { real = [] } = {}) {
   const urls = new Map();     // file → blob URL
   const texts = new Map();
+  // 0.12 KRN.1 phase 3: folders whose modules are imported by their own address instead (`real`: 'nurbs/', 'kernel/' …). cc-nurbs'
+  // modules import each other in a circle, which blob modules cannot do; a module at its real address finds its neighbours itself.
+  // The address carries no ?v=, so every importer meets the same module (the lab's files are served no-store; a release folder's
+  // address is its version).
+  const realUrl = (file) => { const u = new URL(import.meta.resolve('./' + file)); u.search = ''; return u.href; };
   const visit = async (file, stack = []) => {
     if (urls.has(file)) return urls.get(file);
     if (stack.includes(file)) throw new Error('Import cycle at ' + file);   // i18n-ignore: a build error for developers (the module graph must be a tree)
@@ -58,6 +63,7 @@ export async function blobModules(files) {
     const norm = (spec) => new URL(spec, 'http://b/' + dir).pathname.slice(1);
     const deps = [...new Set([...src.matchAll(/(?:from|import)\s*\(?\s*'(\.\.?\/(?:(?:\.\.\/)*(?:[a-z0-9-]+\/)*)[a-z0-9-]+\.js)'/g)].map((m) => m[1]))].filter((d) => norm(d) !== file);
     for (const d of deps) {
+      if (real.some((p) => norm(d).startsWith(p))) { src = src.split(`'${d}'`).join(`'${realUrl(norm(d))}'`); continue; }
       const u = await visit(norm(d), [...stack, file]);
       src = src.split(`'${d}'`).join(`'${u}'`);
     }
@@ -81,13 +87,16 @@ export const noExactKernel = () => exactKernelUrl() === null;
 /** "<what>: not built yet …" when there is no exact kernel, else `otherwise` (the loading / not loaded words). */
 export const exactWhy = (what, otherwise) => (noExactKernel() ? t('kernel.not_built', { what }) : otherwise);
 
-const blobGraph = async () => { const urls = await blobModules([ROOT]); return { root: urls.get(ROOT), urls }; };
+const blobGraph = async (root = ROOT, real = []) => { const urls = await blobModules([root], { real }); return { root: urls.get(root), urls }; };
 
 export class ExactKernel {
-  constructor({ occtUrl, maxHeap = 1.5 * 1024 ** 3 } = {}) {
+  /** 0.12 KRN.1 phase 3: `root` + `init` start another worker behind this same seam (krn-worker.js, the Exact Solids add-on: the
+   *  kernel contract, no OpenCascade); without them this is the OpenCascade worker of before, to the line. */
+  constructor({ occtUrl, maxHeap = 1.5 * 1024 ** 3, root = null, init = null, name = null, real = [] } = {}) {
     this.occtUrl = occtUrl;
+    this.root = root; this.initArgs = init; this.workerName = name; this.real = real;
     this.maxHeap = maxHeap;
-    this.state = occtUrl ? 'idle' : 'off';
+    this.state = occtUrl || root ? 'idle' : 'off';
     this.worker = null;
     this.pending = new Map();
     this.seq = 0;
@@ -105,8 +114,8 @@ export class ExactKernel {
     this.setState('loading');
     const t0 = performance.now();
     this.ready = (async () => {
-      if (!this.graph) this.graph = await blobGraph();
-      this.worker = new Worker(this.graph.root, { type: 'module', name: 'PartCraft exact kernel' });   // i18n-ignore: the worker's name, shown only in developer tools
+      if (!this.graph) this.graph = await blobGraph(this.root || ROOT, this.real);
+      this.worker = new Worker(this.graph.root, { type: 'module', name: this.workerName || 'PartCraft exact kernel' });   // i18n-ignore: the worker's name, shown only in developer tools
       this.worker.onmessage = (e) => {
         const { id, ok, result, error, heap, progress } = e.data || {};
         const p = this.pending.get(id);
@@ -121,7 +130,7 @@ export class ExactKernel {
         for (const p of this.pending.values()) p.reject(err);
         this.pending.clear();
       };
-      await this.send('init', { url: this.occtUrl });
+      await this.send('init', this.initArgs || { url: this.occtUrl });
       const cat = pageCatalog();
       if (cat) await this.send('i18nInit', cat);   // messages made in the worker speak the page's language (worker-i18n.js)
       this.loadMs = Math.round(performance.now() - t0);

@@ -13,11 +13,13 @@
 import { t } from './i18n.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import * as BOM from './bom.js';
+import { bomTree, bomTreeCsv } from './asm-sub.js';   // ORS4.4: the parts list with sub-assemblies
 import { assemblyIfc } from './ifc-export.js';
+import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars } from './params.js';
 import { readPart } from './part.js';
 import * as EX from './explode.js';
-import { assemblySheet, assemblyMesh, assembly3mf, balloonsFor } from './asm-drawing.js';
+import { assemblyMesh, assembly3mf } from './asm-drawing.js';
 import { exactWhy } from './exact-client.js';
 
 const DIRS = { x: [1, 0, 0], '-x': [-1, 0, 0], y: [0, 1, 0], '-y': [0, -1, 0], z: [0, 0, 1], '-z': [0, 0, -1] };
@@ -26,7 +28,7 @@ const dirLabels = () => [['x', '+X'], ['-x', '−X'], ['y', '+Y'], ['-y', '−Y'
 
 export function createAsmTools(ctx) {
   const { el, view, THREE, A, V } = ctx;
-  const st = { viewId: null, t: 1, draft: null, awaitFace: null, gizmo: null };
+  const st = { viewId: null, t: 1, draft: null, awaitFace: null, gizmo: null, bomView: 'parts' };
   const f3 = (v) => V.fmt(v, 3);
   const asm = () => ctx.asm;
   const instName = (id) => asm().instances.find((i) => i.id === id)?.name || id;
@@ -121,6 +123,7 @@ export function createAsmTools(ctx) {
     startGizmo([id], mode, 'move', (d) => {
       const inst = asm().instances.find((i) => i.id === id);
       if (!inst || d.every((v, k) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][k]) < 1e-12)) return;
+      if (mode !== 'rotate' && ctx.snapDrop?.(id, V.matMul(d, inst.place))) { stopGizmo(); ctx.renderAll(); return; }   // ORS4.16: let go near a place it remembers
       try { ctx.commitAsm(mode === 'rotate' ? t('ui.asm.undo.turn_hand') : t('ui.asm.undo.move_hand'), () => A.moveInstance(asm(), id, V.matMul(d, inst.place))); } catch (err) { ctx.status(err.message); }
     });
     ctx.status(mode === 'rotate' ? t('ui.asm.drag.turn_hint') : t('ui.asm.drag.move_hint'), true);
@@ -212,10 +215,23 @@ export function createAsmTools(ctx) {
     const head = el('tr', {}, ...[t('ui.asm.bom.item'), t('ui.asm.bom.qty'), t('ui.asm.part.number'), t('ui.asm.bom.name'), t('part.material'), t('ui.asm.bom.mass_each')].map((h) => el('th', { scope: 'col' }, h)));
     const body = rows.map((r) => el('tr', {}, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', {}, r.number), el('td', {}, r.name), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) }))));
     const total = rows.length && rows.every((r) => r.massTotal !== null) ? rows.reduce((s, r) => s + r.massTotal, 0) : null;
-    return [el('div', { className: 'pc-block' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.bom.title')),
-      el('table', { className: 'pc-bom', 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body)),
+    // ORS4.4: with sub-assemblies the list can also show them as lines (one level, or indented)
+    let table = el('table', { className: 'pc-bom', 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body));
+    let pickView = null;
+    if (asm().subs?.length) {
+      const sel = ctx.selectInput(['parts', 'top', 'indented'].map((v) => [v, t('asm.sub.bom.' + v)]), st.bomView, (v) => { st.bomView = v; ctx.renderAll(); });
+      sel.dataset.bomView = '';
+      pickView = el('div', { className: 'pc-props' }, ...ctx.field(t('asm.sub.bom.view'), sel));
+      if (st.bomView !== 'parts') {
+        const h = el('tr', {}, ...[t('ui.asm.bom.item'), t('ui.asm.bom.qty'), t('ui.asm.part.number'), t('ui.asm.bom.name'), t('part.material'), t('ui.asm.bom.mass_each')].map((x) => el('th', { scope: 'col' }, x)));
+        table = el('table', { className: 'pc-bom', 'data-bom': '', 'data-bom-tree': st.bomView }, el('thead', {}, h), el('tbody', {}, ...bomTree(asm(), ctx.builds, st.bomView).map((r) => el('tr', { 'data-bom-kind': r.kind },
+          el('td', {}, r.item), el('td', {}, String(r.qty)), el('td', {}, r.number), el('td', { style: r.level ? 'padding-left:' + (r.level * 0.9 + 0.35) + 'rem' : '' }, r.kind === 'sub' ? el('strong', {}, r.name) : r.name), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) }))))));
+      }
+    } else st.bomView = 'parts';
+    return [el('div', { className: 'pc-block' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.bom.title')), pickView || '',
+      table,
       el('p', { className: 'pc-note' }, total === null ? t('ui.asm.bom.no_mass') : t(rows.every((r) => r.exact) ? 'ui.asm.bom.total_exact' : 'ui.asm.bom.total', { mass: f3(total), n: rows.reduce((s, r) => s + r.qty, 0) })),
-      el('div', { className: 'pc-actions' }, ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn', { 'data-bom-csv': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn', { 'data-asm-drawing': '' })))];
+      el('div', { className: 'pc-actions' }, ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn', { 'data-bom-csv': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn', { 'data-asm-drawing': '' })))];   // ORS4.14
   }
 
   function explodeSection() {
@@ -316,7 +332,7 @@ export function createAsmTools(ctx) {
     if (!world || a.instances.some((i) => !ctx.builds.get(i.part)?.mesh)) { ctx.status(t('ui.asm.export.building')); return; }
     const name = baseName();
     if (cmd === 'export-bom') {
-      ctx.download(BOM.bomCsv(BOM.bomRows(a, ctx.builds)), name + ' - BOM.csv', 'text/csv');   // i18n-ignore: download file name
+      ctx.download(st.bomView !== 'parts' && a.subs?.length ? bomTreeCsv(bomTree(a, ctx.builds, st.bomView)) : BOM.bomCsv(BOM.bomRows(a, ctx.builds)), name + ' - BOM.csv', 'text/csv');   // i18n-ignore: download file name; ORS4.4: the view shown is the one saved
       ctx.status(t('ui.asm.export.bom', { file: name + ' - BOM.csv', n: Object.keys(a.parts).length }));
       return;
     }
@@ -330,9 +346,13 @@ export function createAsmTools(ctx) {
     }
     if (cmd === 'export-ifc') {
       // IFC4 with every property: a type per part (its properties), an occurrence per instance (its values; 0.5 WL.32)
+      const schema = await pickIfcSchema(ctx.ask);   // 0.11 IFC43.2: IFC 4.3 or IFC4
+      if (!schema) return;
       const r = assemblyIfc(a, ctx.builds, world, { evaluate: evaluateVars, readPart, bom: BOM.bomRows(a, ctx.builds), fileName: name + '.ifc' });
-      ctx.download(r.text, name + '.ifc', 'application/x-step');
-      ctx.status(t('ui.asm.export.ifc', { file: name + '.ifc', parts: Object.keys(a.parts).length, n: a.instances.length, props: r.counts.properties }));
+      const f = await finishIfc(r.text, schema, name + '.ifc');
+      if (f.text === null) { ctx.status(f.said); return; }
+      ctx.download(f.text, name + '.ifc', 'application/x-step');
+      ctx.status(t('ui.asm.export.ifc', { file: name + '.ifc', parts: Object.keys(a.parts).length, n: a.instances.length, props: r.counts.properties }) + (f.said ? ' ' + f.said : ''));
       return;
     }
     if (cmd === 'export-stl') {
@@ -347,6 +367,8 @@ export function createAsmTools(ctx) {
       ctx.status(t('ui.asm.export.3mf', { file: name + '.3mf', n: parts.size, copies: a.instances.length }));
       return;
     }
+    // 0.12 ORS4.14: the assembly drawing is a sheet of its own, made from the placed parts on the mesh kernel (asm-sheet.js)
+    if (cmd === 'export-drawing') { await ctx.exportDrawingSheet(); return; }
     if (!ctx.useExact()) { ctx.status(exactWhy(t('kernel.what.asm_step'), t('ui.asm.export.no_exact'))); return; }
     if (cmd === 'export-step' || cmd === 'export-step214') {
       ctx.status(t('ui.asm.export.writing_step'), true);
@@ -356,21 +378,6 @@ export function createAsmTools(ctx) {
         ctx.status(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: cmd === 'export-step214' ? 'AP214' : 'AP242' }));
       } catch (err) { ctx.status(t('ui.asm.export.step_failed', { error: err.message })); }
       return;
-    }
-    if (cmd === 'export-drawing') {
-      ctx.status(t('ui.asm.export.drawing_making'), true);
-      const v = activeView();
-      const shown = v && v.steps.length ? EX.exploded(world, EX.offsets(v, 1)) : world;
-      try {
-        const data = await ctx.exact.call('asmViews', { view: 'iso', items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: shown.get(i.id) })) });
-        const rows = BOM.bomRows(a, ctx.builds);
-        const trails = v && v.steps.length ? EX.trails(v, new Map(a.instances.map((i) => [i.id, centreOf(i, world)])), 1).map((tr) => tr.pts) : [];
-        const sheet = assemblySheet(data, rows, { name: a.name, balloons: balloonsFor(rows, a.instances, data.anchors), trails, exploded: v && v.steps.length ? v.name : null });
-        const pdf = await ctx.toPdf(sheet);
-        ctx.download(pdf.bytes, name + ' - assembly drawing.pdf', 'application/pdf');   // i18n-ignore: download file name
-        const ex = v && v.steps.length;
-        ctx.status(t('ui.asm.export.drawing' + (sheet.balloons.length ? '_balloons' : '') + (ex ? '_exploded' : ''), { balloons: sheet.balloons.length, n: rows.length, view: ex ? v.name : '' }));
-      } catch (err) { ctx.status(t('ui.asm.export.drawing_failed', { error: err.message })); }
     }
   }
 

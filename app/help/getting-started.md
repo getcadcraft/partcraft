@@ -16,7 +16,7 @@ What this build does:
 | Solid features | Extrude, cut, revolve, revolved cut, simple and counterbored holes, linear and circular patterns, mirror, fillets and chamfers on straight edges between flat faces, and shells and drafts on flat faces. Sweeps, lofts and the other features that need an exact kernel are not built yet in this version: see [What is not built yet](topic:not-built-yet) |
 | History | Edit any feature's numbers, suppress, roll back, reorder and delete, with undo |
 | Assemblies | Parts joined by rigid, revolute and slider joints, a clash check and a motion check |
-| Drawings | An A3 sheet with three views, an isometric, a section, a detail view, overall sizes, datums, feature control frames and surface finish symbols, exported as PDF |
+| Drawings | One or more sheets with front, top, right and isometric views, sections, details, auxiliary, broken and flat pattern views you can move, overall sizes, datums, feature control frames and surface finish symbols, exported as PDF |
 | Files | Its own part and assembly files; STL, 3MF, exact STEP, DXF and PDF out |
 
 Everything runs in your browser, on your computer. **Nothing is uploaded.** See [Files: open, save and export](topic:files) for where files go.

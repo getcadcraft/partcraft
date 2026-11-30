@@ -2,7 +2,7 @@
 title: Novità della 0.9 (precedente)
 summary: PartCraft 0.9 aggiunge raccordi tra facce e ispessimento in solidi, assiemi di migliaia di pezzi, un archivio Documenti con revisioni, un add-on Solid FEM per la tensione, dieci metodi per gli archi, sezioni UK in acciaio, una fase di Stampa e add-on per la stampa a resina.
 keywords: novità 0.9, versione precedente, note di rilascio, changelog, 0.9, raccordo tra facce, rolling ball, raccordo di più spigoli, ispessisci, solido da superfici, step shell, solido iges, raccordi da scansione, assieme grande, visualizzazione leggera, 20000 pezzi, documenti, archivio, check-out, revisione, rilascio, dove usato, collegamento rhino, grasshopper, 3dm, cursori, officina, coda di lavoro, solid fem, elementi finiti, von mises, frequenza naturale, metodi per archi, sezioni UK, fase di stampa, resina, goo, ctb, appoggia piatto, novità, modifiche, 0.8, 0.8.1, versione, nuove funzioni, analisi dal vivo, aggiorna mentre modifico, cosa cede per primo, fattore di carico, non lineare, snervamento, deformazione plastica, contatto, calculix, studio di moto, gioco, superfici, nurbs, rendi liscia, scafo, zebra, engineer, generatore, corpo generato, schizzo da una foto, scala per la stampa, dividi per la stampa, ritiro, fogli annidati, g-code, disegno, quota dei fori, assistente, mcp, lingue, righe della barra degli strumenti
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Ecco cosa è cambiato in PartCraft 0.9, rispetto alla 0.8.1. Le superfici a forma libera ora si chiudono in solidi, gli assiemi di migliaia di pezzi restano utilizzabili, un archivio Documenti conserva le revisioni e un add-on Solid FEM verifica la tensione in un pezzo. Ogni voce indica dove trovarla.

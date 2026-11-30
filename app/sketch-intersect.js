@@ -6,7 +6,8 @@
  *   line    { kind:'line', a, b }               t in [0, 1] from a to b (infinite when asked)
  *   circle  { kind:'circle', c, r }             t = angle in [0, 2π) from +x
  *   arc     { kind:'arc', c, r, a0, sweep }     t = angle past a0 in [0, sweep] (counter-clockwise; the full circle when asked)
- *   spline  { kind:'spline', bs, closed }       t = the B-spline parameter (sketch-spline.js)
+ *   spline  { kind:'spline', bs, closed }       t = the B-spline parameter (sketch-spline.js); conics and ellipses too, by
+ *                                               their rational B-spline form (ORS4.20)
  *
  * Method: line × line, line × circle and circle × circle in closed form; anything with a spline by sampling a
  * scalar function per knot span (line: signed distance to the line, a cubic; circle: distance to the centre
@@ -27,6 +28,7 @@ export function curveOf(sk, e) {
   if (e.type === 'circle') return { kind: 'circle', id: e.id, c: pt(e.c), r: e.r };
   if (e.type === 'arc') { const { c, r, a0, sweep } = S.arcAngles(sk, e); return { kind: 'arc', id: e.id, c, r, a0, sweep }; }
   if (e.type === 'spline') return { kind: 'spline', id: e.id, bs: S.splineCurve(sk, e), closed: !!e.closed };
+  if (e.type === 'conic' || e.type === 'ellipse') return { kind: 'spline', id: e.id, bs: S.curveBS(sk, e), closed: e.type === 'ellipse' && !e.s };   // ORS4.20
   return null;
 }
 

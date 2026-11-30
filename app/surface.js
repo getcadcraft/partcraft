@@ -36,7 +36,7 @@
 import * as V from './vec.js';
 import * as FM from './form.js';
 import { formShape, sewFaces } from './form-brep.js';
-import { pointXY, arcAngles, extent, splineCurve } from './sketch.js';
+import { pointXY, arcAngles, extent, curveBS, isBSCurve } from './sketch.js';
 import * as SP from './sketch-spline.js';
 import * as GD from './gordon.js';
 import { t as tr } from './i18n.js';
@@ -471,7 +471,7 @@ export function installSurface(FEATURES, lib) {
       if (e.type === 'line') segs.push({ e, a: pointXY(sk, e.p1), b: pointXY(sk, e.p2) });
       else if (e.type === 'arc') { const { c, r, a0, sweep } = arcAngles(sk, e); segs.push({ e, a: [c[0] + r * Math.cos(a0), c[1] + r * Math.sin(a0)], b: [c[0] + r * Math.cos(a0 + sweep), c[1] + r * Math.sin(a0 + sweep)], mid: [c[0] + r * Math.cos(a0 + sweep / 2), c[1] + r * Math.sin(a0 + sweep / 2)] }); }
       else if (e.type === 'circle') segs.push({ e, closed: true, c: pointXY(sk, e.c), r: e.r });
-      else if (e.type === 'spline') { const bs = splineCurve(sk, e); const pts = SP.tessellate(bs, 4); segs.push({ e, bs, closed: !!e.closed, a: pts[0], b: pts[pts.length - 1] }); }
+      else if (isBSCurve(e)) { const bs = curveBS(sk, e); const pts = SP.tessellate(bs, 4); segs.push({ e, bs, closed: !!(e.closed || bs.closed), a: pts[0], b: pts[pts.length - 1] }); }   // ORS4.20
     }
     if (!segs.length) fail(tr('model.surface.a_sketch_it_lofts_through_has_no'));
     const closedOne = segs.filter((s) => s.closed);

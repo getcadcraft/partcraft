@@ -42,9 +42,8 @@ export function mountEdit(ctx) {
     if (!st.ok) { status(st.why); return; }
     for (const d of ui.tools.querySelectorAll('details[open]')) d.open = false;
     if (ST.ws !== WS.DESIGN) { ctx.wsCall('command', cmd, ctx.host); return; }
-    if (ST.mode === 'drawing') {
-      if (cmd === 'delete') ctx.deleteNote();
-      else if (cmd === 'select-none') { ST.drawingState.sel = null; ctx.composeShow(); renderProps(); updateTools(); }
+    if (ST.mode === 'drawing' || ST.asmDraw?.active) {   // ORS4.13 (a part's sheet) and ORS4.14 (an assembly's)
+      ctx.drawingEdit(cmd); updateTools();
       return;
     }
     if (ST.mode === 'sketch') return sketchEdit(cmd);

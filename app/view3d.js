@@ -23,6 +23,9 @@ import { onMouse } from './input-mouse.js';   // 0.5 IP.3: the menu style's butt
 const tv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 export { THREE };   // workspaces get it as host.THREE (their modules stay importable in Node)
 
+// ORS4.46: frames slower than this while moving (20 a second) give something up; boxes only past the very slow one (5 a second)
+export const LOD_SLOW_MS = 50, LOD_VERY_SLOW_MS = 200, LOD_BOXES = 3;
+
 export class View3D {
   constructor(canvas, { onPick = () => {}, onHover = () => {} } = {}) {
     this.canvas = canvas;
@@ -145,7 +148,14 @@ export class View3D {
 
   render() {
     if (this._raf) return;
-    this._raf = requestAnimationFrame(() => { this._raf = 0; this.renderer.render(this.scene, this.camera); this.onRender?.(); });
+    this._raf = requestAnimationFrame(() => { this._raf = 0; const t0 = performance.now(); this.renderer.render(this.scene, this.camera); this.onRender?.(); if (this.moving) this.timeFrame(t0); });
+  }
+  /** ORS4.46: from the start of a frame drawn while moving to the browser's next one: the drawing and any wait for the card. */
+  timeFrame(t0) {
+    if (this._timing) return;
+    this._timing = true;
+    // counted even when the pause ran out meanwhile: that is just what happens when frames are very slow
+    requestAnimationFrame(() => { this._timing = false; this.noteFrameCost(performance.now() - t0); });
   }
   renderNow() { this.renderer.render(this.scene, this.camera); }
 
@@ -389,6 +399,7 @@ export class View3D {
     for (const b of this.batches || []) { for (const o of [b.mesh, b.edges, b.proxy]) { o.material.dispose(); o.dispose?.(); o.removeFromParent(); } }
     this.batches = [];
     this.instances = [];
+    if (this.renderer) this.movingResolution(false);
   }
 
   /** Several parts at once: [{ id, data (kernel mesh), matrix (16) }]. Geometry is shared per part mesh; the copies of one part
@@ -398,10 +409,11 @@ export class View3D {
     this.mesh = this.edges = null; this.data = null; this.groups = null;
     this.setHighlight(null); this.setHover(null);
     const cur = this.instances;
-    if (cur?.length && cur.length === list.length && this.instMode && list.every((it, k) => it.id === cur[k].id && it.data === cur[k].data)) {
+    if (cur?.length && cur.length === list.length && this.instMode && list.every((it, k) => it.id === cur[k].id && it.data === cur[k].data && (it.color || null) === cur[k].color)) {   // ORS4.46
       this.moveInstances(list);
       return;
     }
+    if (!cur?.length || list.length < cur.length) { this.moveLevel = 0; this._costs = []; this._warm = 0; }   // ORS4.46: another model: measured afresh
     this.clearInstances();
     this.geoCache = this.geoCache || new WeakMap();
     const box = new THREE.Box3(), tmp = new THREE.Box3(), mat = new THREE.Matrix4();
@@ -436,7 +448,7 @@ export class View3D {
       proxy.instanceMatrix = mesh.instanceMatrix; proxy.visible = false; proxy.raycast = () => {};
       const batch = { data, mesh, edges, proxy, recs: [], tris: g.geo.attributes.position.count / 3 };
       b.recs.forEach((it, slot) => {
-        const rec = { id: it.id, data, matrix: it.matrix, groups: g.groups, batch, slot, n: 0 };
+        const rec = { id: it.id, data, matrix: it.matrix, groups: g.groups, batch, slot, n: 0, color: it.color || null };   // ORS4.46: color
         batch.recs.push(rec); recOf.set(it, rec);
         mesh.setMatrixAt(slot, mat.fromArray(it.matrix)); edges.instanceMatrix.array.set(it.matrix, slot * 16);
         tmp.copy(g.geo.boundingBox).applyMatrix4(mat); box.union(tmp);
@@ -466,8 +478,8 @@ export class View3D {
     const c = new THREE.Color();
     for (const b of this.batches || []) {
       for (const r of b.recs) {
-        c.set(this.dark ? '#8c96a3' : palette[r.n % palette.length]);
-        if (this.dark) c.offsetHSL(0, 0, (r.n % 3) * 0.04);
+        c.set(r.color || (this.dark ? '#8c96a3' : palette[r.n % palette.length]));   // ORS4.46: a copy's own color wins
+        if (this.dark && !r.color) c.offsetHSL(0, 0, (r.n % 3) * 0.04);
         b.mesh.setColorAt(r.slot, c);
       }
       if (b.mesh.instanceColor) { b.mesh.instanceColor.needsUpdate = true; b.proxy.instanceColor = b.mesh.instanceColor; }
@@ -507,23 +519,54 @@ export class View3D {
   /** Hide or show every copy (an illustration drawn over them). */
   setInstancesVisible(on) { this.instHidden = !on; if (!on) for (const b of this.batches || []) b.mesh.visible = b.edges.visible = b.proxy.visible = false; else this.updateLod(); this.render(); }
 
-  // ---- lightweight display (0.9 SU.749): the whole thing, or only while the view moves, as boxes
-  /** 'auto' (the default: boxes while the view moves when the copies hold more than lodBudget triangles) | 'full' | 'light' (always boxes). */
+  // ---- lightweight display (0.9 SU.749; 0.12 ORS4.46: decided by how long frames really take, not by a triangle count)
+  /**
+   * 'auto' (the default): while the view moves the copies stay as their real shapes. Only when frames measured during
+   * movement are slow does it give something up, one step at a time: first the edge lines, then resolution, and only if
+   * frames are still very slow after both, boxes. At rest everything is drawn in full. 'full' never gives anything up.
+   * 'light' (Views › Lightweight display) draws boxes all the time.
+   */
   setLod(mode) { this.lodMode = ['full', 'light'].includes(mode) ? mode : 'auto'; this.updateLod(); this.render(); }
   noteMoving() {
     if (!this.instTris || this.lodMode === 'full') return;
-    this.moving = true;
+    const now = performance.now();
+    if (!this.moving) {
+      // after a real pause, a machine that fell back to boxes gets to try the real shapes again
+      if (this.moveLevel >= LOD_BOXES && now - (this._stoppedAt || 0) > 2000) { this.moveLevel = LOD_BOXES - 1; this._costs = []; }
+      this.moving = true;
+    }
     clearTimeout(this._movingT);
-    this._movingT = setTimeout(() => { this.moving = false; this.updateLod(); this.render(); }, 200);
+    // a machine whose frames take longer than the pause must not look "stopped" between two of them
+    this._movingT = setTimeout(() => { this.moving = false; this._stoppedAt = performance.now(); this.updateLod(); this.render(); }, Math.max(200, Math.min(1500, 2 * (this._lastCost || 0))));
     this.updateLod();
   }
-  /** Which of the two drawings of the copies shows now. -> true when boxes. */
+  /** One frame drawn while moving took `ms` until the browser was ready for the next one (tests set frameCostForTest). */
+  noteFrameCost(ms) {
+    const cost = this.frameCostForTest ?? ms;
+    this._lastCost = cost;
+    if ((this._warm = (this._warm || 0) + 1) <= 2) return;   // the first frames of a model upload it to the graphics card
+    const level = this.moveLevel || 0;
+    (this._costs ||= []).push(cost);
+    if (this._costs.length < 4) return;
+    const sorted = this._costs.slice().sort((a, b) => a - b), median = (sorted[1] + sorted[2]) / 2;   // one hitch decides nothing
+    this._costs = [];
+    if (level < LOD_BOXES && median > (level === LOD_BOXES - 1 ? LOD_VERY_SLOW_MS : LOD_SLOW_MS)) { this.moveLevel = level + 1; this.updateLod(); this.render(); }
+  }
+  /** Which of the drawings of the copies shows now. -> true when boxes. */
   updateLod() {
     if (!this.batches?.length || this.instHidden) return false;
-    const light = this.lodMode === 'light' || ((this.lodMode || 'auto') === 'auto' && this.moving && this.instTris > (this.lodBudget ?? 300000));
+    const level = (this.lodMode || 'auto') === 'auto' && this.moving ? this.moveLevel || 0 : 0;
+    const light = this.lodMode === 'light' || level >= LOD_BOXES;
     this.lightNow = light;
-    for (const b of this.batches) { b.mesh.visible = b.edges.visible = !light; b.proxy.visible = light; }
+    this.lodLevelNow = level;
+    for (const b of this.batches) { b.mesh.visible = !light; b.edges.visible = !light && level < 1; b.proxy.visible = light; }
+    this.movingResolution(level >= 2 && !light);
     return light;
+  }
+  /** Half the resolution (never under 0.6) while a slow machine moves the view; the display's own otherwise. */
+  movingResolution(low) {
+    const base = Math.min(window.devicePixelRatio || 1, 2), want = low ? Math.max(0.6, base * 0.5) : base;
+    if (this.renderer.getPixelRatio() !== want) this.renderer.setPixelRatio(want);
   }
 
   // ---------------------------------------------------------------- live section (0.4 P13)

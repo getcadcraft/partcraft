@@ -64,6 +64,7 @@ const DZ_POOL = [];
 function dzSolver(host, st) {
   const op = opOf(st);
   return async (job) => {
+    // i18n-ignore: worker thread name, seen only in developer tools
     const w = DZ_POOL.pop() || host.computeWorker(['sim-worker.js', 'thermal-worker.js', 'tet-worker.js', ...NU.worker()], { name: 'PartCraft design study', threads: true });
     const tr = [job.mesh.positions.buffer, job.mesh.indices.buffer]; if (job.mesh.triFace) tr.push(job.mesh.triFace.buffer);
     try { return await w.call(op, job, { transfer: tr }); } finally { DZ_POOL.push(w); }
@@ -84,6 +85,7 @@ function liveStop(host) {
   S.liveWorkers = {}; S.liveBusy = false;
 }
 function liveWorker(host, quality) {
+  // i18n-ignore: worker thread name, seen only in developer tools
   return (S.liveWorkers[quality] = S.liveWorkers[quality] || host.computeWorker(['sim-worker.js', 'thermal-worker.js', 'tet-worker.js', ...NU.worker()], { name: 'PartCraft live analysis', threads: quality === 'refined' }));
 }
 /** The element size a level uses: the study's own (or the automatic one), times the level's factor. Adaptive refinement is for the refined level only. */
@@ -140,6 +142,7 @@ function setLive(host, on) {
 /** Break it: tets only, so one op for the yield and the buckling solve; two at a time are never needed, one pooled worker. */
 function breakSolver(host) {
   return async (job) => {
+    // i18n-ignore: worker thread name, seen only in developer tools
     const w = DZ_POOL.pop() || host.computeWorker(['sim-worker.js', 'thermal-worker.js', 'tet-worker.js'], { name: 'PartCraft design study', threads: true });
     const tr = [job.mesh.positions.buffer, job.mesh.indices.buffer]; if (job.mesh.triFace) tr.push(job.mesh.triFace.buffer);
     try { return await w.call('tetSolve', job, { transfer: tr }); } finally { DZ_POOL.push(w); }

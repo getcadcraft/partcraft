@@ -2,7 +2,7 @@
 title: 0.7-də yeniliklər (əvvəlki)
 summary: PartCraft 0.7 təlimatlar üçün Illustrate iş sahəsini, STEP, STL, OBJ, 3MF və .3dm fayllarının bərk gövdə kimi açılmasını, polad profillərdən qaynaqlı çərçivələri, qapalı dövrəli mexanizmləri, yüzlərlə elementli hissələri, konfiqurasiyalardan variant paketini, 3D səth emalı və alət kitabxanası ilə redaktə edilə bilən postları, yerləşdirmələr arasında qalan kəsikləri, lazer proqramlarını, USD ixracını və öz AI köməkçiniz üçün alətləri əlavə edir.
 keywords: 0.7-də yeniliklər, əvvəlki buraxılış, buraxılış qeydləri, dəyişiklik jurnalı, dəyişikliklər, 0.7, versiya, yeni xüsusiyyətlər, illustrate, təlimat, texniki illüstrasiya, partlamış görünüş, balonlar, detal siyahısı, təlimatlar, interaktiv 3d, animasiya, step, stp, stl, obj, 3mf, 3dm, meshdən bərk cismə, açıq mesh, qaynaqlı konstruksiya, konstruktiv element, kəsim siyahısı, qapalı dövrə, mexanizm, dördlü mexanizm, böyük hissə, çox element, variant paketi, variantlar, konfiqurator, post prosessor, postu redaktə et, cpost, paralel, skallop, 3D səth emalı, alət kitabxanası, stok rəngləri, qalıq kəsik, lazer, usd, usdz, köməkçi, mcp, yığcam, vahidlər, portuqal
-from: 236f6da8
+from: c6518c72
 ---
 
 Bu, PartCraft 0.6-ya nisbətən 0.7-də nəyin dəyişdiyidir. Hissələr daha çox fayldan gəlir və yeni iş sahəsi dizaynınızdan təlimatlar yaradır.

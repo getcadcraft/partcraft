@@ -1,6 +1,6 @@
 ---
 title: Frames from steel sections
-summary: Put steel sections along the lines of one or more sketches to make a welded frame: mitred or butt corners, members cut to fit where they meet, end caps, gussets and a cut list with lengths and end angles.
+summary: Put steel sections along the lines of one or more sketches to make a welded frame: mitred, butt or coped corners, members cut to fit where they meet, end caps, gussets and a cut list with lengths and end angles.
 section: tasks
 order: 93
 keywords: weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, cut list
@@ -29,6 +29,7 @@ Lines from several sketches make one frame: a top rectangle sketched on a plane 
 |---|---|
 | Two members end to end, **Corners: Mitred** | Both are cut on the plane halfway between them, like a picture frame |
 | Two members end to end, **Corners: Butt** | The first member runs on to the far face of the second; the second is cut square at the first's near face |
+| Two members end to end, **Corners: Coped (cut to fit)** | The first member runs on to the far face of the second; the second is cut to the first's outside shape, so on an open section such as a wide flange or channel it reaches in between the flanges |
 | A member ends on the middle of another (a T) | It is cut to fit against the other member's outside |
 | Three or more end at one point | The first runs on square past the others; the others are cut to fit against it |
 

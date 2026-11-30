@@ -28,6 +28,7 @@
 import Module from 'manifold-3d';
 import { View3D, THREE } from './view3d.js';
 import { SketchEditor } from './sketchview.js';
+import { numericEntry as typedEntry, toggleDriven } from './sketch-entry-ui.js';   // ORS4.20
 import { CMD_METHOD as ARC_CMDS } from './sketch-arcs.js';   // 0.9 FX.137: tool-arc-3p … the Arc tool's methods
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
@@ -41,6 +42,7 @@ import './faces.js';
 import './drawing.js';
 import './bom.js';
 import { ExactKernel, exactKernelUrl } from './exact-client.js';
+import { krnAddon, onKrnSwitch, krnKernel, krnDrop, krnWords, krnChip } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on (off unless added)
 import { refForName, findEdge } from './brep.js';
 import * as G from './gdt.js';
 import './sheetview.js';
@@ -54,6 +56,7 @@ import { installDesignUI, DESIGN_ICONS } from './design-ui.js';
 import { installSurfaceUI, SURFACE_MENU, SURFACE_ICONS } from './surface-ui.js';
 import { installBodiesUI, BODY_MENU, BODY_ICONS } from './bodies-ui.js';
 import { installSheetUI, SHEET_TYPES, SHEET_MENU, SHEET_ICONS } from './sheet-ui.js';
+import { flatFromRegen } from './sheet-unfold.js';   // ORS4.3
 import { installRibUI, RIB_MENU, RIB_ICONS } from './rib-ui.js';
 import './frame-ui.js';   // 0.11 SU.1811: Check this frame
 import { installWeldUI, WELD_ICONS } from './weld-ui.js';   // 0.7 D7.50: structural members
@@ -73,6 +76,7 @@ import { mountBimLink } from './part-link-pc.js';   // 0.10 BK.179 / SU.1814: Se
 import * as MI from './meshimport.js';   // 0.7 D7.49: STL / OBJ / 3MF opened as solid bodies
 import { FeatureHandles } from './handles.js';
 import { startAddons } from './addons/partcraft-api.js';
+import { prepare as prepareAddonFeatures, decorate as decorateAddonFeatures, onRegistry as onAddonFeatureTypes, usesAddonFeature } from './addon-features.js';   // 0.12 ORS4.18
 import * as AB from './addons/addon-bodies.js';   // 0.8 DC.117: display bodies an add-on placed (add-on API 1.1)
 import { installThreadUI, THREAD_ICONS } from './thread-ui.js';
 import { hiddenGeometry } from './bodies.js';
@@ -101,6 +105,7 @@ import './nlstudy-ui.js';   // 0.8 SU.891: File › Export CalculiX (.inp) / its
 import './ws-generative.js';
 import './ws-manufacture.js';
 import './ws-illustrate.js';   // 0.7 Track TP (session illustrate)
+import './ws-render.js';   // 0.12 ORS4.21: the Render workspace (the shared renderer in render/)
 import './ws-engineer.js';   // 0.8 Track CE (session engineer): generators, inputs, data sheet, checks
 import './ws-script.js';
 import { mountViewCube, mountAxisIcon } from './viewcube.js';
@@ -113,6 +118,8 @@ import { mountProps } from './props-ui.js';
 import { mountInput } from './input-ui.js';
 import { mountWorkspaceUi } from './workspaces-ui.js';
 import { mountFiles } from './files-ui.js';
+import { mountStepBatch } from './step-batch-ui.js';   // SU.615: Open many STEP files
+import { mountDxfSketch } from './dxf-sketch-ui.js';   // DC.125: Open a DXF as a sketch
 import { mountDrawingSheet } from './drawing-sheet-ui.js';
 import { mountAssembly } from './assembly-ui.js';
 import { mountEdit } from './edit-ui.js';
@@ -126,8 +133,8 @@ import { mountPick } from './pick-ui.js';
 const root = document.querySelector('[data-partcraft]');
 if (root) init(root);
 
-const ICONS = { sketch: 'pencil-square', extrude: 'box-arrow-up', revolve: 'arrow-repeat', hole: 'record-circle', lpattern: 'grid-3x2-gap', cpattern: 'arrow-clockwise', mirror: 'symmetry-vertical', fillet: 'app', chamfer: 'hexagon', shell: 'box2', import: 'box-arrow-in-down', ...DESIGN_ICONS, ...SURFACE_ICONS, ...BODY_ICONS, ...SHEET_ICONS, ...RIB_ICONS, ...THREAD_ICONS, ...WELD_ICONS, ...GEN_ICONS };
-const SOLID = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'import', 'sweep', 'loft', 'member', 'generated']);
+const ICONS = { sketch: 'pencil-square', extrude: 'box-arrow-up', revolve: 'arrow-repeat', hole: 'record-circle', lpattern: 'grid-3x2-gap', cpattern: 'arrow-clockwise', mirror: 'symmetry-vertical', fillet: 'app', chamfer: 'hexagon', shell: 'box2', import: 'box-arrow-in-down', addonfeature: 'puzzle', ...DESIGN_ICONS, ...SURFACE_ICONS, ...BODY_ICONS, ...SHEET_ICONS, ...RIB_ICONS, ...THREAD_ICONS, ...WELD_ICONS, ...GEN_ICONS };
+const SOLID = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'import', 'sweep', 'loft', 'member', 'generated', 'addonfeature']);
 const PICKERS = new Set(['fillet', 'chamfer', 'shell', 'draft', 'thread']);
 /** Each feature's main number, typed straight after selecting it (0.5 usability pass). */
 const MAIN_NUMBER = { extrude: 'depth', revolve: 'angle', hole: 'd', lpattern: 'count', cpattern: 'count', fillet: 'r', chamfer: 'd', shell: 't', draft: 'angle', rib: 't', plane: 'd', thread: 'length' };
@@ -136,7 +143,7 @@ const FACE_PICKERS = new Set(['shell', 'draft', 'thread']);
 const PICK_ON_MESH = new Set([...MESH_BUILT, 'thread']);   // pickers whose references are faces (the others take edges)   // features whose references are picked in the view
 const DESIGN_GROUPS = ['sketch', 'features', 'drawing', 'assembly'];   // toolbar groups only the Design workspace shows
 function f3(v) { return V.fmt(v, 3); }
-const ASM_EXPORTS = ['export-print', 'export-stl', 'export-3mf', 'export-step', 'export-step214', 'export-drawing', 'export-bom', 'export-ifc', 'export-nest', 'export-laser', 'export-usd'];   // what an assembly exports as a whole (asm-ui.js)
+const ASM_EXPORTS = ['export-print', 'export-stl', 'export-3mf', 'export-step', 'export-step214', 'export-drawing', 'export-bom', 'export-ifc', 'export-nest', 'export-laser', 'export-usd', 'export-robot'];   // ORS4.6 robot; what an assembly exports as a whole (asm-ui.js)
 
 function init(root) {
   // PERF.71 round two (perf-finish-11 code): the closure's mutable state in one object (tools/perf/main-state.mjs); was one `let` each
@@ -354,11 +361,46 @@ function init(root) {
   };
   function showKernel() {
     const st = exact.state;
+    markKernelPick();
+    // 0.12 KRN.1 phase 3: with the Exact Solids add-on on, the chip says what the last rebuild was built on (the add-on's own words)
+    const X = st === 'off' && ST.M && !ST.krnBroken ? krnAddon() : null;
+    if (X) { const c = krnChip(ST.regen, X); ui.kernel.textContent = c.text; ui.kernel.className = 'pc-chip ' + c.cls; ui.kernel.title = c.title; ui.kernel.dataset.krn = c.kind; return; }
+    delete ui.kernel.dataset.krn;
     if (st === 'off') { ui.kernel.textContent = ST.M ? t('kernel.chip.mesh') : ''; ui.kernel.className = 'pc-chip is-ok'; ui.kernel.title = t('kernel.chip.mesh.title'); return; }
     ui.kernel.textContent = st === 'ready' ? t('app.kernel.chip_exact') : st === 'loading' ? t('app.kernel.chip_loading') : st === 'failed' ? t('app.kernel.chip_mesh_only') : ST.M ? t('kernel.chip.mesh') : '';
     ui.kernel.className = 'pc-chip ' + (st === 'ready' ? 'is-ok' : st === 'failed' ? 'is-error' : 'is-busy');
     ui.kernel.title = st === 'ready' ? (exact.loadMs ? t('app.kernel.title_ready_loaded', { secs: (exact.loadMs / 1000).toFixed(1) }) : t('app.kernel.title_ready')) : st === 'loading' ? t('app.kernel.title_loading') : t('app.kernel.title_mesh');
   }
+  // The chip is also the engine switch: a menu of the mesh kernel and Exact Solids. The choice IS the add-on's own on / off (kept as
+  // Settings › Add-ons keeps it), so the rebuild, the Surfaces panel and Export › STEP all follow it. A build without the add-on, or
+  // one running OpenCascade, has nothing to choose: the chip stays plain text.
+  const exactSolids = () => (exactOff() ? ST.addons?.list().find((a) => a.id === 'exact-solids' && a.state !== 'refused') || null : null);
+  let kernelMenu = null;
+  function markKernelPick() {
+    const can = !!(ST.M && exactSolids()), c = ui.kernel;
+    c.toggleAttribute('data-pick', can);
+    if (can) { c.setAttribute('role', 'button'); c.tabIndex = 0; c.setAttribute('aria-haspopup', 'menu'); if (!c.hasAttribute('aria-expanded')) c.setAttribute('aria-expanded', 'false'); }
+    else for (const n of ['role', 'tabindex', 'aria-haspopup', 'aria-expanded']) c.removeAttribute(n);
+  }
+  async function pickKernel(exactOn) {
+    const a = exactSolids();
+    if (!a) return;
+    if (exactOn && ST.krnBroken && krnAddon()) { ST.krnBroken = false; showKernel(); rebuild(); return; }   // its worker failed earlier: try again
+    if (exactOn === !!krnAddon()) return;
+    await ST.addons.loader.setEnabled(a.id, exactOn);   // the add-on's event rebuilds the part (onKrnSwitch)
+    showKernel();
+  }
+  async function openKernelMenu() {
+    if (!ui.kernel.hasAttribute('data-pick')) return;
+    if (kernelMenu?.ul.isConnected) { kernelMenu.close(); kernelMenu = null; return; }
+    const { openMenu } = await import('/assets/js/app-workspace-popout.js');
+    const a = exactSolids();
+    if (!a) return;
+    const on = !!krnAddon() && !ST.krnBroken, mark = (sel) => (sel ? 'bi-check-lg' : 'bi-circle');
+    kernelMenu = openMenu(ui.kernel, t('ui.status.kernel.title'), [[t('kernel.chip.mesh'), mark(!on), () => pickKernel(false)], [a.name, mark(on), () => pickKernel(true)]]);
+  }
+  ui.kernel.addEventListener('click', openKernelMenu);
+  ui.kernel.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && ui.kernel.hasAttribute('data-pick')) { e.preventDefault(); e.stopPropagation(); openKernelMenu(); } });
   const ready = Module().then((m) => { m.setup(); ST.M = m; if (!ST.useExact) { ui.busy.hidden = true; rebuild(); renderAll(); } showKernel(); return true; })
     .catch((err) => { if (!ST.useExact) ui.busyText.textContent = t('app.kernel.solid_failed', { error: err && err.message ? err.message : err }); return false; });
   // OpenCascade is fetched once the page is up (it is big); nothing waits for it
@@ -395,8 +437,10 @@ function init(root) {
     if (ST.mode === 'assembly') { return rebuildAsm(); }
     // the open sketch's state is the page's own solve: shown at once, whatever the kernel is doing
     if (ST.mode === 'sketch' && ST.editing && editingFeature()) { ST.lastSolve = solveSketch(editingFeature().sketch); showSketchState(); }
+    prepareAddonFeatures(ST.part, { upTo: upToNow() });   // 0.12 ORS4.18: add-on features build here, on the page; kernels read the plain solids
     if (ST.mode === 'drawing') { drawingRefresh(); }
     if (ST.useExact) { requestExact(); return; }
+    if (!ST.krnBroken && krnAddon()) { requestKrn(); return; }   // 0.12 KRN.1 phase 3: the Exact Solids add-on builds the part through the kernel contract
     if (meshInWorker()) { requestMesh(); return; }
     if (ST.inflight) { ST.again = true; return; }   // a worker build is still out: its answer is old, the next build comes after it
     const t0 = performance.now();
@@ -453,6 +497,39 @@ function init(root) {
       for (const w of waiters.splice(0)) w();
     });
   }
+  /** 0.12 KRN.1 phase 3 (the Exact Solids add-on): the part built through the kernel contract in krn-worker.js, behind the same seam
+   *  as the exact kernel above (exact-client.js), with no OpenCascade. The answer has the mesh kernel's shape, so applyRegen() and every
+   *  workspace read it as they read any rebuild. A part the contract cannot build comes back built whole by the mesh kernel, with the
+   *  feature and the reason: said on the feature and in the status line, never passed off as exact. */
+  ST.krnBroken = false;
+  function requestKrn() {
+    if (ST.inflight) { ST.again = true; return; }
+    ST.inflight = true;
+    for (const f of ST.part.features) if (f.type === 'sketch') solveSketch(f.sketch);
+    const t0 = performance.now(), sentPart = ST.part;
+    ui.build.textContent = t('app.build.rebuilding'); ui.build.className = 'pc-chip is-busy';
+    krnKernel().call('regen', { part: ST.part, upTo: upToNow() }, {
+      onProgress: (f) => { if (ST.inflight && !ST.again) ui.build.textContent = t('app.build.rebuilding_pct', { pct: Math.round(f * 100) }); },
+    }).then((r) => {
+      ST.inflight = false;
+      const X = krnAddon();
+      if (ST.again || !X) { ST.again = false; rebuild(); return; }   // a newer part, or the add-on was switched off meanwhile
+      const said = krnWords(r, X, sentPart);
+      applyRegen(r, performance.now() - t0);
+      showKernel();
+      // after whatever line the action that asked for the rebuild writes ("Opened …"): a fallback is always said
+      if (said) setTimeout(() => status(said, true), 0);
+    }, (err) => {
+      ST.inflight = false; ST.again = false;
+      // the worker could not start or stopped: the mesh kernel builds the part from now on, and the status line says why
+      console.warn('Exact Solids: the kernel worker failed; the mesh kernel builds the part', err);   // i18n-ignore: a developer's console line
+      ST.krnBroken = true; krnDrop();
+      const X = krnAddon();
+      rebuild(); showKernel();
+      if (X) status(X.t('status.worker_failed', { error: err && err.message ? err.message : String(err) }), true);
+    });
+  }
+  onKrnSwitch(() => { ST.krnBroken = false; if (!krnAddon()) krnDrop(); showKernel(); if (ST.M && ST.mode !== 'assembly') rebuild(); });
   // FX.239: a file can be opened before the solid kernel has loaded (SuperCad Studio hands the Parts view its project file at once). rebuild() does
   // nothing until then, so "built" first waits for the kernel, whose arrival rebuilds the part that is open by then.
   function built() { return ready.then(() => new Promise((res) => { if (!ST.inflight && !ST.again) res(); else waiters.push(res); })); }
@@ -473,7 +550,10 @@ function init(root) {
     ST.view.setExtraBounds(AB.boundsOf(ST.part));
   }
   function applyRegen(r, ms) {
+    // ORS4.20: sketches whose projected edges moved with the part (a worker's build changed its own copy)
+    for (const [id, sk] of r.followed || []) { const f = P.featureById(ST.part, id); if (f && f.sketch && f.sketch !== sk) f.sketch = sk; }
     ST.regen = r;
+    if (ST.addonsReady) decorateAddonFeatures(ST.part, r);   // 0.12 ORS4.18: "add-on missing" on the features nobody is building
     ST.problemsSync?.();
     ST.shellKit?.changed();
     ST.view.setMesh(ST.regen.mesh);
@@ -747,7 +827,8 @@ function init(root) {
     return el('label', { className: 'pc-check span' }, i, label);
   };
   const { addonSections, partProps, faceProps, featureProps, faceWords, refList, sketchProps, entityName } = mountProps({
-    hist, editor, tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll,
+    textInput,   // 0.12 ORS4.18
+    hist, editor,tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll,
     get addons() { return ST.addons; },
     get sel() { return ST.sel; }, set sel(v) { ST.sel = v; },
     get part() { return ST.part; },
@@ -839,7 +920,8 @@ function init(root) {
     get regen() { return ST.regen; },
   });
   const SH = installSheetUI({
-    flatPattern: () => exact.call('sheetFlat', { part: ST.part }), saveText: (name, text, type) => download(text, name, type), fileBase,
+    // ORS4.3: the mesh kernel's build is laid flat on the page (sheet-unfold.js); a developer's OpenCascade build as before
+    flatPattern: () => (ST.useExact ? exact.call('sheetFlat', { part: ST.part }) : built().then(() => flatFromRegen(ST.part, ST.regen))), saveText: (name, text, type) => download(text, name, type), fileBase,
     nest: openNest,
     el, field, numInput, selectInput, check, btn, msg, status, renderProps, focusStage,
     setFeature, faceWords: (n) => faceWords(n),
@@ -850,6 +932,8 @@ function init(root) {
 
   function renderProps() {
     if (ST.ws !== WS.DESIGN) { renderWsPanel(); return; }
+    endStaleAsmSheet();
+    if (ST.asmDraw?.active) { renderDrawingProps(); return; }   // ORS4.14: the assembly drawing's panel
     if (ST.mode === 'assembly') { renderAsmProps(); return; }
     if (ST.mode === 'drawing') { renderDrawingProps(); return; }
     const out = [];
@@ -896,32 +980,10 @@ function init(root) {
 
 
 
-  /** Add geometry by typing coordinates (sketch units, mm): works without a pointer. */
+  /** Add geometry by typing coordinates (sketch units, mm): works without a pointer (ORS4.20: sketch-entry-ui.js; arcs,
+   *  ellipses, conics, splines, relative @dx, dy and polar d<angle). */
   ST.numKind = 'line';
-  function numericEntry() {
-    // [label, takes "x, y"]
-    const kinds = { point: [[t('app.num.at'), true]], line: [[t('app.num.from'), true], [t('app.num.to'), true]], centerline: [[t('app.num.from'), true], [t('app.num.to'), true]], rect: [[t('app.num.corner'), true], [t('app.num.opposite'), true]], circle: [[t('app.num.centre'), true], [t('app.num.radius'), false]] };
-    const kind = selectInput([['line', t('app.num.line')], ['centerline', t('app.num.centerline')], ['rect', t('app.num.rect')], ['circle', t('app.num.circle')], ['point', t('app.num.point')]], ST.numKind, (v) => { ST.numKind = v; renderProps(); });
-    const inputs = kinds[ST.numKind].map(([label, xy], i) => { const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-num-' + i, inputMode: 'decimal', autocomplete: 'off', placeholder: xy ? '0, 0' : '10' }); return [label, inp, xy]; });
-    const pair = (s) => { const m = /^\s*(-?[\d.]+(?:e-?\d+)?)\s*[, ]\s*(-?[\d.]+(?:e-?\d+)?)\s*$/i.exec(s); return m ? [Number(m[1]), Number(m[2])] : null; };
-    const add = () => {
-      const vals = inputs.map(([, inp, xy]) => (xy ? pair(inp.value) : Number(inp.value)));
-      if (vals.some((v) => v === null || (typeof v === 'number' && !(v > 0)) || (Array.isArray(v) && !v.every(Number.isFinite)))) { status(t('app.num.bad_input')); return; }
-      try {
-        sketchCommit({ point: () => t('app.num.undo_point'), line: () => t('app.num.undo_line'), centerline: () => t('app.num.undo_centerline'), rect: () => t('app.num.undo_rect'), circle: () => t('app.num.undo_circle') }[ST.numKind](), (sk) => {
-          if (ST.numKind === 'point') S.addPoint(sk, ...vals[0]);
-          else if (ST.numKind === 'line' || ST.numKind === 'centerline') S.addLine(sk, vals[0], vals[1], { construction: ST.numKind === 'centerline' });
-          else if (ST.numKind === 'rect') S.addRect(sk, vals[0], vals[1]);
-          else S.addCircle(sk, vals[0], vals[1]);
-        });
-        status({ point: () => t('app.num.added_point'), line: () => t('app.num.added_line'), centerline: () => t('app.num.added_centerline'), rect: () => t('app.num.added_rect'), circle: () => t('app.num.added_circle') }[ST.numKind]());
-      } catch (err) { status(err.message); }
-    };
-    const form = el('form', { className: 'pc-props', onsubmit: (e) => { e.preventDefault(); add(); } },
-      ...field(t('app.num.add'), kind), ...inputs.flatMap(([label, inp]) => field(label, inp)),
-      el('span'), el('button', { type: 'submit', className: 'pc-btn' }, t('app.num.add')));
-    return el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.num.title')), form);
-  }
+  function numericEntry() { return typedEntry({ ST, selectInput, field, renderProps, sketchCommit, status, editingFeature, editor }); }
 
 
   const openRelGroups = new Set();   // relation kinds whose group the person opened (0.6 PU.6), kept across redraws
@@ -931,7 +993,8 @@ function init(root) {
       const isDim = S.CONSTRAINTS[c.type].dim, what = c.refs.map((r) => entityName(sk, r)).join(', ');
       return el('li', {},
         el('span', { className: 'grow' + (bad.has(c.id) ? ' is-bad' : ''), title: inGroup ? S.describe(c, f3) + ': ' + what : what }, inGroup ? what : S.describe(c, f3)),
-        isDim ? btn(t('app.btn.edit'), () => editor.editDimension(c.id), 'pc-linkbtn') : null,
+        isDim && !c.driven ? btn(t('app.btn.edit'), () => editor.editDimension(c.id), 'pc-linkbtn') : null,
+        isDim && !S.CONSTRAINTS[c.type].auto ? btn(t(c.driven ? 'app.btn.make_driving' : 'app.btn.make_reference'), () => { toggleDriven(editor, c.id); renderProps(); editor.draw(); }, 'pc-linkbtn') : null,   // ORS4.20
         btn(t('app.btn.select'), () => { editor.sel.clear(); editor.sel.add(c.id); renderProps(); editor.draw(); }, 'pc-linkbtn'),
         btn(t('app.btn.delete'), () => sketchCommit(t('app.undo.delete_relation'), (s2) => S.removeConstraints(s2, [c.id])), 'pc-linkbtn'));
     };
@@ -1003,6 +1066,8 @@ function init(root) {
     get newPart() { return newPart; },
     get openStandardPart() { return openStandardPart; },
     get openVault() { return openVault; },
+    get openManySteps() { return openManySteps; },   // SU.615
+    get importDxf() { return importDxf; },   // DC.125
     get fileHost() { return fileHost; },
     get openFromHost() { return openFromHost; },
     get savePart() { return savePart; },
@@ -1029,16 +1094,25 @@ function init(root) {
     get rebuildAsm() { return rebuildAsm; },
     get ASM_EXPORTS() { return ASM_EXPORTS; },
   });
+  /** ORS4.14: the assembly drawing closes by itself when the assembly (or the Design workspace) is left some other way. */
+  function endStaleAsmSheet() {
+    if (!ST.asmDraw?.active || (ST.mode === 'assembly' && ST.asm && ST.ws === WS.DESIGN)) return;
+    ST.asmDraw.active = false; ST.drawingState = null; ui.sheet.hidden = true;
+  }
   function updateTools() {
     showTouchBar();
-    const inSk = ST.mode === 'sketch', inAsm = ST.mode === 'assembly', inDr = ST.mode === 'drawing', inPick = ST.mode === 'pick';
+    endStaleAsmSheet();
+    const asmSheet = !!ST.asmDraw?.active;   // ORS4.14: the toolbar of an assembly drawing is a drawing's
+    const inSk = ST.mode === 'sketch', inAsm = ST.mode === 'assembly' && !asmSheet, inDr = ST.mode === 'drawing' || asmSheet, inPick = ST.mode === 'pick';
     // contextual: sketch tools only while sketching, features only on the part, drawing tools on the sheet, assembly tools only in an assembly
-    for (const g of ui.tools.querySelectorAll('[data-group]')) g.hidden = (inAsm && ['sketch', 'features', 'drawing'].includes(g.dataset.group)) || (inSk && ['features', 'drawing'].includes(g.dataset.group)) || (inDr && ['sketch', 'features', 'assembly'].includes(g.dataset.group)) || (inPick && ['sketch', 'drawing', 'assembly'].includes(g.dataset.group));
+    for (const g of ui.tools.querySelectorAll('[data-group]')) g.hidden = (inAsm && ['sketch', 'features'].includes(g.dataset.group)) || (inSk && ['features', 'drawing'].includes(g.dataset.group)) || (inDr && ['sketch', 'features', 'assembly'].includes(g.dataset.group)) || (inPick && ['sketch', 'drawing', 'assembly'].includes(g.dataset.group));
     // workspaces: Design's groups only in Design; each other workspace's groups only in it
     for (const g of ui.tools.querySelectorAll('[data-group]')) { const w = g.dataset.workspaceGroup; if (w) g.hidden = w !== ST.ws.id; else if (ST.ws !== WS.DESIGN && DESIGN_GROUPS.includes(g.dataset.group)) g.hidden = true; }
     for (const b of ui.tools.querySelectorAll('[data-group="drawing"] [data-cmd]')) b.hidden = b.dataset.cmd === 'drawing' ? inDr : !inDr;
     for (const b of ui.tools.querySelectorAll('[data-group="features"] [data-cmd]')) b.hidden = b.dataset.cmd === 'pick-done' ? !inPick : inPick;
     const fm = ui.tools.querySelector('[data-features-menu]'); if (fm) fm.hidden = inPick;
+    for (const dm of ui.tools.querySelectorAll('[data-drawing-menu], [data-dims-menu], [data-annot-menu]')) dm.hidden = !inDr || (asmSheet && dm.hasAttribute('data-dims-menu'));   // ORS4.12, ORS4.11, ORS4.13
+    for (const b of ui.tools.querySelectorAll('[data-asm-sheet-only]')) b.hidden = !asmSheet;   // ORS4.14: balloons and the parts list
     for (const b of ui.tools.querySelectorAll('[data-group="drawing"] [data-cmd^="dr-"]')) b.setAttribute('aria-pressed', String(!!ST.drawingState && ST.drawingState.tool === b.dataset.cmd.slice(3)));
     for (const b of ui.tools.querySelectorAll('[data-group="sketch"] [data-cmd]')) b.hidden = b.dataset.cmd === 'sketch' ? inSk : !inSk;
     for (const d of ui.tools.querySelectorAll('[data-sketch-menu]')) d.hidden = !inSk;
@@ -1047,7 +1121,7 @@ function init(root) {
       b.hidden = inAsm ? ['asm-new', 'asm-back'].includes(c) : !(c === 'asm-new' || (c === 'asm-back' && ST.editPartOf));
       if (c === 'asm-new') b.hidden = inAsm || !!ST.editPartOf;
     }
-    for (const b of ui.tools.querySelectorAll('[data-cmd="export-bom"]')) b.hidden = !inAsm;
+    for (const b of ui.tools.querySelectorAll('[data-cmd="export-bom"], [data-cmd="export-robot"]')) b.hidden = !inAsm;   // ORS4.6
     // File › Standard part opens a new part: not offered inside a sketch, which keeps the sketch toolbar to one row at 1440 px
     for (const b of ui.tools.querySelectorAll('[data-cmd="std-part"]')) b.hidden = inSk;
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-measure"]')) b.setAttribute('aria-checked', String(!!ST.measure?.active));
@@ -1065,12 +1139,14 @@ function init(root) {
       if (inAsm) {
         if (c === 'asm-insert-copy') dis = dis || !ST.asm?.instances.length;
         if (c === 'asm-edit') dis = dis || ST.asmSel?.kind !== 'inst';
+        if (c === 'asm-fasten') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(ST.fasten?.mode?.kind === 'fasten')); }   // ORS4.16
+        if (c === 'asm-couple') dis = dis || !ST.asm?.joints.some((j) => (A.JOINT_DOF[j.type] || []).length);   // ORS4.4
         if (c === 'asm-joint') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.jointPick)); }
         if (c === 'asm-stackup') b.setAttribute('aria-pressed', String(!!ST.stackup?.active));
         if (c === 'asm-contact') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.contactStudy?.active)); }
         if (c === 'asm-motion') { dis = dis || !ST.asm?.joints.some((j) => (A.JOINT_DOF[j.type] || []).length); b.setAttribute('aria-pressed', String(!!ST.motion?.active)); }
         if ((/^export-/.test(c) && !ASM_EXPORTS.includes(c)) || c === 'view-normal') dis = true;
-        if (['export-step', 'export-step214', 'export-drawing'].includes(c)) { dis = dis || !ST.useExact; if (exactOff()) b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); }
+        if (['export-step', 'export-step214'].includes(c)) { dis = dis || !ST.useExact; if (exactOff()) b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); }
         if (c === 'undo') dis = !asmHist.undoStack.length;
         if (c === 'redo') dis = !asmHist.redoStack.length;
         b.disabled = dis;
@@ -1083,13 +1159,14 @@ function init(root) {
       if (['plane', 'axis', 'point'].includes(c)) dis = dis || inSk || inDr;
       // with no exact kernel at all (0.4) these stay clickable and answer "Not built yet" (run), so touch users get the words too
       if (MESH_BUILT.has(c) && exactOff()) { dis = dis || inSk || inDr; b.title = b.title.replace(/ — .*$/, '') || b.textContent.trim(); delete b.dataset.notBuilt; }   // the mesh kernel builds these (K.4)
-      else if (['fillet', 'chamfer', 'shell', 'sweep', 'loft', 'draft', ...SURFACE_MENU, ...BODY_MENU, ...SHEET_MENU, ...RIB_MENU].includes(c) && exactOff()) { dis = dis || inSk || inDr; b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); b.dataset.notBuilt = ''; }
-      else if (['fillet', 'chamfer', 'shell', 'sweep', 'loft', 'draft', ...SURFACE_MENU, ...BODY_MENU, ...SHEET_MENU, ...RIB_MENU].includes(c)) { dis = dis || inSk || inDr || !ST.useExact; const base = b.dataset.exactBase ?? (b.dataset.exactBase = b.title.replace(/ — needs.*$/, '')); b.title = ST.useExact ? base : t(exact.state === 'loading' ? 'app.tools.needs_exact_loading' : 'app.tools.needs_exact_off', { title: base }); }
+      else if (SHEET_MENU.includes(c)) { dis = dis || inSk || inDr; delete b.dataset.notBuilt; }   // ORS4.3: sheet metal is built by the mesh kernel
+      else if (['fillet', 'chamfer', 'shell', 'sweep', 'loft', 'draft', ...SURFACE_MENU, ...BODY_MENU, ...RIB_MENU].includes(c) && exactOff()) { dis = dis || inSk || inDr; b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); b.dataset.notBuilt = ''; }
+      else if (['fillet', 'chamfer', 'shell', 'sweep', 'loft', 'draft', ...SURFACE_MENU, ...BODY_MENU, ...RIB_MENU].includes(c)) { dis = dis || inSk || inDr || !ST.useExact; const base = b.dataset.exactBase ?? (b.dataset.exactBase = b.title.replace(/ — needs.*$/, '')); b.title = ST.useExact ? base : t(exact.state === 'loading' ? 'app.tools.needs_exact_loading' : 'app.tools.needs_exact_off', { title: base }); }
       if (c === 'drawing') dis = dis || inSk || !ST.regen?.mesh;
       if (/^export-step(214)?$/.test(c)) { dis = dis || inSk || !ST.regen?.mesh; b.title = b.title.replace(/ — .*$/, '') || b.textContent.trim(); }   // 0.9.1: exact STEP is written from the mesh kernel too (step-exact.js)
       if (c === 'asm-new') dis = dis || inDr || inPick;
-      if (c === 'undo') dis = !hist.undoStack.length;
-      if (c === 'redo') dis = !hist.redoStack.length;
+      if (c === 'undo') dis = !(asmSheet ? asmHist : hist).undoStack.length;   // ORS4.14
+      if (c === 'redo') dis = !(asmSheet ? asmHist : hist).redoStack.length;
       b.disabled = dis;
       if (SKETCH_TOOLS[c]) b.setAttribute('aria-pressed', String(inSk && editor.tool === SKETCH_TOOLS[c]));
       if (ARC_CMDS[c]) b.setAttribute('aria-pressed', String(inSk && editor.tool === 'arc' && editor.arcM === ARC_CMDS[c]));
@@ -1115,6 +1192,7 @@ function init(root) {
     get host() { return host; },
     get deleteNote() { return deleteNote; },
     get composeShow() { return composeShow; },
+    drawingEdit: (c) => drawingEdit(c),   // ORS4.13: copy, cut, paste and the rest on a drawing sheet
     get asmDelete() { return asmDelete; },
     get highlightAsm() { return highlightAsm; },
     get instById() { return instById; },
@@ -1130,6 +1208,7 @@ function init(root) {
     ST, ui, hist, asmHist, status, exact, rebuild, keepFocus, endPick, exitSketch, field, numInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, ask, notInDesign, f3,
     get wsCall() { return wsCall; },
     get host() { return host; },
+    asmDrawingSync: () => asmDrawingSync(),   // ORS4.14: an open assembly drawing follows the assembly
   });
 
   /** Variant pack (variants.js): every chosen configuration built with the kernel in use, as one zip. */
@@ -1168,7 +1247,8 @@ function init(root) {
 
 
 
-  const { drawingRefresh, leaveDrawing, exportDxf, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportForSw, enterDrawing, drawingTool, exportDrawing, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick } = mountDrawingSheet({
+  const { drawingRefresh, leaveDrawing, exportDxf, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportForSw, enterDrawing, drawingTool, exportDrawing, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync } = mountDrawingSheet({
+    asmHist, commitAsm: (...a) => commitAsm(...a),   // ORS4.14: the assembly drawing's undo
     ST, ui, hist, editor, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, fileBase, openText, confirmDiscard, ask, focusStage, notInDesign, f3,
   });
 
@@ -1198,7 +1278,10 @@ function init(root) {
   const { fileHost, openFromHost, openVault, savePart, saveOlder, newPart, openStandardPart, openSwExport, noteChange, openSheets, printExport, openLaser } = mountFiles({
     ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask,
     get host() { return host; },
+    get importDxf() { return importDxf; },   // DC.125 (files-ui.js openFile: a .dxf opens as a sketch)
   });
+  const { openManySteps } = mountStepBatch({ ST, status, openText, confirmDiscard, closeAssembly, download, get fileHost() { return fileHost; } });   // SU.615
+  const { importDxf } = mountDxfSketch({ ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick });   // DC.125
 
 
 
@@ -1220,7 +1303,8 @@ function init(root) {
     if (/"format"\s*:\s*"partcraft-assembly"/.test(text.slice(0, 400))) { await openAssemblyText(text, name); return; }
     if (/"format"\s*:\s*"cadcraft-sw-export"/.test(text.slice(0, 400))) { await openSwExport(text, name); return; }
     let p;
-    try { p = P.readPart(text); } catch (err) { status(err.message); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
+    // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
+    try { p = P.readPart(text); } catch (err) { status(err.message); await ST.refuseOpen(ST.opening); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
     if (ST.mode === 'assembly' && !(await closeAssembly())) return;   // a part file leaves the open assembly (asking when it has changes)
     if (ST.mode === 'sketch') exitSketch();
     P.takeIdBlock(p);   // 0.11 DC.27: this session's new feature ids come from a block of its own
@@ -1233,6 +1317,11 @@ function init(root) {
     ST.shellKit?.opened(); surfacesChanged(host); nodesChanged(host);
     const errs = ST.regen ? [...ST.regen.results.values()].filter((r) => r.status === 'error').length : 0;   // no kernel at all: the file is open, nothing is built
     status(errs ? t('app.file.opened_failing', { name, n: ST.part.features.length, errs }) : t('app.file.opened', { name, n: ST.part.features.length }));
+    if (ST.addonsReady) sayAddonMissing();   // 0.12 ORS4.18
+  }
+  function sayAddonMissing() {
+    const lost = [...(ST.regen?.results.values() || [])].filter((r) => r.addonState).length;
+    if (lost) status(t('addonfeat.opened_missing', { n: lost }), true);
   }
 
 
@@ -1250,6 +1339,13 @@ function init(root) {
     return ch === 'discard';
   }
 
+  /** ORS4.3: any sheet metal part laid flat (an assembly's too): built on the mesh kernel here, then unfolded. */
+  const flatOfSheetPart = async (pt) => {
+    if (ST.useExact) return exact.call('sheetFlat', { part: pt });
+    const own = structuredClone(pt);
+    return flatFromRegen(own, regenerate(own, ST.M, { checkpoints: false }));
+  };
+
   /** Nest flat parts on sheets (0.6 LC.17, nest-ui.js): the flat pattern just laid, else this part's or — in an assembly —
    *  every sheet metal part's (one per copy; the exact kernel unfolds them), plus outlines from DXF files in the dialog. */
   async function openNest(flat = null) {
@@ -1257,8 +1353,7 @@ function init(root) {
     const parts = [], why = [];
     const isSheet = (pt) => (pt?.features || []).some((f) => SHEET_TYPES.has(f.type));
     const unfold = async (pt, name, qty) => {
-      if (!ST.useExact) { why.push(t('nest.from.needs_exact', { name })); return; }
-      try { const p = NU.flatToPart(await exact.call('sheetFlat', { part: pt }), name, qty); if (p) parts.push(p); else why.push(t('nest.from.no_outline', { name })); } catch (e) { why.push(name + ': ' + e.message); }
+      try { const p = NU.flatToPart(await flatOfSheetPart(pt), name, qty); if (p) parts.push(p); else why.push(t('nest.from.no_outline', { name })); } catch (e) { why.push(name + ': ' + e.message); }
     };
     if (flat) { const p = NU.flatToPart(flat, ST.part?.name || fileBase(), 1); if (p) parts.push(p); }
     else if (ST.mode === 'assembly' && ST.asm) {
@@ -1313,6 +1408,7 @@ function init(root) {
 
   const { host, wsCall, syncWsSwitcher, wsToolState, renderWsPanel, setWorkspace } = mountWorkspaceUi({
     ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root,
+    openAsmDrawing: () => openAsmDrawing(), exportDrawing: () => exportDrawing(),   // ORS4.14
   });
   function notInDesign() {
     if (ST.ws === WS.DESIGN) return false;
@@ -1321,7 +1417,8 @@ function init(root) {
   }
 
   const { showTouchBar } = mountInput({
-    ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall,
+    ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall, viewKey, drawingNudge,   // ORS4.12: viewKey; ORS4.13: arrow keys move any sheet thing
+   
     get MAIN_NUMBER() { return MAIN_NUMBER; },
   });
 
@@ -1347,11 +1444,13 @@ function init(root) {
     get part() { return ST.part; }, get regen() { return ST.regen; }, get mode() { return ST.mode; }, get editing() { return ST.editing; },
     get lastSolve() { return ST.lastSolve; }, get sel() { return ST.sel; }, get pick() { return ST.pick; },
     get asm() { return ST.asm; }, get contactStudy() { return ST.contactStudy; }, get asmBuilds() { return ST.asmBuilds; }, get asmPlace() { return ST.asmPlace; }, get clashes() { return ST.clashes; }, get asmSel() { return ST.asmSel; }, A,
+    get fasten() { return ST.fasten; },   // ORS4.16 (tests)
     get workspace() { return ST.ws.id; }, setWorkspace, host, WS,
     surfaces: { receive: (doc, label) => { if (ST.ws.id !== 'surfaces' && !setWorkspace('surfaces')) return { ok: false, error: { key: 'nurbs.ui.err.failed', vars: { error: 'workspace' } } }; return surfacesReceive(host, doc, label); }, snapshot: () => surfacesSnapshot(host) },   // 0.9 DC.54: SuperCad Studio's Surfaces panel sends to / brings back from here (surfaces-pc.js)
     control: fileHost.control, get shellKit() { return ST.shellKit; },   // the assistants' channel and the shell's modules (tests, 0.8 round 3)
     // 0.7 WS.14 (session ws-partcraft, workspace-partcraft.js): unsaved changes, the running tool, the part panel's list of bodies
     get dirty() { return ST.dirty; },
+    get asmSheet() { return !!ST.asmDraw?.active; },   // ORS4.14
     get tool() { return ST.mode === 'sketch' ? 'sketch' : ST.mode === 'pick' ? 'pick' : ST.mode === 'drawing' && ST.drawingState?.tool ? 'drawing' : ST.pendingSketch ? 'sketch-plane' : ST.measure?.active ? 'measure' : ST.section?.active ? 'section' : ST.draft?.active ? 'draft' : 'select'; },
     bodiesBlock: () => BUI.bodiesBlock(),
     view: ST.view, editor, S, P, V, C, run, rebuild, editSketch, exitSketch, selectFeature, openText, commit, undoRedo, hist, asmHist, settings, editState, editAct, paramsUI,
@@ -1384,9 +1483,18 @@ function init(root) {
   };
   // 0.8 EG.78 (studio_PART_2): drag the part to another app in Studio (drag-out.js, part-item.js; Studio's window.cadcraftStudio.drag)
   if (window.cadcraftStudio?.drag) import('./drag-out.js').then((m) => m.mountDragOut({ current: () => (ST.regen?.mesh ? { part: ST.part, mesh: ST.regen.mesh } : null), status, t })).catch((e) => console.warn('drag to another app did not start:', e));   // i18n-ignore: a developer message
-  startAddons({ host, faceView: { mark: (faces) => ST.view.setMarks(faces.length ? { faces } : null), hover: (tris) => ST.view.setHover(tris ? { tris } : null) }, bodies: { sync: syncAddonBodies, fit: () => { syncAddonBodies(); ST.view.view('iso'); } }, selection: () => ST.sel, select: selectFeature, find: (q) => root.querySelector(q), showTab: (k) => paramsUI.showTab(k || 'props') })
-    .then((a) => { ST.addons = a; a.onChange(() => { syncAddonExports(); renderProps(); }); syncAddonExports(); renderProps(); })
-    .catch((e) => console.warn('add-ons did not start:', e));   // i18n-ignore: a developer message
+  // 0.12 ORS4.18: an add-on's feature types came or went (switched on or off): the part's features of those types are built again
+  let typesChanged = false;
+  const addonTypesChanged = () => {
+    if (typesChanged) return;
+    typesChanged = true;
+    queueMicrotask(() => { typesChanged = false; if (ST.mode !== 'assembly' && usesAddonFeature(ST.part)) { rebuild(); renderAll(); } });
+  };
+  onAddonFeatureTypes(addonTypesChanged);
+  const addonsDone = () => { ST.addonsReady = true; if (usesAddonFeature(ST.part)) { addonTypesChanged(); built().then(sayAddonMissing); } };
+  startAddons({ host, faceView: { mark: (faces) => ST.view.setMarks(faces.length ? { faces } : null), hover: (tris) => ST.view.setHover(tris ? { tris } : null) }, bodies: { sync: syncAddonBodies, fit: () => { syncAddonBodies(); ST.view.view('iso'); } }, selection: () => ST.sel, select: selectFeature, currentSketch: () => { if (ST.mode !== 'sketch') return null; const id = ST.editing; exitSketch(); return id; }, find: (q) => root.querySelector(q), showTab: (k) => paramsUI.showTab(k || 'props') })
+    .then((a) => { ST.addons = a; a.onChange(() => { syncAddonExports(); renderProps(); showKernel(); }); syncAddonExports(); renderProps(); showKernel(); addonsDone(); })
+    .catch((e) => { console.warn('add-ons did not start:', e); addonsDone(); });   // i18n-ignore: a developer message
   // the layouts of Settings › Global › Layout (0.7 WS.14): the shell's engine builds a layout file's blocks, workspace-partcraft.js
   // fills them; only builds whose manifest lists layouts carry the engine (#cc-workspace)
   if (document.getElementById('cc-workspace')) {

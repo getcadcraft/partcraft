@@ -2,7 +2,7 @@
 title: Waxa cusub ee 0.9 (hore)
 summary: PartCraft 0.9 wuxuu ku daraa fillets ka dhexeeya wejiyada iyo ka-dhigista dhumuc jidh, isku-dhisyo ka badan kun qayb, kaydka Dokumentiyada oo leh noocyo, add-on-ka Solid FEM ee xoogga, toban habka qaansooyinka, cabbirrada birta UK, marxalada daabacaadda iyo add-ons-ka daabacaadda resin-ka.
 keywords: waxa cusub 0.9, nooca hore, waxa cusub, waxa cusub, xogta nooca, changelog, 0.9, fillet ka dhexeeya wejiyada, rolling ball, fillet geesaha badan, thicken, solid ka wejiyada, step shell, iges solid, scan fillets, isku-dhis weyn, muuqaal fudud, 20000 qayb, dokumentiyo, vault, check out, revision, release, meesha la isticmaalo, Rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, waxa cusub, release notes, changelog, isbeddel, 0.8, 0.8.1, nooca, astaamaha cusub, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, luuqadaha, toolbar rows
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Tani waa waxa ka isbeddelay PartCraft 0.9, marka laga barbar dhigo 0.8.1. Dusha qalloocan hadda way isku xidhaan jidho adag, isku-dhisyada oo ka badan kun qayb ayay wali isticmaal ku noqdaan, Dokumentiyada vault-ku noocyada ayuu hayaa, add-on-ka Solid FEM-na xoogga qaybta ayuu hubiyaa. Wax kasta waxa uu sheegayaa meesha laga helayo.

@@ -10,7 +10,7 @@ keywords: script, scripting, script while modelling, pop out, second screen, sec
 
 The Script workspace runs your own calculations next to the part: small sums, whole analyses, or the scripts in the [analysis library](topic:craftscript-library). Scripts are written in **CraftScript** (a matrix language much like MATLAB, see [The CraftScript language](topic:craftscript-language)) or in **Lua** (see [Scripts in Lua](topic:craftscript-lua)) or **Python** (see [Scripts in Python](topic:craftscript-python)).
 
-Choose **Script** in the **Workspace** box at the left of the toolbar. The part is not changed. The right panel becomes the script panel (wider than usual; drag its edge to change it, or move it to a second screen with its {{ui:⋯}} menu, see [Arrange the panels](common:arrange-panels)).
+Choose **Script** in the **Workspace** box in the toolbar, after File, Edit and View. The part is not changed. The right panel becomes the script panel (wider than usual; drag its edge to change it, or move it to a second screen with its {{ui:⋯}} menu, see [Arrange the panels](common:arrange-panels)).
 
 ## Script while you model
 

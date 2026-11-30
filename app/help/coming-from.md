@@ -32,6 +32,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Fillet and chamfer on edges | {{ui:Fillet}} / {{ui:Chamfer}}: click an edge, {{key:Shift}}+click more, then the button. One radius; equal, two-distance or distance-angle chamfers. In this version only straight edges between two flat faces, and rounds that meet at a corner are mitred. Round or bevel curved edges in the sketch ({{ui:Fillet}} in a sketch, {{key:F}}) |
 | Shell | {{ui:Shell}}: click the flat faces to open, then the button. One wall thickness |
 | Open a STEP file | {{ui:Open}}: read as triangles, a solid body to build on ([Open a STEP file](topic:import-step)) |
+| Open your part or assembly files | {{ui:Open}} reads `.sldprt` and `.sldasm` files: the shapes come in as triangles, without the feature history or mates ([Open .sldprt and .sldasm files](topic:open-solidworks-files)) |
 | Edit feature, then OK | Click the feature; change numbers on the right; it rebuilds as you type. No OK, no Cancel: use {{key:Mod+Z}} |
 | Edit sketch | Double-click the sketch in the history |
 | Rebuild | Automatic after every change. There is no rebuild key |
@@ -49,7 +50,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Exploded view, BOM | In an assembly with nothing selected: **Exploded views** and **Bill of materials** in the right panel |
 | Mass properties | The **Part** box: volume, surface area, size, of the faceted solid (a little low on round parts). No mass: there are no materials yet |
 | Save, Save As STEP | {{ui:Save}} downloads a `.partcraft.json`; {{ui:Export}} has STL, 3MF, exact STEP (AP242 or AP214), faceted STEP, DXF and a PDF drawing |
-| Make a drawing from the part | {{ui:Drawing}}: an automatic A3 sheet with three views, isometric, one section, one detail, datums, feature control frames and finish symbols. Only overall sizes are dimensioned |
+| Make a drawing from the part | {{ui:Drawing}}: an automatic A3 sheet with three views and an isometric; add any number of sections and details, auxiliary, broken-out, break and flat pattern views, move them, use several sheets, first or third angle, datums, feature control frames and finish symbols; the {{ui:Dimension}} menu adds dimensions with size tolerances, hole callouts and center lines and brings the part's own dimensions onto the sheet ([Dimension a drawing](topic:drawing-dimensions)); the {{ui:Annotate}} menu adds notes, tables, hatching, pictures, welding symbols and revision tags ([Notes, tables, hatching, pictures and symbols](topic:drawing-notes)); an assembly has its own drawing with balloons and a parts list ([Assembly drawings](topic:assembly-drawing)) |
 | Middle-drag to rotate | **Left-drag** rotates here. Middle- or right-drag pans. The wheel zooms at the pointer |
 | View orientation, Normal To | {{ui:Views}} menu; {{ui:Normal to}} for a picked face, plane or sketch |
 | Zoom to fit (F) | {{key:F}}, or {{ui:Fit}} (in a sketch, {{key:F}} is the Fillet tool) |

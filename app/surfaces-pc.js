@@ -35,6 +35,20 @@ export const KEY = 'nurbs';
 // the file's patch set: cleaned by cc-nurbs (caps, names, versions); a broken one is refused here and the part opens without it
 registerStudyReader(KEY, (raw) => JSON.parse(N.doc.toJSON(N.doc.fromJSON(JSON.stringify(raw)))));
 
+// ---- 0.12 KRN.1 phase 3: the Exact Solids add-on (addons/exact-solids, off unless added). While it is on (window.ccExactSolids), the panel's
+// solid commands run through the kernel contract (the add-on's surfaces.js): Booleans by the registry's pick(), fillets with corner blends,
+// chamfers and shells by the smlib engine. The panel itself (nurbs-ui) is not changed: it is handed a cc-nurbs namespace whose tools.run and
+// command table ask the add-on first. While the add-on is off these two lines pass straight through to cc-nurbs.
+const xs = () => { try { const X = globalThis.ccExactSolids; return X && X.on && X.surfaces ? X : null; } catch { return null; } };
+const xsHooks = { status: (text) => { setTimeout(() => S.host?.status(text, true), 0); }, picks: () => (S.session ? S.session.picks : []) };
+const NK = { ...N, tools: { ...N.tools,
+  get COMMANDS() { const X = xs(); return X ? X.surfaces.commands(N) : N.tools.COMMANDS; },
+  run: (doc, id, args, env) => { const X = xs(); return X ? X.surfaces.run(N, doc, id, args, env, xsHooks) : N.tools.run(doc, id, args, env); } } };
+// 0.12 KRN.1 phase 3c: the add-on's buttons come and go with its switch (the panel reads host.groups at every draw)
+if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', () => { try { S.panel?.refresh(); } catch { /* no panel */ } });
+/** The panel's words: a key that starts with xs. is the add-on's own. */
+const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : t(k, v); };
+
 const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null };
 
 function ensure(host) {
@@ -42,8 +56,9 @@ function ensure(host) {
   S.host = host;
   S.root = new THREE.Group(); S.root.name = 'surfaces';
   S.display = new NurbsDisplay(THREE, N, S.root, { scale: 1 });
-  S.session = new Session(N, {
+  S.session = new Session(NK, {
     onChange: (why) => {
+      if (why === 'cmd') { const X = xs(); if (X && S.session.cmd) X.surfaces.prepare(N, S.session.cmd); }   // Exact Solids: a fillet, chamfer or shell fetches its engine when it is started
       if (why === 'doc' && !S.quiet) {
         const p = S.host.part;
         if (S.session.doc.items.length) (p.studies ||= {})[KEY] = JSON.parse(N.doc.toJSON(S.session.doc));
@@ -173,7 +188,8 @@ async function bakeDialog(host, sid = null) {
   if (!(tl >= 0.001 && tl <= 10)) { host.status(t('nurbs.ui.solid.bake_bad_tol'), true); return; }
   const id = solidSel.value, b = N.solid.solid(S.session.doc, id);
   let m;
-  try { m = N.solid.mesh(S.session.doc, id, { tol: tl }); } catch (e) { host.status(t(e && e.code ? e.code : 'nurbs.ui.err.failed', (e && e.vars) || { error: String(e?.message || e) }), true); return; }
+  // 0.12 KRN.1: with the Exact Solids add-on on, the mesh comes through the kernel contract (the engine's tessellate)
+  try { const X = xs(); m = X && X.surfaces.mesh ? X.surfaces.mesh(N, S.session.doc, id, tl) : N.solid.mesh(S.session.doc, id, { tol: tl }); } catch (e) { host.status(t(e && e.code ? e.code : 'nurbs.ui.err.failed', (e && e.vars) || { error: String(e?.message || e) }), true); return; }
   const fixed = MI.repairMesh({ positions: m.positions, indices: m.indices });
   if (!fixed.report.closed) { host.status(t('nurbs.err.solid_open', { name: b.name || id, edges: fixed.report.openEdges + fixed.report.nonManifold, gap: tl * 2, tol: tl }), true); return; }
   if (fixed.report.triangles > MI.MAX_TRIS) { host.status(t('nurbs.ui.solid.bake_big', { n: fixed.report.triangles }), true); return; }
@@ -244,8 +260,9 @@ function exit(host) {
 function renderPanel(host, box) {
   ensure(host);
   S.panel?.dispose?.();
+  { const X = xs(); if (X) X.startSurfaces = (cmd) => { if (!S.session || S.host?.workspace !== 'surfaces') return false; const ok = S.session.start(cmd); S.host.renderPanel?.(); return ok; }; }
   S.panel = mountSurfacesPanel(box, {
-    t, session: S.session, get view() { return S.view; },
+    t: tx, session: S.session, get view() { return S.view; },
     setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs }; draw(); S.panel?.refresh(); },
     collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t('nurbs.ui.pick.hint'), true); } },
     pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
@@ -255,6 +272,7 @@ function renderPanel(host, box) {
     print: (text) => host.status(text), range: () => S.display.range(),
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
     bake: { label: t('nurbs.ui.solid.bake_pc'), run: (id) => bakeDialog(host, id) },
+    groups: () => { const X = xs(); return X && X.surfaces.groups ? X.surfaces.groups() : []; },   // 0.12: the Exact Solids add-on's buttons (Chamfer edges, Shell)
     // 0.9 SU.1082: the part's built mesh (mm, Y up as drawn, the same space as the surfaces) is the scan to fit planes, cylinders and free-form patches to
     cloud: (map, tol) => { S.display.setCloud(map, tol); host.view.render(); },   // the scan fit's deviation map (0.9 round 2)
     scan: { get: () => { const m = host.regen?.mesh; return m && m.indices && m.indices.length >= 3 ? { positions: m.positions, indices: m.indices } : null; } },

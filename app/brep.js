@@ -26,7 +26,7 @@
  * gone fails with a message naming them (it is never silently moved to another edge).
  */
 import * as V from './vec.js';
-import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve } from './sketch.js';
+import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve, curveBS } from './sketch.js';
 import * as SP from './sketch-spline.js';
 import { solveSketch } from './solver.js';
 import { builtCount, dependsOn } from './part.js';
@@ -212,6 +212,12 @@ export function profileCurves(sk) {
       const pts = SP.tessellate(bs, 16);
       if (e.closed) { pts.pop(); loops.push({ segs: [{ id: e.id, type: 'spline', bs, closed: true }], poly: pts }); }
       else segs.push({ id: e.id, type: 'spline', a: pts[0], b: pts[pts.length - 1], bs, pts });
+    } else if (e.type === 'ellipse' || e.type === 'conic') {   // ORS4.20: exact rational B-splines
+      let bs;
+      try { bs = curveBS(sk, e); } catch (err) { return { error: err.message }; }
+      const pts = SP.tessellate(bs, 32), closed = !!bs.closed;
+      if (closed) { pts.pop(); loops.push({ segs: [{ id: e.id, type: 'spline', bs, closed: true }], poly: pts }); }
+      else segs.push({ id: e.id, type: 'spline', a: pts[0], b: pts[pts.length - 1], bs, pts });
     }
   }
   const nodes = [];
@@ -267,6 +273,11 @@ export function splineGeom(oc, T, bs, W, ends = null) {
   f.knots.forEach((k, i) => K.SetValue(i + 1, k));
   const M = T(new oc.NCollection_Array1_int(1, f.mults.length));
   f.mults.forEach((k, i) => M.SetValue(i + 1, k));
+  if (f.w) {   // ORS4.20: rational (ellipse, conic, weighted spline)
+    const Wt = T(new oc.NCollection_Array1_double(1, f.w.length));
+    f.w.forEach((v, i) => Wt.SetValue(i + 1, v));
+    return T(new oc.Geom_BSplineCurve(P, Wt, K, M, f.deg, f.periodic, true));
+  }
   return T(new oc.Geom_BSplineCurve(P, K, M, f.deg, f.periodic));
 }
 
@@ -432,6 +443,7 @@ function nameSweep(ctx, mk, fid, edgeOf, caps) {
 }
 
 const FEATURES = {
+  addonfeature() { fail(tr('addonfeat.mesh_only')); },   // 0.12 ORS4.18: an add-on's feature is built by the mesh kernel
   sketch(f, ctx) {
     const frame = resolvePlane(f.plane, ctx);
     ctx.frames.set(f.id, frame);

@@ -2,7 +2,7 @@
 title: Apa yang baharu dalam 0.7 (terdahulu)
 summary: PartCraft 0.7 menambah ruang kerja Ilustrasi untuk manual, fail STEP, STL, OBJ, 3MF dan .3dm yang dibuka sebagai badan pepejal, bingkai kimpalan daripada keratan keluli, gelung tertutup pautan, bahagian dengan ratusan ciri, pek varian daripada konfigurasi anda, pos yang boleh disunting dengan kemasan 3D dan pustaka alat, sisa potongan antara sarang, program laser, eksport USD dan alat untuk pembantu AI anda sendiri.
 keywords: apa yang baharu 0.7, keluaran terdahulu, nota keluaran, log perubahan, perubahan, 0.7, versi, ciri baharu, ilustrasi, manual, ilustrasi teknikal, pandangan letupan, balon, senarai bahagian, arahan, 3D interaktif, animasi, step, stp, stl, obj, 3mf, 3dm, jejaring kepada pepejal, jejaring terbuka, kimpalan, ahli struktur, bingkai, senarai potongan, gelung tertutup, pautan, empat bar, bahagian besar, banyak ciri, pek varian, varian, konfigurator, pemproses pos, edit pos, cpost, selari, scallop, kemasan 3D, pustaka alat, warna stok, sisa potongan, baki, laser, usd, usdz, pembantu, mcp, padat, unit, Portugis
-from: 236f6da8
+from: c6518c72
 ---
 
 Ini ialah perubahan dalam PartCraft 0.7, berbanding 0.6. Bahagian masuk daripada lebih banyak fail, dan ruang kerja baharu membuat manual daripada reka bentuk anda.

@@ -18,7 +18,7 @@ The thin bar at the very top belongs to the CadCraft site, not to PartCraft itse
 
 ## The toolbar
 
-The toolbar is grouped. It changes with what you are doing, so it fits one row:
+The toolbar is grouped. {{ui:File}}, {{ui:Edit}} and {{ui:View}} come first, then the {{ui:Workspace}} switcher, then the tools of the workspace you are in: another workspace's tools are not shown. In a layout with tool rows, File, Edit, View and Workspace are the first row and the workspace's own tools the second. The table below is Design's tools. The toolbar changes with what you are doing:
 
 | Group | Buttons | Shown |
 |---|---|---|

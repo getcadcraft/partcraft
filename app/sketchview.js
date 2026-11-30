@@ -18,6 +18,11 @@
  * lpattern (selection, two clicks for the step, copies), cpattern (selection, centre, copies), project (click a model
  * edge: host.pickEdge(clientX, clientY) → the exact kernel's edge record, host.frame() the sketch plane). The geometry work
  * is sketch-tools.js; each tool is one undo step and says how many relations it dropped.
+ * ORS4.20 (sketch-draw-curves.js): ellipse (centre, major axis end, minor radius), earc (the same, then its two ends),
+ * conic (start, end, apex, then rho), tarc (a curve's end, then where the arc goes), ppattern (selection, the path, copies).
+ * lpattern / cpattern / ppattern make copies that stay linked (sketch-link.js). Typed coordinates: "@", "#" or a number
+ * before the first point opens a coordinate box ("x, y", "@dx, dy", "d<angle"), and a size box takes one too. A dimension
+ * the sketch already fixes is added as a reference (driven) dimension, shown in brackets.
  * `autoRelations` (Settings › PartCraft, on by default): off = drawing adds no coincident / horizontal / vertical
  * relations on its own (the pointer still snaps).
  * `dimDraw` (Settings › PartCraft "Dimension as you draw", on by default; 0.6 PU.1): while a line, rectangle, circle or arc is
@@ -41,6 +46,10 @@ import { panButton, wheelFactor } from './input-mouse.js';   // 0.5 IP.3: the me
 import { pointOn } from './sketch-intersect.js';
 import * as Arcs from './arcs/arcs.js';
 import * as SA from './sketch-arcs.js';
+import * as LK from './sketch-link.js';                                    // ORS4.20
+import * as DC from './sketch-draw-curves.js';                             // ORS4.20
+import * as CV from './sketch-curves.js';                                  // ORS4.20
+import { analyze } from './solver.js';
 import { t } from './i18n.js';
 import { mid2 as mid } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
 
@@ -57,7 +66,7 @@ const TOOL_HINTS = {
   extend: () => t('ui.sketch.hint.extend'),
   offset: (ed) => (ed.toolSel.length > 1 ? t('ui.sketch.hint.offset_selected') : t('ui.sketch.hint.offset')),
   mirror: (ed) => (ed.toolSel.length ? t('ui.sketch.hint.mirror_axis') : t('ui.sketch.hint.mirror')),
-  project: () => t('ui.sketch.hint.project'),
+  project: () => t('ui.sketch.hint.project_follow'),
   polygon: () => t('ui.sketch.hint.polygon'),
   slot: () => t('ui.sketch.hint.slot'),
   lpattern: (ed) => (ed.toolSel.length ? t('ui.sketch.hint.lpattern') : t('ui.sketch.hint.lpattern_select')),
@@ -113,7 +122,7 @@ export class SketchEditor {
   setTool(tool) {
     if (tool !== 'paste') this.pasteClip = null;
     // mirror / patterns work on what was selected when they were chosen; offset keeps it as the chain's limit
-    this.toolSel = ['mirror', 'lpattern', 'cpattern', 'offset'].includes(tool) ? [...this.sel].filter((id) => id !== S.ORIGIN && S.byId(this.sk, id)) : [];
+    this.toolSel = ['mirror', 'lpattern', 'cpattern', 'ppattern', 'offset'].includes(tool) ? [...this.sel].filter((id) => id !== S.ORIGIN && S.byId(this.sk, id)) : [];
     this.tool = tool;
     this.step = null;
     this.hideInput();
@@ -123,7 +132,7 @@ export class SketchEditor {
     if (tool === 'arc') this.armArc();
     this.host.toolChanged?.(tool);
     this.host.changed();
-    const hint = TOOL_HINTS[tool];
+    const hint = DC.NEW_TOOLS.has(tool) ? DC.newToolHint : TOOL_HINTS[tool];
     if (hint) this.host.status(hint(this));
     else if (tool === 'arc' && this.arcM !== 'CSE') this.arcStatus();
     this.draw();
@@ -420,7 +429,7 @@ export class SketchEditor {
     const k = e.key;
     if (k === 'Escape') {
       if (this.inputCb) { this.inputDone(false); return true; }
-      if (this.step && ['offset', 'mirror', 'polygon', 'slot', 'lpattern', 'cpattern'].includes(this.tool)) { this.step = null; this.host.status(''); this.draw(); }
+      if (this.step && (DC.NEW_TOOLS.has(this.tool) || ['offset', 'mirror', 'polygon', 'slot', 'lpattern', 'cpattern'].includes(this.tool))) { this.step = null; this.host.status(''); this.draw(); }
       else if (this.step) { this.finishStep(); } else if (this.tool !== 'select') this.setTool('select'); else if (this.sel.size) { this.sel.clear(); this.host.changed(); this.draw(); } else return false;
       return true;
     }
@@ -428,6 +437,8 @@ export class SketchEditor {
     if ((k === 'Delete' || k === 'Backspace') && this.sel.size) { this.deleteSelection(); return true; }
     if (this.tool === 'offset' && k.toLowerCase() === 'b') { this.offsetBoth = !this.offsetBoth; this.host.status(this.offsetBoth ? t('ui.sketch.offset.both_on') : t('ui.sketch.offset.both_off')); this.draw(); return true; }
     if ((/^[0-9.]$/.test(k) || (k === '-' && this.step?.gm)) && this.ddStart(k)) return true;   // 0.6 PU.1: a size typed while drawing
+    // ORS4.20: a coordinate typed while drawing ("@", "#" at any point; a number or "-" where there is no size to type)
+    if (DC.POINT_TOOLS.has(this.tool) && !this.inputCb && (k === '@' || k === '#' || (/^[0-9.-]$/.test(k) && !this.ddFields()))) { DC.openCoordBox(this, k); return true; }
     const tools = { l: 'line', n: 'centerline', r: 'rect', c: 'circle', a: 'arc', p: 'point', d: 'dimension', f: 'fillet', s: 'select', b: 'spline', t: 'trim', e: 'extend', o: 'offset', m: 'mirror' };
     if (tools[k.toLowerCase()] && !e.shiftKey) { this.setTool(tools[k.toLowerCase()]); return true; }
     if (k.toLowerCase() === 'q') { this.toggleConstruction(); return true; }
@@ -452,6 +463,8 @@ export class SketchEditor {
       const pins = new Map();
       if (e0.type === 'point') pins.set(e0.id, [e0.x, e0.y]);
       else if (e0.type === 'circle' && this.nearCircleEdge(e0, at)) this.drag = { kind: 'radius', id: e0.id, start: [x, y], moved: false };
+      // ORS4.20: an ellipse taken by the ends of its minor axis changes its minor radius
+      else if (e0.type === 'ellipse' && Math.abs(Math.sin(CV.ellipseAngle(S.ellipseOf(sk, e0), at))) > 0.92) this.drag = { kind: 'radius', id: e0.id, start: [x, y], moved: false };
       else for (const p of S.pointsOf(e0)) pins.set(p, S.pointXY(sk, p));
       if (!this.drag) this.drag = { kind: 'geom', id: h.id, pins, from: at, start: [x, y], moved: false };
     } else if (!h) {
@@ -470,7 +483,7 @@ export class SketchEditor {
       if (d.kind === 'label') { const c = this.sk.constraints.find((k) => k.id === d.id); if (c) setLabel(this.sk, c, p); this.draw(); return; }
       if (d.kind === 'radius') {
         const c = S.byId(this.sk, d.id), ce = S.pointXY(this.sk, c.c);
-        this.host.dragSolve(null, new Map([[d.id, Math.hypot(p[0] - ce[0], p[1] - ce[1])]]));
+        this.host.dragSolve(null, new Map([[d.id, c.type === 'ellipse' ? Math.abs(CV.ellipseLocal(S.ellipseOf(this.sk, c), p)[1]) : Math.hypot(p[0] - ce[0], p[1] - ce[1])]]));
         this.draw();
         return;
       }
@@ -518,7 +531,8 @@ export class SketchEditor {
     // sizes typed for this shape, then a click instead of Enter: the click gives only the direction (0.6 PU.1)
     if (!e?.ddPoint && this.step?.dd && Object.keys(this.step.dd).length && ['line', 'centerline', 'rect', 'circle', 'arc'].includes(tl)) { this.cursor = this.toSketch(x, y); this.snapAt = null; this.click(x, y, { ddPoint: this.ddPoint() }); return; }
     // a shape drawn from typed sizes (0.6 PU.1) lands exactly where they put it: no snapping
-    const sn = e?.ddPoint ? { xy: e.ddPoint, ref: null, on: null, dd: true } : tl === 'dimension' || tl === 'fillet' ? null : this.snap(x, y, this.step?.exclude);
+    const sn = e?.ddPoint ? { xy: e.ddPoint, ref: e.ref || null, on: null, dd: true } : tl === 'dimension' || tl === 'fillet' || tl === 'ppattern' ? null : this.snap(x, y, this.step?.exclude);
+    if (sn && DC.POINT_TOOLS.has(tl)) this.lastPt = [...sn.xy];   // ORS4.20: where a typed "@" counts from
     const dd = sn?.dd ? { ...(this.step?.dd || {}) } : null;
     if (tl === 'paste' && this.pasteClip) {
       const { clip, label } = this.pasteClip;
@@ -531,6 +545,7 @@ export class SketchEditor {
       this.draw();
       return;
     }
+    if (DC.NEW_TOOLS.has(tl)) { DC.newToolClick(this, x, y, sn); return; }   // ORS4.20
     if (tl === 'point') {
       this.host.commit(t('ui.sketch.op.point'), (sk) => { const id = S.addPoint(sk, ...sn.xy); this.joinSnap(sk, id, sn); });
       return;
@@ -611,7 +626,7 @@ export class SketchEditor {
     if (tl === 'project') {
       const rec = this.host.pickEdge?.(e.clientX, e.clientY);
       if (!rec) { this.host.status(TOOL_HINTS.project(this)); return; }
-      this.runTool(t('ui.sketch.op.project'), (sk) => TL.projectEdge(sk, this.host.frame(), rec), (r) => t('ui.sketch.project.done', { kind: r.kind }));
+      this.runTool(t('ui.sketch.op.project'), (sk) => TL.projectEdge(sk, this.host.frame(), rec), (r) => t(r.follows ? 'ui.sketch.project.done_follows' : 'ui.sketch.project.done_fixed', { kind: t('ui.sketch.project.kind.' + r.kind) }));   // ORS4.20
       return;
     }
     if (tl === 'mirror') { this.mirrorClick(x, y); return; }
@@ -651,15 +666,16 @@ export class SketchEditor {
       if (!ids.length) { this.host.status(TOOL_HINTS[tl](this)); return; }
       const ask = (label, done) => this.askValue([x, y], tl === 'cpattern' ? 6 : 3, t('ui.sketch.pattern.copies'), (n) => {
         if (!Number.isInteger(n) || n < 2 || n > 200) { this.host.status(t('ui.sketch.pattern.bad_copies')); return; }
-        this.runTool(label, (sk) => done(sk, n), () => t('ui.sketch.pattern.done', { n }));
+        this.runTool(label, (sk) => done(sk, n), () => t('ui.sketch.pattern.done_linked', { n }));
       });
-      if (tl === 'cpattern') { const c = sn.xy; ask(t('ui.sketch.op.cpattern'), (sk, n) => TL.patternCircular(sk, ids, c, n)); return; }
+      // ORS4.20: the copies stay linked to the originals; a centre clicked on a point follows that point
+      if (tl === 'cpattern') { const c = sn.ref && this.autoRelations ? sn.ref : sn.xy; ask(t('ui.sketch.op.cpattern'), (sk, n) => LK.addPattern(sk, ids, { kind: 'circular', count: n, center: c, angle: 360 })); return; }
       if (!this.step) { this.step = { a: sn }; this.host.status(t('ui.sketch.pattern.first_copy')); this.draw(); return; }
       const a = this.step.a;
       this.step = null;
       const d = [sn.xy[0] - a.xy[0], sn.xy[1] - a.xy[1]];
       if (Math.hypot(...d) * this.view.s < 3) return;
-      ask(t('ui.sketch.op.lpattern'), (sk, n) => TL.patternLinear(sk, ids, d, n));
+      ask(t('ui.sketch.op.lpattern'), (sk, n) => LK.addPattern(sk, ids, { kind: 'linear', count: n, step: d }));
       return;
     }
     if (tl === 'dimension') { this.dimensionClick(x, y); return; }
@@ -790,9 +806,14 @@ export class SketchEditor {
     if (!type) { this.host.status(t('ui.sketch.dim.cannot')); this.draw(); return; }
     let made = null;
     try {
-      this.host.commit(t('ui.sketch.op.dimension'), (sk) => { made = S.addConstraint(sk, type, refs); setLabel(sk, made, at); });
+      this.host.commit(t('ui.sketch.op.dimension'), (sk) => {
+        made = S.addConstraint(sk, type, refs); setLabel(sk, made, at);
+        // ORS4.20: a size other relations already fix becomes a reference dimension instead of over-defining the sketch
+        if (analyze(sk).redundant.includes(made.id)) made.driven = true;
+      });
       this.host.status('');
     } catch (err) { this.host.status(err.message); return; }
+    if (made?.driven) { this.host.status(t('ui.sketch.dim.added_reference')); this.draw(); return; }
     if (made) this.editDimension(made.id, true);
   }
 
@@ -800,11 +821,12 @@ export class SketchEditor {
   editDimension(id, fresh = false) {
     const c = this.sk.constraints.find((k) => k.id === id);
     if (!c) return;
+    if (c.driven) { this.host.status(t('ui.sketch.dim.is_reference')); return; }
     const box = this.dimBoxes.find((b) => b.id === id);
     const at = box ? [box.x + box.w / 2, box.y + box.h / 2] : this.toScreen(dimGeometry(this.sk, c)?.at || [0, 0]);
     this.askValue(at, c.value, S.CONSTRAINTS[c.type].label, (v) => {
       try {
-        if (!(v >= 0) || (c.type === 'angle' && v > 180) || ((c.type === 'radius' || c.type === 'diameter') && v <= 0)) throw new Error(c.type === 'angle' ? t('ui.sketch.dim.bad_angle') : t('ui.sketch.dim.positive'));
+        if (!(v >= 0) || (c.type === 'angle' && v > 180) || (['radius', 'diameter', 'major', 'minor'].includes(c.type) && v <= 0)) throw new Error(c.type === 'angle' ? t('ui.sketch.dim.bad_angle') : t('ui.sketch.dim.positive'));
         this.host.commit(t('ui.sketch.op.change_dimension'), (sk) => { const k = sk.constraints.find((q) => q.id === id); if (k) k.value = v; }, { squash: fresh });
       } catch (err) { this.host.status(err.message); }
     });
@@ -911,6 +933,7 @@ export class SketchEditor {
     const keep = () => { const raw = this.input.value.trim(); const v = parseNumber(raw); if (raw && v !== null) this.ddSet(k, v); };
     this.inputBlur = () => { keep(); this.hideInput(); this.draw(); };
     this.inputTab = (back) => { keep(); if (f.length > 1) this.ddOpen((i + (back ? f.length - 1 : 1)) % f.length); };
+    this.inputRaw = (raw) => (/[,<@#]/.test(raw) ? DC.typedPoint(this, raw) : false);   // ORS4.20: "x, y" or "d<a" in a size box
     this.input.dataset.dd = k;
     this.host.status(t('ui.sketch.dd.typing', { what: label }));
     this.draw();
@@ -1039,9 +1062,14 @@ export class SketchEditor {
       ctx.beginPath();
       if (e.type === 'line') { const a = this.toScreen(S.pointXY(sk, e.p1)), b = this.toScreen(S.pointXY(sk, e.p2)); ctx.moveTo(...a); ctx.lineTo(...b); }
       else if (e.type === 'circle') { const c = this.toScreen(S.pointXY(sk, e.c)); ctx.arc(c[0], c[1], e.r * this.view.s, 0, Math.PI * 2); }
-      else if (e.type === 'spline') this.splinePath(ctx, sk, e);
+      else if (S.isBSCurve(e)) this.splinePath(ctx, sk, e);
       else { const { c, r, a0, sweep } = S.arcAngles(sk, e); const cs = this.toScreen(c); ctx.arc(cs[0], cs[1], r * this.view.s, -a0, -(a0 + sweep), true); }
       ctx.stroke();
+      if (e.type === 'conic' || (e.type === 'ellipse' && this.sel.has(e.id))) {   // ORS4.20: the apex lines; a picked ellipse's major axis
+        ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.6; ctx.beginPath();
+        (e.type === 'conic' ? [e.p0, e.a, e.p1] : [e.c, e.m]).forEach((id, i) => { const q = this.toScreen(S.pointXY(sk, id)); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); });
+        ctx.stroke(); ctx.restore();
+      }
       if (e.type === 'spline' && e.kind === 'control') {
         // the control polygon, thin and dashed
         ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.6; ctx.beginPath();
@@ -1086,6 +1114,11 @@ export class SketchEditor {
     ctx.strokeStyle = T.sel; ctx.fillStyle = T.sel; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
     const P = (q) => this.toScreen(q);
     if (tl === 'paste' && this.pasteClip) { this.drawPastePreview(ctx, T, cur); return; }
+    if (DC.NEW_TOOLS.has(tl)) {   // ORS4.20
+      DC.newToolPreview(this, ctx, T, cur); ctx.setLineDash([]);
+      if (this.snapAt && (this.snapAt.ref || this.snapAt.on)) { const [x, y] = P(this.snapAt.xy); ctx.strokeStyle = T.hover; ctx.lineWidth = 2; ctx.strokeRect(x - 6, y - 6, 12, 12); }
+      return;
+    }
     if (this.drawToolPreview(ctx, T, cur)) { ctx.setLineDash([]); return; }
     ctx.beginPath();
     if ((tl === 'line' || tl === 'centerline') && st) {
@@ -1267,7 +1300,7 @@ export class SketchEditor {
       if (e.type === 'line') { ctx.moveTo(...this.toScreen(S.pointXY(ghost, e.p1))); ctx.lineTo(...this.toScreen(S.pointXY(ghost, e.p2))); }
       else if (e.type === 'circle') { const c = this.toScreen(S.pointXY(ghost, e.c)); ctx.moveTo(c[0] + e.r * this.view.s, c[1]); ctx.arc(c[0], c[1], e.r * this.view.s, 0, Math.PI * 2); }
       else if (e.type === 'arc') { const { c, r, a0, sweep } = S.arcAngles(ghost, e); const cs = this.toScreen(c); const st = [cs[0] + r * this.view.s * Math.cos(a0), cs[1] - r * this.view.s * Math.sin(a0)]; ctx.moveTo(...st); ctx.arc(cs[0], cs[1], r * this.view.s, -a0, -(a0 + sweep), true); }
-      else if (e.type === 'spline') this.splinePath(ctx, ghost, e);
+      else if (S.isBSCurve(e)) this.splinePath(ctx, ghost, e);
     }
     ctx.stroke();
     ctx.setLineDash([]);
@@ -1282,7 +1315,7 @@ export class SketchEditor {
   /** Path of a spline (added to the current path). */
   splinePath(ctx, sk, e) {
     let pts;
-    try { pts = S.tessSpline(sk, e, 24); } catch { return; }
+    try { pts = e.type === 'spline' ? S.tessSpline(sk, e, 24) : S.tessCurve(sk, e, 192); } catch { return; }
     pts.forEach((q, i) => { const p = this.toScreen(q); if (i) ctx.lineTo(...p); else ctx.moveTo(...p); });
   }
 
@@ -1293,7 +1326,7 @@ export class SketchEditor {
     if (e.type === 'point' || e.origin) { const [x, y] = this.toScreen([e.x, e.y]); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); return; }
     if (e.type === 'line') { ctx.moveTo(...this.toScreen(S.pointXY(sk, e.p1))); ctx.lineTo(...this.toScreen(S.pointXY(sk, e.p2))); }
     else if (e.type === 'circle') { const c = this.toScreen(S.pointXY(sk, e.c)); ctx.arc(c[0], c[1], e.r * this.view.s, 0, Math.PI * 2); }
-    else if (e.type === 'spline') this.splinePath(ctx, sk, e);
+    else if (S.isBSCurve(e)) this.splinePath(ctx, sk, e);
     else { const { c, r, a0, sweep } = S.arcAngles(sk, e); const cs = this.toScreen(c); ctx.arc(cs[0], cs[1], r * this.view.s, -a0, -(a0 + sweep), true); }
     ctx.stroke();
   }
@@ -1389,7 +1422,7 @@ function splineNearest(sk, e, p) {
 }
 
 export function curveDist(sk, e, p) {
-  if (e.type === 'spline') { const q = splineNearest(sk, e, p); return q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity; }
+  if (S.isBSCurve(e)) { const q = splineNearest(sk, e, p); return q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity; }
   if (e.type === 'line') {
     const a = S.pointXY(sk, e.p1), b = S.pointXY(sk, e.p2);
     const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-300;
@@ -1409,7 +1442,7 @@ export function curveDist(sk, e, p) {
 }
 
 function project(sk, e, p) {
-  if (e.type === 'spline') return splineNearest(sk, e, p) || p;
+  if (S.isBSCurve(e)) return splineNearest(sk, e, p) || p;
   if (e.type === 'line') {
     const a = S.pointXY(sk, e.p1), b = S.pointXY(sk, e.p2);
     const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-300;
@@ -1423,7 +1456,7 @@ function project(sk, e, p) {
 
 function entityBox(sk, e) {
   if (e.type === 'point') return { x0: e.x, y0: e.y, x1: e.x, y1: e.y };
-  if (e.type === 'spline') { let q; try { q = S.tessSpline(sk, e, 8); } catch { q = e.pts.map((id) => S.pointXY(sk, id)); } return { x0: Math.min(...q.map((v) => v[0])), y0: Math.min(...q.map((v) => v[1])), x1: Math.max(...q.map((v) => v[0])), y1: Math.max(...q.map((v) => v[1])) }; }
+  if (S.isBSCurve(e)) { let q; try { q = S.tessCurve(sk, e, 64); } catch { q = S.pointsOf(e).map((id) => S.pointXY(sk, id)); } return { x0: Math.min(...q.map((v) => v[0])), y0: Math.min(...q.map((v) => v[1])), x1: Math.max(...q.map((v) => v[0])), y1: Math.max(...q.map((v) => v[1])) }; }
   const pts = e.type === 'line' ? [S.pointXY(sk, e.p1), S.pointXY(sk, e.p2)]
     : e.type === 'circle' ? (() => { const c = S.pointXY(sk, e.c); return [[c[0] - e.r, c[1] - e.r], [c[0] + e.r, c[1] + e.r]]; })()
       : S.tessArc(sk, e, 32);
@@ -1433,7 +1466,12 @@ function entityBox(sk, e) {
 /** Which dimension a dimension-tool selection makes. */
 export function pickDimType(sk, refs, at) {
   const ents = refs.map((r) => S.byId(sk, r));
-  const kinds = ents.map((e) => (e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : e.type === 'circle' ? 'C' : 'A')).sort().join('');
+  const kinds = ents.map((e) => (e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : e.type === 'circle' ? 'C' : e.type === 'arc' ? 'A' : e.type === 'ellipse' ? 'E' : 'S')).sort().join('');
+  if (kinds === 'E') {   // ORS4.20: the label's side of the ellipse picks the semi-axis it measures
+    if (!at) return 'major';
+    const el = S.ellipseOf(sk, ents[0]), dx = at[0] - el.c[0], dy = at[1] - el.c[1];
+    return Math.abs(dx * Math.cos(el.phi) + dy * Math.sin(el.phi)) >= Math.abs(dy * Math.cos(el.phi) - dx * Math.sin(el.phi)) ? 'major' : 'minor';
+  }
   if (kinds === 'C') return 'diameter';
   if (kinds === 'A') return 'radius';
   if (kinds === 'L' || kinds === 'PP') {
@@ -1459,12 +1497,12 @@ function glyphAnchor(sk, c) {
     if (!x) return null;
     if (x.type === 'point') return [x.x, x.y];
     if (x.type === 'line') { const a = S.pointXY(sk, x.p1), b = S.pointXY(sk, x.p2); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
-    if (x.type === 'spline') { try { const c = S.splineCurve(sk, x), [lo, hi] = SP.domain(c); return SP.pointAt(c, (lo + hi) / 2); } catch { return S.pointXY(sk, x.pts[0]); } }
+    if (S.isBSCurve(x)) { try { const c = S.splineCurve(sk, x), [lo, hi] = SP.domain(c); return SP.pointAt(c, (lo + hi) / 2); } catch { return S.pointXY(sk, x.pts[0]); } }
     const ce = S.pointXY(sk, x.c), r = S.radiusOf(sk, x);
     return [ce[0] + r * 0.7071, ce[1] + r * 0.7071];
   };
   if (c.type === 'midpoint' || (c.type === 'concentric' && e.type === 'point')) return at(e);
-  if (c.type === 'tangent' && c.refs.some((r) => S.byId(sk, r)?.type === 'spline')) { const m = S.endMeet(sk, S.byId(sk, c.refs[0]), S.byId(sk, c.refs[1])); if (m) return S.pointXY(sk, m[1]); }
+  if ((c.type === 'tangent' || c.type === 'curvature') && c.refs.some((r) => S.isBSCurve(S.byId(sk, r)))) { const m = S.endMeet(sk, S.byId(sk, c.refs[0]), S.byId(sk, c.refs[1])); if (m) return S.pointXY(sk, m[1]); }
   if (c.type === 'symmetric') { const a = S.pointXY(sk, c.refs[0]), b = S.pointXY(sk, c.refs[1]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
   return at(target);
 }
@@ -1479,7 +1517,7 @@ export function dimAnchor(sk, c) {
   const m = S.matchSig(sk, c.type, c.refs);
   if (!m) return null;
   const r = c.refs;
-  if (c.type === 'radius' || c.type === 'diameter' || (c.type === 'offset' && m.sig === 'RR')) return P(E(r[0]).c);
+  if (c.type === 'radius' || c.type === 'diameter' || c.type === 'major' || c.type === 'minor' || (c.type === 'offset' && m.sig === 'RR')) return P(E(r[0]).c);
   if (c.type === 'angle') {
     const l1 = E(r[0]), l2 = E(r[1]);
     const a1 = P(l1.p1), b1 = P(l1.p2), a2 = P(l2.p1), b2 = P(l2.p2);
@@ -1506,6 +1544,12 @@ export function setLabel(sk, c, p) {
 
 /** Lines, arcs, arrowheads and the label for a dimension, all in sketch coordinates. */
 export function dimGeometry(sk, c) {
+  const g = dimShape(sk, c);
+  if (g && c.driven) g.text = '(' + g.text + ')';   // ORS4.20: a reference dimension is bracketed
+  return g;
+}
+
+function dimShape(sk, c) {
   if (c.off) { const a = dimAnchor(sk, c); if (a) c = { ...c, at: [a[0] + c.off[0], a[1] + c.off[1]] }; }
   const P = (id) => S.pointXY(sk, id);
   const E = (id) => S.byId(sk, id);
@@ -1516,6 +1560,16 @@ export function dimGeometry(sk, c) {
   const off = scale * 0.08;
   const out = { lines: [], arcs: [], arrows: [], text: '', at: null };
   const v = fmt(c.value, 3);
+  if (c.type === 'major' || c.type === 'minor') {
+    const el = S.ellipseOf(sk, E(r[0])), ang = el.phi + (c.type === 'major' ? 0 : Math.PI / 2), len = c.type === 'major' ? el.a : el.b;
+    const edge = [el.c[0] + len * Math.cos(ang), el.c[1] + len * Math.sin(ang)];
+    const at = c.at || [el.c[0] + (len + off) * Math.cos(ang), el.c[1] + (len + off) * Math.sin(ang)];
+    out.lines.push([el.c, edge], [edge, at]);
+    out.arrows.push([edge, [Math.cos(ang), Math.sin(ang)]]);
+    out.at = at;
+    out.text = (c.type === 'major' ? 'a ' : 'b ') + v;
+    return out;
+  }
   if (c.type === 'radius' || c.type === 'diameter') {
     const e = E(r[0]), ce = P(e.c), rad = S.radiusOf(sk, e);
     let dir = c.at ? [c.at[0] - ce[0], c.at[1] - ce[1]] : [0.7071, 0.7071];

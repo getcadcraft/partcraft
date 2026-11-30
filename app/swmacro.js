@@ -71,7 +71,7 @@
  * check after each step catches a wrong direction.
  */
 import { BASE_PLANES, frameFor, toWorld, norm, cross, dot, sub, add, mul, len } from './vec.js';
-import { byId, pointXY, loosePoints, ORIGIN, arcAngles, tessSpline } from './sketch.js';
+import { byId, pointXY, loosePoints, ORIGIN, arcAngles, tessSpline, tessCurve, pointsOf, isBSCurve } from './sketch.js';
 import { solveSketch } from './solver.js';
 import { parse, formatNumber } from './expr.js';
 import { evaluateVars } from './params.js';
@@ -1095,6 +1095,10 @@ export function partToSwb(input, opts = {}) {
         out.push([`ReDim gArr(0 To ${pts.length * 3 - 1})`, ...pts.map((p, k) => `Call ArrPt(${k}, ${xyz(W(...p))})`), `Call SkSpline(${q(keyOf(e.id))}, ${cons(e)})`]);   // i18n-ignore: VBA macro text
         splinesNoRel++;
         for (const id of e.pts) usedPts.add(id);
+      } else if (e.type === 'ellipse' || e.type === 'conic') {   // ORS4.20: written as a spline through points on the curve, and said
+        const pts = tessCurve(sk, e, 48); approx++;
+        out.push([`ReDim gArr(0 To ${pts.length * 3 - 1})`, ...pts.map((p, k) => `Call ArrPt(${k}, ${xyz(W(...p))})`), `Call SkSpline(${q(keyOf(e.id))}, ${cons(e)})`]);   // i18n-ignore: VBA macro text
+        for (const id of pointsOf(e)) usedPts.add(id);
       }
     }
     for (const e of sk.entities) if (e.type === 'point' && !usedPts.has(e.id)) out.push(`Call SkPoint(${q(keyOf(e.id))}, ${xyz(W(e.x, e.y))})`);   // i18n-ignore: VBA macro text
@@ -1114,7 +1118,7 @@ export function partToSwb(input, opts = {}) {
     const sk = f.sketch;
     const ents = c.refs.map((r) => byId(sk, r));
     if (ents.some((e) => !e)) return null;
-    if (ents.some((e) => e.type === 'spline')) return null;
+    if (c.driven || ents.some((e) => isBSCurve(e))) return null;   // ORS4.20
     const k = c.refs.map(keyOf);
     const kinds = ents.map((e) => (e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : 'R')).join('');
     const rel = (t, ...ks) => [`Call Rel(${q(t)}, ${q(ks[0] || '')}, ${q(ks[1] || '')}, ${q(ks[2] || '')})`];   // i18n-ignore: VBA macro text

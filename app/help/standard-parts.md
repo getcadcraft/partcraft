@@ -26,6 +26,8 @@ The part opens as a new, unsaved part. Save it to keep it ({{key:Mod+S}}).
 | Deep groove ball bearing | ISO 15 | `d` bore, `D` outside, `B` width |
 | Parallel key | DIN 6885-1, form A | `b` width, `h` height, `l` length |
 
+In an assembly, screws, bolts, washers, nuts and ball bearings opened this way remember how they mate and snap into place; {{ui:Fasten}} places a sized screw, washers and nut for a hole in one step. See [Fasten a hole, and parts that snap into place](topic:fasten-and-snap).
+
 ## Change the size
 
 Each size is a configuration (see [Configurations and design tables](topic:design-tables)): open {{ui:Parameters}} and pick another one, or change a parameter, such as `l` for a longer screw, and save it as a configuration of your own.

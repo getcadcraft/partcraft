@@ -2,7 +2,7 @@
 title: Çfarë ka të re në 0.7 (më herët)
 summary: PartCraft 0.7 shton hapësirën e punës Ilustro për manualet, skedarët STEP, STL, OBJ, 3MF dhe .3dm të hapur si trupa të ngurtë, kornizat e saldura nga profile çeliku, lidhjet me unazë të mbyllur, pjesë me qindra veçori, një paketë variantesh nga konfigurimet, postprocesorë që mund t'i redaktosh me përfundim 3D dhe një bibliotekë veglash, mbetje mes folesë, programe lazeri, eksport USD dhe mjete për asistentin tënd AI.
 keywords: çfarë ka të re 0.7, versioni i mëparshëm, shënime versioni, ndryshimet, ndryshim, 0.7, version, veçori të reja, ilustro, manual, ilustrim teknik, pamje e çmontuar, balona, listë pjesësh, udhëzime, 3D ndërveprues, animacion, step, stp, stl, obj, 3mf, 3dm, rrjet në solid, rrjet i hapur, konstruksion i saldur, element strukturor, kornizë, listë prerjesh, lak i mbyllur, lidhje, katërlidhje, pjesë e madhe, shumë veçori, paketë variantesh, variante, konfigurues, postprocesor, edit post, cpost, paralel, scallop, përfundim 3D, bibliotekë veglash, ngjyra e stokut, mbetje, mbetje foleje, lazer, usd, usdz, asistent, mcp, kompakt, njësi, portugalisht
-from: 236f6da8
+from: c6518c72
 ---
 
 Kjo është ajo që ndryshoi në PartCraft 0.7, krahasuar me 0.6. Pjesët hyjnë nga më shumë skedarë, dhe një hapësirë e re pune bën manuale nga projektimi yt.

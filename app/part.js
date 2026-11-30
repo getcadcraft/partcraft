@@ -25,6 +25,8 @@
  *            report = what the import repaired and what stayed open (meshimport.js readReport)
  *   generated { script: { lang, text }, inputs, op, up, gen, mesh, report, ran, sheet, log }   (0.8 CE.3, version 6; generated.js) a body a
  *            script made, kept like a body from a mesh; the file never needs the script to run to open, rebuild or print
+ *   addonfeature { addon, kind, v, label, addonName, by, inputs, sketch?, stamp?, out?, fail? }   (0.12 ORS4.18, version 7; addon-features.js)
+ *            a feature type an add-on registered; out = the plain solids it built, so the part builds without the add-on
  *   EdgeRef:  { faces: [faceName, faceName], at: [x,y,z] }   the edge between two named faces (brep.js), nearest `at`
  *   FaceRef:  { name: faceName, at: [x,y,z] }
  *
@@ -70,15 +72,18 @@
  *   addonBodies (optional, 0.8 DC.117; no version bump — an older PartCraft opens the part without them): { <add-on id>: { <group>: { name,
  *            bodies: [{ name, color, box | mesh, opacity?, at?, rotY? }] } } } — display bodies an add-on placed in the viewport
  *            (addons/addon-bodies.js readAddonBodies; never part of the solid).
+ *   addonData (optional, 0.12 EC.22; no version bump): { <add-on id>: <one JSON object> } — an add-on's own data kept in the part file
+ *            (addons/addon-data.js readAddonData: bounded, otherwise kept as written; api.file; never part of the solid).
  */
 import { cleanStock } from './nest/nest-stock.js';
 import { cleanJob } from './laser/laser-model.js';
 import { newSketch, readSketch } from './sketch.js';
 import { readNotes } from './gdt.js';
+import { readViewSet, usesViewSet } from './drawing-model.js';
 import { DESIGN_LABELS, DESIGN_BASE, DESIGN_EXACT_ONLY, DESIGN_DEFAULTS, designDeps, readDesign, usesDesign, HOLE_KINDS, makeReaders } from './design-features.js';
 import { BODY_LABELS, BODY_BASE, BODY_EXACT_ONLY, BODY_DEFAULTS, bodiesDeps, readBodies, usesBodies, readBodyInfo } from './bodies.js';
 import { SURFACE_LABELS, SURFACE_BASE, SURFACE_EXACT_ONLY, SURFACE_DEFAULTS, surfaceDeps, readSurface, usesSurface } from './surface.js';
-import { SHEET_LABELS, SHEET_BASE, SHEET_EXACT_ONLY, SHEET_DEFAULTS, sheetDeps, readSheet, usesSheetMetal } from './sheetmetal.js';
+import { SHEET_LABELS, SHEET_BASE, SHEET_EXACT_ONLY, SHEET_DEFAULTS, sheetDeps, readSheet, usesSheetMetal, usesSheetNewer } from './sheetmetal.js';
 import { readPartParams } from './params-part.js';
 import { ChunkHistory, chunkJournal } from './history/index.js';   // 0.10 PERF.21 / PERF.24
 import { openBlock, takeNumber, savedCounter, narrowIds, idNumber, maxOf, OLD_LIMIT_9, FILE_IDS } from './history/ids.js';   // 0.11 DC.27: each session's feature ids from its own random tag
@@ -87,14 +92,17 @@ import { readConfigs } from './configs.js';
 import { RIB_LABELS, RIB_BASE, RIB_EXACT_ONLY, RIB_DEFAULTS, readRib, usesRib } from './rib.js';
 import { THREAD_LABELS, THREAD_BASE, THREAD_DEFAULTS, readThread, readHoleThread, usesThread } from './threads.js';
 import { readMaterial } from './bom.js';
+import { readMate, readStdPart } from './mate-read.js';   // ORS4.16
 import { decodeMesh, readReport, UNITS } from './meshimport.js';
 import { WELD_LABELS, WELD_BASE, WELD_DEFAULTS, readMember, usesMember, memberDeps } from './weldment.js';
 import { GEN_LABELS, GEN_BASE, GEN_DEFAULTS, readGenerated, usesGenerated } from './generated.js';   // 0.8 CE.3: a script that adds a body
 import { readAddonBodies } from './addons/addon-bodies.js';   // 0.8 DC.117: display bodies an add-on placed (API 1.1)
+import { readAddonData } from './addons/addon-data.js';   // 0.12 EC.22: an add-on's own data in the part file (api.file)
+import { readAddonFeature, usesAddonFeature } from './addon-features.js';   // 0.12 ORS4.18: history features add-ons register
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft';
-export const VERSION = 6;   // 2 added fillet, chamfer, shell, import, named face references and drawing notes; 3 added studies; 4 configurations that turn features off (0.6 LC.14); 5 bodies from meshes (0.7 D7.49); 6 Generated features (0.8 CE.3); 1–5 open unchanged
+export const VERSION = 7;   // 2 added fillet, chamfer, shell, import, named face references and drawing notes; 3 added studies; 4 configurations that turn features off (0.6 LC.14); 5 bodies from meshes (0.7 D7.49); 6 Generated features (0.8 CE.3); 7 features add-ons register (0.12 ORS4.18); 1–6 open unchanged
 
 // Each type's name for people. Getters, read when shown: workers and Node import this before the language catalog. The
 // other modules' tables are getters too and are copied as getters (a spread would read them now).
@@ -110,7 +118,8 @@ export const FEATURE_LABELS = Object.defineProperties({
   get chamfer() { return t('model.feature.chamfer'); },
   get shell() { return t('model.feature.shell'); },
   get import() { return t('model.feature.import'); },
-}, Object.assign({}, ...[DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
+  get addonfeature() { return t('model.feature.addonfeature'); },   // 0.12 ORS4.18
+},Object.assign({}, ...[DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
 /** Features only the exact (OpenCascade) kernel builds. */
 export const EXACT_ONLY = new Set(['fillet', 'chamfer', 'shell', 'import', ...DESIGN_EXACT_ONLY, ...SURFACE_EXACT_ONLY, ...BODY_EXACT_ONLY, ...SHEET_EXACT_ONLY, ...RIB_EXACT_ONLY]);
 
@@ -124,7 +133,7 @@ export const indexOf = (part, id) => part.features.findIndex((f) => f.id === id)
 export const builtCount = (part) => (part.rollback === null ? part.features.length : Math.min(part.rollback, part.features.length));
 
 function nextName(part, type) {
-  const base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...WELD_BASE, ...GEN_BASE }[type];
+  const base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', addonfeature: 'AddonFeature', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...WELD_BASE, ...GEN_BASE }[type];
   let n = 1;
   const names = new Set(part.features.map((f) => f.name));
   while (names.has(base + n)) n++;
@@ -143,6 +152,7 @@ const DEFAULTS = {
   chamfer: () => ({ edges: [], d: 1 }),
   shell: () => ({ faces: [], t: 2, outward: false }),
   import: () => ({ file: '', step: '', up: 'z' }),
+  addonfeature: () => ({ addon: '', kind: '', v: 1, label: '', addonName: '', by: '0', inputs: {} }),   // 0.12 ORS4.18
   ...DESIGN_DEFAULTS,
   ...SURFACE_DEFAULTS,
   ...BODY_DEFAULTS,
@@ -248,13 +258,18 @@ export function deleteFeatures(part, ids) {
 
 /** The version a file of this part needs: 4 when a configuration turns features off, 3 with studies (a version-2 reader
  *  would drop them silently), else 2. */
-export const fileVersion = (part) => (usesGenerated(part) ? 6 : usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) ? 3 : 2));
+export const fileVersion = (part) => (usesAddonFeature(part) || usesSheetNewer(part) ? 7 : usesGenerated(part) ? 6 :usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) || usesSketchCurves(part) ? 3 : 2));
+/** ORS4.20: sketch things an older reader would refuse or silently drop (ellipses, conics, linked patterns, reference
+ *  dimensions, the new relations, a spline's degree and weights, projected edges that follow). */
+export const usesSketchCurves = (part) => part.features.some((f) => f.type === 'sketch' && f.sketch && (!!f.sketch.patterns?.length
+  || f.sketch.entities.some((e) => e.type === 'ellipse' || e.type === 'conic' || e.proj || e.deg !== undefined || e.w !== undefined)
+  || f.sketch.constraints.some((c) => c.driven || c.u !== undefined || ['collinear', 'curvature', 'major', 'minor', 'eminor'].includes(c.type))));
 /** 0.7 D7.49: a body from a mesh (a 0.6 reader would refuse its import feature with a misleading "STEP data is bad"). */
 export const usesMeshImport = (part) => part.features.some((f) => f.type === 'import' && f.mesh);
 const configsOff = (part) => !!(part.configs && part.configs.rows && part.configs.rows.some((r) => r.off && r.off.length));
 const hasConfigs = (part) => !!(part.configs && part.configs.rows && part.configs.rows.length);
 /** 0.4 P14: a material, or a drawing's sheet size, title block or revisions — a version-2 reader would drop them silently. */
-const usesSheet = (part) => !!(part.material || (part.drawing && ((part.drawing.sheet && part.drawing.sheet !== 'a3') || part.drawing.title || (part.drawing.revisions && part.drawing.revisions.length) || part.drawing.holeTable || part.drawing.holeDims)));
+const usesSheet = (part) => !!(part.material || (part.drawing && ((part.drawing.sheet && part.drawing.sheet !== 'a3') || part.drawing.title || (part.drawing.revisions && part.drawing.revisions.length) || part.drawing.holeTable || part.drawing.holeDims || usesViewSet(part.drawing))));
 /** params (params-part.js) is written only when it holds a variable or an equation. */
 const hasParamsKey = (part) => !!(part.params && ((part.params.vars && part.params.vars.length) || (part.params.links && part.params.links.length)));
 export const toJSON = (part) => { const { params, configs, ...rest } = part; return JSON.stringify({ ...rest, seq: savedCounter(part, part.seq), ...(hasParamsKey(part) ? { params } : {}), ...(hasConfigs(part) ? { configs } : {}), version: fileVersion(part), formatVersion: FILE_IDS }, null, 1); };   // formatVersion (0.11 DC.27): ids from session blocks; older builds ignore it
@@ -402,12 +417,14 @@ export function readPart(raw) {
         readDesign(f, g, dc); break;
       case 'combine': case 'movebody': case 'scalebody': case 'pathpattern':
         readBodies(f, g, dc, makeReaders(dc)); break;
-      case 'sheetbase': case 'sheetflange':
+      case 'sheetbase': case 'sheetflange': case 'sheetcontour': case 'sheetmiter': case 'sheethem': case 'sheetjog': case 'sheetbend': case 'sheetcorner': case 'sheetconvert':   // ORS4.3
         readSheet(f, g, dc, makeReaders(dc)); break;
       case 'member':
         readMember(f, g, dc); break;
       case 'generated':
         readGenerated(f, g, dc); break;
+      case 'addonfeature':   // 0.12 ORS4.18: kept whether or not the add-on is here
+        readAddonFeature(f, g, ids, types, need); break;
       case 'rib':
         readRib(f, g, dc); break;
       case 'thread':
@@ -447,7 +464,10 @@ export function readPart(raw) {
   if (j.drawing !== undefined && j.drawing !== null) part.drawing = readDrawing(j.drawing);
   if (j.studies !== undefined && j.studies !== null) readStudies(j.studies, part, ids);
   if (j.material !== undefined && j.material !== null) part.material = readMaterial(j.material);   // 0.4 P14: { name, density g/cm³ } (bom.js)
+  if (j.mate !== undefined && j.mate !== null) { const mr = readMate(j.mate, readPlane, ids); if (mr) part.mate = mr; }   // ORS4.16: how it mates in an assembly (no version bump: an older PartCraft opens the part without it)
+  if (j.stdPart !== undefined && j.stdPart !== null) { const sp = readStdPart(j.stdPart); if (sp) part.stdPart = sp; }   // ORS4.16
   if (j.addonBodies !== undefined && j.addonBodies !== null) { const ab = readAddonBodies(j.addonBodies); if (ab) part.addonBodies = ab; }
+  if (j.addonData !== undefined && j.addonData !== null) { const ad = readAddonData(j.addonData); if (ad) part.addonData = ad; }   // 0.12 EC.22 (no version bump: an older PartCraft opens the part without it)
   if (j.bodyInfo !== undefined && j.bodyInfo !== null) { const bi = readBodyInfo(j.bodyInfo, ids); if (bi) part.bodyInfo = bi; }
   // params after the features: every equation must drive a number this file has (params-part.js targets)
   if (j.params !== undefined && j.params !== null) { const pp = readPartParams(j.params, part); if (pp) part.params = pp; }
@@ -483,6 +503,7 @@ export function readDrawing(d) {
     out.detail = { of: dt.of, at: [...dt.at], r: dt.r, scale: dt.scale };
   }
   if (d.notes !== undefined) out.notes = readNotes(d.notes);
+  readViewSet(d, out);   // ORS4.12: added views, sheets, breaks, placements (drawing-model.js)
   // 0.4 P14: sheet size, title block, revisions (each written only when used)
   if (d.sheet !== undefined && d.sheet !== null) { if (!SHEET_KEYS.includes(d.sheet) && d.sheet !== SHEET_AUTO) throw new Error(t('file.drawing.sheet_bad')); if (d.sheet !== 'a3') out.sheet = d.sheet; }
   if (d.title !== undefined && d.title !== null) {
@@ -507,7 +528,7 @@ export function readDrawing(d) {
       if (!r || typeof r !== 'object' || [r.rev, r.desc, r.date, r.by].some((v) => v !== undefined && typeof v !== 'string')) throw new Error(t('file.drawing.revisions_bad'));
       const date = text(r.date, 10).trim();
       if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(t('file.drawing.date_bad'));
-      return { rev: text(r.rev, 8).trim(), desc: text(r.desc, 120).trim(), date, by: text(r.by, 40).trim() };
+      return { rev: text(r.rev, 8).trim(), desc: text(r.desc, 120).trim(), date, by: text(r.by, 40).trim(), ...(typeof r.rid === 'string' && /^r[1-9]\d{0,5}$/.test(r.rid) ? { rid: r.rid } : {}), ...(r.issued === true ? { issued: true } : {}) };   // ORS4.14: rid ties revision tags to the row
     });
     if (rs.length) out.revisions = rs;
   }

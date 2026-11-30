@@ -1,0 +1,21 @@
+{
+  "id": "coupled-physics",
+  "name": "Coupled physics",
+  "version": "0.12.0",
+  "apps": [
+    "partcraft"
+  ],
+  "api": "1.3",
+  "license": "Apache-2.0",
+  "entry": "./main.js",
+  "permissions": [
+    "panel",
+    "files",
+    "storage"
+  ],
+  "description": "Fourteen physics calculators in one tab: battery cells (circuit, single particle, porous electrode with film growth), lens and reflector ray tracing, thin films, Gaussian beams, a junction in 1-D and 2-D, a piezo element, Joule heating in 3-D, micro-machined sensors, drive noise, waveguide modes and stray light. Each shows its check against a formula. A calculation aid, not an approval.",
+  "author": "CadCraft",
+  "lang": "./lang/",
+  "help": "./help/help.js",
+  "default": "off"
+}

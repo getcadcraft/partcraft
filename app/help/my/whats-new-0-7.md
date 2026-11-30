@@ -2,7 +2,7 @@
 title: 0.7 တွင် အသစ် (ယခင်)
 summary: PartCraft 0.7 တွင် လက်စွဲများအတွက် Illustrate workspace၊ solid bodies အဖြစ် ဖွင့်သော STEP, STL, OBJ, 3MF နှင့် .3dm ဖိုင်များ၊ သံမဏိပုံစံများမှ ဂဟေဆက်ဘောင်များ၊ closed-loop linkages၊ feature ရာနှင့်ချီသော အစိတ်အပိုင်းများ၊ configurations မှ variant pack၊ 3D finishing နှင့် tool library ဖြင့် တည်းဖြတ်နိုင်သော posts၊ nests အကြား ကျန်ရစ်သော offcuts၊ laser programs၊ USD export နှင့် သင့်ကိုယ်ပိုင် AI assistant အတွက် tools တို့ ပါဝင်သည်။
 keywords: whats new 0.7, ယခင် release, release notes, changelog, ပြောင်းလဲမှုများ, 0.7, version, အင်္ဂါရပ်သစ်များ, illustrate, လက်စွဲ, နည်းပညာ ပုံဖော်ခြင်း, exploded view, balloons, parts list, ညွှန်ကြားချက်များ, interactive 3d, animation, step, stp, stl, obj, 3mf, 3dm, mesh to solid, open mesh, weldment, structural member, frame, cut list, closed loop, linkage, four-bar, အစိတ်အပိုင်းကြီး, feature များစွာ, variant pack, variants, configurator, post processor, edit post, cpost, parallel, scallop, 3d finishing, tool library, stock colours, offcut, remnant, laser, usd, usdz, assistant, mcp, compact, units, portuguese
-from: 236f6da8
+from: c6518c72
 ---
 
 ဤသည်မှာ 0.6 နှင့် နှိုင်းယှဉ်လျှင် PartCraft 0.7 တွင် ပြောင်းလဲခဲ့သည်များ ဖြစ်သည်။ အစိတ်အပိုင်းများကို ဖိုင်ပိုမိုများမှ သွင်းနိုင်ပြီး workspace အသစ်တစ်ခုက သင့်ဒီဇိုင်းမှ လက်စွဲများ ဖန်တီးပေးသည်။

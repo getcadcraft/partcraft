@@ -9,7 +9,7 @@ import * as S from './sketch.js';
 import { DESIGN_TYPES } from './design-ui.js';
 import { SURFACE_TYPES } from './surface-ui.js';
 import { BODY_TYPES } from './bodies-ui.js';
-import { SHEET_TYPES } from './sheet-ui.js';
+import { SHEET_TYPES, sheetNeedsEdge } from './sheet-ui.js';
 import { RIB_TYPES } from './rib-ui.js';
 import { WELD_TYPES } from './weld-ui.js';
 import { GEN_TYPES } from './gen-ui.js';
@@ -41,7 +41,7 @@ export function mountFeatures(ctx) {
       if (!dp) return;
       const f = commit(label, () => P.addFeature(ST.part, type, { ...dp, ...props }));
       ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
-      if (type === 'sheetflange' && !f.edge) { renderAll(); ctx.SH.pickEdge(f); return; }   // no edge picked yet: wait for one
+      if (SHEET_TYPES.has(type) && sheetNeedsEdge(f)) { renderAll(); ctx.SH.pickEdge(f); return; }   // no edge picked yet: wait for one
       renderAll();
       if (type === 'generated') { built().then(() => ctx.GU.run(f)); return; }   // 0.8 CE.3: a new Generated body runs its script at once
       if (type === 'rib') { built().then(() => ctx.RB.afterBuild(f)).then((flipped) => { if (!flipped) { const r = ST.regen.results.get(f.id); status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('rib.ui.added', { name: f.name })); } }); return; }

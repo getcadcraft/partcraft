@@ -2,7 +2,7 @@
 title: Ce este nou în 0.7 (anterior)
 summary: PartCraft 0.7 adaugă spațiul de lucru Illustrate pentru manuale, fișiere STEP, STL, OBJ, 3MF și .3dm deschise ca corpuri solide, cadre sudate din profile de oțel, mecanisme cu buclă închisă, piese cu sute de funcții, un pachet de variante din configurații, posturi pe care le puteți edita, finisare 3D și o bibliotecă de scule, resturi păstrate între dispuneri, programe pentru laser, export USD și unelte pentru propriul asistent AI.
 keywords: noutăți 0.7, versiune anterioară, note de lansare, jurnal al modificărilor, modificări, 0.7, versiune, funcții noi, illustrate, manual, ilustrație tehnică, vedere explodată, baloane, listă de piese, instrucțiuni, 3D interactiv, animație, step, stp, stl, obj, 3mf, 3dm, mesh în solid, mesh deschis, cadru sudat, profil structural, listă de debitare, buclă închisă, mecanism articulat, patru bare, piesă mare, multe funcții, pachet de variante, variante, configurator, post-procesor, editare post, cpost, paralel, scallop, finisare 3D, bibliotecă de scule, culori de stoc, rest, resturi, laser, usd, usdz, asistent, mcp, compact, unități, portugheză
-from: 236f6da8
+from: c6518c72
 ---
 
 Iată ce s-a schimbat în PartCraft 0.7, față de 0.6. Piesele vin din mai multe fișiere, iar un spațiu de lucru nou face manuale din proiect.

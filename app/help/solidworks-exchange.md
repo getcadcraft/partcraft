@@ -6,7 +6,7 @@ order: 88
 keywords: macro, not built, swb, vba, feature tree, round trip, export macro, cadcraft-sw.json, named step, ap214, global variables, equations, native part
 ---
 
-PartCraft exchanges parts with SolidWorks both ways, without a file format nobody else can read:
+PartCraft can open `.sldprt` and `.sldasm` files themselves: the shapes come in as triangles, with no feature history ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). To move a feature history, PartCraft uses macros, without a file format nobody else can read:
 
 - **Out:** a macro (`.swb`, plain text) that SolidWorks runs to build the part itself, feature by feature, with its sketches, relations, dimensions, global variables and equations. You get a native part with a live feature tree, not a dead solid.
 - **Back:** a macro you run inside SolidWorks writes the part's features and equations to a `.cadcraft-sw.json` file. Opening that file in PartCraft is not built yet in this version (it needs an exact kernel).

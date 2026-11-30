@@ -46,7 +46,7 @@ Click **Offline ready** while online and choose {{ui:Save again (get the newest 
 
 ### "Sweep: not built yet. It needs an exact kernel, …"
 
-The full message is "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have. Help › What is not built yet says what to do instead." You see it when you choose Sweep, Loft, Rib, a sheet metal flange, a surface feature, Combine, Move body, Scale body or Path pattern, and for the other things only an exact kernel does. Nothing is wrong with your browser or your part: this version of PartCraft builds every part with the mesh kernel. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
+The full message is "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have. Help › What is not built yet says what to do instead." You see it when you choose Sweep, Loft, Rib, a surface feature, Combine, Move body, Scale body or Path pattern, and for the other things only an exact kernel does. Nothing is wrong with your browser or your part: this version of PartCraft builds every part with the mesh kernel. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
 
 ### "Loading the solid kernel…" never goes away
 
@@ -174,7 +174,11 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 |---|---|
 | "Build a solid first, then make its drawing." | Build the part first |
 | "No room on the sheet for: detail. Make the detail smaller or drop a view." | Smaller **Detail radius** or **Detail scale**, or remove the section |
-| "A detail is taken from the front, top, right or section view." | Click on one of those views |
+| "A view cannot be taken from Isometric." (or from a detail or flat pattern) | Click on a front, top, right, standard, section or auxiliary view |
+| "The two legs of an aligned section must bend by less than 90 degrees." | Click the three points so the line bends gently |
+| "No edge there. Click on a drawn line of a view." | For an auxiliary view, click right on an edge |
+| "These could not be made from the part: …" | The cut or window no longer meets the part; move it or delete it |
+| "The flat pattern view could not be made." | It needs a sheet metal part that builds; see [Sheet metal](topic:sheet-metal) |
 | "Click on one of the views." | The click was on empty paper |
 | "Position needs at least one datum reference." and other frame messages | Set the datums the panel asks for, or choose another characteristic |
 | "The drawing views could not be made: …" | Undo the last change. If it keeps happening, save, reload and reopen the part |

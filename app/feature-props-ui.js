@@ -18,6 +18,7 @@ import { SURFACE_TYPES } from './surface-ui.js';
 import * as MI from './meshimport.js';
 import { findEdge, findFace } from './brep.js';
 import * as V from './vec.js';
+import { addonFeaturePanel } from './addon-features-ui.js';
 
 export function mountFeatureProps(mc) {
   const { setFeature, field, planeLabel, sketchStateWord, editSketch, selectInput, numInput, check, rollTo, moveSelected, deleteSelected, named, endPick, startPick, exactWhy, propGridBlock, sketchDimsBlock, GRID_FEATURES, ctx } = mc;
@@ -113,6 +114,8 @@ export function mountFeatureProps(mc) {
       ctx.WU.panel(f, grid, out);
     } else if (RIB_TYPES.has(f.type)) {
       ctx.RB.panel(f, grid, out);
+    } else if (f.type === 'addonfeature') {   // 0.12 ORS4.18: a feature an add-on registered
+      addonFeaturePanel(f, out, { part: ctx.part, setFeature, field, selectInput, numInput, check, textInput: mc.textInput, status: mc.status });
     } else if (f.type === 'thread') {
       ctx.TU.panel(f, grid, out);
       out.push(refList(f, 'faces'));
@@ -161,7 +164,7 @@ export function mountFeatureProps(mc) {
     const m = /^(f\d+)\.([a-z]+)(?::([^@~]+))?/.exec(name || '');
     if (!m) return '?';
     const g = P.featureById(ctx.part, m[1]);
-    const FACE_KINDS = ['start', 'end', 'side', 'wall', 'floor', 'cbore', 'cfloor', 'top', 'blend', 'corner', 'bevel', 'face', 'draft', 'csink', 'far', 'thread', 'tend'];
+    const FACE_KINDS = ['start', 'end', 'side', 'wall', 'floor', 'cbore', 'cfloor', 'top', 'blend', 'corner', 'bevel', 'face', 'draft', 'csink', 'far', 'thread', 'tend', 'addon'];
     const kind = FACE_KINDS.includes(m[2]) ? t('app.face.kind.' + m[2]) : m[2];
     let out = t('app.face.words', { feature: g ? g.name : t('app.plane.deleted_feature'), kind }) + (m[2] === 'face' && m[3] ? ' ' + m[3].split('_').map((x) => Number(x) + 1).join('.') : '');
     for (const k of String(name).matchAll(/([@~])(f\d+)(?:#(\d+|m))?/g)) {

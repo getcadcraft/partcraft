@@ -2,7 +2,7 @@
 title: Kaj je novega v 0.7 (prej)
 summary: PartCraft 0.7 prinaša delovno okolje Illustrate za priročnike, datoteke STEP, STL, OBJ, 3MF in .3dm, odprte kot trdna telesa, varjene okvire iz jeklenih profilov, zaprte mehanizme, dele s stotinami značilk, paket različic iz vaših konfiguracij, postprocesorje, ki jih lahko urejate, s 3D zaključno obdelavo in knjižnico orodij, odrezke med razporejanji, laserske programe, izvoz USD in orodja za vašega lastnega AI pomočnika.
 keywords: kaj je novega 0.7, prejšnja izdaja, opombe ob izdaji, dnevnik sprememb, spremembe, 0.7, različica, nove značilke, illustrate, priročnik, tehnična ilustracija, razstreljen pogled, balončki, seznam delov, navodila, interaktivni 3D, animacija, step, stp, stl, obj, 3mf, 3dm, mreža v telo, odprta mreža, konstrukcijski element, okvir, seznam krojenja, zaprta zanka, štiri-členski mehanizem, velik del, veliko značilk, paket različic, različice, konfigurator, postprocesor, edit post, cpost, vzporedno, scallop, 3D zaključna obdelava, knjižnica orodij, barve surovca, odrezek, ostanek, laser, usd, usdz, pomočnik, mcp, strnjeno, enote, portugalščina
-from: 236f6da8
+from: c6518c72
 ---
 
 To je, kar se je spremenilo v PartCraft 0.7 v primerjavi z 0.6. Deli prihajajo iz več datotek, novo delovno okolje pa iz vašega načrta izdela priročnike.

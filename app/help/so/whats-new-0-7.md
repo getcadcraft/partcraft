@@ -2,7 +2,7 @@
 title: Waxa cusub ee 0.7 (hore)
 summary: PartCraft 0.7 wuxuu soo kordhiyay workspace-ka Illustrate ee buugaagta, faylalka STEP, STL, OBJ, 3MF iyo .3dm ee loo furo sida jidh adag, frameyo ka samaysan birta, lilmo xidhan, qaybo leh boqolaal astaamood, xirmada kala duwanaanshaha habaynteeda, post-yo la wax ka beddeli karo iyo qalab maktabad, shaqada-hadhaaga ee nest-yada, barnaamijyada laser-ka, dhoofinta USD iyo qalabyo caawiye AI.
 keywords: waxa cusub 0.7, sii-deyn hore, sii-deyn, faahfaahin, changelog, isbeddelo, 0.7, nooca, astaamo cusub, illustrate, buug, sawir farsamo, muuqaal kala-furan, balloons, liiska qaybaha, tilmaamo, 3d kaab, step, stp, stl, obj, 3mf, 3dm, mesh loo beddelo jidh, mesh furan, weldment, qayb qaab-dhismeed, liiska jarista, lilmo xidhan, linkage, four-bar, qayb weyn, astaamo badan, xirmada kala duwanaanshaha, kala duwanaansho, habeeye, post processor, edit post, cpost, parallel, scallop, dhamaystirka 3d, maktabadda qalabyada, agab, hadhaag, laser, usd, usdz, caawiye, mcp, qaabeyn dhow, cutubyo, Boortaqiis
-from: 236f6da8
+from: c6518c72
 ---
 
 Waa waxa isbeddelay PartCraft 0.7, marka la barbardhigo 0.6. Qaybaha waxay ka imanayaan faylal badan, workspace cusub wuxuuna sameeyaa buugaag naqshadaada ka.

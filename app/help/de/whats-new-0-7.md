@@ -2,7 +2,7 @@
 title: Neuerungen in 0.7 (früher)
 summary: PartCraft 0.7 bringt den Arbeitsbereich Illustrate für Anleitungen, STEP-, STL-, OBJ-, 3MF- und .3dm-Dateien, die als Volumenkörper geöffnet werden, geschweißte Rahmen aus Stahlprofilen, geschlossene Gestänge, Bauteile mit Hunderten Features, ein Variantenpaket aus Ihren Konfigurationen, bearbeitbare Posts mit 3D-Finish und einer Werkzeugbibliothek, Reststücke zwischen Verschachtelungen, Laserprogramme, USD-Export und Werkzeuge für Ihren eigenen Assistenten.
 keywords: neuerungen 0.7, frühere version, versionshinweise, changelog, änderungen, 0.7, version, neue funktionen, illustrate, anleitung, technische illustration, explosionsansicht, ballons, teileliste, anweisungen, interaktives 3d, animation, step, stp, stl, obj, 3mf, 3dm, netz zu volumenkörper, offenes netz, schweißkonstruktion, tragwerksstab, rahmen, zuschnittsliste, geschlossene schleife, gestänge, viergelenk, großes bauteil, viele features, variantenpaket, varianten, konfigurator, post-prozessor, post bearbeiten, cpost, parallel, scallop, 3d-finish, werkzeugbibliothek, rohteilfarben, reststück, laser, usd, usdz, assistent, mcp, kompakt, einheiten, portugiesisch
-from: 236f6da8
+from: c6518c72
 ---
 
 Das hat sich in PartCraft 0.7 gegenüber 0.6 geändert. Bauteile lassen sich aus mehr Dateien laden, und ein neuer Arbeitsbereich erstellt Anleitungen aus Ihrem Entwurf.

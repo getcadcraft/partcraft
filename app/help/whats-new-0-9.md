@@ -2,7 +2,7 @@
 title: What's new in 0.9 (earlier)
 summary: PartCraft 0.9 adds fillets between faces and thickening into solids, assemblies of thousands of parts, a Documents vault with revisions, a Solid FEM stress add-on, ten arc methods, UK steel sizes, a Print stage and resin printing add-ons.
 section: start
-order: 6
+order: 8
 keywords: whats new 0.9, earlier release, whats new, what's new, release notes, changelog, 0.9, fillet between faces, rolling ball, fillet several edges, thicken, solid from surfaces, step shell, iges solid, scan fillets, large assembly, lightweight display, 20000 parts, documents, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, whats new, what's new, release notes, changelog, changes, 0.8, 0.8.1, version, new features, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows
 ---
 

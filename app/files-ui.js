@@ -14,6 +14,8 @@ import { partChanged as nodesChanged } from './nodes-pc.js';
 import { Autosave } from "./app-autosave.js";
 import { followJournal, recoverState } from "./history/index.js";
 import { SHEET_TYPES } from './sheet-ui.js';
+import { regenerate } from './kernel.js';   // ORS4.3: laser flats from the mesh kernel
+import { flatFromRegen } from './sheet-unfold.js';
 
 export function mountFiles(mc) {
   const { ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
@@ -81,7 +83,7 @@ export function mountFiles(mc) {
     status(t('app.file.older_saved', { file: r.path || r.name || name }));
   }
 
-  async function newPart() {
+  async function newPart(closing = false) {   // closing: File › Close (0.12 FX.666, m-1711): the same reset, its own words
     if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return; }
     if (!(await confirmDiscard())) return;
     if (ST.mode === 'sketch') exitSketch();
@@ -92,7 +94,8 @@ export function mountFiles(mc) {
     ST.view.setHighlight(null);
     rebuild(); renderAll(); ST.view.view('iso');
     ST.shellKit?.opened(); surfacesChanged(mc.host); nodesChanged(mc.host);
-    status(t('app.file.new_part'));
+    window.dispatchEvent(new CustomEvent('cc-doc-new'));   // DI.1: the shell starts the part's details today (created = today, author = the signed-in name)
+    status(t(closing === true ? 'app.file.closed' : 'app.file.new_part'));
   }
 
   /**
@@ -129,9 +132,9 @@ export function mountFiles(mc) {
     }
     status(t('app.sw.rebuilding', { name }), true);
     let r;
-    try { r = await exact.call('swImport', { json: text }); } catch (err) { status(err.message); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
+    try { r = await exact.call('swImport', { json: text }); } catch (err) { status(err.message); await refuseFile(ST.opening); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
     let p;
-    try { p = P.readPart(JSON.stringify(r.part)); } catch (err) { status(err.message); return; }
+    try { p = P.readPart(JSON.stringify(r.part)); } catch (err) { status(err.message); await refuseFile(ST.opening); return; }
     if (ST.mode === 'sketch') exitSketch();
     ST.part = p;
     hist.clear(); ST.dirty = true; ST.sel = null; ST.pick = null; ST.multi = []; ST.pendingSketch = false;
@@ -157,15 +160,36 @@ export function mountFiles(mc) {
   // i18n-ignore: CSS, selector, class name or search keywords: no words a person reads (words-11)
   { const regSample = () => window.ccPalette?.register?.([{ id: 'partcraft-sample', label: t('ui.hint.trysample'), group: 'file', keywords: 'sample example demo try', run: openSample }]); if (window.ccPalette) regSample(); else window.addEventListener('load', regSample); }
   async function openFile(f) {
+    ST.opening = f;   // the file being opened, for the refusals below (openText, the assembly reader)
+    try { await openFileKind(f); } finally { ST.opening = null; }
+  }
+  const refuseFile = async (f) => { try { await fileHost.recent.refused(f); } catch { /* the list stays */ } };   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
+  ST.refuseOpen = refuseFile;   // for openText / the assembly reader (partcraft.js, assembly-ui.js) and the format readers
+  async function openFileKind(f) {
     try { if (await ST.addons?.openFromAddon(f)) return; } catch (e) { status(t('app.file.addon_failed', { name: f.name, error: e && e.message ? e.message : String(e) })); return; }   // an add-on's importer
+    if (/\.dxf$/i.test(f.name)) { await mc.importDxf(f); return; }   // DC.125: a DXF opens as a sketch in the open part
+    if (/\.(sc|solidcraft)$/i.test(f.name)) {   // ORS4.46: a .sc or .solidcraft design, from its saved solids (sc-ui.js, loaded on first use)
+      await (await import('./sc-ui.js')).openScFile({ ST, ui, status, ask, ready, openText, download, rebuild, renderAll, closeAssembly, exitSketch }, f);
+      return;
+    }
+    if (/\.fcstd$/i.test(f.name)) {   // ORS4.5: an .FCStd opens as a new part (fcstd-ui.js, loaded on first use)
+      if (f.size > 300 * 1024 * 1024) { status(t('ccfc.err.too_big', { mb: 300 })); await refuseFile(f); return; }
+      await (await import('./fcstd-ui.js')).openFcstdFile({ ST, ui, status, ask, ready, openText, download }, f);
+      return;
+    }
+    if (/\.(sldprt|sldasm)$/i.test(f.name)) {   // ORS4.17: a part or assembly file read natively (sldprt-ui.js, loaded on first use)
+      if (f.size > 400 * 1024 * 1024) { status(t('ccsw.err.too_big')); await refuseFile(f); return; }
+      await (await import('./sldprt-ui.js')).openSwFile({ ST, ui, status, ask, ready, openText, download, fileHost }, f);
+      return;
+    }
     if (/\.(step|stp)$/i.test(f.name)) { await importStep(f); return; }
     if (/\.(stl|obj|3mf)$/i.test(f.name)) { await importMesh(f); return; }
     if (/\.kicad_pcb$/i.test(f.name)) { await importKicadBoard(f); return; }   // 0.8 SU.897: a KiCad board, parts as boxes (kicad.js)
     if (/\.3dm$/i.test(f.name)) { await importMesh(f, { threedm: true }); return; }   // 0.7 SU.810: a .3dm's meshes and surfaces as one body (mesh3dm.js)
     // 0.11 PERF.20: a part never needs more than a megabyte or two; an assembly lists up to 50,000 placed parts (about 400 MB), more than that is the model's own cap, said by readAssembly
     const asmFile = /\.partcraft-asm\.json$/i.test(f.name);
-    if (f.size > (asmFile ? 400 : 50) * 1024 * 1024) { status(t(asmFile ? 'app.file.too_big_asm' : 'app.file.too_big')); return; }
-    if (!/\.json$/i.test(f.name)) { status(t('app.file.unknown_kind', { name: f.name })); return; }
+    if (f.size > (asmFile ? 400 : 50) * 1024 * 1024) { status(t(asmFile ? 'app.file.too_big_asm' : 'app.file.too_big')); await refuseFile(f); return; }
+    if (!/\.json$/i.test(f.name)) { status(t('app.file.unknown_kind', { name: f.name })); await refuseFile(f); return; }   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
     await openText(await f.text(), f.name);
   }
 
@@ -176,7 +200,10 @@ export function mountFiles(mc) {
   stage.addEventListener('dragleave', () => { ST.dragDepth = Math.max(0, ST.dragDepth - 1); if (!ST.dragDepth) ui.drop.hidden = true; });
   stage.addEventListener('drop', async (e) => {
     e.preventDefault(); ST.dragDepth = 0; ui.drop.hidden = true;
+    const all = [...(e.dataTransfer?.files || [])];
+    if (ST.stepBatch?.accepts(all)) { ST.stepBatch.dropped(all); return; }   // SU.615: two or more STEP files (or zips) dropped: the batch dialog
     const f = e.dataTransfer?.files?.[0];
+    if (f && ST.mode === 'assembly' && await ST.fasten?.dropFile(f, { clientX: e.clientX, clientY: e.clientY })) return;   // ORS4.16: a part that remembers how it mates snaps where it is dropped
     if (f && (await confirmDiscard())) openFile(f);
   });
 
@@ -252,14 +279,16 @@ export function mountFiles(mc) {
   }
 
   /** Laser program (0.7 SU.772, laser-ui.js on make-07's panel): the flat patterns of this part's or the assembly's sheet metal
-   *  parts (the exact kernel unfolds them) and/or outlines from a DXF; the settings are saved in the file (`laser`). */
+   *  parts (sheet-unfold.js) and/or outlines from a DXF; the settings are saved in the file (`laser`). */
   async function openLaser() {
     const LU = await import('./laser-ui.js');
     const flats = [], why = [];
     const isSheet = (pt) => (pt?.features || []).some((f) => SHEET_TYPES.has(f.type));
     const unfold = async (pt, name) => {
-      if (!ST.useExact) { why.push(t('nest.from.needs_exact', { name })); return; }
-      try { flats.push(await exact.call('sheetFlat', { part: pt })); } catch (e) { why.push(name + ': ' + e.message); }
+      try {
+        if (ST.useExact) flats.push(await exact.call('sheetFlat', { part: pt }));
+        else { const own = structuredClone(pt); flats.push(flatFromRegen(own, regenerate(own, ST.M, { checkpoints: false }))); }   // ORS4.3
+      } catch (e) { why.push(name + ': ' + e.message); }
     };
     if (ST.mode === 'assembly' && ST.asm) { for (const [pid, entry] of Object.entries(ST.asm.parts)) if (ST.asm.instances.some((i) => i.part === pid) && isSheet(entry.part)) await unfold(entry.part, entry.name || pid); }
     else if (isSheet(ST.part)) await unfold(ST.part, ST.part.name || fileBase());

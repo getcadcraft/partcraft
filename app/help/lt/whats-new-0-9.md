@@ -2,7 +2,7 @@
 title: Kas naujo 0.9 (ankstesnė)
 summary: PartCraft 0.9 prideda suapvalinimus tarp paviršių ir sustorinimą į kietuosius kūnus, tūkstančių detalių surinkimus, Dokumentų saugyklą su versijomis, Solid FEM įtempių priedą, dešimt lankų metodų, JK plieno profilius, spausdinimo etapą ir dervos spausdinimo priedus.
 keywords: kas naujo 0.9, ankstesnė versija, kas naujo, pakeitimų žurnalas, išleidimo pastabos, 0.9, suapvalinimas tarp paviršių, riedantis rutulys, suapvalinti kelias briaunas, sustorinti, kietasis kūnas iš paviršių, STEP apvalkalas, IGES kietasis kūnas, suapvalinimai skenavimuose, didelis surinkimas, supaprastintas rodymas, 20000 detalių, dokumentai, saugykla, paimti, versija, kur naudojama, Rhino nuoroda, Grasshopper, 3dm, žymekliai, gamyklos aikštelė, darbų eilė, Solid FEM, baigtinių elementų, von Mises, natūralusis dažnis, lankų metodai, 3 taškų lankas, JK plieno profiliai, mėlynoji knyga, spausdinimo etapas, derva, goo, ctb, stalas, išklioti plokštumoje, kas pirmiausia sulūš, apkrovos koeficientas, netiesinis, takumas, plastinė deformacija, kontaktas, CalculiX, judesio tyrimas, tarpas, paviršiai, nurbs, išlyginti, korpusas, zebra, inžinierius, generatorius, sugeneruotas kūnas, eskizas iš nuotraukos, mastelis spausdinimui, padalyti spausdinimui, susitraukimas, išdėstyti lakštai, g-code, brėžinys, pamatuoti skyles, asistentas, mcp, kalbos, įrankių juostos eilutės
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Tai, kas pasikeitė PartCraft 0.9, palyginus su 0.8.1. Paviršiai dabar susijungia į kietuosius kūnus, tūkstančių detalių surinkimai lieka naudojami, Dokumentų saugykla saugo versijas, o Solid FEM priedas tikrina įtempius detalėje. Kiekvienas punktas nurodo, kur tai rasti.

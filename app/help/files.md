@@ -16,7 +16,7 @@ PartCraft works on files on your computer. It never uploads a part, and there is
 | A PartCraft assembly | `.partcraft-asm.json` | The same: PartCraft sees which kind it is |
 | A STEP solid | `.step`, `.stp` | A solid body read as triangles: [Open a STEP file and build on it](topic:import-step) |
 
-STL, OBJ and 3MF meshes open as solid bodies too ([Open an STL, OBJ or 3MF](topic:open-meshes)), and so do `.3dm` files ([Open a .3dm model](topic:open-3dm-files)). DXF, IGES and other programs' own part files cannot be opened (see [What is not built yet](topic:not-built-yet)).
+STL, OBJ and 3MF meshes open as solid bodies too ([Open an STL, OBJ or 3MF](topic:open-meshes)), and so do `.3dm` files ([Open a .3dm model](topic:open-3dm-files)). FreeCAD `.FCStd` files open as a new part with their bodies and sketches, and a feature history where it matches ([Open a FreeCAD file](topic:open-fcstd-files)). `.sc` and `.solidcraft` design files open from the solids saved in them, as an assembly or one part ([Open a .sc design file](topic:open-sc-files)). A DXF opens as a sketch ([Open a DXF drawing as a sketch](topic:open-dxf-sketch)). `.sldprt` parts and `.sldasm` assemblies open as bodies made of triangles ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and other programs' other part files cannot be opened (see [What is not built yet](topic:not-built-yet)).
 
 Rules when opening:
 
@@ -26,6 +26,8 @@ Rules when opening:
 - If the part on screen has unsaved changes, PartCraft asks first: {{ui:Cancel}}, {{ui:Discard changes}} or {{ui:Save first}}.
 
 ## Saving
+
+{{ui:Close}} in the {{ui:File}} group closes the open part and leaves a new, empty one, asking first when there are unsaved changes.
 
 {{ui:Save}} or {{key:Mod+S}} saves what is on screen:
 

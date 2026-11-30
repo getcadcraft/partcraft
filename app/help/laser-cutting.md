@@ -6,7 +6,7 @@ order: 60
 keywords: laser, laser cutter, laser engraver, GRBL, G-code, engrave, fill, dither, picture engraving, score, cut, Web Serial, Linux, frame the job, power, speed, passes
 ---
 
-The {{ui:Laser}} panel turns the layers of a drawing into a program for a laser that runs GRBL (most hobby and small-shop diode and CO2 controllers). In PartCraft, choose {{ui:Export}} › {{ui:Laser program…}}, then {{ui:Add outlines from a DXF…}}: the outlines and holes come in on the layer CUT. The flat patterns of sheet metal parts (with their bend lines on the layer BEND) need the exact kernel, which this version does not have. The settings are saved in the part or assembly file.
+The {{ui:Laser}} panel turns the layers of a drawing into a program for a laser that runs GRBL (most hobby and small-shop diode and CO2 controllers). In PartCraft, choose {{ui:Export}} › {{ui:Laser program…}}, then {{ui:Add outlines from a DXF…}}: the outlines and holes come in on the layer CUT. The flat patterns of sheet metal parts come in too, with their bend lines on the layer BEND (see [Sheet metal](topic:sheet-metal)). The settings are saved in the part or assembly file.
 
 :::warning
 Test every setting on scrap first, wear eye protection that fits your laser, keep the lid closed where there is one, and never leave a running laser alone. The numbers a layer starts with are placeholders, not recommendations for any material.

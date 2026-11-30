@@ -14,6 +14,11 @@ files and written down in a comment ("Spec gap: …").
 
 ## Our engines
 
+### IFC (cc-ifc, `ifc/`)
+
+Our own IFC engine, written from ISO 10303-21 (STEP physical files) and the buildingSMART IFC2X3, IFC4 and IFC4X3
+schemas. web-ifc (MPL-2.0) is used only as a test oracle (counts, bounding boxes, volumes), never shipped.
+
 ### Solids
 
 Solids are built with Manifold (Apache-2.0) and our own mesh code. Features that need an exact B-rep kernel say

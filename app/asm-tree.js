@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * asm-tree.js — the rows of the assembly's Parts tree (DOM-free; owner 2026-11-27). On top of the sub-assembly rows (asm-sub.js treeRows):
+ *   family   copies that share a name ("Injector bolt", "Injector bolt (2)", …) fold under one row, when their level holds something else too
+ *   search   only the rows whose name matches, and the groups that hold them; a group that matches shows all it holds
+ * Groups are a way of listing: nothing here changes the assembly or its file.
+ */
+
+/** A copy's name without its number: "Injector bolt (12)" and "Injector bolt<2>" → "Injector bolt". A number in words ("M8 x 20") stays. */
+export const familyName = (name) => String(name).replace(/\s*(\(\d{1,6}\)|<\d{1,6}>)\s*$/, '').trim() || String(name);
+
+/** SUB.treeRows' flat rows (depth) → nodes with kids. names(kind, id) → the row's shown name. */
+function nest(flat, names) {
+  const top = [], stack = [{ kids: top }];
+  for (const r of flat) {
+    const node = { kind: r.kind, id: r.id, name: names(r.kind, r.id), kids: [] };
+    stack.length = r.depth + 1;
+    stack[r.depth].kids.push(node);
+    stack.push(node);
+  }
+  return top;
+}
+
+function fold(nodes, parent) {
+  for (const n of nodes) if (n.kind === 'sub') n.kids = fold(n.kids, n.id);
+  const by = new Map();
+  for (const n of nodes) if (n.kind === 'inst') { const k = familyName(n.name); if (!by.has(k)) by.set(k, []); by.get(k).push(n); }
+  const out = [], done = new Set();
+  for (const n of nodes) {
+    const k = n.kind === 'inst' ? familyName(n.name) : null, family = k === null ? null : by.get(k);
+    if (!family || family.length < 2 || family.length === nodes.length) { out.push(n); continue; }   // the whole level one family: a group would only add a click
+    if (!done.has(k)) { done.add(k); out.push({ kind: 'family', id: 'fam:' + parent + ':' + k, name: k, kids: family }); }
+  }
+  return out;
+}
+
+const members = (n) => (n.kind === 'inst' ? [n.id] : n.kids.flatMap(members));
+
+/** The nodes a search keeps (null query = all). */
+function find(nodes, q) {
+  return nodes.flatMap((n) => {
+    if (n.name.toLowerCase().includes(q)) return [n];
+    const kids = find(n.kids, q);
+    return kids.length ? [{ ...n, kids, all: members(n) }] : [];
+  });
+}
+
+/**
+ * flat: SUB.treeRows(asm) · names(kind, id) · flipped: ids of groups the person opened or closed (a family starts closed, a sub-assembly open)
+ * · query: the search text. → rows [{ kind, id, name, depth, insts: [instance ids it stands for], open (groups), path: [group ids above] }]
+ */
+export function asmRows(flat, names, { flipped = new Set(), query = '' } = {}) {
+  const q = query.trim().toLowerCase();
+  let nodes = fold(nest(flat, names), '');
+  if (q) nodes = find(nodes, q);
+  const out = [];
+  const walk = (list, depth, path) => {
+    for (const n of list) {
+      const group = n.kind !== 'inst', open = group && (!!q || (n.kind === 'sub') !== flipped.has(n.id));
+      out.push({ kind: n.kind, id: n.id, name: n.name, depth, path, insts: n.all || members(n), ...(group ? { open } : {}) });   // all: the eye of a searched group still means the whole group
+      if (open) walk(n.kids, depth + 1, [...path, n.id]);
+    }
+  };
+  walk(nodes, 0, []);
+  return out;
+}
+
+/** The flips that open every group above an instance (so a part picked in the view shows in the list). */
+export function revealFlips(flat, names, instId, flipped) {
+  const next = new Set(flipped);
+  const walk = (list, above) => {
+    for (const n of list) {
+      if (n.kind === 'inst' && n.id === instId) { for (const g of above) if (g.kind === 'sub') next.delete(g.id); else next.add(g.id); return true; }
+      if (walk(n.kids, [...above, n])) return true;
+    }
+    return false;
+  };
+  walk(fold(nest(flat, names), ''), []);
+  return next;
+}

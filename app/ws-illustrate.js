@@ -37,6 +37,7 @@ import * as VID from './illustrate/video.js';
 import * as VD from './illustrate/viewer-data.js';
 import { CSS } from './illustrate/style.js';
 import { t } from './i18n.js';
+import * as SH from './render-shelf.js';   // 0.12 ORS4.21: pictures the Render workspace made
 
 const S = {
   doc: null, fileName: '', sel: new Set(), viewId: null, preview: null, scene3d: null, host: null, busy: false,
@@ -519,6 +520,24 @@ function addPicture(host) {
     if (src) placeAnnot(host, { kind: 'picture', src, box: [0.04, 0.04, 0.24, 0.2] }, t('illustrate.undo.add_annot'));
   });
 }
+/** 0.12 ORS4.21: a picture from the Render workspace (render-shelf.js) onto the view shown, in a corner or over all of it. */
+async function addRendered(host) {
+  if (!S.doc) { host.status(t('illustrate.need_manual')); return; }
+  const kept = SH.list();
+  if (!kept.length) { host.status(t('illustrate.rendered.none')); return; }
+  const { el } = host, K = kit(host);
+  const pick = el('select', { className: 'pc-select', id: K.id(), dataset: { ilRendered: '' } }, ...kept.map((e) => el('option', { value: e.id }, e.name + ' (' + e.w + ' × ' + e.h + ')')));
+  const place = el('select', { className: 'pc-select', id: K.id(), dataset: { ilRenderedPlace: '' } }, el('option', { value: 'corner' }, t('illustrate.rendered.corner')), el('option', { value: 'fill' }, t('illustrate.rendered.fill')));
+  const thumb = el('img', { src: kept[0].src, alt: kept[0].name, style: 'max-width:100%;max-height:14rem', dataset: { ilRenderedThumb: '' } });
+  pick.addEventListener('change', () => { const e = SH.get(pick.value); if (e) { thumb.src = e.src; thumb.alt = e.name; } });
+  const body = el('div', { className: 'pc-props' }, ...K.field(t('illustrate.rendered.pick'), pick), ...K.field(t('illustrate.rendered.place'), place), el('div', { className: 'span' }, thumb));
+  const key = await host.ask({ title: t('illustrate.rendered.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['add', t('illustrate.rendered.add'), 'pc-btn is-primary']] });
+  if (key !== 'add') return;
+  const e = SH.get(pick.value);
+  if (!e || !S.doc) return;
+  const view = S.overlay ? S.overlay.size() : { w: 16, h: 10 };
+  placeAnnot(host, { kind: 'picture', src: e.src, box: SH.pictureBox(place.value, e, view) }, t('illustrate.undo.add_annot'));
+}
 function balloonAll(host) {
   const { w, h } = S.overlay ? S.overlay.size() : { w: 16, h: 10 };
   const n = edit(host, t('illustrate.undo.balloons'), (m) => {
@@ -951,7 +970,8 @@ function renderPanel(host, box) {
       toolBtn('label', 'chat-left-text'), toolBtn('callout', 'chat-square-text'), toolBtn('arrow', 'arrow-up-right'), toolBtn('curved', 'arrow-return-right'), toolBtn('turn', 'arrow-clockwise'),
       toolBtn('linear', 'rulers'), toolBtn('angle', 'triangle'), toolBtn('radius', 'circle'),
       toolBtn('rect', 'square'), toolBtn('ellipse', 'circle-half'), toolBtn('line', 'slash-lg'), toolBtn('arrow2d', 'arrow-right'),
-      K.icon('image', t('illustrate.tool.picture'), () => addPicture(host), { dataset: { ilTool: 'picture' } }));
+      K.icon('image', t('illustrate.tool.picture'), () => addPicture(host), { dataset: { ilTool: 'picture' } }),
+      K.icon('images', t('illustrate.tool.rendered'), () => addRendered(host), { dataset: { ilTool: 'rendered' } }));
     const list = el('ul', { className: 'il-annots' });
     for (const a of m.annotations) {
       const on = shownIds.has(a.id);

@@ -25,7 +25,7 @@ export function createOverlay(stage, { onSelect = () => {}, onDrag = () => {}, o
 
   function build(n) {
     const e = document.createElementNS(NS, n.tag);
-    for (const [k, v] of Object.entries(n.attrs || {})) if (k !== 'xmlns' && k !== 'width' && k !== 'height') e.setAttribute(k, String(v));
+    for (const [k, v] of Object.entries(n.attrs || {})) if (k !== 'xmlns' && ((k !== 'width' && k !== 'height') || n.tag === 'image')) e.setAttribute(k, String(v));   // ORS4.21: a picture keeps the size of its box (without it, it showed at its own pixel size)
     if (n.text !== undefined) e.textContent = n.text;
     for (const k of n.kids || []) e.append(build(k));
     return e;

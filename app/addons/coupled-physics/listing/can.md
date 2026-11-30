@@ -1,0 +1,16 @@
+- Discharge a cell by an equivalent circuit: your open-circuit curve, series resistance, one resistor-capacitor pair, heat and cell temperature. {#physics-battery}
+- Discharge a cell by a single-particle model: diffusion in each electrode's particle, reaction kinetics, heat rate, capacity lost at high current. {#physics-battery}
+- Trace a lens system typed surface by surface: focal length, back focal distance, focal ratio, spot diagram, Airy disk, Seidel sums. {#physics-optics}
+- Trace a spherical, parabolic or other conic reflector. {#physics-optics}
+- Solve a thin-film stack at any angle and polarization with absorbing layers: reflection, transmission, absorption, and the spectrum. {#physics-films}
+- Carry a Gaussian beam through a thin lens: Rayleigh range, divergence, new waist. {#physics-beam}
+- Solve a p-n junction by drift and diffusion: band diagrams at zero and forward bias, peak field, current against voltage with the ideal law. {#physics-diode}
+- Reduce a piezo plate to its equivalent circuit, or start from circuit values: resonances, quality factor, coupling, impedance and phase curves. {#physics-piezo}
+- Show each result beside a textbook formula where one exists, and save figures and curves as CSV.
+- Solve current and heat in a 3-D bar together: resistance, heat, hottest cell, a neck, convection, clamped ends, and the rise in time. {#physics-thermelec}
+- Discharge and cycle a porous-electrode cell with film growth: voltage against capacity, salt concentration, capacity lost, film thickness, lithium taken by the film. {#physics-p2d}
+- Work a cantilever beam, a capacitive accelerometer and a squeeze-film plate: resonances, stiffness, pull-in voltage, quality factor and noise. {#physics-mems}
+- List the force waves of a motor, the ring modes of the stator and the sound a stator-sized cylinder radiates, against speed. {#physics-drive}
+- Solve a p-n junction in 2-D at reverse bias: potential, field and the crowding at the window edge. {#physics-semi2d}
+- Solve slab waveguide modes (TE and TM) and rectangular cores (effective index and a scalar finite-difference solver), with a picture of the mode. {#physics-waveguide}
+- Follow rays through a baffle tube with vanes or an integrating sphere: the share that reaches a detector and the stray part. {#physics-stray}

@@ -2,7 +2,7 @@
 title: 0.9-da nə yeni var (əvvəlki)
 summary: PartCraft 0.9 üzlər arasında filletlər və bərk cisimlərə qalınlaşdırma, minlərlə detaldan ibarət yığımlar, revizyalı Sənədlər anbarı, Solid FEM gərginlik əlavəsi, on qövs üsulu, Britaniya polad ölçüləri, Çap mərhələsi və rezin çap əlavələri əlavə edir.
 keywords: 0.9-da nə yeni var, əvvəlki buraxılış, nə yeni var, what's new, buraxılış qeydləri, dəyişikliklər jurnalı, 0.9, üzlər arasında fillet, rolling ball, bir neçə kənarın filleti, qalınlaşdırma, səthlərdən bərk cisim, step qabığı, iges bərk cisim, skan filletləri, böyük yığım, yüngül göstəriş, 20000 detal, sənədlər, anbar, check out, revizya, buraxılış, harada istifadə olunur, rhino əlaqəsi, grasshopper, 3dm, kursorlar, zavod döşəməsi, iş növbəsi, solid fem, sonlu elementlər, von mises, təbii tezlik, qövs üsulları, 3 nöqtə qövsü, britaniya polad kəsikləri, mavi kitab, çap mərhələsi, rezin, goo, ctb, stol, yatır, nəyin ilk sınığı, əvvəl nə qırılır, 0.8, 0.8.1, versiya, yeni xüsusiyyətlər, canlı analiz, redaktə edərkən yenilə, sındır, nəyin ilk sınığı, yük əmsalı, qeyri-xətti, təslim, plastik deformasiya, təmas, calculix, hərəkət tədqiqi, təmizlik, səthlər, nurbs, hamarla, hull, zebra, engineer, generator, yaradılmış cisim, fotodan eskiz, çap üçün miqyas, çap üçün bölün, büzülmə, yerləşdirilmiş vərəqlər, g-kod, çertyoj, deşikləri ölçün, köməkçi, mcp, dillər, alət paneli sətirləri
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Bu, PartCraft 0.8.1 ilə müqayisədə 0.9-da nəyin dəyişdiyidir. Freeform səthlər indi bərk cisimlərə bağlanır, minlərlə detaldan ibarət yığımlar istifadə oluna bilən qalır, Sənədlər anbarı revizyaları saxlayır və Solid FEM əlavəsi detalda gərginliyi yoxlayır. Hər bənd onun harada tapılacağını göstərir.

@@ -2,7 +2,7 @@
 title: Újdonságok a 0.9 verzióban (korábbi)
 summary: A PartCraft 0.9 lapok közötti lekerekítéseket és szilárd testekké vastagítást, több ezer alkatrészes szerelvényeket, egy Dokumentum-tárolót revíziókkal, a Solid FEM feszültségbővítményt, tíz ívmódszert, brit acélszelvényeket, egy Nyomtatási szakaszt és gyanta-nyomtatási bővítményeket ad hozzá.
 keywords: újdonságok 0.9, korábbi kiadás, újdonságok, what's new, kiadási jegyzetek, változásnapló, 0.9, lekerekítés lapok között, gördülő golyó, több él lekerekítése, vastagítás, szilárd test felületekből, step-héj, iges-test, szkennelt lekerekítések, nagy szerelvény, könnyített megjelenítés, 20000 alkatrész, dokumentumok, tároló, kivétel, revízió, kiadás, hol használják, rhino-hivatkozás, grasshopper, 3dm, kurzorok, gyártóüzem, feladatsor, solid fem, végeselem, von mises, sajátfrekvencia, ívmódszerek, 3 pontos ív, brit acélszelvények, nyomtatási szakasz, gyanta, goo, ctb, ágy, kiterítés, frissítés szerkesztés közben, legjobb terhelés, nemlineáris, folyás, képlékeny alakváltozás, érintkezés, calculix, mozgásvizsgálat, hézag, felületek, nurbs, simítás, hajó, zebra, mérnök, generátor, generált test, vázlat fényképből, méretezés nyomtatáshoz, zsugorodás, egymásba ágyazott táblák, g-kód, rajz, furatok méretezése, asszisztens, mcp, nyelvek, eszköztársorok
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Ez változott a PartCraft 0.9 verzióban a 0.8.1-hez képest. A szabad felületek most szilárd testekké záródnak, a több ezer alkatrészből álló szerelvények használhatók maradnak, egy Dokumentum-tároló megőrzi a revíziókat, egy Solid FEM bővítmény pedig a feszültséget ellenőrzi egy alkatrészben. Minden elem megmondja, hol találja.

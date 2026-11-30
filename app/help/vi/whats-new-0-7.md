@@ -2,7 +2,7 @@
 title: Có gì mới trong 0.7 (trước đó)
 summary: PartCraft 0.7 thêm không gian làm việc Illustrate cho sổ tay, các tệp STEP, STL, OBJ, 3MF và .3dm mở thành khối đặc, khung hàn từ tiết diện thép, liên kết vòng kín, chi tiết có hàng trăm đặc trưng, gói biến thể từ các cấu hình của bạn, post có thể sửa với hoàn thiện 3D và thư viện dụng cụ, phôi thừa giữ lại giữa các lần xếp hình, chương trình laser, xuất USD và công cụ cho trợ lý AI của riêng bạn.
 keywords: có gì mới 0.7, bản phát hành trước, ghi chú phát hành, nhật ký thay đổi, thay đổi, 0.7, phiên bản, tính năng mới, illustrate, sổ tay, minh họa kỹ thuật, khung nhìn tách rời, bong bóng, danh sách chi tiết, hướng dẫn, 3D tương tác, hoạt ảnh, step, stp, stl, obj, 3mf, 3dm, lưới thành khối, mở lưới, cấu kiện hàn, cấu kiện kết cấu, danh sách cắt, vòng kín, liên kết, bốn thanh, chi tiết lớn, nhiều đặc trưng, gói biến thể, biến thể, bộ cấu hình, bộ xử lý post, sửa post, cpost, song song, vân cầu, hoàn thiện 3D, thư viện dụng cụ, màu phôi, phôi thừa, laser, usd, usdz, trợ lý, mcp, gọn, đơn vị, tiếng Bồ Đào Nha
-from: 236f6da8
+from: c6518c72
 ---
 
 Đây là những gì đã thay đổi trong PartCraft 0.7, so với 0.6. Chi tiết được nhập từ nhiều tệp hơn, và một không gian làm việc mới tạo sổ tay từ thiết kế của bạn.

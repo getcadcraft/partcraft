@@ -2,7 +2,7 @@
 title: Wat is er nieuw in 0.7 (eerder)
 summary: PartCraft 0.7 voegt de werkomgeving Illustrate voor handleidingen toe, STEP-, STL-, OBJ-, 3MF- en .3dm-bestanden die als volumelichamen worden geopend, gelaste frames uit staalprofielen, koppelingen met een gesloten lus, onderdelen met honderden kenmerken, een variantenpakket uit uw configuraties, posts die u kunt bewerken met 3D-afwerking en een gereedschapsbibliotheek, reststukken die tussen nesten bewaard blijven, laserprogramma's, USD-export en hulpmiddelen voor uw eigen AI-assistent.
 keywords: wat is er nieuw 0.7, eerdere uitgave, uitgavenotities, wijzigingslogboek, wijzigingen, 0.7, versie, nieuwe functies, illustrate, handleiding, technische illustratie, explosietekening, ballonnen, onderdelenlijst, instructies, interactief 3d, animatie, step, stp, stl, obj, 3mf, 3dm, mesh naar volume, open mesh, lasconstructie, constructief element, snijlijst, gesloten lus, koppeling, vierstangenkoppeling, groot onderdeel, veel kenmerken, variantenpakket, varianten, configurator, postprocessor, post bewerken, cpost, parallel, scallop, 3D-afwerking, gereedschapsbibliotheek, materiaalkleuren, reststuk, restant, laser, usd, usdz, assistent, mcp, compact, eenheden, Portugees
-from: 236f6da8
+from: c6518c72
 ---
 
 Dit is wat er in PartCraft 0.7 is veranderd, vergeleken met 0.6. Onderdelen worden uit meer bestanden ingelezen, en een nieuwe werkomgeving maakt handleidingen van uw ontwerp.

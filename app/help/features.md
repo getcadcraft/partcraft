@@ -126,6 +126,12 @@ Made by opening a STEP, STL, OBJ or 3MF file: a solid body of triangles with no 
 
 Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or shell.
 
+## Features from add-ons
+
+Some add-ons bring feature types of their own. You make one with the add-on's own button. It sits in the history like any other feature: it is rebuilt with the part, its settings are on the right, and it can be suppressed, rolled back, moved, renamed, patterned and deleted, with Undo for each change. A feature that reads a sketch has a **Sketch** box and follows that sketch and the face it sits on. The mesh kernel builds these features, so curved faces are made of flat facets. With the Exact Solids add-on on, a part that holds one is built by the mesh kernel, and the status line says so.
+
+The part keeps the feature's settings and the shape it last built. When the add-on is not added or is switched off, the part still opens, builds and saves, and the feature is marked **add-on missing** in the history. Its settings are shown but cannot be changed. You can still suppress, move, rename or delete it. If its sketch changes while the add-on is away, the stored shape stays as it was and the feature says it may be out of date. Add the add-on again and the feature is built from your sketch and settings. A feature made by a newer version of an add-on is marked **newer add-on** and is treated the same way. A part with such a feature does not open in an older PartCraft, which says the file is newer.
+
 ## What every feature has
 
 At the bottom of each feature's panel:

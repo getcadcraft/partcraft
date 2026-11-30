@@ -10,7 +10,10 @@
  *             duration: seconds (default 2), steps: 1…400 (default 24), law: 'linear' | 'ease' | 'sine' | 'round-trip',
  *             tracks?: [{ inst, at?: [x, y, z] in the part's own coordinates (default the middle of its box), name? }],
  *             clearance?: { pairs?: [[inst, inst]…] (default every pair within `search`), limit?: mm (a gap under it is flagged), search?: mm (default 50) },
- *             clashes?: boolean (default true) }
+ *             clashes?: boolean (default true),
+ *             stop?: boolean   end the study where two parts first touch (motion-stop.js; 0.12 ORS4.4), stopVolume?: mm³, stopIgnore?: [[inst, inst]] }
+ *   A joint value a coupling drives cannot be the one driven; the coupled values follow and are in every row as `coupled` (ORS4.4).
+ *   With stop: summary.stopped = { k, time, value, a, b, volume, within (the value's uncertainty) } | null, and summary.restingPairs
  *   motionStudy(asm, builds, M, spec) → { spec, key, unit, clamped, rows[steps + 1], summary, notes[] }
  *     row = { k, time, value, rate (value units per second), closed, tracks: [{ id, pos, vel, speed, acc }], clashes: [{ a, b, volume, kind }],
  *             gaps: [{ a, b, gap }] }
@@ -22,6 +25,8 @@
  */
 import * as A from './assembly.js';
 import * as V from './vec.js';
+import { couplingDriving, coupledValues, unitOf } from './asm-couple.js';   // ORS4.4
+import { contactWatch, STOP_HALVINGS, STOP_VOLUME } from './motion-stop.js';   // ORS4.4
 import { t } from './i18n.js';
 import { csvCell as cell, escXml as esc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
@@ -59,6 +64,8 @@ export function motionStudy(asm, builds, M, spec) {
   if (!dof.length) throw new MotionError('unsupported', t('motion.err.rigid', { type: j.type }), [t('motion.err.rigid.next')]);
   const key = spec.key || dof[0];
   if (!dof.includes(key)) throw new MotionError('invalid_argument', t('motion.err.key', { type: j.type, dof: dof.join(', '), key }), [t('motion.err.key.next', { dof: dof[0] })]);
+  const by = couplingDriving(asm, j.id, key);   // ORS4.4
+  if (by) throw new MotionError('unsupported', t('asm.couple.err.driven_sweep', { name: by.name }), [t('motion.err.driven.next')]);
   const steps = Math.round(num(spec.steps ?? 24, 1, LIMITS.steps, 'steps'));
   const duration = num(spec.duration ?? 2, 1e-6, LIMITS.duration, 'duration');
   const law = spec.law && LAWS[spec.law] ? spec.law : 'linear';
@@ -98,28 +105,61 @@ export function motionStudy(asm, builds, M, spec) {
   const hold = new Set([j.id + '.' + key]);
   const rows = [];
   let start = null;
-  const warn = [];
+  const valueAt = (s) => from + (to - from) * lawOf(law)(s);
+  const place = (s, begin) => { j[key] = valueAt(s); return A.placeAll(asm, builds, { hold, start: begin }); };
+  const startOf = (loops) => (loops?.values?.size ? loops.values : null);
+  // ORS4.4: what a coupling drives, at the values of this step
+  const addRow = (k, s, placed) => {
+    const { world, loops } = placed;
+    const v = j[key] = valueAt(s);
+    const row = { k, time: duration * s, value: v, rate: 0, closed: loops ? loops.closed !== false : true, tracks: [], clashes: [], gaps: [] };
+    if (asm.couplings?.length) {
+      const cv = coupledValues(asm, loops?.values || null);
+      row.coupled = asm.couplings.map((c) => ({ coupling: c.id, name: c.name, joint: c.driven.joint, key: c.driven.key, value: cv.get(c.driven.joint)?.[c.driven.key] ?? 0 }));
+    }
+    for (const tr of tracks) row.tracks.push({ id: tr.id, pos: V.applyMat(world.get(tr.inst), tr.at), vel: [0, 0, 0], speed: 0, acc: [0, 0, 0] });
+    if (wantClashes) row.clashes = A.filterClashes(asm, A.interference(asm, builds, world, M)).shown.map((c) => ({ a: c.a, b: c.b, volume: c.volume, kind: c.kind }));
+    if (cl) {
+      const placedParts = new Map();
+      for (const [id, m] of base) placedParts.set(id, T(m.transform(world.get(id))));
+      const pairs = cl.pairs || (() => { const ids = [...placedParts.keys()], out = []; for (let x = 0; x < ids.length; x++) for (let y = x + 1; y < ids.length; y++) out.push([ids[x], ids[y]]); return out.slice(0, LIMITS.pairs); })();
+      for (const [a, b] of pairs) {
+        const A1 = placedParts.get(a), B1 = placedParts.get(b);
+        if (!A1 || !B1) continue;
+        const g = A1.minGap(B1, cl.search);
+        if (g < cl.search - 1e-9 || cl.pairs) row.gaps.push({ a, b, gap: g });   // a pair beyond the search length is "far", not listed unless asked for
+      }
+    }
+    rows.push(row);
+  };
+  const watch = spec.stop ? contactWatch(asm, builds, M, { volume: num(spec.stopVolume ?? STOP_VOLUME, 0, 1e9, 'stopVolume'), ignore: spec.stopIgnore || [] }) : null;
+  let stopped = null, restingPairs = [];
   try {
     for (let k = 0; k <= steps; k++) {
-      const s = k / steps, v = from + (to - from) * lawOf(law)(s);
-      j[key] = v;
-      const { world, loops } = A.placeAll(asm, builds, { hold, start });
-      start = loops?.values?.size ? loops.values : null;
-      const row = { k, time: duration * s, value: v, rate: 0, closed: loops ? loops.closed !== false : true, tracks: [], clashes: [], gaps: [] };
-      for (const tr of tracks) row.tracks.push({ id: tr.id, pos: V.applyMat(world.get(tr.inst), tr.at), vel: [0, 0, 0], speed: 0, acc: [0, 0, 0] });
-      if (wantClashes) row.clashes = A.filterClashes(asm, A.interference(asm, builds, world, M)).shown.map((c) => ({ a: c.a, b: c.b, volume: c.volume, kind: c.kind }));
-      if (cl) {
-        const placed = new Map();
-        for (const [id, m] of base) placed.set(id, T(m.transform(world.get(id))));
-        const pairs = cl.pairs || (() => { const ids = [...placed.keys()], out = []; for (let x = 0; x < ids.length; x++) for (let y = x + 1; y < ids.length; y++) out.push([ids[x], ids[y]]); return out.slice(0, LIMITS.pairs); })();
-        for (const [a, b] of pairs) {
-          const A1 = placed.get(a), B1 = placed.get(b);
-          if (!A1 || !B1) continue;
-          const g = A1.minGap(B1, cl.search);
-          if (g < cl.search - 1e-9 || cl.pairs) row.gaps.push({ a, b, gap: g });   // a pair beyond the search length is "far", not listed unless asked for
+      const s = k / steps;
+      const before = start;
+      const placed = place(s, before);
+      if (watch) {
+        const now = watch.look(placed.world);
+        if (k === 0) { restingPairs = [...now.values()].map((c) => [c.a, c.b]); watch.move(now); }
+        else {
+          let found = watch.hit(now);
+          if (found) {
+            // halve the step: lo has no new contact, hi has
+            let lo = (k - 1) / steps, hi = s, at = placed;
+            for (let n = 0; n < STOP_HALVINGS; n++) {
+              const mid = (lo + hi) / 2, p = place(mid, before), h = watch.hit(watch.look(p.world));
+              if (h) { hi = mid; at = p; found = h; } else lo = mid;
+            }
+            addRow(k, hi, at);
+            stopped = { k, time: duration * hi, value: valueAt(hi), a: found.a, b: found.b, volume: found.volume, within: Math.abs(valueAt(hi) - valueAt(lo)) };
+            break;
+          }
+          watch.move(now);
         }
       }
-      rows.push(row);
+      start = startOf(placed.loops);
+      addRow(k, s, placed);
     }
   } finally {
     j[key] = keep;
@@ -128,15 +168,19 @@ export function motionStudy(asm, builds, M, spec) {
 
   // velocity and acceleration: finite differences of what was recorded
   const dt = duration / steps;
-  for (let k = 0; k <= steps; k++) {
-    const r = rows[k], p = rows[Math.max(0, k - 1)], n = rows[Math.min(steps, k + 1)];
+  const last = rows.length - 1;   // a study stopped by contact has fewer rows, and a shorter last step
+  for (let k = 0; k <= last; k++) {
+    const r = rows[k], p = rows[Math.max(0, k - 1)], n = rows[Math.min(last, k + 1)];
     const span = (n.time - p.time) || 1;
     r.rate = (n.value - p.value) / span;
     r.tracks.forEach((tr, i) => {
       const a = p.tracks[i].pos, b = n.tracks[i].pos;
       tr.vel = [0, 1, 2].map((q) => (b[q] - a[q]) / span);
       tr.speed = Math.hypot(...tr.vel);
-      if (k > 0 && k < steps) tr.acc = [0, 1, 2].map((q) => (p.tracks[i].pos[q] - 2 * tr.pos[q] + n.tracks[i].pos[q]) / (dt * dt));
+      // the three-point second difference for uneven steps (the same as the usual one when they are even); a last step far shorter
+      // than the others would only show rounding noise, so it gives none
+      const h1 = r.time - p.time, h2 = n.time - r.time;
+      if (k > 0 && k < last && h1 > dt * 0.25 && h2 > dt * 0.25) tr.acc = [0, 1, 2].map((q) => 2 * ((n.tracks[i].pos[q] - tr.pos[q]) / h2 - (tr.pos[q] - p.tracks[i].pos[q]) / h1) / (h1 + h2));
     });
   }
   // the ends: one-sided (the central form above already used the neighbour); acceleration copies the neighbour's
@@ -166,13 +210,15 @@ export function motionStudy(asm, builds, M, spec) {
   const first = clashRows[0];
   const notes = [];
   if (clamped) notes.push(t('motion.note.clamped'));
-  notes.push(t('motion.note.fd', { n: steps + 1, ms: (dt * 1000).toFixed(1) }));
+  notes.push(t('motion.note.fd', { n: rows.length, ms: (dt * 1000).toFixed(1) }));
+  if (watch) notes.push(t('motion.note.stop'));
   if (clashRows.length) notes.push(t('motion.note.clash'));
   if (rows.some((r) => !r.closed)) notes.push(t('motion.note.loop'));
   const summary = {
     clashSteps: clashRows.length,
     firstClash: first ? { k: first.k, time: first.time, value: first.value, pair: [first.clashes[0].a, first.clashes[0].b], volume: first.clashes[0].volume } : null,
     minGap, gapFlags, peaks, open: rows.filter((r) => !r.closed).length,
+    ...(watch ? { stopped, restingPairs } : {}),
   };
   return { spec: { ...spec, key, from, to, duration, steps, law }, key, unit: A.VALUE_UNIT[key] || '', clamped, tracks, rows, summary, notes };
 }
@@ -190,6 +236,7 @@ export function series(study, what, instName = (id) => id) {
   else if (what === 'value') {
     out.push({ id: 'value', name: study.key, unit: study.unit, points: R.map((r) => [r.time, r.value]) });
     out.push({ id: 'rate', name: study.key + '/s', unit: study.unit + '/s', points: R.map((r) => [r.time, r.rate]) });
+    (R[0]?.coupled || []).forEach((c, i) => out.push({ id: c.coupling, name: c.name, unit: unitOf(c.key), points: R.map((r) => [r.time, r.coupled[i].value]) }));   // ORS4.4
   } else if (what === 'clearance') {
     const keys = new Map();
     for (const r of R) for (const g of r.gaps) keys.set(g.a + '|' + g.b, [g.a, g.b]);
@@ -239,12 +286,14 @@ export function csv(study, instName = (id) => id) {
   const head = [t('motion.csv.step'), t('motion.csv.time'), study.key + ' (' + study.unit + ')', t('motion.csv.rate')];
   for (const tr of study.tracks) for (const c of ['x', 'y', 'z']) head.push(tr.name + ' ' + c + ' (mm)');
   for (const tr of study.tracks) head.push(tr.name + ' ' + t('motion.csv.speed') + ' (mm/s)');
+  for (const c of study.rows[0]?.coupled || []) head.push(c.name + ' ' + c.key + ' (' + unitOf(c.key) + ')');   // ORS4.4
   head.push(t('motion.csv.clashes'), t('motion.csv.min_gap'));
   const lines = [head.map(cell).join(',')];
   for (const r of study.rows) {
     const row = [r.k, f4(r.time), f4(r.value), f4(r.rate)];
     r.tracks.forEach((q) => row.push(f4(q.pos[0]), f4(q.pos[1]), f4(q.pos[2])));
     r.tracks.forEach((q) => row.push(f4(q.speed)));
+    (r.coupled || []).forEach((c) => row.push(f4(c.value)));
     row.push(r.clashes.map((c) => instName(c.a) + ' × ' + instName(c.b)).join('; '), r.gaps.length ? f4(Math.min(...r.gaps.map((g) => g.gap))) : '');
     lines.push(row.map(cell).join(','));
   }

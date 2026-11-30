@@ -2,7 +2,7 @@
 title: 0.9 में नया क्या है (पहले)
 summary: PartCraft 0.9 में सॉलिड के बीच फ़िलेट और सॉलिड में थिकनेस, हज़ारों पार्ट की असेंबली, संशोधनों वाला Documents वॉल्ट, एक Solid FEM तनाव ऐड-ऑन, दस आर्क विधियाँ, UK स्टील आकार, एक Print स्टेज और रेज़िन प्रिंटिंग ऐड-ऑन जुड़े हैं।
 keywords: whats new 0.9, earlier release, whats new, what's new, release notes, changelog, 0.9, fillet between faces, rolling ball, fillet several edges, thicken, solid from surfaces, step shell, iges solid, scan fillets, large assembly, lightweight display, 20000 parts, documents, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, whats new, what's new, release notes, changelog, changes, 0.8, 0.8.1, version, new features, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows
-from: 1dafd7c8
+from: 924bb306
 ---
 
 यह वह है जो PartCraft 0.9 में 0.8.1 की तुलना में बदला। फ़्रीफ़ॉर्म सतहें अब सॉलिड में बंद होती हैं, हज़ारों पार्ट की असेंबली उपयोगी रहती हैं, एक Documents वॉल्ट संशोधन रखता है, और एक Solid FEM ऐड-ऑन पार्ट में तनाव जाँचता है। हर आइटम बताता है कि वह कहाँ मिलेगा।

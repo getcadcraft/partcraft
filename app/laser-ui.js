@@ -32,7 +32,12 @@ export function flatInput(flats = [], outlines = []) {
   for (const pc of pieces) {
     const b = bb(pc.loops), dx = x - b.x0, dy = -b.y0;
     for (const l of pc.loops) cut.push(move(l, dx, dy));
-    for (const bn of pc.bends) if (bn?.a && bn?.b) bend.push([{ x: bn.a[0] + dx, y: bn.a[1] + dy }, { x: bn.b[0] + dx, y: bn.b[1] + dy }]);
+    for (const bn of pc.bends) {
+      if (bn?.arc) {   // ORS4.3: a bend along a curved edge, as short pieces round its arc
+        const sw = (((bn.arc.a1 - bn.arc.a0) % 360) + 360) % 360 || 360, n = Math.max(2, Math.ceil(sw / 3));
+        bend.push(Array.from({ length: n + 1 }, (_, i) => { const a = (bn.arc.a0 + sw * i / n) * Math.PI / 180; return { x: bn.arc.c[0] + bn.arc.r * Math.cos(a) + dx, y: bn.arc.c[1] + bn.arc.r * Math.sin(a) + dy }; }));
+      } else if (bn?.a && bn?.b) bend.push([{ x: bn.a[0] + dx, y: bn.a[1] + dy }, { x: bn.b[0] + dx, y: bn.b[1] + dy }]);
+    }
     x += b.x1 - b.x0 + GAP;
   }
   if (cut.length) shapes.push({ layer: 'CUT', loops: cut, closed: true });
@@ -77,7 +82,7 @@ export async function openLaser(ctx, flats = []) {
   const panel = laserPanel(host);
   function render() {
     root.replaceChildren(
-      ...(!input.shapes.length ? [el('p', { className: 'pc-props-sub', dataset: { laserNone: '1' } }, t('pclaser.none'))] : []),
+      ...(!input.shapes.length ? [el('p', { className: 'pc-props-sub', dataset: { laserNone: '1' } }, t('pclaser.none_mesh'))] : []),
       el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn', { dataset: { laserAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
       notes, ...panel.panel());
   }

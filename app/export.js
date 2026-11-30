@@ -10,7 +10,7 @@
  *                              surfaces as their facets. Model coordinates (Y up), millimetres.
  * The R12 layout follows CadCraft's dxf.js writer (header $ACADVER AC1009, LTYPE/LAYER/STYLE tables).
  */
-import { byId, pointXY, arcAngles, loosePoints, splineCurve } from './sketch.js';
+import { byId, pointXY, arcAngles, loosePoints, curveBS, isBSCurve } from './sketch.js';
 import { tessellateTol } from './sketch-spline.js';
 import { planarGroupsMesh as planarGroups, boundaryLoops } from './faces.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -162,11 +162,12 @@ export function dxfSketch(sk) {
       const d0 = a0 * 180 / Math.PI, d1 = (a0 + sweep) * 180 / Math.PI;
       const norm = (d) => ((d % 360) + 360) % 360;
       w(0, 'ARC'); w(8, layer); w(10, f(c[0])); w(20, f(c[1])); w(30, '0.0'); w(40, f(r)); w(50, f(norm(d0))); w(51, f(norm(d1))); counts.arc++;
-    } else if (e.type === 'spline') {
-      let pts;
-      try { pts = tessellateTol(splineCurve(sk, e), SPLINE_DXF_TOL); } catch { continue; }
-      if (e.closed) pts.pop();
-      w(0, 'POLYLINE'); w(8, layer); w(66, 1); w(10, '0.0'); w(20, '0.0'); w(30, '0.0'); w(70, e.closed ? 1 : 0);
+    } else if (isBSCurve(e)) {   // R12 has no ellipse or spline: polylines within SPLINE_DXF_TOL (ORS4.20: conics and ellipses too)
+      let pts, bs;
+      try { bs = curveBS(sk, e); pts = tessellateTol(bs, SPLINE_DXF_TOL); } catch { continue; }
+      const closed = !!(e.closed || bs.closed);
+      if (closed) pts.pop();
+      w(0, 'POLYLINE'); w(8, layer); w(66, 1); w(10, '0.0'); w(20, '0.0'); w(30, '0.0'); w(70, closed ? 1 : 0);
       for (const [x, y] of pts) { w(0, 'VERTEX'); w(8, layer); w(10, f(x)); w(20, f(y)); w(30, '0.0'); }
       w(0, 'SEQEND'); w(8, layer);
       counts.spline++;
@@ -218,7 +219,10 @@ export function dxfFlat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.angl
   }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
   for (const b of flat.bends) {
-    w(0, 'LINE'); w(8, 'BEND'); w(10, f(b.a[0])); w(20, f(b.a[1])); w(30, '0.0'); w(11, f(b.b[0])); w(21, f(b.b[1])); w(31, '0.0'); counts.bend++;
+    if (b.arc && Math.abs(((b.arc.a1 - b.arc.a0) % 360 + 360) % 360) < 1e-6) { w(0, 'CIRCLE'); w(8, 'BEND'); w(10, f(b.arc.c[0])); w(20, f(b.arc.c[1])); w(30, '0.0'); w(40, f(b.arc.r)); }   // ORS4.3: a bend along a curved edge
+    else if (b.arc) { w(0, 'ARC'); w(8, 'BEND'); w(10, f(b.arc.c[0])); w(20, f(b.arc.c[1])); w(30, '0.0'); w(40, f(b.arc.r)); w(50, f(b.arc.a0)); w(51, f(b.arc.a1)); }
+    else { w(0, 'LINE'); w(8, 'BEND'); w(10, f(b.a[0])); w(20, f(b.a[1])); w(30, '0.0'); w(11, f(b.b[0])); w(21, f(b.b[1])); w(31, '0.0'); }
+    counts.bend++;
     // the note along the line, a little off it, reading left to right
     let a = Math.atan2(b.b[1] - b.a[1], b.b[0] - b.a[0]);
     if (a > Math.PI / 2 + 1e-9 || a <= -Math.PI / 2 + 1e-9) a += Math.PI;

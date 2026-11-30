@@ -104,9 +104,11 @@ export function mountWorkspaceUi(ctx) {
   });
   ST.asmTools = createAsmTools({
     el, view: ST.view, THREE, A, V, X, exact, toPdf: (sh) => drawingPdf(sh), tokens,
+    openDrawing: () => ctx.openAsmDrawing(), exportDrawingSheet: async () => { await ctx.openAsmDrawing(); if (ST.asmDraw?.active) await ctx.exportDrawing(); },   // ORS4.14: the assembly drawing
     get asm() { return ST.asm; }, get builds() { return ST.asmBuilds; }, get place() { return ST.asmPlace; },
-    useExact: () => ST.useExact, status, download,
+    useExact: () => ST.useExact, status, download, ask,
     commitAsm, showInstances: () => { if (ST.asm && ST.asmPlace) showInstances(); }, renderAll,
+    snapDrop: (id, place) => !!ST.fasten?.snapDrop(id, place),   // ORS4.16
     field, numInput, selectInput, btn, check,
   });
   const host = {
@@ -135,6 +137,7 @@ export function mountWorkspaceUi(ctx) {
     focusStage, tokens,
     /** The Generated feature's panel and generator list (gen-ui.js, 0.8 CE.3 / CE.9), for the Engineer workspace. */
     get generated() { return GU; },
+    commitAssembly: (label, fn) => (ST.mode === 'assembly' && ST.asm ? commitAsm(label, fn) : undefined),   // ORS4.21: one assembly undo step (Render keeps a part's finish in its part)
     /** The open assembly, read-only (0.7, for Illustrate): its instances' builds and world placements, or null. */
     assembly: () => (ST.mode === 'assembly' && ST.asm ? { asm: ST.asm, builds: ST.asmBuilds, world: ST.asmPlace?.world || null } : null),
   };
@@ -217,7 +220,8 @@ export function mountWorkspaceUi(ctx) {
     ui.ws.replaceChildren(...WS.listWorkspaces().map((w) => el('option', { value: w.id }, w.label)));
     ui.ws.addEventListener('change', () => setWorkspace(ui.ws.value));
   }
-  { const editGroup = ui.tools.querySelector('[data-group="edit"]'); for (const w of WS.listWorkspaces()) if (!w.builtin) for (const g of WS.toolbarGroups(w, el)) ui.tools.insertBefore(g, editGroup); }
+  // ORS4 menu order: File, Edit and View come first (ui.inc), so a workspace's own groups go after Design's, before the file inputs
+  { const end = ui.tools.querySelector(':scope > input[data-file]'); for (const w of WS.listWorkspaces()) if (!w.builtin) for (const g of WS.toolbarGroups(w, el)) ui.tools.insertBefore(g, end); }
   root.dataset.activeWorkspace = ST.ws.id;
 
   return { host, wsCall, syncWsSwitcher, wsToolState, renderWsPanel, setWorkspace };

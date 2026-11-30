@@ -2,7 +2,7 @@
 title: 0.9 मा के नयाँ छ (पहिले)
 summary: PartCraft 0.9 ले सतहहरूबीच फिलेट र ठोसमा मोटो बनाउने सुविधा, हजारौँ भागका एसेम्ब्लीहरू, संशोधनसहितको कागजात भल्ट, Solid FEM तनाव एड-अन, दस आर्क विधि, UK स्टिल साइज, प्रिन्ट स्टेज र रेजिन प्रिन्टिङ एड-अनहरू थपेको छ।
 keywords: 0.9 मा नयाँ, अघिल्लो रिलिज, के नयाँ, रिलिज नोट, changelog, 0.9, सतहहरूबीच फिलेट, rolling ball, धेरै किनारा फिलेट, मोटो बनाउनु, सतहबाट ठोस, step shell, iges solid, स्क्यान फिलेट, ठूलो एसेम्ब्ली, हल्का प्रदर्शन, 20000 भाग, कागजात, भल्ट, check out, संशोधन, रिलिज, where used, rhino लिंक, grasshopper, 3dm, कर्सर, factory floor, job queue, solid fem, finite element, von mises, प्राकृतिक आवृत्ति, आर्क विधि, 3-point arc, UK स्टिल सेक्सन, blue book, प्रिन्ट स्टेज, रेजिन, goo, ctb, bed, lay flat, changes, 0.8, 0.8.1, संस्करण, नयाँ सुविधा, लाइभ विश्लेषण, सम्पादन गर्दा अद्यावधिक, break it, के पहिले टुट्छ, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, फोटोबाट स्केच, प्रिन्टका लागि स्केल, प्रिन्टका लागि विभाजन, shrinkage, nested sheets, g-code, रेखाचित्र, प्वालहरूको आयाम, assistant, mcp, भाषाहरू, टुलबार पङ्क्ति
-from: 1dafd7c8
+from: 924bb306
 ---
 
 यो PartCraft 0.8.1 को तुलनामा 0.9 मा के परिवर्तन भयो भन्ने हो। घुमाउरो सतहहरू अब ठोसमा बन्द हुन्छन्, हजारौँ भागका एसेम्ब्लीहरू प्रयोगयोग्य रहन्छन्, संशोधनसहितको कागजात भल्टले संशोधन राख्छ, र Solid FEM एड-अनले भागमा तनाव जाँच गर्छ। प्रत्येक बुँदाले कहाँ भेटाउने भनेर बताउँछ।

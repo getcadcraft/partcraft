@@ -2,7 +2,7 @@
 title: Nytt i 0.7 (tidligere)
 summary: PartCraft 0.7 legger til arbeidsområdet Illustrate for manualer, STEP-, STL-, OBJ-, 3MF- og .3dm-filer som åpnes som volumlegemer, sveisede rammer fra stålprofiler, lukkede koblinger, deler med hundrevis av funksjoner, en variantpakke fra konfigurasjonene dine, poster du kan redigere med 3D-finishing og et verktøybibliotek, råemne som beholdes mellom nestinger, laserprogrammer, USD-eksport og verktøy for din egen KI-assistent.
 keywords: nytt i 0.7, tidligere utgave, utgivelsesnotater, endringslogg, endringer, 0.7, versjon, nye funksjoner, illustrate, manual, teknisk illustrasjon, sprengtegning, ballonger, delliste, instruksjoner, interaktiv 3d, animasjon, step, stp, stl, obj, 3mf, 3dm, nett til volumlegeme, åpent nett, konstruksjonsdel, ramme, kappeliste, lukket sløyfe, kobling, firestang, stor del, mange funksjoner, variantpakke, varianter, konfigurator, postprosessor, rediger post, cpost, parallell, scallop, 3D-finishing, verktøybibliotek, lagerfarger, avfall, restplate, laser, usd, usdz, assistent, mcp, kompakt, enheter, portugisisk
-from: 236f6da8
+from: c6518c72
 ---
 
 Dette er hva som endret seg i PartCraft 0.7, sammenlignet med 0.6. Deler kommer inn fra flere filtyper, og et nytt arbeidsområde lager manualer fra designet ditt.

@@ -1,59 +1,84 @@
 ---
 title: Adicionar geometria de esboço digitando coordenadas
-summary: Use Adicionar por coordenadas no painel de esboço para posicionar linhas, linhas de centro, retângulos, círculos e pontos em posições exatas, somente com o teclado.
-keywords: coordenadas, entrada digitada, entrada pelo teclado, entrada numérica, posição exata, x y, coordenadas absolutas, acessibilidade, sem mouse
-from: 5e6c1656
+summary: Digite pontos exatos enquanto desenha, ou no painel do esboço: coordenadas absolutas, relativas e polares para linhas, arcos, círculos, elipses, cônicas e splines.
+keywords: coordenadas relativas, coordenadas polares, arco digitado, @, coordenadas, entrada digitada, entrada pelo teclado, entrada numérica, posição exata, x y, coordenadas absolutas, acessibilidade, sem mouse
+from: 1586a06c
 ---
 
-Quando você conhece os números, digitá-los é mais rápido do que clicar e cotar. **Adicionar por coordenadas** fica no painel da direita sempre que um esboço está aberto. Ele também permite montar um esboço sem nenhum ponteiro.
+Quando você souber os números, digitá-los é mais rápido do que clicar e cotar. **Adicionar por coordenadas** fica no painel da direita sempre que um esboço está aberto. Ele também permite montar um esboço sem nenhum ponteiro.
 
-As coordenadas estão em milímetros, nos eixos próprios do esboço: x para a direita e y para cima, vistos de frente para o esboço, com (0, 0) na origem (o círculo vermelho com uma cruz).
+As coordenadas estão em milímetros, nos eixos do próprio esboço: x para a direita e y para cima, como você vê o esboço, com (0, 0) na origem (o círculo vermelho com uma cruz).
 
-## Adicionar uma forma
+## Como digitar um ponto
+
+| Você digita | Significa |
+|---|---|
+| `x, y` ou `#x, y` | Esse lugar, medido a partir da origem. Um espaço funciona tão bem quanto a vírgula |
+| `@dx, dy` | Essa distância a partir do último ponto |
+| `d<a` | Uma distância `d` da origem, em `a` graus, no sentido anti-horário a partir do eixo X |
+| `@d<a` | O mesmo, a partir do último ponto |
+
+O último ponto é aquele que você digitou ou clicou antes. No formulário, cada caixa conta a partir da caixa acima dela. Quando nada foi digitado ainda, é o fim da última linha ou do último arco.
+
+## Digitar enquanto desenha
+
+Com uma ferramenta de desenho escolhida, você pode digitar um ponto onde clicaria.
+
+- Antes do primeiro ponto, digite um número, `-`, `@` ou `#`: uma caixa abre junto ao ponteiro. Digite o ponto e pressione {{key:Enter}}.
+- Depois do primeiro ponto, um número abre a caixa de tamanho (comprimento, raio e assim por diante). Se você digitar uma vírgula ou `<` nela, ela é lida como um ponto. Digitar `@` sempre abre a caixa de ponto.
+- Um ponto digitado exatamente sobre um ponto existente é unido a ele.
+
+Por exemplo, com {{ui:Linha}}: digite `0,0`, depois `@30<0`, depois `@0,20`.
+
+## Adicionar uma forma pelo painel
 
 1. Abra um esboço (veja [Desenhe seu primeiro esboço](topic:sketch-basics)).
 2. No painel da direita, role até **Adicionar por coordenadas**.
-3. Escolha a forma em **Adicionar**: Linha, Linha de centro, Retângulo, Círculo ou Ponto.
+3. Escolha a forma em **Adicionar**.
 4. Preencha as caixas:
 
 | Forma | Caixas |
 |---|---|
-| Linha | **De x, y** e **Até x, y** |
-| Linha de centro | **De x, y** e **Até x, y** |
-| Retângulo | **Canto x, y** e **Canto oposto x, y** |
-| Círculo | **Centro x, y** e **Raio** |
-| Ponto | **Em x, y** |
+| Linha, Linha de centro | **De**, **Até** |
+| Retângulo | **Canto**, **Canto oposto** |
+| Círculo | **Centro**, **Raio** |
+| Ponto | **Em** |
+| Arco por três pontos | **Início**, **Passa por**, **Fim** |
+| Arco de centro, início e varredura | **Centro**, **Início**, **Ângulo de varredura** (um ângulo negativo vai no sentido horário) |
+| Arco de início, fim e raio | **Início**, **Fim**, **Raio** |
+| Arco tangente | **Fim**: o arco sai do fim da última linha ou do último arco |
+| Elipse | **Centro**, **Fim do eixo maior**, **Raio menor** |
+| Cônica | **Início**, **Vértice**, **Fim**, **Rho** (vazio significa 0,5, uma parábola) |
+| Spline | **Pontos**, separados por ponto e vírgula: `0,0; @10,5; @10<-30` |
 
 5. Escolha {{ui:Adicionar}}, ou pressione {{key:Enter}} em qualquer caixa.
 
-A forma aparece e a barra de status diz, por exemplo, "Retângulo adicionado." As caixas são esvaziadas, prontas para a próxima. Cada adição é uma etapa de desfazer.
+A forma aparece e a barra de status indica a partir de onde o próximo `@` conta. Cada adição é uma etapa de {{ui:Desfazer}}. Uma caixa que não pode ser lida é indicada na barra de status.
 
-Digite um par como dois números separados por vírgula ou espaço: `0, 0`, `25 -10` ou `12.5,40`. Números negativos e decimais são aceitos. Um raio precisa ser maior que zero. Se algo não for lido como número, a barra de status diz: 'Digite as coordenadas como "x, y" e um raio maior que zero.'
+## Exemplo: contorno de uma placa com rasgo, digitado
 
-## Exemplo: contorno de uma chapa com ranhura, digitado
+1. Abra um esboço no **Plano frontal**.
+2. **Adicionar**: Retângulo. **Canto**: `-50, -30`. **Canto oposto**: `50, 30`. {{key:Enter}}.
+3. **Adicionar**: Círculo. **Centro**: `-30, 0`. **Raio**: `5`. {{key:Enter}}.
+4. **Centro**: `30, 0`. **Raio**: `5`. {{key:Enter}}.
+5. Escolha {{ui:Sair do esboço}}, depois {{ui:Extrudar}}: uma placa de 100 × 60 com dois furos de 10 mm.
 
-1. Abra um esboço em **Plano Frontal**.
-2. **Adicionar**: Retângulo. **Canto x, y**: `-50, -30`. **Canto oposto x, y**: `50, 30`. {{key:Enter}}.
-3. **Adicionar**: Círculo. **Centro x, y**: `-30, 0`. **Raio**: `5`. {{key:Enter}}.
-4. **Centro x, y**: `30, 0`. **Raio**: `5`. {{key:Enter}}.
-5. Escolha {{ui:Sair do esboço}}, depois {{ui:Extrudar}}: uma chapa de 100 × 60 com dois furos de 10 mm.
+## Geometria digitada fica posicionada, não presa
 
-## Geometria digitada é posicionada, não presa
+Coordenadas digitadas colocam a geometria no lugar certo, mas elas **não são relações**. As formas ficam azuis (subdefinidas) e podem se mover se você as arrastar ou mudar outra cota:
 
-Coordenadas digitadas colocam a geometria no lugar certo, mas elas **não são relações**. As formas continuam azuis (subdefinidas) e podem se mover se você as arrastar ou alterar outra cota:
-
-- um retângulo digitado vem com seus próprios cantos e relações horizontal e vertical, como um desenhado, mas nada o prende à origem;
-- uma linha digitada não tem relação horizontal ou vertical, mesmo que você tenha digitado uma linha nivelada;
+- um retângulo digitado vem com seus próprios cantos e relações horizontais e verticais, como um desenhado, mas nada o prende à origem;
+- uma linha digitada não tem relação horizontal ou vertical, mesmo que você a tenha digitado nivelada;
 - o centro de um círculo digitado fica livre.
 
-Para tornar o esboço totalmente definido, adicione cotas e relações depois (veja [Defina totalmente um esboço](topic:relations-dimensions)). Por exemplo, selecione um canto do retângulo e a origem e escolha {{ui:• Coincidente}}, ou cote os centros dos círculos a partir da origem.
+Para deixar o esboço totalmente definido, adicione cotas e relações depois (veja [Definir totalmente um esboço com relações e cotas](topic:relations-dimensions)). Por exemplo, selecione um canto do retângulo e a origem e escolha {{ui:• Coincidente}}, ou cote os centros dos círculos a partir da origem.
 
 :::note
-Sem um ponteiro, você consegue chegar até aqui: mova para uma linha de plano no histórico com {{key:Tab}} e as setas, pressione {{key:Enter}} para selecioná-la, pressione {{key:S}} para esboçar, adicione formas aqui e chegue a **Editar** ao lado de cada cota e a {{ui:Sair do esboço}} com {{key:Tab}}. Selecionar geometria, e portanto adicionar relações ou novas cotas, ainda precisa de um clique ou toque nesta versão.
+Sem um ponteiro, você chega até aqui: vá para uma linha de plano no histórico com {{key:Tab}} e as teclas de seta, pressione {{key:Enter}} para selecioná-la, pressione {{key:S}} para criar um esboço, adicione formas aqui e alcance **Editar** ao lado de cada cota e {{ui:Sair do esboço}} com {{key:Tab}}. Selecionar geometria, e portanto adicionar relações ou novas cotas, ainda exige um clique ou toque nesta versão.
 :::
 
 ## Limites
 
-- Arcos ainda não podem ser digitados. Desenhe-os com a ferramenta Arco, ou digite um círculo e use relações.
-- Não há coordenadas relativas (a partir do último ponto) nem coordenadas polares (comprimento e ângulo) nesta caixa.
-- Geometria digitada não faz snap em pontos existentes. Digite as mesmas coordenadas de um ponto existente e depois adicione uma relação {{ui:• Coincidente}} entre eles se precisarem ficar unidos.
+- Retângulos, círculos e lados digitados não são presos à origem. Adicione relações ou cotas para isso.
+- Um fim digitado exatamente sobre um ponto existente é unido a ele (quando **Relações ao desenhar** está ativo nas Configurações). Os cantos de um retângulo não são.
+- Ângulos estão em graus e comprimentos em milímetros. Somas como `10+5` não são lidas nestas caixas.

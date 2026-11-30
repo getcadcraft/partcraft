@@ -34,7 +34,6 @@ export const STORAGE_KEY = 'partcraft.clipboard';
 export const COPYABLE = new Set(['sketch', 'extrude', 'revolve', 'hole']);
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const PREFIX = { point: 'p', line: 'l', circle: 'c', arc: 'a', spline: 's' };
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
 
 // ---------------------------------------------------------------- sketch geometry
@@ -77,7 +76,7 @@ export function copySketch(sk, ids) {
 function shiftFix(c, ents, dx, dy) {
   const e = ents.get(c.refs[0]);
   if (!e || !Array.isArray(c.value)) return;
-  const pairs = e.type === 'circle' ? 1 : c.value.length / 2;   // a circle's value ends with its radius
+  const pairs = e.type === 'circle' ? 1 : Math.floor(c.value.length / 2);   // a circle's (and an ellipse's) value ends with its radius
   for (let i = 0; i < pairs; i++) { c.value[2 * i] += dx; c.value[2 * i + 1] += dy; }
 }
 
@@ -86,7 +85,7 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
   const [dx, dy] = d;
   const map = new Map([[S.ORIGIN, S.ORIGIN]]);
   const src = clip.sketch;
-  for (const e of src.entities) map.set(e.id, PREFIX[e.type] + sk.seq++);
+  for (const e of src.entities) map.set(e.id, S.newId(sk, e.type));
   const ids = [];
   const ents = new Map();
   // points first, so curves always refer to points that exist
@@ -94,7 +93,8 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
     const n = clone(e);
     n.id = map.get(e.id);
     if (n.type === 'point') { n.x += dx; n.y += dy; }
-    for (const k of ['p1', 'p2', 'c', 's', 'e']) if (typeof n[k] === 'string' && n.type !== 'point') n[k] = map.get(n[k]);
+    for (const k of S.POINT_KEYS) if (typeof n[k] === 'string' && n.type !== 'point') n[k] = map.get(n[k]);
+    delete n.proj;   // ORS4.20: a pasted copy does not follow a model edge
     if (n.type === 'spline') n.pts = n.pts.map((p) => map.get(p));
     sk.entities.push(n);
     ids.push(n.id);

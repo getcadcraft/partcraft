@@ -2,7 +2,7 @@
 title: Co nowego w 0.9 (wcześniej)
 summary: PartCraft 0.9 dodaje zaokrąglenia między ścianami i pogrubianie w bryły, złożenia z tysiącami części, skarbiec dokumentów z rewizjami, dodatek Solid FEM do naprężeń, dziesięć metod łuków, brytyjskie profile stalowe, etap druku i dodatki do druku żywicznego.
 keywords: co nowego 0.9, wcześniejsze wydanie, co nowego, what's new, informacje o wydaniu, dziennik zmian, 0.9, zaokrąglenie między ścianami, rolling ball, zaokrąglenie kilku krawędzi, pogrubienie, bryła z powierzchni, step shell, bryła IGES, zaokrąglenia ze skanu, duże złożenie, wyświetlanie uproszczone, 20000 części, dokumenty, skarbiec, pobranie do edycji, rewizja, wydanie, gdzie użyte, link Rhino, grasshopper, 3dm, kursory, hala produkcyjna, kolejka zadań, solid fem, element skończony, von Mises, częstość własna, metody łuków, łuk 3-punktowy, brytyjskie profile stalowe, blue book, etap druku, żywica, goo, ctb, stół, połóż płasko, zmiany, 0.8, 0.8.1, wersja, nowe funkcje, analiza na żywo, aktualizuj podczas edycji, złam to, co pęka pierwsze, współczynnik obciążenia, nieliniowość, plastyczność, odkształcenie plastyczne, kontakt, calculix, badanie ruchu, prześwit, powierzchnie, nurbs, wygładź, kadłub, zebra, inżynier, generator, wygenerowana bryła, szkic ze zdjęcia, skalowanie do druku, podział do druku, skurcz, zagnieżdżone arkusze, g-code, rysunek, wymiaruj otwory, asystent, mcp, języki, wiersze paska narzędzi
-from: 1dafd7c8
+from: 924bb306
 ---
 
 To, co zmieniło się w PartCraft 0.9 w porównaniu z 0.8.1. Powierzchnie swobodne zamykają się teraz w bryły, złożenia z tysiącami części pozostają użyteczne, skarbiec dokumentów przechowuje rewizje, a dodatek Solid FEM sprawdza naprężenia w części. Każdy punkt mówi, gdzie to znaleźć.

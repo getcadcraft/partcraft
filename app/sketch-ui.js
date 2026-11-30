@@ -125,7 +125,7 @@ export function mountSketch(ctx) {
       if (e.type === 'line') pts = [S.pointXY(sk, e.p1), S.pointXY(sk, e.p2)];
       else if (e.type === 'circle') { pts = S.tessCircle(S.pointXY(sk, e.c), e.r, 64); pts.push(pts[0]); }
       else if (e.type === 'arc') pts = S.tessArc(sk, e, 64);
-      else if (e.type === 'spline') { try { pts = S.tessSpline(sk, e, 16); } catch { pts = null; } }
+      else if (S.isBSCurve(e)) { try { pts = S.tessCurve(sk, e, 128); } catch { pts = null; } }   // ORS4.20
       if (pts) out.push({ pts: pts.map(W), dashed: !!e.construction, color });
     }
     for (const p of S.loosePoints(sk)) {

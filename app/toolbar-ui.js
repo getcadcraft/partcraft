@@ -22,7 +22,8 @@ export function mountToolbar(ctx) {
 
   // ---------------------------------------------------------------- toolbar
   const SKETCH_TOOLS = { 'tool-line': 'line', 'tool-rect': 'rect', 'tool-circle': 'circle', 'tool-arc': 'arc', 'tool-point': 'point', 'tool-centerline': 'centerline', 'tool-fillet': 'fillet', 'tool-dimension': 'dimension',
-    'tool-spline': 'spline', 'tool-cspline': 'cspline', 'tool-project': 'project', 'tool-trim': 'trim', 'tool-extend': 'extend', 'tool-offset': 'offset', 'tool-mirror': 'mirror', 'tool-polygon': 'polygon', 'tool-slot': 'slot', 'tool-lpattern': 'lpattern', 'tool-cpattern': 'cpattern' };
+    'tool-spline': 'spline', 'tool-cspline': 'cspline', 'tool-project': 'project', 'tool-trim': 'trim', 'tool-extend': 'extend', 'tool-offset': 'offset', 'tool-mirror': 'mirror', 'tool-polygon': 'polygon', 'tool-slot': 'slot', 'tool-lpattern': 'lpattern', 'tool-cpattern': 'cpattern',
+    'tool-ellipse': 'ellipse', 'tool-ellipse-arc': 'earc', 'tool-tangent-arc': 'tarc', 'tool-conic': 'conic', 'tool-ppattern': 'ppattern' };   // ORS4.20
 
   /** Edit commands: enabled by context; a disabled one says why in its title. */
   const EDIT_CMDS = ['copy', 'cut', 'paste', 'paste-in-place', 'duplicate', 'delete', 'select-all', 'select-none'];
@@ -46,12 +47,11 @@ export function mountToolbar(ctx) {
     const clipWord = ST.clip ? C.describeClip(ST.clip) : '';
     if (ST.ws !== WS.DESIGN) return { ...all(no(t('app.edit.other_ws', { ws: ST.ws.label }))), ...(ctx.wsCall('editState', ctx.host) || {}) };
     if (ST.mode === 'pick') return all(no(t('app.edit.picking')));
-    if (ST.mode === 'drawing') {
-      const s = ST.drawingState?.sel;
+    if (ST.mode === 'drawing' || ST.asmDraw?.active) {   // ORS4.13: sheet things copy, cut, paste and duplicate
+      const s = ST.drawingState?.sel, can = s ? yes : no(t('app.edit.select_note'));
       return {
-        ...all(no(t('app.edit.drawing'))),
-        delete: s ? yes : no(t('app.edit.select_note')),
-        'select-all': no(t('app.edit.notes_one_at_a_time')),
+        copy: can, cut: can, duplicate: can, delete: can,
+        paste: yes, 'paste-in-place': yes, 'select-all': yes,
         'select-none': s ? yes : no(t('app.edit.nothing_selected')),
       };
     }
@@ -97,6 +97,7 @@ export function mountToolbar(ctx) {
   const RUN_FIRST = {
     'view-planes': () => { settings.planes = !settings.planes; persistSettings(); syncPlanes(); updateTools(); status(t(settings.planes ? 'app.planes.shown' : 'app.planes.hidden')); },
     'view-section': () => { ST.section.toggle(); updateTools(); },
+    'export-robot': () => { if (ST.mode === 'assembly') ST.asmLinks.robotDialog(); },   // ORS4.6: asm-sub-ui.js
     'view-light': () => { settings.lightDisplay = !settings.lightDisplay; persistSettings(); ST.view.setLod(settings.lightDisplay ? 'light' : 'auto'); updateTools(); status(t(settings.lightDisplay ? 'asm.light.on' : 'asm.light.off')); },
     'view-draft': () => { ST.draft.toggle('draft'); updateTools(); },
     'view-zebra': () => { ST.draft.toggle('zebra'); updateTools(); },
@@ -128,9 +129,11 @@ export function mountToolbar(ctx) {
   const RUN_CMDS = {
     'link-save-back': () => ST.bimLink?.saveBack(),   // 0.10 SU.1814
     'new': () => ctx.newPart(),
+    'close': () => ctx.newPart(true),   // 0.12 FX.666 (m-1711): close = back to an empty part (asks about unsaved changes)
     'std-part': () => ctx.openStandardPart(),
     'documents': () => ctx.openVault(),   // 0.8 SU.1058 (vault-08)
-    'open': async () => { if (await confirmDiscard()) { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'PartCraft, STEP, STL, OBJ, 3MF, 3DM', extensions: ['.json', '.step', '.stp', '.stl', '.obj', '.3mf', '.3dm'] }] }); await ctx.openFromHost(hf); } },   // i18n-ignore: a file type label the OS shows
+    'open-many-step': () => ctx.openManySteps(),   // SU.615
+    'open': async () => { if (await confirmDiscard()) { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'PartCraft, .sc and .solidcraft designs, STEP, STL, OBJ, 3MF, 3DM, FreeCAD, SolidWorks', extensions: ['.json', '.step', '.stp', '.stl', '.obj', '.3mf', '.3dm', '.fcstd', '.sldprt', '.sldasm', '.sc', '.solidcraft'] }] }); await ctx.openFromHost(hf); } },   // i18n-ignore: a file type label the OS shows; ORS4.5: .fcstd; ORS4.17: .sldprt, .sldasm
     'save': () => ctx.savePart(),
     'save-older': () => ctx.saveOlder(),   // 0.11 DC.27
     'export-stl': () => ctx.exportMesh('stl'),
@@ -166,6 +169,13 @@ export function mountToolbar(ctx) {
     'pathpattern': (cmd) => newFeature(cmd, {}),
     'sheetbase': (cmd) => newFeature(cmd, {}),
     'sheetflange': (cmd) => newFeature(cmd, {}),
+    'sheetcontour': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheetmiter': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheethem': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheetjog': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheetbend': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheetcorner': (cmd) => newFeature(cmd, {}),   // ORS4.3
+    'sheetconvert': (cmd) => newFeature(cmd, {}),   // ORS4.3
     'rib': (cmd) => newFeature(cmd, {}),
     'member': (cmd) => newFeature(cmd, {}),
     'generated': (cmd) => newFeature(cmd, {}),
@@ -177,8 +187,23 @@ export function mountToolbar(ctx) {
     'dr-fcf': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-finish': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-detail': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    // ORS4.12: sheets and views (drawing-views-ui.js); flat and addsheet act at once, the others wait for clicks on a view
+    'dr-section': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-asection': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-aux': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-breakout': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-break': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-flat': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-addsheet': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    // ORS4.11 dimensions and marks, ORS4.15 following the part (drawing-dims-ui.js)
+    ...Object.fromEntries(['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'callout', 'centremark', 'centreline', 'modeldims', 'autocallouts', 'automarks', 'tidy', 'checkdrawing', 'updatedrawing', 'replacemodel'].map((k) => ['dr-' + k, (cmd) => ctx.drawingTool(cmd.slice(3))])),
     'dr-pdf': () => ctx.exportDrawing(),
+    // ORS4.13 sheet things and symbols; ORS4.14 balloons, parts list, revisions
+    ...Object.fromEntries(['note', 'leader', 'weld', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'revtag', 'issuerev', 'balloon', 'autoballoon', 'partslist', 'partscsv', 'copy', 'paste', 'duplicate',
+      'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter', 'align-bottom', 'align-hspace', 'align-vspace'].map((k) => ['dr-' + k, (cmd) => ctx.drawingTool(cmd.slice(3))])),
     'export-dxf': () => ctx.exportDxf(),
+    'export-dxf2000': () => ctx.exportDxf(undefined, true),   // DC.125
+    'import-dxf': async () => { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'DXF', extensions: ['.dxf'] }] }); if (hf) await ctx.importDxf(hf); },   // DC.125 // i18n-ignore: a file type label the OS shows
     'export-drawing': () => ctx.exportDrawing(),
     'sketch': () => startSketch(),
     'exit-sketch': () => exitSketch(),
@@ -205,6 +230,9 @@ export function mountToolbar(ctx) {
     'asm-back': () => ctx.backToAssembly(),
     'asm-insert-copy': () => ctx.asmInsertCopy(),
     'asm-insert-file': () => { ui.insertFile.click(); },
+    'asm-insert-sub': () => ST.asmLinks.pickInsert(),   // ORS4.4
+    'asm-couple': () => ST.asmLinks.couplingDialog(),   // ORS4.4
+    'asm-fasten': () => ST.fasten.start(),   // ORS4.16
     'asm-joint': () => ctx.asmStartJoint(),
     'asm-check': () => ctx.asmCheck(),
     'asm-stackup': () => { ST.stackup.toggle(); updateTools(); },
@@ -260,7 +288,7 @@ export function mountToolbar(ctx) {
       const sameParts = bare(ST.asm) === before;
       ST.asmDirty = true; ST.jointPick = null;
       if (!sameParts) ST.clashes = null;
-      if (ST.asmSel && !(ST.asmSel.kind === 'inst' ? ST.asm.instances : ST.asm.joints).some((x) => x.id === ST.asmSel.id)) ST.asmSel = null;
+      if (ST.asmSel && !({ inst: ST.asm.instances, joint: ST.asm.joints, sub: ST.asm.subs, coupling: ST.asm.couplings }[ST.asmSel.kind] || []).some((x) => x.id === ST.asmSel.id)) ST.asmSel = null;   // ORS4.4
       ctx.rebuildAsm(); renderAll();
       status(t(isUndo ? 'app.undo.undid' : 'app.undo.redid', { what: r.label.toLowerCase() }));
       return;

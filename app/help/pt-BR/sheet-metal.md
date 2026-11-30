@@ -1,82 +1,119 @@
 ---
-title: "Chapa metálica: abas e a planificação"
-summary: Comece uma peça de chapa metálica a partir de um esboço (uma placa plana ou um perfil dobrado), defina sua espessura, o raio de dobra e o fator K uma vez, dobre abas a partir de suas arestas com alívios de dobra e planifique-a como DXF para corte.
-keywords: planificação, desdobrar, desenvolvimento, comprimento desenvolvido, tolerância de dobra, linha de dobra, dxf para laser, corte a laser, chapa metálica, aba base, aba de aresta, aba, dobra, raio de dobra, fator k, fator K, espessura, calibre, alívio, alívio de dobra, canal, suporte, gabinete, chapa dobrada
-from: 144bd0f6
+title: Chapa metálica: abas, dobras, bainhas e a planificação
+summary: Comece uma peça de chapa metálica a partir de um esboço ou de um sólido fino, defina a espessura, o raio de dobra, o fator K ou a tabela de dobras uma vez, adicione abas, bainhas, degraus e dobras esboçadas, feche cantos e planifique-a como DXF para corte.
+keywords: planificação, desdobrar, desenvolvimento, comprimento desenvolvido, tolerância de dobra, dedução de dobra, tabela de dobras, linha de dobra, dxf para laser, corte a laser, chapa metálica, aba base, aba de aresta, flange, aba em meia-esquadria, aba de contorno, bainha, bainha em gota, bainha enrolada, degrau, dobra esboçada, fechamento de canto, converter em chapa metálica, aba curva, furo com aba, dobra, raio de dobra, fator k, fator K, espessura, calibre, alívio, alívio de dobra, canal, suporte, gabinete, caixa, chapa dobrada
+from: 0cf2c04f
 ---
 
-:::note
-**Ainda não implementado nesta versão.** A chapa metálica precisa de um núcleo geométrico exato, que esta versão do PartCraft não tem: ele constrói todas as peças com o núcleo de malha. [O que ainda não está implementado](topic:not-built-yet) diz o que fazer no lugar. O restante desta página descreve como funciona com um núcleo exato.
-:::
+Peças de chapa metálica começam com uma **Aba base** (ou com um sólido fino que você converte: veja abaixo). Ela define a chapa para a peça inteira: sua **espessura**, o **raio interno de dobra**, o **fator K** e, se você tiver uma, sua **tabela de dobras**. Tudo o que for dobrado depois usa esses valores, então a peça continua sendo uma chapa que pode ser planificada.
 
-As peças de chapa metálica começam com uma **Aba base**. Ela define a chapa para a peça inteira: sua **espessura**, o **raio interno de dobra** e o **fator K**. Cada **Aba de aresta** depois dela dobra com esses mesmos números, então a peça continua sendo uma única chapa que pode ser desdobrada. Ambas precisam do **núcleo exato** (veja [O núcleo de malha](topic:solid-kernels)).
+A chapa metálica é construída pelo kernel de malha, do próprio PartCraft (veja [O kernel de malha](topic:solid-kernels)): as dobras são desenhadas como pequenas facetas planas, então o sólido e o seu volume são um pouco aproximados. A **planificação não é medida a partir dessas facetas**: seus comprimentos vêm dos números da própria chapa e da tolerância de dobra. O complemento Sólidos Exatos não constrói chapa metálica; uma peça com ele é construída pelo kernel de malha.
 
-## Começar com uma aba base
+Todos os comandos estão em {{ui:Mais}} no grupo Recursos, na lista Chapa metálica.
 
-1. Desenhe um esboço. Use um **perfil fechado** para uma placa plana (um retângulo, ou qualquer contorno fechado com furos). Use **uma cadeia aberta de linhas** para uma chapa dobrada, como um L, um U ou um Z desenhado como a vista de borda da chapa.
-2. Selecione o esboço no histórico de recursos.
-3. Abra {{ui:Mais}} no grupo Recursos e escolha {{ui:Aba base}}.
+## Comece com uma aba base
 
-No painel à direita:
+1. Desenhe um esboço. Use um **perfil fechado** para uma placa plana (um retângulo, ou qualquer contorno fechado com furos). Use **uma cadeia aberta de linhas** para uma chapa dobrada, como um L, um U ou um Z desenhado como a vista de perfil da chapa.
+2. Selecione o esboço no histórico.
+3. Escolha {{ui:Aba base}}.
+
+No painel da direita:
 
 - **Espessura (mm)** é o calibre da chapa.
-- **Raio de dobra (mm)** é o raio interno de cada dobra. 0 dá um canto interno vivo; o lado externo ainda faz a curva com um raio igual a uma espessura.
-- **Fator K** indica onde fica a camada neutra dentro da chapa, de 0 (a face interna) a 0.5 (o meio). Ele define o comprimento da chapa quando ela está planificada. 0.44 é o padrão; sua oficina ou o fornecedor do material pode informar o seu.
-- **Profundidade (mm)** é o quanto um perfil dobrado avança para fora do plano do esboço. Uma placa ignora isso.
-- **Espessura fora das dobras**: um perfil aberto é uma face da chapa. Por padrão, a espessura fica do lado interno da primeira dobra, então as linhas que você desenhou são o lado externo do canal. Marque para colocar as linhas do lado interno. O resultado é o mesmo, não importa por qual extremidade você começou.
+- **Raio de dobra (mm)** é o raio interno de cada dobra. Um raio menor que 2 % da espessura é desenhado como 2 % no sólido; a planificação usa o raio que você definiu.
+- **Fator K** diz onde fica a camada neutra dentro da chapa, de 0 (a face interna) a 0,5 (o meio). 0,44 é o valor inicial; sua oficina ou o fornecedor do material podem informar o seu.
+- **Profundidade (mm)** é quão longe um perfil dobrado vai para fora do plano do esboço. Uma placa ignora isso.
+- **Espessura fora das dobras**: por padrão, a espessura fica do lado interno da primeira dobra, então as linhas que você desenhou são o lado externo do canal.
 
-Cada canto de uma cadeia aberta vira uma dobra. Uma linha curta demais para suportar suas dobras avisa isso, com o comprimento que ela precisa.
+## Tabelas de dobras
 
-## Dobrar uma aba de aresta
+Em {{ui:Tabela de dobras}}, no painel da Aba base ou Converter, cole os valores da sua oficina, uma linha por vez: **espessura, raio interno, ângulo de dobra, valor**. Diga se o valor é uma **tolerância** de dobra, uma **dedução** de dobra ou o **fator K** dessa dobra, depois pressione {{ui:Usar estas linhas}}. O PartCraft não traz tabela própria. As linhas são salvas na peça.
 
-1. Clique em uma aresta reta da face superior ou inferior da chapa (as arestas longas, não as finas).
-2. Escolha {{ui:Mais}} › {{ui:Aba de aresta}}. Sem aresta selecionada, o PartCraft espera você clicar em uma; Esc cancela.
+- Uma dobra usa as linhas da sua própria espessura e raio. Entre dois ângulos da tabela, o valor é obtido em linha reta.
+- Uma dobra sem linha (outro raio, ou um ângulo fora das linhas) usa o fator K. O recurso e a planificação dizem isso.
+- Uma dedução não pode ser dada para 180° ou mais. Use uma tolerância ou um fator K ali.
 
-A aba dobra para cima a partir da face dessa aresta, em torno do raio interno da chapa, e depois segue reta. No painel:
+## Aba de aresta
 
-- **Ângulo (°)** é o quanto ela dobra, de 1 a 180. 90 é uma aba em ângulo reto.
-- **Comprimento (mm)** é a perna reta depois da dobra.
-- **Dobrar para o outro lado** dobra a partir da outra face (para baixo em vez de para cima).
-- **Deslocamento no início** e **Deslocamento no fim** encurtam a aba a partir de cada extremidade da aresta.
-- **Alívio de dobra**: quando uma extremidade é deslocada, um rasgo é feito na chapa ao lado dela, para que a dobra não rasgue o metal ali. **Largura do alívio** define a largura do rasgo; sua profundidade é o raio de dobra mais a espessura. Escolha **Nenhum** para deixar o canto sem corte.
+1. Clique em uma aresta da chapa: uma aresta reta ou circular, em uma face da chapa (a plana, a perna de uma aba, ou a perna de uma aba base dobrada).
+2. Escolha {{ui:Aba de aresta}}. Sem aresta escolhida, o PartCraft espera que você clique em uma; Esc cancela.
 
-Para mudar a aresta depois, pressione {{ui:Selecionar}} no painel e clique em outra.
+- **Ângulo (°)** de 1 a 180. **Comprimento (mm)** é a perna reta depois da dobra.
+- **Dobrar para o outro lado** dobra a partir da outra face.
+- **Deslocamento no início** e **Deslocamento no fim** encurtam uma aba reta a partir de cada extremidade da aresta. **Alívio de dobra** corta uma ranhura ao lado de uma extremidade deslocada; sua profundidade é o raio de dobra mais a espessura.
 
-:::tip
-Use parâmetros para a espessura e o raio (veja [Parâmetros e equações](topic:parameters)), assim uma mudança de calibre atualiza todas as abas de uma vez.
-:::
+### Em uma aresta curva
 
-## Planificar
+Uma aba em uma aresta circular (em volta de um disco, de uma extremidade arredondada ou de um furo) percorre a aresta inteira. O metal não pode dobrar ao longo de uma curva sem esticar ou encolher, então sua planificação é **uma estimativa** medida radialmente com a mesma tolerância de dobra. O PartCraft informa isso no recurso e sob a planificação. Corte uma peça de teste antes de cortar muitas.
 
-Os dois painéis terminam com **Planificação**. Pressione {{ui:Planificar}}:
+## Aba em meia-esquadria
 
-- Uma prévia mostra a chapa desdobrada, com a linha central de cada dobra tracejada.
-- **Tamanho** e **Área** são os da peça planificada.
-- Cada dobra é listada com sua direção (**para cima** ou **para baixo**, vistas do lado do esboço da aba base), ângulo e raio interno.
+Escolha duas ou mais arestas que se unem em uma mesma face (Shift+clique, ou clique uma após a outra depois de escolher {{ui:Aba em meia-esquadria}}), e defina o ângulo, o comprimento e a **folga**. As extremidades são cortadas **perpendiculares à chapa**, como um corte a laser faria em uma peça plana: em um canto externo as abas se fecham pelas faces internas e um pequeno V permanece aberto por fora. Em um canto interno, as duas abas também dividem um quadrado da peça, então cada uma para na sua diagonal.
 
-Cada dobra ocupa o comprimento da camada neutra da chapa através dela, a **tolerância de dobra**: ângulo (em radianos) × (raio interno + fator K × espessura). Assim, uma dobra de 90° em uma chapa de 2 mm, com raio 2 mm e fator K 0.44, acrescenta 4.52 mm de chapa plana.
+## Aba de contorno
 
-Em uma placa plana, furos, cortes e alívios de dobra aparecem na planificação exatamente onde estão, inclusive furos através de uma aba.
+Desenhe a seção como **uma cadeia aberta de linhas** em um esboço: X sai da aresta, Y vai para a face em que você escolheu a aresta, e a cadeia começa perto da origem do esboço. Escolha uma aresta e escolha {{ui:Aba de contorno}}. Cada canto vira uma dobra. A **primeira linha é medida a partir do fim da sua dobra** (como o Comprimento de uma aba de aresta); cada canto seguinte é medido até o canto vivo, como em uma aba base dobrada.
 
-Para cortar muitas peças, pressione {{ui:Encaixar em chapas…}} abaixo da planificação: veja [Encaixar peças planificadas em chapas](topic:nest-flat-parts). Uma aba base dobrada se planifica como um retângulo: seu comprimento desenvolvido × sua profundidade, com uma linha de dobra por canto.
+## Bainha
 
-{{ui:Salvar DXF}} salva a planificação para laser, punção ou jato d'água, em milímetros:
+Escolha uma aresta reta e escolha {{ui:Bainha}}:
 
-- o contorno na camada **OUTLINE**, como linhas, arcos e círculos;
-- as linhas de dobra na camada **BEND**, tracejadas;
-- uma anotação em cada dobra na camada **BEND_NOTES**, como "UP 90° R2".
+- **Fechada**: dobrada plana para trás. A planificação usa um raio de 0; o sólido mantém uma folga de 2 % da espessura para que as duas camadas fiquem separadas.
+- **Aberta**: 180° com a folga que você definir entre as camadas.
+- **Em gota**: além de 180° com o seu raio, com uma perna voltando; uma perna que entraria na chapa é recusada, com o maior comprimento que cabe.
+- **Enrolada**: um rolo com o seu raio e ângulo, sem perna.
 
-Altere qualquer coisa e a planificação desaparece; pressione {{ui:Planificar}} de novo para obter uma nova.
+## Dobra esboçada e degrau
+
+Desenhe **uma linha** em um esboço em uma face da chapa, depois escolha {{ui:Dobra esboçada}} ou {{ui:Degrau}}.
+
+- Uma **dobra esboçada** tem a linha desenhada no meio e atravessa toda a parte plana. O lado longe do que a segura gira (na primeira placa, o lado menor). {{ui:Mover o outro lado}} troca os lados. As abas do lado que gira vão junto. O metal é mantido, então o contorno plano não muda.
+- Um **degrau** são duas dobras: a primeira começa na linha, a segunda volta. **Deslocamento** é medido de uma face antes do degrau até a mesma face depois dele, e deve ser pelo menos (2 × raio + espessura) × (1 − cos ângulo).
+
+A chapa deve ter lados retos em toda a largura de uma dobra. Um furo ou entalhe dentro dela é recusado: corte-o depois da dobra, ou mova a linha.
+
+## Fechamento de canto
+
+Com duas **abas de aresta de 90°** em arestas perpendiculares entre si, escolha {{ui:Fechamento de canto}}: a primeira cobre a segunda, a segunda cobre a primeira, ou ambas param onde as faces internas se encontram. Só as pernas são alongadas, então uma pequena abertura permanece na base do canto. Para outros cantos, use uma aba em meia-esquadria.
+
+## Converter um sólido fino
+
+Para um sólido feito de outra forma (um L extrudado, um suporte escavado, uma peça de um arquivo): clique na face plana de onde quer ver a planificação e escolha {{ui:Converter em chapa metálica}}. O sólido deve ter **uma espessura só**, feito de faces planas e dobras. O PartCraft encontra a espessura e as dobras; o próprio sólido não é alterado.
+
+- Uma dobra arredondada é desdobrada com o seu próprio raio interno.
+- Um canto **vivo** continua vivo no sólido; a planificação o trata como uma dobra com o raio do painel.
+- Uma forma que se fecha sobre si mesma (um tubo, uma caixa com todos os lados unidos) não pode ser planificada: corte uma ranhura ao longo de um canto antes.
+
+Depois de converter, você pode adicionar abas e bainhas a ela.
+
+## Planifique
+
+Todo painel de chapa termina com **Planificação**. Pressione {{ui:Planificar}}:
+
+- Uma pré-visualização mostra a peça bruta, com a linha central de cada dobra tracejada (um arco para uma aba curva).
+- **Tamanho** e **Área** são os da peça bruta.
+- Cada dobra é listada com sua direção (**para cima** ou **para baixo**), ângulo, raio interno, tolerância e, abaixo de 180°, dedução.
+
+Uma dobra adiciona sua **tolerância de dobra** à planificação: ângulo (em radianos) × (raio interno + fator K × espessura), ou o valor da sua tabela. Assim, uma dobra de 90° em uma chapa de 2 mm, com raio de 2 mm e fator K 0,44, adiciona 4,524 mm.
+
+Furos, cortes e alívios aparecem na planificação onde quer que estejam, incluindo abas e bases dobradas. Furos redondos perpendiculares à chapa continuam círculos verdadeiros. Um furo ou corte **através de uma dobra** aparece como muitos trechos retos curtos, próximos da curva verdadeira mas não exatos.
+
+Se as peças planas ficarem sobrepostas, a planificação informa: aquela peça bruta não pode ser cortada como uma única peça.
+
+{{ui:Salvar DXF}} e {{ui:Salvar DXF 2000}} salvam a planificação em milímetros: o contorno na camada **OUTLINE**, as linhas de dobra na **BEND** (tracejadas) e uma anotação como "UP 90° R2" na **BEND_NOTES**. {{ui:Encaixar em chapas…}} dispõe várias (veja [Encaixar peças planas em chapas](topic:nest-flat-parts)). Um desenho pode mostrar a planificação como uma vista (veja [Desenhos](topic:drawing-pdf)).
 
 :::note
-Confira o fator K com sua oficina antes de cortar: o comprimento da planificação depende dele, e ele varia com o material, a espessura e as ferramentas.
+Confira o fator K ou a tabela de dobras com a sua oficina antes de cortar: o comprimento da planificação depende deles, e eles variam com o material, a espessura e a ferramenta.
 :::
+
+## Ainda não implementado
+
+Ferramentas de conformação (persianas, amassados), dobras em loft, abas adicionadas à perna de uma aba curva, bainhas em arestas curvas, formas de alívio que não sejam retangulares, e desdobrar uma dobra selecionada na vista 3D.
 
 ## Mensagens
 
-- **A chapa metálica precisa de uma aba base antes** — uma aba de aresta foi adicionada antes de qualquer aba base. Mova-a para depois de uma, ou adicione uma aba base primeiro.
-- **Uma aba de aresta precisa de uma aresta reta** — as abas dobram apenas ao longo de linhas; arestas curvas ainda não aceitam uma.
-- **Essa aresta não está em uma face da espessura da chapa** — a aresta pertence a uma face que não é a superior nem a inferior da chapa (por exemplo, a parede de um furo). Selecione uma aresta da face superior ou inferior.
-- **Os deslocamentos não deixam nada da aresta** — os dois deslocamentos somam a aresta inteira ou mais.
-- **Abas de aresta em uma aba base dobrada ainda não podem ser planificadas** — comece com uma placa plana e dobre tudo com abas de aresta, que se desdobram.
-- **Cortes e furos feitos depois de uma aba base dobrada ainda não aparecem na planificação dela** — a planificação de um perfil dobrado é apenas o seu retângulo desenvolvido.
+- **A chapa metálica precisa de uma aba base antes dela**: mova o recurso para baixo de uma aba base, ou converta um sólido antes.
+- **Essa aresta não está em uma parte plana da chapa**: escolha uma aresta de uma face da chapa. Um sólido feito de outra forma precisa primeiro de Converter em chapa metálica.
+- **A chapa deve ter lados retos em toda a dobra**: um furo, entalhe ou canto cai dentro da dobra.
+- **Nenhuma face está atrás da escolhida** ou **espessa demais para ser tomada como chapa**: escolha uma das faces grandes de um sólido fino.
+- **A tabela de dobras não tem linha para…**: essa dobra usa o fator K.

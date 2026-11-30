@@ -2,7 +2,7 @@
 title: ໃໝ່ໃນ 0.9 (ກ່ອນໜ້າ)
 summary: PartCraft 0.9 ເພີ່ມ fillet ລະຫວ່າງໜ້າ ແລະ ການເຮັດໃຫ້ໜາເປັນ solid, ແອດເຊັມບລີຫຼາຍພັນຊິ້ນສ່ວນ, ຄັງເອກະສານ Documents ພ້ອມການປັບປຸງ, add-on Solid FEM ສຳລັບຄວາມເຄັ່ງ, ວິທີ arc ສິບແບບ, ຂະໜາດເຫຼັກ UK, ຂັ້ນພິມ ແລະ add-on ພິມເຣຊິນ.
 keywords: whats new 0.9, earlier release, whats new, what's new, release notes, changelog, 0.9, fillet between faces, rolling ball, fillet several edges, thicken, solid from surfaces, step shell, iges solid, scan fillets, large assembly, lightweight display, 20000 parts, documents, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, whats new, what's new, release notes, changelog, changes, 0.8, 0.8.1, version, new features, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows
-from: 1dafd7c8
+from: 924bb306
 ---
 
 ນີ້ແມ່ນສິ່ງທີ່ປ່ຽນໃນ PartCraft 0.9, ທຽບກັບ 0.8.1. ພື້ນຜິວໂຄ້ງດຽວນີ້ປິດເປັນ solid, ແອດເຊັມບລີຫຼາຍພັນຊິ້ນສ່ວນຍັງໃຊ້ງານໄດ້, ຄັງ Documents ເກັບການປັບປຸງ, ແລະ add-on Solid FEM ກວດຄວາມເຄັ່ງໃນຊິ້ນສ່ວນ. ແຕ່ລະລາຍການບອກວ່າຈະພົບມັນຢູ່ໃສ.

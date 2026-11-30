@@ -13,7 +13,11 @@
     "manifold-3d": "/assets/vendor/manifold-3d/current/manifold.js",
     "@noble/curves/": "/assets/vendor/noble-curves/current/",
     "@noble/hashes/": "/assets/vendor/noble-hashes/current/",
-    "@noble/ciphers/": "/assets/vendor/noble-ciphers/current/"
+    "@noble/ciphers/": "/assets/vendor/noble-ciphers/current/",
+    "three-gpu-pathtracer": "/assets/vendor/three-gpu-pathtracer/current/index.module.js",
+    "three-mesh-bvh": "/assets/vendor/three-mesh-bvh/current/index.module.js",
+    "three/examples/jsm/postprocessing/Pass.js": "/assets/vendor/three-gpu-pathtracer/current/three-addons/Pass.js",
+    "oidn-weights": "/assets/vendor/oidn-weights/current/rt_hdr_alb_nrm_small.tza"
   },
   "phone": true,
   "devices": true,
@@ -44,7 +48,7 @@
     "layouts": [
       "docked",
       "toolbox",
-      "autorev", "duncan", "vector", "sketch", "rhino", "pro-cad1", "pro-cad2", "pro-cad3", "pro-cad4", "drafting"
+      "autorev", "duncan", "vector", "sketch", "rhino", "pro-cad1", "pro-cad2", "pro-cad3", "pro-cad4", "drafting", "simple-partcraft"
     ],
     "adapter": "workspace-partcraft.js"
   },

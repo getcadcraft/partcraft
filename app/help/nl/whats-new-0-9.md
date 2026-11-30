@@ -2,7 +2,7 @@
 title: Wat is er nieuw in 0.9 (eerder)
 summary: PartCraft 0.9 voegt afrondingen tussen vlakken en verdikken tot volumes toe, samenstellingen van duizenden onderdelen, een Documenten-kluis met revisies, een Solid FEM-spanningsadd-on, tien boogmethoden, Britse staalmaten, een Printfase en add-ons voor harsprinten.
 keywords: wat is er nieuw 0.9, eerdere versie, wat is er nieuw, release-notities, wijzigingslog, 0.9, afronding tussen vlakken, rollende bol, meerdere randen afronden, verdikken, volume uit vlakken, STEP-schil, IGES-volume, scanafrondingen, grote samenstelling, lichtgewicht weergave, 20000 onderdelen, documenten, kluis, uitchecken, revisie, release, waar gebruikt, Rhino-koppeling, grasshopper, 3dm, cursors, fabrieksvloer, taakwachtrij, solid fem, eindige elementen, von mises, eigenfrequentie, boogmethoden, 3-punts boog, Britse staalprofielen, printfase, hars, goo, ctb, bed, plat leggen, 0.8, 0.8.1, versie, nieuwe functies, live-analyse, bijwerken tijdens bewerken, wat breekt eerst, belastingsfactor, niet-lineair, vloeien, plastische rek, contact, calculix, bewegingsstudie, speling, oppervlakken, nurbs, strak trekken, romp, zebra, engineer, generator, gegenereerd lichaam, schets van een foto, schalen voor printen, splitsen voor printen, krimp, geneste platen, g-code, tekening, maten van gaten, assistent, mcp, talen, werkbalkrijen
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Dit is wat er veranderde in PartCraft 0.9, vergeleken met 0.8.1. Gekromde vlakken sluiten nu tot volumes, samenstellingen van duizenden onderdelen blijven bruikbaar, een Documenten-kluis bewaart revisies, en een Solid FEM-add-on controleert spanning in een onderdeel. Elk punt zegt waar u het vindt.

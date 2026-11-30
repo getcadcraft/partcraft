@@ -15,7 +15,7 @@ keywords: nesting, nest, sheet, plate, roll, laser, plasma, waterjet, router, cu
 - {{ui:Add outlines from a DXF…}} adds every closed outline in a DXF file as a part: a drawing from CadCraft saved as DXF, or a file from your cutter's own software. An outline inside another one is a hole in it. Lines and arcs that join end to end count as one outline. Files in inches, centimetres or metres are changed to millimetres.
 
 :::note
-Laying sheet metal flat needs an exact geometry kernel (see [Sheet metal](topic:sheet-metal)). Outlines from a DXF file always work.
+Sheet metal parts are laid flat as described in [Sheet metal](topic:sheet-metal). Outlines from a DXF file work too.
 :::
 
 ## Set it up

@@ -2,7 +2,7 @@
 title: Novità della 0.7 (precedente)
 summary: PartCraft 0.7 aggiunge l'area di lavoro Illustrate per i manuali, file STEP, STL, OBJ, 3MF e .3dm aperti come corpi solidi, telai saldati da profili di acciaio, meccanismi a catena chiusa, parti con centinaia di feature, un pacchetto di varianti dalle configurazioni, post modificabili con finitura 3D e una libreria utensili, ritagli conservati tra un nesting e l'altro, programmi laser, esportazione USD e strumenti per il proprio assistente AI.
 keywords: novità 0.7, versione precedente, note di rilascio, changelog, modifiche, 0.7, versione, nuove funzioni, illustrate, manuale, illustrazione tecnica, vista esplosa, palloncini, elenco delle parti, istruzioni, 3D interattivo, animazione, step, stp, stl, obj, 3mf, 3dm, mesh in solido, mesh aperta, struttura saldata, elemento strutturale, telaio, elenco di taglio, catena chiusa, meccanismo, quattro barre, parte grande, molte feature, pacchetto di varianti, varianti, configuratore, post-processore, modifica post, cpost, parallelo, scallop, finitura 3D, libreria utensili, colori del grezzo, ritaglio, residuo, laser, usd, usdz, assistente, mcp, compatta, unità, portoghese
-from: 236f6da8
+from: c6518c72
 ---
 
 Questo è ciò che è cambiato in PartCraft 0.7, rispetto alla 0.6. Le parti arrivano da più file, e una nuova area di lavoro crea manuali dal proprio progetto.

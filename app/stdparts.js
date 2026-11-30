@@ -28,6 +28,7 @@ import * as S from './sketch.js';
 import { addPolygon, addSlot } from './sketch-tools.js';
 import { applyPartParams } from './params-part.js';
 import { PART_FAMILIES, partSizes, partOptions, makePart, PART_STANDARDS } from './shapes/parts.js';
+import { defaultMate } from './mate-defaults.js';   // ORS4.16
 
 const IN = 25.4;
 const num = (v) => String(Number(Number(v).toFixed(4)));
@@ -137,6 +138,8 @@ export function makeTemplate(id, size = null) {
     }
   }
   part.material = { name: 'Steel', density: 7.85 };
+  const mate = defaultMate(id, row.size);   // ORS4.16: how it snaps in an assembly (mate-rules.js)
+  if (mate) part.mate = mate;
   part.params = { vars: tpl.params.map((name) => ({ name, expr: num(v[name]) })), links };
   part.configs = { rows: all.map((r) => ({ name: r.name, values: r.values })), active: row.name };
   const res = applyPartParams(part);

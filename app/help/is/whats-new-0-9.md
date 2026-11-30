@@ -2,7 +2,7 @@
 title: Hvað er nýtt í 0.9 (eldra)
 summary: PartCraft 0.9 bætir við ávölum milli flata og þykknun í fasthluta, samsetningum með þúsundum hluta, Skjalahvelfingu með útgáfum, Solid FEM styrkviðbót, tíu bogaaðferðum, breskum stálstærðum, prentstigi og viðbótum fyrir kvoðuprentun.
 keywords: hvað er nýtt 0.9, eldri útgáfa, hvað er nýtt, útgáfuskýringar, breytingaskrá, 0.9, ávala milli flata, rúllandi kúla, ávala nokkrar brúnir, þykkva, fast efni úr flötum, STEP-skel, IGES-fasthlutur, skannaðar ávölur, stór samsetning, létt birting, 20000 hlutir, skjöl, hvelfing, útskráning, útgáfa, hvar notað, Rhino-tengill, grasshopper, 3dm, bendlar, verkstæðisgólf, verkröð, solid fem, endanlegt element, von Mises, eigintíðni, bogaaðferðir, 3 punkta bogi, breskir stálsniðar, blá bók, prentstig, kvoða, goo, ctb, bekkur, fletja út, hvað gefur sig fyrst, uppfæra á meðan ég breyti, brotálag, ólínulegt, flotmark, plastísk aflögun, snerting, calculix, hreyfirannsókn, úthreinsun, yfirborð, nurbs, slétta, hull, zebra, verkfræði, rafali, búinn líkami, skissa úr mynd, skölun fyrir prentun, skipting fyrir prentun, rýrnun, hreiðraðar plötur, G-kóði, teikning, mála göt, aðstoðarmaður, mcp, tungumál, tækjastikuraðir
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Þetta er það sem breyttist í PartCraft 0.9, samanborið við 0.8.1. Bogin yfirborð lokast nú í fasthluta, samsetningar með þúsundum hluta haldast nothæfar, Skjalahvelfing geymir útgáfur, og Solid FEM-viðbót athugar spennu í hluta. Hvert atriði segir hvar það er að finna.

@@ -18,6 +18,12 @@ import * as V from './vec.js';
 import { CP1252, SUBST, charAdvance } from './font.js';
 import { t } from './i18n.js';
 import { MAX_REVISIONS, nameFeatures } from './part.js';
+import { sheetsOf, viewIds, viewSheet, addedView, layoutOf, alignOf, parentOf, breaksFor } from './drawing-model.js';   // ORS4.12: the saved model
+import { viewMap, paperSize } from './drawing-map.js';
+import { basisOf, foldSide, recipeOf, breakoutRecipe, turnPoint, geometryViews } from './drawing-views.js';
+import { around, hits, freeSpot, alongSpot, alignShift } from './drawing-layout.js';
+import { sheetDims, noteAt } from './drawing-dims.js';   // ORS4.11: dimensions and center marks; ORS4.15: symbols follow their edges
+import { composeItems } from './drawing-items-draw.js';   // ORS4.13 / ORS4.14
 
 export const VIEWS = {
   front: { dir: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0], get label() { return t('model.drawing.view.front'); } },
@@ -107,7 +113,9 @@ export function projectView(mesh, edgesInfo, view, { hidden = true } = {}) {
     for (let i = gi0; i <= gi1; i++) for (let j = gj0; j <= gj1; j++) grid[j * G + i].push(t);
   }
   const eps = 1e-6 * size;
-  const occluded = (u, v, w) => {
+  let onRim = false;   // the last point lay on the rim of a facet in front of it
+  const covered = (u, v, w) => {
+    onRim = false;
     const i = Math.min(G - 1, Math.max(0, Math.floor((u - u0) / cellW))), j = Math.min(G - 1, Math.max(0, Math.floor((v - v0) / cellH)));
     for (const t of grid[j * G + i]) {
       const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
@@ -118,11 +126,22 @@ export function projectView(mesh, edgesInfo, view, { hidden = true } = {}) {
       const l2 = ((y3 - y1) * (u - x3) + (x1 - x3) * (v - y3)) / den;
       const l3 = 1 - l1 - l2;
       const m = 1e-7;
-      if (l1 < m || l2 < m || l3 < m) continue;
+      if (l1 < -m || l2 < -m || l3 < -m) continue;
       const depth = l1 * Q[a + 2] + l2 * Q[b + 2] + l3 * Q[c + 2];
-      if (depth > w + eps * 10) return true;
+      if (!(depth > w + eps * 10)) continue;
+      if (l1 < m || l2 < m || l3 < m) { onRim = true; continue; }
+      return true;
     }
     return false;
+  };
+  // ORS4.14: an edge seen exactly along the line where two facets of a face meet (the diagonal of a square top, seen
+  // isometrically) was on neither facet and so was drawn as visible. Such a point is hidden when the points just to
+  // both sides of the line are hidden too.
+  const occluded = (u, v, w, du, dv) => {
+    if (covered(u, v, w)) return true;
+    if (!onRim) return false;
+    const k = 2e-5 * size / (Math.hypot(du, dv) || 1);
+    return covered(u - dv * k, v + du * k, w) && covered(u + dv * k, v - du * k, w);
   };
   const visible = [], hid = [];
   const step = size / 150;
@@ -141,7 +160,7 @@ export function projectView(mesh, edgesInfo, view, { hidden = true } = {}) {
       let vis = null;
       if (k < n) {
         const tm = (k + 0.5) / n;
-        vis = !occluded(A[0] + (B[0] - A[0]) * tm, A[1] + (B[1] - A[1]) * tm, A[2] + (B[2] - A[2]) * tm);
+        vis = !occluded(A[0] + (B[0] - A[0]) * tm, A[1] + (B[1] - A[1]) * tm, A[2] + (B[2] - A[2]) * tm, B[0] - A[0], B[1] - A[1]);
       }
       if (k === n || (runVis !== null && vis !== runVis)) {
         const p = at(runStart), q = at(k);
@@ -221,13 +240,151 @@ export const SECTION_TRACE = { front: 'top', top: 'front', right: 'front' };
  * Views of a faceted mesh (the manifold kernel's solid): the same shape of data brep-draw.js makes.
  * With M (the manifold-3d module) and section ({ of, at? }), also the section view (meshSection).
  */
-export function meshViews(mesh, { iso = true, M = null, section = null } = {}) {
+export function meshViews(mesh, { iso = true, M = null, section = null, drawing = null } = {}) {
   const info = meshEdges(mesh);
   const views = {};
   for (const k of ['front', 'top', 'right']) views[k] = projectView(mesh, info, VIEWS[k]);
   if (iso) views.iso = projectView(mesh, info, VIEWS.iso, { hidden: false });
   if (M && section && VIEWS[section.of]) { const s = meshSection(M, mesh, views, section); if (s) views.section = s; }
-  return { views, exact: false };
+  const data = { views, exact: false };
+  if (drawing) meshAddedViews(M, mesh, data, drawing);
+  return data;
+}
+
+const meshBox = (mesh) => {
+  const P = mesh.positions, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], P[i + k]); max[k] = Math.max(max[k], P[i + k]); }
+  return { min, max };
+};
+
+const boxOfSegs = (segs) => {
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  for (const s of segs) { u0 = Math.min(u0, s[0], s[2]); u1 = Math.max(u1, s[0], s[2]); v0 = Math.min(v0, s[1], s[3]); v1 = Math.max(v1, s[1], s[3]); }
+  return u0 === Infinity ? { u0: 0, v0: 0, u1: 1, v1: 1 } : { u0, v0, u1, v1 };
+};
+
+const manifoldOf = (M, mesh) => {
+  // ORS4.14: an assembly's mesh is its parts side by side (mesh.pieces): each is made a solid on its own, then put together
+  // without a Boolean, so parts that touch or overlap do not spoil a cut
+  if (mesh.pieces) {
+    const made = mesh.pieces.map((p) => manifoldOf(M, p));
+    try { return M.Manifold.compose(made); } finally { for (const m of made) m.delete(); }
+  }
+  const gl = new M.Mesh({ numProp: 3, vertProperties: Float32Array.from(mesh.positions), triVerts: Uint32Array.from(mesh.indices) });
+  gl.merge();
+  return new M.Manifold(gl);
+};
+const meshOfManifold = (m) => {
+  const g = m.getMesh();
+  const np = g.numProp, nv = g.vertProperties.length / np;
+  const pos = new Float64Array(nv * 3);
+  for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = g.vertProperties[i * np + k];
+  return { positions: pos, indices: Uint32Array.from(g.triVerts) };
+};
+
+/**
+ * The outline of the facets lying in the plane dir·p = at and facing the viewer: the edges only one of them uses, each
+ * running as its facet runs it (counter-clockwise round the cut seen from the viewer, holes clockwise). View segments.
+ */
+function cutOutline(cutMesh, view, at, tol) {
+  const pos = cutMesh.positions, I = cutMesh.indices, nt = I.length / 3;
+  const use = new Map(), runs = new Map();   // undirected key → count, and the edge as its facet runs it
+  const pt = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+  for (let t = 0; t < nt; t++) {
+    const a = pt(I[t * 3]), b = pt(I[t * 3 + 1]), c = pt(I[t * 3 + 2]);
+    if ([a, b, c].some((q) => Math.abs(V.dot(q, view.dir) - at) > tol)) continue;
+    const n = V.cross(V.sub(b, a), V.sub(c, a));
+    if (V.dot(n, view.dir) <= 0) continue;
+    for (const [p, q] of [[I[t * 3], I[t * 3 + 1]], [I[t * 3 + 1], I[t * 3 + 2]], [I[t * 3 + 2], I[t * 3]]]) {
+      const key = p < q ? p + ',' + q : q + ',' + p;
+      use.set(key, (use.get(key) || 0) + 1);
+      runs.set(key, [p, q]);
+    }
+  }
+  const cut = [];
+  for (const [key, n] of use) {
+    if (n !== 1) continue;
+    const [p, q] = runs.get(key);
+    const a = pt(p), b = pt(q);
+    cut.push([V.dot(a, view.right), V.dot(a, view.up), V.dot(b, view.right), V.dot(b, view.up)]);
+  }
+  return cut;
+}
+
+/**
+ * ORS4.12: the added views of a drawing (drawing.views) and its broken-out sections from the mesh, into data.views[id] and
+ * data.breakouts[id]; what could not be made is named in data.missing. Each follows its recipe (drawing-views.js), the same
+ * one the exact kernel follows. Standard and auxiliary views need no solid operation; cuts need the manifold module M.
+ */
+export function meshAddedViews(M, mesh, data, drawing) {
+  const bbox = meshBox(mesh);
+  const size = Math.max(1e-6, V.len(V.sub(bbox.max, bbox.min)));
+  const info = meshEdges(mesh);
+  data.breakouts = {};
+  data.missing = [];
+  for (const q of geometryViews(drawing)) {
+    const rc = recipeOf(drawing, q, bbox);
+    if (!rc) { data.missing.push(q.id); continue; }
+    if (!rc.pieces) {
+      const v = projectView(mesh, info, rc.basis, { hidden: rc.hidden });
+      data.views[q.id] = { ...v, basis: rc.basis };
+      continue;
+    }
+    if (!M) { data.missing.push(q.id); continue; }
+    const live = [];
+    const keep = (m) => { live.push(m); return m; };
+    try {
+      const whole = keep(manifoldOf(M, mesh));
+      let rest = null;
+      for (const piece of rc.pieces) {
+        let m = whole;
+        for (const h of piece.keep) m = keep(m.trimByPlane(V.mul(h.n, -1), -h.d));
+        if (piece.turn && !m.isEmpty()) m = keep(m.warp((p) => { const r = turnPoint([p[0], p[1], p[2]], piece.turn); p[0] = r[0]; p[1] = r[1]; p[2] = r[2]; }));
+        rest = rest ? keep(rest.add(m)) : m;
+      }
+      if (rest.isEmpty()) { data.missing.push(q.id); continue; }
+      const cutMesh = meshOfManifold(rest);
+      const v = projectView(cutMesh, meshEdges(cutMesh), rc.basis, { hidden: false });
+      const cut = cutOutline(cutMesh, rc.basis, rc.cutAt, 1e-5 * size);
+      data.views[q.id] = { visible: v.visible, hidden: [], cut, box: boxOfSegs(v.visible.concat(cut)), basis: rc.basis, trace: rc.trace || lookTrace(q.look, rc, bbox, data.views), at: rc.cutAt };
+    } catch { data.missing.push(q.id); } finally {
+      for (const m of live) { try { m.delete(); } catch { /* gone */ } }
+    }
+  }
+  for (const b of drawing.breakouts || []) {
+    const rc = breakoutRecipe(drawing, b, bbox);
+    if (!rc || !M || rc.depth >= rc.top) { data.missing.push(b.id); continue; }
+    const live = [];
+    const keep = (m) => { live.push(m); return m; };
+    try {
+      const whole = keep(manifoldOf(M, mesh));
+      const { right, up, dir } = rc.basis;
+      const o = V.add(V.add(V.mul(right, rc.at[0]), V.mul(up, rc.at[1])), V.mul(dir, rc.depth));
+      const bar = keep(M.Manifold.cylinder(rc.top - rc.depth, rc.r, rc.r, BREAKOUT_SIDES));
+      const prism = keep(bar.warp((p) => { const x = p[0], y = p[1], z = p[2]; for (let k = 0; k < 3; k++) p[k] = o[k] + right[k] * x + up[k] * y + dir[k] * z; }));
+      const rest = keep(whole.subtract(prism));
+      if (rest.isEmpty()) { data.missing.push(b.id); continue; }
+      const cutMesh = meshOfManifold(rest);
+      const v = projectView(cutMesh, meshEdges(cutMesh), rc.basis, { hidden: false });
+      data.breakouts[b.id] = { of: b.of, depth: rc.depth, visible: clipToCircle(v.visible, b.at, b.r * BREAKOUT_INSIDE), cut: cutOutline(cutMesh, rc.basis, rc.depth, 1e-5 * size) };
+    } catch { data.missing.push(b.id); } finally {
+      for (const m of live) { try { m.delete(); } catch { /* gone */ } }
+    }
+  }
+  return data;
+}
+export const BREAKOUT_SIDES = 96;
+export const BREAKOUT_INSIDE = 0.998;   // inside the pocket's own rim (its 96 flats come within 0.99946 of r)
+
+/** For a section made by looking along a base view (a copy of Section A-A): where its plane shows edge-on in the neighbour. */
+export function lookTrace(look, rc, bbox, views) {
+  if (!look) return null;
+  const view = VIEWS[look], traceView = SECTION_TRACE[look], tv = VIEWS[traceView];
+  const centre = V.mul(V.add(bbox.min, bbox.max), 0.5);
+  const o = V.add(V.sub(centre, V.mul(view.dir, V.dot(centre, view.dir))), V.mul(view.dir, rc.cutAt));
+  const along = V.norm(V.cross(view.dir, tv.dir));
+  return { view: traceView, p: [V.dot(o, tv.right), V.dot(o, tv.up)], d: [V.dot(along, tv.right), V.dot(along, tv.up)],
+    sight: [V.dot(V.mul(view.dir, -1), tv.right), V.dot(V.mul(view.dir, -1), tv.up)], box: views[traceView].box };
 }
 
 /**
@@ -260,29 +417,8 @@ export function meshSection(M, mesh, views, sec) {
     for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = g.vertProperties[i * np + k];
     const cutMesh = { positions: pos, indices: Uint32Array.from(g.triVerts) };
     const v = projectView(cutMesh, meshEdges(cutMesh), view, { hidden: false });
-    // facets in the plane facing the viewer: the edges only one of them uses are the cut's outline
-    const tol = 1e-6 * size, I = cutMesh.indices, nt = I.length / 3;
-    const use = new Map(), runs = new Map();   // undirected key → count, and the edge as its facet runs it
-    const pt = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
-    for (let t = 0; t < nt; t++) {
-      const a = pt(I[t * 3]), b = pt(I[t * 3 + 1]), c = pt(I[t * 3 + 2]);
-      if ([a, b, c].some((q) => Math.abs(V.dot(q, view.dir) - at) > tol)) continue;
-      const n = V.cross(V.sub(b, a), V.sub(c, a));
-      if (V.dot(n, view.dir) <= 0) continue;
-      for (const [p, q] of [[I[t * 3], I[t * 3 + 1]], [I[t * 3 + 1], I[t * 3 + 2]], [I[t * 3 + 2], I[t * 3]]]) {
-        const key = p < q ? p + ',' + q : q + ',' + p;
-        use.set(key, (use.get(key) || 0) + 1);
-        runs.set(key, [p, q]);
-      }
-    }
-    // outline segments keep their facet's direction: counter-clockwise round the cut seen from the viewer (holes clockwise)
-    const cut = [];
-    for (const [key, n] of use) {
-      if (n !== 1) continue;
-      const [p, q] = runs.get(key);
-      const a = pt(p), b = pt(q);
-      cut.push([V.dot(a, view.right), V.dot(a, view.up), V.dot(b, view.right), V.dot(b, view.up)]);
-    }
+    const tol = 1e-6 * size;
+    const cut = cutOutline(cutMesh, view, at, tol);
     let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
     for (const s of v.visible.concat(cut)) { u0 = Math.min(u0, s[0], s[2]); u1 = Math.max(u1, s[0], s[2]); v0 = Math.min(v0, s[1], s[3]); v1 = Math.max(v1, s[1], s[3]); }
     // the cutting plane's trace in the view that sees it edge-on (the same arithmetic as brep-draw.js)
@@ -418,143 +554,432 @@ export function holeTableRows(holes, view, box) {
   return { rows, skipped };
 }
 
-/** The scale composeSheet gives the three main views on a paper (the same rule it uses). */
-export function sheetScale(views, key, revH = 0) {
-  const [W, H] = PAPERS[key], gap = 18, tbH = 40;
-  const bw = (v) => v.box.u1 - v.box.u0, bh = (v) => v.box.v1 - v.box.v0;
+/** A paper's [width, height] in mm: landscape, or upright. */
+export const paperOf = (key, portrait = false) => { const [w, h] = PAPERS[key] || PAPERS.a3; return portrait ? [h, w] : [w, h]; };
+
+/** The scale composeSheet gives the three main views on a paper (the same rule it uses). opts: { portrait, breaks(id) }. */
+export function sheetScale(views, key, revH = 0, { portrait = false, breaks = null } = {}) {
+  const [W, H] = paperOf(key, portrait), gap = 18, tbH = 40;
   const areaW = W - 2 * margin0 - 2 * gap, areaH = H - 2 * margin0 - tbH - 2 * gap - revH;
-  const needW = bw(views.front) + bw(views.right), needH = bh(views.front) + bh(views.top);
-  return SCALES.find((s) => needW * s <= areaW * 0.82 && needH * s <= areaH * 0.82) || SCALES[SCALES.length - 1];
+  const size = (k, s) => paperSize(views[k].box, s, breaks ? breaks(k) : []);
+  return SCALES.find((s) => size('front', s)[0] + size('right', s)[0] <= areaW * 0.82 && size('front', s)[1] + size('top', s)[1] <= areaH * 0.82) || SCALES[SCALES.length - 1];
 }
 export const AUTO_PAPERS = ['a4', 'a3', 'a2', 'a1', 'a0'];
 /** 0.8 EG.56: the paper an automatic sheet takes — the largest standard scale up to 1:1 that A0 allows, on the smallest sheet giving it. */
-export function autoPaper(views, revH = 0) {
-  const target = Math.min(1, sheetScale(views, 'a0', revH));
-  return AUTO_PAPERS.find((k) => sheetScale(views, k, revH) >= target - 1e-12) || 'a0';
+export function autoPaper(views, revH = 0, opts = {}) {
+  const target = Math.min(1, sheetScale(views, 'a0', revH, opts));
+  return AUTO_PAPERS.find((k) => sheetScale(views, k, revH, opts) >= target - 1e-12) || 'a0';
 }
 
-export function composeSheet(data, { name = t('model.drawing.default_name'), date = new Date(), paper = null, drawing = {}, annotate = null, material = '', holes = null } = {}) {
+/** The words under an added view. */
+function addedLabel(v, entry) {
+  if (v.type === 'standard') return t('draw.std.' + v.std);
+  if (v.type === 'section') return t('draw.label.section', { l: v.letter });
+  if (v.type === 'detail') return t('draw.label.detail', { l: v.letter });
+  if (v.type === 'aux') return t('draw.label.aux', { l: v.letter });
+  return t('draw.label.flat', { w: fmtLen(entry.box.u1 - entry.box.u0), h: fmtLen(entry.box.v1 - entry.box.v0) });
+}
+
+/** A flat pattern (sheet-flat.js sheetFlat: segs of lines, arcs, circles, polylines) as straight segments. */
+export function flatSegments(fl) {
+  const out = [];
+  const poly = (pts) => { for (let i = 0; i + 1 < pts.length; i++) out.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]); };
+  for (const g of fl.segs || []) {
+    if (g.type === 'line') out.push([g.a[0], g.a[1], g.b[0], g.b[1]]);
+    else if (g.type === 'poly') poly(g.pts);
+    else {
+      const a0 = g.type === 'circle' ? 0 : g.a0, sw = g.type === 'circle' ? 360 : ((g.a1 - g.a0) % 360 + 360) % 360 || 360;
+      const n = Math.max(2, Math.ceil(sw / 3));
+      poly(Array.from({ length: n + 1 }, (_, k) => { const a = (a0 + sw * k / n) * Math.PI / 180; return [g.c[0] + g.r * Math.cos(a), g.c[1] + g.r * Math.sin(a)]; }));
+    }
+  }
+  return out;
+}
+
+/** Clip 2D segments to what lies outside a circle. */
+export function clipOutsideCircle(segs, c, r) {
+  const out = [];
+  for (const s of segs) {
+    const ax = s[0] - c[0], ay = s[1] - c[1], dx = s[2] - s[0], dy = s[3] - s[1];
+    const A = dx * dx + dy * dy, B = 2 * (ax * dx + ay * dy), C = ax * ax + ay * ay - r * r;
+    if (A < 1e-24) continue;
+    const disc = B * B - 4 * A * C;
+    if (disc <= 0) { out.push(s); continue; }
+    const sq = Math.sqrt(disc), t0 = (-B - sq) / (2 * A), t1 = (-B + sq) / (2 * A);
+    const keep = (p, q) => { if (q - p > 1e-9) out.push([s[0] + dx * p, s[1] + dy * p, s[0] + dx * q, s[1] + dy * q]); };
+    if (t1 <= 0 || t0 >= 1) { out.push(s); continue; }
+    keep(0, Math.max(0, t0)); keep(Math.min(1, t1), 1);
+  }
+  return out;
+}
+
+/** The free-hand boundary of a broken-out section: a circle with a small ripple, as paper segments. */
+const rippleSegs = (cx, cy, r, n = 144) => {
+  const p = (i) => { const a = 2 * Math.PI * i / n, k = r + 0.45 * Math.sin(9 * a) + 0.2 * Math.sin(23 * a); return [cx + k * Math.cos(a), cy + k * Math.sin(a)]; };
+  return Array.from({ length: n }, (_, i) => [...p(i), ...p(i + 1)]);
+};
+
+/** Every sheet of a drawing, in order (composeSheet once per sheet). */
+export function composeSheets(data, opts = {}) {
+  return sheetsOf(opts.drawing || {}).map((s) => composeSheet(data, { ...opts, sheetId: s.id }));
+}
+
+export function composeSheet(data, { name = t('model.drawing.default_name'), date = new Date(), paper = null, drawing = {}, annotate = null, material = '', holes = null, sheetId = 's1', model = null, asm = null } = {}) {   // model: drawing-dims.js dimModel (ORS4.11); asm: asm-sheet.js (ORS4.14)
   const revs = (drawing.revisions || []).slice(-MAX_REVISIONS), revH = revs.length ? 7 + 5 * revs.length : 0;
   const views = data.views;
   const bw = (v) => v.box.u1 - v.box.u0, bh = (v) => v.box.v1 - v.box.v0;
+  const sheets = sheetsOf(drawing);
+  const sheetDef = sheets.find((q) => q.id === sheetId) || sheets[0], isFirst = sheetDef.id === 's1';
+  const first = drawing.projection === 'first';
+  const frontBreaks = (k) => breaksFor(drawing, k);
+  // sheet 1's paper and scale; the other sheets start from the same scale
   // 0.8 EG.56 (part_PART_3): an automatic sheet — the largest standard scale up to 1:1, on the smallest ISO sheet that holds the views at it
-  const sheetKey = drawing.sheet === 'auto' ? autoPaper(views, revH) : PAPERS[drawing.sheet] ? drawing.sheet : PAPERS[paper] ? paper : 'a3';
-  const [W, H] = PAPERS[sheetKey];
+  const keyFor = (def) => (def.size === 'auto' ? autoPaper(views, revH, { portrait: def.portrait, breaks: frontBreaks })
+    : def.id === 's1' ? (PAPERS[drawing.sheet] ? drawing.sheet : PAPERS[paper] ? paper : 'a3') : PAPERS[def.size] ? def.size : 'a3');
+  const key1 = keyFor(sheets[0]);
+  const scale1 = sheets[0].scale || sheetScale(views, key1, revH, { portrait: sheets[0].portrait, breaks: frontBreaks });
+  const sheetKey = isFirst ? key1 : keyFor(sheetDef);
+  const [W, H] = paperOf(sheetKey, sheetDef.portrait);
+  const scale = isFirst ? scale1 : sheetDef.scale || scale1;
   const revW = Math.min(150, W - 2 * margin0 - 40);
-  const margin = margin0, gap = 18, tbH = 40, tbW = 180;
-  const areaW = W - 2 * margin - 2 * gap, areaH = H - 2 * margin - tbH - 2 * gap - revH;
-  const needW = bw(views.front) + bw(views.right), needH = bh(views.front) + bh(views.top);
-  const scale = SCALES.find((s) => needW * s <= areaW * 0.82 && needH * s <= areaH * 0.82) || SCALES[SCALES.length - 1];
+  const margin = margin0, gap = 18, tbH = 40, tbW = Math.min(180, W - 2 * margin0);
   const strokes = { visible: { width: 0.5, dash: null, segs: [] }, hidden: { width: 0.25, dash: [2, 1], segs: [] }, thin: { width: 0.18, dash: null, segs: [] }, chain: { width: 0.18, dash: [8, 1.5, 1.5, 1.5], segs: [] }, border: { width: 0.7, dash: null, segs: [] } };
   const extra = [];
   const fills = [], texts = [], omitted = [];
   const x0 = margin + gap, y0 = margin + tbH + gap + 6;
-  const place = {};
-  const at = (k, x, y, s) => { place[k] = { x, y, s, box: views[k].box }; };
-  at('front', x0 + 12, y0 + 8, scale);
-  at('top', place.front.x, place.front.y + bh(views.front) * scale + gap, scale);
-  at('right', place.front.x + bw(views.front) * scale + gap, place.front.y, scale);
-  // the free areas: above the right view (right of the top view), and right of the right view above the title block
-  const slots = [];
-  {
-    const left = Math.max(place.right.x, place.top.x + bw(views.top) * scale + gap);
-    const bottom = place.right.y + bh(views.right) * scale + gap + 8;
-    slots.push({ x: left, y: bottom, w: W - margin - gap - left, h: H - margin - gap - revH - bottom });
-    const l2 = place.right.x + bw(views.right) * scale + gap;
-    slots.push({ x: l2, y: margin + tbH + gap + 8, w: W - margin - gap - l2, h: bottom - gap - 8 - (margin + tbH + gap + 8) });
+
+  // ------------------------------------------------ what is on this sheet
+  const onSheet = (id) => viewSheet(drawing, id) === sheetDef.id;
+  const entryOf = (id) => {
+    const lay = layoutOf(drawing, id), v = addedView(drawing, id);
+    const own = (s) => lay.scale || s;
+    const e = (kind, src, box, s, more = {}) => ({ id, kind, src, box, s: own(s), breaks: breaksFor(drawing, id), basis: kind === 'flat' ? null : src?.basis || basisOf(drawing, id), def: v, lay, ...more });
+    const det = (dd) => {
+      const src = dd.of === 'section' ? (drawing.section ? views.section : null) : dd.of && views[dd.of] ? views[dd.of] : null;
+      const flat = addedView(drawing, dd.of)?.type === 'flat';
+      return src && !flat ? e('detail', src, { u0: dd.at[0] - dd.r, v0: dd.at[1] - dd.r, u1: dd.at[0] + dd.r, v1: dd.at[1] + dd.r }, scale * dd.scale, { detail: dd, breaks: [], basis: basisOf(drawing, dd.of) }) : null;
+    };
+    if (id === 'section') return drawing.section && views.section ? e('section', views.section, views.section.box, scale, { letter: 'A' }) : null;
+    if (id === 'detail') return drawing.detail ? det(drawing.detail) : null;
+    if (!v) return views[id] ? e(id === 'iso' ? 'iso' : 'main', views[id], views[id].box, scale) : null;
+    if (v.type === 'detail') return det(v);
+    if (v.type === 'flat') {
+      const fl = data.flat;
+      return fl?.box ? e('flat', fl, { u0: fl.box.x0, v0: fl.box.y0, u1: fl.box.x1, v1: fl.box.y1 }, scale) : null;
+    }
+    return views[id] ? e(v.type, views[id], views[id].box, scale, { letter: v.letter }) : null;
+  };
+  const wantedIds = viewIds(drawing).filter(onSheet);
+  const entries = new Map();
+  for (const id of wantedIds) {
+    const en = entryOf(id);
+    // sheet 1's section and detail are listed only when they could be made (as before); an added view that could not is said
+    if (en) entries.set(id, en); else if (addedView(drawing, id)) omitted.push(id);
   }
-  // extra views wanted, most important first
-  const wanted = [];
-  const sec = views.section && drawing.section ? views.section : null;
-  const det = drawing.detail && (views[drawing.detail.of] || (drawing.detail.of === 'section' && sec)) ? drawing.detail : null;
-  if (sec) wanted.push({ key: 'section', w: bw(sec), h: bh(sec), max: scale });
-  if (det) wanted.push({ key: 'detail', w: 2 * det.r, h: 2 * det.r, max: scale * det.scale, fixed: scale * det.scale });
-  // the hole table (0.4 P23): a fixed-size table, before the isometric view
-  const HT = drawing.holeTable && VIEWS[drawing.holeTable.view] && drawing.holeTable.view !== 'iso' && holes ? holeTableRows(holes, drawing.holeTable.view, views[drawing.holeTable.view].box) : null;
+  for (const b of drawing.breakouts || []) if (onSheet(b.of) && data.missing?.includes(b.id)) omitted.push(b.id);
+
+  const place = {}, maps = {};
+  const put0 = (id, x, y, s = entries.get(id)?.s) => {
+    const en = entries.get(id);
+    const m = viewMap({ id, kind: en.kind, sheet: sheetDef.id, parent: parentOf(drawing, id), x, y, s, box: en.box, basis: en.basis, breaks: en.breaks,
+      unfold: !!(en.def?.line && en.def.line.length === 3) });
+    en.s = s; maps[id] = m; place[id] = { x, y, s, box: en.box };
+  };
+  const sizeAt = (en, s = en.s) => paperSize(en.box, s, en.breaks);
+
+  // ------------------------------------------------ sheet 1's automatic layout (front, top, right; extra views in the free areas)
+  const HT = drawing.holeTable && VIEWS[drawing.holeTable.view] && drawing.holeTable.view !== 'iso' && holes && onSheet(drawing.holeTable.view) && views[drawing.holeTable.view] ? holeTableRows(holes, drawing.holeTable.view, views[drawing.holeTable.view].box) : null;
   const HTC = [12, 22, 22, 0], HTR = 5;
+  let htBox = null;
   if (HT) {
     HTC[3] = Math.min(90, Math.max(30, ...HT.rows.map((r) => textWidth(r.size, 2.5) + 4), textWidth(t('drawing.holes.size'), 2.5) + 4));
-    wanted.push({ key: 'holes', w: HTC.reduce((a, b) => a + b, 0), h: HTR * (HT.rows.length + 1) + 7, max: 1, fixed: 1 });
+    htBox = { w: HTC.reduce((a, b) => a + b, 0), h: HTR * (HT.rows.length + 1) + 7 };
   }
-  if (views.iso) wanted.push({ key: 'iso', w: bw(views.iso), h: bh(views.iso), max: scale });
-  const used = slots.map(() => 0);
-  for (const it of wanted) {
-    let ok = false;
-    for (let i = 0; i < slots.length && !ok; i++) {
-      const sl = slots[i];
-      const free = { x: sl.x + used[i], w: sl.w - used[i], h: sl.h };
-      if (free.w < 20 || free.h < 20) continue;
-      const s = it.fixed ? (it.w * it.fixed <= free.w && it.h * it.fixed + 10 <= free.h ? it.fixed : null)
-        : SCALES.find((q) => q <= it.max && it.w * q <= free.w && it.h * q + 10 <= free.h) || null;
-      if (!s) continue;
-      const wv = it.w * s, hv = it.h * s;
-      const px = free.x + (wanted.length > 1 && slots[i].w > 2 * wv ? 0 : (free.w - wv) / 2), py = sl.y + (free.h - hv) / 2;
-      if (it.key === 'detail') place.detail = { x: px, y: py, s, box: { u0: det.at[0] - det.r, v0: det.at[1] - det.r, u1: det.at[0] + det.r, v1: det.at[1] + det.r } };
-      else if (it.key === 'holes') place.holes = { x: px, y: py, s: 1, box: { u0: 0, v0: 0, u1: it.w, v1: it.h } };
-      else at(it.key, px, py, s);
-      used[i] += wv + gap;
-      ok = true;
+  if (isFirst) {
+    // where the three main views go, from all three, whether or not each is still shown here
+    const main = {};
+    for (const k of ['front', 'top', 'right']) { const br = breaksFor(drawing, k), s = layoutOf(drawing, k).scale || scale; const [w, h] = paperSize(views[k].box, scale, br); main[k] = { w, h, s }; }
+    const pos = {};
+    if (!first) {
+      pos.front = [x0 + 12, y0 + 8];
+      pos.top = [pos.front[0], pos.front[1] + main.front.h + gap];
+      pos.right = [pos.front[0] + main.front.w + gap, pos.front[1]];
+    } else {
+      pos.top = [x0 + 12 + main.right.w + gap, y0 + 8];
+      pos.front = [pos.top[0], pos.top[1] + main.top.h + gap + 4];
+      pos.right = [x0 + 12, pos.front[1]];
     }
-    if (!ok) omitted.push(it.key);
+    for (const k of ['front', 'top', 'right']) if (entries.has(k) && !entries.get(k).lay.at) put0(k, pos[k][0], pos[k][1]);
+    // the free areas: above the right view (right of the top view), and right of the right view above the title block
+    const slots = [];
+    if (!first) {
+      const left = Math.max(pos.right[0], pos.top[0] + main.top.w + gap);
+      const bottom = pos.right[1] + main.right.h + gap + 8;
+      slots.push({ x: left, y: bottom, w: W - margin - gap - left, h: H - margin - gap - revH - bottom });
+      const l2 = pos.right[0] + main.right.w + gap;
+      slots.push({ x: l2, y: margin + tbH + gap + 8, w: W - margin - gap - l2, h: bottom - gap - 8 - (margin + tbH + gap + 8) });
+    } else {
+      const left = Math.max(pos.front[0] + main.front.w, pos.top[0] + main.top.w) + gap;
+      slots.push({ x: left, y: pos.front[1], w: W - margin - gap - left, h: H - margin - gap - revH - pos.front[1] });
+      slots.push({ x: left, y: margin + tbH + gap + 8, w: W - margin - gap - left, h: pos.front[1] - gap - 8 - (margin + tbH + gap + 8) });
+    }
+    if (sheetDef.portrait) {
+      const bottom = Math.max(pos.front[1] + main.front.h, pos.top[1] + main.top.h) + gap + 8;
+      slots.push({ x: x0, y: bottom, w: W - margin - gap - x0, h: H - margin - gap - revH - bottom });
+    }
+    // extra views wanted, most important first
+    const wanted = [];
+    const auto = (k) => entries.has(k) && !entries.get(k).lay.at;
+    const sec = drawing.section && views.section ? views.section : null;
+    if (auto('section')) wanted.push({ key: 'section', w: bw(sec), h: bh(sec), max: entries.get('section').s, breaks: entries.get('section').breaks, box: sec.box, fixed: entries.get('section').lay.scale || null });
+    if (auto('detail')) wanted.push({ key: 'detail', w: 2 * drawing.detail.r, h: 2 * drawing.detail.r, max: entries.get('detail').s, fixed: entries.get('detail').s });
+    // the hole table (0.4 P23): a fixed-size table, before the isometric view
+    if (HT) wanted.push({ key: 'holes', w: htBox.w, h: htBox.h, max: 1, fixed: 1 });
+    if (auto('iso')) wanted.push({ key: 'iso', w: bw(views.iso), h: bh(views.iso), max: entries.get('iso').s, fixed: entries.get('iso').lay.scale || null });
+    const used = slots.map(() => 0);
+    for (const it of wanted) {
+      let ok = false;
+      const sizes = (q) => (it.breaks?.length ? paperSize(it.box, q, it.breaks) : [it.w * q, it.h * q]);
+      const fits = (q, free) => sizes(q)[0] <= free.w && sizes(q)[1] + 10 <= free.h;
+      for (let i = 0; i < slots.length && !ok; i++) {
+        const sl = slots[i];
+        const free = { x: sl.x + used[i], w: sl.w - used[i], h: sl.h };
+        if (free.w < 20 || free.h < 20) continue;
+        const s = it.fixed ? (fits(it.fixed, free) ? it.fixed : null) : SCALES.find((q) => q <= it.max && fits(q, free)) || null;
+        if (!s) continue;
+        const [wv, hv] = sizes(s);
+        const px = free.x + (wanted.length > 1 && slots[i].w > 2 * wv ? 0 : (free.w - wv) / 2), py = sl.y + (free.h - hv) / 2;
+        // a third (upright sheet) area lies over the first: keep clear of what is already there
+        if (i === 2 && Object.keys(maps).some((k) => hits(around(px, py, wv, hv), around(maps[k].x, maps[k].y, maps[k].w, maps[k].h)))) continue;
+        if (it.key === 'holes') place.holes = { x: px, y: py, s: 1, box: { u0: 0, v0: 0, u1: it.w, v1: it.h } };
+        else put0(it.key, px, py, s);
+        used[i] += wv + gap;
+        ok = true;
+      }
+      if (!ok) omitted.push(it.key);
+    }
   }
-  const toSheet = (k, u, v) => { const p = place[k]; return [p.x + (u - p.box.u0) * p.s, p.y + (v - p.box.v0) * p.s]; };
-  const put = (k, layer, segs) => {
-    for (const g of segs) { const a = toSheet(k, g[0], g[1]), b = toSheet(k, g[2], g[3]); strokes[layer].segs.push([a[0], a[1], b[0], b[1]]); }
+
+  // ------------------------------------------------ views the person placed, then lined up with what they belong to
+  for (const [id, en] of entries) {
+    if (!en.lay.at) continue;
+    const [w, h] = sizeAt(en);
+    put0(id, en.lay.at[0] - w / 2, en.lay.at[1] - h / 2);
+  }
+  const paperSide = (id) => { const n = foldSide(drawing, id); if (!n) return null; const l = Math.hypot(n[0], n[1]) || 1, k = (first ? -1 : 1) / l; return [n[0] * k, n[1] * k]; };
+  const linedTo = (id) => {
+    const al = alignOf(drawing, id);
+    if (!al || !maps[al.to]) return null;
+    if (al.axis === 'fold' && (!paperSide(id) || Math.abs(maps[al.to].s - entries.get(id).s) > 1e-12)) return null;
+    return al;
   };
-  for (const k of ['front', 'top', 'right', 'iso']) {
-    if (!place[k]) continue;
-    put(k, 'visible', views[k].visible);
-    if (k !== 'iso') put(k, 'hidden', views[k].hidden || []);
-    texts.push({ x: place[k].x + bw(views[k]) * place[k].s / 2, y: place[k].y - (k === 'front' ? 24 : 9), size: 3.5, text: place[k].s !== scale ? t('model.drawing.view_scaled', { view: VIEWS[k].label, scale: scaleLabel(place[k].s) }) : VIEWS[k].label, anchor: 'middle' });
+  const arranged = !!(drawing.layout || drawing.breaks);
+  const done = new Set();
+  const lineUp = (id) => {
+    if (done.has(id) || !maps[id]) return;
+    done.add(id);
+    const al = linedTo(id);
+    if (!al) return;
+    lineUp(al.to);
+    const [dx, dy] = alignShift(maps[id], maps[al.to], al.axis, al.axis === 'fold' ? paperSide(id) : null);
+    if (Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9) put0(id, maps[id].x + dx, maps[id].y + dy);
+  };
+  // an old drawing's three views are in line already and are left exactly where the automatic layout put them
+  if (arranged) for (const id of Object.keys(maps)) lineUp(id);
+
+  // ------------------------------------------------ views with no place yet: projected from their parent, else in free space
+  const area = [margin + 8, margin + 4, W - margin - 8, H - margin - 6];
+  const taken = [[W - margin - tbW - 2, margin, W - margin, margin + tbH + (drawing.title?.tolerance || drawing.title?.finish || drawing.title?.projectLine ? 11 : 6)]];
+  if (revs.length) taken.push([W - margin - revW - 2, H - margin - revH - 2, W - margin, H - margin]);
+  const takeView = (id) => {
+    const m = maps[id], cutLines = (drawing.views || []).some((v) => v.type === 'section' && v.of === id);
+    const pad = id === 'front' ? { l: 14, r: 7, b: 28, t: first ? 10 : 6 } : id === 'top' ? { l: 14, r: 7, b: 13, t: 6 } : cutLines ? { l: 14, r: 14, b: 14, t: 14 } : { l: 7, r: 7, b: 12, t: 6 };
+    taken.push(around(m.x, m.y, m.w, m.h, pad));
+  };
+  for (const id of Object.keys(maps)) takeView(id);
+  if (place.holes) taken.push([place.holes.x - 2, place.holes.y - 2, place.holes.x + htBox.w + 2, place.holes.y + htBox.h + 4]);
+  const frontOnly = isFirst;
+  for (const [id, en] of entries) {
+    if (maps[id]) continue;
+    if (frontOnly && ['section', 'detail', 'iso'].includes(id) && !en.lay.at) continue;   // sheet 1's own extras: the free areas above, or "no room"
+    const al = alignOf(drawing, id), parent = al?.to && maps[al.to] ? maps[al.to] : parentOf(drawing, id) ? maps[parentOf(drawing, id)] : null;
+    const near = parent ? [parent.x + parent.w / 2, parent.y + parent.h / 2] : null;
+    const tries = en.lay.scale || en.kind === 'detail' ? [en.s] : [en.s, ...SCALES.filter((q) => q < en.s - 1e-12)];
+    let ok = false;
+    for (const s of tries) {
+      const [w, h] = sizeAt(en, s);
+      let spot = null;
+      const a = al?.axis === 'fold' && parent && Math.abs(parent.s - s) < 1e-12 ? paperSide(id) : null;
+      if (a) {
+        const m = viewMap({ x: 0, y: 0, s, box: en.box, basis: en.basis, breaks: en.breaks });
+        spot = alongSpot(area, taken, w, h, m.toSheet(0, 0), parent.toSheet(0, 0), a);
+      }
+      spot ||= freeSpot(area, taken, w, h, near);
+      if (!spot) continue;
+      put0(id, spot.x, spot.y, s); takeView(id); ok = true;
+      break;
+    }
+    if (!ok) omitted.push(id);
   }
-  // section: the cut view, its hatching, and the cutting-plane line on the view that sees the plane edge-on
-  if (sec && place.section) {
-    put('section', 'visible', sec.visible);
-    put('section', 'visible', sec.cut);
-    const hs = hatch(sec.cut, 2.5 / place.section.s);
-    put('section', 'thin', hs);
-    const p = place.section;
-    texts.push({ x: p.x + bw(sec) * p.s / 2, y: p.y - 9, size: 3.5, text: p.s !== scale ? t('model.drawing.view_scaled', { view: t('model.drawing.section'), scale: scaleLabel(p.s) }) : t('model.drawing.section'), anchor: 'middle' });
-    const tr = sec.trace;
-    if (place[tr.view]) {
+  if (HT && !place.holes && !isFirst) {
+    const spot = freeSpot(area, taken, htBox.w, htBox.h, null);
+    if (spot) place.holes = { x: spot.x, y: spot.y, s: 1, box: { u0: 0, v0: 0, u1: htBox.w, v1: htBox.h } }; else omitted.push('holes');
+  }
+
+  // ------------------------------------------------ cutting-plane lines on the views that see them edge-on
+  const cutLine = (ends, sights, letter, mid = null) => {
+    const [a, bb] = ends;
+    const pts = mid ? [a, mid, bb] : [a, bb];
+    for (let i = 0; i + 1 < pts.length; i++) strokes.chain.segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
+    for (const [e, other, sight] of [[a, pts[1], sights[0]], [bb, pts[pts.length - 2], sights[1]]]) {
+      const sl = Math.hypot(sight[0], sight[1]) || 1, sg = [sight[0] / sl, sight[1] / sl];
+      const L = Math.hypot(other[0] - e[0], other[1] - e[1]) || 1, uu = [(other[0] - e[0]) / L, (other[1] - e[1]) / L];
+      const thickEnd = [e[0] + uu[0] * 5, e[1] + uu[1] * 5];
+      extra.push({ width: 0.7, dash: null, segs: [[e[0], e[1], thickEnd[0], thickEnd[1]]] });
+      // arrow square to the line, pointing the way the section is looked at
+      const tail = [e[0] - sg[0] * 7, e[1] - sg[1] * 7];
+      strokes.thin.segs.push([tail[0], tail[1], e[0] - sg[0] * 0.1, e[1] - sg[1] * 0.1]);
+      arrow(fills, [e[0], e[1]], sg);
+      texts.push({ x: tail[0] - sg[0] * 3, y: tail[1] - sg[1] * 3 - 1.2, size: 3.5, text: letter, anchor: 'middle', bold: true });
+    }
+    if (mid) for (const q of [a, bb]) {   // the bend of an aligned section: short thick strokes along both legs
+      const L = Math.hypot(q[0] - mid[0], q[1] - mid[1]) || 1;
+      extra.push({ width: 0.7, dash: null, segs: [[mid[0], mid[1], mid[0] + (q[0] - mid[0]) / L * Math.min(3, L), mid[1] + (q[1] - mid[1]) / L * Math.min(3, L)]] });
+    }
+  };
+  const lengthen = (a, b, by) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [a[0] - (b[0] - a[0]) / L * by, a[1] - (b[1] - a[1]) / L * by]; };
+  /** One section's cutting line on the view tr.view: a trace seen edge-on (a looked-along section), or the line as drawn. */
+  const traced = new Set();
+  const traceLine = (tr, letter) => {
+    const pm = maps[tr.view];
+    if (!pm) return;
+    const once = JSON.stringify([letter, tr.view, tr.pts || [tr.p, tr.d], tr.sight]);   // a section copied to a second place has one line
+    if (traced.has(once)) return;
+    traced.add(once);
+    if (!tr.pts) {
       const b = tr.box, d = tr.d, len = Math.hypot(d[0], d[1]) || 1, u = [d[0] / len, d[1] / len];
       // extend the line across the view's box plus a little
       const ts = [];
       for (const [x, y] of [[b.u0, b.v0], [b.u1, b.v0], [b.u0, b.v1], [b.u1, b.v1]]) ts.push((x - tr.p[0]) * u[0] + (y - tr.p[1]) * u[1]);
-      const ext = 6 / place[tr.view].s;
+      const ext = 6 / pm.s;
       const A = [tr.p[0] + u[0] * (Math.min(...ts) - ext), tr.p[1] + u[1] * (Math.min(...ts) - ext)];
       const B = [tr.p[0] + u[0] * (Math.max(...ts) + ext), tr.p[1] + u[1] * (Math.max(...ts) + ext)];
-      const a = toSheet(tr.view, ...A), bb = toSheet(tr.view, ...B);
-      strokes.chain.segs.push([a[0], a[1], bb[0], bb[1]]);
-      const sl = Math.hypot(tr.sight[0], tr.sight[1]) || 1, sg = [tr.sight[0] / sl, tr.sight[1] / sl];
-      const L = Math.hypot(bb[0] - a[0], bb[1] - a[1]) || 1, uu = [(bb[0] - a[0]) / L, (bb[1] - a[1]) / L];
-      for (const [e, dirIn] of [[a, 1], [bb, -1]]) {
-        const thickEnd = [e[0] + uu[0] * 5 * dirIn, e[1] + uu[1] * 5 * dirIn];
-        extra.push({ width: 0.7, dash: null, segs: [[e[0], e[1], thickEnd[0], thickEnd[1]]] });
-        // arrow square to the line, pointing the way the section is looked at
-        const tail = [e[0] - sg[0] * 7, e[1] - sg[1] * 7];
-        strokes.thin.segs.push([tail[0], tail[1], e[0] - sg[0] * 0.1, e[1] - sg[1] * 0.1]);
-        arrow(fills, [e[0], e[1]], sg);
-        texts.push({ x: tail[0] - sg[0] * 3, y: tail[1] - sg[1] * 3 - 1.2, size: 3.5, text: 'A', anchor: 'middle', bold: true });   // i18n-ignore: section letter
+      cutLine([pm.toSheet(...A), pm.toSheet(...B)], [tr.sight, tr.sight], letter);
+    } else {
+      const pts = tr.pts.map((q) => pm.toSheet(q[0], q[1]));
+      const mid = pts.length === 3 ? pts[1] : null;
+      cutLine([lengthen(pts[0], pts[1], 3), lengthen(pts[pts.length - 1], pts[pts.length - 2], 3)], tr.sight, letter, mid);
+    }
+  };
+  // Section A-A's line goes on its neighbour view: with the section where it is on this sheet, or on its own when the section went to another sheet
+  const traceA = () => { if (drawing.section && views.section && (maps.section || !onSheet('section'))) traceLine(views.section.trace, 'A'); };
+
+  // ------------------------------------------------ drawing the views
+  const toSheet = (k, u, v) => maps[k].toSheet(u, v);
+  const put = (k, layer, segs) => {
+    for (const g of maps[k].split(segs)) { const a = toSheet(k, g[0], g[1]), b = toSheet(k, g[2], g[3]); strokes[layer].segs.push([a[0], a[1], b[0], b[1]]); }
+  };
+  const holesIn = (k) => (drawing.breakouts || []).filter((b) => b.of === k && data.breakouts?.[b.id]);
+  /** A view's visible and hidden lines, with its broken-out sections let in. */
+  const putBody = (k, visible, hidden) => {
+    const outs = holesIn(k);
+    let vis = visible, hid = hidden;
+    for (const b of outs) { vis = clipOutsideCircle(vis, b.at, b.r); hid = clipOutsideCircle(hid, b.at, b.r); }
+    put(k, 'visible', vis);
+    if (hid.length) put(k, 'hidden', hid);
+    for (const b of outs) {
+      const g = data.breakouts[b.id];
+      put(k, 'visible', g.visible);
+      put(k, 'visible', clipToCircle(g.cut, b.at, b.r * BREAKOUT_INSIDE));
+      put(k, 'thin', hatch(g.cut, 2.5 / maps[k].s));
+      const c = toSheet(k, b.at[0], b.at[1]);
+      strokes.thin.segs.push(...rippleSegs(c[0], c[1], b.r * maps[k].s));
+    }
+  };
+  const viewNames = new Map();   // ORS4.11: a view's name steps below dimensions put under it
+  const under = (k, text, extraDrop = 0) => {
+    const m = maps[k];
+    // in first angle the top view sits under the front view, so the front view is named above it
+    const above = first && k === 'front';
+    texts.push({ x: m.x + m.w / 2, y: above ? m.y + m.h + 4 : m.y - (k === 'front' ? 24 : 9) - extraDrop, size: 3.5, text, anchor: 'middle' });
+    if (!above) viewNames.set(k, texts[texts.length - 1]);
+  };
+  const named = (k, label) => (maps[k].s !== scale ? t('model.drawing.view_scaled', { view: label, scale: scaleLabel(maps[k].s) }) : label);
+  const order = ['front', 'top', 'right', 'iso', ...[...entries.keys()].filter((k) => !['front', 'top', 'right', 'iso'].includes(k))];
+  for (const k of order) {
+    const en = entries.get(k);
+    if (!en || !maps[k]) continue;
+    if (en.kind === 'main' || en.kind === 'iso') {
+      if (k === 'iso') put(k, 'visible', views[k].visible); else putBody(k, views[k].visible, views[k].hidden || []);
+      under(k, named(k, VIEWS[k].label));
+    } else if (en.kind === 'standard' || en.kind === 'aux') {
+      putBody(k, en.src.visible, en.src.hidden || []);
+      under(k, named(k, addedLabel(en.def, en)));
+    } else if (en.kind === 'section') {
+      put(k, 'visible', en.src.visible);
+      put(k, 'visible', en.src.cut);
+      put(k, 'thin', hatch(en.src.cut, 2.5 / maps[k].s));
+      under(k, named(k, en.def ? addedLabel(en.def, en) : t('model.drawing.section')));
+      if (k === 'section') traceA();
+    } else if (en.kind === 'flat') {
+      put(k, 'visible', flatSegments(en.src));
+      for (const bd of en.src.bends || []) {
+        // ORS4.3: a bend along a curved edge carries its centre line as an arc (a full circle when its ends meet)
+        put(k, 'chain', bd.arc ? flatSegments({ segs: [Math.abs((((bd.arc.a1 - bd.arc.a0) % 360) + 360) % 360) < 1e-6 ? { type: 'circle', c: bd.arc.c, r: bd.arc.r } : { type: 'arc', ...bd.arc }] }) : [[bd.a[0], bd.a[1], bd.b[0], bd.b[1]]]);
+        const a = toSheet(k, bd.a[0], bd.a[1]), b = toSheet(k, bd.b[0], bd.b[1]);
+        let rot = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        if (rot > 90 + 1e-9) rot -= 180; else if (rot < -90 + 1e-9) rot += 180;
+        const r = rot * Math.PI / 180;
+        texts.push({ x: (a[0] + b[0]) / 2 - Math.sin(r) * 1.2, y: (a[1] + b[1]) / 2 + Math.cos(r) * 1.2, size: 2.5, text: t(bd.up ? 'sheet.flat.note_up' : 'sheet.flat.note_down', { angle: fmtLen(bd.angle), r: fmtLen(bd.r) }).replace('%%d', '°'), anchor: 'middle', rot });
+      }
+      under(k, named(k, addedLabel(en.def, en)));
+    } else if (en.kind === 'detail') {
+      const dd = en.detail, src = en.src, isSec = !!src.cut;
+      const letter = k === 'detail' ? 'B' : en.def.letter;
+      const parent = dd.of;
+      if (maps[parent]) {
+        const c = toSheet(parent, dd.at[0], dd.at[1]), r = dd.r * maps[parent].s;
+        strokes.thin.segs.push(...circleSegs(c[0], c[1], r));
+        texts.push({ x: c[0] + r * 0.75 + 1.5, y: c[1] + r * 0.75 + 1.5, size: 3.5, text: letter, anchor: 'start', bold: true });
+      }
+      put(k, 'visible', clipToCircle(src.visible.concat(isSec ? src.cut : []), dd.at, dd.r));
+      put(k, 'hidden', clipToCircle(src.hidden || [], dd.at, dd.r));
+      if (isSec) put(k, 'thin', clipToCircle(hatch(src.cut, 2.5 / maps[k].s), dd.at, dd.r));
+      const dc = toSheet(k, dd.at[0], dd.at[1]);
+      strokes.thin.segs.push(...circleSegs(dc[0], dc[1], dd.r * maps[k].s));
+      texts.push({ x: dc[0], y: dc[1] - dd.r * maps[k].s - 6, size: 3.5, text: t('model.drawing.view_scaled', { view: k === 'detail' ? t('model.drawing.detail') : addedLabel(en.def, en), scale: scaleLabel(maps[k].s) }), anchor: 'middle' });
+    }
+    // the two zigzag lines where a stretch has been taken out
+    const m = maps[k];
+    for (const b of m.breaks) {
+      for (const c of [b.from, b.to]) {
+        if (b.axis === 'u') {
+          const x = toSheet(k, c, m.box.v0)[0], lo = m.y - 3, hi = m.y + m.h + 3, md = (lo + hi) / 2;
+          strokes.thin.segs.push([x, lo, x, md - 2], [x, md - 2, x - 1.5, md - 0.7], [x - 1.5, md - 0.7, x + 1.5, md + 0.7], [x + 1.5, md + 0.7, x, md + 2], [x, md + 2, x, hi]);
+        } else {
+          const y = toSheet(k, m.box.u0, c)[1], lo = m.x - 3, hi = m.x + m.w + 3, md = (lo + hi) / 2;
+          strokes.thin.segs.push([lo, y, md - 2, y], [md - 2, y, md - 0.7, y - 1.5], [md - 0.7, y - 1.5, md + 0.7, y + 1.5], [md + 0.7, y + 1.5, md + 2, y], [md + 2, y, hi, y]);
+        }
       }
     }
   }
-  // detail: a circle on its parent view, and the circle's contents enlarged
-  if (det && place.detail) {
-    const parent = det.of === 'section' ? (place.section ? 'section' : null) : det.of;
-    const src = det.of === 'section' ? sec : views[det.of];
-    if (parent && place[parent]) {
-      const c = toSheet(parent, det.at[0], det.at[1]);
-      strokes.thin.segs.push(...circleSegs(c[0], c[1], det.r * place[parent].s));
-      texts.push({ x: c[0] + det.r * place[parent].s * 0.75 + 1.5, y: c[1] + det.r * place[parent].s * 0.75 + 1.5, size: 3.5, text: 'B', anchor: 'start', bold: true });   // i18n-ignore: detail letter
-      put('detail', 'visible', clipToCircle(src.visible.concat(det.of === 'section' ? src.cut : []), det.at, det.r));
-      put('detail', 'hidden', clipToCircle(src.hidden || [], det.at, det.r));
-      if (det.of === 'section') put('detail', 'thin', clipToCircle(hatch(src.cut, 2.5 / place.detail.s), det.at, det.r));
-      const dc = toSheet('detail', det.at[0], det.at[1]);
-      strokes.thin.segs.push(...circleSegs(dc[0], dc[1], det.r * place.detail.s));
-      texts.push({ x: dc[0], y: dc[1] - det.r * place.detail.s - 6, size: 3.5, text: t('model.drawing.view_scaled', { view: t('model.drawing.detail'), scale: scaleLabel(place.detail.s) }), anchor: 'middle' });
-    } else omitted.push('detail');
+  if (drawing.detail && isFirst && entries.has('detail') && !maps.detail && !omitted.includes('detail')) omitted.push('detail');
+
+  if (!maps.section) traceA();
+  // the other sections' lines (the cut view itself may be on another sheet)
+  for (const v of drawing.views || []) if (v.type === 'section' && views[v.id]?.trace) traceLine(views[v.id].trace, v.letter);
+  // the edge an auxiliary view looks square to: an arrow toward it, with the view's letter
+  for (const v of drawing.views || []) {
+    if (v.type !== 'aux' || !maps[v.of] || !views[v.id]) continue;
+    const pm = maps[v.of], n = foldSide(drawing, v.id);
+    // a little off the middle of the edge, clear of an overall dimension's figure
+    const c = pm.toSheet(v.edge[0][0] + (v.edge[1][0] - v.edge[0][0]) * 0.22, v.edge[0][1] + (v.edge[1][1] - v.edge[0][1]) * 0.22);
+    const tip = [c[0] + n[0] * 1.5, c[1] + n[1] * 1.5], tail = [c[0] + n[0] * 10, c[1] + n[1] * 10];
+    strokes.thin.segs.push([tail[0], tail[1], tip[0], tip[1]]);
+    arrow(fills, tip, [-n[0], -n[1]]);
+    texts.push({ x: tail[0] + n[0] * 3, y: tail[1] + n[1] * 3 - 1.2, size: 3.5, text: v.letter, anchor: 'middle', bold: true });
   }
+
   // overall dimensions: width and height on the front view, depth on the top view
   const dimH = (xa, xb, y, yRef, value) => {
     strokes.thin.segs.push([xa, yRef, xa, y - 2], [xb, yRef, xb, y - 2], [xa, y, xb, y]);
@@ -566,30 +991,62 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
     arrow(fills, [x, ya], [0, -1]); arrow(fills, [x, yb], [0, 1]);
     texts.push({ x: x - 1.2, y: (ya + yb) / 2, size: 3.5, text: value, anchor: 'middle', rot: 90 });
   };
-  const F = views.front, Tv = views.top;
-  const fx0 = place.front.x, fy0 = place.front.y, fx1 = fx0 + bw(F) * scale, fy1 = fy0 + bh(F) * scale;
-  dimH(fx0, fx1, fy0 - 14, fy0 - 1, fmtLen(bw(F)));
-  dimV(fy0, fy1, fx0 - 8, fx0 - 1, fmtLen(bh(F)));
-  const tx0 = place.top.x, ty0 = place.top.y, ty1 = ty0 + bh(Tv) * scale;
-  dimV(ty0, ty1, tx0 - 8, tx0 - 1, fmtLen(bh(Tv)));
+  if (maps.front && !drawing.noOverall) {   // a broken view is shorter on paper; the figures stay the part's true sizes (ORS4.11: can be left off)
+    const F = views.front, m = maps.front;
+    const fx0 = m.x, fy0 = m.y, fx1 = fx0 + m.w, fy1 = fy0 + m.h;
+    dimH(fx0, fx1, fy0 - 14, fy0 - 1, fmtLen(bw(F)));
+    dimV(fy0, fy1, fx0 - 8, fx0 - 1, fmtLen(bh(F)));
+  }
+  if (maps.top && !drawing.noOverall) {
+    const m = maps.top, tx0 = m.x, ty0 = m.y, ty1 = ty0 + m.h;
+    dimV(ty0, ty1, tx0 - 8, tx0 - 1, fmtLen(bh(views.top)));
+  }
   // annotations (GD&T, datums, surface finish) attached to points of the views
   const notes = [];
   for (const n of drawing.notes || []) {
-    const k = n.view === 'detail' ? (place.detail ? 'detail' : null) : place[n.view] ? n.view : null;
-    if (!k || !annotate) { notes.push({ id: n.id, missing: true }); continue; }
-    const anchor = toSheet(k, n.at[0], n.at[1]);
+    if (!onSheet(n.view)) continue;
+    const m = maps[n.view];
+    if (!m || !annotate) { notes.push({ id: n.id, missing: true }); continue; }
+    const held = noteAt(n, model, m);   // ORS4.15: a symbol placed on an edge moves with it
+    const anchor = m.toSheet(held.at[0], held.at[1]);
     const g = annotate(n, anchor);
     for (const st of g.strokes) extra.push({ width: st.width, dash: st.dash || null, segs: st.segs });
     fills.push(...g.fills);
     texts.push(...g.texts);
-    notes.push({ id: n.id, box: g.box, anchor });
+    notes.push({ id: n.id, box: g.box, anchor, ...(held.lost ? { lost: true } : {}) });
+  }
+  // ORS4.13 / ORS4.14: notes, leaders, tables, hatch, pictures, free lines, revision tags, balloons and the assembly's parts list
+  const added = composeItems(drawing, { maps, sheetId: sheetDef.id, sheetOfRef: (s) => (sheets.some((q) => q.id === s) ? s : 's1'), sheetOfView: (v) => viewSheet(drawing, v), model, paper: [W, H], asm: asm ? { ...asm, nextRev: nextRevision(revs) } : null, partsFloor: margin + tbH });
+  extra.push(...added.strokes);
+  fills.push(...added.fills);
+  texts.push(...added.texts);
+  if (!asm && nextRevision(revs) !== null) for (const it of added.items) if (it.pending) it.text = nextRevision(revs);
+  // ORS4.11: dimensions, hole callouts, center marks and center lines
+  let dims = [], marks = [];
+  if (model && (drawing.dims?.length || drawing.marks?.length)) {
+    if (data.flat && !data.flatSegs) data.flatSegs = flatSegments(data.flat);
+    const made = sheetDims(drawing, maps, data, model);
+    strokes.thin.segs.push(...made.thin);
+    strokes.chain.segs.push(...made.chain);
+    fills.push(...made.fills);
+    texts.push(...made.texts);
+    dims = made.items; marks = made.marks;
+    for (const [k, word] of viewNames) {
+      const m = maps[k], half = textWidth(word.text, word.size) / 2 + 1;
+      const below = dims.filter((q) => q.view === k && q.box && q.box[1] < m.y);
+      for (let n = 0; n < 12; n++) {
+        const hit = below.find((q) => q.box[0] < word.x + half && q.box[2] > word.x - half && q.box[1] < word.y + word.size && q.box[3] > word.y - 1.5);
+        if (!hit) break;
+        word.y = hit.box[1] - word.size - 1.6;
+      }
+    }
   }
   // the hole table: tags beside each hole on its view, the origin they are measured from, and the table (0.4 P23)
   let holeTable = null;
-  if (HT && place.holes && place[drawing.holeTable.view]) {
+  if (HT && place.holes && maps[drawing.holeTable.view]) {
     const k = drawing.holeTable.view, b = views[k].box;
     for (const r of HT.rows) {
-      const c = toSheet(k, r.u, r.v), off = r.dia / 2 * place[k].s;
+      const c = toSheet(k, r.u, r.v), off = r.dia / 2 * maps[k].s;
       texts.push({ x: c[0] + off * 0.75 + 1, y: c[1] + off * 0.75 + 1, size: 2.5, text: r.tag, anchor: 'start', bold: true });
     }
     const o = toSheet(k, b.u0, b.v0);
@@ -610,14 +1067,14 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
       cells.forEach((v, c) => { texts.push({ x: x2 + 1.2, y: y + 1.4, size: 2.5, text: fitText(String(v), HTC[c] - 2.4, 2.5), anchor: 'start' }); x2 += HTC[c]; });
     });
     holeTable = { view: k, rows: HT.rows.map(({ tag, x, y, size, dia, depth }) => ({ tag, x, y, size, dia, depth })), skipped: HT.skipped };
-  } else if (drawing.holeTable && !holes) omitted.push('holes');
+  } else if (drawing.holeTable && !holes && isFirst) omitted.push('holes');
   // 0.8 EG.20 (part_PART_3): hole dimensions — on the main view that sees the most holes end-on: a centre mark on each, one callout per size
   // ("n× ⌀ …" with a leader to the first), and ordinate positions from the view's lower-left corner (X below the view, Y to its left)
   let holeDims = null;
   if (drawing.holeDims && holes && holes.length) {
-    const cand = ['front', 'top', 'right'].map((k) => ({ k, rows: holeTableRows(holes, k, views[k].box).rows })).sort((a, b) => b.rows.length - a.rows.length)[0];
-    if (cand && cand.rows.length && place[cand.k]) {
-      const k = cand.k, b = views[k].box, s = place[k].s, o = toSheet(k, b.u0, b.v0), x1 = toSheet(k, b.u1, b.v0)[0], y1 = toSheet(k, b.u0, b.v1)[1];
+    const cand = ['front', 'top', 'right'].filter((k) => views[k] && !layoutOf(drawing, k).hidden).map((k) => ({ k, rows: holeTableRows(holes, k, views[k].box).rows })).sort((a, b) => b.rows.length - a.rows.length)[0];
+    if (cand && cand.rows.length && maps[cand.k]) {
+      const k = cand.k, b = views[k].box, s = maps[k].s, o = toSheet(k, b.u0, b.v0), x1 = toSheet(k, b.u1, b.v0)[0], y1 = toSheet(k, b.u0, b.v1)[1];
       const groups = new Map();
       for (const r of cand.rows) { const key = r.dia.toFixed(6) + '|' + r.size; (groups.get(key) || groups.set(key, []).get(key)).push(r); }
       for (const r of cand.rows) { const c = toSheet(k, r.u, r.v), m = Math.max(1.5, r.dia / 2 * s + 1.5); strokes.chain.segs.push([c[0] - m, c[1], c[0] + m, c[1]], [c[0], c[1] - m, c[0], c[1] + m]); }
@@ -634,13 +1091,13 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
       const yb = o[1] - (k === 'front' ? 24 : 10), xl = o[0] - (k === 'front' || k === 'top' ? 18 : 8);
       strokes.thin.segs.push([o[0], o[1] - 1, o[0], yb + 2]);
       texts.push({ x: o[0], y: yb - 3.5, size: 2.5, text: '0', anchor: 'middle', rot: 90 });
-      for (const x of xs) { const sx = o[0] + x * s; strokes.thin.segs.push([sx, o[1] - 1, sx, yb + 2]); texts.push({ x: sx, y: yb - 3.5, size: 2.5, text: fmtLen(x), anchor: 'middle', rot: 90 }); }
+      for (const x of xs) { const sx = toSheet(k, b.u0 + x, b.v0)[0]; strokes.thin.segs.push([sx, o[1] - 1, sx, yb + 2]); texts.push({ x: sx, y: yb - 3.5, size: 2.5, text: fmtLen(x), anchor: 'middle', rot: 90 }); }
       strokes.thin.segs.push([o[0] - 1, o[1], xl + 2, o[1]]);
       texts.push({ x: xl - 1, y: o[1] - 1, size: 2.5, text: '0', anchor: 'end' });
-      for (const y of ys) { const sy = o[1] + y * s; strokes.thin.segs.push([o[0] - 1, sy, xl + 2, sy]); texts.push({ x: xl - 1, y: sy - 1, size: 2.5, text: fmtLen(y), anchor: 'end' }); }
+      for (const y of ys) { const sy = toSheet(k, b.u0, b.v0 + y)[1]; strokes.thin.segs.push([o[0] - 1, sy, xl + 2, sy]); texts.push({ x: xl - 1, y: sy - 1, size: 2.5, text: fmtLen(y), anchor: 'end' }); }
       holeDims = { view: k, holes: cand.rows.length, sizes: groups.size, xs, ys, box: [o[0], o[1], x1, y1] };
     }
-  } else if (drawing.holeDims && !holes) omitted.push('holes');
+  } else if (drawing.holeDims && !holes && isFirst) omitted.push('holes');
   // border, title block (ISO 7200-style cells) and the revision block (top right)
   const rect = (x, y, w, h, layer) => strokes[layer].segs.push([x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]);
   rect(margin, margin, W - 2 * margin, H - 2 * margin, 'border');
@@ -649,11 +1106,16 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
   const tt = drawing.title || {};
   const d = date instanceof Date ? date : new Date(date);
   const rev = tt.rev || (revs.length ? revs[revs.length - 1].rev : '');
+  const sheetNo = sheets.indexOf(sheetDef) + 1;
+  const fit = tbW / 180;   // a narrow sheet (ANSI A upright is still wide enough; this keeps any other inside the border)
+  const cellsRow = (list) => list.map(([w, ...rest]) => [w * fit, ...rest]);
   // rows from the top: title + company (14) · number, revision, material (9) · drawn, checked, approved, date (9) · scale, size, notes (8)
-  const rows = [[14, [[120, t('drawing.tb.title'), tt.title || name, 5, true], [60, t('drawing.tb.company'), tt.company || '', 3]]],
-    [9, [[60, t('drawing.tb.number'), tt.number || '', 3.5, true], [20, t('drawing.tb.rev'), rev, 3.5, true], [100, t('drawing.tb.material'), material || '', 3]]],
-    [9, [[45, t('drawing.tb.drawn'), tt.drawnBy || '', 3], [45, t('drawing.tb.checked'), tt.checkedBy || '', 3], [45, t('drawing.tb.approved'), tt.approvedBy || '', 3], [45, t('drawing.tb.date'), tt.date || d.toISOString().slice(0, 10), 3]]],
-    [8, [[25, t('drawing.tb.scale'), scaleLabel(scale), 3.5, true], [30, t('drawing.tb.size'), sheetKey.startsWith('ansi') ? 'ANSI ' + sheetKey.slice(5).toUpperCase() : sheetKey.toUpperCase(), 3.5], [125, null, null]]]];
+  const lastRow = [[25, t('drawing.tb.scale'), scaleLabel(scale), 3.5, true], [30, t('drawing.tb.size'), sheetKey.startsWith('ansi') ? 'ANSI ' + sheetKey.slice(5).toUpperCase() : sheetKey.toUpperCase(), 3.5],
+    ...(sheets.length > 1 ? [[22, t('draw.tb.sheet'), t('draw.tb.sheet_of', { n: sheetNo, of: sheets.length }), 3.5], [103, null, null]] : [[125, null, null]])];
+  const rows = [[14, cellsRow([[120, t('drawing.tb.title'), tt.title || name, 5, true], [60, t('drawing.tb.company'), tt.company || '', 3]])],
+    [9, cellsRow([[60, t('drawing.tb.number'), tt.number || '', 3.5, true], [20, t('drawing.tb.rev'), rev, 3.5, true], [100, t('drawing.tb.material'), material || '', 3]])],
+    [9, cellsRow([[45, t('drawing.tb.drawn'), tt.drawnBy || '', 3], [45, t('drawing.tb.checked'), tt.checkedBy || '', 3], [45, t('drawing.tb.approved'), tt.approvedBy || '', 3], [45, t('drawing.tb.date'), tt.date || d.toISOString().slice(0, 10), 3]])],
+    [8, cellsRow(lastRow)]];
   let ry = by + tbH;
   const cells = {};
   rows.forEach(([h, cs], ri) => {
@@ -671,15 +1133,16 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
     });
   });
   // the last cell: units, projection, kernel, and the notice the LGPL arrangement asks for
-  const nx = bx + 55 + 1.5;
-  texts.push({ x: nx, y: by + 4.6, size: 2, text: fitText(t('drawing.tb.units') + (data.exact ? ' ' + t('drawing.tb.exact') : ' ' + t('drawing.tb.facets')), 122, 2), anchor: 'start' });
-  texts.push({ x: nx, y: by + 1.4, size: 2, text: fitText(t('drawing.tb.made') + (data.exact ? ' ' + t('drawing.tb.occt') : ''), 122, 2), anchor: 'start' });
+  const used8 = (sheets.length > 1 ? 77 : 55) * fit;
+  const nx = bx + used8 + 1.5, nw = tbW - used8 - 3;
+  texts.push({ x: nx, y: by + 4.6, size: 2, text: fitText(t(first ? 'draw.tb.units_first' : 'drawing.tb.units') + (data.exact ? ' ' + t('drawing.tb.exact') : ' ' + t('drawing.tb.facets')), nw, 2), anchor: 'start' });
+  texts.push({ x: nx, y: by + 1.4, size: 2, text: fitText(t('drawing.tb.made') + (data.exact ? ' ' + t('drawing.tb.occt') : ''), nw, 2), anchor: 'start' });
   // general tolerance and finish, when given: a line above the title block
   const general = [tt.projectLine || '', tt.tolerance ? t('drawing.tb.tolerance', { v: tt.tolerance }) : '', tt.finish ? t('drawing.tb.finish', { v: tt.finish }) : ''].filter(Boolean);   // projectLine: the project and client of a host's export set (SC.7), on the line above the block
   const threadsY = by + tbH + 4 + (general.length ? 5 : 0);
   if (general.length) texts.push({ x: bx, y: by + tbH + 4, size: 3, text: fitText(general.join('   '), tbW, 3), anchor: 'start' });
   // tapped holes: the thread is cosmetic in the model, so its callout is a note above the title block
-  (data.threads || []).forEach((th, i) => texts.push({ x: bx, y: threadsY + i * 5, size: 3.5, text: (th.count > 1 ? th.count + '× ' : '') + th.callout, anchor: 'start' }));
+  if (isFirst) (data.threads || []).forEach((th, i) => texts.push({ x: bx, y: threadsY + i * 5, size: 3.5, text: (th.count > 1 ? th.count + '× ' : '') + th.callout, anchor: 'start' }));
   // revisions: newest at the bottom, header on top, in the top-right corner inside the border
   if (revs.length) {
     const rx = W - margin - revW, top = H - margin, cw = [12, revW - 12 - 22 - 18, 22, 18];
@@ -696,15 +1159,23 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
       [r.rev, r.desc, r.date, r.by].forEach((v, k) => { if (v) texts.push({ x: xx + 1.5, y: y + 1.4, size: 2.5, text: fitText(String(v), cw[k] - 3, 2.5), anchor: 'start' }); xx += cw[k]; });
     });
   }
-  const viewsOut = {};
-  for (const k of Object.keys(place)) {
-    if (k === 'holes') continue;
-    const p = place[k], v = k === 'detail' ? null : views[k];
-    viewsOut[k] = { x: p.x, y: p.y, w: (p.box.u1 - p.box.u0) * p.s, h: (p.box.v1 - p.box.v0) * p.s, s: p.s, visible: v ? v.visible.length : 0, hidden: v ? (v.hidden || []).length : 0 };
+  // which views stand where their alignment says (a projected view with no room in line is put in free space)
+  for (const k of Object.keys(maps)) {
+    const al = alignOf(drawing, k) && linedTo(k);
+    if (!al) { maps[k].lined = false; continue; }
+    const [dx, dy] = alignShift(maps[k], maps[al.to], al.axis, al.axis === 'fold' ? paperSide(k) : null);
+    maps[k].lined = Math.hypot(dx, dy) < 1e-6;
+  }
+  const viewsOut = {}, viewBoxes = [];
+  for (const k of Object.keys(maps)) {
+    const m = maps[k], v = m.kind === 'detail' || m.kind === 'flat' ? null : entries.get(k).src;
+    viewsOut[k] = { x: m.x, y: m.y, w: m.w, h: m.h, s: m.s, visible: v ? v.visible.length : 0, hidden: v ? (v.hidden || []).length : 0 };
+    viewBoxes.push({ id: k, box: [m.x, m.y, m.x + m.w, m.y + m.h] });
   }
   return {
     w: W, h: H, paper: sheetKey, name, scale, titleCells: cells, revisions: revs.length, isoScale: place.iso ? place.iso.s : null, strokes: [...Object.values(strokes), ...extra], fills, texts,
-    views: viewsOut, place, notes, omitted, exact: !!data.exact, holeTable, holeDims,
+    views: viewsOut, place, maps, viewBoxes, notes, dims, marks, items: added.items, images: added.images, partsTable: added.parts, omitted, exact: !!data.exact, holeTable, holeDims,
+    sheetId: sheetDef.id, sheetNumber: sheetNo, sheetCount: sheets.length, portrait: !!sheetDef.portrait, projection: first ? 'first' : 'third',
   };
 }
 
@@ -749,9 +1220,48 @@ export function winAnsi(s) {
   return { str, width, missing };
 }
 
-export async function toPdf(sheet) {
+/** One sheet, or a list of sheets (composeSheets) → one PDF with a page for each, each at its own size. */
+export async function toPdf(sheetOrSheets) {
+  const list = [].concat(sheetOrSheets);
+  const pages = [];
+  let missing = 0;
+  for (const sheet of list) {
+    const page = pageContent(sheet);
+    missing += page.missing;
+    const content = new TextEncoder().encode(page.ops.join('\n') + '\n');
+    const packed = await deflate(content);
+    pages.push({ w: sheet.w, h: sheet.h, content: packed || content, flate: !!packed, images: page.images });
+  }
+  return { bytes: assemble(pages, list[0].name), missing };
+}
+
+/** ORS4.13: a sheet picture (a JPEG data URL) → { bytes, width, height, colors } for the PDF, or null when it is not a JPEG. */
+export function jpegInfo(dataUrl) {
+  let bin;
+  try { bin = atob(String(dataUrl).slice(String(dataUrl).indexOf(',') + 1)); } catch { return null; }
+  const b = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7) || m === 0xff) { i += m === 0xff ? 1 : 2; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { bytes: b, height: (b[i + 5] << 8) | b[i + 6], width: (b[i + 7] << 8) | b[i + 8], colors: b[i + 9] };
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  return null;
+}
+
+function pageContent(sheet) {
   const ops = [];
   ops.push((72 / 25.4).toFixed(9) + ' 0 0 ' + (72 / 25.4).toFixed(9) + ' 0 0 cm', '0 0 0 RG 0 0 0 rg 1 J 1 j');
+  const images = [];   // ORS4.13: pictures go under the lines
+  for (const q of sheet.images || []) {
+    const info = jpegInfo(q.data);
+    if (!info || ![1, 3].includes(info.colors)) continue;
+    images.push(info);
+    // i18n-ignore: PDF content-stream operators
+    ops.push('q ' + [q.w, 0, 0, q.h, q.x, q.y].map(num).join(' ') + ' cm /Im' + images.length + ' Do Q');
+  }
   for (const s of sheet.strokes) {
     if (!s.segs.length) continue;
     ops.push(num(s.width) + ' w ' + (s.dash ? '[' + s.dash.map(num).join(' ') + '] 0 d' : '[] 0 d'));
@@ -770,9 +1280,7 @@ export async function toPdf(sheet) {
     // i18n-ignore: PDF content stream
     ops.push('BT /' + (t.bold ? 'F2' : 'F1') + ' 1 Tf ' + [t.size * c, t.size * s, -t.size * s, t.size * c, x, y].map(num).join(' ') + ' Tm (' + enc.str + ') Tj ET');
   }
-  const content = new TextEncoder().encode(ops.join('\n') + '\n');
-  const packed = await deflate(content);
-  return { bytes: assemble(sheet.w, sheet.h, packed || content, !!packed, sheet.name), missing };
+  return { ops, missing, images };
 }
 
 async function deflate(bytes) {
@@ -783,7 +1291,7 @@ async function deflate(bytes) {
   } catch { return null; }
 }
 
-function assemble(wMm, hMm, content, flate, title) {
+function assemble(pages, title) {
   const enc = new TextEncoder();
   const parts = [], offsets = [];
   let size = 0;
@@ -795,15 +1303,27 @@ function assemble(wMm, hMm, content, flate, title) {
   push('%PDF-1.4\n');
   push(Uint8Array.from([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pt(wMm) + ' ' + pt(hMm) + '] /Resources << /Font << /F1 5 0 R /F2 7 0 R >> >> /Contents 4 0 R >>');
-  obj(4, ['<< /Length ' + content.length + (flate ? ' /Filter /FlateDecode' : '') + ' >>\nstream\n', content, '\nendstream']);
+  // objects 1-7: catalog, page tree, first page and its content, fonts, info; each further page adds a page and a content object
+  const ids = pages.map((_, i) => (i ? [8 + 2 * (i - 1), 9 + 2 * (i - 1)] : [3, 4]));
+  obj(2, '<< /Type /Pages /Kids [' + ids.map(([p]) => p + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>');
+  let nextImage = 8 + 2 * (pages.length - 1);   // ORS4.13: picture objects come after the last page's
+  const imageStart = pages.map((q) => { const at = nextImage; nextImage += q.images?.length || 0; return at; });
+  const page = (i) => {
+    const q = pages[i], [pageId, contentId] = ids[i];
+    const xo = q.images?.length ? ' /XObject << ' + q.images.map((_, k) => '/Im' + (k + 1) + ' ' + (imageStart[i] + k) + ' 0 R').join(' ') + ' >>' : '';
+    obj(pageId, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pt(q.w) + ' ' + pt(q.h) + '] /Resources << /Font << /F1 5 0 R /F2 7 0 R >>' + xo + ' >> /Contents ' + contentId + ' 0 R >>');
+    obj(contentId, ['<< /Length ' + q.content.length + (q.flate ? ' /Filter /FlateDecode' : '') + ' >>\nstream\n', q.content, '\nendstream']);
+  };
+  page(0);
   obj(5, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   obj(6, '<< /Title (' + winAnsi(String(title || '')).str + ') /Producer (PartCraft) /Creator (PartCraft) /CreationDate (' + date + ') >>');
   obj(7, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  for (let i = 1; i < pages.length; i++) page(i);
+  pages.forEach((q, i) => (q.images || []).forEach((im, k) => obj(imageStart[i] + k, ['<< /Type /XObject /Subtype /Image /Width ' + im.width + ' /Height ' + im.height + ' /ColorSpace /' + (im.colors === 1 ? 'DeviceGray' : 'DeviceRGB') + ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n', im.bytes, '\nendstream'])));
   const xref = size;
-  push('xref\n0 8\n0000000000 65535 f \n' + offsets.slice(1).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
-  push('trailer\n<< /Size 8 /Root 1 0 R /Info 6 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  const count = offsets.length;
+  push('xref\n0 ' + count + '\n0000000000 65535 f \n' + offsets.slice(1).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+  push('trailer\n<< /Size ' + count + ' /Root 1 0 R /Info 6 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
   const out = new Uint8Array(size);
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }

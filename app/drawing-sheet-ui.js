@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { mountDrawingExport } from './drawing-export-ui.js';
+import { mountAsmDrawing } from './asm-drawing-ui.js';   // ORS4.14
 
 export function mountDrawingSheet(ctx) {
   const { ST, ui, hist, editor, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, fileBase, openText, confirmDiscard, ask, focusStage, notInDesign, f3 } = ctx;
@@ -50,25 +51,35 @@ export function mountDrawingSheet(ctx) {
     },
     fit() { const o = over3d(); if (o) o.fit(); else ST.view.fit(); },
   });
-  const { enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, exportForSw, exportStep, exportDxf, exportSet, importStep, importKicadBoard, importMesh } = mountDrawingExport({
-    ui, hist, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, openText, confirmDiscard, ask, focusStage, notInDesign,
-    get part() { return ST.part; }, set part(v) { ST.part = v; },
-    get regen() { return ST.regen; },
-    get mode() { return ST.mode; }, set mode(v) { ST.mode = v; },
+  // ORS4.14: while an assembly drawing is open the drawing tools see the assembly where they would see a part, and their
+  // undo steps are the assembly's (asm-drawing-ui.js); the app itself stays in the assembly
+  ST.asmDraw = mountAsmDrawing(ST, { commitAsm: ctx.commitAsm });
+  const sheetHist = {
+    push: (doc, label) => (ST.asmDraw.active ? ctx.asmHist.push(ST.asm, label) : hist.push(doc, label)),
+    clear: () => hist.clear(),
+  };
+  const { enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, exportForSw, exportStep, exportDxf, exportSet, importStep, importKicadBoard, importMesh, viewKey, drawingEdit, drawingNudge, openAsmDrawing } = mountDrawingExport({
+    ui, hist: sheetHist, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, openText, confirmDiscard, ask, focusStage, notInDesign,
+    get asm() { return ST.asmDraw.active ? ST.asmDraw : null; }, get asmSession() { return ST.asmDraw; },   // ORS4.14
+    get part() { return ST.asmDraw.active ? ST.asmDraw.part : ST.part; }, set part(v) { ST.part = v; },
+    get regen() { return ST.asmDraw.active ? ST.asmDraw.regen : ST.regen; },
+    get mode() { return ST.asmDraw.active ? 'drawing' : ST.mode; }, set mode(v) { ST.mode = v; },
     get section() { return ST.section; },
     get drawingState() { return ST.drawingState; }, set drawingState(v) { ST.drawingState = v; },
     get pick() { return ST.pick; }, set pick(v) { ST.pick = v; },
     get multi() { return ST.multi; }, set multi(v) { ST.multi = v; },
     get view() { return ST.view; },
     get sheetView() { return ST.sheetView; }, set sheetView(v) { ST.sheetView = v; },
-    get useExact() { return ST.useExact; },
+    get useExact() { return !ST.asmDraw.active && ST.useExact; },
     get M() { return ST.M; },
-    get dirty() { return ST.dirty; }, set dirty(v) { ST.dirty = v; },
+    get dirty() { return ST.asmDraw.active ? ST.asmDirty : ST.dirty; }, set dirty(v) { if (ST.asmDraw.active) ST.asmDirty = v; else ST.dirty = v; },
     get fileBase() { return fileBase; },
     get asmTools() { return ST.asmTools; },
     get sel() { return ST.sel; }, set sel(v) { ST.sel = v; },
     get f3() { return f3; },
   });
 
-  return { drawingRefresh, leaveDrawing, exportDxf, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportForSw, enterDrawing, drawingTool, exportDrawing, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick };
+  /** ORS4.14: the assembly changed (or was undone) under its open drawing. */
+  const asmDrawingSync = () => { if (!ST.asmDraw.active) return; if (!ST.asm?.drawing) { leaveDrawing(); return; } if (ST.asmDraw.ready()) drawingRefresh(); };
+  return { drawingRefresh, leaveDrawing, exportDxf, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportForSw, enterDrawing, drawingTool, exportDrawing, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync };
 }

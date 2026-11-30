@@ -5,9 +5,9 @@
  * Server-rendered: toolbar, feature tree, properties and status bar. partcraft.js runs the model.
  * Parts open and save on this computer; nothing here posts anywhere.
  *
- *   top     toolbar (role="toolbar", a direct child of <main>): workspace · file · sketch · features · drawing · assembly · edit · view —
+ *   top     toolbar (role="toolbar", a direct child of <main>): file · edit · view · workspace · sketch · features · drawing · assembly —
  *           workspace = the switcher (workspaces.js fills it; Design is these groups, the other workspaces' groups are
- *           added by partcraft.js before Edit and shown only in their workspace);
+ *           added by partcraft.js after Design's groups and shown only in their workspace);
  *           edit = Undo, Redo, Copy, Paste + "More" (cut, copy, paste, paste in place, duplicate, delete, select all / none);
  *           partcraft.js enables each by context (sketch / history / assembly) and says why one is off in its title
  *           contextual: the sketch tools show while a sketch is open (features hide), the drawing tools on the
@@ -31,8 +31,19 @@ $__tools = [
         ['open', 'folder2-open', Lang::t('ui.tb.file.open'), Lang::t('ui.tb.file.open.title')],
         ['save', 'download', Lang::t('ui.tb.file.save'), Lang::t('ui.tb.file.save.title')],
         ['save-older', 'clock-history', Lang::t('ui.tb.file.save_older'), Lang::t('ui.tb.file.save_older.title')],   // 0.11 DC.27: a copy for 0.10 and older (Save writes the large ids)
+        ['close', 'x-square', Lang::t('ui.tb.file.close'), Lang::t('ui.tb.file.close.title')],   // 0.12 FX.666 (m-1711)
         ['std-part', 'nut', Lang::t('ui.tb.file.std_part'), Lang::t('ui.tb.file.std_part.title')],
         ['documents', 'folder2-open', Lang::t('input.cmd.file.documents'), Lang::t('sx.vault.cmd.help')],   // 0.8 SU.1058 (vault-08, mounted by engineer): the Documents panel
+    ],
+    'Edit' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
+        ['undo', 'arrow-counterclockwise', Lang::t('ui.tb.edit.undo'), Lang::t('ui.tb.edit.undo.title')],
+        ['redo', 'arrow-clockwise', Lang::t('ui.tb.edit.redo'), Lang::t('ui.tb.edit.redo.title')],
+        ['copy', 'copy', Lang::t('ui.tb.edit.copy'), Lang::t('ui.tb.edit.copy.title')],
+        ['paste', 'clipboard-plus', Lang::t('ui.tb.edit.paste'), Lang::t('ui.tb.edit.paste.title')],
+    ],
+    'View' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
+        ['view-fit', 'arrows-fullscreen', Lang::t('ui.tb.view.view_fit'), Lang::t('ui.tb.view.view_fit.title')],
+        ['view-normal', 'bullseye', Lang::t('ui.tb.view.view_normal'), Lang::t('ui.tb.view.view_normal.title')],
     ],
     'Sketch' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
         ['sketch', 'pencil-square', Lang::t('ui.tb.sketch.sketch'), Lang::t('ui.tb.sketch.sketch.title')],
@@ -76,7 +87,10 @@ $__tools = [
         ['asm-back', 'box-arrow-in-left', Lang::t('ui.tb.assembly.asm_back'), Lang::t('ui.tb.assembly.asm_back.title')],
         ['asm-insert-copy', 'plus-square', Lang::t('ui.tb.assembly.asm_insert_copy'), Lang::t('ui.tb.assembly.asm_insert_copy.title')],
         ['asm-insert-file', 'box-arrow-in-down', Lang::t('ui.tb.assembly.asm_insert_file'), Lang::t('ui.tb.assembly.asm_insert_file.title')],
+        ['asm-insert-sub', 'diagram-3', Lang::t('ui.tb.assembly.asm_insert_sub'), Lang::t('ui.tb.assembly.asm_insert_sub.title')],   // ORS4.4
         ['asm-joint', 'link-45deg', Lang::t('ui.tb.assembly.asm_joint'), Lang::t('ui.tb.assembly.asm_joint.title')],
+        ['asm-couple', 'gear', Lang::t('ui.tb.assembly.asm_couple'), Lang::t('ui.tb.assembly.asm_couple.title')],   // ORS4.4
+        ['asm-fasten', 'nut', Lang::t('ui.tb.assembly.asm_fasten'), Lang::t('ui.tb.assembly.asm_fasten.title')],   // ORS4.16
         ['asm-check', 'exclamation-diamond', Lang::t('ui.tb.assembly.asm_check'), Lang::t('ui.tb.assembly.asm_check.title')],
         ['asm-stackup', 'rulers', Lang::t('ui.tb.assembly.asm_stackup'), Lang::t('ui.tb.assembly.asm_stackup.title')],
         ['asm-motion', 'speedometer2', Lang::t('ui.tb.assembly.asm_motion'), Lang::t('ui.tb.assembly.asm_motion.title')],
@@ -84,31 +98,23 @@ $__tools = [
         ['asm-edit', 'pencil', Lang::t('ui.tb.assembly.asm_edit'), Lang::t('ui.tb.assembly.asm_edit.title')],
         ['asm-close', 'x-square', Lang::t('ui.tb.assembly.asm_close'), Lang::t('ui.tb.assembly.asm_close.title')],
     ],
-    'Edit' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
-        ['undo', 'arrow-counterclockwise', Lang::t('ui.tb.edit.undo'), Lang::t('ui.tb.edit.undo.title')],
-        ['redo', 'arrow-clockwise', Lang::t('ui.tb.edit.redo'), Lang::t('ui.tb.edit.redo.title')],
-        ['copy', 'copy', Lang::t('ui.tb.edit.copy'), Lang::t('ui.tb.edit.copy.title')],
-        ['paste', 'clipboard-plus', Lang::t('ui.tb.edit.paste'), Lang::t('ui.tb.edit.paste.title')],
-    ],
-    'View' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
-        ['view-fit', 'arrows-fullscreen', Lang::t('ui.tb.view.view_fit'), Lang::t('ui.tb.view.view_fit.title')],
-        ['view-normal', 'bullseye', Lang::t('ui.tb.view.view_normal'), Lang::t('ui.tb.view.view_normal.title')],
-    ],
 ];
 ?>
 <main id="main" class="pc" data-partcraft>
   <h1 class="visually-hidden"><?= Lang::e('ui.page.h1', ['app' => $app['name']]) ?></h1>
 
   <div class="pc-tools" role="toolbar" aria-label="<?= Lang::e('ui.tb.aria') ?>">
-    <div class="pc-tool-group pc-ws" role="group" aria-label="Workspace" data-group="workspace"><?php /* i18n-ignore: a group's aria-label is its key in the shell's saved toolbar arrangement (Settings › Arrange the toolbar); translating it would lose saved arrangements per language */ ?>
-      <label class="pc-tool-label" for="pc-workspace"><?= Lang::e('ui.tb.group.workspace') ?></label>
-      <div class="pc-tool-row">
-        <select class="pc-select pc-ws-select" id="pc-workspace" data-workspace title="<?= Lang::e('ui.tb.workspace.title') ?>">
-          <option value="design"><?= Lang::e('ui.tb.workspace.design') ?></option>
-        </select>
-      </div>
-    </div>
     <?php foreach ($__tools as $__group => $__items): ?>
+      <?php if ($__group === 'Sketch'): /* ORS4 menu order: File, Edit, View come first; the switcher stands before the workspace's own groups */ ?><?php /* i18n-ignore: the group's key, not shown */ ?>
+      <div class="pc-tool-group pc-ws" role="group" aria-label="Workspace" data-group="workspace"><?php /* i18n-ignore: a group's aria-label is its key in the shell's saved toolbar arrangement (Settings › Arrange the toolbar); translating it would lose saved arrangements per language */ ?>
+        <label class="pc-tool-label" for="pc-workspace"><?= Lang::e('ui.tb.group.workspace') ?></label>
+        <div class="pc-tool-row">
+          <select class="pc-select pc-ws-select" id="pc-workspace" data-workspace title="<?= Lang::e('ui.tb.workspace.title') ?>">
+            <option value="design"><?= Lang::e('ui.tb.workspace.design') ?></option>
+          </select>
+        </div>
+      </div>
+      <?php endif; ?>
       <?php /* i18n-ignore: a group's aria-label is its key in the shell's saved toolbar arrangement; translating it would lose saved arrangements per language. The visible name below is translated. */ ?>
       <div class="pc-tool-group" role="group" aria-label="<?= e($__group) ?>" data-group="<?= e(strtolower($__group)) ?>">
         <span class="pc-tool-label" aria-hidden="true"><?= Lang::e('ui.tb.group.' . strtolower($__group)) ?></span>
@@ -152,9 +158,44 @@ $__tools = [
                   <?php if (is_string($__m)): ?><hr><div class="pc-menu-h" role="presentation"><?= Lang::e($__m) ?></div><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= e($__m[3]) ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= e($__m[2]) ?></button><?php /* i18n-ignore: $__m holds Lang::t() texts */ ?>
                 <?php endforeach; ?>
-                <?php foreach (['ui.tb.fmore.h.details', ['rib', 'triangle', 'rib.menu'], ['thread', 'nut', 'thread.menu'], ['member', 'bounding-box', 'weld.menu'], ['generated', 'cpu', 'gb.menu'], 'ui.tb.fmore.h.sheet', ['sheetbase', 'file-earmark', 'sheet.menu.base'], ['sheetflange', 'arrow-90deg-up', 'sheet.menu.flange']] as $__m): ?>
+                <?php foreach (['ui.tb.fmore.h.details', ['rib', 'triangle', 'rib.menu'], ['thread', 'nut', 'thread.menu'], ['member', 'bounding-box', 'weld.menu'], ['generated', 'cpu', 'gb.menu'], 'ui.tb.fmore.h.sheet', ['sheetbase', 'file-earmark', 'sheet.menu.base_mesh'], ['sheetflange', 'arrow-90deg-up', 'sheet.menu.flange_mesh'], ['sheetcontour', 'bezier2', 'sheet.menu.contour'], ['sheetmiter', 'bounding-box-circles', 'sheet.menu.miter'], ['sheethem', 'arrow-return-left', 'sheet.menu.hem'], ['sheetjog', 'bar-chart-steps', 'sheet.menu.jog'], ['sheetbend', 'slash-lg', 'sheet.menu.bend'], ['sheetcorner', 'border-outer', 'sheet.menu.corner'], ['sheetconvert', 'arrow-left-right', 'sheet.menu.convert']] as $__m): ?>
                   <?php if (is_string($__m)): ?><hr><div class="pc-menu-h" role="presentation"><?= Lang::e($__m) ?></div><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= Lang::e($__m[2] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e($__m[2]) ?></button>
+                <?php endforeach; ?>
+              </div>
+            </details>
+          <?php endif; ?>
+          <?php if ($__group === 'Drawing'): /* ORS4.12 */ ?><?php /* i18n-ignore: the group's key, not shown */ ?>
+            <details class="pc-menu" data-drawing-menu hidden>
+              <summary class="pc-tool" title="<?= Lang::e('draw.menu.title') ?>"><i class="bi bi-window-plus" aria-hidden="true"></i><span><?= Lang::e('draw.menu') ?></span></summary>
+              <div class="pc-menu-list" role="menu">
+                <?php foreach ([['dr-section', 'layout-split', 'draw.menu.section'], ['dr-asection', 'chevron-compact-down', 'draw.menu.asection'], ['dr-aux', 'arrow-up-right-square', 'draw.menu.aux'], ['dr-breakout', 'circle-half', 'draw.menu.breakout'], ['dr-break', 'arrows-collapse-vertical', 'draw.menu.break'], null, ['dr-flat', 'bounding-box-circles', 'draw.menu.flat'], ['dr-addsheet', 'file-earmark-plus', 'draw.menu.addsheet']] as $__m): ?>
+                  <?php if ($__m === null): ?><hr><?php continue; endif; ?>
+                  <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= Lang::e($__m[2] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e($__m[2]) ?></button>
+                <?php endforeach; ?>
+              </div>
+            </details>
+            <details class="pc-menu" data-annot-menu hidden><?php /* ORS4.13 notes, tables, symbols; ORS4.14 revisions, balloons, parts list; a third item = assembly drawings only */ ?>
+              <summary class="pc-tool" title="<?= Lang::e('draw.ann.menu.title') ?>"><i class="bi bi-chat-left-text" aria-hidden="true"></i><span><?= Lang::e('draw.ann.menu') ?></span></summary>
+              <div class="pc-menu-list" role="menu">
+                <?php foreach (['draw.ann.h.add', ['note', 'card-text'], ['leader', 'chat-left-text'], ['weld', 'flag'], ['table', 'table'], ['hatch', 'paint-bucket'], ['hatchpoly', 'pentagon'], ['picture', 'image'],
+                    'draw.ann.h.lines', ['line', 'slash-lg'], ['polyline', 'bezier2'], ['rect', 'square'], ['circle', 'circle'],
+                    'draw.ann.h.rev', ['revtag', 'triangle'], ['issuerev', 'check2-square'],
+                    'draw.ann.h.asm', ['balloon', '1-circle', true], ['autoballoon', 'diagram-3', true], ['partslist', 'list-ol', true], ['partscsv', 'filetype-csv', true],
+                    'draw.ann.h.edit', ['copy', 'copy'], ['paste', 'clipboard'], ['duplicate', 'files'],
+                    'draw.ann.h.align', ['align-left', 'align-start'], ['align-hcenter', 'align-center'], ['align-right', 'align-end'], ['align-top', 'align-top'], ['align-vcenter', 'align-middle'], ['align-bottom', 'align-bottom'], ['align-hspace', 'distribute-horizontal'], ['align-vspace', 'distribute-vertical']] as $__m): ?>
+                  <?php if (is_string($__m)): ?><hr<?= $__m === 'draw.ann.h.asm' ? ' data-asm-sheet-only' : '' ?>><div class="pc-menu-h" role="presentation"<?= $__m === 'draw.ann.h.asm' ? ' data-asm-sheet-only' : '' ?>><?= Lang::e($__m) ?></div><?php continue; endif; ?>
+                  <button type="button" role="menuitem" data-cmd="dr-<?= e($__m[0]) ?>"<?= isset($__m[2]) ? ' data-asm-sheet-only' : '' ?> title="<?= Lang::e('draw.ann.' . $__m[0] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e('draw.ann.' . $__m[0]) ?></button>
+                <?php endforeach; ?>
+              </div>
+            </details>
+            <details class="pc-menu" data-dims-menu hidden><?php /* ORS4.11 dimensions, ORS4.15 following the part */ ?>
+              <summary class="pc-tool" title="<?= Lang::e('draw.dim.menu.title') ?>"><i class="bi bi-rulers" aria-hidden="true"></i><span><?= Lang::e('draw.dim.menu') ?></span></summary>
+              <div class="pc-menu-list" role="menu">
+                <?php foreach ([['dim', 'rulers'], ['dimh', 'arrows'], ['dimv', 'arrows-vertical'], ['dimaligned', 'arrows-angle-expand'], ['dimangle', 'chevron-left'], ['dimradius', 'record-circle'], ['dimdiameter', 'slash-circle'], ['dimchain', 'link-45deg'], ['dimbaseline', 'bar-chart-steps'], null, ['callout', 'chat-left-text'], ['centremark', 'plus-circle'], ['centreline', 'distribute-horizontal'], 'draw.dim.menu.h.auto', ['modeldims', 'box-arrow-in-down'], ['autocallouts', 'chat-square-dots'], ['automarks', 'plus-square-dotted'], ['tidy', 'align-bottom'], 'draw.dim.menu.h.follow', ['checkdrawing', 'clipboard-check'], ['updatedrawing', 'arrow-repeat'], ['replacemodel', 'arrow-left-right']] as $__m): ?>
+                  <?php if ($__m === null): ?><hr><?php continue; endif; ?>
+                  <?php if (is_string($__m)): ?><hr><div class="pc-menu-h" role="presentation"><?= Lang::e($__m) ?></div><?php continue; endif; ?>
+                  <button type="button" role="menuitem" data-cmd="dr-<?= e($__m[0]) ?>" title="<?= Lang::e('draw.dim.menu.' . $__m[0] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e('draw.dim.menu.' . $__m[0]) ?></button>
                 <?php endforeach; ?>
               </div>
             </details>
@@ -162,7 +203,7 @@ $__tools = [
           <?php if ($__group === 'Edit'): ?><?php /* i18n-ignore: the group's key, not shown */ ?>
             <details class="pc-menu" data-edit-menu>
               <summary class="pc-tool" title="<?= Lang::e('ui.tb.edit.more.title') ?>"><i class="bi bi-three-dots" aria-hidden="true"></i><span><?= Lang::e('ui.tb.more') ?></span></summary>
-              <div class="pc-menu-list pc-menu-right" role="menu">
+              <div class="pc-menu-list" role="menu">
                 <?php foreach ([
                     ['cut', Lang::t('ui.tb.editmenu.cut'), 'Ctrl+X'], ['copy', Lang::t('ui.tb.editmenu.copy'), 'Ctrl+C'], ['paste', Lang::t('ui.tb.editmenu.paste'), 'Ctrl+V'], ['paste-in-place', Lang::t('ui.tb.editmenu.paste_in_place'), 'Ctrl+Shift+V'],
                     ['duplicate', Lang::t('ui.tb.editmenu.duplicate'), 'Ctrl+D'], ['delete', Lang::t('ui.tb.editmenu.delete'), 'Delete'], null,
@@ -182,7 +223,8 @@ $__tools = [
                     ['tool-arc-3p', Lang::t('ui.tb.sketchmenu.arc_3p'), ''], ['tool-arc-sce', Lang::t('ui.tb.sketchmenu.arc_sce'), ''], ['tool-arc-sca', Lang::t('ui.tb.sketchmenu.arc_sca'), ''], ['tool-arc-scl', Lang::t('ui.tb.sketchmenu.arc_scl'), ''], ['tool-arc-sea', Lang::t('ui.tb.sketchmenu.arc_sea'), ''], ['tool-arc-sed', Lang::t('ui.tb.sketchmenu.arc_sed'), ''], ['tool-arc-ser', Lang::t('ui.tb.sketchmenu.arc_ser'), ''], ['tool-arc-cse', Lang::t('ui.tb.sketchmenu.arc_cse'), ''], ['tool-arc-csa', Lang::t('ui.tb.sketchmenu.arc_csa'), ''], ['tool-arc-csl', Lang::t('ui.tb.sketchmenu.arc_csl'), ''], ['tool-arc-con', Lang::t('ui.tb.sketchmenu.arc_con'), ''], null,   // i18n-ignore: the arc methods (0.9 FX.137)
                     ['tool-cspline', Lang::t('ui.tb.sketchmenu.tool_cspline'), ''], ['tool-extend', Lang::t('ui.tb.sketchmenu.tool_extend'), 'E'], ['tool-offset', Lang::t('ui.tb.sketchmenu.tool_offset'), 'O'], ['tool-mirror', Lang::t('ui.tb.sketchmenu.tool_mirror'), 'M'], null,   // i18n-ignore: the third item is a shortcut key
                     ['tool-polygon', Lang::t('ui.tb.sketchmenu.tool_polygon'), ''], ['tool-slot', Lang::t('ui.tb.sketchmenu.tool_slot'), ''], null,
-                    ['tool-lpattern', Lang::t('ui.tb.sketchmenu.tool_lpattern'), ''], ['tool-cpattern', Lang::t('ui.tb.sketchmenu.tool_cpattern'), ''], null,
+                    ['tool-ellipse', Lang::t('ui.tb.sketchmenu.tool_ellipse'), ''], ['tool-ellipse-arc', Lang::t('ui.tb.sketchmenu.tool_ellipse_arc'), ''], ['tool-tangent-arc', Lang::t('ui.tb.sketchmenu.tool_tangent_arc'), ''], ['tool-conic', Lang::t('ui.tb.sketchmenu.tool_conic'), ''], null,   // ORS4.20
+                    ['tool-lpattern', Lang::t('ui.tb.sketchmenu.tool_lpattern'), ''], ['tool-cpattern', Lang::t('ui.tb.sketchmenu.tool_cpattern'), ''], ['tool-ppattern', Lang::t('ui.tb.sketchmenu.tool_ppattern'), ''], null,
                     ['tool-project', Lang::t('ui.tb.sketchmenu.tool_project'), ''],
                 ] as $__m): ?>
                   <?php if ($__m === null): ?><hr><?php continue; endif; ?>
@@ -194,7 +236,7 @@ $__tools = [
           <?php if ($__group === 'View'): ?><?php /* i18n-ignore: the group's key, not shown */ ?>
             <details class="pc-menu" data-views-menu>
               <summary class="pc-tool" title="<?= Lang::e('views.menu.title') ?>"><i class="bi bi-box" aria-hidden="true"></i><span><?= Lang::e('ui.tb.views') ?></span></summary>
-              <div class="pc-menu-list pc-menu-right" role="menu">
+              <div class="pc-menu-list" role="menu">
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-measure" title="<?= Lang::e('ui.tb.views.measure.title') ?>"><?= Lang::e('ui.tb.views.measure') ?> <kbd>M</kbd></button>
                 <button type="button" role="menuitem" data-cmd="view-mass" title="<?= Lang::e('ui.tb.views.mass.title') ?>"><?= Lang::e('ui.tb.views.mass') ?></button>
                 <button type="button" role="menuitem" data-cmd="view-frame-check" title="<?= Lang::e('ui.tb.views.frame.title') ?>"><?= Lang::e('ui.tb.views.frame') ?></button>
@@ -212,6 +254,13 @@ $__tools = [
             </details>
           <?php endif; ?>
           <?php if ($__group === 'File'): ?><?php /* i18n-ignore: the group's key, not shown */ ?>
+            <details class="pc-menu" data-import-menu><?php /* SU.615, DC.125: one compact menu, so the File group stays narrow */ ?>
+              <summary class="pc-tool" title="<?= Lang::e('ui.tb.import.title') ?>"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span><?= Lang::e('ui.tb.import') ?></span></summary>
+              <div class="pc-menu-list" role="menu">
+                <button type="button" role="menuitem" data-cmd="open-many-step" title="<?= Lang::e('ui.tb.file.open_many.title') ?>"><?= Lang::e('ui.tb.file.open_many') ?></button>
+                <button type="button" role="menuitem" data-cmd="import-dxf" title="<?= Lang::e('ui.tb.file.import_dxf.title') ?>"><?= Lang::e('ui.tb.file.import_dxf') ?></button>
+              </div>
+            </details>
             <details class="pc-menu" data-export-menu>
               <summary class="pc-tool" title="<?= Lang::e('ui.tb.export.title') ?>"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span><?= Lang::e('ui.tb.export') ?></span></summary>
               <div class="pc-menu-list" role="menu">
@@ -232,6 +281,7 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="export-sw-macro" title="<?= Lang::e('ui.tb.export.sw_macro.title') ?>"><?= Lang::e('ui.tb.export.sw_macro') ?></button>
                 <a role="menuitem" class="pc-menu-link" data-sw-back href="<?= e($__build['url']) ?>CadCraftExport.swb" download="CadCraftExport.swb" title="<?= Lang::e('ui.tb.export.sw_back.title') ?>"><?= Lang::e('ui.tb.export.sw_back') ?></a>
                 <button type="button" role="menuitem" data-cmd="export-dxf"><?= Lang::e('ui.tb.export.dxf') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-dxf2000" title="<?= Lang::e('ui.tb.export.dxf2000.title') ?>"><?= Lang::e('ui.tb.export.dxf2000') ?></button><?php /* DC.125 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-nest" title="<?= Lang::e('ui.tb.export.nest.title') ?>"><?= Lang::e('ui.tb.export.nest') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-sheets" title="<?= Lang::e('ui.tb.export.sheets.title') ?>"><?= Lang::e('ui.tb.export.sheets') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-laser" title="<?= Lang::e('ui.tb.export.laser.title') ?>"><?= Lang::e('ui.tb.export.laser') ?></button>
@@ -239,13 +289,14 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="import-frd" title="<?= Lang::e('ui.tb.export.frd.title') ?>"><?= Lang::e('ui.tb.export.frd') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-drawing"><?= Lang::e('ui.tb.export.drawing') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-bom" hidden><?= Lang::e('ui.tb.export.bom') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-robot" title="<?= Lang::e('ui.tb.export.robot.title') ?>" hidden><?= Lang::e('ui.tb.export.robot') ?></button><?php /* ORS4.6 */ ?>
               </div>
             </details>
           <?php endif; ?>
         </div>
       </div>
     <?php endforeach; ?>
-    <input type="file" class="visually-hidden" accept=".json,application/json,.step,.stp,.stl,.obj,.3mf,.3dm,.kicad_pcb" tabindex="-1" aria-hidden="true" data-file>
+    <input type="file" class="visually-hidden" accept=".json,application/json,.step,.stp,.stl,.obj,.3mf,.3dm,.kicad_pcb,.dxf,.fcstd,.sldprt,.sldasm,.sc,.solidcraft" tabindex="-1" aria-hidden="true" data-file>
     <input type="file" class="visually-hidden" accept=".json,application/json" tabindex="-1" aria-hidden="true" data-insert-file>
   </div>
 

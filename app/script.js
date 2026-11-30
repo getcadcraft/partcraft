@@ -55,7 +55,7 @@ export class ScriptError extends Error {
 }
 
 const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs']);
-const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline']);
+const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
 const BARE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9-]{0,40}$/;
 const WORD_RE = /^[A-Za-z0-9_.:@~#+-]+$/;
@@ -303,7 +303,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
   function featureProp(feat, k, v, line) {
     const type = feat.type;
     if (k === 'suppressed') { const b = v === '' ? true : boolWord(v); if (b === null) throw new Error(t('xch.script.suppressed')); if (b) feat.suppressed = true; else delete feat.suppressed; return; }
-    if (k === 'sketch' && ['extrude', 'revolve', 'hole', 'sweep'].includes(type)) { feat.sketch = ref(oneToken(v, 'sketch'), line); return; }
+    if (k === 'sketch' && ['extrude', 'revolve', 'hole', 'sweep', 'addonfeature'].includes(type)) { feat.sketch = ref(oneToken(v, 'sketch'), line); return; }
     if (k === 'seeds' && ['lpattern', 'cpattern', 'mirror'].includes(type)) { feat.seeds = v.trim() === 'body' && type === 'mirror' ? 'body' : tokens(v).map((tk) => ref(tk, line)); if (!feat.seeds.length) throw new Error(t('xch.script.seeds')); return; }
     if ((k === 'dir' && type === 'lpattern') || (k === 'axis' && type === 'cpattern')) { feat[k] = readDir(v, line); return; }
     if (k === 'axis' && type === 'revolve') {
@@ -424,6 +424,13 @@ export function scriptToPart(text, { readFile = null } = {}) {
       else if (kw === 'line') { const a = tokens(after); if (a.length !== 2) throw new Error(t('xch.script.line_form', { form: 'line <id> <point> <point>' })); e.p1 = pt(a[0]); e.p2 = pt(a[1]); }
       else if (kw === 'circle') { const a = token(after); if (!a || !a.rest.trim()) throw new Error(t('xch.script.circle_form', { form: 'circle <id> <centre point> <radius>' })); e.c = pt(a.tok); e.r = calc(a.rest.trim(), t('xch.script.what.radius')); }
       else if (kw === 'arc') { const a = tokens(after); if (a.length !== 3) throw new Error(t('xch.script.arc_form', { form: 'arc <id> <centre> <start> <end>' })); e.c = pt(a[0]); e.s = pt(a[1]); e.e = pt(a[2]); }
+      else if (kw === 'ellipse' || kw === 'conic') {   // ORS4.20: ellipse <centre> <major end> <minor radius> · conic <p0> <apex> <p1> <rho>
+        const bad = () => new Error(t(kw === 'ellipse' ? 'xch.script.ellipse_form' : 'xch.script.conic_form', { form: kw === 'ellipse' ? 'ellipse <id> <centre> <major end> <minor radius> [arc <start> <end>]' : 'conic <id> <start> <apex> <end> <rho>' }));
+        let rest2 = after;
+        for (const key of kw === 'ellipse' ? ['c', 'm'] : ['p0', 'a', 'p1']) { const a = token(rest2); if (!a) throw bad(); e[key] = pt(a.tok); rest2 = a.rest.trim(); }
+        if (!rest2) throw bad();
+        e[kw === 'ellipse' ? 'r' : 'rho'] = calc(rest2, t('xch.script.what.radius'));
+      }
       else {
         const a = tokens(after);
         if (a[0] !== 'fit' && a[0] !== 'control') throw new Error(t('xch.script.spline_form', { form: 'spline <id> fit|control <points…>' }));
@@ -433,6 +440,9 @@ export function scriptToPart(text, { readFile = null } = {}) {
         const [mk, mv] = keyValue(m);
         if (mk === 'construction' && !mv) e.construction = true;
         else if (kw === 'spline' && mk === 'closed' && !mv) e.closed = true;
+        else if (kw === 'spline' && mk === 'degree') e.deg = calc(mv, mk);   // ORS4.20
+        else if (kw === 'spline' && mk === 'weights') e.w = splitTopCommas(mv).map((x) => calc(x, mk));
+        else if (kw === 'ellipse' && mk === 'arc') { const a = tokens(mv); if (a.length !== 2) throw new Error(t('xch.script.ellipse_form', { form: 'arc <start> <end>' })); e.s = pt(a[0]); e.e = pt(a[1]); }
         else if (kw === 'spline' && (mk === 'a0' || mk === 'a1')) e[mk] = calc(mv, mk);
         else if (kw === 'spline' && mk === 'knots') e.knots = splitTopCommas(mv).flatMap((x) => x.split(/\s+/)).filter(Boolean).map((x, i) => calc(x, t('xch.script.what.knot', { n: i + 1 })));
         else throw new Error(t('xch.script.not_geometry_setting', { word: clip(m), kw }));
@@ -471,6 +481,8 @@ export function scriptToPart(text, { readFile = null } = {}) {
       else if (mk === 'at') c.at = vec(mv, 2);
       else if (mk === 'value' && kw === 'fix') c.fixValue = splitTopCommas(mv).map((x, i) => calc(x, t('xch.script.what.value', { n: i + 1 })));
       else if (mk === 'of' && kw === 'offsetlink') c.of = mv;
+      else if (mk === 'driven' && !mv && def.dim) c.driven = true;   // ORS4.20: a reference dimension
+      else if (mk === 'along' && kw === 'coincident') c.u = calc(mv, mk);
       else throw new Error(t(kw === 'fix' ? 'xch.script.not_setting_fix' : kw === 'offsetlink' ? 'xch.script.not_setting_offsetlink' : 'xch.script.not_setting_relation', { word: clip(m), label: def.label.toLowerCase() }));
     }
     sk.constraints.push(c);
@@ -497,6 +509,8 @@ export function scriptToPart(text, { readFile = null } = {}) {
       if (sign !== undefined) k.sign = sign;
       const kind = c.kind === null ? undefined : c.kind ?? meas.kind;
       if (kind !== undefined) k.kind = kind;
+      if (c.driven) k.driven = true;   // ORS4.20
+      if (c.u !== undefined) k.u = c.u;
       if (c.at) k.at = c.at;
       if (c.off) k.off = c.off;
       if (c.type === 'offsetlink') { if (!c.of) { fail(ln, t('xch.script.offsetlink_of', { form: '[of <label>]' })); continue; } k.of = c.of; }
@@ -703,9 +717,14 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
         if (e.closed) mods.unshift('closed');
         for (const k of ['a0', 'a1']) if (Number.isFinite(e[k])) mods.push(`${k} ${num(e[k])}`);
         if (e.knots) mods.push(`knots ${e.knots.map(num).join(', ')}`);   // i18n-ignore: pcscript file text
-      } else body = `# unknown geometry ${e.type}`;
+        if (e.deg !== undefined) mods.push(`degree ${e.deg}`);   // i18n-ignore: pcscript file text
+        if (e.w) mods.push(`weights ${e.w.map(num).join(', ')}`);   // i18n-ignore: pcscript file text
+      } else if (e.type === 'ellipse') { body = `ellipse ${e.id} ${e.c} ${e.m} ${pos(e.r)}`; if (e.s) mods.push(`arc ${e.s} ${e.e}`); }   // i18n-ignore: pcscript file text
+      else if (e.type === 'conic') body = `conic ${e.id} ${e.p0} ${e.a} ${e.p1} ${num(e.rho)}`;   // i18n-ignore: pcscript file text
+      else body = `# unknown geometry ${e.type}`;
       out.push(`  ${body}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }
+    if (sk.patterns?.length) out.push('  # linked patterns are not written here: their copies are listed as plain geometry');   // i18n-ignore: pcscript file text (ORS4.20)
     for (const c of sk.constraints) {
       const def = S.CONSTRAINTS[c.type];
       let body = `${labelled.has(c.id) ? c.id + ': ' : ''}${c.type} ${c.refs.join(' ')}`;
@@ -720,6 +739,8 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       if (c.at) mods.push(`at ${vecS(c.at)}`);   // i18n-ignore: pcscript file text
       if (c.off) mods.push(`label ${vecS(c.off)}`);   // i18n-ignore: pcscript file text
       if (c.type === 'offsetlink') mods.push(`of ${c.of}`);   // i18n-ignore: pcscript file text
+      if (c.driven) mods.push('driven');   // i18n-ignore: pcscript file text
+      if (c.u !== undefined) mods.push(`along ${num(c.u)}`);   // i18n-ignore: pcscript file text
       out.push(`  ${body}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }
   }

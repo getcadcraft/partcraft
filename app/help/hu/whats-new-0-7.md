@@ -2,7 +2,7 @@
 title: Újdonságok a 0.7 verzióban (korábbi)
 summary: A PartCraft 0.7 bevezeti az Illusztrálás munkaterületet kézikönyvekhez, a STEP, STL, OBJ, 3MF és .3dm fájlok megnyitását szilárd testként, hegesztett kereteket acélszelvényekből, zárt láncú kapcsolóelemeket, több száz jellemzős alkatrészeket, változatcsomagot a konfigurációkból, szerkeszthető utófeldolgozókat 3D-s felületkezeléssel és szerszámkönyvtárral, a vágási maradékok megtartását a táblák között, lézerprogramokat, USD-exportot és eszközöket a saját AI-asszisztenséhez.
 keywords: újdonságok 0.7, korábbi kiadás, kiadási megjegyzések, változásnapló, változások, 0.7, verzió, új funkciók, illustrate, kézikönyv, műszaki illusztráció, robbantott nézet, tételszámok, alkatrészlista, útmutatók, interaktív 3d, animáció, step, stp, stl, obj, 3mf, 3dm, hálóból test, nyitott háló, hegesztett szerkezet, tartószerkezeti elem, keret, vágólista, zárt hurok, kapcsolóelem, négycsuklós, nagy alkatrész, sok jellemző, változatcsomag, változatok, konfigurátor, utófeldolgozó, cpost, párhuzamos, scallop, 3D felületkezelés, szerszámkönyvtár, készletszín, maradék, maradéklap, lézer, usd, usdz, asszisztens, mcp, kompakt, mértékegységek, portugál
-from: 236f6da8
+from: c6518c72
 ---
 
 Ez a PartCraft 0.7 és a 0.6 közötti változásainak listája. Több fájltípusból lehet alkatrészt behozni, és egy új munkaterület kézikönyveket készít a tervéből.

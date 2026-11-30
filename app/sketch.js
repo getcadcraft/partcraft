@@ -11,7 +11,14 @@
  *          fit: through its points (sketch-spline.js interpFit; a0/a1 = end tangent angles, solver variables,
  *          set by a tangent relation at that end, else natural ends); control: pts are the control polygon
  *          (clamped uniform cubic, or `knots` — a clamped knot vector left by trim / offset; closed = periodic)
- *   constraint { id, type, refs:[ids], value?, sign?, kind?, off?:[dx,dy] (dimension label, from the middle of what it measures) }
+ *          control may carry deg (1..7, default 3) and w, one weight above zero per point (NURBS; ORS4.20)
+ *   ellipse { id, type:'ellipse', c, m, r, s?, e?, construction? }   c centre, m the major axis's end (point ids), r = minor
+ *          radius (a solver variable); with s and e an elliptical arc, counter-clockwise from s to e (ORS4.20)
+ *   conic  { id, type:'conic', p0, a, p1, rho, construction? }       from p0 to p1, a = where the end tangents meet (ORS4.20)
+ *   constraint { id, type, refs:[ids], value?, sign?, kind?, off?:[dx,dy] (dimension label, from the middle of what it measures),
+ *          driven? (a reference dimension: no equation; `value` is what it measures now, refreshed by every solve; ORS4.20),
+ *          u? (a point on a spline or conic: where along the curve, a solver variable; ORS4.20) }
+ *   patterns? [linked pattern records] (sketch-link.js; ORS4.20): their copies are entities with no variables of their own
  *
  * The sketch origin is the virtual point 'O' at (0, 0): always fixed, never stored.
  * Points can be shared (a fillet arc uses the trimmed lines' end points); drawing tools make
@@ -23,22 +30,27 @@
  */
 
 import * as SP from './sketch-spline.js';
+import * as CV from './sketch-curves.js';   // ORS4.20
+import * as LK from './sketch-link.js';     // ORS4.20 (linked patterns)
 import { t as tr } from './i18n.js';
 
 export const ORIGIN = 'O';
 
-/** Constraint catalogue: label, argument signatures (P point, L line, R circle or arc, S spline), whether it carries a value. */
+/** Constraint catalogue: label, argument signatures (P point, L line, R circle or arc, E ellipse or elliptical arc, S spline
+ *  or conic), whether it carries a value. */
 export const CONSTRAINTS = {
-  coincident: { get label() { return tr('model.sketch.rel.coincident'); }, sigs: ['PP', 'PL', 'PR'], glyph: '•' },
+  coincident: { get label() { return tr('model.sketch.rel.coincident'); }, sigs: ['PP', 'PL', 'PR', 'PE', 'PS'], glyph: '•' },
+  collinear: { get label() { return tr('model.sketch.rel.collinear'); }, sigs: ['LL'], glyph: '≡' },   // ORS4.20
   horizontal: { get label() { return tr('model.sketch.rel.horizontal'); }, sigs: ['L', 'PP'], glyph: 'H' },
   vertical: { get label() { return tr('model.sketch.rel.vertical'); }, sigs: ['L', 'PP'], glyph: 'V' },
   parallel: { get label() { return tr('model.sketch.rel.parallel'); }, sigs: ['LL'], glyph: '∥' },
   perpendicular: { get label() { return tr('model.sketch.rel.perpendicular'); }, sigs: ['LL'], glyph: '⊥' },
-  tangent: { get label() { return tr('model.sketch.rel.tangent'); }, sigs: ['LR', 'RR', 'LS', 'RS', 'SS'], glyph: 'T' },
+  tangent: { get label() { return tr('model.sketch.rel.tangent'); }, sigs: ['LR', 'RR', 'LE', 'RE', 'EE', 'LS', 'RS', 'ES', 'SS'], glyph: 'T' },
+  curvature: { get label() { return tr('model.sketch.rel.curvature'); }, sigs: ['LE', 'RE', 'EE', 'LS', 'RS', 'ES', 'SS'], glyph: 'G2' },   // ORS4.20
   equal: { get label() { return tr('model.sketch.rel.equal'); }, sigs: ['LL', 'RR'], glyph: '=' },
-  concentric: { get label() { return tr('model.sketch.rel.concentric'); }, sigs: ['RR', 'PR'], glyph: '◎' },
+  concentric: { get label() { return tr('model.sketch.rel.concentric'); }, sigs: ['RR', 'PR', 'RE', 'EE'], glyph: '◎' },
   midpoint: { get label() { return tr('model.sketch.rel.midpoint'); }, sigs: ['PL'], glyph: 'M' },
-  fix: { get label() { return tr('model.sketch.rel.fix'); }, sigs: ['P', 'L', 'R', 'S'], glyph: '⚓' },
+  fix: { get label() { return tr('model.sketch.rel.fix'); }, sigs: ['P', 'L', 'R', 'E', 'S'], glyph: '⚓' },
   symmetric: { get label() { return tr('model.sketch.rel.symmetric'); }, sigs: ['PPL'], glyph: '↔' },
   offsetlink: { get label() { return tr('model.sketch.rel.offsetlink'); }, sigs: ['LL', 'RR'], glyph: 'O', auto: true },
   distance: { get label() { return tr('model.sketch.rel.distance'); }, sigs: ['PP', 'PL', 'L', 'LL'], dim: true },
@@ -48,10 +60,17 @@ export const CONSTRAINTS = {
   diameter: { get label() { return tr('model.sketch.rel.diameter'); }, sigs: ['R'], dim: true },
   angle: { get label() { return tr('model.sketch.rel.angle'); }, sigs: ['LL'], dim: true },
   offset: { get label() { return tr('model.sketch.rel.offset'); }, sigs: ['LL', 'RR'], dim: true, auto: true },
+  eminor: { get label() { return tr('model.sketch.rel.eminor'); }, sigs: ['EE'], glyph: '=', auto: true },   // ORS4.20: mirror and trim: the same minor radius
+  major: { get label() { return tr('model.sketch.rel.major'); }, sigs: ['E'], dim: true },   // ORS4.20: an ellipse's semi-axes
+  minor: { get label() { return tr('model.sketch.rel.minor'); }, sigs: ['E'], dim: true },
 };
 // `auto` ones are made by tools (Offset), never offered for a selection
-export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'equal', 'concentric', 'midpoint', 'symmetric', 'fix'];
-export const DIMENSIONS = ['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'angle'];
+export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'collinear', 'tangent', 'curvature', 'equal', 'concentric', 'midpoint', 'symmetric', 'fix'];
+export const DIMENSIONS = ['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'angle', 'major', 'minor'];
+/** The entity keys that hold one point id each (ORS4.20; a spline's are in `pts`). */
+export const POINT_KEYS = ['p1', 'p2', 'c', 'm', 's', 'e', 'p0', 'a', 'p1'].filter((k, i, all) => all.indexOf(k) === i);
+const PREFIXES = { point: 'p', line: 'l', circle: 'c', arc: 'a', spline: 's', ellipse: 'e', conic: 'q' };
+export const newId = (sk, type) => PREFIXES[type] + (sk.seq++);
 
 export function newSketch() { return { seq: 1, entities: [], constraints: [] }; }
 
@@ -63,7 +82,7 @@ export function byId(sk, id) {
   if (id === ORIGIN) return { id: ORIGIN, type: 'point', x: 0, y: 0, origin: true };
   return sk.entities.find((e) => e.id === id) || null;
 }
-const kindOf = (e) => (!e ? null : e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : e.type === 'spline' ? 'S' : 'R');
+const kindOf = (e) => (!e ? null : e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : e.type === 'spline' || e.type === 'conic' ? 'S' : e.type === 'ellipse' ? 'E' : 'R');
 
 export function pointXY(sk, id) { const p = byId(sk, id); return p ? [p.x, p.y] : null; }
 
@@ -81,8 +100,38 @@ export function pointsOf(e) {
   if (e.type === 'line') return [e.p1, e.p2];
   if (e.type === 'circle') return [e.c];
   if (e.type === 'spline') return e.pts.slice();
+  if (e.type === 'ellipse') return e.s ? [e.c, e.m, e.s, e.e] : [e.c, e.m];
+  if (e.type === 'conic') return [e.p0, e.a, e.p1];
   return [e.c, e.s, e.e];
 }
+
+// ---------------------------------------------------------------- ellipses and conics (ORS4.20)
+
+/** { c, a, b, phi } of an ellipse at the point positions Pget (and the minor radius Rget, a solver variable). */
+export function ellipseOf(sk, e, Pget = (id) => pointXY(sk, id), Rget = (x) => x.r) { return CV.ellipseForm(Pget(e.c), Pget(e.m), Rget(e)); }
+
+/** { el, t0, sweep, full }: the part of an ellipse an entity draws (eccentric angles, counter-clockwise). */
+export function ellipseRange(sk, e, Pget = (id) => pointXY(sk, id), Rget = (x) => x.r) {
+  const el = ellipseOf(sk, e, Pget, Rget);
+  if (!e.s) return { el, t0: 0, sweep: CV.TAU, full: true };
+  const t0 = CV.ellipseAngle(el, Pget(e.s));
+  return { el, t0, sweep: CV.sweepOf(t0, CV.ellipseAngle(el, Pget(e.e))), full: false };
+}
+
+/** The B-spline form (sketch-spline.js) of a spline, a conic or an ellipse. G: { R(e), A(e, 'a0' | 'a1') } solver getters. */
+export function curveBS(sk, e, Pget = (id) => pointXY(sk, id), G = undefined) {
+  if (e.type === 'spline') return splineCurve(sk, e, Pget, G?.A);
+  if (e.type === 'conic') {
+    const a = Pget(e.p0), b = Pget(e.p1);
+    if (!(Math.hypot(b[0] - a[0], b[1] - a[1]) > 0)) throw new Error(tr('model.sketch.conic_ends'));
+    return CV.conicCurve(a, Pget(e.a), b, e.rho);
+  }
+  const { el, t0, sweep } = ellipseRange(sk, e, Pget, G?.R);
+  if (!(el.a > 0) || !(el.b > 0)) throw new Error(tr('model.sketch.ellipse_no_size'));
+  return CV.ellipseCurve(el, t0, sweep);
+}
+/** A spline, conic or ellipse: a curve evaluated through its B-spline form. */
+export const isBSCurve = (e) => !!e && (e.type === 'spline' || e.type === 'conic' || e.type === 'ellipse');
 
 // ---------------------------------------------------------------- splines
 
@@ -90,10 +139,12 @@ export function pointsOf(e) {
 export const splineMin = (e) => (e.closed ? 3 : 2);
 
 /** The spline's curve (sketch-spline.js flat B-spline) at the current point positions. */
-export function splineCurve(sk, e, Pget = (id) => pointXY(sk, id)) {
+export function splineCurve(sk, e, Pget = (id) => pointXY(sk, id), Aget = (x, key) => x[key]) {
+  if (e.type !== 'spline') return curveBS(sk, e, Pget);   // ORS4.20: a conic's or ellipse's B-spline form
   const Q = e.pts.map(Pget);
-  if (e.kind === 'control') return SP.controlCurve(Q, { closed: !!e.closed, knots: e.knots || null });
-  return SP.interpFit(Q, { closed: !!e.closed, a0: Number.isFinite(e.a0) ? e.a0 : null, a1: Number.isFinite(e.a1) ? e.a1 : null });
+  if (e.kind === 'control') return SP.controlCurve(Q, { closed: !!e.closed, knots: e.knots || null, deg: e.deg || SP.DEG, w: e.w || null });
+  const a0 = Aget(e, 'a0'), a1 = Aget(e, 'a1');
+  return SP.interpFit(Q, { closed: !!e.closed, a0: Number.isFinite(a0) ? a0 : null, a1: Number.isFinite(a1) ? a1 : null });
 }
 
 /** Unit tangent of an open spline at its start ('s') or end ('e'), along the curve's direction. */
@@ -105,7 +156,7 @@ export function splineEndTangent(sk, e, end, Pget, Aget) {
     const d = end === 's' ? [P[1][0] - P[0][0], P[1][1] - P[0][1]] : [P[P.length - 1][0] - P[P.length - 2][0], P[P.length - 1][1] - P[P.length - 2][1]];
     const l = Math.hypot(...d) || 1e-300; return [d[0] / l, d[1] / l];
   }
-  const c = splineCurve(sk, e, Pget);
+  const c = splineCurve(sk, e, Pget, Aget);
   const t = SP.derivsAt(c, SP.domain(c)[end === 's' ? 0 : 1], 1)[1], l = Math.hypot(...t) || 1e-300;
   return [t[0] / l, t[1] / l];
 }
@@ -125,10 +176,63 @@ export function addSpline(sk, pts, opts = {}) {
   if (opts.closed) e.closed = true;
   if (opts.construction) e.construction = true;
   if (kind === 'fit' && !opts.closed) { if (Number.isFinite(opts.a0)) e.a0 = opts.a0; if (Number.isFinite(opts.a1)) e.a1 = opts.a1; }
+  if (kind === 'control') setSplineShape(e, opts.deg, opts.w);   // ORS4.20
   if (kind === 'control' && !opts.closed && opts.knots) e.knots = opts.knots.slice();
   splineCurve(sk, e);   // throws on points on top of each other
   sk.entities.push(e);
   return { id: e.id, pts: ids };
+}
+
+/** A control spline's degree and weights (ORS4.20): the defaults (3, all 1) are not stored. A new degree drops stored knots. */
+export function setSplineShape(e, deg, w) {
+  if (e.type !== 'spline' || e.kind !== 'control') throw new Error(tr('model.sketch.spline_shape_control'));
+  if (deg !== undefined && deg !== null) {
+    if (!Number.isInteger(deg) || deg < 1 || deg > SP.MAX_DEG) throw new Error(tr('model.sketch.spline_degree', { max: SP.MAX_DEG }));
+    const eff = Math.min(deg, e.pts.length - 1);
+    if (e.knots && eff !== Math.min(e.deg || SP.DEG, e.pts.length - 1)) delete e.knots;
+    if (deg === SP.DEG) delete e.deg; else e.deg = deg;
+  }
+  if (w !== undefined && w !== null) {
+    if (!Array.isArray(w) || w.length !== e.pts.length || !w.every((v) => Number.isFinite(v) && v >= 1e-4 && v <= 1e4)) throw new Error(tr('model.sketch.spline_weights'));
+    if (w.every((v) => v === 1)) delete e.w; else e.w = w.slice();
+  }
+}
+
+/** An ellipse: centre, the end of its major axis, the minor radius; opts.s / opts.e make it an elliptical arc (points are put
+ *  on the ellipse). [x, y] makes a new point, an id joins a new point to that one. → { id, c, m, s?, e?, constraints }. */
+export function addEllipse(sk, c, m, r, opts = {}) {
+  const cxy = typeof c === 'string' ? pointXY(sk, c) : c, mxy = typeof m === 'string' ? pointXY(sk, m) : m;
+  if (!(Math.hypot(mxy[0] - cxy[0], mxy[1] - cxy[1]) > 0) || !(Math.abs(r) > 0)) throw new Error(tr('model.sketch.ellipse_no_size'));
+  const made = [];
+  const cid = endPoint(sk, c, made), mid = endPoint(sk, m, made);
+  const out = { id: null, type: 'ellipse', c: cid, m: mid, r: Math.abs(r) };
+  if (opts.s !== undefined && opts.e !== undefined) {
+    const el = CV.ellipseForm(cxy, mxy, Math.abs(r));
+    for (const [key, v] of [['s', opts.s], ['e', opts.e]]) {
+      const q = typeof v === 'string' ? pointXY(sk, v) : v;
+      out[key] = typeof v === 'string' ? endPoint(sk, v, made) : addPoint(sk, ...CV.ellipsePoint(el, CV.ellipseAngle(el, q)));
+    }
+  }
+  out.id = newId(sk, 'ellipse');
+  if (opts.construction) out.construction = true;
+  sk.entities.push(out);
+  return { id: out.id, c: cid, m: mid, s: out.s, e: out.e, constraints: made };
+}
+
+/** A conic from p0 to p1 whose end tangents meet at apex; rho between 0 and 1. → { id, p0, a, p1, constraints }. */
+export function addConic(sk, p0, apex, p1, rho = 0.5, opts = {}) {
+  if (!(rho >= CV.RHO_MIN && rho <= CV.RHO_MAX)) throw new Error(tr('model.sketch.conic_rho'));
+  const xy = (v) => (typeof v === 'string' ? pointXY(sk, v) : v);
+  const A = xy(p0), B = xy(apex), C = xy(p1);
+  const span = Math.hypot(C[0] - A[0], C[1] - A[1]);
+  if (!(span > 0)) throw new Error(tr('model.sketch.conic_ends'));
+  if (!(Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) > 1e-9 * span * Math.max(span, Math.hypot(B[0] - A[0], B[1] - A[1])))) throw new Error(tr('model.sketch.conic_flat'));
+  const made = [];
+  const a0 = endPoint(sk, p0, made), ap = endPoint(sk, apex, made), a1 = endPoint(sk, p1, made);
+  const e = { id: newId(sk, 'conic'), type: 'conic', p0: a0, a: ap, p1: a1, rho };
+  if (opts.construction) e.construction = true;
+  sk.entities.push(e);
+  return { id: e.id, p0: a0, a: ap, p1: a1, constraints: made };
 }
 
 /** Points that no curve uses: the sketch points (hole centers). */
@@ -224,7 +328,7 @@ export function matchSig(sk, type, refs) {
   if (!def) return null;
   const ents = refs.map((r) => byId(sk, r));
   if (ents.some((e) => !e)) return null;
-  const order = { P: 0, L: 1, R: 2, S: 3 };
+  const order = { P: 0, L: 1, R: 2, E: 3, S: 4 };
   const pairs = refs.map((r, i) => ({ r, k: kindOf(ents[i]) })).sort((p, q) => order[p.k] - order[q.k]);
   const sig = pairs.map((p) => p.k).join('');
   if (!def.sigs.includes(sig)) return null;
@@ -239,7 +343,8 @@ export function applicable(sk, refs) {
     if (CONSTRAINTS[t].auto) continue;
     const m = matchSig(sk, t, refs);
     if (!m) continue;
-    if (t === 'tangent' && m.sig.includes('S') && !endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) continue;
+    if (needsMeet(sk, t, m) && !endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) continue;
+    if (t === 'coincident' && m.sig !== 'PP' && pointsOf(byId(sk, m.refs[1])).includes(m.refs[0])) continue;
     if (t === 'symmetric' && m.refs[0] === ORIGIN && m.refs[1] === ORIGIN) continue;
     if (t === 'distance' && m.sig === 'LL' && !nearlyParallel(sk, m.refs)) continue;
     if (t === 'angle' && nearlyParallel(sk, m.refs)) continue;
@@ -248,6 +353,16 @@ export function applicable(sk, refs) {
   }
   return out;
 }
+
+/** Tangent and curvature relations that only hold where two curves end together (a line and a whole ellipse may touch anywhere). */
+function needsMeet(sk, type, m) {
+  if (type === 'curvature') return true;
+  if (type !== 'tangent' || !/[ES]/.test(m.sig)) return false;
+  if (m.sig === 'LE') return !!byId(sk, m.refs[1]).s && !!endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]));
+  return true;
+}
+/** Does a tangent relation of this signature work at a shared end (rather than anywhere along the curves)? */
+function atEnds(sk, type, m, a, b) { return /S/.test(m.sig) || type === 'curvature' || (/E/.test(m.sig) && !!endMeet(sk, a, b)) || (m.sig === 'RE' || m.sig === 'EE'); }
 
 function lineVec(sk, id) {
   const l = byId(sk, id);
@@ -267,10 +382,12 @@ function nearlyParallel(sk, [l1, l2]) {
 export function addConstraint(sk, type, refs, value, extra = {}) {
   const m = matchSig(sk, type, refs);
   if (!m) throw new Error(tr('model.sketch.not_apply', { relation: CONSTRAINTS[type]?.label || type }));
-  if (type === 'tangent' && m.sig.includes('S')) {
+  if ((type === 'tangent' || type === 'curvature') && atEnds(sk, type, m, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) {
     const a = byId(sk, m.refs[0]), b = byId(sk, m.refs[1]);
     const meet = endMeet(sk, a, b);
-    if (!meet) throw new Error(tr('model.sketch.tangent_spline_end'));
+    if (!meet) throw new Error(tr(type === 'tangent' && !m.sig.includes('E') ? 'model.sketch.tangent_spline_end' : 'model.sketch.ends_must_meet'));
+    // curvature (G2) holds tangency too: a plain Tangent between the same two goes, or it would say the same thing twice
+    if (type === 'curvature') sk.constraints = sk.constraints.filter((k) => !(k.type === 'tangent' && k.refs.length === 2 && m.refs.every((r) => k.refs.includes(r))));
     // a fit spline takes its end direction as a variable from now on (starting where it is)
     for (const [e, pid] of [[a, meet[0]], [b, meet[1]]]) {
       if (e.type !== 'spline' || e.kind !== 'fit') continue;
@@ -285,12 +402,14 @@ export function addConstraint(sk, type, refs, value, extra = {}) {
   const meas = measure(sk, type, m.refs, m.sig);
   if (meas.sign !== undefined) c.sign = meas.sign;
   if (meas.kind !== undefined) c.kind = meas.kind;
+  if (type === 'coincident' && m.sig === 'PS') { const bs = curveBS(sk, byId(sk, m.refs[1])); c.u = SP.closestParam(bs, pointXY(sk, m.refs[0])); }   // ORS4.20: point on a curve
   if (type === 'fix') c.value = meas.value;
+  else if (CONSTRAINTS[type].dim && extra.driven) { c.driven = true; c.value = meas.value; }
   else if (CONSTRAINTS[type].dim) {
     const v = value === undefined ? meas.value : Number(value);
     if (!Number.isFinite(v)) throw new Error(tr('model.sketch.not_number'));
     if (type === 'angle' ? (v < 0 || v > 180) : v < 0) throw new Error(type === 'angle' ? tr('model.sketch.angle_range') : tr('model.sketch.dimension_negative'));
-    if ((type === 'radius' || type === 'diameter') && v <= 0) throw new Error(tr('model.sketch.radius_zero'));
+    if ((type === 'radius' || type === 'diameter' || type === 'major' || type === 'minor') && v <= 0) throw new Error(tr('model.sketch.radius_zero'));
     c.value = v;
   }
   sk.constraints.push(c);
@@ -309,7 +428,8 @@ export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig) {
       if (e.type === 'point') return { value: [e.x, e.y] };
       if (e.type === 'line') return { value: [...P(e.p1), ...P(e.p2)] };
       if (e.type === 'circle') return { value: [...P(e.c), e.r] };
-      if (e.type === 'spline') return { value: e.pts.flatMap((id) => P(id)) };
+      if (e.type === 'spline' || e.type === 'conic') return { value: pointsOf(e).flatMap((id) => P(id)) };
+      if (e.type === 'ellipse') return { value: [...pointsOf(e).flatMap((id) => P(id)), e.r] };
       return { value: [...P(e.c), ...P(e.s), ...P(e.e)] };
     }
     case 'distance': {
@@ -329,6 +449,8 @@ export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig) {
       return { value: Math.abs(s), sign: sgn(s) };
     }
     case 'radius': return { value: radiusOf(sk, E(refs[0])) };
+    case 'major': { const e = E(refs[0]); return { value: ellipseOf(sk, e).a }; }
+    case 'minor': return { value: E(refs[0]).r };
     case 'diameter': return { value: 2 * radiusOf(sk, E(refs[0])) };
     case 'angle': {
       const [a1, b1] = L(refs[0]), [a2, b2] = L(refs[1]);
@@ -337,7 +459,8 @@ export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig) {
       return { value: Math.abs(ang) * 180 / Math.PI, sign: sgn(ang) };
     }
     case 'tangent': {
-      if (sig.includes('S')) return {};
+      if (sig === 'LE') { const el = E(refs[1]); return { sign: sgn(signedDist(P(el.c), L(refs[0]))) }; }
+      if (/[ES]/.test(sig)) return {};
       if (sig === 'LR') {
         const r = E(refs[1]);
         return { sign: sgn(signedDist(P(r.c), L(refs[0]))) };
@@ -355,6 +478,18 @@ function signedDist(p, [a, b]) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const l = Math.hypot(dx, dy) || 1e-300;
   return (dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / l;
+}
+
+/** Every reference (driven) dimension takes the value it measures now (ORS4.20; what the drawing and the panel show). */
+export function refreshDriven(sk) {
+  for (const c of sk.constraints) {
+    if (!c.driven) continue;
+    const m = matchSig(sk, c.type, c.refs);
+    if (!m) continue;
+    const v = measure(sk, c.type, m.refs, m.sig);
+    if (Number.isFinite(v.value)) c.value = v.value;
+    if (v.sign !== undefined) c.sign = v.sign;
+  }
 }
 
 /** The sketch panel's list (0.6 PU.6): relations of one kind that appear more than once become one group
@@ -377,6 +512,7 @@ export function describe(c, fmt = (v) => String(+v.toFixed(4))) {
   const def = CONSTRAINTS[c.type];
   if (!def) return c.type;
   if (!def.dim) return def.label;
+  if (c.driven) return tr('model.sketch.describe.driven', { text: describe({ ...c, driven: false }, fmt) });
   if (c.type === 'angle') return tr('model.sketch.describe.angle', { value: fmt(c.value) });
   if (c.type === 'diameter') return tr('model.sketch.describe.diameter', { value: fmt(c.value) });
   if (c.type === 'radius') return tr('model.sketch.describe.radius', { value: fmt(c.value) });
@@ -400,8 +536,10 @@ export function removeEntities(sk, ids) {
   // removing a point removes curves built on it — a spline just loses that point while it keeps enough
   for (const e of sk.entities) {
     if (e.type === 'point' || gone.has(e.id) || !pointsOf(e).some((p) => gone.has(p))) continue;
+    if (e.type === 'ellipse' && e.s && !gone.has(e.c) && !gone.has(e.m)) { delete e.s; delete e.e; continue; }   // losing an end leaves the whole ellipse
     if (e.type === 'spline' && e.pts.filter((p) => !gone.has(p)).length >= splineMin(e)) {
       const keep = e.pts.filter((p) => !gone.has(p));
+      if (e.w) { e.w = e.w.filter((_, i) => !gone.has(e.pts[i])); if (e.w.every((v) => v === 1)) delete e.w; }
       if (keep[0] !== e.pts[0]) delete e.a0;
       if (keep[keep.length - 1] !== e.pts[e.pts.length - 1]) delete e.a1;
       e.pts = keep; delete e.knots;
@@ -413,6 +551,7 @@ export function removeEntities(sk, ids) {
   const before = sk.constraints.length;
   sk.constraints = sk.constraints.filter((c) => !c.refs.some((r) => gone.has(r)));
   dropOrphanLinks(sk);
+  LK.prunePatterns(sk);   // ORS4.20
   return { entities: gone.size, constraints: before - sk.constraints.length };
 }
 
@@ -484,6 +623,7 @@ export function extent(sk) {
   for (const e of sk.entities) {
     if (e.type === 'point') m = Math.max(m, Math.abs(e.x), Math.abs(e.y));
     if (e.type === 'circle') { const c = pointXY(sk, e.c); m = Math.max(m, Math.abs(c[0]) + e.r, Math.abs(c[1]) + e.r); }
+    if (e.type === 'ellipse') { const el = ellipseOf(sk, e), R = Math.max(el.a, el.b); m = Math.max(m, Math.abs(el.c[0]) + R, Math.abs(el.c[1]) + R); }
   }
   return m;
 }
@@ -496,7 +636,7 @@ export function bounds(sk) {
     if (e.type === 'point') inc(e.x, e.y);
     else if (e.type === 'circle') { const c = pointXY(sk, e.c); inc(c[0] - e.r, c[1] - e.r); inc(c[0] + e.r, c[1] + e.r); }
     else if (e.type === 'arc') for (const p of tessArc(sk, e, 32)) inc(p[0], p[1]);
-    else if (e.type === 'spline') { try { for (const p of tessSpline(sk, e, 8)) inc(p[0], p[1]); } catch { /* points on top of each other */ } }
+    else if (isBSCurve(e)) { try { for (const p of tessCurve(sk, e, 32)) inc(p[0], p[1]); } catch { /* points on top of each other */ } }
   }
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
 }
@@ -510,15 +650,30 @@ export function bounds(sk) {
  */
 export function equations(sk, x, vars) {
   const ents = new Map(sk.entities.map((e) => [e.id, e]));
+  const linked = LK.copies(sk);   // ORS4.20: a pattern copy reads its original through the pattern's transform
+  const moved = (l) => LK.transformOf(sk, l.pat, l.i, P, G);
   const P = (id) => {
     if (id === ORIGIN) return [0, 0];
     const v = vars.get(id);
     if (v) return [x[v[0]], x[v[1]]];
+    const l = linked.get(id);
+    if (l) return moved(l).f(P(l.src));
     const e = ents.get(id); return [e.x, e.y];
   };
-  const depsP = (id) => vars.get(id) || [];
+  const patternDeps = (pat) => {
+    if (pat.kind === 'circular') return typeof pat.center === 'string' ? depsP(pat.center) : [];
+    if (pat.kind !== 'curve') return [];
+    return [...depsE(pat.path), ...pat.items.flatMap((id) => (ents.get(id)?.type === 'point' ? depsP(id) : []))];
+  };
+  const depsP = (id) => {
+    const v = vars.get(id);
+    if (v) return v;
+    const l = linked.get(id);
+    return l && ents.get(id)?.type === 'point' ? [...depsP(l.src), ...patternDeps(l.pat)] : [];
+  };
+  const radVar = (e) => { const l = linked.get(e.id); return vars.get(l ? l.src : e.id); };
   const R = (e) => {
-    if (e.type === 'circle') { const v = vars.get(e.id); return v !== undefined ? x[v] : e.r; }
+    if (e.type === 'circle' || e.type === 'ellipse') { const v = radVar(e); return v !== undefined ? x[v] : (ents.get(linked.get(e.id)?.src) || e).r; }
     const c = P(e.c), s = P(e.s); return Math.hypot(s[0] - c[0], s[1] - c[1]);
   };
   const depsE = (id) => {
@@ -526,33 +681,81 @@ export function equations(sk, x, vars) {
     if (!e || id === ORIGIN) return depsP(id);
     if (e.type === 'point') return depsP(id);
     const d = pointsOf(e).flatMap(depsP);
-    if (e.type === 'circle' && vars.has(e.id)) d.push(vars.get(e.id));
-    if (e.type === 'spline') for (const k of [':a0', ':a1']) if (vars.has(e.id + k)) d.push(vars.get(e.id + k));
+    const l = linked.get(e.id), srcId = l ? l.src : e.id;
+    if ((e.type === 'circle' || e.type === 'ellipse') && vars.has(srcId)) d.push(vars.get(srcId));
+    if (e.type === 'spline') for (const k of [':a0', ':a1']) if (vars.has(srcId + k)) d.push(vars.get(srcId + k));
+    if (l) d.push(...patternDeps(l.pat));
     return d;
   };
-  const Aget = (e, key) => { const v = vars.get(e.id + ':' + key); return v !== undefined ? x[v] : e[key]; };
+  const Aget = (e, key) => {
+    const l = linked.get(e.id);
+    if (l) { const src = ents.get(l.src), a = Aget(src, key); return Number.isFinite(a) ? a + moved(l).rot : a; }
+    const v = vars.get(e.id + ':' + key); return v !== undefined ? x[v] : e[key];
+  };
+  const G = { R, A: Aget };
   const Tan = (e, end) => splineEndTangent(sk, e, end, P, Aget);
+  /** The curve's unit tangent at its end `pid` (along the curve's own direction) and its curvature vector there (ORS4.20). */
+  const endAt = (e, pid) => {
+    if (e.type === 'line') { const [a, b] = L(e.id), d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d) || 1e-300; return { t: [d[0] / l, d[1] / l], k: [0, 0] }; }
+    if (e.type === 'arc') { const c = P(e.c), p = P(pid), v = [p[0] - c[0], p[1] - c[1]], r = Math.hypot(...v) || 1e-300; return { t: [-v[1] / r, v[0] / r], k: [-v[0] / (r * r), -v[1] / (r * r)] }; }
+    const bs = curveBS(sk, e, P, G), start = pid === (e.type === 'spline' ? e.pts[0] : e.type === 'conic' ? e.p0 : e.s);
+    const [, d1, d2] = SP.derivsAt(bs, SP.domain(bs)[start ? 0 : 1], 2), l = Math.hypot(...d1) || 1e-300, t = [d1[0] / l, d1[1] / l];
+    const kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);
+    return { t, k: [-t[1] * kap, t[0] * kap] };
+  };
   const L = (id) => { const l = ents.get(id); return [P(l.p1), P(l.p2)]; };
   const out = [];
   const push = (cid, deps, ...fs) => { for (const f of fs) out.push({ cid, f, deps }); };
 
+  // elliptical arcs: both ends on the ellipse (a copy's are, because the original's are) (ORS4.20)
+  for (const e of sk.entities) {
+    if (e.type !== 'ellipse' || !e.s || linked.has(e.id)) continue;
+    push('arc:' + e.id + ':s', depsE(e.id), () => CV.ellipseResidual(ellipseOf(sk, e, P, R), P(e.s)));
+    push('arc:' + e.id + ':e', depsE(e.id), () => CV.ellipseResidual(ellipseOf(sk, e, P, R), P(e.e)));
+  }
   // arcs: end point on the same radius as the start point
   for (const e of sk.entities) {
-    if (e.type !== 'arc') continue;
+    if (e.type !== 'arc' || linked.has(e.id)) continue;
     push('arc:' + e.id, depsE(e.id), () => { const c = P(e.c), s = P(e.s), q = P(e.e); return Math.hypot(q[0] - c[0], q[1] - c[1]) - Math.hypot(s[0] - c[0], s[1] - c[1]); });
   }
   const dir = (id) => { const [a, b] = L(id); return [b[0] - a[0], b[1] - a[1]]; };
   const sd = (p, id) => signedDist(p, L(id));
 
   for (const c of sk.constraints) {
+    if (c.driven) continue;   // ORS4.20: a reference dimension holds nothing
     const m = matchSig(sk, c.type, c.refs);
     if (!m) continue;
     const r = c.refs, sig = m.sig;
     const deps = [...new Set(r.flatMap(depsE))];
     const E = (id) => ents.get(id);
+    // tangent / curvature where two curves end together, when one of them is a spline, conic or elliptical arc (ORS4.20)
+    if ((c.type === 'tangent' || c.type === 'curvature') && atEnds(sk, c.type, m, E(r[0]), E(r[1]))) {
+      const a = E(r[0]), b = E(r[1]), meet = endMeet(sk, a, b);
+      if (!meet) continue;
+      const cross = (u, v) => u[0] * v[1] - u[1] * v[0];
+      push(c.id, deps, () => cross(endAt(a, meet[0]).t, endAt(b, meet[1]).t));
+      if (c.type === 'curvature') {
+        const scale = Math.max(1, extent(sk));   // 1/mm made a length like the other residuals
+        push(c.id, deps, () => { const A = endAt(a, meet[0]), B = endAt(b, meet[1]); return ((A.k[0] - B.k[0]) * -A.t[1] + (A.k[1] - B.k[1]) * A.t[0]) * scale; });
+      }
+      continue;
+    }
     switch (c.type) {
       case 'coincident':
-        if (sig === 'PP') push(c.id, deps, () => P(r[0])[0] - P(r[1])[0], () => P(r[0])[1] - P(r[1])[1]);
+        if (sig === 'PS') {
+          const iu = vars.get(c.id + ':u'), curve = E(r[1]);
+          const at = () => {
+            const bs = curveBS(sk, curve, P, G), [lo, hi] = SP.domain(bs);
+            let u = iu === undefined ? c.u : x[iu];
+            if (bs.periodic || bs.closed) { u = lo + ((((u - lo) % (hi - lo)) + (hi - lo)) % (hi - lo)); return SP.pointAt(bs, u); }
+            if (u >= lo && u <= hi) return SP.pointAt(bs, u);
+            const end = u < lo ? lo : hi, [q, d] = SP.derivsAt(bs, end, 1);   // straight on past an end, so the slope stays
+            return [q[0] + d[0] * (u - end), q[1] + d[1] * (u - end)];
+          };
+          const d2 = iu === undefined ? deps : [...deps, iu];
+          push(c.id, d2, () => at()[0] - P(r[0])[0], () => at()[1] - P(r[0])[1]);
+        } else if (sig === 'PE') push(c.id, deps, () => CV.ellipseResidual(ellipseOf(sk, E(r[1]), P, R), P(r[0])));
+        else if (sig === 'PP') push(c.id, deps, () => P(r[0])[0] - P(r[1])[0], () => P(r[0])[1] - P(r[1])[1]);
         else if (sig === 'PL') push(c.id, deps, () => sd(P(r[0]), r[1]));
         else push(c.id, deps, () => { const p = P(r[0]), ce = P(E(r[1]).c); return Math.hypot(p[0] - ce[0], p[1] - ce[1]) - R(E(r[1])); });
         break;
@@ -564,20 +767,26 @@ export function equations(sk, x, vars) {
       }
       case 'parallel': push(c.id, deps, () => { const u = dir(r[0]), v = dir(r[1]); return (u[0] * v[1] - u[1] * v[0]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1e-300); }); break;
       case 'perpendicular': push(c.id, deps, () => { const u = dir(r[0]), v = dir(r[1]); return (u[0] * v[0] + u[1] * v[1]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1e-300); }); break;
+      case 'collinear': {   // ORS4.20: both ends of the second line on the first
+        const [u, v] = [E(r[1]).p1, E(r[1]).p2];
+        push(c.id, deps, () => sd(P(u), r[0]), () => sd(P(v), r[0]));
+        break;
+      }
+      case 'eminor': push(c.id, deps, () => R(E(r[0])) - R(E(r[1]))); break;
+      case 'major': push(c.id, deps, () => { const e = E(r[0]), a = P(e.c), b = P(e.m); return Math.hypot(b[0] - a[0], b[1] - a[1]) - c.value; }); break;
+      case 'minor': push(c.id, deps, () => R(E(r[0])) - c.value); break;
       case 'tangent': {
+        if (sig === 'LE') {   // a line touching a whole ellipse: its distance from the centre is the ellipse's support there
+          push(c.id, deps, () => {
+            const el = ellipseOf(sk, E(r[1]), P, R), u = dir(r[0]), l = Math.hypot(...u) || 1e-300, n = [-u[1] / l, u[0] / l];
+            const co = Math.cos(el.phi), si = Math.sin(el.phi);
+            return (c.sign || 1) * sd(el.c, r[0]) - Math.hypot(el.a * (n[0] * co + n[1] * si), el.b * (n[1] * co - n[0] * si));
+          });
+          break;
+        }
         // Where the two curves share an end point, the distance form has a zero gradient at the
         // solution (it is a maximum there), so use "radius at the joint is square to the line" /
         // "the joint and both centres are in line" instead.
-        if (sig.includes('S')) {
-          const a = E(r[0]), b = E(r[1]), meet = endMeet(sk, a, b);
-          if (!meet) break;
-          const endOf = (e, pid) => (pid === e.pts[0] ? 's' : 'e');
-          const cross = (u, v) => (u[0] * v[1] - u[1] * v[0]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1e-300);
-          if (sig === 'LS') push(c.id, deps, () => cross(dir(r[0]), Tan(b, endOf(b, meet[1]))));
-          else if (sig === 'SS') push(c.id, deps, () => cross(Tan(a, endOf(a, meet[0])), Tan(b, endOf(b, meet[1]))));
-          else push(c.id, deps, () => { const t = Tan(b, endOf(b, meet[1])), ce = P(a.c), p = P(meet[1]); return (t[0] * (p[0] - ce[0]) + t[1] * (p[1] - ce[1])) / (R(a) || 1e-300); });
-          break;
-        }
         const j = sharedEnd(sk, E(r[0]), E(r[1]));
         if (j && sig === 'LR') {
           push(c.id, deps, () => { const u = dir(r[0]), ce = P(E(r[1]).c), p = P(j); return (u[0] * (p[0] - ce[0]) + u[1] * (p[1] - ce[1])) / ((Math.hypot(...u) * R(E(r[1]))) || 1e-300); });
@@ -612,7 +821,7 @@ export function equations(sk, x, vars) {
         const v = c.value || [];
         const pts = e.type === 'point' ? [e.id] : pointsOf(e);
         pts.forEach((pid, i) => push(c.id, deps, () => P(pid)[0] - v[2 * i], () => P(pid)[1] - v[2 * i + 1]));
-        if (e.type === 'circle') push(c.id, deps, () => R(e) - v[2]);
+        if (e.type === 'circle' || e.type === 'ellipse') push(c.id, deps, () => R(e) - v[2 * pts.length]);
         break;
       }
       case 'distance':
@@ -665,6 +874,8 @@ export function endsOf(e) {
   if (e.type === 'line') return [e.p1, e.p2];
   if (e.type === 'arc') return [e.s, e.e];
   if (e.type === 'spline' && !e.closed) return [e.pts[0], e.pts[e.pts.length - 1]];
+  if (e.type === 'conic') return [e.p0, e.p1];
+  if (e.type === 'ellipse' && e.s) return [e.s, e.e];
   return [];
 }
 
@@ -678,12 +889,26 @@ export function endMeet(sk, a, b) {
     if (ea.includes(u) && eb.includes(v)) return [u, v];
     if (ea.includes(v) && eb.includes(u)) return [v, u];
   }
+  // ORS4.20: also through a third point, as when both ends were snapped onto the origin
+  const pairs = sk.constraints.filter((k) => k.type === 'coincident' && k.refs.length === 2);
+  for (const p of ea) {
+    const joined = new Set([p]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const k of pairs) {
+        const [u, v] = k.refs;
+        if (joined.has(u) !== joined.has(v) && (byId(sk, u)?.type === 'point') && (byId(sk, v)?.type === 'point')) { joined.add(u); joined.add(v); grew = true; }
+      }
+    }
+    const other = eb.find((q) => joined.has(q));
+    if (other !== undefined) return [p, other];
+  }
   return null;
 }
 
 /** The end point two curves meet at (shared id, or joined by a point-to-point coincident), or null. Only arcs have ends among round curves. */
 export function sharedEnd(sk, a, b) {
-  if (a?.type === 'spline' || b?.type === 'spline') return null;
+  if (isBSCurve(a) || isBSCurve(b)) return null;
   const m = endMeet(sk, a, b);
   return m ? m[0] : null;
 }
@@ -700,6 +925,16 @@ export function tessArc(sk, a, segFull = 64) {
     pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]);
   }
   return pts;
+}
+
+/** Points along a spline, conic or ellipse for drawing and the mesh kernel: about `segFull` segments per full turn
+ *  (an ellipse is stepped by its eccentric angle; a closed curve repeats its start at the end). */
+export function tessCurve(sk, e, segFull = 64) {
+  if (e.type === 'spline') return tessSpline(sk, e, Math.max(4, Math.ceil(segFull / 8)));
+  if (e.type === 'conic') return SP.tessellate(curveBS(sk, e), Math.max(8, Math.ceil(segFull / 2)));
+  const { el, t0, sweep } = ellipseRange(sk, e);
+  const n = Math.max(1, Math.ceil(sweep / CV.TAU * segFull - 1e-9));
+  return Array.from({ length: n + 1 }, (_, i) => CV.ellipsePoint(el, t0 + sweep * i / n));
 }
 
 export function tessCircle(c, r, segFull = 64) {
@@ -729,6 +964,11 @@ export function profile(sk, segFull = 64) {
       segs.push({ id: e.id, pts: [a, b] });
     } else if (e.type === 'arc') {
       segs.push({ id: e.id, pts: tessArc(sk, e, segFull) });
+    } else if (e.type === 'ellipse' || e.type === 'conic') {   // ORS4.20
+      let pts;
+      try { pts = tessCurve(sk, e, segFull); } catch (err) { return { error: err.message }; }
+      if (e.type === 'ellipse' && !e.s) { pts.pop(); loops.push(pts); curves.push({ id: e.id, loop: loops.length - 1 }); }
+      else segs.push({ id: e.id, pts });
     } else if (e.type === 'spline') {
       let pts;
       try { pts = tessSpline(sk, e, Math.max(4, Math.ceil(segFull / 8))); } catch (err) { return { error: err.message }; }
@@ -816,13 +1056,25 @@ function readSpline(e, isPt, take) {
     if (e.kind !== 'fit' || closed || !num(e[key])) throw bad('model.sketch.spline_bad.end_angle');
     out[key] = e[key];
   }
+  if (e.deg !== undefined || e.w !== undefined) {   // ORS4.20
+    if (e.kind !== 'control') throw bad('model.sketch.spline_shape_control');
+    if (e.deg !== undefined && (!Number.isInteger(e.deg) || e.deg < 1 || e.deg > SP.MAX_DEG)) throw new Error(tr('model.sketch.spline_degree', { max: SP.MAX_DEG }));
+    if (e.deg !== undefined) out.deg = e.deg;
+    if (e.w !== undefined) { if (!Array.isArray(e.w) || e.w.length !== e.pts.length || !e.w.every((v) => num(v) && v >= 1e-4 && v <= 1e4)) throw bad('model.sketch.spline_weights'); out.w = e.w.slice(); }
+  }
   if (e.knots !== undefined) {
     if (e.kind !== 'control' || closed) throw bad('model.sketch.spline_bad.knots_kind');
-    const why = SP.knotProblem(e.knots, e.pts.length);
+    const why = SP.knotProblem(e.knots, e.pts.length, out.deg || SP.DEG);
     if (why) throw new Error(why);
     out.knots = e.knots.slice();
   }
   return out;
+}
+
+/** Which model edge a projected curve follows (sketch-follow.js), from untrusted data: the two faces and the edge's middle. */
+export function readEdgeKey(raw) {
+  if (!raw || !Array.isArray(raw.faces) || raw.faces.length !== 2 || !raw.faces.every((f) => typeof f === 'string' && f.length < 200) || !Array.isArray(raw.at) || raw.at.length !== 3 || !raw.at.every(num)) return null;
+  return { faces: raw.faces.slice(), at: raw.at.slice() };
 }
 
 /** Check untrusted sketch JSON; returns a clean copy or throws Error. */
@@ -842,6 +1094,14 @@ export function readSketch(raw) {
     else if (e.type === 'circle') { if (!isPt(e.c) || e.c === ORIGIN || !num(e.r) || e.r <= 0) throw new Error(tr('model.sketch.file.bad_circle')); sk.entities.push({ id: take(e.id), type: 'circle', c: e.c, r: e.r, ...cons }); }
     else if (e.type === 'arc') { if (![e.c, e.s, e.e].every((p) => isPt(p) && p !== ORIGIN)) throw new Error(tr('model.sketch.file.bad_arc')); sk.entities.push({ id: take(e.id), type: 'arc', c: e.c, s: e.s, e: e.e, ...cons }); }
     else if (e.type === 'spline') sk.entities.push({ ...readSpline(e, isPt, take), ...cons });
+    else if (e.type === 'ellipse') {   // ORS4.20
+      const pts = [e.c, e.m, ...(e.s !== undefined || e.e !== undefined ? [e.s, e.e] : [])];
+      if (!pts.every((p) => isPt(p) && p !== ORIGIN || (p === ORIGIN && p === e.c)) || new Set(pts).size !== pts.length || !num(e.r) || e.r <= 0) throw new Error(tr('model.sketch.file.bad_ellipse'));
+      sk.entities.push({ id: take(e.id), type: 'ellipse', c: e.c, m: e.m, r: e.r, ...(pts.length === 4 ? { s: e.s, e: e.e } : {}), ...cons });
+    } else if (e.type === 'conic') {
+      if (![e.p0, e.a, e.p1].every((p) => isPt(p) && p !== ORIGIN) || new Set([e.p0, e.a, e.p1]).size !== 3 || !num(e.rho) || e.rho < CV.RHO_MIN || e.rho > CV.RHO_MAX) throw new Error(tr('model.sketch.file.bad_conic'));
+      sk.entities.push({ id: take(e.id), type: 'conic', p0: e.p0, a: e.a, p1: e.p1, rho: e.rho, ...cons });
+    }
     else if (e.type !== 'point') throw new Error(tr('model.sketch.file.unknown_geometry'));
   }
   for (const e of sk.entities) if (e.type === 'spline') { try { splineCurve(sk, e); } catch { throw new Error(tr('model.sketch.file.spline_coincident')); } }
@@ -851,16 +1111,26 @@ export function readSketch(raw) {
     if (!matchSig(sk, k.type, k.refs)) throw new Error(tr('model.sketch.file.relation_wrong', { relation: CONSTRAINTS[c.type].label.toLowerCase() }));
     if (c.type === 'fix') { if (!Array.isArray(c.value) || !c.value.every(num)) throw new Error(tr('model.sketch.file.bad_fix')); k.value = [...c.value]; }
     else if (CONSTRAINTS[c.type].dim) { if (!num(c.value) || c.value < 0) throw new Error(tr('model.sketch.file.bad_dimension')); k.value = c.value; }
+    if (c.driven === true && CONSTRAINTS[c.type].dim) k.driven = true;
     if (c.sign === 1 || c.sign === -1) k.sign = c.sign;
     if (c.kind === 'ext' || c.kind === 'int') k.kind = c.kind;
     if (Array.isArray(c.at) && c.at.length === 2 && c.at.every(num)) k.at = [...c.at];
     if (Array.isArray(c.off) && c.off.length === 2 && c.off.every(num)) k.off = [...c.off];
     if (c.type === 'offsetlink') k.of = String(c.of);
-    if (c.type === 'tangent' && /S/.test(matchSig(sk, k.type, k.refs).sig) && !endMeet(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) throw new Error(tr('model.sketch.file.tangent_spline_end'));
+    if ((c.type === 'tangent' && /S/.test(matchSig(sk, k.type, k.refs).sig) || c.type === 'curvature') && !endMeet(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) throw new Error(tr(c.type === 'tangent' && !/E/.test(matchSig(sk, k.type, k.refs).sig) ? 'model.sketch.file.tangent_spline_end' : 'model.sketch.file.ends_must_meet'));
+    if (c.type === 'coincident' && matchSig(sk, k.type, k.refs).sig === 'PS') k.u = num(c.u) ? c.u : SP.closestParam(curveBS(sk, byId(sk, k.refs[1])), pointXY(sk, k.refs[0]));
     if (c.type === 'symmetric' && k.refs[0] === k.refs[1]) throw new Error(tr('model.sketch.file.symmetric_wrong'));
     sk.constraints.push(k);
   }
   for (const k of sk.constraints) if (k.type === 'offsetlink' && !sk.constraints.some((m) => m.id === k.of && m.type === 'offset')) throw new Error(tr('model.sketch.file.offset_lost'));
   for (const id of ids) { const m = /^[a-z](\d+)$/.exec(id); if (m) sk.seq = Math.max(sk.seq, +m[1] + 1); }
+  for (const e of raw.entities.slice(0, 5000)) {   // ORS4.20: which model edge a projected curve follows
+    const ref = e && e.proj ? readEdgeKey(e.proj) : null, got = ref && sk.entities.find((q) => q.id === e.id && q.type !== 'point');
+    if (got) got.proj = ref;
+  }
+  LK.readPatterns(sk, raw.patterns);   // ORS4.20
   return sk;
 }
+
+// ORS4.20: sketch-link.js gets the lookups it needs from here (it cannot import this file: no import cycles)
+LK.bindSketch({ ORIGIN, POINT_KEYS, byId, pointXY, pointsOf, curveBS, newId, removeEntities });

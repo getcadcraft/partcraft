@@ -2,7 +2,7 @@
 title: Yang baru di 0.7 (sebelumnya)
 summary: PartCraft 0.7 menambahkan ruang kerja Illustrate untuk manual, file STEP, STL, OBJ, 3MF, dan .3dm yang dibuka sebagai badan solid, rangka las dari penampang baja, linkage loop tertutup, part dengan ratusan fitur, paket varian dari konfigurasi Anda, post yang dapat disunting dengan finishing 3D dan pustaka alat, sisa potongan di antara nesting, program laser, ekspor USD, serta alat untuk asisten AI Anda sendiri.
 keywords: yang baru 0.7, rilis sebelumnya, catatan rilis, changelog, perubahan, 0.7, versi, fitur baru, illustrate, manual, ilustrasi teknis, tampilan terurai, balon, daftar part, instruksi, 3D interaktif, animasi, step, stp, stl, obj, 3mf, 3dm, mesh ke solid, buka mesh, rangka las, batang struktur, rangka, daftar potong, loop tertutup, linkage, empat batang, part besar, banyak fitur, paket varian, varian, konfigurator, post processor, sunting post, cpost, sejajar, scallop, finishing 3D, pustaka alat, warna stok, sisa potongan, sisa lembaran, laser, usd, usdz, asisten, mcp, padat, satuan, portugis
-from: 236f6da8
+from: c6518c72
 ---
 
 Berikut yang berubah di PartCraft 0.7, dibandingkan dengan 0.6. Part kini dapat masuk dari lebih banyak file, dan ruang kerja baru membuat manual dari desain Anda.

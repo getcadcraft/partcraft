@@ -41,7 +41,7 @@
  */
 import * as V from './vec.js';
 import * as SP from './sketch-spline.js';
-import { pointXY, arcAngles, splineCurve } from './sketch.js';
+import { pointXY, arcAngles, curveBS, isBSCurve } from './sketch.js';
 import { t, t as tr } from './i18n.js';
 
 export class GordonError extends Error {}
@@ -232,10 +232,10 @@ export function sketchCurves(sk, frame, { entities = null, label = tr('model.gor
       const { c, r, a0, sweep } = arcAngles(sk, e);
       pieces.push({ kind: 'arc', c, r, a0, sweep, a: [c[0] + r * Math.cos(a0), c[1] + r * Math.sin(a0)], b: [c[0] + r * Math.cos(a0 + sweep), c[1] + r * Math.sin(a0 + sweep)], len: r * sweep });
     } else if (e.type === 'circle') { const c = pointXY(sk, e.c); pieces.push({ kind: 'arc', c, r: e.r, a0: 0, sweep: 2 * Math.PI, closed: true, len: 2 * Math.PI * e.r }); }
-    else if (e.type === 'spline') {
-      const bs = splineCurve(sk, e), [lo, hi] = SP.domain(bs);
+    else if (isBSCurve(e)) {   // ORS4.20: conics and ellipses by their B-spline form
+      const bs = curveBS(sk, e), [lo, hi] = SP.domain(bs);
       const at = (u) => SP.pointAt(bs, lo + (hi - lo) * u);
-      pieces.push({ kind: 'spline', bs, lo, hi, closed: !!e.closed, a: at(0), b: at(1), len: SP.arcLength(bs) });
+      pieces.push({ kind: 'spline', bs, lo, hi, closed: !!(e.closed || bs.closed), a: at(0), b: at(1), len: SP.arcLength(bs) });
     } else continue;
     for (const p of [pieces[pieces.length - 1].a, pieces[pieces.length - 1].b, pieces[pieces.length - 1].c]) if (p) size = Math.max(size, Math.abs(p[0]), Math.abs(p[1]));
   }

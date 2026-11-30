@@ -1,6 +1,6 @@
 ---
 title: What is not built yet
-summary: Everything this PartCraft build does not do yet, from twisting sweeps to inch display, drawing dimensions and sub-assemblies, with what to do instead today.
+summary: Everything this PartCraft build does not do yet, from twisting sweeps to inch display, ordinate dimensions on drawings and contact forces between moving parts, with what to do instead today.
 section: trouble
 order: 20
 keywords: missing, not yet, limits, limitations, roadmap, exact kernel, fillet, chamfer, shell, sweep, loft, step import, simulation, manufacture, twist sweep, loft end tangency, face fillet, equations, inches, drawing dimensions, sub-assemblies, cloud, tablet, phone
@@ -17,7 +17,7 @@ This version builds every part with the mesh kernel (see [The mesh kernel](topic
 | {{ui:Fillet}} and {{ui:Chamfer}} on round edges; fillets whose radius changes along the edge; rounds blended smoothly where they meet (the mesh kernel mitres them) | Fillet and Chamfer work on straight edges between flat faces; round other corners in the sketch before you extrude ({{ui:Fillet}} in a sketch, {{key:F}}) |
 | {{ui:Shell}} opening curved faces; walls of different thicknesses | Open flat faces; add material with extrudes where a wall must be thicker |
 | {{ui:Sweep}}, {{ui:Loft}}, {{ui:Draft}} on curved faces; extruding up to a face, the next face or a vertex; tapered extrudes | Extrude or revolve, in steps where needed; extrude to a depth you measure |
-| {{ui:Rib}}, {{ui:Base flange}}, {{ui:Edge flange}} and flat patterns | Extrude the plate or the rib's profile |
+| {{ui:Rib}} | Extrude the rib's profile |
 | Surfaces: finishing a {{ui:Form}} into the part, {{ui:Patch}}, {{ui:Loft surface}}, {{ui:Gordon surface}}, {{ui:Stitch}}, {{ui:Thicken}}, {{ui:Offset surface}}, {{ui:Extend surface}}, {{ui:Trim surface}} | Not available |
 | Several bodies: {{ui:Combine}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Path pattern}}, features that make a new body | One solid; patterns and mirror copy features |
 | Sketches, planes, axes and points on faces that only an exact kernel can find (a face made by a fillet, a hole wall, a face of an imported solid) | Sketch on base planes, reference planes and the flat faces of extrudes and revolves |
@@ -32,6 +32,7 @@ Some rows in the tables below suggest one of these features as the way round som
 
 | Not built yet | Instead, today |
 |---|---|
+| Features from add-ons that read the part's solid or its picked faces and edges, read more than one sketch, or have their numbers driven by equations | An add-on's feature reads its own settings and one sketch: see [Features and their options](topic:features) |
 | Face fillets, full-round fillets, fillets with radii set at points along an edge | Constant or linear variable {{ui:Fillet}}; several fillet features |
 | Shells with different wall thicknesses | One {{ui:Shell}} thickness; add material with extrudes where a wall must be thicker |
 | Draft on freeform (spline) faces | {{ui:Draft}} works on flat, cylindrical and conical faces |
@@ -50,22 +51,20 @@ Some rows in the tables below suggest one of these features as the way round som
 | Combining surface bodies; Minkowski sums | {{ui:Stitch}} or {{ui:Thicken}} first, then {{ui:Combine}} |
 | Tolerance analysis: stack-ups that turn corners (2D and 3D vector loops), sensitivities worked out from the geometry, Monte Carlo with other distributions, size tolerances on sketch dimensions, bonus tolerance from material condition | {{ui:Stack-up}} in an assembly: one direction, worst case and RSS, tolerances typed, from the title block's general tolerance or from GD&T frames: see [Tolerance stack-ups](topic:tolerance-stackup) |
 | Nesting: cutting order and lead-ins, cutting shared edges once, parts that must be kept together; remnants of rolls, stock shared between projects | {{ui:Nest flat parts on sheets…}} with spacing, margins, turns and grain: see [Nest flat parts on sheets](topic:nest-flat-parts); leftover plates are kept and used first: see [Keep and reuse offcuts](topic:nest-offcuts); plan the cut in your cutter's own software |
-| Sheet metal: hems, jogs, miter and contour flanges; flanges on curved edges or on a bent base flange's faces; sketched bends; corner closures; forming tools; converting a solid to sheet metal; the flat of a bent base flange with cuts in it; bend tables | {{ui:Base flange}} (a plate or a bent profile), {{ui:Edge flange}} on a plate's straight edges with bend reliefs, and the flat pattern with a K-factor: see [Sheet metal](topic:sheet-metal) |
+| Sheet metal: forming tools (louvres, dimples), lofted bends, hems on curved edges, flanges on a curved flange's leg, relief shapes other than rectangular, unfolding one bend in the 3D view; an exact flat for a flange on a curved edge or for a cut through a bend | Flanges, hems, jogs, miter and contour flanges, sketched bends, corner closures, converting a thin solid, bend tables and the flat pattern are built: see [Sheet metal](topic:sheet-metal) |
 | Draft analysis on assemblies; finding the parting line; wall-thickness analysis | {{ui:Draft analysis}} on the part in Design: see [Check draft for moulding and casting](topic:draft-analysis); open each part of an assembly to check it |
 
 ## Sketches
 
 | Not built yet | Instead, today |
 |---|---|
-| Ellipses, tangent arcs, conics, splines with a set degree or weights (NURBS) | Splines (cubic), arcs and circles with Tangent relations |
-| A point on a spline (a relation), curvature (G2) relations | Put a spline's own point where it must pass |
-| Offset copies of splines that follow later changes; offsets of chains with sharp spline corners | Offset again after the change; round the corner first |
-| Pattern copies that stay linked to the original; patterns along a curve | Pattern again after a change |
-| Projecting free-form or tilted circular edges, projected geometry that follows the part | Project straight and parallel circular edges, then dimension |
-| Driven (reference) dimensions | Read sizes from the panel or the part facts |
-| Collinear relations | Parallel with a 0 distance |
+| Extending ellipses, splines and conics; sketch fillets between curves other than two lines | Draw the curve to where it should end, or trim it |
+| Offset copies of ellipses, conics and splines that follow later changes; offsets of chains with sharp spline corners | Offset again after the change; round the corner first |
+| Coradial and pierce relations; ordinate and arc-length dimensions | Concentric with Equal; dimension from one origin point |
+| Exact solids from an ellipse, conic or spline profile in the Exact Solids add-on | The part is built on the mesh kernel, and the add-on says so |
+| Projecting free-form edges (only straight and circular edges project) | Draw a spline over the edge |
+| Linked patterns, projected-edge links and weighted curves in PartCraft's script text beyond the curves themselves (a script lists pattern copies as plain geometry and does not keep what a projected curve follows) | Keep the part file |
 | Pasting into another program (the system clipboard) | Export DXF, STEP, STL or 3MF |
-| Typing arcs, relative or polar coordinates | Type lines and circles; draw arcs with the Arc tool |
 | Selecting geometry without a pointer | Needs a click or a tap |
 
 ## Parameters and units
@@ -81,9 +80,12 @@ Some rows in the tables below suggest one of these features as the way round som
 | Not built yet | Instead, today |
 |---|---|
 | Editing an imported STEP solid's own features (it arrives without history) | Add or cut material with your own features |
-| Reading colors, names, assembly structure and PMI from STEP | Not available |
+| Reading colors and PMI from STEP. Product names and assembly placement are read only by {{ui:Open many STEP}}, flattened to one level of parts (the file's own sub-assemblies do not become PartCraft sub-assemblies) | Colors and PMI: not available. Names and placement: [Open many STEP files at once](topic:open-many-step-files) |
 | glTF, OBJ, IGES, Parasolid export; DWG of a 3D part (only the variant pack writes a DWG: the drawing sheet) | STL or 3MF for meshes; STEP for solids; DXF for 2D |
-| Opening IGES, DXF or other programs' own files (`.3dm` files open as one body: [Open a .3dm model as a solid body](topic:open-3dm-files)) | Ask for STEP, or a closed STL, OBJ or 3MF mesh: [Open an STL, OBJ or 3MF](topic:open-meshes) |
+| Opening IGES or other programs' own files (`.3dm` files open as one body: [Open a .3dm model as a solid body](topic:open-3dm-files); FreeCAD `.FCStd` files open as a part: [Open a FreeCAD file](topic:open-fcstd-files); `.sc` designs open from their saved solids: [Open a .sc design file](topic:open-sc-files); a DXF opens as a sketch: [Open a DXF drawing as a sketch](topic:open-dxf-sketch); `.sldprt` parts and `.sldasm` assemblies open as bodies made of triangles: [Open .sldprt and .sldasm files](topic:open-solidworks-files)) | Ask for STEP, or a closed STL, OBJ or 3MF mesh: [Open an STL, OBJ or 3MF](topic:open-meshes) |
+| From a `.sldprt` or `.sldasm` file: an editable feature history, sketches, equations, mates, colors and materials; drawings (`.slddrw`); mirrored or scaled components; surface bodies that do not close; a few parts whose faces PartCraft cannot close into a solid | [Open .sldprt and .sldasm files](topic:open-solidworks-files) says what comes; ask for STEP |
+| From a FreeCAD (`.FCStd`) file: a history for more than one body; histories with hole features, up-to-face pads, tapers, sweeps, lofts, multiple transforms, boolean features or rounds on curved edges; splines and conics in its sketches; formulas, spreadsheets, colors, linked copies, assemblies and drawings; shapes stored in the binary form | Those bodies come as their saved shapes: [Open a FreeCAD file](topic:open-fcstd-files) |
+| From a `.sc` or `.solidcraft` design: an editable feature history, sketches, joints, drawings, colors of single faces; the finished shape of a design saved without its solids (PartCraft does not rebuild its feature list) | [Open a .sc design file](topic:open-sc-files) says what comes; save the design as a `.sc` package with its saved model, or ask for STEP |
 | Assembly structure (a tree with part names) in exported STEP | Assembly STEP is one compound of the placed solids |
 | Saving to a folder of your choice without the browser's download | Turn on "ask where to save" in the browser's download settings |
 
@@ -91,23 +93,24 @@ Some rows in the tables below suggest one of these features as the way round som
 
 | Not built yet | Instead, today |
 |---|---|
-| Dimensions beyond the three overall sizes (hole sizes, positions, tolerances on sizes) | Mark up the PDF, or export DXF and dimension it in a 2D CAD program |
-| More than one section or detail; aligned, broken-out and auxiliary views | One section and one detail per drawing |
-| Free text, notes and tables on the sheet (other than the title and revision blocks) | The finish note, or text added on the PDF |
-| First-angle projection, moving views, portrait sheets | Third angle, automatic layout, landscape sheets A4–A0 and ANSI A–E |
+| Ordinate dimensions placed by clicking, arc-length dimensions, fit tables for fit codes, DWG dimension objects | Level, chain and baseline dimensions, or the sheet's {{ui:Dimension the holes}} setting: [Dimension a drawing](topic:drawing-dimensions) |
+| Bringing revolve angles, pattern spacings and a two-way extrude's second depth from the part onto the sheet | Add the dimension by clicking |
+| A drawing check that judges whether the part is fully dimensioned or a tolerance is right | {{ui:Check drawing}} lists lost, crossed, off-sheet and missing items only |
+| A pictorial view in perspective; a cutting line with more than one bend or with steps; a broken-out area other than a circle | Sections (any number, straight or aligned), details, auxiliary, broken-out and break views are built: [Make a drawing](topic:drawing-pdf) |
+| Italic or other fonts in sheet notes, solid or gradient fills, a drawing hatch that follows the part, copying dimensions, a welding symbol checked against ISO 2553 or AWS A2.4 | Notes, tables, hatching, pictures, welding and surface texture symbols and free lines are built: [Notes, tables, hatching, pictures and symbols](topic:drawing-notes) |
 | Live section view: several planes or a section box at once, an outline round the cut, saving the section in the file | One plane at a time from {{ui:Views}} › {{ui:Section view}}; see [Look inside with a section view](topic:section-view) |
-| Assembly drawings with more views, dimensions or balloons you can move | One isometric (or exploded) view with automatic balloons and the parts list |
-| Copy and paste of GD&T and finish symbols | Place each with Datum, Frame or Finish |
-| Manuals: STEP files in Illustrate's {{ui:From another file…}}, a model handed straight from ModelCraft or BimCraft, pictures at the path tracer's quality, interactive 3D inside a PDF | Open the STEP in Design and start the manual {{ui:From the open part}}; save the model as glTF (.glb); PNG pictures of the 3D view; the interactive 3D file: see [Start a manual in Illustrate](topic:illustrate) |
+| On assembly drawings: dimensions, DWG or DXF export, a parts list of sub-assembly lines or split over sheets | Several views, balloons, the parts list and revisions are built: [Assembly drawings](topic:assembly-drawing) |
+| Manuals: STEP files in Illustrate's {{ui:From another file…}}, a model handed straight from ModelCraft or BimCraft, interactive 3D inside a PDF | Open the STEP in Design and start the manual {{ui:From the open part}}; save the model as glTF (.glb); PNG pictures of the 3D view, or rendered ones from [the Render workspace](topic:render); the interactive 3D file: see [Start a manual in Illustrate](topic:illustrate) |
+| Rendering: your own saved lighting sets or materials, a different finish on single faces or on single bodies of one part, filled section cuts in a rendered picture, a path-traced turntable, finishes shown in the 3D view itself, and keeping rendered pictures after the page is closed | One finish per part (in an assembly, per part); save pictures as PNG; see [Render a part or an assembly](topic:render) |
 
 ## Assemblies
 
 | Not built yet | Instead, today |
 |---|---|
-| Gear, rack, cam and screw joints; a ball joint limited to a cone; joints on curved faces or between points | Rigid, revolute, slider, cylindrical, planar, ball and pin-in-slot joints on flat faces, each value with its own limits: see [Build an assembly](topic:build-assembly) |
+| A ball joint limited to a cone; joints on curved faces or between points; a cam or gear worked out from the parts' shapes (tooth or surface contact); contact that pushes, slides or bounces parts | Rigid, revolute, slider, cylindrical, planar, ball and pin-in-slot joints on flat faces, each with its own limits; gear, rack and pinion, screw and cam couplings from typed numbers; a motion study that stops where parts touch: see [Build an assembly](topic:build-assembly) and [Check an assembly for clashes and motion](topic:check-assembly) |
+| Fastening a whole pattern of holes in one step; fastener stacks that resize when a part changes; spring and lock washers, inch washers, screws with other heads; hole clearance classes, torque or strength checks; snapping onto a shaft with no shoulder, or by two faces at once | {{ui:Fasten}} one hole at a time and fasten it again after a change; a part remembers one mate: see [Fasten a hole, and parts that snap into place](topic:fasten-and-snap) |
 | Exploded steps that turn parts, and dragging parts that joints place | Straight explode steps; remove a joint to move a part by hand |
-| Sub-assemblies | One level of parts only |
-| Gears, cams, contact | Not available |
+| A linked sub-assembly that updates by itself or from a path; editing a sub-assembly's joints types or faces in place; reading URDF, MJCF or SDF into an assembly | {{ui:Update from the file}} and pick the file again; {{ui:Save as its own file}} or {{ui:Dissolve}} to change its joints ([Build an assembly](topic:build-assembly)); PartCraft writes robot descriptions only ([Export a robot description](topic:export-robot)) |
 
 ## Manufacture
 

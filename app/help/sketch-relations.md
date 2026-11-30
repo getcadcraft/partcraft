@@ -8,7 +8,7 @@ keywords: relations, constraints, coincident, horizontal, vertical, parallel, pe
 
 Relations fix how geometry sits relative to other geometry. Dimensions fix sizes. To add a relation, select items with the Select tool ({{key:S}}) and choose its button in the right panel; to add a dimension, use the Dimension tool ({{key:D}}) or the dimension buttons in the right panel. How to work with them: [Fully define a sketch](topic:relations-dimensions).
 
-"Curve" below means a circle or an arc. The origin counts as a point.
+"Curve" below means a circle or an arc, unless a row names another kind. The origin counts as a point.
 
 ## Relations
 
@@ -17,13 +17,17 @@ Relations fix how geometry sits relative to other geometry. Dimensions fix sizes
 | {{ui:• Coincident}} | • (shown only when selected or in trouble) | Two points | The points meet |
 | {{ui:• Coincident}} | • | A point and a line | The point lies on the line (or its extension) |
 | {{ui:• Coincident}} | • | A point and a curve | The point lies on the circle or arc |
+| {{ui:• Coincident}} | • | A point and an ellipse, spline or conic | The point lies on that curve and can slide along it |
+| {{ui:≡ Collinear}} | ≡ | Two lines | Both lie on one straight line |
 | {{ui:H Horizontal}} | H | A line, or two points | The line is level, or the two points are at the same height |
 | {{ui:V Vertical}} | V | A line, or two points | The line is upright, or the points are one above the other |
 | {{ui:∥ Parallel}} | ∥ | Two lines | The lines run the same way |
 | {{ui:⊥ Perpendicular}} | ⊥ | Two lines | The lines meet at a right angle |
 | {{ui:T Tangent}} | T | A line and a curve | The line touches the curve without crossing |
 | {{ui:T Tangent}} | T | Two curves | They touch, outside or inside, as drawn |
-| {{ui:T Tangent}} | T | A spline and a line, arc or spline that meets one of its ends | The spline leaves that end in the other curve's direction |
+| {{ui:T Tangent}} | T | A spline, conic or elliptical arc and a curve that meets one of its ends | The two leave that joint in the same direction |
+| {{ui:T Tangent}} | T | A line and a whole ellipse | The line touches the ellipse |
+| {{ui:G2 Equal curvature}} | G2 | Two curves that meet end to end, one of them a spline, conic or elliptical arc | Same direction and same curvature at the joint |
 | {{ui:= Equal}} | = | Two lines | Same length |
 | {{ui:= Equal}} | = | Two curves | Same radius |
 | {{ui:◎ Concentric}} | ◎ | Two curves | Same center |
@@ -49,6 +53,8 @@ Lines here include centerlines. Drawing adds some relations for you: snapping to
 | {{ui:Radius}} | A circle or arc | Its radius | Radius R10 |
 | {{ui:Diameter}} | A circle or arc | Its diameter | Diameter ⌀20 |
 | {{ui:Angle}} | Two lines that are not parallel | The angle between them, 0 to 180 degrees | Angle 30° |
+| {{ui:Major radius}} | An ellipse | Half its long axis, from the center to the axis end | a 25 |
+| {{ui:Minor radius}} | An ellipse | Its radius square to that axis | b 10 |
 
 With the Dimension tool, PartCraft picks the kind from what you click and where you place the number:
 
@@ -74,6 +80,14 @@ Dimension values are millimeters (or degrees), never negative. Radius and diamet
 - **Redundant relations** (implied by others) are named in the status bar ("is already implied. Delete it.") and the feature still builds, with a warning.
 - **Tangent joints.** Where a fillet arc meets its lines at a shared end point, tangency is solved in a form that stays well defined there, so sketch fillets do not read as over defined.
 
+## Reference (driven) dimensions
+
+A reference dimension shows a size and holds nothing. Its number is in brackets, and it follows the geometry.
+
+- A dimension you add with the {{ui:Dimension}} tool that other relations already fix is added as a reference by itself, and the status bar says so.
+- In the list in the right panel, **Make reference** turns a driving dimension into a reference. **Make driving** turns it back. That is refused while it would over define the sketch.
+- An equation cannot drive a reference dimension.
+
 ## Not available yet
 
-Collinear, coradial and pierce relations; a point on a spline; driven (reference) dimensions; ordinate and arc-length dimensions; equations between dimensions. Use Parallel plus a 0 distance for collinear lines.
+Coradial and pierce relations; ordinate and arc-length dimensions; equations between dimensions.

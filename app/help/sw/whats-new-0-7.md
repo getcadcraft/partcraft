@@ -2,7 +2,7 @@
 title: Kilicho kipya katika 0.7 (cha awali)
 summary: PartCraft 0.7 inaongeza eneo la Illustrate kwa miongozo, faili za STEP, STL, OBJ, 3MF na .3dm zinazofunguka kama miili thabiti, fremu zilizounganishwa kutoka sehemu za chuma, mizunguko funge ya viunganishi, sehemu zenye mamia ya vipengele, pakiti ya lahaja kutoka usanidi wako, post unazoweza kuhariri pamoja na umalizaji wa 3D na maktaba ya zana, vipande vya mabaki vinavyobaki kati ya mipangilio, programu za leza, uhamishaji wa USD na zana kwa msaidizi wako wa AI.
 keywords: mpya 0.7, toleo la awali, maelezo ya toleo, mabadiliko, 0.7, toleo, vipengele vipya, illustrate, mwongozo, mchoro wa kiufundi, mwonekano uliotenganishwa, lebo za namba, orodha ya sehemu, maelekezo, 3d shirikishi, uhuishaji, step, stp, stl, obj, 3mf, 3dm, badilisha mesh kuwa kigumu, mesh wazi, fremu ya kulehemu, kipengele cha muundo, fremu, orodha ya kukata, mzunguko funge, kiunganishi, baa nne, sehemu kubwa, vipengele vingi, pakiti ya lahaja, lahaja, kisanidi, kichakataji cha post, hariri post, cpost, sambamba, scallop, umalizaji wa 3d, maktaba ya zana, rangi za malighafi, kipande cha mabaki, leza, usd, usdz, msaidizi, mcp, kubana, vitengo, kireno
-from: 236f6da8
+from: c6518c72
 ---
 
 Haya ndiyo yaliyobadilika katika PartCraft 0.7, ikilinganishwa na 0.6. Sehemu sasa zinaingia kutoka faili nyingi zaidi, na eneo jipya linatengeneza miongozo kutoka kwenye muundo wako.

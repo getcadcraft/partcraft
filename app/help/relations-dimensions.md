@@ -81,7 +81,7 @@ To fix it:
 2. Find the red item in the **Relations and dimensions** list in the right panel (a group that holds it is open and red) and choose **Delete** beside it. You can also click its symbol or number in the sketch and press {{key:Delete}}.
 
 :::note
-There are no "driven" (reference) dimensions in this build. A dimension that would only report a size the other relations already fix is treated as over defined. Read sizes in the panel instead: select a line and look at the Dimension buttons, or check the part facts after you extrude.
+A dimension that would only report a size the other relations already fix is added as a **reference** dimension: its number is in brackets, it holds nothing and it follows the geometry. See [Sketch relations and dimensions](topic:sketch-relations).
 :::
 
 An over defined sketch with a real conflict makes the feature that uses it fail ("Over defined: 1 relation cannot all be met."), and the history marks it **⚠ error**. A sketch that is only redundant still builds, with a ⚠ warning.

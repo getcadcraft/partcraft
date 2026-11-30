@@ -1,0 +1,15 @@
+- Solve a wire antenna by the method of moments: feed impedance, standing wave ratio, return loss, directivity, gain, two pattern cuts, impedance across a band and the resonance. {#fields-dipole}
+- Offer five ready shapes: straight dipole, monopole over a perfect ground, folded dipole, three-element Yagi, inverted V. {#fields-dipole}
+- Solve eddy currents at one frequency in a round wire, a rectangular bar or two bars: skin depth, resistance ratio, loss per meter, internal and loop inductance, and a picture of the current density. {#fields-skin}
+- Solve flat electrostatics: coaxial line, parallel plates with one or two layers and optional edge field, one to four traces over a ground plane with the capacitance matrix, line impedance and effective permittivity. {#fields-cap}
+- Size a surface permanent-magnet motor: gap flux density, back EMF, torque constant, torque, loading, copper loss, efficiency. {#fields-machines}
+- Work an induction motor from its equivalent circuit: current, power factor, power flow, torque, efficiency, the torque against speed curve, starting and pull-out torque. {#fields-machines}
+- Work a transformer from its open-circuit and short-circuit tests (regulation, efficiency) or size one from the core (turns, wire, losses, area product). {#fields-machines}
+- Estimate enclosure and board temperatures by a thermal network with natural convection, forced air and radiation. {#fields-cooling}
+- Show each result beside a textbook formula where one exists, and save figures and curves as CSV.
+- Solve Maxwell's equations in 3-D in the time domain on a Yee grid with absorbing layers: ring an empty metal box and read its resonances, radiate from a short dipole and read the power through a closed surface. {#fields-fdtd}
+- Put a board stub in a thin metal enclosure with a slot and read the shielding at a point outside, across a frequency range, beside the slot rule of thumb. {#fields-fdtd}
+- Draw the lightning voltage impulse, the surge current, the lightning current and the discharge current at your peak, with the induced loop voltage and the clamp energy. Every value is marked not checked against the standard. {#fields-surge}
+- Find the field of block magnets in 3-D, the flux linkage of a coil as the rotor turns, the back voltage and its harmonics, in air with no iron. {#fields-motor3d}
+- Work a three-phase synchronous generator: field voltage, load angle, regulation, losses, efficiency, torque and the power limit, and the external curve. {#fields-generator}
+- Set a measured curve beside a calculated one: bias, RMS and largest difference, correlation and the share of points within your tolerance.

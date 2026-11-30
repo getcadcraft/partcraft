@@ -3,7 +3,7 @@ title: Nytt i 0.9 (tidligere)
 summary: PartCraft 0.9 legger til avrunding mellom flater og fortykning til volumlegemer, sammenstillinger med tusenvis av deler, et Dokumenter-hvelv med revisjoner, et Solid FEM-tillegg for spenning, ti buemetoder, britiske stålprofiler, et utskriftstrinn og tillegg for harpiksutskrift.
 keywords: nytt i 0.9, tidligere utgivelse, nytt i, hva er nytt, utgivelsesnotater, endringslogg, 0.9, avrunding mellom flater, rulleball, avrunding av flere kanter, fortykk, volumlegeme fra overflater, STEP-skall, IGES-volumlegeme, skannede avrundinger, stor sammenstilling, lettvektsvisning, 20000 deler, dokumenter, hvelv, sjekk ut, revisjon, utgivelse, hvor brukt, Rhino-kobling, Grasshopper, 3dm, markører, verkstedgulv, jobbkø, Solid FEM, elementmetoden, von Mises, egenfrekvens, buemetoder, 3-punktbue, britiske stålprofiler, blå bok, utskriftstrinn, harpiks, goo, ctb, plattform, legg flatt, oppdater mens jeg redigerer, bryt den, hva går i stykker først, lastfaktor, ikke-lineær, flyt, plastisk tøyning, kontakt, calculix, bevegelsesstudie, klaring, overflater, nurbs, glatt ut, skrog, zebra, engineer, generator, generert legeme, skisse fra et foto, skalering for utskrift, deling for utskrift, krymping, nestede plater, G-kode, tegning, mål hull, assistent, mcp, språk, verktøylinjerader
 
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Dette er hva som endret seg i PartCraft 0.9, sammenlignet med 0.8.1. Frie overflater lukkes nå til volumlegemer, sammenstillinger med tusenvis av deler er fortsatt brukbare, et Dokumenter-hvelv beholder revisjoner, og et Solid FEM-tillegg sjekker spenning i en del. Hvert punkt sier hvor du finner det.

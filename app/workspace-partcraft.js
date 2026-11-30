@@ -24,8 +24,10 @@
  */
 import { mountWorkspaces } from 'cc-workspace';
 import { fromInput } from '/assets/js/app-workspace-input.js';
-import { COMMANDS, STYLES } from './input-partcraft.js';
+import { COMMANDS, STYLES, WORKSPACES } from './input-partcraft.js';
+import * as WS from './workspaces.js';
 import { t } from './i18n.js';
+import { createViewports } from './viewports-partcraft.js';   // 0.12 FX.306
 
 /** The engine's well-known actions → PartCraft's registry ids. */
 const MAP = { open: 'file.open', save: 'file.save', undo: 'edit.undo', redo: 'edit.redo', clear: 'edit.select-none', fit: 'view.fit' };
@@ -33,6 +35,19 @@ const MAP = { open: 'file.open', save: 'file.save', undo: 'edit.undo', redo: 'ed
 const TAB = (name) => { const i = (STYLES.feature?.tabs || []).findIndex((x) => x.label === 'input.m.' + name); return i < 0 ? null : 't' + i; };
 /** The running tool (window.partcraft.tool) → the registry command whose label names it. */
 const TOOL_CMD = { sketch: 'sketch.new', 'sketch-plane': 'sketch.new', measure: 'view.measure', section: 'view.section', draft: 'view.draft', pick: 'feature.pick-done' };
+
+/** The groups every workspace shows, and Design's own tool groups (partcraft.js DESIGN_GROUPS). */
+const COMMON = new Set(['file', 'edit', 'view', 'workspace']);
+const DESIGN_ONLY = new Set(['sketch', 'features', 'drawing', 'assembly']);
+/** The workspaces whose tools are panels of the Studies ribbon tab, by the start of their command ids. */
+const STUDY_PANEL = { form: 'form.', simulation: 'sim.', generative: 'gen.', manufacture: 'cam.', script: 'script.', surfaces: 'pcbtn:surfaces-', nodes: 'pcbtn:nodes-', engineer: 'pcbtn:engineer-' };
+/** A workspace the input registry has no command for (Surfaces, Nodes, Engineer): the layouts' switcher and bars reach it and its toolbar
+ *  buttons through ids of this adapter's own: pcws:<workspace> switches, pcbtn:<data-cmd> is the toolbar's own button. */
+const extraWs = () => WS.listWorkspaces().filter((w) => !WORKSPACES.includes(w.id));
+/** The Simple layout names its own groups (assets/workspaces/simple-partcraft…): these ids of it are Design's tools. */
+const SIMPLE_DESIGN = ['sketch', 'make'];
+/** How many tools of a common group stand in a tool row (the rest under its ▾), so all four fit one row at 1440 px. */
+const ROW1_SHOWN = { file: 5, edit: 4, view: 3, workspace: 5 };
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -56,6 +71,7 @@ export async function mountPartcraftWorkspace(root) {
   const cid = (id) => MAP[id] || id;
   const target = (c) => (c && c.sel ? root.querySelector(c.sel) || document.querySelector(c.sel) : null);
   const toolbarEl = () => root.querySelector(':scope > .pc-tools') || document.querySelector('.pc-tools');
+  const ownBtn = (id) => toolbarEl()?.querySelector('[data-cmd="' + CSS.escape(String(id).slice(6)) + '"]') || null;
   let engine = null, ctx = null, frame = 0, lastMode = null;
   const soon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; engine?.refresh(); }); };
   const wsLabel = () => document.querySelector('[data-workspace]')?.selectedOptions?.[0]?.textContent.trim() || '';
@@ -118,9 +134,13 @@ export async function mountPartcraftWorkspace(root) {
   }
 
   function pickFeature(ids) { const r = (window.ccState?.refs(ids) || []).filter((x) => !x.kind || x.kind === 'feature'); const ok = r.length ? !!window.ccPickers?.partcraft?.apply(r) : false; if (ok) soon(); return ok; }
+  const vp3 = createViewports({ stage, getView: () => pc()?.view, getCanvas: () => stage.querySelector('.pc-gl'), t: T });
+  window.partcraftViewports = vp3;   // tests: layout, views (1 or 4), active
   const adapter = {
     ...base,
     app: 'partcraft', root, stage, panels: { left, right }, t: T,
+    // 0.12 FX.306: the Multi-view style asks for four views of the model (Top, Isometric, Front, Right); viewports-partcraft.js
+    viewports: vp3,
     fill: ':is(.pc-gl, .pc-sketch, .pc-sheet, .pc-drop, .pc-busy)', flow: ':is(.pc-hint, .pc-sketch-bar)',   // i18n-ignore: selectors
     toolbar: toolbarEl,
     state() {
@@ -136,19 +156,83 @@ export async function mountPartcraftWorkspace(root) {
     },
     // 0.11 UI.25: ccState.select / reveal / highlight: a feature of the part ({ kind: 'feature', id } or a bare id), the same pick SuperCad's panels use
     select: pickFeature, reveal: pickFeature, highlight: pickFeature,
-    ribbon: base.ribbon,
+    // ORS4 menu: in one of the Studies tab's own workspaces that tab holds the switcher and that workspace's tools only
+    ribbon: base.ribbon && (() => {
+      const ws = pc()?.workspace, own = extraWs();
+      return base.ribbon().map((tb) => {
+        if (tb.tab !== TAB('studies')) return tb;
+        // the Workspaces panel switches to every workspace, the three without a registry command too
+        let groups = tb.groups.map((g) => ([...g.large, ...g.stacks.flat()].includes('ws.design') ? { ...g, large: [...g.large, ...own.map((w) => 'pcws:' + w.id)] } : g));
+        if (STUDY_PANEL[ws]) {
+          const all = Object.entries(STUDY_PANEL);
+          groups = groups.filter((g) => { const first = String([...g.large, ...g.stacks.flat()][0] || ''); return !all.some(([w, pre]) => w !== ws && first.startsWith(pre)); });
+          for (const w of own) if (w.id === ws) for (const [i, grp] of w.groups.entries()) groups.push({ id: 'pc-ws-' + w.id + '-' + i, label: grp.label, large: grp.items.map((it) => 'pcbtn:' + it.cmd), stacks: [] });
+        }
+        return { ...tb, groups };
+      });
+    }),
+    ribbonKey: () => (STUDY_PANEL[pc()?.workspace] ? pc().workspace : ''),   // the engine draws the ribbon again when this changes
     contextTab() {   // a sketch, the sheet, an assembly or Illustrate opens its own tab; the person may pick another after
       const p = pc(); if (!p) return null;
       if (p.workspace === 'illustrate') return TAB('illustrate');
+      if (p.workspace === 'render') return TAB('render');   // 0.12 ORS4.21
+      if (STUDY_PANEL[p.workspace]) return TAB('studies');   // ORS4 menu: their tools are on Studies
       return p.mode === 'sketch' ? TAB('sketch') : p.mode === 'drawing' ? TAB('drawing') : p.mode === 'assembly' ? TAB('assembly') : null;
     },
-    toolbox() {   // the toolbar's own groups, each named by its visible (translated) name
+    // The toolbar's own groups, each named by its visible (translated) name, in the toolbar's order (File, Edit, View, Workspace, then
+    // the tools). ORS4 menu: every group is listed (a layout, My tools and the layout editor may name any tool), but one that belongs to
+    // another workspace says `away`, and the engine leaves it out of its bars. `start`: the vector layout's tool set that opens first. `row` / `visible`: in tool rows the common groups are
+    // row 1 and the workspace's own tools row 2 (a person's own layout keeps its own counts).
+    toolbox() {
       const tb = toolbarEl(); if (!tb) return [];
       const owner = new Map(); for (const c of COMMANDS) { const b = target(c); if (b && !owner.has(b)) owner.set(b, c.id); }
-      return [...tb.querySelectorAll(':scope > [role="group"]')].map((g, i) => ({ id: 'tb-' + (g.dataset.group || i), label: g.querySelector('.pc-tool-label')?.textContent.trim() || '',
-        tools: [...new Set([...g.querySelectorAll('button')].map((b) => owner.get(b)).filter(Boolean))] })).filter((g) => g.tools.length);
+      const ws = pc()?.workspace || 'design', seen = new Map(), rows = !!ctx?.has('toolrows') && !ctx.has('toolbox');
+      const simple = String(ctx?.layout || '').startsWith('simple-');
+      const list = [...tb.querySelectorAll(':scope > [role="group"]')].map((g, i) => {
+        const key = g.dataset.group || String(i), n = (seen.get(key) || 0) + 1; seen.set(key, n);
+        const own = g.dataset.workspaceGroup, common = !own && COMMON.has(key);
+        const away = own ? own !== ws : ws !== 'design' && DESIGN_ONLY.has(key);
+        let tools = [...new Set([...g.querySelectorAll('button')].map((b) => owner.get(b)).filter(Boolean))];
+        if (own && !WORKSPACES.includes(own)) tools = [...g.querySelectorAll('button[data-cmd]')].map((b) => owner.get(b) || 'pcbtn:' + b.dataset.cmd);
+        if (key === 'workspace') tools = [...tools, ...extraWs().map((w) => 'pcws:' + w.id)];
+        // Simple lists its own groups, so the switcher (after its view tools) and the open workspace's tools follow them in
+        const follow = !simple ? null : key === 'workspace' ? 'look' : own ? true : null;
+        return { id: 'tb-' + key + (n > 1 ? '-' + n : ''), label: g.querySelector('.pc-tool-label')?.textContent.trim() || '',
+          tools, ...(away ? { away: true } : {}), ...(key === 'workspace' ? { start: true } : {}), ...(follow ? { follow } : {}),
+          row: common ? 1 : 2, ...(simple && key === 'workspace' ? { visible: 1 } : rows && ROW1_SHOWN[key] ? { visible: ROW1_SHOWN[key] } : {}) };
+      }).filter((g) => g.tools.length);
+      // Simple's Design groups carry its own ids: told here that they step aside with Design (the layout keeps its own tools for them)
+      if (simple && ws !== 'design') for (const id of SIMPLE_DESIGN) list.push({ id, label: '', tools: ['sketch.new'], away: true });
+      return list;
+    },
+    tool(id, block) {
+      if (id.startsWith('pcws:')) { const w = WS.getWorkspace(id.slice(5)); return { label: w ? T('ws.sw.name', { name: w.label }) : id, icon: 'bi-' + (w?.icon || 'grid'), built: !!w }; }
+      if (id.startsWith('pcbtn:')) { const b = ownBtn(id); return { label: b?.querySelector('span')?.textContent.trim() || id.slice(6), icon: b?.querySelector('i.bi')?.className.match(/bi-[\w-]+/)?.[0] || 'bi-square', built: !!b }; }
+      return base.tool(id, block);
+    },
+    source: (id) => (String(id).startsWith('pcbtn:') ? ownBtn(id) : String(id).startsWith('pcws:') ? null : base.source(id)),
+    can(id, block, s) {
+      if (id.startsWith('pcws:')) { const o = [...(document.querySelector('[data-workspace]')?.options || [])].find((x) => x.value === id.slice(5)); return o && !o.disabled ? { enabled: true, reason: '' } : { enabled: false, reason: o?.title || T('input.why.ws') }; }
+      if (id.startsWith('pcbtn:')) {
+        const b = ownBtn(id); if (!b) return { enabled: false, reason: T('input.why.ws') };
+        if (b.closest('[data-workspace-group]')?.dataset.workspaceGroup !== pc()?.workspace) return { enabled: true, reason: '' };   // run switches there first
+        return b.disabled ? { enabled: false, reason: b.title } : { enabled: true, reason: '' };
+      }
+      return base.can(id, block, s);
+    },
+    run(id, block, button) {
+      if (id.startsWith('pcws:')) { pc()?.setWorkspace(id.slice(5)); soon(); return; }
+      if (id.startsWith('pcbtn:')) {
+        const b = ownBtn(id), w = b?.closest('[data-workspace-group]')?.dataset.workspaceGroup; if (!b) return;
+        if (w !== pc()?.workspace && !pc()?.setWorkspace(w)) return;
+        if (!b.disabled) b.click();
+        soon(); return;
+      }
+      return base.run(id, block, button);
     },
     pressed(id) {
+      if (id.startsWith('pcws:')) return pc()?.workspace === id.slice(5);
+      if (id.startsWith('pcbtn:')) return ownBtn(id)?.getAttribute('aria-pressed') === 'true';
       const c = byId.get(cid(id));
       if (c?.wsSwitch) return pc()?.workspace === c.wsSwitch;
       return target(c)?.getAttribute('aria-pressed') === 'true' || target(c)?.getAttribute('aria-checked') === 'true';
@@ -169,6 +253,8 @@ export async function mountPartcraftWorkspace(root) {
       fit: { label: T('ws.slot.fit'), nodes: (c) => [c.tool('view.fit', 'viewbar', true)] },
       document: { label: T('ws.slot.part'), nodes: () => [root.querySelector('[data-kernel]'), root.querySelector('[data-build-state]')].filter(Boolean) },
     },
+    // 2026-11-27: with a layout's palettes, the left column is the part's (not "Browser · Properties"), and the right panel, whose Properties moved there, says what it still holds
+    panelNames: { stack: T('ws.stack'), rest: { el: right, name: T('ws.rest') } },
     palettes: {
       properties: { label: T('ws.props'), title: propTitle, body: () => propsEl },
       browser: { label: T('ws.browser'), hint: T('ws.browser.hint'), body: () => browserEl },

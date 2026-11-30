@@ -14,7 +14,8 @@
  */
 import * as V from './vec.js';
 import { regenerateBrep } from './brep.js';
-import { VIEWS, SECTION_TRACE } from './drawing.js';
+import { VIEWS, SECTION_TRACE, lookTrace, clipToCircle, BREAKOUT_INSIDE } from './drawing.js';
+import { geometryViews, recipeOf, breakoutRecipe } from './drawing-views.js';   // ORS4.12
 import { t as tr } from './i18n.js';
 import { threadNotes } from './threads.js';
 
@@ -83,6 +84,94 @@ function hlr(oc, T, shape, view, size) {
   return { visible, hidden };
 }
 
+/** The edges of the faces lying in the plane view.dir·p = at, as view segments (they bound the hatched area). */
+function cutEdges(oc, T, shape, view, at, size) {
+  const cutSegs = [];
+  const ex = T(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+  for (; ex.More(); ex.Next()) {
+    const F = T(oc.TopoDS.Face(T(ex.Current())));
+    const ad = T(new oc.BRepAdaptor_Surface(F, true));
+    if (ad.GetType() !== 'GeomAbs_Plane') continue;
+    const pl = T(ad.Plane());
+    const n = T(T(pl.Axis()).Direction());
+    const p = T(pl.Location());
+    if (Math.abs(Math.abs(V.dot([n.X(), n.Y(), n.Z()], view.dir)) - 1) > 1e-9) continue;
+    if (Math.abs(V.dot([p.X(), p.Y(), p.Z()], view.dir) - at) > 1e-6 * size) continue;
+    for (const e of edgesOf(oc, T, F)) {
+      const pts = edgePoints(oc, T, e, size).map((q) => [V.dot(q, view.right), V.dot(q, view.up)]);
+      for (let i = 0; i + 1 < pts.length; i++) cutSegs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
+    }
+  }
+  return cutSegs;
+}
+
+/**
+ * ORS4.12: the added views and broken-out sections of a drawing from the exact solid, following the same recipes as the
+ * mesh kernel (drawing-views.js), into data.views[id] and data.breakouts[id]; what could not be made is in data.missing.
+ */
+function addedViews(oc, T, shape, data, drawing, bbox, size) {
+  data.breakouts = {};
+  data.missing = [];
+  const centre = V.mul(V.add(bbox.min, bbox.max), 0.5);
+  const big = size * 4 + 10;
+  const square = (n) => V.norm(V.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const frame = (o, n, x) => T(new oc.gp_Ax2(T(new oc.gp_Pnt(...o)), T(new oc.gp_Dir(...n)), T(new oc.gp_Dir(...x))));
+  const takeAway = (from, tool) => { const cut = T(new oc.BRepAlgoAPI_Cut(from, tool, T(new oc.Message_ProgressRange()))); const out = T(cut.Shape()); cut.Clear(); return out; };
+  /** from, less everything with n·p > d */
+  const trim = (from, { n, d }) => {
+    const u = V.norm(n), k = d / V.len(n);
+    const on = V.add(centre, V.mul(u, k - V.dot(centre, u)));
+    const x = square(u), y = V.cross(u, x);
+    const corner = V.sub(V.sub(on, V.mul(x, big)), V.mul(y, big));
+    return takeAway(from, T(T(new oc.BRepPrimAPI_MakeBox(frame(corner, u, x), 2 * big, 2 * big, big)).Shape()));
+  };
+  const empty = (sh) => !sh || sh.IsNull() || !edgesOf(oc, T, sh).length;
+  for (const q of geometryViews(drawing)) {
+    try {
+      const rc = recipeOf(drawing, q, bbox);
+      if (!rc) { data.missing.push(q.id); continue; }
+      if (!rc.pieces) {
+        const v = hlr(oc, T, shape, rc.basis, size);
+        if (!rc.hidden) v.hidden = [];
+        data.views[q.id] = { ...v, box: boxOf(v.visible.concat(v.hidden)), basis: rc.basis };
+        continue;
+      }
+      let rest = null;
+      for (const piece of rc.pieces) {
+        let m = shape;
+        for (const h of piece.keep) m = trim(m, h);
+        if (empty(m)) continue;
+        if (piece.turn) {
+          const tr0 = T(new oc.gp_Trsf());
+          tr0.SetRotation(T(new oc.gp_Ax1(T(new oc.gp_Pnt(...piece.turn.o)), T(new oc.gp_Dir(...piece.turn.axis)))), piece.turn.angle);
+          m = T(T(new oc.BRepBuilderAPI_Transform(m, tr0, true)).Shape());
+        }
+        if (!rest) { rest = m; continue; }
+        const fuse = T(new oc.BRepAlgoAPI_Fuse(rest, m, T(new oc.Message_ProgressRange())));
+        const un = T(new oc.ShapeUpgrade_UnifySameDomain(T(fuse.Shape()), true, true, false));
+        un.Build();
+        rest = T(un.Shape());
+      }
+      if (empty(rest)) { data.missing.push(q.id); continue; }
+      const v = hlr(oc, T, rest, rc.basis, size);
+      const cut = cutEdges(oc, T, rest, rc.basis, rc.cutAt, size);
+      data.views[q.id] = { visible: v.visible, hidden: [], cut, box: boxOf(v.visible.concat(cut)), basis: rc.basis, trace: rc.trace || lookTrace(q.look, rc, bbox, data.views), at: rc.cutAt };
+    } catch { data.missing.push(q.id); }
+  }
+  for (const b of drawing.breakouts || []) {
+    try {
+      const rc = breakoutRecipe(drawing, b, bbox);
+      if (!rc || rc.depth >= rc.top) { data.missing.push(b.id); continue; }
+      const { right, up, dir } = rc.basis;
+      const o = V.add(V.add(V.mul(right, rc.at[0]), V.mul(up, rc.at[1])), V.mul(dir, rc.depth));
+      const rest = takeAway(shape, T(T(new oc.BRepPrimAPI_MakeCylinder(frame(o, dir, right), rc.r, rc.top - rc.depth)).Shape()));
+      if (empty(rest)) { data.missing.push(b.id); continue; }
+      const v = hlr(oc, T, rest, rc.basis, size);
+      data.breakouts[b.id] = { of: b.of, depth: rc.depth, visible: clipToCircle(v.visible, b.at, b.r * BREAKOUT_INSIDE), cut: cutEdges(oc, T, rest, rc.basis, rc.depth, size) };
+    } catch { data.missing.push(b.id); }
+  }
+}
+
 /** Extents of a shape seen along a view (from its exact bounding box corners, then the drawn segments). */
 function boxOf(segs) {
   let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
@@ -122,22 +211,7 @@ export function drawingViews(part, oc, drawing = {}) {
       cut.Clear();
       const v = hlr(oc, T, rest, view, size);
       // faces in the cutting plane: their edges bound the hatched area
-      const cutSegs = [];
-      const ex = T(new oc.TopExp_Explorer(rest, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
-      for (; ex.More(); ex.Next()) {
-        const F = T(oc.TopoDS.Face(T(ex.Current())));
-        const ad = T(new oc.BRepAdaptor_Surface(F, true));
-        if (ad.GetType() !== 'GeomAbs_Plane') continue;
-        const pl = T(ad.Plane());
-        const n = T(T(pl.Axis()).Direction());
-        const p = T(pl.Location());
-        if (Math.abs(Math.abs(V.dot([n.X(), n.Y(), n.Z()], view.dir)) - 1) > 1e-9) continue;
-        if (Math.abs(V.dot(V.sub([p.X(), p.Y(), p.Z()], o), view.dir)) > 1e-6 * size) continue;
-        for (const e of edgesOf(oc, T, F)) {
-          const pts = edgePoints(oc, T, e, size).map((q) => [V.dot(q, view.right), V.dot(q, view.up)]);
-          for (let i = 0; i + 1 < pts.length; i++) cutSegs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
-        }
-      }
+      const cutSegs = cutEdges(oc, T, rest, view, at, size);
       // where the plane shows edge-on: its trace in the neighbouring view (drawing.js draws the cutting-plane line there)
       const traceView = SECTION_TRACE[sec.of];
       const tv = VIEWS[traceView];
@@ -151,7 +225,9 @@ export function drawingViews(part, oc, drawing = {}) {
     }
     // tapped holes (cosmetic threads): their callouts go on the sheet as notes
     const threads = threadNotes(r.threads);
-    return { views, exact: true, bbox: { min, max }, threads };
+    const data = { views, exact: true, bbox: { min, max }, threads };
+    if (drawing.views?.length || drawing.breakouts?.length) addedViews(oc, T, shape, data, drawing, { min, max }, size);
+    return data;
   } finally {
     T.free();
   }

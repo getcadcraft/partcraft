@@ -9,20 +9,26 @@ import { el, swapChildren, fillDl } from './ui-util.js';
 import * as V from './vec.js';
 import * as P from './part.js';
 import { treeValue } from './tree-value.js';
+import { treeSearch } from './tree-search.js';
+import { lookup as lookupFeatureType } from './addon-features.js';
 import { PARAM_FIELDS } from './params-part.js';
 
 export function mountTree(ctx) {
   const { ST, ui, status, built, startPick, endPick, startSketchOn, editSketch, exitSketch, moveSelected, rollTo, renderAll, f3 } = ctx;
 
   // ---------------------------------------------------------------- tree
+  const search = treeSearch(ui.tree, () => renderTree());
   function renderTree() {
     if (ST.mode === 'assembly') { ctx.renderAsmTree(); return; }
+    if (ST.asmFlipsFor) { ST.asmFlipsFor = null; search.clear(); }   // back from an assembly: its search does not filter the features
+    const query = search.show(ST.part.features.length > 0).trim().toLowerCase();
     ui.partName.textContent = ST.editPartOf ? t('app.tree.part_in_asm', { part: ST.part.name, asm: ST.asm.name }) : ST.part.name;
     const items = [];
     for (const name of ['front', 'top', 'right']) {
       items.push(el('li', { role: 'none' }, el('button', {
         type: 'button', role: 'treeitem', className: 'pc-node', dataset: { plane: name }, 'aria-selected': String(ST.sel?.kind === 'plane' && ST.sel.name === name),
         onclick: () => { if (ST.mode === 'sketch') return; ST.sel = { kind: 'plane', name }; ST.pick = null; ST.view.setHighlight(null); ST.view.setPlaneState(name, null); renderAll(); if (ST.pendingSketch) startSketchOn({ kind: 'base', name }); },
+      // i18n-ignore: icon class name
       }, el('i', { className: 'bi bi-square', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, V.PLANE_NAMES[name]), el('span'))));
     }
     items.push(el('li', { role: 'none', className: 'pc-tree-sep' }));
@@ -30,9 +36,11 @@ export function mountTree(ctx) {
     const used = new Map();
     for (const f of ST.part.features) if (typeof f.sketch === 'string') used.set(f.sketch, f.id);
     ST.part.features.forEach((f, i) => {
+      if (query && !f.name.toLowerCase().includes(query)) return;
       if (i === built && ST.part.rollback !== null && ST.mode !== 'sketch') items.push(el('li', { role: 'none' }, el('button', { type: 'button', className: 'pc-rollbar', title: t('app.tree.rollbar_title'), onclick: () => rollTo(ST.part.features.length) }, t('app.tree.rollbar'))));
       const r = ST.regen?.results.get(f.id) || { status: 'ok' };
-      const flag = r.status === 'error' ? t('app.tree.flag_error') : r.status === 'suppressed' ? t('app.tree.flag_off') : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
+      const lost = r.addonState ? t(r.addonState === 'newer' ? 'addonfeat.flag_newer' : 'addonfeat.flag_missing') : '';   // 0.12 ORS4.18
+      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? t('app.tree.flag_off') : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
       const cls = ['pc-node', r.status === 'error' || r.status === 'skipped' ? 'is-error' : '', r.warning ? 'is-warn' : '', f.suppressed ? 'is-off' : '', r.status === 'rolled' ? 'is-rolled' : '', f.type === 'sketch' && used.has(f.id) ? 'is-child' : ''].join(' ');
       const val = treeValue(f, f3);
       const b = el('button', {
@@ -41,10 +49,16 @@ export function mountTree(ctx) {
         onclick: () => { if (!window.ccState?.select([{ kind: 'feature', id: f.id }])) selectFeature(f.id); },   // 0.11 UI.25: the tree row goes through the one state
         // a double-click on the value (or on a row with nothing else to open) edits the value in the row (0.6 PU.5)
         ondblclick: (e) => { if (ctx.MAIN_NUMBER[f.type] && (e.target.closest('.pc-node-val') || (f.type !== 'sketch' && !ctx.PICKERS.has(f.type)))) editTreeValue(f.id); else if (f.type === 'sketch') editSketch(f.id); else if (ctx.PICKERS.has(f.type)) startPick(f.id); },
-      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : ctx.ICONS[f.type]), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.name),
+      // i18n-ignore: icon class name
+      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.name),
       el('span', { className: 'pc-node-val', title: val && ctx.MAIN_NUMBER[f.type] ? t('app.tree.val_title') : null }, val), el('span', { className: 'pc-node-flag' }, flag));   // i18n-ignore: icon class names
       items.push(el('li', { role: 'none' }, b));
     });
+    if (query) {   // a search lists the features that match, without the planes
+      const first = items.findIndex((li) => li.querySelector?.('[data-id]'));
+      items.splice(0, first < 0 ? items.length : first);
+      if (first < 0) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('tree.search.none', { query })));
+    }
     if (!ST.part.features.length) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('app.tree.no_features')));
     swapChildren(ui.tree, items);
   }
@@ -110,6 +124,14 @@ export function mountTree(ctx) {
     const b = e.target.closest('.pc-node');
     if (!b) return;
     if (e.key === 'F2' && b.dataset.id) { e.preventDefault(); editTreeValue(b.dataset.id); return; }
+    // an assembly's group row: → opens it, ← closes it
+    const open = b.getAttribute('aria-expanded') ?? b.parentElement.querySelector('[data-twist]')?.getAttribute('aria-expanded');
+    if ((e.key === 'ArrowRight' && open === 'false') || (e.key === 'ArrowLeft' && open === 'true')) {
+      const id = b.parentElement.querySelector('[data-twist]')?.dataset.twist, key = ['family', 'sub'].find((k) => b.dataset[k]), val = b.dataset[key];
+      e.preventDefault(); b.parentElement.querySelector('[data-twist]')?.click();
+      if (id && key) ui.tree.querySelector(`.pc-node[data-${key}="${CSS.escape(val)}"]`)?.focus();
+      return;
+    }
     const all = [...ui.tree.querySelectorAll('.pc-node')];
     const i = all.indexOf(b);
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); if (b.dataset.id) { if (ST.sel?.id !== b.dataset.id) selectFeature(b.dataset.id); moveSelected(e.key === 'ArrowUp' ? -1 : 1); } return; }

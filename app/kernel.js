@@ -24,6 +24,7 @@
  */
 import * as V from './vec.js';
 import { profile, insideLoops, loosePoints, byId, pointXY, tessCircle } from './sketch.js';
+import { followsPart, followSketch } from './sketch-follow.js';   // ORS4.20
 import { solveSketch } from './solver.js';
 import { builtCount, dependsOn, EXACT_ONLY, FEATURE_LABELS } from './part.js';
 import { refName, findEdge, findFace } from './brep.js';
@@ -35,6 +36,8 @@ import { t } from './i18n.js';
 import * as MF from './meshfaces.js';
 import { meshOf, UNITS } from './meshimport.js';
 import { memberTools } from './weldment.js';
+import { installSheetMesh } from './sheet-mesh.js';   // ORS4.3: sheet metal on the mesh kernel
+import { addonFeatureTools } from './addon-features-kernel.js';   // 0.12 ORS4.18
 
 class FeatureError extends Error {}
 /** Exact-only features the mesh kernel builds anyway, approximately (0.4 K.4). */
@@ -456,11 +459,23 @@ const FEATURES = {
   sketch(f, ctx) {
     const frame = resolvePlane(f.plane, ctx);
     ctx.frames.set(f.id, frame);
+    // ORS4.20: projected edges follow the part: found again in the body the features before this sketch made
+    let lost = 0;
+    if (followsPart(f.sketch) && ctx.edgesNow) {
+      const edges = ctx.edgesNow();
+      if (edges) {
+        const was = JSON.stringify(f.sketch), moved = followSketch(f.sketch, frame, edges);
+        lost = moved.lost.length;
+        solveSketch(f.sketch);
+        if (JSON.stringify(f.sketch) !== was) ctx.followed?.set(f.id, f.sketch);
+      }
+    }
     const s = solveSketch(f.sketch);
     const res = { solve: { status: s.status, dof: s.dof, conflicts: s.conflicts, redundant: s.redundant } };
     ctx.solveInfo = res.solve;
     if (s.conflicts.length) fail(t('model.kernel.over_defined.conflicts', { n: s.conflicts.length }));
     if (s.redundant.length) res.warning = t('model.kernel.over_defined.redundant', { n: s.redundant.length });
+    if (lost) res.warning = t('model.sketch_follow.lost', { n: lost });
     // sketch lines become reference lines (axes, directions)
     return res;
   },
@@ -691,6 +706,9 @@ const FEATURES = {
   // a Generated feature (0.8 CE.3) keeps the body its last run made, as a mesh body (meshimport.js); building it never runs a script
   generated(f, ctx) { if (!f.mesh) fail(t('gb.err.not_run')); return meshImport({ ...f, units: 'mm', file: '' }, ctx); },
 
+  // a feature an add-on registered (0.12 ORS4.18): the plain solids its last build kept in the feature; no add-on code runs here
+  addonfeature(f, ctx) { return addonFeatureTools(f, ctx, { fail, sketchOf }); },
+
   member(f, ctx) { return memberTools(f, ctx, { fail, frames: ctx.frames, sketchOf: (id) => ctx.part.features.find((x) => x.id === id && x.type === 'sketch') }); },
 
   lpattern(f, ctx) {
@@ -749,6 +767,9 @@ const FEATURES = {
     return { tools: seedTools(f, ctx).map((sd) => ({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#m`) })) };
   },
 };
+
+// ORS4.3: the sheet metal features (sheet-mesh.js)
+installSheetMesh(FEATURES, { fail, sketchOf, bodyFaces, describeName: (part, name) => { const g = part.features.find((x) => x.id === String(name).split('.')[0]); return g ? t('model.brep.face_of', { name: g.name }) : t('model.brep.face_of_deleted'); } });
 
 /**
  * A body from a mesh (0.7 D7.49): the repaired mesh the file keeps (meshimport.js), scaled to mm and turned Y up, made a manifold
@@ -883,7 +904,7 @@ function cpTake(ctx, live, origin, toolSurfs, keys, n) {
   for (const m of live) { if (keep.has(m)) own.push(m); else cpFree([m]); }
   live.length = 0;
   const c = { n, key: keys[n - 1], res: ctx.part.resolution, body: ctx.body, own, tris, results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), origin: new Map(origin), toolSurfs: new Map(toolSurfs), faceHints: new Map(ctx.faceHints) };
-  for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) c[k] = new Map(ctx[k]);
+  for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads', 'sheetmetal']) c[k] = new Map(ctx[k]);
   let at = CP.list.length;
   while (at > 0 && CP.list[at - 1].n > n) at--;
   CP.list.splice(at, 0, c);
@@ -902,6 +923,11 @@ export function regenerate(part, M, opts = {}) {
   return build(part, M, opts, opts.batch !== false) || build(part, M, opts, false);   // null = the batched build met something it cannot match: build one at a time
 }
 
+// The most tools one batch joins at once (2026-11-27): 205 imported bodies in one union ran the mesh library out of its memory ("memory access
+// out of bounds"), which leaves it dead, so the one-at-a-time retry failed every feature. A rebuild with checkpoints split the batch by time and
+// got through; one without (the Exact Solids fallback) did not.
+const BATCH_MAX = 48;
+
 function build(part, M, { upTo = null, checkpoints = true, progress = null } = {}, batch = true) {
   const live = [];
   let bodyNow = null, aborted = false;
@@ -909,13 +935,26 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
   const ctx = {
     part, M,
     T: (m) => { live.push(m); return m; },
-    results: new Map(), frames: new Map(), candidates: new Map(), axes: new Map(), holeAxes: new Map(), tools: new Map(), refGeom: new Map(), threads: new Map(),
+    results: new Map(), frames: new Map(), candidates: new Map(), axes: new Map(), holeAxes: new Map(), tools: new Map(), refGeom: new Map(), threads: new Map(), sheetmetal: new Map(),   // ORS4.3
   };
   const origin = new Map();   // manifold original id → feature id
   const toolSurfs = new Map();   // manifold original id → that tool's named surfaces (meshfaces.js, K.2b)
   ctx.toolSurfs = toolSurfs;
+  ctx.origin = origin;   // ORS4.3: a sketched bend makes its own bodies
   const faceHints = new Map();   // manifold original id → plane count of a body made from a mesh (faceHintsOf, D7.49)
   ctx.faceHints = faceHints;
+  // ORS4.20: sketches whose projected edges moved with the part (returned, so a build in a worker reaches the page's part),
+  // and the named edges of the body as it stands, which they are found among
+  ctx.followed = new Map();
+  ctx.edgesNow = () => {
+    const b = ctx.body;
+    if (!b || aborted) return null;
+    const gm = b.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np;
+    const positions = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) positions[i * 3 + k] = gm.vertProperties[i * np + k];
+    const mesh = { positions, indices: new Uint32Array(gm.triVerts) };
+    return namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64).edges;
+  };
   // The body is whatever the features so far made. In a batch build the add / cut tools queue up and are applied together
   // (one subtract and one add on the whole body instead of a copy of it per tool); anything that reads `ctx.body` applies them first.
   Object.defineProperty(ctx, 'body', { get() { flushPending(); return bodyNow; }, set(v) { bodyNow = v; }, enumerable: true });
@@ -981,7 +1020,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
       first = c.n;
       ctx.body = c.body;
       for (const [k, v] of c.results) ctx.results.set(k, { ...v });
-      for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) for (const [a, b] of c[k]) ctx[k].set(a, b);
+      for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads', 'sheetmetal']) for (const [a, b] of c[k]) ctx[k].set(a, b);
       for (const [a, b] of c.origin) origin.set(a, b);
       for (const [a, b] of c.toolSurfs) toolSurfs.set(a, b);
       for (const [a, b] of c.faceHints) faceHints.set(a, b);
@@ -1028,6 +1067,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
             if (!pending.length && !bodyNow) { bodyNow = tl.m; continue; }   // the base: no queue
             pending.push({ m: tl.m, op: tl.op });
           }
+          if (pending.length >= BATCH_MAX) flushPending();
         } else {
           let body = ctx.body;
           for (const tl of tools) {
@@ -1082,17 +1122,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
       bbox: { min: [...bb.min], max: [...bb.max] },
     };
     mesh = { positions, indices, triFeature, featIds };
-    // named faces and edges (K.2b): each triangle matched to a surface of the tool that made it
-    const surfLists = [], listOf = new Map();
-    const triTool = new Int32Array(ntri).fill(-1);
-    for (let r = 0; r + 1 < runs.length; r++) {
-      const sf = toolSurfs.get(ids[r]);
-      if (!sf) continue;
-      let k = listOf.get(ids[r]);
-      if (k === undefined) { k = surfLists.length; listOf.set(ids[r], k); surfLists.push(sf); }
-      for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
-    }
-    const nf = MF.namedFaces(mesh, triTool, surfLists, { segments: part.resolution || 64, triHint: faceHintsOf(gm, faceHints) });
+    const nf = namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64);
     faces = nf.faces; edges = nf.edges;
     mesh.triFace = nf.triFace;
     // the view draws these edges instead of its own 25° feature edges, so only when every triangle has its face
@@ -1104,11 +1134,31 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
   // faces / edges: brep.js's tables from the mesh (meshfaces.js), so the workspaces and picking read either kernel's result
   // threads (cosmetic and modelled) of features that built: dashed circles in the view, callouts on the drawing
   for (const id of [...ctx.threads.keys()]) if (ctx.results.get(id)?.status !== 'ok') ctx.threads.delete(id);
-  return { resumed: first, results: ctx.results, mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads };
+  return { resumed: first, results: ctx.results, mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads, sheetmetal: ctx.sheetmetal, ...(ctx.followed.size ? { followed: [...ctx.followed] } : {}) };
+}
+
+/** Named faces and edges (K.2b) of a manifold mesh: each triangle matched to a surface of the tool that made it. */
+function namesOfBody(gm, mesh, toolSurfs, faceHints, segments) {
+  const runs = gm.runIndex, ids = gm.runOriginalID;
+  const surfLists = [], listOf = new Map();
+  const triTool = new Int32Array(mesh.indices.length / 3).fill(-1);
+  for (let r = 0; r + 1 < runs.length; r++) {
+    const sf = toolSurfs.get(ids[r]);
+    if (!sf) continue;
+    let k = listOf.get(ids[r]);
+    if (k === undefined) { k = surfLists.length; listOf.set(ids[r], k); surfLists.push(sf); }
+    for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
+  }
+  return MF.namedFaces(mesh, triTool, surfLists, { segments, triHint: faceHintsOf(gm, faceHints) });
 }
 
 // a blocking feature's status → the message key ("Needs Extrude1, which is failing.")
 const NEEDS_KEY = { error: 'model.kernel.needs.failing', skipped: 'model.kernel.needs.not_built', suppressed: 'model.kernel.needs.suppressed', rolled: 'model.kernel.needs.rolled' };
+
+/** 0.12 KRN.1 phase 3 (the Exact Solids add-on, krn-build.js): the parts of this file that do not depend on the mesh engine, so the
+ *  exact build resolves sketch planes, directions and reference geometry with the same code and gives a sketch the same frame.
+ *  Nothing here is used by the mesh kernel's own build. */
+export const KRN_SHARED = { FEATURES, FeatureError, NEEDS_KEY, resolvePlane, resolveDir, sketchOf, sideCandidates, bodyRange, prefixKeys };   // prefixKeys (phase 3c): the exact build keeps checkpoints under the same keys
 
 /** The stable face reference for a picked planar triangle (feature-made faces), else a fixed plane. */
 export function faceRefAt(regen, featureId, normal, point) {

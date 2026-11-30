@@ -6,13 +6,14 @@
  */
 import { t } from './i18n.js';
 import * as S from './sketch.js';
+import { shapeBlocks } from './sketch-entry-ui.js';   // ORS4.20
 import { el } from './ui-util.js';
 
 export function mountSketchProps(mc) {
   const { numInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx } = mc;
 
   function sketchDimsBlock(sf, title = t('app.dims.driving')) {
-    const dims = sf.sketch.constraints.filter((c) => S.CONSTRAINTS[c.type].dim);
+    const dims = sf.sketch.constraints.filter((c) => S.CONSTRAINTS[c.type].dim && !c.driven);   // ORS4.20: reference dimensions drive nothing
     if (!dims.length) return null;
     const rows = dims.map((c) => {
       const label = S.CONSTRAINTS[c.type].label + (c.type === 'angle' ? ' (°)' : '');
@@ -62,6 +63,7 @@ export function mountSketchProps(mc) {
       geoActions.push(ctx.btn(t('app.btn.delete'), () => editor.deleteSelection(), 'pc-btn is-danger'));
       out.push(el('div', { className: 'pc-actions', style: 'margin-top:.6rem' }, ...geoActions));
       const mine = sk.constraints.filter((c) => ents.some((id) => c.refs.includes(id)));
+      out.push(...shapeBlocks({ sk, ids: ents, editor, numInput, renderProps, status }));   // ORS4.20: linked pattern, spline shape, conic rho
       if (mine.length) out.push(constraintList(sk, mine, t('app.sketch.relations_on_selection')));
     } else if (cons.length) {
       out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.selected_relations')), el('div', { className: 'pc-actions' }, ctx.btn(t('app.btn.delete'), () => editor.deleteSelection(), 'pc-btn is-danger'))));

@@ -2,7 +2,8 @@
 /**
  * sketch-spline.js — cubic B-spline math for sketch splines (DOM-free; plain [x, y] arrays, no sketch.js import).
  *
- * A curve is a flat B-spline  { deg, knots, poles, periodic?, n?, P?, tau? }  over [knots[deg], knots[poles.length]]:
+ * A curve is a flat B-spline  { deg, knots, poles, w?, periodic?, closed?, n?, P?, tau?, W? }  over [knots[deg], knots[poles.length]];
+ * `w` (ORS4.20): one weight above zero per pole makes it rational (NURBS; ellipses, conics, weighted splines):
  * evaluation is de Boor's (basis functions by Cox–de Boor, The NURBS Book A2.2/A2.3). A periodic curve also keeps
  * its n distinct poles `P` and period knots `tau` (n + 1 values), and its flat form repeats the poles round the seam.
  *
@@ -95,20 +96,39 @@ export function dersBasisFuns(k, u, p, n, U) {
 export const domain = (c) => [c.knots[c.deg], c.knots[c.poles.length]];
 
 export function pointAt(c, u) {
-  const { deg: p, knots: U, poles: P } = c;
+  const { deg: p, knots: U, poles: P, w } = c;
   const k = findSpan(U, p, P.length, u);
   const N = basisFuns(k, u, p, U);
   let x = 0, y = 0;
+  if (w) {
+    let h = 0;
+    for (let j = 0; j <= p; j++) { const q = P[k - p + j], f = N[j] * w[k - p + j]; x += f * q[0]; y += f * q[1]; h += f; }
+    return [x / h, y / h];
+  }
   for (let j = 0; j <= p; j++) { const q = P[k - p + j]; x += N[j] * q[0]; y += N[j] * q[1]; }
   return [x, y];
 }
 
 /** [C(u), C′(u), C″(u), …] up to the n-th derivative. */
 export function derivsAt(c, u, n = 1) {
-  const { deg: p, knots: U, poles: P } = c;
+  const { deg: p, knots: U, poles: P, w } = c;
   const k = findSpan(U, p, P.length, u);
   const D = dersBasisFuns(k, u, p, Math.min(n, p), U);
   const out = [];
+  if (w) {   // The NURBS Book A4.2: derivatives of the rational quotient from those of the homogeneous curve
+    const A = [], H = [];
+    for (let i = 0; i <= n; i++) {
+      let x = 0, y = 0, h = 0;
+      if (i <= p) for (let j = 0; j <= p; j++) { const q = P[k - p + j], f = D[i][j] * w[k - p + j]; x += f * q[0]; y += f * q[1]; h += f; }
+      A.push([x, y]); H.push(h);
+    }
+    for (let i = 0; i <= n; i++) {
+      let x = A[i][0], y = A[i][1], bin = 1;
+      for (let j = 1; j <= i; j++) { bin = bin * (i - j + 1) / j; x -= bin * H[j] * out[i - j][0]; y -= bin * H[j] * out[i - j][1]; }
+      out.push([x / H[0], y / H[0]]);
+    }
+    return out;
+  }
   for (let i = 0; i <= n; i++) {
     let x = 0, y = 0;
     if (i <= p) for (let j = 0; j <= p; j++) { const q = P[k - p + j]; x += D[i][j] * q[0]; y += D[i][j] * q[1]; }
@@ -127,14 +147,14 @@ export function spans(c) {
 // ---------------------------------------------------------------- construction
 
 /** Periodic flat form: n distinct poles P, period knots tau (n + 1), over `periods` periods. */
-export function periodicCurve(P, tau, periods = 1) {
+export function periodicCurve(P, tau, periods = 1, deg = DEG, W = null) {
   const n = P.length, T = tau[n] - tau[0];
   const tk = (i) => { const q = Math.floor(i / n); return tau[i - q * n] + q * T; };
-  const m = periods * n + DEG;
-  const knots = [], poles = [];
-  for (let j = 0; j <= m + DEG; j++) knots.push(tk(j - DEG));
-  for (let j = 0; j < m; j++) poles.push(P[((j % n) + n) % n].slice());
-  return { deg: DEG, knots, poles, periodic: true, n, P: P.map((q) => q.slice()), tau: tau.slice() };
+  const m = periods * n + deg;
+  const knots = [], poles = [], w = [];
+  for (let j = 0; j <= m + deg; j++) knots.push(tk(j - deg));
+  for (let j = 0; j < m; j++) { poles.push(P[((j % n) + n) % n].slice()); if (W) w.push(W[((j % n) + n) % n]); }
+  return { deg, knots, poles, ...(W ? { w, W: W.slice() } : {}), periodic: true, n, P: P.map((q) => q.slice()), tau: tau.slice() };
 }
 
 export function clampedUniform(m, p) {
@@ -145,16 +165,21 @@ export function clampedUniform(m, p) {
   return U;
 }
 
-/** A control-point spline: open clamped (uniform or `knots`) or closed periodic uniform. */
-export function controlCurve(P, { closed = false, knots = null } = {}) {
-  if (closed) return periodicCurve(P, P.map((_, i) => i).concat(P.length));
-  const p = Math.min(DEG, P.length - 1);
-  return { deg: p, knots: knots ? knots.slice() : clampedUniform(P.length, p), poles: P.map((q) => q.slice()) };
+/** The highest degree a control-point spline takes (ORS4.20). */
+export const MAX_DEG = 7;
+
+/** A control-point spline: open clamped (uniform or `knots`) or closed periodic uniform; any degree 1..MAX_DEG (never more
+ *  than the poles allow) and optional weights, one per pole (NURBS). */
+export function controlCurve(P, { closed = false, knots = null, deg = DEG, w = null } = {}) {
+  const W = w && w.length === P.length && w.some((v) => v !== 1) ? w : null;
+  const p = Math.max(1, Math.min(deg || DEG, P.length - 1, MAX_DEG));
+  if (closed) return periodicCurve(P, P.map((_, i) => i).concat(P.length), 1, p, W);
+  return { deg: p, knots: knots ? knots.slice() : clampedUniform(P.length, p), poles: P.map((q) => q.slice()), ...(W ? { w: W.slice() } : {}) };
 }
 
 /** Check a stored knot vector for an open clamped control spline of m poles; returns the whole file-reader message or null. */
-export function knotProblem(U, m) {
-  const p = Math.min(DEG, m - 1);
+export function knotProblem(U, m, deg = DEG) {
+  const p = Math.max(1, Math.min(deg, m - 1));
   if (!Array.isArray(U) || U.length !== m + p + 1 || !U.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9)) return tr('model.sketch_spline.knots.mismatch');
   for (let i = 1; i < U.length; i++) if (U[i] < U[i - 1]) return tr('model.sketch_spline.knots.backwards');
   for (let i = 1; i <= p; i++) if (U[i] !== U[0] || U[U.length - 1 - i] !== U[U.length - 1]) return tr('model.sketch_spline.knots.unclamped');
@@ -233,10 +258,10 @@ export function interpFit(Q, { closed = false, a0 = null, a1 = null } = {}) {
 
 /** OCCT's form: distinct knots + multiplicities; periodic curves give their distinct poles and period knots. */
 export function occForm(c) {
-  if (c.periodic) return { poles: c.P.map((q) => q.slice()), knots: c.tau.slice(), mults: c.tau.map(() => 1), deg: c.deg, periodic: true };
+  if (c.periodic) return { poles: c.P.map((q) => q.slice()), knots: c.tau.slice(), mults: c.tau.map(() => 1), deg: c.deg, periodic: true, ...(c.W ? { w: c.W.slice() } : {}) };
   const knots = [], mults = [];
   for (const u of c.knots) { if (knots.length && u === knots[knots.length - 1]) mults[mults.length - 1]++; else { knots.push(u); mults.push(1); } }
-  return { poles: c.poles.map((q) => q.slice()), knots, mults, deg: c.deg, periodic: false };
+  return { poles: c.poles.map((q) => q.slice()), knots, mults, deg: c.deg, periodic: false, ...(c.w ? { w: c.w.slice() } : {}) };
 }
 
 // ---------------------------------------------------------------- tessellation, area, closest point
@@ -326,6 +351,13 @@ export function curvatureAt(c, u) {
 
 /** Insert knot u once (Boehm); returns a new open flat curve. */
 export function insertKnot(c, u) {
+  if (c.w) {   // rational: Boehm on the homogeneous poles (wx, wy, w)
+    const H = c.poles.map((q, i) => [q[0] * c.w[i], q[1] * c.w[i]]);
+    const a = insertKnot({ deg: c.deg, knots: c.knots, poles: H }, u);
+    const b = insertKnot({ deg: c.deg, knots: c.knots, poles: c.w.map((v) => [v, 0]) }, u);
+    const w = b.poles.map((q) => q[0]);
+    return { deg: c.deg, knots: a.knots, poles: a.poles.map((q, i) => [q[0] / w[i], q[1] / w[i]]), w };
+  }
   const { deg: p, knots: U, poles: P } = c;
   const m = P.length, k = findSpan(U, p, m, u);
   const Q = [];
@@ -345,7 +377,7 @@ const multOf = (U, u) => U.filter((v) => v === u).length;
 function raise(c, u, eps) {
   const near = c.knots.find((v) => Math.abs(v - u) <= eps);
   if (near !== undefined) u = near;
-  let cur = { deg: c.deg, knots: c.knots.slice(), poles: c.poles };
+  let cur = { deg: c.deg, knots: c.knots.slice(), poles: c.poles, ...(c.w ? { w: c.w } : {}) };
   while (multOf(cur.knots, u) < c.deg) cur = insertKnot(cur, u);
   return { c: cur, u };
 }
@@ -357,7 +389,7 @@ function raise(c, u, eps) {
 export function segment(c, ua, ub) {
   const [lo, hi] = domain(c);
   let src = c;
-  if (c.periodic && ub > hi + 1e-12 * Math.max(1, Math.abs(hi))) src = periodicCurve(c.P, c.tau, 2);
+  if (c.periodic && ub > hi + 1e-12 * Math.max(1, Math.abs(hi))) src = periodicCurve(c.P, c.tau, 2, c.deg, c.W || null);
   const eps = 1e-12 * Math.max(1, Math.abs(lo), Math.abs(hi), hi - lo);
   let r = raise(src, ua, eps); const A = r.u;
   r = raise(r.c, ub, eps); const Bu = r.u;
@@ -367,20 +399,20 @@ export function segment(c, ua, ub) {
   const i0 = lastA - p + 1, i1 = firstB + p - 1;
   const knots = [A, ...K.slice(i0, i1 + 1), Bu];
   const nP = knots.length - p - 1;
-  return { deg: p, knots, poles: P.slice(i0 - 1, i0 - 1 + nP).map((q) => q.slice()) };
+  return { deg: p, knots, poles: P.slice(i0 - 1, i0 - 1 + nP).map((q) => q.slice()), ...(r.c.w ? { w: r.c.w.slice(i0 - 1, i0 - 1 + nP) } : {}) };
 }
 
 /** The same open curve run the other way. */
 export function reverse(c) {
   const U = c.knots, a = U[0], b = U[U.length - 1];
-  return { deg: c.deg, knots: U.map((_, j) => a + b - U[U.length - 1 - j]), poles: c.poles.slice().reverse().map((q) => q.slice()) };
+  return { deg: c.deg, knots: U.map((_, j) => a + b - U[U.length - 1 - j]), poles: c.poles.slice().reverse().map((q) => q.slice()), ...(c.w ? { w: c.w.slice().reverse() } : {}) };
 }
 
 /** Normalise an open curve's knots to start at 0 (keeps the shape; makes stored knots tidy). */
 export function normalizeKnots(c) {
   const a = c.knots[0], L = c.knots[c.knots.length - 1] - a;
   const s = L > 0 ? (c.poles.length - c.deg) / L : 1;
-  return { deg: c.deg, knots: c.knots.map((u) => (u - a) * s), poles: c.poles };
+  return { deg: c.deg, knots: c.knots.map((u) => (u - a) * s), poles: c.poles, ...(c.w ? { w: c.w } : {}) };
 }
 
 // ---------------------------------------------------------------- offset
@@ -402,7 +434,7 @@ export function offsetFit(c, d, tol) {
     const k = curvatureAt(c, u0 + (u1 - u0) * i / 32);
     if (k * d > 0 && Math.abs(d) >= 1 / Math.abs(k) - 1e-12) throw new Error(tr('model.sketch_spline.offset_too_big', { r: +(1 / Math.abs(k)).toFixed(3) }));
   }
-  const closed = !!c.periodic;
+  const closed = !!(c.periodic || c.closed);
   const truth = [];
   for (const [u0, u1] of sp) for (let i = 0; i < 40; i++) truth.push(off(u0 + (u1 - u0) * (i + 0.5) / 40));
   const angle = (u) => { const t = derivsAt(c, u, 1)[1]; return Math.atan2(t[1], t[0]); };

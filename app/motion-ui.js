@@ -21,7 +21,7 @@ const PLOTS = ['position', 'speed', 'acceleration', 'value', 'clearance'];
 
 export function createMotion(ctx) {
   const { el, btn } = ctx;
-  const st = { scrub: null, scrubbing: false, active: false, picking: false, joint: null, key: null, from: 0, to: 90, duration: 2, steps: 24, law: 'linear', clearance: true, limit: '', tracks: [], inst: null, plot: 'position', result: null, error: '' };
+  const st = { scrub: null, scrubbing: false, active: false, picking: false, joint: null, key: null, from: 0, to: 90, duration: 2, steps: 24, law: 'linear', clearance: true, limit: '', tracks: [], stop: false, stopVolume: 0.01, stopIgnore: [], inst: null, plot: 'position', result: null, error: '' };
   let card = null, uid = 0;
   const id = () => 'pc-mot-' + (++uid);
   const joints = () => (ctx.asm()?.joints || []).filter((j) => (A.JOINT_DOF[j.type] || []).length);
@@ -32,13 +32,13 @@ export function createMotion(ctx) {
     const m = ctx.asm()?.motion;
     if (!m) return false;
     Object.assign(st, { joint: m.joint, key: m.key, from: m.from, to: m.to, duration: m.duration, steps: m.steps, law: MO.LAWS[m.law] ? m.law : 'linear', clearance: m.clearance,
-      limit: m.limit === null || m.limit === undefined ? '' : String(m.limit), tracks: m.tracks.map((q) => ({ ...q })) });
+      limit: m.limit === null || m.limit === undefined ? '' : String(m.limit), tracks: m.tracks.map((q) => ({ ...q })), stop: !!m.stop, stopIgnore: (m.stopIgnore || []).map((p) => [...p]) });   // ORS4.4
     return true;
   }
   /** The settings into the assembly file (outside undo, like a view setting; the file is marked changed). */
   const save = () => ctx.save?.({ joint: st.joint, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law, clearance: st.clearance,
-    limit: st.limit !== '' && Number.isFinite(+st.limit) ? +st.limit : null, tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })) });
-  function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } st.active = true; st.result = null; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
+    limit: st.limit !== '' && Number.isFinite(+st.limit) ? +st.limit : null, tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })), ...(st.stop ? { stop: true, stopIgnore: st.stopIgnore } : {}) });
+  function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } st.active = true; st.result = null; st.stop = false; st.stopIgnore = []; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
   function stop() { if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); } st.active = false; st.picking = false; card?.remove(); card = null; }
   const toggle = () => (st.active ? stop() : start());
 
@@ -65,10 +65,12 @@ export function createMotion(ctx) {
       st.result = MO.motionStudy(asm, ctx.builds(), ctx.M(), {
         joint: j.id, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law,
         tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })),
+        stop: st.stop, stopVolume: st.stopVolume, stopIgnore: st.stopIgnore,   // ORS4.4
         clearance: st.clearance ? { search: 50, ...(st.limit !== '' && Number.isFinite(+st.limit) ? { limit: +st.limit } : {}) } : undefined,
       });
       const s = st.result.summary;
-      ctx.status(s.clashSteps ? t('motion.done_clash', { n: s.clashSteps, of: st.result.rows.length, value: f(s.firstClash.value) }) : t('motion.done_ok', { n: st.result.rows.length }), true);
+      if (s.stopped) { st.scrub = st.result.rows.length - 1; ctx.pose?.(j.id, st.result.key, s.stopped.value); }   // ORS4.4: the view shows where it stopped
+      ctx.status(s.stopped ? t('motion.stop.status', { value: f(s.stopped.value), unit: st.result.unit === 'deg' ? '°' : ' mm', a: ctx.instName(s.stopped.a), b: ctx.instName(s.stopped.b) }) : s.clashSteps ? t('motion.done_clash', { n: s.clashSteps, of: st.result.rows.length, value: f(s.firstClash.value) }) : t('motion.done_ok', { n: st.result.rows.length }), true);
     } catch (e) {
       if (!(e instanceof MO.MotionError)) throw e;
       st.result = null; st.error = e.message + (e.next.length ? ' ' + e.next.join(' ') : '');
@@ -114,6 +116,7 @@ export function createMotion(ctx) {
     const s = r.summary, dl = el('dl', { className: 'pc-dl pc-measure-dl', dataset: { motResult: '1' } });
     const add = (k, v) => dl.append(el('dt', {}, k), el('dd', {}, v));
     const un = r.unit === 'deg' ? '°' : ' mm';
+    if (r.spec.stop) add(t('motion.stop.result'), s.stopped ? t('motion.stop.result_v', { value: f(s.stopped.value, 3), unit: r.unit === 'deg' ? '°' : ' mm', time: f(s.stopped.time, 3), a: ctx.instName(s.stopped.a), b: ctx.instName(s.stopped.b) }) : t('motion.stop.none'));   // ORS4.4
     add(t('motion.r.range'), t('motion.r.range_v', { key: valueName(r.key), from: f(r.spec.from), to: f(r.spec.to), unit: un, time: f(r.spec.duration, 2), n: r.rows.length }));
     add(t('motion.r.clash'), s.clashSteps ? t('motion.r.clash_v', { n: s.clashSteps, of: r.rows.length, value: f(s.firstClash.value), unit: un, a: ctx.instName(s.firstClash.pair[0]), b: ctx.instName(s.firstClash.pair[1]) }) : t('motion.r.clash_none'));
     if (st.clearance) add(t('motion.r.gap'), s.minGap ? t('motion.r.gap_v', { gap: f(s.minGap.gap), value: f(s.minGap.value), unit: un, a: ctx.instName(s.minGap.a), b: ctx.instName(s.minGap.b) }) : t('motion.r.gap_far'));
@@ -121,6 +124,7 @@ export function createMotion(ctx) {
     for (const p of s.peaks) add(p.name, t('motion.r.peak', { speed: f(p.speed), at: f(p.speedAt, 2), acc: f(p.acc), travel: f(p.travel) }));
     if (s.open) add(t('motion.r.open'), t('motion.r.open_v', { n: s.open }));
     kids.push(dl);
+    if (s.stopped) kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.stop.ignore'), () => { st.stopIgnore.push([s.stopped.a, s.stopped.b]); run(); }, 'pc-btn pc-btn-sm', { dataset: { motStopIgnore: '1' } })));   // ORS4.4
     // the scrub bar: the assembly at a step of the run (shown only; the joint keeps its own value)
     const k0 = st.scrub ?? 0, row0 = r.rows[k0];
     const scrub = el('input', { type: 'range', className: 'span pc-range', min: '0', max: String(r.rows.length - 1), step: '1', value: String(k0), id: id(), dataset: { motScrub: '1' }, 'aria-label': t('motion.scrub') });
@@ -173,6 +177,12 @@ export function createMotion(ctx) {
     clr.addEventListener('change', () => { st.clearance = clr.checked; st.result = null; render(); });
     kids.push(el('div', { className: 'pc-stk-row' }, el('label', { className: 'pc-stk-field', htmlFor: clr.id }, el('span', {}, t('motion.clearance')), clr),
       ...(st.clearance ? [labelled(t('motion.limit'), num(st.limit === '' ? NaN : +st.limit, (v) => { st.limit = String(v); st.result = null; }, { dataset: { motLimit: '1' }, value: st.limit === '' ? '' : f(+st.limit) }))] : [])));
+    // ORS4.4: contact that stops the study
+    const stopBox = el('input', { type: 'checkbox', id: id(), checked: st.stop, dataset: { motStop: '1' } });
+    stopBox.addEventListener('change', () => { st.stop = stopBox.checked; st.result = null; render(); });
+    kids.push(el('div', { className: 'pc-stk-row' }, el('label', { className: 'pc-stk-field', htmlFor: stopBox.id }, el('span', {}, t('motion.stop.label')), stopBox),
+      ...(st.stop ? [labelled(t('motion.stop.volume'), num(st.stopVolume, (v) => { st.stopVolume = Math.max(0, v); st.result = null; }, { min: 0, dataset: { motStopVolume: '1' } }))] : []),
+      ...(st.stop && st.stopIgnore.length ? [btn(t('motion.stop.ignored', { n: st.stopIgnore.length }), () => { st.stopIgnore = []; st.result = null; render(); }, 'pc-btn pc-btn-sm', { dataset: { motStopClear: '1' } })] : [])));
     kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.run'), () => run(), 'pc-btn is-primary pc-btn-sm', { dataset: { motRun: '1' } })));
     if (st.picking) kids.push(el('p', { className: 'pc-props-sub', dataset: { motPicking: '1' } }, t('motion.pick.status')));
     if (st.error) kids.push(el('p', { className: 'pc-note', role: 'alert', dataset: { motError: '1' } }, st.error));

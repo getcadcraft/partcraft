@@ -2,7 +2,7 @@
 title: Ano ang bago sa 0.7 (mas maaga)
 summary: Idinagdag ng PartCraft 0.7 ang Illustrate workspace para sa mga manual, STEP, STL, OBJ, 3MF at .3dm na file na binubuksan bilang solid body, mga welded frame mula sa steel section, closed-loop linkage, mga part na may daan-daang feature, variant pack mula sa mga configuration, mga post na maaari mong i-edit kasama ang 3D finishing at tool library, mga offcut na naitatago sa pagitan ng nest, laser program, USD export, at mga tool para sa sarili mong AI assistant.
 keywords: ano ang bago 0.7, nakaraang release, release notes, changelog, mga pagbabago, 0.7, bersyon, bagong feature, illustrate, manual, technical illustration, exploded view, balloon, parts list, instruction, interactive 3d, animation, step, stp, stl, obj, 3mf, 3dm, mesh to solid, open mesh, weldment, structural member, frame, cut list, closed loop, linkage, four-bar, large part, maraming feature, variant pack, variant, configurator, post processor, edit post, cpost, parallel, scallop, 3d finishing, tool library, kulay ng stock, offcut, remnant, laser, usd, usdz, assistant, mcp, siksik, units, portuges
-from: 236f6da8
+from: c6518c72
 ---
 
 Ito ang mga nagbago sa PartCraft 0.7, kumpara sa 0.6. Mas maraming file ang nakukuha ng mga part, at may bagong workspace na gumagawa ng mga manual mula sa design mo.

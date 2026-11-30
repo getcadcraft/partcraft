@@ -1,0 +1,4 @@
+- An electronics engineer who needs a first number for a cell, a coating, a beam or a resonator.
+- An optical or laser hobbyist checking a lens, a mirror or a beam path.
+- A student of batteries, optics or semiconductor devices who wants to see theory and numbers agree.
+- A teacher who wants a checked example to show.

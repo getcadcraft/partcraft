@@ -17,6 +17,13 @@
     "printer-resin-sl1",
     "resin-calibration",
     "printer-resin-chitu",
-    "printer-resin-anycubic"
+    "printer-resin-anycubic",
+    "exact-solids",
+    "boardlink",
+    "safety",
+    "em-fields",
+    "coupled-physics",
+    "robotcell",
+    "harness3d"
   ]
 }

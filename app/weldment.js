@@ -2,12 +2,12 @@
 /**
  * weldment.js — the Structural member feature: steel sections along sketch lines (0.7 D7.50, session part-08; DOM-free).
  *
- *   member { segs: [{ sketch, line }], section, rotate, anchor, corner: 'miter'|'butt', caps: null|{ t }, gussets: null|{ size, t } }
+ *   member { segs: [{ sketch, line }], section, rotate, anchor, corner: 'miter'|'butt'|'cope', caps: null|{ t }, gussets: null|{ size, t } }
  *     segs: lines of one or several sketches (sketches on different planes make a frame in 3D); section: a name from the section
  *     table (shapes/sections.js, a copy of lib/shapes: AISC W/S/C/L/HSS/Pipe, EN IPE/HEA/HEB/UPN); rotate: degrees the section
  *     turns about its line; anchor: which point of the section's bounding box sits on the line (c = centre, tl tc tr ml mr bl
  *     bc br); corner: where two members meet end to end, both are cut on the plane halfway between them (miter), or the first
- *     runs through to the far face of the second and the second is cut square at the first's near face (butt); a member ending on another
+ *     runs through to the far face of the second and the second is cut square at the first's near face (butt) or cut to fit against the first's outside (cope, 0.12 ORS4.16); a member ending on another
  *     one's middle (a T) or where three or more meet is cut to fit against the first of them; caps: plates `t` thick on every free
  *     end (the section's outline); gussets: triangular plates `size` along each member, `t` thick, in the plane of every corner
  *     where two members meet at an angle.
@@ -27,7 +27,7 @@ import { t } from './i18n.js';
 export const WELD_LABELS = { get member() { return t('model.feature.member'); } };
 export const WELD_BASE = { member: 'Member' };
 export const ANCHORS = ['c', 'tl', 'tc', 'tr', 'ml', 'mr', 'bl', 'bc', 'br'];
-export const CORNERS = ['miter', 'butt'];
+export const CORNERS = ['miter', 'butt', 'cope'];   // cope: ORS4.16
 export const DEFAULT_SECTION = 'HSS2X2X1/4';
 export const WELD_DEFAULTS = { member: () => ({ segs: [], section: DEFAULT_SECTION, rotate: 0, anchor: 'c', corner: 'miter', caps: null, gussets: null }) };
 export const MAX_SEGS = 500;
@@ -139,6 +139,11 @@ export function memberTools(f, ctx, lib) {
         // A keeps n·x ≤ n·P, B keeps n·x ≥ n·P
         A.m.ends[A.e] = { kind: 'miter', ext, plane: { n: V.mul(n, -1), off: -V.dot(n, nd.P) }, cut: n };
         B.m.ends[B.e] = { kind: 'miter', ext, plane: { n, off: V.dot(n, nd.P) }, cut: n };
+      } else if (f.corner === 'cope') {
+        // ORS4.16 cope: A runs on to B's far face; B is cut to fit against A's outside (as at a T), so on an open section it fits between A's flanges
+        const reachB = Math.max(...prof.loops[0].map(([u, v]) => Math.abs(V.dot(V.add(V.mul(B.m.u, u), V.mul(B.m.v, v)), dIn))));
+        A.m.ends[A.e] = { kind: 'butt', ext: reachB + R, plane: { n: V.mul(dIn, -1), off: -V.dot(dIn, nd.P) - reachB }, cut: dIn };
+        B.m.ends[B.e] = { kind: 'cope', ext: R + 1e-3, against: [A.m] };
       } else {
         // butt: A runs to B's far face (B's section extent along A's direction); B is cut square at A's near face (A's extent
         // along B's direction), as a tube is cut before it is welded on (a fit to A's rounded corners would leave slivers)

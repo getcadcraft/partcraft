@@ -21,7 +21,9 @@ Properties belong to the part, so every copy of it shares them. They are saved i
 
 With nothing selected ({{key:Esc}}), the panel shows the **Bill of materials**: one row per part with its item number, quantity (how many copies), part number, name, material and mass each. Item numbers follow the order the parts first appear in the list. Masses use each part's volume (of the faceted solid the mesh kernel builds, a little low on round parts) and its material; a part with no material has no mass, and then there is no total.
 
-{{ui:Download CSV}} saves the list as a CSV file (also **Export › Bill of materials (CSV)**). It opens in any spreadsheet; text that starts with = or + gets a leading apostrophe so a spreadsheet does not run it as a formula.
+With [sub-assemblies](topic:build-assembly) in the assembly, **List** offers three forms: **Parts only (every part)** (each part once, wherever it sits), **Top level** (the assembly's own parts, and one line for each different sub-assembly with its quantity) and **Indented** (each sub-assembly followed by what one of it holds, numbered 2.1, 2.2 …). A sub-assembly's mass is the sum of its parts and shows only when all of them have a material.
+
+{{ui:Download CSV}} saves the list that is shown as a CSV file (also **Export › Bill of materials (CSV)**). It opens in any spreadsheet; text that starts with = or + gets a leading apostrophe so a spreadsheet does not run it as a formula.
 
 ## Exploded views
 
@@ -49,10 +51,13 @@ Select a joint that moves and, under **Limits**, tick **Hold … between limits*
 
 In an assembly the **Export** menu writes the whole assembly with every part where it is placed:
 
-- **STEP AP242 / AP214** and **Drawing (PDF)** are not built yet in this version: they need an exact kernel, so they are grayed. Export each part's STEP (exact solid) from the part instead.
+- **Drawing (PDF)** opens the assembly's drawing sheet and saves it: [Assembly drawings, balloons, parts list and revisions](topic:assembly-drawing). {{ui:Drawing sheet}}, in the toolbar and under the bill of materials, opens it to work on.
+- **STEP AP242 / AP214** are not built yet in this version: they need an exact kernel, so they are grayed. Export each part's STEP (exact solid) from the part instead.
 - **STL**: one mesh of all the parts. **3MF**: each part once, placed once per copy.
 - **Bill of materials (CSV)**.
+- **Robot description (URDF, MJCF, SDF)**: see [Export an assembly as a robot description](topic:export-robot).
 
 ## Limits
 
-- The assembly drawing and the assembly STEP are not built yet in this version (they need an exact kernel). Exploded views are for pictures on screen.
+- The assembly STEP is not built yet in this version (it needs an exact kernel).
+- An exploded view is a picture: on screen, and on the isometric view of the [assembly drawing](topic:assembly-drawing).

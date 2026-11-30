@@ -197,7 +197,7 @@ export const ILLUSTRATE_SCHEMA = obj({
  * files of illustrate/, three.js files) and `licence` three.js's notice: the page fetches them, the headless core reads them from disk.
  * → { files: [{name, bytes, mime}], pages, notes }
  */
-export async function illustrateFiles(m, meshes, { as = 'pdf', what = 'views', view = null, paper = 'a4', layout = 'pages', hidden = 'dashed', fills = 'auto', lang = 'en', loadSource = null, licence = '' } = {}) {
+export async function illustrateFiles(m, meshes, { as = 'pdf', what = 'views', view = null, paper = 'a4', layout = 'pages', hidden = 'dashed', fills = 'auto', lang = 'en', loadSource = null, licence = '', signal = null, progress = null } = {}) {
   const enc = (x) => new TextEncoder().encode(x);
   const notes = [];
   const say = (r) => { if (r.missing) notes.push(r.missing + ' characters the PDF font lacks were printed as "?".'); if (r.skipped) notes.push(r.skipped + ' pictures could not be placed.'); };
@@ -237,8 +237,16 @@ export async function illustrateFiles(m, meshes, { as = 'pdf', what = 'views', v
   const W = Math.max(pw, ph), H = Math.min(pw, ph);
   const art = (x, w, h) => LA.lineArt(m, meshes, x.view, { W: w, H: h, hidden, fills, labels: columnLabel });
   const sheetMode = layout === 'sheet' && targets.length > 1;
-  const pages = sheetMode ? [LA.sheet({ paper, title: m.name, views: targets.map((x) => ({ art: art(x, 180, 120), caption: x.name })) })]
-    : targets.map((x) => LA.sheet({ paper, title: m.name, views: [{ art: art(x, W - 28, H - 40), caption: x.name }] }));
+  // AC.24: one page per view, each a line-art pass over the whole model: a long export says how far it is (progress) and stops when the assistant cancels (signal)
+  const pause = () => new Promise((r) => setTimeout(r, 0));
+  const pages = [];
+  if (sheetMode) pages.push(LA.sheet({ paper, title: m.name, views: targets.map((x) => ({ art: art(x, 180, 120), caption: x.name })) }));
+  else for (let k = 0; k < targets.length; k++) {
+    if (signal) signal.throwIfAborted();
+    pages.push(LA.sheet({ paper, title: m.name, views: [{ art: art(targets[k], W - 28, H - 40), caption: targets[k].name }] }));
+    if (progress) { progress(k + 1, targets.length, 'View ' + (k + 1) + ' of ' + targets.length + ': ' + targets[k].name); await pause(); }
+  }
+  if (signal) signal.throwIfAborted();
   if (as === 'svg') {
     return { files: pages.map((p, k) => ({ name: base + ' - ' + safeName(sheetMode ? t('illustrate.export.sheet_name') : targets[k].name) + '.svg', bytes: enc(SVG.svgText(p, { title: m.name, background: '#ffffff' })), mime: 'image/svg+xml' })), pages: pages.length, notes };
   }
@@ -442,7 +450,7 @@ export function installAgents(app) {
   // ---- 0.7 AS.6 (assistants-gaps): a manual made in the Illustrate workspace (TP.12), as its Export / Instructions menus write it
   T({ name: 'illustrate_export', group: 'export', title: 'Export a manual', description: 'A manual (Illustrate workspace) as PDF or SVG line art of its saved views, as the interactive 3D file (html, opens offline in a browser), or its step-by-step instructions (what: instructions; pdf or html), as the workspace\'s Export and Instructions menus write them. The manual open in the Illustrate workspace, or (Studio) a .partcraft-manual.json file. With a path (Studio) the file is written there (several SVG pages: path is a folder), else it downloads.',
     inputSchema: obj({ ...ILLUSTRATE_SCHEMA.properties, file: { ...PATH, description: 'Studio: a .partcraft-manual.json inside the allowed folders; default the manual open in the Illustrate workspace.' }, path: PATH, overwrite: { description: 'true replaces an existing file at the path (default false: an existing file is never overwritten).', type: 'boolean', default: false } }),
-    run: async (a) => {
+    run: async (a, ctx) => {
       let doc;
       if (a.file) {
         if (!F.available) throw new Error('File paths work only in CadCraft Studio (the desktop app).');
@@ -458,7 +466,7 @@ export function installAgents(app) {
       const three = (() => { try { return import.meta.resolve('three'); } catch { return null; } })();
       const loadSource = (b) => (b.own ? text(new URL('./illustrate/' + b.own, import.meta.url).href) : b.file ? text(new URL('./' + b.file, three).href) : text(import.meta.resolve(b.spec)));
       const licence = three ? await text(new URL('./LICENSE', three).href).catch(() => '') : '';
-      const r = await illustrateFiles(doc.m, doc.meshes, { ...a, as: a.as || 'pdf', lang: (typeof document !== 'undefined' && document.documentElement.lang) || 'en', loadSource, licence });
+      const r = await illustrateFiles(doc.m, doc.meshes, { ...a, as: a.as || 'pdf', lang: (typeof document !== 'undefined' && document.documentElement.lang) || 'en', loadSource, licence, signal: ctx && ctx.signal, progress: ctx && ctx.progress });
       const info = { manual: doc.m.name, as: a.as || 'pdf', what: a.what || 'views', ...(r.pages ? { pages: r.pages } : {}), ...(r.notes.length ? { notes: r.notes } : {}) };
       if (a.path) {
         if (!F.available) throw new Error('File paths work only in CadCraft Studio (the desktop app).');

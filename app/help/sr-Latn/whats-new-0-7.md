@@ -2,7 +2,7 @@
 title: Novo u verziji 0.7 (ranije)
 summary: PartCraft 0.7 dodaje radni prostor Ilustracija za uputstva, STEP, STL, OBJ, 3MF i .3dm datoteke otvorene kao čvrsta tela, zavarene okvire od čeličnih profila, zatvorene mehanizme, delove sa stotinama elemenata, paket varijanti iz tvojih konfiguracija, postprocesore koje možeš da uređuješ uz 3D završnu obradu i biblioteku alata, otpatke sačuvane između rasporeda, laserske programe, USD izvoz i alate za tvog AI asistenta.
 keywords: novo 0.7, ranija verzija, napomene o izdanju, izmene, 0.7, verzija, nove funkcije, ilustracija, uputstvo, tehnička ilustracija, rasklopljen prikaz, baloni, lista delova, uputstva, interaktivni 3d, animacija, step, stp, stl, obj, 3mf, 3dm, mreža u čvrsto telo, otvorena mreža, zavareni okvir, konstrukcijski element, okvir, lista za sečenje, zatvorena petlja, mehanizam, veliki deo, mnogo elemenata, paket varijanti, varijante, konfigurator, postprocesor, uredi post, cpost, paralelno, skalop, 3D završna obrada, biblioteka alata, boje zaliha, otpadak, ostatak, laser, usd, usdz, asistent, mcp, zbijeno, jedinice, portugalski
-from: 236f6da8
+from: c6518c72
 ---
 
 Ovo je šta se promenilo u PartCraft-u 0.7, u odnosu na 0.6. Delovi dolaze iz više datoteka, a novi radni prostor pravi uputstva iz tvog dizajna.

@@ -9,7 +9,7 @@ import * as WS from './workspaces.js';
 import * as P from './part.js';
 
 export function mountInput(ctx) {
-  const { ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall } = ctx;
+  const { ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall, viewKey, drawingNudge } = ctx;
 
   // ---------------------------------------------------------------- keys
   // ---------------------------------------------------------------- touch (0.4 S.8)
@@ -93,20 +93,21 @@ export function mountInput(ctx) {
     if (ST.measure?.active && ST.measure.keydown(e)) { e.preventDefault(); return; }
     if (ST.section?.active && ST.section.keydown(e)) { e.preventDefault(); return; }
     if (ST.draft?.active && ST.draft.keydown(e)) { e.preventDefault(); return; }
-    if (ST.mode === 'assembly' && ST.asmTools?.keydown(e)) { e.preventDefault(); return; }
+    if (ST.mode === 'assembly' && !ST.asmDraw?.active && ST.asmTools?.keydown(e)) { e.preventDefault(); return; }
     if (ST.ws !== WS.DESIGN) {
       if (wsCall('keydown', e, host) === true) { e.preventDefault(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace' || (k === 's' && !e.altKey && !e.shiftKey)) return;   // Design's keys
     }
-    if (k === 'm' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing') { e.preventDefault(); run('view-measure'); return; }
-    if (k === 'x' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing') { e.preventDefault(); run('view-section'); return; }
-    if (ST.mode === 'drawing') {
+    if (k === 'm' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active) { e.preventDefault(); run('view-measure'); return; }
+    if (k === 'x' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active) { e.preventDefault(); run('view-section'); return; }
+    if (ST.mode === 'drawing' || ST.asmDraw?.active) {   // ORS4.14: an assembly drawing takes the sheet's keys
+      if (viewKey(e)) { e.preventDefault(); return; }   // ORS4.12: the selected view (arrows move it, Delete, Escape)
       if (e.key === 'Escape') { e.preventDefault(); if (ST.drawingState.tool) drawingTool(ST.drawingState.tool); else if (ST.drawingState.sel) { ST.drawingState.sel = null; composeShow(); renderProps(); } else leaveDrawing(); return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && ST.drawingState.sel) { e.preventDefault(); deleteNote(); return; }
       if (ST.drawingState.sel && !e.shiftKey && e.key.startsWith('Arrow')) {
         e.preventDefault();
         const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-        commitDrawing(t('app.undo.nudge_note'), (d) => { const q = d.notes.find((x) => x.id === ST.drawingState.sel); if (q) q.off = [+(q.off[0] + dx).toFixed(2), +(q.off[1] + dy).toFixed(2)]; });
+        ctx.drawingNudge(dx, dy);   // ORS4.11: dimensions too; ORS4.13: every sheet thing, and several at once
         return;
       }
       if (k === 'f' && !e.altKey) { e.preventDefault(); ST.sheetView.fit(); return; }

@@ -2,7 +2,7 @@
 title: Novidades da 0.7 (anteriores)
 summary: A PartCraft 0.7 engade o espazo de traballo Ilustrar para manuais, ficheiros STEP, STL, OBJ, 3MF e .3dm abertos como corpos sólidos, marcos soldados con perfís de aceiro, mecanismos de lazo pechado, pezas con centos de características, un paquete de variantes desde as súas configuracións, post-procesadores editables con acabado 3D e unha biblioteca de ferramentas, retallos conservados entre disposicións, programas de láser, exportación USD e ferramentas para o seu propio asistente de IA.
 keywords: novidades 0.7, versión anterior, notas de versión, rexistro de cambios, cambios, 0.7, versión, funcións novas, ilustrar, manual, ilustración técnica, vista explosionada, globos, lista de pezas, instrucións, 3d interactivo, animación, step, stp, stl, obj, 3mf, 3dm, malla a sólido, malla aberta, marco soldado, elemento estrutural, marco, lista de cortes, lazo pechado, ligazón, catro barras, peza grande, moitas características, paquete de variantes, variantes, configurador, post-procesador, editar post, cpost, paralelo, escama, acabado 3D, biblioteca de ferramentas, cores do material, retallo, láser, usd, usdz, asistente, mcp, compacta, unidades, portugués
-from: 236f6da8
+from: c6518c72
 ---
 
 Isto é o que cambiou na PartCraft 0.7, en comparación coa 0.6. As pezas chegan desde máis ficheiros, e un novo espazo de traballo fai manuais a partir do seu deseño.

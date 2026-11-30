@@ -2,7 +2,7 @@
 title: Çfarë është e re në 0.9 (më herët)
 summary: PartCraft 0.9 shton rrumbullakime midis faqeve dhe trashje në solide, montime me mijëra pjesë, një kasë dokumentesh me revizione, një shtojcë Solid FEM për tendosjen, dhjetë metoda harqesh, madhësi çeliku të Mbretërisë së Bashkuar, një fazë printimi dhe shtojca për printim me rrëshirë.
 keywords: çfarë është e re 0.9, version i mëparshëm, çfarë është e re, shënime versioni, ndryshime, 0.9, rrumbullakim midis faqeve, rrumbullakim me top, rrumbullakim i disa skajeve, trashëso, solid nga sipërfaqet, step shell, solid iges, rrumbullakime nga skanimet, montim i madh, shfaqje e lehtë, 20000 pjesë, dokumente, kasë, revizion, lëshim, ku përdoret, lidhje rhino, grasshopper, 3dm, kursorë, dyshemeja e fabrikës, radhë pune, solid fem, elementë të fundëm, von mises, frekuencë natyrore, metoda harqesh, harku me 3 pika, seksione çeliku UK, faza e printimit, rrëshirë, goo, ctb, shtrat, shtrije, çfarë është e re, shënime versioni, ndryshime, 0.8, 0.8.1, version, veçori të reja, analizë live, përditëso ndërsa redaktoj, thyeje, ngarkesë faktor, jolinear, rrjedhje, deformim plastik, kontakt, calculix, studim lëvizjeje, hapësirë, sipërfaqe, nurbs, lëmim, hull, zebra, engineer, gjenerator, trup i gjeneruar, skicë nga foto, shkallë për printim, ndarje për printim, tkurrje, fleta të vendosura, g-code, vizatim, përmaso vrimat, asistent, mcp, gjuhë, rreshta të shiritit
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Kjo është ajo që ndryshoi në PartCraft 0.9, krahasuar me 0.8.1. Sipërfaqet e lira mbyllen tani në solide, montimet me mijëra pjesë mbeten të përdorshme, një kasë Dokumentesh mban revizionet, dhe një shtojcë Solid FEM kontrollon tendosjen në një pjesë. Çdo artikull tregon ku ta gjesh.

@@ -2,7 +2,7 @@
 title: Wat is nuut in 0.9 (vroeër)
 summary: PartCraft 0.9 voeg filets tussen vlakke en verdiking in soliede liggame by, samestellings van duisende dele, 'n Dokumente-kluis met hersienings, 'n Solid FEM-spanningsbyvoeging, tien boogmetodes, Britse staalgroottes, 'n Druk-stadium en harsdrukbyvoegings.
 keywords: wat is nuut 0.9, vroeëre vrystelling, wat is nuut, vrystellingsnotas, veranderinglys, 0.9, fillet tussen vlakke, rollende bal, fillet verskeie rande, verdik, soliede liggaam uit oppervlakke, step-dop, iges-soliede liggaam, skandeer-fillets, groot samestelling, ligte vertoning, 20000 dele, dokumente, kluis, uitcheck, hersiening, vrystelling, waar gebruik, Rhino-skakel, grasshopper, 3dm, aanwysers, fabrieksvloer, werkrij, solid fem, eindige element, von mises, natuurlike frekwensie, boogmetodes, 3-punt-boog, britse staalprofiele, blou boek, druk-stadium, hars, goo, ctb, bed, plat lê, wat is nuut, vrystellingsnotas, veranderinglys, veranderinge, 0.8, 0.8.1, weergawe, nuwe funksies, lewendige analise, opdateer terwyl jy wysig, breek dit, wat breek eerste, lasfaktor, nie-lineêr, swigting, plastiese vervorming, kontak, calculix, bewegingstudie, speling, oppervlakke, nurbs, gladmaak, skrog, zebra, ingenieur, generator, gegenereerde liggaam, skets uit 'n foto, skaal vir druk, verdeel vir druk, krimp, geneste velle, g-kode, tekening, dimensioneer gate, assistent, mcp, tale, gereedskapbalkrye
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Dit is wat in PartCraft 0.9 verander het, vergeleke met 0.8.1. Vormoppervlakke sluit nou op tot soliede liggame, samestellings van duisende dele bly bruikbaar, 'n Dokumente-kluis hou hersienings, en 'n Solid FEM-byvoeging toets spanning in 'n onderdeel. Elke item sê waar om dit te vind.

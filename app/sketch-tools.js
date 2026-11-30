@@ -26,6 +26,8 @@
  */
 import * as S from './sketch.js';
 import * as SP from './sketch-spline.js';
+import * as CV from './sketch-curves.js';   // ORS4.20
+import * as FW from './sketch-follow.js';   // ORS4.20 (projected edges)
 import { t as tr } from './i18n.js';
 import { curveOf, intersect, paramOf, pointOn, rangeOf, normAng, tangentOn } from './sketch-intersect.js';
 import { dist2 as dist, dot3 as dot } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -66,7 +68,7 @@ function tieTo(sk, pid, cutter) {
   if (!cutter) return;
   const at = S.pointXY(sk, pid), tol = 1e3 * tolOf(sk);
   for (const q of S.endsOf(cutter)) if (dist(S.pointXY(sk, q), at) <= tol) { try { S.addConstraint(sk, 'coincident', [pid, q]); } catch { /* */ } return; }
-  if (cutter.type === 'line' || cutter.type === 'circle' || cutter.type === 'arc') { try { S.addConstraint(sk, 'coincident', [pid, cutter.id]); } catch { /* */ } }
+  try { S.addConstraint(sk, 'coincident', [pid, cutter.id]); } catch { /* */ }   // on a line, circle, arc, ellipse, spline or conic
 }
 
 /** Crossings of curve e with every other curve: [{ t, p, by }] sorted by t (its own end points left out). */
@@ -121,6 +123,7 @@ export function trim(sk, id, at) {
   const e = S.byId(sk, id);
   if (!e || e.type === 'point' || e.origin) throw new Error(tr('model.sketch_tools.trim_pick'));
   const before = snapshot(sk);
+  if (e.type === 'ellipse') return trimEllipse(sk, e, at, before);   // ORS4.20: stays an ellipse
   const { cv, cuts, range } = crossings(sk, e);
   let tc = paramOf(cv, at);
   if (!range.periodic) tc = Math.max(range.lo, Math.min(range.hi, cv.kind === 'arc' && tc > cv.sweep ? (tc - cv.sweep < 2 * Math.PI - tc ? cv.sweep : 0) : tc));
@@ -184,6 +187,43 @@ export function trim(sk, id, at) {
   return done('piece', splinePieces(sk, e, cv, keep));
 }
 
+/** Relations on an ellipse that hold for any piece of it. */
+const ellipseKeeps = (sk, c) => ['major', 'minor', 'concentric', 'coincident', 'eminor'].includes(c.type) || (c.type === 'tangent' && !S.endMeet(sk, S.byId(sk, c.refs[0]), S.byId(sk, c.refs[1])));
+
+/** Trim an ellipse or elliptical arc: what is left is the same ellipse between new ends (two pieces when the middle goes). */
+function trimEllipse(sk, e, at, before) {
+  const { cuts } = crossings(sk, e);
+  const done = (removed, made = []) => ({ removed, made, dropped: droppedSince(sk, before) });
+  const { el, t0, sweep, full } = S.ellipseRange(sk, e);
+  const rel = (p) => { const d = CV.sweepOf(t0, CV.ellipseAngle(el, p)); return d >= CV.TAU - 1e-9 ? 0 : d; };
+  const list = cuts.map((c) => ({ ...c, u: rel(c.p) })).sort((a, b) => a.u - b.u);
+  let click = rel(at);
+  if (!full && click > sweep) click = click - sweep < CV.TAU - click ? sweep : 0;
+  if (full && list.length < 2) { S.removeEntities(sk, [e.id]); return done('curve'); }
+  let lo = null, hi = null;
+  for (const c of list) { if (c.u < click) lo = c; if (c.u > click && !hi) hi = c; }
+  if (full) { lo = lo || list[list.length - 1]; hi = hi || list[0]; }
+  if (!lo && !hi) { S.removeEntities(sk, [e.id]); return done('curve'); }
+  const point = (c) => S.addPoint(sk, ...CV.ellipsePoint(el, CV.ellipseAngle(el, c.p)));
+  filterCurve(sk, e.id, (c) => ellipseKeeps(sk, c));
+  if (full) {
+    e.s = point(hi); e.e = point(lo);
+    tieTo(sk, e.s, hi.by); tieTo(sk, e.e, lo.by);
+    return done('piece', [e.id]);
+  }
+  const made = [e.id];
+  if (lo && hi) {   // the middle goes: a second arc of the same ellipse
+    const other = { id: S.newId(sk, 'ellipse'), type: 'ellipse', c: e.c, m: e.m, r: e.r, s: point(hi), e: e.e, ...(e.construction ? { construction: true } : {}) };
+    sk.entities.push(other);
+    e.e = point(lo);
+    S.addConstraint(sk, 'eminor', [e.id, other.id]);
+    tieTo(sk, e.e, lo.by); tieTo(sk, other.s, hi.by);
+    made.push(other.id);
+  } else if (lo) { const pid = ownPoint(sk, e, 'e'); dropOnPoint(sk, pid); setPt(sk, pid, CV.ellipsePoint(el, CV.ellipseAngle(el, lo.p))); tieTo(sk, pid, lo.by); }
+  else { const pid = ownPoint(sk, e, 's'); dropOnPoint(sk, pid); setPt(sk, pid, CV.ellipsePoint(el, CV.ellipseAngle(el, hi.p))); tieTo(sk, pid, hi.by); }
+  return done('piece', made);
+}
+
 /**
  * Replace spline e by exact control-point pieces over the parameter ranges [[ua, ub, cutA, cutB]…]
  * (cut = the crossing at that end, null = the spline's own end, which keeps its point and tangent relations).
@@ -191,24 +231,26 @@ export function trim(sk, id, at) {
 function splinePieces(sk, e, cv, ranges) {
   const made = [];
   const remap = new Map();   // old end point id → new spline id (tangent relations follow)
+  const [first, last] = e.closed ? [e.pts[0], e.pts[e.pts.length - 1]] : S.endsOf(e);   // ORS4.20: a conic too
   for (const [ua, ub, ca, cb] of ranges) {
     const seg = SP.normalizeKnots(SP.segment(cv.bs, ua, ub));
     const n = seg.poles.length;
     const ids = seg.poles.map((q, i) => {
-      if (i === 0 && !ca && !e.closed) return e.pts[0];
-      if (i === n - 1 && !cb && !e.closed) return e.pts[e.pts.length - 1];
+      if (i === 0 && !ca && !e.closed) return first;
+      if (i === n - 1 && !cb && !e.closed) return last;
       return S.addPoint(sk, q[0], q[1]);
     });
-    const r = S.addSpline(sk, ids, { kind: 'control', knots: seg.knots, construction: e.construction });
+    const deg = seg.deg === Math.min(SP.DEG, n - 1) ? undefined : seg.deg;   // ORS4.20: the piece keeps degree and weights
+    const r = S.addSpline(sk, ids, { kind: 'control', knots: seg.knots, deg, w: seg.w, construction: e.construction });
     made.push(r.id);
-    if (!ca) remap.set(e.pts[0], r.id);
-    if (!cb) remap.set(e.pts[e.pts.length - 1], r.id);
+    if (!ca) remap.set(first, r.id);
+    if (!cb) remap.set(last, r.id);
     if (ca) tieTo(sk, ids[0], ca.by);
     if (cb) tieTo(sk, ids[n - 1], cb.by);
   }
   // tangent relations at an end that survives move to the piece that has it; the rest go with the old spline
   for (const c of sk.constraints) {
-    if (c.type !== 'tangent' || !c.refs.includes(e.id)) continue;
+    if ((c.type !== 'tangent' && c.type !== 'curvature') || !c.refs.includes(e.id)) continue;
     const meet = S.endMeet(sk, e, S.byId(sk, c.refs.find((r) => r !== e.id)));
     const to = meet && remap.get(meet[0]);
     if (to) c.refs = c.refs.map((r) => (r === e.id ? to : r));
@@ -342,7 +384,7 @@ export function offset(sk, chain, d, { link = null } = {}) {
     }
     // spline
     let bs = S.splineCurve(sk, e);
-    if (e.closed) { const f = SP.offsetFit(bs, d, OFFSET_TOL); return { e, kind: 'cspline', Q: f.Q, err: f.err }; }
+    if (e.closed || (e.type === 'ellipse' && !e.s)) { const f = SP.offsetFit(bs, d, OFFSET_TOL); return { e, kind: 'cspline', Q: f.Q, err: f.err }; }
     if (!fwd) bs = SP.reverse(bs);
     const f = SP.offsetFit(bs, d, OFFSET_TOL);
     return { e, kind: 'spline', Q: f.Q, a0: f.a0, a1: f.a1, S: f.Q[0], E: f.Q[f.Q.length - 1], err: f.err };
@@ -425,10 +467,11 @@ function copyEntities(sk, ids, f, { flip = false, ang = (a) => a, same = () => f
   }
   for (const e of src.filter((x) => x.type !== 'point')) {
     const n = JSON.parse(JSON.stringify(e));
-    n.id = { line: 'l', circle: 'c', arc: 'a', spline: 's' }[e.type] + (sk.seq++);
-    for (const k of ['p1', 'p2', 'c', 's', 'e']) if (typeof n[k] === 'string') n[k] = map.get(n[k]);
+    n.id = S.newId(sk, e.type);
+    for (const k of S.POINT_KEYS) if (typeof n[k] === 'string') n[k] = map.get(n[k]);
     if (n.pts) n.pts = n.pts.map((p) => map.get(p));
-    if (flip && n.type === 'arc') [n.s, n.e] = [n.e, n.s];
+    delete n.proj;   // ORS4.20: a copy does not follow the part
+    if (flip && (n.type === 'arc' || (n.type === 'ellipse' && n.s))) [n.s, n.e] = [n.e, n.s];
     for (const k of ['a0', 'a1']) if (Number.isFinite(n[k])) n[k] = ang(n[k]);
     sk.entities.push(n);
     map.set(e.id, n.id); made.push(n.id);
@@ -445,7 +488,7 @@ function copyRelations(sk, map, keep, f) {
     n.id = 'k' + (sk.seq++);
     n.refs = c.refs.map((r) => map.get(r));
     if (n.type === 'offsetlink') { if (!map.has('k:' + c.of)) continue; n.of = map.get('k:' + c.of); }
-    if (n.type === 'fix' && f) { const e = S.byId(sk, n.refs[0]); const pairs = e.type === 'circle' ? 1 : n.value.length / 2; for (let i = 0; i < pairs; i++) [n.value[2 * i], n.value[2 * i + 1]] = f([n.value[2 * i], n.value[2 * i + 1]]); }
+    if (n.type === 'fix' && f) { const e = S.byId(sk, n.refs[0]); const pairs = e.type === 'circle' ? 1 : Math.floor(n.value.length / 2); for (let i = 0; i < pairs; i++) [n.value[2 * i], n.value[2 * i + 1]] = f([n.value[2 * i], n.value[2 * i + 1]]); }
     delete n.at;
     sk.constraints.push(n);
     map.set('k:' + c.id, n.id);
@@ -476,6 +519,7 @@ export function mirror(sk, ids, axis) {
         if (!sk.constraints.some((c) => c.type === 'coincident' && c.refs.includes(o) && c.refs.includes(axis))) { try { S.addConstraint(sk, 'coincident', [o, axis]); relations++; } catch { /* */ } }
       } else { S.addConstraint(sk, 'symmetric', [o, n, axis]); relations++; }
     } else if (e.type === 'circle') { S.addConstraint(sk, 'equal', [o, n]); relations++; }
+    else if (e.type === 'ellipse') { S.addConstraint(sk, 'eminor', [o, n]); relations++; }
   }
   return { made, dropped: 0, relations };
 }
@@ -554,32 +598,23 @@ export function addSlot(sk, a, b, w) {
 // ---------------------------------------------------------------- project model edges
 
 /**
- * Project an exact-kernel edge record (regen.edges: type line|circle|curve, end points a / b, circle centre / axis /
- * radius `circ`) onto the sketch plane `frame` {o, x, y, n} as fixed geometry (a Fix relation; it does not follow
- * later model changes). Lines exactly; circles and arcs exactly when their plane is parallel to the sketch.
+ * Project a model edge record (regen.edges of either kernel: type line|circle|curve, end points a / b, middle `at`, circle
+ * centre / axis / radius `circ`) onto the sketch plane `frame` {o, x, y, n} as fixed geometry (a Fix relation). Lines
+ * exactly; a circle or circular arc exactly as a circle / arc when its plane is parallel to the sketch, else as the exact
+ * ellipse / elliptical arc it projects to (ORS4.20). With `follow` (the default) the copy remembers the edge by the two
+ * faces that meet in it and moves with the part at every rebuild (sketch-follow.js).
  */
-export function projectEdge(sk, frame, edge) {
+export function projectEdge(sk, frame, edge, { follow = true } = {}) {
   if (!edge) throw new Error(tr('model.sketch_tools.project_pick'));
-  const loc = (p) => { const d = [p[0] - frame.o[0], p[1] - frame.o[1], p[2] - frame.o[2]]; return [dot(d, frame.x), dot(d, frame.y)]; };
-  const tol = 1e3 * tolOf(sk);
-  if (edge.type === 'line') {
-    const A = loc(edge.a), B = loc(edge.b);
-    if (dist(A, B) <= tol) throw new Error(tr('model.sketch_tools.project_point'));
-    const l = S.addLine(sk, A, B);
-    S.addConstraint(sk, 'fix', [l.id]);
-    return { made: [l.id], dropped: 0, kind: 'line' };
-  }
-  if (edge.type === 'circle' && edge.circ) {
-    const { c, n, r } = edge.circ;
-    const cn = dot(n, frame.n);
-    if (Math.abs(Math.abs(cn) - 1) > 1e-9) throw new Error(tr('model.sketch_tools.project_ellipse'));
-    const C = loc(c);
-    const A = loc(edge.a), B = loc(edge.b);
-    if (dist(A, B) <= tol) { const k = S.addCircle(sk, C, r); S.addConstraint(sk, 'fix', [k.id]); return { made: [k.id], dropped: 0, kind: 'circle' }; }
-    // OCCT's circle runs counter-clockwise about its own axis: the same way round in the sketch when the axes agree
-    const a = cn > 0 ? S.addArc(sk, C, A, B) : S.addArc(sk, C, B, A);
-    S.addConstraint(sk, 'fix', [a.id]);
-    return { made: [a.id], dropped: 0, kind: 'arc' };
-  }
-  throw new Error(tr('model.sketch_tools.project_freeform'));
+  const g = FW.projectShape(sk, frame, edge);
+  let id, kind = g.kind;
+  if (g.kind === 'line') id = S.addLine(sk, g.a, g.b).id;
+  else if (g.kind === 'circle') id = S.addCircle(sk, g.c, g.r).id;
+  else if (g.kind === 'arc') id = S.addArc(sk, g.c, g.s, g.e).id;
+  else if (g.kind === 'ellipse') id = S.addEllipse(sk, g.c, g.m, g.r).id;
+  else { id = S.addEllipse(sk, g.c, g.m, g.r, { s: g.s, e: g.e }).id; kind = 'ellipse_arc'; }
+  S.addConstraint(sk, 'fix', [id]);
+  const ref = follow ? FW.edgeKey(edge) : null;
+  if (ref) S.byId(sk, id).proj = ref;
+  return { made: [id], dropped: 0, kind, follows: !!ref };
 }

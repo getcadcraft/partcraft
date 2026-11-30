@@ -2,7 +2,7 @@
 title: Mitä uutta versiossa 0.7 (aiemmin)
 summary: PartCraft 0.7 lisää Illustrate-työtilan käsikirjoihin, STEP-, STL-, OBJ-, 3MF- ja .3dm-tiedostot kiintokappaleina avattuina, hitsatut kehykset teräsprofiileista, suljetut mekanismisilmukat, osat, joissa on satoja muotoelementtejä, varianttipaketin konfiguraatioistasi, muokattavat postit ja työkalukirjaston sekä 3D-viimeistelyn, pois jääneet palat asettelujen välillä, laserohjelmat, USD-viennin ja työkaluja omalle tekoälyavustajalle.
 keywords: mitä uutta 0.7, aiempi julkaisu, julkaisutiedot, muutosloki, muutokset, 0.7, versio, uudet ominaisuudet, illustrate, käsikirja, tekninen kuvitus, räjäytyskuva, numeropallot, osaluettelo, ohjeet, interaktiivinen 3d, animaatio, step, stp, stl, obj, 3mf, 3dm, verkosta kiintokappale, avoin verkko, hitsattu rakenne, rakennesauva, leikkausluettelo, suljettu silmukka, mekanismi, nelisauvainen, suuri osa, monta muotoelementtiä, varianttipaketti, variantit, konfiguraattori, postiprosessori, muokkaa postia, cpost, rinnakkais, scallop, 3D-viimeistely, työkalukirjasto, varastoväri, pois jäänyt palanen, jäännös, laser, usd, usdz, avustaja, mcp, tiivis, yksiköt, portugali
-from: 236f6da8
+from: c6518c72
 ---
 
 Tämä on se, mikä muuttui versiossa PartCraft 0.7 verrattuna versioon 0.6. Osat tulevat sisään useammista tiedostoista, ja uusi työtila tekee käsikirjoja suunnittelustasi.

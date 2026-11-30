@@ -2,7 +2,7 @@
 title: Co nowego w wersji 0.7 (wcześniejsze)
 summary: PartCraft 0.7 dodaje obszar roboczy Illustrate do instrukcji, pliki STEP, STL, OBJ, 3MF i .3dm otwierane jako bryły, spawane ramy z profili stalowych, zamknięte mechanizmy, części z setkami elementów, pakiet wariantów z konfiguracji, postprocesory, które można edytować, z wykańczaniem 3D i biblioteką narzędzi, odpadki zachowywane między zagnieżdżeniami, programy laserowe, eksport USD oraz narzędzia dla własnego asystenta AI.
 keywords: co nowego 0.7, wcześniejsze wydanie, informacje o wydaniu, dziennik zmian, zmiany, 0.7, wersja, nowe funkcje, illustrate, instrukcja, ilustracja techniczna, widok rozstrzelony, balony, lista części, instrukcje, interaktywny 3d, animacja, step, stp, stl, obj, 3mf, 3dm, siatka na bryłę, otwarta siatka, spawana rama, element konstrukcyjny, lista cięcia, zamknięta pętla, mechanizm, czteroprętowy, duża część, wiele elementów, pakiet wariantów, warianty, konfigurator, postprocesor, edytuj post, cpost, równoległe, scallop, wykańczanie 3D, biblioteka narzędzi, kolory półfabrykatu, odpadek, resztka, laser, usd, usdz, asystent, mcp, kompaktowy, jednostki, portugalski
-from: 236f6da8
+from: c6518c72
 ---
 
 To, co zmieniło się w PartCraft 0.7 w porównaniu z 0.6. Części wczytują się z większej liczby plików, a nowy obszar roboczy tworzy instrukcje z twojego projektu.

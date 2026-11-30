@@ -2,7 +2,7 @@
 title: Kas naujo 0.7 versijoje (ankstesnė)
 summary: PartCraft 0.7 prideda Iliustracijos darbo sritį vadovams, STEP, STL, OBJ, 3MF ir .3dm failus, atidaromus kaip kietuosius kūnus, suvirintus rėmus iš profilių, uždarus mechanizmus, detales su šimtais elementų, variantų paketą iš konfigūracijų, redaguojamus postprocesorius su 3D apdaila ir įrankių biblioteką, atraižas tarp išdėstymų, lazerio programas, USD eksportą ir įrankius jūsų DI asistentui.
 keywords: kas naujo 0.7, ankstesnė versija, versijų pastabos, keitimų žurnalas, pakeitimai, 0.7, versija, nauji elementai, iliustracija, vadovas, techninė iliustracija, suardytas vaizdas, balionai, detalių sąrašas, instrukcijos, interaktyvus 3d, animacija, step, stp, stl, obj, 3mf, 3dm, tinklelis į kietąjį kūną, atviras tinklelis, suvirinimo konstrukcija, konstrukcinis elementas, rėmas, pjovimo sąrašas, uždaras ciklas, mechanizmas, keturių strypų, didelė detalė, daug elementų, variantų paketas, variantai, konfigūratorius, postprocesorius, redaguoti postprocesorių, cpost, lygiagretus, scallop, 3D apdaila, įrankių biblioteka, atsargų spalvos, atraiža, lazeris, usd, usdz, asistentas, mcp, kompaktiškas, vienetai, portugalų
-from: 236f6da8
+from: c6518c72
 ---
 
 Tai, kas pasikeitė PartCraft 0.7 versijoje, palyginti su 0.6. Detalės ateina iš daugiau failų, o nauja darbo sritis kuria vadovus iš jūsų projekto.

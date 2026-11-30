@@ -1,0 +1,74 @@
+{
+ "cases": [
+  {
+   "id": "physics-battery",
+   "name": "Battery cell against closed forms",
+   "result": "The equivalent circuit matches the exact voltage of a resistor-capacitor circuit and the exact warming of one lump, the particle's surface concentration matches the exact series for a sphere under constant flux within 1 percent, lithium is conserved, and a very slow discharge follows the open-circuit curve (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-optics",
+   "name": "Ray tracing against textbook optics",
+   "result": "Focal lengths equal the lens maker's formula, a thin lens shows the textbook spherical aberration (1.17 and 4.5 times h squared over f for the two ways round a flat-convex lens of index 1.5), a sphere's edge ray crosses the axis at R over 2 cos theta exactly, a parabola focuses to a point, and exact rays approach the third-order figures as the aperture shrinks (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-films",
+   "name": "Thin films against closed forms",
+   "result": "Bare glass reflects 4 percent, a quarter-wave layer and a quarter-wave mirror equal their formulas, a half-wave layer vanishes, p-polarized reflection is zero at the Brewster angle, a metal surface equals its formula, and reflection plus transmission is one without absorption (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-beam",
+   "name": "Gaussian beam through a lens",
+   "result": "The new waist's size and distance equal the published closed form, and the radius at one Rayleigh range is the waist times the square root of two (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-diode",
+   "name": "Junction against the ideal diode law",
+   "result": "The built-in potential equals the formula, the peak field is within 3 percent of the depletion formula, the current at 0.55 to 0.6 V is within 2 percent of the ideal diode law with an ideality factor within 1 percent of one, and the current is the same all along the device (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-piezo",
+   "name": "Piezo element against circuit theory",
+   "result": "The circuit's least and greatest impedance fall on the series and parallel resonance formulas, and the plate's coupling factor is recovered from its two resonances (bin/test-coupled.mjs)"
+  },
+  {
+   "id": "physics-thermelec",
+   "name": "Joule heating against closed forms",
+   "result": "The resistance of a bar equals length over conductivity times area, the 1-D parabola of a bar with cooled ends is reproduced within 1 percent, the lumped quadratic for a resistivity that rises with temperature within 1 percent, heat lost equals heat released exactly and the lumped time constant within 2 percent (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-p2d",
+   "name": "Porous-electrode cell conservation and limits",
+   "result": "Lithium is conserved to 1e-9 over three cycles with a growing film, the charge passed equals Faraday's constant times the lithium that left the negative electrode, the cell sits at its open-circuit voltage at a tiny current, capacity falls with rate, and a particle under a constant flux shows the quasi-steady profile within 3 percent (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-mems",
+   "name": "Beam, accelerometer and noise against closed forms",
+   "result": "The cantilever roots satisfy their equation, an independent finite-element beam agrees to 1e-5, pull-in sits at one third of the gap and the stated voltage, and the noise follows its formula (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-drive",
+   "name": "Force waves, ring modes and radiation",
+   "result": "The force waves equal the projected sampled field to 1e-6 with their direction, the Bessel functions satisfy the Wronskian to 1e-9, the radiation efficiency tends to one and the ring mode ratios follow the formula (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-semi2d",
+   "name": "Junction in 2-D against the one-sided formula",
+   "result": "The depletion width from the charge is within 4 percent of the one-sided abrupt formula on the finer grid and grows as the square root of the voltage; with a smoothed edge the field crowding is the same on two grids within 6 percent (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-waveguide",
+   "name": "Slab and scalar modes",
+   "result": "The slab dispersion equation agrees with an independent finite-difference solution within 2e-4 and the symmetric slab guides the number of modes the cutoff rule gives; the scalar solver finds the degenerate pair of a square core exactly (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-stray",
+   "name": "Stray light against view factor and sphere formulas",
+   "result": "A black tube reproduces the disc-to-disc view factor and an integrating sphere its closed-form share within 3.5 standard errors; the ray budget closes and reciprocity holds (bin/test-coupled2.mjs)"
+  },
+  {
+   "id": "physics-browser",
+   "name": "In a real browser",
+   "result": "In PartCraft in the lab the add-on is switched on, each of the fourteen calculators is run, the figures and checks are read from the page and a CSV file is saved, with no console errors (tools/emfields/browser.mjs)"
+  }
+ ]
+}

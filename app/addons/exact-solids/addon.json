@@ -1,0 +1,18 @@
+{
+  "id": "exact-solids",
+  "name": "Exact Solids",
+  "version": "0.12.1",
+  "apps": [
+    "partcraft"
+  ],
+  "api": "1.3",
+  "license": "Apache-2.0",
+  "entry": "./main.js",
+  "permissions": [],
+  "description": "Rebuilds the part as an exact solid: true planes, cylinders, cones, spheres and tori with true edge curves, volume and area from the surfaces, and a STEP file written from that solid. Fillets, chamfers, shells, sweeps and lofts come from the SMLib engine, fetched when first needed. A part the exact kernel cannot build is rebuilt whole on the mesh kernel, and the status line says so.",
+  "author": "CadCraft",
+  "lang": "./lang/",
+  "help": "./help/help.js",
+  "default": "off",
+  "honesty": "Exact means: analytic surfaces and edge curves in closed form, 64-bit numbers. Approximate, and reported so: where two rounds meet at a sharp corner the SMLib engine fits the meeting curve (measured on one test part of ours, a block with its four top edges rounded: 0.00000014 mm from its faces; not measured on any other part); a fillet whose radius changes; a sweep; a smooth loft through three or more sections; a shell after fillets. Built with limits: draft on flat faces only; a sweep along a sketched path of lines and arcs in one plane, with the profile square to it; a loft between sketch sections; a chamfer with two distances or an angle only on a straight edge between two flat faces whose ends are free. Not built on the exact kernel: a new body, modelled threads, spline profiles, ribs, sheet metal, weldment members, imported bodies, draft on round faces, other sweeps and lofts, a pattern of a sweep or a loft, and a shell where only some edges of the opened face are rounded. Such a part falls back to the mesh kernel as a whole. Not compared with any other program."
+}

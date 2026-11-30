@@ -2,7 +2,7 @@
 title: Čo je nové vo verzii 0.7 (skôr)
 summary: PartCraft 0.7 pridáva pracovný priestor Ilustrácia pre návody, súbory STEP, STL, OBJ, 3MF a .3dm otvorené ako plné telesá, zvárané rámy z oceľových profilov, uzavreté mechanizmy, súčiastky so stovkami prvkov, balík variantov z vašich konfigurácií, upraviteľné postprocesory s 3D dokončovaním a knižnicou nástrojov, zvyšky medzi rozmiestneniami, laserové programy, export USD a nástroje pre vášho AI asistenta.
 keywords: čo je nové 0.7, staršie vydanie, poznámky k vydaniu, zoznam zmien, zmeny, 0.7, verzia, nové funkcie, ilustrácia, návod, technická ilustrácia, rozložený pohľad, bubliny, zoznam dielov, pokyny, interaktívne 3d, animácia, step, stp, stl, obj, 3mf, 3dm, sieť na teleso, otvorená sieť, zváraný celok, konštrukčný prvok, rám, zoznam rezov, uzavretá slučka, mechanizmus, štvorkĺbový, veľká súčiastka, veľa prvkov, balík variantov, varianty, konfigurátor, postprocesor, upraviť postprocesor, cpost, rovnobežné, scallop, 3D dokončovanie, knižnica nástrojov, farby polotovaru, zvyšok, laser, usd, usdz, asistent, mcp, kompaktné, jednotky, portugalčina
-from: 236f6da8
+from: c6518c72
 ---
 
 Toto je zmena vo verzii PartCraft 0.7 oproti 0.6. Súčiastky prichádzajú z viacerých súborov a nový pracovný priestor vytvára návody z vášho návrhu.

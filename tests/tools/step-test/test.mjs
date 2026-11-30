@@ -117,6 +117,65 @@ section('cc-step in BimCraft (step-ifc.js: STEP → IFC4 → IfcModel)');
   ifcm.close();
 }
 
+section('cc-step: wide, low walls come in flat, in every app\'s copy (FX.545)');
+{
+  // fixtures/step/fx545-*.step: written by OpenCascade (tools/partcraft-test/venv, BRepPrimAPI_MakeCylinder / a cut), its own area
+  // and volume (BRepGProp) below. Before FX.545 the wall folded over itself: the r100 x h3 disc came in at 1.35 times its area,
+  // the washer at 2.6 times; and the same disc written in metres came in at a 63 times coarser tolerance (its pcurve points).
+  const WALLS = [
+    ['fx545-disc-r30-h4.step', 6408.849, 11309.7336],
+    ['fx545-disc-r100-h3.step', 64716.8087, 94247.7796],
+    ['fx545-disc-r100-h3-metres.step', 64716.8087, 94247.7796],
+    ['fx545-washer-r60-r50-h2.step', 8293.8046, 6911.5038],
+  ];
+  const areaOf = (r) => { let A = 0; for (const s of r.solids) { const P = s.positions, I = s.indices; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]; A += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; } } return A; };
+  const copies = [['lib/step', readStep]];
+  for (const [app, rel] of [['partcraft', 'step/read.js'], ['modelcraft', 'io/step/read.js'], ['bimcraft', 'step/read.js']]) copies.push([app, (await import(path.join(REPO, 'public_html/assets/apps', app, 'dev', rel))).readStep]);
+  for (const [file, area, volume] of WALLS) {
+    const rows = copies.map(([who, read]) => { const r = read(fs.readFileSync(path.join(FIX, file))); const s = solidOf(r); return { who, r, a: areaOf(r), v: s.volume, closed: s.rep.report.closed }; });
+    const worst = Math.max(...rows.map((x) => Math.max(Math.abs(x.a - area) / area, Math.abs(x.v - volume) / volume)));
+    ok(rows.every((x) => x.closed && x.r.counts.triangles === rows[0].r.counts.triangles) && worst < 3e-3,
+      `${file}: closed, area ${rows[0].a.toFixed(1)} (${area}), volume ${rows[0].v.toFixed(1)} (${volume}), within ${(worst * 100).toFixed(2)} %, ${rows[0].r.counts.triangles} triangles in ${rows.map((x) => x.who).join(', ')}`);
+  }
+  const mm = readStep(fs.readFileSync(path.join(FIX, 'fx545-disc-r100-h3.step'))), m = readStep(fs.readFileSync(path.join(FIX, 'fx545-disc-r100-h3-metres.step')));
+  ok(m.unitMm === 1000 && Math.abs(m.tol - mm.tol) < 1e-6 && m.counts.triangles === mm.counts.triangles, `the disc in metres: the same tolerance (${m.tol.toFixed(4)} mm) and triangles (${m.counts.triangles}) as in millimetres`);
+}
+
+section('cc-step: a B-spline face with a pole row of constant u is turned the file\'s way (FX.622)');
+{
+  // geom.js hands such a surface to the tessellator with u and v swapped, which turns S.at's Su × Sv round. A bilinear patch whose
+  // u = 0 row is one point (the apex): the file's normal is (A − apex) × (B − A), whatever the swap.
+  const G = await import(path.join(REPO, 'lib/step/geom.js'));
+  const T = await import(path.join(REPO, 'lib/step/tess.js'));
+  const apex = [0, 0, 10], A = [10, 0, 0], B = [0, 10, 0];
+  const S = G.bsplineSurface(1, 1, [[apex, apex], [A, B]], [0, 0, 1, 1], [0, 0, 1, 1]);
+  const sub = (a, b) => a.map((x, k) => x - b[k]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const fileN = cross(sub(A, apex), sub(B, A));
+  const lerp = (p, q, t) => p.map((x, k) => x + (q[k] - x) * t), edge = (p, q) => [0, 0.25, 0.5, 0.75].map((t) => lerp(p, q, t));
+  const loop = [...edge(apex, A), ...edge(A, B), ...edge(B, apex)];
+  const turn = (same) => { const r = T.faceTriangles(S, [{ pts: loop, outer: true, dir: 1 }], { sameSense: same, tol: 0.01 }); let pos = 0, neg = 0; for (const [a, b, c] of r.tris) { const d = dot(cross(sub(r.pos[b], r.pos[a]), sub(r.pos[c], r.pos[a])), fileN); if (d > 1e-12) pos++; else if (d < -1e-12) neg++; } return { pos, neg, n: r.tris.length }; };
+  const t = turn(true), f = turn(false);
+  ok(S.swapped && t.n > 0 && t.neg === 0 && t.pos > 0.9 * t.n && f.pos === 0 && f.neg > 0.9 * f.n,
+    `swapped patch: same_sense .T. gives ${t.pos}/${t.n} triangles along the file's normal and ${t.neg} against it, .F. ${f.neg}/${f.n} against and ${f.pos} along (the rest have no area at the apex)`);
+  // the real part (MIT, tmp/ors4-sw/samples, never committed): OpenCascade's volume 96.239 mm3, our .sldprt read 96.2
+  const din = path.join(REPO, 'tmp/ors4-sw/samples/yann-ygn__solidworks-parts/DIN6798A__M8.STEP');
+  if (!fs.existsSync(din)) console.log('  skip DIN6798A__M8.STEP (tmp/ors4-sw/samples not here)');
+  else {
+    const r = readStep(fs.readFileSync(din)), s = r.solids[0], P = s.positions, I = s.indices;
+    const id = new Map(), w = [];
+    for (let i = 0; i < P.length / 3; i++) { const k = [P[3 * i], P[3 * i + 1], P[3 * i + 2]].map((x) => Math.round(x * 1e4)).join(','); if (!id.has(k)) id.set(k, id.size); w.push(id.get(k)); }
+    const seen = new Set(); let twice = 0, vol = 0;
+    for (let t3 = 0; t3 < I.length; t3 += 3) {
+      const [a, b, c] = [I[t3], I[t3 + 1], I[t3 + 2]];
+      vol += (P[3 * a] * (P[3 * b + 1] * P[3 * c + 2] - P[3 * b + 2] * P[3 * c + 1]) - P[3 * a + 1] * (P[3 * b] * P[3 * c + 2] - P[3 * b + 2] * P[3 * c]) + P[3 * a + 2] * (P[3 * b] * P[3 * c + 1] - P[3 * b + 1] * P[3 * c])) / 6;
+      for (const [x, y] of [[w[a], w[b]], [w[b], w[c]], [w[c], w[a]]]) { if (x === y) continue; const k = x * 1e7 + y; if (seen.has(k)) twice++; else seen.add(k); }
+    }
+    const sol = solidOf(r);
+    ok(twice === 0 && Math.abs(vol - 96.2) / 96.2 < 1e-3 && Math.abs(sol.volume - 96.2) / 96.2 < 1e-3 && sol.rep.report.closed,
+      `DIN6798A__M8.STEP: ${twice} directed edges used twice after welding (was 692), volume ${vol.toFixed(3)} mm3 (repaired ${sol.volume.toFixed(3)}; 96.2, was 88.9), ${r.counts.triangles} triangles`);
+  }
+}
+
 section('cc-step: untrusted files');
 {
   let n = 0, codes = 0, other = 0, partial = 0;

@@ -2,7 +2,7 @@
 title: "Yenilikler: 0.7 (önceki)"
 summary: PartCraft 0.7'de neler değişti: kılavuzlar için Illustrate çalışma alanı; STEP, STL, OBJ, 3MF ve .3dm dosyalarını katı gövde olarak açma; çelik profillerden kaynaklı çerçeveler; kapalı döngü mekanizmalar; yüzlerce özellikli parçalar; yapılandırmalardan varyant paketi; düzenlenebilir postlar, 3B yüzey işleme ve takım kütüphanesi; yerleşimler arası kırpıntılar; lazer programları; USD dışa aktarma ve kendi yapay zekâ asistanınız için araçlar.
 keywords: 0.7 yenilikleri, önceki sürüm, sürüm notları, değişiklik günlüğü, değişiklikler, 0.7, sürüm, yeni özellikler, illustrate, kılavuz, teknik çizim, patlatılmış görünüm, balonlar, parça listesi, talimatlar, etkileşimli 3d, animasyon, step, stp, stl, obj, 3mf, 3dm, örgüden katıya, açık örgü, kaynaklı yapı, yapısal eleman, çerçeve, kesim listesi, kapalı döngü, mekanizma, dört çubuklu, büyük parça, çok sayıda özellik, varyant paketi, varyantlar, konfigüratör, post işlemci, postu düzenle, cpost, paralel, scallop, 3B yüzey işleme, takım kütüphanesi, stok renkleri, kırpıntı, artık parça, lazer, usd, usdz, asistan, mcp, sıkı, birimler, portekizce
-from: 236f6da8
+from: c6518c72
 ---
 
 PartCraft 0.6'ya kıyasla 0.7 sürümünde değişenler bunlardır. Parçalar daha fazla dosyadan gelir ve yeni bir çalışma alanı tasarımınızdan kılavuzlar üretir.

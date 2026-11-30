@@ -1,0 +1,487 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * drawing-dims.js (0.12 ORS4.11): dimensions, hole callouts, center marks and center lines on a drawing sheet. DOM-free.
+ * Saved in part.drawing, beside the views (drawing-model.js):
+ *
+ *   dims: [{ id:'m<n>', view, type, refs:[anchor] (drawing-anchors.js), off:[x, y] (sheet mm from the dimension's own
+ *            reference point to its figure), tol?, dec? (0-4 decimals), pre?, post?, paren?, src? }]
+ *     type 'h' | 'v' | 'aligned'  two points, or one straight edge, or a point and an edge, or two parallel edges
+ *          'angle'                two straight edges, or a corner and two more points
+ *          'radius' | 'diameter'  one circle
+ *          'callout'              one circle: what the Hole feature says about that hole, counted
+ *          'model'                the part's own dimension, src { f: feature id, k: sketch dimension id } or
+ *                                 { f, field: 'depth' | 'r' | 'chamfer' }; its value and its place come from the part
+ *     tol  { kind:'sym', v } | { kind:'dev', plus, minus } | { kind:'limits', plus, minus } | { kind:'fit', code }
+ *          plus and minus are signed millimetres (degrees on an angle). A fit code is printed as typed: no table is read.
+ *   marks: [{ id:'c<n>', view, kind:'center' (a circle) | 'axis' (a round face seen from the side) | 'line' (between two), refs }]
+ *   noOverall: true           the sheet's own overall dimensions are left off
+ *
+ * A figure is measured from the model through the view (a broken or rescaled view prints the true size). When what a
+ * dimension is attached to is gone it is drawn where it last was, its figure ends in "(?)" and it is listed in
+ * `lost` until it is attached again. Saving, reading and editing the list is drawing-dim-store.js (re-exported here).
+ */
+import * as V from './vec.js';
+import * as A from './drawing-anchors.js';
+import { charAdvance } from './font.js';
+import { profile, pointXY, byId, matchSig, ellipseOf, radiusOf } from './sketch.js';
+
+export * from './drawing-dim-store.js';
+const TXT = 3.5, SMALL = 2.5;
+
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const add2 = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const mul2 = (a, k) => [a[0] * k, a[1] * k];
+const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1];
+const len2 = (a) => Math.hypot(a[0], a[1]);
+const unit2 = (a) => { const l = len2(a) || 1; return [a[0] / l, a[1] / l]; };
+const mid2 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+export const textWidth = (s, size) => [...String(s)].reduce((a, ch) => a + charAdvance(ch), 0) * size / 1000;
+
+// ---------------------------------------------------------------- the part as dimensions see it
+/** What dimensions are worked out from. holes = drawing.js partHoles(part, regen). */
+export function dimModel(part, regen, holes = null) {
+  return { part, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces) };
+}
+
+/** The segments a view draws (what a 'uv' anchor must still lie on). */
+export function viewSegments(data, viewId, map) {
+  if (map?.kind === 'flat') return data.flatSegs || [];
+  const key = map?.kind === 'detail' ? map.parent : viewId;
+  const v = data.views[key];
+  return v ? [...v.visible, ...(v.hidden || []), ...(v.cut || [])] : [];
+}
+
+/** The refs of a dimension or mark as the part is now → { refs (resolved, or null), lost: [index] }. */
+export function resolveRefs(item, model, map, data) {
+  let segs = null;
+  const refs = item.refs.map((a) => {
+    if (a.k === 'uv') { segs ||= viewSegments(data, item.view, map); return A.uvHolds(segs, a.uv, 0.05) ? { ...a } : null; }
+    return model.ix.edges.length ? A.resolveAnchor(model.ix, a, map.basis?.dir || null) : null;
+  });
+  return { refs, lost: refs.map((r, i) => (r ? -1 : i)).filter((i) => i >= 0) };
+}
+
+const uvOfPoint = (map, p) => map.project(p);
+/** An anchor's place in view coordinates (resolved, or from its stored numbers). */
+function anchorUv(map, a, was) {
+  if (was.k === 'uv') return [...was.uv];
+  const p = a ? a.pt : A.storedPoint(was, map.basis?.dir || null);
+  return map.basis ? uvOfPoint(map, p) : null;
+}
+const point3 = (map, a, was) => (was.k === 'uv' ? null : a ? a.pt : A.storedPoint(was, map.basis?.dir || null));
+/** An edge's two ends in view coordinates. */
+function lineUv(map, a, was) {
+  const q = a || was;
+  return [map.project(q.a), map.project(q.b)];
+}
+const footOn = (p, [a, b]) => { const d = unit2(sub2(b, a)); return add2(a, mul2(d, dot2(sub2(p, a), d))); };
+
+/**
+ * What a dimension measures, in view coordinates → one of
+ *   { shape:'linear', a, b, value }            (dir 'h' | 'v' | along a→b)
+ *   { shape:'angle', lines:[[p, q], [p, q]] }  (the value depends on where the figure is put: angleOf)
+ *   { shape:'radial', c, r (model mm), value, mode:'radius'|'diameter'|'leader', text? }
+ *   { shape:'leader', to, text, value }
+ * or null when it cannot be worked out at all.
+ */
+export function measureDim(m, model, map, data, resolved = null) {
+  if (m.type === 'model') return modelDim(m, model, map);
+  const { refs, lost } = resolved || resolveRefs(m, model, map, data);
+  const was = m.refs, q = (i) => refs[i];
+  const base = { lost: lost.length > 0, lostRefs: lost };
+  if (m.type === 'radius' || m.type === 'diameter' || m.type === 'callout') {
+    const a = q(0) || was[0];
+    if (!a.o || !map.basis) return null;
+    const c = map.project(a.o);
+    if (m.type === 'callout') {
+      const info = q(0) ? holeInfo(model, a, map.basis) : null;
+      const text = info ? (info.count > 1 ? info.count + '× ' : '') + info.callout : m.last?.text || 'Ø' + fmtNum(2 * a.r, m.dec);
+      return { ...base, shape: 'radial', c, r: a.r, value: 2 * a.r, mode: 'callout', text, hole: info };
+    }
+    return { ...base, shape: 'radial', c, r: a.r, value: m.type === 'radius' ? a.r : 2 * a.r, mode: m.type };
+  }
+  if (m.type === 'angle') {
+    let lines;
+    if (was.length === 3) {
+      const [o, a, b] = [0, 1, 2].map((i) => anchorUv(map, q(i), was[i]));
+      if (!o || !a || !b) return null;
+      lines = [[o, a], [o, b]];
+    } else {
+      if (was.some((w) => w.k !== 'l') || !map.basis) return null;
+      lines = [0, 1].map((i) => lineUv(map, q(i), was[i]));
+    }
+    return { ...base, shape: 'angle', lines };
+  }
+  // linear
+  let a, b, a3 = null, b3 = null, along = null;
+  if (was.length === 1) {
+    if (was[0].k !== 'l' || !map.basis) return null;
+    [a, b] = lineUv(map, q(0), was[0]);
+    a3 = (q(0) || was[0]).a; b3 = (q(0) || was[0]).b;
+  } else if (was[0].k === 'l' || was[1].k === 'l') {
+    if (!map.basis) return null;
+    const li = was[0].k === 'l' ? 0 : 1, line = lineUv(map, q(li), was[li]);
+    const other = 1 - li;
+    const p = was[other].k === 'l' ? mid2(...lineUv(map, q(other), was[other])) : anchorUv(map, q(other), was[other]);
+    if (!p) return null;
+    a = p; b = footOn(p, line);
+    along = unit2(sub2(line[1], line[0]));
+  } else {
+    a = anchorUv(map, q(0), was[0]); b = anchorUv(map, q(1), was[1]);
+    a3 = point3(map, q(0), was[0]); b3 = point3(map, q(1), was[1]);
+    if (!a || !b) return null;
+  }
+  let value;
+  if (m.type === 'h') value = Math.abs(b[0] - a[0]);
+  else if (m.type === 'v') value = Math.abs(b[1] - a[1]);
+  else if (map.kind === 'iso' && a3 && b3) value = V.len(V.sub(b3, a3));   // a pictorial view: the true length, not the foreshortened one
+  else value = len2(sub2(b, a));
+  // the two ends of one circle seen edge-on: its diameter, marked as one
+  const dia = was.length === 2 && was.every((w) => w.k === 'q') && was[0].faces.join() === was[1].faces.join() && V.dot(was[0].side, was[1].side) < 0;
+  const foreshortened = map.kind !== 'iso' && !!a3 && !!b3 && was.length === 1 && Math.abs(V.dot(V.norm(V.sub(b3, a3)), map.basis.dir)) > 1e-6;
+  return { ...base, shape: 'linear', a, b, value, along, dia, foreshortened };
+}
+
+/** The hole of the part a circle anchor is the rim of → { callout, count, feature, dia } or null. */
+export function holeInfo(model, a, basis) {
+  if (!model.holes?.length) return null;
+  const off = (h) => { const q = V.sub(a.o, h.o); return V.len(V.sub(q, V.mul(h.d, V.dot(q, h.d)))); };
+  const h = model.holes.find((x) => Math.abs(V.dot(V.norm(a.n), x.d)) > 1 - 1e-6 && off(x) < 1e-2);
+  if (!h) return null;
+  const alike = model.holes.filter((x) => x.feature === h.feature && x.callout === h.callout && (!basis || Math.abs(Math.abs(V.dot(x.d, basis.dir)) - Math.abs(V.dot(h.d, basis.dir))) < 1e-6));
+  return { callout: h.callout, count: alike.length, feature: h.feature, dia: h.dia };
+}
+
+// ---------------------------------------------------------------- the part's own dimensions
+/** Is this sheet view square to the plane with normal n? */
+export const facesPlane = (map, n) => !!map.basis && Math.abs(V.dot(V.norm(n), map.basis.dir)) > 1 - 1e-6;
+const inPlane = (map, d) => !!map.basis && Math.abs(V.dot(V.norm(d), map.basis.dir)) < 1e-6;
+
+/** The extrude's span along its sketch normal, as the kernels place it. */
+function extrudeSpan(f) {
+  if (f.end !== undefined && f.end !== 'blind' && f.end !== 'mid') return null;
+  const sign = (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1);
+  return f.end === 'mid' ? [-f.depth / 2, f.depth / 2] : sign > 0 ? [0, f.depth] : [0, -f.depth];
+}
+
+/** A model dimension in a view → the same shapes as measureDim (with `source` words), or null when this view cannot show it. */
+export function modelShape(src, model, map) {
+  const f = model.part.features.find((x) => x.id === src.f);
+  if (!f || f.suppressed || !map.basis) return null;
+  if (src.k !== undefined) {
+    if (f.type !== 'sketch') return null;
+    const sk = f.sketch, c = sk.constraints.find((k) => k.id === src.k), frame = model.frames.get(f.id);
+    if (!c || !frame || !facesPlane(map, frame.n)) return null;
+    const ms = matchSig(sk, c.type, c.refs);
+    if (!ms) return null;
+    const r = ms.refs, uv = (p) => map.project(V.toWorld(frame, p[0], p[1]));
+    const P = (id) => pointXY(sk, id), E = (id) => byId(sk, id), L = (id) => [P(E(id).p1), P(E(id).p2)];
+    const out = { value: c.value, driven: !!c.driven, source: f.name };
+    if (c.type === 'radius' || c.type === 'diameter') return { ...out, shape: 'radial', c: uv(P(E(r[0]).c)), r: radiusOf(sk, E(r[0])), mode: c.type };
+    if (c.type === 'angle') return { ...out, shape: 'angle', lines: [L(r[0]).map(uv), L(r[1]).map(uv)] };
+    if (c.type === 'major' || c.type === 'minor') {
+      const el = ellipseOf(sk, E(r[0])), ang = el.phi + (c.type === 'major' ? 0 : Math.PI / 2), l = c.type === 'major' ? el.a : el.b;
+      return { ...out, shape: 'linear', a: uv(el.c), b: uv([el.c[0] + l * Math.cos(ang), el.c[1] + l * Math.sin(ang)]), kind: 'aligned' };
+    }
+    if (c.type === 'distance' || c.type === 'hdistance' || c.type === 'vdistance' || (c.type === 'offset' && ms.sig === 'LL')) {
+      let a, b;
+      if (ms.sig === 'L') [a, b] = L(r[0]);
+      else if (ms.sig === 'PP') { a = P(r[0]); b = P(r[1]); }
+      else {
+        const line = ms.sig === 'LL' ? L(r[1]) : L(ms.sig === 'PL' ? r[1] : r[0]);
+        a = ms.sig === 'LL' ? mid2(...L(r[0])) : P(ms.sig === 'PL' ? r[0] : E(r[1]).p1);
+        b = footOn(a, line);
+      }
+      const ua = uv(a), ub = uv(b);
+      if (c.type === 'distance' || c.type === 'offset') return { ...out, shape: 'linear', a: ua, b: ub, kind: 'aligned' };
+      // along the sketch's own x or y, as the view shows it
+      const axis = c.type === 'hdistance' ? frame.x : frame.y;
+      const dir = unit2([V.dot(axis, map.basis.right), V.dot(axis, map.basis.up)]);
+      const kind = Math.abs(dir[0]) > 1 - 1e-6 ? 'h' : Math.abs(dir[1]) > 1 - 1e-6 ? 'v' : 'aligned';
+      if (kind !== 'aligned') return { ...out, shape: 'linear', a: ua, b: ub, kind };
+      return { ...out, shape: 'linear', a: ua, b: add2(ua, mul2(dir, dot2(sub2(ub, ua), dir))), kind };
+    }
+    return null;
+  }
+  if (src.field === 'depth') {
+    if (f.type !== 'extrude' || f.two) return null;
+    const span = extrudeSpan(f), frame = model.frames.get(f.sketch), sf = model.part.features.find((x) => x.id === f.sketch);
+    if (!span || !frame || !sf || !inPlane(map, frame.n)) return null;
+    // beside the profile: at its point farthest to one side as the view sees it
+    const side = V.norm(V.cross(map.basis.dir, frame.n));
+    const pr = profile(sf.sketch, 48);
+    const pts = (pr.loops || []).flat().map((p) => V.toWorld(frame, p[0], p[1]));
+    if (!pts.length) return null;
+    const far = pts.reduce((best, p) => (V.dot(p, side) > V.dot(best, side) + 1e-9 ? p : best), pts[0]);
+    const a = map.project(V.add(far, V.mul(frame.n, span[0]))), b = map.project(V.add(far, V.mul(frame.n, span[1])));
+    const kind = Math.abs(b[1] - a[1]) < 1e-9 ? 'h' : Math.abs(b[0] - a[0]) < 1e-9 ? 'v' : 'aligned';
+    return { shape: 'linear', a, b, kind, value: f.depth, source: f.name };
+  }
+  const tag = src.field === 'r' ? 'blend' : 'bevel';
+  if ((src.field === 'r' && f.type !== 'fillet') || (src.field === 'chamfer' && f.type !== 'chamfer')) return null;
+  const mine = (name) => name.startsWith(f.id + '.' + tag + ':');
+  if (src.field === 'r') {
+    for (const e of model.ix.edges) {
+      const c = A.circOf(e);
+      if (!c || !e.faces.some(mine) || !facesPlane(map, c.n) || Math.abs(c.r - f.r) > 1e-2 * Math.max(1, f.r)) continue;
+      return { shape: 'radial', c: map.project(c.c), r: f.r, mode: 'radius', value: f.r, toward: map.project(e.at), source: f.name };
+    }
+    return null;
+  }
+  // a chamfer note: a leader to the bevel where the view sees along it (its two long edges show as points)
+  for (const face of model.ix.faces.filter((x) => x.name && mine(x.name))) {
+    const ends = model.ix.edges.filter((e) => e.type === 'line' && e.faces.includes(face.name) && Math.abs(Math.abs(V.dot(V.norm(V.sub(e.b, e.a)), map.basis.dir)) - 1) < 1e-6);
+    if (ends.length < 2) continue;
+    const to = mid2(map.project(ends[0].at), map.project(ends[1].at));
+    const text = f.mode === 'two' ? fmtNum(f.d) + ' × ' + fmtNum(f.d2) : fmtNum(f.d) + ' × ' + fmtNum(f.mode === 'angle' ? f.angle : 45) + '°';
+    return { shape: 'leader', to, text, value: f.d, source: f.name };
+  }
+  return null;
+}
+
+/** A saved model dimension: from the part, or, when its source is gone or no longer shows here, as it last was. */
+function modelDim(m, model, map) {
+  const g = modelShape(m.src, model, map);
+  if (g) return { ...g, lost: false, lostRefs: [] };
+  return m.last ? { shape: 'leader', to: m.last.at, text: m.last.text, value: m.last.value, lost: true, lostRefs: [0], stale: true } : null;
+}
+
+// ---------------------------------------------------------------- figures
+export function fmtNum(v, dec) {
+  if (dec !== undefined) return v.toFixed(dec);
+  return String(Number(v.toFixed(2)));
+}
+const signed = (v, dec) => (v > 0 ? '+' : '') + (Math.abs(v) < 5e-7 ? '0' : fmtNum(v, dec === undefined ? undefined : Math.max(dec, 0)));
+const tolNum = (v) => String(Number(v.toFixed(4)));
+
+/** The words of a figure → { main, upper?, lower? } (upper and lower are stacked, smaller). */
+export function dimText(m, g) {
+  const angle = g.shape === 'angle', unit = angle ? '°' : '';
+  let main, upper = null, lower = null;
+  const type = m.type === 'model' ? g.mode || g.kind : m.type;
+  if (g.shape === 'radial' && g.mode === 'callout') main = g.text;
+  else if (g.shape === 'leader') main = g.text;
+  else {
+    const sym = type === 'radius' ? 'R' : type === 'diameter' || g.dia ? 'Ø' : '';
+    main = sym + fmtNum(g.value, m.dec) + unit;
+  }
+  const o = m.tol;
+  if (o && g.shape !== 'leader' && g.mode !== 'callout') {
+    if (o.kind === 'sym') main += ' ±' + tolNum(o.v) + unit;
+    else if (o.kind === 'fit') main += ' ' + o.code;
+    else if (o.kind === 'dev') { upper = signed(o.plus) + unit; lower = signed(o.minus) + unit; }
+    else {
+      const sym = main.startsWith('Ø') ? 'Ø' : main.startsWith('R') ? 'R' : '';
+      const dec = Math.max(m.dec ?? 0, ...[o.plus, o.minus, g.value].map((v) => (tolNum(v).split('.')[1] || '').length));
+      upper = sym + (g.value + Math.max(o.plus, o.minus)).toFixed(dec) + unit;
+      lower = sym + (g.value + Math.min(o.plus, o.minus)).toFixed(dec) + unit;
+      main = '';
+    }
+  }
+  if (g.driven || m.paren) { if (main) main = '(' + main + ')'; }
+  if (m.pre) main = main ? m.pre + ' ' + main : m.pre;
+  if (m.post) { if (upper !== null) lower += ' ' + m.post; else main += ' ' + m.post; }
+  if (g.lost) { if (!main && upper !== null) upper += ' (?)'; else main += ' (?)'; }
+  return { main, upper, lower };
+}
+/** The figure in one line (lists, messages, tests). */
+export const textLine = (x) => (x.upper !== null ? (x.main ? x.main + ' ' : '') + x.upper + ' / ' + x.lower : x.main);
+
+/** Width and height in sheet mm of a figure. */
+function textSize(x) {
+  const mw = x.main ? textWidth(x.main, TXT) : 0;
+  const sw = x.upper !== null ? Math.max(textWidth(x.upper, SMALL), textWidth(x.lower, SMALL)) : 0;
+  return { w: mw + sw + (mw && sw ? 1 : 0), h: x.upper !== null ? 2 * SMALL + 0.8 : TXT, mw, sw };
+}
+/** Texts for a figure whose middle of the base line is at p, running along angle `rot` (degrees). → [texts], box */
+function placeText(x, p, rot = 0) {
+  const sz = textSize(x), a = rot * Math.PI / 180, ex = [Math.cos(a), Math.sin(a)], ey = [-Math.sin(a), Math.cos(a)];
+  const at = (u, v) => [p[0] + ex[0] * u + ey[0] * v, p[1] + ex[1] * u + ey[1] * v];
+  const texts = [];
+  const put = (text, u, v, size) => { const q = at(u, v); texts.push({ x: q[0], y: q[1], size, text, anchor: 'start', ...(rot ? { rot } : {}) }); };
+  const left = -sz.w / 2;
+  if (x.main) put(x.main, left, 0, TXT);
+  if (x.upper !== null) { const u = left + (sz.mw ? sz.mw + 1 : 0); put(x.upper, u, SMALL + 0.8, SMALL); put(x.lower, u, 0, SMALL); }
+  const corners = [at(left - 0.6, -0.8), at(left + sz.w + 0.6, -0.8), at(left + sz.w + 0.6, sz.h + 0.4), at(left - 0.6, sz.h + 0.4)];
+  const box = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1])), Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
+  return { texts, box, w: sz.w, h: sz.h };
+}
+
+function arrowAt(fills, [x, y], [dx, dy]) {
+  const L = 3, w = 0.9;
+  fills.push({ pts: [[x, y], [x - dx * L - dy * w, y - dy * L + dx * w], [x - dx * L + dy * w, y - dy * L - dx * w]] });
+}
+const line = (segs, a, b) => { if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-6) segs.push([a[0], a[1], b[0], b[1]]); };
+/** An extension line from a feature point toward the dimension line: a 1 mm gap, 1.5 mm past it. */
+function extension(segs, from, to) {
+  const d = sub2(to, from), l = len2(d);
+  if (l < 1.2) return;
+  const u = unit2(d);
+  line(segs, add2(from, mul2(u, 1)), add2(to, mul2(u, 1.5)));
+}
+const readable = (deg) => (deg > 90 + 1e-6 ? deg - 180 : deg < -90 + 1e-6 ? deg + 180 : deg);
+
+/** Where a dimension's figure offset is measured from, on the sheet. */
+export function refPoint(g, map) {
+  if (g.shape === 'linear') return mid2(map.toSheet(...g.a), map.toSheet(...g.b));
+  if (g.shape === 'radial') return map.toSheet(...g.c);
+  if (g.shape === 'leader') return map.toSheet(...g.to);
+  const x = vertexOf(g.lines.map((l) => l.map((p) => map.toSheet(...p))));
+  return x || map.toSheet(...g.lines[0][0]);
+}
+function vertexOf([[a1, b1], [a2, b2]]) {
+  const d1 = sub2(b1, a1), d2 = sub2(b2, a2), den = d1[0] * d2[1] - d1[1] * d2[0];
+  if (Math.abs(den) < 1e-9 * len2(d1) * len2(d2)) return null;
+  const k = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den;
+  return add2(a1, mul2(d1, k));
+}
+/** The angle between two lines on the side where `at` is → { x, u1, u2 (unit, from x), value (degrees) } or null. */
+export function angleOf(lines, at) {
+  const x = vertexOf(lines);
+  if (!x) return null;
+  const dirs = lines.map(([a, b]) => unit2(len2(sub2(a, x)) > len2(sub2(b, x)) ? sub2(a, x) : sub2(b, x)));
+  const rel = sub2(at, x), den = dirs[0][0] * dirs[1][1] - dirs[0][1] * dirs[1][0];
+  const k1 = (rel[0] * dirs[1][1] - rel[1] * dirs[1][0]) / den, k2 = (dirs[0][0] * rel[1] - dirs[0][1] * rel[0]) / den;
+  const u1 = mul2(dirs[0], k1 < 0 ? -1 : 1), u2 = mul2(dirs[1], k2 < 0 ? -1 : 1);
+  return { x, u1, u2, value: Math.acos(Math.max(-1, Math.min(1, dot2(u1, u2)))) * 180 / Math.PI };
+}
+
+/**
+ * One dimension drawn on the sheet → { segs, fills, texts, box (its figure), ref, text, value, shape, s (the two sheet
+ * points of a linear one), dir } or null.
+ */
+export function drawDim(m, g, map) {
+  const segs = [], fills = [];
+  const ref = refPoint(g, map), L = add2(ref, m.off);
+  if (g.shape === 'linear') {
+    const s1 = map.toSheet(...g.a), s2 = map.toSheet(...g.b);
+    const kind = m.type === 'model' ? g.kind : m.type;
+    let dir = kind === 'h' ? [1, 0] : kind === 'v' ? [0, 1] : len2(sub2(s2, s1)) > 1e-6 ? unit2(sub2(s2, s1)) : [1, 0];
+    // a point to an edge: square to the edge
+    if (kind === 'aligned' && g.along && len2(sub2(s2, s1)) <= 1e-6) dir = [-g.along[1], g.along[0]];
+    if (dir[0] < -1e-9 || (Math.abs(dir[0]) <= 1e-9 && dir[1] < 0)) dir = mul2(dir, -1);
+    const onLine = (p) => add2(L, mul2(dir, dot2(sub2(p, L), dir)));
+    const d1 = onLine(s1), d2 = onLine(s2), text = dimText(m, g);
+    extension(segs, s1, d1); extension(segs, s2, d2);
+    const span = len2(sub2(d2, d1)), u = span > 1e-6 ? unit2(sub2(d2, d1)) : dir;
+    const inside = span >= 8;
+    line(segs, d1, d2);
+    if (inside) { arrowAt(fills, d1, mul2(u, -1)); arrowAt(fills, d2, u); }
+    else {   // too short for the arrows: they come in from outside
+      arrowAt(fills, d1, u); arrowAt(fills, d2, mul2(u, -1));
+      line(segs, d1, add2(d1, mul2(u, -4.5))); line(segs, d2, add2(d2, mul2(u, 4.5)));
+    }
+    // the line is carried out to a figure that sits past either end
+    const sz = textSize(text), k = dot2(sub2(L, d1), u);
+    if (k < 0) line(segs, d1, add2(L, mul2(u, -sz.w / 2)));
+    else if (k > span) line(segs, d2, add2(L, mul2(u, sz.w / 2)));
+    const rot = readable(Math.atan2(dir[1], dir[0]) * 180 / Math.PI);
+    const up = [-Math.sin(rot * Math.PI / 180), Math.cos(rot * Math.PI / 180)];
+    const placed = placeText(text, add2(L, mul2(up, 1.2)), rot);
+    return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: g.value, shape: 'linear', s: [s1, s2], dir, w: placed.w, h: placed.h };
+  }
+  if (g.shape === 'angle') {
+    const lines = g.lines.map((l) => l.map((p) => map.toSheet(...p)));
+    const a = angleOf(lines, L);
+    if (!a) return null;
+    const rad = Math.max(4, len2(sub2(L, a.x)));
+    const a1 = Math.atan2(a.u1[1], a.u1[0]);
+    let sweep = Math.atan2(a.u2[1], a.u2[0]) - a1;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    const pt = (q) => [a.x[0] + rad * Math.cos(q), a.x[1] + rad * Math.sin(q)];
+    const n = Math.max(4, Math.ceil(Math.abs(sweep) * 24));
+    for (let i = 0; i < n; i++) line(segs, pt(a1 + sweep * i / n), pt(a1 + sweep * (i + 1) / n));
+    const sg = Math.sign(sweep) || 1;
+    arrowAt(fills, pt(a1), [Math.sin(a1) * sg, -Math.cos(a1) * sg]);
+    arrowAt(fills, pt(a1 + sweep), [-Math.sin(a1 + sweep) * sg, Math.cos(a1 + sweep) * sg]);
+    // witness lines out to the arc where the edges stop short of it
+    for (const [i, u] of [[0, a.u1], [1, a.u2]]) {
+      const reach = Math.max(...lines[i].map((p) => dot2(sub2(p, a.x), u)));
+      if (reach < rad) extension(segs, add2(a.x, mul2(u, Math.max(0, reach))), add2(a.x, mul2(u, rad)));
+    }
+    const text = dimText(m, { ...g, value: m.type === 'model' ? g.value : a.value });
+    const out = unit2(sub2(L, a.x));
+    const placed = placeText(text, add2(L, [out[0] * 2, out[1] * 2 - 1]), 0);
+    return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: m.type === 'model' ? g.value : a.value, shape: 'angle', w: placed.w, h: placed.h };
+  }
+  const text = dimText(m, g), sz = textSize(text);
+  let target;
+  if (g.shape === 'radial') {
+    const C = map.toSheet(...g.c), R = g.r * map.s;
+    let u = len2(m.off) > 1e-6 ? unit2(m.off) : [Math.SQRT1_2, Math.SQRT1_2];
+    // an arc's radius points at the arc itself
+    if (g.toward && len2(m.off) <= 1e-6) u = unit2(sub2(map.toSheet(...g.toward), C));
+    target = add2(C, mul2(u, R));
+    const outside = len2(m.off) > R + 0.5;
+    if (outside) { line(segs, L, target); arrowAt(fills, target, mul2(u, -1)); }
+    else { line(segs, C, target); arrowAt(fills, target, u); line(segs, L, add2(C, mul2(u, Math.min(R, len2(m.off))))); }
+  } else {
+    target = ref;
+    if (len2(sub2(L, target)) > 1) { line(segs, L, target); arrowAt(fills, target, unit2(sub2(target, L))); }
+  }
+  // a short shoulder under the figure, away from the leader
+  const side = L[0] >= target[0] ? 1 : -1;
+  line(segs, L, [L[0] + side * (sz.w + 2), L[1]]);
+  const placed = placeText(text, [L[0] + side * (sz.w / 2 + 1), L[1] + 1], 0);
+  return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: g.value, shape: g.shape, target, w: placed.w, h: placed.h };
+}
+
+/** A center mark or a center line → chain segments on the sheet. */
+export function drawMark(mark, resolved, map) {
+  const segs = [];
+  const q = (i) => resolved.refs[i] || mark.refs[i];
+  if (mark.kind === 'center') {
+    const a = q(0);
+    if (!a.o || !map.basis) return segs;
+    const c = map.toSheet(...map.project(a.o)), m = a.r * map.s + 2;
+    segs.push([c[0] - m, c[1], c[0] + m, c[1]], [c[0], c[1] - m, c[0], c[1] + m]);
+  } else if (mark.kind === 'axis') {
+    const a = q(0);
+    if (!a.ends || !map.basis) return segs;
+    const [p, r] = a.ends.map((e) => map.toSheet(...map.project(e))), u = unit2(sub2(r, p));
+    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * 3, p[1] - u[1] * 3, r[0] + u[0] * 3, r[1] + u[1] * 3]);
+  } else {
+    const pts = [0, 1].map((i) => anchorUv(map, resolved.refs[i], mark.refs[i]));
+    if (pts.some((p) => !p)) return segs;
+    const [p, r] = pts.map((x) => map.toSheet(...x)), u = unit2(sub2(r, p));
+    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * 3, p[1] - u[1] * 3, r[0] + u[0] * 3, r[1] + u[1] * 3]);
+  }
+  return segs;
+}
+
+/**
+ * Every dimension and mark of a drawing that belongs on the composed sheet (`maps`, its views).
+ * → { thin: [segs], chain: [segs], fills, texts, items: [{ id, view, box, ref, text, value, shape, lost, lostRefs, … }], marks: [{ id, view, lost, segs }] }
+ */
+export function sheetDims(drawing, maps, data, model) {
+  const out = { thin: [], chain: [], fills: [], texts: [], items: [], marks: [] };
+  for (const mark of drawing.marks || []) {
+    const map = maps[mark.view];
+    if (!map) continue;
+    const res = resolveRefs(mark, model, map, data);
+    const segs = drawMark(mark, res, map);
+    out.chain.push(...segs);
+    out.marks.push({ id: mark.id, view: mark.view, lost: res.lost.length > 0, segs });
+  }
+  for (const m of drawing.dims || []) {
+    const map = maps[m.view];
+    if (!map) continue;
+    const g = measureDim(m, model, map, data);
+    const p = g && drawDim(m, g, map);
+    if (!p) { out.items.push({ id: m.id, view: m.view, missing: true, lost: true, lostRefs: [0], text: m.last?.text || '' }); continue; }
+    out.thin.push(...p.segs);
+    out.fills.push(...p.fills);
+    out.texts.push(...p.texts);
+    out.items.push({ id: m.id, view: m.view, box: p.box, ref: p.ref, text: p.text, value: p.value, shape: p.shape, s: p.s, dir: p.dir, target: p.target, w: p.w, h: p.h, lost: !!g.lost, lostRefs: g.lostRefs || [], foreshortened: !!g.foreshortened, source: g.source });
+  }
+  return out;
+}
+
+/** A GD&T or finish symbol as the part is now → { at: [u, v], lost }. One with no `ref` stays at its view point. */
+export function noteAt(note, model, map) {
+  if (!note.ref || !model || !map.basis) return { at: note.at, lost: false };
+  const r = model.ix.edges.length ? A.resolveAnchor(model.ix, note.ref, map.basis.dir) : null;
+  return r ? { at: map.project(r.pt), lost: false } : { at: note.at, lost: true };
+}

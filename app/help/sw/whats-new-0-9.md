@@ -2,7 +2,7 @@
 title: Nini kipya katika 0.9 (cha awali)
 summary: PartCraft 0.9 inaongeza fillet kati ya nyuso na unene kuwa vigumu, mikusanyiko ya maelfu ya sehemu, hazina ya Hati yenye marekebisho, nyongeza ya Solid FEM ya msongo, njia kumi za matao, saizi za chuma za UK, hatua ya Kuchapisha na nyongeza za uchapishaji wa resin.
 keywords: nini kipya 0.9, toleo la awali, nini kipya, maelezo ya toleo, historia ya mabadiliko, 0.9, fillet kati ya nyuso, rolling ball, fillet za kingo kadhaa, thicken, kigumu kutoka nyuso, step shell, iges solid, skana, mkusanyiko mkubwa, onyesho jepesi, sehemu 20,000, hati, hazina, angalia nje, marekebisho, kiungo cha rhino, grasshopper, 3dm, sakafu ya kiwanda, foleni ya kazi, solid fem, finite element, von Mises, masafa asilia, mbinu za arc, sehemu za chuma za UK, hatua ya kuchapisha, resin, goo, ctb, kitanda, lay flat, 0.8, 0.8.1, toleo, vipengele vipya, uigaji hai, sasisha wakati wa kuhariri, vunja, kinachovunjika kwanza, kipengele cha mzigo, isiyo ya mstari, kukubali, mguso, calculix, utafiti wa mwendo, kibali, nyuso, nurbs, nyoosha, hull, zebra, mhandisi, jenereta, kitu kilichozalishwa, mchoro kutoka picha, kipimo cha kuchapisha, kugawanya kwa kuchapisha, kupungua, karatasi zilizopangwa, g-code, mchoro, vipimo vya matundu, msaidizi, mcp, lugha, safu za upau wa zana
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Haya ndiyo yaliyobadilika katika PartCraft 0.9, ukilinganisha na 0.8.1. Nyuso huru sasa zinafungwa kuwa vigumu, mikusanyiko ya maelfu ya sehemu inabaki inatumika, hazina ya Hati inahifadhi marekebisho, na nyongeza ya Solid FEM inakagua msongo kwenye sehemu. Kila kipengele kinaeleza mahali pa kukipata.

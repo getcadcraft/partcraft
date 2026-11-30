@@ -63,11 +63,16 @@ export class SheetView {
   }
   panBy(dxPx, dyPx) { this.view.x -= dxPx / this.view.k; this.view.y += dyPx / this.view.k; this.userMoved = true; this.apply(); }
 
-  show(sheet, { selected = null, hover = null } = {}) {
+  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [] } = {}) {
     const first = !this.sheet;
     this.sheet = sheet;
     const g = mk('g');
     g.append(mk('rect', { x: 0, y: 0, width: sheet.w, height: sheet.h, class: 'pc-sheet-paper' }));
+    for (const q of sheet.images || []) {   // ORS4.13: pictures, under the lines (the data is a checked JPEG data URL)
+      const im = mk('image', { x: 0, y: 0, width: q.w, height: q.h, preserveAspectRatio: 'none', transform: `translate(${n(q.x)} ${n(q.y + q.h)}) scale(1 -1)`, 'data-picture': q.id });
+      im.setAttribute('href', q.data);
+      g.append(im);
+    }
     for (const s of sheet.strokes) {
       if (!s.segs.length) continue;
       let d = '';
@@ -87,12 +92,23 @@ export class SheetView {
       el.textContent = t.text;
       g.append(el);
     }
-    for (const nt of sheet.notes || []) {
+    // ORS4.11: dimension figures are taken hold of like notes; ORS4.15: what has lost its edge is outlined on screen
+    for (const nt of [...(sheet.items || []), ...(sheet.notes || []), ...(sheet.dims || [])]) {   // ORS4.13: the added things too
       if (!nt.box) continue;
       const [x0, y0, x1, y1] = nt.box;
-      const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected ? ' is-selected' : nt.id === hover ? ' is-hover' : ''), 'data-note': nt.id });
+      const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected || multi.includes(nt.id) ? ' is-selected' : nt.id === hover ? ' is-hover' : nt.lost ? ' is-lost' : ''), 'data-note': nt.id, ...(nt.lost ? { 'data-lost': '1' } : {}) });
       g.append(r);
     }
+    for (const mk2 of sheet.marks || []) {
+      if (!mk2.lost && mk2.id !== selected) continue;
+      g.append(mk('path', { d: mk2.segs.map((q) => `M${n(q[0])} ${n(q[1])}L${n(q[2])} ${n(q[3])}`).join(''), class: 'pc-sheet-mark ' + (mk2.id === selected ? 'is-selected' : 'is-lost'), 'data-mark': mk2.id }));
+    }
+    // ORS4.12: the outline of the selected view, and the points already clicked for a cutting line or a break
+    for (const vb of sheet.viewBoxes || []) {
+      const [x0, y0, x1, y1] = vb.box;
+      g.append(mk('rect', { x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, class: 'pc-sheet-view' + (vb.id === view ? ' is-selected' : stale.includes(vb.id) ? ' is-stale' : ''), 'data-view': vb.id }));
+    }
+    for (const [x, y] of points) g.append(mk('circle', { cx: x, cy: y, r: 1.2, class: 'pc-sheet-point' }));
     this.root.replaceChildren(g);
     if (first || !this.userMoved) this.fit(); else this.apply();
   }
@@ -100,12 +116,15 @@ export class SheetView {
   noteAt(cx, cy) {
     const [x, y] = this.toSheet(cx, cy);
     const pad = 1.5;
-    for (const nt of [...(this.sheet?.notes || [])].reverse()) {
+    // ORS4.13: of the boxes under the pointer the smallest wins, so a note on a picture or a hatch can still be taken hold of
+    let best = null, small = Infinity;
+    for (const nt of [...(this.sheet?.notes || []), ...(this.sheet?.dims || []), ...(this.sheet?.items || [])].reverse()) {
       if (!nt.box) continue;
       const [x0, y0, x1, y1] = nt.box;
-      if (x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad) return nt.id;
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      if (x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad && area < small) { best = nt.id; small = area; }
     }
-    return null;
+    return best;
   }
 
   bind() {
@@ -123,6 +142,7 @@ export class SheetView {
         if (fingers.size === 2) {
           // a second finger: whatever the first began stops (a note being dragged goes back), and the two pinch and pan
           if (drag?.note && drag.moved) this.cb.onNoteDrag?.(drag.note, 0, 0);
+          if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0);
           drag = null;
           const [a, b] = [...fingers.values()];
           pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
@@ -132,9 +152,12 @@ export class SheetView {
       }
       if (e.button === 1 || e.button === 2) { drag = { pan: true, x: e.clientX, y: e.clientY }; s.setPointerCapture(e.pointerId); return; }
       if (e.button !== 0) return;
-      const id = this.noteAt(e.clientX, e.clientY);
+      const id = this.cb.toolOn?.() ? null : this.noteAt(e.clientX, e.clientY);   // ORS4.11: while a tool waits for clicks, a figure does not take them
       drag = { note: id, x: e.clientX, y: e.clientY, moved: false };
-      if (id) { this.cb.onNoteDown?.(id, e); s.setPointerCapture(e.pointerId); }
+      if (id) { drag.add = !!e.shiftKey; this.cb.onNoteDown?.(id, e); s.setPointerCapture(e.pointerId); return; }   // ORS4.13: Shift adds to the selection
+      // ORS4.12: a view under the press can be selected (a click) or dragged
+      const [sx, sy] = this.toSheet(e.clientX, e.clientY), held = this.cb.viewAt?.(sx, sy, e);
+      if (held) { drag.view = held; s.setPointerCapture(e.pointerId); }
     });
     s.addEventListener('pointermove', (e) => {
       if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -146,20 +169,25 @@ export class SheetView {
         pinch = { d, m };
         return;
       }
-      if (drag && !drag.note && !drag.pan && e.pointerType === 'touch' && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+      if (drag && !drag.note && !drag.view && !drag.pan && e.pointerType === 'touch' && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
         drag = { pan: true, x: drag.x, y: drag.y };   // one finger on empty paper: pan
       }
       if (!drag) { this.cb.onHover?.(this.noteAt(e.clientX, e.clientY)); return; }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (drag.pan) { this.panBy(dx, dy); drag.x = e.clientX; drag.y = e.clientY; return; }
       if (drag.note && (drag.moved || Math.hypot(dx, dy) > 3)) { drag.moved = true; this.cb.onNoteDrag?.(drag.note, dx / this.view.k, -dy / this.view.k); }
+      if (drag.view && (drag.moved || Math.hypot(dx, dy) > 4)) {
+        if (!drag.moved) { drag.moved = true; this.userMoved = true; this.cb.onViewDragStart?.(drag.view); }
+        this.cb.onViewDrag?.(drag.view, dx / this.view.k, -dy / this.view.k);
+      }
     });
     const lift = (e) => { fingers.delete(e.pointerId); if (fingers.size < 2 && pinch) { pinch = null; drag = null; return true; } return false; };
-    s.addEventListener('pointercancel', (e) => { lift(e); drag = null; });
+    s.addEventListener('pointercancel', (e) => { lift(e); if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0); drag = null; });
     s.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch' && (lift(e) || fingers.size)) return;   // the end of a pinch places nothing
       const d = drag; drag = null;
       if (!d || d.pan) return;
+      if (d.view) { if (d.moved) this.cb.onViewDrop?.(d.view, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); else this.cb.onViewDown?.(d.view); return; }
       if (d.note && d.moved) { this.cb.onNoteDrop?.(d.note, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); return; }
       if (!d.note) { const [x, y] = this.toSheet(e.clientX, e.clientY); this.cb.onClick?.(x, y, e); }
     });

@@ -2,7 +2,7 @@
 title: អ្វីថ្មីនៅ 0.9 (មុន)
 summary: PartCraft 0.9 បន្ថែម fillet រវាងមុខ និងការធ្វើឲ្យក្រាស់ទៅជាតួរឹង,ការផ្គុំរាប់ពាន់គ្រឿង, ឃ្លាំង Documents ជាមួយកំណែ, add-on Solid FEM ភាពតានតឹង, វិធីធ្នូដប់, ទំហំដែកអង់គ្លេស, ដំណាក់កាល Print និង add-on បោះពុម្ពជាជ័រ។
 keywords: whats new 0.9, earlier release, whats new, what's new, release notes, changelog, 0.9, fillet between faces, rolling ball, fillet several edges, thicken, solid from surfaces, step shell, iges solid, scan fillets, large assembly, lightweight display, 20000 parts, documents, vault, check out, revision, release, where used, rhino link, grasshopper, 3dm, cursors, factory floor, job queue, solid fem, finite element, von mises, natural frequency, arc methods, 3-point arc, uk steel sections, blue book, print stage, resin, goo, ctb, bed, lay flat, whats new, what's new, release notes, changelog, changes, 0.8, 0.8.1, version, new features, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, yield, plastic strain, contact, calculix, motion study, clearance, surfaces, nurbs, fair, hull, zebra, engineer, generator, generated body, sketch from a photo, scale for printing, split for printing, shrinkage, nested sheets, g-code, drawing, dimension holes, assistant, mcp, languages, toolbar rows
-from: 1dafd7c8
+from: 924bb306
 ---
 
 នេះជាអ្វីដែលបានផ្លាស់ប្ដូរនៅ PartCraft 0.9 ធៀបនឹង 0.8.1។ មុខកោងឥឡូវបិទជាតួរឹង ការផ្គុំរាប់ពាន់គ្រឿងនៅតែអាចប្រើបាន ឃ្លាំង Documents រក្សាកំណែ ហើយ add-on Solid FEM ពិនិត្យភាពតានតឹងក្នុងគ្រឿង។ ធាតុនីមួយៗបង្ហាញថាត្រូវរកវានៅកន្លែងណា។

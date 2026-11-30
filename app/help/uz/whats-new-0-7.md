@@ -2,7 +2,7 @@
 title: 0.7 da nima yangi (oldingi)
 summary: PartCraft 0.7 manuallar uchun Illustrate ish maydonini, STEP, STL, OBJ, 3MF va .3dm fayllarini qattiq jismlar sifatida ochishni, profil poʻlatdan ramkalarni, yopiq zanjirli mexanizmlarni, yuzlab elementli detallarni, konfiguratsiyalardan variantlar toʻplamini, tahrirlanadigan postlar va 3D pardozlashni, kesish joylashuvlari orasida saqlanadigan qoldiqlarni, lazer dasturlarini, USD eksportini hamda AI yordamchingiz uchun vositalarni qoʻshadi.
 keywords: 0.7 da nima yangi, oldingi reliz, reliz eslatmalari, oʻzgarishlar jurnali, oʻzgarishlar, 0.7, versiya, yangi imkoniyatlar, illustrate, qoʻllanma, texnik chizma, yoyilgan koʻrinish, belgilar, detallar roʻyxati, koʻrsatmalar, interaktiv 3D, animatsiya, step, stp, stl, obj, 3mf, 3dm, meshdan jismga, ochiq mesh, payvandlangan konstruksiya, konstruktiv element, ramka, kesish roʻyxati, yopiq zanjir, mexanizm, toʻrt boʻgʻinli, katta detal, koʻp elementlar, variantlar toʻplami, variantlar, konfigurator, post protsessor, postni tahrirlash, cpost, parallel, scallop, 3D pardozlash, asboblar kutubxonasi, zaxira ranglari, qoldiq, lazer, usd, usdz, yordamchi, mcp, ixcham, birliklar, portugal tili
-from: 236f6da8
+from: c6518c72
 ---
 
 Bu PartCraft 0.7 da 0.6 ga nisbatan nima oʻzgarganini koʻrsatadi. Detallar koʻproq fayllardan kiradi, yangi ish maydoni esa loyihangizdan qoʻllanmalar yaratadi.

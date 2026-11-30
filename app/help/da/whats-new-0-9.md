@@ -2,7 +2,7 @@
 title: Nyheder i 0.9 (tidligere)
 summary: PartCraft 0.9 tilføjer afrundinger mellem flader og fortykning til legemer, samlinger med tusindvis af dele, et Documents-arkiv med revisioner, et Solid FEM-spændingstjek-add-on, ti buemetoder, britiske stålmål, et Print-trin og add-ons til harpiksprint.
 keywords: nyheder 0.9, tidligere udgivelse, nyheder, hvad er nyt, udgivelsesnoter, changelog, 0.9, afrunding mellem flader, rullende kugle, afrund flere kanter, gør tyk, legeme af flader, step-skal, iges-legeme, skanningsafrundinger, stor samling, let visning, 20000 dele, dokumenter, arkiv, tjek ud, revision, udgivelse, hvor brugt, rhino-link, grasshopper, 3dm, markører, værkstedsgulv, jobkø, solid fem, endelige elementer, von mises, egenfrekvens, buemetoder, 3-punkts bue, britiske stålprofiler, blå bog, printtrin, harpiks, goo, ctb, bed, fold ud, nyheder, hvad er nyt, udgivelsesnoter, changelog, ændringer, 0.8, 0.8.1, version, nye funktioner, live-analyse, opdatér mens du redigerer, bryd den, hvad går først i stykker, lastfaktor, ikke-lineær, flydning, plastisk tøjning, kontakt, calculix, bevægelsesstudie, luft, flader, nurbs, glat, hylster, zebra, engineer, generator, genereret legeme, skitse fra et foto, skalér til print, opdel til print, krympning, nestede plader, g-kode, tegning, mål hullerne, assistent, mcp, sprog, værktøjslinjens rækker
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Dette er, hvad der ændrede sig i PartCraft 0.9, sammenlignet med 0.8.1. Buede flader lukker nu til legemer, samlinger med tusindvis af dele forbliver brugbare, et Documents-arkiv gemmer revisioner, og et Solid FEM-add-on kontrollerer spænding i en del. Hvert punkt siger, hvor du finder det.

@@ -102,7 +102,7 @@ for (const [t, f, s] of DESIGN_FIELDS) registerParamField(t, f, s);
 export const fieldInUse = (f, field) => { const s = PARAM_FIELDS[f.type]?.[field]; return !!s && (!s.when || !!s.when(f)); };
 
 const DIM_LABEL = (type) => (CONSTRAINTS[type]?.label || type).toLowerCase();
-const dimsOf = (sk) => sk.constraints.filter((c) => CONSTRAINTS[c.type]?.dim);
+const dimsOf = (sk) => sk.constraints.filter((c) => CONSTRAINTS[c.type]?.dim && !c.driven);   // ORS4.20: a reference dimension drives nothing, so no equation drives it
 
 // first value each key had before an applyParams run, so afterApply can put a failed sketch back
 const journal = new WeakMap();

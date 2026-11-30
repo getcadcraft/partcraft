@@ -2,7 +2,7 @@
 title: Kaj je novega v 0.9 (prej)
 summary: PartCraft 0.9 dodaja zaobljitve med ploskvami in zgoščevanje v telesa, sestave na tisoče delov, trezor Dokumenti z revizijami, dodatek Solid FEM za napetosti, deset metod lokov, britanske jeklene profile, fazo tiskanja ter dodatke za tiskanje s smolo.
 keywords: kaj je novega 0.9, prejšnja izdaja, kaj je novega, opombe ob izdaji, dnevnik sprememb, 0.9, zaobljitev med ploskvami, kotaljenje krogle, zaobljitev več robov, zgostitev, telo iz ploskev, lupina STEP, telo IGES, zaobljitve iz skeniranja, velik sestav, lahki prikaz, 20000 delov, dokumenti, trezor, prevzem, revizija, izdaja, kje uporabljeno, povezava Rhino, Grasshopper, 3dm, kazalci, tovarniška tla, vrsta opravil, Solid FEM, končni elementi, von Mises, lastna frekvenca, metode lokov, 3-točkovni lok, britanski jekleni profili, modra knjiga, faza tiskanja, smola, GOO, CTB, podlaga, položi ploščato, 0.8, 0.8.1, različica, nove funkcije, analiza v živo, posodobi med urejanjem, kaj se zlomi prvo, faktor obremenitve, nelinearno, tečenje, plastična deformacija, stik, CalculiX, študija gibanja, odmik, ploskve, NURBS, zgladi, trup, zebra, inženirstvo, generator, generirano telo, skica iz fotografije, merilo za tiskanje, razdeli za tiskanje, krčenje, razporejeni listi, G-koda, risba, kotiraj luknje, pomočnik, MCP, jeziki, vrstice orodne vrstice
-from: 1dafd7c8
+from: 924bb306
 ---
 
 To se je spremenilo v PartCraft 0.9 v primerjavi z 0.8.1. Prostooblične ploskve se zdaj zaprejo v telesa, sestavi z na tisoče deli ostanejo uporabni, trezor Dokumenti hrani revizije, dodatek Solid FEM pa preverja napetost v delu. Vsaka točka pove, kje jo najdete.

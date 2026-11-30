@@ -61,10 +61,10 @@ PartCraft moves that value through 25 positions in 24 equal steps, the others st
 - "No clash anywhere for Angle (°) from -180 to 180 (25 positions checked)."
 - "6 of 25 positions clash, first at Angle (°) 45 (12.4 mm³)." The first position that clashes and the overlap there.
 
-The button is grayed for rigid joints, which do not move. The sweep checks the positions only, not the path between them: a thin part could pass through another between two steps.
+A value that a coupling drives cannot be swept: sweep the value that drives it. The button is grayed for rigid joints, which do not move. The sweep checks the positions only, not the path between them: a thin part could pass through another between two steps.
 
 :::note
-Contact and gravity are not built. Without limits the sweep covers the whole range; give the value **Limits** (see [Parts list, exploded views and moving parts](topic:assembly-bom-explode)) and the sweep covers only those, so a hinge that opens 90° is checked over 90°.
+This sweep does not stop at contact (a motion study can, below), and gravity is not built. Without limits the sweep covers the whole range; give the value **Limits** (see [Parts list, exploded views and moving parts](topic:assembly-bom-explode)) and the sweep covers only those, so a hinge that opens 90° is checked over 90°.
 :::
 
 ## A motion study
@@ -73,6 +73,17 @@ Contact and gravity are not built. Without limits the sweep covers the whole ran
 
 After **Run**, the **Step through the run** bar moves the assembly to any step (the time, the value and whether parts clash there are shown beside it); the joint keeps its own value, and **Back to the model** puts the assembly back. The study's settings are saved in the assembly file; its results are made again by **Run**.
 
+
+### Stop when parts touch
+
+Tick **Stop when parts touch** and choose **Run**. The study looks at the parts at each step. When two parts that were apart touch, or two that were only resting on each other run into each other, it narrows that step down and **ends there**: the card says at what value and time and which two parts, and the view stands at that position.
+
+- Parts that already touch at the start (faces together at their joints) do not stop it.
+- **Overlap allowed to grow (mm³)** is how much two parts that already touch may run into each other before it counts (0.01 to start).
+- **Do not stop for this pair, and run again** ignores that pair. Pairs hidden by the clash filters and threaded fits never stop it. The switch and the ignored pairs are saved with the study.
+- Contact is looked for **at the steps**: a thin part passed entirely between two steps is missed, so use more steps for thin parts.
+- It stops; it does not push, bounce or slide the parts, and it works out no forces.
+- The check uses the mesh kernel's faceted parts. Two round faces of the same size turning in each other can overlap by slivers: allow more overlap or ignore that pair.
 
 ## A contact study
 

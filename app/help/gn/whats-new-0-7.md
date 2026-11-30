@@ -2,7 +2,7 @@
 title: Mba'e pyahu 0.7 (anterior)
 summary: PartCraft 0.7 omoʼẽ Illustrate espacio de trabajo manual-pe, STEP, STL, OBJ, 3MF ha .3dm archivo cuerpo sólido-pe, marco soldado perfil acero-gui, enlace cerrado, pieza heta elemento ndive, variante paquete configuraciones-gui, post edita 3D acabado ndive ha herramienta biblioteca, corte guardado nido-pe, programa láser, exportación USD ha herramienta asistente IA-pe.
 keywords: novedades 0.7, versión anterior, notas de versión, registro de cambios, cambios, 0.7, versión, nuevas funciones, illustrate, manual, ilustración técnica, vista explosionada, globos, lista de piezas, instrucciones, 3D interactivo, animación, step, stp, stl, obj, 3mf, 3dm, malla a sólido, malla abierta, soldadura, miembro estructural, marco, lista de corte, lazo cerrado, enlace, cuatro barras, pieza grande, muchos elementos, paquete de variantes, variantes, configurador, post procesador, editar post, cpost, paralelo, escama, acabado 3D, biblioteca de herramientas, colores de stock, recorte, sobrante, láser, usd, usdz, asistente, mcp, compacto, unidades, portugués
-from: 236f6da8
+from: c6518c72
 ---
 
 Esta ojehechauka mba'e oñemoĩ PartCraft 0.7-pe, 0.6 rehe. Pieza oúva ambue archivo-gui, ha espacio de trabajo pyahu manual omoĩ diseño-gui.

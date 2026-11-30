@@ -1,0 +1,331 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * drawing-model.js (0.12 ORS4.12): what a part's drawing is made of, as saved in the part file (part.drawing). DOM-free.
+ * drawing-map.js turns a placed view into a sheet <-> model mapping, drawing-views.js makes the geometry of the added views,
+ * drawing.js composeSheet lays a sheet out. Dimensions, notes and tables are built on this (see docs/apps/partcraft.md,
+ * "The drawing model").
+ *
+ * The fields of 0.1 to 0.11 keep their meaning (they are "sheet 1" and its own views), so an older part opens and composes
+ * unchanged: section, detail, notes, sheet (paper of sheet 1), title, revisions, holeTable, holeDims. Every field below is
+ * optional and written only when used:
+ *
+ *   projection: 'first'          the whole drawing (absent = third angle)
+ *   portrait: true               sheet 1 stands upright
+ *   scale: n                     sheet 1's scale, fixed (absent = picked to fit)
+ *   sheets: [{ id:'s2', size?, portrait?, scale?, name? }]     more sheets; sheet 1 is always 's1' and has no entry
+ *   views: [view]                added views, ids 'v<n>'
+ *     { id, type:'standard', std:'front'|'back'|'left'|'right'|'top'|'bottom'|'iso' }
+ *     { id, type:'section', of, line:[[u,v],[u,v]] or three points (aligned: bent at the middle one), flip?, letter }
+ *     { id, type:'section', look:'front'|'top'|'right', at, letter }          (a copy of sheet 1's section)
+ *     { id, type:'detail', of, at:[u,v], r, scale: 2|4|5|10, letter }
+ *     { id, type:'aux', of, edge:[[u,v],[u,v]], flip?, letter }               looks square to that edge of the parent
+ *     { id, type:'flat' }                                                      the sheet metal flat pattern
+ *   breaks: [{ id:'b<n>', of: viewId, axis:'u'|'v', from, to }]               a long view shortened (from < to, view mm)
+ *   breakouts: [{ id:'k<n>', of: viewId, at:[u,v], r, depth? }]               broken-out section inside a circle
+ *   layout: { viewId: { sheet?, at?:[x,y], scale?, hidden?, free?, align?:{ to, axis:'h'|'v' } } }
+ *   nextId: n                    the next number for a new id (ids are never used twice)
+ *
+ * View ids: the built-in 'front', 'top', 'right', 'iso' (sheet 1's, in layout[id] when moved, scaled or hidden), 'section'
+ * and 'detail' (sheet 1's single section and detail), and the added 'v<n>'. layout[id].at is the sheet millimetre of the
+ * middle of the view's outline on its sheet. Notes (gdt.js) name a view id.
+ */
+import { t } from './i18n.js';
+import { readDims } from './drawing-dim-store.js';   // ORS4.11 dimensions and marks, ORS4.15 the remembered look
+import { readItems } from './drawing-items.js';   // ORS4.13 notes, tables, hatch, pictures, free lines, tags, balloons
+import { readPartsList } from './asm-parts-list.js';   // ORS4.14
+
+export const BUILTIN_VIEWS = ['front', 'top', 'right', 'iso', 'section', 'detail'];
+export const STANDARD_VIEWS = ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'];
+export const VIEW_TYPES = ['standard', 'section', 'detail', 'aux', 'flat'];
+export const LOOKS = ['front', 'top', 'right'];
+export const MAX_VIEWS = 60, MAX_SHEETS = 20, MAX_BREAKS = 40;
+export const VIEW_SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];   // ISO 5455 (drawing.js SCALES)
+const DETAIL_TIMES = [2, 4, 5, 10];   // part.js DETAIL_SCALES
+const VIEW_ID = /^v[1-9]\d{0,4}$/, SHEET_ID = /^s([2-9]|[1-9]\d{1,4})$/, BREAK_ID = /^b[1-9]\d{0,4}$/, OUT_ID = /^k[1-9]\d{0,4}$/;
+const PAPER_KEYS = ['a4', 'a3', 'a2', 'a1', 'a0', 'ansi-a', 'ansi-b', 'ansi-c', 'ansi-d', 'ansi-e', 'auto'];
+
+const num = (v, lo = -1e7, hi = 1e7) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const pt = (p) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
+const apart = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-6;
+const isViewRef = (s) => typeof s === 'string' && (BUILTIN_VIEWS.includes(s) || VIEW_ID.test(s));
+export const sameScale = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(a, b);
+export const validScale = (s) => num(s) && VIEW_SCALES.some((q) => sameScale(q, s));
+
+/** True when a drawing uses anything of this model (part.js: the file then says version 3). */
+export const usesViewSet = (d) => !!(d && (d.projection || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
+  || d.dims?.length || d.marks?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
+  || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
+
+/** The letters of sheet 1's section and detail are A and B; added views take the next free one (no I, O, Q: they read as digits). */
+export const LETTERS = 'CDEFGHJKLMNPRSTUVWXYZ'.split('');
+export function nextLetter(d) {
+  const used = new Set((d.views || []).map((v) => v.letter).filter(Boolean));
+  for (let n = 0; n < 40; n++) for (const L of LETTERS) { const s = n ? L + n : L; if (!used.has(s)) return s; }
+  return 'Z99';
+}
+
+// ---------------------------------------------------------------- ids, sheets, views
+export function newId(d, prefix) {
+  const all = [...(d.views || []), ...(d.sheets || []), ...(d.breaks || []), ...(d.breakouts || []), ...(d.dims || []), ...(d.marks || []), ...(d.items || [])];   // ORS4.11: one counter for every id
+  const n = Math.max(d.nextId || 1, prefix === 's' ? 2 : 1, ...all.map((x) => Number(x.id.slice(1)) + 1));
+  d.nextId = n + 1;
+  return prefix + n;
+}
+
+/** Every sheet in order, sheet 1 first: [{ id, size, portrait, scale, name }]. */
+export const sheetsOf = (d) => [{ id: 's1', size: d?.sheet || 'a3', portrait: !!d?.portrait, scale: d?.scale || null, name: '' },
+  ...(d?.sheets || []).map((s) => ({ id: s.id, size: s.size || d.sheet || 'a3', portrait: !!s.portrait, scale: s.scale || null, name: s.name || '' }))];
+
+export const addedView = (d, id) => (d?.views || []).find((v) => v.id === id) || null;
+export const layoutOf = (d, id) => d?.layout?.[id] || {};
+/** The sheet a view is on. */
+export function viewSheet(d, id) {
+  const s = layoutOf(d, id).sheet;
+  return s && (d.sheets || []).some((x) => x.id === s) ? s : 's1';
+}
+/** The ids of the views this drawing asks for (built-ins that are there and not hidden, then the added ones). */
+export function viewIds(d) {
+  const out = ['front', 'top', 'right', 'iso', ...(d?.section ? ['section'] : []), ...(d?.detail ? ['detail'] : [])].filter((id) => !layoutOf(d, id).hidden);
+  return out.concat((d?.views || []).map((v) => v.id));
+}
+/** The parent a view is drawn from (null for standard, flat and built-in main views). */
+export function parentOf(d, id) {
+  if (id === 'detail') return d?.detail?.of || null;
+  const v = addedView(d, id);
+  return v && v.of ? v.of : null;
+}
+/** The view `id` and every view made from it, directly or through another. */
+export function descendants(d, id) {
+  const out = [id];
+  for (let i = 0; i < out.length; i++) for (const k of ['detail', ...(d.views || []).map((v) => v.id)]) if (parentOf(d, k) === out[i] && !out.includes(k)) out.push(k);
+  return out;
+}
+
+/**
+ * What a view lines up with when the person has not said otherwise: { to, axis:'fold' } (along the projection direction)
+ * or null. Top and right line up with front; a section drawn from a line, and an auxiliary view, with their parent.
+ */
+export function defaultAlign(d, id) {
+  if (id === 'top' || id === 'right') return { to: 'front', axis: 'fold' };
+  const v = addedView(d, id);
+  if (v && (v.type === 'aux' || (v.type === 'section' && v.line))) return { to: v.of, axis: 'fold' };
+  return null;
+}
+/** The alignment in force: the person's own, else the default unless it was broken (layout.free). */
+export function alignOf(d, id) {
+  const l = layoutOf(d, id);
+  if (l.align) return l.align;
+  return l.free ? null : defaultAlign(d, id);
+}
+
+export function setLayout(d, id, patch) {
+  const next = { ...layoutOf(d, id), ...patch };
+  for (const [k, v] of Object.entries(next)) if (v === undefined || v === null || v === false || (k === 'sheet' && v === 's1')) delete next[k];
+  const all = { ...(d.layout || {}) };
+  if (Object.keys(next).length) all[id] = next; else delete all[id];
+  if (Object.keys(all).length) d.layout = all; else delete d.layout;
+}
+
+/** Add a view (def without id) to a sheet → its id. Sections, details and auxiliary views get a letter. */
+export function addView(d, def, sheetId = 's1') {
+  if ((d.views || []).length >= MAX_VIEWS) throw new Error(t('draw.err.too_many_views', { n: MAX_VIEWS }));
+  const v = { id: newId(d, 'v'), ...def };
+  if (['section', 'detail', 'aux'].includes(v.type) && !v.letter) v.letter = nextLetter(d);
+  d.views = [...(d.views || []), v];
+  if (sheetId !== 's1') setLayout(d, v.id, { sheet: sheetId });
+  return v.id;
+}
+
+const dropFrom = (d, key, keep) => { if (!d[key]) return; d[key] = d[key].filter(keep); if (!d[key].length) delete d[key]; };
+
+/** Take a view away, with the views made from it, their breaks, notes and placements. A built-in main view is hidden. */
+export function removeView(d, id) {
+  const gone = descendants(d, id);
+  const isGone = (k) => gone.includes(k);
+  for (const k of gone) {
+    if (k === 'section') d.section = null;
+    else if (k === 'detail') d.detail = null;
+    dropFrom(d, 'breaks', (b) => b.of !== k);
+    dropFrom(d, 'breakouts', (b) => b.of !== k);
+    if (['front', 'top', 'right', 'iso'].includes(k)) { setLayout(d, k, { hidden: true, at: null, align: null }); continue; }
+    if (d.layout) { delete d.layout[k]; if (!Object.keys(d.layout).length) delete d.layout; }
+  }
+  dropFrom(d, 'views', (v) => !isGone(v.id));
+  d.notes = (d.notes || []).filter((n) => !isGone(n.view));
+  dropFrom(d, 'dims', (q) => !isGone(q.view));   // ORS4.11
+  dropFrom(d, 'marks', (q) => !isGone(q.view));
+  dropFrom(d, 'items', (q) => !q.view || !isGone(q.view));   // ORS4.13: leaders, balloons and hatches go with their view
+  if (d.holeTable && isGone(d.holeTable.view)) delete d.holeTable;
+  for (const [k, l] of Object.entries(d.layout || {})) if (l.align && isGone(l.align.to)) setLayout(d, k, { align: null });
+  return gone;
+}
+
+/** Bring a hidden built-in main view back. */
+export const showView = (d, id) => setLayout(d, id, { hidden: null });
+
+export function moveToSheet(d, id, sheetId) { setLayout(d, id, { sheet: sheetId, at: null, align: null }); }
+
+/** A second copy of a view on a sheet → the new view's id (its breaks and broken-out sections come along; notes do not). */
+export function copyView(d, id, sheetId = 's1') {
+  let def;
+  const v = addedView(d, id);
+  // a copy is the same view shown again, so it keeps the letter (and its cutting line is drawn once)
+  if (v) { const { id: _id, ...rest } = v; def = JSON.parse(JSON.stringify(rest)); }
+  else if (['front', 'top', 'right', 'iso'].includes(id)) def = { type: 'standard', std: id };
+  else if (id === 'section' && d.section) def = { type: 'section', look: d.section.of, letter: 'A', ...(d.section.at !== undefined ? { at: d.section.at } : {}) };
+  else if (id === 'detail' && d.detail) def = { type: 'detail', of: d.detail.of, at: [...d.detail.at], r: d.detail.r, scale: d.detail.scale, letter: 'B' };
+  else throw new Error(t('draw.err.no_view'));
+  const made = addView(d, def, sheetId);
+  const l = layoutOf(d, id);
+  if (l.scale) setLayout(d, made, { scale: l.scale });
+  for (const b of (d.breaks || []).filter((q) => q.of === id)) addBreak(d, { of: made, axis: b.axis, from: b.from, to: b.to });
+  for (const b of (d.breakouts || []).filter((q) => q.of === id)) addBreakout(d, { of: made, at: [...b.at], r: b.r, ...(b.depth !== undefined ? { depth: b.depth } : {}) });
+  return made;
+}
+
+export function addSheet(d, props = {}) {
+  if ((d.sheets || []).length + 1 >= MAX_SHEETS) throw new Error(t('draw.err.too_many_sheets', { n: MAX_SHEETS }));
+  const s = { id: newId(d, 's'), ...props };
+  d.sheets = [...(d.sheets || []), s];
+  return s.id;
+}
+export function setSheet(d, id, patch) {
+  const set = (o, k, v) => { if (v === undefined || v === null || v === false || v === '') delete o[k]; else o[k] = v; };
+  if (id === 's1') {
+    for (const [k, v] of Object.entries(patch)) set(d, k === 'size' ? 'sheet' : k, k === 'size' && v === 'a3' ? null : v);
+    return;
+  }
+  const s = (d.sheets || []).find((x) => x.id === id);
+  if (s) for (const [k, v] of Object.entries(patch)) set(s, k, v);
+}
+/** Delete an added sheet; the views on it go back to sheet 1 (nothing drawn is lost). → how many views moved. */
+export function removeSheet(d, id) {
+  if (id === 's1') return 0;
+  const moved = viewIds(d).filter((k) => viewSheet(d, k) === id);
+  for (const [k, l] of Object.entries(d.layout || {})) if (l.sheet === id) setLayout(d, k, { sheet: null, at: null });
+  for (const q of d.items || []) if (q.sheet === id) q.sheet = 's1';   // ORS4.13: nothing drawn is lost
+  if (d.partsList?.sheet === id) { delete d.partsList.sheet; delete d.partsList.at; }
+  dropFrom(d, 'sheets', (s) => s.id !== id);
+  return moved.length;
+}
+
+const overlaps = (list, b) => list.some((q) => q.of === b.of && q.axis === b.axis && b.from < q.to - 1e-9 && b.to > q.from + 1e-9);
+export function addBreak(d, b) {
+  const [from, to] = [Math.min(b.from, b.to), Math.max(b.from, b.to)];
+  const next = { of: b.of, axis: b.axis, from, to };
+  if (!(to - from > 1e-6)) throw new Error(t('draw.err.break_empty'));
+  if (overlaps(d.breaks || [], next)) throw new Error(t('draw.err.break_overlap'));
+  if ((d.breaks || []).length >= MAX_BREAKS) throw new Error(t('draw.err.too_many_views', { n: MAX_BREAKS }));
+  const q = { id: newId(d, 'b'), ...next };
+  d.breaks = [...(d.breaks || []), q];
+  return q.id;
+}
+export const removeBreak = (d, id) => dropFrom(d, 'breaks', (b) => b.id !== id);
+export function addBreakout(d, b) {
+  if ((d.breakouts || []).length >= MAX_BREAKS) throw new Error(t('draw.err.too_many_views', { n: MAX_BREAKS }));
+  const q = { id: newId(d, 'k'), of: b.of, at: b.at, r: b.r, ...(b.depth !== undefined && b.depth !== null ? { depth: b.depth } : {}) };
+  d.breakouts = [...(d.breakouts || []), q];
+  return q.id;
+}
+export const removeBreakout = (d, id) => dropFrom(d, 'breakouts', (b) => b.id !== id);
+
+/**
+ * The breaks a view is drawn with: its own, and (so the views stay lined up) front's across breaks on the top view and its
+ * up breaks on the right view, and the same the other way round, while those two are lined up with front.
+ */
+export function breaksFor(d, id) {
+  const all = d?.breaks || [];
+  const own = all.filter((b) => b.of === id);
+  const add = (of, axis) => { for (const b of all) if (b.of === of && b.axis === axis && !overlaps(own, { ...b, of: id })) own.push({ ...b, of: id }); };
+  const lined = (k) => alignOf(d, k)?.axis === 'fold' && viewSheet(d, k) === viewSheet(d, 'front') && !layoutOf(d, k).scale && !layoutOf(d, 'front').scale;
+  if (id === 'top' && lined('top')) add('front', 'u');
+  if (id === 'right' && lined('right')) add('front', 'v');
+  if (id === 'front') { if (lined('top')) add('top', 'u'); if (lined('right')) add('right', 'v'); }
+  return own.sort((a, b) => a.axis.localeCompare(b.axis) || a.from - b.from);
+}
+
+/** What the geometry of the added views depends on (the views must be made again when this changes). */
+export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views || [], d?.breakouts || []]);
+
+// ---------------------------------------------------------------- reading an untrusted file
+/** Check the fields of this model in a file's drawing `d` and write the clean ones into `out`, or throw Error. */
+export function readViewSet(d, out) {
+  readDims(d, out);   // ORS4.11 / ORS4.15
+  readItems(d, out);   // ORS4.13
+  if (d.partsList !== undefined && d.partsList !== null) { const pl = readPartsList(d.partsList); if (!pl) throw new Error(t('draw.err.file_bad')); out.partsList = pl; }   // ORS4.14
+  const need = (c) => { if (!c) throw new Error(t('draw.err.file_bad')); };
+  const list = (v, max) => { need(Array.isArray(v) && v.length <= max && v.every((x) => x && typeof x === 'object')); return v; };
+  const ids = new Set();
+  const id = (v, re) => { need(typeof v === 'string' && re.test(v) && !ids.has(v)); ids.add(v); return v; };
+  if (d.projection !== undefined && d.projection !== null) { need(d.projection === 'first' || d.projection === 'third'); if (d.projection === 'first') out.projection = 'first'; }
+  if (d.portrait) out.portrait = true;
+  if (d.scale !== undefined && d.scale !== null) { need(validScale(d.scale)); out.scale = d.scale; }
+  if (d.sheets !== undefined && d.sheets !== null) {
+    const ss = list(d.sheets, MAX_SHEETS - 1).map((s) => {
+      const o = { id: id(s.id, SHEET_ID) };
+      if (s.size !== undefined) { need(PAPER_KEYS.includes(s.size)); o.size = s.size; }
+      if (s.portrait) o.portrait = true;
+      if (s.scale !== undefined && s.scale !== null) { need(validScale(s.scale)); o.scale = s.scale; }
+      if (s.name !== undefined) { need(typeof s.name === 'string'); const n = s.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40).trim(); if (n) o.name = n; }
+      return o;
+    });
+    if (ss.length) out.sheets = ss;
+  }
+  const refs = [];
+  const ref = (v) => { need(isViewRef(v)); refs.push(v); return v; };
+  if (d.views !== undefined && d.views !== null) {
+    const vs = list(d.views, MAX_VIEWS).map((v) => {
+      need(VIEW_TYPES.includes(v.type));
+      const o = { id: id(v.id, VIEW_ID), type: v.type };
+      const letter = () => { need(typeof v.letter === 'string' && /^[A-Z]\d{0,2}$/.test(v.letter)); o.letter = v.letter; };
+      if (v.type === 'standard') { need(STANDARD_VIEWS.includes(v.std)); o.std = v.std; }
+      if (v.type === 'section') {
+        if (v.look !== undefined) { need(LOOKS.includes(v.look) && (v.at === undefined || num(v.at))); o.look = v.look; if (v.at !== undefined) o.at = v.at; }
+        else {
+          need(Array.isArray(v.line) && (v.line.length === 2 || v.line.length === 3) && v.line.every(pt) && v.line.every((p, i) => !i || apart(v.line[i - 1], p)));
+          o.of = ref(v.of); o.line = v.line.map((p) => [...p]); if (v.flip) o.flip = true;
+        }
+        letter();
+      }
+      if (v.type === 'detail') { need(pt(v.at) && num(v.r, 1e-3, 1e6) && DETAIL_TIMES.includes(v.scale)); Object.assign(o, { of: ref(v.of), at: [...v.at], r: v.r, scale: v.scale }); letter(); }
+      if (v.type === 'aux') { need(Array.isArray(v.edge) && v.edge.length === 2 && v.edge.every(pt) && apart(v.edge[0], v.edge[1])); o.of = ref(v.of); o.edge = v.edge.map((p) => [...p]); if (v.flip) o.flip = true; letter(); }
+      return o;
+    });
+    if (vs.length) out.views = vs;
+  }
+  // every parent is there, and no view is made from itself
+  const has = (k) => BUILTIN_VIEWS.includes(k) || !!addedView(out, k);
+  for (const r of refs) need(has(r) && r !== 'iso' && (r !== 'section' || out.section) && (r !== 'detail'));
+  for (const v of out.views || []) {
+    const seen = new Set([v.id]);
+    for (let k = v.of; k; k = parentOf(out, k)) { need(!seen.has(k)); seen.add(k); }
+    if (v.of) { const p = addedView(out, v.of); need(!p || (p.type !== 'flat' && p.type !== 'detail' && !(p.type === 'standard' && p.std === 'iso'))); }
+  }
+  if (d.breaks !== undefined && d.breaks !== null) {
+    const bs = list(d.breaks, MAX_BREAKS).map((b) => { need(has(b.of) && (b.axis === 'u' || b.axis === 'v') && num(b.from) && num(b.to) && b.to - b.from > 1e-6); return { id: id(b.id, BREAK_ID), of: b.of, axis: b.axis, from: b.from, to: b.to }; });
+    bs.forEach((b, i) => need(!overlaps(bs.slice(0, i), b)));
+    if (bs.length) out.breaks = bs;
+  }
+  if (d.breakouts !== undefined && d.breakouts !== null) {
+    const ks = list(d.breakouts, MAX_BREAKS).map((b) => { need(has(b.of) && pt(b.at) && num(b.r, 1e-3, 1e6) && (b.depth === undefined || num(b.depth))); return { id: id(b.id, OUT_ID), of: b.of, at: [...b.at], r: b.r, ...(b.depth !== undefined ? { depth: b.depth } : {}) }; });
+    if (ks.length) out.breakouts = ks;
+  }
+  if (d.layout !== undefined && d.layout !== null) {
+    need(typeof d.layout === 'object' && !Array.isArray(d.layout) && Object.keys(d.layout).length <= MAX_VIEWS + BUILTIN_VIEWS.length);
+    const all = {};
+    for (const [k, l] of Object.entries(d.layout)) {
+      need(l && typeof l === 'object' && isViewRef(k) && has(k));
+      const o = {};
+      if (l.sheet !== undefined) { need(l.sheet === 's1' || (out.sheets || []).some((s) => s.id === l.sheet)); if (l.sheet !== 's1') o.sheet = l.sheet; }
+      if (l.at !== undefined) { need(pt(l.at)); o.at = [...l.at]; }
+      if (l.scale !== undefined) { need(validScale(l.scale)); o.scale = l.scale; }
+      if (l.hidden) o.hidden = true;
+      if (l.free) o.free = true;
+      if (l.align !== undefined) { need(l.align && has(l.align.to) && l.align.to !== k && (l.align.axis === 'h' || l.align.axis === 'v')); o.align = { to: l.align.to, axis: l.align.axis }; }
+      if (Object.keys(o).length) all[k] = o;
+    }
+    if (Object.keys(all).length) out.layout = all;
+  }
+  if (d.explode !== undefined && d.explode !== null) { need(typeof d.explode === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(d.explode)); out.explode = d.explode; }   // ORS4.14: an assembly drawing's exploded view
+  if (d.nextId !== undefined && d.nextId !== null) { need(Number.isInteger(d.nextId) && d.nextId >= 1 && d.nextId <= 100000); out.nextId = d.nextId; }
+}

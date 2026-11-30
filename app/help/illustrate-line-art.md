@@ -19,4 +19,4 @@ Line art is worked out from the parts' shapes by the mesh method (the same one P
 
 ## Not built yet
 
-- Pictures at the path tracer's quality (ModelCraft's renderer) are not offered here; PNG pictures are the 3D view's own look.
+- The PNG pictures exported here are the manual's own look. For a rendered picture, make it in [the Render workspace](topic:render), then put it on a view with {{ui:Rendered picture}}.

@@ -2,7 +2,7 @@
 title: Čo je nové vo verzii 0.9 (staršie)
 summary: PartCraft 0.9 prináša zaoblenia medzi plochami a zhrubnutie na telesá, zostavy s tisícmi súčiastok, trezor dokumentov s revíziami, doplnok Solid FEM na pevnosť, desať metód oblúka, britské oceľové profily, fázu tlače a doplnky tlače na živicu.
 keywords: čo je nové 0.9, staršie vydanie, čo je nové, poznámky k vydaniu, zoznam zmien, 0.9, zaoblenie medzi plochami, kotúľajúca guľa, zaoblenie viacerých hrán, zhrubnutie, teleso z plôch, step škrupina, iges teleso, zaoblenia zo skenu, veľká zostava, odľahčené zobrazenie, 20000 súčiastok, dokumenty, trezor, odhlásenie, revízia, vydanie, kde sa používa, prepojenie s Rhino, grasshopper, 3dm, kurzory, výrobná hala, fronta úloh, solid fem, konečné prvky, von Mises, vlastná frekvencia, metódy oblúka, oblúk tromi bodmi, britské oceľové profily, fáza tlače, živica, goo, ctb, podložka, rozvinúť, čo je nové, zoznam zmien, 0.8, 0.8.1, verzia, nové funkcie, živá analýza, aktualizovať počas úprav, zlomiť to, čo sa zlomí ako prvé, faktor zaťaženia, nelineárne, plastické tečenie, kontakt, calculix, štúdia pohybu, vôľa, plochy, nurbs, vyhladiť, trup, zebra, engineer, generátor, generované teleso, náčrt z fotografie, mierka pre tlač, rozdelenie pre tlač, zmrštenie, rozmiestnené tabule, g-kód, výkres, okótovať otvory, asistent, mcp, jazyky, riadky panela nástrojov
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Toto je to, čo sa zmenilo vo PartCraft 0.9 v porovnaní s 0.8.1. Zakrivené plochy sa teraz uzavrú do telies, zostavy s tisíckami súčiastok zostávajú použiteľné, trezor dokumentov uchováva revízie a doplnok Solid FEM kontroluje pevnosť v súčiastke. Každá položka uvádza, kde ju nájsť.

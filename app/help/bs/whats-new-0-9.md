@@ -2,7 +2,7 @@
 title: Novo u 0.9 (ranije)
 summary: PartCraft 0.9 dodaje zaobljenja između površina i zadebljavanje u tijela, sklopove od hiljada dijelova, trezor dokumenata s revizijama, dodatak Solid FEM za naprezanje, deset metoda lukova, britanske čelične profile, fazu štampanja i dodatke za štampanje smolom.
 keywords: novo u 0.9, ranije izdanje, novo, što je novo, bilješke o izdanju, dnevnik promjena, 0.9, zaobljenje između površina, kotrljajuća kugla, zaobljenje više ivica, zadebljavanje, čvrsto tijelo iz površina, step ljuska, iges tijelo, zaobljenja iz skeniranja, veliki sklop, pojednostavljeni prikaz, 20000 dijelova, dokumenti, trezor, odjava, revizija, izdanje, gdje se koristi, veza s Rhinom, grasshopper, 3dm, kursori, pogon, red poslova, solid fem, konačni elementi, von mises, prirodna frekvencija, metode lukova, tri tačke, britanski čelični profili, plavi priručnik, faza štampanja, smola, goo, ctb, podloga, ravnaj, raspored traka, 0.8, 0.8.1, verzija, nove funkcije, analiza uživo, ažuriranje dok uređujete, slomi ga, šta prvo popušta, faktor opterećenja, nelinearno, popuštanje, plastična deformacija, kontakt, calculix, studija kretanja, zazor, površine, nurbs, glađenje, omotač, zebra, inženjer, generator, generisano tijelo, skica iz fotografije, razmjera za štampanje, podjela za štampanje, skupljanje, gniježđeni listovi, g-kod, crtež, kotiraj rupe, asistent, mcp, jezici, redovi alatne trake
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Ovo je šta se promijenilo u PartCraftu 0.9, u odnosu na 0.8.1. Slobodne površine sada se zatvaraju u tijela, sklopovi od hiljada dijelova ostaju upotrebljivi, trezor dokumenata čuva revizije, a dodatak Solid FEM provjerava naprezanje u dijelu. Svaka stavka kaže gdje je naći.

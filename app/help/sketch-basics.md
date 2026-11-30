@@ -59,7 +59,7 @@ Each size you typed becomes a **driving dimension** in the same step, so the ske
 
 Turn this off in {{ui:Settings}} › {{ui:PartCraft}} › **Dimension as you draw** if you only want to draw by clicks. See [PartCraft settings](topic:settings).
 
-{{ui:More}}, at the end of the sketch tools, holds the control-point spline, Extend, Offset, Mirror, Polygon, Slot, the sketch patterns and Project edge: see [Splines, trim, offset and other sketch tools](topic:sketch-tools).
+{{ui:More}}, at the end of the sketch tools, holds the control-point spline, Extend, Offset, Mirror, Polygon, Slot, Ellipse, Elliptical arc, Tangent arc, Conic, the linked sketch patterns and Project edge: see [Splines, trim, offset and other sketch tools](topic:sketch-tools) and [Ellipses, conics, tangent arcs and splines](topic:sketch-curves).
 
 ### Snapping
 

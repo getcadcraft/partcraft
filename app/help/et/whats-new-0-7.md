@@ -2,7 +2,7 @@
 title: Mis on uut versioonis 0.7 (varasem)
 summary: PartCraft 0.7 lisab juhendite töötoa Illustreeri, STEP-, STL-, OBJ-, 3MF- ja .3dm-failide avamise tahkiskehadena, keevitatud raamid profiilidest, suletud ahelaga mehhanismid, sadade elementidega detailid, variantide paki oma konfiguratsioonidest, muudetavad postprotsessorid, 3D-viimistluse ja tööriistateegi, lõikejäägid paigutuste vahel, laserprogrammid, USD-ekspordi ja tööriistad oma tehisintellekti assistendile.
 keywords: mis on uut 0.7, varasem väljalase, väljalaskemärkmed, muudatuste logi, muudatused, 0.7, versioon, uued funktsioonid, illustreeri, juhend, tehniline joonistus, lahtivõetud vaade, numbrimärgid, detailide loend, juhised, interaktiivne 3D, animatsioon, step, stp, stl, obj, 3mf, 3dm, võrk tahkiseks, avatud võrk, keevisdetail, konstruktsioonielement, raam, lõikenimekiri, suletud ahel, mehhanism, nelilüli, suur detail, palju elemente, variantide pakk, variandid, konfigureerija, postprotsessor, muuda postprotsessorit, cpost, paralleel, skallop, 3D-viimistlus, tööriistateek, tooriku värvid, lõikejääk, laser, usd, usdz, assistent, mcp, tihe, ühikud, portugali keel
-from: 236f6da8
+from: c6518c72
 ---
 
 See on see, mis muutus PartCrafti versioonis 0.7 võrreldes versiooniga 0.6. Detailid tulevad sisse rohkematest failidest ja uus töötuba teeb sinu konstruktsioonist juhendeid.

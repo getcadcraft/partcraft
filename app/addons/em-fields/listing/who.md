@@ -1,0 +1,4 @@
+- An electronics or power engineer who wants a quick, checked number before opening a full simulation.
+- A radio amateur or antenna hobbyist sizing a wire antenna and its match.
+- A machine designer doing a first sizing of a motor or a transformer.
+- A student who wants to see a formula and a numerical solution agree.

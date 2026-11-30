@@ -2,7 +2,7 @@
 title: Nyheter i 0.9 (tidigare)
 summary: PartCraft 0.9 lägger till rundningar mellan ytor och förtjockning till solider, sammanställningar med tusentals delar, ett dokumentvalv med revisioner, ett Solid FEM-tillägg för spänning, tio bågmetoder, brittiska stålprofiler, ett utskriftssteg och tillägg för hartsutskrift. Varje punkt anger var man hittar den.
 keywords: nyheter 0.9, tidigare version, vad är nytt, release notes, ändringslogg, 0.9, rundning mellan ytor, rullande kula, rundning av flera kanter, förtjockning, solid från ytor, step-skal, iges-solid, skanningsrundningar, stor sammanställning, lättviktsvisning, 20000 delar, dokument, valv, checka ut, revision, release, var använd, rhino-länk, grasshopper, 3dm, markörer, fabriksgolv, jobbkö, solid fem, finit element, von mises, egenfrekvens, bågmetoder, 3-punktsbåge, brittiska stålprofiler, blå bok, utskriftssteg, harts, goo, ctb, bädd, lägg ut, ändringar, 0.8, 0.8.1, version, nya funktioner, livesanalys, uppdatera vid redigering, bryt den, vad går sönder först, lastfaktor, olinjär, flytgräns, plastisk töjning, kontakt, calculix, rörelsestudie, spel, ytor, nurbs, jämna ut, skrov, zebra, engineer, generator, genererad kropp, skiss från foto, skala för utskrift, dela för utskrift, krympning, nästade plåtar, G-kod, ritning, mått på hål, assistent, mcp, språk, verktygsfältsrader
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Det här är vad som ändrades i PartCraft 0.9, jämfört med 0.8.1. Fria ytor sluts nu till solider, sammanställningar med tusentals delar förblir användbara, ett dokumentvalv behåller revisioner och ett Solid FEM-tillägg kontrollerar spänningen i en del. Varje punkt anger var den hittas.

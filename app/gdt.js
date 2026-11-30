@@ -21,6 +21,7 @@
  */
 import { charAdvance } from './font.js';
 import { t as tr } from './i18n.js';
+import { readAnchor } from './drawing-anchors.js';   // ORS4.15
 
 export const DRAW = {
   h: 3.5,          // lettering height (mm)
@@ -69,20 +70,36 @@ export function newAnnotation(kind, props = {}) {
     };
   }
   if (kind === 'finish') return { ...base, ra: props.ra ?? 1.6, process: props.process || 'removal', note: props.note || '' };
+  if (kind === 'weld') return { ...base, arrow: props.arrow === undefined ? { type: 'fillet', size: '', length: '' } : props.arrow, other: props.other || null, around: !!props.around, field: !!props.field, tail: props.tail || '' };   // ORS4.13
   throw new Error(tr('model.gdt.unknown_kind'));
 }
+
+// ORS4.13: welding symbols and the fuller surface texture symbol
+export const WELD_TYPES = ['fillet', 'square', 'v', 'bevel', 'plug', 'spot'];
+export const ROUGHNESS = ['Ra', 'Rz'];
+export const LAYS = ['', 'parallel', 'square', 'cross', 'multi', 'circular', 'radial'];
+const weldSide = (v) => v === null || v === undefined || (typeof v === 'object' && WELD_TYPES.includes(v.type) && ['size', 'length'].every((k) => typeof v[k] === 'string' && v[k].length <= 12));
 
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /** null when the annotation is right, else a plain-English reason. */
 export function validate(a) {
   if (!a || typeof a !== 'object') return tr('model.gdt.missing');
-  if (!VIEW_NAMES.includes(a.view)) return tr('model.gdt.unknown_view');
+  if (!VIEW_NAMES.includes(a.view) && !/^v[1-9]\d{0,4}$/.test(a.view)) return tr('model.gdt.unknown_view');   // ORS4.12: or an added view
   if (a.kind === 'datum') return DATUM_LETTERS.includes(a.letter) ? null : tr('model.gdt.datum_letter');
   if (a.kind === 'finish') {
     if (!fin(a.ra) || a.ra <= 0 || a.ra > 1000) return tr('model.gdt.ra_range');
     if (!PROCESSES[a.process]) return tr('model.gdt.process_unknown');
     if (typeof a.note !== 'string' || a.note.length > 40) return tr('model.gdt.note_long');
+    if (a.param !== undefined && !ROUGHNESS.includes(a.param)) return tr('draw.weld.err.param');   // ORS4.13
+    if (a.lay !== undefined && !LAYS.includes(a.lay)) return tr('draw.weld.err.lay');
+    if (a.allowance !== undefined && !(fin(a.allowance) && a.allowance > 0 && a.allowance <= 1000)) return tr('draw.weld.err.allowance');
+    return null;
+  }
+  if (a.kind === 'weld') {   // ORS4.13
+    if (!weldSide(a.arrow) || !weldSide(a.other)) return tr('draw.weld.err.side');
+    if (!a.arrow && !a.other) return tr('draw.weld.err.none');
+    if (typeof a.tail !== 'string' || a.tail.length > 40) return tr('model.gdt.note_long');
     return null;
   }
   if (a.kind !== 'fcf') return tr('model.gdt.unknown_kind');
@@ -121,14 +138,18 @@ export function readNotes(raw) {
     if (!n || typeof n !== 'object') throw bad('model.gdt.note.not_note');
     if (typeof n.id !== 'string' || !/^g\d{1,9}$/.test(n.id) || ids.has(n.id)) throw bad('model.gdt.note.bad_id');
     ids.add(n.id);
-    if (!['datum', 'fcf', 'finish'].includes(n.kind)) throw bad('model.gdt.note.unknown_kind');
-    if (!VIEW_NAMES.includes(n.view)) throw bad('model.gdt.note.unknown_view');
+    if (!['datum', 'fcf', 'finish', 'weld'].includes(n.kind)) throw bad('model.gdt.note.unknown_kind');   // ORS4.13: weld
+    if (!VIEW_NAMES.includes(n.view) && !/^v[1-9]\d{0,4}$/.test(n.view)) throw bad('model.gdt.note.unknown_view');   // ORS4.12: or an added view
     if (!pair(n.at, 1e6)) throw bad('model.gdt.note.bad_at');
     if (!pair(n.off, 2000)) throw bad('model.gdt.note.bad_off');
     const a = { id: n.id, kind: n.kind, view: n.view, at: [...n.at], off: [...n.off] };
+    if (n.ref !== undefined && n.ref !== null) { const r = readAnchor(n.ref); if (!r || r.k === 'uv') throw bad('model.gdt.note.bad_at'); a.ref = r; }   // ORS4.15: the edge the symbol holds
     if (n.kind === 'datum') a.letter = clean(n.letter, 2);
-    else if (n.kind === 'finish') Object.assign(a, { ra: n.ra, process: n.process, note: clean(n.note, 40) });
-    else {
+    else if (n.kind === 'finish') { Object.assign(a, { ra: n.ra, process: n.process, note: clean(n.note, 40) }); for (const k of ['param', 'lay', 'allowance']) if (n[k] !== undefined && n[k] !== '' && !(k === 'param' && n[k] === 'Ra')) a[k] = n[k]; }   // ORS4.13
+    else if (n.kind === 'weld') {   // ORS4.13
+      const side = (v) => (v && typeof v === 'object' ? { type: v.type, size: clean(v.size, 12), length: clean(v.length, 12) } : null);
+      Object.assign(a, { arrow: side(n.arrow), other: side(n.other), around: n.around === true, field: n.field === true, tail: clean(n.tail, 40) });
+    } else {
       if (!Array.isArray(n.datums) || n.datums.length > 3) throw bad('model.gdt.note.bad_datums');
       Object.assign(a, { char: n.char, dia: n.dia === true, tol: n.tol, mod: n.mod ?? '', datums: n.datums.map((d) => ({ letter: clean(d && d.letter, 2), mod: (d && d.mod) ?? '' })) });
     }
@@ -143,7 +164,11 @@ const num = (v) => String(Number(v.toFixed(4)));
 /** Short ASCII description for lists. */
 export function describe(a) {
   if (a.kind === 'datum') return tr('model.gdt.describe.datum', { letter: a.letter });
-  if (a.kind === 'finish') return a.note ? tr('model.gdt.describe.finish_note', { ra: num(a.ra), process: PROCESSES[a.process], note: a.note }) : tr('model.gdt.describe.finish', { ra: num(a.ra), process: PROCESSES[a.process] });
+  if (a.kind === 'finish') { const s = a.note ? tr('model.gdt.describe.finish_note', { ra: num(a.ra), process: PROCESSES[a.process], note: a.note }) : tr('model.gdt.describe.finish', { ra: num(a.ra), process: PROCESSES[a.process] }); return a.param === 'Rz' ? s.replace('Ra', 'Rz') : s; }
+  if (a.kind === 'weld') {   // ORS4.13
+    const side = (v, key) => (v ? tr(key, { type: tr('draw.weld.type.' + v.type), size: [v.size, v.length].filter(Boolean).join(' / ') }) : '');
+    return [side(a.arrow, 'draw.weld.describe.arrow'), side(a.other, 'draw.weld.describe.other'), a.around ? tr('draw.weld.around') : '', a.field ? tr('draw.weld.field') : '', a.tail].filter(Boolean).join(' | ');
+  }
   const c = CHARACTERISTICS[a.char];
   const m = (x) => (x ? ' (' + x + ')' : '');
   const label = c.label.replace(/ \(.*\)$/, ''), tol = num(a.tol);
@@ -327,13 +352,60 @@ export function annotationGeometry(a, anchor) {
     frame.segs.push([tip[0], tip[1], sTop[0], sTop[1]], [tip[0], tip[1], lTop[0], lTop[1]]);
     if (a.process === 'removal') frame.segs.push([sTop[0], sTop[1], tip[0] + H1 * k, tip[1] + H1]);
     if (a.process === 'noRemoval') { const rc = H1 / 3; poly(circlePts([tip[0], tip[1] + 2 * rc], rc, 32), frame.segs); out.circle = { c: [tip[0], tip[1] + 2 * rc], r: rc }; }
-    const raText = 'Ra ' + num(a.ra);
+    const raText = (a.param || 'Ra') + ' ' + num(a.ra);   // ORS4.13: Rz, lay, machining allowance
     const ext = Math.max(textW(raText, h), a.note ? textW(a.note, 2.5) : 0) + 2;
+    if (a.allowance) texts.push({ x: sTop[0] - 1, y: tip[1] + 0.2, size: 2.5, text: num(a.allowance), anchor: 'end' });
+    if (a.lay) {
+      const x = tip[0] + H1 * k + 3, y = tip[1] + 0.4, g = frame.segs;
+      if (a.lay === 'parallel') g.push([x, y + 0.8, x + 3, y + 0.8], [x, y + 2.2, x + 3, y + 2.2]);
+      else if (a.lay === 'square') g.push([x, y, x + 3, y], [x + 1.5, y, x + 1.5, y + 3]);
+      else if (a.lay === 'cross') g.push([x, y, x + 3, y + 3], [x, y + 3, x + 3, y]);
+      else texts.push({ x, y, size: h, text: { multi: 'M', circular: 'C', radial: 'R' }[a.lay], anchor: 'start' });
+    }
     frame.segs.push([lTop[0], lTop[1], lTop[0] + ext, lTop[1]]);
     texts.push({ x: lTop[0] + 1, y: lTop[1] - 1 - 0.75 * h, size: h, text: raText, anchor: 'start' });
     if (a.note) texts.push({ x: lTop[0] + 1, y: lTop[1] + 1, size: 2.5, text: a.note, anchor: 'start' });
     if (Math.hypot(a.off[0], a.off[1]) > 1e-9) leaderTo(tip);
-  } else throw new Error(tr('model.gdt.unknown_kind'));
+  } else if (a.kind === 'weld') weldGeometry(a, anchor, P, frame, fills, texts, leaderTo);   // ORS4.13
+  else throw new Error(tr('model.gdt.unknown_kind'));
   out.box = boxOf(out.strokes, fills, texts);
   return out;
+}
+
+/**
+ * ORS4.13: a welding symbol: the arrow to the joint, the reference line, and one symbol on each side that is used (the
+ * arrow side below the line, the other side above it), size to the left and length to the right, the all-around circle,
+ * the field-weld flag and the tail with a note. Drawn the way these symbols are commonly drawn; not checked against the
+ * text of ISO 2553 or AWS A2.4.
+ */
+function weldGeometry(a, anchor, P, frame, fills, texts, leaderTo) {
+  const g = frame.segs, dir = a.off[0] < 0 ? -1 : 1, h = 3;
+  const widthOf = (v) => (v ? textW(v.size, h) + textW(v.length, h) + 10 : 0);
+  const L = Math.max(24, widthOf(a.arrow), widthOf(a.other)) + (a.field ? 4 : 0);
+  const end = P[0] + dir * L, left = Math.min(P[0], end), y = P[1];
+  g.push([P[0], y, end, y]);
+  const lead = Math.max(textW(a.arrow?.size || '', h), textW(a.other?.size || '', h));
+  const sx = left + 4 + (a.field ? 2 : 0) + lead + (L - 8 - lead - Math.max(textW(a.arrow?.length || '', h), textW(a.other?.length || '', h)) - 4) / 2;
+  const sym = (v, s) => {   // s: -1 below the line (arrow side), 1 above (other side)
+    if (!v) return;
+    const at = (x, d) => [sx + x, y + s * d];
+    const line = (...pts) => { for (let i = 0; i + 1 < pts.length; i++) g.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]); };
+    if (v.type === 'fillet') line(at(0, 0), at(0, 4), at(4, 0));
+    else if (v.type === 'square') { line(at(0.8, 0), at(0.8, 4)); line(at(3, 0), at(3, 4)); }
+    else if (v.type === 'v') line(at(0, 4), at(2, 0), at(4, 4));
+    else if (v.type === 'bevel') { line(at(0.8, 0), at(0.8, 4)); line(at(0.8, 0), at(4, 4)); }
+    else if (v.type === 'plug') line(at(0, 0), at(0, 3), at(4, 3), at(4, 0));
+    else poly(circlePts(at(2, 2.1), 2.1, 24), g);
+    const ty = s < 0 ? y - 3.6 : y + 0.9;
+    if (v.size) texts.push({ x: sx - 1, y: ty, size: h, text: v.size, anchor: 'end' });
+    if (v.length) texts.push({ x: sx + 5.2, y: ty, size: h, text: v.length, anchor: 'start' });
+  };
+  sym(a.arrow, -1); sym(a.other, 1);
+  if (a.around) poly(circlePts(P, 1.5, 24), g);
+  if (a.field) { g.push([P[0], y, P[0], y + 8]); fills.push({ pts: [[P[0], y + 8], [P[0] + dir * 4, y + 6.7], [P[0], y + 5.4]] }); }
+  if (a.tail) {
+    g.push([end, y, end + dir * 3, y + 3], [end, y, end + dir * 3, y - 3]);
+    texts.push({ x: end + dir * 4, y: y - 1.1, size: h, text: a.tail, anchor: dir > 0 ? 'start' : 'end' });
+  }
+  if (Math.hypot(a.off[0], a.off[1]) > 1e-9) leaderTo(P);
 }

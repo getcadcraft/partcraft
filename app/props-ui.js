@@ -23,6 +23,7 @@ import './surface-ui.js';
 import './meshimport.js';
 import { mountSketchProps } from './sketch-props-ui.js';
 import { mountFeatureProps } from './feature-props-ui.js';
+import { krnAddon, krnNote } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on's note on the part
 
 export function mountProps(ctx) {
   const { hist, editor, tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll } = ctx;
@@ -95,7 +96,7 @@ export function mountProps(ctx) {
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
     return [
       ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), matSel), ...field(t('app.part.curves'), res)], 'part', t('app.grid.part')),
-      el('p', { className: 'pc-note' }, ctx.useExact ? t('app.part.note_exact') : exactOff() ? t('kernel.part.note') : exact.state === 'loading' ? t('app.part.note_mesh_loading') : t('app.part.note_mesh_off')),
+      el('p', { className: 'pc-note', ...(krnAddon() ? { dataset: { krnNote: '' } } : {}) }, krnAddon() && !ctx.useExact ? krnNote(ctx.regen, krnAddon()) : ctx.useExact ? t('app.part.note_exact') : exactOff() ? t('kernel.part.note') : exact.state === 'loading' ? t('app.part.note_mesh_loading') : t('app.part.note_mesh_off')),
       el('p', { className: 'pc-note' }, t('app.part.start_note')),
       ctx.BUI.bodiesBlock(),
     ].filter(Boolean);
@@ -172,6 +173,7 @@ export function mountProps(ctx) {
   const GRID_FEATURES = new Set(['extrude', 'revolve', 'hole', 'fillet', 'chamfer', 'shell']);
   const { featureProps, faceWords, refList } = mountFeatureProps({
     setFeature, field, planeLabel, sketchStateWord, editSketch, selectInput, numInput, check, rollTo, moveSelected, deleteSelected, named, endPick, startPick, exactWhy, propGridBlock, sketchDimsBlock, GRID_FEATURES, ctx,
+    textInput: ctx.textInput, status,   // 0.12 ORS4.18: an add-on feature's panel
   });
 
 
@@ -184,7 +186,7 @@ export function mountProps(ctx) {
     if (id === S.ORIGIN) return t('app.entity.origin');
     const e = S.byId(sk, id);
     if (!e) return id;
-    const kind = e.type === 'point' ? t('app.entity.point') : e.type === 'line' ? (e.construction ? t('app.entity.centerline') : t('app.entity.line')) : e.type === 'circle' ? t('app.entity.circle') : e.type === 'arc' ? t('app.entity.arc') : e.type === 'spline' ? t('app.entity.spline') : e.type;
+    const kind = e.type === 'point' ? t('app.entity.point') : e.type === 'line' ? (e.construction ? t('app.entity.centerline') : t('app.entity.line')) : e.type === 'circle' ? t('app.entity.circle') : e.type === 'arc' ? t('app.entity.arc') : e.type === 'spline' ? t('app.entity.spline') : e.type === 'ellipse' ? (e.s ? t('app.entity.ellipse_arc') : t('app.entity.ellipse')) : e.type === 'conic' ? t('app.entity.conic') : e.type;   // ORS4.20
     return t('app.entity.named', { kind, id });
   }
 

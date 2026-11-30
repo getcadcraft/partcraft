@@ -2,7 +2,7 @@
 title: Có gì mới trong 0.9 (trước đó)
 summary: PartCraft 0.9 thêm bo góc giữa các mặt và làm dày thành khối đặc, cụm lắp ráp hàng nghìn chi tiết, kho Tài liệu với các phiên bản sửa đổi, tiện ích Solid FEM kiểm tra ứng suất, mười cách vẽ cung, kích thước thép UK, giai đoạn In và các tiện ích in nhựa lỏng.
 keywords: có gì mới 0.9, phiên bản cũ, có gì mới, what's new, ghi chú phát hành, nhật ký thay đổi, 0.9, bo góc giữa các mặt, bo góc lăn, bo góc nhiều cạnh, làm dày, khối từ mặt, vỏ step, khối iges, bo góc từ quét, cụm lớn, hiển thị nhẹ, 20000 chi tiết, tài liệu, kho, check out, phiên bản sửa đổi, phát hành, nơi sử dụng, liên kết Rhino, grasshopper, 3dm, con trỏ, sàn xưởng, hàng đợi công việc, solid fem, phần tử hữu hạn, von mises, tần số riêng, cách vẽ cung, cung 3 điểm, tiết diện thép UK, blue book, giai đoạn in, nhựa lỏng, goo, ctb, bệ, trải phẳng, cập nhật, 0.8, 0.8.1, phiên bản, tính năng mới, phân tích trực tiếp, cập nhật khi chỉnh sửa, làm vỡ, cái gì hỏng trước, hệ số tải, phi tuyến, chảy, biến dạng dẻo, tiếp xúc, calculix, nghiên cứu chuyển động, khe hở, bề mặt, nurbs, làm trơn, hull, zebra, kỹ sư, bộ sinh, khối được sinh, phác thảo từ ảnh, chia tỷ lệ để in, chia để in, co ngót, tấm đã sắp xếp, g-code, bản vẽ, kích thước lỗ, trợ lý, mcp, ngôn ngữ, số hàng thanh công cụ
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Đây là những gì đã thay đổi trong PartCraft 0.9, so với 0.8.1. Các mặt tự do giờ khép lại thành khối đặc, cụm lắp ráp hàng nghìn chi tiết vẫn dùng được, kho Tài liệu lưu các phiên bản sửa đổi, và tiện ích Solid FEM kiểm tra ứng suất trong chi tiết. Mỗi mục cho biết tìm nó ở đâu.

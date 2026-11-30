@@ -2,7 +2,7 @@
 title: Hvað er nýtt í 0.7 (eldra)
 summary: PartCraft 0.7 bætir við Myndskreytingarvinnusvæðinu fyrir handbækur, STEP-, STL-, OBJ-, 3MF- og .3dm-skrám opnuðum sem föstum hlutum, römmum úr stálprófílum, lokuðum tengibúnaði, hlutum með hundruðum eiginleika, útfærslupakka úr útfærslum þínum, eftirvinnslum sem þú getur breytt með þrívíddarfrágangi og verkfærasafni, afskurði sem geymdur er milli hreiðra, leysiforritum, USD-útflutningi og verkfærum fyrir þinn eigin gervigreindaraðstoðarmann.
 keywords: hvað er nýtt 0.7, eldri útgáfa, útgáfuskýringar, breytingaskrá, breytingar, 0.7, útgáfa, nýir eiginleikar, myndskreyting, handbók, tæknimyndskreyting, sprengimynd, blöðrur, hlutalisti, leiðbeiningar, gagnvirk þrívídd, hreyfimynd, step, stp, stl, obj, 3mf, 3dm, möskvi í fastan hlut, opinn möskvi, rammi, stálrammi, burðarhluti, skurðarlisti, lokuð lykkja, tengibúnaður, fjórstangatengi, stór hluti, margir eiginleikar, útfærslupakki, útfærslur, stillir, eftirvinnsla, þrívíddarfrágangur, scallop, verkfærasafn, hráefni, afskurður, afgangur, leysir, usd, usdz, aðstoðarmaður, mcp, þétt, einingar, portúgalska
-from: 236f6da8
+from: c6518c72
 ---
 
 Þetta er það sem breyttist í PartCraft 0.7, miðað við 0.6. Hlutar koma inn úr fleiri skrám og nýtt vinnusvæði býr til handbækur úr hönnun þinni.

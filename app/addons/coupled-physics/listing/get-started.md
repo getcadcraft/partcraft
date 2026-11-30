@@ -1,0 +1,4 @@
+- Switch the add-on on in Settings, Add-ons, then open the Coupled physics tab.
+- Pick a calculator, keep the example or type your own values, and press Calculate.
+- Read the figures and the check against the textbook formula, then look at the pictures.
+- Save as CSV to keep the result.

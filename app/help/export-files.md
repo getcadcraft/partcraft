@@ -39,7 +39,7 @@ For machining, the Manufacture workspace also writes the exact solid in the setu
 
 ## For BIM programs: IFC with every property
 
-Choose {{ui:Export}}, then {{ui:IFC 4 (with every property)}}. It writes the part as an IFC 4 element for building and plant models, its shape as triangles (Z up, millimetres), with what PartCraft knows about it as property sets:
+Choose {{ui:Export}}, then {{ui:IFC 4 (with every property)}}, and pick the {{ui:IFC version}}: {{ui:IFC 4.3 (ADD2)}} or {{ui:IFC4 (ADD2 TC1)}} (the last pick is highlighted; the Variant pack has the same pick). IFC 4.3 is written as IFC4, then moved to 4.3 with every value checked against the 4.3 schema; the status bar says how many notes the move had and shows the first few. It writes the part as an IFC 4 element for building and plant models, its shape as triangles (Z up, millimetres), with what PartCraft knows about it as property sets:
 
 | Property set | Holds |
 |---|---|
@@ -52,7 +52,7 @@ The material is attached as an IFC material, and the drawing number is the eleme
 
 ## For laser, waterjet or CNC profiles: DXF
 
-Two kinds of DXF, both version R12, which every CAD and CAM program opens:
+Two kinds of DXF, in version R12 (which every CAD and CAM program opens) or DXF 2000 ({{ui:DXF 2000}} in the Export menu, which writes true splines and polylines for newer programs; a flat pattern has its own {{ui:Save DXF 2000}}):
 
 ### A sketch
 

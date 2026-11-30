@@ -28,11 +28,17 @@ import { AddonLoader, sharedApi } from '../addons.js';
 import * as P from '../part.js';
 import { installTrust, bundledOnly, NO_PACKAGES } from './trust.js';
 import * as AB from './addon-bodies.js';
+import * as AD from './addon-data.js';
+import * as AF from '../addon-features.js';
+import { loosePoints } from '../sketch.js';
+import { t } from '../i18n.js';
 
 /** 1.1 (0.8 DC.117): api.model, display bodies in the viewport (additive; an add-on that asks for "1.0" still loads). */
 /** 1.2 (0.8 SU.891, add-on advanced-sim): api.study, the part's studies as data, the last rebuild read-only and the app's compute worker (additive). */
 /** 1.3 (0.9 SU.908c, add-on fem-solid): api.view, picking faces of the part in the 3D view and marking them (additive). */
-export const PARTCRAFT_API_VERSION = '1.3';
+/** 1.4 (0.12 ORS4.18): api.features, history feature types of an add-on's own (permission "part.features"; additive). */
+export const PARTCRAFT_API_VERSION = '1.4';
+export const FEATURES_PERMISSION = 'part.features';
 const WORKER_MODULE = /^[a-z0-9][a-z0-9-]{0,40}\.js$/;
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const clone = (v) => (v === undefined || v === null ? v ?? null : JSON.parse(JSON.stringify(v)));
@@ -55,6 +61,7 @@ export function makePartcraftApi(base, addon, ctx) {
     commit: (label, fn) => ctx.host.commit(String(label || addon.name), () => fn(ctx.host.part, P)),
     /** A feature added in one undo step → its id. An unknown feature type is refused. */
     addFeature(type, props = {}, label = null) {
+      if (String(type) === AF.TYPE) throw new Error('part.addFeature: an add-on feature is made with api.features.add, by the add-on that registered it');
       let made = null;
       try { ctx.host.commit(String(label || addon.name), () => { made = P.addFeature(ctx.host.part, String(type), clone(props) || {}); }); }
       catch (e) { if (!made) throw new Error('part.addFeature: "' + type + '" is not a PartCraft feature type'); throw e; }
@@ -160,13 +167,104 @@ export function makePartcraftApi(base, addon, ctx) {
       return { indices, gone };
     },
   };
+  /**
+   * api.file (0.12 EC.22, additive; the API version is unchanged, so an add-on looks for `api.file` before using it): the add-on's own data in
+   * the part file (part.addonData[<add-on id>], addons/addon-data.js). get() → a copy or null. set(value, label) keeps one JSON object (null
+   * removes it) as ONE undo step with no rebuild; too large (4 million characters as JSON) or not an object throws before any undo step.
+   */
+  const file = {
+    get: () => clone(AD.get(ctx.host.part, id)),
+    set(value, label = null) {
+      const v = value === null || value === undefined ? null : AD.cleanValue(value);
+      ctx.host.commit(String(label || addon.name), () => AD.set(ctx.host.part, id, v), { rebuild: false });
+    },
+  };
+  const may = (addon.manifest?.permissions || []).includes(FEATURES_PERMISSION);
   const api = {
-    ...shared, ui, part, model, commands, props, study, view,
-    selection: { get: () => clone(ctx.selection()), feature: () => { const s = ctx.selection(); return s && s.kind === 'feature' ? clone(P.featureById(ctx.host.part, s.id)) : null; } },
+    ...shared, ui, part, model, commands, props, study, view, file,
+    // API 1.4 (0.12 ORS4.18): history features of the add-on's own; absent unless the (signed) manifest lists "part.features"
+    ...(may ? { features: featuresApi(base, addon, ctx, track) } : {}),
+    selection:{ get: () => clone(ctx.selection()), feature: () => { const s = ctx.selection(); return s && s.kind === 'feature' ? clone(P.featureById(ctx.host.part, s.id)) : null; } },
     select: (fid) => ctx.select(fid),
     status: (text) => ctx.host.status(String(text)),
   };
   return api;
+}
+
+/**
+ * api.features (API 1.4; docs/ADDONS-SPEC.md § 5.7.1): a feature type of the add-on's own in the history. Everything here is bound to
+ * the add-on's id: it can register, make and change only its own features. What build() returns is plain data, checked by
+ * addon-features.js before it goes in the part. Suppress, reorder, roll back, rename and delete are the history's, as for any feature.
+ */
+export function featuresApi(base, addon, ctx, track) {
+  const id = addon.id;
+  const who = { id, name: addon.manifest?.name || id, version: addon.manifest?.version || '0' };
+  const idle = (what) => { if (AF.isBuilding()) throw new Error('features.' + what + ': not from inside build()'); };
+  const mine = (fid) => { const f = P.featureById(ctx.host.part, String(fid)); return f && f.type === AF.TYPE && f.addon === id ? f : null; };
+  const typeOf = (kind) => { const reg = AF.lookup(id, String(kind)); if (!reg) throw new Error('features: "' + kind + '" is not registered by this add-on'); return reg.def; };
+  const hasWhat = (sf, need) => {
+    if (need === 'points') return loosePoints(sf.sketch).length > 0;
+    if (need === 'profile') return sf.sketch.entities.some((e) => e.type !== 'point' && !e.construction);
+    return true;
+  };
+  /** The sketch a new feature reads: the one asked for, the open or selected one, else the newest one no feature uses. */
+  const pickSketch = (need, asked) => {
+    const part = ctx.host.part, built = part.features.slice(0, P.builtCount(part));
+    const sketch = (fid) => built.find((f) => f.id === fid && f.type === 'sketch') || null;
+    if (asked) return sketch(String(asked));
+    const open = ctx.currentSketch?.();
+    if (open && sketch(open)) return sketch(open);
+    const sel = ctx.selection();
+    if (sel && sel.kind === 'feature' && sketch(sel.id)) return sketch(sel.id);
+    const used = new Set(part.features.map((f) => (typeof f.sketch === 'string' ? f.sketch : null)));
+    return [...built].reverse().find((f) => f.type === 'sketch' && !f.suppressed && !used.has(f.id) && hasWhat(f, need)) || null;
+  };
+  return {
+    /** { name, label, icon?, v?, inputs?: [{ key, label, type, value, min?, max?, options?, hidden? }], sketch?: 'points'|'profile'|'any',
+     *    build({ inputs, sketch, resolution, units }) → { tools: [{ op, solid }] } | { error }, panel?(el, ctx), upgrade?(inputs, fromV) } → off() */
+    register(def) {
+      const off = AF.register(who, def);
+      track(off);
+      return off;
+    },
+    /** One new feature of this add-on, at the rollback bar: one undo step. → its id, or null when it needs a sketch and there is none. */
+    add(kind, { inputs = {}, sketch = null, label = null } = {}) {
+      idle('add');
+      const def = typeOf(kind);
+      AF.checkValues(def, inputs);
+      let sf = null;
+      if (def.sketch) {
+        sf = pickSketch(def.sketch, sketch);
+        if (!sf) { ctx.host.status(t('addonfeat.pick_sketch', { name: def.label })); return null; }
+      }
+      let made = null;
+      const values = { ...AF.effective(def, null), ...inputs };
+      const names = new Set(ctx.host.part.features.map((f) => f.name));
+      let n = 1;
+      while (names.has(def.label + n)) n++;
+      ctx.host.commit(String(label || def.label), () => {
+        made = P.addFeature(ctx.host.part, AF.TYPE, { name: (def.label + n).slice(0, 60), addon: id, kind: def.name, v: def.v, label: def.label, addonName: who.name.slice(0, 60), by: who.version, inputs: values, ...(sf ? { sketch: sf.id } : {}) });
+      });
+      ctx.select(made.id);
+      return made.id;
+    },
+    /** New values for one of its own features (only declared inputs, each fitting): one undo step. → true */
+    update(fid, values, { label = null } = {}) {
+      idle('update');
+      const f = mine(fid);
+      if (!f) return false;
+      const def = typeOf(f.kind);
+      if (f.v > def.v) throw new Error('features.update: this feature was made by a newer version of the add-on');
+      AF.checkValues(def, values);
+      ctx.host.commit(String(label || f.name), () => { const g = mine(fid); if (g) g.inputs = { ...g.inputs, ...values }; });
+      return true;
+    },
+    /** This add-on's features in the open part: [{ id, name, kind, inputs, sketch, suppressed, status, message }]. */
+    list: () => ctx.host.part.features.filter((f) => f.type === AF.TYPE && f.addon === id).map((f) => {
+      const r = ctx.host.regen?.results?.get(f.id);
+      return { id: f.id, name: f.name, kind: f.kind, inputs: clone(f.inputs), sketch: f.sketch || null, suppressed: !!f.suppressed, status: r?.status || null, message: r?.message || r?.warning || null };
+    }),
+  };
 }
 
 /** ui.panelTab for an app whose right panel has a tablist (PartCraft, BimCraft): a tab + section of the add-on's own. */
@@ -268,6 +366,7 @@ export async function startAddons(ctx) {
         return true;
       }
       if (data && Array.isArray(data.features)) {
+        if (data.features.some((f) => String(f?.type) === AF.TYPE)) throw new Error('an add-on importer cannot make add-on features this way (api.features.add)');   // i18n-ignore
         ctx.host.commit(file.name, () => { for (const f of data.features) P.addFeature(ctx.host.part, String(f.type), clone(f.props) || {}); });
         return true;
       }

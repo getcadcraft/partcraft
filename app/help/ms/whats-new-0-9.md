@@ -2,7 +2,7 @@
 title: Perkara baharu dalam 0.9 (terdahulu)
 summary: PartCraft 0.9 menambah fillet antara muka dan penebalan menjadi pepejal, himpunan beribu-ribu bahagian, peti Dokumen dengan semakan, add-on FEM Pepejal untuk menyemak tegasan, sepuluh kaedah lengkok, saiz keluli UK, peringkat cetakan dan add-on cetakan resin.
 keywords: perkara baharu 0.9, keluaran terdahulu, perkara baharu, what's new, nota keluaran, changelog, 0.9, fillet antara muka, bola bergolek, fillet beberapa tepi, tebalkan, pepejal daripada permukaan, step shell, iges solid, fillet imbasan, himpunan besar, paparan ringan, 20000 bahagian, dokumen, peti, daftar keluar, semakan, keluaran, di mana digunakan, pautan rhino, grasshopper, 3dm, kursor, lantai kilang, barisan kerja, solid fem, unsur terhingga, von mises, frekuensi semula jadi, kaedah lengkok, lengkok 3 titik, seksyen keluli UK, blue book, peringkat cetakan, resin, goo, ctb, katil, ratakan, 0.8, 0.8.1, versi, ciri baharu, analisis langsung, kemas kini semasa edit, pecahkan, apa yang patah dahulu, faktor beban, tidak linear, alah, terikan plastik, sentuhan, calculix, kajian gerakan, kelegaan, permukaan, nurbs, licinkan, zebra, jurutera, penjana, badan dijana, lakaran daripada foto, skala untuk cetakan, bahagi untuk cetakan, pengecutan, helaian tersusun, g-code, lukisan, dimensikan lubang, pembantu, mcp, bahasa, baris bar alat
-from: 1dafd7c8
+from: 924bb306
 ---
 
 Ini yang berubah dalam PartCraft 0.9, berbanding dengan 0.8.1. Permukaan bentuk bebas kini menutup menjadi pepejal, himpunan beribu-ribu bahagian kekal boleh digunakan, peti Dokumen menyimpan semakan, dan add-on FEM Pepejal menyemak tegasan dalam bahagian. Setiap item menyatakan di mana untuk mencarinya.
