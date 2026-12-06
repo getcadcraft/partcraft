@@ -2,7 +2,7 @@
 title: Documente cu instrucțiuni
 summary: Transformați vizualizările în instrucțiuni pas cu pas: o pagină de copertă, câte o pagină pentru fiecare pas cu imaginea sa, piesele pe care le arată, note, avertismente și instrumente, plus o listă de piese; salvate ca PDF sau ca o singură pagină HTML care se tipărește bine. Șabloanele sunt fișiere.
 keywords: ilustrare, instrucțiuni, instrucțiuni de montaj, manual de service, pași, avertisment, instrumente, șablon, siglă, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Deschideți secțiunea {{ui:Instrucțiuni}} și faceți clic pe {{ui:Pornește instrucțiunile din vizualizări}}: fiecare vizualizare devine un pas, în ordinea vizualizărilor.

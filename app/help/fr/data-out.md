@@ -2,7 +2,7 @@
 title: Export des données : fiche de données, champs et maillages
 summary: Enregistrer la fiche de données d'un corps généré en JSON ou PDF, son champ en image VTK (.vti) ou en ensemble de niveaux OpenVDB (.vdb), sa surface en maillage VTK (.vtu) pour ParaView et d'autres outils d'analyse, et le maillage en 3MF portant les données du générateur. La même pièce produit toujours les mêmes fichiers.
 keywords: export, fiche de données, json, pdf, vti, vtu, vtk, paraview, 3mf, champ, distance signée, fea, cfd, métadonnées, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Dans l'espace de travail {{ui:Ingénierie}}, ou dans les propriétés d'un corps généré, ouvrez **Export des données** :

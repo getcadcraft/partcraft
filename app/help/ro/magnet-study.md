@@ -2,7 +2,7 @@
 title: Studiu magnetic al unei schițe
 summary: Transformați profilele închise ale schițelor în cadrul unui model magnetic plan (fier, magneți, bobine), vedeți câmpul și citiți forța și cuplul asupra unui corp.
 keywords: magnet, magnetic, magnetostatic, câmp, densitate de flux, forță, cuplu, bobină, jug, fier, curbă B–H, magnet permanent, actuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Folosiți {{ui:Mai multe}} din bara de instrumente Operații › {{ui:Studiu magnetic al schițelor…}} pe o piesă care are schițe. Fiecare formă închisă din schițele bifate este o regiune a unui model plan; studiul calculează câmpul magnetic B, forța și cuplul asupra unui corp ales de dvs.

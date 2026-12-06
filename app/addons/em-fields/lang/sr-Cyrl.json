@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Време чела",
-  "fields.surge.r.half": "Време до половине вредности"
+  "fields.surge.r.half": "Време до половине вредности",
+  "fields.error.singular": "сингуларна матрица",
+  "fields.error.unconnected": "чвор није повезан ни са једном познатом температуром"
 }

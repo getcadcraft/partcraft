@@ -2,7 +2,7 @@
 title: Levar peças para outros modeladores de peças e trazê-las de volta
 summary: Envie uma peça para outro modelador de peças como uma macro que a reconstrói com uma árvore de recursos viva. O STEP nomeado e a abertura da lista de recursos que outro modelador gravou ainda não foram implementados nesta versão.
 keywords: macro, não implementado, swb, vba, árvore de recursos, ida e volta, exportar macro, cadcraft-sw.json, step nomeado, ap214, variáveis globais, equações, peça nativa
-from: a27e146c
+from: f2f5ac6d
 ---
 
 O PartCraft pode abrir arquivos `.sldprt` e `.sldasm` por conta própria: as formas entram como triângulos, sem histórico de recursos ([Abrir arquivos .sldprt e .sldasm](topic:open-solidworks-files)). Para levar um histórico de recursos, o PartCraft usa macros, sem um formato que ninguém mais consegue ler:

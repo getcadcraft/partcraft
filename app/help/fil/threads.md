@@ -2,7 +2,7 @@
 title: Thread sa shaft at bore, drawn o modelled
 summary: Maglagay ng ISO metric o trapezoidal na thread sa anumang round face, shaft man o bore. Panatilihin itong cosmetic para sa drawings, o i-model ang totoong helical thread para sa 3D printing, na may clearance para magkasya ang mga naprint na piyesa.
 keywords: thread, threads, modelled thread, modeled thread, helical, helix, turnilyo, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, 3D printing, print, clearance, fit, left hand, tapped
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} ay naglalagay ng thread sa mga round face: ang labas ng shaft (external thread) o ang loob ng bore (internal thread). Sinasabi ng PartCraft kung alin mula sa face.

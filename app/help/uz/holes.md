@@ -2,7 +2,7 @@
 title: Eskiz nuqtalarida teshik va zenkerlar burish
 summary: Eskizda yuzaga nuqtalar qoʻyish, har bir nuqtada oddiy, zenkerli, konusli yoki rezbali (ISO metrik) teshiklar yasash, diametr va chuqurlikni belgilash, notoʻgʻri yoʻnalishda burilgan teshiklarni tuzatish.
 keywords: teshik, teshik ustasi, burgʻulash, modellashtirilgan rezba, 3D bosib chiqarish, zenker, cbore, konus, csink, rezbali teshik, rezba, metchik, M6, teshib oʻtish, koʻr teshik, bolt teshigi, nuqtalar, teshik markazlari
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Teshik}} eskizning har bir erkin nuqtasida bitta teshik burgʻulaydi. Erkin nuqta — Nuqta asbobi bilan yasalgan nuqta, chiziq uchi yoki aylana markazi emas.

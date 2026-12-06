@@ -2,7 +2,7 @@
 title: ເກລຽວເທິງເພົາ ແລະ ຮູ, ແຕ້ມ ຫຼື ສ້າງເປັນແບບຈຳລອງ
 summary: ໃສ່ເກລຽວ ISO ແບບເມຕຣິກ ຫຼື ແບບສີ່ຫຼ່ຽມຄາງ ເທິງໜ້າກົມໃດກໍໄດ້, ເພົາ ຫຼື ຮູ. ເກັບໄວ້ເປັນເກລຽວແຕ້ມສຳລັບແບບ, ຫຼື ສ້າງເກລຽວເສັ້ນທາງຈິງສຳລັບການພິມ 3D ພ້ອມຊ່ອງຫວ່າງ ເພື່ອໃຫ້ຊິ້ນສ່ວນທີ່ພິມອອກມາພໍດີກັນ.
 keywords: thread, threads, modelled thread, modeled thread, helical, helix, screw, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, 3D printing, print, clearance, fit, left hand, tapped, ເກລຽວ, ສະກູ, ນອດ, ເພົາ, ຮູ, ການພິມ 3D, ຊ່ອງຫວ່າງ, ພໍດີ
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} ໃສ່ເກລຽວເທິງໜ້າກົມ: ດ້ານນອກຂອງເພົາ (ເກລຽວນອກ) ຫຼື ດ້ານໃນຂອງຮູ (ເກລຽວໃນ). PartCraft ບອກໄດ້ວ່າເປັນແບບໃດຈາກໜ້າ.

@@ -2,7 +2,7 @@
 title: משטחים דרך רשת עקומים (משטח Gordon)
 summary: יצירת משטח חלק אחד דרך רשת של עקומי פרופיל ומדריך שמצוירים בסקיצות או נלקחים מקצוות של המודל, סגירתו למוצק כשהפרופילים סגורים, ומה מדויק, מה מתאים בקירוב, וההודעות כשרשת לא מתאימה.
 keywords: tangent, g1, tangency, tangent continuity, mirror plane, gordon surface, curve network, boundary surface, net surface, network surface, profiles, guides, guide curves, loft with guides, guide rails, skin, transfinite, coons, b-spline surface, freeform surface, משיק, G1, רציפות משיק, מישור מראה, משטח Gordon, רשת עקומים, משטח גבול, משטח רשת, פרופילים, מדריכים, עקומי מדריך, לופט עם מדריכים, מסילות מדריך, עור, B-spline, משטח חופשי
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

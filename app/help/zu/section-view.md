@@ -2,7 +2,7 @@
 title: Bheka ngaphakathi ngombono wesigaba
 summary: Sika ingxenye noma inhlanganisela ngendiza ukuze ubone ngaphakathi, nezinhlangothi ezisikiwe zigcwaliswe. Hambisa indiza nge-slider, sika ebusweni obuchofoziwe, futhi ushintshe uhlangothi olusikwayo.
 keywords: isigaba, umbono wesigaba, sika, ukusikwa, isigaba esinqunyiwe, ukusika, ngaphakathi, islayisi, indiza, izigqoko, imigqa yokufiphaza, isigaba sokuhlanganisela
-from: a7555f7c
+from: e290c528
 ---
 
 I-**umbono wesigaba** isika imodeli ngendiza ukuze ubone ngaphakathi: izimbobo, izikhala, ukuwuqinisa kwezindonga, nokuthi izingxenye zihlangana kanjani enhlanganisela. Isebenza kuwo wonke ama-workspace nakunhlanganisela. Vula kusuka kumenyu ethi {{ui:Views}} eqenjini **Ukubuka**, {{ui:Section view}}, noma cindezela {{key:X}}. Ikhadi livuleka ekhoneni elingezansi kwesokunxele kwendawo yokubuka.

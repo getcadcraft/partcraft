@@ -2,7 +2,7 @@
 title: Torneamento num torno
 summary: Facejar, desbastar, acabar, ranhurar, separar, roscar e furar uma peça torneada, a partir do contorno que a peça forma ao rodar. Ferramentas de torno, avanços por rotação, pós-processadores de torno e o que não foi comprovado.
 keywords: torneamento, torno, tornear, facejamento, desbaste, acabamento, ranhura, ranhurar, separar, corte de separação, rosca, roscar, G32, G33, G96, velocidade de corte constante, CSS, raio da ponta, pastilha, barra, mandril, diâmetro, avanço por rotação, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabrico tem sete operações para um torno. Funcionam em qualquer peça: o que se corta é o **contorno que a peça forma ao rodar** em torno do centro do bruto, por isso uma peça que não é redonda é reduzida à forma redonda que a sustém.

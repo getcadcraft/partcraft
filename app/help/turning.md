@@ -16,7 +16,7 @@ On the **Setup** tab:
 
 - **Tool axis** is the spindle's axis, the lathe's Z. The front of the part is at +Z; the chuck holds the other end.
 - **Stock**: choose {{ui:Cylinder}}, the bar. Its top offset is what the facing cut removes.
-- **Work origin**: a stock-top or model-top centre puts Z0 on the front face, the usual place.
+- **Work origin**: a stock-top or model-top center puts Z0 on the front face, the usual place.
 - **Control**: {{ui:Fanuc-style lathe (.nc)}} or {{ui:LinuxCNC lathe (.ngc)}}. A milling post refuses a turning program and says so.
 - **Max spindle speed**: the limit the surface speed is held under.
 
@@ -26,13 +26,13 @@ On the **Setup** tab:
 
 | Operation | What it does |
 |---|---|
-| {{ui:Face}} | Faces the front of the bar down to the part, a stepdown at a time, from outside to just past centre. |
+| {{ui:Face}} | Faces the front of the bar down to the part, a stepdown at a time, from outside to just past center. |
 | {{ui:Rough}} | Passes along Z a **depth of cut** apart, down to the outline plus the **stock to leave**; then once along the outline to take the steps off. A valley between two shoulders is entered by a plunge of one depth of cut. |
 | {{ui:Finish}} | One pass along the outline at a fraction of the tool's feed. |
 | {{ui:Groove}} | Plunges the blade side by side wherever it can take more than the limit of stock that is still there: the grooves the turning insert could not reach. **From / To Z** narrow it. |
-| {{ui:Part off}} | Cuts the part off just behind its back face, to a little past centre, with pecks if you set one. |
+| {{ui:Part off}} | Cuts the part off just behind its back face, to a little past center, with pecks if you set one. |
 | {{ui:Thread}} | An outside thread: major diameter, pitch, length, number of passes. Depth 0 means 0.6134 × pitch (a 60° thread). Each pass takes the same area of chip; spring passes repeat the last one. |
-| {{ui:Drill}} | A drill on the centre line to a depth, with pecks. |
+| {{ui:Drill}} | A drill on the center line to a depth, with pecks. |
 
 ## How the tool is kept off the part
 
@@ -48,6 +48,6 @@ The insert is treated as what it is: its nose circle, and behind it the trailing
 - One spindle, the part held at −Z. No sub-spindle, no live tools, no C or Y axis, no steady rest or tailstock moves.
 - Paths are straight moves: curves are short lines within the tolerance (no `G2`/`G3`), and roughing and threading are written pass by pass (no `G71` or `G76` cycles).
 - Threading is straight passes with a straight pull-out at the end; give the thread a relief groove. The thread is not shown in the stock.
-- Drilling on centre does not change the stock model.
+- Drilling on center does not change the stock model.
 - The holder, the turret and the chuck are not checked. Set **Stop at Z** to keep the tool away from the jaws.
 - Feeds and speeds are starting values, as for milling.

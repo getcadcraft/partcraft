@@ -2,7 +2,7 @@
 title: Knihovna analýz
 summary: Knihovna čitelných analytických skriptů v pracovním prostoru Skript: co obsahuje každá skupina, otevření funkce jen pro čtení, její hlavička s metodou, odkazy a kontrolou, vytvoření vlastní kopie a jak kopie převezme místo funkce z knihovny.
 keywords: knihovna, craftlib, analýza, elektromagnet, statická, modální, tepelná, topologická optimalizace, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, proudění, mřížková Boltzmannova metoda, LBM, síť, voxel, tetraedry, odkazy, kontrola, ověření, kopie, stín
-from: bf993859
+from: 8de5939f
 ---
 
 Knihovna analýz je sada skriptů, každý je funkce, kterou můžete číst shora dolů: jak se sestavuje matice tuhosti, kam patří okrajové podmínky, který řešič běží, jak se počítají výsledky. Nic v ní není skryto v černé skříňce; vestavěné jsou jen rychlé vnitřní smyčky (maticové prvky, řídké řešiče, sítě).

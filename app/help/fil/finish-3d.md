@@ -2,7 +2,7 @@
 title: 3D finishing: parallel at scallop
 summary: Tapusin ang buong curved na surface ng model gamit ang ball, bull-nose o flat end mill, sa parallel na linya sa anumang anggulo o sa mga pass na may itinakdang layo sa isa't isa, para ang ridge sa pagitan nila ay may taas na hinihingi mo. Ano ang ginagarantiyahan ng mga path, at ano ang hindi.
 keywords: 3d finishing, finishing, parallel, raster, scallop, constant scallop, cusp, ball nose, bull nose, surface, tolerance, stepover, slope, stock na iiwan, drop cutter, gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Dalawang operation sa Manufacture ang pumuputol sa **buong surface ng model**, na nakatayo nang patayo ang tool (tatlong axis). Wala silang pinipiling object: gumagana sila sa lahat ng bahagi ng model na nakikita mula sa itaas. I-rough muna ang piyesa (adaptive o pocket); may babala ang finishing pass na dumadaan sa hindi pa naputol na stock, dahil lalalim ito nang sobra.

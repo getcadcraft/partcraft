@@ -2,7 +2,7 @@
 title: Maktaba ya uchambuzi
 summary: Maktaba ya scripts za uchambuzi zinazosomeka katika Eneo la Script: kilicho katika kila kikundi, kufungua kazi kwa kusoma tu, kichwa chake chenye mbinu, marejeleo na ukaguzi, kutengeneza nakala yako, na jinsi nakala inavyochukua nafasi ya kazi ya maktaba.
 keywords: maktaba, craftlib, uchambuzi, sumaku-umeme, tuli, modal, joto, uboreshaji wa topolojia, top88, SIMP, sumakuumeme, elektrostatiki, magnetostatiki, umajimaji, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, marejeleo, ukaguzi, uthibitisho, nakala, kivuli
-from: bf993859
+from: 8de5939f
 ---
 
 Maktaba ya uchambuzi ni seti ya scripts, kila moja ikiwa kazi unayoweza kuisoma kuanzia juu hadi chini: jinsi matriki ya ugumu inavyokusanywa, masharti ya mipaka yanapowekwa, kitatuzi gani kinaendeshwa, na matokeo yanavyohesabiwa. Hakuna kitu ndani yake kilichofichwa kwenye kisanduku cheusi; ni vitanzi vya ndani vya kasi tu (matriki za elementi, vitatuzi adimu, uundaji wa mesh) ndivyo vilivyojengwa ndani.

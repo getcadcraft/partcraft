@@ -2,7 +2,7 @@
 title: Abrir STL, OBJ térã 3MF cuerpo sólido-pe
 summary: Emoambue malla escáner, 3D imprimí sitio térã ambue programa-gui sólido-pe peñemboguatáva, peñemoĩvéva ha peñebosquejáva; máva PartCraft ombohasa ha máva ndohasái.
 keywords: stl, obj, 3mf, malla, malla a sólido, convertir malla, escaneo, hermético, reparar, agujero, brecha, unidad, eje arriba, cuerpo importado, caras planas
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft ojepe'a STL, OBJ ha 3MF malla-kuéra **cuerpo sólido**-pe. Cuerpo ojapo sólido ambue haguéicha: peñemboguata, peñemoĩ, peñeperfora, peñepatrón, peñeporu ensamble-pe térã mecanizado-pe ha pebosqueja hemiguáicha cara plano-kuéra. Hembiapo historia propio ndaipóri: malla ha'e triángulo añónte, upévare tamaño ndojejapomíri, térã ojoguapy añónte térã ojeheja.

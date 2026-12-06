@@ -2,7 +2,7 @@
 title: Symulacja przepływu płynu (badanie przepływu)
 summary: Przepływ przez kanały wewnątrz części lub wokół niej w pudełku: wloty, wyloty, powietrze, woda albo własny płyn, potem prędkość i ciśnienie na przesuwalnej płaszczyźnie przekroju, linie prądu, ciśnienie na powierzchni, spadek ciśnienia, bilans masy, opór i siła nośna, z tym, co metoda laminarna może i czego nie może pokazać.
 keywords: przepływ, CFD, płyn, dynamika płynów obliczeniowa, symulacja przepływu, powietrze, woda, lepkość, gęstość, liczba Reynoldsa, laminarny, turbulentny, spadek ciśnienia, strata wysokości, wlot, wylot, pokrywa, zaślepka, prędkość, natężenie przepływu, przepływ objętościowy, litry na minutę, ciśnienie statyczne, linie prądu, płaszczyzna przekroju, płaszczyzna tnąca, opór, siła nośna, współczynnik oporu, współczynnik siły nośnej, powierzchnia czołowa, przepływ zewnętrzny, przepływ wewnętrzny, rura, kanał, rozdzielacz, dysza, metoda sieci Boltzmanna, residuum, zbieżność
-from: 7dc75f29
+from: 572ae248
 ---
 
 Badanie **Przepływ** pokazuje, jak płyn przemieszcza się przez kanały wewnątrz części (**wewnętrzny**) albo wokół niej (**zewnętrzny**). Domyślnie jest **laminarny, nieściśliwy, izotermiczny i newtonowski**: gładki przepływ płynu o stałej gęstości i lepkości, bez ciepła, turbulencji i grawitacji. Dostępny jest też **eksperymentalny** model turbulentny, tylko do jakościowych wzorców (patrz niżej). Działa na nazwanych ścianach, które jądro siatki nadaje części (patrz [Jądro siatki](topic:solid-kernels)).

@@ -19,8 +19,12 @@ import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars } from './params.js';
 import { readPart } from './part.js';
 import * as EX from './explode.js';
+import * as STT from './asm-states.js';   // 0.13 MW.8: named assembly states
+import { createPatternUi } from './asm-pattern-ui.js';   // 0.13 MW.9: component patterns
 import { assemblyMesh, assembly3mf } from './asm-drawing.js';
 import { exactWhy } from './exact-client.js';
+import * as PUI from './asm-print-ui.js';   // 0.13 MW.62: Parts for printing
+import * as PPL from './asm-print-plate.js';
 
 const DIRS = { x: [1, 0, 0], '-x': [-1, 0, 0], y: [0, 1, 0], '-y': [0, -1, 0], z: [0, 0, 1], '-z': [0, 0, -1] };
 /** The step direction choices (a function: labels come from the language file when shown). */
@@ -28,10 +32,11 @@ const dirLabels = () => [['x', '+X'], ['-x', '−X'], ['y', '+Y'], ['-y', '−Y'
 
 export function createAsmTools(ctx) {
   const { el, view, THREE, A, V } = ctx;
-  const st = { viewId: null, t: 1, draft: null, awaitFace: null, gizmo: null, bomView: 'parts' };
+  const st = { stateId: null, viewId: null, t: 1, draft: null, awaitFace: null, printPick: null, gizmo: null, bomView: 'parts' };
   const f3 = (v) => V.fmt(v, 3);
   const asm = () => ctx.asm;
   const instName = (id) => asm().instances.find((i) => i.id === id)?.name || id;
+  const patterns = createPatternUi(ctx);
   const activeView = () => (st.viewId ? (asm().views || []).find((v) => v.id === st.viewId) || null : null);
 
   // ---------------------------------------------------------------- what is drawn
@@ -156,7 +161,8 @@ export function createAsmTools(ctx) {
     out.push(el('div', { className: 'pc-block pc-props' }, ...grid));
     // moving by hand: only parts no joint ties to the grounded one
     const free = A.freeIds(asm()).has(inst.id);
-    if (!free) out.push(el('p', { className: 'pc-note' }, asm().instances[0] === inst ? t('ui.asm.move.grounded') : t('ui.asm.move.joined')));
+    if (inst.pat) out.push(el('p', { className: 'pc-note' }, t('mw9.copy_fixed')));
+    else if (!free) out.push(el('p', { className: 'pc-note' }, asm().instances[0] === inst ? t('ui.asm.move.grounded') : t('ui.asm.move.joined')));
     else {
       const d = [0, 0, 0];
       const ins = ['X', 'Y', 'Z'].map((ax, k) => { const i = el('input', { type: 'number', className: 'pc-input', id: 'pc-move-' + ax.toLowerCase(), value: '0', step: 'any', 'data-move': ax.toLowerCase() }); i.addEventListener('change', () => { d[k] = Number(i.value) || 0; }); return i; });
@@ -175,6 +181,7 @@ export function createAsmTools(ctx) {
           ctx.btn(g === 'translate' ? t('ui.asm.drag.stop_move') : t('ui.asm.drag.move'), () => startDrag(inst.id, 'translate'), 'pc-btn', { 'aria-pressed': String(g === 'translate'), 'data-drag-move': '' }),
           ctx.btn(g === 'rotate' ? t('ui.asm.drag.stop_turn') : t('ui.asm.drag.turn'), () => startDrag(inst.id, 'rotate'), 'pc-btn', { 'aria-pressed': String(g === 'rotate'), 'data-drag-turn': '' }))));
     }
+    out.push(...patterns.instSections(inst));   // 0.13 MW.9
     return out;
   }
 
@@ -231,6 +238,7 @@ export function createAsmTools(ctx) {
     return [el('div', { className: 'pc-block' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.bom.title')), pickView || '',
       table,
       el('p', { className: 'pc-note' }, total === null ? t('ui.asm.bom.no_mass') : t(rows.every((r) => r.exact) ? 'ui.asm.bom.total_exact' : 'ui.asm.bom.total', { mass: f3(total), n: rows.reduce((s, r) => s + r.qty, 0) })),
+      rows.some((r) => r.inPatterns) ? el('p', { className: 'pc-note', 'data-bom-patterns': '' }, t('mw9.bom_note', { n: rows.reduce((x, r) => x + r.inPatterns, 0) })) : '',
       el('div', { className: 'pc-actions' }, ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn', { 'data-bom-csv': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn', { 'data-asm-drawing': '' })))];   // ORS4.14
   }
 
@@ -305,10 +313,48 @@ export function createAsmTools(ctx) {
     out.push(el('div', { className: 'pc-props' }, ...grid));
     return [el('div', { className: 'pc-block' }, ...out)];
   }
-  const rootSections = () => [...bomSection(), ...explodeSection()];
+
+  // ---------------------------------------------------------------- named states (0.13 MW.8)
+  const stateById = (id) => (asm().states || []).find((x) => x.id === id) || null;
+  /** One click: put every part and mate value back as the state saved them (one undo step). Mates still hold the parts they join. */
+  function switchState(id) {
+    const s = stateById(id);
+    if (!s) return;
+    try { ctx.commitAsm(t('mw8.undo.switch', { name: s.name }), () => STT.applyState(asm(), id)); } catch (err) { ctx.status(err.message); return; }
+    st.stateId = id;
+    ctx.status(t('mw8.switched', { name: s.name }));
+    ctx.renderAll();
+  }
+  function stateSection() {
+    const cur = stateById(st.stateId);
+    if (!cur) st.stateId = null;
+    const out = [el('span', { className: 'pc-props-sub' }, t('mw8.title'))];
+    const name = el('input', { type: 'text', className: 'pc-input', id: 'pc-state-name', value: cur ? cur.name : '', maxLength: 60, placeholder: t('mw8.name_placeholder'), 'data-state-name': '' });
+    out.push(el('div', { className: 'pc-props' }, ...ctx.field(t('mw8.name'), name)));
+    const run = (label, fn, then) => { try { const r = ctx.commitAsm(label, fn); then?.(r); } catch (err) { ctx.status(err.message); } };
+    const acts = [ctx.btn(t('mw8.save'), () => run(t('mw8.undo.save'), () => STT.captureState(asm(), name.value), (s) => { st.stateId = s.id; ctx.status(t('mw8.saved', { name: s.name })); ctx.renderAll(); }), 'pc-btn is-primary', { 'data-state-save': '' })];
+    if (cur) {
+      acts.push(ctx.btn(t('mw8.rename'), () => run(t('mw8.undo.rename'), () => STT.renameState(asm(), cur.id, name.value), () => ctx.status(t('mw8.renamed', { name: name.value.trim() }))), 'pc-btn', { 'data-state-rename': '' }));
+      acts.push(ctx.btn(t('mw8.update'), () => run(t('mw8.undo.update'), () => STT.updateState(asm(), cur.id), () => ctx.status(t('mw8.updated', { name: cur.name }))), 'pc-btn', { 'data-state-update': '' }));
+      acts.push(ctx.btn(t('mw8.delete'), () => run(t('mw8.undo.delete'), () => STT.deleteState(asm(), cur.id), () => { st.stateId = null; ctx.status(t('mw8.deleted', { name: cur.name })); ctx.renderAll(); }), 'pc-btn is-danger', { 'data-state-delete': '' }));
+    }
+    out.push(el('div', { className: 'pc-actions' }, ...acts));
+    out.push(el('p', { className: 'pc-note' }, cur ? t('mw8.note_active', { name: cur.name }) : t('mw8.note')));
+    return [el('div', { className: 'pc-block', 'data-states-block': '' }, ...out)];
+  }
+  const rootSections = () => [...bomSection(), ...explodeSection(), ...stateSection()];
 
   /** A click in the view while a tool waits for a face (explode step direction). */
   function pick(h) {
+    if (st.printPick) {   // 0.13 MW.62: a face of a part clicked to go down on the bed
+      const w = st.printPick;
+      if (!h || h.kind !== 'face' || !h.inst || !h.normal) { ctx.status(t('mw62.pick_face')); return true; }
+      const m = ctx.place?.world.get(h.inst), inst = asm().instances.find((x) => x.id === h.inst);
+      if (!m || !inst || !w.pids.includes(inst.part)) { ctx.status(t('mw62.pick_other', { name: w.name })); return true; }
+      st.printPick = null;
+      w.done(PUI.setDownFromFace(V.norm(h.normal), m));
+      return true;
+    }
     if (!st.awaitFace || !st.draft || st.draft.dir !== 'face' || !activeView()) return false;
     if (!h || h.kind !== 'face' || !h.inst || !h.normal) { ctx.status(t('ui.asm.pick.face')); return true; }
     const n = V.norm(h.normal);
@@ -319,10 +365,11 @@ export function createAsmTools(ctx) {
     return true;
   }
   function keydown(e) {
+    if (e.key === 'Escape' && st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); return true; }
     if (e.key === 'Escape' && st.gizmo) { stopGizmo(); ctx.showInstances(); ctx.renderAll(); ctx.status(t('ui.asm.stopped')); return true; }
     return false;
   }
-  function reset() { stopGizmo(); st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; view.setOverlay('asm-trails', null); }
+  function reset() { stopGizmo(); st.stateId = null; st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; if (st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); } view.setOverlay('asm-trails', null); }
 
   // ---------------------------------------------------------------- exports of the whole assembly
   // i18n-ignore: download file name
@@ -361,6 +408,14 @@ export function createAsmTools(ctx) {
       ctx.status(t('ui.asm.export.stl', { file: name + '.stl', n: m.indices.length / 3 }));
       return;
     }
+    if (cmd === 'export-fbx') {   // 0.13 ORS5.2: every placement a named object, each part one geometry (fbx-partcraft.js)
+      const { assemblyFbx } = await import('./fbx-partcraft.js');
+      const r = assemblyFbx(a, ctx.builds, world, { name });
+      ctx.download(r.bytes, name + '.fbx', 'application/octet-stream');
+      ctx.status(t('ui.asm.export.fbx', { file: name + '.fbx', parts: Object.keys(a.parts).length, copies: a.instances.length, n: r.report.triangles }));
+      return;
+    }
+    if (cmd === 'export-asm-print') { await partsForPrinting(name); return; }
     if (cmd === 'export-3mf') {
       const parts = new Map(Object.entries(a.parts).map(([pid, p]) => [pid, { name: p.name, mesh: ctx.builds.get(pid).mesh }]));
       ctx.download(assembly3mf(a.name, parts, a.instances.map((i) => ({ pid: i.part, name: i.name, matrix: world.get(i.id) }))), name + '.3mf', 'model/3mf');
@@ -381,11 +436,28 @@ export function createAsmTools(ctx) {
     }
   }
 
+  /** Export › Parts for printing…: the window; Pick the face goes out to the view and comes back (0.13 MW.62). */
+  async function partsForPrinting(name) {
+    const buildPart = (pid) => ctx.builds.get(pid)?.mesh;
+    for (let go = true; go;) {
+      const r = await PUI.openPartsForPrinting(ctx, { baseName: name, buildPart });
+      go = false;
+      if (r && r.pick) {
+        const e = PPL.printParts(asm(), { buildPart }).find((x) => x.key === r.pick);
+        if (!e) return;
+        ctx.status(t('mw62.pick_prompt', { name: e.name }), true);
+        const down = await new Promise((done) => { st.printPick = { key: e.key, pids: e.pids, name: e.name, done }; });
+        if (down) ctx.commitAsm(t('mw62.undo'), () => { const a = asm(); a.print = { ...PPL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; a.print.parts[e.key] = { ...(a.print.parts[e.key] || {}), down }; });
+        go = true;
+      }
+    }
+  }
+
   /** The whole assembly as one mesh (model space, Y up, mm) for the 3D-printing check (0.5 SG.4), or null while parts build. */
   function printMesh() {
     const a = asm(), world = ctx.place?.world;
     if (!world || a.instances.some((i) => !ctx.builds.get(i.part)?.mesh)) return null;
     return assemblyMesh(a.instances.map((i) => ({ mesh: ctx.builds.get(i.part).mesh, matrix: world.get(i.id) })));
   }
-  return { instSections, jointSections, rootSections, displayWorld, afterShow, pick, keydown, exportCmd, printMesh, reset, stopGizmo, state: st, get gizmo() { return st.gizmo; } };
+  return { switchState, patternPanel: patterns.panel, instSections, jointSections, rootSections, displayWorld, afterShow, pick, keydown, exportCmd, printMesh, reset, stopGizmo, state: st, get gizmo() { return st.gizmo; } };
 }

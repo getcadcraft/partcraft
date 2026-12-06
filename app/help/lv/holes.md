@@ -2,7 +2,7 @@
 title: Urbt caurumus un ieurbumus skices punktos
 summary: Novietojiet punktus skicē uz virsmas, izveidojiet vienkāršus, ar ieurbumu, ar noslīpējumu vai ar vītni (ISO metriskus) caurumus katrā punktā, iestatiet diametru un dziļumu un labojiet caurumus, kas urbjas nepareizajā virzienā.
 keywords: caurums, caurumu vednis, urbt, modelēta vītne, 3D drukāšana, ieurbums, cbore, noslīpējums, csink, vītnots caurums, vītne, vītņgriežņa urbis, metriskā vītne, M6, caur visu, akls caurums, skrūvju caurums, punkti, caurumu centri
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Caurums}} urb vienu caurumu katrā skices brīvajā punktā. Brīvais punkts ir tāds, kas izveidots ar Punkta rīku, nevis līnijas gals vai riņķa centrs.

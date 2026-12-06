@@ -2,7 +2,7 @@
 title: Përfundimi 3D: paralele dhe scallop
 summary: Përfundo të gjithë sipërfaqen e lakuar të modelit me një freza me top, të rrumbullakët ose të sheshtë, në vija paralele me çdo kënd ose në kalime të ndara me një distancë të caktuar, në mënyrë që kreshtat midis tyre të mbajnë lartësinë që kërkon. Çfarë garantojnë shtigjet dhe çfarë nuk garantojnë.
 keywords: përfundim 3D, përfundim, paralele, raster, scallop, scallop konstant, kreshtë, top, hundë sferike, hundë e rrumbullakët, sipërfaqe, toleranca, hap anësor, pjerrësi, material për t'u lënë, freza e rënies, gërvishtje
-from: 942d2341
+from: 3411b957
 ---
 
 Dy operacione në Prodhimi presin **të gjithë sipërfaqen e modelit** me veglën të mbajtur vertikalisht (tre boshte). Nuk kërkojnë përzgjedhje: punojnë në gjithë pjesën e modelit që mund të shihet nga lart. Para së gjithash prit pjesën (adaptiv ose xhep); një kalim përfundimi mbi material të pa prerë do të paralajmërojë se do të presë thellë.

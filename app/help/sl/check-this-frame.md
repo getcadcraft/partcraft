@@ -2,7 +2,7 @@
 title: Preverite ta okvir
 summary: Vzemite jeklene elemente varjenca (saně, stojalo, okvir iz cevi in profilov), postavite opremo na noge in podpore na tla ter preverite, kolikšen del vsakega elementa in vsakega vara je porabljen po AISC 360-16 ali EN 1993. Pripomoček, dokler ga ne pregleda inženir.
 keywords: okvir, varjenec, saně, saně za črpalko, konstrukcijski element, var, vari, preverjanje, AISC 360, EN 1993, izkoriščenost, podpora, oprema, obremenitev, votli profil, HSS, RHS, CHS, inženir
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Preveri ta okvir}} vzame ravne jeklene elemente varjenca, zgradi iz njih okvir, ga reši pod težo jekla in opreme, ki ste jo nanj postavili, ter preveri vsak element in vsak var, kjer se elementi stikajo. En zagon, ena tabela.

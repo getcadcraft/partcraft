@@ -2,7 +2,7 @@
 title: 2 boyutta manyetik alanlar (eğitim)
 summary: Analiz kütüphanesiyle bir elektromıknatısın veya kalıcı mıknatısın manyetik alanını hesaplayın: örnekleri çalıştırın, akı yoğunluğunu, aralık alanını, endüktansı ve çekmeyi okuyun, tasarımı değiştirin ve kendi bobin, mıknatıs ve demir modelinizi kurun.
 keywords: manyetik, manyetostatik, manyetik alan, akı yoğunluğu, tesla, elektromıknatıs, solenoid, bobin, amper sarım, demir çekirdek, hava aralığı, geçirgenlik, endüktans, manyetik kuvvet, relüktans, manyetik devre, vektör potansiyeli, elektromanyetik, sonlu eleman, fem, motor, aktüatör, transformatör, magnetostatic2d, kalıcı mıknatıs, neodimyum, ndfeb, ferrit, kalıntı, çalışma noktası, geri dönüş, kaçak, tutucu mıknatıs
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft'ın analiz kütüphanesi, uzun ve boyunca aynı kesitte olan şeylerin 2 boyutta manyetik alanını hesaplayabilir: bir elektromıknatısın, bir transformatör çekirdeğinin, bir baranın veya bir motor kesitinin kesiti gibi. Bu eğitim, kütüphanenin elektromıknatıs örneğini çalıştırır, ne dediğini okur, değiştirir, kendi şeklinizi nasıl modelleyeceğinizi gösterir ve sonra bir kalıcı mıknatıs ekler.

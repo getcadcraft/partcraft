@@ -2,7 +2,7 @@
 title: Animuokite instrukciją
 summary: Įrašykite detalių padėtį, rodymą ar slėpimą, nepermatomumą ir spalvą bei kameros vietą laiko momentu, įrašykite išskleisto vaizdo žingsnius, paleiskite vaizdus vieną po kito, tuomet paleiskite čia arba įrašykite vaizdo įrašą.
 keywords: iliustracija, animacija, raktinis kadras, laiko juosta, išskleidimo animacija, kamera, vaizdo įrašas, webm, mp4, leisti
-from: df4f91f9
+from: 9680c20c
 ---
 
 Atidarykite skyrių {{ui:Animacija}}:

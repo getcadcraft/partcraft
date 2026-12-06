@@ -2,7 +2,7 @@
 title: Ava STL, OBJ või 3MF tahke kehana
 summary: Muuda skanneri, 3D-printimise saidi või teise programmi võrk tahkeks, mida saab lõigata, millele saab lisada ja millele saab visandada; mida PartCraft selle käigus parandab ja mida ta ei suuda.
 keywords: stl, obj, 3mf, võrk, võrk tahkeks, võrgu teisendamine, skaneering, veekindel, parandus, augud, lüngad, ühikud, üles telg, imporditud keha, lamedad tahud
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft avab STL-, OBJ- ja 3MF-võrgud **tahke kehana**. Keha töötab nagu iga teine tahke: seda saab lõigata, sellele lisada, puurida, mustriks teha, kasutada koostes või töötlemisel ning visandada selle lamedatele tahkudele. Sel ei ole oma ajalugu: võrk on ainult kolmnurgad, nii et selle mõõtmeid ei saa muuta, ainult lisada või sellest lõigata.

@@ -2,7 +2,7 @@
 title: Ploskve prek mreže krivulj (Gordonova ploskev)
 summary: Ustvarite eno gladko ploskev skozi mrežo profilnih in vodilnih krivulj, narisanih v skicah ali vzetih iz robov modela, jo zaprite v telo, ko so profili zaprti, ter kaj je natančno, kaj je prilagojeno in sporočila, ko se mreža ne prilega.
 keywords: tangenta, g1, tangentna zveznost, zrcalna ravnina, gordonova ploskev, mreža krivulj, robna ploskev, mrežna ploskev, profili, vodila, vodilne krivulje, prehod z vodili, vodilne tirnice, lupina, transfinitno, coons, B-zlepkasta ploskev, prosto oblikovana ploskev
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

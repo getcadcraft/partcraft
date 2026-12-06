@@ -2,7 +2,7 @@
 title: Ytor genom ett kurvnät (Gordon-yta)
 summary: Skapa en jämn yta genom ett rutnät av profil- och styrkurvor som ritats i skisser eller hämtats från modellkanter, sluta den till en solid när profilerna är slutna, och vad som är exakt, vad som anpassas, och meddelandena när ett nät inte passar.
 keywords: tangent, g1, tangens, tangentkontinuitet, spegelplan, gordon-yta, kurvnät, begränsningsyta, nätyta, profiler, styrkurvor, styrningar, loft med styrningar, styrskenor, skal, transfinit, coons, b-spline-yta, fri yta
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kalite faktörü",
   "physics.mems.a.um": "Aralık (µm)",
   "physics.mems.a.q": "Kalite faktörü",
-  "physics.stray.p.layout": "Sahnenin kesiti: kaynak mavi, dedektör kırmızı"
+  "physics.stray.p.layout": "Sahnenin kesiti: kaynak mavi, dedektör kırmızı",
+  "physics.error.notpd": "pozitif tanımlı değil",
+  "physics.error.forward": "semi2d: ileri besleme (forward bias) modellenmiyor",
+  "physics.drive.u.pole_pairs": "kutup çifti",
+  "physics.drive.u.pct_first": "ilkinin %'si",
+  "physics.stray.u.source_port": "° kaynak portu",
+  "physics.stray.u.detector_port": "° dedektör portu"
 }

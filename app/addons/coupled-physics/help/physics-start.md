@@ -3,7 +3,7 @@ title: Coupled physics: getting started
 summary: Fourteen calculators in one tab: three battery models, lens and reflector ray tracing, thin films, Gaussian beams, a junction in 1-D and 2-D, a piezo element, Joule heating in 3-D, micro-machined sensors, drive noise and vibration, waveguide modes and stray light. Each shows its check against a formula.
 section: start
 order: 1
-keywords: Joule heating, thermal electric, porous electrode, film growth, ageing, MEMS, cantilever, accelerometer, pull-in, squeeze film, motor noise, force wave, waveguide mode, slab, stray light, baffle, integrating sphere, 2-D junction, battery, cell, discharge curve, equivalent circuit, single particle model, lens, ray tracing, spot diagram, aberration, Seidel, mirror, reflector, parabola, thin film, anti-reflection, quarter wave, Gaussian beam, laser, waist, diode, p-n junction, drift diffusion, band diagram, piezo, resonator, add-on
+keywords: Joule heating, thermal electric, porous electrode, film growth, ageing, MEMS, cantilever, accelerometer, pull-in, squeeze film, motor noise, force wave, waveguide mode, slab, stray light, baffle, integrating sphere, 2-D junction, battery, cell, discharge curve, equivalent circuit, single particle model, lens, ray tracing, spot diagram, aberration, Seidel, mirror, reflector, parabola, thin film, anti-reflection, quarter wave, Gaussian beam, laser, waist, diode, p-n junction, drift diffusion, band diagram, piezo, resonator, add-on, aging
 ---
 
 ## What you'll do

@@ -2,7 +2,7 @@
 title: Zebrastreifen und Krümmung
 summary: Prüfen Sie, wie glatt die Flächen eines Bauteils ineinander übergehen, mit Zebrastreifen, die der Ansicht folgen, oder einer Farbkarte der mittleren Krümmung, über das Menü Ansichten.
 keywords: Zebra, Zebrastreifen, Reflexionslinien, Krümmung, Krümmungskarte, mittlere Krümmung, Oberflächenqualität, Kontinuität, tangential, G1, G2, glatt, Knick, Hervorhebungslinien
-from: 78fed4c3
+from: d1992f60
 ---
 
 Zwei schnelle Ansichten, wie glatt die Flächen eines Bauteils sind, an jedem Bauteil im Arbeitsbereich Design. (Der Arbeitsbereich Form hat eigene Werkzeuge für die gerade bearbeitete Form: siehe [Freiformkörper mit Form](topic:form-surfaces).)

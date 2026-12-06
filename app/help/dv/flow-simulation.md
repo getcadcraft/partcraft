@@ -2,7 +2,7 @@
 title: ފްލޫޑް ފްލޯ ސިމިއުލޭޝަން (Flow study)
 summary: ބައިއެއްގެ ތެރޭގައި ނުވަތަ ބޮކްސެއްގެ ތެރޭގައި ފްލޯ: އިންލެޓް، އައުޓްލެޓް، ހަވާ، ފާނި ނުވަތަ ތިޔަ ފްލޫޑް، ދެން ހަރަކާތާއި ޕްރެޝަރ މޫވްކުރެވޭ ކަޓް ޕްލޭނުގައި، ސްޓްރީމްލައިންސް، މަތީ ޕްރެޝަރ، ޕްރެޝަރ ޑްރޮޕް، މާސް ބެލެންސް، ޑްރޭގް އަދި ލިފްޓު، އަދި ލެމިނާ ކްރަމުން ދެނެގަތޭނެ ކަންތައްތައް އަދި ނުދެނެގަތޭނެ ކަންތައްތައް.
 keywords: flow، CFD، fluid، computational fluid dynamics، flow simulation، air، water، viscosity، density، Reynolds number، laminar، turbulent، pressure drop، head loss، inlet، outlet، lid، cap، velocity، flow rate، volume flow، litres per minute، static pressure، streamlines، cut plane، section plane، drag، lift، drag coefficient، lift coefficient، frontal area، external flow، internal flow، pipe، channel، manifold، nozzle، lattice Boltzmann، residual، convergence
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Flow** ސްޓަޑީއިން ބަލާބަލަނީ ތިޔަ ބައިގެ ތެރޭގައިވާ ޗެނަލްތަކުގެ ތެރެއިން (**internal**) ނުވަތަ އޭގެ ފަރާތުން (**external**) ފްލޫޑް ކިހިނެއް ހަރަކާތް ކުރާނީ ކަމެވެ. ޑިފޯލްޓަށް ވަނީ **laminar، incompressible، isothermal އަދި Newtonian** އެވެ: ޑެންސިޓީ އަދި ވިސްކޮސިޓީ ސާބިތުވާ ފްލޫޑެއްގެ ނިޒާމް ހަރަކާތް، ހީޓް ނެތި، ޓާބިއުލެންސް ނެތި، ގުރުޔާކަށް ނެތި. **ޓެސްޓް** ގޮތުގައި ޓާބިއުލެންޓް މޮޑެލެއް ވެސް އޮވެއެވެ، އޭގެ ނަތީޖާ ކުއާލިޓީ ޕެޓާން ގޮތުން ބެލެވޭ މާތރެވެ (ތިރީގައި ބަލާށެވެ). އެއީ މޭޝް ކާނަލުން ބައިގެ ނަން ދީފައިވާ ފޭސްތަކުގައި ކަންކުރެއެވެ ([މޭޝް ކާނަލް](topic:solid-kernels) ބަލާށެވެ).

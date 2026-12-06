@@ -2,7 +2,7 @@
 title: Alak növesztése terhelésekből (Generatív)
 summary: Válassza ki a befogott és terhelt lapokat, a megtartandó és az üresen tartandó tartományokat, a céltérfogatokat és az anyagokat, majd generáljon kimeneteket: minden térfogathoz a legmerevebb talált alakokat, újra ellenőrizve testként, táblázatban összehasonlítva, és STL, STEP vagy új alkatrészként letöltve.
 keywords: generatív tervezés, topológiai optimalizálás, SIMP, könnyűszerkezet, rács, organikus alak, kimenetek, összehasonlítás, tömeg, térfogatarány, megtartás, akadály, tervezési tér, minimális rúdméret, STL, 3D nyomtatás
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 A **Generatív** munkaterület eltávolítja azt az anyagot, amelyre a terhelések nem szorulnak. Megadja, hol van befogva és hol terhelve az alkatrész, mi maradjon meg, és mi maradjon üresen; a PartCraft minden célzott térfogathoz megkeresi a legmerevebb alakot (**topológiai optimalizálás**), újra ellenőrzi testként a valós anyaggal, és a kimeneteket egymás mellett mutatja. A hálómag (mesh kernel) által az alkatrészhez rendelt, elnevezett felületeken dolgozik (lásd [A háló-kernel](topic:solid-kernels)).

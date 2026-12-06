@@ -2,7 +2,7 @@
 title: Polja: oblici kao rastojanja
 summary: Šta je polje (oblik sačuvan kao rastojanje do njegove površi), kako se gradi od primitiva, bulovih operacija, rešetki i minimalnih površi u skripti, kako postaje telo i zašto ista skripta uvek daje iste bajtove.
 keywords: polje, predznačeno rastojanje, sdf, voksel, giroid, tpms, rešetka, bulova operacija, pomak, ljuska, mešanje, dualno konturisanje, determinističko, vodonepropusno, manifold, blok
-from: faab7480
+from: 61d8abb2
 ---
 
 **Polje** opisuje oblik preko rastojanja od bilo koje tačke do njegove površi: negativno unutra, nula na površi, pozitivno spolja. Sfera poluprečnika 5 je „rastojanje do centra minus 5“. Spajanje oblika je aritmetika nad rastojanjima: unija je manje od dva, presek veće, a oduzimanje jednog oblika od drugog je veće od prvog i minus drugog. Uvećanje oblika za 1 mm oduzima 1 od rastojanja; šuplji zid je rastojanje, presavijeno.

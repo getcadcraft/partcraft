@@ -2,7 +2,7 @@
 title: Nervaduras y cartelas
 summary: Refuerzá una pieza con una nervadura dibujada como una sola línea: se llena desde la línea hasta las paredes, con un espesor fijo a través del plano del boceto, del lado que elijas.
 keywords: nervadura, cartela, alma, rigidizador, riostra, soporte, soporte de esquina, pared delgada, reforzar
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

@@ -46,7 +46,7 @@ Click **Offline ready** while online and choose {{ui:Save again (get the newest 
 
 ### "Sweep: not built yet. It needs an exact kernel, …"
 
-The full message is "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have. Help › What is not built yet says what to do instead." You see it when you choose Sweep, Loft, Rib, a surface feature, Combine, Move body, Scale body or Path pattern, and for the other things only an exact kernel does. Nothing is wrong with your browser or your part: this version of PartCraft builds every part with the mesh kernel. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
+The full message is "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have. Help › What is not built yet says what to do instead." You see it when you choose Sweep, Loft, Rib, a surface feature or Path pattern, and for the other things only an exact kernel does. Combine, Move body, Scale body, Split and Remove body say "needs Exact Solids" instead: turn the Exact Solids add-on on in the status bar's kernel menu and they build. Nothing is wrong with your browser or your part: this version of PartCraft builds every part with the mesh kernel. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
 
 ### "Loading the solid kernel…" never goes away
 
@@ -131,7 +131,7 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 | "A 5 mm round does not fit here (…)." / "A 2 mm chamfer …" | The size is too big for a face next to the edge, or the corner cannot be blended | Smaller size, or fewer edges per feature |
 | "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch." (also Chamfer) | A picked edge is round, such as a hole rim, or lies on a curved face | {{ui:Pick edges}} and remove it; round or bevel that corner in the sketch instead |
 | "A fillet whose radius changes along the edge: not built yet (it needs an exact kernel). Give it one radius." | **Variable radius** is ticked | Untick it and give one radius |
-| "Fillet by the mesh kernel: where rounded edges meet they are mitred, not blended." (⚠, a warning) | Picked edges meet at a corner; the rounds meet there in a sharp crease | Nothing to fix: the part is built. Fillet fewer edges if the crease matters |
+| "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." (⚠, a warning) | Picked edges meet at a corner; the rounds meet there in a sharp crease | Nothing to fix: the part is built. Fillet fewer edges if the crease matters |
 | "An edge it rounds is gone: the edge between Extrude1 and Cut2." | An earlier change removed the edge | {{ui:Pick edges}}, remove the red edge, pick the new one |
 | "Pick the edges in the view, then add them." | The fillet or chamfer has no edges | {{ui:Pick edges}} |
 | "Pick the faces to remove (open), then shell." | The shell has no open faces | {{ui:Pick faces}} |
@@ -142,7 +142,8 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 | "Fillet1 changes the body's edges or walls; it cannot be copied. …" | A pattern or mirror copies a fillet, chamfer or shell | Untick it; pattern the cuts first, then fillet |
 | "It sits on a face only an exact kernel can find: not built yet in this version." | A sketch on a face the mesh kernel cannot find, such as one made in an earlier build | Sketch on a base plane or a flat face of an extrude, and position it with dimensions |
 | "It uses a face or edge of the solid, which only an exact kernel can find: not built yet in this version." | A reference plane, axis or point on a face or edge of the solid | Make it from base planes, sketch points or coordinates instead |
-| "Extruding up to a face, the next face or a vertex: not built yet (it needs an exact kernel)." / "A taper: not built yet (it needs an exact kernel)." | An end condition or taper only an exact kernel builds | Use a Blind or Mid-plane depth you measure; leave Taper at 0 |
+| "A taper: not built yet (it needs an exact kernel)." | A taper only an exact kernel builds | Leave Taper at 0 |
+| "The face it goes up to is behind the sketch or crosses the profile. Try Reverse direction." / "The face it goes up to is parallel to the extrude direction, so the extrusion never meets it." / "The next face it meets is curved; "up to next" stops at flat faces only. …" | An Up to end whose face is behind the sketch, parallel to the extrusion, or (Up to next) round | Turn on Reverse direction, pick a face that crosses the extrusion's path, or use a depth |
 
 ## Picking problems
 
@@ -190,14 +191,14 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 | "Build a solid first, then put it into an assembly." | The part has no solid yet |
 | "Insert a second part first (Add copy, Insert, or Edit › Duplicate)." | A joint needs two parts |
 | "Pick a face on a different part." | Both faces of a joint must be on different parts |
-| "That face is curved. Pick a flat face …" | Joints start from flat faces. Then use **Centre on** for a hole or revolve axis |
+| "That face is curved. Pick a flat face …" | Joints start from flat faces. Then use **Center on** for a hole or revolve axis |
 | "Bracket2 is not joined to the grounded part, so it stays where it was put." | Add a joint from it to a part that is placed |
 | "Revolute3 closes a loop that cannot close: it is off by 2.000 mm. Check the faces, offsets and limits of the loop's joints." | The parts cannot all meet: check the lengths, the faces each joint uses, offsets (parts stacked face to face must agree in depth) and limits; or remove one joint of the loop |
 | "The face this joint uses is gone from Bracket." / "The axis this joint uses is gone from Bracket." | The part was edited. Remove the joint and make it again |
-| "The axis runs along the face, so it cannot set the joint's centre." | Choose an axis that crosses the face, or "The face's own origin" |
+| "The axis runs along the face, so it cannot set the joint's center." | Choose an axis that crosses the face, or "The face's own origin" |
 | "An assembly keeps at least one part. Close it instead." | Use {{ui:Close}} |
 
-**The parts are joined but in the wrong spot.** Set **Centre on** for both sides of the joint to the hole or revolve axes that should line up, then adjust **Angle (°)** and **Offset (mm)**.
+**The parts are joined but in the wrong spot.** Set **Center on** for both sides of the joint to the hole or revolve axes that should line up, then adjust **Angle (°)** and **Offset (mm)**.
 
 ## It is slow
 

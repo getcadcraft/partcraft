@@ -2,7 +2,7 @@
 title: Magnetna studija skice
 summary: Pretvorite zatvorene profile svojih skica u ravan magnetni model (gvožđe, magneti, kalemovi), vidite polje i pročitajte silu i moment na telu.
 keywords: magnet, magnetni, magnetostatika, polje, gustina fluksa, sila, moment, kalem, jaram, gvožđe, B-H kriva, stalni magnet, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Koristite {{ui:Više}} na traci {{ui:Osobine}} › {{ui:Studija magneta skica…}} na delu koji ima skice. Svaki zatvoreni oblik u skicama koje štiklirate je jedna oblast ravnog modela; studija računa magnetno polje B, silu i moment na telu koje izaberete.

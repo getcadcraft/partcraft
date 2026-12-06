@@ -2,7 +2,7 @@
 title: Magnetiniai laukai 2D (pamoka)
 summary: Apskaičiuokite elektromagneto ar nuolatinio magneto magnetinį lauką su analizės biblioteka: paleiskite pavyzdžius, perskaitykite magnetinės indukcijos tankį, tarpo lauką, induktyvumą ir trauką, pakeiskite konstrukciją ir sukurkite savo ritių, magnetų ir geležies modelį.
 keywords: magnetinis, magnetostatika, magnetinis laukas, magnetinės indukcijos tankis, tesla, elektromagnetas, solenoidas, ritė, amperų apsisukimai, geležinė šerdis, oro tarpas, magnetinis pralaidumas, induktyvumas, magnetinė jėga, reliuktancija, magnetinė grandinė, vektorinis potencialas, elektromagnetika, baigtiniai elementai, fem, variklis, pavara, transformatorius, magnetostatic2d, nuolatinis magnetas, neodimis, ndfeb, ferritas, liekamasis magnetizmas, darbo taškas, atgalinis, nuotėkis, laikantysis magnetas
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft analizės biblioteka gali apskaičiuoti ritių ir geležies magnetinį lauką 2D: ilgo daikto, kuris išilgai vienodas, skerspjūvį, pvz., elektromagneto, transformatoriaus šerdį, srovės juostą ar variklio skerspjūvį. Ši pamoka paleidžia bibliotekos elektromagneto pavyzdį, perskaito, ką jis sako, jį pakeičia, parodo, kaip modeliuoti savo formą, o tada prideda nuolatinį magnetą.

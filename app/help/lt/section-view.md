@@ -2,7 +2,7 @@
 title: Žiūrėti į vidų pjūvio vaizdu
 summary: Pjaukite detalę arba surinkimą plokštuma, kad pamatytumėte jos vidų, su užpildytais pjūvio paviršiais. Perkelkite plokštumą slankikliu, pjaukite plokščiu paviršiumi, kurį spustelite, ir apverskite, kuri pusė pašalinama.
 keywords: pjūvis, pjūvio vaizdas, pjovimas, nupjovimas, skersinis pjūvis, iškirpimas, vidus, apkirpimas, plokštuma, dangteliai, brūkšniuotė, surinkimo pjūvis
-from: a7555f7c
+from: e290c528
 ---
 
 **Pjūvio vaizdas** pjauna modelį plokštuma, kad galėtumėte pamatyti į vidų: skyles, įdubas, sienų storius, kaip surinkimo detalės sudėtos viena prie kitos. Jis veikia visose darbo erdvėse ir surinkime. Atverkite jį iš grupės **Vaizdas** meniu {{ui:Vaizdai}}, {{ui:Pjūvio vaizdas}}, arba paspauskite {{key:X}}. Kortelė atsidaro vaizdo apatiniame kairiajame kampe.

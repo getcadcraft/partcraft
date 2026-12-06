@@ -2,7 +2,7 @@
 title: Yuklamalardan shakl oʻstirish (Generative)
 summary: Ushlab turilgan va yuklangan yuzalarni, saqlanadigan va boʻsh turadigan sohalarni, maqsadli hajmlar va materiallarni tanlang, natijalarni yarating: har bir hajm uchun topilgan eng qattiq shakllar, ularni qayta qattiq jism sifatida tekshirish, jadvalda solishtirish va STL, STEP yoki yangi detal sifatida yuklab olish.
 keywords: generativ loyihalash, topologik optimallashtirish, SIMP, yengil, panjara, organik shakl, natijalar, solishtirish, massa, hajm ulushi, saqlash, ichkarida saqlash, toʻsiq, tashqarida saqlash, loyihalash sohasi, minimal element oʻlchami, STL, 3D bosib chiqarish
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 **Generative** ishchi maydoni yuklar kerak boʻlmagan materialni olib tashlaydi. Siz detal qayerda ushlanishi va yuklanishi, nima qolishi va nima boʻsh turishi kerakligini aytasiz; PartCraft har bir maqsadli hajm uchun eng qattiq shaklni topadi (**topologik optimallashtirish**), har birini haqiqiy material bilan qayta jism sifatida tekshiradi va natijalarni yonma-yon koʻrsatadi. U detal uchun mesh yadrosi bergan nomlangan yuzalarda ishlaydi (qarang: [Mesh yadrosi](topic:solid-kernels)).

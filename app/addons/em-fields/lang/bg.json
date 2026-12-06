@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Време на фронта",
-  "fields.surge.r.half": "Време до половин стойност"
+  "fields.surge.r.half": "Време до половин стойност",
+  "fields.error.singular": "сингулярна матрица",
+  "fields.error.unconnected": "Един възел не е свързан с никоя известна температура"
 }

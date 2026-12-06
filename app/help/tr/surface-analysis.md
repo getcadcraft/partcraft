@@ -2,7 +2,7 @@
 title: Zebra çizgileri ve eğrilik
 summary: Herhangi bir parçanın yüzeylerinin ne kadar düzgün birleştiğini kontrol edin; Görünümler menüsünden, görünüme uyan zebra çizgileri ya da ortalama eğriliğin renk haritası ile.
 keywords: zebra, zebra çizgileri, yansıma çizgileri, eğrilik, eğrilik haritası, ortalama eğrilik, yüzey kalitesi, süreklilik, teğet, g1, g2, düzgün, keskin kenar, vurgu çizgileri
-from: 78fed4c3
+from: d1992f60
 ---
 
 Tasarım çalışma alanındaki herhangi bir parçada, bir parçanın yüzeylerinin ne kadar düzgün olduğuna dair iki hızlı bakış. (Form çalışma alanının, düzenlediğiniz form için kendi görünümü vardır: bkz. [Form ile serbest biçimli şekiller](topic:form-surfaces).)

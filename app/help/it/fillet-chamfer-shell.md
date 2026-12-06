@@ -2,7 +2,7 @@
 title: Arrotondare, smussare e svuotare con Raccordo, Smusso e Svuota
 summary: Scegli gli spigoli e aggiungi raccordi a raggio costante o variabile e smussi a distanza uguale, a due distanze o a distanza e angolo; svuota una parte con Svuota scegliendo le facce da aprire, cambia gli spigoli o le facce usati da una feature e risolvi i problemi più comuni.
 keywords: raccordo, arrotondamento, fusione, smusso, svuota, svuotamento, spessore parete, spigoli, facce, scegli spigoli, shift clic, faccia aperta, kernel esatto, kernel a mesh, non implementato
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

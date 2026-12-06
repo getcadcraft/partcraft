@@ -2,7 +2,7 @@
 title: Zondlama: detalı tapın və iş sürüşməsini təyin edin
 summary: Zondla üst üzə, yana, deşiyə və ya çıxıntıya toxunun və kontrollerin iş sürüşməsini detalın həqiqətən olduğu yerə köçürməsinə icazə verin, və ya yalnız ölçün. Hər kontrollerin nə edə biləcəyi və nəyin sübut olunmadığı.
 keywords: zond, zondlama, toxunma zondu, toxunma ilə təyin, iş sürüşməsi, g54, g31, g38.2, atlamaq, datum, mərkəzi tap, deşik, çıxıntı, kənar, sıfıra təyin et, ölç, yoxlama, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 Manufacture-da {{ui:Probe}} proqrama zondlama dövrü yazır: zond detala toxunur, kontroller isə iş sürüşməsini (G54) səthin tapıldığı yer ilə modelin dediyi yer arasındakı fərq qədər köçürür. Sonrakı əməliyyatlar detalın həqiqətən olduğu yerdə kəsir.

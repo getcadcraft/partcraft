@@ -180,11 +180,11 @@ const lastZip = (F) => { const d = F.log.downloads[F.log.downloads.length - 1]; 
   const forces = '# Force\n# CofR : (0 0 0)\n#\n# Time total_x total_y total_z pressure_x pressure_y pressure_z viscous_x viscous_y viscous_z\n500 1.25 0.5 0 1 0.5 0 0.25 0 0\n';
   const rd = await A.importResults([{ name: 'body_500.vtk', text: patch }, { name: 'force.dat', text: forces }]);
   ok(rd.frames === 1 && rd.forces && osc.S.forces.last.total.join() === '1.25,0.5,0' && osc.S.forces.last.viscous[0] === 0.25, 'a wall patch and the force file are read together');
-  ok(/:p$/.test(F.setup.plot.field) && A.toMm() === 1000, 'a flow result opens on pressure and is read in metres');
+  ok(/:p$/.test(F.setup.plot.field) && A.toMm() === 1000, 'a flow result opens on pressure and is read in meters');
   A.setPlot({ beside: false }); A.show();
   const xs = F.log.bodies.b.flatMap((b) => b.mesh.positions.filter((_, i) => i % 3 === 0));
-  ok(Math.max(...xs) === 100, 'the patch is drawn in the model\'s millimetres (0.1 m → 100 mm)');
-  A.setUnit('mm'); ok(A.toMm() === 1, 'the person can say the file is in millimetres');
+  ok(Math.max(...xs) === 100, 'the patch is drawn in the model\'s millimeters (0.1 m → 100 mm)');
+  A.setUnit('mm'); ok(A.toMm() === 1, 'the person can say the file is in millimeters');
   ok((await A.importResults([{ name: 'x.txt', text: 'hello' }])).bad.length === 1 && /Could not read/.test(osc.S.msg), 'a file that is none of these is named, not swallowed');
 }
 // ---- words and data
@@ -201,7 +201,7 @@ const lastZip = (F) => { const d = F.log.downloads[F.log.downloads.length - 1]; 
   ok(!/install/i.test(JSON.stringify(LANG)) && !/instal/i.test(JSON.stringify(ES)), 'nothing says "install": the solvers and the add-on are added');
   ok(/separate from CadCraft/.test(LANG['need.separate']) && /not part of it/.test(LANG['need.separate']) && /add them to your own computer yourself/.test(LANG['need.separate']), 'the panel says the programs are separate, not part of CadCraft, and added by the person');
   ok(/No case from this add-on has yet been run in the real solvers/.test(LANG['panel.honest']) && /No case from this add-on has yet been run in the real solvers/.test(LANG['note.unrun']), 'the panel says no case has been run in the real solvers');
-  ok(PROG.PROGRAMS.length === 4 && PROG.PROGRAMS.every((p) => /^https:\/\//.test(p.url) && /GNU (Affero )?General Public License, version 3 or later/.test(p.licence)) && PROG.PROGRAMS.find((p) => p.id === 'openradioss').licence.includes('Affero'), 'four programs, each with its licence and its own project page');
+  ok(PROG.PROGRAMS.length === 4 && PROG.PROGRAMS.every((p) => /^https:\/\//.test(p.url) && /GNU (Affero )?General Public License, version 3 or later/.test(p.licence)) && PROG.PROGRAMS.find((p) => p.id === 'openradioss').licence.includes('Affero'), 'four programs, each with its license and its own project page');
   const man = JSON.parse(fs.readFileSync(path.join(ADDON, 'addon.json'), 'utf8'));
   ok(man.id === 'open-solvers' && man.default === 'off' && man.license === 'Apache-2.0' && man.apps.join() === 'partcraft' && /No case has yet been run in the real solvers/.test(man.description) && man.description.length <= 400, 'addon.json: off by default, Apache-2.0, says it was never run');
   // the reader refuses what is not a setup

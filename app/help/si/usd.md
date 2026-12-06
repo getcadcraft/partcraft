@@ -2,7 +2,7 @@
 title: කොටසක් හෝ එකලසක් USD ලෙස අපනයනය කරන්න
 summary: කොටස ලියන්න, හෝ එකලස සම්පූර්ණයෙන් — එක් කොටසක් එක් වරක් සහ සෑම පිටපතක්ම එය තැබූ තැනේ — USD පැකේජයක් ලෙස.
 keywords: usd, usdz, openusd, අපනයනය, export, එකලස, පැකේජය, රෙන්ඩර්, දර්ශනය
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 {{ui:Export}} › {{ui:USD package (.usdz)}} තෝරන්න.

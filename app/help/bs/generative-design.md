@@ -2,7 +2,7 @@
 title: Oblikovanje rasta iz opterećenja (Generativno)
 summary: Odaberite površine koje su držane i opterećene, područja koja se čuvaju i koja moraju ostati slobodna, ciljane zapremine i materijale, te generišite ishode: najkrući oblici pronađeni za svaku zapreminu, ponovo provjereni kao čvrsta tijela, upoređeni u tabeli i preuzeti kao STL, STEP ili novi dio.
 keywords: generativni dizajn, optimizacija topologije, SIMP, lagan, rešetka, organski oblik, ishodi, poređenje, masa, udio zapremine, zadrži, čuvaj unutra, prepreka, zadrži van, prostor dizajna, minimalna dimenzija člana, STL, 3D štampa
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Radni prostor **Generativno** uklanja materijal koji opterećenja ne trebaju. Kažete gdje je dio držan i opterećen, šta mora ostati, a šta mora ostati slobodno; PartCraft pronalazi najkrući oblik za svaku ciljnu zapreminu (**optimizacija topologije**), ponovo provjerava svaki kao čvrsto tijelo sa stvarnim materijalom i prikazuje ishode jedan pored drugog. Radi na imenovanim površinama koje mrežno jezgro daje dijelu (vidi [Mrežno jezgro](topic:solid-kernels)).

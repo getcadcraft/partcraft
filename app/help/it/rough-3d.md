@@ -2,7 +2,7 @@
 title: Sgrossatura 3D e lavorazione del residuo
 summary: Asportare il sovrametallo attorno a tutto il modello, livello per livello, con una fresa piatta, a raggio d'angolo o a sfera, lasciando materiale per la finitura, poi far tagliare una fresa più piccola solo dove la prima ha lasciato materiale. Cosa garantiscono i percorsi, e cosa no.
 keywords: sgrossatura 3d, sgrossatura, lavorazione del residuo, residuo, sovrametallo rimanente, sovrametallo da lasciare, passo di discesa, livelli, quota z, rampa, tuffo, sfondamento, utensile più piccolo
-from: 29ddc266
+from: ded16d2a
 ---
 
 Due operazioni in Produzione, sotto {{ui:Altro}} nella sua barra degli strumenti, asportano il grezzo su **tutto il modello** in 3D, con l'utensile tenuto verticale (o lungo la [direzione utensile](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) propria dell'operazione). Non richiedono selezioni.

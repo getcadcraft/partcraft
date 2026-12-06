@@ -2,7 +2,7 @@
 title: Periksa rangka ini
 summary: Ambil bagian baja lurus dari konstruksi las (skid, dudukan, rangka dari tabung dan profil), letakkan peralatan di kakinya dan tumpuan di lantai, lalu lihat seberapa besar setiap bagian dan setiap las terpakai menurut AISC 360-16 atau EN 1993. Alat bantu sampai insinyur meninjaunya.
 keywords: rangka, konstruksi las, skid, skid pompa, batang struktur, las, lasan, periksa, AISC 360, EN 1993, utilisasi, utilization, tumpuan, peralatan, beban, profil berongga, HSS, RHS, CHS, insinyur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Periksa rangka ini}} mengambil batang baja lurus dari konstruksi las, membangun rangka dari batang-batang itu, menyelesaikannya di bawah berat baja dan peralatan yang Anda letakkan di atasnya, lalu menguji setiap batang dan setiap las tempat batang bertemu. Satu kali jalan, satu tabel.

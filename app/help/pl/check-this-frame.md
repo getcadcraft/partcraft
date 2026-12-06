@@ -2,7 +2,7 @@
 title: Sprawdź tę ramę
 summary: Weź stalowe elementy konstrukcyjne spawanej konstrukcji (sanie, stojak, rama z rur i profili), ustaw urządzenia na nogach, a podpory na podłodze, i zobacz, jaka część każdego elementu i każdej spoiny jest wykorzystana według AISC 360-16 albo EN 1993. To pomoc, dopóki inżynier jej nie przejrzy.
 keywords: rama, spawana konstrukcja, sanie, sanie pompy, element konstrukcyjny, spoina, spoiny, sprawdź, AISC 360, EN 1993, wykorzystanie, podpora, urządzenie, obciążenie, przekrój zamknięty, HSS, RHS, CHS, inżynier
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Sprawdź tę ramę}} bierze proste stalowe elementy konstrukcyjne spawanej konstrukcji, buduje z nich ramę, rozwiązuje ją pod ciężarem stali i urządzeń, które na niej stawiasz, i sprawdza każdy element i każdą spoinę tam, gdzie elementy się łączą. Jedno uruchomienie, jedna tabela.

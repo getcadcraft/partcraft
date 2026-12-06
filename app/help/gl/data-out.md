@@ -2,7 +2,7 @@
 title: Datos de saída: folla de datos, campos e mallas
 summary: Garde a folla de datos dun corpo xerado como JSON ou PDF, o seu campo como imaxe VTK (.vti) ou como conxunto de nivel OpenVDB (.vdb) e a súa superficie como malla VTK (.vtu) para ParaView e outras ferramentas de análise, e a malla como 3MF cos datos do xerador. A mesma peza produce sempre os mesmos ficheiros.
 keywords: exportar, folla de datos, json, pdf, vti, vtu, vtk, paraview, 3mf, campo, distancia con signo, fea, cfd, metadatos, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 No espazo de traballo {{ui:Enxeñaría}}, ou nas propiedades dun corpo xerado, abra **Datos de saída**:

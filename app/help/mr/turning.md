@@ -2,7 +2,7 @@
 title: लेथवर टर्निंग
 summary: फिरताना भाग बनवणाऱ्या बाह्यरेषेवरून वळलेला भाग फेस, रफ, फिनिश, ग्रूव्ह, पार्ट ऑफ, थ्रेड आणि ड्रिल करा. लेथ टूल्स, प्रति फेरी फीड, लेथ पोस्ट्स, आणि काय सिद्ध झालेले नाही.
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 उत्पादनात लेथसाठी सात ऑपरेशन्स आहेत. ते कोणत्याही भागावर काम करतात: जे कापले जाते ते **भाग फिरताना बनवणारी बाह्यरेषा** आहे, स्टॉकच्या मध्याभोवती, त्यामुळे गोल नसलेला भाग त्याला धरून ठेवणाऱ्या गोल आकारापर्यंत वळवला जातो.

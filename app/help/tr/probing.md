@@ -2,7 +2,7 @@
 title: "Prob: parçayı bulun ve iş ofsetini ayarlayın"
 summary: "Bir prob ile üst yüzü, bir yanı, bir deliği ya da bir çıkıntıyı dokunun; kontrolcünün iş ofsetini parçanın gerçekten olduğu yere taşımasına izin verin ya da yalnızca ölçün. Her kontrolcünün ne yapabildiği ve neyin kanıtlanmadığı."
 keywords: "prob, probing, dokunma probu, dokunarak ayar, iş ofseti, g54, g31, g38.2, atlama, datum, merkez bulma, delik, çıkıntı, kenar, sıfırı ayarla, ölçme, muayene, g10"
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Prob}} İmalat'ta programa bir prob çevrimi yazar: prob parçaya dokunur ve kontrolcü iş ofsetini (G54), yüzeyin bulunduğu yer ile modelin onun olduğunu söylediği yer arasındaki fark kadar taşır. Sonraki işlemler parçanın gerçekten olduğu yerde keser.

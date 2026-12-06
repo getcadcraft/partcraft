@@ -2,7 +2,7 @@
 title: Căldură, tensiune termică și flambaj
 summary: Aflați temperaturile dintr-o piesă din temperaturi fixe, flux de căldură, putere termică, convecție și radiație (în regim staționar sau în timp), încărcați un studiu de tensiune cu o creștere de temperatură și aflați sarcina la care o piesă zveltă flambează, cu ce pot și ce nu pot spune fiecare metodă.
 keywords: termic, transfer de căldură, căldură, temperatură, conducție, convecție, coeficient de film, radiație, emisivitate, flux de căldură, putere termică, generare de căldură, radiator, tranzitoriu, timp, răcire, încălzire, Crank-Nicolson, Euler implicit, bilanț termic, tensiune termică, tensiune termică în timp, tensiune termică tranzitorie, călire, șoc termic, istoricul tensiunii, cel mai nefavorabil moment, dilatare termică, coeficient de dilatare, flambaj, flambaj Euler, factor de sarcină, sarcină critică, coloană, zvelt, valoare proprie
-from: 1a1b7545
+from: 52740004
 ---
 
 Aceste studii se află în spațiul de lucru Simulation, lângă tensiunea statică și frecvențele naturale (vezi [Verificarea tensiunii și a deformării](topic:simulation)). Alegeți-le în caseta **Tip** a panoului. Ele folosesc aceeași plasă de cuburi mici și aceeași listă de materiale; fiecare material din bibliotecă are o conductivitate termică, o căldură specifică și un coeficient de dilatare (valori tipice din manuale, afișate sub **Proprietăți**).

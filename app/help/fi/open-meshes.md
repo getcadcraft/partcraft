@@ -2,7 +2,7 @@
 title: Avaa STL, OBJ tai 3MF kiinteänä kappaleena
 summary: Muuta skannerin, 3D-tulostuspalvelun tai toisen ohjelman verkko kiintokappaleeksi, jota voi leikata, johon voi lisätä ja jolle voi luonnostella. Kerrotaan, mitä PartCraft korjaa matkalla ja mitä se ei pysty korjaamaan.
 keywords: stl, obj, 3mf, verkko, verkko kiintokappaleeksi, muunna verkko, skannaus, vesitiivis, korjaus, aukot, raot, yksiköt, ylös-akseli, tuotu kappale, litteät pinnat
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft avaa STL-, OBJ- ja 3MF-verkot **kiinteinä kappaleina**. Kappale toimii kuten mikä tahansa kiintokappale: sitä voi leikata, siihen voi lisätä, siihen voi porata, sitä voi toistaa, käyttää kokoonpanossa tai työstössä ja luonnostella sen litteille pinnoille. Sillä ei ole omaa historiaa. Verkko on vain kolmioita, joten sen mittoja ei voi muuttaa, vain siihen voi lisätä tai siitä leikata.

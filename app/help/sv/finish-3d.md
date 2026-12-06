@@ -2,7 +2,7 @@
 title: 3D-finbearbetning: parallell och kammusslor
 summary: Finbearbeta hela modellens krökta yta med en kul-, hörnradie- eller planfräs, i parallella linjer i valfri vinkel eller i banor med ett valt avstånd så att krönen mellan dem får den höjd du anger. Vad banorna garanterar och vad de inte gör.
 keywords: 3D-finbearbetning, finbearbetning, parallell, raster, kammusslor, konstant kammussla, krön, kulfräs, hörnradiefräs, yta, tolerans, stegavstånd, lutning, material att lämna, fallande verktyg, överskärning
-from: 942d2341
+from: 3411b957
 ---
 
 Två operationer i Tillverkning skär **hela modellens yta** med verktyget hållet lodrätt (tre axlar). De tar inga val: de arbetar på all modell som kan ses uppifrån. Grovbearbeta delen först (adaptiv eller ficka); en finbearbetningsgång över oskuret material varnar för att den skulle skära djupt.

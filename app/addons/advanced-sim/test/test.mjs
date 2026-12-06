@@ -138,7 +138,7 @@ ok(/\*ELEMENT, TYPE=C3D10/.test(deck.text) && /\*CONTACT PAIR/.test(deck.text) &
 ok(RU.jobOf(st0, rg2).problems[0] === 'not-nl' && RU.jobOf(null, rg2).problems[0] === 'no-study', 'jobOf refuses a static study and no study, in words the panel maps');
 
 // ------------------------------------------------------------------ results
-section('results: summary and the colour bands');
+section('results: summary and the color bands');
 {
   const sm = RS.summary(cr);
   const keys = sm.rows.map((r) => r.key);
@@ -225,7 +225,7 @@ section('add-on: through PartCraft\'s own loader (API 1.2)');
   const hb = history.length;
   await click('show-bands');
   const grp = ses.part.addonBodies && ses.part.addonBodies['advanced-sim'] && ses.part.addonBodies['advanced-sim'].results;
-  ok(grp && grp.bodies.length >= 1 && history.length === hb + 1 && q('[data-asim-legend]'), `Show: ${grp?.bodies.length} colour bands kept in the part as display bodies, one undo step, a legend`);
+  ok(grp && grp.bodies.length >= 1 && history.length === hb + 1 && q('[data-asim-legend]'), `Show: ${grp?.bodies.length} color bands kept in the part as display bodies, one undo step, a legend`);
   const fsel = q('[data-asim-field="plot"]'); fsel.value = 'plastic'; fsel.fire('change');
   await click('show-bands');
   const grp2 = ses.part.addonBodies['advanced-sim'].results;

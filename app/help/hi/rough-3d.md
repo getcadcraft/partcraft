@@ -2,7 +2,7 @@
 title: 3D रफ़िंग और रेस्ट मशीनिंग
 summary: एक फ़्लैट, बुल-नोज़ या बॉल एंड मिल से पूरे मॉडल के चारों ओर का स्टॉक स्तर-दर-स्तर साफ़ करें, फ़िनिशिंग के लिए स्टॉक छोड़ते हुए, फिर एक छोटे टूल को केवल वहाँ काटने दें जहाँ पहले वाले ने मटीरियल छोड़ा हो। पाथ क्या गारंटी देते हैं, और क्या नहीं।
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, remaining stock, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, smaller tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 मैन्युफ़ैक्चर में दो ऑपरेशन, अपने टूलबार में {{ui:More}} के अंतर्गत, **पूरे मॉडल** से 3D में स्टॉक साफ़ करते हैं, टूल को सीधा रखते हुए (या ऑपरेशन की अपनी [टूल दिशा](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) के साथ)। इन्हें कोई पिक नहीं चाहिए।

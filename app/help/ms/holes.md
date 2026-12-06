@@ -2,7 +2,7 @@
 title: Tebuk lubang dan kaunterbor pada titik lakaran
 summary: Letakkan titik dalam lakaran pada muka, buat lubang mudah, kaunterbor, kaunter-benam atau berulir (ISO metrik) pada setiap titik, tetapkan diameter dan kedalaman, dan betulkan lubang yang ditebuk ke arah yang salah.
 keywords: lubang, wizard lubang, tebuk, benang dimodelkan, pencetakan 3D, kaunterbor, cbore, kaunter-benam, csink, lubang berulir, benang, mata gerudi tap, benang metrik, M6, tembus semua, lubang buta, lubang bolt, titik, pusat lubang
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Lubang}} menebuk satu lubang pada setiap titik longgar lakaran. Titik longgar ialah titik yang dibuat dengan alat Titik, bukan hujung garisan atau pusat bulatan.

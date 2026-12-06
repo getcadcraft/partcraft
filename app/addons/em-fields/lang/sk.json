@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Čas čela",
-  "fields.surge.r.half": "Čas do polovice hodnoty"
+  "fields.surge.r.half": "Čas do polovice hodnoty",
+  "fields.error.singular": "singulárna matica",
+  "fields.error.unconnected": "uzol nie je pripojený k žiadnej známej teplote"
 }

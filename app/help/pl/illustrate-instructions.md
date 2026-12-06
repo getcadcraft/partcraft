@@ -2,7 +2,7 @@
 title: Dokumenty z instrukcjami
 summary: Zamień widoki w instrukcje krok po kroku: stronę tytułową, jedną stronę na krok z jego obrazem, pokazanymi częściami, uwagami, ostrzeżeniami i narzędziami oraz listę części; zapisywane jako PDF albo jako jedna strona HTML, która dobrze się drukuje. Szablony to pliki.
 keywords: illustrate, instrukcje, instrukcje montażu, instrukcja serwisowa, kroki, ostrzeżenie, narzędzia, szablon, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Otwórz sekcję {{ui:Instrukcje}} i kliknij {{ui:Zacznij instrukcje od widoków}}: każdy widok staje się krokiem, w kolejności widoków.

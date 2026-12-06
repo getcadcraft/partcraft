@@ -2,7 +2,7 @@
 title: Tornimi në torno
 summary: Sipërfaqja, trashja, përfundimi, kanali, ndarja e pjesës, filetimi dhe shpuarja e një pjese të tornuar, nga profili që pjesa bën kur rrotullohet. Veglat e tornos, avancimet për rrotullim, postprocesorët e tornos, dhe çfarë nuk është vërtetuar.
 keywords: tornim, torno, sipërfaqe, trashje, përfundim, kanal, kanalim, ndarje pjese, filetim, g32, g33, g96, shpejtësi konstante sipërfaqe, css, rreze hunde, plloçkë, shufër, mandrinë, diametër, avancim për rrotullim, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Prodhimi ka shtatë operacione për torno. Ato punojnë në çdo pjesë: ajo që pritet është **profili që pjesa bën kur rrotullohet** rreth mesit të materialit, kështu që një pjesë që nuk është e rrumbullakët tornohet deri te forma e rrumbullakët që e mban.

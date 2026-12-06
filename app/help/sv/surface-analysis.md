@@ -2,7 +2,7 @@
 title: Zebrarandning och krökning
 summary: Kontrollera hur jämnt ytorna på valfri del övergår i varandra, med zebrarandning som följer vyn eller en färgkarta över medelkrökning, från menyn {{ui:Vyer}}.
 keywords: zebra, zebrarandning, reflektionslinjer, krökning, krökningskarta, medelkrökning, ytkvalitet, kontinuitet, tangent, g1, g2, jämn, veck, markeringslinjer
-from: 78fed4c3
+from: d1992f60
 ---
 
 Två snabba sätt att se hur jämna en delś ytor är, på valfri del i designarbetsytan (formarbetsytan har en egen, för formen du redigerar: se [Friformade former med Form](topic:form-surfaces)).

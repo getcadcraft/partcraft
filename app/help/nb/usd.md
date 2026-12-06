@@ -2,7 +2,7 @@
 title: Eksporter en del eller en sammenstilling som USD
 summary: Skriv delen, eller hele sammenstillingen med hver del én gang og hver kopi plassert, som en USD-pakke.
 keywords: usd, usdz, openusd, eksport, sammenstilling, pakke, rendering, scene
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Velg {{ui:Eksporter}} › {{ui:USD-pakke (.usdz)}}.

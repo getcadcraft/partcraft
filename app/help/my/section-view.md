@@ -2,7 +2,7 @@
 title: section view ဖြင့် အတွင်းကို ကြည့်ရန်
 summary: part သို့မဟုတ် assembly ကို plane ဖြင့် ဖြတ်ပြီး အတွင်းကို မြင်ရစေရန်၊ ဖြတ်ထားသော မျက်နှာများကို ဖြည့်ထားသည်။ slider ဖြင့် plane ကို ရွှေ့ရန်၊ သင်နှိပ်သော flat မျက်နှာပေါ်တွင် ဖြတ်ရန်၊ ဖြတ်ထုတ်သည့်ဘက်ကို ပြောင်းရန်။
 keywords: section, section view, cut, cutaway, cross section, clipping, အတွင်း, slice, plane, caps, hatch, assembly section
-from: a7555f7c
+from: e290c528
 ---
 
 **section view** သည် model ကို plane ဖြင့် ဖြတ်ပြီး အတွင်းကို မြင်စေသည်: အပေါက်များ၊ pocket များ၊ နံရံထူများ၊ assembly ရှိ parts များ မည်သို့ ထိုင်သလဲ။ workspace အားလုံးနှင့် assembly တွင် အလုပ်လုပ်သည်။ **View** group ရှိ {{ui:Views}} menu မှ၊ {{ui:Section view}} မှ သို့မဟုတ် {{key:X}} ကို နှိပ်ခြင်းဖြင့် ဖွင့်ပါ။ view ၏ ဘယ်အောက်ထောင့်တွင် card တစ်ခု ဖွင့်မည်။

@@ -2,7 +2,7 @@
 title: ຊິ້ນສ່ວນຈາກຟີຊິກ: ຕົວສ້າງ
 summary: ພື້ນທີ່ງານ Engineer ແລະ ຄຸນສົມບັດ Generated body: ເລືອກຕົວສ້າງ, ຕັ້ງ input ຂອງມັນ (flow, ຄວາມດັນ, ອຸນຫະພູມ, ວັດສະດຸ, ເຄື່ອງພິມ), ແລະ ໄດ້ຊິ້ນສ່ວນທີ່ກຳນົດຂະໜາດຈາກສູດຕຳລາ, ພ້ອມແຜ່ນຂໍ້ມູນ, ການກວດການຜະລິດ ແລະ ໄຟລ໌ສຳລັບເຄື່ອງມືວິເຄາະ. input ດຽວກັນໃຫ້ຊິ້ນສ່ວນດຽວກັນສະເໝີ.
 keywords: engineer, generator, generated body, physics, rules, heat exchanger, manifold, nozzle, lattice, gyroid, data sheet, inputs, deterministic, same inputs same part, manufacturing checks, 3d printing, powder bed, ຕົວສ້າງ, ບອດີທີ່ສ້າງຂຶ້ນ, ຟີຊິກ, ກົດ, ຕົວແລກປ່ຽນຄວາມຮ້ອນ, manifold, nozzle, lattice, gyroid, ແຜ່ນຂໍ້ມູນ, input, ກຳນົດແນ່ນອນ, input ດຽວກັນ ຊິ້ນສ່ວນດຽວກັນ, ການກວດການຜະລິດ, ການພິມ 3D, powder bed
-from: 5a387dc0
+from: e14794fa
 ---
 
 **ຕົວສ້າງ** ແມ່ນສະຄຣິບທີ່ກຳນົດຂະໜາດຊິ້ນສ່ວນຈາກຄວາມຕ້ອງການຂອງທ່ານ ແລະ ສ້າງມັນ. ຕົວສ້າງ heat exchanger ຮັບຄວາມຮ້ອນທີ່ຕ້ອງການຍ້າຍ, ສອງ flow ແລະ ອຸນຫະພູມຂອງມັນ, ຄວາມດັນ ແລະ ວັດສະດຸ; ມັນຄຳນວນວ່າແກນຕ້ອງໃຫຍ່ເທົ່າໃດ ແລະ ຝາໜາເທົ່າໃດ, ສ້າງມັນ, ແລະ ບອກຕົວເລກທີ່ມັນໃຊ້ ແລະ ມາຈາກໃສແຕ່ລະອັນ. ປ່ຽນ input ແລ້ວຊິ້ນສ່ວນຈະຕາມ.

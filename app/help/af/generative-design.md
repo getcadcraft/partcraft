@@ -2,7 +2,7 @@
 title: Groei 'n vorm uit ladings (Generatief)
 summary: Kies die vlakke wat vasgehou en belas word, streke om te hou en om vry te hou, teikenvolumes en materiale, en genereer uitkomste: die styfste vorms wat vir elke volume gevind word, weer as soliede nagegaan, in 'n tabel vergelyk en as STL, STEP of 'n nuwe onderdeel afgelaai.
 keywords: generatiewe ontwerp, topologie-optimering, SIMP, ligte gewig, rooster, organiese vorm, uitkomste, vergelyk, massa, volumefraksie, behou, hou-in, hindernis, hou-uit, ontwerpruimte, minimum lidgrootte, STL, 3D-druk
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Die Generatief-werkruimte verwyder materiaal wat die ladings nie nodig het nie. Jy sê waar die onderdeel vasgehou en belas word, wat moet bly en wat vry moet bly; PartCraft vind die styfste vorm vir elke teikenvolume (**topologie-optimering**), gaan elkeen weer as 'n soliede na met die werklike materiaal, en wys die uitkomste langs mekaar. Dit werk op die benoemde vlakke wat die maaskern aan die onderdeel gee (sien [Die maaskern](topic:solid-kernels)).

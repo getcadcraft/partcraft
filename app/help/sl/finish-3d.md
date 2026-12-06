@@ -2,7 +2,7 @@
 title: 3D dokončevanje: vzporedno in grebenasto
 summary: Dokončajte ukrivljeno površino celotnega modela s krogličnim, z zaobljenim robom ali ravnim čelnim rezkalom, v vzporednih črtah pod poljubnim kotom ali v prehodih na nastavljeni razdalji, tako da grebeni med njimi ohranijo zahtevano višino. Kaj poti zagotavljajo in česa ne.
 keywords: 3d dokončevanje, dokončevanje, vzporedno, rastrsko, grebenasto, konstantni greben, greben, kroglično rezkalo, zaobljen rob, površina, toleranca, korak prehoda, naklon, surovec za pustiti, spust orodja, vdor
-from: 942d2341
+from: 3411b957
 ---
 
 Dve operaciji v Izdelavi režeta **celotno površino modela** z orodjem, ki ga držimo navpično (tri osi). Ne zahtevata izbire: delujeta na vsem delu modela, ki ga je mogoče videti od zgoraj. Najprej grobo obdelajte del (prilagodljivo ali žep); dokončevalni prehod nad neobdelanim surovcem opozori, da bi režal globoko.

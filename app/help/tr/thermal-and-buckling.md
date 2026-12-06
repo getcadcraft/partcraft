@@ -2,7 +2,7 @@
 title: Isı, termal gerilme ve burkulma
 summary: Sabit sıcaklıklardan, ısı akısından, ısı gücünden, taşınımdan ve ışınımdan (kararlı ya da zamanla) bir parçadaki sıcaklıkları bulun; sıcaklık artışıyla bir gerilme çalışması yükleyin ve ince bir parçanın hangi yükte burkulacağını bulun; her yöntemin neyi söyleyip neyi söyleyemeyeceğiyle birlikte.
 keywords: termal, ısı transferi, ısı, sıcaklık, iletim, taşınım, film katsayısı, ışınım, yayıcılık, ısı akısı, ısı gücü, ısı üretimi, ısı emici, geçici, zaman, soğuma, ısınma, Crank-Nicolson, kapalı Euler, ısı dengesi, termal gerilme, zamana bağlı termal gerilme, geçici termal gerilme, su verme, termal şok, gerilme geçmişi, en kötü zaman, termal genleşme, genleşme katsayısı, burkulma, Euler burkulması, yük çarpanı, kritik yük, kolon, narin, özdeğer
-from: 1a1b7545
+from: 52740004
 ---
 
 Bu çalışmalar, statik gerilme ve doğal frekanslarla birlikte Simülasyon çalışma alanında bulunur (bkz. [Gerilme ve sapma denetimi (Simülasyon)](topic:simulation)). Bunları panelin **Tür** kutusundan seçin. Hepsi aynı küçük küp ağını ve aynı malzeme listesini kullanır; her kütüphane malzemesinin bir ısıl iletkenliği, bir özgül ısısı ve bir genleşme katsayısı vardır (tipik el kitabı değerleri, **Özellikler** altında gösterilir).

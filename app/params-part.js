@@ -47,6 +47,8 @@ export const PARAM_FIELDS = {
   lpattern: {
     count: lbl('model.params_part.field.count', { kind: 'count', min: 1, max: 1000, integer: true }),
     spacing: lbl('model.params_part.field.spacing', { kind: 'length', min: -MAXL, max: MAXL }),
+    count2: lbl('app.pattern.count2', { kind: 'count', min: 1, max: 1000, integer: true, when: (f) => f.count2 > 1 }),   // 0.13 ORS4.28
+    spacing2: lbl('app.pattern.spacing2_mm', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.count2 > 1 }),
   },
   cpattern: {
     count: lbl('model.params_part.field.count', { kind: 'count', min: 1, max: 1000, integer: true }),
@@ -63,6 +65,8 @@ const DESIGN_FIELDS = [
   ['extrude', 'depth2', lbl('model.params_part.field.second_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => !!f.two })],
   ['extrude', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -89, max: 89 })],
   ['extrude', 'offset', lbl('model.params_part.field.offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.end === 'offset' })],
+  ['extrude', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],   // 0.13 MW.6
+  ['revolve', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],
   ['hole', 'csinkD', lbl('model.params_part.field.countersink_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'csink' })],
   ['hole', 'threadDepth', lbl('model.params_part.field.thread_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'tapped' })],
   ['chamfer', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'two' })],
@@ -71,6 +75,9 @@ const DESIGN_FIELDS = [
   ['plane', 'd', lbl('model.params_part.field.distance', { kind: 'length', min: -1e9, max: 1e9, when: (f) => f.mode === 'offset' })],
   ['plane', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -360, max: 360, when: (f) => f.mode === 'angle' })],
   ['draft', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -89, max: 89 })],
+  ['defeature', 'limit', lbl('defeature.ui.limit', { kind: 'length', min: POS, max: 1e5, when: (f) => !!f.find })],   // 0.13 MW.14
+  ['cornerrelief', 'dia', lbl('corner.ui.dia', { kind: 'length', min: POS, max: 1000 })],   // 0.13 MW.19
+  ['cornerrelief', 'clearance', lbl('corner.ui.clearance', { kind: 'length', min: 0, max: 500 })],
   ['sweep', 'scale', lbl('model.params_part.field.end_scale', { kind: 'number', min: 1e-3, max: 1e3 })],
 ];
 

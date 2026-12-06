@@ -2,7 +2,7 @@
 title: Tiện trên máy tiện
 summary: Mặt, thô, hoàn thiện, rãnh, cắt đứt, ren và khoan một chi tiết tiện, từ đường bao chi tiết tạo ra khi quay. Dao tiện, tốc độ tiến theo vòng, hậu xử lý máy tiện, và những gì chưa được kiểm chứng.
 keywords: tiện, máy tiện, tiện, mặt, thô, hoàn thiện, rãnh, cắt rãnh, cắt đứt, cắt tách, ren, tiện ren, g32, g33, g96, tốc độ bề mặt không đổi, css, bán kính mũi, mảnh dao thay, thanh, mâm cặp, đường kính, tiến dao trên vòng, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 {{ui:Gia công}} có bảy thao tác cho máy tiện. Chúng làm việc trên mọi chi tiết: thứ được cắt là **đường bao chi tiết tạo ra khi quay** quanh tâm phôi, nên một chi tiết không tròn được tiện về hình tròn bao quanh nó.

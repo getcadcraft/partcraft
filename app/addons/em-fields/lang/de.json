@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Stirnzeit",
-  "fields.surge.r.half": "Zeit bis zum halben Wert"
+  "fields.surge.r.half": "Zeit bis zum halben Wert",
+  "fields.error.singular": "singuläre Matrix",
+  "fields.error.unconnected": "ein Knoten ist mit keiner bekannten Temperatur verbunden"
 }

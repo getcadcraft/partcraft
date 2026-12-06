@@ -2,7 +2,7 @@
 title: STL, OBJ və ya 3MF-i bərk cisim kimi açın
 summary: Skanerdən, 3D çap saytından və ya başqa proqramdan gələn meshi kəsə, əlavə edə və üzərinə eskiz çəkə biləcəyiniz bərk cismə çevirin; PartCraft yolda nəyi düzəldir və nəyi edə bilmir.
 keywords: stl, obj, 3mf, mesh, mesh-dən bərk cismə, meshi çevir, convert mesh, skan, suya davamlı, düzəliş, deşiklər, boşluqlar, vahidlər, yuxarı ox, idxal olunmuş cisim, düz üzlər
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft STL, OBJ və 3MF meshlərini **bərk cisimlər** kimi açır. Cisim hər bərk cisim kimi işləyir: kəsin, əlavə edin, deşin, naxışlayın, yığımda istifadə edin və ya emal üçün istifadə edin, və onun düz üzlərinə eskiz çəkin. Öz tarixçəsi yoxdur: mesh yalnız üçbucaqlardır, buna görə ölçüləri dəyişdirilə bilməz, yalnız əlavə və ya kəsmə mümkündür.

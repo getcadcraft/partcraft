@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "నాణ్యత కారకం",
   "physics.mems.a.um": "అంతరం (µm)",
   "physics.mems.a.q": "నాణ్యత కారకం",
-  "physics.stray.p.layout": "దృశ్యం యొక్క విభాగం: మూలం నీలంలో, డిటెక్టర్ ఎరుపులో"
+  "physics.stray.p.layout": "దృశ్యం యొక్క విభాగం: మూలం నీలంలో, డిటెక్టర్ ఎరుపులో",
+  "physics.error.notpd": "పాజిటివ్ డెఫినిట్ కాదు",
+  "physics.error.forward": "semi2d: ఫార్వర్డ్ బయాస్ మోడల్ చేయబడలేదు",
+  "physics.drive.u.pole_pairs": "ధ్రువ జతలు",
+  "physics.drive.u.pct_first": "మొదటిదానిలో %",
+  "physics.stray.u.source_port": "° సోర్స్ పోర్ట్",
+  "physics.stray.u.detector_port": "° డిటెక్టర్ పోర్ట్"
 }

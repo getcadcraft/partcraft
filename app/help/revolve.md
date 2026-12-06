@@ -43,7 +43,7 @@ If the sketch has no centerline and you leave **Axis** on First centerline: "Dra
 A revolve has an axis that other features and assemblies can use:
 
 - a **Circular** pattern uses the last revolve's axis by default (see [Pattern and mirror features](topic:patterns-mirror));
-- in an assembly, a joint between faces made by revolves starts as a **revolute** joint, and **Centre on** offers "Axis of Revolve1" (see [Build an assembly](topic:build-assembly)).
+- in an assembly, a joint between faces made by revolves starts as a **revolute** joint, and **Center on** offers "Axis of Revolve1" (see [Build an assembly](topic:build-assembly)).
 
 ## True curves and facets
 

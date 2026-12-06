@@ -2,7 +2,7 @@
 title: Die interaktive 3D-Datei
 summary: Exportieren Sie die Anleitung als eine HTML-Datei, die offline in jedem Browser öffnet, ohne Installation, Konto oder Tracking: das Modell, die Ansichten, die Stückliste (in beide Richtungen verknüpft), die Animation und die Lupe.
 keywords: illustrate, interaktiv, 3D-Datei, html, offline, Betrachter, teilen, Kunde, Werkstatt
-from: 4de4e074
+from: b7163f97
 ---
 
 Wählen Sie {{ui:Exportieren}} und bei {{ui:Als}} die Option {{ui:Interaktive 3D-Datei (HTML, öffnet offline)}}: Dabei entsteht eine einzige `.html`-Datei. Senden Sie sie per E-Mail, legen Sie sie auf einen USB-Stick oder in einen freigegebenen Ordner: Sie öffnet sich in jedem Browser mit WebGL 2, auf Computer, Tablet oder Telefon.

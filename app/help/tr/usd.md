@@ -2,7 +2,7 @@
 title: Bir parçayı veya montajı USD olarak dışa aktarma
 summary: Parçayı ya da her parçası bir kez yazılıp her kopyası yerleştirilmiş bütün montajı bir USD paketi olarak yazın.
 keywords: usd, usdz, openusd, dışa aktar, montaj, paket, render, sahne
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Şunu seçin: {{ui:Dışa aktar}} › {{ui:USD paketi (.usdz)}}.

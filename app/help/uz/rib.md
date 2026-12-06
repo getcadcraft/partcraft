@@ -2,7 +2,7 @@
 title: Qovurgʻalar va burchak plastinalari
 summary: Bitta chiziq sifatida chizilgan qovurgʻa bilan detalni mustahkamlang: u chiziqdan devorlargacha, eskiz tekisligi boʻylab belgilangan qalinlikda, siz tanlagan tomonga toʻladi.
 keywords: qovurgʻa, burchak plastinasi, devor, mustahkamlagich, tayanch, kronshteyn, burchak tayanchi, yupqa devor, mustahkamlash
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

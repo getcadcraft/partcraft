@@ -2,7 +2,7 @@
 title: Pogledi, izgledi, presjeci i povećalo
 summary: Priručnik čuva uređen popis pogleda. Svaki sprema kameru, stanje rastavljanja i, za svaki dio, je li prikazan ili u sjeni, njegovu neprozirnost i boju, te stil, presjek ili izrez kutije i povećalo.
 keywords: ilustracija, pogled, kamera, sakrij, sjena, izoliraj, neprozirnost, boja, presjek, izrez, povećalo, rendgen, stil linijske ilustracije
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena i njezini pogledi

@@ -2,7 +2,7 @@
 title: 3D šiurkštinimas ir likučio apdirbimas
 summary: Išvalykite ruošinį aplink visą modelį lygis po lygio plokščiu, pusapvaliu arba rutuliniu galiniu frezu, paliekant medžiagą apdailai, tada leiskite mažesniam įrankiui pjauti tik ten, kur pirmasis paliko medžiagos. Ką garantuoja takai ir ko – ne.
 keywords: 3d šiurkštinimas, šiurkštinimas, likučio apdirbimas, likęs ruošinys, paliekamas ruošinys, gylio žingsnis, lygiai, z lygis, vandens linija, nuožulnus įvedimas, įsmeigimas, įpjova, mažesnis įrankis
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dvi Gamybos operacijos, esančios po {{ui:Daugiau}} įrankių juostoje, išvalo ruošinį iš **viso modelio** 3D, įrankiui laikant vertikalią padėtį (arba išilgai operacijos [įrankio krypties](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Joms nereikia pasirinkimų.

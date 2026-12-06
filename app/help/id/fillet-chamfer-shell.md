@@ -2,7 +2,7 @@
 title: Bulatkan, miringkan, dan berongga dengan Fillet, Chamfer, dan Shell
 summary: Pilih tepi dan tambahkan fillet dengan radius tetap atau variabel serta chamfer dengan jarak sama, dua jarak, atau jarak dan sudut; buat part berongga dengan Shell dengan memilih muka yang akan dibuka; ubah tepi atau muka yang dipakai suatu fitur; dan perbaiki kegagalan yang umum terjadi.
 keywords: fillet, bulatkan, blend, chamfer, miringkan, shell, berongga, ketebalan dinding, tepi, muka, pilih tepi, shift klik, muka terbuka, kernel eksak, kernel mesh, belum dibuat
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

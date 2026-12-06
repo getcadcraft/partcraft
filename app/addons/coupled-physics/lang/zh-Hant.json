@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "品質因數",
   "physics.mems.a.um": "間隙（µm）",
   "physics.mems.a.q": "品質因數",
-  "physics.stray.p.layout": "場景剖面：光源為藍色，偵測器為紅色"
+  "physics.stray.p.layout": "場景剖面：光源為藍色，偵測器為紅色",
+  "physics.error.notpd": "非正定",
+  "physics.error.forward": "semi2d：順向偏壓未建模",
+  "physics.drive.u.pole_pairs": "極對數",
+  "physics.drive.u.pct_first": "第一個的%",
+  "physics.stray.u.source_port": "°來源埠",
+  "physics.stray.u.detector_port": "°偵測器埠"
 }

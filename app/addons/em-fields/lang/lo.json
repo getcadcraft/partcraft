@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ເວລາໜ້າຄື້ນ",
-  "fields.surge.r.half": "ເວລາເຖິງເຄິ່ງຄ່າ"
+  "fields.surge.r.half": "ເວລາເຖິງເຄິ່ງຄ່າ",
+  "fields.error.singular": "ເມທຣິກຊິງກູລາ",
+  "fields.error.unconnected": "ໂນດບໍ່ໄດ້ເຊື່ອມຕໍ່ກັບອຸນຫະພູມທີ່ຮູ້ຈັກໃດໆ"
 }

@@ -2,7 +2,7 @@
 title: Voer 'n onderdeel of 'n samestelling as USD uit
 summary: Skryf die onderdeel, of die hele samestelling met elke onderdeel een keer en elke kopie geplaas, as 'n USD-pakket.
 keywords: usd, usdz, openusd, uitvoer, samestelling, pakket, weergee, toneel
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Kies {{ui:Uitvoer}} › {{ui:USD-pakket (.usdz)}}.

@@ -2,7 +2,7 @@
 title: Desbast 3D i mecanitzat de resta
 summary: Buideu el material al voltant de tot el model nivell per nivell amb una fresa plana, arrodonida o de punta esfèrica, deixant material per a l'acabat, i després deixeu que una eina més petita talli només on la primera ha deixat material. Què garanteixen les trajectòries i què no.
 keywords: desbast 3d, desbast, mecanitzat de resta, desbast de resta, material restant, material a deixar, pas de profunditat, nivells, nivell z, línia d'aigua, rampa, entrada en vertical, rascada, eina més petita
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dues operacions de Fabricació, sota {{ui:Més}} a la seva barra d'eines, buiden material de tot el **model** en 3D, amb l'eina mantinguda en vertical (o al llarg de la [direcció d'eina](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) pròpia de l'operació). No demanen cap selecció.

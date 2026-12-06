@@ -2,7 +2,7 @@
 title: Aansigte, voorkoms, snitte en die vergrootglas
 summary: 'n Handleiding hou 'n geordende lys aansigte. Elkeen stoor die kamera, die uiteengehaalde toestand, en vir elke onderdeel of dit gewys is, deursigtig, sy deursigtigheid en kleur, plus 'n styl, 'n snit of kassnit en 'n vergrootglas.
 keywords: illustreer, aansig, kamera, versteek, deursigtig, isoleer, deursigtigheid, kleur, snit, kassnit, vergrootglas, röntgen, lynkuns-styl
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Die toneel en sy aansigte

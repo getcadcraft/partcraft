@@ -2,7 +2,7 @@
 title: 3D hrubovanie a obrábanie zvyškov
 summary: Vyčistite polotovar okolo celého modelu po vrstvách plochou, vyhnutou alebo guľovou frézou, pričom nechajte prídavok na dokončenie, potom nechajte menší nástroj rezať len tam, kde prvý nechal materiál. Čo dráhy zaručujú a čo nie.
 keywords: 3D hrubovanie, hrubovanie, hrubý, obrábanie zvyškov, hrubovanie zvyškov, zvyšný materiál, prídavok, hĺbka rezu, úrovne, úroveň Z, vodná čiara, nábeh, zavŕtanie, zarezanie, menší nástroj
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dve operácie vo Výrobe, pod {{ui:Viac}} na jej paneli nástrojov, vyčisťujú polotovar z **celého modelu** v 3D, s nástrojom držaným zvisle (alebo pozdĺž [smeru nástroja](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operácie). Nevyžadujú výber.

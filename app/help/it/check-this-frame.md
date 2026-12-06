@@ -2,7 +2,7 @@
 title: Verificare questo telaio
 summary: Prendere i membri in acciaio di una carpenteria saldata (una slitta, un supporto, un telaio di tubi e profili), appoggiare l'attrezzatura sui piedi e gli appoggi sul pavimento, e vedere quanto di ciascun membro e di ciascuna saldatura è utilizzato secondo AISC 360-16 o EN 1993. Un ausilio finché un ingegnere non l'ha revisionato.
 keywords: telaio, carpenteria saldata, slitta, slitta per pompa, elemento strutturale, saldatura, saldature, verifica, AISC 360, EN 1993, utilizzo, appoggio, attrezzatura, carico, sezione cava, HSS, RHS, CHS, ingegnere
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Verifica questo telaio}} prende i membri in acciaio diritti di una carpenteria saldata, costruisce un telaio con essi, lo risolve sotto il peso dell'acciaio e dell'attrezzatura che vi si appoggia, e verifica ogni membro e ogni saldatura dove i membri si incontrano. Una esecuzione, una tabella.

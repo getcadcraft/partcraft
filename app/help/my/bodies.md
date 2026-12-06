@@ -2,7 +2,7 @@
 title: Body များကို ပေါင်း၊ ရွှေ့နှင့် အတိုင်းအတာပြောင်းခြင်း၊ path pattern များ
 summary: သီးခြား body များ ဖန်တီးပြီးနောက် ပေါင်းခြင်း၊ ဖြတ်ခြင်း သို့မဟုတ် ဆုံခြင်း၊ ရွှေ့ခြင်း၊ လှည့်ခြင်း၊ ညှိခြင်း သို့မဟုတ် ကူးခြင်း၊ တူညီစွာ သို့မဟုတ် X၊ Y နှင့် Z ဖြင့် အတိုင်းအတာပြောင်းခြင်းနှင့် curve တစ်လျှောက် feature များ သို့မဟုတ် body များကို ကူးခြင်း။
 keywords: body, bodies, multi-body, new body, combine, boolean, join, cut, intersect, subtract, union, keep tools, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, affine, path pattern, pattern along curve, array along path, curve driven pattern
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

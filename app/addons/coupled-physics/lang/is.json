@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Gæðastuðull",
   "physics.mems.a.um": "Bil (µm)",
   "physics.mems.a.q": "Gæðastuðull",
-  "physics.stray.p.layout": "Þversnið senunnar: uppspretta í bláu, nemi í rauðu"
+  "physics.stray.p.layout": "Þversnið senunnar: uppspretta í bláu, nemi í rauðu",
+  "physics.error.notpd": "ekki jákvætt ákveðin",
+  "physics.error.forward": "semi2d: framspenna er ekki líkanuð",
+  "physics.drive.u.pole_pairs": "pólpör",
+  "physics.drive.u.pct_first": "% af fyrsta",
+  "physics.stray.u.source_port": "° upprunatengi",
+  "physics.stray.u.detector_port": "° skynjaratengi"
 }

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Faktor kualitas",
   "physics.mems.a.um": "Celah (µm)",
   "physics.mems.a.q": "Faktor kualitas",
-  "physics.stray.p.layout": "Potongan scene: sumber berwarna biru, detektor berwarna merah"
+  "physics.stray.p.layout": "Potongan scene: sumber berwarna biru, detektor berwarna merah",
+  "physics.error.notpd": "tidak positif definit",
+  "physics.error.forward": "semi2d: bias maju tidak dimodelkan",
+  "physics.drive.u.pole_pairs": "pasangan kutub",
+  "physics.drive.u.pct_first": "% dari yang pertama",
+  "physics.stray.u.source_port": "° port sumber",
+  "physics.stray.u.detector_port": "° port detektor"
 }

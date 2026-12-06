@@ -2,7 +2,7 @@
 title: Visninger, udseende, snit og forstørrelsesglasset
 summary: En manual holder en ordnet liste af visninger. Hver gemmer kameraet og den eksploderede tilstand, og for hver del om den vises, er gjort til spøgelse, samt dens gennemsigtighed og farve, plus en stil, et snit eller en boksudskæring og et forstørrelsesglas.
 keywords: illustrér, visning, kamera, skjul, spøgelse, isolér, gennemsigtighed, farve, snit, udskæring, forstørrelsesglas, røntgen, stil for linjetegning
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scenen og dens visninger

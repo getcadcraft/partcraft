@@ -2,7 +2,7 @@
 title: Pogledi, videz, prerezi in povečevalo
 summary: Priročnik hrani urejen seznam pogledov. Vsak shrani kamero, stanje razstavitve ter za vsak del, ali je prikazan, prosojen, njegovo neprosojnost in barvo, pa tudi slog, prerez ali izrez kvadra in povečevalo.
 keywords: illustrate, pogled, kamera, skrij, duh, izoliraj, neprosojnost, barva, prerez, izrez kvadra, povečevalo, rentgen, slog črtne risbe
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Prizor in njegovi pogledi

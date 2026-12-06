@@ -2,7 +2,7 @@
 title: Mecanitzat de 4 i 5 eixos
 summary: Indiqueu a PartCraft quins eixos rotatius té la màquina, inclineu l'eina per a qualsevol operació ordinària, acabeu una superfície amb una fresa de punta esfèrica que s'inclina mentre talla, o gireu la peça sota l'eina en un 4t eix. Què s'escriu al G-code, i què no s'ha provat.
 keywords: 5 eixos, cinc eixos, 4 eixos, quart eix, multieix, multi-eix, 3+2, indexat, posicional, inclinació, eina inclinada, rotatiu, trunnió, taula, capçal, eix A, eix B, eix C, TCP, RTCP, punt central de l'eina, G43.4, temps invers, G93, cinemàtica, pivot, tall amb el flanc, angle d'avanç
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fabricació pot mantenir l'eina en un angle, i pot moure els eixos rotatius mentre talla. Tres coses ho fan, de la més senzilla a la més complexa.

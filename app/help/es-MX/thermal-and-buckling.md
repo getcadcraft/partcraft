@@ -2,7 +2,7 @@
 title: Calor, esfuerzo térmico y pandeo
 summary: Calcule las temperaturas de una pieza a partir de temperaturas fijas, flujo de calor, potencia térmica, convección y radiación (en régimen permanente o a lo largo del tiempo), cargue un estudio de esfuerzo con un aumento de temperatura, y calcule la carga a la que una pieza esbelta se pandea, con lo que cada método puede y no puede indicarle.
 keywords: térmico, transferencia de calor, calor, temperatura, conducción, convección, coeficiente de película, radiación, emisividad, flujo de calor, potencia de calor, generación de calor, disipador, transitorio, tiempo, enfriamiento, calentamiento, Crank-Nicolson, Euler implícito, balance de calor, esfuerzo térmico, esfuerzo térmico en el tiempo, esfuerzo térmico transitorio, temple, choque térmico, historial de esfuerzos, tiempo más crítico, dilatación térmica, coeficiente de dilatación, pandeo, pandeo de Euler, factor de carga, carga crítica, columna, esbelta, valor propio
-from: 1a1b7545
+from: 52740004
 ---
 
 Estos estudios están en el espacio de trabajo Simulación, junto con el esfuerzo estático y las frecuencias naturales (vea [Revisar esfuerzo y deflexión](topic:simulation)). Elíjalos en el cuadro **Tipo** del panel. Usan la misma malla de cubos pequeños y la misma lista de materiales; cada material de la biblioteca tiene una conductividad térmica, un calor específico y un coeficiente de dilatación (valores típicos de manuales, que se muestran bajo **Propiedades**).

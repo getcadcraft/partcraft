@@ -2,7 +2,7 @@
 title: Găurirea și lamarea în punctele schiței
 summary: Puneți puncte într-o schiță pe o față, faceți găuri simple, lamate, înecate conic sau filetate (metric ISO) în fiecare punct, setați diametrul și adâncimea și reparați găurile care sunt forate în sens greșit.
 keywords: gaură, asistent de găuri, burghiu, filet modelat, imprimare 3D, lamare, înecare conică, filetată, burghiu de filetare, filet metric, M6, prin tot, gaură oarbă, gaură de șurub, puncte, centre de găuri
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Gaură}} face câte o gaură în fiecare punct liber al unei schițe. Un punct liber este unul făcut cu unealta Punct, nu capătul unei linii sau centrul unui cerc.

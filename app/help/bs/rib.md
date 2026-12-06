@@ -2,7 +2,7 @@
 title: Rebra i ojačanja
 summary: Ojačaj dio rebrom nacrtanim kao jednom linijom: ono se popunjava od linije do zidova, debljinom koju postaviš preko ravnine skice, na strani koju odabereš.
 keywords: rebro, ojačanje, rebro za ukrućenje, podupirač, kosnik, nosač, ugaona potpora, tanki zid, ojačati
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

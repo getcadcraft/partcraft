@@ -2,7 +2,7 @@
 title: 4- और 5-अक्ष मशीनिंग
 summary: PartCraft को बताएँ कि मशीन पर कौन से रोटरी अक्ष हैं, किसी भी सामान्य ऑपरेशन के लिए टूल झुकाएँ, किसी सतह को ऐसे बॉल एंड मिल से फ़िनिश करें जो कटते समय झुकता है, या 4th अक्ष पर पार्ट को टूल के नीचे घुमाएँ। G-code में क्या लिखा जाता है, और क्या सिद्ध नहीं हुआ है।
 keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, झुका टूल, रोटरी, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 मैन्युफ़ैक्चर टूल को एक कोण पर रख सकता है, और कटते समय रोटरी अक्ष घुमा सकता है। तीन चीज़ें यह करती हैं, सबसे सरल से शुरू करके।

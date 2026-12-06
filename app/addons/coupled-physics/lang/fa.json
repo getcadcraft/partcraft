@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ضریب کیفیت",
   "physics.mems.a.um": "شکاف (µm)",
   "physics.mems.a.q": "ضریب کیفیت",
-  "physics.stray.p.layout": "برش صحنه: منبع با رنگ آبی، آشکارساز با رنگ قرمز"
+  "physics.stray.p.layout": "برش صحنه: منبع با رنگ آبی، آشکارساز با رنگ قرمز",
+  "physics.error.notpd": "معین مثبت نیست",
+  "physics.error.forward": "semi2d: بایاس مستقیم مدل‌سازی نشده است",
+  "physics.drive.u.pole_pairs": "جفت قطب",
+  "physics.drive.u.pct_first": "% از اولین",
+  "physics.stray.u.source_port": "° پورت منبع",
+  "physics.stray.u.detector_port": "° پورت آشکارساز"
 }

@@ -2,7 +2,7 @@
 title: Superfícies por uma rede de curvas (superfície de Gordon)
 summary: Crie uma superfície suave através de uma grade de curvas de perfil e de guia desenhadas em esboços ou tiradas de arestas do modelo, feche-a como sólido quando os perfis forem fechados, e veja o que é exato, o que é ajustado e as mensagens quando uma rede não encaixa.
 keywords: tangente, G1, tangência, continuidade tangente, plano de espelhamento, superfície de Gordon, rede de curvas, superfície de contorno, superfície de rede, superfície em rede, perfis, guias, curvas-guia, loft com guias, trilhos-guia, casca, transfinita, Coons, superfície B-spline, superfície livre
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

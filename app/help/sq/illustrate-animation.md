@@ -2,7 +2,7 @@
 title: Animoni një manual
 summary: Vendosni kyçe për pjesët (vendndodhja, shfaqur ose fshehur, opaciteti, ngjyra) dhe për kamerën në një kohë, regjistroni hapat e një pamjeje të shpërndarë, luani pamjet njëra pas tjetrës, pastaj luajeni këtu ose ruajeni si video.
 keywords: ilustro, animacion, kyç kuadri, linjë kohore, animacion shpërndarjeje, kamera, video, webm, mp4, luaj
-from: df4f91f9
+from: 9680c20c
 ---
 
 Hapni seksionin {{ui:Animacioni}}:

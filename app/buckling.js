@@ -74,7 +74,7 @@ export function bucklingEigen({ n, solve, applyK, applyG, modes = 4, maxIter = 8
   let mu = null, prev = null, it = 0, converged = false;
   const g = new Float64Array(n);
   for (; it < maxIter; it++) {
-    if (cancelled && cancelled()) throw new Error('Cancelled');
+    if (cancelled && cancelled()) throw new Error('Canceled');
     const Z = X.map((x, k) => { applyG(x, g); return solve(g, Y[k]); });
     const KZ = Z.map((z) => applyK(z, new Float64Array(n))), GZ = Z.map((z) => applyG(z, new Float64Array(n)));
     const Kr = new Float64Array(q * q), Gr = new Float64Array(q * q);

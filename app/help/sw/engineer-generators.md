@@ -2,7 +2,7 @@
 title: Sehemu kutoka fizikia: jenereta
 summary: Nafasi ya kazi ya Mhandisi na kipengele cha Mwili uliotengenezwa: chagua jenereta, weka pembejeo zake (mtiririko, shinikizo, halijoto, nyenzo, printa), na upate sehemu iliyopimwa kwa fomula za kitabu, pamoja na karatasi yake ya data, ukaguzi wake wa utengenezaji na faili za zana za uchambuzi. Pembejeo zile zile daima hutoa sehemu ile ile.
 keywords: mhandisi, jenereta, mwili uliotengenezwa, fizikia, kanuni, kibadilisha joto, wingi, pua, kimiani, gyroid, karatasi ya data, pembejeo, ingizo sawa sehemu sawa, ukaguzi wa utengenezaji, uchapishaji wa 3D, kitanda cha unga
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Jenereta** ni hati inayopima sehemu kutoka mahitaji yako na kuijenga. Jenereta ya kibadilisha joto inachukua joto la kuhamishwa, mitiririko miwili na halijoto zake, shinikizo na nyenzo; inakokotoa ukubwa wa kiini na unene wa ukuta wake, inakijenga, na inakuambia nambari ilizotumia na zilikotoka. Badilisha pembejeo na sehemu inafuata.

@@ -2,7 +2,7 @@
 title: Sahələr: məsafə kimi formalar
 summary: Sahə nədir (formanın səthinə olan məsafə kimi saxlanılması), skriptdə ilkin formalardan, bul əməliyyatlarından, qəfəslərdən və minimal səthlərdən necə qurulur, bərk cismə necə çevrilir və eyni skriptin niyə həmişə eyni baytları verməsi.
 keywords: sahə, işarəli məsafə, sdf, voksel, giroid, tpms, qəfəs, bul, ofset, qabıq, qarışdırma, ikili konturlama, deterministik, su keçirməz, manifold, kərpic
-from: faab7480
+from: 61d8abb2
 ---
 
 **Sahə** forma təsvir edir: istənilən nöqtədən onun səthinə qədər olan məsafə ilə; içəridə mənfi, səthdə sıfır, xaricdə müsbət. Radiusu 5 olan kürə "mərkəzə olan məsafə minus 5"dir. Formaları birləşdirmək məsafələr üzərində hesabdır: birləşmə ikisindən kiçikdir, kəsişmə böyükdür, bir formanı digərindən çıxmaq birincinin və ikincinin mənfisinin böyüyüdür. Formanı 1 mm böyütmək məsafədən 1 çıxmaq deməkdir; boş divar isə qatlanmış məsafədir.

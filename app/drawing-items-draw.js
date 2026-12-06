@@ -146,7 +146,7 @@ const boxOfSegs = (segs) => {
 export const BALLOON_R = 4;
 
 export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10 }) {
-  const strokes = new Map(), fills = [], texts = [], images = [], items = [];
+  const strokes = new Map(), fills = [], texts = [], images = [], items = [], guides = [];
   const layer = (width, dash = null) => { const k = width + '|' + (dash || ''); if (!strokes.has(k)) strokes.set(k, { width, dash, segs: [] }); return strokes.get(k).segs; };
   const frame = (x0, y0, x1, y1, segs) => segs.push([x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]);
   const revs = drawing.revisions || [];
@@ -162,6 +162,14 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     if (at.onView && !at.map) { items.push({ id: q.id, kind: q.kind, view: q.view, box: null, missing: true }); continue; }
     const m = at.map, toSheet = (p) => (m ? m.toSheet(p[0], p[1]) : p);
     const entry = { id: q.id, kind: q.kind, view: q.view || null, box: null };
+    if (q.kind === 'guide') {   // MW.79: an alignment line is drawn on screen only (sheet.guides); it adds no stroke, so no export carries it
+      const shown = !drawing.hideGuides && !q.hidden;
+      guides.push({ id: q.id, a: q.a, b: q.b, spacing: q.spacing || 'free', hidden: !shown });
+      if (shown) entry.box = [Math.min(q.a[0], q.b[0]), Math.min(q.a[1], q.b[1]), Math.max(q.a[0], q.b[0]), Math.max(q.a[1], q.b[1])];
+      entry.a = q.a; entry.b = q.b;
+      items.push(entry);
+      continue;
+    }
     if (q.kind === 'note') {
       const lines = textLines(q.s, q.h, { w: q.w || null, bold: q.bold });
       const g = drawText(lines, q.at[0], q.at[1]);
@@ -263,7 +271,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     parts = { id: 'pl', kind: 'partslist', box: [x, at[1], at[0], y], rows: rows.length, more };
     items.push(parts);
   }
-  return { strokes: [...strokes.values()].filter((s) => s.segs.length), fills, texts, images, items, parts };
+  return { strokes: [...strokes.values()].filter((s) => s.segs.length), fills, texts, images, items, parts, guides };
 }
 
 /** The letter after the last revision, without importing the sheet engine (drawing.js nextRevision does the same). */

@@ -2,7 +2,7 @@
 title: Mágneses terek 2D-ben (oktatóanyag)
 summary: Számítsa ki egy elektromágnes vagy egy állandó mágnes mágneses terét az elemzőkönyvtárral: futtassa a példákat, olvassa le a fluxussűrűséget, a rés terét, az induktivitást és a húzóerőt, módosítsa a tervet, és készítsen saját modellt tekercsekből, mágnesekből és vasból.
 keywords: mágneses, magnetosztatika, mágneses tér, fluxussűrűség, tesla, elektromágnes, szolenoid, tekercs, amperfordulat, vasmag, légrés, permeabilitás, induktivitás, mágneses erő, reluktancia, mágneses kör, vektorpotenciál, elektromágnesség, végeselem, fem, motor, működtető, transzformátor, magnetostatic2d, állandó mágnes, neodímium, ndfeb, ferrit, remanencia, munkapont, visszahajlás, szivárgás, tartómágnes
-from: 215f6601
+from: f71cbb28
 ---
 
 A PartCraft elemzőkönyvtára 2D-ben ki tudja számítani tekercsek és vas mágneses terét: olyan dolog keresztmetszetét, amely hosszú, és hossza mentén végig azonos, például egy elektromágnes, egy transzformátormag, egy sínrúd vagy egy motor keresztmetszete. Ez az oktatóanyag lefuttatja a könyvtár elektromágnes-példáját, elolvassa, mit mond, módosítja, megmutatja, hogyan modellezhet saját alakzatot, majd hozzáad egy állandó mágnest.

@@ -2,7 +2,7 @@
 title: Isifundo sezinsimbi sesikethi
 summary: Guqula imiphetho evaliwe yamaskethi akho ibe imodeli yamagnetic eyisicaba (insimbi, amagnethi, amakhoyili), bone insimu, bese ufunda amandla nokuphenduka emzimbeni okhethiwe.
 keywords: magnet, magnetic, magnetostatic, field, flux density, force, torque, coil, yoke, iron, B-H curve, permanent magnet, actuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Sebenzisa {{ui:Okwengeziwe}} kwi-toolbar yezici › {{ui:Isifundo sezinsimbi zamaskethi…}} kungxenye enamaskethi. Ibhalwa ngayinye evaliwe kumaskethi akhethiwe ingumkhakha owodwa wemodeli eyisicaba; isifundo sibala insimu yamagnethi B, amandla nokuphenduka emzimbeni okhethile.

@@ -2,7 +2,7 @@
 title: Ama-node: akha imodeli ngokuxhuma
 summary: Xhuma izinombolo zibe amaphoyinti, amaphoyinti zibe amajika, amajika zibe ubuso. Shintsha inombolo bese konke okulandelayo kuyakhiwa kabusha. Ngayinye i-node nayo ingumugqa we-CraftScript, futhi igrafu igcinwa efayelini.
 keywords: ama-node, umhleli we-node, uhlelo olubonakalayo, parametric, igrafu, izintambo, amachweba, freeform, nurbs, loft, extrude, revolve, isongo, ijika, ubuso, uchungechunge, uhla, okungahleliwe, uhlu, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Umhleli we-Nodes** wakha ijometri ngokuxhuma amabhokisi ndawonye. Ibhokisi ngalinye (i-node) lenza umsebenzi omncane: lenza inombolo, iphoyinti, isongo, i-loft. Uxhumanisa umphumela womunye kokungenayo komunye, bese imodeli iyalandela uma ushintsha inombolo esiqalweni.

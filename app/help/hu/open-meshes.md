@@ -2,7 +2,7 @@
 title: STL, OBJ vagy 3MF megnyitása szilárd testként
 summary: Egy szkennerből, egy 3D-nyomtatási oldalról vagy más programból származó hálót szilárd testté alakít, amelyet vághat, amelyhez anyagot adhat és amelyre vázolhat; mit javít a PartCraft közben, és mit nem tud.
 keywords: stl, obj, 3mf, háló, háló testté, háló átalakítása, szkennelés, vízzáró, javítás, lyukak, rések, mértékegységek, felfelé irány, importált test, sík lapok
-from: 7b948471
+from: afa280df
 ---
 
 A PartCraft az STL-, OBJ- és 3MF-hálókat **szilárd testként** nyitja meg. A test úgy működik, mint bármely más szilárd test: vághatja, hozzáadhat anyagot, fúrhat bele, mintázhatja, használhatja összeállításban vagy megmunkáláshoz, és vázolhat a sík lapjaira. Saját előzményei nincsenek: a háló csak háromszögekből áll, így a méretei nem változtathatók, csak anyagot adhat hozzá vagy vághat ki belőle.

@@ -2,7 +2,7 @@
 title: Zungusha kipande kilichosokotwa
 summary: Chora nusu ya wasifu kando ya mhimili wa kati, uizungushe kuwa sehemu ya duara, chagua mhimili na pembe, na utumie kukata kwa kuzungusha kwa mifereji.
 keywords: zungusha, boss ya kuzungushwa, kukata kwa kuzungusha, kipande kilichosokotwa, lathe, shafti, mhimili, mhimili wa kati, mfereji, pembe, kata ya zungusho
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Zungusha}} inazungusha wasifu kuzunguka mhimili, kama kipande kilichotengenezwa kwenye lathe: shafti, kapi, flanji, vifundo. Kukata kwa kuzungusha (katika menyu ya {{ui:Zaidi}} ya kikundi cha Features) kunazungusha wasifu kuondoa nyenzo, kwa mifereji na mashimo ya ndani.

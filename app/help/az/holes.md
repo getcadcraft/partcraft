@@ -2,7 +2,7 @@
 title: Eskiz nöqtələrində deşiklər açın və pilləli deşiklər
 summary: Eskizdə üzdə nöqtələr qoyun, hər nöqtədə sadə, pilləli, konus və ya dişli (ISO metrik) deşiklər yaradın, diametr və dərinliyi təyin edin və səhv istiqamətdə deşilən deşikləri düzəldin.
 keywords: deşik, deşik sihirbazı, matkap, modelləşdirilmiş diş, 3D çap, pilləli deşik, cbore, konus deşik, csink, dişli deşik, diş, matkap ölçüsü, metrik diş, M6, sərasər, kor deşik, bolt deşiyi, nöqtələr, deşik mərkəzləri
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Deşik}} eskizin hər sərbəst nöqtəsində bir deşik açır. Sərbəst nöqtə Nöqtə aləti ilə yaradılan nöqtədir, xəttin ucu və ya dairənin mərkəzi deyil.

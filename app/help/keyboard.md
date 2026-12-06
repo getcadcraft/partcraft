@@ -55,6 +55,9 @@ In a number box, these keys copy and paste text as usual. Selected text in a pan
 | {{key:0}} … {{key:9}}, {{key:.}} | With a feature selected: type its main number (an Extrude's depth, a Hole's diameter, a pattern's count, a fillet's radius …), then {{key:Enter}}. {{key:Esc}} keeps the old one |
 | {{key:Backspace}} | Delete the selected feature, when one is selected |
 | {{key:Esc}} | Stop choosing a sketch plane, or clear the selection (including edges or faces picked with {{key:Shift}}) |
+| {{key:Shift+F}} | Selection filter: step through faces, edges, points, bodies, sketch items and back to everything. {{key:Shift+Alt+F}} turns it off. See [Selection filter](topic:selection-filter) |
+| {{key:Shift+M}} | With the marking menu switched on in Settings: open the ring of commands at the pointer, in the 3D view and in a sketch. Arrow keys go round it, {{key:Enter}} runs, {{key:Esc}} closes. See [Marking menu](topic:marking-menu) |
+| {{key:Shift+L}} | List everything under the pointer, see through to what is hidden, and pick it (or hold the left button still for half a second). See [Pick what is hidden](topic:clarify-selection) |
 
 ## In the 3D view
 

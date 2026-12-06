@@ -2,7 +2,7 @@
 title: Maktabadda falanqaynta
 summary: Maktabadda script-yada falanqaynta ee la akhrin karo ee Goobta Script: waxa ku jira kooxaha, furidda function akhri kaliya, madasheeda habka, tixraacyada iyo hubinta, samaynta nuqulkaaga, iyo sida nuqulku u qaato meesha function-ka maktabadda.
 keywords: maktabad, craftlib, falanqayn, electromagnet, static, modal, thermal, topology optimization, top88, SIMP, electromagnetics, electrostatics, magnetostatics, fluid, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, tixraacyo, hubin, xaqiijin, nuqul, shadow
-from: bf993859
+from: 8de5939f
 ---
 
 Maktabadda falanqaynta waa set scripts ah, mid kastaa yahay function aad ka akhrisan karto kor ilaa hoos: sida matrikiska adkaysiga loo dhiso, halka shuruudaha xadka lagu dhigo, solver-ka oo socda, sida natiijooyinka loo xisaabiyo. Waxba ka mid ah ma qarsan tahay sanduuq madow; kaliya qaybaha degdega ah ee gudaha (unugyada matrikiska, solver-ada sparse, meshing) ayaa lagu dhisay.

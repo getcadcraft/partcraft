@@ -2,7 +2,7 @@
 title: Kiểm tra khung này
 summary: Lấy các cấu kiện thép thẳng của một khung hàn (đế trượt, giá đỡ, khung từ ống và tiết diện), đặt thiết bị lên chân và gối đỡ lên sàn, rồi xem mỗi cấu kiện và mỗi mối hàn được sử dụng bao nhiêu theo AISC 360-16 hoặc EN 1993. Đây chỉ là công cụ hỗ trợ cho đến khi kỹ sư xem xét.
 keywords: khung, khung hàn, đế trượt, đế bơm, cấu kiện kết cấu, mối hàn, hàn, kiểm tra, AISC 360, EN 1993, mức sử dụng, gối đỡ, thiết bị, tải trọng, tiết diện rỗng, HSS, RHS, CHS, kỹ sư
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kiểm tra khung này}} lấy các cấu kiện thép thẳng của một khung hàn, dựng khung từ chúng, giải khung dưới trọng lượng của thép và của thiết bị đặt trên đó, rồi kiểm tra mọi cấu kiện và mọi mối hàn nơi các cấu kiện gặp nhau. Một lần chạy, một bảng.

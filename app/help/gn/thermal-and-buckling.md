@@ -2,7 +2,7 @@
 title: Calor, tensión térmica ha pandeo
 summary: Ejuhu temperaturas pieza-pe temperatura fija, flujo de calor, potencia de calor, convección ha radiación rupi (estable térã tiempo rupi), ojapo tensión estudio temperatura jeity ndive, ha mbohapy carga pieza mbovy oñemboguejy pandeo; mba'épa ikatu ha mba'épa ndaikatúi ehecha.
 keywords: térmico, transferencia de calor, calor, temperatura, conducción, convección, coeficiente de película, radiación, emisividad, flujo de calor, potencia de calor, generación de calor, disipador, transitorio, tiempo, enfriamiento, calentamiento, Crank-Nicolson, Euler implícito, balance de calor, tensión térmica, tensión térmica en el tiempo, tensión transitoria, temple, choque térmico, historia de tensión, peor momento, dilatación térmica, coeficiente de dilatación, pandeo, pandeo de Euler, factor de carga, carga crítica, columna, esbelto, autovalor
-from: 1a1b7545
+from: 52740004
 ---
 
 Estos estudios oĩ Simulación espacio-pe, tensión estática ha frecuencias naturales ndive (ver [Verificar tensión y deflexión](topic:simulation)). Eiporavo panel **Tipo** cuadro-pe. Ojeporu malla cubitos ha material lista peteĩ; material biblioteca-pe conductividad térmica, calor específico ha coeficiente de dilatación oguerekova (tabla valores, **Propiedades** rupi ohechauka).

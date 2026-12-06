@@ -2,7 +2,7 @@
 title: Plochy procházející sítí křivek (Gordonova plocha)
 summary: Vytvořte jednu hladkou plochu procházející mřížkou profilových a vodicích křivek nakreslených ve skicách nebo převzatých z hran modelu, uzavřete ji na těleso, když jsou profily uzavřené, a zjistěte, co je přesné, co je proložené a jaká hlášení se objeví, když se síť nehodí.
 keywords: tečna, G1, tečnost, spojitost tečny, rovina zrcadlení, Gordonova plocha, síť křivek, hraniční plocha, síťová plocha, profily, vodítka, vodicí křivky, loft s vodítky, vodicí lišty, potah, transfinite, Coons, B-spline plocha, volný tvar
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Filete pe tije și alezaje, desenate sau modelate
 summary: Puneți un filet metric ISO sau trapezoidal pe orice față rotundă, pe o tijă sau un alezaj. Păstrați-l cosmetic pentru desene sau modelați filetul elicoidal real pentru imprimare 3D, cu un joc pentru ca piesele imprimate să se potrivească.
 keywords: filet, fileturi, filet modelat, filet elicoidal, elicoidal, elice, șurub, bulon, piuliță, tijă, alezaj, filet exterior, filet interior, filet cosmetic, filet metric, trapezoidal, acme, șurub conducător, Tr16x4, M10, imprimare 3D, imprimare, joc, potrivire, filet stânga, filetat
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Filet}} pune filete pe fețe rotunde: exteriorul unei tije (filet exterior) sau interiorul unui alezaj (filet interior). PartCraft stabilește care dintre ele este după față.

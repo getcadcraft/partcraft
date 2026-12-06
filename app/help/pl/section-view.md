@@ -2,7 +2,7 @@
 title: Wgląd w środek za pomocą widoku przekroju
 summary: Przetnij część lub złożenie płaszczyzną, aby zobaczyć jej wnętrze, z wypełnionymi powierzchniami cięcia. Przesuwaj płaszczyznę suwakiem, tnij na wskazanej płaskiej ścianie i odwracaj stronę, która jest odcinana.
 keywords: przekrój, widok przekroju, cięcie, wycięcie, przekrój poprzeczny, przycinanie, wnętrze, plasterek, płaszczyzna, zaślepki, kreskowanie, przekrój złożenia
-from: a7555f7c
+from: e290c528
 ---
 
 **Widok przekroju** tnie model płaszczyzną, dzięki czemu widzisz wnętrze: otwory, kieszenie, grubości ścianek, sposób, w jaki części w złożeniu do siebie przylegają. Działa w każdym obszarze roboczym i w złożeniu. Otwórz go z menu {{ui:Widoki}} w grupie **Widok**, wybierając {{ui:Widok przekroju}}, albo naciśnij {{key:X}}. Panel otwiera się w lewym dolnym rogu widoku.

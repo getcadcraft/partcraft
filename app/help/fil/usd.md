@@ -2,7 +2,7 @@
 title: I-export ang part o assembly bilang USD
 summary: Isulat ang part, o ang buong assembly na may bawat part na isang beses lang at bawat kopya ay nakalagay, bilang USD package.
 keywords: usd, usdz, openusd, export, assembly, package, pag-render, eksena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Piliin ang {{ui:Export}} › {{ui:USD package (.usdz)}}.

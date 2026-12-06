@@ -2,7 +2,7 @@
 title: Joto, msongo wa joto na kujikunja
 summary: Tafuta halijoto katika sehemu kutoka kwa halijoto zilizowekwa, mtiririko wa joto, nguvu ya joto, mzunguko wa joto na mionzi (imara au kwa muda), pakia utafiti wa msongo kwa ongezeko la joto, na tafuta mzigo ambao sehemu nyembamba inajikunja, pamoja na kile kila mbinu inaweza na isichoweza kukuambia.
 keywords: joto, uhamisho wa joto, halijoto, upitishaji wa joto, mzunguko wa joto, mgawo wa filamu, mionzi, emissivity, mtiririko wa joto, nguvu ya joto, uzalishaji wa joto, sinki ya joto, mpito, muda, kupoa, kupasha joto, Crank-Nicolson, implicit Euler, mizani ya joto, msongo wa joto, msongo wa joto kwa muda, mshtuko wa joto, kuzima ghafla, historia ya msongo, muda mbaya zaidi, upanuzi wa joto, mgawo wa upanuzi, kujikunja, Euler buckling, kipengele cha mzigo, mzigo muhimu, safu, nyembamba, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Tafiti hizi zinaishi kwenye mazingira ya Simulation kando ya msongo tuli na masafa ya asili (tazama [Kagua msongo na mkengeuko](topic:simulation)). Zichague kwenye kisanduku cha **Aina** cha paneli. Zinatumia mesh ile ile ya mchemraba mdogo na orodha ile ile ya nyenzo; kila nyenzo ya maktaba ina upitishaji wa joto, joto mahususi na mgawo wa upanuzi (thamani za kawaida za kitabu, zinaonyeshwa chini ya **Sifa**).

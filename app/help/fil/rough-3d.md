@@ -2,7 +2,7 @@
 title: 3D roughing at rest machining
 summary: Linisin ang buong stock sa paligid ng buong model, level by level, gamit ang flat, bull-nose o ball end mill, at mag-iwan ng stock para sa finishing, pagkatapos ay hayaang pumutol ang mas maliit na tool sa mga bahaging naiwan ng una. Ano ang ginagarantiyahan ng mga path, at ano ang hindi.
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, natitirang stock, stock na iiwan, stepdown, levels, z level, waterline, ramp, plunge, gouge, mas maliit na tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dalawang operation sa Manufacture, sa ilalim ng {{ui:More}} sa toolbar nito, ang naglilinis ng stock mula sa **buong model** sa 3D, nakatayo nang patayo ang tool (o kasama ang sariling [tool direction](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) ng operation). Wala silang pinipiling object.

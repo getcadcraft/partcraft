@@ -2,7 +2,7 @@
 title: Fields: qaabab ahaan masaafooyin
 summary: Waa maxay field (qaab loo kaydiyo sida masaafada ilaa wejigiisa), sida loo dhiso mid laga bilaabo primitives-ka, booleans, lattices iyo minimal surfaces script ah, sida ay u noqoto jidh, iyo sababta script isku mid ah had iyo jeer u bixiyo byte isku mid ah.
 keywords: field, signed distance, sdf, voxel, gyroid, tpms, lattice, boolean, offset, shell, blend, dual contouring, deterministic, watertight, manifold, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 **Field** wuxuu qaabka ku sharaxaa masaafada ka dhex dhaxaysa barta kasta iyo wejigiisa: taban gudaha, eber wejiga dushiisa, mid togan dibadda. Silinder-ka radius 5 ah waa "masaafada ilaa dhexda ka dhimo 5". Isku-darka qaababka waa xisaab masaafooyinka: isku-darka waa midka ka yar labada, isgoyska midka ka weyn, iyo ka jaridda mid kale waa midka ugu weyn ee hore iyo kan labaad oo taban. Qaabka oo 1 mm loo weyneeyo waxay ka jaraa 1 masaafada; darbiga god ah waa masaafada oo la rogay.

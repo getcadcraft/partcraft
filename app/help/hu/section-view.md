@@ -2,7 +2,7 @@
 title: Belenézés metszeti nézettel
 summary: Vágja el az alkatrészt vagy az összeállítást egy síkkal, hogy belülre lásson, a metszetlapok kitöltésével. Csúsztatóval mozgassa a síkot, kattintott lapon vágjon, és fordítsa meg, melyik oldal vágódjon le.
 keywords: metszet, metszeti nézet, vágás, levágás, keresztmetszet, vágóklip, belül, szelet, sík, kitöltés, sraffozás, lezárás, összeállítás metszete
-from: a7555f7c
+from: e290c528
 ---
 
 A **metszeti nézet** síkkal elvágja a modellt, hogy belülre lásson: üregeket, zsebeket, falvastagságokat, és azt, hogyan illeszkednek egymáshoz az összeállítás alkatrészei. Minden munkaterületen és összeállításban működik. A **Nézet** csoport {{ui:Nézetek}} menüjéből, a {{ui:Metszeti nézet}} parancsból nyitható meg, vagy a {{key:X}} billentyűvel. A nézet bal alsó sarkában kártya nyílik meg.

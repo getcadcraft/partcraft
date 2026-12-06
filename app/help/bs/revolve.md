@@ -2,7 +2,7 @@
 title: Rotiraj dio sa osom
 summary: Skiciraj polovinu profila pored osne linije, rotiraj ga u okrugli dio, odaberi osu i ugao, i koristi rotirano izrezivanje za žljebove.
 keywords: rotacija, rotirani dodatak, rotirano izrezivanje, okrenut dio, tokarenje, struk, osa, osna linija, žljeb, ugao, rotacijski rez
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rotiraj}} rotira profil oko ose, kao dio napravljen na tokarilici: osovine, remenice, prirubnice, dugmad. {{ui:Rotirano izrezivanje}} (u meniju {{ui:Više}} grupe Elementi) rotira profil da ukloni materijal, za žljebove i udubljenja.

@@ -2,7 +2,7 @@
 title: Xuất dữ liệu: bảng dữ liệu, trường và lưới
 summary: Lưu bảng dữ liệu của một thân được tạo dưới dạng JSON hoặc PDF, trường của nó dưới dạng ảnh VTK (.vti) hoặc tập mức OpenVDB (.vdb), và bề mặt của nó dưới dạng lưới VTK (.vtu) cho ParaView và các công cụ phân tích khác, và lưới dưới dạng 3MF mang dữ liệu của bộ tạo. Cùng một chi tiết luôn ghi cùng các tệp.
 keywords: xuất, bảng dữ liệu, json, pdf, vti, vtu, vtk, paraview, 3mf, trường, khoảng cách có dấu, fea, cfd, siêu dữ liệu, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Trong không gian làm việc {{ui:Kỹ thuật}}, hoặc trong thuộc tính của một thân được tạo, mở **Xuất dữ liệu**:

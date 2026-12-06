@@ -2,7 +2,7 @@
 title: Tornejat en un torn
 summary: Refrentar, desbastar, acabar, ranurar, separar, roscar i perforar una peça torneada, a partir del contorn que fa la peça en girar. Eines de torn, avanços per volta, postprocessadors de torn i què no s'ha provat.
 keywords: tornejat, torn, tornejar, refrentat, desbast, acabat, ranurar, ranura, separar, tallar, rosca, roscar, g32, g33, g96, velocitat de superfície constant, css, radi de la punta, plaqueta, barra, mandril, diàmetre, avanç per volta, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabricació té set operacions per a un torn. Funcionen amb qualsevol peça: el que es talla és el **contorn que fa la peça en girar** al voltant del centre del material en brut, de manera que una peça que no és rodona es torneja fins a la forma rodona que la conté.

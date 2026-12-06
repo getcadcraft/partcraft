@@ -2,7 +2,7 @@
 title: Desbaste 3D e usinagem de sobras
 summary: Remova o material bruto em volta do modelo inteiro, nível a nível, com uma fresa plana, de ponta arredondada ou esférica, deixando sobremetal para o acabamento, e depois deixe uma ferramenta menor cortar só onde a primeira deixou material. O que as trajetórias garantem e o que não garantem.
 keywords: desbaste 3D, desbaste, usinagem de sobras, sobras, material restante, sobremetal, passo em Z, níveis, nível Z, cota constante, rampa, mergulho, entalhe, ferramenta menor
-from: 29ddc266
+from: ded16d2a
 ---
 
 Duas operações em Manufatura, em {{ui:Mais}} na sua barra de ferramentas, retiram material bruto do **modelo inteiro** em 3D, com a ferramenta mantida na vertical (ou na [direção de ferramenta](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) própria da operação). Elas não pedem seleção.

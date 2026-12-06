@@ -7,10 +7,10 @@ keywords: rib, gusset, web, stiffener, brace, bracket, corner support, thin wall
 ---
 
 :::note
-**Not built yet in this version.** The rib needs an exact geometry kernel, which this version of PartCraft does not have: it builds every part with the mesh kernel. [What is not built yet](topic:not-built-yet) says what to do instead. The rest of this page describes it as it works with an exact kernel.
+**Ribs need the Exact Solids add-on.** Switch it on in the kernel menu of the status bar. The default kernel keeps no exact walls, so with it the Rib row says "needs Exact Solids" and the rib is left out; the rest of the part still builds.
 :::
 
-A **rib** (or gusset) is a thin wall that stiffens a part, such as the triangle inside an L-bracket's corner. You draw only its free edge: PartCraft fills the space between that line and the walls. It needs the **exact kernel** (see [The mesh kernel](topic:solid-kernels)).
+A **rib** (or gusset) is a thin wall that stiffens a part, such as the triangle inside an L-bracket's corner. You draw only its free edge: PartCraft fills the space between that line and the walls. It needs **Exact Solids** (see [The mesh kernel](topic:solid-kernels)) and a part with one body.
 
 ## Add a rib
 
@@ -23,7 +23,7 @@ The rib fills from the line to the walls on the side toward the middle of the pa
 ## Settings
 
 - **Thickness (mm)** is the rib's thickness across the sketch plane. It can be driven by a parameter.
-- **Thickness** (the choice below it): **Centred on the sketch plane**, **In front of the plane** (along its normal) or **Behind the plane**.
+- **Thickness** (the choice below it): **Centered on the sketch plane**, **In front of the plane** (along its normal) or **Behind the plane**.
 - **Flip** fills the other side of the line.
 
 ## Messages

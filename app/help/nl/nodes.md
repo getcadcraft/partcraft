@@ -2,7 +2,7 @@
 title: Nodes: een model bouwen door te verbinden
 summary: Verbind getallen met punten, punten met krommen en krommen met vlakken. Wijzig een getal en alles wat erop volgt, wordt opnieuw opgebouwd. Elke node is ook een regel CraftScript, en de graaf wordt in het bestand opgeslagen.
 keywords: nodes, nodeeditor, visueel scripten, parametrisch, graaf, draden, poorten, vrije vorm, freeform, nurbs, loft, extruderen, cirkel, kromme, vlak, reeks, bereik, willekeurig, lijst, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 De **Nodes**-editor bouwt geometrie door vakjes met elkaar te verbinden. Elk vakje (een node) doet één kleine taak: een getal maken, een punt, een cirkel, een loft. U verbindt het resultaat van het ene met de invoer van het volgende, en het model volgt wanneer u een getal aan het begin wijzigt.

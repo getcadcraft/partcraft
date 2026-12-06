@@ -2,7 +2,7 @@
 title: Fizikadan detallar: generatorlar
 summary: Mühəndis iş sahəsi və Yaradılmış cisim elementi - generator seçin, girişləri (axın, təzyiq, temperatur, material, çap üsulu) təyin edin və dərslik düsturlarından ölçülmüş detal alın, məlumat vərəqi, istehsal yoxlamaları və təhlil alətləri üçün fayllarla. Eyni girişlər həmişə eyni detal verir.
 keywords: mühəndis, generator, yaradılmış cisim, fizika, qaydalar, istilik dəyişdiricisi, kollektor, nozzle, qəfəs, gyroid, məlumat vərəqi, girişlər, deterministik, eyni girişlər eyni detal, istehsal yoxlamaları, 3D çap, toz yatağı
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** detalın tələblərindən ölçüləndirib quran skriptdir. İstilik dəyişdiricisi generatoru daşınacaq istilik, iki axın və onların temperaturları, təzyiq və materialı qəbul edir; nüvənin nə qədər böyük olmalı və divarının nə qədər qalın olmalı olduğunu hesablayır, onu qurur və istifadə etdiyi rəqəmləri və hər birinin haradan gəldiyini deyir. Girişi dəyişdirin, detal da izləyir.

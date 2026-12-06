@@ -2,7 +2,7 @@
 title: Greiningarsafnið
 summary: Safn læsilegra greiningarskrifta í Skriftvinnusvæðinu: hvað er í hverjum hópi, opnun falls með lestrarvörn, hausinn með aðferð, tilvísunum og prófun, gerð eigin afrits, og hvernig afritið tekur við af safnfallinu.
 keywords: safn, craftlib, greining, rafsegulsvið, kyrrstæður, mótun, hiti, bestun uppbyggingar, top88, SIMP, rafsegulfræði, rafstöðufræði, segulstöðufræði, vökvi, lattice Boltzmann, LBM, net, voxel, tetrahedra, tilvísanir, prófun, afrit, skuggi
-from: bf993859
+from: 8de5939f
 ---
 
 Greiningarsafnið er safn skrifta, hvert og eitt fall sem þú getur lesið frá upphafi til enda: hvernig stífleikafylkið er sett saman, hvar jaðarskilyrðin fara, hvaða leysir keyrir, hvernig niðurstöðurnar eru reiknaðar. Ekkert í því er falið í svörtum kassa; aðeins hröðu innri lykkjurnar (frumufylki, strjálir leysar, möskvun) eru innbyggðar.

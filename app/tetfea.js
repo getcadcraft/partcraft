@@ -404,7 +404,7 @@ export function tetPCG(model, sys, f, { tol = 1e-9, maxIter = 0, x0 = null, onPr
     res = Math.sqrt(rn) / bn;
     if (res < tol) break;
     if (onProgress && Date.now() - t0 > 200) { t0 = Date.now(); onProgress(Math.min(0.99, Math.log(res) / Math.log(tol)), `${label}: iteration ${it}, residual ${res.toExponential(1)}`); }   // i18n-ignore: progress label, never shown (the workers pass on only the fraction)
-    if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Cancelled');
+    if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Canceled');
     sys.apply(p, q); sys.pj.proj(q);
     let pq = 0; for (let i = 0; i < N; i++) pq += p[i] * q[i];
     if (!(pq > 0)) break;
@@ -672,7 +672,7 @@ export function tetModal(model, sys, Mv, { modes = 4, tol = 1e-4, maxIter = 3000
   X = comb(X, r0.C, [...Array(q).keys()], r0.k); KX = X.map(Kx); MX = X.map(Mx);
   let P = null, KP = null, MP = null, it = 0, res = [];
   for (; it < maxIter; it++) {
-    if (cancelled && cancelled()) throw new Error('Cancelled');
+    if (cancelled && cancelled()) throw new Error('Canceled');
     const R = X.map((x, j) => { const r = new Float64Array(N); for (let i = 0; i < N; i++) r[i] = KX[j][i] - lam[j] * MX[j][i]; return proj(r); });
     res = R.map((r, j) => Math.sqrt(dot(r, r)) / (Math.abs(lam[j]) * Math.sqrt(dot(MX[j], MX[j])) || 1));
     if (onProgress) onProgress(Math.min(0.99, (it + 1) / maxIter + 0.5 * Math.max(0, Math.log(Math.max(...res.slice(0, modes))) / Math.log(tol))), `Modes: iteration ${it + 1}, residual ${Math.max(...res.slice(0, modes)).toExponential(1)}`);   // i18n-ignore: progress label, never shown

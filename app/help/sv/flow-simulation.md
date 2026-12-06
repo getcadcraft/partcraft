@@ -2,7 +2,7 @@
 title: Simulera vätskeflöde (flödesstudie)
 summary: Flöde genom kanalerna inne i en del eller runt den i en låda: inlopp, utlopp, luft, vatten eller egen vätska, sedan hastighet och tryck på ett rörligt skärplan, strömlinjer, ytryck, tryckfall, massbalans, luftmotstånd och lyft, med vad den laminära metoden kan och inte kan säga dig.
 keywords: flöde, CFD, vätska, beräkningsströmningsdynamik, flödessimulering, luft, vatten, viskositet, densitet, Reynoldstal, laminärt, turbulent, tryckfall, tryckförlust, inlopp, utlopp, lock, propp, hastighet, volymflöde, liter per minut, statiskt tryck, strömlinjer, skärplan, sektionsplan, luftmotstånd, lyft, luftmotståndskoefficient, lyftkoefficient, frontarea, yttre flöde, inre flöde, rör, kanal, grenrör, munstycke, gitter-Boltzmann, residual, konvergens
-from: 7dc75f29
+from: 572ae248
 ---
 
 En **Flöde**studie tar reda på hur en vätska rör sig genom kanalerna inne i din del (**inre**) eller runt den (**yttre**). Som standard är den **laminär, inkompressibel, isoterm och newtonsk**: jämn strömning av en vätska vars densitet och viskositet hålls konstanta, utan värme, turbulens eller tyngdkraft. En **experimentell** turbulent modell finns också, endast för kvalitativa mönster (se nedan). Den arbetar på de namngivna ytorna som nätkärnan ger delen (se [Nätkärnan](topic:solid-kernels)).

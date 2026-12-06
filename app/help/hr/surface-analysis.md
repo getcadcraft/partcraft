@@ -2,7 +2,7 @@
 title: Zebra pruge i zakrivljenost
 summary: Provjerite koliko su glatko spojene plohe bilo kojeg dijela, pomoću zebra pruga koje prate pogled ili karte boja srednje zakrivljenosti, iz izbornika Pogledi.
 keywords: zebra, zebra pruge, linije refleksije, zakrivljenost, karta zakrivljenosti, srednja zakrivljenost, kvaliteta površine, kontinuitet, tangenta, g1, g2, glatko, oštar prijelaz, istaknute linije
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva brza pogleda na to koliko su plohe dijela glatke, na bilo kojem dijelu u radnom prostoru Design (radni prostor Form ima vlastiti pogled, za oblik koji uređujete: vidi [Slobodni oblici pomoću Forma](topic:form-surfaces)).

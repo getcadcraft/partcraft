@@ -2,7 +2,7 @@
 title: Ein Bauteil oder eine Baugruppe als USD exportieren
 summary: Das Bauteil oder die ganze Baugruppe als USD-Paket schreiben: jedes Bauteil nur einmal, jede Kopie an ihrer Stelle.
 keywords: usd, usdz, openusd, exportieren, Baugruppe, Paket, Rendern, Szene
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Wählen Sie {{ui:Exportieren}} › {{ui:USD-Paket (.usdz)}}.

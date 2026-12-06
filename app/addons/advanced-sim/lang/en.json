@@ -87,7 +87,7 @@
   "plot.show": "Show beside the part",
   "plot.remove": "Remove the plot",
   "plot.group": "Plot: {field}",
-  "plot.shown": "Colour bands placed: {n}, beside the part, shape × {scale}. They are display bodies: no mass, not exported.",
+  "plot.shown": "Color bands placed: {n}, beside the part, shape × {scale}. They are display bodies: no mass, not exported.",
   "plot.removed": "The plot is removed.",
   "plot.none_shown": "No plot is shown.",
   "plot.none": "This result has nothing to plot.",

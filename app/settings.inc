@@ -15,11 +15,13 @@
  *   corner    corner indicator: view cube (default) / axis icon / none (viewcube.js)
  *   bed       the 3D printer's bed, width × depth × height in mm (empty = not checked; 0.5 SG.4): Check for 3D printing
  *             warns when a part is larger
+ *   markmenu  marking menu (default off; 0.13 MW.22): on/off, open by right-click or key only, and per context (view, face, edge,
+ *             sketch) eight direction slots, each a command; stored in the same localStorage entry as the rest (markMenu, markOpen, markRings)
  *   threads   solver threads: automatic (default: logical processors − 1, at most 16) or a count (pool.js; used only when the
  *             page is cross-origin isolated — partcraft.js fills in data-pc-threads-state)
  */
 ?>
-<fieldset class="shell-set" data-pc-settings>
+<fieldset data-sec-group="view" data-sec-group-label="<?= Lang::e('set.group.view') ?>" class="shell-set" data-pc-settings>
   <legend><?= Lang::e('ui.settings.orbit') ?></legend>
   <div class="shell-seg" role="radiogroup" aria-label="<?= Lang::e('ui.settings.orbit') ?>">
     <label><input type="radio" name="pcOrbit" value="left"> <i class="bi bi-mouse2" aria-hidden="true"></i> <?= Lang::e('ui.settings.orbit.left') ?></label>
@@ -27,7 +29,7 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.orbit.hint') ?></p>
 </fieldset>
-<fieldset class="shell-set">
+<fieldset data-sec-group="view" class="shell-set">
   <legend><?= Lang::e('ui.settings.scroll') ?></legend>
   <div class="shell-seg" role="radiogroup" aria-label="<?= Lang::e('ui.settings.scroll') ?>">
     <label><input type="radio" name="pcScroll" value="auto"> <i class="bi bi-magic" aria-hidden="true"></i> <?= Lang::e('ui.settings.scroll.auto') ?></label>
@@ -36,14 +38,7 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.scroll.hint') ?></p>
 </fieldset>
-<fieldset class="shell-set">
-  <legend><?= Lang::e('ui.settings.sketching') ?></legend>
-  <label class="shell-check"><input type="checkbox" name="pcAutoRel"> <?= Lang::e('ui.settings.autorel') ?></label>
-  <p class="shell-hint-text"><?= Lang::e('ui.settings.autorel.hint') ?></p>
-  <label class="shell-check"><input type="checkbox" name="pcDimDraw"> <?= Lang::e('ui.settings.dimdraw') ?></label>
-  <p class="shell-hint-text"><?= Lang::e('ui.settings.dimdraw.hint') ?></p>
-</fieldset>
-<fieldset class="shell-set">
+<fieldset data-sec-group="view" class="shell-set">
   <legend><?= Lang::e('ui.settings.corner') ?></legend>
   <div class="shell-seg" role="radiogroup" aria-label="<?= Lang::e('ui.settings.corner') ?>">
     <label><input type="radio" name="pcCorner" value="cube"> <i class="bi bi-box" aria-hidden="true"></i> <?= Lang::e('ui.settings.corner.cube') ?></label>
@@ -52,7 +47,38 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.corner.hint') ?></p>
 </fieldset>
-<fieldset class="shell-set">
+<fieldset data-sec-group="edit" data-sec-group-label="<?= Lang::e('set.group.edit') ?>" class="shell-set">
+  <legend><?= Lang::e('ui.settings.sketching') ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcAutoRel"> <?= Lang::e('ui.settings.autorel') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.autorel.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcDimDraw"> <?= Lang::e('ui.settings.dimdraw') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.dimdraw.hint') ?></p>
+</fieldset>
+<fieldset data-sec-group="edit" class="shell-set" data-pc-markmenu>
+  <legend><?= Lang::e('ui.settings.markmenu') ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcMarkMenu"> <?= Lang::e('ui.settings.markmenu.on') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.markmenu.hint') ?></p>
+  <div class="shell-seg" role="radiogroup" aria-label="<?= Lang::e('ui.settings.markmenu.open') ?>">
+    <label><input type="radio" name="pcMarkOpen" value="right"> <i class="bi bi-mouse2" aria-hidden="true"></i> <?= Lang::e('ui.settings.markmenu.open.right') ?></label>
+    <label><input type="radio" name="pcMarkOpen" value="key"> <i class="bi bi-keyboard" aria-hidden="true"></i> <?= Lang::e('ui.settings.markmenu.open.key') ?></label>
+  </div>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.markmenu.open.hint') ?></p>
+  <div data-pc-mm-editor>
+    <div class="shell-row">
+      <label for="pcMarkCtx"><?= Lang::e('ui.settings.markmenu.ring') ?></label>
+      <select id="pcMarkCtx" name="pcMarkCtx" class="select-cc">
+        <option value="view"><?= Lang::e('markmenu.ctx.view') ?></option>
+        <option value="face"><?= Lang::e('markmenu.ctx.face') ?></option>
+        <option value="edge"><?= Lang::e('markmenu.ctx.edge') ?></option>
+        <option value="sketch"><?= Lang::e('markmenu.ctx.sketch') ?></option>
+      </select>
+      <button type="button" class="btn-line btn-sm-cc" style="width:auto;flex:none" data-pc-mm-reset><?= Lang::e('ui.settings.markmenu.reset') ?></button>
+    </div>
+    <div data-pc-mm-grid style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px"></div>
+    <p class="shell-hint-text"><?= Lang::e('ui.settings.markmenu.slots.hint') ?></p>
+  </div>
+</fieldset>
+<fieldset data-sec-group="machine" data-sec-group-label="<?= Lang::e('set.group.machine') ?>" class="shell-set">
   <legend><?= Lang::e('ui.settings.threads') ?></legend>
   <div class="shell-row">
   <label for="pcThreads"><?= Lang::e('ui.settings.threads.label') ?></label>
@@ -70,7 +96,7 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.threads.hint') ?> <span data-pc-threads-state></span></p>
 </fieldset>
-<fieldset class="shell-set">
+<fieldset data-sec-group="machine" class="shell-set">
   <legend><?= Lang::e('ui.settings.bed') ?></legend>
   <div class="shell-row pc-bed" role="group" aria-label="<?= Lang::e('ui.settings.bed.label') ?>">
     <span><?= Lang::e('ui.settings.bed.label') ?></span>
@@ -81,4 +107,4 @@
   <p class="shell-hint-text"><?= Lang::e('ui.settings.bed.hint') ?></p>
 </fieldset>
 <?php /* AI assistants and scripts (0.7 AS.4, session assistants): host.js fills this with Settings › Assistants (off by default) */ ?>
-<div data-assistants-settings></div>
+<div data-sec-group="help" data-sec-group-label="<?= Lang::e('set.group.help') ?>" data-assistants-settings></div>

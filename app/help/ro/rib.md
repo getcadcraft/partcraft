@@ -2,7 +2,7 @@
 title: Nervuri și guseuri
 summary: Întăriți o piesă cu o nervură desenată ca o singură linie: se umple de la linie până la pereți, pe o grosime setată peste planul schiței, de partea aleasă.
 keywords: nervură, guseu, inimă, rigidizare, contravântuire, consolă, suport de colț, perete subțire, întărire
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

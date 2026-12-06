@@ -2,7 +2,7 @@
 title: Ukuthenda emshinini wokuthenda
 summary: Qeda, hlanza, qeda, gcoba, sika ingxenye, thungela futhi bhoboza ingxenye ethendiwe, kusuka kumkhawulo ingxenye yenza ngesikhathi ijikeleza. Amathuluzi omshini wokuthenda, ukondla ngokuzungeza, ama-post omshini wokuthenda, nokuthi yini engafakazelwe.
 keywords: ukuthenda, umshini wokuthenda, thenda, ukuqeda ubuso, ukuhlanza, ukuqeda, umsele, ukugcoba, sika ingxenye, ukusika, ucingo, ukuthungela, g32, g33, g96, isivinini sokusika esingashintshi, css, ibanga lomphetho, insert, ibha, ichuck, ububanzi, ukondla ngokuzungeza, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 I-Manufacture inemisebenzi eyisikhombisa yomshini wokuthenda. Isebenza kunoma iyiphi ingxenye: okusikwayo yi-**umkhawulo ingxenye yenza ngesikhathi ijikeleza** maphakathi nesitoko, ngakho ingxenye engeyona ejikelezayo ithenjwa iye esimweni esijikelezayo esiyibambayo.

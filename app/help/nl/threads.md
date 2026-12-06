@@ -2,7 +2,7 @@
 title: Schroefdraad op assen en gaten, getekend of gemodelleerd
 summary: Plaats een ISO-metrische of trapeziumvormige schroefdraad op elk rond vlak, een as of een boring. Houd hem decoratief voor tekeningen, of modelleer de echte helixschroefdraad voor 3D-printen, met speling zodat geprinte onderdelen passen.
 keywords: schroefdraad, schroefdraden, gemodelleerde schroefdraad, helix, helixvormig, schroef, bout, moer, as, boring, uitwendige schroefdraad, inwendige schroefdraad, decoratieve schroefdraad, metrische schroefdraad, trapeziumvormig, acme, leischroef, Tr16x4, M10, 3D-printen, printen, speling, passing, linkse draai, getapt
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Schroefdraad}} zet schroefdraad op ronde vlakken: de buitenkant van een as (een uitwendige schroefdraad) of de binnenkant van een boring (een inwendige schroefdraad). PartCraft ziet aan het vlak welke van de twee het is.

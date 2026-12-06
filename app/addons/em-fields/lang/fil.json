@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Front time",
-  "fields.surge.r.half": "Time sa half value"
+  "fields.surge.r.half": "Time sa half value",
+  "fields.error.singular": "singular matrix",
+  "fields.error.unconnected": "Ang isang node ay hindi konektado sa anumang kilalang temperatura"
 }

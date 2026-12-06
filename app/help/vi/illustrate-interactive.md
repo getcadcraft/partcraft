@@ -2,7 +2,7 @@
 title: Tệp 3D tương tác
 summary: Xuất sổ tay thành một tệp HTML mở được ngoại tuyến trong mọi trình duyệt, không cần cài đặt, tài khoản hay theo dõi: mô hình, các hình nhìn, danh sách chi tiết (liên kết hai chiều), hoạt ảnh và kính lúp.
 keywords: illustrate, tương tác, tệp 3d, html, ngoại tuyến, trình xem, chia sẻ, khách hàng, xưởng sản xuất
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Xuất}}, rồi {{ui:Dạng}} {{ui:Tệp 3D tương tác (HTML, mở ngoại tuyến)}}, lưu một tệp `.html`. Gửi qua email, ghi vào ổ USB hoặc thư mục dùng chung: tệp mở được trong mọi trình duyệt có WebGL 2, trên máy tính, máy tính bảng hoặc điện thoại.

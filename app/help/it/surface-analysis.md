@@ -2,7 +2,7 @@
 title: Strisce zebra e curvatura
 summary: Verifica quanto sono lisce le facce di una parte, con strisce zebra che seguono la vista oppure una mappa a colori della curvatura media, dal menu Viste.
 keywords: zebra, strisce zebra, linee di riflesso, curvatura, mappa della curvatura, curvatura media, qualità della superficie, continuità, tangente, g1, g2, liscio, piega, linee di evidenziazione
-from: 78fed4c3
+from: d1992f60
 ---
 
 Due rapide verifiche su quanto sono lisce le facce di una parte, su qualsiasi parte nell'area di lavoro Progettazione (l'area Forma ha la sua, per la forma in fase di modifica: vedi [Forme a superficie libera con Forma](topic:form-surfaces)).

@@ -2,7 +2,7 @@
 title: Furar furos e rebaixos em pontos de esboço
 summary: Coloque pontos de um esboço em uma face, faça furos simples, com rebaixo, escareados ou roscados (ISO métrica) em cada ponto, defina diâmetro e profundidade e corrija furos que são feitos na direção errada.
 keywords: furo, assistente de furo, furar, rosca modelada, impressão 3D, rebaixo, escareado, furo escareado, furo roscado, rosca, broca de rosca, rosca métrica, M6, passante, furo cego, furo de parafuso, pontos, centros de furo
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Furo}} fura um furo em cada ponto solto de um esboço. Um ponto solto é aquele feito com a ferramenta Ponto, não a extremidade de uma linha nem o centro de um círculo.

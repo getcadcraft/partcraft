@@ -2,7 +2,7 @@
 title: Lad en form vokse ud fra laster (Generativ)
 summary: Vælg de flader, der holdes og belastes, områder der skal bevares og holdes frie, målvolumener og materialer, og generér udfald: de stiveste fundne former for hvert volumen, kontrolleret igen som legemer, sammenlignet i en tabel og hentet som STL, STEP eller en ny del.
 keywords: generativt design, topologioptimering, SIMP, letvægt, gitter, organisk form, udfald, sammenlign, masse, volumenbrøk, bevar, hold-i, forhindring, hold-ude, designrum, mindste elementstørrelse, STL, 3D-print
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Arbejdsområdet **Generativ** fjerner materiale, som belastningerne ikke har brug for. Du siger, hvor delen er holdt og belastet, hvad der skal blive, og hvad der skal holdes frit. PartCraft finder den stiveste form for hvert målvolumen (**topologioptimering**), kontrollerer hver enkelt igen som et legeme med det rigtige materiale og viser udfaldene side om side. Den arbejder på de navngivne flader, som mesh-kernen giver delen (se [Mesh-kernen](topic:solid-kernels)).

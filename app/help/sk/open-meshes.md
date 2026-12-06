@@ -2,7 +2,7 @@
 title: Otvorenie STL, OBJ alebo 3MF ako telesa
 summary: Premeňte sieť zo skenera, z webu pre 3D tlač alebo z iného programu na teleso, ktoré môžete rezať, dopĺňať a kresliť naň náčrt; čo PartCraft pri tom opraví a čo nedokáže.
 keywords: stl, obj, 3mf, sieť, sieť na teleso, previesť sieť, sken, vodotesný, oprava, diery, medzery, jednotky, smer hore, importované teleso, ploché plochy
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft otvára siete STL, OBJ a 3MF ako **telesá**. Teleso funguje ako každé iné teleso: rezať, dopĺňať, vŕtať, vzorovať, použiť v zostave alebo na obrábanie a kresliť náčrt na jeho ploché plochy. Nemá vlastnú históriu: sieť je len trojuholníky, takže sa jej veľkosti nedajú meniť, len dopĺňať alebo z nej odoberať.

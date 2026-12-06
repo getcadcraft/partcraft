@@ -2,7 +2,7 @@
 title: Jaridka kharaadada
 summary: Wejig, ku dhow, dhamaystir, godka, ka jar, dhuunto iyo godin qayb wareegaysa, adigoo ka bilaabaya qaabka qaybtu samayso markii ay wareegayso. Qalabka kharaadada, quudinta halka wareeg kasta, post-yada kharaadada, iyo waxa aan wali la caddeynin.
 keywords: turning, lathe, kharaad, jarid kharaad, wejig, ku dhow, dhamaystir, godka, grooving, ka jar, parting, cut off, dhuunto, threading, g32, g33, g96, xawaaraha dusha joogto ah, css, nose radius, insert, bar, chuck, dhexroor, quudinta halka wareeg kasta, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Wax soo saarka wuxuu leeyahay toddobo howlgal oo kharaad ah. Waxay shaqeeyaan qayb kasta: waxa la jarayo waa **qaabka qaybtu samayso markay wareegayso** dhexda agabka, sidaas darteed qayb aan wareeg ahayn waa la jarayaa ilaa qaabka wareega ah ee haya.

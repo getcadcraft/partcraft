@@ -2,7 +2,7 @@
 title: Zondēšana: detaļas atrašana un darba nobīdes iestatīšana
 summary: Pieskarieties augšējai virsmai, malai, caurumam vai izciļnim ar zondi un ļaujiet vadībai pārvietot darba nobīdi uz to vietu, kur detaļa patiesībā atrodas, vai tikai izmēriet. Ko katra vadība var, un kas nav pārbaudīts.
 keywords: zondēšana, zonde, skārienzonde, pieskaršanās nulle, darba nobīde, g54, g31, g38.2, izlaišana, atsauce, atrast centru, urbums, izciļnis, mala, iestatīt nulli, mērīt, pārbaude, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Zondēšana}} sadaļā Ražošana ieraksta zondēšanas ciklu programmā: zonde pieskaras detaļai, un vadība pārvieto darba nobīdi (G54) par starpību starp vietu, kur virsma atrasta, un vietu, kur modelis to ievieto. Vēlākas operācijas tad griež tur, kur detaļa patiesībā atrodas.

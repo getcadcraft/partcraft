@@ -25,22 +25,49 @@
  *
  *   stepExact(regen, name, { date, schema: 'AP242'|'AP214', zUp: true, segments: 64 (the part's Curves setting),
  *                            map: (p) => p' (a rigid motion into the file's coordinates instead of zUp, e.g. cam.js's
- *                            machineModel().toM: the Manufacture setup's work coordinates) })
+ *                            machineModel().toM: the Manufacture setup's work coordinates),
+ *                            moveMax (a corner's longest move onto its exact surfaces, relative to the part's size; default MOVE_MAX), checkMax (the check's limit, default
+ *                            CHECK_MAX): both are for the tests, which raise one or lower the other to show the check at work )
  *     regen: kernel.js's result ({ mesh: { positions, indices, triFace }, faces })
  *     → { text, counts: { faces, exact, faceted, plane, cylinder, cone, sphere, torus, edges, line, circle, ellipse, spline,
  *                         vertices, solids, voids, slivers (empty cavities left out) }, maxDev (mm, the largest spline-to-surface distance found), demoted: [names of round faces written as facets],
- *         why: [the reason for each] }
+ *         why: [the reason for each],
+ *         check: the writer's check of its own output, per written shell (outer shells and voids), twice over: (1) the mesh with its points where the writer put them (corners,
+ *                  edge points) against the mesh itself, within CHECK_MAX, which sees a corner or edge moved too far; (2) what is written, measured from its faces (exact faces by the
+ *                  divergence theorem over their surface and trim edges, cc-nurbs brep.measure; flat faces from their polygons), against the mesh, with the mesh's own facet error
+ *                  (a chord L on a surface of radius r stands L^2/8r off it) and the writer's own placing of corners allowed for, a face at a time and the shell as a whole.
+ *                  A body that fails has the regions at fault demoted to facets (then all of its exact regions), and is checked again; the file never goes out with a body
+ *                  outside the limit unless it is all facets already (then `unresolved` counts it).
+ *                  { bodies (solids written), demoted (bodies written with fewer exact faces than the surfaces said), measuredFaces, notMeasured (faces cc-nurbs could not
+ *                  measure: counted here and stood in for by their mesh, never counted as fine), worstVolume / worstArea (the largest relative difference of any shell, written
+ *                  against mesh, before the facet allowance: a round part with 64 segments shows about 2e-3), allowanceUsed (the largest share of the allowance any shell used:
+ *                  1 or more is demoted), tightest (that shell's numbers), pleats (pairs of neighbouring triangles with opposite normals: folds in the mesh that no
+ *                  B-rep of it can be a valid solid for a strict kernel), worstMovedVolume / worstMovedArea (check 1), unresolved }
  *     throws StepExactError (code 'no_solid' | 'open' | 'failed')
  * Written Z up (as the STL and 3MF exports are), millimetres.
  */
 import * as V from './vec.js';
 import { interpolate, params as fitParams } from './nurbs/fit.js';
 import { point as curvePoint } from './nurbs/curve.js';
+import * as BR from './nurbs/brep.js';   // cc-nurbs: brep.measure, the divergence theorem over exact faces and their trim edges (measureWritten below)
 
 export class StepExactError extends Error { constructor(code, detail = '') { super(code + (detail ? ': ' + detail : '')); this.code = code; this.detail = detail; } }
 
+/** How far (relative to the part's size) a corner or edge point may be moved onto its exact surfaces. The mesh holds the points to 32 bits, so a point is a few thousandths of a
+ *  millimetre off its surfaces; where two exact planes are almost one plane (a face split in two, each half on a plane of its own a tolerance apart) the nearest point on their
+ *  crossing line is millimetres away along it, and a corner moved there changes the face next to it (24 of 156 real files came out of the writer more than 1% off in volume with the
+ *  limit at 0.02). A move this long is not rounding: the point stays on the mesh (a flat face) or the round faces there are written as facets. On the 156 corpus files that write
+ *  in time, 1e-3 changes nothing in 112 and acts on 44 (the 24 files over 1% among them); 1e-4 also refused a legitimate corner in 5 files (2026-12-02 volume investigation). */
+export const MOVE_MAX = 1e-3;
+/** How far (relative to the part's size) a corner, an edge point or a fitted curve's midpoint may be from the exact surfaces it is said to lie on once they are projected onto
+ *  (what is left of the equations after the Newton steps). 1e-9 refused corners where a plane is tangent to a cylinder (Newton there converges linearly and stalls near 2e-9);
+ *  1e-8 was tried (2026-12-02): 29 instead of 20 fully exact files of 156, but four more written files were not valid solids in the reference kernel, so the limit is back at 1e-9
+ *  until those are understood. Used at the corners, along the edges and at the fitted curves' midpoints: one quantity, one limit. */
+export const RES_MAX = 1e-9;
+/** The writer's check of its own output (the check in attempt()): a written body's volume and surface area may differ from its mesh's by this much, relative, before it is demoted. */
+export const CHECK_MAX = 1e-3;
 export const FIT_TOL = 1e-5;   // mm: a spline edge stays this close to both of its surfaces (checked between its points)
-const HK = 4294967296;
+const HK = 67108864;   // 2^26: keys a * HK + b of two ids (vertices, regions) stay exact in a double while both are below 2^26 (with 2^32 they went wrong from 2^21 ids on, which a 268-solid file reaches)
 
 const real = (v) => {
   if (!Number.isFinite(v) || Math.abs(v) < 1e-15) return '0.';
@@ -142,11 +169,51 @@ export function stepExact(regen, name = 'part', opts = {}) {
   if (!mesh || !mesh.indices?.length) throw new StepExactError('no_solid');
   const faces = regen.faces || [];
   const demoted = new Set();
+  const state = { tries: new Map(), bodies: new Set() };   // the check of the writer's own output: how often each body was demoted
   let last = null;
   const why = [];
-  for (let round = 0; round < 12; round++) {
-    const r = attempt(mesh, faces, demoted, name, opts);
-    if (r.ok) { r.out.why = why; return r.out; }
+  let preDemoted = 0, bodyFaces = 0;
+  // A mesh of many separate bodies (an assembly): each body's faces are demoted by what is found in that body alone, so find them body by body (a dry run of each: nothing is
+  // written) instead of by rounds over the whole mesh, where every round redoes every body to settle the few that need it (a 268-solid file went through 15 rounds, 336 s, and
+  // ended in an error). The final pass below then starts from all the demotions and normally passes in one round.
+  if (!opts.dry && mesh.indices.length / 3 >= PREPASS_MIN_TRIS) {
+    const comps = bodiesOf(mesh);
+    if (comps.length > 1) {
+      const P = mesh.positions;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); }
+      const size = Math.max(1e-9, V.len(V.sub(hi, lo)));
+      const remap = new Int32Array(P.length / 3).fill(-1);
+      for (const tris of comps) {
+        const verts = [], I2 = new Uint32Array(tris.length * 3), tf = new Int32Array(tris.length), fids = [], fmap = new Map();   // fids: the face table entries this body uses (its own, small table)
+        for (let j = 0; j < tris.length; j++) {
+          const t = tris[j];
+          for (let k = 0; k < 3; k++) { const v = mesh.indices[t * 3 + k]; if (remap[v] < 0) { remap[v] = verts.length; verts.push(v); } I2[j * 3 + k] = remap[v]; }
+          const f = mesh.triFace && mesh.triFace.length === mesh.indices.length / 3 ? mesh.triFace[t] : -1;
+          if (f < 0 || f >= faces.length) tf[j] = -1;
+          else { let c = fmap.get(f); if (c === undefined) { c = fids.length; fmap.set(f, c); fids.push(f); } tf[j] = c; }
+        }
+        const P2 = new P.constructor(verts.length * 3);
+        for (let j = 0; j < verts.length; j++) { P2[j * 3] = P[verts[j] * 3]; P2[j * 3 + 1] = P[verts[j] * 3 + 1]; P2[j * 3 + 2] = P[verts[j] * 3 + 2]; }
+        for (const v of verts) remap[v] = -1;
+        const sub = { positions: P2, indices: I2, triFace: tf }, subFaces = fids.map((f) => faces[f]), st = { tries: new Map(), bodies: new Set() }, dm = new Set();
+        for (let round = 0; round < 20; round++) {
+          let r;
+          try { r = attempt(sub, subFaces, dm, st, name, { ...opts, size, dry: true }); } catch { break; }   // a body that cannot be written says so in the final pass
+          if (r.ok) { bodyFaces += r.out.regionCount; break; }
+          let grew = false;
+          for (const f of r.demote) if (!dm.has(f)) { dm.add(f); grew = true; }
+          if (!grew) break;
+        }
+        if (bodyFaces > MAX_FACES) throw new StepExactError('too_big', String(bodyFaces));   // the bodies so far already come to more faces than a file can hold: no need to find out about the rest
+        for (const f of dm) demoted.add(fids[f]);
+        preDemoted += st.bodies.size;
+      }
+    }
+  }
+  for (let round = 0; round < 20; round++) {
+    const r = attempt(mesh, faces, demoted, state, name, opts);
+    if (r.ok) { r.out.why = why; r.out.check.demoted += preDemoted; return r.out; }
     last = r; why.push(r.why);
     let grew = false;
     for (const f of r.demote) if (!demoted.has(f)) { demoted.add(f); grew = true; }
@@ -155,13 +222,31 @@ export function stepExact(regen, name = 'part', opts = {}) {
   throw new StepExactError('failed', last?.why || '');
 }
 
-function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null } = {}) {
+/** A file of more faces than this is not written: each face is some 1.2 kB of text, and a string of a few hundred megabytes is the most a page can hold (a 268-solid assembly whose round
+ *  faces cannot all stay exact comes to 2 million one-triangle faces). Error code 'too_big', detail = the number of faces (what the app says: app.export.step_too_big). */
+export const MAX_FACES = 300000;
+
+/** A mesh of at least this many triangles that falls apart into several bodies has its bodies' demotions found one body at a time (stepExact). */
+const PREPASS_MIN_TRIS = 20000;
+
+/** The separate bodies of a mesh (triangles that share a point): [[triangle index]], largest first not needed. */
+function bodiesOf(mesh) {
+  const I = mesh.indices, nt = I.length / 3, nv = mesh.positions.length / 3;
+  const up = new Int32Array(nv).map((_, i) => i);
+  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+  for (let t = 0; t < nt; t++) { const a = find(I[t * 3]); for (let k = 1; k < 3; k++) { const b = find(I[t * 3 + k]); if (a !== b) up[b] = a; } }
+  const by = new Map();
+  for (let t = 0; t < nt; t++) { const r = find(I[t * 3]); const l = by.get(r); if (l) l.push(t); else by.set(r, [t]); }
+  return [...by.values()];
+}
+
+function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null, moveMax = MOVE_MAX, checkMax = CHECK_MAX, size: sizeIn = null, dry = false, model: wantModel = false } = {}) {
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3, nv = P.length / 3;
   const triFace = mesh.triFace && mesh.triFace.length === nt ? mesh.triFace : new Int32Array(nt).fill(-1);
   const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
   let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); }
-  const size = Math.max(1e-9, V.len(V.sub(hi, lo)));
+  const size = sizeIn || Math.max(1e-9, V.len(V.sub(hi, lo)));
   const tol = 2e-6 * size + 1e-7;
 
   // half-edges: (u → v) → t * 3 + k; a closed manifold has every twin
@@ -283,7 +368,8 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
     }
     if (!left) break;
   }
-  if (reg.includes(-1)) return { ok: false, demote: [], why: 'triangles with no area and no neighbour' };
+  if (reg.includes(-1)) return { ok: false, demote: [], why: 'triangles with no area and no neighbor' };
+  if (regions.size > MAX_FACES) throw new StepExactError('too_big', String(regions.size));
 
   const curved = (id) => { const r = regions.get(id); return !r.facet && r.surf.type !== 'plane'; };
   const demote = new Set();
@@ -342,7 +428,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
   const vpos = new Map();
   for (const [v, ids] of vertRegs) {
     const p0 = pt(v), r = project(p0, exactSurfs(ids));
-    if (!(r.res <= 1e-9 * size + 1e-10) || V.len(V.sub(r.p, p0)) > 0.02 * size + 1e-6) { for (const id of ids) demoteRegion(id); if (![...ids].some(curved)) vpos.set(v, p0); continue; }
+    if (!(r.res <= RES_MAX * size + 1e-10) || V.len(V.sub(r.p, p0)) > moveMax * size + 1e-6) { for (const id of ids) demoteRegion(id); if (![...ids].some(curved)) vpos.set(v, p0); continue; }
     vpos.set(v, r.p);
   }
   if (demote.size) return { ok: false, demote: [...demote], why: 'a corner is not on its surfaces' };
@@ -359,17 +445,31 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
     let bad = false;
     for (let i = 1; i < c.verts.length - 1; i++) {
       const p0 = pt(c.verts[i]), r = project(p0, surfs);
-      if (!(r.res <= 1e-9 * size + 1e-10) || V.len(V.sub(r.p, p0)) > 0.02 * size + 1e-6) { bad = true; break; }
+      if (!(r.res <= RES_MAX * size + 1e-10) || V.len(V.sub(r.p, p0)) > moveMax * size + 1e-6) { bad = true; break; }
       pts.push(r.p);
     }
     pts.push(b);
     if (bad) { demoteRegion(c.ra); demoteRegion(c.rb); if (!demote.size) c.geom = { type: 'line' }; continue; }
     const g = fitEdge(pts, closed, surfs, eps, size);
     if (!g) { demoteRegion(c.ra); demoteRegion(c.rb); if (!demote.size) c.geom = { type: 'line' }; continue; }
-    c.geom = g;
+    c.geom = g; c.pts = pts;
     if (g.dev > maxDev) maxDev = g.dev;
   }
   if (demote.size) return { ok: false, demote: [...demote], why: 'an edge between two round faces could not be fitted' };
+
+  // ---- where the writer puts every mesh point: a B-rep vertex at its projected place, a point along an edge on the edge's curve (on a straight edge, the nearest point of it)
+  const Q = new Float64Array(P);
+  const putQ = (v, p) => { Q[v * 3] = p[0]; Q[v * 3 + 1] = p[1]; Q[v * 3 + 2] = p[2]; };
+  for (const c of chains) {
+    const n = c.verts.length;
+    putQ(c.verts[0], c.a); putQ(c.verts[n - 1], c.b);
+    const d = V.sub(c.b, c.a), l2 = V.dot(d, d);
+    for (let i = 1; i < n - 1; i++) {
+      if (c.pts && c.pts.length === n) { putQ(c.verts[i], c.pts[i]); continue; }
+      const t = l2 > 0 ? V.dot(V.sub(pt(c.verts[i]), c.a), d) / l2 : 0;
+      putQ(c.verts[i], V.add(c.a, V.mul(d, Math.min(1, Math.max(0, t)))));
+    }
+  }
 
   // ---- loops: each region's boundary half-edges, walked round the mesh
   const isB = (h) => reg[Math.floor(h / 3)] !== reg[Math.floor(twinOf[h] / 3)];
@@ -426,7 +526,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
     // a cavity with no room in it (two faces a rounding error apart, left by a union) is not written
     let area = 0;
     for (const t of s.tris) area += triA[t];
-    if (-s.vol < 1e-4 * Math.pow(area, 1.5)) { slivers++; continue; }
+    if (-s.vol < 1e-4 * Math.pow(area, 1.5)) { slivers++; s.sliver = true; continue; }
     // the solid a cavity is in: the smallest one that holds a point of it (a ray from the point crosses its skin an odd number of times)
     const t0 = s.tris.reduce((m, t) => (triA[t] > triA[m] ? t : m), s.tris[0]);   // just inside the cavity, off its largest facet
     const q = V.add(V.mul(V.add(V.add(pt(I[t0 * 3]), pt(I[t0 * 3 + 1])), pt(I[t0 * 3 + 2])), 1 / 3), V.mul([triN[t0 * 3], triN[t0 * 3 + 1], triN[t0 * 3 + 2]], 1e-4 * size));
@@ -448,13 +548,94 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
     };
     const host = outer.filter(inside).sort((x, y) => x.vol - y.vol)[0];
     if (!host) throw new StepExactError('failed', 'a cavity outside every solid');
-    s.isVoid = true; host.voids.push(s);
+    s.isVoid = true; host.voids.push(s); s.key = host.tris[0];
   }
+  for (const s of outer) s.key = s.tris[0];
+
+  // ---- the writer checks its own output against the mesh it was given, body by body (our own code only; no second reader)
+  // What is written is the mesh with its points where the writer puts them (Q): the corners at their projected places, the points along an edge on the edge's curve, every other
+  // point where the mesh has it. The volume and the surface area of that against the mesh's own say how far the writer moved the part. A face's exact surface against its
+  // facets (the mesh's sag, within the mesh's tolerance by construction) is on both sides alike and cancels; what this does NOT measure is the gap between a curved face's true
+  // surface and its facets, nor the inside of a face (which is the mesh's), so it covers corner, edge and fitted-curve moves, the way the 24 files that came out 1-10% off went wrong.
+  // pleats: neighbouring triangles whose normals are opposite (a fold of zero angle). To a strict kernel (OpenCascade: BadOrientationOfSubshape, SelfIntersectingWire) a solid
+  // with a pleat is not valid, and nothing in the writer can mend it: it is in the mesh (the engine's mesher makes them round features near its resolution, 20 corpus files).
+  // Counted and reported, so that a caller can say the file may not open as a solid elsewhere; nothing is demoted for it (a face written as facets keeps the same pleat).
+  let pleats = 0;
+  for (let t = 0; t < nt; t++) {
+    if (degen[t]) continue;
+    for (let k = 0; k < 3; k++) {
+      const q = Math.floor(twinOf[t * 3 + k] / 3);
+      if (q > t && !degen[q] && triN[t * 3] * triN[q * 3] + triN[t * 3 + 1] * triN[q * 3 + 1] + triN[t * 3 + 2] * triN[q * 3 + 2] < -0.99) pleats++;
+    }
+  }
+  const chk = { bodies: outer.length, pleats, demoted: 0, worstVolume: 0, worstArea: 0, worstMovedVolume: 0, worstMovedArea: 0, measuredFaces: 0, notMeasured: 0, unresolved: 0, allowanceUsed: 0, tightest: null };
+  {
+    const sums = (sh, X) => {
+      let v = 0, a = 0;
+      for (const t of sh.tris) {
+        const i = I[t * 3] * 3, j = I[t * 3 + 1] * 3, k = I[t * 3 + 2] * 3;
+        const ax = X[i] - lo[0], ay = X[i + 1] - lo[1], az = X[i + 2] - lo[2], bx = X[j] - lo[0], by = X[j + 1] - lo[1], bz = X[j + 2] - lo[2], cx = X[k] - lo[0], cy = X[k + 1] - lo[1], cz = X[k + 2] - lo[2];
+        v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+        const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
+        const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+        a += Math.sqrt(nx * nx + ny * ny + nz * nz);
+      }
+      return { v: v / 6, a: a / 2 };
+    };
+    const written = [...outer, ...outer.flatMap((o) => o.voids)];
+    const bad = [];
+    for (const sh of written) {
+      const p = sums(sh, P), q = sums(sh, Q);
+      sh.dv = Math.abs(q.v - p.v) / Math.max(Math.abs(p.v), 1e-300); sh.da = Math.abs(q.a - p.a) / Math.max(p.a, 1e-300);
+      if (sh.dv > checkMax || sh.da > checkMax) bad.push(sh);
+    }
+    // what is written, measured from its faces (exact faces by the divergence theorem over their surfaces and trim edges; facets from their polygons), against the mesh, with the
+    // mesh's own facet error allowed for (measureWritten: a chord of length L on a surface of radius r takes (L/r)^2/8 of a round face's area, s = L^2/8r times its area of the volume)
+    const outSign = (id) => {
+      const sf = regions.get(id).surf; let d = 0;
+      if (sf.type === 'plane') { for (const t of regTris.get(id)) d += triA[t] * (sf.n[0] * triN[t * 3] + sf.n[1] * triN[t * 3 + 1] + sf.n[2] * triN[t * 3 + 2]); return d >= 0 ? 1 : -1; }
+      for (const t of regTris.get(id)) d += triA[t] * V.dot(sdf(sf, V.mul(V.add(V.add(pt(I[t * 3]), pt(I[t * 3 + 1])), pt(I[t * 3 + 2])), 1 / 3))[1], [triN[t * 3], triN[t * 3 + 1], triN[t * 3 + 2]]);
+      return d >= 0 ? 1 : -1;
+    };
+    const mctx = { regions, loopsOf, chains, regTris, triA, triN, pt, I, P, R: lo, outSign, checkMax, floor: 4 * tol, move: moveMax * size, sigma: (P instanceof Float32Array ? 6e-8 : 1.2e-16) * Math.max(...lo.map(Math.abs), ...hi.map(Math.abs)) };
+    for (const sh of written) {
+      const m = measureWritten(sh, mctx);
+      sh.xv = Math.abs(m.v - m.meshV); sh.xa = Math.abs(m.a - m.meshA);
+      sh.flag = [...m.faces].filter(([, f]) => Math.abs(f.a - f.m) > f.tol).map(([id]) => id);
+      sh.xrv = sh.xv / Math.max(Math.abs(m.meshV), 1e-300); sh.xra = sh.xa / Math.max(m.meshA, 1e-300);
+      chk.measuredFaces += m.measured; chk.notMeasured += m.notMeasured;
+      const use = Math.max(sh.xv / (checkMax * Math.abs(m.meshV) + m.slackV + 1e-300), sh.xa / (checkMax * m.meshA + m.slackA + 1e-300));   // how much of the allowance the shell uses (above 1: demoted)
+      if (use >= chk.allowanceUsed) { chk.allowanceUsed = use; chk.tightest = { volume: m.v, meshVolume: m.meshV, area: m.a, meshArea: m.meshA, allowedVolume: checkMax * Math.abs(m.meshV) + m.slackV, allowedArea: checkMax * m.meshA + m.slackA }; }
+      if ((sh.xv > checkMax * Math.abs(m.meshV) + m.slackV || sh.xa > checkMax * m.meshA + m.slackA || sh.flag.length) && !bad.includes(sh)) bad.push(sh);
+    }
+    const dem = new Set();
+    for (const sh of bad) {
+      const n = (state.tries.get(sh.key) || 0) + 1;
+      state.tries.set(sh.key, n); state.bodies.add(sh.key);
+      let pick = [];
+      if (n === 1) {   // first the exact regions at the corners and edge points that moved more than rounding; then, if the body is still off, all of its exact regions
+        const hit = new Set();
+        for (const t of sh.tris) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]; if (Math.hypot(Q[v * 3] - P[v * 3], Q[v * 3 + 1] - P[v * 3 + 1], Q[v * 3 + 2] - P[v * 3 + 2]) > 4 * tol) hit.add(reg[t]); }
+        for (const id of sh.flag || []) hit.add(id);
+        pick = [...hit].filter((id) => !regions.get(id).facet);
+      }
+      if (!pick.length) pick = sh.regs.filter((id) => !regions.get(id).facet);
+      for (const id of pick) for (const f of regions.get(id).faces) if (!demoted.has(f)) dem.add(f);
+    }
+    if (dem.size) return { ok: false, demote: [...dem], why: 'a written body differs from its mesh' };
+    for (const sh of written) { chk.worstMovedVolume = Math.max(chk.worstMovedVolume, sh.dv); chk.worstMovedArea = Math.max(chk.worstMovedArea, sh.da); chk.worstVolume = Math.max(chk.worstVolume, sh.xrv); chk.worstArea = Math.max(chk.worstArea, sh.xra); }
+    chk.unresolved = bad.length;   // off by more than the limit with nothing left to demote (a body of facets alone): reported, never hidden
+    chk.demoted = state.bodies.size;
+  }
+  if (dry) return { ok: true, out: { check: chk, regionCount: regions.size } };
 
   // ---- write
   const ap214 = schema === 'AP214';
   const T = map || (zUp ? (p) => [p[0], -p[2], p[1]] : (p) => p);
   const T0 = T([0, 0, 0]), TD = (d) => V.sub(T(d), T0);   // directions: the turn without the shift
+  // MW.3 (brep-file/write.js): the B-rep as it is written here, in the file's coordinates, for the other B-rep writers: opts.model = true adds `model` to the result
+  const mdl = wantModel ? { vertices: [], vmap: new Map(), edges: new Map(), faces: [], faceMap: new Map(), solids: [] } : null;
+  const vid = (v) => { let i = mdl.vmap.get(v); if (i === undefined) { i = mdl.vertices.length; mdl.vmap.set(v, i); mdl.vertices.push(T(vpos.get(v))); } return i; };
   const ents = [];
   const add = (s) => { ents.push(s); return '#' + ents.length; };
   const nm = str(name);
@@ -497,6 +678,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
       curve = add(`B_SPLINE_CURVE_WITH_KNOTS('',${g.curve.deg},(${g.curve.cvs.map(cp).join(',')}),.UNSPECIFIED.,.F.,.F.,(${ms.join(',')}),(${ks.map(real).join(',')}),.UNSPECIFIED.)`);
     }
     ref = add(`EDGE_CURVE('',${vertex(c.verts[0])},${vertex(c.verts[c.verts.length - 1])},${curve},.T.)`);
+    if (mdl) mdl.edges.set(ci, modelEdge(c, T, TD, vid(c.verts[0]), vid(c.verts[c.verts.length - 1])));
     edgeMemo.set(ci, ref);
     return ref;
   };
@@ -513,7 +695,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
       rv.add(I[t * 3]); rv.add(I[t * 3 + 1]); rv.add(I[t * 3 + 2]);
     }
     let same = dotSum >= 0;
-    let surf;
+    let surf, coneH0 = 0;
     if (s.type === 'plane') { surf = add(`PLANE('',${a2p(s.o, s.n)})`); }
     else if (s.type === 'cylinder') surf = add(`CYLINDRICAL_SURFACE('',${a2p(s.o, s.d)},${real(s.r)})`);
     else if (s.type === 'sphere') surf = add(`SPHERICAL_SURFACE('',${a2p(s.o, [0, 1, 0])},${real(s.r)})`);
@@ -522,6 +704,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
       let hs = 0, n = 0;
       for (const v of rv) { hs += V.dot(V.sub(pt(v), s.o), s.d); n++; }
       const h0 = Math.max(hs / n, 1e-6 * size);
+      coneH0 = h0;
       surf = add(`CONICAL_SURFACE('',${a2p(V.add(s.o, V.mul(s.d, h0)), s.d)},${real(h0 * s.k)},${real(Math.atan(s.k))})`);
     }
     counts[s.type]++; counts.faces++; if (R.facet && touching.has(id)) counts.faceted++; else counts.exact++;   // a lone flat patch is a flat face
@@ -542,6 +725,7 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
       else if (s.type === 'torus') pointBound(V.add(s.o, V.mul(perp(s.d), s.R + s.r)));
       else throw new StepExactError('failed', 'a face with no boundary');
     }
+    if (mdl) mdl.faceMap.set(id, mdl.faces.push({ surf: modelSurf(s, T, TD, coneH0), same, loops: loops.map((l) => l.edges.map(([ci, fwd]) => [ci, fwd])), facet: !!R.facet }) - 1);   // same = against the triangles' own normals, before the void shell's flip below
     if (flip) same = !same;
     const fname = R.facet ? '' : (faces[R.faces[0]]?.name || '');
     return add(`ADVANCED_FACE(${str(fname)},(${bounds.join(',')}),${surf},${same ? '.T.' : '.F.'})`);
@@ -549,8 +733,9 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
   const items = [place];
   for (const s of outer) {
     const sh = add(`CLOSED_SHELL('',(${s.regs.map((id) => faceRef(id, false)).join(',')}))`);
-    if (!s.voids.length) { items.push(add(`MANIFOLD_SOLID_BREP(${nm},${sh})`)); continue; }
     const vs = s.voids.map((v) => { counts.voids++; return add(`ORIENTED_CLOSED_SHELL('',*,${add(`CLOSED_SHELL('',(${v.regs.map((id) => faceRef(id, true)).join(',')}))`)},.F.)`); });
+    if (mdl) mdl.solids.push({ faces: s.regs.map((id) => mdl.faceMap.get(id)), voids: s.voids.map((v) => v.regs.map((id) => mdl.faceMap.get(id))) });
+    if (!s.voids.length) { items.push(add(`MANIFOLD_SOLID_BREP(${nm},${sh})`)); continue; }
     items.push(add(`BREP_WITH_VOIDS(${nm},${sh},(${vs.join(',')}))`));
   }
   const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${nm},(${items.join(',')}),${gctx})`);
@@ -564,7 +749,170 @@ function attempt(mesh, faces, demoted, name, { date = new Date(), schema = 'AP24
     'ENDSEC;', 'DATA;',
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
-  return { ok: true, out: { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts, maxDev, demoted: demotedNames } };
+  return { ok: true, out: { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts, maxDev, demoted: demotedNames, check: chk, ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
+}
+
+// ------------------------------------------------------------------------------------------------ measuring what is written
+
+const TAU2 = 2 * Math.PI;
+
+/** MW.3: a surface the writer wrote, in the file's coordinates, as plain data for the BREP writer (brep-file/write.js). */
+function modelSurf(s, T, TD, h0) {
+  const d = (v) => V.norm(TD(v));
+  if (s.type === 'plane') return { type: 'plane', n: d(s.n), o: T(s.o) };
+  if (s.type === 'cylinder') return { type: 'cylinder', o: T(s.o), d: d(s.d), r: s.r };
+  if (s.type === 'cone') return { type: 'cone', o: T(s.o), d: d(s.d), k: s.k, h0 };
+  if (s.type === 'sphere') return { type: 'sphere', o: T(s.o), r: s.r };
+  return { type: 'torus', o: T(s.o), d: d(s.d), R: s.R, r: s.r };
+}
+
+/** MW.3: an edge the writer wrote, in the file's coordinates, as plain data: its two vertices (ids in model.vertices) and its curve from the first to the last
+ *  (a line from `p` along `d` for `len`; a circle or ellipse about `c` with axes x, y: t from t0 to t1; a spline with the writer's cc-nurbs curve). */
+function modelEdge(c, T, TD, v0, v1) {
+  const r = edgeRecord(c);
+  if (!r) return null;
+  const k = r.c, d = (v) => V.norm(TD(v));
+  const dev = c.geom && c.geom.dev ? c.geom.dev : 0;
+  if (k.kind === 'line') return { kind: 'line', v0, v1, p: T(k.p), d: d(k.d), len: r.t[1], dev };
+  if (k.kind === 'circle' || k.kind === 'ellipse') return { kind: k.kind, v0, v1, c: T(k.c), x: d(k.x), y: d(k.y), a: k.a, b: k.b, t0: r.t[0], t1: r.t[1], dev };
+  if (k.kind === 'bspline') return { kind: 'spline', v0, v1, deg: k.curve.deg, cvs: k.curve.cvs.map(T), knots: k.curve.knots.slice(), w: k.curve.w ? k.curve.w.slice() : null, t0: r.t[0], t1: r.t[1], dev };
+  return null;
+}
+
+/** The writer's surface as a cc-nurbs analytic record (nurbs/analytic.js): plane, cylinder, cone (apex, half angle), sphere, torus. */
+function surfRecord(s) {
+  if (s.type === 'plane') { const n = V.norm(s.n), x = perp(n); return { kind: 'plane', o: s.o, x, y: V.cross(n, x), n }; }
+  const z = s.type === 'sphere' ? [0, 1, 0] : V.norm(s.d), x = perp(z), y = V.cross(z, x);
+  if (s.type === 'cylinder') return { kind: 'cylinder', o: s.o, x, y, z, r: s.r };
+  if (s.type === 'cone') return { kind: 'cone', o: s.o, x, y, z, a: Math.atan(s.k) };
+  if (s.type === 'sphere') return { kind: 'sphere', o: s.o, x, y, z, r: s.r };
+  if (s.type === 'torus') return { kind: 'torus', o: s.o, x, y, z, R: s.R, r: s.r };
+  return null;
+}
+
+/** A chain (an edge the writer wrote) as a cc-nurbs edge record { c: curve record, t: [t0, t1] }, run from its first vertex to its last. */
+function edgeRecord(c) {
+  const g = c.geom, a = c.a, b = c.b;
+  if (!g) return null;
+  if (g.type === 'line') { const d = V.sub(b, a), l = V.len(d); return { c: { kind: 'line', p: a, d: l > 0 ? V.mul(d, 1 / l) : [1, 0, 0] }, t: [0, l] }; }
+  const sweep = (t0, tb) => { let d = (tb - t0) % TAU2; if (d <= 1e-12) d += TAU2; return c.closed ? TAU2 : d; };
+  if (g.type === 'circle') {
+    const x = V.norm(V.sub(a, g.c)), y = V.cross(g.n, x), tb = Math.atan2(V.dot(V.sub(b, g.c), y), V.dot(V.sub(b, g.c), x));
+    return { c: { kind: 'circle', c: g.c, x, y, a: g.r, b: g.r }, t: [0, sweep(0, tb)] };
+  }
+  if (g.type === 'ellipse') {
+    const x = g.x, y = V.norm(V.cross(g.n, g.x));
+    const ang = (p) => Math.atan2(V.dot(V.sub(p, g.c), y) / g.b, V.dot(V.sub(p, g.c), x) / g.a), t0 = ang(a);
+    return { c: { kind: 'ellipse', c: g.c, x, y, a: g.a, b: g.b }, t: [t0, t0 + sweep(t0, ang(b))] };
+  }
+  if (g.type === 'spline') { const k = g.curve.knots; return { c: { kind: 'bspline', curve: g.curve, fitted: true, dev: g.dev, sc: 1 }, t: [k[g.curve.deg], k[g.curve.cvs.length]] }; }
+  return null;
+}
+
+/**
+ * What the writer has written for one shell, measured from the faces as written and not from the mesh: each face's area and the shell's volume by the divergence theorem (the
+ * exact faces over their exact surfaces and trim edges: cc-nurbs's brep.measure, one face at a time with every face's integral taken about the same point R; a flat face
+ * whose edges are all lines, a facet or an exact plane, from its polygon). Every face the cc-nurbs measure cannot take (it refuses, or a surface or curve kind it has no form
+ * for) is counted in `notMeasured` and stands in with its mesh's own area and volume, so it can never push the sum off.
+ *   ctx: { regions, loopsOf, chains, regTris, triA, triN, pt, I, P, R, outSign(id), move, floor, checkMax, sigma (half the spacing of the mesh's numbers at its largest coordinate) }   (move: how far the writer may put a corner from the mesh, the corner limit in mm: a face's area may differ by its
+ *   perimeter times that, on top of the mesh's own facet error and CHECK_MAX of its area)
+ *   → { v, a, faces: Map(id → { a (exact area), m (mesh area), tol (what the mesh's own facets may differ by) }), notMeasured, slackV, slackA }
+ */
+function measureWritten(sh, ctx) {
+  const { regions, loopsOf, chains, regTris, triA, triN, pt, I, P, R, move, sigma, checkMax, floor } = ctx;
+  const out = { v: 0, a: 0, faces: new Map(), notMeasured: 0, measured: 0, slackV: 0, slackA: 0, meshV: 0, meshA: 0 };
+  const edgeCache = new Map();
+  const chainLength = (ci) => {
+    let len = edgeCache.get('l' + ci);
+    if (len === undefined) { len = 0; const v = chains[ci].verts; for (let j = 0; j + 1 < v.length; j++) len += V.len(V.sub(pt(v[j]), pt(v[j + 1]))); edgeCache.set('l' + ci, len); }
+    return len;
+  };
+  const chainSlack = (ci) => {   // the area between a chord and its arc, summed over the edge's mesh segments: l^3 / (12 rho)
+    let s = edgeCache.get('s' + ci);
+    if (s !== undefined) return s;
+    s = 0;
+    const c = chains[ci];
+    if (c.geom && c.geom.type !== 'line') {
+      const v = c.verts, n = v.length;
+      for (let j = 0; j + 1 < n; j++) {
+        const [i0, i1, i2] = j === 0 ? [0, 1, 2] : [j - 1, j, j + 1];
+        const cc = i2 < n ? circleOf(pt(v[i0]), pt(v[i1]), pt(v[i2])) : null;
+        const l = V.len(V.sub(pt(v[j]), pt(v[j + 1])));
+        if (cc && cc.r > 0) s += l * l * l / (12 * cc.r);
+      }
+    }
+    edgeCache.set('s' + ci, s);
+    return s;
+  };
+  for (const id of sh.regs) {
+    const Rg = regions.get(id), s = Rg.surf, loops = loopsOf.get(id) || [], tris = regTris.get(id);
+    const sg = ctx.outSign(id);
+    // the mesh's own area and volume (about R) of this face, and its longest facet side
+    // (the area is the triangles' area projected on the face's own surface: where the mesh is rough or folds the sum of the triangles' areas runs over the true area, the projection does not)
+    let mA = 0, mV = 0, L2 = 0;
+    const flat = s.type === 'plane', nS = flat ? s.n : null;
+    for (const t of tris) {
+      const i0 = I[t * 3] * 3, i1 = I[t * 3 + 1] * 3, i2 = I[t * 3 + 2] * 3;
+      const ax = P[i0] - R[0], ay = P[i0 + 1] - R[1], az = P[i0 + 2] - R[2], bx = P[i1] - R[0], by = P[i1 + 1] - R[1], bz = P[i1 + 2] - R[2], cx = P[i2] - R[0], cy = P[i2 + 1] - R[1], cz = P[i2 + 2] - R[2];
+      let nx, ny, nz;
+      if (flat) { nx = nS[0]; ny = nS[1]; nz = nS[2]; } else {
+        const n = sdf(s, [(P[i0] + P[i1] + P[i2]) / 3, (P[i0 + 1] + P[i1 + 1] + P[i2 + 1]) / 3, (P[i0 + 2] + P[i1 + 2] + P[i2 + 2]) / 3])[1]; nx = n[0]; ny = n[1]; nz = n[2];
+      }
+      mA += triA[t] * sg * (nx * triN[t * 3] + ny * triN[t * 3 + 1] + nz * triN[t * 3 + 2]);
+      mV += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+      L2 = Math.max(L2, (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2, (bx - cx) ** 2 + (by - cy) ** 2 + (bz - cz) ** 2, (cx - ax) ** 2 + (cy - ay) ** 2 + (cz - az) ** 2);
+    }
+    const L = Math.sqrt(L2);
+    out.meshV += mV; out.meshA += mA;
+    let ex = null;   // { a, v } as written
+    const allLines = loops.every((l) => l.edges.every(([ci]) => chains[ci].geom && chains[ci].geom.type === 'line'));
+    let chain = 0, perim = 0;
+    for (const l of loops) for (const [ci] of l.edges) { chain += chainSlack(ci); perim += chainLength(ci); }
+    if (s.type === 'plane' && allLines && loops.length) {
+      const nO = V.mul(V.norm(s.n), sg);
+      let av = [0, 0, 0];
+      for (const l of loops) {
+        const pts = l.edges.map(([ci, fwd]) => (fwd ? chains[ci].a : chains[ci].b));
+        for (let i = 0; i < pts.length; i++) av = V.add(av, V.cross(V.sub(pts[i], R), V.sub(pts[(i + 1) % pts.length], R)));
+      }
+      const a = V.dot(av, nO) / 2;
+      ex = { a, v: V.dot(V.sub(s.o, R), nO) * a / 3 };
+    } else {
+      const rec = surfRecord(s);
+      const edges = [], idx = new Map(), cls = [];
+      let ok = !!rec;
+      for (const l of loops) {
+        const ce = [];
+        for (const [ci, fwd] of l.edges) {
+          let k = idx.get(ci);
+          if (k === undefined) { const e = ok ? edgeRecord(chains[ci]) : null; if (!e) { ok = false; break; } k = edges.length; edges.push(e); idx.set(ci, k); }
+          ce.push(fwd ? k + 1 : -(k + 1));
+        }
+        if (!ok) break;
+        cls.push(ce);
+      }
+      if (ok) {
+        try {
+          const m = BR.measure({ v: 1, surfaces: [rec], vertices: [R], edges, faces: [{ s: 0, out: sg, loops: cls }] });
+          if (Number.isFinite(m.area) && Number.isFinite(m.volume)) ex = { a: m.area, v: m.volume };
+        } catch { ex = null; }
+      }
+    }
+    // what the mesh's own facets may differ from the exact face by: a chord of length L on a surface of radius r stands s = L^2 / 8r off it, which takes (L/r)^2 / 8 of a
+    // round face's area and s x area of its volume; a flat face with a curved edge, the area between the chords and the arcs
+    let rr = Infinity;
+    if (s.type === 'cylinder' || s.type === 'sphere') rr = s.r;
+    else if (s.type === 'torus') rr = s.r;
+    else if (s.type === 'cone') { let mn = Infinity; for (const t of tris) for (let k = 0; k < 3; k++) { const p = V.sub(pt(I[t * 3 + k]), s.o); mn = Math.min(mn, V.len(V.sub(p, V.mul(s.d, V.dot(p, s.d))))); } rr = Math.max(mn, 1e-9); }
+    const rel = Number.isFinite(rr) ? Math.min(0.5, (L / rr) * (L / rr) / 8) : 0;
+    // the mesh's coordinates are rounded (32 bits in the mesh kernel: a few millionths of their size): on a patch of N triangles that roughens the surface and adds up to ~ 2 N sigma^2 of area
+    // and the writer's own placing of corners and edge points, within 4 x its tolerance (`floor`), moves a face's boundary by that much: a perimeter times it of area, an area times it of volume
+    const slackA = rel * mA + chain + 2 * tris.length * sigma * sigma + perim * floor, slackV = (Number.isFinite(rr) ? Math.min((L * L) / (8 * rr), L) * mA : 0) + mA * floor;
+    out.slackA += slackA; out.slackV += slackV;
+    if (ex) { out.measured++; out.v += ex.v; out.a += ex.a; } else { out.notMeasured++; out.v += mV; out.a += mA; }
+    out.faces.set(id, { a: ex ? ex.a : mA, m: mA, tol: checkMax * mA + slackA + perim * move, measured: !!ex });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ edge curves
@@ -641,7 +989,7 @@ function splineOf(pts0, surfs, size) {
     for (let i = 0; i + 1 < Q.length; i++) {
       const mid = curvePoint(curve, (t[i] + t[i + 1]) / 2);
       const pr = project(mid, surfs);
-      if (!(pr.res <= 1e-9 * size + 1e-10)) return null;
+      if (!(pr.res <= RES_MAX * size + 1e-10)) return null;
       const d = V.len(V.sub(pr.p, mid));
       if (d > dev) dev = d;
       if (d > FIT_TOL / 4) next.push(pr.p);

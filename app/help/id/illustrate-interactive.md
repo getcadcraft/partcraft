@@ -2,7 +2,7 @@
 title: File 3D interaktif
 summary: Ekspor manual sebagai satu file HTML yang terbuka secara offline di peramban mana pun, tanpa instalasi, akun, atau pelacakan: modelnya, tampilannya, daftar part (terhubung dua arah), animasinya, dan kaca pembesar.
 keywords: illustrate, interaktif, file 3d, html, offline, penampil, bagikan, pelanggan, lantai produksi
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Ekspor}}, lalu {{ui:Sebagai}} {{ui:File 3D interaktif (HTML, terbuka secara offline)}}, menyimpan satu file `.html`. Kirim lewat email, simpan di flashdisk atau folder bersama: file ini terbuka di peramban mana pun yang mendukung WebGL 2, di komputer, tablet, atau ponsel.

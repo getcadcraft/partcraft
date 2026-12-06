@@ -2,7 +2,7 @@
 title: Hap një STL, OBJ ose 3MF si trup të ngurtë
 summary: Kthe një rrjetë nga një skaner, një faqe printimi 3D ose një program tjetër në një trup të ngurtë që mund ta presësh, ta shtosh dhe mbi të të skicosh; çfarë riparon PartCraft gjatë rrugës, dhe çfarë nuk mund.
 keywords: stl, obj, 3mf, rrjetë, rrjetë në trup, konverto rrjetën, skanim, i mbyllur plotësisht, riparim, vrima, hendeqe, njësi, bosht lart, trup i importuar, faqe të sheshta
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft i hap rrjetat STL, OBJ dhe 3MF si **trupa të ngurtë**. Trupi punon si çdo trup tjetër i ngurtë: e pret, e shton, e shpon, e modelon sipas skemës, e përdor në një montim ose për përpunim, dhe skicon mbi faqet e tij të sheshta. Nuk ka historik të vetin: një rrjetë është vetëm trekëndësha, kështu që madhësitë e saj nuk mund të ndryshohen, vetëm të shtohen ose të priten.

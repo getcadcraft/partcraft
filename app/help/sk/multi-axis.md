@@ -2,7 +2,7 @@
 title: 4- a 5-osové obrábanie
 summary: Povedzte PartCraft, ktoré otočné osi má stroj, nakloňte nástroj pre ľubovoľnú bežnú operáciu, dokončite povrch guľovou frézou, ktorá sa pri rezaní nakláňa, alebo otáčajte súčiastku pod nástrojom na 4. osi. Čo sa zapisuje do G-kódu a čo nebolo overené.
 keywords: 5 osí, päť osí, 4 osi, štvrtá os, viacosé, multiaxis, 3+2, indexované, polohové, naklonenie, naklonený nástroj, otočný, výklopný stôl, hlava, os A, os B, os C, TCP, RTCP, stred nástroja, G43.4, inverzný čas, G93, kinematika, pivot, swarf, uhol predsunutia
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Výroba dokáže držať nástroj pod uhlom a dokáže pohybovať otočnými osami počas rezania. Tri veci to robia, od najjednoduchšej po najzložitejšiu.

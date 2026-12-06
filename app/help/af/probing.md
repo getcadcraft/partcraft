@@ -2,7 +2,7 @@
 title: Toetsing: vind die onderdeel en stel die werkverskuiwing
 summary: Raak 'n boonste vlak, 'n sy, 'n gat of 'n uitsteeksel met 'n toets aan en laat die beheerder die werkverskuiwing skuif na waar die onderdeel werklik is, of meet net. Wat elke beheerder kan doen, en wat nie bewys is nie.
 keywords: toets, toetsing, raaktoets, raak af, werkverskuiwing, g54, g31, g38.2, oorslaan, datum, vind middelpunt, boor, uitsteeksel, rand, stel nul, meet, inspeksie, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Toets}} in Vervaardiging skryf 'n toetssiklus in die program: die toets raak die onderdeel aan, en die beheerder skuif die werkverskuiwing (G54) met die verskil tussen waar die oppervlak gevind is en waar die model sê dit is. Latere bewerkings sny dan waar die onderdeel werklik is.

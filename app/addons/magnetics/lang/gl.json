@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Magnetismo",
   "tab": "Magnetismo",
   "intro": "Estudo magnético plano (2-D) dun dispositivo longo: unha sección de ferro, imáns permanentes e bobinas nunha caixa de aire. Resólvao para ler a densidade de fluxo, as liñas de fluxo e a forza sobre un corpo, móstreo na peza e gárdeo. É unha axuda para a análise, non unha aprobación de deseño.",

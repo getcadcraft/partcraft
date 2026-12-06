@@ -2,7 +2,7 @@
 title: Vistas, aspectos, secciones y la lupa
 summary: Un manual guarda una lista ordenada de vistas. Cada una almacena la cámara, el estado de explosión y, para cada pieza, si se muestra, si está en fantasma, su opacidad y color, además de un estilo, una sección o un corte en caja y una lupa.
 keywords: illustrate, vista, cámara, ocultar, fantasma, aislar, opacidad, color, sección, corte en caja, lupa, rayos x, estilo de dibujo lineal
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## La escena y sus vistas

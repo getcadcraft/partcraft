@@ -9,6 +9,7 @@
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { t } from './i18n.js';
+import * as TR from './topo-refs.js';   // 0.13 MW.13
 
 const NAMED_EDGES = 400;   // a prism with more straight pieces than this keeps only its two caps named
 
@@ -20,6 +21,15 @@ export function addonFeatureTools(f, ctx, h) {
   const { fail } = h;
   if (f.fail) fail(t('addonfeat.build_failed', { addon: f.addonName, error: f.fail }));
   if (!f.out) fail(t('addonfeat.no_shape', { addon: f.addonName, id: f.addon }));
+  // 0.13 MW.13 (API 1.5): references the feature keeps (face, edge, vertex inputs), read against the body as it stands BEFORE this feature.
+  // The page compares this with what it built from and builds again when it differs (addon-features.js refsMoved); the reading is on the result.
+  const refInputs = Object.entries(f.inputs || {}).filter(([, v]) => Array.isArray(v) && v.length);
+  if (refInputs.length) {
+    const tbl = TR.tables(ctx.namesNow ? ctx.namesNow() : null), seen = {}, at = ctx.part.features.indexOf(f);
+    for (const [k, v] of refInputs) seen[k] = TR.resolveList(TR.kindOfRef(v[0]), v, tbl, ctx.part, at);
+    const r = ctx.results.get(f.id);
+    if (r) r.addonRefs = seen;
+  }
   const fr = typeof f.sketch === 'string' ? h.sketchOf(ctx, f.sketch).frame : WORLD;
   const at = (u, v, w) => V.add(V.add(V.add(fr.o, V.mul(fr.x, u)), V.mul(fr.y, v)), V.mul(fr.n, w));
   const dir = (u, v, w) => V.add(V.add(V.mul(fr.x, u), V.mul(fr.y, v)), V.mul(fr.n, w));

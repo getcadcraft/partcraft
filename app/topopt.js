@@ -189,7 +189,7 @@ export function optimize(job, onProgress = () => {}, cancelled = null) {
     let vol = 0; for (let m = 0; m < ne; m++) vol += xPhys[m];
     history.push({ c, vol: vol / ne, change, cg, beta: proj ? beta : null });
     onProgress((it + 1) / maxIter, t('gen.opt.iter_done', { n: it + 1, c: c.toPrecision(5), vol: (100 * vol / ne).toFixed(1), change: change.toFixed(3) }));
-    if (cancelled && cancelled()) throw new Error('Cancelled');   // i18n-ignore: sentinel the callers compare
+    if (cancelled && cancelled()) throw new Error('Canceled');   // i18n-ignore: sentinel the callers compare
     sinceBeta++;
     if (proj && beta < betaMax && (change < tolChange || sinceBeta >= 15)) { beta *= 2; sinceBeta = 0; xPhys = H(xTilde, new Float64Array(ne)); continue; }
     if (change < tolChange) { it++; break; }

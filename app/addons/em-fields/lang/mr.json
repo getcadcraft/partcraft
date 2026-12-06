@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "फ्रंट वेळ",
-  "fields.surge.r.half": "अर्ध-मूल्य वेळ"
+  "fields.surge.r.half": "अर्ध-मूल्य वेळ",
+  "fields.error.singular": "सिंगुलर मॅट्रिक्स",
+  "fields.error.unconnected": "एक नोड कोणत्याही ज्ञात तापमानाशी जोडलेला नाही"
 }

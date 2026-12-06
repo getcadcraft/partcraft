@@ -1,5 +1,7 @@
 {
   "@locale": "gn",
+  "@name": "Avañeʼẽ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Abrir casos de solver",
   "tab": "Casos de solver",
   "cmd.export": "Abrir casos de solver: exportar el caso",
@@ -228,5 +230,24 @@
   "p.no_conductivity": "Un estudio de calor necesita la conductividad térmica. Escribila en Material.",
   "p.no_thermal": "Un estudio de calor necesita al menos una cara con temperatura o convección.",
   "p.no_motion": "Nada se mueve: indicá una velocidad inicial, caras empujadas o gravedad.",
-  "p.many_cycles": "Unos {n} pasos de tiempo: una corrida larga. Acortá el tiempo de ejecución o usá un tamaño de elemento mayor."
+  "p.many_cycles": "Unos {n} pasos de tiempo: una corrida larga. Acortá el tiempo de ejecución o usá un tamaño de elemento mayor.",
+  "osvtk.text_expected": "VTK: oñeikotevẽ texto",
+  "osvtk.not_vtk": "Ko ndaha'éi archivo VTK heredado (la primera línea ndaha'éi \"# vtk DataFile Version\").",
+  "osvtk.binary": "Ko archivo VTK ha'e binario. Pedí al convertidor el formato ASCII (la README del caso omombe'u la opción).",
+  "osvtk.third_line": "VTK: la tercera línea oñeikotevẽ ser ASCII.",
+  "osvtk.whole_number": "VTK: oñeikotevẽ número entero para {what}, ojuhu \"{found}\"",
+  "osvtk.numbers_end": "VTK: {what} oñemboty mbeguekuéra térã oguereko \"{found}\" (número {i} de {count})",
+  "osvtk.cells_short": "VTK: la lista de celdas es más corta que lo que indica su encabezado",
+  "osvtk.cells_long": "VTK: la lista de celdas es más larga que sus celdas",
+  "osvtk.connectivity": "VTK: oñeikotevẽ CONNECTIVITY upe rire OFFSETS",
+  "osvtk.dataset": "VTK: solo se leen archivos UNSTRUCTURED_GRID y POLYDATA (este es {dataset}).",
+  "osvtk.point_data": "VTK: POINT_DATA dice {says} pero el archivo tiene {has} puntos",
+  "osvtk.cell_data": "VTK: CELL_DATA dice {says} pero el archivo tiene {has} celdas",
+  "osvtk.comps": "VTK: SCALARS {name} tiene una cantidad de componentes incorrecta",
+  "osvtk.keyword": "VTK: la palabra clave \"{keyword}\" no es una que este lector conoce",
+  "osvtk.no_dataset": "VTK: no hay línea DATASET",
+  "osvtk.cell_types": "VTK: {cells} celdas pero {types} tipos de celda",
+  "osvtk.cell_point": "VTK: una celda nombra el punto {point} pero el archivo tiene {points} puntos",
+  "osvtk.no_forces": "No ojejuhu fila de fuerza ko archivo-pe.",
+  "osaster.node_mismatch": "El resultado tiene el nodo {top} pero la malla aquí tiene {n} nodos. Hacé la malla con el tamaño de elemento con que se escribió el caso, y después importá de nuevo."
 }

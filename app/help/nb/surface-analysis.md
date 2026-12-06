@@ -2,7 +2,7 @@
 title: Sebrastriper og krumning
 summary: Sjekk hvor jevnt flatene på en hvilken som helst del går over i hverandre, med sebrastriper som følger visningen eller et fargekart over middelkrumning, fra Visninger-menyen.
 keywords: sebra, sebrastriper, refleksjonslinjer, krumning, krumningskart, middelkrumning, overflatekvalitet, kontinuitet, tangent, g1, g2, glatt, knekk, markeringslinjer
-from: 78fed4c3
+from: d1992f60
 ---
 
 To raske blikk på hvor glatte flatene til en del er, på en hvilken som helst del i Design-arbeidsområdet (Form-arbeidsområdet har sitt eget, for formen du redigerer: se [Frie former med Form](topic:form-surfaces)).

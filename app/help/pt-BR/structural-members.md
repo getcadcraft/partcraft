@@ -2,7 +2,7 @@
 title: Estruturas com perfis de aço
 summary: Coloque perfis de aço ao longo das linhas de um ou mais esboços para fazer uma estrutura soldada: cantos em meia-esquadria, de topo ou recortados, barras cortadas para se encaixar onde se encontram, tampas de extremidade, cantoneiras e uma lista de corte com comprimentos e ângulos de extremidade.
 keywords: elemento estrutural, estrutura, estrutura de aço, quadro, tubo, tubo quadrado, hss, rhs, shs, tubo, chs, perfil I largo, viga I, ipe, hea, heb, perfil U, upn, cantoneira, meia-esquadria, topo, recorte, tampa de extremidade, cantoneira de reforço, gusset, lista de corte
-from: 81d105e4
+from: b1f1ba18
 ---
 
 Um **Perfil estrutural** coloca um perfil de aço ao longo de cada linha dos esboços que você escolher. Desenhe a estrutura como linhas (cada linha é um elemento), depois escolha o perfil: os elementos são construídos, seus cantos aparados e estendidos, e uma lista de corte diz qual o comprimento de cada peça e em que ângulo cortá-la.

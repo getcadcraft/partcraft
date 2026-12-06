@@ -2,7 +2,7 @@
 title: Kombino, zhvendos dhe shkallëzo trupat; modele përgjatë shtegut
 summary: Bëj trupa të veçantë, pastaj bashkoji, prit ose ndërpre ata më vonë, zhvendosi, rrotullo, përafro ose kopjoi, shkallëzoji njëtrajtësisht ose sipas X, Y dhe Z, dhe kopjo veçori ose trupa përgjatë një kurbe.
 keywords: trup, trupa, shumë-trup, trup i ri, kombino, booleane, bashkim, prerje, ndërprerje, zbritje, bashkim (union), mbaj veglat, zhvendos trupin, kopjo trupin, rrotullo trupin, përafro, përkthe, shkallëzo, shkallë jo uniforme, shtrirje, afine, model shtegu, model përgjatë kurbës, grup i drejtuar nga kurba
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

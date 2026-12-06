@@ -2,7 +2,7 @@
 title: "Palpació: trobar la peça i fixar el desplaçament de treball"
 summary: Toqueu una cara superior, un costat, un forat o un cap amb un palpador i deixeu que el control mogui el desplaçament de treball fins on és realment la peça, o només mesureu. Què pot fer cada control, i què no s'ha provat.
 keywords: palpador, palpació, palpador de contacte, palpar, desplaçament de treball, g54, g31, g38.2, salt, referència, trobar el centre, forat, cap, cantó, mesura, inspecció, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Palpació}} a Fabricació escriu un cicle de palpació al programa: el palpador toca la peça, i el control mou el desplaçament de treball (G54) per la diferència entre on s'ha trobat la superfície i on diu el model que és. Les operacions posteriors tallen aleshores on és realment la peça.

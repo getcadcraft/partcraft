@@ -2,7 +2,7 @@
 title: Jikeleza ingxenye ejikelezayo
 summary: Dweba uhhafu wephrofayili eduze komugqa wesisekelo, uyijikeleze ibe yingxenye egudlile, khetha i-axis nengeengeli, bese usebenzisa ukusikwa okujikelezayo ngemijikelezo.
 keywords: jikeleza, impahla ejikelezayo, ukusikwa okujikelezayo, ukujikeleza, ingxenye ejikelezayo, lathe, shaft, axis, umugqa wesisekelo, umjikelezo, iengeli, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Jikeleza}} ijikelezisa iphrofayili ngokuzungeza i-axis, njengengxenye eyenziwe ku-lathe: amashafu, amapulley, amafulenji, izibambo. Ukusikwa okujikelezayo (ku-menyu ye-{{ui:Okwengeziwe}} yeqembu le-Features) kujikelezisa iphrofayili ukuze kususwe impahla, kwenze imigqa nezikhala.

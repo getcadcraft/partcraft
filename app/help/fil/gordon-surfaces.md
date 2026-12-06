@@ -2,7 +2,7 @@
 title: Mga surface sa pamamagitan ng network ng kurba (Gordon surface)
 summary: Gumawa ng iisang makinis na surface sa pamamagitan ng grid ng profile at guide curve na iginuhit sa sketch o kinuha mula sa mga gilid ng modelo, isara ito bilang solid kapag sarado ang mga profile, at kung ano ang eksakto, kung ano ang fitted, at ang mga mensahe kapag hindi kasya ang network.
 keywords: tangent, g1, tangency, tangent continuity, mirror plane, gordon surface, curve network, boundary surface, net surface, network surface, profiles, guides, guide curves, loft na may guides, guide rails, skin, transfinite, coons, b-spline surface, freeform surface
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

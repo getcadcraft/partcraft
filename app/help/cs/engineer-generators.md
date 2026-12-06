@@ -2,7 +2,7 @@
 title: Díly z fyziky: generátory
 summary: Pracovní prostor Engineer a prvek Generované těleso: vyberte generátor, nastavte jeho vstupy (průtok, tlak, teploty, materiál, tiskárnu) a získejte díl dimenzovaný podle učebnicových vzorců, s jeho datovým listem, kontrolami výroby a soubory pro analytické nástroje. Stejné vstupy vždy dají stejný díl.
 keywords: engineer, generátor, generované těleso, fyzika, pravidla, výměník tepla, rozdělovač, tryska, mřížka, giroid, datový list, vstupy, deterministický, stejné vstupy stejný díl, kontroly výroby, 3D tisk, práškové lože
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generátor** je skript, který dimenzuje díl podle vašich požadavků a postaví jej. Generátor výměníku tepla vezme teplo k přenesení, dva průtoky a jejich teploty, tlak a materiál; spočítá, jak velké musí být jádro a jak tlustá jeho stěna, postaví jej a řekne vám čísla, která použil, a odkud každé pochází. Změníte vstup a díl jej následuje.

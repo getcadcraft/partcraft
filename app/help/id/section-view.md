@@ -2,7 +2,7 @@
 title: Melihat ke dalam dengan tampilan potongan
 summary: Potong part atau rakitan dengan sebuah bidang untuk melihat ke dalamnya, dengan muka potongan terisi. Pindahkan bidang dengan penggeser, potong pada muka datar yang Anda klik, dan balikkan sisi mana yang dibuang.
 keywords: potongan, tampilan potongan, potong, potongan terbuka, penampang melintang, clipping, dalam, iris, bidang, tutup, arsir, potongan rakitan
-from: a7555f7c
+from: e290c528
 ---
 
 **Tampilan potongan** memotong model dengan sebuah bidang agar Anda bisa melihat ke dalamnya: lubang, kantong, ketebalan dinding, dan bagaimana part dalam rakitan saling bertumpu. Ia bekerja di setiap ruang kerja dan dalam rakitan. Bukalah dari menu {{ui:Tampilan}} pada grup **Tampilan**, pilih {{ui:Tampilan potongan}}, atau tekan {{key:X}}. Sebuah kartu terbuka di kiri bawah tampilan.

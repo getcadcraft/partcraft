@@ -2,7 +2,7 @@
 title: Kontroleer hierdie raamwerk
 summary: Neem die staal-lede van 'n sweissamestelling ('n skid, 'n staander, 'n raamwerk van buise en profiele), plaas die toerusting op sy voete en die steune op die vloer, en sien hoeveel van elke lid en elke sweis gebruik word onder AISC 360-16 of EN 1993. 'n Hulpmiddel totdat 'n ingenieur dit hersien het.
 keywords: raamwerk, sweissamestelling, skid, pompskid, strukturele lid, sweis, sweise, kontroleer, AISC 360, EN 1993, benutting, gebruik, steun, toerusting, las, holle profiel, HSS, RHS, CHS, ingenieur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kontroleer hierdie raamwerk}} neem die reguit staal-lede van 'n sweissamestelling, bou 'n raamwerk daaruit, los dit op onder die gewig van die staal en van die toerusting wat jy daarop plaas, en toets elke lid en elke sweis waar lede ontmoet. Een lopie, een tabel.

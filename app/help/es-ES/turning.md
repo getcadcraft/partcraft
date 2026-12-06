@@ -2,7 +2,7 @@
 title: Torneado en torno
 summary: Refrente, desbaste, acabe, ranure, tronce, roscar y taladre una pieza torneada, a partir del perfil que forma la pieza al girar. Herramientas de torno, avances por vuelta, posprocesadores de torno y lo que no está probado.
 keywords: torneado, torno, tornear, refrentado, desbaste, acabado, ranurado, ranurar, tronzado, tronzar, corte, rosca, roscar, G32, G33, G96, velocidad de corte constante, CSS, radio de punta, plaquita, barra, mandril, diámetro, avance por vuelta, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabricación tiene siete operaciones para torno. Funcionan en cualquier pieza: lo que se corta es el **contorno que forma la pieza al girar** alrededor del centro del material en bruto, de modo que una pieza que no es redonda se tornea hasta la forma redonda que la contiene.

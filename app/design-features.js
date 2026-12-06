@@ -105,7 +105,7 @@ export function designDeps(f, nameFeatures) {
   const add = (x) => { if (x) d.add(x); };
   const each = (v) => { if (Array.isArray(v)) v.forEach((r) => refDeps(r, add, nameFeatures)); else refDeps(v, add, nameFeatures); };
   for (const k of ['planes', 'points', 'path', 'guide', 'sections', 'rails']) each(f[k]);
-  for (const k of ['face', 'edge', 'upto', 'vertex', 'neutral', 'pull', 'binormal']) each(f[k]);
+  for (const k of ['face', 'edge', 'upto', 'vertex', 'neutral', 'pull', 'binormal', 'startFace']) each(f[k]);   // startFace: 0.13 MW.6
   if (f.type === 'plane' || f.type === 'axis' || f.type === 'point') each(f.axis);
   if (f.type === 'revolve' && f.axis && typeof f.axis === 'object') each(f.axis);
   return [...d];
@@ -150,6 +150,22 @@ export function makeReaders(c) {
   };
   const list = (v, fn, max, key) => { if (!Array.isArray(v) || v.length > max) throw new Error(tr(key)); return v.map(fn); };   // key: model.file.list.* = "The … is bad."
   return { edgeRef, faceRef, pointRef, pathItem, list };
+}
+
+/**
+ * 0.13 MW.6: where an extrude, cut or revolve starts (start-offset.js). Written back only when used, so an old part reads back the same.
+ * `revolve` = true: a start from a face is not offered (the profile and its axis stay in one plane).
+ */
+export function readStart(f, g, c, revolve = false) {
+  if (f.start === undefined || f.start === null || f.start === 'sketch') return;
+  const bad = (key) => new Error(tr(key, { name: g.name }));
+  if (!(f.start === 'offset' || (f.start === 'face' && !revolve))) throw bad('model.file.bad.the_start');
+  if (!(typeof f.startOffset === 'number' && Number.isFinite(f.startOffset) && Math.abs(f.startOffset) <= 1e6) && f.startOffset !== undefined) throw bad('model.file.bad.the_start_offset');
+  g.start = f.start;
+  if (f.start === 'offset') g.startOffset = f.startOffset ?? 0;
+  else {
+    try { g.startFace = c.readPlane(f.startFace, c.ids, c.types); } catch (e) { throw new Error(tr('model.file.in.its_start_face', { name: g.name, problem: e.message.replace(/\.$/, '') })); }
+  }
 }
 
 /** Fill `g` (the clean feature) from `f` (untrusted) for the new types and the new fields of old ones. */
@@ -212,6 +228,7 @@ export function readDesign(f, g, c) {
         offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null };
       // only written back when used, so an old part reads back byte-for-byte the same
       for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v) !== JSON.stringify(EXTRUDE_EXTRA[k])) g[k] = v;
+      readStart(f, g, c);
       return true;
     }
     case 'hole': {
@@ -237,6 +254,6 @@ export function readDesign(f, g, c) {
 export function usesDesign(part) {
   return part.features.some((f) => DESIGN_LABELS[f.type] || ['upto', 'next', 'vertex', 'offset'].includes(f.end) || f.two || f.taper || f.regions
     || f.kind === 'csink' || f.kind === 'tapped' || (f.mode && f.type === 'chamfer' && f.mode !== 'equal') || typeof f.r2 === 'number'
-    || (f.type === 'revolve' && f.axis && typeof f.axis === 'object')
+    || (f.type === 'revolve' && f.axis && typeof f.axis === 'object') || f.start === 'offset' || f.start === 'face'
     || (f.plane && f.plane.kind === 'ref') || [f.dir, f.axis].some((d) => d && typeof d === 'object' && d.kind === 'ref'));
 }

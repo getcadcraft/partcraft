@@ -2,7 +2,7 @@
 title: Zebrastriber og krumning
 summary: Kontrollér, hvor glat overgangen er mellem en dels flader, med zebrastriber, der følger visningen, eller et farvekort over middelkrumning, fra menuen Visninger.
 keywords: zebra, zebrastriber, refleksionslinjer, krumning, krumningskort, middelkrumning, fladekvalitet, kontinuitet, tangent, g1, g2, glat, knæk, fremhævningslinjer
-from: 78fed4c3
+from: d1992f60
 ---
 
 To hurtige kig på, hvor glatte en dels flader er, på alle dele i Design-arbejdsområdet (Form-arbejdsområdet har sit eget til den form, du redigerer: se [Frie former med Form](topic:form-surfaces)).

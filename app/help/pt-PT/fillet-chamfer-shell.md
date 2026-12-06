@@ -2,7 +2,7 @@
 title: Arredondar, chanfrar e ocar com Boleado, Chanfre e Casca
 summary: Escolha arestas e acrescente boleados de raio constante ou variável e chanfres de distância igual, de duas distâncias ou de distância e ângulo; ocar uma peça com Casca, escolhendo as faces a abrir; altere que arestas ou faces uma operação usa, e corrija as falhas habituais.
 keywords: boleado, arredondar, mistura, chanfre, chanfrar, casca, ocar, espessura da parede, arestas, faces, escolher arestas, Shift+clique, face aberta, kernel exato, kernel de malha, não implementado
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

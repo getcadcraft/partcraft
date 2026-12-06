@@ -2,7 +2,7 @@
 title: Antasten: Werkstück finden und Werkstücknullpunkt setzen
 summary: Berühren Sie eine Oberseite, eine Seite, eine Bohrung oder einen Zapfen mit einem Taster, und lassen Sie die Steuerung den Werkstücknullpunkt dorthin verschieben, wo das Werkstück tatsächlich liegt, oder messen Sie nur. Was jede Steuerung kann und was nicht nachgewiesen ist.
 keywords: Antasten, Taster, Tastkopf, Werkstücknullpunkt, G54, G31, G38.2, Skip, Bezug, Mitte finden, Bohrung, Zapfen, Kante, Null setzen, messen, Prüfung, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Antasten}} in der Fertigung schreibt einen Tastzyklus in das Programm: Der Taster berührt das Werkstück, und die Steuerung verschiebt den Werkstücknullpunkt (G54) um die Differenz zwischen der gefundenen Position der Fläche und der Position, die das Modell angibt. Spätere Vorgänge schneiden dann dort, wo das Werkstück tatsächlich liegt.

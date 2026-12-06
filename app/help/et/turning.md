@@ -2,7 +2,7 @@
 title: Treimine treipingil
 summary: Otsa, jämedus, viimistlus, soon, eraldamine, keere ja puurimine pööratud detailil, lähtudes kontuurist, mille detail moodustab pöörlemisel. Treitööriistad, söötmised pöörde kohta, treipingi postprotsessorid ja mis pole tõestatud.
 keywords: treimine, treipink, keeramine, otsa lõikamine, jämedus, viimistlus, soon, soonimine, eraldamine, lõikamine, keere, keermestamine, g32, g33, g96, pidev pinnakiirus, css, nina raadius, tera, varras, kinnitus, läbimõõt, söötmine pöörde kohta, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Valmistamises on seitse toimingut treipingile. Need töötavad igal detailil: lõigatakse **kontuur, mille detail moodustab pöörlemisel** toorikuvarda ümber, nii et mitte-ümmargune detail treitakse ümara kujuni, mis seda hoiab.

@@ -2,7 +2,7 @@
 title: Zebra a zakřivení
 summary: Ověřte, jak plynule na sebe navazují plochy libovolného dílu, pomocí pruhů zebra, které sledují pohled, nebo barevné mapy střední křivosti, z nabídky {{ui:Pohledy}}.
 keywords: zebra, pruhy zebra, odrazové čáry, zakřivení, mapa zakřivení, střední zakřivení, kvalita plochy, spojitost, tangenta, g1, g2, hladký, zlom, zvýrazněné čáry
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva rychlé pohledy na to, jak hladké jsou plochy dílu, na libovolném dílu v pracovním prostoru Design (pracovní prostor Form má vlastní nástroj pro tvar, který upravujete: viz [Tvarované plochy pomocí Form](topic:form-surfaces)).

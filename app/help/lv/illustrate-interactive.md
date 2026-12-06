@@ -2,7 +2,7 @@
 title: Interaktīvais 3D fails
 summary: Eksportēt rokasgrāmatu kā vienu HTML failu, kas atveras bezsaistē jebkurā pārlūkprogrammā bez instalēšanas, konta vai izsekošanas: modelis, skati, detaļu saraksts (saistīts abos virzienos), animācija un palielinātājs.
 keywords: ilustrēt, interaktīvs, 3d fails, html, bezsaistē, skatītājs, kopīgot, klients, ražotnes darbnīca
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksportēt}}, pēc tam {{ui:Kā}} {{ui:Interaktīvs 3D fails (HTML, atveras bezsaistē)}}, saglabā vienu failu `.html`. Nosūtiet to pa e-pastu, ievietojiet USB zibatmiņā vai koplietotā mapē: tas atveras jebkurā pārlūkprogrammā ar WebGL 2 datorā, planšetdatorā vai tālrunī.

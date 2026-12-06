@@ -2,7 +2,7 @@
 title: STL, OBJ ya da 3MF'yi katı gövde olarak açın
 summary: Bir tarayıcıdan, bir 3B yazdırma sitesinden ya da başka bir programdan gelen bir örgüyü, kesip ekleyebileceğiniz ve üzerine eskiz çizebileceğiniz bir katıya çevirin; yolda PartCraft neyi onarır ve neyi onaramaz.
 keywords: stl, obj, 3mf, örgü, örgüden katıya, örgüyü dönüştür, tarama, su geçirmez, onarım, delikler, boşluklar, birimler, yukarı ekseni, içe aktarılmış gövde, düz yüzler
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft STL, OBJ ve 3MF örgülerini **katı gövdeler** olarak açar. Gövde herhangi bir katı gibi çalışır: kesin, ekleyin, delin, örüntüleyin, bir montajda ya da işleme için kullanın ve düz yüzlerine eskiz çizin. Kendi geçmişi yoktur: örgü yalnızca üçgenlerdir, bu yüzden boyutları değiştirilemez, yalnızca eklenebilir ya da kesilebilir.

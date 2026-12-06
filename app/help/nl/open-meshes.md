@@ -2,7 +2,7 @@
 title: Een STL, OBJ of 3MF openen als volumelichaam
 summary: Maak van een mesh van een scanner, een 3D-printsite of een ander programma een volume dat u kunt snijden, waaraan u kunt toevoegen en waarop u kunt schetsen; wat PartCraft onderweg repareert en wat niet kan.
 keywords: stl, obj, 3mf, mesh, mesh naar volume, mesh omzetten, scan, waterdicht, repareren, gaten, openingen, eenheden, omhoog-as, geïmporteerd lichaam, platte vlakken
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft opent STL-, OBJ- en 3MF-meshes als **volumelichamen**. Het lichaam werkt als elk ander volume: snijden, toevoegen, boren, patroon maken, gebruiken in een samenstelling of voor bewerking, en op de platte vlakken schetsen. Het heeft geen eigen geschiedenis: een mesh is alleen driehoeken, dus de maten kunnen niet worden gewijzigd, alleen worden toegevoegd of eruit gesneden.

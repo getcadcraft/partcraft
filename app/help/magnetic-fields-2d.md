@@ -10,9 +10,9 @@ PartCraft's analysis library can work out the magnetic field of coils and iron i
 
 It uses the Script workspace and the [analysis library](topic:craftscript-library). You do not need to know the CraftScript language to follow it; the example says what each line does.
 
-## What is modelled
+## What is modeled
 
-A C-shaped iron core, 100 × 80 mm outside and 20 mm thick, with a 2 mm air gap in its right leg. A coil of 100 turns carrying 10 A (1000 ampere-turns) is wound round its left leg. Everything is long in the direction out of the screen, so the answers are **per metre of depth**: multiply by the real depth for a real magnet.
+A C-shaped iron core, 100 × 80 mm outside and 20 mm thick, with a 2 mm air gap in its right leg. A coil of 100 turns carrying 10 A (1000 ampere-turns) is wound round its left leg. Everything is long in the direction out of the screen, so the answers are **per meter of depth**: multiply by the real depth for a real magnet.
 
 The library's `magnetostatic2d` solves for the magnetic vector potential on a grid of 1 mm squares in a box of air round the magnet, then works out the flux density **B** (in tesla) from it.
 
@@ -36,8 +36,8 @@ The plot below the canvas is the vertical flux density B_y along the core's midd
 ## Read the results
 
 - **The field in the gap** is 0.543 T. A hand calculation treats the core as one magnetic circuit, B = μ0 N I / (g + l / μr), where g is the gap, l the length of the path through the iron and μr the iron's relative permeability; it gives 0.552 T. The field is a little lower than the hand calculation because the flux bulges out round the gap (fringing) and some flux takes a short cut across the window (leakage). With a smaller gap or a finer grid the two come closer.
-- **The inductance** of the 100-turn coil is 0.154 H per metre of depth, from the energy stored in the field. The circuit formula gives less (0.110 H/m) because it counts only the flux through the gap, not the flux that leaks past it.
-- **The pull** that closes the gap is B² w / (2 μ0) for a gap face w wide: about 2300 N per metre, or 117 N for a magnet 50 mm deep.
+- **The inductance** of the 100-turn coil is 0.154 H per meter of depth, from the energy stored in the field. The circuit formula gives less (0.110 H/m) because it counts only the flux through the gap, not the flux that leaks past it.
+- **The pull** that closes the gap is B² w / (2 μ0) for a gap face w wide: about 2300 N per meter, or 117 N for a magnet 50 mm deep.
 - **The peak** of 1.97 T sits in the inner corners of the window, where the flux turns sharply. The model treats the iron as linear; real electrical steel saturates at about 1.5 to 2 T, so treat values above that as a warning, not an answer.
 
 :::note
@@ -61,17 +61,17 @@ The example builds everything from three lists, one value per grid square, which
 
 - **Where the iron is:** `iron` is true for the squares inside the core. The example builds it from rectangles: `frame & ~window & ~gap` means "in the frame, not in the window, not in the gap".
 - **The permeability:** `1 + (mur - 1) * iron` is 1 in air and `mur` in the iron. Give several materials their own values the same way.
-- **The current:** `J` is the current density in amperes per square metre, positive out of the screen, negative into it. A coil has two sides with opposite signs; the example works out `J0` so that one side carries N I.
+- **The current:** `J` is the current density in amperes per square meter, positive out of the screen, negative into it. A coil has two sides with opposite signs; the example works out `J0` so that one side carries N I.
 
-Then `r = magnetostatic2d(m, permeability, J)` solves it. `r.B` is the flux density in each square (two columns, x and y), `r.Bmag` its size, `r.energy` the stored energy per metre. `plot(x, y)` draws a line.
+Then `r = magnetostatic2d(m, permeability, J)` solves it. `r.B` is the flux density in each square (two columns, x and y), `r.Bmag` its size, `r.energy` the stored energy per meter. `plot(x, y)` draws a line.
 
-The library works in metres, and the view in millimetres, so a field shown as it is would be drawn a thousand times too small. The example shows it on a copy of the grid in millimetres (`mm = quadGrid(…)`, then `show(field(mm, …))`): copy those two lines.
+The library works in meters, and the view in millimeters, so a field shown as it is would be drawn a thousand times too small. The example shows it on a copy of the grid in millimeters (`mm = quadGrid(…)`, then `show(field(mm, …))`): copy those two lines.
 
 By default the edge of the box holds the field in: no flux leaves it. Make the box at least two or three times the size of the magnet so that this does not squeeze the field. For a symmetric magnet you can model half of it: the header of `magnetostatic2d` says which edge condition to use on a line of symmetry.
 
 ## Permanent magnets
 
-The second example, **Examples** › **Permanent magnet in an iron core: working point, leakage, pull**, is the same core with the coil taken away and a 10 mm slice of the left leg replaced by a magnet, magnetised upward. Run it with {{key:F5}}. It prints:
+The second example, **Examples** › **Permanent magnet in an iron core: working point, leakage, pull**, is the same core with the coil taken away and a 10 mm slice of the left leg replaced by a magnet, magnetized upward. Run it with {{key:F5}}. It prints:
 
 ```
 the magnet works at B = 1.036 T, H = -124 kA/m (on its recoil line B = Br + μ0 μr H)
@@ -89,7 +89,7 @@ pull across the gap about 3656 N per metre of depth (182.8 N for 50 mm deep)
   r = magnetostatic2d(m, 1 + (mur - 1) * iron + 0.05 * mag, 0, struct(), struct('Br', Brem));
   ```
 
-  For a magnet magnetised at an angle, put `Br·cos(angle)` and `Br·sin(angle)` in the two columns; for a ring magnetised outward, work out each square's direction from its position. `r.H` gives the field strength H in each square.
+  For a magnet magnetized at an angle, put `Br·cos(angle)` and `Br·sin(angle)` in the two columns; for a ring magnetized outward, work out each square's direction from its position. `r.H` gives the field strength H in each square.
 
 The model keeps a magnet on its straight recoil line however hard it is driven. A real magnet driven past its knee (by a large gap, a strong coil or heat) loses part of its strength for good; check the working point against the maker's curve for the grade and temperature.
 
@@ -98,7 +98,7 @@ The library's tests check magnets against two hand results: a round magnet in op
 ## What it does not do yet
 
 - **Saturation.** The iron is linear: double the current, double the field, without limit.
-- **Demagnetisation.** Magnets stay on their straight recoil line (see above).
+- **Demagnetization.** Magnets stay on their straight recoil line (see above).
 - **Eddy currents** and **losses** (iron loss, copper loss).
 - **Moving parts and torque.** No rotor turning in a stator, no torque against angle.
 - **Round shapes.** The grid is made of equal squares, so curved outlines come out stepped.

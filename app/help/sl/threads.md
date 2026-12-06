@@ -2,7 +2,7 @@
 title: Navoji na gredeh in izvrtinah, narisani ali modelirani
 summary: Na katerokoli okroglo ploskev, gred ali izvrtino dajte metrični ISO ali trapezni navoj. Obdržite ga kozmetičnega za risbe ali modelirajte pravi vijačni navoj za 3D-tiskanje, z zračnostjo, da se natisnjeni deli prilegajo.
 keywords: navoj, navoji, modeliran navoj, vijačnica, spirala, vijak, matica, gred, izvrtina, zunanji navoj, notranji navoj, kozmetični navoj, metrični navoj, trapezni, acme, vodilni vijak, Tr16x4, M10, 3D-tiskanje, tiskanje, zračnost, ujem, levi navoj, izvrtina z navojem
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Navoj}} postavi navoj na okrogle ploskve: zunanjo stran gredi (zunanji navoj) ali notranjo stran izvrtine (notranji navoj). PartCraft to ugotovi iz ploskve.

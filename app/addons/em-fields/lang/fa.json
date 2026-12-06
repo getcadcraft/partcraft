@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "زمان جبهه",
-  "fields.surge.r.half": "زمان رسیدن به نیم مقدار"
+  "fields.surge.r.half": "زمان رسیدن به نیم مقدار",
+  "fields.error.singular": "ماتریس تکین",
+  "fields.error.unconnected": "یک گره به هیچ دمای شناخته‌شده‌ای متصل نیست"
 }

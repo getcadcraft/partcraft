@@ -2,7 +2,7 @@
 title: Köşe yuvarlat, Pah kır ve Kabuk ile yuvarlatma, pah kırma ve içini boşaltma
 summary: Düz kenarları seçin ve sabit ya da değişken yarıçaplı köşe yuvarlatmalar ile eşit, iki mesafeli ya da mesafe-açılı pahlar ekleyin; Kabuk ile açılacak yüzeyleri seçerek parçayı içi boş yapın; bir özelliğin kullandığı kenarları ya da yüzeyleri değiştirin ve olağan hataları düzeltin.
 keywords: köşe yuvarlatma, yuvarlatma, harmanlama, pah, pah kırma, kabuk, içi boş, duvar kalınlığı, kenarlar, yüzeyler, kenar seç, shift tıklama, açık yüzey, kesin çekirdek, örgü çekirdeği, henüz yapılmadı
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

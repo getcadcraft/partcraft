@@ -2,7 +2,7 @@
 title: Faixas zebra e curvatura
 summary: Verifique a suavidade com que as faces de qualquer peça se unem, com faixas zebra que seguem a vista ou um mapa de cores da curvatura média, a partir do menu Vistas.
 keywords: zebra, faixas zebra, linhas de reflexão, curvatura, mapa de curvatura, curvatura média, qualidade de superfície, continuidade, tangente, g1, g2, suave, vinco, linhas de realce
-from: 78fed4c3
+from: d1992f60
 ---
 
 Duas vistas rápidas sobre a suavidade das faces de uma peça, em qualquer peça no espaço de trabalho Desenho (o espaço Form tem o seu próprio, para a forma que está a editar: ver [Formas livres com Form](topic:form-surfaces)).

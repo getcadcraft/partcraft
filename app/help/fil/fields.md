@@ -2,7 +2,7 @@
 title: Mga field: mga hugis bilang distansya
 summary: Ano ang field (hugis na nakaimbak bilang distansya sa surface nito), paano ito bubuuin mula sa primitive, boolean, lattice at minimal surface sa script, paano ito nagiging katawan, at bakit palaging pareho ang bytes ng parehong script.
 keywords: field, signed distance, sdf, voxel, gyroid, tpms, lattice, boolean, offset, shell, blend, dual contouring, deterministiko, watertight, manifold, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 Inilalarawan ng **field** ang isang hugis sa pamamagitan ng distansya mula sa anumang punto papunta sa surface nito: negatibo sa loob, zero sa surface, positibo sa labas. Ang sphere na may radius 5 ay ang "distansya sa sentro na binawasan ng 5". Ang pagsasama ng mga hugis ay aritmetika sa mga distansya: ang union ay ang mas maliit sa dalawa, ang intersection ang mas malaki, at ang pagbawas ng isang hugis sa isa pa ay ang mas malaki sa una at minus ang ikalawa. Ang pagpapalaki ng hugis ng 1 mm ay nagbabawas ng 1 sa distansya; ang guwang na pader ay ang distansya, na tinupi pabalik.

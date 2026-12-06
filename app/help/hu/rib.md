@@ -2,7 +2,7 @@
 title: Bordák és sarokbordák
 summary: Merevítsen egy alkatrészt egy egy vonalként rajzolt bordával: a vonaltól a falakig tölt ki, a vázlatsík meghatározott vastagságában, a választott oldalon.
 keywords: borda, sarokborda, bordázat, merevítés, támasz, konzol, tartó, sarki támasz, vékony fal, megerősítés
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

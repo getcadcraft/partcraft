@@ -1013,7 +1013,7 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
     for (const st of g.strokes) extra.push({ width: st.width, dash: st.dash || null, segs: st.segs });
     fills.push(...g.fills);
     texts.push(...g.texts);
-    notes.push({ id: n.id, box: g.box, anchor, ...(held.lost ? { lost: true } : {}) });
+    notes.push({ id: n.id, kind: n.kind, box: g.box, anchor, place: [anchor[0] + n.off[0], anchor[1] + n.off[1]], ...(held.lost ? { lost: true } : {}) });
   }
   // ORS4.13 / ORS4.14: notes, leaders, tables, hatch, pictures, free lines, revision tags, balloons and the assembly's parts list
   const added = composeItems(drawing, { maps, sheetId: sheetDef.id, sheetOfRef: (s) => (sheets.some((q) => q.id === s) ? s : 's1'), sheetOfView: (v) => viewSheet(drawing, v), model, paper: [W, H], asm: asm ? { ...asm, nextRev: nextRevision(revs) } : null, partsFloor: margin + tbH });
@@ -1174,7 +1174,7 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
   }
   return {
     w: W, h: H, paper: sheetKey, name, scale, titleCells: cells, revisions: revs.length, isoScale: place.iso ? place.iso.s : null, strokes: [...Object.values(strokes), ...extra], fills, texts,
-    views: viewsOut, place, maps, viewBoxes, notes, dims, marks, items: added.items, images: added.images, partsTable: added.parts, omitted, exact: !!data.exact, holeTable, holeDims,
+    views: viewsOut, place, maps, viewBoxes, notes, dims, marks, items: added.items, guides: added.guides, images: added.images, partsTable: added.parts, omitted, exact: !!data.exact, holeTable, holeDims,
     sheetId: sheetDef.id, sheetNumber: sheetNo, sheetCount: sheets.length, portrait: !!sheetDef.portrait, projection: first ? 'first' : 'third',
   };
 }

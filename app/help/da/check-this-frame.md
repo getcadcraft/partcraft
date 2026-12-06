@@ -2,7 +2,7 @@
 title: Kontrollér denne ramme
 summary: Tag stålprofilerne i en svejset konstruktion (et skid, et stativ, en ramme af rør og profiler), sæt udstyret på fødderne og understøtningerne på gulvet, og se, hvor meget af hvert profil og hver svejsning der udnyttes efter AISC 360-16 eller EN 1993. Et hjælpemiddel, indtil en ingeniør har gennemgået det.
 keywords: ramme, svejset konstruktion, skid, pumpeskid, stålprofil, svejsning, svejsninger, kontrol, AISC 360, EN 1993, udnyttelse, udnyttelse, understøtning, udstyr, last, hulprofil, HSS, RHS, CHS, ingeniør
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kontrollér denne ramme}} tager de lige stålprofiler i en svejset konstruktion, bygger en ramme af dem, løser den under vægten af stålet og det udstyr, du sætter på den, og tester hvert profil og hver svejsning, hvor profiler mødes. Én kørsel, én tabel.

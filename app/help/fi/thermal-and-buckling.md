@@ -2,7 +2,7 @@
 title: Lämpö, lämpöjännitys ja nurjahdus
 summary: Selvitä osan lämpötilat kiinteistä lämpötiloista, lämpövuosta, lämpötehosta, konvektiosta ja säteilystä, vakaana tai ajan myötä. Kuormita jännityslaskenta lämpötilan nousulla ja selvitä kuorma, jossa hoikka osa nurjahtaa, sekä mitä kukin menetelmä voi ja ei voi kertoa.
 keywords: lämpö, lämmönsiirto, lämpötila, johtuminen, konvektio, lämmönsiirtokerroin, säteily, emissiivisyys, lämpövuo, lämpöteho, lämmöntuotto, lämpönielu, transientti, aika, jäähtyminen, lämpeneminen, Crank-Nicolson, implisiittinen Euler, lämpötase, lämpöjännitys, lämpöjännitys ajan myötä, transienttinen lämpöjännitys, sammutus, lämpöisku, jännityshistoria, pahin aika, lämpölaajeneminen, laajenemiskerroin, nurjahdus, Eulerin nurjahdus, kuormakerroin, kriittinen kuorma, pylväs, hoikka, ominaisarvo
-from: 1a1b7545
+from: 52740004
 ---
 
 Nämä tutkimukset ovat Simulointi-työtilassa staattisen jännityksen ja luonnontaajuuksien vieressä (katso [Tarkista jännitys ja taipuma](topic:simulation)). Valitse ne paneelin **Tyyppi**-ruudusta. Ne käyttävät samaa pienten kuutioiden verkkoa ja samaa materiaaliluetteloa; jokaisella kirjastomateriaalilla on lämmönjohtavuus, ominaislämpö ja lämpölaajenemiskerroin (tyypillisiä käsikirja-arvoja, näkyvät kohdassa **Ominaisuudet**).

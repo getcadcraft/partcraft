@@ -2,7 +2,7 @@
 title: Vula i-STL, i-OBJ noma i-3MF njengomzimba oqinile
 summary: Guqula i-mesh esuka kusikena, kwisayithi lokuphrinta nge-3D noma kolunye uhlelo ibe yi-solid oyingathi, oyingeza kuyo futhi oyisikela kuyo; yini i-PartCraft eyilungisayo, nokuthi yini engayilungisi.
 keywords: stl, obj, 3mf, mesh, mesh to solid, convert mesh, scan, watertight, repair, izimbobo, amagebe, iyunithi, phezulu, umzimba ongeniswe, lungisa, izimbobo, ubuso obucaba
-from: 7b948471
+from: afa280df
 ---
 
 I-PartCraft ivula ama-mesh e-STL, OBJ kanye ne-3MF njengemizimba **eqinile**. Umzimba usebenza njengoba noma yisiphi isolid: uwusike, uwengeze, uwubhoboze, wenze iphethini kuwo, uwusebenzise kuhlanganiso noma kokukhiqiza, futhi wenze isikethi ezindaweni zawo ezicaba. Awunalo umlando wawo: i-mesh iyizinxantathu kuphela, ngakho usayizi wayo awushintshwa, ungengezwa kuwo noma uwusikwe kuwo.

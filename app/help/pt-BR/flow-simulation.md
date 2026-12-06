@@ -2,7 +2,7 @@
 title: Simular o escoamento de fluidos (estudo de Escoamento)
 summary: Escoamento pelos canais dentro de uma peça ou em torno dela, numa caixa: entradas, saídas, ar, água ou seu próprio fluido, depois velocidade e pressão num plano de corte móvel, linhas de corrente, pressão na superfície, queda de pressão, balanço de massa, arrasto e sustentação, com o que o método laminar pode e não pode informar.
 keywords: escoamento, CFD, fluido, dinâmica dos fluidos computacional, simulação de escoamento, ar, água, viscosidade, densidade, número de Reynolds, laminar, turbulento, queda de pressão, perda de carga, entrada, saída, tampa, velocidade, vazão, vazão volumétrica, litros por minuto, pressão estática, linhas de corrente, plano de corte, plano de seção, arrasto, sustentação, coeficiente de arrasto, coeficiente de sustentação, área frontal, escoamento externo, escoamento interno, tubo, canal, coletor, bocal, Lattice Boltzmann, resíduo, convergência
-from: 7dc75f29
+from: 572ae248
 ---
 
 Um estudo de **Escoamento** calcula como um fluido se move pelos canais dentro da sua peça (**interno**) ou em torno dela (**externo**). Por padrão ele é **laminar, incompressível, isotérmico e newtoniano**: escoamento suave de um fluido cuja densidade e viscosidade permanecem fixas, sem calor, sem turbulência e sem gravidade. Há também um modelo turbulento **experimental**, apenas para padrões qualitativos (veja abaixo). Ele trabalha sobre as faces nomeadas que o kernel de malha atribui à peça (veja [O kernel de malha](topic:solid-kernels)).

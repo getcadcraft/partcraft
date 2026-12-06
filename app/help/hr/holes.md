@@ -2,7 +2,7 @@
 title: Bušenje rupa i upuštanja na točkama skice
 summary: Stavite točke u skicu na plohi, izradite jednostavne, upuštene, upuštene za glavu ili narezane (ISO metričke) rupe na svakoj točki, postavite promjer i dubinu, te popravite rupe koje se buše na krivu stranu.
 keywords: rupa, čarobnjak za rupe, bušenje, modelirani navoj, 3D ispis, upuštanje, cbore, upuštanje za glavu, csink, narezana rupa, navoj, promjer svrdla, metrički navoj, M6, kroz sve, slijepa rupa, rupa za vijak, točke, središta rupa
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Provrt}} buši jednu rupu na svakoj slobodnoj točki skice. Slobodna točka je ona nacrtana alatom Točka, a ne kraj linije ili središte kružnice.

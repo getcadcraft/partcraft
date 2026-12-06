@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Фронтын хугацаа",
-  "fields.surge.r.half": "Хагас утганд хүрэх хугацаа"
+  "fields.surge.r.half": "Хагас утганд хүрэх хугацаа",
+  "fields.error.singular": "сингуляр матриц",
+  "fields.error.unconnected": "зангилаа нь мэдэгдсэн ямар ч температуртай холбогдоогүй байна"
 }

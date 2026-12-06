@@ -2,7 +2,7 @@
 title: 与其他零件建模软件互换零件
 summary: 以宏的形式将零件发送给其他零件建模软件，由其以实时特征树重建该零件。PartCraft 尚未实现具名 STEP，也尚未实现打开其他软件导出的特征列表。
 keywords: 宏, 尚未实现, swb, vba, 特征树, 往返, 导出宏, cadcraft-sw.json, 具名 step, ap214, 全局变量, 方程, 原生零件
-from: a27e146c
+from: f2f5ac6d
 ---
 
 PartCraft 自身可以打开 `.sldprt` 和 `.sldasm` 文件：形状以三角形形式导入，没有特征历史（[打开 .sldprt 与 .sldasm 文件](topic:open-solidworks-files)）。若要转移特征历史，PartCraft 使用宏，而不使用任何他人无法读取的文件格式：

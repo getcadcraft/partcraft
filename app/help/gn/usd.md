@@ -2,7 +2,7 @@
 title: Exportar pieza walo ensamblaje USD-pe
 summary: Oñeguardá pieza, térã ensamblaje tuichave, cada pieza peteĩ jey ha cada copia oĩ hague umi lugar, paquete USD-pe.
 keywords: usd, usdz, openusd, exportar, ensamblaje, paquete, render, escena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Eiporu {{ui:Exportar}} › {{ui:Paquete USD (.usdz)}}.

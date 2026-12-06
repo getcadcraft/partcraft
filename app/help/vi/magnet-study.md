@@ -2,7 +2,7 @@
 title: Nghiên cứu nam châm của một phác thảo
 summary: Biến các hình kín của phác thảo thành mô hình từ phẳng (sắt, nam châm, cuộn dây), xem từ trường, và đọc lực và mô-men xoắn trên một vật thể.
 keywords: nam châm, từ, từ tĩnh, từ trường, mật độ từ thông, lực, mô-men xoắn, cuộn dây, gông, sắt, đường cong B-H, nam châm vĩnh cửu, cơ cấu chấp hành, động cơ, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Dùng {{ui:Thêm}} trong thanh công cụ Đặc trưng › {{ui:Nghiên cứu nam châm của các phác thảo…}} trên một chi tiết có phác thảo. Mỗi hình kín trong các phác thảo bạn đánh dấu là một vùng của mô hình phẳng; nghiên cứu tính từ trường B, lực và mô-men xoắn trên vật thể bạn chọn.

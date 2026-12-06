@@ -2,7 +2,7 @@
 title: Dataudtræk: datablad, felter og meshes
 summary: Gem et genereret legemes datablad som JSON eller PDF, dets felt som et VTK-billede (.vti) eller et OpenVDB-niveausæt (.vdb) og dets overflade som et VTK-mesh (.vtu) til ParaView og andre analyseværktøjer, og mesh'et som en 3MF med generatorens data. Den samme del skriver altid de samme filer.
 keywords: eksport, datablad, json, pdf, vti, vtu, vtk, paraview, 3mf, felt, fortegnet afstand, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 I {{ui:Ingeniør}}-arbejdsområdet, eller i egenskaberne for et genereret legeme, åbn **Dataudtræk**:

@@ -2,7 +2,7 @@
 title: Tournage sur tour
 summary: Dresser, ébaucher, finir, gorger, tronçonner, fileter et percer une pièce tournée, à partir du profil que la pièce forme en tournant. Outils de tour, avances par tour, posts de tour, et ce qui n'a pas été validé.
 keywords: tournage, tour, tourner, dressage, ébauche, finition, gorge, gorgeage, tronçonnage, tronçonner, filetage, g32, g33, g96, vitesse de coupe constante, css, rayon de bec, plaquette, barre, mandrin, diamètre, avance par tour, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 La Fabrication propose sept opérations pour un tour. Elles fonctionnent sur toute pièce : ce qui est usiné est le **profil que la pièce forme en tournant** autour du centre du brut ; une pièce qui n'est pas ronde est donc tournée jusqu'à la forme ronde qui la contient.

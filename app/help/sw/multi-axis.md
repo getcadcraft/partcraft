@@ -2,7 +2,7 @@
 title: Uchakataji wa shoka 4 na 5
 summary: Mwambie PartCraft mashine ina shoka gani za mzunguko, inamisha zana kwa operesheni yoyote ya kawaida, malizia uso kwa kikata cha ncha ya duara kinachoinama wakati kinakata, au geuza sehemu chini ya zana kwenye shoka ya 4. Kinachoandikwa kwenye G-code, na kisichothibitishwa.
 keywords: shoka 5, shoka tano, shoka 4, shoka ya nne, shoka nyingi, multiaxis, 3+2, iliyowekwa, positional, kuinamisha, zana iliyoinama, mzunguko, meza, kichwa, shoka a, shoka b, shoka c, TCP, RTCP, kituo cha ncha ya zana, G43.4, wakati wa kinyume, G93, kinematiki, pivot, swarf, pembe ya kuongoza, trunnion
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Utengenezaji unaweza kushikilia zana kwa pembe, na unaweza kusogeza shoka za mzunguko wakati wa kukata. Mambo matatu yanayofanya hivyo, kutoka rahisi zaidi kwenda juu.

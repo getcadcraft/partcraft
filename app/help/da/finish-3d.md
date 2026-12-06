@@ -2,7 +2,7 @@
 title: 3D-efterbearbejdning: parallel og kamme
 summary: Efterbearbejd hele modellens buede overflade med en kugleformet, tøndeformet eller plan fræser, i parallelle linjer i enhver vinkel eller i baner med en fast afstand, så kammene mellem dem holder den højde, du beder om. Hvad banerne garanterer, og hvad de ikke gør.
 keywords: 3d-efterbearbejdning, efterbearbejdning, parallel, raster, kamme, konstant kamhøjde, kam, kugleformet fræser, tøndefræser, overflade, tolerance, skridafstand, hældning, efterladt materiale, drop cutter, gennemskæring
-from: 942d2341
+from: 3411b957
 ---
 
 To operationer under Fremstilling skærer i **hele modellens overflade** med værktøjet holdt lodret (tre akser). De kræver ingen valg: de arbejder på hele den del af modellen, der kan ses oppefra. Grovbearbejd delen først (adaptiv eller lomme); en efterbearbejdningsgang over ubearbejdet råemne advarer om, at den ville skære dybt.

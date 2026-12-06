@@ -259,7 +259,7 @@ export function resultCsv(sum) {
   // i18n-ignore: column names of the CSV file the study writes, read by spreadsheets and scripts
   const rows = [['quantity', 'value', 'unit'], ['Bmax', q(sum.bmax), 'T'], ['Bmax at x', q(sum.bmaxAt[0]), 'mm'], ['Bmax at y', q(sum.bmaxAt[1]), 'mm'], ['depth', q(sum.depthMm), 'mm'], ['triangles', q(sum.tris), ''], ['iterations', q(sum.iterations), '']];
   // i18n-ignore: column names of the CSV file the study writes, read by spreadsheets and scripts
-  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N'], [`region ${b.loop} torque about its centre`, q(b.torque), 'N·m']);
+  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N'], [`region ${b.loop} torque about its center`, q(b.torque), 'N·m']);
   return '﻿' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n';
 }
 

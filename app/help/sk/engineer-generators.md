@@ -2,7 +2,7 @@
 title: Súčiastky z fyziky: generátory
 summary: Pracovné prostredie Engineer a prvok Generované teleso: vyberte generátor, nastavte jeho vstupy (prietok, tlak, teploty, materiál, tlačiareň) a získajte súčiastku dimenzovanú podľa učebnicových vzorcov, s jej technickým listom, výrobnými kontrolami a súbormi pre analytické nástroje. Rovnaké vstupy vždy dajú rovnakú súčiastku.
 keywords: engineer, generátor, generované teleso, fyzika, pravidlá, výmenník tepla, rozdeľovač, hrdlo, mriežka, gyroid, technický list, vstupy, deterministický, rovnaké vstupy rovnaká súčiastka, výrobné kontroly, 3D tlač, práškové lôžko
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generátor** je skript, ktorý dimenzuje súčiastku podľa vašich požiadaviek a vytvorí ju. Generátor výmenníka tepla vezme teplo na prenos, dva prietoky a ich teploty, tlak a materiál; vypočíta, aké veľké musí byť jadro a aká hrubá jeho stena, vytvorí ho a povie vám čísla, ktoré použil, a odkiaľ každé pochádza. Zmeňte vstup a súčiastka sa zmení s ním.

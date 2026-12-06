@@ -24,7 +24,7 @@ export async function meshRegen({ part, upTo = null, manifoldUrl }, ctx = { prog
   const m = await manifold(manifoldUrl);
   let last = 0;
   const r = regenerate(part, m, { upTo, progress: (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } } });
-  if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'edgeSegs', 'segEdge']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);
+  if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'triStyle', 'edgeSegs', 'segEdge']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);
   return r;
 }
 

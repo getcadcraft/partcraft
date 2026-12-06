@@ -2,7 +2,7 @@
 title: Animer une notice
 summary: Enregistrez les pièces (position, affichage ou masquage, opacité, couleur) et la caméra à un instant donné, enregistrez les étapes d'une vue éclatée, lisez les vues les unes après les autres, puis lisez-les ici ou enregistrez une vidéo.
 keywords: illustrer, animation, image-clé, chronologie, animation d'éclatement, caméra, vidéo, webm, mp4, lire
-from: df4f91f9
+from: 9680c20c
 ---
 
 Ouvrez la section {{ui:Animation}} :

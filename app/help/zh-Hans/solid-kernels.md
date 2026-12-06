@@ -2,7 +2,7 @@
 title: 网格内核
 summary: 本版本的 PartCraft 使用在浏览器中运行的网格内核构建所有零件。这对圆形表面、体积和文件意味着什么，如何确认它正在工作，以及哪些特征需要等待精确内核。
 keywords: 内核, 网格, 流形, 精确, b-rep, 面片, 曲线, opencascade, occt, 圆角需要精确内核, 未实现, 离线, webassembly
-from: 50bf54a3
+from: 944f1742
 ---
 
 几何内核是将你的历史记录转换为实体的引擎。本版本的 PartCraft 使用的是**网格内核**（manifold-3d）。它在你的电脑上以小型 WebAssembly 程序运行，应用打开后片刻即可就绪。你的零件数据不会被发送到任何地方。

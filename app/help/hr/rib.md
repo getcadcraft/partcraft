@@ -2,7 +2,7 @@
 title: Rebra i ukrepe
 summary: Ukrijepite dio rebrom nacrtanim kao jednom linijom: ono se puni od linije do stijenki, zadane debljine preko ravnine skice, na strani koju odaberete.
 keywords: rebro, ukrepa, stijenka, potporni element, nosač, kutna potpora, tanka stijenka, ojačati
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

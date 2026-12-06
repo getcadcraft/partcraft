@@ -2,7 +2,7 @@
 title: Åpne en STL, OBJ eller 3MF som et volumlegeme
 summary: Gjør et nett fra en skanner, et 3D-utskriftssted eller et annet program om til et volumlegeme du kan kutte, legge til og skissere på; hva PartCraft reparerer underveis, og hva den ikke kan.
 keywords: stl, obj, 3mf, nett, nett til volumlegeme, konverter nett, skanning, vanntett, reparer, hull, mellomrom, enheter, opp-akse, importert legeme, flate flater
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft åpner STL-, OBJ- og 3MF-nett som **volumlegemer**. Legemet fungerer som ethvert annet volumlegeme: kutt i det, legg til i det, bor i det, mønster det, bruk det i en sammenstilling eller til bearbeiding, og skisser på de flate flatene. Det har ingen egen historikk: et nett er bare trekanter, så størrelsene kan ikke endres, bare legges til eller kuttes fra.

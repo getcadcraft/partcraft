@@ -2,7 +2,7 @@
 title: Simulación de flujo de fluido (Estudio Flow)
 summary: Flujo de fluido por los canales dentro de una pieza o alrededor de ella en una caja: entradas, salidas, aire, agua o tu propio fluido; después velocidad y presión en un plano de corte móvil, líneas de corriente, presión en la superficie, caída de presión, balance de masa, arrastre y sustentación, y lo que el método laminar puede y no puede indicarte.
 keywords: flujo, CFD, fluido, dinámica de fluidos computacional, simulación de flujo, aire, agua, viscosidad, densidad, número de Reynolds, laminar, turbulento, caída de presión, pérdida de carga, entrada, salida, tapa, tapón, velocidad, caudal, caudal volumétrico, litros por minuto, presión estática, líneas de corriente, plano de corte, plano de sección, arrastre, sustentación, coeficiente de arrastre, coeficiente de sustentación, área frontal, flujo externo, flujo interno, caño, canal, colector, tobera, Boltzmann de red, residuo, convergencia
-from: 7dc75f29
+from: 572ae248
 ---
 
 Un estudio **Flow** ohechauka mba'éichapa oguata fluido pe canal omoĩva pieza ryepýpe (**interno**) térã pieza hetisépe (**externo**). Por defecto ojapo **laminar, incompresible, isotérmico y Newtoniano**: flujo suave de fluido cuya densidad ha viscosidad oñemopyendýva, ndaipóri calor, turbulencia ni gravedad. Oĩ avei un modelo turbulento **experimental**, solo para patrones cualitativos (ver abajo). Funciona sobre las caras nombradas que el [kernel de malla](topic:solid-kernels) da a la pieza.

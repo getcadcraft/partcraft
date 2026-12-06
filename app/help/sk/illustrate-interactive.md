@@ -2,7 +2,7 @@
 title: Interaktívny 3D súbor
 summary: Exportujte návod ako jeden HTML súbor, ktorý sa otvorí offline v ľubovoľnom prehliadači bez inštalácie, účtu a sledovania: model, pohľady, zoznam súčiastok (prepojený v oboch smeroch), animácia a lupa.
 keywords: ilustrácia, interaktívny, 3D súbor, html, offline, prehliadač, zdieľanie, zákazník, výrobná hala
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, potom {{ui:Ako}} {{ui:Interaktívny súbor 3D (HTML, otvorí sa offline)}} uloží jeden súbor `.html`. Pošlite ho e-mailom, uložte na USB kľúč alebo do zdieľaného priečinka: otvorí sa v ľubovoľnom prehliadači s podporou WebGL 2, na počítači, tablete alebo telefóne.

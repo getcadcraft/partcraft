@@ -3,7 +3,7 @@ title: Kontroller denne rammen
 summary: Ta de rette stålkomponentene i en sveiset konstruksjon (en kjelke, et stativ, en ramme av rør og profiler), sett utstyret på føttene og opplagrene i gulvet, og se hvor mye av hver komponent og hver sveis som er utnyttet etter AISC 360-16 eller EN 1993. Et hjelpemiddel til en ingeniør har gjennomgått det.
 keywords: ramme, sveiset konstruksjon, kjelke, pumpekjelke, konstruksjonsdel, sveis, sveiser, kontroll, AISC 360, EN 1993, utnyttelse, opplager, utstyr, last, hult profil, HSS, RHS, CHS, ingeniør
 
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} tar de rette stålkomponentene i en sveiset konstruksjon, bygger en ramme av dem, løser den under vekten av stålet og av utstyret du setter på den, og tester hver komponent og hver sveis der komponentene møtes. Én kjøring, én tabell.

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Waktu depan",
-  "fields.surge.r.half": "Waktu ke nilai setengah"
+  "fields.surge.r.half": "Waktu ke nilai setengah",
+  "fields.error.singular": "matriks singular",
+  "fields.error.unconnected": "sebuah node tidak terhubung ke suhu yang diketahui mana pun"
 }

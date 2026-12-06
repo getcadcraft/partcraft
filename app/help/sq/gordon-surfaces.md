@@ -2,7 +2,7 @@
 title: Sipërfaqe përmes një rrjete kurbash (sipërfaqja Gordon)
 summary: Bëni një sipërfaqe të lëmuar përmes një rrjete profilesh dhe kurbash udhëzuese të vizatuara në skica ose të marra nga skajet e modelit, mbylleni në solid kur profilet janë të mbyllura, dhe çfarë është e saktë, çfarë është e përshtatur dhe mesazhet kur një rrjetë nuk përshtatet.
 keywords: tangjente, g1, tangjencë, vazhdimësi tangjente, plan pasqyrimi, sipërfaqe gordon, rrjetë kurbash, sipërfaqe kufitare, sipërfaqe rrjete, profile, udhëzues, kurba udhëzuese, loft me udhëzues, shina udhëzuese, lëkurë, transfinite, coons, sipërfaqe b-spline, sipërfaqe e lirë
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

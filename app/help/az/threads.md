@@ -2,7 +2,7 @@
 title: Val və deşiklərdə dişlər, çertyojda və ya modelləşdirilmiş
 summary: İSO metrik və ya trapesiya dişini istənilən dairəvi üzə, val və ya deşiyə qoyun. Çertyoj üçün onu kosmetik saxlayın və ya 3D printer üçün real spiral dişi modelləşdirin, çap olunmuş detallar uyğun gəlsin deyə boşluqla.
 keywords: diş, dişlər, modelləşdirilmiş diş, spiral, spiral xətt, vint, boltu, qayka, val, deşik, xarici diş, daxili diş, kosmetik diş, metrik diş, trapesiya, acme, qurğuşun vinti, Tr16x4, M10, 3D çap, çap, boşluq, uyğunluq, sol əl, dişlənmiş
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Diş}} dişləri dairəvi üzlərə qoyur: valın xarici tərəfinə (xarici diş) və ya deşiyin daxili tərəfinə (daxili diş). PartCraft üzdən hansının olduğunu müəyyən edir.

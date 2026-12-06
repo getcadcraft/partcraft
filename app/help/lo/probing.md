@@ -2,7 +2,7 @@
 title: Probing: ຊອກຫາຊິ້ນສ່ວນ ແລະ ຕັ້ງ work offset
 summary: ແຕະໜ້າດ້ານເທິງ, ດ້ານຂ້າງ, ຮູ ຫຼື ແກນດ້ວຍ probe ແລະ ໃຫ້ control ຍ້າຍ work offset ໄປຫາບ່ອນທີ່ຊິ້ນສ່ວນຢູ່ຈິງ, ຫຼື ວັດພຽງຢ່າງດຽວ. ແຕ່ລະ control ເຮັດຫຍັງໄດ້, ແລະ ສິ່ງທີ່ຍັງບໍ່ໄດ້ພິສູດ.
 keywords: probe, probing, touch probe, touch off, work offset, g54, g31, g38.2, skip, datum, find centre, bore, boss, edge, set zero, measure, inspection, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} ໃນ Manufacture ຂຽນວົງຈອນ probing ເຂົ້າໃນໂປຣແກຣມ: probe ແຕະຊິ້ນສ່ວນ, ແລະ control ຍ້າຍ work offset (G54) ດ້ວຍຜົນຕ່າງລະຫວ່າງບ່ອນທີ່ພື້ນຜິວຖືກພົບ ແລະ ບ່ອນທີ່ໂມເດວບອກວ່າມັນຢູ່. ການດຳເນີນງານຕໍ່ມາຈຶ່ງຕັດຕາມບ່ອນທີ່ຊິ້ນສ່ວນຢູ່ຈິງ.

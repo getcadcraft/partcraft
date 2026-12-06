@@ -2,7 +2,7 @@
 title: Animar un manual
 summary: Fixe as pezas (posición, mostrada ou oculta, opacidade, cor) e a cámara nun tempo, grave os pasos dunha vista despezada, reproduza as vistas unha tras outra, logo reprodúzaa aquí ou garde un vídeo.
 keywords: ilustrar, animación, fotograma clave, liña de tempo, animación de despezamento, cámara, vídeo, webm, mp4, reproducir
-from: df4f91f9
+from: 9680c20c
 ---
 
 Abra a sección {{ui:Animación}}:

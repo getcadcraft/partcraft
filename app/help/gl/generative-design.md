@@ -2,7 +2,7 @@
 title: Facer medrar unha forma a partir de cargas (Xerativo)
 summary: Escolla as caras suxeitas e cargadas, as zonas a conservar e a manter libres, os volumes obxectivo e os materiais, e xere resultados: as formas máis rixidas atopadas para cada volume, comprobadas de novo como sólidos, comparadas nunha táboa e descargadas como STL, STEP ou unha nova peza.
 keywords: deseño xerativo, optimización topolóxica, SIMP, lixeireza, retícula, forma orgánica, resultados, comparar, masa, fracción de volume, conservar, mantemento dentro, obstáculo, mantemento fóra, espazo de deseño, tamaño mínimo de barra, STL, impresión 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 O espazo de traballo Xerativo retira o material que as cargas non precisan. Indica onde está suxeita e cargada a peza, o que debe quedar e o que debe quedar libre; PartCraft atopa a forma máis rixida para cada volume obxectivo (**optimización topolóxica**), comproba cada unha de novo como sólido co material real e mostra os resultados lado a lado. Traballa sobre as caras con nome que lle dá a peza o núcleo de malla (ver [O núcleo de malla](topic:solid-kernels)).

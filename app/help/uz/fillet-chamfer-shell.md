@@ -2,7 +2,7 @@
 title: Yumaloqlash, faska va ichini boʻshatish
 summary: Qirralarni tanlang va doimiy yoki oʻzgaruvchan radiusli yumaloqlashlar, teng, ikki masofali yoki masofa-burchakli faskalar qoʻshing, Qobiq bilan ochiladigan yuzalarni tanlab detalni boʻshating, element qaysi qirra yoki yuzalardan foydalanishini oʻzgartiring va odatiy xatolarni tuzating.
 keywords: yumaloqlash, dumaloq, aralashtirish, faska, qiyalash, qobiq, boʻshatish, devor qalinligi, qirralar, yuzalar, qirralarni tanlash, shift bosish, ochiq yuz, aniq yadro, mesh yadrosi, qurilmagan
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

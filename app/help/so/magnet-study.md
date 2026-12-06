@@ -2,7 +2,7 @@
 title: Daraasad magnetka oo sawir ah
 summary: Beddel jidhadka xidhan ee sawirradaada moodeel magnetic oo fidsan (bir, magnet, coil), arag goobta, akhri xoogga iyo torque-ka jidh.
 keywords: magnet, magnetic, magnetostatic, goob, flux density, xoog, torque, coil, yoke, bir, B-H curve, permanent magnet, actuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Isticmaal {{ui:More}} ee toolbar-ka Features › {{ui:Magnet study of sketches…}} qayb leh sawirro. Jidh kasta oo xidhan oo ku jira sawirrada aad calaamaysay waa hal gobol oo moodeel fidsan; daraasaddu wuxuu xisaabiyaa goobta magnetic-ka B, xoogga iyo torque-ka jidhka aad doorato.

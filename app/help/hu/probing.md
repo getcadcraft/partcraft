@@ -2,7 +2,7 @@
 title: Tapintás: a munkadarab megkeresése és a munkaeltolás beállítása
 summary: Tapintson meg egy felső lapot, oldalt, furatot vagy csapot tapintóval, és hagyja, hogy a vezérlő a munkaeltolást oda mozgassa, ahol a munkadarab valójában van, vagy csak mérjen. Mit tud az egyes vezérlő, és mi nem lett bizonyítva.
 keywords: tapintás, tapintó, tapintószonda, érintő tapintás, munkaeltolás, g54, g31, g38.2, átugrás, viszonyítási alap, középpont keresése, furat, csap, él, nullázás, mérés, ellenőrzés, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Tapintás}} a Gyártásban egy tapintási ciklust ír a programba: a tapintó érinti a munkadarabot, és a vezérlő a munkaeltolást (G54) mozgatja a különbséggel, vagyis a felület talált helye és a modell szerinti helye között. Utána a műveletek ott vágnak, ahol a munkadarab valójában van.

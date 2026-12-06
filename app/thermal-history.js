@@ -82,7 +82,7 @@ export function solveThermoHistory(job, onProgress = () => {}, cancelled = null,
   let x0 = null, best = null, worstRes = 0, iterations = 0;
   const tol = job.tol || 1e-8;
   for (let i = 0; i < frames.length; i++) {
-    if (cancelled && cancelled()) throw new Error('Cancelled');
+    if (cancelled && cancelled()) throw new Error('Canceled');
     const T = frames[i];
     for (let n = 0; n < s.nn; n++) dT[n] = s.active[n] ? T[n] - Tref : 0;
     const ft = TH.thermalLoadVector(s.mesh, s.mat, dT);

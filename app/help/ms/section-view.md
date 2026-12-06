@@ -2,7 +2,7 @@
 title: Lihat ke dalam dengan paparan keratan
 summary: Potong bahagian atau himpunan dengan satah untuk melihat ke dalamnya, dengan muka yang dipotong diisi. Alihkan satah dengan peluncur, potong pada muka rata yang anda klik, dan tukar sisi mana yang dipotong.
 keywords: keratan, paparan keratan, potong, potongan, keratan rentas, pemotongan klip, dalam, hiris, satah, penutup, berlorek, keratan himpunan
-from: a7555f7c
+from: e290c528
 ---
 
 **Paparan keratan** memotong model dengan satah supaya anda dapat melihat ke dalam: lubang, poket, ketebalan dinding, dan bagaimana bahagian dalam himpunan diletakkan bersama. Ia berfungsi dalam setiap ruang kerja dan dalam himpunan. Buka dari menu {{ui:Views}} dalam kumpulan **View**, pilih {{ui:Section view}}, atau tekan {{key:X}}. Satu kad dibuka di sudut kiri bawah paparan.

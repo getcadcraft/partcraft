@@ -2,7 +2,7 @@
 title: Simulácia prúdenia tekutín (štúdia prúdenia)
 summary: Prúdenie cez kanály vnútri súčiastky alebo okolo nej v kváderi: vstupy, výstupy, vzduch, voda alebo vaša vlastná tekutina; potom rýchlosť a tlak na posuvnej rezovej rovine, prúdnice, tlak na povrchu, pokles tlaku, bilancia hmotnosti, odpor a vztlak, a to, čo laminárna metóda dokáže a čo nie.
 keywords: prúdenie, CFD, tekutina, výpočtová dynamika tekutín, simulácia prúdenia, vzduch, voda, viskozita, hustota, Reynoldsovo číslo, laminárne, turbulentné, pokles tlaku, strata výšky, vstup, výstup, veko, záslepka, rýchlosť, prietok, objemový prietok, litre za minútu, statický tlak, prúdnice, rezová rovina, rovina rezu, odpor, vztlak, súčiniteľ odporu, súčiniteľ vztlaku, čelná plocha, vonkajšie prúdenie, vnútorné prúdenie, potrubie, kanál, rozdeľovač, dýza, mriežková Boltzmannova metóda, reziduum, konvergencia
-from: 7dc75f29
+from: 572ae248
 ---
 
 Štúdia **Prúdenie** určí, ako sa tekutina pohybuje cez kanály vnútri vašej súčiastky (**vnútorné**) alebo okolo nej (**vonkajšie**). Štandardne je **laminárna, nestlačiteľná, izotermická a newtonovská**: plynulé prúdenie tekutiny, ktorej hustota a viskozita zostávajú konštantné, bez tepla, bez turbulencie a bez gravitácie. Je tu aj **experimentálny** turbulentný model, ktorý slúži len na kvalitatívne vzory (pozri nižšie). Pracuje na pomenovaných plochách, ktoré súčiastke dáva jadro siete (pozri [Jadro siete](topic:solid-kernels)).

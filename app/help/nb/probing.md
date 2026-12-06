@@ -3,7 +3,7 @@ title: Probing: finn delen og sett arbeidsforskyvningen
 summary: Berør en toppflate, en side, et hull eller en tapp med en tastehode, og la styringen flytte arbeidsforskyvningen til der delen faktisk er, eller bare mål. Hva hver styring kan gjøre, og hva som ikke er bevist.
 keywords: probe, probing, tastehode, berøringsnullstilling, arbeidsforskyvning, G54, G31, G38.2, hopp, referanse, finn senter, boring, tapp, kant, sett null, mål, kontroll, G10
 
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} i Produksjon skriver en probing-syklus inn i programmet: tasten berører delen, og styringen flytter arbeidsforskyvningen (G54) med differansen mellom der flaten ble funnet og der modellen sier den er. Senere operasjoner skjærer da der delen faktisk er.

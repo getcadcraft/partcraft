@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "গুণমান ফ্যাক্টর",
   "physics.mems.a.um": "ফাঁক (µm)",
   "physics.mems.a.q": "গুণমান ফ্যাক্টর",
-  "physics.stray.p.layout": "দৃশ্যের বিন্যাস: নীল রঙে উৎস, লাল রঙে ডিটেক্টর"
+  "physics.stray.p.layout": "দৃশ্যের বিন্যাস: নীল রঙে উৎস, লাল রঙে ডিটেক্টর",
+  "physics.error.notpd": "ধনাত্মক নির্দিষ্ট নয়",
+  "physics.error.forward": "semi2d: ফরওয়ার্ড বায়াস মডেল করা হয়নি",
+  "physics.drive.u.pole_pairs": "পোল জোড়া",
+  "physics.drive.u.pct_first": "প্রথমটির %",
+  "physics.stray.u.source_port": "° উৎস পোর্ট",
+  "physics.stray.u.detector_port": "° ডিটেক্টর পোর্ট"
 }

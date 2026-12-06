@@ -2,7 +2,7 @@
 title: Fizikten parçalar: üreticiler
 summary: Mühendis çalışma alanı ve Üretilmiş gövde özelliği: bir üretici seçin, girdilerini (akış, basınç, sıcaklıklar, malzeme, yazıcı) ayarlayın ve ders kitabı formüllerinden boyutlandırılmış bir parça alın; veri sayfası, üretim denetimleri ve analiz araçları için dosyalarla birlikte. Aynı girdiler her zaman aynı parçayı verir.
 keywords: engineer, üretici, üretilmiş gövde, fizik, kurallar, ısı eşanjörü, manifold, meme, kafes, gyroid, veri sayfası, girdiler, belirleyici, aynı girdi aynı parça, üretim denetimleri, 3B baskı, toz yatağı
-from: 5a387dc0
+from: e14794fa
 ---
 
 Bir **üretici**, gereksinimlerinizden bir parçayı boyutlandıran ve oluşturan bir betiktir. Bir ısı eşanjörü üreticisi, taşınacak ısıyı, iki akışı ve sıcaklıklarını, basıncı ve malzemeyi alır; çekirdeğin ne kadar büyük olması gerektiğini ve duvarının ne kadar kalın olduğunu hesaplar, onu oluşturur ve kullandığı sayıları ve her birinin nereden geldiğini söyler. Bir girdiyi değiştirin, parça onu izler.

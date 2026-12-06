@@ -12,7 +12,7 @@ keywords: nesting, nest, sheet, plate, roll, laser, plasma, waterjet, router, cu
 
 - {{ui:Export}} › {{ui:Nest flat parts on sheets…}} opens it with the part's flat pattern, or — in an assembly — with the flat pattern of every sheet metal part, as many as there are copies.
 - On a sheet metal part, {{ui:Lay flat}} and then {{ui:Nest on sheets…}} under the flat pattern.
-- {{ui:Add outlines from a DXF…}} adds every closed outline in a DXF file as a part: a drawing from CadCraft saved as DXF, or a file from your cutter's own software. An outline inside another one is a hole in it. Lines and arcs that join end to end count as one outline. Files in inches, centimetres or metres are changed to millimetres.
+- {{ui:Add outlines from a DXF…}} adds every closed outline in a DXF file as a part: a drawing from CadCraft saved as DXF, or a file from your cutter's own software. An outline inside another one is a hole in it. Lines and arcs that join end to end count as one outline. Files in inches, centimeters or meters are changed to millimeters.
 
 :::note
 Sheet metal parts are laid flat as described in [Sheet metal](topic:sheet-metal). Outlines from a DXF file work too.
@@ -34,7 +34,7 @@ Press {{ui:Nest}}. The preview shows every sheet; the facts say how many plates 
 
 ## Save it
 
-{{ui:Save DXF}} writes the layout as a DXF (R12, millimetres), one sheet under the next: the sheets' outlines on the layer SHEET, the parts on PARTS (arcs kept as arcs), each part's name on LABELS.
+{{ui:Save DXF}} writes the layout as a DXF (R12, millimeters), one sheet under the next: the sheets' outlines on the layer SHEET, the parts on PARTS (arcs kept as arcs), each part's name on LABELS.
 
 :::tip
 Mixing several parts usually nests better than many copies of one: small parts fill the gaps between big ones.

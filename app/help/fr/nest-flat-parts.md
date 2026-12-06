@@ -1,48 +1,48 @@
 ---
-title: Imbriquer les pièces plates sur des feuilles
-summary: Disposer des pièces plates sur des plaques ou une bobine avec le moins de chutes possible, jamais plus près que l'espacement indiqué, et enregistrer l'implantation en DXF pour la découpe laser, plasma, au jet d'eau ou à la fraiseuse.
-keywords: imbrication, imbriquer, feuille, plaque, bobine, laser, plasma, jet d'eau, fraiseuse, découpe, rendement, utilisation de la matière, chute, rebut, espacement, saignée, sens du grain, sens de laminage, dxf, patron à plat, contours
-from: 8dcce1a6
+title: Imbriquer des pièces plates sur des feuilles
+summary: Disposez des pièces plates sur des plaques ou une bobine avec le moins de chutes possible, jamais plus près que l'espacement que vous indiquez, et enregistrez le calepinage en DXF pour la découpe laser, plasma, jet d'eau ou fraisage.
+keywords: calepinage, imbrication, feuille, plaque, bobine, laser, plasma, jet d'eau, découpe, rendement, utilisation de la matière, chute, déchet, espacement, trait de coupe, sens du fil, sens de laminage, dxf, développement à plat, contours
+from: d63b67d8
 ---
 
-**L'imbrication** place de nombreuses pièces plates sur une feuille afin de laisser le moins de matière possible. PartCraft pose les pièces une à une, chacune à l'endroit où elle raccourcit le plus la longueur utilisée de la feuille, essaie plusieurs ordres et termine en quelques secondes, puis conserve le meilleur résultat. Les pièces peuvent s'insérer dans les trous des autres et dans le creux d'un L ou d'un U.
+L'**imbrication** place de nombreuses pièces plates sur une feuille de sorte qu'il reste le moins de matière possible. PartCraft pose les pièces une à une, chacune là où elle garde la longueur utilisée de la feuille la plus courte, essaie plusieurs ordres et rotations en quelques secondes, et conserve le meilleur résultat. Les pièces peuvent s'insérer dans les trous des autres et dans le creux d'un L ou d'un U.
 
-## Ouvrir l'imbrication
+## L'ouvrir
 
-- {{ui:Exporter}} › {{ui:Imbriquer les pièces plates sur des feuilles…}} ouvre l'imbrication avec le patron à plat de la pièce ou, dans un assemblage, avec le patron à plat de chaque pièce de tôlerie, autant de fois qu'il y a d'exemplaires.
-- Sur une pièce de tôlerie, {{ui:Mettre à plat}}, puis {{ui:Imbriquer sur des feuilles…}} sous le patron à plat.
-- {{ui:Ajouter des contours depuis un DXF…}} ajoute chaque contour fermé d'un fichier DXF comme une pièce : un dessin de CadCraft enregistré en DXF, ou un fichier issu du logiciel de votre découpeuse. Un contour situé à l'intérieur d'un autre est un trou dans celui-ci. Les lignes et les arcs qui se rejoignent bout à bout forment un seul contour. Les fichiers en pouces, en centimètres ou en mètres sont convertis en millimètres.
+- {{ui:Exporter}} › {{ui:Imbriquer les pièces plates sur des feuilles…}} l'ouvre avec le développement à plat de la pièce, ou — dans un assemblage — avec le développement à plat de chaque pièce de tôlerie, autant qu'il y a d'exemplaires.
+- Sur une pièce de tôlerie, {{ui:Mettre à plat}} puis {{ui:Imbriquer sur des feuilles…}} sous le développement à plat.
+- {{ui:Ajouter des contours depuis un DXF…}} ajoute comme pièce chaque contour fermé d'un fichier DXF : un dessin de CadCraft enregistré en DXF, ou un fichier du logiciel de votre découpeuse. Un contour à l'intérieur d'un autre en est un trou. Les lignes et arcs qui se rejoignent bout à bout forment un seul contour. Les fichiers en pouces, centimètres ou mètres sont convertis en millimètres.
 
 :::note
-La mise à plat d'une tôle nécessite un noyau géométrique exact (voir [Tôlerie](topic:sheet-metal)). Les contours issus d'un fichier DXF fonctionnent toujours.
+Les pièces de tôlerie sont mises à plat comme décrit dans [Tôlerie](topic:sheet-metal). Les contours d'un fichier DXF fonctionnent aussi.
 :::
 
-## Régler l'imbrication
+## Le paramétrer
 
-Pour chaque pièce, indiquez **combien** d'exemplaires vous devez et son **sens du grain** : {{ui:Toute direction}}, {{ui:Dans le sens de la feuille (comme dessiné)}} pour une tôle brossée ou laminée qui doit suivre un seul sens, ou {{ui:En travers de la feuille}}.
+Pour chaque pièce, indiquez **combien** vous en avez besoin et son **sens du fil** : {{ui:Toute direction}}, {{ui:Dans le sens de la feuille (comme dessiné)}} pour une tôle brossée ou laminée qui doit suivre un sens, ou {{ui:En travers de la feuille}}.
 
 Sous **Feuilles** :
 
-- **Stock** : {{ui:Plaques}} d'une longueur et d'une largeur données (et leur nombre disponible ; 0 = autant que nécessaire), ou {{ui:Une bobine}} d'une largeur donnée, sur la longueur nécessaire.
-- **La marge de bord** est réservée sur chaque bord de la feuille (pour les serre-joints, ou pour un bord irrégulier).
-- **L'espace entre les pièces** est la plus petite distance entre deux lignes de coupe : au moins la saignée de votre découpeuse, plus ce qu'exige la matière.
-- **Rotations** : les angles selon lesquels une pièce peut être tournée, tous les 90° par défaut. Moins de rotations donnent un calcul plus rapide ; davantage de rotations peuvent mieux utiliser la feuille.
-- **Pièces retournables** permet de poser une pièce à l'envers. Laissez-la désactivée pour la tôlerie : un patron à plat posé retourné se plie dans l'autre sens.
+- **Stock** : {{ui:Plaques}} d'une longueur et d'une largeur données (et leur nombre disponible ; 0 = autant que nécessaire), ou {{ui:Une bobine}} d'une largeur donnée, aussi longue que nécessaire.
+- **Marge de bord** est réservée sur chaque bord de la feuille (pour les serre-joints, ou un bord irrégulier).
+- **Espace entre les pièces** est la plus petite distance entre deux lignes de coupe : au moins le trait de coupe de votre outil, plus ce qu'exige la matière.
+- **Rotations** : les angles auxquels une pièce peut être tournée, tous les 90° par défaut. Moins de rotations va plus vite ; davantage peut mieux utiliser la feuille.
+- **Pièces retournables** permet de poser une pièce à l'envers. Laissez-le désactivé pour la tôlerie : un développement retourné se plie dans l'autre sens.
 
-Appuyez sur {{ui:Imbriquer}}. L'aperçu montre chaque feuille ; le récapitulatif indique le nombre de plaques utilisées (ou la part de bobine consommée) et la part de matière occupée par les pièces. Toute pièce qui n'a pas pu être placée est nommée.
+Appuyez sur {{ui:Imbriquer}}. L'aperçu montre chaque feuille ; les informations indiquent combien de plaques (ou quelle part de la bobine) sont utilisées, et quelle part de la matière occupent les pièces. Ce qui n'a pas pu être placé est nommé.
 
-## Enregistrer l'imbrication
+## L'enregistrer
 
-{{ui:Enregistrer en DXF}} écrit l'implantation en DXF (R12, millimètres), une feuille sous l'autre : les contours des feuilles sur le calque SHEET, les pièces sur PARTS (les arcs restent des arcs), et le nom de chaque pièce sur LABELS.
+{{ui:Enregistrer en DXF}} écrit le calepinage en DXF (R12, millimètres), une feuille après l'autre : les contours des feuilles sur le calque SHEET, les pièces sur PARTS (les arcs restent des arcs), et le nom de chaque pièce sur LABELS.
 
 :::tip
-Mélanger plusieurs pièces donne généralement un meilleur résultat que de nombreux exemplaires d'une seule : les petites pièces remplissent les espaces laissés entre les grandes.
+Mélanger plusieurs pièces donne en général un meilleur calepinage que de nombreux exemplaires d'une seule : les petites pièces comblent les espaces entre les grandes.
 :::
 
 ## Découper les feuilles (G-code)
 
-**{{ui:Exporter}} › Feuilles imbriquées vers G-code** lit un DXF imbriqué (celui-ci, ou les feuilles du module Armoires dans CadCraft) et crée un programme par feuille avec le post-processeur de votre choix : d'abord les trous et les découpes intérieures, puis les contours, chaque coupe décalée du rayon de l'outil vers l'extérieur de la pièce, à travers la feuille et 1 mm de plus, avec des languettes si vous en demandez. La liste des post-processeurs comprend ceux intégrés et ceux de votre étude Fabrication. Vérifiez chaque programme dans un simulateur avant de l'exécuter : le perçage et les poches ne sont pas réalisés.
+{{ui:Exporter}} › {{ui:Panneaux calepinés vers G-code}} lit un DXF calepiné (celui-ci, ou les feuilles du module Cabinets de CadCraft) et produit un programme par feuille avec le post que vous choisissez : d'abord les trous et découpes, puis les contours, chacun décalé du rayon de l'outil à l'extérieur de la pièce, à travers la feuille et 1 mm de plus, avec des attaches si vous en demandez. La liste des posts comprend les posts intégrés et ceux de votre étude de Fabrication. Vérifiez chaque programme dans un simulateur avant de l'exécuter : le perçage et les poches ne sont pas réalisés.
 
-## Points à vérifier
+## Ce qu'il faut vérifier
 
-PartCraft vérifie à nouveau chaque implantation sur les formes réelles (et non sur la grille utilisée pour la recherche) : deux pièces ne sont jamais plus près que l'espacement, et rien ne se trouve dans les marges. Il ne prépare pas la coupe : les points d'amorce, l'ordre de coupe, la coupe des arêtes communes une seule fois et la conservation de la chute de feuille relèvent du logiciel de votre découpeuse. Vérifiez le DXF dans ce logiciel avant de découper.
+PartCraft vérifie à nouveau chaque calepinage sur les formes réelles (et non sur la grille qu'il a utilisée pour chercher) : aucune paire de pièces n'est plus proche que l'espacement, et rien n'empiète sur les marges. Il ne prépare pas la coupe : les amorces, l'ordre de découpe, la découpe unique des arêtes communes et la conservation de la chute relèvent du logiciel de votre découpeuse. Vérifiez le DXF là-bas avant de couper.

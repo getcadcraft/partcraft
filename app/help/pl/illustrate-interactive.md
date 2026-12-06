@@ -2,7 +2,7 @@
 title: Interaktywny plik 3D
 summary: Wyeksportuj instrukcję jako jeden plik HTML, który otwiera się offline w dowolnej przeglądarce, bez instalacji, konta i śledzenia: model, widoki, lista części (połączona w obie strony), animacja i lupa.
 keywords: illustrate, interaktywny, plik 3d, html, offline, przeglądarka 3D, udostępnianie, klient, hala produkcyjna
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksport}}, potem {{ui:Jako}} {{ui:Interaktywny plik 3D (HTML, otwiera się offline)}}, zapisuje jeden plik `.html`. Wyślij go e-mailem, skopiuj na pendrive albo do folderu udostępnionego: otworzy się w dowolnej przeglądarce z obsługą WebGL 2, na komputerze, tablecie lub telefonie.

@@ -2,7 +2,7 @@
 title: Drehen auf der Drehmaschine
 summary: Plandrehen, Schruppen, Schlichten, Stechen, Abstechen, Gewinde und Bohren eines gedrehten Teils, ausgehend von der Kontur, die das Teil beim Drehen ergibt. Drehwerkzeuge, Vorschübe pro Umdrehung, Postprozessoren für Drehmaschinen und was nicht nachgewiesen ist.
 keywords: Drehen, Drehmaschine, Plandrehen, Schruppen, Schlichten, Stechen, Abstechen, Gewinde, Gewindedrehen, G32, G33, G96, konstante Schnittgeschwindigkeit, CSS, Schneidenradius, Wendeschneidplatte, Stange, Spannfutter, Durchmesser, Vorschub pro Umdrehung, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Die Fertigung hat sieben Vorgänge für eine Drehmaschine. Sie arbeiten an jedem Teil: Geschnitten wird die **Kontur, die das Teil beim Drehen um die Mitte des Rohteils ergibt**. Ein nicht runder Teil wird daher auf die runde Form heruntergedreht, die es hält.

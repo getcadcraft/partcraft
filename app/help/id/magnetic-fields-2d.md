@@ -2,7 +2,7 @@
 title: Medan magnet dalam 2-D (tutorial)
 summary: Hitung medan magnet dari elektromagnet atau magnet permanen dengan pustaka analisis: jalankan contohnya, baca rapat fluks, medan celah, induktansi, dan tarikan, ubah desain, dan bangun model Anda sendiri dari kumparan, magnet, dan besi.
 keywords: magnet, magnetostatika, medan magnet, rapat fluks, tesla, elektromagnet, solenoid, kumparan, ampere-lilitan, inti besi, celah udara, permeabilitas, induktansi, gaya magnet, reluktansi, rangkaian magnet, potensial vektor, elektromagnetika, elemen hingga, fem, motor, aktuator, transformator, magnetostatic2d, magnet permanen, neodymium, ndfeb, ferit, remanensi, titik kerja, recoil, kebocoran, magnet penahan
-from: 215f6601
+from: f71cbb28
 ---
 
 Pustaka analisis PartCraft dapat menghitung medan magnet kumparan dan besi dalam 2-D: penampang dari sesuatu yang panjang dan sama sepanjangnya, seperti elektromagnet, inti transformator, busbar, atau penampang motor. Tutorial ini menjalankan contoh elektromagnet dari pustaka, membaca apa yang dikatakannya, mengubahnya, menunjukkan cara memodelkan bentuk Anda sendiri, lalu menambahkan magnet permanen.

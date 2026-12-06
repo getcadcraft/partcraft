@@ -8,7 +8,7 @@ keywords: datum, between objects, midpoint, intersection point, plane through ed
 
 Reference geometry is the scaffolding you build features on: a **plane** to sketch on where no face is, an **axis** to revolve or pattern about, a **point** to stop an extrude at. It has no material of its own. Planes show in the view as pale squares, axes as dashed lines, points as small crosses; all three join the history and follow what they were made from when you change a size upstream.
 
-They are in the Features group's {{ui:More}} menu: {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}}.
+They are in the Features group's {{ui:More}} menu: {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}}. A **Helix** is reference geometry too, a curve: see [Helix and Coil](topic:helix-and-coil).
 
 ## Make a plane
 
@@ -38,7 +38,7 @@ Select the plane (in the history or by clicking its square in the view) and choo
 ## Axes and points
 
 - {{ui:Axis}}: through two points, the axis of a cylinder or cone, where two planes meet, along a straight edge (or the axis of a circular edge), or square to a face through a point.
-- {{ui:Point}}: at coordinates, at a vertex or sketch point, or at the centre of a circular edge, plus the points "between objects":
+- {{ui:Point}}: at coordinates, at a vertex or sketch point, or at the center of a circular edge, plus the points "between objects":
 
 | Point type | References |
 |---|---|
@@ -56,7 +56,7 @@ Use them in other features:
 | Circular pattern | **Axis**: the axis feature |
 | Linear pattern | **Direction**: an axis feature, or a plane (its normal) |
 | Mirror | **Mirror plane**: a reference plane |
-| Extrude | **End**: Up to face or plane, Up to vertex (a point feature). Not built yet in this version (it needs an exact kernel) |
+| Extrude | **End**: Up to face or plane, Offset from face, Up to vertex (a point feature) |
 | Draft | **Neutral plane** |
 
 ## When a reference is gone

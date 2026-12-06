@@ -2,7 +2,7 @@
 title: Val va teshiklardagi rezbalar, chizilgan yoki modellangan
 summary: Istalgan dumaloq yuzaga, valga yoki teshikka ISO metrik yoki trapetsiyasimon rezba qoʻying. Chizmalar uchun uni kosmetik qiling yoki 3D bosib chiqarish uchun haqiqiy spiral rezbani modellang, bosilgan detallar mos kelishi uchun tirqish bilan.
 keywords: rezba, rezbalar, modellangan rezba, spiral, vint, bolt, gayka, val, teshik, tashqi rezba, ichki rezba, kosmetik rezba, metrik rezba, trapetsiyasimon, acme, yetaklovchi vint, Tr16x4, M10, 3D bosib chiqarish, bosish, tirqish, moslik, chap burilish, ochilgan teshik
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} dumaloq yuzalarga rezba qoʻyadi: valning tashqarisiga (tashqi rezba) yoki teshikning ichkarisiga (ichki rezba). PartCraft qaysi biri ekanini yuzaning oʻzidan aniqlaydi.

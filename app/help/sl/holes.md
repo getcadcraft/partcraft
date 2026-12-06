@@ -2,7 +2,7 @@
 title: Vrtanje lukenj in zareznic na točkah skice
 summary: Postavite točke v skici na ploskev, naredite preproste, zarezane, pogreznjene ali navojne (ISO metrične) luknje na vsaki točki, nastavite premer in globino ter popravite luknje, ki vrtajo v napačno smer.
 keywords: luknja, čarovnik lukenj, vrtanje, modeliran navoj, 3D-tiskanje, zareznica, cbore, pogreznjena luknja, csink, navojna luknja, navoj, premer svedra, skozi vse, slepa luknja, vijačna luknja, točke, središča lukenj, M6
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Izvrtina}} izvrta po eno luknjo na vsaki prosti točki skice. Prosta točka je tista, narejena z orodjem Točka, ne konec črte ali središče kroga.

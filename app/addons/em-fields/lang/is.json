@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Framtími",
-  "fields.surge.r.half": "Tími að hálfu gildi"
+  "fields.surge.r.half": "Tími að hálfu gildi",
+  "fields.error.singular": "singúlt fylki",
+  "fields.error.unconnected": "hnútur er ekki tengdur við neitt þekkt hitastig"
 }

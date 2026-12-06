@@ -2,7 +2,7 @@
 title: बॉडी एकत्र करा, हलवा आणि स्केल करा; पथ पॅटर्न
 summary: वेगळ्या बॉडी बनवा, नंतर त्या जोडा, कापा किंवा छेदा, हलवा, फिरवा, संरेखित करा किंवा कॉपी करा, त्या समान प्रमाणात किंवा X, Y आणि Z नुसार स्केल करा, आणि वैशिष्ट्ये किंवा बॉडी वक्रावर कॉपी करा.
 keywords: body, bodies, मल्टी-बॉडी, नवीन बॉडी, combine, boolean, join, cut, intersect, subtract, union, साधने ठेवा, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, affine, path pattern, वक्रावर पॅटर्न, पथाबाजूने ॲरे, वक्र-चालित पॅटर्न
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

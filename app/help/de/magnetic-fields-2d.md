@@ -2,7 +2,7 @@
 title: Magnetfelder in 2-D (Anleitung)
 summary: Berechnen Sie das Magnetfeld eines Elektromagneten oder eines Permanentmagneten mit der Analysebibliothek: Führen Sie die Beispiele aus, lesen Sie Flussdichte, Spaltfeld, Induktivität und Zugkraft ab, ändern Sie das Design und bauen Sie Ihr eigenes Modell aus Spulen, Magneten und Eisen.
 keywords: magnetisch, Magnetostatik, Magnetfeld, Flussdichte, Tesla, Elektromagnet, Magnetspule, Spule, Amperewindungen, Eisenkern, Luftspalt, Permeabilität, Induktivität, Magnetkraft, Reluktanz, magnetischer Kreis, Vektorpotential, Elektromagnetik, Finite Elemente, FEM, Motor, Aktor, Transformator, magnetostatic2d, Permanentmagnet, Neodym, NdFeB, Ferrit, Remanenz, Arbeitspunkt, Rückstellung, Streuung, Haltemagnet
-from: 215f6601
+from: f71cbb28
 ---
 
 Die Analysebibliothek von PartCraft kann das Magnetfeld von Spulen und Eisen in 2-D berechnen: einen Querschnitt von etwas, das lang ist und entlang seiner Länge gleich bleibt, etwa ein Elektromagnet, ein Transformatorkern, eine Stromschiene oder der Querschnitt eines Motors. Diese Anleitung führt das Elektromagnet-Beispiel der Bibliothek aus, liest das Ergebnis, ändert es, zeigt, wie Sie Ihre eigene Form modellieren, und ergänzt dann einen Permanentmagneten.

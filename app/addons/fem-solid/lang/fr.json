@@ -17,7 +17,7 @@
   "mat.label": "Matériau",
   "mat.steel": "Acier (A36)",
   "mat.stainless": "Inox 304",
-  "mat.aluminium": "Aluminium 6061-T6",
+  "mat.aluminium": "Aluminum 6061-T6",
   "mat.titanium": "Titane Ti-6Al-4V",
   "mat.abs": "ABS",
   "mat.custom": "Personnalisé",

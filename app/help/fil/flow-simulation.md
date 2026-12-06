@@ -2,7 +2,7 @@
 title: Simulation ng daloy ng fluid (Flow study)
 summary: Daloy sa mga channel sa loob ng piyesa o sa paligid nito sa loob ng box: inlet, outlet, hangin, tubig o sarili mong fluid, pagkatapos ang bilis at presyon sa isang movable cut plane, streamlines, presyon sa surface, pressure drop, mass balance, drag at lift, kasama ang kaya at hindi kayang sabihin ng laminar method.
 keywords: daloy, CFD, fluid, computational fluid dynamics, flow simulation, hangin, tubig, viscosity, density, Reynolds number, laminar, turbulent, pressure drop, head loss, inlet, outlet, takip, cap, velocity, flow rate, volume flow, litro kada minuto, static pressure, streamlines, cut plane, section plane, drag, lift, drag coefficient, lift coefficient, frontal area, external flow, internal flow, tubo, channel, manifold, nozzle, lattice Boltzmann, residual, convergence
-from: 7dc75f29
+from: 572ae248
 ---
 
 Kinukuwenta ng **Flow** study kung paano gumagalaw ang isang fluid sa mga channel sa loob ng piyesa mo (**internal**) o sa paligid nito (**external**). Bilang default, ito ay **laminar, incompressible, isothermal at Newtonian**: maayos na daloy ng fluid na nananatiling pareho ang density at viscosity, walang init, walang turbulence at walang gravity. May kasama ring **experimental** na turbulent model, para sa qualitative na pattern lamang (tingnan sa ibaba). Gumagana ito sa mga pinangalanang face na ibinibigay ng mesh kernel sa piyesa (tingnan ang [The mesh kernel](topic:solid-kernels)).

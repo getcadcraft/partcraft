@@ -2,7 +2,7 @@
 title: ມົນ, ລົບມຸມ ແລະເຈາະເປັນຮູກາງດ້ວຍ Fillet, Chamfer ແລະ Shell
 summary: ເລືອກຂອບ ແລ້ວເພີ່ມ fillet ລັດສະໝີຄົງທີ່ ຫຼືປ່ຽນແປງ ແລະ chamfer ໄລຍະເທົ່າກັນ, ສອງໄລຍະ ຫຼືໄລຍະ-ມຸມ, ເຈາະຊິ້ນສ່ວນເປັນຮູກາງດ້ວຍ Shell ໂດຍເລືອກໜ້າທີ່ຈະເປີດ, ປ່ຽນຂອບ ຫຼືໜ້າທີ່ຟີເຈີໃຊ້, ແລະແກ້ໄຂຄວາມລົ້ມເຫຼວທົ່ວໄປ.
 keywords: fillet, round, blend, chamfer, bevel, shell, hollow, wall thickness, edges, faces, pick edges, shift click, open face, exact kernel, mesh kernel, not built
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

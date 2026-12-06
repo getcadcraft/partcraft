@@ -2,7 +2,7 @@
 title: Šķidruma plūsmas simulācija (plūsmas pētījums)
 summary: Plūsma caur kanāliem detaļas iekšpusē vai ap to kastē: ieplūdes, izplūdes, gaiss, ūdens vai pašu šķidrums, tad ātrums un spiediens pārvietojamā griezuma plaknē, strāvas līnijas, virsmas spiediens, spiediena kritums, masas bilance, pretestība un pacelšana, kā arī ko lamināra metode var un nevar parādīt.
 keywords: plūsma, CFD, šķidrums, skaitliskā šķidrumu dinamika, plūsmas simulācija, gaiss, ūdens, viskozitāte, blīvums, Reinoldsa skaitlis, lamināra, turbulenta, spiediena kritums, galvas zudums, ieplūde, izplūde, vāks, vāciņš, ātrums, plūsmas ātrums, tilpuma plūsma, litri minūtē, statiskais spiediens, strāvas līnijas, griezuma plakne, pretestība, pacelšana, pretestības koeficients, pacelšanas koeficients, frontālais laukums, ārējā plūsma, iekšējā plūsma, caurule, kanāls, kolektors, sprausla, Bolcmaņa režģis, atlikums, konverģence
-from: 7dc75f29
+from: 572ae248
 ---
 
 Pētījumā **Plūsma** aprēķina, kā šķidrums pārvietojas pa detaļas iekšējiem kanāliem (**iekšējā**) vai ap to (**ārējā**). Pēc noklusējuma tas ir **lamināra, nesaspiežama, izotermiska un Ņūtona**: vienmērīga plūsma šķidrumam, kura blīvums un viskozitāte paliek nemainīgi, bez siltuma, turbulences un gravitācijas. Ir arī **eksperimentāls** turbulences modelis, kas paredzēts tikai kvalitatīvām plūsmas ainām (skatiet tālāk). Tas darbojas ar nosauktajām virsmām, ko detaļai piešķir tīkla kodols (skatiet [Tīkla kodols](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: Vrtání děr a zapuštění v bodech skici
 summary: Umístěte body skici na plochu a vytvořte jednoduché, zapuštěné, záhlubené nebo závitové (ISO metrické) díry v každém bodě, nastavte průměr a hloubku a opravte díry, které vrtají špatným směrem.
 keywords: díra, průvodce dírou, vrtání, modelovaný závit, 3D tisk, zapuštění, válcové zahloubení, záhlubení, závitová díra, závit, vrták na závit, metrický závit, M6, skrz vše, slepá díra, šroubová díra, body, středy děr
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} vyvrtá jednu díru v každém volném bodě skici. Volný bod je ten, který vytvořil nástroj Bod, ne konec úsečky ani střed kružnice.

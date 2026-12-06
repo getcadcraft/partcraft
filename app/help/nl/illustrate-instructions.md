@@ -2,7 +2,7 @@
 title: Instructiedocumenten
 summary: Zet aanzichten om in stap-voor-stap-instructies: een voorpagina, één pagina per stap met de afbeelding, de onderdelen die erop staan, opmerkingen, waarschuwingen en gereedschappen, en een onderdelenlijst; opgeslagen als PDF of als één HTML-pagina die goed afdrukt. Sjablonen zijn bestanden.
 keywords: illustrate, instructies, montage-instructies, servicehandleiding, stappen, waarschuwing, gereedschap, sjabloon, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Open de sectie {{ui:Instructies}} en klik op {{ui:Instructies starten vanuit de aanzichten}}: elk aanzicht wordt een stap, in de volgorde van de aanzichten.

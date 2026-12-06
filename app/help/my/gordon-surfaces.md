@@ -2,7 +2,7 @@
 title: Curve network မှ မျက်နှာပြင်များ (Gordon surface)
 summary: Sketch များတွင် ဆွဲထားသော သို့မဟုတ် မော်ဒယ်အစွန်းများမှ ယူထားသော profile နှင့် guide ကွေးများ၏ ကွန်ရက်တစ်ခုမှတစ်ဆင့် မျက်နှာပြင်ချောမွေ့တစ်ခု ဖန်တီးခြင်း၊ profile များ ပိတ်ထားလျှင် solid အဖြစ် ပိတ်ခြင်း၊ တိကျသည်နှင့် ကိုက်ညီအောင်လုပ်ထားသည်များ၊ နှင့် ကွန်ရက် မကိုက်ညီသော အခါ မက်ဆေ့ချ်များ။
 keywords: tangent, g1, tangency, tangent continuity, mirror plane, gordon surface, curve network, boundary surface, net surface, network surface, profiles, guides, guide curves, loft with guides, guide rails, skin, transfinite, coons, b-spline surface, freeform surface, ထိတွေ့မှု, ထင်ဟပ်ပြား, curve ကွန်ရက်, ကန့်သတ်မျက်နှာပြင်, profile, guide, ကွေးလမ်းကြောင်း, guide rail, ပြင်ပအလွှာ, freeform မျက်နှာပြင်
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

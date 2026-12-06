@@ -2,7 +2,7 @@
 title: 3D dokončovanie: rovnobežné a hrebienkové
 summary: Dokončite zakrivený povrch celého modelu guľovou, zaoblenou alebo plochou stopkovou frézou v rovnobežných líniách pod ľubovoľným uhlom alebo v prechodoch vo vzdialenosti, ktorú nastavíte, aby hrebene medzi nimi mali výšku, ktorú zadáte. Čo dráhy zaručujú a čo nie.
 keywords: 3D dokončovanie, dokončovanie, rovnobežné, rastrové, hrebienkovanie, konštantné hrebienkovanie, hrot, guľová fréza, zaoblená fréza, plocha, tolerancia, priečny krok, sklon, prídavok, drop cutter, zarezanie
-from: 942d2341
+from: 3411b957
 ---
 
 Dve operácie vo Výrobe rezú **celý povrch modelu** s nástrojom držaným zvisle (tri osi). Nevyžadujú výber bodov: pracujú na celom modeli, ktorý je vidieť zhora. Najprv hrubujte súčiastku (adaptívne alebo kapsa); dokončovací prechod cez nevyrezaný polotovar upozorní, že by rezal hlboko.

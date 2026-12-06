@@ -2,7 +2,7 @@
 title: Đo chạm: tìm chi tiết và đặt gốc gia công
 summary: Chạm vào mặt trên, một cạnh, một lỗ hoặc một vấu bằng đầu đo, để bộ điều khiển dời gốc gia công đến nơi chi tiết thực sự nằm, hoặc chỉ đo. Mỗi bộ điều khiển làm được gì, và những gì chưa được kiểm chứng.
 keywords: đo, đo chạm, đầu đo chạm, chạm để đặt, độ lệch gốc gia công, g54, g31, g38.2, bỏ qua, mốc, tìm tâm, khoan lỗ, vấu, cạnh, đặt về 0, đo, kiểm tra, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Đo chạm}} trong {{ui:Gia công}} ghi một chu kỳ đo vào chương trình: đầu đo chạm vào chi tiết, và bộ điều khiển dời gốc gia công (G54) theo chênh lệch giữa nơi bề mặt được tìm thấy và nơi mô hình nói nó nằm. Các thao tác sau đó cắt đúng nơi chi tiết thực sự nằm.

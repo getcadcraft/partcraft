@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Simulación avanzada",
   "tab": "Sim. avanzada",
   "panel.honest": "Estudos non lineais e de contacto sobre o estudo de simulación desta peza. Unha axuda de análise para a persoa enxeñeira, non unha aprobación de deseño: comprobe os números con cálculos a man ou con outro programa.",

@@ -2,7 +2,7 @@
 title: Data nje: karatasi ya data, nyanja na mesh
 summary: Hifadhi karatasi ya data ya mwili uliozalishwa kama JSON au PDF, nyanja yake kama picha ya VTK (.vti) au seti ya kiwango ya OpenVDB (.vdb), na uso wake kama mesh ya VTK (.vtu) kwa ParaView na zana nyingine za uchambuzi, na mesh kama 3MF yenye data ya kizalishaji. Sehemu ile ile daima huandika faili zile zile.
 keywords: hamisha, karatasi ya data, json, pdf, vti, vtu, vtk, paraview, 3mf, nyanja, umbali uliotiwa saini, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Katika eneo la kazi la {{ui:Mhandisi}}, au katika sifa za mwili uliozalishwa, fungua **Data nje**:

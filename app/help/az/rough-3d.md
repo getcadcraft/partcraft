@@ -2,7 +2,7 @@
 title: 3D kobud emal və qalan material emalı
 summary: Bütün modelin ətrafındakı xam materialı səviyyə-səviyyə düz, künclü və ya kürəvi freza ilə təmizləyin, bitirmə üçün material saxlayın, sonra daha kiçik alət yalnız birinci alətin qoyduğu materialın olduğu yerdə kəssin. Trayektoriyaların nəyə zəmanət verdiyi və nəyə vermədiyi.
 keywords: 3d kobud emal, kobud emal, kobud, qalan material emalı, qalan kobud emal, qalan material, saxlanılacaq material, addım dərinliyi, səviyyələr, z səviyyəsi, su xətti, meyl, dalma, həddən artıq kəsmə, kiçik alət
-from: 29ddc266
+from: ded16d2a
 ---
 
 Manufacture-da, alət panelində {{ui:More}} altında iki əməliyyat **bütöv modeldən** 3D-də xam materialı təmizləyir, alət şaquli saxlanılmaqla (və ya əməliyyatın öz [alət istiqaməti](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) boyunca). Onlar seçim tələb etmir.

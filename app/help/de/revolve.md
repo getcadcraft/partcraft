@@ -2,7 +2,7 @@
 title: Ein gedrehtes Bauteil per Drehung erstellen
 summary: Skizzieren Sie ein halbes Profil neben einer Mittellinie, drehen Sie es zu einem runden Bauteil, wählen Sie Achse und Winkel und verwenden Sie einen Dreh-Schnitt für Nuten.
 keywords: Drehung, gedrehter Aufsatz, Dreh-Schnitt, gedrehtes Bauteil, Drehbank, Welle, Achse, Mittellinie, Nut, Winkel, Dreh-Schnitt
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Drehung}} dreht ein Profil um eine Achse, wie ein Teil auf einer Drehbank: Wellen, Riemenscheiben, Flansche, Knöpfe. {{ui:Dreh-Schnitt}} (im Menü {{ui:Mehr}} der Gruppe Features) dreht ein Profil, um Material zu entfernen, für Nuten und Vertiefungen.

@@ -2,7 +2,7 @@
 title: Calor, tensió tèrmica i pandeig
 summary: Trobeu les temperatures d'una peça a partir de temperatures fixes, flux de calor, potència calorífica, convecció i radiació (en règim estacionari o al llarg del temps), carregueu un estudi de tensió amb un augment de temperatura, i trobeu la càrrega a la qual una peça esvelta es pandeja, amb el que cada mètode pot i no pot dir-vos.
 keywords: tèrmic, transferència de calor, calor, temperatura, conducció, convecció, coeficient de pel·lícula, radiació, emissivitat, flux de calor, potència calorífica, generació de calor, dissipador, transitori, temps, refredament, escalfament, Crank-Nicolson, Euler implícit, balanç de calor, tensió tèrmica, tensió tèrmica al llarg del temps, tensió tèrmica transitòria, temple, xoc tèrmic, historial de tensions, pitjor moment, dilatació tèrmica, coeficient de dilatació, pandeig, pandeig d'Euler, factor de càrrega, càrrega crítica, columna, esvelt, valor propi
-from: 1a1b7545
+from: 52740004
 ---
 
 Aquests estudis viuen a l'espai de treball Simulació, al costat de la tensió estàtica i les freqüències naturals (vegeu [Comprovar tensió i deformació](topic:simulation)). Trieu-los a la casella **Tipus** del tauler. Fan servir la mateixa malla de cubs petits i la mateixa llista de materials; cada material de la biblioteca té una conductivitat tèrmica, una calor específica i un coeficient de dilatació (valors típics de manual, mostrats sota **Propietats**).

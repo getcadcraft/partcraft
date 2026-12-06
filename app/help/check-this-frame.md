@@ -9,19 +9,19 @@ keywords: frame, weldment, skid, pump skid, structural member, weld, welds, chec
 {{ui:Check this frame}} takes the straight steel members of a weldment, builds a frame from them, solves it under the weight of the steel and of the equipment you put on it, and tests every member and every weld where members meet. One run, one table.
 
 :::warning
-It is an **aid until an engineer has reviewed it**. It is not a stamp, and a pass is not a design. It uses the members' centre lines as drawn, treats every joint as welded all round the section, takes the leg of the fillet from the wall of the section (up to 8 mm) unless you set it, and does not check bolts, plates, base plates, anchors, bearing, block shear, fatigue or lifting.
+It is an **aid until an engineer has reviewed it**. It is not a stamp, and a pass is not a design. It uses the members' center lines as drawn, treats every joint as welded all round the section, takes the leg of the fillet from the wall of the section (up to 8 mm) unless you set it, and does not check bolts, plates, base plates, anchors, bearing, block shear, fatigue or lifting.
 :::
 
 ## Run it
 
 1. Draw the members with {{ui:Structural member}} (the sections come from the section table).
-2. Open {{ui:Views}} › {{ui:Check this frame}}. Say where the frame stands (a **support** at each foot: pinned, fixed or roller; {{ui:Pinned supports at the feet}} puts one at every lowest member end) and what sits on it (**equipment**: mass, centre of gravity, the points where it is bolted down, and an optional horizontal push).
+2. Open {{ui:Views}} › {{ui:Check this frame}}. Say where the frame stands (a **support** at each foot: pinned, fixed or roller; {{ui:Pinned supports at the feet}} puts one at every lowest member end) and what sits on it (**equipment**: mass, center of gravity, the points where it is bolted down, and an optional horizontal push).
 3. Pick the code: **ASCE 7 + AISC 360-16** or **EN 1990 + EN 1993**. Set the steel grade and, for AISC, the weld metal strength (482.6 MPa is E70).
 4. Press {{ui:Check}}. {{ui:Save the report as CSV}} writes every table, with the not-reviewed line first.
 
-The frame is read in millimetres with the part's vertical axis up. Supports and equipment points are typed as x y z in the same frame, with z the height.
+The frame is read in millimeters with the part's vertical axis up. Supports and equipment points are typed as x y z in the same frame, with z the height.
 
-A member end that lands on the middle of another member splits it there, as does a foot or a bolt-down point on a member's line. A weight is shared over the bolt-down points as a rigid body; a centre of gravity outside the feet, or a lifting force at a foot, is said, never hidden.
+A member end that lands on the middle of another member splits it there, as does a foot or a bolt-down point on a member's line. A weight is shared over the bolt-down points as a rigid body; a center of gravity outside the feet, or a lifting force at a foot, is said, never hidden.
 
 ## What you get
 

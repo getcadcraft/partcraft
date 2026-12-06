@@ -2,7 +2,7 @@
 title: Simuleer vloeistofvloei (Vloeistudie)
 summary: Vloei deur die kanale binne in 'n onderdeel of om dit in 'n boks: intlaat, uitlaat, lug, water of jou eie vloeistof, dan spoed en druk op 'n beweegbare snitvlak, stroomlyne, oppervlakdruk, drukval, massabalans, sleur en lig, met wat die laminêre metode kan en nie kan sê nie.
 keywords: vloei, CFD, vloeistof, berekeningsvloeistofdinamika, vloeisimulasie, lug, water, viskositeit, digtheid, Reynolds number, laminêr, turbulent, drukval, drukverlies, intlaat, uitlaat, deksel, dop, spoed, vloeitempo, volumevloei, liter per minuut, statiese druk, stroomlyne, snitvlak, sleur, lig, sleurkoëffisiënt, ligkoëffisiënt, frontale oppervlakte, eksterne vloei, interne vloei, pyp, kanaal, spruitstuk, spuitmond, lattice Boltzmann, residu, konvergensie
-from: 7dc75f29
+from: 572ae248
 ---
 
 'n **Vloei**-studie bereken hoe 'n vloeistof beweeg deur die kanale binne in jou onderdeel (**intern**) of om dit (**ekstern**). By verstek is dit **laminêr, onsaamdrukbaar, isotermies en Newtoniaans**: gladde vloei van 'n vloeistof waarvan die digtheid en viskositeit vas bly, sonder hitte, turbulensie of swaartekrag. 'n **Eksperimentele** turbulente model is ook daar, slegs vir kwalitatiewe patrone (sien hieronder). Dit werk op die benoemde vlakke wat die maaskern aan die onderdeel gee (sien [Die maaskern](topic:solid-kernels)).

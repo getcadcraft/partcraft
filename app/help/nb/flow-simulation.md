@@ -2,7 +2,7 @@
 title: Simuler væskestrøm (Strømningsstudie)
 summary: Strømning gjennom kanalene inne i en del eller rundt den i en boks: innløp, utløp, luft, vann eller egen væske, deretter hastighet og trykk på et flyttbart snittplan, strømlinjer, overflatetrykk, trykkfall, massebalanse, luftmotstand og løft, med hva den laminære metoden kan og ikke kan si.
 keywords: strømning, CFD, væske, fluid, beregningsmessig strømningsdynamikk, strømningssimulering, luft, vann, viskositet, tetthet, Reynolds-tall, laminær, turbulent, trykkfall, trykktap, innløp, utløp, lokk, hette, hastighet, volumstrøm, liter per minutt, statisk trykk, strømlinjer, snittplan, seksjonsplan, luftmotstand, løft, luftmotstandskoeffisient, løftekoeffisient, frontareal, ytre strømning, indre strømning, rør, kanal, samlerør, dyse, lattice Boltzmann, residual, konvergens
-from: 7dc75f29
+from: 572ae248
 ---
 
 En **Strømning**-studie beregner hvordan en væske beveger seg gjennom kanalene inne i delen (**intern**) eller rundt den (**ekstern**). Som standard er den **laminær, inkompressibel, isoterm og Newtonsk**: jevn strømning av en væske der tetthet og viskositet er faste, uten varme, turbulens og tyngdekraft. En **eksperimentell** turbulent modell finnes også, kun for kvalitative mønstre (se under). Den arbeider på de navngitte flatene som nettkjernen gir delen (se [Nettkjernen](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: 3D-afwerking: parallel en scallop
 summary: Werk die geboë oppervlak van die hele model af met 'n kogel-, stompneus- of plat eindfrees, in parallelle lyne teen enige hoek of in passe wat 'n ingestelde afstand uitmekaar is, sodat die riwwe tussen hulle die hoogte behou wat jy vra. Wat die bane waarborg, en wat nie.
 keywords: 3D-afwerking, afwerking, parallel, raster, scallop, konstante scallop, rif, kogelneus, stompneus, oppervlak, toleransie, staponderbreking, helling, materiaal om te laat staan, drop cutter, gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Twee bewerkings in Vervaardiging snyl die **hele model se oppervlak** met die gereedskap regop gehou (drie asse). Hulle neem geen keuses nie: hulle werk op al die model wat van bo af sigbaar is. Ruw die onderdeel eers (aanpassend of holte); 'n afwerkingspas oor onge­sneden voorraad waarsku dat dit diep sou sny.

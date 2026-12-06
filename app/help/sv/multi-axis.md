@@ -2,7 +2,7 @@
 title: 4- och 5-axlig bearbetning
 summary: Berätta för PartCraft vilka roterande axlar maskinen har, luta verktyget för valfri vanlig operation, finbearbeta en yta med en kulfräs som lutar när den skär, eller vrid delen under verktyget på en 4:e axel. Vad som skrivs till G-koden och vad som inte är bevisat.
 keywords: 5-axlig, femaxlig, 4-axlig, fjärde axeln, multiaxel, 3+2, indexerad, positionell, luta, lutande verktyg, roterande, trunnion, bord, huvud, A-axel, B-axel, C-axel, TCP, RTCP, verktygscentrumpunkt, G43.4, inverstid, G93, kinematik, vridpunkt, swarf, anfallsvinkel
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Tillverkning kan hålla verktyget i en vinkel, och den kan flytta de roterande axlarna under skärning. Tre saker gör det, från det enklaste och uppåt.

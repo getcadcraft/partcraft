@@ -2,7 +2,7 @@
 title: Łącz, przesuwaj i skaluj bryły; wzory po ścieżce
 summary: Twórz oddzielne bryły, a następnie łącz, tnij lub przecinaj je po fakcie, przesuwaj, obracaj, wyrównuj lub kopiuj, skaluj równomiernie lub wzdłuż X, Y i Z oraz kopiuj elementy lub bryły wzdłuż krzywej.
 keywords: bryła, bryły, wiele brył, nowa bryła, łącz, boolean, złącz, wytnij, przecięcie, odejmij, suma, zachowaj narzędzia, przesuń bryłę, kopiuj bryłę, obróć bryłę, wyrównaj, przesunięcie, skaluj, skalowanie nierównomierne, rozciągnij, afiniczne, wzór po ścieżce, wzór wzdłuż krzywej, wzór wzdłuż ścieżki, wzór sterowany krzywą
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

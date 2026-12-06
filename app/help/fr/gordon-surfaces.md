@@ -2,7 +2,7 @@
 title: Surfaces par un réseau de courbes (surface de Gordon)
 summary: Créez une seule surface lisse passant par une grille de courbes de profil et de guide dessinées dans des esquisses ou prises depuis les arêtes d'un modèle ; fermez-la en solide lorsque les profils sont fermés ; ce qui est exact, ce qui est ajusté, et les messages lorsqu'un réseau ne s'ajuste pas.
 keywords: tangence, g1, continuité tangente, plan de symétrie, surface de Gordon, réseau de courbes, surface de bord, surface de réseau, profils, guides, courbes guides, lissage avec guides, rails de guidage, peau, transfini, Coons, surface B-spline, surface libre
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

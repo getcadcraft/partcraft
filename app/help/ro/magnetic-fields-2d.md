@@ -2,7 +2,7 @@
 title: Câmpul magnetic în 2D (tutorial)
 summary: Calculați câmpul magnetic al unui electromagnet sau al unui magnet permanent cu biblioteca de analiză: rulați exemplele, citiți densitatea de flux, câmpul din întrefier, inductanța și forța de atracție, modificați proiectarea și construiți propriul model din bobine, magneți și fier.
 keywords: magnetic, magnetostatică, câmp magnetic, densitate de flux, tesla, electromagnet, solenoid, bobină, amperi-spire, miez de fier, întrefier, permeabilitate, inductanță, forță magnetică, reluctanță, circuit magnetic, potențial vector, electromagnetism, element finit, fem, motor, actuator, transformator, magnetostatic2d, magnet permanent, neodim, NdFeB, ferită, remanență, punct de funcționare, revenire, scurgere, magnet de reținere
-from: 215f6601
+from: f71cbb28
 ---
 
 Biblioteca de analiză a PartCraft poate calcula în 2D câmpul magnetic al bobinelor și al fierului: o secțiune transversală a unui obiect lung și constant pe toată lungimea lui, cum ar fi un electromagnet, un miez de transformator, o bară colectoare sau secțiunea transversală a unui motor. Acest tutorial rulează exemplul electromagnetului din bibliotecă, citește ce afirmă, îl modifică, arată cum să modelați propria formă și apoi adaugă un magnet permanent.

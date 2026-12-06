@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Koha e frontit",
-  "fields.surge.r.half": "Koha deri te gjysma e vlerës"
+  "fields.surge.r.half": "Koha deri te gjysma e vlerës",
+  "fields.error.singular": "matricë singulare",
+  "fields.error.unconnected": "një nyje nuk është e lidhur me asnjë temperaturë të njohur"
 }

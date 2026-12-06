@@ -2,7 +2,7 @@
 title: Kig ind med en snitvisning
 summary: Skær delen eller en samling med et plan for at se ind i den, med snitfladerne udfyldt. Flyt planet med en skyder, skær på en flad flade, du klikker på, og vend hvilken side der skæres væk.
 keywords: snit, snitvisning, skæring, afskæring, tværsnit, klipning, inde i, udsnit, plan, lukke, snitflader, skravering, samlingssnit
-from: a7555f7c
+from: e290c528
 ---
 
 **Snitvisningen** skærer modellen med et plan, så du kan se ind i den: huller, lommer, vægtykkelser og hvordan dele i en samling sidder sammen. Den virker i alle arbejdsområder og i en samling. Åbn den fra menuen {{ui:Visninger}} i gruppen **Vis**, vælg {{ui:Snitvisning}}, eller tryk {{key:X}}. Et kort åbnes nederst til venstre i visningen.

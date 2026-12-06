@@ -2,7 +2,7 @@
 title: Medan magnet dalam 2-D (tutorial)
 summary: Kira medan magnet bagi elektromagnet atau magnet kekal dengan pustaka analisis: jalankan contoh, baca ketumpatan fluks, medan jurang, kearuhan dan tarikan, ubah reka bentuk, dan bina model anda sendiri bagi gegelung, magnet dan besi.
 keywords: magnet, magnetostatik, medan magnet, ketumpatan fluks, tesla, elektromagnet, solenoid, gegelung, ampere-lilitan, teras besi, jurang udara, kebolehtelapan, kearuhan, daya magnet, keengganan, litar magnet, potensi vektor, elektromagnetik, unsur terhingga, fem, motor, penggerak, transformer, magnetostatic2d, magnet kekal, neodymium, ndfeb, ferit, remanen, titik kerja, undur, kebocoran, magnet pegang
-from: 215f6601
+from: f71cbb28
 ---
 
 Pustaka analisis PartCraft boleh mengira medan magnet gegelung dan besi dalam 2-D: keratan rentas sesuatu yang panjang dan sama sepanjang panjangnya, seperti elektromagnet, teras transformer, bar konduktor atau keratan rentas motor. Tutorial ini menjalankan contoh elektromagnet pustaka, membaca apa yang dikatakannya, mengubahnya, menunjukkan cara memodelkan bentuk anda sendiri, dan kemudian menambah magnet kekal.

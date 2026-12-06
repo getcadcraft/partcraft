@@ -2,7 +2,7 @@
 title: 3D-afwerking: evenwijdig en scallop
 summary: Werk het hele gebogen oppervlak van het model af met een bol-, radius- of vlakfrees, in evenwijdige lijnen onder elke hoek of in banen op een vaste afstand, zodat de kammen ertussen de hoogte houden die u vraagt. Wat de paden garanderen en wat niet.
 keywords: 3d-afwerking, afwerking, evenwijdig, raster, scallop, constante scallop, kam, bolfrees, radiusfrees, oppervlak, tolerantie, stapafstand, helling, over te laten materiaal, afdaalfrees, inkeping
-from: 942d2341
+from: 3411b957
 ---
 
 Twee bewerkingen in **Fabricage** frezen het **hele oppervlak van het model**, met het gereedschap verticaal gehouden (drie assen). Ze vragen geen selectie: ze werken op al het deel van het model dat van bovenaf zichtbaar is. Ruw het onderdeel eerst voor (adaptief of holte); een afwerkingsgang over onbewerkt ruwdeel waarschuwt dat er diep gesneden zou worden.

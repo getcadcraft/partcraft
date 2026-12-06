@@ -2,7 +2,7 @@
 title: Animare un manuale
 summary: Impostare fotogrammi chiave per le parti (posizione, visibile o nascosta, opacità, colore) e per la camera a un dato istante, registrare i passi di una vista esplosa, riprodurre le viste una dopo l'altra, poi riprodurle qui o salvare un video.
 keywords: illustrare, animazione, fotogramma chiave, linea del tempo, animazione di esplosione, camera, video, webm, mp4, riproduci
-from: df4f91f9
+from: 9680c20c
 ---
 
 Aprire la sezione {{ui:Animazione}}:

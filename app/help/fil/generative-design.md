@@ -2,7 +2,7 @@
 title: Palakihin ang hugis mula sa mga load (Generative)
 summary: Piliin ang mga face na hawak at may load, mga rehiyon na itatago at iiwang malinaw, target na volume at materyal, at i-generate ang mga outcome: ang pinakamatitibay na hugis para sa bawat volume, muling sinuri bilang solid, inihahambing sa table at dina-download bilang STL, STEP o bagong piyesa.
 keywords: generative design, topology optimization, topology optimisation, SIMP, magaan, lattice, organikong hugis, outcome, ihambing, mass, volume fraction, preserve, keep-in, obstacle, keep-out, design space, pinakamaliit na sukat ng member, STL, 3D printing
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Tinatanggal ng Generative workspace ang materyal na hindi kailangan ng mga load. Sinasabi mo kung saan hawak at may load ang piyesa, ano ang dapat manatili at ano ang dapat manatiling malinaw; hahanapin ng PartCraft ang pinakamatibay na hugis para sa bawat target volume (**topology optimisation**), muling susuriin ang bawat isa bilang solid gamit ang totoong materyal, at ipapakita ang mga outcome nang magkatabi. Gumagana ito sa mga pinangalanang face na ibinibigay ng mesh kernel sa piyesa (tingnan ang [The mesh kernel](topic:solid-kernels)).

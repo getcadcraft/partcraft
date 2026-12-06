@@ -2,7 +2,7 @@
 title: Skysčio tekėjimo modeliavimas (tekėjimo tyrimas)
 summary: Tekėjimas per detalės kanalus viduje arba aplink ją dėžėje: įleidimai, išleidimai, oras, vanduo ar jūsų skystis; tuomet greitis ir slėgis perkeliamoje pjūvio plokštumoje, srovės linijos, paviršiaus slėgis, slėgio kritimas, masės balansas, pasipriešinimas ir kėlimo jėga, bei ką laminarinis metodas gali ir ko negali pasakyti.
 keywords: tekėjimas, CFD, skystis, skysčių dinamika, tekėjimo modeliavimas, oras, vanduo, klampa, tankis, Reinoldso skaičius, laminarinis, turbulentinis, slėgio kritimas, slėgio nuostoliai, įleidimas, išleidimas, dangtis, kamštis, greitis, debitas, tūrinis debitas, litrai per minutę, statinis slėgis, srovės linijos, pjūvio plokštuma, pasipriešinimas, kėlimo jėga, pasipriešinimo koeficientas, kėlimo koeficientas, priekinis plotas, išorinis tekėjimas, vidinis tekėjimas, vamzdis, kanalas, kolektorius, antgalis, Boltzmanno gardelė, liekamasis dydis, konvergencija
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Tekėjimo** tyrimas parodo, kaip skystis juda per detalės kanalus viduje (**vidinis**) arba aplink ją (**išorinis**). Pagal numatytuosius nustatymus jis yra **laminarinis, nespūdus, izoterminis ir Niutono**: sklandus skysčio, kurio tankis ir klampa išlieka pastovūs, tekėjimas be šilumos, turbulencijos ir gravitacijos. Taip pat yra **eksperimentinis** turbulentinis modelis, skirtas tik kokybiniams vaizdams (žr. žemiau). Jis veikia su įvardytais paviršiais, kuriuos tinklo branduolys suteikia detalei (žr. [Tinklo branduolys](topic:solid-kernels)).

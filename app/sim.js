@@ -10,7 +10,7 @@
  *   dir 'normal'|[x,y,z]} | {id, type 'pressure', faces, p MPa} | {id, type 'gravity', dir:[x,y,z]}] }
  *   + kind 'thermal' | 'buckling' and the optional heat / thermal / thermalLoad fields: sim-thermal.js
  *   + kind 'flow' and the optional flow block (laminar CFD): flow-study.js
- *   + mesher 'tet' | 'voxel' (tetmesh.js / tetfea.js quadratic tets, or the voxel cubes; absent = 'voxel', what files
+ *   + mesher 'tet' | 'voxel' | 'hex' (hex = curved hexahedra, hexgen.js / hexfea.js, static studies only: file version 8; tetmesh.js / tetfea.js quadratic tets, or the voxel cubes; absent = 'voxel', what files
  *     saved before the tet mesher were solved with; new studies say 'tet'), refineCurved (tets: smaller elements on curved
  *     faces, default true), adaptive { target %, passes } (tets: automatic refinement, tetadapt.js; absent = off)
  * part.studies.generative = { v:1, material, materials:[ids] (outcomes), volfracs:[0.05–0.9], h | null, rmin mm | null,
@@ -26,10 +26,12 @@ import { newEnv, envProblems } from './env/env.js';
 import { readFlow } from './flow-study.js';   // kind 'flow': settings in study.flow (flow-study.js)
 import { NL_KINDS, readNlFields, nlJob } from './nlstudy.js';   // 0.8 SU.891: kinds 'nonlinear' | 'contact' (nlstudy.js, part_PART_3's mount)
 
-export const LIMITS = { simElements: 300000, genElements: 60000, tetElements: 150000, refs: 64, items: 32 };
-export const AUTO_ELEMENTS = { simulation: 20000, generative: 8000, tet: 12000 };
+export const LIMITS = { simElements: 300000, genElements: 60000, tetElements: 150000, hexElements: 12000, refs: 64, items: 32 };
+export const AUTO_ELEMENTS = { simulation: 20000, generative: 8000, tet: 12000, hex: 3000 };
 /** The study's mesher ('voxel' for studies saved before tets, and for flow, which has its own grid). */
-export const mesherOf = (st) => (st && st.kind !== 'flow' && st.mesher === 'tet' ? 'tet' : 'voxel');
+export const mesherOf = (st) => (st && st.kind !== 'flow' && st.mesher === 'tet' ? 'tet' : st && st.mesher === 'hex' ? (st.kind === 'static' ? 'hex' : 'tet') : 'voxel');   // 'hex' (curved hexahedra, MW.15) solves static studies only; any other kind with it set uses tets
+/** Hexes: the grid size for about `target` hexahedra (the tet-split fallback makes about twice as many). */
+export const hexAutoSize = (volume) => autoSize(volume, AUTO_ELEMENTS.hex);
 /** Tets: the lattice size for about `target` tets before grading (12 per cube of the BCC lattice). */
 export const tetAutoSize = (volume) => autoSize(12 * volume, AUTO_ELEMENTS.tet);
 
@@ -82,7 +84,7 @@ export function readSimStudy(raw) {
     v: 1, kind: ['static', 'modal', ...THERMAL_KINDS, 'flow', ...NL_KINDS].includes(raw.kind) ? raw.kind : bad(t('study.sim.err.unknown_kind')),
     material: material(raw.material), h: size(raw.h), elem: ['h8i', 'h8'].includes(raw.elem) ? raw.elem : bad(t('study.sim.err.unknown_elem')),
     // the mesher right after elem (where newSimStudy has it), only when present: older files read back unchanged
-    ...(raw.mesher !== undefined ? { mesher: ['tet', 'voxel'].includes(raw.mesher) ? raw.mesher : bad(t('study.sim.err.unknown_mesher')) } : {}),
+    ...(raw.mesher !== undefined ? { mesher: ['tet', 'voxel', 'hex'].includes(raw.mesher) ? raw.mesher : bad(t('study.sim.err.unknown_mesher')) } : {}),
     ...(raw.refineCurved !== undefined ? { refineCurved: typeof raw.refineCurved === 'boolean' ? raw.refineCurved : bad(t('study.sim.err.bad_refine_curved')) } : {}),
     ...(raw.adaptive !== undefined ? { adaptive: readAdaptive(raw.adaptive) } : {}),   // tets: automatic refinement (tetadapt.js), only when on
     modes: Math.round(num(raw.modes ?? 4, 1, 10, t('study.sim.what.modes'))), seq: Math.round(num(raw.seq ?? 0, 0, 1e6, t('study.sim.what.counter'))),
@@ -168,12 +170,17 @@ export function simJob(st, regen, { check = false, env = null } = {}) {
   if ((st.kind === 'static' || st.kind === 'buckling' || NL_KINDS.includes(st.kind)) && !loads.length && (tj.needsLoad || NL_KINDS.includes(st.kind))) problems.push(t('study.sim.add_load'));
   problems.push(...tj.problems);
   for (const it of st.kind === 'thermal' ? [] : [...constraints, ...loads]) if (it.faces && !it.faces.length) problems.push(t('study.sim.no_faces', { item: t('study.sim.item_name', { label: it.type === 'fixed' || it.type === 'frictionless' ? CONSTRAINT_LABEL[it.type] : LOAD_LABEL[it.type], n: it.id.replace(/\D/g, '') }) }));
-  const tet = mesherOf(st) === 'tet';
-  const h = st.h || (tet ? tetAutoSize(regen.stats.volume) : autoSize(regen.stats.volume, AUTO_ELEMENTS.simulation));
-  const est = Math.round((tet ? 12 : 1) * regen.stats.volume / h ** 3);   // tets: before grading near curved faces and edges
-  const lim = tet ? LIMITS.tetElements : LIMITS.simElements;
+  const tet = mesherOf(st) === 'tet', hexm = mesherOf(st) === 'hex';
+  const h = st.h || (tet ? tetAutoSize(regen.stats.volume) : hexm ? hexAutoSize(regen.stats.volume) : autoSize(regen.stats.volume, AUTO_ELEMENTS.simulation));
+  const est = Math.round((tet ? 12 : hexm ? 2 : 1) * regen.stats.volume / h ** 3);   // tets: before grading near curved faces and edges; hexes: the grid's cells, about twice that when the tet-split method is used
+  const lim = tet ? LIMITS.tetElements : hexm ? LIMITS.hexElements : LIMITS.simElements;
   if (est > lim) problems.push(t('study.sim.too_many', { n: est.toLocaleString('en-US'), max: lim.toLocaleString('en-US') }));
   const job = { kind: st.kind, modes: st.modes, material: materialOf(st.material), h, elem: st.elem, mesh: check ? null : meshForJob(regen.mesh), faces: regen.faces.map((f) => ({ area: f.area })), bcs: { constraints, loads }, ...tj.fields, ...nj.fields };
+  if (hexm) {   // MW.15: the hex mesher reads the exact surfaces like the tet mesher does (op hexSolve, hex-worker.js)
+    job.mesher = 'hex';
+    job.faces = regen.faces.map((f) => ({ area: f.area, type: f.type, ...(f.n ? { n: f.n.slice(), o: f.o.slice() } : {}), ...(f.axis ? { axis: { o: f.axis.o.slice(), d: f.axis.d.slice() }, r: f.r } : {}), ...(f.surf ? { surf: f.surf } : {}) }));
+    job.hexOpts = { method: 'auto', curv: 0, ...(st.h ? {} : { coarsen: true }) };   // an automatic size may be enlarged by the tet-split method to stay under its limit
+  }
   if (tet) {   // the tet mesher reads the exact surfaces (planes, cylinders) and the B-rep edges
     job.mesher = 'tet'; job.refineCurved = st.refineCurved !== false;
     if (st.adaptive && ['static', 'thermal', 'modal', 'buckling'].includes(st.kind)) job.adaptive = { target: st.adaptive.target, passes: st.adaptive.passes, maxElements: LIMITS.tetElements };   // tet-worker.js applies it (static / buckling without a thermal load, modal, steady thermal)

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Fronttid",
-  "fields.surge.r.half": "Tid til halv verdi"
+  "fields.surge.r.half": "Tid til halv verdi",
+  "fields.error.singular": "singulær matrise",
+  "fields.error.unconnected": "en node er ikke koblet til noen kjent temperatur"
 }

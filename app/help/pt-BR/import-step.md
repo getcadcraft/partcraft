@@ -2,7 +2,7 @@
 title: Abrir um arquivo STEP e construir sobre ele
 summary: Traga um modelo STEP do fornecedor ou de outro programa de CAD para o PartCraft como um corpo sólido, como uma nova peça ou adicionado à atual, defina qual lado é para cima, e adicione esboços e recursos a ele.
 keywords: step, stp, importar, abrir step, ap203, ap214, ap242, modelo de fornecedor, sólido burro, sólido importado, eixo para cima, z para cima, y para cima, triângulos, facetado, montagem step
-from: 02113abf
+from: b7923e59
 ---
 
 O PartCraft abre arquivos STEP (`.step` ou `.stp`, AP203, AP214 e AP242) como **corpos sólidos** nos quais você pode esboçar, cortar, furar e combinar com os seus próprios recursos. O corpo não tem histórico próprio: você não pode alterar as dimensões com que foi feito, só adicionar a ele ou cortar dele.

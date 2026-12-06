@@ -2,7 +2,7 @@
 title: Khulisa isimo ngemithwalo (Generative)
 summary: Khetha ubuso obubanjiwe nobulayishwe, izindawo ezigcinwa nezigcinwa zicwebile, ama-ivolumu anjongiwe nezinto zokwakha, bese uzikhiqiza: izimo eziqinile kakhulu ezitholakala ngevolumu ngayinye, ezihlolwa futhi njengezisekelo, ziqhathaniswe ethebuleni bese ziphakanyiselwa nge-STL, STEP noma ingxenye entsha.
 keywords: ukwakha okungeziwe, ukulungiswa kwetopology, SIMP, ukukhanya, lattice, isimo sezinto eziphilayo, imiphumela, qhathanisa, ubuningi, inani le-volumu, gcina, gcina ngaphakathi, isithiyo, gcina ngaphandle, indawo yokwakha, usayizi omncane wesakhiwo, STL, ukuphrinta ngo-3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 I-workspace ye-Generative isusa izinto ezingadingeki imithwalo. Uthi ingxenye ibanjwe kuphi futhi ilayishwe kuphi, yini okufanele ihlale ibambekile nokufanele ihlale ingenalutho; i-PartCraft ithola isimo esiqinile kakhulu ngevolumu ngayinye enjongiwe (**topology optimisation**), siphinde sihlolwe njengesisekelo nezinto zangempela, bese imiphumela ibonakala ndawonye. Isebenza ezinhlangothini ezibizwa ngamagama ikhestelo le-mesh elinikeza ingxenye (bheka [Ikhestelo le-mesh](topic:solid-kernels)).

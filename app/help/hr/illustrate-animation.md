@@ -2,7 +2,7 @@
 title: Animacija priručnika
 summary: Ključajte dijelove (mjesto, prikazano ili skriveno, neprozirnost, boja) i kameru u određenom vremenu, snimite korake rastavljenog pogleda, reproducirajte poglede jedan za drugim, zatim ih reproducirajte ovdje ili spremite kao video.
 keywords: ilustracija, animacija, ključna sličica, vremenska crta, animacija rastavljanja, kamera, video, webm, mp4, reprodukcija
-from: df4f91f9
+from: 9680c20c
 ---
 
 Otvorite odjeljak {{ui:Animacija}}:

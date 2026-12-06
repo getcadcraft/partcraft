@@ -2,7 +2,7 @@
 title: Animar un manual
 summary: Fije en un tiempo las piezas (posición, mostradas u ocultas, opacidad, color) y la cámara, grabe los pasos de una vista en despiece, reproduzca las vistas una tras otra, y luego reprodúzcala aquí o guarde un vídeo.
 keywords: ilustrar, animación, fotograma clave, cronología, animación de despiece, cámara, vídeo, webm, mp4, reproducir
-from: df4f91f9
+from: 9680c20c
 ---
 
 Abra la sección {{ui:Animación}}:

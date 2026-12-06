@@ -2,7 +2,7 @@
 title: Alkatrész vagy összeállítás exportálása USD-ként
 summary: Írja ki az alkatrészt, vagy a teljes összeállítást úgy, hogy minden alkatrész egyszer szerepel, és minden másolat a helyén van, USD-csomagként.
 keywords: usd, usdz, openusd, exportálás, összeállítás, csomag, renderelés, jelenet
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Válassza az {{ui:Export}} › {{ui:USD package (.usdz)}} lehetőséget.

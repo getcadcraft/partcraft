@@ -2,7 +2,7 @@
 title: Testek egyesítése, mozgatása és méretezése; pályamintázatok
 summary: Készítsen külön testeket, majd utólag egyesítse, vonja le vagy metssze őket, mozgassa, forgassa, igazítsa vagy másolja őket, méretezze egyenletesen vagy X, Y és Z szerint, illetve másoljon jellemzőket vagy testeket egy görbe mentén.
 keywords: test, testek, többtestes, új test, egyesítés, logikai művelet, levonás, metszet, unió, eszközök megtartása, test mozgatása, test másolása, test forgatása, igazítás, eltolás, méretezés, nem egyenletes méretezés, nyújtás, affin, pályamintázás, mintázat görbe mentén, tömb pálya mentén, görbe vezérelt mintázat
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

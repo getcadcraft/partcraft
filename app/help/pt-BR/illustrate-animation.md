@@ -2,7 +2,7 @@
 title: Animar um manual
 summary: Crie chaves para as peças (posição, exibida ou oculta, opacidade, cor) e para a câmera em um instante, grave os passos de uma vista explodida, reproduza as vistas uma após a outra, depois reproduza aqui ou salve um vídeo.
 keywords: ilustrar, animação, quadro-chave, linha do tempo, animação de explosão, câmera, vídeo, webm, mp4, reproduzir
-from: df4f91f9
+from: 9680c20c
 ---
 
 Abra a seção {{ui:Animação}}:

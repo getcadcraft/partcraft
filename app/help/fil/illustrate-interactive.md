@@ -2,7 +2,7 @@
 title: Ang interactive 3D file
 summary: I-export ang manual bilang isang HTML file na gumagana offline sa anumang browser, nang walang install, account o tracking: ang model, ang mga view, ang parts list (naka-link sa dalawang direksyon), ang animation at ang magnifier.
 keywords: illustrate, interactive, 3d file, html, offline, viewer, share, customer, shop floor
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, tapos {{ui:As}} {{ui:Interactive 3D file (HTML, gumagana offline)}}, mag-save ng isang `.html` file. Ipadala sa email, ilagay sa USB stick o shared folder: bubukas ito sa anumang browser na may WebGL 2, sa computer, tablet o phone.

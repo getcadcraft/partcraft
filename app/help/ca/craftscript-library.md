@@ -2,7 +2,7 @@
 title: La biblioteca d'anàlisi
 summary: La biblioteca de scripts d'anàlisi llegibles a l'espai de treball Script: què hi ha a cada grup, obrir una funció en només lectura, la seva capçalera amb mètode, referències i una comprovació, fer-ne la vostra còpia i com una còpia substitueix la funció de la biblioteca.
 keywords: biblioteca, craftlib, anàlisi, electroimant, estàtic, modal, tèrmic, optimització topològica, top88, SIMP, electromagnetisme, electroestàtica, magnetostàtica, fluid, lattice Boltzmann, LBM, malla, vòxel, tetraedres, referències, comprovació, verificació, còpia, ombra
-from: bf993859
+from: 8de5939f
 ---
 
 La biblioteca d'anàlisi és un conjunt de scripts, cadascun una funció que podeu llegir de dalt a baix: com es munta la matriu de rigidesa, on van les condicions de contorn, quin solucionador s'executa, com es calculen els resultats. No hi ha res amagat en una caixa negra; només els bucles interns ràpids (matrius d'elements, solucionadors dispersos, generació de malles) són integrats.

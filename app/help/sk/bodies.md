@@ -2,7 +2,7 @@
 title: Spájanie, presun a mierka telies; vzory po dráhe
 summary: Vytvorte samostatné telesá a potom ich spojte, vyrežte alebo prienik, presuňte, otočte, zarovnajte alebo skopírujte, zmeňte mierku rovnomerne alebo podľa X, Y a Z a kopírujte prvky alebo telesá pozdĺž krivky.
 keywords: teleso, telesá, viacteleso, nové teleso, spojiť, bulovská operácia, spojenie, vyrezanie, prienik, odčítanie, zjednotenie, ponechať nástroje, presun telesa, kopírovanie telesa, otočenie telesa, zarovnanie, posun, mierka, nerovnomerná mierka, natiahnutie, afinná, vzor po dráhe, vzor pozdĺž krivky, pole pozdĺž dráhy, vzor riadený krivkou
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

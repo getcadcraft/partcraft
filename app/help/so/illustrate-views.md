@@ -2,7 +2,7 @@
 title: Muuqaalada, qaabka, goynta iyo indha-weyneeyaha
 summary: Buugga waxa uu haystaa liis tiro-ah oo muuqaalo ah. Muuqaal kasta wuxuu kaydiyaa kaamarada, xaaladda kala firdhisan, iyo qayb kasta haddii la muujiyo, la shabeeg-ayo, caddaynta iyo midabkeeda, iyo sidoo kale qaabka, goynta sanduuqa ama qaybta, iyo indha-weyneeyaha.
 keywords: illustrate, muuqaal, kaamara, qari, shabeeg, kala saar, caddayn, midab, goyn, goynta sanduuqa, indha-weyneeye, x-ray, qaabka xarriiq-fanka
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Muuqaalka iyo muuqaalladiisa

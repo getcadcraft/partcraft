@@ -2,7 +2,7 @@
 title: Eksportuj część lub złożenie jako USD
 summary: Zapisz część albo całe złożenie, w którym każda część występuje raz, a każda kopia jest umieszczona, jako paczkę USD.
 keywords: usd, usdz, openusd, eksport, złożenie, paczka, renderowanie, scena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Wybierz {{ui:Eksport}} › {{ui:Paczka USD (.usdz)}}.

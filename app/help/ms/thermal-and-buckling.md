@@ -2,7 +2,7 @@
 title: Haba, tegasan haba dan lengkokan
 summary: Cari suhu dalam bahagian daripada suhu tetap, fluks haba, kuasa haba, perolakan dan sinaran (mantap atau mengikut masa), beban kajian tegasan dengan kenaikan suhu, dan cari beban yang menyebabkan bahagian langsing melengkok, dengan apa yang setiap kaedah boleh dan tidak boleh beritahu anda.
 keywords: haba, pemindahan haba, haba, suhu, konduksi, perolakan, pekali filem, sinaran, pemancaran, fluks haba, kuasa haba, penjanaan haba, sink haba, fana, masa, penyejukan, pemanasan, Crank-Nicolson, Euler tersirat, imbangan haba, tegasan haba, tegasan haba mengikut masa, tegasan haba fana, pelindapkejutan, sejarah tegasan, masa terburuk, pengembangan haba, pekali pengembangan, lengkokan, lengkokan Euler, faktor beban, beban kritikal, tiang, langsing, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Kajian ini terdapat dalam ruang kerja Simulation di sebelah tegasan statik dan frekuensi semula jadi (lihat [Semak tegasan dan pesongan](topic:simulation)). Pilihnya dalam kotak **Jenis** panel. Ia menggunakan mesh kiub kecil yang sama dan senarai bahan yang sama; setiap bahan dalam pustaka mempunyai kekonduksian haba, haba tentu dan pekali pengembangan (nilai buku rujukan biasa, ditunjukkan di bawah **Sifat**).

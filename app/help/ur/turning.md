@@ -2,7 +2,7 @@
 title: لیتھ پر ٹرننگ
 summary: ایک ٹرن شدہ پرزے کو چہرہ دیں، روف کریں، فنش کریں، گروو کریں، پرزہ الگ کریں، تھریڈ کریں اور ڈرل کریں، اس خاکے سے جو پرزہ گھومنے پر بناتا ہے۔ لیتھ ٹولز، فی گردش feeds، لیتھ پوسٹس، اور کیا ابھی ثابت نہیں ہوا۔
 keywords: ٹرننگ, لیتھ, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacture میں لیتھ کے لیے سات آپریشنز ہیں۔ یہ کسی بھی پرزے پر کام کرتے ہیں: کاٹا جانے والا وہ **خاکہ ہے جو پرزہ اپنے گھومنے پر بناتا ہے**، اسٹاک کے درمیان کے گرد، اس لیے جو پرزہ گول نہیں اسے اس گول شکل تک کم کیا جاتا ہے جو اسے تھامے ہوئے ہے۔

@@ -8,6 +8,7 @@ import { el, fillDl } from './ui-util.js';
 import { t } from './i18n.js';
 import { MATERIALS, presetOf } from './bom.js';
 import * as P from './part.js';
+import { fitView } from './print-fit.js';   // 0.13 MW.68: the Fit line of the part
 import { nameFeatures } from './brep.js';
 import * as V from './vec.js';
 import { planeFrame } from './kernel.js';
@@ -23,6 +24,7 @@ import './surface-ui.js';
 import './meshimport.js';
 import { mountSketchProps } from './sketch-props-ui.js';
 import { mountFeatureProps } from './feature-props-ui.js';
+import { mountPatternSkip } from './pattern-skip-ui.js';   // 0.13 MW.5
 import { krnAddon, krnNote } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on's note on the part
 
 export function mountProps(ctx) {
@@ -65,6 +67,13 @@ export function mountProps(ctx) {
       setTimeout(() => { if (host.isConnected && b.kind === 'value') g.setValue(id, b.orig); }, 400);
     } });
     for (const [id, b] of bind) { const n = host.querySelector('[data-pg-row="' + id + '"]'); if (n) for (const k of Object.keys(b.el.dataset)) n.dataset[k] = b.el.dataset[k]; }
+    // MW.4: the grid's own box for a number that takes an expression gets the name list, the first time it is focused (the grid redraws its rows on sort and filter)
+    const completed = new WeakSet();
+    host.addEventListener('focusin', (e) => {
+      const inp = e.target;
+      if (!ctx.complete || inp.tagName !== 'INPUT' || inp.type !== 'text' || completed.has(inp) || !inp.closest('[data-param-key]')) return;
+      completed.add(inp); ctx.complete(inp);
+    });
     return [host, ...(rest.length ? [el('div', { className: 'pc-props' }, ...rest)] : [])];
   }
 
@@ -94,8 +103,10 @@ export function mountProps(ctx) {
     });
     matSel.dataset.partMaterial = '1';
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
+    const fv = fitView(ctx.part);
+    const fitRow = fv.has ? field(t('pfit.prop.label'), el('span', { dataset: { partFit: fv.state } }, fv.stale.length ? t('pfit.prop.changed', { state: t('pfit.state.untested'), names: fv.stale.map((x) => x.name).join(', ') }) : fv.place && fv.state !== 'untested' && fv.state !== 'fits' ? t('pfit.prop.place', { state: t('pfit.state.' + fv.state), place: fv.place }) : t('pfit.state.' + fv.state))) : [];
     return [
-      ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), matSel), ...field(t('app.part.curves'), res)], 'part', t('app.grid.part')),
+      ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), matSel), ...field(t('app.part.curves'), res), ...fitRow], 'part', t('app.grid.part')),
       el('p', { className: 'pc-note', ...(krnAddon() ? { dataset: { krnNote: '' } } : {}) }, krnAddon() && !ctx.useExact ? krnNote(ctx.regen, krnAddon()) : ctx.useExact ? t('app.part.note_exact') : exactOff() ? t('kernel.part.note') : exact.state === 'loading' ? t('app.part.note_mesh_loading') : t('app.part.note_mesh_off')),
       el('p', { className: 'pc-note' }, t('app.part.start_note')),
       ctx.BUI.bodiesBlock(),
@@ -167,13 +178,14 @@ export function mountProps(ctx) {
   }
 
   const { sketchDimsBlock, sketchProps } = mountSketchProps({
-    numInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx,
+    numInput, selectInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx,
   });
 
   const GRID_FEATURES = new Set(['extrude', 'revolve', 'hole', 'fillet', 'chamfer', 'shell']);
+  const patternSkip = mountPatternSkip({ setFeature, field, check, textInput: ctx.textInput, status, btn: (...a) => ctx.btn(...a), renderProps, getRegen: () => ctx.regen, getSel: () => ctx.sel, getPart: () => ctx.part });
   const { featureProps, faceWords, refList } = mountFeatureProps({
     setFeature, field, planeLabel, sketchStateWord, editSketch, selectInput, numInput, check, rollTo, moveSelected, deleteSelected, named, endPick, startPick, exactWhy, propGridBlock, sketchDimsBlock, GRID_FEATURES, ctx,
-    textInput: ctx.textInput, status,   // 0.12 ORS4.18: an add-on feature's panel
+    textInput: ctx.textInput, status, patternSkip,   // 0.12 ORS4.18: an add-on feature's panel; 0.13 MW.5: the pattern's skip rows
   });
 
 
@@ -190,5 +202,5 @@ export function mountProps(ctx) {
     return t('app.entity.named', { kind, id });
   }
 
-  return { addonSections, partProps, faceProps, featureProps, faceWords, refList, sketchProps, entityName };
+  return { addonSections, partProps, faceProps, featureProps, faceWords, refList, sketchProps, entityName, patternSkip };
 }

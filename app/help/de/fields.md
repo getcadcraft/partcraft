@@ -2,7 +2,7 @@
 title: Felder: Formen als Abstände
 summary: Was ein Feld ist (eine Form, gespeichert als Abstand zu ihrer Oberfläche), wie man eines aus Grundkörpern, booleschen Operationen, Gittern und Minimalflächen in einem Skript baut, wie es zu einem Körper wird und warum dasselbe Skript immer dieselben Bytes ergibt.
 keywords: feld, vorzeichenbehafteter abstand, sdf, voxel, gyroid, tpms, gitter, boolesch, versatz, schale, verschmelzen, dual contouring, deterministisch, wasserdicht, mannigfaltig, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 Ein **Feld** beschreibt eine Form über den Abstand jedes Punkts zu ihrer Oberfläche: negativ innen, null auf der Oberfläche, positiv außen. Eine Kugel mit Radius 5 ist „der Abstand zum Mittelpunkt minus 5“. Formen werden kombiniert, indem man mit Abständen rechnet: Die Vereinigung ist der kleinere von beiden Werten, die Schnittmenge der größere, und das Abziehen einer Form von einer anderen ist der größere Wert aus der ersten und dem negierten Wert der zweiten. Eine Form um 1 mm zu vergrößern heißt, 1 vom Abstand abzuziehen; eine hohle Wand ist der Abstand, umgeklappt.

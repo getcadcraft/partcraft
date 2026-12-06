@@ -2,7 +2,7 @@
 title: ເຈາະຮູ ແລະ ຮູນັ່ງຢູ່ຈຸດ sketch
 summary: ວາງຈຸດໃນ sketch ເທິງໜ້າ, ສ້າງຮູແບບງ່າຍ, ຮູນັ່ງ, ຮູເຊັນ ຫຼື ຮູເກີຍວ (ISO metric) ຢູ່ທຸກຈຸດ, ຕັ້ງເສັ້ນຜ່າສູນກາງ ແລະ ຄວາມເລິກ, ແລະ ແກ້ຮູທີ່ເຈາະຜິດທິດທາງ.
 keywords: hole, hole wizard, drill, ເກລຽວທີ່ສ້າງແບບ, 3D printing, counterbore, cbore, countersink, csink, ຮູເກີຍວ, thread, tap drill, metric thread, M6, through all, blind hole, ຮູສະກູ, points, hole centers
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} ເຈາະຮູໜຶ່ງຮູຢູ່ແຕ່ລະຈຸດວ່າງຂອງ sketch. ຈຸດວ່າງແມ່ນຈຸດທີ່ສ້າງດ້ວຍເຄື່ອງມືຈຸດ, ບໍ່ແມ່ນປາຍຂອງເສັ້ນ ຫຼື ຈຸດກາງຂອງວົງມົນ.

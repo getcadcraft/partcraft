@@ -2,7 +2,7 @@
 title: Runda, fasa och gör ihålig med Rundning, Fas och Skal
 summary: Välj kanter och lägg till rundningar med konstant eller variabel radie samt fasningar med lika avstånd, två avstånd eller avstånd och vinkel, gör en del ihålig med Skal genom att välja ytorna som ska öppnas, ändra vilka kanter eller ytor en funktion använder, och åtgärda de vanliga felen.
 keywords: rundning, runda, blandning, fas, avfasning, skal, ihålig, väggtjocklek, kanter, ytor, välj kanter, shift-klick, öppen yta, exakt kärna, nätkärna, finns inte ännu
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

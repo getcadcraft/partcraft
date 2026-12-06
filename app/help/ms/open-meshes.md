@@ -2,7 +2,7 @@
 title: Buka STL, OBJ atau 3MF sebagai jasad pepejal
 summary: Tukar mesh daripada pengimbas, laman cetakan 3D atau program lain kepada pepejal yang boleh dipotong, ditambah dan dilakar; apa yang PartCraft baiki semasa proses, dan apa yang tidak dapat dibaiki.
 keywords: stl, obj, 3mf, mesh, mesh ke pepejal, tukar mesh, imbasan, kedap air, baiki, lubang, jurang, unit, paksi atas, jasad diimport, muka rata
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft membuka mesh STL, OBJ dan 3MF sebagai **jasad pepejal**. Jasad itu berfungsi seperti mana-mana pepejal lain: potong, tambah, gerudi, corakkan, gunakan dalam himpunan atau untuk pemesinan, dan lakar pada muka rata. Ia tidak mempunyai sejarah sendiri: mesh hanyalah segitiga, jadi saiznya tidak boleh diubah, hanya boleh ditambah atau dipotong.

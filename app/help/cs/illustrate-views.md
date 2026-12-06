@@ -2,7 +2,7 @@
 title: Pohledy, vzhledy, řezy a lupa
 summary: Návod uchovává seřazený seznam pohledů. Každý ukládá kameru, rozložený stav a pro každý díl, zda je zobrazen nebo zprůsvitněn, jeho neprůhlednost a barvu, dále styl, řez nebo výřez kvádrem a lupu.
 keywords: illustrate, pohled, kamera, skrýt, zprůsvitnit, izolovat, neprůhlednost, barva, řez, výřez, lupa, rentgen, styl čárové grafiky
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scéna a její pohledy

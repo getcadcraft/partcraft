@@ -2,7 +2,7 @@
 title: د پرزې یا اسمبلي USD په توګه صادرول
 summary: پرزه، یا ټوله اسمبلي چې هر پرزه یو ځل ولیکل شي او د هر کاپي ځای ټاکل شوی وي، د USD بسته په توګه ولیکئ.
 keywords: usd, usdz, openusd, صادرول, اسمبلي, بسته, رنډر, صحنه
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 {{ui:Export}} › {{ui:USD package (.usdz)}} وټاکئ.

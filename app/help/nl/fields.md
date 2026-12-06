@@ -2,7 +2,7 @@
 title: Velden: vormen als afstanden
 summary: Wat een veld is (een vorm opgeslagen als de afstand tot zijn oppervlak), hoe u er een bouwt uit primitieven, booleaanse bewerkingen, roosters en minimale oppervlakken in een script, hoe het een lichaam wordt, en waarom hetzelfde script altijd dezelfde bytes geeft.
 keywords: veld, gesigneerde afstand, sdf, voxel, gyroid, tpms, rooster, booleaans, offset, uitholling, mengen, dual contouring, deterministisch, waterdicht, manifold, blok
-from: faab7480
+from: 61d8abb2
 ---
 
 Een **veld** beschrijft een vorm door de afstand van elk punt tot zijn oppervlak: negatief binnenin, nul op het oppervlak, positief erbuiten. Een bol met straal 5 is "de afstand tot het middelpunt min 5". Vormen combineren is rekenen met afstanden: de vereniging is de kleinste van twee, de doorsnede de grootste, en een vorm van een andere aftrekken is het grootste van de eerste en min de tweede. Een vorm 1 mm laten groeien trekt 1 af van de afstand; een holle wand is de afstand, dubbelgevouwen.

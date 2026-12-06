@@ -2,7 +2,7 @@
 title: Površine kroz mrežu krivulja (Gordonova površina)
 summary: Napravite jednu glatku površinu kroz mrežu profilnih i vodećih krivulja nacrtanih u skicama ili uzetih iz ivica modela, zatvorite je u čvrsto tijelo kada su profili zatvoreni, te šta je tačno, šta je prilagođeno i poruke kada mreža ne odgovara.
 keywords: tangenta, G1, tangentnost, tangentni kontinuitet, ravan ogledala, Gordonova površina, mreža krivulja, granična površina, mrežna površina, profili, vodilice, vodeće krivulje, prijelaz s vodilicama, vodeće šine, koža, transfinitna, Coons, B-spline površina, slobodna površina
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

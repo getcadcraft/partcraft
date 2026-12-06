@@ -69,6 +69,7 @@ The rules:
 - A number setting is a number, or `=` and an expression, which makes an equation: `depth = thick`.
 - In a sketch: `on` names the plane (`front`, `top`, `right`, `face Base end`, `face Revolve1 side l3`); geometry is `point <name> x, y`, `line <name> <point> <point>`, `circle <name> <centre> <radius>`, `arc <name> <centre> <start> <end>` (counter-clockwise) or `spline <name> fit|control <points>`; relations are their type and the names they join (`O` is the origin); a dimension ends with its value or `= expression`.
 - Optional settings of a geometry or relation line go in square brackets at the end, separated by `;`: `[construction]`, `[side -1; label 5, 3]`.
+- `expect` states what the built part must meet, at the left edge after the features: `expect size x <= 120`, `expect volume between 39000, 41000`, `expect wall >= 1.2`, `expect bodies = 1`. The measurements are `volume` (mm³), `area` (mm²), `size x`, `size y`, `size z` and `wall` (mm), `mass` (g, needs a material) and `bodies`. The comparisons are `<`, `<=`, `>`, `>=`, `=` (add `within 0.5` to allow a difference) and `between a, b`. The right side is a number or an expression of the parameters: `expect size x <= width + 20`. An indented `note` says why. An unknown measurement is an error with its line number. See [Drive a part with parameters](topic:parameters).
 - `#` starts a comment (at the start of a line or after a space). Names with spaces go in "double quotes".
 - Feature ids count from f1 in the order written. Edge and face references use them, for example `edge f2.side:l3 f2.end [at 50, 0, 10]`.
 - Settings the format has no words for are written `json` and a value; they are read back as they are.
@@ -81,7 +82,7 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 
 | Command | What it does |
 |---|---|
-| `info <part>` | Features, parameters, rollback bar, the built solid's volume and size |
+| `info <part>` | Features, parameters, rollback bar, the built solid's volume and size, and each `expect` line met or not |
 | `params <part>` | Every parameter and equation with its value |
 | `set <part> width=150 Base.depth==thick` | Forward: change parameters, link numbers (`==` or an expression), set plain numbers |
 | `drive <part> Base.depth=12` | Backward: solve the parameter behind a driven number (`--prefer width` picks one) |
@@ -91,7 +92,7 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 | `script <in.pcscript> -o part.json` | Script to part |
 | `to-script <part> -o part.pcscript` | Part to script |
 | `rollback <part> [<feature>]`, `forward <part> [--end]` | Move the rollback bar in the file |
-| `check <part> [--strict]` | The discipline check (below) |
+| `check <part> [--strict]` | The discipline check (below), including the part's `expect` lines |
 
 `build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong. A script is never rewritten in place: give `-o` to save a changed copy.
 
@@ -104,6 +105,7 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 | A sketch that is over defined (conflicting or repeated relations) | error |
 | A feature that does not build | error |
 | A parameter or equation with an error, or parameters that use each other | error |
+| An `expect` line the built part does not meet, with the measured value (a measurement that cannot be made, such as mass without a material, is not a finding) | error |
 | A sketch that is under defined, with its degrees of freedom | warning |
 | Numbers typed straight into features and dimensions that no parameter drives | warning |
 | A parameter nothing uses | warning |

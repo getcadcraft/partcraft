@@ -2,7 +2,7 @@
 title: Calor, tensão térmica e flambagem
 summary: Descubra as temperaturas em uma peça a partir de temperaturas fixas, fluxo de calor, potência térmica, convecção e radiação (permanente ou ao longo do tempo), carregue um estudo de tensão com uma elevação de temperatura e descubra a carga na qual uma peça esbelta flamba, com o que cada método pode e não pode informar.
 keywords: térmico, transferência de calor, calor, temperatura, condução, convecção, coeficiente de película, radiação, emissividade, fluxo de calor, potência térmica, geração de calor, dissipador, transiente, tempo, resfriamento, aquecimento, Crank–Nicolson, Euler implícito, balanço de calor, tensão térmica, tensão térmica ao longo do tempo, tensão térmica transiente, têmpera, choque térmico, histórico de tensão, pior instante, expansão térmica, coeficiente de expansão, flambagem, flambagem de Euler, fator de carga, carga crítica, pilar, esbelto, autovalor
-from: 1a1b7545
+from: 52740004
 ---
 
 Estes estudos ficam na área de trabalho Simulação, ao lado de tensão estática e frequências naturais (veja [Verificar tensão e deflexão](topic:simulation)). Escolha-os na caixa **Tipo** do painel. Eles usam a mesma malha de cubos pequenos e a mesma lista de materiais; cada material da biblioteca tem uma condutividade térmica, um calor específico e um coeficiente de expansão (valores típicos de manuais, mostrados em **Propriedades**).

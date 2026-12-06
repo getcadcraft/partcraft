@@ -2,7 +2,7 @@
 title: Acabado 3D: paralela y scallop
 summary: Acabado de toda la superficie curva del modelo con fresa de punta esférica, redonda o plana, en líneas paralelas a cualquier ángulo o en pasadas separadas una distancia fija, para que las crestas entre ellas tengan la altura pedida. Lo que garantizan las trayectorias y lo que no.
 keywords: acabado 3d, acabado, paralela, raster, scallop, scallop constante, cúspide, punta esférica, punta redonda, superficie, tolerancia, paso lateral, pendiente, material a dejar, drop cutter, corte excesivo
-from: 942d2341
+from: 3411b957
 ---
 
 Fabricación-pe mokõi operación ojapo **toda la superficie del modelo** herramienta vertical rehe (tres ejes). Ndaha'éi selección: trabajan sobre todo modelo ohechakuaáva arriba gui. Pieza desbaste ojapova primero (adaptativo térã pocket); pasada de acabado material sin cortar rehe avisa cortaría hondo.

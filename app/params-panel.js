@@ -15,6 +15,7 @@
  *                                   calls onchange(v) as before; "=expr" (or any expression) links it; a plain number in
  *                                   a linked field solves the variable behind it (driveBack, a dialog when several);
  *                                   the "ƒ" button after a driven field shows its equation and unlinks it
+ *   pp.complete(input, exclude?)    the name-completion list under a text box that takes an expression (expr-complete.js; MW.4)
  *   pp.dimTyped(sketchId, constraintId, text) → true when it handled the text typed in the sketch's dimension box
  *   pp.key(e) → true for the rollback keys ([ back one feature, ] forward one, End to the end; model mode only)
  *   pp.roll(delta | 'end')
@@ -25,8 +26,10 @@ import * as PP from './params-part.js';
 import { literal, formatNumber } from './expr.js';
 import { partToScript, scriptToPart, ScriptError } from './script.js';
 import * as CF from './configs.js';
+import * as EX from './expect.js';   // 0.13 MW.52
 import { paramUses, usesCount } from './params-uses.js';
 import { t } from './i18n.js';
+import { attach as attachComplete, entriesFor } from './expr-complete.js';
 
 const fmt = (v) => (v === null || v === undefined ? '' : formatNumber(v));
 let uid = 0;
@@ -108,6 +111,18 @@ export function mountParams(host) {
     return true;
   }
 
+  // ---------------------------------------------------------------- name completion (MW.4, expr-complete.js)
+  /** A list of the names an expression may use under text box `inp` (parameters with their values, functions, pi). `exclude` = a name that may not be offered (the parameter being defined). */
+  function complete(inp, exclude = null) {
+    return attachComplete(inp, {
+      entries: () => {
+        const p = host.part().params;
+        const ex = typeof exclude === 'function' ? exclude() : exclude;
+        return entriesFor(p, p && p.vars.length ? PR.evaluateVars(p).values : null, { exclude: ex });
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- number fields (feature panels, sketch dimensions)
   function numInput(value, onchange, { min = null, max = null } = {}, key) {
     const part = host.part();
@@ -138,6 +153,7 @@ export function mountParams(host) {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = show(value); inp.blur(); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); apply(); inp.blur(); } });
     inp.addEventListener('change', apply);
     inp.addEventListener('blur', apply);
+    complete(inp);
     return inp;
   }
 
@@ -365,6 +381,7 @@ export function mountParams(host) {
       const name = el('input', { type: 'text', className: 'pc-input', value: v.name, maxLength: 40, 'aria-label': t('ui.params.var.name_of', { name: v.name }), spellcheck: false });
       name.addEventListener('change', () => { const n = name.value.trim(); if (n && n !== v.name) setVarFrom(v.name, { rename: n }); else name.value = v.name; });
       const expr = el('input', { type: 'text', className: 'pc-input', value: v.expr, 'aria-label': t('ui.params.var.expr_of', { name: v.name }), spellcheck: false });
+      complete(expr, v.name);
       expr.addEventListener('change', () => { const x = expr.value.trim(); if (x && x !== v.expr) setVarFrom(v.name, { expr: x }); else expr.value = v.expr; });
       const val = el('input', { type: 'text', className: 'pc-input pc-pval', value: fmt(v.value), inputMode: 'decimal', 'aria-label': t('ui.params.var.value_of', { name: v.name }), title: PR.isDriving(v) ? t('ui.params.var.value_title') : t('ui.params.var.driven_title') });
       val.addEventListener('change', () => {
@@ -381,6 +398,7 @@ export function mountParams(host) {
     });
     const newName = el('input', { type: 'text', className: 'pc-input', placeholder: t('ui.params.new.name_ph'), maxLength: 40, 'aria-label': t('ui.params.new.name'), spellcheck: false, dataset: { newName: '' } });
     const newExpr = el('input', { type: 'text', className: 'pc-input', placeholder: t('ui.params.new.value_ph'), 'aria-label': t('ui.params.new.value'), spellcheck: false, dataset: { newExpr: '' } });
+    complete(newExpr, () => newName.value.trim());
     const onEnter = (e) => { if (e.key === 'Enter') { e.preventDefault(); addVar(newName, newExpr); } };
     newName.addEventListener('keydown', onEnter); newExpr.addEventListener('keydown', onEnter);
     out.push(el('div', { className: 'pc-block' },
@@ -394,6 +412,7 @@ export function mountParams(host) {
     // equations
     const lrows = rep.links.map((l) => {
       const expr = el('input', { type: 'text', className: 'pc-input', value: l.expr, 'aria-label': t('ui.params.eq.of', { label: l.label }), spellcheck: false });
+      complete(expr);
       expr.addEventListener('change', () => { const x = expr.value.trim(); if (!x || x === l.expr) { expr.value = l.expr; return; } typed(l.target, '=' + x.replace(/^=\s*/, ''), l.value, null); });
       return el('li', { className: 'pc-peq' + (l.error ? ' is-error' : ''), dataset: { target: l.target } },
         el('span', { className: 'pc-peq-label' }, l.label), el('span', { className: 'pc-peq-eq' }, '='), expr,
@@ -403,6 +422,82 @@ export function mountParams(host) {
     });
     out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.params.eqs')),
       lrows.length ? el('ul', { className: 'pc-peqs', dataset: { links: '' } }, ...lrows) : el('p', { className: 'pc-muted' }, t('ui.params.eqs.empty'))));
+
+    // expectations (0.13 MW.52, expect.js): what the built part must meet, checked after every rebuild
+    {
+      const results = EX.evaluateExpects(part, host.regen ? host.regen() : null);
+      const resOf = new Map(results.map((r) => [r.expect.id, r]));
+      const names = rep.vars.map((v) => v.name);
+      const kindLabel = (k) => t('expect.kind.' + k.replace(' ', '_'));
+      const opLabel = (o) => (o === 'between' ? t('expect.op.between') : o);
+      const edit1 = (label, fn) => host.commit(label, () => {
+        const p = host.part(), list = (p.expects || []).map((x) => ({ ...x }));
+        fn(list);
+        if (list.length) p.expects = list; else delete p.expects;
+      });
+      const sel = (opts, value, label, cb) => {
+        const s = el('select', { className: 'pc-select', 'aria-label': label });
+        for (const [v, l] of opts) s.append(el('option', { value: v, selected: v === value }, l));
+        s.addEventListener('change', () => cb(s.value));
+        return s;
+      };
+      const kinds = EX.EXPECT_KINDS.map((k) => [k, kindLabel(k)]), ops = EX.EXPECT_OPS.map((o) => [o, opLabel(o)]);
+      const textOf = (e, second) => (second ? (e.expr2 !== undefined ? e.expr2 : fmt(e.value2)) : (e.expr !== undefined ? e.expr : fmt(e.value)));
+      const setSide = (e, second, side) => {
+        const [v, x] = second ? ['value2', 'expr2'] : ['value', 'expr'];
+        delete e[v]; delete e[x];
+        if (side.expr !== undefined) e[x] = side.expr; else e[v] = side.value;
+      };
+      const valueBox = (text, label, cb) => {
+        const i = el('input', { type: 'text', className: 'pc-input pc-pval', value: text, 'aria-label': label, spellcheck: false });
+        complete(i);
+        i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); i.blur(); } ev.stopPropagation(); });
+        i.addEventListener('change', () => { const sd = EX.sideFromText(i.value, names); if (sd.error) { host.status(sd.error, true); i.value = text; return; } cb(sd); });
+        return i;
+      };
+      const rows = (part.expects || []).map((e) => {
+        const r = resOf.get(e.id);
+        const state = r ? (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'nm') : 'nm';
+        const stText = state === 'ok' ? '✓ ' + t('expect.ok') + (r.value !== null ? ' (' + fmt(+r.value.toPrecision(10)) + ')' : '') : state === 'fail' ? r.text : (r ? r.text : t('expect.nm'));
+        const change = (fn) => edit1(t('expect.undo.edit'), (list) => { const x = list.find((q) => q.id === e.id); if (x) fn(x); });
+        const kindSel = sel(kinds, e.kind, t('expect.kind_label'), (v) => change((x) => { x.kind = v; }));
+        const opSel = sel(ops, e.op, t('expect.op_label'), (v) => change((x) => { const was = x.op; x.op = v; if (v !== '=') delete x.tol; if (v === 'between' && was !== 'between') { x.value2 = x.value !== undefined ? x.value : 0; if (x.expr !== undefined) x.expr2 = x.expr; if (x.expr2 !== undefined) delete x.value2; } if (v !== 'between') { delete x.value2; delete x.expr2; } }));
+        const v1 = valueBox(textOf(e, false), t('expect.value_label'), (sd) => change((x) => setSide(x, false, sd)));
+        const v2 = e.op === 'between' ? valueBox(textOf(e, true), t('expect.value2_label'), (sd) => change((x) => setSide(x, true, sd))) : null;
+        const note = el('input', { type: 'text', className: 'pc-input', value: e.note || '', maxLength: EX.MAX_NOTE, placeholder: t('expect.note_label'), 'aria-label': t('expect.note_label') });
+        note.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); note.blur(); } ev.stopPropagation(); });
+        note.addEventListener('change', () => { if (note.value.trim() !== (e.note || '')) change((x) => { const n = note.value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, EX.MAX_NOTE); if (n) x.note = n; else delete x.note; }); });
+        return el('li', { className: 'pc-expect-row' + (state === 'fail' ? ' is-error' : ''), dataset: { expect: e.id, expectState: state } },
+          kindSel, opSel, v1, v2, note,
+          el('button', { type: 'button', className: 'pc-btn pc-btn-sm is-danger', title: t('expect.delete', { what: r ? r.what : e.kind }), 'aria-label': t('expect.delete', { what: r ? r.what : e.kind }), onclick: () => edit1(t('expect.undo.delete'), (list) => { const i = list.findIndex((q) => q.id === e.id); if (i >= 0) list.splice(i, 1); }), dataset: { expectDelete: e.id } }, '×'),
+          el('div', { className: state === 'fail' ? 'pc-perr' : 'pc-muted', dataset: { expectText: '' } }, stText));
+      });
+      const nKind = sel(kinds, 'size x', t('expect.kind_label'), () => {});
+      const nOp = sel(ops, '<=', t('expect.op_label'), (v) => { nV2.hidden = v !== 'between'; });
+      const nV = el('input', { type: 'text', className: 'pc-input pc-pval', 'aria-label': t('expect.value_label'), placeholder: t('expect.value_label'), spellcheck: false, dataset: { expectNewValue: '' } });
+      const nV2 = el('input', { type: 'text', className: 'pc-input pc-pval', 'aria-label': t('expect.value2_label'), placeholder: t('expect.value2_label'), spellcheck: false, hidden: true, dataset: { expectNewValue2: '' } });
+      complete(nV); complete(nV2);
+      const addIt = () => {
+        const a = EX.sideFromText(nV.value, names), b = nOp.value === 'between' ? EX.sideFromText(nV2.value, names) : null;
+        const bad = a.error || (b && b.error);
+        if (bad) { host.status(bad, true); return; }
+        if ((part.expects || []).length >= EX.MAX_EXPECTS) { host.status(t('expect.max', { n: EX.MAX_EXPECTS }), true); return; }
+        edit1(t('expect.undo.add'), (list) => {
+          const used = new Set(list.map((q) => q.id)); let n = list.length + 1; while (used.has('e' + n)) n++;
+          const e = { id: 'e' + n, kind: nKind.value, op: nOp.value };
+          setSide(e, false, a); if (b) setSide(e, true, b);
+          list.push(e);
+        });
+      };
+      for (const i of [nV, nV2]) i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addIt(); } ev.stopPropagation(); });
+      const atBar = part.rollback !== null && part.rollback !== undefined && part.rollback < part.features.length;
+      out.push(el('div', { className: 'pc-block', dataset: { expects: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('expect.title')),
+        el('p', { className: 'pc-muted' }, t('expect.intro')),
+        rows.length ? el('ul', { className: 'pc-expect-list', dataset: { expectList: '' } }, ...rows) : el('p', { className: 'pc-muted' }, t('expect.empty')),
+        atBar ? el('p', { className: 'pc-muted', dataset: { expectBar: '' } }, t('expect.bar')) : null,
+        el('div', { className: 'pc-expect-new' }, nKind, nOp, nV, nV2, el('button', { type: 'button', className: 'pc-btn is-primary', onclick: addIt, dataset: { expectAdd: '' } }, t('expect.add'))),
+        el('p', { className: 'pc-muted' }, t('expect.units'))));
+    }
 
     // configurations
     const csvIn = el('input', { type: 'file', className: 'visually-hidden', accept: '.csv,text/csv', tabIndex: -1, 'aria-hidden': 'true', dataset: { tableFile: '' } });
@@ -460,5 +555,5 @@ export function mountParams(host) {
     }
   }
 
-  return { render, numInput, dimTyped, key, roll, showTab, get table() { return cfgOf(); } };
+  return { render, numInput, complete, dimTyped, key, roll, showTab, get table() { return cfgOf(); } };
 }

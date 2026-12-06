@@ -2,7 +2,7 @@
 title: Pemesinan 4 dan 5 sumbu
 summary: Beri tahu PartCraft sumbu rotari apa yang dimiliki mesin, miringkan alat untuk operasi frais biasa apa pun, selesaikan permukaan dengan end mill bola yang miring saat memotong, atau putar benda di bawah alat pada sumbu ke-4. Apa yang ditulis ke G-code, dan apa yang belum terbukti.
 keywords: 5 sumbu, lima sumbu, 4 sumbu, sumbu keempat, multi sumbu, multiaxis, 3+2, indexed, positional, miring, alat miring, rotari, trunnion, meja, kepala, sumbu a, sumbu b, sumbu c, tcp, rtcp, titik pusat alat, g43.4, waktu invers, g93, kinematika, pivot, swarf, sudut lead
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufaktur dapat menahan alat pada sudut, dan dapat menggerakkan sumbu rotari saat memotong. Tiga hal melakukannya, dari yang paling sederhana ke atas.

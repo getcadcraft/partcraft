@@ -13,9 +13,12 @@ import { openFrameCheck } from './frame-ui.js';
 import { el } from './ui-util.js';
 import { exportDeck as ccxExport, importResults as ccxImport } from './nlstudy-ui.js';
 import { CMD_METHOD as ARC_CMDS } from './sketch-arcs.js';
+import { CMD_TOOLS as SHAPE_TOOLS, COMMANDS as SHAPE_CMDS, runCommand as runShapeCommand } from './sketch-draw-shapes.js';   // 0.13 ORS4.22, ORS4.23
 import { MESH_BUILT } from './kernel.js';
+import { BODY_TYPES } from './bodies-ui.js';   // 0.13 ORS4.45
 import * as V from './vec.js';
 import * as A from './assembly.js';
+import { mountMyObjectsPc } from './my-objects-pc.js';   // 0.13 PO.3: My objects
 
 export function mountToolbar(ctx) {
   const { ST, ui, hist, asmHist, editor, settings, persistSettings, status, exactOff, editingFeature, rebuild, built, commit, endPick, startSketch, exitSketch, newFeature, btn, syncPlanes, renderAll, updateTools, download, fileBase, confirmDiscard, openNest, ask, focusStage } = ctx;
@@ -23,7 +26,8 @@ export function mountToolbar(ctx) {
   // ---------------------------------------------------------------- toolbar
   const SKETCH_TOOLS = { 'tool-line': 'line', 'tool-rect': 'rect', 'tool-circle': 'circle', 'tool-arc': 'arc', 'tool-point': 'point', 'tool-centerline': 'centerline', 'tool-fillet': 'fillet', 'tool-dimension': 'dimension',
     'tool-spline': 'spline', 'tool-cspline': 'cspline', 'tool-project': 'project', 'tool-trim': 'trim', 'tool-extend': 'extend', 'tool-offset': 'offset', 'tool-mirror': 'mirror', 'tool-polygon': 'polygon', 'tool-slot': 'slot', 'tool-lpattern': 'lpattern', 'tool-cpattern': 'cpattern',
-    'tool-ellipse': 'ellipse', 'tool-ellipse-arc': 'earc', 'tool-tangent-arc': 'tarc', 'tool-conic': 'conic', 'tool-ppattern': 'ppattern' };   // ORS4.20
+    'tool-ellipse': 'ellipse', 'tool-ellipse-arc': 'earc', 'tool-tangent-arc': 'tarc', 'tool-conic': 'conic', 'tool-ppattern': 'ppattern', 'tool-text': 'text',   // 0.13 MW.7: text   // ORS4.20
+    ...SHAPE_TOOLS };   // 0.13 ORS4.22: centre / three-point / rounded rectangles, more circles, polygons, slots, chamfers, endless lines
 
   /** Edit commands: enabled by context; a disabled one says why in its title. */
   const EDIT_CMDS = ['copy', 'cut', 'paste', 'paste-in-place', 'duplicate', 'delete', 'select-all', 'select-none'];
@@ -104,6 +108,8 @@ export function mountToolbar(ctx) {
     'view-curvature': () => { ST.draft.toggle('curvature'); updateTools(); },
     'view-measure': () => { if (ST.mode === 'sketch' || ST.mode === 'drawing') { status(t('app.measure.model_only')); return; } ST.measure.toggle(); updateTools(); },
     'view-frame-check': () => { if (ST.mode === 'sketch' || ST.mode === 'drawing') { status(t('pcframe.model_only')); return; } return openFrameCheck({ part: ST.part, results: ST.regen?.results, ask, el, btn, status, download, fileBase }); },
+    'view-note': () => { if (ST.mode !== 'model') { status(t('ui.notes.model_only')); return; } ST.notes.toggleCommand(); updateTools(); },   // 0.13 MW.65
+    'view-notes': () => { if (ST.mode !== 'model') { status(t('ui.notes.model_only')); return; } ST.notes.togglePanel(); updateTools(); },
     'view-mass': () => { if (ST.mode === 'sketch' || ST.mode === 'drawing') { status(t('app.measure.mass_model_only')); return; } ST.measure.mass(); updateTools(); },
     'export-print': () => ctx.checkPrint(),
     'export-nest': () => openNest(),
@@ -126,20 +132,25 @@ export function mountToolbar(ctx) {
     'import-frd': () => { if (ST.ws.id !== 'simulation' && !ctx.setWorkspace('simulation')) return; return ccxImport(ctx.host); },
     'export-laser': () => ctx.openLaser(),
   };
+  const myObjects = mountMyObjectsPc(ctx);   // mounted when first opened
   const RUN_CMDS = {
+    'my-objects': () => myObjects().open(),   // 0.13 PO.3
     'link-save-back': () => ST.bimLink?.saveBack(),   // 0.10 SU.1814
     'new': () => ctx.newPart(),
     'close': () => ctx.newPart(true),   // 0.12 FX.666 (m-1711): close = back to an empty part (asks about unsaved changes)
     'std-part': () => ctx.openStandardPart(),
     'documents': () => ctx.openVault(),   // 0.8 SU.1058 (vault-08)
     'open-many-step': () => ctx.openManySteps(),   // SU.615
-    'open': async () => { if (await confirmDiscard()) { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'PartCraft, .sc and .solidcraft designs, STEP, STL, OBJ, 3MF, 3DM, FreeCAD, SolidWorks', extensions: ['.json', '.step', '.stp', '.stl', '.obj', '.3mf', '.3dm', '.fcstd', '.sldprt', '.sldasm', '.sc', '.solidcraft'] }] }); await ctx.openFromHost(hf); } },   // i18n-ignore: a file type label the OS shows; ORS4.5: .fcstd; ORS4.17: .sldprt, .sldasm
+    'open': async () => { if (await confirmDiscard()) { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'PartCraft, .sc and .solidcraft designs, STEP, BREP, STL, OBJ, 3MF, 3DM, FreeCAD, SolidWorks, IGES, USD, Fusion, Inventor, CATIA, NX, Creo, ACIS and more', extensions: ['.json', '.step', '.stp', '.brep', '.stl', '.obj', '.3mf', '.3dm', '.fcstd', '.sldprt', '.sldasm', '.sc', '.solidcraft', '.igs', '.iges', '.usd', '.usda', '.usdc', '.usdz', '.f3d', '.f3z', '.ipt', '.iam', '.catpart', '.prt', '.par', '.psm', '.asm', '.ics', '.sat', '.sab', '.smt', '.smb', '.pvz', '.eprt', '.easm', '.ad_prt'] }] }); await ctx.openFromHost(hf); } },   // i18n-ignore: a file type label the OS shows; ORS4.5: .fcstd; ORS4.17: .sldprt, .sldasm
     'save': () => ctx.savePart(),
     'save-older': () => ctx.saveOlder(),   // 0.11 DC.27
     'export-stl': () => ctx.exportMesh('stl'),
     'export-3mf': () => ctx.exportMesh('3mf'),
+    'export-asm-print': () => status(t('mw62.only_asm')),   // 0.13 MW.62: in an assembly asm-ui.js answers first
+    'export-fbx': () => ctx.exportMesh('fbx'),   // 0.13 ORS5.2 (fbx-partcraft.js over lib/fbx)
     'export-ifc': () => ctx.exportIfc(),
     'export-usd': () => ctx.exportUsd(),   // 0.7 XF.8 (session usd)
+    'export-brep': () => ctx.exportBrep(),   // 0.13 MW.3 (brep-file/write.js)
     'export-step': () => ctx.exportStep('AP242'),
     'export-step214': () => ctx.exportStep('AP214'),
     'export-step-faceted': () => ctx.exportMesh('step'),
@@ -149,9 +160,35 @@ export function mountToolbar(ctx) {
     'fillet': () => newFeature('fillet', {}),
     'chamfer': () => newFeature('chamfer', {}),
     'shell': () => newFeature('shell', {}),
+    'defeature': () => newFeature('defeature', {}),   // 0.13 MW.14
+    'cornerrelief': () => newFeature('cornerrelief', {}),   // 0.13 MW.19
+    'boxlid-sizes': () => newFeature('boxlid', { mode: 'sizes' }),   // 0.13 MW.21
+    'boxlid-opening': () => newFeature('boxlid', { mode: 'opening' }),
+    'cutter': () => newFeature('cutter', {}),   // 0.13 MW.56
+    'hardware-standoff': () => newFeature('hardware', { kind: 'standoff' }),   // 0.13 MW.30
+    'hardware-clip': () => newFeature('hardware', { kind: 'clip' }),
+    'hardware-hinge': () => newFeature('hardware', { kind: 'hinge' }),
+    'hardware-knob': () => newFeature('hardware', { kind: 'knob' }),   // 0.13 MW.91
+    'hardware-bracket': () => newFeature('hardware', { kind: 'bracket' }),   // 0.13 MW.92
+    'hardware-hook': () => newFeature('hardware', { kind: 'hook' }),   // 0.13 MW.93
+    'gear-spur': () => newFeature('gear', { kind: 'spur' }),   // 0.13 MW.18
+    'gear-helical': () => newFeature('gear', { kind: 'helical' }),
+    'gear-herringbone': () => newFeature('gear', { kind: 'herringbone' }),
+    'gear-ring': () => newFeature('gear', { kind: 'ring' }),
+    'gear-rack': () => newFeature('gear', { kind: 'rack' }),
+    'knurl': () => newFeature('knurl', {}),
+    'dome': () => newFeature('dome', {}),   // 0.13 MW.43
+    'emboss': () => newFeature('emboss', {}),   // 0.13 ORS4.26
+    'shape-box': () => newFeature('shape', { kind: 'box' }),   // 0.13 MW.17
+    'shape-cylinder': () => newFeature('shape', { kind: 'cylinder' }),
+    'shape-cone': () => newFeature('shape', { kind: 'cone' }),
+    'shape-sphere': () => newFeature('shape', { kind: 'sphere' }),
+    'shape-torus': () => newFeature('shape', { kind: 'torus' }),
     'plane': (cmd) => newFeature(cmd, {}),
     'axis': (cmd) => newFeature(cmd, {}),
     'point': (cmd) => newFeature(cmd, {}),
+    'helix': (cmd) => newFeature(cmd, {}),   // 0.13 MW.2
+    'coil': (cmd) => newFeature(cmd, {}),
     'sweep': (cmd) => newFeature(cmd, {}),
     'loft': (cmd) => newFeature(cmd, {}),
     'draft': (cmd) => newFeature(cmd, {}),
@@ -167,6 +204,11 @@ export function mountToolbar(ctx) {
     'movebody': (cmd) => newFeature(cmd, {}),
     'scalebody': (cmd) => newFeature(cmd, {}),
     'pathpattern': (cmd) => newFeature(cmd, {}),
+    'split': (cmd) => newFeature(cmd, {}),   // 0.13 MW.16
+    'removebody': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
+    'envelope': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
+    'cells': (cmd) => newFeature(cmd, {}),
+    'web': (cmd) => newFeature(cmd, {}),
     'sheetbase': (cmd) => newFeature(cmd, {}),
     'sheetflange': (cmd) => newFeature(cmd, {}),
     'sheetcontour': (cmd) => newFeature(cmd, {}),   // ORS4.3
@@ -199,15 +241,18 @@ export function mountToolbar(ctx) {
     ...Object.fromEntries(['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'callout', 'centremark', 'centreline', 'modeldims', 'autocallouts', 'automarks', 'tidy', 'checkdrawing', 'updatedrawing', 'replacemodel'].map((k) => ['dr-' + k, (cmd) => ctx.drawingTool(cmd.slice(3))])),
     'dr-pdf': () => ctx.exportDrawing(),
     // ORS4.13 sheet things and symbols; ORS4.14 balloons, parts list, revisions
-    ...Object.fromEntries(['note', 'leader', 'weld', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'revtag', 'issuerev', 'balloon', 'autoballoon', 'partslist', 'partscsv', 'copy', 'paste', 'duplicate',
+    ...Object.fromEntries(['note', 'leader', 'weld', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'guide', 'revtag', 'issuerev', 'balloon', 'autoballoon', 'partslist', 'partscsv', 'copy', 'paste', 'duplicate',
       'align-left', 'align-hcenter', 'align-right', 'align-top', 'align-vcenter', 'align-bottom', 'align-hspace', 'align-vspace'].map((k) => ['dr-' + k, (cmd) => ctx.drawingTool(cmd.slice(3))])),
     'export-dxf': () => ctx.exportDxf(),
     'export-dxf2000': () => ctx.exportDxf(undefined, true),   // DC.125
     'import-dxf': async () => { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'DXF', extensions: ['.dxf'] }] }); if (hf) await ctx.importDxf(hf); },   // DC.125 // i18n-ignore: a file type label the OS shows
     'export-drawing': () => ctx.exportDrawing(),
     'sketch': () => startSketch(),
+    'sketch-replane': () => startSketch('replane'),   // 0.13 ORS4.23: put the sketch on another plane or face
+    'sketch-replace': () => startSketch('replace'),   // 0.13 ORS4.23: its features use another sketch
     'exit-sketch': () => exitSketch(),
     'construction': () => { editor.toggleConstruction(); },
+    ...Object.fromEntries(SHAPE_CMDS.map((k) => [k, (cmd) => { if (ST.mode === 'sketch') runShapeCommand(editor, cmd); }])),   // 0.13 ORS4.23: chain, relation symbols, profile check, tie ends, relations
     'extrude': () => newFeature('extrude', { op: 'add' }),
     'cut-extrude': () => newFeature('extrude', { op: 'cut', end: 'through' }),
     'revolve': () => newFeature('revolve', { op: 'add' }),
@@ -215,6 +260,7 @@ export function mountToolbar(ctx) {
     'hole': () => newFeature('hole', {}),
     'lpattern': () => newFeature('lpattern', {}),
     'cpattern': () => newFeature('cpattern', {}),
+    'cellgrid': () => newFeature('cellgrid', {}),   // 0.13 MW.27
     'mirror': () => newFeature('mirror', {}),
     'undo': () => undoRedo(true),
     'redo': () => undoRedo(false),
@@ -238,6 +284,7 @@ export function mountToolbar(ctx) {
     'asm-stackup': () => { ST.stackup.toggle(); updateTools(); },
     'asm-motion': () => { ST.motion.toggle(); updateTools(); },
     'asm-contact': () => { ST.contactStudy.toggle(); updateTools(); },
+    'asm-slow': () => { ST.asmSlow.toggle(); updateTools(); },   // 0.13 MW.119
     'asm-edit': () => ctx.asmEditPart(),
     'asm-close': () => ctx.closeAssembly(),
     'view-fit': () => { if (ST.mode === 'sketch') editor.fit(); else ST.view.fit(); },
@@ -258,7 +305,7 @@ export function mountToolbar(ctx) {
     if (ST.mode === 'assembly' && ctx.ASM_EXPORTS.includes(cmd)) return ST.asmTools.exportCmd(cmd);
     if (ARC_CMDS[cmd]) { if (ST.mode === 'sketch') { editor.setArcMethod(ARC_CMDS[cmd]); editor.setTool('arc'); updateTools(); } focusStage(); return; }   // 0.9 FX.137
     if (SKETCH_TOOLS[cmd]) { if (ST.mode === 'sketch') editor.setTool(editor.tool === SKETCH_TOOLS[cmd] ? 'select' : SKETCH_TOOLS[cmd]); focusStage(); return; }
-    if (exactOff() && P.EXACT_ONLY.has(cmd) && !MESH_BUILT.has(cmd)) { status(t('kernel.not_built', { what: P.FEATURE_LABELS[cmd] }), true); return; }
+    if (exactOff() && P.EXACT_ONLY.has(cmd) && !MESH_BUILT.has(cmd) && !BODY_TYPES.has(cmd) && cmd !== 'rib') { status(t('kernel.not_built', { what: P.FEATURE_LABELS[cmd] }), true); return; }   // the body tools say for themselves what they need (bodies-ui.js create): OpenCascade or Exact Solids
     const fn = Object.hasOwn(RUN_CMDS, cmd) ? RUN_CMDS[cmd] : null;
     if (fn) return fn(cmd);
     if (cmd.startsWith('view-')) ST.view.view(cmd.slice(5));
@@ -288,7 +335,7 @@ export function mountToolbar(ctx) {
       const sameParts = bare(ST.asm) === before;
       ST.asmDirty = true; ST.jointPick = null;
       if (!sameParts) ST.clashes = null;
-      if (ST.asmSel && !({ inst: ST.asm.instances, joint: ST.asm.joints, sub: ST.asm.subs, coupling: ST.asm.couplings }[ST.asmSel.kind] || []).some((x) => x.id === ST.asmSel.id)) ST.asmSel = null;   // ORS4.4
+      if (ST.asmSel && !({ inst: ST.asm.instances, joint: ST.asm.joints, sub: ST.asm.subs, coupling: ST.asm.couplings, pattern: ST.asm.patterns }[ST.asmSel.kind] || []).some((x) => x.id === ST.asmSel.id)) ST.asmSel = null;   // ORS4.4
       ctx.rebuildAsm(); renderAll();
       status(t(isUndo ? 'app.undo.undid' : 'app.undo.redid', { what: r.label.toLowerCase() }));
       return;

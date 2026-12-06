@@ -2,7 +2,7 @@
 title: Prelucrare pe 4 și 5 axe
 summary: Spuneți PartCraft ce axe rotative are mașina, înclinați scula pentru orice operație obișnuită, finisați o suprafață cu o freză cu capăt sferic care se înclină în timpul tăierii sau rotiți piesa sub sculă pe o a 4-a axă. Ce se scrie în codul G și ce nu a fost verificat.
 keywords: 5 axe, cinci axe, 4 axe, a patra axă, multi axe, multiaxă, 3+2, indexat, pozițional, înclinare, sculă înclinată, rotativ, trunion, masă, cap, axa A, axa B, axa C, TCP, RTCP, punct central al sculei, G43.4, timp invers, G93, cinematică, pivot, swarf, unghi de atac
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fabricația poate ține scula sub un unghi și poate muta axele rotative în timpul tăierii. Trei lucruri o fac, de la cel mai simplu în sus.

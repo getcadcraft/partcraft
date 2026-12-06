@@ -2,7 +2,7 @@
 title: 4- in 5-osna obdelava
 summary: Povejte PartCraft, katere rotacijske osi ima stroj, nagnite orodje pri vsaki običajni operaciji, dokončajte površino s krogličnim rezkalom, ki se med rezanjem nagiba, ali obrnite del pod orodjem na 4. osi. Kaj se zapiše v G-kodo in kaj ni bilo dokazano.
 keywords: 5 osi, pet osi, 4 osi, četrta os, večosno, večosna, 3+2, indeksirano, pozicijsko, nagib, nagnjeno orodje, rotacijski, nagibna miza, glava, os A, os B, os C, TCP, RTCP, središče konice orodja, G43.4, inverzni čas, G93, kinematika, vrtišče, rezanje s stranico, kot vodenja
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Izdelava lahko drži orodje pod kotom in lahko med rezanjem premika rotacijske osi. To omogočajo tri stvari, od najpreprostejše navzgor.

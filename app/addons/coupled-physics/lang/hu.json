@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Jósági tényező",
   "physics.mems.a.um": "Rés (µm)",
   "physics.mems.a.q": "Jósági tényező",
-  "physics.stray.p.layout": "A jelenet metszete: a forrás kékkel, a detektor pirossal"
+  "physics.stray.p.layout": "A jelenet metszete: a forrás kékkel, a detektor pirossal",
+  "physics.error.notpd": "nem pozitív definit",
+  "physics.error.forward": "semi2d: az előremenő előfeszítés nincs modellezve",
+  "physics.drive.u.pole_pairs": "póluspárok",
+  "physics.drive.u.pct_first": "Az első %-a",
+  "physics.stray.u.source_port": "° forrásport",
+  "physics.stray.u.detector_port": "° detektorport"
 }

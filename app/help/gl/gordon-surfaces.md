@@ -2,7 +2,7 @@
 title: Superficies a través dunha rede de curvas (superficie de Gordon)
 summary: Crear unha soa superficie suave a través dunha rede de curvas de perfil e guía debuxadas en esbozos ou tomadas de arestas do modelo, pechala nun sólido cando os perfís son pechados, e o que é exacto, o que se axusta e as mensaxes cando unha rede non encaixa.
 keywords: tanxente, g1, tanxencia, continuidade tanxente, plano de simetría, superficie de Gordon, rede de curvas, superficie de contorno, superficie en rede, perfís, guías, curvas guía, loft con guías, carrís guía, revestimento, transfinita, coons, superficie B-spline, forma libre
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

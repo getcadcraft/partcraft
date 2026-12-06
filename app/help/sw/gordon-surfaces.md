@@ -2,7 +2,7 @@
 title: Nyuso kupitia mtandao wa mikunjo (uso wa Gordon)
 summary: Tengeneza uso mmoja laini unaopita kwenye gridi ya mikunjo ya wasifu na miongozo iliyochorwa kwenye michoro au kuchukuliwa kutoka kingo za modeli, uufunge kuwa kigumu wasifu unapokuwa umefungwa, pamoja na kilicho sahihi, kilichofaa na ujumbe wakati mtandao hauendani.
 keywords: tangent, g1, tangency, tangent continuity, mirror plane, gordon surface, curve network, boundary surface, net surface, network surface, profiles, guides, guide curves, loft with guides, guide rails, skin, transfinite, coons, b-spline surface, freeform surface
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

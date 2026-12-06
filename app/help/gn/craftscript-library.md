@@ -2,7 +2,7 @@
 title: Biblioteca de análisis
 summary: Biblioteca de kuatiañe análisis legibles ojeporáva espacio Script-pe: mba'épa oĩ cada grupo-pe, función read-only-pe ojehecháva, encabezado método, referencia ha control, copia propia ojapo ha mba'éichapa copia ojejuka función biblioteca.
 keywords: biblioteca, craftlib, análisis, electroimán, estático, modal, térmico, optimización de topología, top88, SIMP, electromagnetismo, electrostática, magnetostática, fluido, lattice Boltzmann, LBM, malla, voxel, tetraedros, referencias, control, verificación, copia, sombra
-from: bf993859
+from: 8de5939f
 ---
 
 La biblioteca de análisis ha'e kuatiañe-kuéra ojeporáva función ojehecha hag̃ua de arriba hasta abajo: mba'éichapa ojapo matriz de rigidez, mba'época oñemoĩ condiciones de contorno, mba'e solver ojapo, mba'éichapa ojejuhu resultado. Nada oĩ ocultado caja negra-pe; hetave ñemoĩha dato-kuéra ko'ẽ ha'e ojeapo ko'ẽ dentro (matriz de elemento, solver disperso, mallado) ojepyta incorporada.

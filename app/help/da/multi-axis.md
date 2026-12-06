@@ -2,7 +2,7 @@
 title: 4- og 5-akset bearbejdning
 summary: Fortæl PartCraft, hvilke roterende akser maskinen har, hæld værktøjet for enhver almindelig operation, efterbearbejd en flade med en kugleformet endefræser, der hælder under skæringen, eller drej emnet under værktøjet på en 4. akse. Hvad der skrives til G-koden, og hvad der ikke er afprøvet.
 keywords: 5-akset, 5 akser, 4-akset, fjerde akse, flerakset, multiakse, 3+2, indekseret, positionel, hældning, hældende værktøj, roterende, trunnion, bord, hoved, a-akse, b-akse, c-akse, tcp, rtcp, værktøjscentrumpunkt, g43.4, invers tid, g93, kinematik, pivot, swarf, føringsvinkel
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fremstilling kan holde værktøjet i en vinkel, og den kan flytte de roterende akser under skæringen. Tre ting gør det, fra den enkleste og op.

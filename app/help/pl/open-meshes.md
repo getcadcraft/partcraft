@@ -2,7 +2,7 @@
 title: Otwórz STL, OBJ lub 3MF jako bryłę
 summary: Zamień siatkę ze skanera, serwisu do druku 3D lub innego programu w bryłę, którą możesz przeciąć, dodać do niej i szkicować na niej; co PartCraft naprawia po drodze i czego nie potrafi.
 keywords: stl, obj, 3mf, siatka, siatka na bryłę, konwersja siatki, skan, szczelna, naprawa, dziury, szczeliny, jednostki, oś w górę, zaimportowana bryła, płaskie ściany
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft otwiera siatki STL, OBJ i 3MF jako **bryły**. Bryła działa jak każda inna: można ją przeciąć, dodać do niej, nawiercić, rozłożyć we wzór, użyć jej w złożeniu lub do obróbki i szkicować na jej płaskich ścianach. Nie ma własnej historii: siatka to tylko trójkąty, więc jej wymiarów nie da się zmienić, można tylko do niej dodawać lub z niej ciąć.

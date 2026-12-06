@@ -2,7 +2,7 @@
 title: Vaizdai, išvaizda, pjūviai ir lupa
 summary: Vadove saugomas tvarkingas vaizdų sąrašas. Kiekvienas vaizdas įsimena kamerą ir išskleistą būseną, o kiekvienai detalei – ar ji rodoma, ar permatoma, jos permatomumą ir spalvą; be to, stilių, pjūvį arba dėžės išpjovą ir lupą.
 keywords: iliustracija, vaizdas, kamera, slėpti, permatoma, izoliuoti, permatomumas, spalva, pjūvis, išpjova, lupa, rentgenas, linijinės grafikos stilius
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena ir jos vaizdai

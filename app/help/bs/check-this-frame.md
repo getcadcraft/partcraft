@@ -2,7 +2,7 @@
 title: Provjeri ovaj okvir
 summary: Uzmi čelične nosače zavarene konstrukcije (saonice, postolje, okvir od cijevi i profila), postavi opremu na noge a oslonce na pod, i vidi koliko je iskorišten svaki nosač i svaki zavar prema AISC 360-16 ili EN 1993. Pomoć dok inženjer ne pregleda.
 keywords: okvir, zavarena konstrukcija, saonice, saonice za pumpu, konstruktivni element, zavar, zavari, provjera, AISC 360, EN 1993, iskorištenost, oslonac, oprema, opterećenje, šuplji profil, HSS, RHS, CHS, inženjer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Provjeri ovaj okvir}} uzima prave čelične nosače zavarene konstrukcije, gradi od njih okvir, rješava ga pod težinom čelika i opreme koju na njega stavite, i provjerava svaki nosač i svaki zavar gdje se nosači spajaju. Jedno pokretanje, jedna tabela.

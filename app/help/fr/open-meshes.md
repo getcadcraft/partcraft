@@ -2,7 +2,7 @@
 title: Ouvrir un STL, OBJ ou 3MF comme corps solide
 summary: Transformer un maillage issu d'un scanner, d'un site d'impression 3D ou d'un autre programme en solide que vous pouvez découper, compléter et esquisser ; ce que PartCraft répare au passage, et ce qu'il ne peut pas réparer.
 keywords: stl, obj, 3mf, maillage, maillage vers solide, convertir un maillage, scan, étanche, réparation, trous, espaces, unités, axe vertical, corps importé, faces planes
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft ouvre les maillages STL, OBJ et 3MF comme **corps solides**. Le corps fonctionne comme tout autre solide : vous pouvez le découper, y ajouter de la matière, le percer, le répéter, l'utiliser dans un assemblage ou pour l'usinage, et esquisser sur ses faces planes. Il n'a pas d'historique propre : un maillage n'est qu'une suite de triangles, ses dimensions ne peuvent donc pas être modifiées, seulement complétées ou découpées.

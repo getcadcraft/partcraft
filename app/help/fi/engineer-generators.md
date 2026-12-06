@@ -2,7 +2,7 @@
 title: Osat fysiikasta: generaattorit
 summary: Engineer-työtila ja Generoitu kappale -piirre: valitse generaattori, aseta sen syötteet (virtaus, paine, lämpötilat, materiaali, tulostin) ja saat osan, jonka mitat on laskettu oppikirjakaavoilla, sekä sen tietolehden, valmistustarkistukset ja tiedostot analyysityökaluille. Samat syötteet antavat aina saman osan.
 keywords: engineer, generaattori, generoitu kappale, fysiikka, säännöt, lämmönvaihdin, jakotukki, suutin, hila, gyroidi, tietolehti, syötteet, deterministinen, samat syötteet samat osat, valmistustarkistukset, 3d-tulostus, jauhepeti
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generaattori** on skripti, joka mitoittaa osan vaatimustesi perusteella ja rakentaa sen. Lämmönvaihdingeneraattori ottaa siirrettävän lämmön, kaksi virtausta ja niiden lämpötilat, paineen ja materiaalin; se laskee, kuinka suuri ytimen täytyy olla ja kuinka paksu sen seinämän pitää olla, rakentaa sen ja kertoo käyttämänsä luvut ja sen, mistä kukin tuli. Muuta syötettä, ja osa seuraa perässä.

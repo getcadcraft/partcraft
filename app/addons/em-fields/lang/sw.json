@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Muda wa mbele",
-  "fields.surge.r.half": "Muda hadi nusu ya thamani"
+  "fields.surge.r.half": "Muda hadi nusu ya thamani",
+  "fields.error.singular": "matriki singular",
+  "fields.error.unconnected": "nodi haijaunganishwa na halijoto yoyote inayojulikana"
 }

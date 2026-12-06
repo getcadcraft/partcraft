@@ -2,7 +2,7 @@
 title: 4 és 5 tengelyes megmunkálás
 summary: Mondja meg a PartCraftnak, milyen forgótengelyei vannak a gépnek, döntse a szerszámot bármely szokásos műveletnél, simítson felületet golyós véggyalu-marval, amely vágás közben dől, vagy forgassa a munkadarabot a szerszám alatt egy 4. tengelyen. Mi íródik a G-kódba, és mi nem lett bizonyítva.
 keywords: 5 tengelyes, öt tengelyes, 4 tengelyes, negyedik tengely, több tengelyes, multiaxis, 3+2, indexelt, pozicionáló, dőlés, döntött szerszám, forgó, bölcső, asztal, fej, a tengely, b tengely, c tengely, tcp, rtcp, szerszámközéppont, g43.4, inverz idő, g93, kinematika, forgáspont, oldalmarás, előre dőlési szög
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 A Gyártás a szerszámot szögben tarthatja, és vágás közben mozgathatja a forgótengelyeket. Három dolog teszi ezt, az egyszerűbbtől a bonyolultabbig.

@@ -2,7 +2,7 @@
 title: Ávala, skábrúna og hola með Ávala, Skábrúna og Skel
 summary: Veldu brúnir og bættu við ávölum með föstum eða breytilegum radíus og jöfnum, tvöföldum eða fjarlægð-og-horn skábrúnum, holaðu hlut með Skel með því að velja fleti sem á að opna, breyttu hvaða brúnir eða fletir eiginleiki notar, og lagaðu algengar bilanir.
 keywords: ávali, blanda, skábrún, skel, hola, veggþykkt, brúnir, fletir, velja brúnir, shift-smellur, opinn flötur, nákvæmur kjarni, möskvakjarni, ekki smíðað
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

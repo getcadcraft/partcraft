@@ -2,7 +2,7 @@
 title: Rotace soustruženého dílu
 summary: Nakreslete polovinu profilu vedle osové čáry, otočte ji do kulatého dílu, zvolte osu a úhel a pro drážky použijte rotovaný výřez.
 keywords: rotace, rotovaný výstupek, rotovaný výřez, soustružený díl, soustruh, hřídel, osa, osová čára, drážka, úhel, rotační výřez
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rotace}} otáčí profil kolem osy, jako díl vyrobený na soustruhu: hřídele, kladky, příruby, knoflíky. {{ui:Rotovaný výřez}} (v nabídce {{ui:Více}} skupiny Prvky) otáčí profil, aby odebral materiál, například pro drážky a výklenky.

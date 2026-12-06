@@ -2,7 +2,7 @@
 title: 设计 BimCraft 构件并回存
 summary: 从 BimCraft 发送来的零件会在其所在的建筑中打开，呈灰色且只读。修改后将其回存，BimCraft 即可接受新的形状。
 keywords: bimcraft, 实体, 拉伸, csg, bim, 构件, 发送, 回存, 链接, 建筑, 上下文, 邻近构件, 支撑, 支架, ifc, 接受
-from: b4c6904f
+from: 9f6aae6a
 ---
 
 ## 目标

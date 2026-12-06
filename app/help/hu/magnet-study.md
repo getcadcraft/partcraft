@@ -2,7 +2,7 @@
 title: Vázlat mágneses vizsgálata
 summary: Alakítsa a vázlatai zárt profiljait lapos mágneses modellé (vas, mágnesek, tekercsek), tekintse meg a teret, és olvassa le az erőt és a nyomatékot egy testen.
 keywords: mágnes, mágneses, magnetosztatika, tér, fluxussűrűség, erő, nyomaték, tekercs, járom, vas, B–H görbe, állandó mágnes, működtető, motor, szolenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Használja a Jellemzők eszköztár {{ui:Továbbiak}} › {{ui:Vázlatok mágneses vizsgálata…}} menüpontját olyan alkatrészen, amelyhez vázlatok tartoznak. A kipipált vázlatok minden zárt alakzata a lapos modell egy-egy tartománya; a vizsgálat kiszámolja a B mágneses teret, valamint az erőt és a nyomatékot a kiválasztott testen.

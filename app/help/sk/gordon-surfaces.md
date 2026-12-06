@@ -2,7 +2,7 @@
 title: Plochy cez sieť kriviek (plocha Gordon)
 summary: Vytvorte jednu hladkú plochu cez mriežku profilových a vodiacich kriviek nakreslených v náčrtoch alebo prevzatých z hrán modelu, uzavrite ju na teleso, ak sú profily uzavreté, a zistite, čo je presné, čo je fitované, a aké hlásenia sa zobrazia, keď sieť nesedí.
 keywords: dotyčnica, G1, dotyčnicová spojitosť, zrkadlová rovina, plocha Gordon, sieť kriviek, hraničná plocha, sieťová plocha, profily, vodiace krivky, loft s vodidlami, vodiace lišty, obal, transfinitný, Coons, B-spline plocha, voľný tvar
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

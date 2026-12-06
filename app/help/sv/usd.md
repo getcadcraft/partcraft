@@ -2,7 +2,7 @@
 title: Exportera en del eller en sammanställning som USD
 summary: Skriv delen, eller hela sammanställningen med varje del en gång och varje kopia placerad, som ett USD-paket.
 keywords: usd, usdz, openusd, export, sammanställning, paket, rendering, scen
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Välj {{ui:Exportera}} › {{ui:USD-paket (.usdz)}}.

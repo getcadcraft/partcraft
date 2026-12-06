@@ -2,7 +2,7 @@
 title: Flytja út hluta eða samsetningu sem USD
 summary: Skrifa hlutann, eða alla samsetninguna með hverjum hluta einu sinni og hverju afriti staðsettu, sem USD-pakka.
 keywords: usd, usdz, openusd, útflutningur, samsetning, pakki, myndgerð, sena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Veldu {{ui:Flytja út}} › {{ui:USD pakki (.usdz)}}.

@@ -2,7 +2,7 @@
 title: Gręžkite skyles ir įgilinimus eskizo taškuose
 summary: Dėkite taškus eskize ant paviršiaus, sukurkite paprastas, įgilintas, nuleistas ar sriegiuotas (ISO metrinius) skyles kiekviename taške, nustatykite skersmenį ir gylį bei ištaisykite skyles, gręžiamas neteisinga kryptimi.
 keywords: skylė, skylių vedlys, gręžimas, modeliuotas sriegis, 3D spausdinimas, įgilinimas, counterbore, cbore, nuleidimas, countersink, csink, sriegiuota skylė, sriegis, griežtuvo gręžimo skersmuo, metrinis sriegis, M6, per visą, aklinė skylė, varžto skylė, taškai, skylių centrai
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Skylė}} išgręžia po vieną skylę kiekviename laisvame eskizo taške. Laisvas taškas – tas, kuris sukurtas taško įrankiu, o ne linijos galas ar apskritimo centras.

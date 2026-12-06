@@ -2,7 +2,7 @@
 title: Taladrar agujeros, rebajes y avellanados en puntos de croquis
 summary: Coloque puntos en un croquis sobre una cara, haga agujeros simples, con rebaje cilíndrico, con avellanado cónico o roscados (ISO métrico) en cada punto, establezca diámetro y profundidad, y corrija los agujeros que se taladran en la dirección equivocada.
 keywords: agujero, asistente de agujeros, taladro, rosca modelada, impresión 3D, rebaje cilíndrico, avellanado, avellanado cónico, agujero roscado, rosca, diámetro de broca de roscado, rosca métrica, M6, pasante total, agujero ciego, agujero de perno, puntos, centros de agujero
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Taladro}} taladra un agujero en cada punto suelto de un croquis. Un punto suelto es uno hecho con la herramienta Punto, no el extremo de una línea ni el centro de un círculo.

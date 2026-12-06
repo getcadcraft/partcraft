@@ -11,6 +11,7 @@
  * Cancel = terminate the worker. Progress: ctx.progress(0…1).
  */
 import { addOps } from './worker-ops.js';
+import './hex-worker.js';   // MW.15: the curved hex-mesh study (op hexSolve) rides in the same worker
 import { solveTetStudy, solveTetOnMesh } from './tetfea.js';
 import { solveTetThermal, solveTetThermalOnMesh, solveTetThermoStatic, solveTetBuckling, solveTetBucklingOnMesh } from './tet-elements.js';
 import { adaptiveTet } from './tetadapt.js';

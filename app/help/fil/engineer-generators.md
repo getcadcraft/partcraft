@@ -2,7 +2,7 @@
 title: Mga piyesa mula sa physics: mga generator
 summary: Ang Engineer workspace at ang Generated body feature: pumili ng generator, itakda ang mga input nito (flow, pressure, temperatura, materyal, printer), at makakuha ng piyesang sinukat mula sa textbook formula, kasama ang data sheet, mga manufacturing check, at mga file para sa analysis tool. Pareho palagi ang piyesa para sa parehong input.
 keywords: engineer, generator, generated body, physics, rules, heat exchanger, manifold, nozzle, lattice, gyroid, data sheet, inputs, deterministic, parehong input parehong piyesa, manufacturing checks, 3d printing, powder bed
-from: 5a387dc0
+from: e14794fa
 ---
 
 Ang **generator** ay script na nagsa-size ng piyesa mula sa iyong mga kailangan at binubuo ito. Ang heat exchanger generator ay kumukuha ng init na ililipat, ang dalawang flow at ang kanilang temperatura, ang pressure, at ang materyal; kinakalkula nito kung gaano kalaki ang core at kung gaano kakapal ang pader nito, binubuo ito, at sinasabi sa iyo ang mga numerong ginamit nito at kung saan galing ang bawat isa. Magbago ng input at susunod ang piyesa.

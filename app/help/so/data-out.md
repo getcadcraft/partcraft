@@ -2,7 +2,7 @@
 title: Soo-saarka xogta: xaashida xogta, fields iyo meshes
 summary: Kaydi xaashida xogta jidh la sameeyay sida JSON ama PDF, field-kiisa sida sawir VTK (.vti) ama OpenVDB level set (.vdb), dusha sida VTK mesh (.vtu) ParaView iyo qalabka falanqaynta kale, iyo mesh-ka sida 3MF oo ku jira xogta generator-ka. Qaybta isku mid ah had iyo jeer wuxuu bixiyaa faylal isku mid ah.
 keywords: soo dhoofin (export), xaashida xogta, json, pdf, vti, vtu, vtk, paraview, 3mf, field, masaafada calaamadaysan (signed distance), fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Goobta {{ui:Injineer}}, ama properties-ka jidh la sameeyay, fur **Soo-saarka xogta**:

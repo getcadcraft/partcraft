@@ -8,6 +8,7 @@ import * as WS from './workspaces.js';
 import * as P from './part.js';
 import { linkOf } from './params-part.js';
 import * as HM from './handle-math.js';
+import { planeFrame } from './kernel.js';
 
 export function mountHandles(ctx) {
   const { ST, settings } = ctx;
@@ -23,13 +24,15 @@ export function mountHandles(ctx) {
     let h = null;
     if (ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.mesh) {
       const f = P.featureById(ST.part, ST.sel.id), r = ST.regen.results.get(ST.sel.id);
-      const key = f && { extrude: 'depth', revolve: 'angle' }[f.type];
-      if (key && r?.status === 'ok' && !linkOf(ST.part, f.id + '.' + key)) {
+      const key = f && { extrude: 'depth', revolve: 'angle', shape: 'height' }[f.type];
+      if (f?.type === 'shape') { if (key && r?.status === 'ok' && !linkOf(ST.part, f.id + '.' + key)) h = HM.shapeHandle(f, planeFrame(f.plane, ST.regen, ST.part)); }   // 0.13 MW.17: the height arrow of a Box, Cylinder or Cone
+      else if (key && r?.status === 'ok' && !linkOf(ST.part, f.id + '.' + key)) {
         const sf = typeof f.sketch === 'string' ? P.featureById(ST.part, f.sketch) : null, frame = sf ? ST.regen.frames.get(sf.id) : null;
         h = f.type === 'extrude' ? HM.extrudeHandle(f, frame, sf?.sketch) : HM.revolveHandle(f, ST.regen.axes?.get(f.id), frame, sf?.sketch);
       }
     }
     ST.handles.show(h);
+    ST.cutterHandles?.sync();   // 0.13 MW.56
   }
 
   function syncPlanes() {

@@ -2,7 +2,7 @@
 title: Varme, termisk spænding og knækning
 summary: Find temperaturerne i en del ud fra faste temperaturer, varmefluks, varmeeffekt, konvektion og stråling (stationært eller over tid), belast en spændingsanalyse med en temperaturstigning, og find den last, ved hvilken en slank del knækker, med hvad hver metode kan og ikke kan fortælle dig.
 keywords: termisk, varmeoverførsel, varme, temperatur, ledning, konvektion, filmkoefficient, stråling, emissivitet, varmefluks, varmeeffekt, varmeproduktion, varmeafleder, transient, tid, afkøling, opvarmning, Crank-Nicolson, implicit Euler, varmebalance, termisk spænding, termisk spænding over tid, transient termisk spænding, brat afkøling, termisk stød, spændingshistorik, værste tidspunkt, termisk udvidelse, udvidelseskoefficient, knækning, Euler-knækning, lastfaktor, kritisk last, søjle, slank, egenværdi
-from: 1a1b7545
+from: 52740004
 ---
 
 Disse analyser findes i Simulation-arbejdsområdet ved siden af statisk spænding og egenfrekvenser (se [Kontrollér spænding og nedbøjning](topic:simulation)). Vælg dem i panelets felt **Type**. De bruger det samme net af små kuber og den samme materialeliste; hvert bibliotekmateriale har en varmeledningsevne, en specifik varmekapacitet og en udvidelseskoefficient (typiske håndbogsværdier, vist under **Egenskaber**).

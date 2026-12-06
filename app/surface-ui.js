@@ -261,5 +261,5 @@ export function installSurfaceUI(host) {
   }
 
   function showSheets(regen) { host.view.setSheets?.(regen?.sheets || []); }
-  return { create, panel, showSheets, onPick, cancel: () => { if (edgeSlot) { disarm(''); return true; } if (!armed) return false; armed = null; return true; } };
+  return { create, panel, showSheets, onPick, get picking() { return !!(armed || edgeSlot); }, cancel: () => { if (edgeSlot) { disarm(''); return true; } if (!armed) return false; armed = null; return true; } };
 }

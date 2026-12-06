@@ -2,7 +2,7 @@
 title: Afronden, afschuinen en uithollen met Afronden, Afschuinen en Uitholling
 summary: Kies randen en voeg afrondingen toe met een vaste of variabele straal, en gelijke, twee-afstands- of afstand-hoek-afschuiningen; hol een onderdeel uit met Uitholling door de vlakken te kiezen die open moeten; wijzig welke randen of vlakken een feature gebruikt, en los de gebruikelijke fouten op.
 keywords: afronden, ronden, mengen, afschuinen, afschuining, uitholling, uithollen, wanddikte, randen, vlakken, randen kiezen, shift-klik, open vlak, exacte kernel, meshkernel, niet beschikbaar
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

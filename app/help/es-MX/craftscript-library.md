@@ -2,7 +2,7 @@
 title: La biblioteca de análisis
 summary: La biblioteca de scripts de análisis legibles del espacio de trabajo Script: qué hay en cada grupo, abrir una función en solo lectura, su encabezado con método, referencias y verificación, hacer su propia copia y cómo la copia sustituye a la función de la biblioteca
 keywords: biblioteca, craftlib, análisis, electroimán, estático, modal, térmico, optimización topológica, top88, SIMP, electromagnetismo, electrostática, magnetostática, fluido, Boltzmann de retícula, LBM, malla, vóxel, tetraedros, referencias, verificación, comprobación, copia, sombra
-from: bf993859
+from: 8de5939f
 ---
 
 La biblioteca de análisis es un conjunto de scripts, cada uno una función que puede leer de arriba abajo: cómo se arma la matriz de rigidez, dónde van las condiciones de frontera, qué solucionador se ejecuta, cómo se calculan los resultados. Nada en ella está oculto en una caja negra; solo los ciclos internos rápidos (matrices de elementos, solucionadores dispersos, mallado) están integrados.

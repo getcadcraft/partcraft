@@ -2,7 +2,7 @@
 title: Izvoz dela ali sestava kot USD
 summary: Zapišite del ali celoten sestav, v katerem je vsak del zapisan enkrat in je vsaka kopija postavljena, kot paket USD.
 keywords: usd, usdz, openusd, izvoz, sestav, paket, upodobitev, prizor
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Izberite {{ui:Izvoz}} › {{ui:Paket USD (.usdz)}}.

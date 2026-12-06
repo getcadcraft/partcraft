@@ -3,7 +3,7 @@ title: Extrude a boss and cut through it
 summary: Turn a sketch into a solid with Extrude, set blind, mid-plane, up-to or two-direction depths, a taper, or one contour of the sketch, then sketch on a face and Cut a pocket or a through slot.
 section: tasks
 order: 40
-keywords: extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, contour, region, selected contours
+keywords: start offset, start from face, start at a distance, several features from one sketch, extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, contour, region, selected contours
 ---
 
 {{ui:Extrude}} pushes a sketch's closed profile straight out of its plane to make material. {{ui:Cut}} does the same but removes material. Both are the same feature underneath; you can switch one to the other later.
@@ -27,17 +27,29 @@ In the right panel:
 | **End** | Blind (a depth), Mid-plane (both ways), Through all, Up to face or plane, Up to next face, Up to vertex, Offset from face | Blind |
 | **Depth (mm)** | Any size above zero (shown for Blind and Mid-plane) | 10 |
 | **Reverse direction** | Grows to the other side of the sketch plane (not shown for Mid-plane) | Off |
+| **Start** | From the sketch plane, Offset from the sketch plane, From a face or plane (see below) | From the sketch plane |
 
 Type a number and press {{key:Enter}} or {{key:Tab}}: the part rebuilds immediately. **Mid-plane** puts half the depth on each side of the sketch.
 
+### Where it starts
+
+**Start** says where the feature begins. The default, **From the sketch plane**, starts on the sketch. The other two let you build several features from one sketch without drawing extra offset planes:
+
+- **Offset from the sketch plane**: type **Start offset (mm)**. A positive number moves the start the way the feature runs (a boss grows away from the sketch plane, a cut goes into the body); a negative one moves it back. **Reverse direction** flips both the feature and the way a positive offset runs.
+- **From a face or plane**: pick a flat face (Pick, then click it) or a reference plane. It must be parallel to the sketch. If it is not: "The face or plane it starts from is not parallel to the sketch." The start follows the face when the model changes.
+
+The profile is the sketch's, just moved to the start. Everything else is measured from the start: a **Blind** depth, **Mid-plane** (centered on the start), a **Second direction**, **Through all**, and the up-to ends below. An end that is behind the start fails with the same "behind" message as before, for example a face that the offset has already passed. With **Up to next face**, faces the start has passed are not counted. A Revolve has the same **From the sketch plane** and **Offset** choices (a positive offset is along the sketch's normal); it has no face start. Both kernels build it, with or without Exact Solids.
+
 ### Up to a face, the next face or a vertex
 
-Not built yet in this version: every "up to" end needs an exact kernel, and the feature says "Extruding up to a face, the next face or a vertex: not built yet (it needs an exact kernel)." Use a Blind depth you measure. With an exact kernel the ends work like this:
+These ends work in every version, with or without the Exact Solids add-on:
 
 - **Up to face or plane**: **Up to** takes a flat face (Pick, then click it) or a reference plane. A face parallel to the sketch gives an exact depth; a slanted one cuts the end on the slope. If the face is behind the sketch: "… Try Reverse direction."
-- **Up to next face**: stops at the first flat face of the body the extrusion meets (curved faces are not supported here: it says so).
+- **Up to next face**: stops at the first flat face of the body the extrusion meets, ahead of the sketch (the face the sketch sits on does not count). If that face is curved it says so: use a depth, or Up to face on a flat face.
 - **Up to vertex**: stops level with a vertex (click near the end of an edge) or a point feature.
 - **Offset from face**: like Up to face, stopping **Offset (mm)** short of it (measured square to the face).
+
+These ends work for **Add** and **Cut**, and with **Reverse direction**. They have one direction, so a second direction does not go with them (the feature says so), and a taper is not built with them. Up to a curved face is not built yet: see [What is not built yet](topic:not-built-yet).
 
 ### Two directions, taper, one contour
 

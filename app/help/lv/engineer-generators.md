@@ -2,7 +2,7 @@
 title: Detaļas no fizikas: ģeneratori
 summary: Darbvieta Engineer un elements Ģenerēts ķermenis: izvēlieties ģeneratoru, uzstādiet tā ievades datus (plūsmu, spiedienu, temperatūras, materiālu, printeri) un iegūstiet detaļu, kas izmērīta pēc mācību grāmatu formulām, ar datu lapu, ražošanas pārbaudēm un failiem analīzes rīkiem. Vienādi ievades dati vienmēr dod vienu un to pašu detaļu.
 keywords: engineer, ģenerators, ģenerēts ķermenis, fizika, noteikumi, siltummainis, kolektors, sprausla, režģis, giroīds, datu lapa, ievades dati, deterministisks, vienādi ievades dati, vienāda detaļa, ražošanas pārbaudes, 3D drukāšana, pulvera slānis
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Ģenerators** ir skripts, kas izmēro detaļu pēc jūsu prasībām un to izveido. Siltummaiņa ģenerators ņem vērā siltumu, kas jāpārvieto, abas plūsmas un to temperatūras, spiedienu un materiālu; tas aprēķina, cik lielai jābūt serdei un cik biezai jābūt tās sienai, to izveido un norāda skaitļus, ko izmantoja, un to, no kurienes katrs nāk. Mainiet ievadi, un detaļa seko.

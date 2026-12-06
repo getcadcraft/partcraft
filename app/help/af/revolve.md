@@ -2,7 +2,7 @@
 title: Draai 'n gedraaide onderdeel
 summary: Skets die helfte van 'n profiel langs 'n middellyn, draai dit in 'n ronde onderdeel, kies die as en hoek, en gebruik 'n gedraaide snit vir groewe.
 keywords: draai, gedraaide boss, gedraaide snit, gedraaide onderdeel, draaibank, as, middellyn, groef, hoek, draaisnit
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Draai om}} draai 'n profiel om 'n as, soos 'n onderdeel wat op 'n draaibank gemaak is: asse, katrolle, flense, knoppe. **Gedraaide snit** (in die Kenmerke-groep se {{ui:Meer}}-kieslys) draai 'n profiel om materiaal te verwyder, vir groewe en holtes.

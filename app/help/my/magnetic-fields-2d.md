@@ -2,7 +2,7 @@
 title: 2-D တွင် သံလိုက် field များ (သင်ခန်းစာ)
 summary: analysis library ဖြင့် လျှပ်စစ်သံလိုက် သို့မဟုတ် အမြဲတမ်သံလိုက်တစ်ခု၏ သံလိုက် field ကို တွက်ပါ: ဥပမာများကို run ပါ၊ flux density၊ gap field၊ inductance နှင့် pull ကို ဖတ်ပါ၊ design ကို ပြောင်းပါ၊ coil၊ သံလိုက်နှင့် သံ၏ ကိုယ်ပိုင်မော်ဒယ် တည်ဆောက်ပါ။
 keywords: magnetic, magnetostatics, magnetic field, flux density, tesla, electromagnet, solenoid, coil, ampere turns, iron core, air gap, permeability, inductance, magnetic force, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet, သံလိုက်, သံလိုက်စွမ်း, flux density, tesla, လျှပ်စစ်သံလိုက်, solenoid, coil, ampere turns, သံအူတိုင်, လေကွာဟချက်, permeability, inductance, magnetic force, reluctance, magnetic circuit, အမြဲတမ်သံလိုက်, neodymium, ferrite, working point, leakage
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft ၏ analysis library သည် coil နှင့် သံ၏ သံလိုက် field ကို 2-D တွင် တွက်နိုင်သည်: အရှည်ရှိပြီး အရှည်အတိုင်း တူညီသော အရာတစ်ခု၏ အပိုင်းဖြတ်ကို ဆိုလိုသည်၊ ဥပမာ လျှပ်စစ်သံလိုက်၊ ထရန်စဖော်မာ အူတိုင်၊ busbar သို့မဟုတ် မော်တာ၏ အပိုင်းဖြတ်။ ဤသင်ခန်းစာသည် library ၏ လျှပ်စစ်သံလိုက် ဥပမာကို run ပြီး ဖတ်ပြီး ပြောင်းလဲကာ၊ ကိုယ်ပိုင်ပုံသဏ္ဍာန်ကို မော်ဒယ်လုပ်ပုံပြပြီး နောက်ဆုံး အမြဲတမ်သံလိုက် ထည့်ပေးသည်။

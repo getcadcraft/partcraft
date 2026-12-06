@@ -2,7 +2,7 @@
 title: Magnētiskie lauki 2D (apmācība)
 summary: Aprēķiniet elektromagneta vai pastāvīgā magnēta magnētisko lauku ar analīzes bibliotēku: palaidiet piemērus, nolasiet plūsmas blīvumu, spraugas lauku, induktivitāti un vilkmi, mainiet konstrukciju un veidojiet savu spoļu, magnētu un dzelzs modeli.
 keywords: magnētisks, magnetostatika, magnētiskais lauks, plūsmas blīvums, tesla, elektromagnēts, solenoīds, spole, ampēru-apgriezieni, dzelzs serde, gaisa sprauga, caurlaidība, induktivitāte, magnētiskais spēks, reluktance, magnētiskā ķēde, vektora potenciāls, elektromagnētika, galīgo elementu, fem, motors, aktuators, transformators, magnetostatic2d, pastāvīgais magnēts, neodīms, ndfeb, ferīts, atlikums, darba punkts, atgriešanās, noplūde, turošais magnēts
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft analīzes bibliotēka var aprēķināt spoļu un dzelzs magnētisko lauku 2D: šķērsgriezumu lietām, kas ir garas un visā garumā vienādas, piemēram, elektromagnētam, transformatora serdei, kopnei vai motora šķērsgriezumam. Šī apmācība palaiž bibliotēkas elektromagneta piemēru, nolasa, ko tas saka, to maina, parāda, kā modelēt savu formu, un tad pievieno pastāvīgu magnētu.

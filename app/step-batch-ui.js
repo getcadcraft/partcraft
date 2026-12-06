@@ -19,8 +19,23 @@ export function mountStepBatch(mc) {
   const fromFile = (f, name = f.name) => ({ name, size: f.size || 0, bytes: async () => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer())) });
 
   function reasonText(why) {
-    if (!why) return '';
-    return t(why.key, why.vars || {});
+    if (!why) return t('step.batch.cannot_read');
+    return why.text ? why.text : why.key ? t(why.key, why.vars || {}) : t('step.batch.cannot_read');   // an add-on importer's refusal is already a sentence
+  }
+  const warnText = (w) => (w.text ? w.text : t(w.key, w.vars || {}));
+  /** 0.12: with an add-on registered for STEP files, each file goes through its importer (one after another, its busy card with Stop); null = this app's own reader. */
+  function addonReader(dlg) {
+    const imp = window.ccAddons?.importerFor?.('x.step');
+    if (!imp) return null;
+    return async (name, bytes) => {
+      // the shell's busy card opens in the page; a modal dialog is above the page, so its card stack is made inside this dialog
+      if (!document.getElementById('shell-busy-stack')) dlg.append(el('div', { id: 'shell-busy-stack', className: 'shell-busy-stack' }));
+      const base = String(name).split('/').pop();
+      try { return await imp.read(new File([bytes], base)); } finally {
+        const stack = document.getElementById('shell-busy-stack');
+        if (stack && stack.parentElement === dlg && !stack.children.length) stack.remove();
+      }
+    };
   }
 
   function report(out, projectName) {
@@ -53,8 +68,9 @@ export function mountStepBatch(mc) {
     const bSave = el('button', { type: 'button', className: 'pc-btn', hidden: true, dataset: { key: 'report', sbReport: '' } }, t('step.batch.save_report'));
     const bStop = el('button', { type: 'button', className: 'pc-btn', hidden: true, dataset: { key: 'stop', sbStop: '' } }, t('step.batch.stop'));
     const bClose = el('button', { type: 'button', className: 'pc-btn', dataset: { key: 'cancel', sbClose: '' } }, t('app.btn.cancel'));
-    const intro = el('p', { className: 'pc-note' }, t('step.batch.intro'));
-    const facts = el('p', { className: 'pc-note' }, t('step.batch.what_comes'));
+    const viaAddon = !!window.ccAddons?.importerFor?.('x.step');   // 0.12: an add-on reads the files (one part per file, names and colours kept)
+    const intro = el('p', { className: 'pc-note' }, t(viaAddon ? 'step.batch.intro_addon' : 'step.batch.intro'));
+    const facts = el('p', { className: 'pc-note' }, t(viaAddon ? 'step.batch.what_comes_addon' : 'step.batch.what_comes'));
 
     const draw = (states = new Map()) => {
       rowsEl.replaceChildren();
@@ -74,7 +90,7 @@ export function mountStepBatch(mc) {
           li.append(el('div', { className: 'pc-muted' }, bits.join(' ')));
           if (r.tree && r.tree.length > 1) li.append(el('details', { dataset: { sbTree: '' } }, el('summary', {}, t('step.batch.tree', { n: r.tree.length })),
             el('ul', { className: 'list-unstyled' }, ...r.tree.slice(0, 200).map((x) => el('li', { style: 'padding-left:' + (x.depth * 1.25) + 'rem' }, x.name + (x.count > 1 ? ' ×' + x.count : ''))))));
-          if (r.warnings.length) li.append(el('ul', { className: 'pc-sb-warn', dataset: { sbWarn: '' } }, ...r.warnings.map((w) => el('li', {}, t(w.key, w.vars || {})))));
+          if (r.warnings.length) li.append(el('ul', { className: 'pc-sb-warn', dataset: { sbWarn: '' } }, ...r.warnings.map((w) => el('li', {}, warnText(w)))));
         }
         rowsEl.append(li);
       }
@@ -116,6 +132,7 @@ export function mountStepBatch(mc) {
         out = await SB.openMany(inputs, {
           name: nameIn.value.trim() || t('step.batch.project_default'),
           shouldStop: () => stop,
+          addon: addonReader(dlg),
           onProgress: (e) => {
             if (e.phase === 'start') { for (const n of e.files) states.set(n, 'queued'); out = null; draw(states); }
             else if (e.phase === 'reading') { states.set(e.name, 'reading'); fill.style.width = Math.round((e.index / e.total) * 100) + '%'; draw(states); rowsEl.querySelector('.st-reading')?.scrollIntoView({ block: 'nearest' }); }
@@ -130,7 +147,7 @@ export function mountStepBatch(mc) {
       running = false; bStop.hidden = true; bar.hidden = true; bFiles.disabled = false; bFolder.disabled = false; nameIn.disabled = false;
       const c = out.counts;
       summary.textContent = t('step.batch.summary', { files: c.files, opened: c.opened, warnings: c.warnings, failed: c.failed, parts: c.parts, instances: c.instances })
-        + (out.skipped.length ? ' ' + t('step.batch.skipped_n', { n: out.skipped.length }) : '') + (stop ? ' ' + t('step.batch.stopped') : '');
+        + (out.skipped.length ? ' ' + t('step.batch.skipped_n', { n: out.skipped.length }) : '') + (stop || out.stopped ? ' ' + t('step.batch.stopped') : '');
       draw();
       bSave.hidden = false;
       bOpen.hidden = !out.asm; bOpen.disabled = !out.asm;
@@ -138,7 +155,7 @@ export function mountStepBatch(mc) {
       status(summary.textContent);
     };
     bRun.addEventListener('click', run);
-    bStop.addEventListener('click', () => { stop = true; bStop.disabled = true; });
+    bStop.addEventListener('click', () => { stop = true; bStop.disabled = true; document.querySelector('#shell-busy-stack [data-shell-busy-stop]')?.click(); });   // the file being read by an add-on stops too
     bSave.addEventListener('click', () => { if (out) download(new TextEncoder().encode(report(out, nameIn.value || t('step.batch.project_default'))), 'step-batch-report.csv', 'text/csv'); });
     // files dropped on the dialog
     dlg.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });

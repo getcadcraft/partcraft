@@ -2,7 +2,7 @@
 title: Tugunlar: ulash orqali model yaratish
 summary: Raqamlarni nuqtalarga, nuqtalarni egri chiziqlarga, egri chiziqlarni sirtlarga ulang. Raqamni o‘zgartirsangiz, undan keyingi hammasi qayta quriladi. Har bir tugun ham CraftScript qatori va grafik faylda saqlanadi.
 keywords: tugunlar, tugun muharriri, vizual skriptlash, parametrik, grafik, simlar, portlar, erkin shakl, nurbs, loft, ekstrudirlash, aylantirish, aylana, egri chiziq, sirt, ketma-ketlik, diapazon, tasodifiy, ro‘yxat, skript, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Tugunlar** muharriri geometriyani qutilarni bir-biriga simlar bilan ulash orqali quradi. Har bir quti (tugun) bitta kichik vazifani bajaradi: raqam, nuqta, aylana, loft yasaydi. Bir tugunning natijasini keyingisining kirishiga ulaysiz va boshidagi raqamni o‘zgartirsangiz, model unga ergashadi.

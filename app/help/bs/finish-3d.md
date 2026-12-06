@@ -2,7 +2,7 @@
 title: 3D završna obrada: paralelno i scallop
 summary: Završi zakrivljenu površinu cijelog modela kuglastim, polukružnim ili ravnim glodalom, paralelnim linijama pod bilo kojim uglom ili u prolazima na zadanoj međusobnoj udaljenosti, tako da grebeni između njih zadrže visinu koju tražite. Šta putanje garantuju, a šta ne.
 keywords: 3d završna obrada, završna obrada, paralelno, raster, scallop, konstantan scallop, greben, kuglasto glodalo, polukružno glodalo, površina, tolerancija, korak, nagib, materijal za ostavljanje, drop cutter, urezivanje
-from: 942d2341
+from: 3411b957
 ---
 
 Dvije operacije u Izradi režu **površinu cijelog modela** s alatom koji ostaje vertikalan (tri ose). Ne traže odabir: rade na cijelom modelu koji se vidi odozgo. Prvo grubo obradite dio (adaptivno ili džep); završni prolaz preko neobrađenog materijala upozorava da bi rezao duboko.

@@ -2,7 +2,7 @@
 title: Zebracsíkok és görbület
 summary: Ellenőrizze, mennyire simán csatlakoznak egy alkatrész lapjai: a zebracsíkok a nézetet követik, a görbület pedig az átlagos görbület színskáláját mutatja, a Nézetek menüből.
 keywords: zebra, zebracsíkok, tükröződési vonalak, görbület, görbületi térkép, átlagos görbület, felületminőség, folytonosság, érintő, g1, g2, sima, élhajlás, kiemelő vonalak
-from: 78fed4c3
+from: d1992f60
 ---
 
 Két gyors nézet annak megállapítására, mennyire simák egy alkatrész lapjai. Bármely alkatrészen használható a Design munkaterületen (a Form munkaterületnek saját eszköze van a szerkesztett formához: lásd [Szabad formájú alakzatok (Form)](topic:form-surfaces)).

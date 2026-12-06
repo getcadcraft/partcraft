@@ -2,7 +2,7 @@
 title: Vytvoření tvaru z zatížení (generativní)
 summary: Vyberte plochy, které jsou podepřené a zatížené, oblasti, které mají zůstat, a oblasti, které mají zůstat volné, cílové objemy a materiály, a vygenerujte výsledky: nejtužší tvary nalezené pro každý objem, znovu ověřené jako tělesa, porovnané v tabulce a stažené jako STL, STEP nebo jako nový díl.
 keywords: generativní návrh, optimalizace topologie, SIMP, odlehčení, mřížka, organický tvar, výsledky, porovnání, hmotnost, objemový podíl, zachovat, ponechat plný, překážka, ponechat volné, návrhový prostor, minimální tloušťka prvku, STL, 3D tisk
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Pracovní prostor Generativní odstraní materiál, který zatížení nepotřebují. Určíte, kde je díl podepřen a zatížen, co musí zůstat a co musí zůstat volné; PartCraft najde nejtužší tvar pro každý cílový objem (**optimalizace topologie**), každý znovu ověří jako těleso se skutečným materiálem a výsledky zobrazí vedle sebe. Pracuje nad pojmenovanými plochami, které dílu přiřazuje síťové jádro (viz [Síťové jádro (mesh kernel)](topic:solid-kernels)).

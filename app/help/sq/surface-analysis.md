@@ -2,7 +2,7 @@
 title: Vijat zebra dhe lakueshmëria
 summary: Kontrolloni sa butë bashkohen faqet e çdo pjese, me vija zebra që ndjekin pamjen ose një hartë ngjyrash të lakueshmërisë mesatare, nga menyja Pamjet.
 keywords: zebra, vija zebra, vija reflektimi, lakueshmëri, hartë lakueshmërie, lakueshmëri mesatare, cilësi sipërfaqeje, vazhdimësi, tangjente, g1, g2, e lëmuar, brazdë, vija theksi
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dy shikime të shpejta se sa të lëmuara janë faqet e një pjese, në çdo pjesë të hapësirës së punës Design (hapësira Form ka analizën e vet, për formën që po redaktoni: shih [Forma të lira me Form](topic:form-surfaces)).

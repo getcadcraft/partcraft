@@ -2,7 +2,7 @@
 title: Završna 3D obrada: paralelno i lučenje
 summary: Završno obradite celu zakrivljenu površinu modela kuglastom, zaobljenom ili ravnom glodalicom, paralelnim linijama pod bilo kojim uglom ili u prolazima na zadatom razmaku, tako da grebeni između njih zadrže visinu koju tražite. Šta putanje garantuju, a šta ne.
 keywords: 3D završna obrada, završna obrada, paralelno, raster, lučenje, konstantno lučenje, greben, kuglasta glava, zaobljena glava, površina, tolerancija, korak prelaza, nagib, ostavljeni višak, spuštajuće glodalo, zadiranje
-from: 942d2341
+from: 3411b957
 ---
 
 Dve operacije u Proizvodnji seku **celu površinu modela** dok je alat održavan uspravno (tri ose). Ne traže nikakav izbor: rade na svemu delu modela koji se može videti odozgo. Najpre gruba obrada dela (prilagodljivo ili džep); završni prolaz preko neobrađenog sirovca upozorava da bi sekao duboko.

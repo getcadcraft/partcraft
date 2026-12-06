@@ -2,7 +2,7 @@
 title: Zebraste proge in ukrivljenost
 summary: Preverite, kako gladko se stikajo ploskve katerega koli dela, z zebrastimi progami, ki sledijo pogledu, ali z barvno karto srednje ukrivljenosti, iz menija Pogledi.
 keywords: zebra, zebraste proge, odsevne črte, ukrivljenost, zemljevid ukrivljenosti, srednja ukrivljenost, kakovost ploskev, zveznost, tangenta, g1, g2, gladko, greben, osvetljene črte
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva hitra pogleda na to, kako gladke so ploskve dela, na katerem koli delu v delovnem okolju Načrtovanje (delovno okolje Oblikovanje ima svojo analizo za obliko, ki jo urejate: glejte [Prosto oblikovane oblike z Oblikovanjem](topic:form-surfaces)).

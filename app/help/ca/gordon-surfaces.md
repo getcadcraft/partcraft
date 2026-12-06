@@ -2,7 +2,7 @@
 title: Superfícies a través d'una xarxa de corbes (superfície de Gordon)
 summary: Feu una sola superfície suau a través d'una graella de corbes de perfil i de guia dibuixades en croquis o agafades d'arestes de model, tanqueu-la fins a un sòlid quan els perfils siguin tancats, i què és exacte, què és ajustat, i els missatges quan una xarxa no encaixa.
 keywords: tangent, g1, tangència, continuïtat tangent, pla de simetria, superfície de Gordon, xarxa de corbes, superfície de contorn, superfície de xarxa, perfils, guies, corbes guia, loft amb guies, rails guia, pell, transfinit, coons, superfície B-spline, superfície de forma lliure
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

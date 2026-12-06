@@ -2,7 +2,7 @@
 title: Soojus, termiline pinge ja nõtkumine
 summary: Leia detaili temperatuurid fikseeritud temperatuuride, soojusvoo, soojusvõimsuse, konvektsiooni ja kiirguse abil (püsivalt või ajas), koorma staatilise pingeanalüüsi temperatuuritõusuga ja leia koorma, mille juures saled detail nõtkub, koos sellega, mida iga meetod võib ja ei saa öelda.
 keywords: termiline, soojusülekanne, soojus, temperatuur, juhtivus, konvektsioon, soojusülekandetegur, kiirgus, emissioonitegur, soojusvoog, soojusvõimsus, soojuse tekitamine, soojusneelaja, üleminek, aeg, jahtumine, soojenemine, Crank-Nicolson, implitsiitne Euler, soojusbilanss, termiline pinge, termiline pinge ajas, ülemineku termiline pinge, karastamine, termiline šokk, pingeajalugu, halvim aeg, soojuspaisumine, paisumistegur, nõtkumine, Euleri nõtkumine, koormustegur, kriitiline koormus, post, sale, omaväärtus
-from: 1a1b7545
+from: 52740004
 ---
 
 Need uuringud elavad Simulatsiooni töökeskkonnas staatilise pinge ja loodusliku sageduse kõrval (vt [Kontrolli pinget ja läbipainet](topic:simulation)). Vali need paneelil kasti **Tüüp** abil. Need kasutavad sama väikeste kuubikute võrku ja sama materjalide loendit; iga teegi materjalil on soojusjuhtivus, erisoojus ja paisumistegur (tüüpilised tabeliväärtused, näidatud jaotises **Omadused**).

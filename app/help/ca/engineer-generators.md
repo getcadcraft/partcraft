@@ -2,7 +2,7 @@
 title: Peces a partir de la física: generadors
 summary: L'espai de treball Engineer i l'operació Cos generat: trieu un generador, definiu-ne les entrades (cabal, pressió, temperatures, material, impressora), i obteniu una peça dimensionada amb fórmules de llibre de text, amb el seu full de dades, les seves comprovacions de fabricació i fitxers per a eines d'anàlisi. Les mateixes entrades sempre donen la mateixa peça.
 keywords: engineer, generador, cos generat, física, regles, intercanviador de calor, col·lector, broquet, reticle, giroide, full de dades, entrades, determinista, mateixes entrades, mateixa peça, comprovacions de fabricació, impressió 3D, llit de pols
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **generador** és un script que dimensiona una peça a partir dels vostres requisits i la construeix. Un generador d'intercanviador de calor pren la calor a transferir, els dos cabals i les seves temperatures, la pressió i el material; calcula quina mida ha de tenir el nucli i quin gruix ha de tenir la paret, el construeix, i us diu els números que ha usat i d'on surt cadascun. Canvieu una entrada i la peça la segueix.

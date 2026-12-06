@@ -2,7 +2,7 @@
 title: Näkymät, ulkoasut, leikkaukset ja suurennuslasi
 summary: Ohje säilyttää järjestettyä luetteloa näkymistä. Jokainen tallentaa kameran, räjäytyksen tilan ja jokaisen osan kohdalla, onko se näkyvissä vai haamuna, sen läpinäkyvyyden ja värin, sekä tyylin, leikkauksen tai laatikkoleikkauksen ja suurennuslasin.
 keywords: havainnollista, näkymä, kamera, piilota, haamu, eristä, läpinäkyvyys, väri, leikkaus, laatikkoleikkaus, suurennuslasi, röntgen, viivapiirrostyyli
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Kohtaus ja sen näkymät

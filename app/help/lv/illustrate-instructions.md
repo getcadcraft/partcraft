@@ -2,7 +2,7 @@
 title: Instrukciju dokumenti
 summary: Pārvērst skatus soli pa solim instrukcijās: titullapa, viena lappuse katram solim ar tā attēlu, rādītajām detaļām, piezīmēm, brīdinājumiem un rīkiem, kā arī detaļu saraksts; saglabā kā PDF vai kā vienu HTML lapu, kas labi drukājas. Veidnes ir faili.
 keywords: ilustrēt, instrukcijas, montāžas instrukcijas, servisa rokasgrāmata, soļi, brīdinājums, rīki, veidne, logotips, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Atveriet sadaļu {{ui:Instrukcijas}} un noklikšķiniet uz {{ui:Sākt instrukcijas no skatiem}}: katrs skats kļūst par vienu soli, skatu secībā.

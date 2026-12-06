@@ -2,7 +2,7 @@
 title: Camps: formes com a distàncies
 summary: Què és un camp (una forma guardada com la distància a la seva superfície), com construir-ne un a partir de primitives, operacions booleanes, reticles i superfícies mínimes en un script, com esdevé un cos, i per què el mateix script dona sempre els mateixos bytes.
 keywords: camp, distància signada, sdf, vòxel, giroide, tpms, reticle, booleà, desfasament, buida, fusió, contorn dual, determinista, estanc, variedat, bloc
-from: faab7480
+from: 61d8abb2
 ---
 
 Un **camp** descriu una forma per la distància de qualsevol punt a la seva superfície: negativa a dins, zero a la superfície, positiva a fora. Una esfera de radi 5 és "la distància al centre menys 5". Combinar formes és aritmètica sobre distàncies: la unió és la més petita de les dues, la intersecció la més gran, i restar una forma d'una altra és la més gran entre la primera i la segona negada. Fer créixer una forma 1 mm resta 1 a la distància; una paret buida és la distància, plegada.

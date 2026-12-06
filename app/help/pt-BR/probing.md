@@ -2,7 +2,7 @@
 title: Apalpação: encontrar a peça e definir a origem da peça
 summary: Toque uma face superior, um lado, um furo ou uma saliência com um apalpador e deixe o comando mover a origem da peça para onde a peça realmente está, ou apenas meça. O que cada comando pode fazer e o que não foi comprovado.
 keywords: apalpação, apalpador, apalpador de toque, zerar por toque, origem da peça, g54, g31, g38.2, pular, referência, encontrar centro, furo, saliência, aresta, zerar, medir, inspeção, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Apalpação}} em Manufatura grava um ciclo de apalpação no programa: o apalpador toca a peça, e o comando move a origem da peça (G54) pela diferença entre onde a superfície foi encontrada e onde o modelo diz que ela está. As operações seguintes então cortam onde a peça realmente está.

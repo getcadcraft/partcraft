@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Сапаттык фактор",
   "physics.mems.a.um": "Саңылау (µm)",
   "physics.mems.a.q": "Сапаттык фактор",
-  "physics.stray.p.layout": "Сахнанын кесилиши: булак көк, детектор кызыл"
+  "physics.stray.p.layout": "Сахнанын кесилиши: булак көк, детектор кызыл",
+  "physics.error.notpd": "оң аныктуу эмес",
+  "physics.error.forward": "semi2d: түз бурмалоо модельделген эмес",
+  "physics.drive.u.pole_pairs": "уюл жуптары",
+  "physics.drive.u.pct_first": "биринчисинин %",
+  "physics.stray.u.source_port": "° булак порту",
+  "physics.stray.u.detector_port": "° детектор порту"
 }

@@ -2,7 +2,7 @@
 title: Detal yoki yigʻmani USD sifatida eksport qilish
 summary: Detalni yoki yigʻmaning barcha detallarini har biri bir marta yozib, har bir nusxa oʻz oʻrnida joylashgan holda USD paket sifatida saqlang.
 keywords: usd, usdz, openusd, eksport, yigʻma, paket, render, sahna
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 {{ui:Eksport}} › {{ui:USD paket (.usdz)}} ni tanlang.

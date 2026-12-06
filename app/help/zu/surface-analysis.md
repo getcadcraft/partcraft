@@ -2,7 +2,7 @@
 title: Imigqa ye-zebra nokugoba
 summary: Hlola ukuthi izinhlangothi zengxenye ngayinye zihlangana kanjani kahle, ngemigqa ye-zebra elandela umbono noma ngomephu wombala wokugoba kwesilinganiso, kusukela kumenyu ethi Imibono.
 keywords: zebra, imigqa ye-zebra, imigqa yokubonakala, ukugoba, umephu wokugoba, ukugoba kwesilinganiso, ikhwalithi yobuso, ukuqhubeka, tangent, g1, g2, bushelelezi, umgoqo, imigqa ekhanyayo
-from: 78fed4c3
+from: d1992f60
 ---
 
 Izinhlolovo ezimbili ezisheshayo zokubona ukuthi izinhlangothi zengxenye zibushelelezi kangakanani, kunoma yiyiphi ingxenye ku-Design workspace (i-Form workspace inayo yayo, yefomu oyihleli: bona [Izimo ezingaqondile nge-Form](topic:form-surfaces)).

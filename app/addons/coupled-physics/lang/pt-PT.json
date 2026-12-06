@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Fator de qualidade",
   "physics.mems.a.um": "Folga (µm)",
   "physics.mems.a.q": "Fator de qualidade",
-  "physics.stray.p.layout": "Secção da cena: fonte a azul, detetor a vermelho"
+  "physics.stray.p.layout": "Secção da cena: fonte a azul, detetor a vermelho",
+  "physics.error.notpd": "não definida positiva",
+  "physics.error.forward": "semi2d: a polarização direta não é modelada",
+  "physics.drive.u.pole_pairs": "pares de polos",
+  "physics.drive.u.pct_first": "% do primeiro",
+  "physics.stray.u.source_port": "° porta de origem",
+  "physics.stray.u.detector_port": "° porta de deteção"
 }

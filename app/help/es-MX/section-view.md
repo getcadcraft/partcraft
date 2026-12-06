@@ -2,7 +2,7 @@
 title: Ver el interior con una vista de sección
 summary: Corte la pieza o un ensamblaje con un plano para ver su interior, con las caras de corte rellenas. Mueva el plano con un control deslizante, corte sobre una cara plana que seleccione con clic, o invierta el lado que se corta.
 keywords: sección, vista de sección, corte, corte lateral, sección transversal, recorte, interior, rebanada, plano, tapas, sombreado, sección de ensamblaje
-from: a7555f7c
+from: e290c528
 ---
 
 La **vista de sección** corta el modelo con un plano para que pueda ver el interior: agujeros, cavidades, espesores de pared y cómo encajan las piezas en un ensamblaje. Funciona en todos los espacios de trabajo y en un ensamblaje. Ábrala desde el menú {{ui:Views}} del grupo **Vista**, en {{ui:Section view}}, o pulse {{key:X}}. Se abre una tarjeta en la esquina inferior izquierda de la vista.

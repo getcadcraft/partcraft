@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "זמן חזית",
-  "fields.surge.r.half": "זמן עד למחצית הערך"
+  "fields.surge.r.half": "זמן עד למחצית הערך",
+  "fields.error.singular": "מטריצה סינגולרית",
+  "fields.error.unconnected": "צומת אינו מחובר לאף טמפרטורה ידועה"
 }

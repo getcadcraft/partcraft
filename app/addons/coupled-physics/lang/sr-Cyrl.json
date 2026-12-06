@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Фактор доброте",
   "physics.mems.a.um": "Зазор (µм)",
   "physics.mems.a.q": "Фактор доброте",
-  "physics.stray.p.layout": "Пресек сцене: извор плавом, детектор црвеном бојом"
+  "physics.stray.p.layout": "Пресек сцене: извор плавом, детектор црвеном бојом",
+  "physics.error.notpd": "није позитивно дефинитна",
+  "physics.error.forward": "semi2d: директна поларизација није моделована",
+  "physics.drive.u.pole_pairs": "парови полова",
+  "physics.drive.u.pct_first": "% од првог",
+  "physics.stray.u.source_port": "° изворни порт",
+  "physics.stray.u.detector_port": "° порт детектора"
 }

@@ -2,7 +2,7 @@
 title: Borra hål och förborrningar vid skisspunkter
 summary: Lägg punkter i en skiss på en yta, gör enkla, förborrade, försänkta eller gängade (ISO metriska) hål vid varje punkt, ange diameter och djup, och åtgärda hål som borras åt fel håll.
 keywords: hål, hålguide, borra, modellerad gänga, 3D-utskrift, förborrning, försänkning, gängat hål, gänga, gängborr, metrisk gänga, M6, genom alla, blindhål, bulthål, punkter, hålcentrum
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hål}} borrar ett hål vid varje lös punkt i en skiss. En lös punkt är en som skapats med punktverktyget, inte änden på en linje eller mitten på en cirkel.

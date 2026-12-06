@@ -2,7 +2,7 @@
 title: Dushyo ka dhex mara shabakad curve ah (Gordon surface)
 summary: Samee hal dusha siman oo ka dhex mara shabakad curve-yo profile ah iyo guide ah oo lagu sameeyay sketch-yada ama laga qaatay geesaha moodelka; ku xidh jidh adag marka profile-yadu xidhan yihiin, iyo waxa saxda ah, waxa lagu qiyaasay, iyo fariimaha marka shabakadu ku habboon tahay.
 keywords: taabasho, tangent, g1, taabasho joogto ah, diyaarada muraayadda, gordon surface, shabakadda curve-yada, dusha xadka, dusha shabakadda, profiles, guides, curve-yada guide, loft oo leh guide, guide rails, skin, transfinite, coons, b-spline dusha, dusha qaab xor ah
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

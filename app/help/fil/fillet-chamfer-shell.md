@@ -2,7 +2,7 @@
 title: Bilugan, pahiwain at gawing guwang gamit ang Fillet, Chamfer at Shell
 summary: Pumili ng mga edge at magdagdag ng fillet na may pare-parehong radius o nagbabagong radius, at chamfer na pantay, may dalawang distansya o distansya at anggulo; gawing guwang ang piyesa gamit ang Shell sa pamamagitan ng pagpili ng mga face na bubuksan, baguhin kung aling edge o face ang ginagamit ng isang feature, at ayusin ang mga karaniwang pagkabigo.
 keywords: fillet, round, blend, chamfer, bevel, shell, guwang, kapal ng pader, edges, faces, pumili ng edge, shift click, bukas na face, eksaktong kernel, mesh kernel, hindi pa nagagawa
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: ການຫຍາບ 3D ແລະ ການກັດຊິ້ນທີ່ເຫຼືອ
 summary: ເກັບວັດຖຸດິບອ້ອມໂມເດວທັງໝົດເປັນຊັ້ນໆດ້ວຍ flat, bull-nose ຫຼື ball end mill, ເຫຼືອວັດຖຸໄວ້ສຳລັບການຕົບແຕ່ງ, ແລ້ວໃຫ້ເຄື່ອງມືນ້ອຍກວ່າຕັດສະເພາະບ່ອນທີ່ອັນທຳອິດຍັງເຫຼືອວັດຖຸ. ສິ່ງທີ່ເສັ້ນທາງຮັບປະກັນ ແລະ ສິ່ງທີ່ບໍ່ຮັບປະກັນ.
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, remaining stock, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, smaller tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 ສອງການດຳເນີນງານໃນ Manufacture, ພາຍໃຕ້ {{ui:More}} ໃນແຖບເຄື່ອງມືຂອງມັນ, ເກັບວັດຖຸດິບອອກຈາກ **ໂມເດວທັງໝົດ** ໃນ 3D, ໂດຍໃຫ້ເຄື່ອງມືຕັ້ງຕົງ (ຫຼື ຕາມ[ທິດທາງເຄື່ອງມື](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)ຂອງການດຳເນີນງານນັ້ນ). ພວກມັນບໍ່ຕ້ອງການການເລືອກໃດໆ.

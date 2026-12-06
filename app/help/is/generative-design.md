@@ -2,7 +2,7 @@
 title: Móta form út frá álagi (myndun hönnunar)
 summary: Veldu flötina sem eru haldnir og álagðir, svæði sem skulu haldast og svæði sem skulu haldast auð, markrúmmál og efni, og búðu til niðurstöður: stífustu formin sem fundust fyrir hvert rúmmál, athuguð aftur sem föst efni, borin saman í töflu og sótt sem STL, STEP eða nýr hluti.
 keywords: myndun hönnunar, bestun topology, topology optimisation, SIMP, léttleiki, grind, lífrænt form, niðurstöður, bera saman, massi, rúmmálshlutfall, varðveita, halda inni, hindrun, halda auðu, hönnunarrými, lágmarksstærð bita, STL, þrívíddarprentun
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Myndun hönnunar-vinnusvæðið fjarlægir efni sem álagið þarf ekki. Þú segir hvar hluturinn er haldinn og álagður, hvað skal haldast og hvað skal haldast auð; PartCraft finnur stífasta formið fyrir hvert markrúmmál (**bestun á topology**), athugar hvert þeirra aftur sem fast efni með raunverulegu efni, og sýnir niðurstöðurnar hlið við hlið. Það vinnur á nafngreindum flötum sem möskvakjarninn gefur hlutnum (sjá [Möskvakjarninn](topic:solid-kernels)).

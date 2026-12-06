@@ -2,7 +2,7 @@
 title: Magnetfält i 2D (handledning)
 summary: Räkna ut magnetfältet för en elektromagnet eller en permanentmagnet med analysbiblioteket: kör exemplen, läs flödestätheten, gapfältet, induktansen och dragkraften, ändra konstruktionen och bygg din egen modell av spolar, magneter och järn.
 keywords: magnetisk, magnetostatik, magnetfält, flödestäthet, tesla, elektromagnet, solenoid, spole, ampervarv, järnkärna, luftgap, permeabilitet, induktans, magnetisk kraft, reluktans, magnetisk krets, vektorpotential, elektromagnetism, finita element, fem, motor, ställdon, transformator, magnetostatic2d, permanentmagnet, neodym, ndfeb, ferrit, remanens, arbetspunkt, återgång, läckage, hållmagnet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft:s analysbibliotek kan räkna ut magnetfältet för spolar och järn i 2D: ett tvärsnitt av något som är långt och lika längs hela sin längd, som en elektromagnet, en transformatorkärna, en skenledare eller tvärsnittet av en motor. Den här handledningen kör bibliotekets elektromagnetexempel, läser vad det säger, ändrar det, visar hur du modellerar din egen form och lägger sedan till en permanentmagnet.

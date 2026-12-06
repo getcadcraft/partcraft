@@ -39,6 +39,17 @@ export function extrudeHandle(f, frame, sk) {
   return { kind: 'extrude', id: f.id, key: 'depth', base: world(frame, m[0], m[1]), dir: norm(mul(frame.n, sign)), value: f.depth, scale: f.end === 'mid' ? 2 : 1 };
 }
 
+/** 0.13 MW.17: a Box, Cylinder or Cone's height: an arrow from the middle of its footprint along the side it rises to (a Cut goes into the part,
+ *  Reverse flips it); `frame` is the plane it stands on. Same shape as an Extrude's handle, so the view drags it the same way. */
+export function shapeHandle(f, frame) {
+  if (!f || f.type !== 'shape' || !frame || !['box', 'cylinder', 'cone'].includes(f.kind) || !(f.height > 0)) return null;
+  const a = (f.angle || 0) * Math.PI / 180, ex = add(mul(frame.x, Math.cos(a)), mul(frame.y, Math.sin(a))), ey = add(mul(frame.x, -Math.sin(a)), mul(frame.y, Math.cos(a)));
+  let base = world(frame, f.at[0], f.at[1]);
+  if (f.kind === 'box' && f.centred === false) base = add(base, add(mul(ex, f.length / 2), mul(ey, f.width / 2)));
+  const sign = (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1);
+  return { kind: 'extrude', id: f.id, key: 'height', base, dir: norm(mul(frame.n, sign)), value: f.height, scale: 1 };
+}
+
 export function revolveHandle(f, axis, frame, sk) {
   if (!f || f.type !== 'revolve' || !axis || !frame || !(f.angle > 0)) return null;
   const m = profileMiddle(sk);

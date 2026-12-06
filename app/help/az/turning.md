@@ -2,7 +2,7 @@
 title: Torna dəzgahında emal
 summary: Detalı üz, kobud, səth emalı, yiv, kəsilmə, diş və qazma ilə emal edin: detal fırlananda əmələ gələn konturdan. Torna alətləri, dövrə görə irəliləmə, torna postları və nəyin sübut olunmadığı.
 keywords: torna emalı, torna, torna etmək, üzləmə, kobud emal, səth emalı, yiv, yiv açma, detalın kəsilməsi, kəsmə, diş, diş açma, g32, g33, g96, sabit səth sürəti, css, burun radiusu, uc, kəsici, çubuq, patron, diametr, dövrə görə irəliləmə, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacture-da torna dəzgahı üçün yeddi əməliyyat var. Onlar hər detalda işləyir: kəsilən şey detalın mərkəz ətrafında fırlandığında əmələ gətirdiyi **konturdur**, ona görə yuvarlaq olmayan detal onu tutan yuvarlaq formaya qədər torna edilir.

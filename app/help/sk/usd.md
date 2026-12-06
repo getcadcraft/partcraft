@@ -2,7 +2,7 @@
 title: Exportovať súčiastku alebo zostavu ako USD
 summary: Zapíšte súčiastku alebo celú zostavu, pričom každá súčiastka sa zapíše raz a každá kópia sa umiestni, ako balík USD.
 keywords: usd, usdz, openusd, export, zostava, balík, vykreslenie, scéna
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Vyberte {{ui:Export}} › {{ui:Balík USD (.usdz)}}.

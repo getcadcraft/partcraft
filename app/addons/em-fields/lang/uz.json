@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Old front vaqti",
-  "fields.surge.r.half": "Yarim qiymatga yetish vaqti"
+  "fields.surge.r.half": "Yarim qiymatga yetish vaqti",
+  "fields.error.singular": "singulyar matritsa",
+  "fields.error.unconnected": "tugun hech qanday maʼlum haroratga ulanmagan"
 }

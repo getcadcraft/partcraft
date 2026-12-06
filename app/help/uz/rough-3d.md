@@ -2,7 +2,7 @@
 title: 3D qoʻpol ishlov va qoldiq ishlov berish
 summary: Butun model atrofidagi zaxirani tekis, yarim-dumaloq yoki shar uchli freza bilan sathma-sath tozalang, pardozlash uchun zaxira qoldirib, soʻng kichikroq asbob faqat birinchisi material qoldirgan joyda kessin. Yoʻllar nimani kafolatlaydi va nimani kafolatlamaydi.
 keywords: 3D qoʻpol ishlov, qoʻpol ishlov, qoʻpol, qoldiq ishlov, qolgan zaxira, qoldiriladigan zaxira, qadam, sathlar, z sathi, waterline, qiyalik boʻylab tushish, tik botirish, ortiqcha kesish, kichikroq asbob
-from: 29ddc266
+from: ded16d2a
 ---
 
 Ishlab chiqarishdagi ikki operatsiya, asboblar panelidagi {{ui:Koʻproq}} ostida, zaxirani **butun model** boʻylab 3D da tozalaydi, asbob vertikal holatda (yoki operatsiyaning oʻz [asbob yoʻnalishi](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) boʻyicha). Ular tanlov talab qilmaydi.

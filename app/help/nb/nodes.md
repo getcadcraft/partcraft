@@ -2,7 +2,7 @@
 title: Noder: bygg en modell ved å koble sammen
 summary: Koble tall til punkter, punkter til kurver, kurver til overflater. Endrer du et tall, bygges alt nedstrøms på nytt. Hver node er også en linje CraftScript, og grafen lagres i filen.
 keywords: noder, nodeeditor, visuell skripting, parametrisk, graf, ledninger, porter, fri form, freeform, nurbs, loft, ekstruder, roter, sirkel, kurve, overflate, serie, område, tilfeldig, liste, skript, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Redigeringsverktøyet **Noder**-editoren bygger geometri ved å koble bokser sammen. Hver boks (en node) gjør én liten jobb: lager et tall, et punkt, en sirkel, et loft. Du kobler resultatet av én til inngangen på den neste, og modellen følger når du endrer et tall i starten.

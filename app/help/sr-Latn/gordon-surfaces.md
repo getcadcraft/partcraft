@@ -2,7 +2,7 @@
 title: Površi kroz mrežu krivih (Gordonova površina)
 summary: Napravi jednu glatku površ kroz mrežu profilnih i vodećih krivih nacrtanih u skicama ili uzetih sa ivica modela, zatvori je u čvrsto telo kad su profili zatvoreni, i šta je tačno, šta je uklopljeno i poruke kad mreža ne odgovara.
 keywords: tangenta, G1, tangentnost, tangentna neprekidnost, ravan ogledala, Gordonova površina, mreža krivih, granična površ, mrežna površ, profili, vodilice, vodeće krive, lofting sa vodilicama, vodeće šine, opna, transfinitna, Coons, B-spline površ, slobodna površ
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

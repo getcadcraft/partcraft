@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Isikhathi se-front",
-  "fields.surge.r.half": "Isikhathi kuze kube sesigamu sevelu"
+  "fields.surge.r.half": "Isikhathi kuze kube sesigamu sevelu",
+  "fields.error.singular": "imatrikisi engaphenduki",
+  "fields.error.unconnected": "Inodi ayixhunyiwe kunoma iyiphi izinga lokushisa elaziwayo"
 }

@@ -2,7 +2,7 @@
 title: Revolución de una pieza torneada
 summary: Bosquejá medio perfil al lado de una línea de eje, revolucionalo para formar una pieza redonda, elegí el eje y el ángulo, y usá un corte de revolución para las ranuras.
 keywords: revolución, saliente de revolución, corte de revolución, pieza torneada, torno, eje, flecha, línea de eje, ranura, ángulo, corte de revolución
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolución}} gira un perfil alrededor de un eje, como una pieza hecha en un torno: ejes, poleas, bridas, perillas. {{ui:Corte de revolución}} (en el menú {{ui:Más}} del grupo Elementos) gira un perfil para quitar material, para ranuras y rebajes.

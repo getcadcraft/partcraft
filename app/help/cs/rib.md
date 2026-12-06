@@ -2,7 +2,7 @@
 title: Výztuhy a rohové plechy
 summary: Zpevněte díl výztuhou nakreslenou jako jednu čárou; vyplní prostor od čáry ke stěnám v nastavené tloušťce napříč rovinou skici na straně, kterou zvolíte.
 keywords: výztuha, rohový plech, žebro, stojina, rozpěra, konzola, rohová podpora, tenká stěna, zpevnit
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

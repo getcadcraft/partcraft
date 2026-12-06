@@ -2,7 +2,7 @@
 title: Ifayela le-3D elisebenzisanayo
 summary: Thumela incwadi njengefayela elilodwa le-HTML elivuleka ngaphandle kwe-inthanethi kunoma yisiphequluli, ngaphandle kokufaka, i-akhawunti noma ukulandelwa: imodeli, imibono, uhlu lwezingxenye oluxhunyiwe ezinhlangothini zombili, i-animation nesikhulisi.
 keywords: illustrate, ezisebenzisanayo, ifayela le-3d, html, ngaphandle kwe-inthanethi, isiphequluli, umthengi, indawo yokukhiqiza
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Thumela}}, bese {{ui:Njengo}} {{ui:Ifayela le-3D elisebenzisanayo (HTML, livula ngaphandle kwe-inthanethi)}}, ilondoloza ifayela elilodwa le `.html`. Lithumele ngemeyili, ulibeke kuinkumbulo ye-USB noma efolda eyabelwana: livula kunoma yisiphequluli esisekela i-WebGL 2, ekhompyutheni, ethabulethi noma efonini.

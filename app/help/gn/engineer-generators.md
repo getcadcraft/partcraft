@@ -2,7 +2,7 @@
 title: Piezas de física: generadores
 summary: Ingeniería espacio de trabajo ha Cuerpo generado elemento: generador eiporavo, entradas emoĩ (flujo, presión, temperaturas, material, impresora), ha pieza ojapo tamaño fórmulas de libro, hoja de datos, verificación de fabricación ha archivo análisis herramientas-pe. Mismas entradas siempre pieza mismo ome'ẽ.
 keywords: ingeniería, generador, cuerpo generado, física, reglas, intercambiador de calor, colector, boquilla, retícula, giroide, hoja de datos, entradas, determinista, mismas entradas misma pieza, verificación de fabricación, impresión 3d, lecho de polvo
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generador** ha'e script pieza tamaño ojapo tu requerimiento rupi ha ojapo. Intercambiador de calor generador: calor movido, dos flujo ha temperaturas, presión, material ojeikuaa; núcleo tamaño ha pared espesor ojekuaa, ojapo, ha número ojeporu ha mba'éichapa ojekuaa ohechauka. Entrada ojemoambue jave pieza oñemoambue.

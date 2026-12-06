@@ -2,7 +2,7 @@
 title: Koʻrinishlar, uslublar, kesimlar va lupa
 summary: Qoʻllanma koʻrinishlarning tartiblangan roʻyxatini saqlaydi. Har bir koʻrinish kamerani, yoyilgan holatni va har bir detal uchun koʻrsatilganligini, shaffof qilinganligini, shaffoflik darajasini (opacity) va rangini saqlaydi, shuningdek uslub, kesim yoki quti shaklidagi kesim va lupani.
 keywords: illustrate, koʻrinish, kamera, yashirish, shaffof qilish, ajratish, shaffoflik, rang, kesim, quti shaklida kesish, lupa, rentgen, chiziqli chizma uslubi
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Sahna va uning koʻrinishlari

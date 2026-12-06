@@ -2,7 +2,7 @@
 title: La bibliothèque d'analyse
 summary: La bibliothèque de scripts d'analyse lisibles dans l'espace de travail Script : contenu de chaque groupe, ouverture d'une fonction en lecture seule, son en-tête avec méthode, références et vérification, création de votre propre copie, et reprise de la fonction de bibliothèque par la copie.
 keywords: bibliothèque, craftlib, analyse, électroaimant, statique, modal, thermique, optimisation topologique, top88, SIMP, électromagnétisme, électrostatique, magnétostatique, fluide, Boltzmann sur réseau, LBM, maillage, voxel, tétraèdres, références, vérification, copie, ombre
-from: bf993859
+from: 8de5939f
 ---
 
 La bibliothèque d'analyse est un ensemble de scripts, chacun étant une fonction que vous pouvez lire du début à la fin : comment la matrice de rigidité est assemblée, où vont les conditions aux limites, quel solveur s'exécute, comment les résultats sont calculés. Rien n'y est caché dans une boîte noire ; seules les boucles internes rapides (matrices d'éléments, solveurs creux, maillage) sont intégrées.

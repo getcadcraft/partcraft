@@ -2,7 +2,7 @@
 title: Simulasi aliran bendalir (kajian Aliran)
 summary: Aliran melalui saluran di dalam bahagian atau di sekelilingnya dalam kotak: masuk, keluar, udara, air atau bendalir anda sendiri, kemudian laju dan tekanan pada satah keratan boleh alih, garisan arus, tekanan permukaan, kejatuhan tekanan, imbangan jisim, seretan dan angkatan, dengan apa yang boleh dan tidak boleh diberitahu oleh kaedah laminar.
 keywords: aliran, CFD, bendalir, dinamik bendalir berkomputer, simulasi aliran, udara, air, kelikatan, ketumpatan, nombor Reynolds, laminar, bergelora, kejatuhan tekanan, kehilangan turus, masuk, keluar, penutup, tudung, halaju, kadar aliran, aliran isipadu, liter seminit, tekanan statik, garisan arus, satah potong, satah keratan, seretan, angkatan, pekali seretan, pekali angkatan, luas hadapan, aliran luaran, aliran dalaman, paip, saluran, manifold, muncung, Lattice Boltzmann, baki, penumpuan
-from: 7dc75f29
+from: 572ae248
 ---
 
 Kajian **Aliran** mengira bagaimana bendalir bergerak melalui saluran di dalam bahagian anda (**dalaman**) atau di sekelilingnya (**luaran**). Secara lalai ia **laminar, tidak termampatkan, isoterma dan Newtonan**: aliran licin bagi bendalir yang ketumpatan dan kelikatannya kekal tetap, tanpa haba, tanpa gelora dan tanpa graviti. Model gelora **uji kaji** juga disediakan, hanya untuk corak kualitatif (lihat di bawah). Ia berfungsi pada muka bernama yang diberi oleh kernel jejaring kepada bahagian (lihat [Kernel jejaring](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: Acabamento 3D: paralela e crista constante
 summary: Acabe toda a superfície curva do modelo com fresa de ponta esférica, de ponta arredondada ou plana, em linhas paralelas em qualquer ângulo ou em passadas a uma distância fixa, para que as cristas entre elas mantenham a altura pedida. O que as trajetórias garantem e o que não garantem.
 keywords: acabamento 3D, acabamento, paralela, raster, crista constante, cúspide, ponta esférica, ponta arredondada, superfície, tolerância, passo lateral, inclinação, sobremetal, cortador de queda, entalhe
-from: 942d2341
+from: 3411b957
 ---
 
 Duas operações em Manufatura cortam **toda a superfície do modelo** com a ferramenta mantida na vertical (três eixos). Elas não pedem seleção: trabalham em todo o modelo que pode ser visto de cima. Desbaste a peça primeiro (Adaptativo ou Bolsão); um acabamento sobre material não usinado avisa que cortaria fundo.

@@ -2,7 +2,7 @@
 title: Exportar una pieza o un ensamblaje como USD
 summary: Genere la pieza, o el ensamblaje completo con cada pieza una vez y cada copia colocada, como un paquete USD.
 keywords: usd, usdz, openusd, exportar, ensamblaje, paquete, renderizado, escena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Elija {{ui:Exportar}} › {{ui:Paquete USD (.usdz)}}.

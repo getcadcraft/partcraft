@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Tayada",
   "physics.mems.a.um": "Farqiga (µm)",
   "physics.mems.a.q": "Tayada",
-  "physics.stray.p.layout": "Qaybta muuqaalka: isha oo buluug ah, dareereka oo casaan ah"
+  "physics.stray.p.layout": "Qaybta muuqaalka: isha oo buluug ah, dareereka oo casaan ah",
+  "physics.error.notpd": "ma aha positive definite",
+  "physics.error.forward": "semi2d: forward bias lama moodelin",
+  "physics.drive.u.pole_pairs": "lammaanaha tiirarka",
+  "physics.drive.u.pct_first": "% kii ugu horeeyay",
+  "physics.stray.u.source_port": "° dekedda isha",
+  "physics.stray.u.detector_port": "° dekedda detector"
 }

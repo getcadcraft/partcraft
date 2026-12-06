@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Abrir casos de resolvedor",
   "tab": "Casos de resolvedor",
   "cmd.export": "Abrir casos de resolvedor: exportar o caso",
@@ -228,5 +230,24 @@
   "p.no_conductivity": "Un estudo de calor necesita a condutividade térmica. Escríbaa en Material.",
   "p.no_thermal": "Un estudo de calor necesita polo menos unha cara de temperatura ou convección.",
   "p.no_motion": "Nada se move: dea unha velocidade inicial, caras empurradas ou gravidade.",
-  "p.many_cycles": "Uns {n} pasos de tempo: unha execución longa. Acurte o tempo de execución ou use un tamaño de elemento maior."
+  "p.many_cycles": "Uns {n} pasos de tempo: unha execución longa. Acurte o tempo de execución ou use un tamaño de elemento maior.",
+  "osvtk.text_expected": "VTK: esperábase texto",
+  "osvtk.not_vtk": "Este non é un ficheiro VTK herdado (a primeira liña non é «# vtk DataFile Version»).",
+  "osvtk.binary": "Este ficheiro VTK é binario. Pida ao conversor a versión ASCII (o README do caso indica a opción).",
+  "osvtk.third_line": "VTK: a terceira liña debe ser ASCII.",
+  "osvtk.whole_number": "VTK: esperábase un número enteiro para {what}, atopouse «{found}»",
+  "osvtk.numbers_end": "VTK: {what} termina antes de tempo ou contén «{found}» (número {i} de {count})",
+  "osvtk.cells_short": "VTK: a lista de celas é máis curta do que indica a cabeceira",
+  "osvtk.cells_long": "VTK: a lista de celas é máis longa do que as súas celas",
+  "osvtk.connectivity": "VTK: esperábase CONNECTIVITY despois de OFFSETS",
+  "osvtk.dataset": "VTK: só se len ficheiros UNSTRUCTURED_GRID e POLYDATA (este é {dataset}).",
+  "osvtk.point_data": "VTK: POINT_DATA indica {says} pero o ficheiro ten {has} puntos",
+  "osvtk.cell_data": "VTK: CELL_DATA indica {says} pero o ficheiro ten {has} celas",
+  "osvtk.comps": "VTK: SCALARS {name} ten un número de compoñentes non válido",
+  "osvtk.keyword": "VTK: a palabra clave «{keyword}» non é unha que este lector coñeza",
+  "osvtk.no_dataset": "VTK: falta a liña DATASET",
+  "osvtk.cell_types": "VTK: {cells} celas pero {types} tipos de cela",
+  "osvtk.cell_point": "VTK: unha cela nomea o punto {point} pero o ficheiro ten {points} puntos",
+  "osvtk.no_forces": "Non se atoparon filas de forzas neste ficheiro.",
+  "osaster.node_mismatch": "O resultado ten o nodo {top} pero a malla aquí ten {n} nodos. Cree a malla co tamaño de elemento co que se escribiu o caso e importe de novo."
 }

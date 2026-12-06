@@ -2,7 +2,7 @@
 title: Hlanganisa, hambisa neshintsha usayizi wemizimba; imiumo yendlela
 summary: Yenza imizimba ehlukene, bese uyihlanganisa, uyisike noma uyihlanganise ngemva kwalokho, uyihambise, uyijikise, uyilinganise noma uyikopishe, uyishintshe usayizi ngokulinganayo noma nge-X, Y no-Z, bese ukopisha izakhi noma imizimba ngomugqa wejika.
 keywords: umzimba, imizimba, imizimba eminingi, umzimba omusha, hlanganisa, boolean, xhuma, sika, hlangana, susa, union, gcina amathuluzi, hambisa umzimba, kopisha umzimba, jikisa umzimba, linganisa, shintsha usayizi, stretch, affine, umumo wendlela, umumo ojikelezayo, uhlelo oluqondiswa ijika
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

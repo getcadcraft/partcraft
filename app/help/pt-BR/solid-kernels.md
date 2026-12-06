@@ -2,7 +2,7 @@
 title: O kernel de malha
 summary: Esta versão do PartCraft constrói cada peça com um kernel de malha que roda no seu navegador. O que isso significa para faces redondas, volumes e arquivos, como saber que está funcionando, e quais recursos esperam por um kernel exato.
 keywords: kernel, malha, variedade, exato, b-rep, facetado, curvas, opencascade, occt, arredondamento precisa de exato, não implementado, offline, webassembly
-from: 50bf54a3
+from: 944f1742
 ---
 
 Um kernel geométrico é o motor que transforma o seu histórico em um sólido. Esta versão do PartCraft tem um: o **kernel de malha** (manifold-3d). Ele roda no seu computador como um pequeno programa WebAssembly e está pronto um momento depois que o aplicativo abre. Nada sobre a sua peça é enviado a lugar nenhum.

@@ -2,7 +2,7 @@
 title: Simular o fluxo dun fluído (estudo de fluxo)
 summary: Fluxo polos canais dentro dunha peza ou ao seu redor nunha caixa: entradas, saídas, aire, auga ou un fluído propio; despois velocidade e presión nun plano de corte móbil, liñas de corrente, presión superficial, caída de presión, balance de masa, arrastre e sustentación, e o que o método laminar pode e non pode indicar.
 keywords: fluxo, CFD, fluído, dinámica computacional de fluídos, simulación de fluxo, aire, auga, viscosidade, densidade, número de Reynolds, laminar, turbulento, caída de presión, perda de carga, entrada, saída, tapa, tapón, velocidade, caudal, caudal volumétrico, litros por minuto, presión estática, liñas de corrente, plano de corte, plano de sección, arrastre, sustentación, coeficiente de arrastre, coeficiente de sustentación, área frontal, fluxo externo, fluxo interno, tubaxe, canle, colector, boquilla, Boltzmann en rede, residuo, converxencia
-from: 7dc75f29
+from: 572ae248
 ---
 
 Un estudo de **Fluxo** calcula como se move un fluído polos canais dentro da súa peza (**interno**) ou ao seu redor (**externo**). Por defecto é **laminar, incompresible, isotermo e newtoniano**: fluxo suave dun fluído cuxa densidade e viscosidade permanecen fixas, sen calor, sen turbulencia e sen gravidade. Tamén hai un modelo turbulento **experimental**, só para patróns cualitativos (ver máis abaixo). Traballa sobre as caras con nome que o núcleo de malla lle dá á peza (ver [O núcleo de malla](topic:solid-kernels)).

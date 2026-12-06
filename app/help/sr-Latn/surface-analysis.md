@@ -2,7 +2,7 @@
 title: Zebraste pruge i zakrivljenost
 summary: Proverite koliko su glatko spojene površine bilo kog dela, pomoću zebrastih pruga koje prate pogled ili mape boja srednje zakrivljenosti, iz menija Pogledi.
 keywords: zebra, zebraste pruge, linije refleksije, zakrivljenost, mapa zakrivljenosti, srednja zakrivljenost, kvalitet površine, kontinuitet, tangenta, g1, g2, glatko, oštra ivica, istaknute linije
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva brza pogleda na to koliko su glatke površine dela, na bilo kom delu u radnom okruženju Dizajn (radno okruženje Oblik ima sopstveni alat, za oblik koji uređujete: pogledajte [Slobodni oblici u radnom okruženju Oblik](topic:form-surfaces)).

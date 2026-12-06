@@ -2,7 +2,7 @@
 title: Animasikan manual
 summary: Beri kunci part (posisi, tampil atau sembunyi, opasitas, warna) dan kamera pada suatu waktu, rekam langkah-langkah tampilan terurai, putar tampilan satu per satu, lalu putar di sini atau simpan video.
 keywords: ilustrasi, animasi, keyframe, linimasa, animasi terurai, kamera, video, webm, mp4, putar
-from: df4f91f9
+from: 9680c20c
 ---
 
 Buka bagian {{ui:Animasi}}:

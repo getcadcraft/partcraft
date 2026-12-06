@@ -2,7 +2,7 @@
 title: Detailid füüsikast: generaatorid
 summary: Inseneri tööruum ja funktsioon Genereeritud keha: vali generaator, sea sisendid (vool, rõhk, temperatuurid, materjal, printer) ja saa detail, mis on mõõdistatud õpikuvalemite järgi, koos andmelehe, tootmiskontrollide ja analüüsitööriistade failidega. Samad sisendid annavad alati sama detaili.
 keywords: insener, generaator, genereeritud keha, füüsika, reeglid, soojusvaheti, kollektor, otsik, võrestik, güroid, andmeleht, sisendid, determineeritud, samad sisendid samad detailid, tootmiskontroll, 3D-printimine, pulbervoodi
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generaator** on skript, mis mõõdistab detaili sinu nõuete järgi ja ehitab selle. Soojusvaheti generaator võtab soojuse, mida liigutada, kaks voolu ja nende temperatuurid, rõhu ja materjali; ta arvutab, kui suur peab olema tuum ja kui paks seinad, ehitab selle ja ütleb sulle numbrid, mida kasutas, ning kust iga üks tuli. Muuda sisendit ja detail järgib.

@@ -2,7 +2,7 @@
 title: Animacija navodila
 summary: Ključite dele (položaj, prikaz ali skritost, prosojnost, barva) in kamero ob času, zabeležite korake razstavljenega pogleda, predvajajte poglede enega za drugim, nato jih predvajajte tukaj ali shranite video.
 keywords: ilustracija, animacija, ključni okvir, časovnica, animacija razstavljanja, kamera, video, webm, mp4, predvajanje
-from: df4f91f9
+from: 9680c20c
 ---
 
 Odprite razdelek {{ui:Animacija}}:

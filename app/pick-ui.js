@@ -78,7 +78,7 @@ export function mountPick(ctx) {
     ST.mode = 'pick'; ST.editing = id; ST.sel = { kind: 'feature', id };
     ST.pick = null; ST.multi = []; ST.view.setHighlight(null);
     rebuild(); renderAll();
-    status(f.type === 'thread' ? t('thread.ui.pick_start', { name: f.name }) : f.type === 'draft' ? t('app.pick.start_draft', { name: f.name }) : f.type === 'shell' ? t('app.pick.start_shell', { name: f.name }) : t('app.pick.start_edges', { name: f.name }), true);
+    status(f.type === 'thread' ? t('thread.ui.pick_start', { name: f.name }) : f.type === 'draft' ? t('app.pick.start_draft', { name: f.name }) : f.type === 'shell' ? t('app.pick.start_shell', { name: f.name }) : f.type === 'defeature' ? t('app.pick.start_defeature', { name: f.name }) : f.type === 'cornerrelief' ? t('app.pick.start_corner', { name: f.name }) : f.type === 'knurl' ? t('knurl.ui.pick_start', { name: f.name }) : f.type === 'emboss' ? t('emboss.ui.pick_start', { name: f.name }) : t('app.pick.start_edges', { name: f.name }), true);
     focusStage();
   }
   function endPick() {
@@ -98,7 +98,7 @@ export function mountPick(ctx) {
       if (!fc?.name) { status(t('app.pick.face_unnamed'), true); return; }
       if (f.type === 'thread' && fc.type !== 'cylinder') { status(t('thread.ui.pick_round'), true); return; }
       const i = f.faces.findIndex((r) => findFace(ST.regen.faces, r) === h.face);
-      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else g.faces.push(faceRef(fc)); });
+      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else { g.faces.push(faceRef(fc)); if (g.type === 'emboss' && g.faces.length === 1) g.method = fc.type === 'plane' ? 'project' : 'wrap'; } });   // 0.13 ORS4.26: the first face says flat or round
       status(t('app.pick.faces_open', { name: f.name, n: P.featureById(ST.part, f.id).faces.length }), true);
       return;
     }

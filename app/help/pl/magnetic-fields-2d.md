@@ -2,7 +2,7 @@
 title: Pole magnetyczne w 2-D (samouczek)
 summary: Wyznacz pole magnetyczne elektromagnesu lub magnesu trwałego za pomocą biblioteki analiz: uruchom przykłady, odczytaj gęstość strumienia, pole w szczelinie, indukcyjność i siłę przyciągania, zmień projekt i zbuduj własny model cewek, magnesów i żelaza.
 keywords: magnetyczne, magnetostatyka, pole magnetyczne, gęstość strumienia, tesla, elektromagnes, solenoid, cewka, amperozwoje, rdzeń żelazny, szczelina powietrzna, przenikalność, indukcyjność, siła magnetyczna, reluktancja, obwód magnetyczny, potencjał wektorowy, elektromagnetyzm, metoda elementów skończonych, fem, silnik, siłownik, transformator, magnetostatic2d, magnes trwały, neodym, NdFeB, ferryt, remanencja, punkt pracy, odwracalność, upływ, magnes trzymający
-from: 215f6601
+from: f71cbb28
 ---
 
 Biblioteka analiz PartCraft może wyznaczyć pole magnetyczne cewek i żelaza w 2-D: przekroju czegoś długiego i jednakowego na całej długości, jak elektromagnes, rdzeń transformatora, szyna zbiorcza czy przekrój silnika. Ten samouczek uruchamia przykład elektromagnesu z biblioteki, odczytuje wyniki, zmienia go, pokazuje, jak zamodelować własny kształt, a potem dodaje magnes trwały.

@@ -44,10 +44,10 @@ function surfaceLines(model, tris) {
 export function exportInp(spec) {
   const { model, elemBody = null, materials, cons, f, pairs = [], steps = 10, title = 'PartCraft study', names = null } = spec;
   const L = [], X = model.X, ne = model.tets10.length / 10;
-  L.push('*HEADING', ` ${title.replace(/[\r\n,]/g, ' ')} (PartCraft: mm, N, MPa, tonne)`);
+  L.push('*HEADING', ` ${title.replace(/[\r\n,]/g, ' ')} (PartCraft: mm, N, MPa, tonne)`); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   L.push('*NODE, NSET=NALL');
   for (let i = 0; i < model.n; i++) L.push(` ${i + 1}, ${num(X[3 * i])}, ${num(X[3 * i + 1])}, ${num(X[3 * i + 2])}`);
-  const nb = materials.length, label = (b) => (names && names[b] ? names[b].toUpperCase().replace(/[^A-Z0-9_]/g, '_') : `PART${b + 1}`);
+  const nb = materials.length, label = (b) => (names && names[b] ? names[b].toUpperCase().replace(/[^A-Z0-9_]/g, '_') : `PART${b + 1}`); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   for (let b = 0; b < nb; b++) {
     L.push(`*ELEMENT, TYPE=C3D10, ELSET=${label(b)}`);
     for (let e = 0; e < ne; e++) if ((elemBody ? elemBody[e] : 0) === b) L.push(` ${e + 1}, ` + Array.from(model.tets10.subarray(10 * e, 10 * e + 10), (v) => v + 1).join(', '));
@@ -76,7 +76,7 @@ export function exportInp(spec) {
     const t = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], d = t[0] * n[0] + t[1] * n[1] + t[2] * n[2], p = [t[0] - d * n[0], t[1] - d * n[1], t[2] - d * n[2]], pl = Math.hypot(...p);
     // rectangular system: local x = n, local y in the plane through the origin, n and p
     L.push(`*TRANSFORM, NSET=SLANT${ti}, TYPE=R`, ` ${n.map((v) => v.toFixed(9)).join(', ')}, ${p.map((v) => (v / pl).toFixed(9)).join(', ')}`);
-    bnd.push(` SLANT${ti}, 1, 1, 0.`);
+    bnd.push(` SLANT${ti}, 1, 1, 0.`); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   }
   // contact surfaces
   const sNames = [];
@@ -95,7 +95,7 @@ export function exportInp(spec) {
   const cl = [];
   for (let i = 0; i < model.n; i++) for (let a = 0; a < 3; a++) { const v = f[3 * i + a]; if (v !== 0) cl.push(` ${i + 1}, ${a + 1}, ${num(v)}`); }
   if (cl.length) L.push('*CLOAD', ...cl);
-  L.push('*NODE FILE', ' U', '*EL FILE', ' S, E' + (materials.some((m) => Number.isFinite(m.sy)) ? ', PEEQ' : ''), '*END STEP');
+  L.push('*NODE FILE', ' U', '*EL FILE', ' S, E' + (materials.some((m) => Number.isFinite(m.sy)) ? ', PEEQ' : ''), '*END STEP'); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   return L.join('\n') + '\n';
 }
 

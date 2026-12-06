@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Фронт уақыты",
-  "fields.surge.r.half": "Жартылай мәнге дейінгі уақыт"
+  "fields.surge.r.half": "Жартылай мәнге дейінгі уақыт",
+  "fields.error.singular": "сингулярлы матрица",
+  "fields.error.unconnected": "түйін ешбір белгілі температураға қосылмаған"
 }

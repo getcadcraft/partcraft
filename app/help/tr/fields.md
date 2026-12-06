@@ -2,7 +2,7 @@
 title: Alanlar: mesafe olarak şekiller
 summary: Bir alanın ne olduğu (bir şeklin yüzeyine uzaklık olarak saklanması), bir betikte ilkel şekiller, mantıksal işlemler, kafesler ve minimal yüzeylerle nasıl oluşturulacağı, bir gövdeye nasıl dönüştüğü ve aynı betiğin neden her zaman aynı baytları verdiği.
 keywords: alan, işaretli mesafe, sdf, voksel, gyroid, tpms, kafes, mantıksal işlem, ofset, kabuk, harmanlama, dual contouring, deterministik, su geçirmez, manifold, tuğla
-from: faab7480
+from: 61d8abb2
 ---
 
 Bir **alan**, bir şekli herhangi bir noktadan yüzeyine olan uzaklıkla tanımlar: içeride negatif, yüzeyde sıfır, dışarıda pozitif. Yarıçapı 5 olan bir küre, "merkeze olan uzaklık eksi 5"tir. Şekilleri birleştirmek, uzaklıklar üzerinde aritmetiktir: birleşim, ikisinden küçük olanıdır; kesişim büyük olanıdır; bir şekli bir diğerinden çıkarmak, birincinin ile ikincinin eksisinin büyüğüdür. Bir şekli 1 mm büyütmek, uzaklıktan 1 çıkarır; içi boş bir duvar, uzaklığın içe katlanmış halidir.

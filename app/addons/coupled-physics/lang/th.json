@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ค่าคุณภาพ",
   "physics.mems.a.um": "ช่องว่าง (µm)",
   "physics.mems.a.q": "ค่าคุณภาพ",
-  "physics.stray.p.layout": "ส่วนตัดของฉาก แหล่งกำเนิดเป็นสีน้ำเงิน ตัวตรวจจับเป็นสีแดง"
+  "physics.stray.p.layout": "ส่วนตัดของฉาก แหล่งกำเนิดเป็นสีน้ำเงิน ตัวตรวจจับเป็นสีแดง",
+  "physics.error.notpd": "ไม่เป็นบวกแน่นอน",
+  "physics.error.forward": "semi2d: ยังไม่ได้จำลองไบแอสไปข้างหน้า",
+  "physics.drive.u.pole_pairs": "คู่ขั้ว",
+  "physics.drive.u.pct_first": "% ของค่าแรก",
+  "physics.stray.u.source_port": "° พอร์ตต้นทาง",
+  "physics.stray.u.detector_port": "° พอร์ตตัวตรวจจับ"
 }

@@ -2,7 +2,7 @@
 title: Ohjeasiakirjat
 summary: Muuta näkymät vaiheittaisiksi ohjeiksi: kansisivu, yksi sivu per vaihe kuvineen, vaiheen näyttämät osat, huomautukset, varoitukset ja työkalut sekä osaluettelosivu; tallennetaan PDF:nä tai yhtenä HTML-sivuna, joka tulostuu hyvin. Pohjat ovat tiedostoja.
 keywords: havainnollista, ohjeet, kokoonpano-ohje, huoltokäsikirja, vaiheet, varoitus, työkalut, pohja, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Avaa {{ui:Ohjeet}}-osio ja valitse {{ui:Aloita ohjeet näkymistä}}: jokaisesta näkymästä tulee vaihe näkymien järjestyksessä.

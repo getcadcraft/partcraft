@@ -2,7 +2,7 @@
 title: Fält: former som avstånd
 summary: Vad ett fält är (en form lagrad som avståndet till dess yta), hur du bygger ett av primitiver, booleska operationer, gitter och minimalytor i ett skript, hur det blir en kropp, och varför samma skript alltid ger samma bytes.
 keywords: fält, signerat avstånd, sdf, voxel, gyroid, tpms, gitter, boolesk, förskjutning, skal, blandning, dual contouring, deterministisk, vattentät, manifold, tegel
-from: faab7480
+from: 61d8abb2
 ---
 
 Ett **fält** beskriver en form med avståndet från valfri punkt till dess yta: negativt inuti, noll på ytan, positivt utanför. En sfär med radien 5 är "avståndet till mittpunkten minus 5". Att kombinera former är aritmetik på avstånd: unionen är det mindre av två, snittet det större, och att subtrahera en form från en annan är det större av den första och minus den andra. Att växa en form med 1 mm subtraherar 1 från avståndet; en ihålig vägg är avståndet, vikt över sig själv.

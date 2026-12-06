@@ -2,7 +2,7 @@
 title: Exportar unha peza ou un conxunto como USD
 summary: Escribir a peza, ou o conxunto completo con cada peza unha soa vez e cada copia colocada, como paquete USD.
 keywords: usd, usdz, openusd, exportar, conxunto, paquete, render, escena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Escolla {{ui:Exportar}} › {{ui:Paquete USD (.usdz)}}.

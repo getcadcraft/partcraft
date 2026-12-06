@@ -2,7 +2,7 @@
 title: Issiqlik, termik kuchlanish va buklanish
 summary: Qoʻzgʻalmas harorat, issiqlik oqimi, issiqlik quvvati, konveksiya va nurlanishdan (barqaror yoki vaqt boʻyicha) detaldagi haroratni toping, harorat oʻzgarishi bilan kuchlanish hisobini yuklang va ingichka detal qaysi yuklamada buklanishini toping, har bir usul nimani koʻrsata olishi va nimani koʻrsata olmasligi bilan.
 keywords: termik, issiqlik oʻtkazuvchanligi, issiqlik, harorat, konduksiya, konveksiya, issiqlik berish koeffitsiyenti, nurlanish, emissivlik, issiqlik oqimi, issiqlik quvvati, issiqlik hosil qilish, issiqlik qabul qilgich, oʻtish jarayoni, vaqt, sovitish, isitish, Crank-Nicolson, implicit Euler, issiqlik balansi, termik kuchlanish, vaqt boʻyicha termik kuchlanish, oʻtish termik kuchlanishi, suvda sovitish, termik zarba, kuchlanish tarixi, eng yomon vaqt, termik kengayish, kengayish koeffitsiyenti, buklanish, Eyler buklanishi, yuklama koeffitsiyenti, kritik yuklama, ustun, ingichka, xos qiymat
-from: 1a1b7545
+from: 52740004
 ---
 
 Bu tahlillar Simulation ish maydonida statik kuchlanish va tabiiy chastotalar yonida joylashgan (qarang [Kuchlanish va egilishni tekshirish](topic:simulation)). Ularni panelning **Turi** maydonida tanlang. Ular bir xil kub tarmogʻini va bir xil material roʻyxatini ishlatadi; har bir kutubxona materialida issiqlik oʻtkazuvchanligi, solishtirma issiqlik sigʻimi va kengayish koeffitsiyenti bor (taxminiy qiymatlar, **Xususiyatlar** ostida koʻrsatilgan).

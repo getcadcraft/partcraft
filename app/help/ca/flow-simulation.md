@@ -2,7 +2,7 @@
 title: Simula el flux de fluids (estudi de flux)
 summary: Flux pels canals de dins d'una peça o al seu voltant dins d'una caixa: entrades, sortides, aire, aigua o un fluid propi, i després velocitat i pressió en un pla de tall mòbil, línies de corrent, pressió a la superfície, caiguda de pressió, balanç de massa, resistència aerodinàmica i sustentació, i què pot i què no pot dir-vos el mètode laminar.
 keywords: flux, CFD, fluid, dinàmica de fluids computacional, simulació de flux, aire, aigua, viscositat, densitat, nombre de Reynolds, laminar, turbulent, caiguda de pressió, pèrdua de càrrega, entrada, sortida, tapa, velocitat, cabal, cabal volumètric, litres per minut, pressió estàtica, línies de corrent, pla de tall, pla de secció, resistència aerodinàmica, sustentació, coeficient de resistència, coeficient de sustentació, àrea frontal, flux extern, flux intern, tub, canal, col·lector, tovera, Boltzmann de xarxa, residu, convergència
-from: 7dc75f29
+from: 572ae248
 ---
 
 Un estudi de **Flux** calcula com es mou un fluid pels canals de dins de la peça (**intern**) o al seu voltant (**extern**). Per defecte és **laminar, incompressible, isotèrmic i newtonià**: un flux suau d'un fluid la densitat i la viscositat del qual es mantenen fixes, sense calor, sense turbulència i sense gravetat. Hi ha també un model turbulent **experimental**, només per a patrons qualitatius (vegeu més avall). Funciona sobre les cares amb nom que el nucli de malla dona a la peça (vegeu [El nucli de malla](topic:solid-kernels)).

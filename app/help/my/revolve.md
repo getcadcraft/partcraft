@@ -2,7 +2,7 @@
 title: လှည့်ထားသော အပိုင်းကို revolve လုပ်ခြင်း
 summary: Centerline ဘေးရှိ profile တစ်ဝက်ကို ဆွဲပါ၊ ၎င်းကို အပြည့်အဝ ပတ်ထားသော အပိုင်းအဖြစ် revolve လုပ်ပါ၊ ဝင်ရိုးနှင့် angle ကို ရွေးပါ၊ အနက်ကြောင်း (groove) အတွက် revolved cut ကို သုံးပါ။
 keywords: revolve, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, angle, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} သည် profile တစ်ခုကို axis တစ်ခုပတ်လည် လှည့်သည်၊ lathe ဖြင့် ပြုလုပ်သော အပိုင်းကဲ့သို့- ဝင်ရိုးများ၊ ပုလေများ၊ flange များ၊ ခလုတ်များ။ Revolved cut (Features group ၏ {{ui:More}} menu တွင်) သည် profile တစ်ခုကို လှည့်၍ ပစ္စည်း ဖယ်ထုတ်သည်၊ အနက်ကြောင်းများနှင့် အတွင်းပိုင်းများအတွက်။

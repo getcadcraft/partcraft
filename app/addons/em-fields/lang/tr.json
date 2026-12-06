@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Ön süre",
-  "fields.surge.r.half": "Yarı değere kadar süre"
+  "fields.surge.r.half": "Yarı değere kadar süre",
+  "fields.error.singular": "tekil matris",
+  "fields.error.unconnected": "bir düğüm hiçbir bilinen sıcaklığa bağlı değil"
 }

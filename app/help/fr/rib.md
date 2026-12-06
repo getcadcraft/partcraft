@@ -2,7 +2,7 @@
 title: Nervures et goussets
 summary: Renforcez une pièce avec une nervure dessinée comme une seule ligne : elle se remplit de la ligne jusqu'aux parois, sur une épaisseur fixée dans le plan d'esquisse, du côté que vous choisissez.
 keywords: nervure, gousset, voile, raidisseur, entretoise, équerre, support d'angle, paroi mince, renforcer
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

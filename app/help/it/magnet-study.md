@@ -2,7 +2,7 @@
 title: Studio magnetico di uno schizzo
 summary: Trasformare i profili chiusi dei propri schizzi in un modello magnetico piano (ferro, magneti, bobine), vedere il campo e leggere la forza e la coppia su un corpo.
 keywords: magnete, magnetico, magnetostatico, campo, densità di flusso, forza, coppia, bobina, giogo, ferro, curva B-H, magnete permanente, attuatore, motore, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Usare {{ui:Altro}} nella barra degli strumenti Feature › {{ui:Studio magnetico degli schizzi…}} su una parte che ha degli schizzi. Ogni forma chiusa negli schizzi selezionati è una regione di un modello piano; lo studio calcola il campo magnetico B, la forza e la coppia su un corpo scelto.

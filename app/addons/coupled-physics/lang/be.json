@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Каэфіцыент якасці",
   "physics.mems.a.um": "Зазор (µm)",
   "physics.mems.a.q": "Каэфіцыент якасці",
-  "physics.stray.p.layout": "Сячэнне сцэны: крыніца сінім, дэтэктар чырвоным"
+  "physics.stray.p.layout": "Сячэнне сцэны: крыніца сінім, дэтэктар чырвоным",
+  "physics.error.notpd": "не дадатна вызначаны",
+  "physics.error.forward": "semi2d: прамое змяшчэнне не мадэлюецца",
+  "physics.drive.u.pole_pairs": "пары полюсаў",
+  "physics.drive.u.pct_first": "% ад першага",
+  "physics.stray.u.source_port": "° порт крыніцы",
+  "physics.stray.u.detector_port": "° порт дэтэктара"
 }

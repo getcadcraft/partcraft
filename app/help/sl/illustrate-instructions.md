@@ -2,7 +2,7 @@
 title: Dokumenti z navodili
 summary: Pogledi se spremenijo v navodila po korakih: naslovnica, ena stran za vsak korak s sliko, deli, ki jih korak prikazuje, opombe, opozorila in orodja, ter kosovnica; shranijo se kot PDF ali kot ena stran HTML, ki se lepo natisne. Predloge so datoteke.
 keywords: illustrate, navodila, navodila za sestavo, servisni priročnik, koraki, opozorilo, orodja, predloga, logotip, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Odprite razdelek {{ui:Navodila}} in kliknite {{ui:Začni navodila iz pogledov}}: vsak pogled postane korak, v vrstnem redu pogledov.

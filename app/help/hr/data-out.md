@@ -2,7 +2,7 @@
 title: Izvoz podataka: tablica podataka, polja i mreže
 summary: Spremite tablicu podataka generiranog tijela kao JSON ili PDF, njegovo polje kao VTK sliku (.vti) ili OpenVDB razinski skup (.vdb) i njegovu površinu kao VTK mrežu (.vtu) za ParaView i druge alate za analizu, te mrežu kao 3MF koji nosi podatke generatora. Isti dio uvijek zapisuje iste datoteke.
 keywords: izvoz, tablica podataka, json, pdf, vti, vtu, vtk, paraview, 3mf, polje, predznačna udaljenost, fea, cfd, metapodaci, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 U radnom prostoru {{ui:Inženjer}}, ili u svojstvima generiranog tijela, otvorite **Izvoz podataka**:

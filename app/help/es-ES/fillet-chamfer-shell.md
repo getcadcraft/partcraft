@@ -2,7 +2,7 @@
 title: Redondee, achaflane y vacíe con Redondeo, Chaflán y Vaciado
 summary: Seleccione aristas y añada redondeos de radio constante o variable y chaflanes de distancia igual, de dos distancias o de distancia y ángulo; vacíe una pieza con Vaciado seleccionando las caras que abrir, cambie qué aristas o caras usa un elemento y solucione los fallos habituales.
 keywords: redondeo, redondear, mezcla, chaflán, bisel, vaciado, vaciar, espesor de pared, aristas, caras, seleccionar aristas, shift clic, cara abierta, núcleo exacto, núcleo de malla, no construido
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

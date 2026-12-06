@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Вақти фронт",
-  "fields.surge.r.half": "Вақт то нисфи қимат"
+  "fields.surge.r.half": "Вақт то нисфи қимат",
+  "fields.error.singular": "матритсаи якхела",
+  "fields.error.unconnected": "гиреҳ ба ягон ҳарорати маълум пайваст нест"
 }

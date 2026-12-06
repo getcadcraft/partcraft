@@ -2,7 +2,7 @@
 title: Simular el flujo de un fluido (estudio de flujo)
 summary: Flujo por los canales dentro de una pieza o alrededor de ella en una caja: entradas, salidas, aire, agua o su propio fluido, y luego velocidad y presión en un plano de corte móvil, líneas de corriente, presión superficial, caída de presión, balance de masa, arrastre y sustentación, con lo que el método laminar puede y no puede indicarle.
 keywords: flujo, CFD, fluido, dinámica de fluidos computacional, simulación de flujo, aire, agua, viscosidad, densidad, número de Reynolds, laminar, turbulento, caída de presión, pérdida de carga, entrada, salida, tapa, tapón, velocidad, caudal, caudal volumétrico, litros por minuto, presión estática, líneas de corriente, plano de corte, plano de sección, arrastre, sustentación, coeficiente de arrastre, coeficiente de sustentación, área frontal, flujo externo, flujo interno, tubería, canal, colector, boquilla, Boltzmann de red, residuo, convergencia
-from: 7dc75f29
+from: 572ae248
 ---
 
 Un estudio de **Flujo** calcula cómo se mueve un fluido por los canales dentro de su pieza (**interno**) o alrededor de ella (**externo**). De forma predeterminada es **laminar, incompresible, isotérmico y newtoniano**: flujo suave de un fluido cuya densidad y viscosidad permanecen fijas, sin calor, sin turbulencia y sin gravedad. También hay un modelo turbulento **experimental**, solo para patrones cualitativos (véase más abajo). Trabaja sobre las caras con nombre que el núcleo de malla asigna a la pieza (véase [El núcleo de malla](topic:solid-kernels)).

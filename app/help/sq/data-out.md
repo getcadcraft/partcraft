@@ -2,7 +2,7 @@
 title: Eksporti i të dhënave: fletë të dhënash, fusha dhe rrjeta
 summary: Ruani fletën e të dhënave të një trupi të gjeneruar si JSON ose PDF, fushën e tij si imazh VTK (.vti) ose nivel bashkësie OpenVDB (.vdb) dhe sipërfaqen e tij si rrjetë VTK (.vtu) për ParaView dhe mjete të tjera analize, dhe rrjetën si 3MF që mban të dhënat e gjeneratorit. E njëjta pjesë shkruan gjithmonë të njëjtat skedarë.
 keywords: eksport, fletë të dhënash, json, pdf, vti, vtu, vtk, paraview, 3mf, fushë, distancë e shenjuar, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Në hapësirën {{ui:Inxhinieri}}, ose te vetitë e një trupi të gjeneruar, hapni **Eksporti i të dhënave**:

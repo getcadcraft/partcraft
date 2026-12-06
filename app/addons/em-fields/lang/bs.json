@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Vrijeme čela",
-  "fields.surge.r.half": "Vrijeme do polovine vrijednosti"
+  "fields.surge.r.half": "Vrijeme do polovine vrijednosti",
+  "fields.error.singular": "singularna matrica",
+  "fields.error.unconnected": "čvor nije povezan ni sa jednom poznatom temperaturom"
 }

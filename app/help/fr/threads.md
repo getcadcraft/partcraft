@@ -2,7 +2,7 @@
 title: Filetages sur arbres et alésages, conventionnels ou modélisés
 summary: Placez un filetage métrique ISO ou trapézoïdal sur n'importe quelle face circulaire, arbre ou alésage. Gardez-le conventionnel pour les plans, ou modélisez le filetage hélicoïdal réel pour l'impression 3D, avec un jeu pour que les pièces imprimées s'emboîtent.
 keywords: filetage, filetages, filetage modélisé, hélicoïdal, hélice, vis, boulon, écrou, arbre, alésage, filetage extérieur, filetage intérieur, filetage conventionnel, filetage métrique, trapézoïdal, Acme, vis mère, Tr16x4, M10, impression 3D, imprimer, jeu, ajustement, hélice à gauche, taraudé
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Filetage}} crée des filetages sur les faces circulaires : l'extérieur d'un arbre (filetage extérieur) ou l'intérieur d'un alésage (filetage intérieur). PartCraft détermine lequel à partir de la face.

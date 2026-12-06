@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Fattore di qualità",
   "physics.mems.a.um": "Intercapedine (µm)",
   "physics.mems.a.q": "Fattore di qualità",
-  "physics.stray.p.layout": "Sezione della scena: sorgente in blu, rivelatore in rosso"
+  "physics.stray.p.layout": "Sezione della scena: sorgente in blu, rivelatore in rosso",
+  "physics.error.notpd": "non definita positiva",
+  "physics.error.forward": "semi2d: la polarizzazione diretta non è modellata",
+  "physics.drive.u.pole_pairs": "coppie di poli",
+  "physics.drive.u.pct_first": "% del primo",
+  "physics.stray.u.source_port": "° porta di sorgente",
+  "physics.stray.u.detector_port": "° porta di rivelatore"
 }

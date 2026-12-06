@@ -2,7 +2,7 @@
 title: Qoʻllanmani animatsiyalash
 summary: Qismlarni (joyi, koʻrinishi yoki yashirinligi, shaffofligi, rangi) va kamerani vaqtda kalitlash, yoyilgan koʻrinish qadamlarini yozib olish, koʻrinishlarni birin-ketin ijro etish, soʻng bu yerda ijro etish yoki video saqlash.
 keywords: illustrate, animatsiya, kalit kadr, vaqt jadvali, yoyish animatsiyasi, kamera, video, webm, mp4, ijro
-from: df4f91f9
+from: 9680c20c
 ---
 
 {{ui:Animatsiya}} boʻlimini oching:

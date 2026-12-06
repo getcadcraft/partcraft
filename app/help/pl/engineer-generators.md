@@ -2,7 +2,7 @@
 title: Części z fizyki: generatory
 summary: Obszar roboczy Engineer i element Bryła generowana: wybierz generator, ustaw jego dane wejściowe (przepływ, ciśnienie, temperatury, materiał, drukarkę) i otrzymaj część wymiarowaną na podstawie wzorów z podręczników, z jej kartą danych, sprawdzeniami wytwarzania i plikami dla narzędzi analizy. Te same dane wejściowe zawsze dają tę samą część.
 keywords: engineer, generator, bryła generowana, fizyka, reguły, wymiennik ciepła, rozdzielacz, dysza, sieć kratowa, gyroid, karta danych, dane wejściowe, deterministyczny, te same dane tę samą część, sprawdzenia wytwarzania, druk 3D, złoże proszkowe
-from: 5a387dc0
+from: e14794fa
 ---
 
 Generator to **skrypt**, który dobiera rozmiar części według Twoich wymagań i ją buduje. Generator wymiennika ciepła przyjmuje ciepło do przeniesienia, dwa przepływy i ich temperatury, ciśnienie i materiał; wylicza, jak duży musi być rdzeń i jak gruba jego ścianka, buduje go i podaje użyte liczby oraz to, skąd każda z nich pochodzi. Zmień dane wejściowe, a część pójdzie za nimi.

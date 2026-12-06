@@ -2,7 +2,7 @@
 title: Kajian magnet bagi lakaran
 summary: Tukar profil tertutup lakaran anda kepada model magnet rata (besi, magnet, gegelung), lihat medan, dan baca daya serta tork pada satu jasad.
 keywords: magnet, magnetik, magnetostatik, medan, ketumpatan fluks, daya, tork, gegelung, yoke, besi, lengkung B-H, magnet kekal, penggerak, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Gunakan {{ui:Lagi}} dalam bar alat {{ui:Ciri}} › {{ui:Kajian magnet lakaran…}} pada bahagian yang mempunyai lakaran. Setiap bentuk tertutup dalam lakaran yang anda tandakan ialah satu kawasan model rata; kajian mengira medan magnet B, daya dan tork pada jasad yang anda pilih.

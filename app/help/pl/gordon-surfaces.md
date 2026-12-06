@@ -2,7 +2,7 @@
 title: Powierzchnie przez siatkę krzywych (powierzchnia Gordona)
 summary: Jedna gładka powierzchnia przez siatkę krzywych profili i prowadnic, narysowanych w szkicach albo wziętych z krawędzi modelu; zamknięcie do bryły, gdy profile są zamknięte; co jest dokładne, co dopasowane, i komunikaty, gdy siatka nie pasuje.
 keywords: styczność, G1, ciągłość styczna, płaszczyzna lustra, powierzchnia Gordona, siatka krzywych, powierzchnia brzegowa, powierzchnia siatkowa, profile, prowadnice, krzywe prowadzące, loft z prowadnicami, szyny prowadzące, poszycie, transfinite, coons, powierzchnia B-sklejana, powierzchnia swobodna
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

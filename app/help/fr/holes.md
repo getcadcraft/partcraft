@@ -2,7 +2,7 @@
 title: Percer des trous et des lamages aux points d'esquisse
 summary: Placez des points dans une esquisse sur une face, créez à chaque point des trous simples, à lamage, fraisés ou taraudés (métrique ISO), réglez le diamètre et la profondeur, et corrigez les trous percés dans le mauvais sens.
 keywords: trou, assistant de trou, percer, filetage modélisé, impression 3D, lamage, fraisage, trou fraisé, trou taraudé, filetage, foret de taraudage, filetage métrique, M6, traversant, trou borgne, trou de boulon, points, centres de trous
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Trou}} perce un trou à chaque point libre d'une esquisse. Un point libre est un point créé avec l'outil Point, et non l'extrémité d'une ligne ou le centre d'un cercle.

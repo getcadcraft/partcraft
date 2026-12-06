@@ -66,7 +66,7 @@ Between the curves the surface is whatever the method gives: the profiles blende
 
 ## Limits
 
-- One B-spline face per network: no G1 or G2 tangency to neighbouring surfaces.
+- One B-spline face per network: no G1 or G2 tangency to neighboring surfaces.
 - A closed network's seam, at the first guide, is joined edge to edge but not tangent.
 - The Loft feature itself has no guide rails; use a Gordon surface closed to a solid instead.
 - Very wiggly curves, or crossings spaced very unevenly along one curve compared to another, can need too many points to fit; the feature then says so.

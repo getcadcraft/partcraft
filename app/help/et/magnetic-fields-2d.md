@@ -2,7 +2,7 @@
 title: Magnetväljad 2-D-s (õpetus)
 summary: Arvuta elektromagneti või püsimagneti magnetväli analüüsiteegiga: käivita näited, loe magnetvoo tihedust, õhupilu välja, induktiivsust ja tõmmet, muuda konstruktsiooni ning ehita oma mudel mähistest, magnetitest ja rauast.
 keywords: magnetiline, magnetostaatika, magnetväli, magnetvoo tihedus, tesla, elektromagnet, solenoid, mähis, amprikeerud, raudsüdamik, õhupilu, läbilaskvus, induktiivsus, magnetjõud, reluktants, magnetahel, vektorpotentsiaal, elektromagnetism, lõplikud elemendid, FEM, mootor, aktuaator, trafo, magnetostatic2d, püsimagnet, neodüüm, NdFeB, ferriit, remanents, tööpunkt, tagasipööre, leke, hoidemagnet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft'i analüüsiteek suudab arvutada mähiste ja raua magnetvälja 2-D-s: ristlõige millestki pikast, mis on kogu pikkuses ühesugune, näiteks elektromagnet, trafo südamik, sinevõru või mootori ristlõige. See õpetus käivitab teegi elektromagneti näite, loeb, mida see ütleb, muudab seda, näitab, kuidas modelleerida oma kuju, ning lisab seejärel püsimagneti.

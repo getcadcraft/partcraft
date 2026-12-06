@@ -2,7 +2,7 @@
 title: 4- en 5-assige bewerking
 summary: Vertel PartCraft welke roteerassen de machine heeft, kantel het gereedschap voor elke gewone bewerking, werk een oppervlak af met een bolfrees die tijdens het snijden kantelt, of draai het onderdeel onder het gereedschap op een 4e as. Wat er in de G-code wordt geschreven en wat niet is bewezen.
 keywords: 5-as, vijf-as, 4-as, vierde as, multi-as, multiaxis, 3+2, geïndexeerd, positioneel, kantelen, gekantelde frees, roterend, trunnion, tafel, kop, A-as, B-as, C-as, TCP, RTCP, gereedschapspunt, G43.4, inverse tijd, G93, kinematica, draaipunt, swarf, voorsprongshoek
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fabricage kan het gereedschap onder een hoek houden, en het kan de roteerassen bewegen tijdens het snijden. Drie dingen doen dat, van het eenvoudigste tot het meest complexe.

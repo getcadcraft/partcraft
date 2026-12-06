@@ -16,7 +16,7 @@ PartCraft works on files on your computer. It never uploads a part, and there is
 | A PartCraft assembly | `.partcraft-asm.json` | The same: PartCraft sees which kind it is |
 | A STEP solid | `.step`, `.stp` | A solid body read as triangles: [Open a STEP file and build on it](topic:import-step) |
 
-STL, OBJ and 3MF meshes open as solid bodies too ([Open an STL, OBJ or 3MF](topic:open-meshes)), and so do `.3dm` files ([Open a .3dm model](topic:open-3dm-files)). FreeCAD `.FCStd` files open as a new part with their bodies and sketches, and a feature history where it matches ([Open a FreeCAD file](topic:open-fcstd-files)). `.sc` and `.solidcraft` design files open from the solids saved in them, as an assembly or one part ([Open a .sc design file](topic:open-sc-files)). A DXF opens as a sketch ([Open a DXF drawing as a sketch](topic:open-dxf-sketch)). `.sldprt` parts and `.sldasm` assemblies open as bodies made of triangles ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and other programs' other part files cannot be opened (see [What is not built yet](topic:not-built-yet)).
+STL, OBJ and 3MF meshes open as solid bodies too ([Open an STL, OBJ or 3MF](topic:open-meshes)), and so do `.3dm` files ([Open a .3dm model](topic:open-3dm-files)). FreeCAD `.FCStd` files open as a new part with their bodies and sketches, and a feature history where it matches ([Open a FreeCAD file](topic:open-fcstd-files)). `.sc` and `.solidcraft` design files open from the solids saved in them, as an assembly or one part ([Open a .sc design file](topic:open-sc-files)). A DXF opens as a sketch ([Open a DXF drawing as a sketch](topic:open-dxf-sketch)). `.sldprt` parts and `.sldasm` assemblies open as bodies made of triangles ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES, OpenUSD, Fusion, Inventor, CATIA, NX, Creo, ACIS, Alibre, IronCAD and some other programs' part files open as solid bodies through the conversion engine ([Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files)). Other files cannot be opened (see [What is not built yet](topic:not-built-yet)).
 
 Rules when opening:
 
@@ -59,7 +59,7 @@ The {{ui:Export}} menu writes other formats. Each is a download, named after the
 | {{ui:Drawing (PDF): views, section, detail, GD&T}} | `<name> - drawing.pdf` | The A3 drawing sheet: three views, isometric, section and detail if set, overall sizes, GD&T symbols, title block |
 
 :::note
-{{ui:STEP AP242 (exact solid)}} writes holes, bosses, fillets, cones, spheres and tori on their true surfaces, so another program can select a hole as a cylinder; **Curves** does not change it. Spline sides, modelled threads and imported meshes have no exact surface and stay flat facets in the same solid; the status bar says how many. {{ui:STEP (faceted, mesh kernel)}} writes every round face as facets.
+{{ui:STEP AP242 (exact solid)}} writes holes, bosses, fillets, cones, spheres and tori on their true surfaces, so another program can select a hole as a cylinder; **Curves** does not change it. Spline sides, modeled threads and imported meshes have no exact surface and stay flat facets in the same solid; the status bar says how many. {{ui:STEP (faceted, mesh kernel)}} writes every round face as facets.
 :::
 
 - Exports are of the part on screen. Export is turned off in an assembly; there is no assembly export yet.

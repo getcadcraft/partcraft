@@ -2,7 +2,7 @@
 title: Snúningur á rennds hluta
 summary: Teiknaðu hálft snið við hlið miðlínu, snúðu því í kringlótt stykki, veldu ás og horn, og notaðu snúið úrtak fyrir rásir.
 keywords: snúningur, snúin upphækkun, snúið úrtak, rennt stykki, rennibekkur, öxull, ás, miðlína, rás, horn, snúningsúrtak
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Snúningur}} snýr sniði um ás, eins og hlut sem er gerður í rennibekk: öxla, trissur, flansa, hnappa. {{ui:Snúið úrtak}} (í valmyndinni {{ui:Meira}} í hópi Eiginleika) snýr sniði til að fjarlægja efni, fyrir rásir og holur.

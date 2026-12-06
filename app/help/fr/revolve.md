@@ -2,7 +2,7 @@
 title: Révolution d'une pièce tournée
 summary: Esquissez la moitié d'un profil à côté d'une ligne d'axe, faites-le tourner pour obtenir une pièce de révolution, choisissez l'axe et l'angle, et utilisez une découpe par révolution pour les gorges.
 keywords: révolution, bossage de révolution, découpe par révolution, pièce tournée, tour, arbre, axe, ligne d'axe, gorge, angle, découpe de révolution
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Révolution}} fait tourner un profil autour d'un axe, comme une pièce réalisée sur un tour : arbres, poulies, brides, boutons. {{ui:Découpe par révolution}} (dans le menu {{ui:Plus}} du groupe Fonctions) fait tourner un profil pour retirer de la matière, pour les gorges et les évidements.

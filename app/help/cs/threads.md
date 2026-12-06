@@ -2,7 +2,7 @@
 title: Závity na hřídelích a dírách, nakreslené nebo namodelované
 summary: Vytvořte metrický ISO nebo lichoběžníkový závit na libovolné kulaté ploše, hřídeli nebo díře. Ponechte ho kosmetický pro výkresy, nebo namodelujte skutečný šroubovicový závit pro 3D tisk s vůlí, aby vytištěné díly pasovaly.
 keywords: závit, závity, namodelovaný závit, šroubovice, šroub, šroubovitý, matice, hřídel, díra, vnější závit, vnitřní závit, kosmetický závit, metrický závit, lichoběžníkový, acme, vodicí šroub, Tr16x4, M10, 3D tisk, tisk, vůle, uložení, levotočivý, řezaný
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Závit}} vytvoří závit na kulatých plochách: na vnějšku hřídele (vnější závit) nebo uvnitř díry (vnitřní závit). PartCraft pozná, který je který, podle plochy.

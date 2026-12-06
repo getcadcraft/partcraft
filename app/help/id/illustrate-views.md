@@ -2,7 +2,7 @@
 title: Tampilan, tampilan visual, potongan, dan kaca pembesar
 summary: Manual menyimpan daftar tampilan yang berurutan. Setiap tampilan menyimpan kamera, keadaan terurai, dan untuk setiap part apakah ditampilkan, disamarkan, opasitas dan warnanya, ditambah gaya, potongan atau potongan kotak, serta kaca pembesar.
 keywords: illustrate, tampilan, kamera, sembunyikan, samarkan, isolasi, opasitas, warna, potongan, potongan kotak, kaca pembesar, sinar-X, gaya line art
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scene dan tampilannya

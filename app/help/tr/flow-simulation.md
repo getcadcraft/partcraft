@@ -2,7 +2,7 @@
 title: Akışkan akışını simüle edin (Akış çalışması)
 summary: Bir parçanın içindeki kanallardan ya da bir kutu içinde etrafından geçen akış, girişler, çıkışlar, hava, su veya kendi akışkanınız; ardından hareketli bir kesit düzleminde hız ve basınç, akım çizgileri, yüzey basıncı, basınç düşüşü, kütle dengesi, sürükleme ve kaldırma, ve laminer yöntemin neyi söyleyebildiği ve neyi söyleyemediği.
 keywords: akış, CFD, akışkan, hesaplamalı akışkanlar dinamiği, akış simülasyonu, hava, su, viskozite, yoğunluk, Reynolds sayısı, laminer, türbülanslı, basınç düşüşü, basınç kaybı, giriş, çıkış, kapak, tapa, hız, debi, hacimsel akış, litre bölü dakika, statik basınç, akım çizgileri, kesit düzlemi, sürükleme, kaldırma, sürükleme katsayısı, kaldırma katsayısı, ön alan, dış akış, iç akış, boru, kanal, manifold, nozul, kafes Boltzmann, artık, yakınsama
-from: 7dc75f29
+from: 572ae248
 ---
 
 Bir **Akış** çalışması, akışkanın parçanızın içindeki kanallardan (**iç**) veya etrafından (**dış**) nasıl hareket ettiğini hesaplar. Varsayılan olarak **laminer, sıkıştırılamaz, izotermal ve Newtonyen** çalışır: yoğunluğu ve viskozitesi sabit kalan bir akışkanın düzgün akışı; ısı, türbülans ya da yerçekimi yoktur. Yalnızca nitel desenler için bir **deneysel** türbülanslı model de bulunur (aşağıya bakın). Model, parça için ağ çekirdeğinin verdiği adlandırılmış yüzeylerde çalışır (bkz. [Ağ çekirdeği](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: Felt: former som avstander
 summary: Hva et felt er (en form lagret som avstanden til overflaten), hvordan man bygger ett fra primitiver, booleske operasjoner, gitter og minimalflater i et skript, hvordan det blir et legeme, og hvorfor det samme skriptet alltid gir de samme bytene.
 keywords: felt, signert avstand, sdf, voksel, gyroid, tpms, gitter, boolsk, forskyvning, skall, blanding, dual contouring, deterministisk, tett, manifold, blokk
-from: faab7480
+from: 61d8abb2
 ---
 
 Et **felt** beskriver en form ved avstanden fra et hvilket som helst punkt til overflaten: negativ inni, null på overflaten, positiv utenfor. En kule med radius 5 er «avstanden til sentrum minus 5». Å kombinere former er aritmetikk på avstander: unionen er den mindre av to, snittet den større, og å trekke en form fra en annen er den største av den første og minus den andre. Å vokse en form med 1 mm trekker 1 fra avstanden; en hul vegg er avstanden, brettet over.

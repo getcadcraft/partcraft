@@ -2,7 +2,7 @@
 title: Palpage : trouver la pièce et définir le décalage d'origine
 summary: Touchez une face supérieure, un côté, un trou ou un bossage avec un palpeur, et laissez la commande déplacer le décalage d'origine à l'emplacement réel de la pièce, ou mesurez seulement. Ce que chaque commande sait faire, et ce qui n'a pas été validé.
 keywords: palpeur, palpage, palpeur de contact, prise d'origine, décalage d'origine, g54, g31, g38.2, saut, référence, trouver le centre, alésage, bossage, arête, mise à zéro, mesurer, contrôle, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Palpage}} dans la Fabrication écrit un cycle de palpage dans le programme : le palpeur touche la pièce, et la commande déplace le décalage d'origine (G54) de la différence entre l'endroit où la surface a été trouvée et celui où le modèle la place. Les opérations suivantes coupent alors là où la pièce se trouve réellement.

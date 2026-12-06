@@ -2,7 +2,7 @@
 title: 3D rupjā apstrāde un atlikuma apstrāde
 summary: Notīriet materiālu ap visu modeli līmeņiem ar plakanu, ar noapaļotu stūri vai lodveida pirksta frēzi, atstājot materiālu apdarei, tad ļaujiet mazākam instrumentam griezt tikai tur, kur pirmais atstāja materiālu. Ko garantē trajektorijas un ko ne.
 keywords: 3D rupjā apstrāde, rupjā apstrāde, rupji, atlikuma apstrāde, atlikušais materiāls, atstājamais materiāls, soļa dziļums, līmeņi, z līmenis, ūdenslīnija, slīpums, iegrimšana, iegriešanās, mazāks instruments
-from: 29ddc266
+from: ded16d2a
 ---
 
 Divas operācijas Ražošanā, zem {{ui:Vairāk}} rīkjoslā, notīra materiālu no **visa modeļa** 3D, turot instrumentu vertikāli (vai gar operācijas pašas [instrumenta virzienu](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Tām nav atlases.

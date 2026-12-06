@@ -2,7 +2,7 @@
 title: Datu izvade — datu lapa, lauki un tīkli
 summary: Saglabājiet ģenerēta korpusa datu lapu kā JSON vai PDF, tā lauku kā VTK attēlu (.vti) vai OpenVDB līmeņa kopu (.vdb) un tā virsmu kā VTK tīklu (.vtu) ParaView un citiem analīzes rīkiem, kā arī tīklu kā 3MF ar ģeneratora datiem. Tā pati daļa vienmēr raksta tos pašus failus.
 keywords: eksports, datu lapa, json, pdf, vti, vtu, vtk, paraview, 3mf, lauks, parakstītais attālums, fea, cfd, metadati, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Inženieris}} darbvietā vai ģenerēta korpusa rekvizītos atveriet **Datu izvade**:

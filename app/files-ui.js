@@ -16,6 +16,7 @@ import { followJournal, recoverState } from "./history/index.js";
 import { SHEET_TYPES } from './sheet-ui.js';
 import { regenerate } from './kernel.js';   // ORS4.3: laser flats from the mesh kernel
 import { flatFromRegen } from './sheet-unfold.js';
+import { engineKind } from './engine-map.js';   // 0.13 CVT.1: DOM-free; the engine itself (engine-import.js, convert/) loads on the first file that needs it
 
 export function mountFiles(mc) {
   const { ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
@@ -164,8 +165,11 @@ export function mountFiles(mc) {
     try { await openFileKind(f); } finally { ST.opening = null; }
   }
   const refuseFile = async (f) => { try { await fileHost.recent.refused(f); } catch { /* the list stays */ } };   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
+  ST.engineOpen = async (f, o) => (await import('./engine-import.js')).openWithEngine({ ui, importMesh }, f, o);   // 0.13 CVT.1: the conversion engine (IGES, USD, Fusion, Inventor, ...; fallback for STEP and .3dm)
   ST.refuseOpen = refuseFile;   // for openText / the assembly reader (partcraft.js, assembly-ui.js) and the format readers
   async function openFileKind(f) {
+    if (/\.(step|stp)$/i.test(f.name) || (/\.p21$/i.test(f.name) && ST.addons?.importerFor?.(f.name))) { await importStep(f); return; }   // 0.12: STEP is asked of an add-on importer first, inside importStep (a .p21 file only when an add-on reads it)
+    if (/\.brep$/i.test(f.name)) { await importMesh(f, { brep: true }); return; }   // 0.13 MW.3: OpenCASCADE's text B-rep, read by brep-file/read.js (no add-on is asked: the format is read in the app)
     try { if (await ST.addons?.openFromAddon(f)) return; } catch (e) { status(t('app.file.addon_failed', { name: f.name, error: e && e.message ? e.message : String(e) })); return; }   // an add-on's importer
     if (/\.dxf$/i.test(f.name)) { await mc.importDxf(f); return; }   // DC.125: a DXF opens as a sketch in the open part
     if (/\.(sc|solidcraft)$/i.test(f.name)) {   // ORS4.46: a .sc or .solidcraft design, from its saved solids (sc-ui.js, loaded on first use)
@@ -182,10 +186,10 @@ export function mountFiles(mc) {
       await (await import('./sldprt-ui.js')).openSwFile({ ST, ui, status, ask, ready, openText, download, fileHost }, f);
       return;
     }
-    if (/\.(step|stp)$/i.test(f.name)) { await importStep(f); return; }
     if (/\.(stl|obj|3mf)$/i.test(f.name)) { await importMesh(f); return; }
     if (/\.kicad_pcb$/i.test(f.name)) { await importKicadBoard(f); return; }   // 0.8 SU.897: a KiCad board, parts as boxes (kicad.js)
     if (/\.3dm$/i.test(f.name)) { await importMesh(f, { threedm: true }); return; }   // 0.7 SU.810: a .3dm's meshes and surfaces as one body (mesh3dm.js)
+    if (engineKind(f.name) === 'primary') { await ST.engineOpen(f); return; }   // 0.13 CVT.1: IGES, USD, Fusion, Inventor, CATIA, NX, Creo, ACIS and more: the conversion engine (engine-import.js)
     // 0.11 PERF.20: a part never needs more than a megabyte or two; an assembly lists up to 50,000 placed parts (about 400 MB), more than that is the model's own cap, said by readAssembly
     const asmFile = /\.partcraft-asm\.json$/i.test(f.name);
     if (f.size > (asmFile ? 400 : 50) * 1024 * 1024) { status(t(asmFile ? 'app.file.too_big_asm' : 'app.file.too_big')); await refuseFile(f); return; }

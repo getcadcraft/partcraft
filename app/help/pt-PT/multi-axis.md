@@ -2,7 +2,7 @@
 title: Maquinação de 4 e 5 eixos
 summary: Indique ao PartCraft quais os eixos rotativos da máquina, incline a ferramenta em qualquer operação corrente, acabe uma superfície com uma fresa esférica que se inclina ao cortar, ou rode a peça sob a ferramenta num 4.º eixo. O que é escrito no G-code e o que não foi comprovado.
 keywords: 5 eixos, cinco eixos, 4 eixos, quarto eixo, multieixo, multi eixo, 3+2, indexado, posicional, inclinação, ferramenta inclinada, rotativo, trunnion, mesa, cabeça, eixo A, eixo B, eixo C, TCP, RTCP, ponto central da ferramenta, G43.4, tempo inverso, G93, cinemática, pivô, corte de flanco, ângulo de avanço
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fabrico pode manter a ferramenta num ângulo, e pode mover os eixos rotativos enquanto corta. Três coisas o fazem, da mais simples para a mais complexa.

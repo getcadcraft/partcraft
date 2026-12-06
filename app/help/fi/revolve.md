@@ -2,7 +2,7 @@
 title: Kierrä sorvattu osa
 summary: Piirrä puolet profiilista keskiviivan viereen, kierrä se pyöreäksi osaksi, valitse akseli ja kulma, ja käytä kierrettyä leikkausta urien tekemiseen.
 keywords: kierto, kierretty kohouma, kierretty leikkaus, sorvattu osa, sorvi, akseli, keskiviiva, ura, kulma, kierto-leikkaus
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Kierto}} kiertää profiilin akselin ympäri, kuten sorvilla tehty osa: akselit, kiekot, laipat, nupit. Kierretty leikkaus (Muotoelementit-ryhmän {{ui:Lisää}}-valikossa) kiertää profiilin materiaalin poistamiseksi, uria ja syvennyksiä varten.

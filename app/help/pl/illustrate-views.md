@@ -2,7 +2,7 @@
 title: Widoki, wygląd, przekroje i lupa
 summary: Instrukcja przechowuje uporządkowaną listę widoków. Każdy zapisuje kamerę, stan rozstrzelenia oraz dla każdej części to, czy jest pokazana, czy przezroczysta, jej krycie i kolor, a także styl, przekrój lub wycięcie w kształcie pudełka oraz lupę.
 keywords: illustrate, widok, kamera, ukryj, duch, izoluj, krycie, kolor, przekrój, wycięcie, lupa, rentgen, styl rysunku liniowego
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena i jej widoki

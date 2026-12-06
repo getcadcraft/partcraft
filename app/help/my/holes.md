@@ -2,7 +2,7 @@
 title: Sketch အမှတ်များတွင် အပေါက်နှင့် counterbore ဖောက်ခြင်း
 summary: Sketch ရှိ အမှတ်များကို မျက်နှာတစ်ခုပေါ် ထည့်ပြီး အပေါက်ရိုးရှင်း၊ counterbore၊ countersink သို့မဟုတ် tapped (ISO metric) အပေါက်များကို အမှတ်တိုင်းတွင် ပြုလုပ်ခြင်း၊ အချင်းနှင့် အနက်ကို သတ်မှတ်ခြင်း၊ မှားသော ဦးတည်ချက်ဖြင့် ဖောက်သော အပေါက်များကို ပြင်ခြင်း။
 keywords: hole, hole wizard, drill, modelled thread, 3D printing, counterbore, cbore, countersink, csink, tapped hole, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, points, hole centers, အပေါက်, အပေါက်ဝန်ဘက်, ဖောက်ခြင်း, modelled thread, 3D ပရင့်ထုတ်ခြင်း, counterbore, countersink, tapped hole, ချည်မျှင်, tap drill, metric ချည်မျှင်, M6, အပြည့်ဖောက်, blind hole, bolt အပေါက်, အမှတ်များ, အပေါက်ဗဟို
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} သည် sketch ၏ လွတ်သော အမှတ်တစ်ခုစီတွင် အပေါက်တစ်ခုစီ ဖောက်သည်။ လွတ်သော အမှတ်ဆိုသည်မှာ Point tool ဖြင့် ဆွဲထားသော အမှတ်ဖြစ်ပြီး မျဉ်း၏ အဆုံး သို့မဟုတ် စက်ဝိုင်း၏ ဗဟိုမဟုတ်ပါ။

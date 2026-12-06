@@ -2,7 +2,7 @@
 title: Die interaktiewe 3D-lêer
 summary: Voer die handleiding uit as een HTML-lêer wat vanlyn in enige blaaier oopmaak, sonder installasie, rekening of dop: die model, die aansigte, die onderdeellys (aan albei kante gekoppel), die animasie en die vergrootglas.
 keywords: illustreer, interaktief, 3D-lêer, html, vanlyn, kyker, deel, kliënt, werkvloer
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Uitvoer}}, dan {{ui:As}} {{ui:Interaktiewe 3D-lêer (HTML, open vanlyn)}}, stoor een `.html`-lêer. Stuur dit per e-pos, sit dit op 'n USB-stokkie of in 'n gedeelde vouer: dit open in enige blaaier met WebGL 2, op 'n rekenaar, tablet of foon.

@@ -2,7 +2,7 @@
 title: 4- a 5osé obrábění
 summary: Řekněte PartCraftu, které rotační osy stroj má, nakloňte nástroj pro libovolnou běžnou operaci, dokončete plochu kulovou frézou, která se během řezu naklání, nebo otáčejte díl pod nástrojem na čtvrté ose. Co se zapisuje do G-kódu a co nebylo ověřeno.
 keywords: 5osé, pětiosé, 4osé, čtvrtá osa, víceosé, 3+2, indexované, polohové, náklon, nakloněný nástroj, rotační, kyvný stůl, stůl, hlava, osa A, osa B, osa C, TCP, RTCP, střed hrotu nástroje, G43.4, inverzní čas, G93, kinematika, střed otáčení, swarf, úhel předklonu
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Výroba umí držet nástroj pod úhlem a umí během řezu pohybovat rotačními osami. Tři věci to dělají, od nejjednodušší po nejsložitější.

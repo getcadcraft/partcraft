@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kwaliteitsfactor",
   "physics.mems.a.um": "Spleet (µm)",
   "physics.mems.a.q": "Kwaliteitsfactor",
-  "physics.stray.p.layout": "Doorsnede van de scène: bron in blauw, detector in rood"
+  "physics.stray.p.layout": "Doorsnede van de scène: bron in blauw, detector in rood",
+  "physics.error.notpd": "niet positief definiet",
+  "physics.error.forward": "semi2d: voorwaartse voorspanning is niet gemodelleerd",
+  "physics.drive.u.pole_pairs": "polenparen",
+  "physics.drive.u.pct_first": "% van de eerste",
+  "physics.stray.u.source_port": "° bronpoort",
+  "physics.stray.u.detector_port": "° detectorpoort"
 }

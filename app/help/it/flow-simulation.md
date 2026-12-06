@@ -2,7 +2,7 @@
 title: Simula il flusso dei fluidi (studio Flow)
 summary: Flusso attraverso i canali interni a una parte o intorno a essa in un box: ingressi, uscite, aria, acqua o un fluido personalizzato, poi velocità e pressione su un piano di sezione mobile, linee di flusso, pressione superficiale, perdita di pressione, bilancio di massa, resistenza e portanza, con ciò che il metodo laminare può e non può dire.
 keywords: flusso, CFD, fluido, fluidodinamica computazionale, simulazione di flusso, aria, acqua, viscosità, densità, numero di Reynolds, laminare, turbolento, perdita di pressione, perdita di carico, ingresso, uscita, coperchio, tappo, velocità, portata, portata volumetrica, litri al minuto, pressione statica, linee di flusso, piano di sezione, resistenza aerodinamica, portanza, coefficiente di resistenza, coefficiente di portanza, area frontale, flusso esterno, flusso interno, tubo, canale, collettore, ugello, Lattice Boltzmann, residuo, convergenza
-from: 7dc75f29
+from: 572ae248
 ---
 
 Uno studio **Flow** calcola come un fluido si muove attraverso i canali interni alla parte (**interno**) o intorno a essa (**esterno**). Per impostazione predefinita è **laminare, incomprimibile, isotermo e newtoniano**: flusso regolare di un fluido la cui densità e viscosità restano costanti, senza calore, senza turbolenza e senza gravità. È disponibile anche un modello turbolento **sperimentale**, utile solo per gli schemi qualitativi (vedi sotto). Lavora sulle facce con nome che il kernel mesh assegna alla parte (vedi [Il kernel mesh](topic:solid-kernels)).

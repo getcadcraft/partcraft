@@ -2,7 +2,7 @@
 title: Ķermeņu apvienošana, pārvietošana un mērogošana; ceļa masīvi
 summary: Veidojiet atsevišķus ķermeņus un pēc tam tos savienojiet, izgrieziet vai krustojiet, pārvietojiet, pagrieziet, izlīdziniet vai kopējiet, mērogojiet vienmērīgi vai pēc X, Y un Z, un kopējiet elementus vai ķermeņus pa līkni.
 keywords: ķermenis, ķermeņi, vairāku ķermeņu, jauns ķermenis, apvienot, bulas operācija, savienot, izgriezt, krustot, atņemt, savienība, paturēt rīkus, pārvietot ķermeni, kopēt ķermeni, pagriezt ķermeni, izlīdzināt, translācija, mērogot, nevienmērīgs mērogs, izstiept, afīns, ceļa masīvs, masīvs pa līkni, līknei vadīts masīvs
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

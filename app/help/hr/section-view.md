@@ -2,7 +2,7 @@
 title: Pogled unutra s prikazom presjeka
 summary: Presijecite dio ili sklop ravninom da vidite unutrašnjost, s ispunjenim plohama presjeka. Pomaknite ravninu klizačem, presijecite na ravnoj plohi koju kliknete, zamijenite stranu koja se odrezuje.
 keywords: presjek, prikaz presjeka, rez, odrezak, poprečni presjek, odsijecanje, unutra, isječak, ravnina, popunjavanje, šrafura, presjek sklopa
-from: a7555f7c
+from: e290c528
 ---
 
 **Prikaz presjeka** siječe model ravninom da vidite unutra: rupe, udubljenja, debljine zidova, kako se dijelovi u sklopu uklapaju. Radi u svakom radnom prostoru i u sklopu. Otvorite ga iz izbornika {{ui:Pogledi}} u grupi **Prikaz**, odabirom {{ui:Prikaz presjeka}} ili pritiskom na {{key:X}}. Kartica se otvara u donjem lijevom kutu prikaza.

@@ -21,7 +21,7 @@ Choose {{ui:Back}}, {{ui:Back to the model}} or press {{key:Esc}} (with nothing 
 
 ## What is on the sheet
 
-- **The sheet you choose** (A3 landscape unless you pick another), with a border and a **title block**: title, company, drawing number, revision, material, drawn / checked / approved by, date, scale, sheet size, "Units: millimetres" with the projection (third angle or first angle), the sheet number when there is more than one, and whether the views are exact or faceted.
+- **The sheet you choose** (A3 landscape unless you pick another), with a border and a **title block**: title, company, drawing number, revision, material, drawn / checked / approved by, date, scale, sheet size, "Units: millimeters" with the projection (third angle or first angle), the sheet number when there is more than one, and whether the views are exact or faceted.
 - A **revision block** in the top-right corner once you add a revision.
 - **Front, top and right views**: in third angle the top view is above the front view and the right view to its right; in first angle they are below and to the left. Hidden edges dashed.
 - An **isometric view** where there is room.
@@ -134,7 +134,7 @@ Set **Projection** to **First angle** in the panel. The same views are drawn, pl
 A hole table lists the part's holes with their positions, for drilling or CNC: choose **Hole table** › **Of the top view** (or front, or right) in the panel.
 
 - Every hole seen end-on in that view gets a tag beside it: **A1**, **A2** … for the first size, **B1** … for the next.
-- The table lists each tag, its **X** and **Y** in millimetres, and its size: "Ø14 THRU", "Ø6.6 × 10 DEEP", a counterbore or countersink, or a tapped hole's thread callout.
+- The table lists each tag, its **X** and **Y** in millimeters, and its size: "Ø14 THRU", "Ø6.6 × 10 DEEP", a counterbore or countersink, or a tapped hole's thread callout.
 - X and Y are measured from the lower-left corner of the view's outline, marked **X0 Y0** on the sheet.
 - Holes made by patterns are included. Holes that are not square to the view are counted in the panel and left out of the table.
 
@@ -197,5 +197,5 @@ Characters outside the Western European set print as "?" (the PDF uses the reade
 ## Let the sheet do it
 
 - **Sheet › Automatic** picks the paper for you: the largest standard scale up to 1:1, on the smallest A-size sheet that holds the views at that scale (the list shows which one it took).
-- **Dimension the holes** dimensions the holes on the view that sees most of them end-on: a centre mark on each, one callout per size ("2× Ø6 THRU" with a leader), and their positions measured from the view's lower-left corner. The overall width, height and depth are there unless you untick {{ui:Overall dimensions drawn by the sheet}}.
+- **Dimension the holes** dimensions the holes on the view that sees most of them end-on: a center mark on each, one callout per size ("2× Ø6 THRU" with a leader), and their positions measured from the view's lower-left corner. The overall width, height and depth are there unless you untick {{ui:Overall dimensions drawn by the sheet}}.
 

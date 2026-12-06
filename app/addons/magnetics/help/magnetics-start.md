@@ -24,7 +24,7 @@ Five devices you can change by size:
 - **Magnet in a closed iron frame**: compared with the magnetic circuit, Br·(lm/μrm) / (lm/μrm + L/μr).
 - **Holding magnet with a keeper**: the pull on the keeper. There is no hand formula for this one.
 - **One round conductor**: compared with B = μ0·I / 2πr.
-- **Two parallel conductors**: the force between them, compared with μ0·I² / 2πd per metre.
+- **Two parallel conductors**: the force between them, compared with μ0·I² / 2πd per meter.
 
 Where an example has a hand formula, the result line says the hand value, the computed value and how far apart they are.
 

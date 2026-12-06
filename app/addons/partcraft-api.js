@@ -9,14 +9,18 @@
  *           part: { get, commit, addFeature, onChange, mesh }, selection: { get, feature }, select(id),
  *           model (API 1.1): { addBodies(group, bodies, { name, label, fit }), addBody(body, { group }), removeBodies(group), bodies() } — display bodies,
  *           commands: { add, run, has }, props: { section }, ui.panelTab, status,
- *           study (API 1.2): { get(key), set(key, value, label), regen(), worker(modules, { name }) } — studies as data, the last rebuild, the compute worker }
+ *           study (API 1.2): { get(key), set(key, value, label), regen(), worker(modules, { name }) } — studies as data, the last rebuild, the compute worker,
+ *           view (1.3, 1.5): { faces, edges, vertices, pickFaces / pickEdges / pickVertices, resolve / resolveEdges / resolveVertices, mark } — references { name, at } (topo-refs.js),
+ *           features (1.4, 1.5): history features of the add-on's own; inputs of type face, edge, vertex hold such references }
  * api.model (1.1): boxes or meshes with a name, colour, opacity and transform (addons/addon-bodies.js) drawn in the 3D viewport, kept in the
  * part file under the add-on's id, placed or removed as a group in ONE undo step. Display only: never part of the solid (no mass, no STL).
  *
  * The part is PartCraft's own (part.js: { features[], seq, rollback, … }); every edit is host.commit(label, fn): one undo step,
  * then a rebuild. Commands are named "<add-on id>:<name>" inside PartCraft and run from the add-on's buttons or run(name).
  * Importers return { part } (a whole part, read with part.js readPart like a .json file) or { features: [{ type, props }] }
- * (added in one step). Exporters get { part, mesh, name } (mesh = the last rebuild's triangles).
+ * (added in one step). An importer for STEP files (.step, .stp, .p21) may also return { partcraft: <step/read.js readStep's shape: solids with positions, indices,
+ * triFace, surfs>, noteTexts: [text] }: closed meshes the app's STEP open takes as they are, without repair (drawing-export-ui.js importMesh, 0.12).
+ * openFromAddon(file, got) takes an answer the app already asked for. Exporters get { part, mesh, name } (mesh = the last rebuild's triangles).
  *
  * The app reads what add-ons registered through the object startAddons returns (also window.ccAddons):
  *   runCommand(name) → true when it was an add-on's · propsSections(selection) → [{ key, label, fields: [{ label, value,
@@ -31,13 +35,15 @@ import * as AB from './addon-bodies.js';
 import * as AD from './addon-data.js';
 import * as AF from '../addon-features.js';
 import { loosePoints } from '../sketch.js';
+import * as TR from '../topo-refs.js';   // 0.13 MW.13
 import { t } from '../i18n.js';
 
 /** 1.1 (0.8 DC.117): api.model, display bodies in the viewport (additive; an add-on that asks for "1.0" still loads). */
 /** 1.2 (0.8 SU.891, add-on advanced-sim): api.study, the part's studies as data, the last rebuild read-only and the app's compute worker (additive). */
 /** 1.3 (0.9 SU.908c, add-on fem-solid): api.view, picking faces of the part in the 3D view and marking them (additive). */
 /** 1.4 (0.12 ORS4.18): api.features, history feature types of an add-on's own (permission "part.features"; additive). */
-export const PARTCRAFT_API_VERSION = '1.4';
+/** 1.5 (0.13 MW.13): edge and vertex references like face references ({ name, at }: api.view.edges / vertices / pickEdges / pickVertices / resolveEdges / resolveVertices / mark), and add-on features whose inputs are faces, edges or vertices (input types 'face', 'edge', 'vertex') that follow a rebuild (additive). */
+export const PARTCRAFT_API_VERSION = '1.5';
 export const FEATURES_PERMISSION = 'part.features';
 const WORKER_MODULE = /^[a-z0-9][a-z0-9-]{0,40}\.js$/;
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
@@ -140,21 +146,54 @@ export function makePartcraftApi(base, addon, ctx) {
       return ctx.host.computeWorker(modules.map(String), { name: String(opts.name || addon.name) });
     },
   };
-  /** API 1.3: faces of the part's last rebuild, picked in the 3D view. A face is named by { name, at } (the part's own stable reference: it survives a rebuild). */
+  /**
+   * API 1.3: faces of the part's last rebuild, picked in the 3D view. A face is named by { name, at } (the part's own stable reference: it survives a rebuild).
+   * API 1.5 (0.13 MW.13): edges and vertices the same way, by the same rule ("the record of the same name nearest `at`", topo-refs.js):
+   *   an edge  { kind: 'edge', name: '<faceA>|<faceB>', faces: [A, B], at }   a vertex  { kind: 'vertex', name: '<face>|<face>|…', at }
+   * A reference that finds no record of its name is `gone` (never moved to another one).
+   */
+  const tbl = () => TR.tables(ctx.host.regen);
+  const pub = (r) => ({ ...r, at: r.at ? [...r.at] : null });
+  const startPick = (kind, fn) => {
+    if (typeof fn !== 'function') throw new Error('view.pick' + kind[0].toUpperCase() + kind.slice(1) + 's: fn');
+    return pickStart(ctx, kind, fn, id, track);
+  };
+  const resolveKind = (kind, refs) => {
+    const tb = tbl(), indices = [], found = [];
+    let gone = 0;
+    for (const r of refs) {
+      const ref = TR.cleanRef(kind, r);
+      const rec = ref ? TR.find(kind, tb, ref) : null;
+      if (rec) { indices.push(rec.index); found.push(pub(rec)); } else gone++;
+    }
+    return { indices, gone, found };
+  };
   const view = {
     /** [{ index, name, at, type, area }] of the last rebuild (empty when the rebuild has no named faces). */
     faces: () => ((ctx.host.regen && ctx.host.regen.faces) || []).map((f, index) => ({ index, name: f.name, at: f.at ? f.at.map((v) => +v.toFixed(6)) : null, type: f.type, area: f.area })).filter((f) => f.name && f.at),
+    /** API 1.5: [{ index, kind: 'edge', name, faces, at, a, b, len, type }] of the last rebuild (index = into the rebuild's edges). */
+    edges: () => tbl().edges.map(pub),
+    /** API 1.5: [{ index, kind: 'vertex', name, faces, at }] — the corners where edges end. */
+    vertices: () => tbl().vertices.map(({ edges, ...v }) => pub(v)),
     /** While active, a click on a face in the view calls fn({ index, ref: { name, at }, shift }) and does nothing else; → stop(). */
-    pickFaces(fn) {
-      if (typeof fn !== 'function') throw new Error('view.pickFaces: fn');
-      const entry = { fn, addon: id };
-      ctx.pickers.add(entry);
-      const off = () => { ctx.pickers.delete(entry); ctx.faceView?.hover?.(null); };
-      track(off);
-      return off;
+    pickFaces: (fn) => startPick('face', fn),
+    /** API 1.5: the same for edges: fn({ index, ref: { kind: 'edge', name, faces, at }, shift }). */
+    pickEdges: (fn) => startPick('edge', fn),
+    /** API 1.5: the same for corners: fn({ index, ref: { kind: 'vertex', name, at }, shift }). */
+    pickVertices: (fn) => startPick('vertex', fn),
+    /** Mark faces, edges or vertices (references; a face reference has no `kind`) in the view; [] clears. A marked vertex is shown as the highlighted point (the last one). */
+    mark(refs) {
+      const list = refs || [], by = { face: [], edge: [], vertex: [] };
+      for (const r of list) by[TR.kindOfRef(r)].push(r);
+      const faces = resolveKind('face', by.face).indices;
+      if (!by.edge.length && !by.vertex.length && !ctx.view) { ctx.faceView?.mark?.(faces); return; }
+      const edges = resolveKind('edge', by.edge).indices;
+      if (ctx.view) {
+        ctx.view.setMarks(faces.length || edges.length ? { faces, edges } : null);
+        const v = resolveKind('vertex', by.vertex).found.pop();
+        ctx.view.setHighlight(v ? { kind: 'point', p: v.at } : null);
+      } else ctx.faceView?.mark?.(faces);
     },
-    /** Mark faces (face refs) in the view; [] clears. */
-    mark(refs) { ctx.faceView?.mark?.(view.resolve(refs || []).indices); },
     /** Face refs → indices into the last rebuild's faces (nearest face of the same name); `gone` counts refs that found none. */
     resolve(refs) {
       const faces = (ctx.host.regen && ctx.host.regen.faces) || [], indices = [];
@@ -166,6 +205,10 @@ export function makePartcraftApi(base, addon, ctx) {
       }
       return { indices, gone };
     },
+    /** API 1.5: edge refs → { indices (into the rebuild's edges), gone, found: [edge records as in edges()] }. */
+    resolveEdges: (refs) => resolveKind('edge', refs),
+    /** API 1.5: vertex refs → { indices (into vertices()), gone, found }. */
+    resolveVertices: (refs) => resolveKind('vertex', refs),
   };
   /**
    * api.file (0.12 EC.22, additive; the API version is unchanged, so an add-on looks for `api.file` before using it): the add-on's own data in
@@ -189,6 +232,28 @@ export function makePartcraftApi(base, addon, ctx) {
     status: (text) => ctx.host.status(String(text)),
   };
   return api;
+}
+
+/**
+ * Picking faces, edges or vertices in the view (API 1.3, 1.5): while an entry is in ctx.pickers a click on that kind calls fn and does
+ * nothing else. Picking vertices asks the view for corner hits (its selection filter, put back when the entry goes). → off()
+ */
+function pickStart(ctx, kind, fn, addonId, track) {
+  const entry = { fn, addon: addonId, kind };
+  const view = ctx.view;
+  let saved = null;
+  if (kind === 'vertex' && view) { saved = view.selFilter; view.selFilter = { isOn: () => true, allows: (k) => k === 'points' || k === 'edges', has: (k) => k === 'points' }; }
+  ctx.pickers.add(entry);
+  let live = true;
+  const off = () => {
+    if (!live) return;
+    live = false;
+    ctx.pickers.delete(entry);
+    if (kind === 'vertex' && view) view.selFilter = saved;
+    ctx.faceView?.hover?.(null); view?.setHover?.(null);
+  };
+  if (track) track(off);
+  return off;
 }
 
 /**
@@ -331,35 +396,63 @@ export async function startAddons(ctx) {
   if (!ctx.verify) installTrust(AddonLoader); else AddonLoader.verify = ctx.verify;
   const loader = new AddonLoader(opts);
   const side = appSide(full, registry);
+  let settles = 0;   // the rebuilds in a row that a moved reference asked for (a build that keeps failing stops after three)
   const api = {
     loader, ...side,
     list: () => loader.list(), installPackage: (p) => loader.installPackage(p), uninstall: (id) => loader.uninstall(id),
     onChange: (fn) => { registry.listeners.add(fn); const off = loader.on(fn); return () => { registry.listeners.delete(fn); off(); }; },
-    /** The app calls this on a click in the view (API 1.3): true when an add-on is picking faces and took the click. */
+    /** The app calls this on a click in the view (API 1.3, 1.5): true when an add-on is picking and took the click. */
     pick(h, e) {
       if (!full.pickers.size) return false;
-      const rg = ctx.host.regen, p = [...full.pickers].pop();
-      if (h && h.kind === 'face' && h.face !== undefined && h.face >= 0 && rg && rg.faces && rg.faces[h.face] && rg.faces[h.face].name) {
-        const f = rg.faces[h.face];
-        try { p.fn({ index: h.face, ref: { name: f.name, at: f.at.map((v) => +v.toFixed(6)) }, shift: !!(e && e.shiftKey) }); } catch (err) { console.warn('add-on face pick failed:', err); }   // i18n-ignore
+      const rg = ctx.host.regen, p = [...full.pickers].pop(), shift = !!(e && e.shiftKey);
+      try {
+        if (p.kind === 'face') {
+          if (h && h.kind === 'face' && h.face !== undefined && h.face >= 0 && rg && rg.faces && rg.faces[h.face] && rg.faces[h.face].name) {
+            const f = rg.faces[h.face];
+            p.fn({ index: h.face, ref: { name: f.name, at: f.at.map((v) => +v.toFixed(6)) }, shift });
+          }
+        } else if (p.kind === 'edge') {
+          const rec = h && h.kind === 'edge' && h.edge !== undefined ? TR.tables(rg).edges.find((x) => x.index === h.edge) : null;
+          if (rec) p.fn({ index: rec.index, ref: TR.refOf('edge', rec), shift });
+        } else if (p.kind === 'vertex') {
+          const tb = TR.tables(rg), tol = Math.max(1e-3, (ctx.view?.size || 100) * 0.02);
+          const rec = h && h.kind === 'point' && h.p ? TR.nearest('vertex', tb, h.p, tol) : null;
+          if (rec) p.fn({ index: rec.index, ref: TR.refOf('vertex', rec), shift });
+        }
+      } catch (err) { console.warn('add-on pick failed:', err); }   // i18n-ignore
+      return true;
+    },
+    /** The app calls this on hover: true while an add-on is picking (the face, edge or corner under the pointer is lit). */
+    hover(h) {
+      if (!full.pickers.size) return false;
+      const p = [...full.pickers].pop();
+      if (p.kind === 'face') {
+        const tf = ctx.host.regen && ctx.host.regen.mesh && ctx.host.regen.mesh.triFace, tris = [];
+        if (h && h.kind === 'face' && h.face >= 0 && tf) for (let t = 0; t < tf.length; t++) if (tf[t] === h.face) tris.push(t);
+        ctx.faceView?.hover?.(tris.length ? tris : null);
+      } else if (p.kind === 'edge') {
+        ctx.view?.setHover?.(h && h.kind === 'edge' && h.edge !== undefined ? { kind: 'edges', edges: [h.edge] } : null);
+      } else {
+        ctx.view?.setHover?.(h && h.kind === 'point' && h.p ? { kind: 'point', p: h.p } : null);
       }
       return true;
     },
-    /** The app calls this on hover: true while an add-on is picking (the face under the pointer is lit). */
-    hover(h) {
-      if (!full.pickers.size) return false;
-      const tf = ctx.host.regen && ctx.host.regen.mesh && ctx.host.regen.mesh.triFace, tris = [];
-      if (h && h.kind === 'face' && h.face >= 0 && tf) for (let t = 0; t < tf.length; t++) if (tf[t] === h.face) tris.push(t);
-      ctx.faceView?.hover?.(tris.length ? tris : null);
-      return true;
-    },
+    /** For the app's own panels (an add-on feature's "Pick" button): the same picking as api.view's, with no add-on behind it. → stop() */
+    startPick: (kind, fn) => pickStart(full, kind, fn, null, null),
+    /** After a rebuild: true when an add-on feature's references now mean something else than when it was built (the app rebuilds once more). */
+    settle: () => AF.refsMoved(ctx.host.part),
     /** The app calls this after every change (rebuild, undo, open): add-ons' part.onChange hears it. */
-    changed: (why) => { for (const fn of full.changeListeners) fn(why); },
+    changed: (why) => {
+      AF.setRegen(ctx.host.regen);   // 0.13 MW.13: the names add-on features' references mean now
+      for (const fn of full.changeListeners) fn(why);
+      // a feature whose references moved with an upstream edit is built again against the new names: one more rebuild, then it holds
+      if (typeof ctx.host.rebuild === 'function' && AF.refsMoved(ctx.host.part)) { if (++settles <= 3) ctx.host.rebuild(); } else settles = 0;
+    },
     /** An add-on importer for this file → true when it opened it ({ part } replaces the part; { features } adds them). */
-    async openFromAddon(file) {
+    async openFromAddon(file, got) {   // got: what the importer already returned for this file (the app's STEP open reads first, then hands the answer here)
       const imp = side.importerFor(file?.name);
       if (!imp) return false;
-      const data = await imp.read(file);
+      const data = got !== undefined ? got : await imp.read(file);
       if (data && data.part) {
         const r = P.readPart(data.part);   // checked like a .json file someone opened; throws with the reason
         ctx.host.commit(file.name, () => { const h = ctx.host.part; for (const k of Object.keys(h)) delete h[k]; Object.assign(h, r); });

@@ -2,7 +2,7 @@
 title: Sondimine: detaili leidmine ja töönihke seadmine
 summary: Puuduta sondiga ülemist tahku, külge, auku või tappi ja lase juhtseadmel viia töönihe sinna, kus detail tegelikult asub, või ainult mõõda. Mida iga juhtseade suudab ja mis pole tõestatud.
 keywords: sond, sondimine, puutesond, puutumisega nullimine, töönihe, g54, g31, g38.2, vahele jätmine, lähtepunkt, keskpunkti leidmine, puur, tapp, serv, nulli seadmine, mõõda, kontroll, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Puutemõõtmine}} Valmistamises kirjutab programmi sondimistsükli: sond puudutab detaili ja juhtseade nihutab töönihet (G54) võrra, mis on vahe selle vahel, kus pind leiti, ja sellest, kus mudel ütleb, et see peaks olema. Hilisemad toimingud lõikavad siis sealt, kus detail tegelikult on.

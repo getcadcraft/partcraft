@@ -2,7 +2,7 @@
 title: Data out: datos hoja, campo ha malla
 summary: Ejeguarda peteĩ cuerpo generado datos hoja JSON térã PDF-pe, campo VTK imagen (.vti) térã OpenVDB nivel conjunto (.vdb) ha superficie VTK malla (.vtu) ParaView ha ambue análisis herramienta-pe, ha malla 3MF generador datos ndive. Parte mismo siempre mismo archivo ojapo.
 keywords: exportar, hoja de datos, json, pdf, vti, vtu, vtk, paraview, 3mf, campo, distancia con signo, fea, cfd, metadatos, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 **Engineer** espacio-pe, térã Generated cuerpo propiedades-pe, ejeporá **Data out**:

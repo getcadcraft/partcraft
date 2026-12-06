@@ -2,7 +2,7 @@
 title: Gängor på axlar och hål, ritade eller modellerade
 summary: Lägg en ISO-metrisk eller trapetsgänga på valfri rund yta, en axel eller ett hål. Behåll den som kosmetisk för ritningar, eller modellera den verkliga spiralgängan för 3D-utskrift, med ett spel så att utskrivna delar passar ihop.
 keywords: gänga, gängor, modellerad gänga, spiralformad, helix, skruv, bult, mutter, axel, hål, yttergänga, innergänga, kosmetisk gänga, metrisk gänga, trapetsgänga, acme, ledskruv, Tr16x4, M10, 3D-utskrift, utskrift, spel, passning, vänsterlindad, gängat
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Gänga}} sätter en gänga på runda ytor: utsidan av en axel (en yttergänga) eller insidan av ett hål (en innergänga). PartCraft avgör vilken det är från ytan.

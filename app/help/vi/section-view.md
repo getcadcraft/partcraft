@@ -2,7 +2,7 @@
 title: Xem bên trong bằng khung nhìn cắt
 summary: Cắt chi tiết hoặc cụm lắp ráp bằng một mặt phẳng để nhìn vào bên trong, với các mặt cắt được tô. Di chuyển mặt phẳng bằng thanh trượt, cắt trên một mặt phẳng bạn nhấp chọn, và đổi phía bị cắt bỏ.
 keywords: khung nhìn cắt, cắt, cắt bỏ, mặt cắt ngang, cắt lớp, bên trong, lát cắt, mặt phẳng, tô bóng, cụm lắp ráp cắt
-from: a7555f7c
+from: e290c528
 ---
 
 **Khung nhìn cắt** cắt mô hình bằng một mặt phẳng để bạn nhìn thấy bên trong: lỗ, hốc, độ dày thành, và cách các chi tiết trong cụm lắp ráp khớp với nhau. Nó hoạt động trong mọi không gian làm việc và trong cụm lắp ráp. Mở nó từ menu {{ui:Views}} của nhóm Khung nhìn, {{ui:Section view}}, hoặc nhấn {{key:X}}. Một bảng nhỏ mở ra ở góc dưới bên trái khung nhìn.

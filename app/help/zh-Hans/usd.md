@@ -2,7 +2,7 @@
 title: 将零件或装配体导出为USD
 summary: 将零件写入为USD包；或将整个装配体写入为USD包，每个零件只写入一次，并放置每个副本。
 keywords: usd, usdz, openusd, 导出, 装配体, 包, 渲染, 场景
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 选择{{ui:导出}} › {{ui:USD 包（.usdz）}}。

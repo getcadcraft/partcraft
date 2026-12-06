@@ -2,7 +2,7 @@
 title: Vistas, aspetos, cortes e a lupa
 summary: Um manual guarda uma lista ordenada de vistas. Cada uma guarda a câmara, o estado explodido e, para cada peça, se está mostrada ou atenuada, a sua opacidade e cor, além de um estilo, um plano de corte ou corte em caixa e uma lupa.
 keywords: ilustrar, vista, câmara, ocultar, atenuar, isolar, opacidade, cor, corte, corte em caixa, lupa, raio-X, estilo de desenho a traço
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## A cena e as suas vistas

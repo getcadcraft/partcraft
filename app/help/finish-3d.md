@@ -19,7 +19,7 @@ Straight lines across the model at the **angle** you set, **stepover** apart (a 
 
 ## Scallop
 
-Passes that keep a constant distance over the surface from each other, so the ridge (the scallop) left between two neighbouring passes has the **height** you ask for. The distance follows from the height and the ball's radius: s = 2·√(2·R·h − h²), for example about 0.69 mm between passes for a Ø6 ball and a 0.02 mm ridge. A bull-nose tool uses its corner radius. A flat end mill is refused: it has no ridge to size.
+Passes that keep a constant distance over the surface from each other, so the ridge (the scallop) left between two neighboring passes has the **height** you ask for. The distance follows from the height and the ball's radius: s = 2·√(2·R·h − h²), for example about 0.69 mm between passes for a Ø6 ball and a 0.02 mm ridge. A bull-nose tool uses its corner radius. A flat end mill is refused: it has no ridge to size.
 
 The passes start **from the model's edge, going in** or **from its top, going down**. They are contours of the distance over the surface (not of height), so on a slope they are close in plan and on a flat they are wide apart. The distance is measured on a grid over the surface and is good to about 1 %; the ridge height is exact where the surface is flat or gently curved and approximate where it curves quickly. **Climb** keeps the higher side of the surface on the cutter's right.
 
@@ -34,7 +34,7 @@ What the tests check, with closed forms or an independent brute-force search of 
 What these paths are not: they are basic finishing passes, not the whole of what a production system offers.
 
 - Not built: waterline (constant z) finishing, pencil and corner clean-up, radial and spiral passes, projecting a curve onto the surface, flat-area detection, holder and shank collision checks. Roughing and rest machining are their own operations ([3D roughing and rest machining](topic:rough-3d)); a tool that leans is [5-axis finishing](topic:multi-axis#5-axis-finishing).
-- The tool centre stays over the model: the paths stop at the model's edge instead of running off it, so a vertical wall right at the edge is not finished to its foot.
+- The tool center stays over the model: the paths stop at the model's edge instead of running off it, so a vertical wall right at the edge is not finished to its foot.
 - Undercuts are not seen (the surface is what the tool meets from above).
 - The model is the mesh from the kernel, so the paths follow the mesh (its chord tolerance is about 0.0002 of the part's diagonal), not the exact surface.
 - Finishing a large model at a fine tolerance makes a long program with many short moves. Check the output in your machine's own simulator before cutting.

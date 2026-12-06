@@ -2,7 +2,7 @@
 title: Noapaļojiet, nošķeliet un iedobiet ar Noapaļojumu, Nošķelšanu un Čaulu
 summary: Atlasiet malas un pievienojiet konstanta vai mainīga rādiusa noapaļojumus un vienādus, divu attālumu vai attāluma un leņķa nošķelumus; iedobiniet detaļu ar Čaulu, atlasot atverāmās virsmas, mainiet, kuras malas vai virsmas izmanto funkcija, un labojiet parastās kļūmes.
 keywords: noapaļojums, noapaļot, saplūdums, nošķelšana, slīpa mala, čaula, dobums, sienas biezums, malas, virsmas, atlasīt malas, shift klikšķis, atvērta virsma, precīzs kodols, tīkla kodols, nav izveidots
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

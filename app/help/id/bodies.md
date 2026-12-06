@@ -2,7 +2,7 @@
 title: Gabungkan, pindahkan, dan skala bodi; pola lintasan
 summary: Buat bodi terpisah, lalu gabungkan, potong, atau irisan setelahnya; pindahkan, putar, sejajarkan, atau salin; skala secara merata atau dengan X, Y, dan Z; dan salin fitur atau bodi sepanjang kurva.
 keywords: bodi, multi-bodi, bodi baru, gabungkan, boolean, gabung, potong, irisan, kurangi, union, simpan alat, pindahkan bodi, salin bodi, putar bodi, sejajarkan, translasi, skala, skala tidak seragam, regangkan, affine, pola lintasan, pola sepanjang kurva, array sepanjang lintasan, pola dikendalikan kurva
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Franjas de cebra y curvatura
 summary: Compruebe lo suavemente que se unen las caras de cualquier pieza, con franjas de cebra que siguen la vista o un mapa de colores de la curvatura media, desde el menú Vistas.
 keywords: cebra, franjas de cebra, líneas de reflexión, curvatura, mapa de curvatura, curvatura media, calidad de superficie, continuidad, tangente, g1, g2, suave, quiebro, arista viva, líneas de realce
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dos vistazos rápidos a lo suaves que son las caras de una pieza, en cualquier pieza del espacio de trabajo Diseño (el espacio Forma tiene el suyo, para la forma que está editando: vea [Formas de superficie libre con Forma](topic:form-surfaces)).

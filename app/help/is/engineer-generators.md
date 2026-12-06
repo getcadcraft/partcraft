@@ -2,7 +2,7 @@
 title: Hlutar úr eðlisfræði: smíðaforrit
 summary: Engineer-vinnusvæðið og eiginleikinn Myndaður búkur: veldu smíðaforrit, stilltu inntök þess (flæði, þrýsting, hitastig, efni, prentara) og fáðu hluta stærðaðan út frá kennslubókarformúlum, með gagnablaði sínu, framleiðsluprófunum og skrám fyrir greiningarverkfæri. Sömu inntök skila alltaf sama hlutanum.
 keywords: engineer, smíðaforrit, myndaður búkur, eðlisfræði, reglur, varmaskiptir, greinir, stútur, grind, gyroid, gagnablað, inntök, ákvarðanlegt, sömu inntök sami hlutur, framleiðsluprófanir, þrívíddarprentun, duftbeð
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Smíðaforrit** er handrit sem stærðar hluta út frá kröfum þínum og smíðar hann. Varmaskiptis-smíðaforrit tekur við varmanum sem flytja á, flæðunum tveimur og hitastigi þeirra, þrýstingnum og efninu; það reiknar út hversu stór kjarninn þarf að vera og hversu þykkur veggur hans er, smíðar hann, og segir þér tölurnar sem það notaði og hvaðan hver þeirra kom. Breyttu inntaki og hluturinn fylgir.

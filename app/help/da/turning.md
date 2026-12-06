@@ -2,7 +2,7 @@
 title: Drejning på en drejebænk
 summary: Planfræs, grovdrej, efterdrej, lav spor, afskær, skær gevind og bor et drejet emne ud fra den kontur, emnet danner, når det roterer. Drejeværktøjer, fremføring pr. omdrejning, drejeposter og hvad der ikke er afprøvet.
 keywords: drejning, drejebænk, dreje, planfræsning, grovdrejning, efterdrejning, spor, sporing, afskæring, gevind, gevindskæring, g32, g33, g96, konstant overfladehastighed, css, næseradius, skær, stang, patron, diameter, fremføring pr. omdrejning, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fremstilling har syv operationer til en drejebænk. De virker på enhver del: det, der skæres, er **konturen, delen danner, når den roterer** om midten af råemnet, så en del, der ikke er rund, drejes ned til den runde form, der holder den.

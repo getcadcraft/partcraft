@@ -2,7 +2,7 @@
 title: Vistas, aspectos, seccións e lupa
 summary: Un manual garda unha lista ordenada de vistas. Cada unha almacena a cámara, o estado despezado e, para cada peza, se se mostra, se é transparente, a súa opacidade e cor, ademais dun estilo, unha sección ou un recorte en caixa e unha lupa.
 keywords: ilustrar, vista, cámara, ocultar, transparente, aillar, opacidade, cor, sección, recorte, lupa, raio x, estilo de arte de liñas
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## A escena e as súas vistas

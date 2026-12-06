@@ -2,7 +2,7 @@
 title: Analüüsiteek
 summary: Loetavate analüüsiskriptide teek skripti tööruumis: mis on igas rühmas, funktsiooni avamine ainult lugemiseks, selle päis meetodi, viidete ja kontrolliga, enda koopia tegemine ja kuidas koopia asendab teegi funktsiooni.
 keywords: teek, craftlib, analüüs, elektromagnet, staatiline, modaalne, soojus, topoloogiaoptimeerimine, top88, SIMP, elektromagnetism, elektrostaatika, magnetostaatika, vedelik, võrkboltsmann, LBM, võrk, voksel, tetraeedrid, viited, kontroll, verifitseerimine, koopia, vari
-from: bf993859
+from: 8de5939f
 ---
 
 Analüüsiteek on skriptide kogum, kus iga skript on funktsioon, mida saab lugeda algusest lõpuni: kuidas jäikusmaatriks kokku pannakse, kuhu piirtingimused lähevad, milline lahendaja käivitub, kuidas tulemused arvutatakse. Midagi selles ei ole musta kasti taga peidetud; ainult kiired sisemised tsüklid (elemendimaatriksid, hõredad lahendajad, võrgustamine) on sisseehitatud.

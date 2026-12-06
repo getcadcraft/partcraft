@@ -2,7 +2,7 @@
 title: Tạo hình từ tải trọng (Tạo sinh)
 summary: Chọn các mặt được giữ và chịu tải, các vùng cần giữ và các vùng cần để trống, thể tích mục tiêu và vật liệu, rồi tạo kết quả: các hình dạng cứng nhất tìm được cho mỗi thể tích, kiểm tra lại như khối đặc, so sánh trong bảng và tải xuống dưới dạng STL, STEP hoặc chi tiết mới.
 keywords: thiết kế tạo sinh, tối ưu hóa cấu trúc tôpô, tối ưu tôpô, SIMP, nhẹ, mạng (lattice), hình dạng hữu cơ, kết quả, so sánh, khối lượng, tỷ lệ thể tích, giữ lại, giữ đặc, chướng ngại, giữ trống, không gian thiết kế, kích thước thành viên tối thiểu, STL, in 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Không gian làm việc {{ui:Tạo sinh}} loại bỏ vật liệu mà tải trọng không cần. Bạn nói nơi chi tiết được giữ và chịu tải, cái gì phải còn lại và cái gì phải để trống; PartCraft tìm hình dạng cứng nhất cho mỗi thể tích mục tiêu (**tối ưu hóa cấu trúc tôpô**), kiểm tra lại từng hình dạng như một khối đặc với vật liệu thực, và hiển thị các kết quả cạnh nhau. Nó làm việc trên các mặt có tên mà nhân lưới cung cấp cho chi tiết (xem [Nhân lưới (mesh kernel)](topic:solid-kernels)).

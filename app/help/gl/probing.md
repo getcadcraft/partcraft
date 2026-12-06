@@ -2,7 +2,7 @@
 title: Sondaxe: atopar a peza e fixar o desprazamento de orixe
 summary: Toque unha cara superior, un lado, un burato ou un saínte cunha sonda e deixe que o control mova o desprazamento de orixe ata onde está realmente a peza, ou só mida. O que pode facer cada control e o que non foi probado.
 keywords: sonda, sondaxe, sonda de palpado, toque, desprazamento de orixe, g54, g31, g38.2, salto, referencia, atopar o centro, burato, saínte, bordo, poñer a cero, medir, inspección, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Sonda}} en Fabricación escribe un ciclo de sondaxe no programa: a sonda toca a peza, e o control move o desprazamento de orixe (G54) pola diferenza entre onde se atopou a superficie e onde a sitúa o modelo. As operacións posteriores cortan entón onde está realmente a peza.

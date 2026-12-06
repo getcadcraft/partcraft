@@ -16,7 +16,7 @@ It comes with two engines; you do not add them yourself. The CadCraft solid engi
 
 - The kernel chip in the status bar reads {{ui:Exact Solids}}. Hold the pointer over it to read what the last rebuild was built on.
 - A hole is a true cylinder, a countersink a true cone, a revolved arc a true sphere or torus. Click a face and {{ui:Properties}} names its kind, such as Cylinder (exact) with its radius. The face names are the ones PartCraft uses on the mesh kernel, so sketches on faces, fillets on edges, Simulation and Manufacture keep working. Faces that lie on one surface merge into one face. The merged face answers to every name it took in, so a fillet, chamfer, shell or draft that names the second feature's face still builds. The other workspaces read the same result but were not tested with the add-on.
-- The part's volume and surface area, in the {{ui:Part}} section of the left panel, come from the surfaces, not from facets. The picture on screen is still a tessellation of the solid, and {{ui:Views}} › {{ui:Mass properties}} still measures that picture's triangles, the centre of mass included; its {{ui:Method}} row says so.
+- The part's volume and surface area, in the {{ui:Part}} section of the left panel, come from the surfaces, not from facets. The picture on screen is still a tessellation of the solid, and {{ui:Views}} › {{ui:Mass properties}} still measures that picture's triangles, the center of mass included; its {{ui:Method}} row says so.
 - {{ui:Export}} › {{ui:STEP AP242 (exact solid)}} writes the file from that solid, with true surfaces and true edge curves, and the status line says so.
 - In the {{ui:Surfaces}} workspace, {{ui:Union}}, {{ui:Subtract}}, {{ui:Intersect}} and the two fillets of the Solids group go through the same kernel contract. While the add-on is on, the panel also has an {{ui:Exact Solids}} group with two buttons: {{ui:Chamfer edges (Exact Solids)}} and {{ui:Shell (Exact Solids)}}.
 
@@ -27,7 +27,8 @@ From sketch profiles made of lines, arcs and circles:
 - Extrude: blind, mid-plane, two directions, through all; add, cut, intersect. With a taper. Up to a flat face, an offset from it, a vertex, or the next face. Of chosen regions of a sketch (tested outside the page only). A taper together with two directions or mid-plane, and an extrude up to a next face that is curved, are feature errors, not fallbacks.
 - Revolve: a full turn or part of a turn. A whole circle turned round an axis makes a torus.
 - Hole: simple, counterbore, countersink, and tapped (the hole is drilled at the tap drill's size; the thread is cosmetic).
-- Linear and circular patterns and Mirror, of features and of the whole body. Copies of the body are joined into the one solid.
+- Linear and circular patterns and Mirror, of features and of the whole body (a Mirror of the whole part only while it has one body). A pattern of chosen bodies makes each copy a new body.
+- Several bodies, each with the same id and name it has everywhere in PartCraft: an extrude, revolve, sweep or loft with {{ui:New body}}, and an added shape that stays clear of every body, start one. {{ui:Combine}} (join, cut, intersect, keep the tools), {{ui:Move body}} (translate, point to point, rotate, align, copy), {{ui:Scale body}} (the same factor on every axis for any shape; different factors only for flat faces and straight edges), {{ui:Split}} (a plane, a flat face or one straight line of a sketch; both pieces or one side) and {{ui:Web}} (thin walls from open lines and arcs), {{ui:Cells}} (every cell that planes cut out of a body is a body), {{ui:Bounding body}} (a box or a cylinder round the bodies, a new body) and {{ui:Remove body}} work on them, the {{ui:Path pattern}} copies features or bodies along lines, arcs and circles, a {{ui:Rib}} fills a gusset from a chain of lines, and each body can be exported alone.
 - Fillet with one radius; edges that meet get a corner blend. Fillet with a radius that changes along the edge (approximate).
 - Chamfer with one distance. Chamfer with two distances or an angle, on a straight edge between two flat faces whose ends are free.
 - Shell, also after fillets.
@@ -37,16 +38,16 @@ From sketch profiles made of lines, arcs and circles:
 
 ## What falls back to the mesh kernel
 
-- An extrude or a revolve into a new body: the exact build keeps one solid.
-- An extrude up to a face together with a taper or a second direction. A taper on a profile where an arc meets its neighbour at a corner.
-- A modelled thread, and the thread feature.
+- A path pattern along a spline, an ellipse or a conic; a rib in a part of several bodies; a Split by several lines or a curve of a sketch; a Scale of a curved body by different factors; a cut or an intersect by a sweep or a loft when the part has several bodies; a mirror of a part of several bodies. The mesh kernel keeps one solid, so the step is left out and the status line says so.
+- An extrude up to a face together with a taper or a second direction. A taper on a profile where an arc meets its neighbor at a corner.
+- A modeled thread, and the thread feature.
 - Draft on a round face, on a face with a curved edge, or at a corner where more than three faces meet.
 - A chamfer with two distances or an angle on any other edge.
 - A sweep along a spline, a closed path, an edge of the part or a path out of one plane; a sweep with a scale, a guide or a fixed orientation.
 - A loft to a point, from a face of the part, or with guide rails.
 - A pattern or mirror of a sweep or a loft. A mirror of a body that has fitted edges.
 - A shell where only some edges of the opened face are rounded.
-- A profile with a spline, ribs, sheet metal, weldment members, surface and body-tool features, bodies made from a mesh or a STEP file, and anything else the exact kernel refuses.
+- A profile with a spline, sheet metal, weldment members, surface features, bodies made from a mesh or a STEP file, and anything else the exact kernel refuses.
 
 When a part has one of these, the whole part is rebuilt on the mesh kernel for that rebuild. The status line says which feature and why, the feature carries the same sentence in the history, and the chip reads {{ui:Mesh kernel (fallback)}}. A part is never shown as exact when it took the mesh path.
 

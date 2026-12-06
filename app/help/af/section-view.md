@@ -2,7 +2,7 @@
 title: Kyk binne met 'n snitaansig
 summary: Sny die onderdeel of 'n samestelling met 'n vlak om binne te sien, met die snitvlakke gevul. Skuif die vlak met 'n skuifbalk, sny op 'n plat vlak wat jy klik, en draai om watter kant weggesny word.
 keywords: snit, snitaansig, sny, uitsny, dwarssnit, knip, binnekant, skyfie, vlak, doppe, arsering, samestellingsnit
-from: a7555f7c
+from: e290c528
 ---
 
 Die **snitaansig** sny die model met 'n vlak sodat jy binne kan sien: gate, holtes, muurdikte, hoe onderdele in 'n samestelling inmekaar sit. Dit werk in elke werkruimte en in 'n samestelling. Maak dit oop vanuit die **Aansig**-groep se {{ui:Aansigte}}-kieslys, {{ui:Snitaansig}}, of druk {{key:X}}. 'n Kaart maak oop aan die onderkant links van die aansig.

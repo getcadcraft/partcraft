@@ -2,7 +2,7 @@
 title: Sukite tekinę detalę
 summary: Nubraižykite pusę profilio šalia ašinės linijos, apsukite jį į apvalią detalę, pasirinkite ašį ir kampą, o grioveliams naudokite sukamą išpjovą.
 keywords: sukimas, sukta iškyša, sukta išpjova, tekinė detalė, tekinimas, velenas, ašis, ašinė linija, griovelis, kampas, sukimo išpjova
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Sukti}} apsuka profilį aplink ašį, kaip detalę, pagamintą tekinimo staklėse: velenai, skriemuliai, flanšai, rankenėlės. **Sukta išpjova** (Elementų grupės meniu {{ui:Daugiau}}) apsuka profilį, kad pašalintų medžiagą grioveliams ir įdubimams.

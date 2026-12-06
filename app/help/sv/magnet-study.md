@@ -2,7 +2,7 @@
 title: Magnetstudie av en skiss
 summary: Gör de slutna profilerna i dina skisser till en platt magnetmodell (järn, magneter, spolar), se fältet och läs kraften och vridmomentet på en kropp.
 keywords: magnet, magnetisk, magnetostatisk, fält, flödestäthet, kraft, vridmoment, spole, järnok, järn, B-H-kurva, permanentmagnet, ställdon, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Använd {{ui:Mer}} i verktygsfältet Funktioner › {{ui:Magnetstudie av skisser…}} på en del som har skisser. Varje sluten form i de skisser du bockar i är en region i en platt modell; studien räknar ut det magnetiska fältet B, kraften och vridmomentet på en kropp du väljer.

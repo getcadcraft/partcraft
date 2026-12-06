@@ -2,7 +2,7 @@
 title: Yuvarlaqlaşdırma, əyma və boşaltma: Fillet, Chamfer və Shell ilə
 summary: Kənarları seçin və sabit və ya dəyişən radiuslu filetlər və bərabər, iki məsafəli və ya məsafə-bucaqlı fasqalar əlavə edin; Shell ilə açılacaq üzləri seçərək hissəni boşaldın, xüsusiyyətin istifadə etdiyi kənarları və ya üzləri dəyişdirin və adi xətaları düzəldin.
 keywords: fillet, yuvarlaqlaşdırma, qarışdırma, faska, əyma, qabıq, boşaltma, divar qalınlığı, kənarlar, üzlər, kənarları seçin, shift klik, açıq üz, dəqiq nüvə, mesh nüvəsi, qurulmayıb
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

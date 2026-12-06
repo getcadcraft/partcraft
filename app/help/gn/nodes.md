@@ -2,7 +2,7 @@
 title: Nodos: armar un modelo conectando
 summary: Conectá números en puntos, puntos en curvas, curvas en superficies. Cambiá peteĩ número ha opa mbaʼe ojeporúva oñembohéra. Peteĩ-peteĩ nodo ha'e línea CraftScript-pe, ha grafo oñeñongatu archivo-pe.
 keywords: nodos, editor de nodos, script visual, paramétrico, grafo, cables, puertos, forma libre, nurbs, loft, extrusión, revolución, círculo, curva, superficie, serie, rango, aleatorio, lista, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Nodos** editor ojapo geometría ojuntáva caja-kuéra. Peteĩ-peteĩ caja (nodo) oipe'a mbaʼe michĩ: ojapo número, punto, círculo, loft. Ojuntá resultado peteĩ-pe ambue entrada-pe, ha modelo oñe'ẽ número mbyrýpe cambiádo rire.

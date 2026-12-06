@@ -2,7 +2,7 @@
 title: Apskatiet iekšpusi ar griezuma skatu
 summary: Sagrieziet detaļu vai mezglu ar plakni, lai redzētu iekšpusi, ar aizpildītām griezuma virsmām. Pārvietojiet plakni ar slīdni, izvēlieties griezumu uz klikšķināta plakanas virsmas, mainiet, kura puse tiek nogriezta.
 keywords: griezums, griezuma skats, griezt, nogriezt, šķērsgriezums, nogriešana, iekšpuse, šķēle, plakne, apgriešana, vāciņi, svītrojums, mezgla griezums
-from: a7555f7c
+from: e290c528
 ---
 
 **Griezuma skats** sagriež modeli ar plakni, lai redzētu iekšpusi: caurumus, dobumus, sienu biezumus, to, kā detaļas mezglā savienojas. Tas darbojas katrā darbvietā un mezglā. Atveriet to no grupas **Skats** izvēlnes {{ui:Skati}}, {{ui:Griezuma skats}}, vai nospiediet {{key:X}}. Kartīte atveras skata apakšējā kreisajā stūrī.

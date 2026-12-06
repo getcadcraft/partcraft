@@ -31,7 +31,7 @@
  */
 import { t } from './i18n.js';
 import { readDims } from './drawing-dim-store.js';   // ORS4.11 dimensions and marks, ORS4.15 the remembered look
-import { readItems } from './drawing-items.js';   // ORS4.13 notes, tables, hatch, pictures, free lines, tags, balloons
+import { readItems, pruneAttach } from './drawing-items.js';   // ORS4.13 notes, tables, hatch, pictures, free lines, tags, balloons
 import { readPartsList } from './asm-parts-list.js';   // ORS4.14
 
 export const BUILTIN_VIEWS = ['front', 'top', 'right', 'iso', 'section', 'detail'];
@@ -252,6 +252,8 @@ export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views |
 export function readViewSet(d, out) {
   readDims(d, out);   // ORS4.11 / ORS4.15
   readItems(d, out);   // ORS4.13
+  pruneAttach(out);   // MW.79: a symbol or item whose alignment line is not there is let go
+  if (d.hideGuides === true) out.hideGuides = true;
   if (d.partsList !== undefined && d.partsList !== null) { const pl = readPartsList(d.partsList); if (!pl) throw new Error(t('draw.err.file_bad')); out.partsList = pl; }   // ORS4.14
   const need = (c) => { if (!c) throw new Error(t('draw.err.file_bad')); };
   const list = (v, max) => { need(Array.isArray(v) && v.length <= max && v.every((x) => x && typeof x === 'object')); return v; };

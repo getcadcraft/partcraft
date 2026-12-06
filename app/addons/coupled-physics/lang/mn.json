@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Чанарын коэффициент",
   "physics.mems.a.um": "Зай (µm)",
   "physics.mems.a.q": "Чанарын коэффициент",
-  "physics.stray.p.layout": "Дүр зургийн огтлол: эх сурвалж цэнхэрээр, детектор улаанаар"
+  "physics.stray.p.layout": "Дүр зургийн огтлол: эх сурвалж цэнхэрээр, детектор улаанаар",
+  "physics.error.notpd": "эерэг тодорхойлогдоогүй",
+  "physics.error.forward": "semi2d: урд талын хазайлт загварчлагдаагүй",
+  "physics.drive.u.pole_pairs": "туйлын хос",
+  "physics.drive.u.pct_first": "% эхнийхийн",
+  "physics.stray.u.source_port": "° эх порт",
+  "physics.stray.u.detector_port": "° детекторын порт"
 }

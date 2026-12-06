@@ -2,7 +2,7 @@
 title: Snímanie sondou: nájdenie súčiastky a nastavenie posunu nulového bodu
 summary: Dotknite sa hornej plochy, strany, otvoru alebo výstupku sondou a nechajte riadiaci systém posunúť posun nulového bodu tam, kde je súčiastka skutočne, alebo len merajte. Čo každý riadiaci systém dokáže a čo nebolo overené.
 keywords: sonda, snímanie sondou, dotyková sonda, dotykové nulovanie, posun nulového bodu, g54, g31, g38.2, preskočenie, referencia, nájdenie stredu, vŕtanie, výstupok, hrana, nastavenie nuly, meranie, kontrola, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Snímanie sondou}} vo Výrobe zapíše do programu cyklus snímania: sonda sa dotkne súčiastky a riadiaci systém posunie posun nulového bodu (G54) o rozdiel medzi tým, kde bol povrch nájdený, a kde ho model uvádza. Neskoršie operácie potom režú tam, kde je súčiastka skutočne.

@@ -2,7 +2,7 @@
 title: Keret ellenőrzése
 summary: Vegye a hegesztett szerkezet acél tagjait (talpkeret, állvány, csövekből és profilokból álló keret), helyezze a berendezést a lábaira, a támaszokat pedig a padlóra, és nézze meg, mennyi az egyes tagok és minden hegesztés kihasználtsága AISC 360-16 vagy EN 1993 szerint. Segéd, amíg egy mérnök át nem nézte.
 keywords: keret, hegesztett szerkezet, talpkeret, szivattyús talpkeret, szerkezeti elem, hegesztés, hegesztések, ellenőrzés, AISC 360, EN 1993, kihasználtság, támasz, berendezés, teher, zárt szelvény, HSS, RHS, CHS, mérnök
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Keret ellenőrzése}} veszi a hegesztett szerkezet egyenes acél tagjait, ezekből keretet épít, megoldja a saját súlya és a rá helyezett berendezés súlya alatt, és minden tagot és minden tagok találkozásánál lévő hegesztést ellenőriz. Egy futtatás, egy táblázat.

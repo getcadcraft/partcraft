@@ -2,7 +2,7 @@
 title: Ukuqedwa kwe-3D: Nxande ne-Iskalobhu
 summary: Qeda umphezulu ogobile wemodeli yonke ngebhola, i-bull-nose noma isiphetho esiyisicaba, ngemigqa enxande ngayo yonke i-engeli noma ngamapasi ahlukaniswe ngebanga elithile ukuze amagquma aphakathi kwawo agcine ukuphakama ocelayo. Okwenziwa yizindlela ezikuqinisekisayo, nokungakwenzi.
 keywords: ukuqedwa kwe-3D, ukuqeda, nxande, raster, scallop, iskalobhu, cusp, ibhola, bull nose, umphezulu, ukubekezelela, isinyathelo, ithambeka, insalela yokuhlala, drop cutter, gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Imisebenzi emibili kwi-{{ui:Manufacture}} isika umphezulu wemodeli yonke ngethuluzi elibekwe lime (ama-eksisi amathathu). Azidingi ukukhetha: zisebenza kukho konke okwemodeli okubonakala sekusuka phezulu. Qala ngokuhlanza ingxenye kuqala (adaptive noma pocket); ukudlula kokuqeda phezu kwesitoko esingakasikwa kuxwayisa ukuthi kuzosika kujule.

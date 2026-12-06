@@ -2,7 +2,7 @@
 title: Obre un STL, OBJ o 3MF com a cos sòlid
 summary: Converteix una malla d'un escàner, d'un lloc d'impressió 3D o d'un altre programa en un sòlid que podeu tallar, afegir-hi material i fer-hi croquis; què repara PartCraft pel camí i què no pot.
 keywords: stl, obj, 3mf, malla, malla a sòlid, convertir malla, escaneig, estanca, reparar, forats, buits, unitats, eix vertical, cos importat, cares planes
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft obre les malles STL, OBJ i 3MF com a **cossos sòlids**. El cos funciona com qualsevol altre sòlid: es pot tallar, afegir-hi material, perforar-lo, fer-ne una matriu, usar-lo en un conjunt o per a mecanitzar, i fer-hi croquis a les seves cares planes. No té historial propi: una malla són només triangles, de manera que les seves mides no es poden canviar, només afegir-hi material o tallar-hi.

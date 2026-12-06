@@ -2,7 +2,7 @@
 title: Görünüşlər, üslublar, kəsiklər və lupa
 summary: Təlimat sıralanmış görünüşlər siyahısı saxlayır. Hər biri kameranı, partlayış vəziyyətini və hər detal üçün göstərilib-göstərilmədiyini, şəffaf olub-olmadığını, şəffaflıq dərəcəsini və rəngini, üslubu, kəsiyi və ya qutu ilə kəsiyi və lupanı yadda saxlayır.
 keywords: illüstrasiya, görünüş, kamera, gizlət, şəffaf, təcrid, şəffaflıq, rəng, kəsik, qutu ilə kəsik, lupa, rentgen, xətt rəsmi üslubu
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Səhnə və onun görünüşləri

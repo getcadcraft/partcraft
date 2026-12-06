@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "معامل الجودة",
   "physics.mems.a.um": "الفجوة (µm)",
   "physics.mems.a.q": "معامل الجودة",
-  "physics.stray.p.layout": "مقطع من المشهد: المصدر باللون الأزرق، والكاشف باللون الأحمر"
+  "physics.stray.p.layout": "مقطع من المشهد: المصدر باللون الأزرق، والكاشف باللون الأحمر",
+  "physics.error.notpd": "ليست موجبة التحديد",
+  "physics.error.forward": "semi2d: الانحياز الأمامي غير مُنمذَج",
+  "physics.drive.u.pole_pairs": "أزواج الأقطاب",
+  "physics.drive.u.pct_first": "% من الأول",
+  "physics.stray.u.source_port": "° منفذ المصدر",
+  "physics.stray.u.detector_port": "° منفذ الكاشف"
 }

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "파두 시간",
-  "fields.surge.r.half": "반값 시간"
+  "fields.surge.r.half": "반값 시간",
+  "fields.error.singular": "특이 행렬",
+  "fields.error.unconnected": "알려진 온도에 연결되지 않은 노드가 있습니다."
 }

@@ -2,7 +2,7 @@
 title: Acabado 3D: paralelo y festón
 summary: Acabe toda la superficie curva del modelo con una fresa de punta esférica, de radio de esquina o plana, en líneas paralelas a cualquier ángulo o en pasadas separadas una distancia fija, para que las crestas entre ellas mantengan la altura que pida. Qué garantizan las trayectorias y qué no.
 keywords: acabado 3d, acabado, paralelo, trama, festón, festón constante, cúspide, punta esférica, radio de esquina, superficie, tolerancia, paso lateral, pendiente, material a dejar, fresa de proyección vertical, rebaje
-from: 942d2341
+from: 3411b957
 ---
 
 Dos operaciones de Fabricación mecanizan la **superficie completa del modelo** con la herramienta mantenida vertical (tres ejes). No requieren selección: trabajan sobre todo el modelo que se ve desde arriba. Desbaste antes la pieza (adaptativo o cajera); una pasada de acabado sobre material sin mecanizar avisa de que cortaría en profundidad.

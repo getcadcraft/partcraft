@@ -2,7 +2,7 @@
 title: Esztergálás esztergán
 summary: Homlokoljon, nagyoljon, simítson, horonyt vágjon, levágjon, meneteljen és fúrjon egy esztergált alkatrészt abból a körvonalból, amelyet az forgás közben ad. Eszterga-szerszámok, fordulatonkénti előtolások, esztergaprogram-utófeldolgozók, és mi nincs bizonyítva.
 keywords: esztergálás, eszterga, esztergál, homlokolás, nagyolás, simítás, horony, horonyvágás, levágás, leválasztás, menet, menetvágás, g32, g33, g96, állandó felületi sebesség, css, orrsugár, lapka, rúd, tokmány, átmérő, fordulatonkénti előtolás, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 A Gyártásban hét művelet van esztergáláshoz. Bármely alkatrészre működnek: amit vágnak, az a **körvonal, amelyet az alkatrész a középpontja körül forogva ad**, így egy nem kerek alkatrész olyan kerek alakra esztergálódik, amely tartja.

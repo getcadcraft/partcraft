@@ -2,7 +2,7 @@
 title: Analīzes bibliotēka
 summary: Lasāmu analīzes skriptu bibliotēka Skripta darbvietā — kas ir katrā grupā, funkcijas atvēršana tikai lasīšanai, tās galvene ar metodi, atsaucēm un pārbaudi, savas kopijas izveide un tas, kā kopija pārņem bibliotēkas funkciju.
 keywords: bibliotēka, craftlib, analīze, elektromagnēts, statisks, modālais, termiskais, topoloģijas optimizācija, top88, SIMP, elektromagnētika, elektrostatika, magnetostatika, šķidrums, režģa Bolcmaņa metode, LBM, tīkls, voksels, tetraedri, atsauces, pārbaude, verifikācija, kopija, ēna
-from: bf993859
+from: 8de5939f
 ---
 
 Analīzes bibliotēka ir skriptu kopa, katrs no tiem ir funkcija, ko varat lasīt no augšas līdz apakšai: kā veidojas stinguma matrica, kur ieliek robežnosacījumus, kurš risinātājs darbojas, kā tiek aprēķināti rezultāti. Nekas tajā nav paslēpts melnā kastē; iebūvētas ir tikai ātrās iekšējās cilpas (elementu matricas, retie risinātāji, tīklošana).

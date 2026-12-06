@@ -2,7 +2,7 @@
 title: Sondiranje: pronađite deo i postavite radni pomak
 summary: Dodirnite gornju površ, stranu, rupu ili izbočinu sondom i pustite upravljač da pomeri radni pomak tamo gde se deo zaista nalazi, ili samo izmerite. Šta svaki upravljač može da uradi i šta nije dokazano.
 keywords: sonda, sondiranje, dodirna sonda, dodirno postavljanje, radni pomak, g54, g31, g38.2, preskakanje, referenca, pronalaženje centra, rupa, izbočina, ivica, postavi nulu, merenje, kontrola, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Sonda}} u Proizvodnji upisuje ciklus sondiranja u program: sonda dodiruje deo, a upravljač pomera radni pomak (G54) za razliku između mesta gde je površ nađena i mesta gde je model kaže da je. Sledeće operacije tada seku tamo gde se deo zaista nalazi.

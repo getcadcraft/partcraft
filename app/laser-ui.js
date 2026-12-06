@@ -15,6 +15,12 @@ import { loopsFromSegs, partsFromLoops, flatten } from './nest/nest.js';
 import { outlineParts } from './nest-ui.js';
 import { t } from './i18n.js';
 
+// MW.28: "My settings" of the Laser panel live in this browser (localStorage "cc-laser-settings", one list for CadCraft and PartCraft,
+// like the units choice): never in the drawing, never on the server.
+const PRESETS_KEY = 'cc-laser-settings';
+const readPresets = () => { try { const v = JSON.parse(globalThis.localStorage?.getItem(PRESETS_KEY) || 'null'); return Array.isArray(v?.presets) ? v.presets : []; } catch { return []; } };
+const writePresets = (list) => { try { globalThis.localStorage?.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); } catch { /* private window: the list lasts until the panel closes */ } };
+
 const GAP = 10;
 const bb = (loops) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const l of loops) for (const p of flatten(l, 0.05)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x0, y0, x1, y1 }; };
 const move = (l, dx, dy) => l.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
@@ -76,6 +82,8 @@ export async function openLaser(ctx, flats = []) {
     print: (text) => ctx.status(text),
     fileName: () => ctx.fileBase(),
     confirm: (text) => ctx.confirm(text),
+    presets: readPresets,
+    setPresets: (list) => { writePresets(list); render(); },
     serial: typeof navigator !== 'undefined' ? navigator.serial : undefined,
     rerender: render,
   };

@@ -2,7 +2,7 @@
 title: Gövdeleri birleştirin, taşıyın ve ölçekleyin; yol örüntüleri
 summary: Ayrı gövdeler oluşturun, sonradan birleştirin, kesin ya da kesişimlerini alın; taşıyın, döndürün, hizalayın veya kopyalayın; eşit ya da X, Y ve Z ile ölçekleyin; özellikleri ve gövdeleri bir eğri boyunca kopyalayın.
 keywords: gövde, gövdeler, çoklu gövde, yeni gövde, birleştir, boolean, kes, kesişim, çıkar, birleşim, araçları tut, gövdeyi taşı, gövdeyi kopyala, gövdeyi döndür, hizala, taşı, ölçekle, eşit olmayan ölçek, gerdir, afin, yol örüntüsü, eğri boyunca örüntü, yol boyunca dizi, eğriye bağlı örüntü
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

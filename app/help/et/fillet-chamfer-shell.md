@@ -2,7 +2,7 @@
 title: Ümarda, faasi ja õõnsusta ümardusega, faasi ja koorega
 summary: Vali servi ja lisa konstantse või muutuva raadiusega ümardusi ning võrdseid, kahe kaugusega või kauguse ja nurgaga faase, õõnsusta detail koorega, valides avatavad tahud, muuda, millist servi või tahke element kasutab, ja paranda tavalised vead.
 keywords: ümardus, ümarda, segamine, faas, viil, koor, õõnsus, seina paksus, servad, tahud, vali servad, shift-klõps, avatud tahk, täpne tuum, võrgusilma tuum, pole veel ehitatud
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

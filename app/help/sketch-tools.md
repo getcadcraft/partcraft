@@ -6,7 +6,7 @@ order: 15
 keywords: spline, fit point, control point, b-spline, nurbs, curve, trim, extend, offset, mirror, symmetric, polygon, hexagon, slot, pattern, linear pattern, circular pattern, project, project edge, include, convert entities
 ---
 
-These tools work in an open sketch. For ellipses, conics and weighted splines see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves). {{ui:Spline}} and {{ui:Trim}} are in the toolbar. The others are under {{ui:More}} at the end of the sketch tools. Each tool is one undo step, and {{key:Esc}} stops it. For the basic drawing tools see [Draw your first sketch](topic:sketch-basics).
+These tools work in an open sketch. For ellipses, conics and weighted splines see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves). For rectangles from the center, at an angle or rounded, more circles, polygons and slots, sketch chamfers and endless construction lines see [More rectangles, circles, polygons, slots, chamfers and construction lines](topic:sketch-shapes). To move, rotate, scale or split what is drawn, find open ends or add relations to a DXF see [Move, rotate, scale, split and check a sketch](topic:sketch-edit). {{ui:Spline}} and {{ui:Trim}} are in the toolbar. The others are under {{ui:More}} at the end of the sketch tools. Each tool is one undo step, and {{key:Esc}} stops it. For the basic drawing tools see [Draw your first sketch](topic:sketch-basics).
 
 ## Splines
 
@@ -29,7 +29,7 @@ Extrude and revolve build the spline with the mesh kernel from short straight pi
 
 | Tool | Key | How |
 |---|---|---|
-| {{ui:Trim}} | {{key:T}} | Point at a curve: the piece that would go shows red, up to the nearest crossings. Click to remove it. A curve that crosses nothing is removed whole |
+| {{ui:Trim}} | {{key:T}} | Point at a curve: the piece that would go shows red, up to the nearest crossings. Click to remove it. A curve that crosses nothing is removed whole. To remove several pieces at once, hold the button down and drag across them: each piece the stroke crosses shows red, and all of them go when you let go, as one undo step |
 | {{ui:Extend}} (under {{ui:More}}) | {{key:E}} | Click a line or arc near the end to extend. It grows to the next curve it meets. "There is nothing for that end to reach." when nothing is in the way |
 
 Trim works on lines, arcs, circles, ellipses, splines and conics. Extend works on lines and arcs.

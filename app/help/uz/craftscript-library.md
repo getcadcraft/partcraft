@@ -2,7 +2,7 @@
 title: Tahlil kutubxonasi
 summary: Skript ishchi maydonidagi oʻqish uchun qulay tahlil skriptlari kutubxonasi: har bir guruhda nima borligi, funksiyani faqat oʻqish rejimida ochish, uning sarlavhasi (usul, manbalar va tekshiruv), oʻz nusxangizni yaratish va nusxa kutubxona funksiyasini qanday almashtirishi.
 keywords: kutubxona, craftlib, tahlil, elektromagnit, statik, modal, issiqlik, topologik optimallashtirish, top88, SIMP, elektromagnetika, elektrostatika, magnitostatika, suyuqlik, panjarali Boltzmann, LBM, toʻr, voksel, tetraedrlar, manbalar, tekshiruv, verifikatsiya, nusxa, soya
-from: bf993859
+from: 8de5939f
 ---
 
 Tahlil kutubxonasi — har biri yuqoridan pastga oʻqish mumkin boʻlgan funksiya bo'lgan skriptlar toʻplami: bikrlik matritsasi qanday yigʻilishi, chegaraviy shartlar qayerga qoʻyilishi, qaysi yechuvchi ishlashi va natijalar qanday hisoblanishi. Uning ichida hech narsa qora quti ichiga yashirilmagan; faqat tez ichki sikllar (element matritsalari, siyrak yechuvchilar, toʻrlash) oʻrnatilgan.

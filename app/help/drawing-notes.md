@@ -3,7 +3,7 @@ title: Notes, tables, hatching, pictures and symbols on a drawing
 summary: Put notes and leader notes, tables, hatched areas, pictures, welding and surface texture symbols and free lines on a drawing sheet, then copy, paste, align and space them.
 section: tasks
 order: 142
-keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly
+keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line
 ---
 
 On the drawing sheet the {{ui:Annotate}} menu in the toolbar adds things to the sheet. Choose one, click on the sheet as the status line says, then set it in the right panel. Every change is one step of {{ui:Undo}}. It all works with the mesh kernel, and is printed in the PDF.
@@ -39,6 +39,29 @@ In the panel pick the pattern (CadCraft's patterns, in their metric sizes), the 
 - {{ui:Finish}} (surface texture): besides the roughness figure, the process and a note, choose Ra or Rz, the lay of the surface pattern and a machining allowance.
 
 Datum symbols and feature control frames are in [Make a drawing](topic:drawing-pdf).
+
+## Text and symbols in a feature control frame
+
+Select a feature control frame and its panel has **Before the tolerance**, **After the tolerance**, **Line above** and **Line below**, and for each datum a small Before and After field. Use them for things like 2X above a position frame, 0.1 / 25 in a flatness frame, or CZ after a profile tolerance. The text belongs to the frame: it moves, aligns, copies and saves with it, and the frame's box includes the line above and below.
+
+- Limits: 12 characters in the tolerance cell, 6 in a datum cell, 40 in a line above or below. A symbol counts as one character.
+- Symbols are written in braces: `{dia}`, `{sdia}`, `{square}`, `{proj}`, `{free}`, `{tangent}`, `{unequal}`, `{stat}`, `{cont}`, `{between}`. The **Insert a symbol** list puts the code where the cursor is in the field you last clicked. A symbol is drawn from lines (a circled P for `{proj}`), never as a letter of a font, so the PDF needs no symbol font.
+- The cell grows to fit its text. Only letters, numbers and common punctuation the drawing font draws are accepted; PartCraft says so in plain words and leaves the frame unchanged when you type anything else.
+- The symbols are drawn to the proportions of the lettering height, not traced from a standard figure, and the text is not checked against a standard.
+
+Not built: composite frames with more than two rows. Not tried: frames wider than the sheet, drawings opened in other programs.
+
+## Alignment lines
+
+An alignment line keeps balloons, notes, leader notes, revision tags and symbols (datum, frame, surface finish, welding) in a straight row. It is drawn on screen as a thin dashed colored line and is never printed or exported.
+
+- {{ui:Alignment line}} in the Annotate menu: click the two ends. Hold Shift on the second click to keep the line level or plumb.
+- Drag a balloon, note or symbol to within a few millimeters of the line: it snaps on, by its reference point (the middle of a balloon or tag, the left middle of a note, the placement point of a symbol), and stays on the line. Drag it well away and it is free again; {{ui:Take off the line}} in its panel does the same.
+- Drag the line, or one of its end handles, and everything on it moves with it. Move or scale a view and the balloons and notes on that view stay on the line, with their leaders still on their parts.
+- {{ui:Spacing}}: Free keeps each thing at its own place along the line; Even shares them out between the two ends in the order they have, and respaces them when one is added or taken off.
+- {{ui:Hide this line}} hides one line; {{ui:Show alignment lines}} on the sheet panel hides or shows them all. This changes the screen only: what sits on a hidden line stays there.
+- Deleting a line leaves everything where it is. Copying a thing does not copy its place on the line.
+- Not built: curved lines, dimensions on a line.
 
 ## Free lines
 

@@ -2,7 +2,7 @@
 title: Fur STL, OBJ ama 3MF sida jidh adag
 summary: U rog mesh ka yimid scanner, goob daabacaadda 3D ama barnaamij kale jidh adag oo aad jari, ku dari karto oo ku sawiri karto; wixii PartCraft ku saxo habka, iyo wixii aanay samayn karin.
 keywords: stl, obj, 3mf, mesh, mesh ilaa jidh adag, beddel mesh, scan, watertight, saxid, god, geeso furan, unitiyada, sare, jidh la soo geliyay, wejiyo siman
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft wuxuu furaa STL, OBJ iyo 3MF mesh-yada sida **jidh adag**. Jidhku wuxuu u shaqeeyaa sida jidh adag kasta: jar, ku dar, god ka sam, qaab sameey, isticmaal isku-dhis ama machining, oo sawir-gacmeed ku samee wejiyadiisa siman. Taariikh u gaar ah ma leh: mesh waa triangles oo keliya, sidaas darteed cabbirradiisa ma beddeli karo, waxaa laga ku dari karaa ama laga jari karaa.

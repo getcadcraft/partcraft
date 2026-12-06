@@ -2,7 +2,7 @@
 title: 4- og 5-ása vinnsla
 summary: Segðu PartCraft hvaða snúningsása vélin hefur, hallaðu verkfærinu fyrir hverja venjulega aðgerð, frágangaðu yfirborð með kúlufingurfræsi sem hallar meðan hann sker, eða snúðu hlutanum undir verkfærinu á 4. ási. Hvað er skrifað í G-kóðann og hvað hefur ekki verið sannað.
 keywords: 5 ása, fimm ása, 4 ása, fjórði ás, fjölása, multiaxis, 3+2, vísað, staðsetning, halli, hallandi verkfæri, snúningur, trunnion, borð, haus, a-ás, b-ás, c-ás, tcp, rtcp, verkfærismiðja, g43.4, andhverfur tími, g93, kinematics, snúningspunktur, swarf, leiðarhorn
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufacture getur haldið verkfærinu í horni, og getur fært snúningsásana meðan skorið er. Þrjár leiðir gera það, frá einfaldastu og upp.

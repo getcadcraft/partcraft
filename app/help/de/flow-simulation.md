@@ -2,7 +2,7 @@
 title: Flüssigkeitsströmung simulieren (Strömungsstudie)
 summary: Strömung durch die Kanäle in einem Bauteil oder um es herum in einem Quader: Ein- und Auslässe, Luft, Wasser oder eigene Flüssigkeit, dann Geschwindigkeit und Druck auf einer beweglichen Schnittebene, Stromlinien, Oberflächendruck, Druckabfall, Massenbilanz, Widerstand und Auftrieb, mit dem, was die laminare Methode kann und was nicht.
 keywords: Strömung, CFD, Fluid, numerische Strömungsmechanik, Strömungssimulation, Luft, Wasser, Viskosität, Dichte, Reynolds-Zahl, laminar, turbulent, Druckabfall, Druckverlust, Einlass, Auslass, Deckel, Kappe, Geschwindigkeit, Durchflussmenge, Volumenstrom, Liter pro Minute, statischer Druck, Stromlinien, Schnittebene, Widerstand, Auftrieb, Widerstandsbeiwert, Auftriebsbeiwert, Stirnfläche, äußere Strömung, innere Strömung, Rohr, Kanal, Verteiler, Düse, lattice Boltzmann, Residuum, Konvergenz
-from: 7dc75f29
+from: 572ae248
 ---
 
 Eine **Strömungs**-Studie berechnet, wie sich eine Flüssigkeit durch die Kanäle in Ihrem Bauteil (**intern**) oder um es herum (**extern**) bewegt. Standardmäßig ist sie **laminar, inkompressibel, isotherm und newtonsch**: gleichmäßige Strömung einer Flüssigkeit, deren Dichte und Viskosität konstant bleiben, ohne Wärme, ohne Turbulenz und ohne Schwerkraft. Ein **experimentelles** turbulentes Modell ist ebenfalls vorhanden, nur für qualitative Muster (siehe unten). Es arbeitet auf den benannten Flächen, die der Mesh-Kernel dem Bauteil gibt (siehe [Der Mesh-Kernel](topic:solid-kernels)).

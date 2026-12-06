@@ -2,7 +2,7 @@
 title: Študija magneta skice
 summary: Zaprte profile svojih skic spremenite v ravni magnetni model (železo, magneti, tuljave), si oglejte polje in preberite silo ter navor na telo.
 keywords: magnet, magnetno, magnetostatika, polje, gostota magnetnega pretoka, sila, navor, tuljava, jarem, železo, krivulja B-H, trajni magnet, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Uporabite {{ui:Več}} v orodni vrstici Značilke › {{ui:Študija magneta skic…}} na delu, ki ima skice. Vsaka zaprta oblika v skicah, ki jih označite, je eno območje ravnega modela; študija izračuna magnetno polje B, silo in navor na telo, ki ga izberete.

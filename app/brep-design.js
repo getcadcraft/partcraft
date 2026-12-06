@@ -434,7 +434,8 @@ export function installDesign(FEATURES, lib) {
   };
 
   // ---------------------------------------------------------------- extrude: up to, next, vertex, offset, regions, two directions, taper
-  /** Does this extrude need the extended builder? (Plain blind / mid / through parts keep the old one, and so their names.) */
+  /** Does this extrude need the extended builder? (Plain blind / mid / through parts keep the old one, and so their names.)
+   *  MW.6: a start off the sketch plane is not one of these: brep.js hands extrudeExt the frame already moved to the start plane (start-offset.js). */
   lib.extrudeExtended = (f) => ['upto', 'next', 'vertex', 'offset'].includes(f.end) || f.two || (f.taper && f.taper !== 0) || (Array.isArray(f.regions) && f.regions.length);
 
   lib.extrudeExt = (f, ctx, pr, frame) => {

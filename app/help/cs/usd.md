@@ -2,7 +2,7 @@
 title: Export dílu nebo sestavy jako USD
 summary: Zapsat díl, nebo celou sestavu, kde je každý díl zapsán jednou a každá kopie je umístěna, jako balíček USD.
 keywords: usd, usdz, openusd, export, sestava, balíček, vykreslení, scéna
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Zvolte {{ui:Export}} › {{ui:Balíček USD (.usdz)}}.

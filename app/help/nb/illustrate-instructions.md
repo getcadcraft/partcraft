@@ -2,7 +2,7 @@
 title: Instruksjonsdokumenter
 summary: Gjør visninger om til trinnvise instruksjoner: en forside, én side per trinn med bilde, delene det viser, notater, advarsler og verktøy, og en stykkliste. Lagres som PDF eller som én HTML-side som skrives ut godt. Maler er filer.
 keywords: illustrate, instruksjoner, monteringsinstruksjoner, servicehåndbok, trinn, advarsel, verktøy, mal, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Åpne seksjonen {{ui:Instruksjoner}} og klikk {{ui:Start instruksjoner fra visningene}}: hver visning blir et trinn, i visningenes rekkefølge.

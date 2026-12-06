@@ -2,7 +2,7 @@
 title: Stoðrif og hornstyrkingar
 summary: Styrktu hlut með rifi sem er teiknað sem ein lína: það fyllir svæðið frá línunni að veggjunum, með ákveðinni þykkt þvert á skissuplanið, þeim megin sem þú velur.
 keywords: rif, hornstyrking, vefur, stífa, stoð, festing, hornstuðningur, þunnur veggur, styrkja
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

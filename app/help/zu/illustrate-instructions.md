@@ -2,7 +2,7 @@
 title: Amadokhumenti emiyalelo
 summary: Guqula imibono ibe imiyalelo ngesinyathelo ngesinyathelo: ikhasi lekhava, ikhasi ngalinye lesinyathelo nesithombe salo, izingxenye ezibonisiwe, amanothi, izexwayiso namathuluzi, kanye nohlu lwezingxenye; alondolozwa njenge-PDF noma njengekhasi elilodwa le-HTML elishicilela kahle. Izakhiwo ziyamafayela.
 keywords: illustrate, imiyalelo, imiyalelo yokuhlanganisa, incwadi yesevisi, izinyathelo, isexwayiso, amathuluzi, isakhiwo, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Vula isigaba {{ui:Imiyalelo}} bese uchofoza {{ui:Qala imiyalelo kusuka emibonweni}}: ibuka ngayinye iba yisinyathelo, ngokulandelana kwemibono.

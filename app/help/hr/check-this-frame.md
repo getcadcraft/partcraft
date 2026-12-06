@@ -2,7 +2,7 @@
 title: Provjeri ovaj okvir
 summary: Uzmite čelične elemente zavarenog sklopa (sanjke, stalak, okvir od cijevi i profila), postavite opremu na noge a oslonce na pod i pogledajte koliko se iskoristi svaki element i svaki zavar prema AISC 360-16 ili EN 1993. Pomoćno sredstvo dok ga inženjer ne pregleda.
 keywords: okvir, zavareni sklop, sanjke, sanjke za pumpu, konstrukcijski element, zavar, zavari, provjera, AISC 360, EN 1993, iskorištenost, oslonac, oprema, opterećenje, šuplji profil, HSS, RHS, CHS, inženjer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Provjeri ovaj okvir}} uzima ravne čelične elemente zavarenog sklopa, gradi okvir od njih, rješava ga pod težinom čelika i opreme koju na njega stavite te provjerava svaki element i svaki zavar na mjestima gdje se elementi spajaju. Jedno pokretanje, jedna tablica.

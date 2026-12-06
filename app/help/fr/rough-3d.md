@@ -2,7 +2,7 @@
 title: Ébauche 3D et usinage de reprise
 summary: Dégager la matière autour de tout le modèle niveau par niveau avec une fraise plate, à bout arrondi ou boule, en laissant une surépaisseur pour la finition, puis laisser un outil plus petit n'usiner que là où le premier a laissé de la matière. Ce que garantissent les parcours, et ce qu'ils ne garantissent pas.
 keywords: ébauche 3D, ébauche, reprise, usinage de reprise, matière restante, surépaisseur à laisser, pas de profondeur, niveaux, niveau Z, rampe, angle de rampe, plongée, surcoupe, outil plus petit
-from: 29ddc266
+from: ded16d2a
 ---
 
 Deux opérations de Fabrication, sous {{ui:Plus}} dans sa barre d'outils, dégagent le brut sur **tout le modèle** en 3D, avec l'outil maintenu vertical (ou suivant la [direction d'outil](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) propre à l'opération). Elles ne demandent aucune sélection.

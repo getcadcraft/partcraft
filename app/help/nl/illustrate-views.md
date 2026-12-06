@@ -2,7 +2,7 @@
 title: Aanzichten, uiterlijk, doorsneden en het vergrootglas
 summary: Een handleiding bewaart een geordende lijst van aanzichten. Elk slaat de camera op, de uiteengetrokken stand en, voor elk onderdeel, of het getoond wordt, doorschijnend is, de dekking en kleur, plus een stijl, een doorsnede of doosuitsnede en een vergrootglas.
 keywords: illustrate, aanzicht, camera, verbergen, doorschijnend, isoleren, dekking, kleur, doorsnede, uitsnede, vergrootglas, röntgen, lijntekeningstijl
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## De scène en de aanzichten

@@ -2,7 +2,7 @@
 title: Faylka 3D ee wada-falgalka ah
 summary: Buugga ku dhoofi hal fayl HTML oo khadka la'aan u furmaa browser kasta, iyada oo aan rakib, akoon ama raad-raac lahayn: moodeelka, muuqaalada, liiska qaybaha (oo labo jihood isku xiran), dhaqdhaqaaqa iyo indha-weyneeyaha.
 keywords: illustrate, wada-falgal, fayl 3d, html, khadka la'aan, muujiye, wadaag, macmiil, dhulka warshadda
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, kadibna {{ui:As}} {{ui:Interactive 3D file (HTML, opens offline)}}, wuxuu kaydiyaa hal fayl `.html`. U dir email, ku dhig USB ama folder la wadaago: wuxuu ku furmaa browser kasta oo leh WebGL 2, kombuyuutar, tablet ama telefoon.

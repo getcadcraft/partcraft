@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Q値",
   "physics.mems.a.um": "ギャップ (µm)",
   "physics.mems.a.q": "Q値",
-  "physics.stray.p.layout": "シーンの断面: 光源は青、検出器は赤"
+  "physics.stray.p.layout": "シーンの断面: 光源は青、検出器は赤",
+  "physics.error.notpd": "正定値ではありません",
+  "physics.error.forward": "semi2d: 順バイアスはモデル化されていません",
+  "physics.drive.u.pole_pairs": "極対数",
+  "physics.drive.u.pct_first": "最初の%",
+  "physics.stray.u.source_port": "°光源ポート",
+  "physics.stray.u.detector_port": "°検出器ポート"
 }

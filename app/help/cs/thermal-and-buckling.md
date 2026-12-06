@@ -2,7 +2,7 @@
 title: Teplo, tepelné napětí a vzpěr
 summary: Zjistěte teploty v díle z pevných teplot, tepelného toku, tepelného výkonu, konvekce a záření (ustáleně nebo v čase), zatěžte studii napětí nárůstem teploty a zjistěte zatížení, při kterém štíhlý díl vzpěrá, včetně toho, co každá metoda umí a co neumí.
 keywords: tepelný, přenos tepla, teplo, teplota, vedení, konvekce, součinitel přestupu, záření, emisivita, tepelný tok, tepelný výkon, tvorba tepla, chladič, přechodový děj, čas, chlazení, ohřev, Crank-Nicolson, implicitní Euler, tepelná bilance, tepelné napětí, tepelné napětí v čase, přechodové tepelné napětí, kalení, tepelný šok, historie napětí, nejhorší čas, tepelná roztažnost, součinitel roztažnosti, vzpěr, Eulerův vzpěr, činitel zatížení, kritické zatížení, sloup, štíhlý, vlastní číslo
-from: 1a1b7545
+from: 52740004
 ---
 
 Tyto studie jsou v pracovním prostoru Simulation vedle statického napětí a vlastních frekvencí (viz [Kontrola napětí a průhybu](topic:simulation)). Vyberte je v poli **Typ** v panelu. Používají stejnou síť malých krychlí a stejný seznam materiálů; každý materiál z knihovny má tepelnou vodivost, měrné teplo a součinitel roztažnosti (typické tabulkové hodnoty, zobrazené pod **Vlastnosti**).

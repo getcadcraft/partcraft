@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kvalitetsfaktor",
   "physics.mems.a.um": "Gap (µm)",
   "physics.mems.a.q": "Kvalitetsfaktor",
-  "physics.stray.p.layout": "Snitt av scenen: kilde i blått, detektor i rødt"
+  "physics.stray.p.layout": "Snitt av scenen: kilde i blått, detektor i rødt",
+  "physics.error.notpd": "ikke positivt definit",
+  "physics.error.forward": "semi2d: forspenning er ikke modellert",
+  "physics.drive.u.pole_pairs": "polpar",
+  "physics.drive.u.pct_first": "% av den første",
+  "physics.stray.u.source_port": "° kildeport",
+  "physics.stray.u.detector_port": "° detektorport"
 }

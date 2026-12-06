@@ -2,7 +2,7 @@
 title: Semak bingkai ini
 summary: Ambil ahli keluli bagi kimpalan (sled, tegak, bingkai tiub dan seksyen), letakkan peralatan di atas kakinya dan penyokong di atas lantai, dan lihat berapa banyak setiap ahli dan setiap kimpalan digunakan di bawah AISC 360-16 atau EN 1993. Alat bantu sehingga jurutera menyemaknya.
 keywords: bingkai, kimpalan, sled, sled pam, ahli struktur, kimpalan, kimpalan, semak, AISC 360, EN 1993, penggunaan, utilisasi, penyokong, peralatan, beban, seksyen berongga, HSS, RHS, CHS, jurutera
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} mengambil ahli keluli lurus bagi kimpalan, membina bingkai daripadanya, menyelesaikannya di bawah berat keluli dan peralatan yang anda letakkan padanya, dan menguji setiap ahli dan setiap kimpalan tempat ahli bertemu. Satu larian, satu jadual.

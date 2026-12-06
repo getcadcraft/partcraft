@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Gütefaktor",
   "physics.mems.a.um": "Spalt (µm)",
   "physics.mems.a.q": "Gütefaktor",
-  "physics.stray.p.layout": "Schnitt der Szene: Quelle in Blau, Detektor in Rot"
+  "physics.stray.p.layout": "Schnitt der Szene: Quelle in Blau, Detektor in Rot",
+  "physics.error.notpd": "nicht positiv definit",
+  "physics.error.forward": "semi2d: Durchlassvorspannung wird nicht modelliert",
+  "physics.drive.u.pole_pairs": "Polpaare",
+  "physics.drive.u.pct_first": "% des ersten",
+  "physics.stray.u.source_port": "° Quellanschluss",
+  "physics.stray.u.detector_port": "° Detektoranschluss"
 }

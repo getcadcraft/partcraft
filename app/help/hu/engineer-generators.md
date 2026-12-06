@@ -2,7 +2,7 @@
 title: Fizikából készült alkatrészek: generátorok
 summary: A Mérnök munkaterület és a Generált test jellemző: válasszon generátort, állítsa be a bemeneteit (áramlás, nyomás, hőmérséklet, anyag, nyomtató), és kapjon egy alkatrészt, amelyet tankönyvi képletek méreteznek, adatlappal, gyártási ellenőrzésekkel és elemzőeszközöknek szánt fájlokkal. Ugyanazok a bemenetek mindig ugyanazt az alkatrészt adják.
 keywords: mérnök, generátor, generált test, fizika, szabályok, hőcserélő, elosztó, csőcsonk, rács, giroid, adatlap, bemenetek, determinisztikus, ugyanazok a bemenetek ugyanaz az alkatrész, gyártási ellenőrzések, 3D nyomtatás, porágy
-from: 5a387dc0
+from: e14794fa
 ---
 
 A **generátor** egy szkript, amely a követelményei alapján méretezi az alkatrészt, és megépíti. Egy hőcserélő generátor a mozgatandó hőt, a két áramlást és azok hőmérsékletét, a nyomást és az anyagot veszi figyelembe; kiszámolja, mekkora legyen a mag, és milyen vastag a fala, megépíti, és megmondja a használt számokat, és azt, honnan származnak. Módosítson egy bemenetet, és az alkatrész követi.

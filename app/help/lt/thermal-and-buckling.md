@@ -2,7 +2,7 @@
 title: Šiluma, šiluminis įtempis ir stabilumo netekimas
 summary: Raskite detalės temperatūras pagal fiksuotas temperatūras, šilumos srauto tankį, šilumos galią, konvekciją ir spinduliuotę (nusistovėjusią ar laike), apkraukite įtempių tyrimą temperatūros pokyčiu ir raskite apkrovą, kurioje lieknas detalė praranda stabilumą, su tuo, ką kiekvienas metodas gali ir ko negali parodyti.
 keywords: šiluma, šilumos perdavimas, temperatūra, laidumas, konvekcija, plėvelės koeficientas, spinduliuotė, emisingumas, šilumos srauto tankis, šilumos galia, šilumos generavimas, šilumos išvedimo elementas, pereinamasis režimas, laikas, aušinimas, kaitinimas, Crank–Nicolson, netiesioginis Oilerio metodas, šilumos balansas, šiluminis įtempis, šiluminis įtempis laike, pereinamasis šiluminis įtempis, grūdinimas, šiluminis smūgis, įtempių istorija, blogiausias laikas, šiluminis plėtimasis, plėtimosi koeficientas, stabilumo netekimas, Oilerio stabilumo netekimas, apkrovos koeficientas, kritinė apkrova, kolona, lieknas, savoji reikšmė
-from: 1a1b7545
+from: 52740004
 ---
 
 Šie tyrimai veikia Simuliacijos darbo srityje, šalia statinio įtempio ir natūraliųjų dažnių (žr. [Patikrinkite įtempį ir poslinkį](topic:simulation)). Pasirinkite juos skydelio laukelyje **Tipas**. Jie naudoja tą patį mažųjų kubelių tinklą ir tą pačią medžiagų sąrašą; kiekviena bibliotekos medžiaga turi šilumos laidumą, savitąją šiluminę talpą ir plėtimosi koeficientą (įprastos žinyninės vertės, rodomos skyriuje **Ypatybės**).

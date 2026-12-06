@@ -2,7 +2,7 @@
 title: Hình nhìn, giao diện, mặt cắt và kính lúp
 summary: Một sổ tay giữ một danh sách hình nhìn có thứ tự. Mỗi hình nhìn lưu camera, trạng thái phân rã, và với mỗi chi tiết: có hiện hay không, có mờ hay không, độ mờ và màu, cùng kiểu, một mặt cắt hoặc cắt khối hộp và kính lúp.
 keywords: illustrate, hình nhìn, camera, ẩn, mờ, cô lập, độ mờ, màu, mặt cắt, cắt khối hộp, kính lúp, tia x, kiểu nét vẽ
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Cảnh và các hình nhìn của nó

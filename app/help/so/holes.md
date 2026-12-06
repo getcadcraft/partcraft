@@ -2,7 +2,7 @@
 title: Ka qodo godad iyo counterbore-yo barta sketch-ka
 summary: Dhig barooyin sketch-ka dusha, samee godad fudud, counterbore, countersink ama tapped (ISO metric) barta kasta, deji dhexroorka iyo qoto dheeraanta, kana saxaa godad jihada khaldan lagu qodo.
 keywords: god, hole wizard, qodid, thread la moodelay, daabacaadda 3D, counterbore, cbore, countersink, csink, god la tapped, thread, tap drill, dherer thread metric, M6, through all, blind hole, god boolka, barooyin, dhexda godka
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} wuxuu qodaa hal god barta kasta oo sketch-ka ah oo go'an. Barta go'an waa mid lagu sameeyay qalabka Point, ma aha dhamaadka xariiq ama bartamaha goobo.

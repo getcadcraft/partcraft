@@ -2,7 +2,7 @@
 title: Atspindžio juostos ir kreivumas
 summary: Patikrinkite, kaip sklandžiai susijungia bet kurios detalės paviršiai, naudodami atspindžio juostas, kurios seka vaizdą, arba vidutinio kreivumo spalvų žemėlapį, iš meniu Vaizdai.
 keywords: zebra, atspindžio juostos, atspindžio linijos, kreivumas, kreivumo žemėlapis, vidutinis kreivumas, paviršiaus kokybė, tolydumas, liestinė, g1, g2, lygus, briauna, paryškinimo linijos
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dvi greitos peržiūros, kaip sklandūs yra bet kurios detalės paviršiai, bet kurioje detalėje Projektavimo darbo srityje (Formos darbo sritis turi savo priemones formai, kurią redaguojate: žr. [Laisvosios formos su Forma](topic:form-surfaces)).

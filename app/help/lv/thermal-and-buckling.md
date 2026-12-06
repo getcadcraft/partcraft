@@ -2,7 +2,7 @@
 title: Siltums, termiskais spriegums un izliekšanās
 summary: Atrodiet temperatūras detaļā no fiksētām temperatūrām, siltuma plūsmas, siltuma jaudas, konvekcijas un starojuma (stacionāri vai laikā), aprēķiniet spriegumu no temperatūras paaugstinājuma un atrodiet slodzi, pie kuras slaida detaļa izliecas, ar to, ko katra metode var un nevar pateikt.
 keywords: termiskais, siltumapmaiņa, siltums, temperatūra, vadīšana, konvekcija, siltumapmaiņas koeficients, starojums, emisivitāte, siltuma plūsma, siltuma jauda, siltuma ģenerācija, siltuma izlietne, pārejas process, laiks, atdzesēšana, sasildīšana, Krenka–Nikolsona, netiešā Eilera metode, siltuma bilance, termiskais spriegums, termiskais spriegums laikā, pārejas termiskais spriegums, rūdīšana, termiskais trieciens, sprieguma vēsture, sliktākais laiks, termiskā izplešanās, izplešanās koeficients, izliekšanās, Eilera izliekšanās, slodzes koeficients, kritiskā slodze, kolonna, slaids, īpašvērtība
-from: 1a1b7545
+from: 52740004
 ---
 
 Šie pētījumi atrodas Simulācijas darbvietā blakus statiskajam spriegumam un dabiskajām frekvencēm (skatiet [Pārbaudīt spriegumu un pārvietojumu](topic:simulation)). Izvēlieties tos panelī lodziņā **Veids**. Tie izmanto to pašu sīko kubiņu tīklu un to pašu materiālu sarakstu; katram bibliotēkas materiālam ir siltumvadītspēja, īpatnējā siltumietilpība un izplešanās koeficients (tipiskas rokasgrāmatas vērtības, rādītas zem **Īpašības**).

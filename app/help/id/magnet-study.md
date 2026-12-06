@@ -2,7 +2,7 @@
 title: Studi magnet dari sketsa
 summary: Ubah profil tertutup dari sketsa Anda menjadi model magnetik datar (besi, magnet, kumparan), lihat medannya, dan baca gaya serta torsi pada suatu body.
 keywords: magnet, magnetik, magnetostatik, medan, rapat fluks, gaya, torsi, kumparan, yoke, besi, kurva B-H, magnet permanen, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Gunakan {{ui:Lainnya}} di bilah {{ui:Fitur}} › {{ui:Studi magnet dari sketsa…}} pada part yang memiliki sketsa. Setiap bentuk tertutup di sketsa yang Anda centang adalah satu wilayah dari model datar; studi menghitung medan magnet B, serta gaya dan torsi pada body yang Anda pilih.

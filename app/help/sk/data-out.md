@@ -2,7 +2,7 @@
 title: Výstup dát: dátový list, polia a siete
 summary: Uložte dátový list vygenerovaného telesa ako JSON alebo PDF, jeho pole ako obraz VTK (.vti) alebo level set OpenVDB (.vdb) a jeho povrch ako sieť VTK (.vtu) pre ParaView a iné nástroje analýzy a sieť ako 3MF s dátami generátora. Tá istá časť vždy zapíše rovnaké súbory.
 keywords: export, dátový list, json, pdf, vti, vtu, vtk, paraview, 3mf, pole, vzdialenosť so znamienkom, fea, cfd, metadáta, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 V pracovnom priestore {{ui:Inžinierstvo}} alebo vo vlastnostiach vygenerovaného telesa otvorte **Výstup dát**:

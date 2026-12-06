@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Esifrondi aeg",
-  "fields.surge.r.half": "Aeg poole väärtuseni"
+  "fields.surge.r.half": "Aeg poole väärtuseni",
+  "fields.error.singular": "singulaarne maatriks",
+  "fields.error.unconnected": "sõlm ei ole ühendatud ühegi tuntud temperatuuriga"
 }

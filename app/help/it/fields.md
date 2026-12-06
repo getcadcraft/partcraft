@@ -2,7 +2,7 @@
 title: Campi: forme come distanze
 summary: Che cos'è un campo (una forma memorizzata come distanza dalla sua superficie), come costruirne uno da primitive, booleane, reticoli e superfici minime in uno script, come diventa un corpo e perché lo stesso script dà sempre gli stessi byte.
 keywords: campo, distanza con segno, sdf, voxel, giroide, tpms, reticolo, booleana, offset, svuota, fusione, dual contouring, deterministico, a tenuta d'acqua, manifold, mattone
-from: faab7480
+from: 61d8abb2
 ---
 
 Un **campo** descrive una forma tramite la distanza di qualsiasi punto dalla sua superficie: negativa all'interno, zero sulla superficie, positiva all'esterno. Una sfera di raggio 5 è "la distanza dal centro meno 5". Combinare forme è aritmetica sulle distanze: l'unione è la minore delle due, l'intersezione la maggiore, sottrarre una forma da un'altra è la maggiore tra la prima e meno la seconda. Ingrandire una forma di 1 mm sottrae 1 dalla distanza; una parete cava è la distanza, ripiegata su se stessa.

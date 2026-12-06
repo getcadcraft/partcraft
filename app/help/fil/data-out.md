@@ -2,7 +2,7 @@
 title: Data out: data sheet, field at mesh
 summary: I-save ang data sheet ng isang generated body bilang JSON o PDF, ang field nito bilang VTK image (.vti) o OpenVDB level set (.vdb), at ang surface nito bilang VTK mesh (.vtu) para sa ParaView at iba pang analysis tool, at ang mesh bilang 3MF na may dalang data ng generator. Ang parehong part ay laging nagsusulat ng parehong mga file.
 keywords: export, data sheet, json, pdf, vti, vtu, vtk, paraview, 3mf, field, signed distance, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Sa {{ui:Engineer}} workspace, o sa properties ng isang Generated body, buksan ang **Data out**:

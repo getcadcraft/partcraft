@@ -2,7 +2,7 @@
 title: Rib နှင့် gusset များ
 summary: Line တစ်ခုအဖြစ် ဆွဲသော rib ဖြင့် အပိုင်းကို ခိုင်ခံ့အောင် ပြုလုပ်ပါ- ၎င်းသည် မျဉ်းမှ နံရံများအထိ ဖြည့်ပေးသည်၊ sketch plane ၏ သတ်မှတ်ထားသော အထူဖြင့်၊ သင် ရွေးသော ဘက်တွင်။
 keywords: rib, gusset, web, stiffener, brace, bracket, corner support, thin wall, strengthen
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

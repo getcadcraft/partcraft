@@ -2,7 +2,7 @@
 title: ކަރވު ނެޓްވޯކުން ސަރފޭސް (Gordon surface)
 summary: ސްކެޗްތަކުގައި ޑްރޯ ކުރެވުނު ނުވަތަ މޮޑެލްގެ އެޖްތަކުން ނެގި ޕްރޮފައިލް އަދި ގައިޑް ކާރވްތަކުގެ ގްރިޑް މެދުން އެއް ސްމޫތު ސަރފޭސް ހަދާ، ޕްރޮފައިލްތައް ބަންދުވެއްޖެ ނަމަ ސޮލިޑަށް ބަންދުކުރާ، އެކްސެކްޓް ކޮން ކޮބައި ހުރި ހެއްޔެ، އަދި ނެޓްވޯކް ނުފިޓް ވާއިރު ވާހަކަ.
 keywords: tangent، g1، tangency، tangent continuity، mirror plane، gordon surface، curve network، boundary surface، net surface، network surface، profiles، guides، guide curves، loft with guides، guide rails، skin، transfinite، coons، b-spline surface، freeform surface
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

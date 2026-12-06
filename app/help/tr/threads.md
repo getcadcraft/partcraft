@@ -2,7 +2,7 @@
 title: Miller ve deliklerde dişler, çizimde veya modelde
 summary: Herhangi bir yuvarlak yüzeye, bir mile ya da bir deliğe ISO metrik ya da yamuk diş koyun. Çizimler için görünüşte bırakın ya da 3B baskı için gerçek helis dişi modelleyin; baskılı parçaların oturması için bir boşlukla.
 keywords: diş, dişler, modellenmiş diş, helis, helis eğrisi, vida, cıvata, somun, mil, delik, dış diş, iç diş, görünüşte diş, metrik diş, yamuk diş, acme, kurşun vidası, Tr16x4, M10, 3B baskı, baskı, boşluk, geçme, sol el, kılavuzlu delik
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Diş}} yuvarlak yüzeylere diş koyar: bir milin dış yüzeyine (dış diş) ya da bir deliğin iç yüzeyine (iç diş). PartCraft hangisi olduğunu yüzeyden anlar.

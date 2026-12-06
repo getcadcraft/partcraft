@@ -2,7 +2,7 @@
 title: Die Analysebibliothek
 summary: Die Bibliothek lesbarer Analyseskripte im Skript-Arbeitsbereich: was in jeder Gruppe steckt, eine Funktion schreibgeschützt öffnen, ihr Kopf mit Methode, Referenzen und Prüfung, eine eigene Kopie anlegen und wie eine Kopie die Bibliotheksfunktion ersetzt.
 keywords: Bibliothek, craftlib, Analyse, Elektromagnet, statisch, modal, thermisch, Topologieoptimierung, top88, SIMP, Elektromagnetik, Elektrostatik, Magnetostatik, Strömung, Gitter-Boltzmann, LBM, Netz, Voxel, Tetraeder, Referenzen, Prüfung, Verifikation, Kopie, Überschattung
-from: bf993859
+from: 8de5939f
 ---
 
 Die Analysebibliothek ist eine Sammlung von Skripten, jedes eine Funktion, die Sie von oben nach unten lesen können: wie die Steifigkeitsmatrix aufgebaut wird, wo die Randbedingungen hinkommen, welcher Löser läuft und wie die Ergebnisse berechnet werden. Nichts darin ist als Blackbox verborgen; nur die schnellen inneren Schleifen (Elementmatrizen, dünnbesetzte Löser, Vernetzung) sind eingebaut.

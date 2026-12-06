@@ -2,7 +2,7 @@
 title: ກວດສອບກອບນີ້
 summary: ເອົາທໍ່ເຫຼັກຂອງ weldment (ແທ່ນ, ຂາຕັ້ງ, ກອບທໍ່ ແລະ ໜ້າຕັດ), ວາງອຸປະກອນໃສ່ຕີນຂອງມັນ ແລະ ຈຸດຮອງຮັບໃສ່ພື້ນ, ແລ້ວເບິ່ງວ່າແຕ່ລະທໍ່ ແລະ ແຕ່ລະການເຊື່ອມຖືກໃຊ້ເທົ່າໃດພາຍໃຕ້ AISC 360-16 ຫຼື EN 1993. ເປັນເຄື່ອງມືຊ່ວຍຈົນກວ່າວິສະວະກອນຈະທົບທວນ.
 keywords: frame, weldment, skid, pump skid, structural member, weld, welds, check, AISC 360, EN 1993, utilisation, utilization, support, equipment, load, hollow section, HSS, RHS, CHS, engineer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} ເອົາທໍ່ເຫຼັກຊື່ຂອງ weldment, ສ້າງກອບຈາກມັນ, ແກ້ໄຂພາຍໃຕ້ນ້ຳໜັກຂອງເຫຼັກ ແລະ ອຸປະກອນທີ່ທ່ານວາງໃສ່, ແລະ ທົດສອບທຸກທໍ່ ແລະ ທຸກການເຊື່ອມບ່ອນທີ່ທໍ່ມາພົບກັນ. ໜຶ່ງການແລ່ນ, ໜຶ່ງຕາຕະລາງ.

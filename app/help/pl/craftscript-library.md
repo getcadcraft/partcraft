@@ -2,7 +2,7 @@
 title: Biblioteka analiz
 summary: Biblioteka czytelnych skryptów analiz w obszarze roboczym Skrypt: co zawiera każda grupa, otwieranie funkcji tylko do odczytu, jej nagłówek z metodą, referencjami i sprawdzeniem, tworzenie własnej kopii oraz sposób, w jaki kopia przejmuje działanie funkcji z biblioteki.
 keywords: biblioteka, craftlib, analiza, elektromagnes, statyka, modalna, termiczna, optymalizacja topologii, top88, SIMP, elektromagnetyzm, elektrostatyka, magnetostatyka, przepływ, sieć Boltzmanna, LBM, siatka, woksel, czworościany, referencje, sprawdzenie, weryfikacja, kopia, cień
-from: bf993859
+from: 8de5939f
 ---
 
 Biblioteka analiz to zbiór skryptów, każdy z nich to funkcja, którą można przeczytać od góry do dołu: jak składana jest macierz sztywności, gdzie trafiają warunki brzegowe, który solver działa i jak liczone są wyniki. Nic w niej nie jest ukryte w czarnej skrzynce; wbudowane są tylko szybkie wewnętrzne pętle (macierze elementów, rzadkie solvery, siatkowanie).

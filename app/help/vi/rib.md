@@ -2,7 +2,7 @@
 title: Gân và tấm góc
 summary: Gia cố chi tiết bằng một gân vẽ như một đường: nó lấp đầy từ đường đó đến các thành, dày một độ dày đặt trên mặt phẳng phác thảo, về phía bạn chọn.
 keywords: gân, tấm góc, bản, gia cố, thanh chống, giá đỡ, tấm, góc, thành mỏng, tăng cường
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

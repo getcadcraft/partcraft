@@ -9,7 +9,7 @@
  *              by a few per cent; a custom density can be typed instead).
  *   readPartProps(raw) → { number?, description?, material? }   (untrusted: files, clipboard)
  *   bomRows(asm, builds) → [{ item, pid, qty, number, name, description, material, density, volume, massEach,
- *       massTotal, exact }]   one row per part in the order it first appears; volume is the part's built volume
+ *       massTotal, exact, inPatterns }]   one row per part in the order it first appears; volume is the part's built volume
  *       (exact with the exact kernel, of the tessellation with the mesh kernel); masses in grams, null without a material.
  *   bomCsv(rows) → CSV text (RFC 4180: CRLF, fields with , " CR LF or edge spaces quoted, quotes doubled; text cells
  *       starting with = + - @ tab or CR get a leading ' so a spreadsheet does not run them as formulas; UTF-8 BOM).
@@ -72,10 +72,11 @@ export function bomRows(asm, builds) {
       const st = builds?.get(inst.part)?.stats;
       const volume = st ? st.volume : null;
       const density = p.material ? p.material.density : null;
-      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || '', name: p.name, description: p.description || '', material: p.material ? p.material.name : '', density, volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact };
+      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || '', name: p.name, description: p.description || '', material: p.material ? p.material.name : '', density, volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, inPatterns: 0 };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
       byPid.set(inst.part, r); rows.push(r);
     }
     r.qty++;
+    if (inst.pat) r.inPatterns++;
   }
   for (const r of rows) r.massTotal = r.massEach === null ? null : r.massEach * r.qty;
   return rows;

@@ -2,7 +2,7 @@
 title: Eksporto një pjesë ose montim si USD
 summary: Shkruaj pjesën, ose montimin e plotë me çdo pjesë të shkruar një herë dhe çdo kopje të vendosur, si paketë USD.
 keywords: usd, usdz, openusd, eksporto, montim, paketë, renderim, skenë
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Zgjidh {{ui:Eksporto}} › {{ui:Paketë USD (.usdz)}}.

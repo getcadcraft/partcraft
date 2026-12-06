@@ -2,7 +2,7 @@
 title: El fitxer 3D interactiu
 summary: Exporta el manual com un únic fitxer HTML que s'obre sense connexió en qualsevol navegador, sense instal·lació, compte ni seguiment: el model, les vistes, la llista de peces (enllaçada en els dos sentits), l'animació i la lupa.
 keywords: il·lustra, interactiu, fitxer 3D, html, sense connexió, visor, compartir, client, taller
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Exporta}}, després {{ui:Com a}} {{ui:Fitxer 3D interactiu (HTML, s'obre sense connexió)}}, desa un únic fitxer `.html`. Envieu-lo per correu, copieu-lo en una memòria USB o en una carpeta compartida: s'obre en qualsevol navegador amb WebGL 2, en un ordinador, una tauleta o un telèfon.

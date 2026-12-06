@@ -152,7 +152,7 @@ export async function openFrameCheck(H) {
         worst: s.worst ? s.worst.id + ' (' + pc(s.worst.util) + ')' : '-' })),
       ...(result.warnings || []).map((w) => el('p', { className: 'pc-note', dataset: { frameWarning: w.code } }, codeWords(w.code, w))),
       ...tables.filter((tab) => show.has(tab.title)).map(tableEl),
-      btn(t('pcframe.save_csv'), () => { H.download(tablesCsv(tables, t('pcframe.not_reviewed')), (H.fileBase?.() || 'part') + ' frame check.csv', 'text/csv'); H.status(t('pcframe.saved_csv')); }, 'pc-btn', { dataset: { frameCsv: '' } }));
+      btn(t('pcframe.save_csv'), () => { H.download(tablesCsv(tables, t('pcframe.not_reviewed')), (H.fileBase?.() || 'part') + ' frame check.csv', 'text/csv'); H.status(t('pcframe.saved_csv')); }, 'pc-btn', { dataset: { frameCsv: '' } })); // i18n-ignore: file name suffix of the saved CSV
   }
 
   const body = el('div', { className: 'pcframe', dataset: { frameDialog: '' } },

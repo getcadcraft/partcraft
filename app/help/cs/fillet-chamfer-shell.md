@@ -2,7 +2,7 @@
 title: Zaoblení, sražení hrany a skořepina
 summary: Vyberte hrany a přidejte zaoblení s konstantním nebo proměnlivým poloměrem a rovnoměrné, dvouvzdálenostní nebo úhlové sražení hran, vytvořte dutý díl skořepinou výběrem ploch k otevření, změňte, které hrany nebo plochy prvek používá, a opravte obvyklé chyby.
 keywords: zaoblení, zaoblit, prolnutí, sražení hrany, zkosení, skořepina, dutý, tloušťka stěny, hrany, plochy, vybrat hrany, shift klik, otevřená plocha, přesné jádro, mesh jádro, zatím není hotové
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Pogled na presek
 summary: Presecite deo ili sklop ravni da biste videli unutra, sa popunjenim površinama preseka. Pomerajte ravan kliznikom, sečite na ravnoj strani koju kliknete, obrnite koja strana se odseca.
 keywords: presek, pogled na presek, sečenje, odsecanje, poprečni presek, isecanje, unutra, kriška, ravan, poklopci, šrafura, presek sklopa
-from: a7555f7c
+from: e290c528
 ---
 
 **Pogled na presek** seče model ravni da biste videli unutra: rupe, džepove, debljine zidova, kako se delovi u sklopu uklapaju. Radi u svakom radnom prostoru i u sklopu. Otvorite ga iz menija {{ui:Pogledi}} u grupi **Pogled**, izborom {{ui:Prikaz preseka}}, ili pritiskom na {{key:X}}. Kartica se otvara u donjem levom uglu prikaza.

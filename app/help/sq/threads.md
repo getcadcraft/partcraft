@@ -2,7 +2,7 @@
 title: Filetime në boshte dhe vrima, të vizatuara ose të modeluara
 summary: Vendosni një filetim metrik ISO ose trapezoidal në çdo sipërfaqe rrethore, bosht ose vrimë. Mbajeni kozmetik për vizatime, ose modeloni filetimin real helikoidal për printim 3D, me një hapësirë që pjesët e printuara të përshtaten.
 keywords: filetim, filetime, filetim i modeluar, helikoidal, helikë, vidë, bulon, dado, bosht, vrimë, filetim i jashtëm, filetim i brendshëm, filetim kozmetik, filetim metrik, trapezoidal, acme, vidë udhëheqëse, Tr16x4, M10, printim 3D, printo, hapësirë, përshtatje, dorë e majtë, vrimë e filetuar
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Filetim}} vendos filetime në sipërfaqet rrethore: jashtë një boshti (filetim i jashtëm) ose brenda një vrime (filetim i brendshëm). PartCraft e kupton cilin nga sipërfaqja.

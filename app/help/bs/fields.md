@@ -2,7 +2,7 @@
 title: Polja: oblici kao udaljenosti
 summary: Šta je polje (oblik sačuvan kao udaljenost od njegove površine), kako ga napraviti od primitiva, bulovih operacija, rešetki i minimalnih površina u skripti, kako postaje tijelo, i zašto ista skripta uvijek daje iste bajtove.
 keywords: polje, udaljenost sa predznakom, sdf, voksel, žiroid, tpms, rešetka, bulova operacija, odmak, ljuska, mješanje, dual contouring, deterministično, vodonepropusno, manifold, blok
-from: faab7480
+from: 61d8abb2
 ---
 
 **Polje** opisuje oblik preko udaljenosti od bilo koje tačke do njegove površine: negativno unutra, nula na površini, pozitivno van. Sfera poluprečnika 5 je "udaljenost do centra minus 5". Kombinovanje oblika je aritmetika nad udaljenostima: unija je manja od dvije, presjek veća, a oduzimanje jednog oblika od drugog je veća od prve i negativne druge. Povećanje oblika za 1 mm oduzima 1 od udaljenosti; šuplji zid je udaljenost presavijena.

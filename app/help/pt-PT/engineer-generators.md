@@ -2,7 +2,7 @@
 title: Peças a partir da física: geradores
 summary: O espaço de trabalho Engineer e a operação Corpo gerado: escolher um gerador, definir as suas entradas (caudal, pressão, temperaturas, material, impressora) e obter uma peça dimensionada a partir de fórmulas de manuais, com a sua folha de dados, as suas verificações de fabrico e ficheiros para ferramentas de análise. As mesmas entradas dão sempre a mesma peça.
 keywords: engineer, gerador, corpo gerado, física, regras, troca de calor, permutador, coletor, bocal, reticulado, giroide, folha de dados, entradas, determinístico, mesmas entradas mesma peça, verificações de fabrico, impressão 3D, leito de pó
-from: 5a387dc0
+from: e14794fa
 ---
 
 Um **gerador** é um script que dimensiona uma peça a partir dos seus requisitos e a constrói. Um gerador de permutador de calor recebe o calor a transferir, os dois caudais e as suas temperaturas, a pressão e o material; calcula o tamanho que o núcleo deve ter e a espessura da sua parede, constrói-o, e indica os valores que usou e de onde vem cada um. Altere uma entrada e a peça acompanha.

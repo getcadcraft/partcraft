@@ -2,7 +2,7 @@
 title: Animér en manual
 summary: Sæt nøgler på delene (placering, vist eller skjult, opacitet, farve) og kameraet til et tidspunkt, optag trinene i en eksploderet visning, afspil visningerne efter hinanden, og afspil dem her eller gem en video.
 keywords: illustrer, animation, nøgleramme, tidslinje, eksplosionsanimation, kamera, video, webm, mp4, afspil
-from: df4f91f9
+from: 9680c20c
 ---
 
 Åbn sektionen {{ui:Animation}}:

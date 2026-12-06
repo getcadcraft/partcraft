@@ -2,7 +2,7 @@
 title: Tumbuhkan bentuk daripada beban (Generatif)
 summary: Pilih muka yang dipegang dan dikenakan beban, kawasan yang hendak dikekalkan dan yang hendak dikosongkan, isipadu sasaran dan bahan, dan jana hasil: bentuk paling tegar yang ditemui bagi setiap isipadu, disemak semula sebagai pepejal, dibandingkan dalam jadual dan dimuat turun sebagai STL, STEP atau bahagian baharu.
 keywords: reka bentuk generatif, pengoptimuman topologi, SIMP, ringan, kekisi, bentuk organik, hasil, bandingkan, jisim, pecahan isipadu, pelihara, kekal dalam, halangan, kekal kosong, ruang reka bentuk, saiz minimum ahli, STL, pencetakan 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Ruang kerja Generatif mengeluarkan bahan yang tidak diperlukan oleh beban. Anda menyatakan di mana bahagian dipegang dan dikenakan beban, apa yang mesti kekal dan apa yang mesti kekal kosong; PartCraft mencari bentuk paling tegar bagi setiap isipadu sasaran (**pengoptimuman topologi**), menyemak semula setiap satu sebagai pepejal dengan bahan sebenar, dan menunjukkan hasil secara bersebelahan. Ia berfungsi pada muka bernama yang diberi oleh kernel jejaring kepada bahagian (lihat [Kernel jejaring](topic:solid-kernels)).

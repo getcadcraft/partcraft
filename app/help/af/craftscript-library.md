@@ -2,7 +2,7 @@
 title: Die analise-biblioteek
 summary: Die biblioteek van leesbare analiseskripte in die Skrip-werkruimte: wat in elke groep is, 'n funksie alleen-lees oopmaak, sy kopstuk met metode, verwysings en 'n kontrole, jou eie kopie maak, en hoe 'n kopie die biblioteekfunksie oorneem.
 keywords: biblioteek, craftlib, analise, elektromagneet, statiese, modale, termiese, topologie-optimering, top88, SIMP, elektromagnetisme, elektrostatika, magnetostatika, vloeistof, rooster Boltzmann, LBM, maas, voxel, tetraëders, verwysings, kontrole, verifikasie, kopie, skadu
-from: bf993859
+from: 8de5939f
 ---
 
 Die analise-biblioteek is 'n stel skripte, elk 'n funksie wat jy van bo tot onder kan lees: hoe die styfheidsmatriks saamgestel word, waar die randvoorwaardes ingaan, watter oplosser loop, hoe die resultate uitgewerk word. Niks daarin is in 'n swart boksie verborge nie; slegs die vinnige binneste lusse (elementmatrikse, yl oplossers, maasvorming) is ingebou.

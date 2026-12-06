@@ -2,7 +2,7 @@
 title: Revolver uma peça torneada
 summary: Esboce meio perfil ao lado de uma linha de eixo, revolva-o para uma peça redonda, escolha o eixo e o ângulo, e use um corte por revolução para ranhuras.
 keywords: revolução, saliência por revolução, corte por revolução, peça torneada, torno, veio, eixo, linha de eixo, ranhura, ângulo, corte de revolução
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolução}} faz girar um perfil em torno de um eixo, como uma peça feita num torno: veios, polias, flanges, manípulos. Corte por revolução (no menu {{ui:Mais}} do grupo Operações) faz girar um perfil para remover material, para ranhuras e recessos.

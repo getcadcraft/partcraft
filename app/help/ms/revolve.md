@@ -2,7 +2,7 @@
 title: Putar bahagian berpusing
 summary: Lakar separuh profil di sebelah garis pusat, putarkannya menjadi bahagian bulat, pilih paksi dan sudut, dan guna potongan putar untuk alur.
 keywords: putar, boss putar, potongan putar, bahagian berpusing, larik, aci, paksi, garis pusat, alur, sudut, potong putar
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Putar}} memusingkan profil mengelilingi paksi, seperti bahagian yang dibuat pada larik: aci, takal, flens, tombol. {{ui:Potongan putar}} (dalam menu {{ui:Lagi}} kumpulan Ciri) memusingkan profil untuk mengeluarkan bahan, bagi alur dan lekukan.

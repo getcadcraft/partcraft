@@ -1227,7 +1227,7 @@ function lazyLabels(ws) {
   for (const g of ws.groups) { lazy(g, 'label'); for (const it of g.items) { lazy(it, 'label'); lazy(it, 'title'); } }
   return ws;
 }
-const NEEDS_DOC = new Set(['illustrate-export', 'illustrate-save', 'illustrate-view-add', 'illustrate-view-update', 'illustrate-hide', 'illustrate-ghost', 'illustrate-isolate', 'illustrate-show-all']);
+const NEEDS_DOC = new Set(['illustrate-export', 'illustrate-save', 'illustrate-view-add', 'illustrate-view-update', 'illustrate-hide', 'illustrate-ghost', 'illustrate-isolate', 'illustrate-show-all', 'illustrate-rendered']);
 const NEEDS_SEL = new Set(['illustrate-hide', 'illustrate-ghost', 'illustrate-isolate']);
 
 export const WORKSPACE = lazyLabels(registerWorkspace({
@@ -1255,6 +1255,7 @@ export const WORKSPACE = lazyLabels(registerWorkspace({
     ] },
     { label: 'illustrate.group.out', items: [
       { cmd: 'illustrate-export', icon: 'box-arrow-up-right', label: 'illustrate.tb.export', title: 'illustrate.tb.export.title' },
+      { cmd: 'illustrate-rendered', icon: 'images', label: 'illustrate.tool.rendered', title: 'input.cmd.illustrate.rendered' },   // FX.750: the Annotate panel's Rendered picture, on the toolbar too (every layout lists toolbar buttons only)
     ] },
   ],
   enter(host) {
@@ -1282,6 +1283,7 @@ export const WORKSPACE = lazyLabels(registerWorkspace({
       case 'illustrate-isolate': { const ids = selIds(); if (ids.length) edit(host, t('illustrate.undo.isolate'), (m) => MN.isolate(m, m.scene, ids)); return true; }
       case 'illustrate-show-all': edit(host, t('illustrate.undo.show_all'), (m) => MN.showAll(m, m.scene)); return true;
       case 'illustrate-export': exportDialog(host); return true;
+      case 'illustrate-rendered': addRendered(host); return true;   // FX.750
     }
     if (!S.doc) return false;
     // shared commands that mean the manual while one is open

@@ -2,7 +2,7 @@
 title: Felületek görbehálózaton keresztül (Gordon-felület)
 summary: Sima felület készítése profil- és vezetőgörbék rácsán át, amelyek vázlatokban rajzolhatók vagy modellélekből vehetők. Zárás tömör testté, ha a profilok zártak. Mi pontos, mi illesztett, és az üzenetek, ha egy hálózat nem illeszkedik.
 keywords: érintő, g1, érintőfolytonosság, tükörsík, gordon-felület, görbehálózat, határfelület, hálófelület, hálózati felület, profilok, vezetők, vezetőgörbék, vezetősínek, burkolat, transfinite, coons, b-spline-felület, szabad felület
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

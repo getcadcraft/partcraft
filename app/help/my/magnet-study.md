@@ -2,7 +2,7 @@
 title: Sketch ၏ သံလိုက် လေ့လာချက်
 summary: sketch များ၏ ပိတ်ထားသော profile များကို ပြား သံလိုက်မော်ဒယ် (သံ၊ သံလိုက်၊ coil) အဖြစ် ပြောင်းပါ၊ field ကို ကြည့်ပါ၊ body တစ်ခုပေါ်ရှိ force နှင့် torque ကို ဖတ်ပါ။
 keywords: magnet, magnetic, magnetostatic, field, flux density, force, torque, coil, yoke, iron, B-H curve, permanent magnet, actuator, motor, solenoid, maxwell, သံလိုက်, field, flux density, force, torque, coil, yoke, သံ, B-H curve, အမြဲတမ်သံလိုက်, actuator, motor, solenoid
-from: 604efc3b
+from: efb96eac
 ---
 
 part တစ်ခုပေါ်ရှိ sketch များရှိသည့်အခါ Features toolbar ရှိ {{ui:More}} › {{ui:Magnet study of sketches…}} ကို သုံးပါ။ သင်အမှတ်ခြစ်ထားသော sketch များထဲရှိ ပိတ်ထားသော shape တစ်ခုစီသည် ပြား model ၏ region တစ်ခုဖြစ်ပြီး လေ့လာမှုက သံလိုက် field B နှင့် သင်ရွေးထားသော body ပေါ်ရှိ force နှင့် torque ကို တွက်ချက်သည်။

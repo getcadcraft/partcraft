@@ -2,7 +2,7 @@
 title: Roscas en ejes y barrenos, dibujadas o modeladas
 summary: Coloque una rosca métrica ISO o trapecial en cualquier cara redonda, un eje o un barreno. Manténgala cosmética para planos, o modele la rosca helicoidal real para impresión 3D, con una holgura para que las piezas impresas encajen.
 keywords: rosca, roscas, rosca modelada, helicoidal, hélice, tornillo, perno, tuerca, eje, barreno, rosca externa, rosca interna, rosca cosmética, rosca métrica, trapecial, acme, husillo, Tr16x4, M10, impresión 3D, imprimir, holgura, ajuste, mano izquierda, roscado con macho
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} pone una rosca en caras redondas: el exterior de un eje (una rosca externa) o el interior de un barreno (una rosca interna). PartCraft distingue cuál según la cara.

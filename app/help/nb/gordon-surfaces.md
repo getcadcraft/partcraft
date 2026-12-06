@@ -2,7 +2,7 @@
 title: Overflater gjennom et kurvenett (Gordon-overflate)
 summary: Lag én glatt overflate gjennom et rutenett av profil- og styrekurver tegnet i skisser eller hentet fra modellkanter, lukk den til et volumlegeme når profilene er lukkede, og hva som er eksakt, hva som er tilpasset, og meldingene når et nett ikke passer.
 keywords: tangent, g1, tangens, tangentkontinuitet, speilplan, gordon-overflate, kurvenett, grensoverflate, nettoverflate, profiler, styrer, styrekurver, loft med styrer, styreskinner, skall, transfinit, coons, b-spline-overflate, fri overflate
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

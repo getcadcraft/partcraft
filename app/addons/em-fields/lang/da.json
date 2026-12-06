@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Fronttid",
-  "fields.surge.r.half": "Tid til halv værdi"
+  "fields.surge.r.half": "Tid til halv værdi",
+  "fields.error.singular": "singulær matrix",
+  "fields.error.unconnected": "en knude er ikke forbundet til nogen kendt temperatur"
 }

@@ -2,7 +2,7 @@
 title: Voir l'intérieur avec une vue en coupe
 summary: Coupez la pièce ou un assemblage avec un plan pour voir l'intérieur, les faces de coupe étant remplies. Déplacez le plan avec un curseur, coupez sur une face plane que vous cliquez, inversez le côté retiré.
 keywords: coupe, vue en coupe, couper, découpe, coupe transversale, écrêtage, intérieur, tranche, plan, bouchons, hachures, coupe d'assemblage
-from: a7555f7c
+from: e290c528
 ---
 
 La **vue en coupe** coupe le modèle avec un plan pour voir à l'intérieur : trous, poches, épaisseurs de paroi, manière dont les pièces d'un assemblage s'emboîtent. Elle fonctionne dans tous les espaces de travail et dans un assemblage. Ouvrez-la depuis le menu {{ui:Vues}} du groupe **Affichage**, avec {{ui:Vue en coupe}}, ou appuyez sur {{key:X}}. Une carte s'ouvre en bas à gauche de la vue.

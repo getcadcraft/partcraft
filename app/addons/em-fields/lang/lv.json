@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Frontes laiks",
-  "fields.surge.r.half": "Laiks līdz pusvērtībai"
+  "fields.surge.r.half": "Laiks līdz pusvērtībai",
+  "fields.error.singular": "singulāra matrica",
+  "fields.error.unconnected": "Mezgls nav savienots ar nevienu zināmu temperatūru"
 }

@@ -2,7 +2,7 @@
 title: Buka STL, OBJ, atau 3MF sebagai badan solid
 summary: Ubah mesh dari pemindai, situs pencetakan 3D, atau program lain menjadi solid yang bisa Anda potong, tambahi, dan beri sketsa; apa yang diperbaiki PartCraft di jalan, dan apa yang tidak bisa.
 keywords: stl, obj, 3mf, mesh, mesh ke solid, konversi mesh, pindaian, watertight, perbaiki, lubang, celah, satuan, sumbu atas, badan impor, muka datar
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft membuka mesh STL, OBJ, dan 3MF sebagai **badan solid**. Badan itu berfungsi seperti solid lain: potong, tambahi, bor, polakan, pakai dalam assembly atau untuk permesinan, dan beri sketsa pada muka datarnya. Badan itu tidak memiliki riwayat sendiri: mesh hanyalah segitiga, sehingga ukurannya tidak bisa diubah, hanya bisa ditambahi atau dipotong.

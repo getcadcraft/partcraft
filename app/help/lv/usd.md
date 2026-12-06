@@ -2,7 +2,7 @@
 title: Eksportēt detaļu vai mezglu kā USD
 summary: Saglabāt detaļu vai visu mezglu, katru detaļu ierakstot vienu reizi un katru kopiju novietojot, kā USD pakotni.
 keywords: usd, usdz, openusd, eksportēt, mezgls, pakotne, renderēšana, aina
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Izvēlieties {{ui:Eksportēt}} › {{ui:USD pakotne (.usdz)}}.

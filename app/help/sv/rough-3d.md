@@ -2,7 +2,7 @@
 title: 3D-grovbearbetning och restbearbetning
 summary: Rensa råmaterialet runt hela modellen nivå för nivå med en plan-, hörnradie- eller kulfräs och lämna material till finbearbetningen. Låt sedan en mindre fräs skära bara där den första lämnade material. Vad banorna garanterar och vad de inte gör.
 keywords: 3D-grovning, grovning, grov, restbearbetning, restgrovning, kvarvarande råmaterial, material att lämna, nedsteg, nivåer, z-nivå, vattenlinje, ramp, stick, överskärning, mindre verktyg
-from: 29ddc266
+from: ded16d2a
 ---
 
 Två operationer i Tillverkning, under {{ui:More}} i dess verktygsfält, rensar råmaterial från **hela modellen** i 3D, med verktyget hållet lodrätt (eller längs operationens egen [verktygsriktning](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). De tar inga val.

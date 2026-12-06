@@ -2,7 +2,7 @@
 title: Kombiner, flytt og skaler legemer; banemønstre
 summary: Lag separate legemer, og slå dem sammen, kutt dem eller skjær dem etterpå; flytt, drei, rett inn eller kopier dem; skaler jevnt eller etter X, Y og Z; og kopier funksjoner eller legemer langs en kurve.
 keywords: legeme, legemer, flere legemer, nytt legeme, kombiner, boolsk, slå sammen, kutt, skjæring, trekk fra, forening, behold verktøy, flytt legeme, kopier legeme, roter legeme, rett inn, forskyv, skaler, ikke-uniform skalering, strekk, affin, banemønster, mønster langs kurve, matrise langs bane, kurvestyrt mønster
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

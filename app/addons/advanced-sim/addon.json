@@ -1,7 +1,7 @@
 {
   "id": "advanced-sim",
   "name": "Advanced simulation",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "apps": [
     "partcraft"
   ],

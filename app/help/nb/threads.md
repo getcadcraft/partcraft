@@ -2,7 +2,7 @@
 title: Gjenger på aksler og borhull, tegnet eller modellert
 summary: Sett en ISO metrisk eller trapesgjenge på en hvilken som helst rund flate, en aksel eller et borhull. Behold den som kosmetisk for tegninger, eller modeller den virkelige skruelinjegjengen for 3D-utskrift, med en klaring slik at utskrevne deler passer.
 keywords: gjenge, gjenger, modellert gjenge, skruelinje, helix, skrue, bolt, mutter, aksel, borhull, utvendig gjenge, innvendig gjenge, kosmetisk gjenge, metrisk gjenge, trapes, acme, ledeskrue, Tr16x4, M10, 3D-utskrift, utskrift, klaring, passform, venstregjenge, gjenget hull
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Gjenge}} setter gjenger på runde flater: utsiden av en aksel (en utvendig gjenge) eller innsiden av et borhull (en innvendig gjenge). PartCraft forteller hvilken fra flaten.

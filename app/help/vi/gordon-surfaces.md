@@ -2,7 +2,7 @@
 title: Mặt qua mạng đường cong (mặt Gordon)
 summary: Tạo một bề mặt mịn đi qua một lưới các biên dạng và đường dẫn, vẽ trong phác thảo hoặc lấy từ cạnh của mô hình, đóng thành khối đặc khi các biên dạng kín, và những gì chính xác, những gì được khớp, cùng các thông báo khi một mạng không khớp.
 keywords: tiếp tuyến, g1, liên tục tiếp tuyến, mặt phẳng đối xứng, mặt Gordon, mạng đường cong, mặt biên, mặt lưới, biên dạng, đường dẫn, ray dẫn hướng, chuyển tiếp có đường dẫn, lớp vỏ, transfinite, coons, mặt B-spline, mặt tự do
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

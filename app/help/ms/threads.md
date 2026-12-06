@@ -2,7 +2,7 @@
 title: Benang pada aci dan lubang dalam, dilukis atau dimodelkan
 summary: Letakkan benang metrik ISO atau trapezoid pada mana-mana muka bulat, aci atau lubang dalam. Kekalkan sebagai kosmetik untuk lukisan, atau modelkan benang heliks sebenar untuk percetakan 3D, dengan kelonggaran supaya bahagian yang dicetak muat.
 keywords: benang, benang dimodelkan, benang dimodelkan, heliks, helix, skru, bolt, nat, aci, lubang dalam, benang luar, benang dalam, benang kosmetik, benang metrik, trapezoid, acme, skru utama, Tr16x4, M10, percetakan 3D, cetak, kelonggaran, padanan, tangan kiri, ditap
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Benang}} meletakkan benang pada muka bulat: bahagian luar aci (benang luar) atau bahagian dalam lubang dalam (benang dalam). PartCraft mengenal pasti yang mana daripada muka tersebut.

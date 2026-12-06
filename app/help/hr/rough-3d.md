@@ -2,7 +2,7 @@
 title: 3D grubo obrađivanje i dorada ostataka
 summary: Očistite sirovac oko cijelog modela razinu po razinu ravnim, zaobljenim ili kuglastim glodalom, ostavljajući materijal za završnu obradu, zatim neka manji alat reže samo tamo gdje je prvi ostavio materijal. Što putanje jamče, a što ne.
 keywords: 3D grubo, grubo, dorada ostataka, preostali materijal, ostavljeni materijal, korak dubine, razine, z razina, waterline, rampa, uranjanje, zarez, manji alat
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dvije operacije u Proizvodnji, pod {{ui:Više}} na njezinoj alatnoj traci, čiste sirovac s **cijelog modela** u 3D, s alatom koji drži okomito (ili duž vlastitog [smjera alata](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operacije). Ne traže odabir.

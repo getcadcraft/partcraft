@@ -2,7 +2,7 @@
 title: Pustaka analisis
 summary: Pustaka skrip analisis yang mudah dibaca di ruang kerja Skrip: isi setiap grup, membuka fungsi secara baca-saja, header-nya dengan metode, referensi, dan pemeriksaan, membuat salinan milik Anda, serta bagaimana salinan menggantikan fungsi pustaka.
 keywords: pustaka, craftlib, analisis, elektromagnet, statis, modal, termal, optimasi topologi, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, fluida, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, referensi, pemeriksaan, verifikasi, salinan, bayangan
-from: bf993859
+from: 8de5939f
 ---
 
 Pustaka analisis adalah kumpulan skrip, masing-masing berupa fungsi yang dapat Anda baca dari atas ke bawah: bagaimana matriks kekakuan dirakit, di mana kondisi batas diletakkan, solver mana yang dijalankan, dan bagaimana hasilnya dihitung. Tidak ada yang disembunyikan di dalam kotak hitam; hanya loop dalam yang cepat (matriks elemen, solver jarang, meshing) yang dibangun sebagai bawaan.

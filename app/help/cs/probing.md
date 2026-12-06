@@ -2,7 +2,7 @@
 title: Snímání: najděte díl a nastavte posunutí obrobku
 summary: Dotkněte se horní plochy, boku, otvoru nebo čepu dotykovou sondou a nechte řídicí systém posunout posunutí obrobku tam, kde díl skutečně je, nebo jen měřte. Co umí každý řídicí systém a co nebylo ověřeno.
 keywords: snímání, sonda, dotyková sonda, dotyk, posunutí obrobku, g54, g31, g38.2, přeskočit, vztažný bod, najít střed, vrtání, čep, hrana, nulování, měření, kontrola, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Snímání}} ve Výrobě zapíše do programu cyklus snímání: sonda se dotkne dílu a řídicí systém posune posunutí obrobku (G54) o rozdíl mezi tím, kde byla plocha nalezena, a tím, kde ji model udává. Následné operace pak řežou tam, kde díl skutečně je.

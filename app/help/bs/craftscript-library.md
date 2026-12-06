@@ -2,7 +2,7 @@
 title: Biblioteka analiza
 summary: Biblioteka čitljivih skripti za analizu u radnom prostoru za skripte: šta je u svakoj grupi, otvaranje funkcije samo za čitanje, njeno zaglavlje s metodom, referencama i provjerom, pravljenje sopstvene kopije i kako kopija preuzima od funkcije iz biblioteke.
 keywords: biblioteka, craftlib, analiza, elektromagnet, statika, modalna, termička, optimizacija topologije, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, fluid, lattice Boltzmann, LBM, mreža, voksel, tetraedri, reference, provjera, verifikacija, kopija, zasjenjenje
-from: bf993859
+from: 8de5939f
 ---
 
 Biblioteka analiza je skup skripti, od kojih je svaka funkcija koju možeš čitati od vrha do dna: kako se sastavlja matrica krutosti, gdje idu rubni uslovi, koji rješavač se pokreće, kako se rezultati računaju. Ništa u njoj nije skriveno u crnu kutiju; ugrađeni su samo brzi unutrašnji dijelovi (matrice elemenata, rijetki rješavači, mreženje).

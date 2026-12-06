@@ -2,7 +2,7 @@
 title: Vokse en form fra laster (Generativ)
 summary: Velg flatene som holdes fast og belastes, områder som skal beholdes og holdes fri, målvolumer og materialer, og generer utfall: de stiveste formene som finnes for hvert volum, kontrollert på nytt som volumlegemer, sammenlignet i en tabell og lastet ned som STL, STEP eller en ny del.
 keywords: generativ design, topologioptimalisering, topologioptimering, SIMP, lettvekt, gitter, organisk form, utfall, sammenlign, masse, volumandel, bevar, behold, hindring, holdes fri, designrom, minste delstørrelse, STL, 3D-printing
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Arbeidsområdet Generativ fjerner materiale som lastene ikke trenger. Du sier hvor delen holdes fast og belastes, hva som må være igjen og hva som må holdes fritt; PartCraft finner den stiveste formen for hvert målvolum (**topologioptimalisering**), kontrollerer hver enkelt på nytt som volumlegeme med det virkelige materialet, og viser utfallene side om side. Den arbeider på de navngitte flatene som nettkjernen gir delen (se [Nettkjernen](topic:solid-kernels)).

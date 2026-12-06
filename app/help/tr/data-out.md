@@ -2,7 +2,7 @@
 title: Veri dışa aktarma: veri sayfası, alanlar ve örgüler
 summary: Üretilmiş bir gövdenin veri sayfasını JSON ya da PDF olarak, alanını bir VTK görüntüsü (.vti) ya da bir OpenVDB seviye kümesi (.vdb) olarak ve yüzeyini ParaView ile diğer analiz araçları için bir VTK örgüsü (.vtu) olarak, örgüyü de üreticinin verilerini taşıyan bir 3MF olarak kaydedin. Aynı parça her zaman aynı dosyaları yazar.
 keywords: dışa aktarma, veri sayfası, json, pdf, vti, vtu, vtk, paraview, 3mf, alan, işaretli uzaklık, FEA, CFD, üst veri, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Mühendislik}} çalışma alanında ya da Üretilmiş bir gövdenin özelliklerinde **Veri dışa aktarma** bölümünü açın:

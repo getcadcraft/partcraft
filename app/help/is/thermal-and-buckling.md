@@ -2,7 +2,7 @@
 title: Hiti, varmaálag og knik
 summary: Finndu hitastig í hluta út frá föstu hitastigi, varmaflæði, varmaafli, varmaburði og geislun (stöðugt eða yfir tíma), reiknaðu álagsgreiningu með hitabreytingu, og finndu álagið sem grannur hlutur gefur sig við í knik, með því hvað hver aðferð getur og getur ekki sagt þér.
 keywords: varmi, varmaflutningur, hiti, hitastig, leiðni, varmaburður, burðarstuðull, geislun, losunarstuðull, varmaflæði, varmaafl, varmamyndun, hitavaskur, óstöðugt, tími, kæling, hitun, Crank-Nicolson, implicit Euler, varmajöfnuður, varmaálag, varmaálag yfir tíma, óstöðugt varmaálag, slökkun, varmaáfall, álagssaga, versti tími, varmaþensla, þenslustuðull, knik, Euler-knik, álagsþáttur, mikilvægt álag, súla, grannur, eiginlausn
-from: 1a1b7545
+from: 52740004
 ---
 
 Þessar greiningar eru í Hermunarvinnusvæðinu við hlið stöðugs álags og eiginsveiflutíðna (sjá [Athugaðu álag og aflögun](topic:simulation)). Veldu þær í **Gerð**-reitnum í spjaldinu. Þær nota sama möskva úr smákubbum og sama efnalista; sérhvert efni á listanum hefur varmaleiðni, eðlisvarma og þenslustuðul (dæmigerð gildi úr handbókum, sýnd undir **Eiginleikar**).

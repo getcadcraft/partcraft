@@ -2,7 +2,7 @@
 title: Gagnvirka þrívíddarskráin
 summary: Fluttu handbókina út sem eina HTML-skrá sem opnast án nettengingar í hvaða vafra sem er, án uppsetningar, aðgangs eða rakningar: líkanið, sýnirnar, hlutalistinn (tengdur í báðar áttir), hreyfimyndin og stækkunargler.
 keywords: myndskreyting, gagnvirk, þrívíddarskrá, html, án nettengingar, skoðari, deila, viðskiptavinur, verkstæðisgólf
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Flytja út}}, síðan {{ui:Sem}} {{ui:Gagnvirk þrívíddarskrá (HTML, opnast án nettengingar)}}, vistar eina `.html`-skrá. Sendu hana í tölvupósti, settu hana á USB-lykil eða í sameiginlega möppu: hún opnast í hvaða vafra sem styður WebGL 2, á tölvu, spjaldtölvu eða síma.

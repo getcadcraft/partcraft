@@ -2,7 +2,7 @@
 title: Kierteet akseleihin ja reikiin, piirrettyinä tai mallinnettuina
 summary: Lisää ISO-metrinen tai puolisuunnikaskierre mihin tahansa pyöreään pintaan, akseliin tai reikään. Pidä se kosmeettisena piirustuksia varten tai mallinna todellinen kierukkamainen kierre 3D-tulostusta varten, väli mukana, jotta tulostetut osat sopivat yhteen.
 keywords: kierre, kierteet, mallinnettu kierre, kierukka, kierukkamainen, ruuvi, pultti, mutteri, akseli, reikä, ulkokierre, sisäkierre, kosmeettinen kierre, metrinen kierre, puolisuunnikas, johtoruuvi, Tr16x4, M10, 3D-tulostus, tulostus, väli, sovite, vasenkätinen, kierretty reikä
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Kierre}} lisää kierteen pyöreisiin pintoihin: akselin ulkopuolelle (ulkokierre) tai reiän sisäpuolelle (sisäkierre). PartCraft päättelee pinnasta, kumpi on kyseessä.

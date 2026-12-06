@@ -2,7 +2,7 @@
 title: Chaleur, contrainte thermique et flambage
 summary: Trouvez les températures d'une pièce à partir de températures imposées, de flux de chaleur, de puissance thermique, de convection et de rayonnement (en régime permanent ou dans le temps), chargez une étude de contrainte avec une hausse de température, et trouvez la charge à laquelle une pièce élancée flambe, avec ce que chaque méthode peut et ne peut pas dire.
 keywords: thermique, transfert de chaleur, chaleur, température, conduction, convection, coefficient de film, rayonnement, émissivité, flux de chaleur, puissance thermique, génération de chaleur, puits de chaleur, transitoire, temps, refroidissement, chauffage, Crank-Nicolson, Euler implicite, bilan thermique, contrainte thermique, contrainte thermique dans le temps, contrainte transitoire, trempe, choc thermique, historique des contraintes, pire instant, dilatation thermique, coefficient de dilatation, flambage, flambage d'Euler, facteur de charge, charge critique, colonne, élancé, valeur propre
-from: 1a1b7545
+from: 52740004
 ---
 
 Ces études se trouvent dans l'espace Simulation, à côté de la contrainte statique et des fréquences propres (voir [Vérifier la contrainte et la flèche](topic:simulation)). Choisissez-les dans la liste **Type** du panneau. Elles utilisent le même maillage de petits cubes et la même liste de matériaux ; chaque matériau de la bibliothèque a une conductivité thermique, une chaleur massique et un coefficient de dilatation (valeurs typiques de manuel, affichées sous **Propriétés**).

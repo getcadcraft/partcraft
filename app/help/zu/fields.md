@@ -2,7 +2,7 @@
 title: Insimu: izimo njengamabanga
 summary: Yini insimu (umumo ogcinwe njengebanga kusuka endaweni yawo), indlela yokuwakha kusuka ezakhiweni ezisisekelo, ama-boolean, ama-lattice nobuso obuncane kuskripthi, ukuthi ashintshwa kanjani abe yisidumbu, nokuthi kungani iskripthi esifanayo sihlala sinika amabhithi afanayo.
 keywords: insimu, ibanga elisayiniwe, sdf, voxel, gyroid, tpms, lattice, boolean, offset, shell, blend, dual contouring, okunqunyiwe, ukuvalwa ngokuphelele, manifold, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 I-**insimu** ichaza isimo ngobude besuka kunoma yiliphi iphoyinti liye endaweni yaso: linegethivu ngaphakathi, lingu-zero endaweni, linhle ngaphandle. Isiyingi sobubanzi be-5 "ibanga kusuka emaphakathini ngaphandle kwe-5". Ukuhlanganisa izimo kuyizibalo zamabanga: inhlangano iwukuncane kwamabili, ukuhlangana kuwukukhulu, ukukhipha esinye kwesinye kuwukukhulu kokuqala kuwukukhipha kwesesibili. Ukukhulisa isimo ngo-1 mm kukhipha u-1 ebangeni; udonga oluyisikhwama liwubanga, eligoqwe phansi.

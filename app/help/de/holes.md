@@ -2,7 +2,7 @@
 title: Löcher und Senkungen an Skizzenpunkten bohren
 summary: Punkte in einer Skizze auf einer Fläche setzen, einfache Bohrungen, Senkungen, Kegelsenkungen oder Gewindebohrungen (ISO metrisch) an jedem Punkt erzeugen, Durchmesser und Tiefe festlegen und Bohrungen korrigieren, die in die falsche Richtung gehen.
 keywords: Bohrung, Bohrassistent, Bohrer, modelliertes Gewinde, 3D-Druck, Senkung, cbore, Kegelsenkung, csink, Gewindebohrung, Gewinde, Kernlochbohrer, metrisches Gewinde, M6, durchgehend, Sackloch, Schraubenloch, Punkte, Lochmittelpunkte
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} bohrt eine Bohrung an jedem losen Punkt einer Skizze. Ein loser Punkt ist einer, der mit dem Punktwerkzeug erstellt wurde, nicht das Ende einer Linie oder der Mittelpunkt eines Kreises.

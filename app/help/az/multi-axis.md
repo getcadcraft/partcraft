@@ -2,7 +2,7 @@
 title: 4 və 5 oxlu emal
 summary: PartCraft-a dəzgahın hansı fırlanan oxlara malik olduğunu deyin, istənilən adi əməliyyat üçün alət əyin, kəsərkən meyil edən kürəvi freza ilə səthi emal edin və ya 4-cü ox üzərində detalı alətin altında fırladın. G-koda nə yazılır və nə sübut olunmayıb.
 keywords: 5 ox, beş ox, 4 ox, dördüncü ox, çoxoxlu, multiaxis, 3+2, indekslənmiş, mövqeli, meyl, meyilli alət, fırlanan, trunnion, masa, başlıq, a oxu, b oxu, c oxu, tcp, rtcp, alət mərkəz nöqtəsi, g43.4, tərs vaxt, g93, kinematika, pivot, swarf, aparıcı bucaq
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 İstehsal aləti bucaq altında tuta bilər və kəsərkən fırlanan oxları hərəkət etdirə bilər. Bunu üç şey edir, ən sadədən başlayaraq.

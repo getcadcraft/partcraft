@@ -2,7 +2,7 @@
 title: Arredondar, chanfrar e esvaziar com Arredondamento, Chanfro e Casca
 summary: Selecione arestas e adicione arredondamentos de raio constante ou variável e chanfros de distância igual, de duas distâncias ou de distância e ângulo; esvazie uma peça com Casca selecionando as faces a abrir, altere quais arestas ou faces um recurso usa e corrija as falhas comuns.
 keywords: arredondamento, arredondar, mesclagem, chanfro, chanfrar, casca, esvaziar, espessura da parede, arestas, faces, selecionar arestas, shift clique, face aberta, kernel exato, kernel de malha, não implementado
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

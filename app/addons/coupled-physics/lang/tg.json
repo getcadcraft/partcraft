@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Коэффитсиенти сифат",
   "physics.mems.a.um": "Фосила (µm)",
   "physics.mems.a.q": "Коэффитсиенти сифат",
-  "physics.stray.p.layout": "Буриши манзара: манбаъ кабуд, детектор сурх"
+  "physics.stray.p.layout": "Буриши манзара: манбаъ кабуд, детектор сурх",
+  "physics.error.notpd": "мусбати муайян нест",
+  "physics.error.forward": "semi2d: бари мустақим модел карда намешавад",
+  "physics.drive.u.pole_pairs": "ҷуфти қутбҳо",
+  "physics.drive.u.pct_first": "% аз аввалин",
+  "physics.stray.u.source_port": "° порти манбаъ",
+  "physics.stray.u.detector_port": "° порти детектор"
 }

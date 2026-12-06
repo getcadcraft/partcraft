@@ -2,7 +2,7 @@
 title: Dhuumooyinka shaft-ka iyo godka, la sawiray ama la moodelay
 summary: Dhig dhuumo metric ISO ama trapezoidal wejig wareeg kasta, shaft ama bore. Ka dhig cosmetic sawirrada, ama moodel dhuumada helical ee runta ah daabacaadda 3D, oo leh cidhiidhi si qaybaha la daabacay ay ugu habboon yihiin.
 keywords: dhuumo, dhuumooyin, dhuumo moodel, helical, helix, qalab-qaboojin, boolt, qallooc, shaft, bore, dhuumo dibadda, dhuumo gudaha, dhuumo cosmetic, dhuumo metric, trapezoidal, acme, lead screw, Tr16x4, M10, daabacaad 3D, daabac, cidhiidhi, ku habboon, gacanta bidix, godka dhuumaysan
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} wuxuu dhigaa dhuumo wejiyada wareega: dibadda shaft-ka (dhuumo dibadda) ama gudaha bore-ka (dhuumo gudaha). PartCraft wuxuu ka ogaadaa wejiga.

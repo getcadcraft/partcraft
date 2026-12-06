@@ -2,7 +2,7 @@
 title: Overflader gennem et kurvenet (Gordon-overflade)
 summary: Lav én glat overflade gennem et gitter af profil- og styrekurver tegnet i skitser eller hentet fra modelkanter, luk den til et legeme, når profilerne er lukkede, og se hvad der er eksakt, hvad der er tilpasset, og meddelelserne når et net ikke passer.
 keywords: tangent, g1, tangens, tangentkontinuitet, spejlplan, Gordon-overflade, kurvenet, randoverflade, netoverflade, netværksoverflade, profiler, styrer, styrekurver, loft med styrer, styreskinner, skin, transfinit, coons, B-spline-overflade, fri overflade
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

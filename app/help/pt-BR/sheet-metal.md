@@ -2,7 +2,7 @@
 title: Chapa metálica: abas, dobras, bainhas e a planificação
 summary: Comece uma peça de chapa metálica a partir de um esboço ou de um sólido fino, defina a espessura, o raio de dobra, o fator K ou a tabela de dobras uma vez, adicione abas, bainhas, degraus e dobras esboçadas, feche cantos e planifique-a como DXF para corte.
 keywords: planificação, desdobrar, desenvolvimento, comprimento desenvolvido, tolerância de dobra, dedução de dobra, tabela de dobras, linha de dobra, dxf para laser, corte a laser, chapa metálica, aba base, aba de aresta, flange, aba em meia-esquadria, aba de contorno, bainha, bainha em gota, bainha enrolada, degrau, dobra esboçada, fechamento de canto, converter em chapa metálica, aba curva, furo com aba, dobra, raio de dobra, fator k, fator K, espessura, calibre, alívio, alívio de dobra, canal, suporte, gabinete, caixa, chapa dobrada
-from: 0cf2c04f
+from: 0455ba8d
 ---
 
 Peças de chapa metálica começam com uma **Aba base** (ou com um sólido fino que você converte: veja abaixo). Ela define a chapa para a peça inteira: sua **espessura**, o **raio interno de dobra**, o **fator K** e, se você tiver uma, sua **tabela de dobras**. Tudo o que for dobrado depois usa esses valores, então a peça continua sendo uma chapa que pode ser planificada.

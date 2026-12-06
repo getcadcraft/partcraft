@@ -2,7 +2,7 @@
 title: Lavorazione a 4 e 5 assi
 summary: Indicare a PartCraft quali assi rotativi ha la macchina, inclinare l'utensile per qualsiasi operazione ordinaria, finire una superficie con una fresa a sfera che si inclina mentre taglia, oppure girare il pezzo sotto l'utensile su un quarto asse. Cosa viene scritto nel G-code, e cosa non è stato provato.
 keywords: 5 assi, cinque assi, 4 assi, quarto asse, più assi, multiasse, 3+2, indicizzato, posizionale, inclinazione, utensile inclinato, rotativo, trunnion, tavola, testa, asse a, asse b, asse c, tcp, rtcp, punto centrale utensile, g43.4, tempo inverso, g93, cinematica, perno, swarf, angolo di attacco
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Produzione può tenere l'utensile ad angolo, e può muovere gli assi rotativi durante il taglio. Tre cose lo fanno, dalla più semplice alla più complessa.

@@ -2,7 +2,7 @@
 title: Filettature su alberi e fori, disegnate o modellate
 summary: Applica una filettatura metrica ISO o trapezoidale a una faccia circolare, un albero o un foro. Tienila convenzionale per i disegni, oppure modella la vera filettatura elicoidale per la stampa 3D, con un gioco che fa combaciare le parti stampate.
 keywords: filettatura, filettature, filettatura modellata, elicoidale, elica, vite, bullone, dado, albero, foro, filettatura esterna, filettatura interna, filettatura convenzionale, filettatura metrica, trapezoidale, acme, vite madre, Tr16x4, M10, stampa 3D, stampa, gioco, accoppiamento, filettatura a sinistra, maschiato
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Filettatura}} crea una filettatura sulle facce circolari: l'esterno di un albero (filettatura esterna) o l'interno di un foro (filettatura interna). PartCraft riconosce quale dalla faccia.

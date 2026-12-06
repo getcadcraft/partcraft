@@ -2,7 +2,7 @@
 title: Palpado: encontrar la pieza y establecer el desfase de trabajo
 summary: Toque una cara superior, un lado, un agujero o un resalto con un palpador y deje que el control mueva el desfase de trabajo a donde la pieza está realmente, o solo mida. Qué puede hacer cada control, y qué no se ha probado.
 keywords: palpado, palpador, palpador de contacto, preajuste, desfase de trabajo, G54, G31, G38.2, salto, referencia, buscar centro, taladro, resalto, borde, poner en cero, medir, inspección, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Palpado}} en Fabricación escribe un ciclo de palpado en el programa: el palpador toca la pieza, y el control mueve el desfase de trabajo (G54) por la diferencia entre donde se encontró la superficie y donde el modelo dice que está. Las operaciones posteriores cortan entonces donde la pieza realmente está.

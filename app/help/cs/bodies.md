@@ -2,7 +2,7 @@
 title: Sloučení, přesun a změna měřítka těles; vzory po dráze
 summary: Vytvořte samostatná tělesa a poté je spojte, odečtěte nebo protněte, přesuňte, otočte, zarovnejte nebo zkopírujte, změňte měřítko rovnoměrně nebo podle X, Y a Z, a kopírujte prvky nebo tělesa podél křivky.
 keywords: těleso, tělesa, více těles, nové těleso, sloučit, booleovská operace, spojit, odečíst, průnik, sjednocení, ponechat nástroje, přesun tělesa, kopie tělesa, otočení tělesa, zarovnat, posun, měřítko, nerovnoměrné měřítko, natažení, afinní, vzor po dráze, vzor podél křivky, vzor podél dráhy, vzor řízený křivkou
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

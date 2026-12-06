@@ -1,5 +1,7 @@
 {
   "@locale": "gn",
+  "@name": "Avañeʼẽ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Magnetismo",
   "tab": "Magnetismo",
   "intro": "Un estudio magnético plano (2-D) de un dispositivo largo: un corte transversal de hierro, imanes permanentes y bobinas en una caja de aire. Resolvelo para leer la densidad de flujo, las líneas de flujo y la fuerza sobre un cuerpo, mostrá el resultado en la pieza y guardalo. Es una ayuda de análisis, no una aprobación de diseño.",

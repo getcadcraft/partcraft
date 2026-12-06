@@ -7,7 +7,7 @@ keywords: fillet, round, blend, chamfer, bevel, shell, hollow, wall thickness, e
 ---
 
 :::note
-**In this version** PartCraft builds fillets and chamfers with the mesh kernel, on **straight edges between two flat faces** only: box edges and the straight edges of extrudes and cuts, outside or inside corners (an inside corner gets material added). Round edges such as hole rims, and a radius that changes along the edge, are not built yet. Where two rounded edges meet at a corner the rounds are mitred (they meet in a sharp crease), not blended. **Shell** works too, built by the mesh kernel: it opens flat faces only, shells with different wall thicknesses are not built yet, and it is slow on parts with many round faces. See [What is not built yet](topic:not-built-yet).
+**In this version** PartCraft builds fillets and chamfers with the mesh kernel, on **straight edges between two flat faces** only: box edges and the straight edges of extrudes and cuts, outside or inside corners (an inside corner gets material added). Round edges such as hole rims, and a radius that changes along the edge, are not built yet. Where two rounded edges meet at a corner the rounds are mitered (they meet in a sharp crease), not blended. **Shell** works too, built by the mesh kernel: it opens flat faces only, shells with different wall thicknesses are not built yet, and it is slow on parts with many round faces. See [What is not built yet](topic:not-built-yet).
 :::
 
 {{ui:Fillet}} rounds edges, {{ui:Chamfer}} bevels them and {{ui:Shell}} hollows the part. All three work on the solid's edges and faces and are built by the mesh kernel. Their rounds are faceted like every round face (**Curves** sets how finely); the round faces are cylinders you can pick and measure (see [The mesh kernel](topic:solid-kernels)).
@@ -80,9 +80,9 @@ Patterns and mirrors cannot copy a fillet, chamfer or shell: "Fillet1 changes th
 | "That face has no name the history can follow; pick another." | Pick a face made by a feature (most faces are) |
 | "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch." (also Chamfer) | A picked edge is round, such as a hole rim, or lies on a curved face. Remove it with {{ui:Pick edges}}, and round or bevel that corner in the sketch instead |
 | "A fillet whose radius changes along the edge: not built yet (it needs an exact kernel). Give it one radius." | Untick **Variable radius** |
-| "Fillet by the mesh kernel: where rounded edges meet they are mitred, not blended." (⚠ in the history) | A warning, not an error: the part is built. Picked edges meet at a corner, and the rounds meet there in a sharp crease. Fillet fewer edges, or accept the crease |
+| "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." (⚠ in the history) | A warning, not an error: the part is built. Picked edges meet at a corner, and the rounds meet there in a sharp crease. Fillet fewer edges, or accept the crease |
 | "Shell: in this version it opens flat faces only (the mesh kernel builds it)." | An open face is curved. {{ui:Pick faces}} and remove it; open only flat faces |
 
 ## Limits
 
-In this version fillets and chamfers work only on straight edges between two flat faces, with one radius, and rounds that meet at a corner are mitred. Shells open flat faces only. With an exact kernel, a variable fillet changes linearly along each edge (one law per feature; no radius set at points along it). Face fillets, full-round fillets and shells with different wall thicknesses are not built yet.
+In this version fillets and chamfers work only on straight edges between two flat faces, with one radius, and rounds that meet at a corner are mitered. Shells open flat faces only. With an exact kernel, a variable fillet changes linearly along each edge (one law per feature; no radius set at points along it). Face fillets, full-round fillets and shells with different wall thicknesses are not built yet.

@@ -2,7 +2,7 @@
 title: STL, OBJ yoki 3MF ni qattiq jism sifatida ochish
 summary: Skanerdan, 3D bosib chiqarish saytidan yoki boshqa dasturdan kelgan meshni kesishingiz, qo‘shishingiz va eskizlashingiz mumkin bo‘lgan qattiq jismga aylantiring; PartCraft yo‘lda nimalarni tuzatadi va nimalarni tuzata olmaydi.
 keywords: stl, obj, 3mf, mesh, meshdan qattiq jismga, meshni aylantirish, skaner, yopiq, tuzatish, teshiklar, bo‘shliqlar, birliklar, yuqori o‘q, import qilingan jism, yassi yuzlar
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft STL, OBJ va 3MF meshlarini **qattiq jismlar** sifatida ochadi. Jism har qanday qattiq jism kabi ishlaydi: uni kesing, unga qo‘shing, teshik oching, naqshlang, yig‘mada yoki ishlov berish uchun ishlating va uning tekis yuzlarida eskiz chizing. O‘z tarixi yo‘q: mesh faqat uchburchaklardan iborat, shuning uchun uning o‘lchamlarini o‘zgartirib bo‘lmaydi, faqat unga qo‘shish yoki undan kesish mumkin.

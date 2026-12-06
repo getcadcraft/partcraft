@@ -27,10 +27,11 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 
 | Setting | Choices | Extrude starts at | Cut starts at |
 |---|---|---|---|
-| Operation | Boss (add material), Cut (remove material), Intersect (keep the overlap), New body (not built yet in this version) | Boss | Cut |
+| Operation | Boss (add material), Cut (remove material), Intersect (keep the overlap), New body (needs the Exact Solids add-on) | Boss | Cut |
 | End | Blind (a depth), Mid-plane (both ways), Through all | Blind | Through all |
 | Depth (mm) | Above 0, up to 1,000,000 | 10 | 10 |
 | Reverse direction | Off / on | Off | Off |
+| Start | From the sketch plane, Offset from the sketch plane (Start offset in mm, positive the way the feature runs), From a face or plane (flat, parallel to the sketch); depth and every end are measured from it | From the sketch plane | From the sketch plane |
 
 - Profile: every closed loop of solid lines, circles and arcs in the sketch. Loops inside loops are holes.
 - Through all works only for cuts. It reaches right through the part on the chosen side.
@@ -42,7 +43,8 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 |---|---|---|
 | Operation | Boss, Cut | Boss ({{ui:Revolve}}), Cut ({{ui:More}} › {{ui:Revolved cut}}) |
 | Angle (°) | Above 0, up to 360 | 360 |
-| Axis | First centerline, any line or centerline of the sketch, or an axis feature lying in the sketch's plane | First centerline |
+| Axis | First centerline, any line or centerline of the sketch, or an axis feature lying in the sketch's plane (with a start offset, in the start plane) | First centerline |
+| Start | From the sketch plane, or Offset from it (Start offset in mm, positive along the sketch's normal; the profile and its axis move together) | From the sketch plane |
 
 - The profile must stay on one side of the axis. It may touch it.
 - A revolve's axis can be used by Circular patterns and by assembly joints.
@@ -92,7 +94,7 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 
 ## Fillet and Chamfer
 
-In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners), with one radius. A round edge says "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch."; where rounded edges meet at a corner they are mitred, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitred, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
+In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners), with one radius. A round edge says "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch."; where rounded edges meet at a corner they are mitered, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -126,9 +128,45 @@ Made by opening a STEP, STL, OBJ or 3MF file: a solid body of triangles with no 
 
 Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or shell.
 
+## Helix and Coil
+
+{{ui:Helix}} is a reference curve (axis, start point, radius, pitch, turns or height, start angle, hand, taper); {{ui:Coil}} sweeps a round wire or a sketched outline round a helix: a spring, a rib, or with **Cut** a helical groove. Both are built by the mesh kernel; a part with a coil stays on it when Exact Solids is on. See [Helix and Coil](topic:helix-and-coil).
+
+## Ready shapes
+
+{{ui:Box}}, {{ui:Cylinder}}, {{ui:Cone}}, {{ui:Sphere}} and {{ui:Torus}} (Features, More) make a solid from typed sizes, placed on a plane or a flat face without a sketch, with Add, Cut or Intersect. Round shapes follow the Curves setting. See [Ready shapes](topic:ready-shapes).
+
+## Dome
+
+{{ui:Dome}} (Features, More) raises a dome on each picked flat face from a typed height, or sinks a dish with a negative height; Round or Flat-topped. See [Dome](topic:dome).
+
+{{ui:Box and lid}} and {{ui:Lid from opening}} (Features, More) make a box with a lid that fits from typed sizes, or a lid from the picked rim of an open part, as a second piece beside it, in plug, cap, both-walls and flat styles with a tight, normal or loose fit. See [Box and lid](topic:box-and-lid).
+
+{{ui:Cutter from outline}} (Features, More) makes a printable cutter from the closed outlines of a sketch: a thin wall with a sharp edge on a flat rim, with bridges that hold inner shapes such as the eyes of a face. See [Cutter from outline](topic:cutter-from-outline).
+
+{{ui:Standoff}}, {{ui:Snap clip}} and {{ui:Hinge}} (Features, More, Printed hardware) make a standoff, a cantilever snap clip with its strain worked out, and a two-leaf hinge (separate pin or printed in place) from typed sizes, as features you can edit later. See [Printed hardware](topic:printed-hardware).
+
+{{ui:Cell grid}} (Pattern, and the Features toolbar group) fills a sketch outline or a flat face with round, square, hexagonal or slot cells and cuts them through the part in one step, for vents, grilles and lightening. See [Cell grid](topic:cell-grid).
+
+## Defeature
+
+Removes picked faces, or every hole, boss, pocket, fillet and chamfer under a size, and closes the gap so the solid stays closed. It works on a STEP solid you opened and on your own parts, and is built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Defeature](topic:defeature).
+
+## Corner relief
+
+Cuts a round hole (dogbone or T-bone) into each inside corner of a pocket or cut-out, through its depth, so a square part fits. It is a feature in the history and follows the pocket when you change it; for the toolpath alone use **Corner reliefs** on a Manufacture operation. Built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Corner relief](topic:corner-relief).
+
+## Emboss
+
+{{ui:Emboss}} (Features, More) raises or sinks a sketch's closed shapes and text out of or into a face: projected on a flat face, wrapped round a cylinder or a cone with lengths kept along the surface. Built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Emboss and engrave](topic:emboss).
+
+## Gears and knurl
+
+{{ui:Spur gear}}, {{ui:Helical gear}}, {{ui:Herringbone gear}}, {{ui:Ring gear}} and {{ui:Rack}} (Features, More) make a toothed solid from a module, a tooth count and a pressure angle, with involute teeth, backlash, a bore and a face width. {{ui:Knurl}} cuts straight or diamond grooves round a picked shaft. Built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Gears and knurl](topic:gear-and-knurl).
+
 ## Features from add-ons
 
-Some add-ons bring feature types of their own. You make one with the add-on's own button. It sits in the history like any other feature: it is rebuilt with the part, its settings are on the right, and it can be suppressed, rolled back, moved, renamed, patterned and deleted, with Undo for each change. A feature that reads a sketch has a **Sketch** box and follows that sketch and the face it sits on. The mesh kernel builds these features, so curved faces are made of flat facets. With the Exact Solids add-on on, a part that holds one is built by the mesh kernel, and the status line says so.
+Some add-ons bring feature types of their own. You make one with the add-on's own button. It sits in the history like any other feature: it is rebuilt with the part, its settings are on the right, and it can be suppressed, rolled back, moved, renamed, patterned and deleted, with Undo for each change. A feature that reads a sketch has a **Sketch** box and follows that sketch and the face it sits on. A feature may also take **faces, edges or corners** of the part as inputs: its box lists what is picked, **Pick in the view** lets you click them in the 3D view (click the button again when you are done) and **Clear** empties it. What you pick is remembered by name, not by position, so the feature follows an edit above it: make the plate deeper and a rod on its edge or a pad on its face moves with it. A name that no longer exists, for example when the feature that made the face is suppressed, shows as **not found any more** and the feature says so; bring that feature back and it finds its edge again, with nothing to pick. A feature can only use what an earlier feature made. A part that holds such an input is saved as a newer file version, and PartCraft 0.12 says it is too new instead of dropping the picks. The mesh kernel builds these features, so curved faces are made of flat facets. With the Exact Solids add-on on, a part that holds one is built by the mesh kernel, and the status line says so.
 
 The part keeps the feature's settings and the shape it last built. When the add-on is not added or is switched off, the part still opens, builds and saves, and the feature is marked **add-on missing** in the history. Its settings are shown but cannot be changed. You can still suppress, move, rename or delete it. If its sketch changes while the add-on is away, the stored shape stays as it was and the feature says it may be out of date. Add the add-on again and the feature is built from your sketch and settings. A feature made by a newer version of an add-on is marked **newer add-on** and is treated the same way. A part with such a feature does not open in an older PartCraft, which says the file is newer.
 
@@ -179,4 +217,4 @@ Finer curves give smoother exports and views, and slower rebuilds. The setting i
 
 ## Not built yet
 
-Variable-radius fillets, fillets and chamfers on round edges, shells opening curved faces, draft on curved faces, sweep, loft, rib, STEP solids with exact curved faces, new bodies, tapers, "up to" a face or vertex, and references on the solid's faces and edges need an exact kernel, which this version does not have. Also not built: tapped and countersunk holes. See [What is not built yet](topic:not-built-yet).
+Variable-radius fillets, fillets and chamfers on round edges, shells opening curved faces, draft on curved faces, sweep, loft, rib, STEP solids with exact curved faces, tapers, and references on the solid's faces and edges need an exact kernel, which this version does not have. Also not built: tapped and countersunk holes. See [What is not built yet](topic:not-built-yet).

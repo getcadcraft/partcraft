@@ -2,7 +2,7 @@
 title: Zaoblenie, skosenie a vyhĺbenie pomocou Zaoblenia, Skosenia a Škrupiny
 summary: Vyberte hrany a pridajte zaoblenia s konštantným alebo premenlivým polomerom a rovnaké, dvojvzdialenostné alebo vzdialenostno-uhlové skosenia, vyhĺbte súčiastku príkazom Škrupina výberom plôch na otvorenie, zmeňte, ktoré hrany alebo plochy prvok používa, a opravte obvyklé zlyhania.
 keywords: zaoblenie, prelínanie, skosenie, zrazenie, škrupina, vyhĺbenie, hrúbka steny, hrany, plochy, výber hrán, shift klik, otvorená plocha, presné jadro, sieťové jadro, nie je hotové
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Kuchunguza: tafuta sehemu na weka kukabiliana kwa kazi
 summary: Gusa uso wa juu, upande, tundu au kiinuko kwa kichunguzi na uache kidhibiti kihamishe kukabiliana kwa kazi hadi mahali sehemu ilipo kweli, au pima tu. Kila kidhibiti kinaweza nini, na kisichothibitishwa.
 keywords: kichunguzi, kuchunguza, kichunguzi cha kugusa, kugusa kuweka sifuri, kukabiliana kwa kazi, g54, g31, g38.2, ruka, datum, tafuta katikati, tundu, kiinuko, ukingo, weka sifuri, pima, ukaguzi, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Kichunguzi}} kwenye Utengenezaji kinaandika mzunguko wa kuchunguza kwenye programu: kichunguzi kinagusa sehemu, na kidhibiti kinahamisha kukabiliana kwa kazi (G54) kwa tofauti kati ya mahali uso ulipopatikana na mahali modeli inasema ulipo. Operesheni za baadaye kisha zinakata mahali sehemu ilipo kweli.

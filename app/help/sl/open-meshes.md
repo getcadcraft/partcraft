@@ -2,7 +2,7 @@
 title: Odprite STL, OBJ ali 3MF kot telo
 summary: Spremenite mrežo iz skenerja, spletnega mesta za 3D tiskanje ali drugega programa v telo, ki ga lahko režete, dodajate in na katerem skicirate; kaj PartCraft popravi med tem in česa ne more.
 keywords: stl, obj, 3mf, mreža, mreža v telo, pretvori mrežo, skeniranje, vodotesno, popravilo, luknje, vrzeli, enote, smer navzgor, uvoženo telo, ravne ploskve
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft odpira mreže STL, OBJ in 3MF kot **telesa**. Telo deluje kot vsako drugo telo: režete ga, dodajate mu, vrtate, vzorčite, uporabite ga v sestavu ali za obdelavo in skicirate na njegovih ravnih ploskvah. Nima lastne zgodovine: mreža so samo trikotniki, zato njenih velikosti ni mogoče spremeniti, mogoče jo je samo dodati ali odrezati.

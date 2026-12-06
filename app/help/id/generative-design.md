@@ -2,7 +2,7 @@
 title: Tumbuhkan bentuk dari beban (Generatif)
 summary: Pilih muka yang ditahan dan dibebani, area yang harus dipertahankan dan dijaga kosong, volume target dan material, lalu hasilkan hasil: bentuk paling kaku untuk setiap volume, diperiksa ulang sebagai solid, dibandingkan dalam tabel, dan diunduh sebagai STL, STEP, atau part baru.
 keywords: desain generatif, optimasi topologi, SIMP, ringan, kisi, bentuk organik, hasil, bandingkan, massa, fraksi volume, pertahankan, penghalang, ruang desain, ukuran anggota minimum, STL, pencetakan 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Ruang kerja **Generatif** menghapus material yang tidak dibutuhkan oleh beban. Anda menentukan tempat part ditahan dan dibebani, apa yang harus tetap ada dan apa yang harus tetap kosong; PartCraft mencari bentuk paling kaku untuk setiap volume target (**optimasi topologi**), memeriksa setiap bentuk lagi sebagai solid dengan material sebenarnya, dan menampilkan hasil berdampingan. Ini bekerja pada muka bernama yang diberikan kernel mesh pada part (lihat [Kernel mesh](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: Nervuras e chapas de gousset
 summary: Reforce uma peça com uma nervura desenhada como uma linha: preenche desde a linha até às paredes, numa espessura definida através do plano do esboço, do lado que escolher.
 keywords: nervura, chapa de gousset, alma, reforço, escora, suporte, suporte de canto, parede fina, reforçar
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

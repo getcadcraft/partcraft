@@ -2,7 +2,7 @@
 title: Palpare: găsirea piesei și setarea decalajului de lucru
 summary: Atingeți o față de sus, o latură, o gaură sau o proeminență cu un palpator și lăsați comanda să mute decalajul de lucru acolo unde este piesa cu adevărat, sau doar măsurați. Ce poate face fiecare comandă și ce nu a fost verificat.
 keywords: palpator, palpare, palpator de atingere, atingere, decalaj de lucru, g54, g31, g38.2, sărire, reper, găsire centru, alezaj, proeminență, margine, setare zero, măsurare, inspecție, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Palpare}} în Fabricație scrie un ciclu de palpare în program: palpatorul atinge piesa, iar comanda mută decalajul de lucru (G54) cu diferența dintre locul unde a fost găsită suprafața și locul unde o spune modelul că este. Operațiile ulterioare taie apoi unde se află piesa cu adevărat.

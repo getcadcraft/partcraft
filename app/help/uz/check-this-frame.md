@@ -2,7 +2,7 @@
 title: Bu ramani tekshirish
 summary: Payvandlangan konstruksiyaning poʻlat elementlarini (salazka, stend, quvur va profillardan yigʻilgan rama) oling, uskunani oyoqlariga va tayanchlarni polga qoʻying hamda AISC 360-16 yoki EN 1993 boʻyicha har bir element va har bir payvand chokining qanchasi ishlatilayotganini koʻring. Muhandis koʻrib chiqquncha yordamchi vosita.
 keywords: rama, payvandlangan konstruksiya, salazka, nasos salazkasi, konstruktiv element, payvand, payvandlar, tekshirish, AISC 360, EN 1993, ishlatilish darajasi, tayanch, uskuna, yuklama, berk profil, HSS, RHS, CHS, muhandis
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Bu ramani tekshirish}} payvandlangan konstruksiyaning toʻgʻri poʻlat elementlarini oladi, ulardan rama quradi, poʻlat va unga qoʻyilgan uskunaning ogʻirligi ostida uni hisoblaydi hamda elementlar tutashgan joydagi har bir elementni va har bir payvand chokini sinaydi. Bir yurish, bitta jadval.

@@ -2,7 +2,7 @@
 title: ການກຶງບນເຄື່ອງກຶງ
 summary: ໜ້າ, ຫຍາບ, ຕົບແຕ່ງ, ເຮັດຮ່ອງ, ຕັດອອກ, ເຮັດເກຣວ ແລະ ເຈາະຊິ້ນສ່ວນທີ່ກຶງ, ຈາກຮູບຮ່າງທີ່ຊິ້ນສ່ວນສ້າງເມື່ອມັນໝຸນ. ເຄື່ອງມືກຶງ, feeds ຕໍ່ຮອບ, post ເຄື່ອງກຶງ, ແລະ ສິ່ງທີ່ຍັງບໍ່ໄດ້ພິສູດ.
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacture ມີເຈັດການດຳເນີນງານສຳລັບເຄື່ອງກຶງ. ພວກມັນເຮັດວຽກກັບຊິ້ນສ່ວນໃດກໍໄດ້: ສິ່ງທີ່ຖືກຕັດແມ່ນ **ຮູບຮ່າງທີ່ຊິ້ນສ່ວນສ້າງເມື່ອມັນໝຸນ** ອ້ອມຈຸດສູນກາງຂອງວັດຖຸດິບ, ດັ່ງນັ້ນຊິ້ນສ່ວນທີ່ບໍ່ກົມຈະຖືກກຶງລົງເປັນຮູບກົມທີ່ຖືມັນໄວ້.

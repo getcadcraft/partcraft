@@ -19,7 +19,7 @@ export function installRibUI(host) {
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
 
   function create() {
-    if (!host.useExact) { host.status(t('sheet.ui.needs_exact')); return null; }
+    if (!(host.bodiesOk ?? host.useExact)) { host.status(host.exactSolidsListed ? t('ui.bodies.needs_exact', { label: t('model.feature.rib') }) : t('sheet.ui.needs_exact')); return null; }
     const part = host.part, sel = host.sel;
     const lines = (f) => f.type === 'sketch' && f.sketch.entities.some((e) => e.type === 'line' && !e.construction);
     if (sel?.kind === 'feature') { const f = P.featureById(part, sel.id); if (f && lines(f)) return { sketch: f.id }; }

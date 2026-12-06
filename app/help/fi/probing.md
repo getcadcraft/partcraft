@@ -2,7 +2,7 @@
 title: Mittaus: osan paikantaminen ja työsiirtymän asettaminen
 summary: Kosketa yläpintaa, sivua, reikää tai korotusta anturilla ja anna ohjaimen siirtää työsiirtymää sinne, missä osa todella on, tai pelkästään mittaa. Mitä kukin ohjain pystyy tekemään ja mitä ei ole todistettu.
 keywords: mittaus, anturi, kosketusanturi, kosketusmittaus, työsiirtymä, G54, G31, G38.2, ohitus, vertailupiste, keskipisteen etsintä, reikä, korotus, reuna, nollapiste, mittaa, tarkastus, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} Manufacturessa kirjoittaa mittaussyklin ohjelmaan: anturi koskettaa osaa, ja ohjain siirtää työsiirtymää (G54) erolla, joka on löydetyn pinnan ja mallin mukaisen sijainnin välillä. Myöhemmät toimenpiteet leikkaavat siellä, missä osa todella on.

@@ -2,7 +2,7 @@
 title: Jismlarni birlashtirish, koʻchirish va masshtablash; yoʻl boʻyicha massivlar
 summary: Alohida jismlar yarating, soʻng ularni birlashtiring, kesing yoki kesishtiring, koʻchiring, aylantiring, tekislang yoki nusxa oling, ularni teng yoki X, Y va Z boʻyicha masshtablang, xususiyatlar yoki jismlarni egri chiziq boʻylab nusxalang.
 keywords: jism, jismlar, koʻp jismli, yangi jism, birlashtirish, boolean, qoʻshish, kesish, kesishtirish, ayirish, union, asboblarni saqlash, jismni koʻchirish, jism nusxasi, jismni aylantirish, tekislash, koʻchirish, masshtablash, notekis masshtab, choʻzish, affin, yoʻl massivi, egri chiziq boʻylab massiv, egri chiziq boshqaradigan massiv
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

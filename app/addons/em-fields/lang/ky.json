@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Фронттук убакыт",
-  "fields.surge.r.half": "Жарым маанига чейинки убакыт"
+  "fields.surge.r.half": "Жарым маанига чейинки убакыт",
+  "fields.error.singular": "сингулярдуу матрица",
+  "fields.error.unconnected": "түйүн эч кандай белгилүү температурага туташкан эмес"
 }

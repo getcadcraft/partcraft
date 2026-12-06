@@ -2,7 +2,7 @@
 title: Campos magnéticos en 2-D (tutorial)
 summary: Calcule el campo magnético de un electroimán o de un imán permanente con la biblioteca de análisis: ejecute los ejemplos, lea la densidad de flujo, el campo en el entrehierro, la inductancia y la atracción, cambie el diseño y construya su propio modelo de bobinas, imanes y hierro.
 keywords: magnético, magnetostática, campo magnético, densidad de flujo, tesla, electroimán, solenoide, bobina, amperio-vuelta, núcleo de hierro, entrehierro, permeabilidad, inductancia, fuerza magnética, reluctancia, circuito magnético, potencial vectorial, electromagnetismo, elementos finitos, fem, motor, actuador, transformador, magnetostatic2d, imán permanente, neodimio, ndfeb, ferrita, remanencia, punto de trabajo, retroceso, fuga, imán de sujeción
-from: 215f6601
+from: f71cbb28
 ---
 
 La biblioteca de análisis de PartCraft puede calcular el campo magnético de bobinas y hierro en 2-D: una sección transversal de algo largo y de igual sección a lo largo, como un electroimán, un núcleo de transformador, una barra colectora o la sección de un motor. Este tutorial ejecuta el ejemplo de electroimán de la biblioteca, lee lo que dice, lo cambia, muestra cómo modelar su propia forma y luego agrega un imán permanente.

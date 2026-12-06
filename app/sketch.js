@@ -4,7 +4,7 @@
  *
  *   { seq, entities: [...], constraints: [...] }
  *   point  { id, type:'point', x, y, construction? }
- *   line   { id, type:'line', p1, p2, construction? }          p1/p2 = point ids
+ *   line   { id, type:'line', p1, p2, construction?, endless? }   p1/p2 = point ids; endless (0.13 ORS4.22, construction only): drawn edge to edge
  *   circle { id, type:'circle', c, r, construction? }          c = point id, r = radius (a solver variable)
  *   arc    { id, type:'arc', c, s, e, construction? }          counter-clockwise from s to e about c
  *   spline { id, type:'spline', kind:'fit'|'control', pts:[ids], closed?, a0?, a1?, knots?, construction? }
@@ -18,6 +18,7 @@
  *   constraint { id, type, refs:[ids], value?, sign?, kind?, off?:[dx,dy] (dimension label, from the middle of what it measures),
  *          driven? (a reference dimension: no equation; `value` is what it measures now, refreshed by every solve; ORS4.20),
  *          u? (a point on a spline or conic: where along the curve, a solver variable; ORS4.20) }
+ *   texts? [text records] (sketch-text.js; 0.13 MW.7): the words, font, size, place; their letters' outlines are closed profiles
  *   patterns? [linked pattern records] (sketch-link.js; ORS4.20): their copies are entities with no variables of their own
  *
  * The sketch origin is the virtual point 'O' at (0, 0): always fixed, never stored.
@@ -32,6 +33,7 @@
 import * as SP from './sketch-spline.js';
 import * as CV from './sketch-curves.js';   // ORS4.20
 import * as LK from './sketch-link.js';     // ORS4.20 (linked patterns)
+import * as TX from './sketch-text.js';     // 0.13 MW.7 (text as outlines)
 import { t as tr } from './i18n.js';
 
 export const ORIGIN = 'O';
@@ -69,7 +71,7 @@ export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'p
 export const DIMENSIONS = ['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'angle', 'major', 'minor'];
 /** The entity keys that hold one point id each (ORS4.20; a spline's are in `pts`). */
 export const POINT_KEYS = ['p1', 'p2', 'c', 'm', 's', 'e', 'p0', 'a', 'p1'].filter((k, i, all) => all.indexOf(k) === i);
-const PREFIXES = { point: 'p', line: 'l', circle: 'c', arc: 'a', spline: 's', ellipse: 'e', conic: 'q' };
+const PREFIXES = { point: 'p', line: 'l', circle: 'c', arc: 'a', spline: 's', ellipse: 'e', conic: 'q', text: 't' };
 export const newId = (sk, type) => PREFIXES[type] + (sk.seq++);
 
 export function newSketch() { return { seq: 1, entities: [], constraints: [] }; }
@@ -552,6 +554,7 @@ export function removeEntities(sk, ids) {
   sk.constraints = sk.constraints.filter((c) => !c.refs.some((r) => gone.has(r)));
   dropOrphanLinks(sk);
   LK.prunePatterns(sk);   // ORS4.20
+  TX.removeTexts(sk, ids);   // MW.7
   return { entities: gone.size, constraints: before - sk.constraints.length };
 }
 
@@ -625,6 +628,7 @@ export function extent(sk) {
     if (e.type === 'circle') { const c = pointXY(sk, e.c); m = Math.max(m, Math.abs(c[0]) + e.r, Math.abs(c[1]) + e.r); }
     if (e.type === 'ellipse') { const el = ellipseOf(sk, e), R = Math.max(el.a, el.b); m = Math.max(m, Math.abs(el.c[0]) + R, Math.abs(el.c[1]) + R); }
   }
+  for (const r of sk.texts || []) { const b = TX.textBox(r); if (b) m = Math.max(m, Math.abs(b.x0), Math.abs(b.x1), Math.abs(b.y0), Math.abs(b.y1)); }   // MW.7
   return m;
 }
 
@@ -638,6 +642,7 @@ export function bounds(sk) {
     else if (e.type === 'arc') for (const p of tessArc(sk, e, 32)) inc(p[0], p[1]);
     else if (isBSCurve(e)) { try { for (const p of tessCurve(sk, e, 32)) inc(p[0], p[1]); } catch { /* points on top of each other */ } }
   }
+  for (const r of sk.texts || []) { const b = TX.textBox(r); if (b) { inc(b.x0, b.y0); inc(b.x1, b.y1); } }   // MW.7
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
 }
 
@@ -976,6 +981,8 @@ export function profile(sk, segFull = 64) {
       else segs.push({ id: e.id, pts });
     }
   }
+  // MW.7: the letters of every text are closed loops of their own (holes in a, e, o … are loops inside loops)
+  for (const tl of TX.allTextLoops(sk)) { loops.push(tl.loop); curves.push({ id: tl.id, loop: loops.length - 1 }); }
   // join ends by position
   const nodes = [];
   const nodeOf = (p) => {
@@ -1068,6 +1075,10 @@ function readSpline(e, isPt, take) {
     if (why) throw new Error(why);
     out.knots = e.knots.slice();
   }
+  // 0.13 ORS4.24: a formula curve's x(t), y(t) (sketch-from.js), kept only when whole; the curve itself is its points
+  const f = e.formula;
+  if (e.kind === 'fit' && f && typeof f === 'object' && typeof f.x === 'string' && typeof f.y === 'string' && f.x.length <= 1000 && f.y.length <= 1000 && num(f.t0) && num(f.t1)
+    && Number.isInteger(f.n) && f.n >= 2 && f.n <= 400 && Array.isArray(f.at) && f.at.length === 2 && f.at.every(num)) out.formula = { x: f.x, y: f.y, t0: f.t0, t1: f.t1, n: f.n, at: [f.at[0], f.at[1]] };
   return out;
 }
 
@@ -1090,7 +1101,7 @@ export function readSketch(raw) {
   const isPt = (id) => id === ORIGIN || sk.entities.some((e) => e.id === id && e.type === 'point');
   for (const e of raw.entities.slice(0, 5000)) {
     const cons = e.construction === true ? { construction: true } : {};
-    if (e.type === 'line') { if (!isPt(e.p1) || !isPt(e.p2) || e.p1 === ORIGIN || e.p2 === ORIGIN) throw new Error(tr('model.sketch.file.bad_line')); sk.entities.push({ id: take(e.id), type: 'line', p1: e.p1, p2: e.p2, ...cons }); }
+    if (e.type === 'line') { if (!isPt(e.p1) || !isPt(e.p2) || e.p1 === ORIGIN || e.p2 === ORIGIN) throw new Error(tr('model.sketch.file.bad_line')); sk.entities.push({ id: take(e.id), type: 'line', p1: e.p1, p2: e.p2, ...cons, ...(e.endless === true && cons.construction ? { endless: true } : {}) }); }   // 0.13 ORS4.22: endless construction lines
     else if (e.type === 'circle') { if (!isPt(e.c) || e.c === ORIGIN || !num(e.r) || e.r <= 0) throw new Error(tr('model.sketch.file.bad_circle')); sk.entities.push({ id: take(e.id), type: 'circle', c: e.c, r: e.r, ...cons }); }
     else if (e.type === 'arc') { if (![e.c, e.s, e.e].every((p) => isPt(p) && p !== ORIGIN)) throw new Error(tr('model.sketch.file.bad_arc')); sk.entities.push({ id: take(e.id), type: 'arc', c: e.c, s: e.s, e: e.e, ...cons }); }
     else if (e.type === 'spline') sk.entities.push({ ...readSpline(e, isPt, take), ...cons });
@@ -1122,6 +1133,7 @@ export function readSketch(raw) {
     if (c.type === 'symmetric' && k.refs[0] === k.refs[1]) throw new Error(tr('model.sketch.file.symmetric_wrong'));
     sk.constraints.push(k);
   }
+  TX.readTexts(sk, raw.texts, take);   // 0.13 MW.7
   for (const k of sk.constraints) if (k.type === 'offsetlink' && !sk.constraints.some((m) => m.id === k.of && m.type === 'offset')) throw new Error(tr('model.sketch.file.offset_lost'));
   for (const id of ids) { const m = /^[a-z](\d+)$/.exec(id); if (m) sk.seq = Math.max(sk.seq, +m[1] + 1); }
   for (const e of raw.entities.slice(0, 5000)) {   // ORS4.20: which model edge a projected curve follows

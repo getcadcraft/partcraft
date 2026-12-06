@@ -2,7 +2,7 @@
 title: Xuất chi tiết hoặc lắp ráp sang USD
 summary: Ghi chi tiết, hoặc toàn bộ lắp ráp với mỗi chi tiết một lần và mọi bản sao đều được đặt đúng vị trí, thành một gói USD.
 keywords: usd, usdz, openusd, xuất, lắp ráp, gói, kết xuất, cảnh
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Chọn {{ui:Xuất}} › {{ui:Gói USD (.usdz)}}.

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "फ़्रंट समय",
-  "fields.surge.r.half": "आधे मान तक का समय"
+  "fields.surge.r.half": "आधे मान तक का समय",
+  "fields.error.singular": "विलक्षण मैट्रिक्स",
+  "fields.error.unconnected": "कोई नोड किसी ज्ञात तापमान से जुड़ा नहीं है"
 }

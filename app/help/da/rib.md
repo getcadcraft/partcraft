@@ -2,7 +2,7 @@
 title: Ribber og vinkelbøjler
 summary: Stiv et emne af med en ribbe tegnet som én linje: den fylder fra linjen ud til væggene, en fast tykkelse på tværs af skitsens plan, på den side du vælger.
 keywords: ribbe, vinkelbøjle, bånd, stiver, afstivning, beslag, hjørnestøtte, tynd væg, forstærk
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

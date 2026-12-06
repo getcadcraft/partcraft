@@ -3,7 +3,7 @@ title: 4- and 5-axis machining
 summary: Tell PartCraft which rotary axes the machine has, tilt the tool for any ordinary operation, finish a surface with a ball end mill that leans as it cuts, or turn the part under the tool on a 4th axis. What is written to the G-code, and what has not been proven.
 section: tasks
 order: 148
-keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, tilted tool, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
+keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, tilted tool, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle, tool center point
 ---
 
 Manufacture can hold the tool at an angle, and it can move the rotary axes while cutting. Three things do it, from the simplest up.
@@ -25,7 +25,7 @@ On the **Setup** tab, {{ui:Rotary axes}} says what the machine has:
 Then:
 
 - **Carried by**: {{ui:The table (the part turns)}} or {{ui:The head (the tool turns)}}. A table turns the opposite way to bring the same face under the tool, so the sign of every angle follows from this.
-- **The control keeps the tool tip on the path (TCP)**: on, X Y Z in the program are the tool tip in the part's own coordinates and the control does the rest (the built-in Fanuc-style and LinuxCNC posts write `G43.4` for the tool length). Off, on a table machine, PartCraft writes X Y Z as the turned table carries the part, about the **rotary centre** you give (in work coordinates; 0, 0, 0 when the work origin is on the centre). A head machine needs TCP on: without it the program would need the machine's pivot length, which PartCraft does not know.
+- **The control keeps the tool tip on the path (TCP)**: on, X Y Z in the program are the tool tip in the part's own coordinates and the control does the rest (the built-in Fanuc-style and LinuxCNC posts write `G43.4` for the tool length). Off, on a table machine, PartCraft writes X Y Z as the turned table carries the part, about the **rotary center** you give (in work coordinates; 0, 0, 0 when the work origin is on the center). A head machine needs TCP on: without it the program would need the machine's pivot length, which PartCraft does not know.
 - **Tilt limit**: how far the tilting axis goes.
 
 Machines differ in which way they count as positive. If an axis turns the wrong way on yours, change the sign in a copy of the post ([Post processors you can edit](topic:post-processors)).
@@ -46,10 +46,10 @@ The stock simulation runs a tilted direction **on its own**: it shows what that 
 
 {{ui:More}} in the Manufacture toolbar lists this operation and the next at the top of the **Operations** tab.
 
-{{ui:5-axis}} is the [parallel finishing pass](topic:finish-3d) with a **ball end mill that leans as it goes**. A ball cuts with a sphere, and the sphere is the same whichever way the tool leans about its centre, so the ball follows exactly the path the 3-axis pass would give and only the direction of the tool changes:
+{{ui:5-axis}} is the [parallel finishing pass](topic:finish-3d) with a **ball end mill that leans as it goes**. A ball cuts with a sphere, and the sphere is the same whichever way the tool leans about its center, so the ball follows exactly the path the 3-axis pass would give and only the direction of the tool changes:
 
 - **Towards the surface**: 1 = square to the surface, 0 = upright, anything between.
-- **Lean forward**: degrees along the direction of the cut, so that the still centre of the ball is not what does the cutting.
+- **Lean forward**: degrees along the direction of the cut, so that the still center of the ball is not what does the cutting.
 - **Most tilt**: the tool never leans further than this from the setup's axis.
 
 Where the shank would touch the model the lean is cut back until it clears, and the operation says at how many points. Each pass is entered and left by a straight lift.
@@ -59,7 +59,7 @@ Where the shank would touch the model the lean is cut back until it clears, and 
 {{ui:Rotary}} is for a part held along **work X** on a rotary axis. The part turns and a ball end mill, always pointing at the axis, follows its surface:
 
 - **Passes**: {{ui:Along the axis}} (lines along X, one stepover of turn apart) or {{ui:Round the part}} (rings, one stepover of X apart).
-- **Axis at Y / Z**: where the axis is. Empty means the middle of the stock. On a table machine without TCP this must be the rotary centre in Setup; the operation warns when it is not.
+- **Axis at Y / Z**: where the axis is. Empty means the middle of the stock. On a table machine without TCP this must be the rotary center in Setup; the operation warns when it is not.
 - **From / To X** and **From / To angle**: the part of the length and of the turn to cut.
 
 The height of the ball above the axis at every point is the exact drop of a sphere on the part's mesh, from that side.

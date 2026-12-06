@@ -48,7 +48,11 @@ import * as Arcs from './arcs/arcs.js';
 import * as SA from './sketch-arcs.js';
 import * as LK from './sketch-link.js';                                    // ORS4.20
 import * as DC from './sketch-draw-curves.js';                             // ORS4.20
+import * as SHP from './sketch-draw-shapes.js';                            // 0.13 ORS4.22
+import { trimAlong, strokeCrossings } from './sketch-edit.js';             // 0.13 ORS4.23: trim by dragging
 import * as CV from './sketch-curves.js';                                  // ORS4.20
+import * as TX from './sketch-text.js';                                    // 0.13 MW.7
+import * as TF from './text-font.js';                                      // 0.13 MW.7
 import { analyze } from './solver.js';
 import { t } from './i18n.js';
 import { mid2 as mid } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
@@ -67,6 +71,7 @@ const TOOL_HINTS = {
   offset: (ed) => (ed.toolSel.length > 1 ? t('ui.sketch.hint.offset_selected') : t('ui.sketch.hint.offset')),
   mirror: (ed) => (ed.toolSel.length ? t('ui.sketch.hint.mirror_axis') : t('ui.sketch.hint.mirror')),
   project: () => t('ui.sketch.hint.project_follow'),
+  text: () => t('ui.sketch.hint.text'),
   polygon: () => t('ui.sketch.hint.polygon'),
   slot: () => t('ui.sketch.hint.slot'),
   lpattern: (ed) => (ed.toolSel.length ? t('ui.sketch.hint.lpattern') : t('ui.sketch.hint.lpattern_select')),
@@ -122,7 +127,7 @@ export class SketchEditor {
   setTool(tool) {
     if (tool !== 'paste') this.pasteClip = null;
     // mirror / patterns work on what was selected when they were chosen; offset keeps it as the chain's limit
-    this.toolSel = ['mirror', 'lpattern', 'cpattern', 'ppattern', 'offset'].includes(tool) ? [...this.sel].filter((id) => id !== S.ORIGIN && S.byId(this.sk, id)) : [];
+    this.toolSel = ['mirror', 'lpattern', 'cpattern', 'ppattern', 'offset'].includes(tool) || SHP.SEL_TOOLS.has(tool) ? [...this.sel].filter((id) => id !== S.ORIGIN && S.byId(this.sk, id)) : [];
     this.tool = tool;
     this.step = null;
     this.hideInput();
@@ -132,7 +137,7 @@ export class SketchEditor {
     if (tool === 'arc') this.armArc();
     this.host.toolChanged?.(tool);
     this.host.changed();
-    const hint = DC.NEW_TOOLS.has(tool) ? DC.newToolHint : TOOL_HINTS[tool];
+    const hint = DC.NEW_TOOLS.has(tool) ? DC.newToolHint : SHP.TOOLS.has(tool) ? SHP.hint : TOOL_HINTS[tool];   // 0.13 ORS4.22
     if (hint) this.host.status(hint(this));
     else if (tool === 'arc' && this.arcM !== 'CSE') this.arcStatus();
     this.draw();
@@ -220,7 +225,17 @@ export class SketchEditor {
   R(sn) { return this.autoRelations && sn.ref ? sn.ref : sn.xy; }
 
   // ---------------------------------------------------------------- hit testing (screen px)
+  /** What the selection filter lets the sketch pick: a function of 'points' | 'edges' | 'sketch' (everything while the filter is off or only says faces/bodies). */
+  sketchAllows() {
+    const F = this.tool === 'select' && this.selFilter?.isOn() ? this.selFilter : null;   // the other tools (dimension, trim, fillet …) pick what they need
+    if (!F || !(F.has('points') || F.has('edges') || F.has('sketch'))) return () => true;
+    return (k) => F.has('sketch') || F.has(k);
+  }
   hitAt(x, y, { points = true, curves = true, labels = true } = {}) {
+    // 0.13 MW.10: the selection filter in a sketch: Points = only the points, Edges = only the lines, arcs, circles and curves, Sketch items = all of
+    // them (and the dimension labels). Faces and Bodies say nothing about a sketch, so a filter of only those leaves the sketch as it was.
+    const allow = this.sketchAllows();
+    points = points && allow('points'); curves = curves && allow('edges'); labels = labels && allow('sketch');
     if (labels) {
       for (const b of this.dimBoxes) if (x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 2 && y <= b.y + b.h + 2) return { kind: 'constraint', id: b.id };
       for (const b of this.glyphBoxes) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { kind: 'constraint', id: b.id };
@@ -241,6 +256,12 @@ export class SketchEditor {
         if (e.type === 'point') continue;
         const d = curveDist(sk, e, p) * this.view.s;
         if (d <= PICK * this.reach && (!best || d < best.d)) best = { kind: 'entity', id: e.id, d };
+      }
+      // 0.13 MW.7: a text is picked on its letters (inside an outline, or near it)
+      for (const r of sk.texts || []) {
+        if (!TX.textHit(r, p, PICK * this.reach / this.view.s)) continue;
+        const d = PICK * this.reach * 0.9;   // behind a line or circle that is nearer, in front of nothing
+        if (!best || d < best.d) best = { kind: 'entity', id: r.id, d };
       }
     }
     return best;
@@ -381,6 +402,10 @@ export class SketchEditor {
     this.cursor = this.toSketch(x, y);
     this.host.coords(this.cursor);
     if (this.tool === 'select') { this.selectMove(x, y, e); return; }
+    if (this.tool === 'trim' && this.downAt && (e.buttons & 1)) {   // 0.13 ORS4.23: drag across pieces to trim them all
+      if (!this.trimStroke && Math.hypot(x - this.downAt[0], y - this.downAt[1]) > 6) { this.trimStroke = [this.toSketch(this.downAt[0], this.downAt[1])]; this.cancelLongPress(); }
+      if (this.trimStroke) { this.trimStroke.push(this.cursor); this.draw(); return; }
+    }
     const picking = PICK_TOOLS.has(this.tool) && !(this.tool === 'offset' && this.step);
     this.snapAt = this.tool === 'dimension' || picking ? null : this.snap(x, y, this.step?.exclude);
     this.hover = this.tool === 'dimension' || this.tool === 'fillet' ? this.hitAt(x, y, { labels: false, curves: this.tool === 'dimension' })
@@ -407,6 +432,14 @@ export class SketchEditor {
     if (this.pan) { this.pan = null; return; }
     if (e.button !== 0) return;
     if (this.tool === 'select') { this.selectUp(x, y, e); return; }
+    if (this.trimStroke) {   // 0.13 ORS4.23: every piece the stroke crossed, one undo step
+      const st = this.trimStroke;
+      this.trimStroke = null; this.downAt = null;
+      this.runTool(t('ui.sketch.op.trim'), (sk) => trimAlong(sk, st), (r) => t('ui.sketch.trim.dragged', { n: r.trimmed }));
+      this.hover = null;
+      this.draw();
+      return;
+    }
     if (!this.downAt) return;
     this.downAt = null;
     this.click(x, y, e);
@@ -429,7 +462,7 @@ export class SketchEditor {
     const k = e.key;
     if (k === 'Escape') {
       if (this.inputCb) { this.inputDone(false); return true; }
-      if (this.step && (DC.NEW_TOOLS.has(this.tool) || ['offset', 'mirror', 'polygon', 'slot', 'lpattern', 'cpattern'].includes(this.tool))) { this.step = null; this.host.status(''); this.draw(); }
+      if (this.step && (DC.NEW_TOOLS.has(this.tool) || SHP.TOOLS.has(this.tool) || ['offset', 'mirror', 'polygon', 'slot', 'lpattern', 'cpattern'].includes(this.tool))) { this.step = null; this.host.status(''); this.draw(); }
       else if (this.step) { this.finishStep(); } else if (this.tool !== 'select') this.setTool('select'); else if (this.sel.size) { this.sel.clear(); this.host.changed(); this.draw(); } else return false;
       return true;
     }
@@ -461,7 +494,9 @@ export class SketchEditor {
       const e0 = S.byId(sk, h.id);
       const at = this.toSketch(x, y);
       const pins = new Map();
-      if (e0.type === 'point') pins.set(e0.id, [e0.x, e0.y]);
+      const tr0 = !e0 && TX.textById(sk, h.id);
+      if (tr0) this.drag = { kind: 'text', id: h.id, from: at, orig: [tr0.x, tr0.y], start: [x, y], moved: false };   // 0.13 MW.7: drag a text
+      else if (e0.type === 'point') pins.set(e0.id, [e0.x, e0.y]);
       else if (e0.type === 'circle' && this.nearCircleEdge(e0, at)) this.drag = { kind: 'radius', id: e0.id, start: [x, y], moved: false };
       // ORS4.20: an ellipse taken by the ends of its minor axis changes its minor radius
       else if (e0.type === 'ellipse' && Math.abs(Math.sin(CV.ellipseAngle(S.ellipseOf(sk, e0), at))) > 0.92) this.drag = { kind: 'radius', id: e0.id, start: [x, y], moved: false };
@@ -478,8 +513,9 @@ export class SketchEditor {
     if (this.drag) {
       const d = this.drag;
       if (!d.moved && Math.hypot(x - d.start[0], y - d.start[1]) < 3) return;
-      if (!d.moved) { d.moved = true; this.host.dragStart(d.kind === 'label' ? t('ui.sketch.op.move_dimension') : t('ui.sketch.op.drag')); }
+      if (!d.moved) { d.moved = true; this.host.dragStart(d.kind === 'label' ? t('ui.sketch.op.move_dimension') : d.kind === 'text' ? t('ui.sketch.op.text_move') : t('ui.sketch.op.drag')); }
       const p = this.toSketch(x, y);
+      if (d.kind === 'text') { const r = TX.textById(this.sk, d.id); if (r) { r.x = d.orig[0] + p[0] - d.from[0]; r.y = d.orig[1] + p[1] - d.from[1]; } this.draw(); return; }
       if (d.kind === 'label') { const c = this.sk.constraints.find((k) => k.id === d.id); if (c) setLabel(this.sk, c, p); this.draw(); return; }
       if (d.kind === 'radius') {
         const c = S.byId(this.sk, d.id), ce = S.pointXY(this.sk, c.c);
@@ -509,10 +545,13 @@ export class SketchEditor {
         if (!b.add) this.sel.clear();
         const p0 = this.toSketch(Math.min(b.a[0], b.b[0]), Math.max(b.a[1], b.b[1])), p1 = this.toSketch(Math.max(b.a[0], b.b[0]), Math.min(b.a[1], b.b[1]));
         const inside = (q) => q[0] >= p0[0] && q[0] <= p1[0] && q[1] >= p0[1] && q[1] <= p1[1];
+        const allow = this.sketchAllows();   // 0.13 MW.10: the selection filter
         for (const en of this.sk.entities) {
+          if (!allow(en.type === 'point' ? 'points' : 'edges')) continue;
           const bb = entityBox(this.sk, en);
           if (inside([bb.x0, bb.y0]) && inside([bb.x1, bb.y1])) this.sel.add(en.id);
         }
+        for (const r of allow('sketch') ? this.sk.texts || [] : []) { const bb = TX.textBox(r); if (bb && inside([bb.x0, bb.y0]) && inside([bb.x1, bb.y1])) this.sel.add(r.id); }   // 0.13 MW.7
         this.host.changed(); this.draw();
         return;
       }
@@ -546,6 +585,8 @@ export class SketchEditor {
       return;
     }
     if (DC.NEW_TOOLS.has(tl)) { DC.newToolClick(this, x, y, sn); return; }   // ORS4.20
+    if (SHP.TOOLS.has(tl)) { SHP.click(this, x, y, sn); return; }   // 0.13 ORS4.22
+    if (tl === 'text') { this.placeText(sn.xy); return; }   // 0.13 MW.7
     if (tl === 'point') {
       this.host.commit(t('ui.sketch.op.point'), (sk) => { const id = S.addPoint(sk, ...sn.xy); this.joinSnap(sk, id, sn); });
       return;
@@ -690,6 +731,47 @@ export class SketchEditor {
       this.askValue(this.toScreen(S.pointXY(sk, h.id)), guess, t('ui.sketch.fillet.radius'), (v) => {
         try { this.host.commit(t('ui.sketch.op.fillet'), (s2) => S.filletCorner(s2, h.id, v)); } catch (err) { this.host.status(err.message); }
       });
+    }
+  }
+
+  // ---------------------------------------------------------------- text (0.13 MW.7; text-font.js, sketch-text.js)
+  /** The Text tool's click: a new text at `at` with the last words' settings; its font loads first (once). */
+  async placeText(at) {
+    const d = this.textDefaults || (this.textDefaults = { text: 'Text', font: 'sans', size: niceNumber(36 / this.view.s), bold: false, italic: false, align: 'left', angle: 0 });
+    let font;
+    this.host.status(t('ui.sketch.text.loading'));
+    try { font = await TF.ensureFont(d.font, d.bold, d.italic); } catch (err) { this.host.status(err.message); return; }
+    let id = null;
+    const r = this.runTool(t('ui.sketch.op.text'), (sk) => { id = TF.addText(sk, { ...d, x: at[0], y: at[1] }, font).id; return { id }; }, (res) => t('ui.sketch.text.added', { id: res.id }));
+    if (!r) return;
+    this.setTool('select');
+    this.sel.add(id);
+    this.host.changed();
+    this.draw();
+  }
+
+  /** Change a text from the panel: fields = text, font, bold, italic, size, x, y, angle, align. Loads the font when the letters change. */
+  async editText(id, changes) {
+    const rec = TX.textById(this.sk, id);
+    if (!rec) return null;
+    if (Object.entries(changes).every(([k, v]) => (k === 'bold' || k === 'italic' ? !!rec[k] === !!v : k === 'stencil' ? JSON.stringify(rec.stencil || null) === JSON.stringify(v || null) : rec[k] === v))) return {};   // nothing changed: no empty undo step
+    const next = { font: rec.font, bold: !!rec.bold, italic: !!rec.italic, ...changes };
+    let font = null;
+    try { font = await TF.ensureFont(next.font, next.bold, next.italic); } catch (err) { this.host.status(err.message); return null; }
+    const res = this.runTool(t('ui.sketch.op.text_edit'), (sk) => { TF.changeText(sk, id, changes, font); return {}; }, () => t('ui.sketch.text.updated'));
+    if (res) { const r = TX.textById(this.sk, id); this.textDefaults = { ...(this.textDefaults || {}), text: r.text, font: r.font, size: r.size, bold: !!r.bold, italic: !!r.italic, align: r.align, angle: 0 }; this.draw(); }
+    return res;
+  }
+
+  /** Draw every text's letters (outlines, a light fill) in the sketch colours. */
+  drawTexts(ctx, T) {
+    for (const r of this.sk.texts || []) {
+      const on = this.sel.has(r.id), hov = this.hover && this.hover.id === r.id;
+      ctx.beginPath();
+      for (const loop of TX.textLoops(r)) { loop.forEach((q, i) => { const [x, y] = this.toScreen(q); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); }
+      ctx.globalAlpha = 0.18; ctx.fillStyle = on ? T.sel : hov ? T.hover : T.full; ctx.fill('evenodd'); ctx.globalAlpha = 1;
+      ctx.strokeStyle = on ? T.sel : hov ? T.hover : T.full; ctx.lineWidth = on || hov ? 2.25 : 1.5; ctx.setLineDash([]); ctx.stroke();
+      if (on) { const [ax, ay] = this.toScreen([r.x, r.y]); ctx.fillStyle = T.sel; ctx.beginPath(); ctx.arc(ax, ay, 3.5, 0, Math.PI * 2); ctx.fill(); }
     }
   }
 
@@ -1060,7 +1142,7 @@ export class SketchEditor {
       ctx.lineWidth = this.sel.has(e.id) || (this.hover && this.hover.id === e.id) ? 2.5 : 1.75;
       ctx.setLineDash(e.construction ? [8, 4, 2, 4] : []);
       ctx.beginPath();
-      if (e.type === 'line') { const a = this.toScreen(S.pointXY(sk, e.p1)), b = this.toScreen(S.pointXY(sk, e.p2)); ctx.moveTo(...a); ctx.lineTo(...b); }
+      if (e.type === 'line') { const [a, b] = e.endless ? SHP.endlessScreen(this, S.pointXY(sk, e.p1), S.pointXY(sk, e.p2)) : [this.toScreen(S.pointXY(sk, e.p1)), this.toScreen(S.pointXY(sk, e.p2))]; ctx.moveTo(...a); ctx.lineTo(...b); }   // 0.13 ORS4.22: endless lines edge to edge
       else if (e.type === 'circle') { const c = this.toScreen(S.pointXY(sk, e.c)); ctx.arc(c[0], c[1], e.r * this.view.s, 0, Math.PI * 2); }
       else if (S.isBSCurve(e)) this.splinePath(ctx, sk, e);
       else { const { c, r, a0, sweep } = S.arcAngles(sk, e); const cs = this.toScreen(c); ctx.arc(cs[0], cs[1], r * this.view.s, -a0, -(a0 + sweep), true); }
@@ -1079,6 +1161,7 @@ export class SketchEditor {
       }
     }
     ctx.setLineDash([]);
+    this.drawTexts(ctx, T);   // 0.13 MW.7
     // points
     const loose = new Set(S.loosePoints(sk).map((p) => p.id));
     for (const e of sk.entities) {
@@ -1114,8 +1197,8 @@ export class SketchEditor {
     ctx.strokeStyle = T.sel; ctx.fillStyle = T.sel; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
     const P = (q) => this.toScreen(q);
     if (tl === 'paste' && this.pasteClip) { this.drawPastePreview(ctx, T, cur); return; }
-    if (DC.NEW_TOOLS.has(tl)) {   // ORS4.20
-      DC.newToolPreview(this, ctx, T, cur); ctx.setLineDash([]);
+    if (DC.NEW_TOOLS.has(tl) || SHP.TOOLS.has(tl)) {   // ORS4.20, 0.13 ORS4.22
+      if (SHP.TOOLS.has(tl)) SHP.preview(this, ctx, T, cur); else DC.newToolPreview(this, ctx, T, cur); ctx.setLineDash([]);
       if (this.snapAt && (this.snapAt.ref || this.snapAt.on)) { const [x, y] = P(this.snapAt.xy); ctx.strokeStyle = T.hover; ctx.lineWidth = 2; ctx.strokeRect(x - 6, y - 6, 12, 12); }
       return;
     }
@@ -1205,6 +1288,18 @@ export class SketchEditor {
       return true;
     }
     if (tl === 'trim') {
+      if (this.trimStroke) {   // 0.13 ORS4.23: the stroke, and every piece it would take away
+        ctx.setLineDash([]); ctx.strokeStyle = T.over; ctx.lineWidth = 3.5;
+        for (const c of strokeCrossings(sk, this.trimStroke)) {
+          const piece = TL.trimPiece(sk, c.id, c.at);
+          if (!piece) continue;
+          const pts = [];
+          for (let i = 0; i <= 96; i++) { let u = piece.a + (piece.b - piece.a) * i / 96; if (piece.period && u > piece.hi) u -= piece.period; pts.push(pointOn(piece.cv, u)); }
+          path(pts);
+        }
+        ctx.lineWidth = 1; ctx.setLineDash([4, 3]); path(this.trimStroke); ctx.setLineDash([]);
+        return true;
+      }
       if (hoverE && hoverE.type !== 'point') {
         const piece = TL.trimPiece(sk, hoverE.id, cur);
         if (piece) {
@@ -1350,6 +1445,7 @@ export class SketchEditor {
       const col = isSel ? T.sel : isHover ? T.hover : bad.has(c.id) ? T.over : null;
       if (def.dim) { this.drawDim(ctx, T, c, col || T.dim); continue; }
       if (c.type === 'coincident' && !isSel && !bad.has(c.id)) continue;
+      if (this.hideGlyphs && !isSel && !isHover && !bad.has(c.id)) continue;   // 0.13 ORS4.23: relation symbols hidden (a picked or failing one still shows)
       const anchor = glyphAnchor(sk, c);
       if (!anchor) continue;
       const key = anchor.map((v) => Math.round(v * 1000)).join(',');
@@ -1423,6 +1519,7 @@ function splineNearest(sk, e, p) {
 
 export function curveDist(sk, e, p) {
   if (S.isBSCurve(e)) { const q = splineNearest(sk, e, p); return q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity; }
+  if (e.type === 'line' && e.endless) return SHP.endlessDist(sk, e, p);   // 0.13 ORS4.22
   if (e.type === 'line') {
     const a = S.pointXY(sk, e.p1), b = S.pointXY(sk, e.p2);
     const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-300;

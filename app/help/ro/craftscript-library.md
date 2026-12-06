@@ -2,7 +2,7 @@
 title: Biblioteca de analiză
 summary: Biblioteca de scripturi de analiză lizibile din spațiul de lucru Script: ce este în fiecare grup, deschiderea unei funcții doar în citire, antetul ei cu metodă, referințe și verificare, realizarea unei copii proprii și modul în care o copie înlocuiește funcția din bibliotecă.
 keywords: bibliotecă, craftlib, analiză, electromagnet, static, modal, termic, optimizarea topologiei, top88, SIMP, electromagnetism, electrostatică, magnetostatică, fluid, Boltzmann pe rețea, LBM, plasă, voxel, tetraedre, referințe, verificare, validare, copiere, umbră
-from: bf993859
+from: 8de5939f
 ---
 
 Biblioteca de analiză este un set de scripturi, fiecare o funcție pe care o puteți citi de sus în jos: cum se asamblează matricea de rigiditate, unde merg condițiile la limită, ce solver rulează, cum se calculează rezultatele. Nimic din ea nu este ascuns într-o cutie neagră; doar buclele interioare rapide (matricile elementelor, solverele rare, generarea plasei) sunt încorporate.

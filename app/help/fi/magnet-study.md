@@ -2,7 +2,7 @@
 title: Luonnoksen magneettitarkastelu
 summary: Muuta luonnosten suljetut profiilit tasaiseksi magneettimalliksi (rauta, magneetit, kelat), näe kenttä ja lue voima ja momentti kappaleelle.
 keywords: magneetti, magneettinen, magnetostaattinen, kenttä, vuon tiheys, voima, momentti, kela, magneettipaluu, rauta, B-H-käyrä, kestomagneetti, toimilaite, moottori, solenoidi, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Käytä Muotoelementit-työkalupalkin {{ui:More}} › {{ui:Magnet study of sketches…}} -komentoa kappaleella, jossa on luonnoksia. Jokainen valitsemissasi luonnoksissa oleva suljettu muoto on yksi alue tasaisessa mallissa; tarkastelu laskee magneettikentän B:n sekä voiman ja momentin valitulle kappaleelle.

@@ -2,7 +2,7 @@
 title: Vằn zebra và độ cong
 summary: Kiểm tra độ trơn nối giữa các mặt của một chi tiết bất kỳ, với vằn zebra bám theo góc nhìn hoặc bản đồ màu độ cong trung bình, từ menu Khung nhìn.
 keywords: zebra, vằn zebra, đường phản chiếu, độ cong, bản đồ độ cong, độ cong trung bình, chất lượng bề mặt, tính liên tục, tiếp tuyến, g1, g2, trơn, nếp gấp, đường làm nổi bật
-from: 78fed4c3
+from: d1992f60
 ---
 
 Hai cách nhanh để xem các mặt của một chi tiết trơn đến đâu, trên bất kỳ chi tiết nào trong không gian làm việc Thiết kế (không gian làm việc Form có công cụ riêng cho hình dạng bạn đang chỉnh sửa: xem [Hình dạng tự do với Form](topic:form-surfaces)).

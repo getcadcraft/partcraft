@@ -2,7 +2,7 @@
 title: Kehade ühendamine, teisaldamine ja skaleerimine; teekonnamustrid
 summary: Tee eraldi kehad ja ühenda, lõika või leia nende ühisosa hiljem; teisalda, pööra, joonda või kopeeri neid; skaleeri ühtlaselt või X, Y ja Z järgi; kopeeri elemente või kehasid mööda kõverat.
 keywords: keha, kehad, mitmekehaline, uus keha, ühenda, bool, liida, lõika, lõikumine, lahuta, säilita tööriistad, teisalda keha, kopeeri keha, pööra keha, joonda, nihe, skaleeri, mittühtlane skaleerimine, venita, afiinne, teekonnamuster, muster mööda kõverat, massiiv mööda teekonda, kõverapõhine muster
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

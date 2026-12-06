@@ -2,7 +2,7 @@
 title: Magnetiske felter i 2D (vejledning)
 summary: Beregn det magnetiske felt fra en elektromagnet eller en permanentmagnet med analysebiblioteket. Kør eksemplerne, læs fluxtætheden, spaltefeltet, induktansen og trækkraften, ændr designet, og byg din egen model af spoler, magneter og jern.
 keywords: magnetisk, magnetostatik, magnetfelt, fluxtæthed, tesla, elektromagnet, solenoide, spole, ampere-vindinger, jernkerne, luftspalte, permeabilitet, induktans, magnetisk kraft, reluktans, magnetisk kreds, vektorpotentiale, elektromagnetik, finite element, fem, motor, aktuator, transformer, magnetostatic2d, permanentmagnet, neodym, ndfeb, ferrit, remanens, arbejdspunkt, rekyl, lækage, holdemagnet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft's analysebibliotek kan beregne det magnetiske felt fra spoler og jern i 2D: et tværsnit af noget langt og ens over hele sin længde, som en elektromagnet, en transformerkerne, en samleskinne eller en motors tværsnit. Denne vejledning kører bibliotekets elektromagnet-eksempel, læser, hvad det siger, ændrer det, viser hvordan du modellerer din egen form, og tilføjer derefter en permanentmagnet.

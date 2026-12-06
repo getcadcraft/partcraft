@@ -2,7 +2,7 @@
 title: Exportar datos: hoja de datos, campos y mallas
 summary: Guarde la hoja de datos de un cuerpo generado como JSON o PDF, su campo como imagen VTK (.vti) o conjunto de niveles OpenVDB (.vdb) y su superficie como malla VTK (.vtu) para ParaView y otras herramientas de análisis, y la malla como 3MF con los datos del generador. La misma pieza siempre escribe los mismos archivos.
 keywords: exportar, hoja de datos, json, pdf, vti, vtu, vtk, paraview, 3mf, campo, distancia con signo, fea, cfd, metadatos, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 En el espacio de trabajo {{ui:Ingeniería}}, o en las propiedades de un cuerpo generado, abra **Exportar datos**:

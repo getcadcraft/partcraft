@@ -2,7 +2,7 @@
 title: Hő, hőfeszültség és kihajlás
 summary: Határozza meg egy alkatrész hőmérsékletét rögzített hőmérsékletekből, hőáramsűrűségből, hőteljesítményből, konvekcióból és sugárzásból (állandósult vagy időben változó állapotban), terhelje a szilárdsági vizsgálatot hőmérséklet-emelkedéssel, és keresse meg azt a terhelést, amelynél egy karcsú alkatrész kihajlik, azzal együtt, hogy mit tudnak és mit nem tudnak az egyes módszerek.
 keywords: termikus, hőátadás, hő, hőmérséklet, hővezetés, konvekció, filmtényező, sugárzás, emisszió, hőáramsűrűség, hőteljesítmény, hőtermelés, hűtőborda, tranziens, idő, hűtés, melegítés, Crank-Nicolson, implicit Euler, hőmérleg, hőfeszültség, időben változó hőfeszültség, tranziens hőfeszültség, gyors hűtés, hősokk, feszültségtörténet, legrosszabb idő, hőtágulás, tágulási együttható, kihajlás, Euler-kihajlás, terhelési tényező, kritikus terhelés, oszlop, karcsú, sajátérték
-from: 1a1b7545
+from: 52740004
 ---
 
 Ezek a vizsgálatok a Simulation munkaterületen találhatók, a statikus feszültség és a sajátfrekvenciák mellett (lásd [Feszültség és lehajlás ellenőrzése](topic:simulation)). A panel **Típus** mezőjében válassza ki őket. Ugyanazt a kis kockákból álló hálót és ugyanazt az anyaglistát használják; minden könyvtári anyagnak van hővezetési tényezője, fajhője és tágulási együtthatója (jellemző kézikönyvi értékek, a **Tulajdonságok** alatt láthatók).

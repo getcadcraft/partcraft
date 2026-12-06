@@ -2,7 +2,7 @@
 title: Dele ud fra fysik: generatorer
 summary: Engineer-arbejdsområdet og featuren Genereret legeme: vælg en generator, angiv dens inputs (flow, tryk, temperaturer, materiale, printer), og få en del dimensioneret ud fra lærebogsformler, med dens datablad, dens fremstillingskontroller og filer til analyseværktøjer. De samme inputs giver altid den samme del.
 keywords: engineer, generator, genereret legeme, fysik, regler, varmeveksler, fordeler, dyse, gitter, gyroid, datablad, inputs, deterministisk, samme inputs, samme del, fremstillingskontroller, 3D-print, pulverbed
-from: 5a387dc0
+from: e14794fa
 ---
 
 En **generator** er et script, der dimensionerer en del ud fra dine krav og bygger den. En generator for varmevekslere tager den varme, der skal flyttes, de to flow og deres temperaturer, trykket og materialet; den regner ud, hvor stor kernen skal være, og hvor tyk dens væg skal være, bygger den og fortæller dig de tal, den brugte, og hvor hvert af dem kom fra. Ændrer du et input, følger delen med.

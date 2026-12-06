@@ -2,7 +2,7 @@
 title: Mag-revolve ng turned part
 summary: Mag-sketch ng kalahating profile sa tabi ng centerline, i-revolve ito bilang bilog na part, piliin ang axis at anggulo, at gamitin ang revolved cut para sa mga groove.
 keywords: revolve, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, anggulo, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 Ang {{ui:Revolve}} ay umiikot sa isang profile sa paligid ng axis, gaya ng part na ginawa sa lathe: shaft, pulley, flange, knob. Ang Revolved cut (nasa menu na {{ui:Higit pa}} ng grupong Features) ay umiikot sa isang profile para mag-alis ng materyal, para sa mga groove at recess.

@@ -2,7 +2,7 @@
 title: 3D nagyolás és maradékanyag-megmunkálás
 summary: Távolítsa el a nyersanyagot a teljes modell körül, szintenként, lapos, lekerekített sarkú vagy golyós véggyalu-maróval, a simításra hagyott anyaggal, majd hagyja, hogy egy kisebb szerszám csak ott vágjon, ahol az első nem hagyott anyagot. Mit garantálnak a pályák, és mit nem.
 keywords: 3d nagyolás, nagyolás, nagyolás, maradékanyag-megmunkálás, maradékanyag-nagyolás, megmaradt nyersanyag, hagyandó anyag, mélységi lépés, szintek, z-szint, vízszintes, rámpa, merülés, bemarás, kisebb szerszám
-from: 29ddc266
+from: ded16d2a
 ---
 
 A Gyártásban két művelet, amelyek a {{ui:Továbbiak}} gomb alatt vannak az eszköztárban, a nyersanyagot a **teljes modell** körül távolítja el 3D-ben, a szerszámot függőlegesen tartva (vagy a művelet saját [szerszámirányában](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Nincs kijelölésük.

@@ -2,7 +2,7 @@
 title: Obróbka wykończeniowa 3D: równoległa i grzebieniowa (scallop)
 summary: Wykończ zakrzywioną powierzchnię całego modelu frezem kulistym, zaokrąglonym albo płaskim, liniami równoległymi pod dowolnym kątem albo przejściami oddalonymi o zadaną odległość, tak aby grzbiety między nimi zachowały żądaną wysokość. Co gwarantują ścieżki, a czego nie.
 keywords: obróbka wykończeniowa 3D, wykończenie, równoległa, raster, scallop, stała wysokość grzbietu, cusp, frez kulisty, zaokrąglenie narożnika, powierzchnia, tolerancja, krok boczny, nachylenie, naddatek, drop cutter, wgryzienie
-from: 942d2341
+from: 3411b957
 ---
 
 Dwie operacje w Wytwarzaniu obrabiają **całą powierzchnię modelu** z narzędziem utrzymywanym pionowo (trzy osie). Nie wymagają wskazywania: pracują na całym modelu, który jest widoczny z góry. Najpierw zgrubnie obrób część (adaptacyjnie albo kieszenią); przejście wykończeniowe po nieobrobionym półfabrykacie ostrzeże, że narzędzie wejdzie zbyt głęboko.

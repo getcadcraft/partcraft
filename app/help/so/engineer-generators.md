@@ -2,7 +2,7 @@
 title: Qaybaha fiisigiska: generators
 summary: Workspace-ka Engineer iyo astaanta Generated body: dooro generator, deji gelinta (socod, cadaad, heer kulayl, agab, printer), oo hel qayb cabbirkeeda laga qaaday qaacidooyinka buugaagta, oo leh xog-xaashideeda, hubinteeda habka soo saarka iyo faylasha loo baahan yahay qalabka falanqaynta. Gelin isku mid had iyo jeer wuxuu bixiyaa qayb isku mid ah.
 keywords: engineer, generator, jidh la sameeyay, fiisigiska, xeerar, isbeddelka kulaylka, manifold, nozzle, lattice, gyroid, xog-xaashi, gelinta, go'aan-qaadasho, gelin isku mid natiijo isku mid, hubinta soo saarka, daabacaadda 3D, powder bed
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** waa script wuxuu qaybta ka cabbiraa shuruudahaaga oo dhisaa. Generator-ka isbeddelka kulaylka wuxuu qaadaa kulaylka la wareegayo, labada socod iyo heerkulkooda, cadaadiska iyo agabka; wuxuu xisaabiyaa inta ay weynaan karto cores-ku iyo inta ay dhumuc u leedahay derbigiisa, wuxuu dhisaa, wuxuuna kuu sheegaa tirooyinka uu isticmaalay iyo meesha ay ka yimaadeen. Beddel gelin, qaybtuna way raacaysaa.

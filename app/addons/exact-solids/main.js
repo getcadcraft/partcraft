@@ -17,6 +17,7 @@ export const WHY = ['feature_type', 'extrude_to', 'taper', 'regions', 'new_body'
   'taper_profile', 'taper_collapse', 'taper_to', 'extrude_to_two', 'thread_modelled', 'draft_curved', 'draft_corner', 'draft_edge', 'draft_fold', 'seed_swept', 'point_ref',
   'sweep_scale', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_path', 'sweep_path_edge', 'sweep_path_closed', 'sweep_path_plane', 'sweep_corner', 'sweep_offset', 'sweep_failed',
   'loft_rails', 'loft_point', 'loft_face', 'loft_failed', 'import_trim', 'import_open', 'bool_failed', 'transform_spline', 'depth', 'matrix',
+  'split_curve', 'scale_nonuniform', 'bodies_tool_solid', 'bodies_mirror', 'path_curve', 'rib_bodies', 'rib_centroid', 'web_curve', 'web_bodies', 'web_corner', 'web_offset',
   'tangent', 'sliver', 'seam', 'topology', 'face_shape', 'pair_cone_cone', 'surface_other', 'edge_fitted', 'spline_geometry', 'edge_nurbs', 'no_topology', 'unsupported'];
 
 import { makeSurfaces } from './surfaces.js';

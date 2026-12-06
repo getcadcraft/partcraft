@@ -2,7 +2,7 @@
 title: Talimat belgeleri
 summary: Görünümleri adım adım talimatlara dönüştürün: bir kapak sayfası, her adım için kendi resmiyle bir sayfa, gösterdiği parçalar, notlar, uyarılar ve araçlar ile bir parça listesi; PDF ya da yazdırmaya uygun tek bir HTML sayfası olarak kaydedilir. Şablonlar dosyadır.
 keywords: illustrate, talimatlar, montaj talimatları, servis kılavuzu, adımlar, uyarı, araçlar, şablon, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 {{ui:Talimatlar}} bölümünü açın ve {{ui:Talimatları görünümlerden başlat}} düğmesine tıklayın: her görünüm bir adım olur ve görünümlerin sırasıyla eklenir.

@@ -297,7 +297,7 @@ export function pcg(model, cons, f, { x0 = null, tol = 1e-8, maxIter = 0, scale 
     res = Math.sqrt(rn) / bn;
     if (res < tol) break;
     if (onProgress && Date.now() - t0 > 200) { t0 = Date.now(); onProgress(Math.min(0.99, Math.log(res) / Math.log(tol)), `${label}: iteration ${it}, residual ${res.toExponential(1)}`); }   // i18n-ignore: progress label, never shown (the workers pass on only the fraction)
-    if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Cancelled');
+    if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Canceled');
     applyK(model, p, q, scale); proj(q);
     let pq = 0; for (let i = 0; i < n; i++) pq += p[i] * q[i];
     if (!(pq > 0)) break;

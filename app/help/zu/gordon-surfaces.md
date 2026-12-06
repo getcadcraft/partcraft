@@ -2,7 +2,7 @@
 title: Izindawo ngomnatha wamajika (ubuso be-Gordon)
 summary: Yenza ubuso obubodwa obushelelezi obudlula kugridi yamajika eprofayili nemihlahlandlela edwetshwe kuma-sketch noma athathwe emiphetheni yemodeli; uwavale abe yisisekelo uma eprofayili evaliwe, nokuthi yini eqondile, yini elingana, nemilayezo lapho umnatha ungalingani.
 keywords: ethintayo, ukuthinteka, g1, ukuthinta okuqhubekayo, indiza yokubonisa, ubuso be-gordon, umnatha wamajika, ubuso bomngcele, ubuso womnatha, eprofayili, imihlahlandlela, amajika ahamba nomhlahlandlela, imihlahlandlela yokuhamba, skin, transfinite, coons, ubuso be-B-spline, ubuso obungahlelekile
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

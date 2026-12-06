@@ -22,6 +22,7 @@
  *     progress(fraction): called before each feature is built (0.10 PERF.39: mesh-kernel-worker.js reports it to the page)
  *   result = { status: 'ok'|'error'|'skipped'|'suppressed'|'rolled', message?, warning?, solve? }
  */
+import { activeSkips, second, copyTotal, patStep } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
 import { profile, insideLoops, loosePoints, byId, pointXY, tessCircle } from './sketch.js';
 import { followsPart, followSketch } from './sketch-follow.js';   // ORS4.20
@@ -30,13 +31,27 @@ import { builtCount, dependsOn, EXACT_ONLY, FEATURE_LABELS } from './part.js';
 import { refName, findEdge, findFace } from './brep.js';
 import { refFeature } from './refgeom.js';
 import { regionsAt } from './brep-design.js';
+import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6: start an extrude, cut or revolve off its sketch plane
 import { ISO_COARSE, threadCallout as holeCallout } from './design-features.js';
 import { threadTool, threadDims, sizeFor, threadCallout, DEFAULT_CLEARANCE } from './threads.js';
 import { t } from './i18n.js';
+import { stencilOf } from './sketch-text.js';   // 0.13 MW.37
 import * as MF from './meshfaces.js';
 import { meshOf, UNITS } from './meshimport.js';
 import { memberTools } from './weldment.js';
 import { installSheetMesh } from './sheet-mesh.js';   // ORS4.3: sheet metal on the mesh kernel
+import { installCornerReliefMesh } from './corner-relief-mesh.js';   // 0.13 MW.19: Corner relief
+import { installHardwareMesh } from './hardware-mesh.js';   // 0.13 MW.30: printed hardware
+import { installGearMesh } from './gear-mesh.js';   // 0.13 MW.18: gears
+import { installKnurlMesh } from './knurl-mesh.js';   // 0.13 MW.18: knurl
+import { installDomeMesh } from './dome-mesh.js';   // 0.13 MW.43: dome
+import { installEmbossMesh } from './emboss-mesh.js';   // 0.13 ORS4.26: emboss
+import { installBoxlidMesh } from './boxlid-mesh.js';   // 0.13 MW.21: box and lid
+import { installCutterMesh } from './cutter-mesh.js';   // 0.13 MW.56: cutter from an outline
+import { installCellgridMesh } from './cellgrid-mesh.js';   // 0.13 MW.27: cell grid
+import { installShapeMesh } from './shape-mesh.js';   // 0.13 MW.17: ready shapes
+import { installHelixMesh } from './helix-mesh.js';   // 0.13 MW.2: the Helix curve and the Coil feature
+import { installDefeatureMesh } from './defeature-mesh.js';   // 0.13 MW.14: Defeature
 import { addonFeatureTools } from './addon-features-kernel.js';   // 0.12 ORS4.18
 
 class FeatureError extends Error {}
@@ -101,6 +116,35 @@ function sketchOf(ctx, id) {
   return { f, sk: f.sketch, frame };
 }
 
+/**
+ * MW.1: the world point a "vertex" end stops at (krn-build.js ctx.pointOf: the same references, the same messages). A vertex of the
+ * body is found again as the end of the edge between its two named faces, the end nearest the stored point.
+ */
+function pointOf(ref, ctx) {
+  if (ref.kind === 'fixed') return [...ref.p];
+  if (ref.kind === 'ref') { const q = ctx.refGeom.get(ref.feature); if (!q || q.kind !== 'point') fail(t('model.kernel.point_feature_not_built')); return q.p; }
+  if (ref.kind === 'sketch') {
+    const fr = ctx.frames.get(ref.sketch), sf = ctx.part.features.find((x) => x.id === ref.sketch);
+    if (!fr || !sf) fail(t('model.kernel.point_sketch_not_built'));
+    const q = ref.entity === 'O' ? [0, 0] : pointXY(sf.sketch, ref.entity);
+    return V.toWorld(fr, q[0], q[1]);
+  }
+  if (ref.kind === 'vertex') {
+    const edges = ctx.hasBody() ? ctx.edgesNow() : null;
+    if (!edges) fail(t('model.brep_design.edge_gone_no_body'));
+    const [a, b] = ref.edge.faces;
+    let best = null, bd = Infinity;
+    for (const e of edges) {
+      if (!((e.faces[0] === a && e.faces[1] === b) || (e.faces[0] === b && e.faces[1] === a))) continue;
+      const d = ref.edge.at ? V.len(V.sub(e.at, ref.edge.at)) : 0;
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (!best) fail(t('model.brep_design.edge_gone', { a: ref.edge.faces[0], b: ref.edge.faces[1] }));
+    return V.len(V.sub(best.a, ref.p)) <= V.len(V.sub(best.b, ref.p)) ? best.a : best.b;
+  }
+  fail(t('model.kernel.point_feature_not_built'));
+}
+
 function crossSection(ctx, loops) {
   const cs = ctx.T(new ctx.M.CrossSection(loops, 'EvenOdd'));
   if (cs.isEmpty() || cs.area() < 1e-12) fail(t('model.kernel.profile_no_area'));
@@ -151,12 +195,13 @@ function bodyFaces(ctx) {
   for (let r = 0; r + 1 < runs.length; r++) {
     const sf = ctx.toolSurfs.get(ids[r]);
     if (!sf) continue;
-    let k = listOf.get(ids[r]);
-    if (k === undefined) { k = lists.length; listOf.set(ids[r], k); lists.push(sf); }
+    const key = ctx.styleOf?.get(ids[r])?.oid ?? ids[r];   // the runs of one coloured import share one list: its faces are named as one body's
+    let k = listOf.get(key);
+    if (k === undefined) { k = lists.length; listOf.set(key, k); lists.push(sf); }
     for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
   }
   const mesh = { positions, indices };
-  return { mesh, ...MF.namedFaces(mesh, triTool, lists, { segments: ctx.part.resolution || 64, triHint: faceHintsOf(gm, ctx.faceHints) }) };
+  return { mesh, gm, ...MF.namedFaces(mesh, triTool, lists, { segments: ctx.part.resolution || 64, triHint: faceHintsOf(gm, ctx.faceHints) }) };
 }
 
 /**
@@ -481,45 +526,137 @@ const FEATURES = {
   },
 
   extrude(f, ctx) {
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    // MW.6: the start plane (the sketch plane, an offset from it, or a face); everything below is measured from it
+    const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx, run: (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1) });
     const pr = profile(sk, ctx.part.resolution);
     if (pr.error) fail(pr.error);
     if (!pr.loops.length) fail(t('model.kernel.no_profile_extrude'));
-    if (['upto', 'next', 'vertex', 'offset'].includes(f.end) || f.taper) fail(t(f.taper ? 'kernel.mesh.taper' : 'kernel.mesh.extrude_to'));
+    if (f.taper) fail(t('kernel.mesh.taper'));
+    const upTo = ['upto', 'next', 'vertex', 'offset'].includes(f.end);
+    if (upTo && f.two) fail(t('kernel.mesh.extrude_to_two'));
     let loops = pr.loops;
     if (f.regions?.length) loops = regionsAt(pr.loops.map((poly) => ({ poly })), f.regions, fail).flatMap((g) => [g.outer, ...g.holes]).map((i) => pr.loops[i]);
     const cs = crossSection(ctx, loops);
     const sign = (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1);
-    let h = f.depth, z0;
-    if (f.two && f.end === 'blind') { h = f.depth + f.depth2; z0 = sign > 0 ? -f.depth2 : -f.depth; }
-    else if (f.end === 'blind') z0 = sign > 0 ? 0 : -h;
-    else if (f.end === 'mid') z0 = -h / 2;
-    else {
-      if (f.op !== 'cut') fail(t('model.kernel.through_all_cuts'));
-      const rg = bodyRange(ctx, frame);
-      if (!rg) fail(t('model.kernel.nothing_to_cut'));
-      const margin = 1 + 0.01 * (rg[1] - rg[0]);
-      if (sign > 0) { if (rg[1] <= 1e-9) fail(t('model.kernel.nothing_to_cut_side')); z0 = 0; h = rg[1] + margin; }
-      else { if (rg[0] >= -1e-9) fail(t('model.kernel.nothing_to_cut_side')); h = -rg[0] + margin; z0 = -h; }
-    }
-    if (!(h > 0)) fail(t('model.kernel.depth_zero'));
-    const tool = ctx.T(ctx.T(ctx.T(cs.extrude(h)).translate([0, 0, z0])).transform(V.frameMatrix(frame)));
-    // faces a sketch can sit on
-    const cand = [];
-    const at = (z) => V.add(frame.o, V.mul(frame.n, z));
-    const flip = f.op === 'cut' ? -1 : 1;
-    cand.push({ ref: { face: 'start' }, frame: V.frameFor(V.mul(frame.n, -flip), at(z0)) });
-    cand.push({ ref: { face: 'end' }, frame: V.frameFor(V.mul(frame.n, flip), at(z0 + h)) });
-    cand.push(...sideCandidates(sk, pr.loops, frame, pr.curves, f.op, (a, b, eps) => {
+    let h = f.depth, z0, clip = null, zs, ze;
+    const sideNormal = (a, b, eps) => {
       const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
       let nn = [dy / l, -dx / l];
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (insideLoops(pr.loops, [m[0] + nn[0] * eps, m[1] + nn[1] * eps])) nn = [-nn[0], -nn[1]];
       return { n: V.add(V.mul(frame.x, nn[0]), V.mul(frame.y, nn[1])), p: V.toWorld(frame, ...a) };
-    }));
+    };
+    if (upTo) {
+      // MW.1: up to a face, an offset from it, a vertex, the next face (krn-build.js / brep-design.js extrudeExt: the same rules and messages).
+      // A target plane parallel to the sketch is a blind depth; a slanted one cuts a long prism back to its half space.
+      const u = V.mul(frame.n, sign);
+      const polyPts = loops.flat().map((p) => V.toWorld(frame, p[0], p[1]));
+      let b = 0;
+      const toPlane = (o, n, which) => {
+        const un = V.dot(u, n);
+        if (Math.abs(un) < 1e-9) fail(t(which === 'next' ? 'model.brep_design.next_parallel' : 'model.brep_design.upto_parallel'));
+        const ts = polyPts.map((x) => V.dot(V.sub(o, x), n) / un), lo = Math.min(...ts), hi = Math.max(...ts);
+        const sc = Math.max(1, ...polyPts.map((x) => V.len(V.sub(x, frame.o))));
+        if (lo <= 1e-9 * sc) fail(t(which === 'next' ? 'model.brep_design.next_behind' : 'model.brep_design.upto_behind'));
+        if (hi - lo <= 1e-9 * sc) { b = lo; return; }   // parallel to the sketch: an exact depth
+        b = hi * 1.02 + 1;
+        clip = { o, n: V.mul(V.norm(n), un > 0 ? 1 : -1) };   // pointing away from the sketch
+      };
+      if (f.end === 'upto' || f.end === 'offset') {
+        if (!f.upto) fail(t('model.brep_design.upto_pick'));
+        const tp = resolvePlane(f.upto, ctx);
+        let o = tp.o;
+        if (f.end === 'offset') { const side = Math.sign(V.dot(u, tp.n)) || 1; o = V.sub(tp.o, V.mul(tp.n, side * f.offset)); }
+        toPlane(o, tp.n, 'upto');
+      } else if (f.end === 'vertex') {
+        if (!f.vertex) fail(t('model.brep_design.vertex_pick'));
+        b = V.dot(V.sub(pointOf(f.vertex, ctx), frame.o), u);
+        if (b <= 1e-9) fail(t('model.brep_design.vertex_behind'));
+      } else {
+        const r = bodyRange(ctx, frame);
+        if (!r) fail(t('model.brep_design.next_no_body'));
+        const far = (sign > 0 ? r[1] : -r[0]) + 1 + 0.01 * (r[1] - r[0]);
+        if (far <= 1e-9) fail(t('model.brep_design.next_nothing_side'));
+        // the nearest flat face of the body that a long prism meets: the body triangles inside the prism, the one that starts nearest the sketch
+        const probe = ctx.T(ctx.T(ctx.T(ctx.T(cs.extrude(far)).translate([0, 0, sign > 0 ? 0 : -far])).transform(V.frameMatrix(frame))).asOriginal());
+        const probeId = probe.originalID();
+        const names = ctx.namesNow();
+        if (!names) fail(t('model.brep_design.next_no_body'));
+        const hit = ctx.T(ctx.body.intersect(probe)), gm = hit.getMesh(), np = gm.numProp;
+        const sc = Math.max(1, far, ...polyPts.map((x) => V.len(V.sub(x, frame.o))));
+        const pt = (v) => [gm.vertProperties[v * np], gm.vertProperties[v * np + 1], gm.vertProperties[v * np + 2]];
+        let best = null;
+        for (let r2 = 0; r2 + 1 < gm.runIndex.length; r2++) {
+          if (gm.runOriginalID[r2] === probeId) continue;   // the prism's own walls and caps
+          for (let ti = gm.runIndex[r2] / 3; ti < gm.runIndex[r2 + 1] / 3; ti++) {
+            const P3 = [pt(gm.triVerts[ti * 3]), pt(gm.triVerts[ti * 3 + 1]), pt(gm.triVerts[ti * 3 + 2])];
+            const d = P3.map((x) => V.dot(V.sub(x, frame.o), u)), lo = Math.min(...d), mid = (d[0] + d[1] + d[2]) / 3;
+            if (Math.max(...d) <= 1e-6 * sc) continue;   // on the sketch plane or behind it: the face the sketch sits on, not one it runs up to
+            if (!best || lo < best.lo - 1e-5 * sc || (Math.abs(lo - best.lo) <= 1e-5 * sc && mid < best.mid)) best = { lo, mid, P3 };
+          }
+        }
+        if (!best) fail(t('model.brep_design.next_no_face'));
+        // which named face of the body is it, and is it flat
+        const tn = V.norm(V.cross(V.sub(best.P3[1], best.P3[0]), V.sub(best.P3[2], best.P3[0])));
+        const tol = 1e-5 * sc;
+        const face = names.faces.find((fc) => fc.type === 'plane' && Math.abs(V.dot(tn, fc.n)) > 1 - 1e-6 && best.P3.every((x) => Math.abs(V.dot(V.sub(x, fc.o), fc.n)) <= tol));
+        if (!face) fail(t('model.brep_design.next_curved'));
+        toPlane(face.o, face.n, 'next');
+      }
+      if (!(b > 0)) fail(t('model.brep.depth_positive'));
+      h = b; z0 = sign > 0 ? 0 : -b; zs = 0; ze = sign * b;
+      if (clip) { zs = 0; ze = null; }
+    } else {
+      if (f.two && f.end === 'blind') { h = f.depth + f.depth2; z0 = sign > 0 ? -f.depth2 : -f.depth; }
+      else if (f.end === 'blind') z0 = sign > 0 ? 0 : -h;
+      else if (f.end === 'mid') z0 = -h / 2;
+      else {
+        if (f.op !== 'cut') fail(t('model.kernel.through_all_cuts'));
+        const rg = bodyRange(ctx, frame);
+        if (!rg) fail(t('model.kernel.nothing_to_cut'));
+        const margin = 1 + 0.01 * (rg[1] - rg[0]);
+        if (sign > 0) { if (rg[1] <= 1e-9) fail(t('model.kernel.nothing_to_cut_side')); z0 = 0; h = rg[1] + margin; }
+        else { if (rg[0] >= -1e-9) fail(t('model.kernel.nothing_to_cut_side')); h = -rg[0] + margin; z0 = -h; }
+      }
+      zs = z0; ze = z0 + h;
+    }
+    if (!(h > 0)) fail(t('model.kernel.depth_zero'));
+    let tool = ctx.T(ctx.T(ctx.T(cs.extrude(h)).translate([0, 0, z0])).transform(V.frameMatrix(frame)));
+    // 0.13 MW.37: a stencil text with a bar height: the bridged outlines went through the whole depth above; the bars themselves
+    // (strip ∩ letter) are cut from the sketch side down to depth − height, so each bar stays `height` tall at the far side
+    if (f.op === 'cut' && !upTo && !f.two && !f.regions?.length) {
+      let plate = h;
+      if (f.end !== 'blind') { const rg = bodyRange(ctx, frame); if (rg) plate = sign > 0 ? rg[1] : -rg[0]; }
+      for (const rec of sk.texts || []) {
+        const sr = rec.stencil?.height && stencilOf(rec);
+        if (!sr || !sr.bars.length || !(plate - rec.stencil.height > 1e-9)) continue;
+        const a = (rec.angle || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+        const barLoops = sr.bars.map((fl) => { const o = []; for (let i = 0; i + 1 < fl.length; i += 2) o.push([rec.x + fl[i] * ca - fl[i + 1] * sa, rec.y + fl[i] * sa + fl[i + 1] * ca]); return o; });
+        const d = plate - rec.stencil.height, bz0 = sign > 0 ? 0 : -d;
+        const part = ctx.T(ctx.T(ctx.T(crossSection(ctx, barLoops).extrude(d)).translate([0, 0, bz0])).transform(V.frameMatrix(frame)));
+        tool = ctx.T(tool.add(part));
+      }
+    }
+    // a slanted end: the long prism keeps the half space on the sketch's side of the plane
+    if (clip) tool = ctx.T(tool.trimByPlane(V.mul(clip.n, -1), -V.dot(clip.n, clip.o)));
+    // faces a sketch can sit on
+    const cand = [];
+    const at = (z) => V.add(frame.o, V.mul(frame.n, z));
+    const flip = f.op === 'cut' ? -1 : 1;
+    if (upTo) {
+      // start = the cap at the sketch, end = the face it stops at (the exact kernel's names)
+      const u = V.mul(frame.n, sign);
+      cand.push({ ref: { face: 'start' }, frame: V.frameFor(V.mul(u, -flip), frame.o) });
+      cand.push({ ref: { face: 'end' }, frame: clip ? V.frameFor(V.mul(clip.n, flip), clip.o) : V.frameFor(V.mul(u, flip), at(ze)) });
+    } else {
+      cand.push({ ref: { face: 'start' }, frame: V.frameFor(V.mul(frame.n, -flip), at(zs)) });
+      cand.push({ ref: { face: 'end' }, frame: V.frameFor(V.mul(frame.n, flip), at(ze)) });
+    }
+    cand.push(...sideCandidates(sk, pr.loops, frame, pr.curves, f.op, sideNormal));
     ctx.candidates.set(f.id, cand);
     // its surfaces, named as brep.js names them (K.2b): the caps and one per profile curve
-    const surfs = [MF.plane(`${f.id}.start`, frame.n, at(z0)), MF.plane(`${f.id}.end`, frame.n, at(z0 + h))];   // i18n-ignore: face names (identifiers)
+    const surfs = [MF.plane(`${f.id}.start`, frame.n, at(zs)), clip ? MF.plane(`${f.id}.end`, clip.n, clip.o) : MF.plane(`${f.id}.end`, frame.n, at(ze))];   // i18n-ignore: face names (identifiers)
     for (const { id } of pr.curves) {
       const e = byId(sk, id);
       if (!e) continue;
@@ -537,11 +674,12 @@ const FEATURES = {
   },
 
   revolve(f, ctx) {
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx });   // MW.6: the profile starts on the start plane, the axis line with it
     let axis, a2, b2;
     if (f.axis && typeof f.axis === 'object') {
       const ax = resolveDir(f.axis, ctx);
-      if (Math.abs(V.dot(ax.d, frame.n)) > 1e-9 || Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7 * Math.max(1, V.len(V.sub(ax.o, frame.o)))) fail(t('model.kernel.axis_in_plane'));
+      if (Math.abs(V.dot(ax.d, frame.n)) > 1e-9 || Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7 * Math.max(1, V.len(V.sub(ax.o, frame.o)))) fail(t(startMoves(f) ? 'model.start.axis_plane' : 'model.kernel.axis_in_plane'));
       a2 = V.toPlane(frame, ax.o); b2 = V.toPlane(frame, V.add(ax.o, ax.d)); axis = { id: null, construction: true };
     } else {
       axis = f.axis ? byId(sk, f.axis) : sk.entities.find((e) => e.type === 'line' && e.construction);
@@ -717,8 +855,10 @@ const FEATURES = {
     const { d } = resolveDir(f.dir, ctx);
     const dir = V.mul(d, f.reverse ? -1 : 1);
     const tools = [];
-    for (let i = 1; i < f.count; i++) {
-      const M4 = V.translation(V.mul(dir, f.spacing * i));
+    const skip = activeSkips(f), d2 = second(f) ? resolveDir(f.dir2, ctx).d : null;   // 0.13 ORS4.28: a second direction
+    for (let i = 1; i < copyTotal(f); i++) {
+      if (skip.has(i)) continue;   // 0.13 MW.5
+      const M4 = V.translation(patStep(f, dir, d2, i));
       for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
     }
     return { tools };
@@ -731,7 +871,9 @@ const FEATURES = {
     const full = Math.abs(f.angle - 360) < 1e-9;
     const step = (full ? 360 / f.count : f.count > 1 ? f.angle / (f.count - 1) : 0) * (f.reverse ? -1 : 1);
     const tools = [];
+    const skip = activeSkips(f);
     for (let i = 1; i < f.count; i++) {
+      if (skip.has(i)) continue;   // 0.13 MW.5
       const M4 = V.rotationAbout(o, d, step * i);
       for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
     }
@@ -771,6 +913,20 @@ const FEATURES = {
 // ORS4.3: the sheet metal features (sheet-mesh.js)
 installSheetMesh(FEATURES, { fail, sketchOf, bodyFaces, describeName: (part, name) => { const g = part.features.find((x) => x.id === String(name).split('.')[0]); return g ? t('model.brep.face_of', { name: g.name }) : t('model.brep.face_of_deleted'); } });
 
+// 0.13 MW.2: the Helix reference curve and the Coil feature (helix-mesh.js)
+installHelixMesh(FEATURES, { fail, resolveDir, pointOf, sketchOf });
+installDefeatureMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.14
+installShapeMesh(FEATURES, { fail, resolvePlane });   // 0.13 MW.17
+installBoxlidMesh(FEATURES, { fail, resolvePlane, bodyFaces, findFace });   // 0.13 MW.21
+installCutterMesh(FEATURES, { fail, sketchOf });   // 0.13 MW.56
+installCornerReliefMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.19
+installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findFace });   // 0.13 MW.27
+installGearMesh(FEATURES, { fail, resolvePlane });
+installHardwareMesh(FEATURES, { fail, resolvePlane });   // 0.13 MW.30   // 0.13 MW.18
+installKnurlMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.18
+installDomeMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.43
+installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces });   // 0.13 ORS4.26
+
 /**
  * A body from a mesh (0.7 D7.49): the repaired mesh the file keeps (meshimport.js), scaled to mm and turned Y up, made a manifold
  * with a reserved original id and each triangle's flat face as its faceID, so after any boolean every triangle still says which
@@ -798,10 +954,24 @@ function meshImport(f, ctx) {
     // face whose border runs smoothly into fillets, a beam's web, is not found as a flat face of the mesh)
     faceID[ti] = j >= 0 && round.surfs[j].type !== 'plane' ? K + j : triPlane[ti] >= 0 ? triPlane[ti] : j >= 0 ? K + j : K + C + ti;
   }
-  const oid = ctx.M.Manifold.reserveIDs(1);
+  // 0.12: an add-on's STEP reader gave the solids names and colours (f.solids, f.fcol). A body with a colour is built in one run per (solid, colour), each with its own
+  // original id, so after any boolean every triangle still says which solid and which colour it came from (mesh.triStyle); the faces are named as for one run.
+  const styled = (f.op || 'add') === 'add' ? styleRuns(f, nt) : null;
+  const oid = ctx.M.Manifold.reserveIDs(styled ? styled.groups.length : 1);
   let m;
   try {
-    m = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: vp, triVerts: src.indices, faceID, runIndex: new Uint32Array([0, nt * 3]), runOriginalID: new Uint32Array([oid]) })));
+    let triVerts = src.indices, fid = faceID, runIndex = new Uint32Array([0, nt * 3]), runOriginalID = new Uint32Array([oid]);
+    if (styled) {
+      triVerts = new Uint32Array(src.indices.length); fid = new Uint32Array(nt);
+      const at = new Uint32Array(styled.groups.length);
+      let o = 0;
+      styled.groups.forEach((g, gi) => { at[gi] = o; o += g.n; });
+      runIndex = new Uint32Array(styled.groups.length + 1); runOriginalID = new Uint32Array(styled.groups.length);
+      styled.groups.forEach((g, gi) => { runIndex[gi] = at[gi] * 3; runOriginalID[gi] = oid + gi; });
+      runIndex[styled.groups.length] = nt * 3;
+      for (let ti = 0; ti < nt; ti++) { const to = at[styled.groupOf[ti]]++; triVerts[to * 3] = src.indices[ti * 3]; triVerts[to * 3 + 1] = src.indices[ti * 3 + 1]; triVerts[to * 3 + 2] = src.indices[ti * 3 + 2]; fid[to] = faceID[ti]; }
+    }
+    m = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: vp, triVerts, faceID: fid, runIndex, runOriginalID })));
   } catch {
     const r = f.report || {};
     fail(r.openEdges || r.nonManifold ? t('kernel.mesh.import_open', { n: r.openEdges || 0, m: r.nonManifold || 0 }) : t('kernel.mesh.import_not_solid'));
@@ -823,7 +993,44 @@ function meshImport(f, ctx) {
           : MF.torus(nm, at(...q.c), dir(...q.d), q.R * s, q.r * s);
     surfs.push({ ...sf, noSpread: true });
   }
-  return { tools: [{ m, op, surfs, oid, faceHint: K + C }] };
+  // 0.12: the solids of the file as bodies (regen.bodies, listed in the Bodies section): id f<n>, f<n>:2 ..., name, colour, volume as imported (before later features)
+  const solids = [];
+  if (op === 'add' && Array.isArray(f.solids) && f.solids.length) {
+    let ti = 0;
+    f.solids.forEach((sd, k) => {
+      let vol = 0;
+      const o = src.indices[ti * 3] * 3;
+      for (let e = ti; e < ti + sd.tris; e++) {
+        const a = src.indices[e * 3] * 3, b = src.indices[e * 3 + 1] * 3, c = src.indices[e * 3 + 2] * 3;
+        const ax = vp[a] - vp[o], ay = vp[a + 1] - vp[o + 1], az = vp[a + 2] - vp[o + 2], bx = vp[b] - vp[o], by = vp[b + 1] - vp[o + 1], bz = vp[b + 2] - vp[o + 2], cx = vp[c] - vp[o], cy = vp[c + 1] - vp[o + 1], cz = vp[c + 2] - vp[o + 2];
+        vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+      }
+      ti += sd.tris;
+      solids.push({ id: k ? `${f.id}:${k + 1}` : f.id, name: sd.name || '', colour: sd.colour || null, volume: Math.abs(vol) });
+    });
+  }
+  return { solids, tools: [{ m, op, surfs, oid, faceHint: K + C, ...(styled ? { styled: styled.groups.map((g, gi) => ({ oid: oid + gi, body: g.body, colour: g.colour })) } : {}) }] };
+}
+
+/** The runs of a coloured import (0.12): triangles grouped by (solid, colour). → { groups: [{ n, body, colour }], groupOf: Uint32Array per triangle } | null when the
+ *  feature has no colour (one run, as before). A triangle's colour is its face's (f.fcol) else its solid's. */
+function styleRuns(f, nt) {
+  if (!Array.isArray(f.solids) || !f.solids.length) return null;
+  const fc = f.fcol;
+  if (!f.solids.some((s) => s.colour) && !(fc && fc.p && fc.p.length)) return null;
+  const groups = [], ix = new Map(), groupOf = new Uint32Array(nt);
+  let ti = 0, ri = 0, left = fc ? fc.r[0] : 0;
+  f.solids.forEach((s, body) => {
+    for (let k = 0; k < s.tris; k++, ti++) {
+      let c = s.colour || null;
+      if (fc) { while (left === 0 && ri + 2 < fc.r.length) { ri += 2; left = fc.r[ri]; } const x = fc.r[ri + 1]; if (x >= 0) c = fc.p[x]; left--; }
+      const key = body + '|' + (c || '');
+      let g = ix.get(key);
+      if (g === undefined) { g = groups.length; ix.set(key, g); groups.push({ n: 0, body, colour: c }); }
+      groups[g].n++; groupOf[ti] = g;
+    }
+  });
+  return ti === nt ? { groups, groupOf } : null;
 }
 
 function seedTools(f, ctx) {
@@ -903,7 +1110,7 @@ function cpTake(ctx, live, origin, toolSurfs, keys, n) {
   const own = [];
   for (const m of live) { if (keep.has(m)) own.push(m); else cpFree([m]); }
   live.length = 0;
-  const c = { n, key: keys[n - 1], res: ctx.part.resolution, body: ctx.body, own, tris, results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), origin: new Map(origin), toolSurfs: new Map(toolSurfs), faceHints: new Map(ctx.faceHints) };
+  const c = { n, key: keys[n - 1], res: ctx.part.resolution, body: ctx.body, own, tris, results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), origin: new Map(origin), toolSurfs: new Map(toolSurfs), faceHints: new Map(ctx.faceHints), styleOf: new Map(ctx.styleOf) };
   for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads', 'sheetmetal']) c[k] = new Map(ctx[k]);
   let at = CP.list.length;
   while (at > 0 && CP.list[at - 1].n > n) at--;
@@ -943,18 +1150,22 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
   ctx.origin = origin;   // ORS4.3: a sketched bend makes its own bodies
   const faceHints = new Map();   // manifold original id → plane count of a body made from a mesh (faceHintsOf, D7.49)
   ctx.faceHints = faceHints;
+  const styleOf = new Map();   // 0.12: manifold original id of a coloured import's run → { oid: the first run's id (the faces of all its runs are named together), body: solid number, colour }
+  ctx.styleOf = styleOf;
   // ORS4.20: sketches whose projected edges moved with the part (returned, so a build in a worker reaches the page's part),
   // and the named edges of the body as it stands, which they are found among
   ctx.followed = new Map();
-  ctx.edgesNow = () => {
+  // MW.1: the named faces and edges of the body as it stands (an extrude up to the next face, or up to a vertex of an edge, reads them)
+  ctx.namesNow = () => {
     const b = ctx.body;
     if (!b || aborted) return null;
     const gm = b.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np;
     const positions = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) positions[i * 3 + k] = gm.vertProperties[i * np + k];
     const mesh = { positions, indices: new Uint32Array(gm.triVerts) };
-    return namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64).edges;
+    return namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf);
   };
+  ctx.edgesNow = () => ctx.namesNow()?.edges ?? null;
   // The body is whatever the features so far made. In a batch build the add / cut tools queue up and are applied together
   // (one subtract and one add on the whole body instead of a copy of it per tool); anything that reads `ctx.body` applies them first.
   Object.defineProperty(ctx, 'body', { get() { flushPending(); return bodyNow; }, set(v) { bodyNow = v; }, enumerable: true });
@@ -1024,6 +1235,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
       for (const [a, b] of c.origin) origin.set(a, b);
       for (const [a, b] of c.toolSurfs) toolSurfs.set(a, b);
       for (const [a, b] of c.faceHints) faceHints.set(a, b);
+      for (const [a, b] of c.styleOf) styleOf.set(a, b);
     }
   }
   part.features.forEach((f, i) => {
@@ -1041,13 +1253,15 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
       return;
     }
     ctx.solveInfo = null;
-    if (EXACT_ONLY.has(f.type) && !MESH_BUILT.has(f.type) && !(f.type === 'import' && f.mesh)) { r.status = 'skipped'; r.message = t('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }); return; }
+    if (EXACT_ONLY.has(f.type) && !MESH_BUILT.has(f.type) && !(f.type === 'import' && f.mesh)) { r.status = 'skipped'; r.message = f.type === 'split' ? t('kernel.feature.split_needs_exact') : t('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }); return; }   // MW.16: Split says Exact Solids
     try {
       const out = FEATURES[f.type](f, ctx) || {};
       if (out.solve) r.solve = out.solve;
       if (out.warning) r.warning = out.warning;
       if (out.count) r.count = out.count;
-      if (out.info) r.info = out.info;   // a feature's own facts (a member's cut list, D7.50)
+      if (out.solids && out.solids.length) r.solids = out.solids;   // 0.12: an import's solids (regen.bodies)
+      if (out.info) r.info = out.info;
+      if (out.body) ctx.body = ctx.T(out.body);   // 0.13 MW.14: a feature that hands back the healed body itself (defeature-mesh.js)   // a feature's own facts (a member's cut list, D7.50)
       if (out.tools) {
         const tools = out.tools.map((tl) => {
           // a mesh body keeps the id it was made with (its faceIDs name its flat faces); every other tool becomes an original
@@ -1056,6 +1270,12 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
           origin.set(oid, f.id);
           if (tl.surfs) toolSurfs.set(oid, tl.surfs);
           if (tl.faceHint !== undefined) faceHints.set(oid, tl.faceHint);
+          for (const e of tl.styled || []) {   // 0.12: the runs of a coloured import: the same feature, surfaces and face hint; their own solid and colour
+            origin.set(e.oid, f.id);
+            if (tl.surfs) toolSurfs.set(e.oid, tl.surfs);
+            if (tl.faceHint !== undefined) faceHints.set(e.oid, tl.faceHint);
+            styleOf.set(e.oid, { oid, body: e.body, colour: e.colour });
+          }
           return { m, op: tl.op, surfs: tl.surfs || null };
         });
         ctx.tools.set(f.id, tools);
@@ -1096,7 +1316,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
   flushPending();
   if (aborted) { for (const m of live) { try { m.delete(); } catch { /* already gone */ } } return null; }
 
-  let mesh = null, stats = null, faces = null, edges = null;
+  let mesh = null, stats = null, faces = null, edges = null, styleOut = null;
   if (ctx.body) {
     const b = ctx.body;
     const gm = b.getMesh();
@@ -1115,14 +1335,27 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
       if (fid) { k = featIds.indexOf(fid); if (k < 0) { featIds.push(fid); k = featIds.length - 1; } }
       for (let t = runs[r] / 3; t < runs[r + 1] / 3; t++) triFeature[t] = k;
     }
+    // 0.12: a coloured import's triangles say which solid and colour they came from: mesh.styles = [{ feature, body, colour }], mesh.triStyle = a number per triangle (−1 = none)
+    if (styleOf.size) {
+      const styles = [], at = new Map(), triStyle = new Int32Array(ntri).fill(-1);
+      for (let r = 0; r + 1 < runs.length; r++) {
+        const e = styleOf.get(ids[r]);
+        if (!e) continue;
+        const key = origin.get(ids[r]) + '|' + e.body + '|' + (e.colour || '');
+        let k = at.get(key);
+        if (k === undefined) { k = styles.length; at.set(key, k); styles.push({ feature: origin.get(ids[r]), body: e.body, colour: e.colour }); }
+        for (let t = runs[r] / 3; t < runs[r + 1] / 3; t++) triStyle[t] = k;
+      }
+      if (styles.length) { styleOut = { styles, triStyle }; }
+    }
     const bb = b.boundingBox();
     stats = {
       volume: b.volume(), area: b.surfaceArea(), genus: b.genus(), tris: ntri,
       bodies: (() => { const parts = b.decompose(); const n = parts.length; parts.forEach((p) => p.delete()); return n; })(),
       bbox: { min: [...bb.min], max: [...bb.max] },
     };
-    mesh = { positions, indices, triFeature, featIds };
-    const nf = namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64);
+    mesh = { positions, indices, triFeature, featIds, ...(styleOut || {}) };
+    const nf = namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf);
     faces = nf.faces; edges = nf.edges;
     mesh.triFace = nf.triFace;
     // the view draws these edges instead of its own 25° feature edges, so only when every triangle has its face
@@ -1134,19 +1367,22 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null } = {
   // faces / edges: brep.js's tables from the mesh (meshfaces.js), so the workspaces and picking read either kernel's result
   // threads (cosmetic and modelled) of features that built: dashed circles in the view, callouts on the drawing
   for (const id of [...ctx.threads.keys()]) if (ctx.results.get(id)?.status !== 'ok') ctx.threads.delete(id);
-  return { resumed: first, results: ctx.results, mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads, sheetmetal: ctx.sheetmetal, ...(ctx.followed.size ? { followed: [...ctx.followed] } : {}) };
+  const importBodies = [];
+  for (const g of part.features) { const r = ctx.results.get(g.id); if (r && r.status === 'ok' && r.solids) importBodies.push(...r.solids); }
+  return { resumed: first, results: ctx.results, ...(importBodies.length ? { bodies: importBodies } : {}), mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads, sheetmetal: ctx.sheetmetal, ...(ctx.followed.size ? { followed: [...ctx.followed] } : {}) };
 }
 
 /** Named faces and edges (K.2b) of a manifold mesh: each triangle matched to a surface of the tool that made it. */
-function namesOfBody(gm, mesh, toolSurfs, faceHints, segments) {
+function namesOfBody(gm, mesh, toolSurfs, faceHints, segments, styleOf = null) {
   const runs = gm.runIndex, ids = gm.runOriginalID;
   const surfLists = [], listOf = new Map();
   const triTool = new Int32Array(mesh.indices.length / 3).fill(-1);
   for (let r = 0; r + 1 < runs.length; r++) {
     const sf = toolSurfs.get(ids[r]);
     if (!sf) continue;
-    let k = listOf.get(ids[r]);
-    if (k === undefined) { k = surfLists.length; listOf.set(ids[r], k); surfLists.push(sf); }
+    const key = styleOf?.get(ids[r])?.oid ?? ids[r];
+    let k = listOf.get(key);
+    if (k === undefined) { k = surfLists.length; listOf.set(key, k); surfLists.push(sf); }
     for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
   }
   return MF.namedFaces(mesh, triTool, surfLists, { segments, triHint: faceHintsOf(gm, faceHints) });

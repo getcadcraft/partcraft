@@ -2,7 +2,7 @@
 title: Juhendite dokumendid
 summary: Muuda vaated samm-sammulisteks juhisteks: kaanelehekülg, üks lehekülg iga sammu kohta koos pildi, sammus näidatud detailide, märkuste, hoiatuste ja tööriistadega ning osade loendi lehekülg; salvestatakse PDF-ina või ühe HTML-lehena, mis prindib hästi. Mallid on failid.
 keywords: illustreeri, juhised, koostejuhised, hooldusjuhend, sammud, hoiatus, tööriistad, mall, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Ava jaotis {{ui:Juhised}} ja klõpsa {{ui:Alusta juhiseid vaadetest}}: iga vaade muutub sammuks vaadete järjekorras.

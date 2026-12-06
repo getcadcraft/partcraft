@@ -2,7 +2,7 @@
 title: Zebrastrepen en kromming
 summary: Controleer hoe glad de vlakken van een onderdeel op elkaar aansluiten, met zebrastrepen die de weergave volgen of een kleurenkaart van de gemiddelde kromming, via het menu Weergaven.
 keywords: zebra, zebrastrepen, reflectielijnen, kromming, krommingskaart, gemiddelde kromming, oppervlaktekwaliteit, continuïteit, raaklijn, g1, g2, glad, knik, markeerlijnen
-from: 78fed4c3
+from: d1992f60
 ---
 
 Twee snelle beelden van hoe glad de vlakken van een onderdeel zijn, bij elk onderdeel in de werkomgeving Design (de werkomgeving Form heeft een eigen versie, voor de vorm die u bewerkt: zie [Vrije vormen met Form](topic:form-surfaces)).

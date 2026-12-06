@@ -2,7 +2,7 @@
 title: Tài liệu hướng dẫn
 summary: Biến hình nhìn thành hướng dẫn từng bước: một trang bìa, mỗi bước một trang với hình ảnh, các chi tiết bước đó hiển thị, ghi chú, cảnh báo và công cụ, cùng một danh sách chi tiết; lưu dưới dạng PDF hoặc một trang HTML in tốt. Mẫu là các tệp.
 keywords: illustrate, hướng dẫn, hướng dẫn lắp ráp, sổ tay bảo trì, bước, cảnh báo, công cụ, mẫu, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Mở mục {{ui:Hướng dẫn}} và nhấp {{ui:Bắt đầu hướng dẫn từ các hình nhìn}}: mỗi hình nhìn trở thành một bước, theo thứ tự của các hình nhìn.

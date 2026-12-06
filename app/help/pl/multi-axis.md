@@ -2,7 +2,7 @@
 title: Obróbka 4- i 5-osiowa
 summary: Powiedz PartCraft, jakie osie obrotowe ma maszyna, pochyl narzędzie w dowolnej zwykłej operacji, wykończ powierzchnię frezem kulistym, który pochyla się podczas skrawania, albo obróć część pod narzędziem na 4. osi. Co jest zapisywane w G-kodzie i czego nie udowodniono.
 keywords: 5 osi, pięć osi, 4 osie, czwarta oś, wieloosiowa, multiaxis, 3+2, indeksowana, pozycyjna, pochylenie, pochylone narzędzie, obrotowa, stół obrotowy, głowica, oś A, oś B, oś C, TCP, RTCP, punkt środkowy narzędzia, g43.4, czas odwrotny, g93, kinematyka, oś obrotu, swarf, kąt wyprzedzenia
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Wytwarzanie może trzymać narzędzie pod kątem i może przesuwać osie obrotowe podczas skrawania. Robią to trzy rzeczy, od najprostszej w górę.

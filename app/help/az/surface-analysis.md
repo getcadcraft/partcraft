@@ -2,7 +2,7 @@
 title: Zebra zolaqları və əyrilik
 summary: Hər hansı detalın səthlərinin birləşmələrinin nə qədər hamar olduğunu yoxlayın: baxışı izləyən zebra zolaqları və ya orta əyriliyin rəng xəritəsi ilə, Görünüşlər menyusundan.
 keywords: zebra, zebra zolaqları, əks olunma xətləri, əyrilik, əyrilik xəritəsi, orta əyrilik, səth keyfiyyəti, davamlılıq, tangens, g1, g2, hamar, kəskin birləşmə, vurğulama xətləri
-from: 78fed4c3
+from: d1992f60
 ---
 
 Hər hansı detalın səthlərinin nə qədər hamar olduğuna dair iki sürətli baxış, Design iş sahəsində istənilən detalda. (Form iş sahəsinin öz baxışı var, redaktə etdiyiniz forma üçün: bax [Form ilə sərbəst formalar](topic:form-surfaces).)

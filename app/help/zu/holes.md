@@ -2,7 +2,7 @@
 title: Bhoboza izimbobo nezimbobo zokungena ezindaweni zamaphoyinti esketshi
 summary: Beka amaphoyinti esketshini ebusweni, yenza izimbobo ezilula, ezingenisiwe, ezigxunyiwe noma ezinamasondo (ISO metric), bese usetha ububanzi nokujula, bese ulungisa izimbobo ezibhoboza ngendlela engalungile.
 keywords: imbobo, umsizi wezimbobo, bhoboza, imodeli ye-thread, ukuphrinta ngo-3D, counterbore, cbore, countersink, csink, imbobo enamasondo, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, amaphoyinti, izindawo zezimbobo
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} ibhoboza imbobo eyodwa kumaphoyinti ngamanye esketshi. Iphoyinti eliphuthumayo yilona elenziwe ngethuluzi le-Point, hhayi isiphetho somugqa noma isikhungo sejika.

@@ -2,7 +2,7 @@
 title: Franges zebra i curvatura
 summary: Comproveu com de suaument s'uneixen les cares de qualsevol peça, amb franges zebra que segueixen la vista o un mapa de colors de la curvatura mitjana, des del menú Vistes.
 keywords: zebra, franges zebra, línies de reflexió, curvatura, mapa de curvatura, curvatura mitjana, qualitat de superfície, continuïtat, tangent, g1, g2, suau, plec, línies de ressaltat
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dues ullades ràpides a com de suaus són les cares d'una peça, en qualsevol peça de l'espai de treball Disseny (l'espai de treball Forma té la seva pròpia eina, per a la forma que esteu editant: vegeu [Formes lliures amb Forma](topic:form-surfaces)).

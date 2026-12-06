@@ -2,7 +2,7 @@
 title: Lichamen combineren, verplaatsen en schalen; padpatronen
 summary: Maak losse lichamen en voeg ze achteraf samen, snijd ze af of doorsnijd ze, verplaats, draai, lijn uit of kopieer ze, schaal ze gelijkmatig of per X, Y en Z, en kopieer features of lichamen langs een curve.
 keywords: lichaam, lichamen, meerdere lichamen, nieuw lichaam, combineren, booleaans, samenvoegen, snijden, doorsnijden, aftrekken, vereniging, gereedschappen behouden, lichaam verplaatsen, lichaam kopiëren, lichaam roteren, uitlijnen, verschuiven, schalen, niet-uniforme schaal, uitrekken, affine, padpatroon, patroon langs curve, array langs pad, door curve aangestuurd patroon
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

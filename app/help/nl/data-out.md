@@ -2,7 +2,7 @@
 title: Data exporteren: gegevensblad, velden en meshes
 summary: Sla het gegevensblad van een gegenereerd lichaam op als JSON of PDF, het veld als VTK-beeld (.vti) of OpenVDB-niveauset (.vdb) en het oppervlak als VTK-mesh (.vtu) voor ParaView en andere analysehulpmiddelen, en de mesh als 3MF met de gegevens van de generator. Hetzelfde onderdeel schrijft altijd dezelfde bestanden.
 keywords: exporteren, gegevensblad, json, pdf, vti, vtu, vtk, paraview, 3mf, veld, afstand met teken, signed distance, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 In de werkomgeving {{ui:Engineer}}, of in de eigenschappen van een gegenereerd lichaam, opent u **Data exporteren**:

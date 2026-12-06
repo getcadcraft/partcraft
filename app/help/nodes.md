@@ -21,7 +21,7 @@ Drag a node by its title bar. Drag the background to pan, turn the wheel to zoom
 
 ## Types and units
 
-Ports have a type: number, yes/no, point, vector, curve, surface, mesh, solid, or "geometry" for any of those. A point can feed a vector input and back. Numbers carry a unit: a **length** is in millimetres and an **angle** is in degrees. A length cannot feed an angle, and a length times a length (an area) is refused, so a wrong wire is stopped when you make it.
+Ports have a type: number, yes/no, point, vector, curve, surface, mesh, solid, or "geometry" for any of those. A point can feed a vector input and back. Numbers carry a unit: a **length** is in millimeters and an **angle** is in degrees. A length cannot feed an angle, and a length times a length (an area) is refused, so a wrong wire is stopped when you make it.
 
 A square dot is a **list**. When a list reaches a single-value input the node runs once for each item, and its result becomes a list. The shorter list repeats its last item. For example, a **Series** of heights into **Move** makes a stack of copies.
 

@@ -2,7 +2,7 @@
 title: Rippen und Knotenbleche
 summary: Versteifen Sie ein Bauteil mit einer Rippe, die als eine Linie gezeichnet wird: Sie füllt von der Linie bis zu den Wänden, mit einer festen Dicke quer zur Skizzenebene, auf der Seite, die Sie wählen.
 keywords: Rippe, Knotenblech, Steg, Versteifung, Strebe, Halterung, Eckstütze, dünne Wand, verstärken
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Magnetstudie einer Skizze
 summary: Machen Sie die geschlossenen Profile Ihrer Skizzen zu einem flachen Magnetmodell (Eisen, Magnete, Spulen), sehen Sie das Feld und lesen Sie Kraft und Drehmoment auf einem Körper ab.
 keywords: Magnet, magnetisch, Magnetostatik, Feld, Flussdichte, Kraft, Drehmoment, Spule, Joch, Eisen, B-H-Kurve, Permanentmagnet, Aktor, Motor, Magnetspule, Maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Verwenden Sie {{ui:Mehr}} in der Symbolleiste Features › {{ui:Magnetstudie von Skizzen…}} an einem Bauteil, das Skizzen hat. Jede geschlossene Form in den Skizzen, die Sie ankreuzen, ist eine Region eines flachen Modells; die Studie berechnet das magnetische Feld B sowie Kraft und Drehmoment auf einem Körper Ihrer Wahl.

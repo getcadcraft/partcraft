@@ -2,7 +2,7 @@
 title: Kentät: muodot etäisyyksinä
 summary: Mitä kenttä on (muoto tallennettuna etäisyytenä pinnasta), miten se rakennetaan alkeismuodoista, booleaneista, hiloista ja minimipinnoista skriptissä, miten siitä tulee kappale ja miksi sama skripti antaa aina samat tavut.
 keywords: kenttä, etäisyysfunktio, sdf, vokseli, gyroidi, tpms, hila, boolean, siirtymä, kuori, sulautus, kaksoiskontuurointi, deterministinen, vesitiivis, monistinen, tiili
-from: faab7480
+from: 61d8abb2
 ---
 
 **Kenttä** kuvaa muotoa etäisyydellä mistä tahansa pisteestä sen pintaan: sisällä negatiivinen, pinnalla nolla, ulkopuolella positiivinen. Säteen 5 pallon kenttä on ”etäisyys keskipisteeseen miinus 5”. Muotojen yhdistäminen on laskutoimitusta etäisyyksillä: unioni on kahdesta pienempi, leikkaus suurempi, ja yhden muodon vähentäminen toisesta on ensimmäisen ja toisen negatiivisen arvon suurempi. Muodon kasvattaminen 1 mm:llä vähentää 1 etäisyydestä; ontto seinä on etäisyys, joka on taitettu yli.

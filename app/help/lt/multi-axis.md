@@ -2,7 +2,7 @@
 title: 4 ir 5 ašių apdirbimas
 summary: Pasakykite PartCraft, kokias sukamąsias ašis turi staklės, pasukite įrankį bet kuriai įprastai operacijai, apdailinkite paviršių rutuliniu galiniu frezu, kuris lenkiasi pjaudamas, arba sukite detalę po įrankiu 4 ašimi. Kas įrašoma į G-kodą ir kas nėra įrodyta.
 keywords: 5 ašys, penkios ašys, 4 ašys, ketvirtoji ašis, daugiaašis, 3+2, fiksuota padėtis, pasvirimas, pasvirusis įrankis, sukamasis, stalas, galvutė, A ašis, B ašis, C ašis, TCP, RTCP, įrankio centro taškas, G43.4, atvirkštinis laikas, G93, kinematika, sukimosi centras, šoninis pjovimas, kampas
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Gamyba gali laikyti įrankį kampu ir gali perkelti sukamąsias ašis pjaudama. Tai daro trys dalykai, nuo paprasčiausio iki sudėtingiausio.

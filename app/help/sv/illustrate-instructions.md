@@ -2,7 +2,7 @@
 title: Instruktionsdokument
 summary: Gör om vyer till steg-för-steg-instruktioner: en försättssida, en sida per steg med dess bild, de delar det visar, anmärkningar, varningar och verktyg, samt en dellista; sparas som PDF eller som en HTML-sida som skrivs ut bra. Mallar är filer.
 keywords: illustrera, instruktioner, monteringsinstruktioner, servicemanual, steg, varning, verktyg, mall, logotyp, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Öppna avsnittet {{ui:Instructions}} och klicka på {{ui:Start instructions from the views}}: varje vy blir ett steg, i vyernas ordning.

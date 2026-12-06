@@ -2,7 +2,7 @@
 title: Krijo një formë nga ngarkesat (Gjeneruese)
 summary: Zgjidhni faqet që mbahen dhe ngarkohen, zonat që duhen mbajtur dhe ato që duhen mbajtur të lira, vëllimet dhe materialet e synuara, dhe gjeneroni rezultate: format më të forta të gjetura për çdo vëllim, të kontrolluara përsëri si solide, të krahasuara në një tabelë dhe të shkarkuara si STL, STEP ose pjesë e re.
 keywords: projektim gjenerues, optimizim topologjik, SIMP, i lehtë, rrjetë, formë organike, rezultate, krahasim, masë, pjesë e vëllimit, ruaj, mbaj brenda, pengesë, mbaj jashtë, hapësirë projektimi, madhësia minimale e anëtarit, STL, printim 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Hapësira **Gjeneruese** heq materialin që ngarkesat nuk e kanë nevojë. Ju thoni ku mbahet dhe ngarkohet pjesa, çfarë duhet të mbetet dhe çfarë duhet të mbetet e lirë; PartCraft gjen formën më të fortë për çdo vëllim të synuar (**optimizim topologjik**), kontrollon secilën përsëri si solid me materialin real, dhe shfaq rezultatet krah për krah. Punon mbi faqet e emërtuara që i jep kerneli i rrjetit pjesës (shih [Kerneli i rrjetit](topic:solid-kernels)).

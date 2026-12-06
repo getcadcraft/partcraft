@@ -2,7 +2,7 @@
 title: Seeprajuovat ja kaarevuus
 summary: Tarkista, kuinka sujuvasti minkä tahansa osan pinnat liittyvät toisiinsa. Seeprajuovat seuraavat näkymää ja kaarevuuskartta näyttää keskimääräisen kaarevuuden. Löydät ne Näkymät-valikosta.
 keywords: seepra, seeprajuovat, heijastusviivat, kaarevuus, kaarevuuskartta, keskimääräinen kaarevuus, pinnan laatu, jatkuvuus, tangentti, g1, g2, sileä, taitos, korostusviivat
-from: 78fed4c3
+from: d1992f60
 ---
 
 Kaksi nopeaa tapaa tarkastella, kuinka sileitä osan pinnat ovat, mikä tahansa osa Suunnittelu-työtilassa. (Muotoilu-työtilassa on oma vastaava, muotoa jota muokkaat varten: katso [Vapaamuotoiset muodot Muotoilu-työtilassa](topic:form-surfaces).)

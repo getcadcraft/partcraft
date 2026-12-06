@@ -2,7 +2,7 @@
 title: Draaien op een draaibank
 summary: Vlak, ruw, werk af, groef, steek af, snijd schroefdraad en boor een gedraaid onderdeel, vanaf de omtrek die het onderdeel maakt als het draait. Draaibeitels, aanzetten per omwenteling, draaiposten en wat niet is bewezen.
 keywords: draaien, draaibank, vlakken, ruwen, afwerken, groef, groeven, afsteken, schroefdraad, schroefdraad snijden, g32, g33, g96, constante oppervlaktesnelheid, css, neusradius, wisselplaatje, staaf, klauwplaat, diameter, aanzet per omwenteling, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabricage heeft zeven bewerkingen voor een draaibank. Ze werken op elk onderdeel: wat wordt gesneden is de **omtrek die het onderdeel maakt als het om het midden van het ruwdeel draait**, dus een onderdeel dat niet rond is wordt teruggedraaid tot de ronde vorm die het vasthoudt.

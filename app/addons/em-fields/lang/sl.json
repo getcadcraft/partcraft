@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Čas čela",
-  "fields.surge.r.half": "Čas do polovične vrednosti"
+  "fields.surge.r.half": "Čas do polovične vrednosti",
+  "fields.error.singular": "singularna matrika",
+  "fields.error.unconnected": "vozlišče ni povezano z nobeno znano temperaturo"
 }

@@ -2,7 +2,7 @@
 title: 数据导出：数据表、场和网格
 summary: 将生成实体的数据表保存为 JSON 或 PDF，将其场保存为 VTK 图像（.vti）或 OpenVDB 水平集（.vdb），将其表面保存为 VTK 网格（.vtu）以供 ParaView 及其他分析工具使用，并将网格保存为携带生成器数据的 3MF。同一部件始终生成相同的文件。
 keywords: 导出, 数据表, json, pdf, vti, vtu, vtk, paraview, 3mf, 场, 有符号距离, fea, cfd, 元数据, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 在{{ui:工程}}工作空间中，或在生成实体的属性中，打开**数据导出**：

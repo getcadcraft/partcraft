@@ -2,7 +2,7 @@
 title: Dokumenti sa uputstvima
 summary: Pretvorite poglede u uputstva korak po korak: naslovna strana, jedna stranica po koraku sa njegovom slikom, delovima koje prikazuje, napomenama, upozorenjima i alatkama, i spisak delova; čuva se kao PDF ili kao jedna HTML stranica koja se lepo štampa. Šabloni su datoteke.
 keywords: ilustracija, uputstva, uputstva za sklapanje, servisni priručnik, koraci, upozorenje, alatke, šablon, logotip, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Otvorite odeljak {{ui:Uputstva}} i kliknite {{ui:Pokreni uputstva iz pogleda}}: svaki pogled postaje korak, po redosledu pogleda.

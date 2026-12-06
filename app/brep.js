@@ -25,9 +25,12 @@
  * the same two faces (a split face), the one nearest that point wins. A reference whose faces are
  * gone fails with a message naming them (it is never silently moved to another edge).
  */
+import { activeSkips, second, copyTotal, patStep } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6
 import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve, curveBS } from './sketch.js';
 import * as SP from './sketch-spline.js';
+import { allTextLoops } from './sketch-text.js';   // 0.13 MW.7
 import { solveSketch } from './solver.js';
 import { builtCount, dependsOn } from './part.js';
 import { installDesign } from './brep-design.js';
@@ -219,6 +222,14 @@ export function profileCurves(sk) {
       if (closed) { pts.pop(); loops.push({ segs: [{ id: e.id, type: 'spline', bs, closed: true }], poly: pts }); }
       else segs.push({ id: e.id, type: 'spline', a: pts[0], b: pts[pts.length - 1], bs, pts });
     }
+  }
+  // 0.13 MW.7: the letters of a text are closed loops of straight pieces (the outline is flattened to a 0.12 % chord tolerance
+  // when the text is made); each piece is a line edge named `<text id>.<loop>.<piece>`
+  for (const tl of allTextLoops(sk)) {
+    const L = tl.loop, n = L.length, ls = [];
+    for (let i = 0; i < n; i++) { const a = L[i], b = L[(i + 1) % n]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) > tol) ls.push([a, b]); }
+    if (ls.length < 3) return { error: tr('model.brep.loop_too_few') };
+    loops.push({ segs: ls.map(([a, b], i) => ({ id: `${tl.id}.${tl.n}.${i}`, type: 'line', a, b })), poly: ls.map(([a]) => a) });
   }
   const nodes = [];
   const nodeOf = (p) => {
@@ -457,10 +468,13 @@ const FEATURES = {
 
   extrude(f, ctx) {
     const { oc, T, H } = ctx;
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    // MW.6: the start plane; brep-design.js extrudeExt gets the moved frame, so every end condition is measured from it
+    const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx, run: (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1) });
     const pr = profileCurves(sk);
     if (pr.error) fail(pr.error);
     if (!pr.loops.length) fail(tr('model.brep.no_profile_extrude'));
+    if (f.op === 'cut' && (sk.texts || []).some((r) => r.stencil?.height)) fail(tr('model.brep.stencil_height'));   // 0.13 MW.37: the bar height is the mesh kernel's step; the part falls back whole
     if (LIB.extrudeExtended(f)) return LIB.extrudeExt(f, ctx, pr, frame);
     const sign = (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1);   // add, intersect and new bodies grow the same way
     let h = f.depth, z0;
@@ -488,13 +502,14 @@ const FEATURES = {
 
   revolve(f, ctx) {
     const { oc, T, H } = ctx;
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx });   // MW.6
     let axis, a2, b2;
     if (f.axis && typeof f.axis === 'object') {
       // an axis from outside the sketch (an axis feature, an edge): it must lie in the sketch's plane
       const ax = resolveDir(f.axis, ctx);
       const sc = Math.max(1, V.len(V.sub(ax.o, frame.o)));
-      if (Math.abs(V.dot(ax.d, frame.n)) > 1e-9 || Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7 * sc) fail(tr('model.brep.axis_in_plane'));
+      if (Math.abs(V.dot(ax.d, frame.n)) > 1e-9 || Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7 * sc) fail(startMoves(f) ? tr('model.start.axis_plane') : tr('model.brep.axis_in_plane'));
       a2 = V.toPlane(frame, ax.o); b2 = V.toPlane(frame, V.add(ax.o, ax.d));
       axis = { id: null, construction: true };
     } else {
@@ -609,11 +624,11 @@ const FEATURES = {
 
   lpattern(f, ctx) {
     const { d } = resolveDir(f.dir, ctx);
-    const dir = V.mul(d, f.reverse ? -1 : 1);
-    if (f.bodies?.length) return LIB.bodyCopies(ctx, f, f.count, (i) => V.translation(V.mul(dir, f.spacing * i)));   // brep-bodies.js
+    const dir = V.mul(d, f.reverse ? -1 : 1), d2 = second(f) ? resolveDir(f.dir2, ctx).d : null;   // 0.13 ORS4.28: a second direction
+    if (f.bodies?.length) return LIB.bodyCopies(ctx, f, copyTotal(f), (i) => V.translation(patStep(f, dir, d2, i)));   // brep-bodies.js
     const seeds = seedTools(f, ctx);
     const tools = [];
-    for (let i = 1; i < f.count; i++) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(V.mul(dir, f.spacing * i)), `@${f.id}#${i}`)));
+    for (let i = 1; i < copyTotal(f); i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(patStep(f, dir, d2, i)), `@${f.id}#${i}`)));
     return { tools };
   },
 
@@ -624,7 +639,7 @@ const FEATURES = {
     if (f.bodies?.length) return LIB.bodyCopies(ctx, f, f.count, (i) => V.rotationAbout(o, d, step * i));   // brep-bodies.js
     const seeds = seedTools(f, ctx);
     const tools = [];
-    for (let i = 1; i < f.count; i++) tools.push(...seeds.map((t) => moveTool(ctx, t, V.rotationAbout(o, d, step * i), `@${f.id}#${i}`)));
+    for (let i = 1; i < f.count; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.rotationAbout(o, d, step * i), `@${f.id}#${i}`)));
     return { tools };
   },
 
@@ -687,7 +702,7 @@ const FEATURES = {
 };
 
 // the Design features of brep-design.js (reference geometry, sweep, loft, draft, the extended extrude)
-const LIB = { fail, SMap, profileCurves, profileFaces, nameSweep, sketchOf, resolvePlane, resolveDir, occtMessage, describeName, nearest, bodyRange, refName };
+const LIB = { fail, SMap, profileCurves, profileFaces, nameSweep, sketchOf, resolvePlane, resolveDir, occtMessage, describeName, nearest, bodyRange, refName, splineGeom };   // splineGeom: brep-bodies.js (MW.16)
 installDesign(FEATURES, LIB);
 // the freeform features of surface.js (form, patch, surface loft, stitch, thicken, offset/extend/trim surface)
 installSurface(FEATURES, { ...LIB, splineGeom });
@@ -699,6 +714,7 @@ installSheet(FEATURES, LIB);
 installRib(FEATURES, LIB);
 // threads on round faces (brep-thread.js, 0.5 WL.29): cosmetic on this kernel
 installThread(FEATURES, LIB);
+FEATURES.helix = FEATURES.coil = (f) => LIB.fail(tr('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }));   // 0.13 MW.2: the Helix and the Coil are the mesh kernel's (helix-mesh.js)
 
 /** Z-up (STEP, STL, 3MF) → PartCraft's Y-up: (x, y, z) → (x, z, −y); column-major. */
 export const Z_TO_Y = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
@@ -971,7 +987,7 @@ export function readStepShape(oc, text, { cache = true } = {}) {
  * Rebuild the part with OCCT. Mutates each sketch's geometry to its solved state. Never throws for a
  * feature problem. `keep`: also return the live body shape (`shape`, the caller deletes it) for exports.
  */
-export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: meshOpts = {}, noMesh = false } = {}) {
+export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: meshOpts = {}, noMesh = false, onlyBody = null } = {}) {   // onlyBody (0.13 MW.16): `shape` holds that body alone
   const T = makeArena();
   const H = helpers(oc, T);
   let tableCache = null, edgeCache = null;
@@ -1035,7 +1051,7 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
     }
   }
   let shape = null;
-  if (keep && ctx.body) shape = copyShape(ctx.body);
+  if (keep && ctx.body) { const one = onlyBody ? LIB.bodyShape(ctx, onlyBody) : ctx.body; shape = one ? copyShape(one) : null; }
   const sheets = noMesh ? [] : sheetMeshes(ctx);   // surface bodies (surface.js), for the view
   const { bodies, faceBody } = mesh ? LIB.bodyList(ctx) : { bodies: [], faceBody: [] };   // brep-bodies.js
   T.free();
@@ -1186,9 +1202,10 @@ export function stepText(oc, shape, { name = 'Part', schema = 'AP242' } = {}) {
 
 /** Rebuild and write STEP in one go → { text, stats } (throws Error when there is no solid). */
 export function exportStep(part, oc, opts = {}) {
-  const r = regenerateBrep(part, oc, { keep: true, noMesh: true });
+  const { body = null, ...rest } = opts;   // body: one body's id, exported alone (0.13 MW.16)
+  const r = regenerateBrep(part, oc, { keep: true, noMesh: true, onlyBody: body });
   if (!r.shape) throw new Error(tr('model.brep.no_solid_export'));
-  try { return { text: stepText(oc, r.shape, { name: part.name, ...opts }) }; } finally { r.shape.delete(); }
+  try { return { text: stepText(oc, r.shape, { name: part.name, ...rest }) }; } finally { r.shape.delete(); }
 }
 
 /** Facts about STEP text read back by OCCT (for the import dialog and the tests). */

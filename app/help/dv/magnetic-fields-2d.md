@@ -2,7 +2,7 @@
 title: 2-D ގައި މެގްނެޓިކް ފީލްޑްސް (ޓިއުޓޯރިއަލް)
 summary: ޕްރޮގްރާމް ލައިބްރަރީން އެލެކްޓްރޯމެގްނެޓަކާ ނުވަތަ ޕާމަނަންޓް މެގްނެޓަކުގެ މެގްނެޓިކް ފީލްޑް ހިސާބު ކުރޭ: މިސާލްތައް ރަން ކުރޭ، ފްލަކްސް ޑެންސިޓީ، ގެޕް ފީލްޑް، އިންޑަކްޓަންސް އަދި ޕުލް ކިޔާ، ޑިޒައިން ބަދަލުކުރޭ، އަދި ކޮއިލް، މެގްނެޓް އަދި އަހަންގެ އެކަމަށް މޮޑެލް އަމިއްލައަށް ހަދާ.
 keywords: magnetic, magnetostatics, magnetic field, flux density, tesla, electromagnet, solenoid, coil, ampere turns, iron core, air gap, permeability, inductance, magnetic force, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft ގެ އެނަލިސިސް ލައިބްރަރީން 2-D ގައި ކޮއިލް އަދި އަހަންގެ މެގްނެޓިކް ފީލްޑް ހިސާބު ކުރެވޭ: ދިގު ކަމަށްވާ އެއްޗެއްގެ ކްރޮސް ސެކްޝަން، މިސާލަކަށް އެލެކްޓްރޯމެގްނެޓް، ޓްރާންސްފޯމަރ ކޯރ، ބަސްބާ ނުވަތަ މޮޓަރުގެ ކްރޮސް ސެކްޝަން. މި ޓިއުޓޯރިއަލް ލައިބްރަރީގެ އެލެކްޓްރޯމެގްނެޓް މިސާލް ރަން ކުރޭ، ކިޔުން ކިޔަވާ، ބަދަލު ކުރޭ، އަމިއްލަ ޝޭޕް ފޯރމް ކުރާ ގޮތް ދައްކައި، ދެން ޕާމަނަންޓް މެގްނެޓެއް އިތުރު ކުރޭ.

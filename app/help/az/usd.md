@@ -2,7 +2,7 @@
 title: Hissəni və ya yığımı USD kimi ixrac edin
 summary: Hissəni, və ya bütün yığımı hər detal bir dəfə və hər surət öz yerində olmaqla USD paketi kimi yazın.
 keywords: usd, usdz, openusd, ixrac, yığım, paket, vizuallaşdırma, səhnə
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 {{ui:İxrac}} › {{ui:USD paketi (.usdz)}} seçin.

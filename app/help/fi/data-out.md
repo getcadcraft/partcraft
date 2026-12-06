@@ -2,7 +2,7 @@
 title: Tietojen vienti: tietolomake, kentät ja verkot
 summary: Tallenna generoidun kappaleen tietolomake JSON- tai PDF-muodossa, sen kenttä VTK-kuvana (.vti) tai OpenVDB-tasojoukkona (.vdb) ja sen pinta VTK-verkkona (.vtu) ParaViewille ja muille analyysityökaluille sekä verkko 3MF-tiedostona, joka sisältää generaattorin tiedot. Sama osa kirjoittaa aina samat tiedostot.
 keywords: vienti, tietolomake, json, pdf, vti, vtu, vtk, paraview, 3mf, kenttä, etäisyysfunktio, fea, cfd, metatiedot, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Mitoitus}}-työtilassa tai generoidun kappaleen ominaisuuksissa avaa **Tietojen vienti**:

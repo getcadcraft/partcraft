@@ -2,7 +2,7 @@
 title: Nodos: construír un modelo conectando
 summary: Conecte números en puntos, puntos en curvas e curvas en superficies. Cambie un número e todo o que depende del reconstrúese. Cada nodo tamén é unha liña de CraftScript, e o grafo gárdase no ficheiro.
 keywords: nodos, editor de nodos, programación visual, paramétrico, grafo, cables, portos, forma libre, nurbs, unión de perfís, extrusión, revolución, círculo, curva, superficie, serie, rango, aleatorio, lista, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 O editor de **Nodos** constrúe xeometría conectando caixas. Cada caixa (un nodo) fai un traballo pequeno: crear un número, un punto, un círculo, unha unión de perfís. Conecte o resultado dun co enlace do seguinte, e o modelo segue os cambios cando cambia un número ao inicio.

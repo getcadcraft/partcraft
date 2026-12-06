@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Facteur de qualité",
   "physics.mems.a.um": "Entrefer (µm)",
   "physics.mems.a.q": "Facteur de qualité",
-  "physics.stray.p.layout": "Coupe de la scène : source en bleu, détecteur en rouge"
+  "physics.stray.p.layout": "Coupe de la scène : source en bleu, détecteur en rouge",
+  "physics.error.notpd": "non définie positive",
+  "physics.error.forward": "semi2d : la polarisation directe n'est pas modélisée",
+  "physics.drive.u.pole_pairs": "paires de pôles",
+  "physics.drive.u.pct_first": "% du premier",
+  "physics.stray.u.source_port": "° port source",
+  "physics.stray.u.detector_port": "° port détecteur"
 }

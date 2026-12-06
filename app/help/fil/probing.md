@@ -2,7 +2,7 @@
 title: Probing: hanapin ang piyesa at itakda ang work offset
 summary: Hawakan ang top face, gilid, butas o boss gamit ang probe at hayaang ilipat ng control ang work offset sa kinaroroonan ng piyesa, o sukatin lang. Ano ang kaya ng bawat control, at ano ang hindi pa napatunayan.
 keywords: probe, probing, touch probe, touch off, work offset, g54, g31, g38.2, skip, datum, hanapin ang centre, bore, boss, edge, itakda ang zero, measure, inspection, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} sa Manufacture ay nagsusulat ng probing cycle sa program: hinahawakan ng probe ang piyesa, at inililipat ng control ang work offset (G54) ayon sa pagkakaiba ng nahanap na surface at ng kinaroroonang sinasabi ng model. Pagkatapos, sa tamang lugar na talaga ng piyesa pumuputol ang mga susunod na operation.

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "د مخ وخت",
-  "fields.surge.r.half": "د نیمایي ارزښت وخت"
+  "fields.surge.r.half": "د نیمایي ارزښت وخت",
+  "fields.error.singular": "تکین ماتریکس",
+  "fields.error.unconnected": "نود د هیڅ معلومې تودوخې سره نه دی تړل شوی"
 }

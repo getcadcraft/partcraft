@@ -2,7 +2,7 @@
 title: Az interaktív 3D-fájl
 summary: A kézikönyv exportálása egyetlen HTML-fájlba, amely bármely böngészőben offline megnyílik, telepítés, fiók és követés nélkül: a modell, a nézetek, az alkatrészlista (mindkét irányban összekötve), az animáció és a nagyító.
 keywords: illusztrálás, interaktív, 3D-fájl, html, offline, megjelenítő, megosztás, vevő, gyártócsarnok
-from: 4de4e074
+from: b7163f97
 ---
 
 Válassza az {{ui:Exportálás}} parancsot, majd a {{ui:Formátum}} beállításnál az {{ui:Interaktív 3D fájl (HTML, offline megnyílik)}} lehetőséget: ez egyetlen `.html` fájlt ment. Küldje el e-mailben, tegye USB-pendrive-ra vagy megosztott mappába: bármely böngészőben megnyílik, amely támogatja a WebGL 2-t, számítógépen, táblagépen vagy telefonon.

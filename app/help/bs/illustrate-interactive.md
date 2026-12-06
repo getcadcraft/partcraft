@@ -2,7 +2,7 @@
 title: Interaktivna 3D datoteka
 summary: Izvezite priručnik kao jednu HTML datoteku koja se otvara van mreže u bilo kojem pregledniku, bez instalacije, računa i praćenja: model, pogledi, spisak dijelova (povezan u oba smjera), animacija i lupa.
 keywords: ilustracija, interaktivno, 3d datoteka, html, van mreže, pregledač, dijeljenje, kupac, proizvodni pogon
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Izvoz}}, zatim {{ui:Kao}} {{ui:Interaktivna 3D datoteka (HTML, otvara se van mreže)}}, spašava jednu `.html` datoteku. Pošaljite je e-poštom, stavite na USB stick ili u dijeljenu mapu: otvara se u bilo kojem pregledniku sa WebGL 2, na računaru, tabletu ili telefonu.

@@ -2,7 +2,7 @@
 title: Desbaste 3D e maquinação de restos
 summary: Retirar o bruto em redor de todo o modelo, nível a nível, com uma fresa plana, de nariz redondo ou esférica, deixando sobremedida para o acabamento; depois, deixar uma ferramenta mais pequena cortar apenas onde a primeira deixou material. O que os percursos garantem e o que não garantem.
 keywords: desbaste 3d, desbaste, maquinação de restos, desbaste de restos, bruto restante, bruto a deixar, passo em profundidade, níveis, nível z, linha de água, rampa, mergulho, entalhe, ferramenta mais pequena
-from: 29ddc266
+from: ded16d2a
 ---
 
 Duas operações em Fabrico, em {{ui:Mais}} na sua barra de ferramentas, retiram bruto de todo o **modelo** em 3D, com a ferramenta mantida vertical (ou segundo a [direção da ferramenta](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) própria da operação). Não pedem seleções.

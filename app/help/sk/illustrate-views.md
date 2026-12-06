@@ -2,7 +2,7 @@
 title: Pohľady, vzhľady, rezy a lupa
 summary: Návod drží usporiadaný zoznam pohľadov. Každý ukladá kameru, rozložený stav a pre každú súčiastku to, či je zobrazená alebo v priehľade, jej nepriehľadnosť a farbu, ďalej štýl, rez alebo výrez kvádrom a lupu.
 keywords: ilustrácia, pohľad, kamera, skryť, priehľad, izolovať, nepriehľadnosť, farba, rez, výrez, lupa, röntgen, štýl čiarovej kresby
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scéna a jej pohľady

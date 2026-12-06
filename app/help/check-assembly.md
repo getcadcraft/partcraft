@@ -3,7 +3,7 @@ title: Check an assembly for clashes and motion
 summary: Find parts that overlap with Clash, drag any joint's values to watch the motion, and sweep a joint through its range to find where parts collide.
 section: tasks
 order: 120
-keywords: interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check
+keywords: interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose
 ---
 
 Two checks run on the parts as they are placed: **Clash** looks for overlapping material right now, and the **motion check** moves one joint through its range and looks for overlaps along the way.
@@ -31,7 +31,7 @@ The result is cleared whenever the assembly changes. Run {{ui:Clash}} again afte
 | **Thread fit (cosmetic threads)** | The shared volume is inside both parts' threads: a bolt in a tapped hole. Cosmetic threads are drawn at the thread's full size, so they always overlap a little. |
 | **Touching faces** | No shared volume, but faces in contact (within 0.001 mm). |
 
-Modelled threads (see [Threads on shafts and bores, drawn or modelled](topic:threads)) are real geometry: what they share is an **Overlap**.
+Modeled threads (see [Threads on shafts and bores, drawn or modeled](topic:threads)) are real geometry: what they share is an **Overlap**.
 
 ### Hide what you do not need to see
 
@@ -92,3 +92,44 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 **Solve** runs the load in steps and shows the contact force, the deepest sinking in, the largest movement and the largest stress. A part with no pair is left out and the card says so. Frictionless contact does not hold a part sideways: give every part a support in its own Simulation study, or bond it, or the steps may not settle. The pairs and settings are saved in the assembly file.
 
 **Export CalculiX deck** writes the same model as a CalculiX input file (.inp). CalculiX is a separate program you install and run yourself; **Read CalculiX results (.frd)** then reads the displacements back on this assembly's mesh and refuses a file made for another mesh. The solver here is plastic-capable but not explicit dynamics, and nothing here is a certified analysis: have an engineer check anything that matters.
+
+Notes pinned to a part (Notes on the part) stay with the part; notes on parts placed in an assembly are not shown in the assembly yet.
+
+## What makes it slow?
+
+When an assembly has become slow to open or to turn, choose {{ui:What makes it slow?}} in the Assembly group. A card opens over the view with one row for every part, the heaviest first. Nothing in the assembly changes: no undo step is added and the file is not marked as changed.
+
+The line on top says the figures were measured on this computer in this session: the times change from run to run, so compare them only with other runs on the same computer. Below it come the totals: parts, copies, triangles in all, the time to build the parts and the time the joints took to place.
+
+| Column | What it means |
+|---|---|
+| Part | The part's name. Click it to select a copy of the part in the view and in the tree. |
+| Features | How many features the part's history holds. |
+| Build time (ms) | How long the part took to build the last time it was built. With the Exact Solids kernel the time includes the wait for its worker, because it is taken around the request. |
+| Triangles each | The triangles of one copy. A dash means the number could not be read: it is never shown as 0. |
+| Copies | How many copies of the part the assembly holds. The parts of a sub-assembly are rows of their own, and its members count as copies. |
+| Triangles in all | Triangles each times copies. |
+| Share | The larger of the part's share of the build time and its share of the triangles. |
+
+The three rows with the largest share carry a warning mark, with the word "heaviest" in its tooltip and for screen readers. With fewer parts, fewer rows are marked. With more than 300 parts the card lists the first 300 rows and says how many are left out; {{ui:Save CSV}} has all of them.
+
+### What to try
+
+Under the table, one sentence for each rule that applies, naming the part. If none applies it says "Nothing stands out."
+
+- **Many triangles in many copies:** a part holds more than 30 % of all triangles and has more than 10 copies.
+- **Slow build:** a part takes more than 40 % of the build time and more than 200 ms.
+- **Detail in copies:** a part with more than 10 copies has fillets, chamfers, threads or patterns (linear, circular or along a path) in its history.
+- **Loose copies:** more than 20 copies of one part, none of them held by a component pattern.
+- **Joints with problems:** some joints have problems (the ones marked free do not count).
+- **Lightweight display is off:** the assembly holds more than 200,000 triangles in all. {{ui:Views}} › {{ui:Lightweight display}} draws boxes while you turn the view: see [Large assemblies](topic:build-assembly).
+
+### The buttons
+
+- {{ui:Measure again}} clears the built parts and rebuilds every one of them once, to take fresh times. The status line says it is rebuilding; the new times are filled in when it is done.
+- {{ui:Copy}} copies the table as text; {{ui:Save CSV}} saves the same rows as a CSV file with a heading row and a totals row.
+- {{ui:Close}} closes the card.
+
+### Not built
+
+The report names what to try; it does not change anything for you. It does not show the time of each feature inside a part, memory figures, or a comparison of two runs, and a sub-assembly is not opened one level down: its parts are listed like any other.

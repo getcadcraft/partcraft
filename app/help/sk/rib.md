@@ -2,7 +2,7 @@
 title: Rebrá a výstuhy
 summary: Vystužte diel rebrom nakresleným ako jedna čiara: vyplní sa od čiary po steny na hrúbku, ktorú nastavíte naprieč rovinou náčrtu, na strane, ktorú zvolíte.
 keywords: rebro, výstuha, vzpera, stojina, podpera, držiak, rohová podpora, tenká stena, vystužiť
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

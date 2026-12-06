@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kvaliteegitegur",
   "physics.mems.a.um": "Pilu (µm)",
   "physics.mems.a.q": "Kvaliteegitegur",
-  "physics.stray.p.layout": "Stseeni lõige: allikas sinisena, detektor punasena"
+  "physics.stray.p.layout": "Stseeni lõige: allikas sinisena, detektor punasena",
+  "physics.error.notpd": "ei ole positiivselt määratud",
+  "physics.error.forward": "semi2d: otsepinget ei modelleerita",
+  "physics.drive.u.pole_pairs": "pooluspaarid",
+  "physics.drive.u.pct_first": "% esimesest",
+  "physics.stray.u.source_port": "° lähteport",
+  "physics.stray.u.detector_port": "° detektorport"
 }

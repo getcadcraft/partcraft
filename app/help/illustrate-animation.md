@@ -1,6 +1,6 @@
 ---
 title: Animate a manual
-summary: Key the parts (place, shown or hidden, opacity, colour) and the camera at a time, record the steps of an exploded view, play the views one after another, then play it here or save a video.
+summary: Key the parts (place, shown or hidden, opacity, color) and the camera at a time, record the steps of an exploded view, play the views one after another, then play it here or save a video.
 section: tasks
 order: 167
 keywords: illustrate, animation, keyframe, timeline, explode animation, camera, video, webm, mp4, play
@@ -8,7 +8,7 @@ keywords: illustrate, animation, keyframe, timeline, explode animation, camera, 
 
 Open the {{ui:Animation}} section:
 
-- {{ui:Key everything}}, {{ui:Key the selected parts}} and {{ui:Key the camera}} store how things are now at the current time: each part's place, whether it is shown, its opacity and colour, and the camera. Change the scene, move the {{ui:Time}} slider, key again: the animation goes from one key to the next.
+- {{ui:Key everything}}, {{ui:Key the selected parts}} and {{ui:Key the camera}} store how things are now at the current time: each part's place, whether it is shown, its opacity and color, and the camera. Change the scene, move the {{ui:Time}} slider, key again: the animation goes from one key to the next.
 - {{ui:Record the exploded view}} adds one key per step of the scene's exploded view, a second a step, after what is there.
 - {{ui:Views as camera stops}} plays the views in order: the camera moves to each, holds it, and the parts take each view's looks.
 

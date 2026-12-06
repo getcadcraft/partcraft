@@ -2,7 +2,7 @@
 title: Skoðaðu innviðina með sniðsýn
 summary: Skerðu hlutinn eða samsetningu með plani til að sjá inn í hana, með skurðflötunum fylltum. Færðu planið með rennistiku, skerðu á flatan flöt sem þú smellir á, og snúðu við hvaða hlið er skorin burt.
 keywords: snið, sniðsýn, skurður, skurðarsýn, þversnið, klipping, innan í, sneið, plan, lok, skygging, sniðsýn samsetningar
-from: a7555f7c
+from: e290c528
 ---
 
 **Sniðsýnin** sker líkanið með plani svo þú sjáir inn í það: göt, vasa, veggþykktir, hvernig hlutar í samsetningu liggja saman. Hún virkar í öllum vinnusvæðum og í samsetningu. Opnaðu hana úr valmyndinni {{ui:Sýn}} í hópnum **Sýn**, með {{ui:Sniðsýn}}, eða ýttu á {{key:X}}. Spjald opnast neðst til vinstri í sýninni.

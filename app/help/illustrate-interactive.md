@@ -15,6 +15,6 @@ In the file:
 - Click a row of the parts list to light up its parts; click a part to light up its row.
 - When the manual has an animation, a bar under the model plays it, pauses it and scrubs through it.
 
-The file carries everything it needs (the model, the viewer and three.js, under its MIT licence) and forbids every request: it cannot reach the internet, has no account and no tracking.
+The file carries everything it needs (the model, the viewer and three.js, under its MIT license) and forbids every request: it cannot reach the internet, has no account and no tracking.
 
 Interactive 3D inside a PDF is not offered: browsers and most PDF readers cannot show it, and the reader that can keeps it switched off by default. The HTML file is the interactive answer.

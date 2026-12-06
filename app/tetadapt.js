@@ -129,14 +129,14 @@ export function adaptiveTet(job, solvePass, { onProgress = () => {}, cancelled =
     const t0 = Date.now();
     let r;
     try { r = solvePass(cur, span(i)); } catch (e) {
-      if (!last || (e && e.message === 'Cancelled')) throw e;
+      if (!last || (e && e.message === 'Canceled')) throw e;
       stop = 'failed'; message = t('study.adapt.msg.failed', { n: i + 1, msg: e && e.message ? e.message : String(e), prev: i }); break;
     }
     last = r;
     rows.push({ pass: i + 1, elements: r.summary.elements, nodes: r.summary.nodes, dofs: r.summary.dofs, errorPct: r.errorPct, maxVm: r.maxVm ? r.maxVm.value : null, maxDisp: r.maxDisp ? r.maxDisp.value : null, maxT: r.maxT ?? null, maxFlux: r.maxFlux ?? null, freqs: r.freqs ? r.freqs.slice(0, 6) : null, factors: r.factors ? r.factors.slice(0, 6) : null, errorParts: r.errorParts || null, quality: r.summary.quality ? r.summary.quality.minDihedral : null, ms: Date.now() - t0 });
     if (r.errorPct <= target) { stop = 'target'; message = t('study.adapt.msg.target', { err: r.errorPct.toFixed(2), target, n: i + 1 }); break; }
     if (i + 1 >= passes) { stop = 'passes'; message = t('study.adapt.msg.passes', { n: passes, err: r.errorPct.toFixed(2), target }); break; }
-    if (cancelled && cancelled()) throw new Error('Cancelled');
+    if (cancelled && cancelled()) throw new Error('Canceled');
     span(i)(0.99, 'Refining');
     const mk = markForRefinement(cur.tm, r.err, r.energy, r.errSq, { target });
     let tm2;

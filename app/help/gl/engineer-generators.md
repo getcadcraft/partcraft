@@ -2,7 +2,7 @@
 title: Pezas a partir da física: xeradores
 summary: O espazo de traballo Engineer e a función Corpo xerado: escoller un xerador, definir as súas entradas (caudal, presión, temperaturas, material, impresora) e obter unha peza dimensionada con fórmulas de manual, coa súa folla de datos, comprobacións de fabricación e ficheiros para ferramentas de análise. As mesmas entradas dan sempre a mesma peza.
 keywords: engineer, xerador, corpo xerado, física, regras, intercambiador de calor, colector, boquilla, retícula, xiroide, folla de datos, entradas, determinista, mesmas entradas mesma peza, comprobacións de fabricación, impresión 3D, cama de po
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **xerador** é un script que dimensiona unha peza a partir dos seus requisitos e a constrúe. Un xerador de intercambiadores de calor toma o calor que hai que transferir, os dous caudais e as súas temperaturas, a presión e o material; calcula de que tamaño debe ser o núcleo e de que grosor a súa parede, constrúeo, e indícalle os números que usou e de onde saíu cada un. Cambie unha entrada e a peza segue o cambio.

@@ -2,7 +2,7 @@
 title: Calore, sforzo termico e instabilità
 summary: Trova le temperature di una parte da temperature fisse, flusso di calore, potenza termica, convezione e irraggiamento (in regime stazionario o nel tempo), applica a uno studio di sforzo un aumento di temperatura e trova il carico al quale una parte snella si instabilizza, con ciò che ciascun metodo può e non può dire.
 keywords: termico, trasmissione del calore, calore, temperatura, conduzione, convezione, coefficiente di film, irraggiamento, emissività, flusso di calore, potenza termica, generazione di calore, dissipatore, transitorio, tempo, raffreddamento, riscaldamento, Crank-Nicolson, Eulero implicito, bilancio termico, sforzo termico, sforzo termico nel tempo, transitorio termico, tempra, shock termico, storia degli sforzi, tempo peggiore, dilatazione termica, coefficiente di dilatazione, instabilità, instabilità di Eulero, fattore di carico, carico critico, colonna, snello, autovalore
-from: 1a1b7545
+from: 52740004
 ---
 
 Questi studi si trovano nell'area di lavoro Simulazione, accanto a sforzo statico e frequenze naturali (vedi [Verificare sforzo e deformazione](topic:simulation)). Sceglierli nel campo **Tipo** del pannello. Usano la stessa mesh di piccoli cubi e lo stesso elenco di materiali; ogni materiale della libreria ha una conducibilità termica, un calore specifico e un coefficiente di dilatazione (valori tipici da manuale, mostrati in **Proprietà**).

@@ -2,7 +2,7 @@
 title: Animacja instrukcji
 summary: Klatkuj części (położenie, pokazanie lub ukrycie, nieprzezroczystość, kolor) i kamerę w określonym czasie, nagraj kroki widoku rozstrzelonego, odtwarzaj widoki jeden po drugim, potem odtwórz tutaj albo zapisz wideo.
 keywords: ilustracja, animacja, klatka kluczowa, oś czasu, animacja rozstrzelenia, kamera, wideo, webm, mp4, odtwarzanie
-from: df4f91f9
+from: 9680c20c
 ---
 
 Otwórz sekcję {{ui:Animation}}:

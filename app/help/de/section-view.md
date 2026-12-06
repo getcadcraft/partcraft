@@ -2,7 +2,7 @@
 title: Mit einer Schnittansicht ins Innere sehen
 summary: Das Bauteil oder eine Baugruppe mit einer Ebene schneiden, um das Innere mit gefüllten Schnittflächen zu sehen. Die Ebene mit einem Schieber verschieben, auf einer angeklickten ebenen Fläche schneiden und umkehren, welche Seite weggeschnitten wird.
 keywords: Schnitt, Schnittansicht, schneiden, Ausschnitt, Querschnitt, Freischnitt, Abschneiden, Inneres, Scheibe, Ebene, Kappen, Schraffur, Baugruppenschnitt
-from: a7555f7c
+from: e290c528
 ---
 
 Die **Schnittansicht** schneidet das Modell mit einer Ebene, damit Sie ins Innere sehen können: Bohrungen, Taschen, Wandstärken und wie Bauteile in einer Baugruppe zusammenliegen. Sie funktioniert in jedem Arbeitsbereich und in einer Baugruppe. Öffnen Sie sie über das Menü {{ui:Ansichten}} in der Gruppe **Ansicht**, über {{ui:Schnittansicht}} oder mit {{key:X}}. Unten links in der Ansicht öffnet sich eine Karte.

@@ -2,7 +2,7 @@
 title: O arquivo 3D interativo
 summary: Exporte o manual como um único arquivo HTML que abre offline em qualquer navegador, sem instalação, conta nem rastreamento: o modelo, as vistas, a lista de peças (ligada nos dois sentidos), a animação e a lupa.
 keywords: ilustrar, interativo, arquivo 3d, html, offline, visualizador, compartilhar, cliente, chão de fábrica
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Exportar}}, depois {{ui:Como}} {{ui:Arquivo 3D interativo (HTML, abre offline)}}, salva um arquivo `.html`. Envie por e-mail, coloque em um pen drive ou em uma pasta compartilhada: ele abre em qualquer navegador com WebGL 2, em computador, tablet ou celular.

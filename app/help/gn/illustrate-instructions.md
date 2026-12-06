@@ -2,7 +2,7 @@
 title: Documentos de instrucciones
 summary: Ejapo instrucciones paso a paso desde las vistas: peteĩ portada, peteĩ página cada paso-pe imagen ndive, piezas ohechaukáva, notas, avisos ha herramientas, ha peteĩ lista de piezas; ojeguarda PDF-pe térã peteĩ página HTML-pe oimprimíva porã. Plantillas ha archivo-kuéra.
 keywords: illustrate, instrucciones, instrucciones de armado, manual de servicio, pasos, aviso, herramientas, plantilla, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Eabrí la sección {{ui:Instructions}} ha eklikea {{ui:Start instructions from the views}}: vista peteĩ-peteĩ ojapóta peteĩ paso, vistas-kuéra orden-pe.

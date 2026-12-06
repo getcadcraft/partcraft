@@ -380,7 +380,7 @@ function library(c) {
     '    Set WorldAxis = feat',
     'End Function',   // i18n-ignore: VBA macro text
     '',
-    "' a reference plane through o, o + u, o + v (metres), from three 3D sketch points; made once per key",   // i18n-ignore: VBA macro text
+    "' a reference plane through o, o + u, o + v (meters), from three 3D sketch points; made once per key",   // i18n-ignore: VBA macro text
     'Function MakePlane(ByVal k As String, ByVal nm As String, ByVal ox As Double, ByVal oy As Double, ByVal oz As Double, ByVal ux As Double, ByVal uy As Double, ByVal uz As Double, ByVal vx As Double, ByVal vy As Double, ByVal vz As Double) As Object',   // i18n-ignore: VBA macro text
     '    Dim p1 As Object',   // i18n-ignore: VBA macro text
     '    Dim p2 As Object',   // i18n-ignore: VBA macro text
@@ -414,7 +414,7 @@ function library(c) {
     '    Set MakePlane = feat',
     'End Function',   // i18n-ignore: VBA macro text
     '',
-    "' ---- sketches: PartCraft hands world points (metres); the open sketch's transform turns them into sketch u, v",   // i18n-ignore: VBA macro text
+    "' ---- sketches: PartCraft hands world points (meters); the open sketch's transform turns them into sketch u, v",   // i18n-ignore: VBA macro text
     'Function OpenSketch(ByVal nx As Double, ByVal ny As Double, ByVal nz As Double, ByVal xx As Double, ByVal xy As Double, ByVal xz As Double) As Boolean',   // i18n-ignore: VBA macro text
     '    Dim swSketch As Object',   // i18n-ignore: VBA macro text
     '    Dim mVec As Object',   // i18n-ignore: VBA macro text
@@ -750,7 +750,7 @@ function library(c) {
     '    Named = True',
     'End Function',   // i18n-ignore: VBA macro text
     '',
-    "' give a feature's dimension PartCraft's name (found by its value: metres, radians, or a count)",   // i18n-ignore: VBA macro text
+    "' give a feature's dimension PartCraft's name (found by its value: meters, radians, or a count)",   // i18n-ignore: VBA macro text
     'Sub NameDim(feat As Object, ByVal nm As String, ByVal sysVal As Double)',   // i18n-ignore: VBA macro text
     '    Dim dDim As Object',   // i18n-ignore: VBA macro text
     '    Dim dm As Object',   // i18n-ignore: VBA macro text
@@ -1225,7 +1225,7 @@ export function partToSwb(input, opts = {}) {
       'End If',   // i18n-ignore: VBA macro text
     ];
     proc(pre, `${f.name}: sketch on ${planeWords(f.plane)}`, open, ['Dim feat As Object', 'Dim ok As Boolean']);   // i18n-ignore: VBA macro text
-    chunked(`${pre}_Draw`, `${f.name}: curves, points, relations, dimensions (sketch units: metres)`, body.length ? body : ["' (empty sketch)"]);   // i18n-ignore: VBA macro text
+    chunked(`${pre}_Draw`, `${f.name}: curves, points, relations, dimensions (sketch units: meters)`, body.length ? body : ["' (empty sketch)"]);   // i18n-ignore: VBA macro text
     steps.push(pre);
     carried.add(f.id);
   }
@@ -1407,6 +1407,7 @@ export function partToSwb(input, opts = {}) {
     if (dl.why2) note(t('xch.swm.note.named', { name: f.name, text: dl.why2 }));
     const seeds = seedLines(f, 'MarkPatternSeed');
     if (!seeds) return skip(f, t('xch.swm.why.seed_missing'));
+    if (f.skip?.length) note(t('xch.swm.note.skipped', { name: f.name, list: f.skip.join(', ') }));
     const swn = nameFor(f);
     const full = !lin && Math.abs(f.angle - 360) < 1e-9;
     const body = [...head(swn), 'Call swModel.ClearSelection2(True)', ...dl.lines, ...seeds,
@@ -1657,10 +1658,10 @@ export function partToSwb(input, opts = {}) {
   const header = [
     `' ${name}.swb - a macro for SolidWorks written by PartCraft (getcadcraft.com), ${opts.date || new Date().toISOString().slice(0, 10)}.`,   // i18n-ignore: VBA macro text
     "' Run it in SolidWorks with Tools > Macro > Run and pick this file. It makes a new part from the default part",
-    `' template, sets millimetres and builds ${name} natively: ${stats.carried} of ${stats.features} features with their sketches,`,   // i18n-ignore: VBA macro text
+    `' template, sets millimeters and builds ${name} natively: ${stats.carried} of ${stats.features} features with their sketches,`,   // i18n-ignore: VBA macro text
     `' relations and dimensions, ${nVars} global variable${nVars === 1 ? '' : 's'} and ${nEqs} equation${nEqs === 1 ? '' : 's'}. Each step logs what happened; a summary shows at the end.`,   // i18n-ignore: VBA macro text
     `' ${FORMAT_NOTE}`,
-    "' The SolidWorks API takes metres and radians: every number below is in metres (sketch points in model coordinates,",   // i18n-ignore: VBA macro text
+    "' The SolidWorks API takes meters and radians: every number below is in meters (sketch points in model coordinates,",   // i18n-ignore: VBA macro text
     "' turned into sketch coordinates as each sketch opens).",   // i18n-ignore: VBA macro text
     ...(notes.length ? ["'", "' Notes:", ...notes.map((s) => `'   - ${cp1252(s)}`)] : []),
     '',

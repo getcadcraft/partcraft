@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "फ्रन्ट समय",
-  "fields.surge.r.half": "आधा मानमा पुग्ने समय"
+  "fields.surge.r.half": "आधा मानमा पुग्ने समय",
+  "fields.error.singular": "एकल म्याट्रिक्स",
+  "fields.error.unconnected": "कुनै नोड कुनै ज्ञात तापक्रमसँग जोडिएको छैन"
 }

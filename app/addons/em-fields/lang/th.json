@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "เวลาหน้าคลื่น",
-  "fields.surge.r.half": "เวลาถึงค่าครึ่งหนึ่ง"
+  "fields.surge.r.half": "เวลาถึงค่าครึ่งหนึ่ง",
+  "fields.error.singular": "เมทริกซ์เอกฐาน",
+  "fields.error.unconnected": "มีโหนดที่ไม่ได้เชื่อมต่อกับอุณหภูมิที่ทราบค่าใด ๆ"
 }

@@ -2,7 +2,7 @@
 title: STL၊ OBJ သို့မဟုတ် 3MF ကို solid body အဖြစ် ဖွင့်ခြင်း
 summary: စကင်နာ၊ 3D ပုံနှိပ်ဆိုက် သို့မဟုတ် အခြား ပရိုဂရမ်မှ mesh ကို ဖြတ်နိုင်၊ ထည့်နိုင်၊ ပုံဆွဲချက်ပေါ် ပုံဆွဲနိုင်သော solid အဖြစ် ပြောင်းပါ။ PartCraft က ပြင်ဆင်သည်များနှင့် မလုပ်နိုင်သည်များ။
 keywords: stl, obj, 3mf, mesh, mesh to solid, convert mesh, scan, watertight, repair, holes, gaps, units, up axis, imported body, flat faces
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft သည် STL၊ OBJ နှင့် 3MF mesh များကို **solid body** အဖြစ် ဖွင့်သည်။ body သည် solid အခြားတစ်ခုကဲ့သို့ အလုပ်လုပ်သည်: ဖြတ်၊ ထည့်၊ အပေါက်ထွင်၊ pattern လုပ်၊ assembly သို့မဟုတ် machining အတွက် သုံး၊ ပြား မျက်နှာများပေါ် ပုံဆွဲချက်ဆွဲနိုင်သည်။ ၎င်း၏ကိုယ်ပိုင် history မရှိပါ: mesh သည် တြိဂံများသာ ဖြစ်သောကြောင့် အရွယ်အစားကို ပြောင်း၍မရ၊ ထည့်ခြင်း သို့မဟုတ် ဖြတ်ခြင်းသာ လုပ်နိုင်သည်။

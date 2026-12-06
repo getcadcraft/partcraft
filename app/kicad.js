@@ -20,6 +20,7 @@
  */
 import * as P from './part.js';
 import * as S from './sketch.js';
+import { t } from './i18n.js';
 
 export class KicadError extends Error {}   // i18n-ignore (developer message: the importer shows the report, not this)
 
@@ -31,6 +32,7 @@ export function parseSexp(text) {
   const stack = [[]];
   while (i < n) {
     const c = src[i];
+    // i18n-ignore-start: tokenizer assertions, developer text (the importer shows the report)
     if (c === '(') { const a = []; stack[stack.length - 1].push(a); stack.push(a); i++; if (stack.length > 200) throw new KicadError('nested too deeply'); }
     else if (c === ')') { if (stack.length < 2) throw new KicadError('unbalanced ")"'); stack.pop(); i++; }
     else if (c === '"') {
@@ -41,7 +43,7 @@ export function parseSexp(text) {
     } else if (/\s/.test(c)) i++;
     else { let j = i; while (j < n && !/[\s()"]/.test(src[j])) j++; stack[stack.length - 1].push(src.slice(i, j)); i = j; }
   }
-  if (stack.length !== 1) throw new KicadError('unbalanced "("');
+  if (stack.length !== 1) throw new KicadError('unbalanced "("');   // i18n-ignore-end
   return stack[0];
 }
 
@@ -98,7 +100,7 @@ function chain(pieces, notes) {
       }
     }
     if (near(cur[0], cur[cur.length - 1]) && cur.length > 3) loops.push(cur.slice(0, -1));
-    else notes.push('An outline piece does not close (' + cur.length + ' points); it was left out.');
+    else notes.push(t('kicad.note.open_piece', { n: cur.length }));
   }
   return loops;
 }
@@ -111,7 +113,7 @@ const place = (at, rot, p) => {
 
 export function readBoard(text) {
   const root = parseSexp(text).find((x) => Array.isArray(x) && txt(x[0]) === 'kicad_pcb');
-  if (!root) throw new KicadError('This is not a KiCad board (no kicad_pcb).');
+  if (!root) throw new KicadError(t('kicad.err.not_board'));
   const notes = [];
   const thickness = num(kid(kid(root, 'general') || [], 'thickness')?.[1], 1.6) || 1.6;
   const edge = [];
@@ -128,11 +130,11 @@ export function readBoard(text) {
     else if (k === 'gr_poly') { const pts = (kid(kid(g, 'pts') || [], 'xy') ? kids(kid(g, 'pts'), 'xy').map(xy) : []); if (pts.length > 2) edge.push(flipPts([...pts, pts[0]])); }
     else if (k === 'gr_arc' && s && e) {
       if (m) { const a = threePoint(s, m, e); if (a) edge.push(flipPts(arcPoints(a[0], a[1], a[2], a[3]))); else edge.push(flipPts([s, e])); }
-      else { const ang = num(kid(g, 'angle')?.[1]); const r = Math.hypot(e[0] - s[0], e[1] - s[1]); const a0 = Math.atan2(e[1] - s[1], e[0] - s[0]); edge.push(flipPts(arcPoints(s, r, a0, rad(ang)))); notes.push('An old-format arc (centre, end, angle) was read; its direction is unchecked.'); }
+      else { const ang = num(kid(g, 'angle')?.[1]); const r = Math.hypot(e[0] - s[0], e[1] - s[1]); const a0 = Math.atan2(e[1] - s[1], e[0] - s[0]); edge.push(flipPts(arcPoints(s, r, a0, rad(ang)))); notes.push(t('kicad.note.old_arc')); }
     }
   }
   const loops = chain(edge, notes);
-  if (!loops.length) notes.push('No closed board outline was found on Edge.Cuts.');
+  if (!loops.length) notes.push(t('kicad.note.no_outline'));
   const holes = [], parts = [];
   const seen = new Set();
   for (const f of root.filter(Array.isArray)) {
@@ -168,13 +170,13 @@ export function readBoard(text) {
           const oval = txt(dr[1]) === 'oval';
           const d = oval ? Math.min(num(dr[2]), num(dr[3])) : num(dr[1]);
           const slot = oval && Math.abs(num(dr[2]) - num(dr[3])) > 1e-6;
-          if (d > 0) { const [hx, hy] = place(at, rot, pat); holes.push({ x: hx, y: hy, d, plated: kind === 'thru_hole', slot }); if (slot) notes.push('A slot (oval drill) on ' + ref + ' was cut as a round hole of its smaller width.'); }
+          if (d > 0) { const [hx, hy] = place(at, rot, pat); holes.push({ x: hx, y: hy, d, plated: kind === 'thru_hole', slot }); if (slot) notes.push(t('kicad.note.slot', { ref })); }
         }
       }
     }
     if (!court.length && pads && pads === npPads) continue;   // a mounting hole: the hole is cut, nothing stands up
     const pts = court.length ? court : local;
-    if (!pts.length) { notes.push(ref + ' has no courtyard or pads; no box was made for it.'); continue; }
+    if (!pts.length) { notes.push(t('kicad.note.no_box', { ref })); continue; }
     const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0])), y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
     let name = ref, n = 2;
     while (seen.has(name)) name = ref + '_' + n++;
@@ -194,7 +196,7 @@ function polygon(sk, pts) {
 }
 
 export function boardPart(board, { name = 'Board' } = {}) {
-  if (!board.loops.length) throw new KicadError('The board has no closed outline, so there is nothing to build.');
+  if (!board.loops.length) throw new KicadError(t('kicad.err.nothing_to_build'));
   const part = P.newPart(name);
   const vars = [{ name: 'board_t', expr: String(+board.thickness.toFixed(4)) }];
   const links = [];
@@ -220,9 +222,9 @@ export function importKicad(text, name = 'Board') {
   const board = readBoard(text);
   const part = boardPart(board, { name: String(name).replace(/\.kicad_pcb$/i, '') || 'Board' });
   const report = [
-    'Board ' + board.thickness + ' mm thick, ' + board.loops.length + ' outline' + (board.loops.length === 1 ? '' : 's') + ', ' + board.holes.length + ' holes, ' + board.parts.length + ' parts as boxes.',
+    t('kicad.report.summary', { thickness: board.thickness, outlines: t('kicad.report.outlines', { n: board.loops.length }), holes: board.holes.length, parts: board.parts.length }),
     'Part heights are placeholders guessed from the reference letter (KiCad keeps them only in the 3-D model): edit h_<reference> in Parameters.',
-    ...(board.parts.some((p) => p.model) ? ['The 3-D models the footprints name were not loaded.'] : []),
+    ...(board.parts.some((p) => p.model) ? [t('kicad.note.no_models')] : []),
     ...board.notes,
   ];
   return { part, board, report };

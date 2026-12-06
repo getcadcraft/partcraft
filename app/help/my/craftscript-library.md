@@ -2,7 +2,7 @@
 title: ခွဲခြမ်းစိတ်ဖြာမှု စာကြည့်တိုက်
 summary: Script workspace ရှိ ဖတ်ရလွယ်သော ခွဲခြမ်းစိတ်ဖြာမှု script များ၏ စာကြည့်တိုက်: အုပ်စုတစ်ခုစီတွင် ပါဝင်သည့်အရာများ၊ function ကို read-only ဖြင့် ဖွင့်ခြင်း၊ method၊ references နှင့် check ပါဝင်သော header၊ ကိုယ်ပိုင်မိတ္တူ ပြုလုပ်ခြင်း၊ နှင့် မိတ္တူက library function ကို ဘယ်လို အစားထိုးသည်။
 keywords: စာကြည့်တိုက်, craftlib, ခွဲခြမ်းစိတ်ဖြာမှု, electromagnet, static, modal, thermal, topology optimization, top88, SIMP, electromagnetics, electrostatics, magnetostatics, fluid, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, references, check, verification, မိတ္တူ, အရိပ်
-from: bf993859
+from: 8de5939f
 ---
 
 ခွဲခြမ်းစိတ်ဖြာမှု စာကြည့်တိုက်သည် script များစုစည်းမှု ဖြစ်ပြီး တစ်ခုစီသည် အပေါ်မှအောက်သို့ ဖတ်နိုင်သော function တစ်ခု ဖြစ်သည်: stiffness matrix ကို မည်သို့ စုဆောင်းသည်၊ boundary condition များကို မည်သည့်နေရာတွင် ထည့်သည်၊ solver မည်သည်ကို run သည်၊ ရလဒ်များကို မည်သို့ တွက်ချက်သည်။ ၎င်းအတွင်းရှိ မည်သည့်အရာမျှ ဝှက်ထားခြင်း မရှိပါ; မြန်နှုန်းမြင့် အတွင်းပိုင်း loop များ (element matrix၊ sparse solver၊ meshing) တို့သာ built-in ဖြစ်သည်။

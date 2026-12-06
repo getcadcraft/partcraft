@@ -2,7 +2,7 @@
 title: Ekspor part atau rakitan sebagai USD
 summary: Tulis part, atau seluruh rakitan dengan setiap part sekali dan setiap salinan ditempatkan, sebagai paket USD.
 keywords: usd, usdz, openusd, ekspor, rakitan, paket, render, scene
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Pilih {{ui:Ekspor}} › {{ui:Paket USD (.usdz)}}.

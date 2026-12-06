@@ -19,6 +19,7 @@ import { registerStudyReader } from './part.js';
 import { paramRows, setParameter } from './agents.js';
 import { t as tr } from './i18n.js';
 import { mountShellModules as mountCore } from './shell-mount-core.js';   // the doc's block, shared (0.11 PERF.74)
+import './print-fit.js';   // 0.13 MW.68: registers the Fit note's study reader (part.studies.fit)
 
 /** The doc's block, now the shared shell-mount-core.js (0.11 PERF.74), with this app's words for "a file was opened". */
 export function mountShellModules(host) { return mountCore(host, { opened: () => tr('shellmount.file.opened') }); }

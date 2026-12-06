@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Сапа коэффициенті",
   "physics.mems.a.um": "Саңылау (µm)",
   "physics.mems.a.q": "Сапа коэффициенті",
-  "physics.stray.p.layout": "Көрініс қимасы: көз көк, детектор қызыл"
+  "physics.stray.p.layout": "Көрініс қимасы: көз көк, детектор қызыл",
+  "physics.error.notpd": "оң анықталмаған",
+  "physics.error.forward": "semi2d: тура бағыттағы ығысу модельденбеген",
+  "physics.drive.u.pole_pairs": "полюс жұптары",
+  "physics.drive.u.pct_first": "бірінші мәннің %",
+  "physics.stray.u.source_port": "° бастапқы порт",
+  "physics.stray.u.detector_port": "° детектор порты"
 }

@@ -2,7 +2,7 @@
 title: Andmete eksport: andmeleht, väljad ja võrgud
 summary: Salvesta genereeritud keha andmeleht JSON või PDF formaadis, selle väli VTK pildina (.vti) või OpenVDB tasemekomplektina (.vdb) ning pind VTK võrguna (.vtu) ParaView'le ja teistele analüüsitööriistadele, ning võrk 3MF-ina, mis kannab generaatori andmeid. Sama detail kirjutab alati samad failid.
 keywords: eksport, andmeleht, json, pdf, vti, vtu, vtk, paraview, 3mf, väli, märgistatud kaugus, fea, cfd, metaandmed, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Insener}} tööruumis või genereeritud keha omadustes ava **Andmete eksport**:

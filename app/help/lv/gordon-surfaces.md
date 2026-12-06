@@ -2,7 +2,7 @@
 title: Virsmas caur līkņu tīklu (Gordona virsma)
 summary: Izveidojiet vienu gludu virsmu caur profilu un vadlīniju līkņu režģi, kas zīmētas skicēs vai ņemtas no modeļa šķautnēm; aizveriet to līdz cietam ķermenim, ja profili ir slēgti, un kas ir precīzs, kas pielāgots, un ziņojumi, kad tīkls neiederas.
 keywords: tangenss, g1, tangences, tangenciāla nepārtrauktība, spoguļa plakne, Gordona virsma, līkņu tīkls, robežvirsma, tīkla virsma, profili, vadlīnijas, vadlīniju līknes, loft ar vadlīnijām, vadlīniju sliedes, apvalks, transfinite, Coons, B-spline virsma, brīva forma virsma
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

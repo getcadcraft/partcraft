@@ -2,7 +2,7 @@
 title: Torneado nun torno
 summary: Refrente, desbaste, acabado, ranurado, separación, roscado e taladrado dunha peza torneada, a partir do perfil que a peza forma ao xirar. Ferramentas de torno, avances por volta, posts de torno e o que non foi probado.
 keywords: torneado, torno, tornear, refrentado, desbaste, acabado, ranura, ranurado, separación, separar, rosca, roscado, g32, g33, g96, velocidade de corte constante, css, raio da punta, plaquita, barra, plato, diámetro, avance por volta, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabricación ten sete operacións para torno. Serven para calquera peza: o que se corta é o **perfil que a peza forma ao xirar** arredor do centro do material en bruto, así que unha peza que non é redonda se torna ata a forma redonda que a sostén.

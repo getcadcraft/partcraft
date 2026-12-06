@@ -2,7 +2,7 @@
 title: Superficies a través de una red de curvas (superficie de Gordon)
 summary: Cree una única superficie suave a través de una cuadrícula de curvas de perfil y de guía dibujadas en croquis o tomadas de aristas del modelo; ciérrela a un sólido cuando los perfiles sean cerrados, y qué es exacto, qué se ajusta y los mensajes cuando una red no encaja.
 keywords: tangente, G1, tangencia, continuidad tangente, plano de simetría, superficie de Gordon, red de curvas, superficie de frontera, superficie reticular, superficie de red, perfiles, guías, curvas guía, loft con guías, carriles guía, piel, transfinita, Coons, superficie B-spline, superficie libre
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

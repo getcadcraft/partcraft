@@ -2,7 +2,7 @@
 title: ການກັດ 4 ແລະ 5 ແກນ
 summary: ບອກ PartCraft ວ່າເຄື່ອງມີແກນໝຸນແບບໃດ, ອຽງເຄື່ອງມືສຳລັບການດຳເນີນງານທຳມະດາໃດກໍໄດ້, ຕົບແຕ່ງພື້ນຜິວດ້ວຍ ball end mill ທີ່ອຽງຂະນະຕັດ, ຫຼື ໝຸນຊິ້ນສ່ວນພາຍໃຕ້ເຄື່ອງມືໃນແກນທີ 4. ສິ່ງທີ່ຂຽນໃສ່ G-code, ແລະ ສິ່ງທີ່ຍັງບໍ່ໄດ້ພິສູດ.
 keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, tilted tool, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufacture ສາມາດຖືເຄື່ອງມືໃນມຸມໜຶ່ງ, ແລະ ມັນສາມາດເຄື່ອນແກນໝຸນໃນຂະນະທີ່ຕັດ. ສາມສິ່ງເຮັດມັນ, ຈາກງ່າຍທີ່ສຸດຂຶ້ນໄປ.

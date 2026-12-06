@@ -2,7 +2,7 @@
 title: Acabado 3D: paralelo e scallop
 summary: Acabe a superficie curva de todo o modelo cunha fresa de punta esférica, redonda ou plana, en liñas paralelas a calquera ángulo ou en pasadas separadas unha distancia fixa, de xeito que as crestas entre elas conserven a altura que pida. O que garanten as traxectorias e o que non.
 keywords: acabado 3D, acabado, paralelo, raster, scallop, scallop constante, cúspide, punta esférica, punta redonda, superficie, tolerancia, paso lateral, pendente, material a deixar, drop cutter, rascadura
-from: 942d2341
+from: 3411b957
 ---
 
 Dúas operacións de Fabricación cortan a **superficie completa do modelo** coa ferramenta mantida vertical (tres eixos). Non precisan seleccións: traballan sobre todo o modelo que se ve desde arriba. Desbaste primeiro a peza (adaptativo ou cavidade); unha pasada de acabado sobre material sen cortar avisa de que cortaría fondo.

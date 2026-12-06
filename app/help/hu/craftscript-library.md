@@ -2,7 +2,7 @@
 title: Az elemzőkönyvtár
 summary: Az elemzőkönyvtár olvasható elemzőszkriptjei a Szkript munkaterületen: mi van az egyes csoportokban, függvény megnyitása csak olvasásra, a fejléce a módszerrel, hivatkozásokkal és ellenőrzéssel, saját másolat készítése, és hogyan veszi át a másolat a könyvtári függvény helyét.
 keywords: könyvtár, craftlib, elemzés, elektromágnes, statikus, modális, hő, topológia-optimalizálás, top88, SIMP, elektromágnesesség, elektrosztatika, magnetosztatika, folyadék, rácsos Boltzmann, LBM, háló, voxel, tetraéderek, hivatkozások, ellenőrzés, verifikáció, másolat, árnyék
-from: bf993859
+from: 8de5939f
 ---
 
 Az elemzőkönyvtár szkriptek gyűjteménye; mindegyik egy olyan függvény, amelyet felülről lefelé el lehet olvasni: hogyan épül fel a merevségi mátrix, hova kerülnek a peremfeltételek, melyik megoldó fut, és hogyan számítódnak ki az eredmények. Semmi sincs benne fekete dobozba zárva; csak a gyors belső ciklusok (elemmátrixok, ritka megoldók, hálózás) beépítettek.

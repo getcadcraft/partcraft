@@ -2,7 +2,7 @@
 title: Ukuhlola: thola ingxenye usethe ukushintshwa komsebenzi
 summary: Thinta ubuso obuphezulu, uhlangothi, imbobo noma i-boss ngeprobhu bese uvumela umlawuli ukuthi ahambise ukushintshwa komsebenzi kulapho ingxenye ikhona ngempela, noma alinganise kuphela. Yini umlawuli ngamunye angayenza, nokuthi yini engafakazelwe.
 keywords: iprobhu, ukuhlola, iprobhu lokuthinta, ukuthinta, ukushintshwa komsebenzi, g54, g31, g38.2, skip, datum, thola isikhungo, imbobo, boss, umphetho, setha ize, linganisa, ukuhlola, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} ku-Manufacture ibhala umjikelezo wokuhlola kuhlelo: iprobhu ithinta ingxenye, futhi umlawuli uhambisa ukushintshwa komsebenzi (G54) ngomehluko phakathi kwalapho ubuso bathololwa khona nalapho imodeli ithi bukhona khona. Imisebenzi elandelayo ibe isika lapho ingxenye ikhona ngempela.

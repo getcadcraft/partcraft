@@ -3,7 +3,7 @@ title: 4- og 5-akse-bearbeiding
 summary: Fortell PartCraft hvilke roterende akser maskinen har, vipp verktøyet for en vanlig operasjon, finish en overflate med en kulefres som heller mens den skjærer, eller dreie delen under verktøyet på en 4. akse. Hva som skrives til G-koden, og hva som ikke er bevist.
 keywords: 5-akse, femakse, 4-akse, fjerde akse, flerakse, multiakse, 3+2, indeksert, posisjonsstyrt, vipp, vippet verktøy, roterende, trunnion, bord, hode, A-akse, B-akse, C-akse, TCP, RTCP, verktøyets senterpunkt, G43.4, invers tid, G93, kinematikk, dreiepunkt, sidefresing, tilnærmingsvinkel
 
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Produksjon kan holde verktøyet i en vinkel, og den kan flytte de roterende aksene mens den skjærer. Tre ting gjør det, fra det enkleste og oppover.

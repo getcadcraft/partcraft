@@ -2,7 +2,7 @@
 title: Dungi zebra și curbură
 summary: Verificați cât de lin se îmbină fețele oricărei piese, cu dungi zebra care urmează vederea sau o hartă de culori a curburii medii, din meniul Vederi.
 keywords: zebra, dungi zebra, linii de reflexie, curbură, hartă de curbură, curbură medie, calitatea suprafeței, continuitate, tangent, g1, g2, neted, muchie ascuțită, linii de evidențiere
-from: 78fed4c3
+from: d1992f60
 ---
 
 Două verificări rapide ale netezimii fețelor unei piese, pe orice piesă din spațiul de lucru Design (spațiul de lucru Form are propriul său instrument, pentru forma pe care o editați: vezi [Forme libere cu Form](topic:form-surfaces)).

@@ -2,7 +2,7 @@
 title: ការបង្វិលលើឡាត
 summary: ផ្ទៃ ការកាត់ដំបូង បញ្ចប់ ចង្អាត ផ្ដាច់ ខ្សែ និងខួងគ្រឿងដែលបានបង្វិល ពីព្រំប្រទល់ដែលគ្រឿងបង្កើតនៅពេលវាបង្វិល។ ឧបករណ៍ឡាត ល្បឿនក្នុងមួយបង្វិល post ឡាត និងអ្វីដែលមិនទាន់បានបញ្ជាក់។
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 ការផលិតមានប្រតិបត្តិការប្រាំពីរសម្រាប់ឡាត។ ពួកវាធ្វើការលើគ្រឿងណាក៏បាន៖ អ្វីដែលត្រូវកាត់គឺ**ព្រំប្រទល់ដែលគ្រឿងបង្កើតនៅពេលវាបង្វិល** ជុំវិញចំណុចកណ្ដាលនៃដុំវត្ថុ ដូច្នេះគ្រឿងដែលមិនមែនជារង្វង់ត្រូវបានបង្វិលចុះទៅរាងមូលដែលកាន់វា។

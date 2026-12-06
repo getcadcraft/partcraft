@@ -3,7 +3,7 @@ title: Write and run scripts (Script workspace)
 summary: The Script workspace step by step: write a CraftScript or Lua script, run it with F5, read the console, keep results in the variables for the next script, show meshes, fields and plots, stop a run, and save scripts with the part.
 section: tasks
 order: 145
-keywords: script, scripting, script while modelling, pop out, second screen, second monitor, param, params, parameters in scripts, CraftScript, Lua, code, program, editor, console, REPL, command line, run, F5, run selection, stop, variables, workspace, plot, field, mesh, legend, sub-display, analysis, automation, matrix, numerical
+keywords: script, scripting, script while modelling, pop out, second screen, second monitor, param, params, parameters in scripts, CraftScript, Lua, code, program, editor, console, REPL, command line, run, F5, run selection, stop, variables, workspace, plot, field, mesh, legend, sub-display, analysis, automation, matrix, numerical, script while modeling
 ---
 
 **Preview.** Scripting is new in PartCraft 0.3 and is a preview: the language, the library and the way scripts are saved may still change, and scripts written now may need small edits later. Tell us what breaks.
@@ -52,18 +52,18 @@ What a script **shows** (meshes, fields, plots, tables) is not drawn over your m
 
 Every top-level variable a script makes lands in the **Variables** tab (name, type, size, smallest and largest value) and stays there for the next script, in either language. That is how one script meshes, the next solves, and a third plots.
 
-- Click a variable to show it: meshes, fields and models in the 3D view, arrays as a table (plus a line plot for a vector or a colour map for a matrix) in the sub-displays.
+- Click a variable to show it: meshes, fields and models in the 3D view, arrays as a table (plus a line plot for a vector or a color map for a matrix) in the sub-displays.
 - {{ui:Save as JSON}}, {{ui:Save as CSV}} (a table of numbers) and {{ui:Save as HDF5}} download it; {{ui:Delete}} removes it; {{ui:Clear all}} empties the workspace.
 - Tick **Save the variables with the part** to keep them in the part file (up to 32 MB; bigger ones stay for this visit only). When you open such a part, the panel offers to load them.
 
 ## Meshes, fields and plots
 
-- `show(m)` draws a mesh; `show(f)` colours a field on its mesh with a legend. The **Shown** list at the top left of the view hides ({{ui:eye}}) or removes each item, and hides or shows the part itself. Under the legend, type a range (**From**, **to**) or press {{ui:Auto}}; a vector or stress field also offers which component to show.
+- `show(m)` draws a mesh; `show(f)` colors a field on its mesh with a legend. The **Shown** list at the top left of the view hides ({{ui:eye}}) or removes each item, and hides or shows the part itself. Under the legend, type a range (**From**, **to**) or press {{ui:Auto}}; a vector or stress field also offers which component to show.
 - `show(f, 'deform', u, 'scale', 50)` draws the mesh moved by a displacement field `u`, enlarged 50 times (without `scale`, about 8 % of the model's size).
 - Click a shown mesh: the nearest node, the element and the field values there appear in the sub-displays (**Picked**).
-- `plot`, `imagesc` and `table` put a line plot, a colour map of a 2-D array or a table in the sub-displays. A plot with the same `'id'` (or title) as an earlier one replaces it, so a loop can update one convergence plot; `'append', true` adds a curve to it. {{ui:Clear}} empties the sub-displays; the arrow folds them away.
+- `plot`, `imagesc` and `table` put a line plot, a color map of a 2-D array or a table in the sub-displays. A plot with the same `'id'` (or title) as an earlier one replaces it, so a loop can update one convergence plot; `'append', true` adds a curve to it. {{ui:Clear}} empties the sub-displays; the arrow folds them away.
 - With two or more plots, {{ui:Side by side}} shows them all at once (the newest six); clicking a table's or picture's tab shows that one alone again.
-- Every plot has {{ui:PNG}}, {{ui:SVG}} and {{ui:CSV}} under it. PNG and SVG print it on white in the paper colours, whatever the theme (PNG 1600 × 1000 pixels; SVG scales without blurring); CSV holds its numbers with every digit: one column of x and a column per curve when the curves share x, otherwise one row per point with the curve's name.
+- Every plot has {{ui:PNG}}, {{ui:SVG}} and {{ui:CSV}} under it. PNG and SVG print it on white in the paper colors, whatever the theme (PNG 1600 × 1000 pixels; SVG scales without blurring); CSV holds its numbers with every digit: one column of x and a column per curve when the curves share x, otherwise one row per point with the curve's name.
 - {{key:F}} or {{ui:Fit}} fits the view to what is shown.
 
 ## Files

@@ -2,7 +2,7 @@
 title: Útflutningur gagna: gagnablað, reitir og möskvar
 summary: Vistaðu gagnablað myndaðs búks sem JSON eða PDF, reit hans sem VTK-myndskrá (.vti) eða OpenVDB-jöfnumengi (.vdb) og yfirborð hans sem VTK-möskva (.vtu) fyrir ParaView og önnur greiningarverkfæri, og möskvann sem 3MF sem ber gögn rafalsins. Sami hluti skrifar alltaf sömu skrárnar.
 keywords: útflutningur, gagnablað, json, pdf, vti, vtu, vtk, paraview, 3mf, reitur, fjarlægðarreitur með formerki, fea, cfd, lýsigögn, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Í {{ui:Verkfræði}}-vinnusvæðinu, eða í eiginleikum myndaðs búks, opnaðu **Útflutningur gagna**:

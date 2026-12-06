@@ -2,7 +2,7 @@
 title: Abrir un STL, OBJ o 3MF como cuerpo sólido
 summary: Convierta una malla de un escáner, de un sitio de impresión 3D o de otro programa en un sólido que puede cortar, al que puede agregar material y sobre el que puede hacer croquis; qué repara PartCraft en el camino y qué no puede reparar.
 keywords: stl, obj, 3mf, malla, malla a sólido, convertir malla, escaneo, hermética, reparar, agujeros, huecos, unidades, eje hacia arriba, cuerpo importado, caras planas
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft abre las mallas STL, OBJ y 3MF como **cuerpos sólidos**. El cuerpo funciona como cualquier otro sólido: córtelo, agréguele material, taládrelo, haga patrones con él, úselo en un ensamblaje o para mecanizado, y dibuje croquis sobre sus caras planas. No tiene historial propio: una malla es solo triángulos, así que sus medidas no pueden cambiarse, solo agregarse o cortarse.

@@ -2,7 +2,7 @@
 title: 3D-grovbearbejdning og restbearbejdning
 summary: Ryd råemnet rundt om hele modellen niveau for niveau med en plan-, tønde- eller kugleformet endefræser, og efterlad materiale til efterbearbejdningen; lad derefter en mindre fræser skære kun der, hvor den første efterlod materiale. Hvad banerne garanterer, og hvad de ikke gør.
 keywords: 3d-grovbearbejdning, grovbearbejdning, grov, restbearbejdning, restmateriale, efterladt materiale, dybdeskridt, niveauer, z-niveau, vandlinje, rampe, stødboring, gennemskæring, mindre fræser
-from: 29ddc266
+from: ded16d2a
 ---
 
 To operationer i Fremstilling, under {{ui:Mere}} på værktøjslinjen, rydder råemne fra **hele modellen** i 3D, med værktøjet holdt lodret (eller langs operationens egen [værktøjsretning](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). De kræver ingen valg.

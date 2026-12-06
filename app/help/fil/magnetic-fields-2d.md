@@ -2,7 +2,7 @@
 title: Magnetic field sa 2-D (tutorial)
 summary: Kuwentahin ang magnetic field ng electromagnet o permanent magnet gamit ang analysis library: patakbuhin ang mga halimbawa, basahin ang flux density, gap field, inductance at pull, baguhin ang disenyo, at gumawa ng sarili mong model ng coil, magnet at iron.
 keywords: magnetic, magnetostatics, magnetic field, flux density, tesla, electromagnet, solenoid, coil, ampere turns, iron core, air gap, permeability, inductance, magnetic force, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet
-from: 215f6601
+from: f71cbb28
 ---
 
 Kayang kuwentahin ng analysis library ng PartCraft ang magnetic field ng mga coil at iron sa 2-D: isang cross-section ng bagay na mahaba at pare-pareho ang hugis sa haba nito, gaya ng electromagnet, transformer core, busbar o cross-section ng motor. Pinapatakbo ng tutorial na ito ang electromagnet example ng library, binabasa ang sinasabi nito, binabago ito, ipinapakita kung paano i-model ang sarili mong hugis, at saka nagdaragdag ng permanent magnet.

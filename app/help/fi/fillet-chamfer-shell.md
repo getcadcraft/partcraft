@@ -2,7 +2,7 @@
 title: Pyöristä, viistä ja ontota pyöristyksellä, viistolla ja kuorella
 summary: Valitse särmiä ja lisää vakio- tai muuttuvasäteisiä pyöristyksiä sekä yhtä suuria, kahta etäisyyttä tai etäisyys-kulma -viisteitä, ontota osa Kuorella valitsemalla avattavat pinnat, vaihda muotoelementin käyttämät särmät tai pinnat ja korjaa yleisimmät virheet.
 keywords: pyöristys, pyöristä, sulautus, viiste, viistä, kuori, ontota, seinän paksuus, särmät, pinnat, valitse särmät, Shift-napsautus, avoin pinta, tarkka ydin, verkkoydin, ei vielä toteutettu
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

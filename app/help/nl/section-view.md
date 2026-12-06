@@ -2,7 +2,7 @@
 title: Binnenkant bekijken met een doorsnedeweergave
 summary: Het onderdeel of een samenstelling snijden met een vlak om binnenin te kijken, met de snijvlakken opgevuld. Het vlak verschuiven met een schuifregelaar, snijden op een plat vlak dat u aanklikt, en omkeren welke kant wordt weggesneden.
 keywords: doorsnede, doorsnedeweergave, snijden, uitsnijding, dwarsdoorsnede, afknippen, binnenkant, plakken, vlak, afdekkingen, arcering, doorsnede samenstelling
-from: a7555f7c
+from: e290c528
 ---
 
 De **doorsnedeweergave** snijdt het model met een vlak zodat u binnenin kunt kijken: gaten, uitsparingen, wanddiktes, en hoe onderdelen in een samenstelling op elkaar aansluiten. Ze werkt in elke werkomgeving en in een samenstelling. Open haar via het menu {{ui:Weergaven}} in de groep **Weergave**, {{ui:Doorsnedeweergave}}, of druk op {{key:X}}. Een kaart opent linksonder in het beeld.

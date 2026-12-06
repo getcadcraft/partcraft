@@ -2,7 +2,7 @@
 title: Noder: byg en model ved at forbinde
 summary: Forbind tal til punkter, punkter til kurver og kurver til flader. Ændr et tal, og alt efter det bygges om. Hver node er også en linje CraftScript, og grafen gemmes i filen.
 keywords: noder, node-editor, visuel scripting, parametrisk, graf, forbindelser, porte, frit formet, freeform, nurbs, loft, ekstrudér, drej, cirkel, kurve, flade, række, interval, tilfældig, liste, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Noder**-editoren bygger geometri ved at forbinde bokse med hinanden. Hver boks (en node) udfører et lille job: laver et tal, et punkt, en cirkel, et loft. Du forbinder resultatet fra én med indgangen på den næste, og modellen følger med, når du ændrer et tal i starten.

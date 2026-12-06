@@ -2,7 +2,7 @@
 title: Izinkambu zamagnethi ngo-2-D (isifundo)
 summary: Bala insimu yamagnethi yesigxobo kagesi noma ignethi esiqinile ngomtapo wokuhlaziya: qalisa izibonelo, funda i-flux density, insimu esikhaleni, i-inductance nokudonsa, shintsha idizayini, bese wakha imodeli yakho yamakhoyili, amagnethi nensimbi.
 keywords: magnetic, magnetostatics, magnetic field, flux density, tesla, electromagnet, solenoid, coil, ampere turns, iron core, air gap, permeability, inductance, magnetic force, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet
-from: 215f6601
+from: f71cbb28
 ---
 
 Umtapo wokuhlaziya we-PartCraft ungabala insimu yamagnethi yamakhoyili nensimbi ngo-2-D: ukugawula kwento ende futhi efanayo ubude bayo, njengesigxobo kagesi, igeneyi yesigxobo, ibhasi noma ukugawula kwemoto. Lesi sifundo siqalisa isibonelo sesigxobo kagesi somtapo, sifunde okusho, sikushintshe, sikutshele ukuthi ungakhiqiza kanjani imodeli yakho yesimo, bese ungeza ignethi esiqinile.

@@ -2,7 +2,7 @@
 title: Vaata sisse lõigevaatega
 summary: Lõika detail või kooste tasandiga, et näha seest, täidetud lõikepindadega. Liiguta tasandit liuguriga, lõika klõpsatud lameda pinna peal ja vaheta, milline pool ära lõigatakse.
 keywords: lõige, lõigevaade, lõikamine, lõigatud, ristlõige, nähtavus, sisemus, viil, tasand, kaaned, viirutus, koosteti lõige
-from: a7555f7c
+from: e290c528
 ---
 
 **Lõigevaade** lõikab mudeli tasandiga, et näha sisse: avad, süvendid, seinapaksused ja seda, kuidas koosteti detailid omavahel sobituvad. See töötab kõigis tööruumides ja koosteti. Ava see vaate rühma menüüst {{ui:Vaated}}, vali {{ui:Lõige}} või vajuta {{key:X}}. Vaate vasakus alanurgas avaneb kaart.

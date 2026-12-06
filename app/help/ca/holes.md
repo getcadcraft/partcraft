@@ -2,7 +2,7 @@
 title: Fer forats i rebaixos als punts d'un croquis
 summary: Poseu punts en un croquis sobre una cara, feu forats simples, rebaixats, avellanats o roscats (mètrics ISO) a cada punt, definiu el diàmetre i la profunditat, i arregleu els forats que es fan en la direcció equivocada.
 keywords: forat, assistent de forats, trepant, rosca modelada, impressió 3D, rebaix, cbore, avellanat, csink, roscat, rosca, diàmetre de trepant, rosca mètrica, M6, passant de tot, forat cec, forat de cargol, punts, centres de forat
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} fa un forat a cada punt solt d'un croquis. Un punt solt és un punt fet amb l'eina Punt, no pas l'extrem d'una línia ni el centre d'un cercle.

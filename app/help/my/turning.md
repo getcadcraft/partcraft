@@ -2,7 +2,7 @@
 title: Lathe ပေါ်တွင် turning
 summary: ပစ္စည်းကို လှည့်သောအခါ ဖွဲ့သော ပုံသဏ္ဍာန်မှ မျဉ်းတစ်လျှောက် face၊ rough၊ finish၊ groove၊ part off၊ thread နှင့် drill လုပ်ပါ။ Lathe ကိရိယာများ၊ တစ်လှည့်လျှင် feeds၊ lathe posts နှင့် သက်သေမပြရသေးသည်များ။
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacture တွင် lathe အတွက် လုပ်ဆောင်ချက် ခုနစ်ခု ရှိသည်။ ၎င်းတို့သည် ပစ္စည်းမည်သည့်အမျိုးအစားတွင်မဆို အလုပ်လုပ်သည်: ဖြတ်သည်မှာ ဗဟိုကုန်ကြမ်း အလယ်ပတ်လည် လှည့်သောအခါ ပစ္စည်းဖွဲ့သော **ပုံသဏ္ဍာန်** ဖြစ်သည်၊ ထို့ကြောင့် စက်ဝိုင်းမဟုတ်သော ပစ္စည်းကို ၎င်းကိုင်ထားသော စက်ဝိုင်းပုံသို့ လှည့်ချသည်။

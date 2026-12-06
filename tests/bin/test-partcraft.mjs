@@ -1239,7 +1239,8 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
 
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
-await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });   // 0.12 ORS4.20 (lane sketch): ellipses, conics, NURBS, reference dimensions, linked patterns, projected edges, typed coordinates
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });
+await (await import(path.join(REPO, 'tools/partcraft-test/test-part13-sketch.mjs'))).runPart13SketchTests({ ok, section, M });   // 0.13 ORS4.22 (part-13): more rectangles, circles, polygons, slots, chamfers, endless lines   // 0.12 ORS4.20 (lane sketch): ellipses, conics, NURBS, reference dimensions, linked patterns, projected edges, typed coordinates
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-arcs.mjs'))).runSketchArcTests({ ok, section, near });   // 0.9 FX.137
 await (await import(path.join(REPO, 'tools/partcraft-test/test-assembly-tools.mjs'))).runAssemblyToolsTests({ ok, section, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-workspaces.mjs'))).runWorkspaceTests({ ok, section, near });
@@ -1314,6 +1315,8 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-asm-contact.mjs')
 await (await import(path.join(REPO, 'tools/partcraft-test/test-magnet-study.mjs'))).runMagnetStudyTests({ ok, section });   // 0.8 SG.7+: the Magnet study of a sketch (oltl-su_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-live-where.mjs'))).runLiveWhereTests({ ok, section, skip });   // 0.8 EG.41 PartCraft live adapter (part_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-print-export.mjs'))).runPrintExportTests({ ok, section, M });   // 0.8 SU.934 + SU.929 step 5 as exports (part_PART_3)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-print-fit.mjs'))).runPrintFitTests({ ok, section, M });   // 0.13 MW.68: the fit test piece
+await (await import(path.join(REPO, 'tools/partcraft-test/test-asm-slow.mjs'))).runAsmSlowTests({ ok, section });   // 0.13 MW.119: What makes it slow?
 await (await import(path.join(REPO, 'tools/partcraft-test/test-drawing-auto.mjs'))).runDrawingAutoTests({ ok, section, M });   // 0.8 EG.20 / EG.56 PartCraft half (part_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-views.mjs'))).runDrawViewTests({ ok, section, M, oc });   // 0.12 ORS4.12: sheets and views of a drawing
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawDimTests({ ok, section, M, oc });   // 0.12 ORS4.11 / ORS4.15: dimensions, and drawings that follow the part

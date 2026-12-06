@@ -2,7 +2,7 @@
 title: Een handleiding animeren
 summary: Zet de onderdelen (plaats, zichtbaar of verborgen, dekking, kleur) en de camera op een tijdstip als sleutels, neem de stappen van een uiteengetrokken aanzicht op, speel de aanzichten één na één af, en speel het dan hier af of sla een video op.
 keywords: illustreren, animatie, sleutelbeeld, tijdlijn, uiteentrekanimatie, camera, video, webm, mp4, afspelen
-from: df4f91f9
+from: 9680c20c
 ---
 
 Open de sectie {{ui:Animatie}}:

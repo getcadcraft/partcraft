@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "गुणता कारक",
   "physics.mems.a.um": "अंतराल (µm)",
   "physics.mems.a.q": "गुणता कारक",
-  "physics.stray.p.layout": "सीन का खंड: स्रोत नीले में, डिटेक्टर लाल में"
+  "physics.stray.p.layout": "सीन का खंड: स्रोत नीले में, डिटेक्टर लाल में",
+  "physics.error.notpd": "धनात्मक-निश्चित नहीं",
+  "physics.error.forward": "semi2d: फ़ॉरवर्ड बायस मॉडल नहीं किया गया है",
+  "physics.drive.u.pole_pairs": "ध्रुव युग्म",
+  "physics.drive.u.pct_first": "पहले का %",
+  "physics.stray.u.source_port": "° स्रोत पोर्ट",
+  "physics.stray.u.detector_port": "° डिटेक्टर पोर्ट"
 }

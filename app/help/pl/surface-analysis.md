@@ -2,7 +2,7 @@
 title: Pasy zebry i krzywizna
 summary: Sprawdź, jak gładko łączą się ściany dowolnej części, dzięki pasom zebry, które podążają za widokiem, lub mapie kolorów średniej krzywizny, z menu Widoki.
 keywords: zebra, pasy zebry, linie odbicia, krzywizna, mapa krzywizny, średnia krzywizna, jakość powierzchni, ciągłość, styczność, g1, g2, gładki, załamanie, linie podświetlenia
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dwa szybkie podglądy tego, jak gładkie są ściany części, na dowolnej części w obszarze roboczym Design (obszar roboczy Form ma własny, dla formy, którą edytujesz: zob. [Swobodne kształty w Form](topic:form-surfaces)).

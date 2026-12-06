@@ -2,7 +2,7 @@
 title: Zavrtenje obrnjenega dela
 summary: Skicirajte polovico profila ob osni črti, ga zavrtite v okrogel del, izberite os in kot ter za utore uporabite zavrteni izrez.
 keywords: zavrtitev, zavrteni nadstavek, zavrteni izrez, obrnjen del, struganje, gred, os, osna črta, utor, kot, izrez z zavrtitvijo
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Zavrti}} zavrti profil okoli osi, kot del, izdelan na stroju za struženje: gredi, jermenice, prirobnice, gumbi. {{ui:Zavrteni izrez}} (v meniju {{ui:Več}} skupine Značilke) zavrti profil, da odstrani material, za utore in vdolbine.

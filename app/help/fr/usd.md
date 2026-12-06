@@ -2,7 +2,7 @@
 title: Exporter une pièce ou un assemblage en USD
 summary: Écrire la pièce, ou tout l'assemblage avec chaque pièce une seule fois et chaque exemplaire placé, dans un paquet USD.
 keywords: usd, usdz, openusd, export, assemblage, paquet, rendu, scène
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Choisissez {{ui:Exporter}} › {{ui:Paquet USD (.usdz)}}.

@@ -19,6 +19,7 @@
  * loads and contact pairs resolved against regen.faces still mean the same faces.
  */
 import { addOps } from './worker-ops.js';
+import { t } from './i18n.js';
 import { meshJob, meshSummary, tetBoundaryConditions, jobFaces, makeTetModel } from './tetfea.js';
 import { applyEnv } from './env/env.js';
 import * as NL from './nonlinear.js';
@@ -140,9 +141,9 @@ export function ccxDeck(job) {
 
 export function ccxRead(job, ctx = { progress() {}, transfer() {} }) {
   const t0 = Date.now(), P = prepare(job), frd = CX.parseFrd(String(job.frd || ''));
-  if (frd.nodes.size !== P.model.n) throw new Error(`The results file has ${frd.nodes.size} nodes and this study's mesh has ${P.model.n}: the mesh is not the one the deck was written from. Write the deck again from this study and rerun CalculiX.`);   // i18n-ignore: nl-worker's own refusal, in words
+  if (frd.nodes.size !== P.model.n) throw new Error(t('ccx.read.mesh_mismatch', { frd: frd.nodes.size, mesh: P.model.n }));
   const u = CX.frdDisplacements(frd, P.model);
-  if (!u) throw new Error('The results file has no displacements (DISP). Ask CalculiX for U in the step\'s output.');   // i18n-ignore
+  if (!u) throw new Error(t('ccx.read.no_disp'));
   const stressBlk = [...frd.blocks].reverse().find((b) => b.name === 'STRESS');
   const state = { ep: new Float64Array(0), a: new Float64Array(4 * (P.model.tets10.length / 10)) };
   // CalculiX's S gives a von Mises per node when it wrote one; else the plot shows displacement only (rows() in nlstudy-ui.js says which)

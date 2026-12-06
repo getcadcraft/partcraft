@@ -2,7 +2,7 @@
 title: Diesen Rahmen prüfen
 summary: Nehmen Sie die geraden Stahlstäbe einer Schweißbaugruppe (eine Kufe, ein Ständer, ein Rahmen aus Rohren und Profilen), stellen Sie die Ausrüstung auf ihre Füße und die Lager auf den Boden, und sehen Sie, wie stark jeder Stab und jede Schweißnaht nach AISC 360-16 oder EN 1993 ausgenutzt ist. Eine Hilfe, bis ein Ingenieur sie geprüft hat.
 keywords: Rahmen, Schweißbaugruppe, Kufe, Pumpenkufe, Tragwerksstab, Schweißnaht, Schweißnähte, prüfen, AISC 360, EN 1993, Ausnutzung, Auslastung, Lager, Ausrüstung, Last, Hohlprofil, HSS, RHS, CHS, Ingenieur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Diesen Rahmen prüfen}} nimmt die geraden Stahlstäbe einer Schweißbaugruppe, baut daraus einen Rahmen, berechnet ihn unter dem Gewicht des Stahls und der Ausrüstung, die Sie darauf stellen, und prüft jeden Stab und jede Schweißnaht, an der Stäbe zusammentreffen. Ein Lauf, eine Tabelle.

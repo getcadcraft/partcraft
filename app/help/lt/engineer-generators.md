@@ -2,7 +2,7 @@
 title: Detalės iš fizikos: generatoriai
 summary: Inžinerijos darbo sritis ir elementas Sugeneruotas kūnas: pasirinkite generatorių, nustatykite jo įvestis (srautą, slėgį, temperatūras, medžiagą, spausdintuvą) ir gaukite detalę, apskaičiuotą pagal vadovėlių formules, su jos duomenų lapu, gamybos patikrinimais ir failais analizės įrankiams. Tos pačios įvestys visada duoda tą pačią detalę.
 keywords: engineer, generatorius, sugeneruotas kūnas, fizika, taisyklės, šilumokaitis, kolektorius, antgalis, gardelė, giroidas, duomenų lapas, įvestys, deterministinis, tos pačios įvestys – ta pati detalė, gamybos patikrinimai, 3D spausdinimas, miltelių lova
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generatorius** – tai scenarijus, kuris pagal jūsų reikalavimus apskaičiuoja detalės dydį ir ją sukuria. Šilumokaičio generatorius priima perduodamą šilumą, du srautus ir jų temperatūras, slėgį ir medžiagą; jis apskaičiuoja, koks turi būti branduolys ir kokia jo sienelė, sukuria jį, pateikia naudotus skaičius ir nurodo, iš kur paimtas kiekvienas. Pakeitus įvestį, detalė seka paskui.

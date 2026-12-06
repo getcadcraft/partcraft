@@ -2,7 +2,7 @@
 title: Navoji na vratilima i otvorima, nacrtani ili modelovani
 summary: Postavite ISO metrički ili trapezni navoj na bilo koju okruglu površinu, vratilo ili otvor. Ostavite ga prikaznim za crteže ili modelujte pravi spiralni navoj za 3D štampu, sa zazorom da se štampani delovi slažu.
 keywords: navoj, navoji, modelovan navoj, spiralni, spirala, zavrtanj, vijak, matica, vratilo, otvor, spoljašnji navoj, unutrašnji navoj, prikazni navoj, metrički navoj, trapezni, acme, vodeći zavrtanj, Tr16x4, M10, 3D štampa, štampa, zazor, naleganje, leva ruka, urezan
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Navoj}} postavlja navoj na okrugle površine: spoljašnost vratila (spoljašnji navoj) ili unutrašnjost otvora (unutrašnji navoj). PartCraft prepoznaje koji je iz površine.

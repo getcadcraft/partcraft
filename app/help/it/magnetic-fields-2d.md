@@ -2,7 +2,7 @@
 title: Campi magnetici in 2D (esercitazione)
 summary: Calcolare il campo magnetico di un elettromagnete o di un magnete permanente con la libreria di analisi: eseguire gli esempi, leggere la densità di flusso, il campo nel traferro, l'induttanza e la forza di attrazione, modificare il progetto e costruire un proprio modello di bobine, magneti e ferro.
 keywords: magnetico, magnetostatica, campo magnetico, densità di flusso, tesla, elettromagnete, solenoide, bobina, amperspire, nucleo di ferro, traferro, permeabilità, induttanza, forza magnetica, riluttanza, circuito magnetico, potenziale vettore, elettromagnetismo, elementi finiti, fem, motore, attuatore, trasformatore, magnetostatic2d, magnete permanente, neodimio, ndfeb, ferrite, rimanenza, punto di lavoro, rinculo, dispersione, magnete di tenuta
-from: 215f6601
+from: f71cbb28
 ---
 
 La libreria di analisi di PartCraft può calcolare il campo magnetico di bobine e ferro in 2D: una sezione trasversale di qualcosa di lungo e uniforme nella sua lunghezza, come un elettromagnete, il nucleo di un trasformatore, una sbarra collettrice o la sezione trasversale di un motore. Questa esercitazione esegue l'esempio dell'elettromagnete della libreria, ne legge i risultati, lo modifica, mostra come modellare una propria forma e poi aggiunge un magnete permanente.

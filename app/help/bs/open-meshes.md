@@ -2,7 +2,7 @@
 title: Otvaranje STL, OBJ ili 3MF kao čvrstog tijela
 summary: Pretvori mrežu iz skenera, sajta za 3D štampu ili drugog programa u tijelo koje možeš rezati, dodavati mu i crtati na njemu; šta PartCraft popravlja u toku i šta ne može.
 keywords: stl, obj, 3mf, mreža, mreža u tijelo, pretvaranje mreže, sken, vodonepropusna, popravka, rupe, procjepi, jedinice, osa gore, uvezeno tijelo, ravne površine
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft otvara STL, OBJ i 3MF mreže kao **čvrsta tijela**. Tijelo radi kao bilo koje drugo tijelo: izrezuj ga, dodaj mu, buši, pravi uzorke, koristi ga u sklopu ili za obradu, i skiciraj na njegovim ravnim površinama. Nema sopstvenu istoriju: mreža su samo trouglovi, pa se njene veličine ne mogu mijenjati, samo dodavati ili odsijecati.

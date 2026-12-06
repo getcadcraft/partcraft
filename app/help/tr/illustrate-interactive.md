@@ -2,7 +2,7 @@
 title: Etkileşimli 3B dosya
 summary: Kılavuzu, herhangi bir tarayıcıda kurulum, hesap ya da izleme gerektirmeden çevrimdışı açılan tek bir HTML dosyası olarak dışa aktarın: model, görünümler, parça listesi (iki yönlü bağlantılı), animasyon ve büyüteç.
 keywords: illustrate, etkileşimli, 3B dosya, html, çevrimdışı, görüntüleyici, paylaş, müşteri, atölye
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Dışa aktar}}, ardından {{ui:Biçim}} için {{ui:Etkileşimli 3B dosya (HTML, çevrimdışı açılır)}} seçeneğini belirleyin; tek bir `.html` dosyası kaydedilir. E-postayla gönderin, bir USB belleğe ya da paylaşılan bir klasöre koyun: bilgisayarda, tablette ya da telefonda WebGL 2 destekleyen herhangi bir tarayıcıda açılır.

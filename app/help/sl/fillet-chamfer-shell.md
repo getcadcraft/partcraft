@@ -2,7 +2,7 @@
 title: Zaokrožitev, posnetje in votlina z Zaobli, Posnemi in Lupina
 summary: Izberite robove in dodajte zaokrožitve s konstantnim ali spremenljivim polmerom ter enakomerna, dvorazdalčna ali razdalja-kot posnetja, izdolbite del z Lupina tako, da izberete ploskve za odprtje, spremenite, kateri robovi ali ploskve značilka uporablja, in popravite pogoste napake.
 keywords: zaokrožitev, mešanje, posnetje, lupina, votlo, debelina stene, robovi, ploskve, izberi robove, shift klik, odprta ploskev, točno jedro, mrežno jedro, še ni izdelano
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

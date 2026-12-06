@@ -2,7 +2,7 @@
 title: Forare fori e alesature nei punti dello schizzo
 summary: Mettere punti in uno schizzo su una faccia, creare fori semplici, alesati, svasati o filettati (metrici ISO) in ogni punto, impostare diametro e profondità, e correggere i fori che vanno nella direzione sbagliata.
 keywords: foro, procedura guidata foro, foratura, filettatura modellata, stampa 3D, alesatura, cbore, svasatura, csink, foro filettato, punta di foratura, filettatura metrica, M6, passante, cieco, foro per bullone, punti, centri dei fori
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Foro}} pratica un foro in ogni punto libero di uno schizzo. Un punto libero è uno creato con lo strumento Punto, non la fine di una linea o il centro di un cerchio.

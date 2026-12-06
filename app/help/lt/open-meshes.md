@@ -2,7 +2,7 @@
 title: Atidaryti STL, OBJ ar 3MF kaip kietąjį kūną
 summary: Paverskite skeneriu, 3D spausdinimo svetaine ar kita programa sukurtą tinklą kietuoju kūnu, kurį galima iškirpti, prie kurio galima pridėti ir ant kurio galima braižyti eskizą; ką PartCraft taiso ir ko negali.
 keywords: stl, obj, 3mf, tinklas, tinklas į kietąjį kūną, konvertuoti tinklą, skenavimas, vandeniui atsparus, taisymas, skylės, tarpai, vienetai, aukštyn ašis, importuotas kūnas, plokšti veidai
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft atidaro STL, OBJ ir 3MF tinklus kaip **kietuosius kūnus**. Kūnas veikia kaip bet kuris kitas kietasis kūnas: jį galima iškirpti, prie jo pridėti, išgręžti, pakartoti šablonu, naudoti surinkime ar apdirbimui ir braižyti eskizą ant jo plokščių veidų. Savos istorijos jis neturi: tinklas yra tik trikampiai, todėl jo dydžio pakeisti negalima, galima tik pridėti ar iškirpti.

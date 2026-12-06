@@ -2,7 +2,7 @@
 title: Mayenin axınının simulyasiyası (Axın tədqiqatı)
 summary: Detalın daxilindəki kanallar boyunca və ya qutuda onun ətrafında axın: girişlər, çıxışlar, hava, su və ya öz mayeniz, sonra hərəkət edən kəsik müstəvidə sürət və təzyiq, axın xətləri, səth təzyiqi, təzyiq düşməsi, kütlə balansı, sürükləmə və qaldırma, həmçinin laminar üsulun nəyi deyə bildiyi və nəyi deyə bilmədiyi.
 keywords: axın, CFD, maye, hesablama mayeləri dinamikası, axın simulyasiyası, hava, su, özlülük, sıxlıq, Reynolds ədədi, laminar, turbulent, təzyiq düşməsi, təzyiq itkisi, giriş, çıxış, qapaq, örtük, sürət, həcmi axın, litr/dəqiqə, statik təzyiq, axın xətləri, kəsik müstəvi, sürükləmə, qaldırma, sürükləmə əmsalı, qaldırma əmsalı, frontal sahə, xarici axın, daxili axın, boru, kanal, kollektor, sopla, qəfəs Boltzmann, qalıq, yığılma
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Axın** tədqiqatı mayenin detalınızın daxilindəki kanallar boyunca (**daxili**) və ya ətrafında (**xarici**) necə hərəkət etdiyini hesablayır. Standart olaraq o **laminardır, sıxılmazdır, izotermikdir və Nyuton tiplidir**: sıxlığı və özlülüyü sabit qalan mayenin hamar axını, istilik, turbulentlik və cazibə olmadan. Yalnız kəmiyyət nümunələri üçün nəzərdə tutulmuş **eksperimental** turbulent model də var (aşağıya bax). O, detalın şəbəkə nüvəsinin verdiyi adlandırılmış üzlər üzərində işləyir (bax: [Şəbəkə nüvəsi](topic:solid-kernels)).

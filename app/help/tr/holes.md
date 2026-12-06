@@ -2,7 +2,7 @@
 title: Eskiz noktalarında delikler ve karşı delikler
 summary: Bir yüzeyde eskiz noktaları koyun, her noktada basit, karşı delikli, konik delikli ya da dişli (ISO metrik) delikler yapın, çap ve derinliği ayarlayın ve ters yönde delinen delikleri düzeltin.
 keywords: delik, delik sihirbazı, delme, modellenmiş dişli, 3B baskı, karşı delik, konik delik, dişli delik, dişli, kılavuz matkap, baştan sona, kör delik, cıvata deliği, noktalar, delik merkezleri, metrik dişli, M6
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Delik}}, bir eskizin her serbest noktasında bir delik açar. Serbest nokta, Nokta aracıyla yapılmış bir noktadır; bir çizginin ucu ya da bir dairenin merkezi değildir.

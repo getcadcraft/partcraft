@@ -14,7 +14,7 @@ This version builds every part with the mesh kernel, so a STEP file is **read as
 
 1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.step` or `.stp` file. Or drop it on the 3D view.
 2. PartCraft reads the file and shows what it found, for example: "AP214 file: 1 solid, 10 faces, read as triangles." Below are the triangle count, anything it had to leave out or join, and whether the result closes.
-3. Check **Up in the file**. A STEP file says its own unit (millimetres, inches, metres…); PartCraft converts it to millimetres, so **Units in the file** shows Millimetres, "the file says so". **Size here** shows how big it will be.
+3. Check **Up in the file**. A STEP file says its own unit (millimeters, inches, meters…); PartCraft converts it to millimeters, so **Units in the file** shows Millimeters, "the file says so". **Size here** shows how big it will be.
 4. Choose {{ui:Open as a body}} for an empty part, or {{ui:Add to this part}} / {{ui:New part}} when the part already has features. Adding asks what to **Use it to** do: add, cut or keep only the overlap.
 
 An **Imported1** feature appears in the history, and the status bar says, for example, "plate.step is a solid body: 57995.937 mm³, 6 flat faces to sketch on."

@@ -2,7 +2,7 @@
 title: Campos magnéticos em 2D (tutorial)
 summary: Calcule o campo magnético de um eletroíman ou de um íman permanente com a biblioteca de análise: execute os exemplos, leia a densidade de fluxo, o campo no entreferro, a indutância e a força de atração, altere o projeto e crie um modelo próprio de bobinas, ímanes e ferro.
 keywords: magnético, magnetostática, campo magnético, densidade de fluxo, tesla, eletroíman, solenoide, bobina, ampere-espira, núcleo de ferro, entreferro, permeabilidade, indutância, força magnética, relutância, circuito magnético, potencial vetor, eletromagnetismo, MEF, motor, atuador, transformador, magnetostatic2d, íman permanente, neodímio, ndfeb, ferrite, remanência, ponto de funcionamento, recuo, dispersão, íman de retenção
-from: 215f6601
+from: f71cbb28
 ---
 
 A biblioteca de análise do PartCraft consegue calcular o campo magnético de bobinas e de ferro em 2D: uma secção transversal de algo comprido e igual ao longo do comprimento, como um eletroíman, o núcleo de um transformador, um barramento ou a secção transversal de um motor. Este tutorial executa o exemplo de eletroíman da biblioteca, lê o que indica, altera-o, mostra como modelar uma forma própria e depois acrescenta um íman permanente.

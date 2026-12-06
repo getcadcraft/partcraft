@@ -2,7 +2,7 @@
 title: Datenausgabe: Datenblatt, Felder und Netze
 summary: Das Datenblatt eines erzeugten Körpers als JSON oder PDF speichern, sein Feld als VTK-Bild (.vti) oder OpenVDB-Level-Set (.vdb) und seine Oberfläche als VTK-Netz (.vtu) für ParaView und andere Analysewerkzeuge, sowie das Netz als 3MF mit den Daten des Generators. Dasselbe Bauteil schreibt immer dieselben Dateien.
 keywords: Export, Datenblatt, json, pdf, vti, vtu, vtk, paraview, 3mf, Feld, vorzeichenbehafteter Abstand, fea, cfd, Metadaten, OpenVDB
-from: 817b4579
+from: c5ed897f
 ---
 
 Öffnen Sie im {{ui:Ingenieur}}-Arbeitsbereich oder in den {{ui:Eigenschaften}} eines generierten Körpers die **Datenausgabe**:

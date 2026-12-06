@@ -20,7 +20,8 @@
  *   openMany(inputs, { name, onProgress, shouldStop }) -> { asm | null, results, skipped, counts }
  *
  * Limits (stated, never silent): MAX_FILES files, MAX_PARTS distinct parts (assembly.js readAssembly allows 200), MAX_INSTANCES.
- * Colours, feature history, sketch constraints, CAM setups and studies are not in a STEP file's solids and are not read.
+ * Colours, feature history, sketch constraints, CAM setups and studies are not in a STEP file's solids and are not read by this app's own reader (an add-on's importer
+ * that gives names and colours has them kept: readFileViaAddon).
  */
 import { scanStep, parseParams, parseComplex } from './step/part21.js';
 import { readStep } from './step/read.js';
@@ -282,6 +283,37 @@ export function readFileEntry(input, fileName, { tol = null } = {}) {
   return { result, parts };
 }
 
+// ------------------------------------------------------------------------------------------------ one file, read by an add-on
+
+/**
+ * 0.12: a file read by an add-on's STEP importer (api.files.importer, e.g. Steel shop files), when one is registered. `got` is what the importer returned
+ * ({ partcraft: readStep-shaped closed meshes, noteTexts }); the bodies come already placed as the file places them, so the whole file is ONE part (one import
+ * feature holding every body, with the names and colours the file gives) with one instance at the origin, as File > Open makes it. Copies of one product are not
+ * folded into instances here (the importer gives no placement matrices). The product tree is read from the file for the report, as for the other reader.
+ */
+export function readFileViaAddon(got, bytes, fileName) {
+  const result = { name: fileName, status: 'opened', why: null, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 };
+  const fail = (text) => { result.status = 'failed'; result.why = { text }; return { result, parts: [] }; };
+  const r = got && got.partcraft;
+  if (!r || !Array.isArray(r.solids) || !r.solids.length) return fail(null);
+  let prod = null;
+  try { prod = scanProducts(bytes); } catch { prod = null; }
+  if (prod) { result.products = prod.products.length; result.tree = prod.tree; }
+  result.solids = r.counts ? r.counts.solids : r.solids.length; result.faces = r.counts ? r.counts.faces : 0; result.instances = r.counts ? r.counts.instances : r.solids.length;
+  for (const t of got.noteTexts || []) result.warnings.push({ text: String(t) });
+  const fileBase = clean(baseName(fileName), 100) || 'Imported';
+  const mesh = MI.meshFromStep({ solids: r.solids, notes: [] });
+  const fixed = MI.sealedMesh(mesh);
+  const rep = fixed.report;
+  const styles = MI.stepStyles(r);
+  const name = clean(prod && prod.roots.length ? prod.roots[0] : prod && prod.products.length === 1 ? prod.products[0].name : fileBase, 100) || fileBase;
+  const part = P.newPart(name);
+  P.addFeature(part, 'import', { file: clean(fileName, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: rep, ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) });
+  if (!rep.closed) result.warnings.push({ key: 'step.batch.not_closed', vars: { name, open: rep.openEdges || 0, bad: rep.nonManifold || 0 } });
+  if (result.warnings.length) result.status = 'warnings';
+  return { result, parts: [{ name, number: '', description: '', part, instances: [{ place: IDENT.slice(), label: name }] }] };
+}
+
 // ------------------------------------------------------------------------------------------------ the project
 
 /** Put the read files into one assembly. `files` = [{ name, result, parts }] in order; a file that would pass the part or
@@ -314,7 +346,10 @@ export function buildProject(files, name = 'Imported STEP files') {
 }
 
 /** The whole batch: expand, read each (a pause between files so the page paints), build. */
-export async function openMany(inputs, { name = 'Imported STEP files', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
+export async function openMany(inputs, { name = 'Imported STEP files', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)), addon = null } = {}) {
+  // addon (0.12): async (name, bytes) => the importer's answer for one file, or null to read it with this app's own reader; it throws one plain sentence for a file it refuses
+  // (an error with `.stopped` = Stop was pressed on its busy card: this file and every one after it are left)
+  let stoppedByCard = false;
   const skipped = [];
   const entries = await expandInputs(inputs, { onSkip: (s) => skipped.push(s) });
   const list = entries.slice(0, MAX_FILES);
@@ -331,12 +366,23 @@ export async function openMany(inputs, { name = 'Imported STEP files', onProgres
     else {
       let bytes;
       try { bytes = await e.bytes(); } catch (err) { bytes = null; out = { result: { name: e.name, status: 'failed', why: { key: err && err.code ? err.code : 'step.batch.cannot_read', vars: {} }, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 }, parts: [] }; }
-      if (bytes) out = readFileEntry(bytes, e.name);
+      if (bytes && addon) {
+        const failedWith = (text) => ({ result: { name: e.name, status: 'failed', why: { text }, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 }, parts: [] });
+        try {
+          const got = await addon(e.name, bytes);
+          out = got ? readFileViaAddon(got, bytes, e.name) : readFileEntry(bytes, e.name);
+          if (out.result.status === 'failed' && !out.result.why) out = failedWith(null);
+        } catch (err) {
+          out = failedWith(err && err.message ? String(err.message) : String(err));
+          if (err && err.stopped) stoppedByCard = true;
+        }
+      } else if (bytes) out = readFileEntry(bytes, e.name);
     }
     files.push({ name: e.name, ...out });
     onProgress({ phase: 'read', index: i, name: e.name, total: list.length, result: out.result });
+    if (stoppedByCard) { onProgress({ phase: 'stopped', index: i + 1 }); break; }
   }
   const built = buildProject(files, name);
   onProgress({ phase: 'done', counts: built.counts });
-  return { asm: built.asm, results: built.results, skipped, counts: built.counts };
+  return { asm: built.asm, results: built.results, skipped, counts: built.counts, ...(stoppedByCard ? { stopped: true } : {}) };
 }

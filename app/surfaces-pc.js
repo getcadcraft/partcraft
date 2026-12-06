@@ -263,13 +263,13 @@ function renderPanel(host, box) {
   { const X = xs(); if (X) X.startSurfaces = (cmd) => { if (!S.session || S.host?.workspace !== 'surfaces') return false; const ok = S.session.start(cmd); S.host.renderPanel?.(); return ok; }; }
   S.panel = mountSurfacesPanel(box, {
     t: tx, session: S.session, get view() { return S.view; },
-    setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs }; draw(); S.panel?.refresh(); },
+    setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs, comb: !!v.comb, iso: [0, 4, 8, 16, 32].includes(v.iso) ? v.iso : 0 }; draw(); S.panel?.refresh(); },   // 0.13 ORS4.37 (model-13): the curvature comb and the isocurves
     collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t('nurbs.ui.pick.hint'), true); } },
     pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([text], { type: type || 'application/octet-stream' }), type),
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
-    print: (text) => host.status(text), range: () => S.display.range(),
+    print: (text) => host.status(text), range: () => S.display.range(), combReport: () => S.display.combReport(),
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
     bake: { label: t('nurbs.ui.solid.bake_pc'), run: (id) => bakeDialog(host, id) },
     groups: () => { const X = xs(); return X && X.surfaces.groups ? X.surfaces.groups() : []; },   // 0.12: the Exact Solids add-on's buttons (Chamfer edges, Shell)

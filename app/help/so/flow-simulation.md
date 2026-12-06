@@ -2,7 +2,7 @@
 title: Ku dayso socodka dareeraha (Flow study)
 summary: Socodka dareeraha marinnada ku jira qayb ama ku wareegsan qaybta sanduuq gudihiisa: gelin, bixin, hawo, biyo ama dareere aad keento, kadibna xawaaraha iyo cadaadiska diyaarad goys oo la dhaqaajin karo, xariiqyada socodka, cadaadiska dusha, hoos u dhaca cadaadiska, isku-dheelitirka cufka, jiidista iyo kor u qaadista, iyo waxa habka laminar-ku sheegi karo iyo waxa uusan sheegi karin.
 keywords: socod, CFD, dareere, ku dayso socodka, hawo, biyo, cufnaan, qallajin, lambarka Reynolds, laminar, turbulent, hoos u dhaca cadaadiska, lumista madaxa, gelin, bixin, dabool, xawaaraha, socodka xaddiga, socodka mugga, litir daqiiqadii, cadaadiska istaatiga, xariiqyada socodka, diyaarada goynta, diyaarada qaybinta, jiid, kor u qaadid, isku-dheelitir, tuubo, marin, dhuumo, afka, lattice Boltzmann, hadhaag, isku-soo-dhowaansho
-from: 7dc75f29
+from: 572ae248
 ---
 
 Daraasad **Flow** waxay xisaabisaa sida dareeruhu u socdo marinnada gudaha qaybtaada (**internal**) ama ku wareegsan (**external**). Caadiyan waa **laminar, incompressible, isothermal iyo Newtonian**: socod nalalan oo dareere cufnaanteeda iyo qallajintiisu go'an yihiin, aan kulayl, shuruud iyo xoog dhul lahayn. Waxaa kaloo jira model **experimental** oo turbulent ah, oo loogu talagalay dhaxanta sifada ah oo keliya (eeg hoos). Waxay ka shaqeysaa dusha magacaysan ee mesh kernel-ku siiyay qaybta (eeg [Kernel-ka mesh-ka](topic:solid-kernels)).

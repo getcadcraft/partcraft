@@ -2,7 +2,7 @@
 title: Calor, tensión térmica y pandeo
 summary: Calcule las temperaturas de una pieza a partir de temperaturas fijas, flujo de calor, potencia térmica, convección y radiación (en régimen estacionario o a lo largo del tiempo), cargue un estudio de tensión con una subida de temperatura, y halle la carga a la que una pieza esbelta pandea, con lo que cada método puede y no puede indicar.
 keywords: térmico, transferencia de calor, calor, temperatura, conducción, convección, coeficiente de película, radiación, emisividad, flujo de calor, potencia térmica, generación de calor, disipador, transitorio, tiempo, enfriamiento, calentamiento, Crank–Nicolson, Euler implícito, balance de calor, tensión térmica, tensión térmica en el tiempo, tensión térmica transitoria, temple, choque térmico, historial de tensión, instante más desfavorable, dilatación térmica, coeficiente de dilatación, pandeo, pandeo de Euler, factor de carga, carga crítica, columna, esbelta, autovalor
-from: 1a1b7545
+from: 52740004
 ---
 
 Estos estudios están en el espacio de trabajo Simulación, junto a la tensión estática y las frecuencias naturales (vea [Compruebe la tensión y la deformación](topic:simulation)). Elíjalos en el cuadro **Tipo** del panel. Usan la misma malla de cubos pequeños y la misma lista de materiales; todos los materiales de la biblioteca tienen una conductividad térmica, un calor específico y un coeficiente de dilatación (valores típicos de manuales, que se muestran en **Propiedades**).

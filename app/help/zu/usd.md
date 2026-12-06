@@ -2,7 +2,7 @@
 title: Ukuthumela ingxenye noma inhlanganisela njenge-USD
 summary: Bhala ingxenye, noma inhlanganisela yonke ngengxenye ngayinye ibhalwe kanye kanye nakho konke ukukopiwa kubekwe, njengephakheji ye-USD.
 keywords: usd, usdz, openusd, thumela, inhlanganisela, iphakheji, ukurenda, isigcawu
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Khetha {{ui:Thumela}} › {{ui:Iphakheji ye-USD (.usdz)}}.

@@ -2,7 +2,7 @@
 title: Analiz kütüphanesi
 summary: Betik çalışma alanındaki okunabilir analiz betiklerinin kütüphanesi: her grupta ne olduğu, bir fonksiyonu salt okunur açmak, yöntem, kaynaklar ve denetim içeren başlığı, kendi kopyanızı yapmak ve kopyanın kütüphane fonksiyonunun yerine nasıl geçtiği.
 keywords: kütüphane, craftlib, analiz, elektromıknatıs, statik, modal, termal, topoloji optimizasyonu, top88, SIMP, elektromanyetik, elektrostatik, manyetostatik, akışkan, kafes Boltzmann, LBM, örgü, voksel, dört yüzlü, kaynaklar, denetim, doğrulama, kopya, gölge
-from: bf993859
+from: 8de5939f
 ---
 
 Analiz kütüphanesi, her biri baştan sona okunabilen bir fonksiyon olan betiklerden oluşur: rijitlik matrisinin nasıl kurulduğu, sınır koşullarının nereye konduğu, hangi çözücünün çalıştığı, sonuçların nasıl hesaplandığı. İçinde gizli bir kutu yoktur; yalnızca hızlı iç döngüler (eleman matrisleri, seyrek çözücüler, örgü oluşturma) yerleşiktir.

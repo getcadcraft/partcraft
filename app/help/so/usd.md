@@ -2,7 +2,7 @@
 title: Dhoofi qayb ama isku-dhis oo USD ah
 summary: Qayb, ama isku-dhis oo dhan oo qayb kasta mar keliya lagu qoro oo nuqul kasta meesha isku-dhisku dhigayo, u qor xidhmo USD ah.
 keywords: usd, usdz, openusd, dhoofin, isku-dhis, xidhmo, rendar, masraxa
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Dooro {{ui:Dhoofi}} › {{ui:Xidhmada USD (.usdz)}}.

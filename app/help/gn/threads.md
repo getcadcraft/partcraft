@@ -2,7 +2,7 @@
 title: Roscas eje ha agujero rehe, dibujadas térã modeladas
 summary: Emoĩ rosca métrica ISO térã trapezoidal cualquier cara redonda rehe, eje térã agujero. Cosmética planos hag'ue, térã modelá rosca helicoidal real impresión 3D hag'ue, holgura ndive piezas impresas ojoaju porã.
 keywords: rosca, roscas, rosca modelada, helicoidal, hélice, tornillo, perno, tuerca, eje, agujero, rosca externa, rosca interna, rosca cosmética, rosca métrica, trapezoidal, acme, tornillo de avance, Tr16x4, M10, impresión 3D, imprimir, holgura, ajuste, mano izquierda, roscado
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} cara redonda rehe rosca emoĩ: eje ryguasu (rosca externa) térã agujero mboguejy (rosca interna). PartCraft cara-gui ohechakuaa mávapa.

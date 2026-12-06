@@ -2,7 +2,7 @@
 title: Peças a partir da física: geradores
 summary: O espaço de trabalho Engineer e o recurso Corpo gerado: escolha um gerador, defina as suas entradas (vazão, pressão, temperaturas, material, impressora) e obtenha uma peça dimensionada por fórmulas de livro-texto, com a sua folha de dados, as suas verificações de fabricação e arquivos para ferramentas de análise. As mesmas entradas sempre geram a mesma peça.
 keywords: engineer, gerador, corpo gerado, física, regras, trocador de calor, coletor, bocal, treliça, giroide, folha de dados, entradas, determinístico, mesmas entradas mesma peça, verificações de fabricação, impressão 3D, leito de pó
-from: 5a387dc0
+from: e14794fa
 ---
 
 Um **gerador** é um script que dimensiona uma peça a partir dos seus requisitos e a constrói. Um gerador de trocador de calor recebe o calor a transferir, as duas vazões e as suas temperaturas, a pressão e o material; ele calcula o tamanho que o núcleo deve ter e a espessura da sua parede, constrói a peça e informa os números que usou e de onde veio cada um. Altere uma entrada e a peça acompanha.

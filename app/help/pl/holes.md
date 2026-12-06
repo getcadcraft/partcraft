@@ -2,7 +2,7 @@
 title: Wiercenie otworów i pogłębień w punktach szkicu
 summary: Umieść punkty szkicu na ścianie, wykonaj proste, pogłębione, pogłębiane stożkowo lub gwintowane (ISO metryczne) otwory w każdym punkcie, ustaw średnicę i głębokość oraz napraw otwory wiercone w złą stronę.
 keywords: otwór, kreator otworów, wiercenie, modelowany gwint, druk 3D, pogłębienie walcowe, cbore, pogłębienie stożkowe, csink, gwintowany otwór, gwint, średnica wiertła, gwint metryczny, M6, przelotowy, otwór ślepy, otwór na śrubę, punkty, środki otworów
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} wierci jeden otwór w każdym luźnym punkcie szkicu. Luźny punkt to taki, który utworzono narzędziem Punkt, a nie koniec linii ani środek okręgu.

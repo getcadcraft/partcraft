@@ -2,7 +2,7 @@
 title: Eskizo magnetinis tyrimas
 summary: Paverskite savo eskizų uždarus profilius plokščiu magnetiniu modeliu (geležis, magnetai, ritės), pamatykite lauką ir perskaitykite jėgą bei sukimo momentą kūne.
 keywords: magnetas, magnetinis, magnetostatinis, laukas, magnetinės indukcijos tankis, jėga, sukimo momentas, ritė, jungas, geležis, B-H kreivė, nuolatinis magnetas, pavara, variklis, solenoidas, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Naudokite {{ui:Daugiau}} elementų juostoje › {{ui:Eskizų magnetinis tyrimas…}} detalėje, kurioje yra eskizų. Kiekviena uždara forma pažymėtuose eskizuose yra vienas plokščio modelio regionas; tyrimas apskaičiuoja magnetinį lauką B, jėgą ir sukimo momentą pasirinktame kūne.

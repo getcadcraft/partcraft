@@ -2,7 +2,7 @@
 title: Oppervlakke deur 'n kromme-netwerk (Gordon-oppervlak)
 summary: Maak een gladde oppervlak deur 'n rooster van profiel- en leidkrommes wat in skette geteken of uit modelrande geneem is, sluit dit tot 'n soliede wanneer die profiele geslote is, en wat presies is, wat gepas is, en die boodskappe wanneer 'n netwerk nie pas nie.
 keywords: raaklyn, g1, raaklynigheid, spieëlvlak, gordon-oppervlak, kromme-netwerk, grensoppervlak, netoppervlak, netwerkoppervlak, profiele, leidrame, leidkrommes, lofting met leidrame, leirails, huid, transfinite, coons, b-spline-oppervlak, vormvry oppervlak
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Imibono, izimo, izigaba nesikhulisi
 summary: Incwadi igcina uhlu olulandelanayo lwemibono. Ngayinye igcina ikhamera, isimo esihlukaniswe, nengxenye ngayinye ukuthi iyabonakala yini, iyisithunzi yini, ukuqina kwayo nombala wayo, kanye nesitayela, isigaba noma ukusikwa kwebhokisi, nesikhulisi.
 keywords: illustrate, umbono, ikhamera, fihla, isithunzi, hlukanisa, ukuqina, umbala, isigaba, ukusika, isikhulisi, x-ray, isitayela somugqa
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Indawo ebonakalayo nemibono yayo

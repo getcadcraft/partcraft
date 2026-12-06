@@ -2,7 +2,7 @@
 title: Estudi magnètic d'un croquis
 summary: Converteix els perfils tancats dels croquis en un model magnètic pla (ferro, imants, bobines), veu el camp i llegeix la força i el parell sobre un cos.
 keywords: imant, magnètic, magnetostàtic, camp, densitat de flux, força, parell, bobina, culata, ferro, corba B-H, imant permanent, actuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Utilitzeu {{ui:Més}} a la barra d'Operacions › {{ui:Estudi magnètic de croquis…}} en una peça que tingui croquis. Cada forma tancada dels croquis que marqueu és una regió d'un model pla; l'estudi calcula el camp magnètic B, la força i el parell sobre un cos que trieu.

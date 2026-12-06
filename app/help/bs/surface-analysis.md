@@ -2,7 +2,7 @@
 title: Zebra pruge i zakrivljenost
 summary: Provjerite koliko se glatko spajaju površi bilo kojeg dijela, sa zebra prugama koje prate pogled ili mapom boja srednje zakrivljenosti, iz menija Prikazi.
 keywords: zebra, zebra pruge, linije odraza, zakrivljenost, mapa zakrivljenosti, srednja zakrivljenost, kvalitet površi, kontinuitet, tangenta, g1, g2, glatko, oštra ivica, linije isticanja
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva brza pogleda na to koliko su glatke površi dijela, na bilo kojem dijelu u radnom prostoru Projektovanje (radni prostor Oblik ima svoj, za oblik koji uređujete: vidi [Slobodni oblici pomoću Oblika](topic:form-surfaces)).

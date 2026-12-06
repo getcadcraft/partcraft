@@ -2,7 +2,7 @@
 title: Sústruženie na sústruhu
 summary: Zarovnajte, hrubujte, dokončite, zapichnite, odrežte, závitujte a vŕtajte sústruženú súčiastku z obrysu, ktorý tvorí pri otáčaní. Sústruhové nástroje, posuvy na otáčku, sústruhové postprocesory a čo nebolo overené.
 keywords: sústruženie, sústruh, sústruhovať, zarovnanie, hrubovanie, dokončovanie, zapichovanie, odrezanie, závit, závitovanie, G32, G33, G96, konštantná obvodová rýchlosť, css, polomer hrotu, vymeniteľná destička, tyč, skľučovadlo, priemer, posuv na otáčku, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Výroba má sedem operácií pre sústruh. Fungujú na akejkoľvek súčiastke: rezané je **obrys, ktorý súčiastka tvorí pri otáčaní** okolo stredu polotovaru, takže súčiastka, ktorá nie je okrúhla, sa sústruží na okrúhly tvar, ktorý ju drží.

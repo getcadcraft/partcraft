@@ -2,7 +2,7 @@
 title: Vie osa tai kokoonpano USD-muodossa
 summary: Kirjoita osa, tai koko kokoonpano siten, että jokainen osa on mukana kerran ja jokainen kopio sijoitettuna, USD-paketiksi.
 keywords: usd, usdz, openusd, vienti, kokoonpano, paketti, renderöinti, kohtaus
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Valitse {{ui:Vie}} › {{ui:USD-paketti (.usdz)}}.

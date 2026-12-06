@@ -2,7 +2,7 @@
 title: Útmutató dokumentumok
 summary: A nézetekből lépésenkénti útmutató készül: címlap, lépésenként egy oldal a képével, a látható alkatrészekkel, megjegyzésekkel, figyelmeztetésekkel és eszközökkel, továbbá alkatrészlista; PDF-ben vagy egyetlen, jól nyomtatható HTML-oldalként mentve. A sablonok fájlok.
 keywords: illusztrálás, útmutató, összeszerelési útmutató, szervizkézikönyv, lépések, figyelmeztetés, eszközök, sablon, logó, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Nyissa meg a {{ui:Útmutatók}} szakaszt, és kattintson a {{ui:Útmutató indítása a nézetekből}} gombra: minden nézetből egy lépés lesz, a nézetek sorrendjében.

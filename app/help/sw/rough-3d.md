@@ -2,7 +2,7 @@
 title: Ukataji mbaya wa 3D na wa mabaki
 summary: Safisha malighafi kuzunguka modeli nzima ngazi kwa ngazi kwa kikata tambarare, cha ncha ya mviringo mpana au cha duara, ukiacha malighafi kwa umaliziaji, kisha acha zana ndogo ikate tu pale ya kwanza iliyoacha nyenzo. Kinachohakikishwa na njia, na kisichohakikishwa.
 keywords: ukataji mbaya wa 3d, ukataji mbaya, mbaya, ukataji wa mabaki, mabaki ya malighafi, malighafi ya kuachwa, hatua ya kushuka, ngazi, ngazi ya z, waterline, mteremko, kuchoma, mkwaruzo, zana ndogo
-from: 29ddc266
+from: ded16d2a
 ---
 
 Shughuli mbili katika Utengenezaji, chini ya {{ui:Zaidi}} kwenye upau wake wa zana, zinasafisha malighafi kutoka **modeli nzima** kwa 3D, zana ikiwa wima (au kando ya [mwelekeo wa zana](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) wa operesheni yenyewe). Hazihitaji uchaguzi wowote.

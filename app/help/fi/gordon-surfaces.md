@@ -2,7 +2,7 @@
 title: Pinnat käyräverkon läpi (Gordon-pinta)
 summary: Tee yksi sileä pinta profiili- ja ohjauskäyrien verkon läpi, jotka piirretään luonnoksissa tai otetaan osan reunoista. Sulje kiintokappaleeksi, kun profiilit ovat suljettuja. Kerrotaan, mikä on tarkkaa, mikä sovitettua ja mitä viestejä tulee, kun verkko ei sovi.
 keywords: tangentti, g1, tangenttisuus, tangenttijatkuvuus, peilitaso, gordon-pinta, käyräverkko, reunapinta, verkkopinta, profiilit, ohjaimet, ohjauskäyrät, loft ohjaimilla, ohjainkiskot, kuori, transfiniittinen, Coons, B-spline-pinta, vapaamuotoinen pinta
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

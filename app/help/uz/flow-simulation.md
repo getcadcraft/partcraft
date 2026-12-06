@@ -2,7 +2,7 @@
 title: Suyuqlik oqimini simulyatsiya qilish (Flow study)
 summary: Detal ichidagi kanallar orqali yoki uning atrofidagi quti ichida oqim: kirish va chiqish teshiklari, havo, suv yoki oʻzingiz kiritgan suyuqlik, keyin harakatlanuvchi kesuvchi tekislikda tezlik va bosim, oqim chiziqlari, sirt bosimi, bosim pasayishi, massa balansi, qarshilik va koʻtarish kuchi, shuningdek laminar usul nimani koʻrsata olishi va nimani koʻrsata olmasligi.
 keywords: oqim, CFD, suyuqlik, hisoblash suyuqlik dinamikasi, oqim simulyatsiyasi, havo, suv, qovushqoqlik, zichlik, Reynolds soni, laminar, turbulent, bosim pasayishi, bosim yoʻqotishi, kirish, chiqish, qopqoq, tiqin, tezlik, oqim tezligi, hajmiy oqim, litr daqiqada, statik bosim, oqim chiziqlari, kesuvchi tekislik, qarshilik, koʻtarish kuchi, qarshilik koeffitsiyenti, koʻtarish koeffitsiyenti, frontal maydon, tashqi oqim, ichki oqim, quvur, kanal, kollektor, soplo, Lattice Boltzmann, qoldiq, yaqinlashish
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Flow** tadqiqoti detalingiz ichidagi kanallar orqali (**ichki**) yoki uning atrofidagi (**tashqi**) suyuqlik qanday harakatlanishini hisoblaydi. Standart holda u **laminar, siqilmaydigan, izotermik va Nyuton** boʻladi: zichligi va qovushqoqligi oʻzgarmas suyuqlikning silliq oqimi, issiqliksiz, turbulentliksiz va gravitatsiyasiz. **Tajribaviy** turbulent model ham mavjud, faqat sifat jihatidan naqshlar uchun (quyiga qarang). U detal uchun mesh yadrosi bergan nomlangan yuzalarda ishlaydi (qarang: [Mesh yadrosi](topic:solid-kernels)).

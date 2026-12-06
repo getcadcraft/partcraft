@@ -2,7 +2,7 @@
 title: Skices magnēta pētījums
 summary: Pārvērtiet skiču slēgtos kontūrus plakanā magnētiskā modelī (dzelzs, magnēti, spoles), redziet lauku un nolasiet spēku un griezes momentu uz korpusa.
 keywords: magnēts, magnētisks, magnetostatisks, lauks, plūsmas blīvums, spēks, griezes moments, spole, jūgs, dzelzs, B-H līkne, pastāvīgais magnēts, aktuators, motors, solenoīds, Maksvels
-from: 604efc3b
+from: efb96eac
 ---
 
 Izmantojiet {{ui:More}} elementu rīkjoslā › {{ui:Magnet study of sketches…}} detaļai, kurai ir skices. Katra slēgta forma atzīmētajās skicēs ir viens plakana modeļa apgabals; pētījums aprēķina magnētisko lauku B, spēku un griezes momentu izvēlētam korpusam.

@@ -2,7 +2,7 @@
 title: Opnaðu STL, OBJ eða 3MF sem fasta líkama
 summary: Breyttu möskva úr skanna, þrívíddarprentunarvef eða öðru forriti í fast efni sem þú getur skorið, bætt við og skissað á; hverju PartCraft lagfærir á leiðinni og hverju það getur ekki lagfært.
 keywords: stl, obj, 3mf, möskvi, möskvi í fast efni, breyta möskva, skönnun, vatnsþéttur, lagfæring, göt, bil, einingar, upp-ás, innfluttur líkami, flatir fletir
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft opnar STL-, OBJ- og 3MF-möskva sem **fasta líkama**. Líkaminn virkar eins og hvert annað fast efni: skera hann, bæta við hann, bora í hann, gera mynstur úr honum, nota hann í samsetningu eða fyrir vinnslu, og skissa á flata fleti hans. Hann hefur enga sögu sjálfur: möskvi er aðeins þríhyrningar, þannig að stærðum hans er ekki hægt að breyta, aðeins bæta við hann eða skera úr honum.

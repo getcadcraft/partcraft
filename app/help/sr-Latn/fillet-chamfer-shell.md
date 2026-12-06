@@ -2,7 +2,7 @@
 title: Zaobljenje, obaranje ivice i ljuska
 summary: Izaberi ivice i dodaj zaobljenja konstantnog ili promenljivog poluprečnika i obaranja jednake, dve udaljenosti ili udaljenost i ugao; napravi šupljinu sa Ljuskom biranjem površi za otvaranje, promeni koje ivice ili površi element koristi i popravi uobičajene greške.
 keywords: zaobljenje, zaokruživanje, mešanje, obaranje ivice, kosina, ljuska, šupljina, debljina zida, ivice, površi, izaberi ivice, shift klik, otvorena površ, tačno jezgro, mrežno jezgro, nije izgrađeno
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

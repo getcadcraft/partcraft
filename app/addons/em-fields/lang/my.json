@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ရှေ့ပိုင်းအချိန်",
-  "fields.surge.r.half": "တန်ဖိုးတစ်ဝက်အထိ အချိန်"
+  "fields.surge.r.half": "တန်ဖိုးတစ်ဝက်အထိ အချိန်",
+  "fields.error.singular": "singular matrix",
+  "fields.error.unconnected": "node တစ်ခုသည် သိရှိထားသော မည်သည့် အပူချိန်နှင့်မျှ မချိတ်ဆက်ထားပါ။"
 }

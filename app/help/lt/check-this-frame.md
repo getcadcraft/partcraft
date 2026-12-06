@@ -2,7 +2,7 @@
 title: Tikrinti šį rėmą
 summary: Paimkite plieninius konstrukcijos elementus (pagrindą, stovą, vamzdžių ir profilių rėmą), padėkite įrangą ant kojų ir atramas ant grindų ir pamatykite, kiek kiekvieno elemento ir kiekvienos suvirinimo siūlės yra naudojama pagal AISC 360-16 arba EN 1993. Pagalba, kol inžinierius jos neperžiūrėjo.
 keywords: rėmas, suvirinta konstrukcija, pagrindas, siurblio pagrindas, konstrukcinis elementas, suvirinimo siūlė, siūlės, tikrinimas, AISC 360, EN 1993, panaudojimas, atrama, įranga, apkrova, tuščiavidurė sija, HSS, RHS, CHS, inžinierius
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Tikrinti šį rėmą}} paima tiesius plieninius suvirinto konstrukcijos elementus, sudaro iš jų rėmą, sprendžia jį pagal plieno ir jame padėtos įrangos svorį ir patikrina kiekvieną elementą bei kiekvieną suvirinimo siūlę, kur elementai susitinka. Vienas paleidimas, viena lentelė.

@@ -2,7 +2,7 @@
 title: Magnetstudie av en skisse
 summary: Gjør de lukkede profilene i skissene dine om til en flat magnetisk modell (jern, magneter, spoler), se feltet, og les kraften og dreiemomentet på et legeme.
 keywords: magnet, magnetisk, magnetostatisk, felt, fluxtetthet, kraft, dreiemoment, spole, åk, jern, B-H-kurve, permanentmagnet, aktuator, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Bruk {{ui:Mer}} i verktøylinjen Funksjoner › {{ui:Magnetstudie av skisser…}} på en del som har skisser. Hver lukket form i skissene du krysser av, er ett område i en flat modell. Studien regner ut det magnetiske feltet B, og kraften og dreiemomentet på et legeme du velger.

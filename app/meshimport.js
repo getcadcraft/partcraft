@@ -847,6 +847,89 @@ export function reportLines(report, notes = []) {
   return out;
 }
 
+/** A mesh that arrives closed (an add-on's STEP reader gives each solid as a watertight shell, meshFromStep's shape): checked, not repaired. The points stay
+ *  as they are (no welding, no hole filling, no turning of shells); the report says what the check found, as repairMesh's does. closed = every edge is used by
+ *  exactly two triangles, once in each direction. */
+export function sealedMesh({ positions, indices, triTag = null, surfs = null }) {
+  const nt = indices.length / 3, nv = positions.length / 3;
+  if (!nt) fail('mesh.err.empty');
+  // every directed edge as one number (a * nv + b), sorted: closed = the list equals the list of the reversed edges, no edge twice (sorting typed arrays keeps a 2 M triangle mesh at about a second)
+  const fwd = new Float64Array(nt * 3), rev = new Float64Array(nt * 3);
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const a = indices[t * 3 + k], b = indices[t * 3 + (k + 1) % 3]; fwd[t * 3 + k] = a * nv + b; rev[t * 3 + k] = b * nv + a; }
+  fwd.sort(); rev.sort();
+  let openEdges = 0, nonManifold = 0;
+  for (let i = 0, j = 0; i < fwd.length; i++) {
+    if (i && fwd[i] === fwd[i - 1]) { nonManifold++; continue; }   // an edge used twice the same way
+    while (j < rev.length && rev[j] < fwd[i]) j++;
+    if (j >= rev.length || rev[j] !== fwd[i]) openEdges++;          // no triangle runs back along it
+  }
+  // connected pieces (by shared points)
+  const up = new Int32Array(nv).map((_, i) => i);
+  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+  for (let t = 0; t < nt; t++) { const a = find(indices[t * 3]); for (let k = 1; k < 3; k++) { const b = find(indices[t * 3 + k]); if (a !== b) up[b] = a; } }
+  const roots = new Set();
+  for (let t = 0; t < nt; t++) roots.add(find(indices[t * 3]));
+  const report = { vertices: nv, triangles: nt, welded: 0, degenerate: 0, duplicates: 0, gapsClosed: 0, holesFilled: 0, holesLeft: 0, openEdges, nonManifold, flipped: 0, shells: roots.size, closed: !openEdges && !nonManifold };
+  const round = triTag && surfs && surfs.length && triTag.length === nt && triTag.some((x) => x >= 0) ? { surfs, triSurf: Int32Array.from(triTag) } : null;
+  return { positions, indices, report, ...(round ? { round } : {}) };
+}
+
+/** 0.12: what an add-on's STEP reader says about each placed solid, as an import feature keeps it (part.js `solids`, `fcol`; kernel.js meshImport draws it).
+ *  `step` = meshFromStep's `step` (the readStep-shaped answer: per solid name, colour [r,g,b] 0..1, faceColours per file face, triFace per triangle).
+ *  → { solids: [{ name, colour?: '#rrggbb', tris }] in mesh order, fcol?: { p: ['#rrggbb'], r: [count, paletteIndex | -1, …] } per triangle } | null when the
+ *  file gives no colour and no name. A face colour equal to its body's colour is not kept apart. */
+const hex2 = (c) => '#' + c.map((x) => Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2, '0')).join('');
+export const cleanSolidName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
+export function stepStyles(step) {
+  if (!step || !Array.isArray(step.solids)) return null;
+  const solids = [], pal = [], palIx = new Map(), r = [];
+  let any = false, anyFace = false, last = -2, run = 0;
+  for (const s of step.solids) {
+    const tris = s.indices.length / 3;
+    const colour = Array.isArray(s.colour) && s.colour.length === 3 ? hex2(s.colour) : null;
+    const name = cleanSolidName(s.name);
+    solids.push({ name, ...(colour ? { colour } : {}), tris });
+    if (colour || name) any = true;
+    const fc = Array.isArray(s.faceColours) && s.faceColours.some((c) => Array.isArray(c) && c.length === 3) ? s.faceColours.map((c) => (Array.isArray(c) && c.length === 3 ? hex2(c) : null)) : null;
+    const tf = s.triFace;
+    for (let k = 0; k < tris; k++) {
+      let ix = -1;
+      if (fc && tf && tf[k] < fc.length) {
+        const h = fc[tf[k]];
+        if (h && h !== colour) { ix = palIx.get(h); if (ix === undefined) { ix = pal.length; palIx.set(h, ix); pal.push(h); } anyFace = true; }
+      }
+      if (ix === last) run++; else { if (run) r.push(run, last); last = ix; run = 1; }
+    }
+  }
+  if (run) r.push(run, last);
+  if (!any && !anyFace) return null;
+  return { solids, ...(anyFace && pal.length <= 4096 ? { fcol: { p: pal, r } } : {}) };
+}
+
+/** The names and colours an import feature carries, from a saved file (untrusted). Anything that does not check out (a count that is not the mesh's, a colour that is
+ *  not #rrggbb) is dropped, never an error: the body is then its triangles as before. → { solids?, fcol? } */
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+export function readImportStyles(f, nt) {
+  const out = {};
+  if (!f || !Array.isArray(f.solids) || !f.solids.length || f.solids.length > 50000) return out;
+  let sum = 0;
+  const solids = [];
+  for (const s of f.solids) {
+    if (!s || typeof s !== 'object' || !Number.isInteger(s.tris) || s.tris < 1) return out;
+    sum += s.tris;
+    solids.push({ name: cleanSolidName(s.name), ...(typeof s.colour === 'string' && HEX6.test(s.colour) ? { colour: s.colour.toLowerCase() } : {}), tris: s.tris });
+  }
+  if (sum !== nt) return out;
+  out.solids = solids;
+  const fc = f.fcol;
+  if (fc && Array.isArray(fc.p) && Array.isArray(fc.r) && fc.p.length <= 4096 && fc.r.length % 2 === 0 && fc.r.length <= 4 * nt + 2 && fc.p.every((h) => typeof h === 'string' && HEX6.test(h))) {
+    let n = 0, good = true;
+    for (let i = 0; i < fc.r.length; i += 2) { const c = fc.r[i], x = fc.r[i + 1]; if (!Number.isInteger(c) || c < 1 || !Number.isInteger(x) || x < -1 || x >= fc.p.length) { good = false; break; } n += c; }
+    if (good && n === nt) out.fcol = { p: fc.p.map((h) => h.toLowerCase()), r: fc.r.slice() };
+  }
+  return out;
+}
+
 /** A STEP file read by cc-step (step/read.js readStep, 0.7 D7.26) as one mesh in mm, shaped like readMeshFile's answer: every
  *  solid's triangles together (repairMesh welds them), the reader's notes, and the read itself as `step` for the dialog. */
 export function meshFromStep(r) {

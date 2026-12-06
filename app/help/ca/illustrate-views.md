@@ -2,7 +2,7 @@
 title: Vistes, aspectes, seccions i la lupa
 summary: Un manual guarda una llista ordenada de vistes. Cada una desa la càmera, l'estat explosionat i, per a cada peça, si es mostra, si és en fantasma, la seva opacitat i color, a més d'un estil, una secció o un retall amb caixa i una lupa.
 keywords: il·lustra, vista, càmera, amaga, fantasma, aïlla, opacitat, color, secció, retall, lupa, raigs X, estil de dibuix de línies
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## L'escena i les seves vistes

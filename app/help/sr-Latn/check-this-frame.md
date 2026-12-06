@@ -2,7 +2,7 @@
 title: Proveri ovaj ram
 summary: Uzmite čelične elemente zavarenog sklopa (postolje, stalak, ram od cevi i profila), postavite opremu na noge i oslonce na pod, pa vidite koliko je svaki element i svaki var iskorišćen po AISC 360-16 ili EN 1993. Pomoćno sredstvo dok inženjer ne pregleda.
 keywords: ram, zavareni sklop, postolje, postolje pumpe, konstrukcijski element, var, varovi, provera, AISC 360, EN 1993, iskorišćenost, oslonac, oprema, opterećenje, šuplji profil, HSS, RHS, CHS, inženjer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Proveri ovaj ram}} uzima prave čelične elemente zavarenog sklopa, pravi ram od njih, rešava ga pod težinom čelika i opreme koju stavite na njega, i proverava svaki element i svaki var gde se elementi spajaju. Jedno pokretanje, jedna tabela.

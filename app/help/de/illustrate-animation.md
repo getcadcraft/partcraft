@@ -2,7 +2,7 @@
 title: Eine Anleitung animieren
 summary: Die Teile (Position, sichtbar oder ausgeblendet, Deckkraft, Farbe) und die Kamera zu einer Zeit verschlüsseln, die Schritte einer Explosionsansicht aufzeichnen, die Ansichten nacheinander abspielen und dann hier abspielen oder ein Video speichern.
 keywords: Illustration, Animation, Schlüsselbild, Zeitleiste, Explosionsanimation, Kamera, Video, WebM, MP4, Abspielen
-from: df4f91f9
+from: 9680c20c
 ---
 
 Öffnen Sie den Bereich {{ui:Animation}}:

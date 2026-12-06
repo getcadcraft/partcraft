@@ -2,7 +2,7 @@
 title: Vedeliku voolu simuleerimine (vooluuring)
 summary: Vool detaili sees olevates kanalites või selle ümber kastis: sisselasked, väljalasked, õhk, vesi või oma vedelik, seejärel kiirus ja rõhk liigutatavas lõiketasandis, voolujooned, pinnarõhk, rõhukadu, massibilanss, takistus ja tõstejõud, ning mida laminaarne meetod võib ja ei saa öelda.
 keywords: vool, CFD, vedelik, arvutuslik vedelikudünaamika, vedeliku simulatsioon, õhk, vesi, viskoossus, tihedus, Reynoldsi arv, laminaarne, turbulentne, rõhukadu, peakadu, sisselase, väljalase, kaas, kork, kiirus, vooluhulk, ruumalaline vooluhulk, liitrit minutis, staatiline rõhk, voolujooned, lõiketasand, ristlõike tasand, takistus, tõstejõud, takistustegur, tõstetegur, esipindala, väline voolamine, sisemine voolamine, toru, kanal, kollektor, otsik, Boltzmanni võrk, jääkviga, konvergents
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Vooluuring** arvutab, kuidas vedelik liigub detaili sees olevates kanalites (**sisemine**) või selle ümber (**väline**). Vaikimisi on see **laminaarne, kokkusurumatu, isotermiline ja Newtoni**: sujuv voolamine vedelikus, mille tihedus ja viskoossus jäävad püsivaks, ilma soojuse, turbulentsi ja raskusjõuta. Lisaks on olemas **katsetuslik** turbulentne mudel, mis annab ainult kvalitatiivseid mustreid (vt allpool). See töötab detaili nimetatud pindadel, mille [võrgutuum](topic:solid-kernels) neile annab.

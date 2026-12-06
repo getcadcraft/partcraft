@@ -2,7 +2,7 @@
 title: Rrotullo një pjesë të tornuar
 summary: Skico gjysmën e një profili pranë një vije qendrore, rrotullo në një pjesë të rrumbullakët, zgjidh boshtin dhe këndin, dhe përdor një prerje të rrotulluar për vargje.
 keywords: rrotullim, bllok i rrotulluar, prerje e rrotulluar, pjesë e tornuar, torno, bosht transmisioni, boshti, vijë qendrore, varg, kënd, prerje rrotullimi
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} rrotullon një profil rreth një boshti, si një pjesë e bërë në torno: bosht transmisioni, rrip, flanxhë, dorezë. **Prerje e rrotulluar** (në menunë {{ui:More}} të grupit Veçori) rrotullon një profil për të hequr material, për vargje dhe mbrojtje.

@@ -2,7 +2,7 @@
 title: Revolucionar uma peça torneada
 summary: Esboce meio perfil ao lado de uma linha de centro, revolucione-o até formar uma peça redonda, escolha o eixo e o ângulo, e use um corte por revolução para ranhuras.
 keywords: revolucionar, saliência por revolução, corte por revolução, peça torneada, torno, eixo, linha de centro, ranhura, ângulo, corte rápido
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolução}} gira um perfil em torno de um eixo, como uma peça feita no torno: eixos, polias, flanges, botões. {{ui:Corte por revolução}} (no menu {{ui:Mais}} do grupo Recursos) gira um perfil para remover material, para ranhuras e rebaixos.

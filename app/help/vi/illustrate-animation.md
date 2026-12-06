@@ -2,7 +2,7 @@
 title: Tạo hoạt ảnh cho bản hướng dẫn
 summary: Đặt khóa cho các chi tiết (vị trí, hiển thị hoặc ẩn, độ mờ, màu) và camera tại một thời điểm, ghi các bước của hình nhìn phân rã, phát các hình nhìn lần lượt, rồi phát tại đây hoặc lưu thành video.
 keywords: minh họa, hoạt ảnh, khung khóa, dòng thời gian, hoạt ảnh phân rã, camera, video, webm, mp4, phát
-from: df4f91f9
+from: 9680c20c
 ---
 
 Mở mục {{ui:Hoạt ảnh}}:

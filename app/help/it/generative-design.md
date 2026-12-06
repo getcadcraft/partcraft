@@ -2,7 +2,7 @@
 title: Far crescere una forma dai carichi (Generativa)
 summary: Scegliere le facce tenute e caricate, le regioni da mantenere e da lasciare libere, i volumi obiettivo e i materiali, e generare gli esiti: le forme più rigide trovate per ogni volume, verificate di nuovo come solidi, confrontate in una tabella e scaricate come STL, STEP o come nuova parte.
 keywords: progettazione generativa, ottimizzazione topologica, SIMP, alleggerimento, reticolo, forma organica, esiti, confronto, massa, frazione di volume, mantieni, zona da mantenere, ostacolo, zona da lasciare libera, spazio di progetto, dimensione minima dell'asta, STL, stampa 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 L'area di lavoro Generativa rimuove il materiale che i carichi non richiedono. Si indica dove la parte è tenuta e caricata, che cosa deve restare e che cosa deve restare libero; PartCraft trova la forma più rigida per ogni volume obiettivo (**ottimizzazione topologica**), la verifica di nuovo come solido con il materiale reale e mostra gli esiti affiancati. Lavora sulle facce con nome che il kernel mesh assegna alla parte (vedi [Il kernel mesh](topic:solid-kernels)).

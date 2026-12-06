@@ -2,7 +2,7 @@
 title: Dataexport: datablad, fält och nät
 summary: Spara en genererad kropps datablad som JSON eller PDF, dess fält som en VTK-bild (.vti) eller en OpenVDB-nivåyta (.vdb) och dess yta som ett VTK-nät (.vtu) för ParaView och andra analysverktyg, samt nätet som en 3MF med generatorns data. Samma del skriver alltid samma filer.
 keywords: export, datablad, json, pdf, vti, vtu, vtk, paraview, 3mf, fält, signerat avstånd, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 I arbetsytan {{ui:Ingenjör}}, eller i egenskaperna för en genererad kropp, öppnar du **Dataexport**:

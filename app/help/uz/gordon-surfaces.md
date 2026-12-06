@@ -2,7 +2,7 @@
 title: Egri chiziqlar tarmogʻi orqali sirtlar (Gordon sirti)
 summary: Eskizlarda chizilgan yoki detal qirralaridan olingan profil va yoʻnaltiruvchi egri chiziqlar tarmogʻi orqali bitta silliq sirt yasash; profillar yopiq boʻlganda uni qattiq jismga yopish, nima aniq, nima moslashtirilgan va tarmoq mos kelmaganda chiqadigan xabarlar.
 keywords: urinma, g1, urinmalik, urinma uzluksizligi, simmetriya tekisligi, gordon sirti, egri chiziqlar tarmogʻi, chegaraviy sirt, tarmoq sirti, profillar, yoʻnaltiruvchilar, yoʻnaltiruvchi egri chiziqlar, yoʻnaltiruvchi relslar bilan loft, qobiq, transfinite, coons, b-spline sirt, erkin shakl sirti
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -35,6 +35,13 @@ export function treeValue(f, fmt = (v) => String(+v.toFixed(3))) {
       if (f.mode === 'offset' && num(f.d)) return mm(f.d);
       if (f.mode === 'angle' && num(f.angle)) return deg(f.angle);
       return '';
+    case 'hardware': return t('hardware.ui.kind.' + f.kind);   // 0.13 MW.30
+    case 'gear': if (f.kind === 'face') return num(f.teeth) ? t('tree.val.face', { z: f.teeth }) : '';
+      return num(f.module) && num(f.teeth) ? t(f.kind === 'rack' ? 'tree.val.rack' : 'tree.val.gear', { m: fmt(f.module), z: f.teeth }) : '';   // 0.13 MW.18
+    case 'emboss': return num(f.depth) ? t('tree.val.emboss', { v: fmt(f.depth), mode: t('emboss.ui.mode.' + f.mode) }) : '';   // 0.13 ORS4.26
+    case 'knurl': return num(f.pitch) ? t('tree.val.knurl', { p: fmt(f.pitch) }) : '';
+    case 'helix': return num(f.radius) && num(f.pitch) ? t('tree.val.helix', { r: fmt(f.radius), p: fmt(f.pitch) }) : '';   // 0.13 MW.2
+    case 'coil': return num(f.wire) && f.profile !== 'sketch' ? t('tree.val.dia', { d: fmt(f.wire) }) : '';
     case 'thread': {
       const size = typeof f.size === 'string' && f.size !== 'auto' ? f.size.slice(0, 16) : '';
       if (num(f.length)) return size ? t('tree.val.thread_len', { size, v: fmt(f.length) }) : mm(f.length);

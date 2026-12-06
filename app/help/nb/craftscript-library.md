@@ -2,7 +2,7 @@
 title: Analysebiblioteket
 summary: Biblioteket med lesbare analyseskript i Skript-arbeidsområdet: hva hver gruppe inneholder, åpne en funksjon skrivebeskyttet, dens hode med metode, referanser og en kontroll, lage din egen kopi, og hvordan en kopi overtar fra bibliotekfunksjonen.
 keywords: bibliotek, craftlib, analyse, elektromagnet, statisk, modal, termisk, topologioptimering, top88, SIMP, elektromagnetisme, elektrostatikk, magnetostatikk, fluidstrømning, gitter-Boltzmann, LBM, nett, voksel, tetraedre, referanser, kontroll, verifisering, kopi, skygge
-from: bf993859
+from: 8de5939f
 ---
 
 Analysebiblioteket er en samling skript, hver en funksjon du kan lese fra topp til bunn: hvordan stivhetsmatrisen settes sammen, hvor randbetingelsene går, hvilken løser som kjøres, og hvordan resultatene beregnes. Ingenting i det er skjult i en svart boks; bare de raske indre løkkene (elementmatriser, sparsomme løsere, nettdanning) er innebygd.

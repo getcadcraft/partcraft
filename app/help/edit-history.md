@@ -76,6 +76,31 @@ Deleting a feature does not delete its sketch: the sketch reappears in the view 
 
 Select the feature and type a new **Name** at the bottom of the right panel (up to 60 characters). The part's own name is in the right panel when nothing is selected.
 
+## Folders
+
+A long history is easier to read when steps that belong together sit in one folder.
+
+1. Click a step, then Shift-click another to select the steps between them, or Ctrl-click (⌘-click on a Mac) to add or remove single steps. A bar above the list shows how many are selected.
+2. Choose {{ui:Group}}. Only steps that follow one another can be grouped; if the selection has a gap, the button is off and the bar says which step is in between. A step that is already in a folder cannot join another one (folders do not nest).
+3. Type a name and press {{key:Enter}}. To rename later, double-click the folder or press {{key:F2}} on it.
+
+The folder row has an arrow that folds it, the number of steps inside, and buttons to switch every step inside off or on, to ungroup (the steps stay, the folder goes) and to delete (the steps go too: PartCraft asks first). If a step inside has an error or a warning, the folder row shows a flag, so a folded folder never hides a failure. Fold and unfold also work with {{key:Left}} and {{key:Right}}.
+
+A folder only changes how the list looks. It never changes the order the part is built in, and the volume and the model are the same with a folder open, folded or removed. To move a step into a folder, drag it onto the folder when it is right beside it; to take the first or last step out, drag it onto its own folder. Moving, deleting or adding steps near a folder keeps the folder to the steps that still follow one another. Every one of these is one undo step; folding is not.
+
+Folders are saved in the part file. An older PartCraft opens the part and shows the steps without the folders. If a file's folders do not match its steps, PartCraft leaves the broken folder out and says so when it opens the file.
+
+## Find steps
+
+The box above the list finds steps by name; it also matches the names of dimensions in a step's sketch. Beside it, {{ui:Filter}} narrows the list:
+
+- **Errors and warnings**: steps that failed or warn.
+- **Suppressed**: steps that are switched off.
+- **Sketches**: sketches only.
+- **Uses a parameter**: steps with a size or equation that names a parameter, or whose sketch does. Pick a parameter in the list to see only the steps that use it.
+
+Filters work together, and with the text you type: a step must meet all of them. While a filter is on, the list says "n of m steps", and a folder with a match inside is shown open (its saved state does not change). Press {{key:Esc}} to clear the text and the filters.
+
 ## Parts with hundreds of features
 
 A part with hundreds of features is tested at 750. PartCraft keeps the solid it had part-way through the history, so a change late in the history rebuilds only the features after it; a change near the top rebuilds everything built on it, which takes longest. Undo and redo rebuild only from where the two states differ. To work faster on a big part, roll back to where you are working (see Roll back above) or suppress what you do not need for now. Several cuts and bosses that do not touch each other are applied together, so a part made of many separate holes and bosses builds quicker than the number of features suggests.

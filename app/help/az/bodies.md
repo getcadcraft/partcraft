@@ -2,7 +2,7 @@
 title: Cisimləri birləşdirmə, köçürmə və miqyaslama; yol massivləri
 summary: Ayrı cisimlər yaradın, sonradan onları birləşdirin, kəsin və ya kəsişdirin, köçürün, döndürün, düzləşdirin və ya surətini çıxarın, bərabər və ya X, Y və Z üzrə miqyaslayın, xüsusiyyətləri və ya cisimləri əyri boyunca surətini çıxarın.
 keywords: cisim, cisimlər, çoxcisimli, yeni cisim, birləşdirmə, bul, birləşdirmək, kəsmək, kəsişmə, çıxmaq, cisimləri saxla, cismi köçür, cismin surətini çıxar, cismi döndür, düzləşdirmə, köçürmə, miqyas, qeyri-bərabər miqyas, uzatma, affin, yol massivi, əyri boyunca massiv, əyri ilə idarə olunan massiv
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

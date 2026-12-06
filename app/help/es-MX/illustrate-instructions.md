@@ -2,7 +2,7 @@
 title: Documentos de instrucciones
 summary: Convierta vistas en instrucciones paso a paso: una portada, una página por paso con su imagen, las piezas que muestra, notas, advertencias y herramientas, y una lista de piezas; se guardan como PDF o como una sola página HTML que se imprime bien. Las plantillas son archivos.
 keywords: ilustrar, instrucciones, instrucciones de ensamble, manual de servicio, pasos, advertencia, herramientas, plantilla, logotipo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Abra la sección {{ui:Instrucciones}} y haga clic en {{ui:Empezar instrucciones con las vistas}}: cada vista se convierte en un paso, en el orden de las vistas.

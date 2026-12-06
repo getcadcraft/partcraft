@@ -2,7 +2,7 @@
 title: Rosques en eixos i forats, dibuixades o modelades
 summary: Poseu una rosca mètrica ISO o trapezoïdal a qualsevol cara rodona, un eix o un forat. Mantingueu-la cosmètica per als plànols, o modeleu la rosca helicoïdal real per a impressió 3D, amb una folgança perquè les peces impreses encaixin.
 keywords: rosca, rosques, rosca modelada, helicoïdal, hèlix, cargol, perno, eix, forat, rosca externa, rosca interna, rosca cosmètica, rosca mètrica, trapezoïdal, acme, cargol de conducció, Tr16x4, M10, impressió 3D, imprimir, folgança, ajust, mà esquerra, roscat
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} posa una rosca a les cares rodones: l'exterior d'un eix (una rosca externa) o l'interior d'un forat (una rosca interna). PartCraft ho distingeix per la cara.

@@ -2,7 +2,7 @@
 title: Pööratud detaili pööramine
 summary: Visanda pool profiilist keskjoone kõrvale, pööra see ümaraks detailiks, vali telg ja nurk ning kasuta pööratud lõiget soonte jaoks.
 keywords: pööramine, pööratud liide, pööratud lõige, pööratud detail, treipink, võll, telg, keskjoon, soon, nurk, pöörde lõige
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} pöörab profiili ümber telje, nagu detail treipingil: võllid, rihmarattad, flantsid, nupud. {{ui:Revolved cut}} (elementide grupi menüüs {{ui:More}}) pöörab profiili materjali eemaldamiseks, soonte ja süvendite jaoks.

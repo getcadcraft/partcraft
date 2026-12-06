@@ -2,7 +2,7 @@
 title: 작업 지침 문서
 summary: 뷰를 단계별 작업 지침으로 바꿉니다. 표지, 단계마다 그림, 그 단계에 나오는 파트, 메모, 경고와 도구를 담은 한 페이지씩, 그리고 부품표를 만들며 PDF나 인쇄가 잘 되는 HTML 한 페이지로 저장합니다. 템플릿은 파일입니다.
 keywords: 일러스트레이트, 작업 지침, 어셈블리 작업 지침, 서비스 설명서, 단계, 경고, 도구, 템플릿, 로고, PDF, HTML
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 {{ui:Instructions}} 섹션을 열고 {{ui:Start instructions from the views}}를 클릭합니다. 그러면 뷰마다 하나의 단계가 되며, 뷰의 순서를 따릅니다.

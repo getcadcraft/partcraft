@@ -3,7 +3,7 @@ title: Drill holes and counterbores at sketch points
 summary: Put points in a sketch on a face, make simple, counterbored, countersunk or tapped (ISO metric) holes at every point, set diameter and depth, and fix holes that drill the wrong way.
 section: tasks
 order: 60
-keywords: hole, hole wizard, drill, modelled thread, 3D printing, counterbore, cbore, countersink, csink, tapped hole, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, points, hole centers
+keywords: hole, hole wizard, drill, modelled thread, 3D printing, counterbore, cbore, countersink, csink, tapped hole, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, points, hole centers, modeled thread
 ---
 
 {{ui:Hole}} drills one hole at each loose point of a sketch. A loose point is one made with the Point tool, not the end of a line or the center of a circle.
@@ -55,7 +55,7 @@ For holes evenly spaced round a center, make **one** hole and pattern it: select
 
 ## Holes in assemblies
 
-Each hole has an axis. In an assembly, **Centre on** can put a joint on a hole's axis, listed as "Hole1, hole 2", so a pin or bolt part lines up with it. See [Build an assembly](topic:build-assembly).
+Each hole has an axis. In an assembly, **Center on** can put a joint on a hole's axis, listed as "Hole1, hole 2", so a pin or bolt part lines up with it. See [Build an assembly](topic:build-assembly).
 
 ## Countersunk holes
 
@@ -72,7 +72,7 @@ Set **Type** to **Tapped (ISO metric)** and choose the **Thread**, M2 to M24 coa
 
 The thread is **cosmetic** at first: the model has the drilled hole, the view draws the thread's major diameter as dashed circles, and the drawing sheet carries the callout as a note, such as "4× M8×1.25 - 6H, thread through". STEP exports the drilled hole only.
 
-Tick **Modelled** to cut the real helical thread into the hole, for 3D printing. **Clearance (mm)** makes it that much larger all round, so a printed bolt fits: 0.1 to 0.2 mm suits most printers. The callout then ends "(modelled)". See [Threads on shafts and bores, drawn or modelled](topic:threads), which also puts threads on shafts.
+Tick **Modeled** to cut the real helical thread into the hole, for 3D printing. **Clearance (mm)** makes it that much larger all round, so a printed bolt fits: 0.1 to 0.2 mm suits most printers. The callout then ends "(modeled)". See [Threads on shafts and bores, drawn or modeled](topic:threads), which also puts threads on shafts.
 
 :::note
 Counterdrilled holes, inch threads and pipe threads are not built yet.

@@ -2,7 +2,7 @@
 title: Vues, aspects, coupes et loupe
 summary: Un manuel conserve une liste ordonnée de vues. Chacune mémorise la caméra, l'état éclaté et, pour chaque pièce, si elle est affichée, en fantôme, son opacité et sa couleur, ainsi qu'un style, une coupe ou un écorché en boîte et une loupe.
 keywords: illustrer, vue, caméra, masquer, fantôme, isoler, opacité, couleur, coupe, écorché, loupe, rayons X, style de dessin au trait
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## La scène et ses vues

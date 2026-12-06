@@ -2,7 +2,7 @@
 title: Tipanje: poiščite del in nastavite ničelno točko obdelovanca
 summary: Dotaknite se zgornje ploskve, strani, luknje ali čepa s tipalom in naj krmilnik premakne ničelno točko obdelovanca tja, kjer je del dejansko, ali samo izmeri. Kaj zmore vsak krmilnik in kaj ni bilo dokazano.
 keywords: tipalo, tipanje, tipalo za dotik, dotik za nastavitev, ničelna točka obdelovanca, g54, g31, g38.2, preskok, referenca, najdi središče, izvrtina, čep, rob, nastavi nič, izmeri, pregled, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Tipalo}} v Izdelavi zapiše cikel tipanja v program: tipalo se dotakne dela, krmilnik pa premakne ničelno točko obdelovanca (G54) za razliko med tem, kje je bila površina najdena, in tem, kje jo kaže model. Kasnejše operacije nato režejo tam, kjer je del dejansko.

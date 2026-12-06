@@ -2,7 +2,7 @@
 title: Ribid ja vahetükid
 summary: Jäigesta detaili ribiga, mis on joonistatud ühe joonena: see täitub joonest seinteni kindla paksusega visandi tasandi üle, sinu valitud küljel.
 keywords: ribi, vahetükk, tugisein, jäigendus, tugi, konsool, nurgatugi, õhuke sein, tugevda
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

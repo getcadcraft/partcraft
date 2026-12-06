@@ -2,7 +2,7 @@
 title: Skontrolovať tento rám
 summary: Zoberte oceľové prvky zvarenca (sánky, stojan, rám z rúr a profilov), postavte zariadenie na nohy a podpery na podlahu a zistite, koľko z každého prvku a z každého zvaru je využité podľa AISC 360-16 alebo EN 1993. Pomôcka, kým ju neprekontroluje inžinier.
 keywords: rám, zvarenec, sánky, čerpacie sánky, konštrukčný prvok, zvar, zvary, kontrola, AISC 360, EN 1993, využitie, podpora, zariadenie, zaťaženie, dutý profil, HSS, RHS, CHS, inžinier
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Skontrolovať tento rám}} zoberie rovné oceľové prvky zvarenca, zostaví z nich rám, vyrieši ho pri hmotnosti ocele a zariadenia, ktoré na ňom stojí, a otestuje každý prvok a každý zvar, kde sa prvky stretávajú. Jeden beh, jedna tabuľka.

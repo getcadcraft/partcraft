@@ -2,7 +2,7 @@
 title: Pagrieztas detaļas rotēšana
 summary: Skicējiet pusprofilu blakus centrālajai līnijai, rotējiet to apaļā detaļā, izvēlieties asi un leņķi un izmantojiet rotētu griezumu rievām.
 keywords: rotēt, rotēts izspiedums, rotēts griezums, pagriezta detaļa, virpa, vārpsta, ass, centrālā līnija, rieva, leņķis, rotācijas griezums
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rotēt}} griež profilu ap asi, kā detaļu, kas taisīta virpā: vārpstas, skriemeļi, flancas, rokturi. Rotēts griezums ({{ui:Vairāk}} izvēlnē elementu grupā) griež profilu, lai noņemtu materiālu rievām un padziļinājumiem.

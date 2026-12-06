@@ -2,7 +2,7 @@
 title: Tingnan ang loob gamit ang section view
 summary: Hiwain ang piyesa o assembly gamit ang plane para makita ang loob nito, na pinupunan ang mga cut face. Igalaw ang plane gamit ang slider, mag-cut sa flat face na iki-click mo, at baligtarin kung aling panig ang hinihiwa.
 keywords: section, section view, cut, cutaway, cross section, clipping, loob, hiwa, plane, caps, hatch, assembly section
-from: a7555f7c
+from: e290c528
 ---
 
 Hinihiwa ng **section view** ang model gamit ang plane para makita mo ang loob: mga butas, pocket, kapal ng pader, at kung paano nakaupo ang mga piyesa sa isang assembly. Gumagana ito sa bawat workspace at sa assembly. Buksan ito mula sa menu na {{ui:Views}} ng grupong **View**, {{ui:Section view}}, o pindutin ang {{key:X}}. Lilitaw ang isang card sa kaliwang ibaba ng view.

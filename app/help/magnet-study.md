@@ -23,7 +23,7 @@ Use {{ui:More}} in the Features toolbar › {{ui:Magnet study of sketches…}} o
 
 ## Good to know
 
-- It is a flat, steady model: everything is per metre of depth, with no eddy currents and no hysteresis, and a magnet is a straight recoil line (it cannot be demagnetised).
+- It is a flat, steady model: everything is per meter of depth, with no eddy currents and no hysteresis, and a magnet is a straight recoil line (it cannot be demagnetized).
 - The model sits in a box of air whose edge is a wall. Compare two sizes of the air box, and the Normal and Fine meshes: a force taken from the field round a body is only as good as the mesh there.
 - Iron with only a permeability never saturates. When the field passes 2 T the study raises a ⚠ in the Problems list: give the iron a B–H curve. The numbers in a new row are examples (iron μr 2000, a magnet of 1.2 T), not a material's data sheet.
 - A body needs room round it to take the force: if another body is too close, the study says so.

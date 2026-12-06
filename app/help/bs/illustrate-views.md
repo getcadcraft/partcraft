@@ -2,7 +2,7 @@
 title: Pogledi, izgledi, presjeci i lupa
 summary: Priručnik čuva uređenu listu pogleda. Svaki pamti kameru, rastavljeno stanje i, za svaki dio, da li je prikazan ili proziran, njegovu neprozirnost i boju, te stil, presjek ili izrez kutije i lupu.
 keywords: ilustracija, pogled, kamera, sakrij, prozirno, izoliraj, neprozirnost, boja, presjek, izrez, lupa, rendgen, stil linijskog crteža
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena i njeni pogledi

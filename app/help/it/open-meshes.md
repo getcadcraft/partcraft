@@ -2,7 +2,7 @@
 title: Aprire un STL, OBJ o 3MF come corpo solido
 summary: Trasformare una mesh da uno scanner, da un sito di stampa 3D o da un altro programma in un solido su cui tagliare, aggiungere e disegnare; cosa PartCraft ripara per strada e cosa non può riparare.
 keywords: stl, obj, 3mf, mesh, mesh in solido, converti mesh, scansione, a tenuta stagna, ripara, fori, aperture, unità, asse verticale, corpo importato, facce piane
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft apre le mesh STL, OBJ e 3MF come **corpi solidi**. Il corpo funziona come ogni altro solido: tagliarlo, aggiungervi materiale, forarlo, creare serie, usarlo in un assieme o per la lavorazione, e fare uno schizzo sulle sue facce piane. Non ha una cronologia propria: una mesh è solo triangoli, quindi le sue dimensioni non possono essere cambiate, si può solo aggiungere materiale o toglierlo.

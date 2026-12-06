@@ -2,7 +2,7 @@
 title: Nhiệt, ứng suất nhiệt và mất ổn định
 summary: Tìm nhiệt độ trong chi tiết từ nhiệt độ cố định, thông lượng nhiệt, công suất nhiệt, đối lưu và bức xạ (ổn định hoặc theo thời gian), tải một nghiên cứu ứng suất với sự tăng nhiệt độ, và tìm tải trọng mà một chi tiết mảnh bị mất ổn định, cùng những gì mỗi phương pháp có thể và không thể cho bạn biết.
 keywords: nhiệt, truyền nhiệt, nhiệt, nhiệt độ, dẫn nhiệt, đối lưu, hệ số màng, bức xạ, độ phát xạ, thông lượng nhiệt, công suất nhiệt, sinh nhiệt, tản nhiệt, quá độ, thời gian, làm nguội, làm nóng, Crank-Nicolson, Euler ẩn, cân bằng nhiệt, ứng suất nhiệt, ứng suất nhiệt theo thời gian, ứng suất nhiệt quá độ, tôi nhiệt, sốc nhiệt, lịch sử ứng suất, thời điểm tệ nhất, giãn nở nhiệt, hệ số giãn nở, mất ổn định, mất ổn định Euler, hệ số tải, tải tới hạn, cột, mảnh, giá trị riêng
-from: 1a1b7545
+from: 52740004
 ---
 
 Các nghiên cứu này nằm trong không gian làm việc Mô phỏng, cạnh ứng suất tĩnh và tần số riêng (xem [Kiểm tra ứng suất và độ võng](topic:simulation)). Chọn chúng trong hộp **Loại** của panel. Chúng dùng cùng lưới khối nhỏ và cùng danh sách vật liệu; mọi vật liệu trong thư viện đều có độ dẫn nhiệt, nhiệt dung riêng và hệ số giãn nở (giá trị tham khảo thông thường, hiển thị trong **Thuộc tính**).

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kvalitetsfaktor",
   "physics.mems.a.um": "Spalte (µm)",
   "physics.mems.a.q": "Kvalitetsfaktor",
-  "physics.stray.p.layout": "Snit af scenen: kilde i blå, detektor i rød"
+  "physics.stray.p.layout": "Snit af scenen: kilde i blå, detektor i rød",
+  "physics.error.notpd": "ikke positiv definit",
+  "physics.error.forward": "semi2d: forward bias er ikke modelleret",
+  "physics.drive.u.pole_pairs": "polpar",
+  "physics.drive.u.pct_first": "% af den første",
+  "physics.stray.u.source_port": "° kildeport",
+  "physics.stray.u.detector_port": "° detektorport"
 }

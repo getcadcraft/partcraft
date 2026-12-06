@@ -2,7 +2,7 @@
 title: Esportare una parte o un assieme come USD
 summary: Scrive la parte, oppure l'intero assieme con ogni parte una sola volta e ogni copia posizionata, come pacchetto USD.
 keywords: usd, usdz, openusd, esporta, assieme, pacchetto, render, scena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Scegliere {{ui:Esporta}} › {{ui:Pacchetto USD (.usdz)}}.

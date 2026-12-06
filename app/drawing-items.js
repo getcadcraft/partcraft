@@ -14,19 +14,34 @@
  *   sketch   { view|sheet, shape:'line'|'poly'|'rect'|'circle', pts:[[x,y]…], closed?, pen, ends:'none'|'end'|'both' }
  *   revtag   { view|sheet, at, rid: the id of a revision table row, or null = the next revision to be issued }
  *   balloon  { view, inst (assembly part id), p:[x,y,z] (on that part, in its own axes), at:[u,v] (where it was last), off:[mm] }
+ *   guide    { sheet, a:[x,y], b:[x,y] (sheet millimetres, longer than 1 mm), spacing:'free'|'even', hidden? } (MW.79) an alignment
+ *            line: it never prints and is not exported; the sheet switch d.hideGuides hides every one on screen.
+ *
+ * Alignment lines (MW.79). A balloon, note, leader, revision tag and the symbols of gdt.js (datum, frame, finish, weld, in
+ * part.drawing.notes) may carry `on: <guide id>` and `t` (0 to 1, the place along the line from a to b). What sits on the line is
+ * the item's REFERENCE POINT: the middle of a balloon's circle or a tag; the left middle of the box of a note or leader; for a symbol of gdt.js its own
+ * placement point (anchor + off: the left middle of a frame, the middle of a datum, finish or weld symbol; its leader to the
+ * view point stretches and is not part of it).
+ * Free spacing keeps each item at its t; Even spacing shares the items out between the two ends in t order, at 1/(n+1),
+ * 2/(n+1) … n/(n+1) (and writes those t back). guideMoves() gives the moves; the tools apply them with the same move path
+ * Align uses, so items on a view move their `off`. Deleting a guide clears `on` and `t` and leaves the items where they are.
  */
 import { cleanTable } from './draftkit/tables.js';
 import { nextOf } from './drawing-dim-store.js';
 import { readAnchor } from './drawing-anchors.js';
 import { t } from './i18n.js';
 
-export const ITEM_KINDS = ['note', 'leader', 'table', 'hatch', 'picture', 'sketch', 'revtag', 'balloon'];
+export const ITEM_KINDS = ['note', 'leader', 'table', 'hatch', 'picture', 'sketch', 'revtag', 'balloon', 'guide'];
 export const HEADS = ['arrow', 'dot', 'none'];
 export const PENS = ['visible', 'thin', 'hidden', 'chain'];
 export const ENDS = ['none', 'end', 'both'];
 export const SHAPES = ['line', 'poly', 'rect', 'circle'];
 export const MAX_ITEMS = 1000, MAX_TEXT = 4000, MAX_PICTURE = 2 * 1024 * 1024, MAX_PICTURES_TOTAL = 6 * 1024 * 1024, MAX_POINTS = 4000;
 export const MAX_TABLE_CELLS = 1500;
+export const MAX_GUIDES = 100, GUIDE_MIN = 1;
+export const SPACINGS = ['free', 'even'];
+export const ATTACH_KINDS = ['balloon', 'note', 'leader', 'revtag'];   // items that can sit on a guide; the gdt.js notes too
+const GUIDE_ID = /^a[1-9]\d{0,5}$/;
 const VIEW_REF = /^(front|top|right|iso|section|detail|v[1-9]\d{0,4})$/;
 const SHEET_REF = /^s[1-9]\d{0,4}$/;
 const PICTURE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -37,6 +52,7 @@ export const itemById = (d, id) => (d?.items || []).find((q) => q.id === id) || 
 
 export function addItem(d, def) {
   if ((d.items || []).length >= MAX_ITEMS) throw new Error(t('draw.item.err.too_many', { n: MAX_ITEMS }));
+  if (def.kind === 'guide' && guidesOf(d, def.sheet).length >= MAX_GUIDES) throw new Error(t('draw.guide.err.many', { n: MAX_GUIDES }));
   if (def.kind === 'picture' && pictureBytes(d) + def.data.length > MAX_PICTURES_TOTAL) throw new Error(t('draw.item.err.pictures_full'));
   const q = { ...copy(def), id: nextOf(d, 'a') };
   d.items = [...(d.items || []), q];
@@ -45,6 +61,7 @@ export function addItem(d, def) {
 export const pictureBytes = (d) => (d?.items || []).reduce((s, q) => s + (q.kind === 'picture' ? q.data.length : 0), 0);
 export function removeItem(d, id) {
   if (!d.items) return;
+  if (itemById(d, id)?.kind === 'guide') for (const q of [...d.items, ...(d.notes || [])]) if (q.on === id) { delete q.on; delete q.t; }   // MW.79: what sat on it stays where it is
   d.items = d.items.filter((q) => q.id !== id);
   if (!d.items.length) delete d.items;
 }
@@ -52,7 +69,8 @@ export function removeItem(d, id) {
 /** Move one item by (dx, dy) sheet millimetres; `map` is the view it is on (when it is on a view). */
 export function moveItem(q, dx, dy, map = null) {
   const s = map?.s || 1;
-  if (q.kind === 'leader' || q.kind === 'balloon') q.off = [r4(q.off[0] + dx), r4(q.off[1] + dy)];
+  if (q.kind === 'guide') q.a = [r4(q.a[0] + dx), r4(q.a[1] + dy)], q.b = [r4(q.b[0] + dx), r4(q.b[1] + dy)];
+  else if (q.kind === 'leader' || q.kind === 'balloon') q.off = [r4(q.off[0] + dx), r4(q.off[1] + dy)];
   else if (q.kind === 'hatch') q.loops = q.loops.map((l) => l.map((v, i) => r4(v + (i % 2 ? dy : dx) / (q.view ? s : 1))));
   else if (q.kind === 'sketch') q.pts = q.pts.map((p) => [r4(p[0] + dx / (q.view ? s : 1)), r4(p[1] + dy / (q.view ? s : 1))]);
   else q.at = [r4(q.at[0] + dx / (q.view ? s : 1)), r4(q.at[1] + dy / (q.view ? s : 1))];
@@ -88,6 +106,68 @@ export function alignMoves(boxes, how) {
   });
 }
 
+// ---------------------------------------------------------------- alignment lines (MW.79)
+export const guidesOf = (d, sheetId) => (d?.items || []).filter((q) => q.kind === 'guide' && (sheetId === undefined || q.sheet === sheetId));
+export const isGuide = (q) => q?.kind === 'guide';
+/** The item or symbol (gdt note) with this id, and whether it can sit on a guide. */
+const holder = (d, id) => itemById(d, id) || (d?.notes || []).find((n) => n.id === id) || null;
+export const canAttach = (q) => !!q && (ATTACH_KINDS.includes(q.kind) || ['datum', 'fcf', 'finish', 'weld'].includes(q.kind));
+/** Where the reference point of an item stands, from its box [x0,y0,x1,y1] in sheet millimetres. */
+export function refPoint(kind, box) {
+  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+  return kind === 'balloon' || kind === 'revtag' ? [cx, cy] : [box[0], cy];
+}
+/** The closest place on guide `g` to point p: { t (0 to 1), point, dist }. */
+export function onGuide(g, p) {
+  const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], L2 = dx * dx + dy * dy;
+  const t0 = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - g.a[0]) * dx + (p[1] - g.a[1]) * dy) / L2)) : 0;
+  const pt0 = [g.a[0] + dx * t0, g.a[1] + dy * t0];
+  return { t: t0, point: pt0, dist: Math.hypot(p[0] - pt0[0], p[1] - pt0[1]) };
+}
+export const guidePoint = (g, t0) => [g.a[0] + (g.b[0] - g.a[0]) * t0, g.a[1] + (g.b[1] - g.a[1]) * t0];
+/** Put an item or symbol on a guide at the place nearest `point` (its reference point). → true when done. */
+export function attach(d, itemId, guideId, point) {
+  const g = itemById(d, guideId), q = holder(d, itemId);
+  if (g?.kind !== 'guide' || !canAttach(q)) return false;
+  q.on = guideId; q.t = r4(onGuide(g, point).t);
+  return true;
+}
+export function detach(d, itemId) {
+  const q = holder(d, itemId);
+  if (!q || q.on === undefined) return false;
+  delete q.on; delete q.t;
+  return true;
+}
+export function setSpacing(d, guideId, spacing) { const g = itemById(d, guideId); if (g?.kind === 'guide' && SPACINGS.includes(spacing)) g.spacing = spacing; }
+/**
+ * The moves that put everything attached to `guideId` on the line. `entries` [{ id, kind, box, place? }] are the composed boxes (sheet
+ * millimetres, from the sheet's items and notes; `place` is a symbol's placement point). → [{ id, dx, dy, t }], t = where it ends (in Even it is the shared-out place).
+ */
+export function guideMoves(d, guideId, entries) {
+  const g = itemById(d, guideId);
+  if (g?.kind !== 'guide') return [];
+  const at = new Map(entries.filter((e) => e.box).map((e) => [e.id, e]));
+  const on = [...(d.items || []), ...(d.notes || [])].filter((q) => q.on === guideId && at.has(q.id) && Number.isFinite(q.t)).sort((p, q) => p.t - q.t || (p.id < q.id ? -1 : 1));
+  const even = g.spacing === 'even' && on.length > 1;
+  return on.map((q, i) => {
+    const e = at.get(q.id), t0 = even ? (i + 1) / (on.length + 1) : q.t;
+    const want = guidePoint(g, t0), have = e.place || refPoint(e.kind, e.box);
+    return { id: q.id, dx: want[0] - have[0], dy: want[1] - have[1], t: r4(t0) };
+  });
+}
+/** Every guide's moves (the whole sheet), moves of under 0.001 mm left out. */
+export function allGuideMoves(d, entries) {
+  return guidesOf(d).flatMap((g) => guideMoves(d, g.id, entries)).filter((m) => Math.abs(m.dx) > 1e-3 || Math.abs(m.dy) > 1e-3);
+}
+/** Write the t of the moves back (Even respaces them, so the order stays). */
+export function setPlaces(d, moves) { for (const m of moves) { const q = holder(d, m.id); if (q && q.on) q.t = m.t; } }
+/** An item moved away: let go when its reference point is farther than `tol` mm from its guide. → true when let go. */
+export function letGoIfFar(d, itemId, point, tol) {
+  const q = holder(d, itemId), g = q?.on ? itemById(d, q.on) : null;
+  if (!g || onGuide(g, point).dist <= tol) return false;
+  return detach(d, itemId);
+}
+
 // ---------------------------------------------------------------- copy and paste (symbols of gdt.js and every item)
 /** The symbols and items with these ids, ready to paste (also into another drawing). */
 export function copyObjects(d, ids) {
@@ -111,6 +191,7 @@ export function pasteObjects(d, clip, { sheetId = 's1', maps = {}, shift = [6, -
   };
   for (const src of clip?.notes || []) {
     const q = copy(src);
+    delete q.on; delete q.t;   // MW.79: a copy is not on the line
     if (!rehome(q)) continue;
     let k = 1; const used = new Set((d.notes || []).map((n) => n.id));
     while (used.has('g' + k)) k++;
@@ -121,6 +202,7 @@ export function pasteObjects(d, clip, { sheetId = 's1', maps = {}, shift = [6, -
   }
   for (const src of clip?.items || []) {
     const q = copy(src);
+    delete q.on; delete q.t;
     if (q.kind === 'balloon' && !(hasInst && hasInst(q.inst))) continue;
     if (q.view) {
       const was = q.view;
@@ -183,11 +265,27 @@ export function readItem(m) {
   } else if (m.kind === 'revtag') {
     if (!host() || !pt(m.at) || !(m.rid === null || (typeof m.rid === 'string' && /^r[1-9]\d{0,5}$/.test(m.rid)))) return null;
     q.at = [...m.at]; q.rid = m.rid;
+  } else if (m.kind === 'guide') {
+    if (!onSheet() || !pt(m.a, 5000) || !pt(m.b, 5000) || !(Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]) > GUIDE_MIN)) return null;
+    if (m.spacing !== undefined && !SPACINGS.includes(m.spacing)) return null;
+    Object.assign(q, { a: [...m.a], b: [...m.b], spacing: m.spacing || 'free' });
+    if (m.hidden) q.hidden = true;
   } else {
     if (!onView() || typeof m.inst !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(m.inst) || !Array.isArray(m.p) || m.p.length !== 3 || !m.p.every((v) => num(v)) || !pt(m.at, 1e7) || !pt(m.off, 3000)) return null;
     Object.assign(q, { inst: m.inst, p: [...m.p], at: [...m.at], off: [...m.off] });
   }
+  if (ATTACH_KINDS.includes(q.kind) && m.on !== undefined) Object.assign(q, readAttach(m) || {});
   return q;
+}
+/** The two keys of a thing on an alignment line (items and the symbols of gdt.js), or null. */
+export function readAttach(m) {
+  if (typeof m?.on !== 'string' || !GUIDE_ID.test(m.on) || !num(m.t, 1) || m.t < 0) return null;
+  return { on: m.on, t: m.t };
+}
+/** Drop the `on` of anything whose guide is not there (a file edited by hand). */
+export function pruneAttach(out) {
+  const ok = new Set((out.items || []).filter((q) => q.kind === 'guide').map((q) => q.id));
+  for (const q of [...(out.items || []), ...(out.notes || [])]) if (q.on !== undefined && !ok.has(q.on)) { delete q.on; delete q.t; }
 }
 
 /** part.drawing.items of a file → clean copies in out.items, or throw. */
@@ -198,5 +296,7 @@ export function readItems(d, out) {
   const ids = new Set();
   const list = d.items.map((m) => { const q = readItem(m); if (!q || ids.has(q.id)) throw bad(); ids.add(q.id); return q; });
   if (pictureBytes({ items: list }) > MAX_PICTURES_TOTAL) throw bad();
+  const per = {};
+  for (const q of list) if (q.kind === 'guide' && (per[q.sheet] = (per[q.sheet] || 0) + 1) > MAX_GUIDES) throw bad();
   if (list.length) out.items = list;
 }

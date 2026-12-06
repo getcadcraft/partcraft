@@ -2,7 +2,7 @@
 title: Żebra i blachy węzłowe
 summary: Usztywnij część żebrem narysowanym jako jedna linia: wypełnia się od linii do ścian, na zadaną grubość w poprzek płaszczyzny szkicu, po stronie, którą wybierzesz.
 keywords: żebro, blacha węzłowa, przepona, usztywnienie, rozpórka, wspornik, podpora narożnika, cienka ścianka, wzmocnij
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

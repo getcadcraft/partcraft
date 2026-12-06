@@ -2,7 +2,7 @@
 title: Shaft နှင့် bore များပေါ် Thread များ၊ ရေးဆွဲ သို့မဟုတ် ပုံဖော်ထား
 summary: ISO metric သို့မဟုတ် trapezoidal thread ကို မည်သည့် round မျက်နှာ (shaft သို့မဟုတ် bore) ပေါ်တွင်မဆို ထည့်ပါ။ ရေးဆွဲမှုအတွက် cosmetic အဖြစ် ထားနိုင်ပါသည်၊ သို့မဟုတ် 3D printing အတွက် အစစ်အမှန် helical thread ကို ပုံဖော်ပါ၊ printed ပစ္စည်းများ တပ်ဆင်နိုင်ရန် clearance ဖြင့်။
 keywords: thread, threads, ပုံဖော်ထားသော thread, helical, helix, ဝက်အူ, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, 3D printing, print, clearance, ကိုက်ညီမှု, ဘယ်လက်ကွေ့, tapped
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} သည် round မျက်နှာများပေါ်တွင် thread ထည့်ပါသည်: shaft ၏ အပြင်ဘက် (external thread) သို့မဟုတ် bore ၏ အတွင်းဘက် (internal thread)။ PartCraft က မျက်နှာမှ ဘယ်ဟာလဲဆိုတာ ခွဲခြားသိပါသည်။

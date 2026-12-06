@@ -2,7 +2,7 @@
 title: Bir kılavuzu animasyonla gösterin
 summary: Parçaları (yer, gösterim ya da gizleme, opaklık, renk) ve kamerayı bir zamanda anahtarlayın, patlatılmış bir görünümün adımlarını kaydedin, görünümleri birbiri ardınca oynatın, sonra burada oynatın ya da bir video kaydedin.
 keywords: illüstrasyon, animasyon, anahtar kare, zaman çizelgesi, patlatma animasyonu, kamera, video, webm, mp4, oynat
-from: df4f91f9
+from: 9680c20c
 ---
 
 {{ui:Animasyon}} bölümünü açın:

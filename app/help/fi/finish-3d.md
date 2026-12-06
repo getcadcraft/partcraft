@@ -2,7 +2,7 @@
 title: 3D-viimeistely: yhdensuuntainen ja harjanne
 summary: Viimeistele koko mallin kaareva pinta pallo-, nuppi- tai tasapääjyrsimellä yhdensuuntaisina viivoina mihin tahansa kulmaan tai ajoina, jotka ovat asetetun matkan päässä toisistaan, jotta niiden väliin jäävät harjanteet pysyvät pyydetyssä korkeudessa. Mitä radat takaavat ja mitä eivät.
 keywords: 3D-viimeistely, viimeistely, yhdensuuntainen, rasteri, harjanne, vakioharjanne, huippu, pallokärki, nuppi, pinta, toleranssi, askelväli, kaltevuus, jätettävä ylimäärä, pudotusterä, ylileikkaus
-from: 942d2341
+from: 3411b957
 ---
 
 Manufacture-työtilan kaksi toimenpidettä leikkaavat **koko mallin pinnan** työkalun pysyessä pystyssä (kolme akselia). Ne eivät vaadi valintoja: ne työstävät kaiken mallista, joka näkyy ylhäältä. Karkeista osa ensin (mukautuva raivaus tai tasku); viimeistelyajo leikkaamattoman raaka-aihion yli varoittaa, että se leikkaisi syvälle.

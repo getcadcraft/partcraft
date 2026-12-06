@@ -2,7 +2,7 @@
 title: Camps magnètics en 2-D (tutorial)
 summary: Calculeu el camp magnètic d'un electroimant o d'un imant permanent amb la biblioteca d'anàlisi: executeu els exemples, llegiu la densitat de flux, el camp a l'entreferro, la inductància i la força d'atracció, canvieu el disseny i construïu el vostre propi model de bobines, imants i ferro.
 keywords: magnètic, magnetostàtica, camp magnètic, densitat de flux, tesla, electroimant, solenoide, bobina, ampers-espira, nucli de ferro, entreferro, permeabilitat, inductància, força magnètica, reluctància, circuit magnètic, potencial vector, electromagnetisme, fem, motor, actuador, transformador, magnetostatic2d, imant permanent, neodimi, ndfeb, ferrita, remanència, punt de treball, retorn, fuga, culata de tancament
-from: 215f6601
+from: f71cbb28
 ---
 
 La biblioteca d'anàlisi de PartCraft pot calcular el camp magnètic de bobines i de ferro en 2-D: una secció transversal d'una cosa llarga i igual al llarg de la seva longitud, com un electroimant, un nucli de transformador, una barra conductora o la secció transversal d'un motor. Aquest tutorial executa l'exemple d'electroimant de la biblioteca, llegeix el que n'indica, el canvia, mostra com modelar la vostra pròpia forma i, després, afegeix un imant permanent.

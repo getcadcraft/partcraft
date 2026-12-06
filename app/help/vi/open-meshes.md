@@ -2,7 +2,7 @@
 title: Mở STL, OBJ hoặc 3MF thành thân khối đặc
 summary: Đổi lưới từ máy quét, trang in 3D hoặc chương trình khác thành khối đặc mà bạn có thể cắt, thêm vào và phác thảo trên đó; PartCraft tự sửa gì khi mở, và những gì nó không sửa được.
 keywords: stl, obj, 3mf, lưới, lưới thành khối đặc, chuyển lưới, quét, kín, sửa, lỗ hở, khe hở, đơn vị, trục hướng lên, thân đã nhập, mặt phẳng
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft mở lưới STL, OBJ và 3MF thành **thân khối đặc**. Thân hoạt động như mọi khối đặc khác: cắt, thêm vào, khoan, tạo mẫu lặp, dùng trong lắp ráp hoặc để gia công, và phác thảo trên các mặt phẳng của nó. Nó không có lịch sử riêng: lưới chỉ là các tam giác, nên kích thước của nó không thể đổi, chỉ có thể thêm vào hoặc cắt đi.

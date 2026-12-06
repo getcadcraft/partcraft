@@ -2,7 +2,7 @@
 title: 3D-Schruppen und Restbearbeitung
 summary: Räumen Sie das Rohteil rund um das ganze Modell Ebene für Ebene mit einem Planfräser, Eckradiusfräser oder Kugelfräser aus, und lassen Sie dann einen kleineren Fräser nur dort schneiden, wo der erste Material übrig gelassen hat. Was die Bahnen garantieren und was nicht.
 keywords: 3D-Fräsen, Schruppen, Restbearbeitung, Restmaterial, Aufmaß, Zustellung, Ebenen, Z-Ebene, Wasserlinie, Rampe, Eintauchen, Beschädigung, kleineres Werkzeug
-from: 29ddc266
+from: ded16d2a
 ---
 
 Zwei Vorgänge in der Fertigung, unter {{ui:Mehr}} in deren Symbolleiste, räumen Rohteil im **ganzen Modell** in 3D aus, mit senkrecht gehaltenem Werkzeug (oder entlang der eigenen [Werkzeugrichtung](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) des Vorgangs). Sie brauchen keine Auswahl.

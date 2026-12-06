@@ -2,7 +2,7 @@
 title: Calor, tensão térmica e encurvadura
 summary: Encontre as temperaturas numa peça a partir de temperaturas fixas, fluxo de calor, potência térmica, convecção e radiação (em regime estacionário ou ao longo do tempo), carregue um estudo de tensões com uma subida de temperatura e encontre a carga à qual uma peça esbelta encurva, com o que cada método pode e não pode dizer.
 keywords: térmico, transferência de calor, calor, temperatura, condução, convecção, coeficiente de película, radiação, emissividade, fluxo de calor, potência térmica, geração de calor, dissipador de calor, transitório, tempo, arrefecimento, aquecimento, Crank-Nicolson, Euler implícito, balanço de calor, tensão térmica, tensão térmica ao longo do tempo, tensão térmica transitória, têmpera, choque térmico, histórico de tensões, pior instante, dilatação térmica, coeficiente de dilatação, encurvadura, encurvadura de Euler, fator de carga, carga crítica, coluna, esbelta, valor próprio
-from: 1a1b7545
+from: 52740004
 ---
 
 Estes estudos vivem no espaço de trabalho Simulação, ao lado da tensão estática e das frequências naturais (ver [Verificar tensão e deformação](topic:simulation)). Escolha-os na caixa **Tipo** do painel. Usam a mesma malha de pequenos cubos e a mesma lista de materiais; cada material da biblioteca tem uma condutividade térmica, um calor específico e um coeficiente de dilatação (valores típicos de manuais, indicados em **Propriedades**).

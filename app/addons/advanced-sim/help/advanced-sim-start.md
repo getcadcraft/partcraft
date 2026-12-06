@@ -20,7 +20,7 @@ It is an analysis aid for an engineer, not a design approval. Check the numbers 
 2. Open the {{ui:Advanced sim}} tab and press {{ui:Nonlinear}}. The study becomes a nonlinear study; its supports, loads and material are kept.
 3. Set {{ui:Load steps}} (10 is a good start) and the {{ui:Slope after yield (MPa)}}. Leave the slope empty for 1 % of the material's E. A slope of 0 is perfectly plastic: past the load the part can carry, the steps stop converging and the result says so.
 4. Press {{ui:Run study}}. The result lists the load carried, the largest displacement and von Mises stress, the largest plastic strain, and a table of the load steps (how many Newton iterations each took and how many points yielded).
-5. Pick a {{ui:Plot}} (von Mises stress, plastic strain or displacement) and press {{ui:Show beside the part}}. The deformed shape is drawn beside the part in eight colour bands, blue for the lowest values and red for the highest, with the shape scaled so you can see it (the note says by how much). {{ui:Remove the plot}} takes it away.
+5. Pick a {{ui:Plot}} (von Mises stress, plastic strain or displacement) and press {{ui:Show beside the part}}. The deformed shape is drawn beside the part in eight color bands, blue for the lowest values and red for the highest, with the shape scaled so you can see it (the note says by how much). {{ui:Remove the plot}} takes it away.
 
 The plot is made of display bodies: it has no mass, is not part of the solid and is not exported. For the full plot with probes, solve the same study in the Simulation workspace: it is the same study.
 

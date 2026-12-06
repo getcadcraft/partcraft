@@ -2,7 +2,7 @@
 title: Gaten en verzinkingen boren op schetspunten
 summary: Plaats punten in een schets op een vlak, maak eenvoudige, met cilindrische of conische verzinking, of met schroefdraad (ISO metrisch) gaten op elk punt, stel diameter en diepte in, en repareer gaten die de verkeerde kant op boren.
 keywords: gat, gatenwizard, boren, gemodelleerde schroefdraad, 3D-printen, verzinking, cbore, verzonken gat, csink, schroefdraadgat, kernboor, metrische schroefdraad, M6, helemaal door, blind gat, boutgat, punten, gatmiddelpunten
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Gat}} boort één gat op elk los punt van een schets. Een los punt is er één gemaakt met het hulpmiddel Punt, niet het uiteinde van een lijn of het middelpunt van een cirkel.

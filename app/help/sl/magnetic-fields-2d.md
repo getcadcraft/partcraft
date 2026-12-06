@@ -2,7 +2,7 @@
 title: Magnetna polja v 2D (vadnica)
 summary: Izračunajte magnetno polje elektromagneta ali trajnega magneta s knjižnico za analizo: zaženite primere, preberite gostoto magnetnega pretoka, polje v reži, induktivnost in silo privlačenja, spremenite zasnovo ter zgradite svoj model tuljav, magnetov in železa.
 keywords: magnetno, magnetostatika, magnetno polje, gostota magnetnega pretoka, tesla, elektromagnet, solenoid, tuljava, amperovoji, železno jedro, zračna reža, permeabilnost, induktivnost, magnetna sila, reluktanca, magnetni krog, vektorski potencial, elektromagnetika, končni elementi, fem, motor, aktuator, transformator, magnetostatic2d, trajni magnet, neodim, ndfeb, ferit, remanenca, delovna točka, povratna črta, uhajanje, držalni magnet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraftova knjižnica za analizo lahko v 2D izračuna magnetno polje tuljav in železa: prerez nečesa dolgega in enakega po dolžini, kot so elektromagnet, jedro transformatorja, zbiralka ali prerez motorja. Ta vadnica zažene primer elektromagneta iz knjižnice, prebere, kaj pove, ga spremeni, pokaže, kako modelirate lastno obliko, nato pa doda trajni magnet.

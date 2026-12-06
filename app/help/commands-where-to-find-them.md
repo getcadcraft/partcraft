@@ -8,7 +8,7 @@ keywords: commands, map, where is, find, switching, equivalent, compare, migrate
 
 If you come from a parametric part modeler such as Fusion, most of your commands have a place here, often under the same name. This page lists them and points to the topic that explains each one. A topic also says what that command cannot do in this version. [What is not built yet](topic:not-built-yet) lists the gaps in one place.
 
-To bring your projects over first, see [Bring your projects over as STEP](topic:bring-projects-over-as-step). For habits that differ (no OK button, one profile per sketch, no right-click menus), see [Coming from another parametric modeler](topic:coming-from).
+To bring your projects over first, see [Bring your projects over as STEP](topic:bring-projects-over-as-step). For habits that differ (no OK button, one profile per sketch, no list-style right-click menus; an optional ring menu is in [Marking menu](topic:marking-menu)), see [Coming from another parametric modeler](topic:coming-from).
 
 ## Sketching
 
@@ -36,7 +36,7 @@ To bring your projects over first, see [Bring your projects over as STEP](topic:
 | Draft | {{ui:Draft}}: [Sweep, loft and draft](topic:sweep-loft-draft) |
 | Offset plane, axis, point | {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}} under {{ui:More}}: [Reference planes, axes and points](topic:reference-geometry) |
 | Rectangular pattern, circular pattern, mirror | {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}}: [Pattern and mirror features](topic:patterns-mirror). Along a curve: {{ui:Path pattern}} |
-| Combine, move, scale | {{ui:Combine}}, {{ui:Move body}}, {{ui:Scale body}}: [Combine, move and scale bodies](topic:bodies) |
+| Combine, move, scale, split, remove a body | {{ui:Combine}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Remove body}}: [Split, combine, move, scale and remove bodies](topic:bodies) |
 | Sheet metal flanges, hems, bends and flat pattern | {{ui:Base flange}}, {{ui:Edge flange}}, {{ui:Contour flange}}, {{ui:Miter flange}}, {{ui:Hem}}, {{ui:Jog}}, {{ui:Sketched bend}}, {{ui:Corner closure}}, {{ui:Convert to sheet metal}}, {{ui:Lay flat}}: [Sheet metal](topic:sheet-metal) |
 | Surface modeling, freeform sculpting | The Form workspace and the surface features: [Freeform shapes with Form, and surface features](topic:form-surfaces) |
 
@@ -76,7 +76,7 @@ To bring your projects over first, see [Bring your projects over as STEP](topic:
 | Drawing from a part | {{ui:Drawing}}: [Make a drawing with views, a section and GD&T](topic:drawing-pdf) |
 | Notes, leaders, tables, hatch, images, weld symbols on a drawing | The drawing's {{ui:Annotate}} menu: [Notes, tables, hatching, pictures and symbols](topic:drawing-notes) |
 | Assembly drawing, balloons, parts list, revision table | {{ui:Drawing sheet}} in an assembly: [Assembly drawings, balloons, parts list and revisions](topic:assembly-drawing) |
-| Export as STEP, STL, 3MF, DXF | {{ui:Export}}: [Export for printing, STEP and DXF](topic:export-files) |
+| Export as STEP, STL, 3MF, FBX, DXF | {{ui:Export}}: [Export for printing, STEP and DXF](topic:export-files) |
 | Render a picture, materials and appearances, lighting, turntable | The Render workspace: [Render a part or an assembly](topic:render) |
 | Manuals, animation | The Illustrate workspace: [Start a manual in Illustrate](topic:illustrate) |
 | Simulation: stress, frequencies, thermal | The Simulation workspace: [Check stress and deflection](topic:simulation) |

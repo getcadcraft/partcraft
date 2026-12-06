@@ -11,7 +11,7 @@ keywords: illustrate, line art, technical illustration, svg, pdf, png, hidden li
 - {{ui:What}}: the scene as it is now, one view, or every view.
 - {{ui:As}}: **PDF** or **SVG** (vector line art; both are written from the same drawing), **PNG of the line art**, or a **PNG picture of the 3D view** (up to 4096 pixels wide), and the [interactive 3D file](topic:illustrate-interactive).
 - {{ui:Pages}}: one view per page, or every view on one sheet with its name under it. {{ui:Paper}}: A4, A3, Letter or Tabloid.
-- {{ui:Hidden lines}}: dashed or left out. {{ui:Fills}}: as the view looks, none, flat colours or shaded. {{ui:Also draw soft edges}} adds detail lines.
+- {{ui:Hidden lines}}: dashed or left out. {{ui:Fills}}: as the view looks, none, flat colors or shaded. {{ui:Also draw soft edges}} adds detail lines.
 
 The line art has three weights: outlines (silhouettes and open edges, and cut outlines), sharp edges, and detail lines. Cut faces of a section or box cut-away are hatched. Exploded views get chain-line trails from where each part sits; balloons, annotations, the parts list and the magnifier are drawn too.
 

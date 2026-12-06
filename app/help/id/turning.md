@@ -2,7 +2,7 @@
 title: Bubut pada mesin bubut
 summary: Muka, kasar, finishing, alur, potong benda, ulir, dan bor pada benda bubut, dari garis luar yang dibentuk benda saat berputar. Alat bubut, feed per putaran, post mesin bubut, dan apa yang belum terbukti.
 keywords: bubut, mesin bubut, membubut, facing, pengasaran, finishing, alur, grooving, potong benda, parting, cut off, ulir, threading, g32, g33, g96, kecepatan permukaan konstan, css, radius ujung, insert, batang, chuck, diameter, feed per putaran, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufaktur memiliki tujuh operasi untuk mesin bubut. Mereka bekerja pada benda apa pun: yang dipotong adalah **garis luar yang dibentuk benda saat berputar** terhadap pusat stok, sehingga benda yang tidak bulat dibubut turun ke bentuk bulat yang menahannya.

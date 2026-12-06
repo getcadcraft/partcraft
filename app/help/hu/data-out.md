@@ -2,7 +2,7 @@
 title: Adatkimenet: adatlap, mezők és hálók
 summary: Egy generált test adatlapjának mentése JSON vagy PDF formátumban, a mezőjének mentése VTK-képként (.vti) vagy OpenVDB-szintkészletként (.vdb), a felülete VTK-hálóként (.vtu) a ParaView-hoz és más elemzőeszközökhöz, a háló pedig generátoradatokat hordozó 3MF-ként. Ugyanaz az alkatrész mindig ugyanazokat a fájlokat írja.
 keywords: exportálás, adatlap, json, pdf, vti, vtu, vtk, paraview, 3mf, mező, előjeles távolság, fea, cfd, metaadat, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 A {{ui:Mérnöki}} munkaterületen, vagy egy Generált test tulajdonságai között nyissa meg az **Adatkimenet** részt:

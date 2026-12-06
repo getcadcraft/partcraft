@@ -2,7 +2,7 @@
 title: Magneetstudie van een schets
 summary: Maak de gesloten profielen van uw schetsen tot een vlak magnetisch model (ijzer, magneten, spoelen), bekijk het veld en lees de kracht en het koppel op een lichaam af.
 keywords: magneet, magnetisch, magnetostatisch, veld, fluxdichtheid, kracht, koppel, spoel, juk, ijzer, B-H-curve, permanente magneet, actuator, motor, solenoïde, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Gebruik {{ui:More}} in de werkbalk Features › {{ui:Magnet study of sketches…}} op een onderdeel dat schetsen heeft. Elke gesloten vorm in de schetsen die u aanvinkt, is één gebied van een vlak model; de studie berekent het magnetisch veld B, en de kracht en het koppel op een lichaam dat u kiest.

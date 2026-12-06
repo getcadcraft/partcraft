@@ -2,7 +2,7 @@
 title: Hunisha mwongozo
 summary: Weka vitufe kwa sehemu (mahali, kuonekana au kufichwa, uwazi, rangi) na kamera kwa wakati fulani, rekodi hatua za mwonekano uliotenganishwa, cheza mionekano moja baada ya nyingine, kisha icheze hapa au uhifadhi video.
 keywords: illustrate, animation, keyframe, timeline, explode animation, camera, video, webm, mp4, play
-from: df4f91f9
+from: 9680c20c
 ---
 
 Fungua sehemu ya {{ui:Animation}}:

@@ -2,7 +2,7 @@
 title: Kontrollera den här ramen
 summary: Ta stålprofilerna i en svetsad konstruktion (en skid, ett stativ, en ram av rör och profiler), ställ utrustningen på fötterna och stöden på golvet och se hur mycket av varje profil och varje svets som används enligt AISC 360-16 eller EN 1993. Ett hjälpmedel tills en ingenjör har granskat den.
 keywords: ram, svetsad konstruktion, skid, pumpskid, profilstång, svets, svetsar, kontroll, AISC 360, EN 1993, utnyttjande, utnyttjandegrad, stöd, utrustning, last, ihåligt profil, HSS, RHS, CHS, ingenjör
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} tar de raka stålprofilerna i en svetsad konstruktion, bygger en ram av dem, löser den under vikten av stålet och av utrustningen du placerar på den, och prövar varje profil och varje svets där profiler möts. En körning, en tabell.

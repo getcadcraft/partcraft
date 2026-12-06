@@ -51,6 +51,9 @@ export const COMMANDS = [
   C('export.split', 'export', 'bi-scissors', 'export-split'),   // 0.8 SU.929 step 5: split for printing (a zip of pieces)
   C('export.stl', 'export', 'bi-box-arrow-up-right', 'export-stl'),
   C('export.3mf', 'export', 'bi-box-arrow-up-right', 'export-3mf'),
+  C('export.fbx', 'export', 'bi-box-arrow-up-right', 'export-fbx'),   // 0.13 ORS5.2
+  C('export.asmprint', 'export', 'bi-printer', 'export-asm-print'),   // 0.13 MW.62: the parts of an assembly on the bed
+  C('export.brep', 'export', 'bi-box-arrow-up-right', 'export-brep'),   // 0.13 MW.3
   C('export.step', 'export', 'bi-box-arrow-up-right', 'export-step'),
   C('export.step214', 'export', 'bi-box-arrow-up-right', 'export-step214'),
   C('export.step-faceted', 'export', 'bi-box-arrow-up-right', 'export-step-faceted'),
@@ -111,7 +114,54 @@ export const COMMANDS = [
   C('sketch.ellipse-arc', 'sketch', 'bi-egg', 'tool-ellipse-arc', { ...SK, label: 'input.cmd.sketch.ellipse_arc' }),   // ids take no underscore; the label key keeps its name
   C('sketch.tangent-arc', 'sketch', 'bi-bezier2', 'tool-tangent-arc', { ...SK, label: 'input.cmd.sketch.tangent_arc' }),
   C('sketch.conic', 'sketch', 'bi-bezier', 'tool-conic', SK),
+  C('sketch.text', 'sketch', 'bi-fonts', 'tool-text', SK),   // 0.13 MW.7: text as closed outlines
   C('sketch.ppattern', 'sketch', 'bi-signpost-split', 'tool-ppattern', SK),
+  // 0.13 ORS4.22: more ways to draw the plain shapes (sketch-draw-shapes.js)
+  C('sketch.rect-center', 'sketch', 'bi-bounding-box', 'tool-rect-center', SK),
+  C('sketch.rect-3p', 'sketch', 'bi-bounding-box-circles', 'tool-rect-3p', SK),
+  C('sketch.rect-rounded', 'sketch', 'bi-app', 'tool-rect-rounded', SK),
+  C('sketch.circle-2p', 'sketch', 'bi-circle', 'tool-circle-2p', SK),
+  C('sketch.circle-3p', 'sketch', 'bi-circle', 'tool-circle-3p', SK),
+  C('sketch.circle-tangent', 'sketch', 'bi-circle-half', 'tool-circle-tangent', SK),
+  C('sketch.polygon-side', 'sketch', 'bi-hexagon', 'tool-polygon-side', SK),
+  C('sketch.polygon-around', 'sketch', 'bi-hexagon-half', 'tool-polygon-around', SK),
+  C('sketch.slot-overall', 'sketch', 'bi-capsule', 'tool-slot-overall', SK),
+  C('sketch.slot-center', 'sketch', 'bi-capsule', 'tool-slot-center', SK),
+  C('sketch.slot-arc', 'sketch', 'bi-capsule-pill', 'tool-slot-arc', SK),
+  C('sketch.line-mid', 'sketch', 'bi-distribute-horizontal', 'tool-line-mid', SK),
+  C('sketch.chamfer', 'sketch', 'bi-triangle', 'tool-chamfer', SK),
+  C('sketch.chamfer-2d', 'sketch', 'bi-triangle', 'tool-chamfer-2d', SK),
+  C('sketch.chamfer-angle', 'sketch', 'bi-triangle', 'tool-chamfer-angle', SK),
+  C('sketch.xline', 'sketch', 'bi-arrows', 'tool-xline', SK),
+  C('sketch.xline-h', 'sketch', 'bi-arrows', 'tool-xline-h', SK),
+  C('sketch.xline-v', 'sketch', 'bi-arrows-vertical', 'tool-xline-v', SK),
+  C('sketch.xline-angle', 'sketch', 'bi-arrows-angle-expand', 'tool-xline-angle', SK),
+  C('sketch.xline-bisect', 'sketch', 'bi-arrows-angle-expand', 'tool-xline-bisect', SK),
+  C('sketch.xline-parallel', 'sketch', 'bi-pause', 'tool-xline-parallel', SK),
+  C('sketch.xline-perp', 'sketch', 'bi-plus-lg', 'tool-xline-perp', SK),
+  C('sketch.xline-tangent', 'sketch', 'bi-circle-half', 'tool-xline-tangent', SK),
+  // 0.13 ORS4.23: change what is there
+  C('sketch.move', 'sketch', 'bi-arrows-move', 'tool-sk-move', SK),
+  C('sketch.copy-move', 'sketch', 'bi-copy', 'tool-sk-copy', SK),
+  C('sketch.rotate', 'sketch', 'bi-arrow-clockwise', 'tool-sk-rotate', SK),
+  C('sketch.scale', 'sketch', 'bi-arrows-angle-expand', 'tool-sk-scale', SK),
+  C('sketch.split', 'sketch', 'bi-scissors', 'tool-sk-split', SK),
+  C('sketch.divide', 'sketch', 'bi-three-dots', 'tool-sk-divide', SK),
+  C('sketch.select-chain', 'sketch', 'bi-link-45deg', 'sk-select-chain', SK),
+  C('sketch.check-profile', 'sketch', 'bi-check2-circle', 'sk-check-profile', SK),
+  C('sketch.replane', 'sketch', 'bi-layers', 'sketch-replane', SK),   // 0.13 ORS4.23: put the sketch on another plane or face
+  C('sketch.replace', 'sketch', 'bi-arrow-left-right', 'sketch-replace', SK),   // 0.13 ORS4.23: its features use another sketch
+  C('sketch.spline-point', 'sketch', 'bi-plus-circle', 'tool-spline-point', SK),   // 0.13 ORS4.23
+  C('sketch.spline-end', 'sketch', 'bi-arrow-up-right', 'tool-spline-end', SK),
+  C('sketch.tie-ends', 'sketch', 'bi-link', 'sk-tie-ends', SK),
+  C('sketch.add-relations', 'sketch', 'bi-magic', 'sk-add-relations', SK),
+  C('sketch.fit-relation', 'sketch', 'bi-lightning', 'sk-fit-relation', SK),
+  C('sketch.hide-relations', 'sketch', 'bi-eye-slash', 'sk-hide-relations', SK),
+  // 0.13 ORS4.24: curves from numbers
+  C('sketch.airfoil', 'sketch', 'bi-airplane', 'tool-airfoil', SK),
+  C('sketch.airfoil-file', 'sketch', 'bi-file-earmark-text', 'tool-airfoil-file', SK),
+  C('sketch.formula', 'sketch', 'bi-calculator', 'tool-formula', SK),
+  C('sketch.svg', 'sketch', 'bi-filetype-svg', 'tool-svg', SK),   // ORS4.24: SVG insert
 
   C('feature.extrude', 'features', 'bi-box-arrow-up', 'extrude', D),
   C('feature.cut', 'features', 'bi-box-arrow-in-down', 'cut-extrude', D),
@@ -123,11 +173,38 @@ export const COMMANDS = [
   C('feature.fillet', 'features', 'bi-app', 'fillet', D),
   C('feature.chamfer', 'features', 'bi-hexagon', 'chamfer', D),
   C('feature.shell', 'features', 'bi-box2', 'shell', D),
+  C('feature.defeature', 'features', 'bi-eraser', 'defeature', D),   // 0.13 MW.14
+  C('feature.cornerrelief', 'features', 'bi-record-circle', 'cornerrelief', D),   // 0.13 MW.19
+  C('feature.cellgrid', 'features', 'bi-grid-3x3', 'cellgrid', D),   // 0.13 MW.27
+  C('feature.boxlid-sizes', 'features', 'bi-box-seam', 'boxlid-sizes', D),   // 0.13 MW.21
+  C('feature.boxlid-opening', 'features', 'bi-box-arrow-in-down', 'boxlid-opening', D),
+  C('feature.cutter', 'features', 'bi-scissors', 'cutter', D),   // 0.13 MW.56
+  C('feature.hardware-standoff', 'features', 'bi-tools', 'hardware-standoff', D),   // 0.13 MW.30
+  C('feature.hardware-clip', 'features', 'bi-paperclip', 'hardware-clip', D),
+  C('feature.hardware-hinge', 'features', 'bi-door-open', 'hardware-hinge', D),
+  C('feature.hardware-knob', 'features', 'bi-dice-1', 'hardware-knob', D),   // 0.13 MW.91
+  C('feature.hardware-bracket', 'features', 'bi-bounding-box-circles', 'hardware-bracket', D),   // 0.13 MW.92
+  C('feature.hardware-hook', 'features', 'bi-arrow-return-right', 'hardware-hook', D),   // 0.13 MW.93
+  C('feature.gear-spur', 'features', 'bi-gear', 'gear-spur', D),   // 0.13 MW.18
+  C('feature.gear-helical', 'features', 'bi-gear-wide', 'gear-helical', D),
+  C('feature.gear-herringbone', 'features', 'bi-gear-wide-connected', 'gear-herringbone', D),
+  C('feature.gear-ring', 'features', 'bi-record-circle', 'gear-ring', D),
+  C('feature.gear-rack', 'features', 'bi-distribute-horizontal', 'gear-rack', D),
+  C('feature.knurl', 'features', 'bi-border-all', 'knurl', D),
+  C('feature.emboss', 'features', 'bi-fonts', 'emboss', D),   // 0.13 ORS4.26
+  C('feature.dome', 'features', 'bi-brightness-alt-high', 'dome', D),   // 0.13 MW.43
   C('feature.pick-done', 'features', 'bi-check2-square', 'pick-done', { ws: 'design', mode: 'pick' }),
   C('feature.revolve-cut', 'features', 'bi-arrow-clockwise', 'revolve-cut', D),
   C('feature.plane', 'features', 'bi-square-half', 'plane', D),
   C('feature.axis', 'features', 'bi-arrows-vertical', 'axis', D),
   C('feature.point', 'features', 'bi-crosshair', 'point', D),
+  C('feature.shape-box', 'features', 'bi-box', 'shape-box', D),   // 0.13 MW.17
+  C('feature.shape-cylinder', 'features', 'bi-database', 'shape-cylinder', D),   // 0.13 MW.17
+  C('feature.shape-cone', 'features', 'bi-triangle', 'shape-cone', D),   // 0.13 MW.17
+  C('feature.shape-sphere', 'features', 'bi-globe', 'shape-sphere', D),   // 0.13 MW.17
+  C('feature.shape-torus', 'features', 'bi-record-circle', 'shape-torus', D),   // 0.13 MW.17
+  C('feature.helix', 'features', 'bi-tornado', 'helix', D),   // 0.13 MW.2
+  C('feature.coil', 'features', 'bi-paperclip', 'coil', D),   // 0.13 MW.2
   C('feature.sweep', 'features', 'bi-bezier2', 'sweep', D),
   C('feature.loft', 'features', 'bi-layers', 'loft', D),
   C('feature.draft', 'features', 'bi-triangle-half', 'draft', D),
@@ -135,6 +212,11 @@ export const COMMANDS = [
   C('feature.movebody', 'features', 'bi-arrows-move', 'movebody', D),
   C('feature.scalebody', 'features', 'bi-aspect-ratio', 'scalebody', D),
   C('feature.pathpattern', 'features', 'bi-bezier', 'pathpattern', D),
+  C('feature.split', 'features', 'bi-layout-split', 'split', D),   // 0.13 MW.16
+  C('feature.removebody', 'features', 'bi-eraser', 'removebody', D),   // 0.13 ORS4.28
+  C('feature.envelope', 'features', 'bi-bounding-box', 'envelope', D),   // 0.13 ORS4.28
+  C('feature.cells', 'features', 'bi-grid-1x2', 'cells', D),
+  C('feature.web', 'features', 'bi-diagram-2', 'web', D),
   C('feature.patch', 'features', 'bi-bandaid', 'patch', D),
   C('feature.surfloft', 'features', 'bi-layers-half', 'surfloft', D),
   C('feature.gordon', 'features', 'bi-grid-3x3', 'gordon', D),
@@ -178,7 +260,7 @@ export const COMMANDS = [
     ['check', 'clipboard-check', 'checkdrawing'], ['update', 'arrow-repeat', 'updatedrawing'], ['replace-model', 'arrow-left-right', 'replacemodel']].map(([id, icon, cmd]) => C('drawing.' + id, 'drawing', 'bi-' + icon, 'dr-' + cmd, { ws: 'design', mode: 'drawing' })),
   // ORS4.13 notes, tables, hatch, pictures, free lines, welding symbols, copy and align; ORS4.14 revision tags, balloons, parts list
   ...[['note', 'card-text', 'note'], ['leader-note', 'chat-left-text', 'leader'], ['weld', 'flag', 'weld'], ['table', 'table', 'table'], ['hatch', 'paint-bucket', 'hatch'], ['hatch-outline', 'pentagon', 'hatchpoly'], ['picture', 'image', 'picture'],
-    ['line', 'slash-lg', 'line'], ['polyline', 'bezier2', 'polyline'], ['rectangle', 'square', 'rect'], ['circle', 'circle', 'circle'], ['revision-tag', 'triangle', 'revtag'], ['issue-revision', 'check2-square', 'issuerev'],
+    ['line', 'slash-lg', 'line'], ['polyline', 'bezier2', 'polyline'], ['rectangle', 'square', 'rect'], ['circle', 'circle', 'circle'], ['alignment-line', 'rulers', 'guide'], ['revision-tag', 'triangle', 'revtag'], ['issue-revision', 'check2-square', 'issuerev'],
     ['balloon', '1-circle', 'balloon'], ['auto-balloon', 'diagram-3', 'autoballoon'], ['parts-list', 'list-ol', 'partslist'], ['parts-list-csv', 'filetype-csv', 'partscsv'],
     ['copy-symbols', 'copy', 'copy'], ['paste-symbols', 'clipboard', 'paste'], ['duplicate-symbols', 'files', 'duplicate'],
     ['align-left', 'align-start', 'align-left'], ['align-middle-upright', 'align-center', 'align-hcenter'], ['align-right', 'align-end', 'align-right'], ['align-top', 'align-top', 'align-top'], ['align-middle-level', 'align-middle', 'align-vcenter'], ['align-bottom', 'align-bottom', 'align-bottom'],
@@ -198,6 +280,7 @@ export const COMMANDS = [
   C('asm.stackup', 'assembly', 'bi-rulers', 'asm-stackup', { ws: 'design', mode: 'assembly' }),   // 0.6 LC.18
   C('asm.motion', 'assembly', 'bi-speedometer2', 'asm-motion', { ws: 'design', mode: 'assembly' }),   // 0.8 EG.7
   C('asm.contact', 'assembly', 'bi-layers-half', 'asm-contact', { ws: 'design', mode: 'assembly' }),   // 0.8 SU.891
+  C('asm.slow', 'assembly', 'bi-hourglass-split', 'asm-slow', { ws: 'design', mode: 'assembly' }),   // 0.13 MW.119
   C('asm.edit', 'assembly', 'bi-pencil', 'asm-edit', { ws: 'design', mode: 'assembly' }),
   C('asm.close', 'assembly', 'bi-x-square', 'asm-close', { ws: 'design', mode: 'assembly' }),
 
@@ -252,7 +335,7 @@ export const COMMANDS = [
   C('illustrate.isolate', 'illustrate', 'bi-bullseye', 'illustrate-isolate', { ws: 'illustrate' }),
   C('illustrate.show-all', 'illustrate', 'bi-eye', 'illustrate-show-all', { ws: 'illustrate' }),
   C('illustrate.export', 'illustrate', 'bi-box-arrow-up-right', 'illustrate-export', { ws: 'illustrate' }),
-  C('illustrate.rendered', 'illustrate', 'bi-images', '[data-il-tool="rendered"]', { ws: 'illustrate' }),   // 0.12 ORS4.21: the Annotate panel's button
+  C('illustrate.rendered', 'illustrate', 'bi-images', 'illustrate-rendered', { ws: 'illustrate' }),   // 0.12 ORS4.21: the Annotate panel's button; FX.750: also a toolbar button of the Illustrate group (it was only in the panel)
 
   // 0.12 ORS4.21: the Render workspace's own toolbar (ws-render.js)
   C('render.picture', 'render', 'bi-camera', 'render-picture', { ws: 'render' }),
@@ -270,12 +353,15 @@ export const COMMANDS = [
   C('edit.delete', 'edit', 'bi-trash', 'delete', { defKeys: ['Delete'], fixed: true }),
   C('edit.select-all', 'edit', 'bi-check2-all', 'select-all', { defKeys: ['Ctrl+A'] }),
   C('edit.select-none', 'edit', 'bi-x-square', 'select-none', { defKeys: ['Escape'], fixed: true }),
+  C('edit.my-objects', 'edit', 'bi-box-seam', 'my-objects'),   // 0.13 PO.3: My objects
 
   C('view.fit', 'view', 'bi-arrows-fullscreen', 'view-fit', { defKeys: ['F'] }),
   C('view.normal', 'view', 'bi-bullseye', 'view-normal'),
   C('view.problems', 'view', 'bi-exclamation-triangle', '[data-problems-open]', { defKeys: ['Ctrl+Shift+M'], keyOnly: true, optional: true }),   // 0.8 CE.6: the shell's Problems panel (rebindable)
   C('view.measure', 'view', 'bi-rulers', 'view-measure', { defKeys: ['M'] }),
   C('view.mass', 'view', 'bi-speedometer2', 'view-mass'),
+  C('view.note', 'view', 'bi-chat-square-text', 'view-note'),   // 0.13 MW.65: pin a note to the part
+  C('view.notes', 'view', 'bi-card-checklist', 'view-notes'),
   C('view.frame-check', 'view', 'bi-bounding-box', 'view-frame-check'),   // 0.11 SU.1811: Check this frame
   C('view.section', 'view', 'bi-scissors', 'view-section', { defKeys: ['X'] }),
   C('view.draft', 'view', 'bi-triangle-half', 'view-draft'),
@@ -323,33 +409,43 @@ export const STYLES = {
     tabs: [
       rtab('features', [
         ['sketch', ['sketch.new', 'sketch.photo', 'sketch.magnet']],   // 0.7 WS.14: a part starts from a sketch, so the first tab starts one too (0.8 EG.38: or from a photo)
-        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.loft')], { more: ['feature.rib', 'feature.thread', 'feature.member', 'feature.generated'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
+        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.loft')], { more: ['feature.coil', 'feature.rib', 'feature.thread', 'feature.member', 'feature.generated'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
+        ['shapes', ['feature.shape-box', 'feature.shape-cylinder', 'feature.shape-cone', 'feature.shape-sphere', 'feature.shape-torus']],   // 0.13 MW.17: ready shapes, no sketch
+        ['boxlid', ['feature.boxlid-sizes', 'feature.boxlid-opening']],   // 0.13 MW.21
+        ['cutter', ['feature.cutter']],   // 0.13 MW.56
+        ['hardware', ['feature.hardware-standoff', 'feature.hardware-clip', 'feature.hardware-hinge', 'feature.hardware-knob', 'feature.hardware-bracket', 'feature.hardware-hook']],   // 0.13 MW.30
+        ['gears', ['feature.gear-spur', 'feature.gear-helical', 'feature.gear-herringbone', 'feature.gear-ring', 'feature.gear-rack', 'feature.knurl']],   // 0.13 MW.18: gears and knurl
         ['cutting', [LG('feature.cut'), ...SM('feature.revolve-cut', 'feature.hole')]],
-        ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.pick-done'] }],
-        ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.mirror', 'feature.pathpattern']],
-        ['reference', ['feature.plane', 'feature.axis', 'feature.point']],
-        ['bodies', ['feature.combine', 'feature.movebody', 'feature.scalebody']],
+        ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.defeature', 'feature.cornerrelief', 'feature.emboss', 'feature.dome', 'feature.pick-done'] }],
+        ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.mirror', 'feature.pathpattern', 'feature.cellgrid']],
+        ['reference', ['feature.plane', 'feature.axis', 'feature.point', 'feature.helix']],
+        ['bodies', ['feature.combine', 'feature.movebody', 'feature.scalebody', 'feature.split', 'feature.removebody', 'feature.envelope', 'feature.cells', 'feature.web']],
       ]),
       rtab('sketch', [
         ['sketch', ['sketch.new', 'sketch.exit', 'sketch.dimension', 'sketch.construction']],
-        ['entities', [LG('sketch.line'), ...SM('sketch.rect', 'sketch.circle'), { split: ['sketch.arc', 'sketch.arc-3p', 'sketch.arc-sce', 'sketch.arc-sca', 'sketch.arc-scl', 'sketch.arc-sea', 'sketch.arc-sed', 'sketch.arc-ser', 'sketch.arc-cse', 'sketch.arc-csa', 'sketch.arc-csl', 'sketch.arc-con'], size: 'sm' }], { more: ['sketch.centerline', 'sketch.polygon', 'sketch.slot', 'sketch.point', 'sketch.spline', 'sketch.cspline', 'sketch.ellipse', 'sketch.ellipse-arc', 'sketch.tangent-arc', 'sketch.conic'] }],
-        ['sketchedit', ['sketch.trim', 'sketch.extend', 'sketch.offset', 'sketch.fillet', 'sketch.mirror', 'sketch.lpattern', 'sketch.cpattern', 'sketch.ppattern', 'sketch.project']],
+        ['entities', [LG('sketch.line'), { split: ['sketch.rect', 'sketch.rect-center', 'sketch.rect-3p', 'sketch.rect-rounded'], size: 'sm' }, { split: ['sketch.circle', 'sketch.circle-2p', 'sketch.circle-3p', 'sketch.circle-tangent'], size: 'sm' }, { split: ['sketch.arc', 'sketch.arc-3p', 'sketch.arc-sce', 'sketch.arc-sca', 'sketch.arc-scl', 'sketch.arc-sea', 'sketch.arc-sed', 'sketch.arc-ser', 'sketch.arc-cse', 'sketch.arc-csa', 'sketch.arc-csl', 'sketch.arc-con'], size: 'sm' }], { more: ['sketch.centerline', 'sketch.polygon', 'sketch.slot', 'sketch.point', 'sketch.spline', 'sketch.cspline', 'sketch.ellipse', 'sketch.ellipse-arc', 'sketch.tangent-arc', 'sketch.conic', 'sketch.text',
+          'sketch.polygon-side', 'sketch.polygon-around', 'sketch.slot-overall', 'sketch.slot-center', 'sketch.slot-arc', 'sketch.line-mid', 'sketch.airfoil', 'sketch.airfoil-file', 'sketch.formula', 'sketch.svg'] }],   // 0.13 ORS4.22, ORS4.24
+        ['sketchedit', ['sketch.trim', 'sketch.extend', 'sketch.offset', 'sketch.fillet', 'sketch.mirror', 'sketch.lpattern', 'sketch.cpattern', 'sketch.ppattern', 'sketch.project'], { more: ['sketch.chamfer', 'sketch.chamfer-2d', 'sketch.chamfer-angle', 'sketch.move', 'sketch.copy-move', 'sketch.rotate', 'sketch.scale', 'sketch.split', 'sketch.divide', 'sketch.spline-point', 'sketch.spline-end', 'sketch.replane', 'sketch.replace'] }],
+        ['sketchcheck', ['sketch.check-profile', 'sketch.tie-ends', 'sketch.add-relations'], { more: ['sketch.fit-relation', 'sketch.select-chain', 'sketch.hide-relations'] }],   // 0.13 ORS4.23
+        ['construct', ['sketch.xline', 'sketch.xline-h', 'sketch.xline-v'], { more: ['sketch.xline-angle', 'sketch.xline-bisect', 'sketch.xline-parallel', 'sketch.xline-perp', 'sketch.xline-tangent'] }],   // 0.13 ORS4.22: endless construction lines
       ]),
       rtab('surfaces', [['surfaces', ['feature.patch', 'feature.surfloft', 'feature.gordon', 'feature.stitch', 'feature.thicken', 'feature.offsetsurf', 'feature.extendsurf', 'feature.trimsurf']], ['sheetmetal', ['feature.sheetbase', 'feature.sheetflange', 'feature.sheetcontour', 'feature.sheetmiter', 'feature.sheethem', 'feature.sheetjog', 'feature.sheetbend', 'feature.sheetcorner', 'feature.sheetconvert']]]),
-      rtab('evaluate', [['measure', ['view.measure', 'view.mass', 'view.frame-check']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.planes']]]),
+      rtab('evaluate', [['measure', ['view.measure', 'view.mass', 'view.frame-check', 'view.note', 'view.notes']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.planes']]]),
       rtab('drawing', [['drawing', ['drawing.open', 'drawing.back', 'drawing.pdf']], ['annotation', ['drawing.datum', 'drawing.fcf', 'drawing.finish', 'drawing.detail']],
         ['dimensions', ['drawing.dimension', 'drawing.dimension-level', 'drawing.dimension-upright', 'drawing.dimension-aligned', 'drawing.dimension-angle', 'drawing.dimension-radius', 'drawing.dimension-diameter', 'drawing.dimension-chain', 'drawing.dimension-baseline', 'drawing.hole-callout', 'drawing.center-mark', 'drawing.center-line', 'drawing.part-dimensions', 'drawing.all-hole-callouts', 'drawing.all-center-marks', 'drawing.tidy-dimensions']], ['follow', ['drawing.check', 'drawing.update', 'drawing.replace-model']],
         ['views', ['drawing.section', 'drawing.section-aligned', 'drawing.auxiliary', 'drawing.breakout', 'drawing.break', 'drawing.flat', 'drawing.add-sheet']],   // ORS4.11, ORS4.15; views: ORS4.12's, which this style lacked
         ['sheetadd', ['drawing.note', 'drawing.leader-note', 'drawing.weld', 'drawing.table', 'drawing.hatch', 'drawing.hatch-outline', 'drawing.picture', 'drawing.line', 'drawing.polyline', 'drawing.rectangle', 'drawing.circle']],   // ORS4.13
-        ['sheetrev', ['drawing.revision-tag', 'drawing.issue-revision', 'drawing.balloon', 'drawing.auto-balloon', 'drawing.parts-list', 'drawing.parts-list-csv']],   // ORS4.14
+        ['sheetrev', ['drawing.alignment-line', 'drawing.revision-tag', 'drawing.issue-revision', 'drawing.balloon', 'drawing.auto-balloon', 'drawing.parts-list', 'drawing.parts-list-csv']],   // ORS4.14
         ['sheetedit', ['drawing.copy-symbols', 'drawing.paste-symbols', 'drawing.duplicate-symbols', 'drawing.align-left', 'drawing.align-middle-upright', 'drawing.align-right', 'drawing.align-top', 'drawing.align-middle-level', 'drawing.align-bottom', 'drawing.space-across', 'drawing.space-up']]]),
-      rtab('assembly', [['assembly', ['asm.new', 'asm.back', 'asm.close']], ['components', ['asm.insert-copy', 'asm.insert-file', 'asm.insert-sub', 'asm.edit']], ['mates', ['asm.joint', 'asm.couple', 'asm.fasten', 'asm.check', 'asm.stackup', 'asm.motion', 'asm.contact']]]),
+      rtab('assembly', [['assembly', ['asm.new', 'asm.back', 'asm.close']], ['components', ['asm.insert-copy', 'asm.insert-file', 'asm.insert-sub', 'asm.edit']], ['mates', ['asm.joint', 'asm.couple', 'asm.fasten', 'asm.check', 'asm.stackup', 'asm.motion', 'asm.contact', 'asm.slow']]]),
       rtab('studies', [['workspaces', ids('ws.')], ['simulation', ids('sim.')], ['generative', ids('gen.')], ['manufacture', ids('cam.')], ['form', ids('form.')], ['script', ids('script.')]]),
       // 0.7 WS.14: the Illustrate workspace as a tab of its own (its tools switch to Illustrate first; the layouts open this tab there)
       rtab('illustrate', [['manual', ['illustrate.new', 'illustrate.open', 'illustrate.save']], ['ilviews', ['illustrate.view-add', 'illustrate.view-update']],
         ['ilshow', ['illustrate.hide', 'illustrate.ghost', 'illustrate.isolate', 'illustrate.show-all']], ['ilout', ['illustrate.export', 'illustrate.rendered']], ['workspaces', ['ws.design']]]),
       rtab('render', [['rendershot', ['render.picture', 'render.turntable', 'render.settings', 'render.stop']], ['workspaces', ['ws.design']]]),   // 0.12 ORS4.21
-      rtab('view', [['orient', ['view.fit', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left']], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none'] }]]),
+      rtab('view', [['orient', ['view.fit', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left'], { more: ['view.light'] }], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none', 'edit.my-objects'] }],
+        // FX.750: the File menu's Export items had no ribbon panel: every layout with the ribbon but not that menu lost all of them
+        ['export', [LG('export.stl'), ...SM('export.step', 'export.3mf', 'export.print')], { more: ids('export.').filter((id) => !['export.stl', 'export.step', 'export.3mf', 'export.print'].includes(id)) }]]),
     ],
     keys: {
       ...DEFAULT_KEYS,

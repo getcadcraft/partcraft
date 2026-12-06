@@ -2,7 +2,7 @@
 title: Segulrannsókn á skissu
 summary: Breyttu lokuðum útlínum skissanna þinna í flatt segullíkan (járn, seglar, spólur), sjáðu sviðið og lestu kraftinn og togið á hlut.
 keywords: segull, segulmagnaður, segulstöðufræði, svið, flæðisþéttleiki, kraftur, tog, spóla, ok, járn, B-H-ferill, varanlegur segull, stýribúnaður, mótor, segulspóla, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Notaðu {{ui:Meira}} í Eiginleikastikunni › {{ui:Segulrannsókn skissa…}} á hluta sem hefur skissur. Hvert lokað form í skissunum sem þú hakar við er eitt svæði í flatri líkani; rannsóknin reiknar út segulsviðið B, kraftinn og togið á hlut sem þú velur.

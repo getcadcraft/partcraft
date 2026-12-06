@@ -2,7 +2,7 @@
 title: Solmut: rakenna malli kytkemällä
 summary: Kytke luvut pisteiksi, pisteet käyriksi ja käyrät pinnoiksi. Kun muutat lukua alussa, kaikki sen jälkeen rakentuu uudelleen. Jokainen solmu on myös CraftScript-rivi, ja kaavio tallentuu osatiedostoon.
 keywords: solmut, solmueditori, visuaalinen ohjelmointi, parametrinen, kaavio, johdot, portit, vapaamuotoinen, nurbs, loft, pursotus, kierto, ympyrä, käyrä, pinta, sarja, alue, satunnainen, luettelo, skripti, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Solmut**-editori rakentaa geometriaa yhdistämällä laatikoita. Jokainen laatikko (solmu) tekee yhden pienen tehtävän: tekee luvun, pisteen, ympyrän tai loftin. Yhdistät yhden solmun tuloksen seuraavan syötteeseen, ja malli seuraa, kun muutat alkupään lukua.

@@ -2,7 +2,7 @@
 title: Pemesinan pada larik
 summary: Muka, kasar, kemas, alur, potong bahagian, benang dan gerudi bahagian yang dipusingkan, daripada garis luar yang dibentuk bahagian apabila ia berpusing. Alat larik, suapan per pusingan, pasca larik, dan apa yang belum dibuktikan.
 keywords: pemesinan, larik, pusing, muka, pengasaran, kemasan, alur, mengalur, potong bahagian, memisahkan, potong, benang, menguliran, g32, g33, g96, kelajuan permukaan malar, css, jejari hujung, mata, bar, cekam, diameter, suapan per pusingan, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Pembuatan mempunyai tujuh operasi untuk larik. Ia berfungsi pada mana-mana bahagian: yang dipotong ialah **garis luar yang dibentuk bahagian apabila ia berpusing** tentang pusat bahan mentah, jadi bahagian yang tidak bulat dikisar kepada bentuk bulat yang boleh memegangnya.

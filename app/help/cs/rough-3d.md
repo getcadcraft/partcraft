@@ -2,7 +2,7 @@
 title: 3D hrubování a obrábění zbytků
 summary: Vyčistěte přídavek kolem celého modelu úroveň po úrovni plochým, zaobleným nebo kulovým nástrojem, s ponecháním přídavku pro dokončení, pak nechte menší nástroj řezat jen tam, kde první zanechal materiál. Co dráhy zaručují a co ne.
 keywords: 3D hrubování, hrubování, obrábění zbytků, hrubování zbytků, zbylý polotovar, ponechaný přídavek, hloubka přísuvu, úrovně, úroveň Z, vodorovná vrstva, nájezd, zanoření, vryp, menší nástroj
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dvě operace ve Výrobě, pod {{ui:Více}} na jejím panelu nástrojů, odebírají polotovar z **celého modelu** ve 3D, s nástrojem drženým svisle (nebo podél [směru nástroje](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operace). Nevyžadují žádný výběr.

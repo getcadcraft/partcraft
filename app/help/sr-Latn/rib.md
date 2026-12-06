@@ -2,7 +2,7 @@
 title: Rebra i ojačanja uglova
 summary: Ojačaj deo rebrom nacrtanim kao jedna linija: popunjava prostor od linije do zidova, zadatom debljinom preko ravni skice, na strani koju izabereš.
 keywords: rebro, ojačanje ugla, nosač, potporni nosač, tanak zid, ukrućenje, ojačati, podupirač
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

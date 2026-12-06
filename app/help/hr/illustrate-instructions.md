@@ -2,7 +2,7 @@
 title: Dokumenti s uputama
 summary: Pretvorite poglede u upute korak po korak: naslovnicu, jednu stranicu po koraku sa slikom, dijelovima koje prikazuje, napomenama, upozorenjima i alatima te popisom dijelova; spremljeno kao PDF ili kao jedna HTML stranica koja se dobro ispisuje. Predlošci su datoteke.
 keywords: ilustracija, upute, upute za sklapanje, servisni priručnik, koraci, upozorenje, alati, predložak, logotip, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Otvorite odjeljak {{ui:Upute}} i kliknite {{ui:Započni upute iz pogleda}}: svaki pogled postaje korak, redom kojim su pogledi poredani.

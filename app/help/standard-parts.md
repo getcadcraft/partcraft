@@ -32,11 +32,11 @@ In an assembly, screws, bolts, washers, nuts and ball bearings opened this way r
 
 Each size is a configuration (see [Configurations and design tables](topic:design-tables)): open {{ui:Parameters}} and pick another one, or change a parameter, such as `l` for a longer screw, and save it as a configuration of your own.
 
-## What is modelled
+## What is modeled
 
-- Screws and bolts: the hexagon head and a plain shank. Nuts: the hexagon with a hole of the thread's nominal size. Threads are not modelled; add one with {{ui:Thread}} if you need it (see [Threads](topic:threads)).
+- Screws and bolts: the hexagon head and a plain shank. Nuts: the hexagon with a hole of the thread's nominal size. Threads are not modeled; add one with {{ui:Thread}} if you need it (see [Threads](topic:threads)).
 - Pins: a plain cylinder; the end chamfers are left out.
 - Bearings: the outside envelope only (a ring of the bore, the outside diameter and the width), which is what you need to place one.
 - Keys: the round-ended key.
 
-The part's material is steel, so the mass panel shows its weight. Gears are not here yet: PartCraft has no tooth feature, and a disc is not a gear. CadCraft draws gears by the drawing convention, and the library has them as drawings.
+The part's material is steel, so the mass panel shows its weight. The spur gear is a Gear feature with involute teeth (module, 20 teeth, a face width of 10 modules, one configuration per module): see [Gears and knurl](topic:gear-and-knurl).

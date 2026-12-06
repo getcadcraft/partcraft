@@ -2,7 +2,7 @@
 title: Magneetstudie van 'n skets
 summary: Verander die geslote profiele van jou sketse in 'n plat magnetiese model (yster, magnete, spoele), sien die veld, en lees die krag en wringkrag op 'n liggaam.
 keywords: magneet, magnetiese, magnetostatiese, veld, vloeddigtheid, krag, wringkrag, spoel, juk, yster, B-H-kurwe, permanente magneet, aktuator, motor, solenoïed, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Gebruik {{ui:Meer}} in die {{ui:Kenmerke}}-gereedskapbalk › {{ui:Magneetstudie van sketse…}} op 'n onderdeel wat sketse het. Elke geslote vorm in die sketse wat jy merk, is een gebied van 'n plat model; die studie bereken die magnetiese veld B, die krag en die wringkrag op 'n liggaam wat jy kies.

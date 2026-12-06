@@ -2,7 +2,7 @@
 title: Exportar dados: planilha de dados, campos e malhas
 summary: Salve a planilha de dados de um corpo gerado em JSON ou PDF, seu campo como imagem VTK (.vti) ou level set OpenVDB (.vdb) e sua superfície como malha VTK (.vtu) para o ParaView e outras ferramentas de análise, e a malha como 3MF com os dados do gerador. A mesma peça sempre grava os mesmos arquivos.
 keywords: exportar, planilha de dados, json, pdf, vti, vtu, vtk, paraview, 3mf, campo, distância com sinal, fea, cfd, metadados, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Na área de trabalho {{ui:Engenharia}}, ou nas propriedades de um corpo gerado, abra **Exportar dados**:

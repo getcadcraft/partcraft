@@ -2,7 +2,7 @@
 title: Nervaduras e cartelas
 summary: Reforce unha peza cunha nervadura debuxada como unha liña: énchese desde a liña ata as paredes, cun grosor fixo a través do plano do esbozo, do lado que escolla.
 keywords: nervadura, cartela, alma, rigidizador, puntal, escuadra, soporte de esquina, parede fina, reforzar
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

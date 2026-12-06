@@ -1,6 +1,6 @@
 ---
 title: Zebra stripes and curvature
-summary: Check how smoothly the faces of any part join, with zebra stripes that follow the view or a colour map of mean curvature, from the Views menu.
+summary: Check how smoothly the faces of any part join, with zebra stripes that follow the view or a color map of mean curvature, from the Views menu.
 section: tasks
 order: 97
 keywords: zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
@@ -20,8 +20,8 @@ Turn the view (drag, or a view-cube face): the stripes are drawn again from the 
 
 ## Curvature
 
-Choose {{ui:Curvature}} in the same menu. The part is coloured by its **mean curvature**: blue where it is hollow (concave), pale where it is flat, red where it bulges (convex). The card says at what curvature the colours reach full strength, in 1/mm and as a radius. Sharp edges count as very curved, so they show strongly; look at the faces between them.
+Choose {{ui:Curvature}} in the same menu. The part is colored by its **mean curvature**: blue where it is hollow (concave), pale where it is flat, red where it bulges (convex). The card says at what curvature the colors reach full strength, in 1/mm and as a radius. Sharp edges count as very curved, so they show strongly; look at the faces between them.
 
 ## The card
 
-Both open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between them with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colours follow the part as you change it; nothing is saved in the part.
+Both open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between them with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colors follow the part as you change it; nothing is saved in the part.

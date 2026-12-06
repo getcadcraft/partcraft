@@ -2,7 +2,7 @@
 title: Exportació de dades: full de dades, camps i malles
 summary: Deseu el full de dades d'un cos generat com a JSON o PDF, el seu camp com a imatge VTK (.vti) o conjunt de nivell OpenVDB (.vdb) i la seva superfície com a malla VTK (.vtu) per a ParaView i altres eines d'anàlisi, i la malla com a 3MF amb les dades del generador. La mateixa peça sempre escriu els mateixos fitxers.
 keywords: exportar, full de dades, json, pdf, vti, vtu, vtk, paraview, 3mf, camp, distància amb signe, FEA, CFD, metadades, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 A l'espai de treball {{ui:Enginyeria}}, o a les propietats d'un cos generat, obriu **Exportació de dades**:

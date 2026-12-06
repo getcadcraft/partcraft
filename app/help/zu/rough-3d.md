@@ -2,7 +2,7 @@
 title: Ukuhlanza nge-3D nokusala okusele
 summary: Hlanza isitoko esizungeze imodeli yonke ngoleveli ngoleveli ngethuluzi elisicaba, elinebull-nose noma elibhola, ushiye isitoko sokuqeda, bese uvumela ithuluzi elincane lisike kuphela lapho okokuqala lushiya khona impahla. Yini amapasi aqinisekisa, nokuthi yini angayiqinisekisi.
 keywords: ukuhlanza nge-3d, ukuhlanza, rough, ukusala okusele, insalela yesitoko, isitoko esizoshiya, stepdown, amazinga, z level, waterline, ramp, plunge, gouge, ithuluzi elincane
-from: 29ddc266
+from: ded16d2a
 ---
 
 Imisebenzi emibili ku-Manufacture, ngaphansi kwe-{{ui:More}} kwi-toolbar yayo, ihlanza isitoko kusuka **kumodeli yonke** ngo-3D, ithuluzi libekwe lime (noma kuyisiqondiso sethuluzi somsebenzi ngokwawo, [ukuthambeka kwethuluzi](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Azidingi ukukhetha.

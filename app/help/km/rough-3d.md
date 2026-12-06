@@ -2,7 +2,7 @@
 title: ការកាត់ដំបូង 3D និងការកិនផ្ទៃដែលនៅសល់
 summary: សម្អាតដុំវត្ថុជុំវិញម៉ូដែលទាំងមូលជាកម្រិតៗ ជាមួយដែកកាត់ចុងរាប bull-nose ឬបាល់ ទុកដុំសម្រាប់ការបញ្ចប់ បន្ទាប់មកឲ្យឧបករណ៍តូចជាងកាត់តែកន្លែងដែលឧបករណ៍ដំបូងបានទុកសម្ភារៈ។ អ្វីដែលផ្លូវទាំងនេះធានា និងអ្វីដែលពួកវាមិនធានា។
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, remaining stock, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, smaller tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 ប្រតិបត្តិការពីរនៅការផលិត នៅក្រោម {{ui:More}} នៅរបារឧបករណ៍របស់វា កាត់ដុំវត្ថុចេញពី**ម៉ូដែលទាំងមូល** ជា 3D ដោយរក្សាឧបករណ៍ឲ្យឈរបញ្ឈរ (ឬតាម[ទិសដៅឧបករណ៍](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)របស់ប្រតិបត្តិការ)។ ពួកវាមិនត្រូវការការជ្រើសរើសទេ។

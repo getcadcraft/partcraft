@@ -2,7 +2,7 @@
 title: Takviyeler ve köşe levhaları
 summary: Tek bir çizgi olarak çizilmiş bir takviye ile parçayı güçlendirin: çizgiden duvarlara kadar, eskiz düzlemi boyunca ayarlanmış bir kalınlıkta, seçtiğiniz tarafta dolar.
 keywords: takviye, köşe levhası, ağ, takviye elemanı, çapraz, braket, köşe desteği, ince duvar, güçlendirmek
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

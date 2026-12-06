@@ -2,7 +2,7 @@
 title: Magnetische velden in 2D (zelfstudie)
 summary: Bereken het magnetisch veld van een elektromagneet of een permanente magneet met de analysebibliotheek: voer de voorbeelden uit, lees de fluxdichtheid, het veld in de luchtspleet, de inductantie en de trekkracht, wijzig het ontwerp, en bouw uw eigen model van spoelen, magneten en ijzer.
 keywords: magnetisch, magnetostatica, magnetisch veld, fluxdichtheid, tesla, elektromagneet, solenoïde, spoel, ampèrewindingen, ijzeren kern, luchtspleet, permeabiliteit, inductantie, magnetische kracht, reluctantie, magnetisch circuit, vectorpotentiaal, elektromagnetisme, eindige elementen, fem, motor, actuator, transformator, magnetostatic2d, permanente magneet, neodymium, ndfeb, ferriet, remanentie, werkpunt, terugkeer, lekkage, houdmagneet
-from: 215f6601
+from: f71cbb28
 ---
 
 De analysebibliotheek van PartCraft kan het magnetisch veld van spoelen en ijzer in 2D berekenen: een doorsnede van iets dat lang is en overal gelijk in de lengte, zoals een elektromagneet, een transformatorkern, een railstaaf of een doorsnede van een motor. Deze zelfstudie voert het elektromagneetvoorbeeld van de bibliotheek uit, leest wat het zegt, past het aan, laat zien hoe u uw eigen vorm modelleert, en voegt dan een permanente magneet toe.

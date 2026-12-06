@@ -2,7 +2,7 @@
 title: Məlumatın ixracı: məlumat vərəqi, sahələr və torlar
 summary: Yaradılmış cismin məlumat vərəqini JSON və ya PDF kimi, sahəsini VTK şəkil faylı (.vti) və ya OpenVDB səviyyə çoxluğu (.vdb) kimi, səthini ParaView və digər təhlil alətləri üçün VTK tor (.vtu) kimi, torunu isə generatorun məlumatını daşıyan 3MF kimi saxlayın. Eyni hissə həmişə eyni faylları yazır.
 keywords: ixrac, məlumat vərəqi, json, pdf, vti, vtu, vtk, paraview, 3mf, sahə, işarəli məsafə, fea, cfd, metaməlumat, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 **Mühəndis** iş sahəsində, ya da Yaradılmış cismin xüsusiyyətlərində **Məlumat ixracı** açın:

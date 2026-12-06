@@ -2,7 +2,7 @@
 title: Öppna en STL, OBJ eller 3MF som solidkropp
 summary: Gör ett nät från en skanner, en 3D-utskriftssajt eller ett annat program till ett solid du kan skära i, lägga till till och skissa på; vad PartCraft reparerar på vägen, och vad det inte kan.
 keywords: stl, obj, 3mf, nät, nät till solid, konvertera nät, skanning, vattentätt, reparera, hål, luckor, enheter, uppåtaxel, importerad kropp, plana ytor
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft öppnar STL-, OBJ- och 3MF-nät som **solidkroppar**. Kroppen fungerar som vilket solid som helst: skär i den, lägg till till den, borra i den, gör mönster av den, använd den i en sammanställning eller för bearbetning, och skissa på dess plana ytor. Den har ingen egen historik: ett nät är bara trianglar, så dess storlekar kan inte ändras, bara läggas till eller skäras bort från.

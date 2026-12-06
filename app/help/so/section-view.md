@@ -2,7 +2,7 @@
 title: Eeg gudaha muuqaalka goynta
 summary: Goy qaybta ama isku-dhisyada dusha si aad gudihiisa u aragto, iyadoo dhinacyada la goyay la buuxiyay. Dusha slider-ka ku dhaqaaqi, ku goy wajiga fiiqan ee aad gujiso, oo ka beddel dhinaca la goynayo.
 keywords: goynta, muuqaalka goynta, goy, goyn ka-tirid, goyn dhinac-dhinac, jarid, gudaha, jeex, dusha, caps, hatch, goyn isku-dhis
-from: a7555f7c
+from: e290c528
 ---
 
 **Muuqaalka goynta** wuxuu moodeelka ku goyaa dusha si aad gudihiisa u aragto: godad, qodaxyo, qaro-darbiyada, sida qaybaha isku-dhisku ugu jiraan. Wuxuu ku shaqeeyaa dhammaan goobaha shaqada iyo isku-dhisyada. Ka fur menu-ga {{ui:Muuqaalada}} ee kooxda **Muuqaal**, {{ui:Muuqaalka goynta}}, ama taabo {{key:X}}. Kaarar ayaa ka furmaa geeska hoose ee bidix ee muuqaalka.

@@ -2,7 +2,7 @@
 title: Eksport danych: arkusz danych, pola i siatki
 summary: Zapis arkusza danych wygenerowanej bryły jako JSON lub PDF, jej pola jako obrazu VTK (.vti) lub zbioru poziomicowego OpenVDB (.vdb) oraz powierzchni jako siatki VTK (.vtu) do ParaView i innych narzędzi analizy, a siatki jako 3MF z danymi generatora. Ta sama część zawsze zapisuje te same pliki.
 keywords: eksport, arkusz danych, json, pdf, vti, vtu, vtk, paraview, 3mf, pole, odległość ze znakiem, fea, cfd, metadane, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 W obszarze roboczym {{ui:Inżynieria}} albo we właściwościach wygenerowanej bryły otwórz **Eksport danych**:

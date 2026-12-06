@@ -2,7 +2,7 @@
 title: Redondear, biselar y ahuecar con Redondear, Chaflán y Cáscara
 summary: Elegí aristas y agregá redondeos de radio constante o variable y chaflanes de distancia igual, de dos distancias o de distancia y ángulo; ahuecá una pieza con Cáscara eligiendo las caras a abrir, cambiá qué aristas o caras usa un elemento, y solucioná los fallos habituales.
 keywords: redondeo, redondear, mezcla, chaflán, bisel, cáscara, ahuecar, grosor de pared, aristas, caras, elegir aristas, shift clic, cara abierta, núcleo exacto, núcleo de malla, no hecho
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

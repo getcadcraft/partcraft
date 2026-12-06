@@ -2,7 +2,7 @@
 title: Taladrar buratos e rebaixos en puntos de esbozo
 summary: Coloque puntos nun esbozo sobre unha cara, faga buratos simples, con rebaixo, avellanados ou roscados (ISO métrico) en cada punto, defina diámetro e profundidade, e corrixa os buratos que taladran no sentido equivocado.
 keywords: burato, asistente de buratos, taladrar, rosca modelada, impresión 3D, rebaixo, cbore, avellanado, csink, burato roscado, rosca, broca de roscado, rosca métrica, M6, pasante total, burato cego, burato de parafuso, puntos, centros de buratos
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Burato}} taladra un burato en cada punto libre dun esbozo. Un punto libre é o creado coa ferramenta Punto, non o extremo dunha liña nin o centro dun círculo.

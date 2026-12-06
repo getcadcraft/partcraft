@@ -2,7 +2,7 @@
 title: 2-D இல் காந்தப் புலங்கள் (பயிற்சி)
 summary: பகுப்பாய்வு நூலகத்தைப் பயன்படுத்தி ஒரு மின்காந்தம் அல்லது நிரந்தர காந்தத்தின் காந்தப் புலத்தைக் கணக்கிடு: எடுத்துக்காட்டுகளை இயக்கு, பாய்வு அடர்த்தி, இடைவெளிப் புலம், மின்தூண்டல் மற்றும் இழுவிசையைப் படி, வடிவமைப்பை மாற்று, சுருள்கள், காந்தங்கள் மற்றும் இரும்பின் உன் சொந்த மாதிரியை உருவாக்கு.
 keywords: magnetic, magnetostatics, magnetic field, flux density, tesla, electromagnet, solenoid, coil, ampere turns, iron core, air gap, permeability, inductance, magnetic force, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet, காந்தம், காந்தப் புலம், சுருள், இரும்பு மையம், இடைவெளி
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft இன் பகுப்பாய்வு நூலகம் ஒரு சுருளின் அல்லது இரும்பின் காந்தப் புலத்தை 2-D இல் கணக்கிட முடியும்: நீளமான ஒன்றின் குறுக்குவெட்டு, அது நீளத்தில் ஒரே மாதிரி இருக்கும், எடுத்துக்காட்டாக ஒரு மின்காந்தம், ஒரு மின்மாற்றி மையம், ஒரு பஸ்பார் அல்லது ஒரு மோட்டாரின் குறுக்குவெட்டு. இந்தப் பயிற்சி நூலகத்தின் மின்காந்த எடுத்துக்காட்டை இயக்கி, அது சொல்வதைப் படிக்கிறது, அதை மாற்றுகிறது, உன் சொந்த வடிவத்தை எப்படி மாதிரியாக்குவது என்று காட்டுகிறது, பின்னர் ஒரு நிரந்தர காந்தத்தைச் சேர்க்கிறது.

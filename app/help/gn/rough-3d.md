@@ -2,7 +2,7 @@
 title: 3D desbaste y mecanizado de resto
 summary: Quitar el material alrededor de todo el modelo nivel por nivel con una fresa plana, de punta redonda o de punta esférica, dejando material para el acabado, y después dejar que una herramienta más chica corte solo donde la primera dejó material. Lo que garantizan las trayectorias y lo que no.
 keywords: desbaste 3d, desbaste, desbastar, mecanizado de resto, desbaste de resto, material restante, material a dejar, profundidad por pasada, niveles, nivel z, línea de agua, rampa, inmersión, corte excesivo, herramienta más chica
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dos operaciones de Fabricación, bajo {{ui:More}} en su barra, quitan material de **todo el modelo** en 3D, con la herramienta mantenida vertical (o a lo largo de la [dirección de herramienta](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) propia de la operación). No piden selección.

@@ -2,7 +2,7 @@
 title: Tekinimas tekinimo staklėse
 summary: Nuvalykite, šiurkštinkite, apdailinkite, išpjaukite griovelį, atskirkite, sriegiuokite ir gręžkite tekinamą detalę pagal kontūrą, kurį detalė sudaro sukdamasi. Tekinimo įrankiai, padavimai per apsisukimą, tekinimo postprocesoriai ir ko nėra įrodyta.
 keywords: tekinimas, tekinimo staklės, tekinti, paviršiaus nuvalymas, šiurkštinimas, apdaila, griovelis, griovelio išpjovimas, atskyrimas, pjovimas, sriegis, sriegimas, g32, g33, g96, pastovus paviršiaus greitis, css, antgalio spindulys, įdėklas, strypas, griebtuvas, skersmuo, padavimas per apsisukimą, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Gamyboje yra septynios operacijos tekinimo staklėms. Jos veikia bet kuriai detalei: pjaunamas **kontūras, kurį detalė sudaro sukantis** apie ruošinio vidurį, todėl ne apvali detalė nutekinama iki apvalios formos, kuri ją laiko.

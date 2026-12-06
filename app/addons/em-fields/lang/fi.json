@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Etulaidan aika",
-  "fields.surge.r.half": "Aika puoliarvoon"
+  "fields.surge.r.half": "Aika puoliarvoon",
+  "fields.error.singular": "singulaarinen matriisi",
+  "fields.error.unconnected": "solmu ei ole yhteydessä mihinkään tunnettuun lämpötilaan"
 }

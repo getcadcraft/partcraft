@@ -2,7 +2,7 @@
 title: Tokarenje na tokarilici
 summary: Planirajte, grubo, završno obradite, izradite utor, odrežite, izradite navoj i bušite okrenuti dio, prema obrisu koji dio čini kad se vrti. Tokarski alati, posmaci po okretaju, postprocesori za tokarilicu i što nije dokazano.
 keywords: tokarenje, tokarilica, tokariti, planiranje, grubo, završna obrada, utor, utoriti, odrezivanje, rezanje, navoj, narezivanje, g32, g33, g96, konstantna brzina površine, css, polumjer vrha, pločica, šipka, stezna glava, promjer, posmak po okretaju, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Proizvodnja ima sedam operacija za tokarilicu. Rade na svakom dijelu: reže se **obris koji dio čini kad se vrti** oko sredine sirovca, pa se dio koji nije okrugao tokari do okruglog oblika koji ga drži.

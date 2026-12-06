@@ -2,7 +2,7 @@
 title: Kugeuza kwenye lathe
 summary: Kata uso, mbaya, umaliziaji, mtaro, kukata kipande, uzi na kuchimba kipande kilichogeuzwa, kutoka kwenye kontua ambayo sehemu inatengeneza inapozunguka. Zana za lathe, malisho kwa mzunguko, posts za lathe, na kisichothibitishwa.
 keywords: kugeuza, lathe, geuza, kukata uso, mbaya, umaliziaji, mtaro, kugawanya, kukata kipande, uzi, kuchonga uzi, g32, g33, g96, kasi ya mara kwa mara ya uso, css, radius ya pua, insert, baa, chuck, kipenyo, malisho kwa mzunguko, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Utengenezaji una operesheni saba za lathe. Zinafanya kazi kwenye sehemu yoyote: kinachokatwa ni **kontua ambayo sehemu inatengeneza inapozunguka** kuzunguka katikati ya malighafi, kwa hiyo sehemu isiyo ya duara inageuzwa hadi umbo la duara linalouhimili.

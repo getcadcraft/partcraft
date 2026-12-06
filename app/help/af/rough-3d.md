@@ -2,7 +2,7 @@
 title: 3D-growwe en rusbewerking
 summary: Ruim die voorraad rondom die hele model vlak vir vlak uit met 'n plat, stompneus- of kogel-eindfrees, en laat materiaal vir afwerking staan, en laat dan 'n kleiner gereedskap net sny waar die eerste een materiaal laat staan het. Wat die bane waarborg, en wat nie.
 keywords: 3D-growwe, growwe, rusbewerking, rusgrof, oorblywende voorraad, materiaal om te laat staan, afsnystap, vlakke, Z-vlak, waterlyn, helling, indompeling, gouge, kleiner gereedskap
-from: 29ddc266
+from: ded16d2a
 ---
 
 Twee bewerkings in Vervaardiging, onder {{ui:Meer}} in sy werkbalk, ruim voorraad uit die **hele model** in 3D, met die gereedskap regop gehou (of langs die bewerking se eie [gereedskaprigting](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Hulle neem geen keuses nie.

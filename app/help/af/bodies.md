@@ -2,7 +2,7 @@
 title: Kombineer, skuif en skaal liggame; padpatrone
 summary: Maak aparte liggame, en voeg dan, sny of kruis hulle na die feit, skuif, draai, belyn of kopieer hulle, skaal hulle eweredig of volgens X, Y en Z, en kopieer kenmerke of liggame langs 'n kromme.
 keywords: liggaam, liggame, multi-liggaam, nuwe liggaam, kombineer, boolese, voeg saam, sny, kruis, aftrek, unie, hou gereedskap, skuif liggaam, kopieer liggaam, draai liggaam, belyn, translasie, skaal, nie-eenvormige skaal, rek, affiene, padpatroon, patroon langs kromme, skikking langs pad, kromme-gedrewe patroon
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

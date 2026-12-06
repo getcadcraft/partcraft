@@ -2,7 +2,7 @@
 title: Katso sisään leikkausnäkymällä
 summary: Leikkaa osa tai kokoonpano tasolla nähdäksesi sisään, leikkauspinnat täytettyinä. Siirrä tasoa liukusäätimellä, leikkaa napsautettavalta tasaiselta pinnalta ja käännä, mikä puoli leikataan pois.
 keywords: leikkaus, leikkausnäkymä, poikkileikkaus, leikkaus pois, rajaus, sisältö, sisäpuoli, viipale, taso, päätypinnat, viivoitus, kokoonpanon leikkaus
-from: a7555f7c
+from: e290c528
 ---
 
 **Leikkausnäkymä** leikkaa mallin tasolla, jotta näet sisään: reiät, taskut, seinämien paksuudet ja sen, miten kokoonpanon osat istuvat toisiinsa. Se toimii kaikissa työtiloissa ja kokoonpanossa. Avaa se **Näytä**-ryhmän {{ui:Näkymät}}-valikosta tai valitsemalla {{ui:Leikkausnäkymä}}, tai paina {{key:X}}. Kortti aukeaa näkymän vasempaan alakulmaan.

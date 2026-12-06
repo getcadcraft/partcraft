@@ -2,7 +2,7 @@
 title: Rebra in kotne ojačitve
 summary: Okrepite del z rebrom, narisanim kot ena črta: zapolni prostor od črte do sten, z nastavljeno debelino čez ravnino skice, na strani, ki jo izberete.
 keywords: rebro, kotna ojačitev, rebro v steni, ojačitev, opora, nosilec, kotna opora, tanka stena, okrepitev
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Boceto rehegua estudio magnético
 summary: Boceto cerrado perfil-kuéra ojapo plano modelo magnético-pe (hierro, imán, bobina), campo ojehechauka, cuerpo fuerza ha par ojeikuaa.
 keywords: imán, magnético, magnetostático, campo, densidad de flujo, fuerza, par, bobina, yugo, hierro, curva B-H, imán permanente, actuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Ojapo {{ui:More}} Elementos barra › {{ui:Magnet study of sketches…}} pieza-pe boceto oiko. Ojeporavo boceto cerrado forma peteĩ región plano modelo-pe; estudio campo magnético B, fuerza ha par cuerpo ojeporavo-pe ojeikuaa.

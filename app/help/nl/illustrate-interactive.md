@@ -2,7 +2,7 @@
 title: Het interactieve 3D-bestand
 summary: Exporteer de handleiding als één HTML-bestand dat offline opent in elke browser, zonder installatie, account of tracking: het model, de aanzichten, de onderdelenlijst (in beide richtingen gekoppeld), de animatie en het vergrootglas.
 keywords: illustrate, interactief, 3d-bestand, html, offline, viewer, delen, klant, werkvloer
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Exporteren}}, dan {{ui:Als}} {{ui:Interactief 3D-bestand (HTML, opent offline)}}, slaat één `.html`-bestand op. Stuur het per e-mail, zet het op een USB-stick of in een gedeelde map: het opent in elke browser met WebGL 2, op een computer, tablet of telefoon.

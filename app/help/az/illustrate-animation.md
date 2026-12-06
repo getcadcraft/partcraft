@@ -2,7 +2,7 @@
 title: Təlimatı animasiya edin
 summary: Detalları (yerləşmə, göstərilən və ya gizli, şəffaflıq, rəng) və kameranı bir vaxtda açarlayın, açılmış görünüşün addımlarını qeyd edin, görünüşləri bir-birinin ardınca oynadın, sonra burada oynadın və ya video saxlayın.
 keywords: illustrate, animasiya, açar kadr, vaxt xətti, açılmış animasiya, kamera, video, webm, mp4, oynat
-from: df4f91f9
+from: 9680c20c
 ---
 
 {{ui:Animasiya}} bölməsini açın:

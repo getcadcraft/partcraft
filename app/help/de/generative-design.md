@@ -2,7 +2,7 @@
 title: Eine Form aus Lasten wachsen lassen (Generativ)
 summary: Die Flächen wählen, die gehalten und belastet werden, Bereiche, die erhalten bleiben und frei bleiben sollen, Zielvolumen und Materialien, dann Ergebnisse erzeugen: die steifsten Formen für jedes Volumen, erneut als Volumenkörper geprüft, in einer Tabelle verglichen und als STL, STEP oder neues Bauteil heruntergeladen.
 keywords: generatives Design, Topologieoptimierung, SIMP, Leichtbau, Gitter, organische Form, Ergebnisse, vergleichen, Masse, Volumenanteil, Erhalten, Einschluss, Hindernis, Ausschluss, Bauraum, minimale Stabgröße, STL, 3D-Druck
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Der Arbeitsbereich **Generativ** entfernt Material, das die Lasten nicht brauchen. Sie legen fest, wo das Bauteil gehalten und belastet wird, was bleiben muss und was frei bleiben muss; PartCraft findet die steifste Form für jedes Zielvolumen (**Topologieoptimierung**), prüft jede erneut als Volumenkörper mit dem echten Material und zeigt die Ergebnisse nebeneinander. Es arbeitet auf den benannten Flächen, die der Mesh-Kernel dem Bauteil gibt (siehe [Der Mesh-Kernel](topic:solid-kernels)).

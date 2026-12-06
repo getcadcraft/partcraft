@@ -2,7 +2,7 @@
 title: הנפשת מדריך
 summary: קביעת מפתחות לחלקים (מיקום, הצגה או הסתרה, שקיפות וצבע) ולמצלמה בזמן מסוים, הקלטת הצעדים של מבט מפורק, הפעלת המבטים זה אחרי זה, ואז הפעלה כאן או שמירת סרטון.
 keywords: illustrate, animation, keyframe, timeline, explode animation, camera, video, webm, mp4, play, הדגמה, הנפשה, מפתח, ציר זמן, הנפשת פיצוץ, מצלמה, סרטון, WebM, MP4, הפעלה
-from: df4f91f9
+from: 9680c20c
 ---
 
 פתחו את הקטע {{ui:Animation}}:

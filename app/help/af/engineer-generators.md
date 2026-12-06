@@ -2,7 +2,7 @@
 title: Onderdele uit fisika: generators
 summary: Die Ingenieurwerkruimte en die Gegenereerde liggaam-kenmerk. Kies 'n generator, stel sy insette (vloei, druk, temperature, materiaal, drukker) en kry 'n onderdeel wat uit handboekformules gemeet is, met sy datablad, sy vervaardigingskontroles en lêers vir analise-gereedskap. Dieselfde insette gee altyd dieselfde onderdeel.
 keywords: ingenieur, generator, gegenereerde liggaam, fisika, reëls, warmtewisselaar, verdeler, mondstuk, rooster, gyroid, datablad, insette, deterministies, dieselfde insette dieselfde onderdeel, vervaardigingskontroles, 3D-druk, poeierbed
-from: 5a387dc0
+from: e14794fa
 ---
 
 'n **Generator** is 'n skrip wat 'n onderdeel uit jou vereistes meet en dit bou. 'n Warmtewisselaar-generator neem die hitte wat verskuif moet word, die twee vloeie en hul temperature, die druk en die materiaal. Dit werk uit hoe groot die kern moet wees en hoe dik sy wand, bou dit, en vertel jou die getalle wat dit gebruik het en waar elkeen vandaan kom. Verander 'n inset en die onderdeel volg.

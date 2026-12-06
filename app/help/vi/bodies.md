@@ -2,7 +2,7 @@
 title: Kết hợp, di chuyển và tỷ lệ các thân; mẫu theo đường dẫn
 summary: Tạo các thân riêng, rồi kết hợp, cắt hoặc giao chúng sau đó, di chuyển, xoay, căn chỉnh hoặc sao chép chúng, co giãn đều hoặc theo X, Y và Z, và sao chép đặc trưng hoặc thân dọc theo một đường cong.
 keywords: thân, nhiều thân, thân mới, kết hợp, boolean, nối, cắt, giao, hợp, giữ dụng cụ, di chuyển thân, sao chép thân, xoay thân, căn chỉnh, tịnh tiến, tỷ lệ, tỷ lệ không đều, kéo giãn, affine, mẫu theo đường dẫn, mẫu theo đường cong, mảng theo đường dẫn, mẫu điều khiển bởi đường cong
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

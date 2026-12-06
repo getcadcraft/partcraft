@@ -2,7 +2,7 @@
 title: Hnútar: smíðaðu líkan með tengingum
 summary: Tengdu tölur í punkta, punkta í ferla, ferla í yfirborð. Breyttu tölu og allt sem fylgir endurbyggist. Sérhver hnútur er líka lína í CraftScript, og myndin er vistuð í skránni.
 keywords: hnútar, hnútaritill, sjónræn forritun, breytilegt, mynd, tengingar, tengi, frjálst form, freeform, nurbs, brú milli sniða, útdráttur, snúningur, hringur, ferill, yfirborð, röð, bil, handahófskennt, listi, skrift, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Hnútaritillinn** smíðar rúmfræði með því að tengja kassa saman. Hver kassi (hnútur) vinnur eitt lítið verk: býr til tölu, punkt, hring, brú milli sniða. Þú tengir útkomu eins við inntak þess næsta og líkanið fylgir þegar þú breytir tölu í upphafi.

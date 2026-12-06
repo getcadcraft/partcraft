@@ -2,7 +2,7 @@
 title: Palpado: localizar la pieza y fijar el desfase de origen
 summary: Toque una cara superior, un lateral, un agujero o un resalto con un palpador y deje que el control mueva el desfase de origen a donde está realmente la pieza, o solo mida. Qué puede hacer cada control y qué no está probado.
 keywords: palpado, palpador, palpador de contacto, palpar, desfase de origen, G54, G31, G38.2, salto, referencia, buscar centro, taladro, resalto, borde, poner a cero, medir, inspección, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Palpado}} en Fabricación escribe un ciclo de palpado en el programa: el palpador toca la pieza, y el control mueve el desfase de origen (G54) según la diferencia entre donde se encontró la superficie y donde indica el modelo. Las operaciones posteriores cortan entonces donde está realmente la pieza.

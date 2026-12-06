@@ -1,5 +1,5 @@
 ---
-title: Threads on shafts and bores, drawn or modelled
+title: Threads on shafts and bores, drawn or modeled
 summary: Put an ISO metric or trapezoidal thread on any round face, a shaft or a bore. Keep it cosmetic for drawings, or model the real helical thread for 3D printing, with a clearance so printed parts fit.
 section: tasks
 order: 62
@@ -8,7 +8,7 @@ keywords: thread, threads, modelled thread, modeled thread, helical, helix, scre
 
 {{ui:Thread}} puts a thread on round faces: the outside of a shaft (an external thread) or the inside of a bore (an internal thread). PartCraft tells which from the face.
 
-A thread is **cosmetic** at first: the face stays plain, the view draws the thread as dashed circles and the drawing sheet notes it, such as "M10×1.5 - 6g, thread 20 long". Tick **Modelled** to cut the real helical thread into the part, for 3D printing or a model that must look right.
+A thread is **cosmetic** at first: the face stays plain, the view draws the thread as dashed circles and the drawing sheet notes it, such as "M10×1.5 - 6g, thread 20 long". Tick **Modeled** to cut the real helical thread into the part, for 3D printing or a model that must look right.
 
 ## Thread a shaft or a bore
 
@@ -27,14 +27,14 @@ The thread starts at the face's open end, where the part does not carry on along
 | **The whole face** | Clear it to give a **Length (mm)**, measured from the start | Ticked |
 | **Start at the other end** | The thread runs from the other end of the face | Off |
 | **Hand** | Right hand or left hand | Right hand |
-| **Modelled** | Cut the real helical thread | Off |
-| **Clearance (mm)** | Shown when Modelled is ticked: how much smaller a shaft's thread is, and how much larger a bore's, all round | 0.1 |
+| **Modeled** | Cut the real helical thread | Off |
+| **Clearance (mm)** | Shown when Modeled is ticked: how much smaller a shaft's thread is, and how much larger a bore's, all round | 0.1 |
 
 A size that does not suit the face is built anyway, cut to the face, and the panel says so, such as "A Ø12 mm shaft is not M10's Ø10 mm". Several faces can share one Thread feature; with **Fit to the face**, each gets its own size.
 
-## Modelled threads for 3D printing
+## Modeled threads for 3D printing
 
-A modelled thread follows the standard basic profile: ISO 68-1 for metric threads (flat crests and roots, 60° flanks), ISO 2901 for trapezoidal ones (30° flanks). The **Clearance** moves the whole profile in (a shaft) or out (a bore) so printed parts screw together:
+A modeled thread follows the standard basic profile: ISO 68-1 for metric threads (flat crests and roots, 60° flanks), ISO 2901 for trapezoidal ones (30° flanks). The **Clearance** moves the whole profile in (a shaft) or out (a bore) so printed parts screw together:
 
 - **0.1 to 0.2 mm** suits most printers. Print a test bolt and nut first.
 - **0** is the standard profile, for parts that are machined or for checking a fit.
@@ -45,11 +45,11 @@ A bolt and a nut with the same clearance never touch along their flanks: the gap
 Fine pitches print poorly: M3 and smaller, or a pitch under 0.5 mm, is close to what a 0.4 mm nozzle can draw. Model larger threads, and use a heat-set insert or a tapped hole for small ones.
 :::
 
-A modelled thread is part of the solid: STL, 3MF and STEP exports carry it, and Measure measures it. It makes the part heavier to rebuild: an M10 thread 20 long is about 150,000 triangles.
+A modeled thread is part of the solid: STL, 3MF and STEP exports carry it, and Measure measures it. It makes the part heavier to rebuild: an M10 thread 20 long is about 150,000 triangles.
 
 ## Tapped holes
 
-A **Tapped (ISO metric)** hole has a **Modelled** switch too, with the same **Clearance**. See [Drill holes and counterbores at sketch points](topic:holes).
+A **Tapped (ISO metric)** hole has a **Modeled** switch too, with the same **Clearance**. See [Drill holes and counterbores at sketch points](topic:holes).
 
 ## When a thread does not build
 
@@ -58,5 +58,5 @@ A **Tapped (ISO metric)** hole has a **Modelled** switch too, with the same **Cl
 - "A face this thread was on is gone (…). Pick it again." An earlier change removed the face. Click {{ui:Pick faces}} and click the face again.
 
 :::note
-Inch threads (UNC, UNF), pipe threads, tapered threads, thread run-outs and chamfered thread starts are not built yet. The exact kernel shows a modelled thread as cosmetic.
+Inch threads (UNC, UNF), pipe threads, tapered threads, thread run-outs and chamfered thread starts are not built yet. The exact kernel shows a modeled thread as cosmetic.
 :::

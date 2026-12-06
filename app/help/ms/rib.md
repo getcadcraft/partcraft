@@ -2,7 +2,7 @@
 title: Rusuk dan gusset
 summary: Kukuhkan bahagian dengan rusuk yang dilukis sebagai satu garisan: ia diisi dari garisan ke dinding, pada ketebalan yang ditetapkan merentasi satah lakaran, pada sisi yang anda pilih.
 keywords: rusuk, gusset, web, pengukuh, pendakap, kurungan, sokongan sudut, dinding nipis, kukuhkan
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Drej en drejet del
 summary: Skitsér en halv profil ved siden af en midterlinje, drej den til en rund del, vælg akse og vinkel, og brug drejet skær til riller.
 keywords: drej, drejet tilføjelse, drejet skær, drejet del, drejebænk, aksel, akse, midterlinje, rille, vinkel, drejeskær
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Drej}} spinder en profil om en akse, som en del lavet på en drejebænk: aksler, remskiver, flanger, knopper. Drejet skær (under menuen {{ui:Mere}} i gruppen Features) spinder en profil for at fjerne materiale, til riller og udsparinger.

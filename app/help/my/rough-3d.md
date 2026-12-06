@@ -2,7 +2,7 @@
 title: 3D ကြမ်းဖြတ်ခြင်းနှင့် rest machining
 summary: ပြား၊ bull-nose သို့မဟုတ် ball end mill ဖြင့် မော်ဒယ်တစ်ခုလုံးပတ်လည် ကုန်ကြမ်းကို အဆင့်လိုက် ရှင်းပါ၊ အချောသတ်အတွက် ပစ္စည်း ထားခဲ့ပါ၊ ထို့နောက် ပိုသေးသော ကိရိယာက ပထမကိရိယာ ကျန်ခဲ့သော နေရာတွင်သာ ဖြတ်ပါစေ။ လမ်းကြောင်းများ အာမခံသည့်အရာနှင့် မအာမခံသည့်အရာ။
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, remaining stock, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, smaller tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 Manufacture ရှိ လုပ်ဆောင်ချက် နှစ်ခု၊ toolbar ရှိ {{ui:နောက်ထပ်}} အောက်တွင်၊ **မော်ဒယ်တစ်ခုလုံး** မှ 3D တွင် ကုန်ကြမ်းကို ရှင်းသည်၊ ကိရိယာကို ဒေါင်လိုက် (သို့မဟုတ် လုပ်ဆောင်ချက်၏ ကိုယ်ပိုင် [ကိရိယာ ဦးတည်ချက်](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)) ထားပြီး။ ၎င်းတို့သည် ရွေးချယ်မှု မလိုပါ။

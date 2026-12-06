@@ -2,7 +2,7 @@
 title: Knjižnica za analizo
 summary: Knjižnica berljivih skriptov za analizo v delovnem okolju Skript: kaj je v vsaki skupini, odpiranje funkcije samo za branje, njena glava z metodo, viri in preverjanjem, izdelava lastne kopije ter način, kako kopija prevzame funkcijo knjižnice.
 keywords: knjižnica, craftlib, analiza, elektromagnet, statika, modalna, toplota, optimizacija topologije, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, tekočine, Boltzmannova mreža, LBM, mreža, voksel, tetraedri, viri, preverjanje, verifikacija, kopija, senca
-from: bf993859
+from: 8de5939f
 ---
 
 Knjižnica za analizo je zbirka skriptov, vsak je funkcija, ki jo lahko preberete od zgoraj navzdol: kako se sestavi togostna matrika, kam gredo robni pogoji, kateri reševalec teče, kako se izračunajo rezultati. Nič v njej ni skrito v črni skrinjici; hitre notranje zanke (matrike elementov, redki reševalci, mreženje) so vgrajene.

@@ -2,7 +2,7 @@
 title: Afrond, skuinskant en hol uit met Fillet, Chamfer en Shell
 summary: Kies rande en voeg konstante of veranderlike-radius-afrondings en gelyke, twee-afstand- of afstand-hoek-skuinskante by, hol 'n onderdeel met Shell deur die vlakke te kies wat oopgemaak moet word, verander watter rande of vlakke 'n kenmerk gebruik, en los die algemene mislukkings op.
 keywords: fillet, afrond, vermenging, chamfer, skuinskant, shell, hol, muurdikte, rande, vlakke, kies rande, shift-klik, oop vlak, presiese kern, maaskern, nie gebou nie
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

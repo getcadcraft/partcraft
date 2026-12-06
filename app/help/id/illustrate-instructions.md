@@ -2,7 +2,7 @@
 title: Dokumen instruksi
 summary: Ubah tampilan menjadi instruksi langkah demi langkah: halaman sampul, satu halaman per langkah dengan gambarnya, part yang ditampilkan, catatan, peringatan dan alat, serta daftar part; disimpan sebagai PDF atau sebagai satu halaman HTML yang mudah dicetak. Templat adalah file.
 keywords: illustrate, instruksi, instruksi perakitan, manual servis, langkah, peringatan, alat, templat, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Buka bagian {{ui:Instruksi}} lalu klik {{ui:Mulai instruksi dari tampilan}}: setiap tampilan menjadi satu langkah, sesuai urutan tampilan.

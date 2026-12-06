@@ -2,7 +2,7 @@
 title: Revolución dunha peza torneada
 summary: Debuxe medio perfil xunto a unha liña de centro, revolúeo para formar unha peza redonda, escolla o eixe e o ángulo, e use un corte de revolución para as ranuras.
 keywords: revolución, saínte de revolución, corte de revolución, peza torneada, torno, eixo, liña de centro, ranura, ángulo, corte rev
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolución}} xira un perfil ao redor dun eixe, como unha peza feita nun torno: eixes, poleas, flanxes, pomos. {{ui:Corte de revolución}} (no menú {{ui:Máis}} do grupo Elementos) xira un perfil para quitar material, para ranuras e rebaixos.

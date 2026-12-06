@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Voortyd",
-  "fields.surge.r.half": "Tyd tot halwe waarde"
+  "fields.surge.r.half": "Tyd tot halwe waarde",
+  "fields.error.singular": "singuliere matriks",
+  "fields.error.unconnected": "'n knoop is nie aan enige bekende temperatuur gekoppel nie"
 }

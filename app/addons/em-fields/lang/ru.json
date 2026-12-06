@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Время фронта",
-  "fields.surge.r.half": "Время до половины амплитуды"
+  "fields.surge.r.half": "Время до половины амплитуды",
+  "fields.error.singular": "вырожденная матрица",
+  "fields.error.unconnected": "узел не связан ни с одной известной температурой"
 }

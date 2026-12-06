@@ -91,6 +91,7 @@ export function mountInput(ctx) {
     if (ST.motion?.active && ST.motion.keydown(e)) { e.preventDefault(); return; }
     if (ST.contactStudy?.active && ST.contactStudy.keydown(e)) { e.preventDefault(); return; }
     if (ST.measure?.active && ST.measure.keydown(e)) { e.preventDefault(); return; }
+    if (ST.notes?.cmdActive && ST.notes.keydown(e)) { e.preventDefault(); return; }
     if (ST.section?.active && ST.section.keydown(e)) { e.preventDefault(); return; }
     if (ST.draft?.active && ST.draft.keydown(e)) { e.preventDefault(); return; }
     if (ST.mode === 'assembly' && !ST.asmDraw?.active && ST.asmTools?.keydown(e)) { e.preventDefault(); return; }

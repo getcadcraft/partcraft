@@ -2,7 +2,7 @@
 title: 4- und 5-Achsen-Bearbeitung
 summary: Teilen Sie PartCraft mit, welche Drehachsen die Maschine hat, neigen Sie das Werkzeug für jeden gewöhnlichen Vorgang, schlichten Sie eine Fläche mit einem Kugelfräser, der sich beim Schneiden neigt, oder drehen Sie das Werkstück unter dem Werkzeug auf einer vierten Achse. Was in den G-Code geschrieben wird und was nicht nachgewiesen ist.
 keywords: 5-Achsen, fünf Achsen, 4-Achsen, vierte Achse, Mehrachs, Mehrachsen, 3+2, indiziert, positionierend, neigen, geneigtes Werkzeug, Drehachse, Rundtisch, Tisch, Kopf, A-Achse, B-Achse, C-Achse, TCP, RTCP, Werkzeugspitze, G43.4, inverse Zeit, G93, Kinematik, Drehpunkt, Swarf, Vorwinkel
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Die Fertigung kann das Werkzeug in einem Winkel halten und die Drehachsen beim Schneiden bewegen. Drei Verfahren leisten das, vom einfachsten zum anspruchsvollsten.

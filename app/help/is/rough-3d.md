@@ -2,7 +2,7 @@
 title: 3D-grófvinnsla og leifarvinnsla
 summary: Hreinsaðu hráefnið umhverfis allt líkanið lag fyrir lag með flötum, bull-nose- eða kúlufingurfræsi og skildu eftir efni fyrir frágang, og láttu síðan minna verkfæri skera aðeins þar sem það fyrra skildi eftir efni. Hvað slóðirnar tryggja og hvað ekki.
 keywords: 3d-grófvinnsla, grófvinnsla, grófa, leifarvinnsla, efni eftir, skrefdýpt, lög, z-lag, waterline, rampur, stunga, ofskurður, minna verkfæri
-from: 29ddc266
+from: ded16d2a
 ---
 
 Tvær aðgerðir í Manufacture, undir {{ui:Meira}} á tækjastikunni sinni, hreinsa efni af **öllu líkaninu** í 3D, með verkfærinu haldið lóðréttu (eða eftir eigin [stefnu verkfæris](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) aðgerðarinnar). Þær taka engin val.

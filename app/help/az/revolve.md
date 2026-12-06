@@ -2,7 +2,7 @@
 title: Fırlanan hissəni fırlatma
 summary: Mərkəz xəttinin yanında profilin yarısını çəkin, onu fırlanan hissəyə fırladın, ox və bucağı seçin, oyuqlar üçün fırladılmış kəsikdən istifadə edin.
 keywords: fırlatma, fırladılmış çıxıntı, fırladılmış kəsik, fırlanan hissə, torna, şaft, ox, mərkəz xətti, oyuq, bucaq, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} profili bir ox ətrafında fırladır, torna dəzgahında hazırlanan hissə kimi: şaftlar, kasnaqlar, flanslar, düymələr. Fırladılmış kəsik (Elementlər qrupunun {{ui:More}} menyusunda) oyuqlar və çökəkliklər üçün materialı çıxarmaq məqsədilə profili fırladır.

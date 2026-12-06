@@ -2,7 +2,7 @@
 title: Vŕtanie otvorov a zapustení v bodoch náčrtu
 summary: Umiestnite body v náčrte na plochu, vytvorte jednoduché, zapustené, záhlbené alebo závitové (ISO metrické) otvory pri každom bode, nastavte priemer a hĺbku a opravte otvory, ktoré vŕtajú zlým smerom.
 keywords: otvor, sprievodca otvormi, vŕtanie, modelovaný závit, 3D tlač, zapustenie, cbore, záhlbenie, csink, závitový otvor, závit, priemer vrtáka, metrický závit, M6, cez všetko, slepý otvor, skrutkový otvor, body, stredy otvorov
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Otvor}} vyvŕta jeden otvor pri každom voľnom bode náčrtu. Voľný bod je bod vytvorený nástrojom Bod, nie koniec čiary ani stred kružnice.

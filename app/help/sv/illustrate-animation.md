@@ -2,7 +2,7 @@
 title: Animera en manual
 summary: Nyckla delarna (plats, synlig eller dold, opacitet, färg) och kameran vid en tidpunkt, spela in stegen i en sprängvy, spela upp vyerna efter varandra, och spela sedan upp dem här eller spara en video.
 keywords: illustrera, animation, nyckelbild, tidslinje, sprängningsanimation, kamera, video, webm, mp4, spela upp
-from: df4f91f9
+from: 9680c20c
 ---
 
 Öppna avsnittet {{ui:Animation}}:

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Ճակատի ժամանակ",
-  "fields.surge.r.half": "Ժամանակը մինչև կեսարժեքը"
+  "fields.surge.r.half": "Ժամանակը մինչև կեսարժեքը",
+  "fields.error.singular": "եզակի մատրից",
+  "fields.error.unconnected": "հանգույցը միացված չէ որևէ հայտնի ջերմաստիճանի"
 }

@@ -2,7 +2,7 @@
 title: Magnetiese velde in 2-D (handleiding)
 summary: Bereken die magnetiese veld van 'n elektromagneet of 'n permanente magneet met die analise-biblioteek: loop die voorbeelde, lees die vloeddigtheid, die spleetveld, die induktansie en die trekking, verander die ontwerp, en bou jou eie model van spoele, magnete en yster.
 keywords: magneties, magnetostatika, magnetiese veld, vloeddigtheid, tesla, elektromagneet, solenoïed, spoel, ampère-windings, ysterkern, luggaping, deurlaatbaarheid, induktansie, magnetiese krag, reluktansie, magnetiese kring, vektorpotensiaal, elektromagnetisme, eindige element, fem, motor, aktuator, transformator, magnetostatic2d, permanente magneet, neodium, ndfeb, ferriet, remanensie, werkspunt, terugslag, lekkasie, houermagneet
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft se analise-biblioteek kan die magnetiese veld van spoele en yster in 2-D bereken: 'n dwarsdeursnee van iets wat lank is en langs sy lengte dieselfde is, soos 'n elektromagneet, 'n transformatorkern, 'n busstaaf of 'n motor se dwarsdeursnee. Hierdie handleiding loop die biblioteek se elektromagneet-voorbeeld, lees wat dit sê, verander dit, wys hoe jy jou eie vorm modelleer, en voeg dan 'n permanente magneet by.

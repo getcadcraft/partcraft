@@ -2,7 +2,7 @@
 title: 3D-karkeistus ja jäännöstyöstö
 summary: Raivaa raaka-aihio koko mallin ympäriltä korkotasoittain tasapäisellä, nuppi- tai pallopäisellä päätejyrsimellä jättäen ylimäärän viimeistelyä varten, ja anna pienemmän työkalun leikata vain siellä, missä ensimmäinen jätti materiaalia. Mitä radat takaavat ja mitä eivät.
 keywords: 3D-karkeistus, karkeistus, karkea, jäännöstyöstö, jäännöskarkeistus, jäljelle jäävä raaka-aihio, jätettävä ylimäärä, syvyysaskel, tasot, z-taso, vesiraja, rampi, upotus, ylileikkaus, pienempi työkalu
-from: 29ddc266
+from: ded16d2a
 ---
 
 Kaksi toimenpidettä Manufacturessa, joita löytyy työkalurivin {{ui:More}}-painikkeen alta, raivaavat raaka-aihiosta koko **mallin** 3D:ssä, työkalun pysyessä pystyssä (tai toimenpiteen oman [työkalun suunnan](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) mukaan). Ne eivät vaadi valintoja.

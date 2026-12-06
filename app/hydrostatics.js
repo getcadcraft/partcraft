@@ -125,7 +125,7 @@ function heeled(mesh, deg) {
  */
 export function rightingArms(meshIn, { draft = null, volume = null, kg, angles = [0, 5, 10, 15, 20, 30, 40, 50, 60], opts = {} } = {}) {
   const mesh = aligned(meshIn, opts.axes), keel = keelOf(mesh);
-  if (!(kg > 0) && kg !== 0) throw Object.assign(new Error('Give the height of the centre of gravity above the keel (kg).'), { code: 'invalid_argument', next: ['Give kg in millimetres.'] });
+  if (!(kg > 0) && kg !== 0) throw Object.assign(new Error('Give the height of the center of gravity above the keel (kg).'), { code: 'invalid_argument', next: ['Give kg in millimetres.'] });
   const up = draft !== null ? hullAt(mesh, draft, { ...opts, axes: undefined }) : null;
   const V0 = volume ?? (up && up.volume);
   if (!(V0 > 0)) throw Object.assign(new Error('Nothing is submerged at that draft.'), { code: 'invalid_argument', next: ['Give a draft between the keel and the deck.'] });
@@ -162,7 +162,7 @@ export const HYDRO_PROPS = {
   draft: { type: 'number', minimum: 0.001, maximum: 1e6, description: 'The draft: how deep the keel (the lowest point) sits below the waterline, in length_unit.' },
   length_unit: { type: 'string', enum: ['mm', 'cm', 'm', 'in', 'ft'], default: 'mm', description: 'Unit of the draft and of kg.' },
   water: { type: 'string', enum: ['sea', 'fresh'], default: 'sea', description: 'The water: sea (1025 kg/m³) or fresh (1000 kg/m³).' },
-  kg: { type: 'number', minimum: 0, maximum: 1e6, description: 'Height of the centre of gravity above the keel, in length_unit. Give it to get the metacentric height and the righting arms.' },
+  kg: { type: 'number', minimum: 0, maximum: 1e6, description: 'Height of the center of gravity above the keel, in length_unit. Give it to get the metacentric height and the righting arms.' },
   heel_to: { type: 'number', minimum: 5, maximum: 90, default: 60, description: 'Largest heel angle of the righting-arm curve, in degrees.' },
   up: { type: 'string', enum: ['x', 'y', 'z'], default: 'y', description: 'Which axis of the part points up.' },
   length_axis: { type: 'string', enum: ['x', 'y', 'z'], default: 'x', description: 'Which axis of the part runs along the hull.' },
@@ -195,7 +195,7 @@ export function describe(regen, a) {
     const rr = rightingArms(mesh, { draft, kg, angles, opts: { rho, axes } });
     out.stability = { kg_m: m(kg), gm_m: m(rr.gm), stable_upright: rr.gm > 0, max_gz_m: rr.maxGz === null ? null : m(rr.maxGz), max_gz_at_deg: rr.at, vanishing_deg: rr.vanishing === null ? null : Math.round(rr.vanishing * 10) / 10,
       righting_arms: rr.rows.map((x) => ({ heel_deg: x.heel, gz_m: x.gz === null || x.gz === undefined ? null : m(x.gz) })) };
-    if (rr.gm <= 0) out.notes.push('The centre of gravity is above the transverse metacentre: the hull is not stable upright.');
+    if (rr.gm <= 0) out.notes.push('The center of gravity is above the transverse metacentre: the hull is not stable upright.');
   }
   return out;
 }

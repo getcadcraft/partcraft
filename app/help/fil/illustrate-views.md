@@ -2,7 +2,7 @@
 title: Views, looks, sections at magnifier
 summary: May pinagsunod-sunod na listahan ng views ang manual. Bawat isa ay nag-iimbak ng camera, ang exploded na estado, at para sa bawat piyesa kung ipinapakita ito, ghosted, ang opacity at kulay nito, pati na ang istilo, section o box cut-away at magnifier.
 keywords: illustrate, view, camera, hide, ghost, isolate, opacity, colour, section, cut-away, magnifier, x-ray, line art style
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Ang scene at ang mga view nito

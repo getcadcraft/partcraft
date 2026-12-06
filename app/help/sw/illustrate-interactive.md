@@ -2,7 +2,7 @@
 title: Faili ya 3D inayoingiliana
 summary: Hamisha nje mwongozo kama faili moja ya HTML inayofunguka bila mtandao kwenye kivinjari chochote, bila usakinishaji, akaunti wala ufuatiliaji: modeli, miwonekano, jedwali la sehemu (zimeunganishwa pande zote mbili), uhuishaji na kikuzaji.
 keywords: illustrate, interactive, faili ya 3d, html, nje ya mtandao, kitazamaji, shiriki, mteja, sakafu ya kiwanda
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Hamisha nje}}, kisha {{ui:Kama}} {{ui:Faili ya 3D inayoingiliana (HTML, hufunguka bila mtandao)}}, unahifadhi faili moja ya `.html`. Itume kwa barua pepe, iweke kwenye fimbo ya USB au folda iliyoshirikiwa: inafunguka kwenye kivinjari chochote chenye WebGL 2, kwenye kompyuta, kompyuta kibao au simu.

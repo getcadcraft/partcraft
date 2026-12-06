@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "波頭時間",
-  "fields.surge.r.half": "半減時間"
+  "fields.surge.r.half": "半減時間",
+  "fields.error.singular": "特異行列",
+  "fields.error.unconnected": "節点が既知の温度のいずれにも接続されていません"
 }

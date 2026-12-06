@@ -2,7 +2,7 @@
 title: Animer en håndbok
 summary: Sett nøkkel på delene (plassering, vist eller skjult, ugjennomsiktighet, farge) og kameraet til et tidspunkt, ta opp trinnene i en eksplosjonsvisning, spill av visningene etter hverandre, og spill den av her eller lagre en video.
 keywords: illustrer, animasjon, nøkkelbilde, tidslinje, eksplosjonsanimasjon, kamera, video, webm, mp4, spill av
-from: df4f91f9
+from: 9680c20c
 ---
 
 Åpne {{ui:Animasjon}}-seksjonen:

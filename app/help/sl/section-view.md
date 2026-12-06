@@ -2,7 +2,7 @@
 title: Pogled v notranjost s prereznim pogledom
 summary: Prerežite del ali sestavo z ravnino, da vidite v notranjost, s prerezanimi ploskvami, zapolnjenimi z barvo. Premaknite ravnino z drsnikom, režite na ravni ploskvi, ki jo kliknete, ali obrnite stran, ki se odreže.
 keywords: prerez, prerezni pogled, rez, odrez, prečni prerez, odsekavanje, notranjost, rezina, ravnina, pokrovi, šrafura, prerez sestave
-from: a7555f7c
+from: e290c528
 ---
 
 **Prerezni pogled** prereže model z ravnino, da lahko vidite v notranjost: izvrtine, žepe, debeline sten in to, kako so deli v sestavi nameščeni drug proti drugemu. Deluje v vseh delovnih okoljih in v sestavi. Odprete ga iz skupine **Pogled** z menijem {{ui:Pogledi}}, z izbiro {{ui:Prerezni pogled}} ali s pritiskom na {{key:X}}. Kartica se odpre v spodnjem levem kotu pogleda.

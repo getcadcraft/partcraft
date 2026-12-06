@@ -2,7 +2,7 @@
 title: 4 اور 5-axis مشیننگ
 summary: PartCraft کو بتائیں کہ مشین پر کون سے گھومنے والے محور ہیں، کسی بھی عام آپریشن کے لیے ٹول جھکائیں، کسی سطح کو ایسے بال اینڈ مل سے فنش کریں جو کاٹتے ہوئے جھکتا ہے، یا 4th محور پر پرزے کو ٹول کے نیچے گھمائیں۔ G-code میں کیا لکھا جاتا ہے، اور کیا ابھی ثابت نہیں ہوا۔
 keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, جھکا ہوا ٹول, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufacture ٹول کو ایک زاویے پر رکھ سکتا ہے، اور کاٹتے ہوئے گھومنے والے محور حرکت دے سکتا ہے۔ تین چیزیں یہ کرتی ہیں، سادہ سے پیچیدہ کی طرف۔

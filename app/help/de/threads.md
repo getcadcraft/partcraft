@@ -2,7 +2,7 @@
 title: Gewinde an Wellen und Bohrungen, gezeichnet oder modelliert
 summary: Setzen Sie ein metrisches ISO- oder Trapezgewinde auf jede runde Fläche, eine Welle oder eine Bohrung. Lassen Sie es kosmetisch für Zeichnungen, oder modellieren Sie das echte schraubenförmige Gewinde für den 3D-Druck, mit einem Spiel, damit gedruckte Teile passen.
 keywords: Gewinde, modelliertes Gewinde, schraubenförmig, Helix, Schraube, Bolzen, Mutter, Welle, Bohrung, Außengewinde, Innengewinde, kosmetisches Gewinde, metrisches Gewinde, Trapez, Acme, Leitspindel, Tr16x4, M10, 3D-Druck, drucken, Spiel, Passung, Linksgewinde, Gewindebohrung
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Gewinde}} setzt ein Gewinde auf runde Flächen: die Außenseite einer Welle (ein Außengewinde) oder die Innenseite einer Bohrung (ein Innengewinde). PartCraft erkennt an der Fläche, welches es ist.

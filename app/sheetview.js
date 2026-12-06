@@ -93,8 +93,16 @@ export class SheetView {
       g.append(el);
     }
     // ORS4.11: dimension figures are taken hold of like notes; ORS4.15: what has lost its edge is outlined on screen
+    // MW.79: alignment lines, on screen only (they are not in the strokes, so no export carries them); a selected one shows its end handles
+    this.selected = selected;
+    for (const gd of sheet.guides || []) {
+      if (gd.hidden) continue;
+      const on = gd.id === selected || multi.includes(gd.id);
+      g.append(mk('line', { x1: gd.a[0], y1: gd.a[1], x2: gd.b[0], y2: gd.b[1], class: 'pc-sheet-guide' + (on ? ' is-selected' : ''), 'data-guide': gd.id, stroke: on ? '#e0701a' : '#1a9d7c', 'stroke-width': on ? 0.5 : 0.35, 'stroke-dasharray': '3 1.6', fill: 'none' }));
+      if (on) for (const [k, p] of [['a', gd.a], ['b', gd.b]]) g.append(mk('circle', { cx: p[0], cy: p[1], r: 1.4, class: 'pc-sheet-handle', 'data-guide-handle': gd.id + '#' + k, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));
+    }
     for (const nt of [...(sheet.items || []), ...(sheet.notes || []), ...(sheet.dims || [])]) {   // ORS4.13: the added things too
-      if (!nt.box) continue;
+      if (!nt.box || nt.kind === 'guide') continue;
       const [x0, y0, x1, y1] = nt.box;
       const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected || multi.includes(nt.id) ? ' is-selected' : nt.id === hover ? ' is-hover' : nt.lost ? ' is-lost' : ''), 'data-note': nt.id, ...(nt.lost ? { 'data-lost': '1' } : {}) });
       g.append(r);
@@ -118,8 +126,18 @@ export class SheetView {
     const pad = 1.5;
     // ORS4.13: of the boxes under the pointer the smallest wins, so a note on a picture or a hatch can still be taken hold of
     let best = null, small = Infinity;
+    for (const gd of this.sheet?.guides || []) {   // MW.79: the end handles of the selected line first, then the line itself (the last choice, so what sits on it can still be taken)
+      if (gd.hidden || gd.id !== this.selected) continue;
+      for (const k of ['a', 'b']) if (Math.hypot(x - gd[k][0], y - gd[k][1]) <= 2.5) return gd.id + '#' + k;
+    }
+    for (const gd of this.sheet?.guides || []) {
+      if (gd.hidden) continue;
+      const dx = gd.b[0] - gd.a[0], dy = gd.b[1] - gd.a[1], L2 = dx * dx + dy * dy;
+      const u = L2 > 0 ? Math.max(0, Math.min(1, ((x - gd.a[0]) * dx + (y - gd.a[1]) * dy) / L2)) : 0;
+      if (Math.hypot(x - gd.a[0] - dx * u, y - gd.a[1] - dy * u) <= 1.5 && 1e9 < small + 1) { best = gd.id; small = 1e9; }
+    }
     for (const nt of [...(this.sheet?.notes || []), ...(this.sheet?.dims || []), ...(this.sheet?.items || [])].reverse()) {
-      if (!nt.box) continue;
+      if (!nt.box || nt.kind === 'guide') continue;
       const [x0, y0, x1, y1] = nt.box;
       const area = (x1 - x0 + 1) * (y1 - y0 + 1);
       if (x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad && area < small) { best = nt.id; small = area; }

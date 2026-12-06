@@ -2,7 +2,7 @@
 title: Date de ieșire: fișa de date, câmpuri și plase
 summary: Salvați fișa de date a unui corp generat ca JSON sau PDF, câmpul său ca imagine VTK (.vti) sau ca set de nivel OpenVDB (.vdb) și suprafața sa ca plasă VTK (.vtu) pentru ParaView și alte instrumente de analiză, iar plasa ca 3MF cu datele generatorului. Aceeași piesă scrie întotdeauna aceleași fișiere.
 keywords: export, fișă de date, json, pdf, vti, vtu, vtk, paraview, 3mf, câmp, distanță cu semn, fea, cfd, metadate, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 În spațiul de lucru {{ui:Inginerie}}, sau în proprietățile unui corp Generat, deschideți **Date de ieșire**:

@@ -2,7 +2,7 @@
 title: Gevind på aksler og boringer, tegnet eller modelleret
 summary: Sæt et ISO-metrisk eller trapezformet gevind på en hvilken som helst rund flade, en aksel eller en boring. Behold det kosmetisk til tegninger, eller modellér det rigtige skruelinjegevind til 3D-print, med en luft, så printede dele passer sammen.
 keywords: gevind, gevind, modelleret gevind, skruelinje, helix, skrue, bolt, møtrik, aksel, boring, udvendigt gevind, indvendigt gevind, kosmetisk gevind, metrisk gevind, trapez, acme, ledeskrue, Tr16x4, M10, 3D-print, print, luft, pasning, venstregang, gevindboret
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Gevind}} sætter et gevind på runde flader: ydersiden af en aksel (et udvendigt gevind) eller indersiden af en boring (et indvendigt gevind). PartCraft afgør hvilket ud fra fladen.

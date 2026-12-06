@@ -2,7 +2,7 @@
 title: Animeer 'n handleiding
 summary: Sleutel die onderdele (plek, getoon of verborge, deurskynendheid, kleur) en die kamera op 'n tyd, neem die stappe van 'n uiteengesette aansig op, speel die aansigte een na die ander, en speel dit dan hier of stoor 'n video.
 keywords: illustreer, animasie, sleutelraam, tydlyn, uiteenset-animasie, kamera, video, webm, mp4, speel
-from: df4f91f9
+from: 9680c20c
 ---
 
 Maak die {{ui:Animasie}}-afdeling oop:

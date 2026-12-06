@@ -2,7 +2,7 @@
 title: 3D simítás: párhuzamos és hullámos simítás
 summary: A teljes modell görbült felületét golyós, lekerekített sarkú vagy lapos véggyalu-maróval simítsa, párhuzamos vonalakban bármilyen szögben, vagy egymástól megadott távolságra lévő menetekben, hogy a köztük maradó gerincek a kért magasságot tartsák. Mit garantálnak a pályák, és mit nem.
 keywords: 3d simítás, simítás, párhuzamos, raszter, hullámos simítás, állandó hullámmagasság, gerinc, golyós maró, lekerekített sarkú maró, felület, tűrés, lépésköz, lejtés, hagyandó anyag, leesőmaró, bemarás
-from: 942d2341
+from: 3411b957
 ---
 
 A Gyártás két művelete a **teljes modell felületét** vágja, a szerszámot függőlegesen tartva (három tengely). Nincs szükségük kijelölésre: a modell minden olyan részével dolgoznak, amely felülről látszik. Előbb nagyolja ki a munkadarabot (adaptív vagy zseb), mert a nem vágott nyersanyagon végzett simítási menet figyelmeztet, hogy mélyen vágna.

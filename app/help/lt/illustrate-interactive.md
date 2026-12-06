@@ -2,7 +2,7 @@
 title: Interaktyvus 3D failas
 summary: Eksportuokite vadovą kaip vieną HTML failą, kuris atsidaro neprisijungus bet kurioje naršyklėje, be diegimo, paskyros ar sekimo: modelis, vaizdai, detalių sąrašas (susietas abiem kryptimis), animacija ir lupa.
 keywords: iliustracija, interaktyvus, 3d failas, html, neprisijungus, peržiūros priemonė, bendrinimas, klientas, gamybos aikštelė
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksportuoti}}, tada {{ui:Kaip}} {{ui:Interaktyvus 3D failas (HTML, atsidaro neprisijungus)}}, įrašomas vienas `.html` failas. Siųskite jį el. paštu, įrašykite į USB laikmeną ar bendrą aplanką: jis atsidaro bet kurioje naršyklėje, palaikančioje WebGL 2, kompiuteryje, planšetėje ar telefone.

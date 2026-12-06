@@ -2,7 +2,7 @@
 title: Düğümler: bağlantı kurarak model oluşturma
 summary: Sayıları noktalara, noktaları eğrilere, eğrileri yüzeylere bağlayın. Bir sayıyı değiştirin, sonrasında her şey yeniden oluşur. Her düğüm aynı zamanda bir CraftScript satırıdır ve grafik dosyada saklanır.
 keywords: düğümler, düğüm düzenleyici, görsel betikleme, parametrik, grafik, bağlantılar, uçlar, serbest biçim, nurbs, loft, ekstrüzyon, döndürme, daire, eğri, yüzey, seri, aralık, rastgele, liste, betik, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Düğüm düzenleyicisi** geometriyi, kutuları birbirine bağlayarak oluşturur. Her kutu (bir düğüm) küçük bir iş yapar: bir sayı, bir nokta, bir daire, bir loft üretir. Bir düğümün sonucunu bir sonrakinin girişine bağlarsınız ve başta bir sayıyı değiştirdiğinizde model onu izler.

@@ -2,7 +2,7 @@
 title: ရူပဗေဒမှ အစိတ်အပိုင်းများ: generator များ
 summary: Engineer workspace နှင့် Generated body feature: generator တစ်ခု ရွေးပါ၊ ၎င်း၏ input များ (flow၊ pressure၊ အပူချိန်များ၊ ပစ္စည်း၊ printer) ကို သတ်မှတ်ပါ၊ နှင့် စာအုပ်ဆိုင်ရာ ပုံသေနည်းများဖြင့် အရွယ်အစားသတ်မှတ်ထားသော အစိတ်အပိုင်းကို ရယူပါ၊ ၎င်း၏ data sheet၊ ထုတ်လုပ်မှု စစ်ဆေးချက်များနှင့် analysis ကိရိယာများအတွက် ဖိုင်များနှင့်အတူ။ Input တူညီလျှင် အစိတ်အပိုင်း တူညီသည်။
 keywords: engineer, generator, generated body, physics, rules, heat exchanger, manifold, nozzle, lattice, gyroid, data sheet, inputs, deterministic, same inputs same part, manufacturing checks, 3d printing, powder bed, ဖန်တီးထားသော ဘော်ဒီ
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** သည် သင်၏ လိုအပ်ချက်များမှ အစိတ်အပိုင်းကို အရွယ်အစားသတ်မှတ်ပြီး တည်ဆောက်သော script တစ်ခု ဖြစ်သည်။ Heat exchanger generator သည် ရွေ့ရမည့် အပူ၊ flow နှစ်ခုနှင့် ၎င်းတို့၏ အပူချိန်များ၊ pressure နှင့် ပစ္စည်းကို ယူသည်; core ကို မည်မျှကြီးရမည်နှင့် နံရံ မည်မျှထူရမည်ကို တွက်ပြီး တည်ဆောက်ကာ အသုံးပြုခဲ့သော နံပါတ်များနှင့် ၎င်းတို့ ဘယ်ကရလာသည်ကို ပြောပြသည်။ Input တစ်ခုပြောင်းလျှင် အစိတ်အပိုင်းက လိုက်ပြောင်းသည်။

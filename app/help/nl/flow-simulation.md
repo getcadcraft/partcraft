@@ -2,7 +2,7 @@
 title: Stromingen simuleren (Flow-studie)
 summary: Stroming door de kanalen in een onderdeel of eromheen in een blok: inlaten, uitlaten, lucht, water of een eigen fluïdum, daarna snelheid en druk op een verplaatsbaar snijvlak, stroomlijnen, oppervlaktedruk, drukval, massabalans, weerstand en lift, met wat de laminaire methode wel en niet kan aantonen.
 keywords: stroming, CFD, fluïdum, numerieke stromingsleer, stromingssimulatie, lucht, water, viscositeit, dichtheid, Reynoldsgetal, laminair, turbulent, drukval, drukverlies, inlaat, uitlaat, deksel, dop, snelheid, debiet, volumestroom, liter per minuut, statische druk, stroomlijnen, snijvlak, weerstand, lift, weerstandscoëfficiënt, liftcoëfficiënt, frontaal oppervlak, externe stroming, interne stroming, buis, kanaal, verdeler, mondstuk, lattice Boltzmann, residu, convergentie
-from: 7dc75f29
+from: 572ae248
 ---
 
 Een **Flow**-studie berekent hoe een fluïdum beweegt door de kanalen in uw onderdeel (**intern**) of eromheen (**extern**). Standaard is die **laminair, onsamendrukbaar, isotherm en Newtoniaans**: gladde stroming van een fluïdum waarvan dichtheid en viscositeit constant blijven, zonder warmte, turbulentie of zwaartekracht. Er is ook een **experimenteel** turbulent model, alleen voor kwalitatieve patronen (zie hieronder). Het werkt op de benoemde vlakken die de mesh-kernel aan het onderdeel geeft (zie [De mesh-kernel](topic:solid-kernels)).

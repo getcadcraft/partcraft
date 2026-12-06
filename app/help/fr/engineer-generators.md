@@ -2,7 +2,7 @@
 title: Pièces issues de la physique : générateurs
 summary: L'espace de travail Engineer et la fonction Corps généré : choisissez un générateur, réglez ses entrées (débit, pression, températures, matériau, imprimante) et obtenez une pièce dimensionnée à partir de formules de manuel, avec sa fiche de données, ses contrôles de fabrication et des fichiers pour les outils d'analyse. Les mêmes entrées donnent toujours la même pièce.
 keywords: engineer, générateur, corps généré, physique, règles, échangeur de chaleur, collecteur, buse, treillis, gyroïde, fiche de données, entrées, déterministe, mêmes entrées même pièce, contrôles de fabrication, impression 3D, lit de poudre
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **générateur** est un script qui dimensionne une pièce à partir de vos exigences et la construit. Un générateur d'échangeur de chaleur prend la chaleur à transférer, les deux débits et leurs températures, la pression et le matériau ; il calcule la taille du cœur et l'épaisseur de sa paroi, construit le cœur, et vous indique les valeurs utilisées et leur origine. Modifiez une entrée et la pièce suit.

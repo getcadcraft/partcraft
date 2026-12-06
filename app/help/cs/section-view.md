@@ -2,7 +2,7 @@
 title: Podívejte se dovnitř pomocí řezu
 summary: Přeřízněte díl nebo sestavu rovinou, abyste viděli dovnitř, s vyplněnými řeznými plochami. Posuňte rovinu posuvníkem, řežte na plochu, na kterou kliknete, a přepněte, která strana se odřízne.
 keywords: řez, zobrazení řezu, řezání, odříznutí, příčný řez, ořezání, uvnitř, plátek, rovina, zakrytí, šrafování, řez sestavy
-from: a7555f7c
+from: e290c528
 ---
 
 **Zobrazení řezu** přeřízne model rovinou, abyste viděli dovnitř: otvory, kapsy, tloušťky stěn a to, jak do sebe díly v sestavě zapadají. Funguje ve všech pracovních prostorech a v sestavě. Otevřete ho z nabídky {{ui:Pohledy}} ve skupině **Zobrazení**, volbou {{ui:Řez}}, nebo stiskněte {{key:X}}. V levém dolním rohu zobrazení se otevře karta.

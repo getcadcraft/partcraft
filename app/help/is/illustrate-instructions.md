@@ -2,7 +2,7 @@
 title: Leiðbeiningaskjöl
 summary: Breyttu sýnum í skref-fyrir-skref leiðbeiningar: forsíðu, eina síðu fyrir hvert skref með sinni mynd, hlutunum sem það sýnir, athugasemdum, viðvörunum og verkfærum, og hlutalista; vistað sem PDF eða sem ein HTML-síða sem prentast vel. Sniðmát eru skrár.
 keywords: myndskreyting, leiðbeiningar, samsetningarleiðbeiningar, þjónustuhandbók, skref, viðvörun, verkfæri, sniðmát, merki, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Opnaðu hlutann {{ui:Leiðbeiningar}} og smelltu á {{ui:Byrja leiðbeiningar út frá sýnunum}}: hver sýn verður að skrefi, í röð sýnanna.

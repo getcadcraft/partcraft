@@ -12,6 +12,7 @@
  * Units: millimetres ($INSUNITS 4, $MEASUREMENT 1). Text outside ASCII is written as \U+XXXX.
  */
 import { pointXY, arcAngles, loosePoints, curveBS, ellipseRange } from './sketch.js';
+import { allTextLoops } from './sketch-text.js';   // 0.13 MW.37
 
 const f = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1e-12 ? '0.0' : Number(n.toPrecision(15)).toString()) : '0.0');
 const enc = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, (ch) => '\\U+' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'));
@@ -155,6 +156,7 @@ export function dxf2000Sketch(sk) {
     else if (e.type === 'ellipse') { const r = ellipseRange(sk, e); ents.push(ellipseEnt(layer, r.el, r.t0, r.sweep, r.full)); counts.ellipse = (counts.ellipse || 0) + 1; }
     else if (e.type === 'point' && loose.has(e.id)) { ents.push(point(e.construction ? 'CONSTRUCTION' : 'POINTS', [e.x, e.y])); counts.point++; }
   }
+  for (const tl of allTextLoops(sk)) { ents.push(lwpoly('PROFILE', tl.loop, true)); counts.polyline = (counts.polyline || 0) + 1; }   // 0.13 MW.37: the letters (bridged when a stencil is on)
   return { text: write({ layers: [['0', 7], ['PROFILE', 7], ['CONSTRUCTION', 8], ['POINTS', 3]], dashed: false, ext: null, entities: ents }), counts };
 }
 

@@ -2,7 +2,7 @@
 title: Fushat magnetike në 2-D (udhëzues)
 summary: Llogarit fushën magnetike të një elektromagneti ose magneti të përhershëm me bibliotekën e analizës: ekzekuto shembujt, lexo dendësinë e fluksit, fushën e hapësirës, induktancën dhe tërheqjen, ndrysho projektin, dhe ndërto modelin tënd të bobinave, magnetëve dhe hekurit.
 keywords: magnetik, magnetostatikë, fushë magnetike, dendësi fluksi, tesla, elektromagnet, solenoid, bobinë, amper-spirale, bërthamë hekuri, hapësirë ajri, përshkueshmëri, induktancë, forcë magnetike, reluktancë, qark magnetik, potencial vektorial, elektromagnetikë, elementë të fundëm, fem, motor, aktuator, transformator, magnetostatic2d, magnet i përhershëm, neodim, ndfeb, ferrit, remanencë, pikë pune, rikthim, rrjedhje, magnet mbajtës
-from: 215f6601
+from: f71cbb28
 ---
 
 Biblioteka e analizës e PartCraft mund të llogarisë fushën magnetike të bobinave dhe hekurit në 2-D: një prerje tërthore e diçkaje që është e gjatë dhe e njëjtë përgjatë gjatësisë së saj, si një elektromagnet, bërthama e një transformatori, një shinë përçuese ose prerja tërthore e një motori. Ky udhëzues ekzekuton shembullin e elektromagnetit të bibliotekës, lexon atë që thotë, e ndryshon, tregon si të modelosh formën tënde, dhe pastaj shton një magnet të përhershëm.

@@ -2,7 +2,7 @@
 title: Dokumenty s pokyny
 summary: Proměňte pohledy v pokyny krok za krokem: titulní stranu, jednu stranu na krok s jeho obrázkem, díly, které krok zobrazuje, poznámky, varování a nástroje, a seznam dílů; uloženo jako PDF nebo jako jedna HTML stránka, která se dobře tiskne. Šablony jsou soubory.
 keywords: illustrate, pokyny, návod k montáži, servisní příručka, kroky, varování, nástroje, šablona, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Otevřete sekci {{ui:Pokyny}} a klikněte na {{ui:Začít pokyny z pohledů}}: každý pohled se stane krokem, v pořadí pohledů.

@@ -2,7 +2,7 @@
 title: Vérifier ce cadre
 summary: Prenez les membres en acier d'une construction soudée (un patin, un support, un cadre de tubes et de profilés), posez l'équipement sur ses pieds et les appuis sur le sol, et voyez quelle part de chaque membre et de chaque soudure est utilisée selon AISC 360-16 ou EN 1993. Une aide, en attendant la revue par un ingénieur.
 keywords: cadre, construction soudée, patin, patin de pompe, élément de structure, soudure, soudures, vérifier, AISC 360, EN 1993, taux d'utilisation, utilisation, appui, équipement, charge, profil creux, HSS, RHS, CHS, ingénieur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Vérifier ce cadre}} prend les membres droits en acier d'une construction soudée, en construit un cadre, le calcule sous le poids de l'acier et de l'équipement que vous y posez, et contrôle chaque membre et chaque soudure là où les membres se rejoignent. Un calcul, un tableau.

@@ -2,7 +2,7 @@
 title: Velde: vorms as afstande
 summary: Wat 'n veld is (’n vorm wat as die afstand tot sy oppervlak gestoor word), hoe om een uit primitiewe vorms, booleaanse bewerkings, roosters en minimale oppervlakke in 'n skrif te bou, hoe dit 'n liggaam word, en waarom dieselfde skrif altyd dieselfde grepe gee.
 keywords: veld, geteikende afstand, sdf, voxel, gyroid, tpms, rooster, boolean, verskuiwing, dop, vermenging, dubbele kontourering, deterministies, geslote, manifold, blokkie
-from: faab7480
+from: 61d8abb2
 ---
 
 'n **Veld** beskryf 'n vorm deur die afstand van enige punt tot sy oppervlak: negatief binne, nul op die oppervlak, positief buite. 'n Sfeer met radius 5 is "die afstand tot die middelpunt minus 5". Vorms kombineer is rekenkunde op afstande: die unie is die kleinste van twee, die snyding die grootste, en om een vorm van 'n ander af te trek, is die grootste van die eerste en die negatiewe van die tweede. Om 'n vorm met 1 mm te laat groei, trek 1 van die afstand af; 'n holle wand is die afstand, teruggevou.

@@ -23,6 +23,7 @@
 import { loosePoints, pointXY, profile } from './sketch.js';
 import { solveSketch } from './solver.js';
 import { t } from './i18n.js';
+import * as TR from './topo-refs.js';   // 0.13 MW.13: face, edge and vertex references as inputs
 
 export const TYPE = 'addonfeature';
 export const LIMITS = { inputs: 40, storedInputs: 60, text: 2000, tools: 500, loopPoints: 20000, triangles: 60000, coord: 1e6, chars: 4_000_000, min: 1e-6 };
@@ -32,14 +33,16 @@ const KEY = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
 const BAD_KEYS = new Set(['constructor', 'prototype']);
 const ICON = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const VERSION = /^[0-9A-Za-z.+-]{1,60}$/;
-const INPUT_TYPES = new Set(['number', 'integer', 'boolean', 'select', 'text']);
+const INPUT_TYPES = new Set(['number', 'integer', 'boolean', 'select', 'text', 'face', 'edge', 'vertex']);
+const REF_TYPES = new Set(['face', 'edge', 'vertex']);   // 0.13 MW.13 (API 1.5): the value is a list of references { name, at } (topo-refs.js)
 export const OPS = ['add', 'cut', 'intersect'];
 export const SKETCH_NEEDS = ['points', 'profile', 'any'];
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const words = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().slice(0, n);
 const goodKey = (k) => typeof k === 'string' && KEY.test(k) && !BAD_KEYS.has(k);
-const goodValue = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e12) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= LIMITS.text);
+const goodRefs = (v) => Array.isArray(v) && v.length <= TR.MAX_REFS && v.every((r) => TR.cleanRef(TR.kindOfRef(r), r));
+const goodValue = (v) => goodRefs(v) || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e12) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= LIMITS.text);
 const dev = (m) => { throw new Error('features: ' + m); };   // i18n-ignore: an error for the add-on's developer
 
 // ------------------------------------------------------------------------------------------------ the registry
@@ -62,8 +65,13 @@ export const isBuilding = () => building;
 function cleanInputDef(d, seen) {
   if (!isObj(d) || !goodKey(d.key) || seen.has(d.key)) dev('each input needs its own key (letters, digits, _)');
   seen.add(d.key);
-  if (!INPUT_TYPES.has(d.type)) dev(`input "${d.key}": type is number, integer, boolean, select or text`);
+  if (!INPUT_TYPES.has(d.type)) dev(`input "${d.key}": type is number, integer, boolean, select, text, face, edge or vertex`);
   const out = { key: d.key, type: d.type, label: words(d.label || d.key, 60), hidden: d.hidden === true };
+  if (REF_TYPES.has(d.type)) {
+    const max = d.max === undefined ? 1 : d.max;
+    if (!Number.isInteger(max) || max < 1 || max > TR.MAX_REFS) dev(`input "${d.key}": max is the most references it takes (1 to ${TR.MAX_REFS})`);
+    out.max = max;
+  }
   if (d.type === 'number' || d.type === 'integer') {
     for (const k of ['min', 'max']) if (d[k] !== undefined) { if (!Number.isFinite(d[k])) dev(`input "${d.key}": ${k} must be a number`); out[k] = d[k]; }
   }
@@ -71,7 +79,7 @@ function cleanInputDef(d, seen) {
     if (!Array.isArray(d.options) || !d.options.length || d.options.length > 100) dev(`input "${d.key}": options [[value, label], …]`);
     out.options = d.options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; if (typeof v !== 'string' || v.length > 100) dev(`input "${d.key}": an option value is text`); return [v, words(l ?? v, 80)]; });
   }
-  const fallback = d.type === 'boolean' ? false : d.type === 'text' ? '' : d.type === 'select' ? out.options[0][0] : Math.max(out.min ?? 0, Math.min(out.max ?? 0, 0));
+  const fallback = REF_TYPES.has(d.type) ? [] : d.type === 'boolean' ? false : d.type === 'text' ? '' : d.type === 'select' ? out.options[0][0] : Math.max(out.min ?? 0, Math.min(out.max ?? 0, 0));
   out.value = d.value === undefined ? fallback : d.value;
   if (!fits(out, out.value)) dev(`input "${d.key}": its default value does not fit it`);
   return out;
@@ -79,6 +87,7 @@ function cleanInputDef(d, seen) {
 
 /** Does a value fit one declared input? */
 export function fits(d, v) {
+  if (REF_TYPES.has(d.type)) return Array.isArray(v) && v.length <= d.max && v.every((r) => !!TR.cleanRef(d.type, r) && TR.kindOfRef(r) === d.type);
   if (d.type === 'boolean') return typeof v === 'boolean';
   if (d.type === 'text') return typeof v === 'string' && v.length <= LIMITS.text;
   if (d.type === 'select') return d.options.some((o) => o[0] === v);
@@ -123,7 +132,7 @@ export function cleanStored(raw) {
   const keys = Object.keys(raw);
   if (keys.length > LIMITS.storedInputs) return null;
   const out = {};
-  for (const k of keys) { if (!goodKey(k) || !goodValue(raw[k])) return null; out[k] = raw[k]; }
+  for (const k of keys) { if (!goodKey(k) || !goodValue(raw[k])) return null; out[k] = Array.isArray(raw[k]) ? raw[k].map((r) => TR.cleanRef(TR.kindOfRef(r), r)) : raw[k]; }
   return out;
 }
 
@@ -211,6 +220,7 @@ export function readAddonFeature(f, g, ids, types, need) {
     g.sketch = f.sketch;
   }
   if (typeof f.stamp === 'string' && /^[a-z0-9.]{1,40}$/.test(f.stamp)) g.stamp = f.stamp;
+  if (typeof f.refs === 'string' && /^[a-z0-9.]{1,40}$/.test(f.refs)) g.refs = f.refs;
   if (f.out !== undefined) {
     let out = null;
     try { out = cleanOut(f.out); } catch { /* said below */ }
@@ -231,10 +241,10 @@ function hash(text) {
   return (h2 >>> 0).toString(36) + '.' + (h1 >>> 0).toString(36);
 }
 /** The stamp of what a feature is built from: its type, data version, inputs and its sketch's geometry (to 1e-6 mm). */
-export function stampOf(f, sketchFeature) {
+export function stampOf(f, sketchFeature, refs = '') {
   const inputs = Object.keys(f.inputs).sort().map((k) => [k, f.inputs[k]]);
   const geo = sketchFeature ? sketchFeature.sketch.entities : null;
-  return hash(JSON.stringify([f.addon, f.kind, f.v, inputs, geo], (k, v) => round(v)));
+  return hash(JSON.stringify([f.addon, f.kind, f.v, inputs, geo, refs], (k, v) => round(v)));
 }
 
 /** What build() sees of a sketch, in the sketch's own two directions (mm). */
@@ -264,6 +274,58 @@ function run(reg, args) {
   } finally {
     building = false;
   }
+}
+
+// ------------------------------------------------------------------------------------------------ references (0.13 MW.13, API 1.5)
+
+let NAMES = null, RESULTS = null;   // the last rebuild's faces, edges and vertices (topo-refs tables) and its per-feature results
+/** The app tells the last rebuild (applyRegen → add-ons' changed()). Features with reference inputs are built against it. */
+export function setRegen(regen) { NAMES = regen ? TR.tables(regen) : null; RESULTS = regen && regen.results ? regen.results : null; }
+export const refKeys = (def) => def.inputs.filter((d) => REF_TYPES.has(d.type));
+
+/**
+ * The references of a feature, resolved: { key: [{ ref, found, … }] } (inputs with nothing picked are left out).
+ * Best source: the kernel's own reading, made as it built the feature (addon-features-kernel.js puts it on the feature's result):
+ * the names of the body as it stood BEFORE the feature, so a reference to geometry the feature itself changes (a rod on an edge, a
+ * boss on a face's rim) still means the same thing. Without one (a first build, or the references just changed) the last rebuild's names.
+ */
+function resolveRefs(part, f, def, values) {
+  const out = {};
+  const i = part.features.indexOf(f);
+  const seen = RESULTS && RESULTS.get(f.id) ? RESULTS.get(f.id).addonRefs : null;
+  for (const d of refKeys(def)) {
+    const list = values[d.key] || [];
+    if (!list.length) continue;
+    const kept = seen && seen[d.key];
+    out[d.key] = kept && same(kept.map((x) => x.ref), list) ? kept : TR.resolveList(d.type, list, NAMES, part, i);
+  }
+  return out;
+}
+const refsHash = (resolved) => (Object.keys(resolved).length ? hash(JSON.stringify(resolved, (k, v) => round(v))) : '');
+
+/**
+ * After a rebuild (names set by setRegen): does any feature with reference inputs mean something else now than when it was built?
+ * → true when one does; the app then rebuilds once more (prepare() builds it against the new names). Never loops: a feature that
+ * still differs after a build (a build that fails) is left alone by the caller's count.
+ */
+export function refsMoved(part) {
+  if (!NAMES) return false;
+  for (const f of part.features) {
+    if (f.type !== TYPE || f.suppressed) continue;
+    const reg = lookup(f.addon, f.kind);
+    if (!reg || f.v > reg.def.v || !refKeys(reg.def).length) continue;
+    const values = effective(reg.def, f.inputs);
+    if (refsHash(resolveRefs(part, f, reg.def, values)) !== (f.refs || '')) return true;
+  }
+  return false;
+}
+
+/** One reference as it means now (for the Properties panel): the record, or null when it is gone. */
+export function resolveNow(kind, ref, fid = null, key = null) {
+  const seen = fid && RESULTS && RESULTS.get(fid) ? RESULTS.get(fid).addonRefs : null;
+  const hit = seen && seen[key] ? seen[key].find((x) => same([x.ref], [ref])) : null;   // as the kernel read it before the feature
+  if (hit) return hit.found ? hit : null;
+  return NAMES ? TR.find(kind, NAMES, ref) : null;
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -299,18 +361,23 @@ export function prepare(part, { upTo = null } = {}) {
     changed = put(f, 'v', reg.def.v) || changed;
     changed = put(f, 'label', reg.def.label) || changed;
     changed = put(f, 'addonName', reg.addonName) || changed;
-    const stamp = stampOf(f, sf);
+    const refDefs = refKeys(reg.def);
+    if (refDefs.length && !NAMES) continue;   // no rebuild yet to read the references from: the shape kept in the part stands
+    const resolved = refDefs.length ? resolveRefs(part, f, reg.def, values) : {};
+    const refs = refsHash(resolved);
+    const stamp = stampOf(f, sf, refs);
     const resolution = part.resolution || 64;
     const cacheKey = reg.serial + '|' + resolution + '|' + stamp;
     let made = CACHE.get(cacheKey);
     if (!made) {
       const view = sf ? sketchView(sf.sketch, resolution) : null;
       if (reg.def.sketch && !view) made = { fail: t('addonfeat.needs_sketch') };
-      else made = run(reg, { inputs: { ...values }, sketch: view, resolution, units: 'mm' });
+      else made = run(reg, { inputs: { ...values, ...JSON.parse(JSON.stringify(resolved)) }, sketch: view, resolution, units: 'mm' });
       CACHE.set(cacheKey, made);
       if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value);
     }
     changed = put(f, 'stamp', stamp) || changed;
+    changed = put(f, 'refs', refs || undefined) || changed;
     changed = put(f, 'by', reg.by) || changed;
     changed = put(f, 'fail', made.fail) || changed;
     if (made.out) changed = put(f, 'out', JSON.parse(JSON.stringify(made.out))) || changed;   // a failed build keeps the last shape in the file
@@ -324,7 +391,7 @@ export function stateOf(part, f) {
   const reg = lookup(f.addon, f.kind);
   if (reg && f.v <= reg.def.v) return null;
   const sf = typeof f.sketch === 'string' ? part.features.find((g) => g.id === f.sketch) : null;
-  return { state: reg ? 'newer' : 'missing', stale: !!(f.out && f.stamp && stampOf(f, sf) !== f.stamp) };
+  return { state: reg ? 'newer' : 'missing', stale: !!(f.out && f.stamp && stampOf(f, sf, f.refs || '') !== f.stamp) };
 }
 
 /** The words for a feature the add-on is not building. */
@@ -348,3 +415,5 @@ export function decorate(part, regen) {
 }
 
 export const usesAddonFeature = (part) => part.features.some((f) => f.type === TYPE);
+/** 0.13 MW.13: a feature that keeps face, edge or vertex references (a list in its inputs): file version 8, the released reader (7) would drop them. */
+export const usesAddonRefs = (part) => part.features.some((f) => f.type === TYPE && f.inputs && Object.values(f.inputs).some((v) => Array.isArray(v)));

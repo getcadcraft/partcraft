@@ -8,10 +8,24 @@
  *   pcProblems(part, regen, { labelOf }) → [problem]    one per kind of finding per feature; about = the feature; where.at = the first mark
  *                                                        in PartCraft's own axes (the generator's x, y, z become x, z, −y: Y up)
  */
+import { evaluateExpects } from './expect.js';   // 0.13 MW.52
+
 export const SRC_ID = 'partcraft.mfg';
 
 export function pcProblems(part, regen, { labelOf = null } = {}) {
   const out = [];
+  // 0.13 MW.52: an expectation of the part that the last rebuild did not meet (not measured is not a problem)
+  if (part.expects && part.expects.length && regen && regen.stats) {
+    for (const r of evaluateExpects(part, regen)) {
+      if (r.ok !== false) continue;
+      out.push({
+        id: SRC_ID + ':expect:' + r.expect.id, code: 'expect.failed', severity: 'warning',
+        msg: { key: 'expect.problem', vars: { text: r.text } },
+        about: [{ kind: 'expectation', id: r.expect.id, label: r.what }],
+        source: { kind: 'check', name: SRC_ID },
+      });
+    }
+  }
   for (const f of part.features) {
     if (f.type !== 'generated' || !Array.isArray(f.problems) || f.suppressed) continue;
     const res = regen && regen.results ? regen.results.get(f.id) : null;

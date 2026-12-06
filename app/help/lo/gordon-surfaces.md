@@ -2,7 +2,7 @@
 title: ໜ້າຜິວຜ່ານເຄືອຂ່າຍເສັ້ນໂຄ້ງ (ໜ້າຜິວກໍດອນ)
 summary: ສ້າງໜ້າຜິວລຽບໜຶ່ງອັນຜ່ານຕາໜ່າງຂອງເສັ້ນໂຄ້ງໂປຣໄຟລ໌ ແລະ ໄກດ໌ທີ່ແຕ້ມໃນ sketch ຫຼື ເອົາມາຈາກຂອບຂອງແບບຈຳລອງ, ປິດໃຫ້ເປັນຂອງແຂງເມື່ອໂປຣໄຟລ໌ປິດ, ແລະ ສິ່ງທີ່ແນ່ນອນ, ສິ່ງທີ່ຖືກປະກອບ ແລະ ຂໍ້ຄວາມເມື່ອເຄືອຂ່າຍບໍ່ເໝາະ.
 keywords: tangent, g1, tangency, ຄວາມສຳຜັດ, tangent continuity, ຍົນສົມມາດ, gordon surface, curve network, boundary surface, net surface, network surface, ໂປຣໄຟລ໌, ໄກດ໌, guide curves, loft with guides, guide rails, skin, transfinite, coons, b-spline surface, freeform surface
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

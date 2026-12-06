@@ -2,7 +2,7 @@
 title: Warmte, thermische spanning en knik
 summary: Bepaal de temperaturen in een onderdeel uit vaste temperaturen, warmtestroom, warmtevermogen, convectie en straling (stationair of in de tijd), belast een spanningsstudie met een temperatuurstijging, en bepaal de belasting waarbij een slank onderdeel knikt, met wat elke methode wel en niet kan aantonen.
 keywords: thermisch, warmteoverdracht, warmte, temperatuur, geleiding, convectie, warmteovergangscoëfficiënt, straling, emissiviteit, warmtestroom, warmtevermogen, warmteproductie, koellichaam, transiënt, tijd, afkoelen, opwarmen, Crank-Nicolson, impliciete Euler, warmtebalans, thermische spanning, thermische spanning in de tijd, transiënte thermische spanning, afschrikken, thermische schok, spanningsgeschiedenis, ergste tijdstip, thermische uitzetting, uitzettingscoëfficiënt, knik, Euler-knik, belastingfactor, kritieke belasting, kolom, slank, eigenwaarde
-from: 1a1b7545
+from: 52740004
 ---
 
 Deze studies staan in de werkomgeving Simulation, naast statische spanning en eigenfrequenties (zie [Spanning en doorbuiging controleren](topic:simulation)). Kies ze in het vak **Type** van het paneel. Ze gebruiken hetzelfde mesh van kleine kubusjes en dezelfde materiaallijst; elk bibliotheekmateriaal heeft een thermische geleidbaarheid, een soortelijke warmte en een uitzettingscoëfficiënt (gebruikelijke handboekwaarden, getoond onder **Eigenschappen**).

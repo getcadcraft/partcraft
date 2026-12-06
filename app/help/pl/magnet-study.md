@@ -2,7 +2,7 @@
 title: Badanie magnesu na podstawie szkicu
 summary: Zamień zamknięte profile szkiców w płaski model magnetyczny (żelazo, magnesy, cewki), zobacz pole i odczytaj siłę oraz moment działające na bryłę.
 keywords: magnes, magnetyczny, magnetostatyczny, pole, gęstość strumienia, siła, moment, cewka, jarzmo, żelazo, krzywa B–H, magnes trwały, siłownik, silnik, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Użyj {{ui:Więcej}} na pasku narzędzi {{ui:Elementy}} › {{ui:Badanie magnesu na podstawie szkiców…}} w części, która ma szkice. Każdy zamknięty kształt w zaznaczonych szkicach to jeden obszar płaskiego modelu; badanie wyznacza pole magnetyczne B, siłę i moment na wybranej bryle.

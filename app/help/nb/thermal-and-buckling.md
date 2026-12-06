@@ -2,7 +2,7 @@
 title: Varme, termisk spenning og knekking
 summary: Finn temperaturene i en del fra faste temperaturer, varmefluks, varmeeffekt, konveksjon og stråling (stasjonært eller over tid), last en spenningsanalyse med en temperaturøkning, og finn lasten der en slank del knekker, med det hver metode kan og ikke kan fortelle deg.
 keywords: termisk, varmeoverføring, varme, temperatur, ledning, konveksjon, filmkoeffisient, stråling, emissivitet, varmefluks, varmeeffekt, varmeproduksjon, varmeavleder, transient, tid, avkjøling, oppvarming, Crank-Nicolson, implisitt Euler, varmebalanse, termisk spenning, termisk spenning over tid, transient termisk spenning, bråkjøling, termisk sjokk, spenningshistorikk, verste tid, termisk utvidelse, utvidelseskoeffisient, knekking, Euler-knekking, lastfaktor, kritisk last, søyle, slank, egenverdi
-from: 1a1b7545
+from: 52740004
 ---
 
 Disse analysene ligger i Simulering-arbeidsområdet, ved siden av statisk spenning og egenfrekvenser (se [Sjekk spenning og utbøyning](topic:simulation)). Velg dem i panelets **Type**-boks. De bruker samme nett av små kuber og samme materialliste; hvert bibliotekmateriale har en varmeledningsevne, en spesifikk varmekapasitet og en utvidelseskoeffisient (typiske håndbokverdier, vist under **Egenskaper**).

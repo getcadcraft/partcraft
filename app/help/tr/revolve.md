@@ -2,7 +2,7 @@
 title: Tornalanmış bir parçayı döndürün
 summary: Bir merkez çizgisinin yanında profilin yarısını çizin, onu yuvarlak bir parçaya döndürün, ekseni ve açıyı seçin ve oluklar için bir döndürme kesmesi kullanın.
 keywords: döndürme, döndürülmüş çıkıntı, döndürme kesmesi, tornalanmış parça, torna, mil, eksen, merkez çizgisi, oluk, açı, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Döndürme}} bir profili bir eksen etrafında döndürür, tıpkı bir torna tezgâhında yapılmış bir parça gibi: miller, kasnaklar, flanşlar, düğmeler. {{ui:Döndürme kesmesi}} (Özellikler grubunun {{ui:Daha fazla}} menüsünde) oluklar ve oyuklar için malzeme kaldırmak üzere bir profili döndürür.

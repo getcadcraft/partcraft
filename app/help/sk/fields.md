@@ -2,7 +2,7 @@
 title: Polia: tvary ako vzdialenosti
 summary: Čo je pole (tvar uložený ako vzdialenosť od jeho povrchu), ako ho vytvoriť z primitív, booleovských operácií, mriežok a minimálnych plôch v skripte, ako sa mení na teleso a prečo ten istý skript vždy dá rovnaké bajty.
 keywords: pole, znamienková vzdialenosť, sdf, voxel, gyroid, tpms, mriežka, boolean, odsadenie, škrupina, prelínanie, duálne kontúrovanie, deterministický, vodotesný, manifold, tehla
-from: faab7480
+from: 61d8abb2
 ---
 
 **Pole** opisuje tvar vzdialenosťou od ľubovoľného bodu k jeho povrchu: záporná vnútri, nula na povrchu, kladná vonku. Guľa s polomerom 5 je "vzdialenosť od stredu mínus 5". Kombinovanie tvarov je aritmetika na vzdialenostiach: zjednotenie je menšia z dvoch, prienik väčšia, odčítanie jedného tvaru od druhého je väčšia z prvej a záporne druhej. Zväčšenie tvaru o 1 mm odčíta 1 od vzdialenosti; dutá stena je vzdialenosť preložená dovnútra.

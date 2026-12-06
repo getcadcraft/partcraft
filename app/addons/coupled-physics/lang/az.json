@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Keyfiyyət əmsalı",
   "physics.mems.a.um": "Boşluq (µm)",
   "physics.mems.a.q": "Keyfiyyət əmsalı",
-  "physics.stray.p.layout": "Səhnənin kəsiyi: mənbə mavi, detektor qırmızı"
+  "physics.stray.p.layout": "Səhnənin kəsiyi: mənbə mavi, detektor qırmızı",
+  "physics.error.notpd": "müsbət təyinli deyil",
+  "physics.error.forward": "semi2d: düz istiqamətli meyl modelləşdirilmir",
+  "physics.drive.u.pole_pairs": "qütb cütləri",
+  "physics.drive.u.pct_first": "birincinin %-i",
+  "physics.stray.u.source_port": "° mənbə portu",
+  "physics.stray.u.detector_port": "° detektor portu"
 }

@@ -2,7 +2,7 @@
 title: 匯出資料：資料表、場與網格
 summary: 將生成實體的資料表儲存為 JSON 或 PDF，將其場儲存為 VTK 影像（.vti）或 OpenVDB 水平集（.vdb），並將其表面儲存為 VTK 網格（.vtu）供 ParaView 與其他分析工具使用，以及將網格儲存為附帶生成器資料的 3MF。相同的零件永遠寫出相同的檔案。
 keywords: 匯出, 資料表, json, pdf, vti, vtu, vtk, paraview, 3mf, 場, 帶符號距離, fea, cfd, 中繼資料, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 在 {{ui:工程}} 工作區中，或在生成實體的屬性中，開啟**匯出資料**：

@@ -2,7 +2,7 @@
 title: Struganje na tokarilici
 summary: Čeonjenje, grubo, završno, utor, odrezivanje, navoj i bušenje obrtnog dijela, prema obrisu koji dio čini kad se okreće. Alati za tokarilicu, posmaci po okretaju, postprocesori za tokarilicu i šta nije dokazano.
 keywords: struganje, tokarilica, tokariti, čeonjenje, grubo, završno, utor, rezanje utora, odrezivanje, navoj, rezanje navoja, g32, g33, g96, konstantna brzina površine, css, poluprečnik vrha, ploča, šipka, stega, prečnik, posmak po okretaju, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Izrada ima sedam operacija za tokarilicu. Rade na bilo kojem dijelu: reže se **obris koji dio čini kad se okreće** oko središta sirovca, pa se dio koji nije okrugao struže do okruglog oblika koji ga drži.

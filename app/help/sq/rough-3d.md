@@ -2,7 +2,7 @@
 title: Trashja 3D dhe makinimi i mbetjes
 summary: Pastro materialin rreth gjithë modelit nivel për nivel me një freza të sheshtë, me hundë të rrumbullakët ose me top, duke lënë material për përfundim, pastaj lër një vegël më të vogël të presë vetëm aty ku e para la material. Çfarë garantojnë shtigjet dhe çfarë nuk garantojnë.
 keywords: trashje 3D, trashje, trash, makinim mbetjeje, trashje mbetjeje, material i mbetur, material për t'u lënë, hap në thellësi, nivele, nivel z, vijë uji, rampë, zhytje, gërvishtje, vegël më e vogël
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dy operacione në Prodhimi, nën {{ui:Më shumë}} në shiritin e tyre, pastrojnë materialin nga **gjithë modeli** në 3D, me veglën të mbajtur vertikalisht (ose përgjatë [drejtimit të veglës](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) të operacionit). Nuk kërkojnë përzgjedhje.

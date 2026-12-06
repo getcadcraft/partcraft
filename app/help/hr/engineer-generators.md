@@ -2,7 +2,7 @@
 title: Dijelovi iz fizike: generatori
 summary: Radni prostor Engineer i značajka Generirano tijelo: odaberite generator, postavite njegove ulaze (protok, tlak, temperature, materijal, pisač) i dobijte dio dimenzioniran prema udžbeničkim formulama, s tehničkim listom, provjerama za proizvodnju i datotekama za alate za analizu. Isti ulazi uvijek daju isti dio.
 keywords: engineer, generator, generirano tijelo, fizika, pravila, izmjenjivač topline, razdjelnik, mlaznica, rešetka, giroid, tehnički list, ulazi, deterministički, isti ulazi isti dio, provjere proizvodnje, 3D ispis, sloj praha
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** je skripta koja dimenzionira dio prema vašim zahtjevima i gradi ga. Generator izmjenjivača topline uzima toplinu koju treba prenijeti, dva protoka i njihove temperature, tlak i materijal; izračunava koliko jezgra mora biti velika i koliko debela joj je stijenka, gradi je i kaže vam brojeve koje je koristio i odakle je svaki došao. Promijenite ulaz i dio slijedi.

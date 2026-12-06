@@ -2,7 +2,7 @@
 title: Folyadék áramlásának szimulálása (áramlási vizsgálat)
 summary: Áramlás az alkatrészen belüli csatornákban vagy egy dobozban körülötte: bemenetek, kimenetek, levegő, víz vagy saját folyadék, majd sebesség és nyomás egy mozgatható metszősíkon, áramvonalak, felületi nyomás, nyomásesés, tömegmérleg, ellenállás és emelőerő, valamint az, hogy a lamináris módszer mit tud és mit nem tud megmondani.
 keywords: áramlás, CFD, folyadék, számítási folyadékdinamika, áramlásszimuláció, levegő, víz, viszkozitás, sűrűség, Reynolds-szám, lamináris, turbulens, nyomásesés, fejveszteség, bemenet, kimenet, fedél, sapka, sebesség, térfogatáram, liter per perc, statikus nyomás, áramvonalak, metszősík, szelvénysík, ellenállás, emelőerő, ellenállási tényező, emelőerő-tényező, homlokfelület, külső áramlás, belső áramlás, cső, csatorna, elosztócső, fúvóka, lattice Boltzmann, maradék, konvergencia
-from: 7dc75f29
+from: 572ae248
 ---
 
 Az **Áramlás (CFD)** vizsgálat azt számítja ki, hogyan mozog a folyadék az alkatrészen belüli csatornákban (**belső**), vagy körülötte (**külső**). Alapértelmezés szerint **lamináris**, **összenyomhatatlan**, **izotermikus** és **newtoni**: sima áramlás olyan folyadéknál, amelynek sűrűsége és viszkozitása állandó, hőátadás, turbulencia és gravitáció nélkül. Egy **kísérleti** turbulens modell is rendelkezésre áll, csak minőségi mintázatokhoz (lásd lent). A vizsgálat a hálómag (mesh kernel) által az alkatrészhez rendelt, elnevezett felületeken dolgozik (lásd [A háló-kernel](topic:solid-kernels)).

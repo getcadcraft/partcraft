@@ -2,7 +2,7 @@
 title: Briaunos ir kampinės atramos
 summary: Sustiprinkite detalę briauna, nubraižyta kaip viena linija: ji užpildo tarpą nuo linijos iki sienelių, nustatyto storio per eskizo plokštumą, jūsų pasirinktoje pusėje.
 keywords: briauna, kampinė atrama, tinklas, sustiprinimas, įtvara, laikiklis, kampinė paramos atrama, plona sienelė, sustiprinti
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

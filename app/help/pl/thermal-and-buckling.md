@@ -2,7 +2,7 @@
 title: Ciepło, naprężenia termiczne i wyboczenie
 summary: Wyznacz temperatury w części z ustalonych temperatur, strumienia ciepła, mocy cieplnej, konwekcji i promieniowania (w stanie ustalonym lub w czasie), obciąż analizę naprężeń wzrostem temperatury i wyznacz obciążenie, przy którym smukła część się wyboczy, wraz z tym, co każda metoda może, a czego nie może ustalić.
 keywords: termiczne, przewodzenie ciepła, ciepło, temperatura, przewodzenie, konwekcja, współczynnik wnikania, promieniowanie, emisyjność, strumień ciepła, moc cieplna, generacja ciepła, radiator, nieustalone, czas, chłodzenie, nagrzewanie, Crank-Nicolson, niejawna metoda Eulera, bilans cieplny, naprężenie termiczne, naprężenie termiczne w czasie, nieustalone naprężenie termiczne, hartowanie, szok termiczny, historia naprężeń, najgorszy czas, rozszerzalność cieplna, współczynnik rozszerzalności, wyboczenie, wyboczenie Eulera, współczynnik obciążenia, obciążenie krytyczne, słup, smukły, wartość własna
-from: 1a1b7545
+from: 52740004
 ---
 
 Te analizy działają w obszarze roboczym Simulation, obok naprężeń statycznych i częstotliwości drgań własnych (zob. [Sprawdź naprężenia i ugięcie](topic:simulation)). Wybierz je w polu **Typ** w panelu. Używają tej samej siatki małych sześcianów i tej samej listy materiałów; każdy materiał z biblioteki ma przewodność cieplną, ciepło właściwe i współczynnik rozszerzalności (typowe wartości z podręczników, pokazane w **Właściwościach**).

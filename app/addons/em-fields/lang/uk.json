@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Час фронту",
-  "fields.surge.r.half": "Час до половини значення"
+  "fields.surge.r.half": "Час до половини значення",
+  "fields.error.singular": "вироджена матриця",
+  "fields.error.unconnected": "вузол не зʼєднано з жодною відомою температурою"
 }

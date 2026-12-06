@@ -14,6 +14,7 @@
  *   holeCount(part) → holes drilled or cut: hole features (× a pattern of them) and circles in cut extrusions' sketches.
  *   readCost(raw) → a clean { process, qty, rates? } (untrusted file); rowsText(est) → lines for the assistant and the panel.
  */
+import { activeSkips, copyTotal } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import { materialById } from './materials.js';
 import { registerStudyReader } from './part.js';
 
@@ -51,7 +52,7 @@ export function holeCount(part) {
   const patterned = new Set();
   for (const f of part.features) {
     if (f.suppressed || (f.type !== 'lpattern' && f.type !== 'cpattern')) continue;
-    for (const id of f.seeds || []) if (holes.has(id)) { n += holes.get(id) * (Math.max(1, f.count) - 1); }
+    for (const id of f.seeds || []) if (holes.has(id)) { n += holes.get(id) * Math.max(0, copyTotal(f) - 1 - activeSkips(f).size); }
   }
   for (const v of holes.values()) n += v;
   return n;

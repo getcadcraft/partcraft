@@ -2,7 +2,7 @@
 title: Wareeji qayb wareegsan
 summary: Naqshadee nus profile ah oo ku taal khadka dhexe, ku wareeji qayb wareegsan, dooro dhidibka iyo xagasha, oo isticmaal jar wareeg si loo sameeyo kab.
 keywords: wareeg, revolved boss, jar wareeg, qayb wareegsan, lathe, shaft, dhidib, khadka dhexe, kab, xagal, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} wuxuu ku wareejiyaa profile dhidib ku wareegaya, sida qayb laga sameeyo lathe: shafts, pulleys, flanges, knobs. Revolved cut (menu-ga {{ui:More}} ee kooxda Features) wuxuu ku wareejiyaa profile si uu alaab uga saaro, kabaha iyo godadka.

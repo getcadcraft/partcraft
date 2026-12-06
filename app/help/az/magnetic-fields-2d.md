@@ -2,7 +2,7 @@
 title: 2-ölçülü maqnit sahələri (dərslik)
 summary: Analiz kitabxanası ilə elektromaqnitin və ya daimi maqnitin maqnit sahəsini hesablayın: nümunələri işə salın, maqnit induksiyasını, boşluq sahəsini, induktivliyi və çəkməni oxuyun, layihəni dəyişdirin və öz modelinizi bobinlər, maqnitlər və dəmirdən qurun.
 keywords: maqnit, maqnitostatika, maqnit sahəsi, maqnit induksiyası, tesla, elektromaqnit, solenoid, bobin, amper-dönə, dəmir nüvə, hava boşluğu, keçiricilik, induktivlik, maqnit qüvvəsi, reluktans, maqnit dövrə, vektor potensialı, elektromaqnetika, sonlu elementlər, fem, motor, aktuator, transformator, magnetostatic2d, daimi maqnit, neodim, ndfeb, ferrit, qalıq maqnitlənmə, iş nöqtəsi, geri qayıdış, sızma, saxlayıcı maqnit
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft-ın analiz kitabxanası bobinlərin və dəmirin maqnit sahəsini 2-ölçülü hesablaya bilir: uzun və boyu boyunca eyni olan bir şeyin en kəsiyi, məsələn elektromaqnit, transformator nüvəsi, şin və ya motorun en kəsiyi. Bu dərslik kitabxananın elektromaqnit nümunəsini işə salır, nəyi dediyini oxuyur, onu dəyişdirir, öz formanızı necə modelləşdirəcəyinizi göstərir və sonra daimi maqnit əlavə edir.

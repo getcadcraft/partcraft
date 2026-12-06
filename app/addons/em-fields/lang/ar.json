@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "زمن الجبهة",
-  "fields.surge.r.half": "الزمن حتى نصف القيمة"
+  "fields.surge.r.half": "الزمن حتى نصف القيمة",
+  "fields.error.singular": "مصفوفة مفردة",
+  "fields.error.unconnected": "العقدة غير متصلة بأي درجة حرارة معروفة"
 }

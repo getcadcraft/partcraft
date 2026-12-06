@@ -2,7 +2,7 @@
 title: Permukaan lewat jaringan kurva (permukaan Gordon)
 summary: Buat satu permukaan halus yang melewati kisi kurva profil dan pemandu yang digambar dalam sketsa atau diambil dari tepi model, tutup menjadi solid saat profil tertutup, serta apa yang eksak, apa yang dicocokkan, dan pesan saat jaringan tidak cocok.
 keywords: tangen, g1, kontinuitas tangen, bidang cermin, permukaan gordon, jaringan kurva, permukaan batas, permukaan jaringan, profil, pemandu, kurva pemandu, loft dengan pemandu, rel pemandu, kulit, transfinite, coons, permukaan b-spline, permukaan bentuk bebas
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

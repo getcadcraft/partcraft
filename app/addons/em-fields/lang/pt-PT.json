@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Tempo de frente",
-  "fields.surge.r.half": "Tempo até metade do valor"
+  "fields.surge.r.half": "Tempo até metade do valor",
+  "fields.error.singular": "matriz singular",
+  "fields.error.unconnected": "um nó não está ligado a nenhuma temperatura conhecida"
 }

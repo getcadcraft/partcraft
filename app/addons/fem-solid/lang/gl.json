@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "name": "Solid FEM",
   "tab": "Solid FEM",
   "cmd.mesh": "Solid FEM: crear a malla da peza",

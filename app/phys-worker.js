@@ -143,7 +143,7 @@ export function magnetSolve(job, ctx = { progress() {}, transfer() {} }) {
 export function contactDeck(job) {
   const { jobs, model, M, mats, bc, pairs } = prepareContact(job);
   const names = job.names || jobs.map((_, i) => 'PART' + (i + 1));
-  const text = CX.exportInp({ model, elemBody: M.elemBody, materials: mats, cons: bc.cons, f: bc.f, pairs: pairs.map((q, i) => ({ id: 'c' + (i + 1), ...q })), steps: (job.nonlinear && job.nonlinear.steps) || 10, title: job.title || 'PartCraft assembly study', names });
+  const text = CX.exportInp({ model, elemBody: M.elemBody, materials: mats, cons: bc.cons, f: bc.f, pairs: pairs.map((q, i) => ({ id: 'c' + (i + 1), ...q })), steps: (job.nonlinear && job.nonlinear.steps) || 10, title: job.title || 'PartCraft assembly study', names }); // i18n-ignore: title written into the CalculiX deck: solver-file text
   return { text, nodes: model.n, elements: model.tets10.length / 10 };
 }
 

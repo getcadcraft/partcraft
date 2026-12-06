@@ -2,7 +2,7 @@
 title: Pruhy zebry a zakrivenie
 summary: Skontrolujte, ako plynulo na seba nadväzujú plochy ľubovoľnej súčiastky, pomocou zebrovitých pruhov, ktoré sledujú pohľad, alebo farebnej mapy strednej krivosti z ponuky Pohľady.
 keywords: zebra, zebrovité pruhy, odrazové čiary, zakrivenie, mapa zakrivenia, stredné zakrivenie, kvalita plochy, spojitosť, dotyčnica, g1, g2, hladký, zlom, zvýrazňovacie čiary
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dva rýchle pohľady na to, ako hladké sú plochy súčiastky, na ľubovoľnej súčiastke v pracovnom priestore Design (pracovný priestor Form má vlastný nástroj pre tvar, ktorý upravujete: pozri [Voľné tvary pomocou Form](topic:form-surfaces)).

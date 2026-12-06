@@ -2,7 +2,7 @@
 title: Revisar esta estructura
 summary: Tome los miembros de acero de una estructura soldada (una base, un soporte, un bastidor de tubos y perfiles), coloque el equipo sobre sus patas y los apoyos sobre el piso, y vea cuánto se usa de cada miembro y de cada soldadura según AISC 360-16 o EN 1993. Es una ayuda hasta que un ingeniero la revise.
 keywords: bastidor, estructura soldada, base, base de bomba, miembro estructural, soldadura, soldaduras, revisar, AISC 360, EN 1993, utilización, uso, apoyo, equipo, carga, perfil hueco, HSS, RHS, CHS, ingeniero
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Revisar esta estructura}} toma los miembros rectos de acero de una estructura soldada, arma un bastidor con ellos, lo resuelve bajo el peso del acero y del equipo que coloque sobre él, y prueba cada miembro y cada soldadura donde se unen los miembros. Una corrida, una tabla.

@@ -53,7 +53,7 @@ export function mountEdit(ctx) {
 
   function sketchEdit(cmd) {
     const f = editingFeature();
-    const ents = () => [...editor.sel].filter((id) => id !== S.ORIGIN && f.sketch.entities.some((e) => e.id === id));
+    const ents = () => [...editor.sel].filter((id) => id !== S.ORIGIN && (f.sketch.entities.some((e) => e.id === id) || f.sketch.texts?.some((x) => x.id === id)));   // 0.13 MW.7: texts too
     if (cmd === 'copy' || cmd === 'cut') {
       const c = C.copySketch(f.sketch, ents());
       setClip(c);

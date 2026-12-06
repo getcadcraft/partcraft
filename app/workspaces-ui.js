@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { createMeasure } from './measure-ui.js';
+import { createNotes } from './notes-ui.js';
 import { THREE } from './view3d.js';
 import { el, swapChildren } from './ui-util.js';
 import { t } from './i18n.js';
@@ -16,6 +17,7 @@ import { createStackup } from './stackup-ui.js';
 import { createMotion } from './motion-ui.js';
 import * as A from './assembly.js';
 import { createContact } from './asm-contact-ui.js';
+import { createSlow } from './asm-slow-ui.js';   // 0.13 MW.119: What makes it slow?
 import { faceRef } from './brep.js';
 import { createAsmTools } from './asm-ui.js';
 import * as V from './vec.js';
@@ -27,7 +29,7 @@ import { AUTO_THREADS } from './pool.js';
 import { dockEditor, undockEditor } from './ws-script.js';
 
 export function mountWorkspaceUi(ctx) {
-  const { ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root } = ctx;
+  const { ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root, highlightAsm, rebuildAsm } = ctx;
 
   // ---------------------------------------------------------------- workspaces (workspaces.js, ws-*.js)
   // Design is everything above; another workspace gets the toolbar group(s) it registered, the right panel, picks,
@@ -46,6 +48,13 @@ export function mountWorkspaceUi(ctx) {
       }
       return ST.regen?.mesh ? [{ id: null, name: ST.part.name, pid: null, partName: ST.part.name, part: ST.part, build: ST.regen, matrix: IDENT4, density: ST.part.material?.density ?? null, materialName: ST.part.material?.name ?? null }] : [];
     },
+  });
+  ST.notes = createNotes({   // 0.13 MW.65: numbered notes pinned to the part
+    view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools,
+    part: () => ST.part, regen: () => ST.regen, named: () => !!(ST.regen?.exact || ST.regen?.named), inModel: () => ST.mode === 'model',
+    author: () => settings.noteAuthor || '',
+    download: (name, text, type) => ctx.download(text, name, type),
+    change: (label, fn) => { hist.push(ST.part, label); fn(); ST.dirty = true; },
   });
   ST.section = createSection({
     view: ST.view, el, stage: ui.gl.parentElement, status, changed: updateTools,
@@ -102,6 +111,16 @@ export function mountWorkspaceUi(ctx) {
     computeWorker: (modules, opts) => host.computeWorker(modules, opts), refreshProblems: () => ST.problemsSync?.(),
     openText: async (types) => { const [hf] = await fileHost.openFile({ types }); return hf ? { name: hf.name, text: await hf.text() } : null; },   // a CalculiX .frd
   });
+  // What makes it slow? (0.13 MW.119, asm-slow-ui.js): a card over the stage that only reads the times and counts the assembly already holds
+  ST.asmSlow = createSlow({
+    el, btn, stage: ui.gl.parentElement, status,
+    asm: () => (ST.mode === 'assembly' ? ST.asm : null), builds: () => ST.asmBuilds, placeMs: () => ST.asmPlaceMs ?? null,
+    lightweight: () => ST.view.lodMode === 'light', problems: () => ST.asmPlace?.problems || [],
+    clearBuilds: () => ST.asmBuilds.clear(), rebuild: () => rebuildAsm(),
+    select: (id) => { ST.asmSel = { kind: 'inst', id }; ST.jointPick = null; renderAll(); highlightAsm(); },   // what a click on the tree's row does
+    download, fileBase: () => ST.asm?.name || fileBase(),
+    copyText: async (text) => { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } },
+  });
   ST.asmTools = createAsmTools({
     el, view: ST.view, THREE, A, V, X, exact, toPdf: (sh) => drawingPdf(sh), tokens,
     openDrawing: () => ctx.openAsmDrawing(), exportDrawingSheet: async () => { await ctx.openAsmDrawing(); if (ST.asmDraw?.active) await ctx.exportDrawing(); },   // ORS4.14: the assembly drawing
@@ -110,6 +129,7 @@ export function mountWorkspaceUi(ctx) {
     commitAsm, showInstances: () => { if (ST.asm && ST.asmPlace) showInstances(); }, renderAll,
     snapDrop: (id, place) => !!ST.fasten?.snapDrop(id, place),   // ORS4.16
     field, numInput, selectInput, btn, check,
+    select: (kind, id) => ST.asmLinks.select(kind, id),   // 0.13 MW.9
   });
   const host = {
     get part() { return ST.part; }, get regen() { return ST.regen; }, get useExact() { return ST.useExact; }, get mode() { return ST.mode; },

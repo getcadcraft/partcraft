@@ -2,7 +2,7 @@
 title: Champs magnétiques en 2D (tutoriel)
 summary: Calculez le champ magnétique d'un électroaimant ou d'un aimant permanent avec la bibliothèque d'analyse : lancez les exemples, lisez la densité de flux, le champ dans l'entrefer, l'inductance et l'attraction, modifiez le modèle et construisez votre propre modèle de bobines, d'aimants et de fer.
 keywords: magnétique, magnétostatique, champ magnétique, densité de flux, tesla, électroaimant, solénoïde, bobine, ampères-tours, noyau de fer, entrefer, perméabilité, inductance, force magnétique, réluctance, circuit magnétique, potentiel vecteur, électromagnétisme, éléments finis, fem, moteur, actionneur, transformateur, magnetostatic2d, aimant permanent, néodyme, ndfeb, ferrite, rémanence, point de fonctionnement, recul, fuite, aimant de maintien
-from: 215f6601
+from: f71cbb28
 ---
 
 La bibliothèque d'analyse de PartCraft peut calculer le champ magnétique des bobines et du fer en 2D : une coupe transversale d'un objet long et de section constante, comme un électroaimant, un noyau de transformateur, un jeu de barres ou la section d'un moteur. Ce tutoriel exécute l'exemple d'électroaimant de la bibliothèque, lit ce qu'il affiche, le modifie, montre comment modéliser votre propre forme, puis ajoute un aimant permanent.

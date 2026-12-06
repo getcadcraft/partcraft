@@ -2,7 +2,7 @@
 title: Pola: kształty jako odległości
 summary: Czym jest pole (kształt zapisany jako odległość od jego powierzchni), jak zbudować je z prymitywów, operacji logicznych, krat i powierzchni minimalnych w skrypcie, jak zamienia się w bryłę i dlaczego ten sam skrypt zawsze daje te same bajty.
 keywords: pole, odległość ze znakiem, sdf, woksel, giroida, tpms, krata, operacje logiczne, przesunięcie, powłoka, wtopienie, dual contouring, deterministyczny, szczelny, rozmaity, cegiełka
-from: faab7480
+from: 61d8abb2
 ---
 
 **Pole** opisuje kształt przez odległość dowolnego punktu od jego powierzchni: ujemną wewnątrz, zerową na powierzchni, dodatnią na zewnątrz. Kula o promieniu 5 to „odległość od środka minus 5”. Łączenie kształtów to arytmetyka na odległościach: suma to mniejsza z dwóch, część wspólna to większa, a odjęcie jednego kształtu od drugiego to większa z pierwszej i minus druga. Powiększenie kształtu o 1 mm odejmuje 1 od odległości; pusta ścianka to odległość odbita od zera.

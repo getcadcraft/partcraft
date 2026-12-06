@@ -2,7 +2,7 @@
 title: Ang analysis library
 summary: Ang library ng mga nababasang analysis script sa Script workspace: ano ang nasa bawat grupo, pagbukas ng function nang read-only, ang header nito na may method, references at check, paggawa ng sarili mong kopya, at kung paano pumapalit ang kopya sa library function.
 keywords: library, craftlib, analysis, electromagnet, static, modal, thermal, topology optimization, top88, SIMP, electromagnetics, electrostatics, magnetostatics, fluid, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, mga reference, check, verification, kopya, shadow
-from: bf993859
+from: 8de5939f
 ---
 
 Ang analysis library ay isang set ng mga script, bawat isa ay function na mababasa mula sa itaas hanggang sa ibaba: kung paano binubuo ang stiffness matrix, saan inilalagay ang boundary condition, aling solver ang tumatakbo, kung paano kinukwenta ang mga resulta. Walang nakatago sa loob ng black box; tanging ang mabibilis na inner loop (element matrix, sparse solver, meshing) ang built-in.

@@ -2,7 +2,7 @@
 title: Obrót części toczonej
 summary: Naszkicuj połowę profilu obok linii osiowej, obróć go w część okrągłą, wybierz oś i kąt, a do rowków użyj obrotowego wycięcia.
 keywords: obrót, obrotowy wypust, obrotowe wycięcie, część toczona, tokarka, wał, oś, linia osiowa, rowek, kąt, obrót wycięcia
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Obróć}} obraca profil wokół osi, jak część zrobioną na tokarce: wały, koła pasowe, kołnierze, gałki. {{ui:Obrotowe wycięcie}} (w menu {{ui:Więcej}} grupy Elementy) obraca profil, aby usunąć materiał, np. na rowki i wgłębienia.

@@ -2,7 +2,7 @@
 title: Ansichten, Aussehen, Schnitte und die Lupe
 summary: Eine Anleitung führt eine geordnete Liste von Ansichten. Jede speichert die Kamera, den Zustand der Explosion und für jedes Bauteil, ob es sichtbar, abgeblendet ist, seine Deckkraft und Farbe, dazu einen Stil, einen Schnitt oder Boxausschnitt und eine Lupe.
 keywords: illustrate, Ansicht, Kamera, ausblenden, abblenden, isolieren, Deckkraft, Farbe, Schnitt, Boxausschnitt, Lupe, Röntgen, Stil der Linienzeichnung
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Die Szene und ihre Ansichten

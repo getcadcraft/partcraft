@@ -2,7 +2,7 @@
 title: Bahagian daripada fizik: penjana
 summary: Ruang kerja Engineer dan ciri Jasad dijana: pilih penjana, tetapkan inputnya (aliran, tekanan, suhu, bahan, pencetak), dan dapatkan bahagian yang bersaiz daripada formula buku teks, dengan lembaran datanya, pemeriksaan pembuatannya dan fail untuk alat analisis. Input yang sama sentiasa menghasilkan bahagian yang sama.
 keywords: engineer, penjana, jasad dijana, fizik, peraturan, penukar haba, manifold, nozel, kekisi, gyroid, lembaran data, input, deterministik, input sama bahagian sama, pemeriksaan pembuatan, percetakan 3D, katil serbuk
-from: 5a387dc0
+from: e14794fa
 ---
 
 Penjana ialah skrip yang menentukan saiz bahagian daripada keperluan anda dan membinanya. Penjana penukar haba mengambil haba yang hendak dipindahkan, dua aliran dan suhunya, tekanan dan bahan; ia mengira saiz teras dan ketebalan dindingnya, membinanya, dan memberitahu anda nombor yang digunakan dan dari mana setiap satu diperoleh. Tukar satu input dan bahagian itu akan mengikut.

@@ -2,7 +2,7 @@
 title: Wareeg, bevel iyo god-god oo leh Fillet, Chamfer iyo Shell
 summary: Dooro geesaha oo ku dar fillet-yo radius joogto ah ama radius-ka kala duwan, iyo chamfer-yo masaafo siman, laba masaafo ama masaafo-xagal ah; qaybta ku god sameey Shell adigoo dooranaya wejiyada la furayo, beddel geesaha ama wejiyada uu feature-ku isticmaalo, oo hagaaji waxyaabaha caadiga ah ee fashilma.
 keywords: fillet, wareeg, blend, chamfer, bevel, shell, god, darbi, wejiyada, geesaha, dooro geesaha, shift click, wejig furan, kernel saxda ah, mesh kernel, lama dhisin
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

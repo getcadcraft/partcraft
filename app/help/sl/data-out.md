@@ -2,7 +2,7 @@
 title: Izvoz podatkov: podatkovni list, polja in mreže
 summary: Shranite podatkovni list ustvarjenega telesa kot JSON ali PDF, njegovo polje kot sliko VTK (.vti) ali nivojsko množico OpenVDB (.vdb) in njegovo površino kot mrežo VTK (.vtu) za ParaView in druga orodja za analizo ter mrežo kot 3MF s podatki generatorja. Isti del vedno zapiše iste datoteke.
 keywords: izvoz, podatkovni list, json, pdf, vti, vtu, vtk, paraview, 3mf, polje, predznačena razdalja, fea, cfd, metapodatki, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 V delovnem okolju {{ui:Inženirstvo}} ali v lastnostih ustvarjenega telesa odprite **Izvoz podatkov**:

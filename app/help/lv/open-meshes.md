@@ -2,7 +2,7 @@
 title: Atvērt STL, OBJ vai 3MF kā cietu korpusu
 summary: Pārvērtiet tīklu no skenera, 3D drukas vietnes vai citas programmas par cietu korpusu, ko var griezt, pievienot un skicēt; ko PartCraft labo un ko nevar.
 keywords: stl, obj, 3mf, tīkls, tīkls par cietu korpusu, pārvērst tīklu, skenēšana, ūdensnecaurlaidīgs, labošana, caurumi, spraugas, vienības, augšup asis, importēts korpuss, plakanas virsmas
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft atver STL, OBJ un 3MF tīklus kā **cietus korpusus**. Korpuss darbojas kā jebkurš cits ciets ķermenis: griezt, pievienot, urbt, veidot masīvu, izmantot montāžā vai apstrādei un skicēt uz tā plakanām virsmām. Tam nav savas vēstures: tīkls ir tikai trijstūri, tāpēc tā izmērus nevar mainīt, tikai pievienot tam vai no tā griezt.

@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * pattern-skip.js — skip single copies of a linear or circular pattern, 0.13 MW.5 (DOM-free).
+ *
+ *   lpattern / cpattern gain `skip: [n, ...]` (written only when used): the copy numbers left out. Copy 1 is the first copy after
+ *   the original (the original, at the seed's own place, is never counted and cannot be skipped); the last copy is count - 1. The
+ *   copy keeps its number and its place when others are skipped (a skipped copy leaves a gap), and a copy's faces are still named
+ *   `...@<pattern id>#<n>`, which is how a click in the view finds the number.
+ *
+ *   When the count shrinks the list is kept in the file but only numbers 1 .. count - 1 act, so growing the count back brings the
+ *   same copies back skipped (`activeSkips`). Spacing, angle and direction edits do not touch the list: copy n stays copy n.
+ *   A file with a skip list says version 3 (fileVersion) so an older PartCraft refuses it instead of building every copy.
+ */
+import { t } from './i18n.js';
+
+export const SKIP_MAX = 1000;
+/** 0.13 ORS4.28: a linear pattern may have a second direction (count2 > 1, dir2, spacing2): copy k = i + j * count sits i steps along dir and j along dir2. */
+export const second = (f) => f.type === 'lpattern' && Number.isInteger(f.count2) && f.count2 > 1;
+/** How many places the pattern has, the original included: count, or count x count2. */
+export const copyTotal = (f) => (Number.isFinite(f.count) ? f.count : 1) * (second(f) ? f.count2 : 1);
+/** The offset of copy k of a linear pattern: i = k % count steps along dir (already reversed), j = floor(k / count) along d2. */
+export function patStep(f, dir, d2, k) {
+  const i = k % f.count, j = Math.floor(k / f.count), a = [dir[0] * f.spacing * i, dir[1] * f.spacing * i, dir[2] * f.spacing * i];
+  return d2 ? [a[0] + d2[0] * f.spacing2 * j, a[1] + d2[1] * f.spacing2 * j, a[2] + d2[2] * f.spacing2 * j] : a;
+}
+export const usesPattern2 = (part) => part.features.some((f) => second(f));   // file version 8: an older PartCraft would build one row
+export const hasSkip = (f) => Array.isArray(f.skip) && f.skip.length > 0;
+export const usesPatternSkip = (part) => part.features.some((f) => (f.type === 'lpattern' || f.type === 'cpattern') && hasSkip(f));
+
+/** The skip list as the file keeps it: whole numbers 1 .. 1000, no repeats, in order. */
+export const cleanSkip = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= SKIP_MAX))].sort((a, b) => a - b);
+
+/** The numbers that act for the count the pattern has now (a Set), and so what the kernels leave out. */
+export const activeSkips = (f) => new Set(hasSkip(f) ? cleanSkip(f.skip).filter((n) => n < copyTotal(f)) : []);
+
+/** The copies the pattern really makes: how many of 1 .. count - 1 are not skipped. */
+export const copiesMade = (f) => Math.max(0, copyTotal(f) - 1 - activeSkips(f).size);
+
+/** "2, 4-6, 9" → [2, 4, 5, 6, 9]; a word that is not a number or a range → { error }. */
+export function parseSkip(text) {
+  const out = [];
+  for (const raw of String(text ?? '').split(/[,;\s]+/)) {
+    if (!raw) continue;
+    const m = /^(\d+)(?:\s*[-–:]\s*(\d+))?$/.exec(raw);
+    if (!m) return { error: t('skip.err.bad', { text: raw }) };
+    const a = +m[1], b = m[2] === undefined ? a : +m[2];
+    if (a < 1 || b < a || b > SKIP_MAX) return { error: t('skip.err.range', { text: raw }) };
+    for (let n = a; n <= b; n++) out.push(n);
+  }
+  return { list: cleanSkip(out) };
+}
+
+/** [2, 4, 5, 6, 9] → "2, 4-6, 9" */
+export function formatSkip(list) {
+  const l = cleanSkip(list), parts = [];
+  for (let i = 0; i < l.length; i++) {
+    let j = i;
+    while (j + 1 < l.length && l[j + 1] === l[j] + 1) j++;
+    parts.push(j > i + 1 ? `${l[i]}-${l[j]}` : j === i + 1 ? `${l[i]}, ${l[j]}` : String(l[i]));
+    i = j;
+  }
+  return parts.join(', ');
+}
+
+/** Put copy n on or off the list of feature f (a draft or the feature itself); the list is deleted when empty. */
+export function setSkipped(f, n, on) {
+  const s = new Set(cleanSkip(f.skip));
+  if (on) s.add(n); else s.delete(n);
+  if (s.size) f.skip = cleanSkip([...s]); else delete f.skip;
+}
+
+/** The copy number a face name belongs to for pattern id (`<face>@<id>#<n>...`), else 0. A nested name takes the OUTERMOST pattern's. */
+export function copyOfName(name, id) {
+  if (!name || !id) return 0;
+  const m = new RegExp('@' + String(id).replace(/[^\w]/g, '\\$&') + '#(\\d+)(?![\\w])').exec(String(name));
+  return m ? +m[1] : 0;
+}

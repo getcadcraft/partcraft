@@ -2,7 +2,7 @@
 title: Hati za maelekezo
 summary: Geuza miwonekano kuwa maelekezo hatua kwa hatua: ukurasa wa jalada, ukurasa mmoja kwa kila hatua pamoja na picha yake, sehemu inazoonyesha, maelezo, onyo na zana, na jedwali la sehemu; yanahifadhiwa kama PDF au ukurasa mmoja wa HTML unaochapishwa vizuri. Violezo ni faili.
 keywords: illustrate, maelekezo, maelekezo ya kukusanya, mwongozo wa huduma, hatua, onyo, zana, kiolezo, nembo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Fungua sehemu ya {{ui:Maelekezo}} kisha bofya {{ui:Anza maelekezo kutoka kwenye miwonekano}}: kila mwonekano unakuwa hatua, kwa mpangilio wa miwonekano.

@@ -49,7 +49,8 @@ export function copySketch(sk, ids) {
     if (e.type !== 'point') for (const p of S.pointsOf(e)) take.add(p);
   }
   const entities = sk.entities.filter((e) => take.has(e.id)).map(clone);
-  if (!entities.length) return null;
+  const texts = (sk.texts || []).filter((x) => ids.includes(x.id)).map(clone);   // 0.13 MW.7
+  if (!entities.length && !texts.length) return null;
   const constraints = [], dropped = [];
   for (const c of sk.constraints) {
     const inside = c.refs.filter((r) => take.has(r)).length;
@@ -61,13 +62,13 @@ export function copySketch(sk, ids) {
     const c = constraints[i];
     if (c.type === 'offsetlink' && !constraints.some((m) => m.id === c.of)) { constraints.splice(i, 1); dropped.push(c.id); }
   }
-  const sketch = { seq: 1, entities, constraints };
+  const sketch = { seq: 1, entities, constraints, ...(texts.length ? { texts } : {}) };
   const b = S.bounds(sketch);
   return {
     format: FORMAT, version: VERSION, kind: 'sketch', sketch,
     anchor: b ? [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] : [0, 0],
     dropped: dropped.length,
-    curves: entities.filter((e) => e.type !== 'point').length,
+    curves: entities.filter((e) => e.type !== 'point').length + texts.length,
     points: S.loosePoints(sketch).length,
   };
 }
@@ -99,6 +100,12 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
     sk.entities.push(n);
     ids.push(n.id);
     ents.set(n.id, n);
+  }
+  for (const x of src.texts || []) {   // 0.13 MW.7: a pasted text keeps its outlines, moved with the rest
+    const n = clone(x);
+    n.id = S.newId(sk, 'text'); n.x += dx; n.y += dy;
+    (sk.texts ||= []).push(n);
+    ids.push(n.id);
   }
   const cons = [];
   const kmap = new Map();
@@ -193,11 +200,11 @@ export function readClip(raw) {
   if (j.version !== VERSION) throw new Error(t('xch.clip.other_version'));
   if (j.kind === 'sketch') {
     const sk = S.readSketch(j.sketch);
-    if (!sk.entities.length) throw new Error(t('xch.clip.sketch_empty'));
+    if (!sk.entities.length && !sk.texts?.length) throw new Error(t('xch.clip.sketch_empty'));
     if (sk.constraints.some((c) => c.refs.includes(S.ORIGIN))) throw new Error(t('xch.clip.sketch_origin'));
     if (!Array.isArray(j.anchor) || j.anchor.length !== 2 || !j.anchor.every(num)) throw new Error(t('xch.clip.sketch_no_position'));
     const dropped = Number.isInteger(j.dropped) && j.dropped >= 0 && j.dropped < 1e6 ? j.dropped : 0;
-    return { format: FORMAT, version: VERSION, kind: 'sketch', sketch: sk, anchor: [...j.anchor], dropped, curves: sk.entities.filter((e) => e.type !== 'point').length, points: S.loosePoints(sk).length };
+    return { format: FORMAT, version: VERSION, kind: 'sketch', sketch: sk, anchor: [...j.anchor], dropped, curves: sk.entities.filter((e) => e.type !== 'point').length + (sk.texts?.length || 0), points: S.loosePoints(sk).length };
   }
   if (j.kind === 'features') {
     const f = j.features;

@@ -2,7 +2,7 @@
 title: La libreria di analisi
 summary: La libreria di script di analisi leggibili nell'area di lavoro Script: cosa contiene ogni gruppo, come aprire una funzione in sola lettura, la sua intestazione con metodo, riferimenti e verifica, come creare una copia propria e come la copia sostituisce la funzione della libreria.
 keywords: libreria, craftlib, analisi, elettromagnete, statica, modale, termica, ottimizzazione topologica, top88, SIMP, elettromagnetismo, elettrostatica, magnetostatica, fluido, lattice Boltzmann, LBM, mesh, voxel, tetraedri, riferimenti, verifica, controllo, copia, ombra
-from: bf993859
+from: 8de5939f
 ---
 
 La libreria di analisi è un insieme di script, ciascuno una funzione che si può leggere dall'inizio alla fine: come viene assemblata la matrice di rigidezza, dove vanno le condizioni al contorno, quale solutore viene eseguito, come vengono calcolati i risultati. Niente al suo interno è nascosto in una scatola nera; sono integrate solo le parti interne veloci (matrici degli elementi, solutori sparsi, generazione della mesh).

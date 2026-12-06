@@ -9,6 +9,7 @@
  *   krnWords(regen, X) → the fallback written on its feature; returns the status-line text or ''
  *   krnChip(regen, X) → { text, title, cls } for the kernel chip      krnNote(regen, X) → the Part panel's note
  *   krnStep(part, name) → Promise<{ ok, text, … } | { ok: false, why, vars }>
+ *   krnBrep(part) → Promise<{ ok, topo, engine } | { ok: false, why, vars }>   (0.13 MW.3: the solid as plain topology, for brep-file/from-topo.js)
  * Every string comes from the add-on's own language files (X.t), so the app's catalogue is unchanged.
  */
 import { ExactKernel } from './exact-client.js';
@@ -41,6 +42,7 @@ export function krnWords(regen, X, part) {
   if (!fb) return '';
   const why = X.why(fb.why, fb.vars), r = regen.results && regen.results.get(fb.feature);
   if (r) r.warning = (r.warning ? r.warning + ' ' : '') + X.t('feature.fallback', { why });
+  if (r && r.status === 'skipped' && /^(combine|movebody|scalebody|split|removebody|pathpattern)$/.test((part && part.features.find((x) => x.id === fb.feature) || {}).type || '')) r.message = X.t('feature.fallback.left_out', { why });   // 0.13: the mesh kernel's own words ("needs Exact Solids") would contradict the add-on being on
   return X.t('status.fallback', { name: nameOf(part, fb.feature), why });
 }
 const kind = (regen) => {
@@ -56,4 +58,6 @@ export function krnChip(regen, X) {
 }
 export function krnNote(regen, X) { const k = kind(regen); return X.t('part.note.' + (k === 'waiting' ? 'nurbs' : k)); }
 
-export async function krnStep(part, name) { return krnKernel().call('step', { part, name }); }
+export async function krnStep(part, name, body = null, skip = null) { return krnKernel().call('step', { part, name, ...(body ? { body } : {}), ...(skip && skip.length ? { skip } : {}) }); }   // body: one body alone (0.13 ORS4.45)
+/** 0.13 MW.3: Export › BREP from the exact solid: its plain topology (Z up) → { ok, topo } | { ok: false, why, vars }. */
+export async function krnBrep(part, skip = null) { return krnKernel().call('brep', { part, ...(skip && skip.length ? { skip } : {}) }); }

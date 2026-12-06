@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Որակի գործակից",
   "physics.mems.a.um": "Բացվածք (µm)",
   "physics.mems.a.q": "Որակի գործակից",
-  "physics.stray.p.layout": "Տեսարանի կտրվածք․ աղբյուրը՝ կապույտ, դետեկտորը՝ կարմիր"
+  "physics.stray.p.layout": "Տեսարանի կտրվածք․ աղբյուրը՝ կապույտ, դետեկտորը՝ կարմիր",
+  "physics.error.notpd": "ոչ դրական որոշյալ",
+  "physics.error.forward": "semi2d: ուղիղ շեղումը մոդելավորված չէ",
+  "physics.drive.u.pole_pairs": "բևեռային զույգեր",
+  "physics.drive.u.pct_first": "% առաջինից",
+  "physics.stray.u.source_port": "° աղբյուրի պորտ",
+  "physics.stray.u.detector_port": "° դետեկտորի պորտ"
 }

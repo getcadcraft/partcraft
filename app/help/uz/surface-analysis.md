@@ -2,7 +2,7 @@
 title: Zebra chiziqlari va egrilik
 summary: Istalgan detal yuzalari qanchalik silliq ulanganini tekshiring: koʻrinishga mos keladigan zebra chiziqlari yoki oʻrtacha egrilikning rangli xaritasi, Koʻrinishlar menyusidan.
 keywords: zebra, zebra chiziqlari, aks etish chiziqlari, egrilik, egrilik xaritasi, oʻrtacha egrilik, yuza sifati, uzluksizlik, tangens, g1, g2, silliq, burchak, yoritilgan chiziqlar
-from: 78fed4c3
+from: d1992f60
 ---
 
 Design ish maydonidagi istalgan detalda ikkita tez koʻrinish, detal yuzalari qanchalik silliq ekanini koʻrsatadi (Form ish maydonining oʻz vositasi bor, tahrir qilayotgan shakl uchun: qarang [Form bilan erkin shakllar](topic:form-surfaces)).

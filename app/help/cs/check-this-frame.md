@@ -2,7 +2,7 @@
 title: Zkontrolujte tento rám
 summary: Vezměte ocelové prvky svařence (podrám, stojan, rám z trubek a profilů), postavte zařízení na nohy a podpory na podlahu a zjistěte, kolik je využito u každého prvku a každého svaru podle AISC 360-16 nebo EN 1993. Pomůcka, dokud rozbor neprojde inženýrem.
 keywords: rám, svařenec, podrám, podrám čerpadla, konstrukční prvek, svar, svary, kontrola, AISC 360, EN 1993, využití, podpora, zařízení, zatížení, duté profily, HSS, RHS, CHS, inženýr
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Zkontrolovat tento rám}} vezme přímé ocelové prvky svařence, sestaví z nich rám, vyřeší jej pod vahou oceli a zařízení, které na něj položíte, a otestuje každý prvek a každý svar, kde se prvky setkávají. Jeden běh, jedna tabulka.

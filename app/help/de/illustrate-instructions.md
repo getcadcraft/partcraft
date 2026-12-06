@@ -2,7 +2,7 @@
 title: Schritt-für-Schritt-Anleitungen
 summary: Verwandeln Sie Ansichten in Schritt-für-Schritt-Anleitungen: eine Deckseite, eine Seite pro Schritt mit seinem Bild, den Bauteilen, die er zeigt, Hinweisen, Warnungen und Werkzeugen sowie eine Stücklistenseite. Gespeichert als PDF oder als eine HTML-Seite, die sich gut drucken lässt. Vorlagen sind Dateien.
 keywords: illustrate, Anweisungen, Montageanleitung, Serviceanleitung, Schritte, Warnung, Werkzeuge, Vorlage, Logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Öffnen Sie den Bereich {{ui:Anweisungen}} und klicken Sie auf {{ui:Anweisungen aus den Ansichten beginnen}}: Jede Ansicht wird zu einem Schritt, in der Reihenfolge der Ansichten.

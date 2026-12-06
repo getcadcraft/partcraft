@@ -2,7 +2,7 @@
 title: Makinimi me 4 dhe 5 boshte
 summary: Thuaj PartCraft cilët boshte rrotullues ka makina, pjerr veglën për çdo operacion të zakonshëm, përfundo një sipërfaqe me një freza me top që pjerret ndërsa pret, ose rrotullo pjesën nën vegël në një bosht të 4-t. Çfarë shkruhet në G-code, dhe çfarë nuk është vërtetuar.
 keywords: 5 boshte, pesë boshte, 4 boshte, boshti i katërt, shumë boshte, multiaxis, 3+2, indeksuar, pozicional, pjerrje, vegël e pjerrët, rrotullues, trunnion, tavolinë, kokë, boshti A, boshti B, boshti C, TCP, RTCP, pika qendrore e veglës, G43.4, koha e kundërt, G93, kinematikë, pivot, swarf, kënd prirjeje
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Prodhimi mund ta mbajë veglën në një kënd, dhe mund të lëvizë boshtet rrotulluese ndërsa pret. Tre gjëra e bëjnë këtë, nga më e thjeshta te më e avancuara.

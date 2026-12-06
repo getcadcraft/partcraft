@@ -2,7 +2,7 @@
 title: Deschiderea unui STL, OBJ sau 3MF ca corp solid
 summary: Transformați o plasă de la un scaner, un site de imprimare 3D sau alt program într-un solid pe care îl puteți tăia, adăuga și schița; ce repară PartCraft pe drum și ce nu poate.
 keywords: stl, obj, 3mf, plasă, plasă în solid, convertire plasă, scanare, etanș, reparare, găuri, goluri, unități, axa de sus, corp importat, fețe plate
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft deschide plase STL, OBJ și 3MF ca **corpuri solide**. Corpul funcționează ca orice alt solid: îl puteți tăia, adăuga la el, găuri, repeta, folosi într-un ansamblu sau pentru prelucrare și schița pe fețele lui plate. Nu are istoric propriu: o plasă este doar triunghiuri, deci dimensiunile ei nu pot fi schimbate, doar adăugate sau tăiate.

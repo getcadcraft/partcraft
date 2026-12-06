@@ -2,7 +2,7 @@
 title: İnteraktiv 3D fayl
 summary: Təlimatı oflayn istənilən brauzerdə açılan tək bir HTML faylı kimi ixrac edin, quraşdırma, hesab və izləmə olmadan: model, görünüşlər, detal siyahısı (hər iki istiqamətdə bağlı), animasiya və lupa.
 keywords: illüstrasiya, interaktiv, 3d fayl, html, oflayn, baxış, paylaşma, müştəri, istehsal sahəsi
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:İxrac}} və sonra {{ui:Format}} üçün {{ui:İnteraktiv 3D fayl (HTML, oflayn açılır)}} seçin: bir `.html` faylı yazılır. Onu e-poçtla göndərin, USB diskə və ya paylaşılan qovluğa qoyun: WebGL 2 dəstəkləyən istənilən brauzerdə, kompüterdə, planşetdə və ya telefonda açılır.

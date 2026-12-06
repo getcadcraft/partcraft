@@ -2,7 +2,7 @@
 title: Dokumen arahan
 summary: Tukar pandangan kepada arahan langkah demi langkah: halaman muka depan, satu halaman bagi setiap langkah dengan gambarnya, bahagian yang ditunjukkannya, nota, amaran dan alat, serta senarai bahagian; disimpan sebagai PDF atau sebagai satu halaman HTML yang sesuai untuk dicetak. Templat ialah fail.
 keywords: ilustrasi, arahan, arahan pemasangan, manual servis, langkah, amaran, alat, templat, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Buka bahagian {{ui:Arahan}} dan klik {{ui:Mulakan arahan daripada pandangan}}: setiap pandangan menjadi satu langkah, mengikut susunan pandangan.

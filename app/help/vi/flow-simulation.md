@@ -2,7 +2,7 @@
 title: Mô phỏng dòng chảy chất lỏng (nghiên cứu Flow)
 summary: Dòng chảy qua các kênh bên trong chi tiết hoặc quanh nó trong một hộp: đầu vào, đầu ra, không khí, nước hoặc chất lỏng của bạn; sau đó là vận tốc và áp suất trên mặt cắt di động, đường dòng, áp suất bề mặt, độ sụt áp, cân bằng khối lượng, lực cản và lực nâng, cùng những gì phương pháp tầng (laminar) cho biết và không cho biết.
 keywords: dòng chảy, CFD, chất lỏng, động lực học lưu chất tính toán, mô phỏng dòng chảy, không khí, nước, độ nhớt, khối lượng riêng, số Reynolds, tầng (laminar), rối (turbulent), độ sụt áp, tổn thất cột áp, đầu vào, đầu ra, nắp, nút đậy, vận tốc, lưu lượng, lưu lượng thể tích, lít mỗi phút, áp suất tĩnh, đường dòng, mặt cắt, mặt phẳng cắt, lực cản, lực nâng, hệ số cản, hệ số nâng, diện tích cản chính diện, dòng chảy ngoài, dòng chảy trong, ống, kênh, ống góp, vòi phun, lattice Boltzmann, phần dư, hội tụ
-from: 7dc75f29
+from: 572ae248
 ---
 
 Nghiên cứu **Flow** xác định cách chất lỏng chuyển động qua các kênh bên trong chi tiết của bạn (**bên trong**) hoặc quanh nó (**bên ngoài**). Mặc định là **tầng (laminar), không nén, đẳng nhiệt và Newton**: dòng chảy êm của chất lỏng có khối lượng riêng và độ nhớt cố định, không có nhiệt, không có rối và không có trọng lực. Cũng có một mô hình rối **thử nghiệm**, chỉ cho các kiểu dòng chảy mang tính định tính (xem bên dưới). Nó làm việc trên các mặt có tên mà nhân lưới (mesh kernel) cung cấp cho chi tiết (xem [Nhân lưới (mesh kernel)](topic:solid-kernels)).

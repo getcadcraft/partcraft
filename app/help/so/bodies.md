@@ -2,7 +2,7 @@
 title: Isku dar, guuri iyo miisaan jidhka; qaabka jidka
 summary: Samee jidho kala go'an, kadibna isku xir, goo ama iska gooo kadib, guuri, wareeji, iswaafajiso ama nuqul ka samee, miisaan u dhig si siman ama X, Y iyo Z, oo nuqul astaamo ama jidho dhex-marka jid.
 keywords: jidh, jidho, multi-body, jidh cusub, isku dar, boolean, isku xir, goo, isgoyn, kala jar, union, ilaali qalabka, guuri jidhka, nuqul jidhka, wareeji jidhka, iswaafajiso, translate, miisaan, miisaan aan siman, stretch, affine, qaab jid, qaab dhex marka khad, qaab jid
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Suriin ang frame na ito
 summary: Kunin ang steel member ng weldment (isang skid, stand, frame ng tubo at section), ilagay ang kagamitan sa mga paa nito at ang support sa sahig, at tingnan kung gaano karami ng bawat member at bawat weld ang nagagamit sa ilalim ng AISC 360-16 o EN 1993. Tulong lamang ito hanggang makapagrepaso ang isang engineer.
 keywords: frame, weldment, skid, pump skid, structural member, weld, welds, check, AISC 360, EN 1993, utilisation, utilization, support, equipment, load, hollow section, HSS, RHS, CHS, engineer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} ay kumukuha ng tuwid na steel member ng weldment, bumubuo ng frame mula sa mga ito, nilulutas ito sa ilalim ng bigat ng steel at ng kagamitang inilagay mo rito, at sinusubok ang bawat member at bawat weld kung saan nagtatagpo ang mga member. Isang takbo, isang table.

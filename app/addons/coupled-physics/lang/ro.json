@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Factor de calitate",
   "physics.mems.a.um": "Interstițiu (µm)",
   "physics.mems.a.q": "Factor de calitate",
-  "physics.stray.p.layout": "Secțiunea scenei: sursa în albastru, detectorul în roșu"
+  "physics.stray.p.layout": "Secțiunea scenei: sursa în albastru, detectorul în roșu",
+  "physics.error.notpd": "nu este pozitiv definită",
+  "physics.error.forward": "semi2d: polarizarea directă nu este modelată",
+  "physics.drive.u.pole_pairs": "perechi de poli",
+  "physics.drive.u.pct_first": "% din primul",
+  "physics.stray.u.source_port": "° port sursă",
+  "physics.stray.u.detector_port": "° port detector"
 }

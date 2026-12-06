@@ -2,7 +2,7 @@
 title: Khoan lỗ và lỗ khoét rộng tại các điểm phác thảo
 summary: Đặt điểm trong phác thảo trên một mặt, tạo lỗ đơn giản, khoét rộng, vát côn hoặc ren (ISO metric) tại mỗi điểm, đặt đường kính và độ sâu, và sửa các lỗ khoan sai hướng.
 keywords: lỗ, trình hỗ trợ lỗ, khoan, ren được mô hình hóa, in 3D, khoét rộng, cbore, vát côn, csink, lỗ ren, mũi khoan ren, ren metric, M6, xuyên suốt, lỗ mù, lỗ bulông, điểm, tâm lỗ
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Lỗ}} khoan một lỗ tại mỗi điểm tự do của một phác thảo. Điểm tự do là điểm được tạo bằng công cụ Điểm, không phải đầu của đường thẳng hoặc tâm của đường tròn.

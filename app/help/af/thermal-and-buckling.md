@@ -2,7 +2,7 @@
 title: Hitte, termiese spanning en knik
 summary: Vind die temperature in 'n onderdeel uit vaste temperature, hittevloed, hitte-krag, konveksie en straling (bestendig of oor tyd), laai 'n spanningsstudie met 'n temperatuurstyging, en vind die las waarby 'n slanke onderdeel knik, met wat elke metode kan en nie kan vertel nie.
 keywords: termies, hitteoordrag, hitte, temperatuur, geleiding, konveksie, filmkoëffisiënt, straling, emissiwiteit, hittevloed, hitte-krag, hittegenerasie, hittebak, transiënt, tyd, afkoeling, verhitting, Crank-Nicolson, implisiete Euler, hitte-balans, termiese spanning, termiese spanning oor tyd, transiënte termiese spanning, blus, termiese skok, spanningsgeskiedenis, slegste tyd, termiese uitsetting, uitsettingskoëffisiënt, knik, Euler-knik, lasfaktor, kritieke las, kolom, slank, eiewaarde
-from: 1a1b7545
+from: 52740004
 ---
 
 Hierdie studies is in die Simulasie-werkruimte langs statiese spanning en natuurlike frekwensies (sien [Kontroleer spanning en defleksie](topic:simulation)). Kies hulle in die paneel se **Tipe**-blokkie. Hulle gebruik dieselfde maas van klein kubusse en dieselfde materiaallys; elke biblioteekmateriaal het 'n termiese geleidingsvermoë, 'n spesifieke hitte en 'n uitsettingskoëffisiënt (tipiese handboekwaardes, onder **Eienskappe** gewys).

@@ -17,7 +17,7 @@ import { MAX_REVISIONS } from './part.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 
-export const ITEM_TOOLS = ['note', 'leader', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'revtag', 'balloon', 'rebind'];
+export const ITEM_TOOLS = ['note', 'leader', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'guide', 'revtag', 'balloon', 'rebind'];
 export const ITEM_ACTIONS = ['issuerev', 'autoballoon', 'partslist', 'partscsv', 'copy', 'paste', 'duplicate', ...I.ALIGN_HOW.map((h) => 'align-' + h)];
 let CLIP = null;   // the copied symbols: kept while the page is open, so they paste into another drawing too
 
@@ -26,7 +26,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const shownText = (s) => String(s).replace(/\\P/g, '\n');
 
 export function mountDrawingItems(h) {
-  const { ctx, drawingOf, commitDrawing, composeShow, status, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg, ask, download, viewAt } = h;
+  const { composeFor, ctx, drawingOf, commitDrawing, composeShow, status, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg, ask, download, viewAt } = h;
   const st = () => ctx.drawingState;
   const commit = (label, fn, opts) => commitDrawing(label, fn, opts);
   const sheetNow = () => st().sheetId || 's1';
@@ -35,7 +35,8 @@ export function mountDrawingItems(h) {
   // ------------------------------------------------ the selection
   const selected = () => [...new Set([st()?.sel, ...(st()?.also || [])].filter(Boolean))];
   /** A press on something; with Shift it is added to (or taken from) what is selected. */
-  function press(id, add) {
+  function press(id0, add) {
+    const id = String(id0).split('#')[0];   // MW.79: the end handle of an alignment line selects the line
     const S0 = st();
     if (add && S0.sel && S0.sel !== id) {
       const all = new Set(selected());
@@ -48,6 +49,14 @@ export function mountDrawingItems(h) {
 
   /** Move one thing on the sheet by (dx, dy) mm, whatever it is. */
   function moveOne(d, id, dx, dy, sheet) {
+    const end = /^(a[1-9]\d*)#([ab])$/.exec(id);   // MW.79: one end of an alignment line
+    if (end) {
+      const g = I.itemById(d, end[1]);
+      if (g?.kind !== 'guide') return;
+      const p = [r4(g[end[2]][0] + dx), r4(g[end[2]][1] + dy)], o = g[end[2] === 'a' ? 'b' : 'a'];
+      if (Math.hypot(p[0] - o[0], p[1] - o[1]) > I.GUIDE_MIN) g[end[2]] = p;
+      return;
+    }
     if (id === 'pl') {
       const box = sheet.items.find((q) => q.id === 'pl')?.box;
       if (!box || !d.partsList) return;
@@ -60,7 +69,7 @@ export function mountDrawingItems(h) {
     const n = (d.notes || []).find((q) => q.id === id) || d.dims?.find((q) => q.id === id);
     if (n) n.off = [+(n.off[0] + dx).toFixed(2), +(n.off[1] + dy).toFixed(2)];
   }
-  const dragged = (id) => (selected().includes(id) ? selected() : [id]);
+  const dragged = (id) => (String(id).includes('#') ? [id] : selected().includes(id) ? selected() : [id]);
   /** The drawing as it would be with the drag in hand dropped here (for the picture while dragging). */
   function preview(d, drag) {
     const c = { ...d, notes: JSON.parse(JSON.stringify(d.notes || [])), ...(d.dims ? { dims: JSON.parse(JSON.stringify(d.dims)) } : {}), ...(d.items ? { items: d.items.map((q) => (q.kind === 'picture' ? { ...q, at: [...q.at] } : JSON.parse(JSON.stringify(q)))) } : {}), ...(d.partsList ? { partsList: { ...d.partsList } } : {}) };
@@ -69,7 +78,47 @@ export function mountDrawingItems(h) {
   }
   function drop(id, dx, dy) {
     const ids = dragged(id), sheet = st().baseSheet || st().sheet;
-    commit(ids.length > 1 ? t('draw.item.undo.move_many') : t('draw.item.undo.move'), (d) => { for (const k of ids) moveOne(d, k, dx, dy, sheet); });
+    commit(ids.length > 1 ? t('draw.item.undo.move_many') : t('draw.item.undo.move'), (d) => { for (const k of ids) moveOne(d, k, dx, dy, sheet); snapToLines(d, ids, dx, dy, sheet); });
+  }
+
+  // ------------------------------------------------ alignment lines (MW.79)
+  const guidesShown = (d) => !d.hideGuides;
+  /** 3 mm on the screen: about twelve pixels, whatever the zoom (never under 1.5 or over 6 sheet millimetres). */
+  const snapTol = () => Math.min(6, Math.max(1.5, 12 / (ctx.sheetView?.view?.k || 4)));
+  /** After a drop: an attachable thing within reach of a visible line goes onto it; one dragged away from its line is let go. */
+  function snapToLines(d, ids, dx, dy, sheet) {
+    if (!I.guidesOf(d).length) return;
+    const tol = snapTol(), here = I.guidesOf(d, sheetNow()).filter((g) => !g.hidden && guidesShown(d));
+    for (const id of ids) {
+      if (id.includes('#') || id === 'pl') continue;
+      const q = I.itemById(d, id) || (d.notes || []).find((n) => n.id === id);
+      if (!I.canAttach(q)) continue;
+      const e = entriesOf(sheet).find((x) => x.id === id);
+      if (!e?.box) continue;
+      const was = e.place || I.refPoint(e.kind, e.box), p = [was[0] + dx, was[1] + dy];
+      let best = null;
+      for (const g of here) { if (ids.includes(g.id)) continue; const r = I.onGuide(g, p); if (r.dist <= tol && (!best || r.dist < best.dist)) best = { g, dist: r.dist }; }
+      if (best) I.attach(d, id, best.g.id, p); else I.letGoIfFar(d, id, p, tol);
+    }
+  }
+  /** Put everything that sits on a line back on it, with the moves Align uses; Even writes the new places. Several passes: a leader note's box changes sides. */
+  function settle() {
+    const d = drawingOf();
+    if (!d || !st()?.data || !I.guidesOf(d).some((g) => [...(d.items || []), ...(d.notes || [])].some((q) => q.on === g.id))) return;
+    const sheets = [...new Set(I.guidesOf(d).map((g) => g.sheet))];
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const sid of sheets) {
+        let sheet;
+        try { sheet = composeFor(d, sid); } catch { return; }
+        const mine = new Set(I.guidesOf(d, sid).map((g) => g.id));
+        const moves = I.allGuideMoves(d, entriesOf(sheet)).filter((m) => mine.has((I.itemById(d, m.id) || (d.notes || []).find((n) => n.id === m.id))?.on));
+        for (const m of moves) moveOne(d, m.id, m.dx, m.dy, sheet);
+        if (moves.length) { moved = true; I.setPlaces(d, moves); }
+        else I.setPlaces(d, I.guidesOf(d, sid).flatMap((g) => I.guideMoves(d, g.id, entriesOf(sheet))));
+      }
+      if (!moved) break;
+    }
   }
   function nudge(dx, dy) {
     if (!selected().length) return false;
@@ -126,16 +175,16 @@ export function mountDrawingItems(h) {
   }
 
   // ------------------------------------------------ making things
-  function add(label, def, said) {
+  function add(label, def, said, also = null) {
     let id = null;
-    if (!refuse(() => { commit(label, (d) => { id = I.addItem(d, def); }); return true; })) return null;
+    if (!refuse(() => { commit(label, (d) => { id = I.addItem(d, def); also?.(d); }); return true; })) return null;
     select(id);
     if (said) status(said);
     return id;
   }
   const done = () => { st().pts = null; st().pend = null; };
 
-  const words = { note: 'draw.item.click.note', leader: 'draw.item.click.leader', table: 'draw.item.click.table', hatch: 'draw.item.click.hatch', hatchpoly: 'draw.item.click.hatchpoly', picture: 'draw.item.click.picture', line: 'draw.item.click.line', polyline: 'draw.item.click.polyline', rect: 'draw.item.click.rect', circle: 'draw.item.click.circle', revtag: 'draw.item.click.revtag', balloon: 'draw.item.click.balloon', rebind: 'draw.item.click.rebind' };
+  const words = { guide: 'draw.item.click.guide', note: 'draw.item.click.note', leader: 'draw.item.click.leader', table: 'draw.item.click.table', hatch: 'draw.item.click.hatch', hatchpoly: 'draw.item.click.hatchpoly', picture: 'draw.item.click.picture', line: 'draw.item.click.line', polyline: 'draw.item.click.polyline', rect: 'draw.item.click.rect', circle: 'draw.item.click.circle', revtag: 'draw.item.click.revtag', balloon: 'draw.item.click.balloon', rebind: 'draw.item.click.rebind' };
   function startTool(tool) {
     done();
     status(t(words[tool]), true);
@@ -354,6 +403,29 @@ export function mountDrawingItems(h) {
     select(id);
     status(t('draw.balloon.rebound', { name: ctx.asm.instanceName(got.inst) }));
   }
+  /** Auto balloons "On a line": the balloons go on a new even alignment line `side` of the view (above, below, left, right). */
+  function autoBalloonLine(side) {
+    if (!ctx.asm) return;
+    const viewId = balloonView(), m = st().sheet.maps[viewId];
+    const r = S.autoBalloons(ctx.asm.scene, ctx.asm.info(drawingOf()), drawingOf(), st().sheet, viewId);
+    if (r.wrongView || !m) { status(t('draw.balloon.err.view'), true); return; }
+    if (!r.made.length) { status(t('draw.balloon.auto_done', { n: 0, kept: r.already, view: h.viewName(viewId) }), true); return; }
+    const gap = 14, horiz = side === 'above' || side === 'below';
+    const a = horiz ? [m.x, side === 'above' ? m.y + m.h + gap : m.y - gap] : [side === 'right' ? m.x + m.w + gap : m.x - gap, m.y];
+    const b = horiz ? [m.x + m.w, a[1]] : [a[0], m.y + m.h];
+    const along = (q) => { const p = m.toSheet(q.at[0], q.at[1]); return horiz ? p[0] : p[1]; };
+    const made = [...r.made].sort((p, q) => along(p) - along(q));
+    if (!refuse(() => { commit(t('draw.balloon.undo.auto_line'), (d) => {
+      const gid = I.addItem(d, { kind: 'guide', sheet: sheetNow(), a: a.map(r4), b: b.map(r4), spacing: 'even' });
+      delete d.hideGuides;
+      made.forEach((q, i) => {
+        const id = I.addItem(d, q), want = I.guidePoint(I.itemById(d, gid), (i + 1) / (made.length + 1)), from = m.toSheet(q.at[0], q.at[1]);
+        I.itemById(d, id).off = [r4(want[0] - from[0]), r4(want[1] - from[1])];
+        I.attach(d, id, gid, want);
+      });
+    }); return true; })) return;
+    status(t('draw.balloon.line_done', { n: made.length, side: t('draw.balloon.line.' + side).toLowerCase() }), true);
+  }
   function autoBalloon() {
     if (!ctx.asm) return;
     const viewId = balloonView();
@@ -424,7 +496,18 @@ export function mountDrawingItems(h) {
   }
 
   // ------------------------------------------------ clicks, keys, commands
-  function click(tool, x, y) {
+  function guideClick(x, y, e) {
+    const S0 = st();
+    if (!S0.pts) { S0.pts = { view: null, list: [[r4(x), r4(y)]], sheetPts: [[x, y]] }; composeShow(); status(t('draw.item.click.guide2'), true); return; }
+    const a = S0.pts.list[0];
+    let b = [r4(x), r4(y)];
+    if (e?.shiftKey) { if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) b[1] = a[1]; else b[0] = a[0]; }
+    if (!(Math.hypot(b[0] - a[0], b[1] - a[1]) > I.GUIDE_MIN)) { status(t('draw.guide.err.short'), true); return; }
+    done();
+    add(t('draw.item.undo.guide'), { kind: 'guide', sheet: sheetNow(), a, b, spacing: 'free' }, t('draw.item.placed.guide'), (d) => { delete d.hideGuides; });
+  }
+  function click(tool, x, y, e = null) {
+    if (tool === 'guide') { guideClick(x, y, e); return; }
     if (tool === 'note') { add(t('draw.item.undo.note'), { kind: 'note', sheet: sheetNow(), at: [r4(x), r4(y)], s: t('draw.item.new_note'), h: 3.5 }, t('draw.item.placed.note')); return; }
     if (tool === 'leader') {
       const S0 = st();
@@ -506,6 +589,17 @@ export function mountDrawingItems(h) {
     const out = [], grid = [];
     const choose = (label, options, value, onchange, name) => { const s = selectInput(options, value, onchange); s.dataset.itemField = name; grid.push(...field(label, s)); };
     const number = (label, value, onchange, o, name) => { const i = numInput(value, onchange, o); i.dataset.itemField = name; grid.push(...field(label, i)); };
+    if (q.kind === 'guide') {
+      choose(t('draw.guide.spacing'), I.SPACINGS.map((k) => [k, t('draw.guide.' + k)]), q.spacing || 'free', (v) => set(t('draw.guide.undo.spacing'), (x) => I.setSpacing({ items: [x] }, id, v)), 'spacing');
+      out.push(el('div', { className: 'pc-props' }, ...grid));
+      const hide = check(t('draw.guide.hide'), !!q.hidden, (v) => commit(t('draw.guide.undo.hide'), (dd) => { const x = I.itemById(dd, id); if (v) x.hidden = true; else delete x.hidden; }));
+      hide.dataset.guideHide = '1';
+      out.push(el('div', { className: 'pc-block' }, hide));
+      const n = [...(d.items || []), ...(d.notes || [])].filter((x) => x.on === id).length;
+      out.push(el('p', { className: 'pc-note', dataset: { guideCount: String(n) } }, t('draw.guide.on_n', { n })), el('p', { className: 'pc-note' }, t('draw.guide.note')));
+      out.push(el('div', { className: 'pc-block pc-actions' }, btn(t('app.btn.delete'), () => removeSelected(), 'pc-btn is-danger', { dataset: { itemDelete: '1' } }), btn(t('app.btn.done'), () => select(null))));
+      return { head: t('draw.item.head.guide'), out };
+    }
     if (q.kind === 'note' || q.kind === 'leader') {
       const area = el('textarea', { className: 'pc-input span', id: 'pc-item-text', rows: 4, maxLength: I.MAX_TEXT, value: shownText(q.s), 'aria-label': t('draw.item.text'), dataset: { itemField: 'text' } });
       area.value = shownText(q.s);
@@ -552,6 +646,7 @@ export function mountDrawingItems(h) {
       if (entry?.lost) out.push(msg(t('draw.balloon.lost'), 'is-error'));
       out.push(el('div', { className: 'pc-block pc-actions' }, btn(t('draw.balloon.point_again'), () => { st().rebind = id; st().tool = 'rebind'; st().pts = null; updateTools(); status(t('draw.item.click.rebind'), true); }, 'pc-btn', { dataset: { balloonRebind: '1' } })));
     }
+    if (q.on) out.push(el('p', { className: 'pc-note', dataset: { onGuide: q.on } }, t('draw.guide.item_on'), ' ', btn(t('draw.guide.detach'), () => commit(t('draw.guide.undo.detach'), (dd) => I.detach(dd, id)), 'pc-linkbtn', { dataset: { guideDetach: '1' } })));
     out.push(el('p', { className: 'pc-note' }, t(q.view ? 'draw.item.on_view' : 'draw.item.on_sheet', { view: q.view ? h.viewName(q.view) : '' })));
     out.push(el('div', { className: 'pc-block pc-actions' }, btn(t('draw.item.copy'), () => copy(), 'pc-btn', { dataset: { itemCopy: '1' } }), btn(t('draw.item.duplicate'), () => duplicate(), 'pc-btn', { dataset: { itemDuplicate: '1' } }), btn(t('app.btn.delete'), () => removeSelected(), 'pc-btn is-danger', { dataset: { itemDelete: '1' } }), btn(t('app.btn.done'), () => select(null))));
     return { head: t('draw.item.head.' + q.kind), out };
@@ -595,12 +690,22 @@ export function mountDrawingItems(h) {
       const lost = (st().sheet?.items || []).filter((q) => q.kind === 'balloon' && q.lost).length;
       out.push(el('div', { className: 'pc-block', dataset: { balloonBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.balloon.title', { n: balloons })),
         el('div', { className: 'pc-actions' }, btn(t('draw.balloon.auto'), () => autoBalloon(), 'pc-btn', { dataset: { balloonAuto: '1' } }), btn(t('draw.balloon.by_hand'), () => h.tool('balloon'), 'pc-btn', { dataset: { balloonTool: '1' } })),
+        el('div', { className: 'pc-actions', dataset: { balloonLine: '1' } }, el('span', { className: 'pc-note' }, t('draw.balloon.line')), ...['above', 'below', 'left', 'right'].map((side) => btn(t('draw.balloon.line.' + side), () => autoBalloonLine(side), 'pc-btn', { dataset: { balloonLineSide: side } }))),
         lost ? msg(t('draw.balloon.lost_n', { n: lost }), 'is-error') : ''));
       out.push(partsListPanel(d));
     }
     return out;
   }
+  /** The sheet panel's block of alignment lines: the switch and one button per line. */
+  function guidePanel(d) {
+    const list = I.guidesOf(d, sheetNow());
+    if (!list.length) return '';
+    const sw = check(t('draw.guide.show'), !d.hideGuides, (v) => commit(t('draw.guide.undo.show'), (dd) => { if (v) delete dd.hideGuides; else dd.hideGuides = true; }));
+    sw.dataset.guideShow = '1';
+    return el('div', { className: 'pc-block', dataset: { guideBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.guide.title', { n: list.length })), sw, el('p', { className: 'pc-note' }, t('draw.guide.show_note')),
+      el('div', { className: 'pc-actions' }, ...list.map((g, i) => btn(t('draw.guide.pick', { n: i + 1 }), () => select(g.id), 'pc-btn', { dataset: { guidePick: g.id } }))));
+  }
   const issueButton = () => btn(t('draw.rev.issue_button'), () => issueRevision(), 'pc-btn', { dataset: { revIssue: '1' } });
 
-  return { click, action, edit, key, startTool, press, select, selected, picked, preview, drop, nudge, removeSelected, itemPanel, mainPanel, issueButton, done };
+  return { guidePanel, settle, click, action, edit, key, startTool, press, select, selected, picked, preview, drop, nudge, removeSelected, itemPanel, mainPanel, issueButton, done };
 }

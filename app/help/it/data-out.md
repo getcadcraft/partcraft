@@ -2,7 +2,7 @@
 title: Esportazione dati: scheda dati, campi e mesh
 summary: Salvare la scheda dati di un corpo generato come JSON o PDF, il suo campo come immagine VTK (.vti) o come level set OpenVDB (.vdb) e la sua superficie come mesh VTK (.vtu) per ParaView e altri strumenti di analisi, e la mesh come 3MF con i dati del generatore. La stessa parte scrive sempre gli stessi file.
 keywords: esportazione, scheda dati, json, pdf, vti, vtu, vtk, paraview, 3mf, campo, distanza con segno, fea, cfd, metadati, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Nell'area di lavoro {{ui:Ingegneria}}, oppure nelle proprietà di un corpo generato, aprire **Esportazione dati**:

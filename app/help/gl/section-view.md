@@ -2,7 +2,7 @@
 title: Ver o interior cunha vista de sección
 summary: Corta a peza ou un conxunto cun plano para ver o interior, cos cortes cheos. Move o plano cun control deslizante, corta sobre unha cara plana que selecciones e cambia o lado que se retira.
 keywords: sección, vista de sección, corte, cortar, sección transversal, recorte, interior, seccionar, plano, tapas, trama, sección de conxunto
-from: a7555f7c
+from: e290c528
 ---
 
 A **vista de sección** corta o modelo cun plano para que vexas o interior: furados, cavidades, espesores de parede, e como se asentan as pezas nun conxunto. Funciona en todos os espazos de traballo e nun conxunto. Ábrea desde o menú {{ui:Vistas}} do grupo **Vista**, con {{ui:Vista de sección}}, ou premendo {{key:X}}. Abre unha tarxeta na parte inferior esquerda da vista.

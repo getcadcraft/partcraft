@@ -2,7 +2,7 @@
 title: Listras zebra e curvatura
 summary: Verifique o quanto suavemente as faces de qualquer peça se unem, com listras zebra que seguem a vista ou um mapa de cores da curvatura média, no menu Vistas.
 keywords: zebra, listras zebra, linhas de reflexão, curvatura, mapa de curvatura, curvatura média, qualidade de superfície, continuidade, tangente, g1, g2, suave, vinco, linhas de destaque
-from: 78fed4c3
+from: d1992f60
 ---
 
 Duas visualizações rápidas de quão suaves são as faces de uma peça, em qualquer peça na área de trabalho Desenho (a área de trabalho Form tem a sua própria, para a forma que você está editando: veja [Formas livres com Form](topic:form-surfaces)).

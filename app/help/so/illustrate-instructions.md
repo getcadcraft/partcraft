@@ -2,7 +2,7 @@
 title: Dukumeentiyada tilmaamaha
 summary: Muuqaalada ka dhig tilmaamo tallaabo-tallaabo ah: bog hordhac ah, hal bog tallaabo kasta oo leh sawirkeeda, qaybaha uu muujiyo, xusuusin, digniino iyo qalab, iyo liis qaybaha; waxaa loo kaydiyaa PDF ama hal bog HTML oo si wanaagsan loo daabacayo. Nidaamyadu waa faylal.
 keywords: illustrate, tilmaamaha, tilmaamaha isku-dhisidda, buugga adeegga, tallaabooyin, digniin, qalabka, nidaam, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Fur qaybta {{ui:Instructions}} oo guji {{ui:Start instructions from the views}}: muuqaal kasta wuxuu noqonayaa tallaabo, iyada oo raacaysa dalabka muuqaalada.

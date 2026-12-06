@@ -2,7 +2,7 @@
 title: Skrúfgangar á ásum og borgötum, teiknaðir eða líkanaðir
 summary: Settu ISO-metrískan eða trapisulaga skrúfgang á hvaða kringlótta flöt sem er, ás eða borgat. Hafðu hann útlitslegan fyrir teikningar, eða líkaðu raunverulegan þyrilskrúfgang fyrir þrívíddarprentun, með bili svo prentaðir hlutir passi saman.
 keywords: skrúfgangur, skrúfgangar, líkanaður skrúfgangur, þyrill, skrúfa, bolti, hneta, ás, borgat, ytri skrúfgangur, innri skrúfgangur, útlitslegur skrúfgangur, metrískur skrúfgangur, trapisulaga, acme, leiðarskrúfa, Tr16x4, M10, þrívíddarprentun, prentun, bil, passun, vinstri snúningur, skrúfað gat
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Skrúfgangur}} setur skrúfgang á kringlótta fleti: utan á ási (ytri skrúfgangur) eða innan í borgati (innri skrúfgangur). PartCraft segir hvort er hvað út frá fletinum.

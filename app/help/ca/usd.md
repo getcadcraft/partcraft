@@ -2,7 +2,7 @@
 title: Exporta una peça o un conjunt com a USD
 summary: Escriu la peça, o el conjunt sencer amb cada peça un sol cop i cada còpia col·locada, com a paquet USD.
 keywords: usd, usdz, openusd, exporta, conjunt, paquet, renderitzat, escena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Trieu {{ui:Exporta}} › {{ui:Paquet USD (.usdz)}}.

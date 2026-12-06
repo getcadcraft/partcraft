@@ -2,7 +2,7 @@
 title: Keered võllidel ja aukudel, joonistatud või modelleeritud
 summary: Pane ISO meetriline või trapetskeere mis tahes ümmargusele tahule, võllile või august. Hoia see jooniste jaoks kosmeetilisena või modelleeri päris spiraalkeere 3D-printimiseks, koos vahega, et prinditud detailid sobiksid kokku.
 keywords: keere, keered, modelleeritud keere, spiraal, spiraalne, kruvi, polt, mutter, võll, auk, väline keere, sisekeere, kosmeetiline keere, meetriline keere, trapetskeere, acme, juhtkruvi, Tr16x4, M10, 3D-printimine, printimine, vahe, sobivus, vasakukeerdeline, keermestatud
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Keere}} paneb keere ümarate tahkude peale: võlli välispinnale (väline keere) või augu sisepinnale (sisekeere). PartCraft ütleb tahu järgi, kumb see on.

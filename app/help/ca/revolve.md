@@ -2,7 +2,7 @@
 title: Revolució d'una peça torneada
 summary: Dibuixa mig perfil al costat d'una línia de centre, fes-lo girar per obtenir una peça rodona, tria l'eix i l'angle, i usa una revolució de tall per als solcs.
 keywords: revolució, cos de revolució, tall de revolució, peça torneada, torn, eix, línia de centre, solc, angle, tall de revolució
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolució}} fa girar un perfil al voltant d'un eix, com una peça feta en un torn: eixos, politges, brides, boles. {{ui:Tall de revolució}} (al menú {{ui:Més}} del grup d'Operacions) fa girar un perfil per treure material, per a solcs i rebaixos.

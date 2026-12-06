@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "physics.name": "Física acoplada",
   "physics.notice": "Unha axuda de cálculo para o deseño preliminar e para a aprendizaxe. Non é unha aprobación, un certificado nin un substituto da medición ou da revisión por un enxeñeiro cualificado.",
   "physics.ui.tool": "Calculadora",
@@ -641,5 +643,11 @@
   "physics.mems.p.qgap.q": "Factor de calidade",
   "physics.mems.a.um": "Separación (µm)",
   "physics.mems.a.q": "Factor de calidade",
-  "physics.stray.p.layout": "Sección da escena: fonte en azul, detector en vermello"
+  "physics.stray.p.layout": "Sección da escena: fonte en azul, detector en vermello",
+  "physics.error.notpd": "non definida positiva",
+  "physics.error.forward": "semi2d: a polarización directa non está modelada",
+  "physics.drive.u.pole_pairs": "pares de polos",
+  "physics.drive.u.pct_first": "% do primeiro",
+  "physics.stray.u.source_port": "° porto de orixe",
+  "physics.stray.u.detector_port": "° porto detector"
 }

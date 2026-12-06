@@ -2,7 +2,7 @@
 title: Abrir um STL, OBJ ou 3MF como corpo sólido
 summary: Transforme uma malha de um scanner, de um site de impressão 3D ou de outro programa num sólido que pode cortar, acrescentar e sobre o qual pode esboçar; o que a PartCraft repara pelo caminho e o que não consegue reparar.
 keywords: stl, obj, 3mf, malha, malha para sólido, converter malha, scan, estanque, reparar, furos, falhas, unidades, eixo para cima, corpo importado, faces planas
-from: 7b948471
+from: afa280df
 ---
 
 A PartCraft abre malhas STL, OBJ e 3MF como **corpos sólidos**. O corpo funciona como qualquer outro sólido: pode cortá-lo, acrescentar-lhe material, furá-lo, fazer matrizes, usá-lo numa montagem ou para maquinação, e esboçar nas suas faces planas. Não tem histórico próprio: uma malha é apenas triângulos, pelo que as suas dimensões não podem ser alteradas, só acrescentadas ou cortadas.

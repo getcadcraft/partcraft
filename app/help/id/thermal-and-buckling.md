@@ -2,7 +2,7 @@
 title: Panas, tegangan termal, dan tekuk
 summary: Cari suhu dalam part dari suhu tetap, fluks panas, daya panas, konveksi, dan radiasi (tunak atau seiring waktu), beban studi tegangan dengan kenaikan suhu, dan cari beban saat part langsing menekuk, dengan apa yang dapat dan tidak dapat diberitahukan masing-masing metode.
 keywords: termal, perpindahan panas, panas, suhu, konduksi, konveksi, koefisien film, radiasi, emisivitas, fluks panas, daya panas, pembangkitan panas, heat sink, transien, waktu, pendinginan, pemanasan, Crank-Nicolson, Euler implisit, neraca panas, tegangan termal, tegangan termal seiring waktu, tegangan termal transien, pencelupan, kejut termal, riwayat tegangan, waktu terburuk, ekspansi termal, koefisien ekspansi, tekuk, tekuk Euler, faktor beban, beban kritis, kolom, langsing, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Studi ini berada di ruang kerja Simulasi, di samping tegangan statis dan frekuensi alami (lihat [Periksa tegangan dan defleksi](topic:simulation)). Pilih dari kotak **Tipe** di panel. Studi ini memakai mesh kubus kecil yang sama dan daftar material yang sama; setiap material pustaka memiliki konduktivitas termal, panas spesifik, dan koefisien ekspansi (nilai tipikal dari handbook, ditampilkan di bawah **Properti**).

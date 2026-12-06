@@ -2,7 +2,7 @@
 title: Skati, izskats, griezumi un palielinātājs
 summary: Rokasgrāmata glabā sakārtotu skatu sarakstu. Katrs skats saglabā kameru, izvērsto stāvokli un katrai detaļai to, vai tā ir rādīta vai caurspīdīga, tās necaurredzamību un krāsu, kā arī stilu, griezuma plakni vai kastes griezumu un palielinātāju.
 keywords: ilustrēt, skats, kamera, slēpt, caurspīdīgs, izolēt, necaurredzamība, krāsa, griezums, kastes griezums, palielinātājs, rentgens, līniju zīmējuma stils
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Aina un tās skati

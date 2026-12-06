@@ -2,7 +2,7 @@
 title: Encaixar peças planas em chapas
 summary: Disponha peças planas em chapas ou em um rolo com o mínimo de desperdício que o PartCraft consegue encontrar, nunca mais perto do que o espaçamento que você define, e salve o layout como DXF para laser, plasma, jato d'água ou router.
 keywords: encaixe, encaixar, chapa, placa, rolo, laser, plasma, jato d'água, router, corte, aproveitamento, uso de material, sucata, desperdício, espaçamento, kerf, fibra, direção da laminação, dxf, planificação, contornos
-from: 91b963c1
+from: d63b67d8
 ---
 
 **Encaixe** dispõe muitas peças planas em uma chapa de modo que sobre o mínimo possível de material. O PartCraft coloca as peças uma a uma, cada uma onde mantém o comprimento usado da chapa o menor possível, testa várias ordens e giros em poucos segundos, e mantém o melhor. Peças podem se encaixar nos furos umas das outras e na concavidade de um L ou de um U.

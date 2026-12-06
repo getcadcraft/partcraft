@@ -1,5 +1,7 @@
 {
   "@locale": "gn",
+  "@name": "Avañeʼẽ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "fields.name": "Campos",
   "fields.notice": "Ayuda de cálculo para el diseño inicial. No es una aprobación, un certificado ni un sustituto de un prototipo medido o de la revisión de un ingeniero calificado.",
   "fields.ui.tool": "Calculadora",
@@ -571,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Tiempo de frente",
-  "fields.surge.r.half": "Tiempo hasta la mitad del valor"
+  "fields.surge.r.half": "Tiempo hasta la mitad del valor",
+  "fields.error.singular": "matriz singular",
+  "fields.error.unconnected": "Peteĩ nodo ndojoguáiva temperatura conocida ningúnpe"
 }

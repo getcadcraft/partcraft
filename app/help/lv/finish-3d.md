@@ -2,7 +2,7 @@
 title: 3D apstrāde: paralēlā un scallop
 summary: Apstrādājiet visu modeļa izliekto virsmu ar lodveida, ar noapaļotu stūri vai plakanu pirksta frēzi paralēlās līnijās jebkurā leņķī vai gājienos noteiktā attālumā, lai izcilņi starp tiem saglabātu jūsu norādīto augstumu. Ko garantē trajektorijas un ko ne.
 keywords: 3D apstrāde, apstrāde, paralēls, rastrs, scallop, nemainīgs scallop, virsotne, lodveida frēze, frēze ar noapaļotu stūri, virsma, pieļaujamā novirze, soļa solis, nogāze, atstājamais materiāls, pilienu frēze, iegriešanās
-from: 942d2341
+from: 3411b957
 ---
 
 Divas operācijas sadaļā Ražošana griež **visu modeļa virsmu**, turot instrumentu vertikāli (trīs asis). Tām nav nepieciešama atlase: tās apstrādā visu modeļa daļu, kas redzama no augšas. Vispirms rupji apstrādājiet detaļu (Adaptīvs vai Kabata); apdares gājiens pār nenogrieztu zagatavi brīdina, ka tas griezīs dziļi.

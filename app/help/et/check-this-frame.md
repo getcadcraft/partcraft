@@ -2,7 +2,7 @@
 title: Kontrolli seda raami
 summary: Võta keevisdetaili terasliikmed (alus, statiiv, torude ja profiilide raam), aseta seadmed jalgadele ja toed põrandale ning vaata, kui palju igast liikmest ja igast keevisõmblusest on kasutusel standardi AISC 360-16 või EN 1993 järgi. Abivahend, kuni insener on selle üle vaadanud.
 keywords: raam, keevisdetail, alus, pumba alus, konstruktsioonielement, keevis, keevisõmblused, kontroll, AISC 360, EN 1993, kasutusaste, tugi, seade, koormus, õõnes profiil, HSS, RHS, CHS, insener
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kontrolli seda raami}} võtab keevisdetaili sirged terasliikmed, ehitab neist raami, lahendab selle terase ja raamile pandud seadmete kaalu all ning kontrollib iga liiget ja iga keevisõmblust, kus liikmed kohtuvad. Üks käik, üks tabel.

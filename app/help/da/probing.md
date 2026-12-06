@@ -2,7 +2,7 @@
 title: Probing: find delen og sæt arbejdsforskydningen
 summary: Berør en topflade, en side, et hul eller en udhævning med en probe, og lad styringen flytte arbejdsforskydningen til det sted, hvor delen virkelig er, eller mål kun. Hvad hver styring kan, og hvad der ikke er afprøvet.
 keywords: probe, probing, berøringsprobe, berøring, arbejdsforskydning, g54, g31, g38.2, spring over, datum, find centrum, hul, udhævning, kant, sæt nul, mål, kontrol, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} i Fremstilling skriver en probingcyklus ind i programmet: proben berører delen, og styringen flytter arbejdsforskydningen (G54) med forskellen mellem, hvor fladen blev fundet, og hvor modellen siger, den er. Senere operationer skærer så der, hvor delen virkelig er.

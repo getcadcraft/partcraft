@@ -2,7 +2,7 @@
 title: Pogledi, izgledi, preseci i lupa
 summary: Uputstvo čuva uređenu listu pogleda. Svaki čuva kameru, stanje eksplodiranja i, za svaki deo, da li je prikazan ili senčen, njegovu neprozirnost i boju, plus stil, presek ili odsecanje kutije i lupu.
 keywords: ilustracija, pogled, kamera, sakrij, senka, izoluj, neprozirnost, boja, presek, odsecanje, lupa, rendgen, stil linijskog crteža
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena i njeni pogledi

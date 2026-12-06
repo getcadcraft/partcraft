@@ -2,7 +2,7 @@
 title: Estudo magnético de um esboço
 summary: Transforme os perfis fechados dos esboços num modelo magnético plano (ferro, ímanes, bobinas), veja o campo e leia a força e o binário num corpo.
 keywords: íman, magnético, magnetostática, campo, densidade de fluxo, força, binário, bobina, culatra, ferro, curva B-H, íman permanente, atuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Use {{ui:Mais}} na barra de Operações › {{ui:Estudo de íman de esboços…}} numa peça que tenha esboços. Cada forma fechada nos esboços que marcar é uma região de um modelo plano; o estudo calcula o campo magnético B, a força e o binário num corpo escolhido.

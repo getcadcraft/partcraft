@@ -2,7 +2,7 @@
 title: Animeeri buug-gacmeedka
 summary: Qaybaha (meel, muuqda ama qarsan, daahsoonaan, midab) iyo kamarada waqti ku fur, tallaabooyinka muuqaalka kala firdhay duub, muuqaalada mid-mid ka dib ciyaar, kadibna halkan ku ciyaar ama fiidiyo kaydi.
 keywords: illustrate, animation, keyframe, timeline, animation kala firdhin, kamara, fiidiyo, webm, mp4, ciyaar
-from: df4f91f9
+from: 9680c20c
 ---
 
 Fur qaybta {{ui:Animation}}:

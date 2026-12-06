@@ -2,7 +2,7 @@
 title: Combinar, mover y escalar cuerpos; matrices por trayectoria
 summary: Cree cuerpos separados y después únalos, córtelos o intersecte, muévalos, gírelos, alinéelos o cópielos, escálelos de forma uniforme o por X, Y y Z, y copie operaciones o cuerpos a lo largo de una curva.
 keywords: cuerpo, cuerpos, multicuerpo, nuevo cuerpo, combinar, booleana, unir, cortar, intersecar, restar, unión, conservar herramientas, mover cuerpo, copiar cuerpo, girar cuerpo, alinear, trasladar, escalar, escala no uniforme, estirar, afín, matriz por trayectoria, matriz a lo largo de curva, matriz guiada por curva
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

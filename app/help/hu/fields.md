@@ -2,7 +2,7 @@
 title: Mezők: alakzatok távolságként
 summary: Mi a mező (olyan alakzat, amelyet a felületéig mért távolságként tárolunk), hogyan építhető fel alapelemekből, logikai műveletekből, rácsokból és minimálfelületekből egy szkriptben, hogyan válik testté, és miért ad ugyanaz a szkript mindig ugyanazokat a bájtokat.
 keywords: mező, előjeles távolság, sdf, voxel, gyroid, tpms, rács, logikai művelet, eltolás, héj, átmenet, kettős kontúrozás, determinisztikus, vízzáró, manifold, kocka
-from: faab7480
+from: 61d8abb2
 ---
 
 A **mező** egy alakzatot úgy ír le, hogy megadja bármely pont távolságát az alakzat felületétől: belül negatív, a felületen nulla, kívül pozitív. Egy 5 sugarú gömb „a középpont távolsága mínusz 5”. Az alakzatok kombinálása a távolságok számtana: az egyesítés a két érték közül a kisebb, a metszet a nagyobb, egy alakzat kivonása a másikból pedig az első nagyobbik értéke mínusz a második. Egy alakzat 1 mm-rel való megnövelése 1-et vonz le a távolságból; egy üreges fal a távolság, visszahajtva.

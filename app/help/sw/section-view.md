@@ -2,7 +2,7 @@
 title: Tazama ndani kwa mwonekano wa sehemu ya mkato
 summary: Kata sehemu au mkusanyiko kwa ndege ili uone ndani yake, na nyuso zilizokatwa zikijazwa. Sogeza ndege kwa kitelezi, kata kwenye uso bapa unaobofya, na geuza upande gani unakatwa.
 keywords: sehemu ya mkato, mwonekano wa sehemu ya mkato, kata, kukatwa, sehemu mtambuka, kupunguza, ndani, kipande, ndege, vifuniko, kujaza, sehemu ya mkato ya mkusanyiko
-from: a7555f7c
+from: e290c528
 ---
 
 **Mwonekano wa sehemu ya mkato** hukata modeli kwa ndege ili uone ndani: mashimo, mifuko, unene wa kuta, na jinsi sehemu za mkusanyiko zinavyokaa pamoja. Inafanya kazi katika kila eneo la kazi na katika mkusanyiko. Ifungue kutoka kwenye menyu ya {{ui:Views}} ya kikundi cha **Mwonekano**, {{ui:Section view}}, au bonyeza {{key:X}}. Kadi inafunguka kwenye kona ya chini kushoto ya mwonekano.

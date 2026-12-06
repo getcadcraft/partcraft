@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "முன் நேரம்",
-  "fields.surge.r.half": "அரை மதிப்பு நேரம்"
+  "fields.surge.r.half": "அரை மதிப்பு நேரம்",
+  "fields.error.singular": "ஒருமை அணி",
+  "fields.error.unconnected": "ஒரு முனை எந்த அறியப்பட்ட வெப்பநிலையுடனும் இணைக்கப்படவில்லை"
 }

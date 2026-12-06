@@ -2,7 +2,7 @@
 title: De analysebibliotheek
 summary: De bibliotheek met leesbare analysescripts in de Script-werkomgeving: wat elke groep bevat, een functie alleen-lezen openen, de kop met methode, referenties en een controle, een eigen kopie maken, en hoe een kopie de bibliotheekfunctie overneemt.
 keywords: bibliotheek, craftlib, analyse, elektromagneet, statisch, modaal, thermisch, topologie-optimalisatie, top88, SIMP, elektromagnetica, elektrostatica, magnetostatica, stroming, lattice Boltzmann, LBM, mesh, voxel, tetraëders, referenties, controle, verificatie, kopie, schaduw
-from: bf993859
+from: 8de5939f
 ---
 
 De analysebibliotheek is een verzameling scripts, elk een functie die u van boven naar onder kunt lezen: hoe de stijfheidsmatrix wordt opgebouwd, waar de randvoorwaarden komen, welke oplosser draait, hoe de resultaten worden berekend. Niets erin is verborgen in een black box; alleen de snelle binnenste lussen (elementmatrices, ijle oplossers, meshing) zijn ingebouwd.

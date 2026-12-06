@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "فرنٹ ٹائم",
-  "fields.surge.r.half": "آدھی قدر تک کا وقت"
+  "fields.surge.r.half": "آدھی قدر تک کا وقت",
+  "fields.error.singular": "منفرد میٹرکس",
+  "fields.error.unconnected": "ایک نوڈ کسی معلوم درجۂ حرارت سے منسلک نہیں ہے۔"
 }

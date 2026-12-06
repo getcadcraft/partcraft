@@ -2,7 +2,7 @@
 title: Fushat: format si distanca
 summary: Çfarë është një fushë (një formë e ruajtur si distanca deri te sipërfaqja e saj), si ndërtohet një nga primitivët, operacionet booleane, rrjetat dhe sipërfaqet minimale në një skript, si bëhet trup, dhe pse i njëjti skript jep gjithmonë të njëjtat bajte.
 keywords: fushë, distancë me shenjë, sdf, voksel, gyroid, tpms, rrjetë, boolean, zhvendosje, guaskë, përzierje, kontur dual, përcaktuese, e mbyllur, manifold, tullë
-from: faab7480
+from: 61d8abb2
 ---
 
 Një **fushë** përshkruan një formë me distancën nga çdo pikë deri te sipërfaqja e saj: negative brenda, zero në sipërfaqe, pozitive jashtë. Një sferë me rreze 5 është "distanca deri te qendra minus 5". Kombinimi i formave është aritmetikë me distanca: bashkimi është më i vogli nga dy, prerja është më i madhi, dhe zbritja e një forme nga një tjetër është më i madhi i së parës dhe minus i së dytës. Zmadhimi i një forme me 1 mm zbret 1 nga distanca; një mur i zbrazët është distanca, e palosur mbi vetveten.

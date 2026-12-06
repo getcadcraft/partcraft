@@ -2,7 +2,7 @@
 title: Magneettikentät 2D:ssä (opas)
 summary: Laske sähkömagneetin tai kestomagneetin magneettikenttä analyysikirjastolla: aja esimerkit, lue vuon tiheys, raon kenttä, induktanssi ja veto, muuta suunnittelua ja mallinna oma muoto kelojen, magneettien ja raudan avulla.
 keywords: magneettinen, magnetostatiikka, magneettikenttä, vuon tiheys, tesla, sähkömagneetti, solenoidi, kela, ampeerikierrokset, rautasydän, ilmarako, läpäisevyys, induktanssi, magneettinen voima, reluktanssi, magneettipiiri, vektoripotentiaali, elektromagnetiikka, elementtimenetelmä, fem, moottori, toimilaite, muuntaja, magnetostatic2d, kestomagneetti, neodyymi, ndfeb, ferriitti, remanenssi, toimintapiste, palautus, vuoto, pitomagneetti
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraftin analyysikirjasto voi laskea kelojen ja raudan magneettikentän 2D:ssä: poikkileikkauksen asiasta, joka on pitkä ja samanlainen koko pituudeltaan, kuten sähkömagneetti, muuntajan sydän, kiskojohdin tai moottorin poikkileikkaus. Tämä opas ajaa kirjaston sähkömagneettiesimerkin, lukee, mitä se sanoo, muuttaa sitä, näyttää, miten oma muoto mallinnetaan, ja lisää sitten kestomagneetin.

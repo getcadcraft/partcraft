@@ -2,7 +2,7 @@
 title: Struganje na strugu
 summary: Obradite čeono, grubo, završno, žlebljenje, odsecanje, navoj i bušenje obrtnog dela, iz konture koju deo čini kada se okreće. Strugarski alati, posmaci po obrtaju, postprocesori za strug i šta nije dokazano.
 keywords: struganje, strug, okretanje, čeono, grubo, završna obrada, žlebljenje, odsecanje, navoj, g32, g33, g96, konstantna brzina površine, css, poluprečnik vrha, pločica, šipka, stezna glava, prečnik, posmak po obrtaju, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Proizvodnja ima sedam operacija za strug. Rade na bilo kom delu: seče se **kontura koju deo čini kada se okreće** oko sredine sirovca, pa se deo koji nije okrugao struže do okruglog oblika koji ga drži.

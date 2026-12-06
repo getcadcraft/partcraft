@@ -2,7 +2,7 @@
 title: Interaktiv 3D fayl
 summary: Qoʻllanmani bitta HTML fayl sifatida eksport qiling: u istalgan brauzerda oflaynda ochiladi, oʻrnatish, hisob yoki kuzatuvsiz. Faylda model, koʻrinishlar, detallar roʻyxati (ikki tomonlama bogʻlangan), animatsiya va lupa boʻladi.
 keywords: illustrate, interaktiv, 3d fayl, html, oflayn, koʻrish dasturi, ulashish, mijoz, sex
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksport}}, soʻng {{ui:Format}} boʻyicha {{ui:Interaktiv 3D fayl (HTML, oflaynda ochiladi)}} ni tanlang: bitta `.html` fayl saqlanadi. Uni elektron pochta orqali yuboring, USB xotira yoki umumiy papkaga joylashtiring: u istalgan brauzerda ochiladi (WebGL 2 qoʻllab-quvvatlanganda), kompyuterda, planshetda yoki telefonda.

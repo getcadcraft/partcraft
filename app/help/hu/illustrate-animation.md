@@ -2,7 +2,7 @@
 title: Kézikönyv animálása
 summary: Alkatrészek (helyzet, látható vagy rejtett, átlátszatlanság, szín) és a kamera kulcsolása egy időpontban, a szétszedett nézet lépéseinek rögzítése, a nézetek egymás utáni lejátszása, majd lejátszás itt vagy videó mentése.
 keywords: illusztrálás, animáció, kulcskocka, idővonal, szétszedési animáció, kamera, videó, webm, mp4, lejátszás
-from: df4f91f9
+from: 9680c20c
 ---
 
 Nyissa meg az {{ui:Animáció}} szakaszt:

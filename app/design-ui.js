@@ -19,9 +19,10 @@ import { refForName, edgeRef, faceRef, findFace, findEdge } from './brep.js';
 import { planeQuad } from './refgeom.js';
 import { ISO_COARSE, THREAD_SOURCE, threadCallout, REF_TYPES } from './design-features.js';
 import { exactWhy } from './exact-client.js';
+import { HELIX_TYPES, HELIX_ICONS, HELIX_HANDS, HELIX_BY, helixDims } from './helix.js';   // 0.13 MW.2
 
-export const DESIGN_TYPES = new Set(['plane', 'axis', 'point', 'sweep', 'loft', 'draft']);
-export const DESIGN_ICONS = { plane: 'square-half', axis: 'arrows-vertical', point: 'crosshair', sweep: 'bezier2', loft: 'layers', draft: 'triangle-half' };
+export const DESIGN_TYPES = new Set(['plane', 'axis', 'point', 'sweep', 'loft', 'draft', ...HELIX_TYPES]);
+export const DESIGN_ICONS = { plane: 'square-half', axis: 'arrows-vertical', point: 'crosshair', sweep: 'bezier2', loft: 'layers', draft: 'triangle-half', ...HELIX_ICONS };
 // Option lists [value, label]: the label is a getter (t() runs when a list is shown, never at import: workers and
 // Node tests load this module before the language catalog arrives). `[v, l]` destructuring reads it then.
 const lazyOptions = (prefix, values) => values.map((v) => Object.defineProperty([v], 1, { get: () => t(prefix + v), enumerable: true }));
@@ -244,6 +245,7 @@ export function installDesignUI(host) {
       if (pg) out.push(el('dl', { className: 'pc-dl' }, el('dt', {}, t('ui.design.at')), el('dd', { dataset: { pointAt: '1' } }, pg.p.map((v) => V.fmt(v, 4)).join(', '))));
       return true;
     }
+    if (f.type === 'helix' || f.type === 'coil') { helixPanel(f, grid, out, r); return true; }
     if (f.type === 'sweep') {
       grid.push(el('span', { className: 'k' }, t('ui.design.profile')), el('span', { className: 'v' }, nameOf(f.sketch)));
       grid.push(...opSelect(f));
@@ -304,8 +306,25 @@ export function installDesignUI(host) {
   }
 
   // ---------------------------------------------------------------- extra rows of the older features
+  /** 0.13 MW.6: where an extrude, cut or revolve starts: the sketch plane, an offset from it, or (extrude, cut) a face or plane. */
+  function startRows(f, grid) {
+    const rev = f.type === 'revolve';
+    const opts = [['sketch', t('ui.design.start.sketch')], ['offset', t('ui.design.start.offset')], ...(rev ? [] : [['face', t('ui.design.start.face')]])];
+    grid.push(...host.field(t('ui.design.start'), host.selectInput(opts, f.start || 'sketch', (v) => set(f, t('ui.design.undo.start'), (g) => {
+      if (v === 'sketch') { delete g.start; delete g.startOffset; delete g.startFace; return; }
+      g.start = v;
+      if (v === 'offset') { g.startOffset = g.startOffset ?? 10; delete g.startFace; }
+      else { delete g.startOffset; g.startFace = g.startFace || (host.pick?.kind === 'face' && host.pick.flat ? host.pick.ref : { kind: 'base', name: 'top' }); }
+    }))));
+    if (f.start === 'offset') grid.push(...host.field(rev ? t('ui.design.start_offset_revolve_mm') : t('ui.design.start_offset_mm'), host.numInput(f.startOffset ?? 0, (v) => set(f, t('ui.design.undo.start_offset'), (g) => { g.startOffset = v; }), { key: f.id + '.startOffset' })));
+    if (f.start === 'face') grid.push(...planeSlot(f, 'startFace', undefined, t('ui.design.start_face')));
+    if (f.start === 'offset' || f.start === 'face') grid.push(el('span', { className: 'span pc-muted' }, t(rev ? 'ui.design.start.note_revolve' : 'ui.design.start.note')));
+  }
+
   function extra(f, grid) {
+    if (f.type === 'revolve') { startRows(f, grid); return; }
     if (f.type === 'extrude') {
+      startRows(f, grid);
       if (f.end === 'upto' || f.end === 'offset') grid.push(...planeSlot(f, 'upto', undefined, t('ui.design.up_to')));
       if (f.end === 'offset') grid.push(...host.field(t('ui.design.offset_mm'), host.numInput(f.offset ?? 0, (v) => set(f, t('ui.design.undo.offset'), (g) => { g.offset = v; }), { key: f.id + '.offset' })));
       if (f.end === 'vertex') grid.push(...pointSlot(f, 'vertex', undefined, t('ui.design.up_to_vertex')));
@@ -348,6 +367,53 @@ export function installDesignUI(host) {
     }
   }
 
+  // ---------------------------------------------------------------- Helix and Coil (helix.js, 0.13 MW.2)
+  const HAND_OPTIONS = lazyOptions('helix.ui.hand.', HELIX_HANDS), BY_OPTIONS = lazyOptions('helix.ui.by.', HELIX_BY);
+  /** The rows of the helix numbers (a Helix's own, or a Coil with no Helix of its own picked). */
+  function helixRows(f, grid) {
+    const num = (key, label, undo, min, max) => grid.push(...host.field(label, host.numInput(f[key], (v) => set(f, undo, (g) => { g[key] = v; }), { key: f.id + '.' + key, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) })));
+    grid.push(...dirSlot(f, 'axis', t('helix.ui.axis')));
+    grid.push(...row(t('helix.ui.start'), el('span', { className: 'grow' }, f.start ? pointWords(f.start) : t('helix.ui.start_axis')), pickBtn(f, 'start', 'point'),
+      f.start ? host.btn(t('helix.ui.start_clear'), () => set(f, t('helix.ui.undo.start'), (g) => { g.start = null; }), 'pc-linkbtn') : null));
+    num('radius', t('helix.ui.radius'), t('helix.ui.undo.radius'), 1e-6);
+    num('pitch', t('helix.ui.pitch'), t('helix.ui.undo.pitch'), 1e-6);
+    grid.push(...host.field(t('helix.ui.by'), host.selectInput(BY_OPTIONS, f.by, (v) => set(f, t('helix.ui.undo.by'), (g) => { g.by = v; }))));
+    if (f.by === 'height') num('height', t('helix.ui.height'), t('helix.ui.undo.height'), 1e-6);
+    else num('turns', t('helix.ui.turns'), t('helix.ui.undo.turns'), 1e-3, 1000);
+    num('angle', t('helix.ui.angle'), t('helix.ui.undo.angle'), -3600, 3600);
+    grid.push(...host.field(t('helix.ui.hand'), host.selectInput(HAND_OPTIONS, f.hand, (v) => set(f, t('helix.ui.undo.hand'), (g) => { g.hand = v; }))));
+    num('taper', t('helix.ui.taper'), t('helix.ui.undo.taper'), -89, 89);
+  }
+  function helixPanel(f, grid, out, r) {
+    const num = (v) => V.fmt(v, 4);
+    if (f.type === 'coil') {
+      const helixes = before(f).filter((g) => g.type === 'helix');
+      const hopts = [['', t('helix.ui.own')], ...helixes.map((g) => [g.id, g.name])];
+      if (f.helix && !helixes.some((g) => g.id === f.helix)) hopts.push([f.helix, nameOf(f.helix)]);
+      grid.push(...host.field(t('helix.ui.helix'), host.selectInput(hopts, f.helix || '', (v) => set(f, t('helix.ui.undo.helix'), (g) => { g.helix = v || null; }))));
+      grid.push(...opSelect(f));
+      grid.push(...host.field(t('helix.ui.profile'), host.selectInput([['circle', t('helix.ui.profile.circle')], ['sketch', t('helix.ui.profile.sketch')]], f.profile, (v) => set(f, t('helix.ui.undo.profile'), (g) => { g.profile = v; if (v === 'sketch' && !g.sketch) g.sketch = before(f).filter((x) => x.type === 'sketch' && S.profile(x.sketch).loops?.length === 1).at(-1)?.id || null; }))));
+      if (f.profile === 'sketch') {
+        const sks = before(f).filter((g) => g.type === 'sketch');
+        grid.push(...host.field(t('helix.ui.outline'), host.selectInput([['', t('ui.design.pick_one')], ...sks.map((g) => [g.id, g.name])], f.sketch || '', (v) => set(f, t('helix.ui.undo.outline'), (g) => { g.sketch = v || null; }))));
+        grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.outline_note')));
+      } else grid.push(...host.field(t('helix.ui.wire'), host.numInput(f.wire, (v) => set(f, t('helix.ui.undo.wire'), (g) => { g.wire = v; }), { key: f.id + '.wire', min: 1e-6 })));
+    }
+    if (f.type === 'helix' || !f.helix) helixRows(f, grid);
+    else grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.from_helix', { name: nameOf(f.helix) })));
+    out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+    // what was built
+    const g = f.type === 'helix' ? host.regen?.refGeom?.get(f.id) : f.helix ? host.regen?.refGeom?.get(f.helix) : null;
+    const info = f.type === 'coil' ? r?.info : null;
+    const d = g?.dims || (f.type === 'helix' || !f.helix ? helixDims(f) : null);
+    if (r?.status === 'ok' || !r) {
+      if (d) out.push(el('p', { className: 'pc-note', dataset: { helixDims: '1' } }, t('helix.ui.turns_height', { turns: num(d.turns), height: num(d.height) })));
+      const len = g ? g.length : info ? info.length : null;
+      if (len !== null) out.push(el('p', { className: 'pc-note', dataset: { helixLength: '1' } }, t('helix.ui.length', { v: num(len) })));
+    }
+    out.push(el('p', { className: 'pc-note' }, t(f.type === 'helix' ? 'helix.ui.helix_note' : 'helix.ui.coil_note')));
+  }
+
   // ---------------------------------------------------------------- the view
   function refsForView(selId, size) {
     const regen = host.regen;
@@ -359,6 +425,7 @@ export function installDesignUI(host) {
       if (!f || host.regen.results.get(id)?.status !== 'ok') continue;
       const selected = id === selId;
       if (g.kind === 'plane') out.push({ id, kind: 'plane', corners: planeQuad(g, s), selected });
+      else if (g.kind === 'helix') out.push({ id, kind: 'helix', pts: g.pts, selected });
       else if (g.kind === 'axis') out.push({ id, kind: 'axis', a: V.add(g.o, V.mul(g.d, -s * 1.4)), b: V.add(g.o, V.mul(g.d, s * 1.4)), selected });
       else out.push({ id, kind: 'point', p: g.p, selected });
     }
@@ -412,6 +479,13 @@ export function installDesignUI(host) {
       const used = new Set(part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));
       const sks = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && !used.has(g.id) && regen?.results.get(g.id)?.status === 'ok' && S.profile(g.sketch).loops?.length === 1);
       props = { sections: sks.map((g) => ({ sketch: g.id })) };
+    } else if (type === 'helix') {
+      if (selF?.type === 'axis') props = { axis: { kind: 'ref', feature: selF.id } };
+      const r0 = Math.round(size * 0.1) || 10;
+      props = { ...props, radius: r0, pitch: Math.max(1, Math.round(r0 * 0.4)), turns: 6, height: Math.max(1, Math.round(r0 * 0.4)) * 6 };
+    } else if (type === 'coil') {
+      const hx = selF?.type === 'helix' ? selF : part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'helix' && regen?.results.get(g.id)?.status === 'ok').at(-1);
+      if (hx && (selF?.type === 'helix' || host.sel == null)) props = { helix: hx.id, wire: +(Math.min(hx.radius * 0.2, hx.pitch * 0.5)).toPrecision(3) };
     } else if (type === 'draft') {
       const faces = [...host.multi, ...(pick && !host.multi.length ? [pick] : [])].filter((m) => m.kind === 'face' && m.info?.name).map((m) => faceRef(m.info));
       props = { faces };

@@ -2,7 +2,7 @@
 title: "Bu çerçeveyi denetle"
 summary: "Bir kaynaklı yapının (bir kızak, bir stand, tüp ve profillerden bir çerçeve) çelik elemanlarını alın, ekipmanı ayakları üzerine ve mesnetleri zemine yerleştirin ve AISC 360-16 ya da EN 1993 altında her elemanın ve her kaynağın ne kadarının kullanıldığını görün. Bir mühendis gözden geçirene kadar bir yardımcıdır."
 keywords: "çerçeve, kaynaklı yapı, kızak, pompa kızağı, yapısal eleman, kaynak, kaynaklar, denetim, AISC 360, EN 1993, kullanım oranı, utilisation, utilization, mesnet, ekipman, yük, içi boş kesit, HSS, RHS, CHS, mühendis"
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Bu çerçeveyi denetle}} bir kaynaklı yapının düz çelik elemanlarını alır, bunlardan bir çerçeve kurar, çelik ve üzerine koyduğunuz ekipmanın ağırlığı altında çözer ve her elemanı ve elemanların birleştiği her kaynağı test eder. Tek bir çalıştırma, tek bir tablo.

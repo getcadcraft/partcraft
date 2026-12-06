@@ -2,7 +2,7 @@
 title: Izvoz dijela ili sklopa kao USD
 summary: Zapišite dio ili cijeli sklop, pri čemu se svaki dio zapisuje jednom, a svaka kopija se postavlja na svoje mjesto, kao USD paket.
 keywords: usd, usdz, openusd, izvoz, sklop, paket, render, scena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Odaberite {{ui:Izvoz}} › {{ui:USD paket (.usdz)}}.

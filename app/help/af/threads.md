@@ -2,7 +2,7 @@
 title: Drade op asse en borings, geteken of gemodelleer
 summary: Plaas 'n ISO-metriese of trapesvormige draad op enige ronde vlak, 'n as of 'n boring. Hou dit kosmeties vir tekeninge, of modelleer die werklike heliese draad vir 3D-drukwerk, met 'n speling sodat gedrukte onderdele pas.
 keywords: draad, drade, gemodelleerde draad, heliks, helix, skroef, bout, moer, as, boring, buitedraad, binnedraad, kosmetiese draad, metriese draad, trapesvormig, acme, leidskroef, Tr16x4, M10, 3D-drukwerk, druk, speling, pas, linkerhand, getap
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Draad}} plaas drade op ronde vlakke: die buitekant van 'n as (buitedraad) of die binnekant van 'n boring (binnedraad). PartCraft sê watter een uit die vlak.

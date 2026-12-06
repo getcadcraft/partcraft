@@ -25,6 +25,9 @@
  *     sketch Sketch1
  *     depth = width / 5              a number, or = <expression> (an equation that drives it)
  *     reverse                        a flag on its own = yes
+ *   expect size x <= 120             a condition the built part must meet (checked on every rebuild; expect.js): kind volume | area |
+ *     note Fits the printer bed       size x|y|z | mass | bodies | wall; comparison < <= > >= = (= takes `within <tol>`) or `between a, b`;
+ *                                     the right side is a number or an expression of the parameters (size x <= width + 20)
  *   rollback Extrude1                the rollback bar sits above Extrude1 (it and later features are not built)
  *
  * Optional settings of a geometry or relation line go in [ ] at its end, separated by ";": [construction],
@@ -41,6 +44,7 @@ import * as P from './part.js';
 import { parse as parseExpr, evaluate, literal, formatNumber, ExprError } from './expr.js';
 import { evaluateVars, nameProblem, emptyParams, valueProblem, LIMITS as PLIMITS } from './params.js';
 import { PARAM_FIELDS, partAdapter, applyPartParams, paramTargetKeys } from './params-part.js';
+import { EXPECT_KINDS, EXPECT_OPS, MAX_EXPECTS, MAX_NOTE } from './expect.js';
 import { t } from './i18n.js';
 
 export const SCRIPT_VERSION = 1;
@@ -54,7 +58,7 @@ export class ScriptError extends Error {
   }
 }
 
-const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs']);
+const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs', 'expect']);
 const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
 const BARE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9-]{0,40}$/;
@@ -177,6 +181,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
   const params = emptyParams();
   const paramLine = new Map();
   let rollbackStmt = null;
+  const expectStmts = [];
   const featStmts = [];
 
   // ---- pass 2: part, params, rollback, drawing, studies; ids and names of features
@@ -214,6 +219,8 @@ export function scriptToPart(text, { readFile = null } = {}) {
         }
         params.vars.push(v);
         paramLine.set(name, st.line);
+      } else if (st.kw === 'expect') {
+        expectStmts.push(st);   // read after the parameters are known (expressions are checked against their names)
       } else if (st.kw === 'rollback') {
         if (rollbackStmt) fail(st.line, t('xch.script.rollback_twice'));
         rollbackStmt = st; noProps(st, fail);
@@ -240,6 +247,53 @@ export function scriptToPart(text, { readFile = null } = {}) {
     if (!r.ok) throw new Error(t('xch.script.named_error', { name: what, error: r.error }));
     try { return evaluate(r.ast, vals); } catch (e) { if (e instanceof ExprError) throw new Error(t('xch.script.named_error', { name: what, error: e.message })); throw e; }
   };
+
+  // ---- expect statements (0.13 MW.52): expect <kind> <op> <number | expression>, or between a, b; settings note, id
+  const expects = [];
+  const expectIds = new Set();
+  for (const st of expectStmts) {
+    try {
+      if (expects.length >= MAX_EXPECTS) throw new Error(t('expect.warn.max', { n: MAX_EXPECTS }));
+      const m = /^(size\s+\S+|\S+?)\s*(<=|>=|<|>|=|between\b)\s*(.*)$/.exec(st.rest);
+      if (!m) throw new Error(t('xch.script.expect_form'));
+      const kind = m[1].replace(/\s+/g, ' ');
+      if (!EXPECT_KINDS.includes(kind)) throw new Error(t('xch.script.expect_kind', { word: clip(kind), kinds: EXPECT_KINDS.join(', ') }));
+      const op = m[2];
+      let rest = m[3].trim();
+      const e = { id: '', kind, op };
+      if (op === '=') {
+        const w = /\s+within\s+(.+)$/.exec(rest);
+        if (w) { const tol = literal(w[1].trim()); if (tol === null || tol < 0) throw new Error(t('xch.script.expect_tol')); e.tol = tol; rest = rest.slice(0, w.index).trim(); }
+      }
+      const sideOf = (src, what) => {
+        const x = src.replace(/^=\s*/, '').trim();
+        if (!x) throw new Error(t('xch.script.expect_value', { kind }));
+        const lit = literal(x);
+        if (lit !== null) return { value: lit };
+        const r = parseExpr(x, names);
+        if (!r.ok) throw new Error(t('xch.script.named_error', { name: what, error: r.error }));
+        return { expr: x };
+      };
+      if (op === 'between') {
+        const parts = splitTopCommas(rest);
+        if (parts.length !== 2) throw new Error(t('xch.script.expect_between'));
+        const a = sideOf(parts[0], kind), b = sideOf(parts[1], kind);
+        if (a.expr !== undefined) e.expr = a.expr; else e.value = a.value;
+        if (b.expr !== undefined) e.expr2 = b.expr; else e.value2 = b.value;
+      } else {
+        const a = sideOf(rest, kind);
+        if (a.expr !== undefined) e.expr = a.expr; else e.value = a.value;
+      }
+      for (const pr of st.props) {
+        const [k, v] = keyValue(pr.body);
+        if (k === 'note') e.note = unquote(v).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NOTE);
+        else if (k === 'id') { if (!/^[A-Za-z0-9_-]{1,24}$/.test(v) || expectIds.has(v)) fail(pr.n, t('xch.script.expect_id')); else { e.id = v; expectIds.add(v); } }
+        else fail(pr.n, t('xch.script.expect_setting', { word: clip(k) }));
+      }
+      expects.push(e);
+    } catch (err) { fail(st.line, err.message); }
+  }
+  { let n = 1; for (const e of expects) if (!e.id) { while (expectIds.has('e' + n)) n++; e.id = 'e' + n; expectIds.add(e.id); } }
 
   // ids: "id fN" or the next number; names: the header's, else the type's next free name
   const tmp = P.newPart();
@@ -422,10 +476,10 @@ export function scriptToPart(text, { readFile = null } = {}) {
       const pt = (tok) => { if (!sk.entities.some((x) => x.id === tok && x.type === 'point') && tok !== 'O') throw new Error(t('xch.script.not_point', { name: tok })); return tok; };
       if (kw === 'point') { const [x, y] = vec(after, 2); e.x = x; e.y = y; }
       else if (kw === 'line') { const a = tokens(after); if (a.length !== 2) throw new Error(t('xch.script.line_form', { form: 'line <id> <point> <point>' })); e.p1 = pt(a[0]); e.p2 = pt(a[1]); }
-      else if (kw === 'circle') { const a = token(after); if (!a || !a.rest.trim()) throw new Error(t('xch.script.circle_form', { form: 'circle <id> <centre point> <radius>' })); e.c = pt(a.tok); e.r = calc(a.rest.trim(), t('xch.script.what.radius')); }
-      else if (kw === 'arc') { const a = tokens(after); if (a.length !== 3) throw new Error(t('xch.script.arc_form', { form: 'arc <id> <centre> <start> <end>' })); e.c = pt(a[0]); e.s = pt(a[1]); e.e = pt(a[2]); }
+      else if (kw === 'circle') { const a = token(after); if (!a || !a.rest.trim()) throw new Error(t('xch.script.circle_form', { form: 'circle <id> <center point> <radius>' })); e.c = pt(a.tok); e.r = calc(a.rest.trim(), t('xch.script.what.radius')); }
+      else if (kw === 'arc') { const a = tokens(after); if (a.length !== 3) throw new Error(t('xch.script.arc_form', { form: 'arc <id> <center> <start> <end>' })); e.c = pt(a[0]); e.s = pt(a[1]); e.e = pt(a[2]); }
       else if (kw === 'ellipse' || kw === 'conic') {   // ORS4.20: ellipse <centre> <major end> <minor radius> · conic <p0> <apex> <p1> <rho>
-        const bad = () => new Error(t(kw === 'ellipse' ? 'xch.script.ellipse_form' : 'xch.script.conic_form', { form: kw === 'ellipse' ? 'ellipse <id> <centre> <major end> <minor radius> [arc <start> <end>]' : 'conic <id> <start> <apex> <end> <rho>' }));
+        const bad = () => new Error(t(kw === 'ellipse' ? 'xch.script.ellipse_form' : 'xch.script.conic_form', { form: kw === 'ellipse' ? 'ellipse <id> <center> <major end> <minor radius> [arc <start> <end>]' : 'conic <id> <start> <apex> <end> <rho>' }));
         let rest2 = after;
         for (const key of kw === 'ellipse' ? ['c', 'm'] : ['p0', 'a', 'p1']) { const a = token(rest2); if (!a) throw bad(); e[key] = pt(a.tok); rest2 = a.rest.trim(); }
         if (!rest2) throw bad();
@@ -531,6 +585,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
   }
   params.links = links.map(({ target, expr }) => ({ target, expr }));
   if (params.vars.length || params.links.length) raw.params = params;
+  if (expects.length) raw.expects = expects;
   if (errors.length) throw new ScriptError(errors);
 
   // ---- check it like a file, then resolve the equations and solve the sketches
@@ -688,6 +743,15 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       out.push(`  ${k} ${generic(v)}`);
     }
   }
+  const expDefault = (part.expects || []).every((e, i) => e.id === 'e' + (i + 1));   // ids are written only when they are not e1, e2 … (then for every one)
+  for (const e of part.expects || []) {   // 0.13 MW.52
+    const side = (x, ex) => (ex !== undefined ? ex : num(x));
+    const a = side(e.value, e.expr);
+    const rhs = e.op === 'between' ? `${a}, ${side(e.value2, e.expr2)}` : a;
+    out.push('', `expect ${e.kind} ${e.op} ${rhs}${e.op === '=' && e.tol !== undefined ? ' within ' + num(e.tol) : ''}`);   // i18n-ignore: pcscript file text
+    if (!expDefault) out.push(`  id ${e.id}`);   // i18n-ignore: pcscript file text
+    if (e.note) out.push(`  note ${/[#"\\]|^\s|\s$/.test(e.note) ? JSON.stringify(e.note) : e.note}`);   // i18n-ignore: pcscript file text
+  }
   if (part.rollback !== null && part.rollback !== undefined && part.rollback < part.features.length) {
     out.push('', `rollback ${fref(part.features[part.rollback].id)}`);   // i18n-ignore: pcscript file text
   }
@@ -724,6 +788,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       else body = `# unknown geometry ${e.type}`;
       out.push(`  ${body}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }
+    if (sk.texts?.length) out.push('  # text is not written here: a script keeps the geometry only');   // i18n-ignore: pcscript file text (0.13 MW.7)
     if (sk.patterns?.length) out.push('  # linked patterns are not written here: their copies are listed as plain geometry');   // i18n-ignore: pcscript file text (ORS4.20)
     for (const c of sk.constraints) {
       const def = S.CONSTRAINTS[c.type];

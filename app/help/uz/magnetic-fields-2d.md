@@ -2,7 +2,7 @@
 title: Ikki oʻlchamda magnit maydonlar (qoʻllanma)
 summary: Tahlil kutubxonasi yordamida elektromagnit yoki doimiy magnitning magnit maydonini hisoblang: misollarni ishga tushiring, magnit oqim zichligi, tirqish maydoni, induktivlik va tortishish kuchini oʻqing, loyihani oʻzgartiring va oʻz gʻaltak, magnit va temir modelingizni yarating.
 keywords: magnit, magnitostatika, magnit maydon, magnit oqim zichligi, tesla, elektromagnit, solenoid, gʻaltak, amper-oʻram, temir oʻzak, havo tirqishi, magnit oʻtkazuvchanlik, induktivlik, magnit kuchi, reluktans, magnit zanjir, vektor potensiali, elektromagnetika, chekli elementlar, fem, motor, aktuator, transformator, magnitostatic2d, doimiy magnit, neodim, ndfeb, ferrit, qoldiq magnitlanish, ish nuqtasi, qaytish, oqish, ushlab turuvchi magnit
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft ning tahlil kutubxonasi gʻaltak va temirning magnit maydonini 2-D da hisoblashi mumkin: uzun va butun uzunligi boʻylab bir xil boʻlgan narsaning kesimi, masalan elektromagnit, transformator oʻzagi, shina yoki motor kesimi. Ushbu qoʻllanma kutubxonaning elektromagnit misolini ishga tushiradi, uning nima deganini oʻqiydi, uni oʻzgartiradi, oʻz shaklingizni qanday modellashtirishni koʻrsatadi va soʻng doimiy magnit qoʻshadi.

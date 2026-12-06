@@ -45,7 +45,7 @@ The process figures are the round numbers public design guides give for the proc
 | Gyroid block | A block filled with a gyroid, Schwarz P or diamond sheet: the simplest lattice |
 | Gyroid heat exchanger | The core of a two-fluid exchanger, sized from the duty by the effectiveness-NTU method, its wall from the pressure; can check the pressure drop with a flow study on one cell |
 | Distribution manifold | A header and branches, every tube sized from the flow it carries |
-| Graded lattice beam | A lattice whose wall thickens where a topology optimisation says material is needed |
+| Graded lattice beam | A lattice whose wall thickens where a topology optimization says material is needed |
 
 All of them are first estimates built on textbook formulas. [The engineering library](topic:engineering-library) lists the formulas and their limits. Run Simulation, Thermal or Flow on the result before you rely on it.
 

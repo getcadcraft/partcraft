@@ -2,7 +2,7 @@
 title: 3D grubo obrađivanje i obrada preostalog materijala
 summary: Očistite sirovac oko cijelog modela nivo po nivo ravnim, polukružnim ili kuglastim glodalom, ostavljajući materijal za završnu obradu, zatim pustite manji alat da reže samo tamo gdje je prvi ostavio materijal. Šta putanje garantuju, a šta ne.
 keywords: 3d grubo, grubo, obrada preostalog materijala, ostatak materijala, materijal za ostavljanje, korak dubine, nivoi, z nivo, waterline, rampa, uranjanje, urezivanje, manji alat
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dvije operacije u Izradi, pod {{ui:Više}} na njenoj alatnoj traci, čiste materijal s **cijelog modela** u 3D, s alatom koji ostaje vertikalan (ili duž [smjera alata](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) te operacije). Ne traže odabir.

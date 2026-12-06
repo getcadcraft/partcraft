@@ -2,7 +2,7 @@
 title: A tela do PartCraft
 summary: Um tour por cada barra e painel: a barra de ferramentas e como ela muda, o histórico, os dados da peça, a vista 3D, o painel de propriedades e a barra de status.
 keywords: tela, layout, barra de ferramentas, histórico, árvore de recursos, propriedades, painel, barra de status, interface, ui, tour, tela cheia
-from: 72ee52ba
+from: b447f8f3
 ---
 
 A tela tem cinco partes: a barra de ferramentas no topo, o histórico à esquerda, a vista 3D no centro, o painel de propriedades à direita e a barra de status ao longo da parte inferior. Acima de todas fica a barra do aplicativo do CadCraft.

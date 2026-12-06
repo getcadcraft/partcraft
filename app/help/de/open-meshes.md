@@ -2,7 +2,7 @@
 title: STL, OBJ oder 3MF als Volumenkörper öffnen
 summary: Ein Netz von einem Scanner, einer Plattform für den 3D-Druck oder einem anderen Programm in einen Volumenkörper verwandeln, den Sie schneiden, ergänzen und skizzieren können; was PartCraft unterwegs repariert und was nicht.
 keywords: STL, OBJ, 3MF, Netz, Netz zu Volumenkörper, Netz umwandeln, Scan, wasserdicht, reparieren, Löcher, Lücken, Einheiten, Oben-Achse, importierter Körper, ebene Flächen
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft öffnet STL-, OBJ- und 3MF-Netze als **Volumenkörper**. Der Körper verhält sich wie jeder andere Volumenkörper: Sie können ihn schneiden, ergänzen, bohren, mustern, in einer Baugruppe oder für die Bearbeitung verwenden und auf seinen ebenen Flächen skizzieren. Er hat keinen eigenen Verlauf: ein Netz besteht nur aus Dreiecken, seine Maße lassen sich nicht ändern, sondern nur etwas hinzufügen oder abziehen.

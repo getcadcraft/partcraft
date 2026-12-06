@@ -2,7 +2,7 @@
 title: Combinarea, mutarea și scalarea corpurilor; repetiții pe traseu
 summary: Creați corpuri separate, apoi uniți-le, tăiați-le sau intersectați-le ulterior, mutați, rotiți, aliniați sau copiați-le, scalați-le uniform sau pe X, Y și Z, și copiați operații sau corpuri de-a lungul unei curbe.
 keywords: corp, corpuri, multi-corp, corp nou, combinare, booleană, unire, tăiere, intersectare, scădere, reuniune, păstrare unelte, mutare corp, copiere corp, rotire corp, aliniere, translație, scalare, scalare neuniformă, întindere, afină, repetiție pe traseu, repetiție pe curbă, matrice pe traseu, repetiție ghidată de curbă
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

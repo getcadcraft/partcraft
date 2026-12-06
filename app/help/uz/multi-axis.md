@@ -2,7 +2,7 @@
 title: 4 va 5 oʻqli ishlov berish
 summary: PartCraft ga stanokda qanday aylanma oʻqlar borligini ayting, har qanday oddiy operatsiya uchun asbobni egib qoʻying, sirtni kesish paytida egiladigan shar uchli freza bilan pardozlang yoki 4-oʻqda detalni asbob ostida aylantiring. G-code ga nima yozilishi va nima isbotlanmagani.
 keywords: 5 oʻq, besh oʻq, 4 oʻq, toʻrtinchi oʻq, koʻp oʻqli, multiaxis, 3+2, indekslangan, pozitsion, egish, egilgan asbob, aylanma, trunnion, stol, bosh, A oʻqi, B oʻqi, C oʻqi, TCP, RTCP, asbob uchi markazi, G43.4, teskari vaqt, G93, kinematika, oʻq atrofi, swarf, yetaklash burchagi
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Ishlab chiqarish asbobni burchak ostida ushlab turishi va kesish paytida aylanma oʻqlarni harakatlantirishi mumkin. Uchta narsa buni bajaradi, eng oddiydan boshlab.

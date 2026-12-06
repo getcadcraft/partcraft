@@ -2,7 +2,7 @@
 title: Merevolusi part bubutan
 summary: Sketsa setengah profil di samping garis tengah, revolusi menjadi part bulat, pilih sumbu dan sudut, dan gunakan potongan revolusi untuk alur.
 keywords: revolusi, boss revolusi, potongan revolusi, part bubutan, mesin bubut, poros, sumbu, garis tengah, alur, sudut, potong revolusi
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolusi}} memutar profil mengelilingi sumbu, seperti part yang dibuat di mesin bubut: poros, puli, flensa, kenop. Potongan revolusi (di menu {{ui:Lainnya}} grup Fitur) memutar profil untuk menghapus material, untuk alur dan lekukan.

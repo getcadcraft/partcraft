@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Inani lekhwalithi",
   "physics.mems.a.um": "Igebe (µm)",
   "physics.mems.a.q": "Inani lekhwalithi",
-  "physics.stray.p.layout": "Isigaba sesimo: umthombo unombala oluhlaza, isikhangi sibomvu"
+  "physics.stray.p.layout": "Isigaba sesimo: umthombo unombala oluhlaza, isikhangi sibomvu",
+  "physics.error.notpd": "ayiyona positive definite",
+  "physics.error.forward": "semi2d: i-forward bias ayimodelwa",
+  "physics.drive.u.pole_pairs": "izipheyi zamapoli",
+  "physics.drive.u.pct_first": "% kokuqala",
+  "physics.stray.u.source_port": "° ichweba lomthombo",
+  "physics.stray.u.detector_port": "° ichweba lesicaphuni"
 }

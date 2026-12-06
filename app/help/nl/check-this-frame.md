@@ -2,7 +2,7 @@
 title: Frame controleren
 summary: Neem de stalen onderdelen van een lasconstructie (een slede, een standaard, een frame van buizen en profielen), zet het materieel op zijn poten en de steunen op de vloer, en zie hoeveel van elk onderdeel en elke las wordt gebruikt onder AISC 360-16 of EN 1993. Een hulpmiddel totdat een ingenieur het heeft beoordeeld.
 keywords: frame, lasconstructie, slede, pompslede, constructief element, las, lassen, controle, AISC 360, EN 1993, benutting, steun, materieel, belasting, holle doorsnede, HSS, RHS, CHS, ingenieur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Frame controleren}} neemt de rechte stalen onderdelen van een lasconstructie, bouwt er een frame van, lost het op onder het gewicht van het staal en het materieel dat u erop zet, en toetst elk onderdeel en elke las waar onderdelen samenkomen. Eén run, één tabel.

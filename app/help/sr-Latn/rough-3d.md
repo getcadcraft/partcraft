@@ -2,7 +2,7 @@
 title: 3D grubo obrađivanje i obrada ostatka
 summary: Očistite sirovac oko celog modela nivo po nivo ravnim, zaobljenim ili kuglastim glodalom, ostavljajući višak za završnu obradu, pa neka manji alat seče samo tamo gde je prvi ostavio materijal. Šta putanje garantuju, a šta ne.
 keywords: 3D grubo obrađivanje, grubo, grubo obrađivanje, obrada ostatka, ostatak materijala, ostavljeni višak, korak dubine, nivoi, z nivo, waterline, rampa, uranjanje, zadiranje, manji alat
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dve operacije u Proizvodnji, pod {{ui:Više}} na njenoj traci, čiste sirovac sa **celog modela** u 3D, sa alatom održavanim uspravno (ili duž sopstvenog [pravca alata](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operacije). Ne traže nikakav izbor.

@@ -2,7 +2,7 @@
 title: Titta inuti med en sektionsvy
 summary: Skär delen eller en sammanställning med ett plan för att se inuti den, med snittytorna ifyllda. Flytta planet med ett reglage, skär på en plan yta du klickar på, och vänd vilken sida som skärs bort.
 keywords: sektion, sektionsvy, skär, avskärning, tvärsektion, urklippning, inuti, skiva, plan, lock, skraffering, sammanställningssektion
-from: a7555f7c
+from: e290c528
 ---
 
 **Sektionsvyn** skär modellen med ett plan så att du kan se inuti: hål, fickor, väggtjocklekar och hur delar i en sammanställning sitter ihop. Den fungerar i alla arbetsytor och i en sammanställning. Öppna den från gruppen **Visa**s menyn {{ui:Vyer}}, {{ui:Sektionsvy}}, eller tryck på {{key:X}}. Ett kort öppnas i nedre vänstra hörnet av vyn.

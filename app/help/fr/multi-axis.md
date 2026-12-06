@@ -2,7 +2,7 @@
 title: Usinage 4 et 5 axes
 summary: Indiquez à PartCraft les axes rotatifs de la machine, inclinez l'outil pour n'importe quelle opération ordinaire, finissez une surface avec une fraise boule qui s'incline pendant la coupe, ou tournez la pièce sous l'outil sur un 4e axe. Ce qui est écrit dans le G-code, et ce qui n'a pas été validé.
 keywords: 5 axes, cinq axes, 4 axes, quatrième axe, multiaxe, multi-axes, 3+2, indexé, positionnel, inclinaison, outil incliné, rotatif, trunnion, table, tête, axe A, axe B, axe C, TCP, point central de l'outil, g43.4, temps inverse, g93, cinématique, pivot, flanc, angle d'attaque
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 La Fabrication peut maintenir l'outil incliné, et déplacer les axes rotatifs pendant la coupe. Trois possibilités, de la plus simple à la plus complète.

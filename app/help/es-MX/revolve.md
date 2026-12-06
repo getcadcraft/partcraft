@@ -2,7 +2,7 @@
 title: Pieza torneada por revolución
 summary: Croquice la mitad de un perfil junto a una línea constructiva, hágalo girar para obtener una pieza redonda, elija el eje y el ángulo, y use un corte por revolución para las ranuras.
 keywords: revolución, saliente por revolución, corte por revolución, pieza torneada, torno, flecha, eje, línea constructiva, ranura, ángulo, corte rev.
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} › {{ui:Revolución}} gira un perfil alrededor de un eje, como una pieza hecha en un torno: flechas, poleas, bridas, perillas. Corte de revolución (en el menú {{ui:More}} › {{ui:Más}} del grupo Operaciones) gira un perfil para quitar material: para ranuras y rebajes.

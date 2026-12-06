@@ -2,7 +2,7 @@
 title: Visninger, utseende, snitt og forstørrelsesglasset
 summary: En manual har en ordnet liste med visninger. Hver lagrer kameraet og eksplosjonstilstanden, og for hver del om den vises, er spøkelse, dens opasitet og farge, pluss en stil, et snitt eller boksutsnitt og et forstørrelsesglass.
 keywords: illustrate, visning, kamera, skjul, spøkelse, isoler, opasitet, farge, snitt, boksutsnitt, forstørrelsesglass, røntgen, linjetegningsstil
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scenen og visningene

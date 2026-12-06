@@ -2,7 +2,7 @@
 title: 3D səth emalı: paralel və scallop
 summary: Modelin bütün əyri səthini kürəvi, künclü və ya düz freza ilə, istənilən bucaqda paralel xətlərlə və ya bir-birindən müəyyən məsafədə olan keçidlərlə emal edin, beləliklə aralarındakı silsilələr sizin istədiyiniz hündürlükdə qalsın. Trayektoriyaların nəyə zəmanət verdiyi və nəyə vermədiyi.
 keywords: 3d səth emalı, səth emalı, paralel, raster, scallop, sabit scallop, silsilə, kürəvi freza, künclü freza, səth, tolerans, addım, meyl, saxlanılacaq material, drop cutter, həddən artıq kəsmə
-from: 942d2341
+from: 3411b957
 ---
 
 İstehsal bölməsində iki əməliyyat alət şaquli saxlanılmaqla (üç ox) **modelin bütün səthini** kəsir. Onlar seçim tələb etmir: yuxarıdan görünən modelin hamısı ilə işləyirlər. Əvvəlcə detalı kobud emal edin (uyğunlaşan və ya cib); kəsilməmiş material üzərində səth emalı keçidi dərin kəsəcəyi barədə xəbərdarlıq edəcək.

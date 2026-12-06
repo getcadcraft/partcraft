@@ -2,7 +2,7 @@
 title: Kəsik görünüşü ilə içini görün
 summary: Detalı və ya yığımı müstəvi ilə kəsin ki, içini görəsiniz, kəsik səthləri doldurulmuş olsun. Müstəvini sürgü ilə hərəkət etdirin, klikləyib seçdiyiniz düz səthdə kəsin, kəsilib atılan tərəfi dəyişin.
 keywords: kəsik, kəsik görünüşü, kəs, kəsik-kəsik görünüş, eninə kəsik, kəsilmə, içəri, dilim, müstəvi, qapaqlar, ştrixlama, yığım kəsiyi
-from: a7555f7c
+from: e290c528
 ---
 
 **Kəsik görünüşü** modeli müstəvi ilə kəsir ki, içini görə biləsiniz: deşiklər, oyuqlar, divar qalınlıqları, yığımdakı detalların necə oturduğu. Hər iş sahəsində və yığımda işləyir. Onu **Görünüş** qrupundakı {{ui:Görünüşlər}} menyusundan {{ui:Kəsik görünüşü}} seçməklə və ya {{key:X}} basmaqla açın. Görünüşün sol aşağı küncündə kart açılır.

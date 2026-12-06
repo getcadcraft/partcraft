@@ -2,7 +2,7 @@
 title: Buksan ang STL, OBJ o 3MF bilang solid body
 summary: Gawing solid na maaari mong putulin, dagdagan at sketch-an ang mesh mula sa scanner, sa site ng 3D printing o sa ibang programa; ano ang inaayos ng PartCraft sa proseso, at ano ang hindi nito kaya.
 keywords: stl, obj, 3mf, mesh, mesh to solid, convert mesh, scan, watertight, repair, holes, gaps, units, up axis, imported body, flat faces
-from: 7b948471
+from: afa280df
 ---
 
 Nagbubukas ang PartCraft ng STL, OBJ at 3MF mesh bilang **solid bodies**. Gumagana ang body gaya ng anumang solid: putulin ito, dagdagan, butasan, i-pattern, gamitin sa assembly o para sa machining, at mag-sketch sa mga flat na face nito. Wala itong sariling history: tatsulok lamang ang mesh, kaya hindi mababago ang sukat nito, maaari lamang itong dagdagan o putulan.

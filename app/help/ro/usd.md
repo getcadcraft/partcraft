@@ -2,7 +2,7 @@
 title: Exportarea unei piese sau a unui ansamblu ca USD
 summary: Scrieți piesa sau întregul ansamblu, cu fiecare piesă scrisă o singură dată și fiecare copie plasată, ca pachet USD.
 keywords: usd, usdz, openusd, export, ansamblu, pachet, randare, scenă
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Alegeți {{ui:Export}} › {{ui:Pachet USD (.usdz)}}.

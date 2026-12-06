@@ -2,7 +2,7 @@
 title: Segulsvið í 2-D (kennsla)
 summary: Reiknaðu segulsvið rafseguls eða varanlegs seguls með greiningasafninu: keyrðu dæmin, lestu flæðisþéttleikann, bilsviðið, spanstuðulinn og aðdráttinn, breyttu hönnuninni og smíðaðu þitt eigið líkan af spólum, seglum og járni.
 keywords: segull, segulstöðufræði, segulsvið, flæðisþéttleiki, tesla, rafsegull, spóla, segulspóla, amperavindingar, járnkjarni, loftbil, leiðni, spanstuðull, segulkraftur, segulviðnám, segulrás, vigurmöguleiki, rafsegulfræði, endanlegt frumreikningsnet, fem, mótor, stýribúnaður, spennir, magnetostatic2d, varanlegur segull, neódým, ndfeb, ferrít, leifsegulmögnun, vinnupunktur, afturkræfni, leki, haldsegull
-from: 215f6601
+from: f71cbb28
 ---
 
 Greiningasafn PartCraft getur reiknað út segulsvið spóla og járns í 2-D: þverskurð af einhverju sem er langt og eins eftir endilöngu, eins og rafsegli, kjarna spennis, straumteini eða þverskurð af mótor. Þessi kennsla keyrir dæmi safnsins um rafsegul, les það sem það segir, breytir því, sýnir hvernig þú smíðar þitt eigið form, og bætir síðan við varanlegum segli.

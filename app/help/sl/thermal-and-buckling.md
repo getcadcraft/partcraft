@@ -2,7 +2,7 @@
 title: Segrevanje, toplotna napetost in uklon
 summary: Poiščite temperature v delu iz fiksnih temperatur, toplotnega toka, toplotne moči, konvekcije in sevanja (stacionarno ali skozi čas), obremenite študijo napetosti s temperaturnim porastom in poiščite obremenitev, pri kateri se vitek del upogne, z opisom, kaj vsaka metoda lahko in česa ne more povedati.
 keywords: toplotno, prenos toplote, toplota, temperatura, prevajanje, konvekcija, koeficient prestopa, sevanje, emisivnost, toplotni tok, toplotna moč, proizvajanje toplote, toplotni ponor, prehodno, čas, hlajenje, segrevanje, Crank-Nicolson, implicitni Euler, toplotna bilanca, toplotna napetost, toplotna napetost skozi čas, prehodna toplotna napetost, pogasitev, toplotni šok, zgodovina napetosti, najslabši čas, toplotno raztezanje, koeficient raztezanja, uklon, Eulerjev uklon, faktor obremenitve, kritična obremenitev, vitek, lastna vrednost
-from: 1a1b7545
+from: 52740004
 ---
 
 Te študije so v delovnem okolju Simulacija poleg statične napetosti in lastnih frekvenc (glejte [Preverjanje napetosti in upogiba](topic:simulation)). Izberete jih v polju **Vrsta** v podoknu. Uporabljajo isto mrežo majhnih kock in isti seznam materialov; vsak material iz knjižnice ima toplotno prevodnost, specifično toploto in koeficient raztezanja (tipične vrednosti iz priročnikov, prikazane pod **Lastnosti**).

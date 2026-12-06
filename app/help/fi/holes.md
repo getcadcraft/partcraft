@@ -2,7 +2,7 @@
 title: Poraa reiät ja upotukset luonnoksen pisteisiin
 summary: Aseta pisteitä luonnokseen pinnalle, tee yksinkertaisia, upotettuja, kartiomaisia tai kierrettyjä (ISO-metrisiä) reikiä jokaiseen pisteeseen, aseta halkaisija ja syvyys sekä korjaa reiät, jotka porautuvat väärään suuntaan.
 keywords: reikä, reikätyökalu, poraus, mallinnettu kierre, 3D-tulostus, upotus, upotettu reikä, kartiopora, kierretty reikä, kierre, kierreporan koko, metrinen kierre, M6, läpi kaikki, sokea reikä, pulttireikä, pisteet, reikien keskipisteet
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Reikä}} poraa yhden reiän jokaiseen luonnoksen vapaaseen pisteeseen. Vapaa piste on tehty Piste-työkalulla, ei viivan päätteenä tai ympyrän keskipisteenä.

@@ -2,7 +2,7 @@
 title: 3D روفنگ اور باقی مشیننگ
 summary: ایک فلیٹ، بُل-نوز یا بال اینڈ مل سے پورے ماڈل کے گرد اسٹاک کو سطح بہ سطح صاف کریں، فنشنگ کے لیے مواد چھوڑتے ہوئے، پھر ایک چھوٹا ٹول صرف وہاں کاٹے جہاں پہلا ٹول مواد چھوڑ گیا ہو۔ پاتھز کیا ضمانت دیتے ہیں، اور کیا نہیں۔
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, باقی مواد, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, چھوٹا ٹول
-from: 29ddc266
+from: ded16d2a
 ---
 
 مینوفیکچر کے دو آپریشن، اپنے ٹول بار میں {{ui:مزید}} کے تحت، **پورے ماڈل** سے 3D میں اسٹاک صاف کرتے ہیں، ٹول کو عمودی رکھتے ہوئے (یا آپریشن کی اپنی [ٹول سمت](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) کے ساتھ)۔ انھیں کوئی انتخاب درکار نہیں۔

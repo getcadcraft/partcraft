@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "गुणस्तर कारक",
   "physics.mems.a.um": "अन्तर (µm)",
   "physics.mems.a.q": "गुणस्तर कारक",
-  "physics.stray.p.layout": "दृश्यको खण्ड: स्रोत निलो, डिटेक्टर रातो"
+  "physics.stray.p.layout": "दृश्यको खण्ड: स्रोत निलो, डिटेक्टर रातो",
+  "physics.error.notpd": "सकारात्मक निश्चित छैन",
+  "physics.error.forward": "semi2d: अगाडि पूर्वाग्रह मोडेल गरिएको छैन।",
+  "physics.drive.u.pole_pairs": "पोल जोडीहरू",
+  "physics.drive.u.pct_first": "पहिलोको %",
+  "physics.stray.u.source_port": "° स्रोत पोर्ट",
+  "physics.stray.u.detector_port": "° डिटेक्टर पोर्ट"
 }

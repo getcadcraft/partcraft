@@ -2,7 +2,7 @@
 title: Hamisha sehemu au mkusanyiko kama USD
 summary: Andika sehemu, au mkusanyiko mzima ukiwa na kila sehemu mara moja na kila nakala ikiwa imewekwa mahali pake, kama kifurushi cha USD.
 keywords: usd, usdz, openusd, hamisha nje, mkusanyiko, kifurushi, tengeneza picha, eneo
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Chagua {{ui:Hamisha nje}} › {{ui:Kifurushi cha USD (.usdz)}}.

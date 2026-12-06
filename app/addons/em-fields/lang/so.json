@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Waqtiga bilowga",
-  "fields.surge.r.half": "Waqtiga nuska qiimaha"
+  "fields.surge.r.half": "Waqtiga nuska qiimaha",
+  "fields.error.singular": "matrix-ka aan lagu kala sooci karin (singular matrix)",
+  "fields.error.unconnected": "nood lama xidhiidhin heer kulul oo la yaqaan"
 }

@@ -2,7 +2,7 @@
 title: Acabamento 3D: paralelo e crista constante
 summary: Acabe a superfície curva do modelo inteiro com uma fresa de topo esférico, de nariz redondo ou plana, em linhas paralelas a qualquer ângulo ou em passagens a uma distância definida, para que as cristas entre elas mantenham a altura pedida. O que os percursos garantem e o que não garantem.
 keywords: acabamento 3d, acabamento, paralelo, raster, crista constante, cúspide, fresa de topo esférico, fresa de nariz redondo, superfície, tolerância, passo lateral, inclinação, bruto a deixar, fresa de queda, entalhe
-from: 942d2341
+from: 3411b957
 ---
 
 Duas operações em Fabrico cortam a **superfície inteira do modelo** com a ferramenta mantida vertical (três eixos). Não pedem seleções: trabalham em todo o modelo visível de cima. Desbaste primeiro a peça (adaptativo ou caixa); uma passagem de acabamento sobre bruto não cortado avisa que cortaria em profundidade.

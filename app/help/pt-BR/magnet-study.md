@@ -2,7 +2,7 @@
 title: Estudo magnético de um esboço
 summary: Transforme os perfis fechados dos seus esboços em um modelo magnético plano (ferro, ímãs, bobinas), veja o campo e leia a força e o torque em um corpo.
 keywords: ímã, magnético, magnetostático, campo, densidade de fluxo, força, torque, bobina, culatra, ferro, curva B-H, ímã permanente, atuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Use {{ui:More}} na barra de ferramentas Recursos › {{ui:Magnet study of sketches…}} em uma peça que tenha esboços. Cada forma fechada nos esboços que você marcar é uma região de um modelo plano; o estudo calcula o campo magnético B, a força e o torque em um corpo que você escolher.

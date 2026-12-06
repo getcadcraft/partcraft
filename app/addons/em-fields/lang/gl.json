@@ -1,5 +1,7 @@
 {
   "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "fields.name": "Campos",
   "fields.notice": "Unha axuda de cálculo para o deseño inicial. Non é unha aprobación, un certificado nin un substituto dun prototipo medido nin da revisión dun enxeñeiro cualificado.",
   "fields.ui.tool": "Calculadora",
@@ -571,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Tempo de fronte",
-  "fields.surge.r.half": "Tempo até o valor medio"
+  "fields.surge.r.half": "Tempo até o valor medio",
+  "fields.error.singular": "matriz singular",
+  "fields.error.unconnected": "un nodo non está conectado a ningunha temperatura coñecida"
 }

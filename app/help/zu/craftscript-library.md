@@ -2,7 +2,7 @@
 title: Umtapo wokuhlaziya
 summary: Umtapo wama-script afundeka ku-Script workspace: okutholakala eqenjini ngalinye, ukuvula umsebenzi ngokufunda kuphela, inhloko yawo nendlela, izinkomba nokuhlola, ukwenza ikopi yakho, nokuthi ikopi ithatha kanjani esikhundleni somsebenzi womtapo.
 keywords: umtapo, craftlib, ukuhlaziya, electromagnet, static, modal, thermal, ukwenziwa kahle kwesakhiwo, top88, SIMP, electromagnetics, electrostatics, magnetostatics, fluid, lattice Boltzmann, LBM, mesh, voxel, tetrahedra, izinkomba, ukuhlola, ukuqinisekisa, ikopi, isithunzi
-from: bf993859
+from: 8de5939f
 ---
 
 Umtapo wokuhlaziya uyisethi yama-script, ngamunye umsebenzi ongawufunda kusukela phezulu kuya phansi: indlela i-stiffness matrix eyakhiwa ngayo, lapho imibandela yomkhawulo ifakwa khona, isixazululi esisebenza, nendlela imiphumela eqagelwa ngayo. Akukho lutho oluvalelwe ngaphakathi kwebhokisi elimnyama; kuphela izingxenye ezisheshayo (izinhlamvu zezakhiwo, izixazululi ze-sparse, ukwakha imesh) ezakhelwe ngaphakathi.

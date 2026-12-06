@@ -2,7 +2,7 @@
 title: Franxas cebra e curvatura
 summary: Comprobe a suavidade coa que se unen as caras de calquera peza, con franxas cebra que seguen a vista ou un mapa de cores da curvatura media, desde o menú Vistas.
 keywords: cebra, franxas cebra, liñas de reflexo, curvatura, mapa de curvatura, curvatura media, calidade da superficie, continuidade, tanxente, g1, g2, suave, aresta viva, liñas de realce
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dúas vistas rápidas de como de suaves son as caras dunha peza, en calquera peza do espazo de traballo Deseño (o espazo Forma ten a súa propia análise, para a forma que está editando: vexa [Formas libres con Forma](topic:form-surfaces)).

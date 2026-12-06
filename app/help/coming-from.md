@@ -29,7 +29,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Swept / lofted boss or cut, draft | {{ui:More}} › {{ui:Draft}} on flat faces (see [Sweep, loft and draft](topic:sweep-loft-draft)). {{ui:Sweep}} and {{ui:Loft}} are not built yet in this version (they need an exact kernel) |
 | Hole Wizard | {{ui:Hole}} at every loose sketch point: simple, counterbore, countersink (90° / 82°) or tapped ISO metric M2–M24, through or blind |
 | Linear / circular pattern, mirror | {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}} (features or the whole body) |
-| Fillet and chamfer on edges | {{ui:Fillet}} / {{ui:Chamfer}}: click an edge, {{key:Shift}}+click more, then the button. One radius; equal, two-distance or distance-angle chamfers. In this version only straight edges between two flat faces, and rounds that meet at a corner are mitred. Round or bevel curved edges in the sketch ({{ui:Fillet}} in a sketch, {{key:F}}) |
+| Fillet and chamfer on edges | {{ui:Fillet}} / {{ui:Chamfer}}: click an edge, {{key:Shift}}+click more, then the button. One radius; equal, two-distance or distance-angle chamfers. In this version only straight edges between two flat faces, and rounds that meet at a corner are mitered. Round or bevel curved edges in the sketch ({{ui:Fillet}} in a sketch, {{key:F}}) |
 | Shell | {{ui:Shell}}: click the flat faces to open, then the button. One wall thickness |
 | Open a STEP file | {{ui:Open}}: read as triangles, a solid body to build on ([Open a STEP file](topic:import-step)) |
 | Open your part or assembly files | {{ui:Open}} reads `.sldprt` and `.sldasm` files: the shapes come in as triangles, without the feature history or mates ([Open .sldprt and .sldasm files](topic:open-solidworks-files)) |
@@ -40,7 +40,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Drag the rollback bar | {{ui:Roll back to here}} on a feature; click "Rollback bar · roll forward" to return |
 | Drag a feature in the tree to reorder | {{ui:Move up}} / {{ui:Move down}} or {{key:Alt+Up}} / {{key:Alt+Down}}; refused with the reason when it would break a dependency |
 | Edit dimensions by double-clicking on the model | Select the feature: its sketch's dimensions are listed in the right panel |
-| Mates: coincident, concentric, distance, angle | {{ui:Joint}} ({{key:J}}): pick a flat face on each part; the joint puts them face to face. **Centre on** an axis acts like concentric; **Offset** like distance; **Angle** like angle |
+| Mates: coincident, concentric, distance, angle | {{ui:Joint}} ({{key:J}}): pick a flat face on each part; the joint puts them face to face. **Center on** an axis acts like concentric; **Offset** like distance; **Angle** like angle |
 | Fixed component | The first part is grounded; {{ui:Make it the grounded part}} changes it |
 | Insert component | {{ui:Add copy}} or {{ui:Duplicate}} (another copy) or {{ui:Insert}} (from a part file) |
 | Edit part in the assembly | {{ui:Edit part}}, then {{ui:Back}} |
@@ -54,7 +54,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Middle-drag to rotate | **Left-drag** rotates here. Middle- or right-drag pans. The wheel zooms at the pointer |
 | View orientation, Normal To | {{ui:Views}} menu; {{ui:Normal to}} for a picked face, plane or sketch |
 | Zoom to fit (F) | {{key:F}}, or {{ui:Fit}} (in a sketch, {{key:F}} is the Fillet tool) |
-| Right-click menus | None. Right-drag pans; in a sketch, right-click ends a line chain |
+| Right-click menus | No list-style menu. Right-drag pans; in a sketch, right-click ends a line chain. Switched on in Settings, a right click opens a ring of commands round the pointer: see [Marking menu](topic:marking-menu) |
 
 :::tip
 If your hands know SolidWorks, pick the {{ui:Feature tree}} menu style in {{ui:Settings}} › {{ui:PartCraft}} › {{ui:Menus, keys and mouse}}: a ribbon of Features, Sketch, Surfaces, Evaluate, Drawing, Assembly and View tabs, the middle button orbits, {{key:Shift}} and the middle button pan, and the left button only picks. See [Menus, keys and mouse](topic:menus-keys-and-mouse).
@@ -70,13 +70,13 @@ If your hands know SolidWorks, pick the {{ui:Feature tree}} menu style in {{ui:S
 
 **Over defined is never allowed to stand quietly.** There are no driven (reference) dimensions. A dimension that the other relations already fix is reported as over defined ("is already implied. Delete it."). A conflicting one leaves the geometry untouched and turns red. Delete one, or undo.
 
-**Sweeps and lofts are not built yet; fillets, chamfers, shells and drafts have limits.** This version of PartCraft builds every part with a mesh kernel; the status bar chip always says "Mesh kernel". Fillets and chamfers work on straight edges between two flat faces, and where rounds meet at a corner they are mitred, not blended. Shells open, and drafts tilt, flat faces only. Features that need an exact kernel stay clickable, but say "not built yet" when chosen. See [The mesh kernel](topic:solid-kernels) and [What is not built yet](topic:not-built-yet).
+**Sweeps and lofts are not built yet; fillets, chamfers, shells and drafts have limits.** This version of PartCraft builds every part with a mesh kernel; the status bar chip always says "Mesh kernel". Fillets and chamfers work on straight edges between two flat faces, and where rounds meet at a corner they are mitered, not blended. Shells open, and drafts tilt, flat faces only. Features that need an exact kernel stay clickable, but say "not built yet" when chosen. See [The mesh kernel](topic:solid-kernels) and [What is not built yet](topic:not-built-yet).
 
 **Two buttons called Fillet.** In a sketch, {{ui:Fillet}} ({{key:F}}) rounds a sketch corner. On the part, the {{ui:Fillet}} in the Features group rounds solid edges (straight edges between flat faces in this version). There is no sweep or loft in this version: see [What is not built yet](topic:not-built-yet).
 
 **Holes need loose points.** {{ui:Hole}} drills at points made with the Point tool. Circle centers and line ends do not count.
 
-**Through all is for cuts only.** A boss needs a depth. There are no "up to vertex / surface / next" end conditions yet.
+**Through all is for cuts only.** A boss needs a depth, or one of Up to face or plane, Up to next face, Up to vertex and Offset from face.
 
 **The solid is faceted.** The mesh kernel builds round faces from flat facets, so the view, volumes, STL and 3MF exports are all made of them: **Curves** in the part's panel makes them finer. The exact STEP export is not: it writes round faces on their true surfaces.
 
@@ -84,10 +84,10 @@ If your hands know SolidWorks, pick the {{ui:Feature tree}} menu style in {{ui:S
 
 **Y is up.** The Front plane faces you and Top looks down on the part, as you expect, but the world's up axis is Y. STL, 3MF and exact STEP exports are turned to Z up; the faceted STEP keeps Y up.
 
-**Mates are faces, not geometry pairs.** A joint always starts from two flat faces put face to face. For a pin in a hole, pick the flat face around the hole and the pin's shoulder, then set **Centre on** to the hole's axis and the pin's revolve axis. Parts not reached by joints stay where they were inserted; you cannot drag them. Joints in a loop are not solved.
+**Mates are faces, not geometry pairs.** A joint always starts from two flat faces put face to face. For a pin in a hole, pick the flat face around the hole and the pin's shoulder, then set **Center on** to the hole's axis and the pin's revolve axis. Parts not reached by joints stay where they were inserted; you cannot drag them. Joints in a loop are not solved.
 
 **Saving is a download.** There is no file you keep overwriting. Each save is a new file in your downloads folder. Name the part first, and keep your files in a project folder.
 
-**No context menus, no command manager tabs.** Everything is on the toolbar and the right panel, and the toolbar changes with what you are doing: the sketch tools appear only in a sketch, the assembly tools only in an assembly.
+**No list-style context menus, no command manager tabs.** (An optional ring of commands at the pointer is described in [Marking menu](topic:marking-menu).) Everything is on the toolbar and the right panel, and the toolbar changes with what you are doing: the sketch tools appear only in a sketch, the assembly tools only in an assembly.
 
 **Keys are single letters inside a sketch.** {{key:L}}, {{key:R}}, {{key:C}}, {{key:A}}, {{key:P}}, {{key:N}}, {{key:F}}, {{key:D}}, {{key:Q}} and {{key:S}} pick tools with no modifier. See [Keys and mouse](topic:keyboard).

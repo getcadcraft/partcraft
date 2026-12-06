@@ -2,7 +2,7 @@
 title: Een gedraaid onderdeel omwentelen
 summary: Schets de halve doorsnede naast een hartlijn, draai die om tot een rond onderdeel, kies de as en hoek, en gebruik een omwentelingsuitsnijding voor groeven.
 keywords: omwentelen, omwentelingsboss, omwentelingsuitsnijding, gedraaid onderdeel, draaibank, as, hartlijn, groef, hoek, omwenteling uitsnijden
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Omwentelen}} draait een profiel om een as, zoals een onderdeel dat op een draaibank is gemaakt: assen, katrollen, flenzen, knoppen. {{ui:Omwentelend uitsnijden}} (in het menu {{ui:Meer}} van de groep Kenmerken) draait een profiel om materiaal te verwijderen, voor groeven en uitsparingen.

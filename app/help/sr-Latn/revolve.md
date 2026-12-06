@@ -2,7 +2,7 @@
 title: Rotiranje obrtnog dela
 summary: Nacrtaj polovinu profila pored osne linije, rotiraj ga u okrugli deo, izaberi osu i ugao, a za žlebove koristi rotirani usek.
 keywords: rotiranje, rotirana izbočina, rotirani usek, obrtni deo, struganje, vratilo, osa, osna linija, žleb, ugao, usek rotiranjem
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rotiranje}} obrće profil oko ose, kao deo napravljen na strugu: vratila, remenice, prirubnice, dugmad. {{ui:Rotirani usek}} (u meniju {{ui:Više}} grupe Elementi) obrće profil da bi uklonio materijal, za žlebove i udubljenja.

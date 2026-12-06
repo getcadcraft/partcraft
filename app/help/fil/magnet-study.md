@@ -2,7 +2,7 @@
 title: Magnet study ng isang sketch
 summary: Gawing flat na magnetic model ang mga closed profile ng iyong mga sketch (iron, magnet, coil), tingnan ang field, at basahin ang force at torque sa isang body.
 keywords: magnet, magnetic, magnetostatic, field, flux density, force, torque, coil, yoke, iron, B-H curve, permanent magnet, actuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Gamitin ang {{ui:Higit pa}} sa Features toolbar › {{ui:Magnet study ng mga sketch…}} sa piyesang may sketch. Ang bawat closed shape sa mga sketch na lalagyan mo ng tsek ay isang region ng flat na model; kinukuwenta ng study ang magnetic field B, ang force at ang torque sa body na pipiliin mo.

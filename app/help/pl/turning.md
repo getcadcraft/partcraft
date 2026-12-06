@@ -2,7 +2,7 @@
 title: Toczenie na tokarce
 summary: Planuj, zgrubnie i wykańczająco toczenie, wykonuj rowki, odcinanie, gwint i wiercenie na toczonej części, z zarysu, jaki część tworzy, gdy się obraca. Narzędzia tokarskie, posuwy na obrót, postprocesory tokarskie i czego nie udowodniono.
 keywords: toczenie, tokarka, toczyć, planowanie, zgrubne, wykańczanie, rowek, rowkowanie, odcinanie, odcięcie, gwint, gwintowanie, g32, g33, g96, stała prędkość skrawania, css, promień wierzchołka, płytka, pręt, uchwyt, średnica, posuw na obrót, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 W Wytwarzaniu jest siedem operacji dla tokarki. Działają na każdej części: skrawany jest **zarys, jaki część tworzy, gdy się obraca** wokół środka półfabrykatu, więc część nieokrągła jest toczona do okrągłego kształtu, który ją trzyma.

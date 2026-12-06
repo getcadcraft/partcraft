@@ -2,7 +2,7 @@
 title: Crescer uma forma a partir de cargas (Generativo)
 summary: Escolha as faces que são fixas e carregadas, regiões a manter e a manter livres, volumes-alvo e materiais, e gere resultados: as formas mais rígidas encontradas para cada volume, verificadas de novo como sólidos, comparadas em uma tabela e baixadas como STL, STEP ou uma nova peça.
 keywords: projeto generativo, otimização topológica, SIMP, leve, treliça, forma orgânica, resultados, comparar, massa, fração de volume, preservar, manter sólido, obstáculo, manter vazio, espaço de projeto, espessura mínima de barra, STL, impressão 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 A área de trabalho Generativo remove o material que as cargas não precisam. Você diz onde a peça é fixada e carregada, o que deve ficar e o que deve ficar livre; o PartCraft encontra a forma mais rígida para cada volume-alvo (**otimização topológica**), verifica cada uma de novo como sólido com o material real e mostra os resultados lado a lado. Ele trabalha sobre as faces nomeadas que o kernel de malha atribui à peça (veja [O kernel de malha](topic:solid-kernels)).

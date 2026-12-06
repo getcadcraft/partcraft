@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Timp de front",
-  "fields.surge.r.half": "Timp până la jumătatea valorii"
+  "fields.surge.r.half": "Timp până la jumătatea valorii",
+  "fields.error.singular": "matrice singulară",
+  "fields.error.unconnected": "un nod nu este conectat la nicio temperatură cunoscută"
 }

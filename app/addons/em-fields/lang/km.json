@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ពេលវេលាផ្នែកមុខ",
-  "fields.surge.r.half": "ពេលវេលាដល់ពាក់កណ្តាលតម្លៃ"
+  "fields.surge.r.half": "ពេលវេលាដល់ពាក់កណ្តាលតម្លៃ",
+  "fields.error.singular": "ម៉ាទ្រីសដែលមិនអាចបញ្ច្រាសបាន។",
+  "fields.error.unconnected": "ណូដមួយមិនបានភ្ជាប់ទៅនឹងសីតុណ្ហភាពដែលស្គាល់ណាមួយឡើយ។"
 }

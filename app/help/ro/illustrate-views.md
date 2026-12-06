@@ -2,7 +2,7 @@
 title: Vizualizări, aspecte, secțiuni și lupa
 summary: Un manual păstrează o listă ordonată de vizualizări. Fiecare reține camera, starea explodată și, pentru fiecare piesă, dacă este arătată, în mod fantomă, opacitatea și culoarea ei, plus un stil, o secțiune sau un decupaj în cub și o lupă.
 keywords: ilustrare, vizualizare, cameră, ascundere, fantomă, izolare, opacitate, culoare, secțiune, decupaj, lupă, raze x, stil desen în linii
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scena și vizualizările ei

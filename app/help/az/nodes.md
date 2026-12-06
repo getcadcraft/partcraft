@@ -2,7 +2,7 @@
 title: Düyünlər: naqilləmə ilə model qurun
 summary: Ədədləri nöqtələrə, nöqtələri əyrilərə, əyriləri səthlərə birləşdirin. Bir ədədi dəyişdikdə aşağı axındakı hər şey yenidən qurulur. Hər düyün həm də CraftScript sətridir və qrafik detal faylında saxlanılır.
 keywords: düyünlər, düyün redaktoru, vizual skriptləmə, parametrik, qrafik, naqillər, portlar, sərbəst forma, freeform, nurbs, loft, ekstrüziya, fırlatma, dairə, əyri, səth, ardıcıllıq, aralıq, təsadüfi, siyahı, skript, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Düyünlər** redaktoru qutuları naqillə birləşdirərək həndəsə qurur. Hər qutu (düyün) kiçik bir iş görür: ədəd, nöqtə, dairə, loft yaradır. Bir düyünün nəticəsini növbətisinin girişinə birləşdirirsiniz və başlanğıcdakı ədədi dəyişdikdə model ardınca gəlir.

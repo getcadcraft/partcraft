@@ -2,7 +2,7 @@
 title: Mecanizado de 4 y 5 ejes
 summary: Indique a PartCraft qué ejes rotatorios tiene la máquina, incline la herramienta para cualquier operación ordinaria, acabe una superficie con una fresa de punta esférica que se inclina mientras corta, o gire la pieza bajo la herramienta en un 4.º eje. Qué se escribe en el código G y qué no se ha probado.
 keywords: 5 ejes, cinco ejes, 4 ejes, cuarto eje, multieje, multi eje, 3+2, indexado, posicional, inclinación, herramienta inclinada, rotatorio, trunnion, mesa, cabezal, eje A, eje B, eje C, TCP, RTCP, punto central de la herramienta, G43.4, tiempo inverso, G93, cinemática, pivote, swarf, ángulo de avance
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Fabricación puede mantener la herramienta en un ángulo, y puede mover los ejes rotatorios mientras corta. Tres cosas lo hacen, de la más sencilla a la más compleja.

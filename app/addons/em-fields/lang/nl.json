@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Fronttijd",
-  "fields.surge.r.half": "Tijd tot halve waarde"
+  "fields.surge.r.half": "Tijd tot halve waarde",
+  "fields.error.singular": "singuliere matrix",
+  "fields.error.unconnected": "een knooppunt is met geen enkele bekende temperatuur verbonden"
 }

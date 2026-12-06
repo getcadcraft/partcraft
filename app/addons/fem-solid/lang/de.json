@@ -17,7 +17,7 @@
   "mat.label": "Material",
   "mat.steel": "Stahl (A36)",
   "mat.stainless": "Edelstahl 304",
-  "mat.aluminium": "Aluminium 6061-T6",
+  "mat.aluminium": "Aluminum 6061-T6",
   "mat.titanium": "Titan Ti-6Al-4V",
   "mat.abs": "ABS",
   "mat.custom": "Benutzerdefiniert",

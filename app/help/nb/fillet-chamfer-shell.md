@@ -2,7 +2,7 @@
 title: Avrund, fas og gjør hult med Avrunding, Fasing og Skall
 summary: Velg kanter og legg til avrundinger med konstant eller variabel radius og fasinger med lik avstand, to avstander eller avstand og vinkel. Gjør en del hul med Skall ved å velge flatene som skal åpnes, endre hvilke kanter eller flater en funksjon bruker, og fiks de vanlige feilene.
 keywords: avrunding, avrund, blanding, fasing, fas, skall, gjør hult, veggtykkelse, kanter, flater, velg kanter, shift-klikk, åpen flate, eksakt kjerne, nettkjerne, ikke bygget
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Goobaha magnetic-ka 2-D (casharka)
 summary: Xisaabi goobta magnetic-ka ee electromagnet ama magnet joogto ah maktabada falanqaynta: socodsii tusaalooyinka, akhri flux density-ga, goobta farqiga, inductance-ka iyo jiidista, beddel naqshadda, oo dhis moodeelkaaga coil-ka, magnet-ka iyo birta.
 keywords: magnetic, magnetostatics, goobta magnetic-ka, flux density, tesla, electromagnet, solenoid, coil, ampere-turns, core bir, farqiga hawada, permeability, inductance, xoogga magnetic-ka, reluctance, magnetic circuit, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, permanent magnet, neodymium, ndfeb, ferrite, remanence, working point, recoil, leakage, holding magnet
-from: 215f6601
+from: f71cbb28
 ---
 
 Maktabada falanqaynta PartCraft waxay xisaabin kartaa goobta magnetic-ka ee coil-ka iyo birta 2-D: qaybta gudaheeda oo dheer oo isku mid ah dhererkeeda, sida electromagnet, core-ka transformer-ka, busbar-ka ama qaybta motor-ka. Casharkan wuxuu socodsiinayaa tusaalaha electromagnet-ka ee maktabada, wuxuu akhrinayaa waxa uu sheegayo, wuxuu beddelayaa, wuxuu tusayaa sida moodeel naftaada loo dhiso, kadibna wuxuu ku daraa magnet joogto ah.

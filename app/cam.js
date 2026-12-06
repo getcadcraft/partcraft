@@ -110,10 +110,10 @@ const H = { clearance: [0, 500, 10], retract: [0, 500, 5], feedHeight: [0.1, 100
 const HF = { clearance: H.clearance, retract: H.retract, bottom: H.bottom };
 export const OP_PARAMS = {
   face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y'] },
-  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1] },
+  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] },
   // 0.4 P24: engagement = the radial width each pass cuts, as a fraction of the diameter; helixR × D the entry helix
   adaptive: { ...H, engagement: [0.05, 0.45, 0.15], stepdown: [0.05, 100, 6], leave: [0, 20, 0], leaveAxial: [0, 20, 0], helixR: [0.05, 1, 0.25], rampAngle: [0.5, 45, 2], breakthrough: [0, 20, 1] },
-  contour: { ...H, side: ['auto', 'outside', 'inside'], stepdown: [0.05, 100, 2], leave: [0, 20, 0], climb: true, lead: [0, 5, 0.5], tabs: [0, 32, 0], tabWidth: [0.5, 100, 6], tabHeight: [0.1, 100, 2], breakthrough: [0, 20, 1], holes: false, ramp: false, rampAngle: [0.5, 45, 3] },
+  contour: { ...H, side: ['auto', 'outside', 'inside'], stepdown: [0.05, 100, 2], leave: [0, 20, 0], climb: true, lead: [0, 5, 0.5], tabs: [0, 32, 0], tabWidth: [0.5, 100, 6], tabHeight: [0.1, 100, 2], breakthrough: [0, 20, 1], holes: false, ramp: false, rampAngle: [0.5, 45, 3], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] },
   drill: { ...H, cycle: ['peck', 'drill', 'chipbreak'], peck: [0.05, 100, 3], rPlane: [0.1, 100, 2], breakthrough: [0, 20, 1], fullDiameter: true, diameter: [0, 250, 0] },
   chamfer: { ...H, width: [0.05, 20, 0.5], tipOffset: [0, 20, 0.5], holes: true },
   // 0.7 LC.15, 3D finishing of the whole model (cam-finish.js): stepover × D; tolerance, leave and bottom in mm; angles in degrees

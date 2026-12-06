@@ -2,7 +2,7 @@
 title: Rivoluzionare un pezzo tornito
 summary: Disegnare metà profilo accanto a una linea di mezzeria, rivoluzionarlo in un pezzo tondo, scegliere asse e angolo, e usare un taglio di rivoluzione per le scanalature.
 keywords: rivoluzione, sporgenza di rivoluzione, taglio di rivoluzione, pezzo tornito, tornio, albero, asse, linea di mezzeria, scanalatura, angolo, rev cut
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rivoluzione}} fa ruotare un profilo attorno a un asse, come un pezzo fatto al tornio: alberi, pulegge, flange, manopole. **Taglio di rivoluzione** (nel menu {{ui:Altro}} del gruppo Funzioni) fa ruotare un profilo per rimuovere materiale, per scanalature e incavi.

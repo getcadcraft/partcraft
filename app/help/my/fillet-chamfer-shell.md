@@ -2,7 +2,7 @@
 title: Fillet၊ Chamfer နှင့် Shell ဖြင့် ဝိုင်းခြင်း၊ ဘေးစောင်းခြင်းနှင့် hollow လုပ်ခြင်း
 summary: အစွန်းများ ရွေးပြီး ကိန်းသေ သို့မဟုတ် variable-radius fillet နှင့် equal၊ two-distance သို့မဟုတ် distance-angle chamfer ထည့်ပါ၊ Shell ဖြင့် ဖွင့်ရမည့် မျက်နှာများ ရွေး၍ အပိုင်းကို hollow လုပ်ပါ၊ feature ၏ အသုံးပြုသော အစွန်း သို့မဟုတ် မျက်နှာများကို ပြောင်းပါ၊ အများဆုံး ပျက်ကွက်မှုများကို ပြင်ပါ။
 keywords: fillet, round, blend, chamfer, bevel, shell, hollow, နံရံအထူ, အစွန်းများ, မျက်နှာများ, pick edges, shift click, open face, exact kernel, mesh kernel, မတည်ဆောက်ရသေး
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

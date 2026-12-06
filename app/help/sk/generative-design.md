@@ -2,7 +2,7 @@
 title: Vytvorenie tvaru zo zaťaženia (Generatívny návrh)
 summary: Vyberte plochy, ktoré sú podopreté a zaťažené, oblasti, ktoré sa majú zachovať a držať voľné, cieľové objemy a materiály, a generujte výsledky: najtuhšie tvary nájdené pre každý objem, znovu skontrolované ako telesá, porovnané v tabuľke a stiahnuteľné ako STL, STEP alebo nová súčiastka.
 keywords: generatívny návrh, topologická optimalizácia, SIMP, ľahká konštrukcia, mriežka, organický tvar, výsledky, porovnanie, hmotnosť, objemový podiel, zachovať, prekážka, priestor návrhu, minimálna veľkosť prvku, STL, 3D tlač
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Pracovný priestor Generatívny odstraňuje materiál, ktorý zaťaženia nepotrebujú. Určíte, kde je súčiastka upevnená a zaťažená, čo musí zostať a čo musí zostať voľné; PartCraft nájde najtuhší tvar pre každý cieľový objem (**topologická optimalizácia**), každý tvar znovu skontroluje ako teleso so skutočným materiálom a zobrazí výsledky vedľa seba. Pracuje na pomenovaných plochách, ktoré súčiastke dáva jadro siete (pozri [Jadro siete](topic:solid-kernels)).

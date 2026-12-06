@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Homlokidő",
-  "fields.surge.r.half": "Felezési idő"
+  "fields.surge.r.half": "Felezési idő",
+  "fields.error.singular": "szinguláris mátrix",
+  "fields.error.unconnected": "egy csomópont nem kapcsolódik ismert hőmérséklethez"
 }

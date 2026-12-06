@@ -2,7 +2,7 @@
 title: Nervios y cartelas
 summary: Rigidice una pieza con un nervio dibujado como una sola línea: se rellena desde la línea hasta las paredes, con un espesor fijo a través del plano del croquis, del lado que elija.
 keywords: nervio, cartela, alma, rigidizador, riostra, soporte, soporte de esquina, pared delgada, reforzar
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

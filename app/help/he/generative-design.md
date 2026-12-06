@@ -2,7 +2,7 @@
 title: יצירת צורה מעומסים (Generative)
 summary: בחירת הפאות שמוחזקות ונתונות בעומס, אזורים לשמירה ולשמירה פנויה, נפחי יעד וחומרים, ויצירת תוצאות: הצורות הנוקשות ביותר שנמצאו לכל נפח, נבדקות שוב כמוצקים, מושוות בטבלה והורדות כ-STL, STEP או כחלק חדש.
 keywords: generative design, topology optimization, topology optimisation, SIMP, lightweight, lattice, organic shape, outcomes, compare, mass, volume fraction, preserve, keep-in, obstacle, keep-out, design space, minimum member size, STL, 3D printing, עיצוב גנרטיבי, אופטימיזציית טופולוגיה, SIMP, משקל קל, סריג, צורה אורגנית, תוצאות, השוואה, מסה, שבר נפח, שימור, מכשול, מרחב תכנון, גודל מינימלי של אלמנט, הדפסה תלת-ממדית
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 סביבת העבודה Generative מסירה חומר שהעומסים אינם צריכים. אתם אומרים איפה החלק מוחזק ונתון בעומס, מה חייב להישאר ומה חייב להישאר פנוי; PartCraft מוצא את הצורה הנוקשה ביותר עבור כל נפח יעד (**אופטימיזציית טופולוגיה**), בודק כל אחת שוב כמוצק עם החומר האמיתי, ומציג את התוצאות זו לצד זו. הוא פועל על הפאות הנקובות שקרנל הרשת נותן לחלק (ראו [קרנל הרשת](topic:solid-kernels)).

@@ -49,9 +49,10 @@ const LABEL_KEYS = {
   pullout: 'mfg.param.pullout', feedFactor: 'mfg.param.feed_factor', zFrom: 'mfg.param.z_from', zTo: 'mfg.param.z_to', minDepth: 'mfg.param.min_depth',
   z: 'mfg.param.part_z', pitch: 'mfg.param.pitch', passes: 'mfg.param.passes', spring: 'mfg.param.spring', zStart: 'mfg.param.z_start', length: 'mfg.param.length',
   action: 'mfg.param.action', approach: 'mfg.param.approach', over: 'mfg.param.over',
+  reliefs: 'mfg.param.reliefs', tside: 'mfg.param.relief_side',   // 0.13 MW.19
 };
 const label = (k) => (LABEL_KEYS[k] ? t(LABEL_KEYS[k]) : k);
-const CHOICES = { direction: ['x', 'y'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around'], action: ['set', 'measure'] };
+const CHOICES = { direction: ['x', 'y'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around'], action: ['set', 'measure'], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] };
 const choice = (k, v) => ((CHOICES[k] || []).includes(v) ? t(`mfg.choice.${k}.${v}`) : v);
 const NEEDS_GEO = { pocket: true, adaptive: true, contour: true, drill: true, chamfer: true, probe: true };   // the rest take the whole model: nothing to pick
 const TOOL_FOR = { face: ['face', 'flat'], pocket: ['flat', 'bull', 'ball'], adaptive: ['flat', 'bull'], contour: ['flat', 'bull'], drill: ['drill'], chamfer: ['chamfer'], parallel: ['ball', 'bull', 'flat'], scallop: ['ball', 'bull'],
@@ -572,6 +573,7 @@ function renderOpEditor(host, box, st, op, p, K) {
     add(t('mfg.op.moves'), p.moves.length);
     if (p.info.holes) add(t('mfg.op.holes'), p.info.holes);
     if (p.info.loops) add(t('mfg.op.loops'), p.info.loops);
+    if (p.info.reliefs) add(t('mfg.op.reliefs'), p.info.reliefs);   // 0.13 MW.19
     if (p.info.entries) add(t('mfg.op.entries'), p.info.entries);
     if (p.info.levels) add(t('mfg.op.levels'), p.info.levels);
     if (p.info.passes) add(t('mfg.op.passes'), p.info.passes);

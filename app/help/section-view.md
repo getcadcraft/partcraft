@@ -12,7 +12,7 @@ Only the view is cut. The part, its volume, measurements and exports stay whole,
 
 ## Cut through the middle
 
-1. Press {{key:X}}. The part is cut by the front plane through its middle, and the cut faces are filled with a tinted colour.
+1. Press {{key:X}}. The part is cut by the front plane through its middle, and the cut faces are filled with a tinted color.
 2. Drag the {{ui:Position}} slider, or type a distance in mm, to move the cut.
 3. Choose another {{ui:Plane}}: {{ui:Front (XY)}}, {{ui:Top (XZ)}} or {{ui:Right (YZ)}}.
 4. Tick {{ui:Cut away the other side}} to keep the half that was cut away instead.

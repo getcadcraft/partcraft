@@ -2,7 +2,7 @@
 title: Interaktiivinen 3D-tiedosto
 summary: Vie ohje yhtenä HTML-tiedostona, joka aukeaa offline missä tahansa selaimessa ilman asennusta, tiliä tai seurantaa: malli, näkymät, osaluettelo (linkitetty molempiin suuntiin), animaatio ja suurennuslasi.
 keywords: havainnollista, interaktiivinen, 3D-tiedosto, html, offline, katselin, jakaminen, asiakas, tuotantolattia
-from: 4de4e074
+from: b7163f97
 ---
 
 Valitse {{ui:Vie}}, sitten {{ui:Muodossa}} {{ui:Interaktiivinen 3D-tiedosto (HTML, aukeaa offline)}}: tallentuu yksi `.html`-tiedosto. Lähetä se sähköpostilla, siirrä USB-muistitikulle tai jaettuun kansioon: se aukeaa missä tahansa selaimessa, joka tukee WebGL 2:ta, tietokoneella, tabletilla tai puhelimella.

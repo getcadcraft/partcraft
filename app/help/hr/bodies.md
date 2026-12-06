@@ -2,7 +2,7 @@
 title: Spajanje, pomicanje i skaliranje tijela; uzorci po putanji
 summary: Izradite zasebna tijela, zatim ih naknadno spojite, izrežite ili presijecite, pomaknite, okrenite, poravnajte ili kopirajte, skalirajte jednoliko ili po X, Y i Z te kopirajte značajke ili tijela duž krivulje.
 keywords: tijelo, tijela, više tijela, novo tijelo, spajanje, bulova operacija, spoji, izreži, presijeci, oduzmi, unija, zadrži alate, pomakni tijelo, kopiraj tijelo, okreni tijelo, poravnaj, pomak, skaliranje, neravnomjerno skaliranje, rastezanje, afino, uzorak po putanji, uzorak duž krivulje, uzorak vođen krivuljom
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Lekerekítés, letörés és üregesítés a Lekerekítéssel, Letöréssel és Héjazással
 summary: Jelöljön ki éleket, és adjon hozzá állandó vagy változó sugarú lekerekítést, valamint azonos, két távolságú vagy távolság-szög letöréseket; a Héjazással üregesítse ki az alkatrészt a nyitandó lapok kijelölésével; módosítsa, mely éleket vagy lapokat használja egy jellemző, és javítsa a szokásos hibákat.
 keywords: lekerekítés, kerekítés, átmenet, letörés, ferdítés, héjazás, üreges, falvastagság, élek, lapok, élek kijelölése, shift kattintás, nyitott lap, pontos kernel, hálókernel, nincs még elkészítve
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

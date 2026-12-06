@@ -2,7 +2,7 @@
 title: Kuza umbo kutokana na mizigo (Generative)
 summary: Chagua nyuso zinazoshikiliwa na zinazobebeshwa mzigo, maeneo ya kubaki na yale ya kubaki wazi, ujazo lengwa na vifaa, kisha tengeneza matokeo: umbo gumu zaidi lililopatikana kwa kila ujazo, likikaguliwa tena kama kigumu, likilinganishwa kwenye jedwali na kupakuliwa kama STL, STEP au sehemu mpya.
 keywords: generative design, topology optimization, topology optimisation, SIMP, nyepesi, lattice, umbo hai, matokeo, linganisha, uzito, sehemu ya ujazo, preserve, keep-in, obstacle, keep-out, nafasi ya usanifu, ukubwa mdogo wa mwanachama, STL, uchapishaji wa 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Nafasi ya kazi ya Generative huondoa nyenzo ambazo mizigo haihitaji. Unasema mahali sehemu inaposhikiliwa na kubebeshwa mzigo, kipi kinapaswa kubaki na kipi kinapaswa kubaki wazi; PartCraft hupata umbo gumu zaidi kwa kila ujazo lengwa (**topology optimisation**), huukagua tena kama kigumu chenye nyenzo halisi, na huonyesha matokeo kando kwa kando. Inafanya kazi kwenye nyuso zilizopewa majina ambazo mesh kernel hutoa kwa sehemu (angalia [The mesh kernel](topic:solid-kernels)).

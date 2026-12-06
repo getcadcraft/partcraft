@@ -2,7 +2,7 @@
 title: Vistas, aparências, cortes e a lupa
 summary: Um manual mantém uma lista ordenada de vistas. Cada uma guarda a câmera, o estado explodido e, para cada peça, se ela está mostrada ou esmaecida, sua opacidade e cor, além de um estilo, um corte de seção ou recorte em caixa e uma lupa.
 keywords: ilustrar, vista, câmera, ocultar, esmaecer, isolar, opacidade, cor, corte, recorte, lupa, raio-x, estilo de line art
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## A cena e as suas vistas

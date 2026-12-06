@@ -2,7 +2,7 @@
 title: Ribber og knutepunktsplater
 summary: Stiv av et emne med en ribbe tegnet som én linje. Den fylles fra linjen til veggene, en satt tykkelse på tvers av skissplanet, på siden du velger.
 keywords: ribbe, knutepunktsplate, steg, avstivning, stiver, beslag, hjørnestøtte, tynn vegg, forsterke
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

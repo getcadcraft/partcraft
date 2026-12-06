@@ -2,7 +2,7 @@
 title: Bor hull og forsenkinger i skissepunkter
 summary: Sett punkter i en skisse på en flate, lag enkle, forsenkede, nedsenkede eller gjengede (ISO-metriske) hull i hvert punkt, angi diameter og dybde, og rett opp hull som bores feil vei.
 keywords: hull, hullveiviser, bore, modellert gjenge, 3D-printing, forsenkning, cbore, nedsenking, csink, gjenget hull, gjenge, borediameter, gjennomgående, blindhull, boltehull, punkter, hullsentre
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hull}} borer ett hull i hvert løse punkt i en skisse. Et løst punkt er et laget med punktverktøyet, ikke enden av en linje eller sentrum av en sirkel.

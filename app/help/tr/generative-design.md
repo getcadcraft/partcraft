@@ -2,7 +2,7 @@
 title: Yüklerden şekil üretme (Üretken)
 summary: Tutulan ve yüklenen yüzeyleri, tutulacak ve boş bırakılacak bölgeleri, hedef hacimleri ve malzemeleri seçin; sonuçları üretin: her hacim için bulunan en rijit şekiller, katı olarak yeniden denetlenmiş, bir tabloda karşılaştırılmış ve STL, STEP ya da yeni bir parça olarak indirilmiş.
 keywords: üretken tasarım, topoloji optimizasyonu, SIMP, hafifletme, kafes, organik şekil, sonuçlar, karşılaştır, kütle, hacim oranı, koru, içeride tut, engel, dışarıda tut, tasarım alanı, minimum eleman boyutu, STL, 3B baskı
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Üretken çalışma alanı, yüklerin ihtiyaç duymadığı malzemeyi kaldırır. Parçanın nerede tutulduğunu ve yüklendiğini, neyin kalması ve neyin boş kalması gerektiğini belirtirsiniz; PartCraft her hedef hacim için en rijit şekli bulur (**topoloji optimizasyonu**), her birini gerçek malzemeyle katı olarak yeniden denetler ve sonuçları yan yana gösterir. Ağ çekirdeğinin parça için verdiği adlandırılmış yüzeylerde çalışır (bkz. [Ağ çekirdeği](topic:solid-kernels)).

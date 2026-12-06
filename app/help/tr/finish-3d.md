@@ -2,7 +2,7 @@
 title: "3D yüzey işlemi: paralel ve scallop"
 summary: "Bütün modelin eğri yüzeyini bir bilyalı, yuvarlak uçlu ya da düz uçlu freze ile bitirin; istediğiniz açıda paralel çizgiler halinde ya da aralarındaki sırtların istediğiniz yüksekliği koruyacak şekilde belirli bir mesafe aralıklı geçişlerle. Yolların neyi garanti ettiği ve neyi etmediği."
 keywords: "3d yüzey işlemi, bitirme, paralel, raster, scallop, sabit scallop, sırt, bilyalı uçlu, yuvarlak uç, yüzey, tolerans, adım aralığı, eğim, bırakılacak malzeme, düşen freze, yanlış kesim"
-from: 942d2341
+from: 3411b957
 ---
 
 İmalat'taki iki işlem, **modelin bütün yüzeyini** takımı dik tutarak (üç eksen) keser. Hiç seçim istemezler; yukarıdan görülebilen modelin tamamıyla çalışırlar. Önce parçayı kabaca işleyin (uyarlanabilir ya da cep); üzerinde kesilmemiş malzeme bulunan bir bitirme geçişi derin keseceği konusunda uyarır.

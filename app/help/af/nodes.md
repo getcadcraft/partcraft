@@ -2,7 +2,7 @@
 title: Knope: bou 'n model deur te bedraad
 summary: Koppel getalle aan punte, punte aan krommes, krommes aan oppervlaktes. Verander 'n getal en alles stroomaf bou weer. Elke knoop is ook 'n reël CraftScript, en die grafiek word in die lêer gestoor.
 keywords: knope, knoopredigeerder, visuele skripsie, parametries, grafiek, drade, poorte, vryvorm, nurbs, loft, ekstrusie, roteer, sirkel, kromme, oppervlak, reeks, omvang, ewekansig, lys, skrip, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Die **Knope**-redigeerder bou meetkunde deur blokkies aan mekaar te koppel. Elke blokkie (’n knoop) doen een klein werk: maak 'n getal, 'n punt, 'n sirkel, 'n loft. Jy koppel die resultaat van een aan die invoer van die volgende, en die model volg wanneer jy 'n getal aan die begin verander.

@@ -2,7 +2,7 @@
 title: Pag-turn sa lathe
 summary: Face, rough, finish, groove, part off, thread at drill sa isang turned na piyesa, mula sa outline na bumubuo sa piyesa kapag umiikot ito. Lathe tool, feed bawat revolution, lathe post, at ano ang hindi pa napatunayan.
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, pare-parehong surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 May pitong operation ang Manufacture para sa lathe. Gumagana ang mga ito sa anumang piyesa: ang pinuputol ay ang **outline na bumubuo sa piyesa kapag umiikot ito** sa paligid ng gitna ng stock, kaya ang piyesang hindi bilog ay tinuturn pababa sa hugis na bilog na may hawak nito.

@@ -2,7 +2,7 @@
 title: 데이터 내보내기: 데이터 시트, 필드, 메시
 summary: 생성된 바디의 데이터 시트를 JSON 또는 PDF로, 필드를 VTK 이미지(.vti) 또는 OpenVDB 레벨 셋(.vdb)으로, 표면을 ParaView 및 기타 분석 도구용 VTK 메시(.vtu)로 저장하고, 메시를 생성기 데이터가 담긴 3MF로 저장합니다. 같은 파트는 항상 같은 파일을 기록합니다.
 keywords: 내보내기, 데이터 시트, json, pdf, vti, vtu, vtk, paraview, 3mf, 필드, 부호 있는 거리, fea, cfd, 메타데이터, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:엔지니어}} 작업 공간에서, 또는 생성된 바디의 속성에서 **데이터 내보내기**를 여십시오:

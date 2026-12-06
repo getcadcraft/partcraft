@@ -2,7 +2,7 @@
 title: Taladrar agujeros y avellanados en puntos de boceto
 summary: Poner puntos en un boceto sobre una cara, hacer agujeros simples, avellanados, cónicos o roscados (métrica ISO) en cada punto, fijar diámetro y profundidad, y corregir agujeros que se taladran en la dirección equivocada.
 keywords: agujero, asistente de agujeros, taladro, rosca modelada, impresión 3D, avellanado, cbore, avellanado cónico, csink, agujero roscado, rosca, diámetro de broca de roscado, rosca métrica, M6, pasante, agujero ciego, agujero para perno, puntos, centros de agujeros
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Agujero}} taladra un agujero en cada punto suelto de un boceto. Un punto suelto es uno hecho con la herramienta Punto, no el extremo de una línea ni el centro de un círculo.

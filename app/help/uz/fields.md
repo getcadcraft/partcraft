@@ -2,7 +2,7 @@
 title: Maydonlar: shakllar masofa sifatida
 summary: Maydon nima (shakl sirtigacha masofa sifatida saqlanadi), uni skriptda primitivlardan, boolean amallardan, panjaralar va minimal sirtlardan qanday yasash, u qanday jismga aylanishi va nega bir xil skript doim bir xil baytlarni berishi.
 keywords: maydon, imzoli masofa, sdf, voksel, gyroid, tpms, panjara, boolean, offset, qobiq, aralashtirish, ikki tomonlama kontur, deterministik, yopiq, manifold, gʻisht
-from: faab7480
+from: 61d8abb2
 ---
 
 **Maydon** shaklni har qanday nuqtadan uning sirtigacha boʻlgan masofa orqali tasvirlaydi: ichkarida manfiy, sirtda nol, tashqarida musbat. Radiusi 5 boʻlgan sfera bu "markazgacha masofa minus 5". Shakllarni birlashtirish masofalar ustida arifmetika: birlashma ikkitadan kichigi, kesishma kattasi, bir shakldan ikkinchisini ayirish esa birinchisi va ikkinchisining manfiysi orasidagi kattasi. Shaklni 1 mm kattalashtirish masofadan 1 ni ayirishdir; devor ichi boʻsh shakl masofaning oʻzi, qayta buklangan holda.

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Faktor kakovosti",
   "physics.mems.a.um": "Reža (µm)",
   "physics.mems.a.q": "Faktor kakovosti",
-  "physics.stray.p.layout": "Prerez prizora: vir v modri, detektor v rdeči barvi"
+  "physics.stray.p.layout": "Prerez prizora: vir v modri, detektor v rdeči barvi",
+  "physics.error.notpd": "ni pozitivno definitno",
+  "physics.error.forward": "semi2d: prevodna polarizacija ni modelirana",
+  "physics.drive.u.pole_pairs": "pari polov",
+  "physics.drive.u.pct_first": "% prvega",
+  "physics.stray.u.source_port": "° vrata vira",
+  "physics.stray.u.detector_port": "° vrata detektorja"
 }

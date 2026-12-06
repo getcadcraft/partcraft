@@ -2,7 +2,7 @@
 title: Teplo, tepelné napätie a vybočenie
 summary: Zistite teploty v súčiastke z pevných teplôt, tepelného toku, tepelného výkonu, konvekcie a žiarenia (ustálene alebo v čase), zaťažte štúdiu napätia nárastom teploty a zistite zaťaženie, pri ktorom sa štíhla súčiastka vybočí, spolu s tým, čo každá metóda dokáže a nedokáže povedať.
 keywords: tepelný, prenos tepla, teplo, teplota, vedenie, konvekcia, súčiniteľ prestupu tepla, žiarenie, emisivita, tepelný tok, tepelný výkon, vnútorný zdroj tepla, chladič, nestacionárny, čas, chladnutie, ohrev, Crank–Nicolson, implicit Euler, tepelná bilancia, tepelné napätie, tepelné napätie v čase, nestacionárne tepelné napätie, prudké ochladenie, história napätia, najhorší čas, tepelná rozťažnosť, súčiniteľ rozťažnosti, vybočenie, Eulerovo vybočenie, faktor zaťaženia, kritické zaťaženie, stĺp, štíhly, vlastné číslo
-from: 1a1b7545
+from: 52740004
 ---
 
 Tieto štúdie sú v pracovnom priestore Simulation vedľa statického napätia a vlastných frekvencií (pozri [Kontrola napätia a deformácie](topic:simulation)). Vyberte ich v poli **Typ** v paneli. Používajú rovnakú sieť malých kociek a rovnaký zoznam materiálov; každý materiál z knižnice má tepelnú vodivosť, merné teplo a súčiniteľ rozťažnosti (typické hodnoty z tabuliek, zobrazené pod **Vlastnosti**).

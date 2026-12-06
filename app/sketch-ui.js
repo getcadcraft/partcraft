@@ -9,13 +9,17 @@ import { t } from './i18n.js';
 import { planeFrame } from './kernel.js';
 import * as V from './vec.js';
 import * as S from './sketch.js';
+import * as TX from './sketch-text.js';
 
 export function mountSketch(ctx) {
   const { ST, ui, editor, tokens, status, currentFrame, rebuild, commit, endPick, renderAll, updateTools, focusStage, notInDesign } = ctx;
 
   // ---------------------------------------------------------------- sketch mode
-  function startSketch() {
+  function startSketch(how) {
     if ((!ST.M && !ST.useExact) || notInDesign()) return;
+    ST.pendingReplane = null;
+    if (how === 'replane') { replaneSketch(); return; }   // 0.13 ORS4.23
+    if (how === 'replace') { replaceSketch(); return; }
     if (ST.mode === 'sketch' || ST.mode === 'drawing') return;
     if (ST.mode === 'pick') endPick();
     if (ST.sel?.kind === 'feature') {
@@ -35,7 +39,67 @@ export function mountSketch(ctx) {
     updateTools();
   }
 
+  /** 0.13 ORS4.23: put an existing sketch on another plane or flat face. Its drawing keeps its own x, y; the features made
+   *  from it follow it. The next plane or face picked is the new one (as for a new sketch); Esc stops. */
+  function replaneSketch() {
+    if (ST.mode === 'drawing') return;
+    const id = ST.mode === 'sketch' ? ST.editing : ST.sel?.kind === 'feature' && P.featureById(ST.part, ST.sel.id)?.type === 'sketch' ? ST.sel.id : null;
+    if (!id) { status(t('app.sketch.replane_pick_sketch')); return; }
+    if (ST.mode === 'sketch') exitSketch();
+    if (ST.mode === 'pick') endPick();
+    ST.sel = { kind: 'feature', id };
+    ST.pendingReplane = id;
+    ST.pendingSketch = true;
+    ctx.syncPlanes();
+    status(t('app.sketch.replane_where', { name: P.featureById(ST.part, id).name }), true);
+    updateTools();
+  }
+
+  /** The feature a plane or face reference leans on (null for a base plane or a fixed one). */
+  const leansOn = (plane) => (plane && (plane.kind === 'ref' || plane.kind === 'face') ? plane.feature : plane?.feature ?? null);
+
+  function replaneTo(id, plane) {
+    ST.pendingSketch = false; ST.pendingReplane = null;
+    const f = P.featureById(ST.part, id);
+    if (!f) return;
+    const at = P.indexOf(ST.part, id);
+    const leans = new Set([leansOn(plane), ...P.dependsOn({ type: 'sketch', plane })].filter(Boolean));
+    if ([...leans].some((on) => on === id || P.indexOf(ST.part, on) > at)) { status(t('app.sketch.replane_later', { name: f.name })); ctx.syncPlanes(); updateTools(); return; }
+    const before = JSON.stringify(f.plane);
+    if (JSON.stringify(plane) === before) { status(t('app.sketch.replane_same')); ctx.syncPlanes(); updateTools(); return; }
+    if (ST.regen && !planeFrame(plane, ST.regen, ST.part)) { status(t('app.sketch.replane_failed', { name: f.name })); ctx.syncPlanes(); updateTools(); return; }
+    commit(t('app.undo.replane'), () => { f.plane = JSON.parse(JSON.stringify(plane)); });
+    ST.sel = { kind: 'feature', id };
+    renderAll();
+    status(t('app.sketch.replane_done', { name: f.name, plane: planeLabel(f.plane) }));
+  }
+
+  /** 0.13 ORS4.23: the features made from the open (or selected) sketch use another sketch instead. Only a sketch that comes
+   *  before every one of them can take its place; the old sketch stays in the tree, unused, for you to delete or keep. */
+  async function replaceSketch() {
+    const id = ST.mode === 'sketch' ? ST.editing : ST.sel?.kind === 'feature' && P.featureById(ST.part, ST.sel.id)?.type === 'sketch' ? ST.sel.id : null;
+    if (!id) { status(t('app.sketch.replace_pick_sketch')); return; }
+    const old = P.featureById(ST.part, id);
+    const users = ST.part.features.filter((f) => f.sketch === id);
+    if (!users.length) { status(t('app.sketch.replace_unused', { name: old.name })); return; }
+    const first = Math.min(...users.map((f) => P.indexOf(ST.part, f.id)));
+    const can = ST.part.features.filter((f, i) => f.type === 'sketch' && f.id !== id && i < first).slice(-8);
+    if (!can.length) { status(t('app.sketch.replace_none', { name: old.name })); return; }
+    const pick = await ctx.ask({ title: t('app.sketch.replace_title', { name: old.name }), text: t('app.sketch.replace_text', { n: users.length, names: users.map((f) => f.name).join(', ') }),
+      buttons: [...can.map((f) => ['s:' + f.id, f.name, 'pc-btn']), ['cancel', t('app.sketch.replace_cancel'), 'pc-btn']] });
+    if (!pick || !pick.startsWith('s:')) return;
+    const to = pick.slice(2), neu = P.featureById(ST.part, to);
+    if (!neu) return;
+    if (ST.mode === 'sketch') exitSketch();
+    commit(t('app.undo.replace_sketch'), () => { for (const f of users) f.sketch = to; });
+    const failing = users.filter((f) => ST.regen?.results.get(f.id)?.status === 'error').length;
+    ST.sel = { kind: 'feature', id: users[0].id };
+    renderAll();
+    status(t(failing ? 'app.sketch.replace_done_failing' : 'app.sketch.replace_done', { n: users.length, name: neu.name, old: old.name, failing }));
+  }
+
   function startSketchOn(plane) {
+    if (ST.pendingSketch && ST.pendingReplane) { replaneTo(ST.pendingReplane, plane); return; }   // 0.13 ORS4.23
     ST.pendingSketch = false;
     const f = commit(t('app.undo.new_sketch'), () => P.addFeature(ST.part, 'sketch', { plane }));
     editSketch(f.id, true);
@@ -128,6 +192,7 @@ export function mountSketch(ctx) {
       else if (S.isBSCurve(e)) { try { pts = S.tessCurve(sk, e, 128); } catch { pts = null; } }   // ORS4.20
       if (pts) out.push({ pts: pts.map(W), dashed: !!e.construction, color });
     }
+    for (const r of sk.texts || []) for (const loop of TX.textLoops(r)) out.push({ pts: [...loop, loop[0]].map(W), color });   // 0.13 MW.7
     for (const p of S.loosePoints(sk)) {
       const s = 0.01 * Math.max(10, ST.view.size);
       out.push({ pts: [W([p.x - s, p.y]), W([p.x + s, p.y])], color }, { pts: [W([p.x, p.y - s]), W([p.x, p.y + s])], color });

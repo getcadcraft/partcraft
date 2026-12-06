@@ -3,14 +3,14 @@ title: Open solver cases: units, what was checked and what was not
 summary: The unit set of each kind of case, what the written files were checked against, what has never been run, and what the add-on does not do.
 section: trouble
 order: 2
-keywords: open solver cases, units, limits, checked, not run, licence, gpl, openfoam, code_aster, openradioss, vtk, symmetry
+keywords: open solver cases, units, limits, checked, not run, licence, gpl, openfoam, code_aster, openradioss, vtk, symmetry, license
 ---
 
 ## Units
 
-PartCraft models are in millimetres. Each case says its units in every file header and in its README.
+PartCraft models are in millimeters. Each case says its units in every file header and in its README.
 
-- Flow: metres, kilograms, seconds. Coordinates are written × 0.001. Pressure in the files is kinematic (pressure ÷ density); the forces file is in newtons.
+- Flow: meters, kilograms, seconds. Coordinates are written × 0.001. Pressure in the files is kinematic (pressure ÷ density); the forces file is in newtons.
 - Stress and frequencies: mm, tonne, s, so forces are N and stresses MPa. Density is written in t/mm³ (kg/m³ × 1e-12), gravity as 9810 mm/s². A force on faces is written as force ÷ area.
 - Heat: mm, W, °C. Conductivity W/(m·K) × 0.001, heat flux and film coefficient × 1e-6.
 - Drop and impact: tonne, mm, s. Speeds in mm/s (m/s × 1000); the run time you type in ms is written in s.
@@ -28,7 +28,7 @@ For each kind, a strict reader written for the tests reads every written file ba
 
 ## What it does not do
 
-- It does not add, download or start the solvers. They are separate programs under their own licences (OpenFOAM and code_aster: GNU GPL version 3 or later; OpenRadioss: GNU AGPL version 3 or later). CadCraft only writes text files for them and reads text files they write.
+- It does not add, download or start the solvers. They are separate programs under their own licenses (OpenFOAM and code_aster: GNU GPL version 3 or later; OpenRadioss: GNU AGPL version 3 or later). CadCraft only writes text files for them and reads text files they write.
 - Flow: steady turbulent (k-omega SST with wall functions) and transient laminar only; incompressible; one fluid; no heat, no moving parts. A face picked as symmetry is written as a slip patch, which is the same thing on a flat face.
 - Stress: linear elastic, one material, fixed faces only (no sliding supports), no contact.
 - Impact: one part, one material, tetrahedra only; Johnson-Cook numbers are yours to type.

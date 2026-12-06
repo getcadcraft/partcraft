@@ -2,7 +2,7 @@
 title: Zebras svītras un līkums
 summary: Pārbaudiet, cik gludi savienojas jebkuras detaļas virsmas, izmantojot zebras svītras, kas seko skatam, vai vidējā līkuma krāsu karti, no izvēlnes Skati.
 keywords: zebra, zebras svītras, atspīduma līnijas, līkums, līkuma karte, vidējais līkums, virsmas kvalitāte, nepārtrauktība, tangenss, g1, g2, gluds, šķautne, izcelšanas līnijas
-from: 78fed4c3
+from: d1992f60
 ---
 
 Divi ātri skati uz to, cik gludas ir detaļas virsmas, jebkurai detaļai Dizaina darbvietā (Formas darbvietai ir savs skats formai, kuru rediģējat: skatiet [Brīvas formas virsmas ar Formu](topic:form-surfaces)).

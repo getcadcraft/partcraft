@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kvalitātes koeficients",
   "physics.mems.a.um": "Sprauga (µm)",
   "physics.mems.a.q": "Kvalitātes koeficients",
-  "physics.stray.p.layout": "Ainas griezums: avots zilā krāsā, detektors sarkanā"
+  "physics.stray.p.layout": "Ainas griezums: avots zilā krāsā, detektors sarkanā",
+  "physics.error.notpd": "nav pozitīvi definēta",
+  "physics.error.forward": "semi2d: tiešā polarizācija nav modelēta",
+  "physics.drive.u.pole_pairs": "polu pāri",
+  "physics.drive.u.pct_first": "% no pirmā",
+  "physics.stray.u.source_port": "° avota ports",
+  "physics.stray.u.detector_port": "° detektora ports"
 }

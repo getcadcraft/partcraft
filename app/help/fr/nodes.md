@@ -2,7 +2,7 @@
 title: Nœuds : construire un modèle en les reliant
 summary: Reliez des nombres en points, des points en courbes, des courbes en surfaces. Modifiez un nombre et tout ce qui en dépend se reconstruit. Chaque nœud est aussi une ligne de CraftScript, et le graphe est enregistré dans le fichier.
 keywords: nœuds, éditeur de nœuds, programmation visuelle, paramétrique, graphe, fils, ports, forme libre, nurbs, lissage, extrusion, révolution, cercle, courbe, surface, série, plage, aléatoire, liste, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 L'éditeur **Nœuds** construit la géométrie en reliant des boîtes entre elles. Chaque boîte (un nœud) accomplit une petite tâche : produire un nombre, un point, un cercle, un lissage. Vous reliez le résultat de l'une à l'entrée de la suivante, et le modèle suit lorsque vous modifiez un nombre au départ.

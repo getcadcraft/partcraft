@@ -2,7 +2,7 @@
 title: Struženje na stroju za struženje
 summary: Planirajte, grobo in dokončno obdelajte, zarežite utor, odrežite, izdelajte navoj in izvrtajte obrnjen del iz obrisa, ki ga ustvari, ko se vrti. Orodja za struženje, posmiki na vrtljaj, postprocesorji za struženje in kaj ni bilo dokazano.
 keywords: struženje, struga, stružiti, planiranje, grobo, dokončno, utor, zarezovanje, odrez, odrezovanje, navoj, rezanje navoja, G32, G33, G96, konstantna obodna hitrost, css, polmer konice, vstavna ploščica, palica, vpenjalo, premer, posmik na vrtljaj, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Izdelava ima sedem operacij za struge. Delujejo na katerem koli delu: reže se **obris, ki ga del tvori, ko se vrti** okoli sredine surovca, zato se del, ki ni okrogel, struži na okroglo obliko, ki ga drži.

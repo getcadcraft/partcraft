@@ -2,7 +2,7 @@
 title: 3D apdaila: lygiagrečiai ir banguotumas
 summary: Apdailinkite visą modelio kreivą paviršių rutuliniu, pusapvaliu arba plokščiu galiniu frezu, lygiagrečiomis linijomis bet kuriuo kampu arba perėjimais, nutolusiais per nustatytą atstumą, kad tarp jų likusios keterės išlaikytų jūsų nurodytą aukštį. Ką garantuoja takai ir ko – ne.
 keywords: 3d apdaila, apdaila, lygiagrečiai, rastras, banguotumas, pastovus banguotumas, keterė, rutulinis frezas, pusapvalis frezas, paviršius, tolerancija, žingsnis tarp eilių, nuolydis, paliekamas ruošinys, frezo nuleidimas, įpjova
-from: 942d2341
+from: 3411b957
 ---
 
 Dvi Gamyboje operacijos pjauna **visą modelio paviršių**, įrankiui išlaikant vertikalią padėtį (trys ašys). Jos nereikalauja pasirinkimų: dirba su visa modelio dalimi, matoma iš viršaus. Pirmiausia nušiurkštinkite detalę (Adaptyvus arba Kišenė); apdailos perėjimas per neapdorotą ruošinį įspės, kad pjaus per giliai.

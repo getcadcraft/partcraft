@@ -2,7 +2,7 @@
 title: 4- ja 5-teljeline töötlus
 summary: Ütle PartCraft'ile, millised pöörlevad teljed masinal on, kalluta tööriist iga tavalise toimingu jaoks, viimista pind kuulotsaga freesiga, mis kaldub lõigates, või keera detaili tööriista all 4. teljel. Mis kirjutatakse G-koodi ja mis pole tõestatud.
 keywords: 5-telg, viietelg, 4-telg, neljas telg, mitmetelg, 3+2, indekseeritud, positsiooniline, kallutus, kallutatud tööriist, pöörlev, trunnion, laud, pea, A-telg, B-telg, C-telg, TCP, RTCP, tööriista keskpunkt, G43.4, pöördvõrdeline aeg, G93, kinemaatika, pöörlemispunkt, swarf, juhtenurk
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Valmistamine saab hoida tööriista nurga all ja liigutada pöörlevaid telgi lõikamise ajal. Kolm asja teeb seda, lihtsamast kuni keerukamani.

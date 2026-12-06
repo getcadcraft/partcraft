@@ -46,10 +46,20 @@ import { opParallel, opScallop } from './cam-finish.js';
 import { ROUGH_OPS } from './cam-rough3d.js';
 import { MULTI_OPS } from './cam-multiaxis.js';
 import { TURN_OPS } from './cam-turn.js';
+import { relieveLoop } from './cam-relief.js';   // 0.13 MW.19: dogbone / T-bone corner reliefs in the toolpath
 import { PROBE_OPS } from './cam-probe.js';
 import { canTilt } from './cam.js';
 import { isTilted, orientKey, solveAngles, outputTransform, mulMV, kinMessage } from './cam-kin.js';
 export { kinMessage };
+/** 0.13 MW.19: the corner-relief options of a contour or pocket (null = none: the path is exactly as before). */
+const reliefOpts = (p, tool, d, outline) => (p.reliefs === 'dogbone' || p.reliefs === 'tbone' ? { style: p.reliefs, side: p.tside || 'long', R: tool.d / 2, d, outline } : null);
+/** The loop with its corner reliefs (emitted at every depth); the op's info says how many corners had one. */
+function relieved(loop, ro, ctx, closed = true) {
+  if (!ro) return loop;
+  const r = relieveLoop(loop, ro, closed);
+  if (closed && r.count) ctx.info.reliefs = Math.max(ctx.info.reliefs || 0, r.count);
+  return r.loop;
+}
 import { t } from './i18n.js';
 
 import { PECK_BACKOFF, expandCycle } from './cam-cycle.js';
@@ -265,7 +275,7 @@ function opPocket(op, ctx, P) {
           P.rapidZ(h.bottom + p.feedHeight);
           P.feedZ(h.bottom, sp.plunge);
           P.feed(start[0], start[1], h.bottom, sp.feed);
-          P.loop(loop, h.bottom, sp.feed);
+          P.loop(relieved(loop, reliefOpts(p, tool, R, reg.loops), ctx), h.bottom, sp.feed);
           P.feed(near.p[0], near.p[1], h.bottom, sp.feed);
         }
       }
@@ -322,6 +332,7 @@ function components(loops, d) {
 function clearLevel(tree, z, zFrom, h, region, d0, ctx, P) {
   const { tool, sp } = ctx;
   const p = ctx.op.params;
+  const ro = reliefOpts(p, tool, d0, region);   // 0.13 MW.19: only the wall pass (the outermost offset) has the inside corners
   let down = false;   // the tool is at z inside cleared material
   const enter = (node, loop) => {
     // retract, go over the start, come down to just above the cleared level, then helix / ramp / plunge
@@ -361,7 +372,7 @@ function clearLevel(tree, z, zFrom, h, region, d0, ctx, P) {
       P.ramp(prims, zFrom, z, sp.ramp);
       // one full loop at depth from where the ramp stopped (cleans the ramp's slope)
       const { loop: l2 } = O.startNearest(loop, [P.pos[0], P.pos[1]]);
-      P.loop(l2, z, sp.feed);
+      P.loop(node.d - d0 < 1e-9 ? relieved(l2, ro, ctx) : l2, z, sp.feed);
       ctx.info.entries = (ctx.info.entries || 0) + 1;
       return 'ramped';
     } else {
@@ -387,10 +398,10 @@ function clearLevel(tree, z, zFrom, h, region, d0, ctx, P) {
       // through this component's inside, which its inner loops have already cleared
       if (down && here && safeLink(here, start, region, d0) && (O.dist(here, start) <= 2 * tool.d + 1e-9 || insideAlong(here, start, node.loops))) {
         P.feed(start[0], start[1], z, sp.feed);
-        P.loop(loop, z, sp.feed);
+        P.loop(node.d - d0 < 1e-9 ? relieved(loop, ro, ctx) : loop, z, sp.feed);
       } else {
         const how = enter(node, loop);
-        if (how !== 'ramped') P.loop(loop, z, sp.feed);
+        if (how !== 'ramped') P.loop(node.d - d0 < 1e-9 ? relieved(loop, ro, ctx) : loop, z, sp.feed);
       }
       down = true;
     }
@@ -415,6 +426,7 @@ function opContour(op, ctx, P) {
     const h = heights(op, ctx, null, bottom0);
     const zs = levels(h.top, h.bottom, p.stepdown);
     if (!zs.length) { ctx.warn(t('mfg.contour.nothing')); continue; }
+    const ro = reliefOpts(p, tool, d, set.loops);   // 0.13 MW.19
     if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
     for (const path0 of paths) {
       const { loop } = O.startNearest(path0, P.pos ? [P.pos[0], P.pos[1]] : [model.stock.min[0], model.stock.min[1]]);
@@ -441,11 +453,11 @@ function opContour(op, ctx, P) {
           if (rest > 1e-9) prims.push(...O.splitAtLengths(lp, [rest])[0]);
           P.feedZ(zFrom, sp.plunge);
           P.ramp(prims, zFrom, z, sp.ramp);
-          P.loop(O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, z, sp.feed);
+          P.loop(relieved(O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, ro, ctx), z, sp.feed);
         } else {
           P.feedZ(z, sp.plunge);
           if (lead) P.prim(lead.inn, z, z, sp.feed);
-          cutWithTabs(P, loop, z, set, h, p, tool, sp);
+          cutWithTabs(P, loop, z, set, h, p, tool, sp, ro, ctx);
           if (lead) {
             P.prim(lead.out, z, z, sp.feed);
             // stay down: back along the air side to the lead-in start for the next depth
@@ -486,19 +498,20 @@ function leadArcs(loop, rho, air) {
   }
   return null;
 }
-function cutWithTabs(P, loop, z, set, h, p, tool, sp) {
+function cutWithTabs(P, loop, z, set, h, p, tool, sp, ro = null, ctx = null) {
   const tabTop = h.bottom + p.tabHeight;
-  if (!(p.tabs > 0) || z >= tabTop - 1e-9 || set.side !== 'outside') { P.loop(loop, z, sp.feed); return; }
+  if (!(p.tabs > 0) || z >= tabTop - 1e-9 || set.side !== 'outside') { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
   const L = O.loopLength(loop), w = p.tabWidth + tool.d;
-  if (w * p.tabs >= L) { P.loop(loop, z, sp.feed); return; }
+  if (w * p.tabs >= L) { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
   const cuts = [];
   for (let k = 0; k < p.tabs; k++) { const c = ((k + 0.5) * L) / p.tabs; cuts.push(c - w / 2, c + w / 2); }
   const pieces = O.splitAtLengths(loop, cuts);
   pieces.forEach((pc, i) => {
     const onTab = i % 2 === 1;
     if (!pc.length) return;
-    if (onTab) { P.feedZ(tabTop, sp.plunge); P.loop(pc, tabTop, sp.feed); P.feedZ(z, sp.plunge); }
-    else P.loop(pc, z, sp.feed);
+    // a corner inside a tab piece is relieved at the tab's top height (the tab itself is never cut); one on a piece's end is left alone
+    if (onTab) { P.feedZ(tabTop, sp.plunge); P.loop(relieved(pc, ro, ctx, false), tabTop, sp.feed); P.feedZ(z, sp.plunge); }
+    else P.loop(relieved(pc, ro, ctx, false), z, sp.feed);
   });
 }
 

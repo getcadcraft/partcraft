@@ -2,7 +2,7 @@
 title: Campos: formas como distâncias
 summary: O que é um campo (uma forma guardada como a distância à sua superfície), como criar um a partir de primitivas, booleanas, reticulados e superfícies mínimas num script, como se torna um corpo, e porque é que o mesmo script dá sempre os mesmos bytes.
 keywords: campo, distância com sinal, sdf, voxel, giroide, tpms, reticulado, booleana, offset, casca, mistura, contorno dual, determinístico, estanque, variedade, bloco
-from: faab7480
+from: 61d8abb2
 ---
 
 Um **campo** descreve uma forma pela distância de qualquer ponto à sua superfície: negativa dentro, zero na superfície, positiva fora. Uma esfera de raio 5 é "a distância ao centro menos 5". Combinar formas é aritmética sobre distâncias: a união é a menor das duas, a interseção é a maior, e subtrair uma forma a outra é a maior entre a primeira e a menos a segunda. Aumentar uma forma em 1 mm subtrai 1 à distância; uma parede oca é a distância, dobrada sobre si mesma.

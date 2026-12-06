@@ -19,6 +19,7 @@ Notes, tables, hatching, pictures, symbols and free lines work as on a part: [No
 ## Balloons
 
 - {{ui:Auto balloons}}: one balloon for each parts list row that has none yet, on the view you selected (else the isometric view). Balloons already on the drawing are not moved. A part that cannot be seen in that view is named in the status line.
+- {{ui:On a line:}} Above, Below, Left or Right of the view puts the new balloons on a new alignment line, evenly spaced, in the order of their parts. Add a balloon to that line later and all of them are respaced. See the help topic: Alignment lines (in the notes and symbols topic).
 - {{ui:Place a balloon}}: click a part on a view, then click where the balloon goes.
 - Drag a balloon to move it. It keeps its place: it stays the same distance from the point it points at when you move the view or the part.
 - A balloon shows its part's item number from the parts list.

@@ -1,0 +1,363 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* i18n-ignore-file: numbers and geometry; the words are in gear.js and gear-mesh.js. */
+/**
+ * gear-math.js — 0.13 MW.18: the tooth maths of cylindrical gears (DOM-free, 64-bit). Our own, from the published geometry of the involute.
+ *
+ * Involute of a base circle rb: the point at roll angle θ is rb (cos θ + θ sin θ, sin θ − θ cos θ); its radius is r = rb √(1+θ²) and
+ * its polar angle θ − atan θ. With the pressure angle α at radius r, cos α = rb / r, the polar angle is inv α = tan α − α.
+ *
+ * Basic rack (ISO 53, constants in shapes/parts.js GEAR_RACK): pressure angle 20°, addendum 1 m, dedendum 1.25 m. Then
+ *   pitch circle rp = m z / 2        tip ra = rp + ha m        root rf = rp − hf m        base rb = rp cos α
+ * Half the tooth's angular thickness at radius r (the tooth is symmetric about its own centre line):
+ *   η(r) = s / (2 rp) + inv α_p − inv α_r          s = the tooth thickness on the pitch circle, π m / 2 less the backlash
+ * The root fillet is a circular arc of radius ρ = 0.38 m (the rack's tip radius, ISO 53 profile A; value not checked against the standard's
+ * text here) tangent to the root circle and to the flank (or, below the base circle, to the radial line the flank continues on). It is NOT
+ * the trochoid a hob cuts. Where the teeth are too few for a rack to cut a full involute (z < 2 ha / sin² α), a cutter would undercut the
+ * root: this outline stays the full involute down to the base circle, and says so (undercutLimit).
+ *
+ * The facets' error against the closed forms is the Curves setting's: outline() puts every point exactly on the true curve, so the polygon
+ * lies inside the tooth by the chord sag only. area() / areaClosed() give the area of the polygon and of the exact outline.
+ */
+import { GEAR_RACK } from './shapes/parts.js';
+
+export const DEG = Math.PI / 180;
+export const inv = (a) => Math.tan(a) - a;
+const TAU = 2 * Math.PI;
+
+/** The numbers of a gear: { m, z, alpha (rad), rp, rb, ra, rf, s (tooth thickness on the pitch circle), ha, hf, rho }. kind 'internal' = a ring gear's tooth SPACE shape. */
+export function gearDims(p) {
+  const m = p.module ?? p.m, z = p.teeth ?? p.z, alpha = (p.pressure ?? GEAR_RACK.alpha) * DEG, b = p.backlash || 0;
+  const ha = GEAR_RACK.addendum, hf = GEAR_RACK.dedendum;
+  const rp = m * z / 2, rb = rp * Math.cos(alpha);
+  const ring = p.kind === 'ring';
+  // a ring gear: its tooth space is the shape of an external tooth; the space is b wider than the mating tooth (backlash)
+  const s = Math.PI * m / 2 + (ring ? b : -b);
+  return { m, z, alpha, ring, rp, rb, s, ha, hf, ra: ring ? rp + hf * m : rp + ha * m, rf: ring ? rp - ha * m : rp - hf * m, rho: ring ? 0 : GEAR_RACK.rootRadius * m,
+    tipRadius: rp + ha * m, rootRadius: rp - hf * m };
+}
+
+/** Half the tooth's angular thickness at radius r (r ≥ rb). */
+export const halfAngle = (d, r) => d.s / (2 * d.rp) + inv(d.alpha) - inv(Math.acos(Math.min(1, d.rb / r)));
+/** The radius at which the two flanks meet (η = 0), bisected; Infinity when they never do below `hi`. */
+export function pointRadius(d, hi) {
+  if (halfAngle(d, hi) >= 0) return Infinity;
+  let lo = Math.max(d.rb, 1e-12) * (1 + 1e-12);
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (halfAngle(d, mid) > 0) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+/** The fewest teeth a basic rack cuts without undercut: 2 ha / sin² α (17.1 at 20°). */
+export const undercutLimit = (alphaDeg) => 2 * GEAR_RACK.addendum / Math.sin(alphaDeg * DEG) ** 2;
+
+/** The one thing wrong with the numbers, as [key, vars] (a gear.err.* word), or null. */
+export function gearProblem(p) {
+  const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const m = p.module, z = p.teeth;
+  if (!fin(m, 1e-3, 1e3)) return ['gear.err.module'];
+  if (!(Number.isInteger(z) && z >= 3 && z <= 2000)) return ['gear.err.teeth'];
+  if (!fin(p.pressure, 5, 35)) return ['gear.err.pressure'];
+  if (!fin(p.width, 1e-6, 1e6)) return ['gear.err.width'];
+  if (!fin(p.backlash ?? 0, 0, m * 0.5)) return ['gear.err.backlash'];
+  if (p.kind === 'helical' || p.kind === 'herringbone') if (!fin(p.helix, 0.5, 45)) return ['gear.err.helix'];
+  const d = gearDims(p);
+  if (p.kind === 'ring') {
+    if (!(z >= 20)) return ['gear.err.ring_teeth'];
+    if (!fin(p.rim, 1e-3, 1e6)) return ['gear.err.rim'];
+    if (!(d.rb < d.rp - d.ha * m)) return ['gear.err.ring_base'];
+  } else if (p.kind === 'rack') {
+    if (!fin(p.rim, 1e-3, 1e6)) return ['gear.err.rim'];
+  } else {
+    if (!(d.rf > 0)) return ['gear.err.root'];
+    if (!fin(p.bore ?? 0, 0, 1e6) || !((p.bore || 0) / 2 < d.rf * 0.98)) return ['gear.err.bore'];
+  }
+  if (p.kind !== 'rack' && !(d.s > 0.05 * m)) return ['gear.err.thin'];
+  return null;
+}
+
+/** Points of the +side flank of an external-tooth shape from the tip down to its start, then the radial run and the fillet to the root circle.
+ *  Returns { plus: [[r, phi]…] (tip → root tangent), phiC (the root tangent's angle), tipR, pointed, rho (the fillet radius used) } */
+function plusSide(d, nF) {
+  const { rb, rf, rp } = d;
+  let ra = d.ra, pointed = false;
+  const rt = pointRadius(d, ra);
+  if (rt !== Infinity) { ra = rt * (1 + 1e-9); pointed = true; }
+  const r0 = Math.max(rb, rf);
+  const th = (r) => Math.sqrt(Math.max(0, (r / rb) ** 2 - 1));
+  const polar = (r) => halfAngle(d, Math.max(r, rb));
+  const cart = (r, phi) => [r * Math.cos(phi), r * Math.sin(phi)];
+  // the flank, tip → r0, sampled uniformly in roll angle (points exactly on the involute)
+  const t1 = th(ra), t0 = th(r0), flank = [];
+  for (let i = 0; i <= nF; i++) { const t = t1 + (t0 - t1) * i / nF, r = rb * Math.sqrt(1 + t * t); flank.push([r, polar(r)]); }
+  const C = polar(rb);   // η at the base circle: the radial line below it sits at this angle
+  const half = Math.PI / d.z;
+  let out = flank.slice(), phiC = null, rho = 0;
+  // try the fillet at its full radius, then smaller
+  for (let k = 0, trial = d.rho; k < 7 && trial > 1e-9 * d.m && !d.ring; k++, trial /= 2) {
+    const raw = ((rf + trial) ** 2 - rb * rb);
+    let thT = raw >= 0 ? (-trial + Math.sqrt(raw)) / rb : -1;
+    if (thT >= 0 && thT >= t0 - 1e-12 && rb >= 0) {
+      // involute fillet: centre is the flank's offset point; flank (unrotated mirrored) normal (sin θ, cos θ) points into the gap
+      const Mx = rb * (Math.cos(thT) + thT * Math.sin(thT)), My = -rb * (Math.sin(thT) - thT * Math.cos(thT));
+      const Q = [Mx + trial * Math.sin(thT), My + trial * Math.cos(thT)];
+      const rot = (q) => { const c = Math.cos(C), s = Math.sin(C); return [q[0] * c - q[1] * s, q[0] * s + q[1] * c]; };
+      const Qr = rot(Q), Mr = rot([Mx, My]);
+      const phiQ = Math.atan2(Qr[1], Qr[0]);
+      if (!(phiQ < half - 1e-9)) continue;
+      const rootPt = [Qr[0] * rf / (rf + trial), Qr[1] * rf / (rf + trial)];
+      const a0 = Math.atan2(Mr[1] - Qr[1], Mr[0] - Qr[0]);
+      let a1 = Math.atan2(rootPt[1] - Qr[1], rootPt[0] - Qr[0]);
+      while (a1 < a0 - 1e-12) a1 += TAU;   // the arc turns counter-clockwise from the flank's end to the root
+      if (a1 - a0 > Math.PI) a1 -= TAU;
+      // the flank now ends at thT, not at r0: replace the tail of the flank
+      const tEnd = thT; out = [];
+      for (let i = 0; i <= nF; i++) { const t = t1 + (tEnd - t1) * i / nF, r = rb * Math.sqrt(1 + t * t); out.push([r, polar(r)]); }
+      const nA = Math.max(3, Math.ceil(Math.abs(a1 - a0) / (TAU / 48)));
+      for (let i = 1; i <= nA; i++) { const a = a0 + (a1 - a0) * i / nA; const q = [Qr[0] + trial * Math.cos(a), Qr[1] + trial * Math.sin(a)]; out.push([Math.hypot(q[0], q[1]), Math.atan2(q[1], q[0])]); }
+      out[out.length - 1] = [rf, Math.atan2(rootPt[1], rootPt[0])];
+      phiC = Math.atan2(rootPt[1], rootPt[0]); rho = trial; break;
+    }
+    if (thT < 0 && rb >= rf) {
+      // radial fillet: the flank runs on, radially, from the base circle down; the arc is tangent to that line and to the root circle
+      const phiQ = C + Math.asin(trial / (rf + trial));
+      if (!(phiQ < half - 1e-9)) continue;
+      const Q = cart(rf + trial, phiQ), tl = cart(Math.sqrt(rf * rf + 2 * rf * trial), C), rootPt = cart(rf, phiQ);
+      const a0 = Math.atan2(tl[1] - Q[1], tl[0] - Q[0]);
+      let a1 = Math.atan2(rootPt[1] - Q[1], rootPt[0] - Q[0]);
+      while (a1 < a0 - 1e-12) a1 += TAU;
+      if (a1 - a0 > Math.PI) a1 -= TAU;
+      out = flank.slice();
+      if (Math.sqrt(rf * rf + 2 * rf * trial) < rb - 1e-12 * rb) out.push([Math.sqrt(rf * rf + 2 * rf * trial), C]);
+      const nA = Math.max(3, Math.ceil(Math.abs(a1 - a0) / (TAU / 48)));
+      for (let i = 1; i <= nA; i++) { const a = a0 + (a1 - a0) * i / nA; const q = [Q[0] + trial * Math.cos(a), Q[1] + trial * Math.sin(a)]; out.push([Math.hypot(q[0], q[1]), Math.atan2(q[1], q[0])]); }
+      out[out.length - 1] = [rf, phiQ];
+      phiC = phiQ; rho = trial; break;
+    }
+  }
+  if (phiC === null) {
+    // no fillet: the flank (and, when the root is below the base circle, the radial line) meets the root circle in a corner
+    if (rb > rf) out.push([rf, C]);
+    phiC = rb > rf ? C : polar(rf);
+  }
+  void rp;
+  return { plus: out, phiC, tipR: ra, pointed, rho };
+}
+
+/** The outline of an external gear (or, with d.ring, of a ring gear's tooth-space shape) as one CCW polygon [[x, y]…]; `n` = flank points. */
+export function outline(d, n = 16) {
+  const { plus, phiC, tipR } = plusSide(d, n);
+  const tipEta = plus[0][1];
+  const pitch = TAU / d.z, pts = [];
+  const step = TAU / Math.max(96, 6 * n);   // arcs get finer with the flanks
+  const tipArc = Math.max(2, Math.ceil(2 * tipEta / step));
+  const rootArc = (a, b) => Math.max(1, Math.ceil((b - a) / step));
+  const polarPt = (r, phi) => [r * Math.cos(phi), r * Math.sin(phi)];
+  for (let k = 0; k < d.z; k++) {
+    const base = k * pitch;
+    // minus side, root → tip (the plus side mirrored and reversed)
+    for (let i = plus.length - 1; i >= 0; i--) pts.push(polarPt(plus[i][0], base - plus[i][1]));
+    for (let i = 1; i < tipArc; i++) pts.push(polarPt(tipR, base - tipEta + 2 * tipEta * i / tipArc));
+    for (let i = 0; i < plus.length; i++) pts.push(polarPt(plus[i][0], base + plus[i][1]));
+    // the root arc to the next tooth
+    const a = base + phiC, b = base + pitch - phiC, nR = rootArc(a, b);
+    for (let i = 1; i < nR; i++) pts.push(polarPt(d.rf, a + (b - a) * i / nR));
+  }
+  return pts;
+}
+/** What outline() built: whether the tip was pointed (truncated at the radius the flanks meet) and the fillet radius used. */
+export function outlineInfo(d) { const { pointed, rho, tipR } = plusSide(d, 4); return { pointed, rho, tipR }; }
+
+/** Polygon area (shoelace, 64-bit). */
+export function area(poly) {
+  let s = 0;
+  for (let i = 0, n = poly.length; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; s += a[0] * b[1] - b[0] * a[1]; }
+  return s / 2;
+}
+
+/** Gauss–Legendre 16 points on [a, b], composite over `parts` panels (64-bit). */
+function gauss(f, a, b, parts = 64) {
+  const X = [0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438, 0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499];
+  const W = [0.1894506104550685, 0.1826034150449236, 0.1691565193950025, 0.1495959888165767, 0.1246289712555339, 0.0951585116824928, 0.0622535239386479, 0.0271524594117541];
+  let s = 0;
+  for (let p = 0; p < parts; p++) {
+    const lo = a + (b - a) * p / parts, hi = a + (b - a) * (p + 1) / parts, c = (lo + hi) / 2, h = (hi - lo) / 2;
+    for (let i = 0; i < 8; i++) s += W[i] * h * (f(c + h * X[i]) + f(c - h * X[i]));
+  }
+  return s;
+}
+/**
+ * The exact area of an external gear's outline with NO root fillet (ρ = 0): π rf² + z ∫ w(r) r dr, w the tooth's angular width at radius r
+ * (2 η below the base circle's radial run: 2 η(rb)). Integrated by composite Gauss–Legendre (error about 1e-13 of the area).
+ */
+export function areaClosed(d) {
+  const { rb, rf } = d;
+  let ra = d.ra;
+  const rt = pointRadius(d, ra); if (rt !== Infinity) ra = rt;
+  const r0 = Math.max(rb, rf);
+  let tooth = gauss((r) => 2 * halfAngle(d, r) * r, r0, ra);
+  if (rb > rf) tooth += halfAngle(d, rb) * (rb * rb - rf * rf);   // the radial run: width 2 η(rb) from rf to rb
+  return Math.PI * rf * rf + d.z * tooth;
+}
+
+/** The outline of one rack: { poly (CCW, pitch line at y = 0, tooth tips up, centred on x = 0), length, tipY, rootY, baseY }. */
+export function rackOutline(p) {
+  const m = p.module, N = p.teeth, a = p.pressure * DEG, b = p.backlash || 0;
+  const ha = GEAR_RACK.addendum * m, hf = GEAR_RACK.dedendum * m, pitch = Math.PI * m, s = pitch / 2 - b, ta = Math.tan(a);
+  const length = N * pitch, x0 = -length / 2, base = -hf - p.rim;
+  const pts = [[x0, base], [x0 + length, base], [x0 + length, -hf]];
+  for (let k = N - 1; k >= 0; k--) {
+    const c = x0 + (k + 0.5) * pitch;
+    pts.push([c + s / 2 + hf * ta, -hf], [c + s / 2 - ha * ta, ha], [c - s / 2 + ha * ta, ha], [c - s / 2 - hf * ta, -hf]);
+  }
+  pts.push([x0, -hf]);
+  return { poly: pts, length, tipY: ha, rootY: -hf, baseY: base };
+}
+/** The exact area of a rack: the base band under the roots + N trapezoids (root to tip). */
+export function rackArea(p) {
+  const m = p.module, N = p.teeth, ta = Math.tan(p.pressure * DEG), b = p.backlash || 0;
+  const ha = GEAR_RACK.addendum, hf = GEAR_RACK.dedendum, s = Math.PI * m / 2 - b;
+  return N * Math.PI * m * p.rim + N * (ha + hf) * m * (s + (hf - ha) * m * ta);
+}
+
+/** The ring gear's outline: outer circle (CCW) and the space shape (the hole), for a CrossSection of two loops. */
+export function ringOutline(p, n = 16, segments = 64) {
+  const d = gearDims(p);
+  const Ro = d.rp + d.hf * p.module + p.rim;
+  const outer = []; const k = Math.max(24, segments);
+  for (let i = 0; i < k; i++) outer.push([Ro * Math.cos(TAU * i / k), Ro * Math.sin(TAU * i / k)]);
+  return { outer, hole: outline(d, n), Ro, d };
+}
+
+/** The twist (radians) of a helical tooth over the face width on the pitch circle: width · tan β / rp. */
+export const twistOf = (d, width, helixDeg) => width * Math.tan(helixDeg * DEG) / d.rp;
+
+/**
+ * The read-outs of a gear, and of a mate with `mate` teeth (module and pressure angle the same):
+ * { pitch, tip, root, base (diameters), normalModule, normalPressure (°), undercutLimit, undercut (bool), pointed, toothThickness (pitch circle arc),
+ *   mate: { teeth, centre (distance), ratio, turn (° to turn the mate so a tooth space faces this gear at the shown centre), contact (transverse contact ratio) } }
+ */
+export function gearReadout(p, mateTeeth = 0) {
+  const d = gearDims(p);
+  const helixed = p.kind === 'helical' || p.kind === 'herringbone';
+  const beta = helixed ? p.helix * DEG : 0;
+  const out = {
+    pitch: 2 * d.rp, tip: p.kind === 'ring' ? 2 * (d.rp - d.ha * d.m) : 2 * d.tipRadius, root: p.kind === 'ring' ? 2 * (d.rp + d.hf * d.m) : 2 * d.rootRadius, base: 2 * d.rb,
+    normalModule: d.m * Math.cos(beta), normalPressure: Math.atan(Math.tan(d.alpha) * Math.cos(beta)) / DEG,
+    undercutLimit: undercutLimit(p.pressure), undercut: p.kind !== 'ring' && p.kind !== 'rack' && p.teeth < undercutLimit(p.pressure),
+    pointed: false, toothThickness: d.ring ? Math.PI * d.m - d.s : d.s, mate: null,
+  };
+  if (p.kind !== 'ring' && p.kind !== 'rack') out.pointed = outlineInfo(d).pointed;
+  if (mateTeeth > 0 && p.kind !== 'rack') {
+    const ring = p.kind === 'ring';
+    const d2 = gearDims({ ...p, teeth: mateTeeth, kind: 'spur' });
+    const centre = ring ? Math.abs(d.rp - d2.rp) : d.rp + d2.rp;
+    // transverse contact ratio of two external gears: (path of contact along the line of action) / base pitch
+    const g1 = Math.sqrt(Math.max(0, (d.rp + d.ha * d.m) ** 2 - d.rb ** 2)), g2 = Math.sqrt(Math.max(0, (d2.rp + d2.ha * d2.m) ** 2 - d2.rb ** 2));
+    out.mate = {
+      teeth: mateTeeth, centre, ratio: ring ? p.teeth / mateTeeth : mateTeeth / p.teeth,
+      turn: ring ? 0 : (mateTeeth % 2 === 0 ? 180 / mateTeeth : 0),   // the mate sits on the plane's first axis; an even tooth count needs half a pitch
+      contact: ring ? null : (g1 + g2 - centre * Math.sin(d.alpha)) / (Math.PI * d.m * Math.cos(d.alpha)),
+    };
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------
+ * 0.13 MW.39: the face coupling (two discs with radial V teeth). Our own, from typed values only.
+ *
+ * Cylindrical coordinates (r, θ, z), the disc's axis is z. n teeth, pitch angle φ = 2π/n. The tooth surface is z = A + r g(θ): both the crest
+ * lines and the root lines (and every flank edge) run through ONE point on the axis, the apex (0, 0, A). So the tooth height above the root,
+ * r · h, grows in proportion to the radius, and a flank is exactly a plane (two lines through a common point span a plane).
+ *   Typed: tooth angle α (the included angle of the V across a tooth, at any one radius; the section is the same shape at every radius),
+ *   crest flat c and root flat f (widths at the OUTER diameter; in angle c / Ro and f / Ro, so they scale with the radius), clearance e
+ *   (each flank is drawn e back, at the outer diameter, so a tooth is 2 e thinner), base thickness B, outer Ro, inner Ri (radii).
+ *   Angles of the profile (all in radians about the axis):
+ *      c_a = c / Ro, f_a = f / Ro, d = e / Ro
+ *      flank run (angle)       q = (φ − c_a − f_a) / 2             > 0 or there is no flank
+ *      height per radius       η = q / tan(α/2)                    (a flank climbs 1 in 1/tan(α/2) across the tooth)
+ *      tooth width at its foot Wb = φ − f_a − 2 d                  (narrower by the clearance on both flanks)
+ *      width at height h·r     W(h) = Wb − 2 h tan(α/2)
+ *      the crest is at         hc = min(η, Wb / (2 tan(α/2)))      (the clearance can cut the point lower: then the crest is a point)
+ *      crest flat after e      wt = Wb − 2 hc tan(α/2)             (= c_a − 2 d when the crest is not cut)
+ *   Root line z = A − r η/2, crest line z = A − r η/2 + r hc. With A = B + Ro η / 2 the root at the outer diameter lies exactly at the base
+ *   thickness B; the height of a tooth at radius r is r hc (so the height at 40 mm outside against 20 mm inside is 2 : 1).
+ *   Why two discs seat: turn one over (z → 2A − z) and half a pitch about the axis. The profile g is symmetric about a tooth centre; turned
+ *   over it is −g, and half a pitch moves a crest to where a root is. The mate has the crest flat and the root flat swapped (so a crest flat
+ *   fits the other's root flat); then it is the same surface z = A + r g(θ) and the two touch everywhere. With clearance each flank is e back on
+ *   both discs, so the two teeth have 2 e of room across a flank (horizontally at the outer diameter, in proportion at other radii).
+ *   Volume (closed form, in gear-test): V = π (Ro² − Rb²) B + 2π [ (η/2) (Ro (Ro² − Ri²)/2 − (Ro³ − Ri³)/3) + hbar (Ro³ − Ri³)/3 ],
+ *   hbar = (Wb + wt) / 2 · hc / φ (the mean height above the root of the profile).
+ * No torque, load or fit class is worked out.
+ * ------------------------------------------------------------------------------------------------------------------------------------ */
+
+/** The numbers of a face coupling from the typed values (`p.mating` swaps the flats, for the second disc). */
+export function faceDims(p) {
+  const n = p.teeth, phi = TAU / n, Ro = p.outer / 2, Ri = p.inner / 2, th = Math.tan((p.tooth ?? 60) * DEG / 2);
+  const crest = p.mating ? (p.rootflat || 0) : (p.crest || 0), rootf = p.mating ? (p.crest || 0) : (p.rootflat || 0);
+  const ca = crest / Ro, fa = rootf / Ro, da = (p.clearance || 0) / Ro, B = p.base;
+  const q = (phi - ca - fa) / 2, eta = q / th;
+  const Wb = phi - fa - 2 * da, hc = Math.min(eta, Wb / (2 * th)), wt = Math.max(0, Wb - 2 * hc * th);
+  const A = B + Ro * eta / 2;
+  return {
+    n, phi, shift: p.mating ? phi / 2 : 0, Ro, Ri, Rb: (p.bore || 0) / 2, B, tanH: th, ca, fa, da, q, eta, Wb, hc, wt, A, cut: hc < eta - 1e-12,
+    hOut: Ro * hc, hIn: Ri * hc, step: 360 / n, pitchOut: Math.PI * p.outer / n, pitchIn: Math.PI * p.inner / n, zTop: B + Ro * hc, stack: 2 * A,
+  };
+}
+
+/** The tooth height at radius r (mm): in proportion to r. */
+export const faceHeightAt = (d, r) => r * d.hc;
+
+/** The one thing wrong with the numbers, as [key, vars] (a gear.err.face_* word), or null. */
+export function faceProblem(p) {
+  const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!(Number.isInteger(p.teeth) && p.teeth >= 6 && p.teeth <= 360)) return ['gear.err.face_teeth'];
+  if (!fin(p.outer, 1e-3, 1e5) || !fin(p.inner, 1e-3, 1e5)) return ['gear.err.face_size'];
+  if (!(p.inner < p.outer)) return ['gear.err.face_inner'];
+  if (!fin(p.tooth, 40, 120)) return ['gear.err.face_angle'];
+  if (!fin(p.base, 1e-6, 1e5)) return ['gear.err.face_base'];
+  if (!fin(p.crest ?? 0, 0, 1e5) || !fin(p.rootflat ?? 0, 0, 1e5) || !fin(p.clearance ?? 0, 0, 1e5)) return ['gear.err.face_flats'];
+  if (!fin(p.bore ?? 0, 0, 1e5) || !((p.bore || 0) < p.inner)) return ['gear.err.face_bore'];
+  const d = faceDims(p);
+  if (!(d.q > 1e-9)) return ['gear.err.face_flank'];
+  if (!(d.Wb > 1e-9 && d.hc > 1e-9)) return ['gear.err.face_clearance'];
+  return null;
+}
+
+/**
+ * The tooth profile as consecutive { th (angle), g (z = A + r g) } points going round once, flats and flanks cut into steps of at most `step` rad
+ * (a flat is a cone, so its steps are planar chords; a flank is a plane, so its steps are points on that plane: see faceZ). Segments carry their ends.
+ */
+export function faceProfile(d, step) {
+  const pts = [];
+  const lo = -d.eta / 2, hi = lo + d.hc;
+  const key = (th, g) => { const l = pts[pts.length - 1]; if (!l || Math.abs(l.th - th) > 1e-12 || Math.abs(l.g - g) > 1e-12) pts.push({ th, g }); };
+  for (let k = 0; k < d.n; k++) {
+    const c = k * d.phi + d.shift;
+    key(c - d.Wb / 2, lo); key(c - d.wt / 2, hi); key(c + d.wt / 2, hi); key(c + d.Wb / 2, lo);
+  }
+  // the first point of the next period may repeat the last one: drop it
+  pts.sort((x, y) => x.th - y.th);
+  const l = pts[pts.length - 1], f = pts[0], wrap = f.th + TAU;
+  if (Math.abs(l.th - wrap) < 1e-12 && Math.abs(l.g - f.g) < 1e-12) pts.pop();
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], bt = i + 1 < pts.length ? b.th : b.th + TAU;
+    const k = Math.max(1, Math.ceil((bt - a.th) / step - 1e-9));
+    for (let j = 0; j < k; j++) out.push({ th: a.th + (bt - a.th) * j / k, a, b, bt, j, k });
+  }
+  return out;
+}
+
+/** z of the tooth surface at radius r and angle th on the segment a to b (b at angle bt): a flat is the cone z = A + r g, a flank the plane through the apex. */
+export function faceZ(d, r, th, a, b, bt) {
+  if (Math.abs(a.g - b.g) < 1e-12) return d.A + r * a.g;
+  // r (cos th, sin th) = s (cos a, sin a) + u (cos b, sin b), z = A + s ga + u gb
+  const ca = Math.cos(a.th), sa = Math.sin(a.th), cb = Math.cos(bt), sb = Math.sin(bt), det = ca * sb - sa * cb;
+  const x = r * Math.cos(th), y = r * Math.sin(th);
+  const s = (x * sb - y * cb) / det, u = (ca * y - sa * x) / det;
+  return d.A + s * a.g + u * b.g;
+}
+
+/** The read-out of a face coupling: heights (mm), pitches, indexing step (°), whether the clearance cut the crests, the two discs' stack thickness. */
+export function faceReadout(p) {
+  const d = faceDims(p);
+  return { step: d.step, hOut: d.hOut, hIn: d.hIn, pitchOut: d.pitchOut, pitchIn: d.pitchIn, cut: d.cut, stack: d.stack, wt: d.wt * d.Ro };
+}

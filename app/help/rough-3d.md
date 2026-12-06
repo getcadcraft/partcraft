@@ -19,7 +19,7 @@ Two operations in Manufacture, under {{ui:More}} in its toolbar, clear stock fro
 
 It starts from the stock **as the operations before it left it**: after a face pass it does not cut the air where the face mill has been.
 
-Getting down: where the tool would meet stock on the way down it ramps along its own pass at the **ramp angle**, back and forth over at most two tool diameters. A pass too short for that is plunged straight down at the plunge feed; the operation counts those and warns, because a tool that does not cut on its centre should not do it.
+Getting down: where the tool would meet stock on the way down it ramps along its own pass at the **ramp angle**, back and forth over at most two tool diameters. A pass too short for that is plunged straight down at the plunge feed; the operation counts those and warns, because a tool that does not cut on its center should not do it.
 
 ## Rest machining
 

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Tempo di fronte",
-  "fields.surge.r.half": "Tempo a metà valore"
+  "fields.surge.r.half": "Tempo a metà valore",
+  "fields.error.singular": "matrice singolare",
+  "fields.error.unconnected": "un nodo non è collegato a nessuna temperatura nota"
 }

@@ -2,7 +2,7 @@
 title: Bulat, serong dan berongga dengan Fillet, Chamfer dan Cangkerang
 summary: Pilih tepi dan tambah fillet berjejari malar atau berubah serta chamfer sama, dua jarak atau jarak-sudut, berongga bahagian dengan Cangkerang dengan memilih muka yang dibuka, tukar tepi atau muka yang digunakan ciri, dan betulkan kegagalan biasa.
 keywords: fillet, bulat, adunan, chamfer, serong, cangkerang, berongga, ketebalan dinding, tepi, muka, pilih tepi, shift klik, muka terbuka, kernel tepat, kernel jejaring, belum dibina
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

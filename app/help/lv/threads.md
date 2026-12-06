@@ -2,7 +2,7 @@
 title: Vītnes uz vārpstām un urbumiem, zīmētas vai modelētas
 summary: Uzlieciet ISO metrisko vai trapeču vītni uz jebkuras apaļas virsmas, vārpstas vai urbuma. Atstājiet to kosmētisku rasējumiem vai modelējiet reālu spirālveida vītni 3D drukāšanai, ar atstarpi, lai drukātās detaļas saskrūvētos.
 keywords: vītne, vītnes, modelēta vītne, spirāle, spirālveida, skrūve, bultskrūve, uzgrieznis, vārpsta, urbums, ārējā vītne, iekšējā vītne, kosmētiska vītne, metriskā vītne, trapeču, Acme, vadskrūve, Tr16x4, M10, 3D drukāšana, drukāt, atstarpe, piegulšana, kreisā roka, vītnēts
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Vītne}} uzliek vītni uz apaļām virsmām: vārpstas ārpusi (ārējā vītne) vai urbuma iekšpusi (iekšējā vītne). PartCraft nosaka, kura ir, pēc virsmas.

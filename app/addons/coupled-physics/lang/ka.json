@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ხარისხის კოეფიციენტი",
   "physics.mems.a.um": "უფსკრული (µm)",
   "physics.mems.a.q": "ხარისხის კოეფიციენტი",
-  "physics.stray.p.layout": "სცენის ჭრილი: წყარო ლურჯად, დეტექტორი წითლად"
+  "physics.stray.p.layout": "სცენის ჭრილი: წყარო ლურჯად, დეტექტორი წითლად",
+  "physics.error.notpd": "დადებითად განსაზღვრული არ არის",
+  "physics.error.forward": "semi2d: პირდაპირი მიმართულების დაძაბულობა არ არის მოდელირებული",
+  "physics.drive.u.pole_pairs": "პოლუსების წყვილები",
+  "physics.drive.u.pct_first": "% პირველისა",
+  "physics.stray.u.source_port": "° წყაროს პორტი",
+  "physics.stray.u.detector_port": "° დეტექტორის პორტი"
 }

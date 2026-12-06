@@ -2,7 +2,7 @@
 title: Ukusebenza ngama-eksisi ama-4 nama-5
 summary: Tshela i-PartCraft ukuthi yimaphi ama-eksisi azungezayo umshini unawo, thambekisa ithuluzi kunoma yimuphi umsebenzi ojwayelekile, qeda umphezulu ngebhola elithambekela lapho lisika, noma uthenge ingxenye ngaphansi kwethuluzi ku-4th axis. Okubhalwa ku-G-code, nokungafakazelwe.
 keywords: eksisi 5, eksisi 5, eksisi 4, i-eksisi yesine, multi axis, multiaxis, 3+2, indexed, positional, tilt, ithuluzi elithambekile, ezungezayo, trunnion, ithebula, ikhanda, i-a eksisi, i-b eksisi, i-c eksisi, tcp, rtcp, indawo yethiphu yethuluzi, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 I-Manufacture ingabamba ithuluzi ngeengeli, futhi ingahambisa ama-eksisi azungezayo ngenkathi isika. Izinto ezintathu zikwenza lokho, ezilula kakhulu kuya kwezinkulu.

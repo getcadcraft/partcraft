@@ -2,7 +2,7 @@
 title: Combina, mou i escala cossos; matrius de camí
 summary: Crea cossos separats i després uneix-los, retalla'ls o interseca'ls, mou-los, gira'ls, alinea'ls o copia'ls, escala'ls de manera uniforme o per X, Y i Z, i copia operacions o cossos al llarg d'una corba.
 keywords: cos, cossos, multicos, cos nou, combina, booleà, uneix, retalla, interseca, resta, unió, manté les eines, mou el cos, copia el cos, gira el cos, alinea, translada, escala, escala no uniforme, estira, afí, matriu de camí, patró al llarg d'una corba, matriu guiada per corba
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

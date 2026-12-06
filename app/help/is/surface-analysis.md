@@ -2,7 +2,7 @@
 title: Zebra-rendur og sveigja
 summary: Athugaðu hversu slétt fletir hvaða hluta sem er tengjast, með zebra-röndum sem fylgja sjónarhorninu eða litakorti af meðalsveigju, úr Sýn-valmyndinni.
 keywords: zebra, zebra-rendur, endurkastslínur, sveigja, sveigjukort, meðalsveigja, yfirborðsgæði, samfella, snertill, g1, g2, slétt, brún, áherslulínur
-from: 78fed4c3
+from: d1992f60
 ---
 
 Tvær fljótlegar skoðanir á því hversu slétt fletir hlutar eru, á hvaða hluta sem er í Hönnunarvinnusvæðinu (Mótunarvinnusvæðið hefur sína eigin skoðun, fyrir mótið sem þú ert að breyta: sjá [Frjálst form með Mótun](topic:form-surfaces)).

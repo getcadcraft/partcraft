@@ -2,7 +2,7 @@
 title: Gabung, alih dan skala jasad; corak laluan
 summary: Buat jasad berasingan, kemudian cantum, potong atau persilangkan selepas itu, alih, putar, jajar atau salin, skala sama rata atau mengikut X, Y dan Z, dan salin ciri atau jasad sepanjang lengkung.
 keywords: jasad, berbilang jasad, jasad baharu, gabung, boolean, cantum, potong, persilang, tolak, kesatuan, simpan alat, alih jasad, salin jasad, putar jasad, jajar, alih, skala, skala tidak seragam, regang, affine, corak laluan, corak sepanjang lengkung, tatasusunan sepanjang laluan, corak dipacu lengkung
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

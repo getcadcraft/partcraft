@@ -2,7 +2,7 @@
 title: Lauki: formas kā attālumi
 summary: Kas ir lauks (forma, kas saglabāta kā attālums līdz tās virsmai), kā to izveidot no primitīviem, Būla operācijām, režģiem un minimālajām virsmām skriptā, kā tas kļūst par ķermeni un kāpēc tas pats skripts vienmēr dod tos pašus baitus.
 keywords: lauks, parakstītais attālums, sdf, vokselis, žiroīds, tpms, režģis, būla, nobīde, čaula, saplūšana, dual contouring, deterministisks, hermētisks, manifold, ķieģelis
-from: faab7480
+from: 61d8abb2
 ---
 
 **Lauks** apraksta formu ar attālumu no jebkura punkta līdz tās virsmai: iekšpusē negatīvs, uz virsmas nulle, ārpusē pozitīvs. Sfēra ar rādiusu 5 ir "attālums līdz centram mīnus 5". Formu apvienošana ir aritmētika ar attālumiem: savienojums ir mazākais no diviem, krustojums lielākais, un viena formas atņemšana no otras ir lielākais no pirmās un mīnus otrās. Formas palielināšana par 1 mm atņem 1 no attāluma; dobā siena ir attālums, kas salocīts.

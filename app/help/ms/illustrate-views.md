@@ -2,7 +2,7 @@
 title: Pandangan, paparan, keratan dan kanta pembesar
 summary: Manual menyimpan senarai pandangan yang tersusun. Setiap pandangan menyimpan kamera, keadaan letupan dan, bagi setiap bahagian, sama ada ia ditunjukkan, dihantu, kelegapan dan warnanya, serta gaya, keratan atau potongan kotak dan kanta pembesar.
 keywords: ilustrasi, pandangan, kamera, sembunyi, hantu, asingkan, kelegapan, warna, keratan, potongan, kanta pembesar, sinar-X, gaya lukisan garisan
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Adegan dan pandangannya

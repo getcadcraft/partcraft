@@ -2,7 +2,7 @@
 title: Fungua STL, OBJ au 3MF kama mwili kigumu
 summary: Geuza mesh kutoka kwa skana, tovuti ya uchapishaji wa 3D au programu nyingine kuwa kigumu unachoweza kukata, kuongeza na kuchora juu yake; PartCraft inarekebisha nini njiani, na kisichoweza.
 keywords: stl, obj, 3mf, mesh, mesh kuwa kigumu, geuza mesh, skani, kufunga kikamilifu, rekebisha, mashimo, mapengo, vitengo, mhimili wa juu, mwili uliongizwa, nyuso bapa
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft hufungua mesh za STL, OBJ na 3MF kama **miili migumu**. Mwili hufanya kazi kama kigumu kingine chochote: ukate, ongeze kwake, chimba, panga mifumo, tumia kwenye mkusanyiko au kwa uchakataji, na chora kwenye nyuso zake bapa. Haina historia yake yenyewe: mesh ni pembetatu tu, kwa hiyo ukubwa wake hauwezi kubadilishwa, unaweza tu kuongezwa au kukatwa.

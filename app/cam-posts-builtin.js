@@ -210,14 +210,14 @@ on probe-set
     if probe.kind == "y"
       raw #5222=#5222+[#101-[{probe.expect}]]
     end
-    if probe.kind == centre
+    if probe.kind == center
       raw #5221=#5221+[[#101+#102]/2.-[{probe.cx}]]
       raw #5222=#5222+[[#103+#104]/2.-[{probe.cy}]]
     end
     reset X Y Z
   else
-    comment Measured only, nothing set: the difference is in 110, and 111 for a centre
-    if probe.kind == centre
+    comment Measured only, nothing set: the difference is in 110, and 111 for a center
+    if probe.kind == center
       raw #110=[#101+#102]/2.-[{probe.cx}]
       raw #111=[#103+#104]/2.-[{probe.cy}]
     else
@@ -300,15 +300,15 @@ on probe-set
     if probe.kind == "y"
       raw G10 L2 P1 Y[#5222+#<_pc1>-[{probe.expect}]]
     end
-    if probe.kind == centre
+    if probe.kind == center
       raw G10 L2 P1 X[#5221+[#<_pc1>+#<_pc2>]/2-[{probe.cx}]] Y[#5222+[#<_pc3>+#<_pc4>]/2-[{probe.cy}]]
     end
     reset X Y Z
   else
-    if probe.kind == centre
+    if probe.kind == center
       raw #<_pc_dx>=[[#<_pc1>+#<_pc2>]/2-[{probe.cx}]]
       raw #<_pc_dy>=[[#<_pc3>+#<_pc4>]/2-[{probe.cy}]]
-      raw (DEBUG, PartCraft probe: centre off by X #<_pc_dx> Y #<_pc_dy>)
+      raw (DEBUG, PartCraft probe: center off by X #<_pc_dx> Y #<_pc_dy>)
     else
       raw #<_pc_d>=[#<_pc1>-[{probe.expect}]]
       raw (DEBUG, PartCraft probe: off by #<_pc_d>)
@@ -371,8 +371,8 @@ on probe-move
 end
 
 on probe-set
-  if probe.kind == centre
-    comment GRBL has no variables, it cannot work out a centre - nothing was set
+  if probe.kind == center
+    comment GRBL has no variables, it cannot work out a center - nothing was set
   else
     if probe.action == set
       if probe.kind == "z"

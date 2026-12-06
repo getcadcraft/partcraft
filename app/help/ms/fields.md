@@ -2,7 +2,7 @@
 title: Medan: bentuk sebagai jarak
 summary: Apa itu medan (bentuk yang disimpan sebagai jarak ke permukaannya), cara membinanya daripada primitif, boolean, kekisi dan permukaan minimum dalam skrip, cara ia menjadi jasad, dan sebab skrip yang sama sentiasa memberi bait yang sama.
 keywords: medan, jarak bertanda, sdf, voksel, gyroid, tpms, kekisi, boolean, ofset, cangkerang, adunan, kontouran dual, deterministik, kedap air, manifold, bata
-from: faab7480
+from: 61d8abb2
 ---
 
 **Medan** menerangkan bentuk melalui jarak dari mana-mana titik ke permukaannya: negatif di dalam, sifar pada permukaan, positif di luar. Sfera berjejari 5 ialah "jarak ke pusat tolak 5". Menggabungkan bentuk ialah aritmetik pada jarak: kesatuan ialah yang lebih kecil antara dua, persilangan ialah yang lebih besar, dan menolak satu bentuk daripada yang lain ialah yang lebih besar antara yang pertama dan tolak yang kedua. Membesarkan bentuk sebanyak 1 mm menolak 1 daripada jarak; dinding berongga ialah jarak, dilipat balik.

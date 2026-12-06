@@ -396,7 +396,7 @@ export function voxelPCG(P, model, cons, f, { x0 = null, tol = 1e-8, maxIter = 0
       res = Math.sqrt(rn) / bn;
       if (res < tol) break;
       if (onProgress && Date.now() - t0 > 200) { t0 = Date.now(); onProgress(Math.min(0.99, Math.log(res) / Math.log(tol)), `${label}: iteration ${it}, residual ${res.toExponential(1)}`); }   // i18n-ignore: progress label, never shown
-      if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Cancelled');
+      if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Canceled');
       applyK(p, q); proj(q);
       const pq = P.dot(p, q);
       if (!(pq > 0)) break;
@@ -446,7 +446,7 @@ export function csrPCG(P, pat, val, b, { x0 = null, tol = 1e-10, maxIter = 0, ca
     for (; it < cap; it++) {
       res = Math.sqrt(rn) / bn;
       if (res < tol) break;
-      if (cancelled && (it & 31) === 0 && cancelled()) throw new Error('Cancelled');
+      if (cancelled && (it & 31) === 0 && cancelled()) throw new Error('Canceled');
       A(p, q);
       const pq = P.dot(p, q);
       if (!(pq > 0)) break;

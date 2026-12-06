@@ -2,7 +2,7 @@
 title: Permukaan melalui rangkaian lengkung (permukaan Gordon)
 summary: Hasilkan satu permukaan licin melalui grid lengkung profil dan panduan yang dilukis dalam lakaran atau diambil daripada tepi model, tutupkannya menjadi pepejal apabila profil tertutup, dan apa yang tepat, apa yang dipadankan, serta mesej apabila rangkaian tidak sesuai.
 keywords: tangen, g1, ketangenan, kesinambungan tangen, satah cermin, permukaan gordon, rangkaian lengkung, permukaan sempadan, permukaan rangkaian, profil, panduan, lengkung panduan, loft dengan panduan, rel panduan, kulit, transfinit, coons, permukaan b-spline, permukaan bebas
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

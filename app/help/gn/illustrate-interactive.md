@@ -2,7 +2,7 @@
 title: Archivo 3D interactivo
 summary: Ejporta manual peteĩ archivo HTML-pe ojeabre sin conexión cualquier navegador-pe, instalación, cuenta térã rastreo ndaipóri: modelo, vistas, lista de piezas (ojoapy ambos sentidos-pe), animación ha lupa.
 keywords: illustrate, interactivo, archivo 3d, html, sin conexión, visor, compartir, cliente, taller
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, upe {{ui:As}} {{ui:Interactive 3D file (HTML, opens offline)}}, ohenói peteĩ archivo `.html`. Emandá email-pe, emoĩ USB stick-pe térã carpeta compartida-pe: ojeabre cualquier navegador WebGL 2 rupive, computadora, tablet térã teléfono-pe.

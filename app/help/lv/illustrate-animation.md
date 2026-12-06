@@ -2,7 +2,7 @@
 title: Rokasgrāmatas animēšana
 summary: Ievietojiet detaļas (novietojums, redzams vai paslēpts, necaurredzamība, krāsa) un kameru noteiktā laikā, ierakstiet eksplodēta skata soļus, atskaņojiet skatus pa vienam pēc otra, pēc tam atskaņojiet šeit vai saglabājiet video.
 keywords: ilustrēt, animācija, atslēgkadrs, laika līnija, eksplodējoša animācija, kamera, video, webm, mp4, atskaņot
-from: df4f91f9
+from: 9680c20c
 ---
 
 Atveriet sadaļu {{ui:Animācija}}:

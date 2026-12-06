@@ -2,7 +2,7 @@
 title: Ren trên trục và lỗ, vẽ hoặc mô hình hóa
 summary: Đặt ren ISO hệ mét hoặc ren hình thang lên bất kỳ mặt tròn nào, trục ngoài hoặc lỗ trong. Giữ ren dạng giả cho bản vẽ, hoặc mô hình hóa ren xoắn thật cho in 3D, với khe hở để các chi tiết in lắp khít.
 keywords: ren, các ren, ren mô hình hóa, ren xoắn, đường xoắn, vít, bu lông, đai ốc, trục, lỗ, ren ngoài, ren trong, ren giả, ren hệ mét, hình thang, Acme, vít me, Tr16x4, M10, in 3D, in, khe hở, lắp, thuận tay phải, ren trái, lỗ taro
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Ren}} đặt ren lên các mặt tròn: mặt ngoài của trục (ren ngoài) hoặc mặt trong của lỗ (ren trong). PartCraft nhận biết loại từ mặt đó.

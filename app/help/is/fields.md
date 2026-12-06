@@ -2,7 +2,7 @@
 title: Reitir: form sem fjarlægðir
 summary: Hvað reitur er (form geymt sem fjarlægðin að yfirborði þess), hvernig á að byggja hann úr frumformum, aðgerðum, grindum og lágmarksflötum í skriftu, hvernig hann verður að líkama, og af hverju sama skrifta gefur alltaf sömu bæti.
 keywords: reitur, fjarlægð með formerkjum, sdf, voxel, gyroid, tpms, grind, aðgerð, offset, skel, blanda, dual contouring, ákveðið, vatnsþétt, manifold, kubbur
-from: faab7480
+from: 61d8abb2
 ---
 
 **Reitur** lýsir formi með fjarlægðinni frá hvaða punkti sem er að yfirborði þess: neikvæð inni, núll á yfirborðinu, jákvæð utan þess. Kúla með radíus 5 er "fjarlægðin að miðjunni mínus 5". Að setja form saman er reikningur á fjarlægðum: sameiningin er sú minni af tveimur, skurðpunkturinn sá stærri, og að draga eitt form frá öðru er það stærra af því fyrsta og mínus það annað. Að stækka form um 1 mm dregur 1 frá fjarlægðinni; holur veggur er fjarlægðin, brotin saman.

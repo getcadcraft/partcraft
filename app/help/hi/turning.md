@@ -2,7 +2,7 @@
 title: लेथ पर टर्निंग
 summary: एक टर्न किए पार्ट को फ़ेस, रफ़, फ़िनिश, ग्रूव, पार्ट अलग करें, थ्रेड और ड्रिल करें, उस रूपरेखा से जो पार्ट के घूमने पर बनती है। लेथ टूल, प्रति चक्कर फ़ीड, लेथ पोस्ट, और क्या सिद्ध नहीं हुआ है।
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 मैन्युफ़ैक्चर में लेथ के लिए सात ऑपरेशन हैं। वे किसी भी पार्ट पर काम करते हैं: जो काटा जाता है वह **वह रूपरेखा है जो पार्ट स्टॉक के केंद्र के चारों ओर घूमने पर बनाता है**, इसलिए जो पार्ट गोल नहीं है, उसे उस गोल आकार तक टर्न किया जाता है जो उसे पकड़ता है।

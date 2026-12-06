@@ -91,7 +91,7 @@ After converting you can add flanges and hems to it.
 
 Every sheet panel ends with **Flat pattern**. Press {{ui:Lay flat}}:
 
-- A preview shows the blank, with each bend's centre line dashed (an arc for a curved flange).
+- A preview shows the blank, with each bend's center line dashed (an arc for a curved flange).
 - **Size** and **Area** are those of the blank.
 - Each bend is listed with its direction (**up** or **down**), angle, inside radius, allowance and, under 180°, deduction.
 
@@ -101,7 +101,7 @@ Holes, cuts and reliefs show in the flat wherever they are, flanges and bent bas
 
 If the flat pieces lie over each other, the flat says so: that blank cannot be cut as one piece.
 
-{{ui:Save DXF}} and {{ui:Save DXF 2000}} save the flat in millimetres: the outline on layer **OUTLINE**, bend lines on **BEND** (dashed) and a note such as "UP 90° R2" on **BEND_NOTES**. {{ui:Nest on sheets…}} lays out many (see [Nest flat parts on sheets](topic:nest-flat-parts)). A drawing can show the flat as a view (see [Drawings](topic:drawing-pdf)).
+{{ui:Save DXF}} and {{ui:Save DXF 2000}} save the flat in millimeters: the outline on layer **OUTLINE**, bend lines on **BEND** (dashed) and a note such as "UP 90° R2" on **BEND_NOTES**. {{ui:Nest on sheets…}} lays out many (see [Nest flat parts on sheets](topic:nest-flat-parts)). A drawing can show the flat as a view (see [Drawings](topic:drawing-pdf)).
 
 :::note
 Check the K-factor or bend table with your shop before cutting: the flat's length depends on it, and it varies with material, thickness and tooling.

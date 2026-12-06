@@ -2,7 +2,7 @@
 title: Zungusha, kata kwa pembe na tupu kwa Fillet, Chamfer na Shell
 summary: Chagua kingo kisha ongeza fillet za radius ya kudumu au inayobadilika na chamfer za umbali sawa, umbali mbili au umbali na pembe; tupu sehemu kwa Shell kwa kuchagua nyuso za kufungua; badilisha kingo au nyuso ambazo kipengele kinatumia, na urekebishe hitilafu za kawaida.
 keywords: fillet, zungusha, changanya, chamfer, kata kwa pembe, shell, tupu, unene wa ukuta, kingo, nyuso, chagua kingo, shift bofya, uso wazi, kernel sahihi, kernel ya matundu, bado haijajengwa
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

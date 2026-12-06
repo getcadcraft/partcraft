@@ -2,7 +2,7 @@
 title: Combinar, mover y escalar cuerpos; patrones de trayectoria
 summary: Hacé cuerpos separados, después unilos, cortalos o intersecalos, movelos, girarlos, alinearlos o copiarlos, escalarlos parejo o por X, Y y Z, y copiá elementos o cuerpos a lo largo de una curva.
 keywords: cuerpo, cuerpos, multicuerpo, nuevo cuerpo, combinar, booleano, unir, cortar, intersecar, restar, unión, mantener herramientas, mover cuerpo, copiar cuerpo, girar cuerpo, alinear, trasladar, escalar, escala no uniforme, estirar, afín, patrón de trayectoria, patrón a lo largo de curva, matriz a lo largo de trayectoria, patrón guiado por curva
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

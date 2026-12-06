@@ -2,7 +2,7 @@
 title: Sebra-strepe en krommming
 summary: Kontroleer hoe glad die vlakke van enige onderdeel aansluit, met sebra-strepe wat die aansig volg of 'n kleurkaart van gemiddelde krommming, vanaf die Aansigte-kieslys.
 keywords: sebra, sebra-strepe, refleksielyne, krommming, krommmingskaart, gemiddelde krommming, oppervlakkwaliteit, kontinuïteit, raaklyn, g1, g2, glad, vou, beligtingslyne
-from: 78fed4c3
+from: d1992f60
 ---
 
 Twee vinnige kyke na hoe glad 'n onderdeel se vlakke is, op enige onderdeel in die Ontwerp-werkruimte (die Vorm-werkruimte het sy eie, vir die vorm wat jy wysig: sien [Vrye vorms met Vorm](topic:form-surfaces)).

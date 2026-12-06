@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Kipengele cha ubora",
   "physics.mems.a.um": "Pengo (µm)",
   "physics.mems.a.q": "Kipengele cha ubora",
-  "physics.stray.p.layout": "Sehemu ya mandhari: chanzo kwa bluu, kigunduzi kwa nyekundu"
+  "physics.stray.p.layout": "Sehemu ya mandhari: chanzo kwa bluu, kigunduzi kwa nyekundu",
+  "physics.error.notpd": "si chanya-hakika",
+  "physics.error.forward": "semi2d: upendeleo wa mbele haujaigwa",
+  "physics.drive.u.pole_pairs": "jozi za nguzo",
+  "physics.drive.u.pct_first": "% ya ya kwanza",
+  "physics.stray.u.source_port": "° mlango wa chanzo",
+  "physics.stray.u.detector_port": "° mlango wa kigunduzi"
 }

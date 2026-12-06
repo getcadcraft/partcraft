@@ -2,7 +2,7 @@
 title: Roscas en ejes y taladros, dibujadas o modeladas
 summary: Ponga una rosca métrica ISO o trapezoidal en cualquier cara redonda, un eje o un taladro. Manténgala cosmética para planos, o modele la rosca helicoidal real para impresión 3D, con una holgura para que las piezas impresas encajen.
 keywords: rosca, roscas, rosca modelada, helicoidal, hélice, tornillo, perno, tuerca, eje, taladro, rosca exterior, rosca interior, rosca cosmética, rosca métrica, trapezoidal, acme, tornillo de avance, Tr16x4, M10, impresión 3D, imprimir, holgura, ajuste, mano izquierda, roscado
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} pone una rosca en caras redondas: el exterior de un eje (rosca exterior) o el interior de un taladro (rosca interior). PartCraft distingue cuál es por la cara.

@@ -2,7 +2,7 @@
 title: Superfici da una rete di curve (superficie Gordon)
 summary: Creare una superficie liscia attraverso una griglia di curve di profilo e di guida disegnate negli schizzi o prese dagli spigoli del modello, chiuderla a solido quando i profili sono chiusi, e che cosa è esatto, che cosa è adattato, e i messaggi quando una rete non si adatta.
 keywords: tangente, G1, tangenza, continuità tangente, piano di simmetria, superficie Gordon, rete di curve, superficie di contorno, superficie a rete, profili, guide, curve guida, loft con guide, rotaie guida, pelle, transfinito, Coons, superficie B-spline, superficie libera
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: "Torna üzerinde tornalama"
 summary: "Dönen parçanın oluşturduğu dış hattan bir tornalı parçanın yüzeyini alın, kaba işleyin, bitirin, oluk açın, ayırın, diş açın ve delin. Torna takımları, devir başına beslemeler, torna postları ve neyin kanıtlanmadığı."
 keywords: "tornalama, torna, yüzey alma, kaba işleme, bitirme, oluk, oluk açma, ayırma, kesip ayırma, diş, diş açma, g32, g33, g96, sabit yüzey hızı, css, burun yarıçapı, plaket, çubuk, ayna, çap, devir başına besleme, g71, g76"
-from: d8cc53b0
+from: a385b3d2
 ---
 
 İmalat'ta bir torna için yedi işlem vardır. Her parçada çalışırlar: kesilen, parçanın ortadaki malzemenin etrafında **dönerken oluşturduğu dış hattır**; bu yüzden yuvarlak olmayan bir parça, onu tutan yuvarlak şekle kadar tornalanır.

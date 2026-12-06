@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Hệ số phẩm chất",
   "physics.mems.a.um": "Khe hở (µm)",
   "physics.mems.a.q": "Hệ số phẩm chất",
-  "physics.stray.p.layout": "Mặt cắt của cảnh: nguồn màu xanh dương, đầu dò màu đỏ"
+  "physics.stray.p.layout": "Mặt cắt của cảnh: nguồn màu xanh dương, đầu dò màu đỏ",
+  "physics.error.notpd": "không xác định dương",
+  "physics.error.forward": "semi2d: chưa mô hình hóa phân cực thuận",
+  "physics.drive.u.pole_pairs": "cặp cực",
+  "physics.drive.u.pct_first": "% của thứ nhất",
+  "physics.stray.u.source_port": "° cổng nguồn",
+  "physics.stray.u.detector_port": "° cổng bộ dò"
 }

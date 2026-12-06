@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ගුණාත්මක සාධකය",
   "physics.mems.a.um": "සිදුර (µm)",
   "physics.mems.a.q": "ගුණාත්මක සාධකය",
-  "physics.stray.p.layout": "දර්ශනයේ හරස්කඩ: මූලාශ්‍රය නිල්, අනාවරකය රතු"
+  "physics.stray.p.layout": "දර්ශනයේ හරස්කඩ: මූලාශ්‍රය නිල්, අනාවරකය රතු",
+  "physics.error.notpd": "ධන නිශ්චිත නොවේ",
+  "physics.error.forward": "semi2d: forward bias ආකෘතිකරණය කර නැත",
+  "physics.drive.u.pole_pairs": "ධ්‍රැව යුගල",
+  "physics.drive.u.pct_first": "පළමුවැන්නේ %",
+  "physics.stray.u.source_port": "° මූලාශ්‍ර පෝට්",
+  "physics.stray.u.detector_port": "° අනාවරක පෝට්"
 }

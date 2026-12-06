@@ -2,7 +2,7 @@
 title: Sondowanie: znajdź część i ustaw przesunięcie układu roboczego
 summary: Dotknij sondą górną ścianę, bok, otwór albo czop i pozwól sterowaniu przesunąć przesunięcie układu roboczego tam, gdzie część faktycznie leży, albo tylko zmierz. Co każde sterowanie potrafi i czego nie udowodniono.
 keywords: sonda, sondowanie, sonda dotykowa, dotknięcie, przesunięcie układu roboczego, g54, g31, g38.2, pominięcie, baza, znajdź środek, wiercenie, czop, krawędź, wyzeruj, zmierz, kontrola, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Sondowanie}} w Wytwarzaniu zapisuje cykl sondowania do programu: sonda dotyka części, a sterowanie przesuwa przesunięcie układu roboczego (G54) o różnicę między miejscem, w którym znaleziono powierzchnię, a miejscem, w którym model ją podaje. Późniejsze operacje skrawają wtedy tam, gdzie część naprawdę leży.

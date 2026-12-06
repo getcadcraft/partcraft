@@ -2,7 +2,7 @@
 title: Toplina, toplinsko naprezanje i izvijanje
 summary: Pronađite temperature u dijelu iz zadanih temperatura, toplinskog toka, toplinske snage, konvekcije i zračenja (ustaljeno ili tijekom vremena), opteretite studiju naprezanja porastom temperature te pronađite opterećenje pri kojem se vitki dio izvija, uz ono što svaka metoda može i ne može pokazati.
 keywords: toplinski, prijenos topline, toplina, temperatura, vođenje, konvekcija, koeficijent prijelaza, zračenje, emisivnost, toplinski tok, toplinska snaga, stvaranje topline, toplinski ponor, prijelazni, vrijeme, hlađenje, zagrijavanje, Crank-Nicolson, implicitni Euler, toplinska bilanca, toplinsko naprezanje, toplinsko naprezanje tijekom vremena, prijelazno toplinsko naprezanje, gašenje, toplinski udar, povijest naprezanja, najgori trenutak, toplinsko širenje, koeficijent širenja, izvijanje, Eulerovo izvijanje, faktor opterećenja, kritično opterećenje, stup, vitak, svojstvena vrijednost
-from: 1a1b7545
+from: 52740004
 ---
 
 Ove studije žive u radnom prostoru Simulation, uz statičko naprezanje i prirodne frekvencije (vidi [Provjera naprezanja i progiba](topic:simulation)). Biraju se u kutiji **Vrsta** na ploči. Koriste istu mrežu malih kockica i isti popis materijala; svaki materijal iz popisa ima toplinsku vodljivost, specifičnu toplinu i koeficijent širenja (tipične vrijednosti iz priručnika, prikazane pod **Svojstva**).

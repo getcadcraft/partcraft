@@ -2,7 +2,7 @@
 title: Anima un manual
 summary: Assigneu claus a les peces (posició, mostrada o amagada, opacitat, color) i a la càmera en un moment, graveu els passos d'una vista explosionada, reprodueix les vistes una darrere l'altra, i després reprodueix-ho aquí o deseu un vídeo.
 keywords: il·lustra, animació, fotograma clau, línia de temps, animació d'explosió, càmera, vídeo, webm, mp4, reprodueix
-from: df4f91f9
+from: 9680c20c
 ---
 
 Obriu la secció {{ui:Animation}}:

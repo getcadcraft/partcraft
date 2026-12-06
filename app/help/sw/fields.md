@@ -2,7 +2,7 @@
 title: Uwanja: maumbo kama umbali
 summary: Uwanja ni nini (umbo lililohifadhiwa kama umbali hadi uso wake), jinsi ya kuujenga kutoka primitives, boolean, lattice na nyuso za TPMS kwenye hati, jinsi unavyogeuka kuwa mwili, na kwa nini hati hiyo hiyo hutoa baiti zilezile kila wakati.
 keywords: uwanja, umbali uliotiwa saini, sdf, voxel, gyroid, tpms, lattice, boolean, offset, shell, blend, dual contouring, deterministic, watertight, manifold, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 A **uwanja** unaelezea umbo kwa umbali kutoka kila nukta hadi uso wake: hasi ndani, sifuri kwenye uso, na chanya nje. Duara la radius 5 ni "umbali hadi katikati minus 5". Kuchanganya maumbo ni hesabu kwenye umbali: muungano ni dogo kati ya mawili, makutano ni kubwa, na kutoa umbo moja kutoka jingine ni kubwa kati ya la kwanza na hasi ya la pili. Kukuza umbo kwa 1 mm hutoa 1 kutoka kwenye umbali; ukuta tupu ni umbali uliokunjwa.

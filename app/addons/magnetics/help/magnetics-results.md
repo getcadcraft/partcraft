@@ -12,7 +12,7 @@ The picture colors each triangle by |B|, from dark blue (0) to red. Red means th
 
 ## Forces and torque
 
-The force on a body is the Maxwell stress added up round a box in the air around it. The box sits in the middle of the nearest air gap. The torque is about the body's middle. The result is per metre of depth times the depth you gave.
+The force on a body is the Maxwell stress added up round a box in the air around it. The box sits in the middle of the nearest air gap. The torque is about the body's middle. The result is per meter of depth times the depth you gave.
 
 The force depends on the mesh near the body, most of all through a thin gap. Run the study with the Normal mesh and again with Fine. If the two forces differ a lot, the force is not settled. The study warns when a force box runs within three triangles of its body.
 

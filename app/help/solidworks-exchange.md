@@ -12,7 +12,7 @@ PartCraft can open `.sldprt` and `.sldasm` files themselves: the shapes come in 
 - **Back:** a macro you run inside SolidWorks writes the part's features and equations to a `.cadcraft-sw.json` file. Opening that file in PartCraft is not built yet in this version (it needs an exact kernel).
 
 :::warning
-None of this has been tested in SolidWorks yet. SolidWorks runs only on Windows with a licence, and PartCraft has never run these macros in it. The macros were written from the SolidWorks API documentation and checked for structure here. Expect to report problems; the log the macro writes says which step failed.
+None of this has been tested in SolidWorks yet. SolidWorks runs only on Windows with a license, and PartCraft has never run these macros in it. The macros were written from the SolidWorks API documentation and checked for structure here. Expect to report problems; the log the macro writes says which step failed.
 :::
 
 PartCraft cannot write a `.sldprt` file: that format is closed. The macro is the way to get a native part.
@@ -22,7 +22,7 @@ PartCraft cannot write a `.sldprt` file: that format is closed. The macro is the
 1. Open the part.
 2. Choose {{ui:Export}}, then {{ui:Macro for SolidWorks (.swb)}}. PartCraft downloads `<part>.swb`; the status bar says it was "written without the exact kernel".
 3. A dialog says how many features, global variables and equations the macro builds, and lists anything it leaves out. No STEP goes beside it in this version: use {{ui:Export}}, then {{ui:STEP (faceted, mesh kernel)}} if you need one.
-4. In SolidWorks, choose **Tools > Macro > Run**, pick the `.swb` file and wait. It makes a new part from your default part template, sets millimetres and builds every feature.
+4. In SolidWorks, choose **Tools > Macro > Run**, pick the `.swb` file and wait. It makes a new part from your default part template, sets millimeters and builds every feature.
 5. At the end a message says how many steps were done, how many failed and how many matched PartCraft's body. The full log, `<part> macro log.txt`, is written next to the macro.
 
 What the macro builds:
@@ -48,7 +48,7 @@ The dialog and the top of the macro list everything not carried over, with the r
 
 ## Send a named STEP
 
-Not built yet in this version: {{ui:STEP for SolidWorks (named, AP214)}} needs an exact kernel, and choosing it says "STEP for SolidWorks: not built yet. …". With an exact kernel, the file carries the part's name, millimetres and the part colour, and stands Y up, the way SolidWorks shows parts (the plain {{ui:STEP AP214 (exact solid)}} export stands Z up). Letters with accents lose them in the name, and other characters outside plain ASCII become `_`.
+Not built yet in this version: {{ui:STEP for SolidWorks (named, AP214)}} needs an exact kernel, and choosing it says "STEP for SolidWorks: not built yet. …". With an exact kernel, the file carries the part's name, millimeters and the part color, and stands Y up, the way SolidWorks shows parts (the plain {{ui:STEP AP214 (exact solid)}} export stands Z up). Letters with accents lose them in the name, and other characters outside plain ASCII become `_`.
 
 ## Bring a part back
 
@@ -65,5 +65,5 @@ Sketches land on a base plane when they sit on one, on the matching flat face of
 The CadCraft drafting app opens the same file and takes its sketches.
 
 :::note
-The format is `cadcraft-sw-export` version 1, plain JSON in millimetres and degrees. A file from a newer macro, or one that is not valid, is refused with the reason.
+The format is `cadcraft-sw-export` version 1, plain JSON in millimeters and degrees. A file from a newer macro, or one that is not valid, is refused with the reason.
 :::

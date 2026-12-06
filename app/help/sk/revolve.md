@@ -2,7 +2,7 @@
 title: Rotácia sústruženého dielu
 summary: Nakreslite polovicu profilu vedľa stredovej čiary, otočte ho na okrúhly diel, zvoľte os a uhol a na drážky použite Rotačné vyrezanie.
 keywords: rotácia, rotačný výstupok, rotačné vyrezanie, sústružený diel, sústruh, hriadeľ, os, stredová čiara, drážka, uhol, rotačný rez
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolve}} otáča profil okolo osi, ako diel vyrobený na sústruhu: hriadele, remenice, príruby, gombíky. {{ui:Revolved cut}} (v ponuke {{ui:More}} skupiny Prvky) otočí profil, aby odstránil materiál, na drážky a výrezy.

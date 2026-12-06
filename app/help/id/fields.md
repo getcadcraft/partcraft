@@ -2,7 +2,7 @@
 title: Field: bentuk sebagai jarak
 summary: Apa itu field (bentuk yang disimpan sebagai jarak ke permukaannya), cara membuatnya dari primitif, boolean, kisi, dan permukaan minimal dalam skrip, cara ia menjadi body, dan mengapa skrip yang sama selalu menghasilkan byte yang sama.
 keywords: field, jarak bertanda, sdf, voxel, gyroid, tpms, kisi, boolean, offset, shell, blend, dual contouring, deterministik, kedap air, manifold, bata
-from: faab7480
+from: 61d8abb2
 ---
 
 Sebuah **field** menjelaskan bentuk dengan jarak dari titik mana pun ke permukaannya: negatif di dalam, nol pada permukaan, positif di luar. Bola berjari-jari 5 adalah "jarak ke pusat dikurangi 5". Menggabungkan bentuk adalah aritmetika pada jarak: gabungannya adalah yang lebih kecil dari dua, irisannya yang lebih besar, dan mengurangkan satu bentuk dari bentuk lain adalah yang lebih besar antara jarak pertama dan jarak kedua yang dinegasikan. Memperbesar bentuk 1 mm mengurangi 1 dari jaraknya; dinding berongga adalah jaraknya yang dilipat.

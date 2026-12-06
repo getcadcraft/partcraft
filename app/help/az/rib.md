@@ -2,7 +2,7 @@
 title: Qabırğalar və köşə qabırğaları
 summary: Hissəni bir xətt kimi çəkilən qabırğa ilə möhkəmləndirin: o, xətdən divarlara qədər, eskiz müstəvisi boyunca təyin olunmuş qalınlıqda, seçdiyiniz tərəfə doldurulur.
 keywords: qabırğa, köşə qabırğası, şəbəkə, möhkəmləndirici, bağlayıcı, kronşteyn, künc dəstəyi, nazik divar, möhkəmləndirmək
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

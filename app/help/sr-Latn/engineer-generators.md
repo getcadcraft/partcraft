@@ -2,7 +2,7 @@
 title: Delovi iz fizike: generatori
 summary: Radni prostor Engineer i osobina Generisano telo: izaberite generator, podesite njegove ulaze (protok, pritisak, temperature, materijal, štampač) i dobijte deo dimenzionisan prema udžbeničkim formulama, sa njegovim listom podataka, proverama za proizvodnju i datotekama za alate za analizu. Isti ulazi uvek daju isti deo.
 keywords: engineer, generator, generisano telo, fizika, pravila, izmenjivač toplote, razdelnik, mlaznica, rešetka, giroid, list podataka, ulazi, deterministički, isti ulazi isti deo, provere za proizvodnju, 3D štampa, sloj praha
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** je skripta koja dimenzioniše deo prema vašim zahtevima i gradi ga. Generator izmenjivača toplote uzima toplotu koju treba preneti, dva protoka i njihove temperature, pritisak i materijal; izračunava koliko jezgro treba da bude veliko i koliko debeo zid, gradi ga i kaže vam brojeve koje je koristio i odakle je svaki došao. Promenite ulaz i deo prati.

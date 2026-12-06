@@ -2,7 +2,7 @@
 title: 3D pardozlash — parallel va scallop
 summary: Butun model egri sirtini shar, yarim-dumaloq yoki yassi freza uchi bilan pardozlang: istalgan burchakdagi parallel chiziqlar yoki bir-biridan belgilangan masofadagi oʻtishlar bilan, shunda ular orasidagi qirralar siz soʻragan balandlikni saqlaydi. Yoʻllar nimani kafolatlaydi va nimani kafolatlamaydi.
 keywords: 3D pardozlash, pardozlash, parallel, raster, scallop, doimiy scallop, tishcha, shar uchi, yarim-dumaloq uchi, sirt, tolerantlik, qadam, nishablik, qoldiriladigan zaxira, tushirish freza, ortiqcha kesish
-from: 942d2341
+from: 3411b957
 ---
 
 Ishlab chiqarishdagi ikki operatsiya **butun model sirtini** asbob vertikal holatda ushlanganda (uch oʻq) kesadi. Ular tanlov talab qilmaydi: yuqoridan koʻrinadigan modelning hammasi bilan ishlaydi. Avval detalni qoʻpol ishlang (moslashuvchan yoki oyma); kesilmagan zaxira ustidagi pardozlash oʻtishi chuqur kesishini ogohlantiradi.

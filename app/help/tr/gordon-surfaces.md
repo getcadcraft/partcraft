@@ -2,7 +2,7 @@
 title: Bir eğri ağı üzerinden yüzeyler (Gordon yüzeyi)
 summary: Eskizlerde çizilmiş ya da model kenarlarından alınmış bir profil ve kılavuz eğri ızgarasından geçen tek bir pürüzsüz yüzey oluşturun; profiller kapalıysa onu katıya kapatın; neyin kesin, neyin oturtulmuş olduğu ve bir ağın oturmadığı zamanki mesajlar.
 keywords: teğet, g1, teğetlik, teğet sürekliliği, ayna düzlemi, gordon yüzeyi, eğri ağı, sınır yüzeyi, ağ yüzeyi, profiller, kılavuzlar, kılavuz eğriler, kılavuzlu loft, kılavuz raylar, kabuk, transfinite, coons, B-spline yüzey, serbest biçimli yüzey
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Flächen über ein Kurvennetz (Gordon-Fläche)
 summary: Eine glatte Fläche durch ein Raster aus Profil- und Führungskurven, die in Skizzen gezeichnet oder aus Modellkanten übernommen werden. Zu einem Volumenkörper schließen, wenn die Profile geschlossen sind. Was exakt ist, was angepasst wird und welche Meldungen erscheinen, wenn ein Netz nicht passt.
 keywords: Tangente, G1, Tangentenstetigkeit, Spiegelebene, Gordon-Fläche, Kurvennetz, Randfläche, Netzfläche, Profile, Führungen, Führungskurven, Loft mit Führungen, Führungsschienen, Haut, transfinit, Coons, B-Spline-Fläche, Freiformfläche
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

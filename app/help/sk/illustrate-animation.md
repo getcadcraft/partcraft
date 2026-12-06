@@ -2,7 +2,7 @@
 title: Animácia návodu
 summary: Nastavte kľúče súčiastok (umiestnenie, zobrazené alebo skryté, nepriehľadnosť, farba) a kamery v danom čase, zaznamenajte kroky rozloženého pohľadu, prehrajte pohľady za sebou a potom ich prehrajte tu alebo uložte ako video.
 keywords: ilustrácia, animácia, kľúčový snímok, časová os, animácia rozloženia, kamera, video, webm, mp4, prehrať
-from: df4f91f9
+from: 9680c20c
 ---
 
 Otvorte sekciu {{ui:Animácia}}:

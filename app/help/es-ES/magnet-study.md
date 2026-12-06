@@ -2,7 +2,7 @@
 title: Estudio magnético de un croquis
 summary: Convierta los perfiles cerrados de sus croquis en un modelo magnético plano (hierro, imanes, bobinas), vea el campo y lea la fuerza y el par sobre un cuerpo.
 keywords: imán, magnético, magnetostático, campo, densidad de flujo, fuerza, par, bobina, culata, hierro, curva B-H, imán permanente, actuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Use {{ui:Más}} en la barra de Operaciones › {{ui:Estudio magnético de croquis…}} sobre una pieza que tenga croquis. Cada forma cerrada de los croquis que marque es una región de un modelo plano; el estudio calcula el campo magnético B, y la fuerza y el par sobre un cuerpo que elija.

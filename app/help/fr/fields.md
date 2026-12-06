@@ -2,7 +2,7 @@
 title: "Champs : des formes définies par des distances"
 summary: "Ce qu'est un champ (une forme stockée sous forme de distance à sa surface), comment le construire à partir de primitives, d'opérations booléennes, de treillis et de surfaces minimales dans un script, comment il devient un corps, et pourquoi le même script donne toujours les mêmes octets."
 keywords: "champ, distance signée, sdf, voxel, gyroïde, tpms, treillis, booléen, décalage, coque, raccord, dual contouring, déterministe, étanche, manifold, brique"
-from: faab7480
+from: 61d8abb2
 ---
 
 Un **champ** décrit une forme par la distance entre n'importe quel point et sa surface : négative à l'intérieur, nulle sur la surface, positive à l'extérieur. Une sphère de rayon 5 est « la distance au centre moins 5 ». Combiner des formes est une arithmétique sur les distances : l'union est la plus petite des deux, l'intersection la plus grande, et soustraire une forme d'une autre donne la plus grande entre la première et l'opposée de la seconde. Agrandir une forme de 1 mm retranche 1 à la distance ; une paroi creuse est la distance, repliée sur elle-même.

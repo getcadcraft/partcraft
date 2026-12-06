@@ -2,7 +2,7 @@
 title: Probning: hitta delen och ställ in arbetsförskjutningen
 summary: Tangera en överyta, en sida, ett hål eller en upphöjning med en mätsond och låt styrningen flytta arbetsförskjutningen till där delen verkligen står, eller bara mäta. Vad varje styrning kan göra och vad som inte är bevisat.
 keywords: sond, probning, mätsond, touch probe, nollställning, arbetsförskjutning, G54, G31, G38.2, hoppa över, referens, hitta centrum, borrning, upphöjning, kant, nollställ, mät, besiktning, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} i Tillverkning skriver en probningscykel i programmet: sonden tangerar delen, och styrningen flyttar arbetsförskjutningen (G54) med skillnaden mellan där ytan hittades och där modellen säger att den finns. Senare operationer skär då där delen verkligen står.

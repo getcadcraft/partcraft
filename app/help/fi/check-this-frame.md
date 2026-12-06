@@ -2,7 +2,7 @@
 title: Tarkista tämä runko
 summary: Ota hitsatun rakenteen teräsosat (kelkka, jalusta, putki- ja profiilikehikko), aseta laitteet jalkoihinsa ja tuet lattialle ja katso, kuinka suuri osa kustakin sauvasta ja hitsistä on käytössä standardin AISC 360-16 tai EN 1993 mukaan. Apuväline, kunnes insinööri on tarkastanut sen.
 keywords: runko, hitsattu rakenne, kelkka, pumppukelkka, rakennesauva, hitsi, hitsit, tarkistus, AISC 360, EN 1993, käyttöaste, tuki, laite, kuorma, onttoprofiili, HSS, RHS, CHS, insinööri
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} ottaa hitsatun rakenteen suorat terässauvat, rakentaa niistä kehikon, ratkaisee sen teräksen ja sille asetettujen laitteiden painon alla ja tarkistaa jokaisen sauvan ja jokaisen hitsin, jossa sauvat kohtaavat. Yksi ajo, yksi taulukko.

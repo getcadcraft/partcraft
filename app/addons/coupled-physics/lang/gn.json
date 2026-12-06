@@ -1,5 +1,7 @@
 {
   "@locale": "gn",
+  "@name": "Avañeʼẽ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
   "physics.name": "Física acoplada",
   "physics.notice": "Ayuda para cálculo en el diseño inicial y para aprender. No es una aprobación, un certificado ni un reemplazo de la medición o de la revisión de un ingeniero calificado.",
   "physics.ui.tool": "Calculadora",
@@ -641,5 +643,11 @@
   "physics.mems.p.qgap.q": "Factor de calidad",
   "physics.mems.a.um": "Separación (µm)",
   "physics.mems.a.q": "Factor de calidad",
-  "physics.stray.p.layout": "Sección de la escena: fuente en azul, detector en rojo"
+  "physics.stray.p.layout": "Sección de la escena: fuente en azul, detector en rojo",
+  "physics.error.notpd": "no positiva definida",
+  "physics.error.forward": "semi2d: el sesgo directo no está modelado",
+  "physics.drive.u.pole_pairs": "pares de polos",
+  "physics.drive.u.pct_first": "% del primero",
+  "physics.stray.u.source_port": "° puerto de origen",
+  "physics.stray.u.detector_port": "° puerto detector"
 }

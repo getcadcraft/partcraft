@@ -2,7 +2,7 @@
 title: Từ trường 2D (hướng dẫn)
 summary: Tính từ trường của nam châm điện hoặc nam châm vĩnh cửu bằng thư viện phân tích: chạy các ví dụ, đọc mật độ từ thông, từ trường khe hở, điện cảm và lực hút, thay đổi thiết kế, và tự xây mô hình các cuộn dây, nam châm và sắt.
 keywords: từ, từ tĩnh học, từ trường, mật độ từ thông, tesla, nam châm điện, solenoid, cuộn dây, vòng ampe, lõi sắt, khe hở không khí, độ từ thẩm, điện cảm, lực từ, từ trở, mạch từ, thế vectơ, điện từ học, phần tử hữu hạn, fem, động cơ, cơ cấu chấp hành, máy biến áp, magnetostatic2d, nam châm vĩnh cửu, neodymium, ndfeb, ferrite, từ dư, điểm làm việc, hồi phục, rò từ, nam châm giữ
-from: 215f6601
+from: f71cbb28
 ---
 
 Thư viện phân tích của PartCraft có thể tính từ trường của cuộn dây và sắt trong 2-D: mặt cắt của một vật dài và giống nhau dọc theo chiều dài của nó, chẳng hạn nam châm điện, lõi máy biến áp, thanh cái hoặc mặt cắt của động cơ. Hướng dẫn này chạy ví dụ nam châm điện của thư viện, đọc kết quả, thay đổi nó, chỉ cách mô hình hình dạng riêng của bạn, rồi thêm một nam châm vĩnh cửu.

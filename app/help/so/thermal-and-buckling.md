@@ -2,7 +2,7 @@
 title: Kulayl, istiraasta kulaylka iyo bakling
 summary: Hel heerkulka qaybta laga bilaabo heerkul go'an, socodka kulaylka, awoodda kulaylka, konveksiyon iyo shucaac (joogto ama wakhti ku xidhan), culeys istiraas leh oo ay keento kor u kaca heerkulka, iyo culeyska ay qaybta dhuuban ku bakli doonto, iyo waxa mid kasta samayn karo iyo waxa aan samayn karin.
 keywords: kulayl, gudbinta kulaylka, kulayl, heerkul, konveksiyon, isku xidhka h, shucaac, emissivity, socodka kulaylka, awoodda kulaylka, soo saarista kulaylka, heat sink, wakhti, wakhtiga, qaboojin, kululeyn, Crank–Nicolson, implicit Euler, isu dheelitirka kulaylka, istiraasta kulaylka, istiraasta kulaylka wakhtiga, quench, cillad kulayl, taariikhda istiraasta, ballaadhinta heerkulka, bakling Euler, qiimaha culeyska, culeyska dhuuban, tiir, dhuuban, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Daraasaddan waxay ku nool yihiin goobta Simulation oo ay ag yihiin istiraasta istaatikada iyo jeedinta dabiiciga ah (eeg [Hubi istiraasta iyo foororsiga](topic:simulation)). Ka dooro **Type** ee panelka. Waxay isticmaalaan isla meshka kaabooyinka yaryar iyo isla liiska walxaha; walxo kasta oo maktabada ah waxay leeyihiin conductivity kulayl, specific heat iyo expansion coefficient (qiimo handbook caadi ah, lagu muujiyey **Properties** hoosta).

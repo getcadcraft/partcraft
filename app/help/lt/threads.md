@@ -2,7 +2,7 @@
 title: Sriegiai ant velenų ir angų, piešiami ar modeliuojami
 summary: Uždėkite ISO metrinį ar trapecinį sriegį ant bet kurio apvalaus paviršiaus, veleno ar angos. Palikite jį vaizdinį brėžiniams arba modeliuokite tikrą spiralinį sriegį 3D spausdinimui su tarpu, kad atspausdintos detalės tiktų.
 keywords: sriegis, sriegiai, modeliuotas sriegis, spiralinis sriegis, spiralė, varžtas, veržlė, velenas, anga, išorinis sriegis, vidinis sriegis, vaizdinis sriegis, metrinis sriegis, trapecinis, acme, sraigtinė pavara, Tr16x4, M10, 3D spausdinimas, spausdinimas, tarpas, tinkamumas, kairinis, sriegiama anga
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Sriegis}} uždeda sriegį ant apvalių paviršių: veleno išorės (išorinis sriegis) ar angos vidaus (vidinis sriegis). PartCraft pagal paviršių pats nustato, kuris.

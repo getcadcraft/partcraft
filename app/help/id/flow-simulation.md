@@ -2,7 +2,7 @@
 title: Simulasikan aliran fluida (studi Flow)
 summary: Aliran melalui saluran di dalam part atau di sekitarnya dalam kotak: inlet, outlet, udara, air, atau fluida Anda sendiri, lalu kecepatan dan tekanan pada bidang potong yang dapat digeser, garis alir, tekanan permukaan, penurunan tekanan, neraca massa, drag dan lift, serta apa yang dapat dan tidak dapat diberitahukan oleh metode laminar.
 keywords: aliran, CFD, fluida, dinamika fluida komputasi, simulasi aliran, udara, air, viskositas, massa jenis, bilangan Reynolds, laminar, turbulen, penurunan tekanan, head loss, inlet, outlet, tutup, penutup, kecepatan, laju aliran, laju aliran volume, liter per menit, tekanan statis, garis alir, bidang potong, bidang seksi, drag, lift, koefisien drag, koefisien lift, luas frontal, aliran eksternal, aliran internal, pipa, saluran, manifold, nosel, lattice Boltzmann, residual, konvergensi
-from: 7dc75f29
+from: 572ae248
 ---
 
 Studi **Flow** menghitung bagaimana fluida bergerak melalui saluran di dalam part Anda (**internal**) atau di sekitarnya (**eksternal**). Secara bawaan, studi ini **laminar, tak termampatkan, isotermal, dan Newtonian**: aliran halus dari fluida yang massa jenis dan viskositasnya tetap, tanpa panas, tanpa turbulensi, dan tanpa gravitasi. Model turbulen **eksperimental** juga tersedia, hanya untuk pola kualitatif (lihat di bawah). Studi ini bekerja pada muka bernama yang diberikan kernel mesh pada part (lihat [Kernel mesh](topic:solid-kernels)).

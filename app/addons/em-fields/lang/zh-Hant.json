@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "波前時間",
-  "fields.surge.r.half": "半峰值時間"
+  "fields.surge.r.half": "半峰值時間",
+  "fields.error.singular": "奇異矩陣",
+  "fields.error.unconnected": "節點未連接到任何已知溫度"
 }

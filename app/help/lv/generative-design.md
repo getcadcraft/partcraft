@@ -2,7 +2,7 @@
 title: Formas veidošana no slodzēm (Ģeneratīvā darba vide)
 summary: Izvēlieties virsmas, kas ir turētas un slogotas, apgabalus, ko saglabāt un atstāt brīvu, mērķa tilpumus un materiālus, un ģenerējiet rezultātus: visstingrākās formas katram tilpumam, atkārtoti pārbaudītas kā cieti ķermeņi, salīdzinātas tabulā un lejupielādētas kā STL, STEP vai jauna detaļa.
 keywords: ģeneratīvais dizains, topoloģijas optimizācija, SIMP, vieglums, režģis, organiska forma, rezultāti, salīdzināt, masa, tilpuma daļa, saglabāt, saglabāt cietu, šķērslis, atstāt brīvu, projektēšanas telpa, minimālais elementa izmērs, STL, 3D drukāšana
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Ģeneratīvā darba vide noņem materiālu, kas slodzēm nav vajadzīgs. Jūs norādāt, kur detaļa ir turēta un slogota, kas jāsaglabā un kas jāatstāj brīvs; PartCraft atrod visstingrāko formu katram mērķa tilpumam (**topoloģijas optimizācija**), katru no tām atkārtoti pārbauda kā cietu ķermeni ar reālo materiālu un parāda rezultātus blakus. Tas darbojas ar nosauktajām virsmām, ko detaļai piešķir tīkla kodols (skatiet [Tīkla kodols](topic:solid-kernels)).

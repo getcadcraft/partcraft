@@ -2,7 +2,7 @@
 title: Boor gate en tellerboorings by skets-punte
 summary: Plaas punte in 'n skets op 'n vlak, maak eenvoudige, tellerboorde, verseenkte of getapte (ISO metriese) gate by elke punt, stel deursnee en diepte, en herstel gate wat die verkeerde kant toe geboor word.
 keywords: gat, gatwizard, boor, gemodelleerde draad, 3D-druk, tellerboor, cbore, verseenk, csink, getapte gat, draad, tapboor, metriese draad, M6, deur alles, blinde gat, boutgat, punte, gatmiddelpunte
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Gat}} boor een gat by elke los punt van 'n skets. 'n Los punt is een wat met die Punt-gereedskap gemaak is, nie die einde van 'n lyn of die middelpunt van 'n sirkel nie.

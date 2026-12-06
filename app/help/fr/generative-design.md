@@ -2,7 +2,7 @@
 title: Faire croître une forme sous charges (Génératif)
 summary: Choisissez les faces maintenues et chargées, les zones à conserver et à garder libres, les volumes cibles et les matériaux, puis générez les résultats : les formes les plus rigides trouvées pour chaque volume, vérifiées à nouveau comme solides, comparées dans un tableau et téléchargées en STL, STEP ou en nouvelle pièce.
 keywords: conception générative, optimisation topologique, SIMP, allègement, treillis, forme organique, résultats, comparer, masse, fraction volumique, conserver, maintien en matière, obstacle, zone à garder vide, espace de conception, taille minimale de membrure, STL, impression 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 L'espace **Génératif** retire la matière dont les charges n'ont pas besoin. Vous indiquez où la pièce est maintenue et chargée, ce qui doit rester et ce qui doit rester libre ; PartCraft trouve la forme la plus rigide pour chaque volume cible (**optimisation topologique**), la revérifie comme solide avec le vrai matériau, et affiche les résultats côte à côte. Il fonctionne sur les faces nommées que le noyau de maillage donne à la pièce (voir [Le noyau de maillage](topic:solid-kernels)).

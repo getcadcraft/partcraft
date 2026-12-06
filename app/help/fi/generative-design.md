@@ -2,7 +2,7 @@
 title: Kasvata muoto kuormista (Generatiivinen)
 summary: Valitse pinnat, jotka ovat kiinni ja kuormitettuja, alueet, jotka pidetään kiinteinä ja tyhjinä, tavoitetilavuudet ja materiaalit sekä luo tulokset: jäykimmät muodot kullekin tilavuudelle, tarkistettuna uudelleen kiintokappaleina, vertailtuina taulukossa ja ladattuina STL-, STEP- tai uutena osatiedostona.
 keywords: generatiivinen suunnittelu, topologian optimointi, SIMP, kevyt, hila, orgaaninen muoto, tulokset, vertailu, massa, tilavuusosuus, säilytä, pidä sisällä, este, pidä tyhjänä, suunnittelualue, pienin sauva, STL, 3D-tulostus
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Generatiivinen työtila poistaa materiaalia, jota kuormat eivät tarvitse. Kerrot, missä osa on kiinnitetty ja kuormitettu, mikä on säilytettävä ja mikä pidettävä vapaana. PartCraft löytää jäykimmän muodon kullekin tavoitetilavuudelle (**topologian optimointi**), tarkistaa jokaisen uudelleen kiintokappaleena todellisella materiaalilla ja näyttää tulokset vierekkäin. Se toimii verkkoydimen antamille nimetyille pinnoille (katso [Verkkoydin](topic:solid-kernels)).

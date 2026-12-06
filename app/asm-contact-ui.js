@@ -62,7 +62,7 @@ export function createContact(ctx) {
     if (!job.job) { render(); return; }
     st.busy = true; ctx.status(t('asm.contact.working'), true); render();
     try {
-      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' });
+      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' }); // i18n-ignore: worker name for the developer console, not shown
       const r = await worker.call('contactSolve', job.job);
       st.result = r; S.result = r; S.parts = job.parts; S.names = job.names;
       ctx.refreshProblems?.();
@@ -77,7 +77,7 @@ export function createContact(ctx) {
     st.problems = job.problems;
     if (!job.job) { render(); return; }
     try {
-      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' });
+      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' }); // i18n-ignore: worker name for the developer console, not shown
       const d = await worker.call('contactDeck', { ...job.job, title: ctx.fileBase() });
       ctx.download(d.text, t('asm.contact.deck.file', { name: ctx.fileBase() }), 'text/plain');
       ctx.status(t('asm.contact.deck.saved', { nodes: d.nodes, elements: d.elements }));
@@ -91,7 +91,7 @@ export function createContact(ctx) {
     try {
       const file = await ctx.openText?.(['.frd']);
       if (!file) return;
-      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' });
+      worker = worker || ctx.computeWorker(['phys-worker.js'], { name: 'PartCraft assembly contact' }); // i18n-ignore: worker name for the developer console, not shown
       const r = await worker.call('contactRead', { ...job.job, frd: file.text });
       st.frd = { name: file.name, r };
       st.error = '';

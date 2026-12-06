@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Cəbhə müddəti",
-  "fields.surge.r.half": "Yarım qiymətə çatma müddəti"
+  "fields.surge.r.half": "Yarım qiymətə çatma müddəti",
+  "fields.error.singular": "təkil matris",
+  "fields.error.unconnected": "düyün heç bir məlum temperatura qoşulmayıb"
 }

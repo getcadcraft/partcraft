@@ -2,7 +2,7 @@
 title: Koormustest kasvatatud kuju (generatiivne)
 summary: Vali kinnitatud ja koormatud pinnad, alad, mida hoida ja hoida vabana, sihtruumalad ja materjalid ning genereeri tulemused: iga ruumala jaoks leitud jäigemad kujud, mis kontrollitakse uuesti tahkisena, võrreldakse tabelis ja laetakse alla STL- või STEP-vormingus või uue detailina.
 keywords: generatiivne disain, topoloogia optimeerimine, SIMP, kergkaal, võrestik, orgaaniline kuju, tulemused, võrdle, mass, ruumalaosa, hoia, hoia sees, takistus, hoia vaba, disainiruum, minimaalne liikme suurus, STL, 3D-printimine
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 **Generatiivne** tööruum eemaldab materjali, mida koormused ei vaja. Sa ütled, kus detail on kinnitatud ja koormatud, mis peab jääma ja mis peab jääma vabaks; PartCraft leiab iga sihtruumala jaoks kõige jäigema kuju (**topoloogia optimeerimine**), kontrollib iga kuju uuesti tahkisena tegeliku materjaliga ja näitab tulemusi kõrvuti. See töötab detaili nimetatud pindadel, mille [võrgutuum](topic:solid-kernels) neile annab.

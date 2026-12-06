@@ -2,7 +2,7 @@
 title: Yüklərdən forma yaradın (Generativ)
 summary: Tutulan və yüklənən üzləri, saxlanılacaq və boş saxlanılacaq bölgələri, hədəf həcmləri və materialları seçin, sonra nəticələr yaradın: hər həcm üçün tapılan ən sərt formalar, bərk cisim kimi yenidən yoxlanılmış, cədvəldə müqayisə edilmiş və STL, STEP və ya yeni detal kimi yüklənmiş.
 keywords: generativ dizayn, topologiya optimallaşdırması, SIMP, yüngül, qəfəs, üzvi forma, nəticələr, müqayisə, kütlə, həcm payı, saxla, daxilində saxla, maneə, boş saxla, dizayn məkanı, minimum element ölçüsü, STL, 3D çap
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Generativ iş sahəsi detala lazım olmayan materialı çıxarır. Detalın harada tutulduğunu və yükləndiyini, nəyin qalmalı və nəyin boş qalmalı olduğunu deyirsiniz; PartCraft hər hədəf həcm üçün ən sərt forma tapır (**topologiya optimallaşdırması**), hər birini real materialla bərk cisim kimi yenidən yoxlayır və nəticələri yan-yana göstərir. O, detal üçün şəbəkə nüvəsinin verdiyi adlandırılmış üzlər üzərində işləyir (bax: [Şəbəkə nüvəsi](topic:solid-kernels)).

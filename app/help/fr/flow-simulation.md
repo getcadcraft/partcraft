@@ -2,7 +2,7 @@
 title: Simuler l'écoulement d'un fluide (étude d'écoulement)
 summary: Écoulement dans les canaux d'une pièce ou autour d'elle dans une boîte : entrées, sorties, air, eau ou votre propre fluide, puis vitesse et pression sur un plan de coupe mobile, lignes de courant, pression sur les surfaces, perte de charge, bilan massique, traînée et portance, avec ce que la méthode laminaire permet de déduire ou non.
 keywords: écoulement, CFD, fluide, dynamique des fluides numérique, simulation d'écoulement, air, eau, viscosité, masse volumique, nombre de Reynolds, laminaire, turbulent, perte de charge, entrée, sortie, couvercle, bouchon, vitesse, débit, débit volumique, litres par minute, pression statique, lignes de courant, plan de coupe, plan de section, traînée, portance, coefficient de traînée, coefficient de portance, surface frontale, écoulement externe, écoulement interne, tuyau, canal, collecteur, buse, Boltzmann sur réseau, résidu, convergence
-from: 7dc75f29
+from: 572ae248
 ---
 
 Une étude **Écoulement** calcule comment un fluide circule dans les canaux à l'intérieur de votre pièce (**interne**) ou autour d'elle (**externe**). Par défaut, elle est **laminaire, incompressible, isotherme et newtonienne** : écoulement régulier d'un fluide dont la masse volumique et la viscosité restent fixes, sans chaleur, sans turbulence et sans gravité. Un modèle turbulent **expérimental** est aussi disponible, pour des tendances qualitatives seulement (voir plus bas). Il s'applique aux faces nommées que le noyau de maillage donne à la pièce (voir [Le noyau de maillage](topic:solid-kernels)).

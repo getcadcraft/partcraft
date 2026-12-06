@@ -2,7 +2,7 @@
 title: Data uit: datablad, velde en maas
 summary: Stoor 'n gegenereerde liggaam se datablad as JSON of PDF, sy veld as 'n VTK-beeld (.vti) of 'n OpenVDB-vlakstel (.vdb) en sy oppervlak as 'n VTK-maas (.vtu) vir ParaView en ander analisehulpmiddels, en die maas as 'n 3MF wat die generator se data dra. Dieselfde onderdeel skryf altyd dieselfde lêers.
 keywords: uitvoer, datablad, json, pdf, vti, vtu, vtk, paraview, 3mf, veld, geteken afstand, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 In die {{ui:Ingenieur}}-werkruimte, of in die eienskappe van 'n Gegenereerde liggaam, maak **Data uit** oop:

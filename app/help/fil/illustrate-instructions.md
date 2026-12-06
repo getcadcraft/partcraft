@@ -2,7 +2,7 @@
 title: Mga dokumento ng instructions
 summary: Gawing step-by-step na instructions ang mga view: cover page, isang page bawat hakbang na may larawan, mga piyesang ipinapakita nito, mga note, babala at tool, at parts list; ise-save bilang PDF o bilang isang HTML page na maayos i-print. Ang mga template ay file.
 keywords: illustrate, instructions, assembly instructions, service manual, mga hakbang, babala, mga tool, template, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Buksan ang seksyong {{ui:Mga instruction}} at i-click ang {{ui:Simulan ang instructions mula sa mga view}}: ang bawat view ay nagiging isang hakbang, ayon sa pagkakasunod-sunod ng mga view.

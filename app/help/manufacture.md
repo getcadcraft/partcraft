@@ -15,7 +15,7 @@ Lab build: check every program in your control's own simulator, and run it in th
 1. Choose **Manufacture** in the workspace switcher, then {{ui:New setup}}.
 2. On the **Setup** tab choose:
    - **Tool axis (+Z)**: which way the tool points into the part. World +Y (PartCraft's up) is the default; machine X is then world X and machine Y is world −Z.
-   - **Work origin (G54)**: a stock corner or centre, top or bottom, the model's top centre, or the model origin.
+   - **Work origin (G54)**: a stock corner or center, top or bottom, the model's top center, or the model origin.
    - **Stock**: a box or a cylinder, either the model plus offsets (sides, top, bottom) or a fixed size.
    - **Material** (sets the starting feeds and speeds), the **post** (control), the machine's maximum spindle speed, rapid rate and tool change time, coolant and the program number.
 
@@ -46,6 +46,8 @@ Select an operation in the list to change its tool, heights (clearance, retract,
 
 A pocket's stepover is at most half the tool diameter, so every point of its floor lies within one tool radius of a pass. Inside corners keep the tool's radius.
 
+**Corner reliefs** on a Pocket or an inside Contour (the setting is **Corner reliefs (toolpath only)**, default **None**) overcut each sharp inside corner with a dogbone or T-bone move on every depth pass, so a square part fits. It changes the toolpath and the simulation, not the model. See [Corner relief](topic:corner-relief), which also says what is not tested.
+
 **Adaptive clearing** keeps the cutter's engagement near one value. An engagement of 0.15 of the diameter is an engagement angle of about 46°: the arc of the cutter's edge in the material. An offset pocket, by contrast, cuts full width on its first pass and wraps further round in every inside corner. Between passes the tool stays down where it moves through cut air, and lifts and comes down in cut air elsewhere. The passes are worked out on a fine grid over the region (cells about a twelfth of the tool radius), so the engagement can run up to about a cell wider than set; the walls are finished exactly. A big open region makes a long program with many short moves.
 
 ## Simulate
@@ -56,9 +58,9 @@ Toolpaths are made again after every change (the part's too). {{ui:Simulate}} al
 - **Gouges**: places where the tool went more than 0.02 mm below the part's surface. Red marks show them in the view.
 - **Stock left on the part**.
 
-The stock is a height map of the top (a Z-map), so it cannot show undercuts. Drag **Playback** to move the tool along the program. In the view, feed moves are solid and rapids dashed, one colour per operation.
+The stock is a height map of the top (a Z-map), so it cannot show undercuts. Drag **Playback** to move the tool along the program. In the view, feed moves are solid and rapids dashed, one color per operation.
 
-With **Show the simulated stock** on, the stock is coloured against the model, cell by cell: **green** where it is on the model (within 0.02 mm), **red** where the tool cut into the model, and where stock is left on the model **yellow** for a thin skin, **orange** for more, fading to the **grey** of uncut stock at 1 mm or more. The colours are made again with every change, from the same height map as the numbers in the panel, so green and red agree with the Gouges line. A chamfer cuts into the model on purpose and shows red along its edge.
+With **Show the simulated stock** on, the stock is colored against the model, cell by cell: **green** where it is on the model (within 0.02 mm), **red** where the tool cut into the model, and where stock is left on the model **yellow** for a thin skin, **orange** for more, fading to the **gray** of uncut stock at 1 mm or more. The colors are made again with every change, from the same height map as the numbers in the panel, so green and red agree with the Gouges line. A chamfer cuts into the model on purpose and shows red along its edge.
 
 ## Post the G-code
 
@@ -73,9 +75,9 @@ Choose the control under **Post** and press {{ui:Download G-code}} (or {{ui:Post
 | LinuxCNC lathe | .ngc | For turning programs: G7 diameters, G95, G96, G33 threading; writes no homing move |
 | Your own | any | A post you wrote or changed: {{ui:Edit post…}}, {{ui:New post…}}, {{ui:Import post file…}} |
 
-Every file starts with comments for the program, stock, work offset and tools. Coordinates are in millimetres with 3 decimals. {{ui:Toolpath CSV}} and {{ui:Toolpath JSON}} export the moves themselves.
+Every file starts with comments for the program, stock, work offset and tools. Coordinates are in millimeters with 3 decimals. {{ui:Toolpath CSV}} and {{ui:Toolpath JSON}} export the moves themselves.
 
-**Check the output in your machine's own simulator before cutting, and run it in the air above the stock first.** The three built-in posts are starting points that follow the controls' documented behaviour; they have not been proven on any particular machine. A post you change is yours to prove. How to write one: [Post processors](topic:post-processors).
+**Check the output in your machine's own simulator before cutting, and run it in the air above the stock first.** The three built-in posts are starting points that follow the controls' documented behavior; they have not been proven on any particular machine. A post you change is yours to prove. How to write one: [Post processors](topic:post-processors).
 
 ## Exact STEP for the shop
 

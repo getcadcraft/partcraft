@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Час фронту",
-  "fields.surge.r.half": "Час да паловы значэння"
+  "fields.surge.r.half": "Час да паловы значэння",
+  "fields.error.singular": "вырадженая матрыца",
+  "fields.error.unconnected": "Вузел не злучаны ні з адной вядомай тэмпературай"
 }

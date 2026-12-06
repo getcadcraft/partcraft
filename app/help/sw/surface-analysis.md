@@ -2,7 +2,7 @@
 title: Milia ya zebra na mkunjo
 summary: Kagua jinsi nyuso za sehemu yoyote zinavyoungana kwa ulaini, kwa milia ya zebra inayofuata mwonekano au ramani ya rangi ya wastani wa mkunjo, kutoka menyu ya Mionekano.
 keywords: zebra, milia ya zebra, mistari ya kuakisi, mkunjo, ramani ya mkunjo, wastani wa mkunjo, ubora wa uso, mwendelezo, tangent, g1, g2, laini, mkunjo mkali, mistari ya mwangaza
-from: 78fed4c3
+from: d1992f60
 ---
 
 Ukaguzi wawili wa haraka wa jinsi nyuso za sehemu zilivyo laini, kwenye sehemu yoyote katika mazingira ya Design (mazingira ya Form yana chombo chake, kwa umbo unalohariri: tazama [Maumbo huru kwa Form](topic:form-surfaces)).

@@ -2,7 +2,7 @@
 title: Təlimat sənədləri
 summary: Görünüşləri addım-addım təlimata çevirin: titul səhifəsi, hər addım üçün bir səhifə (şəkli, göstərdiyi detallar, qeydlər, xəbərdarlıqlar və alətlər) və detal siyahısı; PDF kimi və ya çap üçün yaxşı oxunan tək HTML səhifə kimi saxlanılır. Şablonlar fayldır.
 keywords: illüstrasiya, təlimat, yığım təlimatı, xidmət təlimatı, addımlar, xəbərdarlıq, alətlər, şablon, loqo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 {{ui:Təlimatlar}} bölməsini açın və {{ui:Görünüşlərdən təlimat yaradın}} düyməsinə klikləyin: hər görünüş bir addıma çevrilir, görünüşlərin sırası ilə.

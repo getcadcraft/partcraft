@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "தர காரணி",
   "physics.mems.a.um": "இடைவெளி (µm)",
   "physics.mems.a.q": "தர காரணி",
-  "physics.stray.p.layout": "காட்சியின் வெட்டுத் தோற்றம்: மூலம் நீலத்திலும், கண்டறிவி சிவப்பிலும்"
+  "physics.stray.p.layout": "காட்சியின் வெட்டுத் தோற்றம்: மூலம் நீலத்திலும், கண்டறிவி சிவப்பிலும்",
+  "physics.error.notpd": "நேர்மறை உறுதியானது அல்ல",
+  "physics.error.forward": "semi2d: முன்னோக்கு பயாஸ் மாதிரியாக்கப்படவில்லை",
+  "physics.drive.u.pole_pairs": "துருவ இணைகள்",
+  "physics.drive.u.pct_first": "முதலாவதின் %",
+  "physics.stray.u.source_port": "° மூல போர்ட்",
+  "physics.stray.u.detector_port": "° கண்டறி போர்ட்"
 }

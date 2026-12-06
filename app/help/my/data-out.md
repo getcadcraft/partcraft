@@ -2,7 +2,7 @@
 title: ဒေတာ ထုတ်ပို့ခြင်း: ဒေတာစာရွက၊ field နှင့် mesh များ
 summary: ထုတ်လုပ်ထားသော body ၏ ဒေတာစာရွက်ကို JSON သို့မဟုတ် PDF အဖြစ်၊ ၎င်း၏ field ကို VTK image (.vti) သို့မဟုတ် OpenVDB level set (.vdb) အဖြစ်နှင့် ၎င်း၏ မျက်နှာပြင်ကို ParaView နှင့် အခြား ခွဲခြမ်းစိတ်ဖြာရေးကိရိယာများအတွက် VTK mesh (.vtu) အဖြစ် သိမ်းခြင်း၊ နှင့် mesh ကို generator ၏ ဒေတာပါသော 3MF အဖြစ် သိမ်းခြင်း။ အစိတ်အပိုင်း တူညီသည်ဆိုလျှင် ဖိုင်တူညီသည်ကို ရေးသည်။
 keywords: export, ဒေတာစာရွက်, json, pdf, vti, vtu, vtk, paraview, 3mf, field, signed distance, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 **Engineer** workspace တွင်၊ သို့မဟုတ် Generated body ၏ ဂုဏ်သတ္တိများတွင်၊ **Data out** ကို ဖွင့်ပါ:

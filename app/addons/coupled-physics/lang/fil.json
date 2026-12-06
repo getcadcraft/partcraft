@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Quality factor",
   "physics.mems.a.um": "Gap (µm)",
   "physics.mems.a.q": "Quality factor",
-  "physics.stray.p.layout": "Seksyon ng eksena: source sa asul, detector sa pula"
+  "physics.stray.p.layout": "Seksyon ng eksena: source sa asul, detector sa pula",
+  "physics.error.notpd": "hindi positive definite",
+  "physics.error.forward": "semi2d: hindi naka-model ang forward bias",
+  "physics.drive.u.pole_pairs": "pole pairs",
+  "physics.drive.u.pct_first": "% ng una",
+  "physics.stray.u.source_port": "° source port",
+  "physics.stray.u.detector_port": "° detector port"
 }

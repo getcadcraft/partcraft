@@ -2,7 +2,7 @@
 title: Vaated, välimused, lõiked ja luup
 summary: Juhendis on järjestatud loend vaateid. Iga vaade salvestab kaamera, lahtivõetud oleku ja iga detaili kohta, kas see on näidatud või läbipaistev, selle läbipaistvuse ja värvi, lisaks stiili, lõike või kastilõike ja luubi.
 keywords: illustreeri, vaade, kaamera, peida, läbipaistev, isoleeri, läbipaistvus, värv, lõige, kastilõige, luup, röntgen, joonistuse stiil
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Stseen ja selle vaated

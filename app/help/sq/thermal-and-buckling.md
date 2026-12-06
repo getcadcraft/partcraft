@@ -2,7 +2,7 @@
 title: Nxehtësia, stresi termik dhe humbja e stabilitetit
 summary: Gjeni temperaturat në një pjesë nga temperatura fikse, fluksi i nxehtësisë, fuqia e nxehtësisë, konvekcioni dhe rrezatimi (në gjendje të qëndrueshme ose me kohën), ngarkoni një studim stresi me një rritje temperature dhe gjeni ngarkesën me të cilën një pjesë e hollë humb stabilitetin, me atë që secila metodë mund dhe nuk mund t'ju tregojë.
 keywords: termik, transferim nxehtësie, nxehtësi, temperaturë, përcjellje, konvekcion, koeficient filmi, rrezatim, emisiviteti, fluks nxehtësie, fuqi nxehtësie, gjenerim nxehtësie, lavaman nxehtësie, kalimtar, kohë, ftohje, ngrohje, Crank-Nicolson, Euler implicit, bilanci i nxehtësisë, stres termik, stres termik me kohën, stres termik kalimtar, shuarje, goditje termike, histori stresi, koha më e keqe, zgjerim termik, koeficient zgjerimi, humbje stabiliteti, Euler buckling, faktor ngarkese, ngarkesë kritike, kolonë, e hollë, vlerë vetjake
-from: 1a1b7545
+from: 52740004
 ---
 
 Këto studime jetojnë në hapësirën e punës Simulation, pranë stresit statik dhe frekuencave natyrore (shih [Kontrolloni stresin dhe deformimin](topic:simulation)). Zgjidhni ato te kutia **Lloji** e panelit. Ato përdorin të njëjtin rrjet kubikësh të vegjël dhe të njëjtën listë materialesh; çdo material i bibliotekës ka përçueshmëri termike, nxehtësi specifike dhe koeficient zgjerimi (vlera tipike nga manualet, të shfaqura te **Vetitë**).

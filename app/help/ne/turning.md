@@ -2,7 +2,7 @@
 title: लेथमा टर्निङ
 summary: भाग घुम्दा बन्ने रूपरेखाबाट, एउटा घुमाउरो भाग फेस, रफ, फिनिस, ग्रुभ, भाग अलग, थ्रेड र ड्रिल गर्नुहोस्। लेथ औजार, प्रति घुम्ने फिड, लेथ पोस्ट, र के प्रमाणित भएको छैन।
 keywords: turning, lathe, turn, facing, roughing, finishing, groove, grooving, part off, parting, cut off, thread, threading, g32, g33, g96, constant surface speed, css, nose radius, insert, bar, chuck, diameter, feed per revolution, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 उत्पादनमा लेथका लागि सात अपरेसन छन्। तिनीहरू जुनसुकै भागमा काम गर्छन्: काटिने कुरा भनेको **भाग घुम्दा बन्ने रूपरेखा** हो, स्टकको केन्द्रको वरिपरि, त्यसैले गोलो नभएको भाग त्यसलाई समात्ने गोलो आकारमा घटाइन्छ।

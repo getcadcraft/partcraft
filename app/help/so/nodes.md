@@ -2,7 +2,7 @@
 title: Qanjidhada: dhis moodeel adigoo isku xidha
 summary: Isku xir lambarada qodob, qodobyada qalooc, qaloocyada dusha. Haddii aad lambarka beddasho, wax walba oo ka hooseeya dib ayay u dhisaan. Qanjidh walba waa sidoo kale xariiq CraftScript, jaantuskana faylka ayaa lagu kaydiyaa.
 keywords: qanjidhada, tafatiraha qanjidhada, habaynta muuqaalka, parametric, jaantus, silig, dhibcaha xidhiidhka, bilaa-qaab, nurbs, loft, extrude, revolve, goobo, qalooc, dusha, taxane, kala duwan, random, liis, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Tafatiraha **Qanjidhada** wuxuu dhisaa joometriga isagoo isku xidhaya sanduuqyada. Sanduuq kastaa (qanjidh) shaqo yar oo keliya ayuu qabanayaa: samee lambar, qodob, goobo, loft. Natiijada mid waxaad ku xidhaysaa geliska mid kale, moodelkuna wuu raacayaa markaad lambar bilowga ah beddelato.

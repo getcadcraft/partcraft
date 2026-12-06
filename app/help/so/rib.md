@@ -2,7 +2,7 @@
 title: Bilaanno iyo gussets
 summary: Adkee qayb adoo isticmaalaya bilaan lagu sawiray hal khad: wuxuu ka buuxiyaa khadka ilaa darbiyada, qaro la doortay oo dhumucdiisu waa gaar ah dusha naqshadda, dhinaca aad dooratay.
 keywords: rib, gusset, web, stiffener, brace, bracket, taageero geeska, darbi khafiif ah, adkee
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

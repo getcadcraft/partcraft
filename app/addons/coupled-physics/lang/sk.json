@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Faktor kvality",
   "physics.mems.a.um": "Medzera (µm)",
   "physics.mems.a.q": "Faktor kvality",
-  "physics.stray.p.layout": "Rez scénou: zdroj modrou, detektor červenou"
+  "physics.stray.p.layout": "Rez scénou: zdroj modrou, detektor červenou",
+  "physics.error.notpd": "nie je pozitívne definitná",
+  "physics.error.forward": "semi2d: predpätie v priepustnom smere nie je modelované",
+  "physics.drive.u.pole_pairs": "pólové páry",
+  "physics.drive.u.pct_first": "% z prvého",
+  "physics.stray.u.source_port": "° zdrojový port",
+  "physics.stray.u.detector_port": "° detekčný port"
 }

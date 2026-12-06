@@ -2,7 +2,7 @@
 title: Crearea unei forme din sarcini (Generativ)
 summary: Alegeți fețele ținute și încărcate, regiunile de păstrat și de lăsat libere, volumele țintă și materialele, apoi generați rezultate: cele mai rigide forme găsite pentru fiecare volum, verificate din nou ca solide, comparate într-un tabel și descărcate ca STL, STEP sau ca piesă nouă.
 keywords: proiectare generativă, optimizare topologică, SIMP, ușurare, zăbrele, formă organică, rezultate, comparare, masă, fracție de volum, păstrare, menținere, obstacol, zonă liberă, spațiu de proiectare, dimensiune minimă a barei, STL, imprimare 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Spațiul de lucru **Generativ** îndepărtează materialul pe care sarcinile nu-l necesită. Spuneți unde este ținută și încărcată piesa, ce trebuie să rămână și ce trebuie să rămână liber; PartCraft găsește cea mai rigidă formă pentru fiecare volum țintă (**optimizare topologică**), verifică din nou fiecare formă ca solid cu materialul real și arată rezultatele unul lângă altul. Lucrează pe fețele numite pe care nucleul de plasă le oferă piesei (vezi [Nucleul de plasă](topic:solid-kernels)).

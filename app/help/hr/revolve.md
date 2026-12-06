@@ -2,7 +2,7 @@
 title: Rotiranje tokarenog dijela
 summary: Skicirajte polovicu profila uz središnju liniju, rotirajte ga u okrugli dio, odaberite os i kut te koristite rotirani izrez za utore.
 keywords: rotacija, rotiraj, rotirani izrez, tokareni dio, tokarilica, osovina, os, središnja linija, utor, kut, rez rotacije
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Rotiraj}} rotira profil oko osi, kao dio izrađen na tokarilici: osovine, remenice, prirubnice, gumbi. {{ui:Rotirani izrez}} (u izborniku {{ui:Više}} grupe Značajke) rotira profil da ukloni materijal, za utore i udubine.

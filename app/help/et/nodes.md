@@ -2,7 +2,7 @@
 title: Sõlmed: mudeli koostamine juhtmestamise teel
 summary: Ühenda arvud punktideks, punktid kõverateks ja kõverad pindadeks. Muuda arvu ja kõik allavoolu ehitatakse uuesti. Iga sõlm on ka CraftScripti rida ning graaf salvestatakse faili sisse.
 keywords: sõlmed, sõlmede redaktor, visuaalne programmeerimine, parameetriline, graaf, juhtmed, pordid, vabakujuline, nurbs, koonus, kaar, kõver, pind, jada, vahemik, juhuslik, nimekiri, skript, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 **Sõlmede** redaktor koostab geomeetria, ühendades kastid juhtmetega. Iga kast (sõlm) teeb ühe väikese töö: loob arvu, punkti, ringi või lofti. Ühendad ühe tulemuse järgmise sisendiga ning mudel järgneb, kui muudad algust arvu.

@@ -2,7 +2,7 @@
 title: Zaokrąglanie, fazkowanie i wydrążanie przez Zaokrąglenie, Fazkę i Powłokę
 summary: Wskaż krawędzie i dodaj zaokrąglenia o stałym lub zmiennym promieniu oraz fazki o równej odległości, dwóch odległościach lub odległości i kącie, wydrąż część za pomocą Powłoki, wskazując ściany do otwarcia, zmień, z których krawędzi lub ścian korzysta element, i napraw typowe błędy.
 keywords: zaokrąglenie, zaokrąglij, wtopienie, fazka, sfazuj, powłoka, wydrążenie, grubość ścianki, krawędzie, ściany, wskaż krawędzie, shift kliknięcie, otwarta ściana, dokładne jądro, jądro siatkowe, nie zbudowano
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

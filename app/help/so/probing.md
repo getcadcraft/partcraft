@@ -2,7 +2,7 @@
 title: Baadhis: hel qaybta oo deji kala-saarka shaqada
 summary: Taabo wejig sare, dhinac, god ama boss oo leh probe, oo u ogolow kontoroolka inuu u wareejiyo kala-saarka shaqada meesha qaybtu si dhab ah u taal, ama kaliya cabbir. Waxa kontoroolkasta uu samayn karo, iyo waxa aan wali la caddeynin.
 keywords: probe, probing, touch probe, touch off, work offset, g54, g31, g38.2, skip, datum, find centre, bore, boss, edge, set zero, measure, inspection, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} oo ku jira Wax soo saarka wuxuu barnaamijka ku qoraa wareeg baadhis: probe-ku qaybta taabta, kontoroolkuna wuxuu wareejiyaa kala-saarka shaqada (G54) farqiga u dhexeeya meesha dusha laga helay iyo meesha uu moodeelku yiraahdo waa. Howlgallada dambe waxay jari doonaan meesha qaybtu si dhab ah u taal.

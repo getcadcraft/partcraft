@@ -2,7 +2,7 @@
 title: Priviți în interior cu o vedere în secțiune
 summary: Tăiați piesa sau un ansamblu cu un plan ca să vedeți în interior, cu fețele tăiate umplute. Mutați planul cu un glisor, tăiați pe o față plană pe care o dați clic, inversați care parte este tăiată.
 keywords: secțiune, vedere în secțiune, tăiere, decupare, secțiune transversală, decupare de planuri, interior, felie, plan, capace, hașură, secțiune de ansamblu
-from: a7555f7c
+from: e290c528
 ---
 
 **Vederea în secțiune** taie modelul cu un plan ca să puteți vedea în interior: găuri, buzunare, grosimi de perete, cum stau piesele unui ansamblu una față de alta. Funcționează în fiecare spațiu de lucru și într-un ansamblu. Deschideți-o din meniul {{ui:Vederi}} al grupului **Vizualizare**, din {{ui:Vedere în secțiune}}, sau apăsând {{key:X}}. Un card se deschide în colțul din stânga jos al vizualizării.

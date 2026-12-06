@@ -2,7 +2,7 @@
 title: Rāmja pārbaude
 summary: Paņemiet metāla konstrukcijas elementus no metinātas konstrukcijas (kāpnes, statnis, cauruļu un profilu rāmis), novietojiet iekārtu uz kājām un balstus uz grīdas un redziet, cik liela daļa katra elementa un katras metinājuma tiek izmantota pēc AISC 360-16 vai EN 1993. Palīglīdzeklis, kamēr inženieris to nav pārskatījis.
 keywords: rāmis, metinātā konstrukcija, kāpnes, sūkņu kāpnes, konstrukcijas elements, metinājums, metinājumi, pārbaude, AISC 360, EN 1993, izmantojums, atbalsts, balsts, iekārta, slodze, dobais profils, HSS, RHS, CHS, inženieris
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Pārbaudīt šo rāmi}} ņem metinātās konstrukcijas taisnos metāla elementus, veido no tiem rāmi, atrisina to zem tērauda un uz tā novietotās iekārtas svara un pārbauda katru elementu un katru metinājumu, kur elementi satiekas. Viena palaišana, viena tabula.

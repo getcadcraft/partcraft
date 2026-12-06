@@ -2,7 +2,7 @@
 title: Magnetundersøgelse af en skitse
 summary: Omdan de lukkede profiler i dine skitser til en flad magnetisk model (jern, magneter, spoler), se feltet, og læs kraften og momentet på et legeme.
 keywords: magnet, magnetisk, magnetostatisk, felt, fluxtæthed, kraft, moment, spole, åg, jern, B-H-kurve, permanentmagnet, aktuator, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Brug {{ui:Mere}} i Features-værktøjslinjen › {{ui:Magnetundersøgelse af skitser…}} på en del, der har skitser. Hver lukket figur i de skitser, du markerer, er ét område i en flad model; undersøgelsen beregner det magnetiske felt B, kraften og momentet på et legeme, du vælger.

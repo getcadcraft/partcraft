@@ -2,7 +2,7 @@
 title: Pinnad kõverate võrgustikust (Gordoni pind)
 summary: Tee üks sile pind läbi profiili- ja juhtkõverate võrgu, mis on joonistatud visanditesse või võetud detaili servadest; sulge tahkiseks, kui profiilid on suletud, ning mis on täpne, mis on sobitatud, ja teated, kui võrk ei sobi.
 keywords: puutuja, G1, puutujapidevus, peegeltasand, Gordoni pind, kõverate võrk, piirpind, võrgupind, profiilid, juhtjooned, juhtkõverad, lofti juhtrööbad, juhtrööbas, nahk, transfiniitne, Coons, B-spliini pind, vabakujuline pind
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

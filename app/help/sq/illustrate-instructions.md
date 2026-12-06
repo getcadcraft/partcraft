@@ -2,7 +2,7 @@
 title: Dokumentet e udhëzimeve
 summary: Ktheje pamjet në udhëzime hap pas hapi: një faqe titulli, një faqe për çdo hap me imazhin e tij, pjesët që shfaq, shënimet, paralajmërimet dhe mjetet, dhe një listë pjesësh; ruhen si PDF ose si një faqe HTML që printohet mirë. Shablloni janë skedarë.
 keywords: ilustro, udhëzime, udhëzime montimi, manual shërbimi, hapa, paralajmërim, mjete, shabllon, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Hap seksionin {{ui:Udhëzimet}} dhe kliko {{ui:Nis udhëzimet nga pamjet}}: çdo pamje bëhet një hap, sipas renditjes së pamjeve.

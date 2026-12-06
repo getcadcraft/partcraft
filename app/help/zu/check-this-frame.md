@@ -2,7 +2,7 @@
 title: Hlola lolu hlaka
 summary: Thatha izingxenye zensimbi zomsebenzi wokuwelda (isilayidi, isitendi, uhlaka lwamapayipi nezigaba), beka imishini ezinyaweni yayo nokusekelwa phansi, bese ubona ukuthi iyingxenye ngayinye nokuwelda ngakunye kusetshenziswa kangakanani ngaphansi kwe-AISC 360-16 noma i-EN 1993. Isisiza kuze kube yilapho injiniyela iyibukile.
 keywords: uhlaka, isilayidi, isilayidi sepompo, ingxenye yesakhiwo, ukuwelda, amawelda, hlola, AISC 360, EN 1993, ukusetshenziswa, ukusekela, imishini, umthwalo, isigaba esingenalutho, HSS, RHS, CHS, injiniyela
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} uthatha izingxenye zensimbi ezilula zomsebenzi wokuwelda, zakhe uhlaka kuzo, luxazulule ngaphansi kwesisindo sensimbi nemishini oyibeka kuyo, bese luhlola yonke ingxenye nawo wonke amawelda lapho izingxenye zihlangana khona. Ukuhamba kukodwa, ithebhu elilodwa.

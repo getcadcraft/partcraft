@@ -2,7 +2,7 @@
 title: 3D-jämedus ja jääk-freesimine
 summary: Puhasta toorik kogu mudeli ümber tasase, ümara- või kuulotsaga freesiga kihtide kaupa, jättes viimistluseks ülemõõdu, seejärel lase väiksemal tööriistal lõigata ainult seal, kus esimene jättis materjali. Mida teekonnad tagavad ja mida mitte.
 keywords: 3d-jämedus, jämedus, jäme, jääk-freesimine, jääkjämedus, ülejäänud toorik, jäetav ülemõõt, lõikesamm, tasemed, z-tasand, veetase, kaldrada, sukeldamine, ülelõige, väiksem tööriist
-from: 29ddc266
+from: ded16d2a
 ---
 
 Kaks toimingut Valmistamises, all {{ui:Veel}} oma tööriistaribal, puhastavad toorikut kogu mudeli ümber 3D-s, hoides tööriista vertikaalselt (või toimingu enda [tööriista suunas](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). Need ei võta valikuid.

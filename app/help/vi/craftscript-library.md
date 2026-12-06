@@ -2,7 +2,7 @@
 title: Thư viện phân tích
 summary: Thư viện các kịch bản phân tích dễ đọc trong không gian làm việc Kịch bản: nội dung từng nhóm, mở một hàm ở chế độ chỉ đọc, phần đầu với phương pháp, tài liệu tham khảo và kiểm tra, tạo bản sao của riêng bạn, và cách bản sao thay thế hàm thư viện.
 keywords: thư viện, craftlib, phân tích, nam châm điện, tĩnh, dao động, nhiệt, tối ưu hóa cấu trúc, top88, SIMP, điện từ, tĩnh điện, từ tĩnh, chất lỏng, lattice Boltzmann, LBM, lưới, voxel, tứ diện, tham khảo, kiểm tra, xác minh, sao chép, shadow
-from: bf993859
+from: 8de5939f
 ---
 
 Thư viện phân tích là tập hợp các kịch bản, mỗi kịch bản là một hàm bạn có thể đọc từ đầu đến cuối: cách ma trận độ cứng được lắp ráp, điều kiện biên đặt ở đâu, bộ giải nào chạy, kết quả được tính ra sao. Không có gì trong đó bị giấu trong hộp đen; chỉ các vòng lặp bên trong cần tốc độ cao (ma trận phần tử, bộ giải thưa, tạo lưới) là được tích hợp sẵn.

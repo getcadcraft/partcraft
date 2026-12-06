@@ -2,7 +2,7 @@
 title: Bauteile aus der Physik: Generatoren
 summary: Der Arbeitsbereich Engineer und das Feature Generierter Körper: einen Generator wählen, seine Eingaben festlegen (Durchfluss, Druck, Temperaturen, Werkstoff, Drucker) und ein Bauteil erhalten, das aus Lehrbuchformeln dimensioniert ist, mit seinem Datenblatt, seinen Fertigungsprüfungen und Dateien für Analysewerkzeuge. Gleiche Eingaben ergeben immer dasselbe Bauteil.
 keywords: Engineer, Generator, Generierter Körper, Physik, Regeln, Wärmetauscher, Verteilerrohr, Stutzen, Gitterstruktur, Gyroid, Datenblatt, Eingaben, deterministisch, gleiche Eingaben gleiches Bauteil, Fertigungsprüfungen, 3D-Druck, Pulverbett
-from: 5a387dc0
+from: e14794fa
 ---
 
 Ein **Generator** ist ein Skript, das ein Bauteil aus Ihren Anforderungen dimensioniert und es baut. Ein Generator für Wärmetauscher nimmt die zu übertragende Wärme, die beiden Ströme und ihre Temperaturen, den Druck und den Werkstoff. Er berechnet, wie groß der Kern sein muss und wie dick seine Wand, baut ihn und nennt Ihnen die Zahlen, die er verwendet hat, und woher jede stammt. Ändern Sie eine Eingabe, und das Bauteil folgt.

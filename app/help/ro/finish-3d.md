@@ -2,7 +2,7 @@
 title: Finisare 3D: paralel și scallop
 summary: Finisați toată suprafața curbă a modelului cu o freză cu capăt sferic, cu colț rotunjit sau plată, pe linii paralele la orice unghi sau în treceri la o distanță stabilită, astfel încât crestele dintre ele să păstreze înălțimea cerută. Ce garantează traseele și ce nu garantează.
 keywords: finisare 3D, finisare, paralel, raster, scallop, scallop constant, creastă, capăt sferic, colț rotunjit, suprafață, toleranță, pas lateral, pantă, adaos de lăsat, drop cutter, prelucrare excesivă
-from: 942d2341
+from: 3411b957
 ---
 
 Două operații din Fabricație taie **toată suprafața modelului** cu scula menținută vertical (trei axe). Nu cer selectări: lucrează pe tot ce din model poate fi văzut de sus. Degroșați mai întâi piesa (adaptiv sau buzunar); o trecere de finisare peste adaos neprelucrat avertizează că ar tăia adânc.

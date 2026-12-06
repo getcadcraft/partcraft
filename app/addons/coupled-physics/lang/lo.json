@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ຄ່າຄຸນນະພາບ",
   "physics.mems.a.um": "ຊ່ອງຫວ່າງ (µm)",
   "physics.mems.a.q": "ຄ່າຄຸນນະພາບ",
-  "physics.stray.p.layout": "ພາກຕັດຂອງສາກ: ແຫຼ່ງເປັນສີຟ້າ, ຕົວກວດຈັບເປັນສີແດງ"
+  "physics.stray.p.layout": "ພາກຕັດຂອງສາກ: ແຫຼ່ງເປັນສີຟ້າ, ຕົວກວດຈັບເປັນສີແດງ",
+  "physics.error.notpd": "ບໍ່ເປັນບວກແນ່ນອນ",
+  "physics.error.forward": "semi2d: ຍັງບໍ່ໄດ້ຈຳລອງ forward bias",
+  "physics.drive.u.pole_pairs": "ຄູ່ຂົ້ວ",
+  "physics.drive.u.pct_first": "% ຂອງຄ່າທຳອິດ",
+  "physics.stray.u.source_port": "° ພອດແຫຼ່ງ",
+  "physics.stray.u.detector_port": "° ພອດເຄື່ອງກວດຈັບ"
 }

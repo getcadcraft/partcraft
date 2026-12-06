@@ -288,5 +288,5 @@ export function valueAt(mesh, values, tri, p, comps = 1) {
 
 export const baseName = (host) => String(host.part.name || 'Part').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') || 'Part';
 /** The mesh of a result in words: cubes of the voxel mesh, or the quadratic tets (summary.mesher 'tet'). */
-export const meshWords = (s) => (s.mesher === 'tet' ? t('study.ui.mesh_tet', { n: s.elements.toLocaleString('en-US'), nodes: s.nodes.toLocaleString('en-US'), h: fmt(s.h) }) : t('study.ui.mesh_voxel', { n: s.elements.toLocaleString('en-US'), h: fmt(s.h) }));
+export const meshWords = (s) => (s.mesher === 'hex' ? t('study.ui.mesh_hex', { n: s.elements.toLocaleString('en-US'), nodes: s.nodes.toLocaleString('en-US'), h: fmt(s.h) }) : s.mesher === 'tet' ? t('study.ui.mesh_tet', { n: s.elements.toLocaleString('en-US'), nodes: s.nodes.toLocaleString('en-US'), h: fmt(s.h) }) : t('study.ui.mesh_voxel', { n: s.elements.toLocaleString('en-US'), h: fmt(s.h) }));
 export const memText = (bytes) => (bytes > 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(bytes / 1e6)) + ' MB');

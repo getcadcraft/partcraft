@@ -2,7 +2,7 @@
 title: Zebra stripes at curvature
 summary: Suriin kung gaano kakinis ang pagdugtong ng mga face ng anumang piyesa, gamit ang zebra stripes na sumusunod sa view o color map ng mean curvature, mula sa menu na Views.
 keywords: zebra, zebra stripes, linya ng repleksyon, curvature, curvature map, mean curvature, kalidad ng surface, continuity, tangent, g1, g2, makinis, crease, highlight lines
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dalawang mabilis na pagtingin kung gaano kakinis ang mga face ng isang piyesa, sa anumang piyesa sa Design workspace (ang Form workspace ay may sarili, para sa form na iniedit mo: tingnan ang [Freeform shapes with Form](topic:form-surfaces)).

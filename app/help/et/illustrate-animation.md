@@ -2,7 +2,7 @@
 title: Juhendi animeerimine
 summary: Võtmesta detailid (asend, nähtav või peidetud, läbipaistvus, värv) ja kaamera ajahetkel, salvesta lahtivõetud vaate sammud, mängi vaated üksteise järel ja mängi need siin või salvesta video.
 keywords: illustreerimine, animatsioon, võtmekaader, ajatelg, lahtivõtmise animatsioon, kaamera, video, webm, mp4, esita
-from: df4f91f9
+from: 9680c20c
 ---
 
 Ava {{ui:Animatsioon}} jaotis:

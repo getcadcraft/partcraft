@@ -2,7 +2,7 @@
 title: Palpado: encontrar la pieza y fijar el desplazamiento de trabajo
 summary: Tocar una cara superior, un lado, un agujero o un resalto con un palpador, y dejar que el control mueva el desplazamiento de trabajo hasta donde está realmente la pieza, o solo medir. Qué puede hacer cada control, y qué no se probó.
 keywords: palpado, palpador, palpador de contacto, poner a cero, desplazamiento de trabajo, g54, g31, g38.2, salto, referencia, buscar centro, agujero, resalto, borde, poner cero, medir, inspección, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} en Fabricación escribe un ciclo de palpado en el programa: el palpador toca la pieza, y el control mueve el desplazamiento de trabajo (G54) según la diferencia entre donde se halló la superficie y donde dice el modelo que está. Las operaciones posteriores cortan entonces donde la pieza está de verdad.

@@ -2,7 +2,7 @@
 title: 4 un 5 asu apstrāde
 summary: Pastāstiet PartCraft, kādas rotācijas asis ir iekārtai, noliecat instrumentu jebkurai parastai operācijai, apdariniet virsmu ar lodveida pirksta frēzi, kas griežot noliecas, vai pagrieziet detaļu zem instrumenta 4. asī. Kas tiek rakstīts G-kodā un kas nav pārbaudīts.
 keywords: 5 asis, piecas asis, 4 asis, ceturtā ass, vairāku asu, multiaxis, 3+2, indeksēts, pozicionāls, sasvēršana, noliekts instruments, rotācija, trunnion, galds, galva, A ass, B ass, C ass, TCP, RTCP, instrumenta centrālais punkts, G43.4, apgrieztais laiks, G93, kinemātika, centrs, swarf, pacelšanas leņķis
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Ražošana var turēt instrumentu leņķī, un tā var pārvietot rotācijas asis, griežot. Trīs lietas to dara, no vienkāršākās uz sarežģītāko.

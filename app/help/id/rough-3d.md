@@ -2,7 +2,7 @@
 title: Pengasaran 3D dan pemesinan sisa
 summary: Kosongkan stok di sekeliling seluruh model level demi level dengan end mill datar, bull-nose, atau bola, dengan meninggalkan stok untuk finishing, lalu biarkan alat yang lebih kecil memotong hanya di tempat alat pertama menyisakan material. Apa yang dijamin lintasan, dan apa yang tidak.
 keywords: pengasaran 3d, pengasaran, kasar, pemesinan sisa, pengasaran sisa, stok yang tersisa, sisa stok, step down, level, level z, waterline, rampa, plunge, gouge, alat yang lebih kecil
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dua operasi di Manufaktur, di bawah {{ui:Lainnya}} pada bilah alatnya, mengosongkan stok dari **seluruh model** secara 3D, dengan alat dijaga tegak (atau sepanjang [arah alat miring](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operasi itu sendiri). Keduanya tidak memerlukan pemilihan.

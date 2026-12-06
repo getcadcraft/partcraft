@@ -2,7 +2,7 @@
 title: Kesit görünümüyle içini görün
 summary: Parçayı ya da bir montajı bir düzlemle keserek içini görün; kesilen yüzeyler doldurulur. Kesme düzlemini bir kaydırıcıyla taşıyın, tıkladığınız düz bir yüzeyde kesin, kesilip atılan tarafı ters çevirin.
 keywords: kesit, kesit görünümü, kes, kesim, kesit alma, kırpma, içerisi, dilim, düzlem, kapaklar, taralama, montaj kesiti
-from: a7555f7c
+from: e290c528
 ---
 
 **Kesit görünümü**, modeli bir düzlemle keserek içini görmenizi sağlar: delikler, cepler, duvar kalınlıkları ve bir montajdaki parçaların birbirine nasıl oturduğu. Her çalışma alanında ve bir montajda çalışır. **Görünüm** grubundaki {{ui:Görünümler}} menüsünden {{ui:Kesit görünümü}} seçerek ya da {{key:X}} tuşuna basarak açın. Görünümün sol altında bir kart açılır.

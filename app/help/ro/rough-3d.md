@@ -2,7 +2,7 @@
 title: Degroșare 3D și prelucrarea restului
 summary: Curățați semifabricatul în jurul întregului model, nivel cu nivel, cu o freză plată, cu colț rotunjit sau cu capăt sferic, lăsând adaos pentru finisare, apoi lăsați o sculă mai mică să taie doar acolo unde prima a lăsat material. Ce garantează traseele și ce nu garantează.
 keywords: degroșare 3D, degroșare, prelucrarea restului, degroșare a restului, material rămas, adaos de lăsat, pas pe adâncime, niveluri, nivel z, linie de apă, rampă, scufundare, prelucrare excesivă, sculă mai mică
-from: 29ddc266
+from: ded16d2a
 ---
 
 Două operații din Fabricație, sub {{ui:Mai multe}} din bara de instrumente, curăță semifabricatul din **întregul model** în 3D, cu scula menținută vertical (sau de-a lungul [direcției proprii de sculă](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) a operației). Nu cer selectări.

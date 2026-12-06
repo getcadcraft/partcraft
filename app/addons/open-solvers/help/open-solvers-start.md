@@ -16,7 +16,7 @@ It does three things: you set a study up on the part by picking faces, it writes
 - {{ui:Stress, frequencies or heat (for code_aster)}}: linear static, natural frequencies, steady heat.
 - {{ui:Drop or impact (for OpenRadioss)}}: a drop onto a rigid floor, an impact, faces pushed at a speed. PartCraft does not solve this kind itself.
 
-The solvers are separate programs. They are not part of CadCraft and nothing of them is included: you add them to your own computer yourself, from each project's own page (the panel lists them under {{ui:What you need on your computer}}, with each licence). CadCraft cannot start a program on your computer, so you run the solver yourself with the commands in the README of each case.
+The solvers are separate programs. They are not part of CadCraft and nothing of them is included: you add them to your own computer yourself, from each project's own page (the panel lists them under {{ui:What you need on your computer}}, with each license). CadCraft cannot start a program on your computer, so you run the solver yourself with the commands in the README of each case.
 
 No case from this add-on has yet been run in the real solvers. The files are written to each project's published formats and checked for structure and units, but check a case before you rely on it. An analysis aid, not a design approval; your engineer reviews the results.
 

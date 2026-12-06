@@ -2,7 +2,7 @@
 title: Suapvalinkite, nuožulninkite ir padarykite tuščiavidurį su Suapvalinti, Nuožulninti ir Išdrožti
 summary: Pasirinkite briaunas ir pridėkite pastoviu ar kintamu spinduliu suapvalinimus bei lygius, dviejų atstumų ar atstumo ir kampo nuožulninimus, padarykite detalę tuščiavidurę su Išdrožti, pasirinkdami atidarytinus paviršius, pakeiskite, kurias briaunas ar paviršius elementas naudoja, ir ištaisykite įprastus gedimus.
 keywords: suapvalinti, mišinys, nuožulninti, nuožulnumas, išdrožti, tuščiavidurė, sienelės storis, briaunos, paviršiai, pasirinkti briaunas, Shift spustelėjimas, atviras paviršius, tikslus branduolys, tinklo branduolys, nesukurta
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

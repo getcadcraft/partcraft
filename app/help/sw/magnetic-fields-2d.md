@@ -2,7 +2,7 @@
 title: Sehemu za sumaku katika 2-D (somo)
 summary: Kokotoa uwanja wa sumaku wa sumaku-umeme au sumaku ya kudumu kwa maktaba ya uchambuzi: endesha mifano, soma msongamano wa mtiririko, uwanja wa pengo, induktansi na nguvu ya kuvuta, badilisha muundo, na jenga modeli yako ya koili, sumaku na chuma.
 keywords: sumaku, magnetostatics, uwanja wa sumaku, msongamano wa mtiririko, tesla, sumaku-umeme, solenoid, koili, ampere turns, kiini cha chuma, pengo la hewa, permeability, induktansi, nguvu ya sumaku, reluctance, mzunguko wa sumaku, vector potential, electromagnetics, finite element, fem, motor, actuator, transformer, magnetostatic2d, sumaku ya kudumu, neodymium, ndfeb, ferrite, remanence, sehemu ya kazi, recoil, leakage, sumaku ya kushikilia
-from: 215f6601
+from: f71cbb28
 ---
 
 Maktaba ya uchambuzi ya PartCraft inaweza kukokotoa uwanja wa sumaku wa koili na chuma kwa 2-D: sehemu-mtambuka ya kitu kirefu kinachofanana kwa urefu wake wote, kama sumaku-umeme, kiini cha transfoma, busbar au sehemu-mtambuka ya motor. Somo hili linaendesha mfano wa sumaku-umeme wa maktaba, linasoma inachosema, linaibadilisha, linaonyesha jinsi ya kuiga umbo lako mwenyewe, kisha linaongeza sumaku ya kudumu.

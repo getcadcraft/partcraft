@@ -134,7 +134,7 @@ export async function openMagnetDialog(ctx) {
       t('study.mag.ui.body', { n: b.loop, fx: +b.fx.toPrecision(4), fy: +b.fy.toPrecision(4), f: +b.force.toPrecision(4), tau: +b.torque.toPrecision(4) })));
     if (sum.bodies.length) rows.push(el('p', { className: 'pc-note' }, t('study.mag.ui.depth_note', { d: sum.depthMm })));
     const csv = el('button', { type: 'button', className: 'pc-btn', dataset: { magCsv: '1' } }, t('study.mag.ui.csv'));
-    csv.addEventListener('click', () => ctx.download?.(new TextEncoder().encode(resultCsv(sum)), (part.name || 'part') + ' magnet study.csv', 'text/csv'));
+    csv.addEventListener('click', () => ctx.download?.(new TextEncoder().encode(resultCsv(sum)), (part.name || 'part') + ' magnet study.csv', 'text/csv')); // i18n-ignore: file name suffix of the saved CSV
     for (const p of magnetProblems(sum, meta, M.used)) rows.push(el('p', { className: 'pc-msg' }, t(p.msg.key, p.msg.vars)));
     out.replaceChildren(cv, ...rows, el('p', { className: 'pc-note' }, t('study.mag.ui.limits')), csv);
   }

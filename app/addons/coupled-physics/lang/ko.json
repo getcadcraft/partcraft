@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "품질 계수",
   "physics.mems.a.um": "간극 (µm)",
   "physics.mems.a.q": "품질 계수",
-  "physics.stray.p.layout": "장면의 단면: 광원은 파란색, 검출기는 빨간색"
+  "physics.stray.p.layout": "장면의 단면: 광원은 파란색, 검출기는 빨간색",
+  "physics.error.notpd": "양의 정부호가 아님",
+  "physics.error.forward": "semi2d: 순방향 바이어스는 모델링되지 않습니다",
+  "physics.drive.u.pole_pairs": "극쌍",
+  "physics.drive.u.pct_first": "첫 번째 값의 %",
+  "physics.stray.u.source_port": "° 소스 포트",
+  "physics.stray.u.detector_port": "° 검출기 포트"
 }

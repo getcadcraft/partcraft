@@ -12,6 +12,7 @@
  */
 import { byId, pointXY, arcAngles, loosePoints, curveBS, isBSCurve } from './sketch.js';
 import { tessellateTol } from './sketch-spline.js';
+import { allTextLoops } from './sketch-text.js';   // 0.13 MW.37: the letters (bridged when a stencil is on) are in the sketch's DXF
 import { planarGroupsMesh as planarGroups, boundaryLoops } from './faces.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
@@ -174,6 +175,12 @@ export function dxfSketch(sk) {
     } else if (e.type === 'point' && loose.has(e.id)) {
       w(0, 'POINT'); w(8, e.construction ? 'CONSTRUCTION' : 'POINTS'); w(10, f(e.x)); w(20, f(e.y)); w(30, '0.0'); counts.point++;
     }
+  }
+  for (const tl of allTextLoops(sk)) {   // 0.13 MW.37: each outline of a text as a closed polyline on PROFILE
+    w(0, 'POLYLINE'); w(8, 'PROFILE'); w(66, 1); w(10, '0.0'); w(20, '0.0'); w(30, '0.0'); w(70, 1);
+    for (const [x, y] of tl.loop) { w(0, 'VERTEX'); w(8, 'PROFILE'); w(10, f(x)); w(20, f(y)); w(30, '0.0'); }
+    w(0, 'SEQEND'); w(8, 'PROFILE');
+    counts.polyline = (counts.polyline || 0) + 1;
   }
   w(0, 'ENDSEC'); w(0, 'EOF');
   return { text: lines.join('\r\n') + '\r\n', counts };

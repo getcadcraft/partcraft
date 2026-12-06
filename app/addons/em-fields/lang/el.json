@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Χρόνος μετώπου",
-  "fields.surge.r.half": "Χρόνος μέχρι το μισό της τιμής"
+  "fields.surge.r.half": "Χρόνος μέχρι το μισό της τιμής",
+  "fields.error.singular": "ιδιάζων πίνακας",
+  "fields.error.unconnected": "ένας κόμβος δεν είναι συνδεδεμένος με καμία γνωστή θερμοκρασία"
 }

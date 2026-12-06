@@ -2,7 +2,7 @@
 title: Rusuk dan pelat buhul
 summary: Perkaku part dengan rusuk yang digambar sebagai satu garis: ia terisi dari garis ke dinding, dengan tebal yang ditetapkan melintasi bidang sketsa, di sisi yang Anda pilih.
 keywords: rusuk, pelat buhul, badan, pengaku, bresing, braket, penyangga sudut, dinding tipis, memperkuat
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

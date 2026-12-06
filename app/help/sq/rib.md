@@ -2,7 +2,7 @@
 title: Nervura dhe mbajtëset
 summary: Forco një pjesë me një nervurë të vizatuar si një vijë: mbush nga vija deri te muret, me një trashësi të caktuar përgjatë planit të skicës, në anën që zgjedh ti.
 keywords: nervurë, mbajtëse, degë, forcues, mbështetëse, mbajtëse këndi, mur i hollë, forcim
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

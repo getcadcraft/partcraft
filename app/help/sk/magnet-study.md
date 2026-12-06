@@ -2,7 +2,7 @@
 title: Magnetická štúdia náčrtu
 summary: Premeňte uzavreté profily vašich náčrtov na rovinný magnetický model (železo, magnety, cievky), pozrite si pole a prečítajte silu a moment na telese.
 keywords: magnet, magnetický, magnetostatický, pole, hustota toku, sila, moment, cievka, jarmo, železo, krivka B–H, trvalý magnet, aktuátor, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Na súčiastke, ktorá má náčrty, použite {{ui:Viac}} na paneli Prvky › {{ui:Magnetická štúdia náčrtov…}}. Každý uzavretý tvar v náčrtoch, ktoré označíte, je jedna oblasť rovinného modelu; štúdia vypočíta magnetické pole B, silu a moment na telese, ktoré zvolíte.

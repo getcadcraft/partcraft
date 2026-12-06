@@ -2,7 +2,7 @@
 title: Onderdelen uit de natuurkunde: generatoren
 summary: De werkomgeving Engineer en de functie Gegenereerd lichaam: kies een generator, stel de invoer in (stroming, druk, temperaturen, materiaal, printer), en krijg een onderdeel dat is gedimensioneerd met leerboekformules, met zijn gegevensblad, zijn fabricagecontroles en bestanden voor analysetools. Dezelfde invoer geeft altijd hetzelfde onderdeel.
 keywords: engineer, generator, gegenereerd lichaam, natuurkunde, regels, warmtewisselaar, verdeelspruitstuk, mondstuk, rooster, gyroïde, gegevensblad, invoer, deterministisch, zelfde invoer zelfde onderdeel, fabricagecontroles, 3D-printen, poederbed
-from: 5a387dc0
+from: e14794fa
 ---
 
 Een **generator** is een script dat een onderdeel dimensioneert op basis van uw eisen en het bouwt. Een generator voor warmtewisselaars neemt de te verplaatsen warmte, de twee stromen en hun temperaturen, de druk en het materiaal; hij berekent hoe groot de kern moet zijn en hoe dik de wand, bouwt hem, en vertelt u de getallen die hij gebruikte en waar elk vandaan komt. Verandert u een invoer, dan volgt het onderdeel.

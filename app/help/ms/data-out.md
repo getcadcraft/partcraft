@@ -2,7 +2,7 @@
 title: Data keluar: lembaran data, medan dan jejaring
 summary: Simpan lembaran data badan yang dijana sebagai JSON atau PDF, medannya sebagai imej VTK (.vti) atau set aras OpenVDB (.vdb), dan permukaannya sebagai jejaring VTK (.vtu) untuk ParaView dan alat analisis lain, serta jejaring sebagai 3MF yang membawa data penjana. Bahagian yang sama sentiasa menulis fail yang sama.
 keywords: eksport, lembaran data, json, pdf, vti, vtu, vtk, paraview, 3mf, medan, jarak bertanda, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Dalam ruang kerja {{ui:Jurutera}}, atau dalam sifat badan dijana, buka **Data keluar**:

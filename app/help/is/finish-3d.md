@@ -2,7 +2,7 @@
 title: 3D-frágangur: samsíða og Scallop
 summary: Ljúktu við bogið yfirborð alls líkansins með kúlu-, bull-nose- eða flötum fingurfræsi, í samsíða línum í hvaða horni sem er eða í umferðum með ákveðinni fjarlægð hverrar frá annarri, svo að hryggirnir á milli þeirra hafi þá hæð sem þú biður um. Hvað slóðirnar tryggja og hvað ekki.
 keywords: 3d-frágangur, frágangur, samsíða, raster, scallop, stöðugur scallop, oddur, kúlufingurfræsir, bull nose, yfirborð, vikmörk, skref á milli, halli, efni eftir, drop cutter, ofskurður
-from: 942d2341
+from: 3411b957
 ---
 
 Tvær aðgerðir í Framleiðslu (Manufacture) skera **yfirborð alls líkansins** með verkfærinu haldið lóðréttu (þrír ásar). Þær taka engin val: þær vinna á öllu líkaninu sem sést að ofan. Grófaðu hlutann fyrst (Aðlögun eða Vasi); frágangsumferð yfir óskornu hráefni varar við því að hún myndi skera djúpt.

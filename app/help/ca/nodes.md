@@ -2,7 +2,7 @@
 title: Nodes: crear un model connectant-los
 summary: Connecteu números en punts, punts en corbes i corbes en superfícies. Si canvieu un número, tot el que en depèn es torna a construir. Cada node és també una línia de CraftScript, i el graf es desa al fitxer.
 keywords: nodes, editor de nodes, programació visual, paramètric, graf, cables, ports, forma lliure, freeform, nurbs, loft, extrusió, revolució, cercle, corba, superfície, sèrie, rang, aleatori, llista, script, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 L'**editor de Nodes** construeix geometria connectant caixes entre si. Cada caixa (un node) fa una feina petita: fa un número, un punt, un cercle, un loft. Connecteu el resultat d'un a l'entrada del següent, i el model segueix els canvis quan canvieu un número a l'inici.

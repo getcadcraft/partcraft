@@ -2,7 +2,7 @@
 title: Documents d'instructions
 summary: Transformez les vues en instructions pas à pas : une page de couverture, une page par étape avec son image, les pièces qu'elle montre, les remarques, avertissements et outils, et une liste de pièces ; enregistrées en PDF ou en une seule page HTML qui s'imprime bien. Les modèles sont des fichiers.
 keywords: illustrer, instructions, instructions de montage, manuel de maintenance, étapes, avertissement, outils, modèle, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Ouvrez la section {{ui:Instructions}} et cliquez sur {{ui:Start instructions from the views}} : chaque vue devient une étape, dans l'ordre des vues.

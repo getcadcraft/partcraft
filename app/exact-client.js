@@ -77,6 +77,10 @@ export async function blobModules(files, { real = [] } = {}) {
 /** The page's language catalog (#cc-lang, docs/LANG.md) for a worker's i18n (worker-i18n.js), or null outside a page. */
 export function pageCatalog() {
   try {
+    // 0.13 PERF.55 (perf-13's Inbox line, landed by part-13): the page's i18n hands over every group (a split catalog loads the
+    // deferred ones first); the #cc-lang tag alone would give the worker only the start keys
+    const all = globalThis.ccI18n?.catalog?.();
+    if (all && all.strings && typeof all.strings === 'object' && Object.keys(all.strings).length) return { locale: all.locale, chain: all.chain, strings: all.strings };
     const tag = typeof document !== 'undefined' ? document.getElementById('cc-lang') : null;
     const d = tag ? JSON.parse(tag.textContent || 'null') : null;
     return d && typeof d === 'object' && d.strings && typeof d.strings === 'object' ? { locale: d.locale, chain: d.chain, strings: d.strings } : null;

@@ -2,7 +2,7 @@
 title: Obrada na 4 i 5 osa
 summary: Recite PartCraft-u koje rotacione ose mašina ima, nagnite alat za bilo koju običnu operaciju, završite površ kuglastom glodalicom koja se naginje dok seče, ili okrećite deo ispod alata na 4. osi. Šta se piše u G-kod i šta nije dokazano.
 keywords: 5 osa, pet osa, 4 ose, četvrta osa, višeosna, višeosnost, 3+2, indeksirano, pozicijski, nagib, nagnut alat, rotaciono, trunion, sto, glava, A osa, B osa, C osa, TCP, RTCP, centar alata, G43.4, inverzno vreme, G93, kinematika, oslonac, swarf, ugao uvođenja
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Radni prostor Proizvodnja može držati alat pod uglom, i može pomerati rotacione ose dok seče. Tri stvari to rade, od najjednostavnije naviše.

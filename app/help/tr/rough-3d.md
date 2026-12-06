@@ -2,7 +2,7 @@
 title: "3D kaba işleme ve artık işleme"
 summary: "Bütün modelin çevresindeki malzemeyi seviye seviye düz, yuvarlak uçlu ya da bilyalı bir parmak frezeyle temizleyin, bitirme için pay bırakarak; sonra daha küçük bir takımın yalnızca ilk takımın bıraktığı malzemeyi kesmesine izin verin. Yolların neyi garanti ettiği ve neyi etmediği."
 keywords: "3d kaba işleme, kaba işleme, kaba, artık işleme, kalan malzeme işleme, kalan kaba işleme, bırakılacak malzeme, adım derinliği, seviyeler, z seviyesi, su hattı, rampa, dalış, yanlış kesim, daha küçük takım"
-from: 29ddc266
+from: ded16d2a
 ---
 
 İmalat'ta, araç çubuğundaki {{ui:Daha fazla}} altında iki işlem, **bütün modelden** 3D olarak malzeme temizler; takım dik tutulur (ya da işlemin kendi [takım yönü](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) boyunca). Hiç seçim istemezler.

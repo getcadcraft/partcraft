@@ -2,7 +2,7 @@
 title: Runden, Abschrägen und Aushöhlen mit Verrundung, Fase und Schale
 summary: Wählen Sie Kanten und fügen Sie Verrundungen mit konstantem oder variablem Radius sowie Fasen mit gleicher Strecke, zwei Strecken oder Strecke und Winkel hinzu. Höhlen Sie ein Bauteil mit Schale aus, indem Sie die zu öffnenden Flächen wählen, ändern Sie, welche Kanten oder Flächen ein Feature verwendet, und beheben Sie die üblichen Fehler.
 keywords: verrundung, runden, verschmelzen, fase, abschrägen, schale, aushöhlen, wanddicke, kanten, flächen, kanten wählen, umschalt-klick, offene fläche, exakter kernel, mesh-kernel, noch nicht umgesetzt
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

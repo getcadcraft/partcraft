@@ -2,7 +2,7 @@
 title: Simulér væskestrømning (strømningsundersøgelse)
 summary: Strømning gennem kanalerne inde i en del eller rundt om den i en kasse: indløb, udløb, luft, vand eller din egen væske, derefter hastighed og tryk på et flytteligt snitplan, strømlinjer, fladetryk, trykfald, massebalance, træk og løft, og hvad den laminære metode kan og ikke kan fortælle dig.
 keywords: strømning, CFD, væske, beregningsmæssig væskedynamik, strømningssimulering, luft, vand, viskositet, massefylde, Reynolds-tal, laminær, turbulent, trykfald, tryktab, indløb, udløb, låg, hætte, hastighed, strømningshastighed, volumenstrøm, liter pr. minut, statisk tryk, strømlinjer, snitplan, sektionsplan, træk, løft, træk-koefficient, løft-koefficient, frontareal, ekstern strømning, intern strømning, rør, kanal, forgrener, dyse, lattice Boltzmann, residual, konvergens
-from: 7dc75f29
+from: 572ae248
 ---
 
 En **Strømning**-undersøgelse beregner, hvordan en væske bevæger sig gennem kanalerne inde i din del (**intern**) eller rundt om den (**ekstern**). Som standard er den **laminær, inkompressibel, isotermisk og newtonsk**: jævn strømning af en væske, hvis massefylde og viskositet forbliver faste, uden varme, turbulens og tyngdekraft. En **eksperimentel** turbulent model findes også, kun til kvalitative mønstre (se nedenfor). Den arbejder på de navngivne flader, som mesh-kernen giver delen (se [Mesh-kernen](topic:solid-kernels)).

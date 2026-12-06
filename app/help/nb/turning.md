@@ -3,7 +3,7 @@ title: Dreiing på en dreiebenk
 summary: Planer, grov, finish, spor, avskjær, gjenge og bor en dreid del, fra konturen delen danner når den spinner. Dreiebenkverktøy, tilmating per omdreining, dreiebenkposter, og hva som ikke er bevist.
 keywords: dreiing, dreiebenk, dreie, planing, grovbearbeiding, finish, spor, sporing, avskjæring, avskjære, kutt av, gjenge, gjenging, g32, g33, g96, konstant overflatehastighet, css, spissradius, skjæreplate, stang, chuck, diameter, tilmating per omdreining, g71, g76
 
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Produksjon har sju operasjoner for en dreiebenk. De virker på enhver del: det som skjæres, er **konturen delen danner når den spinner** om midten av råemnet, så en del som ikke er rund, dreies ned til den runde formen som holder den.

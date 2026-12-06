@@ -2,7 +2,7 @@
 title: Garis zebra dan kelengkungan
 summary: Periksa seberapa halus muka setiap part menyambung, dengan garis zebra yang mengikuti tampilan atau peta warna kelengkungan rata-rata, dari menu Tampilan.
 keywords: zebra, garis zebra, garis pantulan, kelengkungan, peta kelengkungan, kelengkungan rata-rata, kualitas permukaan, kontinuitas, tangen, g1, g2, halus, lipatan, garis sorotan
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dua cara cepat untuk melihat seberapa halus muka sebuah part, pada part mana pun di ruang kerja Desain (ruang kerja Form punya alat sendiri untuk bentuk yang sedang Anda edit: lihat [Bentuk bebas dengan Form](topic:form-surfaces)).

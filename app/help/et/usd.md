@@ -2,7 +2,7 @@
 title: Detaili või koostu eksportimine USD-na
 summary: Salvesta detail või kogu koost, kus iga detail on kirjas üks kord ja iga koopia on paigutatud, USD-paketina.
 keywords: usd, usdz, openusd, eksport, koost, pakett, renderdamine, stseen
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Vali {{ui:Ekspordi}} › {{ui:USD-pakett (.usdz)}}.

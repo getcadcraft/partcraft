@@ -2,7 +2,7 @@
 title: Rast oblike iz obremenitev (Generativno)
 summary: Izberite ploskve, ki so pritrjene in obremenjene, območja za ohranitev in za prosto ohranitev, ciljne prostornine in materiale ter ustvarite izide: najtogejše oblike za vsako prostornino, ponovno preverjene kot telesa, primerjane v razpredelnici in preneseno kot STL, STEP ali nov del.
 keywords: generativno oblikovanje, optimizacija topologije, SIMP, lahka konstrukcija, mrežna struktura, organska oblika, izidi, primerjava, masa, delež prostornine, ohrani, ohrani znotraj, ovira, prosto območje, projektni prostor, najmanjša velikost člena, STL, 3D-tiskanje
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Delovno okolje **Generativno** odstrani material, ki ga obremenitve ne potrebujejo. Povete, kje je del pritrjen in obremenjen, kaj mora ostati in kaj mora ostati prosto; PartCraft poišče najtogejšo obliko za vsako ciljno prostornino (**optimizacija topologije**), vsako znova preveri kot telo z realnim materialom in prikaže izide drug ob drugem. Deluje na imenovanih ploskvah, ki jih mrežno jedro daje delu (glejte [Mrežno jedro](topic:solid-kernels)).

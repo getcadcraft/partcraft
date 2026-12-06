@@ -2,7 +2,7 @@
 title: "Arrondir, chanfreiner et évider avec Congé, Chanfrein et Coque"
 summary: "Choisissez des arêtes et ajoutez des congés à rayon constant ou variable, et des chanfreins à distance égale, à deux distances ou à distance et angle ; évidez une pièce avec Coque en choisissant les faces à ouvrir, modifiez les arêtes ou faces utilisées par une fonction, et corrigez les échecs courants."
 keywords: "congé, arrondi, raccord, chanfrein, biseau, coque, évider, épaisseur de paroi, arêtes, faces, choisir les arêtes, maj+clic, face ouverte, noyau exact, noyau maillage, pas encore disponible"
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

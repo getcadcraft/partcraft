@@ -2,7 +2,7 @@
 title: Den interaktive 3D-filen
 summary: Eksporter manualen som én HTML-fil som åpnes frakoblet i alle nettlesere, uten installasjon, konto eller sporing: modellen, visningene, stykklisten (koblet begge veier), animasjonen og forstørrelsesglasset.
 keywords: illustrate, interaktiv, 3D-fil, html, frakoblet, visning, dele, kunde, verksted
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksporter}}, deretter {{ui:Som}} {{ui:Interaktiv 3D-fil (HTML, åpnes frakoblet)}}, lagrer én `.html`-fil. Send den på e-post, legg den på en USB-minnepenn eller i en delt mappe: den åpnes i alle nettlesere med WebGL 2, på datamaskin, nettbrett eller mobil.

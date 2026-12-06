@@ -2,7 +2,7 @@
 title: Felter: former som afstande
 summary: Hvad et felt er (en form gemt som afstanden til dens overflade), hvordan man bygger et af primitiver, booleske operationer, gitre og minimale flader i et script, hvordan det bliver til et legeme, og hvorfor det samme script altid giver de samme bytes.
 keywords: felt, fortegnet afstand, sdf, voxel, gyroid, tpms, gitter, boolesk, forskydning, skal, blanding, dual contouring, deterministisk, vandtæt, manifold, klods
-from: faab7480
+from: 61d8abb2
 ---
 
 Et **felt** beskriver en form ved afstanden fra et hvilket som helst punkt til dens overflade: negativ inde, nul på overfladen, positiv udenfor. En kugle med radius 5 er »afstanden til centrum minus 5«. At kombinere former er regning med afstande: foreningen er den mindste af to, fællesmængden den største, og at trække den ene form fra den anden er den største af den første og minus den anden. At gøre en form 1 mm større trækker 1 fra afstanden; en hul væg er afstanden, foldet over.

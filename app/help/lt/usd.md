@@ -2,7 +2,7 @@
 title: Eksportuoti detalę ar surinkimą kaip USD
 summary: Įrašyti detalę arba visą surinkimą, kuriame kiekviena detalė įrašoma vieną kartą ir kiekviena kopija patalpinta, kaip USD paketą.
 keywords: usd, usdz, openusd, eksportas, surinkimas, paketas, atvaizdavimas, scena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Pasirinkite {{ui:Eksportuoti}} › {{ui:USD paketas (.usdz)}}.

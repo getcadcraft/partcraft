@@ -2,7 +2,7 @@
 title: 파트 또는 어셈블리를 USD로 내보내기
 summary: 파트를 쓰거나, 각 부품을 한 번씩만 넣고 모든 복사본을 배치한 전체 어셈블리를 USD 패키지로 저장합니다.
 keywords: usd, usdz, openusd, 내보내기, 어셈블리, 패키지, 렌더링, 장면
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 {{ui:내보내기}} › {{ui:USD 패키지(.usdz)}} 메뉴를 선택합니다.

@@ -2,7 +2,7 @@
 title: Sondimi: gjej pjesën dhe cakto zhvendosjen e punës
 summary: Prek një faqe të sipërme, një anë, një vrimë ose një bos me një sondë dhe lëre kontrollin të lëvizë zhvendosjen e punës aty ku pjesa është vërtet, ose vetëm mat. Çfarë mund të bëjë secili kontroll, dhe çfarë nuk është vërtetuar.
 keywords: sondë, sondimi, sondë prekëse, prekje për zero, zhvendosja e punës, g54, g31, g38.2, kalim, referencë, gjej qendrën, vrimë, bos, skaj, cakto zero, mat, inspektim, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Sondë}} te Prodhimi shkruan një cikël sondimi në program: sonda prek pjesën dhe kontrolli lëviz zhvendosjen e punës (G54) me diferencën midis vendit ku u gjet sipërfaqja dhe vendit ku e thotë modeli. Operacionet e mëpasshme pastaj presin aty ku pjesa është vërtet.

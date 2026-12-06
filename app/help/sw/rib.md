@@ -2,7 +2,7 @@
 title: Mbavu na mbavu za kona
 summary: Imarisha sehemu kwa mbavu inayochorwa kama mstari mmoja: inajaza nafasi kutoka mstari hadi kwenye kuta, kwa unene uliowekwa kuvuka ndege ya mchoro, upande unaouchagua.
 keywords: mbavu, mbavu ya kona, utando, kiimarishi, kiunzi, kiunganishi, msaada wa kona, ukuta mwembamba, imarisha
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

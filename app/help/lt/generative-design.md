@@ -2,7 +2,7 @@
 title: Formos auginimas pagal apkrovas (Generatyvus)
 summary: Pasirinkite paviršius, kurie laikomi ir apkraunami, sritis, kurias išlaikyti ir palikti laisvas, tikslinius tūrius ir medžiagas, tuomet generuokite variantus: standžiausias formas kiekvienam tūriui, iš naujo patikrintas kaip kietieji kūnai, palygintas lentelėje ir atsisiųstas kaip STL, STEP arba nauja detalė.
 keywords: generatyvus projektavimas, topologijos optimizavimas, SIMP, lengvinimas, gardelė, organiška forma, variantai, palyginimas, masė, tūrio dalis, išsaugoti, išlaikyti, kliūtis, laisva zona, projektavimo erdvė, mažiausias strypas, STL, 3D spausdinimas
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 **Generatyvioji** darbo sritis pašalina medžiagą, kurios apkrovos nereikalauja. Nurodote, kur detalė laikoma ir apkraunama, kas turi likti ir kas turi likti laisva; PartCraft randa standžiausią formą kiekvienam tiksliniam tūriui (**topologijos optimizavimas**), kiekvieną iš naujo patikrina kaip kietąjį kūną su tikra medžiaga ir rodo variantus šalia vienas kito. Jis veikia su įvardytais paviršiais, kuriuos tinklo branduolys suteikia detalei (žr. [Tinklo branduolys](topic:solid-kernels)).

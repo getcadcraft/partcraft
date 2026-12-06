@@ -2,7 +2,7 @@
 title: Revisar este marco
 summary: Tomar los miembros de acero de una estructura soldada (una base, un soporte, un marco de tubos y perfiles), apoyar el equipo sobre sus pies y los apoyos sobre el piso, y ver cuánto se usa cada miembro y cada soldadura según AISC 360-16 o EN 1993. Una ayuda hasta que un ingeniero la haya revisado.
 keywords: marco, estructura soldada, base, base de bomba, miembro estructural, soldadura, soldaduras, revisar, AISC 360, EN 1993, utilización, apoyo, equipo, carga, perfil hueco, HSS, RHS, CHS, ingeniero
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} toma los miembros rectos de acero de una estructura soldada, arma un marco con ellos, lo resuelve bajo el peso del acero y del equipo que le pongas encima, y prueba cada miembro y cada soldadura donde se unen los miembros. Una corrida, una tabla.

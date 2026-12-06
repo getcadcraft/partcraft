@@ -2,7 +2,7 @@
 title: Gia công 4 và 5 trục
 summary: Cho PartCraft biết máy có những trục xoay nào, nghiêng dao cho bất kỳ thao tác phay thông thường nào, hoàn thiện bề mặt bằng dao phay đầu cầu nghiêng khi cắt, hoặc tiện chi tiết dưới dao trên trục thứ 4. Những gì được ghi vào G-code, và những gì chưa được kiểm chứng.
 keywords: 5 trục, năm trục, 4 trục, trục thứ tư, đa trục, đa trục, 3+2, lập chỉ mục, định vị, nghiêng, dao nghiêng, xoay, bàn xoay, đầu, trục a, trục b, trục c, tcp, rtcp, điểm tâm đầu dao, g43.4, thời gian nghịch đảo, g93, động học, trục bản lề, cắt bên hông, góc dẫn
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Không gian làm việc Gia công có thể giữ dao ở một góc, và có thể di chuyển các trục xoay trong khi cắt. Có ba cách làm việc đó, từ đơn giản nhất đến phức tạp nhất.

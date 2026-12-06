@@ -2,7 +2,7 @@
 title: Zondlash — detalni topish va ishchi siljishni oʻrnatish
 summary: Zond bilan yuqori yuzni, yonni, teshikni yoki boʻrtiqni tegizing va boshqaruv ishchi siljishni detal haqiqatda turgan joyga siljitsin yoki faqat oʻlchasin. Har bir boshqaruv nimani qila oladi va nima isbotlanmagan.
 keywords: zond, zondlash, tekshiruv zondi, tegish, ishchi siljish, g54, g31, g38.2, oʻtkazib yuborish, bazis, markazni topish, teshik, boʻrtiq, qirra, nolni oʻrnatish, oʻlchash, tekshirish, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Zondlash}} Ishlab chiqarishda zondlash siklini dasturga yozadi: zond detalga tegadi va boshqaruv ishchi siljishni (G54) yuzaning topilgan joyi bilan model qayerda deb aytgan joy orasidagi farqqa siljitadi. Keyingi operatsiyalar detal haqiqatda turgan joyda kesadi.

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Temps de front",
-  "fields.surge.r.half": "Temps fins a la meitat del valor"
+  "fields.surge.r.half": "Temps fins a la meitat del valor",
+  "fields.error.singular": "matriu singular",
+  "fields.error.unconnected": "un node no està connectat a cap temperatura coneguda"
 }

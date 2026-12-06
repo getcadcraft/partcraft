@@ -2,7 +2,7 @@
 title: Revolvera en svarvad del
 summary: Skissa en halv profil bredvid en centrumlinje, revolvera den till en rund del, välj axel och vinkel, och använd ett revolverat snitt för spår.
 keywords: revolvera, revolverad upphöjning, revolverat snitt, svarvad del, svarv, axel, centrumlinje, spår, vinkel, revolvering, snitt
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revolvera}} snurrar en profil runt en axel, som en del gjord i en svarv: axlar, remskivor, fläns, knoppar. {{ui:Revolverat snitt}} (i menyn {{ui:Mer}} i gruppen Funktioner) snurrar en profil för att ta bort material, till spår och fördjupningar.

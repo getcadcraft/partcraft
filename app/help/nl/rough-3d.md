@@ -2,7 +2,7 @@
 title: 3D ruwen en restbewerking
 summary: Ruim het ruwdeel rond het hele model niveau voor niveau met een vlakke, radius- of bolfrees, en laat een kleiner gereedschap alleen snijden waar het eerste materiaal liet staan. Wat de paden garanderen en wat niet.
 keywords: 3d ruwen, ruwen, ruw, restbewerking, restruwen, resterend ruwdeel, over te laten materiaal, stapdiepte, niveaus, z-niveau, waterlijn, helling, insteken, inkeping, kleiner gereedschap
-from: 29ddc266
+from: ded16d2a
 ---
 
 Twee bewerkingen in Fabricage, onder {{ui:Meer}} in de werkbalk, ruimen het ruwdeel van het **hele model** in 3D, met het gereedschap verticaal gehouden (of langs de eigen [gereedschapsrichting](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) van de bewerking). Ze vragen geen selectie.

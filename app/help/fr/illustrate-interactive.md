@@ -2,7 +2,7 @@
 title: Le fichier 3D interactif
 summary: Exportez le manuel en un seul fichier HTML qui s'ouvre hors ligne dans n'importe quel navigateur, sans installation, compte ni suivi : le modèle, les vues, la liste de pièces (liée dans les deux sens), l'animation et la loupe.
 keywords: illustrer, interactif, fichier 3d, html, hors ligne, visionneuse, partager, client, atelier
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, puis {{ui:As}} {{ui:Interactive 3D file (HTML, opens offline)}}, enregistre un seul fichier `.html`. Envoyez-le par e-mail, placez-le sur une clé USB ou dans un dossier partagé : il s'ouvre dans tout navigateur compatible WebGL 2, sur un ordinateur, une tablette ou un téléphone.

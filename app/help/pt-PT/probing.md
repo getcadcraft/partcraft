@@ -2,7 +2,7 @@
 title: Apalpação: encontrar a peça e definir a origem de trabalho
 summary: Toque numa face superior, num lado, num furo ou numa saliência com um apalpador e deixe o comando mover a origem de trabalho para onde a peça está de facto, ou apenas meça. O que cada comando consegue fazer e o que não foi comprovado.
 keywords: apalpação, apalpador, apalpador de contacto, toque, zerar, origem de trabalho, G54, G31, G38.2, salto, referência, encontrar centro, furo, saliência, aresta, definir zero, medir, inspeção, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Apalpação}} em Fabrico escreve um ciclo de apalpação no programa: o apalpador toca na peça, e o comando move a origem de trabalho (G54) pela diferença entre onde a superfície foi encontrada e onde o modelo a situa. As operações seguintes cortam então onde a peça está de facto.

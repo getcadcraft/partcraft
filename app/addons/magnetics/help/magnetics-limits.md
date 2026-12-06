@@ -8,7 +8,7 @@ keywords: limits, accuracy, 2-d, 3-d, axisymmetric, eddy currents, hysteresis, d
 
 ## What it is
 
-A flat (2-D) magnetostatic solver for long devices: the cross-section is solved with the current running in and out of the section, and the answer is per metre of depth. It uses linear triangles for the vector potential and Newton's method for iron that saturates. The force comes from the Maxwell stress. It is PartCraft's own solver, the same one as Sketch › Magnet study; this add-on gives it a panel, examples, the result on the part and files.
+A flat (2-D) magnetostatic solver for long devices: the cross-section is solved with the current running in and out of the section, and the answer is per meter of depth. It uses linear triangles for the vector potential and Newton's method for iron that saturates. The force comes from the Maxwell stress. It is PartCraft's own solver, the same one as Sketch › Magnet study; this add-on gives it a panel, examples, the result on the part and files.
 
 ## How it was checked
 
@@ -24,7 +24,7 @@ The solver itself is also tested in PartCraft's own suite against a line current
 
 ## Not built yet
 
-- No axisymmetric (round) models and no 3-D. A short device, or one with ends that matter, is not modelled well.
+- No axisymmetric (round) models and no 3-D. A short device, or one with ends that matter, is not modeled well.
 - Steady fields only: no eddy currents, no AC, no hysteresis, no motion.
 - A magnet follows a straight recoil line. There is no demagnetization knee, so a magnet driven past its knee is not caught.
 - Iron is linear unless you give a B–H curve. The study warns when linear iron goes past 2.1 T.

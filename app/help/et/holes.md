@@ -2,7 +2,7 @@
 title: Augude ja loenduriga aukude puurimine visandipunktides
 summary: Pane visandis tahule punktid, tee lihtsad, loenduriga, vastuvaagiga või keermestatud (ISO meetriline) augud igas punktis, määra läbimõõt ja sügavus ning paranda augud, mis puuritakse valesti.
 keywords: auk, augunõustaja, puurimine, modelleeritud keere, 3D-printimine, loendur, loenduriga, vastuvaak, keermestatud auk, keere, keermepuur, meetriline keere, M6, läbi kogu, pimeauk, poltauk, punktid, augu keskmed
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Auk}} puurib ühe augu visandi igasse vabasse punkti. Vaba punkt on see, mis on tehtud punkti tööriistaga, mitte joone lõpp ega ringi keskpunkt.

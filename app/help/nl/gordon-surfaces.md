@@ -2,7 +2,7 @@
 title: Vlakken door een krommennetwerk (Gordonvlak)
 summary: Maak één glad vlak door een raster van profiel- en geleidekrommen die in schetsen zijn getekend of uit modelranden komen, sluit het tot een volume als de profielen gesloten zijn, en wat exact is, wat wordt gepast, en de meldingen wanneer een netwerk niet past.
 keywords: raaklijn, G1, raaklijnen, raaklijncontinuïteit, spiegelvlak, Gordonvlak, krommennetwerk, grensvlak, netvlak, netwerkvlak, profielen, geleiders, geleidekrommen, lofting met geleiders, geleiderails, huid, transfiniet, Coons, B-splinevlak, vrij vormgegeven vlak
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

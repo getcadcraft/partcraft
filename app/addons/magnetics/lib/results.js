@@ -160,7 +160,7 @@ export function svg(res, loops, { top: bmax, flux = null, width = 900, legend = 
 export function summaryCsv(sum, stats, check, meta) {
   const rows = [['quantity', 'value', 'unit'], ['Bmax', num(sum.bmax), 'T'], ['Bmax at x', num(sum.bmaxAt[0]), 'mm'], ['Bmax at y', num(sum.bmaxAt[1]), 'mm'], ['depth', num(sum.depthMm), 'mm'], ['triangles', num(sum.tris), ''], ['iterations', num(sum.iterations), '']];
   for (const s of stats) rows.push([q(`body ${s.loop} (${s.role}) area`), num(s.areaMm2), 'mm2'], [q(`body ${s.loop} (${s.role}) mean B`), num(s.meanB), 'T'], [q(`body ${s.loop} (${s.role}) max B`), num(s.maxB), 'T']);
-  for (const b of sum.bodies) rows.push([q(`body ${b.loop} Fx`), num(b.fx), 'N'], [q(`body ${b.loop} Fy`), num(b.fy), 'N'], [q(`body ${b.loop} torque about its centre`), num(b.torque), 'N m']);
+  for (const b of sum.bodies) rows.push([q(`body ${b.loop} Fx`), num(b.fx), 'N'], [q(`body ${b.loop} Fy`), num(b.fy), 'N'], [q(`body ${b.loop} torque about its center`), num(b.torque), 'N m']);
   if (check) rows.push([q('hand formula ' + check.what), num(check.want), check.kind === 'force' ? 'N/m' : 'T'], [q('this result'), num(check.got), check.kind === 'force' ? 'N/m' : 'T'], [q('difference'), num(100 * check.diff), '%']);
   rows.push([q('model box x0 y0 x1 y1'), q(meta.box.map((v) => num(v * MM)).join(' ')), 'mm']);
   return '﻿' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n';

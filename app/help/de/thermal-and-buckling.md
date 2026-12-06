@@ -2,7 +2,7 @@
 title: Wärme, thermische Spannung und Knicken
 summary: Ermitteln Sie die Temperaturen in einem Bauteil aus festen Temperaturen, Wärmestromdichte, Wärmeleistung, Konvektion und Strahlung (stationär oder über die Zeit), belasten Sie eine Spannungsuntersuchung mit einer Temperaturerhöhung und finden Sie die Last, bei der ein schlankes Bauteil knickt, mit dem, was jede Methode zeigen kann und was nicht.
 keywords: thermisch, Wärmeübertragung, Wärme, Temperatur, Wärmeleitung, Konvektion, Wärmeübergangskoeffizient, Strahlung, Emissionsgrad, Wärmestromdichte, Wärmeleistung, Wärmeerzeugung, Wärmesenke, instationär, Zeit, Abkühlen, Erwärmen, Crank-Nicolson, implizites Euler, Wärmebilanz, thermische Spannung, thermische Spannung über die Zeit, instationäre thermische Spannung, Abschrecken, Thermoschock, Spannungsverlauf, ungünstigster Zeitpunkt, Wärmeausdehnung, Ausdehnungskoeffizient, Knicken, Euler-Knicken, Lastfaktor, kritische Last, Druckstab, schlank, Eigenwert
-from: 1a1b7545
+from: 52740004
 ---
 
 Diese Untersuchungen liegen im Arbeitsbereich Simulation neben statischer Spannung und Eigenfrequenzen (siehe [Spannung und Durchbiegung prüfen](topic:simulation)). Wählen Sie sie im Feld **Typ** des Bereichs. Sie verwenden dasselbe Netz aus kleinen Würfeln und dieselbe Materialliste; jedes Bibliotheksmaterial hat eine Wärmeleitfähigkeit, eine spezifische Wärmekapazität und einen Ausdehnungskoeffizienten (übliche Handbuchwerte, unter **Eigenschaften** angezeigt).

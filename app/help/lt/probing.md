@@ -2,7 +2,7 @@
 title: Zondavimas: detalės paieška ir darbinio poslinkio nustatymas
 summary: Palieskite viršutinį paviršių, šoną, skylę arba išsikišimą zondu ir leiskite valdikliui perkelti darbinį poslinkį ten, kur detalė iš tikrųjų yra, arba tik išmatuoti. Ką gali kiekvienas valdiklis ir kas nėra įrodyta.
 keywords: zondas, zondavimas, lietimo zondas, nustatymas lietimu, darbinis poslinkis, g54, g31, g38.2, praleidimas, atskaitos taškas, centro radimas, ertmė, išsikišimas, kraštas, nulio nustatymas, matavimas, patikra, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Zondas}} Gamyboje įrašo zondavimo ciklą į programą: zondas palietžia detalę, o valdiklis perkelia darbinį poslinkį (G54) per skirtumą tarp to, kur paviršius buvo rastas, ir to, kur modelis sako, kad jis yra. Vėlesnės operacijos pjauna ten, kur detalė iš tikrųjų yra.

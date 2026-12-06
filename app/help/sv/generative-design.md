@@ -2,7 +2,7 @@
 title: Växa fram en form från laster (generativ)
 summary: Välj de ytor som hålls och belastas, områden som ska behållas och hållas fria, målvolymer och material, och generera utfall: de styvaste formerna som hittats för varje volym, kontrollerade igen som solider, jämförda i en tabell och laddade ner som STL, STEP eller en ny del.
 keywords: generativ design, topologioptimering, SIMP, lättvikt, gitter, organisk form, utfall, jämför, massa, volymandel, bevara, behåll, hinder, håll fri, designutrymme, minsta medlemsstorlek, STL, 3D-utskrift
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Arbetsytan Generativ tar bort material som lasterna inte behöver. Du anger var delen hålls och belastas, vad som måste finnas kvar och vad som måste hållas fritt; PartCraft hittar den styvaste formen för varje målvolym (**topologioptimering**), kontrollerar var och en igen som solid med det verkliga materialet och visar utfallen sida vid sida. Den arbetar på de namngivna ytorna som nätkärnan ger delen (se [Nätkärnan](topic:solid-kernels)).

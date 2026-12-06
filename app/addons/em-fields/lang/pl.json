@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Czas czoła",
-  "fields.surge.r.half": "Czas do połowy wartości"
+  "fields.surge.r.half": "Czas do połowy wartości",
+  "fields.error.singular": "macierz osobliwa",
+  "fields.error.unconnected": "węzeł nie jest połączony z żadną znaną temperaturą"
 }

@@ -2,7 +2,7 @@
 title: Franjas cebra ha curvatura
 summary: Ehecha mbovy porã oñemboja umi cara de cualquier pieza, franjas cebra vista rupi ha mapa de color de curvatura media, menú Vistas-gui.
 keywords: cebra, franjas cebra, líneas de reflejo, curvatura, mapa de curvatura, curvatura media, calidad de superficie, continuidad, tangente, g1, g2, suave, pliegue, líneas de resalte
-from: 78fed4c3
+from: d1992f60
 ---
 
 Mokõi jehechakuaa rápida umi caras de peteĩ pieza rehe, cualquier pieza rehegua espacio de trabajo Diseño-pe (espacio Forma-pe oĩ ijeminy, forma oñemoambue rehegua: ver [Formas libres con Forma](topic:form-surfaces)).

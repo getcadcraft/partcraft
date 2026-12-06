@@ -2,7 +2,7 @@
 title: Animoi käyttöohje
 summary: Avainnä osat (paikka, näkyvyys, läpinäkyvyys, väri) ja kamera tiettyyn aikaan, tallenna räjäytetyn näkymän vaiheet, toista näkymät peräkkäin ja toista animaatio tässä tai tallenna video.
 keywords: havainnollistus, animaatio, avainkehys, aikajana, räjäytysanimaatio, kamera, video, webm, mp4, toista
-from: df4f91f9
+from: 9680c20c
 ---
 
 Avaa {{ui:Animaatio}}-osio:

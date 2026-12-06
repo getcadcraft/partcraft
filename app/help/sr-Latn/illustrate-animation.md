@@ -2,7 +2,7 @@
 title: Animacija uputstva
 summary: Postavi ključeve delovima (mesto, prikazano ili sakriveno, neprovidnost, boja) i kameri u vreme, snimi korake rastavljenog prikaza, pusti poglede jedan za drugim, zatim ih pusti ovde ili sačuvaj video.
 keywords: ilustracija, animacija, ključni kadar, vremenska linija, animacija rastavljanja, kamera, video, webm, mp4, pusti
-from: df4f91f9
+from: 9680c20c
 ---
 
 Otvori odeljak {{ui:Animacija}}:

@@ -2,7 +2,7 @@
 title: Sebra triibud ja kõverus
 summary: Kontrolli, kui sujuvalt mis tahes detaili pinnad kokku jooksevad, sebra triipude abil, mis järgivad vaadet, või keskmise kõveruse värvikaardi abil, menüüst Vaated.
 keywords: sebra, sebra triibud, peegelduse jooned, kõverus, kõveruse kaart, keskmine kõverus, pinna kvaliteet, pidevus, puutuja, g1, g2, sujuv, voltjoon, esiletõstvad jooned
-from: 78fed4c3
+from: d1992f60
 ---
 
 Kaks kiiret vaadet sellele, kui sujuvad detaili pinnad on, mis tahes detailil Projekteerimise töökeskkonnas (Vormi töökeskkonnal on oma vaade, selle muudetava vormi jaoks: vt [Vabakujulised kujud vormiga](topic:form-surfaces)).

@@ -2,7 +2,7 @@
 title: سیال کے بہاؤ کی سمولیشن (Flow study)
 summary: پرزے کے اندر کے راستوں میں یا ایک ڈبے میں اس کے گرد بہاؤ: انلیٹس، آؤٹ لیٹس، ہوا، پانی یا آپ کا اپنا سیال، پھر ایک حرکت پذیر کٹ پلین پر رفتار اور دباؤ، اسٹریم لائنز، سطحی دباؤ، دباؤ میں کمی، ماس بیلنس، ڈریگ اور لفٹ، اور یہ کہ لیمینر طریقہ کیا بتا سکتا ہے اور کیا نہیں۔
 keywords: بہاؤ, CFD, سیال, computational fluid dynamics, flow simulation, ہوا, پانی, گاڑھا پن, کثافت, Reynolds number, laminar, turbulent, دباؤ میں کمی, head loss, انلیٹ, آؤٹ لیٹ, ڈھکن, cap, رفتار, بہاؤ کی شرح, volume flow, litres per minute, static pressure, streamlines, cut plane, section plane, ڈریگ, لفٹ, drag coefficient, lift coefficient, frontal area, external flow, internal flow, پائپ, چینل, manifold, نوزل, lattice Boltzmann, residual, convergence
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Flow** اسٹڈی یہ معلوم کرتی ہے کہ سیال آپ کے پرزے کے اندر کے راستوں میں (**internal**) یا اس کے گرد (**external**) کیسے حرکت کرتا ہے۔ ڈیفالٹ طور پر یہ **laminar, incompressible, isothermal and Newtonian** ہے: ایسے سیال کا ہموار بہاؤ جس کی کثافت اور گاڑھا پن مقررہ رہتے ہیں، بغیر حرارت، بغیر ٹربیولنس اور بغیر کشش ثقل کے۔ ایک **تجرباتی** ٹربیولنٹ ماڈل بھی موجود ہے، صرف کیفی نمونوں کے لیے (نیچے دیکھیں)۔ یہ پرزے کے ان نامزد رخوں پر کام کرتا ہے جو میش کرنل دیتا ہے (دیکھیں [میش کرنل](topic:solid-kernels))۔

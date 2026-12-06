@@ -2,7 +2,7 @@
 title: Trường: hình dạng dưới dạng khoảng cách
 summary: Trường là gì (một hình dạng được lưu dưới dạng khoảng cách đến bề mặt của nó), cách dựng một trường từ các nguyên thủy, phép toán boolean, mạng lattice và bề mặt cực tiểu trong một kịch bản, cách nó trở thành một thân, và tại sao cùng một kịch bản luôn cho cùng các byte.
 keywords: trường, khoảng cách có dấu, sdf, voxel, gyroid, tpms, lattice, boolean, offset, shell, blend, dual contouring, xác định, kín, đa tạp, brick
-from: faab7480
+from: 61d8abb2
 ---
 
 Một **trường** mô tả một hình dạng bằng khoảng cách từ bất kỳ điểm nào đến bề mặt của nó: âm bên trong, bằng 0 trên bề mặt, dương bên ngoài. Một hình cầu bán kính 5 là "khoảng cách đến tâm trừ đi 5". Kết hợp các hình dạng là phép tính số học trên khoảng cách: hợp là số nhỏ hơn trong hai số, giao là số lớn hơn, và trừ một hình khỏi hình khác là số lớn hơn giữa hình thứ nhất và số âm của hình thứ hai. Làm một hình lớn thêm 1 mm là trừ 1 khỏi khoảng cách; một thành rỗng là khoảng cách, được gấp lại.

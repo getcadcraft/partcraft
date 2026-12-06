@@ -2,7 +2,7 @@
 title: Bušenje rupa i upuštanja u tačkama skice
 summary: Stavite tačke u skicu na površini, napravite jednostavne, cilindrično upuštene, konusno upuštene ili navojne (ISO metričke) rupe u svakoj tački, postavite prečnik i dubinu, i ispravite rupe koje se buše pogrešnim smjerom.
 keywords: rupa, čarobnjak za rupe, burgija, modelovani navoj, 3D štampa, cilindrično upuštanje, cbore, konusno upuštanje, csink, navojna rupa, navoj, burgija za navoj, metrički navoj, M6, kroz sve, slijepa rupa, rupa za vijak, tačke, središta rupa
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} buši jednu rupu na svakoj slobodnoj tački skice. Slobodna tačka je ona nacrtana alatom Tačka, a ne kraj linije ili središte kruga.

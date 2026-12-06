@@ -57,8 +57,8 @@ Parameters are saved in the `.partcraft.json` file (as file version 3). A part w
 
 | Write | Means |
 |---|---|
-| `120`, `12.5`, `1e3` | a number (millimetres, or degrees for an angle) |
-| `2in`, `1ft`, `3"`, `1.5cm`, `0.2m` | a length in other units, turned into millimetres |
+| `120`, `12.5`, `1e3` | a number (millimeters, or degrees for an angle) |
+| `2in`, `1ft`, `3"`, `1.5cm`, `0.2m` | a length in other units, turned into millimeters |
 | `30deg`, `0.5rad` | an angle, turned into degrees |
 | `+ - * / %` and `^` | arithmetic; `^` is a power, `-2^2` is −4 |
 | `sin cos tan asin acos atan atan2` | trigonometry in degrees |
@@ -68,5 +68,28 @@ Parameters are saved in the `.partcraft.json` file (as file version 3). A part w
 | `pi` | 3.14159… |
 
 Names are case sensitive: `Width` and `width` are two parameters.
+
+## State what the part must meet
+
+Under the equations, the **Expectations** list holds conditions on the built part: a size, the volume, the area, the mass, the thinnest wall, or the number of separate pieces. Pick the measurement and a comparison (`<`, `<=`, `>`, `>=`, `=` or `between`), type a number or an expression of your parameters (`width + 20`), and choose Add.
+
+After every rebuild each line shows a tick with the measured value, or, when it is not met, what was expected and what the part gives: "Expected size x <= 120, it is 150". A part that misses an expectation still builds; the miss also shows in the Problems list, and the command line `check` reports it as an error.
+
+- Sizes, wall and volume are in millimeters, area in square millimeters, mass in grams. Mass needs a material with a density; without one the line says "not measured", which is neither a failure nor a tick.
+- Wall is the thinnest wall found by rays across the solid, so a solid block gives its smallest size. On a large part it can take a moment to measure; it is measured only when an expectation asks for it.
+- `=` allows a difference of one millionth of the number unless you give a tolerance in the script (`within 0.5`).
+- With the rollback bar above the end, the expectations are checked on the part as built to the bar, and the list says so.
+- Expectations are saved in the part and in its script (`expect` lines, see [Scripts and the command line](topic:scripts-and-cli)).
+
+## Name completion
+
+Every box that takes an expression suggests names as you type: the **Expression** column and the new-parameter box, the equation boxes, the number boxes of the feature panels and the sketch dimension box. Type a few letters of a name and a list opens under the box with the parameters (and their values), functions and `pi` that match. The letters only have to appear in order: `bw` finds `bolt_width`, `cd` finds `cutDepth`. Names that start with your letters, or whose word starts match, come first.
+
+- {{key:Down}} and {{key:Up}} move through the list (the first {{key:Down}} opens it again after {{key:Esc}}); {{key:Ctrl}}+{{key:Space}} lists all names.
+- {{key:Tab}} takes the best match, or the one you moved to. {{key:Enter}} takes a match only after you moved to it with the arrows; otherwise {{key:Enter}} sets what you typed, as always.
+- {{key:Esc}} closes the list and leaves the box as it is; click a name to take it. A function is inserted with its opening bracket.
+- Numbers never open the list: `12.5`, `1e3` and `2in` are left alone. The parameter whose own expression you are editing is not offered, so it cannot be made to use itself.
+
+Completion offers the names an expression can use: parameters, functions and `pi`. An expression cannot read a feature's size or a measurement, so those are not listed; give the size a parameter and use that.
 
 See also [Configurations and design tables](topic:design-tables) and [Scripts and the command line](topic:scripts-and-cli).

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Faktori i cilësisë",
   "physics.mems.a.um": "Hapësira (µm)",
   "physics.mems.a.q": "Faktori i cilësisë",
-  "physics.stray.p.layout": "Prerje e skenës: burimi me ngjyrë blu, detektori me ngjyrë të kuqe"
+  "physics.stray.p.layout": "Prerje e skenës: burimi me ngjyrë blu, detektori me ngjyrë të kuqe",
+  "physics.error.notpd": "jo pozitivisht e përcaktuar",
+  "physics.error.forward": "semi2d: polarizimi direkt nuk modelohet",
+  "physics.drive.u.pole_pairs": "çifte polesh",
+  "physics.drive.u.pct_first": "% e të parës",
+  "physics.stray.u.source_port": "° porta e burimit",
+  "physics.stray.u.detector_port": "° porta e detektorit"
 }

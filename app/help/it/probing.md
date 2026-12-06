@@ -2,7 +2,7 @@
 title: Tastatura: trovare il pezzo e impostare l'origine pezzo
 summary: Toccare una faccia superiore, un lato, un foro o una sporgenza con un tastatore e lasciare che il controllo sposti l'origine pezzo dove il pezzo si trova davvero, oppure solo misurare. Cosa può fare ogni controllo, e cosa non è stato provato.
 keywords: tastatura, tastatore, azzeramento con tastatore, origine pezzo, g54, g31, g38.2, salto, riferimento, trovare centro, alesatura, sporgenza, spigolo, imposta zero, misura, ispezione, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Tastatura}} in Produzione scrive nel programma un ciclo di tastatura: il tastatore tocca il pezzo, e il controllo sposta l'origine pezzo (G54) della differenza tra dove è stata trovata la superficie e dove il modello la indica. Le operazioni successive tagliano quindi dove il pezzo si trova davvero.

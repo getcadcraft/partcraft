@@ -2,7 +2,7 @@
 title: Xariijimaha zebra iyo qalooca
 summary: Hubi sida ay si nabad leh ugu isku xidhan yihiin wejiyada qayb kasta, iyadoo xariijimaha zebra ay raacayaan aragtida ama khariidad midab ah oo qalooca celceliska ah, oo laga helo liiska Muuqaalada.
 keywords: zebra, xariijimaha zebra, khadadka ka muuqda, qalooca, khariidadda qalooca, qalooca celceliska, tayada dusha, sii-socodka, tangent, g1, g2, siman, xarig, khadadka iftiinka
-from: 78fed4c3
+from: d1992f60
 ---
 
 Laba fiiro oo degdeg ah oo ku saabsan sida wejiyada qayb kasta ay u simanyihiin, qayb kasta oo ku taal goobta Design (goobta Form waxay leedahay tirada u gaarka ah foomka aad wax ka beddelayso: eeg [Qaabab bilaa xadka oo leh Form](topic:form-surfaces)).

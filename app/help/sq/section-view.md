@@ -2,7 +2,7 @@
 title: Shiko brenda me pamjen e prerjes
 summary: Pritni pjesën ose një montim me një plan për të parë brenda, me sipërfaqet e prera të mbushura. Zhvendosni planin me një rrëshqitës, prisni mbi një sipërfaqe të sheshtë që klikoni, ose ktheni cilën anë është prerë.
 keywords: prerje, pamje prerjeje, pritje, prerje tërthore, prerje anësore, brenda, feta, plan, mbulesa, vijëzim, prerje montimi
-from: a7555f7c
+from: e290c528
 ---
 
 **Pamja e prerjes** pret modelin me një plan, që të shihni brenda: vrima, xhepa, trashësi muresh, si përshtaten pjesët në një montim. Funksionon në çdo hapësirë pune dhe në një montim. Hapeni nga menyja {{ui:Views}} e grupit **Pamje**, me {{ui:Section view}}, ose shtypni {{key:X}}. Një kartelë hapet në fund majtas të pamjes.

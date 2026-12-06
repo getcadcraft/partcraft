@@ -2,7 +2,7 @@
 title: Finitura 3D: parallela e cresta
 summary: Finisci tutta la superficie curva del modello con una fresa a sfera, a raggio d'angolo o piatta, con linee parallele a qualsiasi angolo oppure con passate a distanza fissa, così che le creste tra di esse mantengano l'altezza richiesta. Cosa garantiscono i percorsi e cosa no.
 keywords: finitura 3d, finitura, parallelo, raster, cresta, cresta costante, cuspide, fresa a sfera, fresa a raggio d'angolo, superficie, tolleranza, passo, pendenza, sovrametallo da lasciare, drop cutter, sfondamento
-from: 942d2341
+from: 3411b957
 ---
 
 Due operazioni in Produzione tagliano la **superficie di tutto il modello** con l'utensile tenuto verticale (tre assi). Non richiedono selezioni: lavorano su tutta la parte del modello visibile dall'alto. Prima sgrossare il pezzo (adattiva o tasca); una passata di finitura su materiale non ancora asportato avvisa che taglierebbe in profondità.

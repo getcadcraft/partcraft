@@ -2,7 +2,7 @@
 title: Maak 'n STL, OBJ of 3MF oop as 'n soliede liggaam
 summary: Maak 'n maas van 'n skandeerder, 'n 3D-druksite of 'n ander program om tot 'n soliede wat jy kan sny, byvoeg en op skets; wat PartCraft onderweg herstel, en wat dit nie kan nie.
 keywords: stl, obj, 3mf, maas, maas na soliede, maas omskakel, skandeer, waterdig, herstel, gate, openings, eenhede, opwaartse as, ingevoerde liggaam, plat vlakke
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft maak STL-, OBJ- en 3MF-maas oop as **soliede liggame**. Die liggaam werk soos enige ander soliede: sny dit, voeg by, boor dit, patroon dit, gebruik dit in 'n samestelling of vir masjinering, en skets op sy plat vlakke. Dit het geen geskiedenis van sy eie nie: 'n maas is net driehoeke, so sy groottes kan nie verander word nie, net bygevoeg of daaruit gesny.

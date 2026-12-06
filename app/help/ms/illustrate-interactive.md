@@ -2,7 +2,7 @@
 title: Fail 3D interaktif
 summary: Eksport manual sebagai satu fail HTML yang dibuka luar talian dalam mana-mana pelayar, tanpa pemasangan, akaun atau penjejakan: model, pandangan, senarai bahagian (dipautkan dua hala), animasi dan kanta pembesar.
 keywords: ilustrasi, interaktif, fail 3d, html, luar talian, penonton, kongsi, pelanggan, lantai kerja
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksport}}, kemudian {{ui:Sebagai}} {{ui:Fail 3D interaktif (HTML, dibuka luar talian)}}, menyimpan satu fail `.html`. Hantarkannya melalui e-mel, letakkannya pada pemacu USB atau folder dikongsi: ia dibuka dalam mana-mana pelayar dengan WebGL 2, pada komputer, tablet atau telefon.

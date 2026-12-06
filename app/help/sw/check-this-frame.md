@@ -2,7 +2,7 @@
 title: Kagua fremu hii
 summary: Chukua wanachama wa chuma wa weldment (skidi, stendi, fremu ya mirija na sehemu), weka vifaa kwenye miguu yake na viegemeo sakafuni, kisha uone kiasi cha kila mwanachama na kila weld kinachotumika chini ya AISC 360-16 au EN 1993. Ni msaada hadi mhandisi aukague.
 keywords: fremu, weldment, skidi, skidi ya pampu, kipengele cha muundo, weld, welds, kagua, AISC 360, EN 1993, matumizi, utilisation, utilization, kiegemeo, kifaa, mzigo, sehemu ya mashimo, HSS, RHS, CHS, mhandisi
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kagua fremu hii}} inachukua wanachama wa chuma walionyooka wa weldment, inajenga fremu kutoka kwao, inaitatua chini ya uzito wa chuma na wa vifaa unavyoweka juu yake, na inapima kila mwanachama na kila weld pale wanachama wanapokutana. Mzunguko mmoja, jedwali moja.

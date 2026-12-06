@@ -2,7 +2,7 @@
 title: Chimba matundu na counterbore kwenye pointi za mchoro
 summary: Weka nukta kwenye mchoro juu ya uso, tengeneza matundu rahisi, ya counterbore, ya countersink au yenye nyuzi (ISO metric) kwenye kila nukta, weka kipenyo na kina, na urekebishe matundu yanayochimba upande usio sahihi.
 keywords: hole, hole wizard, drill, modelled thread, uchapishaji wa 3D, counterbore, cbore, countersink, csink, tundu lenye nyuzi, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, nukta, vituo vya matundu
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} huchimba tundu moja kwenye kila nukta huru ya mchoro. Nukta huru ni ile iliyotengenezwa kwa zana ya Nukta, si ncha ya mstari wala katikati ya duara.

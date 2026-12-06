@@ -2,7 +2,7 @@
 title: Bor lubang dan counterbore pada titik sketsa
 summary: Letakkan titik dalam sketsa pada muka, buat lubang sederhana, counterbore, countersink, atau berulir (ISO metrik) di setiap titik, atur diameter dan kedalaman, serta perbaiki lubang yang dibor ke arah yang salah.
 keywords: lubang, wizard lubang, bor, ulir termodelkan, pencetakan 3D, counterbore, cbore, countersink, csink, lubang berulir, ulir, bor tap, ulir metrik, M6, tembus semua, lubang buta, lubang baut, titik, pusat lubang
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Lubang}} membor satu lubang di setiap titik lepas sketsa. Titik lepas adalah titik yang dibuat dengan alat Titik, bukan ujung garis atau pusat lingkaran.

@@ -2,7 +2,7 @@
 title: Knižnica analýz
 summary: Knižnica čitateľných analytických skriptov v pracovnom priestore Skript: čo je v každej skupine, otvorenie funkcie len na čítanie, jej hlavička s metódou, referenciami a kontrolou, vytvorenie vlastnej kópie a ako kópia preberá funkciu z knižnice.
 keywords: knižnica, craftlib, analýza, elektromagnet, statická, modálna, tepelná, optimalizácia topológie, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, prúdenie, mriežková Boltzmannova metóda, LBM, sieť, voxel, tetraedre, referencie, kontrola, overenie, kópia, tieň
-from: bf993859
+from: 8de5939f
 ---
 
 Knižnica analýz je súbor skriptov, z ktorých každý je funkcia, ktorú môžete čítať zhora nadol: ako sa zostavuje matica tuhosti, kam idú okrajové podmienky, ktorý riešič beží a ako sa počítajú výsledky. Nič v nej nie je skryté v čiernej skrinke; zabudované sú len rýchle vnútorné slučky (matice prvkov, riedke riešiče, sieťovanie).

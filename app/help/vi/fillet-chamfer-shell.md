@@ -2,7 +2,7 @@
 title: Bo góc, vát mép và làm rỗng
 summary: Chọn cạnh và thêm bo góc hoặc vát mép với bán kính cố định hoặc thay đổi, cùng vát mép khoảng cách bằng nhau, hai khoảng cách hoặc khoảng cách và góc; làm rỗng chi tiết bằng Vỏ bằng cách chọn các mặt cần mở; đổi cạnh hoặc mặt mà một đặc trưng dùng; và sửa các lỗi thường gặp.
 keywords: bo góc, bo tròn, vát mép, vát, vỏ, làm rỗng, độ dày thành, cạnh, mặt, chọn cạnh, shift click, mặt mở, kernel chính xác, kernel lưới, chưa xây dựng
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Revoluția unei piese strunjite
 summary: Schițați jumătate dintr-un profil lângă o linie de axă, revolvați-l într-o piesă rotundă, alegeți axa și unghiul și folosiți o tăiere prin revoluție pentru canale.
 keywords: revoluție, proeminență prin revoluție, tăiere prin revoluție, piesă strunjită, strung, arbore, axă, linie de axă, canal, unghi, tăiere revoluție
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Revoluție}} rotește un profil în jurul unei axe, ca o piesă făcută la strung: arbori, scripeți, flanșe, butoane. Tăiere prin revoluție (în meniul {{ui:Mai multe}} din grupul Operații) rotește un profil pentru a scoate material, pentru canale și adâncituri.

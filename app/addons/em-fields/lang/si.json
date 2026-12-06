@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ඉදිරි කාලය",
-  "fields.surge.r.half": "අර්ධ අගයට ගත වන කාලය"
+  "fields.surge.r.half": "අර්ධ අගයට ගත වන කාලය",
+  "fields.error.singular": "සිංගුලර් මැට්‍රික්ස්",
+  "fields.error.unconnected": "නෝඩයක් දන්නා කිසි උෂ්ණත්වයකට සම්බන්ධ වී නැත"
 }

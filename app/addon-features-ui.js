@@ -10,12 +10,15 @@ import * as P from './part.js';
 import * as AF from './addon-features.js';
 import { t } from './i18n.js';
 
+const refText = (v) => (Array.isArray(v) ? v.map((r) => r.name).join(', ') || t('addonfeat.ref_none') : null);
+let activePick = null;   // { id, key, stop }: the one reference input being picked in the view (0.13 MW.13)
+
 export function addonFeaturePanel(f, out, { part, setFeature, field, selectInput, numInput, check, textInput, status }) {
   const reg = AF.lookup(f.addon, f.kind);
   const st = AF.stateOf(part, f);
   const kept = () => {
     const dl = el('dl', { className: 'pc-dl' });
-    fillDl(dl, Object.entries(f.inputs).map(([k, v]) => [k, typeof v === 'boolean' ? t(v ? 'addonfeat.yes' : 'addonfeat.no') : String(v)]));
+    fillDl(dl, Object.entries(f.inputs).map(([k, v]) => [k, typeof v === 'boolean' ? t(v ? 'addonfeat.yes' : 'addonfeat.no') : refText(v) ?? String(v)]));
     return dl;
   };
   const sketchName = typeof f.sketch === 'string' ? P.featureById(part, f.sketch)?.name || t('app.props.gone') : null;
@@ -52,6 +55,10 @@ export function addonFeaturePanel(f, out, { part, setFeature, field, selectInput
       grid.push(c);
       continue;
     }
+    if (d.type === 'face' || d.type === 'edge' || d.type === 'vertex') {
+      grid.push(...field(label, refInput(f, d, values[d.key], set, status)));
+      continue;
+    }
     if (d.type === 'select') node = selectInput(d.options, values[d.key], (v) => set({ [d.key]: v }, label));
     else if (d.type === 'text') node = textInput(values[d.key], (v) => set({ [d.key]: v }, label), { max: AF.LIMITS.text });
     else node = numInput(values[d.key], (v) => set({ [d.key]: d.type === 'integer' ? Math.round(v) : v }, label), { min: d.min ?? null, max: d.max ?? null, step: d.type === 'integer' ? 1 : 'any' });
@@ -74,4 +81,34 @@ export function addonFeaturePanel(f, out, { part, setFeature, field, selectInput
     }
     out.push(box);
   }
+}
+
+/** An input of type face, edge or vertex (API 1.5): the picked references with a remove button each, "Pick in the view" and Clear. */
+function refInput(f, d, list, set, status) {
+  const box = el('div', { className: 'pc-refs', dataset: { addonInput: d.key, addonRefs: d.type } });
+  const live = activePick && activePick.id === f.id && activePick.key === d.key;
+  if (!list.length) box.append(el('span', { className: 'pc-note' }, t('addonfeat.ref_none')));
+  list.forEach((r, i) => {
+    const gone = AF.resolveNow(d.type, r, f.id, d.key) === null;
+    box.append(el('div', { className: 'pc-ref', dataset: { addonRef: r.name, ...(gone ? { gone: '1' } : {}) } },
+      el('span', {}, r.name + (gone ? ' (' + t('addonfeat.ref_gone') + ')' : '')),
+      el('button', { type: 'button', className: 'pc-btn', title: t('addonfeat.ref_remove', { name: r.name }), 'aria-label': t('addonfeat.ref_remove', { name: r.name }), onclick: () => set({ [d.key]: list.filter((_, j) => j !== i) }, d.label) }, '\u00d7')));
+  });
+  const pick = el('button', { type: 'button', className: 'pc-btn', dataset: { addonPick: d.key }, onclick: () => {
+    if (activePick) { const a = activePick; activePick = null; a.stop(); if (a.id === f.id && a.key === d.key) { pick.textContent = t('addonfeat.ref_pick'); return; } }
+    const api = typeof window !== 'undefined' ? window.ccAddons : null;
+    if (!api || !api.startPick) return;
+    let now = list;
+    const stop = api.startPick(d.type, ({ ref }) => {
+      if (now.some((r) => r.name === ref.name && r.at.every((v, k) => Math.abs(v - ref.at[k]) < 1e-6))) return;
+      if (now.length >= d.max) { if (d.max === 1) now = []; else { status(t('addonfeat.ref_full', { n: d.max })); return; } }
+      now = [...now, ref];
+      set({ [d.key]: now }, d.label);
+    });
+    activePick = { id: f.id, key: d.key, stop };
+    pick.textContent = t('addonfeat.ref_stop');
+    status(t('addonfeat.ref_hint_' + d.type));
+  } }, live ? t('addonfeat.ref_stop') : t('addonfeat.ref_pick'));
+  box.append(el('div', { className: 'pc-row' }, pick, list.length ? el('button', { type: 'button', className: 'pc-btn', dataset: { addonClear: d.key }, onclick: () => set({ [d.key]: [] }, d.label) }, t('addonfeat.ref_clear')) : null));
+  return box;
 }

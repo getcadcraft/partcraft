@@ -2,7 +2,7 @@
 title: Documentos de instrucións
 summary: Convirta as vistas en instrucións paso a paso: unha portada, unha páxina por paso coa súa imaxe, as pezas que mostra, notas, avisos e ferramentas, e unha lista de pezas; gárdase como PDF ou como unha soa páxina HTML que imprime ben. Os modelos son ficheiros.
 keywords: ilustrar, instrucións, instrucións de montaxe, manual de servizo, pasos, aviso, ferramentas, modelo, logotipo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Abra a sección {{ui:Instrucións}} e prema en {{ui:Comezar as instrucións desde as vistas}}: cada vista convértese nun paso, na orde das vistas.

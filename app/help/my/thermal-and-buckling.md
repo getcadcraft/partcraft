@@ -2,7 +2,7 @@
 title: အပူ၊ thermal stress နှင့် buckling
 summary: Fixed temperature၊ heat flux၊ heat power၊ convection နှင့် radiation တို့ဖြင့် ပစ္စည်းထဲရှိ အပူချိန်များကို (တည်ငြိမ် သို့မဟုတ် အချိန်အလိုက်) ရှာပါ၊ အပူချိန် ပြောင်းလဲမှုဖြင့် stress study ကို load လုပ်ပါ၊ ပါးလျသော ပစ္စည်း buckle ဖြစ်သော load ကို ရှာပါ၊ နည်းလမ်းတစ်ခုစီက ဘာကို ပြနိုင်ပြီး ဘာကို မပြနိုင်သည်ကိုလည်း ပါဝင်ပါသည်။
 keywords: thermal, heat transfer, အပူ, temperature, conduction, convection, film coefficient, radiation, emissivity, heat flux, heat power, heat generation, heat sink, transient, time, cooling, heating, Crank-Nicolson, implicit Euler, heat balance, thermal stress, thermal stress over time, transient thermal stress, quench, thermal shock, stress history, worst time, thermal expansion, expansion coefficient, buckling, Euler buckling, load factor, critical load, column, slender, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 ဤ study များသည် Simulation workspace တွင် static stress နှင့် natural frequencies ဘေးတွင် ရှိပါသည် ([Check stress and deflection](topic:simulation) ကို ကြည့်ပါ)။ panel ရှိ **Type** အကွက်တွင် ရွေးပါ။ ၎င်းတို့သည် တူညီသော cube mesh နှင့် material စာရင်းကို သုံးပါသည်; library material တိုင်းတွင် thermal conductivity၊ specific heat နှင့် expansion coefficient ရှိပြီး (handbook တန်ဖိုးများ၊ **Properties** အောက်တွင် ပြသည်)။

@@ -2,7 +2,7 @@
 title: Təhlil kitabxanası
 summary: Skript iş sahəsindəki oxunaqlı təhlil skriptlərinin kitabxanası: hər qrupda nə var, funksiyanı yalnız oxumaq üçün açmaq, onun başlığı (üsul, istinadlar və yoxlama), öz nüsxəniz və nüsxənin kitabxana funksiyasını necə əvəz etdiyi.
 keywords: kitabxana, craftlib, təhlil, elektromaqnit, statik, modal, istilik, topologiya optimallaşdırması, top88, SIMP, elektromaqnetika, elektrostatika, maqnitostatika, maye, qəfəs Boltzmann, LBM, tor, voksel, tetraedrlər, istinadlar, yoxlama, doğrulama, nüsxə, kölgə
-from: bf993859
+from: 8de5939f
 ---
 
 Təhlil kitabxanası hər biri yuxarıdan aşağı oxuna bilən funksiya olan skriptlər toplusudur: sərtlik matrisinin necə yığıldığı, sərhəd şərtlərinin harada yerləşdiyi, hansı həllədicinin işlədiyi, nəticələrin necə hesablandığı. Onun heç nəsi qara qutuda gizlədilməyib; yalnız sürətli daxili dövrələr (element matrisləri, seyrək həllədicilər, torlama) daxili olaraq yazılıb.

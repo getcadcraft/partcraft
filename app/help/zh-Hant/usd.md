@@ -2,7 +2,7 @@
 title: 將零件或組合件匯出為 USD
 summary: 寫出零件，或整個組合件（每個零件只寫一次，並放置每個複本）為 USD 封裝。
 keywords: usd, usdz, openusd, 匯出, 組合件, 封裝, 算圖, 場景
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 選擇 {{ui:匯出}} › {{ui:USD 封裝（.usdz）}}。

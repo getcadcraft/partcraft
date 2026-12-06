@@ -2,7 +2,7 @@
 title: Arrodoneix, bisela i buida amb Arrodoniment, Xamfrà i Buida
 summary: Selecciona arestes i afegeix arrodoniments de radi constant o variable, i xamfrans d'igual distància, de dues distàncies o de distància i angle; buida una peça amb Buida triant les cares a obrir, canvia quines arestes o cares usa una operació, i corregeix les fallades habituals.
 keywords: arrodoniment, arrodoneix, mescla, xamfrà, bisell, buida, buidat, gruix de paret, arestes, cares, selecciona arestes, Shift+clic, cara oberta, nucli exacte, nucli de malla, no implementat
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

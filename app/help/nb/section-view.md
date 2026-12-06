@@ -2,7 +2,7 @@
 title: Se inn i en del med en snittvisning
 summary: Kutt delen eller en sammenstilling med et plan for å se inn i den, med snittflatene fylt. Flytt planet med en glidebryter, kutt på en flat flate du klikker på, og bytt hvilken side som kuttes bort.
 keywords: snitt, snittvisning, kutt, utsnitt, tverrsnitt, klipping, inni, skive, plan, endeflater, skravur, sammenstillingssnitt
-from: a7555f7c
+from: e290c528
 ---
 
 **Snittvisningen** kutter modellen med et plan slik at du kan se inn i den: hull, lommer, veggtykkelser og hvordan deler i en sammenstilling sitter sammen. Den fungerer i alle arbeidsområder og i en sammenstilling. Åpne den fra menyen {{ui:Visninger}} i gruppen **Vis**, {{ui:Snittvisning}}, eller trykk {{key:X}}. Et kort åpnes nederst til venstre i visningen.

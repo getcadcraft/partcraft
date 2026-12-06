@@ -2,7 +2,7 @@
 title: Taladrar agujeros y cajeras en puntos del croquis
 summary: Coloque puntos en un croquis sobre una cara, cree agujeros simples, con cajera, avellanados o roscados (métricos ISO) en cada punto, ajuste diámetro y profundidad, y corrija los agujeros que taladran en sentido equivocado.
 keywords: agujero, asistente de agujeros, taladrar, rosca modelada, impresión 3D, cajera, avellanado, agujero de tornillo, pasante, agujero ciego, puntos, centros de agujero, rosca, rosca métrica, broca de roscar, M6, cbore, csink
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Taladro}} taladra un agujero en cada punto suelto de un croquis. Un punto suelto es uno hecho con la herramienta Punto, no el extremo de una línea ni el centro de un círculo.

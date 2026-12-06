@@ -2,7 +2,7 @@
 title: Parti dalla fisica: generatori
 summary: Lo spazio di lavoro Engineer e la funzione Corpo generato: scegliere un generatore, impostarne gli input (portata, pressione, temperature, materiale, stampante) e ottenere una parte dimensionata con formule da testo, con la sua scheda dati, le verifiche di fabbricazione e i file per gli strumenti di analisi. Gli stessi input danno sempre la stessa parte.
 keywords: engineer, generatore, corpo generato, fisica, regole, scambiatore di calore, collettore, bocchello, reticolo, gyroid, scheda dati, input, deterministico, stessi input stessa parte, verifiche di fabbricazione, stampa 3D, letto di polvere
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **generatore** è uno script che dimensiona una parte a partire dai requisiti e la costruisce. Un generatore di scambiatori di calore prende il calore da trasferire, le due portate e le loro temperature, la pressione e il materiale; calcola quanto deve essere grande il nucleo e quanto spessa la sua parete, lo costruisce, e indica i valori usati e da dove provengono. Modificando un input, la parte segue.

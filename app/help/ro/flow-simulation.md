@@ -2,7 +2,7 @@
 title: Simularea curgerii fluidelor (studiu de curgere)
 summary: Curgerea prin canalele din interiorul unei piese sau în jurul ei, într-o cutie: admisii, evacuări, aer, apă sau propriul fluid, apoi viteza și presiunea pe un plan de secțiune mobil, linii de curent, presiunea pe suprafață, scăderea de presiune, bilanțul de masă, rezistența și portanța, cu ce poate și ce nu poate spune metoda laminară.
 keywords: curgere, CFD, fluid, dinamica fluidelor computațională, simulare de curgere, aer, apă, vâscozitate, densitate, număr Reynolds, laminar, turbulent, scădere de presiune, pierdere de sarcină, admisie, evacuare, capac, dop, viteză, debit, debit volumic, litri pe minut, presiune statică, linii de curent, plan de secțiune, rezistență, portanță, coeficient de rezistență, coeficient de portanță, suprafață frontală, curgere externă, curgere internă, țeavă, canal, colector, ajutaj, Lattice Boltzmann, reziduu, convergență
-from: 7dc75f29
+from: 572ae248
 ---
 
 Un studiu **Curgere** calculează cum se mișcă un fluid prin canalele din interiorul piesei (**intern**) sau în jurul ei (**extern**). Implicit este **laminar, incompresibil, izoterm și newtonian**: curgere lină a unui fluid a cărui densitate și vâscozitate rămân fixe, fără căldură, fără turbulență și fără gravitație. Există și un model turbulent **experimental**, doar pentru tipare calitative (vezi mai jos). Lucrează pe fețele numite pe care nucleul de plasă le oferă piesei (vezi [Nucleul de plasă](topic:solid-kernels)).

@@ -2,7 +2,7 @@
 title: Paviršiai per kreivių tinklą (Gordono paviršius)
 summary: Sukurkite vieną lygų paviršių per profilių ir vadovų kreivių tinklą, nubraižytą eskizuose arba paimtą iš modelio briaunų, uždarykite jį į kietą kūną, kai profiliai uždari, ir sužinokite, kas tiksliai, kas pritaikyta bei kokie pranešimai pasirodo, kai tinklas netinka.
 keywords: liestinė, G1, liestinumas, veidrodinė plokštuma, Gordono paviršius, kreivių tinklas, ribinis paviršius, tinklo paviršius, profiliai, vadovai, vadovaujančios kreivės, lofto su vadovais, vadovaujantys bėgiai, apvalkalas, transfinitinis, Coons, B-spline paviršius, laisvos formos paviršius
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

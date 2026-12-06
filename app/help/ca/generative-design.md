@@ -2,7 +2,7 @@
 title: Fer créixer una forma a partir de càrregues (Generatiu)
 summary: Trieu les cares subjectes i carregades, les regions que s'han de conservar i les que han de quedar lliures, els volums objectiu i els materials, i genereu resultats: les formes més rígides trobades per a cada volum, comprovades de nou com a sòlids, comparades en una taula i baixades com a STL, STEP o una peça nova.
 keywords: disseny generatiu, optimització topològica, SIMP, lleuger, gelosia, forma orgànica, resultats, comparar, massa, fracció de volum, conserva, manteniment dins, obstacle, manteniment fora, espai de disseny, mida mínima de membre, STL, impressió 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 L'espai de treball Generatiu treu el material que les càrregues no necessiten. Digueu on es subjecta i es carrega la peça, què ha de romandre i què ha de quedar lliure; PartCraft troba la forma més rígida per a cada volum objectiu (**optimització topològica**), la comprova de nou com a sòlid amb el material real, i mostra els resultats un al costat de l'altre. Funciona sobre les cares amb nom que el nucli de malla dona a la peça (vegeu [El nucli de malla](topic:solid-kernels)).

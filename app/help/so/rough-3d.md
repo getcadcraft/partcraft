@@ -2,7 +2,7 @@
 title: Jarista 3D ku dhow iyo jarista hadhaaga
 summary: Ka jar agabka wareega moodeelka oo dhan heer-heer adigoo isticmaalaya qalab falaar, bull-nose ama kubbad bar dhamaad, oo dhererka dhamaystirka ka tag, kadibna qalab yar ha ka jaro meelaha qalabka weyn ka dhigay agab hadhay. Waxa waddooyinku dammaanad qaadayaan iyo waxa aysan dammaanad qaadin.
 keywords: jarista 3d, ku dhow, ku dhow, jarista hadhaaga, rest machining, rest roughing, agabka hadhay, agab la reebo, stepdown, heerarka, z level, waterline, ramp, plunge, godan, qalab yar
-from: 29ddc266
+from: ded16d2a
 ---
 
 Laba howlgal oo ku jira Wax soo saarka, oo ku hoos jira {{ui:More}} qalab-sanduuqiisa, ayaa agabka ka jaraya **moodeelka oo dhan** 3D, iyadoo qalabka toosan la hayo (ama sida howlgalka [tool direction](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) uu yahay). Ma qaadan doonaan wax xulasho ah.

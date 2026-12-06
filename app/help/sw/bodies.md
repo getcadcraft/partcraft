@@ -2,7 +2,7 @@
 title: Unganisha, sogeza na badilisha ukubwa wa miili; mifumo ya njia
 summary: Tengeneza miili tofauti, kisha iunganishe, ikate au iingiliane baadaye, isogeze, izungushe, ipange au inakili, ibadilishe ukubwa kwa usawa au kwa X, Y na Z, na nakili vipengele au miili kwenye mkunjo.
 keywords: mwili, miili, miili mingi, mwili mpya, unganisha, boolean, jiunge, kata, ingiliana, toa, muungano, weka zana, hamisha mwili, nakili mwili, zungusha mwili, panga, sogeza, badilisha ukubwa, ukubwa usio sawa, nyoosha, affine, mfumo wa njia, mfumo kando ya mkunjo, mfumo unaoendeshwa na mkunjo
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

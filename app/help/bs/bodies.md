@@ -2,7 +2,7 @@
 title: Kombinuj, pomjeri i skaliraj tijela; uzorci duž putanje
 summary: Pravite zasebna tijela, zatim ih naknadno spajajte, režite ili presijecajte, pomjerajte, okrećite, poravnavajte ili kopirajte, skalirajte ravnomjerno ili po X, Y i Z, i kopirajte značajke ili tijela duž krive.
 keywords: tijelo, tijela, više tijela, novo tijelo, kombinuj, bulova operacija, spoji, izreži, presijeci, oduzmi, unija, zadrži alate, pomjeri tijelo, kopiraj tijelo, rotiraj tijelo, poravnaj, translacija, skaliraj, neravnomjerno skaliranje, rastezanje, afino, uzorak duž putanje, uzorak duž krive, uzorak vođen krivom
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

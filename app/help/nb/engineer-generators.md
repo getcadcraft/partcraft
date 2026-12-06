@@ -2,7 +2,7 @@
 title: Deler fra fysikk: generatorer
 summary: Engineer-arbeidsområdet og funksjonen Generert legeme: velg en generator, sett inndataene (strøm, trykk, temperaturer, materiale, skriver), og få en del dimensjonert etter lærebokformler, med sitt dataark, produksjonskontroller og filer for analyseverktøy. Samme inndata gir alltid samme del.
 keywords: engineer, generator, generert legeme, fysikk, regler, varmeveksler, fordeler, munnstykke, gitter, gyroid, dataark, inndata, deterministisk, samme inndata samme del, produksjonskontroller, 3D-printing, pulverbed
-from: 5a387dc0
+from: e14794fa
 ---
 
 En **generator** er et skript som dimensjonerer en del ut fra kravene dine og bygger den. En generator for varmevekslere tar varmen som skal flyttes, de to strømmene og deres temperaturer, trykket og materialet; den finner ut hvor stor kjernen må være og hvor tykk veggen skal være, bygger den, og forteller deg tallene den brukte og hvor hvert av dem kom fra. Endrer du en inndata, følger delen med.

@@ -2,7 +2,7 @@
 title: Ribbor och knutplåtar
 summary: Förstyv en del med en ribba som ritas som en linje: den fylls från linjen till väggarna, en fastställd tjocklek över skissplanet, på den sida du väljer.
 keywords: ribba, knutplåt, liv, förstyvning, stag, konsol, hörnstöd, tunn vägg, förstärka
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

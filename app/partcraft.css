@@ -257,6 +257,17 @@ body.app-shell .sp-tab { bottom: 3rem; }
 /* in-page dialog (ask) */
 .pc-dialog { width: min(30rem, calc(100vw - 2rem)); padding: 0; color: var(--ink); background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
 .pc-dialog::backdrop { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+/* Compact type in every dialog, the shell Settings size (owner 2026-12-03, after CivilCraft FX.806): labels, fields and buttons
+   took the page's base size (up to 125% on wide screens). Touch screens keep finger-sized buttons. */
+.pc-dialog { font-size: .8125rem; line-height: 1.4; }
+.pc-dialog :is(label, input, select, textarea) { font-size: .8125rem; }
+@media (pointer: fine) { .pc-dialog .btn-sm-cc { min-height: 2rem; padding: .3rem .75rem; font-size: .8125rem; } }
+/* One close button size in every dialog's title bar (owner 2026-12-03: "not consistent ... the same universal size"):
+   a 1.5rem square with a .8125rem x (owner: "large and ugly", made smaller), wherever the app drew it; finger-sized on touch screens. */
+.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; padding: 0; margin: 0 -.25rem 0 auto; font-size: .8125rem; line-height: 1; color: var(--ink); background: transparent; border: var(--pen-1) solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child):hover { border-color: var(--line); background: var(--sheet); }
+.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) > .bi { font-size: .8125rem; line-height: 1; }
+@media (pointer: coarse) { .pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; } }
 .pc-dialog-head, .pc-dialog-foot { display: flex; align-items: center; gap: .6rem; padding: .65rem 1rem; }
 .pc-dialog-head { border-bottom: var(--pen-1) solid var(--line); }
 .pc-dialog-head .pc-h { margin: 0; }
@@ -694,3 +705,73 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 .vp3-label { position: absolute; z-index: 4; pointer-events: none; font-size: .78rem; line-height: 1; padding: .2rem .4rem; background: color-mix(in srgb, var(--sheet) 80%, transparent); color: var(--ink-2, #34404e); border-radius: 2px; }
 .vp3-label.is-active { color: var(--action, #1e48c8); font-weight: 600; }
 .vp3-four { background: var(--line, #8a949e); }
+
+/* MW.4: name completion under a box that takes an expression (expr-complete.js) */
+.pc-ac { position: fixed; z-index: 2000; margin: 0; padding: .15rem; list-style: none; max-height: 14rem; overflow-y: auto; font-size: .8125rem; color: var(--ink); background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.pc-ac[hidden] { display: none; }
+.pc-ac-item { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem .4rem; cursor: pointer; border-radius: var(--radius); }
+.pc-ac-item.is-active { color: var(--on-action); background: var(--action); }
+.pc-ac-name { font-weight: 600; }
+.pc-ac-kind { opacity: .75; font-variant-numeric: tabular-nums; }
+
+/* History folders and filters (0.13 MW.20; tree-ui.js, tree-search.js, history-folders.js) */
+.pc-hbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 0 .35rem; }
+.pc-hbar[hidden] { display: none; }
+.pc-hbar .pc-btn { padding: .15rem .5rem; }
+.pc-hbar-why { flex: 1 0 100%; margin: 0; font-size: .8125rem; color: var(--ink-2); }
+.pc-folder-row { display: flex; align-items: center; gap: .1rem; }
+.pc-folder-row > .pc-node { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.pc-folder-row .pc-fbtn { flex: 0 0 auto; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; font: inherit; color: var(--ink-2); background: none; border: var(--pen-1) solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pc-folder-row .pc-fbtn:focus-visible { outline: var(--pen-2) solid var(--action); }
+.pc-folder-row .pc-fcount { flex: 0 0 auto; color: var(--ink-2); font-size: .8125rem; }
+.pc-folder-row .pc-fflag { flex: 0 0 auto; color: var(--layer-red); font-size: .8125rem; }
+ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
+.pc-node.is-multi { background: color-mix(in srgb, var(--action) 18%, transparent); }
+.pc-node.is-drop { outline: var(--pen-2) dashed var(--action); }
+.pc-filter { margin: 0 0 .35rem; }
+.pc-filter > summary { cursor: pointer; font-size: .8125rem; color: var(--ink-2); }
+.pc-filter label { display: flex; align-items: center; gap: .35rem; font-size: .875rem; }
+.pc-filter-count { margin: 0 0 .35rem; font-size: .8125rem; color: var(--ink-2); }
+.pc-print-walls { border-top: 1px solid var(--rule, #8884); margin-top: .6rem; padding-top: .4rem; }
+.pc-print-walls input[type="number"] { width: 5rem; }
+.pc-print-walls li .pc-btn { margin-left: .4rem; }
+
+/* 0.13 MW.65: numbered notes pinned to the part */
+.pc-notes-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.pc-note-mark { position: absolute; transform: translate(-50%, -50%); width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; pointer-events: auto; cursor: pointer; font: 600 .75rem/1 var(--font-ui, system-ui, sans-serif); background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); }
+.pc-note-mark.is-sel { outline: 2px solid var(--accent, #d9822b); outline-offset: 2px; }
+.pc-note-mark.is-done { color: #777; border-color: #999; background: #e8e8e8; }
+.pc-note-mark.is-lost { border-style: dashed; }
+.pc-note-mark.is-behind { opacity: .35; }
+.pc-note-box { position: absolute; z-index: 7; width: 16rem; padding: .3rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
+.pc-note-box input { width: 100%; box-sizing: border-box; }
+.pc-notes { left: auto; right: .75rem; }
+.pc-notes-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0; }
+.pc-notes-list { list-style: none; margin: 0; padding: 0; }
+.pc-notes-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
+.pc-notes-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
+.pc-notes-row.is-done .pc-notes-text { color: #777; text-decoration: line-through; }
+.pc-notes-row.is-lost .pc-notes-n { border-bottom: 2px dashed currentColor; }
+.pc-notes-n { font-weight: 600; min-width: 1.2rem; }
+.pc-notes-text { flex: 1; overflow-wrap: anywhere; }
+.pc-notes-text small { display: block; color: #666; }
+
+/* 0.13 MW.52: the Expectations block of the Parameters tab */
+.pc-expect-list { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .5rem; }
+.pc-expect-row, .pc-expect-new { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.pc-expect-row { padding-bottom: .4rem; border-bottom: var(--pen-1) solid var(--line); }
+.pc-expect-row > .pc-input, .pc-expect-new > .pc-input { flex: 1 1 7rem; min-width: 6rem; }
+.pc-expect-row > .pc-select, .pc-expect-new > .pc-select { flex: 0 1 auto; max-width: 100%; }
+.pc-expect-row > [data-expect-text] { flex: 1 0 100%; font-size: .875rem; }
+.pc-expect-row.is-error > [data-expect-text] { color: var(--layer-red); font-weight: 700; }
+/* 0.13 MW.119: What makes it slow? */
+.pc-measure.pc-asl { width: min(54rem, calc(100% - 1.5rem)); }
+.pc-asl-scroll { overflow-x: auto; margin: .4rem 0; }
+.pc-asl-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.pc-asl-table th, .pc-asl-table td { padding: .2rem .4rem; border-bottom: 1px solid var(--ink-2); text-align: left; vertical-align: middle; }
+.pc-asl-table .pc-asl-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pc-asl-table tbody tr { cursor: pointer; }
+.pc-asl-table tfoot th, .pc-asl-table tfoot td { font-weight: 700; border-bottom: 0; }
+.pc-asl-heavy { white-space: nowrap; }
+.pc-asl-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.pc-asl-h { margin: .5rem 0 .2rem; font-size: .875rem; }

@@ -34,7 +34,7 @@ export function activate(api) {
           load: (k) => api.storage.get(k), save: (k, v) => api.storage.set(k, v),
           moreLinks: () => {
             const reg = window.ccAddons?.loader;
-            return reg?.setEnabled && !(window.ccPrintLinks || []).some((l) => l.id === 'bambu-p2s') ? [{ addon: 'printer-bambu', name: 'Bambu Lab P2S', add: () => reg.setEnabled('printer-bambu', true) }] : [];
+            return reg?.setEnabled && !(window.ccPrintLinks || []).some((l) => l.id === 'bambu-p2s') ? [{ addon: 'printer-bambu', name: 'Bambu Lab P2S', add: () => reg.setEnabled('printer-bambu', true) }] : []; // i18n-ignore: printer model name, as the maker writes it
           },
           moreSlicers: () => {
             const reg = window.ccAddons?.loader, on = new Set((window.ccPrintSlicers || []).map((d) => d.id));

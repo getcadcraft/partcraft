@@ -2,7 +2,7 @@
 title: Dataeksport: dataark, felt og nett
 summary: Lagre en generert kropps dataark som JSON eller PDF, feltet som et VTK-bilde (.vti) eller et OpenVDB-nivåsett (.vdb) og overflaten som et VTK-nett (.vtu) for ParaView og andre analyseverktøy, og nettet som en 3MF med generatorens data. Den samme delen gir alltid de samme filene.
 keywords: eksport, dataark, json, pdf, vti, vtu, vtk, paraview, 3mf, felt, signert avstand, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 I arbeidsområdet {{ui:Ingeniør}}, eller i egenskapene til en generert kropp, åpner du **Dataeksport**:

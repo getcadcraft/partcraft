@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Quality factor",
   "physics.mems.a.um": "Gap (µm)",
   "physics.mems.a.q": "Quality factor",
-  "physics.stray.p.layout": "မြင်ကွင်း၏ ဖြတ်ပိုင်း- source ကို အပြာ၊ detector ကို အနီဖြင့်"
+  "physics.stray.p.layout": "မြင်ကွင်း၏ ဖြတ်ပိုင်း- source ကို အပြာ၊ detector ကို အနီဖြင့်",
+  "physics.error.notpd": "အပြုသဘောမရှိသော (not positive definite)",
+  "physics.error.forward": "semi2d: forward bias ကို မပုံဖော်ထားပါ",
+  "physics.drive.u.pole_pairs": "ဝင်ရိုးအတွဲများ",
+  "physics.drive.u.pct_first": "ပထမတစ်ခ၏ %",
+  "physics.stray.u.source_port": "° အရင်းအမြစ်ပေါက်",
+  "physics.stray.u.detector_port": "° ဖော်ထုတ်ကိရိယာပေါက်"
 }

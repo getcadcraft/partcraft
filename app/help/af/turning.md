@@ -2,7 +2,7 @@
 title: Draaiwerk op 'n draaibank
 summary: Vlak, growwe, afwerk, groef, sny deel af, draad en boor 'n gedraaide onderdeel, uit die omtrek wat die onderdeel maak wanneer dit draai. Draaigereedskap, voere per omwenteling, draaibankposte, en wat nie bewys is nie.
 keywords: draaiwerk, draaibank, draai, vlakmaak, growwe, afwerking, groef, groefwerk, sny deel af, afsny, draad, draadwerk, g32, g33, g96, konstante oppervlakspoed, css, neusradius, insetsel, staaf, klouer, deursnee, voer per omwenteling, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Vervaardiging het sewe bewerkings vir 'n draaibank. Hulle werk op enige onderdeel: wat gesny word, is die **omtrek wat die onderdeel maak wanneer dit om die middel van die voorraad draai**, so 'n onderdeel wat nie rond is nie, word tot die ronde vorm wat dit vashou, afgedraai.

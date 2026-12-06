@@ -2,7 +2,7 @@
 title: Furatok és fészkes furatok fúrása vázlatpontokban
 summary: Pontok elhelyezése egy vázlatban egy lapon, egyszerű, fészkes, süllyesztett vagy menetes (ISO metrikus) furatok készítése minden pontnál, átmérő és mélység beállítása, valamint a rossz irányba fúródó furatok javítása.
 keywords: furat, furatvarázsló, fúrás, modellezett menet, 3D nyomtatás, fészek, cbore, süllyesztés, csink, menetes furat, menet, menetfúró, metrikus menet, M6, átmenő, vak furat, csavarfurat, pontok, furatközéppontok
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 A {{ui:Furat}} a vázlat minden szabad pontjánál egy furatot fúr. A szabad pont az, amelyet a Pont eszközzel készítettek, nem egy vonal vége vagy egy kör közepe.

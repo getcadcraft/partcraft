@@ -54,6 +54,7 @@ In an assembly the **Export** menu writes the whole assembly with every part whe
 - **Drawing (PDF)** opens the assembly's drawing sheet and saves it: [Assembly drawings, balloons, parts list and revisions](topic:assembly-drawing). {{ui:Drawing sheet}}, in the toolbar and under the bill of materials, opens it to work on.
 - **STEP AP242 / AP214** are not built yet in this version: they need an exact kernel, so they are grayed. Export each part's STEP (exact solid) from the part instead.
 - **STL**: one mesh of all the parts. **3MF**: each part once, placed once per copy.
+- To print the parts, each lying flat on the bed, use {{ui:Export}} › {{ui:Parts for printing (assembly on the bed)…}}: see [Print the parts of an assembly](topic:print-assembly-parts).
 - **Bill of materials (CSV)**.
 - **Robot description (URDF, MJCF, SDF)**: see [Export an assembly as a robot description](topic:export-robot).
 

@@ -2,7 +2,7 @@
 title: Jikeleza, gobisa nokwenza kube yisikhwama nge-Fillet, Chamfer ne-Shell
 summary: Khetha imiphetho bese wengeza ama-fillet anobubanzi obuhlala njalo noma obuguquguqukayo namachamfer alinganayo, amabanga amabili noma ibanga nengonyama; yenza ingxenye ibe yisikhwama nge-Shell ngokukhetha izinhlangothi ozovula, shintsha imiphetho noma izinhlangothi isici esizisebenzisayo, bese ulungisa izinkinga ezivamile.
 keywords: fillet, jikeleza, hlanganisa, chamfer, gobisa, shell, isikhwama, ubukhulu bodonga, imiphetho, izinhlangothi, khetha imiphetho, shift click, vula ubuso, i-kernel eqondile, i-mesh kernel, akukakhiwa
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

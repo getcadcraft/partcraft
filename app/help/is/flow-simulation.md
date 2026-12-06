@@ -2,7 +2,7 @@
 title: Hermun vökvaflæðis (Flæðigreining)
 summary: Flæði um rásir inni í hlut eða utan um hann í kassa: inntök, úttök, loft, vatn eða þinn eigin vökvi, síðan hraði og þrýstingur á hreyfanlegu skurðarsniði, straumlínur, yfirborðsþrýstingur, þrýstingsfall, massajafnvægi, viðnám og lyftikraftur, ásamt því hvað lagskipta aðferðin getur og getur ekki sagt til um.
 keywords: flæði, CFD, vökvi, reiknifræði vökvaflæðis, flæðihermun, loft, vatn, seigja, eðlismassi, Reynolds-tala, lagskipt, ókyrrt, þrýstingsfall, höfuðtap, inntak, úttak, lok, hetta, hraði, rúmmálsflæði, lítrar á mínútu, stöðuþrýstingur, straumlínur, skurðarsnið, sniðplan, viðnám, lyfting, viðnámsstuðull, lyftistuðull, framflatarmál, ytra flæði, innra flæði, pípa, rás, safnrör, stútur, lattice Boltzmann, leifar, samleitni
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Flæði**-greining reiknar út hvernig vökvi fer um rásirnar inni í hlutnum þínum (**innra**) eða utan um hann (**ytra**). Sjálfgefið er það **lagskipt, þjappalaust, jafnhitað og Newton-vökvi**: slétt flæði vökva þar sem eðlismassi og seigja haldast föst, án hita, ókyrrðar og þyngdarafls. Einnig er til **tilraunalegt** ókyrrt líkan, eingöngu til eigindlegra mynstra (sjá hér neðar). Það vinnur á nafngreindum flötum sem möskvakjarninn gefur hlutnum (sjá [Möskvakjarninn](topic:solid-kernels)).

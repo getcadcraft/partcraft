@@ -2,7 +2,7 @@
 title: Jalur zebra dan kelengkungan
 summary: Semak sejauh mana muka mana-mana bahagian bercantum dengan licin, dengan jalur zebra yang mengikut pandangan atau peta warna kelengkungan purata, dari menu Pandangan.
 keywords: zebra, jalur zebra, garis pantulan, kelengkungan, peta kelengkungan, kelengkungan purata, kualiti permukaan, kesinambungan, tangen, g1, g2, licin, lekuk tajam, garis sorotan
-from: 78fed4c3
+from: d1992f60
 ---
 
 Dua pandangan pantas tentang betapa licinnya muka sesuatu bahagian, pada mana-mana bahagian dalam ruang kerja Design (ruang kerja Form ada alatnya sendiri untuk bentuk yang sedang anda sunting: lihat [Bentuk bebas dengan Form](topic:form-surfaces)).

@@ -2,7 +2,7 @@
 title: Fișierul 3D interactiv
 summary: Exportați manualul ca un singur fișier HTML care se deschide offline în orice browser, fără instalare, cont sau urmărire: modelul, vizualizările, lista de piese (legată în ambele sensuri), animația și lupa.
 keywords: ilustrare, interactiv, fișier 3d, html, offline, vizualizator, partajare, client, atelier
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Export}}, apoi {{ui:Ca}} {{ui:Fișier 3D interactiv (HTML, se deschide offline)}}, salvează un singur fișier `.html`. Trimiteți-l prin e-mail, puneți-l pe un stick USB sau într-un dosar partajat: se deschide în orice browser cu WebGL 2, pe calculator, tabletă sau telefon.

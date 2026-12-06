@@ -11,7 +11,7 @@
  */
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
-import { newSimStudy, readSimStudy, simJob, MATERIALS, materialOf, autoSize, AUTO_ELEMENTS, LIMITS, mesherOf, tetAutoSize } from './sim.js';
+import { newSimStudy, readSimStudy, simJob, MATERIALS, materialOf, autoSize, AUTO_ELEMENTS, LIMITS, mesherOf, tetAutoSize, hexAutoSize } from './sim.js';
 import { readEnv, newEnv, PRESETS, PRESET_IDS } from './env/env.js';
 import { estimate } from './voxel.js';
 import { threadWords } from './pool.js';
@@ -71,7 +71,7 @@ function dzSolver(host, st) {
   };
 }
 
-const opOf = (st) => NU.op(st) || (mesherOf(st) === 'tet' && TH.opFor(st) !== 'thermoHistorySolve' ? 'tetSolve' : TH.opFor(st));
+const opOf = (st) => NU.op(st) || (mesherOf(st) === 'hex' ? 'hexSolve' : mesherOf(st) === 'tet' && TH.opFor(st) !== 'thermoHistorySolve' ? 'tetSolve' : TH.opFor(st));
 
 // ---------------------------------------------------------------- live analysis (EG.29)
 // While the Live switch is on, a change to the part or the study starts a coarse solve (elements LIVE_COARSE × the study's size) at once and
@@ -90,8 +90,8 @@ function liveWorker(host, quality) {
 }
 /** The element size a level uses: the study's own (or the automatic one), times the level's factor. Adaptive refinement is for the refined level only. */
 export function liveStudy(st, regen, factor) {
-  const tet = mesherOf(st) === 'tet', vol = regen.stats.volume;
-  const base = st.h || (tet ? tetAutoSize(vol) : autoSize(vol, AUTO_ELEMENTS.simulation));
+  const tet = mesherOf(st) === 'tet', hexm = mesherOf(st) === 'hex', vol = regen.stats.volume;
+  const base = st.h || (tet ? tetAutoSize(vol) : hexm ? hexAutoSize(vol) : autoSize(vol, AUTO_ELEMENTS.simulation));
   return { ...st, h: base * factor, ...(factor > 1 ? { adaptive: null } : {}) };
 }
 function liveController(host) {
@@ -305,9 +305,9 @@ function renderPanel(host, box) {
   TH.studyFields(host, K, st, set, g);
   NU.studyFields(host, K, st, set, g);
   if (st.kind === 'modal' || st.kind === 'buckling') g.append(...K.field(st.kind === 'buckling' ? t('study.ws.load_factors') : t('study.ws.modes'), K.num(st.modes, (v) => { if (!Number.isInteger(v)) { host.status(t('study.ws.whole_modes')); return; } set(t('study.ws.modes'), (s) => { s.modes = v; }); }, { min: 1, max: 10 })));
-  const tet = mesherOf(st) === 'tet';
-  if (st.kind !== 'flow') g.append(...K.field(t('study.ws.mesh'), K.sel([['tet', t('study.ws.mesher_tet')], ['voxel', t('study.ws.mesher_voxel')]], tet ? 'tet' : 'voxel', (v) => set(t('study.ws.mesh_type'), (s) => { s.mesher = v; }), { simMesher: '1' })));
-  const autoH = rg && rg.stats ? (tet ? tetAutoSize(rg.stats.volume) : autoSize(rg.stats.volume, AUTO_ELEMENTS.simulation)) : null;
+  const tet = mesherOf(st) === 'tet', hexm = mesherOf(st) === 'hex';
+  if (st.kind !== 'flow') g.append(...K.field(t('study.ws.mesh'), K.sel([['tet', t('study.ws.mesher_tet')], ...(st.kind === 'static' ? [['hex', t('study.ws.mesher_hex')]] : []), ['voxel', t('study.ws.mesher_voxel')]], tet ? 'tet' : hexm ? 'hex' : 'voxel', (v) => set(t('study.ws.mesh_type'), (s) => { s.mesher = v; }), { simMesher: '1' })));
+  const autoH = rg && rg.stats ? (tet ? tetAutoSize(rg.stats.volume) : hexm ? hexAutoSize(rg.stats.volume) : autoSize(rg.stats.volume, AUTO_ELEMENTS.simulation)) : null;
   g.append(...K.field(t('study.ws.element_size_mm'), K.num(st.h, (v) => set(t('study.ws.element_size'), (s) => { s.h = v; }), { min: 0.01, max: 1000, nullable: true, data: { simSize: '1' } })));
   const h = st.h || autoH;
   if (tet && rg && rg.stats && h) {
@@ -316,12 +316,17 @@ function renderPanel(host, box) {
     g.append(K.check(t('study.ws.refine_curved'), st.refineCurved !== false, (v) => set(t('study.ws.refine_curved_undo'), (s) => { s.refineCurved = v; }), { dataset: { simRefineCurved: '1' } }));
     AU.fields(host, K, st, set, g);
   }
-  if (!tet && rg && rg.stats && h) {
+  if (hexm && rg && rg.stats && h) {
+    const n = Math.round(2 * rg.stats.volume / h ** 3), over = n > LIMITS.hexElements;
+    g.append(el('span', { className: 'k' }, t('study.ws.mesh_size')), el('span', { className: 'v' + (over ? ' is-bad' : ''), dataset: { simEstimate: String(n) } }, meshEst(st.h ? null : h, t('study.ws.est_hex', { n: n.toLocaleString('en-US') }), over ? LIMITS.hexElements : null)));
+  }
+  if (!tet && !hexm && rg && rg.stats && h) {
     const e = estimate(rg.stats.volume, rg.stats.bbox, h);
     const over = e.elements > LIMITS.simElements;
     g.append(el('span', { className: 'k' }, t('study.ws.mesh')), el('span', { className: 'v' + (over ? ' is-bad' : ''), dataset: { simEstimate: String(e.elements) } }, meshEst(st.h ? null : h, t('study.ws.est_voxel', { n: e.elements.toLocaleString('en-US'), mem: U.memText(e.bytes) }), over ? LIMITS.simElements : null)));
   }
-  if (!tet) g.append(...K.field(t('study.ws.element'), K.sel([['h8i', t('study.ws.elem_h8i')], ['h8', t('study.ws.elem_h8')]], st.elem, (v) => set(t('study.ws.element_type'), (s) => { s.elem = v; }))));
+  if (hexm) g.append(el('span', { className: 'k' }, t('study.ws.element')), el('span', { className: 'v' }, t('study.ws.elem_hex20')));
+  else if (!tet) g.append(...K.field(t('study.ws.element'), K.sel([['h8i', t('study.ws.elem_h8i')], ['h8', t('study.ws.elem_h8')]], st.elem, (v) => set(t('study.ws.element_type'), (s) => { s.elem = v; }))));
   else g.append(el('span', { className: 'k' }, t('study.ws.element')), el('span', { className: 'v' }, t('study.ws.elem_tet10')));
   box.append(el('div', { className: 'pc-block' }, g));
   // EG.32: the environment (gravity, ambient pressure, ambient temperature) every solver reads; saved in the part (studies.environment)
@@ -388,7 +393,7 @@ function renderResults(host, box, K) {
   if (r.kind === 'static') {
     add(t('study.ws.row.max_vm'), t('study.ws.row.mpa_at', { v: U.sig(r.maxVm.value), at: xyz(r.maxVm.at) }), { simMaxVm: String(r.maxVm.value) });
     // i18n-ignore: a number and its unit
-    add(s.mesher === 'tet' ? t('study.ws.row.max_elem_tet') : t('study.ws.row.max_elem_voxel'), `${U.sig(r.maxVmElem.value)} MPa`);
+    add(s.mesher === 'tet' || s.mesher === 'hex' ? t('study.ws.row.max_elem_tet') : t('study.ws.row.max_elem_voxel'), `${U.sig(r.maxVmElem.value)} MPa`);
     add(t('study.ws.row.max_disp'), t('study.ws.row.mm_at', { v: U.sig(r.maxDisp.value), at: xyz(r.maxDisp.at) }), { simMaxDisp: String(r.maxDisp.value) });
     add(t('study.ws.row.min_safety'), t('study.ws.row.safety_value', { v: U.sig(r.minSafety), y: r.material.yield }), { simSafety: String(r.minSafety) });
     add(t('study.ws.row.applied'), `${r.loadTotal.map((v) => U.sig(v)).join(', ')} N`);
@@ -398,7 +403,7 @@ function renderResults(host, box, K) {
     TH.staticRows(r, add);
     NU.rows(r, add);
     if (r.vertex.s1) add(t('study.ws.row.principal_range'), t('study.ws.row.mpa_range', { lo: U.sig(r.minS3), hi: U.sig(r.maxS1) }));
-    if (r.errorPct !== undefined) add(t('study.ws.row.error'), t('study.ws.row.error_value', { v: U.sig(r.errorPct) }), { simErrorPct: String(r.errorPct) });
+    if (r.errorPct !== undefined && r.errorPct !== null) add(t('study.ws.row.error'), t('study.ws.row.error_value', { v: U.sig(r.errorPct) }), { simErrorPct: String(r.errorPct) });
     add(t('study.ws.row.solver'), r.threads ? t('study.ws.row.solver_threads', { n: r.iterations, res: r.residual.toExponential(1), s: (r.ms / 1000).toFixed(1), threads: threadWords(r.threads, s.mesher === 'tet' ? t('study.ws.tet_one_thread') : '') }) : t('study.ws.row.solver_value', { n: r.iterations, res: r.residual.toExponential(1), s: (r.ms / 1000).toFixed(1) }), { simThreads: String(r.threads ? r.threads.used : 1) });
   } else {
     // i18n-ignore: a number and its unit
@@ -406,12 +411,13 @@ function renderResults(host, box, K) {
     add(t('study.ws.row.time'), r.threads ? t('study.ws.row.time_threads', { s: (r.ms / 1000).toFixed(1), threads: threadWords(r.threads, s.mesher === 'tet' ? t('study.ws.tet_one_thread') : '') }) : `${(r.ms / 1000).toFixed(1)} s`, { simThreads: String(r.threads ? r.threads.used : 1) });
   }
   add(t('study.ws.mesh'), t('study.ws.row.mesh_value', { mesh: U.meshWords(s), n: s.dofs.toLocaleString('en-US') }));
+  if (s.hexQuality) add(t('study.ws.row.hex_quality'), t('study.ws.row.hex_quality_value', { method: t('study.ws.hex_method_' + s.method), sj: U.fmt(s.hexQuality.minScaledJacobian, 2), mean: U.fmt(s.hexQuality.meanScaledJacobian, 2), lo: U.fmt(s.hexQuality.minAngle, 1), hi: U.fmt(s.hexQuality.maxAngle, 1), aspect: U.fmt(s.hexQuality.maxAspect, 2), dev: U.fmt(s.maxSurfaceDeviation, 3) }), { simHexQuality: String(s.hexQuality.minScaledJacobian), simHexMethod: s.method });
   if (s.quality) add(t('study.ws.row.quality'), t('study.ws.row.quality_value', { lo: U.fmt(s.quality.minDihedral, 1), hi: U.fmt(s.quality.maxDihedral, 1), aspect: U.fmt(s.quality.maxAspect, 2), mean: U.fmt(s.quality.meanAspect, 2) }), { simQuality: String(s.quality.minDihedral) });
   add(t('study.ws.row.volume_mass'), t('study.ws.row.volume_mass_value', { v: U.sig(s.volume), g: U.sig(s.mass * 1000), exact: U.sig(host.regen.stats.volume) }));
   AU.exactRow(s, add);
   b.append(dl);
   AU.results(host, b, r);
-  if (r.kind === 'static') b.append(el('p', { className: 'pc-note' }, s.mesher === 'tet' ? t('study.ws.note_static_tet') : t('study.ws.note_static_voxel')));
+  if (r.kind === 'static') b.append(el('p', { className: 'pc-note' }, s.mesher === 'tet' ? t('study.ws.note_static_tet') : s.mesher === 'hex' ? t('study.ws.note_static_hex') : t('study.ws.note_static_voxel')));
   else b.append(el('p', { className: 'pc-note' }, (s.mesher === 'tet' ? t('study.ws.note_modal_tet') : t('study.ws.note_modal_voxel')) + ' ' + t('study.ws.note_modal_shapes')));
   box.append(b);
 }

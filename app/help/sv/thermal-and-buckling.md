@@ -2,7 +2,7 @@
 title: Värme, termisk spänning och knäckning
 summary: Ta reda på temperaturerna i en del från fasta temperaturer, värmeflöde, värmeeffekt, konvektion och strålning (stationärt eller över tid), belasta en spänningsstudie med en temperaturökning, och ta reda på lasten vid vilken en slank del knäcker, med vad varje metod kan och inte kan säga dig.
 keywords: termisk, värmeöverföring, värme, temperatur, ledning, konvektion, värmeövergångstal, strålning, emissivitet, värmeflöde, värmeeffekt, värmealstring, kylfläns, transient, tid, kylning, uppvärmning, Crank-Nicolson, implicit Euler, värmebalans, termisk spänning, termisk spänning över tid, transient termisk spänning, släckning, termisk chock, spänningshistorik, värsta tid, termisk utvidgning, utvidgningskoefficient, knäckning, Eulerknäckning, lastfaktor, kritisk last, pelare, slank, egenvärde
-from: 1a1b7545
+from: 52740004
 ---
 
 Dessa studier finns i simuleringsarbetsytan bredvid statisk spänning och egenfrekvenser (se [Kontrollera spänning och nedböjning](topic:simulation)). Välj dem i panelens ruta **Typ**. De använder samma nät av små kuber och samma materiallista; varje bibliotecksmaterial har en värmeledningsförmåga, en specifik värmekapacitet och en utvidgningskoefficient (typiska handboksvärden, visade under **Egenskaper**).

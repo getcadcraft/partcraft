@@ -2,7 +2,7 @@
 title: Instrukcijų dokumentai
 summary: Paverskite vaizdus žingsnis po žingsnio instrukcijomis: viršelio puslapis, vienas puslapis kiekvienam žingsniui su jo paveikslėliu, rodomomis detalėmis, pastabomis, įspėjimais ir įrankiais, ir detalių sąrašas; įrašoma kaip PDF arba kaip vienas HTML puslapis, kuris gerai spausdinasi. Šablonai yra failai.
 keywords: iliustracija, instrukcijos, surinkimo instrukcijos, techninės priežiūros vadovas, žingsniai, įspėjimas, įrankiai, šablonas, logotipas, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Atidarykite skyrių {{ui:Instrukcijos}} ir spustelėkite {{ui:Pradėti instrukcijas iš vaizdų}}: kiekvienas vaizdas tampa žingsniu, vaizdų tvarka išlieka.

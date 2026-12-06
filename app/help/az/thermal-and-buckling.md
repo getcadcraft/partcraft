@@ -2,7 +2,7 @@
 title: İsitmə, istilik gərginliyi və burkulma
 summary: Sabit temperaturlardan, istilik axınından, istilik gücündən, konveksiyadan və radiasiyadan (sabit və ya zamanla) detaldakı temperaturları tapın, temperatur artımı ilə gərginlik analizini yükləyin və nazik detalın hansı yükdə burkulduğunu tapın, hər üsulun nəyi göstərib-göstərməyəcəyi ilə birlikdə.
 keywords: istilik, istilik ötürməsi, temperatur, keçiricilik, konveksiya, film əmsalı, radiasiya, emissivlik, istilik axını, istilik gücü, istilik generasiyası, istilik həzmi, keçici, zaman, soyutma, qızdırma, Crank-Nicolson, implisit Eyler, istilik balansı, istilik gərginliyi, zamanla istilik gərginliyi, keçici istilik gərginliyi, sönmə, istilik şoku, gərginlik tarixçəsi, ən pis zaman, istilik genişlənməsi, genişlənmə əmsalı, burkulma, Eyler burkulması, yük əmsalı, kritik yük, sütun, nazik, məxsusi qiymət
-from: 1a1b7545
+from: 52740004
 ---
 
 Bu tədqiqatlar statik gərginlik və məxsusi tezliklərin yanında Simulyasiya iş sahəsində yerləşir (bax [Gərginlik və əyilməni yoxlayın](topic:simulation)). Onları panelin **Növ** qutusundan seçin. Hamısı eyni kiçik kublardan ibarət şəbəkədən və eyni material siyahısından istifadə edir; hər kitabxana materialının istilik keçiriciliyi, xüsusi istilik tutumu və genişlənmə əmsalı var (defolt dəyərlər **Xüsusiyyətlər** altında göstərilir).

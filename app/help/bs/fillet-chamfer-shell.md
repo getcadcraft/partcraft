@@ -2,7 +2,7 @@
 title: Zaobljenje, Skošenje i Ljuska: zaobli, skosi i izdubi
 summary: Odaberi ivice i dodaj zaobljenja konstantnog ili promjenjivog poluprečnika i jednaka, dvostruka ili ugaona skošenja, izdubi dio s Ljuskom odabirom površina koje treba otvoriti, promijeni koje ivice ili površine element koristi i popravi uobičajene greške.
 keywords: zaobljenje, zaokruživanje, stapanje, skošenje, ljuska, izdubljivanje, debljina zida, ivice, površine, odaberi ivice, shift klik, otvorena površina, tačan kernel, mrežni kernel, nije izrađeno
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: 3D-Schlichten: Parallel und Scallop
 summary: Schlichten Sie die gekrümmte Oberfläche des ganzen Modells mit einem Kugelfräser, Eckradiusfräser oder Schaftfräser, in parallelen Linien in jedem Winkel oder in Bahnen mit festem Abstand, sodass die Restkämme dazwischen die verlangte Höhe behalten. Was die Bahnen garantieren und was nicht.
 keywords: 3D-Schlichten, Schlichten, Parallel, Raster, Scallop, konstanter Scallop, Restkamm, Kugelfräser, Eckradiusfräser, Fläche, Toleranz, Seitenzustellung, Neigung, Aufmaß, Drop-Cutter, Gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Zwei Operationen in Fertigung fräsen die **gesamte Modelloberfläche** mit senkrecht gehaltenem Werkzeug (drei Achsen). Sie brauchen keine Auswahl: Sie arbeiten an allem Modell, das von oben sichtbar ist. Schruppen Sie das Bauteil zuerst (Adaptiv oder Tasche); ein Schlichtgang über unbearbeitetes Rohteil warnt, dass er zu tief schneiden würde.

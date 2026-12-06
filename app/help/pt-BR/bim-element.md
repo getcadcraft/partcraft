@@ -2,7 +2,7 @@
 title: Projetar um elemento do BimCraft e salvá-lo de volta
 summary: Uma peça enviada do BimCraft abre com o edifício ao redor, em cinza e somente leitura. Altere-a e depois salve-a de volta para que o BimCraft possa aceitar a nova forma.
 keywords: bimcraft, sólido, extrusão, csg, bim, elemento, enviar, salvar de volta, link, edifício, contexto, vizinhos, apoio, suporte, cantoneira, ifc, aceitar
-from: b4c6904f
+from: 9f6aae6a
 ---
 
 ## O que você vai fazer

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Συντελεστής ποιότητας",
   "physics.mems.a.um": "Διάκενο (µm)",
   "physics.mems.a.q": "Συντελεστής ποιότητας",
-  "physics.stray.p.layout": "Τομή της σκηνής: πηγή με μπλε, ανιχνευτής με κόκκινο"
+  "physics.stray.p.layout": "Τομή της σκηνής: πηγή με μπλε, ανιχνευτής με κόκκινο",
+  "physics.error.notpd": "δεν είναι θετικά ορισμένο",
+  "physics.error.forward": "semi2d: η ορθή πόλωση δεν μοντελοποιείται",
+  "physics.drive.u.pole_pairs": "ζεύγη πόλων",
+  "physics.drive.u.pct_first": "% του πρώτου",
+  "physics.stray.u.source_port": "° θύρα πηγής",
+  "physics.stray.u.detector_port": "° θύρα ανιχνευτή"
 }

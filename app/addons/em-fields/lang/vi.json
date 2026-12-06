@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Thời gian đầu sóng",
-  "fields.surge.r.half": "Thời gian đến nửa giá trị"
+  "fields.surge.r.half": "Thời gian đến nửa giá trị",
+  "fields.error.singular": "ma trận suy biến",
+  "fields.error.unconnected": "một nút không được nối với nhiệt độ đã biết nào"
 }

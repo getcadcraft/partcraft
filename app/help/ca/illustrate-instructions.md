@@ -2,7 +2,7 @@
 title: Documents d'instruccions
 summary: Converteix les vistes en instruccions pas a pas: una portada, una pàgina per pas amb la seva imatge, les peces que mostra, notes, avisos i eines, i una llista de peces; es desen com a PDF o com una sola pàgina HTML que s'imprimeix bé. Les plantilles són fitxers.
 keywords: il·lustra, instruccions, instruccions de muntatge, manual de servei, passos, avís, eines, plantilla, logotip, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Obriu la secció {{ui:Instruccions}} i feu clic a {{ui:Comença les instruccions a partir de les vistes}}: cada vista es converteix en un pas, en l'ordre de les vistes.

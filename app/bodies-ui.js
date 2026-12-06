@@ -16,11 +16,11 @@ import * as V from './vec.js';
 import { edgeRef, faceRef, refForName } from './brep.js';
 import { BODY_LABELS, bodyLabel, autoBodyLabel, cleanBodyName, setBodyName, setBodiesHidden, isBodyHidden, BODY_NAME_MAX } from './bodies.js';
 import { t } from './i18n.js';
-import { exactWhy } from './exact-client.js';
+import { exactWhy as ocWhy } from './exact-client.js';
 
 export const BODY_TYPES = new Set(Object.keys(BODY_LABELS));
-export const BODY_ICONS = { combine: 'union', movebody: 'arrows-move', scalebody: 'aspect-ratio', pathpattern: 'bezier' };
-export const BODY_MENU = ['combine', 'movebody', 'scalebody', 'pathpattern'];
+export const BODY_ICONS = { combine: 'union', movebody: 'arrows-move', scalebody: 'aspect-ratio', pathpattern: 'bezier', split: 'layout-split', removebody: 'eraser', envelope: 'bounding-box', cells: 'grid-1x2', web: 'diagram-2' };
+export const BODY_MENU = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web'];
 const SOLID = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'import', 'sweep', 'loft', 'member', 'generated', 'addonfeature']);
 const combineOptions = () => [['join', t('ui.bodies.combine.join')], ['cut', t('ui.bodies.combine.cut')], ['intersect', t('ui.bodies.combine.intersect')]];
 const moveOptions = () => [['translate', t('ui.bodies.move.translate')], ['points', t('ui.bodies.move.points')], ['rotate', t('ui.bodies.move.rotate')], ['align', t('ui.bodies.move.align')]];
@@ -29,6 +29,8 @@ const SLOT_PROMPTS = { body: 'ui.bodies.arm.body', point: 'ui.bodies.arm.point',
 
 export function installBodiesUI(host) {
   const { el } = host;
+  /** The words when bodies cannot be built now: "not built yet" in a build with no exact kernel and no add-on, else the Exact Solids line. */
+  const exactWhy = (what, otherwise) => (host.exactSolidsListed ? otherwise : ocWhy(what, otherwise));
   let slot = null;   // { id, key, kind }
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
   const nameOf = (id) => P.featureById(host.part, id)?.name || t('ui.bodies.deleted_feature');
@@ -46,7 +48,7 @@ export function installBodiesUI(host) {
   const isSlot = (f, key) => slot && slot.id === f.id && slot.key === key;
   function arm(f, key, kind) {
     if (isSlot(f, key)) { slot = null; host.status(''); host.renderProps(); return; }
-    if (!host.useExact) { host.status(exactWhy(t('kernel.what.pick'), t('ui.bodies.pick_needs_exact'))); return; }
+    if (!host.bodiesOk) { host.status(exactWhy(t('kernel.what.pick'), t('ui.bodies.pick_needs_exact'))); return; }
     slot = { id: f.id, key, kind };
     host.status(t(SLOT_PROMPTS[kind], { name: f.name }), true);
     host.renderProps();
@@ -103,8 +105,8 @@ export function installBodiesUI(host) {
     const f = P.featureById(host.part, slot.id);
     if (!f) { slot = null; return false; }
     const regen = host.regen;
-    const face = h && h.kind === 'face' && regen?.exact && h.face !== undefined ? regen.faces[h.face] : null;
-    const edge = h && h.kind === 'edge' && regen?.exact && h.edge !== undefined ? regen.edges[h.edge] : null;
+    const face = h && h.kind === 'face' && (regen?.exact || regen?.named) && h.face !== undefined ? regen.faces[h.face] : null;
+    const edge = h && h.kind === 'edge' && (regen?.exact || regen?.named) && h.edge !== undefined ? regen.edges[h.edge] : null;
     const refHit = h && h.kind === 'ref' ? P.featureById(host.part, h.id) : null;
     const nope = (m) => { host.status(t('ui.bodies.nope', { msg: m }), true); return true; };
     const done = (label, fn, keep = false) => { const k = slot; if (!keep) slot = null; set(f, label, fn); host.status(t('ui.bodies.slot_set', { name: f.name, what: label.toLowerCase() })); if (keep) { slot = k; host.renderProps(); } return true; };
@@ -114,6 +116,7 @@ export function installBodiesUI(host) {
         const id = face ? regen.faceBody?.[h.face] : null;
         if (!id) return nope(t('ui.bodies.nope.face'));
         if (!bodiesBefore(f).includes(id)) return nope(t('ui.bodies.nope.later', { body: word(id), name: f.name }));
+        if (key === 'splitBody' || key === 'cellBody') return done(t('ui.bodies.split.body'), (g) => { g.body = id; });   // 0.13 MW.16
         if (key === 'target') return done(t('ui.bodies.target'), (g) => { g.target = id; g.tools = (g.tools || []).filter((x) => x !== id); });
         // lists: a click adds or drops the body; the slot stays armed for more
         const k2 = slot, had = (f[key] || []).includes(id);
@@ -136,6 +139,20 @@ export function installBodiesUI(host) {
         return nope(t('ui.bodies.nope.axis'));
       }
       case 'plane': {
+        if (key === 'cellPlane') {   // 0.13 ORS4.28: one more plane of Cells (the slot stays armed)
+          const add = (r) => done(t('ui.bodies.cells.add'), (g) => { g.planes = [...g.planes, r]; }, true);
+          if (h && h.kind === 'plane') return add({ kind: 'base', name: h.name });
+          if (refHit && refHit.type === 'plane') return add({ kind: 'ref', feature: refHit.id });
+          if (face && face.type === 'plane') return face.name ? add(refForName(face.name)) : nope(t('ui.bodies.nope.unnamed_face'));
+          return nope(t('ui.bodies.nope.plane'));
+        }
+        if (key === 'splitTool') {   // 0.13 MW.16: the cutting plane of a Split
+          const putTool = (r) => done(t('ui.bodies.split.tool'), (g) => { g.tool = r; });
+          if (h && h.kind === 'plane') return putTool({ kind: 'base', name: h.name });
+          if (refHit && refHit.type === 'plane') return putTool({ kind: 'ref', feature: refHit.id });
+          if (face && face.type === 'plane') return face.name ? putTool(refForName(face.name)) : nope(t('ui.bodies.nope.unnamed_face'));
+          return nope(t('ui.bodies.nope.plane'));
+        }
         const idx = key === 'alignTo' ? 1 : 0;
         const put = (r) => done(idx ? t('ui.bodies.undo.align_to') : t('ui.bodies.undo.align_from'), (g) => { const l = [...(g.planes || [])]; l[idx] = r; if (idx && !l[0]) l[0] = r; g.planes = l; });
         if (h && h.kind === 'plane') return put({ kind: 'base', name: h.name });
@@ -153,7 +170,7 @@ export function installBodiesUI(host) {
 
   // ---------------------------------------------------------------- new features
   function create(type) {
-    if (!host.useExact) { host.status(exactWhy(BODY_LABELS[type], t('ui.bodies.needs_exact', { label: BODY_LABELS[type] }))); return null; }
+    if (!host.bodiesOk) { host.status(exactWhy(BODY_LABELS[type], type === 'split' ? t('ui.bodies.split.needs_exact') : t('ui.bodies.needs_exact', { label: BODY_LABELS[type] }))); return null; }
     const regen = host.regen;
     const picked = [...host.multi, ...(host.pick && !host.multi.length ? [host.pick] : [])].filter((m) => m.kind === 'face' && m.face !== undefined);
     const ids = [...new Set(picked.map((m) => regen?.faceBody?.[m.face]).filter(Boolean))];
@@ -165,7 +182,29 @@ export function installBodiesUI(host) {
       const tools = ids.length > 1 ? ids.slice(1) : all.filter((x) => x !== target).slice(0, 1);
       return { op: 'join', target, tools };
     }
+    if (type === 'split') {   // 0.13 MW.16: a body from a clicked face, and a flat named face (or the last reference plane) as the cutting plane
+      const flat = picked.map((m) => regen?.faces?.[m.face]).filter((fc) => fc && fc.type === 'plane' && fc.name);
+      const lastPlane = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => g.type === 'plane' && regen?.results.get(g.id)?.status === 'ok').at(-1);
+      const tool = flat.length > 1 ? refForName(flat[flat.length - 1].name) : lastPlane ? { kind: 'ref', feature: lastPlane.id } : { kind: 'base', name: 'front' };
+      return { body: ids.length && all.length > 1 ? ids[0] : null, tool, keep: 'both' };
+    }
     if (type === 'movebody' || type === 'scalebody') return { bodies: ids.length ? ids : [all[all.length - 1]] };
+    if (type === 'web') {   // 0.13 ORS4.28: the selected sketch, else the newest sketch no feature uses that holds lines or arcs
+      const open = (g) => g.type === 'sketch' && g.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc') && !e.construction);
+      const sel = host.sel?.kind === 'feature' ? P.featureById(host.part, host.sel.id) : null;
+      if (sel && open(sel)) return { sketch: sel.id };
+      const used = new Set(host.part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));
+      const c = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => open(g) && !used.has(g.id));
+      if (!c.length) { host.status(t('ui.bodies.web.no_sketch')); return null; }
+      return { sketch: c[c.length - 1].id };
+    }
+    if (type === 'cells') {   // 0.13 ORS4.28: the planes are the last two reference planes, else two base planes through the origin
+      const built = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => g.type === 'plane' && regen?.results.get(g.id)?.status === 'ok');
+      const planes = built.length >= 2 ? built.slice(-2).map((g) => ({ kind: 'ref', feature: g.id })) : [{ kind: 'base', name: 'right' }, { kind: 'base', name: 'top' }];
+      return { body: ids.length && all.length > 1 ? ids[0] : null, planes };
+    }
+    if (type === 'envelope') return { bodies: ids };   // 0.13 ORS4.28: none picked = the whole part
+    if (type === 'removebody') return { bodies: ids.length ? ids : [all[all.length - 1]] };   // 0.13 ORS4.28
     if (type === 'pathpattern') {
       const sks = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => e.type !== 'point' && !e.construction));
       const used = new Set(host.part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));
@@ -191,6 +230,69 @@ export function installBodiesUI(host) {
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       out.push(bodyChecks(f, 'tools', { except: f.target, label: t('ui.bodies.combine.tools') }));
       out.push(el('p', { className: 'pc-note' }, t('ui.bodies.combine.note')));
+      return true;
+    }
+    if (f.type === 'split') {   // 0.13 MW.16
+      const ids = bodiesBefore(f);
+      const bopts = [['', t('ui.bodies.split.all')], ...ids.map((id) => [id, word(id)]), ...(f.body && !ids.includes(f.body) ? [[f.body, t('ui.bodies.gone', { name: word(f.body) })]] : [])];
+      const bsel = host.selectInput(bopts, f.body || '', (v) => set(f, t('ui.bodies.split.body'), (g) => { g.body = v || null; }));
+      bsel.dataset.splitBody = '1';
+      grid.push(el('label', { htmlFor: bsel.id }, t('ui.bodies.split.body')), el('span', { className: 'pc-slot' }, bsel, pickBtn(f, 'splitBody', 'body')));
+      const i = P.indexOf(host.part, f.id);
+      const topts = [['base:front', V.PLANE_NAMES.front], ['base:top', V.PLANE_NAMES.top], ['base:right', V.PLANE_NAMES.right],
+        ...host.part.features.slice(0, i).filter((g) => g.type === 'plane').map((g) => ['ref:' + g.id, g.name]),
+        ...host.part.features.slice(0, i).filter((g) => g.type === 'sketch').map((g) => ['sketch:' + g.id, g.name])];   // a sketch cuts too: its curves carried through the part
+      const tk = f.tool?.kind === 'base' ? 'base:' + f.tool.name : f.tool?.kind === 'ref' ? 'ref:' + f.tool.feature : f.tool?.kind === 'sketch' ? 'sketch:' + f.tool.sketch : 'pick';
+      if (tk === 'pick') topts.push(['pick', planeWords(f.tool)]);
+      else if ((tk.startsWith('ref:') || tk.startsWith('sketch:')) && !topts.some((o) => o[0] === tk)) topts.push([tk, t('ui.bodies.gone', { name: nameOf(f.tool.feature || f.tool.sketch) })]);
+      const tsel = host.selectInput(topts, tk, (v) => { if (v === 'pick') return; const [k, a] = v.split(':'); set(f, t('ui.bodies.split.tool'), (g) => { g.tool = k === 'base' ? { kind: 'base', name: a } : k === 'sketch' ? { kind: 'sketch', sketch: a } : { kind: 'ref', feature: a }; }); });
+      tsel.dataset.splitTool = '1';
+      grid.push(el('label', { htmlFor: tsel.id }, t('ui.bodies.split.tool')), el('span', { className: 'pc-slot' }, tsel, pickBtn(f, 'splitTool', 'plane')));
+      grid.push(...host.field(t('ui.bodies.split.keep'), host.selectInput([['both', t('ui.bodies.split.keep_both')], ['positive', t('ui.bodies.split.keep_positive')], ['negative', t('ui.bodies.split.keep_negative')]], f.keep, (v) => set(f, t('ui.bodies.split.keep'), (g) => { g.keep = v; }))));
+      out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      out.push(el('p', { className: 'pc-note' }, t('ui.bodies.split.note')));
+      return true;
+    }
+    if (f.type === 'web') {   // 0.13 ORS4.28: thin walls from the open curves of a sketch
+      const i = P.indexOf(host.part, f.id), sks = host.part.features.slice(0, i).filter((g) => g.type === 'sketch');
+      const ssel = host.selectInput([...(f.sketch && !sks.some((g) => g.id === f.sketch) ? [[f.sketch, t('ui.bodies.gone', { name: nameOf(f.sketch) })]] : []), ...sks.map((g) => [g.id, g.name])], f.sketch || '', (v) => set(f, t('ui.bodies.web.sketch'), (g) => { g.sketch = v; }));
+      grid.push(...host.field(t('ui.bodies.web.sketch'), ssel));
+      grid.push(...host.field(t('ui.bodies.web.t'), host.numInput(f.t, (v) => set(f, t('ui.bodies.web.t'), (g) => { g.t = Math.max(0.0001, v); }), { key: f.id + '.t', min: 0.0001 })));
+      grid.push(...host.field(t('ui.bodies.web.side'), host.selectInput([['mid', t('ui.bodies.web.mid')], ['left', t('ui.bodies.web.left')], ['right', t('ui.bodies.web.right')], ['both', t('ui.bodies.web.both')]], f.side, (v) => set(f, t('ui.bodies.web.side'), (g) => { g.side = v; }))));
+      grid.push(host.check(t('ui.bodies.web.join'), f.join, (v) => set(f, t('ui.bodies.web.join'), (g) => { g.join = v; })));
+      out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      out.push(el('p', { className: 'pc-note' }, t('ui.bodies.web.note')));
+      return true;
+    }
+    if (f.type === 'cells') {   // 0.13 ORS4.28: every cell the planes cut becomes a body
+      const ids = bodiesBefore(f);
+      const bopts = [['', t('ui.bodies.split.all')], ...ids.map((id) => [id, word(id)]), ...(f.body && !ids.includes(f.body) ? [[f.body, t('ui.bodies.gone', { name: word(f.body) })]] : [])];
+      const bsel = host.selectInput(bopts, f.body || '', (v) => set(f, t('ui.bodies.split.body'), (g) => { g.body = v || null; }));
+      grid.push(el('label', { htmlFor: bsel.id }, t('ui.bodies.split.body')), el('span', { className: 'pc-slot' }, bsel, pickBtn(f, 'cellBody', 'body')));
+      out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      const i = P.indexOf(host.part, f.id);
+      const rows = f.planes.map((r, k) => el('li', {}, el('span', { className: 'grow' }, t('ui.bodies.cells.plane_n', { k: k + 1, plane: planeWords(r) })), host.btn(t('ui.bodies.remove'), () => set(f, t('ui.bodies.cells.remove'), (g) => { g.planes = g.planes.filter((_, q) => q !== k); }), 'pc-btn pc-btn-sm')));
+      const opts = [['', t('ui.bodies.cells.add_plane')], ['base:front', V.PLANE_NAMES.front], ['base:top', V.PLANE_NAMES.top], ['base:right', V.PLANE_NAMES.right], ...host.part.features.slice(0, i).filter((g) => g.type === 'plane').map((g) => ['ref:' + g.id, g.name])];
+      const asel = host.selectInput(opts, '', (v) => { if (!v) return; const [k, a] = v.split(':'); set(f, t('ui.bodies.cells.add'), (g) => { g.planes = [...g.planes, k === 'base' ? { kind: 'base', name: a } : { kind: 'ref', feature: a }]; }); });
+      asel.dataset.cellsAdd = '1';
+      out.push(el('div', { className: 'pc-block' }, sub(t('ui.bodies.cells.planes', { n: f.planes.length })), rows.length ? el('ul', { className: 'pc-list', dataset: { cellPlanes: '1' } }, ...rows) : null, el('div', { className: 'pc-actions' }, asel, pickBtn(f, 'cellPlane', 'plane', t('ui.bodies.cells.pick')))));
+      out.push(el('p', { className: 'pc-note' }, t('ui.bodies.cells.note', { n: Math.max(0, 2 ** f.planes.length) })));
+      return true;
+    }
+    if (f.type === 'envelope') {   // 0.13 ORS4.28: a new body around the chosen bodies (or the whole part)
+      out.push(bodyChecks(f, 'bodies', { label: t('ui.bodies.envelope.bodies') }));
+      grid.push(...host.field(t('ui.bodies.envelope.shape'), host.selectInput([['box', t('ui.bodies.envelope.box')], ['cylinder', t('ui.bodies.envelope.cylinder')]], f.shape, (v) => set(f, t('ui.bodies.envelope.shape'), (g) => { g.shape = v; }))));
+      if (f.shape === 'cylinder') grid.push(...host.field(t('ui.bodies.envelope.axis'), host.selectInput([['x', 'X'], ['y', 'Y'], ['z', 'Z']], f.axis, (v) => set(f, t('ui.bodies.envelope.axis'), (g) => { g.axis = v; }))));
+      grid.push(...host.field(t('ui.bodies.envelope.margin'), host.numInput(f.margin, (v) => set(f, t('ui.bodies.envelope.margin'), (g) => { g.margin = Math.max(0, v); }), { key: f.id + '.margin', min: 0 })));
+      grid.push(host.check(t('ui.bodies.envelope.each_side'), !!f.sides, (v) => set(f, t('ui.bodies.envelope.each_side'), (g) => { g.sides = v ? [g.margin, g.margin, g.margin, g.margin, g.margin, g.margin] : null; })));
+      if (f.sides) ['-X', '+X', '-Y', '+Y', '-Z', '+Z'].forEach((nm, k) => grid.push(...host.field(t('ui.bodies.envelope.side', { side: nm }), host.numInput(f.sides[k], (v) => set(f, t('ui.bodies.envelope.each_side'), (g) => { g.sides[k] = Math.max(0, v); }), { min: 0 }))));
+      out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      out.push(el('p', { className: 'pc-note' }, t('ui.bodies.envelope.note')));
+      return true;
+    }
+    if (f.type === 'removebody') {   // 0.13 ORS4.28: the bodies a step leaves out of everything after it and out of the exports
+      out.push(bodyChecks(f, 'bodies', { label: t('ui.bodies.remove.bodies') }));
+      out.push(el('p', { className: 'pc-note' }, t('ui.bodies.remove.note')));
       return true;
     }
     if (f.type === 'movebody') {
@@ -278,7 +380,7 @@ export function installBodiesUI(host) {
   /** The part panel: every body — its name (type to rename; empty = the name from its feature), volume, Hide / Show. */
   function bodiesBlock() {
     const bs = host.regen?.bodies || [];
-    if (bs.length < 2) return null;
+    if (bs.length < 2 && !bs.some((b) => b.colour || b.name)) return null;   // 0.12: one imported solid with a name or a colour is listed too
     const part = host.part;
     const hidden = bs.filter((b) => isBodyHidden(part, b.id));
     const rows = bs.map((b) => {
@@ -286,13 +388,19 @@ export function installBodiesUI(host) {
       const name = el('input', { type: 'text', className: 'pc-input grow', value: word(b.id), maxLength: BODY_NAME_MAX, placeholder: autoBodyLabel(part, b.id),
         title: t('bodies.name.title'), 'aria-label': t('bodies.name.label', { name: word(b.id) }), dataset: { bodyName: b.id } });
       name.addEventListener('change', () => { if (cleanBodyName(name.value) !== word(b.id)) host.commitView(t('bodies.undo.rename'), () => setBodyName(part, b.id, name.value)); });
-      const eye = host.btn(off ? t('bodies.show') : t('bodies.hide'), () => {
+      const swatch = b.colour ? el('span', { className: 'pc-body-colour', title: b.colour, style: 'display:inline-block;width:1em;height:1em;flex:none;border-radius:3px;border:1px solid var(--ink,#1d232b);background:' + b.colour, dataset: { bodyColour: b.id, colour: b.colour } }) : null;
+      const eye = !host.regen?.faceBody ? null : host.btn(off ? t('bodies.show') : t('bodies.hide'), () => {   // an imported solid cannot be hidden yet (the mesh kernel keeps no face-to-body table)
         host.commitView(t(off ? 'bodies.undo.show' : 'bodies.undo.hide'), () => setBodiesHidden(part, [b.id], !off));
         if (!off) host.status(t('bodies.hidden.status', { name: word(b.id) }));
       }, 'pc-btn pc-btn-sm', { title: t(off ? 'bodies.show.title' : 'bodies.hide.title'), 'aria-pressed': String(off), dataset: { bodyHide: b.id } });
-      return el('li', { className: off ? 'is-hidden' : '' }, name, el('span', { className: 'pc-muted' }, t('bodies.volume', { v: V.fmt(b.volume, 1) })), eye);
+      // 0.13 MW.16: this body alone as STL, 3MF or STEP (hidden or not; the part's own Export still holds every body)
+      const out = !host.exportBody || !host.regen?.faceBody ? null : host.selectInput([['', t('bodies.export.label')], ['stl', 'STL'], ['3mf', '3MF'], ['step', 'STEP']], '', (v) => { if (v) host.exportBody(b.id, v); out.value = ''; });
+      if (out) { out.title = t('bodies.export.title', { name: word(b.id) }); out.setAttribute('aria-label', t('bodies.export.title', { name: word(b.id) })); out.dataset.bodyExport = b.id; }
+      return el('li', { className: off ? 'is-hidden' : '' }, swatch, name, el('span', { className: 'pc-muted' }, t('bodies.volume', { v: V.fmt(b.volume, 1) })), eye, out);
     });
-    return el('div', { className: 'pc-block' }, sub(t('bodies.title', { n: bs.length })), el('ul', { className: 'pc-list', dataset: { bodyList: '1' } }, ...rows),
+    // 0.13 ORS4.45: leave the hidden bodies out of STL, 3MF and STEP (off by default: every body is exported)
+    const leave = bs.length < 2 || !host.regen?.faceBody ? null : el('div', { className: 'pc-actions' }, host.check(t('bodies.export_visible'), part.exportVisibleOnly === true, (v) => host.commitView(t('bodies.undo.export_visible'), () => { if (v) part.exportVisibleOnly = true; else delete part.exportVisibleOnly; })), el('p', { className: 'pc-note' }, t('bodies.export_visible.note')));
+    return el('div', { className: 'pc-block' }, sub(t('bodies.title', { n: bs.length })), el('ul', { className: 'pc-list', dataset: { bodyList: '1' } }, ...rows), leave,
       hidden.length ? el('div', { className: 'pc-actions' }, el('p', { className: 'pc-note' }, t('bodies.hidden.note', { n: hidden.length })),
         host.btn(t('bodies.show_all'), () => host.commitView(t('bodies.undo.show_all'), () => setBodiesHidden(part, hidden.map((b) => b.id), false)), 'pc-btn', { dataset: { bodyShowAll: '1' } })) : null);
   }

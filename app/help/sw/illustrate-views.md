@@ -2,7 +2,7 @@
 title: Miwonekano, muonekano, mikato na kikuzaji
 summary: Mwongozo unahifadhi orodha iliyopangwa ya miwonekano. Kila moja inahifadhi kamera, hali iliyotenganishwa, na kwa kila sehemu kama inaonyeshwa, inafifishwa, uwazi wake na rangi yake, pamoja na mtindo, mkato au kata ya kisanduku na kikuzaji.
 keywords: illustrate, mwonekano, kamera, ficha, fifisha, tenga, uwazi, rangi, mkato, kata ya kisanduku, kikuzaji, x-ray, mtindo wa mistari
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Onyesho na miwonekano yake

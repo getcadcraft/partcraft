@@ -2,7 +2,7 @@
 title: Magnetické polia v 2D (návod)
 summary: Vypočítajte magnetické pole elektromagnetu alebo trvalého magnetu s analytickou knižnicou: spustite príklady, prečítajte hustotu toku, pole v medzere, indukčnosť a prítlak, zmeňte návrh a vytvorte vlastný model cievok, magnetov a železa.
 keywords: magnetický, magnetostatika, magnetické pole, hustota toku, tesla, elektromagnet, solenoid, cievka, ampérzávity, železné jadro, vzduchová medzera, permeabilita, indukčnosť, magnetická sila, reluktancia, magnetický obvod, vektorový potenciál, elektromagnetika, konečné prvky, fem, motor, aktuátor, transformátor, magnetostatic2d, trvalý magnet, neodým, NdFeB, ndfeb, ferit, remanencia, pracovný bod, spätný chod, únik, držiak magnetu
-from: 215f6601
+from: f71cbb28
 ---
 
 Analytická knižnica PartCraft dokáže vypočítať magnetické pole cievok a železa v 2D: prierez niečoho, čo je dlhé a po celej dĺžke rovnaké, napríklad elektromagnetu, jadra transformátora, prúžku zbernice alebo prierezu motora. Tento návod spustí príklad elektromagnetu z knižnice, prečíta, čo hovorí, ho zmení, ukáže, ako modelovať vlastný tvar, a potom pridá trvalý magnet.

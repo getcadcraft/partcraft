@@ -2,7 +2,7 @@
 title: Câmpuri: forme ca distanțe
 summary: Ce este un câmp (o formă stocată ca distanța până la suprafața ei), cum se construiește din primitive, operații booleene, rețele și suprafețe minime într-un script, cum devine un corp și de ce același script dă mereu aceiași octeți.
 keywords: câmp, distanță cu semn, sdf, voxel, giroid, tpms, rețea, booleene, decalare, scobire în coajă, îmbinare, dual contouring, determinist, etanș, varietate, bloc
-from: faab7480
+from: 61d8abb2
 ---
 
 Un **câmp** descrie o formă prin distanța de la orice punct până la suprafața ei: negativă în interior, zero pe suprafață, pozitivă în exterior. O sferă de rază 5 este "distanța până la centru minus 5". Combinarea formelor este aritmetică pe distanțe: reuniunea este cea mai mică dintre două, intersecția cea mai mare, iar scăderea unei forme din alta este cea mai mare dintre prima și minus a doua. Mărirea unei forme cu 1 mm scade 1 din distanță; un perete gol este distanța, răsfrântă.

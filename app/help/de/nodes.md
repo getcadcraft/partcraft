@@ -2,7 +2,7 @@
 title: Knoten: ein Modell durch Verdrahten aufbauen
 summary: Zahlen zu Punkten, Punkte zu Kurven und Kurven zu Flächen verbinden. Ändern Sie eine Zahl, und alles Nachgeordnete wird neu aufgebaut. Jeder Knoten ist auch eine Zeile CraftScript, und der Graph wird in der Datei gespeichert.
 keywords: Knoten, Knoteneditor, visuelle Programmierung, parametrisch, Graph, Verbindungen, Anschlüsse, Freiform, NURBS, Loft, Extrusion, Drehung, Kreis, Kurve, Fläche, Serie, Bereich, Zufall, Liste, Skript, CraftScript, Grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Der Editor **Knoten** baut Geometrie, indem er Kästchen miteinander verdrahtet. Jedes Kästchen (ein Knoten) erledigt eine kleine Aufgabe: eine Zahl erzeugen, einen Punkt, einen Kreis, einen Loft. Sie verbinden das Ergebnis des einen mit dem Eingang des nächsten, und das Modell folgt, wenn Sie eine Zahl am Anfang ändern.

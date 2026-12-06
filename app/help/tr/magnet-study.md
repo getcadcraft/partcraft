@@ -2,7 +2,7 @@
 title: Bir eskizin mıknatıs çalışması
 summary: Eskizlerinizin kapalı profillerini düz bir manyetik modele çevirin (demir, mıknatıslar, bobinler), alanı görün ve bir gövdedeki kuvveti ve torku okuyun.
 keywords: mıknatıs, manyetik, manyetostatik, alan, akı yoğunluğu, kuvvet, tork, bobin, boyunduruk, demir, B-H eğrisi, kalıcı mıknatıs, aktüatör, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Eskizleri olan bir parçada Özellikler araç çubuğunda {{ui:Daha fazla}} › {{ui:Eskizlerin mıknatıs çalışması…}} kullanın. İşaretlediğiniz eskizlerdeki her kapalı şekil düz bir modelin bir bölgesidir; çalışma manyetik alan B'yi, kuvveti ve seçtiğiniz gövdedeki torku hesaplar.

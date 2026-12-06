@@ -14,7 +14,7 @@ All three are in the Features group's {{ui:More}} menu (see [The mesh kernel](to
 
 ## Sweep
 
-A sweep moves a closed profile along a path: pipes, handles, springs of wire, rails.
+A sweep moves a closed profile along a path: pipes, handles, rails. (Springs of wire are a [Coil](topic:helix-and-coil): a sweep cannot follow a helix yet.)
 
 1. Draw the **path** in one sketch: lines and arcs joined end to end (or use model edges, below).
 2. Draw the **profile** in another sketch whose plane passes through one end of the path, for example a circle on the top plane at the start of a path drawn on the front plane.
@@ -28,7 +28,7 @@ In the panel:
 | **Orientation** | Follow the path (default), Frenet, Fixed (sections stay parallel to the profile), Keep a direction, Along a guide curve |
 | **End scale** | The profile grows or shrinks linearly to this size at the end (1 = constant) |
 
-Sharp corners in the path are mitred. A circle of radius 5 swept along a 100 mm line is a cylinder of exactly 2500π mm³; along a quarter arc of radius 50, a quarter torus of 625π² mm³.
+Sharp corners in the path are mitered. A circle of radius 5 swept along a 100 mm line is a cylinder of exactly 2500π mm³; along a quarter arc of radius 50, a quarter torus of 625π² mm³.
 
 ## Loft
 

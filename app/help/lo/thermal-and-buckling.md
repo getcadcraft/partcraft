@@ -2,7 +2,7 @@
 title: ຄວາມຮ້ອນ, ຄວາມກົດດັນຈາກຄວາມຮ້ອນ ແລະ ການໂກ່ງ
 summary: ຊອກອຸນຫະພູມໃນຊິ້ນສ່ວນຈາກອຸນຫະພູມຄົງທີ່, ຟລັກຄວາມຮ້ອນ, ກຳລັງຄວາມຮ້ອນ, ການພາ ແລະ ການແຜ່ລັງສີ (ຄົງທີ່ ຫຼື ຕາມເວລາ), ໂຫຼດການສຶກສາຄວາມກົດດັນດ້ວຍອຸນຫະພູມທີ່ສູງຂຶ້ນ ແລະ ຊອກໂຫຼດທີ່ຊິ້ນສ່ວນບາງຍາວໂກ່ງ, ພ້ອມສິ່ງທີ່ແຕ່ລະວິທີບອກໄດ້ ແລະ ບອກບໍ່ໄດ້.
 keywords: thermal, heat transfer, heat, temperature, conduction, convection, film coefficient, radiation, emissivity, heat flux, heat power, heat generation, heat sink, transient, time, cooling, heating, Crank-Nicolson, implicit Euler, heat balance, thermal stress, thermal stress over time, transient thermal stress, quench, thermal shock, stress history, worst time, thermal expansion, expansion coefficient, buckling, Euler buckling, load factor, critical load, column, slender, eigenvalue, ຄວາມຮ້ອນ, ອຸນຫະພູມ, ການນຳຄວາມຮ້ອນ, ການພາຄວາມຮ້ອນ, ການແຜ່ລັງສີ, ການໂກ່ງ, ຄົງທີ່, ໂຫຼດ
-from: 1a1b7545
+from: 52740004
 ---
 
 ການສຶກສາເຫຼົ່ານີ້ຢູ່ໃນພື້ນທີ່ Simulation ຂ້າງຄວາມກົດດັນຄົງທີ່ ແລະ ຄວາມຖີ່ທຳມະຊາດ (ເບິ່ງ [ກວດຄວາມກົດດັນ ແລະ ການແອ່ນຕົວ](topic:simulation)). ເລືອກພວກມັນໃນກ່ອງ **Type** ຂອງແຜງ. ພວກມັນໃຊ້ mesh ຂອງກ້ອນນ້ອຍ ແລະ ລາຍການວັດສະດຸດຽວກັນ; ທຸກວັດສະດຸໃນຫ້ອງສະໝຸດມີຄ່າການນຳຄວາມຮ້ອນ, ຄວາມຮ້ອນຈຳເພາະ ແລະ ສຳປະສິດການຂະຫຍາຍຕົວ (ຄ່າທົ່ວໄປຈາກຕຳລາ, ສະແດງພາຍໃຕ້ **Properties**).

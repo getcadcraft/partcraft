@@ -2,7 +2,7 @@
 title: Sameina, færa og skala líkama; mynstur á braut
 summary: Búðu til aðskilda líkama, sameinaðu þá, skerðu þá úr eða taktu skurðarmengi eftir á, færðu, snúðu, jafnaðu eða afritaðu þá, skalaðu jafnt eða eftir X, Y og Z, og afritaðu eiginleika eða líkama eftir feril.
 keywords: líkami, líkamar, fjölliði, nýr líkami, sameina, boolean, tengja, skera, skurðarmengi, draga frá, sameining, halda verkfærum, færa líkama, afrita líkama, snúa líkama, jafna, skala, skala ójafnt, teygja, affín, mynstur á braut, mynstur eftir ferli, fylki eftir braut, mynstur drifið af ferli
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

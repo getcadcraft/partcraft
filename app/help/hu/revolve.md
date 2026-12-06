@@ -2,7 +2,7 @@
 title: Esztergált alkatrész forgatása
 summary: Vázoljon egy profil felét egy tengelyvonal mellé, forgassa kerek alkatrésszé, válassza ki a tengelyt és a szöget, és használjon forgatott kivágást horonyhoz.
 keywords: forgatás, forgatott kiemelés, forgatott kivágás, esztergált alkatrész, eszterga, tengely, tengelyvonal, horony, szög, forgatásos kivágás
-from: 593b6929
+from: 059862d3
 ---
 
 A {{ui:Forgatás}} egy profilt forgat egy tengely körül, mint az esztergán készült alkatrészeknél: tengelyek, tárcsák, karimák, gombok. A {{ui:Forgatott kivágás}} (a Jellemzők csoport {{ui:Továbbiak}} menüjében) egy profilt forgat anyag eltávolításához, horonyhoz és mélyedéshez.

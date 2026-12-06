@@ -2,7 +2,7 @@
 title: Roscas em veios e furos, desenhadas ou modeladas
 summary: Aplique uma rosca métrica ISO ou trapezoidal em qualquer face redonda, num veio ou num furo. Mantenha-a cosmética para desenhos, ou modele a rosca helicoidal real para impressão 3D, com uma folga para que as peças impressas encaixem.
 keywords: rosca, roscas, rosca modelada, helicoidal, hélice, parafuso, porca, aperto, veio, furo, rosca externa, rosca interna, rosca cosmética, rosca métrica, trapezoidal, acme, fuso de avanço, Tr16x4, M10, impressão 3D, imprimir, folga, encaixe, rosca à esquerda, roscado
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} põe uma rosca nas faces redondas: o exterior de um veio (uma rosca externa) ou o interior de um furo (uma rosca interna). O PartCraft distingue-as pela face.

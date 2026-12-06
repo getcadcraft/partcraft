@@ -2,7 +2,7 @@
 title: Soustružení na soustruhu
 summary: Čelo, hrubování, dokončení, zapichování, upichnutí, závit a vrtání soustruženého dílu podle obrysu, který díl vytváří při otáčení. Soustružnické nástroje, posuvy na otáčku, soustružnické postprocesory a co nebylo ověřeno.
 keywords: soustružení, soustruh, soustružit, čelní soustružení, hrubování, dokončování, zapichování, drážka, upichnutí, závit, závitování, g32, g33, g96, konstantní řezná rychlost, css, poloměr hrotu, destička, tyč, sklíčidlo, průměr, posuv na otáčku, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Výroba má pro soustruh sedm operací. Fungují na jakémkoli dílu: řeže se **obrys, který díl vytváří, když se točí** kolem středu polotovaru, takže díl, který není kulatý, se obrobí dolů na kulatý tvar, který jej drží.

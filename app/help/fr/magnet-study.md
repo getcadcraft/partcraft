@@ -2,7 +2,7 @@
 title: Étude magnétique d'une esquisse
 summary: Transformez les contours fermés de vos esquisses en un modèle magnétique plan (fer, aimants, bobines), visualisez le champ et lisez la force et le couple sur un corps.
 keywords: aimant, magnétique, magnétostatique, champ, densité de flux, force, couple, bobine, culasse, fer, courbe B-H, aimant permanent, actionneur, moteur, solénoïde, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Utilisez {{ui:Plus}} dans la barre d'outils Fonctions › {{ui:Étude d'aimant d'esquisses…}} sur une pièce qui comporte des esquisses. Chaque forme fermée dans les esquisses que vous cochez constitue une région d'un modèle plan ; l'étude calcule le champ magnétique B, ainsi que la force et le couple sur un corps que vous choisissez.

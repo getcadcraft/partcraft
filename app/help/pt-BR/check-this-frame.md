@@ -2,7 +2,7 @@
 title: Verificar esta estrutura
 summary: Pegue os perfis de aço de uma peça soldada (um skid, um suporte, uma estrutura de tubos e seções), apoie o equipamento sobre os pés e os apoios no piso, e veja quanto de cada perfil e de cada solda é utilizado segundo a AISC 360-16 ou a EN 1993. Um auxílio até que um engenheiro o revise.
 keywords: estrutura, peça soldada, skid, skid de bomba, perfil estrutural, solda, soldas, verificar, AISC 360, EN 1993, utilização, apoio, equipamento, carga, seção oca, HSS, RHS, CHS, engenheiro
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Verificar esta estrutura}} pega os perfis de aço retos de uma peça soldada, monta uma estrutura com eles, resolve sob o peso do aço e do equipamento que você põe sobre ela, e testa cada perfil e cada solda onde os perfis se encontram. Uma execução, uma tabela.

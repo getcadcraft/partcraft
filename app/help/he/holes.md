@@ -2,7 +2,7 @@
 title: קידוח חורים וקידוחים מוגדלים בנקודות סקיצה
 summary: הצבת נקודות בסקיצה על פאה, יצירת חורים פשוטים, מוגדלים, משופעים או מוברגים (ISO metric) בכל נקודה, קביעת קוטר ועומק, ותיקון חורים שנקדחים בכיוון הלא נכון.
 keywords: hole, hole wizard, drill, modelled thread, 3D printing, counterbore, cbore, countersink, csink, tapped hole, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, points, hole centers, חור, אשף חורים, קידוח, הברגה מדומה, הדפסה תלת-ממדית, קידוח מוגדל, קידוח משופע, חור מוברג, הברגה, קוטר קידוח להברגה, הברגה מטרית, M6, דרך הכל, חור עיוור, חור לבורג, נקודות, מרכזי חורים
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} קודח חור אחד בכל נקודה חופשית של סקיצה. נקודה חופשית היא נקודה שנוצרה עם כלי הנקודה, ולא קצה של קו או מרכז של מעגל.

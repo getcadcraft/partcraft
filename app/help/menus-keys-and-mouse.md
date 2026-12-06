@@ -36,7 +36,7 @@ Saving a built-in style makes your own copy ("My Feature tree"); the built-in on
 ## Mouse
 
 - **Mouse wheel**: {{ui:Scroll up zooms in}} (the start) or {{ui:Scroll up zooms out}}, and how fast. A trackpad pinch always zooms the way your fingers move.
-- **Pan the sketch with**: the middle button, the right button, or both. A right click in a sketch still ends the tool's step.
+- **Pan the sketch with**: the middle button, the right button, or both. A right click in a sketch still ends the tool's step. With the optional [marking menu](topic:marking-menu) on, a right click that does not move opens a ring of commands instead (a running sketch tool still gets its step ended).
 - **Drag in the 3D view**: {{ui:Each view's own}} keeps PartCraft's setting ({{ui:Settings}} › {{ui:PartCraft}}: left orbits, or middle orbits). Or set each button to orbit, pan, zoom or nothing; {{key:Shift}} with the orbit button pans. A click without dragging still picks.
 
 ## Take it with you

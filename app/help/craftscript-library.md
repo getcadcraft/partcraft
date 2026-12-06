@@ -34,7 +34,7 @@ The **Examples** group holds five short scripts that use the library end to end.
 | Electromagnetics | `poisson2d`, `magnetostatic2d` | 2-D electrostatics (potential, field, capacitance, charge) and magnetostatics (vector potential, flux density, permanent magnets) |
 | Fluid flow | `lbm2d`, `lbm3d` | Lattice Boltzmann flow: 2-D written out in the script, 3-D on PartCraft's own flow kernel |
 
-Every function's header gives its exact arguments. Units are those of PartCraft's studies unless the header says otherwise: millimetres, newtons, megapascals, tonnes per cubic millimetre for density, watts and kelvin for heat. The electromagnetic and lattice Boltzmann functions work in any consistent units; their headers say how.
+Every function's header gives its exact arguments. Units are those of PartCraft's studies unless the header says otherwise: millimeters, newtons, megapascals, tonnes per cubic millimeter for density, watts and kelvin for heat. The electromagnetic and lattice Boltzmann functions work in any consistent units; their headers say how.
 
 ## How the library is checked
 

@@ -2,7 +2,7 @@
 title: Roscas en eixos e furos, debuxadas ou modeladas
 summary: Poña unha rosca métrica ISO ou trapezoidal en calquera cara redonda, nun eixo ou un furo. Manteña a rosca cosmética para os debuxos, ou modele a rosca helicoidal real para a impresión 3D, cunha folgura para que as pezas impresas encaixen.
 keywords: rosca, roscas, rosca modelada, helicoidal, hélice, parafuso, perno, porca, eixo, furo, rosca exterior, rosca interior, rosca cosmética, rosca métrica, trapezoidal, acme, parafuso de avance, Tr16x4, M10, impresión 3D, imprimir, folgura, axuste, rosca á esquerda, roscado
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Rosca}} pon unha rosca nas caras redondas: o exterior dun eixo (rosca exterior) ou o interior dun furo (rosca interior). PartCraft distingue cal é pola cara.

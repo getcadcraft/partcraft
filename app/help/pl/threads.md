@@ -2,7 +2,7 @@
 title: Gwinty na wałach i otworach, rysowane lub modelowane
 summary: Nałóż metryczny ISO lub trapezowy gwint na dowolną okrągłą ścianę, wał lub otwór. Zostaw go kosmetycznym do rysunków albo zamodeluj rzeczywisty gwint śrubowy do druku 3D, z luzem, aby wydrukowane części pasowały.
 keywords: gwint, gwinty, gwint modelowany, gwint śrubowy, śruba, wał, otwór, gwint zewnętrzny, gwint wewnętrzny, gwint kosmetyczny, gwint metryczny, trapezowy, acme, śruba pociągowa, Tr16x4, M10, druk 3D, drukowanie, luz, pasowanie, lewozwojny, nagwintowany
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Gwint}} nakłada gwint na okrągłe ściany: na zewnątrz wału (gwint zewnętrzny) lub wewnątrz otworu (gwint wewnętrzny). PartCraft rozpoznaje, który to jest, po ścianie.

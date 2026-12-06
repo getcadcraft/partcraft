@@ -2,7 +2,7 @@
 title: Bor huller og forsænkninger ved skitsepunkter
 summary: Sæt punkter i en skitse på en flade, lav enkle, cylindriske eller koniske forsænkninger og gevindskårne (ISO-metriske) huller ved hvert punkt, angiv diameter og dybde, og ret huller, der bores i den forkerte retning.
 keywords: hul, hulguide, bore, modelleret gevind, 3D-print, forsænkning, cylindrisk forsænkning, konisk forsænkning, gevindskåret hul, gevind, boreform, metrisk gevind, M6, gennem alt, blindhul, boltehul, punkter, hulcentre
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hul}} borer ét hul ved hvert løse punkt i en skitse. Et løst punkt er et, der er lavet med punktværktøjet, ikke enden af en linje eller midten af en cirkel.

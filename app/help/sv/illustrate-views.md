@@ -2,7 +2,7 @@
 title: Vyer, utseende, snitt och förstoringsglaset
 summary: En manual håller en ordnad lista med vyer. Varje vy sparar kameran, sprängläget och för varje del om den visas, spökas, dess opacitet och färg, samt en stil, ett snitt eller en lådgenomskärning och ett förstoringsglas.
 keywords: illustrera, vy, kamera, dölj, spöke, isolera, opacitet, färg, snitt, genomskärning, förstoringsglas, röntgen, stil för linjeteckning
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Scenen och dess vyer

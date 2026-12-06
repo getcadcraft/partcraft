@@ -13,7 +13,7 @@ A geometry kernel is the engine that turns your history into a solid. This versi
 | Round shapes | Flat facets. **Curves** in the part panel sets how fine |
 | Volumes and areas | Of the faceted solid, a little low on round parts |
 | Sketches, extrude, cut, revolve, holes, patterns, mirror, reference planes | Yes |
-| Fillet and Chamfer | On straight edges between flat faces; rounds that meet are mitred |
+| Fillet and Chamfer | On straight edges between flat faces; rounds that meet are mitered |
 | Shell and Draft | Shell opens flat faces (exact wall thickness); Draft tilts flat faces |
 | Exports | STL, 3MF, STEP (exact: round faces written on their true surfaces; or faceted), drawing PDF and DXF |
 | Drawing views | Drawn from the facets, section views included |

@@ -2,7 +2,7 @@
 title: Duomenų eksportas: duomenų lapas, laukai ir tinkleliai
 summary: Išsaugokite generuoto kūno duomenų lapą kaip JSON ar PDF, jo lauką kaip VTK vaizdą (.vti) ar OpenVDB lygio rinkinį (.vdb) ir paviršių kaip VTK tinklelį (.vtu) ParaView ir kitiems analizės įrankiams, o tinklelį – kaip 3MF su generatoriaus duomenimis. Ta pati detalė visada įrašo tuos pačius failus.
 keywords: eksportas, duomenų lapas, json, pdf, vti, vtu, vtk, paraview, 3mf, laukas, pasirašytas atstumas, fea, cfd, metaduomenys, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Inžinerija}} darbo srityje arba Generuoto kūno savybėse atidarykite **Duomenų eksportas**:

@@ -3,7 +3,7 @@ title: File formats
 summary: Every file PartCraft reads and writes, with extensions, units, axes and what each one keeps or loses.
 section: reference
 order: 40
-keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.json, partcraft-asm.json, stl, 3mf, obj, mesh, step, stp, ap242, dxf, r12, pdf, gltf, obj, iges, units, z up
+keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.json, partcraft-asm.json, stl, 3mf, obj, mesh, step, stp, brep, opencascade, ap242, dxf, r12, pdf, gltf, obj, iges, units, z up
 ---
 
 | Format | Extension | Open | Save or export | Units | Up axis | Keeps |
@@ -12,13 +12,16 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | PartCraft assembly | `.partcraft-asm.json` | Yes | {{ui:Save}} in an assembly | mm | Y | Every part (embedded), the copies and their positions, the joints |
 | STL (binary or text) | `.stl` | Yes, as a solid body: [Open an STL, OBJ or 3MF](topic:open-meshes) | {{ui:STL, for 3D printing}} | mm (asked when opened) | Z | The solid's triangles only |
 | 3MF | `.3mf` | Yes, as a solid body | {{ui:3MF, for 3D printing}} | mm (stated in the file) | Z | The solid as one mesh object |
+| FBX | `.fbx` | No | {{ui:FBX, with materials and names}} | mm (stated in the file) | Y | Names, normals, a material and (in an assembly) the placements |
 | OBJ | `.obj` | Yes, as a solid body (faces only) | No | asked when opened | Z or Y | |
 | STEP (AP203, AP214, AP242) | `.step`, `.stp` | Yes, as a solid body read as triangles (curved faces drawn as facets; the file's flat faces, cylinders, cones, spheres and tori are kept for exact export): [Open a STEP file](topic:import-step) | | mm (from the file's unit) | Z, or Y if you say so | The solids and surface bodies, assemblies with every part in place; no colors, names, assembly tree or PMI |
+| BREP (OpenCASCADE) | `.brep` | Yes, as a solid body read as triangles (curved faces drawn as facets; the file's flat faces, cylinders, cones, spheres and tori are kept for exact export): [Open and save an OpenCASCADE BREP file](topic:brep-files) | {{ui:BREP (OpenCASCADE B-rep)}} | mm (the format has none: asked) | Z, or Y if you say so | The solids, shells and faces with their placements and voids; no colors, names or assembly tree |
 | `.3dm` | `.3dm` | Yes, as one solid body from its meshes and surfaces (saved render meshes, else tessellated): [Open a .3dm model](topic:open-3dm-files) | | From the file's unit | Z, or Y if you say so | Meshes, polysurfaces, extrusions and block placements as one body; no curves, colors, layers or names |
 | .sc design | `.sc` `.solidcraft` | Yes, from the solids saved in the file, as an assembly or one part, built with the mesh kernel (faceted, not exact); the exact geometry can be saved as STEP: [Open a .sc design file](topic:open-sc-files) | No | mm | Z | Bodies with names and one color each, and the feature list to read; no editable history, sketches, joints or drawings. A file without saved solids shows only its feature list and imported files |
 | SolidWorks part and assembly | `.sldprt` `.sldasm` | Yes, as a new part or assembly, built with the mesh kernel (faceted, not exact): [Open .sldprt and .sldasm files](topic:open-solidworks-files) | No | mm | Y | Solid bodies; an assembly's parts in their places when you also choose the part files; the feature list to read. No editable history, sketches, mates, colors or drawings. Not every file opens |
 | FreeCAD | `.FCStd` | Yes, as a new part, built with the mesh kernel (faceted, not exact): [Open a FreeCAD file](topic:open-fcstd-files) | No | mm | Z | Solid bodies from their stored shapes, sketches, and one body's feature history when every step matches; no colors, formulas, assemblies or drawings |
-| STEP AP242, exact | `.step` | | {{ui:STEP AP242 (exact solid)}} | mm | Z | One exact solid: flat faces, cylinders, cones, spheres and tori on their true surfaces, true circles and lines as edges; spline sides, modelled threads, bodies from mesh files and a STEP file's spline faces stay facets. The STEP to use for other CAD and CAM programs |
+| STEP AP242, exact | `.step` | | {{ui:STEP AP242 (exact solid)}} | mm | Z | One exact solid: flat faces, cylinders, cones, spheres and tori on their true surfaces, true circles and lines as edges; spline sides, modeled threads, bodies from mesh files and a STEP file's spline faces stay facets. The STEP to use for other CAD and CAM programs |
+| BREP, exact | `.brep` | | {{ui:BREP (OpenCASCADE B-rep)}} | mm | Z | The same exact solid as the exact STEP, as OpenCASCADE's text B-rep: true surfaces and edge curves, a curve on every face, seams where a round face closes on itself: [Open and save an OpenCASCADE BREP file](topic:brep-files) |
 | STEP AP214, exact | `.step` | | {{ui:STEP AP214 (exact solid)}} | mm | Z | The same exact solid in the older AP214 schema, for programs that read only that |
 | STEP AP242, faceted | `.step` | | {{ui:STEP (faceted, mesh kernel)}} | mm | Y | A closed solid of flat faces: round surfaces as facets. For a program that refuses the exact file |
 | STEP AP214, faceted | `.step` | | {{ui:STEP AP214 (faceted, mesh kernel)}} | mm | Y | The same solid in the older AP214 schema, for programs that read only that |
@@ -47,7 +50,8 @@ STL and 3MF are always made of facets, at the **Curves** setting, and so is the 
 
 | Format | Status |
 |---|---|
-| glTF, IGES, Parasolid, ACIS (in or out); OBJ export | Not built |
+| IGES, OpenUSD, Fusion, Inventor, CATIA V5, NX, Creo, Solid Edge, ACIS, Creo View, eDrawings, Alibre, IronCAD (open only) | Yes, as a solid body made of triangles, through the conversion engine (lab build): [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files). Millimeters. No history, sketches, colors or names; bodies that are only surfaces or meshes are left out; each reader's report says how far it was tested |
+| glTF, Parasolid (in or out); IGES and ACIS saving; OBJ export | Not built |
 | DWG | Written only by [the variant pack](topic:variant-pack), as the drawing sheet of each configuration. Not read, and no other export. Export DXF; every CAD program opens R12 DXF |
 | Assembly STEP and the drawing of an assembly | Not built yet. Export each part as exact STEP; STL, 3MF and the bill of materials export from an assembly |
 | Other programs' native part and assembly files (except `.3dm`, which opens as one body, FreeCAD `.FCStd`, which opens as a part, `.sc` / `.solidcraft` designs, which open from their saved solids, and `.sldprt` / `.sldasm`, which open as bodies made of triangles) | Not built |

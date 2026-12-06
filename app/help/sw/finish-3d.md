@@ -2,7 +2,7 @@
 title: Umaliziaji wa 3D: sambamba na scallop
 summary: Malizia uso uliopinda wa modeli nzima kwa kikata chenye ncha ya duara, ncha ya mviringo mpana au ncha tambarare, kwa mistari sambamba katika pembe yoyote au kwa pita zilizo umbali uliowekwa kutoka kila moja, ili matuta yaliyo kati yao yabaki na urefu unaouomba. Kinachohakikishwa na njia, na kisichohakikishwa.
 keywords: umaliziaji wa 3d, umaliziaji, sambamba, raster, scallop, scallop ya mara kwa mara, kilele, pua ya duara, pua ya mviringo mpana, uso, uvumilivu, hatua, mteremko, malighafi ya kuachwa, drop cutter, mkwaruzo
-from: 942d2341
+from: 3411b957
 ---
 
 Shughuli mbili katika Utengenezaji zinakata **uso wa modeli nzima** huku zana ikiwekwa wima (mihimili mitatu). Hazihitaji uchaguzi wowote: zinafanya kazi kwenye sehemu yote ya modeli inayoonekana kutoka juu. Kwanza kata sehemu kwa mbaya (inayojirekebisha au pocket); pita ya umaliziaji juu ya malighafi ambayo haijakatwa itaonya kwamba ingekata kwa kina sana.

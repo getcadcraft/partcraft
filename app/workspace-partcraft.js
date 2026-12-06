@@ -63,7 +63,7 @@ export async function mountPartcraftWorkspace(root) {
   const pc = () => window.partcraft;
   const stage = root.querySelector('.pc-stage');
   const left = root.querySelector('.pc-left'), right = root.querySelector('.pc-right');
-  const base = await fromInput({ app: 'partcraft', root, stage, panels: { left, right }, map: MAP, status: root.querySelector('.pc-status'),
+  const base = await fromInput({ app: 'partcraft', root, stage, panels: { left, right }, map: MAP, more: true, status: root.querySelector('.pc-status'),
     say: (text, bad) => pc()?.status(text || '', bad) });
   if (!base) { document.documentElement.removeAttribute('data-cc-ws-boot'); return null; }
   const T = (k, v) => t(k, v);
@@ -91,11 +91,11 @@ export async function mountPartcraftWorkspace(root) {
   function renderBodies() {
     const p = pc(); if (!p || bodiesSlot.contains(document.activeElement)) return;
     const bs = p.regen?.bodies || [];
-    const sig = JSON.stringify([bs.map((b) => [b.id, Math.round((b.volume || 0) * 1000)]), p.regen?.stats?.bodies || 0, p.part?.bodyInfo || null]);
+    const sig = JSON.stringify([bs.map((b) => [b.id, Math.round((b.volume || 0) * 1000), b.colour || '', b.name || '']), p.regen?.stats?.bodies || 0, p.part?.bodyInfo || null]);
     if (sig === bodiesSig) return;
     bodiesSig = sig;
     const n = bs.length || p.regen?.stats?.bodies || 0;   // the mesh kernel counts bodies (Part facts) but keeps no list of them
-    const block = bs.length > 1 && p.bodiesBlock ? p.bodiesBlock() : null;   // the part panel's own list: names and Show / Hide edit the part
+    const block = (bs.length > 1 || bs.some((b) => b.colour || b.name)) && p.bodiesBlock ? p.bodiesBlock() : null;   // the part panel's own list: names and Show / Hide edit the part
     bodiesSlot.replaceChildren(block || el('p', { className: 'pc-note' }, n > 1 ? T('ws.bodies.n', { n }) : n === 1 ? T('ws.bodies.one') : T('ws.bodies.none')));
   }
   function renderConfigs() {
@@ -171,6 +171,7 @@ export async function mountPartcraftWorkspace(root) {
         return { ...tb, groups };
       });
     }),
+    rowsMore: true,   // FX.750: a group's More list follows under the tool rows' arrow
     ribbonKey: () => (STUDY_PANEL[pc()?.workspace] ? pc().workspace : ''),   // the engine draws the ribbon again when this changes
     contextTab() {   // a sketch, the sheet, an assembly or Illustrate opens its own tab; the person may pick another after
       const p = pc(); if (!p) return null;
@@ -186,7 +187,7 @@ export async function mountPartcraftWorkspace(root) {
     toolbox() {
       const tb = toolbarEl(); if (!tb) return [];
       const owner = new Map(); for (const c of COMMANDS) { const b = target(c); if (b && !owner.has(b)) owner.set(b, c.id); }
-      const ws = pc()?.workspace || 'design', seen = new Map(), rows = !!ctx?.has('toolrows') && !ctx.has('toolbox');
+      const ownOf = new Map(), ws = pc()?.workspace || 'design', seen = new Map(), rows = !!ctx?.has('toolrows') && !ctx.has('toolbox');
       const simple = String(ctx?.layout || '').startsWith('simple-');
       const list = [...tb.querySelectorAll(':scope > [role="group"]')].map((g, i) => {
         const key = g.dataset.group || String(i), n = (seen.get(key) || 0) + 1; seen.set(key, n);
@@ -197,10 +198,20 @@ export async function mountPartcraftWorkspace(root) {
         if (key === 'workspace') tools = [...tools, ...extraWs().map((w) => 'pcws:' + w.id)];
         // Simple lists its own groups, so the switcher (after its view tools) and the open workspace's tools follow them in
         const follow = !simple ? null : key === 'workspace' ? 'look' : own ? true : null;
-        return { id: 'tb-' + key + (n > 1 ? '-' + n : ''), label: g.querySelector('.pc-tool-label')?.textContent.trim() || '',
+        const gid = 'tb-' + key + (n > 1 ? '-' + n : ''); if (own) ownOf.set(gid, own);
+        return { id: gid, label: g.querySelector('.pc-tool-label')?.textContent.trim() || '',
           tools, ...(away ? { away: true } : {}), ...(key === 'workspace' ? { start: true } : {}), ...(follow ? { follow } : {}),
           row: common ? 1 : 2, ...(simple && key === 'workspace' ? { visible: 1 } : rows && ROW1_SHOWN[key] ? { visible: ROW1_SHOWN[key] } : {}) };
       }).filter((g) => g.tools.length);
+      // FX.750: a command the toolbar holds no button for (the SolidWorks write-back, Illustrate's Rendered pictures, Lightweight display) is the More list of the
+      // group of its own kind: Export and View go with File and View, a workspace's own with that workspace's last group
+      const held = new Set(list.flatMap((g) => g.tools));
+      for (const c of COMMANDS) {
+        if (held.has(c.id) || c.keyOnly || c.id.startsWith('app.') || !target(c)) continue;
+        const home = c.group === 'export' ? 'tb-file' : c.group === 'view' ? 'tb-view' : c.group === 'edit' ? 'tb-edit' : null;
+        const g = home ? list.find((x) => x.id === home) : [...list].reverse().find((x) => ownOf.get(x.id) === c.group);
+        if (g) { g.more = [...(g.more || []), c.id]; held.add(c.id); }
+      }
       // Simple's Design groups carry its own ids: told here that they step aside with Design (the layout keeps its own tools for them)
       if (simple && ws !== 'design') for (const id of SIMPLE_DESIGN) list.push({ id, label: '', tools: ['sketch.new'], away: true });
       return list;

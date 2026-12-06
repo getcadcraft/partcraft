@@ -11,4 +11,4 @@ Choose {{ui:Export}} › {{ui:USD package (.usdz)}}.
 - In a part, the file holds the part's solid with its material, volume and mass.
 - In an assembly, each part is written once and every copy is placed where the assembly puts it, so the file stays small however many copies there are.
 
-PartCraft works in millimetres with Y up; the USD file is in metres with Z up, as most 3D programs expect.
+PartCraft works in millimeters with Y up; the USD file is in meters with Z up, as most 3D programs expect.

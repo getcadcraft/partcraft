@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Temps de front",
-  "fields.surge.r.half": "Temps à mi-valeur"
+  "fields.surge.r.half": "Temps à mi-valeur",
+  "fields.error.singular": "matrice singulière",
+  "fields.error.unconnected": "un nœud n'est relié à aucune température connue"
 }

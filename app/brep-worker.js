@@ -40,7 +40,7 @@ const OPS = {
     for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
     return { ...r, shape: null, sketches };
   },
-  step({ part, schema }) { return exportStep(part, oc, { schema }); },
+  step({ part, schema, body }) { return exportStep(part, oc, { schema, body: body || null }); },
   stepInfo({ text }) { return stepInfo(oc, text); },
   drawing({ part, drawing }) { return drawingViews(part, oc, drawing); },
 };

@@ -2,7 +2,7 @@
 title: 4- ja 5-akselinen työstö
 summary: Kerro PartCraftille, mitkä kiertoakselit koneessa on, kallista työkalua mille tahansa tavalliselle toimenpiteelle, viimeistele pinta pallopäisellä päätejyrsimellä, joka nojaa leikatessaan, tai käännä osaa työkalun alla 4. akselilla. Mitä G-koodiin kirjoitetaan ja mitä ei ole todistettu.
 keywords: 5-akselinen, viisiakselinen, 4-akselinen, neljäs akseli, moniakselinen, 3+2, indeksoitu, paikoitettu, kallistus, kallistettu työkalu, kierto, kiertopöytä, pää, A-akseli, B-akseli, C-akseli, TCP, RTCP, työkalun keskipiste, G43.4, käänteinen aika, G93, kinematiikka, kiertopiste, sivuleikkaus, johtokulma
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufacture voi pitää työkalun kulmassa, ja se voi liikuttaa kiertoakseleita leikatessaan. Kolme asiaa tekee sen, yksinkertaisimmasta alkaen.

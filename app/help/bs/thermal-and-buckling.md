@@ -2,7 +2,7 @@
 title: Toplota, termičko naprezanje i izvijanje
 summary: Nađite temperature u dijelu iz fiksnih temperatura, toplotnog fluksa, toplotne snage, konvekcije i zračenja (ustaljeno ili kroz vrijeme), opteretite studiju naprezanja porastom temperature i nađite opterećenje pri kojem vitki dio izvija, sa onim što svaka metoda može a što ne može reći.
 keywords: termički, prijenos toplote, toplota, temperatura, provođenje, konvekcija, koeficijent prijelaza, zračenje, emisivnost, toplotni fluks, toplotna snaga, generisanje toplote, hladnjak, prelazno, vrijeme, hlađenje, zagrijavanje, Crank-Nicolson, implicitni Ojler, toplotni bilans, termičko naprezanje, naprezanje kroz vrijeme, prelazno termičko naprezanje, gašenje, termički udar, historija naprezanja, najgori trenutak, toplotno širenje, koeficijent širenja, izvijanje, Ojlerovo izvijanje, faktor opterećenja, kritično opterećenje, stub, vitak, svojstvena vrijednost
-from: 1a1b7545
+from: 52740004
 ---
 
 Ove studije žive u radnom prostoru Simulacija, pored statičkog naprezanja i prirodnih frekvencija (vidi [Provjera naprezanja i progiba (Simulacija)](topic:simulation)). Biraju se u kutiji **Vrsta** na panelu. Koriste istu mrežu malih kockica i istu listu materijala; svaki materijal iz biblioteke ima toplotnu provodljivost, specifičnu toplotu i koeficijent širenja (tipične vrijednosti iz priručnika, prikazane pod **Svojstva**).

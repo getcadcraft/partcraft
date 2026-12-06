@@ -6,8 +6,7 @@
  * items/standard-parts are made from.
  *
  *   TEMPLATES                     [{ id (= parts.js family id), name, standard, params: [names] }] — the families with a
- *                                 template (not spur gears: PartCraft has no involute gear feature, and a toothless disc
- *                                 would not be a gear)
+ *                                 template (the spur gear is the Gear feature: involute teeth, 0.13 MW.18)
  *   templateSizes(id)             → [{ size, name }] the sizes (configurations) a template has
  *   makeTemplate(id, size)        → a part (part.js shape): fully constrained sketches whose dimensions are driven by
  *                                 parameters, one configuration per size of the table (configs.js rows), the chosen
@@ -21,6 +20,8 @@
  *   parallel pins (ISO 2338)                                Ø`d` × `l` (the end chamfers are left out)
  *   deep groove ball bearings (ISO 15)                      the boundary envelope: ring Ø`D` / Ø`d`, `B` wide
  *   parallel keys (DIN 6885-1, form A)                      round-ended `b` × `l`, `h` high
+ *   spur gears (ISO 54 modules, ISO 53 basic rack)          one Gear feature on the top plane: module `module`, `teeth`, face `width`, `bore`; 20°
+ *                                                           pressure angle, no backlash; each size (module) is a configuration
  * The part's material is steel (7.85 g/cm³), so the mass panel and the BOM read a weight.
  */
 import * as P from './part.js';
@@ -36,6 +37,7 @@ export const TEMPLATES = [
   ['iso4017', ['d', 's', 'k', 'l']], ['iso4014', ['d', 's', 'k', 'l']], ['asme-hex-bolt', ['d', 's', 'k', 'l']],
   ['iso4032', ['d', 's', 'height']], ['asme-hex-nut', ['d', 's', 'height']], ['iso7089', ['d1', 'd2', 'h']], ['iso2338', ['d', 'l']],
   ['iso15', ['d', 'D', 'B']], ['din6885', ['b', 'h', 'l']],
+  ['spur-gear', ['module', 'teeth', 'width', 'bore']],
 ].map(([id, params]) => { const f = PART_FAMILIES.find((x) => x.id === id); return { id, name: f.name, standard: f.standard, title: PART_STANDARDS[f.standard].title, params }; });
 export const findTemplate = (id) => TEMPLATES.find((x) => x.id === id) || null;
 
@@ -64,6 +66,7 @@ function rows(id) {
       iso4017: { d: x.d, s: x.s, k: x.k, l: x.l }, iso4014: { d: x.d, s: x.s, k: x.k, l: x.l }, 'asme-hex-bolt': { d: x.d, s: x.s, k: x.k, l: x.l },
       iso4032: { d: x.d, s: x.s, height: x.m }, 'asme-hex-nut': { d: x.d, s: x.s, height: x.m }, iso7089: { d1: x.d1, d2: x.d2, h: x.h },
       iso2338: { d: x.d, l: x.l }, iso15: { d: x.d, D: x.D, B: x.B }, din6885: { b: x.b, h: x.h, l: x.l },
+      'spur-gear': { module: x.m, teeth: x.z, width: x.width, bore: x.bore },
     }[id];
     for (const k of Object.keys(values)) values[k] = Number(values[k].toFixed(4));
     return { name: p.sizeText, size: z.size, values };
@@ -117,6 +120,11 @@ export function makeTemplate(id, size = null) {
       const sk = sketch((s) => ({ D: round(s, v.D), d: round(s, v.d) }));
       dim(sk, sk.dims.D, 'D'); dim(sk, sk.dims.d, 'd');
       extrude(sk, v.B, 'B');
+      break;
+    }
+    case 'spur-gear': {
+      const g = P.addFeature(part, 'gear', { kind: 'spur', plane: TOP, module: v.module, teeth: v.teeth, width: v.width, bore: v.bore });
+      for (const k of ['module', 'teeth', 'width', 'bore']) links.push({ target: g.id + '.' + k, expr: k });
       break;
     }
     case 'din6885': {

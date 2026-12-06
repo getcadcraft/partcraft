@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "کوالٹی فیکٹر",
   "physics.mems.a.um": "خلا (µm)",
   "physics.mems.a.q": "کوالٹی فیکٹر",
-  "physics.stray.p.layout": "منظر کا سیکشن: سورس نیلے میں، ڈیٹیکٹر سرخ میں"
+  "physics.stray.p.layout": "منظر کا سیکشن: سورس نیلے میں، ڈیٹیکٹر سرخ میں",
+  "physics.error.notpd": "مثبت معین نہیں",
+  "physics.error.forward": "semi2d: فارورڈ بائس ماڈل نہیں کیا گیا",
+  "physics.drive.u.pole_pairs": "قطب جوڑے",
+  "physics.drive.u.pct_first": "پہلے کا %",
+  "physics.stray.u.source_port": "° سورس پورٹ",
+  "physics.stray.u.detector_port": "° ڈیٹیکٹر پورٹ"
 }

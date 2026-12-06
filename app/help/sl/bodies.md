@@ -2,7 +2,7 @@
 title: Združite, premaknite in spremenite merilo teles; vzorci po poti
 summary: Ustvarite ločena telesa, nato jih naknadno združite, odrežite ali presečite, premaknite, zasukajte, poravnajte ali kopirajte, merilo spremenite enakomerno ali po X, Y in Z ter kopirajte značilke ali telesa vzdolž krivulje.
 keywords: telo, telesa, več teles, novo telo, združi, bulova operacija, spoj, izreži, presek, odštej, unija, ohrani orodna telesa, premakni telo, kopiraj telo, zasukaj telo, poravnaj, premik, merilo, neenakomerno merilo, raztegni, afino, vzorec po poti, vzorec vzdolž krivulje, matrika vzdolž poti, krivulja
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

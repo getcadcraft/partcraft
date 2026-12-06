@@ -2,7 +2,7 @@
 title: Linganisa ukugeleza koketshezi (isifundo sokugeleza)
 summary: Ukugeleza ngemisele eseceleni kwengxenye noma ozungezile ebhokisini: izindawo zokungena nokuphuma, umoya, amanzi noma uketshezi lwakho, bese ujubane nengcindezi endizeni yokusika enyakazayo, imigqa yokugeleza, ingcindezi yobuso, ukwehla kwengcindezi, ukulinganisa ubuningi, i-drag ne-lift, kanye nokuthi indlela ye-laminar ingakutshela yini nokuthi ayikutshele yini.
 keywords: ukugeleza, CFD, uketshezi, ukulingisa ukugeleza koketshezi, ukulingisa ukugeleza, umoya, amanzi, ukunamathela, ukuminyana, inombolo ka-Reynolds, laminar, turbulent, ukwehla kwengcindezi, ukulahleka kwekhanda, ukungena, ukuphuma, isivalo, ikepisi, ijubane, izinga lokugeleza, ivolumu yokugeleza, amalitha ngomzuzu, ingcindezi emile, imigqa yokugeleza, indiza yokusika, drag, lift, isilinganiso se-drag, isilinganiso se-lift, indawo ebhekene nomoya, ukugeleza kwangaphandle, ukugeleza kwangaphakathi, ipayipi, umsele, i-manifold, i-nozzle, lattice Boltzmann, okuseleyo, ukuhlangana
-from: 7dc75f29
+from: 572ae248
 ---
 
 Isifundo se-**Flow** sibala ukuthi uketshezi lunyakaza kanjani emisele ekhona ngaphakathi engxenyeni yakho (**internal**) noma ozungezile (**external**). Ngokuzenzakalelayo kuba **laminar, incompressible, isothermal and Newtonian**: ukugeleza okubushelelezi koketshezi olunobuningi nokunamathela okumile, ngaphandle kokushisa, ngaphandle kokuphazamiseka nangaphandle kokudonsa kwe-gravity. Kukhona nemodeli **yokuzama** ephazamisayo, eyokubonisa izindlela kuphela (bheka ngezansi). Isebenza ezinhlangothini ezibizwa ngamagama ikhestelo le-mesh elinikeza ingxenye (bheka [Ikhestelo le-mesh](topic:solid-kernels)).

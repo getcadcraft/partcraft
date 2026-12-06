@@ -15,7 +15,7 @@ It is an analysis aid for an engineer, not a design approval. Not a code check; 
 ## Your first study
 
 1. Build a solid part, for example a bar. Open the {{ui:Solid FEM}} tab.
-2. Choose the {{ui:Material}}. Steel, stainless, aluminium, titanium and ABS are typical room-temperature values; pick {{ui:Custom}} and type your own E, Poisson ratio, density and yield stress.
+2. Choose the {{ui:Material}}. Steel, stainless, aluminum, titanium and ABS are typical room-temperature values; pick {{ui:Custom}} and type your own E, Poisson ratio, density and yield stress.
 3. Press {{ui:Add fixed faces}}, then click the faces of the part in the 3D view that are held (the face under the pointer lights up; click again to take one off). Press {{ui:Done picking}}. Fixed holds all three directions of every point on those faces.
 4. Add a load: {{ui:Add force}} (a total force in newtons spread evenly over the picked faces, with X, Y and Z components), {{ui:Add pressure}} (MPa, positive pushes into the part) or {{ui:Add gravity}} (the part's own weight; it needs a density).
 5. Press {{ui:Mesh the part}}. The element size is automatic unless you type one; the line under the buttons says how many elements and unknowns there are. Press {{ui:Solve}}.

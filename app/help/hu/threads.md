@@ -2,7 +2,7 @@
 title: Menetek tengelyeken és furatokon, rajzolva vagy modellezve
 summary: Tegyen ISO metrikus vagy trapézmenetet bármely kerek lapra, tengelyre vagy furatra. Rajzoláshoz tartsa dekoratívan, vagy 3D-nyomtatáshoz modellezze a valódi csavarvonalú menetet, hézaggal, hogy a nyomtatott darabok összeillenek.
 keywords: menet, menetek, modellezett menet, helikális, csavarvonal, csavar, csavarkötés, anya, tengely, furat, külső menet, belső menet, dekoratív menet, metrikus menet, trapéz, acme, vezetőorsó, Tr16x4, M10, 3D nyomtatás, nyomtatás, hézag, illesztés, balmenet, menetes furat
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Menet}} menetet tesz a kerek lapokra: egy tengely külsejére (külső menet) vagy egy furat belsejére (belső menet). A PartCraft a lapról állapítja meg, melyik.

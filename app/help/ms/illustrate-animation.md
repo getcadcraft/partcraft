@@ -2,7 +2,7 @@
 title: Animasikan manual
 summary: Kunci bahagian (kedudukan, dipaparkan atau tersembunyi, kelegapan, warna) dan kamera pada masa tertentu, rakam langkah pandangan letupan, mainkan pandangan satu demi satu, kemudian mainkannya di sini atau simpan video.
 keywords: ilustrasi, animasi, bingkai kunci, garis masa, animasi letupan, kamera, video, webm, mp4, main
-from: df4f91f9
+from: 9680c20c
 ---
 
 Buka bahagian {{ui:Animasi}}:

@@ -2,7 +2,7 @@
 title: Ripat ja vahvikkeet
 summary: Jäykistä osa ripalla, joka piirretään yhtenä viivana. Se täyttää viivan ja seinien välin määritellyn paksuuden verran luonnostason poikki valitsemallasi puolella.
 keywords: ripa, vahvike, väliseinä, tuki, jäykiste, kiinnike, kulmatuki, ohut seinä, vahvistaa
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

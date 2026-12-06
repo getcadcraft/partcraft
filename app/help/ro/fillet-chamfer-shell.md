@@ -2,7 +2,7 @@
 title: Rotunjire, teșire și golire cu Racordare, Șanfren și Scobire în coajă
 summary: Alegeți muchii și adăugați racordări cu rază constantă sau variabilă și șanfrene cu distanță egală, cu două distanțe sau cu distanță și unghi; goliți o piesă cu Scobire în coajă alegând fețele de deschis, schimbați muchiile sau fețele folosite de o operație și reparați defecțiunile obișnuite.
 keywords: racordare, rotunjire, îmbinare, șanfren, teșire, scobire în coajă, golire, grosime perete, muchii, fețe, alegere muchii, Shift clic, față deschisă, nucleu exact, nucleu de plasă, nerealizat
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

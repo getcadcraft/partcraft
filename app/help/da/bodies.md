@@ -2,7 +2,7 @@
 title: Kombinér, flyt og skalér legemer; stimønstre
 summary: Lav separate legemer, og kombinér, skær eller fællesmængde dem bagefter, flyt, drej, justér eller kopiér dem, skalér dem ensartet eller efter X, Y og Z, og kopiér features eller legemer langs en kurve.
 keywords: legeme, legemer, flere legemer, nyt legeme, kombinér, boolesk, sammenføj, skær, fællesmængde, træk fra, union, behold værktøjer, flyt legeme, kopiér legeme, roter legeme, justér, flyt, skalér, skalér ujævnt, stræk, affin, stimønster, mønster langs kurve, array langs sti, kurvestyret mønster
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Simulace proudění tekutin (studie proudění)
 summary: Proudění kanály uvnitř dílu nebo kolem něj v kvádru: vstupy, výstupy, vzduch, voda nebo vaše vlastní tekutina, pak rychlost a tlak na posuvné řezné rovině, proudnice, tlak na povrchu, tlakový spád, bilance hmotnosti, odpor a vztlak a to, co vám laminární metoda řekne a co nikoli.
 keywords: proudění, CFD, tekutina, výpočetní dynamika tekutin, simulace proudění, vzduch, voda, viskozita, hustota, Reynoldsovo číslo, laminární, turbulentní, tlakový spád, ztráta výšky, vstup, výstup, víko, zátka, rychlost, průtok, objemový průtok, litry za minutu, statický tlak, proudnice, řezná rovina, rovina řezu, odpor, vztlak, součinitel odporu, součinitel vztlaku, čelní plocha, vnější proudění, vnitřní proudění, potrubí, kanál, rozdělovač, tryska, lattice Boltzmann, reziduum, konvergence
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Studie proudění** (Flow) určuje, jak se tekutina pohybuje kanály uvnitř vašeho dílu (**vnitřní**) nebo kolem něj (**vnější**). Ve výchozím nastavení je **laminární, nestlačitelné, izotermické a newtonovské**: hladké proudění tekutiny, jejíž hustota a viskozita zůstávají neměnné, bez tepla, bez turbulence a bez gravitace. K dispozici je také **experimentální** turbulentní model, vhodný jen pro kvalitativní vzorce (viz níže). Pracuje nad pojmenovanými plochami, které dílu přiřazuje síťové jádro (viz [Síťové jádro (mesh kernel)](topic:solid-kernels)).

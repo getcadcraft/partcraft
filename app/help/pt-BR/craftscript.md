@@ -2,7 +2,7 @@
 title: Escrever e executar scripts (ambiente Script)
 summary: O ambiente Script passo a passo: escreva um script em CraftScript ou Lua, execute-o com F5, leia o console, guarde resultados nas variáveis para o próximo script, mostre malhas, campos e gráficos, interrompa uma execução e salve scripts com a peça.
 keywords: script, programação de scripts, script durante a modelagem, destacar, segunda tela, segundo monitor, param, params, parâmetros em scripts, CraftScript, Lua, código, programa, editor, console, REPL, linha de comando, executar, F5, executar seleção, parar, variáveis, ambiente, gráfico, campo, malha, legenda, subjanela, análise, automação, matriz, numérico
-from: 5a858664
+from: 9d927f68
 ---
 
 **Prévia.** Os scripts são novidade do PartCraft 0.3 e estão em prévia: a linguagem, a biblioteca e a forma como os scripts são salvos ainda podem mudar, e scripts escritos agora podem precisar de pequenas edições depois. Diga-nos o que quebrar.

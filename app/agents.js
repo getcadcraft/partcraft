@@ -23,6 +23,8 @@ import { meshMass } from './measure.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
 import { getHost, undoRollback, ToolError } from "./host.js";
 import * as DI from './design-it.js';
+import { TOOL_DEFS as FEATURE_TOOLS } from './feature-edit.js';   // PY.2
+export { FEATURE_TOOLS };
 const PHOTO = () => import('./photo-sketch.js');   // 0.8 EG.38: loaded when a photo is imported (it brings the raster readers with it)
 import * as HYDRO from './hydrostatics.js';   // 0.8 EG.26
 import * as COST from './cost.js';   // 0.8 EG.76 (also registers part.studies.cost for headless readers)
@@ -39,10 +41,10 @@ export const PHOTO_PROPS = {
   path: { type: 'string', minLength: 1, maxLength: 1024, description: 'The picture (a PNG, a baseline JPEG or a TIFF) inside a folder you were given.' },
   mode: { type: 'string', enum: ['silhouette', 'lines'], default: 'silhouette', description: 'silhouette: a flat part as a dark (or light) shape on a plain ground, holes included. lines: a pen drawing of the outline.' },
   known_of: { type: 'string', enum: ['width', 'height', 'longest'], default: 'width', description: 'Which side of the shape known_mm is the length of.' },
-  known_mm: { type: 'number', minimum: 0.01, maximum: 100000, description: 'The real length, in millimetres, of the side named by known_of. Needed unless mm_per_px is given.' },
+  known_mm: { type: 'number', minimum: 0.01, maximum: 100000, description: 'The real length, in millimeters, of the side named by known_of. Needed unless mm_per_px is given.' },
   mm_per_px: { type: 'number', minimum: 0.0001, maximum: 1000, description: 'Millimetres per pixel, instead of known_mm.' },
   plane: { type: 'string', enum: ['front', 'top', 'right'], default: 'front', description: 'The base plane the sketch is drawn on.' },
-  extrude: { type: 'number', minimum: 0, maximum: 10000, default: 0, description: 'Extrude the sketch by this many millimetres (0 = a sketch only).' },
+  extrude: { type: 'number', minimum: 0, maximum: 10000, default: 0, description: 'Extrude the sketch by this many millimeters (0 = a sketch only).' },
   tolerance_px: { type: 'number', minimum: 0.5, maximum: 20, default: 1.5, description: 'How far, in pixels, the fitted lines and arcs may stray from the outline.' },
 };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -140,7 +142,7 @@ export function massOf(part, regen) {
   return {
     volume: r6(m.volume), volumeUnit: 'mm³', area: r6(m.area), areaUnit: 'mm²', centre: m.centre.map(r6), axes: 'model axes, Y up',
     material: part.material ? part.material.name : null, mass: rho ? r6(m.volume * rho) : null, massUnit: 'g',
-    inertia: m.tensor.map((row) => row.map((v) => r6(v * k))), inertiaUnit: rho ? 'g·mm² (about the centre)' : 'mm⁵ (density 1; the part has no material)',
+    inertia: m.tensor.map((row) => row.map((v) => r6(v * k))), inertiaUnit: rho ? 'g·mm² (about the center)' : 'mm⁵ (density 1; the part has no material)',
     note: 'From the triangle mesh (the mesh kernel): curved faces are facets, so the volume is a little under a true curved solid\'s.',
   };
 }
@@ -283,15 +285,16 @@ export function installAgents(app) {
     document: () => (app.part().name ? app.part().name + '.partcraft.json' : null),
     info: () => ({ part: app.part().name, features: app.part().features.length, mode: app.mode() }),
   });
+  // PY.1: host.control.step(label, fn): every edit fn makes is one undo step. PartCraft's history is snapshots, each step holds the state before it, so the oldest step of the run is kept and the newer ones dropped.
+  C.configure({ undo: async (label, fn) => { const d0 = app.undoDepth(); try { return await fn(); } finally { try { await app.built(); } catch { /* the run's own error is the one to report */ } for (let n = app.undoDepth() - d0; n > 1; n--) app.foldUndo(); if (app.undoDepth() > d0 && app.relabelUndo) app.relabelUndo(label); } } });   // PY.2: the folded step reads as the script
   T({ name: 'app_info', group: 'read', title: 'About this window', description: 'PartCraft\'s window: the part open, its feature count, the mode (model, sketch, drawing, assembly) and the permissions the person allowed.',
     run: async () => ({ app: 'partcraft', allowed: C.groups, part: app.part().name, features: app.part().features.length, mode: app.mode() }) });
   T({ name: 'part_describe', group: 'read', untrusted: true, title: 'Describe the part', description: 'The part: features by type, failing ones, parameters and equations, configurations, material, and the built solid (volume mm³, area, bodies, bounding box; model Y up).',
     run: async () => { partMode(); await app.built(); return describePart(app.part(), app.regen()); } });
-  T({ name: 'features_list', group: 'read', untrusted: true, title: 'List features', description: 'The feature history in order: id, name, type, suppressed, after the rollback bar, build status and message.',
-    run: async () => { partMode(); await app.built(); return { features: featureRows(app.part(), app.regen()) }; } });
+  // features_list and the history / parameter / configuration tools: feature-edit.js (PY.2), the same code the headless CLI runs
   T({ name: 'params_list', group: 'read', untrusted: true, title: 'List parameters', description: 'The part\'s parameters (name, expression, value) and every number an equation can drive (key, label such as "Extrude1 depth", value, the equation when driven).',
     run: async () => { partMode(); return paramRows(app.part()); } });
-  T({ name: 'mass_properties', group: 'read', title: 'Mass properties', description: 'Volume, surface area, centre of mass and the inertia tensor about it; the mass when the part has a material. From the triangle mesh.',
+  T({ name: 'mass_properties', group: 'read', title: 'Mass properties', description: 'Volume, surface area, center of mass and the inertia tensor about it; the mass when the part has a material. From the triangle mesh.',
     run: async () => { partMode(); await app.built(); return massOf(app.part(), app.regen()); } });
   // ---- Break it (0.8 EG.31): what gives way first. Runs the part's own Simulation study; changes nothing, so no preview or undo step ----
   T({ name: 'break_run', group: 'read', title: 'What breaks first', description: 'Scale the loads of the part\'s Simulation study until it gives way: returns the load factor to first yield (and where, in mm) and to buckling, worst first. A factor under 1 means it gives way as loaded. Linear study with tetrahedral elements at the study\'s element size; all loads scale together. Changes nothing. Add supports and loads in the Simulation workspace first.',
@@ -386,7 +389,7 @@ export function installAgents(app) {
       return { undo: label, ...photoSummary(r), failing: d.failing, solid: d.solid };
     } });
   // ---- hydrostatics of a floating hull (0.8 EG.26) ----
-  T({ name: 'hydrostatics_describe', group: 'read', title: 'Hydrostatics of the hull', description: 'Float the part as a hull at a draft: displacement, centre of buoyancy, waterplane, wetted surface, metacentre heights, block and waterplane coefficients, tonnes per cm; with kg also the metacentric height and the righting-arm curve (GZ against heel). Textbook hydrostatics from the solid; no trim, no free surface.',
+  T({ name: 'hydrostatics_describe', group: 'read', title: 'Hydrostatics of the hull', description: 'Float the part as a hull at a draft: displacement, center of buoyancy, waterplane, wetted surface, metacentre heights, block and waterplane coefficients, tonnes per cm; with kg also the metacentric height and the righting-arm curve (GZ against heel). Textbook hydrostatics from the solid; no trim, no free surface.',
     inputSchema: obj({ draft: HYDRO.HYDRO_PROPS.draft, length_unit: HYDRO.HYDRO_PROPS.length_unit, water: HYDRO.HYDRO_PROPS.water, kg: HYDRO.HYDRO_PROPS.kg, heel_to: HYDRO.HYDRO_PROPS.heel_to, up: HYDRO.HYDRO_PROPS.up, length_axis: HYDRO.HYDRO_PROPS.length_axis, across_axis: HYDRO.HYDRO_PROPS.across_axis }, ['draft']),
     run: async (a) => {
       partMode();
@@ -394,7 +397,7 @@ export function installAgents(app) {
       try { return HYDRO.describe(app.regen(), a); }
       catch (e) { if (e.code) throw new ToolError(e.code, e.message, { next: e.next || [] }); throw e; }
     } });
-  T({ name: 'param_set', group: 'edit', rollbackPreview: true, title: 'Set a parameter and rebuild', description: 'Set a parameter (a number or an expression) or one of the part\'s numbers ("Extrude1.depth", "Sketch1.D2"), apply the equations and rebuild: one undo step labelled "Assistant: set …". Returns what failed to build, if anything, and the new solid.',
+  T({ name: 'param_set', group: 'edit', rollbackPreview: true, title: 'Set a parameter and rebuild', description: 'Set a parameter (a number or an expression) or one of the part\'s numbers ("Extrude1.depth", "Sketch1.D2"), apply the equations and rebuild: one undo step labeled "Assistant: set …". Returns what failed to build, if anything, and the new solid.',
     inputSchema: PARAM_SET_SCHEMA,
     run: async (a) => {
       partMode();
@@ -409,6 +412,11 @@ export function installAgents(app) {
       return { ...r, undo: label, failing: d.failing, solid: d.solid };
     } });
   for (const d of partLinkTools(app)) T(d);
+  // PY.2: the feature history as tools (feature-edit.js). One implementation; Python (cadcraft), assistants and the CLI call it.
+  const FE = { prefix: PREFIX, part: () => app.part(), regen: () => app.regen(), built: () => app.built(), commit: (l, fn) => app.commit(l, fn),
+    check: () => { partMode(); if (app.mode() === 'sketch') throw new Error('A sketch is open for editing in the window; finish it first.'); },
+    revert: async () => { app.undo(); if (app.dropRedo) app.dropRedo(); }, rebuild: app.rebuild ? () => app.rebuild() : null };
+  for (const d of FEATURE_TOOLS) T({ ...d, run: (a) => d.exec(FE, a) });
   T({ name: 'undo', group: 'edit', title: 'Undo', description: 'Undo the assistant\'s last steps on the part (only steps labelled "Assistant:" unless any is true).',
     inputSchema: obj({ steps: { description: 'How many steps to undo (default 1).', type: 'integer', minimum: 1, maximum: 100, default: 1 }, any: { description: 'true also undoes steps the person made, not only the assistant\'s (default false).', type: 'boolean', default: false } }),
     preview: (a) => { const l = app.lastUndo(); return { wouldUndo: l && (a.any || l.startsWith(PREFIX)) ? [l] : [], note: 'Only the last step is shown: PartCraft\'s history is not listed.' }; },

@@ -2,7 +2,7 @@
 title: Amafini nama-gusset
 summary: Qinisa ingxenye ngefini edwetshwe njengomugqa oyodwa: igcwaliswa kusuka emugqeni kuya ezindongeni, ngobukhulu obusethiwe ngaphesheya kwendiza yesikethi, ohlangothini olukhethayo.
 keywords: fini, gusset, web, stiffener, brace, bracket, ukusekela ikhona, udonga olucekeceke, qinisa
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

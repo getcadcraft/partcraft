@@ -2,7 +2,7 @@
 title: Yhdistä, siirrä ja skaalaa kappaleita; polkutoistot
 summary: Tee erillisiä kappaleita ja yhdistä, vähennä tai leikkaa niitä jälkikäteen, siirrä, käännä, kohdista tai kopioi niitä, skaalaa tasaisesti tai X-, Y- ja Z-suunnassa sekä kopioi muotoelementtejä tai kappaleita käyrää pitkin.
 keywords: kappale, kappaleet, monikappale, uusi kappale, yhdistä, boolean, liitä, leikkaa, vähennä, yhteinen osa, säilytä työkalut, siirrä kappale, kopioi kappale, käännä kappale, kohdista, siirto, skaalaa, epätasainen skaalaus, venytä, affiini, polkutoisto, toisto käyrää pitkin, käyrän ohjaama toisto
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

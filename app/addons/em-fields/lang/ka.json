@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ფრონტის დრო",
-  "fields.surge.r.half": "დრო ნახევარ მნიშვნელობამდე"
+  "fields.surge.r.half": "დრო ნახევარ მნიშვნელობამდე",
+  "fields.error.singular": "სინგულარული მატრიცა",
+  "fields.error.unconnected": "კვანძი არ არის დაკავშირებული ცნობილ ტემპერატურასთან"
 }

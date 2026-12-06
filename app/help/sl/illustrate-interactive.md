@@ -2,7 +2,7 @@
 title: Interaktivna 3D-datoteka
 summary: Priročnik izvozite kot eno datoteko HTML, ki se brez povezave odpre v kateremkoli brskalniku, brez namestitve, računa in sledenja: model, pogledi, kosovnica (povezana v obe smeri), animacija in povečevalo.
 keywords: illustrate, interaktivno, 3d-datoteka, html, brez povezave, pregledovalnik, deljenje, stranka, proizvodna hala
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Izvoz}}, nato {{ui:Kot}} {{ui:Interaktivna 3D-datoteka (HTML, odpre se brez povezave)}}, shrani eno datoteko `.html`. Pošljite jo po e-pošti, shranite na USB-ključek ali v skupno mapo: odpre se v vsakem brskalniku z WebGL 2, na računalniku, tabličnem računalniku ali telefonu.

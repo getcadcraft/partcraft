@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Masa hadapan",
-  "fields.surge.r.half": "Masa ke separuh nilai"
+  "fields.surge.r.half": "Masa ke separuh nilai",
+  "fields.error.singular": "matriks singular",
+  "fields.error.unconnected": "nod tidak disambungkan kepada mana-mana suhu yang diketahui"
 }

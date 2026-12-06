@@ -2,7 +2,7 @@
 title: Piese din fizică: generatoare
 summary: Spațiul de lucru Engineer și operația Corp generat: alegeți un generator, setați intrările lui (debit, presiune, temperaturi, material, imprimantă) și obțineți o piesă dimensionată din formule din manuale, cu fișa ei de date, verificările de fabricație și fișiere pentru instrumentele de analiză. Aceleași intrări dau întotdeauna aceeași piesă.
 keywords: engineer, generator, corp generat, fizică, reguli, schimbător de căldură, distribuitor, ajutaj, rețea, giroid, fișă de date, intrări, determinist, aceleași intrări aceeași piesă, verificări de fabricație, imprimare 3D, pat de pulbere
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **generator** este un script care dimensionează o piesă din cerințe și o construiește. Un generator de schimbător de căldură ia căldura de transferat, cele două debite și temperaturile lor, presiunea și materialul; calculează cât de mare trebuie să fie miezul și cât de groasă peretele lui, îl construiește și spune numerele folosite și de unde provine fiecare. Modificați o intrare și piesa urmează.

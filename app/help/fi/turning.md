@@ -2,7 +2,7 @@
 title: Sorvaus sorvilla
 summary: Pinnan, karkeistuksen, viimeistelyn, uran, katkaisun, kierteen ja poraamisen tekeminen sorvatulle osalle sen ääriviivasta, jonka osa muodostaa pyöriessään. Sorvatyökalut, kierrosta kohti annetut syötöt, sorvipostprosessorit ja mitä ei ole todistettu.
 keywords: sorvaus, sorvi, sorvata, pinnan sorvaus, karkeistus, viimeistely, ura, uritus, katkaisu, kierre, kierteitys, G32, G33, G96, vakiopinnannopeus, css, kärkisäde, vaihtoterä, tanko, istukka, halkaisija, syöttö kierrosta kohti, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacturessa on seitsemän toimenpidettä sorvia varten. Ne toimivat millä tahansa osalla: leikattava on **ääriviiva, jonka osa muodostaa pyöriessään** raaka-aihion keskilinjan ympäri, joten osa, joka ei ole pyöreä, sorvataan alas pyöreään muotoon, joka pitää sen kiinni.

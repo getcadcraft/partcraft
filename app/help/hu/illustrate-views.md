@@ -2,7 +2,7 @@
 title: Nézetek, megjelenések, metszetek és a nagyító
 summary: A kézikönyv rendezett nézetlistát tartalmaz. Minden nézet tárolja a kamerát, a szétszedett állapotot, és minden alkatrészre, hogy látható-e, halvány-e, továbbá az átlátszóságát és színét, valamint a stílust, a metszetet vagy a dobozos kivágást és a nagyítót.
 keywords: illusztrálás, nézet, kamera, elrejtés, szellem, elkülönítés, átlátszóság, szín, metszet, kivágás, nagyító, röntgen, vonalrajz stílus
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## A jelenet és a nézetei

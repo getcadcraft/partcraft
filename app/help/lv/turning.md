@@ -2,7 +2,7 @@
 title: Virpošana uz virpas
 summary: Apdariet, rupji apstrādājiet, apdariniet, izgrieziet rievas, nogriežiet, vītnējiet un urbiet virpotu detaļu no kontūras, ko detaļa veido, griežoties. Virpas instrumenti, padeves uz apgriezienu, virpas postprocesori un kas nav pārbaudīts.
 keywords: virpošana, virpa, virpot, apstrāde, rupjā apstrāde, apdare, rieva, rievošana, nogriešana, nogriešana, vītne, vītnēšana, g32, g33, g96, nemainīgs virsmas ātrums, css, uzgaļa rādiuss, uzgalis, ieliktnis, stienis, patrona, diametrs, padeve uz apgriezienu, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Ražošanai ir septiņas operācijas virpai. Tās strādā ar jebkuru detaļu: griež **kontūru, ko detaļa veido, griežoties** ap zagataves vidu, tāpēc detaļa, kas nav apaļa, tiek virpota līdz apaļai formai, kas to tur.

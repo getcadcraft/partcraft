@@ -2,7 +2,7 @@
 title: Magnetická studie skici
 summary: Proměňte uzavřené profily skic na plochý magnetický model (železo, magnety, cívky), zobrazte pole a přečtěte sílu a moment na tělese.
 keywords: magnet, magnetický, magnetostatický, pole, hustota toku, síla, moment, cívka, jho, železo, křivka B–H, permanentní magnet, pohon, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Použijte {{ui:More}} na panelu nástrojů Prvky › {{ui:Magnetická studie skic…}} u dílu, který má skici. Každý uzavřený tvar ve skicách, které zaškrtnete, je jedna oblast plochého modelu; studie spočítá magnetické pole B, sílu a moment na tělese, které zvolíte.

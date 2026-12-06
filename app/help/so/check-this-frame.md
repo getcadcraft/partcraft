@@ -2,7 +2,7 @@
 title: Hubi qaabkan
 summary: Qaybaha birta ah ee weldment (skid, taageero, frame oo tuubooyin iyo qaybo ah), dhig qalabka cagahiisa iyo taageerada sagxadda, oo eeg inta qayb kasta iyo weld kasta la isticmaalay ee AISC 360-16 ama EN 1993 hoostooda. Caawin ilaa injineer uu dib u eego.
 keywords: frame, weldment, skid, pump skid, structural member, weld, welds, check, AISC 360, EN 1993, utilisation, utilization, support, equipment, load, hollow section, HSS, RHS, CHS, engineer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} wuxuu qaybaha birta toosan ee weldment-ka qaadaa, frame ka dhisaa iyaga, wuxuu xallaa miisaanka birta iyo qalabka aad ku dhigtay, wuxuuna tijaabiyaa qayb kasta iyo weld kasta oo qaybaha isku kulmaan. Hal orod, hal miis.

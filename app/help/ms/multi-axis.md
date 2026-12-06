@@ -2,7 +2,7 @@
 title: Pemesinan 4- dan 5-paksi
 summary: Beritahu PartCraft paksi putaran yang dimiliki mesin, condongkan alat untuk mana-mana operasi biasa, kemaskan permukaan dengan mata pengisar hujung bulat yang condong semasa memotong, atau pusingkan bahagian di bawah alat pada paksi ke-4. Apa yang ditulis ke G-code, dan apa yang belum dibuktikan.
 keywords: 5 paksi, lima paksi, 4 paksi, paksi keempat, pelbagai paksi, multiaxis, 3+2, berindeks, kedudukan, condong, alat condong, putaran, trunnion, meja, kepala, paksi a, paksi b, paksi c, tcp, rtcp, titik pusat alat, g43.4, masa songsang, g93, kinematik, pivot, swarf, sudut lead
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Pembuatan boleh memegang alat pada sudut, dan ia boleh menggerakkan paksi putaran semasa memotong. Tiga perkara melakukannya, dari yang paling mudah hingga ke yang paling kompleks.

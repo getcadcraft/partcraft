@@ -2,7 +2,7 @@
 title: Viste, aspetto, sezioni e lente d'ingrandimento
 summary: Un manuale conserva un elenco ordinato di viste. Ciascuna memorizza la telecamera, lo stato esploso e, per ogni parte, se è mostrata o fantasma, la sua opacità e il colore, oltre a uno stile, una sezione o uno spaccato a riquadro e una lente d'ingrandimento.
 keywords: illustrate, vista, telecamera, nascondi, fantasma, isola, opacità, colore, sezione, spaccato, lente d'ingrandimento, raggi x, stile disegno al tratto
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## La scena e le sue viste

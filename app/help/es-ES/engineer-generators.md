@@ -2,7 +2,7 @@
 title: Piezas a partir de la física: generadores
 summary: El espacio de trabajo Engineer y la operación Cuerpo generado: elija un generador, defina sus datos de entrada (caudal, presión, temperaturas, material, impresora) y obtenga una pieza dimensionada con fórmulas de libros de texto, con su hoja de datos, sus comprobaciones de fabricación y archivos para herramientas de análisis. Los mismos datos de entrada siempre dan la misma pieza.
 keywords: engineer, generador, cuerpo generado, física, reglas, intercambiador de calor, colector, boquilla, retículo, giroide, hoja de datos, datos de entrada, determinista, mismos datos mismo resultado, comprobaciones de fabricación, impresión 3D, lecho de polvo
-from: 5a387dc0
+from: e14794fa
 ---
 
 Un **generador** es un script que dimensiona una pieza a partir de sus requisitos y la construye. Un generador de intercambiadores de calor toma el calor que hay que transferir, los dos caudales y sus temperaturas, la presión y el material; calcula el tamaño que debe tener el núcleo y el espesor de su pared, lo construye y le indica los números que ha usado y de dónde procede cada uno. Si cambia un dato de entrada, la pieza lo sigue.

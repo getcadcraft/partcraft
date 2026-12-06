@@ -2,7 +2,7 @@
 title: El archivo 3D interactivo
 summary: Exporte el manual como un solo archivo HTML que se abre sin conexión en cualquier navegador, sin instalar nada, sin cuenta ni rastreo: el modelo, las vistas, la lista de piezas (enlazada en ambos sentidos), la animación y la lupa.
 keywords: ilustrar, interactivo, archivo 3d, html, sin conexión, visor, compartir, cliente, piso de taller
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Exportar}}, luego {{ui:Como}} {{ui:Archivo 3D interactivo (HTML, se abre sin conexión)}}, guarda un solo archivo `.html`. Envíelo por correo, póngalo en una memoria USB o en una carpeta compartida: se abre en cualquier navegador con WebGL 2, en computadora, tableta o teléfono.

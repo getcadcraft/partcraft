@@ -2,7 +2,7 @@
 title: ዳታ ወደ ውጭ፦ የዳታ ሉህ፣ ፊልዶች እና ሜሾች
 summary: የተፈጠረ አካል የዳታ ሉህን እንደ JSON ወይም PDF፣ ፊልዱን እንደ VTK ምስል (.vti) ወይም OpenVDB ሌቭል ሴት (.vdb) እና ወለሉን እንደ VTK ሜሽ (.vtu) ለ ParaView እና ለሌሎች የትንተና መሳሪያዎች፣ እና ሜሹን እንደ 3MF ከጀነሬተሩ ዳታ ጋር ያስቀምጡ። ተመሳሳዩ ክፍል ሁልጊዜ ተመሳሳይ ፋይሎችን ይጽፋል።
 keywords: export, የዳታ ሉህ, json, pdf, vti, vtu, vtk, paraview, 3mf, ፊልድ, የተፈረመ ርቀት, fea, cfd, ሜታዳታ, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 በ{{ui:ኢንጂነር}} የስራ ቦታ፣ ወይም በተፈጠረ አካል ባህሪያት ውስጥ **ዳታ ውጪ** ይክፈቱ:

@@ -2,7 +2,7 @@
 title: Skedari 3D interaktiv
 summary: Eksporto manualin si një skedar HTML që hapet pa lidhje në çdo shfletues, pa instalim, llogari apo ndjekje: modeli, pamjet, lista e pjesëve (e lidhur në të dy drejtimet), animacioni dhe zmadhuesi.
 keywords: ilustro, interaktiv, skedar 3d, html, pa lidhje, shfaqës, ndarje, klient, dyshemeja e punëtorisë
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksporto}}, pastaj {{ui:Si}} {{ui:Skedar 3D interaktiv (HTML, hapet pa lidhje)}}, ruan një skedar `.html`. Dërgoje me email, vendose në një memorie USB ose në një dosje të përbashkët: hapet në çdo shfletues me WebGL 2, në kompjuter, tablet ose telefon.

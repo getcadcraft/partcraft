@@ -2,7 +2,7 @@
 title: Sondiranje: pronalaženje dijela i postavljanje pomaka
 summary: Dodirnite gornju površinu, stranu, rupu ili izbočinu sondom i pustite upravljačku jedinicu da pomjeri pomak radnog koordinatnog sistema na mjesto gdje je dio zaista, ili samo mjerite. Šta svaka upravljačka jedinica može i šta nije dokazano.
 keywords: sonda, sondiranje, sonda za dodir, dodirno postavljanje nule, pomak radnog koordinatnog sistema, g54, g31, g38.2, preskakanje, referenca, pronalaženje centra, provrt, izbočina, ivica, postavljanje nule, mjerenje, inspekcija, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Sonda}} u Izradi upisuje ciklus sondiranja u program: sonda dodiruje dio, a upravljačka jedinica pomjera pomak radnog koordinatnog sistema (G54) za razliku između mjesta gdje je površina nađena i mjesta gdje je model kaže da treba biti. Kasnije operacije tada režu tamo gdje je dio zaista.

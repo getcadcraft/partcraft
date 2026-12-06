@@ -2,7 +2,7 @@
 title: Simuloi nesteen virtausta (virtaustutkimus)
 summary: Virtaus osan sisäisissä kanavissa tai sen ympärillä laatikossa: tuloaukot, poistoaukot, ilma, vesi tai oma neste, sitten nopeus ja paine siirrettävällä leikkaustasolla, virtaviivat, pintapaine, painehäviö, massatase, vastus ja nostovoima sekä se, mitä laminaarinen menetelmä kertoo ja mitä ei.
 keywords: virtaus, CFD, neste, laskennallinen virtausdynamiikka, virtaussimulointi, ilma, vesi, viskositeetti, tiheys, Reynoldsin luku, laminaarinen, turbulenttinen, painehäviö, tuloaukko, poistoaukko, kansi, korkki, nopeus, virtausnopeus, tilavuusvirta, litraa minuutissa, staattinen paine, virtaviivat, leikkaustaso, vastus, nostovoima, vastuskerroin, nostokerroin, otsapinta-ala, ulkoinen virtaus, sisäinen virtaus, putki, kanava, jakoputki, suutin, lattice Boltzmann, jäännös, konvergenssi
-from: 7dc75f29
+from: 572ae248
 ---
 
 **Virtaus**-tutkimus selvittää, miten neste liikkuu osan sisäisissä kanavissa (**sisäinen**) tai sen ympärillä (**ulkoinen**). Oletuksena se on **laminaarinen, kokoonpuristumaton, isoterminen ja Newtonin neste**: tasainen virtaus nesteessä, jonka tiheys ja viskositeetti pysyvät vakiona, ilman lämpöä, turbulenssia ja painovoimaa. Myös **kokeellinen** turbulenttinen malli on mukana, vain laadullisiin virtauskuvioihin (katso alla). Se toimii verkkoydimen antamille nimetyille pinnoille (katso [Verkkoydin](topic:solid-kernels)).

@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Frontens tid",
-  "fields.surge.r.half": "Tid till halva värdet"
+  "fields.surge.r.half": "Tid till halva värdet",
+  "fields.error.singular": "singulär matris",
+  "fields.error.unconnected": "en nod är inte ansluten till någon känd temperatur"
 }

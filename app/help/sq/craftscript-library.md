@@ -2,7 +2,7 @@
 title: Biblioteka e analizës
 summary: Biblioteka e skripteve të lexueshme të analizës në Hapësirën e skriptit: çfarë ka në secilin grup, hapja e një funksioni vetëm për lexim, koka e tij me metodën, referencat dhe një kontroll, bërja e kopjes së vet, dhe si kopja e merr përsipër nga funksioni i bibliotekës.
 keywords: bibliotekë, craftlib, analizë, elektromagnet, statik, modal, termik, optimizim topologjie, top88, SIMP, elektromagnetikë, elektrostatikë, magnetostatikë, fluid, Boltzmann me rrjetë, LBM, rrjetë, voksel, tetraedra, referenca, kontroll, verifikim, kopje, hije
-from: bf993859
+from: 8de5939f
 ---
 
 Biblioteka e analizës është një grup skriptesh, secili një funksion që mund ta lexoni nga lart poshtë: si ndërtohet matrica e ngurtësisë, ku vendosen kushtet kufitare, cili zgjidhës ekzekutohet, si llogariten rezultatet. Asgjë në të nuk është e fshehur në një kuti të zezë; vetëm qarqet e brendshme të shpejta (matricat e elementeve, zgjidhësit e rrallë, rrjetëzimi) janë të integruara.

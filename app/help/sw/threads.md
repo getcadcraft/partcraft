@@ -2,7 +2,7 @@
 title: Nyuzi kwenye shafti na matundu, zilizochorwa au zilizoundwa
 summary: Weka uzi wa ISO metric au trapezoidal kwenye uso wowote wa duara, shafti au tundu. Iweke ya kipodozi kwa michoro, au unda uzi halisi wa helikali kwa uchapishaji wa 3D, pamoja na nafasi ili sehemu zilizochapishwa zitoshee.
 keywords: uzi, nyuzi, uzi ulioundwa, modelled thread, modeled thread, helikali, helix, skrubu, bolti, nati, shafti, tundu, uzi wa nje, uzi wa ndani, uzi wa kipodozi, uzi wa metric, trapezoidal, acme, skrubu ya kuongoza, Tr16x4, M10, uchapishaji wa 3D, print, nafasi, kutoshea, mkono wa kushoto, tapped
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Thread}} inaweka uzi kwenye nyuso za duara: nje ya shafti (uzi wa nje) au ndani ya tundu (uzi wa ndani). PartCraft inatambua ni ipi kutoka kwa uso.

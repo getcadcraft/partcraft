@@ -2,7 +2,7 @@
 title: Shponi vrima dhe vrima me zgjerim te pikat e skicës
 summary: Vendosni pika në një skicë mbi një faqe, bëni vrima të thjeshta, me zgjerim, konike ose të filetuara (ISO metrike) te çdo pikë, vendosni diametrin dhe thellësinë, dhe rregulloni vrimat që shpohen në drejtimin e gabuar.
 keywords: vrimë, magjistari i vrimës, shpim, filetim i modeluar, printim 3D, zgjerim, cbore, konicitet, csink, vrimë e filetuar, filetim, shpim për filetim, filetim metrik, M6, përmes gjithë, vrimë e verbër, vrimë bulonash, pika, qendrat e vrimave
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Vrimë}} shpon një vrimë te çdo pikë e lirë e një skice. Një pikë e lirë është një pikë e bërë me veglën Pikë, jo fundi i një vije ose qendra e një rrethi.

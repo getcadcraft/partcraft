@@ -2,7 +2,7 @@
 title: Eskizning magnit tahlili
 summary: Eskizlaringizning yopiq konturlarini yassi magnit modelga aylantiring (temir, magnitlar, gʻaltaklar), maydonni koʻring va jismdagi kuch hamda momentni oʻqing.
 keywords: magnit, magnitli, magnitostatik, maydon, magnit oqim zichligi, kuch, moment, gʻaltak, boʻyinturuq, temir, B-H egri chizigʻi, doimiy magnit, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Eskizlari boʻlgan detalda {{ui:Elementlar}} asboblar panelidagi {{ui:Koʻproq}} › {{ui:Eskizlarni magnit tahlili…}} dan foydalaning. Siz belgilagan eskizlardagi har bir yopiq shakl yassi model sohasining bir qismi boʻladi; tahlil magnit maydon B, tanlangan jismdagi kuch va momentni hisoblaydi.

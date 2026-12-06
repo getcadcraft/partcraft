@@ -2,7 +2,7 @@
 title: Guardare dentro con una vista in sezione
 summary: Tagliare la parte o un assieme con un piano per vedere all'interno, con le facce tagliate riempite. Spostare il piano con un cursore, tagliare su una faccia piana che si seleziona, invertire il lato tagliato via.
 keywords: sezione, vista in sezione, taglio, cutaway, sezione trasversale, ritaglio, interno, fetta, piano, tappi, tratteggio, sezione di assieme
-from: a7555f7c
+from: e290c528
 ---
 
 La **vista in sezione** taglia il modello con un piano per vedere all'interno: fori, tasche, spessori di pareti, come le parti di un assieme si incastrano. Funziona in ogni area di lavoro e in un assieme. Si apre dal menu {{ui:Viste}} del gruppo **Vista**, da {{ui:Vista in sezione}}, oppure premendo {{key:X}}. Un riquadro si apre in basso a sinistra della vista.

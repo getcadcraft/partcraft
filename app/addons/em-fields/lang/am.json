@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "የፊት ጊዜ",
-  "fields.surge.r.half": "ግማሽ እሴት እስከሚደርስበት ጊዜ"
+  "fields.surge.r.half": "ግማሽ እሴት እስከሚደርስበት ጊዜ",
+  "fields.error.singular": "ነጠላ ማትሪክስ",
+  "fields.error.unconnected": "አንድ ኖድ ከማንኛውም የታወቀ የሙቀት መጠን ጋር አልተገናኘም"
 }

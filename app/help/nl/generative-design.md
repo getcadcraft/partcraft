@@ -2,7 +2,7 @@
 title: Een vorm laten groeien uit belastingen (Generatief)
 summary: Kies de vlakken die vast zijn en belast worden, gebieden om te behouden en vrij te houden, doelvolumes en materialen, en genereer uitkomsten: de stijfste vormen die per volume zijn gevonden, opnieuw gecontroleerd als volumes, vergeleken in een tabel en gedownload als STL, STEP of een nieuw onderdeel.
 keywords: generatief ontwerp, topologie-optimalisatie, topologieoptimalisatie, SIMP, lichtgewicht, rooster, organische vorm, uitkomsten, vergelijken, massa, volumefractie, behouden, binnenhouden, obstakel, vrijhouden, ontwerpruimte, minimale staafdikte, STL, 3D-printen
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 De werkomgeving Generatief verwijdert materiaal dat de belastingen niet nodig hebben. U zegt waar het onderdeel vastzit en belast wordt, wat moet blijven staan en wat vrij moet blijven; PartCraft vindt de stijfste vorm voor elk doelvolume (**topologie-optimalisatie**), controleert elke vorm opnieuw als volume met het echte materiaal, en toont de uitkomsten naast elkaar. Het werkt op de benoemde vlakken die de mesh-kernel aan het onderdeel geeft (zie [De mesh-kernel](topic:solid-kernels)).

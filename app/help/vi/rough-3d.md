@@ -2,7 +2,7 @@
 title: Thô 3D và gia công phần còn lại
 summary: Dọn phôi quanh toàn bộ mô hình theo từng tầng bằng dao phay đầu phẳng, đầu tròn góc hoặc đầu cầu, để lại lượng dư cho hoàn thiện, rồi để dao nhỏ hơn chỉ cắt ở nơi dao đầu tiên còn để lại vật liệu. Những gì đường chạy đảm bảo, và những gì không.
 keywords: thô 3d, thô, phay thô, gia công phần còn lại, thô phần còn lại, phôi còn lại, lượng dư để lại, bước hạ dao, tầng, tầng z, đường bao, dốc, đâm, cắt lẹm, dao nhỏ hơn
-from: 29ddc266
+from: ded16d2a
 ---
 
 Hai thao tác trong {{ui:Gia công}}, dưới {{ui:Thêm}} trên thanh công cụ, dọn phôi từ **toàn bộ mô hình** theo 3D, với dao giữ thẳng đứng (hoặc dọc theo [hướng dao](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) của thao tác). Chúng không cần chọn đối tượng.

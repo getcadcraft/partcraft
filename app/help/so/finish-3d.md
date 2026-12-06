@@ -2,7 +2,7 @@
 title: Dhamaystirka 3D: isbarbar iyo skallop
 summary: Dhammaystir dusha qalloocan ee moodeelka oo dhan adigoo isticmaalaya qalab bar dhamaad, bull-nose ama falaar ah, xariiqyo isbarbar ah oo xagal kasta leh ama marin masaafo la cayimay u dhexeysa si cirifyada ka dhexeeya ay u hayaan dhererka aad codsatay. Waxa waddooyinku dammaanad qaadayaan iyo waxa aysan dammaanad qaadin.
 keywords: dhamaystirka 3d, dhamaystir, isbarbar, raster, skallop, skallop joogto ah, cusp, bar kubbad, bar bull nose, dusha, tolerance, stepover, janjeer, agab la reebo, drop cutter, godan
-from: 942d2341
+from: 3411b957
 ---
 
 Laba howlgal oo ku jira Wax soo saarka ayaa jari doona **dusha moodeelka oo dhan** iyadoo qalabka lagu hayo toosan (saddex tiir). Ma qaataan wax xulasho ah: waxay ku shaqeeyaan qaybta moodeelka oo dhan ee laga arki karo kor ka. Marka hore qaybta ku dhow (adaptive ama pocket); marinka dhamaystirka ee agab aan la jarin ku jira wuxuu digniin siinayaa inay jari doonto qoto dheer.

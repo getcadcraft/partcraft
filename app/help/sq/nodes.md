@@ -2,7 +2,7 @@
 title: Nyjet: ndërto një model duke lidhur
 summary: Lidh numrat në pika, pikat në kurba, kurbat në sipërfaqe. Ndrysho një numër dhe gjithçka pas tij rindërtohet. Çdo nyje është gjithashtu një rresht CraftScript, dhe grafi ruhet në skedar.
 keywords: nyje, redaktor nyjesh, programim vizual, parametrik, grafik, tela, porta, forma e lirë, freeform, nurbs, loft, nxjerrje, rrotullim, rreth, kurbë, sipërfaqe, seri, interval, rastësor, listë, skript, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Redaktori **Nyjet** ndërton gjeometrinë duke lidhur kutitë me tela. Çdo kuti (një nyje) bën një punë të vogël: krijon një numër, një pikë, një rreth, një loft. Lidh rezultatin e njërës me hyrjen e tjetrës, dhe modeli ndjek kur ndryshon një numër në fillim.

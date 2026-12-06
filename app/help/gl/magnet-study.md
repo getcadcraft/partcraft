@@ -2,7 +2,7 @@
 title: Estudo magnético dun esbozo
 summary: Converta os perfís pechados dos seus esbozos nun modelo magnético plano (ferro, imáns, bobinas), vexa o campo, e lea a forza e o par sobre un corpo.
 keywords: imán, magnético, magnetostático, campo, densidade de fluxo, forza, par, bobina, culatra, ferro, curva B-H, imán permanente, actuador, motor, solenoide, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Use {{ui:More}} na barra de Elementos › {{ui:Magnet study of sketches…}} sobre unha peza que teña esbozos. Cada forma pechada dos esbozos que marque é unha rexión dun modelo plano; o estudo calcula o campo magnético B, a forza e o par sobre un corpo que escolla.

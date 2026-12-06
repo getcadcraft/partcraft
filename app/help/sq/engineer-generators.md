@@ -2,7 +2,7 @@
 title: Pjesë nga fizika: gjeneratorët
 summary: Hapësira e punës Inxhinieri dhe veçoria Trup i gjeneruar: zgjidh një gjenerator, cakto hyrjet e tij (rrjedha, presioni, temperaturat, materiali, printeri), dhe merr një pjesë të përmasuar nga formulat e tekstit, me fletën e saj të të dhënave, kontrollet e prodhimit dhe skedarët për mjetet e analizës. Të njëjtat hyrje japin gjithmonë të njëjtën pjesë.
 keywords: inxhinieri, gjenerator, trup i gjeneruar, fizikë, rregulla, shkëmbyes nxehtësie, kolektor, nozzle, rrjetë, gyroid, fletë të dhënash, hyrje, deterministik, të njëjtat hyrje të njëjta pjesë, kontrolle prodhimi, printim 3D, shtrat pluhuri
-from: 5a387dc0
+from: e14794fa
 ---
 
 Një **gjenerator** është një skriptë që përmason një pjesë nga kërkesat e tua dhe e ndërton. Një gjenerator i shkëmbyesit të nxehtësisë merr nxehtësinë për të lëvizur, dy rrjedhat dhe temperaturat e tyre, presionin dhe materialin; llogarit sa e madhe duhet të jetë bërthama dhe sa e trashë muri i saj, e ndërton, dhe të tregon numrat që përdori dhe nga vjen secili. Ndrysho një hyrje dhe pjesa ndjek.

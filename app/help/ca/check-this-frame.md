@@ -2,7 +2,7 @@
 title: Comprova aquest marc
 summary: Preneu les barres d'acer d'un conjunt soldat (una base, un suport, un marc de tubs i perfils), poseu el material sobre els seus peus i els suports a terra, i veureu quant s'usa cada barra i cada soldadura segons AISC 360-16 o EN 1993. Una ajuda fins que un enginyer l'hagi revisat.
 keywords: marc, conjunt soldat, base, base de bomba, barra estructural, soldadura, soldadures, comprova, AISC 360, EN 1993, utilització, suport, equip, càrrega, secció buida, HSS, RHS, CHS, enginyer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Comprova aquest marc}} agafa les barres d'acer rectes d'un conjunt soldat, construeix un marc amb elles, el resol sota el pes de l'acer i de l'equip que hi poseu, i prova cada barra i cada soldadura on es troben les barres. Una execució, una taula.

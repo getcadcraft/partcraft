@@ -2,7 +2,7 @@
 title: 4- en 5-asbewerking
 summary: Vertel PartCraft watter roterende asse die masjien het, kantel die gereedskap vir enige gewone bewerking, werk 'n oppervlak af met 'n kogel-eindfrees wat leun terwyl dit sny, of draai die onderdeel onder die gereedskap op 'n 4de as. Wat in die G-kode geskryf word, en wat nie bewys is nie.
 keywords: 5-as, vyf-as, 4-as, vierde as, multi-as, meervoudige as, 3+2, geïndekseer, posisioneel, kantel, geskuinsde gereedskap, roterend, draaitafel, kop, A-as, B-as, C-as, TCP, RTCP, gereedskapsentrumpunt, G43.4, omgekeerde tyd, G93, kinematika, draaipunt, swarf, leihoek
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Vervaardiging kan die gereedskap onder 'n hoek hou, en dit kan die roterende asse beweeg terwyl dit sny. Drie dinge doen dit, van die eenvoudigste na die hoogste.

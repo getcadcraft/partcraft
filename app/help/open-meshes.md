@@ -12,7 +12,7 @@ PartCraft opens STL, OBJ and 3MF meshes as **solid bodies**. The body works like
 
 1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.stl`, `.obj` or `.3mf` file. Or drop it on the 3D view.
 2. PartCraft reads it, repairs what it safely can and shows what it found: how many triangles and points, each repair, and whether the mesh now **closes**.
-3. Check **Units in the file** and **Up in the file**. STL and OBJ do not say their units, so millimetres is the guess; a 3MF file says its own. The **Size here** line shows the body's size with your choice, so a part that comes in 25.4 times too small is easy to spot (it was in inches).
+3. Check **Units in the file** and **Up in the file**. STL and OBJ do not say their units, so millimeters is the guess; a 3MF file says its own. The **Size here** line shows the body's size with your choice, so a part that comes in 25.4 times too small is easy to spot (it was in inches).
 4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh.
 
 An **Imported1** feature appears in the history. The status bar says, for example, "bracket.stl is a solid body: 15200.512 mm³, 14 flat faces to sketch on."
@@ -26,7 +26,7 @@ An **Imported1** feature appears in the history. The status bar says, for exampl
 | Doubled triangles removed | A triangle written twice is kept once; two facing opposite ways (an inner wall) are both removed |
 | Small gaps closed | Edges that almost meet (within a thousandth of the part's size) are joined |
 | Holes filled | An opening whose border lies flat is filled whatever its size; a warped one only when it is small |
-| Triangles turned to face outward | Triangles facing the wrong way are turned to agree with their neighbours, and the whole surface to face out |
+| Triangles turned to face outward | Triangles facing the wrong way are turned to agree with their neighbors, and the whole surface to face out |
 
 ## When a mesh does not close
 
@@ -50,5 +50,5 @@ The repaired mesh is stored **inside** the `.partcraft.json` file, so you do not
 
 - At most 3 million triangles and 200 MB in one file.
 - A body made from a mesh is built by the mesh kernel. With the exact kernel on (developers only), it says so and is not built.
-- OBJ materials, texture coordinates and free-form curves are left out; 3MF colours, materials and support objects are left out (the dialog says how many objects were skipped).
+- OBJ materials, texture coordinates and free-form curves are left out; 3MF colors, materials and support objects are left out (the dialog says how many objects were skipped).
 - The body is as fine as the mesh: a coarse STL gives coarse round faces. Holes you drill into it are as round as your own features.

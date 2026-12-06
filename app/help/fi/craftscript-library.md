@@ -2,7 +2,7 @@
 title: Analyysikirjasto
 summary: Analyysikirjasto Skripti-työtilassa: luettavat analyysiskriptit, mitä kukin ryhmä sisältää, funktion avaaminen vain luku -tilassa, sen otsikko menetelmineen, lähteineen ja tarkistuksineen, oman kopion tekeminen ja se, miten kopio korvaa kirjastofunktion.
 keywords: kirjasto, craftlib, analyysi, sähkömagneetti, staattinen, modaalinen, lämpö, topologian optimointi, top88, SIMP, sähkömagnetiikka, sähköstatiikka, magnetostatiikka, neste, hilaboltzmann, LBM, verkko, voksel, tetraedrit, lähteet, tarkistus, varmennus, kopio, varjo
-from: bf993859
+from: 8de5939f
 ---
 
 Analyysikirjasto on joukko skriptejä, joista kukin on funktio, jonka voi lukea alusta loppuun: miten jäykkyysmatriisi kootaan, minne reunaehdot menevät, mikä ratkaisija ajetaan, miten tulokset lasketaan. Mikään siinä ei ole piilossa mustana laatikkona; vain nopeat sisäiset silmukat (elementtimatriisit, harvat ratkaisijat, verkotus) ovat sisäänrakennettuja.

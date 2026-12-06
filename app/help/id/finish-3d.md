@@ -2,7 +2,7 @@
 title: Finishing 3D: sejajar dan scallop
 summary: Selesaikan permukaan lengkung seluruh model dengan end mill bola, bull-nose, atau datar, dalam garis sejajar pada sudut apa pun atau dalam lintasan dengan jarak tertentu, sehingga punggungan di antaranya mempertahankan tinggi yang Anda minta. Apa yang dijamin lintasan dan apa yang tidak.
 keywords: finishing 3d, finishing, sejajar, raster, scallop, scallop konstan, cusp, ball nose, bull nose, permukaan, toleransi, stepover, kemiringan, sisa stok, drop cutter, gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Dua operasi di Manufaktur memotong **seluruh permukaan model** dengan alat yang dijaga tegak (tiga sumbu). Keduanya tidak memerlukan pemilihan: keduanya bekerja pada seluruh bagian model yang dapat terlihat dari atas. Lakukan pengasaran pada benda terlebih dahulu (adaptif atau kantong); pass finishing di atas stok yang belum terpotong akan memberi peringatan bahwa alat akan memotong terlalu dalam.

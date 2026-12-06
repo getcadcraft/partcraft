@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ފުރަތަމަ ވަގުތު",
-  "fields.surge.r.half": "ނިސްފު އަގަށް ހިނގާ ވަގުތު"
+  "fields.surge.r.half": "ނިސްފު އަގަށް ހިނގާ ވަގުތު",
+  "fields.error.singular": "މެޓްރިކްސް ސިންގުލަރެވެ",
+  "fields.error.unconnected": "ނޯޑެއް އެއްވެސް ދަންނަ ޓެމްޕަރޭޗަރަކާ ގުޅިފައި ނުވެއެވެ"
 }

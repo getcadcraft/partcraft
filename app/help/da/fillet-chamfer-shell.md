@@ -2,7 +2,7 @@
 title: Afrund, affas og hulning med Afrund, Affas og Skal
 summary: Vælg kanter og tilføj konstante eller variabel-radius-afrundinger og lige-, to-afstands- eller afstand-og-vinkel-affasninger, gør en del hul med Skal ved at vælge de flader, der skal åbnes, ændr hvilke kanter eller flader en feature bruger, og ret de sædvanlige fejl.
 keywords: afrunding, afrund, blending, affasning, affas, skal, hulning, vægtykkelse, kanter, flader, vælg kanter, shift-klik, åben flade, eksakt kerne, mesh-kerne, ikke lavet
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

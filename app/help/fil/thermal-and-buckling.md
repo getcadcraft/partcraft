@@ -2,7 +2,7 @@
 title: Init, thermal stress at buckling
 summary: Hanapin ang mga temperatura sa piyesa mula sa nakapirming temperatura, heat flux, heat power, convection at radiation (steady o sa paglipas ng panahon), i-load ang stress study na may pagtaas ng temperatura, at hanapin ang load kung saan yumuyuko ang payat na piyesa, kasama ang kaya at hindi kayang sabihin ng bawat paraan.
 keywords: thermal, paglipat ng init, init, temperatura, conduction, convection, film coefficient, radiation, emissivity, heat flux, heat power, heat generation, heat sink, transient, oras, paglamig, pag-init, Crank-Nicolson, implicit Euler, heat balance, thermal stress, thermal stress over time, transient thermal stress, quench, thermal shock, stress history, worst time, thermal expansion, expansion coefficient, buckling, Euler buckling, load factor, critical load, column, slender, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Nakatira ang mga study na ito sa Simulation workspace, katabi ng static stress at natural frequencies (tingnan ang [Check stress and deflection](topic:simulation)). Piliin ang mga ito sa **Type** box ng panel. Gumagamit sila ng parehong mesh ng maliliit na cube at parehong listahan ng material; bawat library material ay may thermal conductivity, specific heat at expansion coefficient (karaniwang handbook values, nakikita sa ilalim ng **Properties**).

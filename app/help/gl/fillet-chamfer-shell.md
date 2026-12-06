@@ -2,7 +2,7 @@
 title: Redondear, biselar e ocar con Redondeo, Chaflán e Casca
 summary: Seleccione arestas e engada redondeos de raio constante ou variable e chafláns de distancia igual, de dúas distancias ou de distancia e ángulo; oque unha peza con Casca seleccionando as caras que se abren, cambie que arestas ou caras usa un elemento e resolva os fallos habituais.
 keywords: redondeo, redondear, mesturar, chaflán, biselar, casca, ocar, grosor da parede, arestas, caras, seleccionar arestas, shift clic, cara aberta, núcleo exacto, núcleo de malla, non construído
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

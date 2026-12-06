@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "ఫ్రంట్ సమయం",
-  "fields.surge.r.half": "అర్ధ విలువకు సమయం"
+  "fields.surge.r.half": "అర్ధ విలువకు సమయం",
+  "fields.error.singular": "ఏకవచన మాత్రిక",
+  "fields.error.unconnected": "ఏ తెలిసిన ఉష్ణోగ్రతతోనూ కనెక్ట్ కాని నోడ్ ఉంది"
 }

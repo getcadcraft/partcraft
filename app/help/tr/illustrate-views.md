@@ -2,7 +2,7 @@
 title: Görünümler, görsel stiller, kesitler ve büyüteç
 summary: Bir kılavuz sıralı bir görünüm listesi tutar. Her görünüm kamerayı, patlatılmış durumu ve her parça için gösterilip gösterilmediğini, soluk olup olmadığını, saydamlığını ve rengini; ayrıca bir stil, bir kesit ya da kutu kesit ve bir büyüteç saklar.
 keywords: illustrate, görünüm, kamera, gizle, soluk, izole et, saydamlık, renk, kesit, kutu kesit, büyüteç, X-ışını, çizgi çizimi stili
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Sahne ve görünümleri

@@ -2,7 +2,7 @@
 title: Visandi magnetuuring
 summary: Muuda visandite suletud profiilid lameda magnetmudeliks (raud, magnetid, mähised), vaata välja ning loe jõudu ja pöördemomenti valitud kehal.
 keywords: magnet, magnetiline, magnetostaatika, väli, magnetvoo tihedus, jõud, pöördemoment, mähis, jugu, raud, B–H kõver, püsimagnet, aktuaator, mootor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Kasuta detailil, millel on visandeid, elementide tööriistaribal {{ui:Veel}} › {{ui:Visandite magnetuuring…}}. Iga märgitud visandi suletud kuju on lameda mudeli üks piirkond; uuring arvutab magnetvälja B, jõu ja valitud keha pöördemomendi.

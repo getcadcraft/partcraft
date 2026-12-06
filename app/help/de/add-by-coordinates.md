@@ -1,59 +1,84 @@
 ---
-title: Skizzengeometrie durch Eingabe von Koordinaten hinzufügen
-summary: Mit Koordinaten hinzufügen im Bereich Skizze platzieren Sie Linien, Mittellinien, Rechtecke, Kreise und Punkte an exakten Positionen, nur mit der Tastatur.
-keywords: Koordinaten, Texteingabe, Tastatureingabe, numerische Eingabe, exakte Position, x y, absolute Koordinaten, Barrierefreiheit, ohne Maus
-from: 5e6c1656
+title: Geometrie per Koordinaten eingeben
+summary: Exakte Punkte beim Zeichnen oder im Bereich „Per Koordinaten hinzufügen“ der Skizze eingeben: absolute, relative und polare Koordinaten für Linien, Bögen, Kreise, Ellipsen, Kegelschnitte und Splines.
+keywords: relative Koordinaten, polare Koordinaten, getippter Bogen, @, Koordinaten, Texteingabe, Tastatureingabe, numerische Eingabe, genaue Position, x y, absolute Koordinaten, Barrierefreiheit, ohne Maus
+from: 1586a06c
 ---
 
-Wenn Sie die Zahlen kennen, ist ihre Eingabe schneller als Klicken und Bemaßen. **Koordinaten hinzufügen** befindet sich im rechten Bereich, sobald eine Skizze geöffnet ist. Damit können Sie eine Skizze auch ganz ohne Zeigegerät aufbauen.
+Wenn Sie die Zahlen kennen, ist das Eintippen schneller als Anklicken und Bemaßen. **Per Koordinaten hinzufügen** steht im rechten Bereich, sobald eine Skizze geöffnet ist. Damit lässt sich eine Skizze auch ganz ohne Zeigegerät aufbauen.
 
-Koordinaten sind in Millimetern angegeben, in den eigenen Achsen der Skizze: x nach rechts und y nach oben, so wie Sie die Skizze sehen, mit (0, 0) am Ursprung (dem roten Kreis mit Kreuz).
+Koordinaten sind in Millimetern angegeben, im eigenen Achsensystem der Skizze: x nach rechts und y nach oben, wenn Sie auf die Skizze blicken, mit (0, 0) im Ursprung (dem roten Kreis mit Kreuz).
 
-## Eine Form hinzufügen
+## So geben Sie einen Punkt ein
+
+| Sie tippen | Bedeutet |
+|---|---|
+| `x, y` oder `#x, y` | Diese Stelle, gemessen vom Ursprung. Ein Leerzeichen funktioniert genauso wie das Komma |
+| `@dx, dy` | So weit vom letzten Punkt entfernt |
+| `d<a` | Ein Abstand `d` vom Ursprung unter `a` Grad, gegen den Uhrzeigersinn von der X-Achse aus |
+| `@d<a` | Dasselbe, vom letzten Punkt aus |
+
+Der letzte Punkt ist der, den Sie zuvor eingegeben oder angeklickt haben. Im Formular zählt jedes Feld ab dem Feld darüber. Wenn noch nichts eingegeben ist, ist es das Ende der letzten Linie oder des letzten Bogens.
+
+## Beim Zeichnen eingeben
+
+Mit einem gewählten Zeichenwerkzeug können Sie einen Punkt eingeben, wo Sie ihn sonst anklicken würden.
+
+- Vor dem ersten Punkt tippen Sie eine Zahl, `-`, `@` oder `#`: Am Zeiger öffnet sich ein Feld. Geben Sie den Punkt ein und drücken Sie {{key:Enter}}.
+- Nach dem ersten Punkt öffnet eine Zahl das Maßfeld (Länge, Radius und so weiter). Tippen Sie darin ein Komma oder `<`, dann wird es als Punkt gelesen. Ein `@` öffnet immer das Punktfeld.
+- Ein Punkt, den Sie genau auf einen vorhandenen Punkt setzen, wird mit ihm verbunden.
+
+Beispiel: Mit {{ui:Linie}} tippen Sie `0,0`, dann `@30<0`, dann `@0,20`.
+
+## Eine Form aus dem Bereich hinzufügen
 
 1. Öffnen Sie eine Skizze (siehe [Erste Skizze zeichnen](topic:sketch-basics)).
-2. Scrollen Sie im rechten Bereich zu **Koordinaten hinzufügen**.
-3. Wählen Sie die Form unter **Hinzufügen**: Linie, Mittellinie, Rechteck, Kreis oder Punkt.
+2. Scrollen Sie im rechten Bereich zu **Per Koordinaten hinzufügen**.
+3. Wählen Sie die Form unter **Hinzufügen**.
 4. Füllen Sie die Felder aus:
 
 | Form | Felder |
 |---|---|
-| Linie | **Von x, y** und **Bis x, y** |
-| Mittellinie | **Von x, y** und **Bis x, y** |
-| Rechteck | **Ecke x, y** und **Gegenüberliegende Ecke x, y** |
-| Kreis | **Mittelpunkt x, y** und **Radius** |
-| Punkt | **Bei x, y** |
+| Linie, Mittellinie | **Von**, **Bis** |
+| Rechteck | **Ecke**, **Gegenecke** |
+| Kreis | **Mittelpunkt**, **Radius** |
+| Punkt | **Bei** |
+| Bogen durch drei Punkte | **Anfang**, **Durch**, **Ende** |
+| Bogen aus Mittelpunkt, Anfang und Öffnungswinkel | **Mittelpunkt**, **Anfang**, **Öffnungswinkel** (ein negativer Winkel läuft im Uhrzeigersinn) |
+| Bogen aus Anfang, Ende und Radius | **Anfang**, **Ende**, **Radius** |
+| Tangentialbogen | **Ende**: Der Bogen verlässt das Ende der letzten Linie oder des letzten Bogens |
+| Ellipse | **Mittelpunkt**, **Ende der großen Achse**, **Kleiner Radius** |
+| Kegelschnitt | **Anfang**, **Scheitel**, **Ende**, **Rho** (leer bedeutet 0,5, also eine Parabel) |
+| Spline | **Punkte**, durch Semikolons getrennt: `0,0; @10,5; @10<-30` |
 
 5. Wählen Sie {{ui:Hinzufügen}}, oder drücken Sie {{key:Enter}} in einem beliebigen Feld.
 
-Die Form erscheint, und die Statusleiste zeigt zum Beispiel „Rechteck hinzugefügt.“ Die Felder leeren sich, bereit für die nächste Form. Jede Ergänzung ist ein einzelner Schritt für {{ui:Rückgängig}}.
+Die Form erscheint, und die Statusleiste zeigt, von wo das nächste `@` zählt. Jede Ergänzung ist ein Schritt für {{ui:Rückgängig}}. Ein Feld, das nicht gelesen werden kann, benennt die Statusleiste.
 
-Geben Sie ein Paar als zwei Zahlen ein, getrennt durch ein Komma oder ein Leerzeichen: `0, 0`, `25 -10` oder `12.5,40`. Negative Zahlen und Dezimalzahlen sind zulässig. Ein Radius muss größer als null sein. Wenn etwas nicht als Zahl gelesen werden kann, zeigt die Statusleiste: ‚Koordinaten als „x, y“ und einen Radius größer als null eingeben.‘
-
-## Beispiel: Umriss einer geschlitzten Platte, eingegeben
+## Beispiel: eine Platte mit Langlöchern, eingetippt
 
 1. Öffnen Sie eine Skizze auf der **Vorderebene**.
-2. **Hinzufügen**: Rechteck. **Ecke x, y**: `-50, -30`. **Gegenüberliegende Ecke x, y**: `50, 30`. {{key:Enter}}.
-3. **Hinzufügen**: Kreis. **Mittelpunkt x, y**: `-30, 0`. **Radius**: `5`. {{key:Enter}}.
-4. **Mittelpunkt x, y**: `30, 0`. **Radius**: `5`. {{key:Enter}}.
-5. Wählen Sie {{ui:Skizze beenden}}, dann {{ui:Extrusion}}: eine Platte von 100 × 60 mit zwei Bohrungen zu je 10 mm.
+2. **Hinzufügen**: Rechteck. **Ecke**: `-50, -30`. **Gegenecke**: `50, 30`. {{key:Enter}}.
+3. **Hinzufügen**: Kreis. **Mittelpunkt**: `-30, 0`. **Radius**: `5`. {{key:Enter}}.
+4. **Mittelpunkt**: `30, 0`. **Radius**: `5`. {{key:Enter}}.
+5. Wählen Sie {{ui:Skizze beenden}}, dann {{ui:Extrusion}}: eine 100 × 60 mm große Platte mit zwei Bohrungen von 10 mm.
 
-## Eingegebene Geometrie wird platziert, nicht fixiert
+## Eingetippte Geometrie ist platziert, nicht festgelegt
 
-Eingegebene Koordinaten setzen die Geometrie an die richtige Stelle, sie sind aber **keine Abhängigkeiten**. Die Formen bleiben blau (unterbestimmt) und können sich bewegen, wenn Sie sie ziehen oder eine andere Bemaßung ändern:
+Eingegebene Koordinaten setzen die Geometrie an die richtige Stelle, sind aber **keine Abhängigkeiten**. Die Formen bleiben blau (unterbestimmt) und können sich bewegen, wenn Sie sie ziehen oder ein anderes Maß ändern:
 
-- Ein eingegebenes Rechteck erhält eigene Eck-, Horizontal- und Vertikal-Abhängigkeiten wie ein gezeichnetes, aber nichts bindet es an den Ursprung;
-- eine eingegebene Linie hat keine Horizontal- oder Vertikal-Abhängigkeit, auch wenn Sie eine waagerechte Linie eingegeben haben;
+- Ein eingegebenes Rechteck erhält seine Eckpunkte sowie horizontale und vertikale Abhängigkeiten wie ein gezeichnetes, aber nichts bindet es an den Ursprung;
+- eine eingegebene Linie hat keine horizontale oder vertikale Abhängigkeit, auch wenn Sie eine waagerechte Linie eingegeben haben;
 - der Mittelpunkt eines eingegebenen Kreises ist frei.
 
-Um die Skizze vollständig zu bestimmen, fügen Sie danach Bemaßungen und Abhängigkeiten hinzu (siehe [Skizze vollständig bestimmen](topic:relations-dimensions)). Wählen Sie zum Beispiel eine Rechteckecke und den Ursprung und dann {{ui:• Deckungsgleich}}, oder bemaßen Sie die Kreismittelpunkte vom Ursprung aus.
+Um die Skizze vollständig zu bestimmen, fügen Sie danach Bemaßungen und Abhängigkeiten hinzu (siehe [Skizze vollständig bestimmen](topic:relations-dimensions)). Wählen Sie zum Beispiel eine Rechteckecke und den Ursprung aus und klicken Sie auf {{ui:• Deckungsgleich}}, oder bemaßen Sie die Kreismittelpunkte vom Ursprung aus.
 
 :::note
-Ohne Zeigegerät kommen Sie so weit: Wechseln Sie mit {{key:Tab}} und den Pfeiltasten zu einer Ebenenzeile im Verlauf, wählen Sie sie mit {{key:Enter}} aus, drücken Sie {{key:S}} zum Skizzieren, fügen Sie hier Formen hinzu und erreichen Sie mit {{key:Tab}} die Schaltfläche **Bearbeiten** neben jeder Bemaßung sowie {{ui:Skizze beenden}}. Das Auswählen von Geometrie und damit das Hinzufügen von Abhängigkeiten oder neuen Bemaßungen erfordert in dieser Version weiterhin einen Klick oder Tipp.
+Ohne Zeigegerät kommen Sie so weit: Mit {{key:Tab}} und den Pfeiltasten gehen Sie zu einer Ebenenzeile im Verlauf, drücken {{key:Enter}}, um sie auszuwählen, drücken {{key:S}} zum Skizzieren, fügen hier Formen hinzu und erreichen mit {{key:Tab}} **Bearbeiten** neben jeder Bemaßung sowie {{ui:Skizze beenden}}. Geometrie auszuwählen und damit Abhängigkeiten oder neue Bemaßungen hinzuzufügen braucht in diesem Stand weiterhin einen Klick oder ein Antippen.
 :::
 
-## Einschränkungen
+## Grenzen
 
-- Bögen können noch nicht eingegeben werden. Zeichnen Sie sie mit dem Bogenwerkzeug, oder geben Sie einen Kreis ein und verwenden Sie Abhängigkeiten.
-- In diesem Feld gibt es keine relativen Koordinaten (vom letzten Punkt) und keine Polarkoordinaten (Länge und Winkel).
-- Eingegebene Geometrie rastet nicht auf vorhandene Punkte ein. Geben Sie dieselben Koordinaten wie bei einem vorhandenen Punkt ein und fügen Sie danach eine Abhängigkeit {{ui:• Deckungsgleich}} zwischen ihnen hinzu, wenn sie verbunden bleiben müssen.
+- Eingegebene Rechtecke, Kreise und Seiten sind nicht am Ursprung festgelegt. Fügen Sie dafür Abhängigkeiten oder Bemaßungen hinzu.
+- Ein Ende, das genau auf einem vorhandenen Punkt eingegeben ist, wird mit ihm verbunden (wenn **Abhängigkeiten beim Zeichnen** in den Einstellungen eingeschaltet ist). Die Ecken eines Rechtecks nicht.
+- Winkel sind in Grad und Längen in Millimetern angegeben. Summen wie `10+5` werden in diesen Feldern nicht gelesen.

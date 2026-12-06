@@ -2,7 +2,7 @@
 title: Strunjire la strung
 summary: Fațarea, degroșarea, finisarea, canelarea, retezarea, filetarea și găurirea unei piese strunjite, din profilul pe care îl face piesa când se rotește. Scule de strung, avansuri pe rotație, posturi de strung și ce nu a fost verificat.
 keywords: strunjire, strung, strunjit, fațare, degroșare, finisare, canelare, canelură, retezare, tăiere, filet, filetare, g32, g33, g96, viteză constantă a suprafeței, css, rază de vârf, plăcuță, bară, mandrină, diametru, avans pe rotație, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Fabricație are șapte operații pentru strung. Ele lucrează pe orice piesă: ce se taie este **profilul pe care îl face piesa când se rotește** în jurul centrului semifabricatului, astfel încât o piesă care nu este rotundă este strunjită până la forma rotundă care o ține.

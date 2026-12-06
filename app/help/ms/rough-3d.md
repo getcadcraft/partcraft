@@ -2,7 +2,7 @@
 title: Kasar 3D dan pemesinan baki
 summary: Kosongkan bahan mentah di sekeliling keseluruhan model aras demi aras dengan mata pengisar rata, hujung lebar atau bulat, dengan meninggalkan bahan untuk kemasan, kemudian biarkan alat yang lebih kecil memotong hanya di tempat alat pertama meninggalkan bahan. Apa yang dijamin oleh laluan ini, dan apa yang tidak.
 keywords: kasar 3d, kasar, pengasaran, pemesinan baki, pengasaran baki, bahan yang tinggal, bahan untuk ditinggalkan, langkah turun, aras, aras z, garis air, landai, tebuk, gouge, alat yang lebih kecil
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dua operasi dalam Pembuatan, di bawah {{ui:More}} dalam bar alatnya, mengosongkan bahan mentah daripada **seluruh model** dalam 3D, dengan alat dikekalkan tegak (atau sepanjang [arah alat](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operasi itu sendiri). Ia tidak memerlukan pemilihan.

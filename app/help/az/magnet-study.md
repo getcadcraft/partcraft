@@ -2,7 +2,7 @@
 title: Eskizin maqnit tədqiqi
 summary: Eskizlərinizin qapalı profillərini düz maqnit modelinə çevirin (dəmir, maqnitlər, bobinlər), sahəni görün və seçdiyiniz cismin üzərindəki qüvvəni və momenti oxuyun.
 keywords: maqnit, maqnitik, maqnitostatik, sahə, maqnit induksiyası, qüvvə, moment, bobin, boyunduruq, dəmir, B-H əyrisi, daimi maqnit, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Eskizləri olan detalda Elementlər alətlər panelində {{ui:Daha çox}} › {{ui:Eskizlərin maqnit tədqiqi…}} istifadə edin. Seçdiyiniz eskizlərdə hər qapalı forma düz modelin bir bölgəsidir; tədqiqat maqnit sahəsi B-ni, seçdiyiniz cisim üzərində qüvvəni və momenti hesablayır.

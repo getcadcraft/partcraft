@@ -2,7 +2,7 @@
 title: Instruksiedokumente
 summary: Verander aansigte in stap-vir-stap-instruksies: 'n omslagblad, een bladsy per stap met sy prent, die onderdele wat dit wys, notas, waarskuwings en gereedskap, en 'n onderdeellys; gestoor as PDF of as een HTML-bladsy wat goed druk. Sjablone is lêers.
 keywords: illustreer, instruksies, samestellingsinstruksies, dienshandleiding, stappe, waarskuwing, gereedskap, sjabloon, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Maak die afdeling {{ui:Instruksies}} oop en klik {{ui:Begin instruksies vanuit die aansigte}}: elke aansig word 'n stap, in die aansigte se volgorde.

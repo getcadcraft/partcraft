@@ -2,7 +2,7 @@
 title: Animarea unui manual
 summary: Adăugați chei pentru piese (poziție, vizibilă sau ascunsă, opacitate, culoare) și pentru cameră la un moment dat, înregistrați pașii unei vederi explodate, redați vederile una după alta, apoi redați-le aici sau salvați un videoclip.
 keywords: ilustrare, animație, cadru cheie, cronologie, animație explodată, cameră, videoclip, webm, mp4, redare
-from: df4f91f9
+from: 9680c20c
 ---
 
 Deschideți secțiunea {{ui:Animație}}:

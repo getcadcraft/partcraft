@@ -2,7 +2,7 @@
 title: Analizės biblioteka
 summary: Skaitomų analizės scenarijų biblioteka Scenarijų darbo srityje: kas yra kiekvienoje grupėje, funkcijos atidarymas tik skaitymui, jos antraštė su metodu, nuorodomis ir patikra, savos kopijos kūrimas ir tai, kaip kopija perima bibliotekos funkciją.
 keywords: biblioteka, craftlib, analizė, elektromagnetas, statinė, modalinė, šiluminė, topologijos optimizavimas, top88, SIMP, elektromagnetika, elektrostatika, magnetostatika, skystis, gardelių Bolcmano metodas, LBM, tinklelis, vokselis, tetraedrai, nuorodos, patikra, tikrinimas, kopija, šešėlis
-from: bf993859
+from: 8de5939f
 ---
 
 Analizės biblioteka – tai scenarijų rinkinys; kiekvienas jų yra funkcija, kurią galima perskaityti iš viršaus iki apačios: kaip surenkama standumo matrica, kur dedamos ribinės sąlygos, koks sprendiklis paleidžiamas, kaip skaičiuojami rezultatai. Joje nieko nepaslėpta juodoje dėžėje; įmontuotos tik greitos vidinės kilpos (elementų matricos, retųjų matricų sprendikliai, tinklelio kūrimas).

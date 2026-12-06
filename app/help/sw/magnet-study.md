@@ -2,7 +2,7 @@
 title: Uchunguzi wa sumaku wa mchoro
 summary: Geuza maumbo yaliyofungwa ya michoro yako kuwa modeli bapa ya sumaku (chuma, sumaku, koili), tazama uwanja, na usome nguvu na torki kwenye mwili.
 keywords: sumaku, kisumaku, magnetostatic, uwanja, msongamano wa mtiririko, nguvu, torki, koili, yoke, chuma, curve ya B-H, sumaku ya kudumu, actuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Tumia {{ui:Zaidi}} katika upau wa zana wa {{ui:Vipengele}} › {{ui:Uchunguzi wa sumaku wa michoro…}} kwenye sehemu yenye michoro. Kila umbo lililofungwa katika michoro uliyoweka tiki ni eneo moja la modeli bapa; uchunguzi hukokotoa uwanja wa sumaku B, nguvu na torki kwenye mwili unaochagua.

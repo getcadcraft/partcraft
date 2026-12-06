@@ -2,7 +2,7 @@
 title: Amacingo ezinsimbeni nasemigodini, adwetshiwe noma emodeliwe
 summary: Faka icingo le-ISO metric noma le-trapezoidal kunoma yiliphi ubuso obujikelezayo, insimbi noma umgodi. Ligcine lingumbala wamadrowing noma yenza icingo lehelical langempela ukuze kuphrintwe nge-3D, nokuhlukana okuzo izingxenye ezi-printed zihlangane.
 keywords: icingo, amacingo, icingo elimodeliwe, icingo elimodeliwe, helical, helix, screw, bolt, nut, insimbi, umgodi, icingo langaphandle, icingo langaphakathi, icingo elibukeka kuphela, icingo le-metric, trapezoidal, acme, lead screw, Tr16x4, M10, ukuphrinta nge-3D, print, clearance, fit, isandla sokhohlo, esikiwe
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Ucingo}} ibeka icingo ezindaweni ezijikelezayo: ngaphandle kwensimbi (icingo langaphandle) noma ngaphakathi komgodi (icingo langaphakathi). I-PartCraft iyazi ukuthi yiyiphi kusuka ebusweni.

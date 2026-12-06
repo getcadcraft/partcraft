@@ -2,7 +2,7 @@
 title: Studim magnetik i një skice
 summary: Kthe profilet e mbyllura të skicave të tua në një model magnetik të sheshtë (hekur, magnet, bobina), shiko fushën dhe lexo forcën dhe çift-rrotullimin mbi një trup.
 keywords: magnet, magnetik, magnetostatik, fushë, dendësi fluksi, forcë, çift-rrotullim, bobinë, jug, hekur, kurbë B-H, magnet i përhershëm, aktuator, motor, solenoid, maxwell
-from: 604efc3b
+from: efb96eac
 ---
 
 Përdor {{ui:Më shumë}} në shiritin e veçorive › {{ui:Studim magnetik i skicave…}} mbi një pjesë që ka skica. Çdo formë e mbyllur në skicat që shënon është një rajon i një modeli të sheshtë; studimi llogarit fushën magnetike B, forcën dhe çift-rrotullimin mbi një trup që zgjedh.

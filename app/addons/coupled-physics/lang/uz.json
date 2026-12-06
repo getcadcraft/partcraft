@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Sifat koeffitsiyenti",
   "physics.mems.a.um": "Oraliq (µm)",
   "physics.mems.a.q": "Sifat koeffitsiyenti",
-  "physics.stray.p.layout": "Sahna kesimi: manba koʻk, detektor qizil"
+  "physics.stray.p.layout": "Sahna kesimi: manba koʻk, detektor qizil",
+  "physics.error.notpd": "musbat aniqlangan emas",
+  "physics.error.forward": "semi2d: toʻgʻri siljish modellashtirilmagan",
+  "physics.drive.u.pole_pairs": "qutb juftliklari",
+  "physics.drive.u.pct_first": "birinchisining %",
+  "physics.stray.u.source_port": "° manba porti",
+  "physics.stray.u.detector_port": "° detektor porti"
 }

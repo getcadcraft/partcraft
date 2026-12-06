@@ -2,7 +2,7 @@
 title: Ulir pada poros dan lubang, digambar atau dimodelkan
 summary: Pasang ulir metrik ISO atau trapesium pada muka bulat mana pun, poros atau lubang. Biarkan sebagai kosmetik untuk gambar, atau modelkan ulir heliks yang sebenarnya untuk pencetakan 3D, dengan kelonggaran agar part cetak dapat pas.
 keywords: ulir, ulir termodelkan, heliks, helix, sekrup, baut, mur, poros, lubang, ulir luar, ulir dalam, ulir kosmetik, ulir metrik, trapesium, acme, sekrup pengarah, Tr16x4, M10, pencetakan 3D, cetak, kelonggaran, pas, ulir kiri, ditap
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Ulir}} memasang ulir pada muka bulat: bagian luar poros (ulir luar) atau bagian dalam lubang (ulir dalam). PartCraft mengetahui jenisnya dari muka tersebut.

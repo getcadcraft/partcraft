@@ -2,7 +2,7 @@
 title: 3D-viimistlus: paralleelne ja lainetus
 summary: Viimista kogu mudeli kõver pind kuulotsaga, ümarotsaga või lameotsaga freesiga paralleelsete joontega mis tahes nurga all või läbikäikudena, mis on üksteisest määratud kaugusel, nii et nendevahelised harjad jäävad soovitud kõrgusele. Mida teekonnad tagavad ja mida mitte.
 keywords: 3d-viimistlus, viimistlus, paralleelne, raster, lainetus, konstantne lainetus, hari, kuulotsaga frees, ümarotsaga frees, pind, toleranss, sammu vahe, kalle, jäetav ülemõõt, langev lõikur, ülelõige
-from: 942d2341
+from: 3411b957
 ---
 
 Kaks toimingut Valmistamises lõikavad **kogu mudeli pinda**, hoides tööriista vertikaalselt (kolm telge). Need ei vaja valikuid: nad töötavad kogu mudelil, mis on ülevalt nähtav. Esmalt tee detailist jäme lõige (adaptiivne või tasku); viimistlusläbik lõikamata toorikul hoiatab, et see lõikaks sügavale.

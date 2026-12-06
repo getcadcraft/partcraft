@@ -2,7 +2,7 @@
 title: Mira a l'interior amb una vista de secció
 summary: Talla la peça o un conjunt amb un pla per veure'n l'interior, amb les cares de tall omplertes. Moveu el pla amb un control lliscant, talleu sobre una cara plana on feu clic, i invertiu quin costat es talla.
 keywords: secció, vista de secció, tall, retallat, secció transversal, retall de visió, interior, llesca, pla, tapes, trama, secció de conjunt
-from: a7555f7c
+from: e290c528
 ---
 
 La **vista de secció** talla el model amb un pla perquè pugueu veure dins: forats, buits, gruixos de paret i com encaixen les peces d'un conjunt. Funciona en tots els espais de treball i en un conjunt. Obriu-la des del menú {{ui:Vistes}} del grup **Vista**, {{ui:Vista de secció}}, o premeu {{key:X}}. S'obre una targeta a la part inferior esquerra de la vista.

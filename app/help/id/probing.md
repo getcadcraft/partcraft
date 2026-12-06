@@ -2,7 +2,7 @@
 title: Probing: temukan benda dan atur offset benda kerja
 summary: Sentuh muka atas, sisi, lubang, atau tonjolan dengan probe dan biarkan kontrol memindahkan offset benda kerja ke posisi benda yang sebenarnya, atau hanya mengukur. Apa yang dapat dilakukan setiap kontrol, dan apa yang belum terbukti.
 keywords: probe, probing, touch probe, probe sentuh, touch off, offset benda kerja, g54, g31, g38.2, skip, datum, cari pusat, bor, tonjolan, tepi, atur nol, ukur, inspeksi, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} di Manufaktur menuliskan siklus probing ke dalam program: probe menyentuh benda, dan kontrol memindahkan offset benda kerja (G54) sebesar selisih antara tempat permukaan ditemukan dan tempat model menyatakannya. Operasi berikutnya kemudian memotong di tempat benda yang sebenarnya.

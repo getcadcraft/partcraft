@@ -2,7 +2,7 @@
 title: Ribas un stūra balsti
 summary: Stiprinājiet detaļu ar ribu, ko zīmējat kā vienu līniju: tā aizpilda telpu no līnijas līdz sienām, iestatītā biezumā pāri skices plaknei, jūsu izvēlētajā pusē.
 keywords: riba, stūra balsts, siena, stiprinājums, balsts, stūra atbalsts, plāna siena, nostiprināt
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

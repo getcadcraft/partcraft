@@ -2,7 +2,7 @@
 title: Otevření STL, OBJ nebo 3MF jako plného tělesa
 summary: Proměňte síť ze skeneru, webu pro 3D tisk nebo jiného programu na těleso, které lze řezat, přidávat a kreslit na něj náčrt; co PartCraft na cestě opraví a co opravit nemůže.
 keywords: stl, obj, 3mf, síť, síť na těleso, převod sítě, sken, vodotěsný, opravy, díry, mezery, jednotky, osa nahoru, importované těleso, ploché plochy
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft otevírá sítě STL, OBJ a 3MF jako **plná tělesa**. Těleso se chová jako každé jiné: řežte ho, přidávejte k němu, vrtejte, vzorujte, použijte jej v sestavě nebo pro obrábění a kreslete na jeho rovné plochy náčrt. Vlastní historii nemá: síť je jen trojúhelníky, takže její rozměry nelze měnit, pouze k ní přidávat nebo z ní odebírat.

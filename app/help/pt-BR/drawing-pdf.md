@@ -2,7 +2,7 @@
 title: Fazer um desenho com vistas, corte e GD&T
 summary: Abra a folha de desenho, adicione cortes, detalhes, vistas auxiliares, de quebra e de planificação, mova-as, use mais folhas, posicione símbolos GD&T, preencha a legenda e as revisões, e exporte o desenho como PDF.
 keywords: corte alinhado, corte parcial, vista auxiliar, vista de quebra, vista quebrada, vista de planificação, primeiro diedro, terceiro diedro, retrato, paisagem, folhas, várias folhas, mover vista, alinhar vistas, vista traseira, copiar vista, tabela de furos, tabela de furação, posições dos furos, etiquetas, desenho, desenho 2D, folha, tamanho da folha, a4, a3, a2, a1, a0, ansi, legenda, revisão, quadro de revisão, número do desenho, material, pdf, vistas, ortográfico, isométrica, vista em corte, vista de detalhe, gd&t, referência, quadro de controle de forma, tolerância, posição, planeza, acabamento superficial, rugosidade, imprimir
-from: 1f824756
+from: cd3ac609
 ---
 
 O PartCraft faz um desenho a partir da peça: vistas frontal, superior e direita, uma vista isométrica, dimensões gerais e uma legenda em uma folha de A4 a A0 ou ANSI A a E. Além disso, você pode adicionar quantos cortes e detalhes precisar, vistas auxiliares, de quebra e padrão, mais folhas e símbolos GD&T. O desenho se atualiza quando a peça muda, e suas vistas, folhas e configurações são salvas no arquivo da peça.

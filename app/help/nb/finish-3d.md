@@ -3,7 +3,7 @@ title: 3D-finish: parallell og kamskjell
 summary: Finish hele modellens buede overflate med en kulefres, radiusfres eller flat fres, i parallelle linjer i valgt vinkel eller i gang med fast avstand, slik at kammene mellom dem får høyden du ber om. Hva banene garanterer, og hva de ikke gjør.
 keywords: 3d-finish, finish, parallell, raster, kamskjell, konstant kamskjell, kam, kulefres, radiusfres, overflate, toleranse, stegavstand, helning, materiale å la stå igjen, fallfres, overskjæring
 
-from: 942d2341
+from: 3411b957
 ---
 
 To operasjoner i Produksjon freser **hele modellens overflate** med verktøyet holdt vertikalt (tre akser). De krever ingen valg: de arbeider på all modellen som kan sees ovenfra. Grovbearbeid delen først (adaptiv eller lomme); en finishgang over ufreset råemne gir en advarsel om at den vil skjære dypt.

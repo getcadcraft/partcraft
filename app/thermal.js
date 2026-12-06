@@ -284,7 +284,7 @@ export function csrPcg(P, val, b, { x0 = null, tol = 1e-10, maxIter = 0, prec = 
     let rn = 0; for (let i = 0; i < n; i++) rn += r[i] * r[i];
     res = Math.sqrt(rn) / bn;
     if (res < tol) break;
-    if (cancelled && (it & 31) === 0 && cancelled()) throw new Error('Cancelled');
+    if (cancelled && (it & 31) === 0 && cancelled()) throw new Error('Canceled');
     csrMul(P, val, p, q);
     let pq = 0; for (let i = 0; i < n; i++) pq += p[i] * q[i];
     if (!(pq > 0)) break;
@@ -433,7 +433,7 @@ export function solveHeat(mesh, opts) {
     radInfo = rad.length ? { iterations: steps, converged: true, linearised: 'about the previous step' } : null;   // i18n-ignore: a data note, never shown
     let fa = fBase;
     for (let s = 1; s <= last; s++) {
-      if (cancelled && cancelled()) throw new Error('Cancelled');
+      if (cancelled && cancelled()) throw new Error('Canceled');
       if (!A || rad.length) {
         Ka = Float64Array.from(Kv); fa = Float64Array.from(fBase);
         if (rad.length) { updateHr(T); withRad(Ka, fa); }

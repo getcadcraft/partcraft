@@ -2,7 +2,7 @@
 title: Hreyfa handbók
 summary: Settu lykil á hluta (staðsetning, sýnilegt eða falið, ógegnsæi, litur) og myndavélina á tíma, skráðu skref sundurtekinnar sýnar, spilaðu sýnirnar hverja á eftir annarri, og spilaðu síðan hér eða vistaðu myndband.
 keywords: myndskreyting, hreyfing, lykilrammi, tímalína, sundurtekin hreyfing, myndavél, myndband, webm, mp4, spila
-from: df4f91f9
+from: 9680c20c
 ---
 
 Opnaðu {{ui:Hreyfing}}-hlutann:

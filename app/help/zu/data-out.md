@@ -2,7 +2,7 @@
 title: Ukuphuma kwedatha: ishidi ledatha, izinsimu namameshi
 summary: Gcina ishidi ledatha lomzimba owenziwe njenge-JSON noma i-PDF, insimu yawo njengesithombe se-VTK (.vti) noma isethi lezinga le-OpenVDB (.vdb), nobuso bawo njengemesh ye-VTK (.vtu) ye-ParaView namanye amathuluzi okuhlaziya, nemesh njenge-3MF equkethe idatha yomenzi. Ingxenye efanayo ihlala ibhala amafayela afanayo.
 keywords: ukuthumela, ishidi ledatha, json, pdf, vti, vtu, vtk, paraview, 3mf, insimu, ukuphambuka okusayiniwe, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Ku-workspace ye-{{ui:Unjiniyela}}, noma ezakhiweni zomzimba oyenziwe, vula **Ukuphuma kwedatha**:

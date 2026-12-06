@@ -2,7 +2,7 @@
 title: Ribben en knoopplaten
 summary: Verstevig een onderdeel met een rib die als één lijn wordt getekend: hij vult van de lijn tot de wanden, met een vaste dikte dwars op het schetsvlak, aan de kant die u kiest.
 keywords: rib, knoopplaat, lijf, versteviging, verband, beugel, hoeksteun, dunne wand, versterken
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

@@ -2,7 +2,7 @@
 title: Roter et dreid emne
 summary: Skisser en halv profil ved siden av en midtlinje, roter den til et rundt emne, velg akse og vinkel, og bruk en rotert utskjæring til riller.
 keywords: roter, rotert tapp, rotert utskjæring, dreid emne, dreiebenk, aksel, akse, midtlinje, rille, vinkel, rotasjonskutt
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Roter}} snur en profil rundt en akse, som et emne laget i en dreiebenk: aksler, remskiver, flenser, knotter. Rotert utskjæring (i menyen {{ui:Mer}} i gruppen Funksjoner) snurrer en profil for å fjerne materiale, til riller og utsparinger.

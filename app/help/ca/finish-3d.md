@@ -2,7 +2,7 @@
 title: Acabat 3D: paral·lel i festó
 summary: Acabeu la superfície corba de tot el model amb una fresa de punta esfèrica, arrodonida o plana, en línies paral·leles a qualsevol angle o en passades separades una distància fixada perquè les crestes entre elles tinguin l'altura que demaneu. Què garanteixen les trajectòries i què no.
 keywords: acabat 3d, acabat, paral·lel, trama, festó, festó constant, cresta, punta esfèrica, punta arrodonida, superfície, tolerància, pas lateral, pendent, material a deixar, fresa de caiguda, rascada
-from: 942d2341
+from: 3411b957
 ---
 
 Dues operacions de Fabricació tallen la **superfície de tot el model** amb l'eina mantinguda en vertical (tres eixos). No demanen cap selecció: treballen sobre tot el model que es pot veure des de dalt. Desbasteu primer la peça (adaptatiu o buidatge); una passada d'acabat sobre material sense tallar avisa que tallaria massa profund.

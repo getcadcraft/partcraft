@@ -2,7 +2,7 @@
 title: Toplota, toplotni napon i izvijanje
 summary: Nađite temperature u delu iz fiksnih temperatura, toplotnog fluksa, toplotne snage, konvekcije i zračenja (stacionarno ili tokom vremena), opteretite studiju napona porastom temperature i nađite opterećenje pri kom se vitak deo izvija, uz to šta svaka metoda može i ne može da kaže.
 keywords: toplota, prenos toplote, temperatura, provođenje, konvekcija, koeficijent prelaza, zračenje, emisivnost, toplotni fluks, toplotna snaga, generisanje toplote, toplotni ponor, prelazno, vreme, hlađenje, zagrevanje, Krank–Nikolson, implicitni Ojler, toplotni bilans, toplotni napon, toplotni napon tokom vremena, prelazni toplotni napon, kaljenje, toplotni udar, istorija napona, najgori trenutak, toplotno širenje, koeficijent širenja, izvijanje, Ojlerovo izvijanje, faktor opterećenja, kritično opterećenje, stub, vitak, sopstvena vrednost
-from: 1a1b7545
+from: 52740004
 ---
 
 Ove studije su u radnom okruženju Simulacija, uz statički napon i prirodne frekvencije (pogledajte [Provera napona i progiba](topic:simulation)). Biraju se u polju **Vrsta** na panelu. Koriste istu mrežu malih kocaka i istu listu materijala; svaki materijal iz biblioteke ima toplotnu provodljivost, specifičnu toplotu i koeficijent širenja (tipične vrednosti iz priručnika, prikazane pod **Svojstva**).

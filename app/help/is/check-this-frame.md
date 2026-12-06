@@ -2,7 +2,7 @@
 title: Athuga þessa grind
 summary: Taktu stálbitana úr suðusamsetningu (sleða, stand, grind úr rörum og sniðum), settu tækin á fæturna og stuðningana á gólfið og sjáðu hversu mikið af hverjum bita og hverri suðu er notað samkvæmt AISC 360-16 eða EN 1993. Hjálpartæki þar til verkfræðingur hefur yfirfarið það.
 keywords: grind, suðusamsetning, sleði, dæluspjald, burðarhluti, suða, suður, athuga, AISC 360, EN 1993, nýting, stuðningur, tæki, álag, holt snið, HSS, RHS, CHS, verkfræðingur
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Athuga þessa grind}} tekur beina stálbita suðusamsetningar, byggir grind úr þeim, leysir hana undir þyngd stálsins og tækjanna sem þú setur á hana, og prófar sérhvern bita og sérhverja suðu þar sem bitar mætast. Ein keyrsla, ein tafla.

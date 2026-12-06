@@ -2,7 +2,7 @@
 title: Magnetna polja u 2-D (vodič)
 summary: Izračunaj magnetno polje elektromagneta ili trajnog magneta uz biblioteku za analizu: pokreni primjere, čitaj gustinu fluksa, polje u zazoru, induktivnost i privlačenje, mijenjaj dizajn, i napravi vlastiti model kalemova, magneta i željeza.
 keywords: magnetno, magnetostatika, magnetno polje, gustina fluksa, tesla, elektromagnet, solenoid, kalem, amper-zavoji, željezno jezgro, zračni zazor, permeabilnost, induktivnost, magnetna sila, reluktansa, magnetno kolo, vektorski potencijal, elektromagnetika, konačni elementi, fem, motor, aktuator, transformator, magnetostatic2d, trajni magnet, neodim, ndfeb, ferit, remanencija, radna tačka, povrat, curenje, magnet za držanje
-from: 215f6601
+from: f71cbb28
 ---
 
 Biblioteka za analizu u PartCraft-u može izračunati magnetno polje kalemova i željeza u 2-D: presjek nečega što je dugačko i isto duž cijele dužine, kao što su elektromagnet, jezgro transformatora, sabirnica ili presjek motora. Ovaj vodič pokreće primjer elektromagneta iz biblioteke, čita šta on kaže, mijenja ga, pokazuje kako modelirati vlastiti oblik, a zatim dodaje trajni magnet.

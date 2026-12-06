@@ -2,7 +2,7 @@
 title: 3D रफिंग आणि रेस्ट मशीनिंग
 summary: फ्लॅट, बुल-नोज किंवा बॉल एंड मिलने संपूर्ण मॉडेलभोवतीचा स्टॉक स्तरानुसार साफ करा, फिनिशिंगसाठी काही सोडून, मग एक लहान टूल फक्त जिथे पहिल्याने मटेरियल सोडले तिथे कापू द्या. पाथ काय हमी देतात, आणि काय देत नाहीत.
 keywords: 3d roughing, roughing, rough, rest machining, rest roughing, remaining stock, stock to leave, stepdown, levels, z level, waterline, ramp, plunge, gouge, smaller tool
-from: 29ddc266
+from: ded16d2a
 ---
 
 उत्पादनमधील, त्याच्या टूलबारमधील {{ui:अधिक}} खाली, दोन ऑपरेशन्स **संपूर्ण मॉडेलवरील** स्टॉक 3D मध्ये साफ करतात, टूल सरळ (किंवा ऑपरेशनच्या स्वतःच्या [टूल दिशेने](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)) ठेवून. त्यांना कोणतेही पिक लागत नाहीत.

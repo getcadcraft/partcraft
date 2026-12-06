@@ -2,7 +2,7 @@
 title: Simuloni rrjedhën e fluidit (studim rrjedhjeje)
 summary: Rrjedha përmes kanaleve brenda një pjese ose rreth saj në një kuti: hyrje, dalje, ajër, ujë ose fluidi juaj, pastaj shpejtësia dhe presioni në një plan prerës të lëvizshëm, vijat e rrjedhës, presioni sipërfaqësor, rënia e presionit, bilanci i masës, tërheqja dhe ngritja, me atë që metoda laminare mund dhe nuk mund të tregojë.
 keywords: rrjedhë, CFD, fluid, dinamikë numerike e fluideve, simulim rrjedhjeje, ajër, ujë, viskozitet, dendësi, numri Reynolds, laminar, turbulent, rënie presioni, humbje ngarkese, hyrje, dalje, kapak, mbulesë, shpejtësi, debit, debit volumi, litra në minutë, presion statik, vijat e rrjedhës, plan prerës, plan seksioni, tërheqje, ngritje, koeficienti i tërheqjes, koeficienti i ngritjes, sipërfaqe ballore, rrjedhë e jashtme, rrjedhë e brendshme, tub, kanal, kolektor, nozël, lattice Boltzmann, mbetje, konvergjencë
-from: 7dc75f29
+from: 572ae248
 ---
 
 Një studim **Rrjedhje** llogarit se si lëviz një fluid përmes kanaleve brenda pjesës suaj (**të brendshme**) ose rreth saj (**të jashtme**). Si parazgjedhje është **laminar, i pangjeshshëm, izotermik dhe Njutonian**: rrjedhë e qetë e një fluidi, dendësia dhe viskoziteti i të cilit mbeten fiks, pa nxehtësi, pa turbulencë dhe pa gravitet. Ka gjithashtu një model turbulent **eksperimental**, vetëm për modele cilësore (shih më poshtë). Ai punon mbi sipërfaqet e emërtuara që i jep kerneli i rrjetit pjesës (shih [Kerneli i rrjetit](topic:solid-kernels)).

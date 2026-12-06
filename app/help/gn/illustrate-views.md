@@ -2,7 +2,7 @@
 title: Vistas, aspectos, cortes ha lupa
 summary: Manual ohenduva vistas ordenadas lista. Cada peteĩ ohenói cámara, explosionado estado ha pieza-pe ohechaukáva térã fantasma, opacidad ha color, peteĩ estilo, sección térã caja corte ha lupa.
 keywords: illustrate, vista, cámara, ocultar, fantasma, aislar, opacidad, color, sección, corte en caja, lupa, rayos x, estilo de línea
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## La escena ha sus vistas

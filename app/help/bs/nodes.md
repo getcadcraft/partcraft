@@ -2,7 +2,7 @@
 title: Čvorovi: izrada modela povezivanjem
 summary: Poveži brojeve u tačke, tačke u krive, krive u površine. Promijeni broj i sve nizvodno se ponovo gradi. Svaki čvor je ujedno red CraftScript-a, a graf se čuva u datoteci.
 keywords: čvorovi, uređivač čvorova, vizuelno skriptiranje, parametarski, graf, žice, priključci, slobodna forma, freeform, nurbs, prelaz, izvlačenje, rotacija, kružnica, kriva, površina, niz, opseg, slučajno, lista, skripta, craftscript, grasshopper
-from: 3a4625de
+from: 57b47945
 ---
 
 Uređivač **Čvorovi** gradi geometriju povezivanjem kutija. Svaka kutija (čvor) obavlja jedan mali posao: pravi broj, tačku, krug, prelaz. Rezultat jednog povežeš s ulazom sljedećeg, i model prati kad promijeniš broj na početku.

@@ -2,7 +2,7 @@
 title: Obróbka zgrubna 3D i obróbka resztek
 summary: Wybieraj materiał warstwami wokół całego modelu płaskim, zaokrąglonym albo kulistym frezem palcowym, zostawiając naddatek na wykończenie, a potem pozwól mniejszemu narzędziu skrawać tylko tam, gdzie pierwsze zostawiło materiał. Co gwarantują ścieżki, a czego nie.
 keywords: zgrubna 3D, zgrubne, obróbka zgrubna, obróbka resztek, pozostały materiał, naddatek, głębokość przejścia, poziomy, poziom z, waterline, rampa, zanurzenie, wgryzienie, mniejsze narzędzie
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dwie operacje w Wytwarzaniu, pod {{ui:Więcej}} na jego pasku narzędzi, wybierają materiał z **całego modelu** w 3D, z narzędziem utrzymywanym pionowo (albo wzdłuż [kierunku narzędzia](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) tej operacji). Nie wymagają wskazywania.

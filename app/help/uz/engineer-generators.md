@@ -2,7 +2,7 @@
 title: Fizikadan detallar: generatorlar
 summary: Engineer ish maydoni va Yaratilgan jism elementi: generator tanlang, uning kirishlarini (oqim, bosim, haroratlar, material, printer) belgilang va darslik formulalari bilan oʻlchangan detalni, uning maʼlumot varagʻi, ishlab chiqarish tekshiruvlari va tahlil vositalari uchun fayllari bilan oling. Bir xil kirishlar doim bir xil detalni beradi.
 keywords: engineer, generator, yaratilgan jism, fizika, qoidalar, issiqlik almashtirgich, kollektor, shtutser, panjara, giroid, maʼlumot varagʻi, kirishlar, deterministik, bir xil kirish bir xil detal, ishlab chiqarish tekshiruvlari, 3D chop etish, kukunli yotqizish
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** — bu talablaringizdan detalni oʻlchaydigan va uni quradigan skript. Issiqlik almashtirgich generatori uzatiladigan issiqlikni, ikki oqimni va ularning haroratlarini, bosim va materialni oladi; yadroning qanchalik katta boʻlishi va devorining qanchalik qalin boʻlishi kerakligini hisoblaydi, uni quradi va ishlatgan raqamlaringizni hamda ularning qayerdan olinganini aytadi. Kirishni oʻzgartiring — detal ortidan oʻzgaradi.

@@ -6,6 +6,7 @@
  */
 import { t } from './i18n.js';
 import * as A from './assembly.js';
+import * as PAT from './asm-pattern.js';   // 0.13 MW.9: component patterns
 import { regenerate, faceRefAt } from './kernel.js';
 import * as WS from './workspaces.js';
 import { refForName } from './brep.js';
@@ -13,6 +14,7 @@ import * as V from './vec.js';
 import * as P from './part.js';
 import * as SUB from './asm-sub.js';   // ORS4.4: sub-assemblies and joint couplings
 import * as CP from './asm-couple.js';
+import * as STATE from './asm-states.js';   // 0.13 MW.8
 import { asmRows, revealFlips } from './asm-tree.js';
 import { treeSearch } from './tree-search.js';
 import { createAsmLinks, isAssemblyText } from './asm-sub-ui.js';
@@ -56,13 +58,15 @@ export function mountAssembly(ctx) {
       const have = ST.asmBuilds.get(pid);
       if (!have || have.src !== p.part) {
         const src = p.part;
+        const tb = performance.now();   // 0.13 MW.119: the time of this part's build, kept for the slowness report
         const r = await buildPart(src);
         if (seq !== ST.asmSeq || !ST.asm) return;
-        r.src = src; ST.asmBuilds.set(pid, r);
+        r.src = src; r.ms = performance.now() - tb; ST.asmBuilds.set(pid, r);
       }
     }
     for (const pid of [...ST.asmBuilds.keys()]) if (!ST.asm.parts[pid]) ST.asmBuilds.delete(pid);
-    ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { prev: ST.asmPlace });   // only what moved is placed again (0.9 SU.749)
+    const tp = performance.now();
+    ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { prev: ST.asmPlace }); ST.asmPlaceMs = performance.now() - tp;   // only what moved is placed again (0.9 SU.749); 0.13 MW.119: and how long it took
     ST.view.setSketchLines([]);
     showInstances();
     if (ST.asmFit) { ST.asmFit = false; ST.view.view('iso'); }
@@ -70,6 +74,7 @@ export function mountAssembly(ctx) {
     ui.build.textContent = bad ? t('app.asm.joint_problems', { n: bad }) : t('app.asm.placed', { ms: Math.round(performance.now() - t0) });
     ui.build.className = 'pc-chip ' + (bad ? 'is-error' : 'is-ok');
     if (ST.mode === 'assembly') { renderAsmTree(); renderAsmFacts(); keepFocus(() => renderProps()); }
+    ST.asmSlow?.refresh(true);   // 0.13 MW.119: an open report shows the new times
     ctx.asmDrawingSync?.();   // ORS4.14: after an edit or an undo the open assembly drawing is drawn again
     for (const w of asmWaiters.splice(0)) w();
   }
@@ -80,7 +85,7 @@ export function mountAssembly(ctx) {
     const shown = ST.asmTools ? ST.asmTools.displayWorld(ST.asmPlace.world) : ST.asmPlace.world;   // an exploded view moves what is drawn only
     ST.view.setInstances(ST.asm.instances.filter((i) => !i.hidden && ST.asmBuilds.get(i.part)?.mesh).map((i) => ({ id: i.id, data: ST.asmBuilds.get(i.part).mesh, matrix: shown.get(i.id), color: i.color })));   // ORS4.46: hidden copies and own colors
     highlightAsm();
-    ST.asmTools?.afterShow(); ST.measure?.refresh(); ST.section?.refresh(); ST.draft?.refresh(); ST.stackup?.refresh(); ST.motion?.refresh();
+    ST.asmTools?.afterShow(); ST.measure?.refresh(); ST.section?.refresh(); ST.draft?.refresh(); ST.stackup?.refresh(); ST.motion?.refresh(); ST.asmSlow?.refresh();
     if (ST.ws !== WS.DESIGN) ctx.wsCall('rebuilt', ctx.host);   // a workspace that owns the screen in an assembly hides them again (illustrate)
   }
 
@@ -210,6 +215,8 @@ export function mountAssembly(ctx) {
   async function asmDelete() {
     if (!ST.asmSel) { status(t('app.asm.select_to_remove')); return; }
     if (ST.asmSel.kind === 'sub') { await links.remove(ST.asmSel.id); return; }   // ORS4.4
+    if (ST.asmSel.kind === 'pattern') { const p = ST.asm.patterns?.find((x) => x.id === ST.asmSel.id); if (!p) return; commitAsm(t('mw9.undo.delete'), () => PAT.deletePattern(ST.asm, p.id)); ST.asmSel = null; renderAll(); highlightAsm(); status(t('mw9.deleted', { name: p.name })); return; }   // 0.13 MW.9
+    if (instById(ST.asmSel.id)?.pat) { status(t('mw9.err_remove_copy'), true); return; }
     if (ST.asmSel.kind === 'coupling') { const c = ST.asm.couplings.find((x) => x.id === ST.asmSel.id); commitAsm(t('asm.couple.undo.remove'), () => CP.removeCoupling(ST.asm, c.id)); ST.asmSel = null; renderAll(); highlightAsm(); status(t('app.asm.removed', { name: c.name })); return; }
     const own = ST.asmSel.kind === 'joint' ? jointById(ST.asmSel.id)?.sub : instById(ST.asmSel.id)?.sub;
     if (own) { status(t('asm.sub.part_of', { name: SUB.subById(ST.asm, own).name }), true); return; }
@@ -333,6 +340,7 @@ export function mountAssembly(ctx) {
   // ---- assembly panels
   const search = treeSearch(ui.tree, () => renderAsmTree());   // the box the feature tree made (tree-ui.js) draws whichever tree shows
   function renderAsmTree() {
+    search.filters(false);   // 0.13 MW.20: the Filter menu is the part history's
     ui.partName.textContent = ST.asm.name;
     const probs = { inst: new Map(), joint: new Map() };   // one pass, so a long list does not search the problems per row
     for (const x of ST.asmPlace?.problems || []) for (const k of ['inst', 'joint']) if (x[k] && !probs[k].has(x[k])) probs[k].set(x[k], x);
@@ -344,13 +352,13 @@ export function mountAssembly(ctx) {
     // Parts as a tree: sub-assemblies (ORS4.4) and copies of one part fold into groups, and the search keeps the rows that match (asm-tree.js)
     const flat = SUB.treeRows(ST.asm);
     const index = new Map(ST.asm.instances.map((i, n) => [i.id, n])), byId = new Map(ST.asm.instances.map((i) => [i.id, i]));
-    const names = (kind, id) => (kind === 'sub' ? SUB.subById(ST.asm, id).name : byId.get(id).name);
+    const names = (kind, id) => (kind === 'sub' ? SUB.subById(ST.asm, id).name : kind === 'pattern' ? ST.asm.patterns.find((p) => p.id === id).name : byId.get(id).name);
     const picked = ST.asmSel?.kind === 'inst' ? ST.asmSel.id : null;
     if (ST.asmFlipsFor !== ST.asm.name) { ST.asmFlips = new Set(); ST.asmFlipsFor = ST.asm.name; ST.asmRevealed = null; search.clear(); }
-    if (picked !== ST.asmRevealed) { ST.asmRevealed = picked; if (picked) ST.asmFlips = revealFlips(flat, names, picked, ST.asmFlips); }   // a new pick opens its groups once; closing one stays closed
+    if (picked !== ST.asmRevealed) { ST.asmRevealed = picked; if (picked) ST.asmFlips = revealFlips(flat, names, picked, ST.asmFlips, ST.asm.patterns); }   // a new pick opens its groups once; closing one stays closed
     const query = search.show(true);
-    const tree = asmRows(flat, names, { flipped: ST.asmFlips, query });
-    const selIdx = ST.asmSel?.kind === 'inst' || ST.asmSel?.kind === 'sub' ? tree.findIndex((r) => r.id === ST.asmSel.id) : -1;
+    const tree = asmRows(flat, names, { flipped: ST.asmFlips, query, patterns: ST.asm.patterns });
+    const selIdx = ['inst', 'sub', 'pattern'].includes(ST.asmSel?.kind) ? tree.findIndex((r) => r.id === ST.asmSel.id) : -1;
     const rows = tree.map((r, n) => [r, n]).filter(([, n]) => n < limit || n === selIdx);
     const flip = (id) => { if (!ST.asmFlips.delete(id)) ST.asmFlips.add(id); renderAsmTree(); ui.tree.querySelector(`[data-twist="${CSS.escape(id)}"]`)?.focus(); };
     /** One row: [fold arrow] the row's button [eye]. The eye shows or hides every part the row stands for, in one undo step. */
@@ -378,6 +386,15 @@ export function mountAssembly(ctx) {
           type: 'button', role: 'treeitem', className: 'pc-node', dataset: { family: row.id }, 'aria-expanded': String(row.open), onclick: () => { if (!query) flip(row.id); },
         // i18n-ignore: icon class name
         }, el('i', { className: 'bi bi-collection', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, row.name), el('span', { className: 'pc-node-flag' }, '× ' + row.insts.length))));
+        return;
+      }
+      if (row.kind === 'pattern') {   // 0.13 MW.9: one row for a pattern, its copies under it
+        const p = ST.asm.patterns.find((x) => x.id === row.id);
+        items.push(line(row, el('button', {
+          type: 'button', role: 'treeitem', className: 'pc-node', dataset: { pattern: p.id }, 'aria-selected': String(ST.asmSel?.kind === 'pattern' && ST.asmSel.id === p.id), title: t('mw9.row_title', { name: p.name }),
+          onclick: () => { ST.asmSel = { kind: 'pattern', id: p.id }; ST.jointPick = null; renderAll(); highlightAsm(); },
+        // i18n-ignore: icon class name
+        }, el('i', { className: 'bi bi-' + (p.kind === 'linear' ? 'distribute-horizontal' : 'arrow-repeat'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, p.name), el('span', { className: 'pc-node-flag' }, '× ' + p.count))));
         return;
       }
       if (row.kind === 'sub') {
@@ -423,6 +440,17 @@ export function mountAssembly(ctx) {
         }, el('i', { className: 'bi bi-gear', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, c.name), el('span', { className: 'pc-node-flag' }, t('asm.couple.type.' + c.type).toLowerCase()))));
       }
     }
+    // 0.13 MW.8: the saved states; a click puts the assembly back as the state saved it
+    items.push(el('li', { role: 'none', className: 'pc-props-sub', dataset: { statesHead: '' } }, t('mw8.title')));
+    for (const s of ST.asm.states || []) {
+      const now = STATE.stateMatches(ST.asm, s.id);
+      items.push(el('li', { role: 'none' }, el('button', {
+        type: 'button', role: 'treeitem', className: 'pc-node', dataset: { state: s.id, ...(now ? { stateCurrent: '' } : {}) }, 'aria-selected': String(ST.asmTools?.state.stateId === s.id), title: t('mw8.row_title', { name: s.name }),
+        onclick: () => ST.asmTools.switchState(s.id),
+      // i18n-ignore: icon class name
+      }, el('i', { className: 'bi bi-camera', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, s.name), el('span', { className: 'pc-node-flag' }, now ? t('mw8.flag_now') : ''))));
+    }
+    if (!ST.asm.states?.length) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('mw8.none')));
     if (!ST.asm.joints.length) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('app.asm.no_joints')));
     const more2 = moreBtn(Math.min(limit, ST.asm.joints.length), ST.asm.joints.length, 'joints');
     if (more2) items.push(more2);
@@ -453,6 +481,9 @@ export function mountAssembly(ctx) {
     } else if (ST.jointPick) {
       head = t('app.joint.new');
       out.push(msg(ST.jointPick.a ? t('app.joint.pick_second_face') : t('app.joint.pick_first_face')), el('p', { className: 'pc-note' }, t('app.joint.new_note')));
+    } else if (ST.asmSel?.kind === 'pattern' && ST.asm.patterns?.some((p) => p.id === ST.asmSel.id)) {   // 0.13 MW.9
+      const pp = ST.asmTools.patternPanel(ST.asm.patterns.find((p) => p.id === ST.asmSel.id));
+      head = pp.head; out.push(...pp.nodes);
     } else if (ST.asmSel?.kind === 'sub' && SUB.subById(ST.asm, ST.asmSel.id)) {   // ORS4.4
       const s = links.subSections(SUB.subById(ST.asm, ST.asmSel.id));
       head = s.head; out.push(...s.nodes);

@@ -2,7 +2,7 @@
 title: Hoàn thiện 3D: song song và scallop
 summary: Hoàn thiện toàn bộ bề mặt cong của mô hình bằng dao phay đầu cầu, đầu tròn góc hoặc đầu phẳng, theo các đường song song ở góc bất kỳ hoặc theo các lượt cách nhau một khoảng đã đặt để gờ giữa chúng giữ đúng chiều cao bạn yêu cầu. Những gì đường chạy đảm bảo, và những gì không.
 keywords: hoàn thiện 3d, hoàn thiện, song song, raster, scallop, scallop không đổi, đỉnh gờ, dao đầu cầu, dao đầu tròn góc, bề mặt, dung sai, bước ngang, độ dốc, phôi để lại, drop cutter, cắt lẹm
-from: 942d2341
+from: 3411b957
 ---
 
 Hai thao tác trong {{ui:Gia công}} cắt **toàn bộ bề mặt mô hình** với dao giữ thẳng đứng (ba trục). Chúng không cần chọn đối tượng: chúng làm việc trên toàn bộ phần mô hình có thể nhìn thấy từ trên. Thô chi tiết trước (thích ứng hoặc túi); một lượt hoàn thiện trên phôi chưa cắt sẽ cảnh báo rằng nó sẽ cắt sâu.

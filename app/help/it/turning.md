@@ -2,7 +2,7 @@
 title: Tornitura su tornio
 summary: Sfacciare, sgrossare, finire, scanalare, tronchare, filettare e forare un pezzo tornito, a partire dal profilo che il pezzo forma ruotando. Utensili da tornio, avanzamenti per giro, post per tornio, e cosa non è stato provato.
 keywords: tornitura, tornio, tornire, sfacciatura, sgrossatura, finitura, scanalatura, scanalare, tronca, troncatura, filettatura, filettare, g32, g33, g96, velocità di taglio costante, css, raggio di punta, inserto, barra, mandrino, diametro, avanzamento per giro, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Produzione ha sette operazioni per il tornio. Funzionano su qualsiasi pezzo: ciò che viene tagliato è il **profilo che il pezzo forma ruotando** attorno al centro del grezzo, quindi un pezzo non tondo viene tornito fino alla forma tonda che lo contiene.

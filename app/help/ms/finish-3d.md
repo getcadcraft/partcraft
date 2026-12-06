@@ -2,7 +2,7 @@
 title: Kemasan 3D: selari dan scallop
 summary: Kemaskan seluruh permukaan lengkung model dengan mata pengisar bulat, hujung lebar atau rata, dalam garisan selari pada sebarang sudut atau dalam laluan yang berjarak tertentu supaya rabung di antaranya kekal pada ketinggian yang anda minta. Apa yang dijamin oleh laluan ini, dan apa yang tidak.
 keywords: kemasan 3d, kemasan, selari, raster, scallop, scallop malar, cusp, mata bulat, mata hujung lebar, permukaan, toleransi, stepover, cerun, bahan untuk ditinggalkan, drop cutter, gouge
-from: 942d2341
+from: 3411b957
 ---
 
 Dua operasi dalam Pembuatan memotong **seluruh permukaan model** dengan alat dikekalkan tegak (tiga paksi). Kedua-duanya tidak memerlukan pemilihan: ia bekerja pada semua bahagian model yang boleh dilihat dari atas. Kasarkan bahagian dahulu (adaptif atau poket); laluan kemasan ke atas bahan mentah yang belum dipotong akan memberi amaran bahawa ia akan memotong dalam.

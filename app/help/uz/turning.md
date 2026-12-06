@@ -2,7 +2,7 @@
 title: Tokarlik stanokida tokarlik
 summary: Aylanayotganda hosil qiladigan kontur boʻyicha detalni yuzlash, qoʻpol ishlov, pardozlash, ariqcha ochish, ajratish, rezba ochish va burgʻulash. Tokarlik asboblari, aylanishga berilish, tokarlik postlari va nima isbotlanmagani.
 keywords: tokarlik, tokar, aylantirish, yuzlash, qoʻpol ishlov, pardozlash, ariqcha, ajratish, kesib olish, rezba, rezba ochish, g32, g33, g96, doimiy sirt tezligi, css, uch radiusi, plastina, sterjen, patron, diametr, aylanishga berilish, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Ishlab chiqarishda tokarlik uchun yettita operatsiya bor. Ular istalgan detalda ishlaydi: kesiladigan narsa detal markaz atrofida aylanganda hosil qiladigan **kontur**, shuning uchun aylanmaydigan detal ushlab turuvchi aylana shakligacha tokarlanadi.

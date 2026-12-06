@@ -2,7 +2,7 @@
 title: Campo magnético 2-D (tutorial)
 summary: Electroimán térã imán permanente campo magnético analysis biblioteca-pe ojeikuaa: ejemplo ojapo, densidad de flujo, brecha campo, inductancia ha tracción ojeikuaa, diseño ojeity, ha modelo propio hierro, imán ha bobina-gui.
 keywords: magnético, magnetostática, campo magnético, densidad de flujo, tesla, electroimán, solenoide, bobina, amperio-vuelta, núcleo de hierro, brecha de aire, permeabilidad, inductancia, fuerza magnética, reluctancia, circuito magnético, potencial vectorial, electromagnetismo, elementos finitos, fem, motor, actuador, transformador, magnetostatic2d, imán permanente, neodimio, ndfeb, ferrita, remanencia, punto de trabajo, recoil, fuga, imán de retención
-from: 215f6601
+from: f71cbb28
 ---
 
 PartCraft analysis biblioteca 2-D-pe electroimán ha hierro campo magnético ojeikuaa: ojehecha'ỹ largo ha mismo largo, electroimán, transformador núcleo, barra ha motor cruce-sección-gui. Ko tutorial electroimán ejemplo ojapo, ojehechauka mba'e ojapo, ojeity, ha modelo propio ojapo, upéi imán permanente ojapo.

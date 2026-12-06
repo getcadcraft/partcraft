@@ -2,7 +2,7 @@
 title: Kūnų jungimas, perkėlimas ir mastelio keitimas; kelio masyvai
 summary: Kurkite atskirus kūnus, tada juos po to sujunkite, iškirpkite arba susikirtimo būdu suraskite bendrą dalį, perkelkite, pasukite, lygiuokite ar kopijuokite, keiskite mastelį vienodai arba pagal X, Y ir Z, bei kopijuokite elementus ar kūnus išilgai kreivės.
 keywords: kūnas, kūnai, daugiakūnis, naujas kūnas, sujungti, logine operacija, jungti, iškirpti, sankirta, atimti, sąjunga, išlaikyti įrankius, perkelti kūną, kopijuoti kūną, sukti kūną, lygiuoti, slinkti, mastelis, nevienodas mastelis, tempti, afininis, kelio masyvas, masyvas išilgai kreivės, kreivės valdomas masyvas
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

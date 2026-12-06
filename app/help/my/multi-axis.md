@@ -2,7 +2,7 @@
 title: 4- နှင့် 5-axis machining
 summary: စက်တွင် ရှိသော rotary axes များကို PartCraft အား ပြောပါ၊ ပုံမှန် လုပ်ဆောင်ချက်တိုင်းအတွက် ကိရိယာကို စောင်းပါ၊ ဖြတ်နေစဉ် ယိမ်းသော ball end mill ဖြင့် မျက်နှာပြင်ကို အချောသတ်ပါ၊ သို့မဟုတ် 4th axis ပေါ်တွင် ကိရိယာအောက်မှ ပစ္စည်းကို လှည့်ပါ။ G-code သို့ ရေးသည့်အရာနှင့် သက်သေမပြရသေးသည့်အရာ။
 keywords: 5 axis, five axis, 4 axis, fourth axis, multi axis, multiaxis, 3+2, indexed, positional, tilt, tilted tool, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 Manufacture သည် ကိရိယာကို ထောင့်တစ်ခုတွင် ထားနိုင်ပြီး ဖြတ်နေစဉ် rotary axes များကို ရွှေ့နိုင်သည်။ အရိုးရှင်းဆုံးမှ အဆင့်မြင့်သည်အထိ နည်းလမ်း သုံးခုရှိသည်။

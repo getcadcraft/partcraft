@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Čas čela",
-  "fields.surge.r.half": "Čas do poloviny hodnoty"
+  "fields.surge.r.half": "Čas do poloviny hodnoty",
+  "fields.error.singular": "singulární matice",
+  "fields.error.unconnected": "uzel není připojen k žádné známé teplotě"
 }

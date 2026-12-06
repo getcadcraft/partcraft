@@ -3,7 +3,7 @@ title: 3D-grovbearbeiding og restbearbeiding
 summary: Rydd råemnet rundt hele modellen nivå for nivå med en flat, radius- eller kulefres, og la materiale stå igjen til finish; la deretter en mindre fres skjære bare der den første etterlot materiale. Hva banene garanterer, og hva de ikke gjør.
 keywords: 3d-grovbearbeiding, grovbearbeiding, grov, restbearbeiding, restgrovbearbeiding, gjenværende råemne, materiale å la stå igjen, nedstikk, nivåer, z-nivå, vannlinje, rampe, stikking, overskjæring, mindre verktøy
 
-from: 29ddc266
+from: ded16d2a
 ---
 
 To operasjoner i Produksjon, under {{ui:More}} i verktøylinjen, rydder råemne fra **hele modellen** i 3D, med verktøyet holdt vertikalt (eller langs operasjonens egen [verktøyretning](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation)). De krever ingen valg.

@@ -2,7 +2,7 @@
 title: Animace návodu
 summary: Klíčujte díly (umístění, zobrazení nebo skrytí, průhlednost, barva) a kameru v čase, nahrajte kroky rozloženého pohledu, přehrajte pohledy jeden za druhým a pak je přehrajte zde nebo uložte jako video.
 keywords: ilustrace, animace, klíčový snímek, časová osa, animace rozložení, kamera, video, webm, mp4, přehrát
-from: df4f91f9
+from: 9680c20c
 ---
 
 Otevřete sekci {{ui:Animation}}:

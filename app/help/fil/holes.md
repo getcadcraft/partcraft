@@ -2,7 +2,7 @@
 title: I-drill ang mga butas at counterbore sa mga punto ng sketch
 summary: Maglagay ng mga punto sa sketch sa isang face, gumawa ng simple, counterbored, countersunk o tapped (ISO metric) na butas sa bawat punto, itakda ang diameter at lalim, at ayusin ang mga butas na nadrill sa maling direksyon.
 keywords: hole, hole wizard, drill, modelled thread, 3D printing, counterbore, cbore, countersink, csink, tapped hole, thread, tap drill, metric thread, M6, through all, blind hole, bolt hole, punto, sentro ng butas
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Hole}} ay nagdi-drill ng isang butas sa bawat maluwag na punto ng sketch. Ang maluwag na punto ay ginawa gamit ang Point tool, hindi ang dulo ng linya o gitna ng bilog.

@@ -2,7 +2,7 @@
 title: خمیدہ لکیروں کے نیٹ ورک کے ذریعے سطحیں (Gordon surface)
 summary: خاکوں میں بنائی گئی یا پرزے کے کناروں سے لی گئی پروفائل اور گائیڈ curves کی ایک گرڈ کے ذریعے ایک ہموار سطح بنائیں، پروفائلز بند ہوں تو اسے ٹھوس میں بند کریں، اور کیا درست ہے، کیا فٹ کیا گیا ہے، اور جب نیٹ ورک فٹ نہ ہو تو کیا پیغامات آتے ہیں۔
 keywords: ٹینجنٹ, g1, tangency, tangent continuity, عکس پلین, gordon surface, curve network, boundary surface, net surface, network surface, پروفائلز, گائیڈز, گائیڈ curves, گائیڈز کے ساتھ لافٹ, guide rails, skin, transfinite, coons, b-spline surface, آزاد سطح
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

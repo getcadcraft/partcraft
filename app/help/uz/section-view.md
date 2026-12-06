@@ -2,7 +2,7 @@
 title: Kesim koʻrinishi bilan ichini koʻrish
 summary: Detal yoki yigʻmani tekislik bilan kesib, kesilgan yuzalari boʻyalgan holda ichini koʻring. Tekislikni slayder bilan siljiting, bosgan tekis yuzada kesing, kesib tashlanadigan tomonni almashtiring.
 keywords: kesim, kesim koʻrinishi, kesish, kesib tashlash, koʻndalang kesim, kesish tekisligi, ichki, boʻlish, tekislik, qopqoqlar, shtrixlash, yigʻma kesimi
-from: a7555f7c
+from: e290c528
 ---
 
 **Kesim koʻrinishi** modelni tekislik bilan kesadi, shunda ichini koʻrish mumkin: teshiklar, boʻshliqlar, devor qalinliklari, yigʻmadagi detallarning bir-biriga qanday oʻrnashgani. U har bir ish muhitida va yigʻmada ishlaydi. Uni **Koʻrinish** guruhidagi {{ui:Koʻrinishlar}} menyusidan, {{ui:Kesim koʻrinishi}} dan yoki {{key:X}} tugmasini bosib oching. Koʻrinishning chap pastki burchagida karta ochiladi.

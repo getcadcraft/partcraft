@@ -14,6 +14,7 @@
  *   hole     { sketch, kind:'simple'|'cbore', d, depth, through, cboreD, cboreDepth, reverse }   at the sketch's points
  *   lpattern { seeds:[featureId], dir: DirRef, count, spacing, reverse }
  *   cpattern { seeds:[featureId], axis: DirRef, count, angle, reverse }  (360 = equal spacing all round)
+ *   both may carry skip:[n] (0.13 MW.5, pattern-skip.js; written only when used, file version 3): the copy numbers left out
  *   mirror   { seeds:[featureId] | 'body', plane: PlaneRef }
  *   fillet   { edges: [EdgeRef], r }          (exact kernel only) constant-radius round
  *   chamfer  { edges: [EdgeRef], d }          (exact kernel only) equal-distance chamfer
@@ -23,6 +24,8 @@
  *            mesh = meshimport.js encodeMesh (repaired, in the file's units and axes), units = UNITS key, op 'add'|'cut'|'intersect',
  *            (0.9.1: mesh.s / mesh.f = the exact round surfaces a STEP file gave and each triangle's, optional)
  *            report = what the import repaired and what stayed open (meshimport.js readReport)
+ *            (0.12, optional: names and colours an add-on's STEP reader gave, in mesh order: solids = [{ name, colour?: '#rrggbb', tris }] (Σ tris = mesh.nt), body ids
+ *            f<n>, f<n>:2 … as bodies.js names them; fcol = { p: ['#rrggbb'], r: [count, paletteIndex | -1, …] } a face colour per triangle, over the body's colour)
  *   generated { script: { lang, text }, inputs, op, up, gen, mesh, report, ran, sheet, log }   (0.8 CE.3, version 6; generated.js) a body a
  *            script made, kept like a body from a mesh; the file never needs the script to run to open, rebuild or print
  *   addonfeature { addon, kind, v, label, addonName, by, inputs, sketch?, stamp?, out?, fail? }   (0.12 ORS4.18, version 7; addon-features.js)
@@ -42,6 +45,7 @@
  *            and "<sketchFeatureId>.<constraintId>" (f1.k7). readPart checks it after the features (an equation on a
  *            number the file lacks is refused). Driven numbers keep their last resolved value in the features, so a
  *            reader that ignores params builds the same part.
+ *   expects (optional, 0.13 MW.52; no version bump: an older reader ignores it): [{ id, kind, op, value | expr, value2 | expr2, tol?, note? }] — conditions on the built solid (expect.js); written only when not empty
  *   bimLink (optional, 0.10 SU.1814; cc-partlink readRef): { link, globalId, name, ifcClass, file, hash, rev } — this part IS a BIM element sent from BimCraft;
  *            Save back to BimCraft sends its shape home as an update. The element's geometry and its surroundings are not in the file. A reader that
  *            ignores the key opens the part as any other.
@@ -80,8 +84,8 @@ import { cleanJob } from './laser/laser-model.js';
 import { newSketch, readSketch } from './sketch.js';
 import { readNotes } from './gdt.js';
 import { readViewSet, usesViewSet } from './drawing-model.js';
-import { DESIGN_LABELS, DESIGN_BASE, DESIGN_EXACT_ONLY, DESIGN_DEFAULTS, designDeps, readDesign, usesDesign, HOLE_KINDS, makeReaders } from './design-features.js';
-import { BODY_LABELS, BODY_BASE, BODY_EXACT_ONLY, BODY_DEFAULTS, bodiesDeps, readBodies, usesBodies, readBodyInfo } from './bodies.js';
+import { DESIGN_LABELS, DESIGN_BASE, DESIGN_EXACT_ONLY, DESIGN_DEFAULTS, designDeps, readDesign, readStart, usesDesign, HOLE_KINDS, makeReaders } from './design-features.js';
+import { BODY_LABELS, BODY_BASE, BODY_EXACT_ONLY, BODY_DEFAULTS, bodiesDeps, readBodies, usesBodies, usesSplit, readBodyInfo } from './bodies.js';
 import { SURFACE_LABELS, SURFACE_BASE, SURFACE_EXACT_ONLY, SURFACE_DEFAULTS, surfaceDeps, readSurface, usesSurface } from './surface.js';
 import { SHEET_LABELS, SHEET_BASE, SHEET_EXACT_ONLY, SHEET_DEFAULTS, sheetDeps, readSheet, usesSheetMetal, usesSheetNewer } from './sheetmetal.js';
 import { readPartParams } from './params-part.js';
@@ -91,18 +95,35 @@ import { readRef as readBimLink } from './partlink/index.js';   // 0.10 SU.1814:
 import { readConfigs } from './configs.js';
 import { RIB_LABELS, RIB_BASE, RIB_EXACT_ONLY, RIB_DEFAULTS, readRib, usesRib } from './rib.js';
 import { THREAD_LABELS, THREAD_BASE, THREAD_DEFAULTS, readThread, readHoleThread, usesThread } from './threads.js';
+import { usesPatternSkip, usesPattern2, cleanSkip } from './pattern-skip.js';   // 0.13 MW.5: skip single copies of a pattern
+import { cleanExpects } from './expect.js';   // 0.13 MW.52: what the part must stay true to (no file version: an older reader ignores the key)
+import { cleanNotes } from './part-notes.js';   // 0.13 MW.65: numbered notes pinned to the part (no file version: an older reader ignores the key)
+import * as HF from './history-folders.js';   // 0.13 MW.20: folders in the history (no file version: an older reader ignores the key)
+import { usesHexMesh } from './hex-version.js';   // 0.13 MW.15: a simulation study on the curved hex mesh
+import { HELIX_LABELS, HELIX_BASE, HELIX_DEFAULTS, readHelix, helixDeps, usesHelix } from './helix.js';   // 0.13 MW.2: the Helix curve and the Coil
+import { RELIEF_LABELS, RELIEF_BASE, RELIEF_DEFAULTS, readCornerRelief, reliefDeps, usesCornerRelief } from './corner-relief.js';   // 0.13 MW.19: Corner relief
+import { CELLGRID_LABELS, CELLGRID_BASE, CELLGRID_DEFAULTS, readCellgrid, usesCellgrid } from './cellgrid.js';   // 0.13 MW.27: cell grid
+import { CUTTER_LABELS, CUTTER_BASE, CUTTER_DEFAULTS, readCutter, usesCutter } from './cutter.js';   // 0.13 MW.56: cutter from an outline
+import { BOXLID_LABELS, BOXLID_BASE, BOXLID_DEFAULTS, readBoxlid, boxlidDeps, usesBoxlid } from './boxlid.js';   // 0.13 MW.21: box and lid
+import { HARDWARE_LABELS, HARDWARE_BASE, HARDWARE_DEFAULTS, readHardware, hardwareDeps, usesHardware } from './hardware.js';   // 0.13 MW.30: printed hardware
+import { GEAR_LABELS, GEAR_BASE, GEAR_DEFAULTS, readGear, gearDeps, usesGear } from './gear.js';   // 0.13 MW.18: gears
+import { DOME_LABELS, DOME_BASE, DOME_DEFAULTS, readDome, usesDome } from './dome.js';   // 0.13 MW.43: dome
+import { EMBOSS_LABELS, EMBOSS_BASE, EMBOSS_DEFAULTS, readEmboss, usesEmboss } from './emboss.js';   // 0.13 ORS4.26: emboss and engrave
+import { KNURL_LABELS, KNURL_BASE, KNURL_DEFAULTS, readKnurl, usesKnurl } from './knurl.js';   // 0.13 MW.18: knurl
+import { SHAPE_LABELS, SHAPE_BASE, SHAPE_DEFAULTS, readShape, shapeDeps, usesShape } from './shape.js';   // 0.13 MW.17: ready shapes
+import { DEFEATURE_LABELS, DEFEATURE_BASE, DEFEATURE_DEFAULTS, usesDefeature } from './defeature-model.js';   // 0.13 MW.14: Defeature
 import { readMaterial } from './bom.js';
 import { readMate, readStdPart } from './mate-read.js';   // ORS4.16
-import { decodeMesh, readReport, UNITS } from './meshimport.js';
+import { decodeMesh, readReport, readImportStyles, UNITS } from './meshimport.js';
 import { WELD_LABELS, WELD_BASE, WELD_DEFAULTS, readMember, usesMember, memberDeps } from './weldment.js';
 import { GEN_LABELS, GEN_BASE, GEN_DEFAULTS, readGenerated, usesGenerated } from './generated.js';   // 0.8 CE.3: a script that adds a body
 import { readAddonBodies } from './addons/addon-bodies.js';   // 0.8 DC.117: display bodies an add-on placed (API 1.1)
 import { readAddonData } from './addons/addon-data.js';   // 0.12 EC.22: an add-on's own data in the part file (api.file)
-import { readAddonFeature, usesAddonFeature } from './addon-features.js';   // 0.12 ORS4.18: history features add-ons register
+import { readAddonFeature, usesAddonFeature, usesAddonRefs } from './addon-features.js';   // 0.12 ORS4.18: history features add-ons register
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft';
-export const VERSION = 7;   // 2 added fillet, chamfer, shell, import, named face references and drawing notes; 3 added studies; 4 configurations that turn features off (0.6 LC.14); 5 bodies from meshes (0.7 D7.49); 6 Generated features (0.8 CE.3); 7 features add-ons register (0.12 ORS4.18); 1–6 open unchanged
+export const VERSION = 8;   // 8 Helix/Coil, pattern skips, start offsets, sketch text (0.13 MW.2-MW.7); 2 added fillet, chamfer, shell, import, named face references and drawing notes; 3 added studies; 4 configurations that turn features off (0.6 LC.14); 5 bodies from meshes (0.7 D7.49); 6 Generated features (0.8 CE.3); 7 features add-ons register (0.12 ORS4.18); 1–6 open unchanged
 
 // Each type's name for people. Getters, read when shown: workers and Node import this before the language catalog. The
 // other modules' tables are getters too and are copied as getters (a spread would read them now).
@@ -119,7 +140,7 @@ export const FEATURE_LABELS = Object.defineProperties({
   get shell() { return t('model.feature.shell'); },
   get import() { return t('model.feature.import'); },
   get addonfeature() { return t('model.feature.addonfeature'); },   // 0.12 ORS4.18
-},Object.assign({}, ...[DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
+},Object.assign({}, ...[DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, HELIX_LABELS, DEFEATURE_LABELS, RELIEF_LABELS, SHAPE_LABELS, DOME_LABELS, BOXLID_LABELS, CUTTER_LABELS, HARDWARE_LABELS, CELLGRID_LABELS, GEAR_LABELS, KNURL_LABELS, EMBOSS_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
 /** Features only the exact (OpenCascade) kernel builds. */
 export const EXACT_ONLY = new Set(['fillet', 'chamfer', 'shell', 'import', ...DESIGN_EXACT_ONLY, ...SURFACE_EXACT_ONLY, ...BODY_EXACT_ONLY, ...SHEET_EXACT_ONLY, ...RIB_EXACT_ONLY]);
 
@@ -132,9 +153,10 @@ export const indexOf = (part, id) => part.features.findIndex((f) => f.id === id)
 /** How many features are built (the rollback bar sits after this many). */
 export const builtCount = (part) => (part.rollback === null ? part.features.length : Math.min(part.rollback, part.features.length));
 
-function nextName(part, type) {
-  const base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', addonfeature: 'AddonFeature', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...WELD_BASE, ...GEN_BASE }[type];
+function nextName(part, type, props = {}) {
+  let base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', addonfeature: 'AddonFeature', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...HELIX_BASE, ...WELD_BASE, ...GEN_BASE, ...DEFEATURE_BASE, ...SHAPE_BASE, ...BOXLID_BASE, ...CUTTER_BASE, ...CELLGRID_BASE, ...RELIEF_BASE, ...GEAR_BASE, ...HARDWARE_BASE, ...KNURL_BASE, ...EMBOSS_BASE, ...DOME_BASE }[type];
   let n = 1;
+  if (type === 'shape' && typeof props.kind === 'string' && /^[a-z]{3,10}$/.test(props.kind)) base = props.kind[0].toUpperCase() + props.kind.slice(1);   // 0.13 MW.17: Box1, Cylinder1
   const names = new Set(part.features.map((f) => f.name));
   while (names.has(base + n)) n++;
   return base + n;
@@ -161,6 +183,18 @@ const DEFAULTS = {
   ...WELD_DEFAULTS,
   ...GEN_DEFAULTS,
   ...THREAD_DEFAULTS,
+  ...HELIX_DEFAULTS,
+  ...DEFEATURE_DEFAULTS,
+  ...SHAPE_DEFAULTS,
+  ...RELIEF_DEFAULTS,
+  ...GEAR_DEFAULTS,
+  ...HARDWARE_DEFAULTS,
+  ...BOXLID_DEFAULTS,
+  ...CUTTER_DEFAULTS,
+  ...CELLGRID_DEFAULTS,
+  ...KNURL_DEFAULTS,
+  ...EMBOSS_DEFAULTS,
+  ...DOME_DEFAULTS,
 };
 
 /** Feature ids a face name depends on (same rule as brep.js nameFeatures). */
@@ -174,7 +208,7 @@ export function nameFeatures(name) {
 
 /** Insert a new feature at the rollback bar (or the end); the bar moves past it. Returns it. */
 export function addFeature(part, type, props = {}) {
-  const f = { id: 'f' + takeNumber(part), type, name: nextName(part, type), ...DEFAULTS[type](), ...props };
+  const f = { id: 'f' + takeNumber(part), type, name: nextName(part, type, props), ...DEFAULTS[type](props.kind ?? props.mode), ...props };
   if (type === 'import' && f.mesh && !f.step) delete f.step;   // a body from a mesh carries no STEP text (D7.49)
   const at = builtCount(part);
   part.features.splice(at, 0, f);
@@ -198,6 +232,12 @@ export function dependsOn(f) {
     if (r.kind === 'axis') d.add(r.feature);
   }
   for (const x of designDeps(f, nameFeatures)) d.add(x);
+  for (const x of helixDeps(f, nameFeatures)) d.add(x);
+  for (const x of shapeDeps(f, nameFeatures)) d.add(x);
+  for (const x of gearDeps(f, nameFeatures)) d.add(x);
+  for (const x of hardwareDeps(f, nameFeatures)) d.add(x);
+  for (const x of boxlidDeps(f, nameFeatures)) d.add(x);
+  for (const x of reliefDeps(f)) d.add(x);
   for (const x of surfaceDeps(f)) d.add(x);
   for (const x of bodiesDeps(f)) d.add(x);
   for (const x of sheetDeps(f, nameFeatures)) d.add(x);
@@ -234,8 +274,10 @@ export function moveFeature(part, id, to) {
   if (!ok.ok) return ok;
   const from = indexOf(part, id);
   const built = builtCount(part);
+  const before = part.folders ? part.features.map((g) => g.id) : null;
   const [f] = part.features.splice(from, 1);
   part.features.splice(to, 0, f);
+  if (before) HF.afterChange(part, before, id);
   if (part.rollback !== null) part.rollback = built;
   return { ok: true };
 }
@@ -251,17 +293,24 @@ export function deleteFeatures(part, ids) {
   const built = builtCount(part);
   const before = part.features.slice(0, built).filter((f) => gone.has(f.id)).length;
   const names = part.features.filter((f) => gone.has(f.id)).map((f) => f.name);
+  const order = part.folders ? part.features.map((f) => f.id) : null;
   part.features = part.features.filter((f) => !gone.has(f.id));
+  if (order) HF.afterChange(part, order);
   if (part.rollback !== null) { part.rollback = built - before; if (part.rollback >= part.features.length) part.rollback = null; }
   return names;
 }
 
 /** The version a file of this part needs: 4 when a configuration turns features off, 3 with studies (a version-2 reader
  *  would drop them silently), else 2. */
-export const fileVersion = (part) => (usesAddonFeature(part) || usesSheetNewer(part) ? 7 : usesGenerated(part) ? 6 :usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) || usesSketchCurves(part) ? 3 : 2));
+/** 0.13 (MW.2, MW.5, MW.6, MW.7): a Helix or Coil, skipped pattern copies, a start offset or face, sketch text. 0.12.x reads up to version 7
+ *  and would drop the last three silently (they are extra fields on features it knows), so these files say version 8 and it refuses them. */
+export const uses013 = (part) => usesHelix(part) || usesDefeature(part) || usesShape(part) || usesGear(part) || usesHardware(part) || usesBoxlid(part) || usesCutter(part) || usesCellgrid(part) || usesKnurl(part) || usesEmboss(part) || usesDome(part) || usesCornerRelief(part) || usesPatternSkip(part) || usesAddonRefs(part) || usesHexMesh(part) || usesSplit(part) || usesPattern2(part)   // MW.16: a Split body; 0.13 MW.13: an add-on feature keeping face/edge/vertex references; MW.15: a study on the hex mesh
+  || part.features.some((f) => f.start === 'offset' || f.start === 'face' || (f.type === 'sketch' && !!f.sketch?.texts?.length))
+  || part.features.some((f) => f.type === 'sketch' && !!f.sketch?.entities?.some((e) => e.endless || e.formula));   // 0.13 ORS4.22: endless construction lines; ORS4.24: a formula curve's formula
+export const fileVersion = (part) => (uses013(part) ? 8 : usesAddonFeature(part) || usesSheetNewer(part) ? 7 : usesGenerated(part) ? 6 :usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) || usesHelix(part) || usesPatternSkip(part) || usesSketchCurves(part) ? 3 : 2));
 /** ORS4.20: sketch things an older reader would refuse or silently drop (ellipses, conics, linked patterns, reference
- *  dimensions, the new relations, a spline's degree and weights, projected edges that follow). */
-export const usesSketchCurves = (part) => part.features.some((f) => f.type === 'sketch' && f.sketch && (!!f.sketch.patterns?.length
+ *  dimensions, the new relations, a spline's degree and weights, projected edges that follow; 0.13 MW.7: text). */
+export const usesSketchCurves = (part) => part.features.some((f) => f.type === 'sketch' && f.sketch && (!!f.sketch.patterns?.length || !!f.sketch.texts?.length
   || f.sketch.entities.some((e) => e.type === 'ellipse' || e.type === 'conic' || e.proj || e.deg !== undefined || e.w !== undefined)
   || f.sketch.constraints.some((c) => c.driven || c.u !== undefined || ['collinear', 'curvature', 'major', 'minor', 'eminor'].includes(c.type))));
 /** 0.7 D7.49: a body from a mesh (a 0.6 reader would refuse its import feature with a misleading "STEP data is bad"). */
@@ -348,6 +397,14 @@ export function readPlane(p, ids, types = null) {
   throw new Error(t('model.part.file.plane_bad'));
 }
 
+/** 0.13 MW.5: a pattern's skip list (whole copy numbers 1 .. 1000); a damaged list is refused, not dropped (the copies would come back). */
+function readSkip(f, g) {
+  if (f.skip === undefined) return;
+  if (!Array.isArray(f.skip) || f.skip.length > 1000 || !f.skip.every((n) => Number.isInteger(n) && n >= 1 && n <= 1000)) throw new Error(t('skip.err.file', { name: g.name }));
+  const l = cleanSkip(f.skip);
+  if (l.length) g.skip = l;
+}
+
 function readDir(d, ids, types = null) {
   if (!d || typeof d !== 'object') throw new Error(t('model.part.file.dir_missing'));
   if (d.kind === 'ref' && ids.has(d.feature) && (!types || ['axis', 'plane'].includes(types.get(d.feature)))) return { kind: 'ref', feature: d.feature };
@@ -359,6 +416,9 @@ function readDir(d, ids, types = null) {
 }
 
 /** Check an opened file; returns a clean part or throws Error with a plain message. */
+/** 0.13 MW.20: what the last readPart dropped from `folders`: [{ key, vars }] (the opener says it in words). */
+let folderNotes = [];
+export const lastFolderNotes = () => folderNotes;
 export function readPart(raw) {
   let j = raw;
   if (typeof raw === 'string') { try { j = JSON.parse(raw); } catch { throw new Error(t('model.part.file.not_json')); } }
@@ -386,17 +446,22 @@ export function readPart(raw) {
         Object.assign(g, { op: f.op, end: f.end, depth: f.depth, reverse: f.reverse === true }); readDesign(f, g, dc); break;
       case 'revolve':
         g.sketch = sketchRef(); need(['add', 'cut', 'intersect', 'new'].includes(f.op), 'model.file.bad.the_operation'); need(num(f.angle, 1e-3, 360), 'model.file.bad.the_angle'); need(f.axis === null || f.axis === undefined || typeof f.axis === 'string' || typeof f.axis === 'object', 'model.file.bad.the_axis');
-        Object.assign(g, { op: f.op, angle: f.angle, axis: f.axis && typeof f.axis === 'object' ? readDir(f.axis, ids, types) : f.axis ?? null }); break;
+        Object.assign(g, { op: f.op, angle: f.angle, axis: f.axis && typeof f.axis === 'object' ? readDir(f.axis, ids, types) : f.axis ?? null }); readStart(f, g, dc, true); break;
       case 'hole':
         g.sketch = sketchRef(); need(HOLE_KINDS.includes(f.kind), 'model.file.bad.the_hole_type');
         for (const k of ['d', 'depth', 'cboreD', 'cboreDepth']) need(num(f[k], 1e-6, 1e6), 'model.file.bad.field', { field: k });
         Object.assign(g, { kind: f.kind, d: f.d, depth: f.depth, through: f.through === true, cboreD: f.cboreD, cboreDepth: f.cboreDepth, reverse: f.reverse === true }); readDesign(f, g, dc); readHoleThread(f, g); break;
       case 'lpattern':
         need(Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s)), 'model.file.bad.the_features_to_pattern'); need(Number.isInteger(f.count) && f.count >= 1 && f.count <= 1000, 'model.file.bad.the_count'); need(num(f.spacing, -1e6, 1e6), 'model.file.bad.the_spacing');
-        Object.assign(g, { seeds: [...f.seeds], dir: readDir(f.dir, ids), count: f.count, spacing: f.spacing, reverse: f.reverse === true }); readBodies(f, g, dc, makeReaders(dc)); break;
+        Object.assign(g, { seeds: [...f.seeds], dir: readDir(f.dir, ids), count: f.count, spacing: f.spacing, reverse: f.reverse === true });
+        if (f.count2 !== undefined && f.count2 !== null && f.count2 !== 1) {   // 0.13 ORS4.28: a second direction (written only when used)
+          need(Number.isInteger(f.count2) && f.count2 >= 2 && f.count2 <= 1000 && f.count * f.count2 <= 100000, 'model.file.bad.the_count'); need(num(f.spacing2, -1e6, 1e6), 'model.file.bad.the_spacing');
+          Object.assign(g, { dir2: readDir(f.dir2, ids), count2: f.count2, spacing2: f.spacing2 });
+        }
+        readSkip(f, g); readBodies(f, g, dc, makeReaders(dc)); break;
       case 'cpattern':
         need(Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s)), 'model.file.bad.the_features_to_pattern'); need(Number.isInteger(f.count) && f.count >= 1 && f.count <= 1000, 'model.file.bad.the_count'); need(num(f.angle, 1e-3, 360), 'model.file.bad.the_angle');
-        Object.assign(g, { seeds: [...f.seeds], axis: readDir(f.axis, ids), count: f.count, angle: f.angle, reverse: f.reverse === true }); readBodies(f, g, dc, makeReaders(dc)); break;
+        Object.assign(g, { seeds: [...f.seeds], axis: readDir(f.axis, ids), count: f.count, angle: f.angle, reverse: f.reverse === true }); readSkip(f, g); readBodies(f, g, dc, makeReaders(dc)); break;
       case 'mirror':
         need(f.seeds === 'body' || (Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s))), 'model.file.bad.what_to_mirror');
         Object.assign(g, { seeds: f.seeds === 'body' ? 'body' : [...f.seeds], plane: readPlane(f.plane, ids) }); break;
@@ -415,7 +480,7 @@ export function readPart(raw) {
         readSurface(f, g, dc); break;
       case 'plane': case 'axis': case 'point': case 'sweep': case 'loft': case 'draft':
         readDesign(f, g, dc); break;
-      case 'combine': case 'movebody': case 'scalebody': case 'pathpattern':
+      case 'combine': case 'movebody': case 'scalebody': case 'pathpattern': case 'split': case 'removebody': case 'envelope': case 'cells': case 'web':
         readBodies(f, g, dc, makeReaders(dc)); break;
       case 'sheetbase': case 'sheetflange': case 'sheetcontour': case 'sheetmiter': case 'sheethem': case 'sheetjog': case 'sheetbend': case 'sheetcorner': case 'sheetconvert':   // ORS4.3
         readSheet(f, g, dc, makeReaders(dc)); break;
@@ -429,6 +494,37 @@ export function readPart(raw) {
         readRib(f, g, dc); break;
       case 'thread':
         readThread(f, g, dc, makeReaders(dc)); break;
+      case 'helix': case 'coil':   // 0.13 MW.2
+        readHelix(f, g, dc, makeReaders(dc)); break;
+      case 'cornerrelief':   // 0.13 MW.19
+        readCornerRelief(f, g, dc); break;
+      case 'cellgrid':   // 0.13 MW.27
+        readCellgrid(f, g, dc); break;
+      case 'cutter':   // 0.13 MW.56
+        g.sketch = sketchRef(); readCutter(f, g, dc); break;
+      case 'boxlid':   // 0.13 MW.21
+        readBoxlid(f, g, dc, goodName, nameFeatures); break;
+      case 'gear':   // 0.13 MW.18
+        readGear(f, g, dc); break;
+      case 'hardware':   // 0.13 MW.30
+        readHardware(f, g, dc); break;
+      case 'knurl':   // 0.13 MW.18
+        readKnurl(f, g, dc); break;
+      case 'dome':   // 0.13 MW.43
+        readDome(f, g, dc); break;
+      case 'emboss':   // 0.13 ORS4.26
+        g.sketch = sketchRef(); readEmboss(f, g, dc); break;
+      case 'shape':   // 0.13 MW.17
+        readShape(f, g, dc); break;
+      case 'defeature':   // 0.13 MW.14
+        need(Array.isArray(f.faces) && f.faces.length <= 500, 'model.file.bad.its_face_list');
+        g.faces = f.faces.map((r) => {
+          need(r && goodName(r.name) && nameFeatures(r.name).every((x) => ids.has(x)), 'model.file.bad.a_face_reference');
+          need(r.at === undefined || vec3(r.at), 'model.file.bad.a_face_position');
+          return { name: r.name, ...(r.at ? { at: [...r.at] } : {}) };
+        });
+        need(num(f.limit, 1e-6, 1e5), 'model.file.bad.the_size');
+        Object.assign(g, { find: f.find === true, limit: f.limit, holes: f.holes !== false, bosses: f.bosses !== false, fillets: f.fillets !== false, chamfers: f.chamfers !== false }); break;
       case 'shell':
         need(Array.isArray(f.faces) && f.faces.length <= 500, 'model.file.bad.its_face_list');
         g.faces = f.faces.map((r) => {
@@ -450,6 +546,7 @@ export function readPart(raw) {
           if (typeof f.link === 'string' && /^[A-Za-z0-9_.:{}-]{1,200}$/.test(f.link)) g.link = f.link;   // 0.9 SU.810b: what a live link brought (link-pc.js)
           const rep = readReport(f.report);
           if (rep) g.report = rep;
+          { const sty = readImportStyles(f, f.mesh.nt); if (sty.solids) g.solids = sty.solids; if (sty.fcol) g.fcol = sty.fcol; }   // 0.12: the names and colours an add-on's STEP reader gave (older files have none)
           break;
         }
         need(typeof f.step === 'string' && f.step.length <= 60 * 1024 * 1024 && /^\s*ISO-10303-21;/.test(f.step), 'model.file.bad.its_step_data');
@@ -469,6 +566,11 @@ export function readPart(raw) {
   if (j.addonBodies !== undefined && j.addonBodies !== null) { const ab = readAddonBodies(j.addonBodies); if (ab) part.addonBodies = ab; }
   if (j.addonData !== undefined && j.addonData !== null) { const ad = readAddonData(j.addonData); if (ad) part.addonData = ad; }   // 0.12 EC.22 (no version bump: an older PartCraft opens the part without it)
   if (j.bodyInfo !== undefined && j.bodyInfo !== null) { const bi = readBodyInfo(j.bodyInfo, ids); if (bi) part.bodyInfo = bi; }
+  if (j.exportVisibleOnly === true) part.exportVisibleOnly = true;   // 0.13 ORS4.45: exports leave hidden bodies out (bodies.js; file version 8)
+  folderNotes = [];
+  if (j.folders !== undefined && j.folders !== null) { const fr = HF.read(j.folders, part); folderNotes = fr.notes; if (fr.folders.length) part.folders = fr.folders; }   // 0.13 MW.20: a broken folder is dropped, with a note
+  if (j.expects !== undefined && j.expects !== null) { const ex = cleanExpects(j.expects); if (ex.list.length) part.expects = ex.list; }   // 0.13 MW.52: a broken one is dropped
+  if (j.notes !== undefined && j.notes !== null) { const nl = cleanNotes(j.notes); if (nl.length) part.notes = nl; }   // 0.13 MW.65: a broken note is dropped
   // params after the features: every equation must drive a number this file has (params-part.js targets)
   if (j.params !== undefined && j.params !== null) { const pp = readPartParams(j.params, part); if (pp) part.params = pp; }
   // configurations after the parameters: every value must name one of them (configs.js, 0.4 P18)

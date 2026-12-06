@@ -2,7 +2,7 @@
 title: Verificare cadru
 summary: Luați membrele de oțel ale unui ansamblu sudat (o platformă, un suport, un cadru de tuburi și profile), puneți echipamentul pe picioare și reazemele pe podea și vedeți cât din fiecare membru și din fiecare sudură este folosit conform AISC 360-16 sau EN 1993. Un ajutor până când un inginer îl verifică.
 keywords: cadru, ansamblu sudat, platformă, platformă de pompă, bară structurală, sudură, sudură, verificare, AISC 360, EN 1993, utilizare, reazem, echipament, sarcină, profil gol, HSS, RHS, CHS, inginer
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Verificare cadru}} ia membrii de oțel drepți ai unui ansamblu sudat, construiește un cadru din ei, îl rezolvă sub greutatea oțelului și a echipamentului pus pe el și verifică fiecare membru și fiecare sudură unde se întâlnesc membrii. O rulare, un tabel.

@@ -2,7 +2,7 @@
 title: Comprobar este bastidor
 summary: Tome las piezas de acero de una estructura soldada (una bancada, un soporte, un bastidor de tubos y perfiles), apoye el equipo sobre sus pies y los apoyos sobre el suelo, y vea qué parte de cada pieza y de cada soldadura se usa según AISC 360-16 o EN 1993. Una ayuda hasta que un ingeniero la haya revisado.
 keywords: bastidor, estructura soldada, bancada, bancada de bomba, elemento estructural, soldadura, soldaduras, comprobar, AISC 360, EN 1993, utilización, apoyo, equipo, carga, perfil hueco, HSS, RHS, CHS, ingeniero
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Comprobar este bastidor}} toma las piezas rectas de acero de una estructura soldada, construye un bastidor con ellas, lo resuelve bajo el peso del acero y del equipo que coloque sobre él, y comprueba cada pieza y cada soldadura donde se unen. Una ejecución, una tabla.

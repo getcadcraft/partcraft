@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "Factor de calidad",
   "physics.mems.a.um": "Entrehierro (µm)",
   "physics.mems.a.q": "Factor de calidad",
-  "physics.stray.p.layout": "Sección de la escena: origen en azul, detector en rojo"
+  "physics.stray.p.layout": "Sección de la escena: origen en azul, detector en rojo",
+  "physics.error.notpd": "no definida positiva",
+  "physics.error.forward": "semi2d: la polarización directa no está modelada",
+  "physics.drive.u.pole_pairs": "pares de polos",
+  "physics.drive.u.pct_first": "% del primero",
+  "physics.stray.u.source_port": "° puerto de fuente",
+  "physics.stray.u.detector_port": "° puerto detector"
 }

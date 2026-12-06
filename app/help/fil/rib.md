@@ -2,7 +2,7 @@
 title: Mga rib at gusset
 summary: Patibayin ang part gamit ang rib na iginuhit bilang isang linya: pupunuin nito ang espasyo mula sa linya hanggang sa mga pader, sa itinakdang kapal sa kabuuan ng sketch plane, sa panig na pipiliin mo.
 keywords: rib, gusset, web, stiffener, brace, bracket, corner support, manipis na pader, patibayin
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

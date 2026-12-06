@@ -2,7 +2,7 @@
 title: Nervadures i escaires
 summary: Reforça una peça amb una nervadura dibuixada com una sola línia: s'omple des de la línia fins a les parets, amb un gruix fix a través del pla del croquis, al costat que triïs.
 keywords: nervadura, escaire, ànima, reforç, contrafort, suport, subjecció, paret fina, reforça
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

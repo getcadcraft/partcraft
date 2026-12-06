@@ -11,7 +11,7 @@
  *   const v = new View3D(canvas, { onPick(hit) });  v.setMesh(mesh); v.view('iso'); v.fit();
  *   hit = { kind:'face', tri, point, normal, featureIndex, group } | { kind:'edge', a, b } | { kind:'plane', name } | null
  *   Workspace hooks (workspaces.js): setOverlay(id, Object3D|null) (scene objects that survive setMesh), clearOverlays(),
- *   setFaceColors(Float32Array|null) (result plots on the part; cleared by setMesh), setPartVisible(bool).
+ *   setFaceColors(Float32Array|null) (result plots on the part; cleared by setMesh; null brings back the part's own colours, mesh.styles + mesh.triStyle, 0.12), setPartVisible(bool).
  *   Base planes: setPlanesVisible(bool), setPlanesFaint(bool) (0.6 PU.4: faint planes are drawn but never picked).
  */
 import * as THREE from 'three';
@@ -114,6 +114,7 @@ export class View3D {
     // a light grey part on paper, a mid grey on the dark model space
     this.bodyColor = new THREE.Color(dark ? '#8c96a3' : '#c8ced6');
     if (this.mesh && !this.mesh.material.vertexColors) this.mesh.material.color.copy(this.bodyColor);
+    else if (this.mesh && this.baseColors && !this.plotted) this.paintBase();   // 0.12: the part's own colours; the triangles with none take the new body colour
     if (this.edges) this.edges.material.color.copy(this.colors.ink);
     if (this.batches?.length) this.paintInstances();
     for (const p of this.planes.children) this.tintPlane(p);
@@ -213,6 +214,7 @@ export class View3D {
   // ---------------------------------------------------------------- the part
   setMesh(mesh) {
     this.clearInstances();
+    if (this._ghost) this.clarifyGhost(null);   // 0.13 MW.12
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null;
     this.setHighlight(null); this.setHover(null); this.setMarks?.(null);
@@ -237,6 +239,9 @@ export class View3D {
     this.edges = new THREE.LineSegments(eg.geo, new THREE.LineBasicMaterial({ color: this.colors.ink }));
     this.root.add(this.edges);
     this.mesh.visible = this.edges.visible = this.partVisible;
+    this.plotted = false;
+    this.baseColors = null;
+    if (mesh.triStyle && mesh.styles && mesh.styles.some((x) => x && x.colour)) this.paintBase();   // 0.12: an imported part's own colours
     this.box = geo.boundingBox.clone();
     this.applySection();
     const sz = this.box.getSize(new THREE.Vector3()).length();
@@ -260,13 +265,31 @@ export class View3D {
   clearOverlays() { for (const id of [...this.overlays.keys()]) this.setOverlay(id, null); }
   /** Colour the part (a result plot): RGB 0…1 per mesh vertex (length = mesh.positions.length) or per triangle corner
    *  (length = 9 × triangles); null = the plain body colour. setMesh (every rebuild) clears it. */
+  /** 0.12: the part's own colours (mesh.styles: [{ colour '#rrggbb' | null }], mesh.triStyle: a style per triangle, -1 none) as per-corner colours: a triangle with no colour is
+   *  the plain body colour. They come back whenever a result plot is cleared (setFaceColors(null)). */
+  paintBase() {
+    const m = this.data, geo = this.mesh.geometry, mat = this.mesh.material;
+    const nt = m.indices.length / 3, col = new Float32Array(nt * 9);
+    const own = m.styles.map((x) => (x && x.colour ? new THREE.Color(x.colour) : null));
+    const def = this.bodyColor;
+    for (let t = 0; t < nt; t++) {
+      const k = m.triStyle[t], c = k >= 0 && own[k] ? own[k] : def;
+      for (let j = 0; j < 3; j++) { const v = j === 0 ? c.r : j === 1 ? c.g : c.b; col[t * 9 + j] = v; col[t * 9 + 3 + j] = v; col[t * 9 + 6 + j] = v; }
+    }
+    this.baseColors = col;
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    mat.vertexColors = true; mat.color.set(0xffffff); mat.needsUpdate = true;
+  }
   setFaceColors(c) {
     if (!this.mesh) return;
     const geo = this.mesh.geometry, mat = this.mesh.material;
     if (!c) {
+      this.plotted = false;
+      if (this.baseColors && this.data.triStyle) { this.paintBase(); this.render(); return; }
       if (geo.getAttribute('color')) geo.deleteAttribute('color');
       mat.vertexColors = false; mat.color.copy(this.bodyColor); mat.needsUpdate = true; this.render(); return;
     }
+    this.plotted = true;
     const I = this.data.indices, nt = I.length / 3;
     let col;
     if (c.length === nt * 9) col = Float32Array.from(c);
@@ -312,6 +335,33 @@ export class View3D {
     } else { geo.setIndex(null); this.visTri = null; }
     const eg = edgeGeometry(this.data, h?.edges?.size ? h.edges : null);
     this.edges.geometry.dispose(); this.edges.geometry = eg.geo; this.edgeOfSeg = eg.edgeOfSeg;
+    this.render();
+  }
+
+  /**
+   * 0.13 MW.12 (clarify selection): make some faces see-through. `tris` (mesh triangles) are left out of the solid part and drawn
+   * instead as a pale veil, so what lies behind them can be seen and lit. null puts everything back. Never kept: the clarify list
+   * clears it when it closes, and any rebuild (setMesh) clears it too.
+   */
+  clarifyGhost(tris) {
+    const was = this._ghost;
+    if (was) {
+      if (this.mesh) { this.mesh.geometry.setIndex(was.index); this.visTri = was.visTri; }
+      was.veil?.geometry.dispose(); was.veil?.material.dispose(); was.veil?.removeFromParent();
+      this._ghost = null;
+    }
+    if (tris?.length && this.mesh && this.data) {
+      const geo = this.mesh.geometry, drop = new Set(tris), n = this.data.indices.length / 3;
+      const vis = [];
+      for (let j = 0, m = this.visTri ? this.visTri.length : n; j < m; j++) { const t = this.visTri ? this.visTri[j] : j; if (!drop.has(t)) vis.push(t); }
+      const idx = new Uint32Array(vis.length * 3);
+      vis.forEach((t, i) => { idx[3 * i] = 3 * t; idx[3 * i + 1] = 3 * t + 1; idx[3 * i + 2] = 3 * t + 2; });
+      const veil = this.makeOverlay(null, { tris }, this.colors.hover, -1);
+      if (veil) { veil.material.opacity = 0.14; veil.material.depthWrite = false; veil.renderOrder = 9; this.clipSection(veil); }
+      this._ghost = { index: geo.index, visTri: this.visTri, veil };
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      this.visTri = Int32Array.from(vis);
+    }
     this.render();
   }
 
@@ -370,6 +420,14 @@ export class View3D {
       if (sel.matrix) { tube.matrixAutoUpdate = false; tube.matrix.fromArray(sel.matrix); }
       this.scene.add(tube);
       return tube;
+    }
+    if (sel.kind === 'point') {   // 0.13 MW.10: a corner picked by the "points" filter: a small ball on top of everything
+      const r = Math.max(this.size, 1) * 0.012;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ color, depthTest: false }));
+      ball.position.fromArray(sel.p);
+      ball.renderOrder = 21;
+      this.scene.add(ball);
+      return ball;
     }
     if (sel.kind === 'edge') {
       const geo = new THREE.BufferGeometry().setFromPoints([tv(sel.a), tv(sel.b)]);
@@ -629,7 +687,7 @@ export class View3D {
     return (this.bodyColor || new THREE.Color('#c8ced6')).clone().lerp(c, 0.6);
   }
 
-  /** Reference geometry (design-ui.js): [{ id, kind:'plane', corners:[4×xyz] } | { id, kind:'axis', a, b } | { id, kind:'point', p }],
+  /** Reference geometry (design-ui.js): [{ id, kind:'plane', corners:[4×xyz] } | { id, kind:'axis', a, b } | { id, kind:'point', p } | { id, kind:'helix', pts },
    *  each with selected?; planes are translucent quads, axes dashed lines, points small crosses. Picked as { kind:'ref', id }. */
   setRefs(list) {
     for (const o of [...this.refs.children]) { o.geometry?.dispose(); o.material?.dispose(); o.removeFromParent(); }
@@ -642,6 +700,11 @@ export class View3D {
         const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c), new THREE.LineBasicMaterial({ color: col }));
         line.userData.ref = g.id;
         this.refs.add(fill, line);
+      } else if (g.kind === 'helix') {   // 0.13 MW.2: a helix curve, a polyline, selectable like the other references
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(g.pts.map(tv)), new THREE.LineBasicMaterial({ color: col, depthTest: false }));
+        l.renderOrder = 16;
+        l.userData.ref = g.id;
+        this.refs.add(l);
       } else {
         const s = this.size * 0.03;
         const segs = g.kind === 'axis' ? [g.a, g.b] : [0, 1, 2].flatMap((k) => { const d = [0, 0, 0]; d[k] = s; return [g.p.map((v, i) => v - d[i]), g.p.map((v, i) => v + d[i])]; });
@@ -776,6 +839,12 @@ export class View3D {
     return ray;
   }
 
+  /** Every hit not cut away by the section, nearest first. */
+  keptHits(hits) {
+    const s = this.section;
+    return s ? hits.filter((h) => h.point.x * s.n[0] + h.point.y * s.n[1] + h.point.z * s.n[2] <= s.c + 1e-9) : hits;
+  }
+
   /** The nearest hit not cut away by the section (null when every hit is). */
   keptHit(hits) {
     const s = this.section;
@@ -783,12 +852,35 @@ export class View3D {
     return hits.find((h) => h.point.x * s.n[0] + h.point.y * s.n[1] + h.point.z * s.n[2] <= s.c + 1e-9) || null;
   }
 
-  pickAt(clientX, clientY, { planes = this.planes.visible, edges = true } = {}) {
+  pickAt(clientX, clientY, opts = {}) {
+    const hits = this.pickHits(clientX, clientY, opts);
+    return hits.length ? hits[0].hit : null;
+  }
+
+  /**
+   * Everything the pointer can pick, nearest first: [{ d, hit }]. pickAt takes the first. 0.13 MW.12 `all`: the clarify list asks for
+   * every layer under the pointer (each face the ray crosses, each edge, the corners and reference items), the ones behind a face too,
+   * still through the selection filter's kinds; a filter that is off lists every kind.
+   */
+  pickHits(clientX, clientY, { planes = this.planes.visible, edges = true, all = false } = {}) {
     const ray = this.ray(clientX, clientY);
     const hits = [];
+    // 0.13 MW.10: the selection filter (selection-filter.js, set by the app) leaves out what it does not allow: the pointer sees through
+    // to the next thing it does. F is null while the filter is off (or an app slot waits for any click), so nothing changes then.
+    const F = this.selFilter?.isOn() ? this.selFilter : null;
+    const ok = (k) => !F || F.allows(k);
+    let faceD = Infinity;   // the nearest face under the pointer, filtered out or not: what hides an edge or a point behind it
     if (this.mesh && this.partVisible) {
-      const h = this.keptHit(ray.intersectObject(this.mesh, false));
-      if (h) {
+      // clarify: the far side of the part (faces turned away from the eye) is a layer too, so the ray may meet back faces
+      const side = this.mesh.material.side;
+      if (all) this.mesh.material.side = THREE.DoubleSide;
+      const raw = ray.intersectObject(this.mesh, false);
+      this.mesh.material.side = side;
+      const meshHits = all ? this.keptHits(raw) : [this.keptHit(raw)];
+      const seenGroup = new Set();
+      for (const h of meshHits) {
+        if (!h) continue;
+        if (faceD === Infinity) faceD = h.distance;
         const tri = this.visTri ? this.visTri[h.faceIndex] : h.faceIndex;   // hidden bodies: drawn index → mesh triangle
         const n = h.face.normal.clone();
         const fi = this.data.triFeature[tri];
@@ -797,8 +889,9 @@ export class View3D {
         const group = grp.groups[g];
         const planar = group.tris.length > 1 || true;
         const face = this.data.triFace ? this.data.triFace[tri] : undefined;
+        if (all) { const key = face !== undefined ? 'f' + face : 'g' + g; if (seenGroup.has(key)) continue; seenGroup.add(key); }
         if (face !== undefined) n.copy(triNormal3(this.data, tri));
-        hits.push({ d: h.distance, hit: { kind: 'face', tri, point: h.point.toArray(), normal: n.toArray(), featureIndex: fi, feature: fi >= 0 ? this.data.featIds[fi] : null, tris: group.tris, group: g, planar, face } });
+        if (ok('faces') || ok('bodies')) hits.push({ d: h.distance, hit: { kind: 'face', tri, point: h.point.toArray(), normal: n.toArray(), featureIndex: fi, feature: fi >= 0 ? this.data.featIds[fi] : null, tris: group.tris, group: g, planar, face } });
       }
     }
     if (this.instances?.length) {
@@ -813,9 +906,12 @@ export class View3D {
         hits.push({ d: h.distance, hit: { kind: 'face', inst: it.id, tri, point: local.toArray(), normal: h.face.normal.toArray(), worldPoint: h.point.toArray(), featureIndex: fi, feature: fi >= 0 ? it.data.featIds[fi] : null, tris: it.groups.groups[g].tris, group: g, data: it.data, matrix: it.matrix, face: it.data.triFace ? it.data.triFace[tri] : undefined } });
       }
     }
-    if (edges && this.edges && this.partVisible) {
-      const h = this.keptHit(ray.intersectObject(this.edges, false));
-      if (h) {
+    if (edges && this.edges && this.partVisible && ok('edges')) {
+      const edgeHits = all ? this.keptHits(ray.intersectObject(this.edges, false)) : [this.keptHit(ray.intersectObject(this.edges, false))];
+      const seenEdge = new Set();
+      for (const h of edgeHits) {
+        if (!h || (!all && F && h.distance - this.camera.far * 1e-4 > faceD)) continue;   // filtered: an edge behind a face is not there (clarify lists it)
+        if (all) { const k = this.edgeOfSeg ? 'e' + this.edgeOfSeg[h.index / 2] : 's' + h.index; if (seenEdge.has(k)) continue; seenEdge.add(k); }
         const a = h.object.geometry.attributes.position;
         const i = h.index;
         const A = [a.getX(i), a.getY(i), a.getZ(i)], B = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)];
@@ -824,7 +920,11 @@ export class View3D {
         hits.push({ d: h.distance - (this.camera.far * 1e-4), hit: { kind: 'edge', a: A, b: B, edge } });
       }
     }
-    if (this.refs.children.length && !this.sketchFrame) {
+    if ((all ? ok('points') : F && F.has('points')) && this.edges && this.mesh && this.partVisible) {
+      const v = this.vertexAt(clientX, clientY, all);
+      if (v) hits.push({ d: v.d - (this.camera.far * 5e-4), hit: { kind: 'point', p: v.p } });
+    }
+    if (this.refs.children.length && !this.sketchFrame && ok('sketch')) {
       const lines = this.refs.children.filter((o) => o.isLine);
       const hl = ray.intersectObjects(lines, false)[0];
       if (hl) hits.push({ d: hl.distance - (this.camera.far * 2e-4), hit: { kind: 'ref', id: hl.object.userData.ref } });
@@ -832,13 +932,66 @@ export class View3D {
       const hf = ray.intersectObjects(fills, false)[0];
       if (hf) hits.push({ d: hf.distance + (this.mesh ? 1e9 : 0), hit: { kind: 'ref', id: hf.object.userData.ref } });
     }
-    if (planes && this.planes.visible && !this.planesFaint) {
+    if (planes && this.planes.visible && !this.planesFaint && ok('sketch')) {
       const fills = this.planes.children.filter((g) => g.userData.plane).map((g) => g.children[0]);
       const h = ray.intersectObjects(fills, false)[0];
       if (h) hits.push({ d: h.distance + (this.mesh ? 1e9 : 0), hit: { kind: 'plane', name: h.object.userData.plane } });
     }
     hits.sort((p, q) => p.d - q.d);
-    return hits.length ? hits[0].hit : null;
+    return hits;
+  }
+
+  /**
+   * 0.13 MW.10: the corners of the part, for the "points" filter: the ends of each exact edge (a closed edge keeps one point), or on a
+   * mesh part every end of a feature edge. Cached for the edge lines in use.
+   */
+  vertexPoints() {
+    const g = this.edges?.geometry;
+    if (!g) return [];
+    if (this._vtx?.g === g) return this._vtx.pts;
+    const pos = g.attributes.position, n = pos.count, q = Math.max(this.size || 1, 1e-9) * 1e-6;
+    const key = (i) => Math.round(pos.getX(i) / q) + ',' + Math.round(pos.getY(i) / q) + ',' + Math.round(pos.getZ(i) / q);
+    const pts = [];
+    if (this.edgeOfSeg) {
+      const per = new Map();   // exact edge → Map(key → { p, n }): a chain's two ends are the points met once
+      for (let i = 0; i < n; i++) {
+        const e = this.edgeOfSeg[i >> 1];
+        let m = per.get(e); if (!m) per.set(e, m = new Map());
+        const k = key(i), r = m.get(k);
+        if (r) r.n++; else m.set(k, { p: [pos.getX(i), pos.getY(i), pos.getZ(i)], n: 1 });
+      }
+      for (const m of per.values()) {
+        const ends = [...m.values()].filter((r) => r.n % 2 === 1);
+        const use = ends.length ? ends : [m.values().next().value];
+        for (const r of use) pts.push(r.p);
+      }
+    } else {
+      for (let i = 0; i < n; i++) pts.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
+    }
+    // one entry per place (edges meet at their corners)
+    const seen = new Set(), out = [];
+    for (const p of pts) { const k = p.map((x) => Math.round(x / q)).join(','); if (!seen.has(k)) { seen.add(k); out.push(p); } }
+    this._vtx = { g, pts: out };
+    return out;
+  }
+
+  /** The corner nearest the pointer within 10 px that is not behind the part: { p, d (distance along the view ray) } or null. */
+  vertexAt(clientX, clientY, through = false) {
+    const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+    let best = null;
+    for (const p of this.vertexPoints()) {
+      v.set(p[0], p[1], p[2]).project(this.camera);
+      if (v.z < -1 || v.z > 1) continue;
+      const sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d <= 10 && (!best || d < best.px)) best = { px: d, p, sx, sy };
+    }
+    if (!best) return null;
+    // hidden behind a face of the part? The ray through the corner meets the surface first by more than a hair
+    const ray = this.ray(best.sx, best.sy), along = new THREE.Vector3().fromArray(best.p).sub(ray.ray.origin).dot(ray.ray.direction);
+    const h = this.keptHit(ray.intersectObject(this.mesh, false));
+    if (!through && h && h.distance < along - Math.max(this.size || 1, 1) * 1e-3) return null;   // `through`: the clarify list shows hidden corners too
+    return { p: best.p, d: along };
   }
 
   bindPointer() {
@@ -848,6 +1001,7 @@ export class View3D {
       if (this.sketchFrame) return;
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
       down = null;
+      if (this.clarifyHolding?.()) return;   // 0.13 MW.12: this click opened the clarify list; it picks nothing
       this.onPick(this.pickAt(e.clientX, e.clientY), e);
     });
     // Hover picking ray-casts the whole model (no BVH), so it must not run once per pointer event: a 1000 Hz mouse over a

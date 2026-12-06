@@ -2,7 +2,7 @@
 title: Bu çərçivəni yoxlayın
 summary: Qaynaqlı konstruksiyanın polad elementlərini (xizək, stend, boru və kəsiklərdən çərçivə) götürün, avadanlığı ayaqlarına, dayaqları döşəməyə qoyun və AISC 360-16 və ya EN 1993 altında hər elementin və hər qaynağın nə qədər istifadə olunduğuna baxın. Mühəndis onu yoxlayana qədər köməkçi vasitə.
 keywords: çərçivə, qaynaqlı konstruksiya, xizək, pump xizəyi, konstruktiv element, qaynaq, qaynaqlar, yoxla, AISC 360, EN 1993, istifadə dərəcəsi, dayaq, avadanlıq, yük, içi boş kəsik, HSS, RHS, CHS, mühəndis
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Check this frame}} qaynaqlı konstruksiyanın düz polad elementlərini götürür, onlardan çərçivə qurur, altında olan polad və avadanlığın çəkisi altında həll edir və elementlərin birləşdiyi hər elementi və hər qaynağı yoxlayır. Bir işləmə, bir cədvəl.

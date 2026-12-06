@@ -2,7 +2,7 @@
 title: Ilustrações técnicas: desenho de linhas, imagens e folhas
 summary: Exporte qualquer vista como desenho de linhas vetorial (SVG ou PDF) com três espessuras de linha, linhas ocultas tracejadas ou omitidas, faces de corte hachuradas e preenchimentos opcionais, ou como PNG; coloque várias vistas em uma folha.
 keywords: illustrate, desenho de linhas, ilustração técnica, svg, pdf, png, linhas ocultas, silhueta, hachura, folha, exportar
-from: 3ad3c118
+from: d4d3d9ea
 ---
 
 {{ui:Exportar}} no grupo {{ui:Saída}} abre a caixa de exportação:

@@ -2,7 +2,7 @@
 title: Ver o interior com uma vista em corte
 summary: Corte a peça ou uma montagem com um plano para ver o interior, com as faces de corte preenchidas. Mova o plano com um cursor, corte numa face plana que clicar e inverta o lado que fica removido.
 keywords: corte, vista em corte, recorte, corte transversal, recorte por plano, interior, fatia, plano, tampas, trama, corte de montagem
-from: a7555f7c
+from: e290c528
 ---
 
 A **vista em corte** corta o modelo com um plano para que veja o interior: furos, cavidades, espessuras de paredes, a forma como as peças de uma montagem encaixam umas nas outras. Funciona em todas as áreas de trabalho e numa montagem. Abra-a a partir do menu {{ui:Vistas}} do grupo **Vista**, em {{ui:Vista em corte}}, ou prima {{key:X}}. Abre-se um cartão no canto inferior esquerdo da vista.

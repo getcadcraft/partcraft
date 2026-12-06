@@ -2,7 +2,7 @@
 title: Spajanje, pomeranje i skaliranje tela; obrasci duž putanje
 summary: Pravi odvojena tela, pa ih posle spoj, seci ili preseci, pomeraj, okreći, poravnaj ili kopiraj, skaliraj ravnomerno ili po X, Y i Z, i kopiraj elemente ili tela duž krive.
 keywords: telo, tela, više tela, novo telo, spajanje, bulova operacija, spoj, sečenje, presek, oduzimanje, unija, zadrži alate, pomeri telo, kopiraj telo, rotiraj telo, poravnaj, translacija, skaliranje, neravnomerno skaliranje, istezanje, afino, obrazac po putanji, obrazac duž krive, niz duž putanje, obrazac vođen krivom
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

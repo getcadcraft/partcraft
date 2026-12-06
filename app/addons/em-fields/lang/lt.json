@@ -573,5 +573,7 @@
   "fields.compare.a.x": "x",
   "fields.compare.a.y": "y",
   "fields.surge.r.front": "Fronto trukmė",
-  "fields.surge.r.half": "Laikas iki pusės vertės"
+  "fields.surge.r.half": "Laikas iki pusės vertės",
+  "fields.error.singular": "singuliarioji matrica",
+  "fields.error.unconnected": "mazgas nesujungtas su jokia žinoma temperatūra"
 }

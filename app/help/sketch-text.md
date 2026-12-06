@@ -1,0 +1,60 @@
+---
+title: Text in a sketch
+summary: Put words in a sketch, pick the font, size and style, then Extrude or Cut the letters like any other profile. The text stays editable as text and is saved in the file.
+section: tasks
+order: 17
+keywords: text, lettering, font, letters, engrave, emboss, label, name plate, nameplate, bold, italic, serif, monospaced, text tool, cut text, extrude text, type, outline, hole in letters, alignment, angle
+---
+
+The {{ui:Text}} tool is under {{ui:More}} at the end of the sketch tools. It turns words into **closed outlines**: every letter is a loop, and the inside of an o, a, e or B is a hole in the loop around it. {{ui:Extrude}}, {{ui:Cut}}, {{ui:Revolve}} and the other features use those loops exactly like a rectangle or a circle you drew yourself.
+
+## Add a text
+
+1. Open a sketch and choose {{ui:Text}} under {{ui:More}}.
+2. Click where the text starts. A text called "Text" appears, selected.
+3. Change it in the panel on the right: the words, the font, bold, italic, the letter height, where it sits, its angle and its alignment.
+4. Close the sketch and {{ui:Extrude}} it (or {{ui:Cut}} it into a body). Several letters, words and lines in one sketch become one profile.
+
+Each change is one undo step.
+
+## What the settings mean
+
+| Setting | What it does |
+|---|---|
+| Words | Any text. A new line (Enter) starts a second line below the first. Tabs count as four spaces. |
+| Font | Sans-serif (Liberation Sans), serif (Liberation Serif) or monospaced (Liberation Mono). |
+| Bold, Italic | The font's own bold and italic faces: nothing is slanted or thickened by the program. All three fonts have all four styles. |
+| Letter height | The height of a capital letter, in millimeters. Letters that reach above or below (b, g, round letters) are a little taller or lower. |
+| Anchor x, y | The point the text hangs from: where the first line's baseline starts (left), is centered (center) or ends (right). |
+| Angle | Degrees, counterclockwise about the anchor. |
+| Align | Whether the anchor is at the start, the middle or the end of each line. |
+
+Drag the letters with {{ui:Select}} to move the text; or type the anchor. Delete removes the whole text. Copy, cut and paste carry it with the rest of the sketch.
+
+## Stencils: keep the middles of letters
+
+Cut a name right through a plate and the middles of o, a, b, d, e, 8 fall out. Tick **Stencil bridges** on the text and each inside gets a small bar that joins it to the plate; the plate stays in one piece. Extrude, Cut, Emboss, the sketch drawing and the DXF and laser outline all use the bridged outlines.
+
+| Setting | What it does |
+|---|---|
+| Bridge width | How wide each bar is, in millimeters. A bar wider than the inside is refused: that letter stays as it is. |
+| Bridges per inside | One (put where the stroke is thinnest, on the better side) or Two (one on each side where both fit; an inside that has room on one side only gets one). |
+| Bridge direction | Degrees, in the text's own frame: 0 runs the bars up and down, 90 sideways. |
+| Bridge height | Empty: the bar is as tall as the plate. A number: in a Cut, the letters are cut through and the bars are cut away from the sketch side down to leave them that tall at the far side, so from the front the letters look whole. |
+
+A line under the settings says how many insides were bridged and how many were left as they are (an inside that sits in another inside's island, or where no bar fits). Letters with no inside (i, j, l, 1) have nothing to bridge; the dot of an i is cut as a hole.
+
+- Bridge height works in a Cut with a depth or Through all. Part built with Exact Solids that uses a bridge height is built by the mesh kernel instead, and says so.
+- In an Emboss cut on a curved face the bars are full depth only.
+- Not tested: fonts other than the three built in, text on a curved face with a bridge height, a printed or cut sample.
+
+## Good to know
+
+- The letters are made into outlines when you type, so the file does not need the font again: it opens the same everywhere. The fonts are free ones (SIL Open Font License) shipped with the app, so there is no font to install and no license to worry about for what you make with them.
+- Curves in the letters are made of short straight pieces, fine enough that a 10 mm capital is within about 0.01 mm of the true curve. With the Exact Solids add-on the letters are therefore flat-sided pieces too, not true curved surfaces.
+- A character the font has no shape for (a rare symbol, most non-Latin scripts) is skipped. Latin letters with accents, digits and common punctuation work. Left-to-right text only.
+- Letters that overlap each other (a very tight italic) can cancel where they cross; space them or use one more space.
+- To raise or sink the letters out of a face, or wrap them round a cylinder or a cone, use {{ui:Emboss}}: [Emboss and engrave](topic:emboss).
+- Text has no relations or dimensions: place it with the anchor and the angle.
+- CraftScript and the part script text do not carry text yet; keep the part file.
+- A file with text needs this version or a later one: an older version refuses the file instead of opening it without the letters.

@@ -2,7 +2,7 @@
 title: Svarvning
 summary: Plana, grovbearbeta, finbearbeta, spåra, avstick, gänga och borra en svarvad del, utifrån konturen som delen bildar när den snurrar. Svarvverktyg, matning per varv, svarvpostprocessorer och vad som inte är bevisat.
 keywords: svarvning, svarv, svarva, plana, grovning, finbearbetning, spår, spårning, avstick, avkapning, gänga, gängning, G32, G33, G96, konstant ytfart, css, nosradie, skär, stång, chuck, diameter, matning per varv, G71, G76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Tillverkning har sju operationer för en svarv. De fungerar på vilken del som helst: det som skärs är **konturen som delen bildar när den snurrar** kring råmaterialets mitt, så en del som inte är rund svarvas ner till den runda form som håller den.

@@ -2,7 +2,7 @@
 title: Əyri şəbəkəsi ilə səthlər (Qordon səthi)
 summary: Eskizlərdə çəkilmiş və ya model kənarlarından götürülmüş profil və bələdçi əyriləri şəbəkəsi boyunca bir hamar səth yaradın, profillər bağlı olduqda onu bərk cismə bağlayın və nəyin dəqiq, nəyin uyğunlaşdırılmış olduğu və şəbəkə uyğun gəlmədikdə mesajlar.
 keywords: tangens, g1, tangens davamlılığı, güzgü müstəvisi, qordon səthi, əyri şəbəkəsi, sərhəd səthi, şəbəkə səthi, profillər, bələdçilər, bələdçi əyriləri, bələdçi relsləri, qabıq, transfinite, coons, b-spline səthi, sərbəst forma
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

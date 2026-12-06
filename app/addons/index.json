@@ -24,6 +24,7 @@
     "em-fields",
     "coupled-physics",
     "robotcell",
-    "harness3d"
+    "harness3d",
+    "python"
   ]
 }

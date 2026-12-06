@@ -2,7 +2,7 @@
 title: Kombinera, flytta och skala kroppar; banmönster
 summary: Skapa separata kroppar och sedan sammanfoga, skära eller skära gemensamt dem efteråt, flytta, vrida, rikta in eller kopiera dem, skala dem jämnt eller med X, Y och Z, samt kopiera funktioner eller kroppar längs en kurva.
 keywords: kropp, kroppar, flerkropp, ny kropp, kombinera, boolesk, sammanfoga, skär, skärning, subtrahera, union, behåll verktyg, flytta kropp, kopiera kropp, rotera kropp, rikta in, förflytta, skala, ojämn skalning, töj, affin, banmönster, mönster längs kurva, matris längs bana, kurvstyrt mönster
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

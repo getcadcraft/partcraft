@@ -153,7 +153,7 @@ export function solveNonlinear(model, mats, elemMat, bc, opts = {}) {
   const newton = (lamNext, u0) => {
     const uT = Float64Array.from(u0); let it = 0, res = Infinity, plastic = 0, ctxInfo = null;
     for (; it < maxIter; it++) {
-      if (cancelled && cancelled()) throw new Error('Cancelled');
+      if (cancelled && cancelled()) throw new Error('Canceled');
       const nl = internal(model, mats, elemMat, uT, state, { tangent: true });
       const r = new Float64Array(N);
       for (let i = 0; i < N; i++) r[i] = lamNext * f[i] - nl.fint[i];

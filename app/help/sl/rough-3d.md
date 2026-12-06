@@ -2,7 +2,7 @@
 title: 3D grobo rezkanje in obdelava ostankov
 summary: Odstranite surovec okoli celotnega modela po nivojih z ravnim, z zaobljenim robom ali krogličnim rezkalom, pri čemer pustite surovec za dokončanje, nato pa naj manjše orodje reže samo tam, kjer je prvo pustilo material. Kaj poti zagotavljajo in česa ne.
 keywords: 3d grobo rezkanje, grobo, obdelava ostankov, ostanki, preostali surovec, surovec za pustiti, korak v globino, nivoji, z nivo, vodna linija, rampa, potopitev, vdor, manjše orodje
-from: 29ddc266
+from: ded16d2a
 ---
 
 Dve operaciji v Izdelavi, pod {{ui:Več}} v njeni orodni vrstici, odstranita surovec iz **celotnega modela** v 3D, pri čemer orodje ostane navpično (ali vzdolž lastne [smeri orodja](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation) operacije). Ne zahtevata izbire.

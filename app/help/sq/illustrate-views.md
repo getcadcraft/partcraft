@@ -2,7 +2,7 @@
 title: Pamjet, dukjet, prerjet dhe zmadhuesi
 summary: Një manual mban një listë të renditur pamjesh. Çdo pamje ruan kamerën, gjendjen e çmontuar dhe, për çdo pjesë, nëse shfaqet, është transparente, opacitetin dhe ngjyrën e saj, plus një stil, një prerje ose prerje kutie dhe një zmadhues.
 keywords: ilustro, pamje, kamerë, fshih, transparente, izolo, opacitet, ngjyrë, prerje, prerje kutie, zmadhues, rreze x, stili i vizatimit me vija
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Skena dhe pamjet e saj

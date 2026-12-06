@@ -2,7 +2,7 @@
 title: Deli iz fizike: generatorji
 summary: Delovno okolje Engineer in značilka Generirano telo: izberite generator, nastavite njegove vhode (pretok, tlak, temperature, material, tiskalnik) in dobite del, dimenzioniran po učbeniških formulah, s podatkovnim listom, preverjanji izdelave in datotekami za analitična orodja. Enaki vhodi vedno dajo isti del.
 keywords: engineer, generator, generirano telo, fizika, pravila, toplotni menjalnik, razdelilni kolektor, šoba, rešetka, žiroid, podatkovni list, vhodi, determinističen, isti vhodi isti del, preverjanja izdelave, 3D tiskanje, praškasta postelja
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** je skripta, ki dimenzionira del iz vaših zahtev in ga zgradi. Generator toplotnega menjalnika vzame toploto, ki jo je treba prenesti, oba pretoka in njune temperature, tlak in material; izračuna, kako veliko mora biti jedro in kako debela njegova stena, ga zgradi in pove števila, ki jih je uporabil, ter od kod je vsako prišlo. Spremenite vhod in del sledi.

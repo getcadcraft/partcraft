@@ -2,7 +2,7 @@
 title: Documenti di istruzioni
 summary: Trasforma le viste in istruzioni passo passo: una copertina, una pagina per passo con la sua immagine, le parti che mostra, note, avvisi e strumenti, e una distinta dei componenti; salvate come PDF o come una pagina HTML che stampa bene. I modelli sono file.
 keywords: illustrate, istruzioni, istruzioni di montaggio, manuale di assistenza, passi, avviso, strumenti, modello, logo, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 Aprire la sezione {{ui:Instructions}} e fare clic su {{ui:Start instructions from the views}}: ogni vista diventa un passo, nell'ordine delle viste.

@@ -2,7 +2,7 @@
 title: O ficheiro 3D interactivo
 summary: Exporte o manual como un único ficheiro HTML que se abre sen conexión en calquera navegador, sen instalación, conta nin seguimento: o modelo, as vistas, a lista de pezas (ligada en ambos sentidos), a animación e a lupa.
 keywords: ilustrar, interactivo, ficheiro 3d, html, sen conexión, visor, compartir, cliente, taller
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Exportar}}, despois {{ui:Como}} {{ui:Ficheiro 3D interactivo (HTML, ábrese sen conexión)}}, garda un único ficheiro `.html`. Envíeo por correo electrónico, póñao nun lapis USB ou nunha cartafol compartida: ábrese en calquera navegador con WebGL 2, nun ordenador, tableta ou teléfono.

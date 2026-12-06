@@ -2,7 +2,7 @@
 title: Zaobljavanje, skošenje i šupljina: Zaobljenje, Skošenje i Ljuska
 summary: Odaberite bridove i dodajte zaobljenja ili skošenja konstantnog ili promjenjivog polumjera te jednaka, dvodistancna ili kutna skošenja, izdubite dio alatom Ljuska odabirom ploha za otvaranje, promijenite koje bridove ili plohe značajka koristi i riješite uobičajene greške.
 keywords: zaobljenje, zaobljavanje, ljuska, skošenje, šupljina, debljina zida, bridovi, plohe, odabir bridova, shift klik, otvorena ploha, egzaktna jezgra, mrežna jezgra, nije izrađeno
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

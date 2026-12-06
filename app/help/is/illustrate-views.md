@@ -2,7 +2,7 @@
 title: Sýnir, útlit, snið og stækkunargler
 summary: Handbók geymir raðaðan lista yfir sýnir. Hver sýn geymir myndavélina, sundurtekna stöðuna, og fyrir hvern hlut hvort hann er sýndur eða gegnsær, ógegnsæi hans og lit, auk stíls, sniðs eða kassaskurðar og stækkunarglers.
 keywords: myndskreyting, sýn, myndavél, fela, gegnsætt, einangra, ógegnsæi, litur, snið, kassaskurður, stækkunargler, röntgen, línuteikningarstíll
-from: 8bb640f0
+from: 35051f3e
 ---
 
 ## Senan og sýnirnar

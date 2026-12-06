@@ -2,7 +2,7 @@
 title: Kontrollo këtë kornizë
 summary: Merr anëtarët prej çeliku të një saldimi (një slitë, një stendë, një kornizë tubash dhe profilesh), vendos pajisjet mbi këmbët dhe mbështetëset në dysheme, dhe shiko sa përdoret secili anëtar dhe çdo saldim sipas AISC 360-16 ose EN 1993. Një ndihmës derisa një inxhinier ta ketë rishikuar.
 keywords: kornizë, saldim, slitë, slitë pompe, element strukturor, saldime, kontrollo, AISC 360, EN 1993, shfrytëzim, mbështetëse, pajisje, ngarkesë, profil i zbrazët, HSS, RHS, CHS, inxhinier
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Kontrollo këtë kornizë}} merr anëtarët e drejtë prej çeliku të një saldimi, ndërton një kornizë prej tyre, e zgjidh nën peshën e çelikut dhe të pajisjeve që vendos mbi të, dhe teston çdo anëtar dhe çdo saldim aty ku anëtarët takohen. Një ekzekutim, një tabelë.

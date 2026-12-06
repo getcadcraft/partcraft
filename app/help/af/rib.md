@@ -2,7 +2,7 @@
 title: Ribbes en gussets
 summary: Versterk 'n onderdeel met 'n ribbe wat as een lyn geteken word: dit vul van die lyn tot die wande, 'n vaste dikte oor die skets se vlak, aan die kant wat jy kies.
 keywords: ribbe, gusset, web, versteiver, steun, beugel, hoekondersteuning, dun wand, versterk
-from: 5c218881
+from: 2bc2336e
 ---
 
 :::note

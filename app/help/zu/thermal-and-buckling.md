@@ -2,7 +2,7 @@
 title: Ukushisa, uxinezelo lokushisa nokuphambuka
 summary: Thola izinga lokushisa engxenyeni kusukela ezingeni elisethiwe lokushisa, ukugeleza kokushisa, amandla okushisa, ukuhamba komoya nemisebe (okuzinzile noma ngesikhathi), layisha isifundo sokucindezeleka ngokukhuphuka kwezinga lokushisa, bese uthola umthwalo lapho ingxenye emincane ephambuka khona, nokuthi yiziphi izinto ezingakutshela zona.
 keywords: thermal, ukudluliswa kokushisa, ukushisa, izinga lokushisa, ukuqhutshwa, ukuhamba komoya, convection, film coefficient, imisebe, radiation, emissivity, ukugeleza kokushisa, amandla okushisa, ukukhiqizwa kokushisa, heat sink, transient, isikhathi, ukupholisa, ukushisa, Crank-Nicolson, implicit Euler, ibalansi yokushisa, uxinezelo lokushisa, uxinezelo lokushisa ngesikhathi, transient thermal stress, quench, thermal shock, umlando woxinezelo, isikhathi esibi kakhulu, ukunwebeka kokushisa, ikhoyifisheni yokunwebeka, ukuphambuka, ukuphambuka kuka-Euler, load factor, umthwalo ovamile, column, slender, eigenvalue
-from: 1a1b7545
+from: 52740004
 ---
 
 Lezi zifundo zihlala ku-Simulation workspace eduze koxinezelo oluzinzile nemvamisa yemvelo (bona [Hlola uxinezelo nokuguquka](topic:simulation)). Zikhethwe ebhokisini le-**Uhlobo** lephaneli. Zisebenzisa imeshi efanayo yamakhyubhu amancane nohlu lwezinto olufanayo; zonke izinto zomtapo zinendlela yokudlulisa ukushisa, ukushisa okuthile nekhoyifisheni yokunwebeka (amanani ajwayelekile esimisweni, akhonjiswa ngaphansi kwe-**Izakhiwo**).

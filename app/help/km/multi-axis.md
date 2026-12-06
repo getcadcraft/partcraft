@@ -2,7 +2,7 @@
 title: ការកិន 4 និង 5 អ័ក្ស
 summary: ប្រាប់ PartCraft ថាម៉ាស៊ីនមានអ័ក្សបង្វិលអ្វីខ្លះ ផ្អៀងឧបករណ៍សម្រាប់ប្រតិបត្តិការធម្មតាណាមួយ បញ្ចប់ផ្ទៃដោយដែកកាត់ចុងបាល់ដែលផ្អៀងខណៈពេលកាត់ ឬបង្វិលគ្រឿងនៅក្រោមឧបករណ៍នៅអ័ក្សទី 4។ អ្វីដែលសរសេរទៅ G-code និងអ្វីដែលមិនទាន់បានបញ្ជាក់។
 keywords: 5 អ័ក្ស, ប្រាំអ័ក្ស, 4 អ័ក្ស, អ័ក្សទីបួន, multi axis, multiaxis, 3+2, indexed, positional, tilt, ឧបករណ៍ផ្អៀង, rotary, trunnion, table, head, a axis, b axis, c axis, tcp, rtcp, tool centre point, g43.4, inverse time, g93, kinematics, pivot, swarf, lead angle
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 ការផលិតអាចកាន់ឧបករណ៍ក្នុងមុំមួយ ហើយវាអាចផ្លាស់ទីអ័ក្សបង្វិលខណៈពេលកាត់។ របៀបបីធ្វើវា ពីសាមញ្ញទៅស្មុគស្មាញ។

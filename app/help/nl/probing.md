@@ -2,7 +2,7 @@
 title: Tasten: het onderdeel vinden en het werknulpunt instellen
 summary: Raak een bovenvlak, een zijkant, een gat of een bos aan met een tastkop en laat de besturing het werknulpunt verplaatsen naar waar het onderdeel werkelijk is, of meet alleen. Wat elke besturing kan, en wat niet is bewezen.
 keywords: tasten, tastkop, aantasten, werknulpunt, G54, G31, G38.2, overslaan, referentie, middelpunt zoeken, boring, bos, rand, nul instellen, meten, controle, G10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Tasten}} in Fabricage schrijft een tastcyclus in het programma: de tastkop raakt het onderdeel aan, en de besturing verplaatst het werknulpunt (G54) met het verschil tussen waar het oppervlak werd gevonden en waar het model zegt dat het is. Latere bewerkingen snijden dan waar het onderdeel werkelijk staat.

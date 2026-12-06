@@ -2,7 +2,7 @@
 title: 3D dokončování: rovnoběžně a konstantní převýšení
 summary: Dokončete zakřivenou plochu celého modelu kulovou, zaoblenou nebo plochou koncovou frézou, po rovnoběžných drahách pod libovolným úhlem nebo v průchodech ve vzdálenosti, kterou nastavíte, aby hřbety mezi nimi měly výšku, kterou požadujete. Co dráhy zaručují a co ne.
 keywords: 3D dokončování, dokončování, rovnoběžně, rastr, převýšení, konstantní převýšení, hřbet, kulová fréza, zaoblená fréza, plocha, tolerance, posun mezi drahami, sklon, ponechaný přídavek, drop cutter, vryp
-from: 942d2341
+from: 3411b957
 ---
 
 Dvě operace ve Výrobě řežou **celou zakřivenou plochu modelu** s nástrojem drženým svisle (tři osy). Nevyžadují žádný výběr: pracují na celém modelu, který je vidět shora. Nejprve díl zhrubněte (adaptivně nebo kapsou); dokončovací průchod přes neobrobený polotovar upozorní, že by řezal hluboko.

@@ -2,7 +2,7 @@
 title: Delar från fysik: generatorer
 summary: Arbetsytan Engineer och funktionen Genererad kropp: välj en generator, ange dess indata (flöde, tryck, temperaturer, material, skrivare) och få en del dimensionerad med lärobokformler, med dess datablad, dess tillverkningskontroller och filer för analysverktyg. Samma indata ger alltid samma del.
 keywords: engineer, generator, genererad kropp, fysik, regler, värmeväxlare, grenrör, munstycke, gitter, gyroid, datablad, indata, deterministisk, samma indata samma del, tillverkningskontroller, 3D-utskrift, pulverbädd
-from: 5a387dc0
+from: e14794fa
 ---
 
 En **generator** är ett skript som dimensionerar en del efter dina krav och bygger den. En generator för värmeväxlare tar den värme som ska flyttas, de två flödena och deras temperaturer, trycket och materialet; den räknar ut hur stor kärnan måste vara och hur tjock dess vägg ska vara, bygger den och berättar vilka tal den använde och varifrån varje tal kommer. Ändrar du en indata följer delen med.

@@ -2,7 +2,7 @@
 title: Quay tròn chi tiết tiện
 summary: Phác thảo nửa profile bên cạnh một đường tâm, quay nó thành chi tiết tròn, chọn trục và góc, và dùng cắt quay tròn để tạo rãnh.
 keywords: quay tròn, phần nhô quay tròn, cắt quay tròn, chi tiết tiện, máy tiện, trục, đường tâm, rãnh, góc, cắt quay
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Quay tròn}} quay một profile quanh một trục, như một chi tiết làm trên máy tiện: trục, puli, mặt bích, núm vặn. {{ui:Cắt quay tròn}} (trong menu {{ui:Thêm}} của nhóm Đặc trưng) quay một profile để bớt vật liệu, dùng cho rãnh và hốc.

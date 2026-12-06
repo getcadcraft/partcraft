@@ -2,7 +2,7 @@
 title: Rennsli í rennibekk
 summary: Flötun, grófvinnsla, frágangur, rauf, afskurður, skrúfgangur og borun á snúnum hluta, út frá útlínunni sem hluturinn myndar þegar hann snýst. Rennibekkjaverkfæri, fóðrun á snúning, úttök fyrir rennibekk og hvað ekki hefur verið sannað.
 keywords: rennsli, rennibekkur, renna, flötun, grófvinnsla, frágangur, rauf, raufun, afskurður, skurður af, skrúfgangur, threading, g32, g33, g96, fastur yfirborðshraði, css, nefradíus, skerinnlegg, stöng, klló, þvermál, fóðrun á snúning, g71, g76
-from: d8cc53b0
+from: a385b3d2
 ---
 
 Manufacture hefur sjö aðgerðir fyrir rennibekk. Þær virka á hvaða hluta sem er: það sem er skorið er **útlínan sem hluturinn myndar þegar hann snýst** um miðju hráefnisins, þannig að hluti sem er ekki kringlóttur er rennur niður í kringlótta lögunina sem heldur honum.

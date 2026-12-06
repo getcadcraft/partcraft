@@ -105,7 +105,7 @@ The panel on the right shows whatever is selected, and its heading names it:
 - **Part** (nothing selected): the part's **Name** and the **Curves** setting.
 - A plane: a {{ui:Sketch on it}} button.
 - A **Face**: what kind it is (Flat face, Cylinder with its radius and axis, Cone, Sphere or Torus), its area, which feature made it, and for a flat face {{ui:Sketch on this face}}, {{ui:Normal to}}, {{ui:Export face as DXF}}, {{ui:Extrude from it}}, {{ui:Cut into it}} and {{ui:Hole here}} (see [Pull or push a whole face](topic:extrude-and-cut#pull-or-push-a-whole-face)).
-- An **Edge**: its kind (straight, a circle with its centre and radius, or a curve), its length and the two faces it lies between (such as "Extrude1 end face and Extrude1 side"), with {{ui:Fillet}} and {{ui:Chamfer}} buttons.
+- An **Edge**: its kind (straight, a circle with its center and radius, or a curve), its length and the two faces it lies between (such as "Extrude1 end face and Extrude1 side"), with {{ui:Fillet}} and {{ui:Chamfer}} buttons.
 - Several edges or faces picked with {{key:Shift}}: how many, with {{ui:Fillet}} and {{ui:Chamfer}} for edges, and {{ui:Clear}}.
 - A feature: its numbers and options, the dimensions of its sketch, then {{ui:Suppress}}, {{ui:Roll back to here}}, {{ui:Move up}}, {{ui:Move down}}, {{ui:Delete}} and its **Name**.
 - An open sketch: its state, the relations you can add to the selection, the list of relations and dimensions, **Add by coordinates**, and {{ui:Exit sketch}}, {{ui:Fit}} and {{ui:Export as DXF}}.

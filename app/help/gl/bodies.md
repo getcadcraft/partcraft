@@ -2,7 +2,7 @@
 title: Combinar, mover e escalar corpos; patróns de traxectoria
 summary: Cree corpos separados e logo únaos, córtelos ou intersecándoos, móvaos, xírelos, aliñeos ou cópieos, escálelos de xeito uniforme ou por X, Y e Z, e copie elementos ou corpos ao longo dunha curva.
 keywords: corpo, corpos, multicorpo, corpo novo, combinar, booleana, unir, cortar, intersecar, restar, unión, manter ferramentas, mover corpo, copiar corpo, xirar corpo, aliñar, trasladar, escalar, escala non uniforme, estirar, afín, patrón de traxectoria, patrón ao longo dunha curva, matriz ao longo dunha traxectoria
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

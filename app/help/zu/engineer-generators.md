@@ -2,7 +2,7 @@
 title: Izingxenye ezivela kwifiziksi: izikhiqizi
 summary: Indawo yokusebenzela ye-Injiniyela nesici se-Umzimba owenziwe: khetha isikhiqizi, usethe okufakwayo (ukugeleza, ingcindezi, izinga lokushisa, impahla, iprinta), bese uthola ingxenye esayizwe ngezibalo zencwadi, nezinhlolo zayo zokukhiqiza nemafayela wezinhlaziyo. Okufakwayo okufanayo kunikeza ingxenye efanayo.
 keywords: injiniyela, isikhiqizi, umzimba owenziwe, ifiziksi, imithetho, isiphakeli sokushisa, manifold, inozulu, lattice, gyroid, ishidi ledatha, okufakwayo, okufanayo, izinhlolo, ukuphrinta nge-3D, umbhede womsizi
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Isikhiqizi** yisikripthi esilinganisa ingxenye ngezidingo zakho bese siyakha. Isikhiqizi somshintshi wokushisa sithatha ukushisa okudingeka ukuthi kudluliswe, izigeleza ezimbili nezinga lokushisa zazo, ingcindezi kanye nempahla; sibala ukuthi isigaxa kufanele sibe kanjani nokuthi udonga lwaso lukhulu kangakanani, siyakha, futhi sikutshela izinombolo asizisebenzisile nokuthi ngayinye yavela kuphi. Shintsha okufakwayo, ingxenye iyalandela.

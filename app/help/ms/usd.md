@@ -2,7 +2,7 @@
 title: Eksport bahagian atau himpunan sebagai USD
 summary: Tulis bahagian, atau keseluruhan himpunan dengan setiap bahagian sekali dan setiap salinan diletakkan, sebagai pakej USD.
 keywords: usd, usdz, openusd, eksport, himpunan, pakej, render, adegan
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Pilih {{ui:Eksport}} › {{ui:Pakej USD (.usdz)}}.

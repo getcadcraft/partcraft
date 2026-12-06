@@ -2,7 +2,7 @@
 title: Tokarlik detalini aylantirish
 summary: Yarim profilni markaziy chiziq yonida chizing, uni dumaloq detalga aylantiring, oʻq va burchakni tanlang, egatlar uchun aylantirib oyishdan foydalaning.
 keywords: aylantirish, aylantirilgan boss, aylantirib oyish, tokarlik detali, tokarlik stanogi, val, oʻq, markaziy chiziq, egat, burchak, aylantirib kesish
-from: 593b6929
+from: 059862d3
 ---
 
 {{ui:Aylantirish}} profilni oʻq atrofida aylantiradi, xuddi tokarlik stanogida yasalgan detal kabi: vallar, shkivlar, flanetslar, tugmalar. Aylantirib oyish (Elementlar guruhining {{ui:Koʻproq}} menyusida) egatlar va chuqurchalar uchun materialni olib tashlash maqsadida profilni aylantiradi.

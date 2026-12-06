@@ -2,7 +2,7 @@
 title: Interaktiivne 3D-fail
 summary: Ekspordi juhend ühe HTML-failina, mis avaneb võrguta igas brauseris, ilma paigalduse, konto või jälgimiseta: mudel, vaated, osade loend (seotud mõlemas suunas), animatsioon ja luup.
 keywords: illustreeri, interaktiivne, 3D-fail, html, võrguta, vaataja, jagamine, klient, töökoda
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Ekspordi}}, seejärel {{ui:Vorming}} {{ui:Interaktiivne 3D-fail (HTML, avaneb võrguta)}} salvestab ühe `.html`-faili. Saada see e-kirjaga, pane USB-mälupulgale või jagatud kausta: see avaneb igas brauseris, mis toetab WebGL 2-d, arvutis, tahvelarvutis või telefonis.

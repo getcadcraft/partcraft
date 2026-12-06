@@ -2,7 +2,7 @@
 title: Tworzenie kształtu z obciążeń (Generatywny)
 summary: Wybierz ściany utrzymywane i obciążone, obszary do zachowania i do utrzymania pustymi, docelowe objętości i materiały, potem generuj wyniki: najsztywniejsze kształty dla każdej objętości, sprawdzone ponownie jako bryły, porównane w tabeli i pobrane jako STL, STEP albo nowa część.
 keywords: projektowanie generatywne, optymalizacja topologii, SIMP, lekka konstrukcja, kratownica, organiczny kształt, wyniki, porównaj, masa, udział objętości, zachowaj, zachowaj bryłę, przeszkoda, strefa wykluczenia, przestrzeń projektowa, minimalny wymiar elementu, STL, druk 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Obszar roboczy **Generatywny** usuwa materiał, którego nie potrzebują obciążenia. Mówisz, gdzie część jest utrzymywana i obciążona, co musi zostać, a co musi pozostać puste; PartCraft znajduje najsztywniejszy kształt dla każdej docelowej objętości (**optymalizacja topologii**), sprawdza każdy ponownie jako bryłę z prawdziwym materiałem i pokazuje wyniki obok siebie. Działa na nazwanych ścianach, które jądro siatki nadaje części (patrz [Jądro siatki](topic:solid-kernels)).

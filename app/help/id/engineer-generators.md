@@ -2,7 +2,7 @@
 title: Part dari fisika: generator
 summary: Ruang kerja Engineer dan fitur Generated body: pilih generator, atur inputnya (aliran, tekanan, suhu, material, printer), dan dapatkan part yang ukurannya dihitung dari rumus buku teks, dengan lembar datanya, pemeriksaan manufakturnya, serta file untuk alat analisis. Input yang sama selalu menghasilkan part yang sama.
 keywords: engineer, generator, benda hasil generator, fisika, aturan, penukar panas, manifold, nozel, lattice, gyroid, lembar data, input, deterministik, input sama part sama, pemeriksaan manufaktur, pencetakan 3D, powder bed
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Generator** adalah skrip yang menentukan ukuran sebuah part dari kebutuhan Anda dan membangunnya. Generator penukar panas memerlukan panas yang dipindahkan, dua aliran dan suhunya, tekanan, serta material; ia menghitung seberapa besar inti yang dibutuhkan dan seberapa tebal dindingnya, membangunnya, dan memberi tahu angka yang dipakainya beserta asal setiap angka. Ubah input dan part mengikutinya.

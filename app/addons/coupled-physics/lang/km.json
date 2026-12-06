@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "កត្តាគុណភាព",
   "physics.mems.a.um": "គម្លាត (µm)",
   "physics.mems.a.q": "កត្តាគុណភាព",
-  "physics.stray.p.layout": "ផ្នែកនៃឈុតឆាក៖ ប្រភពពណ៌ខៀវ ឧបករណ៍ចាប់ពណ៌ក្រហម"
+  "physics.stray.p.layout": "ផ្នែកនៃឈុតឆាក៖ ប្រភពពណ៌ខៀវ ឧបករណ៍ចាប់ពណ៌ក្រហម",
+  "physics.error.notpd": "មិនជាវិជ្ជមានច្បាស់លាស់",
+  "physics.error.forward": "semi2d: ភាពលំអៀងទិសដៅទៅមុខមិនត្រូវបានធ្វើម៉ូដែល",
+  "physics.drive.u.pole_pairs": "គូប៉ូល",
+  "physics.drive.u.pct_first": "% នៃទីមួយ",
+  "physics.stray.u.source_port": "° ច្រកប្រភព",
+  "physics.stray.u.detector_port": "° ច្រកឧបករណ៍ចាប់"
 }

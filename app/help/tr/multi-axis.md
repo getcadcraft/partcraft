@@ -2,7 +2,7 @@
 title: "4 ve 5 eksenli işleme"
 summary: "PartCraft'a makinenin hangi döner eksenlere sahip olduğunu söyleyin, her sıradan işlem için takımı eğin, bir yüzeyi kesim sırasında eğilen bir bilyalı parmak freze ile bitirin ya da 4. eksende parçayı takımın altında döndürün. G koduna ne yazılacağı ve neyin kanıtlanmadığı."
 keywords: "5 eksen, beş eksen, 4 eksen, dördüncü eksen, çok eksenli, multiaxis, 3+2, indekslemeli, konumsal, eğim, eğik takım, döner, trunnion, tabla, kafa, A ekseni, B ekseni, C ekseni, TCP, RTCP, takım uç noktası, G43.4, ters zaman, G93, kinematik, mafsal, swarf, öncü açı"
-from: c4f1c491
+from: 0bb0e66a
 ---
 
 İmalat, takımı bir açıyla tutabilir ve kesim sırasında döner eksenleri hareket ettirebilir. Bunu üç şey yapar, en basitinden başlayarak.

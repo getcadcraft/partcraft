@@ -2,7 +2,7 @@
 title: Chiqarish: maʼlumotlar varagʻi, maydonlar va toʻrlar
 summary: Yaratilgan jismning maʼlumotlar varagʻini JSON yoki PDF sifatida, uning maydonini VTK tasvir (.vti) yoki OpenVDB sath toʻplami (.vdb) sifatida va sirtini ParaView va boshqa tahlil vositalari uchun VTK toʻri (.vtu) sifatida, toʻrni esa generator maʼlumotlarini olib yuradigan 3MF sifatida saqlash. Bir xil detal har doim bir xil fayllarni yozadi.
 keywords: eksport, maʼlumotlar varagʻi, json, pdf, vti, vtu, vtk, paraview, 3mf, maydon, imzolangan masofa, fea, cfd, metamaʼlumot, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 {{ui:Engineer}} ishchi maydonida yoki Yaratilgan jismning xususiyatlarida **Maʼlumotlarni chiqarish** ni oching:

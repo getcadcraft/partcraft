@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "ކުވާލިޓީ ފެކްޓަރ",
   "physics.mems.a.um": "ގެޕް (µm)",
   "physics.mems.a.q": "ކުވާލިޓީ ފެކްޓަރ",
-  "physics.stray.p.layout": "ސީނުގެ ސެކްޝަން: ސޯސް ނީލަކުރާ، ޑިޓެކްޓަރ ރަތްކުލަ"
+  "physics.stray.p.layout": "ސީނުގެ ސެކްޝަން: ސޯސް ނީލަކުރާ، ޑިޓެކްޓަރ ރަތްކުލަ",
+  "physics.error.notpd": "ޕޮޒިޓިވް ޑެފިނިޓް ނޫން",
+  "physics.error.forward": "semi2d: ފޯވާޑް ބައިއަސް މޮޑެލްކުރެވިފައެއް ނުވޭ",
+  "physics.drive.u.pole_pairs": "ޕޯލް ޖޯޑު",
+  "physics.drive.u.pct_first": "ފުރަތަމައިގެ %",
+  "physics.stray.u.source_port": "° ސޯސް ޕޯޓް",
+  "physics.stray.u.detector_port": "° ޑިޓެކްޓަރ ޕޯޓް"
 }

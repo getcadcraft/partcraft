@@ -2,7 +2,7 @@
 title: Yfirborð gegnum netkerfi ferla (Gordon-yfirborð)
 summary: Búðu til eitt slétt yfirborð gegnum net sniðferla og leiðarferla sem teiknaðir eru í skissum eða teknir úr brúnum líkansins, lokaðu því í fast efni þegar sniðin eru lokuð, og hvað er nákvæmt, hvað er passað, og skilaboðin þegar netkerfi passar ekki.
 keywords: snertilína, g1, snertiskilyrði, samfelld snerting, speglunarplan, gordon-yfirborð, ferlanet, mörk-yfirborð, netyfirborð, sniðferlar, leiðarferlar, leiðarlínur, lóftun með leiðum, leiðarteinar, húð, transfinite, coons, b-spline-yfirborð, frjálst yfirborð
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

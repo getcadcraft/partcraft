@@ -2,7 +2,7 @@
 title: Data keluar: lembar data, field, dan mesh
 summary: Simpan lembar data bodi hasil generator sebagai JSON atau PDF, field-nya sebagai citra VTK (.vti) atau level set OpenVDB (.vdb), dan permukaannya sebagai mesh VTK (.vtu) untuk ParaView dan alat analisis lain, serta mesh sebagai 3MF yang memuat data generator. Bagian yang sama selalu menulis berkas yang sama.
 keywords: ekspor, lembar data, json, pdf, vti, vtu, vtk, paraview, 3mf, field, jarak bertanda, fea, cfd, metadata, openvdb
-from: 817b4579
+from: c5ed897f
 ---
 
 Di ruang kerja {{ui:Engineer}}, atau di properti bodi yang dihasilkan, buka **Data keluar**:

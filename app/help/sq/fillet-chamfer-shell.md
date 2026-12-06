@@ -2,7 +2,7 @@
 title: Rrumbullako, qoshoje dhe zbraz me Rrumbullakim, Qoshim dhe Zbraz
 summary: Zgjidh brinjët dhe shto rrumbullakime me rreze konstante ose të ndryshueshme dhe qoshime me distancë të barabartë, dy distanca ose distancë dhe kënd; zbraz një pjesë me Zbraz duke zgjedhur faqet që hapen; ndrysho cilat brinjë ose faqe përdor një veçori, dhe rregullo dështimet e zakonshme.
 keywords: rrumbullakim, rrumbullako, përzierje, qoshim, qoshim i prerë, zbraz, zbrazje, trashësia e murit, brinjë, faqe, zgjidh brinjët, shift kliko, faqe e hapur, kernel i saktë, kernel i rrjetit, nuk është ndërtuar
-from: e41c1c12
+from: 9be75d2e
 ---
 
 :::note

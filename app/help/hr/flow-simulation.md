@@ -2,7 +2,7 @@
 title: Simulacija strujanja fluida (studija strujanja)
 summary: Strujanje kroz kanale unutar dijela ili oko njega u kutiji: ulazi, izlazi, zrak, voda ili vlastiti fluid, zatim brzina i tlak na pomičnoj presječnoj ravnini, strujnice, tlak na površini, pad tlaka, bilanca mase, otpor i uzgon, uz ono što laminarna metoda može i ne može pokazati.
 keywords: strujanje, CFD, fluid, dinamika fluida, simulacija strujanja, zrak, voda, viskoznost, gustoća, Reynoldsov broj, laminarno, turbulentno, pad tlaka, gubitak tlaka, ulaz, izlaz, poklopac, čep, brzina, protok, volumni protok, litara u minuti, statički tlak, strujnice, presječna ravnina, ravnina presjeka, otpor, uzgon, koeficijent otpora, koeficijent uzgona, čeona površina, vanjsko strujanje, unutarnje strujanje, cijev, kanal, razdjelnik, mlaznica, lattice Boltzmann, rezidual, konvergencija
-from: 7dc75f29
+from: 572ae248
 ---
 
 Studija **Strujanje** izračunava kako se fluid kreće kroz kanale unutar vašeg dijela (**unutarnje**) ili oko njega (**vanjsko**). Standardno je **laminarna, nestlačiva, izotermna i Newtonovska**: glatko strujanje fluida čija gustoća i viskoznost ostaju stalne, bez topline, turbulencije i gravitacije. Dostupan je i **eksperimentalni** turbulentni model, samo za kvalitativne obrasce (vidi niže). Radi na imenovanim plohama koje mrežna jezgra daje dijelu (vidi [Mrežna jezgra](topic:solid-kernels)).

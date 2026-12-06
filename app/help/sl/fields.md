@@ -2,7 +2,7 @@
 title: Polja: oblike kot razdalje
 summary: Kaj je polje (oblika, shranjena kot razdalja do njene površine), kako ga zgraditi iz primitivov, booleovih operacij, mrež in minimalnih površin v skripti, kako postane telo in zakaj isti skript vedno da iste bajte.
 keywords: polje, predznačena razdalja, sdf, voksel, giroid, tpms, mreža, boolean, odmik, lupina, zlitje, dvojno konturiranje, deterministično, vodotesno, manifold, opeka
-from: faab7480
+from: 61d8abb2
 ---
 
 **Polje** opisuje obliko z razdaljo od poljubne točke do njene površine: negativno znotraj, nič na površini, pozitivno zunaj. Krogla s polmerom 5 je „razdalja do središča minus 5“. Združevanje oblik je računanje z razdaljami: unija je manjša od obeh, presek večja, odštevanje ene oblike od druge pa je večja od prve minus druga. Povečanje oblike za 1 mm odšteje 1 od razdalje; votla stena je razdalja, prepognjena čez.

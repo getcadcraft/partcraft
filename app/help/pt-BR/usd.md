@@ -2,7 +2,7 @@
 title: Exportar uma peça ou uma montagem como USD
 summary: Grave a peça, ou a montagem inteira com cada peça uma vez e cada cópia posicionada, como um pacote USD.
 keywords: usd, usdz, openusd, exportar, montagem, pacote, renderização, cena
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Escolha {{ui:Exportar}} › {{ui:Pacote USD (.usdz)}}.

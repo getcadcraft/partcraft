@@ -2,7 +2,7 @@
 title: Suprafețe printr-o rețea de curbe (suprafață Gordon)
 summary: Creați o singură suprafață netedă printr-o rețea de profile și ghidaje desenate în schițe sau luate din muchiile modelului, închideți-o într-un solid când profilele sunt închise și aflați ce este exact, ce este ajustat și mesajele când o rețea nu se potrivește.
 keywords: tangentă, g1, tangență, continuitate tangentă, plan de oglindire, suprafață Gordon, rețea de curbe, suprafață de frontieră, suprafață de rețea, profile, ghidaje, curbe ghid, loft cu ghidaje, șine de ghidaj, înveliș, transfinit, coons, suprafață B-spline, suprafață liberă
-from: ada3cb8b
+from: d0d9f8e9
 ---
 
 :::note

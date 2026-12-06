@@ -2,7 +2,7 @@
 title: Izrada oblika iz opterećenja (Generativno)
 summary: Odaberite plohe koje su učvršćene i opterećene, područja koja treba zadržati i ona koja moraju ostati slobodna, ciljane volumene i materijale, zatim generirajte ishode: najkrući oblici pronađeni za svaki volumen, ponovno provjereni kao čvrsta tijela, uspoređeni u tablici i preuzeti kao STL, STEP ili novi dio.
 keywords: generativni dizajn, optimizacija topologije, SIMP, lagan, rešetka, organski oblik, ishodi, usporedba, masa, udio volumena, očuvaj, zadrži unutra, prepreka, zadrži van, prostor dizajna, minimalna veličina člana, STL, 3D ispis
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Radni prostor **Generativno** uklanja materijal koji opterećenja ne trebaju. Vi kažete gdje je dio učvršćen i opterećen, što mora ostati i što mora ostati slobodno; PartCraft pronalazi najkrući oblik za svaki ciljani volumen (**optimizacija topologije**), ponovno ga provjerava kao čvrsto tijelo sa stvarnim materijalom i prikazuje ishode jedan uz drugi. Radi na imenovanim plohama koje mrežna jezgra daje dijelu (vidi [Mrežna jezgra](topic:solid-kernels)).

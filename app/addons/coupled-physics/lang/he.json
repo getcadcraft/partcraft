@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "גורם איכות",
   "physics.mems.a.um": "פער (µm)",
   "physics.mems.a.q": "גורם איכות",
-  "physics.stray.p.layout": "חתך של הסצנה: מקור בכחול, גלאי באדום"
+  "physics.stray.p.layout": "חתך של הסצנה: מקור בכחול, גלאי באדום",
+  "physics.error.notpd": "לא חיובית-מוגדרת",
+  "physics.error.forward": "semi2d: הטיה ישירה אינה מדומה",
+  "physics.drive.u.pole_pairs": "זוגות קטבים",
+  "physics.drive.u.pct_first": "% מהראשון",
+  "physics.stray.u.source_port": "° יציאת מקור",
+  "physics.stray.u.detector_port": "° יציאת גלאי"
 }

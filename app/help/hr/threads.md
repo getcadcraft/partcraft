@@ -2,7 +2,7 @@
 title: Navoji na osovinama i provrtima, nacrtani ili modelirani
 summary: Stavite ISO metrički ili trapezni navoj na bilo koju okruglu plohu, osovinu ili provrt. Držite ga kozmetičkim za crteže ili modelirajte pravi spiralni navoj za 3D ispis, sa zazorom da se ispisani dijelovi slažu.
 keywords: navoj, navoji, modelirani navoj, spiralni, uzvojnica, vijak, zavrtanj, matica, osovina, provrt, vanjski navoj, unutarnji navoj, kozmetički navoj, metrički navoj, trapezni, acme, vodeći vijak, Tr16x4, M10, 3D ispis, ispis, zazor, dosjed, lijevi smjer, urezan
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Navoj}} stavlja navoj na okrugle plohe: vanjsku stranu osovine (vanjski navoj) ili unutrašnjost provrta (unutarnji navoj). PartCraft prepoznaje koji je iz plohe.

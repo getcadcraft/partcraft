@@ -2,7 +2,7 @@
 title: Combinar, mover e escalar corpos; matrizes por trajetória
 summary: Criar corpos separados e, depois, uni-los, cortá-los ou intersetá-los; mover, rodar, alinhar ou copiar corpos; escalá-los de forma uniforme ou por X, Y e Z; e copiar operações ou corpos ao longo de uma curva.
 keywords: corpo, corpos, multicorpo, novo corpo, combinar, booleana, unir, cortar, intersetar, subtrair, união, manter ferramentas, mover corpo, copiar corpo, rodar corpo, alinhar, translação, escalar, escala não uniforme, esticar, afim, matriz por trajetória, matriz ao longo de curva, matriz ao longo de trajeto, matriz guiada por curva
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

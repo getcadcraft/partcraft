@@ -2,7 +2,7 @@
 title: Een onderdeel of een samenstelling exporteren als USD
 summary: Schrijf het onderdeel, of de hele samenstelling met elk onderdeel één keer en elke kopie geplaatst, als USD-pakket.
 keywords: usd, usdz, openusd, exporteren, samenstelling, pakket, renderen, scène
-from: dd8a5a28
+from: a9d1a53c
 ---
 
 Kies {{ui:Exporteren}} › {{ui:USD-pakket (.usdz)}}.

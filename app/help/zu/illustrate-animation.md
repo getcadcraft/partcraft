@@ -2,7 +2,7 @@
 title: Phisa umhlahlandlela ngokunyakaza
 summary: Gcina izingxenye (indawo, ukuboniswa noma ukufihlwa, ukubonakala nombala) nekhamera ngesikhathi esithile, rekhoda izinyathelo zokubuka okuhlukaniswe, udlale izibuko ngokulandelana, bese udlala lapha noma ulondoloze ividiyo.
 keywords: illustrate, ukunyakaza, ikhiye, isikhathi, ukunyakaza kokuhlukanisa, ikhamera, ividiyo, webm, mp4, dlala
-from: df4f91f9
+from: 9680c20c
 ---
 
 Vula isigaba se-{{ui:Animation}}:

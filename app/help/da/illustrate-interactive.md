@@ -2,7 +2,7 @@
 title: Den interaktive 3D-fil
 summary: Eksportér manualen som én HTML-fil, der åbnes offline i enhver browser uden installation, konto eller sporing: modellen, visningerne, styklisten (linket begge veje), animationen og forstørrelsesglasset.
 keywords: illustrér, interaktiv, 3D-fil, html, offline, fremviser, deling, kunde, værksted
-from: 4de4e074
+from: b7163f97
 ---
 
 {{ui:Eksportér}}, derefter {{ui:Som}} {{ui:Interaktiv 3D-fil (HTML, åbnes offline)}}, gemmer én `.html`-fil. Send den på e-mail, læg den på et USB-stik eller i en delt mappe: den åbnes i enhver browser med WebGL 2, på computer, tablet eller telefon.

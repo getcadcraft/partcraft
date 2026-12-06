@@ -2,7 +2,7 @@
 title: I-animate ang manual
 summary: I-key ang mga piyesa (posisyon, nakikita o nakatago, opacity, kulay) at ang camera sa isang oras, i-record ang mga hakbang ng exploded view, i-play ang mga view nang sunod-sunod, pagkatapos i-play ito rito o i-save bilang video.
 keywords: ilustrasyon, animation, keyframe, timeline, explode animation, camera, video, webm, mp4, i-play
-from: df4f91f9
+from: 9680c20c
 ---
 
 Buksan ang seksyong {{ui:Animation}}:

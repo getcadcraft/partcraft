@@ -2,7 +2,7 @@
 title: Iga umajimaji kutiririka (Utafiti wa mtiririko)
 summary: Mtiririko kupitia njia zilizo ndani ya sehemu au kuizunguka ndani ya kisanduku: mianya ya kuingia na kutoka, hewa, maji au umajimaji wako mwenyewe, kisha kasi na shinikizo kwenye ndege ya kukata inayoweza kuhamishwa, mistari ya mtiririko, shinikizo la uso, upotevu wa shinikizo, mizani ya wingi, buruta na kuinua, pamoja na kile mbinu ya laminar inachoweza na isichoweza kukuambia.
 keywords: mtiririko, CFD, umajimaji, dinamiki ya umajimaji ya kikokotoo, mtiririko wa umajimaji, hewa, maji, mnato, msongamano, namba ya Reynolds, laminar, turbulent, upotevu wa shinikizo, kichwa cha upotevu, mlango wa kuingia, mlango wa kutoka, kifuniko, kofia, kasi, kiwango cha mtiririko, kiasi cha mtiririko, lita kwa dakika, shinikizo tuli, mistari ya mtiririko, ndege ya kukata, ndege ya sehemu, buruta, kuinua, mgawo wa buruta, mgawo wa kuinua, eneo la mbele, mtiririko wa nje, mtiririko wa ndani, bomba, mfereji, kikusanyo, pua, Lattice Boltzmann, mabaki, muunganiko
-from: 7dc75f29
+from: 572ae248
 ---
 
 Utafiti wa **Mtiririko** hukokotoa jinsi umajimaji unavyosogea kupitia njia zilizo ndani ya sehemu yako (**ndani**) au kuizunguka (**nje**). Kwa chaguo-msingi ni **laminar, isiyobanwa, ya joto la kudumu na Newtonian**: mtiririko laini wa umajimaji ambao msongamano na mnato wake hubaki vilevile, bila joto, bila msukosuko na bila mvuto. Pia kuna modeli ya **majaribio** ya msukosuko, kwa ajili ya mifumo ya ubora tu (angalia hapa chini). Inafanya kazi kwenye nyuso zilizopewa majina ambazo mesh kernel hutoa kwa sehemu (angalia [The mesh kernel](topic:solid-kernels)).

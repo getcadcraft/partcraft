@@ -2,7 +2,7 @@
 title: Combine, ilipat at i-scale ang mga body; path patterns
 summary: Gumawa ng hiwalay na mga body, tapos i-join, i-cut o i-intersect ang mga ito pagkatapos, ilipat, paikutin, i-align o kopyahin ang mga ito, i-scale nang pantay o ayon sa X, Y at Z, at kopyahin ang features o body sa kahabaan ng curve.
 keywords: body, mga body, multi-body, bagong body, combine, boolean, join, cut, intersect, subtract, union, panatilihin ang tools, ilipat ang body, kopyahin ang body, paikutin ang body, align, translate, scale, hindi pantay na scale, stretch, affine, path pattern, pattern sa kahabaan ng curve, array sa kahabaan ng path, curve driven pattern
-from: 6b1ea820
+from: 865a227b
 ---
 
 :::note

@@ -643,5 +643,11 @@
   "physics.mems.p.qgap.q": "የጥራት ፋክተር",
   "physics.mems.a.um": "ክፍተት (µm)",
   "physics.mems.a.q": "የጥራት ፋክተር",
-  "physics.stray.p.layout": "የትዕይንቱ ክፍል: ምንጭ በሰማያዊ፣ ዳሳሽ በቀይ"
+  "physics.stray.p.layout": "የትዕይንቱ ክፍል: ምንጭ በሰማያዊ፣ ዳሳሽ በቀይ",
+  "physics.error.notpd": "አዎንታዊ ፍቺ ያለው አይደለም",
+  "physics.error.forward": "semi2d: ፎርዋርድ ባይስ ሞዴል አልተደረገበትም",
+  "physics.drive.u.pole_pairs": "የዋልታ ጥንዶች",
+  "physics.drive.u.pct_first": "% ከመጀመሪያው",
+  "physics.stray.u.source_port": "° የምንጭ ወደብ",
+  "physics.stray.u.detector_port": "° የመመርመሪያ ወደብ"
 }

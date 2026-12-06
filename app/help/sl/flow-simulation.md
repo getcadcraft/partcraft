@@ -2,7 +2,7 @@
 title: Simulacija pretoka tekočine (študija pretoka)
 summary: Pretok skozi kanale v delu ali okoli njega v škatli: vtoki, iztoki, zrak, voda ali lastna tekočina, nato hitrost in tlak na premični rezalni ravnini, tokovnice, površinski tlak, padec tlaka, masna bilanca, upor in dvig ter kaj lahko pove laminarna metoda in česa ne more.
 keywords: pretok, CFD, tekočina, dinamika tekočin, simulacija pretoka, zrak, voda, viskoznost, gostota, Reynoldsovo število, laminarno, turbulentno, padec tlaka, izguba višine, vtok, iztok, pokrov, kapa, hitrost, pretok prostornine, litrov na minuto, statični tlak, tokovnice, rezalna ravnina, ravnina prereza, upor, dvig, koeficient upora, koeficient dviga, čelna površina, zunanji tok, notranji tok, cev, kanal, razdelilnik, šoba, lattice Boltzmann, ostanek, konvergenca
-from: 7dc75f29
+from: 572ae248
 ---
 
 Študija **pretoka** določi, kako se tekočina giblje po kanalih v vašem delu (**notranji**) ali okoli njega (**zunanji**). Privzeto je **laminarna, nestisljiva, izotermna in Newtonska**: gladek tok tekočine, katere gostota in viskoznost ostajata stalni, brez toplote, turbulence in gravitacije. Na voljo je tudi **eksperimentalni** turbulentni model, ki je primeren le za kvalitativne vzorce (glejte spodaj). Deluje na imenovanih ploskvah, ki jih mrežno jedro daje delu (glejte [Mrežno jedro](topic:solid-kernels)).

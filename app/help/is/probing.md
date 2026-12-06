@@ -2,7 +2,7 @@
 title: Snertiskynjun: finna hlutann og stilla vinnufærsluna
 summary: Snertu efri flöt, hlið, gat eða upphækkun með snertirannsaka og láttu stjórnbúnaðinn færa vinnufærsluna þangað sem hlutinn er í raun, eða mæla aðeins. Hvað hver stjórnbúnaður getur, og hvað hefur ekki verið sannað.
 keywords: snertiskynjun, snertirannsakari, snertiskynjari, snerta, vinnufærsla, g54, g31, g38.2, sleppa, viðmiðun, finna miðju, gat, upphækkun, brún, núllstilla, mæla, skoðun, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Snertiskynjun}} í Manufacture skrifar snertilotu inn í forritið: rannsakinn snertir hlutann, og stjórnbúnaðurinn færir vinnufærsluna (G54) um mismuninn á milli þess þar sem yfirborðið fannst og þess þar sem líkanið segir að það sé. Síðari aðgerðir skera þá þar sem hluturinn er í raun.

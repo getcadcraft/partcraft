@@ -2,7 +2,7 @@
 title: Verificar esta estrutura
 summary: Os perfis de aço de uma estrutura soldada (um patim, um suporte, um pórtico de tubos e secções) são usados com o equipamento sobre os pés e os apoios no chão, e vê-se quanto de cada perfil e de cada soldadura é utilizado segundo AISC 360-16 ou EN 1993. Um auxiliar até que um engenheiro o tenha revisto.
 keywords: estrutura, estrutura soldada, patim, patim de bomba, perfil estrutural, soldadura, soldaduras, verificar, AISC 360, EN 1993, utilização, apoio, equipamento, carga, secção oca, HSS, RHS, CHS, engenheiro
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Verificar esta estrutura}} toma os perfis de aço retos de uma estrutura soldada, monta a estrutura a partir deles, resolve-a sob o peso do aço e do equipamento que lhe põe em cima, e testa cada perfil e cada soldadura onde os perfis se encontram. Uma execução, uma tabela.

@@ -2,7 +2,7 @@
 title: Koʻrsatma hujjatlari
 summary: Koʻrinishlarni bosqichma-bosqich koʻrsatmalarga aylantiring: muqova sahifasi, har bir bosqich uchun alohida sahifa (rasmi, koʻrsatiladigan detallar, izohlar, ogohlantirishlar va asboblar bilan) hamda detallar roʻyxati. Ular PDF yoki chop etishga qulay bitta HTML sahifa sifatida saqlanadi. Shablonlar — fayllar.
 keywords: illustrate, koʻrsatmalar, yigʻish boʻyicha koʻrsatma, xizmat qoʻllanmasi, bosqichlar, ogohlantirish, asboblar, shablon, logotip, pdf, html
-from: b92bafbc
+from: 0ccbaf49
 ---
 
 {{ui:Koʻrsatmalar}} boʻlimini oching va {{ui:Koʻrinishlardan koʻrsatmalarni boshlash}} tugmasini bosing: har bir koʻrinish koʻrinishlar tartibida bitta bosqichga aylanadi.

@@ -2,7 +2,7 @@
 title: Chi tiết từ vật lý: bộ sinh
 summary: Không gian làm việc Engineer và đặc trưng Thân được tạo sinh: chọn một bộ sinh, đặt các đầu vào (lưu lượng, áp suất, nhiệt độ, vật liệu, máy in), và nhận một chi tiết có kích thước theo công thức sách giáo khoa, kèm bảng dữ liệu, kiểm tra chế tạo và các tệp cho công cụ phân tích. Cùng đầu vào luôn cho cùng một chi tiết.
 keywords: engineer, bộ sinh, thân được tạo sinh, vật lý, quy tắc, bộ trao đổi nhiệt, cụm ống góp, vòi phun, mạng lưới, gyroid, bảng dữ liệu, đầu vào, xác định, cùng đầu vào cùng chi tiết, kiểm tra chế tạo, in 3D, nền bột
-from: 5a387dc0
+from: e14794fa
 ---
 
 **Bộ sinh** là một kịch bản xác định kích thước chi tiết từ yêu cầu của bạn và dựng nó. Bộ sinh bộ trao đổi nhiệt nhận nhiệt lượng cần truyền, hai dòng và nhiệt độ của chúng, áp suất và vật liệu; nó tính lõi cần lớn đến mức nào và thành dày bao nhiêu, dựng nó, và cho bạn biết các con số đã dùng cùng nguồn gốc của từng số. Thay đổi một đầu vào và chi tiết sẽ theo đó thay đổi.

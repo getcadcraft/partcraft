@@ -2,7 +2,7 @@
 title: Åbn en STL, OBJ eller 3MF som massivt legeme
 summary: Gør et net fra en scanner, et 3D-printsted eller et andet program til et massivt legeme, du kan skære i, tilføje til og skitsere på; hvad PartCraft reparerer undervejs, og hvad det ikke kan.
 keywords: stl, obj, 3mf, net, net til massivt legeme, konverter net, scanning, vandtæt, reparation, huller, mellemrum, enheder, op-akse, importeret legeme, flade flader
-from: 7b948471
+from: afa280df
 ---
 
 PartCraft åbner STL-, OBJ- og 3MF-net som **massive legemer**. Legemet virker som ethvert andet massivt legeme: skær i det, tilføj til det, bor i det, lav mønstre af det, brug det i en samling eller til bearbejdning, og skitsér på dets flade flader. Det har ingen historik af sin egen: et net er kun trekanter, så dets størrelser kan ikke ændres, kun tilføjes til eller skæres fra.

@@ -2,7 +2,7 @@
 title: Finition 3D : parallèle et à crête constante
 summary: Finir la surface courbe de tout le modèle avec une fraise boule, à bout arrondi ou à bout plat, en lignes parallèles à l'angle voulu ou en passes espacées d'une distance fixe, de sorte que les crêtes entre elles gardent la hauteur demandée. Ce que garantissent les parcours, et ce qu'ils ne garantissent pas.
 keywords: finition 3D, finition, parallèle, trame, crête constante, crête, fraise boule, fraise à bout arrondi, surface, tolérance, pas latéral, pente, surépaisseur à laisser, drop cutter, surcoupe
-from: 942d2341
+from: 3411b957
 ---
 
 Deux opérations de Fabrication usinent **toute la surface du modèle** avec l'outil maintenu vertical (trois axes). Elles ne demandent aucune sélection : elles travaillent sur tout le modèle visible depuis le dessus. Ébauchez d'abord la pièce (**Adaptative** ou **Poche**) ; une passe de finition sur du brut non usiné avertit qu'elle couperait profondément.

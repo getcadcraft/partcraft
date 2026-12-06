@@ -6,7 +6,7 @@ order: 144
 keywords: generative design, topology optimization, topology optimisation, SIMP, lightweight, lattice, organic shape, outcomes, compare, mass, volume fraction, preserve, keep-in, obstacle, keep-out, design space, minimum member size, STL, 3D printing
 ---
 
-The Generative workspace removes material the loads do not need. You say where the part is held and loaded, what must stay and what must stay clear; PartCraft finds the stiffest shape for each target volume (**topology optimisation**), checks each one again as a solid with the real material, and shows the outcomes side by side. It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
+The Generative workspace removes material the loads do not need. You say where the part is held and loaded, what must stay and what must stay clear; PartCraft finds the stiffest shape for each target volume (**topology optimization**), checks each one again as a solid with the real material, and shows the outcomes side by side. It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
 
 Choose **Generative** in the **Workspace** box. Your part is not changed; the study is saved inside the part file.
 
@@ -31,7 +31,7 @@ Press **Done picking** or {{key:Esc}} after clicking faces. Green and red tints 
 
 Press {{ui:Generate}}. The panel shows progress and the time left; **Stop** cancels. Each outcome appears in the **Outcomes** table: target volume, material, **mass**, **largest stress**, **largest displacement** and **safety factor** (yield ÷ stress), all from re-solving the finished shape as solid cubes with the real material.
 
-Choose an outcome to see it in the view (the part is hidden; tick **Show the part through it** to see both). Below the table: how many iterations it took and whether it settled, its stiffness as a solid against the optimiser's own figure, and its surface.
+Choose an outcome to see it in the view (the part is hidden; tick **Show the part through it** to see both). Below the table: how many iterations it took and whether it settled, its stiffness as a solid against the optimizer's own figure, and its surface.
 
 ## Use an outcome
 
@@ -44,7 +44,7 @@ Choose an outcome to see it in the view (the part is hidden; tick **Show the par
 
 ## How far to trust it
 
-- It optimises **stiffness** for the given volume. There are no stress limits and no manufacturing rules (overhangs, milling directions, minimum hole sizes) yet: check a chosen outcome in [Simulation](topic:simulation) and adjust.
+- It optimizes **stiffness** for the given volume. There are no stress limits and no manufacturing rules (overhangs, milling directions, minimum hole sizes) yet: check a chosen outcome in [Simulation](topic:simulation) and adjust.
 - Thin members one or two cubes wide are approximations: use a smaller element size for slender parts.
 - The method is SIMP with a density filter, a threshold projection and optimality-criteria updates; the reported stress and deflection are of the outcome as cubes, which is honest but coarse at sharp corners.
 

@@ -2,7 +2,7 @@
 title: Samee qaab ka soo baxa culeysyada (Generative)
 summary: Dooro wejiyada la haysto oo culeysan, gobollada la ilaalinayo iyo kuwa la nadiifiyo, mugga bartilmaameedka iyo agabka, kadibna soo saar natiijooyinka: qaababka ugu adag ee mugga kasta, dib loo hubiyay sida jidh adag, lagu barbardhigay miis, lagana soo dejiyay sida STL, STEP ama qayb cusub.
 keywords: naqshadeynta soo saarka, topology optimisation, SIMP, fudud, lattice, qaab dabiici ah, natiijooyin, barbardhig, miisaan, qaybta mugga, ilaali, keep-in, caqabad, keep-out, goobta naqshadeynta, dherer ugu yar ee xubinta, STL, daabacaadda 3D
-from: 5b91fa8e
+from: 8102e59e
 ---
 
 Workspace-ka **Generative** wuxuu ka saaraa agabka culeysyada u baahnayn. Waxaad sheegtaa halka qaybtu la hayo oo culeysan tahay, iyo waxa inuu ahaado iyo waxa uu ka madhnaado; PartCraft wuxuu helaa qaabka ugu adag mugga bartilmaameedka kasta (**topology optimisation**), mar kale mid kasta wuu hubiyaa sida jidh adag oo leh agabka dhabta ah, wuxuuna natiijooyinka side by side u soo bandhigaa. Waxay ka shaqeysaa dusha magacaysan ee mesh kernel-ku siiyay qaybta (eeg [Kernel-ka mesh-ka](topic:solid-kernels)).

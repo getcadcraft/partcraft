@@ -2,7 +2,7 @@
 title: Závity na hriadeľoch a dierach, nakreslené alebo namodelované
 summary: Pridajte metrický alebo lichobežníkový závit podľa ISO na ľubovoľnú okrúhlu plochu, hriadeľ alebo dieru. Ponechajte ho kozmetický pre výkresy, alebo namodelujte skutočný špirálový závit pre 3D tlač s vôľou, aby sa vytlačené súčiastky dali zaskrutkovať.
 keywords: závit, závity, namodelovaný závit, špirála, skrutka, skrutka s maticou, hriadeľ, diera, vonkajší závit, vnútorný závit, kozmetický závit, metrický závit, lichobežníkový, Acme, vodiaca skrutka, Tr16x4, M10, 3D tlač, tlač, vôľa, uloženie, ľavý smer, závitový otvor
-from: 4f6401cc
+from: d4e345bd
 ---
 
 {{ui:Závit}} nanáša závity na okrúhle plochy: vonkajšok hriadeľa (vonkajší závit) alebo vnútro diery (vnútorný závit). PartCraft podľa plochy rozpozná, ktorý ide.

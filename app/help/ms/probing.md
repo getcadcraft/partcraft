@@ -2,7 +2,7 @@
 title: Probing: cari bahagian dan tetapkan ofset kerja
 summary: Sentuh muka atas, sisi, lubang atau bos dengan probe dan biarkan kawalan mengalihkan ofset kerja ke tempat bahagian itu sebenarnya berada, atau hanya ukur. Apa yang boleh dilakukan oleh setiap kawalan, dan apa yang belum dibuktikan.
 keywords: probe, probing, probe sentuhan, sentuh mati, ofset kerja, g54, g31, g38.2, skip, datum, cari pusat, lubang gerudi, bos, tepi, tetapkan sifar, ukur, pemeriksaan, g10
-from: 1f718b82
+from: 32e11e71
 ---
 
 {{ui:Probe}} dalam Pembuatan menulis kitaran probing ke dalam program: probe menyentuh bahagian, dan kawalan mengalihkan ofset kerja (G54) mengikut perbezaan antara tempat permukaan dijumpai dan tempat model mengatakan ia sepatutnya berada. Operasi kemudian memotong di tempat bahagian itu sebenarnya berada.

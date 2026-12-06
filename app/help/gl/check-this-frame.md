@@ -2,7 +2,7 @@
 title: Comprobar este marco
 summary: Tome as pezas de aceiro dunha estrutura soldada (unha bancada, un soporte, un bastidor de tubos e perfís), poña o equipo sobre os seus pés e os apoios no chan, e vexa canto se usa cada peza e cada soldadura segundo AISC 360-16 ou EN 1993. Unha axuda ata que un enxeñeiro a revise.
 keywords: marco, estrutura soldada, bancada, bancada de bomba, elemento estrutural, soldadura, soldaduras, comprobar, AISC 360, EN 1993, aproveitamento, utilización, apoio, equipo, carga, perfil hueco, HSS, RHS, CHS, enxeñeiro
-from: 032e34ee
+from: 44ad4680
 ---
 
 {{ui:Comprobar este marco}} toma as pezas rectas de aceiro dunha estrutura soldada, constrúe un marco con elas, resólveo baixo o peso do aceiro e do equipo que lle poña, e proba cada peza e cada soldadura onde se xuntan as pezas. Unha execución, unha táboa.

@@ -2,7 +2,7 @@
 title: Pozretie dovnútra rezom
 summary: Prerežte súčiastku alebo zostavu rovinou, aby ste videli dovnútra, s vyplnenými plochami rezu. Posuňte rovinu posuvníkom, režte na plochu, na ktorú kliknete, a prepnite, ktorá strana sa odreže.
 keywords: rez, pohľad rezom, rezanie, odrezanie, priečny rez, orezanie, vnútro, rez plochou, rovina, uzávery, šrafovanie, rez zostavy
-from: a7555f7c
+from: e290c528
 ---
 
 **Pohľad rezom** rozreže model rovinou, aby ste videli dovnútra: diery, vybrania, hrúbky stien a to, ako na seba sedia súčiastky v zostave. Funguje vo všetkých pracovných priestoroch a v zostave. Otvoríte ho z ponuky {{ui:Pohľady}} v skupine **Zobrazenie**, cez {{ui:Rez}} alebo stlačením {{key:X}}. V ľavom dolnom rohu zobrazenia sa otvorí karta.

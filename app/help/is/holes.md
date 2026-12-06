@@ -2,7 +2,7 @@
 title: Bora göt og skeggholur á skissupunktum
 summary: Settu punkta í skissu á flöt, búðu til einföld, skeggjuð, sökkvuð eða þráðuð (ISO-metrísk) göt á sérhverjum punkti, stilltu þvermál og dýpt, og lagaðu göt sem bora í ranga átt.
 keywords: gat, gatahjálp, bora, líkanaður þráður, þrívíddarprentun, skeggholu, cbore, sökkvun, csink, þráðað gat, þráður, tappabor, metrískur þráður, M6, í gegnum allt, blint gat, boltagat, punktar, miðjur gata
-from: 8e1eef83
+from: 0c4b9e59
 ---
 
 {{ui:Gat}} borar eitt gat á hvern lausan punkt í skissu. Laus punktur er sá sem gerður er með punktverkfærinu, ekki endi línu eða miðja hrings.
