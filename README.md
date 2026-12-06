@@ -12,9 +12,19 @@ Sketch, constrain, extrude. Then build the assembly.
 
 PartCraft is the parametric parts & assemblies app in the [CadCraft](https://getcadcraft.com) family: Constrained sketches, feature history, assemblies with joints and drawings with GD&T. STEP in and out.
 
-## Use it
+## Try it in a minute
 
-Use it now at https://getcadcraft.com/use/partcraft, or install CadCraft Studio, which carries all eight apps. Your files stay on your computer either way.
+Nothing to install: it runs in the browser, and your files stay on your computer.
+
+1. Open [getcadcraft.com/use/partcraft](https://getcadcraft.com/use/partcraft) and choose **Script** in the **Workspace** box in the toolbar.
+2. Open **example_channel** from the **Examples** group of the library, using **Open (read-only)**.
+3. Press `F5` to run it: the speed field and a convergence plot appear.
+
+The [examples](https://github.com/getcadcraft/examples) repository has three CraftScript simulations (channel-flow, cantilever-stress, capacitor-field) that run from PartCraft's Script workspace with F5.
+
+## Get it
+
+CadCraft Studio carries all eight apps on the desktop. The browser edition is the same app as plain files for your own server.
 
 | Platform | Status |
 |---|---|
@@ -23,6 +33,10 @@ Use it now at https://getcadcraft.com/use/partcraft, or install CadCraft Studio,
 | [macOS](macos/) | In [CadCraft Studio 0.12.1](https://github.com/getcadcraft/studio/releases/tag/studio-v0.12.1) (universal disk image, signed and notarized by Apple) |
 | [Android](android/) | The Studio APK, on the [download page](https://getcadcraft.com/download#studio) |
 | [iPad](ios/) | From the App Store when it is released; not in the store yet |
+
+## The rest of the family
+
+PartCraft is one of eight apps that share one desktop program, [CadCraft Studio](https://github.com/getcadcraft/studio): [CadCraft](https://github.com/getcadcraft/cadcraft), [BimCraft](https://github.com/getcadcraft/bimcraft), [ModelCraft](https://github.com/getcadcraft/modelcraft), [MarkupCraft](https://github.com/getcadcraft/markupcraft), [TakeoffCraft](https://github.com/getcadcraft/takeoffcraft), [CivilCraft](https://github.com/getcadcraft/civilcraft) and [DetailCraft](https://github.com/getcadcraft/detailcraft).
 
 ## Work on it
 
