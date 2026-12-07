@@ -20,7 +20,7 @@ Nothing to install: it runs in the browser, and your files stay on your computer
 2. Open **example_channel** from the **Examples** group of the library, using **Open (read-only)**.
 3. Press `F5` to run it: the speed field and a convergence plot appear.
 
-The [examples](https://github.com/getcadcraft/examples) repository has three CraftScript simulations (channel-flow, cantilever-stress, capacitor-field) that run from PartCraft's Script workspace with F5.
+Want something to run? [EXAMPLES.md](EXAMPLES.md) has 3 examples with the file, the steps and what you should see ([channel flow](examples/channel-flow/) is a good first one). The [examples](https://github.com/getcadcraft/examples) repository has every app's.
 
 ## Get it
 
