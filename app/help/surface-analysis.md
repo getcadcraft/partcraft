@@ -1,9 +1,9 @@
 ---
 title: Zebra stripes and curvature
-summary: Check how smoothly the faces of any part join, with zebra stripes that follow the view or a color map of mean curvature, from the Views menu.
+summary: Check how smooth a part's faces are with zebra stripes or curvature color maps, and click the part to read its curvature at a point.
 section: tasks
 order: 97
-keywords: zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
+keywords: curvature hairs, hairs, zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, gaussian curvature, principal curvature, largest curvature, smallest curvature, curvature at a point, radius of curvature, saddle, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
 ---
 
 Two quick looks at how smooth a part's faces are, on any part in the Design workspace (the Form workspace has its own, for the form you are editing: see [Freeform shapes with Form](topic:form-surfaces)).
@@ -20,8 +20,49 @@ Turn the view (drag, or a view-cube face): the stripes are drawn again from the 
 
 ## Curvature
 
-Choose {{ui:Curvature}} in the same menu. The part is colored by its **mean curvature**: blue where it is hollow (concave), pale where it is flat, red where it bulges (convex). The card says at what curvature the colors reach full strength, in 1/mm and as a radius. Sharp edges count as very curved, so they show strongly; look at the faces between them.
+Choose {{ui:Curvature}} in the same menu. A curved surface bends differently in different directions. At each spot there is a **largest** and a **smallest** curvature (1 divided by the radius of the bend), at right angles to each other. Bulging outward (convex) counts as positive, hollow (concave) as negative. **Show** offers four maps:
+
+- **Mean curvature** (the one the menu opens): the average of the two. Blue where the part is hollow, pale where it is flat, red where it bulges. The card says at what curvature the colors reach full strength, in 1/mm and as a radius. This map is worked out from the triangles of the view, so sharp edges count as very curved; look at the faces between them.
+- **Gaussian curvature**: the two multiplied. Red where both bend the same way (a ball, the outside of a ring), blue on a saddle (the inside of a ring), pale where the face is straight in one direction (a flat face, a cylinder).
+- **Largest curvature** and **Smallest curvature**: each of the two by itself, blue for hollow and red for bulging.
+
+The last three read each face's true surface where PartCraft knows it, and the triangles elsewhere. The card gives the range on the part and where the colors reach full strength.
+
+## Curvature hairs
+
+Choose {{ui:Curvature hairs}} in the {{ui:Views}} menu. Short lines stand on the part's faces, one every so often, each as long as the surface bends tightly there:
+
+- **Flat faces** show only a dot: no bending, no hair.
+- Where the part **bulges** (a rounded edge, a boss) the hairs point out of the part; where it is **hollow** (the floor fillet of a pocket, a bore) they point into the part.
+- A tighter bend gives a longer hair, so a 3 mm fillet shows longer hairs than a 10 mm one, and a dip or a jump between two faces is seen at once.
+
+The card has:
+
+- **Density**: coarse, medium or fine, the number of hairs along the part.
+- **Scale**: **Auto** fits the longest typical hair to a share of the part's size; **A number** sets the hair length for each 1/mm of bending. Halve it and the hairs are half as long. A hair longer than the limit (about a sixth of the part) is cut short and drawn in a second color; the card counts them.
+- **Mean** or **Largest**: the average of the two bends, or the larger of them. A hair then stands for the largest bend found, and the card says it as a radius ("Largest bending found: a radius of 3 mm"), always from the larger of the two.
+- When the grid had to be thinned to keep the view quick, the card says so.
+
+Select one or more faces (Shift-click for more) to see hairs on those faces only; select nothing for the whole part. The hairs are made again after a rebuild, so changing a fillet from 10 to 5 shows the longer hairs at once. They can be on together with a color map. Choose the command again to turn them off.
+
+No hairs are drawn next to an edge sharper than the 40° smoothing angle where the bend is read from the triangles: there it would be huge and mean nothing. Faces that PartCraft knows exactly give their true curvature right up to the edge. The Form and Surfaces workspaces have their own checks and are not changed by this view.
+
+## Curvature at a point
+
+With any of the four maps showing, click the part. A numbered mark is placed and the card lists, for that point:
+
+- **Largest** and **Smallest** curvature, each with its radius ("straight" where there is no bend);
+- **Mean** and **Gaussian** curvature;
+- **exact face** when the figures come from the face's true surface (flat, cylinder, cone, ball, ring, and the swept and spline faces of the exact kernel), or **from the mesh** when they are estimated from the triangles around the spot (an imported mesh, or a face with no known surface). An estimate is close on a finely divided surface and rougher on a coarse one.
+
+Two short lines at the mark show the two directions: one in the text color (dark on a light theme) for the largest, green for the smallest. Where the surface bends the same in every direction (a flat face, a ball) there are no lines. The figures are in 1/mm and mm, or in inches when the part measures in inches.
+
+Click as many points as you like. The **×** on a point removes it, **Clear** removes all, **Copy** puts the readings on the clipboard and **Save CSV** saves them as a file. The points are read again when the part changes: each moves to the nearest spot of its face, and a point whose face is gone is removed, with a note saying which. They stay while PartCraft has this part open and are never saved in the part. While a curvature map shows, a click on a face reads it instead of selecting it; close the card to select faces again.
 
 ## The card
 
-Both open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between them with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colors follow the part as you change it; nothing is saved in the part.
+Zebra stripes and curvature open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between the maps with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colors follow the part as you change it; nothing is saved in the part.
+
+## Curvature comb: tooth length and density
+
+With **Curvature comb** ticked in the Surfaces panel, two sliders appear: **Tooth length** (the longest tooth as a share of the biggest curve or edge; 10 % is the usual picture) and **Density** (how many teeth each curve gets, 64 usually). They are the same two settings as the sketch's curvature comb (see Sketch curves) and are kept with the part.

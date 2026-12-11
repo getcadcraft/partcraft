@@ -75,6 +75,27 @@ section('sketch + extrude: volume and bounding box by hand');
   ok(Math.abs(bb(T).min[2] + 5) < 1e-6 && Math.abs(bb(T).max[2] - 5) < 1e-6, 'mid-plane: z from -5 to 5', bb(T));
 }
 
+section('0.14 MW.549: Extrude and Cut along a line (volume and bounding box by hand, refusals, the file version)');
+{
+  // a 20 x 20 outline on the top plane; a line of a front-plane sketch leans 30 degrees from the up direction
+  const T = fresh(), a30 = 30 * Math.PI / 180;
+  await T.call('sketch_add', { plane: 'front', entities: [{ type: 'line', from: [0, 0], to: [50 * Math.sin(a30), 50 * Math.cos(a30)], name: 'lean', construction: true }] });
+  await T.call('sketch_add', { plane: 'top', entities: [{ type: 'rect', corner: [0, 0], opposite: [20, 20] }] });
+  const lineId = T.s.part.features.find((f) => f.name === 'Sketch1').sketch.entities.find((e) => e.type === 'line').id;
+  const ex = await T.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch2', depth: 40, dir: { sketch: 'Sketch1', line: lineId } } });
+  ok(ex.feature.state === 'ok', 'an extrude along a line builds', ex.feature);
+  near(vol(T), 400 * 40 * Math.cos(a30), 1e-9, 'volume = area x length x cos 30');
+  const b1 = bb(T);
+  // the mesh holds 32-bit numbers: 1e-5 mm
+  ok(Math.abs(b1.max[1] - 40 * Math.cos(a30)) < 1e-4 && Math.abs(b1.max[0] - (20 + 40 * Math.sin(a30))) < 1e-4, 'bounding box: height 40 cos 30, leaning 40 sin 30 across', b1);
+  await T.call('feature_edit', { feature: 'Extrude1', inputs: { depthSq: true } });
+  near(vol(T), 400 * 40, 1e-9, 'Depth square to the sketch: area x 40');
+  ok(Math.abs(bb(T).max[1] - 40) < 1e-4, 'its top is 40 above the sketch', bb(T));
+  await T.fails('feature_edit', { feature: 'Extrude1', inputs: { dir: 'x' } }, /sketch plane/, 'a direction in the sketch plane is refused in words');
+  await T.fails('feature_edit', { feature: 'Extrude1', inputs: { twist: 20 } }, /twist/, 'with a twist');
+  ok(JSON.parse(m.P.toJSON(T.s.part)).version === 46 && m.P.VERSION >= 46, 'the part file says the current version');
+}
+
 section('faces and edges: pick by geometry, add a hole, a fillet, a chamfer');
 {
   const T = fresh();
@@ -187,9 +208,9 @@ section('kinds the mesh kernel cannot build: accepted into the history, the fail
   await T.call('sketch_add', { plane: 'top', entities: [{ type: 'line', from: [0, 0], to: [0, 50] }] });
   await T.call('sketch_add', { plane: 'top', entities: [{ type: 'rect', corner: [-5, -5], opposite: [5, 5] }] });
   const sw = await T.call('feature_add', { kind: 'sweep', inputs: { sketch: 'Sketch1', path: [{ sketch: 'Sketch2' }] }, allow_failure: true });
-  ok(sw.feature.state === 'skipped' && /exact kernel/.test(sw.feature.message), 'sweep: kept in the history, "needs an exact kernel" on the mesh kernel', sw.feature);
+  ok(sw.feature.state === 'skipped' && /Exact Solids/.test(sw.feature.message), 'sweep: kept in the history, "needs Exact Solids" on the mesh kernel', sw.feature);
   const lf = await T.call('feature_add', { kind: 'loft', inputs: { sections: [{ sketch: 'Sketch1' }, { sketch: 'Sketch3' }] }, allow_failure: true });
-  ok(lf.feature.state === 'skipped' && /exact kernel/.test(lf.feature.message), 'loft: the same', lf.feature);
+  ok(lf.feature.state === 'skipped' && /Exact Solids/.test(lf.feature.message), 'loft: the same', lf.feature);
   await T.fails('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 5, op: 'new' } }, /exact kernel/, 'a new-body extrude without allow_failure');
   const cb = await T.call('feature_add', { kind: 'combine', inputs: {}, allow_failure: true });
   ok(cb.feature.state === 'skipped', 'combine: kept, not built here', cb.feature);
@@ -322,6 +343,177 @@ section('a failing feature leaves the part unchanged; schema refusals; one imple
   const A = fresh(), B = fresh();
   const r1 = await A.call('sketch_add', { plane: 'front', entities: rect() }), r2 = await B.call('sketch_add', { plane: 'front', entities: rect() });
   ok(JSON.stringify(r1) === JSON.stringify(r2), 'the same call gives the same result');
+}
+
+section('0.14 MW.251: the notes on the part as tools (note-tools.js)');
+{
+  const NT = await import(pathToFileURL(path.join(ROOT, 'public_html/assets/apps/partcraft/dev/note-tools.js')).href);
+  const T = fresh();
+  await T.call('sketch_add', { plane: 'front', entities: rect() });
+  await T.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 10 } });
+  const ctx = { ...T.ctx, change: (label, fn) => { T.s.hist.push(T.s.part, label); return fn(); } };
+  const note = async (name, a = {}, client = 'helper') => { const d = NT.NOTE_TOOL_DEFS.find((x) => x.name === name); const p = checkSchema(d.inputSchema, a); if (p.length) throw new Error('schema: ' + p.join(' ')); return d.exec(ctx, a, client); };
+  ok(NT.NOTE_TOOL_DEFS.map((d) => d.name + ':' + d.group).join() === 'notes_list:read,note_add:edit,note_reply:edit,note_done:edit,note_update:edit,note_remove:edit' && NT.NOTE_TOOL_DEFS.every((d) => d.untrusted), 'six tools, each marked as carrying text from the file');
+  ok((await note('notes_list')).notes.length === 0, 'no notes yet');
+  const top = (await T.call('faces_list', { facing: [0, 0, 1] })).faces[0];
+  const steps = T.s.hist.undoStack.length, vol0 = vol(T);
+  const added = await note('note_add', { text: 'make this an M6 thread', face: top.handle, for_assistant: true });
+  ok(added.note.number === 1 && added.note.by === 'helper' && added.note.on.name === top.name && added.note.for_assistant && added.undo === 'Assistant: add note', 'note_add by handle: numbered, signed, on the face by name', added.note);
+  ok(T.s.hist.undoStack.length === steps + 1 && vol(T) === vol0, 'one undo step, the solid unchanged');
+  ok((await note('note_add', { text: 'by name', face: top.name })).note.on.name === top.name, 'note_add by face name');
+  ok((await note('note_add', { text: 'by ref', face: top.ref })).note.number === 3, 'note_add by the ref of faces_list');
+  const edge = (await T.call('edges_list')).edges[0];
+  ok((await note('note_add', { text: 'e', edge: edge.handle })).note.on.kind === 'edge' && (await note('note_add', { text: 'e2', edge: edge.ref })).note.on.kind === 'edge', 'note_add on an edge, by handle and by { faces, at }');
+  const pt = await note('note_add', { text: 'corner', point: edge.from });
+  ok(pt.note.on.kind === 'point' && pt.note.at.every((v, i) => Math.abs(v - edge.from[i]) < 1e-6), 'note_add on a corner', pt.note);
+  const refused = async (name, a, re, msg) => { const before = JSON.stringify(T.s.part), n = T.s.hist.undoStack.length; let e = null; try { await note(name, a); } catch (x) { e = x; } ok(e && re.test(e.message) && JSON.stringify(T.s.part) === before && T.s.hist.undoStack.length === n, msg + ' (' + (e && e.message) + ')'); };
+  await refused('note_add', { text: 'x' }, /exactly one/, 'nothing to pin to: refused, no step');
+  await refused('note_add', { text: 'x', face: 'f9.end' }, /no such face/, 'a face that is not there: refused');
+  await refused('note_add', { text: '   ', face: top.handle }, /needs some text/, 'blank text: refused');
+  await refused('note_reply', { id: 99, text: 'x' }, /no note/, 'a note that is not there');
+  const rep = await note('note_reply', { id: '1', text: 'Threaded it M6.' });
+  ok(rep.note.replies.length === 1 && rep.note.replies[0].by === 'helper' && !rep.note.done, 'note_reply: signed answer under note 1, still open', rep.note);
+  ok((await note('note_done', { id: 'n1' })).note.done === true, 'note_done');
+  const open = await note('notes_list', { filter: 'open', for_assistant: true });
+  const all = await note('notes_list', { for_assistant: true });
+  ok(open.notes.length === 0 && all.notes.length === 1 && all.notes[0].done && all.notes[0].replies.length === 1 && all.counts.all === 6, 'filters: open and for the assistant', all);
+  const page = await note('notes_list', { limit: 4 });
+  ok(page.notes.length === 4 && page.next_offset === 4 && page.matching === 6, 'limit and next_offset');
+  ok((await note('note_done', { id: 1, done: false })).note.done === false, 'opened again');
+  T.s.undo(1);
+  ok(T.s.part.notes[0].done === true, 'undo: done again');
+  T.s.undo(1);
+  ok(!T.s.part.notes[0].done && T.s.part.notes[0].replies.length === 1, 'undo: open, answer kept');
+  T.s.undo(1);
+  ok(!T.s.part.notes[0].replies, 'undo: answer gone');
+  // 0.14 MW.65 lane 2: note_update, note_remove, near
+  const near = await note('note_add', { text: 'near the top', near: [3, 4, 25] });
+  ok(near.note.number === 7 && near.note.on.kind === 'face' && near.note.on.name === top.name && near.note.at[2] === 10, 'note_add near [x,y,z]: snapped to the nearest face (the top)', near.note);
+  const upd = await note('note_update', { id: 7, text: 'rewritten' });
+  ok(upd.note.text === 'rewritten' && upd.note.number === 7 && upd.undo === 'Assistant: edit note 7', 'note_update: text changed, number kept');
+  await refused('note_update', { id: 7, text: '  ' }, /needs some text/, 'note_update with blank text: refused');
+  const gone = await note('note_remove', { id: 'n7' });
+  ok(gone.removed.number === 7 && (await note('notes_list')).notes.length === 6, 'note_remove: gone, the others keep their numbers');
+  T.s.undo(1);
+  ok(T.s.part.notes.length === 7 && T.s.part.notes[6].text === 'rewritten', 'undo brings the note back');
+  T.s.undo(1); T.s.undo(1);
+  ok(T.s.part.notes.length === 6, 'undo: update, add gone');
+  await T.call('feature_suppress', { feature: 'Extrude1', allow_failure: true });
+  const stored = JSON.stringify(T.s.part.notes);
+  const lost = await note('notes_list', { filter: 'lost' });
+  ok(JSON.stringify(T.s.part.notes) === stored, 'notes_list changes nothing');
+  ok(lost.notes.length === 0 || lost.notes.every((n) => n.lost), 'lost notes are listed as lost', lost.counts);
+  ok((await note('notes_list')).notes.length === 6, 'a part with no solid still lists its notes');
+}
+
+section('0.14 MW.538: assembly states keep colors (asm-states.js)');
+{
+  const dev = (f) => import(pathToFileURL(path.join(ROOT, 'public_html/assets/apps/partcraft/dev/' + f)).href);
+  const ST = await dev('asm-states.js'), AS = await dev('assembly.js');
+  const I = (id, color) => ({ id, part: 'p1', name: id, place: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1], ...(color ? { color } : {}) });
+  const asm = { seq: 1, instances: [I('i1', '#ff0000'), I('i2'), I('i3')], joints: [], parts: {} };
+  const A = ST.captureState(asm, 'A');
+  ok(A.colors === true && A.parts.i1.color === '#ff0000' && !('color' in A.parts.i2), 'capture: color kept, absence kept');
+  asm.instances[0].color = '#0000ff'; asm.instances[1].color = '#00ff00';
+  const B = ST.captureState(asm, 'B');
+  ok(!ST.stateMatches(asm, A.id) && ST.stateMatches(asm, B.id), 'match follows colors');
+  const a1 = ST.applyState(asm, A.id);
+  ok(asm.instances[0].color === '#ff0000' && asm.instances[1].color === undefined && a1.colored === 2 && ST.stateMatches(asm, A.id), 'apply A: colors back, colored=2', a1);
+  ST.applyState(asm, B.id);
+  ok(asm.instances[0].color === '#0000ff' && asm.instances[1].color === '#00ff00', 'apply B');
+  ST.setKeepColors(asm, B.id, false);
+  ok(B.colors === undefined && !('color' in B.parts.i1), 'untick: nothing stored');
+  asm.instances[0].color = '#123456';
+  const b2 = ST.applyState(asm, B.id);
+  ok(asm.instances[0].color === '#123456' && b2.colored === 0 && ST.stateMatches(asm, B.id), 'unticked: colors untouched, still matches', b2);
+  asm.instances.push(I('i4', '#abcdef'));
+  ST.applyState(asm, A.id);
+  ok(asm.instances[3].color === '#abcdef', 'a part added later keeps its color');
+  const raw = JSON.parse(JSON.stringify([A, { ...B, parts: { i1: { ...B.parts.i1, color: '#00ff00' } } }, { ...A, id: 'q9', name: 'bad', parts: { i1: { ...A.parts.i1, color: 'red' } } }]));
+  const rd = ST.readStates(raw, new Set(['i1','i2','i3']), new Set(), (id) => id);
+  ok(rd[0].colors === true && rd[0].parts.i1.color === '#ff0000' && !('color' in rd[1].parts.i1) && rd[2].parts.i1.color === undefined, 'read: kept only with the tick and a #rrggbb', rd);
+  asm.states = rd;
+  ok(AS.fileVersion({ ...asm, joints: [], parts: {} }) === 17 && AS.VERSION === 17, 'a state with colors is file version 17');
+  const old = { seq: 1, instances: [I('i1', '#ff0000')], joints: [], parts: {}, states: [{ id: 'q1', name: 'old', parts: { i1: { place: I('i1').place } }, joints: {} }] };
+  old.instances[0].color = '#00ff00';
+  ST.applyState(old, 'q1');
+  ok(old.instances[0].color === '#00ff00' && ST.stateMatches(old, 'q1') && AS.fileVersion(old) === 10, 'a state without color data changes no color, version 10');
+}
+
+section('0.14 MW.253: measure, assembly_describe, assembly_clashes (look-tools.js)');
+{
+  const dev = (f) => import(pathToFileURL(path.join(ROOT, 'public_html/assets/apps/partcraft/dev/' + f)).href);
+  const LK = await dev('look-tools.js'), AS = await dev('assembly.js'), ST = await dev('asm-states.js');
+  const { modelOnly } = await import(pathToFileURL(path.join(ROOT, 'public_html/assets/scripts/ai-model-only.js')).href);
+  const T = fresh();
+  await T.call('sketch_add', { plane: 'front', entities: [{ type: 'rect', corner: [-20, -20], opposite: [20, 20] }] });
+  await T.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 40 } });
+  const def = LK.LOOK_TOOL_DEFS[0];
+  ok(def.name === 'measure' && def.group === 'read' && def.untrusted === true && m.A.LOOK_TOOLS[0] === def, 'measure: a read tool, one definition for the window and the headless core');
+  const measure = async (a) => { const p = checkSchema(def.inputSchema, a); if (p.length) throw new Error('schema: ' + p.join(' ')); return def.exec(T.ctx, a); };
+  const steps = T.s.hist.undoStack.length, was = JSON.stringify(T.s.part);
+  const face = async (facing) => (await T.call('faces_list', { facing })).faces[0];
+  const [px, nx, py] = [await face([1, 0, 0]), await face([-1, 0, 0]), await face([0, 1, 0])];
+  const across = await measure({ a: px.handle, b: nx.handle });
+  ok(across.between.distance === 40 && across.between.planeGap === 40 && across.between.angle === 180, 'opposite faces of the 40 mm block: 40 apart', across.between);
+  ok((await measure({ a: px.name, b: py.ref })).between.angle === 90, 'faces at a right angle: 90 degrees (by name and by ref)');
+  const one = await measure({ a: px.handle });
+  ok(one.a.area === 1600 && one.a.box.size.join() === '0,40,40' && !one.between, 'one face: area and box', one.a);
+  const edges = (await T.call('edges_list')).edges;
+  const find = (axis, at) => edges.find((e) => e.direction && Math.abs(e.direction[axis]) === 1 && at.every((v, k) => v === null || Math.abs(e.midpoint[k] - v) < 1e-9));
+  const ex = find(0, [null, -20, 0]), ey = find(1, [-20, null, 40]);
+  const skew = await measure({ a: ex.handle, b: ey.ref });
+  ok(skew.between.distance === 40 && skew.between.angle === 90, 'two skew edges: 40 apart at 90 degrees', skew.between);
+  ok((await measure({ a: ex.handle })).a.length === 40, 'one edge: its length');
+  ok((await measure({ a: [0, 0, 0], b: [3, 4, 0] })).between.distance === 5, 'two points');
+  ok((await measure({ a: [0, 0, 100], b: px.handle })).between.distance === Number(Math.hypot(20, 60).toFixed(4)), 'a point to a face: the nearest point');
+  ok(JSON.stringify(T.s.part) === was && T.s.hist.undoStack.length === steps, 'measure makes no undo step and changes nothing');
+  const fails = async (a, re, what) => { let e = null; try { await measure(a); } catch (x) { e = x; } ok(e && re.test(e.message), what + ' refused (' + (e ? e.message : 'no error') + ')'); };
+  await fails({ a: 'F99' }, /no such face or edge/, 'a handle that is not there');
+  await fails({ a: 'nonsense' }, /no such face or edge/, 'a wrong name');
+  await fails({ a: [1, 2] }, /point is \[x, y, z\]/, 'a two-number point');
+  await fails({ a: { size: 1 } }, /A face: a handle/, 'an object that is no ref');
+  await T.call('sketch_add', { plane: (await face([0, 0, 1])).handle, entities: [{ type: 'circle', center: [0, 0], radius: 6 }] });
+  await T.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch2', op: 'cut', end: 'through' } });
+  const holes = (await T.call('faces_list', { type: 'cylinder' })).faces;
+  ok(holes.length > 0, 'the block has a hole face', holes);
+  if (holes.length) { const h = (await measure({ a: holes[0].handle })).a; ok(h.radius === 6 && h.diameter === 12, 'one hole face: its radius', h); }
+
+  const regen = () => m.K.regenerate(part, m.man);
+  const part = m.P.newPart('Block');
+  { const s = new PartSession(part, m), c = { ...T.ctx, part: () => s.part, regen: () => s.regen(), commit: (l, fn) => { s.hist.push(s.part, l); return fn(); } };
+    for (const [name, a] of [['sketch_add', { plane: 'front', entities: [{ type: 'rect', corner: [-20, -20], opposite: [20, 20] }] }], ['feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 40 } }]]) await FE.TOOL_DEFS.find((d) => d.name === name).exec(c, a); }
+  const asm = AS.newAssembly('Pair');
+  const a = AS.insertPart(asm, part), b = AS.insertPart(asm, part, { pid: a.part });
+  const front = { kind: 'base', name: 'front' };
+  const j = AS.addJoint(asm, 'revolute', { inst: a.id, plane: front }, { inst: b.id, plane: front });
+  const builds = new Map([[a.part, regen()]]);
+  const at = (offset) => { j.offset = offset; return AS.placeAll(asm, builds); };
+  let place = at(0);
+  ST.captureState(asm, 'Closed');
+  const stored = AS.toJSON(asm);
+  const d = LK.describeAssembly(asm, place);
+  ok(d.counts.parts === 2 && d.parts.length === 2 && d.definitions[0].count === 2 && d.definitions[0].from === 'embedded in this assembly', 'assembly_describe: both parts, one definition twice', d.definitions);
+  ok(/grounded/.test(d.parts[0].held) && d.parts[1].held === 'placed by joints' && d.parts[1].turn.angle === 180, 'fixed, placed by joints, and the turn', d.parts);
+  ok(d.joints.length === 1 && d.joints[0].type === 'revolute' && d.joints[0].a.name === a.name && d.joints[0].b.name === b.name && d.joints[0].values.angle === 0, 'the joint, its two parts and values', d.joints);
+  ok(d.states[0].name === 'Closed' && d.states[0].current === true, 'the states, with the current one');
+  ok(LK.describeAssembly(asm, place, { limit: 1 }).next_offset === 1, 'paged');
+  ok(JSON.stringify(modelOnly(d).value) === JSON.stringify(d), 'the outgoing filter passes the description whole');
+  const clash = () => LK.assemblyClashes(asm, builds, place.world, m.man);
+  let c = clash();
+  ok(c.clashes.length === 0 && c.touching.length === 1, 'face to face: touching, no clash', c);
+  let worked = null;
+  for (const off of [-10, 10]) { place = at(off); if (clash().clashes.length) worked = off; }
+  ok(worked !== null, 'the joint offset can push one part into the other');
+  place = at(worked); c = clash();
+  ok(c.clashes.length === 1 && Math.abs(c.clashes[0].volume - 16000) < 0.01 && c.clashes[0].a.name === a.name, 'pushed in 10 mm: the pair with 16000 mm³', c);
+  place = at(-worked); c = clash();
+  ok(c.clashes.length === 0 && c.touching.length === 0 && c.checked === 2, 'pulled out: empty lists', c);
+  place = at(worked); AS.setPairHidden(asm, a.id, b.id, true); c = clash();
+  ok(c.clashes.length === 0 && c.hiddenByFilters === 1, 'a pair the person hid is counted, not listed', c);
+  AS.setPairHidden(asm, a.id, b.id, false); j.offset = 0;
+  ok(AS.toJSON(asm) === stored, 'reading changed nothing in the assembly');
+  ok(LK.turnOf([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1]).angle === 0 && LK.turnOf([0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]).axis.join() === '0,0,1', 'turnOf: none, and 90 about Z');
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

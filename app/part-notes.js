@@ -9,12 +9,18 @@
  * never ask for a rebuild: only resolveNotes() runs after one, to move each note with what it is on, or mark it `lost` (it stays at
  * its last place). A file key `notes`; an older reader builds the part from the keys it knows and ignores it (no version change).
  * Save as script leaves notes out. Limits: text 2,000 characters, 2,000 notes.
+ *
+ * 0.14 MW.251, both optional and absent when unused (so an older note reads and writes as before, no version change):
+ * `ai: true` the note is ticked For the assistant; `replies: [{ text, by, date }]` answers under it (20 at most, 2,000 characters
+ * each; `date` is a UTC time "2026-12-07T14:03:00Z"). The assistant's tools are note-tools.js.
  */
 import * as TR from './topo-refs.js';
+import { ORIGIN } from './sketch.js';
 import { t } from './i18n.js';
 
 export const MAX_TEXT = 2000;
 export const MAX_NOTES = 2000;
+export const MAX_REPLIES = 20;
 export const KINDS = ['face', 'edge', 'point', 'sketch'];
 const REF_KIND = { face: 'face', edge: 'edge', point: 'vertex' };
 
@@ -24,6 +30,19 @@ const clean1 = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g
 const isoDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? String(d) : '';
 const today = () => new Date().toISOString().slice(0, 10);
 const list = (part) => part.notes || [];
+const isoTime = (d) => (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z)?$/.test(String(d)) ? String(d) : '');
+const nowTime = () => new Date().toISOString().slice(0, 19) + 'Z';
+/** A file's `replies` → the clean list (empty or broken answers are dropped). */
+function cleanReplies(raw) {
+  const out = [];
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_REPLIES) break;
+    if (!r || typeof r !== 'object' || typeof r.text !== 'string') continue;
+    const text = clean1(r.text, MAX_TEXT).trim();
+    if (text) out.push({ text, by: clean1(r.by, 60), date: isoTime(r.date) });
+  }
+  return out;
+}
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The `on` of an untrusted note → clean, or null. */
@@ -51,7 +70,9 @@ export function cleanNotes(raw) {
     if (!on || !pt3(r.at)) continue;
     let id = typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(r.id) && !ids.has(r.id) ? r.id : null;
     let n = Number.isInteger(r.n) && r.n > 0 && !ns.has(r.n) ? r.n : null;
-    out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, at: r.at.map(r6), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost });
+    const replies = cleanReplies(r.replies);
+    out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, at: r.at.map(r6), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost,
+      ...(r.ai === true ? { ai: true } : {}), ...(replies.length ? { replies } : {}) });
     if (id) ids.add(id); if (n) ns.add(n);
   }
   let seq = 1;
@@ -67,24 +88,37 @@ const nextId = (part) => { const used = new Set(list(part).map((x) => x.id)); le
 const nextN = (part) => list(part).reduce((m, x) => Math.max(m, x.n), 0) + 1;
 
 /** Add a note: { text, on, at, by? } → the note, or { error } (empty text, too many, a reference nobody can keep). */
-export function addNote(part, { text, on, at, by = '', date } = {}) {
+export function addNote(part, { text, on, at, by = '', date, ai = false } = {}) {
   const tx = clean1(text, MAX_TEXT).trim();
   if (!tx) return { error: 'notes.err.empty' };
   if (list(part).length >= MAX_NOTES) return { error: 'notes.err.many' };
   const o = cleanOn(on);
   if (!o || !pt3(at)) return { error: 'notes.err.where' };
-  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false };
+  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}) };
   (part.notes = list(part).slice()).push(note);
   return note;
 }
 
-/** Change the text and / or the done tick. → the note or null. */
-export function editNote(part, id, { text, done } = {}) {
+/** Change the text, the done tick and / or the For the assistant tick. → the note or null. */
+export function editNote(part, id, { text, done, ai } = {}) {
   const note = byId(part, id);
   if (!note) return null;
   if (text !== undefined) { const tx = clean1(text, MAX_TEXT).trim(); if (!tx) return { error: 'notes.err.empty' }; note.text = tx; }
   if (done !== undefined) note.done = !!done;
+  if (ai !== undefined) { if (ai) note.ai = true; else delete note.ai; }
   return note;
+}
+
+/** Put an answer under a note. → the answer, null (no such note) or { error } (empty text, 20 answers already). */
+export function addReply(part, id, { text, by = '', date } = {}) {
+  const note = byId(part, id);
+  if (!note) return null;
+  const tx = clean1(text, MAX_TEXT).trim();
+  if (!tx) return { error: 'notes.err.empty' };
+  if ((note.replies || []).length >= MAX_REPLIES) return { error: 'notes.err.replies' };
+  const reply = { text: tx, by: clean1(by, 60), date: isoTime(date) || nowTime() };
+  note.replies = [...(note.replies || []), reply];
+  return reply;
 }
 
 /** Delete a note (the others keep their numbers until Renumber). → true when there was one. */
@@ -113,14 +147,15 @@ export const stateOf = (n) => (n.lost ? 'lost' : n.done ? 'done' : 'open');
 /** The notes the filter and search let through. filter: 'all' | 'open' | 'done' | 'lost'. */
 export function filtered(part, { filter = 'all', query = '', extra = [] } = {}) {
   const q = String(query || '').trim().toLowerCase();
-  return [...list(part), ...extra].filter((n) => (filter === 'all' || stateOf(n) === filter)
-    && (!q || n.text.toLowerCase().includes(q) || String(n.by || '').toLowerCase().includes(q) || String(n.n) === q)).sort((a, b) => a.n - b.n);
+  const keep = (n) => (filter === 'all' || stateOf(n) === filter)
+    && (!q || n.text.toLowerCase().includes(q) || String(n.by || '').toLowerCase().includes(q) || String(n.n) === q || String(n.partName || '').toLowerCase().includes(q));
+  return [...list(part).filter(keep).sort((a, b) => a.n - b.n), ...extra.filter(keep)];   // a placed part's own notes follow, in their own order
 }
 
 // ------------------------------------------------------------------------------------------------ following a rebuild
 
 /** The nearest point of a record's geometry to p (face: its plane or axis; edge: its segment or circle; vertex: itself). */
-function nearestOn(kind, rec, p) {
+export function nearestOn(kind, rec, p) {
   if (kind === 'vertex') return [...rec.at];
   if (kind === 'face') {
     if (rec.type === 'plane' && rec.n) { const d = (p[0] - rec.at[0]) * rec.n[0] + (p[1] - rec.at[1]) * rec.n[1] + (p[2] - rec.at[2]) * rec.n[2]; return [p[0] - d * rec.n[0], p[1] - d * rec.n[1], p[2] - d * rec.n[2]]; }
@@ -141,6 +176,15 @@ function nearestOn(kind, rec, p) {
   return [a[0] + u * ab[0], a[1] + u * ab[1], a[2] + u * ab[2]];
 }
 
+/** 0.14 MW.65 lane 2: a sketch note holds while its sketch step is there and, when it names an item, the item is in the sketch. */
+export function sketchHolds(part, ref) {
+  const f = part.features.find((g) => g.id === ref.feature && g.type === 'sketch');
+  if (!f) return false;
+  if (!ref.item || ref.item === ORIGIN) return true;
+  const sk = f.sketch;
+  return !sk || !Array.isArray(sk.entities) || sk.entities.some((e) => e.id === ref.item) || (sk.texts || []).some((e) => e.id === ref.item);
+}
+
 /**
  * After a rebuild: find what each note is on through the stable reference code (topo-refs.js, "nearest of the same name"). Found →
  * `at` moves to the nearest point of that face / edge / corner to the old `at`, `lost` is cleared; not found → `lost: true`, `at` stays.
@@ -148,15 +192,18 @@ function nearestOn(kind, rec, p) {
  * With no named geometry (a mesh-only kernel) nothing is judged: a note is never marked lost for want of names.
  */
 export function resolveNotes(part, regen, only = null) {
+  return resolveItems(part, list(part).filter((x) => !x.on.inst), regen, only);
+}
+
+/** The rule of resolveNotes for any list of pinned things ({ on, at, lost }): notes, and the annotations of part-annotations.js. */
+export function resolveItems(part, own, regen, only = null) {
   let changed = 0;
-  const own = list(part).filter((x) => !x.on.inst);
   if (!own.length || !regen) return 0;
   const tbl = TR.tables(regen);
   const named = tbl.faces.length > 0;
-  const feats = new Set(part.features.map((g) => g.id));
   for (const nt of (only || own)) {
     if (nt.on.kind === 'sketch') {
-      const lost = !feats.has(nt.on.ref.feature);
+      const lost = !sketchHolds(part, nt.on.ref);
       if (lost !== nt.lost) { nt.lost = lost; changed++; }
       continue;
     }
@@ -172,11 +219,48 @@ export function resolveNotes(part, regen, only = null) {
   return changed;
 }
 
+/**
+ * 0.14 MW.65 lane 2: notes on a placed part belong to the ASSEMBLY (`asm.notes`, each `on` also holds `inst`, the instance id; `at` is in
+ * the part's own axes so the marker rides with the part when a joint moves it). `buildOf(instId)` → { part, regen } of that instance, or
+ * null when the instance is gone (the note is then lost). A part with no named geometry is not judged. Returns the number that changed.
+ */
+export function resolveAsmNotes(asm, buildOf, only = null) {
+  let changed = 0;
+  for (const nt of (only || list(asm))) {
+    const b = nt.on.inst ? buildOf(nt.on.inst) : null;
+    if (!b) { if (!nt.lost) { nt.lost = true; changed++; } continue; }
+    if (nt.on.kind === 'sketch') { const lost = !sketchHolds(b.part, nt.on.ref); if (lost !== nt.lost) { nt.lost = lost; changed++; } continue; }
+    const tbl = TR.tables(b.regen || { faces: [], edges: [] });
+    if (!tbl.faces.length) continue;
+    const kind = REF_KIND[nt.on.kind];
+    const rec = TR.find(kind, tbl, nt.on.ref);
+    if (!rec) { if (!nt.lost) { nt.lost = true; changed++; } continue; }
+    const at = nearestOn(kind, rec, nt.at).map(r6);
+    if (nt.lost || dist(at, nt.at) > 1e-9) changed++;
+    nt.lost = false; nt.at = at;
+    nt.on.ref = { ...nt.on.ref, at: [...rec.at] };
+  }
+  return changed;
+}
+
+/** An assembly file's `notes`: the clean list, a note with no instance dropped. */
+export const cleanAsmNotes = (raw) => cleanNotes(raw).filter((n) => !!n.on.inst);
+
+/** A placed part's own notes, as read-only rows of the assembly's list: { ...note, ro: true, inst, key, label, partName }. */
+export function partNotesIn(asm) {
+  const out = [];
+  for (const inst of asm.instances || []) {
+    const entry = asm.parts?.[inst.part];
+    for (const n of entry?.part?.notes || []) out.push({ ...n, on: { ...n.on, inst: inst.id }, ro: true, inst: inst.id, key: 'p:' + inst.id + ':' + n.id, partName: inst.name || entry.name, label: (inst.name || entry.name) + ': ' + onLabel(entry.part, n) });
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ words and CSV
 
 /** "Face of Extrude 2" from the feature and face names. `part` gives feature names; the face name is '<feature>.<face>…'. */
 export function onLabel(part, note, nameOf = null) {
-  const featName = (id) => { const g = part.features.find((x) => x.id === id); return g ? (g.name || g.type) : id; };
+  const featName = (id) => { const g = (part.features || []).find((x) => x.id === id); return g ? (g.name || g.type) : id; };
   const o = note.on;
   if (o.kind === 'sketch') return t('notes.on.sketch', { feature: featName(o.ref.feature) });
   const ref = o.ref;
@@ -192,6 +276,6 @@ const csvCell = (s) => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'
 /** Save as CSV: number, text, on what, by, date, state. */
 export function notesCsv(part, extra = []) {
   const rows = [[t('notes.csv.number'), t('notes.csv.text'), t('notes.csv.on'), t('notes.csv.by'), t('notes.csv.date'), t('notes.csv.state')]];
-  for (const n of [...list(part), ...extra].sort((a, b) => a.n - b.n)) rows.push([n.n, n.text, n.label || onLabel(part, n), n.by || '', n.date || '', t('notes.state.' + stateOf(n))]);
+  for (const n of [...list(part).slice().sort((a, b) => a.n - b.n), ...extra]) rows.push([n.partName ? n.partName + ' ' + n.n : n.n, n.text, n.label || onLabel(part, n), n.by || '', n.date || '', t('notes.state.' + stateOf(n))]);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

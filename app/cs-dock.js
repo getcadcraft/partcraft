@@ -29,9 +29,9 @@ export function createDock({ el, download = null }) {
   let active = -1, collapsed = false, seq = 0, ro = null, ros = [], slice = 0, side = false;
   const tabs = el('div', { className: 'cs-dock-tabs', role: 'tablist', 'aria-label': t('script.dock.title') });
   const body = el('div', { className: 'cs-dock-body', role: 'tabpanel', tabIndex: -1 });
-  const toggleBtn = el('button', { type: 'button', className: 'pc-btn pc-btn-sm cs-dock-toggle', title: t('script.dock.hide'), 'aria-expanded': 'true', dataset: { csDockToggle: '1' } }, el('i', { className: 'bi bi-chevron-down', 'aria-hidden': 'true' }));
-  const clearBtn = el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title: t('script.dock.clear.title'), dataset: { csDockClear: '1' } }, t('script.dock.clear'));
-  const sideBtn = el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title: t('cs.dock.side.title'), 'aria-pressed': 'false', hidden: true, dataset: { csDockSide: '1' } }, el('i', { className: 'bi bi-grid', 'aria-hidden': 'true' }), ' ', t('cs.dock.side'));
+  const toggleBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm cs-dock-toggle', title: t('script.dock.hide'), 'aria-expanded': 'true', dataset: { csDockToggle: '1' } }, el('i', { className: 'bi bi-chevron-down', 'aria-hidden': 'true' }));
+  const clearBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('script.dock.clear.title'), dataset: { csDockClear: '1' } }, t('script.dock.clear'));
+  const sideBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('cs.dock.side.title'), 'aria-pressed': 'false', hidden: true, dataset: { csDockSide: '1' } }, el('i', { className: 'bi bi-grid', 'aria-hidden': 'true' }), ' ', t('cs.dock.side'));
   sideBtn.addEventListener('click', () => { side = !side; if (side && items[active]?.kind !== 'plot') { const k = items.map((x) => x.kind).lastIndexOf('plot'); if (k >= 0) active = k; } render(); });
   const head = el('div', { className: 'cs-dock-head' }, el('span', { className: 'cs-dock-h' }, t('script.dock.title')), tabs, el('span', { className: 'cs-dock-acts' }, sideBtn, clearBtn, toggleBtn));
   const root = el('section', { className: 'cs-dock', 'aria-label': t('script.dock.title'), dataset: { csDock: '1' }, hidden: true }, head, body);
@@ -108,7 +108,7 @@ export function createDock({ el, download = null }) {
   }
   const exportRow = (p) => el('span', { className: 'cs-plot-export', dataset: { csPlotExport: '1' } },
     ...[['png', 'PNG'], ['svg', 'SVG'], ['csv', 'CSV']]   // i18n-ignore: file format names
-      .map(([k, label]) => el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title: t('cs.dock.export.' + k), onclick: () => exportPlot(p, k), dataset: { csPlotSave: k } }, label)));
+      .map(([k, label]) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('cs.dock.export.' + k), onclick: () => exportPlot(p, k), dataset: { csPlotSave: k } }, label)));
 
   /** Every plot at once, in a grid (Side by side). */
   function drawPlots(list) {

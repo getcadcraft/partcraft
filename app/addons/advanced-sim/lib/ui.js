@@ -24,7 +24,7 @@ export function mountPanel(root, app) {
     for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c);
     return e;
   };
-  const btn = (label, act, fn, { primary = false, disabled = false } = {}) => el('button', { type: 'button', class: 'pc-btn' + (primary ? ' is-primary' : ''), 'data-asim-act': act, disabled: disabled || S.busy, onclick: () => fn() }, label);
+  const btn = (label, act, fn, { primary = false, disabled = false, toggle = false } = {}) => el('button', { type: 'button', class: 'pc-btn' + (primary ? ' is-primary' : '') + (toggle ? ' btn-line' : primary ? ' btn-plot' : ' btn-line') + (act === 'drop-pair' || act === 'clear-bands' ? ' btn-danger' : '') + ' btn-xs-cc', ...(toggle ? { 'aria-pressed': String(primary) } : {}), 'data-asim-act': act, disabled: disabled || S.busy, onclick: () => fn() }, label);
   const num = (name, value, fn, { min, max, step = 'any', placeholder } = {}) => el('input', {
     type: 'number', class: 'pc-input', 'data-asim-field': name, value: value === null || value === undefined ? '' : String(value), min, max, step, placeholder,
     onchange: (ev) => { const s = String(ev.target.value).trim(); fn(s === '' ? null : Number(s)); },
@@ -54,8 +54,8 @@ export function mountPanel(root, app) {
   const kind = info.study ? info.kind : null;
   const ty = el('div', { class: 'pc-block' }, head(t('type.heading')),
     el('div', { class: 'pc-actions' },
-      btn(t('type.nonlinear'), 'kind-nonlinear', () => app.setKind('nonlinear'), { primary: kind === 'nonlinear' }),
-      btn(t('type.contact'), 'kind-contact', () => app.setKind('contact'), { primary: kind === 'contact' })),
+      btn(t('type.nonlinear'), 'kind-nonlinear', () => app.setKind('nonlinear'), { primary: kind === 'nonlinear', toggle: true }),
+      btn(t('type.contact'), 'kind-contact', () => app.setKind('contact'), { primary: kind === 'contact', toggle: true })),
     note(t('type.note')));
   if (kind === 'nonlinear' || kind === 'contact') {
     const gy = el('div', { class: 'asim-grid' });

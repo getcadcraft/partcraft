@@ -26,9 +26,9 @@ In a second or two the canvas shows the flux density, and the console prints:
 
 ```
 B in the gap 0.5427 T; magnetic circuit 0.5516 T (-1.6 %: fringing and leakage)
-inductance 0.1539 H per metre of depth; the circuit gives 0.1103 H/m, missing the flux that leaks past the gap
+inductance 0.1539 H per meter of depth; the circuit gives 0.1103 H/m, missing the flux that leaks past the gap
 stored energy 7.694 J/m; |B| peaks at 1.97 T in the window's inner corners (real steel would saturate there)
-pull across the gap about 2343 N per metre of depth (117.2 N for 50 mm deep)
+pull across the gap about 2343 N per meter of depth (117.2 N for 50 mm deep)
 ```
 
 The plot below the canvas is the vertical flux density B_y along the core's middle line, from left to right: about −0.55 T in the left leg (the flux runs down it), almost nothing in the window, and +0.55 T in the right leg and across the gap (the flux comes back up). The same flux passes through the iron and the gap, so the two legs and the gap show nearly the same value.
@@ -77,7 +77,7 @@ The second example, **Examples** › **Permanent magnet in an iron core: working
 the magnet works at B = 1.036 T, H = -124 kA/m (on its recoil line B = Br + μ0 μr H)
 B in the gap 0.6778 T; the magnetic circuit without leakage 0.9692 T (-30.1 %)
 leakage factor 1.53: of the flux leaving the magnet, 65 % crosses the gap between the pole faces
-pull across the gap about 3656 N per metre of depth (182.8 N for 50 mm deep)
+pull across the gap about 3656 N per meter of depth (182.8 N for 50 mm deep)
 ```
 
 - **The working point.** A magnet is described by its **remanence** Br (the field it keeps when it is shorted by iron: about 1.2 T for a sintered NdFeB magnet, 0.4 T for ferrite) and its recoil permeability (about 1.05 and 1.1). Opening a gap pushes it down its recoil line: here to 1.04 T, with H pointing against B inside it.
@@ -103,5 +103,7 @@ The library's tests check magnets against two hand results: a round magnet in op
 - **Moving parts and torque.** No rotor turning in a stator, no torque against angle.
 - **Round shapes.** The grid is made of equal squares, so curved outlines come out stepped.
 - **3-D.** Everything is a cross-section of something long.
+
+For the electric field of metal at a voltage (capacitance, the largest field, breakdown), see [Electrostatic study of a section](topic:electrostatic-study).
 
 Motor design (a rotating rotor, torque and losses in 2-D) is being looked at for a later version. See [Not built yet](topic:not-built-yet).

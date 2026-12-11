@@ -2,6 +2,7 @@
 /* i18n-ignore-file: labels go through t(); the rest are identifiers. */
 /**
  * emboss.js — 0.13 ORS4.26: the Emboss feature's data and its surface mapping (DOM-free; Node tests read it too).
+ *   0.14 MW.414: mode 'flush' (fillColor '#rrggbb'): the Cut, and the cut-out volume kept beside the result as an inlay piece (never part of the solid).
  *   emboss { sketch: id (its closed loops and text loops are the pattern), faces: [FaceRef], mode: 'raised' | 'cut', depth (mm, along the face's
  *            normal), method: 'project' | 'wrap', angle (° round the axis from the reference direction; wrap only), shift (mm along the face's
  *            axis or slant from the middle of the face; wrap only), centre (the pattern's box centre goes to the placement point, else the
@@ -13,11 +14,13 @@
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
 
-export const EMBOSS_MODES = ['raised', 'cut'];
+export const EMBOSS_MODES = ['raised', 'cut', 'flush'];   // 0.14 MW.414: flush = the cut, with its volume kept as an inlay piece in fillColor
+export const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 export const EMBOSS_METHODS = ['project', 'wrap'];
+export const EMBOSS_WAYS = ['tube', 'ring'];   // 0.14 MW.364: on a torus, the direction whose lengths are kept: round the tube or along the ring
 export const EMBOSS_LABELS = { get emboss() { return t('model.feature.emboss'); } };
 export const EMBOSS_BASE = { emboss: 'Emboss' };
-export const EMBOSS_DEFAULTS = { emboss: () => ({ sketch: null, faces: [], mode: 'raised', depth: 1, method: 'project', angle: 0, shift: 0, centre: true }) };
+export const EMBOSS_DEFAULTS = { emboss: () => ({ sketch: null, faces: [], mode: 'raised', fillColor: '#d93025', depth: 1, method: 'project', angle: 0, shift: 0, centre: true, mirrored: false, way: 'tube', chain: false }) };   // 0.14 MW.364: mirrored, torus way, tangent chain
 const label = (key) => ({ get label() { return t('emboss.field.' + key); } });
 registerParamField('emboss', 'depth', { ...label('depth'), kind: 'length', min: 1e-4, max: 1e3 });
 registerParamField('emboss', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600, when: (f) => f.method === 'wrap' });
@@ -28,6 +31,10 @@ export function embossProblem(f) {
   const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!EMBOSS_MODES.includes(f.mode)) return 'emboss.err.mode';
   if (!EMBOSS_METHODS.includes(f.method)) return 'emboss.err.method';
+  if (f.fillColor !== undefined && !HEX_COLOUR.test(f.fillColor)) return 'emboss.err.fill_color';
+  if (f.way !== undefined && !EMBOSS_WAYS.includes(f.way)) return 'emboss.err.way';
+  if (f.mirrored !== undefined && typeof f.mirrored !== 'boolean') return 'emboss.err.flag';
+  if (f.chain !== undefined && typeof f.chain !== 'boolean') return 'emboss.err.flag';
   if (!fin(f.depth, 1e-4, 1e3)) return 'emboss.err.depth';
   if (!fin(f.angle ?? 0, -3600, 3600)) return 'emboss.err.angle';
   if (!fin(f.shift ?? 0, -1e5, 1e5)) return 'emboss.err.shift';
@@ -42,8 +49,19 @@ export function readEmboss(f, g, c) {
     need(r.at === undefined || (Array.isArray(r.at) && r.at.length === 3 && r.at.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e9)), 'model.file.bad.a_face_position');
     return { name: r.name, ...(r.at ? { at: [...r.at] } : {}) };
   });
-  Object.assign(g, { mode: f.mode, depth: f.depth, method: f.method, angle: f.angle ?? 0, shift: f.shift ?? 0, centre: f.centre !== false });
+  Object.assign(g, { mode: f.mode, ...(f.fillColor !== undefined ? { fillColor: f.fillColor.toLowerCase() } : {}), depth: f.depth, method: f.method, angle: f.angle ?? 0, shift: f.shift ?? 0, centre: f.centre !== false, mirrored: f.mirrored === true, way: f.way ?? 'tube', chain: f.chain === true });
   need(embossProblem(g) === null, 'emboss.file.bad.size');
+}
+/** 0.14 MW.414: the inlay pieces of a rebuild: [{ id, name, color, positions, indices, volume }], one per Flush face that built. Carried beside the part's solid, for the view and the files only. */
+export function inlaysOf(part, regen) {
+  const out = [];
+  for (const f of part?.features || []) {
+    if (f.type !== 'emboss' || f.mode !== 'flush' || f.suppressed) continue;
+    const r = regen?.results?.get(f.id);
+    if (!r || r.status !== 'ok') continue;
+    (r.info?.inlays || []).forEach((q, i) => out.push({ id: f.id + ':' + i, name: (f.name || 'Emboss') + ' inlay', color: HEX_COLOUR.test(f.fillColor || '') ? f.fillColor.toLowerCase() : '#d93025', positions: q.positions, indices: q.indices, volume: q.volume }));
+  }
+  return out;
 }
 export const usesEmboss = (part) => part.features.some((f) => f.type === 'emboss');
 

@@ -5,7 +5,7 @@
  * clean data and one undo step each, faces are picked and toggled, the mesh and the solve go through the host and the engine, the plot is handed to the host as
  * display bodies, warnings reach the host's Problems store, a changed part clears the mesh. The words come from lang/en.json (every key the panel and the
  * warnings use must exist). The real page is tools/addons-test/browser-fem-solid.mjs.
- *   node public_html/assets/apps/partcraft/dev/addons/fem-solid/test/test.mjs
+ *   node public_html/assets/apps/partcraft/0.14/addons/fem-solid/test/test.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';

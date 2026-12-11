@@ -7,7 +7,13 @@
  *           angle about the axis), hand: 'right' | 'left', taper (° conical: the radius grows by tan(taper) per mm of height) }
  *   coil  { helix: id of a Helix feature | null (null = the coil's own helix: the same fields as a helix, below),
  *           ...the helix fields..., profile: 'circle' | 'sketch', wire (circle: diameter mm), sketch (a closed outline drawn in
- *           a plane that holds the axis), op: 'add' | 'cut' | 'intersect' | 'new' }
+ *           a plane that holds the axis), op: 'add' | 'cut' | 'intersect' | 'new',
+ *           startEnd, endEnd: 'open' | 'closed' | 'ground' (absent = open), closedTurns, blendTurns (0.14 MW.195, round wire only) }
+ *
+ * Closed ends (0.14 MW.195): the rise stops being pitch x turns and follows `coilPath`: over the closed turns one turn rises by the
+ * wire's diameter plus END_GAP (so the turns lie on each other without fusing), over the blend turns the rise per turn goes by a
+ * smoothstep to the pitch, the middle keeps the pitch. A ground end is cut flat, square to the axis, GROUND_DEPTH of the wire in
+ * from the outside of the end turn (about three quarters of a turn is flat, the tip a quarter of the wire thick).
  *
  * A Helix is reference geometry like a plane or an axis: no solid, drawn in the view as a curve, selectable, editable. A Coil is the
  * profile moved along a helix: every point of the profile turns about the axis and rises by pitch per turn (a screw motion), so a
@@ -49,6 +55,56 @@ for (const type of ['helix', 'coil']) {
   registerParamField(type, 'taper', { ...fieldLabel('taper'), kind: 'angle', min: -89, max: 89, when: own });
 }
 registerParamField('coil', 'wire', { ...fieldLabel('wire'), kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.profile !== 'sketch' });
+registerParamField('coil', 'closedTurns', { ...fieldLabel('closed_turns'), kind: 'number', min: 0.5, max: 3, when: (f) => !!coilEnds(f) });
+registerParamField('coil', 'blendTurns', { ...fieldLabel('blend_turns'), kind: 'number', min: 0.25, max: 2, when: (f) => !!coilEnds(f) });
+
+// ---------------------------------------------------------------- closed and ground ends (0.14 MW.195)
+
+export const COIL_ENDS = ['open', 'closed', 'ground'];
+export const END_GAP = 0.02;        // mm between closed turns
+export const GROUND_DEPTH = 0.75;   // of the wire's diameter, from the outside of the end turn to the grinding plane
+export const END_DEFAULTS = { closedTurns: 1, blendTurns: 0.5 };
+
+/** A coil's end settings { start, end, closed (turns), blend (turns) }, or null: both ends open, or a sketch outline (no ends there). */
+export function coilEnds(f) {
+  if (f.profile === 'sketch') return null;
+  const start = f.startEnd || 'open', end = f.endEnd || 'open';
+  if (start === 'open' && end === 'open') return null;
+  return { start, end, closed: f.closedTurns ?? END_DEFAULTS.closedTurns, blend: f.blendTurns ?? END_DEFAULTS.blendTurns };
+}
+
+/**
+ * helixDims for a coil with closed ends: the same object with `turns` (total), `height` (the centre line's rise), `riseAt(turn)`
+ * (the rise after that many turns), `ends` and `active` (total less the closed turns). By height, the typed height stays the
+ * centre line's rise and the turns follow from it. → { error: key, args } when the numbers cannot make such ends.
+ */
+export function coilPath(d, ends, wire) {
+  const p = d.pitch, g = wire + END_GAP, c = ends.closed, b = ends.blend;
+  const at0 = ends.start !== 'open', at1 = ends.end !== 'open', k = (at0 ? 1 : 0) + (at1 ? 1 : 0);
+  const say = (v) => String(+v.toFixed(3));
+  if (!(p >= g)) return { error: 'coil.err.end_pitch', args: { pitch: say(p), wire: say(wire), least: say(g) } };
+  const zone = c * g + b * (g + p) / 2;   // the rise of one closed end: its closed turns and its blend
+  const N = d.by === 'height' ? k * (c + b) + (d.height - k * zone) / p : d.turns;
+  if (!(N - k * c >= 1 - 1e-9)) return { error: 'coil.err.end_turns', args: { total: say(N), closed: say(k * c) } };
+  if (!(N - k * c >= k * b - 1e-9)) return { error: 'coil.err.end_blend', args: { total: say(N), need: say(k * (c + b)) } };
+  const z0 = at0 ? c + b : 0, z1 = at1 ? c + b : 0;
+  const height = (at0 ? zone : 0) + (at1 ? zone : 0) + p * (N - z0 - z1);
+  // from a closed end inwards: closed turns, then the blend (the integral of a smoothstep is x^3 - x^4/2), then the pitch
+  const lead = (n) => {
+    if (n <= c) return g * n;
+    if (n >= c + b) return zone + p * (n - c - b);
+    const x = (n - c) / b;
+    return g * n + (p - g) * b * x * x * x * (1 - x / 2);
+  };
+  const riseAt = (n) => (at1 && n > N - z1 ? height - lead(N - n) : at0 ? lead(n) : p * n);
+  return { ...d, turns: N, height, riseAt, ends, active: N - k * c };
+}
+
+/** The panel's numbers for closed ends (mm). solid (every turn on the next) is null for a conical spring, whose turns nest. */
+export function coilLengths(d, wire) {
+  const cuts = ((d.ends.start === 'ground' ? 1 : 0) + (d.ends.end === 'ground' ? 1 : 0)) * GROUND_DEPTH * wire;
+  return { active: d.active, total: d.turns, free: d.height + wire - cuts, solid: d.taper ? null : (d.turns + 1) * wire - cuts };
+}
 
 // ---------------------------------------------------------------- the maths
 
@@ -58,7 +114,7 @@ export function helixDims(h) {
   const turns = byHeight ? h.height / h.pitch : h.turns;
   const height = byHeight ? h.height : h.turns * h.pitch;
   const hand = h.hand === 'left' ? 'left' : 'right';
-  return { radius: h.radius, pitch: h.pitch, turns, height, taper: h.taper || 0, angle: h.angle || 0, hand, sign: hand === 'left' ? -1 : 1 };
+  return { radius: h.radius, pitch: h.pitch, turns, height, by: byHeight ? 'height' : 'turns', taper: h.taper || 0, angle: h.angle || 0, hand, sign: hand === 'left' ? -1 : 1 };
 }
 
 /** A message key (helix.err.*) when the numbers cannot make a helix, else null. */
@@ -97,6 +153,16 @@ export function helixPolyline(d, fr, perTurn = 48) {
 
 /** The length of the centre line: closed form for a straight helix; summed over a fine polyline when it tapers. */
 export function helixLength(d) {
+  if (d.riseAt) {   // closed ends: the rise is not even, so sum a fine polyline
+    const n = Math.max(64, Math.ceil(d.turns * 256)), tan = Math.tan(d.taper * Math.PI / 180), step = 2 * Math.PI * d.turns / n;
+    let len = 0, u0 = 0;
+    for (let k = 1; k <= n; k++) {
+      const u1 = d.riseAt(d.turns * k / n), r0 = d.radius + u0 * tan, r1 = d.radius + u1 * tan;
+      len += Math.sqrt(r0 * r0 + r1 * r1 - 2 * r0 * r1 * Math.cos(step) + (u1 - u0) ** 2);
+      u0 = u1;
+    }
+    return len;
+  }
   if (!d.taper) return d.turns * Math.hypot(2 * Math.PI * d.radius, d.pitch);
   const n = Math.max(64, Math.ceil(d.turns * 256)), fr = helixFrame([0, 0, 0], [0, 0, 1], 0);
   let len = 0, prev = helixPoint(d, fr, 0);
@@ -156,7 +222,8 @@ export function coilMesh(loop, d, fr, steps) {
   if (!(d.pitch >= (hi - lo) * 1.0005)) return { error: 'coil.err.overlap' };
   const pos = new Float32Array((K + 1) * m * 3);
   for (let k = 0; k <= K; k++) {
-    const u = d.height * k / K, th = d.sign * 2 * Math.PI * u / d.pitch, c = Math.cos(th), s = Math.sin(th);
+    const u = d.riseAt ? d.riseAt(d.turns * k / K) : d.height * k / K;
+    const th = d.riseAt ? d.sign * 2 * Math.PI * d.turns * k / K : d.sign * 2 * Math.PI * u / d.pitch, c = Math.cos(th), s = Math.sin(th);
     for (let i = 0; i < m; i++) {
       const r = loop[i][0] + u * tan, z = loop[i][1] + u;
       const o = (k * m + i) * 3;
@@ -185,7 +252,7 @@ export function coilMesh(loop, d, fr, steps) {
   }
   if (vol < 0) for (let i = 0; i < nt; i++) { const x = tris[i * 3 + 1]; tris[i * 3 + 1] = tris[i * 3 + 2]; tris[i * 3 + 2] = x; }
   const endAt = (th) => ({ th, n: V.add(V.mul(fr.x, -Math.sin(th)), V.mul(fr.y, Math.cos(th))) });
-  return { positions: pos, tris, faceID, K, volume: Math.abs(vol), ends: { start: endAt(0), end: endAt(d.sign * 2 * Math.PI * d.height / d.pitch) } };
+  return { positions: pos, tris, faceID, K, volume: Math.abs(vol), ends: { start: endAt(0), end: endAt(d.riseAt ? d.sign * 2 * Math.PI * d.turns : d.sign * 2 * Math.PI * d.height / d.pitch) } };
 }
 
 /** The exact volume of the coil's swept outline (Pappus: area × 2π × centroid radius × turns); the rising adds nothing. */
@@ -224,6 +291,9 @@ export function readHelix(f, g, c, R) {
     need(num(f.wire, 1e-6, 1e5), 'helix.file.bad.wire');
     need(OPS.includes(f.op), 'model.file.bad.the_operation');
     need(f.profile !== 'sketch' || c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_profile_sketch');
+    need([f.startEnd, f.endEnd].every((v) => v === undefined || COIL_ENDS.includes(v)), 'helix.file.bad.ends');
+    need(f.closedTurns === undefined || num(f.closedTurns, 0.5, 3), 'helix.file.bad.closed_turns');
+    need(f.blendTurns === undefined || num(f.blendTurns, 0.25, 2), 'helix.file.bad.blend_turns');
     g.helix = f.helix ?? null;   // (first, as the defaults list it)
   }
   Object.assign(g, {
@@ -232,6 +302,8 @@ export function readHelix(f, g, c, R) {
     radius: f.radius, pitch: f.pitch, by: f.by, turns: f.turns, height: f.height, angle: f.angle ?? 0, hand: f.hand, taper: f.taper ?? 0,
   });
   if (isCoil) Object.assign(g, { profile: f.profile, wire: f.wire, sketch: f.profile === 'sketch' ? f.sketch : null, op: f.op });
+  // MW.195: absent stays absent, and the keys keep the file's own order (the panel adds them as they are chosen), so a save gives the same text
+  if (isCoil) for (const k of Object.keys(f)) if (['startEnd', 'endEnd', 'closedTurns', 'blendTurns'].includes(k) && f[k] !== undefined) g[k] = f[k];
   return true;
 }
 
@@ -246,3 +318,4 @@ export function helixDeps(f, nameFeatures) {
 }
 
 export const usesHelix = (part) => part.features.some((f) => HELIX_TYPES.has(f.type));
+export const usesCoilEnds = (part) => part.features.some((f) => f.type === 'coil' && [f.startEnd, f.endEnd].some((v) => v === 'closed' || v === 'ground'));

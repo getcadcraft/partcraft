@@ -12,7 +12,8 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { gearProblem, gearDims, outline, outlineInfo, ringOutline, rackOutline, twistOf, gearReadout, DEG, faceDims, faceProblem, faceProfile, faceZ, faceReadout } from './gear-math.js';
+import { gearProblem, gearDims, outline, outlineInfo, ringOutline, rackOutline, twistOf, gearReadout, DEG, faceDims, faceProblem, faceProfile, faceZ, faceReadout, boreLoop, boreHole,
+  bevelDims, bevelOutline, crownAsFace, wormDims, wormOutline, wheelDims, pairPlan, kindReadout, undercutLimit } from './gear-math.js';   // 0.14 MW.356
 import { t } from './i18n.js';
 
 /**
@@ -39,14 +40,14 @@ export function faceMesh(f, res = 64, flip = false) {
   }
   // step at the base thickness and the bottom: a fan to the axis, or a strip to the bore ring (its own steps, the Curves setting)
   if (d.Rb > 0) {
-    const m = Math.max(8, Math.round(res)), a0 = prof[0].th;
-    const bth = Array.from({ length: m }, (_, i) => i * TAU / m);
+    const bl = boreLoop(f, res), m = bl.length, a0 = prof[0].th;   // 0.14 MW.461: round, D or double D
+    const bth = bl.map((q) => q[2]);
     const nrm = bth.map((x) => x - Math.floor((x - a0) / TAU) * TAU), order = nrm.map((v, i) => i).sort((x, y) => nrm[x] - nrm[y]);
     let ang = order.map((i) => nrm[i]);
     const rot = ang[0] - a0 > 1e-12;   // the ring starts at or before the profile's first angle
     let ord = order;
     if (rot) { ord = [order[order.length - 1], ...order.slice(0, -1)]; ang = [ang[ang.length - 1] - TAU, ...ang.slice(0, -1)]; }
-    const mk = (z) => ord.map((i) => vert(d.Rb * Math.cos(bth[i]), d.Rb * Math.sin(bth[i]), z));
+    const mk = (z) => ord.map((i) => vert(bl[i][0], bl[i][1], z));
     const Btop = mk(d.B), Bbot = mk(0);
     const pa = prof.map((q) => q.th);
     const strip = (outer, inner, flipTri) => {
@@ -73,9 +74,12 @@ export function faceMesh(f, res = 64, flip = false) {
 export function installGearMesh(FEATURES, lib) {
   const { fail, resolvePlane } = lib;
 
-  FEATURES.gear = (f, ctx) => {
-    const face = f.kind === 'face';
-    const prob = face ? faceProblem(f) : gearProblem(f);
+  // 0.14 MW.356: one body. `mate` is null for the feature's own gear, or { M } for the second body of a Pair whose axes are tilted to the first
+  // (M: its own frame in the first body's frame; `place1` places the first body's frame in the world).
+  const one = (f, ctx, mate) => {
+    const crown = f.kind === 'crown', face = f.kind === 'face' || crown;
+    const FF = crown ? crownAsFace(f) : f;   // a crown gear is built as the face-coupling mesh (faceMesh) from the rack's flats
+    const prob = f.kind === 'face' ? faceProblem(f) : gearProblem(f);
     if (prob) fail(t(prob[0], prob[1] || {}));
     let op = f.op;
     if (op === 'new') { if (ctx.hasBody()) fail(t('kernel.mesh.new_body')); op = 'add'; }
@@ -84,39 +88,54 @@ export function installGearMesh(FEATURES, lib) {
     const nF = Math.max(6, Math.round(res / 4));
     const M = ctx.M, T = ctx.T;
     const cut = op === 'cut';
-    const fd = face ? faceDims(f) : null;
-    const W = face ? fd.zTop : f.width;
+    const fd = face ? faceDims(FF) : null;
+    const bd = f.kind === 'bevel' ? bevelDims(f) : null, wm = f.kind === 'worm' ? wormDims(f) : null, wh = f.kind === 'wheel' ? wheelDims(f) : null;
+    const W = face ? fd.zTop : bd ? bd.H : f.width;
     const dirSign = (cut ? -1 : 1) * (f.reverse ? -1 : 1);
     const flip = cut ? -1 : 1;
     const ang = (f.angle || 0) * DEG, ca = Math.cos(ang), sa = Math.sin(ang);
     const ex = V.add(V.mul(frame.x, ca), V.mul(frame.y, sa)), ey = V.add(V.mul(frame.x, -sa), V.mul(frame.y, ca)), n = frame.n;
     const up = V.mul(n, dirSign), O = V.toWorld(frame, f.at[0], f.at[1]);
     const at = (a, b, c) => V.add(V.add(O, V.mul(ex, a)), V.add(V.mul(ey, b), V.mul(n, c)));
-    const place = (m) => T(T(T(m.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], dirSign < 0 ? -W : 0])).transform(V.frameMatrix(frame)));
+    const place1 = (m) => T(T(T(m.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], dirSign < 0 ? -W : 0])).transform(V.frameMatrix(frame)));
+    const place = mate && mate.M ? (m) => mate.place1(T(m.transform(mate.M))) : place1;
     const cand = [], surfs = [], warns = [];
     const flat = (face, outward, p) => cand.push({ ref: { face }, frame: V.frameFor(V.mul(outward, flip), p) });
     const poly = (loops) => T(new M.CrossSection(loops, 'EvenOdd'));
+    const boreOf = () => boreLoop(f, res).map((q) => [q[0], q[1]]);
     const circle = (r) => Array.from({ length: res }, (_, i) => [r * Math.cos(2 * Math.PI * i / res), r * Math.sin(2 * Math.PI * i / res)]);
-    const turn = (cs, h, tw) => {
+    const turn = (cs, h, tw, stepDeg = 1.5) => {
       const deg = tw / DEG;
-      return T(cs.extrude(h, Math.abs(deg) < 1e-9 ? 0 : Math.max(2, Math.ceil(Math.abs(deg) / 1.5)), deg));
+      return T(cs.extrude(h, Math.abs(deg) < 1e-9 ? 0 : Math.max(2, Math.ceil(Math.abs(deg) / stepDeg)), deg));
     };
+    const holeIn = (solid, len) => (f.bore > 0 ? T(solid.subtract(T(T(poly([boreOf()]).extrude(len + 2)).translate([0, 0, -1])))) : solid);   // a bore through a body whose section tapers or turns
     let m;
-    const d = face ? { rp: 0, hf: 0, ha: 0, m: 1 } : gearDims(f);
+    // the bore's named faces: the flat(s) of a D hole first (a flat wins over the cylinder it chords), then the round part
+    const boreSurfs = (ax) => {
+      const bh = boreHole(f);
+      if (bh.xf !== null) {
+        surfs.push(MF.plane(`${f.id}.boreflat`, V.mul(ex, -1), V.add(ax, V.mul(ex, bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
+        if (bh.shape === 'dd') surfs.push(MF.plane(`${f.id}.boreflat2`, ex, V.add(ax, V.mul(ex, -bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
+      }
+      surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, bh.r)); // i18n-ignore: mesh face-group identifier, not shown
+    };
+    const d = face ? { rp: 0, hf: 0, ha: 0, m: 1 } : wm ? { rp: wm.rp, ha: wm.ha / f.module, hf: wm.hf / f.module, m: f.module } : wh ? wh.d : gearDims(f);
+    const g = wh ? wh.spec : f;   // a wheel is the helical gear it is
     const ends = () => {
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), at(0, 0, 0)), MF.plane(`${f.id}.end`, up, at(0, 0, W * dirSign))); // i18n-ignore: mesh face-group identifier, not shown
       flat('start', V.mul(up, -1), at(0, 0, 0)); flat('end', up, at(0, 0, W * dirSign));
     };
     if (face) {
-      const fm = faceMesh(f, res, dirSign < 0);
+      const fm = faceMesh(FF, res, dirSign < 0);
       m = place(T(new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: Float32Array.from(fm.pos), triVerts: fm.tri }))));
       if (m.status() !== 'NoError') fail(t('gear.err.not_solid'));
       const ax = at(0, 0, 0), zs = dirSign;
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), ax), MF.plane(`${f.id}.step`, up, at(0, 0, fd.B * zs)), // i18n-ignore: mesh face-group identifier, not shown
         MF.cylinder(`${f.id}.outer`, ax, up, fd.Ro), MF.cylinder(`${f.id}.inner`, ax, up, fd.Ri), MF.other(`${f.id}.flank`)); // i18n-ignore: mesh face-group identifier, not shown
-      if (fd.Rb > 0) surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, fd.Rb)); // i18n-ignore: mesh face-group identifier, not shown
+      if (fd.Rb > 0) boreSurfs(ax);
       flat('start', V.mul(up, -1), ax);
-      if (fd.cut) warns.push(t('gear.warn.face_cut'));
+      if (fd.cut && !crown) warns.push(t('gear.warn.face_cut'));
+      if (crown && FF.clamped) warns.push(t('gear.warn.crown_clamp', { f: String(+((FF.outer - FF.inner) / 2).toFixed(3)), w: String(f.width) }));
     } else if (f.kind === 'rack') {
       const rk = rackOutline(f);
       m = place(turn(poly([rk.poly]), W, 0));
@@ -130,33 +149,57 @@ export function installGearMesh(FEATURES, lib) {
         const rg = ringOutline(f, nF, res);
         m = place(turn(poly([rg.outer, rg.hole]), W, 0));
         surfs.push(MF.cylinder(`${f.id}.outer`, ax, up, rg.Ro)); // i18n-ignore: mesh face-group identifier, not shown
+      } else if (bd) {   // 0.14 MW.356: bevel, the section at the large end tapered to the apex
+        let sol = T(poly([bevelOutline(f, nF)]).extrude(bd.H, 0, 0, [bd.scaleTop, bd.scaleTop]));
+        sol = holeIn(sol, bd.H);
+        m = place(sol);
+        if (f.bore > 0) boreSurfs(ax);
+        if (bd.clamped) warns.push(t('gear.warn.bevel_clamp', { f: String(+bd.F.toFixed(3)), w: String(f.width) }));
+        const oi = outlineInfo(bd.vd);
+        if (oi.pointed) warns.push(t('gear.warn.pointed', { r: String(+oi.tipR.toFixed(3)) }));
+        const lim = undercutLimit(f.pressure);
+        if (bd.zv < lim) warns.push(t('gear.warn.undercut', { z: +bd.zv.toFixed(1), limit: String(+lim.toFixed(1)), a: f.pressure }));
+      } else if (wm) {   // the thread: the section turned once per lead
+        const tw = (f.hand === 'left' ? -1 : 1) * 2 * Math.PI * W / wm.L;
+        let sol = turn(poly([wormOutline(f, 12)]), W, tw, 4);
+        sol = holeIn(sol, W);
+        m = place(sol);
+        if (f.bore > 0) boreSurfs(ax);
       } else {
         const loops = [outline(d, nF)];
-        if (f.bore > 0) loops.push(circle(f.bore / 2));
+        if (f.bore > 0) loops.push(boreOf());
         const cs = poly(loops);
-        const hand = f.hand === 'left' ? -1 : 1;
+        const hand = g.hand === 'left' ? -1 : 1;
         if (f.kind === 'spur') m = place(turn(cs, W, 0));
-        else if (f.kind === 'helical') m = place(turn(cs, W, hand * twistOf(d, W, f.helix)));
-        else {
+        else if (g.kind === 'helical') {
+          let sol = turn(cs, W, hand * twistOf(d, W, g.helix));
+          if (wh && wh.throat) {   // the rim hollowed by the torus about the worm's axis: revolve of (the box up to the worm's axis) minus the throat circle
+            const th = wh.throat, env = T(M.CrossSection.square([th.a, W], false)).subtract(T(M.CrossSection.circle(th.T, Math.max(48, res)).translate([th.a, W / 2])));
+            sol = T(sol.intersect(T(M.Manifold.revolve(env, Math.max(64, res)))));
+          }
+          m = place(sol);
+        } else {
           const half = turn(cs, W / 2, twistOf(d, W / 2, f.helix));
           const other = T(T(half.mirror([0, 0, 1])).translate([0, 0, W]));
           m = place(T(M.Manifold.union([half, other])));
         }
-        if (f.bore > 0) surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, f.bore / 2)); // i18n-ignore: mesh face-group identifier, not shown
+        if (f.bore > 0) { boreSurfs(ax); }
         const oi = outlineInfo(d);
         if (oi.pointed) warns.push(t('gear.warn.pointed', { r: String(+oi.tipR.toFixed(3)) }));
         const lim = 2 / Math.sin(f.pressure * DEG) ** 2;
-        if (f.teeth < lim) warns.push(t('gear.warn.undercut', { z: f.teeth, limit: String(+lim.toFixed(1)), a: f.pressure }));
+        if (f.teeth < lim && !d.cyc) warns.push(t('gear.warn.undercut', { z: f.teeth, limit: String(+lim.toFixed(1)), a: f.pressure }));
       }
       ends();
       const ring = f.kind === 'ring';
-      surfs.push(MF.cylinder(`${f.id}.tip`, ax, up, ring ? d.rp - d.ha * d.m : d.rp + d.ha * d.m), MF.cylinder(`${f.id}.root`, ax, up, ring ? d.rp + d.hf * d.m : d.rp - d.hf * d.m), MF.other(`${f.id}.flank`)); // i18n-ignore: mesh face-group identifier, not shown
+      if (bd) surfs.push(MF.other(`${f.id}.flank`)); // i18n-ignore: mesh face-group identifier, not shown (the tip and root of a bevel gear are cones)
+      else surfs.push(...(wh && wh.throat ? [] : [MF.cylinder(`${f.id}.tip`, ax, up, ring ? d.rp - d.ha * d.m : d.rp + d.ha * d.m)]), MF.cylinder(`${f.id}.root`, ax, up, ring ? d.rp + d.hf * d.m : d.rp - d.hf * d.m), MF.other(`${f.id}.flank`)); // i18n-ignore: mesh face-group identifier, not shown
     }
     if (m.status() !== 'NoError' || m.isEmpty()) fail(t('gear.err.not_solid'));
-    ctx.candidates.set(f.id, cand);
+    if (!mate) ctx.candidates.set(f.id, cand);
+    if (mate && mate.M) { surfs.length = 0; surfs.push(MF.other(`${f.id}.flank`)); } // i18n-ignore: mesh face-group identifier, not shown (a tilted second body: its faces are not classified)
     // every triangle says which named surface it is on (manifold's faceID): ends, tip, root, bore and outer are exact; the rest is the flank
     const gm = m.getMesh(), pos = gm.vertProperties, np = gm.numProp, nt = gm.triVerts.length / 3;
-    const size = face ? Math.max(W, f.outer) : Math.max(f.width, 2 * (d.rp + d.hf * d.m) * (f.kind === 'rack' ? f.teeth * Math.PI / 2 : 1)), tol = 1e-5 * size + 1e-7;
+    const size = face ? Math.max(W, FF.outer) : Math.max(f.width, 2 * (d.rp + d.hf * d.m) * (f.kind === 'rack' ? f.teeth * Math.PI / 2 : 1)), tol = 1e-5 * size + 1e-7;
     const flankAt = surfs.findIndex((x) => x.type === 'other');
     const faceID = new Uint32Array(nt);
     const vp = (i) => [pos[i * np], pos[i * np + 1], pos[i * np + 2]];
@@ -177,6 +220,21 @@ export function installGearMesh(FEATURES, lib) {
         runIndex: new Uint32Array([0, gm.triVerts.length]), runOriginalID: new Uint32Array([oid]) })));
     } catch { fail(t('gear.err.not_solid')); }
     if (tagged.status() !== 'NoError' || tagged.isEmpty()) fail(t('gear.err.not_solid'));
-    return { tools: [{ m: tagged, op, surfs, oid, faceHint: surfs.length }], info: { readout: face ? faceReadout(f) : gearReadout(f, f.mate || 0) }, ...(warns.length ? { warning: warns.join(' ') } : {}) };
+    const readout = f.kind === 'face' ? faceReadout(f) : kindReadout(f) || gearReadout(f, f.mate || 0);
+    return { tools: [{ m: tagged, op, surfs, oid, faceHint: surfs.length }], info: { readout }, ...(warns.length ? { warning: warns.join(' ') } : {}), place: place1 };
+  };
+
+  // the feature: the one body, and with Pair the second, at the working centre distance (or shaft angle) and turned so a tooth sits in a space
+  FEATURES.gear = (f, ctx) => {
+    const plan = pairPlan(f);
+    const main = one(plan ? { ...f, backlash: (f.backlash || 0) / 2 } : f, ctx, null);   // the typed backlash is the pair's: half each
+    const { place, ...out } = main;
+    if (!plan) return out;
+    if (plan.problem) fail(t(plan.problem[0], plan.problem[1] || {}));
+    const pr = gearProblem(plan.spec);
+    if (pr) fail(t('gear.err.pair_mate_body', { problem: t(pr[0], pr[1] || {}) }));
+    const second = one(plan.spec, ctx, { M: plan.M, place1: place });
+    const w = [out.warning, second.warning].filter(Boolean).join(' ');
+    return { tools: [...out.tools, ...second.tools], info: { ...out.info, pair: { centre: plan.centre, ratio: plan.ratio } }, ...(w ? { warning: w } : {}) };
   };
 }

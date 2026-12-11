@@ -15,6 +15,9 @@
  *              starting at the plate's edge face (the bend outside the plate), then a flat leg `length` long. It bends
  *              toward the side of the picked edge's face (flip: the other side). offsets shorten it from each end of the
  *              edge; with an offset, a rectangular bend relief (reliefWidth wide, r + t deep) is cut into the plate there.
+ *              0.14 MW.137: upTo?: PointRef, upOffset? — the leg ends level with that point (plus upOffset, past it when
+ *              positive) and `length` is the last typed length, built with when the point gives no length. Written only when
+ *              used. flangeLengthTo(legStart, legDir, point, offset) is the length: (point − legStart) · legDir̂ + offset.
  *   sheetbase may also carry table: { kind: 'allowance' | 'deduction' | 'k', rows: [[t, r, angle°, value], …] } — a bend table
  *              the person brings (no values ship). A bend reads its row (t, r, angle; between two angles: in a straight line);
  *              with no row it uses the K-factor and says so.
@@ -26,6 +29,10 @@
  *   sheetbend   { sketch (one line on the sheet), angle, r (null = the sheet's), flip, swap }   a sketched bend
  *   sheetcorner { flanges: [id, id], corner: 'miter'|'overlap'|'underlap', gap }   closes the corner between two 90° flanges
  *   sheetconvert{ face: FaceRef (the face to view the flat from), r, k, table? }   a thin solid taken as sheet metal
+ *   0.14 MW.277:
+ *   sheetrip    { edge: EdgeRef | null, sketch: id | null (one line across a wall), gap: mm | null (the smallest) }
+ *              opens the corner between two walls of a thin solid (before Convert), or parts one wall of a sheet along a line
+ *   sheetseam   { edges: [EdgeRef, EdgeRef] (the two walls' end edges), seam: 'first'|'second'|'half', gap, relief: 'none'|'round'|'square', size }
  *
  *   bendAllowance(angleRad, r, t, k) = θ·(r + k·t)   the length of the neutral layer through a bend (flat pattern)
  *   bentProfile(pts, { t, r, side }) → { loop: { segs, poly } (profileFaces' form, sketch units), bends: [{ i, c, theta,
@@ -44,12 +51,13 @@ registerParamField('sheetbase', 'k', { get label() { return tr('sheet.param.k');
 registerParamField('sheetbase', 'depth', { get label() { return tr('sheet.param.depth'); }, kind: 'length', min: 0.01, max: 1e5 });
 registerParamField('sheetflange', 'angle', { get label() { return tr('sheet.param.angle'); }, kind: 'angle', min: 1, max: 180 });
 registerParamField('sheetflange', 'length', { get label() { return tr('sheet.param.length'); }, kind: 'length', min: 0.01, max: 1e5 });
+registerParamField('sheetflange', 'upOffset', { get label() { return tr('sheet.param.up_offset'); }, kind: 'length', min: -1e5, max: 1e5, when: (f) => !!f.upTo });   // 0.14 MW.137
 registerParamField('sheetflange', 'reliefWidth', { get label() { return tr('sheet.param.relief_width'); }, kind: 'length', min: 0.01, max: 100, when: (f) => f.relief === 'rect' });
 
 // the types' names for people, read when shown (getters: never translated at import)
-export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetconvert'];
+export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetrip', 'sheetconvert'];
 export const SHEET_LABELS = Object.defineProperties({}, Object.fromEntries(SHEET_TYPE_LIST.map((k) => [k, { enumerable: true, get: () => tr('model.feature.' + k) }])));
-export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetconvert: 'ConvertSheet' };
+export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetseam: 'CornerSeam', sheetrip: 'Rip', sheetconvert: 'ConvertSheet' };
 export const SHEET_EXACT_ONLY = [];   // 0.12 ORS4.3: the mesh kernel builds every sheet feature
 /** The features that start a sheet (their t, r, k and bend table are the sheet's). */
 export const SHEET_STARTS = ['sheetbase', 'sheetconvert'];
@@ -63,14 +71,18 @@ export const SHEET_DEFAULTS = {
   sheetbend: () => ({ sketch: null, angle: 90, r: null, flip: false, swap: false }),
   sheetcorner: () => ({ flanges: [], corner: 'overlap', gap: 0.2 }),
   sheetconvert: () => ({ face: null, r: 2, k: 0.44 }),
+  sheetrip: () => ({ edge: null, sketch: null, gap: null }),
+  sheetseam: () => ({ edges: [], seam: 'half', gap: 0.2, relief: 'none', size: 4 }),
 };
 export const HEMS = ['closed', 'open', 'teardrop', 'rolled'];
 export const CORNERS = ['miter', 'overlap', 'underlap'];
+export const SEAMS = ['first', 'second', 'half'];   // 0.14 MW.277
+export const SEAM_RELIEFS = ['none', 'round', 'square'];
 export const TABLE_KINDS = ['allowance', 'deduction', 'k'];
 export const TABLE_MAX_ROWS = 500;
 export const RELIEFS = ['rect', 'none'];
 export const LIMITS = { t: [0.01, 100], r: [0, 1000], k: [0, 0.5], depth: [0.01, 1e5], angle: [1, 180], length: [0.01, 1e5], offset: [0, 1e5],
-  hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170] };
+  upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170] };
 
 const num = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -81,7 +93,11 @@ for (const [type, key, label, kind, [min, max]] of [
   ['sheetjog', 'offset', 'sheet.param.jog_offset', 'length', LIMITS.jogOffset], ['sheetjog', 'angle', 'sheet.param.angle', 'angle', LIMITS.jogAngle],
   ['sheetbend', 'angle', 'sheet.param.angle', 'angle', LIMITS.bendAngle], ['sheetcorner', 'gap', 'sheet.param.gap', 'length', LIMITS.gap],
   ['sheetconvert', 'r', 'sheet.param.r', 'length', LIMITS.r], ['sheetconvert', 'k', 'sheet.param.k', 'number', LIMITS.k],
+  ['sheetseam', 'gap', 'sheet.param.gap', 'length', LIMITS.gap],
 ]) registerParamField(type, key, { get label() { return tr(label); }, kind, min, max });
+// 0.14 MW.277: a rip's gap is a number only when it is not left at the smallest
+registerParamField('sheetrip', 'gap', { get label() { return tr('sheet.param.gap'); }, kind: 'length', min: LIMITS.gap[0], max: LIMITS.gap[1], when: (f) => f.gap !== null });
+registerParamField('sheetseam', 'size', { get label() { return tr('sheet.seam.size'); }, kind: 'length', min: LIMITS.t[0], max: LIMITS.t[1], when: (f) => f.relief !== 'none' });
 
 /** Feature ids the sheet metal fields depend on (part.js dependsOn adds the rest: sketch, an `edges` list). */
 export function sheetDeps(f, nameFeatures) {
@@ -89,9 +105,44 @@ export function sheetDeps(f, nameFeatures) {
   if (!SHEET_TYPE_LIST.includes(f.type)) return d;
   if (f.edge && Array.isArray(f.edge.faces)) for (const n of f.edge.faces) d.push(...nameFeatures(n));
   if (f.face && f.face.name) d.push(...nameFeatures(f.face.name));
+  const up = f.type === 'sheetflange' ? f.upTo : null;   // 0.14 MW.137
+  if (up?.kind === 'sketch') d.push(up.sketch);
+  if (up?.kind === 'ref') d.push(up.feature);
+  if (up?.kind === 'vertex') for (const n of up.edge.faces) d.push(...nameFeatures(n));
   if (f.type === 'sheetcorner' && Array.isArray(f.flanges)) d.push(...f.flanges);
   return d;
 }
+
+// 0.14 MW.137: a flange keeps naming its point after the sketch or point feature was deleted, so that it can say so
+const REF_ID = /^[A-Za-z0-9_:-]{1,40}$/;
+function lostPoint(p, c) {
+  const id = (v) => typeof v === 'string' && REF_ID.test(v);
+  if (p?.kind === 'sketch' && id(p.sketch) && id(p.entity) && !c.ids.has(p.sketch)) return { kind: 'sketch', sketch: p.sketch, entity: p.entity };
+  if (p?.kind === 'ref' && id(p.feature) && !c.ids.has(p.feature)) return { kind: 'ref', feature: p.feature };
+  return null;
+}
+
+/** 0.14 MW.137: the leg length (mm) that ends level with `point`: how far the point lies from the leg's start along the leg, plus offset. */
+export function flangeLengthTo(legStart, legDir, point, offset = 0) {
+  const d = [point[0] - legStart[0], point[1] - legStart[1], point[2] - legStart[2]];
+  return (d[0] * legDir[0] + d[1] * legDir[1] + d[2] * legDir[2]) / Math.hypot(legDir[0], legDir[1], legDir[2]) + offset;
+}
+/**
+ * The leg length a flange is built with. `measure()` gives the length up to f.upTo (it throws, in words, when the point cannot be
+ * found). → { L, info: { lengthUsed, typed? } (the panel's), note? (why the last typed length was used instead) }
+ */
+export function upToLength(f, measure) {
+  if (!f.upTo) return { L: f.length };
+  let note;
+  const typed = +f.length.toFixed(4);
+  try {
+    const used = measure();
+    if (used >= LIMITS.length[0] && used <= LIMITS.length[1]) return { L: used, info: { lengthUsed: used } };
+    note = tr(used < LIMITS.length[0] ? 'sheet.upto.warn.behind' : 'sheet.upto.warn.range', { len: +used.toFixed(4), typed });
+  } catch (e) { note = tr('sheet.upto.warn.lost', { why: e.message, typed }); }
+  return { L: f.length, info: { lengthUsed: f.length, typed: true }, note };
+}
+export const usesFlangeUpTo = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.upTo);
 
 /**
  * Fill g (the clean feature) from f (untrusted) for the sheet metal types. c = part.js's reader context ({ ids, types }),
@@ -103,17 +154,22 @@ export function readSheet(f, g, c, R) {
   const sketchRef = () => { need(c.ids.has(f.sketch) && c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_sketch'); return f.sketch; };
   const offsets = () => { need(Array.isArray(f.offsets) && f.offsets.length === 2 && f.offsets.every((o) => num(o, LIMITS.offset)), 'model.file.bad.its_offsets'); return [...f.offsets]; };
   const table = () => { if (f.table === undefined || f.table === null) return {}; const tb = cleanTable(f.table); need(tb, 'sheet.file.bad_table'); return { table: tb }; };
+  const order = () => { if (f.bendOrder === undefined || f.bendOrder === null) return {}; const o = cleanBendOrder(f.bendOrder); return o.length ? { bendOrder: o } : {}; };   // 0.14 MW.399: optional, an older build ignores it
   switch (f.type) {
     case 'sheetbase':
       sketchRef();
       need(num(f.t, LIMITS.t) && num(f.r, LIMITS.r) && num(f.k, LIMITS.k) && num(f.depth, LIMITS.depth), 'model.file.bad.its_thickness_radius_k_factor_or_depth');
-      Object.assign(g, { sketch: f.sketch, t: f.t, r: f.r, k: f.k, depth: f.depth, reverse: f.reverse === true, ...table() });
+      Object.assign(g, { sketch: f.sketch, t: f.t, r: f.r, k: f.k, depth: f.depth, reverse: f.reverse === true, ...table(), ...order() });
       return true;
     case 'sheetflange':
       need(num(f.angle, LIMITS.angle) && num(f.length, LIMITS.length), 'model.file.bad.its_angle_or_length');
       offsets();
       need(RELIEFS.includes(f.relief) && num(f.reliefWidth, LIMITS.t), 'model.file.bad.its_relief');
       Object.assign(g, { edge: edgeOrNull(f.edge), angle: f.angle, length: f.length, flip: f.flip === true, offsets: [...f.offsets], relief: f.relief, reliefWidth: f.reliefWidth });
+      if (f.upTo !== undefined && f.upTo !== null) {   // 0.14 MW.137: written only when used
+        need(f.upOffset === undefined || num(f.upOffset, LIMITS.upOffset), 'sheet.file.bad_values');
+        Object.assign(g, { upTo: lostPoint(f.upTo, c) || R.pointRef(f.upTo), upOffset: f.upOffset ?? 0 });
+      }
       return true;
     case 'sheetcontour':
       Object.assign(g, { edge: edgeOrNull(f.edge), sketch: sketchRef(), flip: f.flip === true, offsets: offsets() });
@@ -139,12 +195,84 @@ export function readSheet(f, g, c, R) {
       need(CORNERS.includes(f.corner) && num(f.gap, LIMITS.gap) && Array.isArray(f.flanges) && (f.flanges.length === 0 || (f.flanges.length === 2 && f.flanges.every((x) => c.ids.has(x)))), 'sheet.file.bad_values');
       Object.assign(g, { flanges: [...f.flanges], corner: f.corner, gap: f.gap });
       return true;
+    case 'sheetrip':   // 0.14 MW.277
+      need(f.gap === null || num(f.gap, LIMITS.gap), 'sheet.file.bad_values');
+      Object.assign(g, { edge: edgeOrNull(f.edge), sketch: f.sketch === null || f.sketch === undefined ? null : sketchRef(), gap: f.gap });
+      return true;
+    case 'sheetseam':
+      need(SEAMS.includes(f.seam) && SEAM_RELIEFS.includes(f.relief) && num(f.gap, LIMITS.gap) && num(f.size, LIMITS.t) && Array.isArray(f.edges) && f.edges.length <= 2, 'sheet.file.bad_values');
+      Object.assign(g, { edges: f.edges.map((e) => R.edgeRef(e)), seam: f.seam, gap: f.gap, relief: f.relief, size: f.size });
+      return true;
     case 'sheetconvert':
       need(num(f.r, LIMITS.r) && num(f.k, LIMITS.k), 'sheet.file.bad_values');
-      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table() });
+      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table(), ...order() });
       return true;
   }
   return false;
+}
+
+// ---------------------------------------------------------------- bend numbers (0.14 MW.399)
+/** A clean bend order: the ids that are strings, once each (a stray entry is dropped, never an error). */
+export function cleanBendOrder(o) {
+  if (!Array.isArray(o)) return [];
+  const seen = new Set(), out = [];
+  for (const id of o) if (typeof id === 'string' && id && id.length <= 80 && !seen.has(id)) { seen.add(id); out.push(id); }
+  return out.slice(0, 5000);
+}
+
+/** Give each bend a stable id: its feature's id and its index among that feature's bends ("f12.0"). Bends from a maker
+ *  that has no feature id keep none. Returns the same array. */
+export function bendIds(bends, fids) {
+  const n = new Map();
+  bends.forEach((b, i) => {
+    const f = fids ? fids[i] : b.fid;
+    if (!f) return;
+    const k = n.get(f) || 0;
+    n.set(f, k + 1);
+    b.id = `${f}.${k}`;
+  });
+  return bends;
+}
+
+/** The bends in the person's order with `no` (1, 2, …) set: ids in `order` first, in that order; the rest after, as they
+ *  came; ids that no longer exist are dropped. Does not change its input (the bends are copied). */
+export function orderBends(bends, order) {
+  const list = bends.map((b) => ({ ...b }));
+  const byId = new Map();
+  for (const b of list) if (b.id !== undefined && !byId.has(b.id)) byId.set(b.id, b);
+  const first = [];
+  for (const id of cleanBendOrder(order)) { const b = byId.get(id); if (b) { first.push(b); byId.delete(id); } }
+  const rest = list.filter((b) => !first.includes(b));
+  const all = [...first, ...rest];
+  all.forEach((b, i) => { b.no = i + 1; });
+  return all;
+}
+
+/** The full order after a move: ids of the bends as numbered now, with the one at index i moved by d (−1 up, +1 down). */
+export function moveBend(bends, order, i, d) {
+  const ids = orderBends(bends, order).map((b) => b.id);
+  const j = i + d;
+  if (i < 0 || j < 0 || i >= ids.length || j >= ids.length) return ids;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  return ids;
+}
+
+/** The note on a bend line in a DXF: "1 UP 90° R2" (the number first when there is one). */
+export const bendNote = (b, words) => `${b.no ? b.no + ' ' : ''}${b.up ? words.up : words.down} ${+(+b.angle).toFixed(2)}° R${+(+b.r).toFixed(3)}`;
+
+/**
+ * The bend table as CSV text (UTF-8 by the caller): first row column names, then one row a bend in order. Numbers with a
+ * point; the unit is in the column name. head = { no, name, dir, angle, r, ba, ded, t, k, table } words; sheet = { t, k, table? }.
+ */
+export function bendTableCsv(bends, sheet, head, words) {
+  const q = (v) => { const s = String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const num = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '' : String(+(+v).toFixed(6)));
+  const rows = [[head.no, head.name, head.dir, head.angle, head.r, head.ba, head.ded]];
+  for (const b of bends) rows.push([b.no, b.name, b.up ? words.up : words.down, num(b.angle), num(b.r), num(b.ba), b.angle >= 180 - 1e-9 ? '' : num(b.deduction)]);
+  rows.push([]);
+  rows.push([head.t, num(sheet.t)]);
+  rows.push(sheet.table ? [head.table, sheet.table.kind] : [head.k, num(sheet.k)]);
+  return rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
 
 // ---------------------------------------------------------------- bend tables (0.12 ORS4.3): the person's own shop figures

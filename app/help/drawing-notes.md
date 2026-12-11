@@ -16,11 +16,13 @@ Something that belongs to a view moves with it when you drag the view, change it
 
 - {{ui:Note}}: click where it starts, then type in the panel. Set the text height, a width to wrap at, **Bold** and **Frame**.
 - {{ui:Note with a leader}}: click what it points at on a view, then where the text goes. A leader put on a corner or an edge holds it: when the part changes the leader goes with it. If that edge is gone the note is outlined in red and {{ui:Check drawing}} lists it. The end can be an arrow, a dot or nothing.
-- Text codes work as in CadCraft: `%%d` degrees, `%%c` diameter, `%%p` plus or minus, `\L` … `\l` underline, `\S1/2;` a stacked fraction, `\H0.7x;` a smaller height. Fonts, colors and italic codes are ignored: the sheet has one font, in black. Write a backslash as `\\`.
+- Text codes work as in CadCraft: `%%d` degrees, `%%c` diameter, `%%p` plus or minus, `\L` … `\l` underline, `\S1/2;` a stacked fraction, `\H0.7x;` a smaller height. Fonts, colors and italic codes are ignored: the sheet has one font. A whole note has one color (below). Write a backslash as `\\`.
 
 ## Tables
 
 {{ui:Table}}: click where its top left corner goes. Give the number of rows and columns and a title, or paste cells from a spreadsheet or a CSV file. Select the table and type in its cells in the panel. A cell that starts with `=` is a formula, for example `=SUM(A2:A4)`. Click in a cell, then add or delete a row or a column there, or set that column's width. The table code is CadCraft's. A drawing table keeps up to 1,500 cells.
+
+On the drawing of a part with [configurations](topic:design-tables), **Table of** can also be **The part’s configurations**: the rows come from the part and the one the sheet shows is marked. The part's own properties can be ticked as columns after the parameters; they read the same in every row. On an assembly drawing the choice is **The placed parts and their configurations**: a row for each part placed, with its quantity and the configuration in use ([Assembly drawing](topic:assembly-drawing)).
 
 ## Hatching
 
@@ -31,7 +33,7 @@ In the panel pick the pattern (CadCraft's patterns, in their metric sizes), the 
 
 ## Pictures
 
-{{ui:Picture}}: choose a PNG, JPEG or WebP file, then click where its middle goes. Set its width in the panel. The drawing keeps a copy as a JPEG on white (transparency is lost), at most 1,600 pixels on the long side. The pictures of one drawing can take about 6 MB together.
+{{ui:Picture}}: choose a PNG, JPEG, WebP, BMP, GIF (first frame) or AVIF file (HEIC where your system reads it), then click where its middle goes. Set its width in the panel. The drawing keeps a copy as a JPEG on white (transparency is lost), at most 1,600 pixels on the long side. The pictures of one drawing can take about 6 MB together.
 
 ## Welding and surface texture symbols
 
@@ -80,7 +82,33 @@ Dimensions and center marks are not copied: see [Dimension a drawing](topic:draw
 
 See [Revision tags and Issue revision](topic:assembly-drawing). They work on a part's drawing too.
 
+## Color for notes, dimensions and symbols
+
+In the lab. Select one thing, or several with Shift, and choose a color at the top of the panel: black, red, blue, green, orange, gray or **Other color**. Notes, leader notes, tables, balloons, dimensions, datum, frame, finish and welding symbols, revision tags and free lines can have a color. The color is on screen, in the PDF and in the SVG. A DXF or DWG of the sheet holds the nearest of its numbered colors.
+
+With nothing selected, **Colors for new things** sets what newly placed notes (and tables), dimensions, balloons and symbols (and revision tags and free lines) start with. What is already on the sheet keeps its color, and a pasted copy keeps the color it had.
+
+**Print in black**, above Export PDF, saves the PDF, SVG, DXF and DWG all in black, the status stamp too, for a print in the shop. Pictures stay as they are, and the sheet on screen keeps its colors. The switch lasts while the drawing is open; it is not saved with it.
+
+Views, the border, the title block, the parts list, hatched areas you add and center marks are black. Model edges have no colors of their own.
+
+## From the part
+
+Datum flags and tolerance frames put on the faces of the 3D part come onto a view in one step with {{ui:Add annotations}} in the view's panel, as ordinary symbols of the sheet. See [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part).
+
+## Favorites: keep a symbol and place it again
+
+Select a surface finish, welding symbol, tolerance frame, datum, note or leader note and choose **Add to favorites**. Give it a name (one is suggested from what it says, such as "Ra 1.6 machined"). It is kept with its settings, not its place, in the **Favorites** list of the Drawing tools, grouped by kind, each with a small picture.
+
+- **Place it again:** click the favorite, then click on the drawing, the same as the tool of that kind. The new symbol has the favorite's settings. A note comes with the favorite's text.
+- **Apply:** select an item of the same kind and choose **Apply** on a favorite: it takes the settings (a note keeps its own text; **Apply with text** gives the text too). One undo step.
+- **Change** replaces a favorite with the selected item's settings. **Rename**, **Duplicate**, the arrows (or dragging a row) to put them in order, **Delete**, and the search box by name.
+- The list is kept in this browser and is the same on every drawing, assembly drawings too. It is not shared with other browsers: use **Save favorites…** and **Load favorites…** (a small `.pcfav.json` file). Loading merges by name; if a favorite of the same name differs, you are asked whether to keep yours or replace it.
+- The favorites a drawing's symbols were made from are also written into the part file. Opened on another computer, they show under **From this file**; **Keep** copies one into your list.
+
+Not kept as favorites: dimension styles, tables, hatching, pictures, balloons. A favorite keeps the words it was made with; it is not translated if you change the language.
+
 ## Limits
 
-- Not on the sheet: DWG or DXF export of these things (the sheet is exported as PDF; the variant pack's DWG does not carry them), text in another font or in italic, solid or gradient fills, and a hatch that follows the part.
+- Pictures are in the PDF and the SVG, not in a DXF or DWG of the sheet; the variant pack's DWG carries none of these things. Not on the sheet: text in another font or in italic, solid or gradient fills, and a hatch that follows the part.
 - A part saved with any of these opens in an older PartCraft only without them or not at all: keep a copy if you go back.

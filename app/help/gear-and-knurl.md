@@ -1,9 +1,9 @@
 ---
 title: Gears and knurl: toothed gears from a module and a tooth count
-summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal) gears and straight racks, with involute teeth from the module, tooth count and pressure angle. Knurl cuts straight or diamond grooves round a shaft. Bevel, worm, hypoid and cycloidal gears are not built.
+summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift, belts and pulleys are not built.
 section: tasks
 order: 66
-keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
+keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
 ---
 
 A **gear** here is a feature in the history, like Extrude: you type a module and a tooth count and PartCraft builds the toothed solid. This page shows a pair of meshing gears and a knurled shaft first, then every setting. In the lab build only.
@@ -23,6 +23,17 @@ You can repeat this in a few minutes in the lab build. Start a new part; no sket
 4. Choose {{ui:Spur gear}} again. It is a second gear, added to the first (Add): the mesh kernel keeps one solid, so a second gear is an Add, not a New body.
 5. Set **Teeth** to 40, **Center across** to 60 (the center distance: (40 + 80) / 2 = 60 mm) and **Turn** to 4.5 degrees. Look from the top: the teeth of the small gear sit in the tooth spaces of the large one.
 6. To check the fit, move **Center across** to 59.5: the two gears now overlap and the volume of the part drops by the overlap, which means a clash. Put it back to 60. For a running fit give each gear half of the backlash you want in **Backlash**, for example 0.05 each.
+
+### Make a bevel pair in one step
+
+You can repeat this in the lab build too; it needs no sketch.
+
+1. Choose {{ui:Spur gear}}, then in Properties set **Kind** to **Bevel**.
+2. Type **Module** 2, **Teeth** 20, **Mating gear teeth** 40 and **Shaft angle** 90. Under the properties you read the pitch cone angles 26.57 and 63.43 degrees and the cone distance 44.72 mm.
+3. Type **Backlash** 0.1 and tick **Pair**. Both bevel gears appear, their axes at 90 degrees and meeting at one point, with a tooth of each in a space of the other.
+4. For a worm drive instead, set **Kind** to **Worm**, **Module** 2, **Starts** 1 and **Wheel teeth** 30, and tick **Pair**: the read-out gives ratio 30 and lead 6.283 mm, and the wheel is placed at the center distance shown.
+
+Both gears belong to the one feature, so editing or deleting the feature changes both.
 
 ### Knurl a shaft
 
@@ -54,11 +65,60 @@ You can repeat this in a few minutes in the lab build. Start a new part; no sket
 - With **fewer teeth than 2 ÷ sin² of the pressure angle** (17.1 at 20 degrees) a hob would undercut the root. PartCraft says so in words and draws the full involute without undercut.
 - A **mating gear**: type its tooth count under **Mating gear teeth** to read the center distance, the ratio, the contact ratio (external pairs), and how far to turn the mate so a tooth space faces this gear. Put the mate on the plane's first axis at the center distance, as a second Gear with Add.
 
+### A bore for a motor shaft
+
+A gear (spur, helical, herringbone) or a face coupling can have a **Bore shape** of **Round**, **D** (one flat) or **Double D** (two flats). **Bore** stays the shaft's diameter. Once the bore is more than 0 and the shape is not round, **Flat** and **Bore clearance** show.
+
+- **D**: **Flat** is the distance from the flat to the far side of the shaft (a 5 mm shaft with its flat at 4.5). The flat keeps the size you typed; the round part and the far side take the **Bore clearance**, so 5 / 4.5 with 0.1 is 5.2 across the round and 4.6 over the flat.
+- **Double D**: **Flat** is the width across the two flats; each flat moves out by the clearance.
+- **Usual shafts** fills the bore, the shape and the flat in one step (5 mm D at 4.5, 6.35 round, 6.35 D at 5.85, 8 round, 8 D at 7, 3 D at 2.5, 4 D at 3.5). They are usual sizes only: check them against the motor's data sheet. A round bore ignores the flat and the clearance.
+- A hole whose round part, with the clearance, comes closer to the tooth roots than a round bore may (a face coupling: reaches the inner diameter of the teeth) is refused, with the reason.
+- A part with a D or double-D bore saves as file version 40; an older PartCraft refuses it instead of cutting a round hole. A round bore saves as before.
+
 ### What it does not do
 
 - The flanks are facets exactly on the involute: how many follows the **Curves** setting, so a volume is a little under the exact one. No strength, wear or life of a gear is worked out; the numbers are geometry only.
-- Bevel, crown, worm, hypoid and cycloidal gears, belts and pulleys, and profile shift are not built. A ring gear is a spur gear (no helix).
+- Spiral bevel and hypoid gears, globoid worms, belts and pulleys, and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
 - With Exact Solids on, a part with a gear is built by the mesh kernel as a whole, and the app says so.
+
+## Bevel, crown and worm gears, cycloidal teeth, and the meshing pair
+
+Pick the **Kind** in Properties after adding a gear. The formulas are the ones in any machine-design textbook (Tredgold's approximation for bevel teeth, the basic rack for the rest). Where a proportion is a convention it is said: the addendum is 1 module and the dedendum 1.25 modules, as for the other gears. A part that uses any of these saves as file version 52; an older PartCraft refuses it rather than build something else.
+
+### Bevel (straight teeth)
+
+Type the **Module** (at the large end), **Teeth**, **Mating gear teeth**, the **Shaft angle** (90 degrees to start) and the **Face width** (along the cone). Under the properties you read:
+
+- the two **pitch cone angles**, from tan δ = sin Σ ÷ (mate teeth ÷ teeth + cos Σ): for module 2, 20 teeth, mate 40 and 90 degrees they are 26.57 and 63.43 degrees;
+- the **cone distance** R = module × teeth ÷ (2 sin δ), 44.72 mm in that example;
+- the **outside diameter** (pitch diameter + 2 module × cos δ) and the ratio.
+
+The face width is at most **a third of the cone distance**; a wider one is cut down to that and the app says so. The tooth at the large end is the involute of the **back-cone equivalent gear** (Tredgold: teeth ÷ cos δ teeth, the same module), carried to the plane through the pitch point and tapered to the apex, so every tooth edge runs through the apex. The two ends are flat. It is a close approximation, not a generated bevel tooth. The bore is straight.
+
+### Crown (face gear for a spur pinion)
+
+A crown gear has its teeth on the flat face. Type the **Module**, **Teeth**, **Pinion teeth** (for the read-out), the **Face width** (radial, at most a third of the pitch radius, else cut down and said) and the **Base thickness** under the teeth. It is built as the limit of a bevel gear with a 90 degree pitch angle: the flanks are the straight flanks of the basic rack, and the tooth height and width grow in proportion to the radius. **The flank is that approximation, not a generated face-gear flank.** Under the properties you read the ratio, the pinion's pitch diameter and where its axis sits above the crown's base face. A crown with Pair is not built.
+
+### Worm and worm wheel
+
+- **Worm**: **Module** (axial), **Starts** (1 to 4), **Worm pitch diameter** (mm), **Pressure angle**, **Face width** (its length), **Hand**, and **Wheel teeth** for the read-outs and Pair. The thread is the basic rack's trapezoid section along the axis. You read the **lead** (starts × π × module, 6.283 mm for module 2 with 1 start), the **lead angle** and, with the wheel's teeth, the **center distance** (worm diameter + module × wheel teeth) ÷ 2 and the **ratio** (wheel teeth ÷ starts): 40 mm and 30 for a 20 mm worm and a 30-tooth wheel.
+- **Self-locking** is a rule of thumb only: a lead angle under about 5 degrees is likely to hold itself, over it is not. Friction, lubricant and vibration decide; nothing is worked out.
+- **Worm wheel**: **Teeth**, the worm's **Starts** and **pitch diameter** (they give the lead angle), **Hand**, **Face width**. It is a helical gear at the worm's lead angle with the worm's hand. A **Throat radius** (0 = none) hollows the rim round the worm: the tip at mid-width is then the center distance minus that radius, and the teeth stand taller toward the faces. The throat must be between the worm's root radius plus clearance and the wheel's pitch circle; the app gives the range.
+
+### Cycloidal teeth
+
+Spur, helical, herringbone gears and racks have a **Tooth form**: Involute (as before) or **Cycloidal**. Above the pitch circle the flank is an epicycloid, below it a hypocycloid, both drawn by the same **Rolling circle diameter**. Typed 0, it is 6 modules: half the pitch radius of a 12-tooth mate, for which the hypocycloid is a straight radial line. Two gears (or a gear and a rack) mesh when both use the same rolling circle. No fillet is drawn at the root; undercut is not worked out for this form. A ring gear, a bevel, crown or worm gear does not take it.
+
+### Pair: the meshing pair as one feature
+
+Tick **Pair** on a spur, helical, bevel, worm or worm wheel gear and the feature makes **both gears**. The second is placed at the working center distance (or, for bevel, on the same apex at the shaft angle) and turned so a tooth sits in a space; a helical mate has the other hand; a worm makes the wheel (and a wheel the worm). The **backlash** you type is shared, **half on each gear**; for the mesh to run, give it a little, for example 0.1. The number of teeth of the other gear is the **Mating gear teeth** (or Wheel teeth) field.
+
+Both bodies belong to the one feature. **Add** adds both, **Cut** cuts both, and **New body** works only as the first body, as for a single gear. The mesh kernel keeps one solid, so the two gears are two separate pieces of it: to print them apart, export and split, or use two gears without Pair. A worm's wheel in a pair is three quarters of the worm's pitch diameter wide; a wheel's worm is as long as the engaged length plus two pitches.
+
+### What these do not do
+
+- Spiral bevel, hypoid and globoid worms, profile shift, belts and pulleys are not built.
+- No torque, strength, wear or life is worked out. A printed or cut pair under load has not been tried; only that the two bodies seat in the model without overlap, with the backlash typed.
 
 ## Face coupling: two discs that lock at every tooth
 

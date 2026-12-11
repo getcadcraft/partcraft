@@ -6,8 +6,10 @@
  *
  *   chooseVariants(part, names)      → { variants: [{ name, id, row }], errors[] }   the part's configurations (all, or the
  *                                      named ones, in the part's order); an unknown name is an error, no configurations too
- *   variantPart(part, row)           → { part, errors[] }   a copy of the part with that configuration applied (its parameter
- *                                      values and, when the configurations control features, the features it turns off)
+ *   variantPart(part, row)           → { part, errors[], refused[], adjusted[], ruleOff[] }   a copy of the part with that
+ *                                      configuration applied (its parameter values and, when the configurations control
+ *                                      features, the features it turns off), then its rules (config-rules.js; 0.14 MW.145):
+ *                                      `refused` = the messages of the rules the row breaks, `adjusted` = what was set or turned off
  *   variantTable(part, variants)     → { columns: [{ key }], rows: [{ id, name, values, off[] }] }   every driving parameter
  *                                      that any chosen configuration sets, with the value each variant ends up with
  *   tableCsv(table) / tableJson(table, info)   the variants table as CSV / JSON text
@@ -26,9 +28,11 @@
  * the configuration; `variants.csv` and `variants.json` (the parameter table, and per variant the features turned off, the
  * files, the volume and the size); `<part>.item.json` (the same part as one LibraryCraft item with a body and footprint per
  * variant: upload it to /library and it becomes a configurator page); `README.txt`. A variant that fails to build is left
- * out of the files and named in `problems`; the others are still written.
+ * out of the files and named in `problems`; the others are still written. A configuration a rule refuses is left out the same
+ * way and is also listed in the table: variants.csv gets a last column `left_out` (only then) and variants.json `left_out`.
  */
 import * as CF from './configs.js';
+import * as CR from './config-rules.js';   // 0.14 MW.145
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import { stepFaceted, zipStored } from './export.js';
@@ -38,7 +42,10 @@ import { composeSheet, meshViews, partHoles } from './drawing.js';
 import { dimModel } from './drawing-dims.js';   // ORS4.11
 import { sheetDwg } from './drawing-dwg.js';
 import { itemFromVariants } from './variants-item.js';
+import { exportRegen, exportBodies } from './bodies.js';
+import { partMass } from './drawing-mass.js';   // 0.14 MW.464
 import { t } from './i18n.js';
+import { formatNumber } from './expr.js';
 
 export const PACK_FORMATS = ['step', 'ifc', 'dwg', 'preview'];
 export const PACK_MAX = 200;   // the library's limit on the variants of an item
@@ -72,13 +79,33 @@ export function variantPart(part, row) {
   try {
     if (!p.params) throw new Error(t('variants.err.no_params'));
     CF.applyRow(p.params, row);
-  } catch (e) { return { part: p, errors: [e.message] }; }
+  } catch (e) { return { part: p, errors: [e.message], refused: [], adjusted: [], ruleOff: [] }; }
   const off = CF.featuresOff(p.configs, row);
   if (off) for (const f of p.features) { if (off.has(f.id)) f.suppressed = true; else delete f.suppressed; }
+  // 0.14 MW.145: the rules, as applying the configuration in the app reads them
+  const ruled = applyRules(p, part.params);
   const ap = PP.applyPartParams(p);
   for (const e of ap.errors || []) errors.push(`${e.where}: ${e.message}`);
-  p.configs = { rows: p.configs.rows, active: row.name };
-  return { part: p, errors };
+  if (p.configs) p.configs = { rows: p.configs.rows, active: row.name };   // none: a parameter sweep (0.14 MW.263)
+  return { part: p, errors, ...ruled };
+}
+
+/** The part's rules on `p` (its parameters already changed from `was`): makes the sets and turns features off or on. */
+export function applyRules(p, was) {
+  const out = { refused: [], adjusted: [], ruleOff: [] };
+  if (!p.rules?.length) return out;
+  const res = CR.settle({ rules: p.rules, was: was || null, params: p.params, features: p.features, strict: true });
+  if (!res.ok) { out.refused = [...new Set(res.refused.map((b) => b.message))]; return out; }
+  const name = (id) => p.features.find((f) => f.id === id)?.name || id;
+  for (const x of res.setBy) out.adjusted.push(t('rules.did.set', { name: x.target, value: formatNumber(x.value), why: CR.messageOf(x.rule) }));
+  for (const x of res.offBy) {
+    const f = p.features.find((q) => q.id === x.target);
+    if (f && !f.suppressed) out.adjusted.push(t('rules.did.off', { feature: name(x.target), why: CR.messageOf(x.rule) }));
+  }
+  for (const f of p.features) { if (res.off.has(f.id)) f.suppressed = true; else if (res.release.has(f.id)) delete f.suppressed; }
+  out.ruleOff = [...res.off];
+  for (const c of res.conflicts) out.adjusted.push(t('rules.did.conflict', { name: c.target }));
+  return out;
 }
 
 /** The parameter table: a column for every driving parameter any chosen configuration sets (the part's order), and for each
@@ -95,29 +122,33 @@ export function variantTable(part, variants) {
       const x = vals ? vals.get(c.key) : v.row.values[c.key];
       values[c.key] = Number.isFinite(x) ? Number(x.toPrecision(12)) : (Number.isFinite(v.row.values[c.key]) ? v.row.values[c.key] : 0);
     }
-    const offIds = new Set(v.row.off || []);
+    const offIds = new Set([...(v.row.off || []), ...(v.ruleOff || [])]);
     return { id: v.id, name: v.name, values, off: part.features.filter((f) => offIds.has(f.id)).map((f) => f.name) };
   });
   return { columns, rows };
 }
 
-const csvCell = (s) => { let x = String(s); if (/^[=+\-@]/.test(x) && !/^-?\d/.test(x)) x = "'" + x; return /[",;\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+const csvCell = (s) => { let x = String(s); if (/^[=+\-@\t\r]/.test(x) && !/^-?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(x)) x = "'" + x; return /[",;\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
 const num = (v) => String(Number(Number(v).toPrecision(12)));
 
 /** name, id, one column per parameter, the features turned off (names, ";"-separated), then one column per file when given. */
-export function tableCsv(table, files = null) {
-  const head = ['name', 'id', ...table.columns.map((c) => c.key), 'features_off', ...(files ? PACK_FORMATS.map((f) => f + '_file') : [])];   // i18n-ignore: column names of a data file
+export function tableCsv(table, files = null, leftOut = []) {
+  const why = leftOut.length > 0;   // 0.14 MW.145: only a pack that left a configuration out by a rule has the column
+  const head = ['name', 'id', ...table.columns.map((c) => c.key), 'features_off', ...(files ? PACK_FORMATS.map((f) => f + '_file') : []), ...(why ? ['left_out'] : [])];   // i18n-ignore: column names of a data file
   const lines = [head, ...table.rows.map((r) => [r.name, r.id, ...table.columns.map((c) => num(r.values[c.key])), r.off.join('; '),
-    ...(files ? PACK_FORMATS.map((f) => files[r.id]?.[f] || '') : [])])];
+    ...(files ? PACK_FORMATS.map((f) => files[r.id]?.[f] || '') : []), ...(why ? [''] : [])]),
+    ...leftOut.map((r) => [r.name, r.id, ...table.columns.map((c) => (Number.isFinite(r.values[c.key]) ? num(r.values[c.key]) : '')), '',
+      ...(files ? PACK_FORMATS.map(() => '') : []), r.reason])];
   return '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function tableJson(table, { part, now = new Date(), files = {}, stats = {}, notes = [] } = {}) {
+export function tableJson(table, { part, now = new Date(), files = {}, stats = {}, notes = [], leftOut = [] } = {}) {
   return JSON.stringify({
     format: 'partcraft-variants', version: 1, part: part.name, generated: now.toISOString(), units: 'mm',
     columns: table.columns.map((c) => c.key),
     variants: table.rows.map((r) => ({ id: r.id, name: r.name, values: r.values, features_off: r.off, files: files[r.id] || {}, ...(stats[r.id] || {}) })),
     notes,
+    ...(leftOut.length ? { left_out: leftOut } : {}),
   }, null, 2) + '\n';
 }
 
@@ -139,6 +170,13 @@ const sizeOf = (mesh) => {
   return [max[0] - min[0], max[2] - min[2], max[1] - min[1]].map((x) => Number(x.toFixed(4)));   // width (x), depth (z), height (y) of the Y-up model
 };
 
+/** The features of a built copy that failed or were skipped: [{ id, name, message }] in the part's order (also param-sweep.js). */
+export function failedFeatures(part, regen) {
+  const res = (id) => (regen?.results ? (typeof regen.results.get === 'function' ? regen.results.get(id) : regen.results[id]) : null);   // a Map here, a plain object from the kernel worker
+  return (part.features || []).filter((f) => !f.suppressed && (res(f.id)?.status === 'error' || res(f.id)?.status === 'skipped'))
+    .map((f) => ({ id: f.id, name: f.name, message: res(f.id).message || t('variants.err.not_built') }));
+}
+
 export async function buildPack(part, opts = {}) {
   const { names = null, formats = PACK_FORMATS, build, step = null, item = true, now = new Date(), progress = null, ifcSchema = 'IFC4' } = opts;   // ifcSchema (0.11 IFC43.2): 'IFC4' | 'IFC4X3_ADD2'
   if (typeof build !== 'function') throw new Error('buildPack needs opts.build');   // i18n-ignore: a programming error
@@ -149,18 +187,24 @@ export async function buildPack(part, opts = {}) {
   if (!chosen.variants.length) return out;
 
   const stems = new Set();
-  const built = [], fileMap = {}, stats = {};
+  const built = [], fileMap = {}, stats = {}, leftOut = [], adjusted = [];
   let faceted = false, meshDrawing = false, ifcMoved = false, ifcNotes = [];
   let done = 0;
   for (const v of chosen.variants) {
     if (progress) await progress(done++, chosen.variants.length, v.name);
     const ap = variantPart(part, v.row);
+    if (ap.refused.length) {
+      const reason = ap.refused.join(' ');
+      leftOut.push({ id: v.id, name: v.name, values: { ...v.row.values }, reason });
+      out.problems.push({ name: v.name, error: t('rules.pack.left_out', { why: reason }) });
+      continue;
+    }
     if (ap.errors.length) { out.problems.push({ name: v.name, error: ap.errors.join('; ') }); continue; }
     let regen;
     try { regen = await build(ap.part); } catch (e) { out.problems.push({ name: v.name, error: e.message }); continue; }
-    const res = (id) => (regen?.results ? (typeof regen.results.get === 'function' ? regen.results.get(id) : regen.results[id]) : null);   // a Map here, a plain object from the kernel worker
-    const failing = (ap.part.features || []).filter((f) => !f.suppressed && (res(f.id)?.status === 'error' || res(f.id)?.status === 'skipped'));
-    if (failing.length) { out.problems.push({ name: v.name, error: failing.map((f) => `${f.name}: ${res(f.id).message || t('variants.err.not_built')}`).join('; ') }); continue; }
+    const failing = failedFeatures(ap.part, regen);
+    if (failing.length) { out.problems.push({ name: v.name, error: failing.map((f) => `${f.name}: ${f.message}`).join('; ') }); continue; }
+    if (regen?.mesh && regen.faceBody) regen = exportRegen(ap.part, regen);   // MW.248: reference bodies stay out of the files
     if (!regen?.mesh || !regen.mesh.indices.length) { out.problems.push({ name: v.name, error: t('variants.err.no_solid') }); continue; }
     const stem = uniq(fileStem(v.name), stems);
     const files = {}, add = (kind, ext, data) => { files[kind] = `${stem}.${ext}`; out.files.push({ name: files[kind], data }); };
@@ -181,7 +225,7 @@ export async function buildPack(part, opts = {}) {
         add('ifc', 'ifc', text);
       }
       if (want.has('dwg')) {
-        const sheet = composeSheet(meshViews(regen.mesh, { iso: true }), { name: title, date: now, drawing: ap.part.drawing || {}, material: ap.part.material?.name || '', model: dimModel(ap.part, regen, partHoles(ap.part, regen)) });   // ORS4.11: sheet 1's dimensions follow each variant
+        const sheet = composeSheet(meshViews(regen.mesh, { iso: true }), { name: title, date: now, drawing: ap.part.drawing || {}, material: ap.part.material?.name || '', mass: partMass(ap.part, regen, exportBodies), model: dimModel(ap.part, regen, partHoles(ap.part, regen)) });   // ORS4.11: sheet 1's dimensions follow each variant
         add('dwg', 'dwg', sheetDwg(sheet, { title }));
         meshDrawing = true;
       }
@@ -191,7 +235,8 @@ export async function buildPack(part, opts = {}) {
       out.files = out.files.filter((f) => !Object.values(files).includes(f.name));
       continue;
     }
-    built.push({ ...v, built: ap.part, mesh: regen.mesh });
+    built.push({ ...v, built: ap.part, mesh: regen.mesh, ruleOff: ap.ruleOff });
+    if (ap.adjusted.length) adjusted.push(t('rules.row.item', { name: v.name, why: ap.adjusted.join(' ') }));
     fileMap[v.id] = files;
     stats[v.id] = { volume_mm3: regen.stats ? Number(Number(regen.stats.volume).toPrecision(9)) : null, size_mm: sizeOf(regen.mesh) };
     out.variants.push({ id: v.id, name: v.name, files });
@@ -203,8 +248,10 @@ export async function buildPack(part, opts = {}) {
   if (meshDrawing) out.notes.push(t('variants.note.drawing'));
   if (ifcMoved) out.notes.push(t('ifc.schema.note.43'), ...ifcNotes);
   if (want.has('preview')) out.notes.push(t('variants.note.preview'));
-  out.files.push({ name: 'variants.csv', data: tableCsv(table, fileMap) });
-  out.files.push({ name: 'variants.json', data: tableJson(table, { part, now, files: fileMap, stats, notes: out.notes }) });
+  for (const x of leftOut) out.notes.push(t('rules.row.item', { name: x.name, why: t('rules.pack.left_out', { why: x.reason }) }));
+  if (adjusted.length) out.notes.push(t('rules.import.adjusted', { rows: adjusted.join(' ') }));
+  out.files.push({ name: 'variants.csv', data: tableCsv(table, fileMap, leftOut) });
+  out.files.push({ name: 'variants.json', data: tableJson(table, { part, now, files: fileMap, stats, notes: out.notes, leftOut }) });
   if (item) {
     const it = itemFromVariants(part, table, built, { activeName: part.configs?.active || null });
     out.files.push({ name: `${fileStem(part.name)}.item.json`, data: JSON.stringify(it.item) + '\n' });   // i18n-ignore: a file name

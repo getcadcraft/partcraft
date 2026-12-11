@@ -20,6 +20,8 @@ A DXF drawing opens in PartCraft as a **sketch**: the lines, arcs, circles, poly
 
 Opening a DXF never replaces the part: it only adds a sketch. In an assembly or a drawing sheet, go back to a part first.
 
+To cut the shapes on a router or mill you do not have to extrude them: see [Cut a name plate straight from a drawing](topic:cut-from-a-drawing).
+
 ## What is read
 
 | In the DXF | In the sketch |

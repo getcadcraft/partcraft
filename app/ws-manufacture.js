@@ -14,7 +14,9 @@ import { parsePost } from './cam-postdef.js';
 import { t } from './i18n.js';
 import { newTool, KINDS, MATERIALS, speeds, describeTool, validateTool, speedsSource, exportLibrary, readLibrary, mergeTools, savedLibrary, saveToLibrary, removeFromLibrary } from './cam-tools.js';
 import { segments, segPoints } from './cam-paths.js';
-import { post, toolpathCsv, toolpathJson } from './cam-post.js';
+import { checkShare } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
+import { post, toolpathCsv, toolpathJson, resolvePost } from './cam-post.js';
+import { machineList, machineApply, machinePostCode } from './cam-machines.js';   // 0.14 MW.428
 import { openPostEditor, readPostFile } from './cam-post-editor.js';
 import { postCopy, blankPost } from './cam-posts-builtin.js';
 import { GOUGE_RGB, ON_RGB, THIN_RGB, MID_RGB, STOCK_RGB } from './cam-sim.js';
@@ -22,11 +24,13 @@ import { faceRef, edgeRef } from './brep.js';
 import { exactWhy } from './exact-client.js';
 import { renderCost } from './cost-ui.js';   // 0.8 EG.76: the Cost tab
 import { dot3 as d } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
+import { loopsOf } from './cam-2d.js';   // 0.14 MW.275: shapes of a sketch or a DXF as geometry
+import { distToLoops, inside, samplePrim } from './cam-offset.js';
 
 registerStudyReader('manufacture', (raw) => readStudy(raw));
 
 const KEY = 'manufacture';
-const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null };
+const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null, window: null, tabSel: null, tabDrag: null, tabUp: 0, finished: false };
 const COLORS = ['#2f7fd8', '#d8772f', '#2fa36b', '#a34fd8', '#c9a227', '#d83f6b', '#3fb8c9', '#7a8a2f'];
 const fmt = (v, dp = 3) => (Number.isFinite(v) ? String(+Number(v).toFixed(dp)) : '');
 // Parameter labels and choice names: looked up on use (label(k), choice(k, v)), never at import.
@@ -50,16 +54,225 @@ const LABEL_KEYS = {
   z: 'mfg.param.part_z', pitch: 'mfg.param.pitch', passes: 'mfg.param.passes', spring: 'mfg.param.spring', zStart: 'mfg.param.z_start', length: 'mfg.param.length',
   action: 'mfg.param.action', approach: 'mfg.param.approach', over: 'mfg.param.over',
   reliefs: 'mfg.param.reliefs', tside: 'mfg.param.relief_side',   // 0.13 MW.19
+  openSide: 'mfg.param.open_side', reverse: 'mfg.param.reverse', steady: 'mfg.param.steady',   // 0.14 MW.308
 };
 const label = (k) => (LABEL_KEYS[k] ? t(LABEL_KEYS[k]) : k);
-const CHOICES = { direction: ['x', 'y'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around'], action: ['set', 'measure'], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] };
-const choice = (k, v) => ((CHOICES[k] || []).includes(v) ? t(`mfg.choice.${k}.${v}`) : v);
+const CHOICES = { direction: ['x', 'y'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside', 'on'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around', 'offset', 'raster'], action: ['set', 'measure'], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], openSide: ['left', 'right', 'on'] };
+const choice = (k, v) => ((CHOICES[k] || []).includes(v) ? t(`mfg.choice.${k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())}.${v}`) : v);
 const NEEDS_GEO = { pocket: true, adaptive: true, contour: true, drill: true, chamfer: true, probe: true };   // the rest take the whole model: nothing to pick
 const TOOL_FOR = { face: ['face', 'flat'], pocket: ['flat', 'bull', 'ball'], adaptive: ['flat', 'bull'], contour: ['flat', 'bull'], drill: ['drill'], chamfer: ['chamfer'], parallel: ['ball', 'bull', 'flat'], scallop: ['ball', 'bull'],
   rough3d: ['flat', 'bull', 'ball'], rest3d: ['flat', 'bull', 'ball'], five: ['ball'], rotary: ['ball'],
   turnface: ['turn'], turnrough: ['turn'], turnfinish: ['turn'], turngroove: ['groove'], turnpart: ['groove'], turnthread: ['turn'], turndrill: ['drill'], probe: ['probe'] };
 /** The operations behind the toolbar's More button, by family. */
 const FAMILIES = [['mfg.add.three_d', ['rough3d', 'rest3d']], ['mfg.add.multi', ['five', 'rotary']], ['mfg.add.turn', ['turnface', 'turnrough', 'turnfinish', 'turngroove', 'turnpart', 'turnthread', 'turndrill']], ['mfg.add.probe', ['probe']]];
+
+// ---------------------------------------------------------------- shapes of a drawing (0.14 MW.275)
+
+const isFlat = (op) => !!op && (op.type === 'pocket' || op.type === 'contour');   // the two that cut a drawing and take a detail bit
+const drawnCache = new WeakMap();
+/** The built sketches that have closed shapes: [{id, name, sketch, frame, loops, open, used (a feature is made from it)}]. */
+function drawn(host) {
+  const rg = host.regen, part = host.part;
+  if (!rg || !rg.frames) return [];
+  let out = drawnCache.get(rg);
+  if (out) return out;
+  const used = new Set(part.features.filter((f) => f.sketch && typeof f.sketch === 'string').map((f) => f.sketch));
+  out = [];
+  for (const f of part.features) {
+    if (f.type !== 'sketch' || rg.results.get(f.id)?.status !== 'ok' || !rg.frames.get(f.id)) continue;
+    const L = loopsOf(f.sketch);
+    if (!L.loops.length) continue;
+    const fr = rg.frames.get(f.id);
+    out.push({ id: f.id, name: f.name, sketch: f.sketch, frame: { o: [...fr.o], x: [...fr.x], y: [...fr.y], n: [...fr.n] }, loops: L.loops, open: L.open + L.branched, used: used.has(f.id) });
+  }
+  drawnCache.set(rg, out);
+  return out;
+}
+const hasSolid = (host) => !!host.regen?.mesh;
+/** No solid, but something to cut: a job straight from the sketch. */
+const sheetJob = (host) => !hasSolid(host) && drawn(host).length > 0;
+/** The sketches a click may pick from: with a solid only those on show (a feature's own sketch lies on its edges), or the one already used. */
+const pickDrawn = (host, op) => drawn(host).filter((s) => !hasSolid(host) || !s.used || op?.geo.sketch?.id === s.id);
+const inPlane = (fr, q) => [0, 1, 2].map((k) => fr.o[k] + fr.x[k] * q[0] + fr.y[k] * q[1]);
+function shapeName(s, id) {
+  const i = s ? s.loops.findIndex((l) => l.id === id) : -1;
+  if (i < 0) return t('mfg.geo.gone');
+  const l = s.loops[i];
+  if (l.prims.length === 1 && l.prims[0].k === 'A') return t('mfg.sk.circle', { n: i + 1, d: fmt(2 * l.prims[0].r) });
+  return t('mfg.sk.size', { n: i + 1, w: fmt(l.box[2] - l.box[0], 2), h: fmt(l.box[3] - l.box[1], 2) });
+}
+const sketchGeo = (o, id) => (o.geo.sketch && o.geo.sketch.id === id ? o.geo.sketch : (o.geo.sketch = { id, loops: [], side: {}, use: {}, depth: o.geo.sketch?.depth ?? null }));
+/** Put shapes of one sketch into an operation (or take one out, toggle), in place of any faces or edges it had. */
+function pickShapes(host, op, sketchId, ids, toggle = false) {
+  edit(host, t('mfg.undo.shapes'), (s) => {
+    const o = opOf(s, op.id), g = sketchGeo(o, sketchId);
+    o.geo.faces = []; o.geo.edges = [];
+    for (const id of ids) {
+      const k = g.loops.indexOf(id);
+      if (k < 0) g.loops.push(id);
+      else if (toggle) { g.loops.splice(k, 1); delete g.side[id]; delete g.use[id]; }
+    }
+  });
+}
+/** Every shape a button or a window takes: a pocket takes outlines (what is inside them stands), a contour takes all. */
+const takes = (op) => (l) => op.type !== 'pocket' || l.depth % 2 === 0;
+/** The shape under the pointer: on its outline (near) before the smallest shape the pointer is inside. */
+function shapeAt(host, op, ev) {
+  const ray = host.view.ray(ev.clientX, ev.clientY), O0 = ray.ray.origin.toArray(), D = ray.ray.direction.toArray(), tol = ray.params.Line.threshold * 1.6;
+  let best = null;
+  for (const s of pickDrawn(host, op)) {
+    const f = s.frame, den = d(D, f.n);
+    if (Math.abs(den) < 1e-9) continue;
+    const k = d([f.o[0] - O0[0], f.o[1] - O0[1], f.o[2] - O0[2]], f.n) / den;
+    const rel = [0, 1, 2].map((i) => O0[i] + D[i] * k - f.o[i]), q = [d(rel, f.x), d(rel, f.y)];
+    for (const l of s.loops) {
+      if (q[0] < l.box[0] - tol || q[0] > l.box[2] + tol || q[1] < l.box[1] - tol || q[1] > l.box[3] + tol) continue;
+      const dist = distToLoops(q, [l.prims]), near = dist <= tol;
+      if (!near && !inside([l.prims], q)) continue;
+      const rank = near ? dist : 1e9 + l.area;
+      if (!best || rank < best.rank) best = { sketch: s.id, loop: l.id, near, rank };
+    }
+  }
+  return best;
+}
+function stopWindow() { if (S.window) { S.window.remove(); S.window = null; } }
+/** Drag a rectangle over the view: every shape wholly inside it is picked. */
+function startWindow(host, op) {
+  stopWindow();
+  const canvas = host.view.canvas, r = canvas.getBoundingClientRect();
+  const cover = host.el('div', { dataset: { mwindow: '1' } }), box = host.el('div', {});
+  const css = (n, o) => { for (const [k, v] of Object.entries(o)) n.style.setProperty(k, v); };
+  css(cover, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', cursor: 'crosshair', 'z-index': '40', 'touch-action': 'none' });
+  css(box, { position: 'absolute', border: '1px dashed #ff8a00', background: 'rgba(255,138,0,.12)', display: 'none' });
+  cover.append(box);
+  let from = null;
+  const rect = (e) => [Math.min(from[0], e.clientX), Math.min(from[1], e.clientY), Math.max(from[0], e.clientX), Math.max(from[1], e.clientY)];
+  cover.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; cover.setPointerCapture(e.pointerId); });
+  cover.addEventListener('pointermove', (e) => { if (!from) return; const q = rect(e); css(box, { display: 'block', left: q[0] - r.left + 'px', top: q[1] - r.top + 'px', width: q[2] - q[0] + 'px', height: q[3] - q[1] + 'px' }); });
+  cover.addEventListener('pointerup', (e) => {
+    if (!from) return;
+    const q = rect(e), v = new host.THREE.Vector3();
+    stopWindow();
+    const within = (s, l) => l.prims.every((p) => samplePrim(p, 0.2).every((pt) => {
+      v.fromArray(inPlane(s.frame, pt)).project(host.view.camera);
+      const x = r.left + ((v.x + 1) / 2) * r.width, y = r.top + ((1 - v.y) / 2) * r.height;
+      return x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
+    }));
+    const found = pickDrawn(host, op).map((s) => ({ s, ids: s.loops.filter(takes(op)).filter((l) => within(s, l)).map((l) => l.id) })).sort((a, b) => b.ids.length - a.ids.length)[0];
+    if (!found || !found.ids.length) { host.status(t('mfg.sk.window_none')); return; }
+    pickShapes(host, op, found.s.id, found.ids);
+    host.renderPanel();
+  });
+  document.body.append(cover);
+  S.window = cover;
+  host.status(t('mfg.sk.window_on'), true);
+}
+/** The shapes in the view while an operation picks or holds them: picked ones in orange. */
+function drawShapes(host) {
+  const { view, THREE } = host;
+  view.setOverlay('manufacture-shapes', null);
+  const op = opOf(study(host), S.op);
+  if (S.tab !== 'ops' || !isFlat(op) || op.restOf || !(S.picking || op.geo.sketch)) return;
+  const on = [], off = [];
+  for (const s of pickDrawn(host, op)) for (const l of s.loops) {
+    const picked = op.geo.sketch?.id === s.id && op.geo.sketch.loops.includes(l.id);
+    if (!picked && !S.picking) continue;
+    for (const p of l.prims) { const pts = samplePrim(p, 0.05); for (let i = 0; i + 1 < pts.length; i++) (picked ? on : off).push(...inPlane(s.frame, pts[i]), ...inPlane(s.frame, pts[i + 1])); }
+  }
+  const g = new THREE.Group();
+  for (const [list, color] of [[off, '#7a8aa0'], [on, '#ff8a00']]) {
+    if (!list.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false }));
+    l.renderOrder = 35;
+    g.add(l);
+  }
+  view.setOverlay('manufacture-shapes', g);
+}
+/** The shape list of a Pocket or Contour: which sketch, which shapes, a side and a bit for each, and the depth. */
+function renderShapes(host, st, op, K) {
+  const { el } = host;
+  const list = pickDrawn(host, op);
+  const geo = op.geo.sketch;
+  if (!list.length && !geo) return null;
+  const cur = list.find((s) => s.id === geo?.id) || list[0];
+  const set = (label, fn) => edit(host, label, (x) => fn(opOf(x, op.id).geo.sketch));
+  const g = el('div', { className: 'pc-props' }, el('p', { className: 'pc-props-sub' }, t('mfg.sk.title')));
+  if (list.length > 1) g.append(...K.field(t('mfg.sk.drawing'), K.sel(list.map((s) => [s.id, s.name]), cur?.id, (v) => { edit(host, t('mfg.undo.shapes'), (x) => { const o = opOf(x, op.id); sketchGeo(o, v); o.geo.faces = []; o.geo.edges = []; }); host.renderPanel(); })));
+  const acts = el('div', { className: 'pc-actions' },
+    K.btn(t('mfg.sk.all'), () => { if (cur) { pickShapes(host, op, cur.id, cur.loops.filter(takes(op)).map((l) => l.id)); host.renderPanel(); } }, 'pc-btn btn-line btn-xs-cc', { title: t('mfg.sk.all.title'), disabled: !cur, dataset: { mshapesall: '1' } }),
+    K.btn(t('mfg.sk.window'), () => startWindow(host, op), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.sk.window.title'), disabled: !cur, dataset: { mshapeswindow: '1' } }),
+    K.btn(t('mfg.sk.clear'), () => { set(t('mfg.undo.shapes'), (x) => { x.loops = []; x.side = {}; x.use = {}; }); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { disabled: !geo?.loops.length, dataset: { mshapesclear: '1' } }));
+  const detail = st.ops.some((o) => o.restOf === op.id);
+  const s = drawn(host).find((x) => x.id === geo?.id);
+  for (const id of (geo?.loops || []).slice(0, 60)) {
+    const name = shapeName(s, id);
+    g.append(el('span', { className: 'k', dataset: { mshape: id } }, name), (() => {
+      const box = el('span', { className: 'v' });
+      if (op.type === 'contour') {
+        const sel = K.sel([['', t('mfg.sk.side_auto')], ...['outside', 'inside', 'on'].map((v) => [v, choice('side', v)])], geo.side[id] || '', (v) => set(t('mfg.param.side'), (x) => { if (v) x.side[id] = v; else delete x.side[id]; }));
+        sel.setAttribute('aria-label', t('mfg.sk.side_of', { shape: name })); sel.dataset.mshapeside = id; box.append(sel);
+      }
+      if (detail) {
+        const sel = K.sel(['both', 'main', 'detail'].map((v) => [v, t('mfg.sk.use.' + v)]), geo.use[id] || 'both', (v) => set(t('mfg.detail.bit'), (x) => { if (v === 'both') delete x.use[id]; else x.use[id] = v; }));
+        sel.setAttribute('aria-label', t('mfg.sk.bit_of', { shape: name })); sel.dataset.mshapeuse = id; box.append(sel);
+      }
+      return box;
+    })());
+  }
+  if ((geo?.loops.length || 0) > 60) g.append(el('p', { className: 'pc-note span' }, t('mfg.sk.more', { n: geo.loops.length - 60 })));
+  if (geo) {
+    const depth = K.num(geo.depth, (v) => set(t('mfg.sk.depth'), (x) => { x.depth = v; }), { min: 0.001, max: 10000, nullable: true });
+    depth.dataset.mdepth = '1';
+    g.append(...K.field(t('mfg.sk.depth'), depth), el('p', { className: 'pc-note span' }, t('mfg.sk.depth_hint')));
+  }
+  if (cur?.open) g.append(el('p', { className: 'pc-note span' }, t('mfg.sk.open_left', { n: cur.open })));
+  return el('div', { dataset: { mshapes: '1' } }, g, acts);
+}
+/** 0.14 MW.308: the outlines picked on the solid, each with its kind (closed or open), its length and a side of its own. */
+function renderOutlines(host, op, p, K) {
+  const { el } = host;
+  const list = p && p.info && p.info.outlines;
+  if (!list || list.length < 1 || !(op.geo.faces.length || op.geo.edges.length)) return null;
+  const g = el('div', { className: 'pc-props', dataset: { moutlines: '1' } }, el('p', { className: 'pc-props-sub' }, t('mfg.outlines.title')));
+  list.slice(0, 60).forEach((o, i) => {
+    const mine = o.open ? ['left', 'right', 'on'] : ['outside', 'inside', 'on'];
+    const cur = op.geo.sides && mine.includes(op.geo.sides[i]) ? op.geo.sides[i] : '';
+    const sel = K.sel([['', t('mfg.sk.side_auto')], ...mine.map((v) => [v, choice(v === 'left' || v === 'right' ? 'openSide' : 'side', v)])], cur, (v) => edit(host, t('mfg.param.side'), (s) => {
+      const x = opOf(s, op.id); const a = Array.isArray(x.geo.sides) ? x.geo.sides.slice() : [];
+      while (a.length < list.length) a.push('');
+      a[i] = v; x.geo.sides = a.some((q) => q) ? a : undefined; if (!x.geo.sides) delete x.geo.sides;
+    }));
+    const name = t(o.open ? 'mfg.outlines.open' : 'mfg.outlines.closed', { n: i + 1, len: fmt(o.length, 2) });
+    sel.setAttribute('aria-label', name); sel.dataset.moutlineside = String(i);
+    g.append(el('span', { className: 'k', dataset: { moutline: String(i) } }, name), el('span', { className: 'v' }, sel));
+  });
+  return g;
+}
+/** The "Detail bit" choice of a Pocket or Contour: it adds, changes or removes the operation that follows this one. */
+function detailField(host, st, op, K) {
+  const { el } = host;
+  const det = st.ops.find((o) => o.restOf === op.id && o.type === op.type);
+  const main = st.tools.find((x) => x.id === op.tool);
+  const kinds = op.type === 'pocket' ? ['flat', 'bull', 'ball'] : ['flat', 'bull'];
+  const small = st.tools.filter((x) => (main && kinds.includes(x.kind) && x.d < main.d - 1e-9) || x.id === det?.tool);
+  const sel = K.sel([['', t('mfg.detail.none')], ...small.map((x) => [x.id, `T${x.number} ${x.name || describeTool(x)}`])], det?.tool || '', (v) => {
+    const name = det ? det.name : t('mfg.detail.name', { name: op.name }).slice(0, 80);
+    edit(host, t('mfg.detail.bit'), (s) => {
+      if (!v) { s.ops = s.ops.filter((o) => o.id !== det?.id); return; }
+      if (det) { opOf(s, det.id).tool = v; return; }
+      const tool = s.tools.find((x) => x.id === v), m = opOf(s, op.id);
+      s.ops.splice(s.ops.indexOf(m) + 1, 0, newOp(op.type, { tool: v, restOf: op.id, name, params: { stepdown: Math.max(0.05, Math.min(m.params.stepdown, tool.d / 2)), clearance: m.params.clearance, retract: m.params.retract } }));
+    });
+    host.status(v ? t('mfg.detail.added', { name }) : t('mfg.detail.removed', { name }));
+    host.renderPanel();
+  });
+  sel.dataset.mdetail = '1';
+  return [...K.field(t('mfg.detail.bit'), sel), el('p', { className: 'pc-note span' }, small.length ? t('mfg.detail.note') : t('mfg.detail.no_smaller'))];
+}
+/** The parameters a detail operation keeps for itself; the rest come from the operation it follows. */
+const DETAIL_PARAMS = { pocket: ['clearance', 'retract', 'feedHeight', 'stepover', 'stepdown', 'entry', 'rampAngle', 'helixR'], contour: ['clearance', 'retract', 'feedHeight', 'stepdown', 'rampAngle'] };
 
 const study = (host) => host.study(KEY);
 function edit(host, label, fn) {
@@ -81,17 +294,21 @@ async function generate(host) {
   const st = study(host);
   const rg = host.regen;
   if (!st || !st.ops.length) { S.result = null; S.error = null; draw(host); host.renderPanel(); return; }
-  if (!rg || !(rg.exact || rg.named) || !rg.mesh || !rg.faces) { S.result = null; S.error = exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_solid')); draw(host); host.renderPanel(); return; }
+  const sheet = !!rg && sheetJob(host);   // 0.14 MW.275: no solid, the sketch's shapes are cut from a flat sheet
+  if (!sheet && (!rg || !(rg.exact || rg.named) || !rg.mesh || !rg.faces)) { S.result = null; S.error = exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_solid')); draw(host); host.renderPanel(); return; }
   const id = ++S.req;
   S.busy = true; S.error = null;
   host.renderPanel();
   host.status(t('mfg.generating'), true);
   try {
     S.worker = S.worker || host.computeWorker(['cam-worker.js'], { name: 'PartCraft manufacture' });   // i18n-ignore: worker name (developer tools only)
-    const args = { study: st, regen: { faces: rg.faces, edges: rg.edges, mesh: { positions: rg.mesh.positions, indices: rg.mesh.indices, triFace: rg.mesh.triFace }, stats: { bbox: rg.stats.bbox } } };
+    const used = new Set(st.ops.map((o) => o.geo.sketch?.id).filter(Boolean));
+    const all = drawn(host), mine = all.filter((x) => used.has(x.id));
+    const sketches = (sheet && !mine.length ? all : mine).map((x) => ({ id: x.id, sketch: x.sketch, frame: x.frame }));
+    const args = { study: st, regen: sheet ? { sketches } : { faces: rg.faces, edges: rg.edges, mesh: { positions: rg.mesh.positions, indices: rg.mesh.indices, triFace: rg.mesh.triFace }, stats: { bbox: rg.stats.bbox }, sketches } };
     const r = await S.worker.call('camProgram', args);
     if (id !== S.req) return;
-    S.result = r; S.resultFor = st; S.play = Math.min(S.play, Math.max(0, segs(host).length));
+    S.result = r; S.resultFor = st; S.finished = false; S.play = Math.min(S.play, Math.max(0, segs(host).length));
     const errs = r.paths.filter((p) => p.error).length;
     host.status(errs ? t('mfg.status.failed', { n: errs }) : r.report.gouges ? t('mfg.status.ready_gouges', { time: time(r.time.seconds), n: r.report.gouges }) : t('mfg.status.ready', { time: time(r.time.seconds) }));
   } catch (e) {
@@ -121,7 +338,7 @@ function segs(host) {
   return s;
 }
 function toWorldFn(r) {
-  const ax = AXES[r.axis] || AXES['+y'], o = r.origin;
+  const ax = r.frame || AXES[r.axis] || AXES['+y'], o = r.origin;
   return (m) => { const q = [m[0] + o[0], m[1] + o[1], m[2] + o[2]]; return [0, 1, 2].map((k) => ax.x[k] * q[0] + ax.y[k] * q[1] + ax.z[k] * q[2]); };
 }
 
@@ -138,7 +355,8 @@ function inWork(fr, p) {
 function draw(host) {
   const { view, THREE } = host;
   const r = S.result;
-  for (const id of ['manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool']) view.setOverlay(id, null);
+  for (const id of ['manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool', 'manufacture-finished']) view.setOverlay(id, null);
+  drawTabs(host);
   if (!r) return;
   const W = toWorldFn(r);
   const st = S.resultFor;
@@ -157,7 +375,7 @@ function draw(host) {
     }
     view.setOverlay('manufacture-paths', g);
   }
-  if (S.showStock && r.zmap) {
+  if (S.showStock && r.zmap && !S.finished) {
     const P = r.zmap.positions, pos = new Float32Array(P.length);
     for (let i = 0; i < P.length; i += 3) { const w = W([P[i], P[i + 1], P[i + 2]]); pos[i] = w[0]; pos[i + 1] = w[1]; pos[i + 2] = w[2]; }
     const geo = new THREE.BufferGeometry();
@@ -179,6 +397,7 @@ function draw(host) {
     p.renderOrder = 40;
     view.setOverlay('manufacture-gouges', p);
   }
+  if (S.finished) drawFinished(host);
   drawTool(host);
 }
 function drawTool(host) {
@@ -190,7 +409,7 @@ function drawTool(host) {
   const ph = program(host).paths.find((p) => p.op.id === s.op);
   const tool = ph && ph.tool;
   if (!tool) return;
-  const W = toWorldFn(r), ax = AXES[r.axis] || AXES['+y'];
+  const W = toWorldFn(r), ax = r.frame || AXES[r.axis] || AXES['+y'];
   const h = Math.max(tool.fluteLen, tool.d);
   const lathe = ph.kind === 'lathe';
   const rad = lathe ? Math.max(tool.kind === 'groove' ? tool.d / 2 : tool.kind === 'drill' ? tool.d / 2 : 2 * tool.cornerR, 0.5) : tool.d / 2;
@@ -204,7 +423,210 @@ function drawTool(host) {
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
   view.setOverlay('manufacture-tool', m);
 }
+
+// ---------------------------------------------------------------- 0.14 MW.472: holding tabs by hand, the finished part
+
+/** The Contour that is open, with what its toolpath said about its tabs (the worker's info.tabView). */
+function tabsOf(host) {
+  const op = opOf(study(host), S.op);
+  if (S.tab !== 'ops' || !op || op.type !== 'contour' || op.restOf || !S.result || S.busy || S.picking || S.pickOrient) return null;
+  const ph = S.result.paths.find((p) => p.op === op.id);
+  const view = ph && ph.info && ph.info.tabView;
+  if (!view || !view.length) return null;
+  const list = [];
+  for (const v of view) { v.cum = null; v.tabs.forEach((x) => list.push({ i: v.i, s: x.s, v })); }
+  return { op, view, list };
+}
+const loopCum = (v) => {
+  if (v.cum) return v.cum;
+  const c = [0];
+  for (let k = 0; k < v.pts.length; k++) { const a = v.pts[k], b = v.pts[(k + 1) % v.pts.length]; c.push(c[k] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  return (v.cum = c);
+};
+/** The point and the direction of travel at share s of a view loop. */
+function onLoop(v, s) {
+  const c = loopCum(v), tot = c[c.length - 1], at = (((s % 1) + 1) % 1) * tot;
+  let k = 0;
+  while (k < v.pts.length - 1 && c[k + 1] < at) k++;
+  const a = v.pts[k], b = v.pts[(k + 1) % v.pts.length], l = c[k + 1] - c[k] || 1, u = (at - c[k]) / l;
+  return { p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], dir: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] };
+}
+/** The nearest share on a view loop to a point in the work frame → { s, d }. */
+function nearOnLoop(v, q) {
+  const c = loopCum(v), tot = c[c.length - 1];
+  let best = null;
+  for (let k = 0; k < v.pts.length; k++) {
+    const a = v.pts[k], b = v.pts[(k + 1) % v.pts.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
+    const dd = Math.hypot(q[0] - (a[0] + dx * u), q[1] - (a[1] + dy * u));
+    if (!best || dd < best.d) best = { d: dd, s: (c[k] + u * Math.sqrt(l2)) / tot };
+  }
+  return best;
+}
+const whyTab = (v, s, skip) => checkShare(v.L, v.corners || [], s, v.w, v.tabs.filter((x, k) => k !== skip && !x.why).map((x) => x.s));
+/** A screen point → the work frame, on the plane of the stock's top. */
+function workAt(host, ev) {
+  const r = S.result, ax = r.frame || AXES[r.axis] || AXES['+y'], o = r.origin;
+  const ray = host.view.ray(ev.clientX, ev.clientY), P0 = ray.ray.origin.toArray(), D = ray.ray.direction.toArray();
+  const a = [d(P0, ax.x) - o[0], d(P0, ax.y) - o[1], d(P0, ax.z) - o[2]], b = [d(D, ax.x), d(D, ax.y), d(D, ax.z)];
+  if (Math.abs(b[2]) < 1e-9) return null;
+  const k = (r.stock.max[2] - a[2]) / b[2];
+  return { q: [a[0] + b[0] * k, a[1] + b[1] * k], tol: ray.params.Line.threshold };
+}
+function drawTabs(host) {
+  const { view, THREE } = host;
+  view.setOverlay('manufacture-tabs', null);
+  const th = S.finished ? null : tabsOf(host);   // the finished view is clean: no handles
+  if (!th) return;
+  const W = toWorldFn(S.result), z = S.result.stock.max[2] + 0.05, g = new THREE.Group();
+  const sets = { norm: [], sel: [], bad: [] }, lines = { norm: [], sel: [], bad: [] };
+  th.list.forEach((h) => {
+    const dr = S.tabDrag && S.tabDrag.i === h.i && Math.abs(S.tabDrag.s0 - h.s) < 1e-9 ? S.tabDrag : null;
+    const sh = dr ? dr.s : h.s;
+    const bad = dr ? whyTab(h.v, sh, h.v.tabs.findIndex((x) => Math.abs(x.s - h.s) < 1e-9)) : h.v.tabs.find((x) => Math.abs(x.s - h.s) < 1e-9)?.why;
+    const sel = S.tabSel && S.tabSel.i === h.i && Math.abs(S.tabSel.s - sh) < 1e-6 || !!dr;
+    const key = bad ? 'bad' : sel ? 'sel' : 'norm';
+    const c = onLoop(h.v, sh);
+    sets[key].push(...W([c.p[0], c.p[1], z]));
+    const tot = loopCum(h.v)[h.v.pts.length], half = h.v.w / 2 / (tot || 1);
+    let prev = onLoop(h.v, sh - half).p;
+    for (let k = 1; k <= 12; k++) { const q = onLoop(h.v, sh - half + (2 * half * k) / 12).p; lines[key].push(...W([prev[0], prev[1], z]), ...W([q[0], q[1], z])); prev = q; }
+  });
+  for (const [key, color] of [['norm', '#ffffff'], ['sel', '#ff8a00'], ['bad', '#e0302a']]) {
+    if (lines[key].length) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(lines[key], 3));
+      const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false })); l.renderOrder = 45; g.add(l);
+    }
+    if (sets[key].length) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(sets[key], 3));
+      const p = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 13, sizeAttenuation: false, depthTest: false })); p.renderOrder = 46; g.add(p);
+    }
+  }
+  view.setOverlay('manufacture-tabs', g);
+}
+/** Write the tabs back: the list of [loop, share] the view holds, changed by `fn`. A first change turns tabs by count into placed ones. */
+function setTabs(host, th, label, fn) {
+  const list = th.list.map((h) => [h.i, h.s]);
+  const next = fn(list);
+  if (!next) return;
+  edit(host, label, (st) => { const o = opOf(st, th.op.id); if (next.length) o.params.tabAt = next; else delete o.params.tabAt; });
+}
+const refusal = (v, why, s) => t('mfg.tab.refused.' + why, { at: fmt(((s % 1) + 1) % 1 * 100, 1) });
+/** A press on a tab's handle starts a drag (the orbit never sees it); the move shows where it would land, the release writes it. */
+function tabDown(host, ev) {
+  if (ev.target !== host.view.canvas || ev.button !== 0) return;
+  const th = tabsOf(host);
+  if (!th) return;
+  const w = workAt(host, ev);
+  if (!w) return;
+  let best = null;
+  th.list.forEach((h) => { const c = onLoop(h.v, h.s).p, dd = Math.hypot(c[0] - w.q[0], c[1] - w.q[1]); if (dd < w.tol * 3 && (!best || dd < best.dd)) best = { h, dd }; });
+  if (!best) return;
+  ev.stopPropagation(); ev.preventDefault();
+  try { host.view.canvas.setPointerCapture(ev.pointerId); } catch { /* the pointer is gone */ }
+  S.tabSel = { i: best.h.i, s: best.h.s };
+  S.tabDrag = { i: best.h.i, s0: best.h.s, s: best.h.s, v: best.h.v, moved: false };
+  drawTabs(host);
+}
+function tabMove(host, ev) {
+  if (!S.tabDrag || !S.result) return;
+  const w = workAt(host, ev);
+  if (!w) return;
+  const n = nearOnLoop(S.tabDrag.v, w.q);
+  S.tabDrag.s = n.s; S.tabDrag.moved = true; S.tabSel = { i: S.tabDrag.i, s: n.s };
+  drawTabs(host);
+}
+function tabUp(host, ev) {
+  const dr = S.tabDrag;
+  if (!dr) return;
+  S.tabDrag = null; S.tabUp = Date.now();
+  const th = tabsOf(host);
+  if (!th || !dr.moved) { drawTabs(host); return; }
+  const k = dr.v.tabs.findIndex((x) => Math.abs(x.s - dr.s0) < 1e-9), why = whyTab(dr.v, dr.s, k);
+  if (why) { S.tabSel = { i: dr.i, s: dr.s0 }; host.status(refusal(dr.v, why, dr.s), true); drawTabs(host); return; }
+  setTabs(host, th, t('mfg.undo.tab_move'), (list) => { const at = list.findIndex((e) => e[0] === dr.i && Math.abs(e[1] - dr.s0) < 1e-9); if (at < 0) return null; list[at] = [dr.i, dr.s]; return list; });
+  host.status(t('mfg.tab.moved'));
+}
+/** A click on the outline adds a tab; a click on a handle selects it. true = the click was for the tabs. */
+function tabClick(host, ev) {
+  if (!ev || Date.now() - S.tabUp < 400) return false;
+  const th = tabsOf(host);
+  if (!th) return false;
+  const w = workAt(host, ev);
+  if (!w) return false;
+  for (const h of th.list) { const c = onLoop(h.v, h.s).p; if (Math.hypot(c[0] - w.q[0], c[1] - w.q[1]) < w.tol * 3) { S.tabSel = { i: h.i, s: h.s }; drawTabs(host); host.status(t('mfg.tab.selected')); return true; } }
+  let best = null;
+  for (const v of th.view) { const n = nearOnLoop(v, w.q); if (n.d < w.tol * 2 && (!best || n.d < best.d)) best = { v, ...n }; }
+  if (!best) return false;
+  const why = whyTab(best.v, best.s, -1);
+  if (why) { host.status(refusal(best.v, why, best.s), true); return true; }
+  S.tabSel = { i: best.v.i, s: best.s };
+  setTabs(host, th, t('mfg.undo.tab_add'), (list) => { list.push([best.v.i, best.s]); return list; });
+  host.status(t('mfg.tab.added'));
+  return true;
+}
+function tabDelete(host) {
+  const th = tabsOf(host);
+  if (!th || !S.tabSel) return false;
+  const sel = S.tabSel;
+  if (!th.list.some((h) => h.i === sel.i && Math.abs(h.s - sel.s) < 1e-6)) return false;
+  S.tabSel = null;
+  setTabs(host, th, t('mfg.undo.tab_delete'), (list) => list.filter((e) => !(e[0] === sel.i && Math.abs(e[1] - sel.s) < 1e-6)));
+  host.status(t('mfg.tab.deleted'));
+  return true;
+}
+/** The tabs of the open Contour: how they are placed, and the way back to even spacing. */
+function tabsBlock(host, op, K) {
+  const { el } = host, hand = Array.isArray(op.params.tabAt) && op.params.tabAt.length;
+  const th = tabsOf(host);
+  const out = [el('p', { className: 'pc-note span', dataset: { mtabsnote: '1' } }, hand ? t('mfg.tabs.by_hand', { n: op.params.tabAt.length }) : t('mfg.tabs.hint'))];
+  if (hand) out.push(K.btn(t('mfg.tabs.even'), () => { S.tabSel = null; edit(host, t('mfg.undo.tab_even'), (st) => { delete opOf(st, op.id).params.tabAt; }); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mtabseven: '1' }, title: t('mfg.tabs.even.title') }));
+  if (th && S.tabSel) out.push(K.btn(t('mfg.tabs.delete'), () => { tabDelete(host); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mtabsdelete: '1' } }));
+  return out;
+}
+/** A solid from a flat outline (and holes), between two heights, in the work frame → world. */
+function solid(host, outer, holes, z0, z1, color, opacity = 1) {
+  const { THREE } = host, W = toWorldFn(S.result);
+  const shape = new THREE.Shape(outer.map((q) => new THREE.Vector2(q[0], q[1])));
+  for (const h of holes) shape.holes.push(new THREE.Path(h.map((q) => new THREE.Vector2(q[0], q[1]))));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(1e-3, z1 - z0), bevelEnabled: false, curveSegments: 1 });
+  const P = geo.attributes.position, pos = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) { const w = W([P.getX(i), P.getY(i), z0 + P.getZ(i)]); pos[3 * i] = w[0]; pos[3 * i + 1] = w[1]; pos[3 * i + 2] = w[2]; }
+  const g2 = new THREE.BufferGeometry();
+  g2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g2.computeVertexNormals();
+  return new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: opacity < 1, opacity }));
+}
+/** What the finished view can show: the contours' cut shapes from the toolpaths. */
+const cutViews = () => (S.result ? S.result.paths.flatMap((p) => (p.info && p.info.cutView) || []).filter((c) => c.grow && c.channel.length) : []);
+/** The finished part: the model itself, the stock frame round the cut channel, the tab bridges. Clean solids; not a measure of the cut. */
+function drawFinished(host) {
+  const { view, THREE } = host, r = S.result;
+  view.setOverlay('manufacture-finished', null);
+  const cvs = cutViews();
+  if (!S.finished || !cvs.length) return;
+  const g = new THREE.Group();
+  const zt = r.stock.max[2], z0 = r.stock.min[2];
+  const box = [[r.stock.min[0], r.stock.min[1]], [r.stock.max[0], r.stock.min[1]], [r.stock.max[0], r.stock.max[1]], [r.stock.min[0], r.stock.max[1]]];
+  for (const cv of cvs) {
+    g.add(solid(host, box, cv.channel, z0, zt, '#c9a46a'));   // the board's frame, the channel through it
+    if (r.sheet) for (const o of cv.outline) g.add(solid(host, o, [], cv.z[0], cv.z[1], '#9fb4cc'));   // a drawing has no model of its own: its outline raised; a solid's own surface is the model the view already shows
+  }
+  const op = r.paths.find((p) => p.info && p.info.tabView);
+  for (const v of (op && op.info.tabView) || []) {
+    const cv = cvs[0], half = cv.tabW / 2;
+    for (const x of v.tabs) {
+      if (x.why) continue;
+      const c = onLoop(v, x.s), n = [-c.dir[1], c.dir[0]], R = cv.R;
+      const q = (a, b) => [c.p[0] + c.dir[0] * a + n[0] * b, c.p[1] + c.dir[1] * a + n[1] * b];
+      g.add(solid(host, [q(-half, -R), q(half, -R), q(half, R), q(-half, R)], [], Math.max(z0, cv.tabTop - cv.tabH), cv.tabTop, '#d9822b'));
+    }
+  }
+  view.setOverlay('manufacture-finished', g);
+}
 function marks(host) {
+  drawShapes(host);
+  drawTabs(host);
   const st = study(host), op = opOf(st, S.op), rg = host.regen;
   if (!op || !rg || !rg.faces || S.tab !== 'ops') { host.view.setMarks(null); return; }
   const faces = op.geo.faces.map((f) => rg.faces.findIndex((x) => x.name === f.name && Math.hypot(x.at[0] - f.at[0], x.at[1] - f.at[1], x.at[2] - f.at[2]) < 1e-3)).filter((i) => i >= 0);
@@ -215,7 +637,9 @@ function marks(host) {
 // ---------------------------------------------------------------- operations
 
 function addOp(host, type) {
-  if (!(host.regen?.exact || host.regen?.named)) { host.status(exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_loading'))); return; }
+  const flatJob = sheetJob(host);
+  if (flatJob && type !== 'pocket' && type !== 'contour') { host.status(t('mfg.sk.needs_solid')); return; }
+  if (!flatJob && !(host.regen?.exact || host.regen?.named)) { host.status(exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_loading'))); return; }
   let made = null;
   edit(host, t('mfg.undo.add_op', { op: OP_TYPES[type].toLowerCase() }), (s) => {
     const want = TOOL_FOR[type];
@@ -230,7 +654,7 @@ function addOp(host, type) {
   });
   S.tab = 'ops'; S.op = made.id; S.picking = !!NEEDS_GEO[type]; S.pickOrient = false;
   host.renderPanel();
-  if (S.picking) host.status(type === 'drill' ? t('mfg.pick.start_drill') : type === 'probe' ? t('mfg.pick.start_probe') : t('mfg.pick.start'), true);
+  if (S.picking) host.status(type === 'drill' ? t('mfg.pick.start_drill') : type === 'probe' ? t('mfg.pick.start_probe') : flatJob ? t('mfg.sk.pick') : t('mfg.pick.start'), true);
 }
 function uniqueName(s, base) { let n = 1; while (s.ops.some((o) => o.name === base + ' ' + n)) n++; return base + ' ' + n; }
 
@@ -289,14 +713,64 @@ function pickDirection(host, hit) {
   host.status(o.tilt > 1e-6 ? t('mfg.orient.set', { tilt: fmt(o.tilt, 3), turn: fmt(o.turn, 3) }) : t('mfg.orient.same'));
   host.renderPanel();
 }
-function togglePick(host, hit) {
+/** 0.14 MW.308: the edges that continue edge `first` tangent to it, both ways, until a branch or a corner sharper than TURN_MAX degrees → indices (first included). */
+const TURN_MAX = 20;
+function tangentChain(rg, first) {
+  const es = rg.edges, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const span = Math.max(1, ...es.map((e) => Math.hypot(...sub(e.a, e.b))));
+  const tol = 1e-5 * span;
+  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < tol;
+  // the direction of travel a → b at either end of an edge (null for a closed or free-form edge)
+  const dirs = (e) => {
+    if (e.type === 'line') { const d = nrm(sub(e.b, e.a)); return { a: d, b: d }; }
+    if (e.type !== 'circle' || same(e.a, e.b)) return null;
+    const u = sub(e.at, e.a), v = sub(e.b, e.a), w = crs(u, v), w2 = dt(w, w);
+    if (w2 < 1e-18) return null;
+    const x = crs(v, w), y = crs(w, u), c = [0, 1, 2].map((k) => e.a[k] + (dt(u, u) * x[k] + dt(v, v) * y[k]) / (2 * w2)), wn = nrm(w);
+    return { a: nrm(crs(wn, sub(e.a, c))), b: nrm(crs(wn, sub(e.b, c))) };
+  };
+  const D = es.map(dirs);
+  if (!D[first]) return [first];
+  const have = new Set([first]);
+  const grow = (idx, endKey) => {
+    // follow from the `endKey` end ('a' or 'b') of edge idx; `out` = the direction leaving the chain there
+    let at = es[idx][endKey], out = endKey === 'b' ? D[idx].b : D[idx].a.map((v) => -v);
+    for (let guard = 0; guard < 5000; guard++) {
+      const near = [];
+      es.forEach((e, k) => { if (have.has(k) || !D[k]) return; if (same(e.a, at)) near.push({ k, into: D[k].a, far: 'b' }); else if (same(e.b, at)) near.push({ k, into: D[k].b.map((v) => -v), far: 'a' }); });
+      // edges that leave at a sharper angle (a vertical seam, a corner) are not the continuation; two smooth ones are a branch
+      const smooth = near.filter((n) => (Math.acos(Math.max(-1, Math.min(1, dt(out, n.into)))) * 180) / Math.PI <= TURN_MAX);
+      if (smooth.length !== 1) return;
+      const n = smooth[0];
+      have.add(n.k); out = n.far === 'b' ? D[n.k].b : D[n.k].a.map((v) => -v); at = es[n.k][n.far];
+    }
+  };
+  grow(first, 'b'); grow(first, 'a');
+  return [...have];
+}
+function togglePick(host, hit, chain = false) {
   const st = study(host), op = opOf(st, S.op);
   if (!op) return;
   const p = pickable(host, op, hit);
   if (p.why) { host.status(p.why); return; }
   const rg = host.regen;
+  if (chain && p.edge !== undefined && op.type === 'contour') {
+    const picked = tangentChain(rg, p.edge);
+    edit(host, t('mfg.undo.pick', { name: op.name }), (s) => {
+      const o = opOf(s, op.id);
+      delete o.geo.sketch;
+      for (const k of picked) {
+        const ref = edgeRef(rg.edges[k]), key = [...ref.faces].sort().join('|');
+        if (!o.geo.edges.some((e) => [...e.faces].sort().join('|') === key && Math.hypot(e.at[0] - ref.at[0], e.at[1] - ref.at[1], e.at[2] - ref.at[2]) < 1e-3)) o.geo.edges.push(ref);
+      }
+    });
+    host.status(t('mfg.pick.chain_done', { n: picked.length }));
+    return;
+  }
   edit(host, t('mfg.undo.pick', { name: op.name }), (s) => {
     const o = opOf(s, op.id);
+    delete o.geo.sketch;   // faces or edges of the solid in place of the sketch's shapes
     if (p.face !== undefined) {
       const ref = faceRef(rg.faces[p.face]);
       const k = o.geo.faces.findIndex((f) => f.name === ref.name && Math.hypot(f.at[0] - ref.at[0], f.at[1] - ref.at[1], f.at[2] - ref.at[2]) < 1e-3);
@@ -320,6 +794,7 @@ function geoWords(host, op) {
   for (const w of words) counts[w] = (counts[w] || 0) + 1;
   const out = Object.entries(counts).map(([w, n]) => (n > 1 ? t('mfg.geo.times', { n, what: w }) : w));
   if (op.geo.edges.length) out.push(t('mfg.geo.edges', { n: op.geo.edges.length }));
+  if (op.geo.sketch?.loops.length) out.push(t('mfg.sk.shapes', { n: op.geo.sketch.loops.length, name: drawn(host).find((x) => x.id === op.geo.sketch.id)?.name || t('mfg.geo.gone') }));
   return out.length ? out.join(', ') : t('mfg.geo.nothing');
 }
 
@@ -350,7 +825,7 @@ function kit(host) {
     i.addEventListener('change', () => onchange(i.checked));
     return el('label', { className: 'pc-check span' }, i, label);
   };
-  const btn = (label, onclick, cls = 'pc-btn', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
+  const btn = (label, onclick, cls = 'pc-btn btn-line btn-xs-cc', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
   return { field, num, sel, check, btn };
 }
 
@@ -359,13 +834,13 @@ function renderPanel(host, box) {
   const K = kit(host);
   const st = study(host);
   const tabs = el('div', { className: 'pc-actions', role: 'group', 'aria-label': t('mfg.panel.aria') },
-    ...[['ops', t('mfg.tab.ops')], ['setup', t('mfg.tab.setup')], ['tools', t('mfg.tab.tools')], ['cost', t('mfg.tab.cost')]].map(([k, l]) => K.btn(l, () => { S.tab = k; S.picking = false; host.renderPanel(); }, 'pc-btn' + (S.tab === k ? ' is-primary' : ''), { 'aria-pressed': String(S.tab === k), dataset: { mtab: k } })));
+    ...[['ops', t('mfg.tab.ops')], ['setup', t('mfg.tab.setup')], ['tools', t('mfg.tab.tools')], ['cost', t('mfg.tab.cost')]].map(([k, l]) => K.btn(l, () => { S.tab = k; S.picking = false; host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (S.tab === k ? ' is-primary' : ''), { 'aria-pressed': String(S.tab === k), dataset: { mtab: k } })));
   box.append(el('div', { className: 'pc-block' }, tabs));
   if (S.tab === 'cost') { renderCost(host, box, K); marks(host); return t('mfg.ws.label'); }   // needs no CAM setup
   if (!st) {
     box.append(el('div', { className: 'pc-block' },
       el('p', { className: 'pc-note' }, t('mfg.intro')),
-      el('div', { className: 'pc-actions' }, K.btn(t('mfg.new_setup'), () => { edit(host, t('mfg.undo.new_setup'), () => {}); S.tab = 'setup'; host.renderPanel(); }, 'pc-btn is-primary', { dataset: { mnew: '1' } }))));
+      el('div', { className: 'pc-actions' }, K.btn(t('mfg.new_setup'), () => { edit(host, t('mfg.undo.new_setup'), () => {}); S.tab = 'setup'; host.renderPanel(); }, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { mnew: '1' } }))));
     marks(host);
     return t('mfg.ws.label');
   }
@@ -380,6 +855,7 @@ function renderSetup(host, box, st, K) {
   const { el } = host;
   const s = st.setup;
   const set = (label, fn) => edit(host, label, (x) => fn(x.setup));
+  const flatJob = sheetJob(host);
   const g = el('div', { className: 'pc-props' },
     el('p', { className: 'pc-props-sub' }, t('mfg.setup.axis_origin')),
     ...K.field(t('mfg.setup.tool_axis'), K.sel(Object.entries(AXES).map(([k, v]) => [k, v.label]), s.axis, (v) => set(t('mfg.undo.tool_axis'), (x) => { x.axis = v; }))),
@@ -388,7 +864,14 @@ function renderSetup(host, box, st, K) {
     ...K.field(t('mfg.setup.shape'), K.sel([['box', t('mfg.setup.box')], ['cylinder', t('mfg.setup.cylinder')]], s.stock.kind, (v) => set(t('mfg.undo.stock_shape'), (x) => { x.stock.kind = v; }))),
     ...K.field(t('mfg.setup.size'), K.sel([['offset', t('mfg.setup.offsets')], ['fixed', t('mfg.setup.fixed')]], s.stock.mode, (v) => set(t('mfg.undo.stock_size'), (x) => { x.stock.mode = v; }))),
   );
-  if (s.stock.mode === 'offset') g.append(
+  if (flatJob) {
+    // 0.14 MW.275: with no solid the tool axis is the sketch's own and the stock is a sheet round its shapes
+    const keep = [...g.children].slice(3, 5);
+    const thick = K.num(s.stock.thickness, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.thickness = v; }), { min: 0.01, max: 1000 });
+    const margin = K.num(s.stock.margin, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.margin = v; }), { min: 0, max: 1000 });
+    thick.dataset.msheet = 'thickness'; margin.dataset.msheet = 'margin';
+    g.replaceChildren(g.children[0], ...keep, el('p', { className: 'pc-props-sub' }, t('mfg.stock')), ...K.field(t('mfg.sk.thickness'), thick), ...K.field(t('mfg.sk.margin'), margin), el('p', { className: 'pc-note span' }, t('mfg.sk.sheet_note')));
+  } else if (s.stock.mode === 'offset') g.append(
     ...K.field(t('mfg.setup.side'), K.num(s.stock.side, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.side = v; }), { min: 0, max: 1000 })),
     ...K.field(t('mfg.setup.top'), K.num(s.stock.top, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.top = v; }), { min: 0, max: 1000 })),
     ...K.field(t('mfg.param.bottom_off'), K.num(s.stock.bottom, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.bottom = v; }), { min: 0, max: 1000 })));
@@ -401,7 +884,9 @@ function renderSetup(host, box, st, K) {
   g.append(
     el('p', { className: 'pc-props-sub' }, t('mfg.setup.material_machine')),
     ...K.field(t('mfg.setup.material'), K.sel(Object.entries(MATERIALS).map(([k, v]) => [k, v.label]), s.material, (v) => set(t('mfg.setup.material'), (x) => { x.material = v; }))),
-    ...K.field(t('mfg.post'), K.sel(postOptions(st), s.machine.post, (v) => set(t('mfg.post'), (x) => { x.machine.post = v; }))),
+    ...K.field(t('mfg.machine'), (() => { const e = K.sel([['', t('mfg.machine.own')], ...machineList().map((k) => [k, t('mfg.machine.' + k)])], s.machine.preset || '', (v) => set(t('mfg.machine'), (x) => { machineApply(x.machine, v); })); e.dataset.mmachine = '1'; return e; })()),
+    el('p', { className: 'pc-note span' }, t('mfg.machine.note')),
+    ...K.field(t('mfg.post'), K.sel(postOptions(st), s.machine.post, (v) => choosePost(host, st, v, t('mfg.post')))),
     ...K.field(t('mfg.setup.max_rpm'), K.num(s.machine.maxRpm, (v) => set(t('mfg.undo.spindle'), (x) => { x.machine.maxRpm = v; }), { min: 100, max: 200000 })),
     ...K.field(t('mfg.setup.rapid'), K.num(s.machine.rapid, (v) => set(t('mfg.undo.rapid'), (x) => { x.machine.rapid = v; }), { min: 10, max: 200000 })),
     ...K.field(t('mfg.setup.tool_change'), K.num(s.machine.toolChange, (v) => set(t('mfg.undo.tool_change'), (x) => { x.machine.toolChange = v; }), { min: 0, max: 3600 })),
@@ -443,7 +928,7 @@ function renderTools(host, box, st, K) {
       const id = 'tl' + Date.now().toString(36);
       edit(host, t('mfg.tools.add'), (s) => { const n = Math.max(0, ...s.tools.map((x) => x.number)) + 1; s.tools.push(newTool(kind, { id, number: Math.min(999, n) })); });
       S.tool = id; host.renderPanel();
-    }, 'pc-btn', { dataset: { maddtool: '1' } }))));
+    }, 'pc-btn btn-line btn-xs-cc', { dataset: { maddtool: '1' } }))));
   renderLibrary(host, box, st, K);
   const tl = st.tools.find((x) => x.id === S.tool);
   if (!tl) { box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note' }, t('mfg.tools.choose', { source: speedsSource() })))); return; }
@@ -491,7 +976,7 @@ function renderTools(host, box, st, K) {
       if (users.length) { host.status(t('mfg.tools.in_use', { n: users.length, names: users.map((o) => o.name).join(', ') })); return; }
       edit(host, t('mfg.tools.delete'), (s) => { s.tools = s.tools.filter((x) => x.id !== tl.id); });
       S.tool = null; host.renderPanel();
-    }, 'pc-btn', { dataset: { mdeltool: '1' } }))));
+    }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { mdeltool: '1' } }))));
 }
 
 function renderOps(host, box, st, K) {
@@ -502,8 +987,8 @@ function renderOps(host, box, st, K) {
     // the toolbar's More button: the other operations by family, to add with one click each
     const blk = el('div', { className: 'pc-block', dataset: { madding: '1' } }, el('p', { className: 'pc-props-sub' }, t('mfg.add.title')));
     for (const [label, types] of FAMILIES) blk.append(el('p', { className: 'pc-note' }, t(label)),
-      el('div', { className: 'pc-actions' }, ...types.map((type) => K.btn(t('mfg.tb.' + type), () => addOp(host, type), 'pc-btn', { title: t('mfg.tb.' + type + '.title'), dataset: { madd: type } }))));
-    blk.append(el('div', { className: 'pc-actions' }, K.btn(t('mfg.add.close'), () => { S.adding = false; host.renderPanel(); }, 'pc-btn', { dataset: { maddclose: '1' } })));
+      el('div', { className: 'pc-actions' }, ...types.map((type) => K.btn(t('mfg.tb.' + type), () => addOp(host, type), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.tb.' + type + '.title'), dataset: { madd: type } }))));
+    blk.append(el('div', { className: 'pc-actions' }, K.btn(t('mfg.add.close'), () => { S.adding = false; host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { maddclose: '1' } })));
     box.append(blk);
   }
   const list = el('div', { className: 'pc-list', role: 'listbox', 'aria-label': t('mfg.tab.ops') });
@@ -531,9 +1016,11 @@ function renderOpEditor(host, box, st, op, p, K) {
     ...K.field(t('mfg.op.name'), (() => { const n = el('input', { type: 'text', className: 'pc-input', id: 'pc-mname', value: op.name, maxLength: 80 }); n.addEventListener('change', () => set(t('mfg.undo.rename_op'), (o) => { o.name = n.value.trim() || OP_TYPES[op.type]; })); return n; })()),
     ...K.field(t('mfg.op.tool'), K.sel([['', t('mfg.op.choose_a_tool')], ...st.tools.map((t) => [t.id, `T${t.number} ${t.name || describeTool(t)}`])], op.tool || '', (v) => set(t('mfg.undo.op_tool'), (o) => { o.tool = v || null; }))),
   );
-  if (NEEDS_GEO[op.type]) g.append(el('span', { className: 'k' }, t('mfg.op.geometry')), el('span', { className: 'v' }, geoWords(host, op)));
+  const follows = op.restOf ? opOf(st, op.restOf) : null;
+  if (op.restOf) g.append(el('p', { className: 'pc-note span', dataset: { mfollows: '1' } }, follows ? t('mfg.detail.of', { name: follows.name }) : t('mfg.detail.no_main')));
+  else if (NEEDS_GEO[op.type]) g.append(el('span', { className: 'k' }, t('mfg.op.geometry')), el('span', { className: 'v' }, geoWords(host, op)));
   else g.append(el('span', { className: 'k' }, t('mfg.op.geometry')), el('span', { className: 'v' }, t('mfg.op.whole_model')));
-  if (canTilt(op.type)) {
+  if (canTilt(op.type) && !op.restOf && !sheetJob(host)) {
     // 0.11 CAM.3: this operation's own tool direction (tilt from the setup's axis, turn about it); 0 = the setup's axis
     const o = op.orient || { tilt: 0, turn: 0 };
     const tiltIn = K.num(o.tilt, (x) => set(t('mfg.undo.tool_direction'), (q) => { q.orient = x > 0 ? { tilt: x, turn: (q.orient && q.orient.turn) || 0 } : null; }), { min: 0, max: 180 });
@@ -542,8 +1029,14 @@ function renderOpEditor(host, box, st, op, p, K) {
     turnIn.disabled = !op.orient;
     g.append(...K.field(t('mfg.op.tilt'), tiltIn), ...K.field(t('mfg.op.turn'), turnIn));
   }
+  const shapes = isFlat(op) && !op.restOf ? renderShapes(host, st, op, K) : null;
+  const outlines = op.type === 'contour' && !op.restOf && !op.geo.sketch ? renderOutlines(host, op, p, K) : null;
+  if (isFlat(op) && !op.restOf) g.append(...detailField(host, st, op, K));
   const spec = OP_PARAMS[op.type];
   for (const [k, v] of Object.entries(spec)) {
+    if (op.restOf && !DETAIL_PARAMS[op.type].includes(k)) continue;
+    if ((k === 'angle' && op.type === 'pocket' && op.params.pattern !== 'raster') || (k === 'holes' && op.type === 'contour' && op.geo.sketch)) continue;
+    const label = (x) => (x === 'pattern' && op.type === 'pocket' ? t('mfg.param.pocket_pattern') : LABEL_KEYS[x] ? t(LABEL_KEYS[x]) : x);
     if (typeof v === 'boolean') { g.append(K.check(label(k), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { dataset: { mparam: k } })); continue; }
     let input;
     if (v.length === 1) input = K.num(op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { min: -10000, max: 10000, nullable: true });
@@ -552,15 +1045,29 @@ function renderOpEditor(host, box, st, op, p, K) {
     input.dataset.mparam = k;
     g.append(...K.field(label(k), input));
   }
+  if (op.type === 'contour' && !op.restOf) {   // 0.14 MW.472: a finish pass, and the tabs' placing (kept in the file only when used)
+    const setOpt = (key, x) => set(label2(key), (o) => { if (x > 0) o.params[key] = x; else delete o.params[key]; });
+    const label2 = (key) => (key === 'finish' ? t('mfg.param.finish_amount') : t('mfg.param.finish_feed'));
+    const fin = K.num(op.params.finish || 0, (x) => setOpt('finish', x), { min: 0, max: 20 });
+    const finFeed = K.num(op.params.finishFeed || 0, (x) => setOpt('finishFeed', x), { min: 0, max: 100000 });
+    fin.dataset.mparam = 'finish'; finFeed.dataset.mparam = 'finishFeed';
+    g.append(...K.field(label2('finish'), fin), ...K.field(label2('finishFeed'), finFeed), ...tabsBlock(host, op, K));
+  }
   const acts = el('div', { className: 'pc-actions' });
-  if (canTilt(op.type)) acts.append(K.btn(S.pickOrient ? t('mfg.orient.cancel') : t('mfg.orient.pick'), () => { S.pickOrient = !S.pickOrient; S.picking = false; host.status(S.pickOrient ? t('mfg.orient.on') : t('mfg.pick.done')); host.renderPanel(); }, 'pc-btn', { title: t('mfg.orient.pick.title'), dataset: { morientpick: '1' } }));
-  if (NEEDS_GEO[op.type]) acts.append(K.btn(S.picking ? t('mfg.pick.done_btn') : t('mfg.pick.btn'), () => { S.picking = !S.picking; host.status(S.picking ? t('mfg.pick.on') : t('mfg.pick.done')); host.renderPanel(); }, 'pc-btn' + (S.picking ? ' is-primary' : ''), { dataset: { mpick: '1' }, 'aria-pressed': String(S.picking) }));
+  if (canTilt(op.type) && !op.restOf && !sheetJob(host)) acts.append(K.btn(S.pickOrient ? t('mfg.orient.cancel') : t('mfg.orient.pick'), () => { S.pickOrient = !S.pickOrient; S.picking = false; host.status(S.pickOrient ? t('mfg.orient.on') : t('mfg.pick.done')); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { title: t('mfg.orient.pick.title'), dataset: { morientpick: '1' } }));
+  if (NEEDS_GEO[op.type] && !op.restOf) acts.append(K.btn(S.picking ? t('mfg.pick.done_btn') : t('mfg.pick.btn'), () => { S.picking = !S.picking; host.status(S.picking ? (sheetJob(host) ? t('mfg.sk.pick') : t('mfg.pick.on')) : t('mfg.pick.done')); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (S.picking ? ' is-primary' : ''), { dataset: { mpick: '1' }, 'aria-pressed': String(S.picking) }));
+  if (op.type === 'contour' && !op.restOf && op.geo.edges.length && !op.geo.sketch) acts.append(K.btn(t('mfg.pick.chain'), () => {
+    const rg = host.regen, last = op.geo.edges[op.geo.edges.length - 1];
+    const k = rg && rg.edges ? rg.edges.findIndex((x) => x.key === [...last.faces].sort().join('|') && Math.hypot(x.at[0] - last.at[0], x.at[1] - last.at[1], x.at[2] - last.at[2]) < 1e-3) : -1;
+    if (k < 0) { host.status(t('mfg.pick.chain_none')); return; }
+    togglePick(host, { kind: 'edge', edge: k }, true); host.renderPanel();
+  }, 'pc-btn btn-line btn-xs-cc', { title: t('mfg.pick.chain.title'), dataset: { mchain: '1' } }));
   acts.append(
-    K.btn(t('mfg.op.up'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === 0) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i - 1, 0, x); }), 'pc-btn', { disabled: i === 0, dataset: { mup: '1' } }),
-    K.btn(t('mfg.op.down'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === s.ops.length - 1) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i + 1, 0, x); }), 'pc-btn', { disabled: i === st.ops.length - 1, dataset: { mdown: '1' } }),
-    K.btn(op.suppressed ? t('mfg.op.unsuppress') : t('mfg.op.suppress'), () => set(op.suppressed ? t('mfg.undo.unsuppress') : t('mfg.undo.suppress'), (o) => { o.suppressed = !o.suppressed; }), 'pc-btn', { dataset: { msuppress: '1' } }),
-    K.btn(t('mfg.op.delete'), () => { edit(host, t('mfg.undo.delete_op'), (s) => { s.ops = s.ops.filter((o) => o.id !== op.id); }); S.op = null; S.picking = false; host.renderPanel(); }, 'pc-btn', { dataset: { mdelete: '1' } }));
-  box.append(el('div', { className: 'pc-block' }, g, acts));
+    K.btn(t('mfg.op.up'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === 0) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i - 1, 0, x); }), 'pc-btn btn-line btn-xs-cc', { disabled: i === 0, dataset: { mup: '1' } }),
+    K.btn(t('mfg.op.down'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === s.ops.length - 1) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i + 1, 0, x); }), 'pc-btn btn-line btn-xs-cc', { disabled: i === st.ops.length - 1, dataset: { mdown: '1' } }),
+    K.btn(op.suppressed ? t('mfg.op.unsuppress') : t('mfg.op.suppress'), () => set(op.suppressed ? t('mfg.undo.unsuppress') : t('mfg.undo.suppress'), (o) => { o.suppressed = !o.suppressed; }), 'pc-btn btn-line btn-xs-cc', { dataset: { msuppress: '1' } }),
+    K.btn(t('mfg.op.delete'), () => { edit(host, t('mfg.undo.delete_op'), (s) => { s.ops = s.ops.filter((o) => o.id !== op.id && o.restOf !== op.id); }); S.op = null; S.picking = false; host.renderPanel(); }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { mdelete: '1' } }));
+  box.append(el('div', { className: 'pc-block' }, ...(shapes ? [shapes] : []), g, ...(outlines ? [outlines] : []), acts));
   if (p) {
     const rows = [];
     if (p.error) rows.push(el('div', { className: 'pc-msg is-error' }, el('p', {}, p.error)));
@@ -577,6 +1084,7 @@ function renderOpEditor(host, box, st, op, p, K) {
     if (p.info.entries) add(t('mfg.op.entries'), p.info.entries);
     if (p.info.levels) add(t('mfg.op.levels'), p.info.levels);
     if (p.info.passes) add(t('mfg.op.passes'), p.info.passes);
+    if (p.info.corners) add(t('mfg.op.corners'), p.info.corners);   // 0.14 MW.275
     if (p.info.plunges) add(t('mfg.op.plunges'), p.info.plunges);
     if (p.info.wallExtra) add(t('mfg.op.wall_extra'), fmt(p.info.wallExtra, 2) + ' mm');
     if (p.info.maxTilt) add(t('mfg.op.max_tilt'), fmt(p.info.maxTilt, 1) + '°');
@@ -600,8 +1108,10 @@ function renderProgram(host, box, st, r, K) {
       el('dt', {}, t('mfg.sim.cycle')), el('dd', { dataset: { mtime: String(Math.round(tm.seconds)) } }, time(tm.seconds)),
       el('dt', {}, t('mfg.sim.feeds_rapids')), el('dd', {}, `${time(tm.feed)} / ${time(tm.rapid)}`),
       el('dt', {}, t('mfg.sim.tool_changes')), el('dd', {}, String(tm.toolChanges)),
-      el('dt', {}, t('mfg.gouges')), el('dd', { dataset: { mgouges: String(rep.gouges) } }, rep.gouges ? t('mfg.sim.gouges', { n: rep.gouges, depth: fmt(rep.deepest) }) : t('mfg.none')),
-      el('dt', {}, t('mfg.sim.left')), el('dd', {}, t('mfg.sim.left_v', { volume: fmt(rep.remaining / 1000, 1), thick: fmt(rep.maxLeft) }))),
+      // 0.14 MW.275: with no solid there is no part to gouge or to have stock left on
+      ...(r.sheet ? [] : [el('dt', {}, t('mfg.gouges')), el('dd', { dataset: { mgouges: String(rep.gouges) } }, rep.gouges ? t('mfg.sim.gouges', { n: rep.gouges, depth: fmt(rep.deepest) }) : t('mfg.none')),
+        el('dt', {}, t('mfg.sim.left')), el('dd', {}, t('mfg.sim.left_v', { volume: fmt(rep.remaining / 1000, 1), thick: fmt(rep.maxLeft) }))])),
+    ...(r.sheet ? [el('p', { className: 'pc-note', dataset: { msheetsim: '1' } }, t('mfg.sk.sheet_sim'))] : []),
     el('p', { className: 'pc-note' }, t('mfg.sim.note', { cell: fmt(rep.cell), nx: rep.nx, ny: rep.ny, tolv: fmt(rep.tolV), tollat: fmt(rep.tolLat), rapid: tm.rapidRate, change: tm.toolChangeTime })));
     const all = segs(host);
     const slider = el('input', { type: 'range', min: '0', max: String(all.length), step: '1', value: String(Math.min(S.play, all.length)), className: 'pc-range', id: 'pc-mplay', 'aria-label': t('mfg.sim.playback'), dataset: { mplay: '1' } });
@@ -612,31 +1122,36 @@ function renderProgram(host, box, st, r, K) {
       const s = all[k - 1], o = opOf(S.resultFor, s.op);
       where.textContent = t('mfg.sim.segment', { k, n: all.length, name: o ? o.name : '', move: t(s.k === 'rapid' ? 'mfg.sim.move.rapid' : s.k === 'arc' ? 'mfg.sim.move.arc' : 'mfg.sim.move.feed'), x: fmt(s.b[0]), y: fmt(s.b[1]), z: fmt(s.b[2]) });
     };
-    slider.addEventListener('input', () => { S.play = Number(slider.value); say(); drawTool(host); });
+    const fbtn = K.btn(t('mfg.sim.finished_show'), () => { S.finished = !S.finished; S.play = S.finished ? all.length : S.play; fbtn.setAttribute('aria-pressed', String(S.finished)); fnote.hidden = !S.finished; draw(host); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mfinished: '1' }, 'aria-pressed': String(S.finished) });
+    const fnote = el('p', { className: 'pc-note', dataset: { mfinishednote: '1' } }, t('mfg.sim.finished_note'));
+    const atEnd = () => Number(slider.value) >= all.length && all.length > 0 && cutViews().length > 0;
+    const showEnd = () => { fbtn.hidden = !atEnd(); fnote.hidden = !S.finished; };
+    slider.addEventListener('input', () => { S.play = Number(slider.value); if (S.finished) { S.finished = false; fbtn.setAttribute('aria-pressed', 'false'); draw(host); } showEnd(); say(); drawTool(host); });
     say();
-    b.append(el('div', { className: 'pc-props' }, ...K.field(t('mfg.sim.playback'), slider)), where,
+    showEnd();
+    b.append(el('div', { className: 'pc-props' }, ...K.field(t('mfg.sim.playback'), slider)), where, fbtn, fnote,
       el('div', { className: 'pc-checks' },
         K.check(t('mfg.sim.show_paths'), S.showPaths, (v) => { S.showPaths = v; draw(host); }, { dataset: { mshowpaths: '1' } }),
         K.check(t('mfg.sim.show_stock'), S.showStock, (v) => { S.showStock = v; draw(host); host.renderPanel(); }, { dataset: { mshowstock: '1' } })),
-      ...(S.showStock ? [legend(el)] : []));
+      ...(S.showStock && !r.sheet ? [legend(el)] : []));
   } else if (!S.busy && !S.error) b.append(el('p', { className: 'pc-note' }, st.ops.length ? t('mfg.sim.appear') : t('mfg.sim.add_op')));
   box.append(b);
   const pb = el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub' }, t('mfg.post')),
-    el('div', { className: 'pc-props' }, ...K.field(t('mfg.control'), K.sel(postOptions(st), st.setup.machine.post, (v) => edit(host, t('mfg.post'), (s) => { s.setup.machine.post = v; })))),
+    el('div', { className: 'pc-props' }, ...K.field(t('mfg.control'), K.sel(postOptions(st), st.setup.machine.post, (v) => choosePost(host, st, v, t('mfg.post'))))),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.post.edit'), () => editSelectedPost(host, st), 'pc-btn', { dataset: { mpostedit: '1' } }),
-      K.btn(t('mfg.post.new'), () => runPostEditor(host, st, { text: blankPost(freshPostId(st, 'my-post'), t('mfg.post.new_name')), isNew: true }), 'pc-btn', { dataset: { mpostnew: '1' } }),
+      K.btn(t('mfg.post.edit'), () => editSelectedPost(host, st), 'pc-btn btn-line btn-xs-cc', { dataset: { mpostedit: '1' } }),
+      K.btn(t('mfg.post.new'), () => runPostEditor(host, st, { text: blankPost(freshPostId(st, 'my-post'), t('mfg.post.new_name')), isNew: true }), 'pc-btn btn-line btn-xs-cc', { dataset: { mpostnew: '1' } }),
       K.btn(t('mfg.post.import'), () => pickFile(host, '.cpost,.txt,text/plain', async (f) => {
         try { runPostEditor(host, st, { text: await readPostFile(f), isNew: true }); } catch (e) { host.status(e.message, true); }
-      }), 'pc-btn', { dataset: { mpostimport: '1' } })),
+      }), 'pc-btn btn-line btn-xs-cc', { dataset: { mpostimport: '1' } })),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.download_gcode'), () => doPost(host), 'pc-btn is-primary', { disabled: !r, dataset: { mpost: '1' } }),
-      ...(machinesReady() ? [K.btn(t('mfg.send'), () => doPost(host, true), 'pc-btn', { disabled: !r, dataset: { msend: '1' }, title: t('mfg.send.title') })] : []),   // 0.8 EG.40: Studio's machines (upload only)
-      K.btn(t('mfg.toolpath_csv'), () => { const pg = program(host); if (pg) host.downloadBlob(baseName(host) + '-toolpath.csv', new Blob([toolpathCsv(pg)], { type: 'text/csv' }), 'text/csv'); }, 'pc-btn', { disabled: !r }),
-      K.btn(t('mfg.toolpath_json'), () => { const pg = program(host); if (pg) host.downloadBlob(baseName(host) + '-toolpath.json', new Blob([toolpathJson(pg)], { type: 'application/json' }), 'application/json'); }, 'pc-btn', { disabled: !r })),
+      K.btn(t('mfg.download_gcode'), () => doPost(host), 'pc-btn btn-plot btn-xs-cc is-primary', { disabled: !r, dataset: { mpost: '1' } }),
+      ...(machinesReady() ? [K.btn(t('mfg.send'), () => doPost(host, true), 'pc-btn btn-line btn-xs-cc', { disabled: !r, dataset: { msend: '1' }, title: t('mfg.send.title') })] : []),   // 0.8 EG.40: Studio's machines (upload only)
+      K.btn(t('mfg.toolpath_csv'), () => { const pg = program(host); if (pg) host.downloadBlob(baseName(host) + '-toolpath.csv', new Blob([toolpathCsv(pg)], { type: 'text/csv' }), 'text/csv'); }, 'pc-btn btn-line btn-xs-cc', { disabled: !r }),
+      K.btn(t('mfg.toolpath_json'), () => { const pg = program(host); if (pg) host.downloadBlob(baseName(host) + '-toolpath.json', new Blob([toolpathJson(pg)], { type: 'application/json' }), 'application/json'); }, 'pc-btn btn-line btn-xs-cc', { disabled: !r })),
     // 0.9.1 FIX-091-EXACT-STEP: the part as an exact solid in this setup's work coordinates, for the shop's own CAM or checker
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.step_work'), () => doStepWork(host), 'pc-btn', { disabled: !host.regen?.mesh, dataset: { mstep: '1' }, title: t('mfg.step_work.title') })),
+      K.btn(t('mfg.step_work'), () => doStepWork(host), 'pc-btn btn-line btn-xs-cc', { disabled: !host.regen?.mesh, dataset: { mstep: '1' }, title: t('mfg.step_work.title') })),
     el('p', { className: 'pc-note' }, t('mfg.lab_note')));
   box.append(pb);
 }
@@ -658,6 +1173,15 @@ function swatch(el, c) {
 const postTitle = (p) => { try { return parsePost(p.text).name; } catch { return p.id; } };
 /** The Control list: the three built-in posts, then the study's own. */
 const postOptions = (st) => [...Object.keys(POSTS).map((k) => [k, POSTS[k]]), ...(st.posts || []).map((p) => ['custom:' + p.id, postTitle(p)])];
+/** Another post for the program: a lathe post on a mill (or a mill post on a lathe) from the machine chosen in Setup is refused in words. */
+function choosePost(host, st, key, label) {
+  const m = st.setup.machine;
+  let isLathe = false;
+  try { isLathe = !!resolvePost(key, st.posts || []).lathe; } catch { /* a post that cannot be read is refused when it runs */ }
+  const code = machinePostCode(m.preset, isLathe);
+  if (code) { host.status(t(code, { post: postName(st, key), machine: t('mfg.machine.' + m.preset) }), true); host.renderPanel(); return; }
+  edit(host, label, (s) => { s.setup.machine.post = key; });
+}
 const postName = (st, key) => { const o = postOptions(st).find(([k]) => k === key); return o ? o[1] : key; };
 function freshPostId(st, base) {
   const used = new Set((st.posts || []).map((p) => p.id));
@@ -724,16 +1248,16 @@ function renderLibrary(host, box, st, K) {
     el('p', { className: 'pc-note' }, t('mfg.lib.note')),
     el('div', { className: 'pc-props' }, ...K.field(t('mfg.lib.mine'), list)),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.lib.add_to_part'), () => { const x = saved[Number(pick)]; if (x) bring([x], t('mfg.lib.add_to_part')); }, 'pc-btn', { disabled: !saved.length, dataset: { mlibadd: '1' } }),
-      K.btn(t('mfg.lib.remove'), () => { if (pick !== '' && removeFromLibrary(Number(pick))) { host.status(t('mfg.lib.removed')); host.renderPanel(); } }, 'pc-btn', { disabled: !saved.length, dataset: { mlibremove: '1' } })),
+      K.btn(t('mfg.lib.add_to_part'), () => { const x = saved[Number(pick)]; if (x) bring([x], t('mfg.lib.add_to_part')); }, 'pc-btn btn-line btn-xs-cc', { disabled: !saved.length, dataset: { mlibadd: '1' } }),
+      K.btn(t('mfg.lib.remove'), () => { if (pick !== '' && removeFromLibrary(Number(pick))) { host.status(t('mfg.lib.removed')); host.renderPanel(); } }, 'pc-btn btn-line btn-danger btn-xs-cc', { disabled: !saved.length, dataset: { mlibremove: '1' } })),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.lib.save_tool'), () => { if (!tl) return; const r = saveToLibrary([tl]); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn', { disabled: !tl, dataset: { mlibsave: '1' } }),
-      K.btn(t('mfg.lib.save_all'), () => { const r = saveToLibrary(st.tools); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn', { dataset: { mlibsaveall: '1' } })),
+      K.btn(t('mfg.lib.save_tool'), () => { if (!tl) return; const r = saveToLibrary([tl]); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { disabled: !tl, dataset: { mlibsave: '1' } }),
+      K.btn(t('mfg.lib.save_all'), () => { const r = saveToLibrary(st.tools); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mlibsaveall: '1' } })),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.lib.export'), () => host.downloadBlob(baseName(host) + '-tools.json', new Blob([exportLibrary(st.tools, baseName(host))], { type: 'application/json' }), 'application/json'), 'pc-btn', { dataset: { mlibexport: '1' } }),
+      K.btn(t('mfg.lib.export'), () => host.downloadBlob(baseName(host) + '-tools.json', new Blob([exportLibrary(st.tools, baseName(host))], { type: 'application/json' }), 'application/json'), 'pc-btn btn-line btn-xs-cc', { dataset: { mlibexport: '1' } }),
       K.btn(t('mfg.lib.import'), () => pickFile(host, '.json,application/json', async (f) => {
         try { bring(readLibrary(await f.text()), t('mfg.lib.import')); } catch (e) { host.status(e.message, true); }
-      }), 'pc-btn', { dataset: { mlibimport: '1' } }))));
+      }), 'pc-btn btn-line btn-xs-cc', { dataset: { mlibimport: '1' } }))));
 }
 
 /** The part as exact STEP (step-exact.js) with the origin at the setup's work origin and Z along the tool axis. */
@@ -815,9 +1339,19 @@ lazyLabels(registerWorkspace({
       { cmd: 'manufacture-post', icon: 'file-earmark-code', label: 'mfg.tb.post', title: 'mfg.tb.post.title' },
     ] },
   ],
-  enter(host) { schedule(host, 0); },
+  enter(host) {
+    schedule(host, 0);
+    S.tabHooks = { down: (e) => tabDown(host, e), move: (e) => tabMove(host, e), up: (e) => tabUp(host, e) };
+    window.addEventListener('pointerdown', S.tabHooks.down, true);
+    window.addEventListener('pointermove', S.tabHooks.move);
+    window.addEventListener('pointerup', S.tabHooks.up);
+  },
   exit(host) {
     clearTimeout(S.timer); S.req++;
+    stopWindow();
+    if (S.tabHooks) { window.removeEventListener('pointerdown', S.tabHooks.down, true); window.removeEventListener('pointermove', S.tabHooks.move); window.removeEventListener('pointerup', S.tabHooks.up); S.tabHooks = null; }
+    S.tabDrag = null; S.tabSel = null; S.finished = false;
+    host.view.setOverlay('manufacture-tabs', null); host.view.setOverlay('manufacture-finished', null);
     if (S.worker) { S.worker.terminate(); S.worker = null; }
     S.picking = false; S.busy = false;
     host.view.setMarks(null);
@@ -836,11 +1370,16 @@ lazyLabels(registerWorkspace({
     return false;
   },
   renderPanel,
-  onPick(hit, host) {
+  onPick(hit, host, ev) {
     if (S.pickOrient) { if (hit) pickDirection(host, hit); return; }
+    if (!S.picking && tabClick(host, ev)) return;   // 0.14 MW.472
     if (!S.picking) { if (hit) host.status(t('mfg.pick.choose_op')); return; }
-    if (!hit) return;
-    togglePick(host, hit);
+    // 0.14 MW.275: a click on a sketch outline picks that shape; so does a click inside one where there is no solid under it
+    const op = opOf(study(host), S.op);
+    const shape = isFlat(op) && !op.restOf && ev ? shapeAt(host, op, ev) : null;
+    if (shape && (shape.near || !hit || (hit.kind !== 'face' && hit.kind !== 'edge'))) { pickShapes(host, op, shape.sketch, [shape.loop], true); host.renderPanel(); return; }
+    if (!hit || !hasSolid(host)) return;
+    togglePick(host, hit, !!(ev && ev.altKey));
   },
   onHover(hit, host) {
     if (!(S.picking || S.pickOrient) || !hit) { host.view.setHover(null); return; }
@@ -853,11 +1392,15 @@ lazyLabels(registerWorkspace({
     else host.view.setHover(null);
   },
   keydown(ev, host) {
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.tabSel && tabDelete(host)) return true;   // 0.14 MW.472
+    if (ev.key === 'Escape' && S.window) { stopWindow(); host.status(t('mfg.pick.done')); return true; }
     if (ev.key === 'Escape' && (S.picking || S.pickOrient)) { S.picking = false; S.pickOrient = false; host.status(t('mfg.pick.done')); host.renderPanel(); return true; }
     return false;
   },
   toolState(cmd, host) {
-    if (/^manufacture-(face|pocket|contour|drill|chamfer|parallel|scallop|more)$/.test(cmd) && !(host.regen?.exact || host.regen?.named)) return { ok: false, why: exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact')) };
+    const flatJob = sheetJob(host);   // 0.14 MW.275
+    if (flatJob && /^manufacture-(face|adaptive|drill|chamfer|parallel|scallop)$/.test(cmd)) return { ok: false, why: t('mfg.sk.needs_solid') };
+    if (!flatJob && /^manufacture-(face|pocket|contour|drill|chamfer|parallel|scallop|more)$/.test(cmd) && !(host.regen?.exact || host.regen?.named)) return { ok: false, why: exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact')) };
     const st = study(host);
     if (cmd === 'manufacture-simulate' && !(st && st.ops.length)) return { ok: false, why: t('mfg.add_op_first') };
     if (cmd === 'manufacture-post' && !S.result) return { ok: false, why: t('mfg.make_first') };

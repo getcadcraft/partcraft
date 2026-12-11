@@ -95,7 +95,7 @@ async function newFromOpenAssembly(host) {
 }
 async function newFromAssemblyText(host, text, name) {
   let asm;
-  try { asm = A.readAssembly(text); } catch (e) { await host.ask({ title: t('illustrate.new.cannot', { name }), text: e.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
+  try { asm = A.readAssembly(text); } catch (e) { await host.ask({ title: t('illustrate.new.cannot', { name }), text: e.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
   const builds = new Map();
   const pids = Object.keys(asm.parts);
   S.busy = true;
@@ -111,18 +111,18 @@ async function newFromAssemblyText(host, text, name) {
 const PRODUCT_ACCEPT = '.glb,.gltf,.obj,.stl,.3mf,.step,.stp';
 /** A manual from another 3D file (TP.2): glTF/GLB, OBJ, STL, 3MF keep their tree and names; copies become one part. */
 async function newFromProductFile(host, bytes, name) {
-  if (/\.(step|stp)$/i.test(name)) { await host.ask({ title: t('illustrate.new.cannot', { name }), text: t('illustrate.import.step'), buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
+  if (/\.(step|stp)$/i.test(name)) { await host.ask({ title: t('illustrate.new.cannot', { name }), text: t('illustrate.import.step'), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
   if (/\.(gltf|glb)$/i.test(name) && IM.productFormat(name, bytes) === null) return;
   let unit = 'mm';
   if (/\.(stl|obj)$/i.test(name)) {
-    const k = await host.ask({ title: t('illustrate.import.unit_title', { name }), text: t('illustrate.import.unit_text'), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['in', t('illustrate.import.unit_in'), 'pc-btn'], ['cm', t('illustrate.import.unit_cm'), 'pc-btn'], ['mm', t('illustrate.import.unit_mm'), 'pc-btn is-primary']] });
+    const k = await host.ask({ title: t('illustrate.import.unit_title', { name }), text: t('illustrate.import.unit_text'), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['in', t('illustrate.import.unit_in'), 'pc-btn btn-line btn-xs-cc'], ['cm', t('illustrate.import.unit_cm'), 'pc-btn btn-line btn-xs-cc'], ['mm', t('illustrate.import.unit_mm'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (k === 'cancel') return;
     unit = k;
   }
   let product;
   try { product = await IM.readProduct(bytes, name, { unit }); } catch (e) {
     const why = e instanceof IM.ImportError ? t('illustrate.import.err.' + e.code, e.vars) : e.message;
-    await host.ask({ title: t('illustrate.new.cannot', { name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+    await host.ask({ title: t('illustrate.new.cannot', { name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     return;
   }
   const { product: p, folded } = IM.sameParts(product);
@@ -150,7 +150,7 @@ async function updateManual(host) {
   const kind = S.doc.m.source.kind;
   const open = kind === 'partcraft-assembly' ? openAssembly(host) : kind === 'partcraft-part' && host.mode !== 'assembly' && host.regen?.mesh ? true : null;
   const k = await host.ask({ title: t('illustrate.update.title'), text: t('illustrate.update.text', { name: S.doc.m.source.name || '—' }),
-    buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['file', t('illustrate.update.from_file'), 'pc-btn'], ...(open ? [['open', kind === 'partcraft-assembly' ? t('illustrate.update.from_open_asm') : t('illustrate.update.from_open_part'), 'pc-btn is-primary']] : [])] });
+    buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['file', t('illustrate.update.from_file'), 'pc-btn btn-line btn-xs-cc'], ...(open ? [['open', kind === 'partcraft-assembly' ? t('illustrate.update.from_open_asm') : t('illustrate.update.from_open_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] : [])] });
   const run = async (fn) => { S.updating = true; try { await fn(); } finally { S.updating = false; } };
   if (k === 'open') await run(() => (kind === 'partcraft-assembly' ? newFromOpenAssembly(host) : newFromPart(host)));
   else if (k === 'file') {
@@ -174,7 +174,7 @@ async function updateFrom(host, made) {
     ...sec('illustrate.update.removed', plan.removed, (x) => x.name + (x.annotations.length || x.keys ? ' — ' + t('illustrate.update.removed_with', { a: x.annotations.length, k: x.keys }) : '')),
     ...sec('illustrate.update.renamed', plan.renamed, (x) => x.from + ' → ' + x.to),
     el('p', { className: 'pc-note' }, t('illustrate.update.note')));
-  const k = await host.ask({ title: t('illustrate.update.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['go', t('illustrate.update.go'), 'pc-btn is-primary']] });
+  const k = await host.ask({ title: t('illustrate.update.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['go', t('illustrate.update.go'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (k !== 'go') return;
   const rep = edit(host, t('illustrate.undo.update'), (m, d) => UP.applyUpdate(m, d, made));
   if (!rep) return;
@@ -210,7 +210,7 @@ async function openManualFile(host, f) {
   if (f.size > MN.LIMITS.bytes) { host.status(t('illustrate.file.too_big'), true); return; }
   let made;
   try { made = MN.readManual(new Uint8Array(await f.arrayBuffer())); } catch (e) {
-    await host.ask({ title: t('illustrate.open.cannot', { name: f.name }), text: e.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+    await host.ask({ title: t('illustrate.open.cannot', { name: f.name }), text: e.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     return;
   }
   start(host, made, f.name);
@@ -233,8 +233,8 @@ async function newManual(host) {
   if (S.busy || !(await leaveDirty(host))) return;
   const k = await host.ask({
     title: t('illustrate.new.title'), text: t('illustrate.new.text'),
-    buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['other', t('illustrate.new.from_other'), 'pc-btn'], ['file', t('illustrate.new.from_asm_file'), 'pc-btn'],
-      openAssembly(host) ? ['asm', t('illustrate.new.from_asm'), 'pc-btn is-primary'] : ['part', t('illustrate.new.from_part'), 'pc-btn is-primary']],
+    buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['other', t('illustrate.new.from_other'), 'pc-btn btn-line btn-xs-cc'], ['file', t('illustrate.new.from_asm_file'), 'pc-btn btn-line btn-xs-cc'],
+      openAssembly(host) ? ['asm', t('illustrate.new.from_asm'), 'pc-btn btn-plot btn-xs-cc is-primary'] : ['part', t('illustrate.new.from_part'), 'pc-btn btn-plot btn-xs-cc is-primary']],
   });
   if (k === 'asm') await newFromOpenAssembly(host);
   else if (k === 'part') await newFromPart(host);
@@ -531,7 +531,7 @@ async function addRendered(host) {
   const thumb = el('img', { src: kept[0].src, alt: kept[0].name, style: 'max-width:100%;max-height:14rem', dataset: { ilRenderedThumb: '' } });
   pick.addEventListener('change', () => { const e = SH.get(pick.value); if (e) { thumb.src = e.src; thumb.alt = e.name; } });
   const body = el('div', { className: 'pc-props' }, ...K.field(t('illustrate.rendered.pick'), pick), ...K.field(t('illustrate.rendered.place'), place), el('div', { className: 'span' }, thumb));
-  const key = await host.ask({ title: t('illustrate.rendered.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['add', t('illustrate.rendered.add'), 'pc-btn is-primary']] });
+  const key = await host.ask({ title: t('illustrate.rendered.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('illustrate.rendered.add'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'add') return;
   const e = SH.get(pick.value);
   if (!e || !S.doc) return;
@@ -823,7 +823,7 @@ async function exportDialog(host) {
     ...K.field(t('illustrate.export.paper'), paper), ...K.field(t('illustrate.export.hidden'), hidden), ...K.field(t('illustrate.export.fills'), fills),
     el('label', { className: 'pc-check span' }, detail, t('illustrate.export.detail')), ...K.field(t('illustrate.export.width'), width),
     el('p', { className: 'pc-note span' }, t('illustrate.export.note')));
-  const k = await host.ask({ title: t('illustrate.export.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['go', t('illustrate.export.go'), 'pc-btn is-primary']] });
+  const k = await host.ask({ title: t('illustrate.export.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['go', t('illustrate.export.go'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (k !== 'go') return;
   S.exportOpts = { what: what.value, format: format.value, layout: layout.value, paper: paper.value, hidden: hidden.value, fills: fills.value, detail: detail.checked, width: Number(width.value) };
   if (S.exportOpts.format === 'html3d') { await saveViewer(host); return; }
@@ -852,7 +852,7 @@ function kit(host) {
   const { el } = host;
   let n = 0;
   const id = () => 'il-' + (++n) + Math.random().toString(36).slice(2, 6);
-  const btn = (label, onclick, cls = 'pc-btn', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
+  const btn = (label, onclick, cls = 'pc-btn btn-line btn-xs-cc', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
   const icon = (name, label, onclick, extra = {}) => el('button', { type: 'button', className: 'il-icon', title: label, 'aria-label': label, onclick, ...extra }, el('i', { className: 'bi bi-' + name, 'aria-hidden': 'true' }));   // i18n-ignore: an icon class
   const field = (label, input) => [el('label', { htmlFor: input.id }, label), input];
   return { el, btn, icon, field, id };
@@ -865,10 +865,10 @@ function renderPanel(host, box) {
     box.append(el('div', { className: 'pc-sec' },
       el('p', { className: 'pc-note' }, t('illustrate.intro')),
       el('div', { className: 'pc-actions' },
-        openAssembly(host) ? K.btn(t('illustrate.new.from_asm'), () => newFromOpenAssembly(host), 'pc-btn is-primary', { dataset: { ilNew: 'asm' } })
-          : K.btn(t('illustrate.new.from_part'), () => newFromPart(host), 'pc-btn is-primary', { dataset: { ilNew: 'part' }, disabled: !host.regen?.mesh }),
-        K.btn(t('illustrate.new.from_asm_file'), () => pickFile(host, '.json,application/json', async (f) => newFromAssemblyText(host, await f.text(), f.name)), 'pc-btn', { dataset: { ilNew: 'file' } }),
-        K.btn(t('illustrate.tb.open'), () => pickFile(host, MN.EXT + ',.json,application/json', (f) => openManualFile(host, f)), 'pc-btn', { dataset: { ilOpen: '1' } }))));
+        openAssembly(host) ? K.btn(t('illustrate.new.from_asm'), () => newFromOpenAssembly(host), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { ilNew: 'asm' } })
+          : K.btn(t('illustrate.new.from_part'), () => newFromPart(host), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { ilNew: 'part' }, disabled: !host.regen?.mesh }),
+        K.btn(t('illustrate.new.from_asm_file'), () => pickFile(host, '.json,application/json', async (f) => newFromAssemblyText(host, await f.text(), f.name)), 'pc-btn btn-line btn-xs-cc', { dataset: { ilNew: 'file' } }),
+        K.btn(t('illustrate.tb.open'), () => pickFile(host, MN.EXT + ',.json,application/json', (f) => openManualFile(host, f)), 'pc-btn btn-line btn-xs-cc', { dataset: { ilOpen: '1' } }))));
     return t('illustrate.ws.label');
   }
   const m = S.doc.m;
@@ -878,7 +878,7 @@ function renderPanel(host, box) {
   box.append(el('div', { className: 'pc-sec' },
     el('div', { className: 'pc-props' }, ...K.field(t('illustrate.panel.name'), nameIn),
       el('span', { className: 'k' }, t('illustrate.panel.source')), el('span', { className: 'v' }, t('illustrate.panel.source_line', { name: m.source.name || '—', kind: t('illustrate.kind.' + m.source.kind), parts: Object.keys(m.parts).length, placed: m.instances.length }))),
-    el('div', { className: 'pc-actions' }, K.btn(t('illustrate.update.button'), () => updateManual(host), 'pc-btn pc-btn-sm', { dataset: { ilUpdate: '1' } }))));
+    el('div', { className: 'pc-actions' }, K.btn(t('illustrate.update.button'), () => updateManual(host), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilUpdate: '1' } }))));
   // views
   const views = el('ol', { className: 'il-views', 'aria-label': t('illustrate.panel.views') });
   m.views.forEach((v, k) => {
@@ -927,7 +927,7 @@ function renderPanel(host, box) {
       const at = el('input', { type: 'range', className: 'il-range', id: K.id(), min: 0, max: 100, step: 1, value: Math.round(Math.max(0, Math.min(1, frac)) * 100), dataset: { ilSecAt: '1' } });
       at.addEventListener('input', () => { S.preview = { look: { ...L, section: LK.sectionFor(mb, axis, Number(at.value) / 100, flip) } }; drawScene(host); });
       at.addEventListener('change', () => { S.preview = null; setLookEdit(t('illustrate.undo.section'), (l) => { l.section = LK.sectionFor(mb, axis, Number(at.value) / 100, flip); }); });
-      const fl = K.btn(t('illustrate.look.flip'), () => setLookEdit(t('illustrate.undo.section'), (l) => { l.section = LK.sectionFor(mb, axis, frac, !flip); }), 'pc-btn pc-btn-sm span');
+      const fl = K.btn(t('illustrate.look.flip'), () => setLookEdit(t('illustrate.undo.section'), (l) => { l.section = LK.sectionFor(mb, axis, frac, !flip); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm span');
       g.append(...K.field(t('illustrate.look.axis'), ax), ...K.field(t('illustrate.look.where'), at), fl);
     }
     const boxOn = el('input', { type: 'checkbox', checked: !!L.box, dataset: { ilBox: '1' } });
@@ -957,7 +957,7 @@ function renderPanel(host, box) {
       const rad = el('input', { type: 'range', className: 'il-range', id: K.id(), min: 5, max: 40, step: 1, value: Math.round(L.magnifier.r * 100) });
       rad.addEventListener('change', () => setLookEdit(t('illustrate.undo.mag'), (l) => { l.magnifier.r = Number(rad.value) / 100; }));
       g.append(...K.field(t('illustrate.look.mag_mode'), mode), ...K.field(t('illustrate.look.mag_power'), zoom), ...K.field(t('illustrate.look.mag_size'), rad),
-        K.btn(t('illustrate.look.mag_aim'), () => setTool(host, 'aim'), 'pc-btn pc-btn-sm span', { 'aria-pressed': String(S.tool === 'aim'), dataset: { ilAim: '1' } }));
+        K.btn(t('illustrate.look.mag_aim'), () => setTool(host, 'aim'), 'pc-btn btn-line btn-xs-cc pc-btn-sm span', { 'aria-pressed': String(S.tool === 'aim'), dataset: { ilAim: '1' } }));
     }
     box.append(el('div', { className: 'pc-sec' }, el('div', { className: 'pc-sec-head' }, el('h3', { className: 'pc-h' }, t('illustrate.panel.look'))), g));
   }
@@ -1002,8 +1002,8 @@ function renderPanel(host, box) {
       el('div', { className: 'pc-props' }, ...K.field(t('illustrate.list.scope'), scope)),
       el('div', { className: 'il-list-wrap' }, table),
       el('div', { className: 'pc-actions' },
-        K.btn(t('illustrate.list.balloon_all'), () => balloonAll(host), 'pc-btn pc-btn-sm', { dataset: { ilBalloons: '1' } }),
-        K.btn(t('illustrate.list.csv'), () => saveCsv(host), 'pc-btn pc-btn-sm', { dataset: { ilCsv: '1' } })),
+        K.btn(t('illustrate.list.balloon_all'), () => balloonAll(host), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilBalloons: '1' } }),
+        K.btn(t('illustrate.list.csv'), () => saveCsv(host), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilCsv: '1' } })),
       el('label', { className: 'pc-check' }, showTbl, t('illustrate.list.in_view')));
     if (shown) {
       const cols = el('div', { className: 'il-cols', role: 'group', 'aria-label': t('illustrate.list.columns') });
@@ -1027,11 +1027,11 @@ function renderPanel(host, box) {
     const sc = shownScene();
     const doKey = (label, fn) => { stopPlay(); edit(host, label, fn, { redraw: false }); S.animTime = S.animTime ?? 0; drawScene(host); };
     const quick = el('div', { className: 'pc-actions' },
-      K.btn(t('illustrate.anim.key_all'), () => doKey(t('illustrate.undo.anim_key'), (x) => TL.keyScene(x, x.scene, at)), 'pc-btn pc-btn-sm', { dataset: { ilKeyAll: '1' } }),
-      K.btn(t('illustrate.anim.key_sel'), () => doKey(t('illustrate.undo.anim_key'), (x) => TL.keyParts(x, x.scene, at, selIds())), 'pc-btn pc-btn-sm', { disabled: !S.sel.size }),
-      K.btn(t('illustrate.anim.key_cam'), () => { syncCamera(host); doKey(t('illustrate.undo.anim_key'), (x) => TL.keyCamera(x, x.scene.camera, at)); }, 'pc-btn pc-btn-sm'),
-      K.btn(t('illustrate.anim.record_explode'), () => doKey(t('illustrate.undo.anim_record'), (x) => TL.recordExplode(x, { ...x.scene, explode: x.scene.explode || (x.explodes[0] ? { ref: x.explodes[0].id, t: 1 } : null) }, { start: a ? a.length : 0, step: 1 })), 'pc-btn pc-btn-sm', { disabled: !m.explodes.length, dataset: { ilRecord: '1' } }),
-      K.btn(t('illustrate.anim.views_stops'), () => doKey(t('illustrate.undo.anim_stops'), (x) => TL.viewsAsStops(x, x.views.map((v) => v.id), { start: a ? a.length + 1 : 0 })), 'pc-btn pc-btn-sm', { disabled: !m.views.length, dataset: { ilStops: '1' } }));
+      K.btn(t('illustrate.anim.key_all'), () => doKey(t('illustrate.undo.anim_key'), (x) => TL.keyScene(x, x.scene, at)), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilKeyAll: '1' } }),
+      K.btn(t('illustrate.anim.key_sel'), () => doKey(t('illustrate.undo.anim_key'), (x) => TL.keyParts(x, x.scene, at, selIds())), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !S.sel.size }),
+      K.btn(t('illustrate.anim.key_cam'), () => { syncCamera(host); doKey(t('illustrate.undo.anim_key'), (x) => TL.keyCamera(x, x.scene.camera, at)); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm'),
+      K.btn(t('illustrate.anim.record_explode'), () => doKey(t('illustrate.undo.anim_record'), (x) => TL.recordExplode(x, { ...x.scene, explode: x.scene.explode || (x.explodes[0] ? { ref: x.explodes[0].id, t: 1 } : null) }, { start: a ? a.length : 0, step: 1 })), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !m.explodes.length, dataset: { ilRecord: '1' } }),
+      K.btn(t('illustrate.anim.views_stops'), () => doKey(t('illustrate.undo.anim_stops'), (x) => TL.viewsAsStops(x, x.views.map((v) => v.id), { start: a ? a.length + 1 : 0 })), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !m.views.length, dataset: { ilStops: '1' } }));
     if (!a) det.append(el('p', { className: 'pc-note' }, t('illustrate.anim.intro')), quick);
     else {
       const fps = a.fps;
@@ -1046,8 +1046,8 @@ function renderPanel(host, box) {
       const width = el('input', { type: 'number', className: 'pc-input', id: K.id(), min: 320, max: 3840, step: 2, value: 1280, dataset: { ilVideoW: '1' } });
       det.append(
         el('div', { className: 'pc-actions' },
-          K.btn(S.playing ? t('illustrate.anim.pause') : t('illustrate.anim.play'), () => (S.playing ? stopPlay(host) : play(host)), 'pc-btn pc-btn-sm is-primary', { dataset: { ilPlay: '1' } }),
-          K.btn(t('illustrate.anim.stop'), () => { stopPlay(host); S.animTime = null; drawScene(host); host.renderPanel(); }, 'pc-btn pc-btn-sm', { dataset: { ilStop: '1' } }),
+          K.btn(S.playing ? t('illustrate.anim.pause') : t('illustrate.anim.play'), () => (S.playing ? stopPlay(host) : play(host)), 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', { dataset: { ilPlay: '1' } }),
+          K.btn(t('illustrate.anim.stop'), () => { stopPlay(host); S.animTime = null; drawScene(host); host.renderPanel(); }, 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', { dataset: { ilStop: '1' } }),
           el('label', { className: 'pc-check' }, loop, t('illustrate.anim.loop'))),
         el('div', { className: 'pc-props' }, ...K.field(t('illustrate.anim.time'), range), el('span', { className: 'k' }), timeOut, ...K.field(t('illustrate.anim.length'), len)),
         el('p', { className: 'pc-props-sub' }, t('illustrate.anim.keys_here', { time: fmtTime(at) })), quick,
@@ -1055,8 +1055,8 @@ function renderPanel(host, box) {
         el('p', { className: 'pc-props-sub' }, t('illustrate.anim.video')),
         el('div', { className: 'pc-props' }, ...K.field(t('illustrate.anim.video_kind'), kind), ...K.field(t('illustrate.export.width'), width)),
         el('div', { className: 'pc-actions' },
-          K.btn(t('illustrate.anim.video_save'), () => saveVideo(host, kind.value, Number(width.value)), 'pc-btn pc-btn-sm', { dataset: { ilVideo: '1' } }),
-          K.btn(t('illustrate.anim.clear'), () => { stopPlay(host); S.animTime = null; edit(host, t('illustrate.undo.anim_clear'), (x) => { x.anim = null; }); }, 'pc-btn pc-btn-sm')));
+          K.btn(t('illustrate.anim.video_save'), () => saveVideo(host, kind.value, Number(width.value)), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilVideo: '1' } }),
+          K.btn(t('illustrate.anim.clear'), () => { stopPlay(host); S.animTime = null; edit(host, t('illustrate.undo.anim_clear'), (x) => { x.anim = null; }); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm')));
     }
     box.append(det);
   }
@@ -1068,7 +1068,7 @@ function renderPanel(host, box) {
     const setIns = (label, fn) => edit(host, label, (x) => { fn(x.instructions); x.instructions = IN.readInstructions(x.instructions, { viewIds: new Set(x.views.map((v) => v.id)) }); }, { redraw: false });
     if (!ins) {
       det.append(el('p', { className: 'pc-note' }, t('illustrate.ins.intro')),
-        K.btn(t('illustrate.ins.start'), () => { edit(host, t('illustrate.undo.ins_start'), (x) => { x.instructions = IN.defaultInstructions(x); }, { redraw: false }); S.open.add('ins'); host.renderPanel(); }, 'pc-btn pc-btn-sm', { disabled: !m.views.length, dataset: { ilInsStart: '1' } }));
+        K.btn(t('illustrate.ins.start'), () => { edit(host, t('illustrate.undo.ins_start'), (x) => { x.instructions = IN.defaultInstructions(x); }, { redraw: false }); S.open.add('ins'); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !m.views.length, dataset: { ilInsStart: '1' } }));
     } else {
       const input = (value, max, onchange, extra = {}) => { const i = el('input', { className: 'pc-input', id: K.id(), maxLength: max, ...extra }); i.value = value; i.addEventListener('change', () => onchange(i.value)); return i; };
       const area = (value, onchange, extra = {}) => { const a = el('textarea', { className: 'pc-input', id: K.id(), rows: 2, ...extra }); a.value = value; a.addEventListener('change', () => onchange(a.value)); return a; };
@@ -1089,10 +1089,10 @@ function renderPanel(host, box) {
         ...K.field(t('illustrate.ins.accent'), accent),
         ...K.field(t('illustrate.ins.footer'), input(T.footer, 160, (v) => setIns(t('illustrate.undo.ins_template'), (x) => { x.template.footer = v; }))),
         el('div', { className: 'pc-actions span' },
-          K.btn(T.logo ? t('illustrate.ins.logo_change') : t('illustrate.ins.logo_add'), () => pickFile(host, 'image/png,image/jpeg', async (f) => { const src = await pictureUrl(host, f); if (src) setIns(t('illustrate.undo.ins_template'), (x) => { x.template.logo = src; }); }), 'pc-btn pc-btn-sm'),
-          T.logo ? K.btn(t('illustrate.ins.logo_remove'), () => setIns(t('illustrate.undo.ins_template'), (x) => { x.template.logo = ''; }), 'pc-btn pc-btn-sm') : null,
-          K.btn(t('illustrate.ins.template_save'), () => host.downloadBlob(safeName(ins.title || m.name) + IN.TEMPLATE_EXT, new Blob([IN.templateText(T)], { type: 'application/json' }), 'application/json'), 'pc-btn pc-btn-sm'),
-          K.btn(t('illustrate.ins.template_open'), () => pickFile(host, IN.TEMPLATE_EXT + ',.json', async (f) => { let tpl; try { tpl = IN.readTemplate(await f.text()); } catch { host.status(t('illustrate.ins.template_bad', { name: f.name }), true); return; } setIns(t('illustrate.undo.ins_template'), (x) => { x.template = tpl; }); }), 'pc-btn pc-btn-sm'))));
+          K.btn(T.logo ? t('illustrate.ins.logo_change') : t('illustrate.ins.logo_add'), () => pickFile(host, 'image/png,image/jpeg', async (f) => { const src = await pictureUrl(host, f); if (src) setIns(t('illustrate.undo.ins_template'), (x) => { x.template.logo = src; }); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm'),
+          T.logo ? K.btn(t('illustrate.ins.logo_remove'), () => setIns(t('illustrate.undo.ins_template'), (x) => { x.template.logo = ''; }), 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm') : null,
+          K.btn(t('illustrate.ins.template_save'), () => host.downloadBlob(safeName(ins.title || m.name) + IN.TEMPLATE_EXT, new Blob([IN.templateText(T)], { type: 'application/json' }), 'application/json'), 'pc-btn btn-line btn-xs-cc pc-btn-sm'),
+          K.btn(t('illustrate.ins.template_open'), () => pickFile(host, IN.TEMPLATE_EXT + ',.json', async (f) => { let tpl; try { tpl = IN.readTemplate(await f.text()); } catch { host.status(t('illustrate.ins.template_bad', { name: f.name }), true); return; } setIns(t('illustrate.undo.ins_template'), (x) => { x.template = tpl; }); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm'))));
       const steps = el('ol', { className: 'il-steps' });
       ins.steps.forEach((st, k) => {
         const view = el('select', { className: 'pc-select', id: K.id() }, ...m.views.map((v) => el('option', { value: v.id, selected: v.id === st.view }, v.name)));
@@ -1116,9 +1116,9 @@ function renderPanel(host, box) {
       det.append(el('p', { className: 'pc-props-sub' }, t('illustrate.ins.steps')), steps,
         el('div', { className: 'pc-props' }, ...K.field(t('illustrate.ins.add_step'), addView)),
         el('div', { className: 'pc-actions' },
-          K.btn(t('illustrate.ins.add'), () => setIns(t('illustrate.undo.ins_step'), (x) => { x.steps.push(...IN.stepsFromViews(m, [addView.value])); }), 'pc-btn pc-btn-sm', { disabled: !m.views.length }),
-          K.btn(t('illustrate.ins.pdf'), () => saveInstructions(host, 'pdf'), 'pc-btn pc-btn-sm is-primary', { dataset: { ilInsPdf: '1' } }),
-          K.btn(t('illustrate.ins.html'), () => saveInstructions(host, 'html'), 'pc-btn pc-btn-sm', { dataset: { ilInsHtml: '1' } })));
+          K.btn(t('illustrate.ins.add'), () => setIns(t('illustrate.undo.ins_step'), (x) => { x.steps.push(...IN.stepsFromViews(m, [addView.value])); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !m.views.length }),
+          K.btn(t('illustrate.ins.pdf'), () => saveInstructions(host, 'pdf'), 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', { dataset: { ilInsPdf: '1' } }),
+          K.btn(t('illustrate.ins.html'), () => saveInstructions(host, 'html'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilInsHtml: '1' } })));
     }
     box.append(det);
   }
@@ -1158,9 +1158,9 @@ function renderPanel(host, box) {
         el('dt', { className: 'k' }, t('illustrate.sel.material')), el('dd', { className: 'v' }, part.material || '—')) : null,
       el('div', { className: 'pc-props' }, ...K.field(t('illustrate.sel.opacity'), op), ...K.field(t('illustrate.sel.colour'), col)),
       el('div', { className: 'pc-actions' },
-        K.btn(t('illustrate.sel.same_part'), () => { S.sel = new Set(MN.sameParts(m, ids)); drawScene(host); host.renderAll(); }, 'pc-btn pc-btn-sm', { dataset: { ilSame: '1' } }),
-        K.btn(t('illustrate.sel.plain'), () => setLook(host, t('illustrate.undo.plain'), { ghost: false, opacity: 1, color: null }), 'pc-btn pc-btn-sm'),
-        K.btn(t('illustrate.sel.clear'), () => { S.sel = new Set(); drawScene(host); host.renderAll(); }, 'pc-btn pc-btn-sm'))));
+        K.btn(t('illustrate.sel.same_part'), () => { S.sel = new Set(MN.sameParts(m, ids)); drawScene(host); host.renderAll(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ilSame: '1' } }),
+        K.btn(t('illustrate.sel.plain'), () => setLook(host, t('illustrate.undo.plain'), { ghost: false, opacity: 1, color: null }), 'pc-btn btn-line btn-xs-cc pc-btn-sm'),
+        K.btn(t('illustrate.sel.clear'), () => { S.sel = new Set(); drawScene(host); host.renderAll(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm'))));
   }
   return t('illustrate.ws.label');
 }
@@ -1190,7 +1190,7 @@ function annotEditor(host, K, a) {
     st.addEventListener('change', () => set(t('illustrate.undo.annot_arrow'), { arrow: { ...a.arrow, style: st.value } }));
     const ln = el('input', { type: 'number', className: 'pc-input', id: K.id(), min: 0.1, step: 'any', value: Number(a.arrow.len.toFixed(2)) });
     ln.addEventListener('change', () => { const v = Number(ln.value); if (v > 0 && v < 1e6) set(t('illustrate.undo.annot_arrow'), { arrow: { ...a.arrow, len: v } }); });
-    const flip = K.btn(t('illustrate.annot.flip'), () => set(t('illustrate.undo.annot_arrow'), { arrow: { ...a.arrow, dir: a.arrow.dir.map((x) => -x) } }), 'pc-btn pc-btn-sm span');
+    const flip = K.btn(t('illustrate.annot.flip'), () => set(t('illustrate.undo.annot_arrow'), { arrow: { ...a.arrow, dir: a.arrow.dir.map((x) => -x) } }), 'pc-btn btn-line btn-xs-cc pc-btn-sm span');
     g.append(...K.field(t('illustrate.annot.style'), st), ...K.field(t('illustrate.annot.length'), ln), flip);
   }
   if (a.kind === 'measure') {
@@ -1203,7 +1203,7 @@ function annotEditor(host, K, a) {
   const col = el('input', { type: 'color', className: 'il-colour', id: K.id(), value: a.style?.color || '#1b1b1b' });
   col.addEventListener('change', () => set(t('illustrate.undo.annot_style'), { style: { ...a.style, color: col.value } }));
   if (a.kind !== 'picture') g.append(...K.field(t('illustrate.annot.size'), size), ...K.field(t('illustrate.annot.colour'), col));
-  g.append(el('div', { className: 'pc-actions span' }, K.btn(t('illustrate.annot.delete'), () => { edit(host, t('illustrate.undo.delete_annot'), (m) => AN.removeAnnotation(m, a.id)); S.annSel = null; host.renderAll(); }, 'pc-btn pc-btn-sm', { dataset: { ilAnnotDel: a.id } })));
+  g.append(el('div', { className: 'pc-actions span' }, K.btn(t('illustrate.annot.delete'), () => { edit(host, t('illustrate.undo.delete_annot'), (m) => AN.removeAnnotation(m, a.id)); S.annSel = null; host.renderAll(); }, 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', { dataset: { ilAnnotDel: a.id } })));
   return g;
 }
 async function renameView(host, id) {

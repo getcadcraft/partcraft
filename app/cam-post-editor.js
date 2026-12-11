@@ -35,14 +35,14 @@ export function openPostEditor(host, { text, isNew = false, program = null, exis
   const { el } = host;
   return new Promise((resolve) => {
     const dlg = el('dialog', { className: 'pc-dialog', 'aria-labelledby': 'pc-pe-title', dataset: { mpostEditor: '1' } });
-    for (const [k, v] of [['width', 'min(60rem, 96vw)'], ['max-height', '92vh'], ['padding', '1rem'], ['overflow', 'auto'], ['color', 'inherit'], ['background', 'var(--sheet, Canvas)']]) dlg.style.setProperty(k, v);
+    for (const [k, v] of [['width', 'min(60rem, 96vw)'], ['max-height', '92vh'], ['padding', '1rem'], ['overflow', 'auto']]) dlg.style.setProperty(k, v);
     const area = el('textarea', { className: 'pc-input', id: 'pc-pe-text', rows: 24, wrap: 'off', 'aria-describedby': 'pc-pe-status', dataset: { mpostText: '1' } });
     area.value = text;
     area.spellcheck = false;
     // i18n-ignore: a font list
-    for (const [k, v] of [['font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'], ['font-size', '.8125rem'], ['width', '100%'], ['tab-size', '2'], ['white-space', 'pre'], ['overflow', 'auto']]) area.style.setProperty(k, v);
+    for (const [k, v] of [['font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'], ['width', '100%'], ['tab-size', '2'], ['white-space', 'pre'], ['overflow', 'auto']]) area.style.setProperty(k, v);
     const status = el('p', { className: 'pc-note', id: 'pc-pe-status', role: 'status', dataset: { mpostStatus: '1' } });
-    const jump = el('button', { type: 'button', className: 'pc-btn', dataset: { mpostJump: '1' } }, t('cam.post.editor.go_to_line'));
+    const jump = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { mpostJump: '1' } }, t('cam.post.editor.go_to_line'));
     const prog = el('select', { className: 'pc-select', id: 'pc-pe-prog', 'aria-label': t('cam.post.editor.preview_of') },
       el('option', { value: 'sample' }, t('cam.post.editor.sample')), ...(program ? [el('option', { value: 'part' }, t('cam.post.editor.this_part'))] : []));
     if (program) prog.value = 'part';
@@ -56,10 +56,10 @@ export function openPostEditor(host, { text, isNew = false, program = null, exis
       el('dl', { className: 'pc-dl' }, ...Object.entries(POST_EVENTS).flatMap(([ev, groups]) => [
         el('dt', {}, 'on ' + ev), el('dd', {}, [...new Set(groups.flatMap((g) => POST_VARS[g]))].join('  ')),
       ])));
-    const save = el('button', { type: 'button', className: 'pc-btn is-primary', dataset: { mpostSave: '1' } }, t('cam.post.editor.save'));
-    const cancel = el('button', { type: 'button', className: 'pc-btn', dataset: { mpostCancel: '1' } }, t('cam.post.editor.cancel'));
-    const exportBtn = el('button', { type: 'button', className: 'pc-btn', dataset: { mpostExport: '1' } }, t('cam.post.editor.export'));
-    const del = onDelete ? el('button', { type: 'button', className: 'pc-btn is-danger', dataset: { mpostDelete: '1' } }, t('cam.post.editor.delete')) : null;
+    const save = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', dataset: { mpostSave: '1' } }, t('cam.post.editor.save'));
+    const cancel = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { mpostCancel: '1' } }, t('cam.post.editor.cancel'));
+    const exportBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { mpostExport: '1' } }, t('cam.post.editor.export'));
+    const del = onDelete ? el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc is-danger', dataset: { mpostDelete: '1' } }, t('cam.post.editor.delete')) : null;
     dlg.append(
       el('h2', { id: 'pc-pe-title', className: 'pc-props-sub' }, isNew ? t('cam.post.editor.title_new') : t('cam.post.editor.title')),
       el('p', { className: 'pc-note' }, t('cam.post.editor.intro')),

@@ -61,13 +61,13 @@ export function mountStepBatch(mc) {
     const filesIn = el('input', { type: 'file', multiple: true, accept: '.step,.stp,.zip', className: 'visually-hidden', tabIndex: -1, 'aria-hidden': 'true', dataset: { sbFiles: '' } });
     const folderIn = el('input', { type: 'file', multiple: true, className: 'visually-hidden', tabIndex: -1, 'aria-hidden': 'true', dataset: { sbFolderInput: '' } });
     folderIn.setAttribute('webkitdirectory', '');
-    const bFiles = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm', dataset: { sbPickFiles: '' } }, el('i', { className: 'bi bi-files', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_files'));
-    const bFolder = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm', dataset: { sbPickFolder: '' } }, el('i', { className: 'bi bi-folder2-open', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_folder'));
-    const bRun = el('button', { type: 'button', className: 'pc-btn is-primary', disabled: true, dataset: { key: 'run', sbRun: '' } }, t('step.batch.read'));
-    const bOpen = el('button', { type: 'button', className: 'pc-btn is-primary', hidden: true, dataset: { key: 'open', sbOpen: '' } }, t('step.batch.open_project'));
-    const bSave = el('button', { type: 'button', className: 'pc-btn', hidden: true, dataset: { key: 'report', sbReport: '' } }, t('step.batch.save_report'));
-    const bStop = el('button', { type: 'button', className: 'pc-btn', hidden: true, dataset: { key: 'stop', sbStop: '' } }, t('step.batch.stop'));
-    const bClose = el('button', { type: 'button', className: 'pc-btn', dataset: { key: 'cancel', sbClose: '' } }, t('app.btn.cancel'));
+    const bFiles = el('button', { type: 'button', className: 'btn-line btn-xs-cc', dataset: { sbPickFiles: '' } }, el('i', { className: 'bi bi-files', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_files'));
+    const bFolder = el('button', { type: 'button', className: 'btn-line btn-xs-cc', dataset: { sbPickFolder: '' } }, el('i', { className: 'bi bi-folder2-open', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_folder'));
+    const bRun = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', disabled: true, dataset: { key: 'run', sbRun: '' } }, t('step.batch.read'));
+    const bOpen = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', hidden: true, dataset: { key: 'open', sbOpen: '' } }, t('step.batch.open_project'));
+    const bSave = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', hidden: true, dataset: { key: 'report', sbReport: '' } }, t('step.batch.save_report'));
+    const bStop = el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc', hidden: true, dataset: { key: 'stop', sbStop: '' } }, t('step.batch.stop'));
+    const bClose = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { key: 'cancel', sbClose: '' } }, t('app.btn.cancel'));
     const viaAddon = !!window.ccAddons?.importerFor?.('x.step');   // 0.12: an add-on reads the files (one part per file, names and colours kept)
     const intro = el('p', { className: 'pc-note' }, t(viaAddon ? 'step.batch.intro_addon' : 'step.batch.intro'));
     const facts = el('p', { className: 'pc-note' }, t(viaAddon ? 'step.batch.what_comes_addon' : 'step.batch.what_comes'));

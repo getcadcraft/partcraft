@@ -22,6 +22,7 @@ General notes about keys in the browser, and on keyboards without function keys:
 | {{key:Ctrl+Shift+F}} | Screen mode: normal, full screen, full screen with the bars hidden. Control on a Mac too, not ⌘ |
 | {{key:Esc}} | Leave full screen (when in full screen) |
 | {{key:Mod+,}} | Settings, including the PartCraft tab (see [PartCraft settings](topic:settings)) |
+| {{key:Alt+1}} … {{key:Alt+4}} | Go to the first four saved views of the part or assembly (Option on a Mac). See [Save a view by name](topic:view-cube#save-a-view-by-name) |
 
 In a panel's number box, {{key:Mod+Z}} is the browser's own text undo. In the number box over a sketch dimension, it undoes in PartCraft.
 
@@ -57,6 +58,7 @@ In a number box, these keys copy and paste text as usual. Selected text in a pan
 | {{key:Esc}} | Stop choosing a sketch plane, or clear the selection (including edges or faces picked with {{key:Shift}}) |
 | {{key:Shift+F}} | Selection filter: step through faces, edges, points, bodies, sketch items and back to everything. {{key:Shift+Alt+F}} turns it off. See [Selection filter](topic:selection-filter) |
 | {{key:Shift+M}} | With the marking menu switched on in Settings: open the ring of commands at the pointer, in the 3D view and in a sketch. Arrow keys go round it, {{key:Enter}} runs, {{key:Esc}} closes. See [Marking menu](topic:marking-menu) |
+| {{key:N}} / {{key:Shift+N}} | Look at one body at a time: the next or previous body; {{key:H}} hides or shows it while stepping, {{key:Esc}} ends. See [Look at one body at a time](topic:bodies#look-at-one-body-at-a-time-and-see-through-or-click-through-a-body) |
 | {{key:Shift+L}} | List everything under the pointer, see through to what is hidden, and pick it (or hold the left button still for half a second). See [Pick what is hidden](topic:clarify-selection) |
 
 ## In the 3D view
@@ -219,3 +221,7 @@ Touch and trackpad gestures: [Trackpad, touch and small screens](topic:trackpad-
 ## Where Move lives
 
 Move lives in the Features group's {{ui:More}} menu as {{ui:Move body}}, in the {{ui:Move}} box where you type ΔX, ΔY and ΔZ, and as {{ui:Drag to move}} arrows on the part.
+
+## When the working card is up
+
+While the working card is on screen, {{key:Esc}} does what its Stop button does: it stops that job (the newest card, if several are up). It does nothing to a card that has no Stop button, and a text box or a dialog that has the focus keeps its own {{key:Esc}}. Work that never opens the card is not covered.

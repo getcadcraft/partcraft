@@ -324,8 +324,8 @@ function renderPanel(host, box) {
   for (const p of F.busy ? [] : problems) sb.append(el('div', { className: 'pc-msg' }, el('p', {}, p)));
   if (F.error) sb.append(el('div', { className: 'pc-msg is-error', dataset: { flowError: '1' } }, el('p', {}, F.error)));
   sb.append(el('div', { className: 'pc-actions' },
-    K.btn(t('study.flow.ui.btn.solve'), () => solve(host), 'pc-btn is-primary', { disabled: F.busy || problems.length > 0, dataset: { flowSolve: '1' } }),
-    K.btn(t('study.flow.ui.btn.stop'), () => stop(host), 'pc-btn', { disabled: !F.busy, dataset: { flowStop: '1' } })));
+    K.btn(t('study.flow.ui.btn.solve'), () => solve(host), 'pc-btn btn-plot btn-xs-cc is-primary', { disabled: F.busy || problems.length > 0, dataset: { flowSolve: '1' } }),
+    K.btn(t('study.flow.ui.btn.stop'), () => stop(host), 'pc-btn btn-line btn-danger btn-xs-cc', { disabled: !F.busy, dataset: { flowStop: '1' } })));
   if (F.busy) {
     F.progressEl = el('p', { className: 'pc-note', dataset: { flowProgress: '1' }, role: 'status' }, progressText());
     F.canvasEl = el('canvas', { width: 560, height: 150, className: 'pc-flow-res', 'aria-label': t('study.flow.ui.res_history'), dataset: { flowResiduals: '1' } });
@@ -347,7 +347,7 @@ function renderOpenings(host, box, K, fl, set) {
     el('p', { className: 'pc-note' }, t('study.flow.ui.open.note')),
     el('div', { className: 'pc-actions' },
       K.sel([['inlet', ROLE_LABEL.inlet], ['outlet', ROLE_LABEL.outlet]], addRole, (v) => { addRole = v; }, { flowAddRole: '1' }),
-      K.btn(t('study.flow.ui.btn.add'), () => addOpening(host, addRole), 'pc-btn', { dataset: { flowAdd: '1' } }))));
+      K.btn(t('study.flow.ui.btn.add'), () => addOpening(host, addRole), 'pc-btn btn-line btn-xs-cc', { dataset: { flowAdd: '1' } }))));
   const list = el('div', { className: 'pc-list', role: 'listbox', 'aria-label': t('study.flow.ui.open.list') });
   for (const o of fl.openings) {
     const missing = rg && rg.faces ? o.faces.filter((f) => findFaceIndex(rg.faces, f) < 0).length : 0;
@@ -370,8 +370,8 @@ function renderOpenings(host, box, K, fl, set) {
   } else g.append(...K.field(t('study.flow.ui.open.pressure'), K.num(o.p, (v) => seto(t('study.flow.ui.undo.outlet_pressure'), (x) => { x.p = v; }), { min: -1e8, max: 1e8, data: { flowP: '1' } })));
   g.append(el('span', { className: 'k' }, t('study.flow.ui.open.faces_label')), el('span', { className: 'v' }, faceWords(host, o.faces)));
   const acts = el('div', { className: 'pc-actions' },
-    K.btn(F.picking ? t('study.flow.ui.pick.done_btn') : t('study.flow.ui.pick.btn'), () => { F.picking = !F.picking; host.status(F.picking ? t('study.flow.ui.pick.hint') : t('study.flow.ui.pick.done')); host.renderPanel(); }, 'pc-btn' + (F.picking ? ' is-primary' : ''), { dataset: { flowPick: '1' }, 'aria-pressed': String(F.picking) }),
-    K.btn(t('study.flow.ui.btn.delete'), () => { set(t('study.flow.ui.undo.delete', { name: openingName(o) }), (f) => { f.openings = f.openings.filter((y) => y.id !== o.id); }); F.sel = null; F.picking = false; host.renderPanel(); }, 'pc-btn', { dataset: { flowDelete: '1' } }));
+    K.btn(F.picking ? t('study.flow.ui.pick.done_btn') : t('study.flow.ui.pick.btn'), () => { F.picking = !F.picking; host.status(F.picking ? t('study.flow.ui.pick.hint') : t('study.flow.ui.pick.done')); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (F.picking ? ' is-primary' : ''), { dataset: { flowPick: '1' }, 'aria-pressed': String(F.picking) }),
+    K.btn(t('study.flow.ui.btn.delete'), () => { set(t('study.flow.ui.undo.delete', { name: openingName(o) }), (f) => { f.openings = f.openings.filter((y) => y.id !== o.id); }); F.sel = null; F.picking = false; host.renderPanel(); }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { flowDelete: '1' } }));
   box.append(el('div', { className: 'pc-block' }, g, acts, el('p', { className: 'pc-note' }, t(o.role === 'inlet' ? 'study.flow.ui.open.note_inlet' : 'study.flow.ui.open.note_outlet', { what: describeOpening(o) }))));
 }
 

@@ -45,6 +45,8 @@ Geometry from a DXF file (see [Open a DXF as a sketch](topic:open-dxf-sketch)) o
 - **{{ui:Add missing relations}}** finds what the geometry seems to want: ends at the same place (Coincident), lines within half a degree of level or upright (Horizontal, Vertical), and a line and an arc that meet in the same direction (Tangent). The first time you choose it, it only **shows** what it found: it selects the geometry and counts each kind in the status bar. Choose it again to add them all as one step; one {{ui:Undo}} takes them all away.
 - **{{ui:Fitting relation}}**: select one line, or two things, and it adds the one relation that fits how they lie now: Horizontal or Vertical for a line; Parallel, Collinear or Perpendicular for two lines; Concentric, Tangent or Equal for two circles or arcs; Tangent for a line and a circle; Coincident or Midpoint for a point and a line.
 
+In the lab, [Fully define](topic:relations-dimensions#fully-define-in-one-step) goes further: it lists the relations and also the dimensions the sketch still needs, for you to tick before anything is added.
+
 ## Hide relation symbols
 
 **{{ui:Hide relation symbols}}** hides the small relation boxes beside the geometry, for a clearer view of a busy sketch. A relation you select, and one that fails, still shows. Choose it again to show them all. Dimensions always show.

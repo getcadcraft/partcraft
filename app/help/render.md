@@ -1,9 +1,9 @@
 ---
 title: Render a part or an assembly
-summary: The Render workspace makes pictures and turntable videos of a part or an assembly, with finishes taken from the part's material, anodized and painted finishes, lighting sets, a fast engine and a path tracer.
+summary: The Render workspace makes pictures, turntable videos and looping GIFs of a part or an assembly, with finishes taken from the part's material, anodized and painted finishes, lighting sets, a fast engine and a path tracer.
 section: tasks
 order: 159
-keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, turntable, video, animation, illustrate
+keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, turntable, video, animation, gif, looping, illustrate
 ---
 
 Choose {{ui:Render}} in the {{ui:Workspace}} switcher in the toolbar, after File, Edit and View. It works on the open part, or on the open assembly. The picture is taken **from where you are looking**: turn the view first, then render. The whole model is fitted into the picture, so zooming and panning do not matter.
@@ -40,7 +40,34 @@ A section cut that is on in the view is applied to the picture; the cut faces ar
 
 ## Turntable
 
-{{ui:Render turntable}} makes one full turn of the model in the same light, as a WebM or MP4 video, or as PNG frames in a ZIP. It uses the fast engine and is at most 1920 wide. If the browser cannot make the video you chose, you get the next kind it can. {{ui:Stop}} ends it and saves nothing.
+{{ui:Render turntable}} makes one full turn of the model in the same light. {{ui:File}} chooses a WebM or MP4 video, PNG frames in a ZIP, or a {{ui:Looping GIF}}. It uses the fast engine; a video or the PNG frames are at most 1920 wide. If the browser cannot make the video you chose, you get the next kind it can. {{ui:Stop}} ends it and saves nothing.
+
+### A looping GIF
+
+A GIF plays by itself, over and over, in most chats and forums, where a video file often waits for a click. Choose {{ui:Looping GIF}}, then:
+
+- {{ui:GIF size}}: 320, 480 or 640 pixels on the longer side (480 at the start). It is the {{ui:Size}} of the picture made smaller to fit; a smaller size is not made larger.
+- The rate is at most 15 frames a second. With 24 or 30 chosen, fewer frames are drawn, evenly around the turn, and one turn still takes the time you set.
+
+When it is done the GIF plays on top of the view with its pixel size, frame count and file size. {{ui:Save GIF}} downloads it.
+
+Prefer a video when the place you post it plays one: a GIF has only 256 colors, so soft shading can show steps, and the file is larger. A shorter turn or a smaller {{ui:GIF size}} makes the file smaller. The background is not transparent.
+
+## Decals: a logo or label on a face
+
+A decal puts a picture, such as a logo, a rating label or scale marks, on a face. It shows in the pictures from both engines, and the part's finish shows through the see-through parts of the picture. It is not part of the shape: it is not in exported STEP, STL, 3MF or glTF files and does not change mass or any calculation.
+
+1. In {{ui:Decals}} click {{ui:Add decal…}} and choose a PNG, JPEG or SVG file. A picture with see-through parts (a PNG or SVG) works best. An SVG is drawn once, up to 4096 pixels on its long side; a larger picture is made smaller to fit.
+2. Click a flat or round face in the view. The decal lands in the middle of the face, with the picture's own proportions.
+3. Click {{ui:Edit}} on the decal. Type the {{ui:Width (mm)}}, {{ui:Height (mm)}}, {{ui:Angle (°)}} and the offsets from the middle of the face. {{ui:Opacity (0–1)}} and {{ui:Gloss (0–1)}} change how it is drawn. {{ui:Over other decals}} puts it above another decal on the same face.
+
+{{ui:Hidden}} leaves a decal out of the pictures. {{ui:Duplicate}} copies it on the same face, {{ui:Copy to face…}} onto another one, {{ui:Move to face…}} moves it, and {{ui:Remove}} deletes it. Every change is one undo step.
+
+A decal follows its face when you change the model. If the face is gone, the decal is kept and marked {{ui:Face not found}}; use {{ui:Put on face…}} to put it on another face. In an assembly each placed part shows its own decals; open the part to change them. On a round face the picture is projected straight onto the face, so a small decal fits best.
+
+The decals and their pictures are saved in the part file. A file without decals opens as it did, and an older version of PartCraft opens a file with decals and leaves them out.
+
+In the fast engine a picture is cut out where it is less than half opaque; the path tracer blends it. Dragging a decal in the view and turning it with a handle are not built yet: use the number fields.
 
 ## Use a picture in a manual
 

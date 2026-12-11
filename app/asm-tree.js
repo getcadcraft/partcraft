@@ -35,9 +35,22 @@ function gatherPatterns(nodes, patterns) {
   return nodes.filter((n) => !gone.has(n)).map((n) => made.get(n) || n);
 }
 
-function fold(nodes, parent, patterns) {
-  for (const n of nodes) if (n.kind === 'sub') n.kids = fold(n.kids, n.id, patterns);
-  nodes = gatherPatterns(nodes, patterns);
+/** 0.14 MW.366: a rigid group's parts become one row ('rigid') with the parts under it, where its first part stood (only when all its parts are on this level). */
+function gatherGroups(nodes, groups) {
+  if (!groups?.length) return nodes;
+  const gone = new Set(), made = new Map();
+  for (const g of groups) {
+    const kids = g.parts.map((id) => nodes.find((n) => n.kind === 'inst' && n.id === id));
+    if (kids.some((k) => !k)) continue;
+    for (const k of kids.slice(1)) gone.add(k);
+    made.set(kids[0], { kind: 'rigid', id: g.id, name: g.name, kids });
+  }
+  return nodes.filter((n) => !gone.has(n)).map((n) => made.get(n) || n);
+}
+
+function fold(nodes, parent, patterns, groups) {
+  for (const n of nodes) if (n.kind === 'sub') n.kids = fold(n.kids, n.id, patterns, groups);
+  nodes = gatherGroups(gatherPatterns(nodes, patterns), groups);
   const by = new Map();
   for (const n of nodes) if (n.kind === 'inst') { const k = familyName(n.name); if (!by.has(k)) by.set(k, []); by.get(k).push(n); }
   const out = [], done = new Set();
@@ -64,14 +77,14 @@ function find(nodes, q) {
  * flat: SUB.treeRows(asm) · names(kind, id) · flipped: ids of groups the person opened or closed (a family starts closed, a sub-assembly open)
  * · query: the search text. → rows [{ kind, id, name, depth, insts: [instance ids it stands for], open (groups), path: [group ids above] }]
  */
-export function asmRows(flat, names, { flipped = new Set(), query = '', patterns = null } = {}) {
+export function asmRows(flat, names, { flipped = new Set(), query = '', patterns = null, groups = null } = {}) {
   const q = query.trim().toLowerCase();
-  let nodes = fold(nest(flat, names), '', patterns);
+  let nodes = fold(nest(flat, names), '', patterns, groups);
   if (q) nodes = find(nodes, q);
   const out = [];
   const walk = (list, depth, path) => {
     for (const n of list) {
-      const group = n.kind !== 'inst', open = group && (!!q || (n.kind === 'sub' || n.kind === 'pattern') !== flipped.has(n.id));
+      const group = n.kind !== 'inst', open = group && (!!q || (n.kind === 'sub' || n.kind === 'pattern' || n.kind === 'rigid') !== flipped.has(n.id));
       out.push({ kind: n.kind, id: n.id, name: n.name, depth, path, insts: n.all || members(n), ...(group ? { open } : {}) });   // all: the eye of a searched group still means the whole group
       if (open) walk(n.kids, depth + 1, [...path, n.id]);
     }
@@ -81,15 +94,15 @@ export function asmRows(flat, names, { flipped = new Set(), query = '', patterns
 }
 
 /** The flips that open every group above an instance (so a part picked in the view shows in the list). */
-export function revealFlips(flat, names, instId, flipped, patterns = null) {
+export function revealFlips(flat, names, instId, flipped, patterns = null, groups = null) {
   const next = new Set(flipped);
   const walk = (list, above) => {
     for (const n of list) {
-      if (n.kind === 'inst' && n.id === instId) { for (const g of above) if (g.kind === 'sub' || g.kind === 'pattern') next.delete(g.id); else next.add(g.id); return true; }
+      if (n.kind === 'inst' && n.id === instId) { for (const g of above) if (g.kind === 'sub' || g.kind === 'pattern' || g.kind === 'rigid') next.delete(g.id); else next.add(g.id); return true; }
       if (walk(n.kids, [...above, n])) return true;
     }
     return false;
   };
-  walk(fold(nest(flat, names), '', patterns), []);
+  walk(fold(nest(flat, names), '', patterns, groups), []);
   return next;
 }

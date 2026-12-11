@@ -11,6 +11,7 @@
 import { checkThisFrame, partTables } from './frame/frame-part.js';
 import { GRADES, DEFAULT_GRADE } from './frame/frame-design.js';
 import { findSection, outline } from './shapes/sections.js';
+import { isSlot } from './slotted.js';
 import { t } from './i18n.js';
 
 const shapes = { findSection, outline };
@@ -25,7 +26,7 @@ export const zUp = (p) => [p[0], -p[2], p[1]];
 export function collectMembers(part, results) {
   const out = [];
   for (const f of part?.features || []) {
-    if (f.type !== 'member' || f.suppressed === true) continue;
+    if (f.type !== 'member' || f.suppressed === true || isSlot(f.section)) continue;   // 0.14 MW.453: slotted aluminium has no strength check
     const info = results?.get?.(f.id)?.info;
     if (!info || !Array.isArray(info.members)) continue;
     for (const m of info.members) {
@@ -77,7 +78,7 @@ export function buildInput(members, st) {
   return { input: { name: st.name || 'frame', members: members.map((m) => ({ id: m.id, a: m.a, b: m.b, section: m.section, roll: m.roll || 0 })), supports, equipment, selfWeight: 1 }, errors };
 }
 
-const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 /** The report tables as CSV: the not-reviewed line first, then each table under its title. */
 export function tablesCsv(tables, notReviewed) {
   const out = [csvCell(notReviewed)];
@@ -95,8 +96,8 @@ export async function openFrameCheck(H) {
   const st = { code: 'asce-aisc', grade: DEFAULT_GRADE['asce-aisc'], fexx: 482.6, weldSize: '', supports: feetOf(members).map(([x, y, z]) => ({ x, y, z, fix: 'pinned' })), equipment: [] };
   let result = null;
 
-  const num = (v, on, extra = {}) => el('input', { type: 'text', inputMode: 'decimal', value: String(v ?? ''), size: 7, onchange: (e) => on(e.target.value), ...extra });
-  const sel = (opts, cur, on, label) => el('select', { onchange: (e) => on(e.target.value), 'aria-label': label }, ...opts.map(([v, text]) => el('option', { value: v, selected: v === cur }, text)));
+  const num = (v, on, extra = {}) => el('input', { type: 'text', className: 'field-cc', inputMode: 'decimal', value: String(v ?? ''), size: 7, onchange: (e) => on(e.target.value), ...extra });
+  const sel = (opts, cur, on, label) => el('select', { className: 'field-cc', onchange: (e) => on(e.target.value), 'aria-label': label }, ...opts.map(([v, text]) => el('option', { value: v, selected: v === cur }, text)));
   const field = (label, ctl) => el('label', { className: 'pcframe-f' }, el('span', {}, label), ctl);
 
   const out = el('div', { className: 'pcframe-result', dataset: { frameResult: '' }, 'aria-live': 'polite' });
@@ -113,7 +114,7 @@ export async function openFrameCheck(H) {
     supBox.replaceChildren(...st.supports.map((s, i) => el('div', { className: 'pcframe-row', dataset: { frameSupport: String(i) } },
       ...['x', 'y', 'z'].map((k) => num(Math.round(s[k] * 1000) / 1000, (v) => { s[k] = v; }, { 'aria-label': k.toUpperCase() })),
       sel(FIX.map((f) => [f, t('pcframe.fix.' + f)]), s.fix, (v) => { s.fix = v; }, t('pcframe.support')),
-      btn('×', () => { st.supports.splice(i, 1); drawSupports(); }, 'pc-btn pcframe-x', { 'aria-label': t('pcframe.remove'), title: t('pcframe.remove') }))));
+      el('button', { type: 'button', className: 'pc-btn btn-icon-cc pcframe-x', onclick: () => { st.supports.splice(i, 1); drawSupports(); }, 'aria-label': t('pcframe.remove'), title: t('pcframe.remove') }, el('i', { className: 'bi bi-x-lg', 'aria-hidden': 'true' })))));
     if (!st.supports.length) supBox.append(el('p', { className: 'pc-note' }, t('pcframe.no_supports')));
   };
   const drawEquipment = () => {
@@ -121,9 +122,9 @@ export async function openFrameCheck(H) {
       el('div', { className: 'pcframe-row' },
         el('input', { type: 'text', value: e.name, size: 14, 'aria-label': t('pcframe.eq_name'), placeholder: t('pcframe.eq_name'), onchange: (ev) => { e.name = ev.target.value; } }),
         num(e.mass, (v) => { e.mass = v; }, { 'aria-label': t('pcframe.eq_mass'), placeholder: t('pcframe.eq_mass') }),
-        btn('×', () => { st.equipment.splice(i, 1); drawEquipment(); }, 'pc-btn pcframe-x', { 'aria-label': t('pcframe.remove'), title: t('pcframe.remove') })),
+        el('button', { type: 'button', className: 'pc-btn btn-icon-cc pcframe-x', onclick: () => { st.equipment.splice(i, 1); drawEquipment(); }, 'aria-label': t('pcframe.remove'), title: t('pcframe.remove') }, el('i', { className: 'bi bi-x-lg', 'aria-hidden': 'true' }))),
       field(t('pcframe.eq_cg'), el('input', { type: 'text', value: e.cg, size: 22, onchange: (ev) => { e.cg = ev.target.value; } })),
-      field(t('pcframe.eq_mounts'), el('textarea', { rows: 3, cols: 26, value: e.mounts, onchange: (ev) => { e.mounts = ev.target.value; } })))));
+      field(t('pcframe.eq_mounts'), el('textarea', { className: 'field-cc', rows: 3, cols: 26, value: e.mounts, onchange: (ev) => { e.mounts = ev.target.value; } })))));
   };
   drawGrade(); drawSupports(); drawEquipment();
 
@@ -152,7 +153,7 @@ export async function openFrameCheck(H) {
         worst: s.worst ? s.worst.id + ' (' + pc(s.worst.util) + ')' : '-' })),
       ...(result.warnings || []).map((w) => el('p', { className: 'pc-note', dataset: { frameWarning: w.code } }, codeWords(w.code, w))),
       ...tables.filter((tab) => show.has(tab.title)).map(tableEl),
-      btn(t('pcframe.save_csv'), () => { H.download(tablesCsv(tables, t('pcframe.not_reviewed')), (H.fileBase?.() || 'part') + ' frame check.csv', 'text/csv'); H.status(t('pcframe.saved_csv')); }, 'pc-btn', { dataset: { frameCsv: '' } })); // i18n-ignore: file name suffix of the saved CSV
+      btn(t('pcframe.save_csv'), () => { H.download(tablesCsv(tables, t('pcframe.not_reviewed')), (H.fileBase?.() || 'part') + ' frame check.csv', 'text/csv'); H.status(t('pcframe.saved_csv')); }, 'pc-btn btn-line btn-xs-cc', { dataset: { frameCsv: '' } })); // i18n-ignore: file name suffix of the saved CSV
   }
 
   const body = el('div', { className: 'pcframe', dataset: { frameDialog: '' } },
@@ -162,12 +163,12 @@ export async function openFrameCheck(H) {
       gradeBox, weldBox),
     el('p', { className: 'pc-props-sub' }, t('pcframe.supports')), supBox,
     el('div', { className: 'pc-actions' },
-      btn(t('pcframe.add_support'), () => { st.supports.push({ x: 0, y: 0, z: 0, fix: 'pinned' }); drawSupports(); }, 'pc-btn', { dataset: { frameAddSupport: '' } }),
-      btn(t('pcframe.feet'), () => { st.supports = feetOf(members).map(([x, y, z]) => ({ x, y, z, fix: 'pinned' })); drawSupports(); }, 'pc-btn', { dataset: { frameFeet: '' } })),
+      btn(t('pcframe.add_support'), () => { st.supports.push({ x: 0, y: 0, z: 0, fix: 'pinned' }); drawSupports(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { frameAddSupport: '' } }),
+      btn(t('pcframe.feet'), () => { st.supports = feetOf(members).map(([x, y, z]) => ({ x, y, z, fix: 'pinned' })); drawSupports(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { frameFeet: '' } })),
     el('p', { className: 'pc-props-sub' }, t('pcframe.equipment')), eqBox,
     el('div', { className: 'pc-actions' },
-      btn(t('pcframe.add_equipment'), () => { st.equipment.push({ name: '', mass: '', cg: '', mounts: '' }); drawEquipment(); }, 'pc-btn', { dataset: { frameAddEq: '' } }),
-      btn(t('pcframe.check'), run, 'pc-btn is-primary', { dataset: { frameRun: '' } })),
+      btn(t('pcframe.add_equipment'), () => { st.equipment.push({ name: '', mass: '', cg: '', mounts: '' }); drawEquipment(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { frameAddEq: '' } }),
+      btn(t('pcframe.check'), run, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { frameRun: '' } })),
     out);
-  await ask({ title: t('pcframe.title'), body, buttons: [['close', t('app.btn.close'), 'pc-btn']], wide: true });
+  await ask({ title: t('pcframe.title'), body, buttons: [['close', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']], wide: true });
 }

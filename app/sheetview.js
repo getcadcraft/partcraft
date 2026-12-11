@@ -10,11 +10,14 @@
  *   sv.show(sheet, { selected })  ·  sv.fit()  ·  sv.toSheet(clientX, clientY)
  */
 import { t } from './i18n.js';
+import { ordHandles } from './drawing-ordinate.js';   // MW.188: the numbers of ordinate dimensions
 
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
 const n = (v) => (Math.round(v * 1000) / 1000).toString();
 
+const POINT_PX = 3.5, HANDLE_PX = 4;   // MW.311: the marks at points, on screen
+const MIN_TEXT_PX = 11, MIN_ARROW_PX = 9, ARROW_MAX_MM = 6;   // MW.311: Readable annotations: the smallest text and arrow shown, and what counts as an arrow (a small solid mark)
 export class SheetView {
   constructor(host, cb = {}) {
     this.host = host;
@@ -26,7 +29,13 @@ export class SheetView {
     host.append(this.svg);
     this.sheet = null;
     this.view = { x: 0, y: 0, k: 1 };   // screen = (sheet − view) · k
+    this.look = { thin: false, readable: false };   // 0.14 MW.311 (setLook)
     this.bind();
+    // MW.256: resting on a figure that is a rounded fraction shows the exact size
+    window.ccTooltips?.hover?.(this.svg, (e) => {
+      const r = this.roundedAt(e.clientX, e.clientY);
+      return r ? { key: r.text + ' ' + r.inch, title: r.text, lines: [t('draw.units.exact', r)] } : null;
+    });
     new ResizeObserver(() => { if (this.sheet && !this.userMoved) this.fit(); }).observe(host);
   }
 
@@ -45,6 +54,40 @@ export class SheetView {
     const { k, x, y } = this.view;
     // sheet y is up: screen = ((sx − x)·k, (y − sy)·k)
     this.root.setAttribute('transform', `matrix(${n(k)} 0 0 ${n(-k)} ${n(-x * k)} ${n(y * k)})`);
+    this.holdScreenSizes();
+  }
+
+  /** 0.14 MW.311: Thin lines and Readable annotations are for the screen only (the sheet prints and exports at its real widths and sizes).
+   *  Thin lines: every line is one hair wide on screen (CSS, vector-effect), and the marks at points keep one small size (set here from the zoom).
+   *  Readable annotations: text and the small solid marks (dimension arrows) are never smaller than MIN_TEXT_PX / MIN_ARROW_PX on screen. */
+  setLook({ thin = false, readable = false } = {}) {
+    thin = !!thin; readable = !!readable;
+    if (thin === this.look.thin && readable === this.look.readable) return;
+    const redraw = readable !== this.look.readable;
+    this.look = { thin, readable };
+    this.svg.classList.toggle('is-thin', thin);
+    this.svg.toggleAttribute('data-thin', thin);
+    if (redraw && this.last) this.show(this.last.sheet, this.last.opts); else this.apply();
+  }
+
+  holdScreenSizes() {
+    const k = this.view.k;
+    if (this.look.thin) {
+      for (const c of this.root.querySelectorAll('.pc-sheet-point')) c.setAttribute('r', n(POINT_PX / k));
+      for (const c of this.root.querySelectorAll('.pc-sheet-handle')) c.setAttribute('r', n(HANDLE_PX / k));
+    } else {
+      for (const c of this.root.querySelectorAll('.pc-sheet-point')) c.setAttribute('r', '1.2');
+      for (const c of this.root.querySelectorAll('.pc-sheet-handle')) c.setAttribute('r', '1.4');
+    }
+    for (const e of this.root.querySelectorAll('[data-hold-text]')) {
+      const size = Number(e.dataset.holdText);
+      e.setAttribute('font-size', n(this.look.readable ? Math.max(size, MIN_TEXT_PX / k) : size));
+    }
+    for (const e of this.root.querySelectorAll('[data-hold-arrow]')) {
+      const [cx, cy, side] = e.dataset.holdArrow.split(' ').map(Number);
+      const f = this.look.readable ? Math.max(1, MIN_ARROW_PX / (side * k)) : 1;
+      if (f === 1) e.removeAttribute('transform'); else e.setAttribute('transform', `translate(${n(cx)} ${n(cy)}) scale(${n(f)}) translate(${n(-cx)} ${n(-cy)})`);
+    }
   }
 
   toSheet(cx, cy) {
@@ -63,9 +106,10 @@ export class SheetView {
   }
   panBy(dxPx, dyPx) { this.view.x -= dxPx / this.view.k; this.view.y += dyPx / this.view.k; this.userMoved = true; this.apply(); }
 
-  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [] } = {}) {
+  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [], axis = null, picked = null } = {}) {
     const first = !this.sheet;
     this.sheet = sheet;
+    this.last = { sheet, opts: { selected, hover, view, points, stale, multi, axis, picked } };   // setLook redraws with the same
     const g = mk('g');
     g.append(mk('rect', { x: 0, y: 0, width: sheet.w, height: sheet.h, class: 'pc-sheet-paper' }));
     for (const q of sheet.images || []) {   // ORS4.13: pictures, under the lines (the data is a checked JPEG data URL)
@@ -73,23 +117,51 @@ export class SheetView {
       im.setAttribute('href', q.data);
       g.append(im);
     }
+    const stamp = sheet.statusStamp;   // MW.131: the status stamp, under the lines
+    if (stamp) {
+      const sg = mk('g', { 'data-status-stamp': stamp.place, 'pointer-events': 'none' });
+      for (const q of stamp.segs) sg.append(mk('line', { x1: q[0], y1: q[1], x2: q[2], y2: q[3], stroke: stamp.color.hex, 'stroke-width': stamp.width, 'stroke-linecap': 'round' }));
+      for (const q of stamp.texts) {
+        const el = mk('text', { 'font-family': 'Helvetica, Arial, sans-serif', 'font-weight': q.bold ? 700 : 400, 'font-size': q.size, 'text-anchor': 'middle', transform: `translate(${n(q.x)} ${n(q.y)}) scale(1 -1)${q.rot ? ' rotate(' + n(-q.rot) + ')' : ''}`,
+          ...(stamp.outline ? { fill: 'none', stroke: stamp.color.hex, 'stroke-width': stamp.width } : { fill: stamp.color.hex }) });
+        el.textContent = q.text;
+        sg.append(el);
+      }
+      g.append(sg);
+    }
     for (const s of sheet.strokes) {
       if (!s.segs.length) continue;
-      let d = '';
-      for (const q of s.segs) d += `M${n(q[0])} ${n(q[1])}L${n(q[2])} ${n(q[3])}`;
-      const p = mk('path', { d, class: 'pc-sheet-ink', 'stroke-width': Math.max(s.width, 0.13) });
+      let d = '', end = null;   // MW.161: a chained pen (tangent edges) runs on, so its dashes do too
+      for (const q of s.segs) { d += (s.tangent || s.run) && end && end[2] === q[0] && end[3] === q[1] ? `L${n(q[2])} ${n(q[3])}` : `M${n(q[0])} ${n(q[1])}L${n(q[2])} ${n(q[3])}`; end = q; }
+      const p = mk('path', { d, class: 'pc-sheet-ink', 'stroke-width': Math.max(s.width, 0.13), ...(s.tangent ? { 'data-pen': 'tangent' } : {}) });
       if (s.dash) p.setAttribute('stroke-dasharray', s.dash.join(' '));
+      if (s.color) { p.style.stroke = s.color; p.setAttribute('data-ink', s.color); }   // MW.178
       g.append(p);
     }
-    if (sheet.fills.length) {
-      let d = '';
-      for (const f of sheet.fills) d += f.pts.map((p, i) => (i ? 'L' : 'M') + n(p[0]) + ' ' + n(p[1])).join('') + 'Z';
-      g.append(mk('path', { d, class: 'pc-sheet-fill' }));
+    const fillsBy = new Map();   // MW.178: one path for each color
+    for (const f of sheet.fills) {
+      const d1 = f.pts.map((p, i) => (i ? 'L' : 'M') + n(p[0]) + ' ' + n(p[1])).join('') + 'Z';
+      const xs = f.pts.map((p) => p[0]), ys = f.pts.map((p) => p[1]);
+      const side = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      if (this.look.readable && side > 0 && side <= ARROW_MAX_MM) {   // 0.14 MW.311: a dimension arrow is its own shape so that it can be held at a readable size
+        const p = mk('path', { d: d1, class: 'pc-sheet-fill', 'data-hold-arrow': [f.pts[0][0], f.pts[0][1], side].map(n).join(' ') });   // scaled about its tip, which stays on the line;
+        if (f.color) { p.style.fill = f.color; p.setAttribute('data-ink', f.color); }
+        g.append(p);
+        continue;
+      }
+      fillsBy.set(f.color || '', (fillsBy.get(f.color || '') || '') + d1);
+    }
+    for (const [color, d] of fillsBy) {
+      const p = mk('path', { d, class: 'pc-sheet-fill' });
+      if (color) { p.style.fill = color; p.setAttribute('data-ink', color); }
+      g.append(p);
     }
     for (const t of sheet.texts) {
       // texts are drawn upright: flip each one back inside the y-up group
       const el = mk('text', { class: 'pc-sheet-text' + (t.bold ? ' is-bold' : ''), 'font-size': t.size, 'text-anchor': t.anchor === 'middle' ? 'middle' : t.anchor === 'end' ? 'end' : 'start', transform: `translate(${n(t.x)} ${n(t.y)}) scale(1 -1)${t.rot ? ' rotate(' + n(-t.rot) + ')' : ''}` });
       el.textContent = t.text;
+      el.dataset.holdText = String(t.size);   // 0.14 MW.311
+      if (t.color) { el.style.fill = t.color; el.setAttribute('data-ink', t.color); }
       g.append(el);
     }
     // ORS4.11: dimension figures are taken hold of like notes; ORS4.15: what has lost its edge is outlined on screen
@@ -101,10 +173,10 @@ export class SheetView {
       g.append(mk('line', { x1: gd.a[0], y1: gd.a[1], x2: gd.b[0], y2: gd.b[1], class: 'pc-sheet-guide' + (on ? ' is-selected' : ''), 'data-guide': gd.id, stroke: on ? '#e0701a' : '#1a9d7c', 'stroke-width': on ? 0.5 : 0.35, 'stroke-dasharray': '3 1.6', fill: 'none' }));
       if (on) for (const [k, p] of [['a', gd.a], ['b', gd.b]]) g.append(mk('circle', { cx: p[0], cy: p[1], r: 1.4, class: 'pc-sheet-handle', 'data-guide-handle': gd.id + '#' + k, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));
     }
-    for (const nt of [...(sheet.items || []), ...(sheet.notes || []), ...(sheet.dims || [])]) {   // ORS4.13: the added things too
+    for (const nt of [...(sheet.items || []), ...(sheet.notes || []), ...(sheet.dims || []), ...(sheet.viewLabels || []), ...ordHandles(sheet)]) {   // ORS4.13: the added things too
       if (!nt.box || nt.kind === 'guide') continue;
       const [x0, y0, x1, y1] = nt.box;
-      const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected || multi.includes(nt.id) ? ' is-selected' : nt.id === hover ? ' is-hover' : nt.lost ? ' is-lost' : ''), 'data-note': nt.id, ...(nt.lost ? { 'data-lost': '1' } : {}) });
+      const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected || multi.includes(nt.id) || (nt.owner === selected && (!picked || picked === nt.id)) ? ' is-selected' : nt.id === hover ? ' is-hover' : nt.lost ? ' is-lost' : ''), 'data-note': nt.id, ...(nt.lost ? { 'data-lost': '1' } : {}) });
       g.append(r);
     }
     for (const mk2 of sheet.marks || []) {
@@ -118,7 +190,24 @@ export class SheetView {
     }
     for (const [x, y] of points) g.append(mk('circle', { cx: x, cy: y, r: 1.2, class: 'pc-sheet-point' }));
     this.root.replaceChildren(g);
+    this.setAxis(axis);
     if (first || !this.userMoved) this.fit(); else this.apply();
+  }
+
+  /** MW.188: the thin line that shows which axis an ordinate series will measure (screen only), or none. */
+  setAxis(seg) {
+    this.axisEl?.remove();
+    this.axisEl = seg ? mk('line', { x1: seg[0], y1: seg[1], x2: seg[2], y2: seg[3], class: 'pc-sheet-axis', stroke: '#e0701a', 'stroke-width': 0.6, 'stroke-dasharray': '5 1.2 1 1.2', 'pointer-events': 'none' }) : null;
+    if (this.axisEl) this.root.append(this.axisEl);
+  }
+
+  /** The rounded fraction under the pointer → { text, inch, mm } or null (MW.256). */
+  roundedAt(cx, cy) {
+    const [x, y] = this.toSheet(cx, cy);
+    const inside = ([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const d = (this.sheet?.dims || []).find((q) => q.rounded && q.box && inside(q.box));
+    if (d) return { ...d.rounded, text: d.text };
+    return (this.sheet?.rounded || []).find((q) => inside(q.box)) || null;
   }
 
   noteAt(cx, cy) {
@@ -136,7 +225,7 @@ export class SheetView {
       const u = L2 > 0 ? Math.max(0, Math.min(1, ((x - gd.a[0]) * dx + (y - gd.a[1]) * dy) / L2)) : 0;
       if (Math.hypot(x - gd.a[0] - dx * u, y - gd.a[1] - dy * u) <= 1.5 && 1e9 < small + 1) { best = gd.id; small = 1e9; }
     }
-    for (const nt of [...(this.sheet?.notes || []), ...(this.sheet?.dims || []), ...(this.sheet?.items || [])].reverse()) {
+    for (const nt of [...(this.sheet?.notes || []), ...(this.sheet?.dims || []), ...(this.sheet?.items || []), ...(this.sheet?.viewLabels || []), ...ordHandles(this.sheet)].reverse()) {
       if (!nt.box || nt.kind === 'guide') continue;
       const [x0, y0, x1, y1] = nt.box;
       const area = (x1 - x0 + 1) * (y1 - y0 + 1);
@@ -168,7 +257,7 @@ export class SheetView {
         }
         if (fingers.size > 2) return;
       }
-      if (e.button === 1 || e.button === 2) { drag = { pan: true, x: e.clientX, y: e.clientY }; s.setPointerCapture(e.pointerId); return; }
+      if (e.button === 1 || e.button === 2) { drag = { pan: true, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, menuNote: e.button === 2 && !this.cb.toolOn?.() ? this.noteAt(e.clientX, e.clientY) : null }; s.setPointerCapture(e.pointerId); return; }   // MW.439: a right press that does not move, on a label, opens its menu
       if (e.button !== 0) return;
       const id = this.cb.toolOn?.() ? null : this.noteAt(e.clientX, e.clientY);   // ORS4.11: while a tool waits for clicks, a figure does not take them
       drag = { note: id, x: e.clientX, y: e.clientY, moved: false };
@@ -190,7 +279,7 @@ export class SheetView {
       if (drag && !drag.note && !drag.view && !drag.pan && e.pointerType === 'touch' && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
         drag = { pan: true, x: drag.x, y: drag.y };   // one finger on empty paper: pan
       }
-      if (!drag) { this.cb.onHover?.(this.noteAt(e.clientX, e.clientY)); return; }
+      if (!drag) { this.cb.onHover?.(this.noteAt(e.clientX, e.clientY)); this.cb.onMove?.(...this.toSheet(e.clientX, e.clientY)); return; }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (drag.pan) { this.panBy(dx, dy); drag.x = e.clientX; drag.y = e.clientY; return; }
       if (drag.note && (drag.moved || Math.hypot(dx, dy) > 3)) { drag.moved = true; this.cb.onNoteDrag?.(drag.note, dx / this.view.k, -dy / this.view.k); }
@@ -204,6 +293,7 @@ export class SheetView {
     s.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch' && (lift(e) || fingers.size)) return;   // the end of a pinch places nothing
       const d = drag; drag = null;
+      if (d?.pan && d.menuNote && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) { this.cb.onNoteMenu?.(d.menuNote, e); return; }
       if (!d || d.pan) return;
       if (d.view) { if (d.moved) this.cb.onViewDrop?.(d.view, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); else this.cb.onViewDown?.(d.view); return; }
       if (d.note && d.moved) { this.cb.onNoteDrop?.(d.note, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); return; }

@@ -25,6 +25,15 @@ Rules when opening:
 - A file saved by a newer PartCraft is refused: "This file was saved by a newer PartCraft (file version 3); this one reads version 2." Older files open.
 - If the part on screen has unsaved changes, PartCraft asks first: {{ui:Cancel}}, {{ui:Discard changes}} or {{ui:Save first}}.
 
+## Open from a link
+
+A link can open a model: add `?open=` and the address of a file to the address of PartCraft, for example `.../partcraft?open=https%3A%2F%2Fexample.org%2Fbracket.step`. Add `&view=top` (or `front`, `right`, `iso`, or the name of a saved view) to start in that view.
+
+- PartCraft asks first. The question shows the full address and the site it comes from; nothing is fetched until you choose {{ui:Open}}. Tick "Do not ask again for this site on this computer" to skip the question for that site; Settings has a button that makes PartCraft ask again for every site.
+- {{ui:File}} › {{ui:Open from a web address}} does the same with an address you type.
+- Only `https:` addresses open (an address with a user name or password in it is refused). The file is fetched without cookies and without your account, directly from that site, so the site must allow other pages to read it (a CORS permission header). When it does not, PartCraft says the site did not allow the fetch.
+- The file goes through the same readers and limits as a dropped file, up to 250 MB. The model opens untitled: {{ui:Save}} asks for a place, as for any new file.
+
 ## Saving
 
 {{ui:Close}} in the {{ui:File}} group closes the open part and leaves a new, empty one, asking first when there are unsaved changes.
@@ -62,7 +71,9 @@ The {{ui:Export}} menu writes other formats. Each is a download, named after the
 {{ui:STEP AP242 (exact solid)}} writes holes, bosses, fillets, cones, spheres and tori on their true surfaces, so another program can select a hole as a cylinder; **Curves** does not change it. Spline sides, modeled threads and imported meshes have no exact surface and stay flat facets in the same solid; the status bar says how many. {{ui:STEP (faceted, mesh kernel)}} writes every round face as facets.
 :::
 
-- Exports are of the part on screen. Export is turned off in an assembly; there is no assembly export yet.
+{{ui:Export}} › {{ui:Save a package…}} puts the part or assembly file, each part of an assembly, the drawings as PDF, copies for other programs and a list of the contents in one zip: [Save a package](topic:export-files#save-a-package-everything-in-one-zip-file).
+
+- Exports are of the part on screen. In an assembly, some exports write the whole assembly: see [Export for printing, STEP and DXF](topic:export-files).
 - STL, 3MF, the faceted STEP and the face DXF are always made of facets. The **Curves** setting (in the right panel with nothing selected) sets how fine they are, from 32 to 256 facets per turn. Choose Fine or Very fine before exporting STL or 3MF for a smooth print.
 - The PDF drawing uses the reader's built-in Helvetica font. Characters it cannot show print as "?".
 

@@ -3,13 +3,15 @@
  * drawing-dim-auto.js (0.12 ORS4.11): the commands that dimension a sheet for the person. DOM-free.
  *   bringModelDims  the sketch and feature dimensions of the part, each on the first view that shows it true
  *   autoCallouts    one callout for each Hole feature (and size) on a view that sees it end-on
- *   autoMarks       center marks on round edges seen face-on, center lines on round faces seen from the side
+ *   autoMarks       center marks on round edges seen face-on, center lines on round faces seen from the side, and with
+ *                   drawing.rings a bolt circle for a ring of holes instead of a mark on each (MW.165)
  *   tidy            dimension lines put in rows outside their view (a chain shares a row, longer ones go further out),
  *                   leaders fanned out so figures do not lie on each other
  * Each changes the drawing it is given (the caller makes it one undo step) and says what it did.
  */
 import * as V from './vec.js';
 import * as A from './drawing-anchors.js';
+import { findRings } from './drawing-bolt-circle.js';   // MW.165
 import { CONSTRAINTS } from './sketch.js';
 import { addDim, addMark, modelShape, dimText, textLine, holeInfo, drawMark } from './drawing-dims.js';
 
@@ -34,7 +36,7 @@ export function modelSources(model) {
       for (const c of f.sketch.constraints) if (CONSTRAINTS[c.type]?.dim) out.push({ src: { f: f.id, k: c.id }, name: f.name });
     }
     if (f.type === 'extrude' && !f.two && (f.end === undefined || f.end === 'blind' || f.end === 'mid')) out.push({ src: { f: f.id, field: 'depth' }, name: f.name });
-    if (f.type === 'fillet') out.push({ src: { f: f.id, field: 'r' }, name: f.name });
+    if (f.type === 'fillet' && f.by !== 'width') out.push({ src: { f: f.id, field: 'r' }, name: f.name });
     if (f.type === 'chamfer') out.push({ src: { f: f.id, field: 'chamfer' }, name: f.name });
   }
   return out;
@@ -86,6 +88,14 @@ function facingCircles(model, map) {
   return out.sort((a, b) => b.r - a.r || b.w - a.w);
 }
 
+/** MW.165: the rings of holes a view sees face-on (drawing-bolt-circle.js), from the same round edges as the center marks. */
+export const ringsIn = (model, map) => findRings(facingCircles(model, map).filter((c) => c.cyl && c.full));
+/** A ring as a bolt circle (and a dimension on it) holds it. */
+export function ringAnchor(ring) {
+  const holes = ring.holes.map((h) => h.anchor), q = A.ringOf(holes);
+  return q ? A.stored({ k: 'ring', holes, ...q }) : null;
+}
+
 /** Add a callout for every hole of the part that has none → { added: [ids], holes (Hole feature groups), noView }. */
 export function autoCallouts(drawing, maps, model, only = null) {
   const added = [];
@@ -102,7 +112,7 @@ export function autoCallouts(drawing, maps, model, only = null) {
     for (const map of workViews(maps, only)) {
       const rims = facingCircles(model, map).filter((c) => { const i = holeInfo(model, c.anchor, map.basis); return i && i.feature + '|' + i.callout === key; });
       if (!rims.length) continue;
-      added.push(addDim(drawing, { view: map.id, type: 'callout', refs: [A.stored(rims[0].anchor)], off: [0, 0], last: { text: (holes.length > 1 ? holes.length + '× ' : '') + holes[0].callout } }));
+      added.push(addDim(drawing, { view: map.id, type: 'callout', refs: [A.stored(rims[0].anchor)], off: [0, 0], last: { text: (holes.length > 1 ? holes.length + '× ' : '') + holes[0].callout.replace(/\n/g, ', ') } }));
       done = true;
       break;
     }
@@ -120,7 +130,15 @@ export function autoMarks(drawing, maps, model, only = null) {
     const centers = [];
     const taken = (uv) => centers.some((c) => Math.hypot(c[0] - uv[0], c[1] - uv[1]) < 0.05);
     for (const m of (drawing.marks || []).filter((x) => x.view === map.id)) {
-      if (m.kind === 'center') { const r = A.resolveAnchor(model.ix, m.refs[0], map.basis.dir) || m.refs[0]; centers.push(map.project(r.o)); } else places.push(keyOf(drawMark(m, { refs: [A.resolveAnchor(model.ix, m.refs[0], map.basis.dir)] }, map)));
+      if (m.kind === 'center') { const r = A.resolveAnchor(model.ix, m.refs[0], map.basis.dir) || m.refs[0]; centers.push(map.project(r.o)); }
+      else if (m.kind === 'boltCircle') { const r = A.resolveAnchor(model.ix, m.refs[0], map.basis.dir) || m.refs[0]; for (const h of r.holes) centers.push(map.project(h.o)); }
+      else places.push(keyOf(drawMark({ ...m, past: undefined }, { refs: [A.resolveAnchor(model.ix, m.refs[0], map.basis.dir)] }, map)));
+    }
+    for (const ring of drawing.rings ? ringsIn(model, map) : []) {   // MW.165
+      const a = !ring.holes.some((h) => taken(h.uv)) && ringAnchor(ring);
+      if (!a) continue;
+      added.push(addMark(drawing, { view: map.id, kind: 'boltCircle', refs: [a] }));
+      centers.push(...ring.holes.map((h) => h.uv));
     }
     for (const c of facingCircles(model, map)) {
       if (!c.cyl || !c.full || taken(c.uv)) continue;

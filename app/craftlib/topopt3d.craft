@@ -17,19 +17,19 @@
 %             each iteration solves K(x) u = f with voxelSolve (matrix-free, geometric multigrid PCG, warm start,
 %             tol 1e-6 — the solver fea.js uses), element energies c_e = u_eᵀ Ke u_e (u(edofs) and hexKe),
 %             c = Σ E_e c_e, ∂c/∂x̃ = −p x̃^(p−1) (1 − Emin) c_e; the density filter x̃ = H x / Hs with
-%             H_ij = max(0, rmin − |c_i − c_j|) between cube centres (built here as a sparse matrix, one offset at a
+%             H_ij = max(0, rmin − |c_i − c_j|) between cube centers (built here as a sparse matrix, one offset at a
 %             time), sensitivities filtered with Hᵀ; optimality criteria with bisection on the multiplier until
 %             (l2 − l1)/(l1 + l2) ≤ 1e-5 so the filtered volume meets volfrac exactly.
 % Units:      mm, N, MPa → compliance in N·mm.
 % Assumes:    one load case, linear elasticity, one material; every cube of v is design space (no keep-outs).
-% Limits:     grey elements remain at member edges (no projection); no stress or manufacturing constraints.
+% Limits:     gray elements remain at member edges (no projection); no stress or manufacturing constraints.
 % References: E. Andreassen et al., Struct. Multidisc. Optim. 43 (2011) 1–16 (§2.3 density filter, eqs. 9–11);
 %             K. Liu, A. Tovar, "An efficient 3D topology optimization code written in Matlab", Struct.
 %             Multidisc. Optim. 50 (2014) 1175–1196 (top3d); B. Bourdin, Int. J. Numer. Meth. Eng. 50 (2001) 2143–2158
 %             (the density filter).
 % Check:      a 20 × 10 × 2 mm cantilever plate of 1 mm cubes, x = 0 held, 1 N along −y on the lower end edge,
 %             volfrac 0.4, rmin 1.5: converges (change ≤ 0.01, 46 iterations), the filtered volume stays 0.400, the
-%             compliance falls; PartCraft's Generative optimiser (topopt.js optimize, the same settings, keepBC off)
+%             compliance falls; PartCraft's Generative optimizer (topopt.js optimize, the same settings, keepBC off)
 %             ends within 1 % of the same compliance (bin/test-craftscript.mjs --lib).
 function r = topopt3d(v, E, nu, bc, volfrac, penal, rmin, opts)
 if nargin < 6
@@ -55,7 +55,7 @@ D = edofs(v);
 Ke = hexKe(E, nu, h, type);
 [f, held] = loads_and_supports(bc, n);
 
-% density filter: H(i, j) = max(0, rmin/h − distance) between element centres, in element units
+% density filter: H(i, j) = max(0, rmin/h − distance) between element centers, in element units
 id = v.elemIds;                                % 0-based grid element of each element
 nx = info.nx; ny = info.ny; nz = info.nz;
 gi = mod(id, nx); gj = mod(floor(id / nx), ny); gk = floor(id / (nx * ny));

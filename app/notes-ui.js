@@ -8,10 +8,19 @@
  *           rebuild), author() → name, download(name, text, mime), after() (a change was made) }
  * Markers are HTML on a layer over the view: they follow the camera from view.onRender (update()). A marker behind the part is dimmed
  * (a ray test, after the camera rests); done notes are grey with a tick; lost notes have a dashed ring.
+ * 0.14 MW.65 lane 2: in an assembly the Note command pins a note to a face of a placed part (kept on the assembly, `at` in the part's own
+ * axes so the marker rides with the part when a joint moves it); the placed parts' own notes show in the same list, read-only, with the
+ * part's name in front. In a sketch, the command pins a note to a sketch item; it shows while that sketch is open or drawn in the model.
+ *   extra ctx: mode() → 'model'|'assembly'|'sketch'|…, asm() → assembly, instBuild(inst) → { part, regen, name } | null, instMatrix(inst)
+ *   → 16 numbers (as drawn), changeAsm(label, fn), sketch: { canvas, editor, frame() → plane frame, editing() → feature id | null },
+ *   sketchShown(featureId) → bool (the sketch is drawn in the model view)
+ * 0.14 MW.251: each row has the For the assistant tick, the answers under the note (who, when) and Open again on a done note.
  */
 import * as N from './part-notes.js';
 import * as TR from './topo-refs.js';
-import { t } from './i18n.js';
+import { toWorld } from './vec.js';
+import * as SK from './sketch.js';
+import { t, locale } from './i18n.js';
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -21,7 +30,25 @@ export function createNotes(ctx) {
   let layer = null, card = null, occTimer = 0;
 
   const part = () => ctx.part();
-  const list = () => part()?.notes || [];
+  const mode = () => ctx.mode ? ctx.mode() : ctx.inModel() ? 'model' : null;
+  const active = () => ['model', 'assembly', 'sketch'].includes(mode());
+  /** The file the notes live in: the part (model, sketch) or the assembly. */
+  const doc = () => (mode() === 'assembly' ? ctx.asm() : part());
+  const list = () => doc()?.notes || [];
+  const extra = () => (mode() === 'assembly' && ctx.asm() ? N.partNotesIn(ctx.asm()) : []);
+  const keyOf = (n) => n.key || n.id;
+  const byKey = (k) => list().find((x) => x.id === k) || extra().find((x) => x.key === k) || null;
+  /** What is drawn now: all of them in the model (a sketch note when its sketch is drawn) and the assembly, a sketch's own in a sketch. */
+  const visible = () => {
+    const m = mode();
+    if (m === 'assembly') return [...list(), ...extra()].filter((n) => n.on.kind !== 'sketch');
+    if (m === 'sketch') return list().filter((n) => n.on.kind === 'sketch' && n.on.ref.feature === ctx.sketch?.editing());
+    return list().filter((n) => n.on.kind !== 'sketch' || ctx.sketchShown?.(n.on.ref.feature));
+  };
+  const mul = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
+  /** Where a note is in the view: a note on a placed part is in that part's axes. */
+  const worldAt = (n) => { if (!n.on.inst) return n.at; const M = ctx.instMatrix?.(n.on.inst); return M ? mul(M, n.at) : null; };
+  const chg = (label, fn) => (mode() === 'assembly' ? ctx.changeAsm(label, fn) : ctx.change(label, fn));
   const ensureLayer = () => {
     if (layer) return layer;
     layer = el('div', { className: 'pc-notes-layer', 'data-notes-layer': '' });
@@ -37,24 +64,27 @@ export function createNotes(ctx) {
   // ---------------------------------------------------------------- markers
   function markers() {
     const lay = ensureLayer();
-    const shown = st.show && ctx.inModel() ? list() : [];
+    const shown = st.show && active() ? visible() : [];
     const have = new Map([...lay.children].map((b) => [b.dataset.noteId, b]));
     for (const n of shown) {
-      let b = have.get(n.id);
+      const key = keyOf(n);
+      let b = have.get(key);
       if (!b) {
-        b = el('button', { type: 'button', className: 'pc-note-mark', 'data-note-id': n.id });
-        b.addEventListener('click', (e) => { e.stopPropagation(); select(n.id, { zoom: false }); });
-        b.addEventListener('dblclick', (e) => { e.stopPropagation(); editBox(n.id); });
+        b = el('button', { type: 'button', className: 'pc-note-mark', 'data-note-id': key });
+        b.addEventListener('click', (e) => { e.stopPropagation(); select(key, { zoom: false }); });
+        b.addEventListener('dblclick', (e) => { e.stopPropagation(); editBox(key); });
         lay.append(b);
       }
-      have.delete(n.id);
+      have.delete(key);
+      const who = n.ro ? n.partName + ' ' : '';
       b.textContent = n.done ? '✓' : String(n.n);
       b.dataset.note = String(n.n);
-      b.title = n.text + (n.lost ? '\n' + t('ui.notes.lost_hint') : '');
-      b.setAttribute('aria-label', t('ui.notes.title') + ' ' + n.n + ': ' + n.text);
+      b.title = who + n.text + (n.lost ? '\n' + t('ui.notes.lost_hint') : '');
+      b.setAttribute('aria-label', t('ui.notes.title') + ' ' + who + n.n + ': ' + n.text);
       b.classList.toggle('is-done', !!n.done);
       b.classList.toggle('is-lost', !!n.lost);
-      b.classList.toggle('is-sel', st.sel === n.id);
+      b.classList.toggle('is-ro', !!n.ro);
+      b.classList.toggle('is-sel', st.sel === key);
     }
     for (const b of have.values()) b.remove();
     update();
@@ -63,10 +93,11 @@ export function createNotes(ctx) {
   /** After the camera moved: place every marker; the dimming is worked out once the camera rests. */
   function update() {
     if (!layer) return;
-    const part0 = list();
+    const part0 = [...list(), ...extra()];
     for (const b of layer.children) {
-      const n = part0.find((x) => x.id === b.dataset.noteId);
-      const s = n && project(n.at);
+      const n = part0.find((x) => keyOf(x) === b.dataset.noteId);
+      const w = n && worldAt(n);
+      const s = w && project(w);
       if (!s) { b.style.display = 'none'; continue; }
       b.style.display = ''; b.style.left = s.x + 'px'; b.style.top = s.y + 'px';
     }
@@ -74,21 +105,23 @@ export function createNotes(ctx) {
     if (key !== st.cam) { st.cam = key; clearTimeout(occTimer); occTimer = setTimeout(occlusion, 120); }
   }
   function occlusion() {
-    if (!layer || !ctx.regen()?.mesh) return;
+    if (!layer || (mode() === 'model' && !ctx.regen()?.mesh)) return;
     const cam = view.camera, dir = new THREE.Vector3(); cam.getWorldDirection(dir);
     const eps = (view.viewHalf || 10) * 0.01;
     let n = 0;
     for (const b of layer.children) {
       if (b.style.display === 'none' || n++ > 80) continue;
-      const nt = list().find((x) => x.id === b.dataset.noteId);
-      const s = nt && project(nt.at);
+      const nt = [...list(), ...extra()].find((x) => keyOf(x) === b.dataset.noteId);
+      const w = nt && worldAt(nt);
+      const s = w && project(w);
       if (!s) continue;
       let behind = false;
       try {
         const h = view.pickAt(s.cx, s.cy, { planes: false });
-        if (h && h.kind === 'face' && h.point) {
-          const dm = new THREE.Vector3(nt.at[0], nt.at[1], nt.at[2]).sub(cam.position).dot(dir);
-          const dh = new THREE.Vector3(h.point[0], h.point[1], h.point[2]).sub(cam.position).dot(dir);
+        const hp = h && (h.worldPoint || h.point);
+        if (h && h.kind === 'face' && hp) {
+          const dm = new THREE.Vector3(w[0], w[1], w[2]).sub(cam.position).dot(dir);
+          const dh = new THREE.Vector3(hp[0], hp[1], hp[2]).sub(cam.position).dot(dir);
           behind = dh < dm - eps;
         }
       } catch { /* a view without a pick: not dimmed */ }
@@ -99,7 +132,7 @@ export function createNotes(ctx) {
   // ---------------------------------------------------------------- selecting and showing
   function highlight(n) {
     view.setMarks?.(null);
-    if (!n) { view.setHighlight(null); return; }
+    if (!n || mode() !== 'model') { if (mode() !== 'sketch') view.setHighlight(null); return; }
     const r = ctx.regen();
     if (!r) return;
     const tbl = TR.tables(r);
@@ -110,9 +143,10 @@ export function createNotes(ctx) {
   }
   function select(id, { zoom = true } = {}) {
     st.sel = id;
-    const n = N.byId(part(), id);
+    const n = byKey(id);
     highlight(n);
-    if (n && zoom) zoomTo(n.at);
+    const w = n && worldAt(n);
+    if (w && zoom && mode() !== 'sketch') zoomTo(w);
     markers(); renderCard();
     if (n) ctx.status(n.n + ': ' + n.text);
   }
@@ -126,9 +160,9 @@ export function createNotes(ctx) {
 
   // ---------------------------------------------------------------- the small box at the pointer
   function closeBox() { st.box?.remove(); st.box = null; }
-  function openBox({ x, y, text = '', title, onKeep }) {
+  function openBox({ x, y, text = '', title, onKeep, label = t('ui.notes.input'), placeholder = t('ui.notes.input.placeholder'), maxLength = N.MAX_TEXT }) {
     closeBox();
-    const input = el('input', { type: 'text', className: 'pc-input pc-note-input', maxLength: N.MAX_TEXT, value: text, 'aria-label': t('ui.notes.input'), placeholder: t('ui.notes.input.placeholder'), 'data-note-input': '' });
+    const input = el('input', { type: 'text', className: 'pc-input pc-note-input', maxLength, value: text, 'aria-label': label, placeholder, 'data-note-input': '' });
     const box = el('div', { className: 'pc-note-box', 'data-note-box': '' }, input);
     const r = ctx.stage.getBoundingClientRect();
     box.style.left = Math.max(4, Math.min(x - r.left + 8, r.width - 260)) + 'px';
@@ -143,29 +177,36 @@ export function createNotes(ctx) {
     input.focus(); input.select();
   }
   function editBox(id) {
-    const n = N.byId(part(), id);
-    if (!n) return;
-    const s = project(n.at);
+    const n = byKey(id);
+    if (!n || n.ro) return;
+    const w = worldAt(n), s = w && project(w);
     openBox({ x: s ? s.cx : 200, y: s ? s.cy : 200, text: n.text, onKeep: (v) => edit(n.id, { text: v }) });
   }
 
   // ---------------------------------------------------------------- changes (one undo step each; never a rebuild)
   function edit(id, patch, label = 'ui.notes.undo.edit') {
-    const n = N.byId(part(), id);
-    if (!n) return;
+    const n = byKey(id);
+    if (!n || n.ro) return;
     if (patch.text !== undefined && !String(patch.text).trim()) { ctx.status(t('notes.err.empty'), true); return; }
-    ctx.change(t(label), () => { N.editNote(part(), id, patch); });
+    chg(t(label), () => { N.editNote(doc(), id, patch); });
     markers(); renderCard();
   }
   function remove(id) {
-    ctx.change(t('ui.notes.undo.remove'), () => N.removeNote(part(), id));
+    if (byKey(id)?.ro) return;
+    chg(t('ui.notes.undo.remove'), () => N.removeNote(doc(), id));
     if (st.sel === id) { st.sel = null; highlight(null); }
     markers(); renderCard();
   }
-  function renum() { ctx.change(t('ui.notes.undo.renumber'), () => N.renumber(part())); markers(); renderCard(); }
+  function renum() { chg(t('ui.notes.undo.renumber'), () => N.renumber(doc())); markers(); renderCard(); }
 
   /** What a click at a pointer position is on: a corner within 10 px, else the edge, else the face. → { on, at } or null. */
   function target(h, ev) {
+    if (mode() === 'assembly') {   // a face of a placed part: named by the part's own build, `at` in the part's axes
+      if (!h || h.kind !== 'face' || h.inst === undefined || h.face === undefined) return null;
+      const b = ctx.instBuild(h.inst), tbl = b?.regen ? TR.tables(b.regen) : null, rec = tbl?.faces.find((f) => f.index === h.face);
+      if (!rec) return null;
+      return { on: { kind: 'face', ref: TR.refOf('face', rec), inst: h.inst }, at: h.point.map((v) => +v.toFixed(6)) };
+    }
     const r = ctx.regen();
     if (!h || !r || !ctx.named()) return null;
     const tbl = TR.tables(r);
@@ -199,7 +240,7 @@ export function createNotes(ctx) {
       if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
       if (list().length >= N.MAX_NOTES) { ctx.status(t('notes.err.many'), true); return; }
       let made = null;
-      ctx.change(t('ui.notes.undo.add'), () => { made = N.addNote(part(), { text: v, on: tg.on, at: tg.at, by: ctx.author() }); });
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: tg.on, at: tg.at, by: ctx.author() }); });
       st.panel = true;
       select(made.id, { zoom: false });
     } });
@@ -207,14 +248,36 @@ export function createNotes(ctx) {
   }
 
   // ---------------------------------------------------------------- the panel
-  const whatOn = (n) => N.onLabel(part(), n);
-  function csv() { ctx.download('notes.csv', N.notesCsv(part()), 'text/csv'); ctx.status(t('ui.notes.saved_csv')); }
+  const whatOn = (n) => {
+    if (n.ro) return n.label;
+    if (mode() !== 'assembly' || !n.on.inst) return N.onLabel(part(), n);
+    const b = ctx.instBuild(n.on.inst);
+    return (b?.name ? b.name + ': ' : '') + N.onLabel(b?.part || { features: [] }, n);
+  };
+  /** An answer's UTC time in the person's own time and language; a bare day stays as written. */
+  const when = (d) => { if (!String(d).includes('T')) return d || ''; try { return new Date(d).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }); } catch { return d; } };
+  /** Under a note: its answers, the For the assistant tick and, when done, Open again. Clicks here do not select the row. */
+  function more(n) {
+    const answers = (n.replies || []).length ? el('ul', { className: 'pc-notes-replies', 'data-note-replies': n.id }, ...n.replies.map((r) => el('li', {}, el('span', {}, r.text), el('small', {}, [r.by, when(r.date)].filter(Boolean).join(' · '))))) : null;
+    const ai = el('input', { type: 'checkbox', checked: !!n.ai, 'data-note-ai': n.id });
+    ai.addEventListener('change', () => edit(n.id, { ai: ai.checked }, 'ui.notes.undo.ai'));
+    const bar = el('span', { className: 'pc-notes-more' }, el('label', { className: 'pc-check', title: t('ui.notes.ai.title') }, ai, ' ' + t('ui.notes.ai')));
+    if (n.done) bar.append(el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-note-reopen': n.id, onclick: () => edit(n.id, { done: false }, 'ui.notes.undo.reopen') }, t('ui.notes.reopen')));
+    for (const type of ['click', 'dblclick']) bar.addEventListener(type, (e) => e.stopPropagation());
+    return [...(answers ? [answers] : []), bar];
+  }
+  function csv() {
+    const text = mode() === 'assembly'
+      ? N.notesCsv({ notes: [], features: [] }, [...list().slice().sort((a, b) => a.n - b.n).map((n) => ({ ...n, label: whatOn(n) })), ...extra()])
+      : N.notesCsv(part());
+    ctx.download('notes.csv', text, 'text/csv'); ctx.status(t('ui.notes.saved_csv'));
+  }
   function renderCard() {
-    if (!st.panel || !ctx.inModel()) { card?.remove(); card = null; return; }
+    if (!st.panel || !active()) { card?.remove(); card = null; return; }
     if (!card) { card = el('div', { className: 'pc-measure pc-notes', role: 'region', 'aria-label': t('ui.notes.title'), 'data-notes': '' }); ctx.stage.append(card); }
-    const p = part(), k = N.counts(p);
+    const p = doc() || { notes: [] }, ex = extra(), k = N.counts(p, ex);
     const head = el('div', { className: 'pc-measure-head' }, el('strong', { 'data-notes-tab': '' }, t('ui.notes.tab', { n: k.open })),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', 'data-notes-close': '', onclick: () => { st.panel = false; renderCard(); } }, t('ui.measure.close')));
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-close': '', onclick: () => { st.panel = false; renderCard(); } }, t('ui.measure.close')));
     const filter = el('select', { className: 'pc-select', 'aria-label': t('ui.notes.filter'), 'data-notes-filter': '' }, ...['all', 'open', 'done', 'lost'].map((f) => el('option', { value: f }, t('ui.notes.filter.' + f) + (f === 'all' ? '' : ' (' + k[f] + ')'))));
     filter.value = st.filter;
     filter.addEventListener('change', () => { st.filter = filter.value; renderCard(); });
@@ -222,30 +285,57 @@ export function createNotes(ctx) {
     search.addEventListener('input', () => { st.query = search.value; renderCard(search); });
     const show = el('label', { className: 'pc-check' }, el('input', { type: 'checkbox', checked: st.show, 'data-notes-show': '' }), ' ' + t('ui.notes.show'));
     show.querySelector('input').addEventListener('change', (e) => { st.show = e.target.checked; markers(); });
-    const rows = N.filtered(p, { filter: st.filter, query: st.query });
+    const rows = N.filtered(p, { filter: st.filter, query: st.query, extra: ex });
     const ul = el('ul', { className: 'pc-notes-list', 'data-notes-list': '' });
     for (const n of rows) {
-      const tick = el('input', { type: 'checkbox', checked: n.done, 'aria-label': t('ui.notes.done', { n: n.n }), 'data-note-done': n.id });
+      const key = keyOf(n);
+      const tick = el('input', { type: 'checkbox', checked: n.done, disabled: !!n.ro, 'aria-label': t('ui.notes.done', { n: n.n }), 'data-note-done': key });
       tick.addEventListener('click', (e) => e.stopPropagation());
       tick.addEventListener('change', () => edit(n.id, { done: tick.checked }, 'ui.notes.undo.done'));
-      const del = el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title: t('ui.notes.delete.title', { n: n.n }), 'aria-label': t('ui.notes.delete.title', { n: n.n }), 'data-note-delete': n.id }, '×');
+      const del = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('ui.notes.delete.title', { n: n.n }), 'aria-label': t('ui.notes.delete.title', { n: n.n }), 'data-note-delete': key, disabled: !!n.ro }, '×');
       del.addEventListener('click', (e) => { e.stopPropagation(); remove(n.id); });
-      const li = el('li', { className: 'pc-notes-row' + (n.done ? ' is-done' : '') + (n.lost ? ' is-lost' : '') + (st.sel === n.id ? ' is-sel' : ''), 'data-note-row': String(n.n), tabindex: '0' },
-        tick, el('span', { className: 'pc-notes-n' }, String(n.n)),
-        el('span', { className: 'pc-notes-text' }, n.text, el('small', {}, whatOn(n) + (n.lost ? ' · ' + t('notes.state.lost') : '') + (n.by || n.date ? ' · ' + [n.by, n.date].filter(Boolean).join(' ') : ''))), del);
-      li.addEventListener('click', () => select(n.id));
-      li.addEventListener('dblclick', () => { const s = project(n.at); openBox({ x: s ? s.cx : 200, y: s ? s.cy : 200, text: n.text, onKeep: (v) => edit(n.id, { text: v }) }); });
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(n.id); });
+      const li = el('li', { className: 'pc-notes-row' + (n.done ? ' is-done' : '') + (n.lost ? ' is-lost' : '') + (n.ro ? ' is-ro' : '') + (st.sel === key ? ' is-sel' : ''), 'data-note-row': n.ro ? n.partName + ' ' + n.n : String(n.n), 'data-note-key': key, tabindex: '0' },
+        tick, el('span', { className: 'pc-notes-n' }, n.ro ? n.partName + ' ' + n.n : String(n.n)),
+        el('span', { className: 'pc-notes-text' }, el('span', { className: 'pc-notes-words' }, n.text), el('small', {}, whatOn(n) + (n.lost ? ' · ' + t('notes.state.lost') : '') + (n.by || n.date ? ' · ' + [n.by, n.date].filter(Boolean).join(' ') : '')), ...(n.ro ? [] : more(n))), del);
+      li.addEventListener('click', () => select(key));
+      li.addEventListener('dblclick', () => { if (!n.ro) editBox(key); });
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === li) select(key); });
       ul.append(li);
     }
-    const empty = !p.notes?.length ? el('p', { className: 'pc-note' }, t('ui.notes.empty')) : !rows.length ? el('p', { className: 'pc-note' }, t('ui.notes.none_shown')) : null;
+    const empty = !p.notes?.length && !ex.length ? el('p', { className: 'pc-note' }, t('ui.notes.empty')) : !rows.length ? el('p', { className: 'pc-note' }, t('ui.notes.none_shown')) : null;
     const actions = el('div', { className: 'pc-actions' },
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', 'data-notes-renumber': '', disabled: !p.notes?.length, onclick: renum }, t('ui.notes.renumber')),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', 'data-notes-csv': '', disabled: !p.notes?.length, onclick: csv }, t('ui.notes.csv')));
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-renumber': '', disabled: !p.notes?.length, onclick: renum }, t('ui.notes.renumber')),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-csv': '', disabled: !p.notes?.length && !ex.length, onclick: csv }, t('ui.notes.csv')));
     card.replaceChildren(head, el('div', { className: 'pc-notes-bar' }, filter, search, show), ...(empty ? [empty] : []), ul, actions);
     const f = arguments[0];
     if (f && f === search) { const ns = card.querySelector('[data-notes-search]'); ns.focus(); ns.setSelectionRange(ns.value.length, ns.value.length); }
   }
+
+  // ---------------------------------------------------------------- a note on a sketch item (0.14 MW.65 lane 2)
+  /** While the Note command is on in a sketch, a click on a line, arc, circle or point pins a note to that item. */
+  function sketchDown(e) {
+    if (!st.cmd || mode() !== 'sketch' || e.button > 0) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const sk = ctx.sketch, feat = sk.editing(), frame = sk.frame();
+    if (!feat || !frame || st.box) return;
+    const [x, y] = sk.editor.local(e), h = sk.editor.hitAt(x, y, { labels: false });
+    if (!h || h.kind !== 'entity') { ctx.status(t('notes.err.where')); return; }
+    const sketch = P_feature(feat)?.sketch;
+    const ent = sketch && h.id !== SK.ORIGIN ? SK.byId(sketch, h.id) : null;   // a point is pinned at the point, any other item where it was clicked
+    const uv = h.id === SK.ORIGIN ? [0, 0] : ent && ent.type === 'point' ? [ent.x, ent.y] : sk.editor.toSketch(x, y);
+    const at = toWorld(frame, uv[0], uv[1]).map((v) => +v.toFixed(6));
+    openBox({ x: e.clientX, y: e.clientY, onKeep: (v) => {
+      if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
+      if (list().length >= N.MAX_NOTES) { ctx.status(t('notes.err.many'), true); return; }
+      let made = null;
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: { kind: 'sketch', ref: { feature: feat, item: h.id } }, at, by: ctx.author() }); });
+      if (made?.error) { ctx.status(t(made.error), true); return; }
+      st.panel = true;
+      select(made.id, { zoom: false });
+    } });
+  }
+  const P_feature = (id) => (part()?.features || []).find((f) => f.id === id);
+  if (ctx.sketch?.canvas) for (const type of ['pointerdown', 'mousedown', 'click']) ctx.sketch.canvas.addEventListener(type, (e) => { if (st.cmd && mode() === 'sketch') { if (type === 'pointerdown') sketchDown(e); else { e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
 
   function toggleCommand() { st.cmd = !st.cmd; if (st.cmd) { st.panel = true; ctx.status(t('ui.notes.start'), true); } else closeBox(); renderCard(); ctx.changed?.(); }
   function togglePanel() { st.panel = !st.panel; renderCard(); ctx.changed?.(); }
@@ -256,16 +346,22 @@ export function createNotes(ctx) {
   }
   /** After a rebuild or an undo: the notes follow what they are on, markers and panel are drawn again. */
   function refresh() {
+    resolve();
+    if (st.sel && !byKey(st.sel)) st.sel = null;
+    markers(); renderCard();
+  }
+  /** The notes follow what they are on: the part's by its build, the assembly's by each placed part's build. */
+  function resolve() {
+    if (mode() === 'assembly') { if (ctx.asm()?.notes) N.resolveAsmNotes(ctx.asm(), (id) => ctx.instBuild(id)); return; }
     const r = ctx.regen();
     if (part()?.notes && r) N.resolveNotes(part(), r);
-    if (st.sel && !N.byId(part(), st.sel)) st.sel = null;
-    markers(); renderCard();
   }
 
   return {
     state: st, get cmdActive() { return st.cmd; }, get panelOpen() { return st.panel; },
-    pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { markers(); renderCard(); },
+    pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); },
     hover: (h) => (h && h.kind === 'edge' && h.edge !== undefined && ctx.named() ? { kind: 'edges', edges: [h.edge] } : h && h.kind === 'face' ? { tris: h.tris } : null),
     api: { edit, remove, renum, csv, editBox },
+    target, openBox,   // 0.14 MW.270: named spots pick the same way and name in the same box
   };
 }

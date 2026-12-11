@@ -134,7 +134,7 @@ export function createStackup(ctx) {
       el('td', {}, select(srcOpts, srcVal, (v) => ed(t('stack.undo.edit'), (x) => setSource(x, v)), { 'aria-label': t('stack.col.source'), dataset: { stkSource: String(i) } })),
       // i18n-ignore-next-line: a CSS custom property, not words
       el('td', { className: 'pc-stk-share' }, r ? el('span', { className: 'pc-stk-bar', style: `--share:${(r.rssShare * 100).toFixed(1)}%` }, f(r.rssShare * 100, 1) + ' %') : ''),
-      el('td', {}, btn('×', () => edit(t('stack.undo.remove'), (s) => { s.links = s.links.filter((y) => y.id !== l.id); }), 'pc-btn pc-btn-sm', { title: t('stack.link.remove'), 'aria-label': t('stack.link.remove') })));
+      el('td', {}, btn('×', () => edit(t('stack.undo.remove'), (s) => { s.links = s.links.filter((y) => y.id !== l.id); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { title: t('stack.link.remove'), 'aria-label': t('stack.link.remove') })));
   }
 
   function render() {
@@ -142,19 +142,19 @@ export function createStackup(ctx) {
     if (!card) { card = el('div', { className: 'pc-measure pc-stk', role: 'region', 'aria-label': t('stack.title'), 'data-stackup': '' }); ctx.stage.append(card); }
     const s = cur();
     if (s) st.sel = s.id;
-    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('stack.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn pc-btn-sm', { dataset: { stkClose: '1' } }))];
+    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('stack.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkClose: '1' } }))];
     const list = stacks();
     const row = [];
     if (list.length) row.push(select(list.map((x) => [x.id, x.name]), s?.id, (v) => { st.sel = v; render(); }, { 'aria-label': t('stack.which'), dataset: { stkWhich: '1' } }));
-    row.push(btn(t('stack.new'), () => { commit(t('stack.undo.new'), (a) => { const n = { id: nextId(a.stackups, 's'), name: t('stack.default_name', { n: a.stackups.length + 1 }), dir: [1, 0, 0], spec: null, links: [] }; a.stackups.push(n); st.sel = n.id; }); }, 'pc-btn pc-btn-sm', { dataset: { stkNew: '1' } }));
-    if (s) row.push(btn(t('stack.delete'), () => commit(t('stack.undo.delete'), (a) => { a.stackups = a.stackups.filter((x) => x.id !== s.id); st.sel = null; }), 'pc-btn pc-btn-sm'));
+    row.push(btn(t('stack.new'), () => { commit(t('stack.undo.new'), (a) => { const n = { id: nextId(a.stackups, 's'), name: t('stack.default_name', { n: a.stackups.length + 1 }), dir: [1, 0, 0], spec: null, links: [] }; a.stackups.push(n); st.sel = n.id; }); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkNew: '1' } }));
+    if (s) row.push(btn(t('stack.delete'), () => commit(t('stack.undo.delete'), (a) => { a.stackups = a.stackups.filter((x) => x.id !== s.id); st.sel = null; }), 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm'));
     kids.push(el('div', { className: 'pc-actions' }, ...row));
     // the chain
     const dirSel = select([['x', 'X'], ['y', 'Y'], ['z', 'Z'], ['face', t('stack.dir.face')], ['xy', t('stack.dir.xy')], ['xyz', t('stack.dir.xyz')]], st.dirKey, (v) => { st.dirKey = v; }, { dataset: { stkDir: '1' } });
     if (st.picking) {
       kids.push(el('p', { className: 'pc-props-sub', dataset: { stkPicking: '1' } }, t('stack.pick.help', { n: st.picks.length })),
-        el('div', { className: 'pc-actions' }, btn(t('stack.pick.end'), () => endPick(true), 'pc-btn is-primary pc-btn-sm', { dataset: { stkDone: '1' } }), btn(t('app.btn.cancel'), () => endPick(false), 'pc-btn pc-btn-sm')));
-    } else kids.push(el('div', { className: 'pc-stk-row' }, labelled(t('stack.dir'), dirSel), btn(t(s?.links.length ? 'stack.pick.again' : 'stack.pick.start'), () => beginPick(), 'pc-btn pc-btn-sm', { dataset: { stkPick: '1' }, title: t('stack.pick.title') })));
+        el('div', { className: 'pc-actions' }, btn(t('stack.pick.end'), () => endPick(true), 'pc-btn btn-plot btn-xs-cc is-primary pc-btn-sm', { dataset: { stkDone: '1' } }), btn(t('app.btn.cancel'), () => endPick(false), 'pc-btn btn-line btn-xs-cc pc-btn-sm')));
+    } else kids.push(el('div', { className: 'pc-stk-row' }, labelled(t('stack.dir'), dirSel), btn(t(s?.links.length ? 'stack.pick.again' : 'stack.pick.start'), () => beginPick(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkPick: '1' }, title: t('stack.pick.title') })));
     if (s) {
       const vec = SU.isVector(s), vres = vec ? SU.analyzeVector(s) : null;
       kids.push(el('div', { className: 'pc-stk-row' },
@@ -167,7 +167,7 @@ export function createStackup(ctx) {
           el('thead', {}, el('tr', {}, ...['stack.col.rank', 'stack.col.link', 'stack.col.sign', 'stack.col.nominal', 'stack.col.up', 'stack.col.lo', ...(vec ? ['stack.col.swing'] : []), 'stack.col.source', 'stack.col.share', ''].map((k) => el('th', {}, k ? t(k) : '')))),
           el('tbody', {}, ...s.links.map((l, i) => linkRow(l, i, res, vec))))));
       } else kids.push(el('p', { className: 'pc-props-sub' }, t('stack.empty')));
-      kids.push(el('div', { className: 'pc-actions' }, btn(t('stack.link.add'), () => edit(t('stack.undo.add'), (x) => { x.links.push({ id: nextId(x.links, 'l'), label: t('stack.link.typed'), inst: null, sign: 1, nominal: 0, up: 0, lo: 0, sens: 1, source: 'typed' }); }), 'pc-btn pc-btn-sm', { dataset: { stkAdd: '1' } })));
+      kids.push(el('div', { className: 'pc-actions' }, btn(t('stack.link.add'), () => edit(t('stack.undo.add'), (x) => { x.links.push({ id: nextId(x.links, 'l'), label: t('stack.link.typed'), inst: null, sign: 1, nominal: 0, up: 0, lo: 0, sens: 1, source: 'typed' }); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkAdd: '1' } })));
       if (s.links.length && vec) {
         for (const o of vres.outputs) {
           const oi = s.outputs ? s.outputs.findIndex((x) => x.id === o.id) : -1;
@@ -187,7 +187,7 @@ export function createStackup(ctx) {
             labelled(t('stack.spec.max'), num(s.outputs[oi].spec?.max ?? NaN, (v) => edit(t('stack.undo.edit'), (x) => { x.outputs[oi].spec = { ...(x.outputs[oi].spec || {}), max: v }; }), { dataset: { stkOutMax: o.id }, value: Number.isFinite(s.outputs[oi].spec?.max) ? f(s.outputs[oi].spec.max) : '' }))));
         }
         kids.push(el('p', { className: 'pc-props-sub' }, t('stack.r.note_vector')),
-          el('div', { className: 'pc-actions' }, btn(t('stack.csv'), () => ctx.download(SU.csvVector(s, vres, (i) => (i ? ctx.instName(i) : '')), t('stack.csv.file', { name: ctx.fileBase(), stack: s.name }), 'text/csv'), 'pc-btn pc-btn-sm', { dataset: { stkCsv: '1' } })));
+          el('div', { className: 'pc-actions' }, btn(t('stack.csv'), () => ctx.download(SU.csvVector(s, vres, (i) => (i ? ctx.instName(i) : '')), t('stack.csv.file', { name: ctx.fileBase(), stack: s.name }), 'text/csv'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkCsv: '1' } })));
       } else if (s.links.length) {
         const dl = el('dl', { className: 'pc-dl pc-measure-dl', dataset: { stkResult: '1' } });
         const add = (k, v) => dl.append(el('dt', {}, k), el('dd', {}, v));
@@ -200,7 +200,7 @@ export function createStackup(ctx) {
           add(t('stack.r.spec_rss'), t('stack.r.ppm', { ppm: res.spec.ppm < 0.01 ? '< 0.01' : f(res.spec.ppm, 2) }));
         }
         kids.push(dl, el('p', { className: 'pc-props-sub' }, t('stack.r.note')),
-          el('div', { className: 'pc-actions' }, btn(t('stack.csv'), () => ctx.download(SU.csv(s, res, (i) => (i ? ctx.instName(i) : '')), t('stack.csv.file', { name: ctx.fileBase(), stack: s.name }), 'text/csv'), 'pc-btn pc-btn-sm', { dataset: { stkCsv: '1' } })));
+          el('div', { className: 'pc-actions' }, btn(t('stack.csv'), () => ctx.download(SU.csv(s, res, (i) => (i ? ctx.instName(i) : '')), t('stack.csv.file', { name: ctx.fileBase(), stack: s.name }), 'text/csv'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkCsv: '1' } })));
       }
     }
     card.replaceChildren(...kids);

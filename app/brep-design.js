@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import * as V from './vec.js';
 import { byId, pointXY, insideLoops } from './sketch.js';
 import { refFeature } from './refgeom.js';
+import { spotPosition } from './named-spots.js';   // 0.14 MW.270
 
 /** Regions picked in a sketch (points in sketch coordinates) → [{ outer, holes }] (loop indices), or throws via fail. */
 export function regionsAt(loops, pts, fail) {
@@ -132,7 +133,7 @@ export function installDesign(FEATURES, lib) {
   };
   /** A face record → { type, n, o, axis, r } for refgeom (a cone's axis from one of its circular edges). */
   const faceGeom = (ctx, rec) => {
-    const out = { type: rec.type, n: rec.n, o: rec.o, axis: rec.axis, r: rec.r };
+    const out = { type: rec.type, n: rec.n, o: rec.o, at: rec.at, axis: rec.axis, r: rec.r };
     if (rec.type === 'cone') for (const e of ctx.H.unique(rec.face, 'EDGE')) { const a = circleAxis(ctx, e); if (a) { out.axis = { o: a.o, d: a.d }; break; } }
     return out;
   };
@@ -177,6 +178,7 @@ export function installDesign(FEATURES, lib) {
   for (const type of ['plane', 'axis', 'point']) {
     FEATURES[type] = (f, ctx) => {
       const g = refFeature(f, resolvers(ctx));
+      if (f.spot) g.p = spotPosition(f, ctx.body ? { faces: ctx.faceTable() } : null)?.pos || [...(f.spot.last || f.p)];   // 0.14 MW.270
       if (!g.o && g.kind === 'axis') fail(t('model.brep_design.axis_unknown'));
       for (const v of [g.frame?.o, g.frame?.n, g.o, g.d, g.p]) if (v && !v.every(Number.isFinite)) fail(t('model.brep_design.refs_infinite'));
       ctx.refGeom.set(f.id, g);
@@ -335,6 +337,7 @@ export function installDesign(FEATURES, lib) {
       else if (f.orient === 'guide') mk.SetMode(aux, true, oc.BRepFill_TypeOfContact.BRepFill_NoContact);
       else mk.SetMode(false);
       mk.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);   // sharp corners of the path: mitred
+      if (f.twist) fail(t('model.twist.oracle'));
       if (Math.abs(f.scale - 1) > 1e-12) { const law = T(new oc.Law_Linear()); law.Set(0, 1, 1, f.scale); mk.SetLaw(w, law, false, false); }
       else mk.Add(w, false, false);
       try { mk.Build(H.prog()); } catch (e) { fail(t('model.brep_design.sweep_failed_why', { why: occtMessage(oc, e) })); }
@@ -436,7 +439,7 @@ export function installDesign(FEATURES, lib) {
   // ---------------------------------------------------------------- extrude: up to, next, vertex, offset, regions, two directions, taper
   /** Does this extrude need the extended builder? (Plain blind / mid / through parts keep the old one, and so their names.)
    *  MW.6: a start off the sketch plane is not one of these: brep.js hands extrudeExt the frame already moved to the start plane (start-offset.js). */
-  lib.extrudeExtended = (f) => ['upto', 'next', 'vertex', 'offset'].includes(f.end) || f.two || (f.taper && f.taper !== 0) || (Array.isArray(f.regions) && f.regions.length);
+  lib.extrudeExtended = (f) => ['upto', 'next', 'vertex', 'offset'].includes(f.end) || f.two || (f.taper && f.taper !== 0) || !!f.twist || (Array.isArray(f.regions) && f.regions.length);
 
   lib.extrudeExt = (f, ctx, pr, frame) => {
     const { oc, T, H } = ctx;
@@ -511,6 +514,7 @@ export function installDesign(FEATURES, lib) {
       if (f.end === 'mid') fail(t('model.brep_design.mid_two'));
       a = -f.depth2;
     }
+    if (f.twist) fail(t('model.twist.oracle'));   // 0.14 MW.226: built by the mesh kernel (twist-mesh.js), never dropped here
     if (f.taper && f.two) fail(t('model.brep_design.taper_two'));
     if (f.taper && f.end === 'mid') fail(t('model.brep_design.taper_mid'));
     if (!(b - a > 0)) fail(t('model.brep.depth_positive'));

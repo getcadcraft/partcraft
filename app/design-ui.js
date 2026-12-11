@@ -17,17 +17,20 @@ import * as P from './part.js';
 import * as S from './sketch.js';
 import { refForName, edgeRef, faceRef, findFace, findEdge } from './brep.js';
 import { planeQuad } from './refgeom.js';
-import { ISO_COARSE, THREAD_SOURCE, threadCallout, REF_TYPES } from './design-features.js';
+import { ISO_COARSE, THREAD_SOURCE, threadCallout, holeThread, holeForm, REF_TYPES } from './design-features.js';
+import { THREAD_TABLES, THREAD_SOURCES, INCH_FORMS, nearestSize } from './threads.js';
+import { typeOver } from './screw-sizes.js';   // 0.14 MW.159
+import { sizedLabel } from './screw-ui.js';
 import { exactWhy } from './exact-client.js';
-import { HELIX_TYPES, HELIX_ICONS, HELIX_HANDS, HELIX_BY, helixDims } from './helix.js';   // 0.13 MW.2
+import { HELIX_TYPES, HELIX_ICONS, HELIX_HANDS, HELIX_BY, helixDims, COIL_ENDS, END_DEFAULTS, coilEnds } from './helix.js';   // 0.13 MW.2
 
-export const DESIGN_TYPES = new Set(['plane', 'axis', 'point', 'sweep', 'loft', 'draft', ...HELIX_TYPES]);
-export const DESIGN_ICONS = { plane: 'square-half', axis: 'arrows-vertical', point: 'crosshair', sweep: 'bezier2', loft: 'layers', draft: 'triangle-half', ...HELIX_ICONS };
+export const DESIGN_TYPES = new Set(['plane', 'axis', 'point', 'sweep', 'pipe', 'loft', 'draft', ...HELIX_TYPES]);
+export const DESIGN_ICONS = { plane: 'square-half', axis: 'arrows-vertical', point: 'crosshair', sweep: 'bezier2', pipe: 'sign-turn-right', loft: 'layers', draft: 'triangle-half', ...HELIX_ICONS };
 // Option lists [value, label]: the label is a getter (t() runs when a list is shown, never at import: workers and
 // Node tests load this module before the language catalog arrives). `[v, l]` destructuring reads it then.
 const lazyOptions = (prefix, values) => values.map((v) => Object.defineProperty([v], 1, { get: () => t(prefix + v), enumerable: true }));
 export const EXTRUDE_END_OPTIONS = lazyOptions('ui.design.end.', ['blind', 'mid', 'through', 'upto', 'next', 'vertex', 'offset']);
-export const HOLE_TYPE_OPTIONS = lazyOptions('ui.design.hole.', ['simple', 'cbore', 'csink', 'tapped']);
+export const HOLE_TYPE_OPTIONS = lazyOptions('ui.design.hole.', ['simple', 'cbore', 'csink', 'tapped', 'nut', 'insert', 'selftap']);
 const OP_OPTIONS = lazyOptions('ui.design.op.', ['add', 'cut', 'intersect', 'new']);
 const PLANE_MODE_OPTIONS = lazyOptions('ui.design.plane_mode.', ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal']);
 const AXIS_MODE_OPTIONS = lazyOptions('ui.design.axis_mode.', ['2pt', 'cyl', 'planes', 'edge', 'normal']);
@@ -53,7 +56,7 @@ export function installDesignUI(host) {
     host.focusStage();
   }
   const cancel = () => { if (!slot) return false; slot = null; host.status(t('ui.design.pick_cancelled')); host.renderProps(); return true; };
-  const pickBtn = (f, key, kind, index, label = t('ui.design.pick')) => host.btn(isSlot(f, key, index) ? t('ui.design.picking') : label, () => arm(f, key, kind, index), isSlot(f, key, index) ? 'pc-btn is-primary' : 'pc-btn', { dataset: { slot: key + (index !== undefined ? index : '') } });
+  const pickBtn = (f, key, kind, index, label = t('ui.design.pick')) => host.btn(isSlot(f, key, index) ? t('ui.design.picking') : label, () => arm(f, key, kind, index), isSlot(f, key, index) ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { slot: key + (index !== undefined ? index : '') } });
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
 
   // ---------------------------------------------------------------- words for references
@@ -157,7 +160,7 @@ export function installDesignUI(host) {
         return nope('plane');
       case 'point': {
         if (refHit && refHit.type === 'point') return put('point', { kind: 'ref', feature: refHit.id }), true;
-        if (edge) { const p = nearestEnd(edge, h); return put('point', { kind: 'vertex', edge: edgeRef(edge), p: p.map((v) => +v.toFixed(6)) }), true; }
+        if (edge) { const p = nearestEnd(edge, h, f.type === 'lpattern' ? ev : null); return put('point', { kind: 'vertex', edge: edgeRef(edge), p: p.map((v) => +v.toFixed(6)) }), true; }
         if (h && h.kind === 'face') return put('point', { kind: 'fixed', p: h.point.map((v) => +v.toFixed(6)) }), true;
         return nope('point');
       }
@@ -192,7 +195,16 @@ export function installDesignUI(host) {
     }
     return false;
   }
-  function nearestEnd(e, h) { const m = h.a && h.b ? V.mul(V.add(h.a, h.b), 0.5) : e.at; return V.len(V.sub(e.a, m)) <= V.len(V.sub(e.b, m)) ? e.a : e.b; }
+  /** The end of edge e a point pick means. 0.14 MW.171: with the click given, the end nearest it on screen (a straight edge's
+   *  drawn segment is the whole edge, so its middle cannot tell the two ends apart). */
+  function nearestEnd(e, h, click = null) {
+    if (click) {
+      const box = host.view.canvas.getBoundingClientRect(), cam = host.view.camera;
+      const away = (q) => { const v = new (cam.position.constructor)(q[0], q[1], q[2]).project(cam); return Math.hypot(box.left + (v.x + 1) / 2 * box.width - click.clientX, box.top + (1 - v.y) / 2 * box.height - click.clientY); };
+      return away(e.a) <= away(e.b) ? e.a : e.b;
+    }
+    const m = h.a && h.b ? V.mul(V.add(h.a, h.b), 0.5) : e.at; return V.len(V.sub(e.a, m)) <= V.len(V.sub(e.b, m)) ? e.a : e.b;
+  }
 
   // ---------------------------------------------------------------- panels of the new types
   function panel(f, grid, out) {
@@ -211,7 +223,7 @@ export function installDesignUI(host) {
       grid.push(host.check(t('ui.design.flip_normal'), f.flip, (v) => set(f, t('ui.design.undo.flip'), (g) => { g.flip = v; })));
       const g = host.regen?.refGeom?.get(f.id);
       if (g) out.push(el('dl', { className: 'pc-dl' }, el('dt', {}, t('ui.design.normal')), el('dd', {}, g.frame.n.map((v) => V.fmt(v, 4)).join(', ')), el('dt', {}, t('ui.design.through')), el('dd', {}, g.center.map((v) => V.fmt(v, 3)).join(', '))));
-      out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.design.sketch_on_it'), () => host.startSketchOn({ kind: 'ref', feature: f.id }), 'pc-btn is-primary', { disabled: r?.status !== 'ok' })));
+      out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.design.sketch_on_it'), () => host.startSketchOn({ kind: 'ref', feature: f.id }), 'pc-btn btn-plot btn-xs-cc is-primary', { disabled: r?.status !== 'ok' })));
       out.push(el('p', { className: 'pc-note' }, t('ui.design.plane_note')));
       return true;
     }
@@ -227,6 +239,7 @@ export function installDesignUI(host) {
       out.push(el('p', { className: 'pc-note' }, t('ui.design.axis_note')));
       return true;
     }
+    if (f.type === 'point' && f.spot) { host.spotPanel(f, grid, out); return true; }   // 0.14 MW.270: a named spot has its own card
     if (f.type === 'point') {
       grid.push(...host.field(t('ui.design.type'), host.selectInput(POINT_MODE_OPTIONS, f.mode, (v) => set(f, t('ui.design.undo.point_type'), (g) => { g.mode = v; if ((v === 'meet' || v === 'planes3') && !g.planes) g.planes = []; }))));
       if (f.mode === 'xyz') ['X', 'Y', 'Z'].forEach((a, i) => grid.push(...host.field(t('ui.design.coord_mm', { axis: a }), host.numInput(f.p[i], (v) => set(f, t('ui.design.undo.coordinates'), (g) => { g.p = [...g.p]; g.p[i] = v; })))));
@@ -250,6 +263,19 @@ export function installDesignUI(host) {
       grid.push(el('span', { className: 'k' }, t('ui.design.profile')), el('span', { className: 'v' }, nameOf(f.sketch)));
       grid.push(...opSelect(f));
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      const helices = before(f).filter((g) => g.type === 'helix');   // 0.14 MW.536: a Helix as the path
+      if (helices.length || f.helix) {
+        const pathSel = host.selectInput([['', t('ui.design.sweep.path_sketch')], ...helices.map((g) => [g.id, g.name])], f.helix || '',
+          (v) => set(f, t('ui.design.undo.path'), (h) => { if (v) { h.helix = v; h.path = []; h.guide = null; h.scale = 1; delete h.twist; h.orient = 'corrected'; } else delete h.helix; }));
+        pathSel.dataset.helixPath = '1';
+        out.push(el('div', { className: 'pc-props' }, ...host.field(t('ui.design.sweep.path_kind'), pathSel)));
+      }
+      if (f.helix) {
+        const g = host.regen?.refGeom?.get(f.helix);
+        if (g) out.push(el('dl', { className: 'pc-dl' }, el('dt', {}, t('ui.design.sweep.helix_length')), el('dd', { dataset: { helixLength: '1' } }, t('ui.design.pipe.length_mm', { len: V.fmt(g.length, 3) }))));
+        out.push(el('p', { className: 'pc-note', dataset: { helixNote: '1' } }, t('ui.design.sweep.helix_note')));
+        return true;
+      }
       const sks = before(f).filter((g) => g.type === 'sketch' && g.id !== f.sketch);
       const inPath = new Set(f.path.filter((x) => x.sketch).map((x) => x.sketch));
       const boxes = sks.map((g) => host.check(g.name, inPath.has(g.id), (v) => set(f, t('ui.design.undo.path'), (h) => { h.path = v ? [...h.path, { sketch: g.id }] : h.path.filter((x) => x.sketch !== g.id); })));
@@ -263,8 +289,35 @@ export function installDesignUI(host) {
         grid.push(...host.field(t('ui.design.guide_sketch'), host.selectInput([['', t('ui.design.pick_one')], ...sks.filter((g) => !inPath.has(g.id)).map((g) => [g.id, g.name])], cur, (v) => set(f, t('ui.design.undo.guide'), (g) => { g.guide = v ? [{ sketch: v }] : null; }))));
       }
       grid.push(...host.field(t('ui.design.end_scale'), host.numInput(f.scale, (v) => set(f, t('ui.design.end_scale'), (g) => { g.scale = v; }), { key: f.id + '.scale', min: 0.001, max: 1000 })));
+      const turn = host.numInput(f.twist ?? 0, (v) => set(f, t('ui.design.undo.twist'), (g) => { if (v) g.twist = v; else delete g.twist; }), { key: f.id + '.twist', min: -3600, max: 3600 });   // 0.14 MW.226
+      turn.dataset.twist = '1';
+      grid.push(...host.field(t('ui.design.twist_deg'), turn));
+      if (f.twist || f.scale !== 1) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.sweep.twist_note')));
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
-      out.push(el('p', { className: 'pc-note' }, t('ui.design.sweep.note')));
+      out.push(el('p', { className: 'pc-note' }, t(host.useExact ? 'ui.design.sweep.note' : 'ui.design.sweep.note_solids')));
+      return true;
+    }
+    if (f.type === 'pipe') {   // 0.14 MW.243
+      grid.push(...opSelect(f));
+      const size = (key, label, undo, min) => {
+        const box = host.numInput(f[key], (v) => set(f, undo, (g) => { g[key] = v; }), { key: f.id + '.' + key, min, max: 1e6 });
+        box.dataset.pipe = key;
+        grid.push(...host.field(label, box));
+      };
+      size('d', t('ui.design.pipe.d'), t('ui.design.undo.diameter'), 1e-6);
+      size('wall', t('ui.design.pipe.wall'), t('ui.design.undo.wall'), 0);
+      size('bend', t('ui.design.pipe.bend'), t('ui.design.undo.bend_radius'), 0);
+      const capped = host.check(t('ui.design.pipe.capped'), f.capped, (v) => set(f, t('ui.design.undo.capped'), (g) => { g.capped = v; }));
+      if (!(f.wall > 0)) capped.querySelector('input').disabled = true;
+      grid.push(capped);
+      out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+      const inPath = new Set(f.path.filter((x) => x.sketch).map((x) => x.sketch));
+      const boxes = before(f).filter((g) => g.type === 'sketch').map((g) => host.check(g.name, inPath.has(g.id), (v) => set(f, t('ui.design.undo.path'), (h) => { h.path = v ? [...h.path, { sketch: g.id }] : h.path.filter((x) => x.sketch !== g.id); })));
+      out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.design.sweep.path_title_sketch')), el('div', { className: 'pc-checks' }, ...boxes)));
+      if (r?.status === 'ok' && r.pipe) out.push(el('dl', { className: 'pc-dl' },
+        el('dt', {}, t('ui.design.pipe.length')), el('dd', { dataset: { pipeLength: '1' } }, t('ui.design.pipe.length_mm', { len: V.fmt(r.pipe.length, 3) })),
+        el('dt', {}, t('ui.design.pipe.bends')), el('dd', { dataset: { pipeBends: '1' } }, r.pipe.bends.length ? r.pipe.bends.map((a) => V.fmt(a, 2) + '°').join(', ') : t('ui.design.pipe.no_bends'))));
+      out.push(el('p', { className: 'pc-note' }, t('ui.design.pipe.note')));
       return true;
     }
     if (f.type === 'loft') {
@@ -284,21 +337,23 @@ export function installDesignUI(host) {
       const rails = f.rails || [], inRails = new Set(rails.filter((x) => x.sketch).map((x) => x.sketch));
       const railBoxes = addable.map((g) => { const c = host.check(g.name, inRails.has(g.id), (v) => set(f, t('loft.rails.undo'), (h) => { const r = (h.rails || []).filter((x) => x.sketch !== g.id); if (v) r.push({ sketch: g.id }); if (r.length) h.rails = r; else delete h.rails; })); c.dataset.loftRail = g.id; return c; });
       const railEdges = rails.map((x, i) => (x.edge ? el('li', {}, el('span', { className: 'grow' }, t('loft.rails.edge', { name: edgeWords(x.edge) })), host.btn(t('loft.rails.remove'), () => set(f, t('loft.rails.undo'), (h) => { h.rails.splice(i, 1); if (!h.rails.length) delete h.rails; }), 'pc-linkbtn')) : null)).filter(Boolean);
-      out.push(el('div', { className: 'pc-block', dataset: { loftRails: String(rails.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('loft.rails.title')),
+      if (host.useExact || rails.length) out.push(el('div', { className: 'pc-block', dataset: { loftRails: String(rails.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('loft.rails.title')),
         addable.length ? el('div', { className: 'pc-checks' }, ...railBoxes) : null, railEdges.length ? el('ul', { className: 'pc-list' }, ...railEdges) : null,
         el('div', { className: 'pc-actions' }, pickBtn(f, 'rails', 'pathEdge', undefined, t('loft.rails.pick'))),
         el('p', { className: 'pc-note' }, rails.length ? t('loft.rails.note_on') : t('loft.rails.note_off'))));
       const gr = host.regen?.results?.get(f.id)?.gordon;   // surface.js report()
       if (rails.length && gr) out.push(el('p', { className: 'pc-note', dataset: { loftRailDev: String(gr.dev) } }, t('loft.rails.report', { dev: V.fmt(gr.dev, 6), n: gr.guides })));
-      out.push(el('p', { className: 'pc-note' }, t('ui.design.loft.note')));
+      out.push(el('p', { className: 'pc-note' }, t(host.useExact ? 'ui.design.loft.note' : 'ui.design.loft.note_solids')));
       return true;
     }
     if (f.type === 'draft') {
       grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.draft_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: -89, max: 89 })));
       grid.push(...planeSlot(f, 'neutral', undefined, t('ui.design.neutral_plane')));
       grid.push(...dirSlot(f, 'pull', t('ui.design.pull_direction'), { allowNull: t('ui.design.neutral_normal') }));
+      grid.push(host.check(t('ui.design.draft.chain'), !!f.chain, (v) => set(f, t('ui.design.undo.draft_chain'), (g) => { if (v) g.chain = true; else delete g.chain; })));   // 0.14 MW.355
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       out.push(host.refList(f, 'faces'));
+      if (f.chain) out.push(el('p', { className: 'pc-note', dataset: { draftChainNote: '' } }, t('ui.design.draft.chain_note')));
       out.push(el('p', { className: 'pc-note' }, t('ui.design.draft.note')));
       return true;
     }
@@ -321,8 +376,28 @@ export function installDesignUI(host) {
     if (f.start === 'offset' || f.start === 'face') grid.push(el('span', { className: 'span pc-muted' }, t(rev ? 'ui.design.start.note_revolve' : 'ui.design.start.note')));
   }
 
+  // 0.14 MW.168: Thin wall (thin-region.js), on Extrude and Revolve
+  function thinRows(f, grid) {
+    grid.push(host.check(t('ui.design.thin'), !!f.thin, (v) => set(f, t('ui.design.thin'), (g) => { if (v) g.thin = { t: 2, side: 'in' }; else delete g.thin; })));
+    if (!f.thin) return;
+    grid.push(...host.field(t('ui.design.thin_t'), host.numInput(f.thin.t, (v) => set(f, t('ui.design.undo.thin_t'), (g) => { g.thin = { ...g.thin, t: v }; }), { key: null, min: 0.000001 })));
+    grid.push(...host.field(t('ui.design.thin_side'), host.selectInput([['in', t('ui.design.thin_in')], ['out', t('ui.design.thin_out')], ['mid', t('ui.design.thin_mid')]], f.thin.side, (v) => set(f, t('ui.design.undo.thin_side'), (g) => { g.thin = { ...g.thin, side: v }; }))));
+    grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.thin_note')));
+  }
+
+  /** 0.14 MW.226: Twist beside the taper; greyed with its reason where a twist is not built. */
+  function twistRows(f, grid) {
+    const why = f.two ? 'model.twist.two' : f.end !== 'blind' && f.end !== 'mid' ? 'model.twist.end' : null;
+    const input = host.numInput(f.twist ?? 0, (v) => set(f, t('ui.design.undo.twist'), (g) => { if (v) g.twist = v; else delete g.twist; }), why ? { key: null, min: -3600, max: 3600 } : { key: f.id + '.twist', min: -3600, max: 3600 });
+    input.dataset.twist = '1';
+    if (why) input.disabled = true;
+    grid.push(...host.field(t('ui.design.twist_deg'), input));
+    if (why) grid.push(el('span', { className: 'span pc-muted' }, t(why)));
+    else if (f.twist) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.twist_note')));
+  }
+
   function extra(f, grid) {
-    if (f.type === 'revolve') { startRows(f, grid); return; }
+    if (f.type === 'revolve') { startRows(f, grid); thinRows(f, grid); return; }
     if (f.type === 'extrude') {
       startRows(f, grid);
       if (f.end === 'upto' || f.end === 'offset') grid.push(...planeSlot(f, 'upto', undefined, t('ui.design.up_to')));
@@ -330,24 +405,36 @@ export function installDesignUI(host) {
       if (f.end === 'vertex') grid.push(...pointSlot(f, 'vertex', undefined, t('ui.design.up_to_vertex')));
       if (f.end === 'next') grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.next_note')));
       if (f.end === 'blind') {
-        grid.push(host.check(t('ui.design.second_direction'), f.two, (v) => set(f, t('ui.design.second_direction'), (g) => { if (v) { g.two = true; g.depth2 = g.depth2 || 10; } else delete g.two; })));
+        grid.push(host.check(t('ui.design.second_direction'), f.two, (v) => set(f, t('ui.design.second_direction'), (g) => { if (v) { g.two = true; g.depth2 = g.depth2 || 10; delete g.twist; } else delete g.two; })));
         if (f.two) grid.push(...host.field(t('ui.design.second_depth_mm'), host.numInput(f.depth2 ?? 10, (v) => set(f, t('ui.design.undo.second_depth'), (g) => { g.depth2 = v; }), { key: f.id + '.depth2', min: 0.000001 })));
       }
       if (f.end !== 'mid' && !f.two) grid.push(...host.field(t('ui.design.taper_deg'), host.numInput(f.taper ?? 0, (v) => set(f, t('ui.design.undo.taper'), (g) => { if (v) g.taper = v; else delete g.taper; }), { key: f.id + '.taper', min: -89, max: 89 })));
+      twistRows(f, grid);
+      thinRows(f, grid);
+      if (f.thin) { if (f.regions?.length) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.thin_regions'))); return; }
       const n = f.regions?.length || 0;
       grid.push(...row(t('ui.design.regions'), el('span', { className: 'grow' }, n ? t('ui.design.regions_picked', { n }) : t('ui.design.every_loop')), pickBtn(f, 'regions', 'region', undefined, t('ui.design.pick_regions')),
-        n ? host.btn(t('ui.design.all'), () => set(f, t('ui.design.regions'), (g) => { delete g.regions; }), 'pc-btn') : null));
+        n ? host.btn(t('ui.design.all'), () => set(f, t('ui.design.regions'), (g) => { delete g.regions; }), 'pc-btn btn-line btn-xs-cc') : null));
       return;
     }
     if (f.type === 'hole') {
       if (f.kind === 'csink') {
-        grid.push(...host.field(t('ui.design.csink_d'), host.numInput(f.csinkD ?? 12, (v) => set(f, t('ui.design.undo.csink_d'), (g) => { g.csinkD = v; }), { key: f.id + '.csinkD', min: 0.000001 })));
-        grid.push(...host.field(t('ui.design.csink_angle'), host.selectInput([['90', t('ui.design.csink_90')], ['82', t('ui.design.csink_82')]], String(f.csinkAngle ?? 90), (v) => set(f, t('ui.design.csink_angle'), (g) => { g.csinkAngle = Number(v); }))));
+        grid.push(...host.field(sizedLabel(f, 'csinkD', t('ui.design.csink_d')), host.numInput(f.csinkD ?? 12, (v) => set(f, t('ui.design.undo.csink_d'), (g) => { g.csinkD = v; typeOver(g, 'csinkD'); }), { key: f.id + '.csinkD', min: 0.000001 })));
+        grid.push(...host.field(sizedLabel(f, 'csinkAngle', t('ui.design.csink_angle')), host.selectInput([['90', t('ui.design.csink_90')], ['82', t('ui.design.csink_82')]], String(f.csinkAngle ?? 90), (v) => set(f, t('ui.design.csink_angle'), (g) => { g.csinkAngle = Number(v); typeOver(g, 'csinkAngle'); }))));
       }
       if (f.kind === 'tapped') {
-        grid.push(...host.field(t('ui.design.thread'), host.selectInput(Object.entries(ISO_COARSE).map(([k, [, p, d]]) => [k, t('ui.design.thread_option', { size: k, pitch: p, drill: d })]), f.size || 'M6', (v) => set(f, t('ui.design.undo.thread_size'), (g) => { g.size = v; }))));
+        // the family, then its sizes (0.14 MW.254: Unified, Whitworth and Acme beside metric); the size's name says its family
+        const size = f.size || 'M6', family = holeForm(size);
+        grid.push(...host.field(t('ui.design.thread_family'), host.selectInput(['iso', ...INCH_FORMS].map((k) => [k, t('thread.ui.form.' + k)]), family, (v) => set(f, t('thread.ui.undo.form'), (g) => {
+          const d = holeThread(g.size || 'M6')[0];
+          g.size = v === 'iso' ? Object.keys(ISO_COARSE).reduce((a, b) => (Math.abs(ISO_COARSE[b][0] - d) < Math.abs(ISO_COARSE[a][0] - d) ? b : a)) : nearestSize(v, d);
+        }))));
+        const sizes = family === 'iso'
+          ? Object.entries(ISO_COARSE).map(([k, [, p, d]]) => [k, t('ui.design.thread_option', { size: k, pitch: p, drill: d })])
+          : Object.keys(THREAD_TABLES[family]).map((k) => [k, t('ui.design.thread_option_inch', { size: k, drill: +holeThread(k)[2].toFixed(3) })]);
+        grid.push(...host.field(t('ui.design.thread'), host.selectInput(sizes, size, (v) => set(f, t('ui.design.undo.thread_size'), (g) => { g.size = v; }))));
         if (!f.through) grid.push(...host.field(t('ui.design.thread_depth_mm'), host.numInput(f.threadDepth ?? f.depth, (v) => set(f, t('ui.design.undo.thread_depth'), (g) => { g.threadDepth = v; }), { key: f.id + '.threadDepth', min: 0.000001 })));
-        grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.tapped_note', { callout: threadCallout({ ...f, size: f.size || 'M6' }, f.depth), source: THREAD_SOURCE })));
+        grid.push(el('span', { className: 'span pc-muted' }, t(family === 'iso' ? 'ui.design.tapped_note' : 'ui.design.tapped_note_inch', { callout: threadCallout({ ...f, size }, f.depth), source: family === 'iso' ? THREAD_SOURCE : THREAD_SOURCES[family] })));
       }
       return;
     }
@@ -359,7 +446,7 @@ export function installDesignUI(host) {
       return;
     }
     if (f.type === 'fillet') {
-      grid.push(host.check(t('ui.design.fillet.variable'), typeof f.r2 === 'number', (v) => set(f, t('ui.design.undo.variable_radius'), (g) => { if (v) { g.r2 = g.r * 2; g.flip = false; } else { delete g.r2; delete g.flip; } })));
+      grid.push(host.check(t('ui.design.fillet.variable'), typeof f.r2 === 'number', (v) => set(f, t('ui.design.undo.variable_radius'), (g) => { if (v) { delete g.by; delete g.w; g.r2 = g.r * 2; g.flip = false; } else { delete g.r2; delete g.flip; } })));   // 0.14 MW.136: Variable radius and Width exclude each other
       if (typeof f.r2 === 'number') {
         grid.push(...host.field(t('ui.design.end_radius_mm'), host.numInput(f.r2, (v) => set(f, t('ui.design.undo.end_radius'), (g) => { g.r2 = v; }), { key: f.id + '.r2', min: 0.000001 })));
         grid.push(host.check(t('ui.design.fillet.swap'), f.flip, (v) => set(f, t('ui.design.undo.swap_ends'), (g) => { g.flip = v; })));
@@ -384,6 +471,21 @@ export function installDesignUI(host) {
     grid.push(...host.field(t('helix.ui.hand'), host.selectInput(HAND_OPTIONS, f.hand, (v) => set(f, t('helix.ui.undo.hand'), (g) => { g.hand = v; }))));
     num('taper', t('helix.ui.taper'), t('helix.ui.undo.taper'), -89, 89);
   }
+  /** 0.14 MW.195: a round-wire coil's two ends (open, closed, closed and ground) and, when one is closed, its turns. */
+  function coilEndRows(f, grid) {
+    for (const [key, label, undo] of [['startEnd', 'helix.ui.start_end', 'helix.ui.undo.start_end'], ['endEnd', 'helix.ui.end_end', 'helix.ui.undo.end_end']]) {
+      grid.push(...host.field(t(label), host.selectInput(COIL_ENDS.map((v) => [v, t('helix.ui.end.' + v)]), f[key] || 'open', (v) => set(f, t(undo), (g) => {
+        if (v === 'open') delete g[key]; else g[key] = v;
+        if (!coilEnds(g)) { delete g.closedTurns; delete g.blendTurns; }   // both open: the coil as it was before
+        else { g.closedTurns ??= END_DEFAULTS.closedTurns; g.blendTurns ??= END_DEFAULTS.blendTurns; }   // written, so an equation can drive them
+      }))));
+    }
+    if (!coilEnds(f)) return;
+    for (const [key, label, undo, min, max] of [['closedTurns', 'helix.ui.closed_turns', 'helix.ui.undo.closed_turns', 0.5, 3], ['blendTurns', 'helix.ui.blend_turns', 'helix.ui.undo.blend_turns', 0.25, 2]]) {
+      grid.push(...host.field(t(label), host.numInput(f[key] ?? END_DEFAULTS[key], (v) => set(f, t(undo), (g) => { g[key] = v; }), { key: f.id + '.' + key, min, max })));
+    }
+    grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.ends_note')));
+  }
   function helixPanel(f, grid, out, r) {
     const num = (v) => V.fmt(v, 4);
     if (f.type === 'coil') {
@@ -397,7 +499,10 @@ export function installDesignUI(host) {
         const sks = before(f).filter((g) => g.type === 'sketch');
         grid.push(...host.field(t('helix.ui.outline'), host.selectInput([['', t('ui.design.pick_one')], ...sks.map((g) => [g.id, g.name])], f.sketch || '', (v) => set(f, t('helix.ui.undo.outline'), (g) => { g.sketch = v || null; }))));
         grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.outline_note')));
-      } else grid.push(...host.field(t('helix.ui.wire'), host.numInput(f.wire, (v) => set(f, t('helix.ui.undo.wire'), (g) => { g.wire = v; }), { key: f.id + '.wire', min: 1e-6 })));
+      } else {
+        grid.push(...host.field(t('helix.ui.wire'), host.numInput(f.wire, (v) => set(f, t('helix.ui.undo.wire'), (g) => { g.wire = v; }), { key: f.id + '.wire', min: 1e-6 })));
+        coilEndRows(f, grid);
+      }
     }
     if (f.type === 'helix' || !f.helix) helixRows(f, grid);
     else grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.from_helix', { name: nameOf(f.helix) })));
@@ -407,8 +512,10 @@ export function installDesignUI(host) {
     const info = f.type === 'coil' ? r?.info : null;
     const d = g?.dims || (f.type === 'helix' || !f.helix ? helixDims(f) : null);
     if (r?.status === 'ok' || !r) {
-      if (d) out.push(el('p', { className: 'pc-note', dataset: { helixDims: '1' } }, t('helix.ui.turns_height', { turns: num(d.turns), height: num(d.height) })));
-      const len = g ? g.length : info ? info.length : null;
+      const ended = info?.active !== undefined ? info : null;   // MW.195: closed ends change the rise: say what was built
+      if (d) out.push(el('p', { className: 'pc-note', dataset: { helixDims: '1' } }, t('helix.ui.turns_height', { turns: num((ended || d).turns), height: num((ended || d).height) })));
+      if (ended) out.push(el('p', { className: 'pc-note', dataset: { coilEnds: '1' } }, t(ended.solid === null ? 'helix.ui.ends_numbers_cone' : 'helix.ui.ends_numbers', { active: num(ended.active), total: num(ended.total), free: num(ended.free), solid: ended.solid === null ? '' : num(ended.solid) })));
+      const len = ended ? ended.length : g ? g.length : info ? info.length : null;
       if (len !== null) out.push(el('p', { className: 'pc-note', dataset: { helixLength: '1' } }, t('helix.ui.length', { v: num(len) })));
     }
     out.push(el('p', { className: 'pc-note' }, t(f.type === 'helix' ? 'helix.ui.helix_note' : 'helix.ui.coil_note')));
@@ -449,6 +556,8 @@ export function installDesignUI(host) {
   }
 
   // ---------------------------------------------------------------- new features from the selection
+  /** Sweep and loft: OpenCascade (a developer's override) or the Exact Solids add-on builds them; the words say which is missing. */
+  const needsSolids = (label, otherwise) => (host.exactSolidsListed ? t('ui.bodies.needs_exact', { label }) : exactWhy(label, otherwise));
   function create(type) {
     const part = host.part, regen = host.regen, pick = host.pick, sel = host.sel;
     const selF = sel?.kind === 'feature' ? P.featureById(part, sel.id) : null;
@@ -467,15 +576,22 @@ export function installDesignUI(host) {
     } else if (type === 'point') {
       if (pick?.kind === 'edge' && pick.info) props = { mode: 'at', points: [{ kind: 'vertex', edge: edgeRef(pick.info), p: pick.info.a }] };
     } else if (type === 'sweep') {
-      if (!host.useExact) { host.status(exactWhy(t('kernel.what.sweep'), t('ui.design.exact.sweep'))); return null; }
+      const helix = selF?.type === 'helix' ? selF : null;   // 0.14 MW.536: a selected Helix is the path, and the mesh kernel builds it with or without Exact Solids
+      if (!host.bodiesOk && !helix) { host.status(needsSolids(t('kernel.what.sweep'), t('ui.design.exact.sweep'))); return null; }
       const sketches = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok');
       const profile = selF?.type === 'sketch' ? selF : sketches.filter((g) => S.profile(g.sketch).loops?.length).at(-1);
       if (!profile) { host.status(t('ui.design.sweep.no_profile')); return null; }
       const pathSk = sketches.filter((g) => g.id !== profile.id && g.sketch.entities.some((e) => e.type !== 'point')).at(-1);
       const edges = host.multi.filter((m) => m.kind === 'edge').map((m) => ({ edge: m.ref }));
-      props = { sketch: profile.id, path: edges.length ? edges : pathSk ? [{ sketch: pathSk.id }] : [] };
+      props = helix ? { sketch: profile.id, path: [], helix: helix.id } : { sketch: profile.id, path: edges.length ? edges : pathSk ? [{ sketch: pathSk.id }] : [] };
+    } else if (type === 'pipe') {   // 0.14 MW.243
+      if (!host.bodiesOk) { host.status(needsSolids(t('kernel.what.pipe'), t('ui.design.exact.pipe'))); return null; }
+      const paths = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc') && !e.construction));
+      const path = paths.includes(selF) ? selF : paths.at(-1);
+      if (!path) { host.status(t('ui.design.pipe.no_path')); return null; }
+      props = { path: [{ sketch: path.id }] };
     } else if (type === 'loft') {
-      if (!host.useExact) { host.status(exactWhy(t('kernel.what.loft'), t('ui.design.exact.loft'))); return null; }
+      if (!host.bodiesOk) { host.status(needsSolids(t('kernel.what.loft'), t('ui.design.exact.loft'))); return null; }
       const used = new Set(part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));
       const sks = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && !used.has(g.id) && regen?.results.get(g.id)?.status === 'ok' && S.profile(g.sketch).loops?.length === 1);
       props = { sections: sks.map((g) => ({ sketch: g.id })) };
@@ -495,6 +611,7 @@ export function installDesignUI(host) {
 
   return {
     panel, extra, onPick, refsForView, create, cancel,
+    planeSlot, pointSlot,   // 0.14 MW.171: a linear pattern's up-to ends use the same pickers
     get slot() { return slot; },
     clearIfGone() { if (slot && !P.featureById(host.part, slot.id)) slot = null; },
     isRef: (f) => REF_TYPES.has(f.type),

@@ -31,3 +31,5 @@ The colors follow the part as you change it. {{key:Esc}} or {{ui:Close}} turns t
 :::tip
 To add draft, use the {{ui:Draft}} feature on the ochre faces (see [Sweep, loft and draft](topic:sweep-loft-draft)), then check again.
 :::
+
+To test a part against a least draft, undercuts and wall thickness in one list, with every problem marked on the part, see [Check for machining and Check for molding](topic:check-for-making).

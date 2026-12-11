@@ -23,7 +23,10 @@
  */
 import { CONSTRAINTS } from './sketch.js';
 import { solveSketch } from './solver.js';
-import { readParams, hasParams, emptyParams, applyParams, evaluateVars, describeLinks, linkFor } from './params.js';
+import { readParams, hasParams, emptyParams, applyParams, evaluateVars, describeLinks, linkFor, sharedOnly } from './params.js';
+import { whenOff } from './build-when.js';   // 0.14 MW.227
+import { typeOver, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
+import { isScriptStep, declaredOf } from './script-feature.js';   // 0.14 MW.434: a script step's number values take =expressions
 import { t as tr } from './i18n.js';
 
 const POS = 1e-6;   // the smallest size readPart accepts for a depth / diameter / radius
@@ -49,6 +52,13 @@ export const PARAM_FIELDS = {
     spacing: lbl('model.params_part.field.spacing', { kind: 'length', min: -MAXL, max: MAXL }),
     count2: lbl('app.pattern.count2', { kind: 'count', min: 1, max: 1000, integer: true, when: (f) => f.count2 > 1 }),   // 0.13 ORS4.28
     spacing2: lbl('app.pattern.spacing2_mm', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.count2 > 1 }),
+    // 0.14 MW.171 (pattern-extent.js): targets only while the feature holds a number there
+    countBack: lbl('pattern.field.count_back', { kind: 'count', min: 0, max: 999, integer: true, when: (f) => !!f.both }),
+    length: lbl('pattern.field.length', { kind: 'length', min: POS, max: MAXL, when: (f) => f.extent === 'length' }),
+    gap: lbl('pattern.field.gap', { kind: 'length', min: 0, max: MAXL, when: (f) => f.extent === 'face' || f.extent === 'point' }),
+    countBack2: lbl('pattern.field.count_back2', { kind: 'count', min: 0, max: 999, integer: true, when: (f) => f.count2 > 1 && !!f.both2 }),
+    length2: lbl('pattern.field.length2', { kind: 'length', min: POS, max: MAXL, when: (f) => f.count2 > 1 && f.extent2 === 'length' }),
+    gap2: lbl('pattern.field.gap2', { kind: 'length', min: 0, max: MAXL, when: (f) => f.count2 > 1 && (f.extent2 === 'face' || f.extent2 === 'point') }),
   },
   cpattern: {
     count: lbl('model.params_part.field.count', { kind: 'count', min: 1, max: 1000, integer: true }),
@@ -64,21 +74,35 @@ export const PARAM_FIELDS = {
 const DESIGN_FIELDS = [
   ['extrude', 'depth2', lbl('model.params_part.field.second_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => !!f.two })],
   ['extrude', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -89, max: 89 })],
+  ['extrude', 'twist', lbl('model.params_part.field.twist_angle', { kind: 'angle', min: -3600, max: 3600 })],   // 0.14 MW.226
   ['extrude', 'offset', lbl('model.params_part.field.offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.end === 'offset' })],
   ['extrude', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],   // 0.13 MW.6
   ['revolve', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],
+  ['hole', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -45, max: 45, when: (f) => f.kind === 'simple' && !!f.taper })],   // 0.14 MW.340
   ['hole', 'csinkD', lbl('model.params_part.field.countersink_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'csink' })],
+  ['hole', 'farD', lbl('model.params_part.field.far_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' || f.far === 'csink' })],   // 0.14 MW.189
+  ['hole', 'farDepth', lbl('model.params_part.field.far_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' })],
   ['hole', 'threadDepth', lbl('model.params_part.field.thread_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'tapped' })],
+  // 0.14 MW.159: the nut pocket's numbers
+  ['hole', 'nutAF', lbl('model.params_part.field.nut_width', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'nut' })],
+  ['hole', 'nutDepth', lbl('model.params_part.field.nut_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'nut' })],
+  ['hole', 'gap', lbl('model.params_part.field.nut_gap', { kind: 'length', min: 0, max: 5, when: (f) => f.kind === 'nut' })],
+  ['hole', 'turn', lbl('model.params_part.field.nut_turn', { kind: 'angle', min: -360, max: 360, when: (f) => f.kind === 'nut' })],
   ['chamfer', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'two' })],
   ['chamfer', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: 0.001, max: 89.999, when: (f) => f.mode === 'angle' })],
   ['fillet', 'r2', lbl('model.params_part.field.end_radius', { kind: 'length', min: POS, max: 1e5 })],
+  ['fillet', 'w', lbl('model.params_part.field.width', { kind: 'length', min: POS, max: 1e5, when: (f) => f.by === 'width' })],   // 0.14 MW.136
   ['plane', 'd', lbl('model.params_part.field.distance', { kind: 'length', min: -1e9, max: 1e9, when: (f) => f.mode === 'offset' })],
   ['plane', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -360, max: 360, when: (f) => f.mode === 'angle' })],
   ['draft', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -89, max: 89 })],
   ['defeature', 'limit', lbl('defeature.ui.limit', { kind: 'length', min: POS, max: 1e5, when: (f) => !!f.find })],   // 0.13 MW.14
   ['cornerrelief', 'dia', lbl('corner.ui.dia', { kind: 'length', min: POS, max: 1000 })],   // 0.13 MW.19
   ['cornerrelief', 'clearance', lbl('corner.ui.clearance', { kind: 'length', min: 0, max: 500 })],
+  ['pipe', 'd', lbl('model.params_part.field.diameter', { kind: 'length', min: POS, max: MAXL })],   // 0.14 MW.243
+  ['pipe', 'wall', lbl('model.params_part.field.wall_thickness', { kind: 'length', min: 0, max: MAXL })],
+  ['pipe', 'bend', lbl('model.params_part.field.bend_radius', { kind: 'length', min: 0, max: MAXL })],
   ['sweep', 'scale', lbl('model.params_part.field.end_scale', { kind: 'number', min: 1e-3, max: 1e3 })],
+  ['sweep', 'twist', lbl('model.params_part.field.twist_angle', { kind: 'angle', min: -3600, max: 3600 })],
 ];
 
 const FIELD_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
@@ -118,6 +142,7 @@ const remember = (doc, key, old) => { let j = journal.get(doc); if (!j) journal.
 /** Every drivable number of the part (see the header). */
 function targets(part) {
   const out = new Map();
+  const idle = whenOff(part);   // 0.14 MW.227: a number of a feature whose condition is false is not complained about (a count of 0)
   for (const f of part.features || []) {
     const fields = PARAM_FIELDS[f.type];
     if (fields) {
@@ -125,8 +150,32 @@ function targets(part) {
         if (typeof f[field] !== 'number' || !Number.isFinite(f[field])) continue;
         const key = f.id + '.' + field;
         out.set(key, {
-          label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: !!s.integer, feature: f.id, field,
-          get: () => f[field], set: (v) => { remember(part, key, f[field]); f[field] = v; },
+          label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: !!s.integer, feature: f.id, field, idle: idle.has(f.id),
+          get: () => f[field], set: (v) => {
+            remember(part, key, f[field]); f[field] = v;
+            if (f.type === 'hole' && f.screw) { typeOver(f, field); if (field === 'gap') applyScrew(f); }   // 0.14 MW.159: an equation's number is not the table's to replace
+          },
+        });
+      }
+    }
+    if (f.type === 'member' && f.plates) {   // 0.14 MW.305: the numbers of a member's end plates
+      const q = f.plates, nums = [['plateT', () => q.t, (v) => { q.t = v; }]];
+      if (typeof q.over === 'number') nums.push(['plateOver', () => q.over, (v) => { q.over = v; }]); else nums.push(['plateW', () => q.over.w, (v) => { q.over.w = v; }], ['plateH', () => q.over.h, (v) => { q.over.h = v; }]);
+      if (q.holes) nums.push(['holeD', () => q.holes.d, (v) => { q.holes.d = v; }], ['holeEdge', () => q.holes.edge, (v) => { q.holes.edge = v; }]);
+      for (const [field, get, set] of nums) {
+        const s = PARAM_FIELDS.member?.[field];
+        if (!s) continue;
+        const key = f.id + '.' + field;
+        out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: false, feature: f.id, field, idle: false, get, set: (v) => { remember(part, key, get()); set(v); } });
+      }
+    }
+    if (isScriptStep(f)) {   // 0.14 MW.434: the numbers a script step declares
+      for (const d of declaredOf(f)) {
+        if (d.type !== 'number' && d.type !== 'integer') continue;
+        const key = f.id + '.' + d.key;
+        out.set(key, {
+          label: `${f.name} ${d.key}`, kind: d.type === 'integer' ? 'count' : 'number', min: d.min, max: d.max, integer: d.type === 'integer', feature: f.id, field: d.key, idle: false,
+          get: () => f.inputs[d.key], set: (v) => { remember(part, key, f.inputs[d.key]); f.inputs[d.key] = v; },
         });
       }
     }
@@ -253,10 +302,12 @@ export function pruneDeleted(partBefore, partAfter) {
 export function paramsReport(part) {
   const p = part.params || emptyParams();
   const ev = evaluateVars(p);
-  const vars = p.vars.map((v) => ({ name: v.name, expr: v.expr, note: v.note || '', value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null }));
+  const row = (v) => ({ name: v.name, expr: v.expr, note: v.note || '', from: v.from || null, value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null });
+  const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav }));
+  const shared = sharedOnly(p).map(row);   // 0.14 MW.227
   const all = targets(part), byId = new Map(part.features.map((f) => [f.id, f]));   // once, not once per equation (0.7 D7.51: 558 equations took 370 ms)
   const links = describeLinks(part, p, partAdapter, all).map((l) => ({ ...l, name: targetName(part, l.target, all, byId) }));
-  return { vars, links };
+  return { vars, links, shared };
 }
 
 // ---------------------------------------------------------------- rollback (both ways)

@@ -906,6 +906,29 @@ export function stepStyles(step) {
   return { solids, ...(anyFace && pal.length <= 4096 ? { fcol: { p: pal, r } } : {}) };
 }
 
+/** 0.14 MW.418: a STEP file opened on its own (plain Open) as ONE body whose triangles carry the file's colours: { solids: [{ name: '', tris }], fcol } with a colour per
+ *  triangle (its face's own, else its solid's), or null when the file gives no colour. Names stay unread on Open and the solids are not split into bodies. */
+export function stepColourRuns(step) {
+  if (!step || !Array.isArray(step.solids)) return null;
+  const pal = [], palIx = new Map(), r = [];
+  let tris = 0, any = false, last = -2, run = 0;
+  for (const s of step.solids) {
+    const nt = s.indices.length / 3, own = Array.isArray(s.colour) && s.colour.length === 3 ? hex2(s.colour) : null;
+    const fc = Array.isArray(s.faceColours) ? s.faceColours : null, tf = s.triFace;
+    for (let k = 0; k < nt; k++) {
+      const f = fc && tf && tf[k] < fc.length ? fc[tf[k]] : null;
+      const h = Array.isArray(f) && f.length === 3 ? hex2(f) : own;
+      let ix = -1;
+      if (h) { ix = palIx.get(h); if (ix === undefined) { ix = pal.length; palIx.set(h, ix); pal.push(h); } any = true; }
+      if (ix === last) run++; else { if (run) r.push(run, last); last = ix; run = 1; }
+    }
+    tris += nt;
+  }
+  if (run) r.push(run, last);
+  if (!any || pal.length > 4096) return null;
+  return { solids: [{ name: '', tris }], fcol: { p: pal, r } };
+}
+
 /** The names and colours an import feature carries, from a saved file (untrusted). Anything that does not check out (a count that is not the mesh's, a colour that is
  *  not #rrggbb) is dropped, never an error: the body is then its triangles as before. → { solids?, fcol? } */
 const HEX6 = /^#[0-9a-fA-F]{6}$/;

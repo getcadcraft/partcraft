@@ -1,29 +1,65 @@
 ---
 title: Parts list, exploded views and moving parts
-summary: Give assembly parts a number, description and material, read and download the bill of materials, make exploded views with steps or automatically, move parts that are not joined by hand, set joint limits, and export the whole assembly as STL, 3MF or a bill of materials.
+summary: Give assembly parts a number, description, supplier and material, number them all in one step, type into the parts list, read and download the bill of materials, make exploded views with steps or automatically, move parts that are not joined by hand, set joint limits, and export the whole assembly as STL, 3MF or a bill of materials.
 section: tasks
 order: 115
-keywords: bom, bill of materials, parts list, part number, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, joint limits, assembly export, assembly step, assembly drawing, balloons
+keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, joint limits, assembly export, assembly step, assembly drawing, balloons
 ---
 
 These tools are in the right panel of an assembly (see [Build an assembly](topic:build-assembly)).
+
+A part placed in two of its [configurations](topic:build-assembly) is two parts here: two lines, named like `Bracket (M6)` and `Bracket (M8)`, each with its own quantity, mass and part number.
 
 ## Part properties
 
 Select a part in the list on the left. Under **Part properties** set:
 
-- **Part number** (up to 40 characters) and **Description** (up to 200).
+- **Part number** (up to 40 characters), **Description** (up to 200) and **Supplier** (up to 60).
 - **Material**: a common material with its density, or **Custom density…** to type one in g/cm³. The panel then shows the part's mass.
 
-Properties belong to the part, so every copy of it shares them. They are saved in the assembly file.
+Properties belong to the part, so every copy of it shares them. They are saved in the assembly file. Left empty, the part number and description come from the part's own [Part number and Description fields](topic:part-properties).
 
 ## Bill of materials
 
-With nothing selected ({{key:Esc}}), the panel shows the **Bill of materials**: one row per part with its item number, quantity (how many copies), part number, name, material and mass each. Item numbers follow the order the parts first appear in the list. Masses use each part's volume (of the faceted solid the mesh kernel builds, a little low on round parts) and its material; a part with no material has no mass, and then there is no total.
+With nothing selected ({{key:Esc}}), the panel shows the **Bill of materials**: one row per part with its item number, quantity (how many copies), part number, name, description, supplier, material and mass each. Item numbers follow the order the parts first appear in the list. Masses use each part's volume (of the faceted solid the mesh kernel builds, a little low on round parts) and its material; a part with no material has no mass, and then there is no total.
+
+A [mirrored component](topic:build-assembly#mirror-a-component) made as the **opposite hand** is a different part, so it has a row of its own, named after the original with "(mirrored)". It takes the original's material, and any part number or description saved in the part itself; a number typed in the assembly's list is not copied. Give it its own number if your shop numbers left and right apart. **Same part, turned over** adds one to the original's quantity.
 
 With [sub-assemblies](topic:build-assembly) in the assembly, **List** offers three forms: **Parts only (every part)** (each part once, wherever it sits), **Top level** (the assembly's own parts, and one line for each different sub-assembly with its quantity) and **Indented** (each sub-assembly followed by what one of it holds, numbered 2.1, 2.2 …). A sub-assembly's mass is the sum of its parts and shows only when all of them have a material.
 
 {{ui:Download CSV}} saves the list that is shown as a CSV file (also **Export › Bill of materials (CSV)**). It opens in any spreadsheet; text that starts with = or + gets a leading apostrophe so a spreadsheet does not run it as a formula.
+
+Once a part is [marked as a fastener](topic:check-assembly#find-fasteners), two ticks appear under the list in the Parts only view: {{ui:Group fasteners}} puts the fasteners after the other parts under a heading, and {{ui:Leave out fasteners}} takes them off the list and its total. {{ui:Download CSV}} saves the list as shown. Item numbers count again from 1. These ticks are not saved with the assembly.
+
+{{ui:Columns…}} (Parts only view) adds the parts' [own fields](topic:part-properties) as columns, also in {{ui:Download CSV}}; a part without the field has an empty cell, and a list wider than the panel scrolls sideways. These columns are not saved with the assembly. The parts list on a [drawing sheet](topic:assembly-drawing) has its own {{ui:Columns…}}, saved with the drawing.
+
+## Give part numbers
+
+1. With nothing selected, choose {{ui:Numbering…}} under the bill of materials.
+2. Set the **Prefix** and **Suffix** (up to 20 characters each, either can be empty), the number of **Digits** (1 to 8) and the **Next number**. **Example** shows the number the next part takes, for instance PRJ-0001-A. Choose {{ui:Save}}.
+3. Choose {{ui:Give part numbers}}. Every part without a number takes the next one, in the order of the list. It is one undo step, and the status line says how many were given. If the assembly has no numbering yet, this button opens the window of step 1 first.
+
+{{ui:Numbering…}} and {{ui:Give part numbers}} show in the Parts only view.
+
+A part that already has a number keeps it, whether you typed it in the assembly or in the part's own [Part number field](topic:part-properties). A number a part already has is never given again (capitals make no difference). When the digits run out, the numbers simply get longer. A number over 40 characters is not given.
+
+With **Number new parts** ticked, a part added to the assembly takes the next number at once, in the same undo step. Another copy of a part ({{ui:Add copy}}) shares its number. Inserting a part file again adds a new part, which gets a number of its own. Parts that come in with a sub-assembly are not numbered by themselves: use {{ui:Give part numbers}}. Updating a linked sub-assembly puts its file's parts back, with the numbers that file has.
+
+The numbering is saved in the assembly file. {{ui:Remove numbering}} forgets it; the parts keep their numbers.
+
+## Type in the list
+
+In the Parts only view, the **Part number**, **Description** and **Supplier** cells are typed straight into the list. Click a cell (or move to it with {{key:Tab}} and press {{key:Enter}}), type, then:
+
+- {{key:Enter}} keeps what you typed.
+- {{key:Tab}} keeps it and opens the next cell; {{key:Shift+Tab}} goes back.
+- {{key:Esc}} leaves the part as it was.
+
+In a narrow panel the list scrolls sideways (**Supplier** is to the right of **Description**), and the cell you open scrolls into view. The columns added with {{ui:Columns…}} are typed in the same way, for the parts that have that property. The cell fits the kind of property: a text box for text, a number or a date; a Yes or No list for yes or no; the property's own choices for a pick list. A value that does not fit is refused in words and the cell stays open; {{key:Esc}} leaves the part as it was. A number takes plain digits only, such as 12.5, with no unit and no formula. A part that has no such property has no box in that column.
+
+Each changed cell is one undo step. A property you type belongs to the part placed in this assembly: another file of the same part is not changed, and two placed configurations of one part each keep their own value. Emptying a cell takes the value away; a part number or description then comes from the part's own fields again, shown in gray. A warning mark appears on every row whose number another part has too. That is allowed.
+
+A cell you typed over on a [drawing sheet's parts list](topic:assembly-drawing) still shows your wording there. That list can also show **Supplier**: tick it among its columns.
 
 ## Exploded views
 

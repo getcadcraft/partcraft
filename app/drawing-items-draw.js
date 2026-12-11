@@ -18,6 +18,8 @@ import { hatchLines, boundaryAt, patternNames } from './draftkit/hatch.js';
 import { charAdvance } from './font.js';
 import { noteAt } from './drawing-dims.js';
 import { t } from './i18n.js';
+import { withFastenerHeading, listCols } from './asm-parts-list.js';
+import { configRecord, assemblyRecord } from './drawing-config-table.js';   // 0.14 MW.245
 
 export { patternNames };
 export const textWidth = (s, h, bold = false) => [...String(s)].reduce((a, ch) => a + charAdvance(ch), 0) * h / 1000 * (bold ? 1.08 : 1);
@@ -29,7 +31,7 @@ export const PEN_STYLES = { visible: { width: 0.5, dash: null }, thin: { width: 
 /**
  * An MTEXT string → lines of runs [{ s, h, u, o, k, stack }] with each line's width and height, wrapped at `w` mm when given.
  * Underline, overline, strike, stacked fractions and height changes are drawn; fonts, colors, italic and width factors are
- * read past (the sheet has one font, in black).
+ * read past (the sheet has one font; an item has one color, MW.178).
  */
 export function textLines(raw, h, { w = null, bold = false } = {}) {
   const lines = [{ runs: [], w: 0, h }];
@@ -100,10 +102,10 @@ export function tableGeometry(rec, x, y) {
 }
 
 const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
-const WIDEST = { name: 48, description: 56, material: 32, number: 32 };
+const WIDEST = { name: 48, description: 56, supplier: 32, material: 32, number: 32 };
 /** The assembly's parts list as a table record: the header on top, one row each. */
 export function partsRecord(rows, cols) {
-  const head = cols.map((c) => t('draw.pl.col.' + c));
+  const head = cols.map((c) => (c.startsWith('p:') ? cut(c.slice(2), 24).replace(/^=/, ' =') : t('draw.pl.col.' + c)));   // 0.14 MW.146: a part field's column is headed by its name
   const body = rows.map((r) => cols.map((c) => cut(c === 'item' ? r.item : r[c] ?? '', WIDEST[c] || 24).replace(/^=/, ' =')));   // a part's words are words: a leading "=" is not a formula
   const rec = tableFromRows([head, ...body], { h: 2.5, header: true, measure });
   return rec;
@@ -147,7 +149,8 @@ export const BALLOON_R = 4;
 
 export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10 }) {
   const strokes = new Map(), fills = [], texts = [], images = [], items = [], guides = [];
-  const layer = (width, dash = null) => { const k = width + '|' + (dash || ''); if (!strokes.has(k)) strokes.set(k, { width, dash, segs: [] }); return strokes.get(k).segs; };
+  let ink = null;   // MW.178: the color of the item being drawn (null = black)
+  const layer = (width, dash = null) => { const k = width + '|' + (dash || '') + (ink ? '|' + ink : ''); if (!strokes.has(k)) strokes.set(k, { width, dash, segs: [], ...(ink ? { color: ink } : {}) }); return strokes.get(k).segs; };
   const frame = (x0, y0, x1, y1, segs) => segs.push([x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]);
   const revs = drawing.revisions || [];
   /** Where an item stands: { map } for one on a view of this sheet, { map: null } on this sheet, or null (elsewhere). */
@@ -162,6 +165,8 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     if (at.onView && !at.map) { items.push({ id: q.id, kind: q.kind, view: q.view, box: null, missing: true }); continue; }
     const m = at.map, toSheet = (p) => (m ? m.toSheet(p[0], p[1]) : p);
     const entry = { id: q.id, kind: q.kind, view: q.view || null, box: null };
+    ink = q.color || null;
+    const fills0 = fills.length, texts0 = texts.length;
     if (q.kind === 'guide') {   // MW.79: an alignment line is drawn on screen only (sheet.guides); it adds no stroke, so no export carries it
       const shown = !drawing.hideGuides && !q.hidden;
       guides.push({ id: q.id, a: q.a, b: q.b, spacing: q.spacing || 'free', hidden: !shown });
@@ -194,8 +199,10 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       if (q.frame) frame(box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1, layer(0.25));
       Object.assign(entry, { box, anchor: a }, held.lost ? { lost: true } : {});
     } else if (q.kind === 'table') {
-      const g = tableGeometry(q.table, q.at[0], q.at[1]);
+      const made = q.cfg?.asm ? (asm?.bom ? assemblyRecord(asm.bom, q.cfg, { measure }) : null) : q.cfg && model?.part ? configRecord(model.part, q.cfg, { measure }) : null;   // 0.14 MW.245: from the part as it is now
+      const g = tableGeometry(made?.rec || q.table, q.at[0], q.at[1]);
       texts.push(...g.texts); layer(0.25).push(...g.segs);
+      if (made && made.marked >= 0) { frame(q.at[0], q.at[1] + g.geo.rowY[made.marked + 1], q.at[0] + g.w, q.at[1] + g.geo.rowY[made.marked], layer(0.6)); entry.marked = made.marked; }
       entry.box = [q.at[0], q.at[1] - g.h, q.at[0] + g.w, q.at[1]];
       entry.geo = g.geo;
     } else if (q.kind === 'hatch') {
@@ -244,8 +251,10 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       texts.push({ x: c[0], y: c[1] - 1.25, size: 3.5, text: label, anchor: 'middle', bold: true });
       Object.assign(entry, { box: [c[0] - r, c[1] - r, c[0] + r, c[1] + r], anchor: a, text: label, inst: q.inst }, lost ? { lost: true } : {});
     }
+    if (ink) for (const [list, from] of [[fills, fills0], [texts, texts0]]) for (let i = from; i < list.length; i++) list[i] = { ...list[i], color: ink };
     items.push(entry);
   }
+  ink = null;
 
   // an exploded assembly drawing's trail lines, on the isometric view
   if (asm?.trails?.length && maps.iso?.basis) {
@@ -260,10 +269,10 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     const [W] = paper;
     const at = pl.at || [W - 10, partsFloor];
     const room = paper[1] - 10 - at[1];
-    let rows = asm.rows, more = 0;
+    let rows = withFastenerHeading(asm.rows, pl, t('fast.heading')), more = 0;   // 0.14 MW.142
     const fit = Math.max(2, Math.floor(room / 4.2) - 1);
     if (rows.length > fit) { more = rows.length - (fit - 1); rows = rows.slice(0, fit - 1); }
-    const rec = partsRecord(more ? [...rows, { item: '', qty: '', number: '', name: t('draw.pl.more', { n: more }), description: '', material: '', mass: '' }] : rows, pl.cols);
+    const rec = partsRecord(more ? [...rows, { item: '', qty: '', number: '', name: t('draw.pl.more', { n: more }), description: '', supplier: '', material: '', mass: '' }] : rows, listCols(pl));
     const g0 = tableGeometry(rec, 0, 0);
     const x = at[0] - g0.w, y = at[1] + g0.h;
     const g = tableGeometry(rec, x, y);

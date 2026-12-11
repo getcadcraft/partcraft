@@ -12,7 +12,7 @@ import { IFC_CHOICES, exportInSchema, lastChoice, noteLines, rememberChoice } fr
 export async function pickIfcSchema(ask, o = {}) {
   if (o && IFC_CHOICES.includes(o.ifcSchema)) return o.ifcSchema;
   const last = lastChoice();
-  const k = await ask({ title: t('ifc.schema.label'), text: t('ifc.schema.note.43'), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['IFC4', t('ifc.schema.4'), 'pc-btn' + (last === 'IFC4' ? ' is-primary' : '')], ['IFC4X3_ADD2', t('ifc.schema.43'), 'pc-btn' + (last === 'IFC4X3_ADD2' ? ' is-primary' : '')]] });
+  const k = await ask({ title: t('ifc.schema.label'), text: t('ifc.schema.note.43'), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['IFC4', t('ifc.schema.4'), 'pc-btn btn-xs-cc ' + (last === 'IFC4' ? 'btn-plot is-primary' : 'btn-line')], ['IFC4X3_ADD2', t('ifc.schema.43'), 'pc-btn btn-xs-cc ' + (last === 'IFC4X3_ADD2' ? 'btn-plot is-primary' : 'btn-line')]] });
   if (!IFC_CHOICES.includes(k)) return null;
   rememberChoice(k);
   return k;

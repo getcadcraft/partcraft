@@ -25,9 +25,11 @@
  *   renameRow / deleteRow          → cfg (null when the last row goes)
  *   followParams(cfg, before, after)  after a parameter edit: renamed parameters carry their values, deleted ones drop out
  *   rowsFromTable(csv, params)     a CSV design table (params.js readDesignTable) → rows
- *   configsCsv(cfg, params)        the rows as CSV (name + one column per parameter any row sets)
+ *   tableSources(csv, params)      where the values came from, when the table says → Map(parameter → { kind, how? })
+ *   configsCsv(cfg, params)        the rows as CSV (name + one column per parameter any row sets; then, for each parameter
+ *                                  of `params` with a recorded source, "<name> source", "… source note", "… source link", "… source page" and "… source quote")
  */
-import { readDesignTable, isDriving, evaluateVars } from './params.js';
+import { readDesignTable, isDriving, evaluateVars, splitCsv } from './params.js';
 import { formatNumber } from './expr.js';
 import { t } from './i18n.js';
 
@@ -136,11 +138,48 @@ export function rowsFromTable(csv, params) {
   return r.rows.map((row) => ({ name: cleanName(row.name), values: Object.fromEntries(row.overrides) }));
 }
 
-export function configsCsv(cfg) {
+/**
+ * Cells copied from a spreadsheet (tabs between cells; 0.14 MW.245): the first row is `name` and parameter names. → rows, each with
+ * only the values it filled in. Every unknown column is named; the numbers are checked as the CSV reader checks them.
+ */
+export function rowsFromPaste(text, params) {
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r\n?|\n/).filter((l) => l.trim() !== '');
+  const cells = lines.map((l) => splitCsv(l, '\t').map((c) => c.trim()));
+  if (cells.length < 2) throw new Error(t('mw245.paste.err.shape'));
+  const head = cells[0];
+  while (head.length && head[head.length - 1] === '') head.pop();
+  if (head.length < 2 || !/^(name|config|configuration)$/i.test(head[0])) throw new Error(t('mw245.paste.err.shape'));
+  const known = varNames(params);
+  const unknown = head.slice(1).filter((h) => !known.has(h) && !/^\S+ +source( +note)?$/i.test(h));
+  if (unknown.length) throw new Error(t('mw245.paste.err.unknown', { names: unknown.map((h) => h.slice(0, 40) || '?').join(', ') }));
+  const driven = head.slice(1).filter((h) => known.has(h) && !isDriving(params.vars.find((v) => v.name === h)));
+  if (driven.length) throw new Error(t('mw245.paste.err.formula', { names: driven.join(', ') }));
+  const seen = new Set();
+  cells.slice(1).forEach((row, i) => {
+    const name = cleanName(row[0] ?? '');
+    if (!name) throw new Error(t('mw245.paste.err.noname', { n: i + 2 }));
+    if (seen.has(name.toLowerCase())) throw new Error(t('mw245.paste.err.twice', { name }));
+    seen.add(name.toLowerCase());
+  });
+  if (seen.size > CONFIG_MAX_ROWS) throw new Error(t('configs.err.many', { n: CONFIG_MAX_ROWS }));
+  const quoted = cells.map((row) => head.map((_, j) => `"${String(row[j] ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  return rowsFromTable(quoted, params);
+}
+
+export function tableSources(csv, params) {
+  const r = readDesignTable(csv, params);
+  if (!r.ok) throw new Error(r.error);
+  return r.sources;
+}
+
+/** One CSV cell. A text a spreadsheet would read as a formula gets a leading ' (as every CSV PartCraft writes). */
+export const csvCell = (s) => { let x = String(s); if (/^'*[=+\-@\t\r]/.test(x) && !/^-?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(x)) x = "'" + x; return /[",;\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+
+export function configsCsv(cfg, params = null) {
   const cols = [];
   for (const r of cfg?.rows || []) for (const k of Object.keys(r.values)) if (!cols.includes(k)) cols.push(k);
-  // a name a spreadsheet would read as a formula gets a leading ' (as every CSV PartCraft writes)
-  const cell = (s) => { let x = String(s); if (/^[=+\-@]/.test(x) && !/^-?\d/.test(x)) x = "'" + x; return /[",;\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-  const lines = [['name', ...cols], ...(cfg?.rows || []).map((r) => [r.name, ...cols.map((c) => (r.values[c] === undefined ? '' : formatNumber(r.values[c])))])];
-  return lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
+  const src = (params?.vars || []).filter((v) => v.from);
+  const lines = [['name', ...cols, ...src.flatMap((v) => [`${v.name} source`, `${v.name} source note`, `${v.name} source link`, `${v.name} source page`, `${v.name} source quote`])],   // i18n-ignore: design table column words the reader looks for
+    ...(cfg?.rows || []).map((r) => [r.name, ...cols.map((c) => (r.values[c] === undefined ? '' : formatNumber(r.values[c]))), ...src.flatMap((v) => [v.from.kind, v.from.how || '', v.from.link || '', v.from.page || '', v.from.quote || ''])])];
+  return lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

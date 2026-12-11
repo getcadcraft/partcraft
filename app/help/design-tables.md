@@ -3,7 +3,7 @@ title: Configurations and design tables
 summary: Keep several sizes and versions of one part as named configurations saved in the part file, with features turned on or off in each, switch between them with one click, bring them in or out as a CSV design table, or build them all from the command line.
 section: tasks
 order: 106
-keywords: design table, configurations, configuration, sizes, family of parts, csv, spreadsheet, variants, table driven, part family, suppress, suppressed, turn off a feature, options, with or without, configurator
+keywords: rules, allowed values, not offered, refuse, combination, design table, configurations, configuration, sizes, family of parts, csv, spreadsheet, variants, table driven, part family, suppress, suppressed, turn off a feature, options, with or without, configurator
 ---
 
 A **configuration** is one size of the part: a named set of values for its parameters. The part keeps its configurations in its own file, so they travel with it. A **design table** is the same thing as a CSV file, one row per configuration.
@@ -39,10 +39,29 @@ Once any configuration turns a feature off, applying a configuration turns its f
 A part whose configurations turn features off is saved as a newer file version: an older PartCraft says the file is from a newer version instead of opening it without them.
 
 :::note
-The CSV design table carries parameter values only. Importing a table over a configuration changes its values and keeps the features it turns off; the command line's `--table` builds the values only.
+The CSV design table carries parameter values and their sources, not features. Importing a table over a configuration changes its values and keeps the features it turns off; the command line's `--table` builds the values only.
 :::
 
 The part file is saved with the configurations and with whichever one was active. The part opens with the values it was saved with.
+
+## Paste rows from a spreadsheet
+
+Copy cells in a spreadsheet, with `name` and parameter names in the first row and one configuration in each row under it. Then press {{ui:Paste}} under **Configurations**, or click the list of configurations and press {{key:Mod+V}}.
+
+- A name that is already a configuration is updated, after a question; new names are added.
+- An empty cell keeps what that configuration had.
+- A column that is not a parameter of the part, or one worked out by a formula, is refused by name and nothing is pasted.
+- Numbers use a point for decimals (`6.6`), as in a CSV design table.
+- One paste is one step: {{key:Mod+Z}} goes back.
+
+If the browser does not let the page read the clipboard, {{ui:Paste}} opens a box to paste the cells into.
+
+## Configurations in an assembly and on a drawing
+
+- An assembly can place one part in several of its configurations side by side: see [Build an assembly](topic:build-assembly).
+- A drawing of the part can list them: choose {{ui:Table}}, and under **Table of** pick **The part’s configurations**, then tick the parameters to show. The table has a row for each configuration; the one the sheet shows is marked with » and a heavy frame (none is marked while the part's sizes match no configuration). It follows the part, moves like any table and is in the PDF, SVG, DXF and DWG. Select it to change the columns or the text height. A table shows up to 90 configurations and 14 parameters.
+
+For a worked example with pictures, see [Try it: one plate in three sizes](topic:plate-in-three-sizes).
 
 ## Bring a design table in or out
 
@@ -60,11 +79,61 @@ The first column may be called `name`, `config` or `configuration`; every other 
 - {{ui:Import CSV}} adds each row as a configuration. A row with the name of an existing configuration replaces it. Importing is one step.
 - {{ui:Export CSV}} writes the configurations out. With none yet, it writes one row of the current values, a starting point for a spreadsheet.
 
+A design table holds one row per size. To save or share the parameter list itself, with formulas and notes, see [Save and read a list](topic:parameters).
+
+For every parameter with a recorded source (see [Where a size came from](topic:parameters)), the export adds two columns, `<name> source` (`measured`, `drawing`, `datasheet` or `guess`), `<name> source note`, `<name> source link`, `<name> source page` and `<name> source quote`. They are optional on import; the first filled cell of each counts, and an empty column changes nothing. An older PartCraft refuses a table with these columns: delete them first.
+
 A configuration name that a spreadsheet would read as a formula (starting with `=`, `+`, `-` or `@`) is written with a leading `'`.
+
+## Rules: what may be made
+
+A part can say which values and combinations are allowed: a shelf comes in three finishes and any length, but the black one is not made longer than a metre. Write that down once, and whoever picks sizes later is told, at the moment they pick, what is not offered and why.
+
+For a worked example to follow step by step, see [Try it: rules for a shelf](topic:configuration-rules).
+
+On the {{ui:Parameters}} tab, under **Rules**:
+
+1. Write the **condition** that makes the rule apply, using parameter names: `finish == 2 and len > 1000`. Names complete as you type. See [Expressions](topic:parameters) for what may be written.
+2. Choose what the rule does: {{ui:Refuse}}, {{ui:Set a parameter}} or {{ui:Turn off a feature}}.
+3. Write the **reason** shown to whoever picks, and press {{ui:Add rule}}.
+
+| What it does | When the condition is true |
+|---|---|
+| Refuse | The change is not made, and the reason is shown. A refusing rule needs a reason |
+| Set a parameter | The parameter takes the value you gave, in the same undo step, and a line says why. Only a parameter that is a plain number can be set |
+| Turn off a feature | The feature is turned off, and turned on again when the condition stops being true. A feature you turned off yourself stays off |
+
+{{ui:Range…}} writes the condition for a value outside two ends (`len < 100 or len > 2000`), and {{ui:One of…}} for a value that is not in a list (`not (finish == 1 or finish == 2)`).
+
+:::note
+A rule that turns a feature off or on does so as soon as you save it, switch it or delete it. A value is changed or refused only when one is picked.
+:::
+
+### When rules are checked
+
+- A parameter value is typed, on the Parameters tab or in a driven field.
+- A configuration is applied, saved or updated. Values a rule refuses are neither applied nor saved.
+- A design table is imported. Each row is checked on top of the current values: a rule that sets a value puts the row right; a row a rule refuses still comes in, marked.
+- A [variant pack](topic:variant-pack) is built. A configuration a rule refuses is left out, and the table names it and why.
+- The command line builds a design table: it prints what each row breaks and still builds it, unless you add `--strict-rules`.
+
+The list of configurations marks every one a rule does not allow. {{ui:Check all}} lists what the current values and every configuration break.
+
+Each rule shows its state: **OK**, **Breached now** (the current values break it), **Conflict**, **Broken** or **Switched off**. Untick {{ui:On}} to keep a rule without using it. If a rule was already broken before a change (you added it over values it does not allow), changes it does not read are still let through, so you can put things right one at a time.
+
+### Rules that set values
+
+The rules are read once, not round and round. A rule that sets a value must put right what made it apply: if its condition is still true afterwards, or two rules set one parameter to different values, that is a **conflict** and nothing is set.
+
+Renaming a parameter renames it inside the rules. Deleting one leaves its rules in the list, switched off and marked broken. Rules are saved in the part file, and in a script in a `rules json …` line; an older PartCraft opens the part without them. A part holds at most 200 rules.
 
 ## Every size at once
 
+To try values you have not saved yet, [sweep one or two parameters](topic:parameter-sweep) over a range and save the ones worth keeping as configurations.
+
 {{ui:Variant pack…}} under **Configurations** builds every configuration, or a chosen few, as STEP, IFC, DWG and a preview in one zip, with a table of their parameters: see [Make a variant pack from your configurations](topic:variant-pack).
+
+{{ui:Web page…}} beside it saves one file with the part, a slider per size or a list of the configurations, and downloads: see [Save a part as a web page](topic:save-as-web-page).
 
 The command line tool builds one file per row of a CSV design table:
 

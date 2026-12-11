@@ -1,33 +1,85 @@
 ---
 title: Make a drawing with views, a section and GD&T
-summary: Open the drawing sheet, add sections, details, auxiliary, broken and flat pattern views, move them, use more sheets, place GD&T symbols, fill in the title block and the revisions, and export the drawing as a PDF.
+summary: Open the drawing sheet, add sections, details, auxiliary, broken and flat pattern views, move them, use more sheets, place GD&T symbols, fill in the title block and the revisions, mark the drawing with a status and stamp, and export it as a PDF, SVG, DXF or DWG file.
 section: tasks
 order: 140
-keywords: aligned section, broken-out section, auxiliary view, break view, broken view, flat pattern view, first angle, third angle, portrait, landscape, sheets, multiple sheets, move view, align views, back view, copy view, hole table, hole chart, hole positions, tags, drawing, 2d drawing, sheet, sheet size, a4, a3, a2, a1, a0, ansi, title block, revision, revision block, drawing number, material, pdf, views, orthographic, third angle, isometric, section view, detail view, gd&t, datum, feature control frame, tolerance, position, flatness, surface finish, roughness, title block, print
+keywords: export drawing as svg, export drawing as dxf, export drawing as dwg, drawing sheet dxf, drawing sheet dwg, save sheet, all sheets zip, aligned section, stepped section, offset section, broken-out section, broken-out rectangle, broken-out outline, view on a face, true shape of a sloped face, auxiliary view, break view, broken view, flat pattern view, first angle, third angle, portrait, landscape, sheets, multiple sheets, move view, align views, back view, copy view, hole table, hole chart, hole positions, tags, drawing, 2d drawing, sheet, sheet size, a4, a3, a2, a1, a0, ansi, title block, revision, revision block, drawing number, material, pdf, views, orthographic, third angle, isometric, section view, detail view, gd&t, datum, feature control frame, tolerance, position, flatness, surface finish, roughness, title block, print, status, stamp, watermark, in work, for review, released, obsolete, draft stamp, tangent edges, tangent lines, fillet lines, smooth edges, rounded edges, phantom line
 ---
 
 PartCraft makes a drawing from the part: front, top and right views, an isometric view, overall sizes and a title block on a sheet from A4 to A0 or ANSI A to E. On top of that you can add as many sections and details as you need, auxiliary, broken and standard views, more sheets, and GD&T symbols. The drawing updates when the part changes, and its views, sheets and settings are saved in the part file.
+
+To have the views and dimensions placed for you, use {{ui:One-step drawing}}: see [Drawing in one step](topic:drawing-dimensions).
 
 ## Open the drawing sheet
 
 1. Build the part. (With nothing built: "Build a solid first, then make its drawing.")
 2. Choose {{ui:Drawing}} in the toolbar.
 
-The 3D view is replaced by the sheet. The toolbar shows {{ui:Datum}}, {{ui:Frame}}, {{ui:Finish}}, {{ui:Detail}}, {{ui:PDF}}, {{ui:Back}} and the {{ui:Add view}} menu, and the right panel is headed **Drawing**. The status bar says how the views were made: "Drawing (curves are drawn as facets). Datum, Frame and Finish place GD&T on a view; the panel sets a section and a detail view." The views are drawn from the mesh kernel's facets, so round edges are short straight pieces; true arcs need an exact kernel, which this version does not have.
+The 3D view is replaced by the sheet. The toolbar shows {{ui:Datum}}, {{ui:Frame}}, {{ui:Finish}}, {{ui:Detail}}, {{ui:PDF}}, {{ui:SVG}}, {{ui:DXF}}, {{ui:DWG}}, {{ui:Back}} and the {{ui:Add view}} menu, and the right panel is headed **Drawing**. The status bar says how the views were made: "Drawing (curves are drawn as facets). Datum, Frame and Finish place GD&T on a view; the panel sets a section and a detail view." The views are drawn from the mesh kernel's facets, so round edges are short straight pieces; true arcs need an exact kernel, which this version does not have.
 
 Move round the sheet: roll the wheel to zoom, drag with the right or middle button to pan, press {{key:F}} to fit the sheet. With the sheet focused, {{key:Plus}} and {{key:Minus}} zoom and {{key:Shift}} with the arrow keys pans.
 
 Choose {{ui:Back}}, {{ui:Back to the model}} or press {{key:Esc}} (with nothing selected and no tool active) to return to the 3D model.
 
+## Check whether an exported drawing is still current
+
+Every drawing PartCraft saves as PDF, SVG, DXF or DWG carries a small stamp inside the file: the name of the part, the revision, the date, the sheet, and a fingerprint of the part and of the sheet as they were when the file was written. The stamp does not show on the paper and does not change how the file opens in other programs (in a DXF or DWG it is a few lines of text on a layer named PC-DATA that does not plot, below the sheet).
+
+To check a file, choose {{ui:Check an export}} in the {{ui:Drawing}} group, then choose the file or drop it into the dialog. The answer is one of:
+
+- **Current**: the part and the sheet are as they were when the file was written.
+- **The part has changed since**: the views that would look different now are named, and so are views added or removed since.
+- **The sheet has changed since**: the part is as exported, but the dimensions or notes of a sheet are not the same.
+- **From another part**: the file was made from a part with another name.
+- **No stamp**: the file was saved by an older version or another program.
+
+If the file was made with the other solid kernel (mesh or exact), the lines cannot be compared one by one and the dialog says so.
+
+{{ui:Print the stamp as a small line on the sheet}} (in the drawing's panel, next to {{ui:Export PDF}}) also prints the same facts as one small line along the bottom edge of every exported sheet. That line is on the paper; the stamp inside the file is always written. Assembly drawings carry no stamp yet.
+
+The stamp shows what a file was made from, not that nobody changed it afterwards: it is not a signature. A file that went through another program and was saved again may lose it.
+
+## Keep lines thin and notes readable on screen
+
+Zoom in on a crowded view and the lines grow with it, so a thick outline hides the detail beside it. Two switches in the {{ui:Views}} menu change how the sheet is drawn on the screen only:
+
+- {{ui:Thin lines}}: every line is one hair wide however far you zoom in, and the marks at points keep one small size, so close edges and small features can be told apart.
+- {{ui:Readable annotations}}: text and dimension arrows are never drawn smaller than a readable size on screen, for working zoomed far out. Where several notes then land on each other, zoom in a step.
+
+Neither changes the drawing. The sheet prints and exports (PDF, SVG, DXF, DWG) at its real line widths and sizes, and the switches are not saved in the file: PartCraft remembers them for you in this browser.
+
 ## What is on the sheet
 
-- **The sheet you choose** (A3 landscape unless you pick another), with a border and a **title block**: title, company, drawing number, revision, material, drawn / checked / approved by, date, scale, sheet size, "Units: millimeters" with the projection (third angle or first angle), the sheet number when there is more than one, and whether the views are exact or faceted.
+- **The sheet you choose** (A3 landscape unless you pick another), with a border and a **title block**: title, company, drawing number, revision, material, drawn / checked / approved by, date, scale, sheet size, "Units: millimeters" (or the unit you chose for the drawing: see [Dimension a drawing](topic:drawing-dimensions)) with the projection (third angle or first angle), the sheet number when there is more than one, and whether the views are exact or faceted.
 - A **revision block** in the top-right corner once you add a revision.
 - **Front, top and right views**: in third angle the top view is above the front view and the right view to its right; in first angle they are below and to the left. Hidden edges dashed.
 - An **isometric view** where there is room.
 - **Overall sizes**: width and height on the front view, depth on the top view.
 - Your **dimensions**, hole callouts and center lines, from the {{ui:Dimension}} menu: see [Dimension a drawing, and keep it with the part](topic:drawing-dimensions), which also covers what happens when the part changes.
 - One **scale** for the main views from the ISO series (1:1, 1:2, 1:5 … 2:1, 5:1, 10:1), picked so they fit.
+
+## Tangent edges
+
+A tangent edge is the line where a rounded surface runs smoothly into the face beside it, for example where a fillet meets a flat face. It is not a sharp edge, so a drawing leaves it out unless you ask: a rounded part can then look like a plain block, most of all in the isometric view. This is in the lab.
+
+**For the whole drawing:** with nothing selected, set {{ui:Tangent edges}} in the right panel:
+
+| Choice | What is drawn |
+|---|---|
+| {{ui:Not drawn}} | No tangent edges. This is how a drawing starts |
+| {{ui:Thin}} | A thin line with one long dash and two short ones |
+| {{ui:Like other edges}} | A solid line, as thick as the visible edges |
+
+**For one view:** click the view and set its {{ui:Tangent edges}}. It starts at {{ui:As the sheet}}, which follows the drawing's setting; the other three choices hold for that view alone.
+
+**Try it:** make a block 100 × 50 × 20 mm, round its two long top edges with a 5 mm fillet and open the drawing. Set {{ui:Tangent edges}} to {{ui:Thin}}: the front view gets one line, the top view two, the isometric view three (the fourth is behind the part) and the right view none, because it looks along the rounds. Then click the front view and set it to {{ui:Not drawn}}: only that view loses its line.
+
+- Only tangent edges that can be seen are drawn. Hidden ones are never drawn, also in views that show hidden edges dashed.
+- A line seen end-on, or lying on the outline of the view, shows nothing extra.
+- Drawing them adds nothing for a dimension or a symbol to snap to. A dimension takes hold of the part's own edges and corners, as before.
+- Where the part has none, a view's panel says "This part has no tangent edges to draw.", and so does the drawing's panel once {{ui:Thin}} or {{ui:Like other edges}} is chosen. That is so for a part with no rounds and for an imported triangle mesh, which does not say which of its triangles make a rounded surface.
+- Inside a broken-out section no tangent edges are drawn. Assembly drawings have no setting for them.
+- The choices are saved in the part file and are one step of {{ui:Undo}} each. They are in the PDF and in the SVG. In a DXF or DWG of a sheet (and in the DWG of the [variant pack](topic:variant-pack)), thin tangent edges are on the layer PC-VISIBLE with the linetype PC_PHANTOM.
 
 ## Choose the sheet size
 
@@ -43,11 +95,43 @@ The right panel's **Title block** fields go straight onto the sheet: {{ui:Title}
 
 **Material** comes from the part: click empty space in the model, then pick {{ui:Material}} in the Part panel. The same material gives Measure's mass properties their density.
 
+### What the title block fills in by itself
+
+- **Material** is the part's: click empty space in the model, then pick {{ui:Material}} in the Part panel.
+- **Mass** sits beside Material. It is the part's volume times its material's density, worked out again each time the part changes: grams under 1 kg, then kilograms; on an inch drawing, ounces under 1 lb, then pounds. With no material it shows a dash. On an assembly drawing it is the total of the parts in the parts list (reference bodies left out); a part with no material counts as 0 and the cell starts with ">=".
+- **Title** shows the part's name (see above).
+
+To use a different value, type it in the {{ui:Material}} or {{ui:Mass}} box (for example `0.8 kg`). A typed value is shown in bold, marked "(typed)", and printed as you typed it; the part's own value shows in the box in grey until then. {{ui:Reset}} beside the box brings the part's value back. A typed value stays when the part changes. Typed values are saved with the drawing in the part file; an older PartCraft opens the file and leaves them out.
+
 ## Add revisions
 
 Under **Revisions**, click {{ui:Add revision}}. Each new row takes the next letter (A, B, C …, after Z comes AA) and today's date. Type what changed and who made the change. {{ui:Delete}} removes a row. The revision block in the top-right corner of the sheet lists them, oldest first, up to 20.
 
 Sheet size, title block, revisions and material are saved in the part file, and each change is one step of {{ui:Undo}}.
+
+## Status and stamp
+
+A drawing can say where it stands, for example so that a copy sent out for a quote is marked **FOR REVIEW** across every sheet. This is in the lab.
+
+On the drawing sheet, with nothing selected, the controls are in the right panel below the title block fields:
+
+1. Pick {{ui:Status}}: {{ui:In work}}, {{ui:For review}}, {{ui:Released}}, {{ui:Obsolete}}, or {{ui:Other…}} with your own words (up to 40 characters).
+2. The title block gets a **Status** cell beside **Rev.** (the **Material** cell becomes narrower to make room). {{ui:Status date}} is set to today each time you pick a status; type another as year-month-day if you need to.
+3. To also write the status on every sheet, tick {{ui:Stamp the sheets}} and set it as below.
+4. Choose {{ui:PDF}} to save the drawing.
+
+Set {{ui:Status}} to {{ui:None}} to take the cell and the stamp off the sheets.
+
+| Setting | What it does |
+|---|---|
+| {{ui:Stamp place}} | {{ui:Across the sheet}}: large pale letters at a slant, under the views, so dimensions stay readable. {{ui:Box in the corner}}: a framed box at the top right, moved left along the top when a view is there |
+| {{ui:Stamp size}} | {{ui:Small}}, {{ui:Medium}} or {{ui:Large}} |
+| {{ui:Stamp color}} | Red, orange, green, blue or grey |
+| {{ui:Stamp field 1}} to 3 | Title block values written under the status with its date, for example {{ui:Drawing no.}} and the revision. The next field's list appears once the one before it is set |
+
+The status is what is typed by whoever has the file. Nothing sets it, checks it or stops a change after {{ui:Released}}. Each change is one step of {{ui:Undo}}.
+
+The status and stamp are in the PDF, SVG, DXF and DWG files of the sheet and in the DWG of the variant pack (which holds sheet 1). In a DXF or DWG the stamp is on its own layer, PC-STAMP, with solid letters in a light color. The four status words follow the app's language; your own words are written as typed, and the stamp shows them in capitals. An older PartCraft opens the file without the status and stamp, and drops them if you save it there. Assembly drawings have no status setting.
 
 ## Add a section view
 
@@ -75,6 +159,17 @@ An aligned section has a cutting line with one bend, for features that sit at an
 
 Choose {{ui:Add view}}, then {{ui:Aligned section}}, and click three points: one end, the bend, the other end. The two legs must bend by less than 90°.
 
+## Add a stepped section
+
+A stepped section (an offset section) has a cutting line that jogs, so one section goes through features that are not in a line, such as two holes in different places. It has legs that run the same way, joined by steps square to them. This is in the lab. For a worked example see [Cut a stepped section, open a window and look square at a sloped face](topic:stepped-section).
+
+1. Choose {{ui:Add view}}, then {{ui:Stepped section}}.
+2. On a view, click where the first leg starts and ends. A first leg within a few degrees of level or upright is made exactly so.
+3. Click across to where the next leg runs, then where that leg ends. A click that would make a step not square, or a leg not parallel, is moved, and the status line says so.
+4. Repeat for more steps (up to ten legs), then press **Enter**, double-click, or choose {{ui:Finish the line}} in the panel. **Backspace** takes back the last point; **Esc** gives the tool up.
+
+The pieces are laid side by side as one flat section. Only cut material is hatched, so holes and pockets the line passes through stay clear, and no line is drawn where two pieces meet at a step. The cutting line on the parent view has thick strokes at its ends and corners and the letter at both ends. The section follows the part. Where a step falls is yours to choose: nothing warns when it passes through a hole.
+
 ## Add detail views
 
 1. Choose {{ui:Detail}} in the toolbar. For the first one you can also set **Detail B** in the panel to the view to enlarge.
@@ -87,6 +182,14 @@ Choose {{ui:Detail}} again for each further one. A detail can be taken from any 
 
 An auxiliary view looks square to a sloped edge, so a sloped face shows its true shape. Choose {{ui:Add view}}, then {{ui:Auxiliary view}}, and click the edge on a view. The new view is placed in line with that view, on the side it is seen from, with an arrow and its letter at the edge. **Look from the other side** in its panel turns it round.
 
+**Square to a face.** To see the true shape of a sloped face, choose the face instead of an edge (this is in the lab):
+
+1. In the model, click one flat face of the part.
+2. Choose {{ui:Drawing}}.
+3. Choose {{ui:Add view}}, then {{ui:Auxiliary view}}. The view is made at once, looking square to that face, and is named "View on face" with its letter.
+
+It is placed in free space toward the right of the front view and is not tied to a projection line, so it can be dragged anywhere. It follows the face when the part changes; if the face is gone, the drawing lists the view as not made. A curved face is refused. The face is used once: choose {{ui:Auxiliary view}} again to click an edge. This is for part drawings.
+
 ## Open a broken-out section
 
 A broken-out section opens a round window in a view to show what is inside, without a separate view.
@@ -95,6 +198,13 @@ A broken-out section opens a round window in a view to show what is inside, with
 2. Click the view to set the window's middle, **Detail radius (mm)** and **Cut down to (mm)**: how far toward the viewer the material is kept, measured along the viewing direction. It starts at the middle of the part.
 
 The window is hatched where it cuts material and has a wavy edge. The small x in the panel removes it.
+
+**A rectangle or your own outline.** The window does not have to be round (this is in the lab):
+
+- {{ui:Broken-out rectangle}}: click two opposite corners. In the view's panel, set its middle, **Width (mm)**, **Height (mm)** and **Cut down to (mm)**.
+- {{ui:Broken-out outline}}: click the corners one after another, then press **Enter**, click the first corner, or choose {{ui:Close the outline}}. Tick {{ui:Smooth}} in the panel (while drawing or later) for a curve through the corners; the cut follows the same curve. An outline that crosses itself is refused.
+
+These two have a plain thin edge. Inside the window the material is cut down to the depth, as in the round one. A window belongs to one view; it cannot run across two.
 
 ## Shorten a long view with a break
 
@@ -146,7 +256,7 @@ The table goes in a free area of the sheet and into the PDF.
 2. Click the point on a view where it attaches. It snaps to the nearest drawn line within 2.5 mm. A symbol put on a corner, an edge or a round edge holds it and moves with it when the part changes.
 3. The symbol appears with a leader, selected, and the right panel shows its settings.
 
-Drag a symbol to move it; its leader stays on the point. With a symbol selected, the arrow keys nudge it 1 mm. {{key:Delete}} or {{key:Backspace}} (or {{ui:Delete}} in the panel) removes it; {{ui:Done}} or {{key:Esc}} deselects it. Every change is in the undo list.
+Drag a symbol to move it; its leader stays on the point. With a symbol selected, the arrow keys nudge it 1 mm. {{key:Delete}} or {{key:Backspace}} (or {{ui:Delete}} in the panel) removes it; {{ui:Done}} or {{key:Esc}} deselects it. Every change is in the undo list. A view's name under it (also a section's or a detail's) can be dragged the same way, or nudged with the arrow keys, to get it out of the way of a dimension: the view stays, and the name keeps its distance from the view when you move or rescale the view. {{ui:Reset label position}} in the panel puts it back. PDF, SVG, DXF and DWG draw it where you left it.
 
 ### Datum
 
@@ -183,14 +293,33 @@ Choose {{ui:PDF}} in the toolbar, {{ui:Export PDF}} in the panel, or {{ui:Export
 
 Print it at "Actual size" on paper of the sheet's size to keep the scale true.
 
+## Other formats: SVG, DXF and DWG
+
+The same sheet can be saved as three other files. Choose {{ui:SVG}}, {{ui:DXF}} or {{ui:DWG}} in the toolbar, or under **Other formats** in the panel (with nothing selected). Part drawings and assembly drawings both have them. Each file holds what the PDF page holds: the views with their hidden lines, section hatching, dimensions, notes, tables, balloons and the parts list, the border, the title block and the status stamp.
+
+| File | For | What is in it |
+|---|---|---|
+| **SVG** | A web page, or a vector drawing program | The sheet at its paper size in millimeters, sharp at any zoom. The words stay words, so they can be selected and searched. Pictures on the sheet are inside it |
+| **DXF** | 2D drafting programs and shops | R2000. The sheet at full size in model space, 1 unit for 1 mm on the paper, with a layer for each kind of line |
+| **DWG** | 2D drafting programs that work in DWG | The same as the DXF, as an R2000 DWG |
+
+The layers are PC-VISIBLE, PC-HIDDEN (dashed), PC-THIN (dimensions, hatching and table lines), PC-CHAIN (center and cutting lines), PC-BORDER, PC-FILL (arrowheads), PC-TEXT and PC-STAMP. A layer is there only when the sheet has something on it.
+
+- The file is named like the PDF: `<part name> - drawing.svg`, or `<assembly name> - assembly drawing.dxf`.
+- With several sheets, the buttons save the sheet shown, and the file name ends with its number. To save every sheet, set **Sheets** (under **Other formats**) to **All sheets (zip)**: one zip file with one file for each sheet.
+- The status bar says the file's name, the sheet size and how many lines and words it holds.
+- In a DXF or DWG the dimensions are the lines and figures you see, not dimension objects, so they do not follow when you stretch the geometry there. Pictures on the sheet are left out, and the status bar says how many.
+- The words use Helvetica or Arial. A computer or program without them shows another font, which can change how wide the words are. This has not been tried in other drafting programs.
+
 ## Limits
 
 | Not built yet | Do this today |
 |---|---|
 | Ordinate and arc-length dimensions placed by clicking, and built-in fit tables | See the limits in [Dimension a drawing](topic:drawing-dimensions) |
-| A pictorial view in perspective; a cutting line with more than one bend or with steps (offset section); a broken-out area of any shape other than a circle | Use two sections or two broken-out windows |
+| A pictorial view in perspective; a cutting line with more than one bend; steps that are not square to the legs; a broken-out area drawn across two views | Use two sections or two broken-out windows |
 | True arcs in views with the mesh kernel | Views are drawn from the facets |
-| Italic or other fonts in sheet notes, solid fills, and DWG or DXF export of the sheet's notes and tables | Export the PDF |
+| Italic or other fonts in sheet notes, and solid fills you draw yourself | Add them in another program, from the SVG, DXF or DWG |
+| Dimensions in a DXF or DWG as dimension objects; one view alone as a file | Dimension again in the other program; for one view, put it alone on its own sheet and save that sheet |
 
 Characters outside the Western European set print as "?" (the PDF uses the reader's built-in Helvetica). The GD&T symbols are drawn as lines, so they print in any reader. A part file with added views or sheets is meant for this version or later: an older PartCraft does not show them.
 

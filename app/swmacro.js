@@ -70,13 +70,15 @@
  * FeatureExtrusion3, FeatureFillet over FeatureFillet3, InsertMirrorFeature over InsertMirrorFeature2) and the body
  * check after each step catches a wrong direction.
  */
+import { usesExtent } from './pattern-extent.js';
 import { BASE_PLANES, frameFor, toWorld, norm, cross, dot, sub, add, mul, len } from './vec.js';
 import { byId, pointXY, loosePoints, ORIGIN, arcAngles, tessSpline, tessCurve, pointsOf, isBSCurve } from './sketch.js';
 import { solveSketch } from './solver.js';
 import { parse, formatNumber } from './expr.js';
-import { evaluateVars } from './params.js';
+import { evaluateVars, flatParams } from './params.js';
+import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { dependsOn } from './part.js';
-import { ISO_COARSE } from './design-features.js';
+import { holeThread } from './design-features.js';
 import { t } from './i18n.js';
 import { add2, dot2, mid2 as mid, sub2 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
@@ -968,6 +970,7 @@ function faceRefPoint(rg, ref) {
  */
 export function partToSwb(input, opts = {}) {
   const part = JSON.parse(JSON.stringify(input));
+  { const off = whenOff(part); for (const f of part.features) if (off.has(f.id)) f.suppressed = true; }   // 0.14 MW.227: the macro suppresses what the condition leaves out
   const name = swName(opts.name || part.name || 'Part');
   const notes = [];
   const note = (s) => { if (!notes.includes(s)) notes.push(s); };
@@ -1126,7 +1129,7 @@ export function partToSwb(input, opts = {}) {
       case 'coincident': return rel('sgCOINCIDENT', k[0], k[1]);
       case 'horizontal': case 'vertical': return [`Call RelHV(${c.type === 'vertical' ? 'True' : 'False'}, ${kinds === 'PP' ? 'True' : 'False'}, ${q(k[0])}, ${q(k[1] || '')})`];   // i18n-ignore: VBA macro text
       case 'parallel': return rel('sgPARALLEL', k[0], k[1]);
-      case 'perpendicular': return rel('sgPERPENDICULAR', k[0], k[1]);
+      case 'perpendicular': return kinds === 'LL' ? rel('sgPERPENDICULAR', k[0], k[1]) : null;   // MW.233: line to circle has no macro form
       case 'tangent': return rel('sgTANGENT', k[0], k[1]);
       case 'equal': return rel('sgSAMELENGTH', k[0], k[1]);
       case 'concentric':
@@ -1261,6 +1264,9 @@ export function partToSwb(input, opts = {}) {
     const ends = { blind: 'swEndCondBlind', through: 'swEndCondThroughAll', mid: 'swEndCondMidPlane', next: 'swEndCondThroughNext' };
     if (!ends[f.end]) return skip(f, t('xch.swm.why.end_condition', { end: f.end }));
     if (Array.isArray(f.regions) && f.regions.length) return skip(f, t('xch.swm.why.regions'));
+    if (f.thin) return skip(f, t('xch.swm.why.thin'));   // 0.14 MW.168
+    if (f.twist) return skip(f, t('xch.swm.why.twist'));   // 0.14 MW.226
+    if (f.dir) return skip(f, t('xch.swm.why.along_line'));   // 0.14 MW.549: left out and said so, never exported square
     if (f.op === 'intersect') return skip(f, t('xch.swm.why.intersect'));
     if (f.end === 'through' && f.op !== 'cut') return skip(f, t('xch.swm.why.through_cut'));
     const swn = nameFor(f);
@@ -1285,6 +1291,7 @@ export function partToSwb(input, opts = {}) {
 
   function emitRevolve(f, i) {
     if (!needSketch(f)) return;
+    if (f.thin) return skip(f, t('xch.swm.why.thin'));   // 0.14 MW.168
     const sk = part.features.find((g) => g.id === f.sketch).sketch;
     let axisKey = '';
     if (f.axis && typeof f.axis === 'object') return skip(f, t('xch.swm.why.axis_outside'));
@@ -1313,9 +1320,10 @@ export function partToSwb(input, opts = {}) {
     const info = sketchInfo.get(f.sketch);
     const pts = loosePoints(skf.sketch).filter((p) => !p.construction);
     if (!pts.length) return skip(f, t('xch.swm.why.no_points'));
-    const thread = f.kind === 'tapped' ? ISO_COARSE[f.size] : null;
+    const thread = f.kind === 'tapped' ? holeThread(f.size) : null;
     if (f.kind === 'tapped' && !thread) return skip(f, t('xch.swm.why.thread_unknown'));
-    if (thread) note(t('xch.swm.note.tapped', { name: f.name, size: f.size, d: thread[2] }));
+    if (f.kind === 'nut') return skip(f, t('xch.swm.why.nut_pocket'));   // 0.14 MW.159
+    if (thread) note(t('xch.swm.note.tapped', { name: f.name, size: f.size, d: +thread[2].toFixed(3) }));
     const swn = nameFor(f);
     const d = thread ? thread[2] : f.d;
     const holeSketch = (tag, dia, tagName) => {
@@ -1369,6 +1377,7 @@ export function partToSwb(input, opts = {}) {
       else note(t('xch.swm.note.csink', { name: f.name, angle: f.csinkAngle / 2 }));
       second = 'feat2';
     }
+    if (f.far && f.kind !== 'tapped') note(t('xch.swm.note.far_side', { name: f.name }));   // 0.14 MW.189
     body.push(...tail(f, i, { dims, flip: 'feat', flip2: second }));
     proc(`Step_${i + 1}`, `${f.name}: ${f.kind} hole Ø${d} at ${pts.length} point${pts.length > 1 ? 's' : ''} of ${swNames.get(f.sketch)}, written as cut${second ? 's' : ''}`, body, LOCALS);   // i18n-ignore: VBA macro text
     steps.push(`Step_${i + 1}`); carried.add(f.id);
@@ -1402,6 +1411,7 @@ export function partToSwb(input, opts = {}) {
 
   function emitPattern(f, i) {
     const lin = f.type === 'lpattern';
+    if (usesExtent(f)) return skip(f, t('xch.swm.why.pattern_extent'));   // 0.14 MW.171
     const dl = dirLines(lin ? f.dir : f.axis, 'MarkPatternDir');
     if (!dl.lines) return skip(f, dl.why);
     if (dl.why2) note(t('xch.swm.note.named', { name: f.name, text: dl.why2 }));
@@ -1452,6 +1462,7 @@ export function partToSwb(input, opts = {}) {
   }
 
   function emitEdges(f, i) {
+    if (f.type === 'fillet' && f.by === 'width') return skip(f, t('xch.swm.why.fillet_width'));   // 0.14 MW.136
     const rg = ctx.at(i) || ctx.regen;
     if (!rg) return skip(f, t('xch.swm.why.edges_kernel'));
     const pts = f.edges.map((e) => edgePoint(rg, e));
@@ -1515,7 +1526,7 @@ export function partToSwb(input, opts = {}) {
     mirror: emitMirror, fillet: emitEdges, chamfer: emitEdges, shell: emitShell, plane: emitRefPlane,
     import: (f) => skip(f, opts.stepFile ? t('xch.swm.why.import_file', { file: opts.stepFile }) : t('xch.swm.why.import')),
   };
-  const solidTypes = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'import', 'sweep', 'loft', 'draft']);
+  const solidTypes = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'import', 'sweep', 'pipe', 'loft', 'draft']);
   part.features.forEach((f, i) => {
     const deps = dependsOn(f).filter((d) => skipped.has(d));
     if (deps.length) {
@@ -1534,7 +1545,8 @@ export function partToSwb(input, opts = {}) {
 
   const eqLines = [], globLines = [];
   let nVars = 0, nEqs = 0;
-  const params = part.params && (part.params.vars?.length || part.params.links?.length) ? part.params : null;
+  const flat = part.params ? flatParams(part.params) : null;   // 0.14 MW.227: a shared file's names are written as equations of their own
+  const params = flat && (flat.vars.length || flat.links.length) ? flat : null;
   if (params) {
     const ev = evaluateVars(params);
     const lower = new Map();

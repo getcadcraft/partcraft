@@ -15,6 +15,7 @@
  *       you moved to (otherwise Enter commits what you typed, as before), Esc closes the list only, click takes one.
  */
 import { FUNCTION_NAMES, CONSTANTS } from './expr.js';
+import { allVars } from './params.js';
 import { t } from './i18n.js';
 
 const isWord = (c) => /[A-Za-z0-9_]/.test(c);
@@ -45,15 +46,16 @@ export function tokenAt(text, caret = text.length) {
   if (a === end) return null;
   if (!/[A-Za-z_]/.test(s[a])) return null;               // starts with a digit: a number
   if (a > 0 && s[a - 1] === '.' ) return null;             // 2.5in, .5mm
+  if (/^(mm|cm|m|in|ft|deg)$/.test(s.slice(a, end)) && /[\d.)]\s+$/.test(s.slice(0, a))) return null;   // 0.14 MW.164: "3 cm", "1 1/2 in"
   return { start: a, end, text: s.slice(a, end) };
 }
 
 export function entriesFor(params, values, { exclude = null } = {}) {
   const out = [];
-  for (const v of (params && params.vars) || []) {
+  for (const v of params && params.vars ? allVars(params) : []) {
     if (v.name === exclude) continue;
     const val = values && values.get ? values.get(v.name) : undefined;
-    out.push({ name: v.name, kind: 'parameter', value: Number.isFinite(val) ? val : undefined, insert: v.name });
+    out.push({ name: v.name, kind: 'parameter', value: Number.isFinite(val) ? val : undefined, insert: v.name, ...(v.fav ? { fav: true } : {}) });
   }
   for (const f of FUNCTION_NAMES) out.push({ name: f, kind: 'function', insert: f + '(' });
   for (const c of Object.keys(CONSTANTS)) out.push({ name: c, kind: 'constant', value: CONSTANTS[c], insert: c });
@@ -66,7 +68,7 @@ export function suggest(token, entries, limit = 8) {
   const scored = [];
   for (const e of entries) {
     const s = fuzzyScore(q, e.name);
-    if (s !== null) scored.push({ e, s: s + rank[e.kind] * 4 });
+    if (s !== null) scored.push({ e, s: s + rank[e.kind] * 4 + (e.fav ? 1000 : 0) });   // 0.14 MW.227: favourites first
   }
   scored.sort((x, y) => y.s - x.s || x.e.name.length - y.e.name.length || (x.e.name < y.e.name ? -1 : 1));
   return scored.slice(0, limit).map((x) => x.e);
@@ -132,7 +134,7 @@ export function attach(input, { entries, label = '' } = {}) {
     if (!tok && !force) { close(); return; }
     const all = entries();
     const q = tok ? tok.text : '';
-    let found = q ? suggest(q, all) : all.filter((e) => e.kind === 'parameter').concat(all.filter((e) => e.kind !== 'parameter')).slice(0, 8);
+    let found = q ? suggest(q, all) : all.filter((e) => e.fav).concat(all.filter((e) => e.kind === 'parameter' && !e.fav), all.filter((e) => e.kind !== 'parameter')).slice(0, 8);
     if (tok && found.length === 1 && found[0].name === q) found = [];   // already typed in full
     if (!found.length) { close(); return; }
     items = found; active = 0; moved = false;

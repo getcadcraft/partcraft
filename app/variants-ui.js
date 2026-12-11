@@ -24,7 +24,7 @@ export async function openVariantPack(h) {
   const fmts = Object.entries(kinds()).map(([k, label]) => ({ k, ...check(label, true, { variantFormat: k }) }));
   const item = check(t('variants.ui.item'), true, { variantItem: '' });
   // 0.11 IFC43.2: the IFC version of the .ifc files in the pack
-  const ifcSel = el('select', { dataset: { variantIfc: '' } }, ...IFC_CHOICES.map((k) => el('option', { value: k }, t(k === 'IFC4' ? 'ifc.schema.4' : 'ifc.schema.43'))));
+  const ifcSel = el('select', { className: 'field-cc', dataset: { variantIfc: '' } }, ...IFC_CHOICES.map((k) => el('option', { value: k }, t(k === 'IFC4' ? 'ifc.schema.4' : 'ifc.schema.43'))));
   ifcSel.value = lastChoice();
   const body = el('div', { className: 'pc-form', dataset: { variantPack: '' } },
     el('p', { className: 'pc-muted' }, t('variants.ui.intro')),
@@ -32,7 +32,7 @@ export async function openVariantPack(h) {
     el('p', { className: 'pc-props-sub' }, t('variants.ui.files')), el('div', { className: 'pc-checks' }, ...fmts.map((c) => c.label), item.label),
     el('label', { className: 'pc-check' }, t('ifc.schema.label') + ' ', ifcSel), el('p', { className: 'pc-muted' }, t('ifc.schema.note.43')),
     el('p', { className: 'pc-muted' }, t('variants.ui.note')));
-  const key = await h.ask({ title: t('variants.ui.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['make', t('variants.ui.make'), 'pc-btn is-primary']] });
+  const key = await h.ask({ title: t('variants.ui.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['make', t('variants.ui.make'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'make') return;
   const names = rows.filter((_, i) => cfgs[i].i.checked).map((r) => r.name);
   const formats = fmts.filter((f) => f.i.checked).map((f) => f.k).filter((k) => PACK_FORMATS.includes(k));
@@ -52,6 +52,6 @@ export async function openVariantPack(h) {
   h.download(packZip(res), name, 'application/zip');
   h.status(t('variants.ui.done', { file: name, n: res.variants.length, files: res.files.length, bad: res.problems.length ? t('variants.ui.not_built', { n: res.problems.length }) : '' }), true);
   if (res.problems.length) {
-    await h.ask({ title: t('variants.ui.problems_title'), body: el('ul', {}, ...res.problems.map((p) => el('li', {}, (p.name ? p.name + ': ' : '') + p.error))), buttons: [['cancel', t('app.btn.close'), 'pc-btn is-primary']] });
+    await h.ask({ title: t('variants.ui.problems_title'), body: el('ul', {}, ...res.problems.map((p) => el('li', {}, (p.name ? p.name + ': ' : '') + p.error))), buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   }
 }

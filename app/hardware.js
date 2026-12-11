@@ -13,7 +13,9 @@
  *                ret (return angle ° from the beam, 90 = square), base (root block length; 0 = none), fillet (root fillet, needs the block),
  *                catch (true: the matching slot piece beside it), clearance (per side), allow (allowed strain %, 0 = not typed)
  *     hinge:     length (along the pin), width (pin to the leaf's edge), thick (leaf), knuckles (odd 3..15), knuckle (outside diameter), pin (diameter),
- *                clearance (radial and between knuckles), mode 'separate' | 'inplace', holes (countersunk, per leaf; 0 = none), screw
+ *                clearance (radial and between knuckles), mode 'separate' | 'inplace' | 'clickon' | 'living', holes (countersunk, per leaf; 0 = none), screw
+ *                (0.14 MW.460) clickon: snap (% of the pin the clips' opening is narrower than the pin); living: strip (thickness), stripW (length of the strip across
+ *                the bend), relief 'flat' | 'v' | 'round', fold (° it must fold; a hook's `reach` is another thing); the hinge print check: nozzle, layer, overhang
  *     knob:      grip 'round' | 'fluted' | 'lobed' | 'pointer', size (diameter), height, flutes (6..60) and fluteD (the flute or lobe depth), lobes (3..8),
  *                edge 'none' | 'chamfer' | 'round' with edgeS, skirt (diameter, 0 = none) and skirtH, pointW / pointH (the pointer's line),
  *                shaft 'round' | 'd' | 'hex', bore (diameter, or across flats), flat (D: flat to the far side of the shaft), boreDepth, clearance (per side),
@@ -28,6 +30,21 @@
  *                tipH (J: the tip's top above the arm's top face; U: the loop's inside height), arm (thickness at the plate), tip (thickness at the tip, U: at the far
  *                side's middle; linear taper between), lip (J: inward bump at the tip, 0 = none), opening (the least opening allowed: refusal), holes (1 above the arm,
  *                2 adds one below), holeMode 'clear' | 'typed' (screw, or hole typed), always countersunk on the front
+ *     bearing:   (MW.138) bore, od (outside diameter), width, balls (0 = as many as fit), ball (diameter, 0 = 0.6 x the ring gap (od - bore) / 2), clearance (ball to
+ *                race), race 'closed' | 'open' (open: both grooves cut straight up from the ball centre plane), chamfer (bore and outside edges), wall
+ *     spline:    (MW.138) root (the shaft's root diameter), teeth (4..40), toothH, toothW (0 = half the pitch at the root), length, clearance (per side), entry
+ *                (45° chamfer on the shaft's top end and the hole's mouth), piece 'shaft' | 'hub' | 'both', hubOd, hubLen, gap, wall (hub round the hole).
+ *                op 'cut' with piece 'hub' cuts the splined hole into the part.
+ *     cableclip: (0.14 MW.187) cable (diameter), count (1..6, side by side along x), wall (of the ring), mouth (share of the diameter the ring is open at the top),
+ *                width (along the cable), gap (between rings), baseStyle 'screw' | 'flat', baseT, hole (the screw clearance hole of the base's tab)
+ *     magnetpocket: magnetD, magnetH, clearance (on the diameter), wellD (glue well; 0 = 60 % of the magnet), wellH, cover (0 = open pocket), wall (the least wall the
+ *                read-out checks against). Always a Cut.
+ *     honeypanel: length, width, thick, cell (across flats), cellWall, rim (solid edge), skin (0 = open both sides, else a sheet on the placed side), cellTurn (0 | 30°)
+ *     openbox:   length, width, height (outside), wall, radius (outside corner, 0 = square; inside = radius - wall, never below 0), bottom (0 = no bottom)
+ *     clamp:     (0.14 MW.459) pipe (diameter), play (on the diameter), wall (also the least: not under 1.2), width (along the pipe), gap (the slit, or between the halves), screw (M3..M8
+ *                from the nut table), clearance (nut pocket, added to across flats), pieces 1 | 2, foot (true: a plate with two countersunk holes of footScrew behind the ring)
+ *     handle:    (0.14 MW.459) width (between the eyes), gripLen (pivot to the bow's far end; `grip` is the knob's), bar (bow thickness = eye diameter), pin, clearance (pin to eye,
+ *                and under the bow), notch (finger notch radius, recess only), mount 'face' | 'recess' (recess also cuts a pocket the outline plus clearance), wall (least eye wall)
  * The hook's local frame: the plate's back (wall) face on x = 0, the plate up along y from 0 to plateH and `width` along z; the hook leaves the front face (x = thick)
  * toward +x. The outline lies in x, y and is pushed `width` up in z: it lies on its side on the plane, as it prints.
  * The bracket's local frame: the L outline lies in x, y (leg A along +x with its outside face on y = 0, the outer corner at the origin) and is pushed `width` up
@@ -39,12 +56,21 @@
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
+import { seatpadProblem, seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES } from './seatpad.js';   // 0.14 MW.525
+export { seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES };
 
-export const HARDWARE_KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook'];
+export const HARDWARE_KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad'];
+export const CLAMP_PIECES = [1, 2];   // 0.14 MW.459
+export const HANDLE_MOUNTS = ['face', 'recess'];
+export const BEARING_RACES = ['closed', 'open'];   // 0.14 MW.138
+export const SPLINE_PIECES = ['shaft', 'hub', 'both'];
 export const HARDWARE_OPS = ['add', 'cut', 'new'];
+export const CLIP_BASES = ['screw', 'flat'];   // 0.14 MW.187
+export const CELL_TURNS = [0, 30];
 export const HARDWARE_SHAPES = ['round', 'hex'];
 export const HARDWARE_HOLES = ['none', 'tap', 'clear', 'typed'];
-export const HARDWARE_MODES = ['separate', 'inplace'];
+export const HARDWARE_MODES = ['separate', 'inplace', 'clickon', 'living'];   // 0.14 MW.460: clickon (pin on one leaf, open clips on the other), living (a thin strip)
+export const HINGE_RELIEFS = ['flat', 'v', 'round'];
 export const KNOB_GRIPS = ['round', 'fluted', 'lobed', 'pointer'];
 export const KNOB_EDGES = ['none', 'chamfer', 'round'];
 export const KNOB_SHAFTS = ['round', 'd', 'hex'];
@@ -65,9 +91,18 @@ export const SCREWS = {
 export const SCREW_NAMES = Object.keys(SCREWS);
 
 const FIELDS = {
+  seatpad: ['size', 'length', 'width', 'height', 'draft', 'fillet', 'hole', 'depth', 'sink', 'wall'],   // 0.14 MW.525
+  clamp: ['pipe', 'play', 'wall', 'width', 'gap', 'clearance'],
+  handle: ['width', 'gripLen', 'bar', 'pin', 'clearance', 'notch', 'wall'],
+  cableclip: ['cable', 'count', 'wall', 'mouth', 'width', 'gap', 'baseT', 'hole'],
+  magnetpocket: ['magnetD', 'magnetH', 'clearance', 'wellD', 'wellH', 'cover', 'wall'],
+  honeypanel: ['length', 'width', 'thick', 'cell', 'cellWall', 'rim', 'skin'],
+  openbox: ['length', 'width', 'height', 'wall', 'radius', 'bottom'],
+  bearing: ['bore', 'od', 'width', 'balls', 'ball', 'clearance', 'chamfer', 'wall'],
+  spline: ['root', 'teeth', 'toothH', 'toothW', 'length', 'clearance', 'entry', 'hubOd', 'hubLen', 'gap', 'wall'],
   standoff: ['size', 'height', 'hole', 'depth', 'wall', 'stud', 'studH', 'flange', 'flangeT', 'fillet'],
   clip: ['length', 'width', 'thick', 'tip', 'hook', 'lead', 'ret', 'base', 'fillet', 'clearance', 'wall', 'allow', 'gap'],
-  hinge: ['length', 'width', 'thick', 'knuckles', 'knuckle', 'pin', 'clearance', 'wall', 'holes', 'gap'],
+  hinge: ['length', 'width', 'thick', 'knuckles', 'knuckle', 'pin', 'clearance', 'snap', 'strip', 'stripW', 'fold', 'allow', 'wall', 'holes', 'gap'],
   hook: ['plateH', 'width', 'thick', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'tip', 'lip', 'opening', 'holes', 'hole', 'wall'],
   bracket: ['legA', 'legB', 'width', 'thick', 'corner', 'fillet', 'holesA', 'holesB', 'rows', 'hole', 'slot', 'first', 'pitch', 'gussetT', 'gussetSize', 'wall'],
   knob: ['size', 'height', 'flutes', 'fluteD', 'lobes', 'edgeS', 'skirt', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'clearance', 'setH', 'setD', 'wall'],
@@ -105,41 +140,80 @@ export function hookShows(f, k) {
     default: return true;
   }
 }
+/** Whether Properties lists a spline field now: the shaft's length, the hub's own sizes, the gap only with both pieces. A cut has no hub outside. */
+export function splineShows(f, k) {
+  switch (k) {
+    case 'length': return f.piece !== 'hub';
+    case 'hubLen': return f.piece !== 'shaft';
+    case 'hubOd': case 'wall': return f.piece !== 'shaft' && f.op !== 'cut';
+    case 'gap': return f.piece === 'both';
+    default: return true;
+  }
+}
+/** Whether Properties lists a cable clip field now: the screw hole only on a screw base. */
+export function cableclipShows(f, k) { return k === 'hole' ? f.baseStyle === 'screw' : true; }
 /** The numeric fields Properties lists for a kind (the choices — shape, hole by screw, mode, catch — are drawn by the panel). */
 export const hardwareFields = (kind) => FIELDS[kind] || FIELDS.standoff;
 
 export const HARDWARE_DEFAULTS = {
-  hardware: (kind = 'standoff') => ({
+  hardware: (kind = 'standoff') => ({ ...baseDefaults(kind), ...(KIND_DEFAULTS[kind] || {}) }),
+};
+/** 0.14 MW.187: the starting values of a kind where they differ from the shared ones (our own choices). */
+const KIND_DEFAULTS = {
+  clamp: { wall: 3, width: 15, gap: 2, screw: 'M4', clearance: 0.2 },   // 0.14 MW.459
+  handle: { width: 80, wall: 1.2, clearance: 0.3, pin: 3 },
+  cableclip: { wall: 1.6, width: 8, gap: 1, hole: 3.4 },
+  magnetpocket: { op: 'cut', clearance: 0.1, wall: 1.2 },
+  honeypanel: { op: 'new', length: 120, width: 80, thick: 6 },
+  openbox: { op: 'new', length: 80, width: 60, height: 40, wall: 2, radius: 3 },
+  seatpad: { shape: 'round', size: 12, length: 16, width: 12, height: 3, holeMode: 'none', hole: 3.2, depth: 0, fillet: 0, wall: 1.2 },   // 0.14 MW.525
+};
+function baseDefaults(kind) {
+  return {
+    pipe: 22, play: 0.3, pieces: 1, foot: false, footScrew: 'M4', gripLen: 60, bar: 8, mount: 'face', notch: 8,
+    cable: 5, count: 1, mouth: 0.7, baseStyle: 'screw', baseT: 2,
+    magnetD: 6, magnetH: 3, wellD: 0, wellH: 0.6, cover: 0,
+    cell: 8, cellWall: 1.2, rim: 3, skin: 0, cellTurn: 0,
+    bottom: 2,
+    draft: 0, sink: 1, facing: 'face', facePlane: 'top', faceAxis: 'z', wallAt: null, wallDir: null,   // 0.14 MW.525
     kind: HARDWARE_KINDS.includes(kind) ? kind : 'standoff', plane: { kind: 'base', name: 'top' }, at: [0, 0], angle: 0, op: 'add', reverse: false,
     gap: 10, wall: 1.2,
     shape: 'hex', size: kind === 'knob' ? 20 : 8, height: 12, holeMode: kind === 'bracket' || kind === 'hook' ? 'clear' : 'tap', screw: kind === 'bracket' || kind === 'hook' ? 'M4' : 'M3', hole: 3, depth: 0, stud: 0, studH: 4, flange: 0, flangeT: 2,
     fillet: 0,
-    length: kind === 'hinge' ? 60 : 20, width: kind === 'hinge' || kind === 'hook' ? 25 : kind === 'bracket' ? 20 : 6, thick: kind === 'hook' ? 4 : kind === 'hinge' || kind === 'bracket' ? 3 : 2, tip: kind === 'hook' ? 4 : 2, hook: 1.5, lead: 30, ret: 90, base: 4,
-    clearance: kind === 'hinge' ? 0.3 : kind === 'knob' ? 0.1 : 0.2, allow: 0, catch: false,
+    length: kind === 'hinge' ? 60 : 20, width: kind === 'hinge' || kind === 'hook' ? 25 : kind === 'bracket' ? 20 : kind === 'bearing' ? 12 : 6, thick: kind === 'hook' ? 4 : kind === 'hinge' || kind === 'bracket' ? 3 : 2, tip: kind === 'hook' ? 4 : 2, hook: 1.5, lead: 30, ret: 90, base: 4,
+    clearance: kind === 'hinge' || kind === 'bearing' ? 0.3 : kind === 'knob' ? 0.1 : 0.2, allow: 0, catch: false,
     knuckles: 5, knuckle: 7, pin: 3, mode: 'inplace', holes: kind === 'hook' ? 2 : 0,
+    snap: 15, strip: 0.6, stripW: 3, relief: 'v', fold: 180, nozzle: 0.4, layer: 0.1, overhang: 45,   // 0.14 MW.460
     grip: 'round', flutes: 12, fluteD: 1, lobes: 6, edge: 'none', edgeS: 1, skirt: 0, skirtH: 2, pointW: 1.5, pointH: 1,
-    shaft: 'round', bore: 6, flat: 4.5, boreDepth: 8, setScrew: 'none', setH: 4, setD: 3,
+    shaft: 'round', bore: kind === 'bearing' ? 8 : 6, flat: 4.5, boreDepth: 8, setScrew: 'none', setH: 4, setD: 3,
     legA: 40, legB: 40, corner: 90, holesA: 2, holesB: 2, rows: 1, holeShape: 'plain', slot: 8, first: 10, pitch: 0, gusset: 'none', gussetT: 3, gussetSize: 0.6,
     plateH: 60, radius: 3, armAt: 15, hookShape: 'j', reach: 30, bend: 8, tipH: 20, arm: 6, lip: 0, opening: 5,
-  }),
-};
+    od: 40, balls: 0, ball: 0, race: 'closed', chamfer: 0.5,
+    root: 10, teeth: 8, toothH: 1.5, toothW: 0, entry: 0.5, piece: 'both', hubOd: 20, hubLen: 12,
+  };
+}
 
 const label = (key) => ({ get label() { return t('hardware.field.' + key.toLowerCase()); } });
 const on = (...ks) => (f) => ks.includes(f.kind);
 const L = (key, kinds, min = 1e-6, max = 1e6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max, when: on(...kinds) });
-L('size', ['standoff', 'knob']); L('height', ['standoff', 'knob']); L('depth', ['standoff'], 0); L('stud', ['standoff'], 0); L('studH', ['standoff']);
-L('flange', ['standoff'], 0); L('flangeT', ['standoff']); L('fillet', ['standoff', 'clip', 'bracket'], 0);
-registerParamField('hardware', 'hole', { ...label('hole'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => (f.kind === 'standoff' || f.kind === 'bracket' || f.kind === 'hook') && f.holeMode === 'typed' });
-L('length', ['clip', 'hinge']); L('width', ['clip', 'hinge', 'bracket', 'hook']); L('thick', ['clip', 'hinge', 'bracket', 'hook']); L('tip', ['clip', 'hook']); L('hook', ['clip']);
+L('size', ['standoff', 'knob', 'seatpad']); L('height', ['standoff', 'knob', 'openbox', 'seatpad']); L('depth', ['standoff', 'seatpad'], 0); L('stud', ['standoff'], 0); L('studH', ['standoff']);
+L('flange', ['standoff'], 0); L('flangeT', ['standoff']); L('fillet', ['standoff', 'clip', 'bracket', 'seatpad'], 0); L('sink', ['seatpad']);
+registerParamField('hardware', 'hole', { ...label('hole'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => ((f.kind === 'standoff' || f.kind === 'bracket' || f.kind === 'hook' || f.kind === 'seatpad') && f.holeMode === 'typed') || (f.kind === 'cableclip' && f.baseStyle === 'screw') });
+L('length', ['clip', 'hinge', 'spline', 'honeypanel', 'openbox', 'seatpad']); L('width', ['clip', 'hinge', 'bracket', 'hook', 'bearing', 'cableclip', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad']); L('thick', ['clip', 'hinge', 'bracket', 'hook', 'honeypanel']); L('tip', ['clip', 'hook']); L('hook', ['clip']);
 registerParamField('hardware', 'lead', { ...label('lead'), kind: 'angle', min: 5, max: 85, when: on('clip') });
 registerParamField('hardware', 'ret', { ...label('ret'), kind: 'angle', min: 20, max: 90, when: on('clip') });
-L('base', ['clip'], 0); L('clearance', ['clip', 'hinge', 'knob'], 0, 100); L('wall', ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook'], 1e-6, 1e5); L('allow', ['clip'], 0, 100);
-L('gap', ['clip', 'hinge'], 0);
-registerParamField('hardware', 'knuckles', { ...label('knuckles'), kind: 'count', min: 3, max: 15, when: on('hinge') });
-L('knuckle', ['hinge']); L('pin', ['hinge']);
+L('base', ['clip'], 0); L('clearance', ['clip', 'hinge', 'knob', 'bearing', 'spline', 'magnetpocket', 'clamp', 'handle'], 0, 100); L('wall', ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'spline', 'cableclip', 'magnetpocket', 'openbox', 'clamp', 'handle', 'seatpad'], 1e-6, 1e5); L('allow', ['clip', 'hinge'], 0, 100);
+L('gap', ['clip', 'hinge', 'spline', 'cableclip', 'clamp'], 0);
+registerParamField('hardware', 'knuckles', { ...label('knuckles'), kind: 'count', min: 3, max: 15, when: (f) => f.kind === 'hinge' && f.mode !== 'living' });
+registerParamField('hardware', 'snap', { ...label('snap'), kind: 'number', min: 0, max: 60, when: (f) => f.kind === 'hinge' && f.mode === 'clickon' });   // 0.14 MW.460
+L('strip', ['hinge']); L('stripW', ['hinge']);
+registerParamField('hardware', 'fold', { ...label('fold'), kind: 'angle', min: 1, max: 360, when: (f) => f.kind === 'hinge' && f.mode === 'living' });
+L('nozzle', ['hinge']); L('layer', ['hinge']);
+registerParamField('hardware', 'overhang', { ...label('overhang'), kind: 'angle', min: 1, max: 89, when: on('hinge') });
+L('knuckle', ['hinge']); L('pin', ['hinge', 'handle']);
 registerParamField('hardware', 'holes', { ...label('holes'), kind: 'count', min: 0, max: 12, when: on('hinge', 'hook') });
 L('fluteD', ['knob']); L('edgeS', ['knob']); L('skirt', ['knob'], 0); L('skirtH', ['knob']); L('pointW', ['knob']); L('pointH', ['knob']);
-L('bore', ['knob']); L('flat', ['knob']); L('boreDepth', ['knob']); L('setH', ['knob']); L('setD', ['knob']);
+L('bore', ['knob', 'bearing']); L('flat', ['knob']); L('boreDepth', ['knob']); L('setH', ['knob']); L('setD', ['knob']);
 registerParamField('hardware', 'flutes', { ...label('flutes'), kind: 'count', min: 6, max: 60, when: (f) => f.kind === 'knob' && f.grip === 'fluted' });
 registerParamField('hardware', 'lobes', { ...label('lobes'), kind: 'count', min: 3, max: 8, when: (f) => f.kind === 'knob' && f.grip === 'lobed' });
 L('legA', ['bracket']); L('legB', ['bracket']); L('first', ['bracket'], 0); L('pitch', ['bracket'], 0); L('gussetT', ['bracket']);
@@ -149,8 +223,19 @@ registerParamField('hardware', 'holesA', { ...label('holesA'), kind: 'count', mi
 registerParamField('hardware', 'holesB', { ...label('holesB'), kind: 'count', min: 0, max: 6, when: on('bracket') });
 registerParamField('hardware', 'rows', { ...label('rows'), kind: 'count', min: 1, max: 2, when: on('bracket') });
 registerParamField('hardware', 'gussetSize', { ...label('gussetSize'), kind: 'number', min: 0.2, max: 1, when: (f) => f.kind === 'bracket' && f.gusset !== 'none' });
-L('plateH', ['hook']); L('reach', ['hook']); L('bend', ['hook']); L('tipH', ['hook']); L('arm', ['hook']); L('radius', ['hook'], 0); L('armAt', ['hook'], 0); L('opening', ['hook'], 0);
+L('plateH', ['hook']); L('reach', ['hook']); L('bend', ['hook']); L('tipH', ['hook']); L('arm', ['hook']); L('radius', ['hook', 'openbox'], 0); L('armAt', ['hook'], 0); L('opening', ['hook'], 0);
 registerParamField('hardware', 'lip', { ...label('lip'), kind: 'length', min: 0, max: 1e6, when: (f) => f.kind === 'hook' && f.hookShape !== 'u' });
+L('od', ['bearing']); L('ball', ['bearing'], 0); L('chamfer', ['bearing'], 0);
+registerParamField('hardware', 'balls', { ...label('balls'), kind: 'count', min: 0, max: 200, when: on('bearing') });
+L('root', ['spline']); L('toothH', ['spline']); L('toothW', ['spline'], 0); L('entry', ['spline'], 0); L('hubOd', ['spline']); L('hubLen', ['spline']);
+registerParamField('hardware', 'teeth', { ...label('teeth'), kind: 'count', min: 4, max: 40, when: on('spline') });
+L('pipe', ['clamp']); L('play', ['clamp'], 0); L('gripLen', ['handle']); L('bar', ['handle']); L('notch', ['handle'], 0);
+L('cable', ['cableclip']); L('baseT', ['cableclip']);   // 0.14 MW.187
+registerParamField('hardware', 'count', { ...label('count'), kind: 'count', min: 1, max: 6, when: on('cableclip') });
+registerParamField('hardware', 'mouth', { ...label('mouth'), kind: 'number', min: 0.3, max: 0.95, when: on('cableclip') });
+L('magnetD', ['magnetpocket']); L('magnetH', ['magnetpocket']); L('wellD', ['magnetpocket'], 0); L('wellH', ['magnetpocket'], 0); L('cover', ['magnetpocket'], 0);
+L('cell', ['honeypanel']); L('cellWall', ['honeypanel']); L('rim', ['honeypanel']); L('skin', ['honeypanel'], 0); L('bottom', ['openbox'], 0);
+registerParamField('hardware', 'draft', { ...label('draft'), kind: 'angle', min: 0, max: 30, when: on('seatpad') });   // 0.14 MW.525
 registerParamField('hardware', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600 });
 
 /** The hole diameter of a standoff (mm): the table's clearance or tap drill for the screw, or the typed one; 0 for none. */
@@ -170,9 +255,18 @@ export function hardwareProblem(f) {
   const nn = (v) => Number.isFinite(v) && v >= 0;
   if (!HARDWARE_KINDS.includes(f.kind)) return ['hardware.err.kind'];
   if (!pos(f.wall) || !nn(f.gap)) return ['hardware.err.positive'];
+  if (f.kind === 'seatpad') return seatpadProblem(f, pos, nn);   // 0.14 MW.525
+  if (f.kind === 'clamp') return clampProblem(f, pos, nn);   // 0.14 MW.459
+  if (f.kind === 'handle') return handleProblem(f, pos, nn);
+  if (f.kind === 'cableclip') return cableclipProblem(f, pos, nn);   // 0.14 MW.187
+  if (f.kind === 'magnetpocket') return magnetProblem(f, pos, nn);
+  if (f.kind === 'honeypanel') return honeyProblem(f, pos, nn);
+  if (f.kind === 'openbox') return openboxProblem(f, pos, nn);
   if (f.kind === 'knob') return knobProblem(f, pos, nn);
   if (f.kind === 'bracket') return bracketProblem(f, pos, nn);
   if (f.kind === 'hook') return hookProblem(f, pos, nn);
+  if (f.kind === 'bearing') return bearingProblem(f, pos, nn);
+  if (f.kind === 'spline') return splineProblem(f, pos, nn);
   if (f.kind === 'standoff') {
     if (!HARDWARE_SHAPES.includes(f.shape) || !HARDWARE_HOLES.includes(f.holeMode)) return ['hardware.err.kind'];
     if (!(pos(f.size) && pos(f.height) && nn(f.depth) && nn(f.stud) && nn(f.flange) && nn(f.fillet) && pos(f.studH) && pos(f.flangeT))) return ['hardware.err.positive'];
@@ -214,11 +308,13 @@ export function hardwareProblem(f) {
     return null;
   }
   // hinge
-  if (!(pos(f.length) && pos(f.width) && pos(f.thick) && pos(f.knuckle) && pos(f.pin) && nn(f.clearance))) return ['hardware.err.positive'];
   if (!HARDWARE_MODES.includes(f.mode)) return ['hardware.err.kind'];
+  if (f.mode === 'living') return livingProblem(f, pos);   // 0.14 MW.460
+  if (!(pos(f.length) && pos(f.width) && pos(f.thick) && pos(f.knuckle) && pos(f.pin) && nn(f.clearance))) return ['hardware.err.positive'];
+  if (f.mode === 'clickon' && !(Number.isFinite(f.snap) && f.snap >= 0 && f.snap <= 60)) return ['hardware.err.snap'];
   if (!(Number.isInteger(f.knuckles) && f.knuckles >= 3 && f.knuckles <= 15 && f.knuckles % 2 === 1)) return ['hardware.err.knuckles'];
   if (!(Number.isInteger(f.holes) && f.holes >= 0 && f.holes <= 12)) return ['hardware.err.positive'];
-  if (f.mode === 'inplace' && !(f.clearance > 0)) return ['hardware.err.inplace_zero'];
+  if ((f.mode === 'inplace' || f.mode === 'clickon') && !(f.clearance > 0)) return ['hardware.err.inplace_zero'];
   const kn = (f.knuckle - f.pin) / 2 - f.clearance;
   if (kn < f.wall - 1e-9) return ['hardware.err.knuckle_thin', { wall: R6(f.wall), have: R6(Math.max(kn, 0)) }];
   if (f.thick > f.knuckle + 1e-9) return ['hardware.err.leaf_thick', { max: R6(f.knuckle) }];
@@ -605,7 +701,80 @@ export function clipFacts(f) {
 /** The hinge's sizes: knuckle width, barrel radius, the bore, the pin and the knuckle wall. */
 export function hingeFacts(f) {
   const kw = (f.length - (f.knuckles - 1) * f.clearance) / f.knuckles;
-  return { knuckleWidth: kw, barrel: f.knuckle / 2, bore: f.pin + 2 * f.clearance, pin: f.pin, wallAround: (f.knuckle - f.pin) / 2 - f.clearance, shells: f.mode === 'inplace' ? 2 : 3 };
+  return { knuckleWidth: kw, barrel: f.knuckle / 2, bore: f.pin + 2 * f.clearance, pin: f.pin, wallAround: (f.knuckle - f.pin) / 2 - f.clearance, shells: f.mode === 'separate' ? 3 : 2 };
+}
+
+/** 0.14 MW.460: the living hinge's refusals: a strip thinner than the leaf, a strip with some length, a fold angle, a leaf wider than the strip. */
+function livingProblem(f, pos) {
+  if (!(pos(f.length) && pos(f.width) && pos(f.thick) && pos(f.strip) && pos(f.stripW) && pos(f.fold))) return ['hardware.err.positive'];
+  if (!HINGE_RELIEFS.includes(f.relief)) return ['hardware.err.kind'];
+  if (!(f.fold >= 1 && f.fold <= 360)) return ['hardware.err.fold'];
+  if (f.strip >= f.thick - 1e-9) return ['hardware.err.strip_thick', { max: R6(f.thick) }];
+  if (f.holes > 0) return ['hardware.err.living_holes'];
+  if (f.relief !== 'flat' && f.width <= f.thick - f.strip + 1e-9) return ['hardware.err.leaf_narrow'];
+  return null;
+}
+
+/**
+ * 0.14 MW.460: the living hinge's sizes, 64-bit. The strip's length across the bend is the arc it bends along, so the bend radius is stripW / fold (fold in radians)
+ * and the outer fibre's strain = strip / (2 x radius) = strip x fold / (2 x stripW), as a percent. `over` against the typed allowed strain (0 = none typed).
+ */
+export function livingFacts(f) {
+  const th = f.fold * Math.PI / 180, radius = f.stripW / th, strain = 100 * f.strip / (2 * radius);
+  return { radius, strain, over: f.allow > 0 && strain > f.allow, fold: f.fold };
+}
+
+/**
+ * 0.14 MW.460: the click-on clip's sizes, 64-bit. The clip is a ring (outside radius R, bore pin/2 + clearance) open upward by `opening` = pin x (1 - snap/100): the pin
+ * must push each arm out by (pin - opening)/2. An arm is a beam held at the ring's horizontal diameter and free at the lip, its length the arc between them along the
+ * mean radius, its thickness R - bore radius. Its strain is the snap clip's own formula for a beam of one thickness (factor 1): 100 x 1.5 x t x deflection / L^2.
+ */
+export function clickonFacts(f) {
+  const R = f.knuckle / 2, rb = f.pin / 2 + f.clearance, rm = (R + rb) / 2, opening = f.pin * (1 - f.snap / 100);
+  const lip = Math.asin(Math.min(1, opening / 2 / rm)), arm = rm * (Math.PI / 2 - lip), t = R - rb, defl = (f.pin - opening) / 2;
+  const strain = 100 * 1.5 * t * defl / (arm * arm);
+  return { opening, narrower: f.pin - opening, deflection: defl, arm, armThick: t, strain, over: f.allow > 0 && strain > f.allow, bore: 2 * rb };
+}
+
+/**
+ * 0.14 MW.460: the print check of a hinge: a list of lines { code, at: [x, y, z] in the hinge's own frame (pin along x, the print position: z up), size?, have?, min? },
+ * empty when it will print. Inputs are the feature's nozzle (line width), layer, overhang (°); `least` is the least gap (mm per side), by default twice the layer.
+ *   gap     the clearance is under the least gap (a hinge that moves or clicks: separate, in place, click-on)
+ *   thin    the pin (or the strip of a living hinge) is thinner than two lines; a click-on clip's arm too
+ *   touch   in place, the gap between two neighbouring knuckles is under one layer: they print fused
+ *   steep   a bore's ceiling is steeper than the overhang angle over a span longer than 12 lines (a shorter one the printer bridges); not for the click-on clip, whose mouth opens the ceiling
+ */
+export function hingeCheck(f, { least } = {}) {
+  const out = [];
+  const lines = 2 * f.nozzle, gapMin = Number.isFinite(least) && least > 0 ? least : 2 * f.layer;
+  const living = f.mode === 'living', R = f.knuckle / 2, zc = R;
+  if (living) {
+    if (f.strip < lines - 1e-9) out.push({ code: 'thin', at: [f.length / 2, 0, f.strip], size: f.strip, min: lines, what: 'strip' });
+    return out;
+  }
+  const kw = (f.length - (f.knuckles - 1) * f.clearance) / f.knuckles, seam = (i) => i * (kw + f.clearance) - f.clearance / 2;
+  if (f.clearance < gapMin - 1e-9) out.push({ code: 'gap', at: [seam(1), 0, zc], size: f.clearance, min: gapMin });
+  if (f.pin < lines - 1e-9) out.push({ code: 'thin', at: [f.length / 2, 0, zc], size: f.pin, min: lines, what: 'pin' });
+  if (f.mode === 'clickon') {
+    const arm = clickonFacts(f).armThick;
+    if (arm < lines - 1e-9) out.push({ code: 'thin', at: [kw * 1.5 + f.clearance, -(R + f.pin / 2 + f.gap), zc - R], size: arm, min: lines, what: 'arm' });
+  }
+  if (f.mode === 'inplace' && f.clearance < f.layer - 1e-9) out.push({ code: 'touch', at: [seam(1), 0, zc], size: f.clearance, min: f.layer });
+  const rb = f.pin / 2 + f.clearance, span = 2 * rb * Math.cos(f.overhang * Math.PI / 180);
+  if (f.mode !== 'clickon' && span > 12 * f.nozzle + 1e-9) out.push({ code: 'steep', at: [kw / 2 + (f.mode === 'separate' ? 0 : kw + f.clearance), 0, zc + rb], size: span, min: 12 * f.nozzle, angle: f.overhang });
+  return out;
+}
+
+/** Whether Properties lists a hinge number now: each mode shows its own. */
+export function hingeShows(f, k) {
+  const living = f.mode === 'living';
+  switch (k) {
+    case 'snap': return f.mode === 'clickon';
+    case 'allow': return f.mode === 'clickon' || living;
+    case 'strip': case 'stripW': case 'fold': return living;
+    case 'knuckles': case 'knuckle': case 'pin': case 'clearance': case 'gap': case 'holes': case 'wall': return !living;
+    default: return true;
+  }
 }
 
 /** The closed-form volume of the standoff (mm³): what the facets approach as the Curves setting rises. 64-bit. */
@@ -626,6 +795,214 @@ export function standoffFacts(f) {
   return { volume: v, hole: hd, across: f.size, circum: hex ? f.size * 2 / Math.sqrt(3) : f.size, height: f.height + (f.stud > 0 ? f.studH : 0) };
 }
 
+/**
+ * 0.14 MW.138: the bearing's derived sizes (mm), all in 64-bit. The balls sit on the pitch circle (radius (bore + od) / 4) at half the width. Each ring has a
+ * round groove of radius `ball / 2 + clearance` about that circle. The rings' facing walls are `ringGap` apart: as close as leaves `wall` of material between the
+ * groove and each face (never closer than twice the clearance), so there is as much groove floor under each ball as the width allows.
+ * { pitch (radius), ball, groove (radius), count, auto (the count that fits), ringGap, reach (groove's half height where it meets the ring's wall), ringWall
+ * (radial, groove to bore or outside), sideWall, between (least gap between neighbouring balls), under (height of a ball's lowest point above the bed) }
+ */
+export function bearingGeometry(f) {
+  const pitch = (f.bore + f.od) / 4;
+  const ball = f.ball > 0 ? f.ball : 0.6 * (f.od - f.bore) / 2;
+  const groove = ball / 2 + f.clearance;
+  const side = f.width / 2 - f.wall;
+  const ringGap = 2 * Math.max(f.clearance, Math.sqrt(Math.max(0, (groove - side) * (groove + side))), side > 0 ? 0 : groove);
+  const reach = Math.sqrt(Math.max(0, (groove - ringGap / 2) * (groove + ringGap / 2)));
+  const between = (n) => 2 * pitch * Math.sin(Math.PI / n) - ball;
+  let auto = Math.floor(Math.PI * 2 * pitch / (ball + 2 * f.clearance + 0.2));
+  if (!Number.isFinite(auto) || auto < 0) auto = 0;
+  auto = Math.min(auto, 200);
+  while (auto >= 3 && between(auto) < f.clearance - 1e-9) auto--;
+  const count = f.balls > 0 ? f.balls : auto;
+  return { pitch, ball, groove, count, auto, ringGap, reach, ringWall: pitch - groove - f.bore / 2, sideWall: f.width / 2 - reach, between: count > 1 ? between(count) : Infinity, under: (f.width - ball) / 2 };
+}
+
+function bearingProblem(f, pos, nn) {
+  if (!BEARING_RACES.includes(f.race)) return ['hardware.err.bearing_choice'];
+  if (!(pos(f.bore) && pos(f.od) && pos(f.width) && nn(f.ball) && nn(f.chamfer) && nn(f.clearance))) return ['hardware.err.positive'];
+  if (!(f.clearance > 0)) return ['hardware.err.bearing_clearance'];
+  if (!(Number.isInteger(f.balls) && f.balls >= 0 && f.balls <= 200)) return ['hardware.err.bearing_count'];
+  if (!(f.od > f.bore)) return ['hardware.err.bearing_od', { bore: R6(f.bore) }];
+  const g = bearingGeometry(f);
+  if (g.ringWall < f.wall - 1e-9) return ['hardware.err.bearing_wall', { have: R6(Math.max(g.ringWall, 0)), wall: R6(f.wall) }];
+  if (f.race === 'closed' && g.ball > f.width - 2 * f.wall + 1e-9) return ['hardware.err.bearing_ball_wide', { ball: R6(g.ball), max: R6(Math.max(f.width - 2 * f.wall, 0)), wall: R6(f.wall) }];
+  if (f.race === 'open' && g.ball > f.width + 1e-9) return ['hardware.err.bearing_ball_out', { ball: R6(g.ball), width: R6(f.width) }];
+  if (g.ringGap > 0.8 * g.ball + 1e-9) return ['hardware.err.bearing_held', { gap: R6(g.ringGap), ball: R6(g.ball) }];
+  if (g.count < 3) return ['hardware.err.bearing_few'];
+  if (g.between < f.clearance - 1e-9) return ['hardware.err.bearing_touch', { n: g.count, max: g.auto }];
+  const chMax = Math.min(g.ringWall, f.width / 2);
+  if (f.chamfer > chMax + 1e-9) return ['hardware.err.bearing_chamfer', { max: R6(chMax) }];
+  return null;
+}
+
+/**
+ * 0.14 MW.138: the bearing's closed-form volumes (mm³). Each ring is its rectangle section turned about the axis, less the part of the groove's circle that
+ * lies in it (Pappus: area times the path of its centroid), less the two 45° edge chamfers. An open race also loses the straight part above the ball centre.
+ */
+export function bearingFacts(f) {
+  const g = bearingGeometry(f), w = f.width, rg = g.groove, a = g.ringGap / 2, rp = g.pitch;
+  const seg = rg * rg * Math.acos(Math.min(1, a / rg)) - a * g.reach;   // the circle's segment beyond the ring's wall
+  const mom = 2 / 3 * g.reach ** 3;                                    // its area x the centroid's distance from the groove's centre
+  const wallR = [rp - a, rp + a];
+  const ring = (inner) => {
+    const [r0, r1] = inner ? [f.bore / 2, wallR[0]] : [wallR[1], f.od / 2];
+    const sg = inner ? -1 : 1;
+    let v = Math.PI * (r1 * r1 - r0 * r0) * w;
+    const grooveV = 2 * Math.PI * (rp * seg + sg * mom);
+    if (f.race === 'open') {
+      v -= grooveV / 2;
+      const x1 = rg, x0 = a;   // straight up from the groove's widest point: x0..x1 from the pitch circle, over the upper half
+      v -= 2 * Math.PI * (rp + sg * (x0 + x1) / 2) * (x1 - x0) * (w / 2);
+    } else v -= grooveV;
+    const c = f.chamfer, rc = inner ? f.bore / 2 + c / 3 : f.od / 2 - c / 3;
+    v -= 2 * (2 * Math.PI * rc * c * c / 2);
+    return v;
+  };
+  const inner = ring(true), outer = ring(false), ballV = Math.PI / 6 * g.ball ** 3;
+  return { ...g, inner, outer, ballVolume: ballV, volume: inner + outer + g.count * ballV };
+}
+
+/** 0.14 MW.138: the spline's sizes: root and tip radius of the shaft and of the hole (grown by the clearance on every side), the tooth width. */
+export function splineGeometry(f) {
+  const r = f.root / 2, tw = f.toothW > 0 ? f.toothW : Math.PI * f.root / f.teeth / 2, c = f.clearance;
+  return { r, R: r + f.toothH, width: tw, holeRoot: r + c, holeTip: r + f.toothH + c, holeWidth: tw + 2 * c, hubWall: f.hubOd / 2 - (r + f.toothH + c) };
+}
+
+/** Area of a splined outline: the root disc and `n` straight-sided teeth of width `w` out to radius `R` (R >= root radius >= w / 2). */
+export function splineArea(n, r, R, w) {
+  const h = w / 2;
+  const F = (x) => h * Math.sqrt(Math.max(0, (x - h) * (x + h))) + x * x * Math.asin(Math.min(1, h / x));
+  return Math.PI * r * r + n * (F(R) - F(r));
+}
+
+function splineProblem(f, pos, nn) {
+  if (!SPLINE_PIECES.includes(f.piece)) return ['hardware.err.spline_choice'];
+  if (!(pos(f.root) && pos(f.toothH) && nn(f.toothW) && pos(f.length) && nn(f.clearance) && nn(f.entry) && pos(f.hubOd) && pos(f.hubLen))) return ['hardware.err.positive'];
+  if (!(Number.isInteger(f.teeth) && f.teeth >= 4 && f.teeth <= 40)) return ['hardware.err.spline_teeth'];
+  if (f.op === 'cut' && f.piece !== 'hub') return ['hardware.err.spline_cut'];
+  const g = splineGeometry(f);
+  // neighbouring teeth must leave a gap at the root, and neighbouring slots of the hole a land between them
+  const maxShaft = 2 * g.r * Math.sin(Math.PI / f.teeth) * 0.98;
+  const maxHole = 2 * g.holeRoot * Math.sin(Math.PI / f.teeth) * 0.98 - 2 * f.clearance;
+  const max = f.piece === 'shaft' ? maxShaft : Math.min(maxShaft, maxHole);
+  if (g.width > max + 1e-9) return ['hardware.err.spline_teeth_wide', { width: R6(g.width), max: R6(Math.max(max, 0)) }];
+  const len = f.piece === 'shaft' ? f.length : f.piece === 'hub' ? f.hubLen : Math.min(f.length, f.hubLen);
+  const eMax = Math.min(f.toothH, len / 2);
+  if (f.entry > eMax + 1e-9) return ['hardware.err.spline_entry', { max: R6(eMax) }];
+  if (f.piece !== 'shaft' && f.op !== 'cut') {
+    const have = g.hubWall;
+    if (have < f.wall - 1e-9 || !(have > f.entry)) return ['hardware.err.spline_hub', { have: R6(Math.max(have, 0)), wall: R6(f.wall), min: R6(2 * (g.holeTip + Math.max(f.wall, f.entry + 0.1))) }];
+  }
+  return null;
+}
+
+/** 0.14 MW.138: the spline's closed-form volumes (mm³): the shaft as a prism, the hub as a disc less the grown prism, and the two 45° entry chamfers
+ *  (the shaft's end by Simpson's rule over the outline clipped to the shrinking circle, the hole's mouth as a cone). */
+export function splineFacts(f) {
+  const g = splineGeometry(f), e = f.entry;
+  const full = splineArea(f.teeth, g.r, g.R, g.width);
+  let end = full * e;
+  if (e > 0) {
+    const n = 64, step = e / n; let s = 0;
+    for (let i = 0; i <= n; i++) s += splineArea(f.teeth, g.r, g.R - i * step, g.width) * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2);
+    end = s * step / 3;
+  }
+  const shaft = full * (f.length - e) + end;
+  const holeArea = splineArea(f.teeth, g.holeRoot, g.holeTip, g.holeWidth);
+  const mouth = e > 0 ? Math.PI / 3 * e * ((g.holeTip + e) ** 2 + (g.holeTip + e) * g.holeTip + g.holeTip ** 2) - holeArea * e : 0;
+  const hole = holeArea * f.hubLen + mouth;
+  const hub = Math.PI * f.hubOd * f.hubOd / 4 * f.hubLen - hole;
+  return { ...g, shaft, hub, hole, area: full, holeArea, volume: f.piece === 'shaft' ? shaft : f.piece === 'hub' ? hub : shaft + hub };
+}
+
+// ---------------------------------------------------------------- 0.14 MW.187: cable clip, magnet pocket, honeycomb panel, open box
+/** The cable clip's sizes (mm): inner and outer ring radius, the mouth's width, the ring centres' x, the base's two ends and the screw hole's x (or null). The rings
+ *  sit with their inside bottom on the base's top face; the rings and base together are centred on x = 0. */
+export function cableclipGeometry(f) {
+  const r = f.cable / 2, R = r + f.wall, pitch = 2 * R + f.gap, n = f.count;
+  const tab = f.baseStyle === 'screw' ? f.hole + 2 * Math.max(f.wall, 1.5) : 0;
+  const rings = 2 * R + (n - 1) * pitch, length = rings + tab;
+  const x0 = -length / 2;
+  return { r, R, pitch, mouth: f.mouth * f.cable, centres: Array.from({ length: n }, (_, i) => x0 + R + i * pitch), x0, x1: x0 + length, length, tab, holeX: tab > 0 ? x0 + rings + tab / 2 : null, zc: f.baseT + r, height: f.baseT + r + Math.sqrt((R - f.mouth * r) * (R + f.mouth * r)) };   // the highest points are the mouth's two lips
+}
+
+function cableclipProblem(f, pos, nn) {
+  if (!CLIP_BASES.includes(f.baseStyle)) return ['hardware.err.cableclip_choice'];
+  if (!(pos(f.cable) && pos(f.width) && pos(f.baseT) && nn(f.gap) && pos(f.hole))) return ['hardware.err.positive'];
+  if (!(Number.isInteger(f.count) && f.count >= 1 && f.count <= 6)) return ['hardware.err.cableclip_count'];
+  if (!(Number.isFinite(f.mouth) && f.mouth >= 0.3 && f.mouth <= 0.95)) return ['hardware.err.cableclip_mouth'];
+  if (f.baseStyle === 'screw' && f.hole > f.width - 2 + 1e-9) return ['hardware.err.cableclip_hole', { max: R6(Math.max(f.width - 2, 0)) }];
+  return null;
+}
+
+/** The cable clip's read-out and closed-form volume (64-bit): base rectangle plus, per ring, the annulus above the base's top face less the mouth's strip. */
+export function cableclipFacts(f) {
+  const g = cableclipGeometry(f), { r, R } = g, h = g.mouth / 2;
+  const seg = R * R * Math.acos(r / R) - r * Math.sqrt((R - r) * (R + r));   // of the outer disc, below the base's top face
+  const F = (x) => h * Math.sqrt((x - h) * (x + h)) + x * x * Math.asin(h / x);
+  const ring = Math.PI * (R - r) * (R + r) - seg - (F(R) - F(r));
+  const volume = (g.length * f.baseT + f.count * ring) * f.width - (g.holeX === null ? 0 : Math.PI / 4 * f.hole * f.hole * f.baseT);
+  return { ...g, volume };
+}
+
+/** The magnet pocket's sizes (mm): pocket and well diameter, the depth where the pocket starts, where the magnet's seat is and the total depth. */
+export function magnetGeometry(f) {
+  const pocket = f.magnetD + f.clearance, well = f.wellD > 0 ? f.wellD : 0.6 * f.magnetD, wellH = well > 0 ? f.wellH : 0;
+  return { pocket, well, wellH, top: f.cover, seat: f.cover + f.magnetH, depth: f.cover + f.magnetH + wellH };
+}
+
+function magnetProblem(f, pos, nn) {
+  if (!(pos(f.magnetD) && pos(f.magnetH) && nn(f.clearance) && nn(f.wellD) && nn(f.wellH) && nn(f.cover))) return ['hardware.err.positive'];
+  const g = magnetGeometry(f);
+  if (g.wellH > 0 && !(g.well < g.pocket - 1e-9)) return ['hardware.err.magnet_well', { max: R6(g.pocket) }];
+  return null;
+}
+
+/** 'through' | 'thin' | 'ok' for the thinnest wall `least` (mm) against the least wall asked for. The mesh keeps 32-bit vertices: 1e-4 mm of slack. */
+export const wallState = (least, min) => (least <= 1e-4 ? 'through' : least < min - 1e-4 ? 'thin' : 'ok');
+
+/** The pocket's volume as typed (mm³), for a pocket wholly inside the part. */
+export function magnetFacts(f) {
+  const g = magnetGeometry(f);
+  return { ...g, volume: Math.PI / 4 * (g.pocket * g.pocket * f.magnetH + g.well * g.well * g.wellH) };
+}
+
+function honeyProblem(f, pos, nn) {
+  if (!(pos(f.length) && pos(f.width) && pos(f.thick) && pos(f.cell) && pos(f.cellWall) && pos(f.rim) && nn(f.skin))) return ['hardware.err.positive'];
+  if (!CELL_TURNS.includes(f.cellTurn)) return ['hardware.err.honey_turn'];
+  if (f.skin >= f.thick - 1e-9) return ['hardware.err.honey_skin', { max: R6(f.thick) }];
+  if (2 * f.rim + f.cell > Math.min(f.length, f.width) + 1e-9) return ['hardware.err.honey_none'];
+  return null;
+}
+
+/** The honeycomb panel's closed-form volume for `n` whole cells (the kernel lays them out), and the share of the solid panel's material it uses. */
+export function honeyFacts(f, n) {
+  const solid = f.length * f.width * f.thick;
+  const volume = solid - n * Math.sqrt(3) / 2 * f.cell * f.cell * (f.thick - f.skin);
+  return { volume, share: volume / solid };
+}
+
+/** The open box's corner radii (mm): the outside one, limited to half the shorter side, and the inside one (radius - wall, never below 0). */
+export function openboxGeometry(f) {
+  const half = Math.min(f.length, f.width) / 2, radius = Math.min(f.radius, half);
+  return { radius, limited: f.radius > half + 1e-9, inner: Math.max(0, radius - f.wall), inLength: f.length - 2 * f.wall, inWidth: f.width - 2 * f.wall, inHeight: f.height - f.bottom };
+}
+
+function openboxProblem(f, pos, nn) {
+  if (!(pos(f.length) && pos(f.width) && pos(f.height) && nn(f.radius) && nn(f.bottom))) return ['hardware.err.positive'];
+  const max = Math.min(f.length, f.width) / 2;
+  if (f.wall >= max - 1e-9) return ['hardware.err.openbox_wall', { max: R6(max) }];
+  if (f.bottom >= f.height - 1e-9) return ['hardware.err.openbox_bottom', { max: R6(f.height) }];
+  return null;
+}
+
+/** The open box's closed-form volume (mm³): the rounded outline's prism less the inner one above the bottom. */
+export function openboxFacts(f) {
+  const g = openboxGeometry(f), area = (l, w, r) => l * w - (4 - Math.PI) * r * r;
+  return { ...g, volume: area(f.length, f.width, g.radius) * f.height - area(g.inLength, g.inWidth, g.inner) * g.inHeight };
+}
+
 /** Read one hardware from a file (untrusted); `c` is part.js's reader context. Throws Error with a plain message. */
 export function readHardware(f, g, c) {
   const need = (ok, key) => { if (!ok) throw new Error(t(key, { name: g.name })); };
@@ -636,7 +1013,7 @@ export function readHardware(f, g, c) {
   need(f.angle === undefined || num(f.angle, -3600, 3600), 'hardware.file.bad.at');
   const plane = (() => { try { return c.readPlane(f.plane, c.ids, c.types); } catch (e) { throw new Error(t('hardware.file.bad.plane', { name: g.name, problem: String(e.message).replace(/\.$/, '') })); } })();
   const d = HARDWARE_DEFAULTS.hardware(f.kind);
-  for (const k of ['size', 'height', 'depth', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'length', 'width', 'thick', 'tip', 'hook', 'base', 'clearance', 'knuckle', 'pin', 'wall', 'gap', 'hole', 'fluteD', 'edgeS', 'skirt', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'first', 'pitch', 'slot', 'gussetT', 'plateH', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'lip', 'opening']) {
+  for (const k of ['size', 'height', 'depth', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'length', 'width', 'thick', 'tip', 'hook', 'base', 'clearance', 'knuckle', 'pin', 'wall', 'gap', 'hole', 'fluteD', 'edgeS', 'skirt', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'first', 'pitch', 'slot', 'gussetT', 'plateH', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'lip', 'opening', 'od', 'ball', 'chamfer', 'root', 'toothH', 'toothW', 'entry', 'hubOd', 'hubLen', 'cable', 'baseT', 'pipe', 'play', 'gripLen', 'bar', 'notch', 'magnetD', 'magnetH', 'wellD', 'wellH', 'cover', 'cell', 'cellWall', 'rim', 'skin', 'bottom']) {
     need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
   }
   need(f.lead === undefined || num(f.lead, 5, 85), 'hardware.file.bad.size');
@@ -645,9 +1022,19 @@ export function readHardware(f, g, c) {
   need(f.knuckles === undefined || (Number.isInteger(f.knuckles) && f.knuckles >= 3 && f.knuckles <= 15), 'hardware.file.bad.size');
   need(f.holes === undefined || (Number.isInteger(f.holes) && f.holes >= 0 && f.holes <= 12), 'hardware.file.bad.size');
   need(f.kind !== 'hook' || f.holes === undefined || f.holes === 1 || f.holes === 2, 'hardware.file.bad.size');
-  need(f.shape === undefined || HARDWARE_SHAPES.includes(f.shape), 'hardware.file.bad.choice');
+  need(f.shape === undefined || (f.kind === 'seatpad' ? SEAT_SHAPES : HARDWARE_SHAPES).includes(f.shape), 'hardware.file.bad.choice');
+  need(f.draft === undefined || num(f.draft, 0, 30), 'hardware.file.bad.size');   // 0.14 MW.525
+  need(f.sink === undefined || num(f.sink, 0, BIG), 'hardware.file.bad.size');
+  need(f.facing === undefined || SEAT_FACINGS.includes(f.facing), 'hardware.file.bad.choice');
+  need(f.facePlane === undefined || SEAT_PLANES.includes(f.facePlane), 'hardware.file.bad.choice');
+  need(f.faceAxis === undefined || SEAT_AXES.includes(f.faceAxis), 'hardware.file.bad.choice');
+  for (const k of ['wallAt', 'wallDir']) need(f[k] === undefined || f[k] === null || (Array.isArray(f[k]) && f[k].length === 3 && f[k].every((v) => num(v, -1e9, 1e9))), 'hardware.file.bad.at');
   need(f.holeMode === undefined || HARDWARE_HOLES.includes(f.holeMode), 'hardware.file.bad.choice');
   need(f.mode === undefined || HARDWARE_MODES.includes(f.mode), 'hardware.file.bad.choice');
+  need(f.relief === undefined || HINGE_RELIEFS.includes(f.relief), 'hardware.file.bad.choice');   // 0.14 MW.460
+  for (const k of ['snap', 'strip', 'stripW', 'nozzle', 'layer']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
+  need(f.fold === undefined || num(f.fold, 1, 360), 'hardware.file.bad.size');
+  need(f.overhang === undefined || num(f.overhang, 1, 89), 'hardware.file.bad.size');
   need(f.screw === undefined || (typeof f.screw === 'string' && SCREWS[f.screw]), 'hardware.file.bad.choice');
   need(f.flutes === undefined || (Number.isInteger(f.flutes) && f.flutes >= 6 && f.flutes <= 60), 'hardware.file.bad.size');
   need(f.lobes === undefined || (Number.isInteger(f.lobes) && f.lobes >= 3 && f.lobes <= 8), 'hardware.file.bad.size');
@@ -665,7 +1052,19 @@ export function readHardware(f, g, c) {
   need((f.kind !== 'bracket' && f.kind !== 'hook') || f.holeMode === undefined || BRACKET_MODES.includes(f.holeMode), 'hardware.file.bad.choice');
   need(f.hookShape === undefined || HOOK_SHAPES.includes(f.hookShape), 'hardware.file.bad.choice');
   need(f.catch === undefined || typeof f.catch === 'boolean', 'hardware.file.bad.choice');
-  const out = { kind: f.kind, plane, at: [...f.at], angle: f.angle ?? 0, op: f.op, reverse: f.reverse === true };
+  need(f.balls === undefined || (Number.isInteger(f.balls) && f.balls >= 0 && f.balls <= 200), 'hardware.file.bad.size');
+  need(f.teeth === undefined || (Number.isInteger(f.teeth) && f.teeth >= 4 && f.teeth <= 40), 'hardware.file.bad.size');
+  need(f.race === undefined || BEARING_RACES.includes(f.race), 'hardware.file.bad.choice');
+  need(f.piece === undefined || SPLINE_PIECES.includes(f.piece), 'hardware.file.bad.choice');
+  need(f.count === undefined || (Number.isInteger(f.count) && f.count >= 1 && f.count <= 6), 'hardware.file.bad.size');
+  need(f.mouth === undefined || num(f.mouth, 0.3, 0.95), 'hardware.file.bad.size');
+  need(f.baseStyle === undefined || CLIP_BASES.includes(f.baseStyle), 'hardware.file.bad.choice');
+  need(f.pieces === undefined || CLAMP_PIECES.includes(f.pieces), 'hardware.file.bad.choice');   // 0.14 MW.459
+  need(f.mount === undefined || HANDLE_MOUNTS.includes(f.mount), 'hardware.file.bad.choice');
+  need(f.foot === undefined || typeof f.foot === 'boolean', 'hardware.file.bad.choice');
+  need(f.footScrew === undefined || (typeof f.footScrew === 'string' && SCREWS[f.footScrew]), 'hardware.file.bad.choice');
+  need(f.cellTurn === undefined || CELL_TURNS.includes(f.cellTurn), 'hardware.file.bad.choice');
+  const out = { kind: f.kind, plane, at: [...f.at], angle: f.angle ?? 0, op: f.kind === 'magnetpocket' ? 'cut' : f.op, reverse: f.reverse === true };
   for (const k of Object.keys(d)) if (!(k in out)) out[k] = f[k] === undefined ? d[k] : f[k];
   Object.assign(g, out);
 }
@@ -679,3 +1078,78 @@ export function hardwareDeps(f, nameFeatures) {
 }
 
 export const usesHardware = (part) => part.features.some((f) => f.type === 'hardware');
+/** 0.14 MW.138: kinds an older reader does not know; such a file says a newer version, so it is refused as newer and not as damaged. */
+export const usesBearingSpline = (part) => part.features.some((f) => f.type === 'hardware' && (f.kind === 'bearing' || f.kind === 'spline'));
+/** 0.14 MW.187: the same for the cable clip, magnet pocket, honeycomb panel and open box. */
+/** 0.14 MW.460: a hinge that clicks on or is a living strip: an older reader refuses the mode as damaged, so the file says a newer version. */
+export const usesHingeModes = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'hinge' && (f.mode === 'clickon' || f.mode === 'living'));
+export const usesHardware187 = (part) => part.features.some((f) => f.type === 'hardware' && ['cableclip', 'magnetpocket', 'honeypanel', 'openbox'].includes(f.kind));
+/** 0.14 MW.459: the pipe clamp and the folding handle. Older readers do not know them, so such a file says a newer version. */
+/** 0.14 MW.525: the seating pad. Older readers do not know the kind, so such a file says a newer version. */
+export const usesSeatpad = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'seatpad');
+export const usesHardware459 = (part) => part.features.some((f) => f.type === 'hardware' && (f.kind === 'clamp' || f.kind === 'handle'));
+
+/** Hex nut across flats and thickness (ISO 4032 style, mm) for the screws a clamp can take. */
+export const NUTS = { M3: { af: 5.5, t: 2.4 }, M4: { af: 7, t: 3.2 }, M5: { af: 8, t: 4 }, M6: { af: 10, t: 5 }, M8: { af: 13, t: 6.5 } };
+export const CLAMP_LENGTHS = [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100];   // the usual screw lengths
+export const CLAMP_LEAST_WALL = 1.2;
+export const HANDLE_LEAST_CLEARANCE = 0.1;
+export const HANDLE_LEAST_PIN = 1.5;
+
+/** The clamp's sizes (mm). The ring axis is z; the ears stand out on +x (one piece: either side of the slit, which is `gap` wide; two halves: each half has one ear at each end, on its split face). */
+export function clampGeometry(f) {
+  const ri = (f.pipe + f.play) / 2, Ro = ri + f.wall, nut = NUTS[f.screw], s = SCREWS[f.screw];
+  const af = nut ? nut.af + f.clearance : NaN, rh = af / Math.sqrt(3), pocket = nut ? nut.t + f.clearance : NaN, earT = pocket + f.wall;
+  const xs = ri + f.wall + rh, xe = xs + rh + f.wall;
+  const len = 2 * earT + (f.pieces === 1 ? f.gap : 0);
+  const usual = CLAMP_LENGTHS.find((n) => n >= len - 1e-9) ?? Math.ceil(len / 10) * 10;
+  const fs = SCREWS[f.footScrew], dk = fs ? 2 * fs.d : NaN, tf = fs ? (dk - fs.clear) / 2 + f.wall : NaN;
+  return { ri, Ro, af, rh, pocket, earT, xs, xe, hole: s ? s.clear : NaN, len, screwLen: usual, dk, tf, footHalf: Ro + 1.5 * dk + f.wall, footHoleAt: Ro + dk };
+}
+
+function clampProblem(f, pos, nn) {
+  if (!(pos(f.pipe) && nn(f.play) && pos(f.width) && nn(f.clearance))) return ['hardware.err.positive'];
+  if (!NUTS[f.screw]) return ['hardware.err.clamp_screw'];
+  if (!CLAMP_PIECES.includes(f.pieces)) return ['hardware.err.kind'];
+  if (f.wall < CLAMP_LEAST_WALL - 1e-9) return ['hardware.err.clamp_wall', { min: CLAMP_LEAST_WALL }];
+  if (!(f.gap > 0)) return ['hardware.err.clamp_gap'];
+  const g = clampGeometry(f);
+  if (f.width < g.af + 2 * f.wall - 1e-9) return ['hardware.err.clamp_ears', { min: R6(g.af + 2 * f.wall), screw: f.screw }];
+  if (f.foot) {
+    if (!SCREWS[f.footScrew] || !NUTS[f.footScrew]) return ['hardware.err.clamp_screw'];
+    if (f.width < g.dk + 2 * f.wall - 1e-9) return ['hardware.err.clamp_foot', { min: R6(g.dk + 2 * f.wall) }];
+  }
+  return null;
+}
+
+/** The note Properties shows: the screw and nut that fit, the ring's sizes. */
+export function clampFacts(f) {
+  const g = clampGeometry(f);
+  return { ...g, screw: f.screw, nutT: NUTS[f.screw]?.t, ringId: f.pipe + f.play, ringOd: 2 * g.Ro, pieces: f.pieces };
+}
+
+/** The handle's sizes (mm). The pivot axis is x at height zc; the bow folds flat toward +y and stands up to +z; the stop is a lug on each eye's top that meets the rear bar when upright. */
+export function handleGeometry(f) {
+  const c = f.clearance, b = f.bar, D = c + b, z0 = f.mount === 'recess' ? -D : 0, W2 = f.width / 2;
+  const lugH = f.wall, Lt = b / 2 + lugH, yb = -(Lt + c);
+  return { c, b, D, z0, W2, zc: z0 + c + b / 2, lugH, Lt, lugW: 0.6 * b, yb, eyeWall: b / 2 - f.pin / 2 - c, postX: W2 + b + c, outerX: W2 + 2 * b + c,
+    yMin: yb - b, yMax: f.gripLen, upright: z0 + c + b / 2 + f.gripLen };
+}
+
+function handleProblem(f, pos, nn) {
+  if (!(pos(f.width) && pos(f.gripLen) && pos(f.bar) && pos(f.pin) && nn(f.clearance) && nn(f.notch))) return ['hardware.err.positive'];
+  if (!HANDLE_MOUNTS.includes(f.mount)) return ['hardware.err.kind'];
+  if (f.op === 'cut') return ['hardware.err.handle_cut'];
+  if (f.clearance < HANDLE_LEAST_CLEARANCE - 1e-9) return ['hardware.err.handle_clearance', { min: HANDLE_LEAST_CLEARANCE }];
+  if (f.pin < HANDLE_LEAST_PIN - 1e-9) return ['hardware.err.handle_pin', { min: HANDLE_LEAST_PIN }];
+  const g = handleGeometry(f);
+  if (g.eyeWall < f.wall - 1e-9) return ['hardware.err.handle_eye', { min: R6(f.pin + 2 * f.clearance + 2 * f.wall) }];
+  if (f.gripLen < 2 * f.bar) return ['hardware.err.handle_fold', { min: R6(2 * f.bar) }];
+  return null;
+}
+
+/** The handle's read-out: overall size folded, height upright, recess depth. */
+export function handleFacts(f) {
+  const g = handleGeometry(f);
+  return { ...g, x: 2 * g.outerX, y: g.yMax - g.yMin, depth: f.mount === 'recess' ? g.D : 0, height: f.gripLen + g.b / 2 + g.c + g.lugH * 0 };
+}

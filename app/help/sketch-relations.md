@@ -23,6 +23,8 @@ Relations fix how geometry sits relative to other geometry. Dimensions fix sizes
 | {{ui:V Vertical}} | V | A line, or two points | The line is upright, or the points are one above the other |
 | {{ui:∥ Parallel}} | ∥ | Two lines | The lines run the same way |
 | {{ui:⊥ Perpendicular}} | ⊥ | Two lines | The lines meet at a right angle |
+| {{ui:⊥ Perpendicular}} | ⊥ | A line and a circle or arc | The line, carried on, passes through the center |
+| {{ui:⊥ Perpendicular}} | ⊥ | A line and an ellipse, spline or conic | The line is square to the curve where one of its ends lies on it. If that end is only near the curve, a Coincident is added for it; if no end is near, you are told to put one on the curve first |
 | {{ui:T Tangent}} | T | A line and a curve | The line touches the curve without crossing |
 | {{ui:T Tangent}} | T | Two curves | They touch, outside or inside, as drawn |
 | {{ui:T Tangent}} | T | A spline, conic or elliptical arc and a curve that meets one of its ends | The two leave that joint in the same direction |
@@ -70,6 +72,8 @@ With the Dimension tool, PartCraft picks the kind from what you click and where 
 
 **Offset** (shown as the distance) is made by the Offset tool: it holds a copied line parallel at that distance, or a copied arc or circle concentric with a radius that much bigger or smaller. The other pieces of the same offset carry an **O** relation and follow the one Offset dimension. See [Splines, trim, offset and other sketch tools](topic:sketch-tools).
 
+An Offset dimension can be a **reference** (in the lab): right-click its number and choose **Make reference**, or use **Make reference** beside it in the list. The copied pieces stay parallel or concentric and all at one distance, but that distance is now free, so a dimension or relation elsewhere can set it (for example a distance between one source line and its copy). The reference shows the distance in brackets. While the sketch can meet a change by moving the copy alone, the source stays where it is. **Make driving** turns it back; it is refused while something else already sets the distance. An Offset dimension driven by an equation cannot become a reference until the equation is removed.
+
 Dimension values are millimeters (or degrees), never negative. Radius and diameter must be more than zero. A value of 0 is allowed for distances: two points 0 apart are coincident.
 
 ## How solving behaves
@@ -78,6 +82,7 @@ Dimension values are millimeters (or degrees), never negative. Radius and diamet
 - **No flipping.** Distances from a point to a line, horizontal and vertical distances, angles and tangency remember which side they were made on. Changing a value never flips the geometry to the other side.
 - **Conflicts leave things alone.** If relations contradict each other, the sketch stays exactly as it was and the conflicting ones turn red.
 - **Redundant relations** (implied by others) are named in the status bar ("is already implied. Delete it.") and the feature still builds, with a warning.
+- **Loose and surplus at a glance.** In a sketch, *Select free points* selects every point that can still move and says how many corners are free and how many sizes are still open (or "The sketch is fully defined."). *Select surplus relations* selects every relation or dimension that is said twice or fights another, in the list and in the view; Delete removes them. Both are in the Edit › More menu and the command list, and you can give them a key in Settings. The projected edges, the origin and the copies of a pattern are never free. Very large sketches are not tested at once; a sentence says so.
 - **Tangent joints.** Where a fillet arc meets its lines at a shared end point, tangency is solved in a form that stays well defined there, so sketch fillets do not read as over defined.
 
 ## Reference (driven) dimensions
@@ -87,6 +92,7 @@ A reference dimension shows a size and holds nothing. Its number is in brackets,
 - A dimension you add with the {{ui:Dimension}} tool that other relations already fix is added as a reference by itself, and the status bar says so.
 - In the list in the right panel, **Make reference** turns a driving dimension into a reference. **Make driving** turns it back. That is refused while it would over define the sketch.
 - An equation cannot drive a reference dimension.
+- An [Offset dimension](topic:sketch-tools) can be a reference too: its pieces still stay together.
 
 ## Not available yet
 

@@ -16,11 +16,11 @@
  * the non-zero rule both read the letters right.
  */
 import { readTtf } from './report/pdf-font.js';
-import { FAMILIES, ALIGNS, MAX_CHARS, MAX_TEXTS, textById } from './sketch-text.js';
+import { FAMILIES, ALIGNS, MAX_CHARS, MAX_TEXTS, TRACKING_MIN, TRACKING_MAX, textById } from './sketch-text.js';
 import { newId } from './sketch.js';
 import { t as tr } from './i18n.js';
 
-export const FONT_BASE = '/assets/vendor/liberation-fonts/current/';
+export const FONT_BASE = '/assets/vendor/liberation-fonts/2.1.5/';
 const FACE = { sans: 'LiberationSans', serif: 'LiberationSerif', mono: 'LiberationMono' };
 const STYLE = (bold, italic) => (bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular');
 export const fontFile = (family, bold, italic) => `${FACE[family]}-${STYLE(!!bold, !!italic)}.ttf`;
@@ -140,7 +140,32 @@ export function parseFont(bytes) {
   let cap = 0;
   for (const l of outline(0x48).loops) for (const [, y] of l) cap = Math.max(cap, y);   // the height of "H"
   if (!(cap > 0)) cap = upm * 0.7;
-  return { unitsPerEm: upm, capHeight: cap, outline, has: (cp) => ttf.glyph(cp) !== 0 };
+  const pairs = readKernPairs(ttf);
+  const kern = (a, b) => (pairs.size ? pairs.get(ttf.glyph(a) * 65536 + ttf.glyph(b)) || 0 : 0);   // 0.14 MW.550: font units to add between two letters
+  let wide = 0;
+  for (let c = 0x30; c <= 0x39; c++) wide = Math.max(wide, outline(c).advance);
+  return { unitsPerEm: upm, capHeight: cap, outline, has: (cp) => ttf.glyph(cp) !== 0, kern, kernPairs: pairs.size, digitWidth: wide };
+}
+
+/** The kerning pairs of a font's 'kern' table (format 0, horizontal; read here from the OpenType spec): Map(left gid * 65536 + right gid → font units). */
+function readKernPairs(ttf) {
+  const map = new Map(), raw = ttf.table('kern');
+  if (!raw || raw.length < 4) return map;
+  const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (v.getUint16(0) !== 0) return map;   // version 0 (the Windows layout) only; anything else: no pairs, letters keep their plain advances
+  let at = 4;
+  for (let n = v.getUint16(2); n > 0 && at + 14 <= raw.length; n--) {
+    const len = v.getUint16(at + 2), cov = v.getUint16(at + 4), np = v.getUint16(at + 6);
+    if ((cov >> 8) === 0 && (cov & 1) && !(cov & 4)) {   // format 0, horizontal, not "cross-stream"
+      for (let i = 0, p = at + 14; i < np && p + 6 <= raw.length; i++, p += 6) {
+        const key = v.getUint16(p) * 65536 + v.getUint16(p + 2), val = v.getInt16(p + 4);
+        map.set(key, (cov & 8) ? val : (map.get(key) || 0) + val);   // bit 3: override; else the values add up
+      }
+    }
+    if (len < 14) break;
+    at += len;
+  }
+  return map;
 }
 
 const loaded = new Map();
@@ -170,18 +195,30 @@ const r4 = (v) => Math.round(v * 1e4) / 1e4;
  * baseline starts at (0, 0) (left), is centred on x = 0 (center) or ends there (right); further lines go down by 1.2 em.
  * Characters the font lacks are skipped (a space's width is kept); tabs are four spaces.
  */
-export function layoutText(font, { text, size, align = 'left' }) {
+export function layoutText(font, { text, size, align = 'left', kern = false, tracking = 0, tabular = false }) {
   const k = size / font.capHeight, lines = String(text).replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
   const out = [];
   const cps = (s) => [...s].map((ch) => ch.codePointAt(0));
+  const track = (tracking || 0) / 100 * font.capHeight;   // 0.14 MW.550: font units between letters (percent of the size, which is the capital's height)
+  const wide = tabular && font.digitWidth > 0 ? font.digitWidth : 0;
   lines.forEach((line, li) => {
-    let pen = 0;
+    let pen = 0, prev = null, prevLoops = null;
     const placed = [];
     for (const cp of cps(line)) {
       const g = font.outline(cp);
-      const adv = g.has || cp === 0x20 ? g.advance : font.outline(0x20).advance;
-      for (const loop of g.loops) placed.push(loop.map(([x, y]) => [pen + x, y]));
+      let adv = g.has || cp === 0x20 ? g.advance : font.outline(0x20).advance;
+      let inset = 0;
+      if (wide && cp >= 0x30 && cp <= 0x39) { inset = (wide - adv) / 2; adv = wide; }   // equal-width figures: every digit takes the widest cell, centered in it
+      if (prev !== null) {
+        pen += track;
+        if (kern && font.kern && !(wide && cp >= 0x30 && cp <= 0x39 && prev >= 0x30 && prev <= 0x39)) pen += font.kern(prev, cp);   // pairs of figures stay equal
+      }
+      const mine = g.loops.map((loop) => loop.map(([x, y]) => [pen + inset + x, y]));
+      if (tracking < 0 && prevLoops && crosses(prevLoops, mine)) throw new Error(tr('model.sketch.text.cross'));
+      for (const loop of mine) placed.push(loop);
+      prevLoops = mine.length ? mine : prevLoops;
       pen += adv;
+      prev = cp;
     }
     const w = pen, shift = align === 'center' ? -w / 2 : align === 'right' ? -w : 0, dy = -li * font.unitsPerEm * 1.2;
     for (const loop of placed) {
@@ -194,9 +231,30 @@ export function layoutText(font, { text, size, align = 'left' }) {
   return out;
 }
 
+/** Do the outlines of two neighbouring letters cross (an edge of one cuts an edge of the other)? Touching bounding boxes alone are not a crossing. */
+function crosses(A, B) {
+  const box = (l) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of l) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+  const ccw = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (const la of A) {
+    const ba = box(la);
+    for (const lb of B) {
+      const bb = box(lb);
+      if (ba[2] <= bb[0] || bb[2] <= ba[0] || ba[3] <= bb[1] || bb[3] <= ba[1]) continue;
+      for (let i = 0; i < la.length; i++) {
+        const p1 = la[i], p2 = la[(i + 1) % la.length];
+        for (let j = 0; j < lb.length; j++) {
+          const q1 = lb[j], q2 = lb[(j + 1) % lb.length];
+          if (ccw(p1, p2, q1) * ccw(p1, p2, q2) < 0 && ccw(q1, q2, p1) * ccw(q1, q2, p2) < 0) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- records
 
-export const TEXT_DEFAULTS = { text: 'Text', font: 'sans', size: 10, x: 0, y: 0, angle: 0, align: 'left' };
+export const TEXT_DEFAULTS = { text: 'Text', font: 'sans', size: 10, x: 0, y: 0, angle: 0, align: 'left', kern: true };   // 0.14 MW.550: new text is kerned; text made before keeps its plain spacing
 
 /** A clean set of text fields from loose input (throws Error with a plain message). */
 export function checkFields(f) {
@@ -207,6 +265,7 @@ export function checkFields(f) {
   if (!(typeof f.size === 'number' && f.size > 0 && f.size <= 1e5)) throw bad('model.sketch.text.bad_size');
   if (![f.x, f.y, f.angle].every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9)) throw bad('model.sketch.text.bad_place');
   if (!ALIGNS.includes(f.align)) throw bad('model.sketch.text.bad_align');
+  if (f.tracking !== undefined && !(typeof f.tracking === 'number' && f.tracking >= TRACKING_MIN && f.tracking <= TRACKING_MAX)) throw bad('model.sketch.text.bad_tracking', { min: TRACKING_MIN, max: TRACKING_MAX });
   return f;
 }
 
@@ -222,7 +281,7 @@ export function bake(rec, font) {
 export function addText(sk, opts, font) {
   const f = checkFields({ ...TEXT_DEFAULTS, ...opts });
   if ((sk.texts || []).length >= MAX_TEXTS) throw new Error(tr('model.sketch.text.too_many', { n: MAX_TEXTS }));
-  const rec = { id: newId(sk, 'text'), text: f.text, font: f.font, ...(f.bold ? { bold: true } : {}), ...(f.italic ? { italic: true } : {}), size: f.size, x: f.x, y: f.y, angle: f.angle, align: f.align, loops: [] };
+  const rec = { id: newId(sk, 'text'), text: f.text, font: f.font, ...(f.bold ? { bold: true } : {}), ...(f.italic ? { italic: true } : {}), size: f.size, x: f.x, y: f.y, angle: f.angle, align: f.align, ...(f.kern ? { kern: true } : {}), ...(f.tracking ? { tracking: f.tracking } : {}), ...(f.tabular ? { tabular: true } : {}), loops: [] };
   bake(rec, font);
   (sk.texts ||= []).push(rec);
   return rec;
@@ -232,14 +291,20 @@ export function addText(sk, opts, font) {
 export function changeText(sk, id, changes, font) {
   const rec = textById(sk, id);
   if (!rec) throw new Error(tr('model.sketch.text.gone'));
-  const next = { text: rec.text, font: rec.font, bold: !!rec.bold, italic: !!rec.italic, size: rec.size, x: rec.x, y: rec.y, angle: rec.angle, align: rec.align, ...changes };
+  const next = { text: rec.text, font: rec.font, bold: !!rec.bold, italic: !!rec.italic, size: rec.size, x: rec.x, y: rec.y, angle: rec.angle, align: rec.align, kern: !!rec.kern, tracking: rec.tracking || 0, tabular: !!rec.tabular, ...changes };
   checkFields(next);
-  const reshape = ['text', 'font', 'bold', 'italic', 'size', 'align'].some((k) => next[k] !== (k === 'bold' || k === 'italic' ? !!rec[k] : rec[k]));
+  const reshape = ['text', 'font', 'bold', 'italic', 'size', 'align', 'kern', 'tracking', 'tabular'].some((k) => next[k] !== (k === 'bold' || k === 'italic' || k === 'kern' || k === 'tabular' ? !!rec[k] : k === 'tracking' ? rec.tracking || 0 : rec[k]));
   if (reshape && !font) throw new Error(tr('model.sketch.text.font_wait'));
   Object.assign(rec, { text: next.text, font: next.font, size: next.size, x: next.x, y: next.y, angle: next.angle, align: next.align });
   if (next.bold) rec.bold = true; else delete rec.bold;
   if (next.italic) rec.italic = true; else delete rec.italic;
-  if (reshape) bake(rec, font);
+  const before = { kern: rec.kern, tracking: rec.tracking, tabular: rec.tabular, loops: rec.loops };   // 0.14 MW.550: a refused layout (letters cross) leaves the record as it was
+  if (next.kern) rec.kern = true; else delete rec.kern;
+  if (next.tracking) rec.tracking = next.tracking; else delete rec.tracking;
+  if (next.tabular) rec.tabular = true; else delete rec.tabular;
+  if (reshape) {
+    try { bake(rec, font); } catch (e) { for (const key of ['kern', 'tracking', 'tabular']) { if (before[key] === undefined) delete rec[key]; else rec[key] = before[key]; } rec.loops = before.loops; throw e; }
+  }
   if ('stencil' in changes) {   // 0.13 MW.37: { width, count, angle, height? } or null (off); the bridged outlines are worked out from the letters on use
     const k = changes.stencil;
     if (!k) delete rec.stencil;

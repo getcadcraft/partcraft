@@ -1,16 +1,16 @@
 ---
 title: Print the parts of an assembly
-summary: Lay every part of an assembly on the printer bed, each in its print orientation and as many copies as are placed, and download 3MF plates or a zip of STL files.
+summary: Lay every part of an assembly on the printer bed, each in its print orientation and as many copies as are placed, and download 3MF plates, or a zip with one STL, 3MF, OBJ or GLB file per part.
 section: tasks
 order: 132
-keywords: 3d print, 3d printing, assembly, parts, plate, bed, print orientation, flat face, copies, slicer, 3mf, stl, zip, gap, too big, flip, turn
+keywords: 3d print, 3d printing, assembly, parts, plate, bed, print orientation, flat face, copies, slicer, 3mf, stl, obj, glb, gltf, zip, one file per part, one file per body, print list, gap, too big, flip, turn
 ---
 
 The ordinary STL and 3MF exports of an assembly keep every part where it sits in the assembly, which is not how you print it. **Parts for printing** takes each part, turns it onto a flat face, and sets the parts side by side on the bed, ready for the slicer.
 
 ## Lay the parts on the bed
 
-1. Open the assembly. Choose {{ui:Export}}, then {{ui:Parts for printing (assembly on the bed)…}}. The command is only for an assembly.
+1. Open the assembly. Choose {{ui:Export}}, then {{ui:Parts for printing (assembly on the bed)…}}. The command is for an assembly, or for a part with several bodies (see below).
 2. The list has one row for each different part, with the number of copies placed, the size as it will lie (width × depth × height, in millimeters) and a line that says why it lies that way. A part with a hidden copy does not count that copy, and the parts of a sub-assembly are listed with the rest. The same part under two names in the file is one row.
 3. Change how a part lies if you want:
    - {{ui:Turn 90°}} turns it a quarter turn about the vertical axis.
@@ -18,9 +18,9 @@ The ordinary STL and 3MF exports of an assembly keep every part where it sits in
    - {{ui:Pick the face…}} closes the window and asks you to click a face of that part in the view: that face goes down. Press Esc to go back without a choice.
    - Untick **Print** to leave a part out.
 4. Set the bed width and depth (it starts at 220 × 220 mm), the gap between parts (5 mm) and the copies: **As many as are placed**, or **One of each part**.
-5. Choose the file, then {{ui:Download}}.
+5. Choose the {{ui:Layout}}, **Plates** or **One file per part**, and the file, then {{ui:Download}}.
 
-Each plate is drawn from above under the list. The line under it says how many parts, copies and plates there are.
+With **Plates**, each plate is drawn from above under the list, and the line under it says how many parts, copies and plates there are. With **One file per part** there are no plates, so the gap and the drawing are not shown.
 
 ## How the first guess is made
 
@@ -28,15 +28,29 @@ PartCraft groups the faces of the part that are flat and look the same way, and 
 
 ## The files
 
-- **3MF, one per plate**: one 3MF with one named object for each copy, placed on the bed. A part placed three times is three objects. With several plates the download is a zip with one 3MF for each plate.
-- **Zip of STL files, one per part**: one binary STL for each part (not each copy), in its print orientation, in millimeters, Z up. The bed does not shape it, but parts that are too big for the bed stay out, as in the 3MF.
+- **Plates** (3MF): one 3MF with one named object for each copy, placed on the bed. A part placed three times is three objects. With several plates the download is a zip with one 3MF for each plate.
+- **One file per part**: a zip with one file for each part (not each copy), named after the part, in its print orientation, and `print-list.txt` with one line per part: the file, how many to print and its size as it lies. Choose the format:
+  - **STL**, binary, millimeters, Z up.
+  - **3MF**, one object, millimeters.
+  - **OBJ**, millimeters, Z up, shape only (no color). An OBJ file cannot say what its unit is or which way is up. Slicers take these numbers as millimeters; a program that takes OBJ as meters with Y up, such as ModelCraft's import, shows the part 1000 times as big and standing on another side. Use GLB or STL there.
+  - **GLB**, the shape with the part's color. The format is in meters with Y up, so a 20 mm cube is written as 0.02 and viewers turn it back. The color is the one you gave a copy of the part, or else the tint the part has in the view on the light theme.
+
+  The bed does not shape these files, but parts that are too big for the bed stay out, as on the plates.
 
 A part bigger than the bed, even turned a quarter turn, is named in the window and left out. A part that fits only when turned is placed turned.
+
+## One file for each body of a part
+
+In a part (not an assembly) that has two or more bodies, {{ui:Export}}, then {{ui:Parts for printing (assembly on the bed)…}} saves the same kind of zip: one file for each body, named after the body, in STL, 3MF, OBJ or GLB. Each body stays where it is in the part, so the files fit together again; nothing is turned onto a flat face. Hidden bodies follow the part's export setting for hidden bodies. Separate bodies need the **Exact Solids** add-on.
 
 ## What is kept
 
 The bed, the gap, the copies choice and how each part lies are saved with the assembly. A copy of the file in an older PartCraft opens as it always did: that version ignores them.
 
+To arrange parts in the whole build volume or in a shipping box instead of on a flat bed, see [Pack parts in a volume](topic:pack-parts-in-a-volume).
+
+In **Parts for printing**, **Printer** and **Print material** (from your lists) are kept in the assembly as copies. Choosing a printer fills in its bed. A part can have its own material in the **Material** column of the list (a flexible filament for a gasket, say): the plates are then made for each material, one set apiece, and the window shows volume, weight and cost per material. The files say the material in their names when there is more than one. See [Get a part ready for 3D printing](topic:print-3d).
+
 ## Limits
 
-Parts are packed by the box each one fills as it lies, not by its true outline, so the plate has some spare room. There are no supports and no slicing. Assemblies of more than 200 parts and sub-assemblies deeper than three levels are untested, and each slicer may read several objects in one 3MF in its own way. See also [Get a part ready for 3D printing](topic:print-3d).
+Parts are packed by the box each one fills as it lies, not by its true outline, so the plate has some spare room. There are no supports and no slicing. OBJ and GLB files carry no textures, there is no STEP file per part, and not every slicer has been tried with a GLB. Assemblies of more than 200 parts and sub-assemblies deeper than three levels are untested, and each slicer may read several objects in one 3MF in its own way. See also [Get a part ready for 3D printing](topic:print-3d).

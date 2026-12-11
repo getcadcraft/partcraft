@@ -23,6 +23,7 @@
  *   placeMass(props, matrix, density) → mass-weighted props in world axes (g, g·mm²); combineMass(list) (parallel axes);
  *   principal(tensor) → { moments, axes } (Jacobi).  rows(result) / asText(rows) for the panel and the clipboard.
  */
+import * as DU from './drawing-units.js';   // 0.14 MW.256
 import * as V from './vec.js';
 import { massOf } from './bom.js';
 import { t as tr } from './i18n.js';
@@ -147,6 +148,7 @@ const triPts = (m, t) => [0, 1, 2].map((k) => [m.positions[m.indices[t * 3 + k] 
 export function info(build, pick) {
   const M = pick.matrix || IDENT;
   const out = { kind: pick.kind, exact: !!build?.exact };
+  if (pick.kind === 'curve') { out.length = pick.pts.reduce((n, p, i) => (i ? n + V.len(V.sub(p, pick.pts[i - 1])) : 0), 0); out.p = pick.local; return out; }   // 0.14 MW.262: a kept motion path (world points)
   if (isPointPick(pick)) { out.p = W(M, pick.local); return out; }
   if (pick.kind === 'body') {
     const st = build.stats;
@@ -195,6 +197,7 @@ export function exactSub(pick) {
 export function geometryOf(build, pick) {
   const M = pick.matrix || IDENT;
   if (isPointPick(pick)) return { pts: [W(M, pick.local)], segs: [], tris: [] };
+  if (pick.kind === 'curve') return { pts: pick.pts, segs: pick.pts.slice(1).map((p, i) => [pick.pts[i], p]), tris: [] };   // 0.14 MW.262
   const m = build.mesh;
   if (pick.kind === 'edge') {
     const segs = [];
@@ -376,53 +379,84 @@ export function principal(T) {
 // ---------------------------------------------------------------- presentation
 const f = (v, dp = 4) => (v === null || v === undefined || !Number.isFinite(v) ? '' : String(Number(v.toFixed(dp))));
 const P3 = (p) => `${f(p[0])}, ${f(p[1])}, ${f(p[2])}`;
-const KIND = { vertex: 'model.measure.kind.vertex', midpoint: 'model.measure.kind.midpoint', center: 'model.measure.kind.center', point: 'model.measure.kind.point', edge: 'model.measure.kind.edge', face: 'model.measure.kind.face', body: 'model.measure.kind.body' };
+/* MW.256: with units (drawing-units.js) that are inches, lengths, areas and volumes are written in inches; else as before. */
+const words = (units) => {
+  const u = DU.isInch(units) ? units : null;
+  const frac = u?.style === 'fraction';
+  const num = (v) => (frac ? DU.figure(v, u) : DU.figure(v, u, { dec: 4 }));
+  const len = (v) => (!u ? f(v) + ' mm' : !Number.isFinite(v) ? '' : frac ? num(v) : num(v) + (u.unit === 'ftin' ? '' : ' in'));
+  return {
+    u, len,
+    point: (p) => (!u ? P3(p) : p.map(num).join(', ') + (frac || u.unit === 'ftin' ? '' : ' in')),
+    area: (v, dp) => (!u ? f(v, dp) + ' mm²' : f(v / (25.4 * 25.4), 4) + ' in²'),
+    volume: (v, dp) => (!u ? f(v, dp) + ' mm³' : f(v / (25.4 * 25.4 * 25.4), 4) + ' in³'),
+    /** a row, with what a fraction rounded away as a third entry */
+    row: (label, v, text = len(v)) => { const r = u && DU.roundedFrom(v, u); return r ? [label, text, tr('draw.units.exact', r)] : [label, text]; },
+  };
+};
+export const lengthWords = (mm, units = null) => words(units).len(mm);   // 0.14 MW.262
+export const areaWords = (mm2, units = null) => words(units).area(mm2, 3);   // 0.14 MW.279
+const KIND = { curve: 'model.measure.kind.curve', vertex: 'model.measure.kind.vertex', midpoint: 'model.measure.kind.midpoint', center: 'model.measure.kind.center', point: 'model.measure.kind.point', edge: 'model.measure.kind.edge', face: 'model.measure.kind.face', body: 'model.measure.kind.body' };
 export const kindLabel = (k) => (KIND[k] ? tr(KIND[k]) : k);
 
 /** Rows [label, value] for one pick's facts. */
-export function infoRows(inf) {
-  const r = [];
-  if (inf.p && (POINTS.has(inf.kind))) r.push(['X, Y, Z', P3(inf.p)]);
+export function infoRows(inf, units = null) {
+  const r = [], w = words(units);
+  if (inf.p && (POINTS.has(inf.kind))) r.push(['X, Y, Z', w.point(inf.p)]);
   if (inf.kind === 'edge') {
-    r.push([tr('model.measure.row.edge'), tr(inf.type === 'line' ? 'model.measure.edge.straight' : inf.type === 'circle' ? (inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc') : 'model.measure.edge.curve')], [tr('model.measure.row.length'), f(inf.length) + ' mm']);
-    if (inf.r !== undefined) r.push([tr('model.measure.row.radius'), f(inf.r) + ' mm'], [tr('model.measure.row.diameter'), f(2 * inf.r) + ' mm'], [tr('model.measure.row.centre'), P3(inf.centre)]);
+    r.push([tr('model.measure.row.edge'), tr(inf.type === 'line' ? 'model.measure.edge.straight' : inf.type === 'circle' ? (inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc') : 'model.measure.edge.curve')], w.row(tr('model.measure.row.length'), inf.length));
+    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r), [tr('model.measure.row.centre'), w.point(inf.centre)]);
   }
   if (inf.kind === 'face') {
     const fk = { plane: 'model.measure.face.plane', cylinder: 'model.measure.face.cylinder', cone: 'model.measure.face.cone', sphere: 'model.measure.face.sphere', torus: 'model.measure.face.torus', spline: 'model.measure.face.spline', facets: 'model.measure.face.facets', other: 'model.measure.face.other' }[inf.type];
     const ft = fk ? tr(fk) : inf.type;
-    r.push([tr('model.measure.row.face'), ft], [tr('model.measure.row.area'), inf.exact ? f(inf.area) + ' mm²' : tr('model.measure.area_facets', { v: f(inf.area) })]);
+    r.push([tr('model.measure.row.face'), ft], [tr('model.measure.row.area'), inf.exact ? w.area(inf.area) : w.u ? tr('draw.units.area_facets', { v: w.area(inf.area) }) : tr('model.measure.area_facets', { v: f(inf.area) })]);
     if (inf.n) r.push([tr('model.measure.row.normal'), P3(inf.n)]);
-    if (inf.r !== undefined) r.push([tr('model.measure.row.radius'), f(inf.r) + ' mm'], [tr('model.measure.row.diameter'), f(2 * inf.r) + ' mm']);
+    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r));
   }
-  if (inf.kind === 'body') r.push([tr('model.measure.row.volume'), f(inf.volume, 3) + ' mm³'], [tr('model.measure.row.area'), f(inf.area, 3) + ' mm²']);
+  if (inf.kind === 'curve') r.push(w.row(tr('model.measure.row.length'), inf.length));   // 0.14 MW.262
+  if (inf.kind === 'body') r.push([tr('model.measure.row.volume'), w.volume(inf.volume, 3)], [tr('model.measure.row.area'), w.area(inf.area, 3)]);
   return r;
 }
 
-export function pairRows(res) {
-  const r = [];
-  if (res.distance !== undefined) r.push([tr('model.measure.row.min_distance'), res.method === 'facets' ? tr('model.measure.distance_facets', { v: f(res.distance) }) : f(res.distance) + ' mm']);
-  if (res.delta) r.push(['ΔX', f(res.delta[0]) + ' mm'], ['ΔY', f(res.delta[1]) + ' mm'], ['ΔZ', f(res.delta[2]) + ' mm']);
-  if (res.p1) r.push([tr('model.measure.row.closest'), tr('model.measure.closest_points', { a: P3(res.p1), b: P3(res.p2) })]);
+export function pairRows(res, units = null) {
+  const r = [], w = words(units);
+  if (res.distance !== undefined) r.push(w.row(tr('model.measure.row.min_distance'), res.distance, res.method !== 'facets' ? w.len(res.distance) : w.u ? tr('draw.units.distance_facets', { v: w.len(res.distance) }) : tr('model.measure.distance_facets', { v: f(res.distance) })));
+  if (res.delta) r.push(w.row('ΔX', res.delta[0]), w.row('ΔY', res.delta[1]), w.row('ΔZ', res.delta[2]));
+  if (res.p1) r.push([tr('model.measure.row.closest'), tr('model.measure.closest_points', { a: w.point(res.p1), b: w.point(res.p2) })]);
   if (res.inside) r.push([tr('model.measure.row.note'), tr('model.measure.inside')]);
   if (res.angle !== undefined) r.push([tr('model.measure.row.angle'), f(res.angle, 6) + '°']);
-  if (res.planeGap !== undefined) r.push([tr('model.measure.row.plane_gap'), f(res.planeGap) + ' mm']);
-  if (res.centre !== undefined) r.push([tr('model.measure.row.centre_to_centre'), f(res.centre) + ' mm']);
-  if (res.axisGap !== undefined) r.push([tr('model.measure.row.axis_to_axis'), f(res.axisGap) + ' mm']);
+  if (res.planeGap !== undefined) r.push(w.row(tr('model.measure.row.plane_gap'), res.planeGap));
+  if (res.centre !== undefined) r.push(w.row(tr('model.measure.row.centre_to_centre'), res.centre));
+  if (res.axisGap !== undefined) r.push(w.row(tr('model.measure.row.axis_to_axis'), res.axisGap));
   return r;
 }
 
-export function massRows(m) {
+export function massRows(m, units = null) {   // mass and inertia stay in metric units, which are written beside them
+  const w = words(units);
   const pr = principal(m.tensor);
   const kg = (v) => f(v / 1000, 3);   // g·mm² → kg·mm²
   const r = [];
   if (m.mass !== undefined) r.push([tr('model.measure.row.mass'), m.mass >= 1000 ? f(m.mass / 1000, 4) + ' kg' : f(m.mass, 3) + ' g']);
-  r.push([tr('model.measure.row.volume'), f(m.volume, 3) + ' mm³'], [tr('model.measure.row.area'), f(m.area, 3) + ' mm²'], [tr('model.measure.row.centre_of_mass'), P3(m.centre)]);
+  r.push([tr('model.measure.row.volume'), w.volume(m.volume, 3)], [tr('model.measure.row.area'), w.area(m.area, 3)], [tr('model.measure.row.centre_of_mass'), w.point(m.centre)]);
   const unit = m.mass !== undefined ? ' kg·mm²' : ' mm⁵';
   const s = m.mass !== undefined ? kg : (v) => f(v, 3);
   // i18n-ignore: tensor component symbols
   r.push(['Ixx, Iyy, Izz', `${s(m.tensor[0][0])}, ${s(m.tensor[1][1])}, ${s(m.tensor[2][2])}${unit}`], ['Ixy, Iyz, Ixz', `${s(m.tensor[0][1])}, ${s(m.tensor[1][2])}, ${s(m.tensor[0][2])}${unit}`]);
   r.push([tr('model.measure.row.principal'), pr.moments.map(s).join(', ') + unit]);
   r.push([tr('model.measure.row.method'), tr(m.exact ? 'model.measure.method.exact' : 'model.measure.method.mesh')]);
+  return r;
+}
+
+/** 0.14 MW.204: rows for a stability() result (stability.js): support area, height of the center of mass, tipping angle. */
+export function stabilityRows(s, units = null) {
+  const r = [], w = words(units);
+  if (!s) return r;
+  if (!s.unstable) r.push([tr('stab.row.area'), w.area(s.area, 3)]);
+  r.push(w.row(tr('stab.row.height'), s.height));
+  if (s.unstable) r.push([tr('stab.row.result'), tr('stab.rests_' + s.unstable)]);   // i18n-keys: stab.rests_line stab.rests_point
+  else if (!s.inside) r.push([tr('stab.row.result'), tr('stab.falls')]);
+  else r.push([tr('stab.row.angle'), s.tipAngle.toFixed(1) + '°'], [tr('stab.row.result'), tr('stab.tips')]);
   return r;
 }
 

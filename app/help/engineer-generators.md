@@ -3,7 +3,7 @@ title: Parts from physics: generators
 summary: The Engineer workspace and the Generated body feature: pick a generator, set its inputs (flow, pressure, temperatures, material, printer), and get a part sized from textbook formulas, with its data sheet, its manufacturing checks and files for analysis tools. The same inputs always give the same part.
 section: tasks
 order: 150
-keywords: engineer, generator, generated body, physics, rules, heat exchanger, manifold, nozzle, lattice, gyroid, data sheet, inputs, deterministic, same inputs same part, manufacturing checks, 3d printing, powder bed
+keywords: engineer, generator, frame, space frame, vault, ribs, tiered, surface lattice, generated body, physics, rules, heat exchanger, manifold, nozzle, lattice, gyroid, data sheet, inputs, deterministic, same inputs same part, manufacturing checks, 3d printing, powder bed
 ---
 
 A **generator** is a script that sizes a part from your requirements and builds it. A heat exchanger generator takes the heat to move, the two flows and their temperatures, the pressure and the material; it works out how big the core must be and how thick its wall, builds it, and tells you the numbers it used and where each came from. Change an input and the part follows.
@@ -46,6 +46,13 @@ The process figures are the round numbers public design guides give for the proc
 | Gyroid heat exchanger | The core of a two-fluid exchanger, sized from the duty by the effectiveness-NTU method, its wall from the pressure; can check the pressure drop with a flow study on one cell |
 | Distribution manifold | A header and branches, every tube sized from the flow it carries |
 | Graded lattice beam | A lattice whose wall thickens where a topology optimization says material is needed |
+| Ribbed vault | A barrel vault as a frame of round bars: span, length, rise (at most half the span), ribs each way, bar diameter |
+| Space frame | Two layers of bars with diagonals: length, width, depth, module, bar diameter |
+| Radial ribs | A dome of ribs and rings: radius, number of ribs, rib height, arc or straight profile, rings |
+| Surface lattice | A bar grid lifted over a height formula (dome, saddle or wave): size, cells each way, bar diameter |
+| Tiered frame | A stepped tower of square levels: levels, level height, base size, step in per level, bar diameter |
+
+The five frame generators are examples, not design to a code. Each gives a data sheet with the number of bars and joints, the total bar length, the volume and the weight from the material you pick. Every joint is a ball of the bar's diameter, so the frame is one solid. The grid is chosen from the bar size (a third of the bar, or a 180th of the longest side if that is bigger), so a bar thinner than a sixtieth of the longest side is refused with the reason, as is any size that cannot be built.
 
 All of them are first estimates built on textbook formulas. [The engineering library](topic:engineering-library) lists the formulas and their limits. Run Simulation, Thermal or Flow on the result before you rely on it.
 

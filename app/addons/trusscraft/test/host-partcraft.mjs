@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 // TrussCraft in PartCraft through PartCraft's own loader (partcraft-api.js, add-on API 1.1): bundled and off, switched on, its tab, a truss set laid out from a
 // typed outline and placed as display bodies (one undo step per group), species colour, the roof outline taken from a selected sketch, Remove, exports, switched off.
-//   node public_html/assets/apps/partcraft/dev/addons/trusscraft/test/host-partcraft.mjs
+//   node public_html/assets/apps/partcraft/0.14/addons/trusscraft/test/host-partcraft.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

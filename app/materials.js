@@ -60,3 +60,11 @@ export function readMaterial(m) {
   if (lib && ['E', 'nu', 'density', 'yield'].every((k) => lib[k] === out[k])) { out.id = lib.id; out.name = lib.name; for (const k of ['k', 'cp', 'alpha']) if (out[k] === undefined) out[k] = lib[k]; }
   return out;
 }
+
+/** Limits for a person's own material card (own-materials.js; own-materials help topic). Same units as above: MPa, kg/m³, W/(m·K), J/(kg·K), 1/K;
+ *  strain of the stress-strain curve in %. The first four are the limits readMaterial() uses. */
+export const CARD_LIMITS = {
+  E: [1, 2e6, 'MPa'], nu: [0, 0.49, ''], density: [1, 30000, 'kg/m³'], yield: [0.01, 1e5, 'MPa'],
+  tensile: [0.01, 1e5, 'MPa'], k: [1e-3, 5000, 'W/(m·K)'], cp: [1, 1e5, 'J/(kg·K)'], alpha: [0, 1e-3, '1/K'],
+  strain: [0, 100, '%'], stress: [0, 1e5, 'MPa'],
+};

@@ -133,13 +133,13 @@ export async function openMagnetDialog(ctx) {
     for (const b of sum.bodies) rows.push(el('p', { className: 'pc-note', dataset: { magBody: String(b.loop), magFx: String(+b.fx.toPrecision(6)), magFy: String(+b.fy.toPrecision(6)), magTorque: String(+b.torque.toPrecision(6)) } },
       t('study.mag.ui.body', { n: b.loop, fx: +b.fx.toPrecision(4), fy: +b.fy.toPrecision(4), f: +b.force.toPrecision(4), tau: +b.torque.toPrecision(4) })));
     if (sum.bodies.length) rows.push(el('p', { className: 'pc-note' }, t('study.mag.ui.depth_note', { d: sum.depthMm })));
-    const csv = el('button', { type: 'button', className: 'pc-btn', dataset: { magCsv: '1' } }, t('study.mag.ui.csv'));
+    const csv = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { magCsv: '1' } }, t('study.mag.ui.csv'));
     csv.addEventListener('click', () => ctx.download?.(new TextEncoder().encode(resultCsv(sum)), (part.name || 'part') + ' magnet study.csv', 'text/csv')); // i18n-ignore: file name suffix of the saved CSV
     for (const p of magnetProblems(sum, meta, M.used)) rows.push(el('p', { className: 'pc-msg' }, t(p.msg.key, p.msg.vars)));
     out.replaceChildren(cv, ...rows, el('p', { className: 'pc-note' }, t('study.mag.ui.limits')), csv);
   }
 
-  const runBtn = el('button', { type: 'button', className: 'pc-btn is-primary', dataset: { magRun: '1' } }, t('study.mag.ui.run'));
+  const runBtn = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', dataset: { magRun: '1' } }, t('study.mag.ui.run'));
   runBtn.addEventListener('click', run);
   window.partcraftMagnet = { state: M, run, rebuild, specs: () => current && current.loops.map((_, i) => specOf(i)), loops: () => current && current.loops };
   const field = (label, input) => el('label', { className: 'pc-field' }, el('span', {}, label), input);
@@ -151,7 +151,7 @@ export async function openMagnetDialog(ctx) {
     field(t('study.mag.ui.depth'), el('span', { className: 'pc-inline' }, depth, ' mm')),   // i18n-ignore: the unit
     field(t('study.mag.ui.quality'), fine), field(t('study.mag.ui.pad'), pad),
     runBtn, out);
-  await ctx.ask({ title: t('study.mag.ui.title'), body, buttons: [['close', t('app.btn.close'), 'pc-btn']] });
+  await ctx.ask({ title: t('study.mag.ui.title'), body, buttons: [['close', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']] });
   M.worker?.terminate?.(); M.worker = null;
   delete window.partcraftMagnet;
   return M.sum;

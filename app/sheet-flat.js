@@ -10,12 +10,13 @@
  *   bent base (an open profile): the developed rectangle (the flat length × the depth) with its bend lines; later cuts are
  *     not unfolded yet (a note says so).
  * → { kind: 'plate'|'bent', segs: [{type: 'line', a, b} | {type: 'arc', c, r, a0, a1 (degrees, CCW)} | {type: 'circle', c, r} |
- *     {type: 'poly', pts}], bends: [{a, b, angle, r, up, name}], box: {x0, y0, x1, y1}, area, notes: [] }   (mm, 2-D)
+ *     {type: 'poly', pts}], bends: [{a, b, angle, r, up, name, id (the feature's id and an index: "f12.0"), fid}], box: {x0, y0, x1, y1}, area, notes: [] }   (mm, 2-D)
  * Refuses (Error, in words) a part with no base flange, a flange whose leg face is gone, flanges on a bent base.
  */
 import * as V from './vec.js';
 import { regenerateBrep } from './brep.js';
 import { addOps } from './worker-ops.js';
+import { bendIds } from './sheetmetal.js';
 import { t } from './i18n.js';
 
 function arena() {
@@ -79,7 +80,8 @@ export function sheetFlat(part, oc) {
       if (after.length) notes.push(t('sheet.flat.bent_cuts'));
       const L = base.length, D = base.depth;
       const segs = [[[0, 0], [L, 0]], [[L, 0], [L, D]], [[L, D], [0, D]], [[0, D], [0, 0]]].map(([a, b]) => ({ type: 'line', a, b }));
-      const bends = base.bends.map((b, i) => ({ a: [b.at, 0], b: [b.at, D], angle: b.angle, r: b.r, up: b.up, name: `${baseF.name} ${i + 1}` }));   // i18n-ignore: a bend's name
+      const bends = base.bends.map((b, i) => ({ a: [b.at, 0], b: [b.at, D], angle: b.angle, r: b.r, up: b.up, name: `${baseF.name} ${i + 1}`, fid: baseF.id }));
+      bendIds(bends);   // i18n-ignore: a bend's name
       return { kind: 'bent', segs, bends, box: { x0: 0, y0: 0, x1: L, y1: D }, area: L * D, notes };
     }
     if (!r.shape) throw new Error(t('sheet.flat.no_base'));
@@ -148,7 +150,7 @@ export function sheetFlat(part, oc) {
       for (let k = 0; k < 4; k++) mw.Add(T(T(new oc.BRepBuilderAPI_MakeEdge(pnt(q[k]), pnt(q[(k + 1) % 4]))).Edge()));
       pieces.push(facing(toPlane(T(T(new oc.BRepBuilderAPI_MakeFace(T(mw.Wire()), true)).Face()), S0)));
       const m0 = V.add(S0, V.mul(u, ba / 2)), m1 = V.add(m0, V.mul(e, run));
-      bends.push({ a: to2(m0), b: to2(m1), angle: f.angle, r: i.r, up: V.dot(i.v, n) > 0, name: f.name });
+      bends.push({ a: to2(m0), b: to2(m1), angle: f.angle, r: i.r, up: V.dot(i.v, n) > 0, name: f.name, fid: f.id });
     }
     // fuse the pieces in the plane and merge faces and edges that continue each other
     let flat = pieces[0];
@@ -202,6 +204,7 @@ export function sheetFlat(part, oc) {
       const ps = s.type === 'line' ? [s.a, s.b] : s.type === 'poly' ? s.pts : arcPoints(s);
       for (const p of ps) { xs.push(p[0]); ys.push(p[1]); }
     }
+    bendIds(bends);
     return { kind: 'plate', segs: merged, bends, box: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, area: gp.Mass(), notes };
   } finally {
     T.free();

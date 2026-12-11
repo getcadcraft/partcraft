@@ -13,7 +13,7 @@
  *   stageOf(list) → { scale, origin, radius (mm) }     list = [{ positions, matrix (16, column-major, part → model, mm) }]
  *   frame({ dir, aspect, lens }) → { world, proj }     the camera that fits the stage's sphere, looking from `dir`
  *   turnMatrix(m, angle) → m turned about the vertical through the stage's middle (the turntable)
- *   buildScene(THREE, { items: [{ id, key, mesh, matrix, look, hidden? }], dir, lighting rig, lens, clip })
+ *   buildScene(THREE, { items: [{ id, key, mesh, matrix, look, hidden?, decals?: [{ pos, nor, uv, look }] (decals-pc.js) }], dir, lighting rig, lens, clip })
  *       → render scene + { frameMatrices(angle), stage, dispose() }
  */
 import { planarUV } from './render/materials.js';
@@ -163,6 +163,21 @@ export function buildScene(THREE, { items, dir = [1, 0.8, 1], rig = { sun: null,
     return g;
   };
   const list = shown.map((it) => ({ geometry: geometryOf(it.key), matrix: stageMatrix(it.matrix, stage), look: it.look }));
+  // MW.333: decals (decals-pc.js): clipped copies of a face, in mm, drawn on each placement of their part
+  const decalGeos = [], decalMade = new Map();
+  for (const it of shown) for (const d of it.decals || []) {
+    let geo = decalMade.get(d);
+    if (!geo) {
+      const pos = new Float32Array(d.pos.length);
+      for (let i = 0; i < pos.length; i++) pos[i] = d.pos[i] * stage.scale;
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(d.nor, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
+      decalMade.set(d, geo); decalGeos.push(geo);
+    }
+    list.push({ geometry: geo, matrix: stageMatrix(it.matrix, stage), look: d.look });
+  }
   const up = [0, 1, 0];
   const light = rigFor ? rigFor(azimuthOf(dir), stage.center) : rig;
   // the section cut of the view: keep n·p ≤ c (mm), moved onto the stage
@@ -176,6 +191,6 @@ export function buildScene(THREE, { items, dir = [1, 0.8, 1], rig = { sun: null,
     sun: light.sun, lights: light.lamps, clip: planes,
     stage,
     frameMatrices: (angle) => list.map((it) => turnMatrix(it.matrix, angle)),
-    dispose() { for (const g of made.values()) g.dispose(); made.clear(); },
+    dispose() { for (const g of made.values()) g.dispose(); made.clear(); for (const g of decalGeos) g.dispose(); },
   };
 }

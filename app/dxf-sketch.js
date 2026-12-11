@@ -72,7 +72,7 @@ export function dxfModelOf(input) {
   if (!/(^|\n)\s*0\s*\r?\n\s*SECTION\b/.test(text.slice(0, 4096)) && !/(^|\n)\s*0\s*\r?\n\s*SECTION\b/.test(text)) throw Object.assign(new Error('dxf.sk.not_dxf'), { code: 'dxf.sk.not_dxf' });
   let model;
   try { model = readDxfModel(text); } catch (err) { throw Object.assign(new Error('dxf.sk.not_dxf'), { code: 'dxf.sk.not_dxf', detail: String(err && err.message ? err.message : err) }); }
-  return { model, binary, encoding };
+  return { model, binary, encoding, text };   // text: MW.587, the 3D reader scans it for the solids' own data
 }
 
 // ---------------------------------------------------------------- what is in the file

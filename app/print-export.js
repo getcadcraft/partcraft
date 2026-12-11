@@ -11,7 +11,7 @@
  *   scaledMesh(mesh, f) → { positions, indices }   f = print-features scale parameters ({ factors, about, shrink })
  *   scaleFile(mesh, f, { format, name }) → { name, data, factors }
  *   splitZip(M, mesh, f, { format, name }) → Promise<{ name, data (zip bytes), pieces, pins, joints }>   f = split parameters (bed …)
- *   openScaleDialog(ctx) · openSplitDialog(ctx)   ctx = { ask, el, status, download(bytes, name, type), mesh(), name(), manifold }
+ *   openScaleDialog(ctx) · openSplitDialog(ctx)   ctx = { ask, el, status, download(bytes, name, type), mesh(), name(), manifold, clearance?() (the part's Print clearance) }
  */
 import { scaleFactors, scaleTris, runSplit, PRINT_DEFAULTS, SCALE_ABOUT } from './print-features.js';
 import { splitFiles, CONNECTORS } from './print-split.js';
@@ -65,7 +65,7 @@ export async function openScaleDialog(ctx) {
     row(el, t('pexp.scale.pct', { axis: 'X' }), px), row(el, t('pexp.scale.pct', { axis: 'Y' }), py), row(el, t('pexp.scale.pct', { axis: 'Z' }), pz), row(el, t('pexp.scale.mode'), mode),
     row(el, t('pexp.scale.factor', { axis: 'X' }), fx), row(el, t('pexp.scale.factor', { axis: 'Y' }), fy), row(el, t('pexp.scale.factor', { axis: 'Z' }), fz),
     row(el, t('pexp.scale.about'), about), row(el, t('pexp.format'), format));
-  const key = await ctx.ask({ title: t('pexp.scale.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['save', t('pexp.save'), 'pc-btn is-primary']] });
+  const key = await ctx.ask({ title: t('pexp.scale.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('pexp.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'save') return null;
   const n = (i) => Number(i.value);
   const f = { ...d, about: about.value };
@@ -90,14 +90,15 @@ export async function openSplitDialog(ctx) {
   const d = PRINT_DEFAULTS.split();
   const bx = numIn(el, d.bed[0]), by = numIn(el, d.bed[1]), bz = numIn(el, d.bed[2]);
   const conn = selIn(el, CONNECTORS.map((c) => [c, t('pexp.split.conn.' + c)]), d.connector);
-  const clear = numIn(el, d.clearance), numbers = el('input', { type: 'checkbox', checked: d.numbers });
+  const own = ctx.clearance?.(), clear = numIn(el, own ?? d.clearance), numbers = el('input', { type: 'checkbox', checked: d.numbers });
   const format = selIn(el, [['stl', 'STL'], ['3mf', '3MF']], 'stl');
   const body = el('div', { className: 'pc-form', dataset: { pexpSplit: '1' } },
     el('p', { className: 'pc-note' }, t('pexp.split.intro')),
     row(el, t('pexp.split.bed', { axis: 'X' }), bx), row(el, t('pexp.split.bed', { axis: 'Y' }), by), row(el, t('pexp.split.bed', { axis: 'Z' }), bz),
     row(el, t('pexp.split.connector'), conn), row(el, t('pexp.split.clearance'), clear),
+    own === undefined ? null : el('p', { className: 'pc-muted', dataset: { splitFromPart: '1' } }, t('pgap.split.from_part')),
     el('label', { className: 'pc-check' }, numbers, t('pexp.split.numbers')), row(el, t('pexp.format'), format));
-  const key = await ctx.ask({ title: t('pexp.split.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['save', t('pexp.split.save'), 'pc-btn is-primary']] });
+  const key = await ctx.ask({ title: t('pexp.split.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('pexp.split.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'save') return null;
   const bed = [Number(bx.value), Number(by.value), Number(bz.value)];
   if (!bed.every((v) => v >= 20 && v <= 2000)) { ctx.status(t('pexp.split.bad_bed'), true); return null; }

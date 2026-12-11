@@ -5,7 +5,7 @@
 %   nelx×nely square elements of side 1, volfrac: material fraction, penal: SIMP power (3), rmin: filter radius
 %   (elements), ft: 1 = sensitivity filter, 2 = density filter
 % Computes:   the half MBB beam (left edge on rollers in x, bottom-right corner held in y, unit load down at the
-%             top-left corner): the density x of each element minimising the compliance c = Fᵀ U at the given
+%             top-left corner): the density x of each element minimizing the compliance c = Fᵀ U at the given
 %             volume. Prints each iteration as the paper does; draws the densities (imagesc) every iteration, the
 %             compliance history as a plot, and at the end the design as an element field on a quad mesh.
 % Returns:    xPhys (nely × nelx physical densities, row 1 at the top), c (final compliance), loop (iterations),

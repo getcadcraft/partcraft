@@ -3,7 +3,7 @@ title: Emboss and engrave: raise or sink a sketch or text on a face
 summary: Raise a sketch or text from a face, or sink it into the face, on a flat face or wrapped round a cylinder or a cone. Wrapping keeps lengths along the surface, so a 20 mm letter is 20 mm of arc. The pattern is a sketch, so editing the sketch or the words rebuilds the part.
 section: tasks
 order: 67
-keywords: emboss, engrave, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length
+keywords: emboss, engrave, sphere, torus, ring, ball, tangent chain, mirrored, mirror writing, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length
 ---
 
 An **Emboss** is a feature in the history, like Extrude. You pick the faces, choose a sketch (closed shapes, text, or both) and a depth, and PartCraft raises the pattern out of the face or sinks it into the face. This page walks through a plate, a cylinder and a cone first, then lists every setting. In the lab build only. The pictures were taken in the lab.
@@ -36,12 +36,33 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 | Setting | What it does |
 |---|---|
 | Sketch | The pattern: its closed loops, its text, or both. Use the closed shapes the sketch tools make, and text from the Text tool. A hole inside a loop stays a hole. |
-| Mode | **Raised** adds material above the face; **Cut** removes material below it. A raised pattern on a bore wall stands out towards the axis. |
+| Mode | **Raised** adds material above the face; **Cut** removes material below it. A raised pattern on a bore wall stands out towards the axis. **Flush** (0.14, in the lab) cuts like Cut and keeps the removed volume as a separate piece in the **Fill color** you choose, so the top stays level and the letters are a second color. |
+| Fill color (Flush) | The color of the inlay piece. The card prints the inlay's volume on its own line; the part's volume stays the part without the inlay. |
 | Method | **Project** for a flat face, **Wrap** for a cylinder or a cone. The first face you pick sets it. A flat face with Wrap, or a round face with Project, says so in words and builds nothing. |
 | Depth | How far the pattern stands out of the face or sinks into it, along the face's normal (on a round face, along the radius or the cone's normal). |
 | Angle, Shift (wrap) | Where the pattern sits on a round face: degrees round the axis and mm along the axis or slant from the middle of the face. |
+| Mirrored (0.14, in the lab) | Writes the pattern as mirror writing: it is flipped across its own middle line before it is placed. The result and the preview show the flipped pattern. It works on flat faces, round faces, spheres, tori and tangent chains. |
 | Center the pattern | On: the middle of the pattern's box is at that place. Off: the sketch's own origin is. |
+| On a torus, keep lengths | **Round the tube** or **Along the ring** (spheres and tori only; see below). |
+| Tangent chain (0.14, in the lab) | Takes the picked flat or cylinder face together with the faces that meet it smoothly, and lays one pattern across them (see below). |
 | Faces | The faces to emboss. Pick several: each gets the pattern (flat faces by projecting, round faces by wrapping). |
+
+### A sphere or a torus (0.14, in the lab)
+
+Pick the face of a sphere or a torus (the outside) and choose {{ui:Emboss}}. The pattern's place is not set by a click: it is the point of the surface nearest the sketch's center along the sketch's normal (so put the sketch beside the ball or ring, facing it). **Angle** turns the pattern about that point. A sphere cannot be rolled out flat, so some lengths must stretch, and the card says by how much:
+
+- **Sphere.** Distances from that point are kept, and so are directions from it: a line through the point keeps its length, a circle round the point is a little shorter on the ball. The card prints the largest stretch across the pattern in percent (at 8 mm letters on a 40 mm ball, under 1 %). A pattern that reaches more than 120 degrees from its point (as an angle at the center) is refused, with the face named.
+- **Torus.** Choose **Round the tube** (lengths kept round the tube, and along the ring at the pattern's middle line) or **Along the ring** (lengths kept along the ring at the middle line, and round the tube). The middle line is where the point sits. Lengths in the other direction change with the ring's radius, and the card gives the largest stretch in percent. A pattern that would go once round the ring or the tube is refused.
+
+The pattern reads correctly from outside the surface. Spheres and tori are faceted like the other round faces on the default kernel. With Exact Solids on, a part with an Emboss is built by the mesh kernel, as before.
+
+### One pattern across faces that meet smoothly (Tangent chain, 0.14, in the lab)
+
+On a box with rounded vertical edges a label can run round the corner. Pick a side face, tick **Tangent chain** in the panel: PartCraft takes the neighbours that meet it with no crease (flat faces and cylinders whose lines run the same way, within a hundredth of a radian), lays the whole chain out as one flat strip (these faces unroll with no stretch), places the pattern once on the strip, and maps it back. A letter that crosses a join is whole. The place is the point of the picked face nearest the sketch's center, and the height is the sketch's height along the lines, so put the sketch's center on the picked face near the corner and the letters run on past it. Only as many faces as the pattern needs are taken. It is refused, with the face named, when the pattern is longer than the faces (it ends at a crease, or goes on into a cone, sphere or torus, which does not unroll) or when it would overlap itself going all the way round.
+
+### Flush: letters level with the face in a second color (0.14, in the lab)
+
+Set **Mode** to Flush on a flat face and pick a **Fill color**. The pocket is the same as Cut. The volume it removed is kept as its own closed piece (the inlay), drawn in the fill color with its top on the face. The inlay is not part of the part's solid, so later features do not cut it. Change the words in the sketch and both the pocket and the fill rebuild. {{ui:Export}} to 3MF writes the part and the inlay as two objects with their own colors that touch with no gap or overlap; GLB and OBJ write the inlay as a second colored piece; STL and STEP leave it out and the status line says so. The Print stage's own 3MF writer does not carry the inlay yet.
 
 ## When PartCraft says no
 
@@ -55,8 +76,8 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 - **Exact Solids** does not build the Emboss: with the add-on on, a part that holds one is built by the mesh kernel and the status line says so (it is shown as "fallback", never as an exact solid).
 - The print check reads the part as closed (no open or shared edges, one shell). On a densely wrapped pattern it can also list a few self-crossing triangles, up to about 25 in the checks we ran: they are thin slivers on the round face, one rounding step apart in the stored numbers, and the part itself is still one closed solid.
 - Naming: the raised tops (or sunk floors) and the walls are named faces, so a later fillet or sketch can find them.
-- Not built: spheres, tori and free-form (B-spline) faces; one pattern across a chain of tangent faces (flat, cylinder, flat) as one piece (each picked face gets its own copy); a pattern wrapped past a full turn; flush lettering in a second color; embossing without a face (use Extrude); an exact (not faceted) wrap with Exact Solids.
-- A pattern comes from a sketch: closed shapes or text. A drawing in a DXF file comes in as a sketch through the DXF sketch import (see [Open a DXF as a sketch](topic:open-dxf-sketch)), and can then be the pattern. Other file types (SVG, for example) are not read.
+- Not built: free-form (B-spline) faces; the inside of a sphere or a torus; a tangent chain that holds a cone, a sphere or a torus, or whose lines do not all run the same way; a pattern wrapped past a full turn; color in STL and STEP files (the Flush fill is left out of those, the pocket stays, and the status line says so); several fill colors in one Emboss; Flush on a round face (refused in words, use Cut); embossing without a face (use Extrude); an exact (not faceted) wrap with Exact Solids.
+- A pattern comes from a sketch: closed shapes or text. A drawing in a DXF file comes in as a sketch through the DXF sketch import (see [Open a DXF as a sketch](topic:open-dxf-sketch)), and can then be the pattern. An SVG drawing comes into a sketch with {{ui:More}} › {{ui:SVG drawing}} (see [SVG drawings, airfoils and formula curves](topic:sketch-from)); turn its text into paths first.
 - A file with an Emboss needs this version or a later one: an older version refuses the file instead of opening it without the emboss.
 
 See also [Text in a sketch](topic:sketch-text), [Features](topic:features) and [What is not built yet](topic:not-built-yet).

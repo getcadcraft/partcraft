@@ -28,6 +28,8 @@ Then:
 - **The control keeps the tool tip on the path (TCP)**: on, X Y Z in the program are the tool tip in the part's own coordinates and the control does the rest (the built-in Fanuc-style and LinuxCNC posts write `G43.4` for the tool length). Off, on a table machine, PartCraft writes X Y Z as the turned table carries the part, about the **rotary center** you give (in work coordinates; 0, 0, 0 when the work origin is on the center). A head machine needs TCP on: without it the program would need the machine's pivot length, which PartCraft does not know.
 - **Tilt limit**: how far the tilting axis goes.
 
+The conversational (Heidenhain-style) built-in post writes no rotary moves: with a machine that has rotary axes, or a tilted tool, it refuses the program and names the event it lacks. Choosing a ready machine in Setup sets the axes to match its post ([Post processors you can edit](topic:post-processors#the-machine-picks-the-post)).
+
 Machines differ in which way they count as positive. If an axis turns the wrong way on yours, change the sign in a copy of the post ([Post processors you can edit](topic:post-processors)).
 
 ## A tilted tool for an ordinary operation

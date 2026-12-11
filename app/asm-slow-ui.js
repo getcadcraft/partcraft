@@ -64,7 +64,7 @@ export function createSlow(ctx) {
       el('thead', {}, el('tr', {}, ...rows[0].map(th))),
       el('tbody', {}, ...shown.map((r, k) => {
         const cells = rows[k + 1], name = el('td', {});
-        name.append(btn(cells[0], () => select(r), 'pc-btn pc-btn-sm pc-asl-pick', { dataset: { aslPick: r.id }, title: t('asm.slow.select') }));
+        name.append(btn(cells[0], () => select(r), 'pc-btn btn-line btn-xs-cc pc-btn-sm pc-asl-pick', { dataset: { aslPick: r.id }, title: t('asm.slow.select') }));
         if (r.heavy) name.append(' ', el('span', { className: 'pc-asl-heavy', title: t('asm.slow.heavy.title') }, el('i', { className: 'bi bi-exclamation-triangle-fill', 'aria-hidden': 'true' }), el('span', { className: 'pc-asl-sr' }, t('asm.slow.heavy.sr'))));
         const tr = el('tr', { dataset: { aslRow: r.id, ...(r.heavy ? { aslHeavy: '1' } : {}) }, onclick: (e) => { if (!e.target.closest('button')) select(r); } }, name, ...cells.slice(1).map((c, k) => el('td', { className: 'pc-asl-n' }, c)));
         return tr;
@@ -76,7 +76,7 @@ export function createSlow(ctx) {
   function render() {
     if (!st.active) { card?.remove(); card = null; return; }
     if (!card) { card = el('div', { className: 'pc-measure pc-stk pc-asl', role: 'region', 'aria-label': t('asm.slow.title'), 'data-asm-slow': '' }); ctx.stage.append(card); }
-    const rep = st.rep, kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('asm.slow.title')), btn(t('app.btn.close'), () => close(), 'pc-btn pc-btn-sm', { dataset: { aslClose: '1' } })),
+    const rep = st.rep, kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('asm.slow.title')), btn(t('app.btn.close'), () => close(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { aslClose: '1' } })),
       el('p', { className: 'pc-props-sub', dataset: { aslNote: '1' } }, t('asm.slow.note'))];
     if (!rep || !rep.rows.length) { kids.push(el('p', { className: 'pc-props-sub' }, t('asm.slow.empty'))); card.replaceChildren(...kids); return; }
     const T = rep.totals, dash = t('asm.slow.dash'), nz = (v, f = String) => (v === null ? dash : f(v));
@@ -86,10 +86,10 @@ export function createSlow(ctx) {
     kids.push(el('h4', { className: 'pc-asl-h' }, t('asm.slow.try')), el('ul', { className: 'pc-mot-tracks', dataset: { aslAdvice: '1' } }, ...rep.advice.map((a) => el('li', { dataset: { aslCode: a.code, ...(a.part ? { aslPart: a.part } : {}) } }, advice(a)))));
     if (st.busy) kids.push(el('p', { className: 'pc-props-sub', role: 'status', dataset: { aslBusy: '1' } }, t('asm.slow.rebuilding')));
     kids.push(el('div', { className: 'pc-actions' },
-      btn(t('asm.slow.again'), () => again(), 'pc-btn pc-btn-sm', { disabled: st.busy, dataset: { aslAgain: '1' } }),
-      btn(t('asm.slow.copy'), () => copy(), 'pc-btn pc-btn-sm', { dataset: { aslCopy: '1' } }),
-      btn(t('asm.slow.csv'), () => saveCsv(), 'pc-btn pc-btn-sm', { dataset: { aslCsv: '1' } }),
-      btn(t('app.btn.close'), () => close(), 'pc-btn pc-btn-sm', { dataset: { aslClose2: '1' } })));
+      btn(t('asm.slow.again'), () => again(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: st.busy, dataset: { aslAgain: '1' } }),
+      btn(t('asm.slow.copy'), () => copy(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { aslCopy: '1' } }),
+      btn(t('asm.slow.csv'), () => saveCsv(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { aslCsv: '1' } }),
+      btn(t('app.btn.close'), () => close(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { aslClose2: '1' } })));
     card.replaceChildren(...kids);
   }
 

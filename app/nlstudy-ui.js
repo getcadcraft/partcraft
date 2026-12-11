@@ -63,7 +63,7 @@ function pairEditor(g, it, set, K, host) {
       pickB = on; CTX.picking = on;
       host.status(on ? t('study.nl.picking_b') : t('study.ui.picking_done'), on);
       host.renderPanel();
-    }, 'pc-btn' + (pickB && CTX?.picking ? ' is-primary' : ''), { dataset: { nlPickB: '1' }, 'aria-pressed': String(pickB && !!CTX?.picking) })),
+    }, 'pc-btn btn-line btn-xs-cc' + (pickB && CTX?.picking ? ' is-primary' : ''), { dataset: { nlPickB: '1' }, 'aria-pressed': String(pickB && !!CTX?.picking) })),
     el('p', { className: 'pc-note span' }, t('study.nl.pair_note')));
 }
 
@@ -115,8 +115,8 @@ export function ccxBlock(host, K, el, st) {
   if (!st || !(isNl(st.kind) || st.kind === 'static')) return el('div', { hidden: true });
   return el('div', { className: 'pc-block', dataset: { nlCcxBlock: '1' } }, el('p', { className: 'pc-props-sub' }, t('study.nl.ccx.heading')),
     el('div', { className: 'pc-actions' },
-      K.btn(t('study.nl.ccx.export'), () => exportDeck(host), 'pc-btn', { dataset: { nlCcxExport: '1' } }),
-      K.btn(t('study.nl.ccx.import'), () => importResults(host), 'pc-btn', { dataset: { nlCcxImport: '1' } })),
+      K.btn(t('study.nl.ccx.export'), () => exportDeck(host), 'pc-btn btn-line btn-xs-cc', { dataset: { nlCcxExport: '1' } }),
+      K.btn(t('study.nl.ccx.import'), () => importResults(host), 'pc-btn btn-line btn-xs-cc', { dataset: { nlCcxImport: '1' } })),
     el('p', { className: 'pc-note' }, t('study.nl.ccx.note')));
 }
 

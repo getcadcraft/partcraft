@@ -19,7 +19,13 @@ export function mountHandles(ctx) {
   // ---------------------------------------------------------------- drag handles (0.6 PU.2, handles.js + handle-math.js)
   // The selected Extrude (blind or both sides) or Revolve, built, its value not driven by an equation, in the Design
   // workspace: an arrow (a curved one on a Revolve) to drag; the drag changes the part live and is one undo step at the end.
+  /** 0.14 MW.187: the ring round the selected magnet pocket, colored by the wall left: green enough, amber thin, red breaks through. */
+  function syncPocketRing() {
+    const p = ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' ? ST.regen?.results.get(ST.sel.id)?.info?.pocket : null;
+    ST.view?.setRing('pocket-ring', p ? { ...p.ring, color: { ok: 0x2e8b57, thin: 0xe08a00, through: 0xd02a2a }[p.state] } : null);
+  }
   function syncHandles() {
+    syncPocketRing();
     if (!ST.handles) return;
     let h = null;
     if (ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.mesh) {
@@ -31,8 +37,14 @@ export function mountHandles(ctx) {
         h = f.type === 'extrude' ? HM.extrudeHandle(f, frame, sf?.sketch) : HM.revolveHandle(f, ST.regen.axes?.get(f.id), frame, sf?.sketch);
       }
     }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.faces) {   // 0.14 MW.355: a Draft's angle arrow on its first drafted face
+      const f = P.featureById(ST.part, ST.sel.id), r = ST.regen.results.get(ST.sel.id);
+      // i18n-ignore: face names (identifiers)
+      if (f?.type === 'draft' && r?.status === 'ok' && !linkOf(ST.part, f.id + '.angle')) h = HM.draftHandle(f, ST.regen.faces.find((q) => q.name === `${f.id}.draft:0`) || ST.regen.faces.find((q) => q.name?.startsWith(`${f.id}.draft:`)));
+    }
     ST.handles.show(h);
     ST.cutterHandles?.sync();   // 0.13 MW.56
+    ST.deformHandles?.sync();   // 0.14 MW.288
   }
 
   function syncPlanes() {

@@ -10,6 +10,8 @@
  *   - picking in 3D: a click on the view while a command waits for a curve, surface, edge or end (capture phase, before the part's own
  *     picking), and points clicked on the part's faces or, off the part, on the ground plane (y = 0); Enter or a double click ends them;
  *   - continuity problems go to the shell's Problems (source 'partcraft.nurbs', fix "Match" = surface.match, one panel undo step).
+ *   - Curve from edges (MW.259): clicks on the part's edges and faces are collected as stable references and handed to the command as
+ *     plain geometry (host.edges); the curves made do not follow the part.
  * The surfaces are their own set beside the solid: they do not change the part's features or its build — until a NURBS solid is BAKED
  * (0.9 DC.54, session nurbs-09): Surfaces › Bake (or Bake into the part in the Solids list) adds the solid to the part as a body from a
  * mesh (an `import` feature with `mesh`, the same as an opened STL; its faces as triangles within the tolerance asked, Y up as drawn
@@ -18,6 +20,7 @@
  * Scan fit (0.9 SU.1082, session reverse-nurbs-09): the panel's Scan group fits trimmed planes, cylinders and free-form patches to the part's built
  * mesh (host.regen.mesh, the same space as the surfaces) and then stitches them to a solid; cc-nurbs reverse.js does the work.
  */
+import * as CBV from './sketch-comb.js';   // 0.14 MW.535
 import * as THREE from 'three';
 import * as N from './nurbs/index.js';
 import { Session } from './nurbs-ui/session.js';
@@ -29,6 +32,7 @@ import * as HYDRO from './hydrostatics.js';
 import * as MI from './meshimport.js';   // 0.9 DC.54: the bake is a body from a mesh, checked and kept as an opened STL is
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
+import { edgeRef, faceRef, findEdge, findFace } from './brep.js';   // MW.259
 import { t } from './i18n.js';
 
 export const KEY = 'nurbs';
@@ -49,7 +53,7 @@ if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', ()
 /** The panel's words: a key that starts with xs. is the add-on's own. */
 const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : t(k, v); };
 
-const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null };
+const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null, edges: [] };
 
 function ensure(host) {
   if (S.session) return;
@@ -65,7 +69,9 @@ function ensure(host) {
         else if (p.studies) { delete p.studies[KEY]; if (!Object.keys(p.studies).length) delete p.studies; }
         S.host.markDirty?.();
       }
+      if (why === 'cmd' && S.session.cmd !== 'curve.edges' && S.edges.length) { S.edges = []; showEdgeMarks(); }
       draw();
+      if (why === 'focus') return;   // MW.545: the panel keeps the box that has focus
       S.panel?.refresh();
       if (why === 'doc' || why === 'load') S.src?.invalidate();
     },
@@ -82,7 +88,7 @@ function fromPart(host) {
 function draw() {
   if (!S.display || !S.host) return;
   const picks = S.session.cmd ? S.session.picks : [];
-  S.display.draw(S.session.doc, { ...S.view, picks, tol: 0.02 });
+  S.display.draw(S.session.doc, { ...S.view, ...CBV.cleanView(S.host.part?.combView), picks, tol: 0.02, marks: S.session.marks(), sides: S.session.sides() });
   S.display.view(S.host.view.camera.position.toArray());
   S.host.view.render();
 }
@@ -131,7 +137,7 @@ async function fairDialog(host) {
   const list = el('ul', { className: 'pc-note', dataset: { hullList: '1' } }, ...rows.map(({ it, f }) => el('li', {}, t('hull.row', { name: it.name || it.id, inf: f.inflections, k: +f.maxK.toPrecision(3), jump: +f.maxJump.toPrecision(3), rough: +f.roughness.toPrecision(3) }))));
   const body = el('div', { className: 'pc-form', dataset: { hullDialog: '1' } }, el('p', { className: 'pc-note' }, t('hull.intro')), list,
     el('label', { className: 'pc-field' }, el('span', {}, t('hull.tol')), tol));
-  const key = await host.ask({ title: t('hull.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['fair', t('hull.fair'), 'pc-btn is-primary']] });
+  const key = await host.ask({ title: t('hull.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['fair', t('hull.fair'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'fair') return;
   const tl = Number(tol.value);
   if (!(tl > 0)) { host.status(t('hull.bad_tol'), true); return; }
@@ -167,7 +173,7 @@ async function floatDialog(host) {
     field(t('hull.float.mirror'), mirror), field(t('hull.float.unit'), unit), field(t('hull.float.draft'), draft), field(t('hull.float.water'), water), field(t('hull.float.kg'), kg), out);
   for (const c of [mirror, unit, draft, water, kg]) c.addEventListener('input', run);   // the answer follows the inputs
   run();
-  await host.ask({ title: t('hull.float.title'), body, buttons: [['cancel', t('hull.float.close'), 'pc-btn is-primary']] });
+  await host.ask({ title: t('hull.float.title'), body, buttons: [['cancel', t('hull.float.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
 }
 
 // ---- 0.9 DC.54: bake a NURBS solid into the part — a body from a mesh (import feature), added, cut or intersected, one part undo step ----
@@ -182,7 +188,7 @@ async function bakeDialog(host, sid = null) {
   const field = (label, c) => el('label', { className: 'pc-field' }, el('span', {}, label), c);
   const body = el('div', { className: 'pc-form', dataset: { bakeDialog: '1' } }, el('p', { className: 'pc-note' }, t('nurbs.ui.solid.bake_intro')),
     field(t('nurbs.ui.solid.bake_which'), solidSel), field(t('app.mesh.op'), opSel), field(t('nurbs.ui.solid.bake_tol'), tol));
-  const key = await host.ask({ title: t('nurbs.ui.solid.bake_title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['bake', t('nurbs.ui.solid.bake_pc'), 'pc-btn is-primary']] });
+  const key = await host.ask({ title: t('nurbs.ui.solid.bake_title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['bake', t('nurbs.ui.solid.bake_pc'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'bake') return;
   const tl = Number(tol.value);
   if (!(tl >= 0.001 && tl <= 10)) { host.status(t('nurbs.ui.solid.bake_bad_tol'), true); return; }
@@ -200,6 +206,100 @@ async function bakeDialog(host, sid = null) {
   if (r && r.status && r.status !== 'ok') host.status(t('nurbs.ui.solid.bake_failed', { why: r.message || r.status }), true);
   else host.status(t('nurbs.ui.solid.baked_pc', { name: b.name || id, n: fixed.report.triangles, volume: Math.round(m.report.volume * 100) / 100, op: t('app.mesh.op.' + op) }), true);
 }
+
+// ---- MW.259: Curve from edges — edges and faces picked on the part, kept as stable references until the command runs ----
+const named = () => !!(S.host?.regen?.exact || S.host?.regen?.named);
+const collectingEdges = () => !!(S.session && S.session.cmd === 'curve.edges' && S.host?.workspace === 'surfaces' && named());
+const indexOfPick = (p) => (p.kind === 'edge' ? findEdge(S.host.regen.edges, p.ref) : findFace(S.host.regen.faces, p.ref));
+function showEdgeMarks() {
+  if (!S.host || S.host.workspace !== 'surfaces') return;
+  const edges = [], faces = [];
+  if (named()) for (const p of S.edges) { const i = indexOfPick(p); if (i >= 0) (p.kind === 'edge' ? edges : faces).push(i); }
+  S.host.view.setMarks(edges.length || faces.length ? { edges, faces } : null);
+}
+/** A click on the part while the command waits: that edge or face goes on the list, or off it when it is there. */
+function togglePick(h) {
+  const R = S.host.regen;
+  const kind = h && h.kind === 'edge' && h.edge !== undefined ? 'edge' : h && h.kind === 'face' && h.face !== undefined && h.face >= 0 ? 'face' : null;
+  if (!kind) return false;
+  const i = kind === 'edge' ? h.edge : h.face;
+  const at = S.edges.findIndex((p) => p.kind === kind && indexOfPick(p) === i);
+  if (at >= 0) S.edges.splice(at, 1);
+  else S.edges.push({ kind, ref: kind === 'edge' ? edgeRef(R.edges[i]) : faceRef(R.faces[i]) });
+  showEdgeMarks();
+  S.panel?.refresh();
+  return true;
+}
+const mm = (v) => String(Math.round(v * 1000) / 1000);
+const closedEdge = (e) => Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) <= 1e-5;
+function pickLabel(p) {
+  const i = named() ? indexOfPick(p) : -1;
+  if (i < 0) return t('surf.edges.gone');
+  if (p.kind === 'face') return t('surf.edges.face', { n: edgesOfFace(i).length });
+  const e = S.host.regen.edges[i];
+  if (e.type === 'circle' && e.circ) return t(closedEdge(e) ? 'surf.edges.circle' : 'surf.edges.arc', { r: mm(e.circ.r) });
+  return t(e.type === 'line' ? 'surf.edges.line' : 'surf.edges.curved', { len: mm(e.len) });
+}
+/** The points the view draws edge `i` with, in order. */
+function edgePoints(i) {
+  const m = S.host.regen.mesh, P = [];
+  if (!m?.edgeSegs || !m.segEdge) return P;
+  for (let s = 0; s < m.segEdge.length; s++) {
+    if (m.segEdge[s] !== i) continue;
+    const a = Array.from(m.edgeSegs.subarray(s * 6, s * 6 + 3)), b = Array.from(m.edgeSegs.subarray(s * 6 + 3, s * 6 + 6));
+    if (!P.length) P.push(a);
+    P.push(b);
+  }
+  return P;
+}
+/**
+ * The edges round face `fi`: those named for it whose points are corners of its own triangles (two pieces of a split face share a name,
+ * and only this piece's edges are wanted).
+ */
+function edgesOfFace(fi) {
+  const R = S.host.regen, m = R.mesh, name = R.faces[fi].name;
+  const list = [];
+  R.edges.forEach((e, i) => { if (e.faces.includes(name)) list.push(i); });
+  if (!m?.triFace || !list.length) return list;
+  const bb = R.stats?.bbox, size = bb ? Math.hypot(...bb.max.map((v, k) => v - bb.min[k])) : 100;
+  const cell = Math.max(1e-4, size * 1e-6), key = (x, y, z) => x + ',' + y + ',' + z, have = new Set();
+  for (let t3 = 0; t3 < m.triFace.length; t3++) {
+    if (m.triFace[t3] !== fi) continue;
+    for (let k = 0; k < 3; k++) { const v = m.indices[t3 * 3 + k] * 3; have.add(key(Math.round(m.positions[v] / cell), Math.round(m.positions[v + 1] / cell), Math.round(m.positions[v + 2] / cell))); }
+  }
+  const on = (p) => {
+    const c = p.map((v) => Math.round(v / cell));
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (have.has(key(c[0] + x, c[1] + y, c[2] + z))) return true;
+    return false;
+  };
+  return list.filter((i) => { const P = edgePoints(i); return !P.length || P.filter(on).length * 2 > P.length; });
+}
+/** One edge of the part as the plain geometry cc-nurbs' curve.edges reads (tools.js). */
+function edgeGeometry(i) {
+  const e = S.host.regen.edges[i];
+  if (e.type === 'line') return { type: 'line', a: [...e.a], b: [...e.b] };
+  if (e.type === 'circle' && e.circ) return { type: 'circle', circ: e.circ, a: [...e.a], at: [...e.at], b: [...e.b], closed: closedEdge(e) };
+  const points = edgePoints(i);
+  return { type: 'curve', points: points.length >= 2 ? points : [e.a, e.at, e.b] };
+}
+const bodyEdgeHost = {
+  picks: () => S.edges.map(pickLabel),
+  remove: (i) => { S.edges.splice(i, 1); showEdgeMarks(); S.panel?.refresh(); },
+  done: () => { S.edges = []; showEdgeMarks(); S.panel?.refresh(); },
+  get: () => {
+    if (!S.edges.length) return null;
+    if (!named()) throw Object.assign(new Error('gone'), { code: 'surf.edges.gone' });   // i18n-ignore: never shown (the code is worded)
+    const edges = new Set(), faces = [];
+    for (const p of S.edges) {
+      const i = indexOfPick(p);
+      if (i < 0) throw Object.assign(new Error('gone'), { code: 'surf.edges.gone' });   // i18n-ignore: never shown (the code is worded)
+      if (p.kind === 'edge') edges.add(i);
+      else faces.push({ flat: S.host.regen.faces[i].type === 'plane', list: edgesOfFace(i) });
+    }
+    for (const f of faces) for (const i of f.list) edges.delete(i);   // an edge of a picked face is not copied twice
+    return { edges: [...edges].map(edgeGeometry), faces: faces.map((f) => ({ flat: f.flat, edges: f.list.map(edgeGeometry) })) };
+  },
+};
 
 // ---- picking: a curve / surface / edge / end for a command, or points on the part or the ground ----
 const ray = new THREE.Raycaster();
@@ -232,6 +332,7 @@ function onDown(ev) {
   ray.params.Line = { threshold: 2 };
   const hit = S.display.pick(rayAt(host, ev));
   if (!hit) return;
+  if (S.session.cmd === 'curve.edges' && N.doc.item(S.session.doc, hit.id)?.kind !== 'surface') return;   // MW.259: a curve already there never blocks the edge under it
   ev.stopPropagation(); ev.preventDefault();
   if (!S.session.pick(hit) && !S.session.pick({ id: hit.id })) host.status(t('nurbs.ui.pick.miss'));
 }
@@ -255,6 +356,7 @@ function exit(host) {
   if (S.onDown) host.view.canvas.removeEventListener('pointerdown', S.onDown, true);
   if (S.onCam) host.view.controls?.removeEventListener('change', S.onCam);
   S.collecting = false;
+  S.edges = [];
 }
 
 function renderPanel(host, box) {
@@ -262,9 +364,10 @@ function renderPanel(host, box) {
   S.panel?.dispose?.();
   { const X = xs(); if (X) X.startSurfaces = (cmd) => { if (!S.session || S.host?.workspace !== 'surfaces') return false; const ok = S.session.start(cmd); S.host.renderPanel?.(); return ok; }; }
   S.panel = mountSurfacesPanel(box, {
-    t: tx, session: S.session, get view() { return S.view; },
-    setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs, comb: !!v.comb, iso: [0, 4, 8, 16, 32].includes(v.iso) ? v.iso : 0 }; draw(); S.panel?.refresh(); },   // 0.13 ORS4.37 (model-13): the curvature comb and the isocurves
-    collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t('nurbs.ui.pick.hint'), true); } },
+    t: tx, session: S.session, get view() { return { ...S.view, ...CBV.cleanView(host.part?.combView) }; },   // 0.14 MW.535: tooth length and density are the part's, shared with the sketch comb
+    setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs, comb: !!v.comb, iso: [0, 4, 8, 16, 32].includes(v.iso) ? v.iso : 0 }; { const cv = CBV.cleanView(v), was = CBV.cleanView(host.part?.combView); if (host.part && (cv.len !== was.len || cv.dens !== was.dens)) { host.part.combView = cv; host.markDirty?.(); } } draw(); if (!v.live) S.panel?.refresh(); },   // 0.13 ORS4.37 (model-13): the curvature comb and the isocurves
+    viewDir: () => S.host.view.camera.getWorldDirection(new THREE.Vector3()).toArray(),   // 0.14 MW.409: Project curve along the view
+    collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t(S.session.cmd === 'curve.edges' ? 'surf.edges.hint' : 'nurbs.ui.pick.hint'), true); } },
     pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([text], { type: type || 'application/octet-stream' }), type),
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
@@ -273,6 +376,7 @@ function renderPanel(host, box) {
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
     bake: { label: t('nurbs.ui.solid.bake_pc'), run: (id) => bakeDialog(host, id) },
     groups: () => { const X = xs(); return X && X.surfaces.groups ? X.surfaces.groups() : []; },   // 0.12: the Exact Solids add-on's buttons (Chamfer edges, Shell)
+    edges: bodyEdgeHost,   // MW.259: Curve from edges on the part's own edges and faces
     // 0.9 SU.1082: the part's built mesh (mm, Y up as drawn, the same space as the surfaces) is the scan to fit planes, cylinders and free-form patches to
     cloud: (map, tol) => { S.display.setCloud(map, tol); host.view.render(); },   // the scan fit's deviation map (0.9 round 2)
     scan: { get: () => { const m = host.regen?.mesh; return m && m.indices && m.indices.length >= 3 ? { positions: m.positions, indices: m.indices } : null; } },
@@ -328,7 +432,9 @@ const ws = registerWorkspace({
     if (S.points && ev.key === 'Escape') { finishPoints(true); return true; }
     return false;
   },
-  rebuilt() { draw(); },
+  rebuilt() { draw(); showEdgeMarks(); },
+  onPick(h) { if (collectingEdges()) togglePick(h); },   // MW.259
+  onHover(h, host) { host.view.setHover(collectingEdges() && h && (h.kind === 'face' ? h.face !== undefined : h.edge !== undefined) ? (h.kind === 'edge' ? { kind: 'edges', edges: [h.edge] } : h) : null); },
 });
 // words when shown, never at import (the keys pass registerWorkspace's checks first)
 const lazy = (o, f) => { const key = o[f]; Object.defineProperty(o, f, { get: () => t(key), enumerable: true, configurable: true }); };

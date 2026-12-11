@@ -16,9 +16,11 @@
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
 import { SCREWS } from './hardware.js';
+import { BOXLID_GRIPS, SCREW_DEFAULTS, SCREW_KEYS, screwDims } from './boxlid-screw.js';   // 0.14 MW.462: the screw-in style
 
 export const BOXLID_MODES = ['sizes', 'opening'];
-export const BOXLID_STYLES = ['plug', 'cap', 'both', 'flat'];
+export const BOXLID_STYLES = ['plug', 'cap', 'both', 'flat', 'screw'];   // 0.14 MW.462: screw (round openings only)
+export { BOXLID_GRIPS };
 /** The fit presets: clearance per mating side, mm. */
 export const BOXLID_FITS = { tight: 0.1, normal: 0.2, loose: 0.4 };
 export const BOXLID_LABELS = { get boxlid() { return t('model.feature.boxlid'); } };
@@ -49,6 +51,9 @@ registerParamField('boxlid', 'radius', { ...label('radius'), kind: 'length', min
 registerParamField('boxlid', 'thick', { ...label('thick'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'depth', { ...label('depth'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'clearance', { ...label('clearance'), kind: 'length', min: 0, max: 100 });
+registerParamField('boxlid', 'pitch', { ...label('pitch'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'screw' });
+registerParamField('boxlid', 'threadDepth', { ...label('thread_depth'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'screw' });
+registerParamField('boxlid', 'ringWall', { ...label('ring_wall'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'screw' && !!f.ring });
 registerParamField('boxlid', 'gap', { ...label('gap'), kind: 'length', min: 0, max: 1e6 });
 registerParamField('boxlid', 'postD', { ...label('post_d'), kind: 'length', min: 1e-6, max: 1e5, when: sizes });
 registerParamField('boxlid', 'postHoleD', { ...label('post_hole_d'), kind: 'length', min: 1e-6, max: 1e5, when: sizes });
@@ -67,16 +72,35 @@ export function boxlidProblem(f) {
   const pos = (v) => Number.isFinite(v) && v > 0;
   if (!BOXLID_STYLES.includes(f.style)) return ['boxlid.err.style'];
   if (!(pos(f.thick) && Number.isFinite(f.clearance) && f.clearance >= 0 && Number.isFinite(f.gap) && f.gap >= 0)) return ['boxlid.err.positive'];
-  if (f.style !== 'flat' && !pos(f.depth)) return ['boxlid.err.positive'];
+  if (f.style !== 'flat' && f.style !== 'screw' && !pos(f.depth)) return ['boxlid.err.positive'];
+  if (f.style === 'screw' && !screwFieldsOk(f)) return ['boxlid.err.positive'];
   if (f.mode === 'opening') return null;   // the opening is checked against the rim face when it is built
   if (!(pos(f.length) && pos(f.width) && pos(f.height) && pos(f.wall) && pos(f.floor) && Number.isFinite(f.radius) && f.radius >= 0)) return ['boxlid.err.positive'];
   const short = Math.min(f.length, f.width);
   if (2 * f.wall >= short) return ['boxlid.err.wall', { max: +(short / 2).toPrecision(6) }];
   if (f.radius > short / 2) return ['boxlid.err.radius', { max: +(short / 2).toPrecision(6) }];
   if (f.floor >= f.height) return ['boxlid.err.floor'];
+  if (f.style === 'screw') return screwProblem(f);
   if (f.style !== 'flat' && f.depth > f.height - f.floor) return ['boxlid.err.depth', { max: +(f.height - f.floor).toPrecision(6) }];
   if (f.style !== 'flat' && 2 * f.clearance >= short - 2 * f.wall) return ['boxlid.err.clearance'];
   return postProblem(f);
+}
+
+/** The screw fields hold usable numbers (a field left out takes its starting value). */
+export function screwFieldsOk(f) {
+  const pos = (v) => v === undefined || (Number.isFinite(v) && v > 0);
+  return pos(f.pitch) && pos(f.threadDepth) && pos(f.turns) && pos(f.ringWall) && (f.grip === undefined || BOXLID_GRIPS.includes(f.grip))
+    && (f.flats === undefined || (Number.isInteger(f.flats) && f.flats >= 3 && f.flats <= 24)) && (f.ring === undefined || typeof f.ring === 'boolean');
+}
+
+/** The screw-in lid of a box typed in sizes: the box must be round, and the thread must fit the wall and the height. → [key, values] | null */
+export function screwProblem(f) {
+  if ((f.posts | 0) > 0 || (f.mounts || []).length) return ['boxlid.err.screw_posts'];
+  if (!(Math.abs(f.length - f.width) < 1e-9 * Math.max(1, f.length) && f.radius >= f.length / 2 - 1e-9)) return ['boxlid.err.screw_round'];
+  const d = screwDims(f, (f.length - 2 * f.wall) / 2, f.wall);
+  if (d.error) return d.error;
+  if (d.zone > f.height - f.floor) return ['boxlid.err.depth', { max: +(f.height - f.floor).toPrecision(6) }];
+  return null;
 }
 
 /** Head diameter of a countersunk screw: twice the nominal size (the flat-head screw standards put it at about that; a 90 degree cone). */
@@ -177,6 +201,11 @@ export function boxlidFacts(f) {
     lid = roundedArea(pl, pw, pr) * T + skirt * D + (f.style === 'both' ? roundedArea(stepL, stepW, stepR) * D : 0);
   }
   const posts = f.posts | 0;
+  if (f.style === 'screw' && !screwProblem(f)) {   // the screw-in lid: plate of the box's outline + a threaded plug (the thread's numbers: form, pitch, depth, where, plug length)
+    const sd = screwDims(f, (L - 2 * w) / 2, w);
+    lid = roundedArea(L, W, r) * T + Math.PI * sd.rPlug[0] ** 2 * sd.lp;
+    return { posts, mounts: 0, screwUpTo: 0, box, lid, opening: open, step: [2 * sd.rPlug[1], 2 * sd.rPlug[1]], skirtInside: [0, 0], groove: 0, plate, screw: { form: 'trapezoid-45', pitch: sd.pitch, depth: sd.depth, where: sd.where, plug: sd.lp, hole: 2 * sd.hole, major: 2 * sd.rPlug[1], minor: 2 * sd.rPlug[0] } };
+  }
   return { posts, mounts: (f.mounts || []).length, screwUpTo: posts > 0 ? T + f.postDepth : 0, box, lid, opening: open, step: [stepL, stepW], skirtInside: [L + 2 * c, W + 2 * c], groove: w + 2 * c, plate };
 }
 
@@ -193,6 +222,14 @@ export function readBoxlid(f, g, c, goodName, nameFeatures) {
   need(num(f.radius, 0, 1e6) && num(f.thick, 1e-6, 1e5) && num(f.depth, 1e-6, 1e5) && num(f.clearance, 0, 100) && num(f.gap, 0, 1e6), 'boxlid.file.bad.size');
   need(Array.isArray(f.faces) && f.faces.length <= 1 && f.faces.every((r) => r && goodName(r.name) && nameFeatures(r.name).every((x) => c.ids.has(x))), 'boxlid.file.bad.rim');
   need(f.mode !== 'opening' || f.faces.length === 1, 'boxlid.file.bad.rim');
+  // 0.14 MW.462: the screw-in style's fields (only a screw style carries them)
+  const sx = {};
+  if (f.style === 'screw') {
+    for (const k of SCREW_KEYS) if (f[k] !== undefined) sx[k] = f[k];
+    need(screwFieldsOk(sx), 'boxlid.file.bad.screw');
+  } else need(SCREW_KEYS.every((k) => f[k] === undefined), 'boxlid.file.bad.screw');
+  for (const k of SCREW_KEYS) delete g[k];
+  Object.assign(g, sx);
   // 0.13 MW.94: screw posts and board mounts; a file from before them has none (a reader that does not know them ignores them)
   const dflt = BOXLID_DEFAULTS.boxlid();
   const px = {};
@@ -218,3 +255,7 @@ export function boxlidDeps(f, nameFeatures) {
 }
 
 export const usesBoxlid = (part) => part.features.some((f) => f.type === 'boxlid');
+/** 0.14 MW.462: a screw-in lid (an older PartCraft would refuse the style as damaged, so the file says its version). */
+export const usesBoxScrew = (part) => part.features.some((f) => f.type === 'boxlid' && f.style === 'screw');
+/** The screw fields with their starting values filled in. */
+export const screwOf = (f) => ({ ...SCREW_DEFAULTS, ...Object.fromEntries(SCREW_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });

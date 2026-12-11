@@ -1,7 +1,7 @@
 % Electromagnet — a library example (run it with F5; "Make a copy" to change it)
 %
 % A C-shaped iron core (μr = 1000, 20 mm thick, 100 × 80 mm outside) with a 2 mm air gap in its right leg and a coil
-% of N I = 1000 ampere-turns round its left leg, seen end-on (2-D: everything is long in z, results are per metre of
+% of N I = 1000 ampere-turns round its left leg, seen end-on (2-D: everything is long in z, results are per meter of
 % depth). magnetostatic2d solves for the vector potential A_z in a 180 × 140 mm box of air (A = 0 on the box: no flux
 % leaves it) on a 1 mm grid; the canvas shows the flux density B, strongest in the core and across the gap, with some
 % flux leaking through the window and bulging out at the gap (fringing).
@@ -35,7 +35,7 @@ outer = xc < -W / 2 - 0.001 & xc > -W / 2 - 0.001 - cw & abs(yc) < ch / 2;
 J0 = N * I / (sum(inner) * h * h);   % current density (A/m²) for N I through one coil side
 J = J0 * inner - J0 * outer;
 r = magnetostatic2d(m, 1 + (mur - 1) * iron, J, struct(), struct('show', false));
-% shown on the same grid in millimetres, the part's unit, so it is drawn at its real size in the view
+% shown on the same grid in millimeters, the part's unit, so it is drawn at its real size in the view
 mm = quadGrid(1000 * box(1), 1000 * box(2), round(box(1) / h), round(box(2) / h), -500 * box);
 show(field(mm, [r.B, zeros(size(r.B, 1), 1)], 'elem', 'B', 'T'), 'name', 'Electromagnet: flux density B');
 % the gap: elements inside it, away from its ends
@@ -46,10 +46,10 @@ Bc = mu0 * N * I / (g + li / mur);
 fprintf('B in the gap %.4f T; magnetic circuit %.4f T (%+.1f %%: fringing and leakage)\n', Bgap, Bc, 100 * (Bgap / Bc - 1));
 L = 2 * r.energy / I^2;
 Lc = N^2 * mu0 * t / (g + li / mur);
-fprintf('inductance %.4g H per metre of depth; the circuit gives %.4g H/m, missing the flux that leaks past the gap\n', L, Lc);
+fprintf('inductance %.4g H per meter of depth; the circuit gives %.4g H/m, missing the flux that leaks past the gap\n', L, Lc);
 fprintf('stored energy %.4g J/m; |B| peaks at %.2f T in the window''s inner corners (real steel would saturate there)\n', r.energy, max(r.Bmag));
 F = Bgap^2 * t / (2 * mu0);
-fprintf('pull across the gap about %.0f N per metre of depth (%.1f N for 50 mm deep)\n', F, F * 0.05);
+fprintf('pull across the gap about %.0f N per meter of depth (%.1f N for 50 mm deep)\n', F, F * 0.05);
 % B_y along y = 0
 row = find(abs(yc - h / 2) < h / 4);
 [xs, o] = sort(xc(row));

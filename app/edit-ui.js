@@ -10,6 +10,7 @@ import * as V from './vec.js';
 import * as WS from './workspaces.js';
 import * as S from './sketch.js';
 import { t } from './i18n.js';
+import { looseOf } from './sketch-loose.js';   // 0.14 MW.539
 
 export function mountEdit(ctx) {
   const { ST, ui, editor, status, editingFeature, built, commit, sketchCommit, showMarks, deleteSelected, announcePick, renderProps, renderAll, updateTools, editState, readStoredClip, focusStage } = ctx;
@@ -37,7 +38,24 @@ export function mountEdit(ctx) {
     return V.matMul(V.translation([ctx.placeBeside() + 20 - minX, 0, 0]), c.place);
   }
 
+  /** 0.14 MW.539: Select free points / Select surplus relations (a sketch only; one rank pass, no second solver). */
+  function selectLoose(cmd) {
+    if (ST.mode !== 'sketch' || ST.ws !== WS.DESIGN || !editingFeature()) { status(t('app.sketch.loose.need_sketch')); return; }
+    const f = editingFeature(), r = looseOf(f.sketch);
+    if (r.tooBig) { status(t('app.sketch.loose.too_big')); return; }
+    editor.setTool('select');
+    if (cmd === 'select-free') {
+      editor.sel = new Set(r.free);
+      status(r.free.length ? t('app.sketch.loose.free', { n: r.spots, m: r.dof }) : t('app.sketch.loose.defined'));
+    } else {
+      editor.sel = new Set(r.surplus);
+      status(r.surplus.length ? t('app.sketch.loose.surplus', { n: r.redundant.filter((c) => !r.conflicts.includes(c)).length, m: r.conflicts.length }) : t('app.sketch.loose.no_surplus'));
+    }
+    editor.draw(); renderProps(); updateTools();
+  }
+
   async function editAct(cmd) {
+    if (cmd === 'select-free' || cmd === 'select-surplus') return selectLoose(cmd);
     const st = editState()[cmd];
     if (!st.ok) { status(st.why); return; }
     for (const d of ui.tools.querySelectorAll('details[open]')) d.open = false;

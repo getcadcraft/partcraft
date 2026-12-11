@@ -13,6 +13,10 @@
  *          so the profile, the kernels, the workers and the Node tests need no font file: moving or turning a text only
  *          changes x, y, angle. Outer outlines run counter-clockwise, holes (the inside of an o, a, e …) clockwise.
  *
+ * kern? true, tracking? percent of size (-20 to 200), tabular? true (0.14 MW.550): pairs of letters set as the font means them (its kerning
+ *          table), an amount between all letters, every digit as wide as the widest. Absent = off / 0: text made before keeps its spacing.
+ *          They are baked into `loops` with the rest; a file that carries any of them says part version 44.
+ *
  * stencil?  { width, count: 1 | 2, angle, height? } (0.13 MW.37, sketch-text-stencil.js): bridges across the letters' insides; textLoops()
  *          and allTextLoops() then hand out the bridged outlines, so every user of the letters follows. Absent = off. `loops` stay the
  *          plain letters; the bridged set is worked out from them (cached by record) whenever the words or the stencil change.
@@ -25,6 +29,7 @@ import { stencilLoops } from './sketch-text-stencil.js';   // 0.13 MW.37
 
 export const FAMILIES = ['sans', 'serif', 'mono'];
 export const ALIGNS = ['left', 'center', 'right'];
+export const TRACKING_MIN = -20, TRACKING_MAX = 200;   // 0.14 MW.550: letter spacing, percent of the size
 export const MAX_TEXTS = 200, MAX_CHARS = 2000, MAX_POINTS = 400000;
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
@@ -101,6 +106,12 @@ function readOne(r, take) {
   const out = { id: take(r.id), text: r.text, font: r.font };
   if (r.bold === true) out.bold = true;
   if (r.italic === true) out.italic = true;
+  if (r.kern !== undefined && typeof r.kern !== 'boolean') throw bad('model.sketch.text.bad');
+  if (r.tabular !== undefined && typeof r.tabular !== 'boolean') throw bad('model.sketch.text.bad');
+  if (r.tracking !== undefined && !(num(r.tracking) && r.tracking >= TRACKING_MIN && r.tracking <= TRACKING_MAX)) throw bad('model.sketch.text.bad');
+  if (r.kern) out.kern = true;
+  if (r.tracking) out.tracking = r.tracking;
+  if (r.tabular) out.tabular = true;
   out.size = r.size; out.x = r.x; out.y = r.y; out.angle = r.angle || 0; out.align = r.align;
   if (r.stencil !== undefined) {
     const k = r.stencil;
@@ -131,3 +142,7 @@ export function allTextLoops(sk) {
   for (const rec of sk.texts || []) textLoops(rec).forEach((loop, i) => out.push({ id: rec.id, n: i, loop }));
   return out;
 }
+
+/** 0.14 MW.550: does a sketch text carry kerning, letter spacing or equal-width figures? An older PartCraft would draw the baked letters
+ *  but edit them with its own plain spacing, so such a file says version 44 and it refuses by version. */
+export const usesTextSpacing = (part) => part.features.some((f) => f.type === 'sketch' && !!f.sketch?.texts?.some((r) => r.kern || r.tracking || r.tabular));

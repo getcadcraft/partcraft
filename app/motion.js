@@ -21,11 +21,13 @@
  *                 peaks: [{ id, speed, speedAt: time, acc, accAt: time, travel (path length mm) }], open (steps where a loop did not close) }
  *   Velocity and acceleration are finite differences of the recorded positions (central inside, one-sided at the ends): a coarse step
  *   under-reads a sharp peak, which the notes say.
+ *   gapBreaches(study) → [{ k, time, value, a, b, gap }] every pair at every step under clearance.limit (the smallest allowed gap; 0.14 MW.174)
  *   LAWS · lawOf(name) · series(study, what, instName?) → [{ id, name, unit, points: [[t, y]] }] · plotSvg(series, opts) → svg text · csv(study, names)
  */
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import { couplingDriving, coupledValues, unitOf } from './asm-couple.js';   // ORS4.4
+import { setIgnore } from './asm-contactset.js';   // 0.14 MW.448
 import { contactWatch, STOP_HALVINGS, STOP_VOLUME } from './motion-stop.js';   // ORS4.4
 import { t } from './i18n.js';
 import { csvCell as cell, escXml as esc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -117,6 +119,7 @@ export function motionStudy(asm, builds, M, spec) {
       const cv = coupledValues(asm, loops?.values || null);
       row.coupled = asm.couplings.map((c) => ({ coupling: c.id, name: c.name, joint: c.driven.joint, key: c.driven.key, value: cv.get(c.driven.joint)?.[c.driven.key] ?? 0 }));
     }
+    if (spec.frames) row.frames = Object.fromEntries(spec.frames.map((id) => [id, Array.from(world.get(id))]));   // 0.14 MW.262: where a part is, for a path seen from it
     for (const tr of tracks) row.tracks.push({ id: tr.id, pos: V.applyMat(world.get(tr.inst), tr.at), vel: [0, 0, 0], speed: 0, acc: [0, 0, 0] });
     if (wantClashes) row.clashes = A.filterClashes(asm, A.interference(asm, builds, world, M)).shown.map((c) => ({ a: c.a, b: c.b, volume: c.volume, kind: c.kind }));
     if (cl) {
@@ -132,7 +135,7 @@ export function motionStudy(asm, builds, M, spec) {
     }
     rows.push(row);
   };
-  const watch = spec.stop ? contactWatch(asm, builds, M, { volume: num(spec.stopVolume ?? STOP_VOLUME, 0, 1e9, 'stopVolume'), ignore: spec.stopIgnore || [] }) : null;
+  const watch = spec.stop ? contactWatch(asm, builds, M, { volume: num(spec.stopVolume ?? STOP_VOLUME, 0, 1e9, 'stopVolume'), ignore: [...(spec.stopIgnore || []), ...(spec.stopSets ? setIgnore(asm) : [])] }) : null;   // 0.14 MW.448: stopSets = only the pairs of the contact sets that are on
   let stopped = null, restingPairs = [];
   try {
     for (let k = 0; k <= steps; k++) {
@@ -223,6 +226,13 @@ export function motionStudy(asm, builds, M, spec) {
   return { spec: { ...spec, key, from, to, duration, steps, law }, key, unit: A.VALUE_UNIT[key] || '', clamped, tracks, rows, summary, notes };
 }
 
+/** Every pair under the smallest allowed gap (spec.clearance.limit), step by step, the tightest of a step first (0.14 MW.174). */
+export function gapBreaches(study) {
+  const limit = study.spec.clearance?.limit;
+  if (limit === null || limit === undefined) return [];
+  return study.rows.flatMap((r) => r.gaps.filter((g) => g.gap < limit).sort((x, y) => x.gap - y.gap).map((g) => ({ k: r.k, time: r.time, value: r.value, a: g.a, b: g.b, gap: g.gap })));
+}
+
 // ------------------------------------------------------------------------------------------------ plots and files
 
 /** The series a plot draws. what: 'position' (x, y, z of each track), 'speed', 'acceleration', 'value' (the joint value and its rate), 'clearance'. */
@@ -255,11 +265,11 @@ const nice = (lo, hi, n = 5) => {
 };
 const fmt = (v) => String(Number(v.toPrecision(4)));
 
-/** Line plot as SVG text: axes, ticks, one line per series (gaps in a series break the line). opts: { width, height, title, xLabel, yLabel }. */
+/** Line plot as SVG text: axes, ticks, one line per series (gaps in a series break the line). opts: { width, height, title, xLabel, yLabel, limit (a dashed line, points under it marked) }. */
 export function plotSvg(list, opts = {}) {
   const W = opts.width || 520, H = opts.height || 260, m = { l: 56, r: 12, t: opts.title ? 26 : 10, b: 38 };
   const pts = list.flatMap((s) => s.points.filter((p) => p[1] !== null && Number.isFinite(p[1])));
-  const x = nice(Math.min(...pts.map((p) => p[0]), 0), Math.max(...pts.map((p) => p[0]), 1e-9)), y = nice(Math.min(...pts.map((p) => p[1]), 0), Math.max(...pts.map((p) => p[1]), 1e-9));
+  const x = nice(Math.min(...pts.map((p) => p[0]), 0), Math.max(...pts.map((p) => p[0]), 1e-9)), y = nice(Math.min(...pts.map((p) => p[1]), 0), Math.max(...pts.map((p) => p[1]), opts.limit ?? 1e-9, 1e-9));
   const sx = (v) => m.l + (v - x.lo) / (x.hi - x.lo) * (W - m.l - m.r), sy = (v) => H - m.b - (v - y.lo) / (y.hi - y.lo) * (H - m.t - m.b);
   const o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" font-family="sans-serif" font-size="11">`];
   if (opts.title) o.push(`<text x="${m.l}" y="16" font-size="12" font-weight="bold" fill="currentColor">${esc(opts.title)}</text>`);
@@ -273,6 +283,10 @@ export function plotSvg(list, opts = {}) {
     o.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/>`);
     o.push(`<text x="${m.l + 6 + i * 96}" y="${m.t + 12}" fill="${col}">${esc(s.name)}</text>`);
   });
+  if (opts.limit !== null && opts.limit !== undefined && Number.isFinite(opts.limit)) {   // 0.14 MW.174
+    o.push(`<line data-limit="${opts.limit}" x1="${m.l}" x2="${W - m.r}" y1="${sy(opts.limit).toFixed(1)}" y2="${sy(opts.limit).toFixed(1)}" stroke="#c53030" stroke-width="1.2" stroke-dasharray="5 3"/>`);
+    for (const s of list) for (const [px, py] of s.points) if (py !== null && py < opts.limit) o.push(`<circle data-under="1" cx="${sx(px).toFixed(1)}" cy="${sy(py).toFixed(1)}" r="3.5" fill="#c53030"/>`);
+  }
   if (opts.xLabel) o.push(`<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" fill="currentColor">${esc(opts.xLabel)}</text>`);
   if (opts.yLabel) o.push(`<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle" fill="currentColor">${esc(opts.yLabel)}</text>`);
   o.push('</svg>');

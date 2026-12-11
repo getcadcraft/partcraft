@@ -15,7 +15,7 @@
  *       placement as the item transform (Z up like the part export).   parts: Map(pid → { name, mesh }), items: [{ pid, name, matrix }]
  */
 import * as V from './vec.js';
-import { VIEWS, SCALES, PAPERS, scaleLabel, winAnsi } from './drawing.js';
+import { VIEWS, SCALES, PAPERS, scaleLabel, winAnsi, madeWith } from './drawing.js';
 import { zipStored } from './export.js';
 import { t } from './i18n.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -124,7 +124,7 @@ export function assemblySheet(data, rows, { name = 'Assembly', date = new Date()
   texts.push({ x: bx + 3, y: by + 23, size: 5, text: fit(name, 5, 104), anchor: 'start', bold: true });
   texts.push({ x: bx + 113, y: by + 26, size: 2.5, text: t('drawing.tb.scale'), anchor: 'start' }, { x: bx + 113, y: by + 19.5, size: 4, text: scaleLabel(scale), anchor: 'start' });
   texts.push({ x: bx + 3, y: by + 10, size: 2.5, text: data.exact ? t('xch.asmdwg.units_exact') : t('xch.asmdwg.units_facets'), anchor: 'start' });
-  texts.push({ x: bx + 3, y: by + 4, size: 2.5, text: data.exact ? t('xch.asmdwg.made_occt') : t('drawing.tb.made'), anchor: 'start' });
+  texts.push({ x: bx + 3, y: by + 4, size: 2.5, text: madeWith(!!data.exact), anchor: 'start' });
   texts.push({ x: bx + 113, y: by + 10, size: 2.5, text: t('drawing.tb.date'), anchor: 'start' }, { x: bx + 113, y: by + 4, size: 3, text: d.toISOString().slice(0, 10), anchor: 'start' });
   return { w: W, h: H, name, scale, strokes: Object.values(strokes), fills, texts, balloons: placed, rows: allRows.length, listed: rows.length - (more ? 1 : 0), view: { x: ox, y: oy, w: bw * scale, h: bh * scale }, exact: !!data.exact };
 }

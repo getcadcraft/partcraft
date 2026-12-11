@@ -26,8 +26,8 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Extruded cut | {{ui:Cut}}: starts as Through all; switch to Blind for a pocket |
 | Revolved boss / cut | {{ui:Revolve}} / {{ui:More}} › {{ui:Revolved cut}} |
 | Reference plane / axis / point | {{ui:More}} › {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}} (see [Reference planes, axes and points](topic:reference-geometry)) |
-| Swept / lofted boss or cut, draft | {{ui:More}} › {{ui:Draft}} on flat faces (see [Sweep, loft and draft](topic:sweep-loft-draft)). {{ui:Sweep}} and {{ui:Loft}} are not built yet in this version (they need an exact kernel) |
-| Hole Wizard | {{ui:Hole}} at every loose sketch point: simple, counterbore, countersink (90° / 82°) or tapped ISO metric M2–M24, through or blind |
+| Swept / lofted boss or cut, draft | {{ui:More}} › {{ui:Draft}} on flat faces (see [Sweep, loft and draft](topic:sweep-loft-draft)). {{ui:Sweep}} and {{ui:Loft}} with Exact Solids switched on in the status bar's kernel menu |
+| Hole Wizard | {{ui:Hole}} at every loose sketch point: simple, counterbore, countersink (90° / 82°) or tapped (ISO metric M2–M24, UNC, UNF, Whitworth, Acme), through or blind |
 | Linear / circular pattern, mirror | {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}} (features or the whole body) |
 | Fillet and chamfer on edges | {{ui:Fillet}} / {{ui:Chamfer}}: click an edge, {{key:Shift}}+click more, then the button. One radius; equal, two-distance or distance-angle chamfers. In this version only straight edges between two flat faces, and rounds that meet at a corner are mitered. Round or bevel curved edges in the sketch ({{ui:Fillet}} in a sketch, {{key:F}}) |
 | Shell | {{ui:Shell}}: click the flat faces to open, then the button. One wall thickness |
@@ -70,9 +70,9 @@ If your hands know SolidWorks, pick the {{ui:Feature tree}} menu style in {{ui:S
 
 **Over defined is never allowed to stand quietly.** There are no driven (reference) dimensions. A dimension that the other relations already fix is reported as over defined ("is already implied. Delete it."). A conflicting one leaves the geometry untouched and turns red. Delete one, or undo.
 
-**Sweeps and lofts are not built yet; fillets, chamfers, shells and drafts have limits.** This version of PartCraft builds every part with a mesh kernel; the status bar chip always says "Mesh kernel". Fillets and chamfers work on straight edges between two flat faces, and where rounds meet at a corner they are mitered, not blended. Shells open, and drafts tilt, flat faces only. Features that need an exact kernel stay clickable, but say "not built yet" when chosen. See [The mesh kernel](topic:solid-kernels) and [What is not built yet](topic:not-built-yet).
+**Sweeps and lofts need Exact Solids; fillets, chamfers, shells and drafts have limits.** This version of PartCraft builds every part with a mesh kernel; the status bar chip always says "Mesh kernel". Fillets and chamfers work on straight edges between two flat faces, and where rounds meet at a corner they are mitered, not blended. Shells open, and drafts tilt, flat faces only. Features that need an exact kernel stay clickable, but say "not built yet" when chosen. See [The mesh kernel](topic:solid-kernels) and [What is not built yet](topic:not-built-yet).
 
-**Two buttons called Fillet.** In a sketch, {{ui:Fillet}} ({{key:F}}) rounds a sketch corner. On the part, the {{ui:Fillet}} in the Features group rounds solid edges (straight edges between flat faces in this version). There is no sweep or loft in this version: see [What is not built yet](topic:not-built-yet).
+**Two buttons called Fillet.** In a sketch, {{ui:Fillet}} ({{key:F}}) rounds a sketch corner. On the part, the {{ui:Fillet}} in the Features group rounds solid edges (straight edges between flat faces in this version). {{ui:Sweep}} and {{ui:Loft}} need Exact Solids: see [Sweep, loft and draft](topic:sweep-loft-draft).
 
 **Holes need loose points.** {{ui:Hole}} drills at points made with the Point tool. Circle centers and line ends do not count.
 
@@ -80,7 +80,7 @@ If your hands know SolidWorks, pick the {{ui:Feature tree}} menu style in {{ui:S
 
 **The solid is faceted.** The mesh kernel builds round faces from flat facets, so the view, volumes, STL and 3MF exports are all made of them: **Curves** in the part's panel makes them finer. The exact STEP export is not: it writes round faces on their true surfaces.
 
-**Millimeters only.** There is no inch setting yet. Multiply inch sizes by 25.4 when you type them.
+**The boxes are millimeters.** Type `2in` in a number box and it becomes 50.8; `3/8in` becomes 9.525. In an equation that uses parameter names, write a fraction as `(3/8)*1in`. Part drawings and Measure can show inches (in the lab): see [Dimension a drawing](topic:drawing-dimensions).
 
 **Y is up.** The Front plane faces you and Top looks down on the part, as you expect, but the world's up axis is Y. STL, 3MF and exact STEP exports are turned to Z up; the faceted STEP keeps Y up.
 

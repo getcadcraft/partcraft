@@ -4,7 +4,8 @@
  * browser-py-console.mjs — PY.1: the Python add-on in the real lab pages (CadCraft, BimCraft, PartCraft): the panel, the cadcraft module on the
  * app's own tools, one undo step per run, Stop, an error with its line, nothing runs on open. One Chromium: run ONLY as
  *   flock /var/lock/cmp-browser.lock nice -n 10 node tools/pyhost/browser-py-console.mjs [--row cad,bim,part]
- * Run as root (the test admin session of tools/cadcraft-test/admin.php). Results: docs/results/0.13/py-console.json.
+ * Run as root (the test admin session of tools/cadcraft-test/admin.php). Results: --out <file>, else docs/results/<release>/py-console.json where the release is $CC_RELEASE or the release target
+ * (storage/release/target.json; it followed 0.13 by hand before: 0.13.9 re-run, 2026-12-10).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -221,6 +222,7 @@ const t00 = Date.now();
 try {
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (ONLY.length && !ONLY.includes(name)) continue;
+    if (name === 'explore' && !ONLY.includes('explore')) continue;   // a developer aid that needs --script <file>: run bare it always 'stopped' (the 1 failure of 0.13 and 0.13.9)
     console.log('\n== ' + name);
     problems = [];
     try { await fn(); } catch (e) { ok(false, 'the run stopped', e.message.split('\n')[0]); await shot(name + '-stopped'); }
@@ -228,7 +230,8 @@ try {
   }
 } finally { await browser.close(); }
 console.log('\n' + pass + ' passed, ' + fail + ' failed (' + Math.round((Date.now() - t00) / 1000) + ' s).');
-const out = path.join(REPO, 'docs/results/0.13/py-console.json');
+const target = () => { try { return JSON.parse(fs.readFileSync(path.join(REPO, 'storage/release/target.json'), 'utf8')).version; } catch { return null; } };   // the release being closed (bin/release-target.php), as ReleaseTarget reads it
+const out = path.resolve(flag('--out', '') || path.join(REPO, 'docs/results', process.env.CC_RELEASE || target() || 'unreleased', 'py-console.json'));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), pass, fail, fails, rows: ONLY }, null, 2) + '\n');
 process.exit(fail ? 1 : 0);

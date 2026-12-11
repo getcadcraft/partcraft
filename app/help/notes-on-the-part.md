@@ -1,9 +1,9 @@
 ---
 title: Notes on the part
-summary: Pin numbered notes to a face, an edge or a corner of the part; they stay with it when the model changes, and are listed, searched, ticked off and saved as CSV in a Notes panel.
+summary: Pin numbered notes to a face, an edge or a corner of the part; they stay with it when the model changes, are listed, searched, ticked off and saved as CSV in a Notes panel, and can ask a connected assistant to do something.
 section: tasks
 order: 126
-keywords: note, notes, comment, review, pin, marker, annotation, remark, to do, tick off, done, open, lost, csv
+keywords: note, notes, comment, review, pin, marker, annotation, remark, to do, tick off, done, open, lost, csv, assistant, answer, reply, request
 ---
 
 A **note** is a short remark that stays on the part itself: "too thin for the mold" on a wall, "deburr" on a hole's edge, "datum" on a corner. It shows as a small numbered circle in the view.
@@ -18,16 +18,40 @@ Hover a marker to see its text; click it to select the note and light up what it
 
 {{ui:Notes panel}} (also in the {{ui:Views}} menu) lists each note with its number, text, what it is on ("Face of Extrude1"), who wrote it and the day. Its title carries the number still open. Tick a row to mark it done; click a row to zoom to its marker. **Show** filters All, Open, Done or Lost; the search box looks in the text and the name. {{ui:Renumber}} makes the numbers 1, 2, 3 again after a delete; {{ui:Save as CSV}} writes number, text, on what, by, date and state.
 
+## Ask an assistant
+
+In the {{ui:Notes panel}}, tick {{ui:For the assistant}} under a note to leave it as a request, for example "make this an M6 thread" on a hole. An assistant you have connected (see [Use PartCraft with an AI assistant](topic:use-with-ai-assistants)) can list the open notes, do the work with its other tools, write what it did under the note and mark it done. Nothing happens by itself: you still tell your assistant to look at the notes.
+
+Each answer shows under its note with the assistant's name and the time. Check the work, then keep the note done or press {{ui:Open again}}. A note keeps up to 20 answers of 2,000 characters. Ticking, answering, marking done and opening again are one undo step each.
+
+The tick lets a connected assistant treat the note's words as a request, and a part file from someone else can arrive with notes already ticked. Read them before you ask an assistant to work through them. An assistant with Read permission can see every note, ticked or not.
+
 ## When the model changes
 
 Notes are not history steps and never make the part rebuild. After each rebuild every note finds its face, edge or corner again by the same stable names the add-on references use, and moves with it: change the height and a note on the top face rides up with it. If that face, edge or corner is gone (you deleted the hole), the note is marked **Lost**: it stays where it was, with a dashed ring, and is still listed. It is found again if the feature comes back (undo, for example). Lost notes are counted apart from the open ones.
 
 Adding, editing, ticking and deleting a note are each one undo step and mark the file changed.
 
+## Datum flags and tolerance frames
+
+A numbered note is plain text. To put a datum flag or a tolerance frame such as flatness 0.05 on a face, see [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part).
+
 ## Files and exports
 
-Notes are saved in the part file, in an extra key that older versions of PartCraft ignore: they open the part without its notes, and a save there drops them. **Save as script** leaves notes out. STL, 3MF, STEP and drawings carry no notes.
+Notes are saved in the part file (and an assembly's in the assembly file), in an extra key that older versions of PartCraft ignore: they open the part without its notes, and a save there drops them. A version that has notes but not the assistant's tick and answers shows the notes without those two, and a save there drops them. **Save as script** leaves notes out. STL, 3MF, STEP and drawings carry no notes: nothing about them is exported.
+
+## Notes in a sketch
+
+While you edit a sketch, {{ui:Note}} also works there: click a line, an arc, a circle or a point of the sketch and type. The note stays on that sketch item. It shows while that sketch is open, and in the model view while the sketch is drawn there (a sketch that a feature uses is drawn only when you select it). If the item or the sketch step is deleted, the note is marked **Lost**, like a note on a deleted face.
+
+## Notes in an assembly
+
+In an assembly, {{ui:Note}} pins a note to a face of a placed part. The note is kept on the assembly, not in the part, and it rides with the part: when a joint, a drag or a typed move turns or moves the part, the marker goes with it. The {{ui:Notes panel}} lists the assembly's notes, and below them the notes saved in each placed part's own file, read-only, with the part's name in front (change those in the part). The panel's search also looks at part names, and {{ui:Save as CSV}} includes both. If a placed part is deleted, or the face is gone from the part, the note is marked **Lost** and stays listed. Assembly notes are saved in the assembly file in an extra key that older versions ignore. The assistant's note tools read and write the notes of the part that is open, not the assembly's.
+
+## Tools for an assistant
+
+A connected assistant can list the notes (`notes_list`), add one (`note_add`, on a face, an edge or a corner it names, or on the face nearest to a spot x, y, z), change its words (`note_update`), answer it (`note_reply`), mark it done or open (`note_done`) and delete it (`note_remove`). Each change is one undo step, the same as by hand.
 
 ## Not built yet
 
-Notes on sketch geometry, notes on a part placed in an assembly, and notes read and written by assistants are not in this version. The Exact kernel, parts with more than 500 notes and Studio windows have not been tested.
+Notes on a whole body or feature, on a parameter, on an edge or a corner of a placed part, and on sketch geometry inside an assembly are not in this version. Replies from several people, notes shared live between people, and notes in STEP or on drawings are not built either.

@@ -44,9 +44,9 @@ Remote desktops and some virtual machines have no WebGL. Try on the computer its
 
 Click **Offline ready** while online and choose {{ui:Save again (get the newest version)}}.
 
-### "Sweep: not built yet. It needs an exact kernel, …"
+### "Sweep needs Exact Solids" / "Patch: not built yet. It needs an exact kernel, …"
 
-The full message is "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have. Help › What is not built yet says what to do instead." You see it when you choose Sweep, Loft, Rib, a surface feature or Path pattern, and for the other things only an exact kernel does. Combine, Move body, Scale body, Split and Remove body say "needs Exact Solids" instead: turn the Exact Solids add-on on in the status bar's kernel menu and they build. Nothing is wrong with your browser or your part: this version of PartCraft builds every part with the mesh kernel. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
+Sweep, Loft, Rib, Path pattern, Combine, Move body, Scale body, Split and Remove body say "<Name> needs Exact Solids. Switch it on in the kernel menu of the status bar.": turn the Exact Solids add-on on there and they build. The surface features and the other things no kernel here does say "<Name>: not built yet. It needs an exact kernel, …". Nothing is wrong with your browser or your part. See [What is not built yet](topic:not-built-yet) for what to do instead, and [The mesh kernel](topic:solid-kernels).
 
 ### "Loading the solid kernel…" never goes away
 
@@ -66,7 +66,7 @@ Wait a little on a slow connection: the kernel and the 3D library are downloaded
 - {{ui:Undo}} and {{ui:Redo}} are grayed when there is nothing to undo or redo.
 - {{ui:Assembly}} needs a part with a solid. {{ui:Joint}} needs two parts in the assembly. {{ui:Edit part}} needs a part selected.
 - {{ui:STEP AP242 (exact solid)}} and {{ui:STEP AP214 (exact solid)}} are grayed in an assembly: export each part. Another program refuses the exact file: try {{ui:STEP AP214 (exact solid)}}, then {{ui:STEP (faceted, mesh kernel)}}, and tell us through {{ui:Help}} › {{ui:Report a problem}}.
-- {{ui:Sweep}}, {{ui:Loft}} and the other features that need an exact kernel are not grayed: they stay clickable, their tooltips end with "not built yet (needs an exact kernel)", and clicking one says so in the status bar. See [What is not built yet](topic:not-built-yet).
+- {{ui:Sweep}}, {{ui:Loft}} and the other features that need an exact kernel are not grayed out: they stay clickable, their tooltips end with what is missing ("needs Exact Solids" or "not built yet"), and clicking one says so in the status bar. See [What is not built yet](topic:not-built-yet).
 - {{ui:Drawing}} needs a part with a solid, and is grayed while a sketch is open.
 - {{ui:Export}} items are grayed in an assembly: assemblies cannot be exported yet. Close it, or edit a part, to export.
 
@@ -127,7 +127,8 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 | "The face it sits on is gone (Extrude1 is not built)." | The sketch's face no longer exists | Fix that feature, or delete the sketch and sketch again |
 | "Nothing is left of the part after this." | A cut removed all material | Check the cut's size and direction |
 | "The solid kernel could not build this (…)." or "The solid kernel could not combine this with the body." | The kernel refused the geometry | Undo, or change the sizes slightly; faces that exactly touch can cause it |
-| "Sweep: not built yet. It needs an exact kernel, which this version of PartCraft does not have." (also Loft, Rib and the others) | A feature made in an earlier build that only an exact kernel can build. It stays in the history and is saved back unchanged | Suppress or delete it; see [What is not built yet](topic:not-built-yet) for what to do instead |
+| "Sweep needs Exact Solids. …" (also Loft) | Exact Solids is off. The feature stays in the history and is saved back unchanged | Switch Exact Solids on in the kernel menu of the status bar |
+| "<Name>: not built yet. It needs an exact kernel, which this version of PartCraft does not have." (surface features and others) | A feature made in an earlier build that no kernel here builds. It stays in the history and is saved back unchanged | Suppress or delete it; see [What is not built yet](topic:not-built-yet) for what to do instead |
 | "A 5 mm round does not fit here (…)." / "A 2 mm chamfer …" | The size is too big for a face next to the edge, or the corner cannot be blended | Smaller size, or fewer edges per feature |
 | "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch." (also Chamfer) | A picked edge is round, such as a hole rim, or lies on a curved face | {{ui:Pick edges}} and remove it; round or bevel that corner in the sketch instead |
 | "A fillet whose radius changes along the edge: not built yet (it needs an exact kernel). Give it one radius." | **Variable radius** is ticked | Untick it and give one radius |
@@ -142,7 +143,8 @@ The sketch sits on a face of a feature that is not built. Fix that feature first
 | "Fillet1 changes the body's edges or walls; it cannot be copied. …" | A pattern or mirror copies a fillet, chamfer or shell | Untick it; pattern the cuts first, then fillet |
 | "It sits on a face only an exact kernel can find: not built yet in this version." | A sketch on a face the mesh kernel cannot find, such as one made in an earlier build | Sketch on a base plane or a flat face of an extrude, and position it with dimensions |
 | "It uses a face or edge of the solid, which only an exact kernel can find: not built yet in this version." | A reference plane, axis or point on a face or edge of the solid | Make it from base planes, sketch points or coordinates instead |
-| "A taper: not built yet (it needs an exact kernel)." | A taper only an exact kernel builds | Leave Taper at 0 |
+| "The taper is too large for this outline at this depth: the far outline would fold over itself or vanish. …" | The sides of a tapered Extrude would cross, or a loop would close up, before the far end | A smaller **Taper (°)** or **Depth (mm)** |
+| "The wall is too thick for this outline: the offset line would fold over itself or vanish." / "Two walls run into each other. …" | A **Thin wall** thicker than a bend or circle allows, or two lines closer than their walls | A smaller **Thickness (mm)**, the other **Side**, or move the lines apart: see [Extrude](topic:extrude-and-cut) |
 | "The face it goes up to is behind the sketch or crosses the profile. Try Reverse direction." / "The face it goes up to is parallel to the extrude direction, so the extrusion never meets it." / "The next face it meets is curved; "up to next" stops at flat faces only. …" | An Up to end whose face is behind the sketch, parallel to the extrusion, or (Up to next) round | Turn on Reverse direction, pick a face that crosses the extrusion's path, or use a depth |
 
 ## Picking problems

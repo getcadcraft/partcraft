@@ -2,8 +2,8 @@
 % Permanent magnet — a library example (run it with F5; "Make a copy" to change it)
 %
 % The electromagnet's C-shaped iron core (μr = 1000, 20 mm thick, 100 × 80 mm outside, a 2 mm air gap in its right leg),
-% with the coil replaced by a permanent magnet: a 10 mm slice of its left leg, magnetised upward (Br = 1.2 T, recoil
-% permeability 1.05, about a sintered NdFeB magnet), seen end-on (2-D: everything is long in z, results are per metre of
+% with the coil replaced by a permanent magnet: a 10 mm slice of its left leg, magnetized upward (Br = 1.2 T, recoil
+% permeability 1.05, about a sintered NdFeB magnet), seen end-on (2-D: everything is long in z, results are per meter of
 % depth). magnetostatic2d solves for A_z in a 180 × 140 mm box of air (A = 0 on the box) on a 1 mm grid with the magnet
 % given as opts.Br; the canvas shows the flux density B.
 % Compared with the magnetic circuit (one flux path, no leakage, no fringing): B_gap = Br l_m / (l_m + μr (g + l_iron / μr_iron)).
@@ -17,9 +17,9 @@
 % it is driven: real magnets do, past their knee), a uniform grid. See the help topic "Magnetic fields in 2-D".
 clf
 mu0 = 4e-7 * pi;
-Br = 1.2;                         % remanence (T), magnetised upward (+y)
+Br = 1.2;                         % remanence (T), magnetized upward (+y)
 murm = 1.05;                      % the magnet's recoil permeability
-lm = 0.010;                       % magnet length along its magnetisation (m)
+lm = 0.010;                       % magnet length along its magnetization (m)
 g = 0.002;                        % air gap (m); a whole number of grid squares
 mur = 1000;                       % relative permeability of the core
 t = 0.020;                        % core thickness (m)
@@ -37,7 +37,7 @@ mag = xc > -W / 2 & xc < -W / 2 + t & abs(yc) < lm / 2;
 iron = frame & ~window & ~gap & ~mag;
 Brem = [zeros(numel(mag), 1), Br * mag];
 r = magnetostatic2d(m, 1 + (mur - 1) * iron + (murm - 1) * mag, 0, struct(), struct('show', false, 'Br', Brem));
-% shown on the same grid in millimetres, the part's unit, so it is drawn at its real size in the view
+% shown on the same grid in millimeters, the part's unit, so it is drawn at its real size in the view
 mm = quadGrid(1000 * box(1), 1000 * box(2), round(box(1) / h), round(box(2) / h), -500 * box);
 show(field(mm, [r.B, zeros(size(r.B, 1), 1)], 'elem', 'B', 'T'), 'name', 'Permanent magnet: flux density B');
 % the magnet's working point, away from its corners; the gap, away from its ends
@@ -53,7 +53,7 @@ if g > 0
   fprintf('B in the gap %.4f T; the magnetic circuit without leakage %.4f T (%+.1f %%)\n', Bgap, Bc, 100 * (Bgap / Bc - 1));
   fprintf('leakage factor %.2f: of the flux leaving the magnet, %.0f %% crosses the gap between the pole faces\n', sigma, 100 / sigma);
   F = Bgap^2 * t / (2 * mu0);
-  fprintf('pull across the gap about %.0f N per metre of depth (%.1f N for 50 mm deep)\n', F, F * 0.05);
+  fprintf('pull across the gap about %.0f N per meter of depth (%.1f N for 50 mm deep)\n', F, F * 0.05);
 else
   fprintf('closed keeper: the magnetic circuit gives %.4f T in the magnet (%+.1f %%)\n', Bc, 100 * (Bm / Bc - 1));
 end

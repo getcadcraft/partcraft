@@ -5,7 +5,7 @@
 %             (total; for a closed 'tri' surface the volume it encloses), q.area (surface area of a 'tri' mesh, the
 %             2-D area of a 'quad' mesh), q.minVol, q.maxVol, q.inverted (elements with volume ≤ 0), and for
 %             tetrahedra q.minDihedral, q.maxDihedral, q.maxAspect (meshQuality); NaN where it does not apply.
-% Method:     written out per element type, vectorised over the elements:
+% Method:     written out per element type, vectorized over the elements:
 %             tet4     V = (b−a)·((c−a)×(d−a)) / 6
 %             tet10    V = Σ_p w_p det J(ξ_p), 4-point Gauss rule (the rule PartCraft's tetfea.js uses), J = Σ_a x_a ∇N_a
 %                      with N_corner = L(2L−1), N_mid = 4 L_i L_j (Zienkiewicz & Taylor vol. 1 §8.8, eq. 8.38)

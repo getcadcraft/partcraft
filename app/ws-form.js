@@ -370,7 +370,7 @@ function renderPanel(host, box) {
   const { el } = host;
   const s = st(host);
   const cage = s?.cage;
-  const btn = (label, fn, cls = 'pc-btn', data = {}) => el('button', { type: 'button', className: cls, onclick: fn, dataset: data }, label);
+  const btn = (label, fn, cls = 'pc-btn btn-line btn-xs-cc', data = {}) => el('button', { type: 'button', className: cls, onclick: fn, dataset: data }, label);
   const num = (label, value, onchange, opts = {}) => {
     const i = el('input', { type: 'number', className: 'pc-input', value: String(value), step: opts.step || 'any', min: opts.min ?? '', max: opts.max ?? '', dataset: opts.data || {} });
     i.addEventListener('change', () => { const v = Number(i.value); if (!Number.isFinite(v) || (opts.min !== undefined && v < opts.min) || (opts.max !== undefined && v > opts.max)) { host.status(opts.min !== undefined && opts.max !== undefined ? t('mfg.num.range', { min: opts.min, max: opts.max }) : opts.min !== undefined ? t('mfg.num.from', { min: opts.min }) : opts.max !== undefined ? t('mfg.num.to', { max: opts.max }) : t('mfg.num.any')); i.value = String(value); return; } onchange(v); });
@@ -386,9 +386,9 @@ function renderPanel(host, box) {
     box.append(
       el('p', { className: 'pc-note' }, t('form.intro')),
       el('div', { className: 'pc-props' }, ...num(t('form.size'), S.size, (v) => { S.size = v; }, { min: 0.01, max: 1e5, data: { formSize: '' } }), ...num(t('form.divs'), S.divs, (v) => { S.divs = Math.round(v); }, { min: 1, max: 8, step: 1 })),
-      el('div', { className: 'pc-actions' }, ...Object.keys(PRIMS).map((k) => btn(primWord(k), () => startPrim(host, k, false), 'pc-btn', { prim: k })), btn(t('form.faces_by_clicks'), () => command('form-face', host))),
+      el('div', { className: 'pc-actions' }, ...Object.keys(PRIMS).map((k) => btn(primWord(k), () => startPrim(host, k, false), 'pc-btn btn-line btn-xs-cc', { prim: k })), btn(t('form.faces_by_clicks'), () => command('form-face', host))),
     );
-    if (forms.length) box.append(el('h3', { className: 'pc-h3' }, t('form.in_part')), el('div', { className: 'pc-actions' }, ...forms.map((f) => btn(t('form.edit_feature', { name: f.name }), () => editFeature(f.id, host), 'pc-btn', { editForm: f.id }))));
+    if (forms.length) box.append(el('h3', { className: 'pc-h3' }, t('form.in_part')), el('div', { className: 'pc-actions' }, ...forms.map((f) => btn(t('form.edit_feature', { name: f.name }), () => editFeature(f.id, host), 'pc-btn btn-line btn-xs-cc', { editForm: f.id }))));
     draw(host);
     host.view.setPartVisible(true);
     return t('form.ws.label');
@@ -403,13 +403,13 @@ function renderPanel(host, box) {
   box.append(dl);
   // gizmo
   box.append(el('div', { className: 'pc-actions', role: 'group', 'aria-label': t('form.gizmo') },
-    ...[['translate', t('form.gizmo.btn.move')], ['rotate', t('form.gizmo.btn.rotate')], ['scale', t('form.gizmo.btn.scale')]].map(([m, l]) => btn(l, () => { S.mode = m; placeGizmo(host); host.renderPanel(); }, S.mode === m ? 'pc-btn is-primary' : 'pc-btn', { gizmo: m }))));
+    ...[['translate', t('form.gizmo.btn.move')], ['rotate', t('form.gizmo.btn.rotate')], ['scale', t('form.gizmo.btn.scale')]].map(([m, l]) => btn(l, () => { S.mode = m; placeGizmo(host); host.renderPanel(); }, S.mode === m ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { gizmo: m }))));
   box.append(el('div', { className: 'pc-props' },
     ...num(t('form.soft'), S.soft, (v) => { S.soft = v; }, { min: 0, max: 1e5, data: { soft: '' } }),
     ...num(t('form.dist'), S.dist, (v) => { S.dist = v; }, { min: -1e5, max: 1e5, data: { dist: '' } }),
     ...num(t('form.crease_weight'), S.crease, (v) => { S.crease = v; }, { min: 0.1, max: FM.SHARP, data: { weight: '' } }),
     el('span', { className: 'span pc-muted' }, t('form.crease_note', { max: FM.SHARP }))));
-  const T = (label, fn, data) => btn(label, fn, 'pc-btn', { formAct: data });
+  const T = (label, fn, data) => btn(label, fn, 'pc-btn btn-line btn-xs-cc', { formAct: data });
   const run = (label, fn, o) => () => edit(host, label, fn, o);
   const one = (kind, n, what, fn) => () => { if (S.sel[kind].length < n) { host.status(n > 1 ? t('form.pick_n.' + kind, { what, n }) : t('form.pick_one.' + kind, { what })); return; } fn(); };
   box.append(el('h3', { className: 'pc-h3' }, t('form.modify')), el('div', { className: 'pc-actions pc-wrap' },
@@ -453,9 +453,9 @@ function renderPanel(host, box) {
       if (!host.useExact) { host.status(exactWhy(t('kernel.what.form_check'), t('form.check.no_kernel'))); return; }
       S.check = t('form.check.busy'); host.renderPanel();
       host.exact.call('formCheck', { cage }).then((r) => { S.check = r.closed ? t('form.check.closed', { report: describeReport(r.report), v: r.report.volume.toFixed(2) }) : t('form.check.open', { report: describeReport(r.report) }); host.renderPanel(); }, (e) => { S.check = t('form.check.fail', { msg: e.message }); host.renderPanel(); });
-    }, 'pc-btn', { formAct: 'check' }),
-    btn(t('form.finish'), () => finish(host), 'pc-btn is-primary', { formAct: 'finish' }),
-    btn(t('form.discard'), () => host.confirm(t('form.discard.title'), t('form.discard.body'), t('form.discard')).then((y) => { if (y) { clearSel(); host.setStudy('form', null, t('form.undo.discard')); } }), 'pc-btn', { formAct: 'discard' })));
+    }, 'pc-btn btn-line btn-xs-cc', { formAct: 'check' }),
+    btn(t('form.finish'), () => finish(host), 'pc-btn btn-plot btn-xs-cc is-primary', { formAct: 'finish' }),
+    btn(t('form.discard'), () => host.confirm(t('form.discard.title'), t('form.discard.body'), t('form.discard')).then((y) => { if (y) { clearSel(); host.setStudy('form', null, t('form.undo.discard')); } }), 'pc-btn btn-line btn-danger btn-xs-cc', { formAct: 'discard' })));
   draw(host);
   host.view.setPartVisible(!s.editing);
   return s.editing ? t('form.heading.editing', { name: host.P.featureById(host.part, s.editing)?.name || '' }) : t('form.ws.label');

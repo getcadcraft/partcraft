@@ -14,7 +14,7 @@ Every shape is made of the plain sketch geometry (points, lines, circles and arc
 
 | Tool | How to draw | Relations it adds |
 |---|---|---|
-| {{ui:Rectangle from center}} | Click the center, then a corner | Horizontal and vertical sides, a construction diagonal and a center point held at its middle (Midpoint). Drag or place the center point and the rectangle stays around it |
+| {{ui:Rectangle from center}} | Click the center, then a corner | Horizontal and vertical sides, a construction diagonal and a center point held at its middle (Midpoint). Drag or place the center point and the rectangle stays around it. Hold {{key:Shift}} at the corner click for a square (in the lab) |
 | {{ui:Rectangle at an angle}} | Click both ends of one side, then a point the opposite side passes through | One Perpendicular and two Parallel relations, so it stays a rectangle at any angle |
 | {{ui:Rounded rectangle}} | Click two opposite corners, then type the corner radius | Four corner arcs, tangent to the sides; one Radius dimension drives all four (the other three are Equal) |
 

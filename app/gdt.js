@@ -21,6 +21,7 @@
  * are not sure of are not claimed: the shapes are drawn to these ratios, not traced.
  * Display list units: sheet millimetres, origin lower-left, y up (as drawing.js makeDrawing).
  */
+import { readColor } from './drawing-color.js';
 import { charAdvance, CP1252 } from './font.js';
 import { t as tr } from './i18n.js';
 import { readAnchor } from './drawing-anchors.js';   // ORS4.15
@@ -207,6 +208,8 @@ export function readNotes(raw) {
       const txt = (o, keys) => { const r = {}; for (const k of keys) if (o && typeof o[k] === 'string' && o[k] !== '') r[k] = clean(o[k], 400); return r; };   // MW.78: cut by validate, not here
       Object.assign(a, { char: n.char, dia: n.dia === true, tol: n.tol, mod: n.mod ?? '', datums: n.datums.map((d) => ({ letter: clean(d && d.letter, 2), mod: (d && d.mod) ?? '', ...txt(d, ['pre', 'post']) })), ...txt(n, ['pre', 'post', 'above', 'below']) });
     }
+    if (typeof n.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(n.src)) a.src = n.src;   // 0.14 MW.405: the annotation on the part this symbol was made from
+    if (readColor(n.color)) a.color = readColor(n.color);   // MW.178
     const why = validate(a);
     if (why) throw new Error(tr('model.gdt.note.invalid', { n: i + 1, why: why.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()) }));
     return a;

@@ -18,7 +18,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BASE_PLANES, toWorld } from './vec.js';
 import { planarGroups } from './faces.js';
+import { applyThreeView, toCube } from './viewcube-three.js';
+import { camFrame, blendFrame } from './named-views.js';   // 0.14 MW.160
 import { onMouse } from './input-mouse.js';   // 0.5 IP.3: the menu style's buttons and wheel (input-partcraft.js)
+import { cleanView, holdShift, mouseMap, chordAction, dragTurn, qFromVector, qMul, qRotate, qSnap, snapAngle } from './view-turn.js';   // 0.14 MW.185: how the view turns
 
 const tv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 export { THREE };   // workspaces get it as host.THREE (their modules stay importable in Node)
@@ -40,10 +43,12 @@ export class View3D {
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
+    this.prefs = cleanView(null);   // 0.14 MW.185: Settings › PartCraft › Moving the view (setViewPrefs)
+    this.stepOn = false;            // the touch bar's Step key
     this.setOrbitButton('left');
     // the menu style's mouse (Settings › PartCraft › Menus, keys and mouse): its buttons win over the orbit setting when it
     // sets them (orbit3d), else the setting's; the wheel's speed and direction (a pinch, ctrl+wheel, is never turned round)
-    this._inputOff = onMouse((mm) => { this._inputMouse = mm; this.setOrbitButton(this.orbitButton); this.controls.zoomSpeed = mm.zoomSpeed; this._wheelFlip = mm.wheel === -1; });
+    this._inputOff = onMouse((mm) => { this._inputMouse = mm; this.setOrbitButton(this.orbitButton); this.controls.zoomSpeed = mm.zoomSpeed * this.prefs.zoomSpeed; this._wheelFlip = mm.wheel === -1; });
     canvas.addEventListener('wheel', (e) => {
       if (!this._wheelFlip || e.ctrlKey || e.ccFlipped) return;
       e.stopImmediatePropagation(); e.preventDefault();
@@ -51,7 +56,9 @@ export class View3D {
       f.ccFlipped = true;
       canvas.dispatchEvent(f);
     }, { capture: true, passive: false });
-    this.controls.addEventListener('change', () => { this.noteMoving(); this.render(); });
+    this.controls.addEventListener('change', () => { this.holdTurn(); this.noteMoving(); this.render(); });
+    this.controls.addEventListener('start', () => { this.stopMove(); this.holdBegin(); });
+    this.controls.addEventListener('end', () => this.turnMark(false));   // 0.14 MW.160: a hand on the view ends a move to a saved view
     // trackpad (Settings › PartCraft › Scrolling): a two-finger swipe orbits, Shift + swipe pans; a pinch
     // (wheel + ctrlKey) is left to OrbitControls, which zooms. Caught on the way down, before OrbitControls sees it.
     this.isPad = null;
@@ -59,8 +66,9 @@ export class View3D {
       if (e.target !== canvas || this.sketchFrame || e.ctrlKey || !this.isPad || !this.isPad(e)) return;
       e.preventDefault(); e.stopPropagation();
       const k = e.deltaMode === 1 ? 16 : 1, r = canvas.getBoundingClientRect();
-      if (e.shiftKey) this.panBy(-e.deltaX * k / Math.max(r.width, 1), -e.deltaY * k / Math.max(r.height, 1));
-      else this.orbitBy(-e.deltaX * k * 0.25, -e.deltaY * k * 0.25);
+      const ps = this.prefs.panSpeed, ts = this.prefs.turnSpeed;
+      if (e.shiftKey) this.panBy(-e.deltaX * k * ps / Math.max(r.width, 1), -e.deltaY * k * ps / Math.max(r.height, 1));
+      else this.orbitBy(-e.deltaX * k * 0.25 * ts, -e.deltaY * k * 0.25 * ts);
     }, { capture: true, passive: false });
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x7d838c, 2.0));
@@ -100,6 +108,7 @@ export class View3D {
     this.buildPlanes();
     this.resize();
     this.view('iso');
+    this.bindTurning();
     this.bindPointer();
   }
 
@@ -115,6 +124,8 @@ export class View3D {
     this.bodyColor = new THREE.Color(dark ? '#8c96a3' : '#c8ced6');
     if (this.mesh && !this.mesh.material.vertexColors) this.mesh.material.color.copy(this.bodyColor);
     else if (this.mesh && this.baseColors && !this.plotted) this.paintBase();   // 0.12: the part's own colours; the triangles with none take the new body colour
+    this.syncClear();
+    this.wireLines?.material.color.copy(this.colors.ink);
     if (this.edges) this.edges.material.color.copy(this.colors.ink);
     if (this.batches?.length) this.paintInstances();
     for (const p of this.planes.children) this.tintPlane(p);
@@ -215,6 +226,7 @@ export class View3D {
   setMesh(mesh) {
     this.clearInstances();
     if (this._ghost) this.clarifyGhost(null);   // 0.13 MW.12
+    this.clearLook(); this._hidden = null; this._look = null;
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null;
     this.setHighlight(null); this.setHover(null); this.setMarks?.(null);
@@ -263,6 +275,42 @@ export class View3D {
   /** The box (min/max in mm) of scene objects that are not the part (an add-on's display bodies), so Fit and the views frame them; null clears it. */
   setExtraBounds(b) { this.extraBox = b ? new THREE.Box3(tv(b.min), tv(b.max)) : null; }
   clearOverlays() { for (const id of [...this.overlays.keys()]) this.setOverlay(id, null); }
+  /** 0.14 MW.187: a flat colored ring drawn over the part: { o (centre, mm), x, y (unit axes of its plane), r (inner radius), color }; null removes it. */
+  setRing(id, ring) {
+    if (!ring) { if (this.overlays.has(id)) this.setOverlay(id, null); return; }
+    const w = Math.max(0.5, ring.r * 0.22), pts = [], idx = [], n = 64;
+    for (let i = 0; i <= n; i++) {
+      const a = 2 * Math.PI * i / n;
+      for (const r of [ring.r, ring.r + w]) pts.push(tv(ring.o.map((v, k) => v + r * (Math.cos(a) * ring.x[k] + Math.sin(a) * ring.y[k]))));
+      if (i < n) { const j = 2 * i; idx.push(j, j + 1, j + 3, j, j + 3, j + 2); }
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ring.color, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.85 }));
+    mesh.renderOrder = 19;
+    mesh.userData.ring = ring;
+    this.setOverlay(id, mesh);
+  }
+  /** 0.14 MW.183: small axis triads (x red, y green, z blue), drawn over the part: frames [{ o, x, y, z, scale? }]; [] removes them. */
+  setTriads(id, frames) {
+    if (!frames.length) { if (this.overlays.has(id)) this.setOverlay(id, null); return; }
+    const group = new THREE.Group();
+    group.userData.triads = frames;
+    for (const f of frames) {
+      const L = this.size * 0.2 * (f.scale || 1), pts = [], cols = [];
+      [[f.x, [0.9, 0.2, 0.2]], [f.y, [0.15, 0.7, 0.25]], [f.z, [0.2, 0.45, 0.95]]].forEach(([d, c], k) => {
+        if (!d) return;
+        const end = f.o.map((v, i) => v + d[i] * L * (k === 0 ? 1.25 : 1));   // x is the longer one, so it reads without color too
+        pts.push(tv(f.o), tv(end)); cols.push(...c, ...c);
+      });
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }));
+      lines.renderOrder = 18;
+      group.add(lines);
+    }
+    this.setOverlay(id, group);
+  }
   /** Colour the part (a result plot): RGB 0…1 per mesh vertex (length = mesh.positions.length) or per triangle corner
    *  (length = 9 × triangles); null = the plain body colour. setMesh (every rebuild) clears it. */
   /** 0.12: the part's own colours (mesh.styles: [{ colour '#rrggbb' | null }], mesh.triStyle: a style per triangle, -1 none) as per-corner colours: a triangle with no colour is
@@ -279,6 +327,7 @@ export class View3D {
     this.baseColors = col;
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     mat.vertexColors = true; mat.color.set(0xffffff); mat.needsUpdate = true;
+    this.syncClear();
   }
   setFaceColors(c) {
     if (!this.mesh) return;
@@ -287,7 +336,7 @@ export class View3D {
       this.plotted = false;
       if (this.baseColors && this.data.triStyle) { this.paintBase(); this.render(); return; }
       if (geo.getAttribute('color')) geo.deleteAttribute('color');
-      mat.vertexColors = false; mat.color.copy(this.bodyColor); mat.needsUpdate = true; this.render(); return;
+      mat.vertexColors = false; mat.color.copy(this.bodyColor); mat.needsUpdate = true; this.syncClear(); this.render(); return;
     }
     this.plotted = true;
     const I = this.data.indices, nt = I.length / 3;
@@ -299,6 +348,7 @@ export class View3D {
     } else throw new Error(`setFaceColors: ${c.length} values for ${this.data.positions.length / 3} vertices / ${nt} triangles.`);   // i18n-ignore: a programming error (wrong colour array), never shown to a person
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     mat.vertexColors = true; mat.color.set(0xffffff); mat.needsUpdate = true;
+    this.syncClear();
     this.render();
   }
   /** Surface bodies (surface.js / brep.js `sheets`: [{ feature, positions, indices }]) drawn see-through, both sides; in every workspace. */
@@ -321,21 +371,99 @@ export class View3D {
    * The mesh keeps its per-corner buffer (face colours stay valid) and draws through an index of the visible triangles;
    * `visTri` maps a drawn triangle back to the mesh's. Picks never land on hidden geometry. setMesh clears it.
    */
-  setHidden(h) {
+  setHidden(h, look = this._look) {
     if (!this.mesh || !this.data) return;
-    const geo = this.mesh.geometry, tf = this.data.triFace;
-    const faces = h?.faces?.size && tf ? h.faces : null;
-    if (faces) {
-      const vis = [];
-      for (let t = 0; t < tf.length; t++) if (!faces.has(tf[t])) vis.push(t);
-      const idx = new Uint32Array(vis.length * 3);
-      vis.forEach((t, i) => { idx[3 * i] = 3 * t; idx[3 * i + 1] = 3 * t + 1; idx[3 * i + 2] = 3 * t + 2; });
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
-      this.visTri = Int32Array.from(vis);
-    } else { geo.setIndex(null); this.visTri = null; }
+    this._hidden = h || null;
+    this._look = look || null;
+    this.applyLook();
     const eg = edgeGeometry(this.data, h?.edges?.size ? h.edges : null);
     this.edges.geometry.dispose(); this.edges.geometry = eg.geo; this.edgeOfSeg = eg.edgeOfSeg;
     this.render();
+  }
+
+  /**
+   * How bodies are shown (setHidden's `look`: bodies.js bodyLook, or null): see-through faces are left out of the solid part and drawn again as
+   * their own meshes (both sides, no depth writing, after the solid ones), not-pickable faces and edges are left out of
+   * picking, and the triangle edges of chosen faces are drawn as thin lines. setMesh clears it.
+   */
+  clearLook() {
+    for (const o of this.clearParts || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.clearParts = [];
+    if (this.wireLines) { this.wireLines.geometry.dispose(); this.wireLines.material.dispose(); this.wireLines.removeFromParent(); this.wireLines = null; }
+    if (this.pickMesh) { this.pickMesh.geometry.dispose(); this.pickMesh.material.dispose(); this.pickMesh = null; this.pickTri = null; }
+  }
+  /** Mesh triangles that pass keep(face index) as { tri (their numbers), index (corner index over the flat buffer) }. */
+  triIndex(keep) {
+    const tf = this.data.triFace, n = this.data.indices.length / 3, tri = [];
+    for (let t = 0; t < n; t++) if (keep(tf ? tf[t] : -1)) tri.push(t);
+    const idx = new Uint32Array(tri.length * 3);
+    tri.forEach((t, i) => { idx[3 * i] = 3 * t; idx[3 * i + 1] = 3 * t + 1; idx[3 * i + 2] = 3 * t + 2; });
+    return { tri: Int32Array.from(tri), index: new THREE.BufferAttribute(idx, 1) };
+  }
+  applyLook() {
+    if (this._ghost) this.clarifyGhost(null);
+    this.clearLook();
+    if (!this.mesh || !this.data) return;
+    const geo = this.mesh.geometry, look = this._look;
+    const hid = this._hidden?.faces?.size && this.data.triFace ? this._hidden.faces : null;
+    const shown = (f) => !hid || !hid.has(f);
+    const clear = look?.clear || [];
+    const seeThrough = (f) => clear.some((c) => !c.faces || c.faces.has(f));
+    if (hid || clear.length) { const d = this.triIndex((f) => shown(f) && !seeThrough(f)); geo.setIndex(d.index); this.visTri = d.tri; }
+    else { geo.setIndex(null); this.visTri = null; }
+    if (!look) return;
+    for (const c of clear) {
+      const g = new THREE.BufferGeometry();
+      g.setIndex(this.triIndex((f) => shown(f) && (!c.faces || c.faces.has(f))).index);
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05, transparent: true, opacity: c.opacity, side: THREE.DoubleSide, depthWrite: false }));
+      m.renderOrder = 4; m.raycast = () => {};
+      m.userData.seeThrough = c.opacity;
+      if (c.tint) m.userData.tint = this.token('--layer-ochre', '#b7791f');   // MW.248: a reference body's fixed tint (the same see-through material)
+      m.visible = this.partVisible;
+      this.root.add(m); this.clearParts.push(m);
+    }
+    // picking has its own index: see-through faces are still picked, not-pickable ones never
+    if (look.nopick || clear.length) {
+      const p = this.triIndex((f) => shown(f) && look.nopick !== 'all' && !(look.nopick && look.nopick.has(f)));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', geo.attributes.position);
+      g.setIndex(p.index);
+      this.pickMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+      this.pickTri = p.tri;
+    }
+    if (look.wire) this.wireLines = this.makeWire(look.wire === 'all' ? shown : (f) => shown(f) && look.wire.has(f));
+    this.syncClear();
+    for (const o of [...this.clearParts, this.wireLines]) this.clipSection(o);
+  }
+  /** The see-through meshes share the part's own buffers: after a colour change they take them again. */
+  syncClear() {
+    if (!this.mesh) return;
+    const src = this.mesh.geometry.attributes, from = this.mesh.material;
+    for (const m of this.clearParts || []) {
+      for (const k of ['position', 'normal', 'color']) { if (src[k]) m.geometry.setAttribute(k, src[k]); else m.geometry.deleteAttribute(k); }
+      m.material.vertexColors = from.vertexColors && !m.userData.tint; if (m.userData.tint) m.material.color.set(m.userData.tint); else m.material.color.copy(from.color); m.material.needsUpdate = true;
+    }
+  }
+  /** The triangle edges of the faces that pass keep(), each edge once per face pair, as thin lines. */
+  makeWire(keep) {
+    const P = this.data.positions, I = this.data.indices, tf = this.data.triFace, n = I.length / 3;
+    const seen = new Set(), pos = [];
+    const q = Math.max(this.size || 1, 1e-9) * 1e-6, at = (v) => Math.round(P[v * 3] / q) + ',' + Math.round(P[v * 3 + 1] / q) + ',' + Math.round(P[v * 3 + 2] / q);
+    for (let t = 0; t < n; t++) {
+      if (!keep(tf ? tf[t] : -1)) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = I[t * 3 + k], b = I[t * 3 + (k + 1) % 3], ka = at(a), kb = at(b), key = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pos.push(P[a * 3], P[a * 3 + 1], P[a * 3 + 2], P[b * 3], P[b * 3 + 1], P[b * 3 + 2]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: this.colors.ink, transparent: true, opacity: 0.4 }));
+    l.raycast = () => {}; l.renderOrder = 5; l.userData.wire = pos.length / 6; l.visible = this.partVisible;
+    this.root.add(l);
+    return l;
   }
 
   /**
@@ -368,7 +496,7 @@ export class View3D {
   /** Show or hide the part (mesh and edges); kept across rebuilds until set again. */
   setPartVisible(on) {
     this.partVisible = !!on;
-    for (const o of [this.mesh, this.edges]) if (o) o.visible = this.partVisible;
+    for (const o of [this.mesh, this.edges, this.wireLines, ...(this.clearParts || [])]) if (o) o.visible = this.partVisible;
     this.render();
   }
 
@@ -463,6 +591,7 @@ export class View3D {
   /** Several parts at once: [{ id, data (kernel mesh), matrix (16) }]. Geometry is shared per part mesh; the copies of one part
    *  are drawn in one call. When only the matrices differ from the last call (same copies of the same parts), just those move. */
   setInstances(list) {
+    this.clearLook(); this._hidden = null; this._look = null;
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null; this.data = null; this.groups = null;
     this.setHighlight(null); this.setHover(null);
@@ -574,6 +703,9 @@ export class View3D {
     this.render();
   }
 
+  /** 0.14 MW.551: the placed parts the pointer goes through (a Set of instance ids, or null): still drawn, never picked or hovered. */
+  setInstNoPick(ids) { this.instNoPick = ids && ids.size ? new Set(ids) : null; }
+
   /** Hide or show every copy (an illustration drawn over them). */
   setInstancesVisible(on) { this.instHidden = !on; if (!on) for (const b of this.batches || []) b.mesh.visible = b.edges.visible = b.proxy.visible = false; else this.updateLod(); this.render(); }
 
@@ -652,7 +784,7 @@ export class View3D {
     const bodies = this.instMode && this.batches?.length ? this.batches.map((b) => [b.mesh, b.edges]) : this.mesh ? [[this.mesh, this.edges]] : [];
     for (const [m, e] of bodies) for (const o of [m, e]) if (o) { o.material.clippingPlanes = planes; o.material.needsUpdate = true; }
     for (const b of this.batches || []) { b.proxy.material.clippingPlanes = planes; b.proxy.material.needsUpdate = true; }
-    for (const o of [this.hl, this.hover, ...(this.marks || [])]) this.clipSection(o);
+    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), this.wireLines]) this.clipSection(o);
     if (!plane || !this.section.caps || !bodies.length) return;
     // stencil writers: same geometry and placement as each body, colour and depth untouched
     const writer = (side, op) => new THREE.MeshBasicMaterial({ side, clippingPlanes: planes, colorWrite: false, depthWrite: false, depthTest: false,
@@ -728,25 +860,129 @@ export class View3D {
         : new THREE.LineBasicMaterial({ color: s.color || this.colors.sk, depthTest: false });
       const l = new THREE.Line(geo, mat);
       if (s.dashed) l.computeLineDistances();
+      if (s.sketch) l.userData.sketch = s.sketch;
+      if (s.nopick) l.userData.nopick = true;   // 0.14 MW.551: drawn, but the pointer goes through it
       l.renderOrder = 15;
       this.extra.add(l);
     }
     this.render();
   }
 
+  /** 0.14 MW.162: the sketch whose shown line is within `tol` pixels of the pointer (the nearest), or null. */
+  sketchAt(clientX, clientY, tol = 6) {
+    const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(), x = clientX - r.left, y = clientY - r.top;
+    let best = null, near = tol;
+    for (const l of this.extra.children) {
+      const id = l.userData.sketch;
+      if (!id || l.userData.nopick) continue;
+      const a = l.geometry.attributes.position;
+      let px = 0, py = 0;
+      for (let i = 0; i < a.count; i++) {
+        v.fromBufferAttribute(a, i).project(this.camera);
+        const sx = (v.x + 1) / 2 * r.width, sy = (1 - v.y) / 2 * r.height;
+        if (i) {
+          const dx = sx - px, dy = sy - py, k = Math.max(0, Math.min(1, ((x - px) * dx + (y - py) * dy) / (dx * dx + dy * dy || 1)));
+          const d = Math.hypot(x - px - k * dx, y - py - k * dy);
+          if (d <= near) { near = d; best = id; }
+        }
+        px = sx; py = sy;
+      }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------- camera
   view(name = 'iso') {
+    this.lookAlong(...this.sideOf(name));
+  }
+  /** [direction towards the viewer, up] of a standard side. */
+  sideOf(name) {
     const dirs = {
       iso: [1, 0.8, 1], front: [0, 0, 1], back: [0, 0, -1], top: [0, 1, 0], bottom: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0],
     };
     const d = tv(dirs[name] || dirs.iso).normalize();
     const up = name === 'top' ? new THREE.Vector3(0, 0, -1) : name === 'bottom' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
-    this.lookAlong(d, up);
+    return [d, up];
   }
+
+  /** 0.14 MW.253: draw one frame and hand the canvas to take() in the same task. With a side name the frame is drawn from
+   *  that side, fitted, and the person's camera is put back before the screen shows anything (the controls are not told). */
+  frame(take, name = null) {
+    const cam = this.camera;
+    const keep = name && !this.sketchFrame ? { position: cam.position.clone(), quaternion: cam.quaternion.clone(), up: cam.up.clone(), near: cam.near, far: cam.far, zoom: cam.zoom, viewHalf: this.viewHalf, target: this.controls.target.clone() } : null;
+    try {
+      if (keep) this.aim(...this.sideOf(name));
+      this.renderNow();
+      return take(this.canvas);
+    } finally {
+      if (keep) {
+        cam.position.copy(keep.position); cam.quaternion.copy(keep.quaternion); cam.up.copy(keep.up);
+        cam.near = keep.near; cam.far = keep.far; cam.zoom = keep.zoom; this.viewHalf = keep.viewHalf;
+        this.controls.target.copy(keep.target);
+        this.updateFrustum();
+        this.renderNow();
+      }
+    }
+  }
+
+  // ---- saved views (0.14 MW.160, named-views.js)
+  /** The camera as a saved view keeps it: { eye, target, up (screen up), half (half the height shown, mm), lens }. */
+  camState() {
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements;
+    return { eye: cam.position.toArray(), target: this.controls.target.toArray(), up: [e[4], e[5], e[6]], half: (this.viewHalf || this.size) / cam.zoom, lens: 'parallel' };
+  }
+  /** Put a frame ({ dir, up, target, half }, named-views.js camFrame) on the camera. last = settle it for orbiting. */
+  putFrame(f, last = true) {
+    const cam = this.camera, T = this.controls.target;
+    const own = this.mesh || this.instances?.length ? this.box : null;
+    const box = own && this.extraBox ? own.clone().union(this.extraBox) : own || this.extraBox || new THREE.Box3(new THREE.Vector3(-this.size * 0.6, -this.size * 0.6, -this.size * 0.6), new THREE.Vector3(this.size * 0.6, this.size * 0.6, this.size * 0.6));
+    const r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
+    T.set(f.target[0], f.target[1], f.target[2]);
+    // a parallel view looks the same from any distance: far enough out that nothing of the model is cut off
+    const dist = r * 4 + T.distanceTo(box.getCenter(new THREE.Vector3()));
+    cam.position.set(T.x - f.dir[0] * dist, T.y - f.dir[1] * dist, T.z - f.dir[2] * dist);
+    applyThreeView(cam, this.controls, { dir: toCube(f.dir, true), up: toCube(f.up, true) }, { yUp: true, final: false });
+    if (last) {
+      // orbiting turns about +Y: keep that as the camera's up unless the saved picture was rolled (or looks straight down or up)
+      const d = tv(f.dir).normalize(), u = tv(f.up).normalize();
+      const level = new THREE.Vector3(0, 1, 0).addScaledVector(d, -d.y);
+      if (Math.abs(d.y) > 0.9999) applyThreeView(cam, this.controls, { dir: toCube(f.dir, true), up: toCube(f.up, true) }, { yUp: true, final: true });
+      else if (level.normalize().dot(u) > 0.99999) { cam.up.set(0, 1, 0); cam.lookAt(T); }
+    }
+    cam.near = 0.01 * r; cam.far = dist + r * 6;
+    cam.zoom = 1;
+    this.viewHalf = f.half;
+    this.updateFrustum();
+    if (last) this.controls.update();
+    this.render();
+  }
+  /** Go to a saved camera, in `ms` (0 = at once), turning the short way round. Any other move of the view ends it. */
+  moveTo(to, ms = 300) {
+    if (this.sketchFrame) return;
+    this.stopMove();
+    const a = camFrame(this.camState()), b = camFrame(to);
+    if (!(ms > 0)) { this.putFrame(b); return; }
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / ms));
+      this.putFrame(blendFrame(a, b, k), k >= 1);
+      this._move = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this._move = requestAnimationFrame(step);
+  }
+  stopMove() { if (this._move) { cancelAnimationFrame(this._move); this._move = 0; } }
 
   /** Look at the model from direction d (towards the viewer), fitted. */
   lookAlong(d, up = new THREE.Vector3(0, 1, 0)) {
     if (this.sketchFrame) return;
+    this.stopMove();
+    this.aim(d, up);
+    this.controls.update();
+    this.render();
+  }
+  aim(d, up) {
     const own = this.mesh || this.instances?.length ? this.box : null;
     const box = own && this.extraBox ? own.clone().union(this.extraBox) : own || this.extraBox || new THREE.Box3(new THREE.Vector3(-this.size * 0.6, -this.size * 0.6, -this.size * 0.6), new THREE.Vector3(this.size * 0.6, this.size * 0.6, this.size * 0.6));
     const c = box.getCenter(new THREE.Vector3());
@@ -759,22 +995,206 @@ export class View3D {
     this.controls.target.copy(c);
     this.updateFrustum();
     this.camera.lookAt(c);
-    this.controls.update();
-    this.render();
   }
   /** Which mouse button turns the view (Settings › PartCraft): 'left' (left orbits, middle/right pan) or
    *  'middle' (middle orbits, Shift/Ctrl + middle or right pans; the left button only picks). */
   setOrbitButton(which) {
     this.orbitButton = which === 'middle' ? 'middle' : 'left';
-    const o = this._inputMouse?.orbit3d, ACT = { orbit: THREE.MOUSE.ROTATE, pan: THREE.MOUSE.PAN, zoom: THREE.MOUSE.DOLLY, none: null };
-    if (o) { this.controls.mouseButtons = { LEFT: ACT[o.left] ?? null, MIDDLE: ACT[o.middle] ?? null, RIGHT: ACT[o.right] ?? null }; return; }   // IP.3: the style's
-    this.controls.mouseButtons = this.orbitButton === 'middle'
-      ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }
-      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    // 0.14 MW.185: the chosen set of mouse buttons; the PartCraft set is the style's buttons (IP.3), else the setting above
+    this.map = mouseMap(this.prefs, this._inputMouse?.orbit3d, this.orbitButton);
+    const o = this.map.orbit3d;
+    this.controls.mouseButtons = { LEFT: mouseAct(o.left), MIDDLE: mouseAct(o.middle), RIGHT: mouseAct(o.right) };
+  }
+  // ---------------------------------------------------------------- how the view turns (0.14 MW.185, view-turn.js)
+  /** The person's choices (partcraft.js): style, speeds, set of mouse buttons, two fingers, step. */
+  setViewPrefs(v) {
+    const was = this.prefs;
+    this.prefs = cleanView(v);
+    const c = this.controls, p = this.prefs;
+    c.rotateSpeed = p.turnSpeed;
+    c.panSpeed = p.panSpeed;
+    c.zoomSpeed = (this._inputMouse?.zoomSpeed ?? 1) * p.zoomSpeed;
+    c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: p.touchTwo === 'turn' ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN };
+    this.setOrbitButton(this.orbitButton);
+    if (was.turnStyle === 'free' && p.turnStyle === 'upright') this.levelView();
+  }
+  // ---------------------------------------------------------------- turn about the selection (0.14 MW.467)
+  /** The middle of the box of what is picked (a face, edge, body or corner and the Shift picks), or null: nothing picked or the setting is off. */
+  turnPoint() {
+    if (!this.prefs.aboutSel || this.sketchFrame) return null;
+    const box = new THREE.Box3(), one = new THREE.Box3();
+    for (const o of [this.hl, ...(this.marks || [])]) if (o) { one.setFromObject(o); if (!one.isEmpty()) box.union(one); }
+    return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+  }
+  _camAxes() {
+    this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements;
+    return { pos: this.camera.position.toArray(), right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]] };
+  }
+  /** Before a turn: remember where the turn point is on screen (the camera does not move, so the picture cannot jump). */
+  holdBegin() {
+    const P = this.turnPoint();
+    this._hold = P ? { P: P.toArray(), c: this._camAxes(), q: this.camera.quaternion.clone() } : null;
+  }
+  /** After OrbitControls moved the camera: if it turned, slide it so the turn point is where it was on screen; else just note the new place. */
+  holdTurn() {
+    const h = this._hold;
+    if (!h || this._holding) return;
+    const c1 = this._camAxes();
+    if (this.camera.quaternion.angleTo(h.q) > 1e-9) {
+      const d = holdShift(h.P, h.c, c1);
+      this._holding = true;
+      this.camera.position.add(new THREE.Vector3(...d)); this.controls.target.add(new THREE.Vector3(...d));
+      this.camera.updateMatrixWorld();
+      this._holding = false;
+      this.turnMark(true, h.P);
+    }
+    h.c = this._camAxes(); h.q = this.camera.quaternion.clone();
+  }
+  /** A small cross at the turn point while turning. */
+  turnMark(on, P) {
+    if (!on) { if (this._mark) { this._mark.visible = false; this.render(); } return; }
+    if (!this._mark) {
+      const g = new THREE.BufferGeometry().setFromPoints([[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]].map((a) => tv(a)));
+      this._mark = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: this.colors.pick, depthTest: false }));
+      this._mark.renderOrder = 22; this._mark.userData.turnMark = true;
+      this.scene.add(this._mark);
+    }
+    this._mark.position.fromArray(P);
+    this._mark.scale.setScalar(Math.max(this.size, 1) * 0.03);
+    this._mark.visible = true;
+  }
+  /** Back to up = +Y after free turning, looking the same way. */
+  levelView() {
+    if (this.sketchFrame) return;
+    this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements;
+    applyThreeView(this.camera, this.controls, { dir: toCube([-e[8], -e[9], -e[10]], true), up: toCube([e[4], e[5], e[6]], true) }, { yUp: true, final: true });
+    this.render();
+  }
+  /** What a turn starts from: the camera's offset from the pivot, its up and its screen axes, and how far it has turned. */
+  turnBase() {
+    this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements, off = this.camera.position.clone().sub(this.controls.target);
+    const radius = off.length() || 1;
+    return { off: off.toArray(), up: this.camera.up.toArray(), axes: [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]], q: [0, 0, 0, 1],
+      radius, theta: Math.atan2(off.x, off.z), phi: Math.acos(Math.min(1, Math.max(-1, off.y / radius))) };
+  }
+  placeTurn(off, up) {
+    const t = this.controls.target;
+    this.camera.position.set(t.x + off[0], t.y + off[1], t.z + off[2]);
+    if (up) this.camera.up.set(up[0], up[1], up[2]);
+    this.camera.lookAt(t);
+  }
+  /** Free turning: turn by a rotation vector in the turn's own screen axes (it turns the model; the camera goes the other way). */
+  freeStep(turn, v, step = 0) {
+    const [r, u, b] = turn.axes;
+    const w = qRotate(turn.q, [0, 1, 2].map((i) => r[i] * v[0] + u[i] * v[1] + b[i] * v[2]));
+    turn.q = qMul(qFromVector([-w[0], -w[1], -w[2]]), turn.q);
+    const q = qSnap(turn.q, step);
+    this.placeTurn(qRotate(q, turn.off), qRotate(q, turn.up));
+  }
+  /** One step of a turning drag (px in the canvas). → false = upright without a step: OrbitControls turns it as before. */
+  turnDrag(prev, next, step) {
+    this.holdBegin();
+    const turn = this._turn || (this._turn = this.turnBase());
+    const h = Math.max(this.canvas.clientHeight, 1), p = this.prefs;
+    if (p.turnStyle === 'free') { this.freeStep(turn, dragTurn(prev, next, { w: this.canvas.clientWidth, h }, p.turnSpeed), step); return true; }
+    const k = 2 * Math.PI * p.turnSpeed / h, EPS = 1e-6;
+    turn.theta -= (next[0] - prev[0]) * k;
+    turn.phi = Math.min(Math.PI - EPS, Math.max(EPS, turn.phi - (next[1] - prev[1]) * k));
+    if (!step) return false;
+    const theta = snapAngle(turn.theta, step), phi = Math.min(Math.PI - EPS, Math.max(EPS, snapAngle(turn.phi, step)));
+    this.placeTurn([turn.radius * Math.sin(phi) * Math.sin(theta), turn.radius * Math.cos(phi), turn.radius * Math.sin(phi) * Math.cos(theta)], null);
+    return true;
+  }
+  /** Hooks into the orbit control: free turning and the step, chords of mouse buttons, three fingers panning. */
+  bindTurning() {
+    const c = this.controls, canvas = this.canvas;
+    const mouseStart = c._handleMouseDownRotate.bind(c), mouseMove = c._handleMouseMoveRotate.bind(c);
+    const touchStart = c._handleTouchStartRotate.bind(c), touchMove = c._handleTouchMoveRotate.bind(c);
+    c._handleMouseDownRotate = (e) => { this._turn = null; mouseStart(e); };
+    c._handleTouchStartRotate = (e) => { this._turn = null; touchStart(e); };
+    const drag = (x, y, step) => {
+      const r = canvas.getBoundingClientRect();
+      const done = this.turnDrag([c._rotateStart.x - r.left, c._rotateStart.y - r.top], [x - r.left, y - r.top], step);
+      if (done) c._rotateStart.set(x, y);
+      return done;
+    };
+    // Shift pressed during a turn steps it; Shift held at the press keeps its old meaning (it swaps turn and pan)
+    c._handleMouseMoveRotate = (e) => {
+      if (drag(e.clientX, e.clientY, e.shiftKey && !this._shiftAtPress ? this.prefs.turnStep : 0)) c.update(); else mouseMove(e);
+    };
+    c._handleTouchMoveRotate = (e) => {
+      let x = e.pageX, y = e.pageY;
+      if (c._pointers.length > 1) { const o = c._getSecondPointerPosition(e); x = (x + o.x) / 2; y = (y + o.y) / 2; }
+      const sx = window.scrollX, sy = window.scrollY, r = canvas.getBoundingClientRect();
+      const done = this.turnDrag([c._rotateStart.x - sx - r.left, c._rotateStart.y - sy - r.top], [x - sx - r.left, y - sy - r.top], this.stepOn ? this.prefs.turnStep : 0);
+      if (done) c._rotateStart.set(x, y); else touchMove(e);
+    };
+
+    let held = 0, chorded = false;
+    const fingers = new Map();
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') { fingers.set(e.pointerId, [e.clientX, e.clientY]); return; }
+      this._shiftAtPress = e.shiftKey; held = e.buttons; chorded = false;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') {
+        if (!fingers.has(e.pointerId)) return;
+        const was = fingers.get(e.pointerId);
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        // two fingers turn: three pan (the orbit control does nothing with three)
+        if (fingers.size === 3 && this.prefs.touchTwo === 'turn' && c.enabled) {
+          const k = this.prefs.panSpeed / 3;
+          this.panBy((e.clientX - was[0]) * k / Math.max(canvas.clientWidth, 1), (e.clientY - was[1]) * k / Math.max(canvas.clientHeight, 1));
+        }
+        return;
+      }
+      if (e.buttons === held) return;
+      held = e.buttons;
+      if (!c.enabled || !held || !Object.keys(this.map.chords).length || !c._pointers.includes(e.pointerId)) return;
+      const chord = (held & (held - 1)) !== 0;   // more than one button
+      const act = chord ? chordAction(this.map, held) : chorded ? 'none' : chordAction(this.map, held);   // after a chord, nothing until all are up
+      chorded = chorded || chord;
+      if (act === 'none') { c.state = -1; return; }
+      const keep = c.mouseButtons;
+      c.mouseButtons = { LEFT: mouseAct(act) };
+      c._onMouseDown({ button: 0, clientX: e.clientX, clientY: e.clientY });
+      c.mouseButtons = keep;
+    });
+    for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, (e) => { fingers.delete(e.pointerId); });
+  }
+  /** Middle click (a set that centres): the point under the pointer becomes the pivot and the middle of the view. → done */
+  centerAt(clientX, clientY) {
+    if (this.sketchFrame || !this.controls.enabled) return false;
+    let p = this.vertexAt(clientX, clientY)?.p;
+    if (!p) {
+      const h = this.pickAt(clientX, clientY, { planes: false });
+      if (h?.kind === 'face') p = h.worldPoint || h.point;
+      else if (h?.kind === 'edge') { const on = new THREE.Vector3(); this.ray(clientX, clientY).ray.distanceSqToSegment(tv(h.a), tv(h.b), null, on); p = on.toArray(); }
+    }
+    if (!p) return false;
+    this.stopMove();
+    const d = tv(p).sub(this.controls.target);
+    this.camera.position.add(d); this.controls.target.add(d);
+    this.controls.update();
+    this.render();
+    return true;
   }
   /** Keyboard navigation: turn about the target (degrees), pan (fractions of the view), zoom (factor). */
   orbitBy(yawDeg, pitchDeg) {
     if (this.sketchFrame) return;
+    this.holdBegin();
+    clearTimeout(this._markT); this._markT = setTimeout(() => this.turnMark(false), 700);
+    if (this.prefs.turnStyle === 'free') {   // 0.14 MW.185: about the screen's own axes (freeStep turns the model: the reverse of the camera)
+      const turn = this.turnBase();
+      this.freeStep(turn, [0, -yawDeg * Math.PI / 180, 0]);
+      const next = this.turnBase();
+      this.freeStep(next, [pitchDeg * Math.PI / 180, 0, 0]);
+      this.controls.update(); this.render();
+      return;
+    }
     const t = this.controls.target, off = this.camera.position.clone().sub(t);
     const up = this.camera.up.clone().normalize();
     off.applyAxisAngle(up, yawDeg * Math.PI / 180);
@@ -809,6 +1229,7 @@ export class View3D {
 
   /** Enter / update / leave sketch mode. view = { cx, cy, s } */
   setSketch(frame, view) {
+    this.stopMove();
     this.sketchFrame = frame;
     this.sketchView = view;
     if (!frame) {
@@ -872,16 +1293,17 @@ export class View3D {
     let faceD = Infinity;   // the nearest face under the pointer, filtered out or not: what hides an edge or a point behind it
     if (this.mesh && this.partVisible) {
       // clarify: the far side of the part (faces turned away from the eye) is a layer too, so the ray may meet back faces
-      const side = this.mesh.material.side;
-      if (all) this.mesh.material.side = THREE.DoubleSide;
-      const raw = ray.intersectObject(this.mesh, false);
-      this.mesh.material.side = side;
+      const target = this.pickMesh || this.mesh, triOf = this.pickMesh ? this.pickTri : this.visTri;   // see-through and not-pickable bodies
+      const side = target.material.side;
+      if (all) target.material.side = THREE.DoubleSide;
+      const raw = ray.intersectObject(target, false);
+      target.material.side = side;
       const meshHits = all ? this.keptHits(raw) : [this.keptHit(raw)];
       const seenGroup = new Set();
       for (const h of meshHits) {
         if (!h) continue;
         if (faceD === Infinity) faceD = h.distance;
-        const tri = this.visTri ? this.visTri[h.faceIndex] : h.faceIndex;   // hidden bodies: drawn index → mesh triangle
+        const tri = triOf ? triOf[h.faceIndex] : h.faceIndex;   // hidden bodies: drawn index → mesh triangle
         const n = h.face.normal.clone();
         const fi = this.data.triFeature[tri];
         const grp = this.planarGroups();
@@ -895,7 +1317,8 @@ export class View3D {
       }
     }
     if (this.instances?.length) {
-      const h = this.keptHit(ray.intersectObjects(this.batches.map((b) => b.mesh), false));
+      const no = this.instNoPick;   // 0.14 MW.551: a not pickable part is passed over: the nearest hit of a part that is pickable
+      const h = this.keptHit(no?.size ? ray.intersectObjects(this.batches.map((b) => b.mesh), false).filter((x) => !no.has(this.batches.find((b) => b.mesh === x.object).recs[x.instanceId].id)) : ray.intersectObjects(this.batches.map((b) => b.mesh), false));
       if (h) {
         const it = this.batches.find((b) => b.mesh === h.object).recs[h.instanceId];
         const tri = h.faceIndex;
@@ -906,8 +1329,14 @@ export class View3D {
         hits.push({ d: h.distance, hit: { kind: 'face', inst: it.id, tri, point: local.toArray(), normal: h.face.normal.toArray(), worldPoint: h.point.toArray(), featureIndex: fi, feature: fi >= 0 ? it.data.featIds[fi] : null, tris: it.groups.groups[g].tris, group: g, data: it.data, matrix: it.matrix, face: it.data.triFace ? it.data.triFace[tri] : undefined } });
       }
     }
-    if (edges && this.edges && this.partVisible && ok('edges')) {
-      const edgeHits = all ? this.keptHits(ray.intersectObject(this.edges, false)) : [this.keptHit(ray.intersectObject(this.edges, false))];
+    if (this.refPickOn?.()) {   // 0.14 MW.248: an imported reference body (see-through, drawn apart from the solid) can be picked, nearest first
+      const objs = this.overlayRoot.children.filter((o) => o.userData.refImport !== undefined && o.visible);
+      const h = objs.length ? this.keptHit(ray.intersectObjects(objs, false)) : null;
+      if (h) hits.push({ d: h.distance, hit: { kind: 'refbody', id: h.object.userData.refImport, point: h.point.toArray() } });
+    }
+    if (edges && this.edges && this.partVisible && ok('edges') && this._look?.nopick !== 'all') {
+      const no = this._look?.noEdges, rawEdges = ray.intersectObject(this.edges, false).filter((h) => !no || !this.edgeOfSeg || !no.has(this.edgeOfSeg[h.index / 2]));
+      const edgeHits = all ? this.keptHits(rawEdges) : [this.keptHit(rawEdges)];
       const seenEdge = new Set();
       for (const h of edgeHits) {
         if (!h || (!all && F && h.distance - this.camera.far * 1e-4 > faceD)) continue;   // filtered: an edge behind a face is not there (clarify lists it)
@@ -920,7 +1349,7 @@ export class View3D {
         hits.push({ d: h.distance - (this.camera.far * 1e-4), hit: { kind: 'edge', a: A, b: B, edge } });
       }
     }
-    if ((all ? ok('points') : F && F.has('points')) && this.edges && this.mesh && this.partVisible) {
+    if ((all ? ok('points') : F && F.has('points')) && this.edges && this.mesh && this.partVisible && this._look?.nopick !== 'all') {
       const v = this.vertexAt(clientX, clientY, all);
       if (v) hits.push({ d: v.d - (this.camera.far * 5e-4), hit: { kind: 'point', p: v.p } });
     }
@@ -948,7 +1377,8 @@ export class View3D {
   vertexPoints() {
     const g = this.edges?.geometry;
     if (!g) return [];
-    if (this._vtx?.g === g) return this._vtx.pts;
+    const no = this._look?.noEdges || null;
+    if (this._vtx?.g === g && this._vtx.no === no) return this._vtx.pts;
     const pos = g.attributes.position, n = pos.count, q = Math.max(this.size || 1, 1e-9) * 1e-6;
     const key = (i) => Math.round(pos.getX(i) / q) + ',' + Math.round(pos.getY(i) / q) + ',' + Math.round(pos.getZ(i) / q);
     const pts = [];
@@ -956,6 +1386,7 @@ export class View3D {
       const per = new Map();   // exact edge → Map(key → { p, n }): a chain's two ends are the points met once
       for (let i = 0; i < n; i++) {
         const e = this.edgeOfSeg[i >> 1];
+        if (no?.has(e)) continue;   // a not-pickable body's corners
         let m = per.get(e); if (!m) per.set(e, m = new Map());
         const k = key(i), r = m.get(k);
         if (r) r.n++; else m.set(k, { p: [pos.getX(i), pos.getY(i), pos.getZ(i)], n: 1 });
@@ -971,11 +1402,22 @@ export class View3D {
     // one entry per place (edges meet at their corners)
     const seen = new Set(), out = [];
     for (const p of pts) { const k = p.map((x) => Math.round(x / q)).join(','); if (!seen.has(k)) { seen.add(k); out.push(p); } }
-    this._vtx = { g, pts: out };
+    this._vtx = { g, no, pts: out };
     return out;
   }
 
   /** The corner nearest the pointer within 10 px that is not behind the part: { p, d (distance along the view ray) } or null. */
+  /** 0.14 MW.360: the reference plane, axis or point under the pointer (its feature id), also while a sketch is open: Project takes them. */
+  refAt(clientX, clientY) {
+    if (!this.refs.children.length) return null;
+    const ray = this.ray(clientX, clientY);
+    const lines = this.refs.children.filter((o) => o.isLine || o.isLineSegments), fills = this.refs.children.filter((o) => o.isMesh);
+    const hl = ray.intersectObjects(lines, false)[0];
+    if (hl) return hl.object.userData.ref;
+    const hf = ray.intersectObjects(fills, false)[0];
+    return hf ? hf.object.userData.ref : null;
+  }
+
   vertexAt(clientX, clientY, through = false) {
     const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3();
     let best = null;
@@ -989,13 +1431,22 @@ export class View3D {
     if (!best) return null;
     // hidden behind a face of the part? The ray through the corner meets the surface first by more than a hair
     const ray = this.ray(best.sx, best.sy), along = new THREE.Vector3().fromArray(best.p).sub(ray.ray.origin).dot(ray.ray.direction);
-    const h = this.keptHit(ray.intersectObject(this.mesh, false));
+    const h = this.keptHit(ray.intersectObject(this.pickMesh || this.mesh, false));
     if (!through && h && h.distance < along - Math.max(this.size || 1, 1) * 1e-3) return null;   // `through`: the clarify list shows hidden corners too
     return { p: best.p, d: along };
   }
 
   bindPointer() {
-    let down = null;
+    let down = null, mid = null;
+    // 0.14 MW.185: a middle click that did not drag, in a set where it centres the view
+    this.canvas.addEventListener('mousedown', (e) => { if (e.button === 1 && this.map.middleClick === 'center') e.preventDefault(); });   // no autoscroll
+    this.canvas.addEventListener('pointerdown', (e) => { mid = e.button === 1 && e.pointerType !== 'touch' ? { x: e.clientX, y: e.clientY } : null; });
+    this.canvas.addEventListener('pointermove', (e) => { if (mid && Math.hypot(e.clientX - mid.x, e.clientY - mid.y) > 4) mid = null; });
+    this.canvas.addEventListener('pointerup', (e) => {
+      const m = mid;
+      mid = null;
+      if (m && e.button === 1 && this.map.middleClick === 'center') this.centerAt(m.x, m.y);
+    });
     this.canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
     this.canvas.addEventListener('pointerup', (e) => {
       if (this.sketchFrame) return;
@@ -1026,6 +1477,9 @@ export class View3D {
     this.canvas.addEventListener('pointerleave', () => { hoverEv = null; if (!this.sketchFrame) this.onHover(null); });
   }
 }
+
+/** A mouse set's action as the orbit control's mouse button value. */
+function mouseAct(a) { return a === 'orbit' ? THREE.MOUSE.ROTATE : a === 'pan' ? THREE.MOUSE.PAN : a === 'zoom' ? THREE.MOUSE.DOLLY : null; }
 
 /**
  * Lines for a part's edges: the exact kernel's own edge polylines (`edgeSegs`, minus seams), else the

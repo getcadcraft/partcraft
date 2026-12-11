@@ -1,9 +1,9 @@
 ---
 title: Extrude a boss and cut through it
-summary: Turn a sketch into a solid with Extrude, set blind, mid-plane, up-to or two-direction depths, a taper, or one contour of the sketch, then sketch on a face and Cut a pocket or a through slot.
+summary: Turn a sketch into a solid with Extrude, set blind, mid-plane, up-to or two-direction depths, a taper, a twist, a thin wall, or one contour of the sketch, then sketch on a face and Cut a pocket or a through slot.
 section: tasks
 order: 40
-keywords: start offset, start from face, start at a distance, several features from one sketch, extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, contour, region, selected contours
+keywords: direction, along a line, along an edge, along an axis, leaning boss, angled hole, oblique extrude, slanted extrude, extrude at an angle, twist, twisted extrude, helical extrude, spiral, twisted column, start offset, start from face, start at a distance, several features from one sketch, extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, thin wall, thin feature, thin extrude, tube, pipe, frame, fence, wall from a line, open profile, contour, region, selected contours
 ---
 
 {{ui:Extrude}} pushes a sketch's closed profile straight out of its plane to make material. {{ui:Cut}} does the same but removes material. Both are the same feature underneath; you can switch one to the other later.
@@ -49,13 +49,33 @@ These ends work in every version, with or without the Exact Solids add-on:
 - **Up to vertex**: stops level with a vertex (click near the end of an edge) or a point feature.
 - **Offset from face**: like Up to face, stopping **Offset (mm)** short of it (measured square to the face).
 
-These ends work for **Add** and **Cut**, and with **Reverse direction**. They have one direction, so a second direction does not go with them (the feature says so), and a taper is not built with them. Up to a curved face is not built yet: see [What is not built yet](topic:not-built-yet).
+These ends work for **Add** and **Cut**, and with **Reverse direction**. They have one direction, so a second direction does not go with them (the feature says so). A taper does go with them. Up to a curved face is not built yet: see [What is not built yet](topic:not-built-yet).
 
-### Two directions, taper, one contour
+### Two directions, taper, twist, one contour
 
 - **Second direction** (Blind): also extrudes **Second depth (mm)** to the other side of the sketch.
-- **Taper (°)**: the sides lean in as they go (negative: out), like a draft; one direction only. Not built yet in this version (it needs an exact kernel): leave it at 0.
+- **Taper (°)**: the sides lean in as they go (negative: out), like a draft. At a distance *w* from the sketch the outline is drawn in by *w* · tan(taper), so a 40 mm wide boss 20 mm deep with 5° is 36.5 mm wide at the top. A hole in the profile grows as the outline shrinks, so walls get thinner. A taper has one direction: it does not go with **Mid-plane** or a **Second direction**. It works with or without the Exact Solids add-on. The two ends of a tapered feature can be sketched on; its leaning sides are not offered as sketch planes. If the far outline would fold over itself or a loop would vanish, the feature says the taper is too large: use a smaller angle or depth. Where an arc meets another curve at a sharp corner the corner is made in 24 slices.
+- **Direction**: **Square to the sketch** (the default) or **Along a line**. With Along a line the outline travels along a line you pick from the list: the X, Y or Z axis, an axis or the normal of a reference plane, the axis of a revolve, a line of an earlier sketch, or a straight edge you picked in the view. A leaning boss or an angled hole then follows the geometry it lines up with, and when a sketch line moves the feature follows it after the rebuild (a picked edge is held as a fixed line, so it stays where it was when the part changes). The line runs to the side the sketch faces, whichever way it was drawn; **Reverse direction** turns it round. **Depth** is measured along the line, so a 40 mm depth at 30° from the sketch's normal is 40 × cos 30° = 34.64 mm tall and its volume is the outline's area × 40 × cos 30°; tick **Depth square to the sketch** to measure the depth square to the sketch plane instead (the top of the boss is then exactly that high). **Mid-plane** goes half the depth each way along the line, and **Through all** on a cut clears the whole part. It works with **Blind**, **Mid-plane**, **Through all** and **Second direction**, for **Add** and **Cut**; it is refused in words with a **Twist** or **Taper**, with the up-to ends (not built yet), and when the line lies in the sketch plane or within 1° of it. The leaning sides are not offered as sketch planes. With the Exact Solids add-on on, a part with an extrude along a line is built on the mesh kernel. A [SolidWorks macro](topic:solidworks-exchange) leaves such a feature out and says so. A part that uses it is saved as a newer file version (46), which older versions of PartCraft refuse with a message rather than building the feature square. Along a line is new in 0.14 and is in the lab.
+- **Twist (°)**: the outline turns as it rises, from 0° at the sketch to the angle you type at the end, for **Add** and **Cut** (from −3600° to 3600°). Each outline turns about its own center, and its holes turn with it. A positive angle turns counterclockwise seen from the end looking back at the sketch. With **Mid-plane** the sketch stays as drawn, one half turns by half the angle and the other by half the angle the other way. A **Taper** goes with it, so the shape narrows or widens as it turns. Type `=` and a parameter name to drive the angle. The sides are flat facets, in steps of 5° or less, so they are approximate; they are not offered as sketch planes. Twist works with **Blind** and **Mid-plane**; it is greyed out with **Through all**, the up-to ends and a **Second direction**. With the Exact Solids add-on on, a part with a twisted extrude is built on the mesh kernel. A [SolidWorks macro](topic:solidworks-exchange) leaves a twisted extrude out, and a part sent to a building element with one goes as a mesh. A part with a twist is saved as a newer file version, which older versions of PartCraft refuse with a message. Twist is new in 0.14 and is in the lab.
 - **Regions**: **Pick regions**, then click inside the loops to extrude; only those regions are used (a circle inside a square: click inside the circle for a cylinder, between them for a plate with a hole). **All** goes back to every loop.
+
+### Thin wall
+
+Tick **Thin wall** to make a wall along the lines of the sketch instead of filling the outline: a tube from one circle, a frame from one rectangle, a fence from a few joined lines.
+
+| Setting | What it does |
+|---|---|
+| **Thickness (mm)** | The thickness of the wall (2 to start with) |
+| **Side** | **Inside**, **Outside**, or **Both sides** (half the thickness on each side of the line) |
+
+- A closed outline gets a wall between itself and a copy offset by the thickness. Every outline gets its own wall, a circle inside a rectangle too, and picked **Regions** are not used.
+- An open chain of lines and arcs gets flat ends. **Inside** is the side the chain bends toward; for a single straight line it is the left of the way you drew it. Without **Thin wall** an open sketch still does not extrude.
+- A new Extrude of an open sketch shows the open-profile message until you tick **Thin wall**.
+- A taper works with a thin wall: both faces lean into the wall, so it gets thinner (a negative angle: thicker).
+- If the wall is too thick for a bend or a circle, or two walls run into each other, the feature says so. Sketch text cannot be made into a thin wall, and lines may not branch. A spline can be offset only where it joins its neighbors smoothly.
+- [Revolve](topic:revolve) has the same **Thin wall** settings.
+- **Thickness (mm)** is a plain number: a parameter or an equation does not drive it yet.
+- Saving a part with a thin wall writes a newer file version, which older versions of PartCraft refuse with a message.
 
 Below these, **Sketch dimensions** lists the sketch's driving dimensions, so you can change the profile's sizes without opening the sketch.
 
@@ -102,7 +122,14 @@ To use only some loops, pick them with **Regions** (above); another feature can 
 | Message | What to do |
 |---|---|
 | "The sketch has no closed profile to extrude." | The sketch has no closed loop of solid lines. Close the gaps, or switch construction lines back with {{key:Q}} |
-| "The profile is open: an end at (x, y) is not joined to anything." | Open the sketch and join that end to the next line |
+| "The profile is open: an end at (x, y) is not joined to anything." | Open the sketch and join that end to the next line, or tick **Thin wall** to make a wall along the open lines |
+| "The taper is too large for this outline at this depth…" | Use a smaller taper angle or depth |
+| "A twist works with a blind or a mid-plane depth…" | Set **End** to **Blind** or **Mid-plane**, or set **Twist** to 0 |
+| "A twist is not built with stencil text bars…" | A twisted cut through [stencil lettering](topic:sketch-text): set the bar height to 0 |
+| "The direction lies in the sketch plane…" | Pick a line that leans out of the sketch plane by more than 1°, or set **Direction** to **Square to the sketch** |
+| "A direction other than square to the sketch does not go with a twist (or a taper)…" | Set the twist or taper to 0, or **Direction** to **Square to the sketch** |
+| "Along a line is not built yet for Up to…" | Set **End** to **Blind**, **Mid-plane** or **Through all** |
+| "The wall is too thick for this outline…" | Use a smaller **Thickness**, or choose the other **Side** |
 | "There is nothing to cut yet." | A cut needs a solid to cut. Make a boss first |
 | "Nothing is left of the part after this." | The cut removed everything. Check its size and direction |
 

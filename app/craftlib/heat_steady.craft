@@ -5,12 +5,12 @@
 %   m, k, bc  as heat_system: a voxel or hex8 mesh of cubes, conductivity W/(mm·K), and the conditions bc.T
 %             (fixed temperatures), bc.power, bc.q (generation), bc.flux, bc.conv (convection)
 %   opts      struct, optional: show (true)
-% Returns:    r.T (nodes × 1, K or °C as given), r.flux (elements × 3, heat flux −k∇T at each cube centre,
+% Returns:    r.T (nodes × 1, K or °C as given), r.flux (elements × 3, heat flux −k∇T at each cube center,
 %             W/mm²), r.heatOut (power flowing out through the fixed-temperature nodes, W), r.Tmin, r.Tmax,
 %             r.fields {temperature (node), heat flux (element, 3 components)}.
 % Method:     K T = f (heat_system), the fixed temperatures moved to the right-hand side:
 %             K_ff T_f = f_f − K_fc T_c, solved with K\f (envelope Cholesky). Flux: the trilinear shape functions'
-%             gradients at the cube centre, ∂N/∂x = (±1)/(4h) per corner. Heat out = Σ (K T − f) over fixed nodes.
+%             gradients at the cube center, ∂N/∂x = (±1)/(4h) per corner. Heat out = Σ (K T − f) over fixed nodes.
 % Units:      mm, W, K.
 % Assumes:    steady state, linear (constant k), no radiation.
 % Limits:     cube meshes only (see heat_system); a mesh with no fixed temperature needs convection somewhere, or
@@ -38,7 +38,7 @@ if ~isempty(s.fixed)
 end
 T(s.free) = s.K(s.free, s.free) \ rhs;
 
-% heat flux at the cube centres
+% heat flux at the cube centers
 E8 = meshElems(m);
 Te = T(E8);
 h = s.h;

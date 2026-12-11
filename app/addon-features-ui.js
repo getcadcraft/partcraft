@@ -61,7 +61,7 @@ export function addonFeaturePanel(f, out, { part, setFeature, field, selectInput
     }
     if (d.type === 'select') node = selectInput(d.options, values[d.key], (v) => set({ [d.key]: v }, label));
     else if (d.type === 'text') node = textInput(values[d.key], (v) => set({ [d.key]: v }, label), { max: AF.LIMITS.text });
-    else node = numInput(values[d.key], (v) => set({ [d.key]: d.type === 'integer' ? Math.round(v) : v }, label), { min: d.min ?? null, max: d.max ?? null, step: d.type === 'integer' ? 1 : 'any' });
+    else node = numInput(values[d.key], (v) => set({ [d.key]: d.type === 'integer' ? Math.round(v) : v }, label), { min: d.min ?? null, max: d.max ?? null, step: d.type === 'integer' ? 1 : 'any', kind: d.type === 'integer' ? 'count' : 'number' });   // 0.14 MW.164: no unit is declared, so none is converted
     node.dataset.addonInput = d.key;
     grid.push(...field(label, node));
   }
@@ -92,9 +92,9 @@ function refInput(f, d, list, set, status) {
     const gone = AF.resolveNow(d.type, r, f.id, d.key) === null;
     box.append(el('div', { className: 'pc-ref', dataset: { addonRef: r.name, ...(gone ? { gone: '1' } : {}) } },
       el('span', {}, r.name + (gone ? ' (' + t('addonfeat.ref_gone') + ')' : '')),
-      el('button', { type: 'button', className: 'pc-btn', title: t('addonfeat.ref_remove', { name: r.name }), 'aria-label': t('addonfeat.ref_remove', { name: r.name }), onclick: () => set({ [d.key]: list.filter((_, j) => j !== i) }, d.label) }, '\u00d7')));
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title: t('addonfeat.ref_remove', { name: r.name }), 'aria-label': t('addonfeat.ref_remove', { name: r.name }), onclick: () => set({ [d.key]: list.filter((_, j) => j !== i) }, d.label) }, '\u00d7')));
   });
-  const pick = el('button', { type: 'button', className: 'pc-btn', dataset: { addonPick: d.key }, onclick: () => {
+  const pick = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { addonPick: d.key }, onclick: () => {
     if (activePick) { const a = activePick; activePick = null; a.stop(); if (a.id === f.id && a.key === d.key) { pick.textContent = t('addonfeat.ref_pick'); return; } }
     const api = typeof window !== 'undefined' ? window.ccAddons : null;
     if (!api || !api.startPick) return;
@@ -109,6 +109,6 @@ function refInput(f, d, list, set, status) {
     pick.textContent = t('addonfeat.ref_stop');
     status(t('addonfeat.ref_hint_' + d.type));
   } }, live ? t('addonfeat.ref_stop') : t('addonfeat.ref_pick'));
-  box.append(el('div', { className: 'pc-row' }, pick, list.length ? el('button', { type: 'button', className: 'pc-btn', dataset: { addonClear: d.key }, onclick: () => set({ [d.key]: [] }, d.label) }, t('addonfeat.ref_clear')) : null));
+  box.append(el('div', { className: 'pc-row' }, pick, list.length ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { addonClear: d.key }, onclick: () => set({ [d.key]: [] }, d.label) }, t('addonfeat.ref_clear')) : null));
   return box;
 }

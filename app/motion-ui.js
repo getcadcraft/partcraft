@@ -10,7 +10,8 @@
  * click on it; Run. The card shows the clashes and the least clearance along the way and draws position, speed, acceleration, the value
  * and the clearance against time. Save CSV / Save plot write what is on the card. The study's settings are kept in the assembly file
  * (asm.motion, 0.8 EG.7 round 3: ctx.save), its results are not (Run makes them again); a scrub bar moves the assembly through the run
- * (ctx.pose / ctx.unpose: shown only, the joint's own value is not changed).
+ * (ctx.pose / ctx.unpose: shown only, the joint's own value is not changed). Keep the trace (ctx.keepTrace, 0.14 MW.262) keeps the path of
+ * a followed point as a curve in the assembly, seen from the fixed part or from a chosen part (trace-ui.js).
  */
 import * as A from './assembly.js';
 import * as MO from './motion.js';
@@ -21,7 +22,7 @@ const PLOTS = ['position', 'speed', 'acceleration', 'value', 'clearance'];
 
 export function createMotion(ctx) {
   const { el, btn } = ctx;
-  const st = { scrub: null, scrubbing: false, active: false, picking: false, joint: null, key: null, from: 0, to: 90, duration: 2, steps: 24, law: 'linear', clearance: true, limit: '', tracks: [], stop: false, stopVolume: 0.01, stopIgnore: [], inst: null, plot: 'position', result: null, error: '' };
+  const st = { scrub: null, scrubbing: false, active: false, picking: false, joint: null, key: null, from: 0, to: 90, duration: 2, steps: 24, law: 'linear', clearance: true, limit: '', tracks: [], rel: '', stop: false, stopSets: false, stopVolume: 0.01, stopIgnore: [], inst: null, plot: 'position', result: null, error: '' };
   let card = null, uid = 0;
   const id = () => 'pc-mot-' + (++uid);
   const joints = () => (ctx.asm()?.joints || []).filter((j) => (A.JOINT_DOF[j.type] || []).length);
@@ -32,13 +33,15 @@ export function createMotion(ctx) {
     const m = ctx.asm()?.motion;
     if (!m) return false;
     Object.assign(st, { joint: m.joint, key: m.key, from: m.from, to: m.to, duration: m.duration, steps: m.steps, law: MO.LAWS[m.law] ? m.law : 'linear', clearance: m.clearance,
-      limit: m.limit === null || m.limit === undefined ? '' : String(m.limit), tracks: m.tracks.map((q) => ({ ...q })), stop: !!m.stop, stopIgnore: (m.stopIgnore || []).map((p) => [...p]) });   // ORS4.4
+      limit: m.limit === null || m.limit === undefined ? '' : String(m.limit), tracks: m.tracks.map((q) => ({ ...q })), stop: !!m.stop, stopSets: !!m.stopSets, stopIgnore: (m.stopIgnore || []).map((p) => [...p]) });   // ORS4.4
     return true;
   }
   /** The settings into the assembly file (outside undo, like a view setting; the file is marked changed). */
   const save = () => ctx.save?.({ joint: st.joint, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law, clearance: st.clearance,
-    limit: st.limit !== '' && Number.isFinite(+st.limit) ? +st.limit : null, tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })), ...(st.stop ? { stop: true, stopIgnore: st.stopIgnore } : {}) });
-  function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } st.active = true; st.result = null; st.stop = false; st.stopIgnore = []; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
+    limit: st.limit !== '' && Number.isFinite(+st.limit) ? +st.limit : null, tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })), ...(st.stop || st.stopSets ? { stop: true, ...(st.stopSets ? { stopSets: true } : {}), stopIgnore: st.stopIgnore } : {}) });
+  /** 0.14 MW.262: points followed in another assembly are not this one's. */
+  function own() { const a = ctx.asm(); if (st.of !== a.name) st.tracks = []; st.of = a.name; st.tracks = st.tracks.filter((q) => a.instances.some((i) => i.id === q.inst)); }
+  function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } own(); st.active = true; st.result = null; st.stop = false; st.stopIgnore = []; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
   function stop() { if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); } st.active = false; st.picking = false; card?.remove(); card = null; }
   const toggle = () => (st.active ? stop() : start());
 
@@ -65,8 +68,8 @@ export function createMotion(ctx) {
       st.result = MO.motionStudy(asm, ctx.builds(), ctx.M(), {
         joint: j.id, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law,
         tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })),
-        stop: st.stop, stopVolume: st.stopVolume, stopIgnore: st.stopIgnore,   // ORS4.4
-        clearance: st.clearance ? { search: 50, ...(st.limit !== '' && Number.isFinite(+st.limit) ? { limit: +st.limit } : {}) } : undefined,
+        stop: st.stop || st.stopSets, stopSets: st.stopSets, stopVolume: st.stopVolume, stopIgnore: st.stopIgnore,   // ORS4.4; 0.14 MW.448
+        clearance: st.clearance ? { search: Math.min(MO.LIMITS.search, Math.max(50, +st.limit || 0)), ...(st.limit !== '' && Number.isFinite(+st.limit) ? { limit: +st.limit } : {}) } : undefined,
       });
       const s = st.result.summary;
       if (s.stopped) { st.scrub = st.result.rows.length - 1; ctx.pose?.(j.id, st.result.key, s.stopped.value); }   // ORS4.4: the view shows where it stopped
@@ -75,6 +78,17 @@ export function createMotion(ctx) {
       if (!(e instanceof MO.MotionError)) throw e;
       st.result = null; st.error = e.message + (e.next.length ? ' ' + e.next.join(' ') : '');
     }
+    render();
+  }
+
+  /** 0.14 MW.262: the path of followed point i, with the card's settings, kept in the assembly. */
+  function keepTrace(i) {
+    const j = cur();
+    if (!j) return;
+    save();
+    if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); }
+    const rel = ctx.asm().instances.some((x) => x.id === st.rel) ? st.rel : null;
+    ctx.keepTrace({ track: st.tracks[i], relativeTo: rel, study: { joint: j.id, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law, stop: st.stop, stopVolume: st.stopVolume, stopIgnore: st.stopIgnore } });
     render();
   }
 
@@ -99,11 +113,20 @@ export function createMotion(ctx) {
   const select = (opts, value, onchange, attrs = {}) => { const s = el('select', { className: 'pc-select pc-select-sm', id: id(), ...attrs }, ...opts.map(([v, l]) => el('option', { value: v, selected: v === value }, l))); s.addEventListener('change', () => onchange(s.value)); return s; };
   const labelled = (label, input) => el('label', { className: 'pc-stk-field', htmlFor: input.id }, el('span', {}, label), input);
   const valueName = (k) => t('asm.joint.value.' + k.toLowerCase());
+  /** The smallest allowed gap: an emptied box turns it off (0.14 MW.174). */
+  function limitInput() {
+    const i = el('input', { type: 'number', className: 'pc-input pc-mot-num', value: st.limit === '' ? '' : f(+st.limit), step: 'any', min: '0', id: id(), dataset: { motLimit: '1' } });
+    i.addEventListener('change', () => { const v = parseFloat(i.value); st.limit = Number.isFinite(v) && v >= 0 ? String(v) : ''; st.result = null; });
+    return i;
+  }
+
+  /** The smallest allowed gap, drawn on the clearance plot only (0.14 MW.174). */
+  const limitOn = (r) => (st.plot === 'clearance' ? r.spec.clearance?.limit ?? null : null);
 
   function plotNode(r) {
     const list = MO.series(r, st.plot, (i) => ctx.instName(i));
     if (!list.length || !list.some((s) => s.points.some((p) => p[1] !== null))) return el('p', { className: 'pc-props-sub' }, t('motion.plot.none'));
-    const svg = MO.plotSvg(list, { title: t('motion.plot.' + st.plot), xLabel: t('motion.plot.time'), yLabel: list[0].unit });
+    const svg = MO.plotSvg(list, { title: t('motion.plot.' + st.plot), xLabel: t('motion.plot.time'), yLabel: list[0].unit, limit: limitOn(r) });
     const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const node = document.importNode(doc.documentElement, true);
     node.setAttribute('class', 'pc-mot-plot'); node.removeAttribute('width'); node.removeAttribute('height');
@@ -124,7 +147,11 @@ export function createMotion(ctx) {
     for (const p of s.peaks) add(p.name, t('motion.r.peak', { speed: f(p.speed), at: f(p.speedAt, 2), acc: f(p.acc), travel: f(p.travel) }));
     if (s.open) add(t('motion.r.open'), t('motion.r.open_v', { n: s.open }));
     kids.push(dl);
-    if (s.stopped) kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.stop.ignore'), () => { st.stopIgnore.push([s.stopped.a, s.stopped.b]); run(); }, 'pc-btn pc-btn-sm', { dataset: { motStopIgnore: '1' } })));   // ORS4.4
+    const under = MO.gapBreaches(r);   // 0.14 MW.174: each step under the smallest allowed gap, with the pair and the joint value
+    if (under.length) kids.push(el('p', { className: 'pc-props-sub' }, t('motion.under.title')), el('ul', { className: 'pc-mot-tracks', dataset: { motUnder: String(under.length) } },
+      ...under.slice(0, 60).map((u) => el('li', { dataset: { motUnderStep: String(u.k) } }, t('motion.under.row', { k: u.k, value: f(u.value), unit: un, a: ctx.instName(u.a), b: ctx.instName(u.b), gap: f(u.gap, 4) })))),
+      ...(under.length > 60 ? [el('p', { className: 'pc-props-sub' }, t('motion.under.more', { n: under.length - 60 }))] : []));
+    if (s.stopped) kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.stop.ignore'), () => { st.stopIgnore.push([s.stopped.a, s.stopped.b]); run(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motStopIgnore: '1' } })));   // ORS4.4
     // the scrub bar: the assembly at a step of the run (shown only; the joint keeps its own value)
     const k0 = st.scrub ?? 0, row0 = r.rows[k0];
     const scrub = el('input', { type: 'range', className: 'span pc-range', min: '0', max: String(r.rows.length - 1), step: '1', value: String(k0), id: id(), dataset: { motScrub: '1' }, 'aria-label': t('motion.scrub') });
@@ -138,13 +165,13 @@ export function createMotion(ctx) {
       at.textContent = t('motion.scrub.at', { time: f(row.time, 3), value: f(row.value), unit: un, clash: row.clashes.length ? t('motion.scrub.clash') : '' });
     });
     kids.push(el('div', { className: 'pc-stk-row pc-mot-scrub' }, labelled(t('motion.scrub'), scrub), at,
-      btn(t('motion.scrub.back'), () => { st.scrub = null; ctx.unpose?.(); render(); }, 'pc-btn pc-btn-sm', { dataset: { motScrubBack: '1' } })));
+      btn(t('motion.scrub.back'), () => { st.scrub = null; ctx.unpose?.(); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motScrubBack: '1' } })));
     kids.push(el('div', { className: 'pc-stk-row' }, labelled(t('motion.plot.which'), select(PLOTS.map((p) => [p, t('motion.plot.' + p)]), st.plot, (v) => { st.plot = v; render(); }, { dataset: { motPlotSel: '1' } }))));
     kids.push(plotNode(r));
     kids.push(el('p', { className: 'pc-props-sub' }, r.notes.join(' ')));
     kids.push(el('div', { className: 'pc-actions' },
-      btn(t('motion.csv'), () => ctx.download(MO.csv(r, (i) => ctx.instName(i)), t('motion.csv.file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn pc-btn-sm', { dataset: { motCsv: '1' } }),
-      btn(t('motion.svg'), () => ctx.download(MO.plotSvg(MO.series(r, st.plot, (i) => ctx.instName(i)), { title: t('motion.plot.' + st.plot), xLabel: t('motion.plot.time') }), t('motion.svg.file', { name: ctx.fileBase(), plot: t('motion.plot.' + st.plot) }), 'image/svg+xml'), 'pc-btn pc-btn-sm', { dataset: { motSvg: '1' } })));
+      btn(t('motion.csv'), () => ctx.download(MO.csv(r, (i) => ctx.instName(i)), t('motion.csv.file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motCsv: '1' } }),
+      btn(t('motion.svg'), () => ctx.download(MO.plotSvg(MO.series(r, st.plot, (i) => ctx.instName(i)), { title: t('motion.plot.' + st.plot), xLabel: t('motion.plot.time'), limit: limitOn(r) }), t('motion.svg.file', { name: ctx.fileBase(), plot: t('motion.plot.' + st.plot) }), 'image/svg+xml'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motSvg: '1' } })));
     return kids;
   }
 
@@ -152,7 +179,7 @@ export function createMotion(ctx) {
     if (!st.active) { card?.remove(); card = null; return; }
     if (!card) { card = el('div', { className: 'pc-measure pc-stk pc-mot', role: 'region', 'aria-label': t('motion.title'), 'data-motion': '' }); ctx.stage.append(card); }
     const asm = ctx.asm();
-    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('motion.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn pc-btn-sm', { dataset: { motClose: '1' } }))];
+    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('motion.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motClose: '1' } }))];
     const js = joints();
     if (!js.length) { kids.push(el('p', { className: 'pc-props-sub' }, t('motion.no_joint'))); card.replaceChildren(...kids); return; }
     const j = cur();
@@ -170,20 +197,26 @@ export function createMotion(ctx) {
     const insts = asm.instances;
     kids.push(el('div', { className: 'pc-stk-row' },
       labelled(t('motion.follow'), select(insts.map((i) => [i.id, i.name]), st.inst, (v) => { st.inst = v; }, { dataset: { motInst: '1' } })),
-      btn(t('motion.follow.middle'), () => { st.tracks.push({ inst: st.inst, at: null, name: ctx.instName(st.inst) + ' ' + (st.tracks.length + 1) }); st.result = null; render(); }, 'pc-btn pc-btn-sm', { dataset: { motAddMid: '1' } }),
-      btn(t(st.picking ? 'app.btn.cancel' : 'motion.follow.point'), () => { if (st.picking) { st.picking = false; ctx.status(''); render(); } else beginPick(); }, 'pc-btn pc-btn-sm', { dataset: { motAddPoint: '1' }, title: t('motion.follow.point.title') })));
-    if (st.tracks.length) kids.push(el('ul', { className: 'pc-mot-tracks' }, ...st.tracks.map((q, i) => el('li', {}, q.name + (q.at ? ' (' + q.at.map((v) => f(v, 2)).join(', ') + ')' : ' ' + t('motion.follow.middle_of')), btn('×', () => { st.tracks.splice(i, 1); st.result = null; render(); }, 'pc-btn pc-btn-sm', { title: t('motion.follow.remove'), 'aria-label': t('motion.follow.remove'), dataset: { motRemove: String(i) } })))));
+      btn(t('motion.follow.middle'), () => { st.tracks.push({ inst: st.inst, at: null, name: ctx.instName(st.inst) + ' ' + (st.tracks.length + 1) }); st.result = null; render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motAddMid: '1' } }),
+      btn(t(st.picking ? 'app.btn.cancel' : 'motion.follow.point'), () => { if (st.picking) { st.picking = false; ctx.status(''); render(); } else beginPick(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motAddPoint: '1' }, title: t('motion.follow.point.title') })));
+    if (st.tracks.length) kids.push(el('ul', { className: 'pc-mot-tracks' }, ...st.tracks.map((q, i) => el('li', {}, q.name + (q.at ? ' (' + q.at.map((v) => f(v, 2)).join(', ') + ')' : ' ' + t('motion.follow.middle_of')), btn(t('trace.keep'), () => keepTrace(i), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { title: t('trace.keep.title'), dataset: { motKeep: String(i) } }), btn('×', () => { st.tracks.splice(i, 1); st.result = null; render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { title: t('motion.follow.remove'), 'aria-label': t('motion.follow.remove'), dataset: { motRemove: String(i) } })))));
+    if (st.tracks.length) kids.push(el('div', { className: 'pc-stk-row' }, labelled(t('trace.f.from'), select([['', t('trace.from_fixed')], ...insts.map((i) => [i.id, i.name])], insts.some((i) => i.id === st.rel) ? st.rel : '', (v) => { st.rel = v; }, { dataset: { motRel: '1' } }))));   // 0.14 MW.262
     const clr = el('input', { type: 'checkbox', id: id(), checked: st.clearance, dataset: { motClearance: '1' } });
     clr.addEventListener('change', () => { st.clearance = clr.checked; st.result = null; render(); });
     kids.push(el('div', { className: 'pc-stk-row' }, el('label', { className: 'pc-stk-field', htmlFor: clr.id }, el('span', {}, t('motion.clearance')), clr),
-      ...(st.clearance ? [labelled(t('motion.limit'), num(st.limit === '' ? NaN : +st.limit, (v) => { st.limit = String(v); st.result = null; }, { dataset: { motLimit: '1' }, value: st.limit === '' ? '' : f(+st.limit) }))] : [])));
+      ...(st.clearance ? [labelled(t('motion.limit'), limitInput())] : [])));
     // ORS4.4: contact that stops the study
     const stopBox = el('input', { type: 'checkbox', id: id(), checked: st.stop, dataset: { motStop: '1' } });
     stopBox.addEventListener('change', () => { st.stop = stopBox.checked; st.result = null; render(); });
     kids.push(el('div', { className: 'pc-stk-row' }, el('label', { className: 'pc-stk-field', htmlFor: stopBox.id }, el('span', {}, t('motion.stop.label')), stopBox),
       ...(st.stop ? [labelled(t('motion.stop.volume'), num(st.stopVolume, (v) => { st.stopVolume = Math.max(0, v); st.result = null; }, { min: 0, dataset: { motStopVolume: '1' } }))] : []),
-      ...(st.stop && st.stopIgnore.length ? [btn(t('motion.stop.ignored', { n: st.stopIgnore.length }), () => { st.stopIgnore = []; st.result = null; render(); }, 'pc-btn pc-btn-sm', { dataset: { motStopClear: '1' } })] : [])));
-    kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.run'), () => run(), 'pc-btn is-primary pc-btn-sm', { dataset: { motRun: '1' } })));
+      ...(st.stop && st.stopIgnore.length ? [btn(t('motion.stop.ignored', { n: st.stopIgnore.length }), () => { st.stopIgnore = []; st.result = null; render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motStopClear: '1' } })] : [])));
+    if (ctx.asm()?.contactSets?.some((s) => s.on !== false)) {   // 0.14 MW.448: stop where the parts of a contact set touch
+      const setBox = el('input', { type: 'checkbox', id: id(), checked: st.stopSets, dataset: { motStopSets: '1' } });
+      setBox.addEventListener('change', () => { st.stopSets = setBox.checked; st.result = null; render(); });
+      kids.push(el('div', { className: 'pc-stk-row' }, el('label', { className: 'pc-stk-field', htmlFor: setBox.id }, el('span', {}, t('mw448.motion_stop')), setBox)));
+    }
+    kids.push(el('div', { className: 'pc-actions' }, btn(t('motion.run'), () => run(), 'pc-btn btn-plot btn-xs-cc is-primary pc-btn-sm', { dataset: { motRun: '1' } })));
     if (st.picking) kids.push(el('p', { className: 'pc-props-sub', dataset: { motPicking: '1' } }, t('motion.pick.status')));
     if (st.error) kids.push(el('p', { className: 'pc-note', role: 'alert', dataset: { motError: '1' } }, st.error));
     if (st.result) kids.push(...resultNodes(st.result));

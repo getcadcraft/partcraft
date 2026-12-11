@@ -23,12 +23,20 @@
  *   spur gears (ISO 54 modules, ISO 53 basic rack)          one Gear feature on the top plane: module `module`, `teeth`, face `width`, `bore`; 20°
  *                                                           pressure angle, no backlash; each size (module) is a configuration
  * The part's material is steel (7.85 g/cm³), so the mass panel and the BOM read a weight.
+ *
+ * Modeled thread (0.14 MW.217), hex bolts, screws and nuts only: makeTemplate(id, size, { thread: 'modelled', clearance (mm,
+ * radial), length (mm, screws and bolts) }) gives one size (no parameters or configurations: the thread would not follow
+ * them) with a real helical thread for printing: a Thread feature (threads.js) on the nut's bore, drawn at the thread's minor
+ * size, or on the shank (ISO 4017: the whole shank; ISO 4014 and inch bolts: the standard's b from the tip), and a lead-in
+ * cut 30° to the axis at both ends of the bore or at the tip. part.stdPart keeps the choice.
  */
 import * as P from './part.js';
 import * as S from './sketch.js';
 import { addPolygon, addSlot } from './sketch-tools.js';
 import { applyPartParams } from './params-part.js';
-import { PART_FAMILIES, partSizes, partOptions, makePart, PART_STANDARDS } from './shapes/parts.js';
+import { PART_FAMILIES, partSizes, partOptions, makePart, PART_STANDARDS, nominalLengths } from './shapes/parts.js';
+import { threadDims, DEFAULT_CLEARANCE } from './threads.js';   // 0.14 MW.217
+import { t } from './i18n.js';
 import { defaultMate } from './mate-defaults.js';   // ORS4.16
 
 const IN = 25.4;
@@ -76,13 +84,73 @@ function rows(id) {
 /** The sizes a template opens at: [{ size, name }] (name = the configuration's, e.g. "M10 × 40"). */
 export const templateSizes = (id) => rows(id).map((r) => ({ size: r.size, name: r.name }));
 
-/** The part for a family, set to one of its sizes (default the first). */
-export function makeTemplate(id, size = null) {
+// ---------------------------------------------------------------- 0.14 MW.217: a modeled thread
+
+/** The families that can carry a modeled thread, and which side of it they are. */
+export const THREADABLE = { iso4017: 'screw', iso4014: 'screw', 'asme-hex-bolt': 'screw', iso4032: 'nut', 'asme-hex-nut': 'nut' };
+export const MAX_CLEARANCE = 1;   // mm: the dialogs' limit
+export const goodClearance = (c) => typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= MAX_CLEARANCE;
+const lengthOpt = (id, mm) => ({ length: id === 'asme-hex-bolt' ? mm / IN : mm });   // parts.js takes the inch family's length in inches
+
+/** The thread of a size: { form, size, d, d1, p } (ISO metric coarse; UNC for the inch families), or null. */
+export function threadOf(id, size) {
+  const z = THREADABLE[id] ? partSizes(id).find((x) => x.size === size) : null;
+  if (!z) return null;
+  const form = id.startsWith('asme') ? 'unc' : 'iso', name = form === 'unc' ? z.label : z.size;
+  const g = threadDims(form, name);
+  return g ? { form, size: name, d: g.d, d1: g.d1, p: g.p } : null;
+}
+
+/** The nominal lengths a screw or bolt can be made at: [{ length (mm), name }]. */
+export function templateLengths(id, size) {
+  if (THREADABLE[id] !== 'screw') return [];
+  return nominalLengths(id).flatMap((length) => { const r = makePart(id, size, lengthOpt(id, length)); return r.ok ? [{ length, name: r.part.sizeText }] : []; });
+}
+
+/** A cut turned about the part's Y axis: the region through the [radius, height] corners. */
+function turnedCut(part, corners) {
+  const sk = S.newSketch();
+  S.addLine(sk, [0, 0], [0, 1], { construction: true });
+  const first = S.addLine(sk, corners[0], corners[1]);
+  let last = first;
+  for (let k = 2; k < corners.length; k++) last = S.addLine(sk, last.p2, corners[k]);
+  S.addLine(sk, last.p2, first.p1);
+  const f = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+  return P.addFeature(part, 'revolve', { sketch: f.id, op: 'cut', angle: 360 });
+}
+
+const LEAD = Math.tan(30 * Math.PI / 180);   // the lead-in makes 30° with the thread's axis
+
+/** The thread and its lead-ins on a built template: the round face `face`; a nut `height` high, or a shank `length` long. */
+function modelThread(part, { th, kind, face, threadLength, height, length, clearance }) {
+  P.addFeature(part, 'thread', { faces: [{ name: face }], form: th.form, size: th.size, length: threadLength, flip: false, modelled: true, clearance, hand: 'right' });
+  const over = 0.25 * th.p;
+  if (kind === 'nut') {
+    // from the thread's major radius (with the clearance) on the end face in to just inside the bore
+    const R = th.d / 2 + clearance, rin = 0.45 * th.d1, deep = (R - rin) / LEAD;
+    for (const [y, into] of [[0, 1], [height, -1]]) turnedCut(part, [[rin, y - into * over], [R + over * LEAD, y - into * over], [rin, y + into * deep]]);
+  } else {
+    // from the thread's root radius (less the clearance) on the tip face out to past the crest
+    const r0 = th.d1 / 2 - clearance, out = th.d / 2 + over;
+    turnedCut(part, [[r0 - over * LEAD, -length - over], [out, -length - over], [out, -length + (out - r0) / LEAD]]);
+  }
+}
+
+/** The part for a family, set to one of its sizes (default the first). opts: see the top of this file. */
+export function makeTemplate(id, size = null, opts = {}) {
   const tpl = findTemplate(id);
   if (!tpl) throw new Error('No template for ' + id);   // i18n-ignore (developer message: the UI lists only TEMPLATES)
   const all = rows(id);
   const row = all.find((r) => r.size === size) || all[0];
-  const v = row.values;
+  const th = opts.thread === 'modelled' ? threadOf(id, row.size) : null;
+  const v = { ...row.values };
+  const clearance = th ? opts.clearance ?? DEFAULT_CLEARANCE : 0;
+  if (th && !goodClearance(clearance)) throw new Error('Bad clearance ' + clearance);   // i18n-ignore (developer message: the dialogs check it first)
+  if (th && THREADABLE[id] === 'screw' && opts.length) {
+    if (!makePart(id, row.size, lengthOpt(id, opts.length)).ok) throw new Error('Bad length ' + opts.length);   // i18n-ignore (developer message: the dialogs offer templateLengths)
+    v.l = Number(opts.length.toFixed(4));
+  }
+  let face = null;   // the round face a modeled thread goes on
   const part = P.newPart(tpl.name + ' ' + tpl.standard);
   const links = [];
   const sketch = (draw) => { const sk = S.newSketch(); const dims = draw(sk); return { f: P.addFeature(part, 'sketch', { plane: TOP, sketch: sk }), dims }; };
@@ -95,13 +163,15 @@ export function makeTemplate(id, size = null) {
       extrude(head, v.k, 'k');
       const shank = sketch((sk) => ({ d: round(sk, v.d) }));
       dim(shank, shank.dims.d, 'd');
-      extrude(shank, v.l, 'l', { reverse: true });
+      const rod = extrude(shank, v.l, 'l', { reverse: true });
+      face = rod.id + '.side:' + shank.dims.d.refs[0];   // i18n-ignore: a face name (identifier)
       break;
     }
     case 'iso4032': case 'asme-hex-nut': {
-      const sk = sketch((s) => ({ s: hexagon(s, v.s), d: round(s, v.d) }));
-      dim(sk, sk.dims.s, 's'); dim(sk, sk.dims.d, 'd');
-      extrude(sk, v.height, 'height');   // "m" is the metre in an expression
+      const sk = sketch((s) => ({ s: hexagon(s, v.s), d: round(s, th ? th.d1 : v.d) }));   // a modeled thread: the bore at the minor size
+      dim(sk, sk.dims.s, 's'); if (!th) dim(sk, sk.dims.d, 'd');
+      const nut = extrude(sk, v.height, 'height');   // "m" is the metre in an expression
+      face = nut.id + '.side:' + sk.dims.d.refs[0];   // i18n-ignore: a face name (identifier)
       break;
     }
     case 'iso7089': {
@@ -152,5 +222,13 @@ export function makeTemplate(id, size = null) {
   part.configs = { rows: all.map((r) => ({ name: r.name, values: r.values })), active: row.name };
   const res = applyPartParams(part);
   if (res && res.ok === false) throw new Error('The template does not solve: ' + (res.errors || []).map((e) => e.message).join('; '));   // i18n-ignore (developer message: the test solves every size)
+  if (th) {
+    delete part.params; delete part.configs;   // one size: the thread and the lead-ins would not follow a parameter
+    const kind = THREADABLE[id];
+    const dims = kind === 'screw' ? makePart(id, row.size, lengthOpt(id, v.l)).part.dims : null;
+    modelThread(part, { th, kind, face, clearance, height: v.height, length: v.l, threadLength: dims && id !== 'iso4017' && dims.b < v.l ? dims.b : null });
+    part.name = t('std.thread.name', { name: part.name });
+    part.stdPart = { family: id, size: row.size, ...(kind === 'screw' ? { length: v.l } : {}), thread: 'modelled', clearance };
+  }
   return part;
 }

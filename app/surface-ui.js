@@ -136,9 +136,9 @@ export function installSurfaceUI(host) {
     host.renderProps();
     return true;
   }
-  const edgeBtn = (f, key, label) => host.btn(edgeSlot && edgeSlot.id === f.id && edgeSlot.key === key ? t('ui.surface.picking_done') : label, () => armEdges(f, key), edgeSlot && edgeSlot.id === f.id && edgeSlot.key === key ? 'pc-btn is-primary' : 'pc-btn', { dataset: { slot: 'edges-' + key } });
+  const edgeBtn = (f, key, label) => host.btn(edgeSlot && edgeSlot.id === f.id && edgeSlot.key === key ? t('ui.surface.picking_done') : label, () => armEdges(f, key), edgeSlot && edgeSlot.id === f.id && edgeSlot.key === key ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { slot: 'edges-' + key } });
 
-  const pickBtn = (f, key, label) => host.btn(armed && armed.id === f.id && armed.key === key ? t('ui.surface.picking_cancel') : label, () => arm(f, key), armed && armed.id === f.id ? 'pc-btn is-primary' : 'pc-btn', { dataset: { slot: key } });
+  const pickBtn = (f, key, label) => host.btn(armed && armed.id === f.id && armed.key === key ? t('ui.surface.picking_cancel') : label, () => arm(f, key), armed && armed.id === f.id ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { slot: key } });
   const sheetSelect = (f, key, extra = []) => {
     const opts = [...extra, ...sheetsBefore(f).map((g) => [g.id, g.name])];
     if (!opts.length) opts.push(['', t('ui.surface.no_sheet_before')]);
@@ -156,7 +156,7 @@ export function installSurfaceUI(host) {
         grid.push(...host.field(t('ui.surface.operation'), host.selectInput(opOptions(), f.op, (v) => set(f, t('ui.surface.operation'), (g) => { g.op = v; }))));
         grid.push(...host.field(t('ui.surface.form.level'), host.selectInput([['', t('ui.surface.form.level_auto')], ['0', '0'], ['1', '1'], ['2', t('ui.surface.form.level_2')], ['3', '3']], f.level === null ? '' : String(f.level), (v) => set(f, t('ui.surface.form.level'), (g) => { g.level = v === '' ? null : Number(v); }))));
         grid.push(note(t('ui.surface.form.note')));
-        out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.surface.form.edit'), () => host.editForm?.(f.id), 'pc-btn is-primary', { dataset: { act: 'edit-form' } })));
+        out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.surface.form.edit'), () => host.editForm?.(f.id), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { act: 'edit-form' } })));
         break;
       }
       case 'patch':
@@ -242,7 +242,7 @@ export function installSurfaceUI(host) {
           const pk = host.pick, flat = pk && pk.kind === 'face' && pk.flat && pk.ref;
           out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('gordon.ui.title')),
             rows.length ? el('ul', { className: 'pc-list' }, ...rows) : el('p', { className: 'pc-note' }, t('gordon.ui.none')),
-            el('div', { className: 'pc-actions' }, add, host.btn(t('gordon.ui.add_face'), () => set(f, t('gordon.ui.undo'), (h) => { h.tangent = [...(h.tangent || []), pk.ref].slice(0, 4); }), 'pc-btn', { disabled: !flat || planes.length >= 4, title: t('gordon.ui.add_face_title'), dataset: { gordonTangentFace: '' } })),
+            el('div', { className: 'pc-actions' }, add, host.btn(t('gordon.ui.add_face'), () => set(f, t('gordon.ui.undo'), (h) => { h.tangent = [...(h.tangent || []), pk.ref].slice(0, 4); }), 'pc-btn btn-line btn-xs-cc', { disabled: !flat || planes.length >= 4, title: t('gordon.ui.add_face_title'), dataset: { gordonTangentFace: '' } })),
             el('p', { className: 'pc-note' }, t('gordon.ui.note'))));
         }
         if (r?.gordon) out.push(dl([[t('ui.surface.gordon.network'), describeGordon(r.gordon)], [t('ui.surface.result'), f.solid ? t('ui.surface.gordon.closed_solid') : t('ui.surface.gordon.sheet_body')]]));

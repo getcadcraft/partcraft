@@ -29,10 +29,11 @@ To bring your projects over first, see [Bring your projects over as STEP](topic:
 |---|---|
 | Extrude (new body, join, cut) | {{ui:Extrude}} and {{ui:Cut}}: [Extrude a boss and cut through it](topic:extrude-and-cut) |
 | Revolve | {{ui:Revolve}} and {{ui:Revolved cut}}: [Revolve a turned part](topic:revolve) |
-| Sweep, loft | {{ui:Sweep}}, {{ui:Loft}}: [Sweep, loft and draft](topic:sweep-loft-draft) |
+| Sweep, pipe, loft | {{ui:Sweep}}, {{ui:Pipe}}, {{ui:Loft}}: [Sweep, pipe, loft and draft](topic:sweep-loft-draft) |
 | Rib | {{ui:Rib}}: [Ribs and gussets](topic:rib) |
 | Hole, thread | {{ui:Hole}} at sketch points: [Drill holes and counterbores](topic:holes). Threads: [Threads on shafts and bores](topic:threads) |
 | Fillet, chamfer, shell | {{ui:Fillet}}, {{ui:Chamfer}}, {{ui:Shell}}: [Round, bevel and hollow](topic:fillet-chamfer-shell) |
+| Select every parallel edge | Pick one straight edge, then {{ui:Select parallel edges}} (ribbon: {{ui:View}} tab, {{ui:Clipboard}} panel's arrow; menus: Edit group, {{ui:More}}): [Selection filter](topic:selection-filter) |
 | Draft | {{ui:Draft}}: [Sweep, loft and draft](topic:sweep-loft-draft) |
 | Offset plane, axis, point | {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}} under {{ui:More}}: [Reference planes, axes and points](topic:reference-geometry) |
 | Rectangular pattern, circular pattern, mirror | {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}}: [Pattern and mirror features](topic:patterns-mirror). Along a curve: {{ui:Path pattern}} |
@@ -64,6 +65,8 @@ To bring your projects over first, see [Bring your projects over as STEP](topic:
 | Weldment corner treatments: miter, butt, cope | **Corners** on a {{ui:Structural member}}: [Frames from steel sections](topic:structural-members) |
 | Export a robot description (URDF, MJCF, SDF) | {{ui:Export}} › {{ui:Robot description (URDF, MJCF, SDF)}}: [Export an assembly as a robot description](topic:export-robot) |
 | Interference | {{ui:Clash}}: [Check an assembly for clashes and motion](topic:check-assembly) |
+| Clearance check, minimum gap between parts | **Assembly › Clearance** in an assembly (in the lab): [Check clearance](topic:check-assembly#check-clearance-what-comes-closer-than-a-gap) |
+| Tool access check, wrench clearance | {{ui:Socket reach}} in an assembly: [Can a socket reach it?](topic:check-assembly#can-a-socket-reach-it) |
 | Motion study | {{ui:Motion}} and the joint's value sliders: [Check an assembly for clashes and motion](topic:check-assembly) |
 | Exploded view, bill of materials | Exploded views and the parts list: [Parts list, exploded views and moving parts](topic:assembly-bom-explode) |
 | Tolerance stack-up | {{ui:Stack-up}} in an assembly |

@@ -4,7 +4,7 @@
  * A part that takes long to build (750 features: 3 s; a 40 × 40 hole plate: 9 s) is rebuilt here, so the page keeps
  * answering; partcraft.js sends the newest part and draws the result when it lands (the newest request wins).
  *
- *   meshRegen({ part, upTo, manifoldUrl }, ctx) → kernel.js regenerate()'s result (plain data: Maps, typed arrays)
+ *   meshRegen({ part, upTo, manifoldUrl, threadSizes }, ctx) → kernel.js regenerate()'s result (plain data: Maps, typed arrays)
  *     manifoldUrl  the page's own URL of manifold-3d (import.meta.resolve: the import map does not reach a worker); the module
  *                  is loaded once per worker, so its checkpoints (kernel.js, D7.51) stay for the next rebuild
  *     progress     ctx.progress(features done / features to build), at most ~6 a second
@@ -12,6 +12,8 @@
  */
 import { addOps } from './worker-ops.js';
 import { regenerate } from './kernel.js';
+import { setWorkerSizes } from './thread-sizes.js';   // 0.14 MW.508
+import { previewAnswer } from './step-preview-data.js';
 
 let M = null, loading = null;
 async function manifold(url) {
@@ -20,12 +22,20 @@ async function manifold(url) {
   return loading;
 }
 
-export async function meshRegen({ part, upTo = null, manifoldUrl }, ctx = { progress() {}, transfer() {} }) {
+export async function meshRegen({ part, upTo = null, manifoldUrl, threadSizes = [] }, ctx = { progress() {}, transfer() {} }) {
   const m = await manifold(manifoldUrl);
+  setWorkerSizes(threadSizes);   // 0.14 MW.508: sizes of your own the page has (the part's threads may use them)
   let last = 0;
   const r = regenerate(part, m, { upTo, progress: (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } } });
   if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'triStyle', 'edgeSegs', 'segEdge']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);
   return r;
 }
 
-addOps({ meshRegen });
+/** 0.14 MW.257: the part as it stood after `upTo` features, for the history's hover preview: it starts from the states this worker keeps
+ *  and keeps none, and gives up after `ms` → { late: true }. Only what the preview draws and checks comes back. */
+export async function meshPreview({ part, upTo, ms, manifoldUrl }) {
+  const r = regenerate(part, await manifold(manifoldUrl), { upTo, checkpoints: 'read', deadline: performance.now() + ms });
+  return previewAnswer(r);
+}
+
+addOps({ meshRegen, meshPreview });

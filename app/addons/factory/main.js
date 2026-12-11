@@ -21,7 +21,7 @@ export function activate(api) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
   const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const button = (key, fn, disabled = false) => { const b = mk('button', 'pc-btn', t(key)); b.type = 'button'; b.disabled = disabled; b.setAttribute('data-ff-act', key); b.addEventListener('click', fn); return b; };
+  const button = (key, fn, disabled = false) => { const b = mk('button', 'pc-btn btn-line btn-xs-cc', t(key)); b.type = 'button'; b.disabled = disabled; b.setAttribute('data-ff-act', key); b.addEventListener('click', fn); return b; };
   function render() {
     if (!pane) return;
     const wrap = mk('div', 'pc-block'); wrap.setAttribute('data-ff-part', '');

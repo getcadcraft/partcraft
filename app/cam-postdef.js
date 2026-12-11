@@ -14,7 +14,10 @@
  *   post fanuc                        id (letters, digits, - _)
  *   name Fanuc-style control (.nc)    shown in the Control list
  *   extension nc
- *   line-numbers 10                   N10, N20 … on every `emit` line; `off` for none
+ *   line-numbers 10                   N10, N20 … on every `emit` line; `off` for none. Options after the step (0.14, conversational controls):
+ *                                     `from 0` the first number (default: the step), `bare` the number alone with no letter (0, 1, 2 …),
+ *                                     `all` raw and comment lines are counted too
+ *   helical-arcs lines                an arc that also changes the tool-axis position is written as short lines (default: as an arc)
  *   decimal-point yes                 10. instead of 10 (comments never carry the point)
  *   canned-cycles yes                 no = holes are written as the moves they stand for
  *   modal motion G0 G1 G2 G3          words of a group are written only when they change
@@ -31,7 +34,9 @@
  *
  * A word is typed text with {variable|filter} holes. Suffix ~ makes it modal (G0~, X{x}~, {hole.x}~): it is written only
  * when it differs from what was last written (a group word against its group, a letter+number against that letter);
- * suffix ! forces it to be written (it is still remembered). Filters: upper lower pad:N cut:N safe int.
+ * suffix ! forces it to be written (it is still remembered). Filters: upper lower pad:N cut:N safe int ident, and for numbers
+ * sign (explicit sign, +10.5 and -3) and dec:N (at most N decimals, 0 to 6, trailing zeros dropped; dec:0 is a whole number).
+ * ident = letters, digits and _ only (every other character becomes _), for a program name a control reads.
  * EXPR: a variable, a number, yes/no/none, text, `a??b` (a, else b), `a == b`, `a != b`, `not a`, `a and b`, `a or b`.
  * A name that is not a variable is plain text (G81, mist, r).
  *
@@ -84,7 +89,7 @@ export const POST_VARS = {
   coolant: ['coolant.mode'],
   motion: ['x', 'y', 'z', 'f', 'moved'],
   arc: ['arc.g', 'arc.i', 'arc.j', 'arc.cx', 'arc.cy'],
-  cycle: ['cycle.kind', 'cycle.init', 'feed', 'code', 'hole.x', 'hole.y', 'hole.z', 'hole.r', 'hole.q', 'hole.top', 'hole.return', 'hole.first'],
+  cycle: ['cycle.kind', 'cycle.init', 'feed', 'code', 'hole.x', 'hole.y', 'hole.z', 'hole.r', 'hole.q', 'hole.top', 'hole.return', 'hole.first', 'hole.depth', 'hole.clear', 'hole.clear2', 'hole.pass'],
 };
 export const POST_EVENTS = {
   start: ['global', 'tool'], operation: ['global', 'operation'], 'tool-change': ['global', 'tool', 'toolChange'], spindle: ['global', 'spindle'],
@@ -95,7 +100,21 @@ export const POST_EVENTS = {
 };
 const KNOWN = new Set(Object.values(POST_VARS).flat());
 const NAMESPACES = new Set(['tool', 'op', 'stock', 'setup', 'first', 'hole', 'arc', 'at', 'cycle', 'coolant', 'rot', 'probe', 'thread', 'spin', 'pivot']);
-const FILTERS = { upper: (s) => String(s).toUpperCase(), lower: (s) => String(s).toLowerCase(), safe: safeComment, int: (s) => String(Math.round(+s)) };
+const FILTERS = { upper: (s) => String(s).toUpperCase(), lower: (s) => String(s).toLowerCase(), safe: safeComment, int: (s) => String(Math.round(+s)), ident: (s) => String(s).replace(/[^A-Za-z0-9_]/g, '_') };
+const NUM_FILTERS = new Set(['sign', 'dec']);
+/** A number as a word writes it: the 1 µm form of num() (or `dec:N` decimals), with `sign` an explicit + on a number that is not negative. */
+function fmtNum(v, filters, point) {
+  let dec = null, sign = false;
+  for (const f of filters) { if (f.name === 'dec') dec = f.n; else if (f.name === 'sign') sign = true; }
+  let s;
+  if (dec === null) s = num(v, point);
+  else {
+    s = (dec > 3 ? v : q(v)).toFixed(dec);
+    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, point ? '.' : '');
+    if (/^-0(\.0*)?\.?$/.test(s)) s = s.slice(1);
+  }
+  return sign && !s.startsWith('-') ? '+' + s : s;
+}
 
 // ------------------------------------------------------------------------------------------------ parsing
 
@@ -144,8 +163,9 @@ function parseTemplate(text, ctx, ln) {
     const [ex, ...fs] = text.slice(o + 1, c).split('|');
     const filters = fs.map((f) => {
       const [name, arg] = f.split(':');
+      if (name === 'dec') { if (!/^[0-6]$/.test(arg || '')) throw new PostError(ln, 'cam.post.err.filter_arg', { name }); return { name, n: +arg }; }
       if (name === 'pad' || name === 'cut') { if (!/^\d{1,3}$/.test(arg || '')) throw new PostError(ln, 'cam.post.err.filter_arg', { name }); return { name, n: +arg }; }
-      if (!FILTERS[name]) throw new PostError(ln, 'cam.post.err.unknown_filter', { name });
+      if (!FILTERS[name] && !NUM_FILTERS.has(name)) throw new PostError(ln, 'cam.post.err.unknown_filter', { name });
       return { name };
     });
     parts.push({ e: parseOperand(ex.trim(), ctx, ln), filters });
@@ -171,8 +191,9 @@ function parseWord(w, ctx, ln) {
   if (core.endsWith('!')) { force = true; core = core.slice(0, -1); }
   if (core.endsWith('~')) { modal = true; core = core.slice(0, -1); }
   if (force && !modal) throw new PostError(ln, 'cam.post.err.force_alone', { word: w });
-  const m = /^([A-Za-z])\{([^{}|]+)\}$/.exec(core);
-  const node = { parts: parseTemplate(core, ctx, ln), modal, force, addr: m ? m[1] : null, expr: m ? parseOperand(m[2].trim(), ctx, ln) : null, src: core };
+  const m = /^([A-Za-z])\{([^{}|]+)((?:\|[^{}|]+)*)\}$/.exec(core);
+  const parts = parseTemplate(core, ctx, ln);
+  const node = { parts, modal, force, addr: m ? m[1] : null, expr: m ? parseOperand(m[2].trim(), ctx, ln) : null, src: core, filters: m ? parts[1].filters.filter((f) => NUM_FILTERS.has(f.name)) : [] };
   if (modal && !node.parts.some((p) => typeof p !== 'string')) {
     if (!ctx.groupOf.has(core) && !m) throw new PostError(ln, 'cam.post.err.not_in_group', { word: core });
   }
@@ -182,7 +203,7 @@ function parseWord(w, ctx, ln) {
 /** Text → a post definition. */
 export function parsePost(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
-  const def = { id: '', name: '', ext: 'nc', lineStep: 0, point: false, canned: true, groups: {}, events: {}, lathe: false, latheDia: true };
+  const def = { id: '', name: '', ext: 'nc', lineStep: 0, lineFrom: null, lineBare: false, lineAll: false, helixLines: false, point: false, canned: true, groups: {}, events: {}, lathe: false, latheDia: true };
   const ctx = { names: new Set(), groupOf: new Map() };
   // pre-pass: names made by `set` and `for`, and the modal groups (so the order of lines does not matter)
   lines.forEach((raw, k) => {
@@ -207,7 +228,15 @@ export function parsePost(text) {
         case 'post': if (!/^[A-Za-z0-9_-]{1,40}$/.test(rest)) throw new PostError(ln, 'cam.post.err.id'); def.id = rest; return;
         case 'name': def.name = rest.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80); return;
         case 'extension': if (!/^[A-Za-z0-9]{1,8}$/.test(rest)) throw new PostError(ln, 'cam.post.err.extension'); def.ext = rest.toLowerCase(); return;
-        case 'line-numbers': if (rest === 'off') def.lineStep = 0; else if (/^\d{1,4}$/.test(rest) && +rest > 0) def.lineStep = +rest; else throw new PostError(ln, 'cam.post.err.line_numbers'); return;
+        case 'line-numbers': {
+          if (rest === 'off') { def.lineStep = 0; return; }
+          const m = /^(\d{1,4})((?:\s+(?:from\s+\d{1,5}|bare|all))*)$/.exec(rest);
+          if (!m || !(+m[1] > 0)) throw new PostError(ln, 'cam.post.err.line_numbers');
+          def.lineStep = +m[1]; def.lineFrom = null; def.lineBare = /\bbare\b/.test(m[2]); def.lineAll = /\ball\b/.test(m[2]);
+          const f = /from\s+(\d+)/.exec(m[2]); if (f) def.lineFrom = +f[1];
+          return;
+        }
+        case 'helical-arcs': if (rest !== 'lines' && rest !== 'arcs') throw new PostError(ln, 'cam.post.err.helical'); def.helixLines = rest === 'lines'; return;
         case 'decimal-point': case 'canned-cycles':
           if (rest !== 'yes' && rest !== 'no') throw new PostError(ln, 'cam.post.err.yes_no', { name: kw });
           if (kw === 'decimal-point') def.point = rest === 'yes'; else def.canned = rest === 'yes';
@@ -277,7 +306,7 @@ function same(a, b) {
 
 class Runner {
   constructor(def) {
-    this.def = def; this.out = []; this.n = 0; this.v = Object.create(null);
+    this.def = def; this.out = []; this.n = def.lineFrom == null ? 0 : def.lineFrom - def.lineStep; this.v = Object.create(null);
     this.slot = Object.create(null);    // modal numeric words by letter: raw value last written
     this.group = Object.create(null);   // modal text words by group: last word written
     this.pend = null;                   // words of the line being built
@@ -307,17 +336,22 @@ class Runner {
     for (const p of parts) {
       if (typeof p === 'string') { s += p; continue; }
       let v = this.ev(p.e);
-      if (typeof v === 'number') v = num(v, point);
+      const nf = p.filters.filter((f) => NUM_FILTERS.has(f.name));
+      if (nf.length && (typeof v === 'number' || (typeof v === 'string' && NUMBER.test(v)))) v = fmtNum(+v, nf, point);
+      else if (typeof v === 'number') v = num(v, point);
       else if (v === true) v = 'yes'; else if (v === false || v === null || v === undefined) v = '';
       v = String(v);
       for (const f of p.filters) {
+        if (NUM_FILTERS.has(f.name)) continue;
         if (f.name === 'pad') v = v.padStart(f.n, '0'); else if (f.name === 'cut') v = v.slice(0, f.n); else v = FILTERS[f.name](v);
       }
       s += v;
     }
     return s;
   }
-  line(s) { if (this.def.lineStep) { this.n += this.def.lineStep; this.out.push('N' + this.n + ' ' + s); } else this.out.push(s); }
+  line(s) { if (this.def.lineStep) { this.n += this.def.lineStep; this.out.push((this.def.lineBare ? '' : 'N') + this.n + ' ' + s); } else this.out.push(s); }
+  /** A raw or comment line: counted only when the post says `line-numbers … all`. */
+  plain(s) { if (this.def.lineAll) this.line(s); else this.out.push(s); }
   /** A word → {text} or null (left out); a modal word is remembered as it is made, so two in one line see each other. */
   word(w) {
     const point = this.def.point;
@@ -328,7 +362,7 @@ class Runner {
         if (typeof val === 'number') {
           if (!w.force && this.slot[w.addr] != null && q(this.slot[w.addr]) === q(val)) return null;
           this.slot[w.addr] = val;
-          return { text: w.addr + num(val, point) };
+          return { text: w.addr + fmtNum(val, w.filters, point) };
         }
       }
       const txt = this.text(w.parts, point);
@@ -352,8 +386,8 @@ class Runner {
   exec(list) {
     for (const s of list) {
       switch (s.t) {
-        case 'raw': this.out.push(this.text(s.parts, this.def.point)); break;
-        case 'comment': this.out.push('(' + safeComment(this.text(s.parts, false)) + ')'); break;
+        case 'raw': this.plain(this.text(s.parts, this.def.point)); break;
+        case 'comment': this.plain('(' + safeComment(this.text(s.parts, false)) + ')'); break;
         case 'word': case 'emit': {
           const ws = s.words.map((w) => this.word(w)).filter(Boolean);
           this.pend = (this.pend || []).concat(ws);
@@ -567,7 +601,7 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
         continue;
       }
       if (m.k === 'arc') {
-        if (zKept) { const c = out([m.c[0], m.c[1], m.p[2]]); R.move('arc', out(m.p), tx ? { ...m, c: [c[0], c[1]] } : m); }
+        if (zKept && !(def.helixLines && q(m.p[2]) !== q(lp[2]))) { const c = out([m.c[0], m.c[1], m.p[2]]); R.move('arc', out(m.p), tx ? { ...m, c: [c[0], c[1]] } : m); }
         else for (const pt of arcPoints(lp, m)) R.move('feed', out(pt), { f: m.f });
         lp = m.p;
         continue;
@@ -582,6 +616,9 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
         const at = tx ? tx([hl.at[0], hl.at[1], 0]) : hl.at;
         v['hole.x'] = at[0]; v['hole.y'] = at[1]; v['hole.z'] = hl.z + dzc; v['hole.r'] = hl.r + dzc; v['hole.q'] = hl.q; v['hole.top'] = hl.top + dzc;
         v['hole.return'] = hl.ret === 'r' ? 'r' : 'init'; v['hole.first'] = k === 0;
+        // measured from the hole's top face (a conversational cycle gives its heights that way): depth (negative), clearance, second clearance, step
+        v['hole.depth'] = hl.z - hl.top; v['hole.clear'] = hl.r - hl.top; v['hole.clear2'] = (hl.ret === 'r' ? hl.r : m.init) - hl.top;
+        v['hole.pass'] = hl.q > 0 ? hl.q : hl.top - hl.z;
       };
       m.holes.forEach((hl, k) => { hv(hl, k); R.fire('cycle-hole'); });
       hv(lastHole, m.holes.length - 1);

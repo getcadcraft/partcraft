@@ -1,0 +1,61 @@
+---
+title: Datum flags and tolerance frames on the part
+summary: Stand datum flags and tolerance frames, and size notes, on the faces of the 3D part while you model; see them in the view and in an Annotations list, and send them to a drawing view in one step.
+section: tasks
+order: 127
+keywords: datum, flag, tolerance, frame, feature control frame, flatness, position, gd&t, gdt, size, annotation, annotations, pmi, model based, drawing, lost
+---
+
+Put a **datum flag** on a face, a **tolerance frame** such as "flatness 0.05" or "position 0.1 to A" on another, and a **size note** on a face or an edge, while you model. They show in the 3D view, they are listed under **Annotations** in the history tree, and **Add annotations** puts them on a drawing view without typing them again. The symbols are the same ones the drawing sheet uses.
+
+## Put one on
+
+Choose {{ui:Datum}}, {{ui:Tolerance frame}} or {{ui:Size note}} in the **View** group's {{ui:Views}} menu (or find them in the command search), then click a face. A size note also takes an edge. {{key:Esc}} ends the command.
+
+- **Datum** stands the next free letter (A, then B, and so on; I, O and Q are not used) on the face. Double-click it to choose another letter.
+- **Tolerance frame** opens a small box that starts as flatness 0.05. Choose the characteristic, the tolerance zone width in millimetres, the diameter sign and the material condition where the characteristic allows them, and up to three datums. A characteristic that needs a datum starts with one. The box refuses a combination the drawing would refuse, and says why.
+- **Size note** takes a text and either a plus and a minus, or an upper and a lower limit.
+
+Each add, edit, hide, delete and move is one undo step. Annotations are not history steps of the model and never make it rebuild.
+
+## In the view
+
+The symbol stands at the clicked point with a leader. It always faces you and keeps one readable size while you orbit and zoom. Drag it to move it away from the point. It is dimmed when its face is behind the part. {{ui:Show annotations}} hides or shows all of them in the view; they stay in the list.
+
+## In the tree
+
+**Annotations** lists one row per annotation, in words ("Datum A", "Flatness 0.05"). Click a row to select it and light up its face; double-click to edit; right-click for **Edit**, **Hide** and **Delete**. A row has a warning mark when a frame names a datum letter that no flag on the part has (the hover text says which), or when two flags have the same letter.
+
+## Check the annotations
+
+Press {{ui:Check annotations}} (the clipboard button on the **Annotations** row) to list what is wrong with the annotations, each with its fix. A click on a line selects that annotation and turns the view to it. A line with a button is put right by that button, which is one undo step; the list is checked again after it. When nothing is wrong the list says so, with how many annotations it checked.
+
+| What is wrong | Fix |
+|---|---|
+| A frame names a datum letter that no flag on the part has | **Remove the letter** from the frame (not offered when the frame needs that datum) |
+| Two flags have one letter | **Next free letter** for the later flag; frames that name the old letter are listed, not changed |
+| The face or edge is gone (lost) | **Pick again**, then click the face |
+| The characteristic does not fit the face: flatness on a face that is not flat, cylindricity or circularity on one that is not a cylinder or cone | Change the characteristic or the face: a click on the line opens the edit box |
+| A frame whose characteristic needs a datum (position, perpendicularity, parallelism, angularity, runout) has none | Add a datum: a click on the line opens the edit box |
+| A tolerance is zero, negative or not a number | Enter a value above zero: a click on the line opens the edit box |
+| A size note's upper limit is below its lower limit | **Swap the limits** |
+| Two annotations of the same kind and values on one face | **Delete the second** |
+| Some annotations are hidden (one line, with the count) | **Show all** |
+
+The face kind is judged only when the model tells it; when it cannot be told, no problem is listed. Dimensions and ordinate series have their own checks and are not in this list. When you press {{ui:Add annotations}} on a drawing view, annotations that are lost or have a bad tolerance or the wrong face kind are named in the status line; they are carried as before.
+
+## When the model changes
+
+After each rebuild an annotation finds its face again and moves with it: make the block taller and a frame on the top face rides up. If the face is gone (you deleted the hole), the annotation is marked **Lost**: it stays where it was, dashed, and is still listed. It is found again if the face comes back (undo, for example). A pinned point on a round face may settle on that face's own reference point after a rebuild.
+
+## On a drawing
+
+Select a view on the drawing sheet and press {{ui:Add annotations}}. Each datum flag and frame whose face shows in that view becomes an ordinary drawing symbol at the projected point, which you can move like any other. A flat face counts when it faces the view; a round hole counts when you look straight into it and its circle is among the view's visible edges. Size notes have no drawing symbol and are skipped. A symbol made earlier from the same annotation is not made again, so you can run it again after adding annotations. The status line says how many were added and how many were skipped. One undo step. After that the symbols on the sheet are the sheet's own: changing the annotation on the part does not change them.
+
+## Files
+
+Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files, and a part placed in an assembly does not show its annotations there.
+
+## Not built
+
+Sizes and ordinate dimensions on the part are in [Dimensions and ordinate dimensions on the part](topic:dimensions-on-the-part). Tolerance stack-up, checks against a standard, surface finish and weld symbols on the part, saved annotation views, and tolerances typed on sketch dimensions. See [Notes on the part](topic:notes-on-the-part) for plain numbered notes and [Notes, GD&T and symbols on the drawing](topic:drawing-notes) for the sheet.

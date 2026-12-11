@@ -10,36 +10,53 @@
  * optional and written only when used:
  *
  *   projection: 'first'          the whole drawing (absent = third angle)
+ *   tangent: 'thin'|'on'         tangent edges in every view (MW.161, drawing-tangent.js; absent = not drawn);
+ *                                one view says otherwise in layout[id].tangent ('off'|'thin'|'on')
+ *   layout[id].states: [id…]    assembly drawings (MW.396): saved states of the assembly drawn over that view in phantom lines
  *   portrait: true               sheet 1 stands upright
  *   scale: n                     sheet 1's scale, fixed (absent = picked to fit)
+ *   units: { unit, style?, step?, dual? }   inches or both units on every sheet (drawing-units.js, MW.256; absent = mm)
  *   sheets: [{ id:'s2', size?, portrait?, scale?, name? }]     more sheets; sheet 1 is always 's1' and has no entry
  *   views: [view]                added views, ids 'v<n>'
  *     { id, type:'standard', std:'front'|'back'|'left'|'right'|'top'|'bottom'|'iso' }
  *     { id, type:'section', of, line:[[u,v],[u,v]] or three points (aligned: bent at the middle one), flip?, letter }
+ *     { id, type:'section', of, line: 4, 6 … points, flip?, letter }          stepped: legs and square steps (MW.193)
  *     { id, type:'section', look:'front'|'top'|'right', at, letter }          (a copy of sheet 1's section)
  *     { id, type:'detail', of, at:[u,v], r, scale: 2|4|5|10, letter }
  *     { id, type:'aux', of, edge:[[u,v],[u,v]], flip?, letter }               looks square to that edge of the parent
+ *     { id, type:'aux', face: { name, at }, letter }                           looks square to a face of the part (MW.193)
  *     { id, type:'flat' }                                                      the sheet metal flat pattern
  *   breaks: [{ id:'b<n>', of: viewId, axis:'u'|'v', from, to }]               a long view shortened (from < to, view mm)
  *   breakouts: [{ id:'k<n>', of: viewId, at:[u,v], r, depth? }]               broken-out section inside a circle
- *   layout: { viewId: { sheet?, at?:[x,y], scale?, hidden?, free?, align?:{ to, axis:'h'|'v' } } }
+ *     … or shape:'rect', pts: two corners; shape:'outline', pts: the corners, smooth? (MW.193; at and r then lie round it)
+ *   layout: { viewId: { sheet?, at?:[x,y], scale?, hidden?, free?, labelOffset?:[dx,dy] sheet mm, align?:{ to, axis:'h'|'v' } } }
  *   nextId: n                    the next number for a new id (ids are never used twice)
+ *   cut                          assembly drawings: a hatch per part and parts left uncut (drawing-cut.js, MW.178)
+ *   status, statusStamp          the drawing's status and its stamp (MW.131, drawing-status.js)
  *
  * View ids: the built-in 'front', 'top', 'right', 'iso' (sheet 1's, in layout[id] when moved, scaled or hidden), 'section'
  * and 'detail' (sheet 1's single section and detail), and the added 'v<n>'. layout[id].at is the sheet millimetre of the
  * middle of the view's outline on its sheet. Notes (gdt.js) name a view id.
  */
 import { t } from './i18n.js';
+import { readUnits } from './drawing-units.js';   // MW.256
 import { readDims } from './drawing-dim-store.js';   // ORS4.11 dimensions and marks, ORS4.15 the remembered look
+import { readBlock as readFavBlock } from './drawing-favorites.js';   // 0.14 MW.330
 import { readItems, pruneAttach } from './drawing-items.js';   // ORS4.13 notes, tables, hatch, pictures, free lines, tags, balloons
 import { readPartsList } from './asm-parts-list.js';   // ORS4.14
+import { readStatus, readStatusStamp } from './drawing-status.js';   // MW.131
+import { TANGENT_MODES } from './drawing-tangent.js';   // MW.161
+import { readCut, cutKey } from './drawing-cut.js';   // MW.178
+import { isStepped, steppedOk, outlinePoly, selfCrossing, windowRound, MAX_STEP_POINTS, MAX_OUTLINE_POINTS } from './drawing-shapes2d.js';   // 0.14 MW.193
+import { cleanRef } from './topo-refs.js';
+import { readColors } from './drawing-color.js';
 
 export const BUILTIN_VIEWS = ['front', 'top', 'right', 'iso', 'section', 'detail'];
 export const STANDARD_VIEWS = ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'];
 export const VIEW_TYPES = ['standard', 'section', 'detail', 'aux', 'flat'];
 export const LOOKS = ['front', 'top', 'right'];
 export const MAX_VIEWS = 60, MAX_SHEETS = 20, MAX_BREAKS = 40;
-export const VIEW_SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];   // ISO 5455 (drawing.js SCALES)
+export const VIEW_SCALES = [10, 5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10, 1 / 20, 1 / 25, 1 / 50, 1 / 75, 1 / 100, 1 / 200, 1 / 500, 1 / 1000];   // ISO 5455 plus 1:2.5, 1:25, 1:75 (drawing.js SCALES)
 const DETAIL_TIMES = [2, 4, 5, 10];   // part.js DETAIL_SCALES
 const VIEW_ID = /^v[1-9]\d{0,4}$/, SHEET_ID = /^s([2-9]|[1-9]\d{1,4})$/, BREAK_ID = /^b[1-9]\d{0,4}$/, OUT_ID = /^k[1-9]\d{0,4}$/;
 const PAPER_KEYS = ['a4', 'a3', 'a2', 'a1', 'a0', 'ansi-a', 'ansi-b', 'ansi-c', 'ansi-d', 'ansi-e', 'auto'];
@@ -52,9 +69,9 @@ export const sameScale = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(a, b);
 export const validScale = (s) => num(s) && VIEW_SCALES.some((q) => sameScale(q, s));
 
 /** True when a drawing uses anything of this model (part.js: the file then says version 3). */
-export const usesViewSet = (d) => !!(d && (d.projection || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
-  || d.dims?.length || d.marks?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
-  || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
+export const usesViewSet = (d) => !!(d && (d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.status || d.statusStamp || d.projection || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
+  || d.dims?.length || d.marks?.length || d.ordinates?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
+  || d.favorites?.length || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
 
 /** The letters of sheet 1's section and detail are A and B; added views take the next free one (no I, O, Q: they read as digits). */
 export const LETTERS = 'CDEFGHJKLMNPRSTUVWXYZ'.split('');
@@ -66,7 +83,7 @@ export function nextLetter(d) {
 
 // ---------------------------------------------------------------- ids, sheets, views
 export function newId(d, prefix) {
-  const all = [...(d.views || []), ...(d.sheets || []), ...(d.breaks || []), ...(d.breakouts || []), ...(d.dims || []), ...(d.marks || []), ...(d.items || [])];   // ORS4.11: one counter for every id
+  const all = [...(d.views || []), ...(d.sheets || []), ...(d.breaks || []), ...(d.breakouts || []), ...(d.dims || []), ...(d.marks || []), ...(d.items || []), ...(d.ordinates || [])];   // ORS4.11: one counter for every id
   const n = Math.max(d.nextId || 1, prefix === 's' ? 2 : 1, ...all.map((x) => Number(x.id.slice(1)) + 1));
   d.nextId = n + 1;
   return prefix + n;
@@ -108,7 +125,7 @@ export function descendants(d, id) {
 export function defaultAlign(d, id) {
   if (id === 'top' || id === 'right') return { to: 'front', axis: 'fold' };
   const v = addedView(d, id);
-  if (v && (v.type === 'aux' || (v.type === 'section' && v.line))) return { to: v.of, axis: 'fold' };
+  if (v && ((v.type === 'aux' && !v.face) || (v.type === 'section' && v.line))) return { to: v.of, axis: 'fold' };   // MW.193: a view on a face is not lined up
   return null;
 }
 /** The alignment in force: the person's own, else the default unless it was broken (layout.free). */
@@ -154,6 +171,7 @@ export function removeView(d, id) {
   d.notes = (d.notes || []).filter((n) => !isGone(n.view));
   dropFrom(d, 'dims', (q) => !isGone(q.view));   // ORS4.11
   dropFrom(d, 'marks', (q) => !isGone(q.view));
+  dropFrom(d, 'ordinates', (q) => !isGone(q.view));   // MW.188
   dropFrom(d, 'items', (q) => !q.view || !isGone(q.view));   // ORS4.13: leaders, balloons and hatches go with their view
   if (d.holeTable && isGone(d.holeTable.view)) delete d.holeTable;
   for (const [k, l] of Object.entries(d.layout || {})) if (l.align && isGone(l.align.to)) setLayout(d, k, { align: null });
@@ -178,8 +196,9 @@ export function copyView(d, id, sheetId = 's1') {
   const made = addView(d, def, sheetId);
   const l = layoutOf(d, id);
   if (l.scale) setLayout(d, made, { scale: l.scale });
+  if (l.tangent) setLayout(d, made, { tangent: l.tangent });   // MW.161
   for (const b of (d.breaks || []).filter((q) => q.of === id)) addBreak(d, { of: made, axis: b.axis, from: b.from, to: b.to });
-  for (const b of (d.breakouts || []).filter((q) => q.of === id)) addBreakout(d, { of: made, at: [...b.at], r: b.r, ...(b.depth !== undefined ? { depth: b.depth } : {}) });
+  for (const b of (d.breakouts || []).filter((q) => q.of === id)) addBreakout(d, { ...JSON.parse(JSON.stringify(b)), of: made });
   return made;
 }
 
@@ -224,10 +243,27 @@ export const removeBreak = (d, id) => dropFrom(d, 'breaks', (b) => b.id !== id);
 export function addBreakout(d, b) {
   if ((d.breakouts || []).length >= MAX_BREAKS) throw new Error(t('draw.err.too_many_views', { n: MAX_BREAKS }));
   const q = { id: newId(d, 'k'), of: b.of, at: b.at, r: b.r, ...(b.depth !== undefined && b.depth !== null ? { depth: b.depth } : {}) };
+  if (b.shape && b.shape !== 'circle') {   // MW.193
+    Object.assign(q, { shape: b.shape, pts: b.pts.map((p) => [...p]), ...(b.shape === 'outline' && b.smooth ? { smooth: true } : {}) });
+    setWindow(q);
+  }
   d.breakouts = [...(d.breakouts || []), q];
   return q.id;
 }
 export const removeBreakout = (d, id) => dropFrom(d, 'breakouts', (b) => b.id !== id);
+
+/** MW.193: refuse a window that crosses itself or opens nothing, and keep at and r round it. */
+export function setWindow(q) {
+  if (q.shape === 'rect') {
+    const [a, c] = q.pts;
+    if (!(Math.abs(a[0] - c[0]) > 1e-3 && Math.abs(a[1] - c[1]) > 1e-3)) throw new Error(t('draw.err.window_empty'));
+  } else if (selfCrossing(outlinePoly(q))) throw new Error(t('draw.err.outline_crosses'));
+  const w = windowRound(q);
+  q.at = w.at; q.r = w.r;
+}
+
+/** MW.193: true when the drawing holds a stepped section, a view on a face or a window that is not round. */
+export const usesStepsFacesWindows = (d) => !!(d?.views?.some((v) => v.face || (v.type === 'section' && isStepped(v.line))) || d?.breakouts?.some((b) => b.shape));
 
 /**
  * The breaks a view is drawn with: its own, and (so the views stay lined up) front's across breaks on the top view and its
@@ -245,7 +281,7 @@ export function breaksFor(d, id) {
 }
 
 /** What the geometry of the added views depends on (the views must be made again when this changes). */
-export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views || [], d?.breakouts || []]);
+export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views || [], d?.breakouts || [], ...(d?.cut ? [cutKey(d.cut)] : [])]);
 
 // ---------------------------------------------------------------- reading an untrusted file
 /** Check the fields of this model in a file's drawing `d` and write the clean ones into `out`, or throw Error. */
@@ -253,7 +289,16 @@ export function readViewSet(d, out) {
   readDims(d, out);   // ORS4.11 / ORS4.15
   readItems(d, out);   // ORS4.13
   pruneAttach(out);   // MW.79: a symbol or item whose alignment line is not there is let go
+  if (d.favorites !== undefined) { const fv = readFavBlock(d.favorites); if (fv.length) out.favorites = fv; }   // 0.14 MW.330: the favorites its symbols were made from; a bad one is dropped
   if (d.hideGuides === true) out.hideGuides = true;
+  if (d.units !== undefined && d.units !== null) { const u = readUnits(d.units); if (!u) throw new Error(t('draw.err.file_bad')); if (u.unit !== 'mm' || u.dual) out.units = u; }   // MW.256
+  const status = readStatus(d.status), statusStamp = readStatusStamp(d.statusStamp);   // MW.131: cleaned, never a reason to refuse the file
+  if (status) out.status = status;
+  const cut = readCut(d.cut);   // MW.178
+  if (cut) out.cut = cut;
+  const colors = readColors(d.colors);
+  if (colors) out.colors = colors;
+  if (statusStamp) out.statusStamp = statusStamp;
   if (d.partsList !== undefined && d.partsList !== null) { const pl = readPartsList(d.partsList); if (!pl) throw new Error(t('draw.err.file_bad')); out.partsList = pl; }   // ORS4.14
   const need = (c) => { if (!c) throw new Error(t('draw.err.file_bad')); };
   const list = (v, max) => { need(Array.isArray(v) && v.length <= max && v.every((x) => x && typeof x === 'object')); return v; };
@@ -261,6 +306,7 @@ export function readViewSet(d, out) {
   const id = (v, re) => { need(typeof v === 'string' && re.test(v) && !ids.has(v)); ids.add(v); return v; };
   if (d.projection !== undefined && d.projection !== null) { need(d.projection === 'first' || d.projection === 'third'); if (d.projection === 'first') out.projection = 'first'; }
   if (d.portrait) out.portrait = true;
+  if (d.tangent !== undefined && d.tangent !== null) { need(TANGENT_MODES.includes(d.tangent)); if (d.tangent !== 'off') out.tangent = d.tangent; }   // MW.161
   if (d.scale !== undefined && d.scale !== null) { need(validScale(d.scale)); out.scale = d.scale; }
   if (d.sheets !== undefined && d.sheets !== null) {
     const ss = list(d.sheets, MAX_SHEETS - 1).map((s) => {
@@ -284,13 +330,15 @@ export function readViewSet(d, out) {
       if (v.type === 'section') {
         if (v.look !== undefined) { need(LOOKS.includes(v.look) && (v.at === undefined || num(v.at))); o.look = v.look; if (v.at !== undefined) o.at = v.at; }
         else {
-          need(Array.isArray(v.line) && (v.line.length === 2 || v.line.length === 3) && v.line.every(pt) && v.line.every((p, i) => !i || apart(v.line[i - 1], p)));
+          need(Array.isArray(v.line) && v.line.length >= 2 && v.line.length <= MAX_STEP_POINTS && v.line.every(pt) && v.line.every((p, i) => !i || apart(v.line[i - 1], p)));
+          need(v.line.length <= 3 || steppedOk(v.line));   // MW.193
           o.of = ref(v.of); o.line = v.line.map((p) => [...p]); if (v.flip) o.flip = true;
         }
         letter();
       }
       if (v.type === 'detail') { need(pt(v.at) && num(v.r, 1e-3, 1e6) && DETAIL_TIMES.includes(v.scale)); Object.assign(o, { of: ref(v.of), at: [...v.at], r: v.r, scale: v.scale }); letter(); }
-      if (v.type === 'aux') { need(Array.isArray(v.edge) && v.edge.length === 2 && v.edge.every(pt) && apart(v.edge[0], v.edge[1])); o.of = ref(v.of); o.edge = v.edge.map((p) => [...p]); if (v.flip) o.flip = true; letter(); }
+      if (v.type === 'aux' && v.face !== undefined) { const face = cleanRef('face', v.face); need(face); o.face = face; letter(); }   // MW.193
+      else if (v.type === 'aux') { need(Array.isArray(v.edge) && v.edge.length === 2 && v.edge.every(pt) && apart(v.edge[0], v.edge[1])); o.of = ref(v.of); o.edge = v.edge.map((p) => [...p]); if (v.flip) o.flip = true; letter(); }
       return o;
     });
     if (vs.length) out.views = vs;
@@ -309,7 +357,13 @@ export function readViewSet(d, out) {
     if (bs.length) out.breaks = bs;
   }
   if (d.breakouts !== undefined && d.breakouts !== null) {
-    const ks = list(d.breakouts, MAX_BREAKS).map((b) => { need(has(b.of) && pt(b.at) && num(b.r, 1e-3, 1e6) && (b.depth === undefined || num(b.depth))); return { id: id(b.id, OUT_ID), of: b.of, at: [...b.at], r: b.r, ...(b.depth !== undefined ? { depth: b.depth } : {}) }; });
+    const ks = list(d.breakouts, MAX_BREAKS).map((b) => { need(has(b.of) && pt(b.at) && num(b.r, 1e-3, 1e6) && (b.depth === undefined || num(b.depth))); const o = { id: id(b.id, OUT_ID), of: b.of, at: [...b.at], r: b.r, ...(b.depth !== undefined ? { depth: b.depth } : {}) };
+      if (b.shape !== undefined && b.shape !== 'circle') {   // MW.193
+        need((b.shape === 'rect' || b.shape === 'outline') && Array.isArray(b.pts) && b.pts.every(pt) && (b.shape === 'rect' ? b.pts.length === 2 : b.pts.length >= 3 && b.pts.length <= MAX_OUTLINE_POINTS));
+        Object.assign(o, { shape: b.shape, pts: b.pts.map((p) => [...p]), ...(b.shape === 'outline' && b.smooth ? { smooth: true } : {}) });
+        try { setWindow(o); } catch { need(false); }
+      }
+      return o; });
     if (ks.length) out.breakouts = ks;
   }
   if (d.layout !== undefined && d.layout !== null) {
@@ -322,6 +376,10 @@ export function readViewSet(d, out) {
       if (l.at !== undefined) { need(pt(l.at)); o.at = [...l.at]; }
       if (l.scale !== undefined) { need(validScale(l.scale)); o.scale = l.scale; }
       if (l.hidden) o.hidden = true;
+      if (l.tangent !== undefined) { need(TANGENT_MODES.includes(l.tangent)); o.tangent = l.tangent; }   // MW.161
+      if (l.reference) o.reference = true;   // MW.248
+      if (l.states !== undefined) { need(Array.isArray(l.states) && l.states.length <= 200 && l.states.every((q) => typeof q === 'string' && /^q\d{1,9}$/.test(q))); if (l.states.length) o.states = [...new Set(l.states)]; }   // MW.396: assembly states drawn in phantom lines
+      if (l.labelOffset !== undefined) { need(pt(l.labelOffset) && Math.abs(l.labelOffset[0]) <= 5000 && Math.abs(l.labelOffset[1]) <= 5000); if (l.labelOffset[0] || l.labelOffset[1]) o.labelOffset = [...l.labelOffset]; }   // MW.439: the view's label moved from its place, sheet mm
       if (l.free) o.free = true;
       if (l.align !== undefined) { need(l.align && has(l.align.to) && l.align.to !== k && (l.align.axis === 'h' || l.align.axis === 'v')); o.align = { to: l.align.to, axis: l.align.axis }; }
       if (Object.keys(o).length) all[k] = o;

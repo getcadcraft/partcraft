@@ -5,20 +5,23 @@
  * box (AC.8). The block in mountShellModules is the doc's, unchanged; partHost() is what PartCraft hands over as `host`.
  *
  *   mountPartShell(pc) — pc = { part(), regen(), control, commit(label, fn), undo(), undoDepth(), sel(), selectFeature(id), labelOf(feature),
- *                               name(), path(), markDirty(), statusBar }
- *     → { host, load(part), opened(), selChanged(), changed(), tool(name) }
+ *                               name(), path(), markDirty(), statusBar, pick(), multi(), mode(), bodyName(pick) }
+ *     → { host, load(part), opened(), selChanged(), changed(), tool(name) }   (selChanged is called after every pick too)
  * Calc sheets and reasons are kept in the part file as two studies, `part.studies.calcs` and `part.studies.reasons` (registered readers,
  * untrusted: the modules clean what they load; a part without them is written as before). They sit outside the part's undo, like
  * ModelCraft's: a sheet or a reason is never taken back by Ctrl+Z on the geometry, while the parameter a sheet drives changes in one undo
  * step (commit, which rebuilds). PartCraft hands over its parameters (variables and every driveable number, agents.js paramRows /
  * setParameter) and one running total it can stand behind: the part's weight from its material's density and the built volume.
  */
+import { exportBodies } from './bodies.js';
 import * as UNITS from './unit-table.js';
 import { assistantPrefs, ASSIST_KEY, getHost } from './host.js';
 import { registerStudyReader } from './part.js';
 import { paramRows, setParameter } from './agents.js';
-import { t as tr } from './i18n.js';
+import { t as tr, locale } from './i18n.js';
+import { selectionOf, selectionLine } from './ask-selection.js';   // 0.14 MW.214: faces, edges and points go with a question
 import { mountShellModules as mountCore } from './shell-mount-core.js';   // the doc's block, shared (0.11 PERF.74)
+import { partLessons, LESSON_POINTS } from './lessons-data.js';   // 0.14 MW.223: the lessons and the questions their steps ask
 import './print-fit.js';   // 0.13 MW.68: registers the Fit note's study reader (part.studies.fit)
 
 /** The doc's block, now the shared shell-mount-core.js (0.11 PERF.74), with this app's words for "a file was opened". */
@@ -39,28 +42,6 @@ registerStudyReader('docinfo', keepObject);   // 0.9 DI.1: the drawing details
 // a value a calc sheet hands over in its unit → PartCraft's (mm, degrees)
 const TO_MM = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }, TO_DEG = { deg: 1, '°': 1, rad: 180 / Math.PI };
 
-/** The first lesson: a part from nothing — a sketch, a solid from it, a hole. Each step is checked on the part, however it is done. */
-function lessonsOf(pc) {
-  const feats = () => pc.part().features.filter((f) => !f.suppressed);
-  const solidOk = () => { const r = pc.regen(); return !!(r && r.stats && r.stats.volume > 0); };
-  return {
-    lessons: [{
-      id: 'partcraft.first-part', title: tr('pc.lesson.first.title'), intro: tr('pc.lesson.first.intro'), level: 'beginner',
-      steps: [
-        { id: 'sketch', text: tr('pc.lesson.first.sketch'), hints: [tr('pc.lesson.first.sketch.h1'), tr('pc.lesson.first.sketch.h2')], done: { probe: 'pc-sketch' } },
-        { id: 'solid', text: tr('pc.lesson.first.solid'), hints: [tr('pc.lesson.first.solid.h1')], done: { probe: 'pc-solid' } },
-        { id: 'hole', text: tr('pc.lesson.first.hole'), hints: [tr('pc.lesson.first.hole.h1')], done: { probe: 'pc-hole' } },
-      ],
-      badge: { title: tr('pc.lesson.first.badge') },
-    }],
-    probes: {
-      'pc-sketch': () => feats().some((f) => f.type === 'sketch' && f.sketch && (f.sketch.entities || []).length > 0),
-      'pc-solid': () => solidOk() && feats().some((f) => ['extrude', 'revolve', 'sweep', 'loft'].includes(f.type) && f.op !== 'cut'),
-      'pc-hole': () => solidOk() && feats().some((f) => f.type === 'hole' || ((f.type === 'extrude' || f.type === 'revolve') && f.op === 'cut')),
-    },
-  };
-}
-
 /** What PartCraft hands over (the doc's table, § 3). */
 export function partHost(pc, keep) {
   const ASSIST = () => assistantPrefs(getHost({ app: 'partcraft' }));
@@ -73,6 +54,9 @@ export function partHost(pc, keep) {
     const f = pc.part().features.find((x) => x.id === s.id);
     return f ? { kind: 'feature', id: f.id, label: String(pc.labelOf(f) || f.name || f.id).slice(0, 80) } : null;
   };
+  // 0.14 MW.214: everything selected, for the Ask box and selection_get. `selected` above stays the feature alone (design reasons use it).
+  const askList = () => selectionOf({ part: pc.part(), regen: pc.regen(), mode: pc.mode?.(), sel: pc.sel(), pick: pc.pick?.(), multi: pc.multi?.(), labelOf: pc.labelOf, bodyName: pc.bodyName });
+  const askListeners = new Set();
   const rows = () => paramRows(pc.part());
   const host = {
     control: pc.control,
@@ -113,11 +97,13 @@ export function partHost(pc, keep) {
       read: () => {
         const p = pc.part(), r = pc.regen(), rho = p.material && Number(p.material.density);
         if (!(rho > 0) || !r || !r.stats || !(r.stats.volume > 0)) return null;
-        return { value: r.stats.volume * 1e-6 * rho, note: tr('pc.shell.total_weight_note', { material: p.material.name || '' }) };   // mm³ × g/cm³ (part.material, bom.js) → kg
+        const kept = r.faceBody ? exportBodies(p, r, { hidden: false }) : null, volume = kept?.reference ? kept.volume : r.stats.volume;   // MW.248: reference bodies weigh nothing
+        if (!(volume > 0)) return null;
+        return { value: volume * 1e-6 * rho, note: tr('pc.shell.total_weight_note', { material: p.material.name || '' }) };   // mm³ × g/cm³ (part.material, bom.js) → kg
       },
     }],
     statusBar: pc.statusBar || null,
-    ...lessonsOf(pc),
+    ...partLessons(tr, pc),
     rev: () => pc.undoDepth(),
     document: () => ({ docId: pc.name(), path: pc.path() || '', name: pc.name() }),
     dirty: () => !!pc.dirty,   // 2026-11-09: the tab title's unsaved mark (assets/js/app-doc-title.js)
@@ -127,11 +113,45 @@ export function partHost(pc, keep) {
     },
     undoTo: (i) => { let n = 0; while (pc.undoDepth() > i && n++ < 200) pc.undo(); },
     version: () => String(pc.undoDepth()),
-    askContext: () => ({ file: pc.name(), selection: selected() }),
+    askContext: () => { const s = askList(); return { file: pc.name(), selection: s.items.length ? s.items : null, ...(s.more ? { selectionMore: s.more } : {}) }; },
+    askSelection: askList,
+    askLine: () => selectionLine(askList(), locale(), tr),
+    onAskSelection: (fn) => { askListeners.add(fn); return () => askListeners.delete(fn); },
+    _askSelChanged: () => { for (const fn of askListeners) try { fn(); } catch { /* a listener's own trouble */ } },
     skillPack: () => packText,
     _selChanged: () => { for (const fn of listeners) try { fn(); } catch { /* a listener's own trouble */ } },
   };
   return host;
+}
+
+/**
+ * MW.223: "the next button pointed out". The shell's Hint button (mentor mode) shows the words; here the button for the current step
+ * pulses for three seconds (the .cc-lesson-point look in the app's css). A step done by clicking in the view has no button; a button that
+ * is not on screen in this layout (a folded group) is not pointed at, the words still say where it is. Returns the element or null.
+ */
+export function pointAtStep(doc = document) {
+  const cur = window.ccLessons && ccLessons.state().current;
+  const sels = cur && LESSON_POINTS[cur.lesson + '/' + cur.step];
+  if (!sels) return null;
+  for (const s of sels) {
+    let el = doc.querySelector(s);
+    const dt = el && el.closest('details:not([open])');
+    if (dt) el = dt.querySelector(':scope > summary');   // inside a closed menu: point at the menu
+    if (!el || el.disabled || !(el.offsetWidth || el.offsetHeight)) continue;
+    doc.querySelectorAll('.cc-lesson-point').forEach((x) => x.classList.remove('cc-lesson-point'));
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    el.classList.add('cc-lesson-point');
+    setTimeout(() => el.classList.remove('cc-lesson-point'), 3000);
+    return el;
+  }
+  return null;
+}
+let pointerOn = false;
+/** Once per page: pressing the shell's Hint button points at the step's button (the engine runs its own handler first; this listens after it). */
+function lessonPointer() {
+  if (pointerOn) return;
+  pointerOn = true;
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-k="hint"]')) pointAtStep(); });
 }
 
 /** Mounts everything; the page calls load(part) / opened() after a file opens or New, selChanged() when the selection moves, changed()
@@ -154,13 +174,16 @@ export function mountPartShell(pc) {
   document.addEventListener('cc-calc-ready', reload, { once: true });
   document.addEventListener('cc-reasons-ready', reload, { once: true });
   document.addEventListener('cc-docinfo-ready', reload, { once: true });
+  // MW.223: a lesson step is looked at one at a time; look again until none ticks, so what is already there shows ticked at once
+  const look = () => { if (window.ccLessons) for (let i = 0; i < 8 && ccLessons.emit('model', {}); i++); };
   let lastSel = null;
+  lessonPointer();
   return {
     host,
     /** A part was read or made: its sheets and reasons come in, Suggest drops what it had pending, lessons look again. */
-    opened() { reload(); if (host.fileOpened) host.fileOpened(tr('pc.shell.opened')); if (window.ccLessons) ccLessons.emit('model', {}); },
-    selChanged() { const s = pc.sel(), k = s ? s.kind + ':' + s.id : ''; if (k !== lastSel) { lastSel = k; host._selChanged(); } },
-    changed() { if (window.ccLessons) ccLessons.emit('model', {}); if (window.ccTotals) ccTotals.invalidate?.(); },
+    opened() { reload(); if (host.fileOpened) host.fileOpened(tr('pc.shell.opened')); look(); },
+    selChanged() { const s = pc.sel(), k = s ? s.kind + ':' + s.id : ''; if (k !== lastSel) { lastSel = k; host._selChanged(); } host._askSelChanged(); look(); },
+    changed() { look(); if (window.ccTotals) ccTotals.invalidate?.(); },
     tool(name) { host.emit?.('tool', { name }); },
     /** DI.1: call just before the part is written. A part whose details were never written stays as it was; otherwise the save time goes in (outside undo). */
     stampSave() { if (window.ccDocInfo && ccDocInfo.state().written) { const di = ccDocInfo.save(); if (di) (pc.part().studies ||= {}).docinfo = di; } },

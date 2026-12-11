@@ -32,12 +32,12 @@ export function mountPatternSkip({ setFeature, field, check, textInput, status, 
       grid.push(el('span', { className: 'pc-props-sub' }, t('skip.list')), el('div', { className: 'pc-checks', dataset: { skipList: f.id } }, ...boxes));
     }
     const on = armed === f.id;
-    const b = btn(on ? t('skip.pick_stop') : t('skip.pick'), () => { armed = on ? null : f.id; renderProps(); status(armed ? t('skip.pick_hint') : '', !!armed); }, on ? 'pc-btn is-primary' : 'pc-btn');
+    const b = btn(on ? t('skip.pick_stop') : t('skip.pick'), () => { armed = on ? null : f.id; renderProps(); status(armed ? t('skip.pick_hint') : '', !!armed); }, on ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc');
     b.dataset.skipPick = f.id;
     grid.push(el('span', { className: 'span' }, b));
-    const hidden = kept.filter((n) => n >= f.count);
+    const hidden = kept.filter((n) => n >= copyTotal(f));
     grid.push(el('span', { className: 'span pc-muted', dataset: { skipNote: f.id } },
-      hasSkip(f) ? t('skip.note', { made: Math.max(0, f.count - 1 - live.size), skipped: live.size }) + (hidden.length ? ' ' + t('skip.beyond', { list: formatSkip(hidden) }) : '') : t('skip.none')));
+      hasSkip(f) ? t('skip.note', { made: Math.max(0, copyTotal(f) - 1 - live.size), skipped: live.size }) + (hidden.length ? ' ' + t('skip.beyond', { list: formatSkip(hidden) }) : '') : t('skip.none')));
   }
 
   /** A click in the view: true when it was a copy of the armed pattern and is now skipped. */
@@ -45,12 +45,12 @@ export function mountPatternSkip({ setFeature, field, check, textInput, status, 
     const sel = getSel();
     if (!armed || sel?.kind !== 'feature' || sel.id !== armed) return false;
     const f = getPart().features.find((x) => x.id === armed);
-    if (!f || (f.type !== 'lpattern' && f.type !== 'cpattern')) return false;
+    if (!f || (f.type !== 'lpattern' && f.type !== 'cpattern' && f.type !== 'pathpattern')) return false;   // 0.14 MW.540: a Path pattern too
     const regen = getRegen();
     const name = h && h.kind === 'face' && h.face !== undefined ? regen?.faces?.[h.face]?.name : null;
     const n = copyOfName(name, f.id);
     if (!n) { status(t('skip.not_copy', { name: f.name }), true); return true; }   // the click is spent: the armed mode is for copies only
-    if (n >= f.count) return true;
+    if (n >= copyTotal(f)) return true;
     setFeature(f.id, t('skip.undo'), (g) => setSkipped(g, n, true));
     status(t('skip.picked', { n, name: f.name }), true);
     return true;

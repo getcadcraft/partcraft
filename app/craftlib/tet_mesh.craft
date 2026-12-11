@@ -5,7 +5,7 @@
 %             t = tet_mesh(part(), 3)
 % Computes:   tetmesh with PartCraft's Simulation settings (curv 0.25: finer on curved faces, thick 1: finer in thin
 %             walls, levels 3 of refinement) and prints the counts, the volume and the quality.
-% Method:     isosurface stuffing on a body-centred cubic lattice with graded refinement, boundary snapping and
+% Method:     isosurface stuffing on a body-centered cubic lattice with graded refinement, boundary snapping and
 %             interior smoothing (tetmesh.js); order 2 adds mid-side nodes placed on the exact faces when the model
 %             carries them (a PartCraft part does; a plain STL does not, so they stay on its facets).
 % Units:      the model's length unit.

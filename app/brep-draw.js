@@ -81,7 +81,9 @@ function hlr(oc, T, shape, view, size) {
   };
   const visible = segs([h.VCompound(), h.OutLineVCompound()]);
   const hidden = segs([h.HCompound(), h.OutLineHCompound()]);
-  return { visible, hidden };
+  // MW.161: the visible smooth edges (G1: a round meeting the face beside it), kept apart; hidden ones are not asked for
+  const tangent = segs([h.Rg1LineVCompound()]);
+  return { visible, hidden, ...(tangent.length ? { tangent } : {}) };
 }
 
 /** The edges of the faces lying in the plane view.dir·p = at, as view segments (they bound the hatched area). */
@@ -129,7 +131,7 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
   for (const q of geometryViews(drawing)) {
     try {
       const rc = recipeOf(drawing, q, bbox);
-      if (!rc) { data.missing.push(q.id); continue; }
+      if (!rc || rc.stepped) { data.missing.push(q.id); continue; }   // MW.193: a stepped section is not made here
       if (!rc.pieces) {
         const v = hlr(oc, T, shape, rc.basis, size);
         if (!rc.hidden) v.hidden = [];
@@ -155,13 +157,13 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
       if (empty(rest)) { data.missing.push(q.id); continue; }
       const v = hlr(oc, T, rest, rc.basis, size);
       const cut = cutEdges(oc, T, rest, rc.basis, rc.cutAt, size);
-      data.views[q.id] = { visible: v.visible, hidden: [], cut, box: boxOf(v.visible.concat(cut)), basis: rc.basis, trace: rc.trace || lookTrace(q.look, rc, bbox, data.views), at: rc.cutAt };
+      data.views[q.id] = { visible: v.visible, ...(v.tangent ? { tangent: v.tangent } : {}), hidden: [], cut, box: boxOf(v.visible.concat(cut)), basis: rc.basis, trace: rc.trace || lookTrace(q.look, rc, bbox, data.views), at: rc.cutAt };
     } catch { data.missing.push(q.id); }
   }
   for (const b of drawing.breakouts || []) {
     try {
       const rc = breakoutRecipe(drawing, b, bbox);
-      if (!rc || rc.depth >= rc.top) { data.missing.push(b.id); continue; }
+      if (!rc || rc.poly || rc.depth >= rc.top) { data.missing.push(b.id); continue; }   // MW.193: round windows only here
       const { right, up, dir } = rc.basis;
       const o = V.add(V.add(V.mul(right, rc.at[0]), V.mul(up, rc.at[1])), V.mul(dir, rc.depth));
       const rest = takeAway(shape, T(T(new oc.BRepPrimAPI_MakeCylinder(frame(o, dir, right), rc.r, rc.top - rc.depth)).Shape()));
@@ -221,11 +223,11 @@ export function drawingViews(part, oc, drawing = {}) {
       const p0 = [V.dot(o, tv.right), V.dot(o, tv.up)];
       const d2 = [V.dot(along, tv.right), V.dot(along, tv.up)];
       const sight = [V.dot(V.mul(view.dir, -1), tv.right), V.dot(V.mul(view.dir, -1), tv.up)];
-      views.section = { visible: v.visible, hidden: [], cut: cutSegs, box: boxOf(v.visible.concat(cutSegs)), of: sec.of, at, trace: { view: traceView, p: p0, d: d2, sight, box: tb } };
+      views.section = { visible: v.visible, ...(v.tangent ? { tangent: v.tangent } : {}), hidden: [], cut: cutSegs, box: boxOf(v.visible.concat(cutSegs)), of: sec.of, at, trace: { view: traceView, p: p0, d: d2, sight, box: tb } };
     }
     // tapped holes (cosmetic threads): their callouts go on the sheet as notes
     const threads = threadNotes(r.threads);
-    const data = { views, exact: true, bbox: { min, max }, threads };
+    const data = { views, exact: true, bbox: { min, max }, threads, ...(['front', 'top', 'right', 'iso'].some((k) => views[k].tangent) ? { tangents: true } : {}) };
     if (drawing.views?.length || drawing.breakouts?.length) addedViews(oc, T, shape, data, drawing, { min, max }, size);
     return data;
   } finally {

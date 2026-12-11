@@ -25,16 +25,23 @@
  * the same two faces (a split face), the one nearest that point wins. A reference whose faces are
  * gone fails with a message naming them (it is never silently moved to another edge).
  */
-import { activeSkips, second, copyTotal, patStep } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
+import { holeMade } from './threads.js';   // 0.14 MW.552
+import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
+import { activeSkips, second } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { mirrorMaps } from './mirror-build.js';   // 0.14 MW.232
+import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171
 import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6
 import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve, curveBS } from './sketch.js';
 import * as SP from './sketch-spline.js';
 import { allTextLoops } from './sketch-text.js';   // 0.13 MW.7
+import { withDerived } from './sketch-block.js';   // 0.14 MW.334
 import { solveSketch } from './solver.js';
-import { builtCount, dependsOn } from './part.js';
+import { builtCount, buildDeps } from './part.js';
 import { installDesign } from './brep-design.js';
-import { ISO_COARSE, threadCallout } from './design-features.js';
+import { followSpots } from './named-spots.js';   // 0.14 MW.270
+import { holeThread, holeMinor, threadCallout, faceAngle, filletRadiusForWidth } from './design-features.js';
+import { farApplies } from './hole-far.js';   // 0.14 MW.189
 import { installSurface, sheetMeshes } from './surface.js';
 import { installBodies } from './brep-bodies.js';
 import { installSheet } from './brep-sheet.js';
@@ -42,6 +49,8 @@ import { installRib } from './brep-rib.js';
 import { installThread } from './brep-thread.js';
 import { exactSurface } from './brep-surf.js';   // exact surfaces for the tet mesher (rec.surf)
 import { t as tr } from './i18n.js';
+import { conditionStates } from './build-when.js';   // 0.14 MW.227
+import { applyRules, hasRules, RuleError } from './select-rules.js';   // 0.14 MW.309
 
 class FeatureError extends Error {}
 const fail = (m) => { throw new FeatureError(m); };
@@ -190,6 +199,7 @@ class SMap {
  * → { loops: [{ segs: [{ id, type, a, b, mid?, c?, r? }], poly }] } or { error }.
  */
 export function profileCurves(sk) {
+  sk = withDerived(sk);   // 0.14 MW.334: sketch blocks
   const tol = 1e-6 * Math.max(1, extent(sk));
   const loops = [];
   const segs = [];
@@ -453,11 +463,30 @@ function nameSweep(ctx, mk, fid, edgeOf, caps) {
   return names;
 }
 
+/** 0.14 MW.159: a nut pocket as a six-sided prism from the face into the material; its flats and floor named as kernel.js names them. */
+function nutTool(ctx, f, p, P0, frame, din) {
+  const { oc, T, H } = ctx;
+  const R = f.nutAF / Math.sqrt(3);
+  const corner = (k) => { const a = (f.turn + 60 * k) * Math.PI / 180; return V.add(V.add(P0, V.mul(frame.x, R * Math.cos(a))), V.mul(frame.y, R * Math.sin(a))); };
+  const vs = Array.from({ length: 6 }, (_, k) => T(T(new oc.BRepBuilderAPI_MakeVertex(H.pnt(corner(k)))).Vertex()));
+  const mw = T(new oc.BRepBuilderAPI_MakeWire()), edges = [];
+  for (let k = 0; k < 6; k++) { const e = T(T(new oc.BRepBuilderAPI_MakeEdge(vs[k], vs[(k + 1) % 6])).Edge()); mw.Add(e); edges.push(e); }
+  const pln = T(new oc.gp_Pln(T(new oc.gp_Ax3(H.pnt(P0), H.dir(frame.n), H.dir(frame.x)))));
+  const face = T(T(new oc.BRepBuilderAPI_MakeFace(pln, T(mw.Wire()), true)).Face());
+  const mk = T(new oc.BRepPrimAPI_MakePrism(face, H.vec(V.mul(din, f.nutDepth)), false, true));
+  if (!mk.IsDone()) fail(tr('model.brep.hole_failed'));
+  const names = new SMap(H.hash);
+  edges.forEach((e, k) => { for (const g of H.list(mk.Generated(e))) if (g.ShapeType() === H.ENUM.TopAbs_FACE) names.set(g, `${f.id}.nut:${p.id}_${k}`); });   // i18n-ignore: face names (identifiers)
+  names.set(T(mk.LastShape()), `${f.id}.cfloor:${p.id}`);   // i18n-ignore: face names (identifiers)
+  return { shape: T(mk.Shape()), op: 'cut', names };
+}
+
 const FEATURES = {
   addonfeature() { fail(tr('addonfeat.mesh_only')); },   // 0.12 ORS4.18: an add-on's feature is built by the mesh kernel
   sketch(f, ctx) {
     const frame = resolvePlane(f.plane, ctx);
     ctx.frames.set(f.id, frame);
+    followSpots(f.sketch, frame, ctx.refGeom);   // 0.14 MW.270: points that follow a named spot
     const s = solveSketch(f.sketch);
     const res = { solve: { status: s.status, dof: s.dof, conflicts: s.conflicts, redundant: s.redundant } };
     ctx.solveInfo = res.solve;
@@ -468,13 +497,15 @@ const FEATURES = {
 
   extrude(f, ctx) {
     const { oc, T, H } = ctx;
-    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    let { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    ({ f, sk } = thinFeature(f, sk, fail));   // MW.168: Thin wall
     // MW.6: the start plane; brep-design.js extrudeExt gets the moved frame, so every end condition is measured from it
     const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx, run: (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1) });
     const pr = profileCurves(sk);
     if (pr.error) fail(pr.error);
     if (!pr.loops.length) fail(tr('model.brep.no_profile_extrude'));
     if (f.op === 'cut' && (sk.texts || []).some((r) => r.stencil?.height)) fail(tr('model.brep.stencil_height'));   // 0.13 MW.37: the bar height is the mesh kernel's step; the part falls back whole
+    if (f.dir) fail(tr('model.extrude_dir.oracle'));   // 0.14 MW.549: built by the mesh kernel, never dropped to a square extrude here
     if (LIB.extrudeExtended(f)) return LIB.extrudeExt(f, ctx, pr, frame);
     const sign = (f.op === 'cut' ? -1 : 1) * (f.reverse ? -1 : 1);   // add, intersect and new bodies grow the same way
     let h = f.depth, z0;
@@ -502,7 +533,7 @@ const FEATURES = {
 
   revolve(f, ctx) {
     const { oc, T, H } = ctx;
-    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    let { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
     const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx });   // MW.6
     let axis, a2, b2;
     if (f.axis && typeof f.axis === 'object') {
@@ -521,8 +552,9 @@ const FEATURES = {
     if (ul < 1e-12) fail(tr('model.brep.axis_no_length'));
     const u = [(b2[0] - a2[0]) / ul, (b2[1] - a2[1]) / ul];
     const skNoAxis = axis.construction ? sk : { ...sk, entities: sk.entities.map((e) => (e.id === axis.id ? { ...e, construction: true } : e)) };
-    let pr = profileCurves(skNoAxis);
-    if (pr.error && !axis.construction) pr = profileCurves(sk);
+    if (f.thin) sk = thinFeature(f, skNoAxis, fail).sk;   // MW.168
+    let pr = profileCurves(f.thin ? sk : skNoAxis);
+    if (pr.error && !axis.construction && !f.thin) pr = profileCurves(sk);
     if (pr.error) fail(pr.error);
     if (!pr.loops.length) fail(tr('model.brep.no_profile_revolve'));
     const all = pr.loops.flatMap((l) => l.poly);
@@ -555,13 +587,14 @@ const FEATURES = {
     return { tools };
   },
 
-  hole(f, ctx) {
+  hole(f0, ctx) {
+    const f = holeMade(f0);   // 0.14 MW.552: a hole that follows the Print clearance is made larger
     const { oc, T, H } = ctx;
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const pts = loosePoints(sk).filter((p) => !p.construction);
     if (!pts.length) fail(tr('model.brep.hole_points'));
     if (!(f.d > 0)) fail(tr('model.brep.hole_d_positive'));
-    const thread = f.kind === 'tapped' ? ISO_COARSE[f.size] : null;
+    const thread = f.kind === 'tapped' ? holeThread(f.size) : null;
     if (f.kind === 'tapped' && !thread) fail(tr('model.brep.thread_size'));
     const sign = f.reverse ? 1 : -1;
     let depth = f.depth;
@@ -583,7 +616,14 @@ const FEATURES = {
       if (!f.through && csH >= depth) fail(tr('model.brep.csink_deeper'));
     }
     if (thread && f.threadDepth && !f.through && f.threadDepth > depth) fail(tr('model.brep.thread_deeper'));
+    if (f.kind === 'nut') {   // 0.14 MW.159
+      if (!(f.nutAF > f.d)) fail(tr('model.kernel.nut_wider'));
+      if (!(f.nutDepth > 0) || (!f.through && f.nutDepth >= depth)) fail(tr('model.kernel.nut_shallower'));
+    }
     const din = V.mul(frame.n, sign);   // into the material
+    // 0.14 MW.340: a taper narrows (+) or widens (−) a simple hole with depth (the diameter is the one at the face)
+    const tpTan = f.kind === 'simple' && f.taper ? Math.tan(f.taper * Math.PI / 180) : 0, rDeep = f.d / 2 - depth * tpTan;
+    if (tpTan && !(rDeep > 1e-3)) fail(tr('model.brep.taper_closes', { depth: +depth.toFixed(2), d: +f.d.toFixed(3), angle: f.taper }));
     const tools = [];
     const axes = [], threads = [];
     for (const p of pts) {
@@ -594,6 +634,7 @@ const FEATURES = {
         ? [[[0, 0], [f.csinkD / 2, 0], 'top'], [[f.csinkD / 2, 0], [r, csH], 'csink'], [[r, csH], [r, depth], 'wall'], [[r, depth], [0, depth], 'floor'], [[0, depth], [0, 0], null]]
         : f.kind === 'cbore'
         ? [[[0, 0], [f.cboreD / 2, 0], 'top'], [[f.cboreD / 2, 0], [f.cboreD / 2, f.cboreDepth], 'cbore'], [[f.cboreD / 2, f.cboreDepth], [r, f.cboreDepth], 'cfloor'], [[r, f.cboreDepth], [r, depth], 'wall'], [[r, depth], [0, depth], 'floor'], [[0, depth], [0, 0], null]]
+        : tpTan ? [[[0, 0], [r, 0], 'top'], [[r, 0], [rDeep, depth], 'wall'], [[rDeep, depth], [0, depth], 'floor'], [[0, depth], [0, 0], null]]
         : [[[0, 0], [r, 0], 'top'], [[r, 0], [r, depth], 'wall'], [[r, depth], [0, depth], 'floor'], [[0, depth], [0, 0], null]];
       const Wp = ([rr, z]) => V.add(V.add(P0, V.mul(frame.x, rr)), V.mul(din, z));
       const mw = T(new oc.BRepBuilderAPI_MakeWire());
@@ -612,24 +653,29 @@ const FEATURES = {
       const names = new SMap(H.hash);
       for (const [e, kind] of kinds) for (const g of H.list(mk.Generated(e))) if (g.ShapeType() === H.ENUM.TopAbs_FACE) names.set(g, `${f.id}.${kind}:${p.id}`);
       tools.push({ shape: T(mk.Shape()), op: 'cut', names });
+      if (f.kind === 'nut') tools.push(nutTool(ctx, f, p, P0, frame, din));   // 0.14 MW.159
       axes.push({ o: P0, d: V.mul(frame.n, -sign) });
       // the thread is cosmetic: drawn as the major diameter over the tap drill, and noted (ISO 261 / ISO 2306)
-      if (thread) threads.push({ o: P0, d: din, r: thread[0] / 2, depth: f.threadDepth || (f.through ? depth - 1 : depth), r0: Math.min(thread[2], thread[0] - 1.082532 * thread[1]) / 2, r1: thread[0] / 2 });
+      if (thread) threads.push({ o: P0, d: din, r: thread[0] / 2, depth: f.threadDepth || (f.through ? depth - 1 : depth), r0: Math.min(thread[2], holeMinor(f.size)) / 2, r1: thread[0] / 2 });
     }
     if (threads.length) ctx.threads.set(f.id, { callout: threadCallout(f), list: threads });
     ctx.holeAxes.set(f.id, axes);
     // a modelled thread (0.5 WL.29) is the mesh kernel's: here it stays cosmetic, and says so
+    if (farApplies(f)) return { tools, count: pts.length, warning: tr('model.brep.far_not_built') };   // 0.14 MW.189
     return { tools, count: pts.length, ...(thread && f.modelled ? { warning: tr('thread.warn.exact') } : {}) };
   },
 
   lpattern(f, ctx) {
     const { d } = resolveDir(f.dir, ctx);
-    const dir = V.mul(d, f.reverse ? -1 : 1), d2 = second(f) ? resolveDir(f.dir2, ctx).d : null;   // 0.13 ORS4.28: a second direction
-    if (f.bodies?.length) return LIB.bodyCopies(ctx, f, copyTotal(f), (i) => V.translation(patStep(f, dir, d2, i)));   // brep-bodies.js
-    const seeds = seedTools(f, ctx);
+    const seeds = f.bodies?.length ? null : seedTools(f, ctx);
+    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null,   // 0.13 ORS4.28: a second direction
+      plane: (r) => resolvePlane(r, ctx), point: (r) => LIB.pointOf(r, ctx), boxes: () => (seeds ? seeds.map((t) => ctx.H.bbox(t.shape)) : LIB.bodyBoxes(ctx, f.bodies)) });
+    if (pl.error) fail(pl.error);
+    const pattern = { spacing: pl.spacing, spacing2: pl.spacing2 };
+    if (f.bodies?.length) return { ...LIB.bodyCopies(ctx, f, pl.total, (i) => V.translation(pl.offsets[i])), pattern };   // brep-bodies.js
     const tools = [];
-    for (let i = 1; i < copyTotal(f); i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(patStep(f, dir, d2, i)), `@${f.id}#${i}`)));
-    return { tools };
+    for (let i = 1; i < pl.total; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(pl.offsets[i]), `@${f.id}#${i}`)));
+    return { tools, pattern };
   },
 
   cpattern(f, ctx) {
@@ -660,6 +706,7 @@ const FEATURES = {
     const { oc, T, H } = ctx;
     if (!ctx.body) fail(tr('model.brep.no_body_shell'));
     if (!(f.t > 0)) fail(tr('model.brep.wall_positive'));
+    f = ruled(f, ctx);   // 0.14 MW.309
     if (!f.faces.length) fail(tr('model.brep.shell_pick_faces'));
     const table = ctx.faceTable();
     const remove = f.faces.map((ref) => {
@@ -714,6 +761,7 @@ installSheet(FEATURES, LIB);
 installRib(FEATURES, LIB);
 // threads on round faces (brep-thread.js, 0.5 WL.29): cosmetic on this kernel
 installThread(FEATURES, LIB);
+FEATURES.kerfbend = () => LIB.fail(tr('kerfbend.err.mesh_only'));   // 0.14 MW.184: the Kerf bend is the mesh kernel's (kerfbend-mesh.js)
 FEATURES.helix = FEATURES.coil = (f) => LIB.fail(tr('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }));   // 0.13 MW.2: the Helix and the Coil are the mesh kernel's (helix-mesh.js)
 
 /** Z-up (STEP, STL, 3MF) → PartCraft's Y-up: (x, y, z) → (x, z, −y); column-major. */
@@ -734,12 +782,29 @@ function nearest(list, at, pointOf) {
   return best;
 }
 
+/** 0.14 MW.309: a feature with a rule gets its faces / edges now, from the body's tables (a copy; the part is not touched). */
+function ruled(f, ctx) {
+  if (!hasRules(f)) return f;
+  try { return applyRules(f, { faces: ctx.faceTable(), edges: ctx.edgeTable() }); } catch (e) { if (e instanceof RuleError) fail(e.message); throw e; }
+}
 function edgeFeature(f, ctx, kind) {
   const { oc, T, H } = ctx;
   if (!ctx.body) fail(kind === 'fillet' ? tr('model.brep.no_body_round') : tr('model.brep.no_body_chamfer'));
-  const size = kind === 'fillet' ? f.r : f.d;
-  if (!(size > 0)) fail(kind === 'fillet' ? tr('model.brep.radius_positive') : tr('model.brep.distance_positive'));
+  const byWidth = kind === 'fillet' && f.by === 'width';
+  const size = kind === 'fillet' ? (byWidth ? f.w : f.r) : f.d;
+  if (!(size > 0)) fail(byWidth ? tr('model.fillet.width_positive') : kind === 'fillet' ? tr('model.brep.radius_positive') : tr('model.brep.distance_positive'));
+  f = ruled(f, ctx);   // 0.14 MW.309
   if (!f.edges.length) fail(tr('model.brep.pick_edges'));
+  const radii = [];   // 0.14 MW.136: by width, each straight edge between two flat faces gets its own radius
+  const widthRadius = (e, i) => {
+    const faces = ctx.faceTable().filter((x) => H.explore(x.face, 'EDGE').some((g) => g.IsSame(e)));
+    const line = ctx.edgeTable().find((x) => x.edge.IsSame(e))?.type === 'line';
+    if (!line || faces.length !== 2 || faces.some((x) => x.type !== 'plane')) fail(tr('model.fillet.width_straight'));
+    let r;
+    try { r = filletRadiusForWidth(f.w, faceAngle(faces[0].n, faces[1].n), i + 1); } catch (err) { fail(err.message); }
+    radii.push({ k: i, r });
+    return r;
+  };
   const table = ctx.edgeTable();
   const picked = f.edges.map((ref) => {
     const want = [...ref.faces].sort().join('|');
@@ -766,6 +831,7 @@ function edgeFeature(f, ctx, kind) {
     if (kind === 'chamfer' && f.mode === 'two') mk.Add(size, f.d2, E, faceOn(f.edges[i], e));
     else if (kind === 'chamfer' && f.mode === 'angle') mk.AddDA(size, f.angle * Math.PI / 180, E, faceOn(f.edges[i], e));
     else if (kind === 'fillet' && typeof f.r2 === 'number') { if (f.flip) mk.Add(f.r2, size, E); else mk.Add(size, f.r2, E); }
+    else if (byWidth) mk.Add(widthRadius(e, i), E);
     else mk.Add(size, E);
   });
   try { mk.Build(H.prog()); } catch (e) { fail(tr(kind === 'fillet' ? 'model.brep.fillet_failed_why' : 'model.brep.chamfer_failed_why', { why: occtMessage(oc, e) })); }
@@ -781,7 +847,7 @@ function edgeFeature(f, ctx, kind) {
   picked.forEach((e, k) => { for (const g of H.list(mk.Generated(e))) if (g.ShapeType() === H.ENUM.TopAbs_FACE) names.set(g, `${f.id}.${tag}:${k}`); });
   let c = 0;
   for (const e of picked) for (const v of H.explore(e, 'VERTEX')) for (const g of H.list(mk.Generated(v))) if (g.ShapeType() === H.ENUM.TopAbs_FACE && names.get(g) === undefined) names.set(g, `${f.id}.corner:${c++}`);   // i18n-ignore: a face name (identifier)
-  return { replace: { shape: result, names }, count: seen.size };
+  return { replace: { shape: result, names }, count: seen.size, ...(byWidth ? { radii } : {}) };
 }
 
 const fmt = (v) => String(+Number(v).toFixed(4));
@@ -810,6 +876,24 @@ function moveTool(ctx, t, M4, suffix) {
     if (!m.IsNull()) names.set(m, name + suffix);
   }
   return { shape, op: t.op, names };
+}
+
+/** 0.14 MW.232: the whole body mirrored in the part's own YZ plane (mirror-build.js does the same for the mesh kernel). */
+function mirrorBody(ctx) {
+  const { oc, T, H } = ctx;
+  const tr = T(new oc.BRepBuilderAPI_Transform(ctx.body, H.trsf([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), false, false));
+  const names = new SMap(H.hash);
+  for (const [face, name] of ctx.names.entries()) { const m = T(tr.ModifiedShape(face)); if (!m.IsNull()) names.set(m, name); }
+  const solids = ctx.bodyState?.solidBody;
+  if (solids) {
+    const next = new SMap(H.hash);
+    for (const so of H.explore(ctx.body, 'SOLID')) { const id = solids.get(so), m = T(tr.ModifiedShape(so)); if (id !== undefined && !m.IsNull()) next.set(m, id); }
+    ctx.bodyState.solidBody = next;
+  }
+  ctx.body = T(tr.Shape());
+  ctx.names = names;
+  ctx.dirty();
+  mirrorMaps(ctx);
 }
 
 /** Apply tools to the body in order (runs of the same operation in one boolean); names follow OCCT's history. */
@@ -926,6 +1010,7 @@ function edgeTableOf(ctx) {
     oc.BRepGProp.LinearProperties(x.edge, gp, false, false);
     const rec = { edge: x.edge, faces: [...x.faces].sort(), key: [...x.faces].sort().join('|'), at: m, a, b, len: gp.Mass(), type: type === 'GeomAbs_Line' ? 'line' : type === 'GeomAbs_Circle' ? 'circle' : 'curve' };
     // a circle's exact centre / axis / radius (sketch Project uses them)
+    if (rec.type === 'curve') { rec.pts = []; for (let i = 0; i <= 64; i++) rec.pts.push(H.xyz(T(c.EvalD0(t0 + (t1 - t0) * i / 64)))); }   // MW.360: samples of the exact curve, for projecting a free-form edge
     if (rec.type === 'circle') { const ci = T(c.Circle()), ax = T(ci.Axis()); rec.circ = { c: H.xyz(T(ci.Location())), n: H.xyz(T(ax.Direction())), r: ci.Radius() }; }
     out.push(rec);
   }
@@ -1001,12 +1086,16 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
     importShape: (f) => readStepShape(oc, f.step),
   };
   const built = upTo === null ? builtCount(part) : Math.min(upTo, part.features.length);
+  const when = conditionStates(part);   // 0.14 MW.227
   part.features.forEach((f, i) => {
     const r = { status: 'ok' };
     ctx.results.set(f.id, r);
     if (i >= built) { r.status = 'rolled'; return; }
     if (f.suppressed) { r.status = 'suppressed'; return; }
-    const blocked = dependsOn(f).map((d) => [d, ctx.results.get(d)]).find(([, x]) => !x || x.status !== 'ok');
+    const w = when.get(f.id);
+    if (w?.off) { r.status = 'suppressed'; r.when = true; return; }
+    if (w?.error) r.warning = tr('when.error', { error: w.error });
+    const blocked = buildDeps(f).map((d) => [d, ctx.results.get(d)]).find(([, x]) => !x || x.status !== 'ok');
     if (blocked) {
       const g = part.features.find((x) => x.id === blocked[0]);
       r.status = 'skipped';
@@ -1019,8 +1108,12 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
       const out = FEATURES[f.type](f, ctx) || {};
       if (out.solve) r.solve = out.solve;
       if (out.warning) r.warning = out.warning;
+      if (out.info) r.info = out.info;   // 0.14 MW.137: the flange length used
       if (out.count !== undefined) r.count = out.count;
+      if (out.pattern) r.pattern = out.pattern;   // 0.14 MW.171
+      if (out.radii) r.radii = out.radii;   // 0.14 MW.136
       if (out.note) r.note = out.note;
+      if (out.move) r.move = out.move;   // 0.14 MW.183: what a Move body did (frames, matrices, the equal gap)
       if (out.tools) {
         ctx.tools.set(f.id, out.tools);
         applyTools(ctx, out.tools);
@@ -1039,6 +1132,7 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
     }
   });
 
+  if (part.mirrored && ctx.body) mirrorBody(ctx);   // 0.14 MW.232: the opposite hand, faces, solids and all
   let mesh = null, stats = null, faces = [], edges = [], planes = {};
   if (ctx.body && !noMesh) {
     try {

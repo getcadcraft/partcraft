@@ -47,7 +47,7 @@ The insert is treated as what it is: its nose circle, and behind it the trailing
 - **Outside turning only**: no boring bar, no inside grooves or threads, no face grooves.
 - One spindle, the part held at −Z. No sub-spindle, no live tools, no C or Y axis, no steady rest or tailstock moves.
 - Paths are straight moves: curves are short lines within the tolerance (no `G2`/`G3`), and roughing and threading are written pass by pass (no `G71` or `G76` cycles).
-- Threading is straight passes with a straight pull-out at the end; give the thread a relief groove. The thread is not shown in the stock.
+- Threading is straight passes with a straight pull-out at the end; give the thread a [relief groove](topic:threads) (the Thread feature can cut one: see End a thread in a relief groove). The thread is not shown in the stock.
 - Drilling on center does not change the stock model.
 - The holder, the turret and the chuck are not checked. Set **Stop at Z** to keep the tool away from the jaws.
 - Feeds and speeds are starting values, as for milling.

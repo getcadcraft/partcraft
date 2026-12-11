@@ -12,7 +12,7 @@
  *   addon    the add-on through PartCraft's own loader (partcraft-api.js, API 1.2) with a stand-in page: bundled and off, switched on, its tab,
  *            the buttons pressed (Contact, Find, Add, Run, Show, Remove, Save deck), one undo step each, Problems, commands, switched off
  *   lang     every key the code uses is in en.json; no unused keys
- *   node public_html/assets/apps/partcraft/dev/addons/advanced-sim/test/test.mjs [--verbose]
+ *   node public_html/assets/apps/partcraft/0.14/addons/advanced-sim/test/test.mjs [--verbose]
  */
 import fs from 'node:fs';
 import path from 'node:path';

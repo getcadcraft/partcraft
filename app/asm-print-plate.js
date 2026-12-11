@@ -2,19 +2,22 @@
 /**
  * asm-print-plate.js — 0.13 MW.62: the parts of an assembly laid on the print bed, each in its print orientation. No DOM.
  *
- *   printParts(asm, { buildPart }) → [{ key, name, pids, count, mesh }]   one entry per different part (same part, same configuration),
+ *   printParts(asm, { buildPart }) → [{ key, name, pids, count, color, mesh }]   one entry per different part (same part, same configuration),
  *       count = placements that are not hidden (sub-assembly parts are placements like any other); buildPart(pid) → the part's mesh (its own axes, Y up)
  *   suggestDown(mesh) → { down: [x,y,z], area, kind: 'flat' | 'box', reason }   the direction (part axes) of the face that goes on the bed
  *   downRot(down, turns = 0) → 3x3 (row major, 9 numbers): part axes (Y up) → print axes (Z up) with `down` pointing to −Z, then turned about Z
  *   orientMesh(mesh, rot, extraTurns = 0) → { positions, indices }   Z up, lowest point at Z 0, box starting at 0,0
  *   layPlates(items [{ id, w, d, count }], { bedW, bedD, gap, edge }) → { plates: [[{ id, copy, x, y, turned }]], tooBig: [id] }
  *   plate3mf(objects [{ name, mesh, x, y }], { name }) → 3MF bytes, one object per entry placed by its build item transform
- *   partsZip(parts [{ name, mesh }]) → zip bytes with `<name>.stl` per part (binary, mm, Z up)
+ *   partsZip(parts [{ name, mesh, count?, color?, size? }], format 'stl' | '3mf' | 'obj' | 'glb') → zip bytes with `<name>.<ext>` per part
+ *       (mm and Z up; GLB in meters, Y up), and print-list.txt when the parts carry `count` (0.14 MW.215)
  *   readPrint(raw) → asm.print clean copy or null · normalPrint(asm) → asm.print with the defaults filled in
  * The Y-up → Z-up turn is done once, here (downRot): +90° about X, the same as export.js (x, y, z) → (x, −z, y).
  */
 import { t } from './i18n.js';
 import { zipStored, stlBinary } from './print3d.js';
+import { objText, glbBinary } from './export.js';   // 0.14 MW.215
+import { cleanChoice, cleanMaterial } from './print-lists.js';   // 0.14 MW.369: the printer and material an assembly (and each of its parts) is meant for
 
 const IDENT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const mulM = (A, B) => { const o = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]; return o; };
@@ -43,6 +46,9 @@ export function downRot(down, turns = 0) {
 export function printParts(asm, { buildPart }) {
   const counts = new Map();
   for (const i of asm.instances || []) if (!i.hidden && asm.parts[i.part]) counts.set(i.part, (counts.get(i.part) || 0) + 1);
+  // The color a part shows in the view: a copy's own color, else the first placement's tint (view3d.js paintInstances, the light theme's).
+  const TINTS = ['#c8ced6', '#b9c7d9', '#d6cbb9', '#c2d6c0', '#d6c0cd', '#c9c2d9'], own = new Map(), tint = new Map();
+  (asm.instances || []).filter((i) => !i.hidden && asm.parts[i.part]).forEach((i, n) => { if (!tint.has(i.part)) tint.set(i.part, TINTS[n % TINTS.length]); if (i.color && !own.has(i.part)) own.set(i.part, i.color); });
   const byKey = new Map(), out = [];
   for (const pid of Object.keys(asm.parts)) {
     if (!counts.has(pid)) continue;
@@ -50,6 +56,7 @@ export function printParts(asm, { buildPart }) {
     let e = byKey.get(sig);
     if (!e) { e = { key: pid, name: asm.parts[pid].name, pids: [], count: 0, mesh: null }; byKey.set(sig, e); out.push(e); }
     e.pids.push(pid); e.count += counts.get(pid);
+    if (!e.own && own.has(pid)) { e.own = true; e.color = own.get(pid); } else if (!e.color) e.color = tint.get(pid);
     if (!e.mesh) e.mesh = buildPart(pid) || null;
   }
   return out;
@@ -142,7 +149,11 @@ export function layPlates(items, { bedW = 220, bedD = 220, gap = 5, edge = 0 } =
 
 const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (v) => { const r = Math.abs(v) < 1e-12 ? 0 : v; return Number(r.toPrecision(10)).toString(); };
-const safeName = (s) => String(s || 'part').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim().slice(0, 80) || 'part';
+// A name Windows can create: no reserved device names, no trailing dots or spaces (0.14 MW.215).
+const safeName = (s) => {
+  const n = String(s || 'part').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim().slice(0, 80).replace(/[. ]+$/, '') || 'part';
+  return /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)/i.test(n) ? '_' + n : n;
+};
 
 export function plate3mf(objects, { name = 'plate', app = 'PartCraft' } = {}) {
   const out = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n',
@@ -163,14 +174,38 @@ export function plate3mf(objects, { name = 'plate', app = 'PartCraft' } = {}) {
   return zipStored([{ name: '[Content_Types].xml', data: types }, { name: '_rels/.rels', data: rels }, { name: '3D/3dmodel.model', data: out.join('') }]);
 }
 
-export function partsZip(parts) {
-  const used = new Set();
-  return zipStored(parts.map((p) => {
+export const PART_FORMATS = ['stl', '3mf', 'obj', 'glb'];
+const WRITE = {
+  stl: (p, n) => stlBinary(p.mesh, n),
+  '3mf': (p, n) => plate3mf([{ name: n, mesh: p.mesh, x: 0, y: 0 }], { name: n }),
+  obj: (p, n) => objText(p.mesh, n),
+  glb: (p, n) => glbBinary(p.mesh, n, { color: p.color }),
+};
+const mm1 = (v) => String(Math.round(v * 100) / 100);
+
+export function partsZip(parts, format = 'stl') {
+  const write = WRITE[PART_FORMATS.includes(format) ? format : 'stl'], ext = PART_FORMATS.includes(format) ? format : 'stl';
+  const used = new Set(), list = [];
+  const files = parts.map((p) => {
     let base = safeName(p.name), n = base, k = 2;
     while (used.has(n.toLowerCase())) n = base + '-' + k++;
     used.add(n.toLowerCase());
-    return { name: n + '.stl', data: stlBinary(p.mesh, n) };
-  }));
+    if (p.count) { const s = p.size || boxOf(p.mesh); list.push(t('mw215.list.line', { file: n + '.' + ext, n: p.count, w: mm1(s.w), d: mm1(s.d), h: mm1(s.h) })); }
+    return { name: n + '.' + ext, data: write(p, n) };
+  });
+  if (list.length) files.push({ name: 'print-list.txt', data: list.join('\r\n') + '\r\n' });
+  return zipStored(files);
+}
+
+/** 0.14 MW.369: volume of a closed mesh in mm³ (signed tetrahedra, 64-bit). */
+export function meshVolumeOf(mesh) {
+  const P = mesh.positions, I = mesh.indices;
+  let v = 0;
+  for (let k = 0; k < I.length; k += 3) {
+    const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
+    v += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]);
+  }
+  return Math.abs(v / 6);
 }
 
 // ---------------------------------------------------------------- what the assembly keeps (asm.print; older readers ignore the key)
@@ -184,6 +219,7 @@ export function readPrint(raw, partIds = null) {
   if (Array.isArray(raw.bed) && raw.bed.length === 2 && raw.bed.every((v) => fin(v, 1, 5000))) o.bed = [raw.bed[0], raw.bed[1]];
   if (fin(raw.gap, 0, 500)) o.gap = raw.gap;
   if (raw.copies === 'one') o.copies = 'one';
+  { const c = cleanChoice(raw.choice); if (c) o.choice = c; }   // 0.14 MW.369: { printer, nozzle, material } copies; no file version (an older reader ignores the key)
   if (raw.parts && typeof raw.parts === 'object') {
     for (const [k, v] of Object.entries(raw.parts).slice(0, 2000)) {
       if (!/^p\d{1,9}$/.test(k) || (partIds && !partIds.has(k)) || !v || typeof v !== 'object') continue;
@@ -191,6 +227,7 @@ export function readPrint(raw, partIds = null) {
       if (Array.isArray(v.down) && v.down.length === 3 && v.down.every((x) => fin(x, -1.0000001, 1.0000001)) && Math.hypot(...v.down) > 0.5) e.down = norm(v.down);
       if (Number.isInteger(v.turns) && v.turns % 4 !== 0) e.turns = ((v.turns % 4) + 4) % 4;
       if (v.skip === true) e.skip = true;
+      { const m = cleanMaterial(v.material); if (m) e.material = m; }   // 0.14 MW.369: this part prints in its own material
       if (Object.keys(e).length) o.parts[k] = e;
     }
   }

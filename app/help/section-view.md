@@ -10,6 +10,8 @@ The **section view** cuts the model with a plane so you can see inside: holes, p
 
 Only the view is cut. The part, its volume, measurements and exports stay whole, and nothing is saved in the file.
 
+For the area and outlines of a cut as figures, use [Slice at a height](topic:measure#slice-at-a-height) in Measure.
+
 ## Cut through the middle
 
 1. Press {{key:X}}. The part is cut by the front plane through its middle, and the cut faces are filled with a tinted color.

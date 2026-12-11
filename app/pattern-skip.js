@@ -10,22 +10,24 @@
  *   When the count shrinks the list is kept in the file but only numbers 1 .. count - 1 act, so growing the count back brings the
  *   same copies back skipped (`activeSkips`). Spacing, angle and direction edits do not touch the list: copy n stays copy n.
  *   A file with a skip list says version 3 (fileVersion) so an older PartCraft refuses it instead of building every copy.
+ *
+ *   0.14 MW.171 (Both sides, pattern-extent.js): the forward copies keep their numbers; the copies behind the original are numbered
+ *   AFTER all forward copies (and after the second direction's), nearest first, so a skip list in an older file means what it
+ *   meant. Because they follow on, a change of a count renumbers the copies behind (never the forward ones of a single direction).
  */
 import { t } from './i18n.js';
+import { places } from './pattern-extent.js';
 
 export const SKIP_MAX = 1000;
 /** 0.13 ORS4.28: a linear pattern may have a second direction (count2 > 1, dir2, spacing2): copy k = i + j * count sits i steps along dir and j along dir2. */
 export const second = (f) => f.type === 'lpattern' && Number.isInteger(f.count2) && f.count2 > 1;
-/** How many places the pattern has, the original included: count, or count x count2. */
-export const copyTotal = (f) => (Number.isFinite(f.count) ? f.count : 1) * (second(f) ? f.count2 : 1);
-/** The offset of copy k of a linear pattern: i = k % count steps along dir (already reversed), j = floor(k / count) along d2. */
-export function patStep(f, dir, d2, k) {
-  const i = k % f.count, j = Math.floor(k / f.count), a = [dir[0] * f.spacing * i, dir[1] * f.spacing * i, dir[2] * f.spacing * i];
-  return d2 ? [a[0] + d2[0] * f.spacing2 * j, a[1] + d2[1] * f.spacing2 * j, a[2] + d2[2] * f.spacing2 * j] : a;
-}
+/** How many places the pattern has, the original included: count, or count x count2, with the copies behind when Both sides is on. */
+export const copyTotal = (f) => (f.type === 'lpattern' ? places(f) : Number.isFinite(f.count) ? f.count : 1);
 export const usesPattern2 = (part) => part.features.some((f) => second(f));   // file version 8: an older PartCraft would build one row
 export const hasSkip = (f) => Array.isArray(f.skip) && f.skip.length > 0;
 export const usesPatternSkip = (part) => part.features.some((f) => (f.type === 'lpattern' || f.type === 'cpattern') && hasSkip(f));
+/** 0.14 MW.540: a Path pattern with a skip list. An older PartCraft would read the pattern and ignore `skip` (every copy built), so the file says version 47. */
+export const usesPathSkip = (part) => part.features.some((f) => f.type === 'pathpattern' && hasSkip(f));
 
 /** The skip list as the file keeps it: whole numbers 1 .. 1000, no repeats, in order. */
 export const cleanSkip = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= SKIP_MAX))].sort((a, b) => a - b);

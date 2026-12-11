@@ -5,11 +5,14 @@
  *   openPartsForPrinting(ctx, { baseName, buildFor }) → Promise<{ pick: partKey } | { done: true } | null>
  *       ctx = the assembly tools' context (el, ask, status, download, asm, commitAsm). `pick` asks the caller to let the user click a
  *       face of that part, then open the window again (the window is modal, so the click happens with it closed).
+ *   openBodiesForPrinting(ctx, { baseName, bodies }) → the same zip for a part with several bodies (0.14 MW.215)
  *   setDownFromFace(asm, entry, worldNormal, worldMatrix) → the face normal in the part's own axes (a 16-number column-major matrix)
  */
 import { t } from './i18n.js';
 import { zipStored } from './print3d.js';
 import * as PL from './asm-print-plate.js';
+import { compactMesh } from './export.js';
+import * as LM from './print-lists.js';   // 0.14 MW.369
 
 const f1 = (v) => String(Math.round(v * 10) / 10);
 const clamp = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
@@ -32,31 +35,51 @@ export function planFor(asm, buildPart) {
     return { e, key: e.key, name: e.name, count: e.count, skip: !!cfg.skip, picked: !!cfg.down, down, turns, reason: cfg.down ? t('mw62.reason.picked') : sug.reason, mesh, box };
   });
   const placed = rows.filter((r) => !r.skip), copies = pr.copies === 'one' ? 1 : null;
-  const lay = PL.layPlates(placed.map((r) => ({ id: r.key, w: r.box.w, d: r.box.d, count: copies || r.count })), { bedW: pr.bed[0], bedD: pr.bed[1], gap: pr.gap, edge: 0 });
+  // 0.14 MW.369: a part prints in its own material, else the assembly's; one set of plates for each material
+  for (const r of rows) { r.material = pr.parts?.[r.key]?.material || pr.choice?.material || null; r.volume = PL.meshVolumeOf(r.mesh); }
   const by = new Map(rows.map((r) => [r.key, r]));
-  return { print: pr, rows, plates: lay.plates, tooBig: lay.tooBig.map((k) => by.get(k)), by, copyCount: lay.plates.reduce((s, p) => s + p.length, 0) };
+  const groups = LM.groupByMaterial(placed.map((r) => ({ id: r.key, material: r.material })), pr.choice);
+  const plates = [], plateMaterial = [], tooBig = [];
+  for (const g of groups) {
+    const lay = PL.layPlates(g.items.map((it) => { const r = by.get(it.id); return { id: r.key, w: r.box.w, d: r.box.d, count: copies || r.count }; }), { bedW: pr.bed[0], bedD: pr.bed[1], gap: pr.gap, edge: 0 });
+    for (const p of lay.plates) { plates.push(p); plateMaterial.push(g.material); }
+    tooBig.push(...lay.tooBig);
+  }
+  // weight and cost per material, over the copies that go on the plates
+  const perMaterial = new Map();
+  for (const r of placed) { if (tooBig.includes(r.key)) continue; const k = r.material ? r.material.name.toLowerCase() : ''; const e = perMaterial.get(k) || { material: r.material, volume: 0 }; e.volume += r.volume * (copies || r.count); perMaterial.set(k, e); }
+  const weights = [...perMaterial.values()].map((e) => ({ ...e, ...(e.material ? LM.massAndCost(e.volume, e.material) : { grams: null, cost: null }) }));
+  return { print: pr, rows, plates, plateMaterial, weights, tooBig: tooBig.map((k) => by.get(k)), by, copyCount: plates.reduce((s, p) => s + p.length, 0) };
 }
 
-/** The files for a plan: [{ name, data, type }] (one 3MF, or a zip). */
-export function filesFor(plan, base, format) {
-  if (format === 'stl') {
+/** The files for a plan: { name, data, type } (plates: one 3MF or a zip of them; one file per part: a zip). */
+export function filesFor(plan, base, format, layout = format === 'stl' ? 'parts' : 'plates') {
+  if (layout === 'parts') {
     const rows = plan.rows.filter((r) => !r.skip && !plan.tooBig.includes(r));
-    return { name: safe(base) + ' - parts.zip', data: PL.partsZip(rows.map((r) => ({ name: r.name, mesh: r.mesh }))), type: 'application/zip' };
+    const parts = rows.map((r) => ({ name: r.name, mesh: r.mesh, count: plan.print.copies === 'one' ? 1 : r.count, color: r.e.color, size: r.box }));
+    return { name: safe(base) + ' - parts.zip', data: PL.partsZip(parts, format), type: 'application/zip' };
   }
+  const several = new Set(plan.plateMaterial.map((m) => (m ? m.name : ''))).size > 1;   // 0.14 MW.369: one plate set for each material
+  const tag = (k) => (plan.plateMaterial[k] && several ? ' ' + safe(plan.plateMaterial[k].name) : '');
   const plates = plan.plates.map((items, k) => PL.plate3mf(items.map((it) => {
     const r = plan.by.get(it.id), m = it.turned ? PL.orientMesh(r.e.mesh, PL.downRot(r.down, r.turns), 1) : r.mesh;
     return { name: r.count > 1 && plan.print.copies !== 'one' ? r.name + ' ' + it.copy : r.name, mesh: m, x: it.x, y: it.y };
-  }), { name: safe(base) + (plan.plates.length > 1 ? ' plate ' + (k + 1) : '') }));
-  if (plates.length === 1) return { name: safe(base) + '.3mf', data: plates[0], type: 'model/3mf' };
-  return { name: safe(base) + ' - plates.zip', data: zipStored(plates.map((d, k) => ({ name: safe(base) + ' plate ' + (k + 1) + '.3mf', data: d }))), type: 'application/zip' };
+  }), { name: safe(base) + tag(k) + (plan.plates.length > 1 ? ' plate ' + (k + 1) : '') }));
+  if (plates.length === 1) return { name: safe(base) + tag(0) + '.3mf', data: plates[0], type: 'model/3mf' };
+  return { name: safe(base) + ' - plates.zip', data: zipStored(plates.map((d, k) => ({ name: safe(base) + tag(k) + ' plate ' + (k + 1) + '.3mf', data: d }))), type: 'application/zip' };
 }
+
+const formatOptions = (layout) => (layout === 'parts' ? PL.PART_FORMATS.map((f) => [f, t('mw215.format.' + f)]) : [['3mf', t('mw62.format.3mf')]]);
+let kept = null;
 
 export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   const { el } = ctx, asm = () => ctx.asm;
   if (!PL.printParts(asm(), { buildPart }).length) { ctx.status(t('mw62.none')); return null; }
-  let format = '3mf';
+  // Layout and format stay as chosen while the window is closed for Pick the face.
+  let layout = kept?.layout || 'plates', format = kept?.format || '3mf';
+  kept = null;
   const set = (label, fn) => ctx.commitAsm(label, () => { const a = asm(); a.print = { ...PL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; fn(a.print); });
-  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip) delete p.parts[key]; else p.parts[key] = c; });
+  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip && !c.material) delete p.parts[key]; else p.parts[key] = c; });
   const body = el('div', { className: 'pc-form', dataset: { ppWindow: '1' } });
   const num = (label, attr, value, apply) => {   // made once: the window re-draws the list and the plates, never the field being typed in
     const i = el('input', { type: 'number', className: 'pc-input', value: String(value), step: 'any', inputMode: 'decimal', dataset: { [attr]: '' } });
@@ -70,26 +93,63 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   };
   const start = planFor(asm(), buildPart).print;
   const listBox = el('div'), tooBigBox = el('div'), prev = el('div', { className: 'pc-pp-plates', style: 'display:flex;flex-wrap:wrap;gap:8px' }), summary = el('p', { className: 'pc-note', role: 'status', dataset: { ppSummary: '' } });
+  const gapField = num(t('mw62.gap'), 'ppGap', start.gap, (v) => set(t('mw62.undo'), (p) => { p.gap = clamp(v, 0, 100, p.gap); }));
+  const formatField = sel(t('mw62.format'), 'ppFormat', formatOptions(layout), format, (v) => { format = v; });
+  const layoutField = sel(t('mw215.layout'), 'ppLayout', [['plates', t('mw215.layout.plates')], ['parts', t('mw215.layout.parts')]], layout, (v) => {
+    layout = v;
+    const opts = formatOptions(layout);
+    if (!opts.some(([f]) => f === format)) format = opts[0][0];
+    formatField.querySelector('select').replaceChildren(...opts.map(([f, l]) => el('option', { value: f, selected: f === format }, l)));
+  });
+  const partsNote = el('p', { className: 'pc-note', dataset: { ppPartsNote: '' } }, t('mw215.parts_note'));
+  // 0.14 MW.369: the printer and material of the assembly (copies are kept in the file), a part's own material in the list below
+  const lists = LM.loadLists(), keptNow = () => asm().print?.choice || null;
+  const opt = (v, l, sel) => el('option', { value: v, selected: !!sel }, l);
+  const inList = (arr, k) => k && arr.some((x) => x.name.toLowerCase() === k.name.toLowerCase());
+  const printerSel = el('select', { className: 'pc-select', dataset: { ppPrinter: '' } });
+  const materialSel = el('select', { className: 'pc-select', dataset: { ppMaterial: '' } });
+  const fillChoice = () => {
+    const k = keptNow();
+    printerSel.replaceChildren(opt('', t('pcc.none'), !k?.printer), ...lists.printers.map((p) => opt(p.name, p.name, k?.printer?.name.toLowerCase() === p.name.toLowerCase())), ...(k?.printer && !inList(lists.printers, k.printer) ? [opt(k.printer.name, t('pcc.kept_only', { name: k.printer.name }), true)] : []));
+    materialSel.replaceChildren(opt('', t('pcc.none'), !k?.material), ...lists.materials.map((m) => opt(m.name, m.name, k?.material?.name.toLowerCase() === m.name.toLowerCase())), ...(k?.material && !inList(lists.materials, k.material) ? [opt(k.material.name, t('pcc.kept_only', { name: k.material.name }), true)] : []));
+  };
+  const useChoice = () => {
+    const k = keptNow() || {}, fresh = LM.keepChoice(lists, { printer: printerSel.value, nozzle: k.nozzle, material: materialSel.value });
+    if (printerSel.value && !fresh.printer && k.printer?.name.toLowerCase() === printerSel.value.toLowerCase()) { fresh.printer = k.printer; fresh.nozzle = k.nozzle; }
+    if (materialSel.value && !fresh.material && k.material?.name.toLowerCase() === materialSel.value.toLowerCase()) fresh.material = k.material;
+    set(t('pcc.undo'), (p) => { if (Object.keys(fresh).length) p.choice = fresh; else delete p.choice; if (fresh.printer) p.bed = [fresh.printer.bed[0], fresh.printer.shape === 'round' ? fresh.printer.bed[0] : fresh.printer.bed[1]]; });
+    const pr = asm().print;
+    body.querySelector('[data-pp-bed-w]').value = String(pr.bed[0]); body.querySelector('[data-pp-bed-d]').value = String(pr.bed[1]);
+    fillChoice(); render();
+  };
+  printerSel.addEventListener('change', useChoice); materialSel.addEventListener('change', useChoice);
+  fillChoice();
+  const weightBox = el('div', { dataset: { ppWeights: '' } });
   body.append(el('p', { className: 'pc-note' }, t('mw62.intro')), listBox,
+    el('label', { className: 'pc-field' }, el('span', {}, t('pcc.printer')), printerSel), el('label', { className: 'pc-field' }, el('span', {}, t('pcc.material')), materialSel),
     num(t('mw62.bed_w'), 'ppBedW', start.bed[0], (v) => set(t('mw62.undo'), (p) => { p.bed = [clamp(v, 10, 5000, p.bed[0]), p.bed[1]]; })),
     num(t('mw62.bed_d'), 'ppBedD', start.bed[1], (v) => set(t('mw62.undo'), (p) => { p.bed = [p.bed[0], clamp(v, 10, 5000, p.bed[1])]; })),
-    num(t('mw62.gap'), 'ppGap', start.gap, (v) => set(t('mw62.undo'), (p) => { p.gap = clamp(v, 0, 100, p.gap); })),
+    gapField,
     sel(t('mw62.copies'), 'ppCopies', [['placed', t('mw62.copies.placed')], ['one', t('mw62.copies.one')]], start.copies, (v) => set(t('mw62.undo'), (p) => { p.copies = v; })),
-    sel(t('mw62.format'), 'ppFormat', [['3mf', t('mw62.format.3mf')], ['stl', t('mw62.format.stl')]], format, (v) => { format = v; }),
-    tooBigBox, prev, summary);
+    layoutField, formatField, partsNote,
+    tooBigBox, prev, weightBox, summary);
   // The list is built once and updated in place: a field that is left (and so fires its change) must not replace the button being pressed.
   let plan = planFor(asm(), buildPart);
   const rowEls = new Map();
   const table = el('table', { className: 'pc-table', dataset: { ppList: '' } },
-    el('thead', {}, el('tr', {}, ...['mw62.col.use', 'mw62.col.part', 'mw62.col.count', 'mw62.col.size', 'mw62.col.how'].map((k) => el('th', {}, t(k))))));
+    el('thead', {}, el('tr', {}, ...['mw62.col.use', 'mw62.col.part', 'mw62.col.count', 'mw62.col.size', 'pcc.col.material', 'mw62.col.how'].map((k) => el('th', {}, t(k))))));
   const tb = el('tbody');
   for (const r0 of plan.rows) {
     const key = r0.key, cur = () => plan.by.get(key);
     const use = el('input', { type: 'checkbox', dataset: { ppSkip: key }, 'aria-label': t('mw62.col.use') });
     use.addEventListener('change', () => { setPart(key, (c) => { if (use.checked) delete c.skip; else c.skip = true; }); render(); });
-    const bt = (label, attr, fn) => { const b = el('button', { type: 'button', className: 'pc-btn', dataset: { [attr]: key } }, label); b.addEventListener('click', fn); return b; };
+    const bt = (label, attr, fn) => { const b = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { [attr]: key } }, label); b.addEventListener('click', fn); return b; };
+    const matSel = el('select', { className: 'pc-select', dataset: { ppPartMaterial: key } });
+    const fillMat = () => { const own = asm().print?.parts?.[key]?.material || null; matSel.replaceChildren(opt('', t('pcc.body.same'), !own), ...lists.materials.map((m) => opt(m.name, m.name, own?.name.toLowerCase() === m.name.toLowerCase())), ...(own && !inList(lists.materials, own) ? [opt(own.name, t('pcc.kept_only', { name: own.name }), true)] : [])); };
+    fillMat();
+    matSel.addEventListener('change', () => { const m = lists.materials.find((x) => x.name === matSel.value) || asm().print?.parts?.[key]?.material; setPart(key, (c) => { if (!matSel.value) delete c.material; else if (m) c.material = { ...m }; }); render(); });
     const size = el('td'), why = el('span', { className: 'pc-note', dataset: { ppReason: key } });
-    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, String(r0.count)), size,
+    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, String(r0.count)), size, el('td', {}, matSel),
       el('td', {}, why, bt(t('mw62.turn'), 'ppTurn', () => { setPart(key, (c) => { c.turns = ((c.turns || 0) + 1) % 4; }); render(); }),
         bt(t('mw62.flip'), 'ppFlip', () => { const d = cur().down; setPart(key, (c) => { c.down = d.map((v) => (v === 0 ? 0 : -v)); }); render(); }),
         bt(t('mw62.pick'), 'ppPick', () => { pickKey = key; body.closest('dialog')?.querySelector('button[data-key="pick"]')?.click(); })));
@@ -109,6 +169,10 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     }
     tooBigBox.replaceChildren(...(plan.tooBig.length ? [el('p', { className: 'pc-note', dataset: { ppTooBig: plan.tooBig.map((r) => r.key).join(',') } }, t('mw62.too_big', { names: plan.tooBig.map((r) => r.name).join(', '), w: pr.bed[0], d: pr.bed[1] }))] : []));
     prev.dataset.ppPlates = String(plan.plates.length);
+    prev.dataset.ppPlateMaterials = plan.plateMaterial.map((m) => (m ? m.name : '')).join('|');
+    weightBox.replaceChildren(...(plan.weights.some((w) => w.material) ? [el('table', { className: 'pc-table', dataset: { ppWeightRows: String(plan.weights.length) } },
+      el('thead', {}, el('tr', {}, ...['pcc.col.material', 'pcc.col.volume', 'pcc.col.weight', 'pcc.col.cost'].map((k) => el('th', {}, t(k))))),
+      el('tbody', {}, ...plan.weights.map((w) => el('tr', { dataset: { ppWeight: w.material ? w.material.name : '' } }, el('td', {}, w.material ? w.material.name : t('pcc.none')), el('td', {}, f1(w.volume / 1000) + ' cm³'), el('td', {}, w.grams === null ? '–' : f1(w.grams) + ' g'), el('td', {}, w.cost === null ? '–' : String(Math.round(w.cost * 100) / 100)))))), el('p', { className: 'pc-note' }, t('pcc.weight_how'))] : []));
     prev.replaceChildren();
     plan.plates.forEach((items, k) => {
       const svg = svgEl('svg', { viewBox: `0 0 ${pr.bed[0]} ${pr.bed[1]}`, width: 150, height: Math.max(40, Math.round(150 * pr.bed[1] / pr.bed[0])), 'data-pp-plate': String(k + 1), role: 'img', 'aria-label': t('mw62.plate', { n: k + 1 }) });
@@ -117,23 +181,61 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
         const r = plan.by.get(it.id), w = it.turned ? r.box.d : r.box.w, d = it.turned ? r.box.w : r.box.d;
         svg.append(svgEl('rect', { x: it.x, y: pr.bed[1] - it.y - d, width: w, height: d, fill: 'currentColor', 'fill-opacity': 0.25, stroke: 'currentColor', 'stroke-width': Math.max(pr.bed[0], pr.bed[1]) / 300, 'data-pp-item': it.id, 'data-pp-copy': it.copy }));
       }
-      prev.append(el('figure', { style: 'margin:0' }, svg, el('figcaption', { className: 'pc-note' }, t('mw62.plate', { n: k + 1 }))));
+      prev.append(el('figure', { style: 'margin:0' }, svg, el('figcaption', { className: 'pc-note' }, t('mw62.plate', { n: k + 1 }) + (plan.plateMaterial[k] ? ' · ' + plan.plateMaterial[k].name : ''))));
     });
-    summary.textContent = t('mw62.summary', { parts: plan.rows.filter((r) => !r.skip && !plan.tooBig.includes(r)).length, copies: plan.copyCount, plates: plan.plates.length });
+    const each = layout === 'parts', files = plan.rows.filter((r) => !r.skip && !plan.tooBig.includes(r)).length;
+    gapField.hidden = each; prev.hidden = each; partsNote.hidden = !each;
+    prev.style.display = each ? 'none' : 'flex';
+    summary.textContent = each ? t('mw215.summary', { parts: files, copies: plan.copyCount })
+      : t('mw62.summary', { parts: files, copies: plan.copyCount, plates: plan.plates.length });
     const dl = body.closest('dialog')?.querySelector('button[data-key="download"]');
     if (dl) dl.disabled = !plan.copyCount;
   }
   let pickKey = null;
   render();
-  const answer = ctx.ask({ title: t('mw62.title'), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['pick', '', 'pc-btn'], ['download', t('mw62.download'), 'pc-btn is-primary']] });
+  const answer = ctx.ask({ title: t('mw62.title'), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['pick', '', 'pc-btn btn-line btn-xs-cc'], ['download', t('mw62.download'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   queueMicrotask(() => { const d = body.closest('dialog'); const pk = d?.querySelector('button[data-key="pick"]'); if (pk) pk.hidden = true; const dl = d?.querySelector('button[data-key="download"]'); if (dl) dl.disabled = !planFor(asm(), buildPart).copyCount; });
   const key = await answer;
-  if (key === 'pick' && pickKey) return { pick: pickKey };
+  if (key === 'pick' && pickKey) { kept = { layout, format }; return { pick: pickKey }; }
   if (key !== 'download') return null;
   const fin = planFor(asm(), buildPart);
   if (!fin.copyCount) { ctx.status(t('mw62.nothing')); return null; }
-  const f = filesFor(fin, baseName, format);
+  const f = filesFor(fin, baseName, format, layout);
   ctx.download(f.data, f.name, f.type);
-  ctx.status(t('mw62.done', { file: f.name, parts: fin.rows.filter((r) => !r.skip && !fin.tooBig.includes(r)).length, copies: fin.copyCount, plates: fin.plates.length }) + (fin.tooBig.length ? ' ' + t('mw62.too_big', { names: fin.tooBig.map((r) => r.name).join(', '), w: fin.print.bed[0], d: fin.print.bed[1] }) : ''));
+  const counts = { file: f.name, parts: fin.rows.filter((r) => !r.skip && !fin.tooBig.includes(r)).length, copies: fin.copyCount, plates: fin.plates.length };
+  ctx.status((layout === 'parts' ? t('mw215.done.' + (format === 'glb' ? 'glb' : 'mm'), counts) : t('mw62.done', counts)) + (fin.tooBig.length ? ' ' + t('mw62.too_big', { names: fin.tooBig.map((r) => r.name).join(', '), w: fin.print.bed[0], d: fin.print.bed[1] }) : ''));
+  return { done: true, file: f.name };
+}
+
+/**
+ * 0.14 MW.215: one file per body of a single part, in a zip. `bodies` [{ name, color, mesh }] in the part's axes (Y up);
+ * every body stays where it is modeled (turned Z up), so the files fit together again.
+ */
+export function bodiesZip(bodies, base, format) {
+  const parts = bodies.map((b) => {
+    const m = compactMesh(b.mesh), P = m.positions, pos = new Float32Array(P.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < P.length; i += 3) {
+      pos[i] = P[i]; pos[i + 1] = -P[i + 2]; pos[i + 2] = P[i + 1];
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); }
+    }
+    return { name: b.name, color: b.color, count: 1, size: { w: hi[0] - lo[0], d: hi[1] - lo[1], h: hi[2] - lo[2] }, mesh: { positions: pos, indices: m.indices } };
+  });
+  return { name: safe(base) + ' - parts.zip', data: PL.partsZip(parts, format), type: 'application/zip' };
+}
+
+export async function openBodiesForPrinting(ctx, { baseName, bodies, left = 0, reference = 0 }) {
+  const { el } = ctx;
+  let format = 'stl';
+  const s = el('select', { className: 'pc-select', dataset: { ppFormat: '' } }, ...formatOptions('parts').map(([v, l]) => el('option', { value: v }, l)));
+  s.addEventListener('change', () => { format = s.value; });
+  const body = el('div', { className: 'pc-form', dataset: { ppBodies: String(bodies.length) } },
+    el('p', { className: 'pc-note' }, t('mw215.bodies.intro', { n: bodies.length })),
+    el('ul', {}, ...bodies.map((b) => el('li', {}, b.name))),
+    el('label', { className: 'pc-field' }, el('span', {}, t('mw62.format')), s));
+  const key = await ctx.ask({ title: t('mw62.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['download', t('mw62.download'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+  if (key !== 'download') return null;
+  const f = bodiesZip(bodies, baseName, format);
+  ctx.download(f.data, f.name, f.type);
+  ctx.status(t('mw215.bodies.done.' + (format === 'glb' ? 'glb' : 'mm'), { file: f.name, n: bodies.length }) + (left ? ' ' + t('app.export.hidden_left_out', { n: left }) : '') + (reference ? ' ' + t('refbody.left_out', { n: reference }) : ''));   // reference: 0.14 MW.248
   return { done: true, file: f.name };
 }

@@ -8,14 +8,14 @@
  * The app reads `window.ccExactSolids` ({ on, t(key, vars), why(code, vars), surfaces, startSurfaces? }) and listens for the
  * `cc-exact-solids` event; this file sets and clears it. `surfaces` is surfaces.js; a host's Surfaces mount sets `startSurfaces(cmd)`
  * (start a panel command by id) when its panel is open. The same file serves PartCraft and ModelCraft. The engines come with the add-on and are never listed on their own: the CadCraft
- * solid engine (cc-nurbs, JavaScript) and SMLib (WebAssembly, fetched from /assets/vendor/smlib/current/ the first time a fillet,
+ * solid engine (cc-nurbs, JavaScript) and SMLib (WebAssembly, fetched from /assets/vendor/smlib/1.0.2/ the first time a fillet,
  * chamfer or shell needs it, never when the page loads).
  */
-export const WHY = ['feature_type', 'extrude_to', 'taper', 'regions', 'new_body', 'revolve_angle', 'revolve_circle', 'revolve_arc', 'tapped', 'csink_depth', 'mirror_body',
+export const WHY = ['mirrored', 'feature_type', 'extrude_to', 'taper', 'regions', 'new_body', 'revolve_angle', 'revolve_circle', 'revolve_arc', 'tapped', 'csink_depth', 'mirror_body',
   'spline_side', 'profile', 'fillet_variable', 'chamfer_mode', 'handover', 'display_open', 'shell_failed', 'fillet_failed', 'half_applied', 'error', 'no_body',
   // 0.12 phase 3c
-  'taper_profile', 'taper_collapse', 'taper_to', 'extrude_to_two', 'thread_modelled', 'draft_curved', 'draft_corner', 'draft_edge', 'draft_fold', 'seed_swept', 'point_ref',
-  'sweep_scale', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_path', 'sweep_path_edge', 'sweep_path_closed', 'sweep_path_plane', 'sweep_corner', 'sweep_offset', 'sweep_failed',
+  'taper_profile', 'taper_collapse', 'taper_to', 'extrude_to_two', 'thread_modelled', 'nut_pocket', 'far_side', 'draft_curved', 'draft_chain', 'draft_corner', 'draft_edge', 'draft_fold', 'seed_swept', 'point_ref',
+  'twist_facets', 'extrude_along', 'sweep_helix', 'sweep_twist_corner', 'sweep_twist_failed', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_path', 'sweep_path_edge', 'sweep_path_closed', 'sweep_path_plane', 'sweep_corner', 'sweep_offset', 'sweep_failed',
   'loft_rails', 'loft_point', 'loft_face', 'loft_failed', 'import_trim', 'import_open', 'bool_failed', 'transform_spline', 'depth', 'matrix',
   'split_curve', 'scale_nonuniform', 'bodies_tool_solid', 'bodies_mirror', 'path_curve', 'rib_bodies', 'rib_centroid', 'web_curve', 'web_bodies', 'web_corner', 'web_offset',
   'tangent', 'sliver', 'seam', 'topology', 'face_shape', 'pair_cone_cone', 'surface_other', 'edge_fitted', 'spline_geometry', 'edge_nurbs', 'no_topology', 'unsupported'];

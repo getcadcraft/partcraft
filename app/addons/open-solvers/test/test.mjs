@@ -6,7 +6,7 @@
  * writer (export.js zipStored) and the zip is read back here, blocking problems stop an export in words, results (VTK frames, a structure listing, a force
  * file) are read and handed to the host as display bodies, the words all come from lang/en.json, and lang/es-MX.json has the same keys.
  * The file formats themselves are tested in tools/opensolvers/test-*.mjs; the real page in tools/addons-test/browser-open-solvers.mjs.
- *   node public_html/assets/apps/partcraft/dev/addons/open-solvers/test/test.mjs
+ *   node public_html/assets/apps/partcraft/0.14/addons/open-solvers/test/test.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';

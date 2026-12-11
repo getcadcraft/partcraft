@@ -3,7 +3,7 @@
 % Usage:      m = box_mesh(lx, ly, lz, h)            8-node hexahedra (the default kind 'hex')
 %             m = box_mesh(lx, ly, lz, h, kind)      kind: 'hex' | 'voxel' | 'tet4' | 'tet10' | 'surface'
 % Computes:   'hex'     structured hexahedron grid, round(l/h) elements per side (at least 1) — hexGrid
-%             'voxel'   cubes of side h whose centres are inside the box (voxelize of the box surface)
+%             'voxel'   cubes of side h whose centers are inside the box (voxelize of the box surface)
 %             'tet4'    body-fitted linear tetrahedra of size about h (tetmesh, isosurface stuffing)
 %             'tet10'   the same mesh with mid-side nodes (quadratic tetrahedra)
 %             'surface' the closed triangle surface (12 triangles; face k = 1…6 is x0 x1 y0 y1 z0 z1 … see below)

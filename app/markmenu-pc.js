@@ -59,11 +59,11 @@ export function mountMarkMenuPC({ ST, root, t, getSettings, sketchTool, sketchVi
   const active = () => getSettings().markMenu && canUse();
   const viewState = () => (sketching()
     ? { sk: { ...sketchView().view } }
-    : { cam: ST.view.camera.position.clone(), tgt: ST.view.controls.target.clone(), zoom: ST.view.camera.zoom });
+    : { cam: ST.view.camera.position.clone(), up: ST.view.camera.up.clone(), tgt: ST.view.controls.target.clone(), zoom: ST.view.camera.zoom });
   function restoreView(s) {
     if (!s) return;
     if (s.sk) sketchView().setView(s.sk);
-    else { ST.view.camera.position.copy(s.cam); ST.view.controls.target.copy(s.tgt); ST.view.camera.zoom = s.zoom; ST.view.controls.update(); ST.view.render(); }
+    else { ST.view.camera.position.copy(s.cam); ST.view.camera.up.copy(s.up); ST.view.camera.lookAt(s.tgt); ST.view.controls.target.copy(s.tgt); ST.view.camera.zoom = s.zoom; ST.view.controls.update(); ST.view.render(); }
   }
 
   function onDown(e) {

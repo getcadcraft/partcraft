@@ -114,7 +114,7 @@ function renderPanel(host, box) {
   if (!st) {
     box.append(el('div', { className: 'pc-block' },
       el('p', { className: 'pc-note' }, t('gen.intro')),
-      el('div', { className: 'pc-actions' }, K.btn(t('gen.new_study'), () => { U.edit(host, ctx, t('gen.undo.new_study'), () => {}); host.renderPanel(); }, 'pc-btn is-primary', { dataset: { genNew: '1' } }))));
+      el('div', { className: 'pc-actions' }, K.btn(t('gen.new_study'), () => { U.edit(host, ctx, t('gen.undo.new_study'), () => {}); host.renderPanel(); }, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { genNew: '1' } }))));
     U.marks(host, ctx);
     return t('gen.ws.label');
   }
@@ -146,15 +146,15 @@ function renderPanel(host, box) {
   let addType = 'fixed';
   box.append(el('div', { className: 'pc-block' }, el('div', { className: 'pc-actions' },
     K.sel([['fixed', t('gen.add.fixed')], ['frictionless', t('gen.add.frictionless')], ['force', t('gen.add.force')], ['pressure', t('gen.add.pressure')], ['preserve', t('gen.add.preserve')], ['obstacle', t('gen.add.obstacle')]], addType, (v) => { addType = v; }, { genAddType: '1' }),
-    K.btn(t('gen.add'), () => U.addItem(host, ctx, ['fixed', 'frictionless'].includes(addType) ? 'constraints' : ['force', 'pressure'].includes(addType) ? 'loads' : addType, ['preserve', 'obstacle'].includes(addType) ? null : addType), 'pc-btn', { dataset: { genAdd: '1' } }))));
+    K.btn(t('gen.add'), () => U.addItem(host, ctx, ['fixed', 'frictionless'].includes(addType) ? 'constraints' : ['force', 'pressure'].includes(addType) ? 'loads' : addType, ['preserve', 'obstacle'].includes(addType) ? null : addType), 'pc-btn btn-line btn-xs-cc', { dataset: { genAdd: '1' } }))));
   U.renderItems(host, ctx, box, K, ['constraints', 'loads', 'preserve', 'obstacle']);
   const sb = el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub' }, t('gen.generate')));
   for (const p of S.busy ? [] : problems) sb.append(el('div', { className: 'pc-msg' }, el('p', {}, p)));
   if (S.error) sb.append(el('div', { className: 'pc-msg is-error' }, el('p', {}, S.error)));
   const n = st.volfracs.length * st.materials.length;
   sb.append(el('div', { className: 'pc-actions' },
-    K.btn(t('gen.generate_n', { n }), () => generate(host), 'pc-btn is-primary', { disabled: S.busy || problems.length > 0, dataset: { genGenerate: '1' } }),
-    K.btn(t('gen.stop'), () => stop(host), 'pc-btn', { disabled: !S.busy, dataset: { genStop: '1' } })));
+    K.btn(t('gen.generate_n', { n }), () => generate(host), 'pc-btn btn-plot btn-xs-cc is-primary', { disabled: S.busy || problems.length > 0, dataset: { genGenerate: '1' } }),
+    K.btn(t('gen.stop'), () => stop(host), 'pc-btn btn-line btn-danger btn-xs-cc', { disabled: !S.busy, dataset: { genStop: '1' } })));
   if (S.busy) { S.progressEl = el('p', { className: 'pc-note', role: 'status', dataset: { genProgress: '1' } }, progressText()); sb.append(S.progressEl); }
   box.append(sb);
   if (S.out) renderOutcomes(host, box, K);
@@ -174,7 +174,7 @@ function renderOutcomes(host, box, K) {
     el('tbody', {}, ...r.outcomes.map((o, i) => {
       const e = o.eval;
       const tr = el('tr', { className: i === S.pickOut ? 'is-sel' : '', dataset: { genRow: String(i) } },
-        el('td', {}, el('button', { type: 'button', className: 'pc-btn pc-btn-sm', 'aria-pressed': String(i === S.pickOut), onclick: () => { S.pickOut = i; preview(host); host.renderPanel(); } }, `${Math.round(o.volfrac * 100)} %`)),   // i18n-ignore: a percentage
+        el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'aria-pressed': String(i === S.pickOut), onclick: () => { S.pickOut = i; preview(host); host.renderPanel(); } }, `${Math.round(o.volfrac * 100)} %`)),   // i18n-ignore: a percentage
         el('td', {}, o.material.name), el('td', { dataset: { genMass: String(e.mass) } }, U.sig(e.mass * 1000)), el('td', {}, U.sig(e.maxVm)), el('td', {}, U.sig(e.maxDisp)),
         el('td', { className: e.minSafety < 1 ? 'is-bad' : '' }, U.sig(e.minSafety)));
       return tr;
@@ -190,14 +190,14 @@ function renderOutcomes(host, box, K) {
       el('dt', {}, t('gen.surface')), el('dd', {}, t('gen.surface.v', { n: (o.mesh.indices.length / 3).toLocaleString('en-US'), v: U.sig(o.mesh.volume) }))),
     el('div', { className: 'pc-checks' }, K.check(t('gen.show_part'), S.showPart, (v) => { S.showPart = v; preview(host); }, { dataset: { genShowPart: '1' } })),
     el('div', { className: 'pc-actions' },
-      K.btn('STL', () => download(host, 'stl'), 'pc-btn', { dataset: { genStl: '1' } }),
-      K.btn(t('gen.btn.step'), () => download(host, 'step'), 'pc-btn', { dataset: { genStep: '1' } }),
+      K.btn('STL', () => download(host, 'stl'), 'pc-btn btn-line btn-xs-cc', { dataset: { genStl: '1' } }),
+      K.btn(t('gen.btn.step'), () => download(host, 'step'), 'pc-btn btn-line btn-xs-cc', { dataset: { genStep: '1' } }),
       // an outcome as a part is an imported solid, which only an exact kernel builds (0.4: none): say so on both buttons
       ...(noExactKernel() ? [
-        K.btn(t('gen.btn.part'), () => {}, 'pc-btn', { disabled: true, title: t('kernel.not_built', { what: t('gen.what.outcome_part') }), dataset: { genPart: '1' } }),
-        K.btn(t('gen.btn.add'), () => {}, 'pc-btn', { disabled: true, title: t('kernel.not_built', { what: t('gen.what.outcome_part') }), dataset: { genAddPart: '1' } })] : [
-        K.btn(t('gen.btn.part'), () => download(host, 'part'), 'pc-btn', { dataset: { genPart: '1' } }),
-        K.btn(t('gen.btn.add'), () => addToPart(host), 'pc-btn', study(host).designSpace === 'box' ? { dataset: { genAddPart: '1' } } : { disabled: true, title: t('gen.btn.add_off'), dataset: { genAddPart: '1' } })])),
+        K.btn(t('gen.btn.part'), () => {}, 'pc-btn btn-line btn-xs-cc', { disabled: true, title: t('kernel.not_built', { what: t('gen.what.outcome_part') }), dataset: { genPart: '1' } }),
+        K.btn(t('gen.btn.add'), () => {}, 'pc-btn btn-line btn-xs-cc', { disabled: true, title: t('kernel.not_built', { what: t('gen.what.outcome_part') }), dataset: { genAddPart: '1' } })] : [
+        K.btn(t('gen.btn.part'), () => download(host, 'part'), 'pc-btn btn-line btn-xs-cc', { dataset: { genPart: '1' } }),
+        K.btn(t('gen.btn.add'), () => addToPart(host), 'pc-btn btn-line btn-xs-cc', study(host).designSpace === 'box' ? { dataset: { genAddPart: '1' } } : { disabled: true, title: t('gen.btn.add_off'), dataset: { genAddPart: '1' } })])),
     el('p', { className: 'pc-note' }, t('gen.outcome_note')));
   }
   box.append(b);

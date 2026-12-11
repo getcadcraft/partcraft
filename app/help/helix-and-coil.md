@@ -3,7 +3,7 @@ title: Helix and Coil: springs and helical grooves
 summary: Draw a helix as a reference curve (radius, pitch, turns or height, start angle, hand, taper), then sweep a round wire or a sketched outline round it with Coil to make a spring, a helical rib or a helical groove cut into a cylinder.
 section: tasks
 order: 63
-keywords: helix, helical, coil, spring, compression spring, extension spring, wire, pitch, turns, handedness, left hand, right hand, conical spring, taper, helical groove, helical rib, screw, coil feature, sweep along a helix, reference curve
+keywords: closed ends, ground ends, closed and ground, spring ends, active turns, free length, solid length, helix, helical, coil, spring, compression spring, extension spring, wire, pitch, turns, handedness, left hand, right hand, conical spring, taper, helical groove, helical rib, screw, coil feature, sweep along a helix, reference curve
 ---
 
 A **Helix** is a reference curve, like a plane or an axis: it makes no solid. A **Coil** turns a profile round an axis and raises it by one pitch a turn. A round wire makes a spring; the same coil set to **Cut** makes a helical groove in a cylinder. Both build on the mesh kernel, the default (see [The mesh kernel](topic:solid-kernels)).
@@ -38,19 +38,49 @@ A spring with radius 10, pitch 4, 6 turns and a 2 mm wire is a coil of 1175 mm³
 
 The coil is a closed solid made straight from the screw motion, with as many sections a turn as the part's **Curves** setting (see [Features and their options](topic:features)), so a finer setting gives a smoother wire and a larger file. Its volume is the profile's area times 2π times its center's radius times the turns, less what the facets lose.
 
+## Closed and ground ends
+
+A compression spring usually has its last turn at each end closed up against the one before, and often ground flat, so that it stands on its seat. A round-wire coil has **Start of coil** and **End of coil** for this, each set on its own:
+
+| Choice | What you get |
+|---|---|
+| **Open** | The pitch is kept to the very end (the starting choice) |
+| **Closed** | The end turns lie on each other: one turn rises by the wire diameter plus 0.02 mm (the small gap keeps two turns from fusing into one lump) |
+| **Closed and ground** | Closed, then cut flat by a plane square to the axis, three quarters of the wire diameter in from the outside of the end turn. About three quarters of a turn is flat and the tip is a quarter of the wire thick |
+
+With an end closed, two more settings appear. They apply to both ends:
+
+- **Closed turns** (0.5 to 3, starting at 1): how many turns at each closed end lie on each other.
+- **Blend turns** (0.25 to 2, starting at 0.5): over how many turns the rise changes smoothly from closed to the pitch.
+
+**Turns** is still the total. The panel shows the **active turns** (total less the closed turns), the total, the **free length** (the height of the unloaded spring) and the **solid length** (the height with every turn pressed against the next: the total turns plus one, times the wire diameter, less three quarters of the diameter for each ground end). With **Length by** set to **Height**, the height you type is the rise of the wire's center line, and the turns follow from it. A coil that follows a Helix feature takes the Helix's radius, pitch and turns; the Helix curve itself stays evenly spaced. The two settings can be driven by [equations](topic:equations-two-way).
+
+A worked spring: radius 10, pitch 6, 8 turns, wire 2 mm, both ends **Closed and ground**, closed turns 1. It has 6 active turns of 8, a free length of 37.05 mm and a solid length of 15 mm. The two ground faces are flat; they are the coil's start and end faces.
+
+A conical spring (a taper angle) can have closed and ground ends too; its solid length is not shown, because its turns can nest inside each other. A **Sketch outline** coil has no end choices. Hooks and loops of tension springs, the legs of torsion springs and the spring rate are not built.
+
 ## With Exact Solids
 
 The {{ui:Helix}} is built by the Exact Solids kernel as it is. A {{ui:Coil}} is not: a sweep of the exact kernel along a helical spline gives a fitted spline surface, which is not exact (measured here: a six-turn spring came out 1.8 % light and took 15 seconds). PartCraft does not pass that off as exact: a part with a coil is built by the mesh kernel as a whole, and the status says so. Everything else in the part is then faceted too, until the coil is suppressed or deleted.
 
 ## Sweeping along a helix
 
-{{ui:Sweep}} follows sketch lines and arcs. It cannot follow a helix yet, so use a Coil for springs and helical grooves.
+A {{ui:Sweep}} can take a Helix as its path. Draw the profile (a square thread, a flat strip, a rail section) as one closed outline, make a Helix, then choose {{ui:Sweep}} with the Helix selected, or pick the Helix in the **Path** list of a Sweep (the list appears once the history holds a Helix). **Add**, **Cut** and **Intersect** work as for other sweeps, a tapered helix is followed, and the faces are named `.side`, `.start` and `.end` as a Coil's.
+
+The profile is used where it is drawn. It must lie in a plane **through the helix axis**, all on one side of it, or in a plane **square to the helix at its start** (within 0.006 degrees). With a profile square to the start, each corner is carried along the screw to the plane through the axis, so the solid is the same screw surface; its two ends are flat in the plane through the axis, not square to the helix.
+
+Twist, End scale and Orientation do not apply to a helix and are hidden. The sweep is built from the same screw motion as a Coil, by the mesh kernel: with Exact Solids on, a part with such a sweep is built by the mesh kernel as a whole and the status says why. The volume is exact for the profile polygon: area x 2 pi x centroid radius x turns when the plane holds the axis (the pitch does not change it). The facet loss is the Curves setting's, about 0.2 % on a square profile and under 1.5 % on a groove cut into a 64-sided cylinder (measured).
+
+The file says version 48 when a sweep has a helix path; an older PartCraft refuses it rather than build the sweep along nothing. Not tested: profiles of several loops, more than a few hundred turns.
 
 ## Messages
 
 | Message | What to do |
 |---|---|
 | "The turns of the coil would overlap: the pitch (…) must be larger than the wire or outline height" | Raise the pitch or thin the wire; turns that touch exactly cannot be built |
+| "Closed ends need a pitch of at least … mm" | The pitch must be at least the wire diameter plus 0.02 mm: raise the pitch or thin the wire |
+| "Closed ends need at least one active turn" | Raise the turns (or the height) or lower the closed turns |
+| "The blend turns do not fit" | Raise the turns (or the height) or lower the blend turns |
 | "The wire (…) is too thick for the helix radius (…)" | A wire cannot be wider across than twice the radius; raise the radius |
 | "With this taper angle the helix shrinks to the axis before its end" | Lower the taper angle, the turns or the height |
 | "Draw the coil outline in a plane that holds the helix axis, on one side of it" | Move the outline sketch to a plane through the axis |

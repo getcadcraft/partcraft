@@ -4,7 +4,8 @@
  * Saved in part.drawing, beside the views (drawing-model.js):
  *
  *   dims: [{ id:'m<n>', view, type, refs:[anchor] (drawing-anchors.js), off:[x, y] (sheet mm from the dimension's own
- *            reference point to its figure), tol?, dec? (0-4 decimals), pre?, post?, paren?, src? }]
+ *            reference point to its figure), tol?, dec? (0-4 decimals), pre?, post?, paren?, src?, units? }]
+ *     units  this dimension's own unit (drawing-units.js, MW.256); absent = drawing.units, absent = millimeters
  *     type 'h' | 'v' | 'aligned'  two points, or one straight edge, or a point and an edge, or two parallel edges
  *          'angle'                two straight edges, or a corner and two more points
  *          'radius' | 'diameter'  one circle
@@ -13,7 +14,11 @@
  *                                 { f, field: 'depth' | 'r' | 'chamfer' }; its value and its place come from the part
  *     tol  { kind:'sym', v } | { kind:'dev', plus, minus } | { kind:'limits', plus, minus } | { kind:'fit', code }
  *          plus and minus are signed millimetres (degrees on an angle). A fit code is printed as typed: no table is read.
- *   marks: [{ id:'c<n>', view, kind:'center' (a circle) | 'axis' (a round face seen from the side) | 'line' (between two), refs }]
+ *   marks: [{ id:'c<n>', view, kind:'center' (a circle) | 'axis' (a round face seen from the side) | 'line' (between two)
+ *             | 'boltCircle' (a ring of holes: one 'ring' anchor, MW.165), refs, past? (this mark's own reach past the edge) }]
+ *   ordinates: [...]          ordinate dimensions: one number per point from one origin (drawing-ordinate.js, MW.188)
+ *   centers: { past?, cross?, pattern? }   how far center marks and lines run, the middle cross, the dashes (MW.165)
+ *   rings: true               All center marks and lines makes bolt circles for rings of holes (MW.165; new drawings)
  *   noOverall: true           the sheet's own overall dimensions are left off
  *
  * A figure is measured from the model through the view (a broken or rescaled view prints the true size). When what a
@@ -23,9 +28,12 @@
 import * as V from './vec.js';
 import * as A from './drawing-anchors.js';
 import { charAdvance } from './font.js';
+import { fmtNum } from './dim-figures.js';
+import * as DU from './drawing-units.js';   // MW.256: inches, fractions, feet and inches
 import { profile, pointXY, byId, matchSig, ellipseOf, radiusOf } from './sketch.js';
 
 export * from './drawing-dim-store.js';
+import { CENTER_PATTERN } from './drawing-dim-store.js';
 const TXT = 3.5, SMALL = 2.5;
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -64,7 +72,7 @@ export function resolveRefs(item, model, map, data) {
 
 const uvOfPoint = (map, p) => map.project(p);
 /** An anchor's place in view coordinates (resolved, or from its stored numbers). */
-function anchorUv(map, a, was) {
+export function anchorUv(map, a, was) {
   if (was.k === 'uv') return [...was.uv];
   const p = a ? a.pt : A.storedPoint(was, map.basis?.dir || null);
   return map.basis ? uvOfPoint(map, p) : null;
@@ -150,7 +158,7 @@ export function holeInfo(model, a, basis) {
   const h = model.holes.find((x) => Math.abs(V.dot(V.norm(a.n), x.d)) > 1 - 1e-6 && off(x) < 1e-2);
   if (!h) return null;
   const alike = model.holes.filter((x) => x.feature === h.feature && x.callout === h.callout && (!basis || Math.abs(Math.abs(V.dot(x.d, basis.dir)) - Math.abs(V.dot(h.d, basis.dir))) < 1e-6));
-  return { callout: h.callout, count: alike.length, feature: h.feature, dia: h.dia };
+  return { callout: h.callout, count: alike.length, feature: h.feature, dia: h.dia, words: h.words };
 }
 
 // ---------------------------------------------------------------- the part's own dimensions
@@ -219,7 +227,7 @@ export function modelShape(src, model, map) {
     return { shape: 'linear', a, b, kind, value: f.depth, source: f.name };
   }
   const tag = src.field === 'r' ? 'blend' : 'bevel';
-  if ((src.field === 'r' && f.type !== 'fillet') || (src.field === 'chamfer' && f.type !== 'chamfer')) return null;
+  if ((src.field === 'r' && (f.type !== 'fillet' || f.by === 'width')) || (src.field === 'chamfer' && f.type !== 'chamfer')) return null;
   const mine = (name) => name.startsWith(f.id + '.' + tag + ':');
   if (src.field === 'r') {
     for (const e of model.ix.edges) {
@@ -235,7 +243,7 @@ export function modelShape(src, model, map) {
     if (ends.length < 2) continue;
     const to = mid2(map.project(ends[0].at), map.project(ends[1].at));
     const text = f.mode === 'two' ? fmtNum(f.d) + ' × ' + fmtNum(f.d2) : fmtNum(f.d) + ' × ' + fmtNum(f.mode === 'angle' ? f.angle : 45) + '°';
-    return { shape: 'leader', to, text, value: f.d, source: f.name };
+    return { shape: 'leader', to, text, value: f.d, source: f.name, chamfer: { d: f.d, d2: f.mode === 'two' ? f.d2 : null, angle: f.mode === 'angle' ? f.angle : 45 } };
   }
   return null;
 }
@@ -248,10 +256,7 @@ function modelDim(m, model, map) {
 }
 
 // ---------------------------------------------------------------- figures
-export function fmtNum(v, dec) {
-  if (dec !== undefined) return v.toFixed(dec);
-  return String(Number(v.toFixed(2)));
-}
+export { fmtNum };   // MW.456: dim-figures.js
 const signed = (v, dec) => (v > 0 ? '+' : '') + (Math.abs(v) < 5e-7 ? '0' : fmtNum(v, dec === undefined ? undefined : Math.max(dec, 0)));
 const tolNum = (v) => String(Number(v.toFixed(4)));
 
@@ -259,15 +264,31 @@ const tolNum = (v) => String(Number(v.toFixed(4)));
 export function dimText(m, g) {
   const angle = g.shape === 'angle', unit = angle ? '°' : '';
   let main, upper = null, lower = null;
+  const U = angle ? null : g.units || null;   // MW.256: null = millimeters, as always
   const type = m.type === 'model' ? g.mode || g.kind : m.type;
   if (g.shape === 'radial' && g.mode === 'callout') main = g.text;
   else if (g.shape === 'leader') main = g.text;
   else {
     const sym = type === 'radius' ? 'R' : type === 'diameter' || g.dia ? 'Ø' : '';
-    main = sym + fmtNum(g.value, m.dec) + unit;
+    // under a size tolerance or a fit the size is never a rounded fraction
+    main = U ? DU.figure(g.value, U, { dec: m.dec, sym, mark: g.mark, exact: !!m.tol }) : sym + fmtNum(g.value, m.dec) + unit;
   }
   const o = m.tol;
-  if (o && g.shape !== 'leader' && g.mode !== 'callout') {
+  if (o && g.shape !== 'leader' && g.mode !== 'callout' && U) {
+    const sym = main.startsWith('Ø') ? 'Ø' : main.startsWith('R') ? 'R' : '';
+    if (o.kind === 'limits') {
+      [upper, lower] = DU.limitWords(g.value + Math.max(o.plus, o.minus), g.value + Math.min(o.plus, o.minus), U, sym);
+      main = '';
+    } else if (o.kind === 'dev') {
+      [upper, lower] = [o.plus, o.minus].map((v) => { const [a, b] = DU.tolWords(v, U, { signed: true }); return b === null ? a : a + ' [' + b + ']'; });
+    } else {
+      const [a, b] = o.kind === 'sym' ? DU.tolWords(o.v, U) : [o.code, null];
+      const words = o.kind === 'sym' ? ' ±' + a : ' ' + a;
+      // dual: the tolerance goes before the bracket, and again inside it in the other unit
+      const i = main.indexOf(' [');
+      main = i < 0 ? main + words : main.slice(0, i) + words + main.slice(i, -1) + (b === null ? '' : ' ±' + b) + ']';
+    }
+  } else if (o && g.shape !== 'leader' && g.mode !== 'callout') {
     if (o.kind === 'sym') main += ' ±' + tolNum(o.v) + unit;
     else if (o.kind === 'fit') main += ' ' + o.code;
     else if (o.kind === 'dev') { upper = signed(o.plus) + unit; lower = signed(o.minus) + unit; }
@@ -286,13 +307,14 @@ export function dimText(m, g) {
   return { main, upper, lower };
 }
 /** The figure in one line (lists, messages, tests). */
-export const textLine = (x) => (x.upper !== null ? (x.main ? x.main + ' ' : '') + x.upper + ' / ' + x.lower : x.main);
+export const textLine = (x) => (x.upper !== null ? (x.main ? x.main + ' ' : '') + x.upper + ' / ' + x.lower : x.main.replace(/\n/g, ', '));
 
 /** Width and height in sheet mm of a figure. */
 function textSize(x) {
-  const mw = x.main ? textWidth(x.main, TXT) : 0;
+  const rows = x.main ? x.main.split('\n') : [];   // 0.14 MW.189: a hole callout with a far side has two lines
+  const mw = rows.length ? Math.max(...rows.map((s) => textWidth(s, TXT))) : 0;
   const sw = x.upper !== null ? Math.max(textWidth(x.upper, SMALL), textWidth(x.lower, SMALL)) : 0;
-  return { w: mw + sw + (mw && sw ? 1 : 0), h: x.upper !== null ? 2 * SMALL + 0.8 : TXT, mw, sw };
+  return { w: mw + sw + (mw && sw ? 1 : 0), h: x.upper !== null ? 2 * SMALL + 0.8 : TXT + (TXT + 0.8) * Math.max(0, rows.length - 1), mw, sw };
 }
 /** Texts for a figure whose middle of the base line is at p, running along angle `rot` (degrees). → [texts], box */
 function placeText(x, p, rot = 0) {
@@ -301,7 +323,7 @@ function placeText(x, p, rot = 0) {
   const texts = [];
   const put = (text, u, v, size) => { const q = at(u, v); texts.push({ x: q[0], y: q[1], size, text, anchor: 'start', ...(rot ? { rot } : {}) }); };
   const left = -sz.w / 2;
-  if (x.main) put(x.main, left, 0, TXT);
+  if (x.main) x.main.split('\n').forEach((s, i, all) => put(s, left, (all.length - 1 - i) * (TXT + 0.8), TXT));
   if (x.upper !== null) { const u = left + (sz.mw ? sz.mw + 1 : 0); put(x.upper, u, SMALL + 0.8, SMALL); put(x.lower, u, 0, SMALL); }
   const corners = [at(left - 0.6, -0.8), at(left + sz.w + 0.6, -0.8), at(left + sz.w + 0.6, sz.h + 0.4), at(left - 0.6, sz.h + 0.4)];
   const box = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1])), Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
@@ -428,25 +450,58 @@ export function drawDim(m, g, map) {
   return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: g.value, shape: g.shape, target, w: placed.w, h: placed.h };
 }
 
-/** A center mark or a center line → chain segments on the sheet. */
-export function drawMark(mark, resolved, map) {
+/** Two strokes through c, each reaching m either way; with a middle cross size, a small cross and the strokes broken off it. */
+function cross(segs, c, m, size, gap) {
+  const arms = [[1, 0], [0, 1]];
+  if (size === undefined || !(m > size + gap + 0.2)) {
+    for (const [x, y] of arms) segs.push([c[0] - x * m, c[1] - y * m, c[0] + x * m, c[1] + y * m]);
+    return;
+  }
+  for (const [x, y] of arms) {
+    segs.push([c[0] - x * size, c[1] - y * size, c[0] + x * size, c[1] + y * size]);
+    for (const k of [-1, 1]) segs.push([c[0] + x * k * (size + gap), c[1] + y * k * (size + gap), c[0] + x * k * m, c[1] + y * k * m]);
+  }
+}
+
+/**
+ * A center mark, a center line or a bolt circle → chain segments on the sheet. set = drawing.centers (absent values are
+ * the fixed sizes drawings always had: a mark runs 2 mm past its circle, a line 3 mm past its ends). A bolt circle's
+ * circle goes into `round` (one running line, so its dashes run on); without `round` it joins the strokes returned.
+ */
+export function drawMark(mark, resolved, map, set = null, round = null) {
   const segs = [];
   const q = (i) => resolved.refs[i] || mark.refs[i];
+  const past = mark.past ?? set?.past;
+  const gap = (set?.pattern || CENTER_PATTERN)[1];
   if (mark.kind === 'center') {
     const a = q(0);
     if (!a.o || !map.basis) return segs;
-    const c = map.toSheet(...map.project(a.o)), m = a.r * map.s + 2;
-    segs.push([c[0] - m, c[1], c[0] + m, c[1]], [c[0], c[1] - m, c[0], c[1] + m]);
+    const c = map.toSheet(...map.project(a.o)), m = a.r * map.s + (past ?? 2);
+    cross(segs, c, m, set?.cross, gap);
+  } else if (mark.kind === 'boltCircle') {
+    const a = q(0);
+    if (!a.holes || !map.basis) return segs;
+    const c = map.toSheet(...map.project(a.o)), R = a.r * map.s;
+    const n = Math.max(72, Math.min(720, Math.ceil(2 * Math.PI * R / 1.5)));
+    const at = (i) => [c[0] + R * Math.cos(2 * Math.PI * (i % n) / n), c[1] + R * Math.sin(2 * Math.PI * (i % n) / n)];
+    const into = round || segs;
+    for (let i = 0; i < n; i++) { const p = at(i), r = at(i + 1); into.push([p[0], p[1], r[0], r[1]]); }
+    for (const h of a.holes) {
+      const p = map.toSheet(...map.project(h.o)), u = unit2(sub2(p, c)), m = h.r * map.s + (past ?? 2);
+      segs.push([p[0] - u[0] * m, p[1] - u[1] * m, p[0] + u[0] * m, p[1] + u[1] * m]);
+    }
+    const m = set?.cross ?? 3;
+    cross(segs, c, m, undefined, gap);
   } else if (mark.kind === 'axis') {
     const a = q(0);
     if (!a.ends || !map.basis) return segs;
-    const [p, r] = a.ends.map((e) => map.toSheet(...map.project(e))), u = unit2(sub2(r, p));
-    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * 3, p[1] - u[1] * 3, r[0] + u[0] * 3, r[1] + u[1] * 3]);
+    const [p, r] = a.ends.map((e) => map.toSheet(...map.project(e))), u = unit2(sub2(r, p)), k = past ?? 3;
+    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * k, p[1] - u[1] * k, r[0] + u[0] * k, r[1] + u[1] * k]);
   } else {
     const pts = [0, 1].map((i) => anchorUv(map, resolved.refs[i], mark.refs[i]));
     if (pts.some((p) => !p)) return segs;
-    const [p, r] = pts.map((x) => map.toSheet(...x)), u = unit2(sub2(r, p));
-    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * 3, p[1] - u[1] * 3, r[0] + u[0] * 3, r[1] + u[1] * 3]);
+    const [p, r] = pts.map((x) => map.toSheet(...x)), u = unit2(sub2(r, p)), k = past ?? 3;
+    if (len2(sub2(r, p)) > 1e-6) segs.push([p[0] - u[0] * k, p[1] - u[1] * k, r[0] + u[0] * k, r[1] + u[1] * k]);
   }
   return segs;
 }
@@ -456,26 +511,49 @@ export function drawMark(mark, resolved, map) {
  * → { thin: [segs], chain: [segs], fills, texts, items: [{ id, view, box, ref, text, value, shape, lost, lostRefs, … }], marks: [{ id, view, lost, segs }] }
  */
 export function sheetDims(drawing, maps, data, model) {
-  const out = { thin: [], chain: [], fills: [], texts: [], items: [], marks: [] };
+  const out = { thin: [], chain: [], round: [], fills: [], texts: [], items: [], marks: [] };
   for (const mark of drawing.marks || []) {
     const map = maps[mark.view];
     if (!map) continue;
     const res = resolveRefs(mark, model, map, data);
-    const segs = drawMark(mark, res, map);
+    const round = [];
+    const segs = drawMark(mark, res, map, drawing.centers, round);
     out.chain.push(...segs);
-    out.marks.push({ id: mark.id, view: mark.view, lost: res.lost.length > 0, segs });
+    out.round.push(...round);
+    out.marks.push({ id: mark.id, view: mark.view, lost: res.lost.length > 0, segs: [...round, ...segs] });
   }
   for (const m of drawing.dims || []) {
     const map = maps[m.view];
     if (!map) continue;
-    const g = measureDim(m, model, map, data);
+    const g = inUnits(drawing, m, measureDim(m, model, map, data));
     const p = g && drawDim(m, g, map);
     if (!p) { out.items.push({ id: m.id, view: m.view, missing: true, lost: true, lostRefs: [0], text: m.last?.text || '' }); continue; }
-    out.thin.push(...p.segs);
-    out.fills.push(...p.fills);
-    out.texts.push(...p.texts);
-    out.items.push({ id: m.id, view: m.view, box: p.box, ref: p.ref, text: p.text, value: p.value, shape: p.shape, s: p.s, dir: p.dir, target: p.target, w: p.w, h: p.h, lost: !!g.lost, lostRefs: g.lostRefs || [], foreshortened: !!g.foreshortened, source: g.source });
+    const ink = m.color ? { color: m.color } : null;   // MW.178: a colored dimension's lines are kept apart from the thin pen
+    if (ink) {
+      out.colored = out.colored || new Map();
+      if (!out.colored.has(m.color)) out.colored.set(m.color, []);
+      out.colored.get(m.color).push(...p.segs);
+    } else out.thin.push(...p.segs);
+    out.fills.push(...(ink ? p.fills.map((q) => ({ ...q, ...ink })) : p.fills));
+    out.texts.push(...(ink ? p.texts.map((q) => ({ ...q, ...ink })) : p.texts));
+    out.items.push({ id: m.id, view: m.view, box: p.box, ref: p.ref, text: p.text, value: p.value, shape: p.shape, s: p.s, dir: p.dir, target: p.target, w: p.w, h: p.h, lost: !!g.lost, lostRefs: g.lostRefs || [], foreshortened: !!g.foreshortened, source: g.source, ...(g.units && g.shape !== 'angle' && !g.chamfer && g.mode !== 'callout' ? { rounded: DU.roundedFrom(g.value, g.units) } : {}) });
   }
+  return out;
+}
+
+/**
+ * MW.256: what measureDim gave, in the dimension's own unit: the unit for dimText, and the words of a hole callout, a
+ * chamfer note or a figure kept from before said again (those are stored and measured in millimeters).
+ */
+export function inUnits(drawing, m, g) {
+  const { units, mark } = DU.unitsOfDim(drawing, m);
+  if (!g || !units) return g;
+  const out = { ...g, units, mark };
+  const len = (v, sym) => DU.figure(v, units, { dec: m.dec, sym, mark });
+  if (g.hole?.words) out.text = (g.hole.count > 1 ? g.hole.count + '× ' : '') + g.hole.words((v) => DU.figure(v, units, { mark }));
+  else if (g.mode === 'callout') out.text = len(g.value, 'Ø');
+  else if (g.chamfer) out.text = len(g.chamfer.d) + ' × ' + (g.chamfer.d2 !== null ? len(g.chamfer.d2) : fmtNum(g.chamfer.angle) + '°');
+  else if (g.stale) out.text = len(g.value, /^\(?([RØ])/.exec(g.text || '')?.[1] || '') + ' (?)';
   return out;
 }
 

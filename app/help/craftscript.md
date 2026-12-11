@@ -96,5 +96,6 @@ The library examples (example_cantilever, example_capacitor, example_channel) ar
 - [The CraftScript language](topic:craftscript-language)
 - [Scripts in Lua](topic:craftscript-lua)
 - [Scripts in Python](topic:craftscript-python)
+- [Script feature: a script as a step of the part](topic:script-feature)
 - [The analysis library](topic:craftscript-library)
 - [Write your own analysis](topic:craftscript-own-analysis)

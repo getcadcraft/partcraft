@@ -5,16 +5,25 @@
  * views, several sheets, first angle and upright paper. The model is drawing-model.js; every change here is one undo step
  * through commitDrawing. mountDrawingViews(h) is called once by drawing-export-ui.js with what it already has.
  */
+import * as DU from './drawing-units.js';   // MW.256
 import * as M from './drawing-model.js';
-import { composeSheets, sheetLabel, scaleLabel, SCALES } from './drawing.js';
-import { sectionSight } from './drawing-views.js';
+import { composeSheets, sheetLabel, scaleLabel, SCALES_ALL as SCALES } from './drawing.js';
+import { sectionSight, basisOf } from './drawing-views.js';
+import * as G from './gdt.js';   // 0.14 MW.405
+import { forDrawingView } from './part-annotations.js';
+import { forDrawingView as dimsForView } from './part-dimensions.js';   // 0.14 MW.456
+import { tables as topoTables } from './topo-refs.js';
+import * as DD from './drawing-dims.js';
+import { snapStep, steppedOk, outlinePoly, windowRound, MAX_STEP_POINTS, MAX_OUTLINE_POINTS } from './drawing-shapes2d.js';   // 0.14 MW.193
 import { SHEET_KEYS, SHEET_AUTO, DETAIL_SCALES } from './part.js';
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const CLICKS = { section: 2, asection: 3, break: 2, breakout: 1, aux: 1, detail: 1 };   // detail: sheet 1's first one is kept by the caller
-export const VIEW_TOOLS = ['section', 'asection', 'aux', 'breakout', 'break', 'detail'];
+const CLICKS = { section: 2, asection: 3, ssection: Infinity, break: 2, breakout: 1, breakrect: 2, breakpoly: Infinity, aux: 1, detail: 1 };   // detail: sheet 1's first one is kept by the caller
+export const VIEW_TOOLS = ['section', 'asection', 'ssection', 'aux', 'breakout', 'breakrect', 'breakpoly', 'break', 'detail'];
+const MANY = ['ssection', 'breakpoly'];   // MW.193: as many clicks as the person wants, then Enter
+const OPENS = ['breakout', 'breakrect', 'breakpoly'];
 
 export function mountDrawingViews(h) {
   const { ctx, drawingOf, commitDrawing, composeShow, status, keepFocus, renderProps, updateTools, field, numInput, selectInput, check, btn, msg } = h;
@@ -32,6 +41,7 @@ export function mountDrawingViews(h) {
     if (/^k\d+$/.test(id)) { const b = (d.breakouts || []).find((q) => q.id === id); return t('draw.name.breakout', { view: b ? viewName(b.of, d) : id }); }
     const v = M.addedView(d, id);
     if (!v) return id;
+    if (v.type === 'aux' && v.face) return t('draw.label.aux_face', { l: v.letter });
     if (v.type === 'standard') return t('draw.std.' + v.std);
     if (v.type === 'flat') return t('draw.name.flat');
     return t('draw.label.' + v.type, { l: v.letter });
@@ -74,7 +84,7 @@ export function mountDrawingViews(h) {
   }
 
   // ------------------------------------------------ tools: points clicked on a view
-  const startTool = (tool) => { st().pts = null; status(t('draw.click.' + tool), true); };
+  const startTool = (tool) => { st().pts = null; status(t('draw.click.' + tool) + (tool === 'aux' && !ctx.asm ? ' ' + t('draw.click.aux_face') : ''), true); };
 
   function parentOk(id, d) {
     const v = M.addedView(d, id);
@@ -87,13 +97,14 @@ export function mountDrawingViews(h) {
     const d = drawingOf();
     if (!(tool in CLICKS) || (tool === 'detail' && !d.detail && !M.addedView(d, hit?.view))) return false;
     // a broken-out section opens a view of the whole part, not one that is already cut
-    const cutAlready = tool === 'breakout' && (hit.view === 'section' || M.addedView(d, hit.view)?.type === 'section');
+    const cutAlready = OPENS.includes(tool) && (hit.view === 'section' || M.addedView(d, hit.view)?.type === 'section');
     if (!parentOk(hit.view, d) || cutAlready) { status(t('draw.err.not_from', { view: viewName(hit.view) })); return true; }
+    if (MANY.includes(tool)) return clickMany(tool, hit);
     const pts = st().pts && st().pts.view === hit.view ? st().pts : { view: hit.view, list: [] };
     const p = [r3(hit.raw[0]), r3(hit.raw[1])];
     // a cutting line or a break within a few degrees of straight is made straight
     const last = pts.list[pts.list.length - 1];
-    if (last && tool !== 'asection') {
+    if (last && tool !== 'asection' && tool !== 'breakrect') {
       const dx = Math.abs(p[0] - last[0]), dy = Math.abs(p[1] - last[1]);
       if (dy < dx * 0.105) p[1] = last[1]; else if (dx < dy * 0.105) p[0] = last[0];
     }
@@ -132,6 +143,9 @@ export function mountDrawingViews(h) {
       } else if (tool === 'breakout') {
         commitDrawing(t('draw.undo.add_breakout'), (dd) => { M.addBreakout(dd, { of: parent, at: p, r: r3(wide / 8) }); }, { refetch: true });
         made = parent;
+      } else if (tool === 'breakrect') {
+        addWindow(parent, { shape: 'rect', pts: pts.list });
+        made = parent;
       } else if (tool === 'break') {
         const [a, b] = pts.list;
         const axis = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? 'u' : 'v', i = axis === 'u' ? 0 : 1;
@@ -142,9 +156,109 @@ export function mountDrawingViews(h) {
       } else {
         commitDrawing(t('app.undo.detail_view'), (dd) => { made = M.addView(dd, { type: 'detail', of: parent, at: [r3(hit.at[0]), r3(hit.at[1])], r: r3(wide / 8), scale: 2 }, sheet); });
       }
-      done(made, t('draw.status.added', { view: tool === 'break' ? t('draw.name.break') : tool === 'breakout' ? t('draw.name.breakout', { view: viewName(parent) }) : viewName(made) }));
+      done(made, t('draw.status.added', { view: tool === 'break' ? t('draw.name.break') : OPENS.includes(tool) ? t('draw.name.breakout', { view: viewName(parent) }) : viewName(made) }));
     } catch (e) { st().pts = null; status(e.message); }
     return true;
+  }
+
+  // ------------------------------------------------ MW.193: stepped lines, outline windows, a view on a face
+  /** A broken-out window; a window that crosses itself or is empty is refused before an undo step is made. */
+  function addWindow(of, shape) {
+    const def = { of, ...shape };
+    M.addBreakout(JSON.parse(JSON.stringify(drawingOf())), def);
+    commitDrawing(t('draw.undo.add_breakout'), (dd) => { M.addBreakout(dd, def); }, { refetch: true });
+  }
+
+  function clickMany(tool, hit) {
+    const s = st().sheet.maps[hit.view].s;
+    const pts = st().pts && st().pts.view === hit.view && st().pts.tool === tool ? st().pts : { view: hit.view, tool, list: [], raw: [] };
+    let p = [r3(hit.raw[0]), r3(hit.raw[1])];
+    const raw = [...p], near = (a) => !!a && Math.hypot(raw[0] - a[0], raw[1] - a[1]) * s < 1.5;   // 1.5 mm on paper
+    // a double click ends it; a click on the first corner closes an outline
+    if (near(pts.raw[pts.raw.length - 1]) || (tool === 'breakpoly' && pts.list.length >= 3 && near(pts.list[0]))) { finishTool(tool); return true; }
+    let moved = null;
+    if (tool === 'breakpoly') {
+      if (pts.list.length >= MAX_OUTLINE_POINTS) { status(t('draw.err.too_many_points'), true); return true; }
+    } else {
+      if (pts.list.length >= MAX_STEP_POINTS) { status(t('draw.err.too_many_points'), true); return true; }
+      const first = pts.list[0];
+      if (pts.list.length === 1) {   // the first leg within a few degrees of straight is made straight
+        const dx = Math.abs(p[0] - first[0]), dy = Math.abs(p[1] - first[1]);
+        if (dy < dx * 0.105) p[1] = first[1]; else if (dx < dy * 0.105) p[0] = first[0];
+      } else if (pts.list.length > 1) {
+        const q = snapStep(pts.list, p);
+        if (q.back) { status(t('draw.err.leg_back'), true); return true; }
+        if (q.moved * s > 0.3) moved = t(pts.list.length % 2 ? 'draw.status.leg_squared' : 'draw.status.step_squared');
+        p = [r3(q.p[0]), r3(q.p[1])];
+      }
+      const last = pts.list[pts.list.length - 1];
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.02) { status(t('draw.err.same_point'), true); return true; }
+    }
+    pts.list.push(p); pts.raw.push(raw); st().pts = pts;
+    const n = pts.list.length;
+    const next = tool === 'breakpoly' ? 'draw.click.breakpoly_more' : n === 1 ? 'draw.click.ssection_2' : n % 2 ? 'draw.click.ssection_leg' : n >= 4 ? 'draw.click.ssection_more' : 'draw.click.ssection_step';
+    status((moved ? moved + ' ' : '') + t(next), true);
+    composeShow();
+    return true;
+  }
+
+  /** Enter, a double click or the panel's button: make the stepped section or close the outline. */
+  function finishTool(tool = st()?.tool) {
+    const pts = st()?.pts;
+    if (!pts || pts.tool !== tool) return;
+    const parent = pts.view;
+    try {
+      if (tool === 'breakpoly') {
+        if (pts.list.length < 3) { status(t('draw.err.outline_short'), true); return; }
+        addWindow(parent, { shape: 'outline', pts: pts.list, ...(st().smooth ? { smooth: true } : {}) });
+        done(parent, t('draw.status.added', { view: t('draw.name.breakout', { view: viewName(parent) }) }));
+        return;
+      }
+      if (pts.list.length < 4) { status(t('draw.err.step_needed'), true); return; }
+      if (pts.list.length % 2) { status(t('draw.err.leg_needed'), true); return; }
+      const line = pts.list.map((q) => [...q]);
+      // the first leg runs left to right, or bottom to top, as a straight section's does
+      if (line[0][0] > line[1][0] + 1e-9 || (Math.abs(line[0][0] - line[1][0]) <= 1e-9 && line[0][1] > line[1][1])) line.reverse();
+      if (!steppedOk(line)) { st().pts = null; status(t('draw.err.leg_back'), true); composeShow(); return; }
+      let made = null;
+      const sheet = sheetNow();
+      commitDrawing(t('draw.undo.add_section'), (dd) => { made = M.addView(dd, { type: 'section', of: parent, line }, sheet); }, { refetch: true });
+      done(made, t('draw.status.added', { view: viewName(made) }));
+    } catch (e) { st().pts = null; status(e.message); composeShow(); }
+  }
+
+  /** The face selected on the part when the drawing was opened (st().face) as an auxiliary view. */
+  function addFaceView() {
+    const face = st().face;
+    st().face = null;
+    if (!face.flat) { status(t('draw.err.face_curved'), true); return; }
+    if (!face.ref) { status(t('draw.err.face_none'), true); return; }
+    let made = null;
+    const sheet = sheetNow();
+    try { commitDrawing(t('draw.undo.add_aux'), (dd) => { made = M.addView(dd, { type: 'aux', face: face.ref }, sheet); }, { refetch: true }); } catch (e) { status(e.message); return; }
+    done(made, t('draw.status.added', { view: viewName(made) }));
+  }
+
+  /** While a stepped line or an outline is being drawn: the Smooth tick and a button that finishes. */
+  function toolPanel() {
+    const tool = st()?.tool;
+    if (!MANY.includes(tool)) return null;
+    const kids = [];
+    if (tool === 'breakpoly') {
+      const sm = check(t('draw.panel.smooth'), !!st().smooth, (on) => { st().smooth = on; });
+      sm.dataset.draw = 'smooth';
+      kids.push(sm, el('p', { className: 'pc-note' }, t('draw.panel.smooth_note')));
+    }
+    kids.push(el('div', { className: 'pc-actions' }, named('tool-finish', btn(t(tool === 'breakpoly' ? 'draw.panel.close_outline' : 'draw.panel.finish_line'), () => finishTool(tool), 'pc-btn btn-plot btn-xs-cc is-primary'))));
+    return block(t(tool === 'breakpoly' ? 'draw.menu.breakpoly' : 'draw.menu.ssection'), ...kids);
+  }
+
+  /** A sheet point as view coordinates of the view whose line or outline is being drawn, or null. */
+  function hitOn(x, y) {
+    const pts = st()?.pts, m = pts && MANY.includes(pts.tool) && pts.tool === st().tool ? st().sheet?.maps?.[pts.view] : null;
+    if (!m) return null;
+    const raw = m.fromSheet(x, y).map((v) => +v.toFixed(4));
+    return { view: pts.view, kind: m.kind, at: raw, raw };
   }
 
   // ------------------------------------------------ whole views and sheets
@@ -201,16 +315,34 @@ export function mountDrawingViews(h) {
         for (const k of Object.keys(dd.layout || {})) M.setLayout(dd, k, { at: null });
       })))),
     ];
+    // MW.161: tangent edges in every view of the drawing (a view can say otherwise, in its own panel)
+    if (!ctx.asm) {
+      rows.push(field(t('draw.tangent.label'), named('tangent', selectInput([['', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], d.tangent && d.tangent !== 'off' ? d.tangent : '', (v) => commitDrawing(t('draw.tangent.undo'), (dd) => { if (v) dd.tangent = v; else delete dd.tangent; })))));
+      if (d.tangent && st()?.data && !st().data.tangents) rows.push(tangentNone());
+    }
+    // MW.256: the unit of every sheet of this drawing (part drawings; an assembly drawing stays in millimeters)
+    const U = d.units || null, choice = DU.choiceOf(U);
+    const setUnits = (c, step, dual) => commitDrawing(t('draw.units.undo'), (dd) => { const u = DU.plain(DU.unitsFor(c, step, dual)); if (u) dd.units = u; else delete dd.units; });
+    if (!ctx.asm) {
+      rows.push(field(t('draw.units.label'), named('units', selectInput(DU.CHOICES.map((k) => [k, t('draw.units.choice.' + k)]), choice, (v) => setUnits(v, U?.step || 16, !!U?.dual)))));
+      if (U?.style === 'fraction') rows.push(field(t('draw.units.step'), named('units-step', selectInput(DU.FRACTION_STEPS.map((n) => [String(n), t('draw.units.step_of', { n })]), String(U.step), (v) => setUnits(choice, Number(v), !!U.dual)))));
+      const dual = check(t('draw.units.dual'), !!U?.dual, (v) => setUnits(choice, U?.step || 16, v));
+      dual.dataset.units = 'dual';
+      rows.push(dual);
+      if (DU.plain(U)) rows.push(el('p', { className: 'pc-note', style: 'grid-column:1 / -1', dataset: { unitsNote: '1' } }, t('draw.units.sheet_note')));
+    }
     if (id !== 's1') rows.push(field(t('draw.panel.sheet_name'), named('sheet-name', h.textInput(s.name, (v) => set(t('draw.undo.sheet_name'), { name: v }), { max: 40, placeholder: t('draw.sheet.n', { n: i + 1 }) }))));
-    const actions = el('div', { className: 'pc-actions' }, named('sheet-add', btn(t('draw.panel.add_sheet'), () => addSheet(), 'pc-btn')),
+    const actions = el('div', { className: 'pc-actions' }, named('sheet-add', btn(t('draw.panel.add_sheet'), () => addSheet(), 'pc-btn btn-line btn-xs-cc')),
       id !== 's1' ? named('sheet-delete', btn(t('draw.panel.delete_sheet'), () => {
         let moved = 0;
         commitDrawing(t('draw.undo.delete_sheet'), (dd) => { moved = M.removeSheet(dd, id); });
         showSheet('s1');
         status(t('draw.status.sheet_deleted', { n: moved }));
-      }, 'pc-btn is-danger')) : null);
+      }, 'pc-btn btn-line btn-danger btn-xs-cc is-danger')) : null);
     return el('div', { dataset: { drawSheets: String(sheets.length) } }, grid(...rows), actions);
   }
+
+  const tangentNone = () => el('p', { className: 'pc-note', style: 'grid-column:1 / -1', dataset: { tangentNone: '1' } }, t('draw.tangent.none'));   // MW.161
 
   /** "Add a view" and the list of the views on the shown sheet. */
   function viewsPanel(d) {
@@ -260,7 +392,7 @@ export function mountDrawingViews(h) {
       }
     }
     if (v?.type === 'section' && v.look) rows.push(field(t('app.drawing.cut_at'), named('cut-at', numInput(v.at ?? st().data?.views[id]?.at ?? 0, (x) => setV(t('app.undo.section_position'), (q) => { q.at = x; })))));
-    if ((v?.type === 'section' && v.line) || v?.type === 'aux') {
+    if ((v?.type === 'section' && v.line) || (v?.type === 'aux' && !v.face)) {
       const flip = check(t(v.type === 'aux' ? 'draw.panel.flip_aux' : 'draw.panel.flip'), !!v.flip, (on) => setV(t('draw.undo.flip'), (q) => { if (on) q.flip = true; else delete q.flip; }));
       flip.dataset.draw = 'flip';
       rows.push(flip);
@@ -274,6 +406,30 @@ export function mountDrawingViews(h) {
       try { change(t('draw.undo.copy_view'), (dd) => { made = M.copyView(dd, id, x); }, true); } catch (e) { status(e.message); return; }
       showSheet(x); selectView(made); status(t('draw.status.copied', { view: viewName(made) }));
     }))));
+    // MW.161: tangent edges in this view (a flat pattern has none of its own to ask about)
+    if (!ctx.asm && v?.type !== 'flat') {
+      rows.push(field(t('draw.tangent.label'), named('view-tangent', selectInput([['', t('draw.tangent.sheet')], ['off', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], lay.tangent || '', (x) => change(t('draw.tangent.undo'), (dd) => M.setLayout(dd, id, { tangent: x || null }))))));
+      if (st().data && !st().data.tangents) rows.push(tangentNone());
+    }
+    // 0.14 MW.248: the part's reference bodies in this view, as phantom lines
+    if (!ctx.asm && st().data?.references && st().data.views[id]?.reference) {
+      const box = check(t('refbody.drawing.show'), !!lay.reference, (on) => change(t('refbody.drawing.undo'), (dd) => M.setLayout(dd, id, { reference: on || null })));
+      box.dataset.viewReference = id;
+      rows.push(el('div', { style: 'grid-column:1 / -1' }, box));
+    }
+    // 0.14 MW.396: other saved states of the assembly, over this view in phantom lines
+    if (ctx.asm && st().data?.views[id]?.stateable) {
+      const list = ctx.asm.asm?.states || [];
+      const wrap = el('div', { style: 'grid-column:1 / -1', 'data-view-states': id }, el('div', { className: 'pc-note' }, t('mw396.label')));
+      if (!list.length) wrap.append(el('div', { className: 'pc-note' }, t('mw396.none')));
+      for (const s of list) {
+        const on = (lay.states || []).includes(s.id);
+        const box = check(s.name, on, (v) => change(t('mw396.undo'), (dd) => { const cur = (M.layoutOf(dd, id).states || []).filter((q) => q !== s.id); M.setLayout(dd, id, { states: v ? [...cur, s.id] : (cur.length ? cur : null) }); }, true));
+        box.dataset.viewState = s.id;
+        wrap.append(box);
+      }
+      rows.push(wrap);
+    }
     // lining up
     const al = M.alignOf(d, id), others = M.viewIds(d).filter((k) => k !== id && M.viewSheet(d, k) === M.viewSheet(d, id) && M.alignOf(d, k)?.to !== id);
     const alValue = al ? (al.axis === 'fold' ? 'fold' : al.axis + ':' + al.to) : '';
@@ -307,6 +463,7 @@ export function mountDrawingViews(h) {
     if (outs.length) {
       out.push(block(t('draw.panel.breakouts'), ...outs.map((b) => {
         const setB = (label, key, x) => change(label, (dd) => { const q = dd.breakouts.find((z) => z.id === b.id); if (q) q[key] = x; }, true);
+        if (b.shape) return windowBlock(b, change);   // MW.193
         return el('div', { dataset: { drawBreakout: b.id } }, grid(
           field(t('draw.panel.breakout_x'), named('breakout-x', numInput(b.at[0], (x) => setB(t('draw.undo.edit_breakout'), 'at', [x, b.at[1]])))),
           field(t('draw.panel.breakout_y'), named('breakout-y', numInput(b.at[1], (x) => setB(t('draw.undo.edit_breakout'), 'at', [b.at[0], x])))),
@@ -315,9 +472,65 @@ export function mountDrawingViews(h) {
         removeX('breakout-remove', t('draw.panel.remove_breakout'), () => change(t('draw.undo.remove_breakout'), (dd) => M.removeBreakout(dd, b.id), true)));
       })));
     }
+    // 0.14 MW.405: the datum flags and tolerance frames on the part, onto this view as ordinary drawing symbols
+    if (!ctx.asm && v?.type !== 'flat' && !isDetail && ctx.part?.annotations?.length) {
+      out.push(el('div', { className: 'pc-block pc-actions' }, named('view-annotations', btn(t('ui.annot.to_drawing'), () => addPartAnnotations(id), 'pc-btn btn-line btn-xs-cc')), el('p', { className: 'pc-note' }, t('ui.annot.to_drawing.hint'))));
+    }
     out.push(el('p', { className: 'pc-note' }, t('draw.panel.drag_note')));
-    out.push(el('div', { className: 'pc-block pc-actions' }, named('view-delete', btn(t('app.btn.delete'), () => deleteView(id), 'pc-btn is-danger')), named('view-done', btn(t('app.btn.done'), () => selectView(null)))));
+    out.push(el('div', { className: 'pc-block pc-actions' }, named('view-delete', btn(t('app.btn.delete'), () => deleteView(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger')), named('view-done', btn(t('app.btn.done'), () => selectView(null)))));
     return out;
+  }
+
+  /** 0.14 MW.405: Add annotations: each datum flag and frame of the part whose face shows in this view becomes a drawing symbol (one undo step). */
+  function addPartAnnotations(id) {
+    const d = drawingOf(), basis = basisOf(d, id), data = st().data?.views?.[id];
+    if (!basis || !ctx.regen?.faces) { status(t('app.drawing.build_first')); return; }
+    const box = data?.box, size = box ? Math.max(box.u1 - box.u0, box.v1 - box.v0) : 100;
+    const res = forDrawingView(ctx.part, ctx.regen, { id, basis, visible: data?.visible, size }, d.notes);
+    const dr = dimsForView(ctx.part, topoTables(ctx.regen), { id, basis }, d);   // MW.456: dimensions and ordinate series whose plane faces this view
+    const skipped = res.skipped + dr.skipped;
+    const wrongTxt = res.wrong ? ' ' + t('ui.annot.to_drawing.wrong', { n: res.wrong }) : '';   // MW.478
+    if (!res.add.length && !dr.dims.length && !dr.ords.length) { status(t('ui.annot.to_drawing.done', { added: 0, skipped }) + wrongTxt); return; }
+    commitDrawing(t('ui.annot.to_drawing.undo'), (dd) => {
+      for (const it of dr.dims) { try { DD.addDim(dd, it.def); } catch (e) { status(e.message); } }
+      for (const it of dr.ords) { try { const oid = DD.addOrdinate(dd, it.def); DD.ordById(dd, oid).src = it.src; } catch (e) { status(e.message); } }
+      dd.notes = dd.notes || [];
+      const used = new Set(dd.notes.map((n) => n.id));
+      res.add.forEach((it, k) => {
+        let n = 1; while (used.has('g' + n)) n++;
+        used.add('g' + n);
+        const note = G.newAnnotation(it.kind, { ...it.props, id: 'g' + n, view: id, off: [12, 10 + 8 * k] });
+        note.src = it.src;
+        dd.notes.push(note);
+      });
+    });
+    status((dr.dims.length || dr.ords.length ? t('ui.annot.to_drawing.dims', { added: res.add.length, dims: dr.dims.length, series: dr.ords.length, skipped }) : t('ui.annot.to_drawing.done', { added: res.add.length, skipped })) + wrongTxt);
+  }
+
+  /** MW.193: a rectangle or outline window: where its middle is, its size or Smooth, and the depth. */
+  function windowBlock(b, change) {
+    const reshape = (fn) => {
+      const q = JSON.parse(JSON.stringify(b));
+      fn(q);
+      try { M.setWindow(q); } catch (e) { status(e.message); renderProps(); return; }
+      change(t('draw.undo.edit_breakout'), (dd) => { const i = dd.breakouts.findIndex((z) => z.id === b.id); if (i >= 0) dd.breakouts[i] = q; }, true);
+    };
+    const w = windowRound(b);
+    const move = (k, x) => reshape((q) => { q.pts = q.pts.map((p) => { const out = [...p]; out[k] = r3(out[k] + x - w.at[k]); return out; }); });
+    const resize = (k, x) => reshape((q) => { q.pts = [[0, 1].map((i) => r3(w.at[i] - (i === k ? x : w.size[i]) / 2)), [0, 1].map((i) => r3(w.at[i] + (i === k ? x : w.size[i]) / 2))]; });
+    const rows = [
+      field(t('draw.panel.breakout_x'), named('breakout-x', numInput(w.at[0], (x) => move(0, x)))),
+      field(t('draw.panel.breakout_y'), named('breakout-y', numInput(w.at[1], (x) => move(1, x)))),
+    ];
+    if (b.shape === 'rect') rows.push(field(t('draw.panel.window_w'), named('breakout-w', numInput(w.size[0], (x) => resize(0, x), { min: 0.01 }))), field(t('draw.panel.window_h'), named('breakout-h', numInput(w.size[1], (x) => resize(1, x), { min: 0.01 }))));
+    rows.push(field(t('draw.panel.depth'), named('breakout-depth', numInput(b.depth ?? st().data?.breakouts?.[b.id]?.depth ?? 0, (x) => reshape((q) => { q.depth = x; })))));
+    if (b.shape === 'outline') {
+      const sm = check(t('draw.panel.smooth'), !!b.smooth, (on) => reshape((q) => { if (on) q.smooth = true; else delete q.smooth; }));
+      sm.dataset.draw = 'breakout-smooth';
+      rows.push(sm);
+    }
+    return el('div', { dataset: { drawBreakout: b.id, shape: b.shape } }, grid(...rows), b.shape === 'outline' ? el('p', { className: 'pc-note' }, t('draw.panel.smooth_note')) : null,
+      removeX('breakout-remove', t('draw.panel.remove_breakout'), () => change(t('draw.undo.remove_breakout'), (dd) => M.removeBreakout(dd, b.id), true)));
   }
 
   /** The flat pattern, from the same call the sheet metal panel's Lay flat uses, when the drawing asks for it. */
@@ -329,6 +542,11 @@ export function mountDrawingViews(h) {
 
   /** Arrow keys and Delete on a selected view (input-ui.js). → true when handled. */
   function key(e) {
+    const tool = st()?.tool;
+    if (MANY.includes(tool)) {   // MW.193
+      if (e.key === 'Enter') { finishTool(tool); return true; }
+      if (e.key === 'Backspace' && st().pts) { st().pts.list.pop(); st().pts.raw.pop(); if (!st().pts.list.length) st().pts = null; composeShow(); return true; }
+    }
     const id = st()?.view;
     if (!id || st().sel) return false;
     if (e.key === 'Escape' && !st().tool) { selectView(null); return true; }
@@ -338,5 +556,5 @@ export function mountDrawingViews(h) {
   }
 
   const sheetsForPdf = (data, opts) => composeSheets(data, opts);
-  return { sheetNow, viewName, withDrag, selectView, viewUnder, viewDragStart, viewDragMove, viewDrop, startTool, click, addStandard, addFlat, addSheet, showSheet, deleteView, sheetPanel, viewsPanel, viewPanel, sheetMessages, withFlat, key, sheetsForPdf };
+  return { addFaceView, toolPanel, finishTool, hitOn, sheetNow, viewName, withDrag, selectView, viewUnder, viewDragStart, viewDragMove, viewDrop, startTool, click, addStandard, addFlat, addSheet, showSheet, deleteView, sheetPanel, viewsPanel, viewPanel, sheetMessages, withFlat, key, sheetsForPdf };
 }

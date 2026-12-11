@@ -43,11 +43,11 @@ const cell = (items) => ({ t: 'cell', shape: [items.length ? 1 : 0, items.length
 // ─────────────────────────────────────────────────────────────── vendored libraries (one place for every URL)
 /** Paths are written with /current/ so bin/release-app.php pins them to the version of the day. */
 export const VENDOR = {
-  h5wasm: '/assets/vendor/h5wasm/current/hdf5_hl.js',
-  wasmoonJs: '/assets/vendor/wasmoon/current/index.js',
-  wasmoonWasm: '/assets/vendor/wasmoon/current/glue.wasm',
-  cpythonWasm: '/assets/vendor/cpython-wasi/current/python.wasm',          // Python (0.5: CPython for WASI, cs-lang-python.js)
-  cpythonStdlib: '/assets/vendor/cpython-wasi/current/python-stdlib.zip',
+  h5wasm: '/assets/vendor/h5wasm/0.10.3/hdf5_hl.js',
+  wasmoonJs: '/assets/vendor/wasmoon/1.16.0/index.js',
+  wasmoonWasm: '/assets/vendor/wasmoon/1.16.0/glue.wasm',
+  cpythonWasm: '/assets/vendor/cpython-wasi/3.14.7/python.wasm',          // Python (0.5: CPython for WASI, cs-lang-python.js)
+  cpythonStdlib: '/assets/vendor/cpython-wasi/3.14.7/python-stdlib.zip',
 };
 const VENDOR_OVERRIDE = {};
 /** The page (or worker) can hand over exact URLs: setVendorUrls({ h5wasm, wasmoonJs, wasmoonWasm }). */
@@ -244,7 +244,7 @@ export function readCsv(bytes, name = 'data.csv', { delimiter = null, header = n
 export function writeCsv(v, headers = null) {
   // i18n-ignore: 'save .csv' is a command name
   const tc = asTensor(v, 'save .csv'), [n, m] = size2(tc, 'save .csv');
-  const q = (s) => { s = String(s); if (/^[=+\-@]/.test(s)) s = '\'' + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const q = (s) => { s = String(s); if (/^[=+\-@\t\r]/.test(s)) s = '\'' + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [];
   if (headers && headers.length) lines.push(headers.map(q).join(','));
   for (let i = 0; i < n; i++) { const r = []; for (let j = 0; j < m; j++) { const x = tc.data[i + j * n]; r.push(Number.isNaN(x) ? 'NaN' : x === Infinity ? 'Inf' : x === -Infinity ? '-Inf' : String(x)); } lines.push(r.join(',')); }

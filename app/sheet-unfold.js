@@ -18,7 +18,7 @@ import * as V from './vec.js';
 import { insideLoops } from './sketch.js';
 import { panelLocal, panelFlat, secOf, secDirs, bendFlat, faceARadius, nearLoops, clipLoops } from './sheet-mesh.js';
 import { arcPoints } from './sheet-flat.js';
-import { SHEET_STARTS } from './sheetmetal.js';
+import { SHEET_STARTS, bendIds } from './sheetmetal.js';
 import { t } from './i18n.js';
 
 const DEG = 180 / Math.PI;
@@ -171,10 +171,16 @@ function boundary(tris, store, M, tags = new Map()) {
   // split at points lying inside an edge, then cancel again
   const ends = [...new Set(left.flatMap((e) => [e.i, e.j]))];
   count.clear();
+  // only the points within the edge's own span are tried, along whichever axis holds fewer of them (a perforated sheet has tens of
+  // thousands of ends: every point against every edge would take minutes)
+  const sorted = [0, 1].map((k) => [...ends].sort((p, q) => P[p][k] - P[q][k]));
+  const firstFrom = (k, v) => { let lo = 0, hi = sorted[k].length; while (lo < hi) { const m = (lo + hi) >> 1; if (P[sorted[k][m]][k] < v) lo = m + 1; else hi = m; } return lo; };
   for (const e of left) {
     const a = P[e.i], b = P[e.j], L = dist(a, b), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L;
     const on = [];
-    for (const q of ends) {
+    const [k, i0, i1] = [0, 1].map((x) => [x, firstFrom(x, Math.min(a[x], b[x]) - 2 * M), firstFrom(x, Math.max(a[x], b[x]) + 2 * M)]).sort((u, v) => (u[2] - u[1]) - (v[2] - v[1]))[0];
+    for (let at = i0; at < i1; at++) {
+      const q = sorted[k][at];
       if (q === e.i || q === e.j) continue;
       const p = P[q], s = (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
       if (s > M && s < L - M && Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) <= M) on.push([s, q]);
@@ -437,11 +443,12 @@ export function flatFromRegen(part, regen) {
   const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   const outers = loops.filter((l) => loopArea(l) > 0).length;
   if (outers > 1) notes.push(t('sheet.flat.pieces', { n: outers }));
-  if (overlaps(polys, M)) notes.push(t('sheet.flat.overlap'));
+  const overlap = overlaps(polys, M);   // 0.14 MW.294: the Check panel reads it
+  if (overlap) notes.push(t('sheet.flat.overlap'));
   // the bend lines: the middle of each strip, as far as there is metal
   const bends = [];
   for (const b of state.pieces.filter((p) => p.k === 'bend')) {
-    const facts = { angle: +(b.theta * DEG).toFixed(9), r: b.r, up: !!b.up, name: b.bendName, ba: b.ba, deduction: b.deduction ?? null, from: b.from };
+    const facts = { angle: +(b.theta * DEG).toFixed(9), r: b.r, up: !!b.up, name: b.bendName, ba: b.ba, deduction: b.deduction ?? null, from: b.from, fid: b.fid };
     if (b.fm.arc) {
       const rr = b.fm.R + b.fm.sg * b.ba / 2, p0 = bendFlat(b.fm, b.s0, b.ba / 2), p1 = bendFlat(b.fm, b.s1, b.ba / 2);
       const ang = (p) => (Math.atan2(p[1] - b.fm.fc[1], p[0] - b.fm.fc[0]) * DEG + 360) % 360;
@@ -460,9 +467,10 @@ export function flatFromRegen(part, regen) {
   if (miss) notes.push(t('sheet.flat.no_row', { n: miss }));
   // material added by features that are not sheet metal can hide part of the sheet's face
   const added = part.features.slice(part.features.indexOf(base) + 1).filter((f) => !f.suppressed && regen.results.get(f.id)?.status === 'ok'
-    && ((['extrude', 'revolve'].includes(f.type) && f.op !== 'cut') || ['sweep', 'loft', 'rib', 'member', 'import', 'mirror', 'shell', 'draft'].includes(f.type)));
+    && ((['extrude', 'revolve'].includes(f.type) && f.op !== 'cut') || ['sweep', 'pipe', 'loft', 'rib', 'member', 'import', 'mirror', 'shell', 'draft'].includes(f.type)));
   if (added.length) notes.push(t('sheet.flat.added', { names: added.map((f) => f.name).join(', ') }));
-  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, box, area, notes };
+  bendIds(bends);
+  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, box, area, notes, overlap };
 }
 
 /** Does the outline cross itself (two parts of the sheet lying on each other in the flat)? */

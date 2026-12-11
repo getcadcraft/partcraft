@@ -31,7 +31,7 @@ export function mountDxfSketch(mc) {
       ({ model, binary } = DS.dxfModelOf(bytes));
     } catch (err) {
       await ST.refuseOpen?.(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-      await ask({ title: t('dxf.sk.cannot_open', { name: f.name }), text: err && err.code && /^dxf\.sk\./.test(err.code) ? t(err.code) : String(err && err.message ? err.message : err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+      await ask({ title: t('dxf.sk.cannot_open', { name: f.name }), text: err && err.code && /^dxf\.sk\./.test(err.code) ? t(err.code) : String(err && err.message ? err.message : err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       return;
     }
     const info = DS.describeDxf(model);
@@ -94,7 +94,7 @@ export function mountDxfSketch(mc) {
       info.layers.length > 1 ? el('details', { open: info.layers.length <= 8 }, el('summary', {}, t('dxf.sk.layers', { n: info.layers.length })), layerBox) : null,
       summary);
     refresh();
-    const choice = await ask({ title: t('dxf.sk.title', { name: f.name }), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['ok', t('dxf.sk.add'), 'pc-btn is-primary']] });
+    const choice = await ask({ title: t('dxf.sk.title', { name: f.name }), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('dxf.sk.add'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (choice !== 'ok' || !result) return;
     if (!Object.values(result.report.made).some((n) => n)) { status(t('dxf.sk.nothing'), true); return; }
     if (ST.mode === 'sketch') exitSketch();

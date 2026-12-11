@@ -18,13 +18,82 @@
  *   hinge     leaves laid flat, pin axis along x: leaf A on +y with the even knuckles, leaf B on -y with the odd ones; each leaf's plate stops `clearance`
  *             short of the other leaf's knuckles. Printed in place: the pin is one piece with leaf A's knuckles and free in leaf B's bores (radius pin/2 +
  *             clearance). Separate pin: both leaves are bored and the pin lies beside leaf A (gap apart). Optional countersunk holes (90°) in each plate.
+ *   bearing   (MW.138) two rings and the balls, centred on the point, standing on the plane: each ring one revolved section (wall, round groove about the pitch
+ *             circle, 45° chamfers on the bore and outside edges; open race: straight up from the groove's widest point), the balls spheres on the pitch circle at
+ *             half the width. The turn count is a multiple of the ball count (at least 128), so the gap at every ball is measured between true radii.
+ *   spline    (MW.138) shaft: root disc and straight-sided teeth, standing on end, the top end chamfered; hub: a disc with the same outline grown by the clearance,
+ *             the hole's top mouth countersunk; both: the hub `gap` to the +x of the shaft. Cut (hub only): the hole alone, its mouth on the face.
+ *   cableclip (MW.187) one x-z outline pushed `width` along y: a base bar, a C ring per cable with its inside bottom on the bar's top, the mouth a straight
+ *             slot upward; a screw base has a tab with one hole at the +x end
+ *   magnetpocket (MW.187) always a cut: the pocket cylinder and the narrower glue well under it, from the face (or `cover` under it). Before the cut the wall
+ *             left is measured in the part (pocketWalls) and handed back as the result's info.pocket, with a warning when it is thin or breaks through
+ *   honeypanel (MW.187) a plate less whole six-sided cells inside the rim, laid out by the Cell grid's cellOutlines; a skin closes the placed side
+ *   openbox   (MW.187) a rounded-rectangle prism less the inner one above the bottom
  * Every piece is a 2D CrossSection extruded, or a revolve; round shapes are facets with their vertices on the true circle (Curves setting), so a
  * measured gap between two facet circles is the clearance times cos(180° / facets) at the facet middles. Pieces that do not touch are disjoint shells
  * of one manifold. `op` add and new add the piece, cut mirrors it into the part. Exact Solids: not built there, the mesh kernel builds the part.
  */
 import * as V from './vec.js';
-import { hardwareProblem, holeDiameter, clipGeometry, clipFacts, hingeFacts, knobFacts, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, SCREWS } from './hardware.js';
+import { hardwareProblem, holeDiameter, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, handleGeometry } from './hardware.js';
+import { cellOutlines } from './cellgrid-mesh.js';
+import { seatpadTools } from './seatpad-mesh.js';   // 0.14 MW.525
 import { t } from './i18n.js';
+
+/**
+ * 0.14 MW.187: the wall left round a magnet pocket, measured in the part BEFORE the cut. `P` holds the part's vertices as (u, v, d): u, v in the face's plane from
+ * the pocket's axis, d the depth into the part; `I` the triangles; `s` is -1 when (u, v, d) is a mirrored frame of the world (so a triangle's normal flips), else 1.
+ * Rays go straight out from the pocket's side wall and straight down from its floor and shoulder; each reads the material up to where it leaves the part. A start
+ * point that is not inside the part (the first thing met is a way in, or nothing at all) has no wall: 0. `g` is magnetGeometry's. → { beside, under } in mm.
+ */
+export function pocketWalls(P, I, g, s) {
+  const rp = g.pocket / 2, rw = g.wellH > 0 ? g.well / 2 : rp, e = 1e-3;
+  const cast = (list, o, dir) => {
+    let best = Infinity, way = 0;
+    for (const t of list) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2], e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+      const px = dir[1] * e2z - dir[2] * e2y, py = dir[2] * e2x - dir[0] * e2z, pz = dir[0] * e2y - dir[1] * e2x;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const tx = o[0] - P[a], ty = o[1] - P[a + 1], tz = o[2] - P[a + 2];
+      const x = (tx * px + ty * py + tz * pz) / det;
+      if (x < -1e-9 || x > 1 + 1e-9) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+      const y = (dir[0] * qx + dir[1] * qy + dir[2] * qz) / det;
+      if (y < -1e-9 || x + y > 1 + 1e-9) continue;
+      const d = (e2x * qx + e2y * qy + e2z * qz) / det;
+      if (d < -1e-5 || d >= best) continue;
+      best = d;
+      way = s * (dir[0] * (e1y * e2z - e1z * e2y) + dir[1] * (e1z * e2x - e1x * e2z) + dir[2] * (e1x * e2y - e1y * e2x));   // > 0: leaving the part
+    }
+    return best < Infinity && way > 0 ? Math.max(0, best) : 0;
+  };
+  const range = (t, k) => { const a = P[I[t] * 3 + k], b = P[I[t + 1] * 3 + k], c = P[I[t + 2] * 3 + k]; return [Math.min(a, b, c), Math.max(a, b, c)]; };
+  const all = []; for (let t = 0; t < I.length; t += 3) all.push(t);
+  const below = all.filter((t) => { const u = range(t, 0), v = range(t, 1); return u[0] <= rp && u[1] >= -rp && v[0] <= rp && v[1] >= -rp && range(t, 2)[1] >= g.seat - 1e-5; });
+  let under = Infinity;
+  const disc = (depth, radii) => {
+    for (const r of radii) for (let i = 0; i < (r > 0 ? 48 : 1); i++) {
+      const a = 2 * Math.PI * (i + 0.5) / 48 + 0.0011;
+      under = Math.min(under, cast(below, r > 0 ? [r * Math.cos(a), r * Math.sin(a), depth] : [1.3e-4, 0.7e-4, depth], [0, 0, 1]));
+    }
+  };
+  disc(g.depth, [0, rw / 2, rw - Math.min(e, rw / 4)]);
+  if (g.wellH > 0) disc(g.seat, [rw + Math.min(e, (rp - rw) / 4), (rw + rp) / 2, rp - Math.min(e, (rp - rw) / 4)]);
+  let beside = Infinity;
+  const h = g.seat - g.top, ie = Math.min(e, h / 4);
+  for (const d of [g.top + ie, g.top + h / 4, g.top + h / 2, g.top + 3 * h / 4, g.seat - ie]) {
+    const near = all.filter((t) => { const [lo, hi] = range(t, 2); return lo <= d && hi >= d; });
+    let least = Infinity, most = 0;
+    for (let i = 0; i < 72; i++) {
+      const a = 2 * Math.PI * (i + 0.5) / 72 + 0.0007, c = Math.cos(a), sn = Math.sin(a), w = cast(near, [rp * c, rp * sn, d], [c, sn, 0]);
+      least = Math.min(least, w); most = Math.max(most, w);
+    }
+    if (under <= 0 && most <= 0) continue;   // the floor is through and this whole ring is past the part's far side: it says nothing about the side
+    beside = Math.min(beside, least);
+  }
+  return { beside: beside < Infinity ? beside : 0, under };
+}
 
 export function installHardwareMesh(FEATURES, lib) {
   const { fail, resolvePlane } = lib;
@@ -32,6 +101,7 @@ export function installHardwareMesh(FEATURES, lib) {
   FEATURES.hardware = (f, ctx) => {
     const prob = hardwareProblem(f);
     if (prob) fail(t(prob[0], prob[1] || {}));
+    if (f.kind === 'seatpad') return seatpadTools(f, ctx, lib);   // 0.14 MW.525: placed by a ray on the wall, not on a plane
     const frame = resolvePlane(f.plane, ctx);
     const M = ctx.M, T = ctx.T;
     const res = Math.max(8, Math.min(720, Math.round(ctx.part.resolution || 64)));
@@ -46,9 +116,133 @@ export function installHardwareMesh(FEATURES, lib) {
     /** A box from its lower corner. */
     const box = (x0, y0, z0, x1, y1, z1) => T(T(M.Manifold.cube([x1 - x0, y1 - y0, z1 - z0])).translate([x0, y0, z0]));
     const warns = [];
-    let m;
+    let m, info = null, cutM = null;
 
-    if (f.kind === 'standoff') {
+    if (f.kind === 'clamp') {   // 0.14 MW.459
+      const g = clampGeometry(f), W = f.width, zc = W / 2, h = f.gap / 2, et = g.earT, mid = g.ri + f.wall / 2;
+      const rect = (x0, y0, x1, y1) => poly([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
+      /** A cylinder along y from y0 to y1 at (x, z). */
+      const cylY = (r, y0, y1, x, z) => T(T(T(poly([circle(r)]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, z]));
+      const hexY = (y0, y1, x, z) => T(T(T(poly([Array.from({ length: 6 }, (_, k) => [g.rh * Math.cos(k * Math.PI / 3), g.rh * Math.sin(k * Math.PI / 3)])]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, z]));
+      const ring = T(poly([circle(g.Ro)]).subtract(poly([circle(g.ri)])));
+      const bore = poly([circle(g.ri)]);
+      const xa = (y) => Math.sqrt(Math.max(0, mid * mid - y * y));
+      let foot = null;
+      if (f.foot) {   // a plate behind the ring (on -x; with halves on +y, on the first half) with two countersunk holes
+        const fs = SCREWS[f.footScrew], xf = -g.ri, xb = xf - g.tf, depth = (g.dk - fs.clear) / 2;
+        let p = box(xb, -g.footHalf, 0, xf, g.footHalf, W);
+        for (const sg of [1, -1]) {
+          const yh = sg * g.footHoleAt;
+          p = T(p.subtract(cylX(fs.clear / 2, xb - E, xf + E, yh, zc)));
+          p = T(p.subtract(T(T(T(M.Manifold.cylinder(depth + E, fs.clear / 2 - E, g.dk / 2 + E, res)).rotate([0, 90, 0])).translate([xf - depth, yh, zc]))));
+        }
+        foot = p;
+      }
+      if (f.pieces === 1) {
+        let cs = T(M.CrossSection.union([ring, rect(xa(h + et), h, g.xe, h + et), rect(xa(h + et), -h - et, g.xe, -h)]));
+        cs = T(cs.subtract(bore).subtract(rect(0, -h, g.xe + 1, h)));
+        let body = up(cs, W);
+        if (foot) body = T(M.Manifold.union([body, foot]).subtract(up(bore, W + 2 * E, -E)));
+        body = T(body.subtract(cylY(g.hole / 2, -h - et - E, h + et + E, g.xs, zc)));
+        body = T(body.subtract(hexY(-h - et - E, -h - et + g.pocket, g.xs, zc)));
+        m = body;
+      } else {
+        const half = (withFoot) => {
+          let cs = T(M.CrossSection.union([T(ring.intersect(rect(-g.Ro - 1, 0, g.Ro + 1, g.Ro + 1))), rect(xa(et), 0, g.xe, et), rect(-g.xe, 0, -xa(et), et)]));
+          cs = T(cs.subtract(bore));
+          let b = up(cs, W);
+          if (withFoot && foot) b = T(M.Manifold.union([b, T(foot.rotate([0, 0, -90]))]).subtract(up(bore, W + 2 * E, -E)));
+          for (const sx of [1, -1]) b = T(b.subtract(cylY(g.hole / 2, -E, et + E, sx * g.xs, zc)));
+          return T(b.subtract(hexY(et - g.pocket, et + E, -g.xs, zc)));
+        };
+        const A = half(true);
+        const B = T(T(half(false).rotate([0, 0, 180])).translate([0, -f.gap, 0]));
+        m = T(M.Manifold.union([A, B]));
+      }
+    } else if (f.kind === 'handle') {   // 0.14 MW.459
+      const g = handleGeometry(f), b = g.b, c = g.c, W2 = g.W2, zc = g.zc, z0 = g.z0, zb = z0 + c, grip = f.gripLen, rb = f.pin / 2 + c;
+      if (ctx.body) {   // the handle must lie within the part's extent along the face
+        const gm = ctx.body.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np;
+        let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+        for (let i = 0; i < nv; i++) {
+          const w = [gm.vertProperties[i * np] - frame.o[0], gm.vertProperties[i * np + 1] - frame.o[1], gm.vertProperties[i * np + 2] - frame.o[2]];
+          const u = V.dot(w, frame.x), v = V.dot(w, frame.y);
+          lo = [Math.min(lo[0], u), Math.min(lo[1], v)]; hi = [Math.max(hi[0], u), Math.max(hi[1], v)];
+        }
+        const a = (f.angle || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), pad = f.mount === 'recess' ? c : 0;
+        for (const [x, y] of [[-g.outerX - pad, g.yMin - pad], [g.outerX + pad, g.yMin - pad], [g.outerX + pad, g.yMax + pad], [-g.outerX - pad, g.yMax + pad]]) {
+          const u = f.at[0] + x * ca - y * sa, v = f.at[1] + x * sa + y * ca;
+          if (nv && (u < lo[0] - 1e-6 || u > hi[0] + 1e-6 || v < lo[1] - 1e-6 || v > hi[1] + 1e-6)) fail(t('hardware.err.handle_room'));
+        }
+      }
+      const eyes = [], legs = [];
+      const bow = [];
+      for (const sg of [1, -1]) {
+        const x0 = sg > 0 ? W2 : -W2 - b, x1 = sg > 0 ? W2 + b : -W2;
+        bow.push(box(x0, 0, zb, x1, grip, zb + b), cylX(b / 2, x0, x1, 0, zc), box(x0, -g.lugW / 2, zc, x1, g.lugW / 2, zc + g.Lt));
+        eyes.push([x0, x1]);
+      }
+      bow.push(box(-W2 - b, grip - b, zb, W2 + b, grip, zb + b));
+      let bowM = union(bow);
+      for (const [x0, x1] of eyes) bowM = T(bowM.subtract(cylX(rb, x0 - E, x1 + E, 0, zc)));
+      const stand = [box(-g.outerX, g.yMin, z0, g.outerX, g.yb, z0 + c + b)];
+      for (const sg of [1, -1]) {
+        const x0 = sg > 0 ? g.postX : -g.outerX, x1 = sg > 0 ? g.outerX : -g.postX;
+        stand.push(box(x0, g.yMin, z0, x1, b / 2, z0 + c + b));
+        stand.push(sg > 0 ? cylX(f.pin / 2, W2, g.postX + E, 0, zc) : cylX(f.pin / 2, -g.postX - E, -W2, 0, zc));
+      }
+      m = T(M.Manifold.union([union(stand), bowM]));
+      if (f.mount === 'recess' && f.op !== 'new') {
+        let pocket = box(-g.outerX - c, g.yMin - c, z0, g.outerX + c, grip + c, E);
+        if (f.notch > 0) pocket = T(M.Manifold.union([pocket, T(cylZ(f.notch, -z0 + E, z0).translate([0, grip + c, 0]))]));
+        cutM = pocket;
+      }
+    } else if (f.kind === 'cableclip') {   // 0.14 MW.187
+      const g = cableclipGeometry(f);
+      const rect = (x0, z0, x1, z1) => poly([[[x0, z0], [x1, z0], [x1, z1], [x0, z1]]]);
+      let cs = T(M.CrossSection.union([rect(g.x0, 0, g.x1, f.baseT), ...g.centres.map((x) => T(T(poly([circle(g.R)]).translate([x, g.zc])).intersect(rect(x - g.R - 1, 0, x + g.R + 1, g.zc + g.R + 1))))]));
+      for (const x of g.centres) cs = T(cs.subtract(T(M.CrossSection.union([T(poly([circle(g.r)]).translate([x, g.zc])), rect(x - g.mouth / 2, g.zc, x + g.mouth / 2, g.zc + g.R + 1)]))));
+      m = T(T(T(cs.extrude(f.width)).rotate([90, 0, 0])).translate([0, f.width / 2, 0]));
+      if (g.holeX !== null) m = T(m.subtract(T(cylZ(f.hole / 2, f.baseT + 2 * E, -E).translate([g.holeX, 0, 0]))));
+    } else if (f.kind === 'magnetpocket') {
+      const g = magnetGeometry(f), z0 = f.cover > 0 ? f.cover : -E;
+      const list = [cylZ(g.pocket / 2, g.seat - z0, z0)];
+      if (g.wellH > 0) list.push(cylZ(g.well / 2, g.wellH + E, g.seat - E));
+      m = union(list);
+      if (ctx.body) {
+        const gm = ctx.body.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np;
+        const into = f.reverse ? 1 : -1, P = new Float64Array(nv * 3);
+        for (let i = 0; i < nv; i++) {
+          const w = [gm.vertProperties[i * np] - frame.o[0], gm.vertProperties[i * np + 1] - frame.o[1], gm.vertProperties[i * np + 2] - frame.o[2]];
+          P[i * 3] = V.dot(w, frame.x) - f.at[0]; P[i * 3 + 1] = V.dot(w, frame.y) - f.at[1]; P[i * 3 + 2] = into * V.dot(w, frame.n);
+        }
+        const wl = pocketWalls(P, gm.triVerts, g, into), least = Math.min(wl.beside, wl.under), state = wallState(least, f.wall);
+        const o = V.add(frame.o, V.add(V.mul(frame.x, f.at[0]), V.mul(frame.y, f.at[1])));
+        info = { pocket: { ...wl, least, state, min: f.wall, ring: { o, x: frame.x, y: frame.y, n: V.mul(frame.n, -into), r: g.pocket / 2 } } };
+        if (state !== 'ok') warns.push(t('hardware.warn.pocket_' + state, { have: String(+least.toFixed(3)), wall: String(f.wall) }));
+      }
+    } else if (f.kind === 'honeypanel') {
+      const L = f.length, W = f.width;
+      const rect = [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]];
+      const grid = cellOutlines(M, [rect], { shape: 'hexagon', size: f.cell, wall: f.cellWall, margin: f.rim, angle: f.cellTurn, at: [0, 0], edge: 'whole', layout: 'staggered' },
+        { T, res, fail: (key, vals) => fail(t(key === 'cellgrid.err.too_many' ? 'hardware.err.honey_many' : 'hardware.err.honey_none', vals || {})) });
+      const holes = poly(grid.cells.map((q) => q.loops[0]));
+      const z0 = f.skin > 0 ? f.skin : -E;
+      m = T(up(poly([rect]), f.thick).subtract(up(holes, f.thick + E - z0, z0)));
+      info = { honey: { cells: grid.cells.length, share: honeyFacts(f, grid.cells.length).share } };
+    } else if (f.kind === 'openbox') {
+      const g = openboxGeometry(f), n = Math.max(4, Math.round(res / 4));
+      const rounded = (l, w, r) => {
+        if (!(r > 0)) return poly([[[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]]]);
+        const pts = [];
+        [[l / 2 - r, -w / 2 + r, -0.5], [l / 2 - r, w / 2 - r, 0], [-l / 2 + r, w / 2 - r, 0.5], [-l / 2 + r, -w / 2 + r, 1]].forEach(([cx, cy, a0]) => {
+          for (let i = 0; i <= n; i++) { const a = Math.PI * (a0 + 0.5 * i / n), p = [cx + r * Math.cos(a), cy + r * Math.sin(a)], q = pts[pts.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-9) pts.push(p); }
+        });
+        return poly([pts]);
+      };
+      const z0 = f.bottom > 0 ? f.bottom : -E;
+      m = T(up(rounded(f.length, f.width, g.radius), f.height).subtract(up(rounded(g.inLength, g.inWidth, g.inner), f.height + E - z0, z0)));
+    } else if (f.kind === 'standoff') {
       const H = f.height, hex = f.shape === 'hex';
       const parts = [];
       const bodyLoop = hex ? Array.from({ length: 6 }, (_, k) => [f.size / Math.sqrt(3) * Math.cos(k * Math.PI / 3), f.size / Math.sqrt(3) * Math.sin(k * Math.PI / 3)]) : circle(f.size / 2);
@@ -167,6 +361,62 @@ export function installHardwareMesh(FEATURES, lib) {
         cutters.push(T(T(T(M.Manifold.cylinder(H.depth + E, H.hd / 2, H.hd / 2 + H.depth + E, res)).rotate([0, 90, 0])).translate([th - H.depth, h.y, W / 2])));
       }
       m = T(m.subtract(union(cutters)));
+    } else if (f.kind === 'bearing') {   // 0.14 MW.138
+      const g = bearingGeometry(f), W = f.width, zc = W / 2, rp = g.pitch, rg = g.groove, a = g.ringGap / 2, ch = f.chamfer, open = f.race === 'open';
+      const segs = g.count * Math.ceil(Math.max(res, 128) / g.count);
+      const half = Math.acos(Math.min(1, a / rg));   // the groove meets the ring's wall at this angle from its widest point
+      const nArc = Math.max(12, Math.round(res / 4));
+      const arc = (sg, from, to, n) => Array.from({ length: n + 1 }, (_, i) => { const th = from + (to - from) * i / n; return [rp + sg * rg * Math.cos(th), zc + rg * Math.sin(th)]; });
+      const ring = (inner) => {   // the section in (radius, height)
+        const sg = inner ? -1 : 1, rw = rp + sg * a, rf = inner ? f.bore / 2 : f.od / 2;
+        const race = [[rw, 0], ...arc(sg, -half, 0, nArc), ...(open ? [[rp + sg * rg, W]] : [...arc(sg, 0, half, nArc).slice(1), [rw, W]])];
+        const edge = ch > 0 ? [[rf - sg * ch, W], [rf, W - ch], [rf, ch], [rf - sg * ch, 0]] : [[rf, W], [rf, 0]];
+        let pts = [...race, ...edge].filter((p, i, l) => i === 0 || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-9);
+        let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+        if (area < 0) pts = pts.reverse();
+        return T(poly([pts]).revolve(segs));
+      };
+      const list = [ring(true), ring(false)];
+      const ball = T(M.Manifold.sphere(g.ball / 2, Math.max(32, 4 * Math.ceil(res / 4))));
+      for (let i = 0; i < g.count; i++) list.push(T(T(ball.translate([rp, 0, zc])).rotate([0, 0, 360 * i / g.count])));
+      m = union(list);
+    } else if (f.kind === 'spline') {   // 0.14 MW.138
+      const g = splineGeometry(f), e = f.entry;
+      const segs = 2 * f.teeth * Math.ceil(Math.max(res, 128) / (2 * f.teeth));   // even per tooth: a vertex mid tooth and mid root land
+      const disc = (r) => poly([Array.from({ length: segs }, (_, i) => [r * Math.cos(2 * Math.PI * i / segs), r * Math.sin(2 * Math.PI * i / segs)])]);
+      const outline = (r, R, w) => {   // the root disc and straight-sided teeth, trimmed to the tip circle; tooth 0 along +x
+        const h = w / 2, x0 = Math.sqrt(Math.max(0, r * r - h * h)) * 0.5;
+        const teeth = Array.from({ length: f.teeth }, (_, k) => {
+          const th = 2 * Math.PI * k / f.teeth, c = Math.cos(th), s = Math.sin(th);
+          const at = (x, y) => [x * c - y * s, x * s + y * c];
+          const n = 8, phi = Math.asin(h / R);   // the tip: an arc of radius R across the tooth's width
+          const tip = Array.from({ length: n + 1 }, (_, i) => { const q = -phi + 2 * phi * i / n; return at(R * Math.cos(q), R * Math.sin(q)); });
+          return poly([[at(x0, -h), ...tip, at(x0, h)]]);
+        });
+        return T(M.CrossSection.union([disc(r), ...teeth]));
+      };
+      const hole = (len) => {   // the grown outline from the mouth (z = len) down; the 45° countersink at the mouth
+        const parts = [up(outline(g.holeRoot, g.holeTip, g.holeWidth), len + 2 * E, -E)];
+        if (e > 0) parts.push(T(T(M.Manifold.cylinder(e + E, g.holeTip, g.holeTip + e + E, segs)).translate([0, 0, len - e])));
+        return union(parts);
+      };
+      if (f.op === 'cut') {   // the mouth on the face (z = 0 here), the hole running hubLen into the part once mirrored
+        const parts = [up(outline(g.holeRoot, g.holeTip, g.holeWidth), f.hubLen + E, -E)];
+        if (e > 0) parts.push(T(T(M.Manifold.cylinder(e + E, g.holeTip + e + E, g.holeTip, segs)).translate([0, 0, -E])));
+        m = union(parts);
+      } else {
+        const list = [];
+        if (f.piece !== 'hub') {
+          let shaft = up(outline(g.r, g.R, g.width), f.length);
+          if (e > 0) shaft = T(shaft.intersect(T(poly([[[0, 0], [g.R + E, 0], [g.R + E, f.length - e - E], [g.R - e, f.length], [0, f.length]]]).revolve(segs))));
+          list.push(shaft);
+        }
+        if (f.piece !== 'shaft') {
+          const hub = T(up(disc(f.hubOd / 2), f.hubLen).subtract(hole(f.hubLen)));
+          list.push(f.piece === 'both' ? T(hub.translate([g.R + f.gap + f.hubOd / 2, 0, 0])) : hub);
+        }
+        m = union(list);
+      }
     } else if (f.kind === 'clip') {
       const g = clipGeometry(f), L = f.length, W = f.width, tr = f.thick, tt = f.tip, y = f.hook;
       const hb = 2 * tr;
@@ -193,9 +443,24 @@ export function installHardwareMesh(FEATURES, lib) {
       m = union(list);
       const cf = clipFacts(f);
       if (cf.over) warns.push(t('hardware.warn.strain', { strain: String(+cf.strain.toFixed(2)), allow: String(f.allow) }));
+    } else if (f.kind === 'hinge' && f.mode === 'living') {   // 0.14 MW.460: two leaves and a thin strip: one solid, the strip on the plate
+      const L = f.length, W = f.width, Tl = f.thick, sw = f.stripW / 2, d = Tl - f.strip;
+      let body = union([box(0, -sw - W, 0, L, -sw, Tl), box(0, sw, 0, L, sw + W, Tl), box(0, -sw - E, 0, L, sw + E, f.strip)]);
+      const profile = f.relief === 'v' ? [[-sw - d, Tl + E], [-sw, f.strip], [sw, f.strip], [sw + d, Tl + E]]   // 45° walls, the floor stripW wide
+        : f.relief === 'round' ? null : [[-sw, f.strip], [sw, f.strip], [sw, Tl + E], [-sw, Tl + E]];
+      const groove = (pts) => T(T(T(poly([pts]).extrude(L + 2 * E)).rotate([90, 0, 90])).translate([-E, 0, 0]));   // the outline (y, z) pushed along x
+      if (f.relief === 'round') {   // a circular groove: its lowest line is the strip's thickness, it meets the leaf's top face where the V would (sw + d from the middle)
+        const h = sw + d, rho = (h * h + d * d) / (2 * d), th = Math.atan2(h, rho - d), n = Math.max(16, res), pts = [[-h, Tl + E]];
+        for (let i = 0; i <= n; i++) { const a = -th + 2 * th * i / n; pts.push([rho * Math.sin(a), f.strip + rho - rho * Math.cos(a)]); }
+        pts.push([h, Tl + E]);
+        body = T(body.subtract(groove(pts)));
+      } else {
+        body = T(body.subtract(groove(profile)));
+      }
+      m = body;
     } else {
       const hf = hingeFacts(f), L = f.length, W = f.width, Tl = f.thick, R = hf.barrel, c = f.clearance, n = f.knuckles, kw = hf.knuckleWidth, zc = R;
-      const rb = f.pin / 2 + c, inplace = f.mode === 'inplace';
+      const rb = f.pin / 2 + c, inplace = f.mode === 'inplace', click = f.mode === 'clickon', opening = clickonFacts(f).opening;   // 0.14 MW.460: click-on
       const range = (i) => [i * (kw + c), i * (kw + c) + kw];
       const side = (leaf) => {   // leaf 0 = A (+y, even knuckles), 1 = B (-y, odd knuckles)
         const sg = leaf === 0 ? 1 : -1;
@@ -219,20 +484,32 @@ export function installHardwareMesh(FEATURES, lib) {
             shell = T(shell.subtract(thru).subtract(cone));
           }
         }
-        const bored = inplace && leaf === 0 ? [] : mine;   // in place: leaf A's knuckles are one piece with the pin
+        const bored = (inplace || click) && leaf === 0 ? [] : mine;   // in place: leaf A's knuckles are one piece with the pin; click-on: they carry it
         for (const [a, b] of bored) shell = T(shell.subtract(cylX(rb, a - E, b + E, 0, zc)));
+        if (click && leaf === 1) for (const [a, b] of mine) shell = T(shell.subtract(box(a - E, -opening / 2, zc, b + E, opening / 2, 2 * R + E)));   // the clip's mouth, opening upward
         return shell;
       };
       const list = [side(0), side(1)];
-      if (inplace) list[0] = T(M.Manifold.union([list[0], cylX(f.pin / 2, 0, L, 0, zc)]));
+      if (click) {   // the pin as short sections bridging leaf A's knuckles (in leaf B's ranges); leaf B lies beside it, `gap` clear of the pin
+        const secs = [];
+        for (let i = 1; i < n; i += 2) secs.push(cylX(f.pin / 2, range(i - 1)[1] - E, range(i + 1)[0] + E, 0, zc));
+        list[0] = union([list[0], ...secs]);
+        list[1] = T(list[1].translate([0, -(R + f.pin / 2 + f.gap), 0]));
+      } else if (inplace) list[0] = T(M.Manifold.union([list[0], cylX(f.pin / 2, 0, L, 0, zc)]));
       else list.push(cylX(f.pin / 2, 0, L, W + f.gap + f.pin / 2, f.pin / 2));
       m = union(list);
     }
+    if (f.kind === 'hinge' && (f.mode === 'clickon' || f.mode === 'living')) {   // 0.14 MW.460: the strain read against the typed allowed one
+      const hf2 = f.mode === 'living' ? livingFacts(f) : clickonFacts(f);
+      if (hf2.over) warns.push(t('hardware.warn.hinge_strain', { strain: String(+hf2.strain.toFixed(2)), allow: String(f.allow) }));
+    }
     if (m.status() !== 'NoError' || m.isEmpty()) fail(t('hardware.err.not_solid'));
-    if (f.op === 'cut' || f.reverse) m = T(m.mirror([0, 0, 1]));
+    const cut = f.op === 'cut' || f.kind === 'magnetpocket';
+    if (f.kind === 'magnetpocket' ? !f.reverse : cut || f.reverse) { m = T(m.mirror([0, 0, 1])); if (cutM) cutM = T(cutM.mirror([0, 0, 1])); }   // a magnet pocket goes into the face; Reverse turns it
     const placed = T(T(T(m.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
     if (placed.status() !== 'NoError' || placed.isEmpty()) fail(t('hardware.err.not_solid'));
     ctx.candidates.set(f.id, []);
-    return { tools: [{ m: placed, op: f.op === 'cut' ? 'cut' : 'add', surfs: [] }], ...(warns.length ? { warning: warns.join(' ') } : {}) };
+    const place = (x) => T(T(T(x.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
+    return { tools: [...(cutM ? [{ m: place(cutM), op: 'cut', surfs: [] }] : []), { m: placed, op: cut ? 'cut' : 'add', surfs: [] }], ...(warns.length ? { warning: warns.join(' ') } : {}), ...(info ? { info } : {}) };
   };
 }

@@ -8,17 +8,20 @@ import * as A from './drawing-anchors.js';
 import * as DD from './drawing-dims.js';
 import * as AU from './drawing-dim-auto.js';
 import * as F from './drawing-follow.js';
+import * as RA from './drawing-reattach.js';   // FX.1030
+import * as DU from './drawing-units.js';   // MW.256
 import { viewSheet } from './drawing-model.js';
 import { partHoles, composeSheets } from './drawing.js';
+import { mountOrdinate, ORD_TOOL } from './drawing-ordinate-ui.js';   // MW.188
 import { readPart } from './part.js';
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 
 /** Tools that wait for clicks on the sheet (toolbar command 'dr-<tool>'). */
-export const DIM_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'callout', 'centremark', 'centreline'];
+export const DIM_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'dimordinate', 'callout', 'centremark', 'centreline', 'boltcircle'];
 /** Commands that act at once. */
 export const DIM_ACTIONS = ['modeldims', 'autocallouts', 'automarks', 'tidy', 'checkdrawing', 'updatedrawing', 'replacemodel'];
-const CLICK_KEY = { dim: 'draw.dim.click.smart', dimh: 'draw.dim.click.smart', dimv: 'draw.dim.click.smart', dimaligned: 'draw.dim.click.smart', dimangle: 'draw.dim.click.angle', dimradius: 'draw.dim.click.circle', dimdiameter: 'draw.dim.click.circle', dimchain: 'draw.dim.click.chain', dimbaseline: 'draw.dim.click.baseline', callout: 'draw.dim.click.callout', centremark: 'draw.dim.click.mark', centreline: 'draw.dim.click.line' };
+const CLICK_KEY = { dim: 'draw.dim.click.smart', dimh: 'draw.dim.click.smart', dimv: 'draw.dim.click.smart', dimaligned: 'draw.dim.click.smart', dimangle: 'draw.dim.click.angle', dimradius: 'draw.dim.click.circle', dimdiameter: 'draw.dim.click.circle', dimchain: 'draw.dim.click.chain', dimbaseline: 'draw.dim.click.baseline', callout: 'draw.dim.click.callout', centremark: 'draw.dim.click.mark', centreline: 'draw.dim.click.line', boltcircle: 'draw.dim.click.boltcircle' };
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -39,7 +42,7 @@ export function mountDrawingDims(h) {
   function commit(label, fn) {
     commitDrawing(label, (d) => {
       fn(d);
-      if (!ctx.asm && !d.stamp && st()?.data && (d.dims?.length || d.marks?.length || d.notes?.length)) d.stamp = F.stampOf(d, st().data);
+      if (!ctx.asm && !d.stamp && st()?.data && (d.dims?.length || d.marks?.length || d.ordinates?.length || d.notes?.length)) d.stamp = F.stampOf(d, st().data);
     });
   }
 
@@ -76,6 +79,25 @@ export function mountDrawingDims(h) {
     if (map.kind === 'flat' && st().data.flat && !st().data.flatSegs) composeShow();
     const snap = A.snapUv(DD.viewSegments(st().data, map.id, map), uv, usesPoints(map) ? tol : tol * 0.6);
     return snap ? { type: 'point', anchor: { k: 'uv', uv: snap.uv.map((v) => Math.round(v * 1e4) / 1e4) }, uv: snap.uv, free: true } : null;
+  }
+
+  // MW.188: ordinate dimensions (drawing-ordinate-ui.js)
+  const ORD = mountOrdinate(h, { model, mapAt, pickAt, commit, named: (name, input) => { input.setAttribute('data-dim', name); return input; } });
+
+  // ------------------------------------------------ MW.165: rings of holes and bolt circles
+  /** The ring of holes the circle anchor `a` is one of, in a view, or null. */
+  const ringWith = (map, a) => { const p = map.project(a.o); return AU.ringsIn(model(), map).find((r) => r.holes.some((h) => Math.hypot(h.uv[0] - p[0], h.uv[1] - p[1]) <= 0.05)) || null; };
+  /** The bolt circle drawn under the pointer, taken hold of as a circle → a pick like pickAt's, or null. */
+  function ringAt(map, x, y) {
+    if (!map.basis) return null;
+    let best = null, near = 2;
+    for (const mk of (drawingOf().marks || []).filter((q) => q.view === map.id && q.kind === 'boltCircle')) {
+      const a = A.resolveAnchor(model().ix, mk.refs[0], map.basis.dir);
+      if (!a) continue;
+      const c = map.toSheet(...map.project(a.o)), d = Math.abs(Math.hypot(x - c[0], y - c[1]) - a.r * map.s);
+      if (d <= near) { near = d; best = a; }
+    }
+    return best ? { type: 'circle', anchor: A.stored(best), uv: map.fromSheet(x, y), closed: true, face: true } : null;
   }
 
   // ------------------------------------------------ making a dimension from picks and the place the figure is put
@@ -122,6 +144,7 @@ export function mountDrawingDims(h) {
     const S = st();
     if (!model()) return;
     if (tool === 'attach') { attachClick(x, y); return; }
+    if (tool === ORD_TOOL) { ORD.click(x, y); return; }   // MW.188
     const P = S.pts;
     const map = P ? S.sheet.maps[P.view] : mapAt(x, y);
     if (!map) { status(t('app.drawing.click_on_view'), true); return; }
@@ -130,6 +153,18 @@ export function mountDrawingDims(h) {
     const inside = !!mapAt(x, y) && mapAt(x, y).id === map.id;
     const take = (want) => (inside ? pickAt(map, x, y, want) : null);
 
+    if (tool === 'boltcircle') {
+      const hit = take(['circle', 'point']);
+      if (!hit || hit.anchor.k !== 'c') { miss('draw.dim.err.need_circle'); return; }
+      const ring = ringWith(map, hit.anchor), ref = ring && AU.ringAnchor(ring);
+      if (!ref) { miss('draw.dim.err.no_ring'); return; }
+      const there = (drawingOf().marks || []).some((q) => q.view === map.id && q.kind === 'boltCircle' && Math.abs(q.refs[0].r - ref.r) < 0.01 && Math.hypot(...q.refs[0].o.map((v, i) => v - ref.o[i])) < 0.01);
+      if (there) { status(t('draw.dim.status.ring_there'), true); return; }
+      try { commit(t('draw.dim.undo.ring'), (d) => { DD.addMark(d, { view: map.id, kind: 'boltCircle', refs: [ref] }); }); } catch (e) { status(e.message); return; }
+      composeShow(); renderProps();
+      status(t('draw.dim.status.ring', { n: ring.holes.length, d: DD.fmtNum(2 * ref.r) }), true);
+      return;
+    }
     if (tool === 'centremark') {
       const hit = take(['circle', 'point']);
       if (!hit || hit.anchor.k !== 'c') { miss('draw.dim.err.need_circle'); return; }
@@ -154,8 +189,9 @@ export function mountDrawingDims(h) {
     }
     if (tool === 'callout' || tool === 'dimradius' || tool === 'dimdiameter') {
       if (!P) {
-        const hit = take(['circle', 'point']);
-        if (!hit || hit.anchor.k !== 'c') { miss('draw.dim.err.need_circle'); return; }
+        let hit = take(['circle', 'point']);
+        if (tool !== 'callout' && inside && hit?.anchor.k !== 'c') hit = ringAt(map, x, y) || hit;   // MW.165
+        if (!hit || (hit.anchor.k !== 'c' && hit.anchor.k !== 'ring')) { miss('draw.dim.err.need_circle'); return; }
         if (tool === 'callout' && !DD.holeInfo(model(), hit.anchor, map.basis)) { miss('draw.dim.err.not_hole'); return; }
         keep([hit], 'draw.dim.click.place');
         return;
@@ -198,7 +234,7 @@ export function mountDrawingDims(h) {
     }
     // the smart dimension and its level, upright and aligned forms
     if (!P) {
-      const hit = take(['point', 'circle', 'line']);
+      const hit = take(['point', 'circle', 'line']) || (inside ? ringAt(map, x, y) : null);   // MW.165: or a bolt circle
       if (!hit) { miss(); return; }
       keep([hit], hit.type === 'circle' ? 'draw.dim.click.after_circle' : hit.type === 'line' ? 'draw.dim.click.after_line' : 'draw.dim.click.after_point');
       return;
@@ -263,7 +299,7 @@ export function mountDrawingDims(h) {
   }
 
   // ------------------------------------------------ attaching a lost dimension again
-  const NEEDS = (m, i) => (m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : 'point');
+  const NEEDS = (m, i) => (m.refs[i].k === 'ring' ? 'ring' : m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : m.refs[i].k === 'ring' ? 'ring' : 'point');
   function attach(id) {
     const d = drawingOf(), item = DD.dimById(d, id) || DD.markById(d, id);
     if (!item || item.type === 'model') return;
@@ -280,7 +316,13 @@ export function mountDrawingDims(h) {
     const map = S.sheet.maps[item.view];
     if (!map || mapAt(x, y)?.id !== item.view) { status(t('draw.dim.err.attach_view', { view: h.viewName(item.view) }), true); return; }
     const i = job.todo[0], need = NEEDS(item, i);
-    const hit = pickAt(map, x, y, need === 'line' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' ? ['circle', 'point'] : ['point', 'circle']);
+    let hit = pickAt(map, x, y, need === 'line' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' || need === 'ring' ? ['circle', 'point'] : ['point', 'circle']);
+    if (need === 'ring') {   // MW.165: a hole of the ring, or (for a dimension) the bolt circle itself
+      const ring = hit?.anchor.k === 'c' ? ringWith(map, hit.anchor) : null;
+      const ref = ring ? AU.ringAnchor(ring) : ringAt(map, x, y)?.anchor;
+      if (!ref) { askAttach(item, i); return; }
+      hit = { anchor: ref };
+    }
     if (!hit || (need === 'circle' && hit.anchor.k !== 'c') || (item.type === 'callout' && !DD.holeInfo(model(), hit.anchor, map.basis))) { askAttach(item, i); return; }
     job.got[i] = need === 'axis' ? A.stored(hit.anchor) : hit.anchor;
     job.todo.shift();
@@ -377,6 +419,23 @@ export function mountDrawingDims(h) {
     status(t(r.lost ? 'draw.follow.status.updated_lost' : 'draw.follow.status.updated', { n: r.attached, lost: r.lost }), true);
     composeShow(); renderProps();
   }
+  /** FX.1030: move what is left "(?)" to the part's corners, edges and circles that stand where the old ones did. */
+  function reattachLost() {
+    let r = null;
+    const sheets = allSheets();
+    commit(t('draw.follow.undo.reattach'), (d) => { r = RA.reattachLost(d, st().data, model(), allMaps(sheets)); });
+    status(t(r.left ? 'draw.follow.status.reattached_left' : 'draw.follow.status.reattached', { n: r.attached, left: r.left }), true);
+    composeShow(); renderProps();
+  }
+  /** FX.1030: one click deletes every dimension, mark, symbol and note that is still "(?)". */
+  function removeLost() {
+    let r = null;
+    const sheets = allSheets();
+    commit(t('draw.follow.undo.remove_lost'), (d) => { r = RA.removeLost(d, st().data, model(), allMaps(sheets)); });
+    st().sel = null;
+    status(t('draw.follow.status.removed_lost', { n: r.removed }), true);
+    composeShow(); renderProps();
+  }
   function chooseModel() {
     const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, dataset: { drawReplaceFile: '1' } });
     input.addEventListener('change', async () => {
@@ -390,9 +449,9 @@ export function mountDrawingDims(h) {
   }
   async function replaceWith(text, fileName) {
     let other;
-    try { other = readPart(text); } catch (err) { await h.ask({ title: t('draw.follow.replace.title'), text: t('draw.follow.replace.bad', { name: fileName, error: err.message }), buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); return; }
+    try { other = readPart(text); } catch (err) { await h.ask({ title: t('draw.follow.replace.title'), text: t('draw.follow.replace.bad', { name: fileName, error: err.message }), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     const kin = F.kinship(ctx.part, other);
-    const go = await h.ask({ title: t('draw.follow.replace.title'), text: t(kin.shared ? 'draw.follow.replace.text' : 'draw.follow.replace.stranger', { name: other.name, shared: kin.shared, total: kin.total }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['go', t('draw.follow.replace.go'), 'pc-btn is-primary']] });
+    const go = await h.ask({ title: t('draw.follow.replace.title'), text: t(kin.shared ? 'draw.follow.replace.text' : 'draw.follow.replace.stranger', { name: other.name, shared: kin.shared, total: kin.total }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['go', t('draw.follow.replace.go'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (go !== 'go' || ctx.mode !== 'drawing') return;
     h.commit(t('draw.follow.undo.replace'), () => { F.replaceModel(ctx.part, other); });
     cached = null;
@@ -408,6 +467,41 @@ export function mountDrawingDims(h) {
   const grid = (...kids) => el('div', { className: 'pc-props' }, ...kids.flat());
   const block = (title, ...kids) => el('div', { className: 'pc-block' }, title ? el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, title) : null, ...kids);
   const kindWord = (m) => t('draw.dim.type.' + m.type);
+  const markWord = (kind) => 'draw.dim.mark.' + (kind === 'boltCircle' ? 'bolt_circle' : kind);
+  /** MW.165: a length in sheet millimeters that may be left empty (empty = `usual`, shown faintly) → onSet(number or null). */
+  function mmInput(value, usual, [lo, hi], onSet) {
+    const i = el('input', { type: 'number', className: 'pc-input', min: lo, max: hi, step: 'any', placeholder: String(usual), value: value === undefined ? '' : String(value) });
+    i.addEventListener('change', () => {
+      if (i.value.trim() === '' && !i.validity.badInput) { onSet(null); composeShow(); renderProps(); return; }
+      const v = Number(i.value);
+      if (i.validity.badInput || !Number.isFinite(v) || v < lo || v > hi) { status(t('draw.center.err.range', { min: lo, max: hi })); renderProps(); return; }
+      onSet(v); composeShow(); renderProps();
+    });
+    return i;
+  }
+  /** MW.165: Sheet settings, Center marks and lines. Only what differs from the usual sizes is written. */
+  function centersBlock(d) {
+    const c = d.centers || {};
+    const put = (key, v) => commitDrawing(t('draw.center.undo'), (dd) => {
+      const next = { ...(dd.centers || {}) };
+      if (v === null) delete next[key]; else next[key] = v;
+      if (Object.keys(next).length) dd.centers = next; else delete dd.centers;
+    });
+    const dash = (i) => mmInput(c.pattern?.[i], DD.CENTER_PATTERN[i], DD.CENTER_LIMITS.dash, (v) => {
+      const p = [...(drawingOf().centers?.pattern || DD.CENTER_PATTERN)];
+      p[i] = v === null ? DD.CENTER_PATTERN[i] : v;
+      put('pattern', p.every((x, k) => x === DD.CENTER_PATTERN[k]) ? null : p);
+    });
+    const rows = [
+      field(t('draw.center.past'), named('center-past', mmInput(c.past, t('draw.center.past_usual'), DD.CENTER_LIMITS.past, (v) => put('past', v)))),
+      field(t('draw.center.cross'), named('center-cross', mmInput(c.cross, t('draw.center.cross_usual'), DD.CENTER_LIMITS.cross, (v) => put('cross', v)))),
+      ...['long', 'gap', 'short', 'gap2'].map((k, i) => field(t('draw.center.dash.' + k), named('center-dash-' + i, dash(i)))),
+    ];
+    const rings = check(t('draw.center.rings'), !!d.rings, (v) => commitDrawing(t('draw.center.undo'), (dd) => { if (v) dd.rings = true; else delete dd.rings; }));
+    rings.dataset.dim = 'rings';
+    return el('div', { dataset: { drawCenters: '1' } }, el('details', { open: st()?.centersOpen || undefined, ontoggle: (e) => { if (st()) st().centersOpen = e.target.open; } },
+      el('summary', {}, t('draw.center.head')), grid(...rows, rings), el('p', { className: 'pc-note' }, t('draw.center.note'))));
+  }
   const itemOf = (id) => [...(st()?.sheet?.dims || []), ...(st()?.sheet?.marks || [])].find((q) => q.id === id);
 
   function remove(id) {
@@ -418,13 +512,14 @@ export function mountDrawingDims(h) {
   function select(id, view) {
     const sheet = viewSheet(drawingOf(), view);
     if (sheet !== st().sheetId) h.showSheet(sheet);
-    st().sel = id; st().view = null; st().tool = null; st().pts = null;
+    st().sel = id; st().view = null; st().tool = null; st().pts = null; st().ordPick = null;
     composeShow(); updateTools(); renderProps();
   }
 
   /** The panel of the selected dimension or mark → { head, out } or null when the selection is neither. */
   function itemPanel(d) {
     const id = st()?.sel;
+    if (id && /^o\d+$/.test(id)) return ORD.panel(id);   // MW.188
     if (!id || !/^[mc]\d+$/.test(id)) return null;
     const m = DD.dimById(d, id), mark = m ? null : DD.markById(d, id), q = m || mark;
     if (!q) { st().sel = null; return null; }
@@ -437,38 +532,56 @@ export function mountDrawingDims(h) {
       if (DD.LINEAR.includes(m.type)) rows.push(field(t('draw.dim.panel.direction'), named('type', selectInput(DD.LINEAR.map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
       if (m.type === 'radius' || m.type === 'diameter') rows.push(field(t('draw.dim.panel.shows'), named('type', selectInput(['radius', 'diameter'].map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
       if (m.type !== 'callout') {
-        const o = m.tol || {};
+        const o = m.tol || {}, tolKind = m.type === 'angle' ? 'angle' : 'length';
         rows.push(field(t('draw.dim.panel.tol'), named('tol', selectInput([['', t('draw.dim.tol.none')], ...DD.TOL_KINDS.map((k) => [k, t('draw.dim.tol.' + k)])], o.kind || '', (v) => set(t('draw.dim.undo.tol'), (x) => {
           if (!v) delete x.tol; else x.tol = v === 'sym' ? { kind: v, v: 0.1 } : v === 'fit' ? { kind: v, code: 'H7' } : { kind: v, plus: x.tol?.plus ?? 0.1, minus: x.tol?.minus ?? -0.1 };
         })))));
-        if (o.kind === 'sym') rows.push(field(t('draw.dim.panel.tol_value'), named('tol-v', numInput(o.v, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.v = v; }), { min: 0 }))));
+        if (o.kind === 'sym') rows.push(field(t('draw.dim.panel.tol_value'), named('tol-v', numInput(o.v, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.v = v; }), { min: 0, kind: tolKind }))));
         if (o.kind === 'dev' || o.kind === 'limits') {
-          rows.push(field(t('draw.dim.panel.tol_plus'), named('tol-plus', numInput(o.plus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.plus = v; })))));
-          rows.push(field(t('draw.dim.panel.tol_minus'), named('tol-minus', numInput(o.minus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.minus = v; })))));
+          rows.push(field(t('draw.dim.panel.tol_plus'), named('tol-plus', numInput(o.plus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.plus = v; }), { kind: tolKind }))));
+          rows.push(field(t('draw.dim.panel.tol_minus'), named('tol-minus', numInput(o.minus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.minus = v; }), { kind: tolKind }))));
         }
         if (o.kind === 'fit') rows.push(field(t('draw.dim.panel.tol_fit'), named('tol-fit', textInput(o.code, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.code = v.slice(0, 12); }), { max: 12 }))));
-        rows.push(field(t('draw.dim.panel.decimals'), named('dec', selectInput([['', t('draw.dim.panel.decimals_auto')], ...[0, 1, 2, 3, 4].map((n) => [String(n), String(n)])], m.dec === undefined ? '' : String(m.dec), (v) => set(t('draw.dim.undo.edit'), (x) => { if (v === '') delete x.dec; else x.dec = Number(v); })))));
+        if (!(DU.unitsOfDim(d, m).units?.style === 'fraction')) rows.push(field(t('draw.dim.panel.decimals'), named('dec', selectInput([['', t(DU.isInch(DU.unitsOfDim(d, m).units) ? 'draw.units.decimals_auto' : 'draw.dim.panel.decimals_auto')], ...[0, 1, 2, 3, 4].map((n) => [String(n), String(n)])], m.dec === undefined ? '' : String(m.dec), (v) => set(t('draw.dim.undo.edit'), (x) => { if (v === '') delete x.dec; else x.dec = Number(v); })))));
+      }
+      // MW.256: this dimension's own unit, or the drawing's (not an angle; an assembly drawing stays in millimeters)
+      if (!ctx.asm && it?.shape !== 'angle') {
+        const own = m.units || null, c = own ? DU.choiceOf(own) : '';
+        const setOwn = (u) => set(t('draw.units.undo'), (x) => { if (u) x.units = u; else delete x.units; });
+        rows.push(field(t('draw.units.dim_label'), named('units', selectInput([['', t('draw.units.as_sheet')], ...DU.CHOICES.map((k) => [k, t('draw.units.choice.' + k)])], c, (v) => setOwn(v ? DU.unitsFor(v, own?.step || d.units?.step || 16, own ? !!own.dual : !!d.units?.dual) : null)))));
+        if (own) {
+          if (own.style === 'fraction') rows.push(field(t('draw.units.step'), named('units-step', selectInput(DU.FRACTION_STEPS.map((n) => [String(n), t('draw.units.step_of', { n })]), String(own.step), (v) => setOwn(DU.unitsFor(c, Number(v), !!own.dual))))));
+          const both = check(t('draw.units.dual'), !!own.dual, (v) => setOwn(DU.unitsFor(c, own.step || 16, v)));
+          both.dataset.dim = 'units-dual';
+          rows.push(both);
+        }
       }
       for (const [k, key] of [['pre', 'draw.dim.panel.before'], ['post', 'draw.dim.panel.after']]) rows.push(field(t(key), named(k, textInput(m[k] || '', (v) => set(t('draw.dim.undo.edit'), (x) => { if (v.trim()) x[k] = v.trim().slice(0, 40); else delete x[k]; }), { max: 40 }))));
       const paren = check(t('draw.dim.panel.brackets'), !!m.paren, (v) => set(t('draw.dim.undo.edit'), (x) => { if (v) x.paren = true; else delete x.paren; }));
       paren.dataset.dim = 'paren';
       rows.push(paren);
       out.push(grid(...rows));
+      if (it?.rounded) out.push(el('p', { className: 'pc-note', dataset: { dimExact: '1' } }, t('draw.units.exact', it.rounded)));
+      if (m.tol && m.tol.kind !== 'fit' && DU.isInch(DU.unitsOfDim(d, m).units)) out.push(el('p', { className: 'pc-note' }, t('draw.units.tol_note')));
       if (m.type === 'model') out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.from_part', { name: ctx.part.features.find((f) => f.id === m.src.f)?.name || m.src.f })));
       else if (m.refs.some((a) => a.k === 'uv')) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.free')));
       if (it?.foreshortened) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.foreshortened')));
       out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.drag')));
-    } else out.push(el('p', { className: 'pc-props-sub', dataset: { dimId: id } }, t('draw.dim.panel.mark_on', { view: h.viewName(q.view) })));
-    const actions = [named('delete', btn(t('app.btn.delete'), () => remove(id), 'pc-btn is-danger'))];
-    if (q.type !== 'model') actions.push(named('attach', btn(t('draw.dim.panel.attach'), () => attach(id), it?.lost ? 'pc-btn is-primary' : 'pc-btn')));
+    } else {
+      out.push(el('p', { className: 'pc-props-sub', dataset: { dimId: id } }, t('draw.dim.panel.mark_on', { view: h.viewName(q.view) })));
+      const sheetPast = d.centers?.past ?? (mark.kind === 'center' || mark.kind === 'boltCircle' ? 2 : 3);   // MW.165
+      out.push(grid(field(t('draw.center.past'), named('mark-past', mmInput(mark.past, sheetPast, DD.CENTER_LIMITS.past, (v) => commitDrawing(t('draw.center.undo'), (dd) => { const x = DD.markById(dd, id); if (!x) return; if (v === null) delete x.past; else x.past = v; }))))));
+    }
+    const actions = [named('delete', btn(t('app.btn.delete'), () => remove(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))];
+    if (q.type !== 'model') actions.push(named('attach', btn(t('draw.dim.panel.attach'), () => attach(id), it?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc')));
     actions.push(named('done', btn(t('app.btn.done'), () => { st().sel = null; composeShow(); renderProps(); })));
     out.push(el('div', { className: 'pc-block pc-actions' }, ...actions));
-    return { head: m ? t('draw.dim.panel.head', { kind: kindWord(m) }) : t('draw.dim.panel.mark_head', { kind: t('draw.dim.mark.' + mark.kind) }), out };
+    return { head: m ? t('draw.dim.panel.head', { kind: kindWord(m) }) : t('draw.dim.panel.mark_head', { kind: t(markWord(mark.kind)) }), out };
   }
 
   const problemWords = (p) => t('draw.check.' + p.kind, { view: p.view ? h.viewName(p.view) : '', text: p.text || '', n: p.n || 0, names: (p.names || []).map((x) => (p.kind === 'title_empty' ? t('drawing.panel.' + x.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())) : x)).join(', ') });
   function selectProblem(p) {
-    if (p.id && /^[mcg]\d+$/.test(p.id) && p.kind !== 'dim_no_view' && p.kind !== 'mark_no_view') { select(p.id, p.view); return; }
+    if (p.id && /^[mcgo]\d+$/.test(p.id) && p.kind !== 'dim_no_view' && p.kind !== 'mark_no_view') { select(p.id, p.view); return; }
     if (p.sheet && p.sheet !== st().sheetId) h.showSheet(p.sheet);
     if (p.view && st().sheet.maps[p.view]) h.selectView(p.view);
   }
@@ -478,16 +591,19 @@ export function mountDrawingDims(h) {
     const out = [];
     const sheet = st()?.sheet;
     const s = stale();
-    const lost = [...(sheet?.dims || []), ...(sheet?.marks || []), ...(sheet?.notes || [])].filter((q) => q.lost);
+    const lost = [...(sheet?.dims || []), ...(sheet?.marks || []), ...(sheet?.ordinates || []), ...(sheet?.notes || [])].filter((q) => q.lost);
     // following the part
     const follow = [];
     if (s?.changed) follow.push(el('div', { className: 'pc-msg is-warn', dataset: { drawStale: s.views.join(' ') } }, el('p', {}, s.views.length ? t('draw.follow.stale', { list: s.views.map((v) => h.viewName(v)).join(', ') }) : t('draw.follow.stale_part'))));
     else if (s?.otherKernel) follow.push(el('p', { className: 'pc-note' }, t('draw.follow.other_kernel')));
-    if (lost.length) follow.push(el('div', { dataset: { drawLost: String(lost.length) } }, msg(t('draw.follow.lost', { n: lost.length }), 'is-error')));
+    if (lost.length) follow.push(el('div', { dataset: { drawLost: String(lost.length) } }, msg(t('draw.follow.lost', { n: lost.length }), 'is-error'),
+      el('div', { className: 'pc-actions' },
+        named('reattach-lost', btn(t('draw.follow.reattach'), reattachLost, 'pc-btn btn-plot btn-xs-cc is-primary')),   // FX.1030
+        named('remove-lost', btn(t('draw.follow.remove_lost'), removeLost, 'pc-btn btn-line btn-xs-cc')))));
     follow.push(el('div', { className: 'pc-actions' },
-      named('update', btn(t('draw.follow.update'), () => action('updatedrawing'), s?.changed ? 'pc-btn is-primary' : 'pc-btn')),
-      named('check', btn(t('draw.follow.check'), () => action('checkdrawing'), 'pc-btn')),
-      named('replace', btn(t('draw.follow.replace'), () => action('replacemodel'), 'pc-btn'))));
+      named('update', btn(t('draw.follow.update'), () => action('updatedrawing'), s?.changed ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc')),
+      named('check', btn(t('draw.follow.check'), () => action('checkdrawing'), 'pc-btn btn-line btn-xs-cc')),
+      named('replace', btn(t('draw.follow.replace'), () => action('replacemodel'), 'pc-btn btn-line btn-xs-cc'))));
     out.push(el('div', { dataset: { drawFollow: '1' } }, block(t('draw.follow.head'), ...follow)));
     if (st()?.checkOn && sheet) {
       const list = problems();
@@ -500,28 +616,29 @@ export function mountDrawingDims(h) {
     // dimensions
     const items = (sheet?.dims || []).map((it) => {
       const m = DD.dimById(d, it.id);
-      return el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : '') }, t('draw.dim.panel.row', { kind: m ? kindWord(m) : '', text: it.text || '', view: h.viewName(it.view) })), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'));
+      return el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : ''), title: it.rounded ? t('draw.units.exact', it.rounded) : '' }, t('draw.dim.panel.row', { kind: m ? kindWord(m) : '', text: it.text || '', view: h.viewName(it.view) })), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'));
     }).concat((sheet?.marks || []).map((it) => {
       const m = DD.markById(d, it.id);
-      return el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : '') }, t('draw.dim.panel.mark_row', { kind: m ? t('draw.dim.mark.' + m.kind) : '', view: h.viewName(it.view) })), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'));
-    }));
+      return el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : '') }, t('draw.dim.panel.mark_row', { kind: m ? t(markWord(m.kind)) : '', view: h.viewName(it.view) })), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'));
+    })).concat((sheet?.ordinates || []).map((it) => el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : '') }, ORD.rowWords(it)), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'))));   // MW.188
     const overall = check(t('draw.dim.panel.overall'), !d.noOverall, (v) => commitDrawing(t('draw.dim.undo.overall'), (dd) => { if (v) delete dd.noOverall; else dd.noOverall = true; }));
     overall.dataset.dim = 'overall';
     out.push(el('div', { dataset: { drawDims: String(sheet?.dims?.length || 0) } }, block(t('draw.dim.panel.list_head'),
       el('div', { className: 'pc-actions' },
-        named('modeldims', btn(t('draw.dim.menu.modeldims'), () => action('modeldims'), 'pc-btn')),
-        named('autocallouts', btn(t('draw.dim.menu.autocallouts'), () => action('autocallouts'), 'pc-btn')),
-        named('automarks', btn(t('draw.dim.menu.automarks'), () => action('automarks'), 'pc-btn')),
-        named('tidy', btn(t('draw.dim.menu.tidy'), () => action('tidy'), 'pc-btn'))),
+        named('modeldims', btn(t('draw.dim.menu.modeldims'), () => action('modeldims'), 'pc-btn btn-line btn-xs-cc')),
+        named('autocallouts', btn(t('draw.dim.menu.autocallouts'), () => action('autocallouts'), 'pc-btn btn-line btn-xs-cc')),
+        named('automarks', btn(t('draw.dim.menu.automarks'), () => action('automarks'), 'pc-btn btn-line btn-xs-cc')),
+        named('tidy', btn(t('draw.dim.menu.tidy'), () => action('tidy'), 'pc-btn btn-line btn-xs-cc'))),
       grid(overall),
       items.length ? el('details', { open: items.length <= 8 || undefined }, el('summary', {}, t('draw.dim.panel.count', { n: items.length })), el('ul', { className: 'pc-list' }, ...items)) : el('p', { className: 'pc-note' }, t('draw.dim.panel.none')))));
+    out.push(centersBlock(d));   // MW.165
     return out;
   }
 
   /** The points already clicked, in sheet mm. */
   const picked = () => { const P = st()?.pts, m = P && st().sheet?.maps?.[P.view]; return m && P.list?.[0]?.anchor ? P.list.filter((q) => q.uv).map((q) => m.toSheet(...q.uv)) : null; };
 
-  const startTool = (tool) => { st().pts = null; st().attach = null; status(t(CLICK_KEY[tool]), true); };
+  const startTool = (tool) => { if (tool === ORD_TOOL) { ORD.startTool(); return; } st().pts = null; st().attach = null; status(t(CLICK_KEY[tool]), true); };
 
-  return { model, commit, click, action, startTool, attach, noteRef, picked, itemPanel, mainPanel, remove, select, stale, problems, replaceWith };
+  return { ord: ORD, model, commit, click, action, startTool, attach, noteRef, picked, itemPanel, mainPanel, remove, select, stale, problems, replaceWith };
 }

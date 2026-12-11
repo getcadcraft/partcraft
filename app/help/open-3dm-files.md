@@ -30,3 +30,7 @@ Curves, points, point clouds, text, dimensions, hatches and lights are left out:
 ## When it does not close
 
 Open polysurfaces and surfaces (a single trimmed surface, a shape with a missing face) have no inside, so they cannot be a solid. The dialog says how many openings are left and adds nothing. Join or cap the shape in the program that made it, save, and open it again. See [When a mesh does not close](topic:open-meshes#when-a-mesh-does-not-close).
+
+## User text of objects (0.14, in the lab)
+
+The user text written on the objects of the file (a part number, a supplier, a finish) is kept with the body: its card lists each key and value with the name of the object it came from. It is read only here; open the same file in ModelCraft to edit it. A file without user text opens as before.

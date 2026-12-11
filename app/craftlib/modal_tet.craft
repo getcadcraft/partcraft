@@ -8,7 +8,7 @@
 %             bc.supports = { struct('nodes', n, 'dirs', d) } as static_tet. Nothing held: give opts.sigma
 %             (a negative shift, e.g. -1) and the six rigid-body modes come first, at 0 Hz.
 %   opts      struct, optional: sigma (shift), tol (1e-10), show (true: mode 1 drawn deformed)
-% Returns:    r.freqs (k × 1, Hz), r.omega2 (eigenvalues ω², 1/s²), r.modes (3·nodes × k, mass-normalised:
+% Returns:    r.freqs (k × 1, Hz), r.omega2 (eigenvalues ω², 1/s²), r.modes (3·nodes × k, mass-normalized:
 %             φᵀMφ = 1), r.mass (total mass, tonnes), r.fields (one displacement field per mode), r.dofs.
 % Method:     K = Σ Ke (t10KeAll), M = Σ Me (t10MeAll: the consistent T10 mass, 4-point rule … tetfea.js);
 %             held dofs removed; the k smallest eigenpairs of K φ = ω² M φ by eigs (dense below 400 unknowns,

@@ -80,8 +80,17 @@ export function acceptPart(drawing, data, model, maps) {
     attached++;
     if (item.type === 'callout') {
       const g = measureDim(item, model, map, data, res);
-      if (g?.hole) item.last = { text: g.text };
+      if (g?.hole) item.last = { text: g.text.replace(/\n/g, ', ') };
     }
+  }
+  for (const series of drawing.ordinates || []) {   // MW.188
+    const map = maps[series.view];
+    if (!map) continue;
+    const refs = [series.origin, ...series.points];
+    const res = resolveRefs({ view: series.view, refs }, model, map, data);
+    const [origin, ...points] = refs.map((a, i) => (res.refs[i] ? fresh(a, res.refs[i]) : a));
+    series.origin = origin; series.points = points;
+    if (res.lost.length) lost++; else attached++;
   }
   for (const n of [...(drawing.notes || []), ...(drawing.items || []).filter((q) => q.kind === 'leader')]) {   // ORS4.13: leader notes hold edges too
     const map = maps[n.view];
@@ -117,6 +126,11 @@ export function checkDrawing({ drawing, data, model, sheets }) {
     }
     const off = (s.dims || []).filter((q) => q.box && (q.box[0] < 10 || q.box[1] < 10 || q.box[2] > s.w - 10 || q.box[3] > s.h - 10));
     for (const it of off) add('figure_off_sheet', 'warn', { ...where, id: it.id, view: it.view, text: it.text });
+    for (const o of s.ordinates || []) {   // MW.188
+      if (o.lost) add('ord_lost', 'error', { ...where, id: o.id, view: o.view, text: o.numbers.filter((q) => q.lost).map((q) => q.text).join(', ') });
+      const out2 = o.numbers.filter((q) => q.box[0] < 10 || q.box[1] < 10 || q.box[2] > s.w - 10 || q.box[3] > s.h - 10);
+      if (out2.length) add('figure_off_sheet', 'warn', { ...where, id: o.id, view: o.view, text: out2.map((q) => q.text).join(', ') });
+    }
     for (const mk of s.marks || []) if (mk.lost) add('mark_lost', 'error', { ...where, id: mk.id, view: mk.view });
     for (const n of s.notes || []) {
       const note = (drawing.notes || []).find((q) => q.id === n.id);
@@ -143,12 +157,12 @@ export function checkDrawing({ drawing, data, model, sheets }) {
     const of = (drawing.breakouts || []).find((b) => b.id === k)?.of || k;
     add('view_not_made', 'error', { view: of, sheet: sheetOf(of), id: k });
   }
-  for (const item of [...(drawing.dims || []), ...(drawing.marks || [])]) {
-    if (!have.has(item.view) || !maps[item.view]) add(item.id[0] === 'm' ? 'dim_no_view' : 'mark_no_view', 'error', { id: item.id, view: item.view, sheet: sheetOf(item.view) });
+  for (const item of [...(drawing.dims || []), ...(drawing.marks || []), ...(drawing.ordinates || [])]) {
+    if (!have.has(item.view) || !maps[item.view]) add(item.id[0] === 'c' ? 'mark_no_view' : 'dim_no_view', 'error', { id: item.id, view: item.view, sheet: sheetOf(item.view) });
   }
   const seen = new Map();
   for (const m of drawing.dims || []) {
-    const key = m.view + '|' + m.type + '|' + (m.src ? JSON.stringify(m.src) : JSON.stringify(m.refs.map((a) => [a.k, a.faces || a.face || a.uv, a.p, a.side])));
+    const key = m.view + '|' + m.type + '|' + (m.src ? JSON.stringify(m.src) : JSON.stringify(m.refs.map((a) => [a.k, a.faces || a.face || a.uv || a.holes?.map((h) => [h.faces, h.p]), a.p, a.side])));
     if (seen.has(key)) add('dim_twice', 'warn', { id: m.id, view: m.view, sheet: sheetOf(m.view) });
     else seen.set(key, m.id);
   }
@@ -162,11 +176,16 @@ export function checkDrawing({ drawing, data, model, sheets }) {
     if (v.type === 'section' && v.line) {
       const box = data.views[v.of]?.box;
       if (!box) continue;
-      const [p, q] = v.line, nx = -(q[1] - p[1]), ny = q[0] - p[0];
-      const sides = [[box.u0, box.v0], [box.u1, box.v0], [box.u0, box.v1], [box.u1, box.v1]].map(([x, y]) => (x - p[0]) * nx + (y - p[1]) * ny);
-      if (sides.every((x) => x > 1e-6) || sides.every((x) => x < -1e-6)) add('section_misses', 'error', at);
+      const misses = (p, q) => {
+        const nx = -(q[1] - p[1]), ny = q[0] - p[0];
+        const sides = [[box.u0, box.v0], [box.u1, box.v0], [box.u0, box.v1], [box.u1, box.v1]].map(([x, y]) => (x - p[0]) * nx + (y - p[1]) * ny);
+        return sides.every((x) => x > 1e-6) || sides.every((x) => x < -1e-6);
+      };
+      // MW.193: a stepped line misses the part only when all of its legs do
+      const legs = v.line.length > 3 ? v.line.flatMap((p, i) => (i % 2 ? [] : [[p, v.line[i + 1]]])) : [[v.line[0], v.line[1]]];
+      if (legs.every(([p, q]) => misses(p, q))) add('section_misses', 'error', at);
     }
-    if (v.type === 'aux') { const segs = segsOf(v.of); if (segs && !v.edge.every((p) => A.uvHolds(segs, p, 0.05))) add('aux_edge_gone', 'warn', at); }
+    if (v.type === 'aux' && v.edge) { const segs = segsOf(v.of); if (segs && !v.edge.every((p) => A.uvHolds(segs, p, 0.05))) add('aux_edge_gone', 'warn', at); }
     if (v.type === 'detail') { const segs = segsOf(v.of); if (segs && !clipToCircle(segs, v.at, v.r).length) add('detail_empty', 'error', at); }
   }
   if (drawing.detail) { const segs = segsOf(drawing.detail.of); if (segs && !clipToCircle(segs, drawing.detail.at, drawing.detail.r).length) add('detail_empty', 'error', { view: 'detail', sheet: sheetOf('detail') }); }

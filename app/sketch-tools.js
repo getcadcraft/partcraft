@@ -27,7 +27,8 @@
 import * as S from './sketch.js';
 import * as SP from './sketch-spline.js';
 import * as CV from './sketch-curves.js';   // ORS4.20
-import * as FW from './sketch-follow.js';   // ORS4.20 (projected edges)
+import * as FW from './sketch-follow.js';
+import * as SEC from './sketch-section.js';   // MW.360   // ORS4.20 (projected edges)
 import { t as tr } from './i18n.js';
 import { curveOf, intersect, paramOf, pointOn, rangeOf, normAng, tangentOn } from './sketch-intersect.js';
 import { dist2 as dist, dot3 as dot } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -41,13 +42,13 @@ const snapshot = (sk) => new Set(sk.constraints.map((c) => c.id));
 const droppedSince = (sk, before) => { const now = new Set(sk.constraints.map((c) => c.id)); let n = 0; for (const id of before) if (!now.has(id)) n++; return n; };
 
 /** Relations on a line that still hold for a shorter piece of it (all are about the infinite line). */
-function lineKeeps(sk, c) {
+export function lineKeeps(sk, c) {
   if (['horizontal', 'vertical', 'parallel', 'perpendicular', 'angle', 'coincident', 'tangent', 'symmetric', 'offset', 'offsetlink'].includes(c.type)) return true;
   if (c.type === 'distance') { const m = S.matchSig(sk, c.type, c.refs); return m && m.sig !== 'L'; }
   return false;
 }
 /** Relations on an arc / circle that hold for any piece of its circle. */
-const roundKeeps = (c) => ['radius', 'diameter', 'concentric', 'tangent', 'equal', 'coincident', 'offset', 'offsetlink'].includes(c.type);
+export const roundKeeps = (c) => ['radius', 'diameter', 'concentric', 'tangent', 'perpendicular', 'equal', 'coincident', 'offset', 'offsetlink'].includes(c.type);
 
 /** Point-level relations go with a moved end; curve-level ones the curve no longer meets are dropped. */
 function dropOnPoint(sk, pid) { sk.constraints = sk.constraints.filter((c) => !c.refs.includes(pid)); }
@@ -604,17 +605,76 @@ export function addSlot(sk, a, b, w) {
  * ellipse / elliptical arc it projects to (ORS4.20). With `follow` (the default) the copy remembers the edge by the two
  * faces that meet in it and moves with the part at every rebuild (sketch-follow.js).
  */
-export function projectEdge(sk, frame, edge, { follow = true } = {}) {
+export function projectEdge(sk, frame, edge, { follow = true, construction = false } = {}) {
   if (!edge) throw new Error(tr('model.sketch_tools.project_pick'));
   const g = FW.projectShape(sk, frame, edge);
   let id, kind = g.kind;
   if (g.kind === 'line') id = S.addLine(sk, g.a, g.b).id;
   else if (g.kind === 'circle') id = S.addCircle(sk, g.c, g.r).id;
   else if (g.kind === 'arc') id = S.addArc(sk, g.c, g.s, g.e).id;
+  else if (g.kind === 'spline') { id = S.addSpline(sk, g.pts, { kind: 'fit', closed: g.closed }).id; S.byId(sk, id).fitErr = g.err; }
   else if (g.kind === 'ellipse') id = S.addEllipse(sk, g.c, g.m, g.r).id;
   else { id = S.addEllipse(sk, g.c, g.m, g.r, { s: g.s, e: g.e }).id; kind = 'ellipse_arc'; }
   S.addConstraint(sk, 'fix', [id]);
+  if (construction) S.byId(sk, id).construction = true;   // MW.360: a reference taken by Dimension
   const ref = follow ? FW.edgeKey(edge) : null;
   if (ref) S.byId(sk, id).proj = ref;
-  return { made: [id], dropped: 0, kind, follows: !!ref };
+  return { made: [id], dropped: 0, kind, follows: !!ref, err: g.kind === 'spline' ? g.err : undefined };
+}
+
+// ---------------------------------------------------------------- MW.360: corners, reference geometry, cuts and outlines
+
+/** A corner of the model (one end of an edge record) as a fixed point; with `follow` it moves with that edge. */
+export function projectVertex(sk, frame, p, edges, { follow = true } = {}) {
+  const g = SEC.pointShape(frame, p);
+  const id = S.addPoint(sk, g.p[0], g.p[1]);
+  S.addConstraint(sk, 'fix', [id]);
+  let follows = false;
+  if (follow) {
+    const tol = 1e-6 * Math.max(1, ...p.map(Math.abs));
+    for (const e of edges || []) {
+      for (const end of ['a', 'b']) {
+        if (!e[end] || Math.hypot(e[end][0] - p[0], e[end][1] - p[1], e[end][2] - p[2]) > tol) continue;
+        const ref = FW.edgeKey(e, end);
+        if (ref) { S.byId(sk, id).proj = ref; follows = true; }
+        break;
+      }
+      if (follows) break;
+    }
+  }
+  return { made: [id], dropped: 0, kind: 'point', follows };
+}
+
+/**
+ * A reference plane (square to the sketch), axis or point as fixed construction geometry: a plane or an axis as an endless line, an
+ * axis along the sketch's normal and a point as a point. `src` = { kind, feature } lets it follow the feature at a rebuild.
+ */
+export function projectRef(sk, frame, geom, src = null) {
+  const g = SEC.refShape(frame, geom);
+  if (!g) throw new Error(tr('model.sketch_tools.project_pick'));
+  let id;
+  if (g.kind === 'point') id = S.addPoint(sk, g.p[0], g.p[1]);
+  else { id = S.addLine(sk, g.a, g.b, { construction: true }).id; S.byId(sk, id).endless = true; }
+  S.addConstraint(sk, 'fix', [id]);
+  if (g.kind === 'point') S.byId(sk, id).construction = true;
+  if (src && src.feature) S.byId(sk, id).src = { kind: src.kind || geom.kind, feature: src.feature };
+  return { made: [id], dropped: 0, kind: g.kind === 'point' ? 'point' : 'line', follows: !!(src && src.feature) };
+}
+
+/** Where the sketch plane cuts the part: lines, arcs and splines as fixed curves that follow the part. → { made, err, count } */
+export function addIntersect(sk, frame, mesh) {
+  const chains = SEC.cutMesh(mesh, frame);
+  if (!chains.length) throw new Error(tr('model.sketch_tools.intersect_none'));
+  const shapes = SEC.fitChains(chains);
+  const r = SEC.addShapes(sk, shapes, { kind: 'cut', group: SEC.newGroup(sk) });
+  return { made: r.made, dropped: 0, err: r.err, count: r.made.length, kind: 'cut' };
+}
+
+/** The outline of the part seen along the sketch's normal, as fixed curves that follow the part. */
+export function addOutline(sk, frame, mesh) {
+  const chains = SEC.outlineMesh(mesh, frame);
+  if (!chains.length) throw new Error(tr('model.sketch_tools.outline_none'));
+  const shapes = SEC.fitChains(chains);
+  const r = SEC.addShapes(sk, shapes, { kind: 'outline', group: SEC.newGroup(sk) });
+  return { made: r.made, dropped: 0, err: r.err, count: r.made.length, kind: 'outline' };
 }

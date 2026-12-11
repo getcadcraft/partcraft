@@ -31,6 +31,8 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 | End | Blind (a depth), Mid-plane (both ways), Through all | Blind | Through all |
 | Depth (mm) | Above 0, up to 1,000,000 | 10 | 10 |
 | Reverse direction | Off / on | Off | Off |
+| Twist (°) | −3600 to 3600: the outline turns from the sketch to the end ([how](topic:extrude-and-cut)); Blind and Mid-plane only (in the lab) | 0 | 0 |
+| Direction | Square to the sketch, or Along a line: an axis, a line of an earlier sketch, a revolve axis or a straight edge; Depth is then along the line, or square to the sketch when "Depth square to the sketch" is ticked ([how](topic:extrude-and-cut)); Blind, Mid-plane, Through all, no twist or taper (in the lab) | Square to the sketch | Square to the sketch |
 | Start | From the sketch plane, Offset from the sketch plane (Start offset in mm, positive the way the feature runs), From a face or plane (flat, parallel to the sketch); depth and every end are measured from it | From the sketch plane | From the sketch plane |
 
 - Profile: every closed loop of solid lines, circles and arcs in the sketch. Loops inside loops are holes.
@@ -98,7 +100,9 @@ In this version the mesh kernel builds them on straight edges between two flat f
 
 | Setting | Choices | Default |
 |---|---|---|
+| Size by (Fillet) | Radius, or Width (the distance straight across each round) | Radius |
 | Radius (mm) (Fillet) | Above 0 | 2 |
+| Width (mm) (Fillet, sized by width) | Above 0; faces at most 170° apart | The width the radius gives at a square corner |
 | Distance (mm) (Chamfer) | Above 0, the same on both faces | 1 |
 | Edges | The picked edges, each listed by the two faces it joins ("Extrude1 end face × Extrude1 side"), with **Remove** | The edges picked when you added it |
 
@@ -134,11 +138,19 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 ## Ready shapes
 
-{{ui:Box}}, {{ui:Cylinder}}, {{ui:Cone}}, {{ui:Sphere}} and {{ui:Torus}} (Features, More) make a solid from typed sizes, placed on a plane or a flat face without a sketch, with Add, Cut or Intersect. Round shapes follow the Curves setting. See [Ready shapes](topic:ready-shapes).
+{{ui:Box}}, {{ui:Cylinder}}, {{ui:Cone}}, {{ui:Sphere}}, {{ui:Torus}}, {{ui:Tube}}, {{ui:Pyramid}}, {{ui:Wedge}} and {{ui:Ellipsoid}} (Features, More) make a solid from typed sizes, placed on a plane or a flat face without a sketch, with Add, Cut or Intersect. Round shapes follow the Curves setting. See [Ready shapes](topic:ready-shapes).
 
 ## Dome
 
 {{ui:Dome}} (Features, More) raises a dome on each picked flat face from a typed height, or sinks a dish with a negative height; Round or Flat-topped. See [Dome](topic:dome).
+
+## Scale face
+
+{{ui:Scale face}} (Features, More) makes the picked flat face larger or smaller in place, uniformly or along one direction, and the walls beside it follow. See [Scale face](topic:scale-face).
+
+## Deform
+
+{{ui:Deform}} (Features, More) twists, tapers, bends, bulges or stretches the whole body between two limits along an axis, as one step you can edit, suppress and drive from a parameter. See [Deform](topic:deform).
 
 {{ui:Box and lid}} and {{ui:Lid from opening}} (Features, More) make a box with a lid that fits from typed sizes, or a lid from the picked rim of an open part, as a second piece beside it, in plug, cap, both-walls and flat styles with a tight, normal or loose fit. See [Box and lid](topic:box-and-lid).
 
@@ -163,6 +175,10 @@ Cuts a round hole (dogbone or T-bone) into each inside corner of a pocket or cut
 ## Gears and knurl
 
 {{ui:Spur gear}}, {{ui:Helical gear}}, {{ui:Herringbone gear}}, {{ui:Ring gear}} and {{ui:Rack}} (Features, More) make a toothed solid from a module, a tooth count and a pressure angle, with involute teeth, backlash, a bore and a face width. {{ui:Knurl}} cuts straight or diamond grooves round a picked shaft. Built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Gears and knurl](topic:gear-and-knurl).
+
+## Script feature
+
+A script can be one step of the history, with a dialog made from the values it declares: [Script feature](topic:script-feature).
 
 ## Features from add-ons
 
@@ -191,7 +207,7 @@ Features with a sketch also list **Sketch dimensions**, editable in place.
 | Built | Normal | All well |
 | Warning | ⚠ | Built, with something to check: "Over defined: 1 relation is not needed." or "Nothing is left of the part after this." |
 | Error | ⚠ error, red | Could not be built; the message says why |
-| Not built | ⚠ not built | Needs a feature that failed, is suppressed or rolled back, or needs an exact kernel, which this version does not have ("Sweep: not built yet. …") |
+| Not built | ⚠ not built | Needs a feature that failed, is suppressed or rolled back, or needs an exact kernel, which this version does not have ("Patch: not built yet. …"), or needs the Exact Solids add-on ("Sweep needs Exact Solids. …") |
 | Suppressed | off | Switched off |
 | Rolled back | grayed, below the rollback bar | Not built until you roll forward |
 
@@ -217,4 +233,4 @@ Finer curves give smoother exports and views, and slower rebuilds. The setting i
 
 ## Not built yet
 
-Variable-radius fillets, fillets and chamfers on round edges, shells opening curved faces, draft on curved faces, sweep, loft, rib, STEP solids with exact curved faces, tapers, and references on the solid's faces and edges need an exact kernel, which this version does not have. Also not built: tapped and countersunk holes. See [What is not built yet](topic:not-built-yet).
+Variable-radius fillets, fillets and chamfers on round edges, shells opening curved faces, draft on curved faces, STEP solids with exact curved faces, and references on the solid's faces and edges need an exact kernel, which this version does not have. Sweep, Loft and Rib are built with the Exact Solids add-on on ([Sweep, loft and draft](topic:sweep-loft-draft)). See [What is not built yet](topic:not-built-yet).

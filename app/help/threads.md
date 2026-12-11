@@ -1,9 +1,9 @@
 ---
 title: Threads on shafts and bores, drawn or modeled
-summary: Put an ISO metric or trapezoidal thread on any round face, a shaft or a bore. Keep it cosmetic for drawings, or model the real helical thread for 3D printing, with a clearance so printed parts fit.
+summary: Put a metric, trapezoidal, Unified inch (UNC, UNF), Whitworth, Acme, square, buttress or round thread on any round face, a shaft or a bore, with one start or several. Keep it cosmetic for drawings, or model the real helical thread for 3D printing, with a clearance so printed parts fit.
 section: tasks
 order: 62
-keywords: thread, threads, modelled thread, modeled thread, helical, helix, screw, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, 3D printing, print, clearance, fit, left hand, tapped
+keywords: thread, threads, your own sizes, custom thread size, thread size list, pcthreads, modelled thread, modeled thread, helical, helix, screw, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, inch thread, imperial, Unified, UNC, UNF, Whitworth, BSW, 1/4-20, 3D printing, print, clearance, fit, left hand, tapped, square thread, buttress thread, round thread, multi-start, starts, lead, groove width, vise screw, jar lid, bottle cap
 ---
 
 {{ui:Thread}} puts a thread on round faces: the outside of a shaft (an external thread) or the inside of a bore (an internal thread). PartCraft tells which from the face.
@@ -22,24 +22,104 @@ The thread starts at the face's open end, where the part does not carry on along
 
 | Setting | Choices | Default |
 |---|---|---|
-| **Form** | ISO metric (60°), M1.6 to M64 coarse; trapezoidal (Tr, 30°), Tr8×1.5 to Tr60×9 | ISO metric |
-| **Size** | Fit to the face, or one size from the list | Fit to the face |
+| **Form** | The thread family or shape: see the tables below | ISO metric |
+| **Size** | Fit to the face, or one size from the list (not for Square, Buttress and Round) | Fit to the face |
+| **Pitch (mm)**, **Depth (mm)**, **Groove width (mm)** | In the lab. Square, Buttress and Round only; empty takes PartCraft's own proportion | Empty |
+| **Steep flank on the other side** | In the lab. Buttress only | Off |
+| **Starts** | In the lab. 1 to 8 grooves; the panel shows the **Lead** they make | 1 |
 | **The whole face** | Clear it to give a **Length (mm)**, measured from the start | Ticked |
 | **Start at the other end** | The thread runs from the other end of the face | Off |
 | **Hand** | Right hand or left hand | Right hand |
 | **Modeled** | Cut the real helical thread | Off |
-| **Clearance (mm)** | Shown when Modeled is ticked: how much smaller a shaft's thread is, and how much larger a bore's, all round | 0.1 |
+| **Clearance (mm)** | Shown when Modeled is ticked: how much smaller a shaft's thread is, and how much larger a bore's, all round | 0.1, or the part's Print clearance |
+| **Follow the part** | In the lab. Shown when Modeled is ticked: the clearance is the part's **Print clearance** and changes with it | Ticked on a new thread |
 
 A size that does not suit the face is built anyway, cut to the face, and the panel says so, such as "A Ø12 mm shaft is not M10's Ø10 mm". Several faces can share one Thread feature; with **Fit to the face**, each gets its own size.
 
+## Thread families
+
+Unified, Whitworth and Acme are in the lab build. Choose the family under **Form**; the **Size** list then shows that family's sizes.
+
+| Form | Shape | Sizes | Used for | Written on a drawing |
+|---|---|---|---|---|
+| ISO metric | 60°, flat crests and roots | M1.6 to M64, coarse pitches | General hardware | M10×1.5 - 6g |
+| Trapezoidal (Tr) | 30°, depth half the pitch | Tr8×1.5 to Tr60×9 | Metric lead screws | Tr16×4 - 7e |
+| Unified coarse (UNC) | 60°, the same basic shape as metric | #1 to 4 in | Inch screws and bolts (ASME B1.1) | 1/4-20 UNC - 2A |
+| Unified fine (UNF) | 60° | #0 to 1-1/2 in | Inch screws with a finer pitch (ASME B1.1) | 1/4-28 UNF - 2A |
+| Whitworth (BSW) | 55°, rounded crests and roots | 1/8 to 4 in | British machinery (BS 84) | 1/2 BSW |
+| Acme | 29°, depth half the pitch, flat crests | 1/4 to 5 in | Inch lead screws (ASME B1.5) | 1-5 ACME - 2G |
+
+An inch size's name gives its diameter in inches and, for UNC, UNF and Acme, the threads per inch: 1/4-20 UNC is a quarter inch with 20 threads to the inch. PartCraft models in millimeters, at 25.4 mm to the inch: that thread has a diameter of 6.35 mm and a pitch of 1.27 mm. A left-hand inch thread's callout carries **LH**. The class in a callout (2A, 2B, 2G) is written on the drawing only: the modeled shape is the basic profile, moved by the clearance.
+
+**Fit to the face** reads a bore as the hole to be tapped, not as the thread's own diameter. A Ø10.5 mm bore takes 1/2 BSW; a Ø12.7 mm (half inch) bore takes 9/16 BSW. To choose another, pick it under **Size**.
+
+### Example: a quarter-inch stud
+
+1. Sketch a circle of ⌀6.35 mm and extrude it 25.4 mm. In a number box you can type `0.25in` and `1in`.
+2. Click the round face, then {{ui:More}} › {{ui:Thread}}.
+3. Set **Form** to **Unified coarse (UNC, 60°)** and leave **Size** at **Fit to the face**. The panel reads "1/4-20 UNC - 2A, thread 25.4 long".
+4. Tick **Modeled**. The stud now carries a real thread, 20 turns in its inch of length.
+
+A part that uses one of these families, a square, buttress or round thread, or more than one start needs the lab build, or a later release, to open.
+
+## Square, buttress and round threads
+
+These three are in the lab build. They follow no standard and have no size list: the diameter comes from the face, and you give a pitch and, if you want, a depth and a groove width. The proportions used for empty boxes are PartCraft's own.
+
+| Shape | Empty **Depth** | Empty **Groove width** | Good for |
+|---|---|---|---|
+| Square | Half the pitch | Half the pitch | Vise and press screws |
+| Buttress: one flank 7° from square to the axis, the other 45° | 0.6 × pitch | What leaves equal flats at the top and bottom (about 0.84 × pitch) | A load that pushes one way |
+| Round: 30° flanks, rounded top and bottom | Half the pitch | About 0.63 × pitch | Jar lids, caps, printed parts |
+
+- **Pitch**: left empty, it is the trapezoidal pitch of the nearest diameter (8 to 60 mm), otherwise a tenth of the diameter to the nearest 0.5 mm. A Ø20 face takes 4 mm.
+- **Groove width** is measured along the axis at the thread's outer diameter. The ridge left is the pitch less the groove. On a round thread it is measured between the flanks carried on to that diameter.
+- **A shaft** is threaded into its own diameter: a Ø20 shaft gives a Ø20 thread.
+- **A bore** is read as the hole to be threaded, so the thread is two depths larger. To fit a Ø20 shaft thread 2 mm deep, make the bore Ø16. The callout under the settings gives the diameter.
+- Give both parts of a pair the same shape, pitch, depth, groove width, starts and hand.
+- On a **buttress** shaft the steep flank faces away from the end where the thread starts; on a bore it faces toward it, so a shaft screwed into the end where the bore's thread starts fits with the same settings. If yours goes in from the other end, tick **Steep flank on the other side** on one of the two.
+
+A thread cannot be built when the groove is as wide as the pitch, when it is too narrow for the flanks, or when the depth is half the face's radius or more. The panel says which, with the number.
+
+### Example: a vise screw
+
+1. Sketch a circle of ⌀20 mm and extrude it 40 mm.
+2. Click the round face, then {{ui:More}} › {{ui:Thread}}.
+3. Set **Form** to **Square**, type 4 under **Pitch (mm)** and tick **Modeled**. The shaft gets a groove 2 mm wide and 2 mm deep along its whole length.
+4. Choose 4 under **Starts**. Four grooves now begin round the end, and the panel reads "Lead: 16 mm".
+
+## Several starts
+
+**Starts** works with every form. The thread then has that many grooves side by side, and one turn moves the screw by the **lead**: pitch × starts. A jar lid with four starts closes in a quarter of the turns. The drawing note says both, such as "M20×2.5 (2 starts, lead 5) - 6g, thread 40 long".
+
+## End a thread in a relief groove
+
+A thread cannot be cut right up to a shoulder, so a groove is turned there and the thread runs out into it. Turn on **Relief groove** in the Thread panel and the groove is cut at the far end of the thread's run, away from where the thread starts. A thread over a whole shaft gets its groove against the shoulder; in a blind bore the groove is at the bottom. The thread becomes shorter by the groove's width, and the drawing note ends with the groove, such as "M10×1.5 - 6g, thread 15.5 long, relief groove 4.5 × Ø7.926".
+
+Three sizes set the groove. Leave one empty and it takes the starting value, which you see in the field; type one to keep it, clear the field to go back.
+
+| Size | Starting value | Meaning |
+|---|---|---|
+| **Width** | 3 × pitch (pitch × starts for several starts) | The groove's length along the axis |
+| **Groove diameter** | A shaft: the root diameter less 0.3 × pitch. A bore: the major diameter plus 0.3 × pitch | The diameter at the bottom of the groove. A modeled thread's clearance moves it the same way as the thread |
+| **Corner radius** | 0.5 × pitch | The two inner corners, never more than half the width or the groove's depth |
+
+:::note
+The starting values are PartCraft's own proportions from the pitch. They are not the sizes of any published standard, and no table of standard groove sizes is built: type the sizes your drawing calls for.
+:::
+
+The groove is cut whether the thread is drawn or modeled, and with Exact Solids on. A groove wider than the face, a groove wider than the shaft (or not wider than the bore), and a groove that leaves less than one pitch of thread are refused in words, and the part before the thread still builds. A part with a relief groove needs this PartCraft or a newer one to open.
+
 ## Modeled threads for 3D printing
 
-A modeled thread follows the standard basic profile: ISO 68-1 for metric threads (flat crests and roots, 60° flanks), ISO 2901 for trapezoidal ones (30° flanks). The **Clearance** moves the whole profile in (a shaft) or out (a bore) so printed parts screw together:
+A modeled thread follows the standard basic profile: ISO 68-1 for metric threads (flat crests and roots, 60° flanks), ISO 2901 for trapezoidal ones (30° flanks), and the shape of its own family for an inch thread. The **Clearance** moves the whole profile in (a shaft) or out (a bore) so printed parts screw together:
 
 - **0.1 to 0.2 mm** suits most printers. Print a test bolt and nut first.
 - **0** is the standard profile, for parts that are machined or for checking a fit.
 
-A bolt and a nut with the same clearance never touch along their flanks: the gap between them is twice the clearance, all round.
+A bolt and a nut with the same clearance never touch along their flanks: the gap between them is twice the clearance, all round. On a square or buttress thread, whose flanks stand square or nearly square to the axis, a modeled bore also moves each flank by the clearance along the axis; the shaft keeps the groove width as given. A printed pair of these shapes has not been tried yet.
+
+A part can have one **Print clearance** (**Export › Check for 3D printing**): threads with **Follow the part** ticked, as new ones are, take it, and a number you type on a thread is that thread's own. See [Get a part ready for 3D printing](topic:print-3d), which also has the gap ladder that finds the number.
 
 :::tip
 Fine pitches print poorly: M3 and smaller, or a pitch under 0.5 mm, is close to what a 0.4 mm nozzle can draw. Model larger threads, and use a heat-set insert or a tapped hole for small ones.
@@ -47,9 +127,24 @@ Fine pitches print poorly: M3 and smaller, or a pitch under 0.5 mm, is close to 
 
 A modeled thread is part of the solid: STL, 3MF and STEP exports carry it, and Measure measures it. It makes the part heavier to rebuild: an M10 thread 20 long is about 150,000 triangles.
 
+For a ready-made nut, screw or bolt with a real thread, tick **Modeled thread (for printing)** in {{ui:Standard part}} instead of building one: see [Standard parts](topic:standard-parts).
+
+## Sizes of your own
+
+For a size the lists do not have, click **Your sizes…** beside **Size** in the Thread panel.
+
+- **Add:** give the size a **Name**, a **Form** (ISO metric, trapezoidal, UNC, UNF, Whitworth or Acme), the **Major diameter** in mm, the **Pitch** (in mm, or in threads per inch), the number of **Starts** and, if you like, a **Note**. Names must be different from each other and from the built-in sizes. **Change** and **Remove** are on each row.
+- **Refused with the reason:** a pitch that is not smaller than the diameter (the lead, pitch times starts, too), and a thread depth that leaves too little core.
+- **Use:** your sizes are listed in **Size** under their form, after the built-in ones, marked *(yours)*. **Fit to the face** considers them. The thread's note on the drawing writes the name you gave. Picking a size with several starts sets the starts of the thread.
+- **With the part:** a size a thread uses is copied into the part file, so the part builds on a computer that does not have your list. Opened there, the size shows as *(kept in the part)*. If the part and your list have a size with the same name but different numbers, the part's numbers are used for that part. Removing or changing a size in your list changes the threads that use it; the part saved afterwards carries the new numbers.
+- **The list:** it is kept in this browser, like other PartCraft settings. It is not on an account or a server.
+- **Share it as a file:** **Save the list** writes one file, `.pcthreads.json`. **Open a list** reads one and adds the names your list does not have. If a name is already in your list, PartCraft asks once whether to **Replace** those sizes or **Keep** yours. A file that is not a list is refused, and says why.
+
+Sizes of your own are for the forms with a size list; square, buttress and round threads already take a typed pitch, depth and groove. They work on the default kernel, as the built-in sizes do.
+
 ## Tapped holes
 
-A **Tapped (ISO metric)** hole has a **Modeled** switch too, with the same **Clearance**. See [Drill holes and counterbores at sketch points](topic:holes).
+A **Tapped** hole takes ISO metric, UNC, UNF, Whitworth or Acme sizes under **Thread family**. It has a **Modeled** switch too, with the same **Clearance**. A tapped hole's thread is right hand; for a left-hand one, drill a plain hole and put a Thread on it. See [Drill holes and counterbores at sketch points](topic:holes).
 
 ## When a thread does not build
 
@@ -58,5 +153,5 @@ A **Tapped (ISO metric)** hole has a **Modeled** switch too, with the same **Cle
 - "A face this thread was on is gone (…). Pick it again." An earlier change removed the face. Click {{ui:Pick faces}} and click the face again.
 
 :::note
-Inch threads (UNC, UNF), pipe threads, tapered threads, thread run-outs and chamfered thread starts are not built yet. The exact kernel shows a modeled thread as cosmetic.
+Pipe threads, tapered threads, thread run-outs, chamfered thread starts and relief groove sizes by standard are not built yet; a plain relief groove with sizes you set is. The exact kernel does not build threads yet: with Exact Solids on, a part with a modeled thread is rebuilt on the mesh kernel, and PartCraft says so.
 :::

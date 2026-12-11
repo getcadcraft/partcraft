@@ -48,3 +48,5 @@ Library functions are called like built-in ones: `cs.box_mesh(20, 10, 10, 5, 'he
 - `time.sleep` returns at once.
 - Folding in the editor, and calling a Python function from a CraftScript script.
 - A run checks the instruction budget and Stop every 1000 lines; a long calculation inside one built-in function finishes first.
+
+A Python script can also be a step of the part: see [Script feature](topic:script-feature) (the arguments of `part` become its dialog).

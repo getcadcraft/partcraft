@@ -98,8 +98,8 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
   const hits = el('div', { className: 'cs-hits', 'aria-hidden': 'true' });
   const fq = el('input', { type: 'text', className: 'pc-input cs-find-q', spellcheck: false, autocomplete: 'off', 'aria-label': t('cs.find.q'), placeholder: t('cs.find.q'), dataset: { csFind: '1' } });
   const fr = el('input', { type: 'text', className: 'pc-input cs-find-r', spellcheck: false, autocomplete: 'off', 'aria-label': t('cs.find.r'), placeholder: t('cs.find.r'), dataset: { csReplace: '1' } });
-  const tog = (key, label, title) => { const b = el('button', { type: 'button', className: 'pc-btn pc-btn-sm cs-find-opt', title, 'aria-pressed': 'false', dataset: { csFindOpt: key } }, label); b.addEventListener('click', () => { find[key] = !find[key]; b.setAttribute('aria-pressed', String(find[key])); runFind(true); fq.focus(); }); return b; };
-  const fbtn = (label, title, fn, data) => el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title, onclick: fn, dataset: data }, label);
+  const tog = (key, label, title) => { const b = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm cs-find-opt', title, 'aria-pressed': 'false', dataset: { csFindOpt: key } }, label); b.addEventListener('click', () => { find[key] = !find[key]; b.setAttribute('aria-pressed', String(find[key])); runFind(true); fq.focus(); }); return b; };
+  const fbtn = (label, title, fn, data) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title, onclick: fn, dataset: data }, label);
   const fcount = el('span', { className: 'cs-find-count', 'aria-live': 'polite', dataset: { csFindCount: '1' } });
   const replRow = el('div', { className: 'cs-find-row', dataset: { csReplaceRow: '1' } }, fr, fbtn(t('cs.find.replace'), t('cs.find.replace.title'), () => replaceOne(), { csReplaceOne: '1' }), fbtn(t('cs.find.replace_all'), t('cs.find.replace_all.title'), () => replaceEvery(), { csReplaceAll: '1' }));
   const findBar = el('div', { className: 'cs-find', role: 'search', 'aria-label': t('cs.find.title'), hidden: true },

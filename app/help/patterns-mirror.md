@@ -3,7 +3,7 @@ title: Pattern and mirror features
 summary: Repeat features in a row with Linear, round an axis with Circular, and copy features or the whole body across a plane with Mirror.
 section: tasks
 order: 70
-keywords: skip copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body
+keywords: skip copies, skip path pattern copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body, both sides, symmetric pattern, up to face, up to a point, fill a length, equal spacing, total length
 ---
 
 Patterns and mirrors copy features you have already built. The copies are part of the history: change the original and the copies follow.
@@ -35,6 +35,45 @@ Or select the pattern, pick an edge, and choose "Picked edge (use the one picked
 
 A linear pattern can repeat in a second direction too. In its panel, give **Second direction: copies** a number above 1 (1 means none). Then choose the **Second direction** (the first direction's choices) and its **spacing**; a negative spacing goes the other way. A 3 x 2 grid has six places, the original included. Copies are numbered along the first direction and then along the second: copy 4 of a 3 x 2 grid is the first one in the second row, and the skip list below uses these numbers. It works the same on the default kernel and on Exact Solids; with **Copy bodies** on (Exact Solids) every place is a new body. A pattern with a second direction is saved as file version 8, so an older PartCraft says so instead of building one row; a pattern without it is unchanged.
 
+## Both sides
+
+This is in the lab. A linear pattern can put copies on both sides of the original, for example a row of slots around one in the middle of a plate. Tick **Both sides** in its panel. **Copies the other way** says how many go back; it starts the same as **Count** minus 1 and follows **Count** while the two match. **Count** still means the original and the copies ahead of it, so **Count** 3 with 2 the other way makes five.
+
+With a second direction there is a **Second direction: both sides** box of its own.
+
+**Copy numbers.** The copies ahead keep their numbers, so a skip list means the same before and after you tick **Both sides**. The copies behind are numbered after all the copies ahead (and after those of the second direction), nearest first: with **Count** 3 and 2 the other way, copies 1 and 2 are ahead and copies 3 and 4 behind. Because they follow on, changing a count gives the copies behind new numbers; check the skip list if you skipped one of them.
+
+## Spread up to a face or a point
+
+This is in the lab. Instead of typing a spacing, say where the row has to end and let the spacing be worked out. Set **How far** in the pattern's panel:
+
+| How far | What it does |
+|---|---|
+| **Spacing** | The spacing you type, as before |
+| **Total length** | The last copy sits that far from the original; the copies between are spread evenly |
+| **Up to a face** | The copies spread evenly up to a flat face or a plane: choose a plane in **Up to face**, or press its pick button and click a flat face |
+| **Up to a point** | The copies spread evenly up to a corner or a point: press the pick button and click an edge near the corner you mean, or click a reference point. A click on a face takes that very spot, which then stays where it is when the part changes. Sketch points cannot be clicked |
+
+**Gap (mm)** keeps the last copy that much short of the face or point. The spacing is (distance minus gap) divided by (Count minus 1). The **Spacing (mm)** box turns gray and keeps what you typed; the line under it shows the spacing in use. Change the part and the copies spread again.
+
+The distance runs along the pattern direction from **the middle of the copied features** (the center of the box around them). The gap is measured to that middle, not to the edge of a copy: for a 10 mm wide slot with a gap of 20, the slot's edge is 15 mm short of the end.
+
+With **Both sides**, the copies ahead spread to the end and the copies behind use the same spacing. The second direction has the same choices; because it has no **Reverse direction** box of its own, an end that lies the other way is reached with **Second direction: reverse**.
+
+**Total length**, **Gap** and **Copies the other way** take parameters and equations like other sizes.
+
+The feature fails and says why when the face runs alongside the pattern direction, when the end is not ahead of the original (use **Reverse direction**), when the gap is as long as the distance, or when **Count** is below 2.
+
+A part that uses **Both sides** or any **How far** choice other than **Spacing** is saved as a newer file version, so an older PartCraft says so instead of building the typed spacing to one side. A SolidWorks macro leaves such a pattern out and says so. Up to a curved face is not built, and **Circular** patterns do not have these choices. A face that is not square to the direction is measured along the direction to its plane.
+
+### Example: slots that follow the plate
+
+1. Make a plate 200 mm long, 60 mm wide and 5 mm thick, with its length along X. Cut a slot through it, 6 mm wide and 20 mm long, with its middle 20 mm from one end.
+2. With the slot's cut selected, choose {{ui:Linear}}. Set **Count** to `5`.
+3. Set **How far** to **Up to a face**. The pattern reports that no face is picked yet. Press the pick button beside **Up to face** and click the far end face of the plate (a view from the right shows it square on).
+4. Set **Gap (mm)** to `20`. Five slots sit 40 mm apart, the last one's middle 20 mm short of the end.
+5. Make the plate 260 mm long. The slots spread again, 55 mm apart.
+
 ## Circular pattern
 
 1. Select the feature to copy (for example one hole near the rim of a disc).
@@ -60,7 +99,7 @@ The world axes pass through the origin. For a disc not centered on the origin, u
 
 ## Skip single copies
 
-A Linear or Circular pattern can leave out some of its copies, for example a bolt circle with one hole missing. Select the pattern in the history; the right panel has a **Skip copies** group. Copies are numbered from 1: copy 1 is the first copy after the original, and the last copy is **Count** minus 1. The original is the feature itself and cannot be skipped: turn that feature off instead.
+A Linear, Circular or Path pattern can leave out some of its copies, for example a bolt circle with one hole missing. Select the pattern in the history; the right panel has a **Skip copies** group. Copies are numbered from 1: copy 1 is the first copy after the original, and the last copy is **Count** minus 1 (a second direction or **Both sides** adds more numbers after these, see above). The original is the feature itself and cannot be skipped: turn that feature off instead.
 
 There are three ways to the same list:
 
@@ -74,7 +113,7 @@ What happens when you edit the pattern:
 - **Count smaller**: the list is kept in the file, but only the numbers below the new count act. The panel says "Kept for later, beyond the count" for the others. Make the count larger again and the same copies are skipped again.
 - **Undo** brings back the previous list, like any other change.
 
-The skip list works the same on the mesh kernel and on Exact Solids, and is kept in the part file. A part with a skip list needs PartCraft 0.13 or later: an older version refuses the file instead of building every copy. A SolidWorks macro made from the part still builds the whole pattern (the macro report says which copies PartCraft skips). Skipping copies of a Path pattern is not built. (A pattern that copies bodies, which needs Exact Solids, also takes the list; that case is not covered by a check yet.)
+The skip list works the same on the mesh kernel and on Exact Solids, and is kept in the part file. A part with a skip list needs PartCraft 0.13 or later: an older version refuses the file instead of building every copy. A SolidWorks macro made from the part still builds the whole pattern (the macro report says which copies PartCraft skips). A Path pattern takes the same list in the same three ways (copy 1 is the first copy after the original, the last is **Count** minus 1), for features and for bodies, on Exact Solids; a part with a skipped Path-pattern copy needs PartCraft 0.14 or later (file version 47), and an older PartCraft refuses it instead of building every copy. A pattern of bodies also takes the list (checked for a Path pattern).
 
 ## Mirror
 
@@ -101,6 +140,11 @@ To repeat a hole across a whole area (a vent, a grille, lightening), use {{ui:Ce
 - "Extrude2 has no solid to copy." That feature failed or is suppressed.
 - "Fillet1 changes the body's edges or walls; it cannot be copied. Copy the features that make solids (extrudes, revolves, holes, imports)." Fillets, chamfers and shells cannot be patterned or mirrored; pattern first, then fillet.
 - "There is no body to mirror yet."
+- "That face runs alongside the pattern direction, so the direction never reaches it. Pick a face across the direction."
+- "That end is not ahead of the original in the pattern direction. Turn the direction round with Reverse, or pick another end."
+- "Pick the face or plane the copies spread up to." or "Pick the corner or point the copies spread up to." **How far** is set but nothing is picked yet.
+- "Spreading up to an end needs at least 2 in Count: the original and the last copy."
+- "The end is 15 mm from the original, which leaves nothing after a gap of 20 mm." (with your numbers). Make the gap smaller or pick an end farther away.
 
 :::note
 A pattern cannot follow a sketch curve (use {{ui:Path pattern}}). Sketch patterns and mirrors are not built yet either: draw repeated sketch geometry by hand or with **Add by coordinates**.

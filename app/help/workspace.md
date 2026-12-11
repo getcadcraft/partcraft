@@ -25,7 +25,7 @@ The toolbar is grouped. {{ui:File}}, {{ui:Edit}} and {{ui:View}} come first, the
 | File | {{ui:New}}, {{ui:Open}}, {{ui:Save}}, {{ui:Export}} (a menu) | Always |
 | Sketch | {{ui:Sketch}} | When no sketch is open |
 | Sketch | {{ui:Exit}}, {{ui:Line}}, {{ui:Rectangle}}, {{ui:Circle}}, {{ui:Arc}}, {{ui:Point}}, {{ui:Centerline}}, {{ui:Fillet}}, {{ui:Dimension}}, {{ui:Construction}} | Only while a sketch is open |
-| Features | {{ui:Extrude}}, {{ui:Cut}}, {{ui:Revolve}}, {{ui:Hole}}, {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}}, {{ui:Fillet}}, {{ui:Chamfer}}, {{ui:Shell}}, {{ui:More}} (a menu: Revolved cut, Plane, Axis, Point, Sweep, Loft, Draft) | On the part, not while a sketch or the drawing is open. Fillet and Chamfer work on straight edges between two flat faces; Shell and Draft on flat faces. Sweep and Loft are not built yet in this version (they need an exact kernel); clicking one says so |
+| Features | {{ui:Extrude}}, {{ui:Cut}}, {{ui:Revolve}}, {{ui:Hole}}, {{ui:Linear}}, {{ui:Circular}}, {{ui:Mirror}}, {{ui:Fillet}}, {{ui:Chamfer}}, {{ui:Shell}}, {{ui:More}} (a menu: Revolved cut, Plane, Axis, Point, Sweep, Loft, Draft) | On the part, not while a sketch or the drawing is open. Fillet and Chamfer work on straight edges between two flat faces; Shell and Draft on flat faces. Sweep and Loft need Exact Solids (the status bar's kernel menu); with it off, clicking one says so |
 | Features | {{ui:Done}} | Only while you pick edges or faces for a fillet, chamfer, shell or draft |
 | Drawing | {{ui:Drawing}} | On the part (usable once the part has a solid) |
 | Drawing | {{ui:Datum}}, {{ui:Frame}}, {{ui:Finish}}, {{ui:Detail}}, {{ui:PDF}}, {{ui:Back}} | Only on the drawing sheet |

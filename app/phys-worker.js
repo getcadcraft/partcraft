@@ -28,6 +28,7 @@ import * as CT from './contact.js';
 import * as MG from './magnet.js';
 import * as CX from './calculix.js';
 import * as MM from './magnetmesh.js';
+import * as ES from './estatic2d.js';   // 0.14 MW.429: the electrostatic study
 import { tetPlotMesh } from './tet-worker.js';
 import { applyMat, applyDir } from './vec.js';
 
@@ -139,6 +140,20 @@ export function magnetSolve(job, ctx = { progress() {}, transfer() {} }) {
   return out;
 }
 
+/** 0.14 MW.429: 2-D electrostatics on a sketch profile: { box, loops: [{ region, poly }], size, epsr, conductors: [{ region, volts|null }], outer, axisym, contours, maxPoints }. */
+export function estaticSolve(job, ctx = { progress() {}, transfer() {} }) {
+  const t0 = Date.now();
+  const size = job.size && typeof job.size === 'object' ? MM.sizeField(job.size) : job.size;
+  const mesh = MM.meshProfile({ box: job.box, loops: job.loops, size, minAngle: job.minAngle, maxPoints: job.maxPoints });
+  if (mesh.stats.truncated) throw new Error('estatic:mesh-too-big');
+  const r = ES.solveElectrostatic(mesh, { region: mesh.region, epsr: job.epsr || {}, conductors: job.conductors || [], outer: job.outer || 'ground', axisym: !!job.axisym });
+  const forces = (job.contours || []).map((c) => ({ id: c.id, region: c.region, ...ES.maxwellForce(mesh, r, (x, y) => x > c.box[0] && x < c.box[2] && y > c.box[1] && y < c.box[3], !!job.axisym) }));
+  const out = { kind: 'estatic', stats: mesh.stats, C: r.C, Cindex: r.Cindex, Cfull: r.Cfull, volts: r.volts, floating: r.floating, charge: r.charge, energy: r.energy, peak: r.peak, elementPeak: r.elementPeak, forces,
+    mesh: { nodes: mesh.nodes, tris: mesh.tris, region: mesh.region }, V: Float32Array.from(r.V), E: { x: Float32Array.from(r.Ex), y: Float32Array.from(r.Ey), mag: Float32Array.from(r.Emag) }, ms: Date.now() - t0 };
+  ctx.transfer && ctx.transfer(out.mesh.nodes.buffer, out.mesh.tris.buffer, out.mesh.region.buffer, out.V.buffer, out.E.x.buffer, out.E.y.buffer, out.E.mag.buffer);
+  return out;
+}
+
 /** The CalculiX deck (.inp) of the same model (the person runs ccx themselves; we only write its file format). */
 export function contactDeck(job) {
   const { jobs, model, M, mats, bc, pairs } = prepareContact(job);
@@ -162,4 +177,4 @@ export function contactRead(job) {
   return { kind: 'calculix', calculix: { nodes: frd.nodes.size, stress: !!stress }, parts: jobs.length, maxDisp: { value: dmax, at: [model.X[3 * nd], model.X[3 * nd + 1], model.X[3 * nd + 2]] }, maxVm: vm === null ? null : { value: vm } };
 }
 
-addOps({ contactSolve, contactDeck, contactRead, magnetSolve });
+addOps({ contactSolve, contactDeck, contactRead, magnetSolve, estaticSolve });

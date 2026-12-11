@@ -111,11 +111,11 @@ export function createContact(ctx) {
       el('strong', {}, t('asm.contact.pair_name', { n })),
       labelled(t('asm.contact.type'), select([['frictionless', t('asm.contact.type.frictionless')], ['bonded', t('asm.contact.type.bonded')]], p.type, (v) => { p.type = v; }, { dataset: { ascType: p.id } })),
       labelled(t('asm.contact.factor'), num(p.factor, (v) => { p.factor = Math.max(1, Math.min(1e4, v)); }, { min: 1, max: 1e4, dataset: { ascFactor: p.id } })),
-      btn(t(picking('a') ? 'asm.contact.pick.done' : 'asm.contact.pick.a'), () => { if (picking('a')) { st.picking = null; ctx.status(''); render(); } else beginPick(p.id, 'a'); }, 'pc-btn pc-btn-sm', { dataset: { ascPickA: p.id } }),
+      btn(t(picking('a') ? 'asm.contact.pick.done' : 'asm.contact.pick.a'), () => { if (picking('a')) { st.picking = null; ctx.status(''); render(); } else beginPick(p.id, 'a'); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascPickA: p.id } }),
       el('span', { className: 'pc-props-sub', dataset: { ascSideA: p.id } }, sideText(p.a)),
-      btn(t(picking('b') ? 'asm.contact.pick.done' : 'asm.contact.pick.b'), () => { if (picking('b')) { st.picking = null; ctx.status(''); render(); } else beginPick(p.id, 'b'); }, 'pc-btn pc-btn-sm', { dataset: { ascPickB: p.id } }),
+      btn(t(picking('b') ? 'asm.contact.pick.done' : 'asm.contact.pick.b'), () => { if (picking('b')) { st.picking = null; ctx.status(''); render(); } else beginPick(p.id, 'b'); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascPickB: p.id } }),
       el('span', { className: 'pc-props-sub', dataset: { ascSideB: p.id } }, sideText(p.b)),
-      btn(t('asm.contact.pair.remove'), () => { AC.removePair(st.c, p.id); st.picking = null; save(); render(); }, 'pc-btn pc-btn-sm', { dataset: { ascRemove: p.id } }));
+      btn(t('asm.contact.pair.remove'), () => { AC.removePair(st.c, p.id); st.picking = null; save(); render(); }, 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', { dataset: { ascRemove: p.id } }));
   }
 
   function resultNodes(r) {
@@ -138,7 +138,7 @@ export function createContact(ctx) {
     if (!st.active) { card?.remove(); card = null; return; }
     if (!card) { card = el('div', { className: 'pc-measure pc-stk pc-mot pc-asc', role: 'region', 'aria-label': t('asm.contact.title'), 'data-asm-contact': '' }); ctx.stage.append(card); }
     const asm = ctx.asm();
-    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('asm.contact.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn pc-btn-sm', { dataset: { ascClose: '1' } })),
+    const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('asm.contact.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascClose: '1' } })),
       el('p', { className: 'pc-props-sub' }, t('asm.contact.intro'))];
     if (!asm || asm.instances.length < 2) { kids.push(el('p', { className: 'pc-props-sub' }, t('asm.contact.need_two'))); card.replaceChildren(...kids); return; }
     kids.push(el('div', { className: 'pc-stk-row' },
@@ -146,10 +146,10 @@ export function createContact(ctx) {
       labelled(t('asm.contact.et'), num(st.c.Et === null ? NaN : st.c.Et, (v) => { st.c.Et = v > 0 ? v : null; }, { min: 0, dataset: { ascEt: '1' }, value: st.c.Et === null ? '' : f(st.c.Et) }))));
     for (const p of st.c.pairs) kids.push(pairRow(p));
     kids.push(el('div', { className: 'pc-actions' },
-      btn(t('asm.contact.pair.add'), () => { AC.addPair(st.c, 'frictionless'); save(); render(); }, 'pc-btn pc-btn-sm', { dataset: { ascAdd: '1' } }),
-      btn(st.busy ? t('asm.contact.working') : t('asm.contact.run'), () => run(), 'pc-btn is-primary pc-btn-sm', { dataset: { ascRun: '1' }, disabled: st.busy }),
-      btn(t('asm.contact.deck'), () => deck(), 'pc-btn pc-btn-sm', { dataset: { ascDeck: '1' } }),
-      ctx.openText ? btn(t('asm.contact.frd'), () => readFrd(), 'pc-btn pc-btn-sm', { dataset: { ascFrd: '1' } }) : null));
+      btn(t('asm.contact.pair.add'), () => { AC.addPair(st.c, 'frictionless'); save(); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascAdd: '1' } }),
+      btn(st.busy ? t('asm.contact.working') : t('asm.contact.run'), () => run(), 'pc-btn btn-plot btn-xs-cc is-primary pc-btn-sm', { dataset: { ascRun: '1' }, disabled: st.busy }),
+      btn(t('asm.contact.deck'), () => deck(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascDeck: '1' } }),
+      ctx.openText ? btn(t('asm.contact.frd'), () => readFrd(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { ascFrd: '1' } }) : null));
     const inPairs = new Set(st.c.pairs.flatMap((p) => [p.a.inst, p.b.inst]));
     const idle = asm.instances.filter((i) => !inPairs.has(i.id)).map((i) => i.name);
     if (st.c.pairs.length && idle.length) kids.push(el('p', { className: 'pc-props-sub', dataset: { ascIdle: '1' } }, t('asm.contact.idle', { list: idle.join(', ') })));

@@ -37,3 +37,7 @@
 .fa-chart { width: 100%; height: auto; display: block; }
 .fa-dyn textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .fa-wide { flex: 1 1 100%; }
+
+/* one total force over several members: the load line and the shares must fit a narrow side panel (cells and heads wrap) */
+.fa-totals .fa-table th, .fa-totals .fa-table td, [data-fa-total-preview] .fa-table th, [data-fa-total-preview] .fa-table td { white-space: normal; vertical-align: top; padding-left: .2rem; padding-right: .2rem; font-size: .8125rem; }
+.fa-totals .fa-table td.n, [data-fa-total-preview] .fa-table td.n { white-space: nowrap; }

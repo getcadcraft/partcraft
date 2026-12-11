@@ -61,10 +61,11 @@ const bytesOf = async (f) => (f.bytes ? f.bytes() : new Uint8Array(await f.array
 export async function openSwFile({ ST, ui, status, ask, ready, openText, download, fileHost }, file) {
   const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (err) => {
+    if (/\.sldprt$/i.test(file.name) && ST.engineOpen && await ST.engineOpen(file, { fallback: true })) return;   // 0.14 CVT.1: what this reader refuses, the conversion engine tries
     const why = errorText(err);
     status(t('ccsw.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = stem(file.name);
   const files = new Map();                       // the part files chosen for an assembly, by lower-case name
@@ -94,14 +95,14 @@ export async function openSwFile({ ST, ui, status, ask, ready, openText, downloa
         el('ul', {}, ...shown.map((x) => el('li', {}, x))));
     };
     // i18n-ignore: download file name
-    const save = el('button', { type: 'button', className: 'pc-btn', dataset: { swSave: '' }, onclick: () => download(reportText(file.name, rows), base + ' - import report.txt', 'text/plain') }, el('i', { className: 'bi bi-download', 'aria-hidden': 'true' }), ' ', t('ccsw.ui.save_report'));
+    const save = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { swSave: '' }, onclick: () => download(reportText(file.name, rows), base + ' - import report.txt', 'text/plain') }, el('i', { className: 'bi bi-download', 'aria-hidden': 'true' }), ' ', t('ccsw.ui.save_report'));
     const lead = !asm ? 'ccsw.ui.lead_part' : report.missing.length ? 'ccsw.ui.lead_asm_missing' : result ? 'ccsw.ui.lead_asm' : 'ccsw.ui.lead_asm_none';
     const body = el('div', { className: 'pc-mesh', dataset: { swReport: doc.kind } },
       el('p', {}, t(lead, { n: report.missing.length })),
       ...SECTIONS.map(section), el('p', {}, save));
-    const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn']];
-    if (asm && report.missing.length) buttons.push(['files', t('ccsw.ui.choose_files'), result ? 'pc-btn' : 'pc-btn is-primary']);
-    if (result) buttons.push(['open', t(asm ? 'ccsw.ui.open_asm' : 'ccsw.ui.open'), 'pc-btn is-primary']);
+    const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']];
+    if (asm && report.missing.length) buttons.push(['files', t('ccsw.ui.choose_files'), result ? 'pc-btn btn-line btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary']);
+    if (result) buttons.push(['open', t(asm ? 'ccsw.ui.open_asm' : 'ccsw.ui.open'), 'pc-btn btn-plot btn-xs-cc is-primary']);
     const choice = await ask({ title: t('ccsw.ui.title', { name: file.name }), body, buttons, wide: true });
     if (choice === 'files') {
       try {

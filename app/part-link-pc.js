@@ -19,7 +19,7 @@
 import * as PL from './partlink/index.js';
 import { builtCount } from './part.js';
 import { profile, loosePoints } from './sketch.js';
-import { ISO_COARSE } from './design-features.js';
+import { holeThread } from './design-features.js';
 
 /** The package's element as a part: one mesh import, the link kept in `bimLink`. */
 export function partFromPackage(pkg, { P, MI }) {
@@ -75,7 +75,7 @@ function rangeOf(steps, frame) {
 export function solidFromPart(part, regen) {
   const ref = part.bimLink;
   if (!ref?.prism) return { why: 'noprism' };
-  const n = builtCount(part), feats = part.features.slice(0, n).filter((f) => !f.suppressed);
+  const n = builtCount(part), feats = part.features.slice(0, n).filter((f) => !f.suppressed && !regen?.results?.get(f.id)?.when);   // 0.14 MW.227
   const first = feats[0];
   if (!first || first.type !== 'import' || !first.mesh || (first.op && first.op !== 'add')) return { why: 'base' };
   // the base, in PartCraft's frame (Y up): the element's prism turned back (Z up → Y up), so every step below is in one frame until the end
@@ -90,7 +90,7 @@ export function solidFromPart(part, regen) {
     if (f.type === 'sketch' || f.type === 'plane' || f.type === 'axis' || f.type === 'point') continue;   // they make nothing
     if (!ok(f)) return { why: 'notbuilt', feature: f.name };
     if (f.type === 'extrude') {
-      if (f.taper || f.regions?.length || !['blind', 'mid', 'through'].includes(f.end || 'blind') || (f.op !== 'add' && f.op !== 'cut')) return { why: 'feature', feature: f.name };
+      if (f.taper || f.twist || f.dir || f.thin || f.regions?.length || !['blind', 'mid', 'through'].includes(f.end || 'blind') || (f.op !== 'add' && f.op !== 'cut')) return { why: 'feature', feature: f.name };
       const s = sketchOf(f.sketch); if (!s) return { why: 'feature', feature: f.name };
       const pr = profile(s.sk, part.resolution);
       if (pr.error || !pr.loops.length) return { why: 'feature', feature: f.name };
@@ -111,10 +111,10 @@ export function solidFromPart(part, regen) {
       continue;
     }
     if (f.type === 'hole') {
-      if (!['simple', 'cbore', 'tapped'].includes(f.kind || 'simple') || (f.kind === 'tapped' && f.modelled)) return { why: 'feature', feature: f.name };
+      if (!['simple', 'cbore', 'tapped', 'insert', 'selftap'].includes(f.kind || 'simple') || (f.kind === 'tapped' && f.modelled) || (f.far && f.kind !== 'tapped')) return { why: 'feature', feature: f.name };
       const s = sketchOf(f.sketch); if (!s) return { why: 'feature', feature: f.name };
       const pts = loosePoints(s.sk).filter((p) => !p.construction);
-      const th = f.kind === 'tapped' ? ISO_COARSE[f.size] : null;
+      const th = f.kind === 'tapped' ? holeThread(f.size) : null;
       if (!pts.length || (f.kind === 'tapped' && !th)) return { why: 'feature', feature: f.name };
       const sign = f.reverse ? 1 : -1;
       let depth = f.depth;

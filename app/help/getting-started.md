@@ -13,7 +13,7 @@ What this build does:
 | Job | What you get |
 |---|---|
 | Sketches | Lines, rectangles, circles, arcs, points and centerlines, with relations and dimensions, and a live state: under, fully or over defined |
-| Solid features | Extrude, cut, revolve, revolved cut, simple and counterbored holes, linear and circular patterns, mirror, fillets and chamfers on straight edges between flat faces, and shells and drafts on flat faces. Sweeps, lofts and the other features that need an exact kernel are not built yet in this version: see [What is not built yet](topic:not-built-yet) |
+| Solid features | Extrude, cut, revolve, revolved cut, simple and counterbored holes, linear and circular patterns, mirror, fillets and chamfers on straight edges between flat faces, and shells and drafts on flat faces. Sweeps and lofts with the Exact Solids add-on switched on. For the rest that needs an exact kernel see [What is not built yet](topic:not-built-yet) |
 | History | Edit any feature's numbers, suppress, roll back, reorder and delete, with undo |
 | Assemblies | Parts joined by rigid, revolute and slider joints, a clash check and a motion check |
 | Drawings | One or more sheets with front, top, right and isometric views, sections, details, auxiliary, broken and flat pattern views you can move, overall sizes, datums, feature control frames and surface finish symbols, exported as PDF |
@@ -89,6 +89,17 @@ The **Part** box at the bottom left now reads a volume, a surface area, the size
 2. Your browser downloads `Part1.partcraft.json` to its downloads folder. The file holds the whole history: open it again with {{ui:Open}} to keep editing.
 
 To rename the part first, click empty space in the view so nothing is selected and type a new **Name** in the right panel.
+
+## Lessons
+
+Press {{ui:Lessons}} in the app bar for short guided lessons. Each step ticks itself off when your part shows it was done, however you did it.
+
+- **Your first part**: sketch a shape, make a solid, cut a hole.
+- **Add a hole**: pick a face, drill it with {{ui:Hole here}} or {{ui:Hole}}, send it through and give it your own size.
+- **Round the edges**: round one edge with {{ui:Fillet}}, set the radius, then bevel another with {{ui:Chamfer}}.
+- **Get ready to print**: run the check for 3D printing, read it and save an STL or 3MF file.
+
+Press {{ui:Start}} on a lesson. Tick {{ui:Mentor mode}} to get a {{ui:Give me a hint}} button that names the tool to use and makes its button pulse for three seconds (a step done by clicking in the view has no button). A finished lesson earns a badge. Your progress stays in this browser. The panel lies over the right side of the window: close it with × to reach what is under it, and the lesson goes on.
 
 ## Where to go next
 

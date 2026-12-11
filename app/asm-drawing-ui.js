@@ -46,9 +46,14 @@ export function mountAsmDrawing(ST, { commitAsm }) {
         return [i.id, bb && W ? V.applyMat(W, [0, 1, 2].map((k) => (bb.min[k] + bb.max[k]) / 2)) : [0, 0, 0]];
       }));
     },
+    /** MW.396: the states ticked on views (their ids and what they hold), so a state saved again redraws the phantom parts. */
+    stateKey(drawing) {
+      const ids = new Set(Object.values(drawing?.layout || {}).flatMap((l) => l.states || []));
+      return [...ids].map((id) => { const s = (ST.asm.states || []).find((q) => q.id === id); return s ? [id, s.parts, s.joints] : [id]; });
+    },
     /** What the views are made of: the parts, where they are, and which exploded view the isometric one shows. */
     key(drawing = ST.asm?.drawing) {
-      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => ST.asmBuilds.get(pid)?.mesh?.indices.length || 0), this.explodeView(drawing)]);
+      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => ST.asmBuilds.get(pid)?.mesh?.indices.length || 0), this.explodeView(drawing), this.stateKey(drawing)]);
     },
     /** The parts placed, ready for views and balloons (made again only when something moved or changed). */
     refreshScene(drawing = ST.asm.drawing) {

@@ -29,8 +29,9 @@ import { buildLattice as kBuildLattice, makeState as kMakeState, step as kLbmSte
 
 import { mat, tensor, asTensor, scalarOf, optsOf, size2, typeName, indexList } from './cs-lib-linalg.js';
 
+import * as SQ from './slice-query.js';   // 0.14 MW.279
 import { registerBuiltin as rtRegisterBuiltin } from './cs-runtime.js';
-import { CsError } from './cs-values.js';
+import { CsError, cell } from './cs-values.js';
 import { t } from './i18n.js';
 
 const err = (msg) => new CsError(msg);
@@ -80,6 +81,13 @@ export function sphereSurface(r, n = 16) {
   for (let k = 1; k < rings - 1; k++) for (let i = 0; i < seg; i++) I.push(v(k, i), v(k, i + 1), v(k + 1, i + 1), v(k, i), v(k + 1, i + 1), v(k + 1, i));
   for (let i = 0; i < seg; i++) I.push(v(rings - 1, i), v(rings - 1, i + 1), top);
   return meshValue('tri', Float64Array.from(P), Int32Array.from(I));
+}
+/** A copy of a mesh with every node moved by (dx, dy, dz); the elements and the face names stay. */
+export function moveMesh(m, dx, dy, dz) {
+  const P = Float64Array.from(m.nodes);
+  for (let i = 0; i < P.length; i += 3) { P[i] += dx; P[i + 1] += dy; P[i + 2] += dz; }
+  const { t: _t, kind, nodes: _n, elems, ...extra } = m;
+  return meshValue(kind, P, elems, extra);
 }
 export function hexGrid(lx, ly, lz, nx, ny, nz, o = [0, 0, 0]) {
   const N = (nx + 1) * (ny + 1) * (nz + 1), X = new Float64Array(3 * N);
@@ -305,17 +313,35 @@ const vecOf = (v, what) => asTensor(v, what).data;
 const optNum = (v, d) => (v === undefined ? d : scalarOf(v));
 const fieldValue = (m, data, at, comps, name, unit) => ({ t: 'field', mesh: m, at, comps, data, ...(name ? { name } : {}), ...(unit ? { unit } : {}) });
 
+/** 0.14 MW.279: the cut of a surface by a plane (slice-query.js). plane: 'top' | 'front' | 'right', or a normal [x y z] (with a point it passes through). */
+function sliceValue(a) {
+  const m = meshArg(a[0], 'sliceAt');
+  const solid = m.kind === 'tri' ? m : surfaceOf(m);
+  const named = a[2] === undefined || typeof a[2] === 'string';
+  let r;
+  try {
+    r = SQ.slicePart(solid, SQ.slicePlane({ height: N(a[1], 'height'), plane: named ? a[2] ?? 'top' : undefined, normal: named ? null : Array.from(vecOf(a[2])), point: a[3] === undefined ? null : Array.from(vecOf(a[3])) }));
+  } catch (e) { throw err(e.message); }
+  const row = (v) => tensor([1, v.length], Float64Array.from(v));
+  const pairs = (l) => mat(l.length, 2, Float64Array.from([...l.map((p) => p[0]), ...l.map((p) => p[1])]));
+  return struct({ area: r.area, perimeter: r.perimeter, pieces: r.pieces, holes: r.holes, open: r.open, nudged: r.nudged,
+    centroid: row(r.centroid || []), size: row(r.size), u: row(r.frame.u), v: row(r.frame.v), normal: row(r.frame.n),
+    loops: cell(r.loops.map(pairs)) });
+}
+
 /** name → [fn, signature]. The one-line help is the language file's script.doc.<name> (cs-runtime.js docKey), looked up when shown. */
 export const BUILTINS = {
   meshBox: [(a) => boxSurface(N(a[0], 'lx'), N(a[1], 'ly'), N(a[2], 'lz'), a[3] ? Array.from(vecOf(a[3])) : undefined), 'm = meshBox(lx, ly, lz, origin)'],
   meshCylinder: [(a) => cylinderSurface(N(a[0], 'r'), N(a[1], 'h'), optNum(a[2], 32)), 'm = meshCylinder(r, h, n)'],
   meshSphere: [(a) => sphereSurface(N(a[0], 'r'), optNum(a[1], 16)), 'm = meshSphere(r, n)'],
+  meshMove: [(a) => moveMesh(meshArg(a[0], 'meshMove'), N(a[1], 'dx'), N(a[2], 'dy'), N(a[3], 'dz')), 'm2 = meshMove(m, dx, dy, dz)'],   // 0.14 MW.434: a script feature places its parts
   hexGrid: [(a) => hexGrid(N(a[0]), N(a[1]), N(a[2]), N(a[3]), N(a[4]), N(a[5]), a[6] ? Array.from(vecOf(a[6])) : undefined), 'm = hexGrid(lx, ly, lz, nx, ny, nz, origin)'],
   quadGrid: [(a) => quadGrid(N(a[0]), N(a[1]), N(a[2]), N(a[3]), a[4] ? Array.from(vecOf(a[4])) : undefined), 'm = quadGrid(lx, ly, nx, ny, origin)'],
   voxelize: [(a) => voxelizeMesh(triArg(a[0], 'voxelize'), N(a[1], 'h'), optsOf(a[2])), 'v = voxelize(model, h)'],
   tetmesh: [(a) => tetMeshOf(triArg(a[0], 'tetmesh'), N(a[1], 'h'), optsOf(a[2])), 't = tetmesh(model, h, opts)'],
   meshOf: [(a) => meshArg(a[0]), 'm = meshOf(model)'],
   meshNodes: [(a) => { const m = meshArg(a[0]), n = m.nodes.length / 3, d = new Float64Array(3 * n); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) d[i + k * n] = m.nodes[3 * i + k]; return mat(n, 3, d); }, 'X = meshNodes(m)'],
+  sliceAt: [(a) => sliceValue(a), 's = sliceAt(m, height, plane, point)'],
   meshElems: [(a) => { const m = meshArg(a[0]), p = NPE[m.kind], ne = m.elems.length / p, d = new Float64Array(ne * p); for (let e = 0; e < ne; e++) for (let k = 0; k < p; k++) d[e + k * ne] = m.elems[p * e + k] + 1; return mat(ne, p, d); }, 'E = meshElems(m)'],
   meshInfo: [(a) => { const m = meshArg(a[0]), p = NPE[m.kind], f = { kind: m.kind, nodes: m.nodes.length / 3, elements: m.elems.length / p, nodesPerElement: p }; if (m.grid) Object.assign(f, { h: m.grid.h, nx: m.grid.nx, ny: m.grid.ny, nz: m.grid.nz, origin: tensor([1, 3], m.grid.origin) }); if (m.quality) f.quality = struct({ ...m.quality }); return struct(f); }, 's = meshInfo(m)'],
   meshSurface: [(a) => surfaceOf(meshArg(a[0])), 's = meshSurface(m)'],

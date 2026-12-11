@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * sketch-svg.js — 0.13 ORS4.24 (session part-13): an SVG drawing as sketch curves. Pure functions (no DOM), so the tests run
- * in Node; the canvas step (pick the file, see its size, type a width, click where it goes) is in sketch-draw-shapes.js.
+ * in Node; the canvas step (pick the file, then its outline follows the pointer: type a width, turn, flip, click) is in
+ * sketch-draw-shapes.js (0.14 MW.216).
  *
  *   readSvg(text) -> { curves, size: { w, h } (mm), unit: 'file'|'px', skipped: { tag: n }, count }
- *   addSvg(sk, data, at, width) -> { made: { line, arc, circle, spline }, size: { w, h }, loops, open }
+ *   addSvg(sk, data, at, width, { angle, flipH, flipV }) -> { made: { line, arc, circle, spline }, size: { w, h }, loops, open }
+ *   placeTransform(data, at, width, angle, flipH, flipV) -> the map [a, b, c, d, e, f] that addSvg uses
+ *   outlineOf(data, { maxPts }) -> polylines of the curves in the file's mm, for the placement preview
  *
  * Exact, not traced: every SVG shape is a line, a circle, a circular arc or a Bezier, and each becomes the same curve in the
  * sketch: lines are lines; Bezier segments (C, S, Q, T) are control splines of degree 3 or 2 on their own poles; an arc or
@@ -20,6 +23,8 @@
  */
 import * as S from './sketch.js';
 import { t as tr } from './i18n.js';
+import { MAX_TEXTS } from './sketch-text.js';
+import * as TF from './text-font.js';
 
 const err = (key, vars) => new Error(tr('model.sketch_svg.' + key, vars));
 
@@ -42,8 +47,12 @@ export function xmlTree(text) {
   const stack = [root];
   const tag = /<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
   const attr = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  let m;
+  let m, last = 0;
   while ((m = tag.exec(src))) {
+    // 0.14 MW.543: the words between tags are kept inside <text> / <tspan> only, as { name: '#text', text }
+    const top = stack[stack.length - 1];
+    if (m.index > last && (top.name === 'text' || top.name === 'tspan')) top.children.push({ name: '#text', attrs: {}, text: unescape(src.slice(last, m.index)), children: [] });
+    last = tag.lastIndex;
     const [, close, rawName, rawAttrs, self] = m;
     const name = rawName.replace(/^[\w.-]+:/, '').toLowerCase();   // svg:path -> path
     if (close) {
@@ -229,7 +238,38 @@ function shapeCurves(n) {
 }
 
 const NOT_DRAWN = new Set(['defs', 'symbol', 'clippath', 'mask', 'pattern', 'marker', 'lineargradient', 'radialgradient', 'filter', 'style', 'script', 'title', 'desc', 'metadata']);
-const SKIP_COUNT = new Set(['text', 'image', 'foreignobject', 'textpath', 'tspan']);
+const SKIP_COUNT = new Set(['image', 'foreignobject', 'textpath']);
+
+// ---------------------------------------------------------------- text (0.14 MW.543)
+// Read from attributes and the style attribute of the element and its parent groups. NOT read: classes and <style> blocks,
+// font shorthand, em / % font sizes, text on a path, right-to-left and vertical text, rotate= and textLength= lists.
+export const MAX_SVG_TEXTS = MAX_TEXTS, MAX_LINE_CHARS = 500;
+const TEXT_PROPS = ['font-size', 'font-family', 'font-weight', 'font-style', 'text-anchor', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit'];   // also what a stroke needs (MW.543)
+const FAMILY_WORDS = {
+  mono: ['monospace', 'mono', 'courier', 'courier new', 'consolas', 'menlo', 'monaco', 'lucida console', 'liberation mono', 'dejavu sans mono', 'source code pro', 'fira code', 'ui-monospace'],
+  serif: ['serif', 'times', 'times new roman', 'georgia', 'garamond', 'palatino', 'cambria', 'book antiqua', 'liberation serif', 'dejavu serif', 'baskerville', 'bookman', 'century'],
+  sans: ['sans-serif', 'sans', 'arial', 'helvetica', 'helvetica neue', 'verdana', 'tahoma', 'calibri', 'segoe ui', 'liberation sans', 'dejavu sans', 'roboto', 'open sans', 'inter', 'trebuchet ms', 'system-ui', 'ui-sans-serif', 'lucida sans'],
+};
+/** A font-family list → { font, named }: the first name we know, else sans with the first name given as `named`. */
+export function mapFamily(list) {
+  const names = String(list || '').split(',').map((x) => x.trim().replace(/^["']|["']$/g, '').toLowerCase()).filter(Boolean);
+  for (const nm of names) for (const f of ['mono', 'serif', 'sans']) if (FAMILY_WORDS[f].includes(nm)) return { font: f, named: null };
+  return { font: 'sans', named: names.length ? names[0] : null };
+}
+const textStyle = (attrs, inh) => {
+  const st = styleOf(attrs), out = { ...inh };
+  for (const k of TEXT_PROPS) { const v = st[k] ?? attrs[k]; if (v !== undefined && v !== '') out[k] = String(v).trim(); }
+  return out;
+};
+/** Is the map (file user units → mm, y up) a turn and an even scale only? → { s, angle } or { why }. */
+export function textMapOf(T) {
+  const l1 = Math.hypot(T[0], T[1]), l2 = Math.hypot(T[2], T[3]);
+  if (!(l1 > 0) || !(l2 > 0)) return { why: 'degenerate' };
+  if (Math.abs(T[0] * T[2] + T[1] * T[3]) > 1e-6 * l1 * l2) return { why: 'skew' };
+  if (Math.abs(l1 - l2) > 1e-6 * Math.max(l1, l2)) return { why: 'scale' };
+  if (T[0] * T[3] - T[1] * T[2] > 0) return { why: 'mirror' };   // y is already flipped: a plain drawing has a negative determinant here
+  return { s: l1, angle: Math.atan2(T[1], T[0]) * 180 / Math.PI };
+}
 
 /** The root's mm per user unit and the viewBox shift: [scale map, size in mm or null, how it was found]. */
 function rootMap(svg) {
@@ -263,21 +303,66 @@ export function readSvg(text) {
   (function index(n) { if (n.attrs.id) ids.set(n.attrs.id, n); for (const c of n.children) index(c); })(svg);
   const [base, , unit] = rootMap(svg);
   const flip = mul([1, 0, 0, -1, 0, 0], base);
-  const curves = [], skipped = {};
+  const curves = [], strokes = [], skipped = {}, texts = [], textSkipped = {}, fontsNamed = new Set();
   const skip = (k) => { skipped[k] = (skipped[k] || 0) + 1; };
-  const walk = (n, m, depth) => {
+  const tskip = (why) => { textSkipped[why] = (textSkipped[why] || 0) + 1; };
+  const first = (v) => String(v ?? '').trim().split(/[\s,]+/)[0];
+  // one <text>: its lines (a tspan with its own y or a dy starts a new line) → entries of `texts` in y-up units of the file
+  const readText = (c, mc, inh) => {
+    const st0 = textStyle(c.attrs, inh);
+    const lines = [];
+    let cur = null, x = len(first(c.attrs.x)), y = len(first(c.attrs.y));
+    x += len(first(c.attrs.dx)); y += len(first(c.attrs.dy));
+    const open = (st) => { cur = { x, y, st, str: '' }; lines.push(cur); };
+    open(st0);
+    const run = (n, st) => {
+      for (const k of n.children) {
+        if (k.name === '#text') { cur.str += k.text; continue; }
+        if (k.name === 'tspan') {
+          if (hidden(k.attrs)) continue;
+          const ks = textStyle(k.attrs, st);
+          const ax = k.attrs.x !== undefined ? len(first(k.attrs.x), null) : null, ay = k.attrs.y !== undefined ? len(first(k.attrs.y), null) : null;
+          const dx = len(first(k.attrs.dx)), dy = len(first(k.attrs.dy));
+          if ((ay !== null && ay !== y) || dy) { x = ax ?? x; y = (ay ?? y) + dy; x += dx; open(ks); }
+          else { if (ax !== null) x = ax; x += dx; if (cur.str.trim() === '') { cur.x = x; cur.st = ks; } }
+          run(k, ks);
+        } else if (k.name === 'textpath') { tskip('path'); }
+      }
+    };
+    run(c, st0);
+    const T = mul(flip, mc), tm = textMapOf(T);
+    for (const ln of lines) {
+      const str = ln.str.replace(/\s+/g, ' ').trim();
+      if (!str) continue;
+      if (tm.why) { tskip(tm.why); continue; }
+      if (texts.length >= MAX_SVG_TEXTS) { tskip('many'); continue; }
+      const em = len(ln.st['font-size'], NaN);
+      if (!(em > 0)) { tskip('size'); continue; }
+      const fam = mapFamily(ln.st['font-family']);
+      if (fam.named) fontsNamed.add(fam.named);
+      const w = String(ln.st['font-weight'] || '').toLowerCase(), it = String(ln.st['font-style'] || '').toLowerCase();
+      const anc = String(ln.st['text-anchor'] || 'start').toLowerCase();
+      const at = ap(T, [ln.x, ln.y]);
+      texts.push({
+        text: str.slice(0, MAX_LINE_CHARS), font: fam.font, ...(w === 'bold' || w === 'bolder' || +w >= 600 ? { bold: true } : {}), ...(it === 'italic' || it === 'oblique' ? { italic: true } : {}),
+        em: em * tm.s, x: at[0], y: at[1], angle: tm.angle, align: anc === 'middle' ? 'center' : anc === 'end' ? 'right' : 'left',
+      });
+    }
+  };
+  const walk = (n, m, depth, inh = {}) => {
     for (const c of n.children) {
       if (hidden(c.attrs)) continue;
       if (NOT_DRAWN.has(c.name)) continue;
-      if (SKIP_COUNT.has(c.name)) { skip(c.name === 'tspan' || c.name === 'textpath' ? 'text' : c.name); continue; }
+      if (SKIP_COUNT.has(c.name)) { skip(c.name === 'textpath' ? 'text' : c.name); continue; }
       const mc = c.attrs.transform ? mul(m, parseTransform(c.attrs.transform)) : m;
-      if (c.name === 'g' || c.name === 'a' || c.name === 'switch') { walk(c, mc, depth); continue; }
+      if (c.name === 'text') { readText(c, mc, inh); continue; }
+      if (c.name === 'g' || c.name === 'a' || c.name === 'switch') { walk(c, mc, depth, textStyle(c.attrs, inh)); continue; }
       if (c.name === 'svg') {   // a nested viewport: its x, y and viewBox
         const vb = nums(c.attrs.viewbox), x = len(c.attrs.x), y = len(c.attrs.y);
         let mn = mul(mc, [1, 0, 0, 1, x, y]);
         const w = len(c.attrs.width, NaN), h = len(c.attrs.height, NaN);
         if (vb.length === 4 && vb[2] > 0 && vb[3] > 0 && w > 0 && h > 0) { const s = Math.min(w / vb[2], h / vb[3]); mn = mul(mn, [s, 0, 0, s, -vb[0] * s, -vb[1] * s]); }
-        walk(c, mn, depth);
+        walk(c, mn, depth, textStyle(c.attrs, inh));
         continue;
       }
       if (c.name === 'use') {
@@ -285,24 +370,41 @@ export function readSvg(text) {
         if (!ref || depth >= MAX_USE_DEPTH) { skip('use'); continue; }
         const mu = mul(mc, [1, 0, 0, 1, len(c.attrs.x), len(c.attrs.y)]);
         const holder = { name: 'g', attrs: {}, children: ref.name === 'symbol' ? ref.children : [ref] };
-        walk(holder, mu, depth + 1);
+        walk(holder, mu, depth + 1, textStyle(c.attrs, inh));
         continue;
       }
       let own;
       try { own = shapeCurves(c); } catch { skip(c.name); continue; }
-      if (own === null) { if (c.children.length) walk(c, mc, depth); continue; }
+      if (own === null) { if (c.children.length) walk(c, mc, depth, inh); continue; }
+      const from = curves.length;
       for (const q of own) {
         if (curves.length >= MAX_CURVES) throw err('too_many', { max: MAX_CURVES });
         curves.push(mapCurve(mul(flip, mc), q));
       }
+      // 0.14 MW.543: a stroke with a width above zero, kept for Strokes as outlines (width in mm; an uneven scale uses its mean)
+      const ss = textStyle(c.attrs, inh), Tm = mul(flip, mc);
+      const sw = ss.stroke !== undefined && ss.stroke !== 'none' ? len(ss['stroke-width'] ?? '1', NaN) * Math.sqrt(Math.abs(Tm[0] * Tm[3] - Tm[1] * Tm[2])) : 0;
+      if (sw > 0 && Number.isFinite(sw) && curves.length > from) {
+        const cap = String(ss['stroke-linecap'] || 'butt').toLowerCase(), join = String(ss['stroke-linejoin'] || 'miter').toLowerCase();
+        strokes.push({ from, to: curves.length, w: sw, cap: ['round', 'square'].includes(cap) ? cap : 'butt', join: ['round', 'bevel'].includes(join) ? join : 'miter',
+          miter: Math.max(1, parseFloat(ss['stroke-miterlimit']) || 4), fill: ss.fill !== undefined && ss.fill !== 'none' && ss.fill !== 'transparent' });
+      }
     }
   };
   walk(svg, ID, 0);
-  if (!curves.length) throw err('empty');
-  const b = boundsOf(curves);
+  if (!curves.length && !texts.length) throw err('empty');
+  // the frame is the curves'; a file of words only is framed by the words (their width is a guess: 0.6 em a letter)
+  const b = curves.length ? boundsOf(curves) : texts.reduce((a, t) => {
+    const w = t.text.length * 0.6 * t.em, ex = t.align === 'center' ? [-w / 2, w / 2] : t.align === 'right' ? [-w, 0] : [0, w];
+    const co = Math.cos(t.angle * Math.PI / 180), si = Math.sin(t.angle * Math.PI / 180);
+    for (const [px, py] of [[ex[0], 0], [ex[1], 0], [ex[0], 0.72 * t.em], [ex[1], 0.72 * t.em]]) { const X = t.x + px * co - py * si, Y = t.y + px * si + py * co; a.x0 = Math.min(a.x0, X); a.x1 = Math.max(a.x1, X); a.y0 = Math.min(a.y0, Y); a.y1 = Math.max(a.y1, Y); }
+    return a;
+  }, { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
   const shift = [1, 0, 0, 1, -b.x0, -b.y0];
   const out = curves.map((q) => mapCurve(shift, q));
-  return { curves: out, size: { w: b.x1 - b.x0, h: b.y1 - b.y0 }, unit, skipped, count: out.length };
+  const outStrokes = strokes.map((x) => ({ ...x }));
+  const outTexts = texts.map((t) => ({ ...t, x: t.x - b.x0, y: t.y - b.y0 }));
+  return { curves: out, strokes: outStrokes, texts: outTexts, textSkipped, fontsNamed: [...fontsNamed], size: { w: b.x1 - b.x0, h: b.y1 - b.y0 }, unit, skipped, count: out.length };
 }
 
 // ---------------------------------------------------------------- size
@@ -332,6 +434,234 @@ export function boundsOf(curves) {
   return { x0, y0, x1, y1 };
 }
 
+// ---------------------------------------------------------------- strokes as outlines (0.14 MW.543)
+// A stroke's closed outline is built here in the file's mm (our own: lines, round joins and round caps are exact lines and arcs;
+// a curved centre line is cut into short straight pieces first, within 0.2 % of the half width). Not read: dashes, markers, a
+// stroke wider than the drawing is tall is still drawn as asked. Where a bend is tighter than half the width the inside would
+// cross itself: that element keeps its centre line and is counted.
+const TAU = 2 * Math.PI;
+const MAX_FLAT = 720;
+
+/** One curve as a run of points, cut finely enough for a half width h. */
+function flatten(q, h) {
+  if (q.k === 'line') return [q.a, q.b];
+  if (q.k === 'bez') { const n = 48; return Array.from({ length: n + 1 }, (_, i) => bezAt(q.P, i / n)); }
+  const r = Math.max(Math.hypot(...q.u), Math.hypot(...q.v)), tol = Math.max(h * 0.002, r * 1e-6);
+  const step = r > tol ? 2 * Math.acos(Math.max(0, 1 - tol / r)) : Math.PI / 4;
+  const n = Math.min(MAX_FLAT, Math.max(8, Math.ceil((q.t1 - q.t0) / Math.max(step, 1e-3))));
+  return Array.from({ length: n + 1 }, (_, i) => ellAt(q, q.t0 + (q.t1 - q.t0) * i / n));
+}
+
+/** The run of curves [from, to) as paths: curves that end where the next starts join; { pts, smooth[], closed, whole? }. */
+function pathsOf(curves, h, tol) {
+  const out = [];
+  for (const q of curves) {
+    if (q.k === 'ell' && q.t1 - q.t0 >= TAU - 1e-12 && Math.abs(Math.hypot(...q.u) - Math.hypot(...q.v)) <= 1e-9 * Math.hypot(...q.u) && Math.abs(q.u[0] * q.v[0] + q.u[1] * q.v[1]) <= 1e-9 * Math.hypot(...q.u) ** 2) { out.push({ circle: q, closed: true }); continue; }
+    const pts = flatten(q, h);
+    const last = out[out.length - 1];
+    const end = last && !last.circle && !last.closed ? last.pts[last.pts.length - 1] : null;
+    if (end && Math.hypot(end[0] - pts[0][0], end[1] - pts[0][1]) <= tol) { last.smooth.push(false); for (let i = 1; i < pts.length; i++) { last.pts.push(pts[i]); last.smooth.push(i < pts.length - 1); } }
+    else out.push({ pts: pts.slice(), smooth: pts.map((_, i) => i > 0 && i < pts.length - 1), closed: false });
+  }
+  for (const p of out) {
+    if (p.circle || p.pts.length < 3) continue;
+    const a = p.pts[0], b = p.pts[p.pts.length - 1];
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol) { p.closed = true; p.pts.pop(); p.smooth.pop(); }
+  }
+  return out;
+}
+
+/** The pieces of one side of a run of points, h to the left of the way it goes; null when a bend is tighter than the width. */
+function sideOf(pts, smooth, closed, h, join, miterLimit, tol) {
+  const V = [], sm = [];
+  for (let i = 0; i < pts.length; i++) if (!V.length || Math.hypot(pts[i][0] - V[V.length - 1][0], pts[i][1] - V[V.length - 1][1]) > tol) { V.push(pts[i]); sm.push(smooth[i]); }
+  if (closed && V.length > 1 && Math.hypot(V[0][0] - V[V.length - 1][0], V[0][1] - V[V.length - 1][1]) <= tol) { V.pop(); sm.pop(); }
+  const n = V.length, ns = closed ? n : n - 1;
+  if (ns < (closed ? 3 : 1)) return null;
+  const seg = [];
+  for (let i = 0; i < ns; i++) {
+    const p = V[i], q = V[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], nn = [-d[1], d[0]];
+    seg.push({ d, l, A: [p[0] + h * nn[0], p[1] + h * nn[1]], B: [q[0] + h * nn[0], q[1] + h * nn[1]] });
+  }
+  const mid = [];   // what lies between segment i and the next: [] (nothing), or pieces
+  for (let i = 0; i < (closed ? ns : ns - 1); i++) {
+    const a = seg[i], b = seg[(i + 1) % ns], v = V[(i + 1) % n];
+    const cross = a.d[0] * b.d[1] - a.d[1] * b.d[0], dot = a.d[0] * b.d[0] + a.d[1] * b.d[1];
+    const turn = Math.atan2(cross, dot);   // > 0 turns left (the inside of this side)
+    if (Math.abs(turn) < 1e-9) { b.A = a.B; mid.push([]); continue; }
+    const meet = () => {   // where the two offset lines cross
+      const t = ((b.A[0] - a.A[0]) * b.d[1] - (b.A[1] - a.A[1]) * b.d[0]) / cross;
+      return [a.A[0] + t * a.d[0], a.A[1] + t * a.d[1]];
+    };
+    if (turn > 0) {   // inside: the lines must cross within both
+      const X = meet();
+      const ta = (X[0] - a.A[0]) * a.d[0] + (X[1] - a.A[1]) * a.d[1], tb = (X[0] - b.A[0]) * b.d[0] + (X[1] - b.A[1]) * b.d[1];
+      if (ta < -tol || ta > a.l + tol || tb < -tol || tb > b.l + tol) return null;
+      a.B = X; b.A = X; mid.push([]);
+      continue;
+    }
+    // outside
+    const ratio = 1 / Math.cos(turn / 2);
+    if (sm[(i + 1) % n] || (join === 'miter' && ratio <= miterLimit)) { const X = meet(); a.B = X; b.A = X; mid.push([]); }
+    else if (join === 'round') {
+      const t0 = Math.atan2(b.A[1] - v[1], b.A[0] - v[0]);
+      mid.push([{ k: 'ell', c: v, u: [h, 0], v: [0, h], t0, t1: t0 + -turn }]);
+    } else mid.push([{ k: 'line', a: a.B, b: b.A }]);   // bevel (a miter past its limit is cut the same way)
+  }
+  const out = [];
+  for (let i = 0; i < ns; i++) {
+    // a segment the neighbouring joins have eaten whole (or turned round) is a failed bend
+    if ((seg[i].B[0] - seg[i].A[0]) * seg[i].d[0] + (seg[i].B[1] - seg[i].A[1]) * seg[i].d[1] < -tol) return null;
+    if (Math.hypot(seg[i].B[0] - seg[i].A[0], seg[i].B[1] - seg[i].A[1]) > tol * 0.01) out.push({ k: 'line', a: seg[i].A, b: seg[i].B });
+    if (i < mid.length) out.push(...mid[i]);
+  }
+  return { pieces: out, first: seg[0].A, last: seg[ns - 1].B, d0: seg[0].d, d1: seg[ns - 1].d, V0: V[0], V1: V[n - 1] };
+}
+
+/** Straight lines wherever the next piece does not start where the last one ended; an arc is walked from whichever end is near. → { list, end } */
+const chainUp = (pieces, tol, from = null) => {
+  const out = [];
+  let cur = from;
+  const startOf = (q) => (q.k === 'line' ? q.a : ellAt(q, q.t0)), endOf = (q) => (q.k === 'line' ? q.b : ellAt(q, q.t1));
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (const q of pieces) {
+    const s0 = startOf(q), e0 = endOf(q), back = cur && q.k === 'ell' && d(cur, e0) < d(cur, s0);
+    const near0 = back ? e0 : s0;
+    if (cur && d(cur, near0) > tol * 0.01) out.push({ k: 'line', a: cur, b: near0 });
+    out.push(q); cur = back ? s0 : e0;
+  }
+  return { list: out, end: cur };
+};
+
+/** The closed outline of one stroked run of curves (file mm): the curves, or null when the offset fails. */
+export function strokeOutline(curves, w, { cap = 'butt', join = 'miter', miter = 4 } = {}, tol = 1e-9) {
+  const h = w / 2;
+  const out = [];
+  for (const p of pathsOf(curves, h, tol)) {
+    if (p.circle) {
+      const q = p.circle;
+      out.push({ ...q, u: [Math.hypot(...q.u) + h, 0], v: [0, Math.hypot(...q.u) + h], c: q.c, t0: 0, t1: TAU });
+      if (Math.hypot(...q.u) - h > tol) out.push({ ...q, u: [Math.hypot(...q.u) - h, 0], v: [0, Math.hypot(...q.u) - h], t0: 0, t1: TAU });
+      continue;
+    }
+    if (p.closed) {
+      const a = sideOf(p.pts, p.smooth, true, h, join, miter, tol), b = sideOf(p.pts.slice().reverse(), p.smooth.slice().reverse(), true, h, join, miter, tol);
+      if (!a || !b) return null;
+      out.push(...chainUp(a.pieces, tol).list, ...chainUp(b.pieces, tol).list);
+      continue;
+    }
+    const a = sideOf(p.pts, p.smooth, false, h, join, miter, tol), b = sideOf(p.pts.slice().reverse(), p.smooth.slice().reverse(), false, h, join, miter, tol);
+    if (!a || !b) return null;
+    const capPieces = (E1, E2, V, d) => {   // from E1 (left of travel) round the end to E2
+      if (cap === 'round') { const t0 = Math.atan2(E2[1] - V[1], E2[0] - V[0]); return [{ k: 'ell', c: V, u: [h, 0], v: [0, h], t0, t1: t0 + Math.PI }]; }
+      if (cap === 'square') { const e1 = [E1[0] + h * d[0], E1[1] + h * d[1]], e2 = [E2[0] + h * d[0], E2[1] + h * d[1]]; return [{ k: 'line', a: E1, b: e1 }, { k: 'line', a: e1, b: e2 }, { k: 'line', a: e2, b: E2 }]; }
+      return [];
+    };
+    const seq = chainUp([...a.pieces, ...capPieces(a.last, b.first, a.V1, a.d1), ...b.pieces, ...capPieces(b.last, a.first, b.V1, b.d1)], tol);
+    if (Math.hypot(seq.end[0] - a.first[0], seq.end[1] - a.first[1]) > tol * 0.01) seq.list.push({ k: 'line', a: seq.end, b: a.first });
+    out.push(...seq.list);
+  }
+  return out;
+}
+
+/** The sketch curves with every stroked element's run replaced by its outline (kept beside its fill outline when it has a fill). */
+export function strokeCurves(data) {
+  const tol = Math.max(data.size.w, data.size.h) * 1e-9 || 1e-9;
+  const res = { curves: [], widened: 0, centerLine: 0 };
+  let at = 0;
+  for (const st of [...(data.strokes || [])].sort((a, b) => a.from - b.from)) {
+    res.curves.push(...data.curves.slice(at, st.from));
+    const run = data.curves.slice(st.from, st.to);
+    let o = null;
+    try { o = strokeOutline(run, st.w, st, tol); } catch { o = null; }
+    if (o && o.length) { res.widened++; if (st.fill) res.curves.push(...run); res.curves.push(...o); }
+    else { res.centerLine++; res.curves.push(...run); }
+    at = st.to;
+  }
+  res.curves.push(...data.curves.slice(at));
+  return res;
+}
+
+// ---------------------------------------------------------------- where it goes (0.14 MW.216: placement preview)
+
+export const OUTLINE_PTS = 4000;
+const MIN_PTS = 5;   // a closed curve thinned to this still reads as a shape
+
+/** cos and sin of an angle in degrees; whole quarter turns are exact. */
+const turn = (deg) => {
+  const q = ((deg % 360) + 360) % 360;
+  if (q === 0) return [1, 0]; if (q === 90) return [0, 1]; if (q === 180) return [-1, 0]; if (q === 270) return [0, -1];
+  return [Math.cos(rad(q)), Math.sin(rad(q))];
+};
+
+const offsets = new WeakMap();   // data -> { key, x0, y0 }: a free angle needs every curve, so it is worked out once per angle
+
+/**
+ * The map from the file's mm to sketch coordinates: scaled to `width` mm of the drawing's own width (null = the file's size),
+ * flipped (left-right, top-bottom) in its own axes, turned `angle` degrees counter-clockwise, then moved so the lower-left
+ * corner of what is drawn is at `at`.
+ */
+export function placeTransform(data, at = [0, 0], width = null, angle = 0, flipH = false, flipV = false) {
+  const s = width === null || width === undefined ? 1 : width / data.size.w;
+  if (!(s > 0) || !Number.isFinite(s) || !Number.isFinite(angle)) throw err('width');
+  const [co, si] = turn(angle), fx = flipH ? -1 : 1, fy = flipV ? -1 : 1;
+  const L = [co * fx, si * fx, -si * fy, co * fy, 0, 0];   // turn after flip, unscaled
+  const key = L.join();
+  let o = offsets.get(data);
+  if (!o || o.key !== key) {
+    let x0, y0;
+    if (co === 0 || si === 0) {   // quarter turns: the drawing's box stays a box
+      const c = [[0, 0], [data.size.w, 0], [0, data.size.h], [data.size.w, data.size.h]].map((p) => ap(L, p));
+      x0 = Math.min(...c.map((p) => p[0])); y0 = Math.min(...c.map((p) => p[1]));
+    } else ({ x0, y0 } = boundsOf(data.curves.map((q) => mapCurve(L, q))));
+    o = { key, x0, y0 };
+    offsets.set(data, o);
+  }
+  return [L[0] * s, L[1] * s, L[2] * s, L[3] * s, at[0] - o.x0 * s, at[1] - o.y0 * s];
+}
+
+/** `n` points of a polyline, spread by index, both ends kept. */
+const decimate = (pts, n) => (n >= pts.length ? pts : Array.from({ length: n }, (_, i) => pts[Math.round(i * (pts.length - 1) / (n - 1))]));
+
+/**
+ * The curves as polylines in the file's mm, for drawing only: joined where one starts where the last ended, and thinned to at
+ * most `maxPts` points. A file with more shapes than the budget holds shows its largest ones and an even share of the rest.
+ */
+export function outlineOf(data, { maxPts = OUTLINE_PTS } = {}) {
+  const tol = Math.max(data.size.w, data.size.h) * 1e-6;
+  let lines = [];
+  for (const q of data.curves) {
+    let pts;
+    if (q.k === 'line') pts = [q.a, q.b];
+    else {
+      const n = q.k === 'bez' ? 16 : Math.max(2, Math.ceil((q.t1 - q.t0) / (2 * Math.PI) * 48));
+      pts = Array.from({ length: n + 1 }, (_, i) => (q.k === 'bez' ? bezAt(q.P, i / n) : ellAt(q, q.t0 + (q.t1 - q.t0) * i / n)));
+    }
+    const last = lines[lines.length - 1], end = last && last[last.length - 1];
+    if (end && Math.hypot(end[0] - pts[0][0], end[1] - pts[0][1]) <= tol) { for (let i = 1; i < pts.length; i++) last.push(pts[i]); }
+    else lines.push(pts.slice());
+  }
+  const least = (l) => Math.min(l.length, MIN_PTS);
+  const sum = (list, f) => list.reduce((a, l) => a + f(l), 0);
+  if (sum(lines, (l) => l.length) <= maxPts) return lines;
+  if (sum(lines, least) > maxPts) {
+    const reach = (l) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of l) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return Math.hypot(x1 - x0, y1 - y0); };
+    const keep = new Set();
+    let used = 0;
+    for (const l of lines.map((l) => [reach(l), l]).sort((a, b) => b[0] - a[0]).map((p) => p[1])) {
+      if (used + least(l) > maxPts / 4) break;
+      keep.add(l); used += least(l);
+    }
+    const rest = lines.filter((l) => !keep.has(l));
+    const share = (maxPts - used) / sum(rest, least);
+    let due = 0;
+    for (const l of rest) { due += least(l) * share; if (due >= least(l) && used + least(l) <= maxPts) { keep.add(l); used += least(l); due -= least(l); } }
+    lines = lines.filter((l) => keep.has(l));
+  }
+  const spare = maxPts - sum(lines, least), over = sum(lines, (l) => l.length - least(l));
+  return lines.map((l) => decimate(l, least(l) + (over > 0 ? Math.floor(spare * (l.length - least(l)) / over) : 0)));
+}
+
 // ---------------------------------------------------------------- into the sketch
 
 /** Points within `tol` share one id (cells of size tol; the nine around a point are searched). */
@@ -355,13 +685,13 @@ const isRound = (q, tol = 1e-9) => {
 };
 
 /**
- * Put a read SVG into the sketch: scaled to `width` mm (null = the file's own size), its lower-left corner at `at`.
+ * Put a read SVG into the sketch: scaled to `width` mm (null = the file's own size), its lower-left corner at `at`, turned and
+ * flipped as placeTransform says.
  * Returns what was made, the size and how many closed loops the profile finds (null when an end is left open).
  */
-export function addSvg(sk, data, at = [0, 0], width = null) {
+export function addSvg(sk, data, at = [0, 0], width = null, { angle = 0, flipH = false, flipV = false, fonts = null, strokes = false } = {}) {
+  const M = placeTransform(data, at, width, angle, flipH, flipV);   // throws on a width that is not above zero
   const s = width === null || width === undefined ? 1 : width / data.size.w;
-  if (!(s > 0) || !Number.isFinite(s)) throw err('width');
-  const M = [s, 0, 0, s, at[0], at[1]];
   const span = Math.max(data.size.w, data.size.h) * s;
   const tol = Math.max(1e-9, span * 1e-6);
   const mk = pointMaker(sk, tol);
@@ -374,7 +704,8 @@ export function addSvg(sk, data, at = [0, 0], width = null) {
     const r = S.addSpline(sk, pts, { kind: 'control', deg: P.length - 1, w: w || undefined });
     ids.push(r.id); made.spline++;
   };
-  for (const q0 of data.curves) {
+  const wide = strokes && (data.strokes || []).length ? strokeCurves(data) : null;   // 0.14 MW.543
+  for (const q0 of wide ? wide.curves : data.curves) {
     const q = mapCurve(M, q0);
     if (q.k === 'line') {
       const p1 = mk(q.a), p2 = mk(q.b);
@@ -412,8 +743,22 @@ export function addSvg(sk, data, at = [0, 0], width = null) {
       }
     }
   }
+  // 0.14 MW.543: the words, as sketch texts that stay editable. `fonts(family, bold, italic)` gives a loaded font or null.
+  const textsMade = [], textsLeft = {};
+  const left = (why) => { textsLeft[why] = (textsLeft[why] || 0) + 1; };
+  for (const t of data.texts || []) {
+    const font = fonts ? fonts(t.font, !!t.bold, !!t.italic) : null;
+    if (!font) { left('font'); continue; }
+    const p = ap(M, [t.x, t.y]);
+    const dir = apv(M, [Math.cos(rad(t.angle)), Math.sin(rad(t.angle))]);   // a mirrored drawing moves the words; the letters are not mirrored
+    const size = t.em * s * font.capHeight / font.unitsPerEm;
+    try {
+      const rec = TF.addText(sk, { text: t.text, font: t.font, bold: !!t.bold, italic: !!t.italic, size, x: p[0], y: p[1], angle: Math.atan2(dir[1], dir[0]) * 180 / Math.PI, align: t.align }, font);
+      textsMade.push(rec.id);
+    } catch { left('letters'); }
+  }
   let loops = null;
   const pr = S.profile(sk, 64);
   if (!pr.error) loops = pr.loops.length;
-  return { made, ids, size: { w: data.size.w * s, h: data.size.h * s }, loops, scale: s };
+  return { made, ids, texts: textsMade, textsLeft, strokes: wide ? { widened: wide.widened, centerLine: wide.centerLine } : null, size: { w: data.size.w * s, h: data.size.h * s }, loops, scale: s };
 }

@@ -31,4 +31,5 @@ Use {{ui:More}} in the Features toolbar › {{ui:Magnet study of sketches…}} o
 
 ## Next
 
+- [Electrostatic study of a section](topic:electrostatic-study)
 - [Magnetic fields in 2-D (tutorial)](topic:magnetic-fields-2d)

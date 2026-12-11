@@ -86,7 +86,7 @@ export function mountSketch(ctx) {
     const can = ST.part.features.filter((f, i) => f.type === 'sketch' && f.id !== id && i < first).slice(-8);
     if (!can.length) { status(t('app.sketch.replace_none', { name: old.name })); return; }
     const pick = await ctx.ask({ title: t('app.sketch.replace_title', { name: old.name }), text: t('app.sketch.replace_text', { n: users.length, names: users.map((f) => f.name).join(', ') }),
-      buttons: [...can.map((f) => ['s:' + f.id, f.name, 'pc-btn']), ['cancel', t('app.sketch.replace_cancel'), 'pc-btn']] });
+      buttons: [...can.map((f) => ['s:' + f.id, f.name, 'pc-btn btn-line btn-xs-cc']), ['cancel', t('app.sketch.replace_cancel'), 'pc-btn btn-line btn-xs-cc']] });
     if (!pick || !pick.startsWith('s:')) return;
     const to = pick.slice(2), neu = P.featureById(ST.part, to);
     if (!neu) return;
@@ -141,8 +141,10 @@ export function mountSketch(ctx) {
     status(fresh ? t('app.sketch.draw_profile') : t('app.sketch.editing', { name: f.name }), true);
   }
 
-  function exitSketch() {
+  function exitSketch(opts) {
     if (ST.mode !== 'sketch') return;
+    const solved = ST.lastSolve;   // 0.14 MW.233: for the Fully define offer
+    ST.blockEdit = null;   // 0.14 MW.334: leaving the sketch drops an unfinished block edit
     editor.hideInput();
     editor.active = false;
     editor.step = null;
@@ -160,6 +162,7 @@ export function mountSketch(ctx) {
     ST.view.view('iso');
     renderAll();
     status('');
+    if (opts?.offer && id) ST.define?.offer(id, solved);   // 0.14 MW.233: only when the person finishes the sketch
   }
 
   function showSketchState() {
@@ -201,20 +204,29 @@ export function mountSketch(ctx) {
   }
 
   function show3DSketches() {
-    if (ST.mode === 'sketch' || !ST.regen) { ST.view.setSketchLines([]); ST.view.setRefs([]); return; }
+    // 0.14 MW.162: the open sketch keeps its defined-state colors; its own color is a dot beside its name
+    const open = ST.mode === 'sketch' ? P.featureById(ST.part, ST.editing) : null;
+    ui.skName.classList.toggle('has-color', !!open?.color);
+    if (open?.color) ui.skName.style.setProperty('--pc-sk', open.color); else ui.skName.style.removeProperty('--pc-sk');
+    if (ST.mode === 'sketch' || !ST.regen) {
+      ST.view.setSketchLines([]);
+      // 0.14 MW.360: while Project is the tool, the reference planes, axes and points are drawn so a click can take one
+      ST.view.setRefs(ST.mode === 'sketch' && ST.regen && editor.tool === 'project' ? ctx.DUI.refsForView(null, ST.view.size).refs : []);
+      return;
+    }
     const used = new Set(ST.part.features.filter((f) => f.sketch && typeof f.sketch === 'string').map((f) => f.sketch));
     const lines = [];
     const T = tokens();
     for (const f of ST.part.features) {
       if (f.type !== 'sketch' || ST.regen.results.get(f.id)?.status !== 'ok') continue;
       const selected = ST.sel?.kind === 'feature' && ST.sel.id === f.id;
-      if (selected || !used.has(f.id)) lines.push(...sketchPolylines(f, selected ? T.sel : undefined));
+      if (selected || !used.has(f.id)) lines.push(...sketchPolylines(f, selected ? T.sel : f.color).map((l) => ({ ...l, sketch: f.id, nopick: f.nopick === true })));   // 0.14 MW.162: its own color; selected wins
     }
     // reference planes / axes / points and cosmetic threads (design-ui.js)
     const dv = ctx.DUI.refsForView(ST.sel?.kind === 'feature' ? ST.sel.id : null, ST.view.size);
     if (dv.regionSketch) { const sf = P.featureById(ST.part, dv.regionSketch); if (sf) lines.push(...sketchPolylines(sf, T.sel)); }
     lines.push(...dv.lines);
-    ST.view.setRefs(dv.refs);
+    ST.view.setRefs([...dv.refs, ...(ctx.SH?.refsForView() || [])]);   // 0.14 MW.137: a flange waiting for its point
     ST.view.setSketchLines(lines);
   }
 

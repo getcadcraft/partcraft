@@ -45,10 +45,11 @@ const reportText = (name, rows) => [t('ccfc.ui.title', { name }), '', ...SECTION
 export async function openFcstdFile({ ST, ui, status, ask, ready, openText, download }, file) {
   const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (err) => {
+    if (ST.engineOpen && await ST.engineOpen(file, { fallback: true })) return;   // 0.14 CVT.1: what this reader refuses, the conversion engine tries
     const why = err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err);
     status(t('ccfc.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = file.name.replace(/\.fcstd$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
   let history = true;
@@ -71,13 +72,13 @@ export async function openFcstdFile({ ST, ui, status, ask, ready, openText, down
       return el('section', { dataset: { fcstd: key } }, el('h3', { className: 'pc-h' }, t(heading)), el('ul', {}, ...shown.map((x) => el('li', {}, x))));
     };
     // i18n-ignore: download file name
-    const save = el('button', { type: 'button', className: 'pc-btn', dataset: { fcstdSave: '' }, onclick: () => download(reportText(file.name, rows), base + ' - import report.txt', 'text/plain') }, el('i', { className: 'bi bi-download', 'aria-hidden': 'true' }), ' ', t('ccfc.ui.save_report'));
+    const save = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { fcstdSave: '' }, onclick: () => download(reportText(file.name, rows), base + ' - import report.txt', 'text/plain') }, el('i', { className: 'bi bi-download', 'aria-hidden': 'true' }), ' ', t('ccfc.ui.save_report'));
     const body = el('div', { className: 'pc-mesh', dataset: { fcstdReport: report.history ? 'history' : 'shapes' } },
       el('p', {}, t(report.history ? 'ccfc.ui.lead_history' : 'ccfc.ui.lead_shapes')),
       ...SECTIONS.map(section), el('p', {}, save));
-    const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn']];
-    if (report.history) buttons.push(['shapes', t('ccfc.ui.shapes_only'), 'pc-btn']);
-    buttons.push(['open', t('ccfc.ui.open'), 'pc-btn is-primary']);
+    const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']];
+    if (report.history) buttons.push(['shapes', t('ccfc.ui.shapes_only'), 'pc-btn btn-line btn-xs-cc']);
+    buttons.push(['open', t('ccfc.ui.open'), 'pc-btn btn-plot btn-xs-cc is-primary']);
     const choice = await ask({ title: t('ccfc.ui.title', { name: file.name }), body, buttons, wide: true });
     if (choice === 'shapes') { history = false; continue; }
     if (choice !== 'open') return;

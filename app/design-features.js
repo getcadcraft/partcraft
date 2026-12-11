@@ -3,7 +3,7 @@
  * design-features.js — the data side of the Design workspace's modeling features added 2026-10-11 (DOM-free):
  * reference geometry (plane, axis, point), sweep, loft, draft, and the extra options of extrude (up to a face /
  * the next face / a vertex / an offset from a face, one contour, two directions, taper), holes (countersunk,
- * tapped), chamfers (two distances, distance + angle) and fillets (a linear radius change). part.js keeps the
+ * tapped), chamfers (two distances, distance + angle) and fillets (a linear radius change, or sized by width). part.js keeps the
  * document; this module holds their defaults, their references for dependsOn, and their untrusted-file readers.
  *
  *   plane   { mode, planes:[PlaneRef], d, angle, axis: DirRef|null, points:[PointRef], face: FaceRef|null, edge: EdgeRef|null, flip }
@@ -18,9 +18,10 @@
  *   plane   + edgept (through edge / axis and points[0]) · midnormal (square to an edge, or points[0]→points[1], at its middle)
  *   sweep   { sketch (profile), path:[PathItem], op, orient, binormal: DirRef|null, guide:[PathItem]|null, scale }
  *           PathItem = { sketch, entities?:[curve id] } | { edge: EdgeRef }; orient frenet|corrected|fixed|binormal|guide
+ *   pipe    { path:[PathItem], op, d (outside diameter), wall (0 = solid), bend (center-line radius, 0 = mitered), capped }   (0.14 MW.243)
  *   loft    { sections:[{ sketch } | { face: FaceRef } | { point: PointRef }], op, ruled, rails?:[PathItem] (0.4: guide rails —
  *           the loft is then a Gordon surface through the sketch sections and the rails, capped: surface.js gordon), railTol? }
- *   draft   { faces:[FaceRef], neutral: PlaneRef, pull: DirRef|null (null = the neutral plane's normal), angle (°, ±) }
+ *   draft   { faces:[FaceRef], neutral: PlaneRef, pull: DirRef|null (null = the neutral plane's normal), angle (°, ±), chain? (true = Tangent chain: the walls that meet a picked one smoothly come with it; 0.14 MW.355) }
  *   op      'add' | 'cut' | 'intersect' | 'new' (a separate body; booleans later act on every body)
  *   PointRef { kind:'sketch', sketch, entity (point id or 'O') } | { kind:'vertex', edge: EdgeRef, p } (the end of that edge
  *            nearest p) | { kind:'ref', feature } (a point feature) | { kind:'fixed', p }
@@ -28,27 +29,32 @@
  *   extrude + end upto|next|vertex|offset, upto: PlaneRef|null, vertex: PointRef|null, offset, two, depth2, taper (°), regions: [[x,y]]|null
  *   hole    + kind csink|tapped, csinkD, csinkAngle 90|82, size 'M2'…'M24', threadDepth (null = full depth)
  *   chamfer + mode equal|two|angle, d2, angle, flip (which face d is measured on)   fillet + r2 (null = constant), flip
+ *           fillet + by:'width', w (0.14 MW.136: the distance straight across each round; each edge then has its own radius; never with r2)
  *   revolve.axis may also be a DirRef object (an axis feature, a fixed edge) lying in the sketch's plane.
  */
 import { t as tr } from './i18n.js';
+import { inchFormOf, threadDims, THREAD_TABLES, threadCallout as inchCallout } from './threads.js';   // 0.14 MW.254
+import { readSpot } from './named-spots.js';   // 0.14 MW.270
+import { SCREW_SIZES, isSize, FITS, SCREW_FIELDS, NEW_KINDS, nutDefaults, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
 
 // the types' names for people, read when shown (getters: never translated at import; part.js keeps them getters)
 export const DESIGN_LABELS = {
   get plane() { return tr('model.feature.plane'); }, get axis() { return tr('model.feature.axis'); }, get point() { return tr('model.feature.point'); },
-  get sweep() { return tr('model.feature.sweep'); }, get loft() { return tr('model.feature.loft'); }, get draft() { return tr('model.feature.draft'); },
+  get sweep() { return tr('model.feature.sweep'); }, get pipe() { return tr('model.feature.pipe'); }, get loft() { return tr('model.feature.loft'); }, get draft() { return tr('model.feature.draft'); },
 };
-export const DESIGN_BASE = { plane: 'Plane', axis: 'Axis', point: 'Point', sweep: 'Sweep', loft: 'Loft', draft: 'Draft' };
+export const DESIGN_BASE = { plane: 'Plane', axis: 'Axis', point: 'Point', sweep: 'Sweep', pipe: 'Pipe', loft: 'Loft', draft: 'Draft' };
 /** Reference geometry: no solid, shown as quads / dashed lines / crosses, used as planes and directions. */
 export const REF_TYPES = new Set(['plane', 'axis', 'point']);
 /** Only OpenCascade builds these (kernel.js skips them with the reason). */
-export const DESIGN_EXACT_ONLY = ['sweep', 'loft', 'draft'];
+export const DESIGN_EXACT_ONLY = ['sweep', 'pipe', 'loft', 'draft'];
 export const PLANE_MODES = ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal'];
 export const AXIS_MODES = ['2pt', 'cyl', 'planes', 'edge', 'normal'];
 export const POINT_MODES = ['at', 'center', 'xyz', 'mid', 'meet', 'planes3'];
 export const OPS = ['add', 'cut', 'intersect', 'new'];
 export const ORIENTS = ['frenet', 'corrected', 'fixed', 'binormal', 'guide'];
 export const EXTRUDE_ENDS = ['blind', 'mid', 'through', 'upto', 'next', 'vertex', 'offset'];
-export const HOLE_KINDS = ['simple', 'cbore', 'csink', 'tapped'];
+export const HOLE_KINDS = ['simple', 'cbore', 'csink', 'tapped', ...NEW_KINDS];   // nut pocket, insert, screw into plastic (0.14 MW.159)
+export const usesScrewKinds = (part) => part.features.some((f) => f.type === 'hole' && NEW_KINDS.includes(f.kind));
 
 /**
  * ISO metric coarse threads M2–M24: pitch from ISO 261 (coarse series) and the tap drill for a 6H internal thread
@@ -61,8 +67,24 @@ export const ISO_COARSE = {
   M20: [20, 2.5, 17.5], M22: [22, 2.5, 19.5], M24: [24, 3, 21],
 };
 export const THREAD_SOURCE = 'ISO 261 coarse pitch; tap drill per ISO 2306 (6H)';
-/** The callout of a tapped hole: "M8×1.25 - 6H, thread 12 deep" (or "through"). */
+/**
+ * A tapped hole's thread, metric or inch (0.14 MW.254): [nominal d, pitch, bore diameter] in mm, or null. The inch bore is
+ * the major diameter less one pitch (the usual rule), not a size from a drill table.
+ */
+export function holeThread(size) {
+  if (Object.hasOwn(ISO_COARSE, size)) return ISO_COARSE[size];
+  const form = inchFormOf(size);
+  if (!form) return null;
+  const [d, p] = THREAD_TABLES[form][size];
+  return [d, p, d - p];
+}
+/** Its family ('iso', 'unc', 'unf', 'bsw', 'acme') and minor diameter (mm), as the thread solid has it. */
+export const holeForm = (size) => inchFormOf(size) ?? 'iso';
+export const holeMinor = (size) => (inchFormOf(size) ? threadDims(inchFormOf(size), size).d1 : ISO_COARSE[size][0] - 1.082532 * ISO_COARSE[size][1]);
+/** The callout of a tapped hole: "M8×1.25 - 6H, thread 12 deep" (or "through"), "1/4-20 UNC - 2B, …". */
 export function threadCallout(f, depth = null) {
+  const inch = inchFormOf(f.size);
+  if (inch) return inchCallout(inch, f.size, { external: false, through: !!f.through && !f.threadDepth, length: f.threadDepth || depth || f.depth });
   const t = ISO_COARSE[f.size];
   if (!t) return '';
   if (f.through && !f.threadDepth) return tr('model.design_features.callout.through', { size: f.size, pitch: fmt(t[1]) });
@@ -75,11 +97,12 @@ export const DESIGN_DEFAULTS = {
   axis: () => ({ mode: 'planes', planes: [{ kind: 'base', name: 'front' }, { kind: 'base', name: 'right' }], points: [], face: null, edge: null }),
   point: () => ({ mode: 'xyz', points: [], edge: null, p: [0, 0, 0] }),
   sweep: () => ({ sketch: null, path: [], op: 'add', orient: 'corrected', binormal: null, guide: null, scale: 1 }),
+  pipe: () => ({ path: [], op: 'add', d: 10, wall: 0, bend: 0, capped: false }),
   loft: () => ({ sections: [], op: 'add', ruled: false }),
   draft: () => ({ faces: [], neutral: { kind: 'base', name: 'top' }, pull: null, angle: 3 }),
 };
 /** Extra fields the older features gained (added on read when absent, so old files stay valid as they were). */
-export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, regions: null };
+export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, regions: null, twist: 0, dir: null, depthSq: false };   // dir, depthSq: 0.14 MW.549
 export const HOLE_EXTRA = { csinkD: 12, csinkAngle: 90, size: 'M6', threadDepth: null };
 
 // ---------------------------------------------------------------- references (for dependsOn)
@@ -105,9 +128,11 @@ export function designDeps(f, nameFeatures) {
   const add = (x) => { if (x) d.add(x); };
   const each = (v) => { if (Array.isArray(v)) v.forEach((r) => refDeps(r, add, nameFeatures)); else refDeps(v, add, nameFeatures); };
   for (const k of ['planes', 'points', 'path', 'guide', 'sections', 'rails']) each(f[k]);
-  for (const k of ['face', 'edge', 'upto', 'vertex', 'neutral', 'pull', 'binormal', 'startFace']) each(f[k]);   // startFace: 0.13 MW.6
+  for (const k of ['face', 'edge', 'upto', 'vertex', 'upto2', 'vertex2', 'neutral', 'pull', 'binormal', 'startFace']) each(f[k]);   // startFace: 0.13 MW.6
   if (f.type === 'plane' || f.type === 'axis' || f.type === 'point') each(f.axis);
   if (f.type === 'revolve' && f.axis && typeof f.axis === 'object') each(f.axis);
+  if (f.type === 'sweep' && f.helix) add(f.helix);   // 0.14 MW.536: a Helix as the path
+  if (f.type === 'extrude' && f.dir) each(f.dir);   // 0.14 MW.549: Direction: Along a line
   return [...d];
 }
 
@@ -168,6 +193,16 @@ export function readStart(f, g, c, revolve = false) {
   }
 }
 
+/** 0.14 MW.168: Thin wall on an extrude or revolve: { t: mm > 0, side: 'in' | 'out' | 'mid' }, written only when used. */
+export const THIN_SIDES = ['in', 'out', 'mid'];
+export function readThin(f, g) {
+  if (f.thin === undefined || f.thin === null) return;
+  const w = f.thin;
+  if (!(typeof w === 'object' && num(w.t, 1e-6, 1e6) && THIN_SIDES.includes(w.side))) throw new Error(tr('model.file.bad.the_thin_wall', { name: g.name }));
+  g.thin = { t: w.t, side: w.side };
+}
+export const usesThin = (part) => part.features.some((f) => !!f.thin);
+
 /** Fill `g` (the clean feature) from `f` (untrusted) for the new types and the new fields of old ones. */
 export function readDesign(f, g, c) {
   const R = makeReaders(c);
@@ -196,12 +231,22 @@ export function readDesign(f, g, c) {
       if (f.axis !== undefined && f.axis !== null) g.axis = opt(f.axis, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_axis');
       if (f.face !== undefined && f.face !== null) g.face = opt(f.face, R.faceRef, 'model.file.in.its_face');
       if (f.flip === true) g.flip = true;
+      { const s = f.mode === 'xyz' && f.spot ? readSpot(f.spot) : null; if (s) g.spot = s; }   // 0.14 MW.270: a named spot
       return true;
     case 'sweep':
       need(c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_profile_sketch'); need(OPS.includes(f.op), 'model.file.bad.the_operation'); need(ORIENTS.includes(f.orient), 'model.file.bad.the_orientation');
       need(num(f.scale ?? 1, 1e-3, 1e3), 'model.file.bad.the_end_scale');
+      need(f.twist === undefined || num(f.twist, -3600, 3600), 'model.file.bad.the_twist');   // 0.14 MW.226
+      need(f.helix === undefined || (typeof f.helix === 'string' && c.types.get(f.helix) === 'helix'), 'model.file.bad.the_helix_path');   // 0.14 MW.536
       Object.assign(g, { sketch: f.sketch, path: wrap(() => R.list(f.path, R.pathItem, 200, 'model.file.list.the_path'), 'model.file.in.its_path'), op: f.op, orient: f.orient,
         binormal: opt(f.binormal, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), guide: opt(f.guide, (v) => R.list(v, R.pathItem, 200, 'model.file.list.the_guide'), 'model.file.in.its_guide'), scale: f.scale ?? 1 });
+      if (f.twist) g.twist = f.twist;   // written only when used
+      if (f.helix) g.helix = f.helix;   // 0.14 MW.536: written only when used
+      return true;
+    case 'pipe':   // 0.14 MW.243
+      need(OPS.includes(f.op), 'model.file.bad.the_operation'); need(num(f.d, 1e-6, 1e6), 'model.file.bad.the_pipe_diameter');
+      need(num(f.wall ?? 0, 0, 1e6), 'model.file.bad.the_pipe_wall'); need(num(f.bend ?? 0, 0, 1e6), 'model.file.bad.the_bend_radius');
+      Object.assign(g, { path: wrap(() => R.list(f.path, R.pathItem, 200, 'model.file.list.the_path'), 'model.file.in.its_path'), op: f.op, d: f.d, wall: f.wall ?? 0, bend: f.bend ?? 0, capped: f.capped === true });
       return true;
     case 'loft':
       need(OPS.includes(f.op), 'model.file.bad.the_operation');
@@ -218,23 +263,28 @@ export function readDesign(f, g, c) {
     case 'draft':
       need(num(f.angle, -89, 89), 'model.file.bad.the_angle');
       Object.assign(g, { faces: wrap(() => R.list(f.faces, R.faceRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces'), neutral: wrap(() => c.readPlane(f.neutral, c.ids, c.types), 'model.file.in.its_neutral_plane'),
-        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle });
+        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle, ...(f.chain === true ? { chain: true } : {}) });   // 0.14 MW.355: chain = Tangent chain
       return true;
     case 'extrude': {
       need(f.offset === undefined || num(f.offset, -1e6, 1e6), 'model.file.bad.the_offset'); need(f.depth2 === undefined || num(f.depth2, 1e-6, 1e6), 'model.file.bad.the_second_depth');
       need(f.taper === undefined || num(f.taper, -89, 89), 'model.file.bad.the_taper_angle');
+      need(f.twist === undefined || num(f.twist, -3600, 3600), 'model.file.bad.the_twist');   // 0.14 MW.226
+      need(f.depthSq === undefined || typeof f.depthSq === 'boolean', 'model.file.bad.the_direction');   // 0.14 MW.549
       need(f.regions === undefined || f.regions === null || (Array.isArray(f.regions) && f.regions.length <= 200 && f.regions.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v)))), 'model.file.bad.the_picked_regions');
       const extra = { upto: opt(f.upto, (p) => c.readPlane(p, c.ids, c.types), 'model.file.in.the_face_it_goes_up_to'), vertex: opt(f.vertex, R.pointRef, 'model.file.in.its_vertex'),
-        offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null };
+        offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null, twist: f.twist ?? 0,
+        dir: opt(f.dir, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false };   // 0.14 MW.549
       // only written back when used, so an old part reads back byte-for-byte the same
       for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v) !== JSON.stringify(EXTRUDE_EXTRA[k])) g[k] = v;
       readStart(f, g, c);
+      readThin(f, g);
       return true;
     }
     case 'hole': {
       need(f.csinkD === undefined || num(f.csinkD, 1e-6, 1e6), 'model.file.bad.the_countersink_diameter'); need(f.csinkAngle === undefined || [90, 82].includes(f.csinkAngle), 'model.file.bad.the_countersink_angle');
-      need(f.size === undefined || Object.hasOwn(ISO_COARSE, f.size), 'model.file.bad.the_thread_size'); need(f.threadDepth === undefined || f.threadDepth === null || num(f.threadDepth, 1e-6, 1e6), 'model.file.bad.the_thread_depth');
+      need(f.size === undefined || !!holeThread(f.size), 'model.file.bad.the_thread_size'); need(f.threadDepth === undefined || f.threadDepth === null || num(f.threadDepth, 1e-6, 1e6), 'model.file.bad.the_thread_depth');
       if (f.kind === 'csink' || f.kind === 'tapped' || f.csinkD !== undefined || f.size !== undefined) Object.assign(g, { csinkD: f.csinkD ?? 12, csinkAngle: f.csinkAngle ?? 90, size: f.size ?? 'M6', threadDepth: f.threadDepth ?? null });
+      readHoleScrew(f, g, need);
       return true;
     }
     case 'chamfer':
@@ -243,12 +293,66 @@ export function readDesign(f, g, c) {
       if (f.mode && f.mode !== 'equal') Object.assign(g, { mode: f.mode, d2: f.d2 ?? g.d, angle: f.angle ?? 45, flip: f.flip === true });
       return true;
     case 'fillet':
+      need(f.by === undefined || f.by === null || f.by === 'width', 'model.file.bad.the_size_by');
+      if (f.by === 'width') {
+        need(num(f.w, 1e-6, 1e5), 'model.file.bad.the_width');
+        need(f.r2 === undefined || f.r2 === null, 'model.file.bad.width_and_end_radius');
+        Object.assign(g, { by: 'width', w: f.w });
+        return true;
+      }
       need(f.r2 === undefined || f.r2 === null || num(f.r2, 1e-6, 1e5), 'model.file.bad.the_end_radius');
       if (typeof f.r2 === 'number') Object.assign(g, { r2: f.r2, flip: f.flip === true });
       return true;
   }
   return false;
 }
+
+// ---------------------------------------------------------------- a hole sized by its screw, and the nut pocket (0.14 MW.159)
+/** Written only when used, so an older part reads back byte for byte. The table then fills every size not typed over. */
+function readHoleScrew(f, g, need) {
+  const opt = (v) => v !== undefined && v !== null;
+  need(!opt(f.screw) || isSize(f.screw), 'model.file.bad.the_screw_size');   // 0.14 MW.340: + the Unified inch sizes
+  need(!opt(f.fit) || FITS.includes(f.fit), 'model.file.bad.the_fit');
+  need(!opt(f.typed) || (Array.isArray(f.typed) && f.typed.length <= SCREW_FIELDS.length && f.typed.every((k) => SCREW_FIELDS.includes(k))), 'model.file.bad.the_typed_sizes');
+  need(!opt(f.gap) || num(f.gap, 0, 5), 'model.file.bad.the_nut_gap');
+  need(!opt(f.taper) || num(f.taper, -45, 45), 'model.file.bad.the_taper');   // 0.14 MW.340: a simple hole narrowing (+) or widening (−) with depth
+  if (opt(f.taper) && f.taper !== 0 && g.kind === 'simple') g.taper = f.taper;
+  need(!opt(f.turn) || num(f.turn, -360, 360), 'model.file.bad.the_nut_turn');
+  need(!opt(f.nutAF) || num(f.nutAF, 1e-6, 1e6), 'model.file.bad.the_nut_width');
+  need(!opt(f.nutDepth) || num(f.nutDepth, 1e-6, 1e6), 'model.file.bad.the_nut_depth');
+  for (const k of ['gap', 'turn', 'nutAF', 'nutDepth']) if (opt(f[k])) g[k] = f[k];
+  if (g.kind === 'nut') nutDefaults(g);
+  if (!opt(f.screw)) return;
+  g.screw = f.screw; g.fit = f.fit || 'normal';
+  if (f.typed?.length) g.typed = [...new Set(f.typed)];
+  applyScrew(g);
+}
+
+// ---------------------------------------------------------------- a fillet sized by its width (0.14 MW.136)
+/** Faces flatter than this to each other (180° = one plane) take no width: the radius would grow without bound. */
+export const FILLET_WIDTH_MAX_ANGLE = 170 * Math.PI / 180;
+/** The angle between two flat faces on the side the round sits, from their unit outward normals: a box edge is π/2, and an
+ *  inside corner gives its own opening angle by the same formula. atan2 keeps full precision where acos would lose it. */
+export const faceAngle = (n1, n2) => Math.PI - Math.atan2(
+  Math.hypot(n1[1] * n2[2] - n1[2] * n2[1], n1[2] * n2[0] - n1[0] * n2[2], n1[0] * n2[1] - n1[1] * n2[0]),
+  n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
+/** The radius of the round whose straight-across width is `w` between faces at angle `alpha` (rad): w / (2 cos(α/2)).
+ *  Throws, in words, when the faces are nearly in one plane; `n` is the edge's place in the fillet's list. */
+export function filletRadiusForWidth(w, alpha, n = 1) {
+  if (!(alpha <= FILLET_WIDTH_MAX_ANGLE + 1e-9)) throw new Error(tr('model.fillet.width_flat', { n }));
+  return w / (2 * Math.cos(alpha / 2));
+}
+export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'fillet' && f.by === 'width');
+
+/** 0.14 MW.226: a twist on an extrude or a sweep (an older reader would build it straight). */
+/** 0.14 MW.549: an extrude or cut along a line (an older reader would build it square to the sketch). */
+export const usesExtrudeDir = (part) => part.features.some((f) => f.type === 'extrude' && !!f.dir);
+/** 0.14 MW.536: a sweep whose path is a Helix feature (an older reader would not know the field and build the sweep along nothing). */
+export const usesSweepHelix = (part) => part.features.some((f) => f.type === 'sweep' && !!f.helix);
+export const usesTwist = (part) => part.features.some((f) => (f.type === 'extrude' || f.type === 'sweep') && !!f.twist);
+
+/** 0.14 MW.243: a Pipe (an older reader does not know the feature). */
+export const usesPipe = (part) => part.features.some((f) => f.type === 'pipe');
 
 /** Does this part use anything a version-2 reader would refuse? (Its file then says version 3.) */
 export function usesDesign(part) {

@@ -26,16 +26,18 @@ class Writer {
 }
 
 /**
- * scene = { layers: [[name, colour, linetype?]], dashed: bool, ext: {x0,y0,x1,y1} | null, entities: [fn(w, owner, layerOf)] }
+ * scene = { layers: [[name, colour, linetype?, lineweight?]], dashed: bool, ext: {x0,y0,x1,y1} | null, entities: [fn(w, owner, layerOf)],
+ *           linetypes?: [{ name, description, patternLength, elements: [{ length }] }], styles?: [{ name, font }] }   (MW.167: drawing-dxf.js)
  * Each entity writer gets (put, owner) where put(type, layer, subclassLines) writes the common head.
  */
-function write(scene) {
+export function writeDxfScene(scene) {
   const W = new Writer(), w = W.w.bind(W);
   const names = { modelRec: W.next(), paperRec: W.next(), root: W.next(), groupDict: W.next(), layoutDict: W.next(), layoutModel: W.next(), layoutPaper: W.next() };
   const T = {};   // table handles
   for (const k of ['VPORT', 'LTYPE', 'LAYER', 'STYLE', 'VIEW', 'UCS', 'APPID', 'DIMSTYLE', 'BLOCK_RECORD']) T[k] = W.next();
   const ltHandle = { ByBlock: W.next(), ByLayer: W.next(), Continuous: W.next(), Dashed: W.next() };
   const layerHandle = new Map(scene.layers.map(([n]) => [n, W.next()]));
+  const linetypes = scene.linetypes || [], styles = scene.styles || [];
   const styleH = W.next(), appH = W.next(), vportH = W.next(), dimH = W.next();
   const blkModel = W.next(), blkModelEnd = W.next(), blkPaper = W.next(), blkPaperEnd = W.next();
 
@@ -61,16 +63,22 @@ function write(scene) {
     w(16, '0.0'); w(26, '0.0'); w(36, '1.0'); w(17, '0.0'); w(27, '0.0'); w(37, '0.0'); w(40, '100.0'); w(41, '1.5'); w(42, '50.0'); w(43, '0.0'); w(44, '0.0'); w(50, '0.0'); w(51, '0.0');
     w(71, 0); w(72, 100); w(73, 1); w(74, 3); w(75, 0); w(76, 0); w(77, 0); w(78, 0);
   });
-  table('LTYPE', scene.dashed ? 4 : 3, () => {
+  table('LTYPE', (scene.dashed ? 4 : 3) + linetypes.length, () => {
     rec('LTYPE', ltHandle.ByBlock, T.LTYPE, 'AcDbLinetypeTableRecord'); w(2, 'ByBlock'); w(70, 0); w(3, ''); w(72, 65); w(73, 0); w(40, '0.0');
     rec('LTYPE', ltHandle.ByLayer, T.LTYPE, 'AcDbLinetypeTableRecord'); w(2, 'ByLayer'); w(70, 0); w(3, ''); w(72, 65); w(73, 0); w(40, '0.0');
     rec('LTYPE', ltHandle.Continuous, T.LTYPE, 'AcDbLinetypeTableRecord'); w(2, 'Continuous'); w(70, 0); w(3, 'Solid line'); w(72, 65); w(73, 0); w(40, '0.0');
     if (scene.dashed) { rec('LTYPE', ltHandle.Dashed, T.LTYPE, 'AcDbLinetypeTableRecord'); w(2, 'DASHED'); w(70, 0); w(3, '__ __ __'); w(72, 65); w(73, 2); w(40, '9.0'); w(49, '6.0'); w(74, 0); w(49, '-3.0'); w(74, 0); }
+    for (const lt of linetypes) {
+      rec('LTYPE', W.next(), T.LTYPE, 'AcDbLinetypeTableRecord'); w(2, lt.name); w(70, 0); w(3, enc(lt.description || '')); w(72, 65); w(73, lt.elements.length); w(40, f(lt.patternLength));
+      for (const e of lt.elements) { w(49, f(e.length)); w(74, 0); }
+    }
   });
   table('LAYER', scene.layers.length, () => {
-    for (const [name, color, lt] of scene.layers) { rec('LAYER', layerHandle.get(name), T.LAYER, 'AcDbLayerTableRecord'); w(2, name); w(70, 0); w(62, color); w(6, lt || 'Continuous'); w(370, -3); }
+    for (const [name, color, lt, lw = -3] of scene.layers) { rec('LAYER', layerHandle.get(name), T.LAYER, 'AcDbLayerTableRecord'); w(2, name); w(70, 0); w(62, color); w(6, lt || 'Continuous'); w(370, lw); }
   });
-  table('STYLE', 1, () => { rec('STYLE', styleH, T.STYLE, 'AcDbTextStyleTableRecord'); w(2, 'Standard'); w(70, 0); w(40, '0.0'); w(41, '1.0'); w(50, '0.0'); w(71, 0); w(42, '2.5'); w(3, 'txt'); w(4, ''); });
+  table('STYLE', 1 + styles.length, () => {
+    for (const st of [{ h: styleH, name: 'Standard', font: 'txt' }, ...styles]) { rec('STYLE', st.h || W.next(), T.STYLE, 'AcDbTextStyleTableRecord'); w(2, st.name); w(70, 0); w(40, '0.0'); w(41, '1.0'); w(50, '0.0'); w(71, 0); w(42, '2.5'); w(3, st.font); w(4, ''); }
+  });
   table('VIEW', 0, () => {});
   table('UCS', 0, () => {});
   table('APPID', 1, () => { rec('APPID', appH, T.APPID, 'AcDbRegAppTableRecord'); w(2, 'ACAD'); w(70, 0); });
@@ -91,7 +99,7 @@ function write(scene) {
 
   // ---- entities
   w(0, 'SECTION'); w(2, 'ENTITIES');
-  const put = (type, layer, sub) => { w(0, type); w(5, W.next()); w(330, names.modelRec); w(100, 'AcDbEntity'); w(8, layer); if (sub) w(100, sub); };
+  const put = (type, layer, sub, owner = names.modelRec) => { const h = W.next(); w(0, type); w(5, h); w(330, owner); w(100, 'AcDbEntity'); w(8, layer); if (sub) w(100, sub); return h; };   // → the handle: a 3D polyline owns its vertices (MW.262)
   for (const draw of scene.entities) draw(w, put);
   w(0, 'ENDSEC');
 
@@ -157,7 +165,7 @@ export function dxf2000Sketch(sk) {
     else if (e.type === 'point' && loose.has(e.id)) { ents.push(point(e.construction ? 'CONSTRUCTION' : 'POINTS', [e.x, e.y])); counts.point++; }
   }
   for (const tl of allTextLoops(sk)) { ents.push(lwpoly('PROFILE', tl.loop, true)); counts.polyline = (counts.polyline || 0) + 1; }   // 0.13 MW.37: the letters (bridged when a stencil is on)
-  return { text: write({ layers: [['0', 7], ['PROFILE', 7], ['CONSTRUCTION', 8], ['POINTS', 3]], dashed: false, ext: null, entities: ents }), counts };
+  return { text: writeDxfScene({ layers: [['0', 7], ['PROFILE', 7], ['CONSTRUCTION', 8], ['POINTS', 3]], dashed: false, ext: null, entities: ents }), counts };
 }
 
 /** Closed 2D loops (a picked face's outline) as closed LWPOLYLINEs on layer PROFILE; circles[i] = a loop that is a whole circle. */
@@ -169,7 +177,7 @@ export function dxf2000Loops(loops, circles = null) {
     const c = circles ? circles[i] : null;
     if (c) { ents.push(circle('PROFILE', c.c, c.r)); nc++; } else ents.push(lwpoly('PROFILE', l, true));
   }
-  return { text: write({ layers: [['0', 7], ['PROFILE', 7]], dashed: false, ext: loops.length ? { x0, y0, x1, y1 } : null, entities: ents }), counts: { polyline: loops.length - nc, circle: nc } };
+  return { text: writeDxfScene({ layers: [['0', 7], ['PROFILE', 7]], dashed: false, ext: loops.length ? { x0, y0, x1, y1 } : null, entities: ents }), counts: { polyline: loops.length - nc, circle: nc } };
 }
 
 /** A flat pattern (sheet-flat.js) as DXF R2000, the notes of dxfFlat in export.js. labels(b) -> the note text. */
@@ -192,5 +200,5 @@ export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.
     const m = [(b.a[0] + b.b[0]) / 2 - Math.sin(a) * h * 0.6, (b.a[1] + b.b[1]) / 2 + Math.cos(a) * h * 0.6];
     ents.push(textAt('BEND_NOTES', m, h, String(labels(b)), a * 180 / Math.PI)); counts.text++;
   }
-  return { text: write({ layers: [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1]], dashed: true, ext: flat.box, entities: ents }), counts };
+  return { text: writeDxfScene({ layers: [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1]], dashed: true, ext: flat.box, entities: ents }), counts };
 }

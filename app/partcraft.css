@@ -71,16 +71,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-h { font-size: var(--fs-sm); font-weight: 700; font-stretch: 112%; margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .pc-sec-head .pc-h { margin: 0; }
 .pc-note, .pc-muted { color: var(--ink-2); font-size: .875rem; margin: .5rem 0 0; }
-.pc-linkbtn { font: inherit; font-size: .875rem; font-weight: 600; color: var(--action); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.pc-linkbtn:hover { text-decoration-thickness: 2px; }
+/* .pc-linkbtn: the site's link-button (site.css) */
 .pc kbd { font-family: inherit; font-size: .8125rem; font-weight: 700; padding: 0 .3rem; color: var(--ink); background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius); }
 
-.pc-input, .pc-select {
-  width: 100%; min-width: 0; font: inherit; font-size: .875rem; font-weight: 500; color: var(--ink);
-  background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius);
-  padding: .2rem .4rem; font-variant-numeric: tabular-nums;
-}
-.pc-input:focus, .pc-select:focus { outline: var(--pen-2) solid var(--action); outline-offset: 0; border-color: var(--action); }
 
 /* feature tree */
 .pc-tree { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
@@ -130,15 +123,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-checks { display: grid; gap: .2rem; grid-column: 1 / -1; }
 .pc-block + .pc-block { margin-top: .9rem; padding-top: .75rem; border-top: var(--pen-1) solid var(--grid); }
 .pc-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
-.pc-btn {
-  font: inherit; font-size: .8125rem; font-weight: 600; color: var(--ink); background: var(--sheet);
-  border: var(--pen-1) solid var(--line); border-radius: var(--radius); padding: .2rem .55rem; cursor: pointer;
-}
-.pc-btn:hover { border-color: var(--ink); }
-.pc-btn:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: 1px; }
-.pc-btn:disabled { opacity: .45; cursor: default; }
-.pc-btn.is-primary { color: var(--on-action); background: var(--action); border-color: var(--action); }
-.pc-btn.is-danger { color: var(--layer-red); }
+.pc-block :is(.pc-actions, .pc-expect-new, .pc-config-new):not(:last-child) { margin-bottom: .6rem; }   /* a button row does not sit on the block under it */
 .pc-msg { margin: 0 0 .75rem; padding: .5rem .6rem; font-size: .875rem; border-left: var(--pen-3) solid var(--layer-ochre); background: var(--sheet); }
 .pc-msg.is-error { border-left-color: var(--layer-red); }
 .pc-msg.is-ok { border-left-color: var(--layer-green); }
@@ -164,13 +149,25 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-list[data-clashes] li { align-items: baseline; }
 .pc-list[data-clashes] li .grow { white-space: normal; overflow: visible; text-overflow: clip; }
 .pc-list[data-clashes] li .pc-linkbtn { white-space: nowrap; }
-.pc-list .pc-input { padding: .15rem .3rem; font-size: .8125rem; }
+.pc-list .pc-input { padding: .15rem .3rem; }
 .pc-list [data-body-name] { min-width: 0; }
 .pc-list li:has([data-body-name]) .pc-muted, .pc-list [data-body-hide] { white-space: nowrap; }
 .pc-revs li { flex-wrap: wrap; }
 .pc-revs [data-rev-field="desc"] { order: 5; flex: 1 1 100%; }
 .pc-revs [data-rev-field="by"] { flex: 1 1 3rem !important; min-width: 0; }
 .pc-list li.is-hidden .pc-input, .pc-list li.is-hidden .pc-muted { color: var(--ink-2); font-style: italic; }
+/* 0.14 MW.175: a body's see-through, not pickable and triangles on a line of their own under the row */
+/* such a row reads: name; volume, Hide, Export; the switches */
+.pc-list li:has(.pc-body-look) { flex-wrap: wrap; }
+.pc-list li:has(.pc-body-look) [data-body-name] { flex: 1 1 100%; }
+.pc-list li:has(.pc-body-look) > .pc-muted { margin-right: auto; }
+.pc-list li:has(.pc-body-look) [data-body-export] { width: auto; max-width: 6rem; min-width: 0; }
+.pc-list li.is-focus { outline: 2px solid var(--layer-orange); outline-offset: -2px; }
+.pc-body-look { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; flex: 1 1 100%; font-size: .8125rem; }
+.pc-body-see { display: inline-flex; align-items: center; gap: .3rem; }
+.pc-body-see input[type="range"] { width: 6rem; }
+.pc-body-see input[type="number"] { width: 3.6rem; padding: .1rem .25rem; font-size: .8125rem; }
+.pc-body-look .pc-check { margin: 0; }
 .pc-dimrow { font-size: .875rem; display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: .5rem; align-items: center; }
 .pc-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; font-size: .8125rem; color: var(--ink-2); margin-top: .5rem; }
 .pc-legend i { display: inline-block; width: .8rem; height: .2rem; vertical-align: middle; margin-right: .3rem; }
@@ -188,6 +185,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
   padding: .1rem .35rem; font-variant-numeric: tabular-nums;
 }
 .pc-dim-input:focus { outline: none; }
+.pc-dim-input[aria-invalid] { border-color: var(--bs-danger, #b02a37); }
+.pc-dim-why { position: absolute; z-index: 6; max-width: 18rem; padding: .2rem .4rem; font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; color: #fff; background: #a1222f; border-radius: .25rem; box-shadow: 0 .2rem .6rem rgb(0 0 0 / .3); pointer-events: none; }
+.pc-dim-why[hidden] { display: none; }
 .pc-hint {
   position: absolute; z-index: 2; top: 1rem; left: 1rem; max-width: min(30rem, calc(100% - 2rem));
   padding: .75rem 1rem; font-size: .875rem; background: var(--sheet-2);
@@ -208,6 +208,19 @@ body.app-shell .sp-tab { bottom: 3rem; }
   max-width: calc(100% - 1.5rem);
 }
 .pc-sketch-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 0.14 MW.162: a sketch's own color — a dot on its history row and beside its name while it is edited, and the menu that sets it */
+.pc-sk-dot, .pc-sketch-name.has-color::before { display: inline-block; width: .6rem; height: .6rem; margin-inline-end: .35rem; border-radius: 50%; vertical-align: baseline; }
+.pc-sketch-name.has-color::before { content: ""; background: var(--pc-sk); }
+.pc-skc-menu { position: fixed; z-index: 1080; display: flex; flex-direction: column; gap: .25rem; padding: .4rem; min-width: 10rem; max-width: 18rem; background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); box-shadow: 0 .4rem 1rem rgb(0 0 0 / .25); }
+.pc-skc-head { font-size: .75rem; font-weight: 700; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-skc-grid { display: grid; grid-template-columns: repeat(4, 1.6rem); gap: .35rem; padding: .1rem; }
+.pc-skc-swatch { width: 1.6rem; height: 1.6rem; padding: 0; border: var(--pen-1) solid var(--ink); border-radius: var(--radius); cursor: pointer; }
+.pc-skc-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 4px var(--ink); }
+.pc-skc-swatch:focus-visible { outline: var(--pen-3) solid var(--action); outline-offset: 2px; }
+.pc-skc-item { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0; font: inherit; font-size: .875rem; font-weight: 500; text-align: left; color: var(--ink); background: none; border: 0; border-radius: var(--radius); padding: .35rem .25rem; cursor: pointer; }
+.pc-skc-item:hover, .pc-skc-item:focus-visible, .pc-skc-item:focus-within { background: var(--sheet); outline: none; }
+.pc-skc-item:disabled { opacity: .45; cursor: default; }
+.pc-skc-other input { width: 2.5rem; height: 1.5rem; padding: 0; background: var(--sheet-2); border: var(--pen-1) solid var(--line); cursor: pointer; }
 .pc-chip { display: inline-block; padding: .05rem .45rem; font-size: .8125rem; font-weight: 700; border: var(--pen-1) solid var(--line); border-radius: var(--radius); white-space: nowrap; }
 .pc-chip:empty { display: none; }
 .pc-chip[data-pick] { cursor: pointer; }
@@ -230,6 +243,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-sheet-paper { fill: #ffffff; stroke: var(--line); stroke-width: .3; }
 .pc-sheet-ink { fill: none; stroke: #111111; stroke-linecap: round; stroke-linejoin: round; }
 .pc-sheet-fill { fill: #111111; stroke: none; }
+/* 0.14 MW.311 Thin lines: every line of the sheet is one hair wide on screen at any zoom (screen only; the sheet exports at its real widths) */
+.pc-sheet-svg.is-thin :is(.pc-sheet-ink, .pc-sheet-guide, .pc-sheet-mark, .pc-sheet-axis, .pc-sheet-view, .pc-sheet-paper, .pc-sheet-note, .pc-sheet-point, .pc-sheet-handle) { vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.pc-sheet-svg.is-thin .pc-sheet-ink { stroke-linecap: butt; }
 .pc-sheet-text { fill: #111111; font-family: Helvetica, Arial, sans-serif; }
 .pc-sheet-text.is-bold { font-weight: 700; }
 .pc-sheet-note { fill: transparent; stroke: transparent; stroke-width: .35; cursor: move; }
@@ -255,24 +271,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-status-msg { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 
 /* in-page dialog (ask) */
-.pc-dialog { width: min(30rem, calc(100vw - 2rem)); padding: 0; color: var(--ink); background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
-.pc-dialog::backdrop { background: color-mix(in srgb, var(--ink) 35%, transparent); }
-/* Compact type in every dialog, the shell Settings size (owner 2026-12-03, after CivilCraft FX.806): labels, fields and buttons
-   took the page's base size (up to 125% on wide screens). Touch screens keep finger-sized buttons. */
-.pc-dialog { font-size: .8125rem; line-height: 1.4; }
-.pc-dialog :is(label, input, select, textarea) { font-size: .8125rem; }
-@media (pointer: fine) { .pc-dialog .btn-sm-cc { min-height: 2rem; padding: .3rem .75rem; font-size: .8125rem; } }
-/* One close button size in every dialog's title bar (owner 2026-12-03: "not consistent ... the same universal size"):
-   a 1.5rem square with a .8125rem x (owner: "large and ugly", made smaller), wherever the app drew it; finger-sized on touch screens. */
-.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; padding: 0; margin: 0 -.25rem 0 auto; font-size: .8125rem; line-height: 1; color: var(--ink); background: transparent; border: var(--pen-1) solid transparent; border-radius: var(--radius); cursor: pointer; }
-.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child):hover { border-color: var(--line); background: var(--sheet); }
-.pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) > .bi { font-size: .8125rem; line-height: 1; }
-@media (pointer: coarse) { .pc-dialog [class*="-head"] button:has(> .bi-x-lg:only-child, > .bi-x:only-child) { width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; } }
-.pc-dialog-head, .pc-dialog-foot { display: flex; align-items: center; gap: .6rem; padding: .65rem 1rem; }
-.pc-dialog-head { border-bottom: var(--pen-1) solid var(--line); }
-.pc-dialog-head .pc-h { margin: 0; }
-.pc-dialog-foot { justify-content: flex-end; flex-wrap: wrap; border-top: var(--pen-1) solid var(--line); }
-.pc-dialog-text { margin: 0; padding: 1rem; }
+.pc-dialog { width: min(30rem, calc(100vw - 2rem)); padding: 0; }
+:is(.pc-dialog, .pc-dialog-wide) { --btn: var(--layer); }   /* this app's own dialogs: their buttons take the app's color (site.css) */
+.pc-dialog-text { margin: 0; }
 
 @media (max-width: 1100px) {
   .pc { grid-template-columns: 13.5rem minmax(0, 1fr) 16rem; }
@@ -312,6 +313,34 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-measure-mat { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 0; color: var(--ink-2); font-weight: 500; }
 .pc-measure-mat .pc-select { flex: 1 1 auto; min-width: 0; }
 .pc-measure .pc-actions { margin-top: .5rem; }
+/* 0.14 MW.279: Slice at a height */
+.pc-slice-slider { width: 100%; margin: .4rem 0 0; }
+.pc-slice-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: .4rem; align-items: end; }
+.pc-slice-steps label { display: flex; flex-direction: column; margin: 0; color: var(--ink-2); font-weight: 500; }
+.pc-slice-steps .pc-input { width: 100%; }
+.pc-slice-steps .btn, .pc-slice-steps .pc-btn { align-self: end; }
+.pc-slice-scroll { max-height: 14rem; overflow: auto; margin-top: .5rem; user-select: text; }
+.pc-slice-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.pc-slice-table th, .pc-slice-table td { padding: .1rem .35rem; text-align: right; border-bottom: 1px solid var(--rule, var(--ink-2)); }
+.pc-slice-table th { position: sticky; top: 0; background: var(--sheet-2); font-weight: 600; }
+.pc-stab-head { margin: .75rem 0 0; padding-top: .5rem; border-top: var(--pen-1, 1px) solid var(--ink-2); }   /* 0.14 MW.204 */
+.pc-stab-rest { flex-wrap: wrap; }
+/* 0.14 MW.147: Compare with a file */
+.pc-measure.pc-compare { width: min(23rem, calc(100% - 1.5rem)); font-size: .8125rem; }
+.pc-cmp-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; row-gap: .15rem; }
+.pc-cmp-facts :is(dt, dd) { margin: 0; }
+.pc-cmp-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pc-cmp-verdict { margin: .6rem 0 0; padding: .35rem .5rem; border: var(--pen-2) solid var(--layer-green); border-left-width: .5rem; font-weight: 600; }
+.pc-cmp-verdict.is-differs { border-color: var(--layer-red); }
+.pc-cmp-show { display: flex; gap: .35rem; margin-top: .5rem; }
+.pc-cmp-legend, .pc-cmp-notes { list-style: none; margin: .5rem 0 0; padding: 0; }
+.pc-cmp-legend li { display: flex; align-items: center; gap: .45rem; }
+.pc-cmp-chip { flex: 0 0 2rem; height: .75rem; border: 1px solid var(--ink-2); }
+.pc-cmp-notes { color: var(--ink-2); }
+.pc-cmp-scroll { overflow-x: auto; margin-top: .5rem; }
+.pc-cmp-table { width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; user-select: text; }
+.pc-cmp-table :is(th, td) { padding: .15rem .3rem; border-bottom: 1px solid var(--grid); text-align: right; vertical-align: top; }
+.pc-cmp-table th:first-child { text-align: left; font-weight: 500; }
 .pc-section { top: auto; bottom: .75rem; width: min(26rem, calc(100% - 1.5rem)); }
 .pc-section-row { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
 .pc-section-row .k { flex: 0 0 4.5rem; color: var(--ink-2); font-weight: 500; }
@@ -320,7 +349,6 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-section-range { flex: 1 1 auto; min-width: 0; accent-color: var(--action); }
 .pc-section-row .pc-input { width: 6.5rem; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .pc-section-check { display: flex; align-items: center; gap: .45rem; margin: .45rem 0 0; }
-.pc-btn-sm { padding: .15rem .45rem; font-size: .8125rem; }
 .pc-bom { width: 100%; border-collapse: collapse; font-size: .8125rem; margin: .35rem 0 0; font-variant-numeric: tabular-nums; }
 .pc-bom th, .pc-bom td { text-align: left; padding: .2rem .25rem; border-top: var(--pen-1) solid var(--grid); vertical-align: top; overflow-wrap: anywhere; }
 .pc-bom th { color: var(--ink-2); font-weight: 600; border-top: 0; }
@@ -332,23 +360,46 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--action); }
 .pc-tab:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: -2px; }
 .pc-roll { display: inline-flex; gap: .2rem; flex: none; }
-.pc-roll .pc-btn { padding: .1rem .35rem; line-height: 1.2; }
+.pc-roll .btn-icon-cc { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0; }
 .pc-input.is-driven { border-color: var(--layer-violet); }
-.pc-fx { display: inline-block; vertical-align: middle; width: 1.4rem; height: 1.4rem; margin-left: .2rem; padding: 0; font: italic 700 .95rem/1 Georgia, 'Times New Roman', serif; color: var(--layer-violet); background: var(--sheet); border: var(--pen-1) solid var(--layer-violet); border-radius: var(--radius); cursor: pointer; }
-.pc-fx:hover { color: var(--on-action); background: var(--layer-violet); }
-.pc-fx:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: 1px; }
+.pc-fx { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 1.4rem; height: 1.4rem; margin-left: .2rem; padding: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; line-height: 1; }   /* the italic fx is the icon's drawing */
 .pc-ptable { width: 100%; border-collapse: collapse; font-size: .8125rem; table-layout: fixed; }
 .pc-ptable th { text-align: left; color: var(--ink-2); font-weight: 600; padding: 0 .2rem .2rem 0; }
-.pc-ptable th:nth-child(1) { width: 24%; } .pc-ptable th:nth-child(2) { width: 30%; } .pc-ptable th:nth-child(3) { width: 18%; } .pc-ptable th:nth-child(5) { width: 2rem; }
+.pc-ptable th:nth-child(1) { width: 24%; } .pc-ptable th:nth-child(2) { width: 30%; } .pc-ptable th:nth-child(3) { width: 18%; } .pc-ptable th:nth-child(5) { width: 3.2rem; }   /* room for the site's compact button ("Add") */
 .pc-ptable td { padding: .15rem .2rem .15rem 0; vertical-align: top; }
-.pc-ptable .pc-input { width: 100%; padding: .2rem .3rem; font-size: .8125rem; }
+.pc-ptable .pc-input { width: 100%; padding: .2rem .3rem; }
 .pc-ptable tr.is-error .pc-pval { border-color: var(--layer-red); }
+/* 0.14 MW.127: where a size came from; a guess is marked by a word as well as a tint */
+.pc-psource-box { display: flex; align-items: center; gap: .35rem; }
+.pc-ptable .pc-psource-box .pc-select { flex: 0 1 8.5rem; width: 8.5rem; min-width: 0; }
+/* 0.14 MW.177: parameter sliders (params-panel.js) */
+.pc-psource-box .pc-pslider-open { margin-inline-start: auto; flex: 0 0 auto; }
+.pc-pslider-box p { margin: .1rem 0; }
+.pc-prange { width: 100%; margin: .1rem 0 0; accent-color: var(--action); }
+.pc-prange.is-off { opacity: .45; }
+.pc-pmarks { position: relative; height: 1.35rem; margin: 0 .5rem; font-size: .6875rem; color: var(--ink-2); }
+.pc-pmark { position: absolute; inset-inline-start: calc(var(--at) * 100%); top: 0; width: 1px; height: .3rem; background: var(--ink-2); white-space: nowrap; }
+.pc-pmark.is-named { overflow: visible; display: flex; justify-content: center; line-height: 2; }
+.pc-pnozzle-label { display: inline-flex; align-items: center; gap: .35rem; }
+.pc-ptable .pc-input.pc-pnozzle { width: 5rem; }
+.pc-psform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .35rem; padding: .25rem 0; }
+.pc-psform-field { display: flex; flex-direction: column; width: 6.5rem; margin: 0; }
+.pc-psform-field.is-wide { width: 100%; }
+.pc-ptable .pc-psform .pc-select { width: 100%; }
+.pc-ptable .pc-psource-box .pc-input { flex: 1 1 4rem; width: 4rem; min-width: 0; }
+.pc-ptable tr.pc-psource > td { padding-top: 0; }
+.pc-ptable tr.is-guess > td { background: color-mix(in srgb, var(--layer-ochre) 16%, transparent); }
+.pc-ptable tr.is-shown > td { box-shadow: inset 0 2px 0 var(--action); }
+.pc-guess { display: inline-block; vertical-align: middle; margin-top: .15rem; padding: 0 .3rem; font-size: .6875rem; font-weight: 700; line-height: 1.5; color: var(--ink); background: color-mix(in srgb, var(--layer-ochre) 30%, var(--sheet)); border: var(--pen-1) solid var(--layer-ochre); border-radius: var(--radius); cursor: help; }
+.pc-guess:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: 1px; }
+.pc-guess-only { display: inline-flex; align-items: center; gap: .3rem; font-size: .8125rem; margin-bottom: .3rem; }
+.pc-psource-ask > td { font-size: .8125rem; }
 .pc-perr { color: var(--layer-red); font-size: .75rem; margin-top: .15rem; overflow-wrap: anywhere; }
 .pc-peqs, .pc-prows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .pc-peq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .4rem; align-items: center; font-size: .8125rem; }
 .pc-peq-label { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; overflow-wrap: anywhere; }
 .pc-peq-eq { display: none; }
-.pc-peq .pc-input { padding: .2rem .3rem; font-size: .8125rem; }
+.pc-peq .pc-input { padding: .2rem .3rem; }
 .pc-peq-val { font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .pc-peq .pc-btn { grid-column: 2; grid-row: 2; }
 .pc-peq .pc-input { grid-column: 1; grid-row: 2; }
@@ -397,7 +448,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .cs-bar { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
 .cs-run-state { font-size: .75rem; color: var(--ink-2); }
 .cs-panel.is-busy .cs-run-state { color: var(--layer-orange); font-weight: 600; }
-.pc-select-sm { padding: .15rem .35rem; font-size: .8125rem; width: auto; }
+.pc-select-sm { width: auto; }
 .cs-tab-note { margin: 0; }
 .cs-ed { --cs-lh: 1.25rem; display: flex; height: clamp(14rem, 44vh, 42rem); border: var(--pen-1) solid var(--line); border-radius: var(--radius); background: var(--sheet); overflow: hidden; resize: vertical; min-height: 8rem; font-family: var(--cs-mono); font-size: .8125rem; line-height: var(--cs-lh); }
 .cs-ed.is-readonly { background: var(--sheet-2); border-style: dashed; }
@@ -424,7 +475,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .cs-find { display: grid; gap: .25rem; margin-bottom: .25rem; padding: .3rem .35rem; background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); font-size: .8125rem; }
 .cs-find[hidden], .cs-find-row[hidden], .cs-ac[hidden] { display: none; }
 .cs-find-row { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; }
-.cs-find .pc-input { flex: 1 1 8rem; min-width: 6rem; padding: .15rem .35rem; font-family: var(--cs-mono); font-size: .8125rem; }
+.cs-find .pc-input { flex: 1 1 8rem; min-width: 6rem; padding: .15rem .35rem; font-family: var(--cs-mono); }
 .cs-find-opt[aria-pressed="true"] { background: var(--action); color: var(--on-action, #fff); border-color: var(--action); }
 .cs-find-count { min-width: 4.5rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cs-find-count.is-bad { color: var(--layer-red); }
@@ -520,6 +571,10 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-flat-cut { fill: none; stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .pc-flat-bend { stroke: var(--layer-red); stroke-width: 1px; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; }
 .pc-flat-bends { margin: .25rem 0; padding-left: 1.1rem; }
+.pc-flat-bends li { margin: .15rem 0; }
+.pc-flat-bend-no { font-weight: 600; }
+.pc-flat-no-c { fill: var(--panel, #fff); stroke: var(--layer-red); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.pc-flat-no-t { fill: var(--ink); stroke: none; font-weight: 600; }
 
 /* configurations (0.4 P18) */
 .pc-prow.is-active { border-left: var(--pen-3) solid var(--action); padding-left: .35rem; }
@@ -530,6 +585,7 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-config-state { font-size: var(--fs-sm); color: var(--action); }
 .pc-config-new { display: flex; gap: .35rem; margin: .4rem 0; }
 .pc-config-new .pc-input { flex: 1 1 auto; min-width: 0; }
+.pc-config-new .pc-btn { flex: 0 0 auto; white-space: nowrap; }   /* the button keeps one line; the field gives way */
 
 /* draft analysis legend (0.4 P21) */
 .pc-draft-legend { list-style: none; margin: .35rem 0; padding: 0; display: grid; gap: .2rem; }
@@ -537,24 +593,24 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-draft-legend .cs-swatch { display: inline-block; width: .85rem; height: .85rem; border-radius: var(--radius); }
 .pc-curv-bar { height: .6rem; border: var(--pen-1) solid var(--grid); border-radius: var(--radius); margin: .35rem 0 .15rem; }
 .pc-curv-ends { display: flex; justify-content: space-between; font-size: .75rem; color: var(--ink-2); }
+.pc-curv-points { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .35rem; max-height: 16rem; overflow-y: auto; user-select: text; }
+.pc-curv-points li { border-top: var(--pen-1) solid var(--grid); padding-top: .3rem; font-size: .8125rem; }
+.pc-curv-point-head { display: grid; grid-template-columns: auto 1fr auto; gap: .5rem; align-items: center; }
+.pc-curv-points dl { display: grid; grid-template-columns: auto 1fr; gap: 0 .6rem; margin: .15rem 0 0; }
+.pc-curv-points dt { color: var(--ink-2); font-weight: 400; }
+.pc-curv-points dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* Touch (0.4 S.8): on-screen Add / Done / Esc while a finger is in use, and finger-sized targets on coarse pointers */
 .pc-touchbar {
   position: absolute; z-index: 4; right: .75rem; bottom: .75rem; display: flex; gap: .4rem;
   padding: .3rem; background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius);
 }
-.pc-touchbtn {
-  min-width: 3rem; min-height: 2.75rem; padding: .3rem .7rem; font: inherit; font-size: .875rem; font-weight: 600;
-  color: var(--ink); background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius);
-  display: inline-flex; align-items: center; gap: .3rem; touch-action: manipulation;
-}
-.pc-touchbtn[aria-pressed="true"] { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.pc-touchbtn { display: inline-flex; align-items: center; gap: .3rem; touch-action: manipulation; }
 .pc-touchbtn[hidden] { display: none; }
 @media (pointer: coarse) {
   .pc-tools button, .pc-tools summary { min-height: 2.75rem; min-width: 2.75rem; }
   .pc-tools [role="menu"] button, .pc-tools [role="menu"] [role^="menuitem"] { min-height: 2.75rem; }
   .pc-node { min-height: 2.5rem; }
-  .pc-btn { min-height: 2.5rem; }
 }
 
 /* ---- Check for 3D printing (0.5 SG.4) ---- */
@@ -583,7 +639,8 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 
 /* File › Standard part (stdparts.js; 0.5 MQ.4) */
 .pc-std { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; align-items: center; min-width: min(28rem, 80vw); }
-.pc-std .pc-muted { grid-column: 1 / -1; }
+.pc-std .pc-muted, .pc-std .pc-std-wide { grid-column: 1 / -1; }
+.pc-std > [hidden] { display: none; }
 
 /* One toolbar row at 1440 px (0.5 final sweep, `closing`): File › Standard part (MQ.4) grew the File group by 80 px and the
    Design toolbar wrapped (groups 1489 px). Below 1600 px Standard part and Normal to show as their icons; the label stays in
@@ -637,7 +694,7 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .tbx-ig-body .pc-chip { white-space: nowrap; }
 .ws-palettes [data-props] { padding: .25rem .5rem .5rem; }
 /* a Pro-skin layout sets one type for its panels (app-workspace.css, .75rem): the browser, properties and part facts use it, not the classic panel's own sizes and wide headings */
-.ws-skin-pro .ws-palettes :is(.ws-pc-browser, [data-props], .pg) :is(.pc-h, .pc-tree, .pc-node-val, .pc-node-flag, .pc-note, .pc-muted, .pc-btn, .pc-input, .pc-select, p, li, dt, dd, th, td, label, summary, kbd),
+.ws-skin-pro .ws-palettes :is(.ws-pc-browser, [data-props], .pg) :is(.pc-h, .pc-tree, .pc-node-val, .pc-node-flag, .pc-note, .pc-muted, .pc-input, .pc-select, p, li, dt, dd, th, td, label, summary, kbd),
 .ws-skin-pro .ws-palettes :is(.pg, [data-props]) { font-size: .75rem; line-height: 1.4; }
 .ws-skin-pro .ws-palettes :is(.ws-pc-browser, [data-props]) .pc-h { font-stretch: 100%; }
 /* the view cube and the axes stay clear of the blocks a layout puts over the drawing */
@@ -661,7 +718,6 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pcframe-f { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
 .pcframe-row { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: .2rem 0; }
 .pcframe-eq { border-top: var(--pen-1) solid var(--line); padding: .3rem 0; }
-.pcframe-x { padding: 0 .5rem; }
 .pcframe-result { margin-top: .75rem; }
 .pcframe-result table { width: 100%; margin: .5rem 0; }
 .pcframe-result caption { text-align: left; font-weight: 600; }
@@ -717,7 +773,6 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 /* History folders and filters (0.13 MW.20; tree-ui.js, tree-search.js, history-folders.js) */
 .pc-hbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 0 .35rem; }
 .pc-hbar[hidden] { display: none; }
-.pc-hbar .pc-btn { padding: .15rem .5rem; }
 .pc-hbar-why { flex: 1 0 100%; margin: 0; font-size: .8125rem; color: var(--ink-2); }
 .pc-folder-row { display: flex; align-items: center; gap: .1rem; }
 .pc-folder-row > .pc-node { flex: 1 1 auto; min-width: 0; font-weight: 600; }
@@ -728,6 +783,10 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-node.is-multi { background: color-mix(in srgb, var(--action) 18%, transparent); }
 .pc-node.is-drop { outline: var(--pen-2) dashed var(--action); }
+/* 0.14 MW.257: where a dragged history step will land */
+.pc-tree li.is-drop-before::before, .pc-tree li.is-drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; background: var(--action); pointer-events: none; z-index: 1; }
+.pc-tree li.is-drop-before::before { top: -2px; }
+.pc-tree li.is-drop-after::after { bottom: -2px; }
 .pc-filter { margin: 0 0 .35rem; }
 .pc-filter > summary { cursor: pointer; font-size: .8125rem; color: var(--ink-2); }
 .pc-filter label { display: flex; align-items: center; gap: .35rem; font-size: .875rem; }
@@ -743,18 +802,56 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-note-mark.is-done { color: #777; border-color: #999; background: #e8e8e8; }
 .pc-note-mark.is-lost { border-style: dashed; }
 .pc-note-mark.is-behind { opacity: .35; }
+/* 0.14 MW.65 lane 2: a placed part's own note in an assembly: read-only, a dotted ring */
+.pc-note-mark.is-ro { border-style: dotted; background: transparent; }
+.pc-notes-row.is-ro { cursor: pointer; }
+.pc-notes-row.is-ro .pc-notes-n { font-weight: 500; }
 .pc-note-box { position: absolute; z-index: 7; width: 16rem; padding: .3rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
 .pc-note-box input { width: 100%; box-sizing: border-box; }
+/* 0.14 MW.405: datum flags, tolerance frames and size notes on the part (annotations-ui.js) */
+.pc-annot-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 4; color: var(--ink); }
+.pc-annot { pointer-events: all; cursor: grab; }
+.pc-annot-hit { fill: transparent; }
+.pc-annot-hit-line { stroke: transparent; stroke-width: 10; fill: none; }   /* 0.14 MW.456: the pointer finds a dimension's thin lines */
+.pc-annot.is-sel .pc-annot-line { stroke: var(--accent, #d9822b); stroke-width: 2; }
+.pc-annot-members { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; max-height: 8rem; overflow: auto; }
+.pc-annot-members li { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+.pc-annot-layer.is-picking .pc-annot, .pc-annot.is-behind { pointer-events: none; }   /* a symbol behind the part, or a click meant for a face, goes through to the 3D view (a behind one is still in the list) */
+.pc-annot-back { fill: color-mix(in srgb, var(--sheet-2) 82%, transparent); stroke: none; }
+.pc-annot-line, .pc-annot-leader { stroke: currentColor; fill: none; stroke-linecap: round; }
+.pc-annot-fill, .pc-annot-dot { fill: currentColor; stroke: none; }
+.pc-annot-text { fill: currentColor; font-family: var(--font-ui, system-ui, sans-serif); }
+.pc-annot.is-behind { opacity: .35; }
+.pc-annot.is-lost .pc-annot-line, .pc-annot.is-lost .pc-annot-leader { stroke-dasharray: 5 3; }
+.pc-annot.is-issue { color: #b3261e; }
+.pc-annot.is-sel .pc-annot-back { stroke: var(--accent, #d9822b); stroke-width: 2; }
+.pc-annot:focus-visible .pc-annot-back { stroke: var(--accent, #d9822b); stroke-width: 2; }
+.pc-annot-menu { position: absolute; z-index: 8; display: flex; flex-direction: column; min-width: 8rem; padding: .2rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
+.pc-annot-menu .pc-menu-item { text-align: left; padding: .3rem .5rem; background: transparent; border: 0; color: var(--ink); cursor: pointer; }
+.pc-annot-menu .pc-menu-item:hover, .pc-annot-menu .pc-menu-item:focus-visible { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
+.pc-annot-dialog { position: absolute; z-index: 7; width: 17rem; padding: .5rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
+.pc-annot-check { position: absolute; z-index: 7; top: .75rem; right: .75rem; width: 22rem; max-width: 90%; max-height: 70%; overflow: auto; padding: .5rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
+.pc-annot-issues { list-style: none; margin: .3rem 0; padding: 0; display: grid; gap: .3rem; }
+.pc-annot-issue { display: flex; gap: .3rem; align-items: center; justify-content: space-between; }
+.pc-annot-fields { display: grid; gap: .3rem; margin: .3rem 0; }
+.pc-annot-field { display: grid; grid-template-columns: 7rem 1fr; gap: .4rem; align-items: center; }
+.pc-annot-field input[type=checkbox] { justify-self: end; }
+.pc-annot-head.is-warn, .pc-node.is-lost .pc-node-name { text-decoration-style: dashed; }
 .pc-notes { left: auto; right: .75rem; }
 .pc-notes-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0; }
 .pc-notes-list { list-style: none; margin: 0; padding: 0; }
 .pc-notes-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
 .pc-notes-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
-.pc-notes-row.is-done .pc-notes-text { color: #777; text-decoration: line-through; }
+.pc-notes-row.is-done .pc-notes-words { color: #777; text-decoration: line-through; }
 .pc-notes-row.is-lost .pc-notes-n { border-bottom: 2px dashed currentColor; }
 .pc-notes-n { font-weight: 600; min-width: 1.2rem; }
 .pc-notes-text { flex: 1; overflow-wrap: anywhere; }
 .pc-notes-text small { display: block; color: #666; }
+/* 0.14 MW.251: the answers under a note, the For the assistant tick and Open again */
+.pc-notes-replies { list-style: none; margin: .25rem 0 0; padding: 0 0 0 .5rem; border-left: 2px solid var(--rule, #ccc); }
+.pc-notes-replies li { margin: 0 0 .2rem; white-space: pre-wrap; }
+.pc-notes-more { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .2rem; cursor: default; }
+.pc-notes-more .pc-check { font-size: .8125rem; }
 
 /* 0.13 MW.52: the Expectations block of the Parameters tab */
 .pc-expect-list { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .5rem; }
@@ -762,6 +859,12 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-expect-row { padding-bottom: .4rem; border-bottom: var(--pen-1) solid var(--line); }
 .pc-expect-row > .pc-input, .pc-expect-new > .pc-input { flex: 1 1 7rem; min-width: 6rem; }
 .pc-expect-row > .pc-select, .pc-expect-new > .pc-select { flex: 0 1 auto; max-width: 100%; }
+/* configuration rules (0.14 MW.145) */
+.pc-rule-what, .pc-rule-line, .pc-rule-note { flex: 1 1 100%; overflow-wrap: anywhere; }
+.pc-rule-note { font-size: .75rem; font-weight: 600; margin: 0 0 .35rem; }
+[data-rule-form] > [data-rule-when], [data-rule-form] > [data-rule-message] { flex: 1 1 100%; }
+[data-rule-list] { font-size: .8125rem; }
+.pc-rule-report { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .75rem; overflow-wrap: anywhere; }
 .pc-expect-row > [data-expect-text] { flex: 1 0 100%; font-size: .875rem; }
 .pc-expect-row.is-error > [data-expect-text] { color: var(--layer-red); font-weight: 700; }
 /* 0.13 MW.119: What makes it slow? */
@@ -775,3 +878,276 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-asl-heavy { white-space: nowrap; }
 .pc-asl-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .pc-asl-h { margin: .5rem 0 .2rem; font-size: .875rem; }
+
+/* 0.14 MW.121: Socket reach */
+.pc-measure.pc-sreach { width: min(19rem, calc(100% - 1.5rem)); }   /* narrow: the fastener and the tool stay in sight */
+.pc-measure.pc-sreach .pc-props { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+.pc-measure.pc-sreach .pc-props .pc-input { width: 100%; }
+.pc-sreach .pc-asl-table th, .pc-sreach .pc-asl-table td { font-size: .75rem; padding: .2rem .25rem; }
+.pc-sreach-verdict { margin: .4rem 0; font-weight: 700; padding: .35rem .5rem; border-left: 4px solid currentColor; }
+.pc-sreach-verdict.is-good { color: var(--layer-green); }
+.pc-sreach-verdict.is-bad, .pc-sreach td.is-bad { color: var(--layer-red); }
+
+/* 0.14 MW.129: the Sensitivity table, in the Properties panel's own text size */
+.pc-sens { width: 100%; border-collapse: collapse; font-size: .75rem; margin: .25rem 0 .5rem; }
+.pc-sens th, .pc-sens td { padding: .15rem .35rem .15rem 0; text-align: right; vertical-align: baseline; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); font-variant-numeric: tabular-nums; }
+.pc-sens th:first-child, .pc-sens td:first-child, .pc-sens-why td { text-align: left; }
+.pc-sens-value { margin-left: .4rem; opacity: .7; white-space: nowrap; }
+.pc-sens-why td { overflow-wrap: anywhere; }
+
+/* 0.14 MW.206: the Reference pictures panel and the numbers of the points clicked on a picture */
+.pc-measure.pc-refpics { width: min(19rem, calc(100% - 1.5rem)); }
+.pc-refpic-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .4rem 0 0; }
+.pc-refpic-line input[type="range"] { flex: 1 1 8rem; min-width: 0; }
+.pc-refpic-row { border-top: 1px solid var(--rule, #ccc); margin-top: .6rem; padding-top: .2rem; }
+.pc-refpic-row .pc-note { margin: .15rem 0 0; }
+.pc-refpic-name { flex: 1; overflow-wrap: anywhere; }
+.pc-refpic-num { display: flex; align-items: center; gap: .3rem; }
+.pc-refpic-num .pc-input { width: 5.5rem; }
+.pc-refpic-ask { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .4rem; }
+.pc-refpic-mark { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid var(--layer-orange, #d9822b); background: var(--sheet-2, #fff); color: var(--ink, #1d232b); font-size: .7rem; line-height: .9rem; text-align: center; pointer-events: none; }
+
+/* MW.61: the template dialog, two fields to a row */
+.pc-form[data-tpl-form] { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .75rem; align-items: end; }
+.pc-form[data-tpl-form] > p, .pc-form[data-tpl-form] > .pc-check { grid-column: 1 / -1; margin: 0; }
+.pc-form[data-tpl-form] > .pc-field { display: flex; flex-direction: column; gap: .15rem; }
+.pc-form[data-tpl-form] > p[hidden] { display: none; }
+
+/* 0.14 MW.146: the editor of a part's own fields */
+.pc-pp-edit { display: flex; flex-direction: column; gap: .5rem; min-width: min(22rem, 80vw); max-height: 60vh; overflow: auto; }
+.pc-pp-edit .pc-note, .pc-pp-edit .pc-props-sub { margin: 0; }
+.pc-pp-field { display: flex; flex-direction: column; gap: .35rem; padding-bottom: .5rem; border-bottom: var(--pen-1) solid var(--line); }
+.pc-pp-edit textarea { width: 100%; resize: vertical; }
+.pc-bom.has-props th, .pc-bom.has-props td { white-space: nowrap; }   /* with the parts' own columns the list scrolls sideways instead of breaking words */
+
+/* 0.14 MW.154: Simplified copy */
+.pc-measure.pc-simp { width: min(26rem, calc(100% - 1.5rem)); }
+.pc-simp-opts { display: grid; gap: .3rem; margin: .5rem 0; }
+.pc-simp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.pc-simp-row .pc-input { width: 6rem; }
+.pc-simp-line { margin: .35rem 0 0; }
+.pc-simp-refused { font-weight: 700; color: var(--layer-red); }
+.pc-simp-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .75rem; }
+.pc-simp-dl dt { font-weight: 600; }
+.pc-simp-dl dd { margin: 0; }
+.pc-simp-list { list-style: none; max-height: 11rem; overflow-y: auto; margin: .2rem 0 0; padding: 0; }
+.pc-simp-list li { margin: 0 0 .2rem; }
+
+/* 0.14 MW.157: Save as a web page, one line per slider */
+.pc-web-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .35rem; align-items: end; margin-bottom: .35rem; }
+.pc-web-row > label { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.pc-web-row .pc-input, .pc-web-row .pc-select { width: 100%; min-width: 0; }
+[data-web-page] [hidden] { display: none; }
+
+/* 0.14 MW.160: views saved by name, in View › Views (named-views-ui.js) */
+.pc-views { display: flex; flex-direction: column; flex: none; max-height: 15rem; overflow-y: auto; }
+.pc-views:empty { display: none; }
+.pc-views-row { display: flex; align-items: center; gap: .15rem; }
+.pc-menu-list .pc-views-row .pc-views-go { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-menu-list .pc-views-row .pc-views-more { flex: none; min-width: 1.75rem; text-align: center; }
+.pc-views-acts { display: flex; flex-direction: column; margin: 0 0 .25rem .5rem; border-left: var(--pen-1) solid var(--line); }
+.pc-views-ask label { display: flex; flex-direction: column; gap: .15rem; }
+.pc-views-ask input { width: 100%; }
+
+/* 0.14 MW.170: typing in the bill of materials. The list scrolls sideways; a cell is a button until it is opened. */
+.pc-bom.has-edit th, .pc-bom.has-edit td { white-space: nowrap; }
+.pc-bom.has-edit td { vertical-align: middle; }
+.pc-bom-num { display: flex; align-items: center; gap: .25rem; }
+.pc-bom-cell { display: block; min-width: 5rem; max-width: 14rem; min-height: 1.5rem; padding: 0 .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit; color: inherit; background: transparent; border: var(--pen-1) solid var(--grid); border-radius: 3px; cursor: text; }
+.pc-bom-cell:hover, .pc-bom-cell:focus-visible { border-color: var(--ink-2); }
+.pc-bom-cell.is-from-part { color: var(--ink-2); }
+.pc-bom td .pc-bom-input { width: 9rem; min-width: 0; height: 1.5rem; padding: 0 .2rem; font: inherit; }
+.pc-bom-dup { color: var(--warn, #a15c00); }
+
+/* 0.14 MW.176: the gap ladder and the part's Print clearance */
+.pc-print-gap { border-top: 1px solid var(--rule, #8884); margin-top: .6rem; padding-top: .4rem; }
+.pc-print-gap input[type="number"] { width: 6rem; }
+.pc-dialog:has([data-print-gap]) { width: min(36rem, 96vw); }   /* its five buttons on one line */
+.pc-dialog:has([data-gap-dialog]) .pc-dialog-text { max-height: calc(100vh - 12rem); overflow: auto; }   /* the buttons stay in view */
+.pc-gap .pc-field { display: flex; flex-direction: column; gap: .15rem; margin-bottom: .35rem; }
+.pc-gap-uses { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; max-height: 8rem; overflow: auto; }
+.pc-gap-answer { border-top: 1px solid var(--rule, #8884); padding-top: .4rem; }
+.pc-gap-answer[data-gap-answer="asked"] { border-top: 0; border-bottom: 1px solid var(--rule, #8884); padding: 0 0 .5rem; margin-bottom: .5rem; }
+.pc-gap-list { list-style: none; padding: 0; margin: 0 0 .5rem; max-height: 10rem; overflow: auto; }
+.pc-gap-list li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .15rem 0; }
+/* 0.14 MW.187: the wall read-out of a magnet pocket */
+.pc-note.pc-wall-ok { color: #1f7a47; }
+.pc-note.pc-wall-thin { color: #a86400; font-weight: 600; }
+.pc-note.pc-wall-through { color: #c0261f; font-weight: 600; }
+
+/* 0.14 MW.224: Save a package (package-ui.js) */
+.pc-dialog.pc-pkg { width: min(36rem, calc(100vw - 2rem)); }
+.pc-dialog.pc-pkg .pc-dialog-text { max-height: 60vh; }
+.pc-pkg-group { margin-top: .75rem; }
+.pc-pkg-h { margin: 0 0 .25rem; font-size: .8125rem; font-weight: 700; }
+.pc-pkg-list { list-style: none; margin: .15rem 0 0; padding: 0 0 0 1.4rem; overflow-wrap: anywhere; }
+.pc-pkg-size { white-space: nowrap; margin-left: .35rem; }
+.pc-pkg-why { margin: .1rem 0 .25rem 1.4rem; }
+.pc-pkg-foot { padding: .5rem 1rem 0; border-top: var(--pen-1) solid var(--line); }
+.pc-pkg-foot p { margin: 0 0 .25rem; overflow-wrap: anywhere; }
+
+/* 0.14 MW.227: shared parameter file, favourites, Build when */
+.pc-share { margin: .25rem 0 .5rem; padding: .4rem .5rem; border: var(--pen-1) solid var(--line); border-radius: var(--radius); font-size: .8125rem; }
+.pc-share p { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.pc-share-actions { margin-top: .5rem; }
+.pc-ptable tr.pc-pshared td { color: var(--ink-2); overflow-wrap: anywhere; }
+.pc-ptable .pc-pfav { display: block; margin: .25rem auto 0; padding: 0; font-size: .8125rem; line-height: 1; }
+.pc-pfav.is-on { color: var(--layer-ochre); }
+.pc-node.is-whenoff { opacity: .55; }
+.pc-when-mark { margin-inline-end: .2rem; font-size: .75rem; }
+.pc-guess-only { margin-inline-end: .9rem; }
+
+/* 0.14 MW.233: Fully define: the dialog's lists, the offer when a sketch is finished, the Offset dimension's menu */
+.pc-define { max-height: min(60vh, 34rem); overflow: auto; display: grid; gap: .5rem; }
+.pc-define > * { margin: 0; }
+.pc-define-list ul { max-height: 12rem; overflow: auto; }
+.pc-define-tol { display: flex; align-items: center; gap: .4rem; font-size: .875rem; }
+.pc-define-tol input { width: 5rem; }
+.pc-define-tolrow { display: flex; flex-wrap: wrap; gap: .6rem; padding-top: .4rem; }
+.pc-offer { position: absolute; left: 50%; transform: translateX(-50%); bottom: .75rem; z-index: 6; display: flex; align-items: center; gap: .6rem; padding: .35rem .6rem; font-size: .875rem; background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 .3rem 1rem rgb(0 0 0 / .18); white-space: nowrap; max-width: 96%; }
+.pc-dimmenu { position: fixed; z-index: 1000; padding: .25rem; background: var(--sheet); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 .3rem 1rem rgb(0 0 0 / .18); }
+
+/* parameter sweep (param-sweep-ui.js; 0.14 MW.263) */
+.pc-dialog.pc-dialog-wide[data-psweep] { width: min(80rem, calc(100vw - 2rem)); }
+.pc-psw-line, .pc-psw-rest, .pc-psw-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.pc-psw-line { margin-bottom: .5rem; }
+.pc-psw-rest[hidden], .pc-psw-range[hidden] { display: none; }
+.pc-psw-field { display: flex; flex-direction: column; gap: .15rem; }
+.pc-psw-field > label { color: var(--ink-2); }
+.pc-psw-field .pc-select { min-width: 8rem; }
+.pc-psw-range .pc-input { width: 7rem; }
+.pc-psw-range [data-psw-list] { width: 20rem; max-width: 100%; }
+.pc-psw-count, .pc-psw-progress { margin: .4rem 0; }
+.pc-psw-wrap { overflow: auto; max-height: 40vh; border: var(--pen-1) solid var(--line); }
+.pc-psw-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.pc-psw-table th, .pc-psw-table td { padding: .15rem .4rem; border-bottom: var(--pen-1) solid var(--grid); text-align: left; vertical-align: middle; }
+.pc-psw-table thead th { position: sticky; top: 0; background: var(--sheet-2); white-space: nowrap; }
+.pc-psw-sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; gap: .2rem; align-items: center; }
+.pc-psw-table td.pc-psw-num { text-align: right; white-space: nowrap; }
+.pc-psw-table td.is-min { background: color-mix(in srgb, #2e7d32 24%, transparent); font-weight: 600; }
+.pc-psw-table td.is-max { background: color-mix(in srgb, #d9822b 28%, transparent); font-weight: 600; }
+.pc-psw-table tr.is-failed td, .pc-psw-why { color: var(--ink-2); }
+.pc-psw-pic { display: block; width: 5rem; height: 3.25rem; object-fit: contain; background: #fff; }
+.pc-psw-pics { display: flex; gap: .75rem; overflow-x: auto; }
+.pc-psw-pics figure { margin: 0; flex: 1 0 15rem; max-width: 24rem; }
+.pc-psw-pics img { width: 100%; height: auto; max-height: 32vh; object-fit: contain; background: #fff; border: var(--pen-1) solid var(--line); }
+
+/* 0.14 MW.270: named spots — the flag stands on the spot (its foot is the point), amber when the spot is off its surface */
+.pc-spots-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.pc-spot-flag { position: absolute; transform: translate(-.35rem, -100%); display: inline-flex; align-items: center; gap: .3em; max-width: 14rem; padding: .15rem .45rem; border-radius: 4px 4px 4px 0; pointer-events: auto; cursor: pointer; white-space: nowrap; font: 600 .75rem/1.2 var(--font-ui, system-ui, sans-serif); background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); }
+.pc-spot-flag span { overflow: hidden; text-overflow: ellipsis; }
+.pc-spot-flag.is-warn { background: #ffbf00; color: #1d1600; border-color: #7a5b00; }
+.pc-spot-flag.is-sel { outline: 2px solid var(--accent, #d9822b); outline-offset: 2px; }
+.pc-spots-table { width: 100%; border-collapse: collapse; margin: .5rem 0; font-size: .75rem; }
+.pc-spots-table th, .pc-spots-table td { text-align: left; padding: .15rem .3rem; border-bottom: 1px solid var(--rule, rgba(128, 128, 128, .35)); }
+.pc-spots-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pc-spots-table tr.is-sel { font-weight: 600; }
+.pc-spots-table tr.is-warn td:last-child { background: #ffbf00; color: #1d1600; }
+
+/* 0.14 MW.273: the Freehand tool card, over the sketch */
+.pc-freehand { position: absolute; z-index: 4; top: 3.5rem; left: .75rem; display: grid; gap: .35rem; width: min(15rem, calc(100% - 1.5rem)); padding: .5rem .65rem; font-size: .875rem; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 .3rem .8rem rgb(0 0 0 / .18); }
+.pc-freehand[hidden], .pc-sketch[hidden] ~ .pc-freehand { display: none; }   /* a sketch closed by undo draws nothing more */
+.pc-freehand-row { display: flex; justify-content: space-between; gap: .5rem; font-weight: 600; }
+.pc-freehand-row span { font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pc-freehand input[type="range"] { width: 100%; margin: 0; accent-color: var(--action); }
+.pc-freehand .pc-check { margin: 0; }
+.pc-freehand output { font-variant-numeric: tabular-nums; }
+.pc-freehand-note { margin: 0; font-size: .75rem; color: var(--ink-2); }
+.pc-blend { position: absolute; z-index: 4; top: 3.5rem; left: .75rem; display: grid; gap: .35rem; width: min(15rem, calc(100% - 1.5rem)); padding: .5rem .65rem; font-size: .875rem; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 .3rem .8rem rgb(0 0 0 / .18); }   /* 0.14 MW.421 */
+.pc-blend[hidden], .pc-sketch[hidden] ~ .pc-blend { display: none; }
+.pc-blend-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-weight: 600; }
+.pc-blend-row span { font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pc-blend input[type="range"] { width: 100%; margin: 0; accent-color: var(--action); }
+.pc-blend-note { margin: 0; font-size: .75rem; color: var(--ink-2); }
+
+/* 0.14 MW.281: Assembly › Place (asm-place-ui.js): the card over the stage, and a grid's row in the tree */
+.pc-measure.pc-place { width: min(17rem, calc(100% - 1.5rem)); font-size: .75rem; }
+.pc-place .pc-note { margin: .35rem 0; }
+.pc-place-row { display: flex; align-items: center; gap: .25rem; }
+.pc-place-row > .pc-node { flex: 1 1 auto; min-width: 0; }
+
+/* 0.14 MW.398: the versions an assistant offered, as tiles */
+.pc-measure.pc-versions { width: min(34rem, calc(100% - 1.5rem)); font-size: .8125rem; }
+.pc-ver-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .5rem; }
+.pc-ver-tile { display: flex; flex-direction: column; gap: .15rem; padding: .4rem; border: var(--pen-1, 1px) solid var(--line, #bbb); border-radius: .35rem; }
+.pc-ver-tile .pc-note, .pc-ver-vals { margin: 0; }
+.pc-ver-vals { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pc-ver-pic { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pc-ver-pic img, .pc-ver-big img { max-width: 100%; height: auto; background: #fff; border-radius: .25rem; }
+.pc-ver-big { margin: .5rem 0 0; }
+.pc-ver-off { opacity: .55; filter: grayscale(1); }
+.pc-ver-tile .pc-btn { align-self: flex-start; margin-top: .25rem; }
+/* 0.14 MW.397: the Checks card */
+.pc-checks { left: auto; right: .75rem; }
+.pc-checks-list { list-style: none; margin: 0 0 .4rem; padding: 0; }
+.pc-checks-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
+.pc-checks-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
+.pc-checks-state { min-width: 5.2rem; font-weight: 600; font-size: .8rem; text-align: center; padding: .05rem .3rem; border-radius: 3px; border: 1px solid currentColor; }
+.pc-checks-state-holds { color: #1d6b34; }
+.pc-checks-state-stale { color: #8a5a00; }
+.pc-checks-state-broken { color: #b3261e; }
+.pc-checks-text { flex: 1; overflow-wrap: anywhere; }
+.pc-checks-text small { display: block; color: #666; }
+.pc-checks-text .pc-checks-reason { color: #b3261e; }
+
+/* MW.223: the button a lesson hint points at (shell-mount.js pointAtStep): a ring that pulses for three seconds */
+.cc-lesson-point { outline: 3px solid var(--ink, #111); outline-offset: 2px; box-shadow: 0 0 0 5px var(--sheet, #fff); position: relative; z-index: 5; }
+@media (prefers-reduced-motion: no-preference) { .cc-lesson-point { animation: cc-lesson-point 1s ease-in-out 3; } }
+@keyframes cc-lesson-point { 50% { outline-offset: 6px; box-shadow: 0 0 0 9px var(--sheet, #fff); } }
+/* 0.14 MW.460: the printed hinge's strain beside the allowed one, and its print check */
+.pc-note.is-over { color: var(--layer-red); font-weight: 700; }
+.pc-hinge-lines { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.pc-hinge-line { text-align: start; white-space: normal; }
+.pc-hinge-line.is-on { border-color: var(--layer-red); color: var(--layer-red); }
+.pc-row-inline { display: flex; gap: .35rem; align-items: center; min-width: 0; }
+.pc-row-inline input { flex: 1 1 auto; min-width: 0; }
+.pc-row-inline input[data-typed="1"] { font-weight: 600; border-color: var(--accent, currentColor); }   /* MW.464: a typed title block value */
+.pc-restore-look { position: absolute; left: 50%; top: .6rem; transform: translateX(-50%); z-index: 20; display: flex; gap: .5rem; align-items: center; padding: .35rem .6rem; background: var(--sheet); border: 1px solid var(--line, #8886); border-radius: 6px; box-shadow: 0 2px 8px #0003; max-width: 92%; }   /* 0.14 MW.357: Look at a restore point */
+/* 0.14 MW.334: the Blocks card of the sketch editor */
+/* Scoped to the card itself (2026-12-10, owner's picture of /use-stage/partcraft): `.pc-block` is also every section of PartCraft's side panels,
+   and the bare rule held all of them to 19rem, so a wide panel showed an empty band at its right. */
+.pc-block[data-block-card] { width: min(19rem, calc(100% - 1.5rem)); max-height: calc(100% - 5rem); overflow: auto; top: 3.5rem; left: auto; right: .75rem; }
+.pc-block[data-block-card][hidden] { display: none; }
+.pc-block-row { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; padding-block: .2rem; border-top: var(--pen-1) solid var(--line); }
+.pc-block-use { display: flex; align-items: center; gap: .4rem; flex: 1 1 100%; justify-content: flex-start; }
+.pc-block-use[aria-pressed="true"] { outline: var(--pen-2, 2px) solid currentColor; }
+.pc-block-pic { width: 3.5rem; height: 2.25rem; }
+
+/* 0.14 MW.361: the Check for machining / Check for molding card */
+.pc-mc { left: auto; right: .75rem; width: min(30rem, calc(100% - 1.5rem)); }
+.pc-mc-sets, .pc-mc-fields, .pc-mc-dirs { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin: .4rem 0; }
+.pc-mc-fields .pc-field { display: grid; gap: .1rem; min-width: 9rem; }
+.pc-mc-list, .pc-mc-setups ul { list-style: none; margin: 0 0 .4rem; padding: 0; }
+.pc-mc-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); }
+.pc-mc-row.is-fail { cursor: pointer; }
+.pc-mc-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
+.pc-mc-state { min-width: 4.2rem; font-weight: 600; font-size: .8rem; text-align: center; padding: .05rem .3rem; border-radius: 3px; border: 1px solid currentColor; }
+.pc-mc-state-pass { color: #1d6b34; }
+.pc-mc-state-fail { color: #b3261e; }
+.pc-mc-text { flex: 1; overflow-wrap: anywhere; }
+.pc-mc-text small { display: block; color: #666; }
+.pc-mc-swatch { display: inline-block; width: .8rem; height: .8rem; border: 1px solid var(--ink, #111); vertical-align: middle; }
+/* 0.14 MW.294: Check sheet metal */
+.pc-sheetcheck { left: auto; right: .75rem; display: block; }
+.pc-sheetcheck .pc-checks-row { align-items: center; justify-content: space-between; }
+.pc-sheetcheck .pc-checks-text { display: grid; gap: .1rem; flex: 1; }
+.pc-sheetcheck-limits > summary { cursor: pointer; font-weight: 600; margin: .4rem 0 .2rem; }
+.pc-sheetcheck .pc-field { display: flex; align-items: center; gap: .4rem; margin: .2rem 0; }
+.pc-sheetcheck .pc-field .k { flex: 1; }
+.pc-sheetcheck input.pc-input { width: 5.5rem; }
+
+/* 0.14 MW.324: the history slider (step-look.js) */
+.pc-hslider { display: flex; flex-direction: column; gap: .25rem; margin: 0 0 .35rem; }
+.pc-hslider[hidden] { display: none; }
+.pc-hslider-row { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.pc-hslider-lab { font-size: .8125rem; white-space: nowrap; }
+.pc-hslider-in { flex: 1 1 auto; min-width: 0; }
+.pc-hslider-word { font-size: .8125rem; min-height: 1.2em; }
+.pc-hslider-acts { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.pc-hslider-open { display: inline-flex; align-items: center; gap: .25rem; margin: 0; font-size: .8125rem; }
+.pc-node.is-looked { outline: 2px solid var(--layer-green, #2e9e5b); outline-offset: -2px; }
+
+/* 0.14 MW.454: the template editor of Part from a code */
+[data-tpl-window] textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; width: 100%; resize: vertical; min-height: 8rem; }
+[data-tpl-window] .pc-row-inline { flex-wrap: wrap; margin: .35rem 0; }
+.pc-bom-cell.is-code-off { font-style: italic; }   /* 0.14 MW.454: the part no longer matches its code */

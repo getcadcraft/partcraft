@@ -45,7 +45,7 @@ export function newToolClick(ed, x, y, sn) {
       ed.pathCount = n;
       const r = ed.runTool(t('ui.sketch.op.ppattern'), (sk) => LK.addPattern(sk, ids, { kind: 'curve', path: h.id, count: n }), () => t('ui.sketch.ppattern.done', { n }));
       if (r) { ed.setTool('select'); ed.sel = new Set(r.made.filter((id) => S.byId(ed.sk, id)?.type !== 'point')); ed.host.changed(); ed.draw(); }
-    });
+    }, null, 'count');
     return;
   }
   const st = ed.step || (ed.step = { pts: [] });
@@ -80,7 +80,7 @@ export function newToolClick(ed, x, y, sn) {
         for (const [pid, q] of [[r.p0, a], [r.a, apex], [r.p1, b]]) if (!q.ref) ed.joinSnap(sk, pid, q);
         return r;
       }, () => t('ui.sketch.conic.done', { kind: t('ui.sketch.conic.kind.' + CV.conicKind(rho)), rho: fmt(rho, 3) }));
-    });
+    }, null, 'number');
     ed.draw();
     return;
   }

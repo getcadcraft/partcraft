@@ -13,14 +13,16 @@
  *   { k:'q', faces:[2], p, o, n, r, side } the end of a circle seen edge-on, toward the model direction `side`
  *   { k:'on', faces:[2], p, f | ang }     a point along a straight edge (f: from its middle, in lengths) or round a circle
  *   { k:'axis', face, p, o, d, r }        a round face's axis (center lines)
+ *   { k:'ring', holes:[3+ 'c'], o, n, r } the circle through the centers of a ring of holes (a bolt circle, MW.165)
  *   { k:'uv', uv:[u,v] }                  a point of the view itself (flat pattern, aligned section, unnamed mesh): it holds
  *                                         only while a drawn line still passes through it
  * p, o, n, a, b, d, side are model coordinates (mm) as they were when attached or last accepted (Update drawing).
  */
 import * as V from './vec.js';
+import { onOneCircle, MAX_RING } from './drawing-bolt-circle.js';   // MW.165
 
 const dist = (a, b) => V.len(V.sub(a, b));
-const KINDS = ['v', 'm', 'l', 'c', 'q', 'on', 'axis', 'uv'];
+const KINDS = ['v', 'm', 'l', 'c', 'q', 'on', 'axis', 'ring', 'uv'];
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const r3d = (p) => p.map(r6);
 
@@ -102,6 +104,12 @@ export function axisExtent(ix, face, o, d) {
  */
 export function resolveAnchor(ix, a, viewDir = null) {
   if (a.k === 'uv') return { ...a };
+  if (a.k === 'ring') {   // MW.165: every hole found again, and still on one circle
+    const holes = a.holes.map((h) => resolveAnchor(ix, h, viewDir));
+    if (holes.some((h) => !h)) return null;
+    const q = ringOf(holes);
+    return q ? { ...a, holes, ...q, pt: q.o } : null;
+  }
   if (a.k === 'v') {
     const key = [...a.faces].sort().join('|');
     const v = nearestBy(ix.verts.filter((q) => q.key === key), a.p, (q) => q.p);
@@ -131,6 +139,16 @@ export function resolveAnchor(ix, a, viewDir = null) {
   else out.pt = quadrant(c, a.side, viewDir);
   return out;
 }
+/** MW.165: the circle through the centers of circle anchors → { o, n, r } (model), or null when they are not on one. */
+export function ringOf(holes) {
+  const n = canon(holes[0].n), [e1, e2] = planeAxes(n), o0 = holes[0].o;
+  const pts = holes.map((h) => { const q = V.sub(h.o, o0); return [V.dot(q, e1), V.dot(q, e2)]; });
+  // two holes named alike (one gone, its neighbor found twice) are no ring
+  if (holes.some((h, i) => holes.some((g, j) => j > i && dist(g.o, h.o) < 0.05))) return null;
+  if (holes.some((h) => Math.abs(V.dot(V.sub(h.o, o0), n)) > 0.01)) return null;
+  const c = onOneCircle(pts);
+  return c ? { o: V.add(o0, V.add(V.mul(e1, c.c[0]), V.mul(e2, c.c[1]))), n, r: c.r } : null;
+}
 /** The end of a circle seen edge-on: its extreme square to both its normal and the view, on the side `side`. */
 export function quadrant(c, side, viewDir) {
   let e = viewDir ? V.cross(c.n, viewDir) : side;
@@ -142,7 +160,7 @@ export function quadrant(c, side, viewDir) {
 
 /** The model point an anchor stands for from its stored numbers alone (where a thing whose edge is gone is still drawn). */
 export function storedPoint(a, viewDir = null) {
-  if (a.k === 'c') return a.o;
+  if (a.k === 'c' || a.k === 'ring') return a.o;
   if (a.k === 'q') return quadrant({ c: a.o, n: a.n, r: a.r }, a.side, viewDir);
   if (a.k === 'axis') return a.ends ? V.mul(V.add(a.ends[0], a.ends[1]), 0.5) : a.o;
   if (a.k === 'on' && a.last) return a.last;
@@ -153,6 +171,7 @@ export function storedPoint(a, viewDir = null) {
 export function stored(a) {
   if (a.k === 'uv') return { k: 'uv', uv: [r6(a.uv[0]), r6(a.uv[1])] };
   if (a.k === 'v') return { k: 'v', faces: [...a.faces], p: r3d(a.p) };
+  if (a.k === 'ring') return { k: 'ring', holes: a.holes.map(stored), o: r3d(a.o), n: r3d(a.n), r: r6(a.r) };
   if (a.k === 'm') return { k: 'm', faces: [...a.faces], p: r3d(a.p) };
   if (a.k === 'l') return { k: 'l', faces: [...a.faces], p: r3d(a.p), a: r3d(a.a), b: r3d(a.b) };
   if (a.k === 'c') return { k: 'c', faces: [...a.faces], p: r3d(a.p), o: r3d(a.o), n: r3d(a.n), r: r6(a.r) };
@@ -170,6 +189,11 @@ const NAME = (s) => typeof s === 'string' && s.length > 0 && s.length <= 300 && 
 export function readAnchor(a) {
   if (!a || typeof a !== 'object' || !KINDS.includes(a.k)) return null;
   if (a.k === 'uv') return vec(a.uv, 2) ? { k: 'uv', uv: [...a.uv] } : null;
+  if (a.k === 'ring') {   // MW.165
+    if (!Array.isArray(a.holes) || a.holes.length < 3 || a.holes.length > MAX_RING || !vec(a.o, 3) || !vec(a.n, 3) || !finite(a.r) || a.r <= 0) return null;
+    const holes = a.holes.map((h) => (h?.k === 'c' ? readAnchor(h) : null));
+    return holes.every(Boolean) ? { k: 'ring', holes, o: [...a.o], n: [...a.n], r: a.r } : null;
+  }
   if (a.k === 'axis') {
     if (!NAME(a.face) || !vec(a.p, 3) || !vec(a.o, 3) || !vec(a.d, 3) || !finite(a.r)) return null;
     if (a.ends !== undefined && !(Array.isArray(a.ends) && a.ends.length === 2 && a.ends.every((q) => vec(q, 3)))) return null;

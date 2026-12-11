@@ -1,12 +1,12 @@
 ---
 title: Check an assembly for clashes and motion
-summary: Find parts that overlap with Clash, drag any joint's values to watch the motion, and sweep a joint through its range to find where parts collide.
+summary: Find parts that overlap with Clash or come closer than a gap with Clearance check, drag any joint's values to watch the motion, and sweep a joint through its range to find where parts collide.
 section: tasks
 order: 120
-keywords: interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose
+keywords: find fasteners, fastener, recognise screws, nuts and washers, hardware, mark as fastener, socket reach, socket, wrench, spanner, tool access, can a socket reach it, bolt head, nut, clearance, clearance check, minimum gap, smallest gap, print in place, csv, export results, swing, interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose, simplify, simplified copy, shrinkwrap, envelope, share, protect, hide the inside, hand over
 ---
 
-Two checks run on the parts as they are placed: **Clash** looks for overlapping material right now, and the **motion check** moves one joint through its range and looks for overlaps along the way.
+Three checks run on the parts as they are placed: **Clash** looks for overlapping material right now, **Clearance check** (in the lab) lists parts that come closer than a gap, and the **motion check** moves one joint through its range and looks for overlaps along the way.
 
 ## Check for interference
 
@@ -38,6 +38,25 @@ Modeled threads (see [Threads on shafts and bores, drawn or modeled](topic:threa
 Under **Interference**, **Show** has a box for each kind: clear **Thread fit** and **Touching faces** to see only the clashes that matter. **Hide this pair** beside a result hides that pair of parts whatever kind it is. Hidden results are counted ("2 results hidden by these filters"), and **Show the hidden pairs again** brings the pairs back. The status bar counts hidden results too.
 
 The filters are saved with the assembly, and each change is one {{key:Mod+Z}} step. **Sweep a joint for clashes** (below) uses them too. An assembly with filters is saved as version 4, which earlier PartCraft versions refuse to open instead of losing the filters.
+
+## Check clearance: what comes closer than a gap
+
+{{ui:Clash}} says what overlaps or touches. **Clearance check** says what comes close without touching: whether a hinge printed in one piece will fuse, or what a cover nearly meets.
+
+1. In an assembly choose **Assembly › Clearance** (**Clearance check** on the ribbon and in the command search).
+2. Type the **Gap (mm)**, 0.3 to begin with, and choose **Check**.
+
+Every pair of parts closer than the gap is listed, tightest first, with the smallest distance between them. A pair exactly as far apart as the gap is not listed. Click a result to select both parts and draw a line between the closest points. Pairs that touch or overlap are not gaps: they are counted in one line with a link that runs {{ui:Clash}}. **Hide this pair** and the other filters under **Interference** apply here too, and what they hide is counted.
+
+**Chosen pairs** checks only the pairs you care about, each with its own gap: pick **Part A** and **Part B**, type **Its gap (mm)** and choose **Add pair**, then **Check these pairs**. Adding the same two parts again changes their gap.
+
+The gap and the chosen pairs are saved with the assembly, and each change is one {{key:Mod+Z}} step. An assembly with chosen pairs is saved as version 11, which PartCraft 0.13 and earlier refuse to open instead of losing the pairs. Results are not saved, and are cleared when a part, its place or these settings change.
+
+The distance is measured on the triangles the parts are drawn with, so a gap between curved faces reads to the fineness of those triangles: a 9.6 mm pin in a 10 mm hole reads within 0.01 mm of 0.2 mm. A box test skips pairs that are too far apart to matter. For a worked example with pictures see [Check the clearance between a pin and its hole](topic:check-clearance). The gaps between the bodies of one part are not checked. Assemblies of several hundred parts have not been tried.
+
+## Save the results as CSV
+
+**Save CSV** and **Copy**, under the Clearance check's list and under the **Interference** results, write the rows shown (hidden ones are left out): part A, part B, the kind of result, the shared volume in mm³ or the distance in mm, and x, y, z of a point. The point is the one on part A for a clearance, a place where the faces touch, or the middle of the box around the shared volume for an overlap (for a ring-shaped overlap that is inside the ring). Numbers use a point as the decimal mark in every language.
 
 ## Watch the motion
 
@@ -73,6 +92,8 @@ This sweep does not stop at contact (a motion study can, below), and gravity is 
 
 After **Run**, the **Step through the run** bar moves the assembly to any step (the time, the value and whether parts clash there are shown beside it); the joint keeps its own value, and **Back to the model** puts the assembly back. The study's settings are saved in the assembly file; its results are made again by **Run**.
 
+With **Measure the clearance** ticked, type a **Smallest allowed gap (mm)** (empty = off) before **Run**. A step where two parts come closer than it, touching included, is counted, listed with the two parts and the joint's value there, and marked on the **Clearance** plot, which also draws the limit as a dashed line.
+
 
 ### Stop when parts touch
 
@@ -85,6 +106,41 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 - It stops; it does not push, bounce or slide the parts, and it works out no forces.
 - The check uses the mesh kernel's faceted parts. Two round faces of the same size turning in each other can overlap by slivers: allow more overlap or ignore that pair.
 
+## Keep the path of a point
+
+In the motion card, follow a point, set the joint's range and choose **Run**, then **Keep the trace** beside the point. The line it draws stays in the view after the card is closed, is listed under **Traces** in the assembly tree, and is saved in the assembly file. An assembly that holds a trace cannot be opened by an earlier version of PartCraft.
+
+**Seen from** (in the card before you keep it, or in the trace's panel) chooses which part the line is recorded against. **The fixed part** gives the path as you see it. Another part gives the path as seen by something riding on that part, and the line moves with it.
+
+Click the trace in the tree for its panel:
+
+- Its name, length, number of points and time.
+- **Update** runs its study again with the parts as they are now and replaces the line. The line never changes by itself, so press **Update** after you edit a part or a joint.
+- **Save CSV** writes time, X, Y and Z, in millimeters, in the axes of the assembly (or in the own axes of the part the trace is seen from).
+- **Save DXF** (one 3D polyline) and **Save SVG** are turned so that one side faces you: **DXF and SVG look along** chooses it. **Its flattest side** shows a flat path at its true size. The DXF is only turned, never squashed. A flat drawing program, CadCraft included, drops the third coordinate when it opens a 3D polyline, so a path that is not flat on a side is seen from that side only.
+- **Delete trace**, or select it and press Delete. The eye beside its row hides it.
+
+A point you clicked stays the same distance from the middle of the face you clicked it on, so a point on the end face of an arm moves out when you make the arm longer. If the part, the joint or that face is removed, the trace is marked **out of date** and keeps its old line.
+
+With **Measure** (key M), click the line for its length, then a second thing (**Shift**+click for a whole part) for the least distance between them.
+
+- The line runs straight from one step of the study to the next, so on a curve it reads a little short: at 24 steps a full circle reads about 0.3 % short. Use more steps (up to 400) for a closer line. Points closer than 0.01 mm to a straight run are left out.
+- A trace is a line in the assembly. It cannot yet be used as a sketch curve inside a part, and the space a whole part sweeps through is not made.
+
+## Contact sets: parts that stop when they touch
+
+A contact set is a named list of parts, or **All parts**, that you switch on or off. With a set on, a joint you move stops at the first place two of its parts touch, so you do not have to type limits.
+
+1. In the Assembly panel, under **Contact sets**, choose **New contact set…**. Tick two or more parts (or **All parts**), give it a name and choose **Make contact set**. A part's own panel lists the sets it is in.
+2. Drag a joint's slider, or type a value. The movement stops where the parts meet, the two parts light up, and the status line says for instance "Stopped: Leaf 1 touches Leaf 2 at 37.5°". A typed value beyond that point is refused with the same line.
+3. Untick the set to let the parts pass through each other again. **Delete** removes the set; the parts stay. Sets are saved in the assembly file.
+4. A motion study stops the same way when you tick **Stop at contact sets** on its card, and marks the time it stopped.
+5. **Only parts of** limits Clash and the Clearance check to the parts of one set.
+
+Parts joined rigidly (a rigid joint, a rigid group, a sub-assembly), and pairs that already touch or overlap where the move starts, are left out of the stop; the status line names the pairs that were left out. Round faces are facets in the mesh, so two round parts of the same size turning in each other may touch by slivers.
+
+If the search takes too long while you drag, PartCraft tests only the value you release at and puts the joint back if the parts touch there; the log says so with the part counts. This is a stop, not a physical simulation: there is no friction and parts do not push each other.
+
 ## A contact study
 
 **Assembly › Contact** shows how an assembly carries its loads where parts press on each other. Each part brings its own supports, loads and material from its own **Simulation** study (a fixed face on one part, a force on another); here you choose the pairs. **Add a pair**, then **Pick side A** and click faces of one part, **Pick side B** and click faces of a different part (a click on a chosen face takes it off; Esc or Done ends the picking). A pair is **Frictionless** (the parts press but slide) or **Bonded** (they stay together); the stiffness factor sets how hard the contact resists sinking in (20 is a fair start, 1000 for a stiff steel stack).
@@ -93,7 +149,7 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 
 **Export CalculiX deck** writes the same model as a CalculiX input file (.inp). CalculiX is a separate program you install and run yourself; **Read CalculiX results (.frd)** then reads the displacements back on this assembly's mesh and refuses a file made for another mesh. The solver here is plastic-capable but not explicit dynamics, and nothing here is a certified analysis: have an engineer check anything that matters.
 
-Notes pinned to a part (Notes on the part) stay with the part; notes on parts placed in an assembly are not shown in the assembly yet.
+Notes pinned to a part (Notes on the part) stay with the part. In an assembly, a note on a face of a placed part is kept on the assembly and goes with the part when it moves; the part's own notes show beside them, read-only.
 
 ## What makes it slow?
 
@@ -133,3 +189,101 @@ Under the table, one sentence for each rule that applies, naming the part. If no
 ### Not built
 
 The report names what to try; it does not change anything for you. It does not show the time of each feature inside a part, memory figures, or a comparison of two runs, and a sub-assembly is not opened one level down: its parts are listed like any other.
+
+## Find fasteners
+
+An assembly from a STEP file often holds screws, nuts and washers under names like Body12. {{ui:Find fasteners}} picks them out by their shape, so the parts list can group them or leave them out. Choose it in the Assembly group of the toolbar (in the PRO-cad1 Ribbon layout: the {{ui:Assembly}} tab, {{ui:Joints}} panel), or under the parts list in the assembly panel.
+
+**It goes by shape and proportions. It reads no thread and no standard, and it can be wrong.** Nothing is marked until you accept it.
+
+1. The card lists each part that looks like a fastener once, with its kind, the size read from the shape, how sure the match is and how many copies there are. Click a name to select a copy.
+2. Clear the tick of any row that is wrong. Rows marked **Maybe** start unticked; {{ui:Tick all}} ticks them too.
+3. Choose {{ui:Accept ticked}}. The tree shows each marked part as a screw, nut or washer, and the assembly box counts the marked copies. One {{ui:Undo}} takes the whole lot off again.
+
+### What counts as what
+
+- **Washer:** a flat round ring with one hole, at most a quarter as thick as it is wide. One thicker than 0.18 of its width is only a **Maybe**.
+- **Nut:** a hole through a six-sided body, between 0.3 and 1.5 hole diameters high and 1.3 to 2.2 hole diameters across the flats. A four-sided one is only a **Maybe**, because any square block with a hole looks like that.
+- **Screw:** a round shank with one head, 1.3 to 2.5 shank diameters wide and shorter than the shank, and at least 1.5 shank diameters long in all. Studs and set screws have no head and look like pins, so they are not found.
+- A standard part is listed as **Standard part**. A standard pin, bearing, key or gear is not listed.
+- Every round surface must be on one line. A flanged part with bolt holes, or a part with several holes, is not listed.
+- A part that is only triangles (an STL, OBJ or 3MF body) has no round surfaces to read, so it is not found. A STEP file keeps them.
+
+A ring, a spacer or a pin with a head can be shaped just like a fastener. Look at the list before you accept.
+
+### Marking by hand
+
+Right-click a part in the tree and choose **Mark as fastener**: Screw, Nut, Washer or Not a fastener. The same choice is in the right panel when a part is selected. The mark belongs to the part, so every copy has it.
+
+The marks are saved in the assembly file. A PartCraft from before this was added opens the file and leaves them out; saving there loses them. A mark stays when you edit the part, so check it again after changing its shape.
+
+## Can a socket reach it?
+
+Before a part is made, check that a socket can get onto a screw head or nut. Choose {{ui:Socket reach}} in the Assembly group (in the PRO-cad1 Ribbon layout: the {{ui:Assembly}} tab, {{ui:Joints}} panel), then click the head or the nut. PartCraft tries a socket on a straight extension with the wrench head at its far end, along the screw's axis, and says one of these:
+
+- "Reaches, 1.8 mm clear at the tightest place (by Side plate<1>), the wrench can swing 140°."
+- "Does not reach: Roof<1> is in the way 20 mm above the head." "Beside the head" means the socket cannot come down over the head.
+
+The tool is drawn see-through in place, green when it reaches and red when it does not, and the parts in the way are marked red. {{ui:Close}} or {{key:Esc}} closes the card and takes the tool out of the view.
+
+### What is tried
+
+The tool is tried where it sits on the fastener. **The way you bring it there is not checked:** a part farther out along the axis, beyond the wrench head, is not counted.
+
+- **The socket** from the top of the head upward, and beside the head down to the face it sits on, so a counterbore that is too narrow is found.
+- **The extension** above the socket, and **the wrench head** above that. Each is a solid cylinder.
+- **The swing:** a bar as long as the handle, as thick as the wrench head is high, turned about the axis in 2° steps. The answer is the largest unbroken angle.
+- Hidden parts are still checked: hiding a part does not take it out of the way.
+- The screw or nut itself and its washers are left out. For a nut, the screw through it is left out too, and the card says how far its end stands past the nut: your socket must be hollow at least that deep.
+
+### The sizes are yours to type
+
+The fields start with PartCraft's own estimate from the size across the flats. It is not a standard: **measure your own socket** and type what you find. What you type is kept on this computer, not in the assembly: the socket's diameter and length for that size across the flats, the other sizes for every fastener. {{ui:Back to the estimate}} forgets them. A socket outside diameter that is not larger than the head is refused, and the card gives the head's size.
+
+### Many at once, and other heads
+
+{{ui:All standard fasteners}} checks every standard screw and nut and lists one line for each. Click a name to see it in the view; {{ui:Save CSV}} saves the same lines.
+
+You can also click a round or six-sided boss on a part that is not a standard part. For a round face its diameter is taken as the size, and the card says so.
+
+### How exact it is
+
+The check uses the parts' flat facets, so a figure near a round face can be out by the amount the card gives. Check for clashes is separate: it compares the parts with each other, not with a tool. Nothing is written to the assembly.
+
+### Not built
+
+Other kinds of wrench (open-end, ring, hex key), universal joints, and a table of standard socket sizes are not built.
+
+## Simplified copy
+
+To hand someone the shape of an assembly without what is inside it, choose {{ui:Simplified copy}} in the Assembly group (in the PRO-cad1 Ribbon layout: the {{ui:Assembly}} tab, {{ui:Joints}} panel), set the choices and choose {{ui:Work out}}. The card then shows the parts and triangles before and after, the size before and after, and every part that was left out, with the reason. Click a name in that list to select the copy in the assembly and check it. Nothing in the assembly changes: no undo step is added and the file is not marked as changed. You can also find it in the command search while an assembly is open: type simplify or shrinkwrap.
+
+If some parts are not built yet, the card says how many; choose {{ui:Build them now}} first. If the assembly changes after the copy was worked out, the old result is dropped: choose {{ui:Work out}} again. The choices on the card are not saved in the assembly or in your settings.
+
+**The copy is made of flat facets.** **A part that shows only through a gap narrower than the look resolves may be left out: check the list.**
+
+### The choices
+
+- {{ui:Leave out parts that cannot be seen}} (on): see below.
+- {{ui:Leave out parts smaller than}} (off): a length in mm. A part is small when the diagonal of the box round it is shorter. Small parts are taken out first, then the look is made, so what was behind a small part can be seen. Leaving out small parts can make the copy smaller overall; the card says by how much.
+- {{ui:Fill inner hollows}} (on): a closed empty space inside a part is filled. An opening to the outside is not a hollow, so a bore or a pocket stays.
+- {{ui:Result}}: {{ui:Each part a piece of its own}} keeps the parts apart, so the space between two parts (a box under a lid) is still there in the file. {{ui:One closed solid}} joins them into one body, and with {{ui:Fill inner hollows}} on the space they close in is filled too. Parts that do not touch stay separate pieces, and the card says how many. If a part is not closed, the card names it and the choice goes back to separate pieces.
+- {{ui:Keep names and colors}} (on): off, every piece is grey and named Part 1, Part 2 and so on. One closed solid has no part colors.
+
+Hidden copies are left out of the copy and are not looked at. A part that did not build is not in the copy, and the card names it.
+
+### How "cannot be seen" is decided
+
+PartCraft draws the assembly from 26 directions (the faces, edges and corners of a cube), each picture 512 points across, and notes which part shows at each point. A part that shows at 4 points or more in some picture is kept. The width of one point is the figure the card gives as "The look resolves". A part that alone reaches the outermost size of the assembly is always kept, so leaving out unseen parts never changes the size.
+
+Things that follow from this: a part seen only from a direction between the 26 may be left out, and so may a part that shows less than the look resolves. A part you can see through a window is kept, whole.
+
+### Saving
+
+{{ui:STL}}, {{ui:3MF}} or {{ui:STEP (faceted)}} saves one file named after the assembly with "-simplified". 3MF and STEP hold each piece on its own, with its name and color. STL is one mesh without names or colors. A STEP file made this way has flat faces only, not true cylinders.
+
+PartCraft's own {{ui:Import}} makes one body of a whole file. To open a copy there, choose {{ui:One closed solid}} before saving: pieces that meet edge to edge, such as a lid flush with its box, do not make one closed body otherwise. The file name still carries the assembly's name: rename it if that should not travel.
+
+### Not built
+
+Small holes and fillets are not taken off the outside ({{ui:Defeature}} does that on a single part). There is no link that updates the copy when the assembly changes, no exact copy with true curved faces, and the copy is not placed back into the assembly as a part.

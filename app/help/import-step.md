@@ -52,10 +52,16 @@ The triangles are stored **inside** the `.partcraft.json` file, so the part file
 | "… faces of a kind that is not read (…) were skipped." | A rare surface type. Ask for the model with plain or B-spline surfaces |
 | "It does not close …" | The faces do not make a closed solid (a surface model, or faces left out). PartCraft shows the openings and adds nothing |
 
+## Colors of the file (0.14, in the lab)
+
+When the file gives colors to its solids, shells or faces (including colors named in the file, such as red or cyan, and colors given to a placed copy in an assembly), PartCraft reads them. The Open box says how many bodies had colors. The part comes in with those colors; a face that has its own color keeps it over its solid's color. An assembly still comes in as one body, with the colors on its faces. Where a file gives no color, the part shows in the usual gray. A transparency in the file is read but not shown.
+
+In the Part panel, {{ui:Show the file's colors}} switches them off and on: off uses the part's own finish. It rebuilds the part, and Undo takes it back. {{ui:Export}} to 3MF, GLB and OBJ writes the colors, one piece for each color.
+
 ## Limits
 
 - Curved faces are drawn and measured as flat facets, as in every part this version builds. PartCraft keeps the file's own flat faces, cylinders, cones, spheres and tori with the body, so {{ui:Export}} › {{ui:STEP AP242 (exact solid)}} writes them back as true surfaces, holes as holes, together with the features you add. Faces the file gives as splines, sweeps or surfaces of revolution stay facets in the export. A part saved before 0.9.1 has no kept surfaces: open the STEP file again to get them.
 - {{ui:Export}} › {{ui:DXF of the sketch or flat face}} with a flat face picked writes a round hole of the file as a true circle.
-- Colors and PMI (tolerances in the file) are not read. {{ui:Open}} also does not keep the file's product names or assembly structure; {{ui:Open many STEP}} does keep product names and where each part sits: [Open many STEP files at once](topic:open-many-step-files).
-- Besides STEP, PartCraft opens STL, OBJ and 3MF meshes ([Open an STL, OBJ or 3MF](topic:open-meshes)) and `.3dm` files ([Open a .3dm model](topic:open-3dm-files)) as solid bodies. FreeCAD `.FCStd` files open as a new part ([Open a FreeCAD file](topic:open-fcstd-files)), and `.sc` and `.solidcraft` designs from their saved solids ([Open a .sc design file](topic:open-sc-files)). `.sldprt` and `.sldasm` files open too ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and other programs' other native files are not supported.
+- PMI (tolerances in the file) is not read. {{ui:Open}} also does not keep the file's product names or assembly structure; {{ui:Open many STEP}} does keep product names and where each part sits: [Open many STEP files at once](topic:open-many-step-files).
+- Besides STEP, PartCraft opens STL, OBJ and 3MF meshes ([Open an STL, OBJ or 3MF](topic:open-meshes)) and `.3dm` files ([Open a .3dm model](topic:open-3dm-files)) as solid bodies. FreeCAD `.FCStd` files open as a new part ([Open a FreeCAD file](topic:open-fcstd-files)), and `.sc` and `.solidcraft` designs from their saved solids ([Open a .sc design file](topic:open-sc-files)). `.sldprt` and `.sldasm` files open too ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and several other programs' own files open as solid bodies through the conversion engine: [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files).
 - A part with a STEP solid imported by a build that had the exact kernel keeps the STEP text; this version skips that feature ("not built"). Open the STEP file again to bring it in as triangles.

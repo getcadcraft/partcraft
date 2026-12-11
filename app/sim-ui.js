@@ -216,7 +216,7 @@ export function kit(host) {
     i.addEventListener('change', () => onchange(i.checked));
     return el('label', { className: 'pc-check span' }, i, label);
   };
-  const btn = (label, onclick, cls = 'pc-btn', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
+  const btn = (label, onclick, cls = 'pc-btn btn-line btn-xs-cc', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
   return { field, num, sel, check, btn };
 }
 
@@ -254,8 +254,8 @@ export function renderItems(host, ctx, box, K, kinds) {
   if (kind === 'preserve' || kind === 'obstacle') g.append(...K.field(kind === 'preserve' ? t('study.ui.keep_solid') : t('study.ui.keep_empty'), K.num(it.t, (v) => set(t('study.ui.region_thickness'), (r) => { r.t = v; }), { min: 0, max: 1000, data: { simThick: '1' } })));
   if (it.faces) g.append(el('span', { className: 'k' }, t('study.ui.faces')), el('span', { className: 'v' }, faceWords(host, it.faces)));
   const acts = el('div', { className: 'pc-actions' });
-  if (it.faces) acts.append(K.btn(ctx.picking ? t('study.ui.done_picking') : t('study.ui.pick_faces'), () => { ctx.picking = !ctx.picking; host.status(ctx.picking ? t('study.ui.picking_on') : t('study.ui.picking_done')); host.renderPanel(); }, 'pc-btn' + (ctx.picking ? ' is-primary' : ''), { dataset: { simPick: '1' }, 'aria-pressed': String(ctx.picking) }));
-  acts.append(K.btn(t('study.ui.delete'), () => { edit(host, ctx, t('study.ui.delete_item', { item: itemName(kind, it) }), (s) => { s[kind] = s[kind].filter((y) => y.id !== it.id); }); ctx.sel = null; ctx.picking = false; host.renderPanel(); }, 'pc-btn', { dataset: { simDelete: '1' } }));
+  if (it.faces) acts.append(K.btn(ctx.picking ? t('study.ui.done_picking') : t('study.ui.pick_faces'), () => { ctx.picking = !ctx.picking; host.status(ctx.picking ? t('study.ui.picking_on') : t('study.ui.picking_done')); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (ctx.picking ? ' is-primary' : ''), { dataset: { simPick: '1' }, 'aria-pressed': String(ctx.picking) }));
+  acts.append(K.btn(t('study.ui.delete'), () => { edit(host, ctx, t('study.ui.delete_item', { item: itemName(kind, it) }), (s) => { s[kind] = s[kind].filter((y) => y.id !== it.id); }); ctx.sel = null; ctx.picking = false; host.renderPanel(); }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { simDelete: '1' } }));
   box.append(el('div', { className: 'pc-block' }, g, acts, el('p', { className: 'pc-note' }, describe(it))));
 }
 

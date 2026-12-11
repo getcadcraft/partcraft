@@ -8,14 +8,27 @@ keywords: airfoil, aerofoil, wing section, naca, naca 0012, naca 2412, four digi
 
 These tools are under {{ui:More}} at the end of the sketch tools (in the Feature tree style's ribbon: {{ui:More}} in the Draw panel). The airfoil and formula tools each make one fit spline that passes exactly through the points it computes, so it builds like any spline you draw: a closed one is a profile for {{ui:Extrude}}, {{ui:Cut}} and the other features. On the Exact Solids add-on a spline profile is built on the mesh kernel, as for other splines (see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves)).
 
+A photo or a scanned drawing is not brought in as curves; keep it in view and draw over it with [Reference pictures](topic:reference-pictures).
+
 ## An SVG drawing
 
-1. Choose {{ui:SVG drawing}} and click where the drawing's lower-left corner goes, then pick the `.svg` file.
-2. The status line says how many curves the file has and its size in mm, as the file sizes it. Type the width you want (the box starts at the file's own width); the height follows, so the drawing keeps its shape.
+1. Choose {{ui:SVG drawing}} and pick the `.svg` file. The status line says how many curves the file has and its size in mm, as the file sizes it.
+2. The drawing's outline now follows the pointer at that size, with its lower-left corner at the pointer (it snaps to the origin, points and curves as other tools do). Before you click you can change it:
+   - type a width and press **Enter** (the height follows, so the drawing keeps its shape);
+   - **R** turns it 90° counter-clockwise, **Shift+R** clockwise; **A** asks for any angle, counter-clockwise from the file's own;
+   - **H** mirrors what you see left to right, **V** top to bottom;
+   - **O** turns **Strokes as outlines** on or off (off to start; offered when the file has strokes, see below).
+3. Click to put the curves where the outline is. One {{ui:Undo}} takes them all out again. **Esc** leaves without adding anything.
+
+You can also type `#x, y` to place the corner at exact coordinates. On a touch screen, hold a finger still to type a width, then tap to place; turning and mirroring need a keyboard. The outline of a large file is drawn thinned so it moves easily; what is placed is complete.
 
 What comes in is the same geometry, not a tracing: lines stay lines; the curves of a path (cubic and quadratic Béziers) become control splines on the file's own control points; circles and round arcs become sketch circles and arcs; an ellipse, or a circle the file stretches, becomes pieces of at most 90° that are the ellipse exactly. Rectangles (also rounded ones), polygons, polylines, groups with their transforms and copies made with `<use>` all come in. Ends that meet in the file share one sketch point, so a closed outline is a profile you can extrude, and a shape inside another one is a hole. The status line says how many closed loops it found.
 
-Sizes: a file whose root gives a width and height in mm, cm, inches or points with a view box comes in at that size. A file that gives no unit is read as screen pixels, 96 to the inch, and the status line says so: type the width you want. The SVG's y runs down the page and the sketch's runs up, so the drawing is turned over to look as it did. Text, pictures and anything hidden are left out and counted; turn text into paths in your drawing program first, or use {{ui:Text}} in the sketch. A file over 20 MB or with more than 50,000 curves is refused.
+Sizes: a file whose root gives a width and height in mm, cm, inches or points with a view box comes in at that size. A file that gives no unit is read as screen pixels, 96 to the inch, and the status line says so: type the width you want. The SVG's y runs down the page and the sketch's runs up, so the drawing is turned over to look as it did. Pictures and anything hidden are left out and counted (keep a picture in view with [Reference pictures](topic:reference-pictures)).
+
+**Text** comes in as sketch text, one text for each line: the words, the place, the size from `font-size`, the angle from the transforms, `text-anchor` as left, centre or right, bold and italic. The family becomes sans, serif or mono (Arial, Times, Courier and the generic names are known; any other name is drawn in sans and the status line names it). You can change the words later like any sketch text, and Extrude builds the letters. A text that is skewed, stretched unevenly or mirrored, text on a path, and text with no font size are left out; the status line counts them with the reason. Up to 200 texts, 500 characters each. Size, family and style are read from the element, its `tspan` and the groups around it, and from a `style` attribute; classes and `<style>` blocks are not read. Right-to-left and vertical text are not handled.
+
+**Strokes as outlines**: by default a stroked line or shape comes in as its centre line. Press **O** while placing and every element with a stroke width above zero comes in as the closed outline of that width instead: butt, round or square ends and miter, round or bevel corners are followed, a closed shape gives an outer and an inner loop, and a shape that also has a fill keeps its fill outline too. A curved centre line is cut into short straight pieces for the outline (within 0.2 % of the half width). Where a bend is tighter than half the width the outline would fold over itself: that element keeps its centre line and the status line counts it. Dashes are not applied. A file over 20 MB or with more than 50,000 curves is refused.
 
 The pieces have no relations between them except their shared ends. To make them editable with dimensions, use {{ui:Add missing relations}} (see [Move, rotate, scale, split and check a sketch](topic:sketch-edit)). Lines and arcs build on the mesh kernel and in Exact Solids like drawn ones; splines build as other splines do.
 

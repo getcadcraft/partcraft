@@ -30,14 +30,20 @@ function words(f) {
   return t('breakit.row.buckling' + fail, { f: sig(f.factor) });
 }
 
+/** MW.182: the tone when the study ends, by the shared rule (app-busy.js soundJob); a missing or refused sound never changes the study. */
+async function startSound() { try { return (await import('./app-busy.js')).soundJob(); } catch { return { end() {} }; } }
+
 async function run(host, st, solver) {
   S.busy = true; S.error = null; host.renderPanel();
+  const snd = await startSound();
+  let outcome = 'done';
   host.status(t('breakit.running'), true);
   try {
     const r = await breakPart({ st, regen: host.regen, env: host.study('environment') || null, solve: solver });
-    if (!r.ok) { S.error = r.problems[0] || t('study.ws.nothing'); S.run = null; setBreak(null); }
+    if (!r.ok) { outcome = 'thrown'; S.error = r.problems[0] || t('study.ws.nothing'); S.run = null; setBreak(null); }
     else { S.run = r; S.mesh = host.regen.mesh; setBreak(r); mark(host, r.yieldAt); host.status(t('breakit.done', { what: t('breakit.what.' + r.first.kind) })); }
-  } catch (e) { S.error = e && e.message ? e.message : String(e); S.run = null; setBreak(null); host.status(t('breakit.failed', { msg: S.error }), true); }
+  } catch (e) { outcome = 'thrown'; S.error = e && e.message ? e.message : String(e); S.run = null; setBreak(null); host.status(t('breakit.failed', { msg: S.error }), true); }
+  snd.end(outcome);
   S.busy = false;
   host.refreshProblems?.();
   host.renderPanel();
@@ -45,7 +51,7 @@ async function run(host, st, solver) {
 
 export function block(host, K, el, st, solver) {
   const b = el('div', { className: 'pc-block', dataset: { simBreak: '1' } }, el('p', { className: 'pc-props-sub' }, t('breakit.title')), el('p', { className: 'pc-note' }, t('breakit.note')));
-  b.append(el('div', { className: 'pc-actions' }, K.btn(t('breakit.run'), () => run(host, st, solver), 'pc-btn', { disabled: S.busy, dataset: { simBreakRun: '1' } })));
+  b.append(el('div', { className: 'pc-actions' }, K.btn(t('breakit.run'), () => run(host, st, solver), 'pc-btn btn-line btn-xs-cc', { disabled: S.busy, dataset: { simBreakRun: '1' } })));
   if (S.busy) b.append(el('p', { className: 'pc-note', role: 'status' }, t('breakit.running')));
   if (S.error) b.append(el('div', { className: 'pc-msg is-error' }, el('p', {}, S.error)));
   if (S.run && S.mesh !== host.regen?.mesh) { b.append(el('div', { className: 'pc-msg' }, el('p', {}, t('breakit.stale')))); clear(host); }

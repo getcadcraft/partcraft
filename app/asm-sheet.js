@@ -20,6 +20,10 @@ import { assemblyMesh } from './asm-drawing.js';
 import { meshViews, meshEdges, projectView, VIEWS, SCALES, composeSheet } from './drawing.js';
 import { newPartsList, partsRows, syncPartsList } from './asm-parts-list.js';
 import { partsRecord, tableGeometry, BALLOON_R } from './drawing-items-draw.js';
+import { hatchOf, uncutFor } from './drawing-cut.js';   // 0.14 MW.178
+import { kindOf } from './socket-reach.js';
+import { exportMesh } from './bodies.js';   // 0.14 MW.248
+import { statePlaces, movedParts, ticked } from './asm-state-view.js';   // 0.14 MW.396
 
 const boxOfMesh = (m) => {
   const P = m.positions, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -31,22 +35,73 @@ const boxOfMesh = (m) => {
 function meshOf(instances, builds, world) {
   const items = instances.map((i) => ({ mesh: builds.get(i.part).mesh, matrix: world.get(i.id) }));
   const mesh = assemblyMesh(items);
-  mesh.pieces = items.map((it) => assemblyMesh([it]));
+  mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it]), part: instances[k].part }));   // MW.178: whose each piece is
   return mesh;
 }
 
 export function asmScene(asm, builds, world, shown = null) {
   const instances = asm.instances.filter((i) => builds.get(i.part)?.mesh && world.get(i.id));
-  const mesh = meshOf(instances, builds, world);
+  // MW.248: the parts' reference bodies are not drawn
+  const drawn = new Map(builds);
+  for (const [pid, p] of Object.entries(asm.parts || {})) { const b = builds.get(pid); if (b?.mesh && b.faceBody) drawn.set(pid, { ...b, mesh: exportMesh(p.part, b, { hidden: false }) }); }
+  const mesh = meshOf(instances, drawn, world);
   const moved = shown && instances.some((i) => shown.get(i.id) !== world.get(i.id));
-  return { instances, builds, world, shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, builds, shown) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
+  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
 }
 
+/** 0.14 MW.178: the parts the assembly knows as standard screws, nuts and washers (marked as such, or from the standard parts). */
+export const fastenerParts = (asm) => Object.entries(asm.parts || {}).filter(([, p]) => p.fastener?.kind || (p.part?.stdPart && kindOf(p.part.stdPart.family))).map(([pid]) => pid);
+
 export function asmViewData(scene, drawing, M) {
-  const data = meshViews(scene.mesh, { M, section: drawing.section, drawing });
+  const mesh = drawing.cut ? { ...scene.mesh, cut: (viewId) => uncutFor(drawing.cut, viewId, scene.fasteners) } : scene.mesh;
+  const data = meshViews(mesh, { M, section: drawing.section, drawing });
   if (scene.shownMesh !== scene.mesh) data.views.iso = projectView(scene.shownMesh, meshEdges(scene.shownMesh), VIEWS.iso, { hidden: false });
   data.threads = [];
+  addStateLines(scene, drawing, data);
   return data;
+}
+
+/**
+ * 0.14 MW.396: the parts of other saved states that sit elsewhere than now, as each ticked view sees them: their own visible
+ * outline and sharp edges (each state's moved parts drawn alone, no hidden-line removal against the view), kept as view.phantom
+ * for composeSheet's phantom pen. The view's box grows about its own middle, so the view keeps its place. view.stateable marks
+ * the views that can be ticked. Exploded isometric, section and flat views take none.
+ */
+function addStateLines(scene, drawing, data) {
+  const asm = scene.asm;
+  if (!asm) return;
+  for (const [k, view] of Object.entries(data.views)) {
+    const basis = view.basis || VIEWS[k];
+    if (!basis || view.cut || view.flat || view.unfold || (k === 'iso' && scene.shown !== scene.world)) continue;
+    view.stateable = true;
+    const ids = ticked(drawing, k, asm);
+    if (!ids.length) continue;
+    const segs = [];
+    for (const id of ids) {
+      const st = stateMesh(scene, id);
+      if (!st) continue;
+      segs.push(...projectView(st, meshEdges(st), basis, { hidden: false }).visible);
+    }
+    if (!segs.length) continue;
+    view.phantom = segs;
+    const b = view.box, cu = (b.u0 + b.u1) / 2, cv = (b.v0 + b.v1) / 2;
+    let hu = (b.u1 - b.u0) / 2, hv = (b.v1 - b.v0) / 2;
+    for (const g of segs) for (const [u, v] of [[g[0], g[1]], [g[2], g[3]]]) { hu = Math.max(hu, Math.abs(u - cu)); hv = Math.max(hv, Math.abs(v - cv)); }
+    view.box = { u0: cu - hu, u1: cu + hu, v0: cv - hv, v1: cv + hv };
+  }
+}
+
+/** The moved parts of state `id` as one mesh (cached on the scene), or null when nothing moved. */
+function stateMesh(scene, id) {
+  scene.stateMeshes ||= new Map();
+  if (scene.stateMeshes.has(id)) return scene.stateMeshes.get(id);
+  let mesh = null;
+  const places = statePlaces(scene.asm, scene.builds, id);
+  const moved = places ? movedParts(scene.asm, scene.world, places, id) : [];
+  const items = scene.instances.filter((i) => moved.includes(i.id) && places.get(i.id)).map((i) => ({ mesh: scene.drawn.get(i.part).mesh, matrix: places.get(i.id) }));
+  if (items.length) mesh = assemblyMesh(items);
+  scene.stateMeshes.set(id, mesh);
+  return mesh;
 }
 
 /** The matrices a view shows: the built-in isometric view shows the exploded places when the drawing asks for them. */
@@ -134,11 +189,13 @@ export function asmInfo(scene, asm, builds, drawing) {
   const bom = bomRows(asm, builds);
   const pl = drawing.partsList || newPartsList();
   const rows = partsRows(pl, bom);
-  const byPart = new Map(rows.map((r) => [r.key, r.item]));
+  const byPart = new Map(partsRows({ ...pl, fasteners: undefined }, bom).map((r) => [r.key, r.item]));   // MW.142: a balloon keeps its number when its row is left off
+  const listed = new Set(rows.map((r) => r.key));
   const insts = new Map(scene.instances.map((i) => [i.id, i]));
   return {
-    bom, rows,
+    bom, rows, listed,
     numberOf: (id) => { const i = insts.get(id); return i ? byPart.get(i.part) ?? null : null; },
+    hatchFor: (pid) => hatchOf(drawing.cut, pid, byPart.get(pid)),   // MW.178
     pointOn: (q, map) => (insts.has(q.inst) && map.basis ? map.modelToSheet(V.applyMat(worldFor(scene, map.id).get(q.inst), q.p)) : null),
   };
 }
@@ -171,6 +228,7 @@ export function autoBalloons(scene, info, drawing, sheet, viewId) {
   const g = gridFor(scene, map), made = [], hidden = [];
   let already = 0;
   for (const row of info.bom) {
+    if (info.listed && !info.listed.has(row.pid)) continue;   // 0.14 MW.142: no new balloon for a part left off the list
     if (have.has(row.pid)) { already++; continue; }
     let best = null;
     for (let k = 0; k < scene.instances.length && !best; k++) {
@@ -222,7 +280,7 @@ export function trailSegs(map, trails) {
 // ---------------------------------------------------------------- a new assembly drawing
 /** Front, top and right (third angle) and the isometric view left of the parts list, at one standard scale. */
 export function asmDrawingNew(asm, builds, world, M) {
-  const d = { section: null, detail: null, notes: [], noOverall: true, partsList: newPartsList() };
+  const d = { section: null, detail: null, notes: [], noOverall: true, partsList: newPartsList(), cut: { each: true, fasteners: true } };   // MW.178
   const bom = bomRows(asm, builds);
   syncPartsList(d.partsList, bom);
   const scene = asmScene(asm, builds, world);

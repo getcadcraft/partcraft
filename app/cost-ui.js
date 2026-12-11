@@ -52,7 +52,7 @@ export function renderCost(host, box, K) {
     ...(cur.process === 'cnc' && mat ? rateField(t('cost.rate.mrr'), ['cnc', 'mrr', mat], { step: 100 }) : []),
   ];
   box.append(el('div', { className: 'pc-block pc-props', dataset: { costRates: '1' } }, el('p', { className: 'pc-props-sub' }, t('cost.rates.head')), ...r,
-    el('div', { className: 'pc-actions span' }, K.btn(t('cost.rates.reset'), () => save(t('cost.undo.rate'), (s) => { delete s.rates; }), 'pc-btn pc-btn-sm', { dataset: { costReset: '1' }, disabled: !cur.rates }))));
+    el('div', { className: 'pc-actions span' }, K.btn(t('cost.rates.reset'), () => save(t('cost.undo.rate'), (s) => { delete s.rates; }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { costReset: '1' }, disabled: !cur.rates }))));
 
   if (err) { box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note', role: 'alert', dataset: { costError: '1' } }, err))); return; }
   const dl = el('dl', { className: 'pc-dl', dataset: { costResult: '1' } });

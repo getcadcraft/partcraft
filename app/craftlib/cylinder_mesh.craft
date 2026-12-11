@@ -1,4 +1,4 @@
-% cylinder_mesh — a mesh of the solid cylinder of radius r and length len along z (base centred on the origin)
+% cylinder_mesh — a mesh of the solid cylinder of radius r and length len along z (base centered on the origin)
 %
 % Usage:      m = cylinder_mesh(r, len, h)            quadratic tetrahedra (the default kind 'tet10')
 %             m = cylinder_mesh(r, len, h, kind)      kind: 'tet10' | 'tet4' | 'voxel' | 'surface'

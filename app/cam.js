@@ -10,7 +10,7 @@
  *   setup {axis +x|-x|+y|-y|+z|-z (world axis that becomes machine +Z; default +y = PartCraft's up),
  *          origin stock-top-min|stock-top-centre|stock-bottom-min|stock-bottom-centre|model-top-centre|model-origin,
  *          stock {kind box|cylinder, mode offset|fixed, side, top, bottom (offsets, mm), size [x,y,z] (fixed), r (cylinder)},
- *          material (cam-tools MATERIALS key), machine {post fanuc|grbl|linuxcnc, maxRpm, rapid (mm/min), toolChange (s)},
+ *          material (cam-tools MATERIALS key), machine {post fanuc|grbl|linuxcnc|heidenhain|custom:id, preset (a ready machine entry, cam-machines.js, or empty), maxRpm, rapid (mm/min), toolChange (s)},
  *          program (number), coolant flood|mist|off}
  *   op    {id, type face|pocket|adaptive|contour|drill|chamfer|parallel|scallop, name, tool (tool id), suppressed, geo {faces:[FaceRef], edges:[EdgeRef]},
  *          params {...} (OP_PARAMS), orient null | {tilt, turn} (degrees: the tool direction for this operation, cam-kin.js)}
@@ -33,6 +33,9 @@ import { ORIGINS } from './cam-origins.js';
 import { KINEMATICS, isTilted, orientMatrix, mulMV, mulTV } from './cam-kin.js';
 import { t } from './i18n.js';
 import { dot3 as d3 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
+import { machineById } from './cam-machines.js';   // 0.14 MW.428: the ready machine entries
+import { cleanTabAt } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
+import { sheetOf } from './cam-2d.js';   // 0.14 MW.275: a job cut straight from a drawing, with no solid
 
 export const STUDY_VERSION = 1;
 
@@ -52,7 +55,7 @@ export function originLabel(key) {
 }
 export const POSTS = {
   get fanuc() { return t('mfg.post.fanuc'); },
-  grbl: 'GRBL (.nc)', linuxcnc: 'LinuxCNC (.ngc)',   // i18n-ignore: control names + file extensions
+  grbl: 'GRBL (.nc)', linuxcnc: 'LinuxCNC (.ngc)', heidenhain: 'Conversational, Heidenhain-style (.h)',   // i18n-ignore: control names + file extensions
   get 'fanuc-lathe'() { return t('mfg.post.fanuc_lathe'); },
   'linuxcnc-lathe': 'LinuxCNC lathe (.ngc)',   // i18n-ignore: control name + file extension
 };
@@ -79,8 +82,8 @@ export const canTilt = (type) => OP_GROUPS[type] === 'mill';
 export function newSetup() {
   return {
     axis: '+y', origin: 'stock-top-min',
-    stock: { kind: 'box', mode: 'offset', side: 2, top: 1, bottom: 0, size: [100, 100, 30], r: 50 },
-    material: 'aluminum', machine: { post: 'grbl', maxRpm: 24000, rapid: 5000, toolChange: 15, kin: 'none', rotaryIn: 'table', tcp: false, pivot: [0, 0, 0], tiltMax: 110 }, program: 1001, coolant: 'flood',
+    stock: { kind: 'box', mode: 'offset', side: 2, top: 1, bottom: 0, size: [100, 100, 30], r: 50, margin: 10, thickness: 6 },
+    material: 'aluminum', machine: { post: 'grbl', preset: '', maxRpm: 24000, rapid: 5000, toolChange: 15, kin: 'none', rotaryIn: 'table', tcp: false, pivot: [0, 0, 0], tiltMax: 110 }, program: 1001, coolant: 'flood',
   };
 }
 export function newStudy() { return { version: STUDY_VERSION, setup: newSetup(), tools: starterLibrary(), ops: [], posts: [] }; }
@@ -110,10 +113,10 @@ const H = { clearance: [0, 500, 10], retract: [0, 500, 5], feedHeight: [0.1, 100
 const HF = { clearance: H.clearance, retract: H.retract, bottom: H.bottom };
 export const OP_PARAMS = {
   face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y'] },
-  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] },
+  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], pattern: ['offset', 'raster'], angle: [-180, 180, 0] },
   // 0.4 P24: engagement = the radial width each pass cuts, as a fraction of the diameter; helixR × D the entry helix
   adaptive: { ...H, engagement: [0.05, 0.45, 0.15], stepdown: [0.05, 100, 6], leave: [0, 20, 0], leaveAxial: [0, 20, 0], helixR: [0.05, 1, 0.25], rampAngle: [0.5, 45, 2], breakthrough: [0, 20, 1] },
-  contour: { ...H, side: ['auto', 'outside', 'inside'], stepdown: [0.05, 100, 2], leave: [0, 20, 0], climb: true, lead: [0, 5, 0.5], tabs: [0, 32, 0], tabWidth: [0.5, 100, 6], tabHeight: [0.1, 100, 2], breakthrough: [0, 20, 1], holes: false, ramp: false, rampAngle: [0.5, 45, 3], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'] },
+  contour: { ...H, side: ['auto', 'outside', 'inside', 'on'], stepdown: [0.05, 100, 2], leave: [0, 20, 0], climb: true, lead: [0, 5, 0.5], tabs: [0, 32, 0], tabWidth: [0.5, 100, 6], tabHeight: [0.1, 100, 2], breakthrough: [0, 20, 1], holes: false, ramp: false, rampAngle: [0.5, 45, 3], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], openSide: ['left', 'right', 'on'], reverse: false, steady: false },
   drill: { ...H, cycle: ['peck', 'drill', 'chipbreak'], peck: [0.05, 100, 3], rPlane: [0.1, 100, 2], breakthrough: [0, 20, 1], fullDiameter: true, diameter: [0, 250, 0] },
   chamfer: { ...H, width: [0.05, 20, 0.5], tipOffset: [0, 20, 0.5], holes: true },
   // 0.7 LC.15, 3D finishing of the whole model (cam-finish.js): stepover × D; tolerance, leave and bottom in mm; angles in degrees
@@ -145,7 +148,7 @@ export function defaultParams(type) {
 let opSeq = 0;
 export function newOp(type, props = {}) {
   if (!OP_PARAMS[type]) throw new Error(t('mfg.op.unknown'));
-  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null };
+  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null, ...(props.restOf ? { restOf: props.restOf } : {}) };
 }
 
 // ---------------------------------------------------------------- reading untrusted studies
@@ -162,6 +165,31 @@ function readFaceRef(r) {
 function readEdgeRef(r) {
   if (!r || !Array.isArray(r.faces) || r.faces.length !== 2 || !r.faces.every((n) => typeof n === 'string' && (NAME_OK.test(n) || n === '?'))) throw new Error(t('mfg.study.edge_ref'));
   return { faces: r.faces.slice(), at: readAt(r.at, t('mfg.study.w.edge')) };
+}
+
+/**
+ * 0.14 MW.275: shapes of a drawing as an operation's geometry (op.geo.sketch), from untrusted data:
+ * {id (the sketch feature), loops [shape ids], side {shape: outside|inside|on}, use {shape: main|detail}, depth (mm) | null}.
+ */
+export function readSketchGeo(g) {
+  const bad = () => { throw new Error(t('mfg.study.sketch_geo')); };
+  const OK = /^[A-Za-z0-9_.-]{1,40}$/;
+  if (!g || typeof g !== 'object' || typeof g.id !== 'string' || !OK.test(g.id) || !Array.isArray(g.loops) || g.loops.length > 5000 || !g.loops.every((x) => typeof x === 'string' && OK.test(x))) bad();
+  const loops = [...new Set(g.loops)];
+  const pick = (m, values) => {
+    const out = {};
+    for (const id of loops) if (m && typeof m === 'object' && Object.hasOwn(m, id) && values.includes(m[id])) out[id] = m[id];
+    return out;
+  };
+  const depth = g.depth === null || g.depth === undefined ? null : numIn(g.depth, 0.001, 10000, t('mfg.sk.depth'));
+  return { id: g.id, loops, side: pick(g.side, ['outside', 'inside', 'on']), use: pick(g.use, ['main', 'detail']), depth };
+}
+
+/** 0.14 MW.308: the side of each outline picked on the solid (a list beside the edge picks): '' = automatic. */
+export const OUTLINE_SIDES = ['', 'outside', 'inside', 'on', 'left', 'right'];
+export function readSides(a) {
+  if (!Array.isArray(a) || a.length > 5000) throw new Error(t('mfg.study.range', { what: 'sides' }));
+  return a.map((v) => (OUTLINE_SIDES.includes(v) ? v : ''));
 }
 
 /** A tool direction from untrusted data: null, or {tilt 0–180, turn −360–360} in degrees. */
@@ -185,10 +213,13 @@ export function readSetup(j) {
       bottom: numIn(st.bottom ?? d.stock.bottom, 0, 1000, t('mfg.study.w.bottom')),
       size: Array.isArray(st.size) && st.size.length === 3 ? st.size.map((v, i) => numIn(v, 0.1, 5000, t('mfg.study.w.size', { axis: 'xyz'[i] }))) : d.stock.size.slice(),
       r: numIn(st.r ?? d.stock.r, 0.1, 2500, t('mfg.study.w.radius')),
+      margin: numIn(st.margin ?? d.stock.margin, 0, 1000, t('mfg.sk.margin')),
+      thickness: numIn(st.thickness ?? d.stock.thickness, 0.01, 1000, t('mfg.sk.thickness')),
     },
     material: MATERIALS[j.material] ? j.material : 'aluminum',
     machine: {
       post: POSTS[j.machine?.post] || /^custom:[A-Za-z0-9_-]{1,40}$/.test(j.machine?.post) ? j.machine.post : 'grbl',
+      preset: machineById(j.machine?.preset) ? j.machine.preset : '',   // 0.14 MW.428: the ready machine entry chosen (none on older parts)
       maxRpm: numIn(j.machine?.maxRpm ?? 24000, 100, 200000, t('mfg.study.w.max_rpm')),
       rapid: numIn(j.machine?.rapid ?? 5000, 10, 200000, t('mfg.study.w.rapid')),
       toolChange: numIn(j.machine?.toolChange ?? 15, 0, 3600, t('mfg.study.w.tool_change')),
@@ -216,6 +247,10 @@ export function readParams(type, p) {
     out[k] = v === undefined ? spec[2] : numIn(v, spec[0], spec[1], k);
   }
   for (const k of ['tabs']) if (k in out && !Number.isInteger(out[k])) throw new Error(t('mfg.study.tabs_whole'));
+  if (type === 'contour') {   // 0.14 MW.472: kept only when used, so an older job reads and writes as it did
+    if (p.tabAt !== undefined) { const a = cleanTabAt(p.tabAt); if (!a) throw new Error(t('mfg.study.range', { what: 'tabAt' })); if (a.length) out.tabAt = a; }
+    for (const [k, hi] of [['finish', 20], ['finishFeed', 100000]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
+  }
   return out;
 }
 
@@ -236,10 +271,13 @@ export function readStudy(j) {
     if (o.tool !== null && !ids.has(o.tool)) throw new Error(t('mfg.study.op_tool'));
     const geo = o.geo || {};
     if ((geo.faces && !Array.isArray(geo.faces)) || (geo.edges && !Array.isArray(geo.edges)) || (geo.faces || []).length > 500 || (geo.edges || []).length > 2000) throw new Error(t('mfg.study.geo_list'));
+    const flat = o.type === 'pocket' || o.type === 'contour';   // 0.14 MW.275: the two that cut a drawing and take a detail bit
+    const restOf = flat && typeof o.restOf === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(o.restOf) ? o.restOf : null;
     return {
       id: o.id, type: o.type, name: clean(o.name) || OP_TYPES[o.type], tool: o.tool ?? null, suppressed: !!o.suppressed,
-      geo: { faces: (geo.faces || []).map(readFaceRef), edges: (geo.edges || []).map(readEdgeRef) },
+      geo: { faces: (geo.faces || []).map(readFaceRef), edges: (geo.edges || []).map(readEdgeRef), ...(flat && geo.sketch ? { sketch: readSketchGeo(geo.sketch) } : {}), ...(o.type === 'contour' && Array.isArray(geo.sides) && geo.sides.length ? { sides: readSides(geo.sides) } : {}) },
       params: readParams(o.type, o.params), orient: canTilt(o.type) ? readOrient(o.orient) : null,
+      ...(restOf ? { restOf } : {}),
     };
   });
   const posts = readPosts(j.posts);
@@ -255,8 +293,11 @@ export function readStudy(j) {
  * the stock, height queries, face loops and holes. → model
  */
 export function machineModel(regen, setup, orient = null) {
-  if (!regen || !regen.mesh || !regen.stats) throw new Error(t('mfg.no_solid'));
-  const ax = AXES[setup.axis] || AXES['+y'];
+  // 0.14 MW.275: no solid but drawings with closed shapes: a flat sheet, its top the drawing's plane, X and Y the drawing's own
+  const sheet = regen && !regen.mesh && !isTilted(orient) ? sheetOf(regen.sketches) : null;
+  if (!sheet && (!regen || !regen.mesh || !regen.stats)) throw new Error(t('mfg.no_solid'));
+  if (sheet) regen = { mesh: { positions: new Float32Array(0), indices: new Uint32Array(0), triFace: [] }, stats: {}, faces: [], edges: [] };
+  const ax = sheet ? sheet.axes : AXES[setup.axis] || AXES['+y'];
   const rot = (p) => [d3(p, ax.x), d3(p, ax.y), d3(p, ax.z)];
   // 0.11 CAM.3: a tilted tool direction. Q's columns are the tilted frame's axes in the setup's frame; both share the work origin.
   const tilted = isTilted(orient);
@@ -265,9 +306,11 @@ export function machineModel(regen, setup, orient = null) {
   // exact model box (axis-aligned turns keep it exact)
   const wb = regen.stats.bbox;
   const corners = [];
-  for (const x of [wb.min[0], wb.max[0]]) for (const y of [wb.min[1], wb.max[1]]) for (const z of [wb.min[2], wb.max[2]]) corners.push(rot([x, y, z]));
-  const bmin = [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k]))), bmax = [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k])));
-  const st = setup.stock;
+  if (!sheet) for (const x of [wb.min[0], wb.max[0]]) for (const y of [wb.min[1], wb.max[1]]) for (const z of [wb.min[2], wb.max[2]]) corners.push(rot([x, y, z]));
+  const thick = sheet ? setup.stock.thickness ?? 6 : 0;
+  const bmin = sheet ? [sheet.min[0], sheet.min[1], sheet.max[2] - thick] : [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k])));
+  const bmax = sheet ? sheet.max.slice() : [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k])));
+  const st = sheet ? { kind: 'box', mode: 'offset', side: setup.stock.margin ?? 10, top: 0, bottom: 0 } : setup.stock;
   let smin, smax;
   if (st.mode === 'fixed') {
     const cx = (bmin[0] + bmax[0]) / 2, cy = (bmin[1] + bmax[1]) / 2, top = bmax[2] + st.top;
@@ -452,8 +495,8 @@ export function machineModel(regen, setup, orient = null) {
     faces.forEach((f, i) => { const h = cylinderInfo(i); if (h && h.hole && h.full) out.push({ face: i, ...h, d: 2 * h.r }); });
     return out;
   }
-  /** A closed chain of edges (indices) in one plane square to the axis → {z, loop} */
-  function edgeLoop(list) {
+  /** The picked edges as prims in one plane square to the axis → {z, prims}. */
+  function edgePrims(list) {
     const es = list.map((k) => edges[k]);
     if (!es.length) throw new Error(t('mfg.pick.edges_first'));
     const z = es[0].a[2];
@@ -467,13 +510,24 @@ export function machineModel(regen, setup, orient = null) {
       }
       throw new Error(t('mfg.edges.free_form'));
     });
+    return { z, prims };
+  }
+  /**
+   * The picked edges (indices) in one plane square to the axis → {z, loop} (a closed chain).
+   * With open = true (0.14 MW.308) edges that form one line without branches give {z, open: true, chain} instead.
+   */
+  function edgeLoop(list, open = false) {
+    const { z, prims } = edgePrims(list);
     const loop = chainOpen(prims, tol);
-    if (!loop) throw new Error(t('mfg.edges.not_closed'));
-    return { z, loop };
+    if (loop) return { z, loop };
+    if (!open) throw new Error(t('mfg.edges.not_closed'));
+    const chain = chainLine(prims, tol);
+    if (!chain) throw new Error(t('mfg.edges.branched'));
+    return { z, open: true, chain };
   }
 
   return {
-    axis: setup.axis, frame: ax, origin: O0, toM, toWorld, stock, stock0, orient: tilted ? orient : null, Q, box, top: box.max[2], bottom: box.min[2], faces, edges, mesh, tol,
+    axis: setup.axis, frame: ax, sheet: !!sheet, origin: O0, toM, toWorld, stock, stock0, orient: tilted ? orient : null, Q, box, top: box.max[2], bottom: box.min[2], faces, edges, mesh, tol,
     heightAt, topPlane, trianglesIn, materialBelow, faceLoops, cylinderInfo, holes, edgeLoop, isFloor,
     faceIndex: (ref) => findFace(regen.faces, ref),   // world-space refs (FaceRef/EdgeRef) → index, −1 when gone
     edgeIndex: (ref) => findEdge(regen.edges, ref),
@@ -541,6 +595,28 @@ function crossDist(p, a, b) {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (l < 1e-15) return Math.hypot(p[0] - a[0], p[1] - a[1]);
   return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l;
+}
+/** Order and orient prims into one open line (no branch, no gap) → prims joined end to start, or null. The first pick's end comes first. */
+function chainLine(prims, tol) {
+  const n = prims.length;
+  const ends = prims.flatMap((p, i) => [{ i, e: 's', p: p.s }, { i, e: 'e', p: p.e }]);
+  const cnt = (pt) => ends.filter((x) => O.dist(x.p, pt) < tol).length;
+  const free = ends.filter((x) => cnt(x.p) === 1);
+  if (free.length !== 2 || ends.some((x) => cnt(x.p) > 2)) return null;
+  let cur = free.find((x) => x.i === 0) || free[0];   // start at the free end of the first pick when it has one
+  const used = new Set(), out = [];
+  for (let k = 0; k < n; k++) {
+    const p = prims[cur.i];
+    used.add(cur.i);
+    const q = cur.e === 's' ? p : O.reversePrim(p);
+    out.push(q);
+    const nxt = ends.find((x) => !used.has(x.i) && O.dist(x.p, q.e) < tol);
+    if (!nxt) break;
+    cur = nxt;
+  }
+  if (out.length !== n) return null;
+  for (let k = 1; k < n; k++) { const p = out[k - 1], q = out[k]; if (p.e !== q.s) out[k] = q.k === 'L' ? O.line(p.e, q.e) : O.arc(q.c, q.r, q.a0, q.sw, p.e, q.e); }
+  return out;
 }
 /** Order and orient prims into one closed loop (prims may come in any direction). */
 function chainOpen(prims, tol) {

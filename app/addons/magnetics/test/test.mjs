@@ -6,7 +6,7 @@
  * tools/partcraft-test/test-magnet-study.mjs); these tests are for what the add-on adds: the example devices against their closed-form answers,
  * the read-outs (region means, flux lines, the hand comparison), the display bodies, the exports, and the add-on through PartCraft's own loader
  * with its panel driven like a person would.
- *   node public_html/assets/apps/partcraft/dev/addons/magnetics/test/test.mjs [--verbose]
+ *   node public_html/assets/apps/partcraft/0.14/addons/magnetics/test/test.mjs [--verbose]
  */
 import path from 'node:path';
 import fs from 'node:fs';

@@ -4,7 +4,7 @@
 % with cubes (box_mesh), solves it (static_voxel), compares the tip deflection with beam theory (δ = P L³ / 3EI)
 % at four element sizes — plotted, so you can see the answer converge — and shows the von Mises stress on the
 % deformed bar (finest mesh). The root stress from beam theory is M c / I = P L (b/2) / I = 60 MPa at the top and
-% bottom faces; the element-centre stresses sit h/2 inside, so they read a little lower.
+% bottom faces; the element-center stresses sit h/2 inside, so they read a little lower.
 % Units: mm, N, MPa.
 clf                                    % start with an empty canvas and dock
 L = 100; b = 10; P = 100;            % length, square section side, load

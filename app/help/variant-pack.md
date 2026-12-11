@@ -28,7 +28,7 @@ You need a part with **configurations** first (see [Configurations and design ta
 | `<name>.ifc` | IFC4, one element with the built body and the part's parameters as properties; the value is that configuration's own. |
 | `<name>.dwg` | The front, top, right and isometric views as a drawing sheet at full size. |
 | `<name>.svg` | An isometric line picture of it. |
-| `variants.csv`, `variants.json` | The parameter table: each variant's id, name and value of every parameter, the features it turns off, its files, its volume and its size. |
+| `variants.csv`, `variants.json` | The parameter table: each variant's id, name and value of every parameter, the features it turns off, its files, its volume and its size. A configuration a [rule](topic:design-tables) refuses is not built; its row says why in a `left_out` column. |
 | `<part>.item.json` | The part as one library item with its variants (see below). |
 | `README.txt` | What was made, the notes below, and anything that was not built. |
 
@@ -45,6 +45,14 @@ Files are named by the configuration. A configuration that fails to build (a fea
 ## Put the variants on a library page
 
 Upload `<part>.item.json` at **Library › Upload** on the site. Choose its category, license and your credit line, and it becomes a Library item with its variants. In BimCraft, placing it asks which variant, and Swap offers the others. The page where visitors choose options, see the 3D and download a variant is a **staff preview** for now: it is not open to the public yet.
+
+## Compare sizes before you save them
+
+[Sweep a parameter and compare the variants](topic:parameter-sweep) builds a range of values into a table, with mass and a picture each.
+
+## A page with sliders instead
+
+To hand over a part as one file that opens in any browser, with a slider or a list of your configurations and downloads, see [Save a part as a web page](topic:save-as-web-page).
 
 ## From the command line
 

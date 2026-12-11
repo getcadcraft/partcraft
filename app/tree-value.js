@@ -26,9 +26,11 @@ export function treeValue(f, fmt = (v) => String(+v.toFixed(3))) {
     case 'hole':
       if (!num(f.d)) return '';
       return f.through ? t('tree.val.hole_thru', { d: fmt(f.d) }) : num(f.depth) ? t('tree.val.hole_depth', { d: fmt(f.d), depth: fmt(f.depth) }) : t('tree.val.dia', { d: fmt(f.d) });
-    case 'lpattern': return num(f.count) && num(f.spacing) ? t('tree.val.lpattern', { n: f.count, v: fmt(f.spacing) }) : '';
+    case 'lpattern': if (f.extent) return num(f.count) ? t('tree.val.lpattern_fit', { n: f.count }) : '';   // 0.14 MW.171
+      return num(f.count) && num(f.spacing) ? t('tree.val.lpattern', { n: f.count, v: fmt(f.spacing) }) : '';
     case 'cpattern': return num(f.count) && num(f.angle) ? t('tree.val.cpattern', { n: f.count, v: fmt(f.angle) }) : '';
-    case 'fillet': return num(f.r) ? t('tree.val.radius', { v: fmt(f.r) }) : '';
+    case 'fillet': if (f.by === 'width') return num(f.w) ? t('tree.val.width', { v: fmt(f.w) }) : '';
+      return num(f.r) ? t('tree.val.radius', { v: fmt(f.r) }) : '';
     case 'chamfer': case 'shell': case 'rib': return num(f.type === 'chamfer' ? f.d : f.t) ? mm(f.type === 'chamfer' ? f.d : f.t) : '';
     case 'draft': return num(f.angle) ? deg(f.angle) : '';
     case 'plane':
@@ -39,6 +41,8 @@ export function treeValue(f, fmt = (v) => String(+v.toFixed(3))) {
     case 'gear': if (f.kind === 'face') return num(f.teeth) ? t('tree.val.face', { z: f.teeth }) : '';
       return num(f.module) && num(f.teeth) ? t(f.kind === 'rack' ? 'tree.val.rack' : 'tree.val.gear', { m: fmt(f.module), z: f.teeth }) : '';   // 0.13 MW.18
     case 'emboss': return num(f.depth) ? t('tree.val.emboss', { v: fmt(f.depth), mode: t('emboss.ui.mode.' + f.mode) }) : '';   // 0.13 ORS4.26
+    case 'deform': return num(f.amount) ? t('tree.val.deform.' + f.kind, { v: fmt(f.amount) }) : '';   // 0.14 MW.288
+    case 'scaleface': return num(f.factor) ? t('tree.val.scaleface', { v: fmt(f.factor) }) : '';   // 0.14 MW.400
     case 'knurl': return num(f.pitch) ? t('tree.val.knurl', { p: fmt(f.pitch) }) : '';
     case 'helix': return num(f.radius) && num(f.pitch) ? t('tree.val.helix', { r: fmt(f.radius), p: fmt(f.pitch) }) : '';   // 0.13 MW.2
     case 'coil': return num(f.wire) && f.profile !== 'sketch' ? t('tree.val.dia', { d: fmt(f.wire) }) : '';

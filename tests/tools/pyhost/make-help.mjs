@@ -23,7 +23,7 @@ export function helpFor(app) {
   const name = APP_NAMES[app];
   const undo = GROUPED.has(app) ? '- **One run is one undo step.** Press Undo once and everything the script changed comes back.' : '- Each edit the script makes is its own undo step in ' + name + ', so undo as many times as the script made changes.';
   const keep = 'The script is not kept inside the file yet. Save it as a `.py` file to keep it with your work.';
-  return body.replaceAll('{{app}}', name).replace('{{undo}}', undo).replace('{{examples}}', examples).replace('{{keep}}', keep);
+  return body.replaceAll('{{app}}', name).replace('{{undo}}', undo).replace('{{examples}}', examples).replace('{{keep}}', keep).replace('{{record}}\n\n', () => { const f = path.join(SRC, 'record-' + app + '.md'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() + '\n\n' : ''; });
 }
 /** The code blocks of a topic, in order (the browser test runs the examples). */
 export const blocks = (md) => [...md.slice(md.indexOf('## Examples')).matchAll(/```python\n([\s\S]*?)```/g)].map((m) => m[1]);

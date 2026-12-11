@@ -40,10 +40,11 @@ From sketch profiles made of lines, arcs and circles:
 
 - A path pattern along a spline, an ellipse or a conic; a rib in a part of several bodies; a Split by several lines or a curve of a sketch; a Scale of a curved body by different factors; a cut or an intersect by a sweep or a loft when the part has several bodies; a mirror of a part of several bodies. The mesh kernel keeps one solid, so the step is left out and the status line says so.
 - An extrude up to a face together with a taper or a second direction. A taper on a profile where an arc meets its neighbor at a corner.
+- An extrude with a twist: its sides are stepped flat facets, so they are approximate.
 - A modeled thread, and the thread feature.
 - Draft on a round face, on a face with a curved edge, or at a corner where more than three faces meet.
 - A chamfer with two distances or an angle on any other edge.
-- A sweep along a spline, a closed path, an edge of the part or a path out of one plane; a sweep with a scale, a guide or a fixed orientation.
+- A sweep along a spline, a closed path, an edge of the part or a path out of one plane; a sweep with a guide or a fixed orientation; a sweep with a scale or a twist on a path with sharp corners.
 - A loft to a point, from a face of the part, or with guide rails.
 - A pattern or mirror of a sweep or a loft. A mirror of a body that has fitted edges.
 - A shell where only some edges of the opened face are rounded.

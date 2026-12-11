@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * asm-config.js — placing a part in one of its configurations, and changing it later (0.14 MW.245; DOM-free). The part file is never
+ * changed: the assembly's own copy of the part takes the row's values (asm-config-read.js says how it is kept).
+ *
+ *   canPick(part) → the part has more than one configuration
+ *   choices(part) → [{ name ('' = as saved), refused: [words] }]   the one the part shows now first; a row the part's rules refuse (or
+ *       that cannot be built) says why and cannot be picked
+ *   insertConfigured(asm, source, name, { place }) → instance     source = { name, part, cfg?, … } (a part file or an entry already here)
+ *   setConfig(asm, instId, name) → [instance ids changed]         a pattern changes as a whole; joints keep their faces and holes
+ *   followEdit(asm, pid) → { dropped: name | null }               after Edit part: the same part's other configurations follow the edit
+ */
+import * as A from './assembly.js';
+import * as CF from './configs.js';
+import * as CR from './config-rules.js';
+import { variantPart } from './variants.js';
+import { targetsOf } from './asm-replace.js';
+import { toJSON as partJSON } from './part.js';
+import { evaluateVars } from './params.js';
+import { baseOf, restoreSaved, labelOf } from './asm-config-read.js';
+import { t } from './i18n.js';
+
+export const canPick = (part) => (part?.configs?.rows.length || 0) > 1;
+
+const plain = (part) => JSON.parse(partJSON(part));
+function hashOf(s) {
+  let h = 0xcbf29ce484222325n;
+  for (let i = 0; i < s.length; i++) h = ((h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n) & 0xffffffffffffffffn;
+  return h.toString(16).padStart(16, '0');
+}
+
+/** What the configurations and rules of a part can change, as it is now. */
+export function savedState(part) {
+  const rows = part.configs?.rows || [], rules = part.rules || [];
+  const names = new Set([...rows.flatMap((r) => Object.keys(r.values)), ...rules.filter((r) => r.then === 'set').map((r) => r.target)]);
+  const vars = Object.fromEntries((part.params?.vars || []).filter((v) => names.has(v.name)).map((v) => [v.name, v.expr]));
+  const ids = new Set(rules.filter((r) => r.then === 'off').map((r) => r.target));
+  const all = CF.controlsFeatures(part.configs);
+  const feat = Object.fromEntries(part.features.filter((f) => all || ids.has(f.id)).map((f) => [f.id, !!f.suppressed]));
+  return { vars, active: part.configs?.active || null, ...(Object.keys(feat).length ? { feat } : {}) };
+}
+
+/** The saved part in a configuration → { part, refused: [words] }. name '' or a name it lacks = as saved. */
+export function configure(base, name) {
+  const row = name ? base.configs?.rows.find((r) => r.name === name) : null;
+  if (!row) return { part: base, refused: [] };
+  const v = variantPart(base, row);
+  return { part: v.part, refused: [...v.refused, ...v.errors] };
+}
+
+/** Does the part as it stands show this row? (Features a rule turns off do not count against it.) */
+function shows(part, row) {
+  if (!part.params) return false;
+  const off = new Set(part.rules ? CR.checkRow(part.rules, part.params, part.features, row).off : []);
+  return CF.rowMatches(part.params, row, part.features.filter((f) => !off.has(f.id)), part.configs);
+}
+
+export function choices(part) {
+  const rows = part?.configs?.rows || [];
+  const now = rows.find((r) => r.name === part.configs.active && shows(part, r));
+  const list = rows.map((r) => ({ name: r.name, refused: configure(part, r.name).refused }));
+  if (!now) return [{ name: '', refused: [] }, ...list];
+  return [...list.filter((c) => c.name === now.name), ...list.filter((c) => c.name !== now.name)];
+}
+
+const KEPT = ['description', 'supplier', 'material', 'fastener'];   // a part number belongs to one size and is not carried to another
+
+/** The assembly's entry for `source` in configuration `name` (not yet in the assembly). */
+function entryFor(source, name) {
+  const base = baseOf(source);
+  const made = configure(base, name);
+  if (made.refused.length) throw new Error(t('mw245.err.refused', { name, why: made.refused.join(' ') }));
+  const cfg = { name: name || '', family: source.cfg?.family || hashOf(partJSON(base)), saved: source.cfg?.saved || savedState(base) };
+  return { name: source.name || source.part.name, part: plain(made.part), ...Object.fromEntries(KEPT.filter((k) => source[k] !== undefined).map((k) => [k, structuredClone(source[k])])), cfg };
+}
+
+/** An entry already in the assembly that is the same part in the same configuration. */
+function sameEntry(asm, entry, not = null) {
+  const text = partJSON(entry.part);
+  return Object.keys(asm.parts).find((pid) => { const e = asm.parts[pid]; return pid !== not && e.cfg?.family === entry.cfg.family && e.cfg.name === entry.cfg.name && partJSON(e.part) === text; }) || null;
+}
+
+export function insertConfigured(asm, source, name, { place = null } = {}) {
+  const entry = entryFor(source, name);
+  let pid = sameEntry(asm, entry);
+  if (!pid) { pid = 'p' + asm.seq++; asm.parts[pid] = entry; }
+  return A.insertPart(asm, null, { pid, place });
+}
+
+const autoName = (name, label) => name.startsWith(label + '<') && /^<\d+>$/.test(name.slice(label.length));
+
+export function setConfig(asm, instId, name) {
+  const inst = asm.instances.find((i) => i.id === instId);
+  if (!inst) return [];
+  if (inst.mir || inst.hs) throw new Error(t('mw245.err.placed', { name: inst.name }));
+  const was = inst.part, old = asm.parts[was];
+  if (old.part.mirrored) throw new Error(t('mw245.err.placed', { name: inst.name }));
+  const ids = targetsOf(asm, instId, false);
+  const entry = entryFor(old, name);
+  const label = labelOf(old);
+  const others = asm.instances.some((i) => i.part === was && !ids.includes(i.id));
+  let pid = sameEntry(asm, entry, was);
+  if (!pid) {
+    if (others) { pid = 'p' + asm.seq++; asm.parts[pid] = entry; }
+    else { pid = was; asm.parts[was] = { ...old, part: entry.part, cfg: entry.cfg }; }   // only these use it: it keeps its id, number and parts list line
+  }
+  const next = labelOf(asm.parts[pid]);
+  for (const i of asm.instances.filter((x) => ids.includes(x.id))) {
+    const rename = autoName(i.name, label);
+    i.part = pid;
+    if (!rename) continue;
+    let n = 1; while (asm.instances.some((x) => x !== i && x.name === next + '<' + n + '>')) n++;
+    i.name = next + '<' + n + '>';
+  }
+  if (pid !== was && !asm.instances.some((i) => i.part === was)) delete asm.parts[was];
+  return ids;
+}
+
+/** Are the values and features the configurations change the same in both? */
+function sameState(a, b) {
+  const sa = savedState(a), sb = savedState(b);
+  const va = evaluateVars(a.params).values, vb = evaluateVars(b.params).values;
+  return Object.keys(sa.vars).every((n) => Math.abs(va.get(n) - vb.get(n)) <= 1e-12 * Math.max(1, Math.abs(vb.get(n)))) && JSON.stringify(sa.feat || {}) === JSON.stringify(sb.feat || {});
+}
+
+export function followEdit(asm, pid) {
+  const entry = asm.parts[pid];
+  if (!entry?.cfg) return { dropped: null };
+  const { name, family } = entry.cfg;
+  const edited = entry.part;
+  const base = name ? restoreSaved(edited, entry.cfg.saved) : structuredClone(edited);
+  const saved = name ? entry.cfg.saved : savedState(base);
+  const next = hashOf(partJSON(base));
+  for (const [other, e] of Object.entries(asm.parts)) {
+    if (other === pid || e.cfg?.family !== family) continue;
+    const made = configure(base, e.cfg.name);
+    asm.parts[other] = { ...e, name: entry.name, part: plain(made.refused.length ? base : made.part), cfg: { name: e.cfg.name, family: next, saved } };
+  }
+  // the edited one keeps its configuration while it still shows it; a size typed over it makes it a part of its own
+  const row = name ? edited.configs?.rows.find((r) => r.name === name) : null;
+  if (row && !sameState(edited, configure(base, name).part)) { delete entry.cfg; return { dropped: name }; }
+  if (name && !row) entry.part = plain(base);
+  entry.cfg = { name, family: next, saved };
+  return { dropped: null };
+}

@@ -43,3 +43,32 @@ This is what changed in PartCraft 0.12.1, a patch release to 0.12. It switches o
 - The add-ons on your account load in every app when you are signed in, and an add-on can no longer start twice after a reload.
 - An add-on that opens its own screen clears the start card.
 - A new version of the Problems panel, one shared pen and stylus handler, About › Report a problem that can add the steps you took, the icon set on every button, and larger icons in the browser tab.
+
+## 0.14 (in the lab)
+
+- Move body lays an edge onto a face or a main plane, so a tilted block sits along another body where you point.
+- Laser: one switch turns the output of every layer on or off, and Only this layer sends one layer for a test.
+- Your own properties can be typed in the bill of materials and shown in the configuration table, which assembly drawings can now hold.
+- Holes and hole presets can follow the part's Print clearance, so a printed hole fits the pin it was drawn for.
+- Surfaces fillet: Swap sides for a round with two distances.
+- Extrude and Cut along a line: a sketch line, an edge or an axis sets the direction.
+- Reference pictures take BMP, GIF and AVIF files, and HEIC photos where your system can read them.
+- A parameter's source takes a link, a page and a quote, and Precise mode refuses sizes with no source.
+- Printed hardware: Seating pad, a flat pad on a curved or sloped wall.
+- partcraft check --report writes pictures of the part, its measured sizes and a STEP file, and fails when the solid is not sound.
+- Threads: add sizes of your own, use them like the built-in ones, and share the list as a file.
+- Assembly states keep each part's color.
+- Insert SVG into a sketch reads text as sketch text, and can bring thick strokes in as their outlines.
+- In a sketch, Select free points and Select surplus relations show what is still loose and what is said twice.
+- PartCraft assemblies: a joint can have a rest position, the value it returns to after a drag or with Back to rest.
+- A curvature comb on sketch curves, with the tightest bend marked, a radius limit and adjustable teeth.
+- Every app: Esc stops slow work, the same as the Stop button on the working card.
+- Surface analysis: Curvature hairs, short lines on the surface that show how tightly it bends.
+- Engineer: five more example generators for frames: a ribbed vault, a space frame, radial ribs, a lattice over a surface and a tiered frame.
+- Sweep can follow a Helix: your own profile carried round the axis, on the mesh kernel.
+- Path pattern: copies spread over a length you type (Spacing, Over a length), with Exact Solids.
+- Assemblies: component patterns in two directions, any joined part repeated on every matching hole, and mirrored sub-assemblies.
+- Sketch text: kerning from the font, letter spacing and equal-width figures.
+- Sketches and the parts of an assembly can be set Not pickable, so you click through them to what is behind.
+- Fasten works out preload, tightening torque and the thread engagement a tapped material needs for each screw, and warns when a tapped hole is too shallow.
+- PartCraft Manufacture: Contour cuts along open lines of edges on the side you choose, can ramp steadily to depth, and takes a side for each outline.

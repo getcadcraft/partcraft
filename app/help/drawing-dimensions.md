@@ -3,10 +3,27 @@ title: Dimension a drawing, and keep it with the part
 summary: Add dimensions with size tolerances to any view, bring the part's own dimensions onto the sheet, call out holes, add center marks and center lines, tidy them, and keep the drawing right when the part changes.
 section: tasks
 order: 141
-keywords: dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, hole callout, chamfer note, center mark, center line, centre mark, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view
+keywords: dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units
 ---
 
-On the drawing sheet the {{ui:Dimension}} menu in the toolbar holds the dimension tools. The right panel has the same automatic commands as buttons. Every change is one step of {{ui:Undo}}.
+## Drawing in one step
+
+Choose {{ui:One-step drawing}} in the toolbar's {{ui:Drawing}} group, from the model or from the sheet. (The command search calls it **Drawing in one step**.) PartCraft makes a first-draft drawing (in the lab):
+
+- front, top, right and isometric views on a sheet picked from the part's size, at a standard scale (1:1, 1:2, 1:5, 2:1 …);
+- the part's sketch and feature dimensions, each on a view that shows it true;
+- one callout for each hole size, with the count (such as 4×), and center marks and center lines;
+- the dimension lines laid out in rows.
+
+The status bar says how many dimensions were placed and names the features whose dimensions no view shows true. The whole drawing is one step of {{ui:Undo}}. A part that already has a drawing is asked about first, then gets a new sheet; the sheets you have stay as they are.
+
+A small part goes on A4, A3 or A2 at full size or enlarged; a larger one usually on A3, reduced. When the part's own dimensions already give its width, height and depth, the sheet's overall dimensions are switched off so those sizes are not written twice (tick {{ui:Overall dimensions drawn by the sheet}} in the panel to bring them back). The sheet size, scale and view positions are fixed in the drawing: change them in the panel if the part grows.
+
+It places only dimensions the part holds, so a size nobody dimensioned is yours to add. Check the drawing before you send it out: figures on a crowded part may need to be dragged apart. It is for parts in the {{ui:Design}} workspace, not assemblies. Very long, thin parts and sheet metal parts with a flat pattern have not been tried; add a flat pattern view yourself.
+
+## Dimension by hand
+
+On the drawing sheet the {{ui:Dimension}} menu in the toolbar holds the dimension tools. The right panel has the same automatic commands as buttons. Every change is one step of {{ui:Undo}}. In the lab a dimension can have a color of its own: [Color for notes, dimensions and symbols](topic:drawing-notes#color-for-notes-dimensions-and-symbols).
 
 A dimension holds the corner, edge or circle of the part you clicked, not a spot on the paper. When the part changes, the dimension moves with it and shows the new size. The figure is always measured from the part, so a view at another scale, or a broken view, still prints the true size. The views come from the mesh kernel: curved edges are drawn as short straight pieces. A radius or diameter is read from the round face the circle belongs to.
 
@@ -36,6 +53,43 @@ Press {{key:Esc}} to give up a tool.
 
 Choose {{ui:Chain dimensions}} or {{ui:Baseline dimensions}} and click the points one after another. Then click away from the points to place the row. A chain measures from each point to the next, in one row. A baseline measures everything from the first point you clicked, the longer dimensions further out. Each one is its own dimension afterwards.
 
+## Ordinate dimensions
+
+An ordinate dimension gives a point its distance from one origin, so a plate full of holes and steps needs no stacked dimension lines (in the lab). To learn it on a plate you make yourself, with pictures, see [Ordinate dimensions from one corner](topic:ordinate-dimensions).
+
+1. Choose {{ui:Ordinate dimensions}} and click the origin in a view, such as the lower left corner.
+2. Move the pointer. A thin line through the origin shows the axis that will be measured: across, with the numbers above or below the view, or up, with the numbers left or right of it. {{key:Tab}} takes the other axis. Click where the numbers go.
+3. Click point after point: corners, edge middles, hole centers, or a straight edge square to the axis. Each number appears at once. {{key:Backspace}} takes the last one away; {{key:Enter}} or {{key:Esc}} ends the series.
+
+**A worked plate.** Take a plate 120 × 80 mm with holes at X 15, 40, 40.8 and 100. Click the lower left corner, click below the view, then the four hole centers and the right edge. The row reads 0, 15, 40, 40.8, 100, 120. The 40 and the 40.8 would lie on each other, so they are moved apart and their witness lines bend. For the heights, start a second series at the same corner and click left of the view.
+
+- The numbers are true sizes in the drawing's units, whatever the view's scale. A point left of or below the origin reads its distance too, without a minus sign.
+- Click a number to select its series. {{ui:Add points}} goes on from the same origin.
+- Drag a number to slide it along the row. {{ui:Delete number}}, or the {{key:Delete}} key, removes the picked number alone; deleting the origin's 0 deletes the series, after asking.
+- The arrow keys move the picked number along the row, or the row nearer to or further from its view.
+- Each point you add is one undo step.
+- A series follows the part. If a point's edge or hole is gone, its number ends in **(?)** and {{ui:Check drawing}} lists it: delete that number and add the point again. If the origin is gone, every number is flagged.
+- The PDF, SVG, DXF and DWG show the series as the sheet does. A part file whose drawing has ordinate dimensions opens in this version of PartCraft or newer.
+
+## Inches, fractions, and feet and inches
+
+In the lab. With the sheet open and nothing selected, choose {{ui:Units}} in the Drawing panel:
+
+- **Millimeters**, as before.
+- **Inches, decimal**: three decimals (2.000, 0.375). A dimension's own {{ui:Decimals}} changes that.
+- **Inches, fractions**: rounded to the nearest {{ui:Nearest}} step, from 1/2 to 1/64 inch, and reduced (3/8", not 6/16").
+- **Feet and inches**: long sizes as 2'-3 9/16", with the same steps.
+
+An inch is exactly 25.4 mm. The choice is for every sheet of the drawing: the dimensions, the sheet's overall sizes, hole callouts, the hole table and hole positions, chamfer notes, flat pattern bend radii and the title block's units note. The PDF, SVG, DXF and DWG files carry what the sheet shows. {{ui:Show the other unit in brackets}} gives both, such as 2.000 [50.8].
+
+To set one dimension apart, select it and choose {{ui:Units of this dimension}}. A millimeter figure on an inch drawing is written with **mm** after it.
+
+**A fraction is a rounding.** When a size is not on the step, rest the pointer on the figure to see the exact size, or select the dimension. Pick a finer step, or decimals, when the figure must state the size.
+
+**Tolerances are always decimals.** In inches they are printed to four decimals (±0.0039"), and limits of size the same way. A size with a size tolerance or a fit code is never shown as a rounded fraction: if it is not on the step, it is written in decimal inches. The tolerance boxes are millimeters; you can type `0.005in`.
+
+Thread names, screw sizes and the words you type (a general tolerance, notes) are printed as they are. Feature and sketch boxes and the parameter list stay in millimeters. To enter an inch size there, type it with `in`: `2in`, `0.375in`, `3/8in` or `1 1/2in`. In an equation that uses parameter names (or starts with `=`), write a fraction as `(3/8)*1in`; there `3/8in` is read as 3 divided by 8 inches. An assembly drawing stays in millimeters. A part whose drawing shows inches or both units needs this PartCraft or a newer one to open.
+
 ## Size tolerances and the words of a figure
 
 Click a figure to select its dimension. In the panel:
@@ -60,6 +114,18 @@ The status bar names the features whose dimensions no view on the sheet shows tr
 
 {{ui:All center marks and lines}} puts a center mark on each whole round edge seen face-on and a center line on each whole round face seen from the side. {{ui:Center mark}} adds one by clicking a circle. {{ui:Center line}} takes a round face seen from the side, or two centers. To remove one, choose {{ui:Select}} beside it in the panel's dimension list, then {{ui:Delete}}.
 
+**Bolt circles** (in the lab). Choose {{ui:Bolt circle}} and click one hole of a ring. A ring is three or more holes of the same diameter, on one face, whose centers lie on one circle (within 0.01 mm); they need not be evenly spaced, and it is found only in a view that sees the holes face-on. PartCraft draws one chain-line circle through the centers, a radial mark at each hole and a cross at the middle. {{ui:Diameter}} (or {{ui:Radius}}) on that circle gives its size. The bolt circle and its dimension follow the holes when they move. If one of its holes goes, or leaves the circle, both are kept where they were and flagged, and the figure ends in **(?)**; select one and choose {{ui:Attach again}}. Holes added to the ring later are not taken in: delete the bolt circle and make it again.
+
+With {{ui:Bolt circles for rings of holes}} on, {{ui:All center marks and lines}} and {{ui:One-step drawing}} give each ring one bolt circle instead of a mark on each hole. Any three equal holes that are not in a row lie on one circle, so four holes at the corners of a rectangle count as a ring too. New drawings have the setting on. Drawings made before keep it off until you switch it on. Marks already placed stay as they are.
+
+**Sizes and dashes.** Open {{ui:Center marks and lines}} in the drawing panel (with nothing selected). All sizes are millimeters on the sheet:
+
+- {{ui:Past the edge (mm)}}: how far marks and lines run past the circle or the part. Empty = 2 mm for center marks and bolt circles, 3 mm for center lines. One mark can have its own value: select it and type it there.
+- {{ui:Middle cross (mm)}}: half the length of a small cross at the middle of a center mark, with the strokes broken off it, and of the cross at the middle of a bolt circle (empty = 3 mm there).
+- {{ui:Long dash (mm)}}, {{ui:Gap (mm)}}, {{ui:Short dash (mm)}} and {{ui:Second gap (mm)}}: the dash pattern of center marks, center lines and bolt circles (empty = 8, 1.5, 1.5, 1.5). Section lines and bend lines keep the usual pattern.
+
+The PDF, SVG, DXF and DWG show the same; in a DXF or DWG they are on the layer PC-CHAIN. A part file whose drawing has a bolt circle opens in this version of PartCraft or newer.
+
 ## Tidy dimensions
 
 {{ui:Tidy dimensions}} puts the level and upright dimensions in rows outside their view, on the side with more room. A chain shares a row and longer dimensions go further out. Callouts and radius figures are fanned out so they do not lie on each other, inside the border. With a view selected, only that view is tidied. Tidy works with the figures and view outlines: look over the sheet afterwards, and drag what it could not clear.
@@ -83,6 +149,7 @@ PartCraft knows a face by the feature and sketch line that made it. Redrawing a 
 ## Limits
 
 - No geometric tolerance is worked out from a size tolerance, and no fit table is built in.
-- No ordinate dimensions by clicking (the sheet's **Dimension the holes** setting still draws ordinate hole positions) and no arc-length dimensions.
+- No arc-length dimensions. An ordinate series stays on one view; it has no {{ui:Attach again}} and no size tolerances, and {{ui:Tidy dimensions}} does not move it.
+- Bolt circles (in the lab) are for a part's drawing and for holes seen face-on. There are none on assembly drawings or across several parts, and none for slots.
 - The variant pack's DWG shows sheet 1's dimensions on the front, top and right views, drawn as lines and text, not as dimension objects.
 - An older PartCraft opens the part but does not show the dimensions.

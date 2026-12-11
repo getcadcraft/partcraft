@@ -10,6 +10,7 @@ import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { t } from './i18n.js';
 import * as TR from './topo-refs.js';   // 0.13 MW.13
+import { failWords } from './script-feature.js';   // 0.14 MW.434
 
 const NAMED_EDGES = 400;   // a prism with more straight pieces than this keeps only its two caps named
 
@@ -19,7 +20,8 @@ const area2 = (l) => { let s = 0; for (let i = 0; i < l.length; i++) { const p =
 /** → { tools: [{ m, op, surfs }] }. `h` = { fail, sketchOf } from kernel.js. */
 export function addonFeatureTools(f, ctx, h) {
   const { fail } = h;
-  if (f.fail) fail(t('addonfeat.build_failed', { addon: f.addonName, error: f.fail }));
+  // 0.14 MW.434: a script step keeps its last good shape when a run failed (the page marks the step); with no shape it says why
+  if (f.fail && !(f.script && f.out)) fail(typeof f.fail === 'object' ? failWords(f.fail) : t('addonfeat.build_failed', { addon: f.addonName, error: f.fail }));
   if (!f.out) fail(t('addonfeat.no_shape', { addon: f.addonName, id: f.addon }));
   // 0.13 MW.13 (API 1.5): references the feature keeps (face, edge, vertex inputs), read against the body as it stands BEFORE this feature.
   // The page compares this with what it built from and builds again when it differs (addon-features.js refsMoved); the reading is on the result.

@@ -12,6 +12,8 @@
  */
 import * as V from './vec.js';
 import { addedView } from './drawing-model.js';
+import { isStepped, outlinePoly } from './drawing-shapes2d.js';   // 0.14 MW.193
+import { find } from './topo-refs.js';
 
 const iso = () => { const d = V.norm([1, 1, 1]); const r = V.norm(V.cross([0, 1, 0], d)); return { right: r, up: V.cross(d, r), dir: d }; };
 export const STD_BASIS = {
@@ -48,12 +50,37 @@ export function sectionSight(line, flip, leg = 0) {
 /** The side an auxiliary view is taken from (2D in its parent): square to the chosen edge. */
 export const auxSide = (v) => sectionSight(v.edge, v.flip);
 
+/** 0.14 MW.193: the basis of a view looking square to a face with outward normal n: n at the viewer, the model's up kept up. */
+export function faceBasis(n) {
+  const dir = V.norm(n);
+  let up = V.sub([0, 1, 0], V.mul(dir, dir[1]));
+  if (V.len(up) < 1e-6) up = V.sub([0, 0, dir[1] > 0 ? -1 : 1], V.mul(dir, dir[1] > 0 ? -dir[2] : dir[2]));   // a face seen from above or below
+  up = V.norm(up);
+  return { right: V.cross(up, dir), up, dir };
+}
+
+/**
+ * The drawing with every view taken on a face told where that face looks now (view.n), from the part's faces as built.
+ * The stored face reference is a feature's own ({ name, at }); a face that is gone or no longer flat leaves no n, and the
+ * view is then listed as not made. Nothing is written into the drawing that was given.
+ */
+export function withFaces(drawing, faces) {
+  if (!(drawing?.views || []).some((v) => v.face)) return drawing;
+  const table = { faces: (faces || []).filter((f) => f && f.name && f.at) };
+  return { ...drawing, views: drawing.views.map((v) => {
+    if (!v.face) return v;
+    const { n: _old, ...rest } = v;
+    const f = find('face', table, v.face);
+    return f && f.type === 'plane' && f.n ? { ...rest, n: [...f.n] } : rest;
+  }) };
+}
+
 /** The 2D direction in the parent from which view `id` is taken (what the "fold" alignment runs along), or null. */
 export function foldSide(d, id) {
   if (id === 'top') return [0, 1];
   if (id === 'right') return [1, 0];
   const v = addedView(d, id);
-  if (v?.type === 'aux') return auxSide(v);
+  if (v?.type === 'aux') return v.face ? null : auxSide(v);
   if (v?.type === 'section' && v.line) { const s = sectionSight(v.line, v.flip); return [-s[0], -s[1]]; }
   return null;
 }
@@ -70,6 +97,7 @@ export function basisOf(d, id, seen = new Set()) {
   if (v.type === 'standard') return STD_BASIS[v.std];
   if (v.type === 'flat') return null;
   if (v.type === 'section' && v.look) return STD_BASIS[v.look];
+  if (v.type === 'aux' && v.face) return v.n ? faceBasis(v.n) : null;   // MW.193: no parent view
   const P = basisOf(d, v.of, seen);
   if (!P) return null;
   if (v.type === 'detail') return P;
@@ -89,6 +117,8 @@ const extent = (bbox, dir) => {
  *       pieces: [{ keep: [{ n, d }] (keep n·p <= d), turn?: { o, axis, angle } }] | null (the whole solid),
  *       cutAt: w along basis.dir where cut faces lie | null,
  *       trace: { view, pts: [[u,v]…] (parent view coords), sight: [2D at each end], letter } | null }
+ *   A stepped section (MW.193) also has stepped: { axis: [2D in the view], at: [where each step is along it] } and each
+ *   piece may have shift: [3D], the move along basis.dir that brings its cut face onto cutAt.
  */
 export function recipeOf(d, v, bbox) {
   const basis = basisOf(d, v.id);
@@ -106,6 +136,7 @@ export function recipeOf(d, v, bbox) {
   const trace = { view: v.of, pts: line.map((p) => [...p]), sight: [sightA, line.length === 3 ? sectionSight(line, v.flip, 1) : sightA], letter: v.letter };
   const cutAt = V.dot(basis.dir, at3(P, line[0]));
   if (line.length === 2) return { basis, hidden: false, pieces: [{ keep: [{ n: basis.dir, d: cutAt }] }], cutAt, trace };
+  if (isStepped(line)) return steppedRecipe(basis, P, line, cutAt, trace);
   // aligned: two legs meeting at line[1]; the second is turned about the axis there until it lies along the first
   const mid = at3(P, line[1]);
   const along = (leg) => { const e = unit2([line[leg + 1][0] - line[leg][0], line[leg + 1][1] - line[leg][1]]); return V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1])); };
@@ -122,13 +153,34 @@ export function recipeOf(d, v, bbox) {
   };
 }
 
+/**
+ * MW.193: a stepped section. Each leg keeps the slab of the part between its two step planes, is cut at its own plane and
+ * is moved along the sight onto the first leg's plane, where the pieces are joined like an aligned section's two.
+ */
+function steppedRecipe(basis, P, line, cutAt, trace) {
+  const e = unit2([line[1][0] - line[0][0], line[1][1] - line[0][1]]);
+  const E = V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1]));
+  const steps = [];
+  for (let i = 1; i + 1 < line.length; i += 2) steps.push((V.dot(E, at3(P, line[i])) + V.dot(E, at3(P, line[i + 1]))) / 2);
+  const pieces = [];
+  for (let k = 0; k * 2 < line.length; k++) {
+    const level = V.dot(basis.dir, at3(P, line[2 * k]));
+    const keep = [{ n: basis.dir, d: level }];
+    if (k < steps.length) keep.push({ n: E, d: steps[k] });
+    if (k > 0) keep.push({ n: V.mul(E, -1), d: -steps[k - 1] });
+    pieces.push({ keep, ...(Math.abs(cutAt - level) > 1e-12 ? { shift: V.mul(basis.dir, cutAt - level) } : {}) });
+  }
+  return { basis, hidden: false, cutAt, trace, pieces, stepped: { axis: [V.dot(E, basis.right), V.dot(E, basis.up)], at: steps } };
+}
+
 /** The recipe of a broken-out section b of its view: a round pocket opened from the viewer's side down to `depth`. */
 export function breakoutRecipe(d, b, bbox) {
   const basis = basisOf(d, b.of);
   if (!basis) return null;
   const [lo, hi] = extent(bbox, basis.dir);
   const depth = Number.isFinite(b.depth) ? b.depth : (lo + hi) / 2;
-  return { basis, depth, top: hi + Math.max(1, (hi - lo) * 0.1), at: b.at, r: b.r };
+  const poly = outlinePoly(b);   // MW.193: a rectangle or a drawn outline, pushed in the same way
+  return { basis, depth, top: hi + Math.max(1, (hi - lo) * 0.1), at: b.at, r: b.r, ...(poly ? { poly } : {}) };
 }
 
 /** Rotate point p about the line through o along unit axis k by `angle` radians. */

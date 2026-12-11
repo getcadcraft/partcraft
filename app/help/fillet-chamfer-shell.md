@@ -3,7 +3,7 @@ title: Round, bevel and hollow with Fillet, Chamfer and Shell
 summary: Pick edges and add constant or variable-radius fillets and equal, two-distance or distance-angle chamfers, hollow a part with Shell by picking the faces to open, change which edges or faces a feature uses, and fix the usual failures.
 section: tasks
 order: 85
-keywords: fillet, round, blend, chamfer, bevel, shell, hollow, wall thickness, edges, faces, pick edges, shift click, open face, exact kernel, mesh kernel, not built
+keywords: fillet, round, blend, fillet width, size by width, chamfer, bevel, shell, hollow, wall thickness, edges, faces, pick edges, shift click, open face, exact kernel, mesh kernel, not built
 ---
 
 :::note
@@ -20,6 +20,8 @@ keywords: fillet, round, blend, chamfer, bevel, shell, hollow, wall thickness, e
 2. To add more edges, {{key:Shift}}+click them. Each one is marked; {{key:Shift}}+click a marked edge to drop it. The panel heading counts them ("4 edges") and the status bar says "4 edges picked. Fillet or Chamfer rounds them; Shift+click picks more, Esc clears."
 3. Choose {{ui:Fillet}} or {{ui:Chamfer}} in the toolbar, or the same buttons in the right panel.
 
+To select faces, edges and points together (for example to point your assistant at a face and an edge), {{key:Ctrl}}+click each one (⌘+click on a Mac). {{key:Ctrl}}+click a picked one to drop it. Fillet and Chamfer then use only the edges of that selection, and Shell only the faces; the right panel counts the picks and says so. {{key:Shift}}+click still collects one kind.
+
 The feature is added with all the picked edges: a 2 mm round, or a 1 mm chamfer. The status bar says, for example, "Fillet1 added (4 edges). Change its size on the right; Pick edges changes which."
 
 ### Or add the feature first
@@ -33,12 +35,21 @@ The feature is added with all the picked edges: a 2 mm round, or a 1 mm chamfer.
 
 | Setting | Fillet | Chamfer |
 |---|---|---|
-| Size | **Radius (mm)**, default 2 | **Distance (mm)** back from the edge on both faces, default 1 |
+| **Size by** | **Radius** (default) or **Width** | (chamfers have **Type**, below) |
+| Size | **Radius (mm)**, default 2, or **Width (mm)** | **Distance (mm)** back from the edge on both faces, default 1 |
 | **Edges** | How many | How many |
 
 The list below names each edge by the two faces it joins, such as "Edge 1: Extrude1 end face × Extrude1 side". **Remove** drops one. {{ui:Pick edges}} goes back to picking. Double-clicking the feature in the history does the same.
 
 Edges are remembered by the two faces they join, so they stay on the right edge when you change a dimension earlier in the history.
+
+### Size a round by its width
+
+In the lab. With one radius, the round on a sharp edge looks much wider than the round on a blunt one. Add the fillet, click it in the history, then in the right panel set **Size by** to **Width** and type the distance you want straight across each round. PartCraft works out a radius for each edge from the angle between its two faces: at a square corner the radius is the width divided by 1.414. The panel lists them, one line per edge ("Edge 1: radius 2.121 mm"), and the history row reads "W 3". A parameter or equation can drive the width: type = and its name in the field, such as =wide.
+
+Choosing **Width** starts from the width the current radius gives at a square corner, and turns off **Variable radius**; ticking **Variable radius** goes back to sizing by radius. Going back to radius drops an equation that drove the width, and the status line says so. Where rounds of different radius meet at a corner they are mitered, as with one radius.
+
+Width takes straight edges between two flat faces, outside or inside corners. Faces more than 170° apart (180° is one flat face) are refused. With Exact Solids on, a part with a width fillet is built by the mesh kernel, and says so. A drawing's automatic dimensions leave a width fillet's radii out, and an exported macro leaves the feature out with a note. An older PartCraft does not open a part that has a width fillet.
 
 ### Variable fillets and chamfer types
 
@@ -74,7 +85,11 @@ Patterns and mirrors cannot copy a fillet, chamfer or shell: "Fillet1 changes th
 
 | Message | What to do |
 |---|---|
+| "Edge 1: the faces are nearly in one plane (more than 170° between them), so a width cannot size this round. …" | Take that edge out with {{ui:Pick edges}}, or set **Size by** to **Radius** |
+| "Width needs a straight edge between two flat faces." | The picked edge is curved or on a curved face. Remove it, or size by radius where the kernel takes it |
 | "A 5 mm round does not fit here (it is too big for a face next to one of the edges, or the edges meet in a corner the kernel cannot blend)." | Use a smaller radius, or fillet fewer edges at a time (several fillet features, smallest last) |
+| "A 100 mm round does not fit this corner: the face next to the edge is only 60 mm wide. The largest radius that works is 60 mm." | A round touches each face along a line as far from the edge as the radius (at a square corner, exactly the radius), so a face narrower than that cannot hold it. Type the radius the message gives or less. A round that ends exactly on the far edge of the face is allowed |
+| "These rounds do not fit: they would take more than the 60 mm that the face between the edges has. …" | Two rounds on opposite sides of one face together need more than the face is wide. Use the smaller radius the message gives |
 | "An edge it rounds is gone: the edge between Extrude1 and Cut2." | An earlier change removed that edge. Choose {{ui:Pick edges}}, remove the red edge and pick the new one |
 | "The shell could not be made with this thickness (…)." | The wall is thicker than a narrow part of the model, or than a fillet's radius. Make the wall thinner, or the fillets larger than the wall |
 | "That face has no name the history can follow; pick another." | Pick a face made by a feature (most faces are) |

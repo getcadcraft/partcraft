@@ -39,6 +39,8 @@ export function mountDrawingSheet(ctx) {
       if (over3d() || ST.view.sketchFrame) return;
       const c = ST.view.controls, h = Math.max(ui.gl.clientHeight, 1);
       if (!c.enabled) return;
+      ST.view.holdBegin();   // 0.14 MW.467: turn about the selection when that setting is on
+      if (ST.view.prefs.turnStyle === 'free') { ST.view.orbitBy(-dx * 360 * c.rotateSpeed / h, dy * 360 * c.rotateSpeed / h); return; }   // 0.14 MW.185
       c._rotateLeft(2 * Math.PI * dx * c.rotateSpeed / h); c._rotateUp(2 * Math.PI * dy * c.rotateSpeed / h);   // as _handleMouseMoveRotate
       c.update();
     },
@@ -58,7 +60,7 @@ export function mountDrawingSheet(ctx) {
     push: (doc, label) => (ST.asmDraw.active ? ctx.asmHist.push(ST.asm, label) : hist.push(doc, label)),
     clear: () => hist.clear(),
   };
-  const { enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, exportForSw, exportStep, exportBrep, exportDxf, exportSet, importStep, importKicadBoard, importMesh, viewKey, drawingEdit, drawingNudge, openAsmDrawing } = mountDrawingExport({
+  const { enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, checkExport, exportForSw, exportStep, exportIges, exportCad, exportBrep, exportDxf, exportTemplate, exportOutline, exportSet, importStep, importKicadBoard, importMesh, viewKey, drawingEdit, drawingNudge, openAsmDrawing, oneStepDrawing } = mountDrawingExport({
     ui, hist: sheetHist, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, openText, confirmDiscard, ask, focusStage, notInDesign,
     get asm() { return ST.asmDraw.active ? ST.asmDraw : null; }, get asmSession() { return ST.asmDraw; },   // ORS4.14
     get part() { return ST.asmDraw.active ? ST.asmDraw.part : ST.part; }, set part(v) { ST.part = v; },
@@ -78,9 +80,10 @@ export function mountDrawingSheet(ctx) {
     get sel() { return ST.sel; }, set sel(v) { ST.sel = v; },
     get f3() { return f3; },
     get engineOpen() { return ST.engineOpen; },   // 0.13 CVT.1: files-ui sets it (engine-import.js)
+    setNozzle: ctx.setNozzle,   // 0.14 MW.177
   });
 
   /** ORS4.14: the assembly changed (or was undone) under its open drawing. */
   const asmDrawingSync = () => { if (!ST.asmDraw.active) return; if (!ST.asm?.drawing) { leaveDrawing(); return; } if (ST.asmDraw.ready()) drawingRefresh(); };
-  return { drawingRefresh, leaveDrawing, exportDxf, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportBrep, exportForSw, enterDrawing, drawingTool, exportDrawing, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync };
+  return { drawingRefresh, leaveDrawing, exportDxf, exportTemplate, exportOutline, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportIges, exportCad, exportBrep, exportForSw, enterDrawing, drawingTool, exportDrawing, checkExport, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync, oneStepDrawing };
 }

@@ -4,6 +4,7 @@
  * mountTree(ctx) is called once by init(); ctx carries what the closure shared with this code: values by name, and
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
+import { allVars } from './params.js';   // 0.14 MW.227
 import { t } from './i18n.js';
 import { el, swapChildren, fillDl } from './ui-util.js';
 import * as V from './vec.js';
@@ -43,7 +44,7 @@ export function mountTree(ctx) {
     bar.hidden = ids.length < 2 || ST.mode !== 'model';
     if (bar.hidden) return;
     const can = HF.canGroup(ST.part, ids), inF = [...new Set(ids.map((i) => HF.folderOf(ST.part, i)?.id).filter(Boolean))];
-    const btn = (key, fn, off, name) => el('button', { type: 'button', className: 'pc-btn', dataset: { act: name }, disabled: !!off, title: off || null, onclick: fn }, t(key));
+    const btn = (key, fn, off, name) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { act: name }, disabled: !!off, title: off || null, onclick: fn }, t(key));
     swapChildren(bar, [
       el('span', { className: 'pc-muted' }, t('folders.selected', { n: ids.length })),
       btn('folders.group', () => groupSelected(ids), can.ok ? '' : why(can), 'group'),
@@ -96,14 +97,41 @@ export function mountTree(ctx) {
     const gone = new Set(ids), walk = (id) => { for (const g of P.dependents(ST.part, id)) if (!gone.has(g.id)) { gone.add(g.id); walk(g.id); } };
     for (const id of ids) walk(id);
     const title = folderName ? t('folders.delete_title', { name: folderName }) : t('folders.delete');
-    const ch = await ask({ title, text: t('folders.delete_text', { n: gone.size }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['delete', t('app.btn.delete_all'), 'pc-btn is-primary']] });
+    const ch = await ask({ title, text: t('folders.delete_text', { n: gone.size }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['delete', t('app.btn.delete_all'), 'pc-btn btn-plot btn-danger btn-xs-cc is-primary']] });
     if (ch !== 'delete') return;
-    commit(folderName ? t('folders.undo.delete') : t('app.undo.delete'), () => P.deleteFeatures(ST.part, ids));
+    commit(folderName ? t('folders.undo.delete') : t('app.undo.delete'), () => P.deleteFeatures(ST.part, ids, true));
     ST.sel = null; ST.hsel = [];
     renderAll();
     status(t('folders.deleted', { n: gone.size }));
   }
   function deleteFolder(id) { const fo = HF.folderById(ST.part, id); if (fo) deleteSteps(HF.members(ST.part, fo), fo.name); }
+  // ---------------------------------------------------------------- drag a step to a new place (0.14 MW.257; a mouse or pen: touch screens keep Move up / down)
+  let dropRow = null;
+  const clearDrop = () => { dropRow?.classList.remove('is-drop-before', 'is-drop-after'); dropRow = null; };
+  const lowerHalf = (e) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY >= r.top + r.height / 2; };
+  /** The place in the list (as moveFeature counts it) for a drop above or below the row of `overId`. */
+  const dropPlace = (id, overId, after) => { const from = P.indexOf(ST.part, id), k = P.indexOf(ST.part, overId) + (after ? 1 : 0); return { from, to: k > from ? k - 1 : k }; };
+  function dragOverStep(e, overId) {
+    if (!dragId || !P.featureById(ST.part, dragId)) return;
+    e.preventDefault();   // also over a place that will be refused: the drop is what says why
+    clearDrop();
+    const after = lowerHalf(e), { from, to } = dropPlace(dragId, overId, after);
+    if (to === from) return;
+    dropRow = e.currentTarget.parentElement;
+    dropRow.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+  }
+  function dropOnStep(e, overId) {
+    if (!dragId) return;
+    e.preventDefault(); e.stopPropagation();
+    const id = dragId, { from, to } = dropPlace(id, overId, lowerHalf(e));
+    dragId = null; clearDrop();
+    if (from < 0 || to === from) return;
+    const can = P.canMove(ST.part, id, to);
+    if (!can.ok) { status(can.reason); return; }
+    commit(t('app.undo.reorder'), () => P.moveFeature(ST.part, id, to));
+    status(t(to < from ? 'app.feature.moved_up' : 'app.feature.moved_down', { name: stepName(id) }));
+  }
+
   function dropOnFolder(stepId, folderId) {
     const fo = HF.folderById(ST.part, folderId);
     if (!fo) return;
@@ -117,8 +145,28 @@ export function mountTree(ctx) {
 
   // ---------------------------------------------------------------- tree
   const search = treeSearch(ui.tree, () => renderTree());
+  // 0.14 MW.270: the named spots once more in a folder of their own, each with its mark when it is off its surface
+  let spotsOpen = true;
+  function spotLis() {
+    const spots = ST.part.features.filter((f) => f.type === 'point' && f.spot);
+    if (!spots.length) return [];
+    const off = spots.filter((f) => ST.regen?.results.get(f.id)?.warning);
+    // i18n-ignore: icon class names
+    const head = el('button', { type: 'button', role: 'treeitem', className: 'pc-node pc-spots-head' + (off.length ? ' is-warn' : ''), dataset: { spotsFolder: '1' }, 'aria-expanded': String(spotsOpen), onclick: () => { spotsOpen = !spotsOpen; renderTree(); focusNode('[data-spots-folder]'); } },
+      el('i', { className: 'bi bi-flag', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, t('spots.folder')), el('span', { className: 'pc-node-val' }, String(spots.length)),
+      el('span', { className: 'pc-node-flag' }, off.length ? '⚠ ' : '', el('i', { className: 'bi bi-chevron-' + (spotsOpen ? 'down' : 'up'), 'aria-hidden': 'true' })));
+    const kids = el('ul', { role: 'group', className: 'pc-fgroup', hidden: !spotsOpen }, ...spots.map((f) => {
+      const warn = ST.regen?.results.get(f.id)?.warning;
+      // i18n-ignore: icon class names
+      return el('li', { role: 'none' }, el('button', { type: 'button', role: 'treeitem', className: 'pc-node' + (warn ? ' is-warn' : ''), dataset: { spotItem: f.id }, title: warn || t('spots.state.on'), 'aria-selected': String(ST.sel?.kind === 'feature' && ST.sel.id === f.id), onclick: () => selectFeature(f.id) },
+        el('i', { className: 'bi bi-' + (warn ? 'exclamation-triangle-fill' : 'flag-fill'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.name), el('span'), el('span', { className: 'pc-node-flag' }, warn ? '⚠' : '')));
+    }));
+    return [el('li', { role: 'none', className: 'pc-tree-sep' }), el('li', { role: 'none', className: 'pc-folder-li' }, head, kids)];
+  }
+
   function renderTree() {
-    if (ST.mode === 'assembly') { bar.hidden = true; ctx.renderAsmTree(); return; }
+    ctx.preview?.hide(); clearDrop();   // a redrawn list: the row the pointer was on is gone
+    if (ST.mode === 'assembly') { bar.hidden = true; ctx.renderAsmTree(); ctx.look?.refresh(); return; }
     if (ST.asmFlipsFor) { ST.asmFlipsFor = null; search.clear(); }   // back from an assembly: its search does not filter the features
     search.show(ST.part.features.length > 0);
     ui.partName.textContent = ST.editPartOf ? t('app.tree.part_in_asm', { part: ST.part.name, asm: ST.asm.name }) : ST.part.name;
@@ -135,14 +183,14 @@ export function mountTree(ctx) {
     const used = new Map();
     for (const f of ST.part.features) if (typeof f.sketch === 'string') used.set(f.sketch, f.id);
     // 0.13 MW.20: filters and folders. `q` is what the search box and its Filter menu ask for; a step passes when it meets all of it.
-    const names = (ST.part.params?.vars || []).map((v) => v.name);
+    const names = (ST.part.params ? allVars(ST.part.params) : []).map((v) => v.name);
     search.filters(!ST.asmFlipsFor, names);
     const q = search.query(), asked = HF.active(q), at = new Map(ST.part.features.map((f, i) => [f.id, i]));
     let usesBy = null, dimNames = null;
     if (q.filters.has('param')) {
       usesBy = new Map();
       const add = (id, n) => { if (id == null) return; if (!usesBy.has(id)) usesBy.set(id, []); if (!usesBy.get(id).includes(n)) usesBy.get(id).push(n); };
-      for (const [n, u] of paramUses(ST.part)) for (const x of [...u.direct, ...u.via]) add(x.feature, n);
+      for (const [n, u] of paramUses(ST.part)) for (const x of [...u.direct, ...u.via, ...u.when]) add(x.feature, n);
       for (const f of ST.part.features) if (typeof f.sketch === 'string') for (const n of usesBy.get(f.sketch) || []) add(f.id, n);   // a step also uses what its sketch uses
     }
     if (q.text.trim()) {
@@ -160,19 +208,22 @@ export function mountTree(ctx) {
       if (i === built && ST.part.rollback !== null && ST.mode !== 'sketch') out.push(el('li', { role: 'none' }, el('button', { type: 'button', className: 'pc-rollbar', title: t('app.tree.rollbar_title'), onclick: () => rollTo(ST.part.features.length) }, t('app.tree.rollbar'))));
       const r = ST.regen?.results.get(f.id) || { status: 'ok' };
       const lost = r.addonState ? t(r.addonState === 'newer' ? 'addonfeat.flag_newer' : 'addonfeat.flag_missing') : '';   // 0.12 ORS4.18
-      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? t('app.tree.flag_off') : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
-      const cls = ['pc-node', r.status === 'error' || r.status === 'skipped' ? 'is-error' : '', r.warning ? 'is-warn' : '', f.suppressed ? 'is-off' : '', r.status === 'rolled' ? 'is-rolled' : '', f.type === 'sketch' && used.has(f.id) ? 'is-child' : '', multi.has(f.id) ? 'is-multi' : ''].join(' ');
+      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
+      const cls = ['pc-node', r.status === 'error' || r.status === 'skipped' ? 'is-error' : '', r.warning ? 'is-warn' : '', f.suppressed ? 'is-off' : '', r.when ? 'is-whenoff' : '', r.status === 'rolled' ? 'is-rolled' : '', f.type === 'sketch' && used.has(f.id) ? 'is-child' : '', multi.has(f.id) ? 'is-multi' : ''].join(' ');
       const val = treeValue(f, f3);
       const b = el('button', {
         type: 'button', role: 'treeitem', className: cls, dataset: { id: f.id }, 'aria-selected': String((ST.sel?.kind === 'feature' && ST.sel.id === f.id) || multi.has(f.id)),
-        title: r.message || r.warning || (f.type === 'sketch' && r.solve ? sketchStateWord(r.solve) : P.FEATURE_LABELS[f.type]),
+        title: r.message || r.warning || (r.when ? t('when.tree.off', { when: f.buildWhen }) : '') || (f.type === 'sketch' && r.solve ? sketchStateWord(r.solve) : P.FEATURE_LABELS[f.type]),
         onclick: (e) => { if ((e.shiftKey || e.ctrlKey || e.metaKey) && ST.mode === 'model') { pickMany(f.id, e); return; } ST.hsel = []; if (!window.ccState?.select([{ kind: 'feature', id: f.id }])) selectFeature(f.id); },   // 0.11 UI.25: the tree row goes through the one state
         // a double-click on the value (or on a row with nothing else to open) edits the value in the row (0.6 PU.5)
         ondblclick: (e) => { if (ctx.MAIN_NUMBER[f.type] && (e.target.closest('.pc-node-val') || (f.type !== 'sketch' && !ctx.PICKERS.has(f.type)))) editTreeValue(f.id); else if (f.type === 'sketch') editSketch(f.id); else if (ctx.PICKERS.has(f.type)) startPick(f.id); },
-        draggable: ST.mode === 'model' && !asked, ondragstart: (e) => { dragId = f.id; e.dataTransfer?.setData('text/plain', f.id); }, ondragend: () => { dragId = null; },
+        draggable: ST.mode === 'model' && !asked, ondragstart: (e) => { dragId = f.id; e.dataTransfer?.setData('text/plain', f.id); }, ondragend: () => { dragId = null; clearDrop(); },
+        ondragover: (e) => dragOverStep(e, f.id), ondragleave: clearDrop, ondrop: (e) => dropOnStep(e, f.id),
+        onpointerenter: (e) => { if (e.pointerType !== 'touch') ctx.preview?.point(f.id); }, onpointerleave: () => ctx.preview?.hide(),
+        oncontextmenu: (e) => ctx.look?.menu(e, f.id),   // 0.14 MW.324: Save this step as a new part · Export this step
       // i18n-ignore: icon class name
-      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.name),
-      el('span', { className: 'pc-node-val', title: val && ctx.MAIN_NUMBER[f.type] ? t('app.tree.val_title') : null }, val), el('span', { className: 'pc-node-flag' }, flag));   // i18n-ignore: icon class names
+      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.type === 'sketch' && f.color ? el('span', { className: 'pc-sk-dot', role: 'img', 'aria-label': t('skcolor.dot'), style: 'background:' + f.color, dataset: { skDot: f.color } }) : null, f.name),
+      el('span', { className: 'pc-node-val', title: val && ctx.MAIN_NUMBER[f.type] ? t('app.tree.val_title') : null }, val), el('span', { className: 'pc-node-flag' }, f.type === 'sketch' && f.nopick ? el('i', { className: 'bi bi-cursor', role: 'img', 'aria-label': t('nopick.tree'), title: t('nopick.tree'), dataset: { noPickMark: f.id } }) : null, f.buildWhen ? el('i', { className: 'bi bi-question-diamond pc-when-mark', role: 'img', 'aria-label': t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), title: t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), dataset: { whenMark: r.when ? 'off' : 'on' } }) : null, flag));   // i18n-ignore: icon class names
       out.push(el('li', { role: 'none' }, b));
       return out;
     };
@@ -195,7 +246,7 @@ export function mountTree(ctx) {
           type: 'button', role: 'treeitem', className: 'pc-node pc-folder' + (bad ? ' is-warn' : ''), dataset: { folder: fo.id }, 'aria-expanded': String(row.open), 'aria-selected': 'false', 'aria-label': fo.name + ', ' + t('folders.count', { n: row.ids.length }),
           onclick: () => setFolderOpen(fo.id, !fo.open), ondblclick: (e) => { e.preventDefault(); renameFolder(fo.id); },
           ondragover: (e) => { if (dragId) { e.preventDefault(); e.currentTarget.classList.add('is-drop'); } }, ondragleave: (e) => e.currentTarget.classList.remove('is-drop'),
-          ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop'); if (dragId) dropOnFolder(dragId, fo.id); },
+          ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop'); const id = dragId; dragId = null; if (id) dropOnFolder(id, fo.id); },
         // i18n-ignore: icon class name
         }, el('i', { className: 'bi bi-folder' + (row.open ? '2-open' : ''), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, fo.name)),
         bad ? el('span', { className: 'pc-fflag', title: t('folders.flag_issue') }, '⚠') : null,
@@ -213,7 +264,9 @@ export function mountTree(ctx) {
       if (first < 0) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('tree.search.none', { query: q.text.trim() || t('tree.filter.label') })));
     }
     if (!ST.part.features.length) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('app.tree.no_features')));
+    if (!asked) items.push(...spotLis(), ...(ST.annot?.treeLis() || []));   // 0.14 MW.405: the Annotations folder
     swapChildren(ui.tree, items);
+    ctx.look?.refresh();   // 0.14 MW.324: the history slider
   }
 
   const sketchStateWord = (s) => ({ full: () => t('app.sketch.state_full'), under: () => t('app.sketch.state_under_title', { n: s.dof }), over: () => t('app.sketch.state_over'), empty: () => t('app.sketch.state_empty') }[s.status]?.());
@@ -245,7 +298,7 @@ export function mountTree(ctx) {
    *  text to the feature's main box in the properties panel — the same limits, =expressions and one undo step — Esc keeps
    *  the old value. */
   function editTreeValue(id) {
-    const f = P.featureById(ST.part, id), main = f && ctx.MAIN_NUMBER[f.type];
+    const f = P.featureById(ST.part, id), main = f && (f.type === 'fillet' && f.by === 'width' ? 'w' : ctx.MAIN_NUMBER[f.type]);
     if (!main || ST.mode === 'assembly') return false;
     if (ST.sel?.kind !== 'feature' || ST.sel.id !== id || ST.mode !== 'model') selectFeature(id);
     const src = ui.props.querySelector(`[data-param-key="${id}.${main}"]`);

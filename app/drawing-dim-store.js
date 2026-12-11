@@ -4,14 +4,30 @@
  * reading it from an untrusted file and editing it. It imports only drawing-anchors.js, because part.js reads files through
  * drawing-model.js.
  */
+import { readColor } from './drawing-color.js';
 import * as A from './drawing-anchors.js';
 import { t } from './i18n.js';
+import { readUnits } from './drawing-units.js';   // MW.256
 
 export const DIM_TYPES = ['h', 'v', 'aligned', 'angle', 'radius', 'diameter', 'callout', 'model'];
 export const LINEAR = ['h', 'v', 'aligned'];
 export const TOL_KINDS = ['sym', 'dev', 'limits', 'fit'];
-export const MARK_KINDS = ['center', 'axis', 'line'];
+export const MARK_KINDS = ['center', 'axis', 'line', 'boltCircle'];
+// MW.165: the settings of center marks, center lines and bolt circles (drawing.centers, each written only when set)
+export const CENTER_PATTERN = [8, 1.5, 1.5, 1.5];   // long dash, gap, short dash, gap (sheet mm): composeSheet's chain pen
+export const CENTER_LIMITS = { past: [0, 50], cross: [0.5, 30], dash: [0.1, 50] };
+const within = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+export function readCenters(c) {
+  if (!c || typeof c !== 'object') return null;
+  const out = {};
+  if (within(c.past, CENTER_LIMITS.past)) out.past = c.past;
+  if (within(c.cross, CENTER_LIMITS.cross)) out.cross = c.cross;
+  if (Array.isArray(c.pattern) && c.pattern.length === 4 && c.pattern.every((v) => within(v, CENTER_LIMITS.dash))) out.pattern = [...c.pattern];
+  return Object.keys(out).length ? out : null;
+}
+export const usesBoltCircle = (d) => !!(d && (d.marks?.some((m) => m.kind === 'boltCircle') || d.dims?.some((m) => m.refs?.some((a) => a.k === 'ring'))));
 export const MAX_DIMS = 800, MAX_MARKS = 800;
+export const MAX_ORDINATES = 100, MAX_ORD_POINTS = 200;   // MW.188: series, and points in one
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // ---------------------------------------------------------------- edits
@@ -19,7 +35,7 @@ export const dimById = (d, id) => (d?.dims || []).find((q) => q.id === id) || nu
 export const markById = (d, id) => (d?.marks || []).find((q) => q.id === id) || null;
 export function nextOf(d, prefix) {   // ORS4.13: drawing-items.js numbers its items here too
   // the same counter as the views and sheets (drawing-model.js newId): an id is never used twice
-  const n = Math.max(d.nextId || 1, ...[...(d.views || []), ...(d.sheets || []), ...(d.breaks || []), ...(d.breakouts || []), ...(d.dims || []), ...(d.marks || []), ...(d.items || [])].map((x) => Number(x.id.slice(1)) + 1));
+  const n = Math.max(d.nextId || 1, ...[...(d.views || []), ...(d.sheets || []), ...(d.breaks || []), ...(d.breakouts || []), ...(d.dims || []), ...(d.marks || []), ...(d.items || []), ...(d.ordinates || [])].map((x) => Number(x.id.slice(1)) + 1));
   d.nextId = n + 1;
   return prefix + n;
 }
@@ -38,6 +54,32 @@ export function addMark(d, def) {
 const drop = (d, key, keep) => { if (!d[key]) return; d[key] = d[key].filter(keep); if (!d[key].length) delete d[key]; };
 export const removeDim = (d, id) => drop(d, 'dims', (q) => q.id !== id);
 export const removeMark = (d, id) => drop(d, 'marks', (q) => q.id !== id);
+
+// MW.188: ordinate dimensions (drawing-ordinate.js)
+export const ordById = (d, id) => (d?.ordinates || []).find((q) => q.id === id) || null;
+export function addOrdinate(d, def) {
+  if ((d.ordinates || []).length >= MAX_ORDINATES) throw new Error(t('draw.dim.err.too_many', { n: MAX_ORDINATES }));
+  // the order readDims writes, so a file saves to the same text after it is read
+  const q = { id: nextOf(d, 'o'), kind: 'ordinate', view: def.view, axis: def.axis, origin: def.origin, points: [...(def.points || [])], side: def.side, offset: r3(def.offset), ...(def.dec !== undefined ? { dec: def.dec } : {}) };
+  d.ordinates = [...(d.ordinates || []), q];
+  return q.id;
+}
+export const removeOrdinate = (d, id) => drop(d, 'ordinates', (q) => q.id !== id);
+export function addOrdPoint(d, id, anchor) {
+  const q = ordById(d, id);
+  if (!q) return;
+  if (q.points.length >= MAX_ORD_POINTS) throw new Error(t('draw.dim.err.too_many', { n: MAX_ORD_POINTS }));
+  q.points = [...q.points, anchor];
+}
+/** Take point number n (1 = the first after the origin) away; the shifts of dragged numbers stay with their points. */
+export function removeOrdPoint(d, id, n) {
+  const q = ordById(d, id);
+  if (!q || n < 1 || n > q.points.length) return;
+  q.points = q.points.filter((_, k) => k !== n - 1);
+  const jog = {};
+  for (const [k, v] of Object.entries(q.jog || {})) if (Number(k) !== n) jog[Number(k) > n ? Number(k) - 1 : Number(k)] = v;
+  if (Object.keys(jog).length) q.jog = jog; else delete q.jog;
+}
 
 // ---------------------------------------------------------------- reading an untrusted file
 export function readDims(d, out) {
@@ -80,6 +122,10 @@ export function readDims(d, out) {
       if (m.dec !== undefined) { need(Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 4); q.dec = m.dec; }
       for (const k of ['pre', 'post']) if (m[k] !== undefined) { const s = words(m[k], 40); if (s) q[k] = s; }
       if (m.paren) q.paren = true;
+      if (m.type !== 'model' && typeof m.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(m.src)) q.src = m.src;   // MW.456: the dimension on the part this came from
+      const color = readColor(m.color);   // MW.178
+      if (color) q.color = color;
+      if (m.units !== undefined && m.units !== null) { const u = readUnits(m.units); need(u); q.units = u; }   // MW.256
       return q;
     });
     if (list.length) out.dims = list;
@@ -88,11 +134,37 @@ export function readDims(d, out) {
     need(Array.isArray(d.marks) && d.marks.length <= MAX_MARKS);
     const list = d.marks.map((m) => {
       need(m && typeof m === 'object' && MARK_KINDS.includes(m.kind) && isView(m.view));
-      return { id: idOf(m.id, /^c[1-9]\d{0,5}$/), view: m.view, kind: m.kind, refs: refs(m.refs, m.kind === 'line' ? [2, 2] : [1, 1]) };
+      const q = { id: idOf(m.id, /^c[1-9]\d{0,5}$/), view: m.view, kind: m.kind, refs: refs(m.refs, m.kind === 'line' ? [2, 2] : [1, 1]) };
+      need((q.refs[0].k === 'ring') === (m.kind === 'boltCircle'));   // MW.165
+      if (within(m.past, CENTER_LIMITS.past)) q.past = m.past;
+      return q;
     });
     if (list.length) out.marks = list;
   }
+  if (d.ordinates !== undefined && d.ordinates !== null) {   // MW.188
+    need(Array.isArray(d.ordinates) && d.ordinates.length <= MAX_ORDINATES);
+    const list = d.ordinates.map((m) => {
+      need(m && typeof m === 'object' && m.kind === 'ordinate' && isView(m.view) && (m.axis === 'x' || m.axis === 'y') && (m.side === 1 || m.side === -1));
+      need(num(m.offset) && m.offset >= 0 && m.offset <= 3000);
+      const q = { id: idOf(m.id, /^o[1-9]\d{0,5}$/), kind: 'ordinate', view: m.view, axis: m.axis, origin: refs([m.origin], [1, 1])[0], points: refs(m.points, [0, MAX_ORD_POINTS]), side: m.side, offset: m.offset };
+      if (m.dec !== undefined) { need(Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 4); q.dec = m.dec; }
+      if (m.jog !== undefined && m.jog !== null) {
+        need(typeof m.jog === 'object' && !Array.isArray(m.jog));
+        const jog = {};
+        for (const [k, v] of Object.entries(m.jog)) { need(/^(0|[1-9]\d{0,2})$/.test(k) && Number(k) <= q.points.length && num(v) && Math.abs(v) <= 3000); jog[k] = v; }
+        if (Object.keys(jog).length) q.jog = jog;
+      }
+      const color = readColor(m.color);
+      if (color) q.color = color;
+      if (typeof m.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(m.src)) q.src = m.src;   // MW.456
+      return q;
+    });
+    if (list.length) out.ordinates = list;
+  }
   if (d.noOverall) out.noOverall = true;
+  const centers = readCenters(d.centers);   // MW.165
+  if (centers) out.centers = centers;
+  if (d.rings === true) out.rings = true;
 }
 
 /** The remembered look of the views (drawing-follow.js, ORS4.15) from a file; a damaged one is dropped. */

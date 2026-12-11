@@ -47,7 +47,9 @@ import { ROUGH_OPS } from './cam-rough3d.js';
 import { MULTI_OPS } from './cam-multiaxis.js';
 import { TURN_OPS } from './cam-turn.js';
 import { relieveLoop } from './cam-relief.js';   // 0.13 MW.19: dogbone / T-bone corner reliefs in the toolpath
+import { loopsOf, placeLoop, scanRows, zigzag, beyond, clipLoops } from './cam-2d.js';   // 0.14 MW.275: drawings, back and forth, detail bit
 import { PROBE_OPS } from './cam-probe.js';
+import { pointAtShare, shareOfPoint, arcOf, checkTab, cornerSpans, zonesOf, tabPieces } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand, ramp with tabs
 import { canTilt } from './cam.js';
 import { isTilted, orientKey, solveAngles, outputTransform, mulMV, kinMessage } from './cam-kin.js';
 export { kinMessage };
@@ -122,9 +124,121 @@ function safeLink(a, b, region, dmin, grow = false) {
 
 // ---------------------------------------------------------------- geometry of a selection
 
+// ---------------------------------------------------------------- shapes of a drawing (0.14 MW.275)
+
+/** The picked shapes of op.geo.sketch in the work frame, with the depth the person typed. → {shapes (all), picked, z (top), bottom, through} */
+function drawnShapes(op, ctx) {
+  const { model } = ctx;
+  const src = op.geo.sketch;
+  const sk = ctx.sketches.find((x) => x.id === src.id);
+  if (!sk) throw new Error(t('mfg.sk.gone'));
+  const f = sk.frame, a = model.toM(f.o);
+  const rel = (v) => { const b = model.toM([f.o[0] + v[0], f.o[1] + v[1], f.o[2] + v[2]]); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
+  if (Math.abs(Math.abs(rel(f.n)[2]) - 1) > 1e-9) throw new Error(t('mfg.sk.not_square'));
+  const u = rel(f.x), v = rel(f.y), map = { o: [a[0], a[1]], u: [u[0], u[1]], v: [v[0], v[1]] };
+  const cache = (ctx.shared.drawn ||= new Map());
+  if (!cache.has(src.id)) cache.set(src.id, loopsOf(sk.sketch).loops);
+  const all = cache.get(src.id);
+  const picked = src.loops.map((id) => {
+    const l = all.find((x) => x.id === id);
+    if (!l) throw new Error(t('mfg.sk.shape_gone'));
+    return { ...l, prims: placeLoop(l.prims, map) };
+  });
+  const stockTop = model.stock.max[2], stockBottom = model.stock.min[2];
+  const top = op.params.top ?? stockTop;
+  const bottom = src.depth === null || src.depth === undefined ? stockBottom : top - src.depth;
+  const holeIn = (l) => all.filter((x) => x.parent === l.id).map((x) => placeLoop(x.prims, map));
+  return { picked, holeIn, z: top, bottom, through: bottom <= stockBottom + 1e-6 };
+}
+/** The main operation a detail operation follows, with its tool; the detail operation's own cutting numbers laid over it. */
+function detailOf(op, ctx) {
+  const main = ctx.study.ops.find((o) => o.id === op.restOf && o.type === op.type && !o.restOf);
+  if (!main) throw new Error(t('mfg.detail.no_main'));
+  const tool = ctx.study.tools.find((x) => x.id === main.tool);
+  if (!tool) throw new Error(t('mfg.detail.no_main_tool', { name: main.name }));
+  if (!(ctx.tool.d < tool.d - 1e-9)) throw new Error(t('mfg.detail.not_smaller', { d: fmt(ctx.tool.d), main: fmt(tool.d) }));
+  const own = op.params;
+  const params = { ...main.params, clearance: own.clearance, retract: own.retract, feedHeight: own.feedHeight, stepdown: own.stepdown, rampAngle: own.rampAngle, reliefs: 'none' };
+  if (op.type === 'pocket') Object.assign(params, { stepover: own.stepover, entry: own.entry, helixR: own.helixR });
+  // a main operation with a finishing pass ends on the wall and floor themselves
+  if (main.params.finish) Object.assign(params, { leave: 0, leaveAxial: 0, finish: false });
+  return { main, tool, op: { ...op, geo: main.geo, params } };
+}
+/** Is a detail operation following this one (so "Main bit only" and "Detail bit only" mean something)? */
+const hasDetail = (op, ctx) => ctx.study.ops.some((o) => o.restOf === op.id && o.type === op.type && !o.suppressed);
+
+/** Down to z along a short run of prims, back and forth at the ramp angle, ending where it began (or straight down). */
+function enterAlong(P, prims, z, zFrom, p, sp, ctx) {
+  ctx.info.entries = (ctx.info.entries || 0) + 1;
+  const L = O.loopLength(prims);
+  const need = (zFrom - z) / Math.tan((p.rampAngle * Math.PI) / 180);
+  let n = Math.ceil(need / Math.max(L, 1e-9));
+  n += n % 2;
+  if (p.entry === 'plunge' || !(n > 0) || n > 400 || L < 0.05) { P.feedZ(z, sp.plunge); return; }
+  P.feedZ(zFrom, sp.plunge);
+  const back = O.reverseLoop(prims);
+  P.ramp(Array.from({ length: n }, (_, i) => (i % 2 ? back : prims)).flat(), zFrom, z, sp.ramp);
+}
+/** Open runs and loops at every depth, one entry each: the detail bit's corners. `at(z)` → the runs to cut at that depth. */
+function cutRuns(P, at, zs, h, p, sp, ctx) {
+  let zFrom = h.top;
+  for (const z of zs) {
+    for (const run of at(z)) {
+      const s = run.prims[0].s, zz = run.z ?? z;
+      if (!P.pos) P.rapid(s[0], s[1], h.clearance);
+      P.rapidZ(h.retract);
+      P.rapid(s[0], s[1], h.retract);
+      const from = Math.max(zFrom, zz);
+      P.rapidZ(from + p.feedHeight);
+      enterAlong(P, run.prims, zz, from, p, sp, ctx);
+      P.loop(run.prims, zz, sp.feed);
+    }
+    zFrom = z;
+  }
+  if (P.pos) P.rapidZ(h.retract);
+}
+/** One depth of a back-and-forth pocket: the runs of straight passes, then once round the wall and each island. */
+function rasterLevel(runs, core, z, zFrom, h, region, d0, ctx, P) {
+  const { tool, sp } = ctx;
+  const p = ctx.op.params;
+  const ro = reliefOpts(p, tool, d0, region);
+  const over = (s) => { P.rapidZ(h.retract); P.rapid(s[0], s[1], h.retract); P.rapidZ(zFrom + p.feedHeight); };
+  let down = false;
+  for (const run of runs) {
+    const s = run[0][0];
+    if (down && safeLink([P.pos[0], P.pos[1]], s, region, d0) && O.dist(P.pos, s) <= 2 * tool.d) P.feed(s[0], s[1], z, sp.feed);
+    else { over(s); enterAlong(P, [O.line(run[0][0], run[0][1])], z, zFrom, p, sp, ctx); }
+    run.forEach(([a, b]) => { P.feed(a[0], a[1], z, sp.feed); P.feed(b[0], b[1], z, sp.feed); });
+    down = true;
+  }
+  const todo = core.slice();
+  while (todo.length) {
+    let bi = 0, best = null;
+    todo.forEach((l, i) => { const r = O.startNearest(l, P.pos ? [P.pos[0], P.pos[1]] : l[0].s); if (!best || r.d < best.d) { best = r; bi = i; } });
+    todo.splice(bi, 1);
+    const s = best.loop[0].s;
+    if (down && safeLink([P.pos[0], P.pos[1]], s, region, d0) && O.dist(P.pos, s) <= 2 * tool.d) P.feed(s[0], s[1], z, sp.feed);
+    else { over(s); enterAlong(P, best.loop, z, zFrom, p, sp, ctx); }
+    P.loop(relieved(best.loop, ro, ctx), z, sp.feed);
+    down = true;
+  }
+  P.rapidZ(h.retract);
+}
+function rasterPasses(region, d0, step, ctx) {
+  const core = O.offsetRegion(region, d0);
+  const rows = scanRows(core, step, ctx.op.params.angle);
+  ctx.info.passes = (ctx.info.passes || 0) + rows.reduce((n, r) => n + r.length, 0);
+  return { core, runs: zigzag(rows, (a, b) => safeLink(a, b, region, d0)) };
+}
+
 /** Regions to pocket: [{loops, top, bottom, through, open, what}] */
 function pocketRegions(op, ctx) {
   const { model } = ctx;
+  if (op.geo.sketch) {
+    const g = drawnShapes(op, ctx);
+    // the shapes directly inside a picked shape stand as islands
+    return g.picked.map((l) => ({ loops: O.orientRegion([l.prims, ...g.holeIn(l)]), top: g.z, bottom: g.bottom, through: g.through, open: false, use: op.geo.sketch.use?.[l.id], what: t('mfg.sk.shape') }));
+  }
   const out = [];
   const R = ctx.tool.d / 2;
   for (const ref of op.geo.faces) {
@@ -172,6 +286,18 @@ function sampleSide(loop, off, side) {
 function outlineSets(op, ctx, sideParam, withHoles) {
   const { model } = ctx;
   const out = [];
+  if (op.geo.sketch) {
+    const g = drawnShapes(op, ctx), src = op.geo.sketch;
+    for (const l of g.picked) {
+      // by itself ('auto'): round an outline, inside a hole, outside again for a shape inside the hole
+      const side = src.side?.[l.id] || (sideParam === 'auto' ? (l.depth % 2 ? 'inside' : 'outside') : sideParam);
+      out.push({ loops: [l.prims], side, z: g.z, bottom: g.bottom, through: g.through, depth: l.depth, use: src.use?.[l.id], tabs: side === 'outside' || (side === 'on' && l.depth % 2 === 0) });
+    }
+    return out.sort((a, b) => b.depth - a.depth);   // what is inside is cut before what holds it (stable within one depth)
+  }
+  // 0.14 MW.308: a side of its own for each outline picked on the solid (op.geo.sides, same order; '' or none = the operation's side)
+  let oi = 0;
+  const own = () => { const v = op.geo.sides?.[oi++]; return v === 'outside' || v === 'inside' || v === 'on' ? v : null; };
   for (const ref of op.geo.faces) {
     const i = model.faceIndex(ref);
     if (i < 0) throw new Error(t('mfg.err.face_gone', { name: ref.name }));
@@ -180,22 +306,25 @@ function outlineSets(op, ctx, sideParam, withHoles) {
       if (Math.abs(Math.abs(f.n[2]) - 1) > 1e-9) throw new Error(t('mfg.pick.flat_square'));
       const { z, loops } = model.faceLoops(i);
       const outer = loops.filter((l) => O.loopArea(l) > 0);
-      const side = sideParam === 'auto' ? 'outside' : sideParam;
+      const side = own() || (sideParam === 'auto' ? 'outside' : sideParam);
       const use = withHoles ? loops : outer;
       if (side === 'outside') out.push({ loops: O.orientRegion(use), side, z, bottom: model.bottom, through: true });
       else for (const l of outer) out.push({ loops: [l], side, z, bottom: z, through: false });
     } else if (f.type === 'cylinder') {
       const h = model.cylinderInfo(i);
       if (!h || !h.full) throw new Error(t('mfg.pick.full_round'));
-      const side = sideParam === 'auto' ? (h.hole ? 'inside' : 'outside') : sideParam;
+      const side = own() || (sideParam === 'auto' ? (h.hole ? 'inside' : 'outside') : sideParam);
       const through = h.hole ? h.through : Math.abs(h.bottom - model.bottom) < model.tol;
       out.push({ loops: [[O.circle(h.c, h.r)]], side, z: h.top, bottom: h.bottom, through });
     } else throw new Error(t('mfg.pick.outline_kinds'));
   }
   if (op.geo.edges.length) {
     const idx = op.geo.edges.map((r) => { const k = model.edgeIndex(r); if (k < 0) throw new Error(t('mfg.err.edge_gone')); return k; });
-    const { z, loop } = model.edgeLoop(idx);
-    out.push({ loops: O.orientRegion([loop]), side: sideParam === 'auto' ? 'outside' : sideParam, z, bottom: z, through: Math.abs(z - model.bottom) < model.tol });
+    const r = model.edgeLoop(idx, true);
+    if (r.open) {
+      const v = op.geo.sides?.[oi++];
+      out.push({ open: true, chain: r.chain, loops: [], side: v === 'left' || v === 'right' || v === 'on' ? v : op.params.openSide || 'left', z: r.z, bottom: r.z, through: Math.abs(r.z - model.bottom) < model.tol });
+    } else out.push({ loops: O.orientRegion([r.loop]), side: own() || (sideParam === 'auto' ? 'outside' : sideParam), z: r.z, bottom: r.z, through: Math.abs(r.z - model.bottom) < model.tol });
   }
   return out;
 }
@@ -237,10 +366,16 @@ function opFace(op, ctx, P) {
 
 function opPocket(op, ctx, P) {
   const { model, tool, sp } = ctx;
-  const p = op.params, R = tool.d / 2;
+  let p = op.params;
+  const R = tool.d / 2;
   if (!KINDS[tool.kind].mills || tool.kind === 'chamfer') throw new Error(t('mfg.pocket.tool'));
-  const regs = pocketRegions(op, ctx);
+  // 0.14 MW.275: a detail operation takes the main one's shapes, depth and allowance and cuts what the main bit left
+  const dt = op.restOf ? detailOf(op, ctx) : null;
+  if (dt) { op = dt.op; p = op.params; ctx.op = op; }
+  let regs = pocketRegions(op, dt ? { ...ctx, tool: dt.tool } : ctx);
   if (!regs.length) throw new Error(t('mfg.pocket.pick'));
+  if (dt) regs = regs.filter((r) => r.use !== 'main');
+  else if (hasDetail(op, ctx)) regs = regs.filter((r) => r.use !== 'detail');
   const s = p.stepover * tool.d;
   let first = true;
   for (const reg of regs) {
@@ -250,20 +385,35 @@ function opPocket(op, ctx, P) {
     const zs = levels(h.top, roughBottom, p.stepdown);
     if (!zs.length) { ctx.warn(t('cam.adaptive.warn.nothing', { what: reg.what })); continue; }
     const d0 = R + p.leave;
+    if (dt && reg.use !== 'detail') {
+      const rm = dt.tool.d / 2, core = O.offsetRegion(reg.loops, rm + p.leave);
+      const lv = [];
+      for (let d = d0; d < rm + p.leave - 1e-9 && lv.length < 10000; d += s) { const ls = O.offsetRegion(reg.loops, d); if (!ls.length) break; lv.push(ls); }
+      // an open face's outer side is only the stock's edge: no corners to clean along it
+      const keep = (m) => (!core.length || !O.inside(core, m)) && (!reg.open || O.distToLoops(m, [reg.loops[0]]) > 2 * rm);
+      const runs = lv.reverse().flatMap((ls) => beyond(ls, core, rm - R, keep));
+      if (!runs.length) continue;
+      ctx.info.corners = (ctx.info.corners || 0) + runs.length;
+      cutRuns(P, () => runs, zs, h, p, sp, ctx);
+      continue;
+    }
     const tree = offsetTree(reg.loops, d0, s);
     if (!tree.length) { ctx.warn(t('cam.adaptive.warn.fit', { d: fmt(tool.d), what: reg.what })); continue; }
-    ctx.info.loops = (ctx.info.loops || 0) + countLoops(tree);
-    if (first) { P.rapid(...firstPoint(tree), h.clearance); first = false; }
+    const raster = p.pattern === 'raster' ? rasterPasses(reg.loops, d0, s, ctx) : null;
+    ctx.info.loops = (ctx.info.loops || 0) + (raster ? raster.core.length : countLoops(tree));
+    if (first) { P.rapid(...(raster ? (raster.runs[0]?.[0][0] || raster.core[0][0].s) : firstPoint(tree)), h.clearance); first = false; }
     let zFrom = h.top;
     for (const z of zs) {
-      clearLevel(tree, z, zFrom, h, reg.loops, d0, ctx, P);
+      if (raster) rasterLevel(raster.runs, raster.core, z, zFrom, h, reg.loops, d0, ctx, P);
+      else clearLevel(tree, z, zFrom, h, reg.loops, d0, ctx, P);
       zFrom = z;
     }
     // finishing: a floor pass (axial stock left) or the walls at r
     if (p.finish && (p.leave > 0 || p.leaveAxial > 0)) {
       if (p.leaveAxial > 0) {
         const t2 = offsetTree(reg.loops, R, s);
-        if (t2.length) clearLevel(t2, h.bottom, roughBottom, h, reg.loops, R, ctx, P);
+        if (t2.length && raster) { const f = rasterPasses(reg.loops, R, s, ctx); rasterLevel(f.runs, f.core, h.bottom, roughBottom, h, reg.loops, R, ctx, P); }
+        else if (t2.length) clearLevel(t2, h.bottom, roughBottom, h, reg.loops, R, ctx, P);
       } else {
         const walls = O.offsetRegion(reg.loops, R);
         for (const w of walls) {
@@ -412,69 +562,183 @@ function clearLevel(tree, z, zFrom, h, region, d0, ctx, P) {
 
 function opContour(op, ctx, P) {
   const { model, tool, sp } = ctx;
-  const p = op.params, R = tool.d / 2;
+  let p = op.params;
+  const R = tool.d / 2;
   if (!KINDS[tool.kind].mills) throw new Error(t('mfg.contour.tool'));
-  const sets = outlineSets(op, ctx, p.side, p.holes);
+  const dt = op.restOf ? detailOf(op, ctx) : null;   // 0.14 MW.275
+  if (dt) { op = dt.op; p = op.params; ctx.op = op; }
+  let sets = outlineSets(op, ctx, p.side, p.holes);
   if (!sets.length) throw new Error(t('mfg.contour.pick'));
+  if (dt) sets = sets.filter((x) => x.use !== 'main');
+  else if (hasDetail(op, ctx)) sets = sets.filter((x) => x.use !== 'detail');
+  let pathNo = 0;   // 0.14 MW.472: the loop index a hand-placed tab names, counted over every path of the operation
+  ctx.info.outlines = sets.map((x) => ({ open: !!x.open, length: +(x.open ? O.loopLength(x.chain) : Math.max(...x.loops.map(O.loopLength))).toFixed(3), side: x.side }));   // 0.14 MW.308: for the side list in the panel
   for (const set of sets) {
-    const d = R + p.leave;
+    if (set.open) { contourOpen(set, op, ctx, P); continue; }
+    const onLine = set.side === 'on';
+    const d = onLine ? 0 : R + p.leave;
     const grow = set.side === 'outside';
+    if (dt && set.use !== 'detail') { contourCorners(set, dt, ctx, P); continue; }
     let paths = O.offsetRegion(set.loops, grow ? -d : d);
     if (!paths.length) { ctx.warn(t('mfg.contour.fit', { d: fmt(tool.d) })); continue; }
+    const rawPaths = paths;   // as the offset makes them: a hand-placed tab's share is measured along these (0.14 MW.472)
     if (grow === p.climb) paths = paths.map(O.reverseLoop);   // climb: material on the right
     const bottom0 = set.bottom - (set.through ? p.breakthrough : 0);
     const h = heights(op, ctx, null, bottom0);
     const zs = levels(h.top, h.bottom, p.stepdown);
     if (!zs.length) { ctx.warn(t('mfg.contour.nothing')); continue; }
-    const ro = reliefOpts(p, tool, d, set.loops);   // 0.13 MW.19
+    const ro = onLine ? null : reliefOpts(p, tool, d, set.loops);   // 0.13 MW.19
+    // 0.14 MW.472: a finish pass: depth passes stand `fin` off the wall, then one pass at full depth on the true outline
+    const fin = !onLine && p.finish > 0 ? p.finish : 0;
+    let rough = null, rawRough = null;
+    if (fin > 0) {
+      rawRough = O.offsetRegion(set.loops, grow ? -(d + fin) : d + fin);
+      if (rawRough.length !== paths.length) { ctx.warn(t('mfg.contour.finish_fit', { amount: fmt(fin) })); rawRough = null; }
+      else rough = grow === p.climb ? rawRough.map(O.reverseLoop) : rawRough;
+    }
+    // 0.14 MW.472: what the finished-part view draws: the outline, the cut channel (to the tool's width), the heights, the tab size
+    const ptsOf = (loops) => loops.map((l) => l.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]));
+    if (!onLine) (ctx.info.cutView ||= []).push({ grow, z: [h.bottom, set.z ?? h.top], tabTop: h.bottom + p.tabHeight, tabW: p.tabWidth, tabH: p.tabHeight, R, outline: ptsOf(set.loops), channel: ptsOf(O.offsetRegion(set.loops, grow ? -(d + R) : d + R)) });
+    const hand = Array.isArray(p.tabAt) && p.tabAt.length ? p.tabAt : null;
+    const tabsOn = (set.tabs ?? set.side === 'outside') && (hand || p.tabs > 0);
+    const wTab = p.tabWidth + tool.d;
     if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
-    for (const path0 of paths) {
-      const { loop } = O.startNearest(path0, P.pos ? [P.pos[0], P.pos[1]] : [model.stock.min[0], model.stock.min[1]]);
-      const air = (q) => O.inside(set.loops, q) === !grow && O.distToLoops(q, set.loops, d - 1e-6) >= d - 1e-6;
-      const lead = leadArcs(loop, p.lead * tool.d, air);
-      const start = lead ? lead.inn.s : loop[0].s;
-      if (!P.pos) P.rapid(start[0], start[1], h.clearance);
-      P.rapidZ(h.retract);
-      P.rapid(start[0], start[1], h.retract);
-      let zFrom = h.top;
-      zs.forEach((z, li) => {
-        if (li === 0 || (!lead && !p.ramp)) {
-          if (li > 0) { P.rapidZ(h.retract); P.rapid(start[0], start[1], h.retract); }
-          P.rapidZ(zFrom + p.feedHeight);
+    for (const [pi0, path0] of paths.entries()) {
+      const pi = pathNo++, raw = rawPaths[pi0];
+      // hand-placed tabs of this path: the ones that fit (not on a corner, not touching another); the rest are said so
+      let shares = null;
+      if (tabsOn && hand) {
+        shares = [];
+        const mine = hand.filter((e) => e[0] === pi).map((e) => e[1]);
+        const view = mine.map((sh) => { const why = checkTab(raw, sh, wTab, shares); if (!why) shares.push(sh); return { s: sh, why }; });
+        for (const v of view) if (v.why) ctx.warn(t('mfg.tab.refused.' + v.why, { at: fmt(v.s * 100, 1) }));
+        (ctx.info.tabView ||= []).push({ i: pi, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: view, pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
+      }
+      const pass = (path, zsL, spd, rawX, roX, isFinish, record) => {
+        const { loop } = O.startNearest(path, P.pos ? [P.pos[0], P.pos[1]] : [model.stock.min[0], model.stock.min[1]]);
+        const air = (q) => O.inside(set.loops, q) === !grow && O.distToLoops(q, set.loops, d - 1e-6) >= d - 1e-6;
+        const steadyOn = p.steady && !isFinish;   // 0.14 MW.308: one spiral to the bottom, then one flat turn (no lead: the spiral is the entry)
+        const lead = onLine || steadyOn ? null : leadArcs(loop, p.lead * tool.d, air);
+        const ramps = (p.ramp || p.steady) && !isFinish;
+        const start = lead ? lead.inn.s : loop[0].s;
+        if (!P.pos) P.rapid(start[0], start[1], h.clearance);
+        P.rapidZ(h.retract);
+        P.rapid(start[0], start[1], h.retract);
+        let zFrom = isFinish ? zsL[0] : h.top;
+        // the tabs: hand-placed (a point each), or by count when a ramp has to know where they are
+        let spec = null;
+        if (tabsOn && shares) spec = { pts: shares.map((sh) => pointAtShare(rawX, sh)), w: wTab };
+        else if (tabsOn && ramps && !lead && wTab * p.tabs < O.loopLength(loop)) spec = { pts: Array.from({ length: p.tabs }, (_, k) => pointAtShare(loop, (k + 0.5) / p.tabs)), w: wTab };
+        if (record && tabsOn && !shares) {   // by count: say where they fall, as shares of the offset path, so the view can show them and a drag can start from them
+          const L = O.loopLength(loop);
+          if (wTab * p.tabs < L) (ctx.info.tabView ||= []).push({ i: pi, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: Array.from({ length: p.tabs }, (_, k) => ({ s: shareOfPoint(raw, pointAtShare(loop, (k + 0.5) / p.tabs)), why: null })), pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
         }
-        if (p.ramp && !lead) {
-          // ramp along the path from where the tool is, then one full loop at depth
-          const lp = O.startNearest(loop, [P.pos[0], P.pos[1]]).loop;
-          const need = (zFrom - z) / Math.tan((p.rampAngle * Math.PI) / 180);
-          const L = O.loopLength(lp);
-          const prims = [];
-          for (let i = 0; i < Math.floor(need / L); i++) prims.push(...lp);
-          const rest = need - Math.floor(need / L) * L;
-          if (rest > 1e-9) prims.push(...O.splitAtLengths(lp, [rest])[0]);
-          P.feedZ(zFrom, sp.plunge);
-          P.ramp(prims, zFrom, z, sp.ramp);
-          P.loop(relieved(O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, ro, ctx), z, sp.feed);
-        } else {
-          P.feedZ(z, sp.plunge);
-          if (lead) P.prim(lead.inn, z, z, sp.feed);
-          cutWithTabs(P, loop, z, set, h, p, tool, sp, ro, ctx);
-          if (lead) {
-            P.prim(lead.out, z, z, sp.feed);
-            // stay down: back along the air side to the lead-in start for the next depth
-            if (li < zs.length - 1) {
-              const e = [P.pos[0], P.pos[1]];
-              if (O.dist(e, start) < 1e-9 || safeAirLine(e, start, air)) P.feed(start[0], start[1], z, sp.feed);
-              else { P.rapidZ(h.retract); P.rapid(start[0], start[1], h.retract); P.rapidZ(z + p.feedHeight); }
+        const tabTop = h.bottom + p.tabHeight;
+        if (steadyOn) {
+          const lp = loop, L = O.loopLength(lp), zEnd = zsL[zsL.length - 1];
+          P.rapidZ(zFrom + p.feedHeight);
+          const drop = Math.min(p.stepdown, L * Math.tan((p.rampAngle * Math.PI) / 180));   // per turn: the step-down, or less when the ramp angle is shallower
+          const turns = Math.max(1, Math.ceil((zFrom - zEnd) / Math.max(drop, 1e-9) - 1e-9));
+          P.feedZ(zFrom, spd.plunge);
+          if (spec && spec.pts.length && zEnd < tabTop - 1e-9) {
+            rampTabs(P, lp, spec, zFrom, zEnd, turns * L, tabTop, spd);   // lifts over each tab as it goes
+            cutWithTabs(P, O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, zEnd, set, h, p, tool, spd, roX, record ? ctx : null, spec);
+          } else {
+            P.ramp(Array.from({ length: turns }, () => lp).flat(), zFrom, zEnd, spd.ramp);
+            P.loop(relieved(lp, roX, ctx), zEnd, spd.feed);
+          }
+          ctx.info.steadyTurns = turns;
+          P.rapidZ(h.retract);
+          return;
+        }
+        zsL.forEach((z, li) => {
+          if (li === 0 || (!lead && !ramps)) {
+            if (li > 0) { P.rapidZ(h.retract); P.rapid(start[0], start[1], h.retract); }
+            P.rapidZ(zFrom + p.feedHeight);
+          }
+          if (ramps && !lead) {
+            // ramp along the path from where the tool is, then one full loop at depth
+            const lp = O.startNearest(loop, [P.pos[0], P.pos[1]]).loop;
+            const need = (zFrom - z) / Math.tan((p.rampAngle * Math.PI) / 180);
+            const L = O.loopLength(lp);
+            if (spec && spec.pts.length && z < tabTop - 1e-9) {
+              // 0.14 MW.472: the ramp lifts over each tab (never below the tab's top there), then the loop at depth keeps them
+              rampTabs(P, lp, spec, zFrom, z, need, tabTop, spd);
+              cutWithTabs(P, O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, z, set, h, p, tool, spd, roX, record ? ctx : null, spec);
+            } else {
+              const prims = [];
+              for (let i = 0; i < Math.floor(need / L); i++) prims.push(...lp);
+              const rest = need - Math.floor(need / L) * L;
+              if (rest > 1e-9) prims.push(...O.splitAtLengths(lp, [rest])[0]);
+              P.feedZ(zFrom, spd.plunge);
+              P.ramp(prims, zFrom, z, spd.ramp);
+              P.loop(relieved(O.startNearest(lp, [P.pos[0], P.pos[1]]).loop, roX, ctx), z, spd.feed);
+            }
+          } else {
+            P.feedZ(z, spd.plunge);
+            if (lead) P.prim(lead.inn, z, z, spd.feed);
+            cutWithTabs(P, loop, z, set, h, p, tool, spd, roX, record ? ctx : null, shares ? spec : null);
+            if (lead) {
+              P.prim(lead.out, z, z, spd.feed);
+              // stay down: back along the air side to the lead-in start for the next depth
+              if (li < zsL.length - 1) {
+                const e = [P.pos[0], P.pos[1]];
+                if (O.dist(e, start) < 1e-9 || safeAirLine(e, start, air)) P.feed(start[0], start[1], z, spd.feed);
+                else { P.rapidZ(h.retract); P.rapid(start[0], start[1], h.retract); P.rapidZ(z + p.feedHeight); }
+              }
             }
           }
-        }
-        zFrom = z;
-      });
-      P.rapidZ(h.retract);
+          zFrom = z;
+        });
+        P.rapidZ(h.retract);
+      };
+      if (rough) {
+        pass(rough[pi0], zs, sp, rawRough[pi0], null, false, false);
+        pass(path0, [h.bottom], p.finishFeed > 0 ? { ...sp, feed: p.finishFeed } : sp, raw, ro, true, true);
+      } else pass(path0, zs, sp, raw, ro, false, true);
     }
     ctx.info.levels = zs.length;
   }
   if (P.pos) P.rapidZ(model.stock.max[2] + p.clearance);
+}
+/** 0.14 MW.275: the detail bit round one outline: only where the main bit's pass stayed too far from the line to reach. */
+function contourCorners(set, dt, ctx, P) {
+  const { tool, sp } = ctx;
+  const p = ctx.op.params, R = tool.d / 2, rm = dt.tool.d / 2;
+  if (set.side === 'on') return;   // a cut along the line itself has no corners to clean
+  const grow = set.side === 'outside';
+  const main = O.offsetRegion(set.loops, grow ? -(rm + p.leave) : rm + p.leave);
+  let paths = O.offsetRegion(set.loops, grow ? -(R + p.leave) : R + p.leave);
+  if (grow === p.climb) paths = paths.map(O.reverseLoop);
+  const runs = beyond(paths, main, rm - R);
+  if (!runs.length) return;
+  const h = heights(ctx.op, ctx, null, set.bottom - (set.through ? p.breakthrough : 0));
+  const zs = levels(h.top, h.bottom, p.stepdown);
+  if (!zs.length) return;
+  ctx.info.corners = (ctx.info.corners || 0) + runs.length;
+  ctx.info.levels = zs.length;
+  // the tabs the main bit left stay: near one, the detail bit goes no deeper than the tab's top
+  const tabs = ctx.shared.tabs?.get(dt.main.id) || [];
+  const reach = p.tabWidth / 2 + rm + R, tabTop = h.bottom + p.tabHeight;
+  const discs = tabs.map((c) => [O.circle(c, reach)]);
+  const near = (m) => tabs.some((c) => O.dist(m, c) < reach);
+  const at = (z) => {
+    if (!discs.length || z >= tabTop - 1e-9) return runs;
+    return runs.flatMap((run) => [
+      ...clipLoops([run.prims], discs.flat(), (m) => !near(m), run.closed),
+      ...clipLoops([run.prims], discs.flat(), near, run.closed).map((r) => ({ ...r, z: tabTop })),
+    ]);
+  };
+  cutRuns(P, at, zs, h, p, sp, ctx);
+}
+/** 0.14 MW.308: quarter-circle lead-in and lead-out at the two ends of an open path, on the `away` side of its travel (+1 left, −1 right). */
+function leadOpen(path, rho, away, ctx) {
+  if (!(rho > 0.01)) return null;
+  const P0 = path[0].s, t0 = O.tangentAt(path[0], 0), last = path[path.length - 1], P1 = last.e, t1 = O.tangentAt(last, 1);
+  const c0 = [P0[0] - t0[1] * rho * away, P0[1] + t0[0] * rho * away], c1 = [P1[0] - t1[1] * rho * away, P1[1] + t1[0] * rho * away];
+  const a0 = Math.atan2(P0[1] - c0[1], P0[0] - c0[0]), a1 = Math.atan2(P1[1] - c1[1], P1[0] - c1[0]), q = (Math.PI / 2) * away;
+  ctx.info.leads = (ctx.info.leads || 0) + 1;
+  return { inn: O.arc(c0, rho, a0 - q, q, null, P0), out: O.arc(c1, rho, a1, q, P1, null) };
 }
 function safeAirLine(a, b, air) {
   const n = Math.max(1, Math.ceil(O.dist(a, b) / 0.25));
@@ -498,14 +762,56 @@ function leadArcs(loop, rho, air) {
   }
   return null;
 }
-function cutWithTabs(P, loop, z, set, h, p, tool, sp, ro = null, ctx = null) {
+/** 0.14 MW.472: down the loop from zFrom to z over `need` of path (laps of it), lifting over each tab: never below the tab's top inside one. */
+function rampTabs(P, lp, spec, zFrom, z, need, tabTop, sp) {
+  const L = O.loopLength(lp), zones = zonesOf(spec.pts.map((c) => arcOf(lp, c)), spec.w, L);
+  const zAt = (u) => zFrom + (z - zFrom) * (u / need);
+  const laps = Array.from({ length: Math.floor(need / L) }, () => L);
+  if (need - laps.length * L > 1e-9) laps.push(need - laps.length * L);
+  P.feedZ(zFrom, sp.plunge);
+  let acc = 0;
+  for (const len of laps) {
+    const lap = len >= L - 1e-9 ? lp : O.splitAtLengths(lp, [len])[0];
+    for (const pc of tabPieces(lap, zones)) {
+      const l = O.loopLength(pc.prims), za = zAt(acc), zb = zAt(acc + l);
+      acc += l;
+      if (!pc.onTab || zb >= tabTop - 1e-9) { P.ramp(pc.prims, za, zb, sp.ramp); continue; }
+      if (za >= tabTop - 1e-9) P.ramp(pc.prims, za, tabTop, sp.ramp);
+      else { P.feedZ(tabTop, sp.plunge); P.loop(pc.prims, tabTop, sp.feed); }
+      P.feedZ(zb, sp.plunge);
+    }
+  }
+}
+function cutWithTabs(P, loop, z, set, h, p, tool, sp, ro = null, ctx = null, spec = null) {
   const tabTop = h.bottom + p.tabHeight;
-  if (!(p.tabs > 0) || z >= tabTop - 1e-9 || set.side !== 'outside') { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
+  if (spec ? !spec.pts.length : !(p.tabs > 0)) { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
+  if (z >= tabTop - 1e-9 || !(set.tabs ?? set.side === 'outside')) { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
+  if (spec) {   // 0.14 MW.472: tabs where the person put them
+    const zones = zonesOf(spec.pts.map((c) => arcOf(loop, c)), spec.w, O.loopLength(loop));
+    if (ctx) {
+      const at = (ctx.shared.tabs ||= new Map());
+      if (!at.has(ctx.op.id)) at.set(ctx.op.id, []);
+      for (const c of spec.pts) if (!at.get(ctx.op.id).some((q) => O.dist(q, c) < 1e-6)) at.get(ctx.op.id).push(c);
+    }
+    for (const pc of tabPieces(loop, zones)) {
+      if (pc.onTab) { P.feedZ(tabTop, sp.plunge); P.loop(relieved(pc.prims, ro, ctx, false), tabTop, sp.feed); P.feedZ(z, sp.plunge); }
+      else P.loop(relieved(pc.prims, ro, ctx, false), z, sp.feed);
+    }
+    return;
+  }
   const L = O.loopLength(loop), w = p.tabWidth + tool.d;
   if (w * p.tabs >= L) { P.loop(relieved(loop, ro, ctx), z, sp.feed); return; }
   const cuts = [];
   for (let k = 0; k < p.tabs; k++) { const c = ((k + 0.5) * L) / p.tabs; cuts.push(c - w / 2, c + w / 2); }
   const pieces = O.splitAtLengths(loop, cuts);
+  if (ctx) {   // 0.14 MW.275: where the tabs are, for a detail operation that follows
+    const at = (ctx.shared.tabs ||= new Map());
+    if (!at.has(ctx.op.id)) at.set(ctx.op.id, []);
+    for (let k = 0; k < p.tabs; k++) {
+      const run = O.splitAtLengths(loop, [((k + 0.5) * L) / p.tabs])[0], c = run[run.length - 1].e;
+      if (!at.get(ctx.op.id).some((q) => O.dist(q, c) < 1e-6)) at.get(ctx.op.id).push(c);
+    }
+  }
   pieces.forEach((pc, i) => {
     const onTab = i % 2 === 1;
     if (!pc.length) return;
@@ -586,6 +892,7 @@ function opChamfer(op, ctx, P) {
   const off = rt + p.tipOffset * Math.tan(beta);
   if (rt + (depth + p.tipOffset) * Math.tan(beta) > tool.d / 2 + 1e-9) throw new Error(t('mfg.chamfer.small', { width: fmt(p.width), tip: fmt(p.tipOffset), d: fmt(tool.d) }));
   const sets = outlineSets(op, ctx, 'outside', p.holes);
+  if (sets.some((x) => x.open)) throw new Error(t('mfg.edges.not_closed'));   // 0.14 MW.308: open lines are for Contour
   if (!sets.length) throw new Error(t('mfg.chamfer.pick'));
   for (const set of sets) {
     // the chamfer sits on the selection's top edge: a face's own height, a round face's top
@@ -699,6 +1006,9 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     if (sp.clamped === 'max' && !sp.lathe) warnings.push(t('mfg.speed.clamped', { rpm: study.setup.machine.maxRpm }));
     let m = model, sm = sim, frame = null;
     try {
+      // 0.14 MW.275: with no solid there are only the drawing's shapes to cut
+      if (model.sheet && (op.type === 'pocket' || op.type === 'contour') && !op.restOf && !op.geo.sketch) throw new Error(t('mfg.sk.pick_first'));
+      if (model.sheet && (!(op.geo.sketch || op.restOf) || isTilted(op.orient))) throw new Error(t('mfg.sk.needs_solid'));
       if (canTilt(op.type) && isTilted(op.orient)) {
         const key = orientKey(op.orient);
         if (!tilted.has(key)) { const tm = machineModel(regen, study.setup, op.orient); tilted.set(key, { model: tm, sim: simFor ? simFor(tm) : null }); }
@@ -709,7 +1019,7 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     const stockTop = m.stock.max[2];
     const simNow = sm;
     const ctx = {
-      model: m, mainModel: model, tool, sp, op, info: {}, warn: (msg) => warnings.push(msg), setup: study.setup, shared, cell3d,
+      model: m, mainModel: model, tool, sp, op, info: {}, warn: (msg) => warnings.push(msg), setup: study.setup, shared, cell3d, study, sketches: regen?.sketches || [],
       hasSim: !!simNow, simCell: simNow ? simNow.cell : 0, stockAt: (x, y, r) => (simNow ? simNow.maxIn(x, y, r) : stockTop),
     };
     const P = new Path();
@@ -786,3 +1096,55 @@ export const segLength = (s) => {
   const r = Math.hypot(s.a[0] - s.c[0], s.a[1] - s.c[1]);
   return Math.hypot(Math.abs(s.sw) * r, s.b[2] - s.a[2]);
 };
+
+/** 0.14 MW.308: Contour along an open line of edges, on its left or right (seen along the direction of travel), or on the line. */
+function contourOpen(set, op, ctx, P) {
+  const { tool, sp } = ctx;
+  const p = op.params, R = tool.d / 2;
+  const d = set.side === 'on' ? 0 : R + p.leave;
+  // the direction of travel: the order of the picks, or the other way with Reverse; left and right are seen along it
+  const travel = p.reverse ? O.reverseLoop(set.chain) : set.chain;
+  let path;
+  if (d === 0) path = travel;
+  else {
+    const r = O.offsetOpen(set.side === 'left' ? travel : O.reverseLoop(travel), d);
+    if (r.error) { ctx.warn(t(r.error === 'vanishes' ? 'mfg.open.vanishes' : 'mfg.open.broken', { d: fmt(tool.d) })); return; }
+    path = set.side === 'left' ? r.path : O.reverseLoop(r.path);
+  }
+  const h = heights(op, ctx, null, set.bottom - (set.through ? p.breakthrough : 0));
+  const zs = levels(h.top, h.bottom, p.stepdown);
+  if (!zs.length) { ctx.warn(t('mfg.contour.nothing')); return; }
+  if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
+  // lead-in and lead-out arcs at the two ends, curving away from the line (not with a ramp, and not on the line itself)
+  const lead = set.side === 'on' || p.steady || p.ramp ? null : leadOpen(path, p.lead * tool.d, set.side === 'left' ? 1 : -1, ctx);
+  const s0 = lead ? lead.inn.s : path[0].s, L = O.loopLength(path);
+  (ctx.info.openPaths ||= []).push({ side: set.side, length: +L.toFixed(3), from: s0.map((v) => +v.toFixed(4)), to: path[path.length - 1].e.map((v) => +v.toFixed(4)) });
+  if (!P.pos) P.rapid(s0[0], s0[1], h.clearance);
+  P.rapidZ(h.retract);
+  P.rapid(s0[0], s0[1], h.retract);
+  if (p.steady) {
+    // back and forth along the line, down all the way, then one flat pass in the direction of travel
+    const zEnd = zs[zs.length - 1], drop = Math.min(p.stepdown, L * Math.tan((p.rampAngle * Math.PI) / 180));
+    let n = Math.max(1, Math.ceil((h.top - zEnd) / Math.max(drop, 1e-9) - 1e-9));
+    n += n % 2;
+    const back = O.reverseLoop(path);
+    P.rapidZ(h.top + p.feedHeight);
+    P.feedZ(h.top, sp.plunge);
+    P.ramp(Array.from({ length: n }, (_, i) => (i % 2 ? back : path)).flat(), h.top, zEnd, sp.ramp);
+    P.loop(path, zEnd, sp.feed);
+    ctx.info.steadyTurns = n;
+  } else {
+    let zFrom = h.top;
+    zs.forEach((z, li) => {
+      if (li > 0) { P.rapidZ(h.retract); P.rapid(s0[0], s0[1], h.retract); }
+      P.rapidZ(zFrom + p.feedHeight);
+      if (p.ramp) enterAlong(P, path, z, zFrom, p, sp, ctx); else P.feedZ(z, sp.plunge);
+      if (lead) P.prim(lead.inn, z, z, sp.feed);
+      P.loop(path, z, sp.feed);
+      if (lead) P.prim(lead.out, z, z, sp.feed);
+      zFrom = z;
+    });
+  }
+  P.rapidZ(h.retract);
+  ctx.info.levels = zs.length;
+}

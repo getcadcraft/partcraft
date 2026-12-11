@@ -3,7 +3,7 @@ title: Change a part through its history
 summary: Edit features and sketches after the fact, suppress, roll back, insert features earlier, reorder, rename and delete, and undo any of it.
 section: tasks
 order: 90
-keywords: history, feature tree, design tree, edit feature, edit sketch, suppress, unsuppress, rollback, roll back, roll forward, reorder, move feature, delete, rename, undo, redo, rebuild, regenerate, parent child, large part, many features, slow rebuild, 750 features
+keywords: history, feature tree, design tree, edit feature, edit sketch, suppress, unsuppress, rollback, roll back, roll forward, reorder, drag to reorder, move feature, step preview, hover a step, delete, rename, undo, redo, rebuild, regenerate, parent child, large part, many features, slow rebuild, 750 features
 ---
 
 A PartCraft part is its history: the list of planes, sketches and features on the left. PartCraft rebuilds the solid from the top of that list every time something changes. Changing a number early in the list changes everything built on it.
@@ -46,6 +46,8 @@ Suppressing switches a feature off without deleting it: useful to try a part wit
 2. Choose {{ui:Suppress}}. Its row shows **off**. Features that need it are not built either.
 3. Choose {{ui:Unsuppress}} to switch it back on.
 
+To let the parameters decide, type a condition such as `holes > 0` in {{ui:Build when}} under the feature's settings. While it is false the feature is skipped as a suppressed one is, and its row is dimmed with a mark. See [Drive a part with parameters](topic:parameters).
+
 ## Roll back
 
 Rolling back builds the part only up to a point, so you can see it as it was, or add a feature earlier in the history.
@@ -58,6 +60,10 @@ The rollback position is saved in the file.
 
 ## Reorder features
 
+Drag a step in the history with a mouse or pen. A line shows where it will land: above the row under the pointer when you are over its top half, below it over the bottom half. Let go and the part rebuilds in the new order, as one undo step. If a step would end up above something it uses, nothing moves and the status bar says why. A step that is allowed to move but can no longer be built there (a cut with nothing yet to cut) is marked as failing: see **When a feature fails** above. A step dropped between two steps of a folder joins that folder. Steps are dragged one at a time, and not while a search or filter is on.
+
+Without dragging (and on a touch screen):
+
 1. Select the feature.
 2. Choose {{ui:Move up}} or {{ui:Move down}}, or, with its history row focused, press {{key:Alt+Up}} or {{key:Alt+Down}}.
 
@@ -65,12 +71,30 @@ A feature can never move above something it uses. The button is grayed, and hove
 
 What a feature uses: its sketch; the face its sketch sits on; the features a pattern or mirror copies; a sketch line or revolve used as a direction or axis.
 
+## See a step by pointing at it
+
+Rest the pointer on a step in the history. After a moment the part as that step left it is drawn in green over the model, see-through, so you can see what is inside. Move away, click or press a key and it goes. It changes nothing: not the part, not the rollback bar and not the undo list.
+
+A step that would take more than a fraction of a second to build shows nothing; so does a step before there is any solid, and a part whose features up to there need an exact kernel. To switch the preview off, open Settings, PartCraft, and clear **Show a step when pointing at it in the history**. It is off to begin with on a touch screen.
+
+To look back through the whole history with a slider, and to save or export a past step without changing the part, see [Roll back and forward](topic:rollback).
+
 ## Delete a feature
 
 1. Select the feature and choose {{ui:Delete}} in the right panel or the toolbar, or press {{key:Delete}}.
 2. If other features use it, PartCraft asks: "Extrude3, Hole1 use Extrude1 and will be deleted too." Choose {{ui:Delete all}} or {{ui:Cancel}}.
 
 Deleting a feature does not delete its sketch: the sketch reappears in the view as an unused sketch, ready for another feature. Delete the sketch separately if you do not need it.
+
+## Bring a deleted item back
+
+Undo only reaches back through this visit. {{ui:Deleted items}} (Edit menu, under the three dots) reaches further: it lists what you deleted from the part, newest first, with its name, its kind and when, and the features that went along with it.
+
+1. Choose {{ui:Deleted items}}.
+2. Choose {{ui:Restore}} on the line you want. The feature comes back in the place it had in the history, with the features that were deleted along with it, and the rollback bar stays after the same feature as before. A restored feature that no longer fits (for example a fillet whose edge is gone) comes back marked as failing, like any other feature that fails.
+3. {{ui:Remove}} drops one line from the list; {{ui:Empty the list}} clears it. Each of these is one undo step.
+
+The list is saved in the file, so a feature deleted yesterday can come back today without undoing the work done since. It holds the last 50 deletions. An older version of PartCraft opens the file and simply does not show the list. If an item needs a feature that was deleted earlier, Restore says which one to bring back first. A very large feature (a big imported mesh) is not kept in the list: undo still brings it back in the same visit.
 
 ## Rename
 
@@ -116,3 +140,5 @@ A big part rebuilds in the background: the build chip at the bottom says **Rebui
 :::mac
 On a Mac, use ⇧⌘Z to redo. In Safari, ⌘Y may open the browser's history instead.
 :::
+
+To keep a named version of the part, with a picture, and bring it back in one step, see [Restore points](topic:restore-points).

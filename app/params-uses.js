@@ -8,6 +8,7 @@
  *     vars:    [names]               parameters whose value is a formula of it
  *     configs: [row names]           configurations that set it
  *     scripts: [{ name, all }]       the part's scripts that read it (all: the script calls params(), so it reads every one)
+ *     when:    [{ feature, label }]  features whose Build when condition names it (0.14 MW.227, build-when.js)
  *   })
  *   scriptParams(text) → { names: [parameter names the script reads with param('name')], all: reads them all (params()) }
  *   usesCount(u) → how many places use it (0 = unused)
@@ -17,6 +18,7 @@
  */
 import { parse } from './expr.js';
 import { partAdapter } from './params-part.js';
+import { allVars } from './params.js';
 
 const PARAM_CALL = /\bparam\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]{0,39})\1\s*\)/g;
 const PARAMS_CALL = /\bparams\s*\(\s*\)/;
@@ -29,12 +31,13 @@ export function scriptParams(text) {
 
 export function paramUses(part) {
   const p = part.params || { vars: [], links: [] };
-  const out = new Map(p.vars.map((v) => [v.name, { direct: [], via: [], vars: [], configs: [], scripts: [] }]));
+  const list = allVars(p);   // 0.14 MW.227: the shared file's names too
+  const out = new Map(list.map((v) => [v.name, { direct: [], via: [], vars: [], configs: [], scripts: [], when: [] }]));
   if (!out.size) return out;
   const names = [...out.keys()];
   const usesOfExpr = (src) => { const r = parse(src, null); return r.ok ? r.uses.filter((n) => out.has(n)) : []; };
   // parameter → the parameters its formula uses (direct)
-  const deps = new Map(p.vars.map((v) => [v.name, usesOfExpr(v.expr)]));
+  const deps = new Map(list.map((v) => [v.name, usesOfExpr(v.expr)]));
   for (const [n, ds] of deps) for (const d of ds) if (d !== n && !out.get(d).vars.includes(n)) out.get(d).vars.push(n);
   // everything a parameter reaches upward: the parameters built on it, through any chain (cycles are stopped)
   const above = (name) => {
@@ -61,6 +64,7 @@ export function paramUses(part) {
       if (via) u.via.push({ ...describe(l.target), through: up.get(via) });
     }
   }
+  for (const f of part.features || []) if (f.buildWhen) for (const n of usesOfExpr(f.buildWhen)) out.get(n).when.push({ feature: f.id, label: f.name });
   for (const row of part.configs?.rows || []) for (const n of Object.keys(row.values || {})) if (out.has(n)) out.get(n).configs.push(row.name);
   for (const s of part.studies?.script?.scripts || []) {
     const r = scriptParams(s.text);
@@ -69,4 +73,4 @@ export function paramUses(part) {
   return out;
 }
 
-export const usesCount = (u) => (u ? u.direct.length + u.via.length + u.vars.length + u.configs.length + u.scripts.length : 0);
+export const usesCount = (u) => (u ? u.direct.length + u.via.length + u.vars.length + u.configs.length + u.scripts.length + u.when.length : 0);

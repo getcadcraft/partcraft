@@ -26,12 +26,18 @@ export function mountInput(ctx) {
     if (btn('add').hidden && touch.add) touch.add = false;
     btn('add').setAttribute('aria-pressed', String(touch.add));
     btn('done').hidden = !(inSk && editor.tool !== 'select' && editor.step);
+    // 0.14 MW.185: Step turns the view in steps while it is pressed (what Shift does while a mouse turns)
+    const step = btn('step');
+    if (step) {
+      step.hidden = inSk || ST.mode === 'drawing' || !(ST.view?.prefs.turnStep > 0);
+      step.setAttribute('aria-pressed', String(!!ST.view?.stepOn));
+    }
   }
   document.addEventListener('pointerdown', (e) => {
     const on = e.pointerType === 'touch' ? true : e.pointerType === 'mouse' ? false : touch.on;
     if (on === touch.on) return;
     touch.on = on;
-    if (!on) touch.add = false;
+    if (!on) { touch.add = false; if (ST.view) ST.view.stepOn = false; }
     showTouchBar();
     if (on) status(t('touch.long_press'));
   }, true);
@@ -42,6 +48,7 @@ export function mountInput(ctx) {
     if (!b) return;
     const k = b.dataset.touch;
     if (k === 'add') { touch.add = !touch.add; showTouchBar(); return; }
+    if (k === 'step') { ST.view.stepOn = !ST.view.stepOn; showTouchBar(); return; }
     if (k === 'done') { if (ST.mode === 'sketch' && editor.step) editor.finishStep(); showTouchBar(); updateTools(); return; }
     if (k === 'esc') {
       const target = ST.mode === 'sketch' ? ui.sk : ST.mode === 'drawing' ? (ui.sheet.querySelector('svg') || ui.sheet) : ui.gl;
@@ -57,8 +64,9 @@ export function mountInput(ctx) {
     if (document.querySelector('dialog[open]')) return;
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-      if (k === 'z' && !e.shiftKey) { if (typing && tgt !== ui.dimInput) return; e.preventDefault(); undoRedo(true); return; }
-      if (k === 'y' || (k === 'z' && e.shiftKey)) { if (typing && tgt !== ui.dimInput) return; e.preventDefault(); undoRedo(false); return; }
+      const noText = tgt?.type === 'range';   // 0.14 MW.177: a slider has no text to undo
+      if (k === 'z' && !e.shiftKey) { if (typing && !noText && tgt !== ui.dimInput) return; e.preventDefault(); undoRedo(true); return; }
+      if (k === 'y' || (k === 'z' && e.shiftKey)) { if (typing && !noText && tgt !== ui.dimInput) return; e.preventDefault(); undoRedo(false); return; }
       if (k === 's') { e.preventDefault(); if (ST.ws !== WS.DESIGN && wsCall('command', 'save', host) === true) return; savePart(); return; }
       if (k === 'o') { e.preventDefault(); run('open'); return; }
       const EDIT_KEYS = { c: 'copy', x: 'cut', v: e.shiftKey ? 'paste-in-place' : 'paste', d: 'duplicate', a: 'select-all' };
@@ -86,13 +94,21 @@ export function mountInput(ctx) {
         return;
       }
     }
+    // 0.14 MW.160: Alt+1 … Alt+4 go to the first four saved views (by the key's place, so a Mac's Option+1 works too)
+    const saved = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit([1-4])$/.exec(e.code || '');
+    if (saved && ST.mode !== 'sketch' && ST.mode !== 'drawing') { e.preventDefault(); run('view-saved-' + saved[1]); return; }
     if (tgt && tgt.closest && tgt.closest('.pc-tree') && (e.altKey || e.key.startsWith('Arrow'))) return;
     if (ST.stackup?.active && ST.stackup.keydown(e)) { e.preventDefault(); return; }
     if (ST.motion?.active && ST.motion.keydown(e)) { e.preventDefault(); return; }
+    if (ST.asmClear?.active && ST.asmClear.keydown(e)) { e.preventDefault(); return; }
     if (ST.contactStudy?.active && ST.contactStudy.keydown(e)) { e.preventDefault(); return; }
     if (ST.measure?.active && ST.measure.keydown(e)) { e.preventDefault(); return; }
+    if (ST.spots?.picking && ST.spots.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.270
+    if (ST.annot?.picking && ST.annot.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.405
+    if (!typing && ST.annot?.selectedKey && ST.mode === 'model' && ST.annot.selectedKey(e)) { e.preventDefault(); return; }   // 0.14 MW.456: P cycles the plane of the selected dimension
     if (ST.notes?.cmdActive && ST.notes.keydown(e)) { e.preventDefault(); return; }
     if (ST.section?.active && ST.section.keydown(e)) { e.preventDefault(); return; }
+    if (ST.compare?.active && ST.compare.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.147
     if (ST.draft?.active && ST.draft.keydown(e)) { e.preventDefault(); return; }
     if (ST.mode === 'assembly' && !ST.asmDraw?.active && ST.asmTools?.keydown(e)) { e.preventDefault(); return; }
     if (ST.ws !== WS.DESIGN) {
@@ -122,17 +138,19 @@ export function mountInput(ctx) {
     }
     if (ST.mode === 'sketch') {
       if (editor.key(e)) { e.preventDefault(); updateTools(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); exitSketch(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); exitSketch({ offer: true }); return; }
       if (k === 'f' && !e.shiftKey) { e.preventDefault(); editor.fit(); }
       return;
     }
     if (ST.mode === 'assembly') {
-      if (e.key === 'Escape') { if (ST.jointPick) { ST.jointPick = null; highlightAsm(); renderAll(); status(t('app.joint.cancelled')); } else if (ST.asmSel) { ST.asmSel = null; renderAll(); highlightAsm(); } return; }
+      if (e.key === 'Escape') { if (ST.jointPick) { const again = ST.jointPick.repick; ST.jointPick = null; highlightAsm(); renderAll(); status(t(again ? 'mw181.pick_left' : 'app.joint.cancelled')); } else if (ST.asmSel) { ST.asmSel = null; renderAll(); highlightAsm(); } return; }
       if (e.key === 'Delete' || (e.key === 'Backspace' && ST.asmSel)) { e.preventDefault(); asmDelete(); return; }
       if (k === 'f' && !e.altKey) { e.preventDefault(); ST.view.fit(); return; }
+      if (e.key === 'Enter' && ST.jointPick?.center && ST.center.enter()) { e.preventDefault(); return; }   // 0.14 MW.395: one face is enough
       if (k === 'j') { e.preventDefault(); asmStartJoint(); return; }
     }
     if (e.key === 'Escape') {
+      if (BUI.endStep()) return;   // 0.14 MW.175: stepping through bodies puts the display back
       if (ST.handles?.cancel()) return;   // a handle being dragged goes back (0.6 PU.2)
       if (DUI.cancel()) { show3DSketches(); return; }
       if (SH.cancel()) return;
@@ -144,6 +162,9 @@ export function mountInput(ctx) {
     if (e.key === 'Delete' || (e.key === 'Backspace' && ST.sel)) { e.preventDefault(); deleteSelected(); return; }
     if (paramsUI.key(e)) { e.preventDefault(); return; }   // [ ] End: rollback bar back / forward / to the end
     if (k === 'f' && !e.altKey) { e.preventDefault(); ST.view.fit(); return; }
+    // 0.14 MW.175: N / Shift+N look at one body at a time; H hides or shows it, only while stepping
+    if (k === 'n' && !e.altKey && ST.mode === 'model' && ST.ws === WS.DESIGN) { e.preventDefault(); run(e.shiftKey ? 'view-body-prev' : 'view-body-next'); return; }
+    if (k === 'h' && !e.altKey && !e.shiftKey && ST.bodyFocus) { e.preventDefault(); BUI.hideFocus(); return; }
     if (tgt === ui.gl && e.key.startsWith('Arrow')) {
       e.preventDefault();
       const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;

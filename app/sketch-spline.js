@@ -166,7 +166,7 @@ export function clampedUniform(m, p) {
 }
 
 /** The highest degree a control-point spline takes (ORS4.20). */
-export const MAX_DEG = 7;
+export const MAX_DEG = 9;   // MW.421: a Blend curve held to G4 at both ends is degree 9
 
 /** A control-point spline: open clamped (uniform or `knots`) or closed periodic uniform; any degree 1..MAX_DEG (never more
  *  than the poles allow) and optional weights, one per pole (NURBS). */

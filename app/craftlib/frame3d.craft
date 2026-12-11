@@ -32,7 +32,7 @@
 % Assumes:    small displacements, linear elastic, first order (no P-Δ), loads on the member axis; an analysis aid,
 %             not a code check (no design code is applied).
 % Limits:     no shear deformation (deep, short members are a little too stiff), no warping torsion of open
-%             sections, no member offsets (members are analysed on their work lines), no tension-only members.
+%             sections, no member offsets (members are analyzed on their work lines), no tension-only members.
 % References: W. McGuire, R. H. Gallagher, R. D. Ziemian, Matrix Structural Analysis, 2nd ed. (2000), §4.3 (the
 %             12×12 element), §4.4 (transformation), §7.4 (releases by condensation); J. S. Przemieniecki, Theory of
 %             Matrix Structural Analysis (1968), §5.4; AISC Steel Construction Manual, 16th ed. (2023), Table 3-23

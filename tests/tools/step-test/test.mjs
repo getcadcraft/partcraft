@@ -204,6 +204,35 @@ section('cc-step: untrusted files');
     'not STEP / empty / no DATA section / no solid in it: each its own reason');
 }
 
+section('cc-step: wire edges, only when asked (0.14 cvt-solidedge)');
+{
+  // a made-up file: one edge-based wireframe of two straight edges (0,0,0)-(10,0,0)-(10,5,0), in millimetres, no solid
+  const wire = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('w','2026-12-09T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));", 'ENDSEC;', 'DATA;',
+    '#1 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );', '#2 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );', '#3 = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );',
+    "#4 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.00001),#1,'distance_accuracy_value','');",
+    "#5 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#4)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#1,#2,#3)) REPRESENTATION_CONTEXT('Context','3D') );",
+    "#10 = CARTESIAN_POINT('',(0.,0.,0.));", "#11 = CARTESIAN_POINT('',(10.,0.,0.));", "#12 = CARTESIAN_POINT('',(10.,5.,0.));",
+    "#13 = VERTEX_POINT('',#10);", "#14 = VERTEX_POINT('',#11);", "#15 = VERTEX_POINT('',#12);",
+    "#16 = DIRECTION('',(1.,0.,0.));", "#17 = VECTOR('',#16,1.);", "#18 = LINE('',#10,#17);",
+    "#19 = DIRECTION('',(0.,1.,0.));", "#20 = VECTOR('',#19,1.);", "#21 = LINE('',#11,#20);",
+    "#22 = EDGE_CURVE('',#13,#14,#18,.T.);", "#23 = EDGE_CURVE('',#14,#15,#21,.T.);",
+    "#24 = CONNECTED_EDGE_SET('',(#22,#23));", "#25 = EDGE_BASED_WIREFRAME_MODEL('',(#24));",
+    "#26 = EDGE_BASED_WIREFRAME_SHAPE_REPRESENTATION('',(#25),#5);", 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
+  const bytes = new TextEncoder().encode(wire);
+  let code = '';
+  try { readStep(bytes); } catch (e) { code = e.code; }
+  ok(code === 'step.err.no_solids', 'without { wires: true } a wire-only file is refused as before: ' + code);
+  const r = readStep(bytes, { wires: true });
+  const ends = r.wires.map((w) => [...w.points.slice(0, 3), ...w.points.slice(-3)].map((v) => Math.round(v * 1e6) / 1e6).join(','));
+  ok(r.solids.length === 0 && r.wires.length === 2 && r.counts.wires === 2, 'with it: no solid, two wires');
+  ok(ends[0] === '0,0,0,10,0,0' && ends[1] === '10,0,0,10,5,0', 'each wire runs from its start vertex to its end vertex, in mm: ' + ends.join(' | '));
+  const { Model } = await import(path.join(REPO, 'public_html/assets/apps/modelcraft/dev/model.js'));
+  const SI2 = await import(path.join(REPO, 'public_html/assets/apps/modelcraft/dev/io/step-import.js'));
+  const m = new Model();
+  const x = m.change('import', (mm) => SI2.importStep(mm, SI2.readStepFile(bytes, { wires: true }), 'wire'), [m.root.id]);
+  ok(x.report.curves === 2 && x.report.solids === 0 && x.def.edges.size === 2 && x.def.faces.size === 0, `ModelCraft draws them as edges that bound no face: ${x.def.edges.size} edges, ${x.def.faces.size} faces`);
+}
+
 section('cc-step: the copies');
 {
   let okSync = true;

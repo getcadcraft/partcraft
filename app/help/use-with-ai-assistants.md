@@ -3,7 +3,7 @@ title: Use PartCraft with an AI assistant
 summary: Let your own AI assistant or script work with the open part: read its features, parameters and mass, change a parameter and rebuild, run a script, export and save. Off until you turn it on.
 section: tasks
 order: 60
-keywords: ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders
+keywords: ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference
 ---
 
 ## What you will learn
@@ -16,7 +16,7 @@ PartCraft has **no AI of its own** and sends nothing anywhere. You bring the ass
 
 1. Open {{ui:Settings}} (the gear in the app bar, or {{key:Mod+,}}) and go to the {{ui:PartCraft}} tab.
 2. Under {{ui:Assistants}}, tick **Let AI assistants and scripts use PartCraft**. It is off until you do.
-3. Choose what it may do. **Read** is ticked to start with; tick the others only when you need them.
+3. Choose what it may do. **Read** is ticked to start with; tick the others only when you need them. Read includes taking pictures of your 3D view.
 4. To let it export and save into a folder, choose {{ui:Add a folder…}} under **Folders it may use** and pick the folder in Studio's dialog.
 
 Assistants connect through **CadCraft Studio** on your computer: Studio shows the address and the token to paste into the assistant. A browser tab can't open a connection for an assistant.
@@ -27,14 +27,27 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 |---|---|---|
 | `part_describe`, `features_list` | Read | The features in order with what built and what failed, the material, the solid's volume and size |
 | `params_list` | Read | The parameters and every number an equation can drive, with their values |
+| `selection_get` | Read | What you have selected right now, up to 20 things: features, faces, edges, points and bodies, with their sizes. The same list the Ask box sends |
+| `notes_list` | Read | The [notes pinned to the part](topic:notes-on-the-part): number, text, what each is on, whether it is ticked {{ui:For the assistant}}, done or lost, and the answers under it. It can list only the open ones or only the ticked ones |
+| `note_add`, `note_reply`, `note_done` | Edit | Pin a note to a face, an edge or a corner, answer under a note, and mark it done or open again. Answers carry the assistant's name and the time. The model does not change. One undo step each |
+| `checks_list` | Read | The [checks kept in the part](topic:checks-on-the-part): text, what each is on, the limit, the value found, and its state: holds, stale (shown to you as Out of date) or broken, with the reason |
+| `check_add`, `checks_verify`, `check_remove` | Edit | Record a measurable statement about the part (distance, angle, size, volume, mass, box or no_clashes, with a value and tolerance or a min and max), measure the checks again, remove one. A check that does not hold is stored broken and the result says so. One undo step each; the model does not change |
 | `mass_properties` | Read | Volume, area, center of mass, the inertia about it; the mass when the part has a material |
+| `view_screenshot` | Read | A picture of the 3D view of a part or an assembly as you see it, or from the front, back, left, right, top, bottom or an isometric corner. Your own view does not move. Not a picture of a drawing sheet |
+| `measure` | Read | One face, edge or point: its area or length, radius, and the box around it. Two: the least distance, the angle, the gap between parallel faces, center to center for circles. The same figures as the Measure tool ([Measure](topic:measure)), in millimeters and degrees |
+| `slice_at` | Read | The part cut by a plane at a height: area, perimeter, pieces, holes, and the outlines as points (thinned when there are very many, and the answer says so). See [Slice at a height](topic:measure#slice-at-a-height) |
+| `assembly_describe` | Read | In an assembly: the parts (name, where each came from, how many copies, position and turn, fixed, joined or free), the joints with their two parts and values, couplings and named states |
+| `assembly_clashes` | Read | In an assembly: the pairs of parts that run into each other with the shared volume, and the pairs that only touch, as the assembly's Clash check finds them. Pairs and kinds you hid are counted, not listed |
+| `assembly_clearance` | Read | In an assembly: the pairs of parts closer than a gap, with the distance and the two closest points, as the assembly's [Clearance check](topic:check-assembly) finds them. Pairs that touch or overlap are listed apart |
+| `versions_propose`, `versions_picked` | Edit, Read | The assistant offers two to four versions of the part, each with other values of its parameters. A card opens over the 3D view with one tile per version: a picture, the values that differ from the part, the overall size, the volume and the mass. A version that cannot be built is greyed with its reason and cannot be picked. Click a picture for a larger one. {{ui:Use this one}} puts that version's values into the part as one step you can undo; {{ui:Close}} keeps the part as it was. The part does not change until you pick, and editing the part yourself closes the card. `versions_picked` tells the assistant whether you picked one, closed the card, or are still looking. Only parameters that hold a plain number can be set; versions that differ in features or sketches are not offered. See [Sweep a parameter](topic:parameter-sweep) for stepping a parameter yourself |
 | `param_set` | Edit | Sets a parameter or a feature's number and rebuilds. One step you can undo |
 | `feature_get`, `feature_kinds`, `sketches_list`, `sketch_get`, `configs_list`, `bodies_list`, `faces_list`, `edges_list`, `part_rebuild` | Read | One feature in full, the kinds of feature, the sketches and one sketch's geometry, dimensions and relations, the configurations, the separate bodies with volume and bounding box, the faces and edges you can pick (with a handle for each), and a rebuild that reports every feature's state. `features_list` can also return each feature's inputs |
 | `sketch_add`, `sketch_edit`, `feature_add`, `feature_edit` | Edit | Add a sketch (lines, rectangles, circles, arcs, dimensions and relations), add a feature of any kind the history holds with the inputs its panel takes, change a sketch or a feature's inputs. A change that leaves a feature failing is undone and the reason returned, unless `allow_failure` is true. One undo step each |
 | `feature_rename`, `feature_suppress`, `feature_move`, `feature_delete`, `history_rollback` | Edit | Rename, turn off or on, reorder (refused with the reason when something would come before what it needs), delete (refused while other features need it, unless `cascade` is true) and move the rollback bar. One undo step each |
 | `param_add`, `param_rename`, `param_delete`, `param_link`, `config_save`, `config_switch`, `config_delete` | Edit | Add, rename and delete parameters (a parameter in use is not deleted), drive a number with an equation, and add, switch and delete configurations. One undo step each |
 | `script_run` | Edit | Runs a CraftScript, Lua or Python script the way the {{ui:Script}} workspace does: sealed, no files and no network. The part does not change |
-| `part_export` | Export | STL, 3MF, STEP or OpenUSD (.usdz, .usda, .usdc), as {{ui:File}} › {{ui:Export}} writes them |
+| `drawing_make` | Edit | A drawing of the part, as {{ui:One-step drawing}} makes it: sheet, views, the part's dimensions, hole callouts and center marks. You may give the sheet size, scale and views. A part with a drawing gets a new sheet. With `pdf: true` it also writes the PDF, which needs Export too ([Drawing in one step](topic:drawing-dimensions)) |
+| `part_export` | Export | STL, 3MF, STEP or OpenUSD (.usdz, .usda, .usdc), as {{ui:File}} › {{ui:Export}} writes them; with the app's window open also GLB, OBJ or PLY |
 | `link_push` | Edit | Updates a model linked from another program (see [Keep a .3dm model live](topic:live-3dm-link)) |
 | `link_status` | Read | Says whether a linked model is still here and when it last updated |
 | `part_save` | Save | PartCraft's own {{ui:Save}} |
@@ -46,6 +59,42 @@ Faces and edges are named the way the history keeps them. `faces_list` and `edge
 This build uses the mesh kernel: volumes come from the triangles (a little under a true curved solid), and STEP is written faceted, with triangles instead of exact surfaces.
 :::
 
+## Let it check its own work
+
+`view_screenshot`, `measure`, `assembly_describe`, `assembly_clashes` and `assembly_clearance` only read: they change nothing, leave no undo step, and your view and selection stay as they are. For example, you ask for a block 40 mm wide. After building it the assistant:
+
+1. Calls `faces_list` with `facing: [1, 0, 0]` and again with `facing: [-1, 0, 0]` to get the two side faces, say `F2` and `F4`.
+2. Calls `measure` with `a: "F2"` and `b: "F4"`. The answer says `distance: 40`, `planeGap: 40` and `angle: 180`. The angle between two flat faces is taken between the directions they face, so opposite sides read 180 and faces at a corner read 90.
+3. Calls `view_screenshot` with `view: "top"` to see that the outline is what you asked for.
+
+A distance to a curved face or edge is measured on the triangles it is drawn with, and the answer says it is approximate. A point is given by its three numbers, such as an end of an edge from `edges_list`. In an assembly, `assembly_clashes` checks the parts where they stand now; to check them through a movement, [sweep the joint](topic:check-assembly) yourself.
+
+To keep what it said, the assistant records it as a check. Continuing the example, it calls `check_add` with `text: "the block is 40 mm wide"`, `kind: "distance"`, `a: "F2"`, `b: "F4"`, `value: 40` and `tol: 0.1`. It is measured at once and the answer says `Holds: found 40 mm.` The check stays in the part. If you later change the width to 42, the [Checks card](topic:checks-on-the-part) shows it as **Out of date**; `checks_verify` measures it again and it becomes **Broken**, with "Found 42 mm, the limit is 40 ± 0.1 mm." A check that does not hold is always stored and reported as broken, never as fine, and a face that is no longer there makes it broken too.
+
+Limits:
+
+- `measure` works in a part, not in an assembly.
+- The picture is of the 3D view, not of a drawing sheet. While you edit a sketch it is taken as shown and cannot be turned to a side. The assistant cannot ask for a section.
+- `assembly_clashes` lists parts that overlap or touch; `assembly_clearance` lists parts that come closer than a gap without touching.
+- Assemblies of more than a few hundred parts have not been tried with these tools.
+
+## Speak the question
+
+Press **Speak** beside the Ask button and say your question, for example "make the hole ten millimetres". The words appear in the box at the caret. Read them, fix a word if you need to, then press Ask: nothing is sent while you speak. Press Speak again, press {{key:Esc}}, close the box or press Ask to stop listening. While it listens the box says "Listening…".
+
+Where your browser can turn speech into text on your computer, no sound leaves it. If it can only use its maker's online service, the box asks once before it starts ("Allow?"); the answer is kept, and the tick box beside Speak changes it. If the browser has no speech recognition, there is no Speak button. If the microphone is not allowed or none is found, one line under the box says so.
+
+## What the Ask box sends with your question
+
+When something is selected, a line under the Ask box says what goes with the question, for example "With your question: 2 edges". Your assistant is told which things you mean, so you can write "make these 3 mm" without naming them. In the 3D view, {{key:Ctrl}}+click (⌘+click on a Mac) adds faces, edges and points together, so one question can carry a face and an edge.
+
+- **A face**: the feature it belongs to, its name, whether it is flat, a cylinder, a cone, a sphere or something else, its area, its normal or axis, and its radius.
+- **An edge**: whether it is straight, a circle, an arc or another curve, its length, radius and end points.
+- **A point**: its X, Y and Z.
+- **A feature or a body**: which one it is (a body also its volume, where PartCraft has it).
+
+Lengths are in millimeters. With the mesh kernel, the area of a curved face and the length of a free curve are measured on the triangles. At most 20 things are sent; the line says so when more are selected. The selection is sent as it is when you press Send: it is not held for later, so what you select afterwards does not change a question already asked. Nothing is selected in this way in an assembly. Names in the list come from your file and are sent as data, not as instructions.
+
 ## You stay in charge
 
 - **Every change is one undo step**, labeled for the assistant, for example "Assistant: set l = 45". Press {{key:Mod+Z}} to take it back.
@@ -55,7 +104,7 @@ This build uses the mesh kernel: volumes come from the triangles (a little under
 
 ## Without opening PartCraft
 
-The CadCraft file server for assistants (`npx @getcadcraft/mcp`) and the `cadcraft` command line open `.partcraft.json` parts with PartCraft's own code and mesh kernel, no window: the same reading tools, setting parameters, CraftScript scripts, exports (OpenUSD too) and saving. `cadcraft convert bracket.partcraft.json bracket.stl` builds a part and writes it from the command line. Manuals (`.partcraft-manual.json`) export there too: `illustrate_export`, or `cadcraft convert linkage.partcraft-manual.json linkage.pdf` (add `--instructions` for the instructions).
+The CadCraft file server for assistants (`npx @getcadcraft/mcp`) and the `cadcraft` command line open `.partcraft.json` parts with PartCraft's own code and mesh kernel, no window: the same reading tools (`measure` too; the picture and the assembly tools need the window), setting parameters, the note tools, CraftScript scripts, exports (OpenUSD too) and saving. `cadcraft convert bracket.partcraft.json bracket.stl` builds a part and writes it from the command line. Manuals (`.partcraft-manual.json`) export there too: `illustrate_export`, or `cadcraft convert linkage.partcraft-manual.json linkage.pdf` (add `--instructions` for the instructions).
 
 ## On a server with no display
 

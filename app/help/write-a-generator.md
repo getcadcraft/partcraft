@@ -61,3 +61,7 @@ Limits worth knowing: a sheet wall thicker than about a quarter of the cell clos
 In the {{ui:Engineer}} workspace click {{ui:Open}} and pick the file. A script with no `@generator` or `@input` line is refused: there would be nothing to set. The generator is kept in this browser (up to 20) and {{ui:Remove}} deletes it. A body started from it carries a copy of the script, so the part does not depend on it.
 
 A file can also hold several generators: a JSON bundle `{"format": "cadcraft-generators", "version": 1, "generators": [{"title": "…", "text": "…"}]}`.
+
+## Order it by a code
+
+A template can read a code of your own (for a spacer, `SP-12-6-20-A`) and fill the generator's inputs from it: see [Part from a code](topic:part-from-a-code).

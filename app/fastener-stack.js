@@ -19,12 +19,14 @@
  * diameters) are PartCraft's own defaults, the person's to change.
  */
 import * as V from './vec.js';
+import { t } from './i18n.js';
 import * as A from './assembly.js';
 import * as P from './part.js';
 import { planeFrame } from './kernel.js';
 import { refForName } from './brep.js';
 import { applyPartParams } from './params-part.js';
-import { makeTemplate } from './stdparts.js';
+import { makeTemplate, goodClearance, MAX_CLEARANCE } from './stdparts.js';
+import { DEFAULT_CLEARANCE } from './threads.js';
 import { partSizes, makePart, nominalLengths } from './shapes/parts.js';
 
 export const CONTACT = 0.01;   // mm: faces this close are touching (the facet positions are 32-bit)
@@ -32,7 +34,7 @@ export const SERIES = {
   metric: { screws: ['iso4017', 'iso4014'], nut: 'iso4032', washer: 'iso7089' },
   inch: { screws: ['asme-hex-bolt'], nut: 'asme-hex-nut', washer: null },   // no inch washer table: none is placed
 };
-export const DEFAULTS = { series: 'metric', screw: null, size: null, length: null, headWasher: true, nutWasher: true, past: 2, engage: 1 };
+export const DEFAULTS = { series: 'metric', screw: null, size: null, length: null, headWasher: true, nutWasher: true, past: 2, engage: 1, thread: false, clearance: DEFAULT_CLEARANCE };
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 
 // ---------------------------------------------------------------- round holes and shafts of a built part
@@ -452,6 +454,11 @@ export function planStack(asm, builds, world, hole, opts = {}) {
     if (nutWasher) items.push({ role: 'washer-nut', family: S.washer, size: z.washer.size, h: z.washer.h, at: under });
     items.push({ role: 'nut', family: S.nut, size: z.size, h: z.nut.m, at: under - fw });
   }
+  if (o.thread) {   // 0.14 MW.217: the screw and the nut with a modeled thread (washers have none)
+    if (!goodClearance(o.clearance)) block('asm.fasten.block.clearance', { max: MAX_CLEARANCE });
+    else for (const it of items) if (it.role === 'screw' || it.role === 'nut') { it.thread = 'modelled'; it.clearance = o.clearance; }
+    if (tapped) note('asm.fasten.note.thread_tapped');
+  }
   for (const it of items) it.name = makePart(it.family, it.size, it.length ? { length: it.family === 'asme-hex-bolt' ? it.length / 25.4 : it.length } : {}).part.designation;
   base.ok = !blocks.length;
   return base;
@@ -461,6 +468,11 @@ export function planStack(asm, builds, world, hole, opts = {}) {
 
 /** The part for one item of a plan: the standard-part template at that size (and, for the screw, that length), marked stdPart. */
 export function stackPart(item) {
+  if (item.thread === 'modelled') {   // 0.14 MW.217: the template makes the whole part at this length, thread and lead-ins
+    const m = makeTemplate(item.family, item.size, { thread: 'modelled', clearance: item.clearance, length: item.length });
+    m.name = t('std.thread.name', { name: item.name });
+    return m;
+  }
   const part = makeTemplate(item.family, item.size);
   if (item.length) {
     const v = part.params.vars.find((x) => x.name === 'l');
@@ -524,6 +536,36 @@ function samePart(asm, part) {
 }
 
 /**
+ * Two modeled threads are helices: a nut fits the screw only when it is turned to its place along it, one turn to a pitch
+ * from the screw's tip (both threads start the same way round their own axis; stdparts.js). The nut is turned about the
+ * screw's axis by that angle: the angle of the rigid joint that holds it, or its own place when no joint reaches it.
+ */
+function turnNut(asm, builds, nut, screw, joint) {
+  const b = new Map(builds);   // the new parts are not built yet: their joint ends are fixed planes, which need no geometry
+  for (const x of [nut, screw]) if (!b.has(x.inst.part)) b.set(x.inst.part, { results: new Map(), candidates: new Map() });
+  for (const i of asm.instances) if (!b.has(i.part)) b.set(i.part, { results: new Map(), candidates: new Map() });
+  const P0 = makePart(screw.item.family, screw.item.size, { length: screw.item.family === 'asme-hex-bolt' ? screw.item.length / 25.4 : screw.item.length }).part.dims.P;
+  const where = () => A.placeAll(asm, b, { solve: false }).world;
+  const off = (w) => {   // how far (degrees, about the screw's axis) the nut still has to turn
+    const S = w.get(screw.inst.id), N = w.get(nut.inst.id);
+    const axis = V.norm(V.applyDir(S, [0, 1, 0]));
+    const along = V.dot(V.sub(V.applyMat(N, [0, 0, 0]), V.applyMat(S, [0, -screw.item.length, 0])), axis);
+    const turn = 360 * (along / P0 - Math.floor(along / P0));
+    const want = V.applyDir(V.rotationAbout([0, 0, 0], axis, turn), V.norm(V.applyDir(S, [1, 0, 0])));
+    const have = V.norm(V.applyDir(N, [1, 0, 0]));
+    return { axis, o: V.applyMat(N, [0, 0, 0]), deg: Math.atan2(V.dot(V.cross(have, want), axis), V.dot(have, want)) * 180 / Math.PI };
+  };
+  const first = off(where());
+  if (Math.abs(first.deg) < 1e-7) return;
+  for (const sign of [1, -1]) {   // which way the joint counts depends on the face it hangs from
+    joint.angle = +((((sign * first.deg) % 360) + 360) % 360).toFixed(9);
+    if (Math.abs(off(where()).deg) < 1e-5) return;
+  }
+  joint.angle = 0;   // no joint reaches the nut from the grounded part: turn it where it stands
+  nut.inst.place = V.matMul(V.rotationAbout(first.o, first.axis, first.deg), nut.inst.place);
+}
+
+/**
  * Put a plan's parts into the assembly: plain parts (no sub-assembly), copies of one size sharing one part, held by rigid
  * joints: the washer on the seat, the screw on the washer, the far washer on the far face, the nut on the washer. `plan` must
  * be ok. → { instances, joints }
@@ -549,15 +591,17 @@ export function placeStack(asm, builds, world, plan) {
     instances.push(inst);
   }
   const first = plan.layers[0], last = plan.layers[plan.layers.length - 1];
-  const join = (a, b) => joints.push(A.addJoint(asm, 'rigid', a, b));
+  const join = (a, b) => { const j = A.addJoint(asm, 'rigid', a, b); joints.push(j); return j; };
   const { 'washer-head': wh, screw: sc, 'washer-nut': wn, nut } = made;
   const seatEnd = faceEnd(asm, builds, world, first.inst, at(first.top), n);
   if (wh) { join(seatEnd, flatEnd(wh.inst.id, 0, false)); join(flatEnd(wh.inst.id, wh.item.h, true), flatEnd(sc.inst.id, 0, false)); }
   else join(seatEnd, flatEnd(sc.inst.id, 0, false));
   if (nut) {
     const farEnd = faceEnd(asm, builds, world, last.inst, at(last.bottom), V.mul(n, -1));
-    if (wn) { join(farEnd, flatEnd(wn.inst.id, wn.item.h, true)); join(flatEnd(wn.inst.id, 0, false), flatEnd(nut.inst.id, nut.item.h, true)); }
-    else join(farEnd, flatEnd(nut.inst.id, nut.item.h, true));
+    let held;
+    if (wn) { join(farEnd, flatEnd(wn.inst.id, wn.item.h, true)); held = join(flatEnd(wn.inst.id, 0, false), flatEnd(nut.inst.id, nut.item.h, true)); }
+    else held = join(farEnd, flatEnd(nut.inst.id, nut.item.h, true));
+    if (nut.item.thread && sc.item.thread) turnNut(asm, builds, nut, sc, held);
   }
   return { instances, joints };
 }

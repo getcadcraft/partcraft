@@ -44,7 +44,7 @@ After each solid feature the macro compares the body's volume and size with Part
 
 ### What is left out
 
-The dialog and the top of the macro list everything not carried over, with the reason. Today that is: imported solids (insert the STEP instead), sweeps, lofts, drafts, reference axes and points, "up to" end conditions, extruding only some contours, and anything that depends on them. Splines become curves through their points. This version has no exact kernel, so sketches on faces and the features that pick edges or faces are left out too.
+The dialog and the top of the macro list everything not carried over, with the reason. Today that is: imported solids (insert the STEP instead), sweeps, lofts, drafts, reference axes and points, "up to" end conditions, extruding only some contours, thin walls, twisted extrudes, and anything that depends on them. Splines become curves through their points. This version has no exact kernel, so sketches on faces and the features that pick edges or faces are left out too.
 
 ## Send a named STEP
 

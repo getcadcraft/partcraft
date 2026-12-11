@@ -1,0 +1,167 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * named-views-ui.js — View › Views: save the way you look at a part or an assembly under a name and go back to it
+ * (0.14 MW.160). The store is named-views.js; the camera is read and moved by view3d.js (camState, moveTo).
+ *
+ *   const nv = mountNamedViews(ctx);   // ctx: see below
+ *   nv.save()        Save view… (asks for the name at once, Enter keeps the offered one)
+ *   nv.goIndex(i)    the i-th saved view (Alt+1 … Alt+4)
+ *   nv.sync()        draw the menu's list again when it has changed
+ *
+ * Going to a view moves the camera and hides and shows what was hidden then; it is no undo step and does not mark the
+ * file as changed. Saving, renaming, updating, moving and deleting a view are undo steps.
+ */
+import * as NV from './named-views.js';
+import { setBodiesHidden, bodyFeatures } from './bodies.js';
+import { reducedMotion } from './viewcube.js';
+import { el } from './ui-util.js';
+import { t } from './i18n.js';
+
+export const MOVE_MS = 300;
+
+export function mountNamedViews(ctx) {
+  const { ST, ui, hist, asmHist, settings, persistSettings, syncPlanes, updateTools, renderAll, commitView, refreshHidden, showInstances, status, ask, designWs, notInDesign } = ctx;
+  const list = ui.tools.querySelector('[data-saved-views]');
+  const menu = list?.closest('details');
+  let openRow = null, drawn = '';
+
+  const inAsm = () => ST.mode === 'assembly';
+  const doc = () => (inAsm() ? ST.asm : ST.part);
+  const usable = () => ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active && !ST.view.sketchFrame;
+  const refuse = () => { if (usable()) return false; status(t('namedviews.model_only'), true); return true; };
+
+  /** The camera and the hidden set as they are on screen now. */
+  function capture() {
+    const bodies = inAsm()
+      ? ST.asm.instances.filter((i) => i.hidden).map((i) => i.id)
+      : Object.keys(ST.part.bodyInfo || {}).filter((id) => ST.part.bodyInfo[id].hidden === true);
+    return { cam: ST.view.camState(), hide: { bodies, sketches: [], planes: inAsm() ? false : !settings.planes } };
+  }
+
+  /** Hide and show what the view had hidden. A body or part that is gone is passed over. */
+  function applyHidden(view) {
+    const want = new Set(view.hide.bodies);
+    if (inAsm()) {
+      const change = ST.asm.instances.filter((i) => !!i.hidden !== want.has(i.id));
+      if (!change.length) return;
+      asmHist.adopt(ST.asm, () => { for (const i of change) { if (want.has(i.id)) i.hidden = true; else delete i.hidden; } });
+      ST.clashes = null;
+      showInstances(); renderAll();
+      return;
+    }
+    const ids = new Set(ST.part.features.map((f) => f.id));
+    const now = Object.keys(ST.part.bodyInfo || {}).filter((id) => ST.part.bodyInfo[id].hidden === true);
+    const show = now.filter((id) => !want.has(id));
+    const hide = [...want].filter((id) => !now.includes(id) && bodyFeatures(id).length && bodyFeatures(id).every((x) => ids.has(x)));
+    if (show.length || hide.length) {
+      hist.adopt(ST.part, () => { if (show.length) setBodiesHidden(ST.part, show, false); if (hide.length) setBodiesHidden(ST.part, hide, true); });
+      refreshHidden();
+    }
+    if (settings.planes === view.hide.planes) {   // View › Base planes follows the view
+      settings.planes = !view.hide.planes;
+      persistSettings(); syncPlanes(); updateTools();
+    }
+  }
+
+  function go(id) {
+    if (refuse()) return;
+    const view = NV.findView(doc(), id);
+    if (!view) return;
+    if (designWs()) applyHidden(view);   // another workspace keeps what it shows; only the camera moves
+    ST.view.moveTo(view.cam, reducedMotion() ? 0 : MOVE_MS);
+    status(t('namedviews.status.went', { name: view.name }));
+  }
+  function goIndex(i) {
+    const view = NV.listViews(doc())[i];
+    if (!view) { status(t('namedviews.status.none', { n: i + 1 })); return; }
+    go(view.id);
+  }
+
+  /** One undo step that changes the list only. */
+  function edit(label, fn) {
+    if (inAsm()) { asmHist.push(ST.asm, label); fn(); ST.asmDirty = true; renderAll(); } else commitView(label, fn);
+    sync();
+  }
+
+  /** Ask for a name; → the text, or null when cancelled. */
+  async function askName(title, value, hint) {
+    const input = el('input', { type: 'text', className: 'field-cc', value, maxLength: NV.NAME_MAX, autocomplete: 'off', dataset: { viewName: '' } });
+    const body = el('div', { className: 'pc-views-ask' }, el('label', {}, el('span', {}, t('namedviews.name')), input), hint ? el('p', { className: 'pc-note' }, hint) : null);
+    const answer = ask({ title, body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); input.closest('dialog')?.querySelector('button[data-key="ok"]')?.click(); } });
+    input.focus(); input.select();
+    return (await answer) === 'ok' ? input.value : null;
+  }
+
+  async function save() {
+    if (refuse() || notInDesign()) return;
+    const target = doc();
+    if (NV.listViews(target).length >= NV.MAX_VIEWS) { status(t('namedviews.status.full', { max: NV.MAX_VIEWS }), true); return; }
+    const seen = capture();   // as it looked when asked
+    const offered = NV.defaultName(target, (n) => t('namedviews.default', { n }));
+    const typed = await askName(t('namedviews.save.title'), offered, t('namedviews.save.hint'));
+    if (typed === null || doc() !== target) return;
+    let made = null;
+    edit(t('namedviews.undo.save'), () => { made = NV.addView(target, { name: NV.cleanName(typed) || offered, ...seen }); });
+    if (made) status(t('namedviews.status.saved', { name: made.name }));
+  }
+  async function rename(id) {
+    const target = doc(), view = NV.findView(target, id);
+    if (!view || notInDesign()) return;
+    const typed = await askName(t('namedviews.rename.title'), view.name);
+    const name = typed === null ? '' : NV.cleanName(typed);
+    if (!name || name === view.name || doc() !== target || !NV.findView(target, id)) return;
+    edit(t('namedviews.undo.rename'), () => NV.renameView(target, id, name));
+    status(t('namedviews.status.renamed', { name: NV.findView(target, id).name }));
+  }
+  function update(id) {
+    const view = NV.findView(doc(), id);
+    if (!view || refuse() || notInDesign()) return;
+    const seen = capture();
+    edit(t('namedviews.undo.update'), () => NV.updateView(doc(), id, seen));
+    status(t('namedviews.status.updated', { name: view.name }));
+  }
+  function move(id, by) {
+    const i = NV.listViews(doc()).findIndex((v) => v.id === id);
+    if (i < 0 || i + by < 0 || i + by >= NV.listViews(doc()).length || notInDesign()) return;
+    edit(t('namedviews.undo.move'), () => NV.moveView(doc(), id, by));
+  }
+  function remove(id) {
+    const view = NV.findView(doc(), id);
+    if (!view || notInDesign()) return;
+    openRow = null;
+    edit(t('namedviews.undo.delete'), () => NV.removeView(doc(), id));
+    status(t('namedviews.status.deleted', { name: view.name }));
+  }
+
+  const close = () => { if (menu) menu.open = false; };
+  const item = (label, attrs, fn) => el('button', { type: 'button', role: 'menuitem', ...attrs, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
+
+  function sync() {
+    if (!list) return;
+    const views = ST.mode === 'assembly' && !ST.asm ? [] : NV.listViews(doc());
+    const on = usable();
+    const key = JSON.stringify([openRow, on, views.map((v) => [v.id, v.name])]);
+    if (key === drawn) return;
+    drawn = key;
+    list.replaceChildren(...views.map((v, i) => {
+      const toggle = () => { openRow = openRow === v.id ? null : v.id; sync(); list.querySelector(`[data-view-more="${v.id}"]`)?.focus(); };
+      const name = item(v.name, { dataset: { savedView: v.id }, disabled: !on, className: 'pc-views-go' }, () => { close(); go(v.id); });
+      if (i < 4) name.append(el('kbd', {}, 'Alt+' + (i + 1)));   // i18n-ignore: a key's name
+      const more = el('button', { type: 'button', className: 'pc-views-more', 'aria-haspopup': 'true', 'aria-expanded': String(openRow === v.id), 'aria-label': t('namedviews.more', { name: v.name }), dataset: { viewMore: v.id }, onclick: (e) => { e.stopPropagation(); toggle(); } }, '⋯');
+      const row = el('div', { className: 'pc-views-row' }, name, more);
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); toggle(); });
+      if (openRow !== v.id) return row;
+      const acts = el('div', { className: 'pc-views-acts', role: 'group', 'aria-label': t('namedviews.more', { name: v.name }) },
+        item(t('namedviews.rename'), { dataset: { viewAct: 'rename' } }, () => { close(); openRow = null; sync(); rename(v.id); }),
+        item(t('namedviews.update'), { dataset: { viewAct: 'update' }, disabled: !on }, () => { close(); openRow = null; update(v.id); sync(); }),
+        item(t('namedviews.up'), { dataset: { viewAct: 'up' }, disabled: i === 0 }, () => move(v.id, -1)),
+        item(t('namedviews.down'), { dataset: { viewAct: 'down' }, disabled: i === views.length - 1 }, () => move(v.id, 1)),
+        item(t('namedviews.delete'), { dataset: { viewAct: 'delete' } }, () => { close(); remove(v.id); }));
+      return el('div', {}, row, acts);
+    }));
+  }
+
+  sync();
+  return { save, go, goIndex, sync, capture };
+}

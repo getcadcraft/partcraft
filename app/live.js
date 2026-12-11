@@ -23,7 +23,7 @@
  * Assemblies are not shared yet (see docs/0.5-sessions/live-apps.md § Known limits).
  */
 
-import { pack, unpack } from './live-client.js';
+import { pack, unpack, joinPageInvite } from './live-client.js';
 import { t } from './i18n.js';
 import { attachPresence, threeView } from './live-presence.js';
 import { threeFollow } from './live-follow.js';   // 0.9 ED.1: follow a view (the camera)
@@ -321,22 +321,5 @@ export function presenceView(app) {
 }
 
 export async function joinFromPage(app, fileHost, w = globalThis) {
-  const lv = fileHost && fileHost.live;
-  if (!lv || !app) return false;
-  let code = null, link = null, url;
-  try { code = lv.pageCode(); } catch { code = null; }
-  if (!code && w.location) {
-    const q = new URLSearchParams(w.location.search), room = (q.get('live') || '').toUpperCase(), secret = (w.location.hash || '').slice(1);
-    if (/^[0-9A-Z]{8}$/.test(room) && /^[A-Za-z0-9_-]{22,43}$/.test(secret)) {
-      link = { room, secret };
-      url = (w.location.protocol === 'https:' ? 'wss://' : 'ws://') + w.location.host + '/live/relay/join/' + room;
-      q.delete('live');
-      try { w.history.replaceState(w.history.state, '', w.location.pathname + (q.toString() ? '?' + q : '')); } catch { /* no history */ }
-    }
-  }
-  if (!code && !link) return false;
-  const adapter = createLiveAdapter({ host: fileHost });
-  if (!adapter) return false;
-  await lv.join({ adapter, name: t('live.guest'), code: code || undefined, link: link || undefined, url });
-  return true;
+  return joinPageInvite(app, fileHost, w, createLiveAdapter, () => t('live.guest'));
 }

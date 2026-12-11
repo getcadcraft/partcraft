@@ -14,7 +14,7 @@
  */
 import * as V from './vec.js';
 import { pointXY } from './sketch.js';
-import { bentProfile, sheetOf, flatOfProfile, bendAllowance, lineChain } from './sheetmetal.js';
+import { bentProfile, sheetOf, flatOfProfile, bendAllowance, lineChain, flangeLengthTo, upToLength } from './sheetmetal.js';
 import { t } from './i18n.js';
 
 export function installSheet(FEATURES, lib) {
@@ -105,7 +105,10 @@ export function installSheet(FEATURES, lib) {
     const p0 = -Math.PI / 2, p1 = p0 + ang, pm = p0 + ang / 2;
     const tan = [-Math.sin(p1), Math.cos(p1)];
     const Ie = at(r, p1), Oe = at(r + th, p1);
-    const It = [Ie[0] + tan[0] * f.length, Ie[1] + tan[1] * f.length], Ot = [Oe[0] + tan[0] * f.length, Oe[1] + tan[1] * f.length];
+    // 0.14 MW.137: typed, or up to the picked point
+    const up = upToLength(f, () => flangeLengthTo(W(Ie), V.add(V.mul(u, tan[0]), V.mul(v, tan[1])), lib.pointOf(f.upTo, ctx), f.upOffset || 0));
+    const L = up.L;
+    const It = [Ie[0] + tan[0] * L, Ie[1] + tan[1] * L], Ot = [Oe[0] + tan[0] * L, Oe[1] + tan[1] * L];
     const P0 = [0, 0], Q0 = [0, -th];
     const edgeOf = new Map();
     const vtx = new Map();
@@ -125,7 +128,7 @@ export function installSheet(FEATURES, lib) {
     const mk = T(new oc.BRepPrimAPI_MakePrism(T(mf.Face()), H.vec(V.mul(e, run)), false, true));
     if (!mk.IsDone()) fail(t('sheet.err.build'));
     // for the flat (sheet-flat.js): the bend's frame; the leg's inner face lies on the line Ie + w·tan, w 0…length
-    ctx.sheetmetal?.set(f.id, { kind: 'flange', base: sheet.id, S0, e, u, v, run, angle: f.angle, theta: ang, r, t: th, length: f.length,
+    ctx.sheetmetal?.set(f.id, { kind: 'flange', base: sheet.id, S0, e, u, v, run, angle: f.angle, theta: ang, r, t: th, length: L,
       ba: bendAllowance(ang, r, th, sheet.k), C: W(C), Ie: W(Ie), tan: V.add(V.mul(u, tan[0]), V.mul(v, tan[1])), nIn: V.mul(V.add(V.mul(u, Math.cos(p1)), V.mul(v, Math.sin(p1))), -1) });
     const tools = [];
     // bend reliefs beside each offset end: through the sheet, r + t deep into it
@@ -145,11 +148,11 @@ export function installSheet(FEATURES, lib) {
       if (o1 > 1e-9) slot(len - o1, Math.min(len, len - o1 + w));
     }
     tools.push({ shape: T(mk.Shape()), op: 'add', names: nameSweep(ctx, mk, f.id, edgeOf, true) });
-    return { tools };
+    return { tools, warning: up.note, info: up.info };
   };
 
   // 0.12 ORS4.3: the features added later are built by the mesh kernel only (sheet-mesh.js)
-  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
+  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetrip', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
 
   return { openChain };
 }

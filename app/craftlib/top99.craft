@@ -2,7 +2,7 @@
 %
 % Usage:      top99(nelx, nely, volfrac, penal, rmin)
 %             [x, c, loop, hist] = top99(60, 20, 0.5, 3.0, 1.5)       the MBB beam of the paper
-% Computes:   the half MBB beam (as top88): element densities x (≥ 0.001) minimising compliance at the volume
+% Computes:   the half MBB beam (as top88): element densities x (≥ 0.001) minimizing compliance at the volume
 %             fraction; prints each iteration, draws the densities, plots the compliance history, and shows the
 %             final design as an element field on a quad mesh.
 % Returns:    x (nely × nelx, row 1 at the top), c, loop, hist (compliance per iteration).

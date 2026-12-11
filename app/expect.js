@@ -38,6 +38,8 @@ const BIG = 1e12;
 const finite = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= BIG;
 const clean1 = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
 const num = (v) => formatNumber(Number(v.toPrecision(10)));
+/** A measured value as shown: a rounding error of the solid (99.99999999 on a 100 mm box) reads as the round number. */
+export const shown = (v) => { const r = Number(v.toPrecision(8)); return Math.abs(r - v) <= SLACK * Math.max(1, Math.abs(v)) ? r : Number(v.toPrecision(10)); };
 
 /** One side of a comparison from an untrusted object: { v: number } | { e: expression } | null (missing or bad). */
 function side(value, expr) {
@@ -148,7 +150,7 @@ export function checkExpects(expects, values, vars = null) {
     else if (e.op === '>=') ok = value >= a - tol;
     else if (e.op === '=') ok = Math.abs(value - a) <= (e.tol !== undefined ? e.tol : Math.max(DEFAULT_TOL, DEFAULT_TOL * Math.abs(a)));
     else { const lo = Math.min(a, B.v), hi = Math.max(a, B.v), tb = SLACK * Math.max(1, Math.abs(lo), Math.abs(hi)); ok = value >= lo - tb && value <= hi + tb; }
-    return { expect: e, value, ok, what, text: ok ? t('expect.text.ok', { what, value: num(value) }) : t('expect.text.fail', { what, value: num(value) }) };
+    return { expect: e, value, ok, what, text: ok ? t('expect.text.ok', { what, value: formatNumber(shown(value)) }) : t('expect.text.fail', { what, value: formatNumber(shown(value)) }) };
   });
 }
 

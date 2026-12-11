@@ -88,7 +88,7 @@ export function mountPrintStage({ pane, pc, THREE, t, el, print, fileName, load,
 
   const host = hostOf(stage, {
     el, t,
-    cls: { block: 'pc-block ps-block', note: 'pc-note ps-note', head: 'pc-props-sub ps-head', btn: 'pc-btn', primary: 'pc-btn is-primary', link: 'pc-linkbtn', select: 'pc-input', input: 'pc-input', error: 'ps-error', list: 'ps-list', row: 'ps-row', field: 'ps-field', check: 'ps-check', send: 'ps-send', steps: 'ps-steps' },
+    cls: { block: 'pc-block ps-block', note: 'pc-note ps-note', head: 'pc-props-sub ps-head', btn: 'btn-line btn-xs-cc', primary: 'btn-plot btn-xs-cc', link: 'pc-linkbtn', select: 'pc-input', input: 'pc-input', error: 'ps-error', list: 'ps-list', row: 'ps-row', field: 'ps-field', check: 'ps-check', send: 'ps-send', steps: 'ps-steps' },
     showBed: (b) => { bed = b; paint(); frame(); },
     manifold,
     worker: (() => { try { const m = import.meta.resolve?.('manifold-3d'); return m ? { url: new URL('./printstage/ps-worker.js', import.meta.url).href, manifoldUrl: m } : null; } catch { return null; } })(),
@@ -105,8 +105,8 @@ export function mountPrintStage({ pane, pc, THREE, t, el, print, fileName, load,
         el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'ps-ask-h' }, opts.title || t('ps.send.button'))),
         el('div', { className: 'pc-dialog-text' }, ...paragraphs.map((x) => el('p', {}, x))),
         el('div', { className: 'pc-dialog-foot' },
-          el('button', { type: 'button', className: 'pc-btn is-primary', dataset: { psYes: '' }, onclick: () => finish(true) }, opts.yes || t('ps.send.button')),
-          el('button', { type: 'button', className: 'pc-btn', dataset: { psNo: '' }, onclick: () => finish(false) }, t('ps.send.cancel'))));
+          el('button', { type: 'button', className: 'btn-plot btn-sm-cc', dataset: { psYes: '' }, onclick: () => finish(true) }, opts.yes || t('ps.send.button')),
+          el('button', { type: 'button', className: 'btn-line btn-sm-cc', dataset: { psNo: '' }, onclick: () => finish(false) }, t('ps.send.cancel'))));
       dlg.addEventListener('close', () => { dlg.remove(); done(yes); });
       document.body.append(dlg);
       dlg.showModal();
@@ -117,7 +117,7 @@ export function mountPrintStage({ pane, pc, THREE, t, el, print, fileName, load,
   const panel = printStagePanel(host);
 
   // ---- the card: the part's own controls above the shared panel
-  const btn = (key, fn, extra = {}) => el('button', { type: 'button', className: 'pc-btn', title: extra.title ? t(extra.title) : undefined, disabled: !!extra.disabled, dataset: extra.data || {}, onclick: fn }, t(key));
+  const btn = (key, fn, extra = {}) => el('button', { type: 'button', className: 'btn-line btn-xs-cc', title: extra.title ? t(extra.title) : undefined, disabled: !!extra.disabled, dataset: extra.data || {}, onclick: fn }, t(key));
   function say(text, error = false) { lastNote = text; pc.status?.(text); draw(); void error; }
   function ours() {
     const sel = stage.objects().find((o) => o.id === selected);
@@ -150,7 +150,7 @@ export function mountPrintStage({ pane, pc, THREE, t, el, print, fileName, load,
   function draw() {
     if (!open || !pane.isConnected) return;
     const scroll = pane.scrollTop;
-    const card = el('div', { className: 'ps-card', dataset: { printStage: '' } },
+    const card = el('div', { className: 'ps-card', dataset: { printStage: '', helper: '' } },
       el('div', { className: 'ps-card-top' }, el('p', { className: 'pc-note ps-note' }, t('ps.eyebrow')),
         el('button', { type: 'button', className: 'pc-linkbtn', dataset: { psSmall: small ? '1' : '0' }, onclick: () => { small = !small; draw(); } }, t(small ? 'ps.show' : 'ps.hide')),
         el('button', { type: 'button', className: 'pc-linkbtn', dataset: { psClose: '' }, title: t('ps.close'), 'aria-label': t('ps.close'), onclick: close }, el('i', { className: 'bi bi-x-lg', 'aria-hidden': 'true' }))),

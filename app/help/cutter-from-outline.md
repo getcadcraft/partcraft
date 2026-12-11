@@ -41,7 +41,7 @@ An open outline (the message says where the gap is), an outline that crosses its
 - The cutter has named faces for the underside of the rim, the top of the rim and the top of the cutting edge. The sides of the wall and of the bridges are not named.
 - Corners sharper than 60 degrees come out square-cut on the wall's outer side, and very sharp corners at a thin wall have not been tried.
 - A real print, the Exact Solids setting (the standard kernel builds the part and shows it as a fallback) and the Studio windows have not been tried.
-- An SVG file cannot be brought into a sketch today; trace a photo or import a DXF into a sketch and use that.
+- An outline in an SVG file can be brought into the sketch with {{ui:More}} › {{ui:SVG drawing}} (see [SVG drawings, airfoils and formula curves](topic:sketch-from)). Making a cutter from an SVG outline has not been tried.
 
 Not built: a stamp plate with raised detail, and a handle.
 

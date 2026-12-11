@@ -59,7 +59,7 @@ const ws = registerWorkspace({
   async enter(host) { await ensure(host); host.view.setOverlay('nodes', S.root); S.win.reload(); S.win.show(); host.view.render(); },
   exit() { S.win?.hide(); },
   renderPanel(host, box) {
-    const b = host.el('button', { className: 'pc-btn is-primary', type: 'button', dataset: { nodesOpen: '1' } }, t('nodes.open'));
+    const b = host.el('button', { className: 'pc-btn btn-plot btn-xs-cc is-primary', type: 'button', dataset: { nodesOpen: '1' } }, t('nodes.open'));
     b.addEventListener('click', async () => { await ensure(host); host.view.setOverlay('nodes', S.root); S.win.toggle(); });
     box.replaceChildren(host.el('p', { className: 'pc-note' }, t('nodes.intro')), b);
     return t('nodes.title');

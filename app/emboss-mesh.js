@@ -6,6 +6,7 @@
  *   wrap (cylinders, cones): the pattern is unrolled onto the face keeping lengths along the surface (emboss.js wrapMap: arc length round the
  *           axis, distance along the axis or the slant; a cone uses its developed flat pattern). The tool is the pattern extruded in its own
  *           plane, cut to the Curves tolerance in length (refineToLength), then every vertex moved to the surface and `depth` along its normal.
+ *   flush (0.14 MW.414, flat faces only): the cut, plus info.inlays = the volume it removed as closed meshes ({ positions, indices, volume }); never added to the solid.
  * The result on the mesh kernel is faceted like every round face of it (the Curves setting). Result info: { patterns: [{ face, method, area, expected, ... }], ms }.
  */
 import * as V from './vec.js';
@@ -14,6 +15,7 @@ import * as MF from './meshfaces.js';
 import { profile } from './sketch.js';
 import { embossProblem, wrapMap, refAxes, angleGap, upFlip } from './emboss.js';
 import { t } from './i18n.js';
+import { sphereTool, torusTool, chainTool } from './emboss-round-mesh.js';   // 0.14 MW.364: spheres, tori, a chain of smooth faces
 
 const TAU = 2 * Math.PI;
 
@@ -34,9 +36,11 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (const l of pr.loops) for (const [x, y] of l) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
     const ox = f.centre !== false ? (bx0 + bx1) / 2 : 0, oy = f.centre !== false ? (by0 + by1) / 2 : 0;
+    if (f.mirrored) pr.loops = pr.loops.map((l) => l.map(([x, y]) => [bx0 + bx1 - x, y]).reverse());   // 0.14 MW.364: mirror writing: flipped across the pattern's own middle line
     const area = T(new M.CrossSection(pr.loops, 'EvenOdd')).area();
     if (!(area > 1e-12)) fail(t('model.kernel.profile_no_area'));
-    const tools = [], info = [];
+    const tools = [], info = [], inlays = [];   // 0.14 MW.414: flush keeps the cut-out volume as a piece beside the result
+    const flush = f.mode === 'flush';
     const vert = (ti, k) => [Pp[I[ti * 3 + k] * 3], Pp[I[ti * 3 + k] * 3 + 1], Pp[I[ti * 3 + k] * 3 + 2]];
 
     f.faces.forEach((ref, i) => {
@@ -47,6 +51,15 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
       for (let ti = 0; ti < I.length / 3; ti++) if (B.triFace[ti] === fi) tris.push(ti);
       if (!tris.length) fail(t('emboss.err.face_gone', { face: ref.name }));
 
+      if (fc.type === 'sphere' || fc.type === 'torus' || (f.chain && fc.type !== 'cone')) {   // 0.14 MW.364
+        if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
+        if (f.method !== 'wrap' && fc.type !== 'plane') fail(t('emboss.err.project_round'));
+        let bmn = [Infinity, Infinity, Infinity], bmx = [-Infinity, -Infinity, -Infinity];
+        for (let q = 0; q < Pp.length; q += 3) for (let k = 0; k < 3; k++) { bmn[k] = Math.min(bmn[k], Pp[q + k]); bmx[k] = Math.max(bmx[k], Pp[q + k]); }
+        const env = { f, fc, ref, i, fi, tris, B, I, vert, triFace: B.triFace, frame, loops: pr.loops, ox, oy, area, M, T, res, raised, fail, bodyMin: bmn, bodyMax: bmx };
+        const r = f.chain ? (fc.type === 'sphere' || fc.type === 'torus' ? fail(t('emboss.err.chain_round', { face: ref.name })) : chainTool(env)) : fc.type === 'sphere' ? sphereTool(env) : torusTool(env);
+        if (r) { tools.push({ m: r.m, op: r.op, surfs: r.surfs }); info.push(r.info); return; }
+      }
       if (fc.type === 'plane') {
         if (f.method !== 'project') fail(t('emboss.err.wrap_flat'));
         // the face's normal as the mesh has it (away from the material), and a point on it
@@ -89,11 +102,19 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
         const topO = V.add(o, V.mul(n, raised ? f.depth : -f.depth));
         const surfs = [MF.plane(`${f.id}.${raised ? 'top' : 'floor'}:${i}`, n, topO), MF.other(`${f.id}.wall:${i}`)]; // i18n-ignore: mesh face-group identifier, not shown
         tools.push({ m, op: raised ? 'add' : 'cut', surfs });
+        if (flush) {   // the inlay: the body's own volume inside the pocket, so its top lies on the face and it touches the pocket with no gap or overlap
+          const inl = T(ctx.body.intersect(m));
+          if (inl.status() !== 'NoError') fail(t('emboss.err.not_solid'));
+          const gm = inl.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np, positions = new Float32Array(nv * 3);
+          for (let q = 0; q < nv; q++) for (let k = 0; k < 3; k++) positions[q * 3 + k] = gm.vertProperties[q * np + k];
+          if (!inl.isEmpty()) inlays.push({ positions, indices: new Uint32Array(gm.triVerts), volume: inl.volume() });
+        }
         info.push({ face: ref.name, method: 'project', area, expected: area * f.depth / Math.abs(dn) });
         return;
       }
 
       if (fc.type !== 'cylinder' && fc.type !== 'cone') fail(t('emboss.err.face_type', { face: ref.name }));
+      if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
       if (f.method !== 'wrap') fail(t('emboss.err.project_round'));
       const ax = fc.axis, o = ax.o, d = V.norm(ax.d), cone = fc.type === 'cone';
       const k = cone ? (fc.surf?.k ?? fc.k) : 0, sn = cone ? k / Math.sqrt(1 + k * k) : 1, cs0 = cone ? 1 / Math.sqrt(1 + k * k) : 1;
@@ -171,6 +192,6 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
       info.push({ face: ref.name, method: 'wrap', type: fc.type, inside: sigma < 0, area, turn: dth * 180 / Math.PI, width: ub - ua, height: vb - va,
         expected: !cone ? Math.abs(R * R - fc.r * fc.r) / (2 * fc.r) * area : null, facets: m.numTri() });
     });
-    return { tools, info: { patterns: info, ms: Date.now() - t0ms } };
+    return { tools, info: { patterns: info, ms: Date.now() - t0ms, ...(flush ? { inlays } : {}) } };
   };
 }

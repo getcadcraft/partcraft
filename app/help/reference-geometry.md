@@ -1,12 +1,14 @@
 ---
 title: Reference planes, axes and points
-summary: Make planes offset from a face, at an angle, through three points, midway, tangent to a cylinder, square to an edge or through an edge and a point; axes; points at edge middles, crossings and plane corners; sketch on them and use them as revolve axes, pattern directions and mirror planes.
+summary: Make planes offset from a face, at an angle, through three points, midway, tangent to a cylinder, square to an edge or through an edge and a point; axes; points at edge middles, crossings and plane corners; sketch on them and use them as revolve axes, pattern directions and mirror planes; name a spot on the part and be warned when the surface moves away from it.
 section: tasks
 order: 65
-keywords: datum, between objects, midpoint, intersection point, plane through edge and point, reference plane, work plane, construction plane, datum plane, offset plane, plane at angle, midplane, tangent plane, reference axis, construction axis, datum axis, reference point, work point, sketch on plane
+keywords: datum, between objects, midpoint, intersection point, plane through edge and point, reference plane, work plane, construction plane, datum plane, offset plane, plane at angle, midplane, tangent plane, reference axis, construction axis, datum axis, reference point, work point, sketch on plane, named spot, label a spot, flag, mark a place on the part, surface moved, hole at a spot
 ---
 
 Reference geometry is the scaffolding you build features on: a **plane** to sketch on where no face is, an **axis** to revolve or pattern about, a **point** to stop an extrude at. It has no material of its own. Planes show in the view as pale squares, axes as dashed lines, points as small crosses; all three join the history and follow what they were made from when you change a size upstream.
+
+A **reference body** is a different thing: a whole solid you design around that is left out of exports. See [Reference bodies](topic:bodies).
 
 They are in the Features group's {{ui:More}} menu: {{ui:Plane}}, {{ui:Axis}}, {{ui:Point}}. A **Helix** is reference geometry too, a curve: see [Helix and Coil](topic:helix-and-coil).
 
@@ -58,6 +60,40 @@ Use them in other features:
 | Mirror | **Mirror plane**: a reference plane |
 | Extrude | **End**: Up to face or plane, Offset from face, Up to vertex (a point feature) |
 | Draft | **Neutral plane** |
+
+## Named spots
+
+A **named spot** is a reference point with a name that remembers the face, edge or corner it was put on. Use it for a place that matters, such as a cable exit or a mounting point. **This is in the lab**, not in a released PartCraft yet.
+
+1. Choose {{ui:More}}, then {{ui:Named spot}}, and click the place: a face, an edge or a corner (a click close to a corner takes the corner). Or right-click a face and choose {{ui:Name this spot}}. If you have set the marking menu to open on the right button, the right button opens that instead: use {{ui:More}}.
+2. Type the name and press {{key:Enter}}. {{key:Esc}} before the click cancels.
+
+A flag with the name stands on the spot, and the history lists it again under {{ui:Named spots}}. Click the flag or its line there to open the spot's card.
+
+The spot rides with what it is on: make a box taller and a spot on its top face goes up with the face. On a flat face the spot keeps its place across the face; it does not stretch with the face.
+
+After each rebuild PartCraft checks that the spot still lies on the part. When it does not, the flag and the history show a warning:
+
+- **Surface moved**: the face is still there, but it is no longer under the spot (a pocket, a new boss, a shorter part). The card says how far the nearest surface is and which step it has been so since.
+- **Face gone**: the face, edge or corner the spot was on no longer exists.
+
+The card of a spot has:
+
+| Control | What it does |
+|---|---|
+| **Tolerance (mm)** | How far the surface may be before the spot warns; 0.05 to start with |
+| **Put back on the surface** | Moves the spot to the nearest point of the part and ties it to the face there. The spot moves down the history, after the step that made that face; Undo takes it back. If something made from the spot comes before that step, the spot keeps its place in the history and PartCraft says so |
+| **Pick again** | Click a new place |
+| **Hole here** | For a spot that is on a flat face: adds a sketch with a point that follows the spot, and a through hole at it. A hole made this way does not set off the warning |
+| **Copy table** | Name, X, Y, Z and state of every spot, ready to paste into a sheet |
+
+**To try it:** make a box 20 high, name a spot in the middle of its top face, then make the box 30 high: the flag goes up with the face. Now cut a pocket 5 deep around it: the flag warns that the surface is 5 mm away. {{ui:Put back on the surface}} sets it on the floor of the pocket.
+
+A named spot is also a reference point: choose it where a point feature is asked for, such as a plane through three points or an extrude up to a vertex. Deleting a spot leaves a hole made at it where it is.
+
+A part with a named spot is saved as file version 36, which an older PartCraft does not open.
+
+Not in this version: marks for named spots on drawings, named spots in ModelCraft, and named spots in a STEP export.
 
 ## When a reference is gone
 

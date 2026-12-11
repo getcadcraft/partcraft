@@ -378,14 +378,20 @@ export function installBodies(FEATURES, lib) {
     }
     if (f.mode === 'rotate') { const a = axisOf(f, ctx); return V.rotationAbout(a.o, a.d, f.angle); }
     if (f.mode === 'align') {
-      if (f.planes.length < 2) fail(tr('model.brep_bodies.move.pick_faces'));
       const R = resolvers(ctx);
-      const a = R.plane(f.planes[0]), b = R.plane(f.planes[1]);
-      const want = f.flip ? b.n : V.mul(b.n, -1);   // faces meet face to face (opposite normals) unless flipped
-      const Rm = BD.minimalRotation(V.norm(a.n), V.norm(want), V.norm(V.cross(a.n, Math.abs(a.n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])));
-      const c = a.center || a.o;
-      const t = V.mul(b.n, V.dot(V.sub(b.o, c), b.n));
-      return BD.rigid(Rm, c, t);
+      if (f.align === 'line') {   // 0.14 MW.183: edges, round faces, axes
+        if (!f.lines?.[0] || !f.lines[1]) fail(tr('model.bodies.line.pick_both'));
+        const bb = ctx.bbox(compound(ctx, f.bodies.flatMap((id) => solidsOf(ctx, [id], 'body'))));
+        return BD.lineMatrix(BD.lineOf(f.lines[0], R), BD.lineOf(f.lines[1], R), f.flip, V.mul(V.add(bb.min, bb.max), 0.5));
+      }
+      if (f.align === 'edgeface') {   // 0.14 MW.555: a straight edge onto a flat face or a main plane
+        if (!f.lines?.[0] || !f.planes?.[1]) fail(tr('model.bodies.edgeface.pick_both'));
+        const ed = f.lines[0].kind === 'edge' ? R.edge(f.lines[0].edge) : null;
+        if (!ed || ed.type !== 'line') fail(tr('model.bodies.edgeface.straight'));
+        return BD.edgeOntoPlane(ed, R.plane(f.planes[1]), f.gap || 0, R);
+      }
+      if (f.planes.length < 2) fail(tr('model.brep_bodies.move.pick_faces'));
+      return BD.faceMatrix(R.plane(f.planes[0]), R.plane(f.planes[1]), f.flip, f.gap || 0);
     }
     return fail(tr('model.brep_bodies.move.unknown'));
   }
@@ -393,19 +399,45 @@ export function installBodies(FEATURES, lib) {
   FEATURES.movebody = (f, ctx) => {
     if (!f.bodies.length) fail(tr('model.brep_bodies.move.pick_bodies'));
     const groups = f.bodies.map((id) => ({ id, solids: solidsOf(ctx, [id], 'body') }));
-    const M4 = moveMatrix(f, ctx);
+    if (f.mode === 'space') return spaceBodies(f, ctx, groups);
+    const frames = f.mode === 'frames' ? BD.frameMove(f, resolvers(ctx)) : null;   // 0.14 MW.183
+    const M4 = frames ? frames.M : moveMatrix(f, ctx);
     if (!M4.every(Number.isFinite)) fail(tr('model.brep_bodies.move.not_finite'));
     const used = groups.flatMap((g) => g.solids);
     const parts = others(ctx, used).map((so) => ({ shape: so, names: ctx.names, id: bodyOf(ctx, so) }));
+    const move = { bodies: {}, ...(frames ? { from: frames.from, to: frames.to } : {}) };   // the page maps picks back and draws the frames
     for (const g of groups) for (const so of g.solids) {
       const moved = transformed(ctx, so, M4, f.copy ? `@${f.id}#1` : '');
       if (f.copy) parts.push({ shape: so, names: ctx.names, id: g.id }, { ...moved, id: `${g.id}@${f.id}#1` });
       else parts.push({ ...moved, id: g.id });
+      move.bodies[f.copy ? `${g.id}@${f.id}#1` : g.id] = M4;
     }
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
-    return { replace: out };
+    return { replace: out, move };
   };
+
+  /** 0.14 MW.183: the bodies spread along a direction with equal gaps between their extents; the outer two stay. */
+  function spaceBodies(f, ctx, groups) {
+    if (groups.length < 3) fail(tr('model.bodies.space.three'));
+    const d = V.norm(axisOf(f, ctx).d), turn = BD.alongX(d);
+    const items = groups.map((g) => {
+      const bb = ctx.bbox(transformed(ctx, g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), turn).shape);
+      return { id: g.id, lo: bb.min[0], hi: bb.max[0] };
+    });
+    const { gap, shifts } = BD.spaceShifts(items);
+    const used = groups.flatMap((g) => g.solids);
+    const parts = others(ctx, used).map((so) => ({ shape: so, names: ctx.names, id: bodyOf(ctx, so) }));
+    const move = { gap, bodies: {} };
+    for (const g of groups) {
+      const M4 = V.translation(V.mul(d, shifts[g.id]));
+      for (const so of g.solids) parts.push({ ...(shifts[g.id] ? transformed(ctx, so, M4) : { shape: so, names: ctx.names }), id: g.id });
+      move.bodies[g.id] = M4;
+    }
+    const out = result(ctx, parts);
+    hintAll(ctx, f, parts.filter((p) => p.id));
+    return { replace: out, move };
+  }
 
   // ---------------------------------------------------------------- Scale body
   FEATURES.scalebody = (f, ctx) => {
@@ -450,6 +482,8 @@ export function installBodies(FEATURES, lib) {
 
   // ---------------------------------------------------------------- copies of bodies (patterns)
   /** Tools for copies of f.bodies under matrixOf(i), i = 1 … count−1: new bodies '<src>@<f>#i'. */
+  /** 0.14 MW.171: the boxes of the bodies a linear pattern copies (its up-to ends are measured from their center). */
+  lib.bodyBoxes = (ctx, ids) => ids.flatMap((id) => solidsOf(ctx, [id], 'body').map((so) => ctx.H.bbox(so)));
   lib.bodyCopies = (ctx, f, count, matrixOf) => {
     const groups = f.bodies.map((id) => ({ id, solids: solidsOf(ctx, [id], 'body') }));
     const tools = [], parts = [];
@@ -576,7 +610,9 @@ export function installBodies(FEATURES, lib) {
     const matrixOf = (i) => BD.rigid(turns[i], base.p, V.sub(pc.at(st[i]).p, base.p));
     if (useBodies) return lib.bodyCopies(ctx, f, f.count, matrixOf);
     const out = [];
+    const skipP = activeSkips(f);   // 0.14 MW.540: copies of a Path pattern left out (bodies: lib.bodyCopies)
     for (let i = 1; i < f.count; i++) {
+      if (skipP.has(i)) continue;
       const M4 = matrixOf(i);
       for (const t of tools) {
         const { oc, T } = ctx;

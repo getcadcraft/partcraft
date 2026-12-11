@@ -86,16 +86,17 @@ export async function mountPartcraftWorkspace(root) {
   const browserEl = el('div', { className: 'ws-pc-browser', 'data-ws-pc-browser': '' },
     section('tree', T('ws.browser.tree'), treeSlot), section('bodies', T('ws.browser.bodies'), bodiesSlot), section('configs', T('ws.browser.configs'), configsSlot));
   const treeSec = root.querySelector('[data-tree]')?.closest('.pc-sec') || null;
+  const factsSec = root.querySelector('[data-facts-h]')?.closest('.pc-sec') || null;
   const treeHome = document.createComment('workspace: feature tree home');   // i18n-ignore: a comment node
   let bodiesSig = null, configsSig = null;
   function renderBodies() {
     const p = pc(); if (!p || bodiesSlot.contains(document.activeElement)) return;
     const bs = p.regen?.bodies || [];
-    const sig = JSON.stringify([bs.map((b) => [b.id, Math.round((b.volume || 0) * 1000), b.colour || '', b.name || '']), p.regen?.stats?.bodies || 0, p.part?.bodyInfo || null]);
+    const sig = JSON.stringify([bs.map((b) => [b.id, Math.round((b.volume || 0) * 1000), b.colour || '', b.name || '']), p.regen?.stats?.bodies || 0, p.part?.bodyInfo || null, p.part?.fileColours === false, !!p.hasFileColours?.(), p.referenceState?.() || null]);   // 0.14 MW.248: imported reference bodies and the one picked
     if (sig === bodiesSig) return;
     bodiesSig = sig;
     const n = bs.length || p.regen?.stats?.bodies || 0;   // the mesh kernel counts bodies (Part facts) but keeps no list of them
-    const block = (bs.length > 1 || bs.some((b) => b.colour || b.name)) && p.bodiesBlock ? p.bodiesBlock() : null;   // the part panel's own list: names and Show / Hide edit the part
+    const block = (bs.length > 1 || bs.some((b) => b.colour || b.name) || p.hasFileColours?.() || p.referenceState?.()?.n) && p.bodiesBlock ? p.bodiesBlock() : null;   // the part panel's own list: names and Show / Hide edit the part
     bodiesSlot.replaceChildren(block || el('p', { className: 'pc-note' }, n > 1 ? T('ws.bodies.n', { n }) : n === 1 ? T('ws.bodies.one') : T('ws.bodies.none')));
   }
   function renderConfigs() {
@@ -106,9 +107,9 @@ export async function mountPartcraftWorkspace(root) {
     configsSig = sig;
     const list = rows.length ? el('ul', { className: 'ws-pc-config-list' }, rows.map((r) => el('li', { className: cfg.active === r.name ? 'is-active' : '' },
       el('span', { className: 'ws-pc-config-name' }, r.name), cfg.active === r.name ? el('span', { className: 'pc-muted' }, T('ws.configs.active')) : null,
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', 'data-ws-config-apply': r.name, title: T('ws.configs.apply.title', { name: r.name }) }, T('ws.configs.apply')))))
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-ws-config-apply': r.name, title: T('ws.configs.apply.title', { name: r.name }) }, T('ws.configs.apply')))))
       : el('p', { className: 'pc-note' }, T('ws.configs.none'));
-    configsSlot.replaceChildren(list, el('button', { type: 'button', className: 'pc-btn', 'data-ws-config-edit': '' }, T('ws.configs.edit')));
+    configsSlot.replaceChildren(list, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', 'data-ws-config-edit': '' }, T('ws.configs.edit')));
   }
   browserEl.addEventListener('click', (e) => {
     const apply = e.target.closest('[data-ws-config-apply]');
@@ -284,11 +285,19 @@ export async function mountPartcraftWorkspace(root) {
         for (const n of [root.querySelector('#pc-tab-props'), root.querySelector('#pc-sec-props')]) n?.classList.add('ws-hide');
         if (root.querySelector('#pc-tab-props')?.getAttribute('aria-selected') === 'true') root.querySelector('#pc-tab-params')?.click();
         bodiesSig = configsSig = null;
+        // FX.978: the Part facts section now sits in the layout's own tab, not among the left panel's direct children, so the shell's fold engine no longer finds its heading:
+        // fold it from that tab (it shows what is selected: it starts open, only its own heading folds it, and the person's choice is remembered)
+        const slot = root.querySelector('.ws-model-slot');
+        if (slot && factsSec && window.ccAutoFocus && !slot.hasAttribute('data-af-owned')) {
+          factsSec.setAttribute('data-af-free', '');
+          window.ccAutoFocus.register({ id: 'pc-facts', panel: slot, mode: 'sections', unit: 'section', heading: 'h1, h2, h3, h4' });
+        }
       }
       soon();
     },
     leaving(c) {
       if (c.has('palettes') && treeSec && treeHome.parentNode) { treeHome.after(treeSec); treeHome.remove(); }
+      factsSec?.removeAttribute('data-af-free');   // the classic left panel folds it with the tree again
     },
     left(c) {
       if (c.was && root.querySelector('#pc-tab-props')?.getAttribute('aria-selected') !== 'true') root.querySelector('#pc-tab-props')?.click();

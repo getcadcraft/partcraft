@@ -456,6 +456,12 @@ export async function splitForPrint(M, trisIn, optsIn = {}) {
             joints.push(J); jointByKey.set(jkey, J); pa.joints.push(J.id); pb.joints.push(J.id);
           }
           J.area += reg.length * S.step * S.step;
+          // 0.14 MW.68: where the joint lies (world box of its touching cells), so a fit test piece can be cut round it
+          if (!J.lo) { J.lo = [Infinity, Infinity, Infinity]; J.hi = [-Infinity, -Infinity, -Infinity]; }
+          for (const id of reg) {
+            const i0 = id % S.nu, x0 = at(i0, (id - i0) / S.nu);
+            for (let q = 0; q < 3; q++) { const w = x0[q] + org[q]; if (w < J.lo[q]) J.lo[q] = w; if (w > J.hi[q]) J.hi[q] = w; }
+          }
           J._regions.push({ reg, S, B, n, d, others, sign, at, pa, pb, dPl });
         }
       }

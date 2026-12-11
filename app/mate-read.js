@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * mate-read.js — the two things a part file may say about itself for assemblies (0.12 ORS4.16). Imports nothing (part.js reads
+ * mate-read.js — the two things a part file may say about itself for assemblies (0.12 ORS4.16). Imports only fastener-check.js (the class names a screw may carry; part.js reads
  * them, and mate-rules.js / fastener-stack.js use part.js).
  *
  *   part.mate    how the part mates ("it remembers": mate-rules.js):
@@ -10,8 +10,11 @@
  *       dmin, dmax                  the diameters (mm) of the holes or shafts it accepts
  *       thread?                     a tapped hole of this nominal size (mm) is accepted too, whatever its drawn diameter
  *       joint, angle, offset }      the joint made when it snaps
- *   part.stdPart { family, size, length? }   a standard part made by the fastener stack (so a later stack does not count it)
+ *   part.stdPart { family, size, length?, thread?: 'modelled', clearance? }   a standard part made by the fastener stack or with
+ *                 a modeled thread (0.14 MW.217; so a later stack does not count it). The geometry is in the features, so an
+ *                 older PartCraft that drops the two thread keys opens the same solid (no version bump).
  */
+import { cleanCheck } from './fastener-check.js';   // 0.14 MW.569
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const vec = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => num(x, -1e9, 1e9));
 export const MATE_INTO = ['hole', 'shaft'];
@@ -32,5 +35,5 @@ export function readMate(raw, readPlane, ids) {
 
 export function readStdPart(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.family !== 'string' || !/^[a-z0-9-]{1,30}$/.test(raw.family) || typeof raw.size !== 'string' || raw.size.length > 30) return null;
-  return { family: raw.family, size: raw.size, ...(num(raw.length, 1e-3, 1e5) ? { length: raw.length } : {}) };
+  return { family: raw.family, size: raw.size, ...(num(raw.length, 1e-3, 1e5) ? { length: raw.length } : {}), ...(raw.thread === 'modelled' && num(raw.clearance, 0, 5) ? { thread: 'modelled', clearance: raw.clearance } : {}), ...(cleanCheck(raw.check) ? { check: cleanCheck(raw.check) } : {}) };   // 0.14 MW.569: class, condition, share (absent = 8.8, dry; no version change: an older PartCraft drops it)
 }

@@ -25,6 +25,8 @@
 import * as S from './sketch.js';
 import * as P from './part.js';
 import { insertPart } from './assembly.js';
+import { readEntryCfg } from './asm-config-read.js';   // 0.14 MW.245: a copy keeps its configuration
+import { goodSizes, sizesOf } from './lipgroove.js';   // 0.14 MW.148
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft-clip';
@@ -176,7 +178,7 @@ export function copyInstance(asm, id) {
   const inst = asm.instances.find((i) => i.id === id);
   if (!inst) return null;
   const p = asm.parts[inst.part];
-  return { format: FORMAT, version: VERSION, kind: 'instance', name: p.name, part: clone(p.part), place: [...inst.place] };
+  return { format: FORMAT, version: VERSION, kind: 'instance', name: p.name, part: clone(p.part), place: [...inst.place], ...(p.cfg ? { cfg: clone(p.cfg) } : {}) };
 }
 
 /** Paste a part instance with placement `place` (16 numbers). Reuses the assembly's copy of the same part. */
@@ -184,7 +186,29 @@ export function pasteInstance(asm, clip, place) {
   const want = P.toJSON(P.readPart(clip.part));
   const pid = Object.keys(asm.parts).find((k) => { try { return P.toJSON(P.readPart(asm.parts[k].part)) === want; } catch { return false; } });
   if (pid) return insertPart(asm, null, { pid, place });
+  if (clip.cfg) { const id = 'p' + asm.seq++; asm.parts[id] = { name: clip.name, part: JSON.parse(want), cfg: clone(clip.cfg) }; return insertPart(asm, null, { pid: id, place }); }   // 0.14 MW.245
   return insertPart(asm, P.readPart(clip.part), { place });
+}
+
+// ---------------------------------------------------------------- the sizes of a Lip and groove (0.14 MW.148)
+
+/** Kept apart from the copy and paste clip, so copying sizes does not lose a copied sketch or part. Another tab can paste them. */
+export const SIZES_KEY = 'partcraft.lipgroove.sizes';
+let heldSizes = null;
+export const copySizes = (f) => ({ format: FORMAT, version: VERSION, kind: 'lipgroove-sizes', from: String(f.name || ''), sizes: sizesOf(f) });
+export function readSizes(raw) {
+  let j = raw;
+  if (typeof raw === 'string') { try { j = JSON.parse(raw); } catch { return null; } }
+  if (!j || j.format !== FORMAT || j.version !== VERSION || j.kind !== 'lipgroove-sizes' || !goodSizes(j.sizes)) return null;
+  return { format: FORMAT, version: VERSION, kind: j.kind, from: String(j.from ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60), sizes: sizesOf(j.sizes) };
+}
+export function storeSizes(clip) {
+  heldSizes = clip;
+  try { localStorage.setItem(SIZES_KEY, JSON.stringify(clip)); } catch { /* a private window: this tab keeps them */ }
+}
+export function storedSizes() {
+  try { const raw = localStorage.getItem(SIZES_KEY); if (raw) return readSizes(raw); } catch { /* no storage */ }
+  return heldSizes;
 }
 
 // ---------------------------------------------------------------- untrusted clips
@@ -223,7 +247,8 @@ export function readClip(raw) {
   if (j.kind === 'instance') {
     const part = P.readPart(j.part);
     if (!Array.isArray(j.place) || j.place.length !== 16 || !j.place.every(num)) throw new Error(t('xch.clip.part_position'));
-    return { format: FORMAT, version: VERSION, kind: 'instance', name: part.name, part: JSON.parse(P.toJSON(part)), place: [...j.place] };
+    const cfg = readEntryCfg(j.cfg);   // 0.14 MW.245
+    return { format: FORMAT, version: VERSION, kind: 'instance', name: part.name, part: JSON.parse(P.toJSON(part)), place: [...j.place], ...(cfg ? { cfg } : {}) };
   }
   throw new Error(t('xch.clip.unknown_kind'));
 }

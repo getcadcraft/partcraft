@@ -136,7 +136,7 @@ const list = (key, rows, max = MAX_LINES) => {
 const section = ([heading, rows]) => (rows.length ? el('section', { dataset: { scSection: heading.split('.').pop() } }, el('h3', { className: 'pc-h' }, t(heading)), list(heading, rows)) : null);
 const featureBlock = (design) => (design.features.length ? el('details', { dataset: { scFeatures: String(design.features.length) } }, el('summary', {}, t('ccsc.ui.features_n', { n: design.features.length })), list('features', featureLines(design), 400)) : null);
 // i18n-ignore: icon class name / download file name
-const action = (key, icon, onclick, data) => el('button', { type: 'button', className: 'pc-btn', dataset: { [data]: '' }, onclick }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' }), ' ', t(key));
+const action = (key, icon, onclick, data) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { [data]: '' }, onclick }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' }), ' ', t(key));
 
 // ---------------------------------------------------------------- opening
 
@@ -147,7 +147,7 @@ export async function openScFile(ctx, file) {
     const why = err && err.code ? say({ key: err.code, vars: err.vars }) : String(err && err.message ? err.message : err);
     status(t('ccsc.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] });
+    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = file.name.replace(/\.(sc|solidcraft)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 100);
   const t0 = performance.now();
@@ -194,8 +194,8 @@ export async function openScFile(ctx, file) {
     el('p', {}, t(s.bad.length ? 'ccsc.ui.lead_some' : 'ccsc.ui.lead_all', { n: s.closed, total: s.inFile })),
     ...lines.map(section), featureBlock(design), el('p', {}, save, ' ', step));
   const several = design.bodies.length > 1;
-  const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn'], ['part', t('ccsc.ui.as_part'), several ? 'pc-btn' : 'pc-btn is-primary']];
-  if (several) buttons.push(['asm', t('ccsc.ui.as_asm'), 'pc-btn is-primary']);
+  const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['part', t('ccsc.ui.as_part'), several ? 'pc-btn btn-line btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary']];
+  if (several) buttons.push(['asm', t('ccsc.ui.as_asm'), 'pc-btn btn-plot btn-xs-cc is-primary']);
   const choice = await ask({ title: t('ccsc.ui.title', { name: file.name }), body, buttons, wide: true });
   if (!['asm', 'part'].includes(choice)) { back(); return; }
   try {
@@ -231,8 +231,8 @@ async function openUnsolved(ctx, file, design, name, busy) {
     el('p', {}, t('ccsc.ui.lead_none')), ...lines.map(section), featureBlock(design),
     // i18n-ignore: icon class name / download file name
     el('p', {}, action('ccsc.ui.save_report', 'download', () => download(reportText(file.name, design, lines), file.name.replace(/\.[^.]+$/, '') + ' - import report.txt', 'text/plain'), 'scSave')));
-  const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn']];
-  if (design.imports.length) buttons.push(['imports', t('ccsc.ui.open_imports'), 'pc-btn is-primary']);
+  const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']];
+  if (design.imports.length) buttons.push(['imports', t('ccsc.ui.open_imports'), 'pc-btn btn-plot btn-xs-cc is-primary']);
   status(t('ccsc.ui.no_solids', { name: file.name, why }), true);
   if (await ask({ title: t('ccsc.ui.title', { name: file.name }), body, buttons, wide: true }) !== 'imports') return;
   try {
@@ -253,5 +253,5 @@ async function openUnsolved(ctx, file, design, name, busy) {
     await openText(A.toJSON(asm), name);
     ST.asmDirty = true;
     status(t('ccsc.ui.opened_imports', { n: asm.instances.length, k: skipped }), true);
-  } catch (err) { ui.busy.hidden = true; await ask({ title: t('app.file.cannot_open', { name: file.name }), text: String(err.message || err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn is-primary']] }); }
+  } catch (err) { ui.busy.hidden = true; await ask({ title: t('app.file.cannot_open', { name: file.name }), text: String(err.message || err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); }
 }

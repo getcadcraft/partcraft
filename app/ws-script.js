@@ -238,7 +238,7 @@ function partModel(host) {
 /** The part's parameters with a value, { name: number }, for param() / params() (0.5 WL.30). */
 function paramValues(part) {
   const out = {};
-  if (!part || !part.params || !part.params.vars?.length) return out;
+  if (!part || !part.params) return out;
   for (const [k, v] of evaluateVars(part.params).values) if (Number.isFinite(v)) out[k] = v;
   return out;
 }
@@ -435,7 +435,7 @@ function renderShownBox(host) {
       el('div', { className: 'cs-legend-row' },
         el('label', {}, t('script.ws.range.from') + ' ', num(r.lo, (x) => { f.range = { lo: x, hi: (f.range || f.auto).hi }; }, t('script.ws.range.from_aria'))),
         el('label', {}, t('script.ws.range.to') + ' ', num(r.hi, (x) => { f.range = { lo: (f.range || f.auto).lo, hi: x }; }, t('script.ws.range.to_aria'))),
-        el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !f.range, onclick: () => { f.range = null; drawShown(host); }, title: t('script.ws.range.auto.title') }, t('script.ws.range.auto'))));
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !f.range, onclick: () => { f.range = null; drawShown(host); }, title: t('script.ws.range.auto.title') }, t('script.ws.range.auto'))));
     if (comps.length > 1) {
       const sel = el('select', { className: 'pc-select pc-select-sm', 'aria-label': t('script.ws.component') }, ...comps.map(([k, l]) => el('option', { value: k, selected: k === (f.comp || comps[0][0]) }, l)));
       sel.addEventListener('change', () => { f.comp = sel.value; f.range = null; drawShown(host); });
@@ -540,6 +540,12 @@ function addTab(host, name, lang, text, extra = {}) {
   if (!extra.lib) flush(host, t('script.ws.undo.add'));
   return tab;
 }
+/** 0.14 MW.434: a script step's text opened as a tab of its own (Open in Script workspace). */
+export function openFeatureText(host, name, lang, text) {
+  const tab = addTab(host, name, lang, text);
+  showPane('editor');
+  return tab;
+}
 async function closeTab(host, i) {
   const tab = S.tabs[i];
   if (!tab) return;
@@ -639,11 +645,11 @@ function renderVars(host) {
     const isT = sel.type === 'tensor' && sel.size.length <= 2;
     kids.push(el('div', { className: 'pc-actions cs-var-acts' },
       el('span', { className: 'cs-var-h' }, sel.name),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', onclick: () => showVar(host, sel.name), dataset: { csVarShow: '1' } }, t('script.ws.show')),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', onclick: () => saveVars(host, [sel.name], 'json'), dataset: { csVarJson: '1' } }, t('script.ws.save_json')),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !isT, title: isT ? t('script.ws.csv.title') : t('script.ws.csv.why'), onclick: () => saveVars(host, [sel.name], 'csv'), dataset: { csVarCsv: '1' } }, t('script.ws.save_csv')),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', onclick: () => saveVars(host, [sel.name], 'h5'), dataset: { csVarH5: '1' } }, t('script.ws.save_h5')),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', onclick: () => deleteVar(host, sel.name), dataset: { csVarDelete: '1' } }, t('script.ws.delete'))));
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => showVar(host, sel.name), dataset: { csVarShow: '1' } }, t('script.ws.show')),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => saveVars(host, [sel.name], 'json'), dataset: { csVarJson: '1' } }, t('script.ws.save_json')),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !isT, title: isT ? t('script.ws.csv.title') : t('script.ws.csv.why'), onclick: () => saveVars(host, [sel.name], 'csv'), dataset: { csVarCsv: '1' } }, t('script.ws.save_csv')),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => saveVars(host, [sel.name], 'h5'), dataset: { csVarH5: '1' } }, t('script.ws.save_h5')),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', onclick: () => deleteVar(host, sel.name), dataset: { csVarDelete: '1' } }, t('script.ws.delete'))));
   }
   const keep = el('input', { type: 'checkbox', checked: !!S.keepVars, dataset: { csKeepVars: '1' } });
   keep.addEventListener('change', async () => {
@@ -651,13 +657,13 @@ function renderVars(host) {
     if (S.keepVars) await keepVarsNow(host); else { S.savedVars = null; flush(host, t('script.ws.undo.stop_saving_vars')); }
   });
   kids.push(el('div', { className: 'pc-actions' },
-    el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !S.vars.length, onclick: () => saveVars(host, S.vars.map((v) => v.name), 'json'), dataset: { csSaveAll: '1' } }, t('script.ws.save_all_json')),
-    el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !S.vars.length || S.busy, onclick: async () => { if (await host.confirm(t('script.ws.clear_vars.title'), t('script.ws.clear_vars.ask'), t('script.ws.clear'))) { await engine(host).clear(); S.varSel = null; await refreshVars(host); say('note', t('script.ws.clear_vars.done')); } }, dataset: { csClearVars: '1' } }, t('script.ws.clear_all'))));
+    el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !S.vars.length, onclick: () => saveVars(host, S.vars.map((v) => v.name), 'json'), dataset: { csSaveAll: '1' } }, t('script.ws.save_all_json')),
+    el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !S.vars.length || S.busy, onclick: async () => { if (await host.confirm(t('script.ws.clear_vars.title'), t('script.ws.clear_vars.ask'), t('script.ws.clear'))) { await engine(host).clear(); S.varSel = null; await refreshVars(host); say('note', t('script.ws.clear_vars.done')); } }, dataset: { csClearVars: '1' } }, t('script.ws.clear_all'))));
   kids.push(el('label', { className: 'pc-check' }, keep, t('script.ws.keep_vars')));
   if (S.savedVars && !S.varsOffered) {
     const n = Object.keys(S.savedVars).length;
     kids.push(el('div', { className: 'pc-msg' }, el('p', {}, t('script.ws.saved_vars', { n }) + ' '),
-      el('button', { type: 'button', className: 'pc-btn pc-btn-sm', dataset: { csLoadSaved: '1' }, onclick: async () => {
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csLoadSaved: '1' }, onclick: async () => {
         const { vars, dropped } = C.decodeVars(S.savedVars);
         await engine(host).load(vars);
         S.varsOffered = true;
@@ -745,8 +751,8 @@ function renderLib(host) {
       const it = L.sel;
       kids.push(el('div', { className: 'pc-block cs-lib-doc' }, el('p', { className: 'pc-props-sub' }, it.name), el('pre', { className: 'cs-doc', dataset: { csLibDoc: it.name } }, L.doc || t('script.ws.reading')),
         el('div', { className: 'pc-actions' },
-          el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !L.text, dataset: { csLibOpen: it.name }, onclick: () => { const ex = S.tabs.findIndex((tab) => tab.lib && tab.name === it.name); if (ex >= 0) selectTab(ex); else addTab(host, it.name, C.langOfFile(it.file), L.text, { lib: { file: it.file } }); showPane('editor'); } }, t('script.ws.lib.open')),
-          el('button', { type: 'button', className: 'pc-btn pc-btn-sm', disabled: !L.text, dataset: { csLibCopy: it.name }, onclick: () => { makeCopy(host, it.name, L.text, C.langOfFile(it.file)); showPane('editor'); } }, t('script.ws.lib.copy')))));
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibOpen: it.name }, onclick: () => { const ex = S.tabs.findIndex((tab) => tab.lib && tab.name === it.name); if (ex >= 0) selectTab(ex); else addTab(host, it.name, C.langOfFile(it.file), L.text, { lib: { file: it.file } }); showPane('editor'); } }, t('script.ws.lib.open')),
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibCopy: it.name }, onclick: () => { makeCopy(host, it.name, L.text, C.langOfFile(it.file)); showPane('editor'); } }, t('script.ws.lib.copy')))));
     }
   }
   box.replaceChildren(...kids);
@@ -846,14 +852,22 @@ function buildUi(host) {
   editor.textarea.addEventListener('focusout', () => { setTimeout(() => { saveTabText(); flush(host); }, 0); });
   const lang = el('select', { className: 'pc-select pc-select-sm', 'aria-label': t('script.ws.language'), dataset: { csLang: '1' } }, ...C.LANGS.map(([id, name]) => el('option', { value: id }, name)));
   lang.addEventListener('change', () => { const tab = tabOf(); if (tab && !tab.lib) { tab.lang = lang.value; applyGrammar(); renderTabs(); flush(host, t('script.ws.undo.language')); } });
-  const btn = (label, icon, title, fn, data) => el('button', { type: 'button', className: 'pc-btn pc-btn-sm', title, onclick: fn, dataset: data }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' }), ' ', label);   // i18n-ignore: class names
+  const btn = (label, icon, title, fn, data) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title, onclick: fn, dataset: data }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' }), ' ', label);   // i18n-ignore: class names
   const runBtn = btn(t('script.ws.cmd.run'), 'play-fill', t('script.ws.cmd.run.title'), () => run(host), { csRun: '1' });
   const selBtn = btn(t('script.ws.cmd.sel'), 'play', t('script.ws.cmd.sel.title'), () => run(host, { selection: true }), { csRunSel: '1' });
   const stopBtn = btn(t('script.ws.cmd.stop'), 'stop-fill', t('script.ws.cmd.stop.title'), () => stop(host), { csStop: '1' });
-  runBtn.classList.add('is-primary');
+  runBtn.classList.add('is-primary'); runBtn.classList.replace('btn-line', 'btn-plot');
   // the panel to a window of its own (a second monitor; the shell's app-panels.js) and back (0.5 WL.31)
   const popBtn = btn(t('script.ws.pop_out'), 'box-arrow-up-right', t('script.ws.pop_out.title'), () => popOut(), { csPopOut: '1' });
   popBtn.hidden = true;
+  // 0.14 MW.434: this script as one step of the part's history (its first line declares the values the dialog shows)
+  const useBtn = btn(t('scriptfeat.use_here'), 'plus-square', t('scriptfeat.use_here.title'), () => {
+    saveTabText();
+    const tab = tabOf();
+    if (!tab || !host.scriptFeature) return;
+    if (tab.lang !== 'python' && tab.lang !== 'craft' && tab.lang !== 'lua') { host.status(t('scriptfeat.use_here.lang'), true); return; }
+    if (host.scriptFeature.useIn) host.scriptFeature.useIn({ lang: tab.lang, text: tab.text, name: tab.name });
+  }, { csUseFeature: '1' });
   const runState = el('span', { className: 'cs-run-state', role: 'status' });
   const tabs = el('div', { className: 'cs-tabs', role: 'tablist', 'aria-label': t('script.ws.scripts') });
   const tabNote = el('p', { className: 'pc-note cs-tab-note', hidden: true });
@@ -876,10 +890,10 @@ function buildUi(host) {
   });
   const budget = el('select', { className: 'pc-select pc-select-sm', 'aria-label': t('script.ws.budget'), dataset: { csBudget: '1' } }, ...BUDGETS.map(([v, l]) => el('option', { value: String(v), selected: v === S.budget }, l())));
   budget.addEventListener('change', () => { S.budget = Number(budget.value); try { localStorage.setItem('partcraft.script', JSON.stringify({ budget: S.budget })); } catch { /* this visit keeps it */ } });
-  const clearLog = el('button', { type: 'button', className: 'pc-btn pc-btn-sm', onclick: () => log.replaceChildren(), dataset: { csClearConsole: '1' } }, t('script.ws.clear'));
+  const clearLog = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => log.replaceChildren(), dataset: { csClearConsole: '1' } }, t('script.ws.clear'));
   const editorPane = el('div', { className: 'cs-pane', role: 'tabpanel', id: 'cs-pane-editor', 'aria-labelledby': 'cs-ptab-editor' },
     tabs,
-    el('div', { className: 'cs-bar' }, lang, runBtn, selBtn, stopBtn, runState, popBtn),
+    el('div', { className: 'cs-bar' }, lang, runBtn, selBtn, stopBtn, runState, useBtn, popBtn),
     tabNote,
     editor.root,
     el('div', { className: 'cs-con-head' }, el('h3', { className: 'cs-h' }, t('script.ws.console')), clearLog),

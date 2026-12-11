@@ -10,6 +10,7 @@ import * as SH from './sketch-shapes.js';
 import * as ED from './sketch-edit.js';   // ORS4.23
 import * as FR from './sketch-from.js';   // ORS4.24
 import * as SVG from './sketch-svg.js';   // ORS4.24: SVG insert
+import * as TF from './text-font.js';   // 0.14 MW.543: the faces for the words of an SVG
 import { POINT_TOOLS } from './sketch-draw-curves.js';
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
@@ -32,7 +33,7 @@ export const CMD_TOOLS = {
 /** ORS4.23: tools that work on what was selected when they were chosen (sketchview.js setTool keeps it as toolSel). */
 export const SEL_TOOLS = new Set(['emove', 'ecopy', 'erotate', 'escale', 'formula']);
 /** ORS4.23: one-shot commands on the open sketch (toolbar-ui.js runs them through runCommand). */
-export const COMMANDS = ['sk-select-chain', 'sk-hide-relations', 'sk-check-profile', 'sk-tie-ends', 'sk-add-relations', 'sk-fit-relation'];
+export const COMMANDS = ['sk-comb', 'sk-select-chain', 'sk-hide-relations', 'sk-check-profile', 'sk-tie-ends', 'sk-add-relations', 'sk-fit-relation'];
 export const TOOLS = new Set(Object.values(CMD_TOOLS));
 /** The tools whose clicks place points: a typed coordinate ("x, y", "@dx, dy") stands for a click (sketch-draw-curves.js). */
 const POINTS = ['crect', 'rect3', 'rrect', 'circle2', 'circle3', 'polye', 'polyo', 'slotov', 'slotc', 'slota', 'mline', 'xline', 'xlineh', 'xlinev', 'xlinea', 'emove', 'ecopy', 'erotate', 'escale', 'airfoil', 'airfoilfile', 'formula', 'svgfile'];
@@ -54,9 +55,10 @@ const STEPS = {
 export function hint(ed) {
   if (ed.tool === 'formula') return t(formulaOf(ed) ? 'ui.sketch.from.formula_edit' : 'ui.sketch.shape.formula_at');
   if (SEL_TOOLS.has(ed.tool) && !ed.toolSel.length) return t('ui.sketch.edit.select_first');
+  if (ed.tool === 'svgfile') return t(ed.step?.svg ? 'ui.sketch.shape.svg_corner' : 'ui.sketch.shape.svg_pick');   // 0.14 MW.216
   const keys = STEPS[ed.tool] || [];
   const n = ed.step?.pts?.length || 0;
-  return t('ui.sketch.shape.' + keys[Math.min(n, keys.length - 1)]);
+  return t('ui.sketch.shape.' + keys[Math.min(n, keys.length - 1)]) + (ed.tool === 'crect' ? ' ' + t('ui.sketch.hint.square') : '');   // MW.225
 }
 
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -92,7 +94,7 @@ export function click(ed, x, y, sn) {
 
   // ---- ORS4.24: curves from numbers
   if (tl === 'airfoil' || tl === 'airfoilfile' || tl === 'formula') { fromNumbers(ed, x, y, sn); return; }
-  if (tl === 'svgfile') { fromSvg(ed, sn); return; }
+  if (tl === 'svgfile') { placeSvg(ed, sn); return; }
   // ---- ORS4.23: change what is there
   if (SEL_TOOLS.has(tl) && !ed.toolSel.length) { ed.step = null; ed.host.status(hint(ed)); return; }
   if (tl === 'esplinept') {   // ORS4.23: one more point on a spline
@@ -137,7 +139,7 @@ export function click(ed, x, y, sn) {
       ed.divideN = n;
       ed.runTool(t('ui.sketch.op.divide'), (sk) => ED.divide(sk, e.id, n), (r) => t('ui.sketch.edit.done_divide', { n: r.made.length }));
       ed.draw();
-    });
+    }, null, 'count');
     return;
   }
   if (tl === 'erotate' || tl === 'escale') {
@@ -150,7 +152,7 @@ export function click(ed, x, y, sn) {
         () => t(tl === 'erotate' ? 'ui.sketch.edit.done_rotate' : 'ui.sketch.edit.done_scale', { v: fmt(v, 6) }));
       if (r) { ed.setTool('select'); ed.sel = new Set(ids.filter((id) => S.byId(ed.sk, id))); ed.host.changed(); }
       ed.draw();
-    });
+    }, null, tl === 'erotate' ? 'angle' : 'number');
     return;
   }
   if ((tl === 'emove' || tl === 'ecopy') && pts.length === 1) {
@@ -198,9 +200,9 @@ export function click(ed, x, y, sn) {
       if (!(d > 0)) { ed.host.status(t('model.sketch_shapes.chamfer_size')); return; }
       ed.chamferD = d;
       if (tl === 'chamfer') { run(d, d); ed.draw(); return; }
-      if (tl === 'chamfer2') ed.askValue(scr, ed.chamferD2 || d, t('ui.sketch.shape.chamfer_second'), (e2) => { ed.chamferD2 = e2; run(d, e2); ed.draw(); });
-      else ed.askValue(scr, ed.chamferAng || 45, t('ui.sketch.shape.chamfer_angle'), (a) => { ed.chamferAng = a; run(d, undefined, a); ed.draw(); });
-    });
+      if (tl === 'chamfer2') ed.askValue(scr, ed.chamferD2 || d, t('ui.sketch.shape.chamfer_second'), (e2) => { ed.chamferD2 = e2; run(d, e2); ed.draw(); }, null, 'length');
+      else ed.askValue(scr, ed.chamferAng || 45, t('ui.sketch.shape.chamfer_angle'), (a) => { ed.chamferAng = a; run(d, undefined, a); ed.draw(); }, null, 'angle');
+    }, null, 'length');
     return;
   }
   if (tl === 'xlinetan') {
@@ -279,7 +281,7 @@ export function click(ed, x, y, sn) {
       const a = deg * Math.PI / 180;
       ed.runTool(t('ui.sketch.op.xline'), (sk) => { const r = SH.addXLine(sk, ed.R(sn), [Math.cos(a), Math.sin(a)]); if (!sn.ref) joinAll(ed, sk, [[r.p1, sn]]); return r; }, () => t('ui.sketch.shape.done_xline_angle', { a: fmt(deg, 3) }));
       ed.draw();
-    });
+    }, null, 'angle');
     ed.draw();
     return;
   }
@@ -295,7 +297,7 @@ export function click(ed, x, y, sn) {
       return r;
     }, () => t('ui.sketch.shape.done_xline'));
   } else if (tl === 'crect') {
-    ed.runTool(t('ui.sketch.op.rectangle'), (sk) => { const r = SH.addCenterRect(sk, xyOf(0), xyOf(1)); joinAll(ed, sk, [[r.centre, A], [S.byId(sk, r.lines[2]).p1, B.ref || B.on ? B : null]]); return r; }, () => t('ui.sketch.shape.done_rect'));
+    ed.runTool(t('ui.sketch.op.rectangle'), (sk) => { const r = SH.addCenterRect(sk, xyOf(0), xyOf(1)); if (B.square) S.addConstraint(sk, 'equal', [r.lines[0], r.lines[1]]); joinAll(ed, sk, [[r.centre, A], [S.byId(sk, r.lines[2]).p1, B.ref || B.on ? B : null]]); return r; }, () => t('ui.sketch.shape.done_rect'));
   } else if (tl === 'rect3') {
     ed.runTool(t('ui.sketch.op.rectangle'), (sk) => { const r = SH.add3PointRect(sk, xyOf(0), xyOf(1), xyOf(2)); joinAll(ed, sk, [[r.corners[0], A], [r.corners[1], B]]); return r; }, () => t('ui.sketch.shape.done_rect'));
   } else if (tl === 'rrect') {
@@ -304,7 +306,7 @@ export function click(ed, x, y, sn) {
       ed.roundR = r;
       ed.runTool(t('ui.sketch.op.rectangle'), (sk) => SH.addRoundedRect(sk, xyOf(0), xyOf(1), r), () => t('ui.sketch.shape.done_rrect', { r: fmt(r, 3) }));
       ed.draw();
-    });
+    }, null, 'length');
   } else if (tl === 'circle2' || tl === 'circle3') {
     const g = tl === 'circle2' ? SH.circle2P(xyOf(0), xyOf(1)) : SH.circle3P(xyOf(0), xyOf(1), xyOf(2));
     if (!g) { ed.host.status(t('ui.sketch.shape.no_circle')); ed.draw(); return; }
@@ -321,7 +323,7 @@ export function click(ed, x, y, sn) {
         return r;
       }, () => t('ui.sketch.polygon.done', { n }));
       ed.draw();
-    });
+    }, null, 'count');
   } else if (tl === 'slotov' || tl === 'slotc') {
     const w = 2 * across(xyOf(0), xyOf(1), xyOf(2));
     ed.runTool(t('ui.sketch.op.slot'), (sk) => (tl === 'slotov' ? SH.addSlotOverall(sk, xyOf(0), xyOf(1), w) : (() => { const r = SH.addSlotFromCentre(sk, xyOf(0), xyOf(1), w); joinAll(ed, sk, [[r.middle, A], [r.centres[1], B]]); return r; })()),
@@ -350,7 +352,8 @@ export function preview(ed, ctx, T, cur) {
   for (const q of st?.pts || []) if (q.id) { const e = S.byId(ed.sk, q.id); if (e) ed.outline(ctx, e, T.sel); }
   try {
     for (const id of SEL_TOOLS.has(tl) ? ed.toolSel : []) { const e = S.byId(ed.sk, id); if (e) ed.outline(ctx, e, T.sel); }   // ORS4.23
-    if ((tl === 'emove' || tl === 'ecopy') && pts.length) { path([pts[0], cur]); ed.tag(ctx, T, P(cur), fmt(cur[0] - pts[0][0], 3) + ', ' + fmt(cur[1] - pts[0][1], 3)); }
+    if (tl === 'svgfile' && st?.svg) svgPreview(ed, ctx, T, cur, st.svg);   // 0.14 MW.216
+    else if ((tl === 'emove' || tl === 'ecopy') && pts.length) { path([pts[0], cur]); ed.tag(ctx, T, P(cur), fmt(cur[0] - pts[0][0], 3) + ', ' + fmt(cur[1] - pts[0][1], 3)); }
     else if (tl === 'xlineh' || tl === 'xlinev') endless(cur, tl === 'xlineh' ? [1, 0] : [0, 1]);
     else if (tl === 'xline' && pts.length) endless(pts[0], [cur[0] - pts[0][0], cur[1] - pts[0][1]]);
     else if ((tl === 'xlinepar' || tl === 'xlineperp') && st?.ref) {
@@ -450,6 +453,7 @@ export function endlessDist(sk, e, p) {
 export function runCommand(ed, cmd) {
   const sk = ed.sk;
   if (!sk) return;
+  if (cmd === 'sk-comb') { ed.toggleComb(); return; }   // 0.14 MW.535
   if (cmd === 'sk-hide-relations') {
     ed.hideGlyphs = !ed.hideGlyphs;
     ed.host.status(t(ed.hideGlyphs ? 'ui.sketch.edit.glyphs_hidden' : 'ui.sketch.edit.glyphs_shown'));
@@ -584,30 +588,137 @@ function fromNumbers(ed, x, y, sn) {
   })));
 }
 
-/** ORS4.24: an SVG file as sketch curves. Its size is shown first; the width typed scales it evenly; the click is its lower-left corner. */
-function fromSvg(ed, sn) {
-  const at = ed.toScreen(sn.xy);
-  ed.step = null;
+// ---------------------------------------------------------------- ORS4.24, 0.14 MW.216: an SVG file as sketch curves
+// The file is picked first; then its outline follows the pointer (ed.step.svg) until a click places it or Escape leaves.
+
+/** Ask for the file. Called by the command that chooses the tool: a browser opens a file picker only from a click or a key. */
+export function svgStart(ed) {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = '.svg,image/svg+xml'; inp.hidden = true; inp.dataset.svgFile = '';
+  document.querySelectorAll('input[data-svg-file]').forEach((n) => n.remove());
   document.body.append(inp);
+  ed.svgPick = inp;
+  const current = () => ed.svgPick === inp && ed.tool === 'svgfile' && ed.active;   // not left meanwhile
+  const leave = (message) => { ed.setTool('select'); ed.host.status(message); };
   inp.addEventListener('change', async () => {
     const f = inp.files?.[0];
     inp.remove();
-    if (!f) return;
-    if (f.size > SVG.MAX_BYTES) { ed.host.status(t('model.sketch_svg.too_big', { mb: Math.round(SVG.MAX_BYTES / 1048576) })); return; }
+    if (!f || !current()) return;
+    if (f.size > SVG.MAX_BYTES) { leave(t('model.sketch_svg.too_big', { mb: Math.round(SVG.MAX_BYTES / 1048576) })); return; }
     let data;
-    try { data = SVG.readSvg(await f.text()); } catch (e) { ed.host.status(e.message); return; }
+    try { data = SVG.readSvg(await f.text()); } catch (e) { if (current()) leave(e.message); return; }
+    if (!current()) return;
+    if (!(data.size.w > 0)) { leave(t('model.sketch_svg.no_width')); return; }
+    ed.step = { pts: [], svg: { data, width: data.size.w, angle: 0, flipH: false, flipV: false, outline: SVG.outlineOf(data) } };
     const skipped = Object.values(data.skipped).reduce((a, b) => a + b, 0);
     const size = { w: fmt(data.size.w, 4), h: fmt(data.size.h, 4), n: data.count, name: f.name };
-    ed.host.status(t(data.unit === 'px' ? 'ui.sketch.svg.read_px' : 'ui.sketch.svg.read', size) + (skipped ? ' ' + t('ui.sketch.svg.skipped', { n: skipped }) : ''));
-    ed.askValue(at, data.size.w, t('ui.sketch.svg.width', size), (w) => {
-      if (!(w > 0)) { ed.host.status(t('model.sketch_svg.width')); return; }
-      ed.runTool(t('ui.sketch.op.svg'), (sk) => SVG.addSvg(sk, data, sn.xy, w),
-        (r) => t(r.loops ? 'ui.sketch.svg.done_loops' : 'ui.sketch.svg.done', { n: r.ids.length, w: fmt(r.size.w, 4), h: fmt(r.size.h, 4), loops: r.loops || 0 }));
-      ed.draw();
-    });
+    ed.host.status([t(data.unit === 'px' ? 'ui.sketch.svg.read_px' : 'ui.sketch.svg.read', size), skipped ? t('ui.sketch.svg.skipped', { n: skipped }) : '', svgTextSay(data), data.strokes?.length ? t('ui.sketch.svg.strokes_off', { n: data.strokes.length }) : '', hint(ed)].filter(Boolean).join(' '));
+    ed.draw();
+    ed.host.refocus?.();
   }, { once: true });
-  inp.addEventListener('cancel', () => inp.remove(), { once: true });
+  inp.addEventListener('cancel', () => { inp.remove(); if (current()) leave(''); }, { once: true });
   inp.click();
+}
+
+/** 0.14 MW.543: what the file's words came to (read, skipped and why, families that became sans). */
+export function svgTextSay(data, left = {}) {
+  const read = (data.texts || []).length, why = { ...(data.textSkipped || {}) };
+  for (const [k, n] of Object.entries(left)) why[k] = (why[k] || 0) + n;
+  const parts = Object.entries(why).map(([k, n]) => t('ui.sketch.svg.text_why.' + k, { n }));
+  return [read ? t('ui.sketch.svg.texts_read', { n: read }) : '', parts.length ? t('ui.sketch.svg.texts_skipped', { why: parts.join('; ') }) : '',
+    (data.fontsNamed || []).length ? t('ui.sketch.svg.texts_sans', { names: data.fontsNamed.slice(0, 3).join(', ') }) : ''].filter(Boolean).join(' ');
+}
+
+/** The size, turn and mirroring being placed, then what the keys do. */
+function svgSay(ed) {
+  const o = ed.step.svg;
+  ed.host.status([
+    t('ui.sketch.svg.at_size', { w: fmt(o.width, 4), h: fmt(o.width * o.data.size.h / o.data.size.w, 4) }),
+    o.angle ? t('ui.sketch.svg.at_angle', { deg: fmt(o.angle, 4) }) : '',
+    o.flipH || o.flipV ? t('ui.sketch.svg.at_mirrored') : '',
+    o.data.strokes?.length ? t(o.strokes ? 'ui.sketch.svg.strokes_on' : 'ui.sketch.svg.strokes_off', { n: o.data.strokes.length }) : '',   // 0.14 MW.543
+    hint(ed),
+  ].filter(Boolean).join(' '));
+}
+
+/** Both flips are a half turn; the angle is kept in (-180, 180]. */
+function svgTidy(o) {
+  if (o.flipH && o.flipV) { o.flipH = o.flipV = false; o.angle += 180; }
+  let a = o.angle % 360;
+  if (a > 180) a -= 360; else if (a <= -180) a += 360;
+  o.angle = a || 0;
+}
+
+const svgBoxAt = (ed) => ed.toScreen(ed.snapAt?.xy || ed.cursor || [0, 0]);
+
+/** The width box (a digit typed while placing, or a long press on a touch screen). */
+export function svgAskWidth(ed, at = svgBoxAt(ed), typed = null) {
+  const o = ed.step.svg;
+  const size = { w: fmt(o.data.size.w, 4), h: fmt(o.data.size.h, 4) };
+  ed.askValue(at, o.width, t('ui.sketch.svg.width', size), (w) => {
+    if (!(w > 0) || !Number.isFinite(w)) { ed.host.status(t('model.sketch_svg.width')); return; }
+    o.width = w;
+    if (ed.step?.svg === o) svgSay(ed);
+    ed.draw();
+  }, typed);
+}
+
+/** Keys while an SVG is being placed → true when the key was used. */
+export function svgKey(ed, e) {
+  const o = ed.step.svg, k = e.key.toLowerCase();
+  if (e.key === 'Escape') { ed.setTool('select'); ed.host.status(t('ui.sketch.svg.cancelled')); return true; }
+  if (/^[0-9.]$/.test(e.key)) { svgAskWidth(ed, svgBoxAt(ed), e.key); return true; }
+  if (k === 'a') {
+    ed.askValue(svgBoxAt(ed), o.angle, t('ui.sketch.svg.angle'), (deg) => {
+      if (!Number.isFinite(deg)) return;
+      o.angle = deg; svgTidy(o);
+      if (ed.step?.svg === o) svgSay(ed);
+      ed.draw();
+    }, null, 'angle');
+    return true;
+  }
+  if (e.key === 'Enter') { svgSay(ed); return true; }
+  if (k === 'o') { if (!o.data.strokes?.length) return false; o.strokes = !o.strokes; svgSay(ed); return true; }   // 0.14 MW.543: Strokes as outlines
+  if (k === 'r') o.angle += e.shiftKey ? -90 : 90;
+  // H and V mirror what is on screen, whatever it is already turned by
+  else if (k === 'h') { o.angle = -o.angle; o.flipH = !o.flipH; }
+  else if (k === 'v') { o.angle = -o.angle; o.flipV = !o.flipV; }
+  else return false;
+  svgTidy(o);
+  svgSay(ed);
+  ed.draw();
+  return true;
+}
+
+function svgPreview(ed, ctx, T, cur, o) {
+  const M = SVG.placeTransform(o.data, cur, o.width, o.angle, o.flipH, o.flipV);
+  const { w, h } = ed.size(), { cx, cy, s } = ed.view;   // read once: thousands of points a frame
+  ctx.beginPath();
+  for (const line of o.outline) {
+    for (let i = 0; i < line.length; i++) {
+      const p = SVG.ap(M, line[i]), px = w / 2 + (p[0] - cx) * s, py = h / 2 - (p[1] - cy) * s;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+  }
+  ctx.stroke();
+  const [x, y] = ed.toScreen(cur);
+  ctx.setLineDash([]); ctx.fillStyle = T.sel; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+  ed.tag(ctx, T, [x, y], fmt(o.width, 2) + ' × ' + fmt(o.width * o.data.size.h / o.data.size.w, 2) + (o.angle ? ', ' + fmt(o.angle, 2) + '°' : ''));
+}
+
+/** A click: the curves go where the preview was, as one undo step. With no file yet (the picker was closed), ask again. */
+async function placeSvg(ed, sn) {
+  const o = ed.step?.svg;
+  if (!o) { ed.step = null; svgStart(ed); return; }
+  const need = new Map();   // the faces the words need load first (once each); a face that fails leaves its words out, counted
+  for (const x of o.data.texts || []) need.set(`${x.font}|${!!x.bold}|${!!x.italic}`, x);
+  if (need.size) {
+    ed.host.status(t('ui.sketch.text.loading'));
+    await Promise.all([...need.values()].map((x) => TF.ensureFont(x.font, !!x.bold, !!x.italic).catch(() => null)));
+    if (ed.step?.svg !== o) return;   // left while the faces loaded
+  }
+  ed.setTool('select');
+  ed.runTool(t('ui.sketch.op.svg'), (sk) => SVG.addSvg(sk, o.data, sn.xy, o.width, { ...o, fonts: TF.fontIfLoaded }),
+    (r) => [t(r.loops ? 'ui.sketch.svg.done_loops' : 'ui.sketch.svg.done', { n: r.ids.length, w: fmt(r.size.w, 4), h: fmt(r.size.h, 4), loops: r.loops || 0 }), svgTextSay({ texts: r.texts.map(() => 0), textSkipped: o.data.textSkipped, fontsNamed: o.data.fontsNamed }, r.textsLeft), r.strokes ? t('ui.sketch.svg.strokes_done', { n: r.strokes.widened, m: r.strokes.centerLine }) : ''].filter(Boolean).join(' '));
+  ed.draw();
 }

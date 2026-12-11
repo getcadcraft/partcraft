@@ -72,7 +72,7 @@ export async function openLaser(ctx, flats = []) {
   });
   const host = {
     el, t,
-    cls: { block: 'pc-block', note: 'pc-note', head: 'pc-props-sub', table: 'pc-bom', btn: 'pc-btn', primary: 'pc-btn is-primary', link: 'pc-linkbtn', select: 'pc-select', input: 'pc-input', error: 'pc-perr' },
+    cls: { block: 'pc-block', note: 'pc-note', head: 'pc-props-sub', table: 'pc-bom', btn: 'pc-btn btn-line btn-xs-cc', primary: 'pc-btn btn-plot btn-xs-cc is-primary', link: 'pc-linkbtn', select: 'pc-select', input: 'pc-input', error: 'pc-perr' },
     job: () => ctx.getJob() || {},
     setJob: (label, next) => { version++; const r = ctx.setJob(label, next); render(); return r; },
     layers: () => [...new Set(input.shapes.map((s) => s.layer))],
@@ -91,10 +91,10 @@ export async function openLaser(ctx, flats = []) {
   function render() {
     root.replaceChildren(
       ...(!input.shapes.length ? [el('p', { className: 'pc-props-sub', dataset: { laserNone: '1' } }, t('pclaser.none_mesh'))] : []),
-      el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn', { dataset: { laserAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
+      el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { laserAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
       notes, ...panel.panel());
   }
   render();
-  await ask({ title: t('pclaser.title'), body: root, buttons: [['cancel', t('app.btn.close'), 'pc-btn']] });
+  await ask({ title: t('pclaser.title'), body: root, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']] });
   panel.dispose?.();
 }

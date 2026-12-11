@@ -220,7 +220,7 @@ export function activate(api) {
       setupKids.push(h('p', { class: 'pc-note', text: t('tpl.' + st.template + '.about') }));
       setupKids.push(h('div', { class: 'mg-grid' }, ...TEMPLATES[st.template].params.flatMap((q) => [h('span', { text: t('param.' + q.key) }),
         numIn({ 'data-mg-param': q.key, min: String(q.min), max: String(q.max) }, st.params[q.key], (v) => change((x) => { x.params = { ...x.params, [q.key]: Number(v) }; }))])));
-      setupKids.push(h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'pc-btn', 'data-mg-reset': '1', text: t('btn.reset'), on: { click: () => change((x) => { for (const k of Object.keys(x.specs)) if (k.startsWith('t:' + x.template + ':')) delete x.specs[k]; x.params = cleanParams(x.template, {}); x.pad = TEMPLATES[x.template].pad || 1; }) } })));
+      setupKids.push(h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'btn-line btn-xs-cc', 'data-mg-reset': '1', text: t('btn.reset'), on: { click: () => change((x) => { for (const k of Object.keys(x.specs)) if (k.startsWith('t:' + x.template + ':')) delete x.specs[k]; x.params = cleanParams(x.template, {}); x.pad = TEMPLATES[x.template].pad || 1; }) } })));
     } else {
       if (!sketches.length) setupKids.push(h('p', { class: 'pc-note', text: t('err.no_sketch') }));
       else setupKids.push(h('div', {}, ...sketches.map((f) => h('label', { class: 'pc-check', style: 'display:block' },
@@ -244,20 +244,20 @@ export function activate(api) {
     h('p', { class: 'pc-note', 'data-mg-box': '1', text: boxText + ' ' + t('box.note') }));
 
     const placed = placedCount();
-    pane.append(h('div', { 'data-magnetics': '1' },
+    pane.append(h('div', { 'data-magnetics': '1', 'data-helper': '' },
       h('p', { class: 'pc-note', text: t('intro') }),
       h('h3', { text: t('h.setup') }), ...setupKids,
-      h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'pc-btn is-primary', 'data-mg-solve': '1', disabled: S.busy, text: S.busy ? t('msg.working') : t('btn.solve'), on: { click: () => solve() } })),
+      h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'btn-plot btn-xs-cc', 'data-mg-solve': '1', disabled: S.busy, text: S.busy ? t('msg.working') : t('btn.solve'), on: { click: () => solve() } })),
       S.msg ? h('p', { class: 'pc-note', 'data-mg-msg': '1', 'aria-live': 'polite', text: S.msg }) : null,
       h('h3', { text: t('h.results') }), h('div', { 'data-mg-results': S.result ? '1' : '0' }, ...results()),
       h('h3', { text: t('h.part') }),
       h('div', { class: 'mg-btns' }, ...SHOW.map((k) => h('label', { class: 'pc-check' }, h('input', { type: 'checkbox', checked: st.show[k], 'data-mg-show': k, on: { change: (ev) => change((x) => { x.show[k] = ev.target.checked; }) } }), ' ' + t('show.' + k)))),
       h('div', { class: 'mg-grid' }, h('span', { text: t('flux.count') }), numIn({ 'data-mg-nflux': '1', min: '2', max: '60', step: '1' }, st.flux, (v) => onFlux(v))),
-      h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'pc-btn', 'data-mg-place': '1', disabled: !S.result, text: placed ? t('btn.replace') : t('btn.place'), on: { click: () => place() } }),
-        h('button', { type: 'button', class: 'pc-btn', 'data-mg-clear': '1', disabled: !placed, text: t('btn.clear'), on: { click: () => clear() } })),
+      h('div', { class: 'mg-btns' }, h('button', { type: 'button', class: 'btn-line btn-xs-cc', 'data-mg-place': '1', disabled: !S.result, text: placed ? t('btn.replace') : t('btn.place'), on: { click: () => place() } }),
+        h('button', { type: 'button', class: 'btn-line btn-xs-cc', 'data-mg-clear': '1', disabled: !placed, text: t('btn.clear'), on: { click: () => clear() } })),
       h('p', { class: 'pc-note', 'data-mg-placed': String(placed), text: placed ? t('part.placed', { n: placed }) : t('part.note') }),
       h('h3', { text: t('h.export') }),
-      h('div', { class: 'mg-btns' }, ...['summary', 'field', 'vtk', 'svg', 'study'].map((k) => h('button', { type: 'button', class: 'pc-btn', 'data-mg-export': k, disabled: k !== 'study' && !S.result, text: t('export.' + k), on: { click: () => download(k) } }))),
+      h('div', { class: 'mg-btns' }, ...['summary', 'field', 'vtk', 'svg', 'study'].map((k) => h('button', { type: 'button', class: 'btn-line btn-xs-cc', 'data-mg-export': k, disabled: k !== 'study' && !S.result, text: t('export.' + k), on: { click: () => download(k) } }))),
       h('p', { class: 'pc-note', text: t('limits') })));
   }
 

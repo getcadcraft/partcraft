@@ -21,9 +21,10 @@
  *     → { ok, status: 'empty'|'under'|'full'|'over', dof, conflicts: [cid], redundant: [cid],
  *         determined: Set(entityId), iterations }
  */
-import { equations, pointsOf, extent, ORIGIN, byId, curveBS, refreshDriven, matchSig } from './sketch.js';
+import { equations, pointsOf, extent, ORIGIN, byId, curveBS, refreshDriven, matchSig, measure } from './sketch.js';
 import * as SP from './sketch-spline.js';
 import * as LK from './sketch-link.js';
+import { rebuildBlends, dependentPoints } from './sketch-blend.js';   // 0.14 MW.421
 
 /** The point-on-curve relations, each with the curve it runs along. */
 const onCurves = (sk) => sk.constraints.filter((c) => c.type === 'coincident' && matchSig(sk, c.type, c.refs)?.sig === 'PS');
@@ -33,8 +34,9 @@ function buildVars(sk, pinned = new Set()) {
   const vars = new Map();
   const x = [];
   const linked = LK.copies(sk);
+  const blendOwn = dependentPoints(sk);   // 0.14 MW.421: a blend's own control points are rebuilt from its two curves: never unknowns
   for (const e of sk.entities) {
-    if (e.type === 'point' && !pinned.has(e.id) && !linked.has(e.id)) { vars.set(e.id, [x.length, x.length + 1]); x.push(e.x, e.y); }
+    if (e.type === 'point' && !pinned.has(e.id) && !linked.has(e.id) && !blendOwn.has(e.id)) { vars.set(e.id, [x.length, x.length + 1]); x.push(e.x, e.y); }
   }
   for (const e of sk.entities) {
     if (linked.has(e.id)) continue;
@@ -49,6 +51,14 @@ function buildVars(sk, pinned = new Set()) {
       if (!(u >= lo && u <= hi)) u = SP.closestParam(bs, [byId(sk, c.refs[0]).x ?? 0, byId(sk, c.refs[0]).y ?? 0]);
     } catch { u = Number.isFinite(u) ? u : 0; }
     vars.set(c.id + ':u', x.length); x.push(u);
+  }
+  // MW.233: a driven Offset: the pieces' common distance is a variable (starting where the geometry is)
+  for (const c of sk.constraints) {
+    if (c.type !== 'offset' || !c.driven) continue;
+    const m = matchSig(sk, c.type, c.refs);
+    if (!m) continue;
+    const now = measure(sk, c.type, m.refs, m.sig);
+    vars.set(c.id + ':d', x.length); x.push((c.sign || 1) * (now.sign || 1) * now.value);
   }
   return { vars, x };
 }
@@ -157,6 +167,32 @@ function newton(eqs, x, tol, maxIter = 100) {
   return { ok: r.every((v) => Math.abs(v) <= tol), it };
 }
 
+/** MW.233: the equations of some relations as Jacobian rows keyed by variable name (not by position), with their residuals:
+ *  sketch-define.js keeps its own running rank with them. → { vars: count, rows: [{ cid, r, d: Map(name → ∂f) }] } */
+export function rowsOf(sk, only = () => true) {
+  const { vars, x } = buildVars(sk);
+  const names = new Array(x.length);
+  for (const [k, v] of vars) if (Array.isArray(v)) { names[v[0]] = k + '.x'; names[v[1]] = k + '.y'; } else names[v] = k;
+  const eqs = equations(sk, x, vars).filter((q) => only(q.cid));
+  const J = jacobian(eqs, x);
+  return { vars: x.length, rows: eqs.map((q, i) => ({ cid: q.cid, r: q.f(), d: new Map([...J[i]].map(([k, v]) => [names[k], v])) })) };
+}
+
+/** MW.233: the points and radii a driven Offset's source pieces are made of: they stay put when the copy alone can move. */
+function offsetSources(sk) {
+  const driven = new Set(sk.constraints.filter((c) => c.type === 'offset' && c.driven).map((c) => c.id));
+  const out = new Set();
+  if (!driven.size) return out;
+  for (const c of sk.constraints) {
+    if (!((c.type === 'offset' && driven.has(c.id)) || (c.type === 'offsetlink' && driven.has(c.of)))) continue;
+    const e = byId(sk, c.refs[0]);
+    if (!e) continue;
+    for (const p of pointsOf(e)) if (p !== ORIGIN) out.add(p);
+    if (e.type === 'circle') out.add(e.id);
+  }
+  return out;
+}
+
 /** Rank / redundancy / determined variables at the current geometry. */
 export function analyze(sk, tolScale) {
   const { vars, x } = buildVars(sk);
@@ -199,7 +235,8 @@ export function analyze(sk, tolScale) {
   const det = (k) => fixedVar[k] > 1 - 1e-6;
   const determined = new Set([ORIGIN]);
   const linked = LK.copies(sk);
-  const ptDet = (id) => id === ORIGIN || (vars.has(id) && vars.get(id).every(det));
+  const blendOwn = dependentPoints(sk);
+  const ptDet = (id) => id === ORIGIN || blendOwn.has(id) || (vars.has(id) && vars.get(id).every(det));
   const own = (e) => {
     let ok = pointsOf(e).every(ptDet);
     if (e.type === 'circle' || e.type === 'ellipse') ok = ok && det(vars.get(e.id));
@@ -221,8 +258,12 @@ export function analyze(sk, tolScale) {
       if (!bs.periodic && !bs.closed && (u < lo - eps || u > hi + eps)) conflicts.add(c.id);
     } catch { conflicts.add(c.id); }
   }
+  // 0.14 MW.539: the points that can still move (same factorization; the origin, a projected curve's points and a copy's points never)
+  const held = new Set([ORIGIN]);
+  for (const e of sk.entities) if (e.proj) for (const q of pointsOf(e)) held.add(q);
+  const freePts = sk.entities.filter((e) => e.type === 'point' && !held.has(e.id) && !linked.has(e.id) && vars.has(e.id) && !ptDet(e.id)).map((e) => e.id);
   const strip = (s) => [...s].filter((c) => !c.startsWith('arc:'));
-  return { dof: n - Q.length, rank: Q.length, vars: n, redundant: strip(redundant), conflicts: strip(conflicts), determined };
+  return { dof: n - Q.length, rank: Q.length, vars: n, redundant: strip(redundant), conflicts: strip(conflicts), determined, freePts };
 }
 
 /** A drag on a linked copy is a drag on its original: the same move, turned back by the copy's turn. */
@@ -277,10 +318,21 @@ export function solveSketch(sk, { pin = null, pinRadius = null } = {}) {
     if (res.ok) { writeBack(sk, vars, x); pinnedOk = true; } else restore();
   }
   if (!pinnedOk) {
-    const { vars, x } = buildVars(sk);
-    res = newton(equations(sk, x, vars), x, tol, 100);
-    if (res.ok) writeBack(sk, vars, x); else restore();
+    // MW.233: with a driven Offset, a size set between the source and its copy moves the copy; only if that cannot work, both
+    const held = offsetSources(sk);
+    res = { ok: false, it: 0 };
+    if (held.size) {
+      const { vars, x } = buildVars(sk, held);
+      res = newton(equations(sk, x, vars), x, tol, 60);
+      if (res.ok) writeBack(sk, vars, x); else restore();
+    }
+    if (!res.ok) {
+      const { vars, x } = buildVars(sk);
+      res = newton(equations(sk, x, vars), x, tol, 100);
+      if (res.ok) writeBack(sk, vars, x); else restore();
+    }
   }
+  rebuildBlends(sk);   // 0.14 MW.421: the blends follow their curves, held to the ends again
   refreshDriven(sk);
   const a = analyze(sk, tolScale);
   const geometry = sk.entities.some((e) => e.type !== 'point') || sk.entities.length > 0;

@@ -7,6 +7,7 @@
  *   ctx = { ask, el, status, download(bytes, name, type), part(), build(), name(), manifold, bed(), setFit(note, label), pickedFace() }
  */
 import * as F from './print-fit.js';
+import { runSplit, PRINT_DEFAULTS } from './print-features.js';
 import { t, locale } from './i18n.js';
 
 const nf = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(locale() === 'en-XA' ? 'en' : locale());
@@ -35,7 +36,7 @@ export async function askDidItFit(ctx) {
     el('p', {}, v.stale.length ? t('pfit.ask.changed', { names: v.stale.map((s) => s.name).join(', ') }) : t('pfit.ask.text')),
     places.length ? el('label', { className: 'pc-field' }, el('span', {}, t('pfit.ask.which')), which) : null,
     el('p', { className: 'pc-muted' }, t('pfit.ask.never_blocks')));
-  const key = await ctx.ask({ title: t('pfit.ask.title'), body, buttons: [['notyet', t('pfit.ask.notyet'), 'pc-btn'], ['loose', t('pfit.ask.loose'), 'pc-btn'], ['tight', t('pfit.ask.tight'), 'pc-btn'], ['fits', t('pfit.ask.fits'), 'pc-btn is-primary']] });
+  const key = await ctx.ask({ title: t('pfit.ask.title'), body, buttons: [['notyet', t('pfit.ask.notyet'), 'pc-btn btn-line btn-xs-cc'], ['loose', t('pfit.ask.loose'), 'pc-btn btn-line btn-xs-cc'], ['tight', t('pfit.ask.tight'), 'pc-btn btn-line btn-xs-cc'], ['fits', t('pfit.ask.fits'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (!['fits', 'tight', 'loose'].includes(key)) return null;
   const now = F.fitAnswer(ctx.part(), key, { place: key === 'fits' ? null : which.value || null, at: new Date().toISOString().slice(0, 10) });
   if (now) store(ctx, now, t('pfit.undo.answer'));
@@ -48,10 +49,11 @@ export async function openFitDialog(ctx) {
   if (!mesh || !mesh.indices || !mesh.indices.length) { ctx.status(t('pexp.no_solid'), true); return null; }
   const margin0 = F.FIT_DEFAULTS.margin, height0 = F.FIT_DEFAULTS.maxHeight;
   const picked = ctx.pickedFace ? ctx.pickedFace() : null;
+  let joints = null;   // 0.14 MW.68: the joints a Split of this part leaves, when asked for
   let places = F.fitPlaces(part, build, { margin: margin0, maxHeight: height0, pickedFace: picked });
   if (!places.length) {
     ctx.status(t('pfit.none'), true);
-    await ctx.ask({ title: t('pfit.title'), body: el('div', { className: 'pc-form', dataset: { fitEmpty: '1' } }, el('p', {}, t('pfit.none')), el('p', { className: 'pc-muted' }, t('pfit.none.hint'))), buttons: [['cancel', t('app.btn.close'), 'pc-btn is-primary']] });
+    await ctx.ask({ title: t('pfit.title'), body: el('div', { className: 'pc-form', dataset: { fitEmpty: '1' } }, el('p', {}, t('pfit.none')), el('p', { className: 'pc-muted' }, t('pfit.none.hint'))), buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     return null;
   }
   const bed = ctx.bed() || F.FIT_DEFAULTS.bed;
@@ -73,7 +75,7 @@ export async function openFitDialog(ctx) {
   const recut = () => {
     const margin = Math.max(0.5, Math.min(20, Number(mIn.value) || margin0)), maxHeight = Math.max(1, Math.min(30, Number(hIn.value) || height0));
     const prev = new Map([...ticks].map(([k, c]) => [k, c.checked]));
-    places = F.fitPlaces(part, build, { margin, maxHeight, pickedFace: picked });
+    places = F.fitPlaces(part, build, { margin, maxHeight, pickedFace: picked, joints });
     cut = F.fitPieces(ctx.manifold, mesh, places, { margin, maxHeight });
     ticks.clear();
     const rows = places.map((p, i) => {
@@ -87,18 +89,34 @@ export async function openFitDialog(ctx) {
     redraw();
   };
   mIn.addEventListener('change', recut); hIn.addEventListener('change', recut);
+  const jointBox = el('input', { type: 'checkbox', dataset: { fitJoints: '' } }), jointNote = el('span', { className: 'pc-muted', dataset: { fitJointsNote: '' } });
+  jointBox.addEventListener('change', async () => {
+    jointNote.textContent = '';
+    if (!jointBox.checked) { joints = null; recut(); return; }
+    const bedMm = [Number(bx.value), Number(by.value), F.FIT_DEFAULTS.bed[2]];
+    if (!(bedMm[0] >= 20 && bedMm[1] >= 20)) { jointBox.checked = false; ctx.status(t('pexp.split.bad_bed'), true); return; }
+    jointNote.textContent = t('pfit.joints.working');
+    try {
+      const res = await runSplit(ctx.manifold, mesh.indices ? [...Array(mesh.indices.length / 3).keys()].map((k) => [0, 1, 2].map((j) => [0, 1, 2].map((a) => mesh.positions[mesh.indices[k * 3 + j] * 3 + a]))) : [], { ...PRINT_DEFAULTS.split(), mode: 'bed', bed: bedMm });
+      joints = res.joints.filter((j) => j.lo);
+      jointNote.textContent = joints.length ? t('pfit.joints.found', { n: joints.length, pieces: res.pieces.length }) : t('pfit.joints.none');
+    } catch (e) { joints = null; jointBox.checked = false; jointNote.textContent = t('pfit.joints.failed'); }
+    recut();
+  });
   const body = el('div', { className: 'pc-form', dataset: { fitDialog: '1' } },
     el('p', { className: 'pc-note' }, t('pfit.intro')), listEl, leftEl,
+    el('label', { className: 'pc-check' }, jointBox, ' ', t('pfit.joints.label')), ' ', jointNote,
     el('label', { className: 'pc-field' }, el('span', {}, t('pfit.margin')), mIn),
     el('label', { className: 'pc-field' }, el('span', {}, t('pfit.height')), hIn),
     el('label', { className: 'pc-field' }, el('span', {}, t('pfit.bed', { axis: 'X' })), bx),
     el('label', { className: 'pc-field' }, el('span', {}, t('pfit.bed', { axis: 'Y' })), by),
-    ratioEl, el('p', { className: 'pc-muted', dataset: { fitNote: F.fitView(part).state } }, fitLine(ctx)));
+    ratioEl, part.printClearance === undefined ? null : el('p', { className: 'pc-muted', dataset: { fitClearance: String(part.printClearance) } }, t('pgap.fit.line', { gap: String(part.printClearance) })),
+    el('p', { className: 'pc-muted', dataset: { fitNote: F.fitView(part).state } }, fitLine(ctx)));
   ctx.status(t('pfit.working'), true);
   await new Promise((r) => setTimeout(r, 0));
   recut();
   ctx.status(t('pfit.ready'));
-  const key = await ctx.ask({ title: t('pfit.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['stl', t('pfit.stl'), 'pc-btn'], ['3mf', t('pfit.3mf'), 'pc-btn is-primary']] });
+  const key = await ctx.ask({ title: t('pfit.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['stl', t('pfit.stl'), 'pc-btn btn-line btn-xs-cc'], ['3mf', t('pfit.3mf'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'stl' && key !== '3mf') return null;
   const chosen = cut.pieces.filter((p) => ticks.get(p.place.id)?.checked);
   if (!chosen.length) { ctx.status(t('pfit.none_ticked'), true); return null; }

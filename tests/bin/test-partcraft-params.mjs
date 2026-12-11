@@ -83,6 +83,128 @@ section('engine: variables, cycles, solving backward through chains');
 }
 
 // =========================================================================================
+section('where a size came from (0.14 MW.127): clean, set, rename, delete, guesses, CSV, script, read-out');
+{
+  const CF = await import(DEV + 'configs.js');
+  const AG = await import(DEV + 'agents.js');
+  const { pcProblems, guessProblems } = await import(DEV + 'problems-partcraft.js');
+  ok(PR.cleanFrom({ kind: 'rumour' }) === null && PR.cleanFrom('guess') === null && PR.cleanFrom(null) === null, 'an unknown kind or a bad value is no source');
+  ok(JSON.stringify(PR.cleanFrom({ kind: 'measured', how: ' cali\u0007per ', extra: 1 })) === '{"kind":"measured","how":"caliper"}' && PR.cleanFrom({ kind: 'drawing', how: 'x'.repeat(300) }).how.length === 120, 'control characters and spare keys go, the text is cut at 120');
+  const rd = PR.readParams({ vars: [{ name: 'a', expr: '1', from: { kind: 'rumour', how: 'x' } }, { name: 'b', expr: '2', from: { kind: 'guess' } }] });
+  ok(!('from' in rd.vars[0]) && rd.vars[1].from.kind === 'guess', 'on read an unknown kind is dropped and a known one kept');
+
+  const p = PR.emptyParams();
+  ok(PR.setVar(p, 'shaft', '6', { from: { kind: 'measured', how: 'caliper' } }).ok && PR.setVar(p, 'grip', '30', { from: { kind: 'guess' } }).ok && PR.setVar(p, 'half', 'grip / 2').ok && PR.setVar(p, 'deep', 'half + shaft').ok, 'four parameters, two with a source');
+  ok(PR.guesses(p).join() === 'grip' && PR.guessesBehind(p, 'deep * 2').join() === 'grip' && PR.guessesBehind(p, 'shaft').length === 0 && PR.guesses(undefined).length === 0, 'guesses(): grip; an expression two parameters away still rests on it');
+  PR.setVar(p, 'shaft', '7');
+  ok(p.vars[0].from.kind === 'measured', 'a new value keeps the source (the panel asks about it)');
+  PR.setVar(p, 'knob', '30', { rename: 'grip' });
+  ok(PR.guesses(p).join() === 'knob', 'renaming keeps the source');
+  const gone = PR.cloneParams(p);
+  PR.removeVar(gone, 'knob', { inline: true });
+  ok(PR.guesses(gone).length === 0 && !gone.vars.some((v) => v.name === 'knob') && p.vars.length === 4, 'deleting takes it along; a copy does not touch the original');
+  PR.setVar(p, 'knob', '30', { from: null });
+  ok(!('from' in p.vars[1]) && PR.guesses(p).length === 0, 'from: null clears it');
+  PR.setVar(p, 'knob', '30', { from: { kind: 'guess', how: '=by eye, "roughly" # ok' } });
+
+  // the file
+  const pt = P.newPart('Knob');
+  const plain = P.newPart('Knob'); plain.params = { vars: [{ name: 'shaft', expr: '6', note: 'n' }], links: [] };
+  const plainText = P.toJSON(plain);
+  ok(P.toJSON(P.readPart(plainText)) === plainText && !/"from"/.test(plainText) && !/#@source/.test(SC.partToScript(plain).text) && CF.configsCsv({ rows: [{ name: 'a', values: { shaft: 6 } }] }, plain.params) === 'name,shaft\r\na,6\r\n', 'a part without sources is read and written as before: file, script and design table');
+  pt.params = p;
+  const back = P.readPart(P.toJSON(pt));
+  ok(JSON.stringify(back.params.vars) === JSON.stringify(p.vars) && P.fileVersion(pt) === P.fileVersion({ ...pt, params: PR.readParams({ vars: p.vars.map((v) => ({ name: v.name, expr: v.expr })) }) }), 'sources are saved in the part and read back; the file version does not change for them');
+
+  // the design table
+  const cfg = { rows: [{ name: 'small', values: { shaft: 7, knob: 30 } }, { name: 'big', values: { shaft: 9, knob: 40 } }] };
+  const csv = CF.configsCsv(cfg, p);
+  ok(csv.split('\r\n')[0] === 'name,shaft,knob,shaft source,shaft source note,shaft source link,shaft source page,shaft source quote,knob source,knob source note,knob source link,knob source page,knob source quote' && csv.includes("\"'=by eye"), 'the table carries "source" and "source note" columns for the sourced parameters; a formula-like note is guarded');
+  const bare = PR.readParams({ vars: p.vars.map((v) => ({ name: v.name, expr: v.expr })) });
+  const src = CF.tableSources(csv, bare);
+  ok(JSON.stringify(src.get('shaft')) === JSON.stringify(p.vars[0].from) && JSON.stringify(src.get('knob')) === JSON.stringify(p.vars[1].from) && src.size === 2, 'and read back exactly (the guard comes off)');
+  const rows = CF.rowsFromTable(csv, bare);
+  ok(rows.length === 2 && rows[1].values.shaft === 9 && rows[1].values.knob === 40 && Object.keys(rows[1].values).length === 2, 'the values read as before');
+  ok(CF.tableSources('name,shaft\na,6\n', bare).size === 0 && CF.tableSources('name,shaft source,shaft\na,rumour,6\n', bare).size === 0 && !PR.readDesignTable('name,nope source\na,1\n', bare).ok, 'no columns or an unknown kind: no source; a source column of no parameter is refused');
+  ok(PR.readDesignTable('shaft source,shaft,knob\n,6,1\nDrawing,7,2\n', bare).sources.get('shaft').kind === 'drawing', 'without a name column too; the first filled cell counts');
+
+  // the script
+  const sc = SC.partToScript(pt).text;
+  ok(/^  #@source shaft measured "caliper"$/m.test(sc) && /^  #@source knob guess /m.test(sc) && !/^  source/m.test(sc), 'the script writes each source as a comment line');
+  const sb = SC.scriptToPart(sc).part;
+  ok(JSON.stringify(sb.params.vars) === JSON.stringify(p.vars), 'and reads them back, quotes and # included');
+  const stripped = SC.scriptToPart(sc.replace(/^.*#@source.*\r?\n/gm, '')).part;
+  ok(stripped.params.vars.every((v) => !v.from) && stripped.params.vars.length === 4, 'a script without those lines reads as before');
+  ok(SC.scriptToPart(sc.replace(/\n/g, '\r\n') + '\r\n#@source nobody guess\r\n#@source shaft rumour\r\n').part.params.vars[0].from.kind === 'measured', 'CRLF; a line for no parameter or an unknown kind is skipped');
+
+  // the released reader
+  const CUR = path.join(REPO, 'public_html/assets/apps/partcraft/current/');
+  const OP = await import(CUR + 'part.js'), OS = await import(CUR + 'script.js');
+  const op = OP.readPart(P.toJSON(pt));
+  ok(op.params.vars.length === 4 && op.params.vars.every((v) => !v.from), 'the released reader opens the saved part and ignores the sources');
+  ok(OS.scriptToPart(sc).part.params.vars.length === 4, 'the released reader opens the script too');
+
+  // read-out and Problems
+  const pr = AG.paramRows(pt), d = AG.describePart(pt, null);
+  ok(pr.guesses.join() === 'knob' && pr.variables[0].from.how === 'caliper' && !('from' in pr.variables[2]) && d.guesses.join() === 'knob', 'the parameter read-out carries from, and guesses; the part summary lists guesses');
+  const pb = guessProblems(pt);
+  ok(pb.length === 1 && pb[0].severity === 'note' && pb[0].msg.vars.n === 1 && pb[0].msg.vars.names === 'knob' && pb[0].fixes[0].args.name === 'knob', 'Problems: one note naming the guess');
+  ok(guessProblems(plain).length === 0 && pcProblems(pt, null).length === 0, 'no guess, no entry; the entry has its own source');
+
+  // 0.14 MW.541: link, page and quote; Precise mode
+  const q = PR.emptyParams();
+  const ref = { kind: 'datasheet', how: 'sheet 4', link: 'https://example.com/ds.pdf', page: '12', quote: 'Shaft diameter 6,00 "h7" ±0,01' };
+  ok(PR.setVar(q, 'shaft', '6', { from: ref }).ok && PR.setVar(q, 'grip', '30', { from: { kind: 'guess' } }).ok && PR.setVar(q, 'free', '2').ok, 'three parameters: one with link, page and quote');
+  ok(JSON.stringify(q.vars[0].from) === JSON.stringify(ref), 'the three fields are kept with the source');
+  ok(PR.cleanFrom({ kind: 'drawing', link: 'javascript:alert(1)' }).link === undefined && PR.cleanFrom({ kind: 'drawing', link: 'data:text/html,x' }).link === undefined && PR.cleanFrom({ kind: 'drawing', link: 'ftp://x/y' }).link === undefined && PR.cleanFrom({ kind: 'drawing', link: '../x.pdf' }).link === undefined && PR.cleanFrom({ kind: 'drawing', link: 'C:\\x.pdf' }).link === undefined && PR.cleanFrom({ kind: 'drawing', link: '<b>x</b>' }).link === undefined, 'only http, https or a plain file name is a link');
+  ok(PR.cleanFrom({ kind: 'drawing', link: 'sheet-4.pdf' }).link === 'sheet-4.pdf' && PR.cleanFrom({ kind: 'drawing', quote: 'x'.repeat(900) }).quote.length === PR.LIMITS.quote && PR.cleanFrom({ kind: 'drawing', page: 'p'.repeat(200) }).page.length === PR.LIMITS.page, 'a file name is kept; page and quote are cut to their limits');
+  const qp = P.newPart('Q'); qp.params = q;
+  const qb = P.readPart(P.toJSON(qp));
+  ok(JSON.stringify(qb.params.vars[0].from) === JSON.stringify(ref), 'saved with the part and read back');
+  const qs = SC.partToScript(qp).text;
+  ok(/^  #@sourceref shaft \{.*"link":"https:\/\/example\.com\/ds\.pdf".*\}$/m.test(qs) && /^  #@source shaft datasheet "sheet 4"$/m.test(qs) && !/#@sourceref grip/.test(qs), 'the script carries them as a further comment line');
+  const qr = SC.scriptToPart(qs).part;
+  ok(JSON.stringify(qr.params.vars[0].from) === JSON.stringify(ref), 'the script reads back with the three fields, quote characters and all');
+  const qold = SC.scriptToPart(qs.replace(/^.*#@sourceref.*\r?\n/gm, '')).part;
+  ok(qold.params.vars[0].from.kind === 'datasheet' && !qold.params.vars[0].from.link, 'a script without them reads as before');
+  ok(SC.scriptToPart(qs + '\r\n  #@sourceref shaft {broken\r\n  #@sourceref nobody {"link":"x"}\r\n').part.params.vars[0].from.page === '12', 'a damaged line or one for no parameter is skipped');
+  const qcsv = CF.configsCsv({ rows: [{ name: 'a', values: { shaft: 6 } }] }, q);
+  const qhead = qcsv.split('\r\n')[0];
+  ok(qhead.startsWith('name,shaft,shaft source,shaft source note,shaft source link,shaft source page,shaft source quote'), 'the design table has link, page and quote after source note');
+  const qbare = PR.readParams({ vars: q.vars.map((v) => ({ name: v.name, expr: v.expr })) });
+  const qsrc = CF.tableSources(qcsv, qbare);
+  ok(JSON.stringify(qsrc.get('shaft')) === JSON.stringify(ref), 'the CSV reads back with the three fields (quote with quotes in it)');
+  ok(JSON.stringify(CF.tableSources('name,shaft,shaft source,shaft source note\r\na,6,datasheet,sheet 4\r\n', qbare).get('shaft')) === JSON.stringify({ kind: 'datasheet', how: 'sheet 4' }), 'an old table without the three columns reads as before');
+  const evil = CF.configsCsv({ rows: [{ name: 'a', values: { shaft: 6 } }] }, { vars: [{ name: 'shaft', expr: '6', from: { kind: 'drawing', page: '=1+1', quote: '=cmd|x' } }], links: [] });
+  ok(evil.includes("'=1+1") && evil.includes("'=cmd|x") && CF.tableSources(evil, qbare).get('shaft').quote === '=cmd|x', 'a formula-like page or quote is guarded in the CSV and unguarded on reading');
+
+  // Precise mode
+  const pm = PR.cloneParams(q);
+  ok(PR.unsourced(pm).join() === 'grip,free', 'unsourced names: the guess and the bare one');
+  ok(PR.setVar(pm, 'free', '3').ok && PR.setVar(pm, 'grip', '31').ok, 'Precise off: values change freely');
+  PR.setPrecise(pm, true);
+  ok(pm.precise === true && PR.cloneParams(pm).precise === true && PR.readParams(JSON.parse(JSON.stringify(pm))).precise === true && PR.hasParams({ vars: [], links: [], precise: true }), 'the switch is kept by clone, file read and hasParams');
+  const r1 = PR.setVar(pm, 'free', '4');
+  ok(r1.ok === false && /free/.test(r1.error) && PR.varByName(pm, 'free').expr === '3', 'Precise on: a new value for an unsourced parameter is refused with a sentence, and not made');
+  ok(PR.setVar(pm, 'grip', '32').ok === false && PR.setVar(pm, 'shaft', '6.5').ok === true, 'a guess is refused; a sourced one changes');
+  ok(PR.setVar(pm, 'free', '3', { note: 'same value' }).ok && PR.setVar(pm, 'newone', '1').ok, 'the same value, a note, and a new parameter are let in');
+  ok(PR.unsourced(pm).join() === 'grip,free,newone', 'the new parameter is on the unsourced list');
+  ok(PR.driveVar(pm, 'free', 9).ok === false && PR.driveVar(pm, 'shaft', 7).ok === true, 'typing a value (driveVar) follows the same rule');
+  ok(PR.setVar(pm, 'free', '4', { from: { kind: 'measured', how: 'caliper' } }).ok && PR.varByName(pm, 'free').expr === '4', 'a value with a source given in the same edit is accepted');
+  ok(PR.setVar(pm, 'grip', '33').ok === false && PR.setVar(pm, 'grip', '30', { from: { kind: 'drawing' } }).ok && PR.setVar(pm, 'grip', '33').ok, 'a source first, then the value changes');
+  PR.setPrecise(pm, false);
+  ok(!('precise' in pm) && PR.setVar(pm, 'newone', '5').ok, 'Precise off: no flag, values change freely');
+  const pp2 = P.newPart('PM'); pp2.params = PR.cloneParams(q); pp2.params.precise = true;
+  const pe = guessProblems(pp2);
+  ok(pe.length === 2 && pe.some((x) => x.severity === 'warning' && x.code === 'param.unsourced' && x.msg.vars.n === 2 && x.fixes[0].args.name === 'grip'), 'Problems: a warning naming the unsourced sizes with a button to each row');
+  const pp3 = P.newPart('PM'); pp3.params = PR.cloneParams(q);
+  ok(guessProblems(pp3).length === 1, 'Precise off: only the guess note');
+  ok(/^  #@precise$/m.test(SC.partToScript(pp2).text) && SC.scriptToPart(SC.partToScript(pp2).text).part.params.precise === true && P.readPart(P.toJSON(pp2)).params.precise === true, 'Precise mode is saved in the file and in the script');
+  ok(AG.describePart(pp2, null).unsourced.join() === 'grip,free' && AG.paramRows(pp2).precise === true && AG.setParameter(pp2, 'free', 5).ok === false && AG.setParameter(pp2, 'shaft', 7).ok === true, 'an assistant sees the list and the mode and is refused the same way');
+  ok(!('unsourced' in AG.describePart(pp3, null)), 'the part summary has no extra keys when Precise is off');
+}
+
+// =========================================================================================
 section('adapter: targets, labels, keys');
 const fl0 = F.flange();
 {
@@ -435,6 +557,64 @@ const cli = (...args) => { const r = spawnSync(process.execPath, [CLI, ...args],
   fs.writeFileSync(path.join(TMP, 'tampered.partcraft.json'), JSON.stringify(tampered));
   r = cli('params', 'tampered.partcraft.json');
   ok(r.code === 1 && /which this file does not have/.test(r.err), 'a tampered file is refused with the reader\'s message, exit 1');
+}
+
+// 0.14 MW.527: check --report — the report, the pictures, the STEP file, the soundness test, the exit codes
+section('check --report');
+{
+  const RP = await import(path.join(REPO, 'tools/partcraft-cli/report.mjs'));
+  const box = (x, y, z) => { const p = []; for (const a of [0, x]) for (const b of [0, y]) for (const c of [0, z]) p.push(a, b, c); return p; };   // corners indexed 4a+2b+c
+  const faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]].map(([a, b, c, d]) => [a, d, c, b]);   // wound so the normals point out
+  const tri = (fs_) => fs_.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+  const sound = { positions: Float32Array.from(box(10, 20, 30)), indices: Uint32Array.from(tri(faces)) };
+  const sr = RP.soundness(sound), sm = RP.measures(sound);
+  ok(sr.closed && sr.outwardNormals && sr.selfCuts === 0 && sr.openEdges === 0, 'a box is closed, outward, no self-cuts');
+  ok(rel(Math.abs(sm.signedVolume), 6000) && rel(sm.area, 2200) && sm.centerOfMass.every((v, i) => rel(v, [5, 10, 15][i])), 'box measures: volume 6000, area 2200, centre (5, 10, 15)');
+  const open = { positions: sound.positions, indices: Uint32Array.from(tri(faces.slice(0, 5))) };
+  const orr = RP.soundness(open);
+  ok(!orr.closed && orr.openEdges === 4, `a box with one face removed is not closed (${orr.openEdges} open edges)`);
+  const flipped = { positions: sound.positions, indices: Uint32Array.from(tri(faces.map(([a, b, c, d]) => [a, d, c, b]))) };
+  ok(RP.soundness(flipped).closed && !RP.soundness(flipped).outwardNormals, 'a box wound inside out is closed but not outward');
+  const twoBoxes = { positions: Float32Array.from([...box(10, 10, 10), ...box(10, 10, 10).map((v, i) => v + [5, 3, 2][i % 3])]), indices: Uint32Array.from([...tri(faces), ...tri(faces).map((i) => i + 8)]) };
+  ok(RP.soundness(twoBoxes).selfCuts > 0, `two overlapping boxes: triangles cut through each other (${RP.soundness(twoBoxes).selfCuts})`);
+  const png = RP.encodePng(RP.render(sound, 'iso', 200)), back = RP.decodePng(png);
+  ok(back.width === 200 && back.height === 200 && png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'PNG writer: 200 × 200, signature');
+
+  const ex = (extra) => { const t = fs.readFileSync(path.join(TMP, 'bracket.pcscript'), 'utf8'); return t + extra; };
+  let r = cli('check', 'bracket.pcscript', '--report', 'rep1', '--json');
+  const rj = r.json?.report;
+  ok(r.code === 0 && fs.existsSync(path.join(TMP, 'rep1/report.json')) && ['front', 'top', 'right', 'iso'].every((n) => fs.existsSync(path.join(TMP, `rep1/${n}.png`))) && fs.readFileSync(path.join(TMP, 'rep1/part.step'), 'utf8').startsWith('ISO-10303-21;'), 'check --report: exit 0, report.json, four PNG files and part.step');
+  const info = cli('info', 'bracket.pcscript', '--json').json.solid;
+  ok(rj && rel(rj.measures.volume, info.volume) && rel(rj.measures.area, info.area) && rj.measures.size.every((v, i) => rel(v, info.bbox.max[i] - info.bbox.min[i])) && rj.kernel === 'exact' && rj.solid.closed && rj.solid.outwardNormals && rj.solid.selfCuts === 0 && rj.solid.bodies === undefined && rj.measures.bodies === 1, 'report numbers equal info: volume, area, size; closed, outward, no self-cuts, one body');
+  ok(rj && ['features', 'findings', 'expects', 'measures', 'solid', 'parameters', 'dimensions', 'tested', 'files', 'kernel'].every((k) => k in rj) && rj.parameters.some((p) => p.name === 'margin' && p.value === 12.75) && rj.dimensions.length > 3 && /not the exact solid/.test(rj.tested), 'report keys: features, findings, expects, measures, solid, parameters, dimensions, what was tested, files, kernel');
+  const picOk = (n, size) => { const im = RP.decodePng(fs.readFileSync(path.join(TMP, `rep1/${n}.png`))); const colours = new Set(); let non = 0; for (let i = 0; i < im.width * im.height; i++) { colours.add(im.rgb[3 * i] + ',' + im.rgb[3 * i + 1] + ',' + im.rgb[3 * i + 2]); if (im.rgb[3 * i] !== 255 || im.rgb[3 * i + 1] !== 255 || im.rgb[3 * i + 2] !== 255) non++; } const share = non / (im.width * im.height); return im.width === size && im.height === size && colours.size > 2 && share > 0.02 && share < 0.9; };
+  ok(['front', 'top', 'right', 'iso'].every((n) => picOk(n, 800)), 'the four pictures are 800 × 800, have more than one colour, and the part covers 2–90% of each');
+  const share = (n) => { const im = RP.decodePng(fs.readFileSync(path.join(TMP, `rep1/${n}.png`))); let non = 0; for (let i = 0; i < im.width * im.height; i++) if (im.rgb[3 * i] !== 255) non++; return non / (im.width * im.height); };
+  ok(share('front') < 0.2 && share('top') > share('front') * 2.5, 'front shows the plate edge-on (thin), top shows it face-on (the plate is 120 × 60 × 8)');
+  const again = cli('check', 'bracket.pcscript', '--report', 'rep1b');
+  ok(again.code === 0 && fs.readFileSync(path.join(TMP, 'rep1/top.png')).equals(fs.readFileSync(path.join(TMP, 'rep1b/top.png'))), 'the same part gives the same picture, byte for byte');
+  r = cli('check', 'bracket.pcscript', '--report', 'rep2', '--size', '300', '--no-step', '--json');
+  ok(r.code === 0 && !fs.existsSync(path.join(TMP, 'rep2/part.step')) && RP.decodePng(fs.readFileSync(path.join(TMP, 'rep2/front.png'))).width === 300, '--size 300 and --no-step');
+  r = cli('check', 'bracket.pcscript', '--report', 'rep3', '--no-pictures');
+  ok(r.code === 0 && !fs.existsSync(path.join(TMP, 'rep3/iso.png')) && fs.existsSync(path.join(TMP, 'rep3/part.step')) && fs.existsSync(path.join(TMP, 'rep3/report.json')), '--no-pictures: the STEP and the report only');
+  const plain = cli('check', 'bracket.pcscript'), plainJ = cli('check', 'bracket.pcscript', '--json');
+  ok(plain.code === 0 && !/Report/.test(plain.out) && plainJ.json && !('report' in plainJ.json), 'without --report: the output has no report');
+  // an expect line that is not met
+  fs.writeFileSync(path.join(TMP, 'big.pcscript'), ex('\nexpect volume > 1e9\n'));
+  r = cli('check', 'big.pcscript', '--report', 'rep4', '--json');
+  const bj = JSON.parse(fs.readFileSync(path.join(TMP, 'rep4/report.json'), 'utf8'));
+  ok(r.code === 1 && bj.expects.length === 1 && bj.expects[0].ok === false && bj.findings.some((f) => f.kind === 'expect'), 'expect volume > 1e9: exit 1, the report names the line');
+  // a last feature that fails
+  const brk = P.readPart(fs.readFileSync(path.join(TMP, 'bracket.partcraft.json'), 'utf8'));
+  const bad = P.addFeature(brk, 'fillet', { edges: [{ faces: ['f2.side:zz', 'f2.end'], at: [0, 0, 0] }], r: 1 });
+  fs.writeFileSync(path.join(TMP, 'badlast.partcraft.json'), P.toJSON(brk));
+  r = cli('check', 'badlast.partcraft.json', '--report', 'rep5', '--json');
+  const lj = fs.existsSync(path.join(TMP, 'rep5/report.json')) ? JSON.parse(fs.readFileSync(path.join(TMP, 'rep5/report.json'), 'utf8')) : null;
+  ok(r.code === 1 && lj && lj.failing.length === 1 && lj.failing[0].feature === bad.name && lj.solid.closed && fs.existsSync(path.join(TMP, 'rep5/iso.png')) && rel(lj.measures.volume, cli('info', 'badlast.partcraft.json', '--json').json.solid.volume), `a failing last feature (${bad.name}): exit 1, named in the report, the pictures show the solid up to it`);
+  // usage
+  fs.writeFileSync(path.join(TMP, 'asm.partcraft-asm.json'), JSON.stringify({ format: 'partcraft-assembly', version: 16 }));
+  ok(cli('check', 'asm.partcraft-asm.json', '--report', 'rep6').code === 2 && cli('check', 'bracket.pcscript', '--size', '300').code === 2 && cli('check', 'bracket.pcscript', '--report', 'rep7', '--size', '5').code === 2 && cli('check', 'bracket.pcscript', '--report', 'rep7', '--no-build').code === 2, 'an assembly, --size without --report, a bad --size and --no-build all exit 2');
+  ok(/--report/.test(cli('--help').out), '--help names --report');
 }
 
 if (!KEEP) fs.rmSync(TMP, { recursive: true, force: true });

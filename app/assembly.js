@@ -10,11 +10,14 @@
  *           instances: [{ id, part: pid, name, place: [16 numbers] }],   the first instance is grounded
  *           joints: [{ id, name, type (JOINT_TYPES), a: End, b: End, angle, offset, dx?, dy?, tiltX?, tiltY?, slide?, slotDir?,
  *                      limits?: { min, max } (revolute / slider: on their one value) | { <value>: { min, max }, … } (any
- *                      type: per value of JOINT_DOF[type]; degrees for angles, mm for lengths; each value is held inside) }],
+ *                      type: per value of JOINT_DOF[type]; degrees for angles, mm for lengths; each value is held inside),
+ *                      rest?: { <value>: number } (0.14 MW.483: the value it goes back to), restReturn?: true (back to rest after a drag) }],
  *           views: [exploded views] (explode.js),
  *           states?: [named states] (asm-states.js, 0.13 MW.8; a file with states is version 10),
- *           patterns?: [component patterns] (asm-pattern.js, 0.13 MW.9; the copies are instances marked `pat`; a file with patterns is version 10) }
- *   End  = { inst, plane: PlaneRef (part.js readPlane, named faces too), axis?: { feature, index? }, at?: [x,y,z] }   a mate on a flat face (`at`: its centre, ORS4.16)
+ *           patterns?: [component patterns] (asm-pattern.js, 0.13 MW.9; the copies are instances marked `pat`; a file with patterns is version 10),
+ *           mirrors?: [mirrored components] (asm-mirror.js; the copy is marked `mir`), holeSets?: [fasteners on matching holes]
+ *           (asm-holeset-read.js; marked `hs`); with either, or a pattern along a path, the file is version 12 (0.14 MW.232) }
+ *   End  = { inst, plane: PlaneRef (part.js readPlane, named faces too), plane2?: PlaneRef (0.14 MW.395: a second parallel face; the frame sits midway, a file with one is version 15), axis?: { feature, index? }, at?: [x,y,z] }   a mate on a flat face (`at`: its centre, ORS4.16)
  *
  * A mate frame sits on a flat face of a part: z = the face's outward normal; origin = where the
  * chosen axis (a revolve's axis, or one hole's axis) crosses the face, else the face frame's
@@ -40,7 +43,11 @@
  *              (written only when it holds something; such a file is version 4)
  *   asm.motion = { joint, key, from, to, duration, steps, law, clearance, limit, tracks: [{ inst, at | null, name }] } (0.8 EG.7, part_PART_3: the
  *     Motion study's settings, not its results; optional, no version change — an older reader leaves it out)
+ *   asm.notes = [note] (part-notes.js, 0.14 MW.65 lane 2: each `on` also holds `inst`, `at` is in the part's own axes; optional, no version change)
+ *   asm.traces = [kept path] (motion-trace-read.js, 0.14 MW.262; written only when there is one; such a file is version 14)
  *   asm.contactStudy = { steps, Et, tol, pairs: [{ id, type, a: { inst, faces }, b: { inst, faces }, factor }] } (0.8 SU.891, asm-contact.js; optional, no version change)
+ *   asm.clearance = { gap, pairs: [{ a, b, gap }] } (asm-clearance-read.js, 0.14 MW.174; written only when the gap is not 0.3 or there is a
+ *     chosen pair; a file with chosen pairs is version 11)
  *   asm.stackups = [stack-up] (stackup.js, 0.6 LC.18; written only when there is one; such a file is version 5, or 6 when a stack-up has several directions, 0.8 STACK-DIR)
  *   jointTree(asm, builds, world) → [{ joint, parent, child, normal }]   the joints placement walked, parents first
  *   asm.subs / instance.sub / joint.sub  sub-assemblies (asm-sub.js, 0.12 ORS4.4; the parts stay in asm.instances) and
@@ -49,24 +56,40 @@
  *   movePlace(place, { move?: [dx,dy,dz], rotate?: { axis: [x,y,z], angle (deg), about: [x,y,z] } }) → new place
  *   moveInstance(asm, id, place)   refuses the grounded part and parts set by joints
  */
+import { readGrids } from './asm-place.js';   // 0.14 MW.281
+import { readUnits } from './drawing-units.js';   // 0.14 MW.256
 import * as V from './vec.js';
 import { readPart, readPlane, toJSON as partJSON, readDrawing } from './part.js';
+import { readViews as readSavedViews, cleanViews as cleanSavedViews } from './named-views.js';   // 0.14 MW.160
 import { planeFrame } from './kernel.js';
 import { readPartProps } from './bom.js';
+import { readNumbering } from './part-numbering.js';
+import { readTemplates } from './code-template.js';   // 0.14 MW.170
 import { readViews } from './explode.js';
 import { readPrint } from './asm-print-plate.js';
+import { readPack } from './asm-pack3d.js';   // 0.14 MW.442
 import { readStates, dropInstanceFromStates } from './asm-states.js';   // 0.13 MW.8: named assembly states
 import { cleanStock } from './nest/nest-stock.js';
 import { cleanJob } from './laser/laser-model.js';
 import { readStackups, isVector } from './stackup.js';
 import { readContact } from './asm-contact-read.js';
+import { readTraces } from './motion-trace-read.js';   // 0.14 MW.262: kept paths
+import { readClearance, dropInstance as dropClearance } from './asm-clearance-read.js';   // 0.14 MW.174
+import { dropFromSets, readContactSets } from './asm-contactset.js';   // 0.14 MW.448: contact sets
+import { heldTies, heldJointIds, dropFromGroups, readGroups, freeSet } from './asm-groups.js';   // 0.14 MW.366: rigid groups
 import { subById, topSub, subMembers, subTies, dropFromSubs, readSubs } from './asm-sub-read.js';   // ORS4.4: sub-assemblies (asm-sub.js)
 import { coupledValues, applyCouplings, couplingDriving, couplingLimitBreaks, pruneCouplings, readCouplings, isDriven } from './asm-couple.js';   // ORS4.4: gear, rack, screw, cam
 import { patternDrop, placePatterns, readPatterns } from './asm-pattern.js';   // 0.13 MW.9: component patterns
+import { mirrorDrop, placeMirrors, readMirrors } from './asm-mirror.js';   // 0.14 MW.232
+import { holeSetDrop, placeHoleSets, readHoleSets } from './asm-holeset-read.js';   // 0.14 MW.232
+import { readLink } from './asm-links-read.js';   // 0.14 MW.359: a part linked to its file
+import { readEntryCfg, labelOf, restoreSaved, hasName } from './asm-config-read.js';   // 0.14 MW.245: placed configurations
+import { cleanAsmNotes } from './part-notes.js';   // 0.14 MW.65 lane 2: notes on placed parts
+import { jointWaits, readBox } from './asm-unload.js';   // 0.14 MW.575
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft-assembly';
-export const VERSION = 10;   // 10: named assembly states (0.13 MW.8) and component patterns (0.13 MW.9); 9: an assembly drawing (0.12 ORS4.14); 8:a joint at a picked point of a face, or a part that remembers how it mates (0.12 ORS4.16); 7: sub-assemblies and joint couplings (0.12 ORS4.4); 6: stack-ups in several directions (0.8 STACK-DIR); 5: tolerance stack-ups (0.6 LC.18); 4: interference filters (0.5 WL.33); 3: 0.4's joints
+export const VERSION = 17;   // 17: assembly states that keep each copy's color (0.14 MW.538); 16: a pattern with a second direction or copies left out, a joined part repeated on matching holes, or a mirrored sub-assembly (0.14 MW.557); (rigid groups, 0.14 MW.366, add no version: an older reader ignores the key) 15: a joint end with a second face, the Center joint (0.14 MW.395); 14: kept motion paths (0.14 MW.262); 13: a part placed in a named configuration (0.14 MW.245); 12: a pattern along a path, a mirrored component or a hole set (0.14 MW.232); 11: chosen pairs of the Clearance check (0.14 MW.174); 10: named assembly states (0.13 MW.8) and component patterns (0.13 MW.9); 9: an assembly drawing (0.12 ORS4.14); 8:a joint at a picked point of a face, or a part that remembers how it mates (0.12 ORS4.16); 7: sub-assemblies and joint couplings (0.12 ORS4.4); 6: stack-ups in several directions (0.8 STACK-DIR); 5: tolerance stack-ups (0.6 LC.18); 4: interference filters (0.5 WL.33); 3: 0.4's joints
 export const JOINT_TYPES = { rigid: 'Rigid', revolute: 'Revolute', slider: 'Slider', cylindrical: 'Cylindrical', planar: 'Planar', ball: 'Ball', pinslot: 'PinSlot' };
 /** The values a joint lets move (its degrees of freedom), first = the one a motion check sweeps by default. */
 export const JOINT_DOF = { rigid: [], revolute: ['angle'], slider: ['offset'], cylindrical: ['angle', 'offset'], planar: ['dx', 'dy', 'angle'], ball: ['angle', 'tiltX', 'tiltY'], pinslot: ['slide', 'angle'] };
@@ -90,7 +113,7 @@ export function insertPart(asm, part, { place = null, pid = null } = {}) {
     asm.parts[pid] = { name: part.name, part: JSON.parse(partJSON(part)) };
   }
   const n = asm.instances.filter((i) => i.part === pid).length + 1;
-  const inst = { id: 'i' + asm.seq++, part: pid, name: asm.parts[pid].name + '<' + n + '>', place: place ? [...place] : [...IDENT] };
+  const inst = { id: 'i' + asm.seq++, part: pid, name: labelOf(asm.parts[pid]) + '<' + n + '>', place: place ? [...place] : [...IDENT] };
   asm.instances.push(inst);
   return inst;
 }
@@ -98,7 +121,7 @@ export function insertPart(asm, part, { place = null, pid = null } = {}) {
 export function addJoint(asm, type, a, b, { angle = 0, offset = 0, ...more } = {}) {
   if (!JOINT_TYPES[type]) throw new Error(t('model.assembly.unknown_joint'));
   if (a.inst === b.inst) throw new Error(t('model.assembly.joint_two_parts'));
-  for (const e of [a, b]) { const x = asm.instances.find((i) => i.id === e.inst); if (x?.pat) throw new Error(t('mw9.err_joint_copy', { name: x.name })); }   // 0.13 MW.9
+  for (const e of [a, b]) { const x = asm.instances.find((i) => i.id === e.inst); if (x?.pat) throw new Error(t('mw9.err_joint_copy', { name: x.name })); if (x?.mir || x?.hs) throw new Error(t('mw232.err_joint_placed', { name: x.name })); }   // 0.13 MW.9
   const n = asm.joints.filter((j) => j.type === type).length + 1;
   const j = { id: 'j' + asm.seq++, name: JOINT_TYPES[type] + n, type, a: { ...a }, b: { ...b }, angle, offset };
   for (const k of EXTRA_VALUES) if (typeof more[k] === 'number' && Number.isFinite(more[k])) j[k] = more[k];
@@ -108,10 +131,12 @@ export function addJoint(asm, type, a, b, { angle = 0, offset = 0, ...more } = {
 
 export function removeInstance(asm, id) {
   for (const c of patternDrop(asm, id)) removeInstance(asm, c);   // 0.13 MW.9: a source takes its copies with it
+  for (const c of [...mirrorDrop(asm, id), ...holeSetDrop(asm, id)]) removeInstance(asm, c);   // 0.14 MW.232
   asm.instances = asm.instances.filter((i) => i.id !== id);
   asm.joints = asm.joints.filter((j) => j.a.inst !== id && j.b.inst !== id);
-  pruneCouplings(asm); dropFromSubs(asm);   // ORS4.4
+  pruneCouplings(asm); dropFromSubs(asm); dropFromGroups(asm); dropFromSets(asm);   // ORS4.4; 0.14 MW.366; 0.14 MW.448
   dropInstanceFromStates(asm, id);   // 0.13 MW.8
+  dropClearance(asm, id);   // 0.14 MW.174
   for (const v of asm.views || []) v.steps = v.steps.map((s) => ({ ...s, insts: s.insts.filter((i) => i !== id) })).filter((s) => s.insts.length);
   if (asm.clashFilter) { asm.clashFilter.pairs = asm.clashFilter.pairs.filter((pr) => !pr.includes(id)); tidyFilter(asm); }
   for (const s of asm.stackups || []) for (const l of s.links) if (l.inst === id) l.inst = null;   // its links keep their numbers
@@ -151,7 +176,17 @@ export function mateFrame(end, build, part) {
     if (Math.abs(den) < 1e-9) throw new Error(t('model.assembly.axis_along_face'));
     o = V.add(ax.o, V.mul(ax.d, V.dot(V.sub(f.o, ax.o), f.n) / den));
   }
+  if (end.plane2) o = V.add(o, V.mul(f.n, middleShift(end, f, build, part)));   // MW.395: the middle plane between two parallel faces
   return V.basisMatrix(f.x, f.y, f.n, o);
+}
+/** Faces count as parallel within this angle (degrees); the Center joint refuses two faces that are further apart in direction. */
+export const PARALLEL_TOL_DEG = 0.5;
+/** MW.395: half the distance from the first face to the second along the first's normal (throws when a face is gone or they are not parallel). */
+function middleShift(end, f, build, part) {
+  const g = planeFrame(end.plane2, build, part);
+  if (!g) throw new Error(t('model.assembly.face2_gone', { part: part.name }));
+  if (Math.abs(V.dot(f.n, g.n)) < Math.cos(PARALLEL_TOL_DEG * Math.PI / 180)) throw new Error(t('model.assembly.faces_not_parallel'));
+  return V.dot(V.sub(g.o, f.o), f.n) / 2;
 }
 
 const FLIP = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];   // 180° about X: B faces A
@@ -194,31 +229,39 @@ export function placeAll(asm, builds, { solve = true, hold = null, start = null,
   if (!asm.instances.length) return { world, problems, loops: null };
   // 0.9 SU.749: only what moved. With the last answer (`prev`) and no loops, a joint whose values changed re-places just the
   // parts behind it; anything else that differs (a part rebuilt, a joint added, a face changed) places everything again.
-  if (solve && prev?.inc && !asm.patterns?.length) { const r = placeIncremental(asm, builds, prev); if (r) return r; }
+  const derived = !!(asm.patterns?.length || asm.mirrors?.length || asm.holeSets?.length);   // placed after the walk: everything is placed again
+  if (solve && prev?.inc && !derived) { const r = placeIncremental(asm, builds, prev); if (r) return r; }
   const frames = new Map();   // joint id → [FA, FB] (part coordinates); a joint whose faces are gone is left out
+  let waiting = 0;   // 0.14 MW.575: a joint to an unloaded copy waits (stays in the file, not solved); said once below
   for (const j of asm.joints) {
+    if (jointWaits(asm, j)) { waiting++; continue; }
     try { const FA = endFrame(asm, builds, j.a), FB = endFrame(asm, builds, j.b); frames.set(j.id, [FA, FB, V.matMul(FLIP, rigidInverse(FB))]); }
     catch (e) { problems.push({ joint: j.id, message: t('model.assembly.joint_problem', { name: j.name, message: e.message }) }); }
   }
-  const live = asm.joints.filter((j) => frames.has(j.id));
+  const held = heldJointIds(asm);   // MW.366: a joint between two parts of one group is held by the group
+  const live = asm.joints.filter((j) => frames.has(j.id) && !held.has(j.id));
   const loops = solve ? solveLoops(asm, builds, live, frames, { hold, start }) : null;
   const w = walk(asm, live, frames, loops?.values || null, true);
   for (const [k, v] of w.world) world.set(k, v);
   // ORS4.4: a coupled value past its joint's limit is held at the limit, and said
   const coupled = coupledValues(asm, loops?.values || null);
   for (const b of couplingLimitBreaks(asm, coupled)) problems.push({ joint: b.coupling.driven.joint, coupling: b.coupling.id, message: t('asm.couple.past_limit', { name: b.coupling.name, value: Math.round(b.value * 1000) / 1000, min: b.limit.min, max: b.limit.max }) });
+  problems.push(...restProblems(asm));   // 0.14 MW.483
+  if (waiting) problems.push({ waiting, free: true, message: t('mw575.joints_wait', { n: waiting }) });
   for (const c of w.closing) {
     if (c.off > 1e-6) problems.push({ joint: c.joint.id, message: t('model.assembly.loop_off', { name: c.joint.name, off: c.off.toFixed(3) }) });
   }
   const ground = asm.instances[0];
   for (const i of asm.instances) {
-    if (i.pat) continue;   // 0.13 MW.9: a pattern copy is placed by its pattern, below
+    if (i.pat || i.mir || i.hs) continue;   // 0.13 MW.9: a pattern copy is placed by its pattern, below (0.14 MW.232: mirrors and hole sets too)
     if (!world.has(i.id)) world.set(i.id, i.place); else if (!w.adrift.has(i.id)) continue;   // ORS4.4: a free sub-assembly is placed from its own first part
     if (i !== ground) problems.push({ inst: i.id, message: t('model.assembly.not_joined', { name: i.name }), free: true });
   }
-  placePatterns(asm, world);   // 0.13 MW.9
+  placePatterns(asm, world, builds);   // 0.13 MW.9
+  placeMirrors(asm, world, builds, problems);   // 0.14 MW.232
+  placeHoleSets(asm, world);
   const out = { world, problems, loops, ...(coupled.size ? { coupled } : {}) };
-  if (solve && !asm.patterns?.length && (!loops || loops.status === 'none') && !asm.couplings?.length && !w.closing.length && live.length === asm.joints.length) out.inc = incState(asm, builds, live, frames, w.up, world);
+  if (solve && !derived && (!loops || loops.status === 'none') && !asm.couplings?.length && !w.closing.length && live.length === asm.joints.length) out.inc = incState(asm, builds, live, frames, w.up, world);
   return out;
 }
 
@@ -231,17 +274,19 @@ function incState(asm, builds, joints, frames, up, world) {
   for (const [child, u] of up) { if (!kids.has(u.parent)) kids.set(u.parent, []); kids.get(u.parent).push(child); childOfJoint.set(u.joint, child); }
   const depth = new Map([[asm.instances[0].id, 0]]);
   for (const queue = [asm.instances[0].id]; queue.length;) { const p = queue.pop(); for (const c of kids.get(p) || []) { depth.set(c, depth.get(p) + 1); queue.push(c); } }
-  return { depth, ties: tieSig(asm), builds: new Map([...builds]), frames, ends, vals, up, kids, childOfJoint, ids: asm.instances.map((i) => i.id), ground: asm.instances[0].place, places: new Map(asm.instances.filter((i) => !up.has(i.id)).map((i) => [i.id, i.place.join(',')])), world, jointIds: joints.map((j) => j.id) };
+  return { depth, ties: tieSig(asm), builds: new Map([...builds]), frames, ends, vals, up, kids, childOfJoint, unl: unloadSig(asm), ids: asm.instances.map((i) => i.id), parts: asm.instances.map((i) => i.part), ground: asm.instances[0].place, places: new Map(asm.instances.filter((i) => !up.has(i.id)).map((i) => [i.id, i.place.join(',')])), world, jointIds: joints.map((j) => j.id) };
 }
-const tieSig = (asm) => (asm.subs ? subTies(asm).map((x) => x.id + '=' + x.rel.join(',')).join(';') : '');
-const valuesSig = (j) => [j.type, j.angle, j.offset, j.dx, j.dy, j.tiltX, j.tiltY, j.slide, j.slotDir, j.limits ? JSON.stringify(j.limits) : ''].join('|');
+const unloadSig = (asm) => asm.instances.map((i) => (i.unloaded ? 1 : 0)).join('');
+const tieSig = (asm) => heldTies(asm).map((x) => x.id + '=' + x.rel.join(',')).join(';');   // MW.366: group ties too
+const valuesSig = (j) => [j.type, j.angle, j.offset, j.dx, j.dy, j.tiltX, j.tiltY, j.slide, j.slotDir, j.limits ? JSON.stringify(j.limits) : '', j.rest ? JSON.stringify(j.rest) : ''].join('|');
 
 /** Re-place only the parts behind the joints whose values changed since `prev`; null when anything else changed (the caller places everything). */
 function placeIncremental(asm, builds, prev) {
   const inc = prev.inc;
   if (asm.instances.length !== inc.ids.length || asm.joints.length !== inc.jointIds.length) return null;
   if (asm.couplings?.length || tieSig(asm) !== inc.ties) return null;   // ORS4.4
-  for (let k = 0; k < inc.ids.length; k++) if (asm.instances[k].id !== inc.ids[k]) return null;
+  if (unloadSig(asm) !== inc.unl) return null;   // 0.14 MW.575
+  for (let k = 0; k < inc.ids.length; k++) if (asm.instances[k].id !== inc.ids[k] || asm.instances[k].part !== inc.parts[k]) return null;   // 0.14 MW.181: a replaced part is placed again
   for (const [pid, b] of builds) if (inc.builds.get(pid) !== b) return null;
   if (builds.size !== inc.builds.size) return null;
   if (asm.instances[0].place.join(',') !== inc.ground.join(',')) return null;
@@ -275,7 +320,7 @@ function placeIncremental(asm, builds, prev) {
     const chain = chainOf(j, FA, K, null);
     world.set(child, j.a.inst === u.parent ? V.matMul(world.get(u.parent), chain) : V.matMul(world.get(u.parent), rigidInverse(chain)));
   }
-  return { world, problems: prev.problems, loops: prev.loops, inc: { ...inc, vals, world }, moved: seen.size };
+  return { world, problems: [...prev.problems.filter((x) => !x.rest), ...restProblems(asm)], loops: prev.loops, inc: { ...inc, vals, world }, moved: seen.size };
 }
 
 const instIndex = new WeakMap();   // asm.instances → Map id → instance (rebuilt when the list's length changes)
@@ -303,7 +348,7 @@ function walk(asm, joints, frames, vals, measure = false) {
   const ground = asm.instances[0];
   world.set(ground.id, ground.place);
   const done = new Set(), closing = [], adrift = new Set();
-  const ties = asm.subs ? subTies(asm) : [];
+  const ties = heldTies(asm);   // sub-assembly ties and (MW.366) group ties
   if (asm.couplings?.length) {
     const cv = coupledValues(asm, vals);
     if (cv.size) { vals = new Map(vals || []); for (const [id, o] of cv) vals.set(id, { ...vals.get(id), ...o }); }
@@ -333,7 +378,7 @@ function walk(asm, joints, frames, vals, measure = false) {
         const ha = world.has(x.a), hb = world.has(x.b);
         if (!ha && !hb) continue;
         done.add(x.id);
-        if (ha && hb) { const want = V.matMul(world.get(x.a), x.rel), have = world.get(x.b); closing.push({ joint: { id: x.id, name: subById(asm, x.sub).name, a: { inst: x.a }, b: { inst: x.b } }, want, have, off: measureOff(want, have) }); continue; }
+        if (ha && hb) { const want = V.matMul(world.get(x.a), x.rel), have = world.get(x.b); closing.push({ joint: { id: x.id, name: x.name ?? subById(asm, x.sub).name, a: { inst: x.a }, b: { inst: x.b } }, want, have, off: measureOff(want, have) }); continue; }
         const [parent, child, rel] = ha ? [x.a, x.b, x.rel] : [x.b, x.a, rigidInverse(x.rel)];
         world.set(child, V.matMul(world.get(parent), rel)); up.set(child, { joint: x.id, parent, rel });
         if (seeded) adrift.add(child);
@@ -370,7 +415,7 @@ function loopPath(c, up) {
 export function loopJoints(asm, joints = asm.joints) {
   const adj = new Map();
   for (const i of asm.instances) adj.set(i.id, []);
-  const edges = asm.subs ? [...joints, ...subTies(asm).map((x) => ({ id: x.id, tie: true, a: { inst: x.a }, b: { inst: x.b } }))] : joints;   // ORS4.4: ties close loops too
+  const edges = asm.subs || asm.groups ? [...joints, ...heldTies(asm).map((x) => ({ id: x.id, tie: true, a: { inst: x.a }, b: { inst: x.b } }))] : joints;   // ORS4.4: ties close loops too
   for (const j of edges) { if (!adj.has(j.a.inst) || !adj.has(j.b.inst)) continue; adj.get(j.a.inst).push([j.b.inst, j.id]); adj.get(j.b.inst).push([j.a.inst, j.id]); }
   const disc = new Map(), low = new Map(), bridges = new Set();
   let time = 0;
@@ -657,7 +702,7 @@ export function jointTree(asm, builds, world) {
 /** Instances no joint path ties to the grounded part. */
 export function freeIds(asm) {
   const reached = new Set(asm.instances.length ? [asm.instances[0].id] : []);
-  const links = asm.subs ? [...asm.joints, ...subTies(asm).map((x) => ({ a: { inst: x.a }, b: { inst: x.b } }))] : asm.joints;   // ORS4.4
+  const links = asm.subs || asm.groups ? [...asm.joints, ...heldTies(asm).map((x) => ({ a: { inst: x.a }, b: { inst: x.b } }))] : asm.joints;   // ORS4.4
   let grew = true;
   while (grew) {
     grew = false;
@@ -666,7 +711,7 @@ export function freeIds(asm) {
       if (ha !== hb) { reached.add(ha ? j.b.inst : j.a.inst); grew = true; }
     }
   }
-  return new Set(asm.instances.filter((i) => !reached.has(i.id) && !i.pat).map((i) => i.id));
+  return new Set(asm.instances.filter((i) => !reached.has(i.id) && !i.pat && !i.mir && !i.hs).map((i) => i.id));
 }
 
 export function movePlace(place, { move = null, rotate = null } = {}) {
@@ -687,11 +732,12 @@ export function moveInstance(asm, id, place) {
   if (!i) throw new Error(t('model.assembly.no_part'));
   if (i === asm.instances[0]) throw new Error(t('model.assembly.grounded_fixed'));
   if (i.pat) throw new Error(t('mw9.err_move_copy', { name: i.name }));   // 0.13 MW.9
+  if (i.mir || i.hs) throw new Error(t('mw232.err_move_placed', { name: i.name }));
   if (!freeIds(asm).has(id)) throw new Error(t('model.assembly.placed_by_joints', { name: i.name }));
   if (!Array.isArray(place) || place.length !== 16 || !place.every((v) => Number.isFinite(v) && Math.abs(v) < 1e9)) throw new Error(t('model.assembly.bad_position'));
-  if (i.sub) {   // ORS4.4: a sub-assembly moves as one: the same motion for all its parts
+  if (i.sub || asm.groups?.length || asm.joints.length) {   // ORS4.4: a sub-assembly moves as one; 0.14 MW.366: so does a joined set, a rigid group included (nothing in it is fixed)
     const move = V.matMul(place, rigidInverse(i.place));
-    for (const m of subMembers(asm, topSub(asm, i.sub).id)) if (m !== i) m.place = V.matMul(move, m.place);
+    for (const id of freeSet(asm, i.id)) if (id !== i.id) { const m = instanceOf(asm, id); m.place = V.matMul(move, m.place); }
   }
   i.place = [...place];
 }
@@ -703,7 +749,7 @@ export function moveInstance(asm, id, place) {
  * to the major radius along each thread, in world space): inside both parts' zones = 'thread' (a threaded fit), inside one
  * part's only = 'thread-depth', else 'overlap'. touch: also pairs with no common volume whose faces are within touchTol.
  */
-export function interference(asm, builds, world, M, { tol = 1e-6, touch = false, touchTol = 1e-3 } = {}) {
+export function interference(asm, builds, world, M, { tol = 1e-6, touch = false, touchTol = 1e-3, cache = null } = {}) {   // cache: Map(part id → Manifold) the caller owns and deletes (0.14 MW.448: many looks at one assembly)
   const live = [];
   const T = (m) => { live.push(m); return m; };
   const solids = [];
@@ -711,9 +757,13 @@ export function interference(asm, builds, world, M, { tol = 1e-6, touch = false,
     for (const i of asm.instances) {
       const b = builds.get(i.part);
       if (!b?.mesh) continue;
-      const mesh = new M.Mesh({ numProp: 3, vertProperties: new Float32Array(b.mesh.positions), triVerts: new Uint32Array(b.mesh.indices) });
-      mesh.merge();
-      const m = T(new M.Manifold(mesh));
+      let m = cache?.get(i.part);
+      if (!m) {
+        const mesh = new M.Mesh({ numProp: 3, vertProperties: new Float32Array(b.mesh.positions), triVerts: new Uint32Array(b.mesh.indices) });
+        mesh.merge();
+        m = new M.Manifold(mesh);
+        if (cache) cache.set(i.part, m); else T(m);
+      }
       solids.push({ id: i.id, m: T(m.transform(world.get(i.id))), zones: undefined, b, W: world.get(i.id) });
     }
     // an instance's cosmetic thread zones, made once and only when an overlap needs them
@@ -833,6 +883,12 @@ const text = (s, max = 120) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g,
 
 /** What one assembly file may hold (readAssembly): placing is linear since the id map (PERF.40); the browser's memory is the limit. */
 export const MAX_INSTANCES = 50000, MAX_JOINTS = 100000;
+/** 0.14 MW.160: whether the last readAssembly left a broken list of saved views out (the opener says it in words). */
+let savedViewsDropped = false;
+export const lastSavedViewsDropped = () => savedViewsDropped;
+/** 0.14 MW.232: how many patterns, mirrors or hole sets the last readAssembly could not read and left out. */
+let layoutsDropped = 0;
+export const lastLayoutsDropped = () => layoutsDropped;
 /** Check an opened assembly file; returns a clean assembly or throws Error. */
 export function readAssembly(raw) {
   let j = raw;
@@ -849,7 +905,9 @@ export function readAssembly(raw) {
     take(pid, /^p\d{1,9}$/);
     let part, props;
     try { part = readPart(p.part); props = readPartProps(p); } catch (e) { throw new Error(t('model.assembly.file.part_problem', { name: text(p.name) || pid, message: e.message })); }
-    asm.parts[pid] = { name: text(p.name) || part.name, part, ...props };
+    const cfg = readEntryCfg(p.cfg);   // 0.14 MW.245
+    if (cfg && !hasName({ part, cfg })) part = restoreSaved(part, cfg.saved);   // a name the part no longer has: built as saved, and said (missingConfigs)
+    asm.parts[pid] = { name: text(p.name) || part.name, part, ...props, ...(readBox(p.box) ? { box: readBox(p.box) } : {}), ...(cfg ? { cfg } : {}), ...(readLink(p.link) ? { link: readLink(p.link) } : {}), ...(part.mirrored && typeof p.handedOf === 'string' && /^p\d{1,9}$/.test(p.handedOf) ? { handedOf: p.handedOf } : {}) };
   }
   if (!Array.isArray(j.instances)) throw new Error(t('model.assembly.file.no_instances'));
   // FX (0.10 PERF.40): a file over the cap said "no instance list"; it says how many it has and how many PartCraft opens
@@ -858,7 +916,7 @@ export function readAssembly(raw) {
     if (!asm.parts[i.part]) throw new Error(t('model.assembly.file.inst_missing_part'));
     if (!Array.isArray(i.place) || i.place.length !== 16 || !i.place.every(num)) throw new Error(t('model.assembly.file.inst_bad_place'));
     asm.instances.push({ id: take(i.id, /^i\d{1,9}$/), part: i.part, name: text(i.name, 80) || i.id, place: [...i.place], ...(i.sub !== undefined ? { sub: i.sub } : {}),
-      ...(typeof i.color === 'string' && /^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}), ...(i.hidden === true ? { hidden: true } : {}) });   // ORS4.46: a copy's own color, and hidden (no version bump: an older PartCraft opens it without them)
+      ...(typeof i.color === 'string' && /^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}), ...(i.hidden === true ? { hidden: true } : {}), ...(i.nopick === true ? { nopick: true } : {}), ...(i.unloaded === true ? { unloaded: true } : {}) });   // 0.14 MW.575: left unloaded (no version change)   // 0.14 MW.551: Not pickable   // ORS4.46: a copy's own color, and hidden (no version bump: an older PartCraft opens it without them)
   }
   if (!Array.isArray(j.joints)) throw new Error(t('model.assembly.file.no_joints'));
   if (j.joints.length > MAX_JOINTS) throw new Error(t('model.assembly.file.too_many_joints', { n: j.joints.length.toLocaleString('en-US'), max: MAX_JOINTS.toLocaleString('en-US') }));
@@ -869,6 +927,10 @@ export function readAssembly(raw) {
     if (!e.plane || typeof e.plane !== 'object') throw new Error(t('model.assembly.file.joint_no_face'));
     // part.js's plane check (named faces too); any feature id is let through, so a joint to a deleted feature opens and says so
     try { out.plane = readPlane(e.plane, { has: (id) => typeof id === 'string' && /^f\d{1,16}$/.test(id) }); } catch { throw new Error(t('model.assembly.file.joint_bad_face')); }
+    if (e.plane2 !== undefined) {   // MW.395: the second face of a Center joint
+      if (!e.plane2 || typeof e.plane2 !== 'object') throw new Error(t('model.assembly.file.joint_bad_face'));
+      try { out.plane2 = readPlane(e.plane2, { has: (id) => typeof id === 'string' && /^f\d{1,16}$/.test(id) }); } catch { throw new Error(t('model.assembly.file.joint_bad_face')); }
+    }
     if (e.axis) {
       if (!/^f\d{1,16}$/.test(e.axis.feature) || !(e.axis.index === undefined || (Number.isInteger(e.axis.index) && e.axis.index >= 0 && e.axis.index < 10000))) throw new Error(t('model.assembly.file.joint_bad_axis'));
       out.axis = { feature: e.axis.feature, ...(e.axis.index !== undefined ? { index: e.axis.index } : {}) };
@@ -890,21 +952,44 @@ export function readAssembly(raw) {
       const L = readLimits(jt.limits, jt.type);
       if (L) jj.limits = L;
     }
+    if (jt.rest !== undefined && jt.rest !== null) { const R = readRestSafe(jt.rest, jt.type)  /* shape only: a limit moved past a rest is kept and shown */; if (R) { jj.rest = R; if (jt.restReturn === true) jj.restReturn = true; } }   // 0.14 MW.483: the value a joint goes back to (no file version: an older reader drops it)
     if (jt.sub !== undefined) jj.sub = jt.sub;   // ORS4.4
     asm.joints.push(jj);
   }
   const subs = readSubs(j.subs, asm, take);   // ORS4.4: sub-assemblies, then the couplings between joint values
   if (subs.length) asm.subs = subs;
+  const grps = readGroups(j.groups, asm, take);   // 0.14 MW.366: rigid groups (an older reader ignores the key)
+  if (grps.length) asm.groups = grps;
+  const csets = readContactSets(j.contactSets, insts);   // 0.14 MW.448: contact sets (an older reader ignores the key)
+  if (csets.length) asm.contactSets = csets;
+  const grids = readGrids(j.grids, insts, readPlane, take);   // 0.14 MW.281: grids of positions (no version change: an older reader ignores the key)
+  if (grids.length) asm.grids = grids;
   const cps = readCouplings(j.couplings, asm, take);
   if (cps.length) { asm.couplings = cps; applyCouplings(asm); }
   asm.views = readViews(j.views, insts, take);
-  const pts = readPatterns(j.patterns, asm, take);   // 0.13 MW.9: marks the copies
+  const mu = readUnits(j.measureUnits);   // 0.14 MW.256: the unit Measure answers in (no file version: an older reader ignores the key)
+  if (mu) asm.measureUnits = mu;
+  const sv = readSavedViews(j.savedViews);   // 0.14 MW.160: views saved by name (`views` above are the exploded views)
+  savedViewsDropped = sv.bad;
+  if (sv.views.length) { asm.savedViews = sv.views; cleanSavedViews(asm, { body: (id) => insts.has(id) }); }
+  const notes = { dropped: 0 };
+  const pts = readPatterns(j.patterns, asm, take, notes);   // 0.13 MW.9: marks the copies
   if (pts.length) asm.patterns = pts;
+  const mrs = readMirrors(j.mirrors, asm, take, notes);   // 0.14 MW.232
+  if (mrs.length) asm.mirrors = mrs;
+  const hss = readHoleSets(j.holeSets, asm, take, notes);
+  if (hss.length) asm.holeSets = hss;
+  layoutsDropped = notes.dropped;
   for (const jt of asm.joints) for (const e of [jt.a, jt.b]) if (insts.has(e.inst) && asm.instances.find((x) => x.id === e.inst).pat) throw new Error(t('model.assembly.file.joint_missing_part'));
   const sts = readStates(j.states, insts, new Set(asm.joints.map((x) => x.id)), take);   // 0.13 MW.8
   if (sts.length) asm.states = sts;
   const prt = readPrint(j.print, new Set(Object.keys(asm.parts)));   // 0.13 MW.62: how the parts lie for printing; no version change (older readers skip the key)
   if (prt) asm.print = prt;
+  const pck = readPack(j.pack, new Set(Object.keys(asm.parts)));   // 0.14 MW.442: the arrangement in a box (no version change: an older reader drops the key)
+  if (pck) asm.pack = pck;
+  const nm = readNumbering(j.numbering);   // 0.14 MW.170: the part numbering scheme (no version change: an older reader drops the key)
+  if (nm) asm.numbering = nm;
+  if (Array.isArray(j.codeTemplates)) { const ct = readTemplates(j.codeTemplates); if (ct.length) asm.codeTemplates = ct; }   // 0.14 MW.454: the code templates saved in the assembly file
   const cf = readClashFilter(j.clashFilter, insts);
   if (cf) asm.clashFilter = cf;
   const su = readStackups(j.stackups, asm.instances.map((i) => i.id));
@@ -915,8 +1000,15 @@ export function readAssembly(raw) {
   if (mo) asm.motion = mo;
   const cs = readContact(j.contactStudy, asm.instances.map((i) => i.id));   // 0.8 SU.891: the contact study's pairs and settings (no version change)
   if (cs) asm.contactStudy = cs;
+  const cg = readClearance(j.clearance, asm.instances.map((i) => i.id));   // 0.14 MW.174: the Clearance check's gap and chosen pairs
+  if (cg) asm.clearance = cg;
   if (j.drawing !== undefined && j.drawing !== null) asm.drawing = readDrawing(j.drawing);   // ORS4.14: the assembly drawing
-  asm.seq = maxN + 1;
+  const tc = readTraces(j.traces, take);   // 0.14 MW.262: kept paths; one whose part is gone stays, marked
+  if (tc.traces.length) asm.traces = tc.traces;
+  if (Array.isArray(j.pins)) { const jid = new Set(asm.joints.map((x) => x.id)); const pins = [...new Set(j.pins.filter((x) => typeof x === 'string' && jid.has(x)))]; if (pins.length) asm.pins = pins; }   // 0.14 MW.455: joints left out of a drag's solve (view state; no version change)
+  const nts = cleanAsmNotes(j.notes);   // 0.14 MW.65 lane 2: numbered notes on faces of placed parts (no version change: an older reader drops the key)
+  if (nts.length) asm.notes = nts;
+  asm.seq = Math.max(maxN, tc.maxRef) + 1;
   asm.version = fileVersion(asm);   // what its contents need (and what it is written as)
   return asm;
 }
@@ -945,9 +1037,46 @@ export function readLimits(L, type) {
 /** readLimits that answers null instead of throwing (limits that no longer fit a joint's new type). */
 export function readLimitsSafe(L, type) { try { return readLimits(L, type); } catch { return null; } }
 
+/** 0.14 MW.483: a joint's rest value for one of its values (a number) or null; `rest` is { <value>: number }. */
+export function restOf(j, key = JOINT_DOF[j.type]?.[0]) { const v = j.rest?.[key]; return typeof v === 'number' && JOINT_DOF[j.type]?.includes(key) ? v : null; }
+/** The problem with a rest value against the joint's limits, or '' (a rest outside the limits is refused when set; a limit moved past it is shown under Joints). */
+export function restProblem(j, key, v = restOf(j, key), L = limitOf(j, key)) {
+  if (v === null || !L || (v >= L.min - 1e-9 && v <= L.max + 1e-9)) return '';
+  return t('asm.rest.err_outside', { value: Math.round(v * 1e6) / 1e6, min: L.min, max: L.max });
+}
+/** Rest values from a file or the panel: { <value>: number } for values the joint lets move, each inside the limits, or throws. → the same shape, or null. */
+export function readRest(R, type, limits) {
+  const dof = JOINT_DOF[type] || [];
+  if (!R || typeof R !== 'object' || Array.isArray(R)) throw new Error(t('asm.rest.err_bad'));
+  const out = {};
+  for (const [k, v] of Object.entries(R)) {
+    if (!dof.includes(k)) throw new Error(t('asm.rest.err_name'));
+    const cap = VALUE_UNIT[k] === 'deg' ? 3600 : 1e6;
+    if (!num(v) || Math.abs(v) > cap) throw new Error(t('asm.rest.err_bad'));
+    const pr = restProblem({ type, limits }, k, v);
+    if (pr) throw new Error(pr);
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** readRest that answers null instead of throwing. */
+export function readRestSafe(R, type, limits) { try { return readRest(R, type, limits); } catch { return null; } }
+/** A rest a limit has been moved past: nothing moves, the problem shows under Joints. */
+export function restProblems(asm) {
+  const out = [];
+  for (const j of asm.joints) for (const k of JOINT_DOF[j.type] || []) { const m = restProblem(j, k); if (m) out.push({ joint: j.id, rest: true, message: t('model.assembly.joint_problem', { name: j.name, message: m }) }); }
+  return out;
+}
+/** The values of a joint that are away from its rest (a value with no rest is never away). → [{ key, rest, value }] */
+export function awayFromRest(j) {
+  const out = [];
+  for (const k of JOINT_DOF[j.type] || []) { const r = restOf(j, k); if (r === null) continue; const v = jointValue(j, k); if (Math.abs(v - r) > 1e-6) out.push({ key: k, rest: r, value: v }); }
+  return out;
+}
+
 /** 5 with tolerance stack-ups (0.6 LC.18); 4 with interference filters (0.5 WL.33); 3 when a joint is of a 0.4 type or limits a
  *  value per name; else 2 (readers of version 2 open it). */
-export const fileVersion = (asm) => (asm.states?.length || asm.patterns?.length ? 10 : asm.drawing ? 9 : asm.joints.some((j) => j.a.at || j.b.at) || Object.values(asm.parts).some((p) => p.part?.mate || p.part?.stdPart) ? 8 : asm.subs?.length || asm.couplings?.length ? 7 : asm.stackups?.some(isVector) ? 6 : asm.stackups?.length ? 5 : asm.clashFilter ? 4 : asm.joints.some((j) => NEW_TYPES.has(j.type) || (j.limits && typeof j.limits.min !== 'number') || EXTRA_VALUES.some((k) => j[k] !== undefined && j[k] !== 0)) ? 3 : 2);
+export const fileVersion = (asm) => (asm.states?.some((s) => s.colors === true) ? 17 : asm.patterns?.some((p) => p.count2 > 1 || p.skip?.length) || asm.holeSets?.some((s) => s.repeat) || asm.mirrors?.some((m) => m.set) ? 16 : asm.joints.some((j) => j.a.plane2 || j.b.plane2) ? 15 : asm.traces?.length ? 14 : Object.values(asm.parts).some((p) => p.cfg?.name) ? 13 : asm.mirrors?.length || asm.holeSets?.length || asm.patterns?.some((p) => p.kind === 'path') || Object.values(asm.parts).some((p) => p.part?.mirrored) ? 12 : asm.clearance?.pairs?.length ? 11 : asm.states?.length || asm.patterns?.length ? 10 : asm.drawing ? 9 : asm.joints.some((j) => j.a.at || j.b.at) || Object.values(asm.parts).some((p) => p.part?.mate || p.part?.stdPart) ? 8 : asm.subs?.length || asm.couplings?.length ? 7 : asm.stackups?.some(isVector) ? 6 : asm.stackups?.length ? 5 : asm.clashFilter ? 4 : asm.joints.some((j) => NEW_TYPES.has(j.type) || (j.limits && typeof j.limits.min !== 'number') || EXTRA_VALUES.some((k) => j[k] !== undefined && j[k] !== 0)) ? 3 : 2);
 export const toJSON = (asm) => JSON.stringify({ ...asm, version: fileVersion(asm) }, null, 1);
 
 /** The Motion study's settings from a file (untrusted) → a clean copy, or null when absent or not usable (0.8 EG.7). */
@@ -962,5 +1091,5 @@ export function readMotionSpec(raw, instIds, jointIds) {
     law: typeof raw.law === 'string' && /^[a-z]{1,16}$/.test(raw.law) ? raw.law : 'linear', clearance: raw.clearance !== false,
     limit: typeof raw.limit === 'number' && Number.isFinite(raw.limit) && raw.limit >= 0 ? raw.limit : null, tracks,
     // ORS4.4: stop where two parts touch (written only when on)
-    ...(raw.stop === true ? { stop: true, stopIgnore: (Array.isArray(raw.stopIgnore) ? raw.stopIgnore : []).filter((p) => Array.isArray(p) && p.length === 2 && p.every((q) => instIds.includes(q))).slice(0, 200).map((p) => [p[0], p[1]]) } : {}) };
+    ...(raw.stop === true ? { ...(raw.stopSets === true ? { stopSets: true } : {}), stopIgnore: (Array.isArray(raw.stopIgnore) ? raw.stopIgnore : []).filter((p) => Array.isArray(p) && p.length === 2 && p.every((q) => instIds.includes(q))).slice(0, 200).map((p) => [p[0], p[1]]) } : {}) };
 }

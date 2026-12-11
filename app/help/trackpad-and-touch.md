@@ -36,6 +36,8 @@ Turn on secondary click in **System Settings, Trackpad, Point & Click** if two-f
 | Add to a selection in a sketch | {{key:Shift}}+click or {{key:Ctrl}}+click |
 :::
 
+A view that turns or pans too fast on your trackpad: lower **Turning speed** or **Pan speed** under **Moving the view** in [PartCraft settings](topic:settings).
+
 **Scrolling** is in [PartCraft settings](topic:settings): "Work it out" (the start) treats sideways or fine-grained scrolling as a trackpad, "Trackpad" always does, "Mouse wheel" never does. A pinch zooms in all three.
 
 The arrow keys turn the 3D view and {{key:Shift}} with the arrows pans, once you have clicked in the view: handy on a trackpad. {{key:Plus}} and {{key:Minus}} zoom.
@@ -51,6 +53,7 @@ Once you touch the screen, a small bar appears at the lower right of the view wi
 
 - {{ui:Esc}}: the Esc key. It cancels what you started or steps back, exactly as the key does.
 - {{ui:Add}} (in a sketch, with Select): while it is on, each tap adds an item to the selection or takes it out, like {{key:Shift}}+click. Tap it again to go back to one item at a time.
+- {{ui:Step}} (in the 3D view): while it is pressed, turning moves in steps (15° at the start; set under {{ui:Settings}}, **Moving the view**).
 - {{ui:Done}} (while you draw a line chain, a spline or a polygon): finishes it, like a right-click.
 
 Holding a finger still for about half a second does the same for one tap: with a drawing tool it finishes what you draw, and with Select it adds the item under your finger to the selection or takes it out. Points and lines are easier to hit with a finger: PartCraft looks about twice as far round a tap as round a click.
@@ -58,7 +61,7 @@ Holding a finger still for about half a second does the same for one tap: with a
 **In the 3D view**
 
 - One finger: turn the part.
-- Two fingers: pinch to zoom, move together to pan.
+- Two fingers: pinch to zoom, move together to pan. To turn with two fingers instead, set **Two fingers** to **Turn** in [PartCraft settings](topic:settings); three fingers then pan.
 - Tap: pick a face, an edge or a plane. There is no hover highlight before you tap.
 
 **In a sketch**

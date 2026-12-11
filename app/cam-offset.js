@@ -258,7 +258,7 @@ function aax(A, B) {
 // ---------------------------------------------------------------- offsetting
 
 /** Raw offset pieces of one loop, d to its left (continuous closed curve). */
-function rawOffset(loop, d) {
+function rawOffset(loop, d, open = false) {
   const out = [];
   const n = loop.length;
   for (let i = 0; i < n; i++) {
@@ -271,7 +271,8 @@ function rawOffset(loop, d) {
       if (r2 > 1e-9) out.push(arc(p.c, r2, p.a0, p.sw, s, e));
       else if (r2 < -1e-9) out.push(arc(p.c, -r2, p.a0 + Math.PI, p.sw, s, e));
     }
-    // corner to the next prim
+    // corner to the next prim (an open chain has none after its last prim)
+    if (open && i === n - 1) continue;
     const q = loop[(i + 1) % n];
     const ta = t1, tb = tangentAt(q, 0);
     const turn = Math.atan2(crs(ta, tb), dot(ta, tb));
@@ -336,6 +337,44 @@ export function offsetRegion(loops, d, { tol = TOL } = {}) {
   out = out.map((l) => mergeLoop(l)).filter((l) => l.length && Math.abs(loopArea(l)) > 1e-10);
   if (grow) out = out.map(reverseLoop);   // built on the reversed loops: the grown region was on their right
   return out;
+}
+
+/**
+ * 0.14 MW.308: an open chain (prims, each ending where the next begins) offset d to the LEFT of its direction of travel.
+ * Corners are joined by arcs on the outer side and trimmed on the inner side; stretches closer than d to the chain are cut away.
+ * → {path} (prims in the direction of travel) or {error: 'vanishes' | 'broken'} when nothing is left or the pieces do not join.
+ */
+export function offsetOpen(chainPrims, d) {
+  if (!chainPrims.length) return { error: 'vanishes' };
+  if (d < 1e-12) return { path: chainPrims.slice() };
+  const raw = rawOffset(chainPrims, d, true);
+  const parts = splitAll(raw);
+  const keep = parts.filter((p) => distToLoops(pointAt(p, 0.5), [chainPrims], d - TOL) >= d - TOL);
+  if (!keep.length) return { error: 'vanishes' };
+  const start = add(chainPrims[0].s, mul(left(tangentAt(chainPrims[0], 0)), d));
+  const lastP = chainPrims[chainPrims.length - 1];
+  const end = add(lastP.e, mul(left(tangentAt(lastP, 1)), d));
+  const used = new Array(keep.length).fill(false);
+  let cur = keep.findIndex((p) => dist(p.s, start) < JOIN * 4);
+  if (cur < 0) return { error: 'broken' };
+  const path = [];
+  while (cur >= 0) {
+    used[cur] = true;
+    path.push(keep[cur]);
+    const e = keep[cur].e;
+    if (dist(e, end) < JOIN * 4 && used.every(Boolean)) break;
+    let best = -1, bt = -Infinity;
+    const a = tangentAt(keep[cur], 1);
+    keep.forEach((q, j) => {
+      if (used[j] || dist(q.s, e) > JOIN * 4) return;
+      const b = tangentAt(q, 0), tn = Math.atan2(crs(a, b), dot(a, b));
+      if (tn > bt) { bt = tn; best = j; }
+    });
+    cur = best;
+  }
+  if (!used.every(Boolean) || dist(path[path.length - 1].e, end) > JOIN * 4) return { error: 'broken' };
+  for (let k = 1; k < path.length; k++) { const p = path[k - 1], q = path[k]; if (p.e !== q.s) path[k] = q.k === 'L' ? line(p.e, q.e) : arc(q.c, q.r, q.a0, q.sw, p.e, q.e); }
+  return { path };
 }
 
 /** Remove pairs of coincident pieces running opposite ways (zero-width remains) and duplicates. */

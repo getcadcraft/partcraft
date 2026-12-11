@@ -3,7 +3,7 @@ title: Revolve a turned part
 summary: Sketch half a profile beside a centerline, revolve it into a round part, choose the axis and angle, and use a revolved cut for grooves.
 section: tasks
 order: 50
-keywords: revolve, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, angle, rev cut
+keywords: thin wall, thin revolve, shell of revolution, bowl, revolve an open profile, revolve, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, angle, rev cut
 ---
 
 {{ui:Revolve}} spins a profile around an axis, like a part made on a lathe: shafts, pulleys, flanges, knobs. Revolved cut (in the Features group's {{ui:More}} menu) spins a profile to remove material, for grooves and recesses.
@@ -30,6 +30,12 @@ The profile must stay on one side of the axis. If it crosses: "The profile cross
 A partial angle makes a wedge, spun from the sketch plane in one direction.
 
 If the sketch has no centerline and you leave **Axis** on First centerline: "Draw a centerline (a construction line) in the sketch to revolve about." You can also pick a solid line of the profile as the axis.
+
+## Thin wall
+
+Tick **Thin wall** to spin a wall that follows the sketch lines instead of a filled profile: an open arc becomes a bowl, a bent line a cup or a funnel. Set **Thickness (mm)** and **Side** (**Inside**, **Outside** or **Both sides**) as on [Extrude](topic:extrude-and-cut). An open chain gets flat ends; **Inside** is the side it bends toward. The axis line is not given a wall. The whole wall must stay on one side of the axis. The flat end of a line that meets the axis at a slant can reach across it with some choices of **Side**: the feature then says "The profile crosses the axis. Keep it on one side of the centerline." Choose another **Side**.
+
+For a bowl: draw a centerline straight up through the origin, then an arc about the origin from below it on the centerline to level with it at the side, **Exit**, {{ui:Revolve}}, and tick **Thin wall**.
 
 ## Cut a groove
 

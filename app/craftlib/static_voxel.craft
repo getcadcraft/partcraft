@@ -11,13 +11,13 @@
 %             'multigrid' (matrix-free voxelSolve, PartCraft's own solver; the default above that); tol 1e-8
 %             (multigrid); type 'h8i' (default, incompatible modes) or 'h8'; show true (draw the result)
 % Returns:    r.u (3·nodes × 1, node-major: u = [u1x u1y u1z u2x …]), r.U (nodes × 3), r.stress (elements × 6:
-%             σxx σyy σzz τxy τyz τzx at the cube centres), r.vm (von Mises per element), r.compliance (fᵀu),
+%             σxx σyy σzz τxy τyz τzx at the cube centers), r.vm (von Mises per element), r.compliance (fᵀu),
 %             r.reaction (total support force [x y z]), r.maxDisp, r.maxVm, r.dofs, r.solver, r.fields
 %             {displacement (node, 3), von Mises (element)} — shown on the canvas, deformed.
 % Method:     K = Σ_e Ke over the elements: every cube has the same 24×24 matrix (hexKe: the h8i element with
 %             incompatible bending modes, Wilson–Taylor, as fea.js), so assemble() adds it at each element's 24 dofs
 %             (edofs). Supports remove their dofs; u_free = K_ff \ f_f (envelope Cholesky; PCG when too big).
-%             Stresses σ = S·u_e at each cube's centre (rows 49–54 of hexStressOp, the same operator fea.js uses).
+%             Stresses σ = S·u_e at each cube's center (rows 49–54 of hexStressOp, the same operator fea.js uses).
 %             Reactions = K u − f at the held dofs, from the element forces (no K needed: Σ_e Ke·u_e).
 % Units:      consistent: mm, N, MPa (PartCraft) → displacements in mm, stresses in MPa.
 % Assumes:    small strains and displacements, linear isotropic elasticity, the loads are point forces at nodes.
@@ -100,7 +100,7 @@ switch solver
     error('static_voxel: solver must be direct or multigrid');
 end
 
-% post-processing: stresses at the cube centres, reactions from the element forces
+% post-processing: stresses at the cube centers, reactions from the element forces
 Ue = u(D);                                     % elements × 24
 S = hexStressOp(E, nu, h, type);
 s = Ue * S(49:54, :)';                         % elements × 6

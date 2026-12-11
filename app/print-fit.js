@@ -15,6 +15,7 @@
  *       fitDownloaded / fitAnswer / fitSync return the new note (the caller stores it).
  * Meshes are the part's own (Y up). The plate is written Z up like the other print exports: printer (x, y, z) = (x, −z, y).
  */
+import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { printCheck, stlBinary, zipStored } from './print3d.js';
 import { textStrokes } from './strokefont.js';
 import { profile, pointXY } from './sketch.js';
@@ -144,7 +145,7 @@ function profileOf(sk) {
 }
 const loopSize = (loop) => { const xs = loop.map((p) => p[0]), ys = loop.map((p) => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
 
-export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight = FIT_DEFAULTS.maxHeight, pickedFace = null } = {}) {
+export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight = FIT_DEFAULTS.maxHeight, pickedFace = null, joints = null } = {}) {
   const out = [], groups = new Map();
   const mesh = build?.mesh;
   if (!part || !mesh || !mesh.indices?.length) return out;
@@ -162,14 +163,15 @@ export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight
     return orient([0, 1, 2].map((k) => o[k] + w[k] * (top - below) / 2), [u, v, w], [rad + margin, rad + margin, hz], true);
   };
   let solids = 0;
+  const idle = whenOff(part);   // 0.14 MW.227
   for (const f of part.features) {
-    if (f.suppressed) continue;
+    if (f.suppressed || idle.has(f.id)) continue;
     if (f.type === 'hole') {
       const pts = build.holeAxes?.get(f.id);
       if (!pts || !pts.length) continue;
       const tapped = f.kind === 'tapped';
       const label = tapped ? t('pfit.place.thread', { size: f.size || 'M' + fmt(f.d) }) : t('pfit.place.hole', { d: fmt(f.d) });
-      const rad = Math.max(f.d, f.kind === 'cbore' ? f.cboreD || 0 : 0, f.kind === 'csink' ? f.csinkD || 0 : 0) / 2;
+      const rad = Math.max(f.d, f.kind === 'cbore' ? f.cboreD || 0 : 0, f.kind === 'csink' ? f.csinkD || 0 : 0, f.kind === 'nut' ? 2 * (f.nutAF || 0) / Math.sqrt(3) : 0) / 2;
       for (const p of pts) {
         const key = (tapped ? 'thread:' + (f.size || f.d) : 'hole:' + fmt(f.d)) + (f.kind === 'cbore' ? ':cb' + fmt(f.cboreD) : '');
         group(tapped ? 'thread' : 'hole', key, label, f.d, f.id, () => holeBox(p.o, p.d, rad, tapped ? Math.min(reach(mesh, p.o, p.d), (f.threadDepth || (f.through ? Infinity : f.depth) || Infinity) + 1) : null));
@@ -228,7 +230,21 @@ export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight
     const box = orient([0, 1, 2].map((k) => pickedFace.point[k] + w[k] * (top - below) / 2), [u, v, w], [half + margin, half + margin, (top + below) / 2], true);
     res.push({ id: 'face:' + pickedFace.point.map(fmt).join(','), kind: 'face', label: t('pfit.place.face'), size: sizeOfBox(box), count: 1, box, featureId: null, featureIds: [], full: false });
   }
+  if (joints && joints.length) res.push(...jointPlaces(joints, { margin }));
   return res.slice(0, FIT_DEFAULTS.maxPlaces);
+}
+
+/** 0.14 MW.68: the joints a Split leaves (print-split.js's result.joints, each with the world box lo/hi of where its pieces touch) as
+ *  fit places: a block round each joint, so the mating faces and their connectors print together as a small pair. */
+export function jointPlaces(joints, { margin = FIT_DEFAULTS.margin } = {}) {
+  const out = [];
+  for (const j of joints || []) {
+    if (!j || !Array.isArray(j.lo) || !Array.isArray(j.hi) || !j.lo.every(Number.isFinite) || !j.hi.every(Number.isFinite)) continue;
+    const box = aligned(j.lo, j.hi, margin);
+    const conn = (j.connectors && j.connectors.length) ? ' ' + t('pfit.place.joint.with', { n: j.connectors.length }) : '';
+    out.push({ id: 'joint:' + j.label, kind: 'joint', label: t('pfit.place.joint', { a: j.a, b: j.b }) + conn, size: sizeOfBox(box), count: 1, box, featureId: null, featureIds: [], full: false });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- one piece
@@ -248,7 +264,7 @@ function manifoldOf(M, mesh) {
   if (man.status() !== 'NoError' || man.isEmpty()) { man.delete?.(); throw Object.assign(new Error('open'), { code: 'open' }); }
   return man;
 }
-const meshOut = (man) => {
+export const meshOut = (man) => {
   const g = man.getMesh(), np = g.numProp, nv = g.vertProperties.length / np, positions = new Float64Array(nv * 3);
   for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) positions[i * 3 + k] = g.vertProperties[i * np + k];
   return { positions, indices: new Uint32Array(g.triVerts) };
@@ -330,7 +346,7 @@ function toBed(piece) {
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) Q[i * 3 + k] -= lo[k];
   return { positions: Q, indices: piece.mesh.indices, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
 }
-function textSolid(M, text, h, z0, z1) {
+export function textSolid(M, text, h, z0, z1) {
   const sw = Math.max(0.5, h * 0.17), { lines, width } = textStrokes(text, { h });
   const polys = [];
   for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
@@ -397,7 +413,7 @@ export function fitPlate(M, pieces, { bed = FIT_DEFAULTS.bed, gap = FIT_DEFAULTS
   for (const o of objects) for (let k = 0; k < 3; k++) hi[k] = Math.max(hi[k], (o.at[k] ?? 0) + o.size[k]);
   return { objects, left, mesh, volume: vol, fits: objects.length > 0 && hi[0] <= bed[0] && hi[1] <= bed[1] && hi[2] <= bed[2], extent: [hi[0], hi[1], objects.length ? Math.max(...objects.map((o) => o.size[2])) : 0] };
 }
-function mergeMeshes(list) {
+export function mergeMeshes(list) {
   let nv = 0, ni = 0;
   for (const m of list) { nv += m.positions.length; ni += m.indices.length; }
   const positions = new Float64Array(nv), indices = new Uint32Array(ni);
@@ -410,9 +426,9 @@ export const volumeRatio = (plate, partVolume) => (partVolume > 0 ? plate.volume
 
 const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (v) => String(+Number(v).toFixed(5));
-/** One file: 3MF with a named object per piece, or one STL of the whole plate. */
-export function fitFiles(plate, { format = 'stl', name = 'part' } = {}) {
-  const base = (String(name || 'part').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim() || 'part') + '-fit-test';
+/** One file: 3MF with a named object per piece, or one STL of the whole plate. `suffix` ends the file's name (the gap ladder: print-gap.js). */
+export function fitFiles(plate, { format = 'stl', name = 'part', suffix = '-fit-test' } = {}) {
+  const base = (String(name || 'part').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim() || 'part') + suffix;
   if (format !== '3mf') return { name: base + '.stl', data: stlBinary(plate.mesh) };
   const out = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n <metadata name="Title">' + xmlEsc(base) + '</metadata>\n <metadata name="Application">PartCraft</metadata>\n <resources>\n'];
   plate.objects.forEach((o, i) => {

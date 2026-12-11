@@ -3,7 +3,7 @@ title: Model one part together with Live TeamWork
 summary: What changes in PartCraft while you are in a Live TeamWork session from CadCraft Studio: everyone's features in one tree, each window building the same solid, your own undo, and joining from a browser on the same network.
 section: tasks
 order: 199
-keywords: live, live teamwork, studio live, together, collaborate, session, share live, join, feature tree, history, rebuild, cursor, pointer, see each other, names, color, selection, undo, host
+keywords: live, camera, show cameras, follow, live teamwork, studio live, together, collaborate, session, share live, join, feature tree, history, rebuild, cursor, pointer, see each other, names, color, selection, undo, host
 ---
 
 ## What you will learn
@@ -23,7 +23,9 @@ Everyone works on the same feature tree: sketches, extrudes, holes, patterns, fi
 
 Everyone in the session has a color of their own. You see each person's pointer as an arrow in their color with their name beside it, on the face they are pointing at. When they have a feature selected in the tree, its name shows after theirs.
 
-Pointers, names and selections are only for the session: they are never saved in the file and never go into anyone's undo. They glide to where each person is, so they stay smooth on a slow connection too.
+In a 3D view each other person also shows as a small camera in their color with their name, where they look from, its lens and a short line pointing at what they look at. Click a camera to follow them: your view goes to theirs and moves with it until you move it yourself. A camera shows only while the place they look from is inside your picture, so zoom out to find people who are farther away. {{ui:Show cameras}} in the people list ({{ui:People (n)}}, top left of the view) turns the cameras off and on in this browser; pointers and selections stay.
+
+Pointers, cameras, names and selections are only for the session: they are never saved in the file and never go into anyone's undo. They glide to where each person is, so they stay smooth on a slow connection too.
 
 ## Undo undoes your own work
 

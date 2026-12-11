@@ -7,7 +7,11 @@
 import { el, fillDl } from './ui-util.js';
 import { t } from './i18n.js';
 import { MATERIALS, presetOf } from './bom.js';
+import * as OM from './own-materials.js';   // 0.14 own materials
+import { openMyMaterials } from './own-materials-ui.js';
 import * as P from './part.js';
+import * as PU from './part-units.js';   // 0.14 MW.358
+import { mountPartProps } from './partprops-ui.js';   // 0.14 MW.146: a person's own properties on the part
 import { fitView } from './print-fit.js';   // 0.13 MW.68: the Fit line of the part
 import { nameFeatures } from './brep.js';
 import * as V from './vec.js';
@@ -94,19 +98,44 @@ export function mountProps(ctx) {
     return out;
   }
 
+  let partPropsUI = null;
+  /** A card was saved in My materials: a part that carries a card of that name (or the new one) asks before taking the new values. */
+  async function updatePartCard(card, wasName) {
+    const own = ctx.part.material?.card;
+    if (!own || !(OM.sameName(own.name, wasName || card.name)) || JSON.stringify(own) === JSON.stringify(card)) { renderAll(); return; }
+    const key = await ctx.ask({ title: t('mat.own.update_title'), text: t('mat.own.update_q', { name: card.name }), buttons: [['cancel', t('mat.own.update_no'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('mat.own.update_yes'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    if (key === 'ok') { hist.push(ctx.part, t('part.material.undo')); ctx.part.material = OM.partMaterial(card); ctx.dirty = true; }
+    renderAll();
+  }
   function partProps() {
+    partPropsUI ||= mountPartProps({ hist, status, renderAll, field, selectInput, btn: (...a) => ctx.btn(...a), ask: (o) => ctx.ask(o), download: (...a) => ctx.download(...a), get part() { return ctx.part; }, set dirty(v) { ctx.dirty = v; } });
     const name = el('input', { type: 'text', className: 'pc-input', id: 'pc-part-name', value: ctx.part.name, maxLength: 120 });
     name.addEventListener('change', () => { const v = name.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120); if (v) commit(t('app.undo.rename_part'), () => { ctx.part.name = v; }); });
-    const matSel = selectInput([['', t('part.material.none')], ...MATERIALS.map((m, i) => [String(i), t('part.material.option', { name: m.name, d: m.density })])], presetOf(ctx.part.material) >= 0 ? String(presetOf(ctx.part.material)) : '', (v) => {
-      const m = v === '' ? null : MATERIALS[Number(v)];
-      hist.push(ctx.part, t('part.material.undo')); if (m) ctx.part.material = { name: m.name, density: m.density }; else delete ctx.part.material; ctx.dirty = true; renderAll();
+    const cards = OM.loadCards(), own = ctx.part.material?.card;
+    const matSel = selectInput([['', t('part.material.none')], ...MATERIALS.map((m, i) => [String(i), t('part.material.option', { name: m.name, d: m.density })]),
+      ...cards.map((c, i) => ['c' + i, t('part.material.option', { name: c.name, d: c.density / 1000 })]),
+      ...(own && !cards.some((c) => c.name === own.name) ? [['own', t('part.material.option', { name: own.name, d: own.density / 1000 })]] : [])],
+      own ? (cards.findIndex((c) => c.name === own.name) >= 0 ? 'c' + cards.findIndex((c) => c.name === own.name) : 'own') : presetOf(ctx.part.material) >= 0 ? String(presetOf(ctx.part.material)) : '', (v) => {
+      if (v === 'own') return;
+      const m = v === '' ? null : v[0] === 'c' ? OM.partMaterial(cards[Number(v.slice(1))]) : MATERIALS[Number(v)];
+      hist.push(ctx.part, t('part.material.undo')); if (m) ctx.part.material = m.card ? m : { name: m.name, density: m.density }; else delete ctx.part.material; ctx.dirty = true; renderAll();
     });
+    const myBtn = ctx.btn(t('mat.own.open'), () => openMyMaterials({ download: (...a) => ctx.download(...a), onSaved: updatePartCard }).then(() => renderAll()), 'pc-btn btn-line btn-xs-cc', { dataset: { partMyMaterials: '1' } });
     matSel.dataset.partMaterial = '1';
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
+    // 0.14 MW.358: the unit sizes are shown and typed in (no geometry changes: one undo step, no rebuild)
+    const setUnits = (u) => { hist.push(ctx.part, t('pc.units.undo')); if (u) ctx.part.sizeUnits = u; else delete ctx.part.sizeUnits; PU.rememberUnits(u); PU.use(ctx.part); ctx.dirty = true; renderAll(); status(t('pc.units.status', { unit: t('pc.units.' + PU.choiceOf(u)) })); };
+    const choice = PU.choiceOf(ctx.part.sizeUnits), step = ctx.part.sizeUnits?.step || 16;
+    const unitSel = selectInput(['mm', 'in', 'infrac', 'ftin'].map((k) => [k, t('pc.units.' + k)]), choice, (v) => setUnits(PU.unitsFor(v, step)));
+    unitSel.dataset.partUnits = '1';
+    const stepSel = selectInput([2, 4, 8, 16, 32, 64].map((n) => [String(n), t('pc.units.step_option', { n })]), String(step), (v) => setUnits(PU.unitsFor(choice, Number(v))));
+    stepSel.dataset.partUnitStep = '1';
+    const unitRows = [...field(t('pc.units.label'), unitSel), ...(choice === 'infrac' || choice === 'ftin' ? field(t('pc.units.step'), stepSel) : []), el('p', { className: 'pc-note span' }, t('pc.units.note'))];
     const fv = fitView(ctx.part);
     const fitRow = fv.has ? field(t('pfit.prop.label'), el('span', { dataset: { partFit: fv.state } }, fv.stale.length ? t('pfit.prop.changed', { state: t('pfit.state.untested'), names: fv.stale.map((x) => x.name).join(', ') }) : fv.place && fv.state !== 'untested' && fv.state !== 'fits' ? t('pfit.prop.place', { state: t('pfit.state.' + fv.state), place: fv.place }) : t('pfit.state.' + fv.state))) : [];
     return [
-      ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), matSel), ...field(t('app.part.curves'), res), ...fitRow], 'part', t('app.grid.part')),
+      ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), el('span', { className: 'pc-mat-row' }, matSel, myBtn)), ...field(t('app.part.curves'), res), ...unitRows, ...fitRow], 'part', t('app.grid.part')),
+      partPropsUI.block(),   // 0.14 MW.146, under the material
       el('p', { className: 'pc-note', ...(krnAddon() ? { dataset: { krnNote: '' } } : {}) }, krnAddon() && !ctx.useExact ? krnNote(ctx.regen, krnAddon()) : ctx.useExact ? t('app.part.note_exact') : exactOff() ? t('kernel.part.note') : exact.state === 'loading' ? t('app.part.note_mesh_loading') : t('app.part.note_mesh_off')),
       el('p', { className: 'pc-note' }, t('app.part.start_note')),
       ctx.BUI.bodiesBlock(),
@@ -127,12 +156,13 @@ export function mountProps(ctx) {
     } else fillDl(d, [[t('app.props.kind'), ctx.pick.flat ? t('app.face.flat') : t('app.face.curved_faceted')], [t('app.props.made_by'), owner ? owner.name : ''], [t('app.props.normal'), ctx.pick.normal.map((v) => V.fmt(v, 4)).join(', ')],
       [t('app.props.reference'), ctx.pick.flat ? (ctx.pick.ref.kind === 'face' ? t('app.face.follows', { name: owner ? owner.name : t('app.face.its_feature') }) : t('app.face.fixed_where_picked')) : '']]);
     out.push(d);
-    if (fi && fi.name) out.push(el('div', { className: 'pc-actions', style: 'margin-bottom:.5rem' }, ctx.btn(t('app.face.shell_opening'), () => newFeature('shell', {}), 'pc-btn')));
+    if (fi && fi.name) out.push(el('div', { className: 'pc-actions', style: 'margin-bottom:.5rem' }, ctx.btn(t('app.face.shell_opening'), () => newFeature('shell', {}), 'pc-btn btn-line btn-xs-cc')));
     if (ctx.pick.flat) {
       out.push(el('div', { className: 'pc-actions' },
-        ctx.btn(t('app.face.sketch_on'), () => startSketchOn(ctx.pick.ref), 'pc-btn is-primary'),
+        ctx.btn(t('app.face.sketch_on'), () => startSketchOn(ctx.pick.ref), 'pc-btn btn-plot btn-xs-cc is-primary'),
         ctx.btn(t('app.face.normal_to'), () => { const fr = V.frameFor(ctx.pick.normal, ctx.pick.point); ctx.view.normalTo(fr); }),
-        ctx.btn(t('app.face.export_dxf'), () => ctx.exportDxf())));
+        ctx.btn(t('app.face.export_dxf'), () => ctx.exportDxf()),
+        ctx.btn(t('app.face.outline'), () => ctx.exportOutline())));   // MW.231
       // one click from the face to the feature (0.6 PU.3)
       const fb = (key, kind) => { const b = ctx.btn(t(key), () => faceAction(kind)); b.title = t(key + '.title'); b.dataset.faceAction = kind; return b; };
       out.push(el('div', { className: 'pc-actions', style: 'margin-top:.4rem' }, fb('app.face.extrude_from', 'extrude'), fb('app.face.cut_into', 'cut'), fb('app.face.hole_here', 'hole')));

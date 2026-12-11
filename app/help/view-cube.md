@@ -3,7 +3,7 @@ title: The view cube
 summary: Click a face, edge or corner of the cube in the corner of the view to look from there, drag it to orbit, turn the compass ring, step around a face-on view, and go home.
 section: tasks
 order: 11
-keywords: view cube, viewcube, cube, compass, north, home view, standard views, top, front, right, iso, corner, edge, orbit, rotate view, axis icon, corner indicator, navigation
+keywords: saved view, named view, save view, bookmark a view, camera, Alt+1, view cube, viewcube, cube, compass, north, home view, standard views, top, front, right, iso, corner, edge, orbit, rotate view, axis icon, corner indicator, navigation
 ---
 
 The view cube sits at the top right of the 3D view (not while sketching or on the drawing sheet). It turns with the view, so it always shows which way you are looking: {{ui:Top}} is the part's +Y side (the Top plane), {{ui:Front}} the +Z side (the Front plane faces you when you look at it), {{ui:Right}} the +X side. It stays see-through until you point at it.
@@ -20,6 +20,12 @@ Clicking {{ui:Front}}, {{ui:Top}} or {{ui:Right}} gives the same views as {{ui:V
 ## Orbit by dragging the cube
 
 Drag the cube to turn the view, the same as orbiting in the view itself. A drag is never taken as a click, so you can grab the cube anywhere.
+
+With **Turning style** set to **Free** in [PartCraft settings](topic:settings), turning in the view may leave the part tilted or upside down: click any face, edge or corner of the cube (or a standard view) to stand it upright again. Dragging the cube itself always turns upright.
+
+## Turn the view about the selection
+
+To work on one small part of a large model, pick a face, edge or body and turn the view round it: in {{ui:Settings}} ({{key:Mod+,}}), {{ui:PartCraft}} tab, **Moving the view**, tick **Orbit about the selection** (off at the start; it is kept for next time). Turning (mouse, trackpad, touch, the arrow keys, a 3D mouse) then goes about the middle of the picked faces, edges or body, and that point stays where it is on the screen, so the picture does not jump when you start. A small cross marks it while you turn. Nothing picked: it turns about the middle of the view, as before. Moving and zooming do not change.
 
 ## The compass ring
 
@@ -38,6 +44,39 @@ When you look straight at a face, small arrows appear round the cube:
 ## Home
 
 The house button at the top left of the cube goes back to the three-quarter view and fits the part in. {{key:Home}} does the same while the cube has the keyboard focus.
+
+## Save a view by name
+
+Keep the places you come back to: the underside, a close look at one detail, the whole part from the front left. Saved views are in the lab build of PartCraft.
+
+1. Turn, pan and zoom to what you want to keep, and hide the bodies you do not want in it.
+2. Save it. In the PRO-cad1 Ribbon layout, open the {{ui:View}} tab, press the arrow of the {{ui:Orientation}} group and choose {{ui:Save view}}. In the CadCraft classic layout, choose {{ui:Views}} › {{ui:Save view…}}.
+3. The name box opens with {{ui:View 1}} (then {{ui:View 2}} and so on): type your own name, or press {{key:Enter}} to keep the one offered. A name another view has gets a number after it.
+4. To go back, press Find a command ({{key:Mod+K}}), type the view's name and press {{key:Enter}}. The view glides there. With reduced motion set in your system, it changes at once.
+
+{{key:Alt+1}} to {{key:Alt+4}} (Option on a Mac) go to the first four views in the list, as do {{ui:Go to saved view 1}} to {{ui:Go to saved view 4}} under the same arrow of the {{ui:Orientation}} group. They work in the 3D view, not while you sketch or on a drawing sheet. In the CadCraft classic layout the {{ui:Views}} menu also lists every view by name: click one to go to it.
+
+### Try it on a box and lid
+
+1. Start a new part and choose {{ui:Box and lid}} (see [Box and lid](topic:box-and-lid)). A box and its lid appear side by side.
+2. Save the view and call it **Both pieces**.
+3. Click {{ui:Top}} to look down into the box, roll the wheel to come closer, and save a second view called **From above**.
+4. Turn the part anywhere. Press {{key:Alt+1}} for the first view and {{key:Alt+2}} for the second.
+5. Save the file. Both views are in it when you open it again.
+
+### What a view keeps
+
+A view keeps the camera, which bodies were hidden and whether {{ui:Base planes}} was ticked. Going to it hides and shows bodies and sets {{ui:Base planes}} to match, so that tick stays as the view left it. Looking is not a change: it adds no Undo step and does not mark the file as changed. In the other workspaces only the camera moves.
+
+### Rename, update or delete a view
+
+The list that changes saved views is in the {{ui:Views}} menu of the CadCraft classic layout (choose the layout under {{ui:Settings}}, {{ui:Interface style}}). Right-click a name there, or press the {{ui:⋯}} beside it, to {{ui:Rename}}, {{ui:Update to what I see now}}, {{ui:Move up}}, {{ui:Move down}} or {{ui:Delete}} it. These and {{ui:Save view…}} change the file, and {{ui:Undo}} takes them back.
+
+Views are saved in the file, up to 100 of them, with names up to 80 characters. An assembly keeps its own list, with the parts hidden in it. A body or part that has since been deleted is passed over. An older PartCraft opens the file without the views, and drops them if it saves it. There is no hiding of a single sketch for a view to keep, and the list of views cannot be exported or shared between files.
+
+:::note
+Hiding a single body of a part needs a kernel that tells bodies apart (the Exact Solids add-on); hiding parts in an assembly works with every kernel.
+:::
 
 ## With the keyboard
 

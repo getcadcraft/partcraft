@@ -80,7 +80,7 @@ export async function openPhotoDialog(ctx) {
     field(t('photo.ui.file'), file), field(t('photo.ui.mode'), mode),
     field(t('photo.ui.known'), el('span', { className: 'pc-inline' }, of, mm, ' mm')),   // i18n-ignore: the unit
     field(t('photo.ui.plane'), plane), field(t('photo.ui.depth'), depth), out);
-  const key = await ctx.ask({ title: t('photo.ui.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['make', t('photo.ui.make'), 'pc-btn is-primary']] });
+  const key = await ctx.ask({ title: t('photo.ui.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['make', t('photo.ui.make'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
   const r = state && state.result;
   if (key !== 'make' || !r) return null;

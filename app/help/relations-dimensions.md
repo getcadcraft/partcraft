@@ -3,7 +3,7 @@ title: Fully define a sketch with relations and dimensions
 summary: Add relations from the right panel and dimensions with the Dimension tool, read the under, fully and over defined colors, and fix a sketch that is over defined.
 section: tasks
 order: 20
-keywords: relations, constraints, dimensions, smart dimension, fully defined, under defined, over defined, degrees of freedom, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, conflict, redundant
+keywords: relations, constraints, dimensions, smart dimension, fully defined, under defined, over defined, degrees of freedom, fractions, mixed number, units, inches, feet, calculate, sum, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, conflict, redundant
 ---
 
 A sketch is **fully defined** when every point and every size is fixed by relations and dimensions. A fully defined sketch changes only when you change a number, so the part behaves predictably when you edit it later. PartCraft does not force you to fully define a sketch, but it always shows how close you are.
@@ -22,6 +22,19 @@ Construction geometry is gray and dashed whatever its state. Selected items are 
 
 The legend under the message in the right panel repeats the colors.
 
+## Fully define in one step
+
+In the lab. For an outline you imported or sketched roughly, {{ui:Fully define}} lists what the sketch still needs, and adds it only when you accept. In the classic layout it is under {{ui:More}} in the sketch toolbar; in every layout, finishing a sketch that can still move offers it (see below). To try it on a small plate, see [Fully define a plate sketch in one step](topic:fully-define).
+
+1. Open the sketch and choose {{ui:Fully define}}. To measure positions from a particular point, select that point first.
+2. Read the lists. **Relations** are the ones the geometry already shows: ends that meet, points on curves, horizontal, vertical, tangent, concentric, collinear, parallel, perpendicular, equal lengths and equal radii. **Dimensions** are for what could still move: where the anchor point is from the origin, then diameters, radii, lengths and horizontal or vertical distances, each with the size it has now (a distance of nothing is added as Horizontal or Vertical).
+3. Untick what you do not want. An unticked relation is replaced by other items where needed; an unticked dimension is simply left out. The line at the top shows the degrees of freedom now and after, and names what stays free.
+4. Choose {{ui:Accept}}. Everything is added as one undo step ({{key:Mod+Z}} takes it all away).
+
+Nothing moves unless you tick **Straighten**, which also lists relations that are only nearly true (a line half a degree off level, two lengths 0.5 % apart) and says how far the geometry will move. The tolerances (0.5 degrees, 0.5 % or 0.01 mm of length, 0.01 mm between points) can be changed in the same window. Straighten is not offered for sketches of more than 300 curves. A sketch of more than 2000 curves gets only coincident, horizontal, vertical and tangent relations, with no dimensions.
+
+When you finish a sketch that can still move, a small offer appears at the bottom of the view: choose **Fully define** to open the list, or close it. Switch the offer off in [Settings](topic:settings). 3D sketches are not covered.
+
 ## Add a dimension
 
 1. Press {{key:D}} or choose {{ui:Dimension}}.
@@ -36,7 +49,30 @@ The legend under the message in the right panel repeats the colors.
 
 **Where you place the number decides the kind** for a slanted line or two points: place it above or below to get a horizontal distance, to the left or right to get a vertical distance, and elsewhere for the true (aligned) distance.
 
-The box accepts plain numbers in millimeters or degrees, such as `25`, `12.5` or `1e3`. A leading `⌀`, `Ø` or `R`, or a trailing `mm` or `°`, is ignored. Angles are 0 to 180 degrees. Arithmetic such as `20+5` is not accepted; to link a size to a variable or formula, start it with `=`.
+The box takes a number, a sum, a fraction or a length with a unit, and sets the dimension to the result when you press {{key:Enter}}. To link a size to a variable or formula, start it with `=`. Angles are 0 to 180 degrees.
+
+### What a size box reads
+
+Sums, fractions and units in size boxes are in the lab.
+
+| You type | You get |
+|---|---|
+| `25`, `12.5`, `1e3` | millimeters, or degrees in an angle box |
+| `20+5`, `(30-4)/2`, `25.4*2` | 25, 13, 50.8 |
+| `3/4`, `1 1/2` | 0.75, 1.5 |
+| `3 cm`, `2m` | 30, 2000 |
+| `1/4in`, `1 1/2in`, `2"` | 6.35, 38.1, 50.8 |
+| `1' 6"`, `1ft 6in` | 457.2 |
+| `1in + 2mm` | 27.4 |
+| `90/2`, `45 deg` in an angle box | 45 |
+
+- A whole number, a space and a fraction is a mixed number: `1 1/2` is one and a half. With a minus sign it is a subtraction: `1-1/2` is 0.5, and `1'-6"` is one foot **less** six inches.
+- The units are `mm`, `cm`, `m`, `in` or `"`, and `ft` or `'`. A number without a unit is millimeters. A unit under a fraction belongs to the whole fraction.
+- Angle boxes take `°` or `deg`. Count boxes, such as the number of copies, take whole results only: `2+2` is accepted, `5/2` is not.
+- Write decimals with a point. A leading `⌀`, `Ø` or `R` is ignored.
+- If the text cannot be read, the box in the sketch stays open and says why under it; {{key:Esc}} keeps the old value. Clicking elsewhere also keeps the old value.
+- The boxes for feature sizes in the right panel, the value typed in the history, the value boxes of the sketch tools and [sizes typed while you draw](topic:sketch-basics) read text the same way. A feature box shows the result afterwards (millimeters for a length); what you typed is not kept. If it cannot read the text, it keeps the old value and the status bar says why.
+- Coordinate entry, the parameter table and the assembly's move and turn boxes read what you type as they did before. So do add-on panels with boxes of their own.
 
 To change a dimension later, double-click its number in the sketch, or choose **Edit** beside it in the list in the right panel.
 

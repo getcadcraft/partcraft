@@ -1,0 +1,30 @@
+{
+  "note": "Starter sizes: generic build volumes by size, from publicly stated figures. Check against your machine.",
+  "printers": [
+    { "name": "180 mm cube", "bed": [180, 180, 180], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "200 mm cube", "bed": [200, 200, 200], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "220 × 220 × 250", "bed": [220, 220, 250], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "235 × 235 × 250", "bed": [235, 235, 250], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "250 × 210 × 210", "bed": [250, 210, 210], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "256 mm cube", "bed": [256, 256, 256], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "300 × 300 × 400", "bed": [300, 300, 400], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "350 mm cube", "bed": [350, 350, 350], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "400 × 400 × 450", "bed": [400, 400, 450], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" },
+    { "name": "Round 200 × 300 (delta)", "bed": [200, 200, 300], "shape": "round", "origin": "centre", "nozzles": [0.4], "kind": "filament" },
+    { "name": "Round 280 × 400 (delta)", "bed": [280, 280, 400], "shape": "round", "origin": "centre", "nozzles": [0.4], "kind": "filament" },
+    { "name": "Small 120 × 70 × 150 (resin)", "bed": [120, 70, 150], "shape": "rect", "origin": "frontleft", "nozzles": [], "kind": "resin" },
+    { "name": "Medium 192 × 120 × 200 (resin)", "bed": [192, 120, 200], "shape": "rect", "origin": "frontleft", "nozzles": [], "kind": "resin" },
+    { "name": "Large 220 × 125 × 250 (resin)", "bed": [220, 125, 250], "shape": "rect", "origin": "frontleft", "nozzles": [], "kind": "resin" },
+    { "name": "Tall 300 × 165 × 300 (resin)", "bed": [300, 165, 300], "shape": "rect", "origin": "frontleft", "nozzles": [], "kind": "resin" },
+    { "name": "Mini 100 mm cube", "bed": [100, 100, 100], "shape": "rect", "origin": "frontleft", "nozzles": [0.4], "kind": "filament" }
+  ],
+  "materials": [
+    { "name": "PLA", "kind": "PLA", "density": 1240, "price": 20, "shrink": 0.3, "wall": 0.8 },
+    { "name": "PETG", "kind": "PETG", "density": 1270, "price": 22, "shrink": 0.4, "wall": 0.8 },
+    { "name": "ABS", "kind": "ABS", "density": 1040, "price": 22, "shrink": 0.8, "wall": 1.2 },
+    { "name": "ASA", "kind": "ASA", "density": 1070, "price": 28, "shrink": 0.6, "wall": 1.2 },
+    { "name": "TPU", "kind": "TPU", "density": 1210, "price": 30, "shrink": 0.5, "wall": 1.2 },
+    { "name": "Nylon", "kind": "nylon", "density": 1140, "price": 45, "shrink": 1.5, "wall": 1.2 },
+    { "name": "Resin", "kind": "resin", "density": 1100, "price": 35, "shrink": 2, "wall": 0.6 }
+  ]
+}

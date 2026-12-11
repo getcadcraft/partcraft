@@ -37,6 +37,8 @@ export const cone = (name, apex, d, k) => ({ name, type: 'cone', axis: { o: [...
 export const sphere = (name, c, r) => ({ name, type: 'sphere', c: [...c], r });
 export const torus = (name, c, d, R, r) => ({ name, type: 'torus', axis: { o: [...c], d: V.norm(d) }, R, r });
 export const other = (name) => ({ name, type: 'other' });
+/** 0.14 MW.166: an ellipsoid (centre, three unit axes, three half sizes). It names its face; the face record says 'other' (curved). */
+export const ellipsoid = (name, c, axes, radii) => ({ name, type: 'ellipsoid', c: [...c], axes: axes.map((a) => V.norm(a)), radii: [...radii] });
 export const thread = (name, o, d, r0, r1, t0, t1) => ({ name, type: 'thread', axis: { o: [...o], d: V.norm(d) }, r0, r1, t0, t1 });
 /** A surface limited to a hole's radius about its axis (o, d), or to a sketch line's extent from a along unit d. */
 export const within = (s, o, d, r) => ({ ...s, within: { o: [...o], d: V.norm(d), r } });
@@ -58,6 +60,7 @@ export function moveSurfs(surfs, M, suffix) {
     if (s.type === 'plane') return { ...s, name, n: V.norm(dirOf(M, s.n)), o: V.applyMat(M, s.o) };
     if (s.type === 'cylinder' || s.type === 'cone' || s.type === 'torus' || s.type === 'thread') return { ...s, name, axis: { o: V.applyMat(M, s.axis.o), d: V.norm(dirOf(M, s.axis.d)) } };
     if (s.type === 'sphere') return { ...s, name, c: V.applyMat(M, s.c) };
+    if (s.type === 'ellipsoid') return { ...s, name, c: V.applyMat(M, s.c), axes: s.axes.map((a) => V.norm(dirOf(M, a))) };
     return { ...s, name };
   });
 }
@@ -82,6 +85,10 @@ function onSurface(s, P, nt, tol, sag) {
     return P.every((p) => { const [rho, h] = radial(p, s.axis); const d = rho - h * s.k; return h >= -tol && d <= tol * (1 + s.k) && d >= -(tol * (1 + s.k) + sag * h * s.k); });
   }
   if (s.type === 'sphere') return P.every((p) => { const d = Math.hypot(...sub(p, s.c)) - s.r; return d <= tol && d >= -(tol + sag * s.r); });
+  if (s.type === 'ellipsoid') {   // in the unit sphere's space, where the facets sag as a sphere's do
+    const t0 = tol / Math.min(...s.radii);
+    return P.every((p) => { const v = sub(p, s.c); const d = Math.hypot(...s.axes.map((a, i) => V.dot(v, a) / s.radii[i])) - 1; return d <= t0 && d >= -(t0 + sag); });
+  }
   if (s.type === 'torus') {
     return P.every((p) => { const [rho, h] = radial(p, s.axis); const d = Math.hypot(rho - s.R, h) - s.r; return d <= tol && d >= -(tol + sag * (s.R + s.r)); });
   }
@@ -125,8 +132,11 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
     const longest = Math.max(Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c)));
     const n = ln > 1e-6 * longest * longest ? [triN[t * 3], triN[t * 3 + 1], triN[t * 3 + 2]] : null;
     let hit = -1;
-    for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'thread']) {
-      hit = surfs.findIndex((s) => s.type === want && onSurface(s, [a, b, c], n, tol, sag));
+    // 0.14 MW.144: a tool with thousands of surfaces may say which of them can hold a point (surfs.near)
+    const near = surfs.near ? surfs.near([triCen[t * 3], triCen[t * 3 + 1], triCen[t * 3 + 2]], surfs.length) : null;
+    for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'thread']) {
+      hit = near ? near.find((k) => surfs[k].type === want && onSurface(surfs[k], [a, b, c], n, tol, sag)) ?? -1
+        : surfs.findIndex((s) => s.type === want && onSurface(s, [a, b, c], n, tol, sag));
       if (hit >= 0) break;
     }
     if (hit < 0) continue;
@@ -185,7 +195,7 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   }
   const faceRecs = faces.map((f) => {
     const s = f.s, at = f.area > 0 ? [f.cx / f.area, f.cy / f.area, f.cz / f.area] : [0, 0, 0];
-    const rec = { name: s.name || null, type: s.type, area: f.area, at };
+    const rec = { name: s.name || null, type: s.type === 'ellipsoid' ? 'other' : s.type, area: f.area, at };
     if (s.type === 'plane') {
       // the outward normal is the triangles' (a cut's face points back into the tool)
       const sign = V.dot([f.nx, f.ny, f.nz], s.n) < 0 ? -1 : 1;
@@ -269,6 +279,7 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
         rec.a = onC(rec.a); rec.b = closed ? rec.a : onC(rec.b);
         rec.at = closed ? V.sub(V.mul(c, 2), rec.a) : onC(rec.at);
       }
+      if (rec.type === 'curve') rec.pts = pts.length > 240 ? Array.from({ length: 240 }, (_, i) => pts[Math.round(i * (pts.length - 1) / 239)]) : pts;   // MW.360: the facet chain, so a free-form edge can be projected
       const ei = edges.length;
       edges.push(rec);
       for (let i = 1; i < pts.length; i++) { segs.push(...pts[i - 1], ...pts[i]); segEdge.push(ei); }

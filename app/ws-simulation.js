@@ -11,6 +11,7 @@
  */
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
+import * as OM from './own-materials.js';
 import { newSimStudy, readSimStudy, simJob, MATERIALS, materialOf, autoSize, AUTO_ELEMENTS, LIMITS, mesherOf, tetAutoSize, hexAutoSize } from './sim.js';
 import { readEnv, newEnv, PRESETS, PRESET_IDS } from './env/env.js';
 import { estimate } from './voxel.js';
@@ -149,6 +150,9 @@ function breakSolver(host) {
   };
 }
 
+/** MW.182: the tone when a long study ends, by the shared rule (app-busy.js soundJob); a missing or refused sound never changes the study. */
+async function startSound() { try { return (await import('./app-busy.js')).soundJob(); } catch { return { end() {} }; } }
+
 async function solve(host) {
   const st = study(host);
   if (!st) { host.status(t('study.ws.start_first')); return; }
@@ -161,6 +165,8 @@ async function solve(host) {
   S.busy = true; S.progress = 0; S.error = null; ctx.picking = false;
   host.renderPanel();
   host.status(st.kind === 'modal' ? t('study.ws.finding_modes') : t('study.ws.solving'), true);
+  const snd = S.snd = await startSound();
+  let outcome = 'done';
   try {
     S.worker = S.worker || host.computeWorker(['sim-worker.js', 'thermal-worker.js', 'tet-worker.js', ...NU.worker()], { name: 'PartCraft simulation', threads: true });
     const tr = [job.mesh.positions.buffer, job.mesh.indices.buffer]; if (job.mesh.triFace) tr.push(job.mesh.triFace.buffer);
@@ -176,14 +182,18 @@ async function solve(host) {
     if (id !== S.req) return;
     const msg = e && e.message ? e.message : String(e);
     S.error = msg === 'Stopped.' ? null : msg;
+    outcome = msg === 'Stopped.' ? 'stopped' : 'thrown';
     host.status(msg === 'Stopped.' ? t('study.ws.stopped') : t('study.ws.failed', { msg }), msg !== 'Stopped.');   // i18n-ignore: 'Stopped.' is the worker client's cancel message, compared
   } finally {
+    snd.end(outcome);
+    if (S.snd === snd) S.snd = null;
     if (id === S.req) { S.busy = false; plot(host); host.renderAll(); host.refreshProblems?.(); }
   }
 }
 function stop(host) {
   if (!S.busy) return;
   S.req++;
+  S.snd?.end('stopped');
   if (S.worker) { S.worker.terminate(); S.worker = null; }
   S.busy = false;
   host.status(t('study.ws.stopped'));
@@ -291,16 +301,17 @@ function renderPanel(host, box) {
   if (!st) {
     box.append(el('div', { className: 'pc-block' },
       el('p', { className: 'pc-note' }, t('study.ws.intro')),
-      el('div', { className: 'pc-actions' }, K.btn(t('study.ws.new_study'), () => { U.edit(host, ctx, t('study.ws.new_study_undo'), () => {}); host.renderPanel(); }, 'pc-btn is-primary', { dataset: { simNew: '1' } }))));
+      el('div', { className: 'pc-actions' }, K.btn(t('study.ws.new_study'), () => { U.edit(host, ctx, t('study.ws.new_study_undo'), () => {}); host.renderPanel(); }, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { simNew: '1' } }))));
     U.marks(host, ctx);
     return t('study.ws.heading');
   }
   const rg = host.regen, mat = materialOf(st.material);
+  const OWN = OM.loadCards(), partCard = host.part?.material?.card || null;   // own-materials.js: a card can be picked wherever a built-in is
   const set = (label, fn) => U.edit(host, ctx, label, fn);
   const g = el('div', { className: 'pc-props' },
     el('p', { className: 'pc-props-sub' }, t('study.ws.study')),
     ...K.field(t('study.ui.type'), K.sel([...FU.KINDS, ...NU.KINDS], st.kind, (v) => set(t('study.ws.study_type'), (s) => { s.kind = v; NU.ensure(s); }), { simKind: '1' })),
-    ...K.field(t('study.ws.material'), K.sel([...MATERIALS.map((m) => [m.id, m.name]), ...(typeof st.material === 'object' ? [['custom', st.material.name]] : [])], typeof st.material === 'string' ? st.material : 'custom', (v) => { if (v !== 'custom') set(t('study.ws.material'), (s) => { s.material = v; }); }, { simMaterial: '1' })),
+    ...K.field(t('study.ws.material'), K.sel([...MATERIALS.map((m) => [m.id, m.name]), ...OWN.map((c, i) => ['c' + i, c.name]), ...(partCard && !OWN.some((c) => c.name === partCard.name) ? [['part', partCard.name]] : []), ...(typeof st.material === 'object' ? [['custom', st.material.name]] : [])], typeof st.material === 'string' ? st.material : (OWN.findIndex((c) => c.name === st.material.name) >= 0 ? 'c' + OWN.findIndex((c) => c.name === st.material.name) : 'custom'), (v) => { if (v === 'custom') return; const card = v === 'part' ? partCard : v[0] === 'c' && /^c\d+$/.test(v) ? OWN[Number(v.slice(1))] : null; set(t('study.ws.material'), (s) => { s.material = card ? OM.studyMaterial(card) : v; }); }, { simMaterial: '1' })),
     el('span', { className: 'k' }, t('study.ws.properties')), el('span', { className: 'v' }, ['thermal', 'static', 'buckling'].includes(st.kind) ? t('study.ws.props_thermal', { E: U.sig(mat.E / 1000), nu: mat.nu, density: mat.density, yield: mat.yield, thermal: TH.thermalProps(mat) }) : t('study.ws.props', { E: U.sig(mat.E / 1000), nu: mat.nu, density: mat.density, yield: mat.yield })));
   TH.studyFields(host, K, st, set, g);
   NU.studyFields(host, K, st, set, g);
@@ -336,7 +347,7 @@ function renderPanel(host, box) {
   let addType = addOpts[0][0];
   box.append(el('div', { className: 'pc-block' }, el('div', { className: 'pc-actions' },
     K.sel(addOpts, addType, (v) => { addType = v; }, { simAddType: '1' }),
-    K.btn(t('study.ws.add'), () => U.addItem(host, ctx, NU.kindOfType(addType) || TH.kindOfType(addType), addType), 'pc-btn', { dataset: { simAdd: '1' } }))));
+    K.btn(t('study.ws.add'), () => U.addItem(host, ctx, NU.kindOfType(addType) || TH.kindOfType(addType), addType), 'pc-btn btn-line btn-xs-cc', { dataset: { simAdd: '1' } }))));
   U.renderItems(host, ctx, box, K, [...TH.itemKinds(st), ...NU.itemKinds(st)]);
   // solve
   const sb = el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub' }, t('study.ws.solve')));
@@ -344,8 +355,8 @@ function renderPanel(host, box) {
   for (const p of S.busy ? [] : problems) sb.append(el('div', { className: 'pc-msg' }, el('p', {}, p)));
   if (S.error) sb.append(el('div', { className: 'pc-msg is-error' }, el('p', {}, S.error)));
   sb.append(el('div', { className: 'pc-actions' },
-    K.btn(t('study.ws.solve'), () => solve(host), 'pc-btn is-primary', { disabled: S.busy || problems.length > 0, dataset: { simSolve: '1' } }),
-    K.btn(t('study.ws.stop'), () => stop(host), 'pc-btn', { disabled: !S.busy, dataset: { simStop: '1' } })));
+    K.btn(t('study.ws.solve'), () => solve(host), 'pc-btn btn-plot btn-xs-cc is-primary', { disabled: S.busy || problems.length > 0, dataset: { simSolve: '1' } }),
+    K.btn(t('study.ws.stop'), () => stop(host), 'pc-btn btn-line btn-danger btn-xs-cc', { disabled: !S.busy, dataset: { simStop: '1' } })));
   if (S.busy) { S.progressEl = el('p', { className: 'pc-note', dataset: { simProgress: '1' }, role: 'status' }, progressText()); sb.append(S.progressEl); }
   if (liveOk(st)) {   // EG.29
     sb.append(K.check(t('live.switch'), S.live, (v) => setLive(host, v), { dataset: { simLive: '1' } }));
@@ -396,6 +407,14 @@ function renderResults(host, box, K) {
     add(s.mesher === 'tet' || s.mesher === 'hex' ? t('study.ws.row.max_elem_tet') : t('study.ws.row.max_elem_voxel'), `${U.sig(r.maxVmElem.value)} MPa`);
     add(t('study.ws.row.max_disp'), t('study.ws.row.mm_at', { v: U.sig(r.maxDisp.value), at: xyz(r.maxDisp.at) }), { simMaxDisp: String(r.maxDisp.value) });
     add(t('study.ws.row.min_safety'), t('study.ws.row.safety_value', { v: U.sig(r.minSafety), y: r.material.yield }), { simSafety: String(r.minSafety) });
+    {   // own-materials.js: a card of the person's: its name, where its values came from, and which stiffness was used
+      const sm = study(host)?.material;
+      if (sm && typeof sm === 'object' && sm.name === r.material.name) {
+        add(t('study.ws.row.material'), sm.name, { simMaterialName: sm.name });
+        if (sm.sources) add(t('study.ws.row.sources'), sm.sources, { simMaterialSources: '1' });
+        if (sm.studied) add(t('study.ws.row.studied'), sm.studied, { simMaterialStudied: '1' });
+      }
+    }
     add(t('study.ws.row.applied'), `${r.loadTotal.map((v) => U.sig(v)).join(', ')} N`);
     add(t('study.ws.row.reactions'), `${r.reaction.map((v) => U.sig(v)).join(', ')} N`, { simReaction: r.reaction.join(',') });
     const st = study(host);

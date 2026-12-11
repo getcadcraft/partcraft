@@ -7,7 +7,7 @@
  * gaps, orient) and the dialog says whether it closes. Curves, points and the rest are left out and said so.
  *
  *   meshFrom3dm(bytes) → { positions (file units, or mm), indices, format: '3dm', unit: 'mm' | 'cm' | 'm' | 'in' | 'ft' | 'um',
- *                          notes [{ key, vars }], threedm { objects, cached, ours, curves, hidden } }
+ *                          notes [{ key, vars }], threedm { objects, cached, ours, curves, hidden, userObjects, userText [{ name, key, value }] } }
  *   Errors: Error.code = a ccdm.* or mesh.* key with .vars (the caller words it).
  */
 import { open3dm } from './3dm/index.js';
@@ -37,7 +37,7 @@ export function meshFromScene(scene) {
   const unitOk = PART_UNITS.has(scene.units.name);
   const s = unitOk ? 1 : scene.units.metres * 1000;   // other units: into millimetres
   const P = [], T = [];
-  const facts = { objects: 0, cached: scene.report.surfaces.cached, ours: Object.values(scene.report.surfaces.ours).reduce((a, n) => a + n, 0), curves: scene.report.curves, hidden: 0 };
+  const facts = { objects: 0, cached: scene.report.surfaces.cached, ours: Object.values(scene.report.surfaces.ours).reduce((a, n) => a + n, 0), curves: scene.report.curves, hidden: 0, userObjects: 0, userText: [] };
   const hiddenLayer = (it) => it.layer >= 0 && scene.layers[it.layer] && !scene.layers[it.layer].visible;
   const put = (items, M, depth) => {
     for (const it of items) {
@@ -52,6 +52,8 @@ export function meshFromScene(scene) {
         for (let i = 0; i < it.indices.length; i++) T.push(base + it.indices[i]);
         if (T.length / 3 > MAX_TRIS) throw new Mesh3dmError('mesh.err.too_many', { max: MAX_TRIS });
         facts.objects++;
+        // 0.14 MW.415: the user text of every object that went into the body (kept with the import feature, shown read only)
+        if (it.userText && it.userText.length) { facts.userObjects++; for (const e of it.userText) if (facts.userText.length < 500) facts.userText.push({ name: it.name || '', key: e.key, value: e.value }); }
       } else if (it.kind === 'instance' && depth < MAX_DEPTH) {
         const b = scene.blocks.get(it.block);
         if (b) put(b.items, mul(M, it.xform), depth + 1);

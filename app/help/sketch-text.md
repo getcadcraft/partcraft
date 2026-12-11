@@ -3,7 +3,7 @@ title: Text in a sketch
 summary: Put words in a sketch, pick the font, size and style, then Extrude or Cut the letters like any other profile. The text stays editable as text and is saved in the file.
 section: tasks
 order: 17
-keywords: text, lettering, font, letters, engrave, emboss, label, name plate, nameplate, bold, italic, serif, monospaced, text tool, cut text, extrude text, type, outline, hole in letters, alignment, angle
+keywords: kerning, letter spacing, tracking, tabular figures, equal-width figures, text, lettering, font, letters, engrave, emboss, label, name plate, nameplate, bold, italic, serif, monospaced, text tool, cut text, extrude text, type, outline, hole in letters, alignment, angle
 ---
 
 The {{ui:Text}} tool is under {{ui:More}} at the end of the sketch tools. It turns words into **closed outlines**: every letter is a loop, and the inside of an o, a, e or B is a hole in the loop around it. {{ui:Extrude}}, {{ui:Cut}}, {{ui:Revolve}} and the other features use those loops exactly like a rectangle or a circle you drew yourself.
@@ -28,8 +28,20 @@ Each change is one undo step.
 | Anchor x, y | The point the text hangs from: where the first line's baseline starts (left), is centered (center) or ends (right). |
 | Angle | Degrees, counterclockwise about the anchor. |
 | Align | Whether the anchor is at the start, the middle or the end of each line. |
+| Kerning | Sets pairs of letters the way the font means them (AV, To, a comma after r) by reading the font's own kerning pairs. On for a new text. |
+| Letter spacing | Adds (or, below zero, takes) an amount between all letters, in percent of the letter height: from -20 to 200. |
+| Equal-width figures | Gives every digit the width of the widest digit and centers it, so numbers in a column or on a dial line up. |
 
 Drag the letters with {{ui:Select}} to move the text; or type the anchor. Delete removes the whole text. Copy, cut and paste carry it with the rest of the sketch.
+
+## Kerning, letter spacing and equal-width figures
+
+These three settings are kept with the text, take part in undo, and work for engraved, stencil and extruded text alike. Changing one sets the letters again; the size and the place stay, and it is one undo step.
+
+- **Kerning** closes or opens a pair like AV or To. The monospaced font has no kerning pairs, so the tick changes nothing there and the panel says so. A text made before this version keeps its plain spacing until you tick Kerning.
+- **Letter spacing** is added after each letter except the last one of a line. A spacing that would make two neighboring letters cross (a very large negative number, or round letters) is refused and the text stays as it was.
+- **Equal-width figures**: the three fonts shipped with the app already have digits of one width, so the tick changes nothing for them; it matters for fonts with narrower figures. No kerning is applied between two digits then.
+- A file with any of the three needs this version or a later one: an older version refuses it instead of opening it with different spacing.
 
 ## Stencils: keep the middles of letters
 
@@ -46,14 +58,14 @@ A line under the settings says how many insides were bridged and how many were l
 
 - Bridge height works in a Cut with a depth or Through all. Part built with Exact Solids that uses a bridge height is built by the mesh kernel instead, and says so.
 - In an Emboss cut on a curved face the bars are full depth only.
-- Not tested: fonts other than the three built in, text on a curved face with a bridge height, a printed or cut sample.
+- Not tested: text along a curve, scripts that join letters, fonts other than the three built in, text on a curved face with a bridge height, a printed or cut sample.
 
 ## Good to know
 
 - The letters are made into outlines when you type, so the file does not need the font again: it opens the same everywhere. The fonts are free ones (SIL Open Font License) shipped with the app, so there is no font to install and no license to worry about for what you make with them.
 - Curves in the letters are made of short straight pieces, fine enough that a 10 mm capital is within about 0.01 mm of the true curve. With the Exact Solids add-on the letters are therefore flat-sided pieces too, not true curved surfaces.
 - A character the font has no shape for (a rare symbol, most non-Latin scripts) is skipped. Latin letters with accents, digits and common punctuation work. Left-to-right text only.
-- Letters that overlap each other (a very tight italic) can cancel where they cross; space them or use one more space.
+- Letters that overlap each other (a very tight italic) can cancel where they cross; space them or use one more space. Negative letter spacing refuses a crossing for you.
 - To raise or sink the letters out of a face, or wrap them round a cylinder or a cone, use {{ui:Emboss}}: [Emboss and engrave](topic:emboss).
 - Text has no relations or dimensions: place it with the anchor and the angle.
 - CraftScript and the part script text do not carry text yet; keep the part file.

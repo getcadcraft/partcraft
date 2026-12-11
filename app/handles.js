@@ -63,7 +63,7 @@ export class FeatureHandles {
     const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.95 });
     const tip = HM.handleTip(h);
     let along;
-    if (h.kind === 'extrude') {
+    if (h.kind === 'extrude' || h.kind === 'draft') {
       along = tv(h.dir);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(k * 0.07, k * 0.07, k * 0.9, 10), mat);
       shaft.position.copy(tv(tip).add(along.clone().multiplyScalar(k * 0.45)));
@@ -90,7 +90,7 @@ export class FeatureHandles {
     }
     // a larger, invisible grip around the arrow: easier to catch than its thin shaft
     const grip = new THREE.Mesh(new THREE.SphereGeometry(k * 0.55, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
-    grip.position.copy(tv(tip).add(along.clone().multiplyScalar(h.kind === 'extrude' ? k * 0.8 : 0)));
+    grip.position.copy(tv(tip).add(along.clone().multiplyScalar(h.kind === 'extrude' || h.kind === 'draft' ? k * 0.8 : 0)));
     g.add(grip);
     g.renderOrder = 10;
     g.userData.handle = true;
@@ -98,7 +98,7 @@ export class FeatureHandles {
     this.view.setOverlay('pc-handle', g);
     this.shown = this.hooks.fmt(h.value) + (h.kind === 'extrude' ? ' mm' : '°');
     if (document.activeElement !== this.box) this.box.value = this.shown;
-    this.box.setAttribute('aria-label', this.hooks.t(h.kind === 'extrude' ? 'app.handle.depth_label' : 'app.handle.angle_label'));
+    this.box.setAttribute('aria-label', this.hooks.t(h.kind === 'extrude' ? 'app.handle.depth_label' : h.kind === 'draft' ? 'app.handle.draft_label' : 'app.handle.angle_label'));
     this.box.title = this.hooks.t('app.handle.box_title');
     this.box.hidden = false;
     this.update();
@@ -145,6 +145,7 @@ export class FeatureHandles {
       const h = this.drag.h;
       let v;
       if (h.kind === 'extrude') { const t = HM.axisParam(h.base, h.dir, ro, rd); if (t === null) return; v = HM.dragExtrude(h, this.drag.v0, this.drag.t0, t); }
+      else if (h.kind === 'draft') { const t = HM.axisParam(h.base, h.dir, ro, rd); if (t === null) return; v = HM.dragDraft(h, this.drag.v0, this.drag.t0, t, this.size() * 1.5, e.shiftKey || e.altKey); }   // 0.14 MW.355: 0.5° steps, free with Shift or Alt
       else v = HM.dragRevolve(h, this.drag.v0, ro, rd, this.drag.v);
       if (v === this.drag.v) return;
       this.drag.v = v;
@@ -160,7 +161,7 @@ export class FeatureHandles {
     this.press = null;
     if (e.button !== 0 || !this.h || !this.hit(e)) return;
     const h = this.h, ray = this.view.ray(e.clientX, e.clientY).ray;
-    const t0 = h.kind === 'extrude' ? HM.axisParam(h.base, h.dir, ray.origin.toArray(), ray.direction.toArray()) : 0;
+    const t0 = h.kind === 'extrude' || h.kind === 'draft' ? HM.axisParam(h.base, h.dir, ray.origin.toArray(), ray.direction.toArray()) : 0;
     if (t0 === null) return;
     this.view.controls.enabled = false;   // this press may become a drag: the view must not turn (its listener runs after this one)
     this.press = { h, t0, x: e.clientX, y: e.clientY, id: e.pointerId };

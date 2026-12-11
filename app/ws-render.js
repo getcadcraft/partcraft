@@ -14,6 +14,9 @@ import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader, setStudy } from './part.js';
 import * as RF from './render-finishes.js';
 import * as SH from './render-shelf.js';
+import * as DU from './decals-ui.js';   // 0.14 MW.333: decals
+import * as DC from './decals-pc.js';
+import { gifPalette, gifEncoder } from './gif-write.js';
 import { setDocumentMaterials } from './render/materials.js';
 import { QUALITY, SIZES, sizeFor } from './render/looks.js';
 import { hiddenGeometry } from './bodies.js';
@@ -31,7 +34,10 @@ export const MINUTES = [1, 5, 15, 0];
 export const TURN_SECONDS = [4, 8, 12];
 export const TURN_FPS = [12, 24, 30];
 export const TURN_PASSES = [4, 16, 64];
-export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm' });
+export const TURN_FORMATS = ['webm', 'mp4', 'png', 'gif'];
+export const GIF_WIDTHS = [320, 480, 640];   // MW.158: the longer side of a GIF
+export const GIF_MAX_FPS = 15;
+export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480 });
 
 export function cleanChoices(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
@@ -42,7 +48,8 @@ export function cleanChoices(raw) {
     size: one(o.size, SIZE_KEYS, DEFAULTS.size), lens: one(o.lens, ['perspective', 'parallel'], DEFAULTS.lens),
     brightness: Number.isFinite(b) ? Math.min(2, Math.max(-2, Math.round(b * 2) / 2)) : 0, ground: o.ground !== false,
     minutes: one(o.minutes, MINUTES, DEFAULTS.minutes), seconds: one(o.seconds, TURN_SECONDS, DEFAULTS.seconds), fps: one(o.fps, TURN_FPS, DEFAULTS.fps),
-    passes: one(o.passes, TURN_PASSES, DEFAULTS.passes), format: one(o.format, ['webm', 'mp4', 'png'], DEFAULTS.format),
+    passes: one(o.passes, TURN_PASSES, DEFAULTS.passes), format: one(o.format, TURN_FORMATS, DEFAULTS.format),
+    gifWidth: one(o.gifWidth, GIF_WIDTHS, DEFAULTS.gifWidth),
   };
 }
 /** The shared renderer's settings for these choices (looks.js cleanSettings), on top of what the full dialog kept. */
@@ -53,8 +60,16 @@ export function renderSettingsFor(c, base = {}) {
 export function pictureSize(c, view) {
   return c.size === 'small' ? { ...SMALL } : sizeFor({ size: c.size }, view.w, view.h);
 }
+/** MW.158: a GIF's pixels and rate: the picture size made smaller until its longer side fits, at most 15 frames a second.
+ *  Fewer frames are drawn, evenly around the turn, so one turn takes the time that was set. */
+export function gifPlan(c, size) {
+  const k = Math.min(1, c.gifWidth / Math.max(size.w, size.h));
+  const fps = Math.min(GIF_MAX_FPS, c.fps);
+  return { w: Math.max(1, Math.round(size.w * k)), h: Math.max(1, Math.round(size.h * k)), fps, frames: Math.round(c.seconds * fps) };
+}
 
 const S = { host: null, choices: null, dialogSettings: null, running: null, progress: '', result: null, card: null, focus: null, override: null, last: null };
+S.decals = DU._state;   // tests
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } };
 const choices = () => S.choices || (S.choices = cleanChoices(load().choices));
 const dialogSettings = () => S.dialogSettings || (S.dialogSettings = load().dialog || {});
@@ -85,7 +100,9 @@ export function sceneItems(list) {
     const entry = RF.materialEntry(a, finishName(a.finish));
     if (entry) entries.set(entry.id, entry);
     const hidden = hiddenGeometry(s.part, s.build)?.faces || null;
-    for (const c of s.copies) items.push({ id: c.id, key: s.pid ?? 'part', mesh: s.build.mesh, matrix: c.matrix, look: RF.lookKey(a), hidden });
+    const dec = DC.sceneDecals(s.part, s.build, DU.pixelsFor(s.part));   // MW.333: each placement shows its part's decals
+    for (const e of dec.entries) entries.set(e.id, e);
+    for (const c of s.copies) items.push({ id: c.id, key: s.pid ?? 'part', mesh: s.build.mesh, matrix: c.matrix, look: RF.lookKey(a), hidden, decals: dec.items });
   }
   return { items, entries: [...entries.values()] };
 }
@@ -101,7 +118,7 @@ const viewSize = (host) => { const c = host.view.canvas; return { w: c.clientWid
 function section(host) { const s = host.view.section; return s ? { n: s.n, c: s.c } : null; }
 
 async function makeScene(host) {
-  const [{ buildScene }] = await Promise.all([import('./render-pc-scene.js')]);
+  const [{ buildScene }] = await Promise.all([import('./render-pc-scene.js'), DU.preparePictures(subjects(host).map((x) => x.part))]);
   return () => {
     const { items, entries } = sceneItems(subjects(host));
     setDocumentMaterials(entries);
@@ -140,7 +157,7 @@ function closeCard() {
 }
 function cardActions(host, list) {
   const k = kit(host), c = card(host);
-  c.acts.replaceChildren(...list.map(([label, fn, data, primary]) => k.btn(label, fn, 'pc-btn pc-btn-sm' + (primary ? ' is-primary' : ''), { dataset: data })));
+  c.acts.replaceChildren(...list.map(([label, fn, data, primary]) => k.btn(label, fn, 'pc-btn btn-xs-cc pc-btn-sm ' + (primary ? 'btn-plot is-primary' : 'btn-line'), { dataset: data })));
 }
 const stopAction = (host) => [t('pcrender.stop'), () => stop(), { pcrenderStop: '' }];
 const stop = () => S.running?.abort();
@@ -161,6 +178,8 @@ async function keepPicture(blob, name) {
   } finally { bm.close?.(); }
 }
 
+/** MW.182: the tone when a long render ends, by the shared rule (app-busy.js soundJob); a missing or refused sound never changes the render. */
+async function startSound() { try { return (await import('./app-busy.js')).soundJob(); } catch { return { end() {} }; } }
 function busy(host, on) { if (!on) S.running = null; host.renderPanel(); host.renderAll(); }
 
 export async function renderPicture(host) {
@@ -174,7 +193,8 @@ export async function renderPicture(host) {
   k.say.textContent = c.engine === 'hq' ? t('pcrender.preparing') : t('pcrender.rendering', { pct: 0 });
   cardActions(host, [stopAction(host)]);
   busy(host, true);
-  let scene = null;
+  const snd = await startSound();
+  let outcome = 'done', scene = null;
   try {
     scene = (await makeScene(host))();
     const onProgress = (frac, canvas) => {
@@ -207,9 +227,10 @@ export async function renderPicture(host) {
     return S.last;
   } catch (e) {
     closeCard();
+    outcome = 'thrown';
     host.status(t('pcrender.failed', { error: String(e?.message || e) }), true);
     return null;
-  } finally { scene?.dispose?.(); busy(host, false); }
+  } finally { scene?.dispose?.(); busy(host, false); snd.end(ctrl.signal.aborted ? 'stopped' : outcome); }
 }
 
 export async function renderTurntable(host) {
@@ -218,20 +239,26 @@ export async function renderTurntable(host) {
   closeCard();
   const c = choices(), settings = renderSettingsFor({ ...c, engine: 'fast' }, dialogSettings());
   const size = S.override || pictureSize(c, viewSize(host));
-  const w = Math.max(2, Math.round(Math.min(1920, size.w) / 2) * 2), h = Math.max(2, Math.round((size.h * Math.min(1, 1920 / size.w)) / 2) * 2);
-  const fps = S.override?.fps || c.fps, frames = S.override?.frames || c.seconds * c.fps, passes = S.override?.passes || c.passes;
+  const gif = c.format === 'gif' ? gifPlan({ ...c, fps: S.override?.fps || c.fps }, size) : null;
+  const w = gif ? gif.w : Math.max(2, Math.round(Math.min(1920, size.w) / 2) * 2), h = gif ? gif.h : Math.max(2, Math.round((size.h * Math.min(1, 1920 / size.w)) / 2) * 2);
+  const fps = gif ? gif.fps : S.override?.fps || c.fps, frames = S.override?.frames || (gif ? gif.frames : c.seconds * c.fps), passes = S.override?.passes || c.passes;
   const ctrl = (S.running = new AbortController());
   const k = card(host);
   k.say.textContent = t('pcrender.turn.progress', { i: 0, n: frames });
   cardActions(host, [stopAction(host)]);
   busy(host, true);
-  let scene = null, sink = null;
+  const snd = await startSound();
+  let outcome = 'done', scene = null, sink = null;
   try {
     const [RC, VID] = await Promise.all([import('./render/render-core.js'), import('./render/video.js')]);
-    const sup = await VID.videoSupport(w, h, fps);
-    const kind = c.format === 'png' ? 'png' : sup[c.format] ? c.format : sup.webm ? 'webm' : 'png';
+    let kind = 'gif';
+    if (!gif) {
+      const sup = await VID.videoSupport(w, h, fps);
+      kind = c.format === 'png' ? 'png' : sup[c.format] ? c.format : sup.webm ? 'webm' : 'png';
+    }
     scene = (await makeScene(host))();
-    sink = await VID.createVideoSink({ kind, w, h, fps });
+    sink = gif ? gifSink({ w, h, fps, signal: ctrl.signal, say: (i, n) => { k.say.textContent = t('pcrender.turn.gif.writing', { i, n }); } })
+      : await VID.createVideoSink({ kind, w, h, fps });
     const angles = (i) => (2 * Math.PI * i) / frames;   // one full turn; the last frame stops one step short, so it loops
     const r = await RC.renderFrames(scene, settings, {
       w, h, frames, passes, signal: ctrl.signal,
@@ -245,21 +272,52 @@ export async function renderTurntable(host) {
     S.last = { engine: 'turntable', w, h, frames: r.frames, of: frames, kind, ms: r.ms, stopped: r.stopped };
     if (r.stopped) { sink.abort(); sink = null; closeCard(); host.status(t('pcrender.turn.stopped', { i: r.frames, n: frames })); return S.last; }
     const out = await sink.finish(); sink = null;
+    if (out.stopped !== undefined) {   // MW.158: Stop while the GIF was being written
+      S.last.stopped = true; closeCard(); host.status(t('pcrender.turn.gif.stopped', { i: out.stopped, n: r.frames })); return S.last;
+    }
     S.last.bytes = out.blob.size;
     const url = URL.createObjectURL(out.blob);
     S.result = { url, blob: out.blob };
-    if (out.ext !== 'zip') k.pic.replaceChildren(host.el('video', { src: url, controls: true, loop: true, muted: true, autoplay: true, playsInline: true, dataset: { pcrenderVideo: '' } }));
-    k.say.textContent = t(out.ext === 'zip' ? 'pcrender.turn.done_zip' : 'pcrender.turn.done', { n: r.frames, w, h, s: (r.ms / 1000).toFixed(1) });
+    if (out.ext === 'gif') k.pic.replaceChildren(host.el('img', { src: url, alt: t('pcrender.turn.gif.alt', { name: baseName(host) }), width: w, height: h, dataset: { pcrenderGif: '' } }));
+    else if (out.ext !== 'zip') k.pic.replaceChildren(host.el('video', { src: url, controls: true, loop: true, muted: true, autoplay: true, playsInline: true, dataset: { pcrenderVideo: '' } }));
+    const said = { n: r.frames, w, h, s: (r.ms / 1000).toFixed(1) };
+    k.say.textContent = out.ext === 'gif' ? t('pcrender.turn.gif.done', { ...said, mb: (out.blob.size / 1e6).toFixed(2) }) : t(out.ext === 'zip' ? 'pcrender.turn.done_zip' : 'pcrender.turn.done', said);
     cardActions(host, [
-      [t('pcrender.turn.save'), () => host.downloadBlob(t('pcrender.turn.file', { name: baseName(host) }) + '.' + out.ext, out.blob, out.mime), { pcrenderSave: '' }, true],
+      [t(out.ext === 'gif' ? 'pcrender.turn.gif.save' : 'pcrender.turn.save'), () => host.downloadBlob(t('pcrender.turn.file', { name: baseName(host) }) + '.' + out.ext, out.blob, out.mime), { pcrenderSave: '' }, true],
       [t('pcrender.close'), () => closeCard(), { pcrenderClose: '' }],
     ]);
     return S.last;
   } catch (e) {
     closeCard();
+    outcome = 'thrown';
     host.status(t('pcrender.failed', { error: String(e?.message || e) }), true);
     return null;
-  } finally { sink?.abort(); scene?.dispose?.(); busy(host, false); }
+  } finally { sink?.abort(); scene?.dispose?.(); busy(host, false); snd.end(ctrl.signal.aborted ? 'stopped' : outcome); }
+}
+
+/** MW.158: the turntable's frames kept as pixels, then written as one looping GIF, a frame at a time with a yield so the
+ *  progress line moves and Stop answers. The same shape as render/video.js's sink; stopped: n = nothing was made. */
+function gifSink({ w, h, fps, signal, say }) {
+  const frames = [];
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  const rest = () => new Promise((res) => setTimeout(res, 0));
+  return {
+    async add(canvas) { g.drawImage(canvas, 0, 0, w, h); frames.push(g.getImageData(0, 0, w, h).data); await rest(); },
+    async finish() {
+      const n = frames.length;
+      say(0, n); await rest();
+      const enc = gifEncoder({ w, h, palette: gifPalette(frames), delayMs: 1000 / fps });
+      for (let i = 0; i < n; i++) {
+        if (signal.aborted) return { stopped: i };
+        enc.add(frames[i]); frames[i] = null;
+        say(i + 1, n); await rest();
+      }
+      if (signal.aborted) return { stopped: n };
+      return { blob: new Blob([enc.finish()], { type: 'image/gif' }), ext: 'gif', mime: 'image/gif' };
+    },
+    abort() { frames.length = 0; },
+  };
 }
 
 /** The shared Render dialog (render/render-ui.js: camera, denoise, render elements, queue, other engines) on the same scene. */
@@ -331,8 +389,8 @@ function renderPanel(host, box) {
     ...field(t('pcrender.quality'), select(Object.keys(QUALITY).map((v) => [v, t('pcrender.quality.' + v, { n: QUALITY[v] })]), c.quality, 'quality', { pcrenderQuality: '' })));
   if (c.engine === 'hq') shot.append(...field(t('pcrender.limit'), select(MINUTES.map((v) => [v, v ? t('pcrender.minutes', { n: v }) : t('pcrender.minutes.none')]), c.minutes, 'minutes', { pcrenderMinutes: '' })));
   const goRow = el('div', { className: 'pc-actions' },
-    K.btn(t('pcrender.go'), () => renderPicture(host), 'pc-btn is-primary', { dataset: { pcrenderGo: '' }, disabled: !!S.running || !list.length }),
-    K.btn(t('pcrender.all_settings'), () => openSettings(host), 'pc-btn', { dataset: { pcrenderAll: '' }, disabled: !!S.running || !list.length }));
+    K.btn(t('pcrender.go'), () => renderPicture(host), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { pcrenderGo: '' }, disabled: !!S.running || !list.length }),
+    K.btn(t('pcrender.all_settings'), () => openSettings(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderAll: '' }, disabled: !!S.running || !list.length }));
   const pic = el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.picture')), shot, goRow,
     el('p', { className: 'pc-note' }, c.engine === 'hq' ? t('pcrender.engine.hq.note') : t('pcrender.engine.fast.note')));
   if (section(host)) pic.append(el('p', { className: 'pc-note' }, t('pcrender.section_note')));
@@ -341,10 +399,15 @@ function renderPanel(host, box) {
     ...field(t('pcrender.turn.seconds'), select(TURN_SECONDS.map((v) => [v, t('pcrender.turn.seconds.n', { n: v })]), c.seconds, 'seconds', { pcrenderSeconds: '' })),
     ...field(t('pcrender.turn.fps'), select(TURN_FPS.map((v) => [v, String(v)]), c.fps, 'fps', { pcrenderFps: '' })),
     ...field(t('pcrender.turn.smooth'), select(TURN_PASSES.map((v) => [v, t('pcrender.turn.passes', { n: v })]), c.passes, 'passes', { pcrenderPasses: '' })),
-    ...field(t('pcrender.turn.format'), select(['webm', 'mp4', 'png'].map((v) => [v, t('pcrender.turn.format.' + v)]), c.format, 'format', { pcrenderFormat: '' })));
-  box.append(look, pic, el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.turn.title')), turn,
-    el('div', { className: 'pc-actions' }, K.btn(t('pcrender.turn.go'), () => renderTurntable(host), 'pc-btn', { dataset: { pcrenderTurn: '' }, disabled: !!S.running || !list.length })),
+    ...field(t('pcrender.turn.format'), select(TURN_FORMATS.map((v) => [v, t('pcrender.turn.format.' + v)]), c.format, 'format', { pcrenderFormat: '' })));
+  if (c.format === 'gif') {
+    turn.append(...field(t('pcrender.turn.gif.width'), select(GIF_WIDTHS.map((v) => [v, t('pcrender.turn.gif.width.n', { n: v })]), c.gifWidth, 'gifWidth', { pcrenderGifWidth: '' })),
+      el('p', { className: 'pc-note span', dataset: { pcrenderGifNote: '' } }, t('pcrender.turn.gif.note', { px: c.gifWidth, fps: Math.min(GIF_MAX_FPS, c.fps) })));
+  }
+  box.append(look, DU.panel(host, K, { readOnly: host.mode === 'assembly' }), pic, el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.turn.title')), turn,
+    el('div', { className: 'pc-actions' }, K.btn(t('pcrender.turn.go'), () => renderTurntable(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderTurn: '' }, disabled: !!S.running || !list.length })),
     el('p', { className: 'pc-note' }, t('pcrender.turn.note'))));
+  DU.overlay(host);
   return t('pcrender.ws.label');
 }
 function sizeLabel(key, view) {
@@ -378,7 +441,7 @@ export const WORKSPACE = lazyLabels(registerWorkspace({
     S.host = host; S.focus = null;
     if (typeof document !== 'undefined' && !document.getElementById('pc-render-css')) { const st = host.el('style', { id: 'pc-render-css' }); st.textContent = CSS; document.head.append(st); }
   },
-  exit() { stop(); closeCard(); },
+  exit() { stop(); closeCard(); DU.clear(); },
   command(cmd, host) {
     if (cmd === 'render-picture') { renderPicture(host); return true; }
     if (cmd === 'render-turntable') { renderTurntable(host); return true; }
@@ -388,6 +451,7 @@ export const WORKSPACE = lazyLabels(registerWorkspace({
   },
   renderPanel,
   onPick(hit, host) {
+    if (DU.onPick(hit, host)) return;   // MW.333: a face click for Add decal / Put on face / Copy to face
     if (hit?.inst === undefined) return;
     S.focus = host.assembly()?.asm.instances.find((i) => i.id === hit.inst)?.part ?? null;
     host.renderPanel();

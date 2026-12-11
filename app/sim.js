@@ -58,6 +58,9 @@ function material(m) {
   if (typeof m === 'string') return materialById(m) ? m : bad(t('study.sim.err.unknown_material'));
   const c = readMaterial(m), out = { name: c.name, E: c.E, nu: c.nu, density: c.density, yield: c.yield };
   for (const k of ['k', 'cp', 'alpha']) if (c[k] !== undefined) out[k] = c[k];   // thermal values, optional (sim-thermal.js)
+  // own-materials.js: what the report prints about a card (the study stays linear and isotropic: the curve and tensile strength are not read)
+  for (const k of ['sources', 'studied']) if (typeof m[k] === 'string' && m[k]) out[k] = m[k].replace(/[\u0000-\u001f]/g, ' ').slice(0, 600);
+  if (typeof m.tensile === 'number' && Number.isFinite(m.tensile) && m.tensile > 0 && m.tensile <= 1e5) out.tensile = m.tensile;
   return out;
 }
 function items(list, read) {

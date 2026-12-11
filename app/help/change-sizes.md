@@ -67,7 +67,7 @@ The numbers you give are the ones you can change. A few habits make later change
 
 - **One number driving several:** use parameters and equations: [Drive a part with parameters](topic:parameters).
 - **Several sizes of one part:** save each as a [configuration](topic:design-tables); they are kept in the part file.
-- **Arithmetic in a number box:** type `=40/2` or `=width / 2`. That makes an equation; see [Equations both ways](topic:equations-two-way).
-- **Inch units:** the part shows millimeters. In a number box with `=`, or in a parameter, `2in` is turned into 50.8.
+- **Arithmetic in a number box:** type `40/2` and the box takes 20; see [what a size box reads](topic:relations-dimensions). Start it with `=`, as in `=width / 2`, to keep it as an equation; see [Equations both ways](topic:equations-two-way).
+- **Inch units:** the part shows millimeters. Type `2in` or `1 1/2in` in a size box and it is turned into millimeters. After `=`, and in a parameter, put the unit on a number such as `0.375in`.
 
 See [What is not built yet](topic:not-built-yet).

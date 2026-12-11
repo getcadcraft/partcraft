@@ -41,10 +41,13 @@
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
 import * as P from './part.js';
+import { readColor } from './sketch-color.js';
 import { parse as parseExpr, evaluate, literal, formatNumber, ExprError } from './expr.js';
-import { evaluateVars, nameProblem, emptyParams, valueProblem, LIMITS as PLIMITS } from './params.js';
+import { evaluateVars, nameProblem, emptyParams, valueProblem, cleanFrom, cleanSlider, flatParams, LIMITS as PLIMITS } from './params.js';
 import { PARAM_FIELDS, partAdapter, applyPartParams, paramTargetKeys } from './params-part.js';
+import { settleScrew, screwValues, isTyped } from './screw-sizes.js';   // 0.14 MW.159
 import { EXPECT_KINDS, EXPECT_OPS, MAX_EXPECTS, MAX_NOTE } from './expect.js';
+import { parseRule, RuleError } from './select-rules.js';   // 0.14 MW.309
 import { t } from './i18n.js';
 
 export const SCRIPT_VERSION = 1;
@@ -58,14 +61,26 @@ export class ScriptError extends Error {
   }
 }
 
-const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs', 'expect']);
+const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'expect', 'props']);
 const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
 const BARE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9-]{0,40}$/;
 const WORD_RE = /^[A-Za-z0-9_.:@~#+-]+$/;
 const RESERVED_WORDS = new Set(['yes', 'no', 'true', 'false', 'none', 'null', 'json']);
 
+/** Every kind of line the reader takes (0.14 MW.135): script-grammar.js must list them all; its test compares the two. */
+export const statementKinds = () => ({ top: [...TOP], features: Object.keys(P.FEATURE_LABELS), entities: [...ENTITY_KW], sketchWords: ['on', 'seq'], relations: Object.keys(S.CONSTRAINTS) });
+
 // ================================================================= lexing
+
+/** A parameter's recorded source (0.14 MW.127): a comment line, so older readers pass over it. */
+const SOURCE_LINE = /^[ \t]*#@source[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+([a-z]+)(?:[ \t]+(.*?))?[ \t]*\r?$/gm;
+/** 0.14 MW.541: a source's link, page and quote, and Precise mode: comment lines too ("#@sourceref <name> {json}", "#@precise"). */
+const SOURCEREF_LINE = /^[ \t]*#@sourceref[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
+const PRECISE_LINE = /^[ \t]*#@precise[ \t]*\r?$/m;
+const SLIDER_LINE = /^[ \t]*#@slider[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
+const NOZZLE_LINE = /^[ \t]*#@nozzle[ \t]+([0-9]*\.?[0-9]+)[ \t]*\r?$/m;
+const unquoteSafe = (s) => { try { const x = JSON.parse(s); return typeof x === 'string' ? x : s; } catch { return s; } };
 
 /** Cut a comment: "#" at the start or after whitespace, outside "quotes". */
 function stripComment(s) {
@@ -200,6 +215,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
           const [k, v] = keyValue(pr.body);
           if (k === 'resolution') { const n = literal(v); if (n === null || !Number.isInteger(n) || n < 8 || n > 512) fail(pr.n, t('xch.script.resolution')); else raw.resolution = n; }
           else if (k === 'units') { if (v !== 'mm') fail(pr.n, t('xch.script.units')); }
+          else if (k === 'print-clearance') { const n = literal(v); if (n === null || !(n >= 0 && n <= 2)) fail(pr.n, t('pgap.script.bad')); else raw.printClearance = n; }   // 0.14 MW.176
           else fail(pr.n, t('xch.script.not_part_setting', { word: clip(k) }));
         }
       } else if (st.kw === 'param') {
@@ -226,7 +242,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
         rollbackStmt = st; noProps(st, fail);
       } else if (st.kw === 'drawing') {
         raw.drawing = jsonValue(st.rest); noProps(st, fail);
-      } else if (st.kw === 'material' || st.kw === 'configs') {
+      } else if (st.kw === 'material' || st.kw === 'configs' || st.kw === 'rules' || st.kw === 'props') {
         raw[st.kw] = jsonValue(st.rest); noProps(st, fail);   // 0.4 P14 material, P18 configurations (part.js reads both)
       } else if (st.kw === 'study') {
         const tk = token(st.rest);
@@ -236,6 +252,33 @@ export function scriptToPart(text, { readFile = null } = {}) {
     } catch (e) { fail(st.line, e.message); }
   }
   if (featStmts.length > 2000) fail(featStmts[2000].line, t('xch.script.max_features'));
+
+  // 0.14 MW.127: where each value came from travels in comment lines ("#@source <name> <kind> "how""), which a reader
+  // that does not know them skips; a line naming no parameter or no known kind is skipped here too
+  for (const m of String(text).matchAll(SOURCE_LINE)) {
+    const v = params.vars.find((x) => x.name === m[1]);
+    const from = v && cleanFrom({ kind: m[2], how: m[3] ? String(unquoteSafe(m[3])) : '' });
+    if (from) v.from = from;
+  }
+
+  for (const m of String(text).matchAll(SOURCEREF_LINE)) {
+    const v = params.vars.find((x) => x.name === m[1]);
+    let ref = null;
+    try { ref = JSON.parse(m[2]); } catch { /* a damaged line is skipped */ }
+    const from = v?.from && ref && typeof ref === 'object' ? cleanFrom({ ...v.from, link: ref.link, page: ref.page, quote: ref.quote }) : null;
+    if (from) v.from = from;
+  }
+  if (PRECISE_LINE.test(String(text))) params.precise = true;
+
+  // 0.14 MW.177: sliders and the nozzle width, in comment lines too ("#@slider <name> {json}", "#@nozzle <mm>")
+  for (const m of String(text).matchAll(SLIDER_LINE)) {
+    const v = params.vars.find((x) => x.name === m[1]);
+    let slider = null;
+    try { slider = v && cleanSlider(JSON.parse(m[2])); } catch { /* a damaged line is skipped */ }
+    if (slider) v.slider = slider;
+  }
+  const nz = NOZZLE_LINE.exec(String(text));
+  if (nz) raw.nozzle = Number(nz[1]);   // part.js keeps it only inside its range
 
   // parameter values (for placeholders of driven numbers and expressions in coordinates)
   const ev = evaluateVars(params);
@@ -338,6 +381,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
     for (const pr of st.props) {
       try {
         if (/^id\s/.test(pr.body)) continue;
+        if (f.type === 'sketch' && /^buildWhen\s/.test(pr.body)) { feat.buildWhen = unquoteSafe(pr.body.slice(9).trim()); continue; }   // 0.14 MW.227
         if (f.type === 'sketch') { sketchProp(feat, pr); continue; }
         const [k, v] = keyValue(pr.body);
         if (!KEY_RE.test(k)) throw new Error(t('xch.script.not_setting_name', { word: clip(k) }));
@@ -351,13 +395,15 @@ export function scriptToPart(text, { readFile = null } = {}) {
       try { finishSketch(feat, st.line); } catch (e) { fail(st.line, e.message); }
       sketchLines.set(id, st.line);
     }
+    settleScrew(feat, [...done]);   // 0.14 MW.159: a size written beside `screw` is typed over; the table fills the rest
     raw.features.push(feat);
   }
 
   function featureProp(feat, k, v, line) {
     const type = feat.type;
+    if (k === 'buildWhen') { feat.buildWhen = unquote(v.trim()); return; }   // 0.14 MW.227
     if (k === 'suppressed') { const b = v === '' ? true : boolWord(v); if (b === null) throw new Error(t('xch.script.suppressed')); if (b) feat.suppressed = true; else delete feat.suppressed; return; }
-    if (k === 'sketch' && ['extrude', 'revolve', 'hole', 'sweep', 'addonfeature'].includes(type)) { feat.sketch = ref(oneToken(v, 'sketch'), line); return; }
+    if (k === 'sketch' && ['extrude', 'revolve', 'hole', 'sweep', 'addonfeature', 'sheetbase', 'sheetcontour', 'sheetjog', 'sheetbend'].includes(type)) { feat.sketch = ref(oneToken(v, 'sketch'), line); return; }   // the sheet types name their sketch too (0.14 MW.137)
     if (k === 'seeds' && ['lpattern', 'cpattern', 'mirror'].includes(type)) { feat.seeds = v.trim() === 'body' && type === 'mirror' ? 'body' : tokens(v).map((tk) => ref(tk, line)); if (!feat.seeds.length) throw new Error(t('xch.script.seeds')); return; }
     if ((k === 'dir' && type === 'lpattern') || (k === 'axis' && type === 'cpattern')) { feat[k] = readDir(v, line); return; }
     if (k === 'axis' && type === 'revolve') {
@@ -368,7 +414,19 @@ export function scriptToPart(text, { readFile = null } = {}) {
       return;
     }
     if (k === 'plane' && type === 'mirror') { feat.plane = readPlane(v, line); return; }
-    if ((k === 'edge' || k === 'face') && v !== 'none' && !v.startsWith('json')) {   // "edge none" / "face json …": a design feature's own key
+    if (type === 'cellgrid' && k === 'sketch' && v.trim() !== 'none') { feat.sketch = ref(oneToken(v, 'sketch'), line); return; }   // 0.14 MW.144: a grid's outline is a sketch's name
+    if ((k === 'edges' || k === 'faces') && /^where(\s|$)/.test(v) && ['fillet', 'chamfer', 'shell'].includes(type) && (k === 'edges') === (type !== 'shell')) {   // 0.14 MW.309: faces and edges picked by rule, found again at every rebuild
+      const text = v.replace(/^where\s*/, '').trim();
+      try { parseRule(text, k); } catch (e) { if (e instanceof RuleError) throw new Error(e.message); throw e; }
+      const rk = k === 'edges' ? 'edgeRule' : 'faceRule';
+      if (feat[rk] !== undefined) throw new Error(t('xch.script.rule_twice', { key: k }));
+      feat[rk] = text;
+      if (!Array.isArray(feat[k])) feat[k] = [];
+      const seen = listed.get(feat) || new Set();
+      listed.set(feat, seen); seen.add(k);
+      return;
+    }
+    if ((k === 'edge' || k === 'face') && !(type === 'cellgrid' && k === 'edge') && !(type === 'hardware' && k === 'edge') && v !== 'none' && !v.startsWith('json')) {   // (a cell grid's "edge whole | clip" and a knob's "edge none | chamfer | round" are choices; 0.14 MW.525)   // "edge none" / "face json …": a design feature's own key
       const key = k + 's', seen = listed.get(feat) || new Set();
       listed.set(feat, seen);
       if (!seen.has(key)) { feat[key] = []; seen.add(key); }
@@ -463,6 +521,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
     const kw = tk.tok, rest = tk.rest.trim();
     if (kw === 'on') { if (label || mods.length) throw new Error(t('xch.script.on_plane_only')); feat.plane = readPlane(rest, pr.n); return; }
     if (kw === 'seq') return;
+    if (kw === 'color') { const c = readColor('#' + rest); if (c) feat.color = c; return; }   // 0.14 MW.162 (written without the #, which starts a comment)
     if (ENTITY_KW.has(kw)) {
       if (label) throw new Error(t('xch.script.geometry_label'));
       if (sk.entities.length >= 5000) throw new Error(t('xch.script.max_geometry'));
@@ -584,7 +643,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
     }
   }
   params.links = links.map(({ target, expr }) => ({ target, expr }));
-  if (params.vars.length || params.links.length) raw.params = params;
+  if (params.vars.length || params.links.length || params.precise) raw.params = params;
   if (expects.length) raw.expects = expects;
   if (errors.length) throw new ScriptError(errors);
 
@@ -648,7 +707,10 @@ const clip = (s) => String(s).slice(0, 40);
  * written beside the script and named by "step-file" (with { inlineStep: true } the STEP goes inside the script).
  * { exact: true } writes every number with all its digits (default: 12 significant digits).
  */
-export function partToScript(part, { exact = false, inlineStep = false, comment = true } = {}) {
+export function partToScript(part, { exact = false, inlineStep = false, comment = true, only = null, leanOn = null, paramsOnly = null, notes = null } = {}) {
+  // 0.14 MW.402 (Record steps, script-record.js): { only: Set of feature ids } writes just those features in history order (no expectations,
+  // rollback or part-level tables); { leanOn: Set } adds one "needs:" comment per feature from before; { paramsOnly: Set of names } limits
+  // the parameters written; { notes: [text] } adds comment lines at the top. All absent → the whole part, as always.
   const num = (v) => (exact ? String(Object.is(v, -0) ? 0 : v) : formatNumber(v));
   // positions (sketch points, picked points) carry the solver's residue (30.0000000000558): written to 9 decimals of
   // a millimetre, which the reader solves back onto the relations
@@ -700,33 +762,52 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
   const isFaceRef = (r) => r && typeof r.name === 'string' && /^\S+$/.test(r.name) && !r.name.includes('[') && !r.name.includes('"') && Object.keys(r).every((k) => k === 'name' || (k === 'at' && Array.isArray(r.at) && r.at.length === 3));
 
   if (comment) out.push(`# ${part.name} — a PartCraft script. A line at the left edge starts a statement; indented lines are its settings.`);
+  for (const n of notes || []) out.push(`# ${String(n).replace(/[\r\n]+/g, ' ')}`);
   out.push(`pcscript ${SCRIPT_VERSION}`);   // i18n-ignore: pcscript file text
   out.push(`part ${JSON.stringify(part.name)}`, `  resolution ${part.resolution}`);   // i18n-ignore: pcscript file text
-  if (part.params?.vars?.length) {
+  if (part.printClearance !== undefined) out.push(`  print-clearance ${part.printClearance}`);   // i18n-ignore: pcscript file text
+  if (part.params?.precise) out.push('  #@precise');   // i18n-ignore: pcscript file text
+  if (part.nozzle) out.push(`  #@nozzle ${part.nozzle}`);   // i18n-ignore: pcscript file text
+  const vars = (part.params ? flatParams(part.params).vars : []).filter((v) => !paramsOnly || paramsOnly.has(v.name));   // 0.14 MW.227: a shared file's names are written as parameters
+  if (vars.length) {
     out.push('');
-    for (const v of part.params.vars) {
+    for (const v of vars) {
       out.push(`param ${v.name} = ${v.expr}`);
       if (v.note) out.push(`  note ${/[#"\\]|^\s|\s$/.test(v.note) ? JSON.stringify(v.note) : v.note}`);   // i18n-ignore: pcscript file text
+      if (v.from) out.push(`  #@source ${v.name} ${v.from.kind}${v.from.how ? ' ' + JSON.stringify(v.from.how) : ''}`);   // i18n-ignore: pcscript file text
+      if (v.from && (v.from.link || v.from.page || v.from.quote)) out.push(`  #@sourceref ${v.name} ${JSON.stringify({ ...(v.from.link ? { link: v.from.link } : {}), ...(v.from.page ? { page: v.from.page } : {}), ...(v.from.quote ? { quote: v.from.quote } : {}) })}`);   // i18n-ignore: pcscript file text
+      if (v.slider) out.push(`  #@slider ${v.name} ${JSON.stringify(v.slider)}`);   // i18n-ignore: pcscript file text
     }
   }
   let maxN = 0;
+  if (leanOn && leanOn.size) { out.push(''); for (const f of part.features) if (leanOn.has(f.id)) out.push(`# ${t('xch.script.needs', { name: f.name })}`); }
   for (const f of part.features) {
+    if (only && !only.has(f.id)) continue;
     out.push('');
     out.push(`${f.type} ${tok(f.name)}`);
     const want = 'f' + (maxN + 1);
     if (f.id !== want) out.push(`  id ${f.id}`);   // i18n-ignore: pcscript file text
     maxN = Math.max(maxN, +f.id.slice(1));
     if (f.suppressed) out.push('  suppressed');
+    if (f.buildWhen) out.push(`  buildWhen ${JSON.stringify(f.buildWhen)}`);   // i18n-ignore: pcscript file text
     if (f.type === 'sketch') { writeSketch(f); continue; }
+    const tabled = f.type === 'hole' ? screwValues(f) || {} : {};   // 0.14 MW.159: the table's own sizes are not written
     for (const [k, v] of Object.entries(f)) {
-      if (['id', 'type', 'name', 'suppressed'].includes(k)) continue;
+      if (['id', 'type', 'name', 'suppressed', 'buildWhen'].includes(k)) continue;
       const key = f.id + '.' + k;
+      if (k in tabled && !isTyped(f, k) && !links.has(key)) continue;
       if (links.has(key)) { out.push(`  ${k} = ${links.get(key)}`); continue; }
       if (k === 'sketch' && typeof v === 'string') { out.push(`  sketch ${fref(v)}`); continue; }   // i18n-ignore: pcscript file text
       if (k === 'seeds' && ['lpattern', 'cpattern', 'mirror'].includes(f.type)) { out.push(`  seeds ${v === 'body' ? 'body' : Array.isArray(v) && v.length ? v.map(fref).join(', ') : generic(v)}`); continue; }   // i18n-ignore: pcscript file text
       if ((k === 'dir' && f.type === 'lpattern') || (k === 'axis' && f.type === 'cpattern')) { out.push(`  ${k} ${dirS(v)}`); continue; }
       if (k === 'axis' && f.type === 'revolve') { out.push(`  axis ${v === null ? 'first' : typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_:-]*$/.test(v) && !['x', 'y', 'z', 'first'].includes(v) ? v : dirS(v)}`); continue; }   // i18n-ignore: pcscript file text
       if (k === 'plane' && f.type === 'mirror') { out.push(`  plane ${planeS(v)}`); continue; }   // i18n-ignore: pcscript file text
+      if ((k === 'edges' || k === 'faces') && typeof f[k === 'edges' ? 'edgeRule' : 'faceRule'] === 'string' && Array.isArray(v) && v.every(k === 'edges' ? isEdgeRef : isFaceRef)) {   // 0.14 MW.309: a rule, written as typed
+        for (const e of v) out.push(k === 'edges' ? `  edge ${e.faces[0]} ${e.faces[1]}${e.at ? ` [at ${vecS(e.at)}]` : ''}` : `  face ${e.name}${e.at ? ` [at ${vecS(e.at)}]` : ''}`);   // i18n-ignore: pcscript file text
+        out.push(`  ${k} where ${f[k === 'edges' ? 'edgeRule' : 'faceRule']}`);   // i18n-ignore: pcscript file text
+        continue;
+      }
+      if ((k === 'edgeRule' || k === 'faceRule') && typeof v === 'string') continue;   // (written with its list above)
       if (k === 'edges' && Array.isArray(v) && v.length && v.every(isEdgeRef)) { for (const e of v) out.push(`  edge ${e.faces[0]} ${e.faces[1]}${e.at ? ` [at ${vecS(e.at)}]` : ''}`); continue; }   // i18n-ignore: pcscript file text
       if (k === 'faces' && Array.isArray(v) && v.length && v.every(isFaceRef)) { for (const r of v) out.push(`  face ${r.name}${r.at ? ` [at ${vecS(r.at)}]` : ''}`); continue; }   // i18n-ignore: pcscript file text
       if (f.type === 'import' && k === 'step') {
@@ -743,6 +824,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       out.push(`  ${k} ${generic(v)}`);
     }
   }
+  if (only) return { text: out.join('\n') + '\n', files };   // Record steps: the steps alone
   const expDefault = (part.expects || []).every((e, i) => e.id === 'e' + (i + 1));   // ids are written only when they are not e1, e2 … (then for every one)
   for (const e of part.expects || []) {   // 0.13 MW.52
     const side = (x, ex) => (ex !== undefined ? ex : num(x));
@@ -756,13 +838,16 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
     out.push('', `rollback ${fref(part.features[part.rollback].id)}`);   // i18n-ignore: pcscript file text
   }
   if (part.material) out.push('', 'material json ' + JSON.stringify(part.material));   // i18n-ignore: pcscript file text
+  if (part.props) out.push('', 'props json ' + JSON.stringify(part.props));   // i18n-ignore: pcscript file text
   if (part.configs && part.configs.rows && part.configs.rows.length) out.push('', 'configs json ' + JSON.stringify(part.configs));   // i18n-ignore: pcscript file text
+  if (part.rules && part.rules.length) out.push('', 'rules json ' + JSON.stringify(part.rules));   // i18n-ignore: pcscript file text
   if (part.drawing) out.push('', 'drawing json ' + JSON.stringify(part.drawing));   // i18n-ignore: pcscript file text
   if (part.studies) for (const [k, v] of Object.entries(part.studies)) out.push('', `study ${k} json ` + JSON.stringify(v));   // i18n-ignore: pcscript file text
   return { text: out.join('\n') + '\n', files };
 
   function writeSketch(f) {
     out.push(`  on ${planeS(f.plane)}`);   // i18n-ignore: pcscript file text
+    if (f.color) out.push(`  color ${f.color.slice(1)}`);   // i18n-ignore: pcscript file text
     const sk = f.sketch;
     // sides and fix values are compared with what the reader will measure: the geometry as written
     const skW = JSON.parse(JSON.stringify(sk));

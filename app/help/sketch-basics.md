@@ -3,7 +3,7 @@ title: Draw your first sketch
 summary: Open a sketch on a plane or a flat face, draw lines, rectangles, circles, arcs, points and centerlines, round a corner, select, drag and delete.
 section: tasks
 order: 10
-keywords: sketch, draw, line, rectangle, circle, arc, point, centerline, construction, fillet, sketch fillet, round corner, snap, select, window, drag, profile
+keywords: sketch, draw, line, rectangle, square, circle, arc, point, centerline, construction, fillet, sketch fillet, round corner, fillet arc, fillet circle, fillet ellipse, snap, select, window, drag, profile, sketch color, colour
 ---
 
 Every solid starts as a sketch: a flat drawing on a plane. This walkthrough covers the drawing tools. Tying the sketch down with relations and dimensions is in [Fully define a sketch](topic:relations-dimensions).
@@ -32,21 +32,23 @@ Each tool has a toolbar button and a key. Choose the same button again, press {{
 | Tool | Key | How to draw |
 |---|---|---|
 | {{ui:Line}} | {{key:L}} | Click the start, then click each next point. Lines chain end to end. End the chain with {{key:Esc}}, {{key:Enter}}, a right-click or a double-click. Clicking an existing point also ends it |
-| {{ui:Rectangle}} | {{key:R}} | Click one corner, then the opposite corner. You get four lines joined at the corners, two horizontal and two vertical |
+| {{ui:Rectangle}} | {{key:R}} | Click one corner, then the opposite corner. You get four lines joined at the corners, two horizontal and two vertical. Hold {{key:Shift}} for a square (in the lab) |
 | {{ui:Circle}} | {{key:C}} | Click the center, then a point on the circle |
 | {{ui:Arc}} | {{key:A}} | Click the center, then the start, then the end. The arc runs the way you move the pointer round the center |
 | {{ui:Point}} | {{key:P}} | Click. A point on its own marks a hole center for {{ui:Hole}} |
 | {{ui:Centerline}} | {{key:N}} | Like a line, one segment at a time. Drawn dashed; it is construction geometry, used as a revolve axis or a reference |
-| {{ui:Fillet}} | {{key:F}} | Click a corner where two lines meet, type the radius, press {{key:Enter}} |
+| {{ui:Fillet}} | {{key:F}} | Click a corner, or two curves one after the other, type the radius, press {{key:Enter}}. See **Round a corner** below |
 | {{ui:Spline}} | {{key:B}} | Click the points the curve passes through; {{key:Enter}} ends, a click on the first point closes it. See [Splines, trim, offset and other sketch tools](topic:sketch-tools) |
 | {{ui:Trim}} | {{key:T}} | Click the piece of a curve to remove, up to the nearest crossings |
 | {{ui:Dimension}} | {{key:D}} | See [Fully define a sketch](topic:relations-dimensions) |
 
 While you draw, a small box next to the pointer shows the length, the size, the diameter or the radius.
 
+**A square** (in the lab). Hold {{key:Shift}} while you place the second corner: the preview is a square whose side is the larger of the two distances, across or up, toward the pointer. Click with {{key:Shift}} still down and the square gets an [Equal relation](topic:sketch-relations) between two neighbouring sides, so a dimension on one side sizes both; it is one undo step with the rectangle. Let go of {{key:Shift}} before the click for a free rectangle. {{ui:Rectangle from center}} does the same. With the first corner tied to a point or a curve, the second corner of a square is left free. Sizes typed in the boxes are used as typed. {{key:Shift}} means a square only while a rectangle waits for this corner; with Select it still adds to the selection.
+
 ### Type the size as you draw
 
-After the first click of a line, rectangle, circle or arc, you can type the size instead of clicking it. Typing a number opens the box beside the pointer with that number in it:
+After the first click of a line, rectangle, circle or arc, you can type the size instead of clicking it. Typing a number, or `(`, opens the box beside the pointer with it already in. The box also takes a sum, a fraction or a unit, such as `(30-4)/2` or `1/2in` (see [What a size box reads](topic:relations-dimensions); in the lab):
 
 | Tool | Boxes ({{key:Tab}} moves to the next) | What happens on {{key:Enter}} |
 |---|---|---|
@@ -54,6 +56,8 @@ After the first click of a line, rectangle, circle or arc, you can type the size
 | {{ui:Rectangle}} | Width, then Height | The rectangle is drawn from the first corner toward the pointer; a size you did not type comes from the pointer |
 | {{ui:Circle}} | Diameter | The circle is drawn at that diameter |
 | {{ui:Arc}} | Radius after the center, then Arc angle (°) after the start | The start goes that far from the center; then the arc goes that far round, the way you moved the pointer |
+
+In a part set to inches, a number typed without a unit is read in inches and the dimensions are drawn in inches (see [Show and type sizes in inches or millimeters](topic:part-units)).
 
 Each size you typed becomes a **driving dimension** in the same step, so the sketch comes out sized: {{key:Mod+Z}} takes away the shape and its dimensions together. Clicking instead of pressing {{key:Enter}} keeps what you typed and takes the rest from the click. {{key:Esc}} closes the box and goes back to the pointer.
 
@@ -74,10 +78,18 @@ To avoid a snap, zoom in so you click farther from the point or curve.
 ## Round a corner
 
 1. Press {{key:F}} or choose {{ui:Fillet}}.
-2. Click the corner point where two lines meet.
-3. A box opens with a suggested radius. Type the radius and press {{key:Enter}}.
+2. Click the corner point where two curves meet. Or click one curve and then the other: lines, arcs, circles and elliptical arcs.
+3. A box opens with a suggested radius. Type the radius and press {{key:Enter}}. The tool stays on for the next corner; {{key:Esc}} drops a first curve you have picked.
 
-Both lines are trimmed and joined by a tangent arc with a radius dimension. Messages you may see: "A fillet needs a corner where exactly two lines meet." and "That radius is too big for these lines."
+Each curve is trimmed, or run on if it stops short, to where the round touches it. The round is a tangent arc with a radius dimension, so it stays tangent when the sketch changes. When more than one round of that radius would fit, you get the one nearest your clicks, so click each curve close to the corner, on the part you want to keep.
+
+- **A whole circle** is not trimmed: the round is added touching it and the other curve is trimmed. This also rounds a line into a circle it does not reach, if the radius is big enough to bridge the gap. The circle stays a whole circle, so it still counts as a closed shape of its own in the profile; trim it if you want one outline.
+- **An elliptical arc** is trimmed like an arc. A whole ellipse is refused: trim it to an elliptical arc first. Two ellipses cannot be rounded into each other.
+- Relations that only held for the full curve, such as a line's length, are removed, and the status line says how many.
+
+Messages you may see: "That radius does not fit: it would use up a whole curve.", "No round of that radius touches both curves.", "Those are the same curve. Click two different curves.", "More than two curves meet there. Click the two curves to round." and, for two lines that meet, "That radius is too big for these lines."
+
+Not built: fillets on splines and conics, a round where three or more curves meet, and chamfers on curves.
 
 :::tip
 A sketch fillet rounds a corner of the profile, so the extrude gets rounded vertical edges. To round edges of the solid itself (for example the top edges of a plate), use the {{ui:Fillet}} feature on the part instead: see [Round, bevel and hollow](topic:fillet-chamfer-shell). In a sketch, the toolbar's Fillet is the sketch tool; on the part, it is the feature.
@@ -112,6 +124,38 @@ Choose {{ui:Exit}} in the toolbar or {{ui:Exit sketch}} in the right panel, or p
 
 The sketch stays selected, so the next {{ui:Extrude}} or {{ui:Revolve}} uses it.
 
+## Give a sketch its own color
+
+This is in the lab.
+
+The 3D view draws the sketches that no feature uses yet, and the sketch you have selected in the history. To tell several apart, give each a color.
+
+1. Right-click the sketch in the history (or its lines in the view). On a keyboard, press the menu key or {{key:Shift+F10}} on the row.
+2. Click one of the eight colors, or choose {{ui:Other…}} for any color.
+
+Its lines take the color and its row gets a dot of it. {{ui:Usual color}} takes it away again. {{ui:Undo}} steps back through color changes. To color several at once, {{key:Mod}}+click them in the history first, then right-click one of them.
+
+- A selected sketch is drawn in the selection color, as before; click elsewhere to see its own.
+- While you edit a sketch, its lines keep the colors that say how well it is defined. A dot beside its name shows its own color.
+- A sketch a feature uses is drawn only while selected, so its dot in the history is where you see the color.
+- With the [marking menu](topic:marking-menu) on the right mouse button, a right-click in the view opens the marking menu: use the history.
+
+The color is for telling sketches apart on screen. STEP, DXF, drawings and other exported files do not carry it. It is saved in the part; an earlier version of PartCraft opens the part without it, and drops it if you save there.
+
+## Let clicks go through a sketch: Not pickable
+
+This is in the lab.
+
+A sketch you drew in front of a part can be in the way of the pointer. Set it **Not pickable** and it stays drawn, but the pointer goes through its lines: a right-click on them opens nothing, and what lies behind is picked as if the sketch were not there. Nothing is hidden.
+
+- Select the sketch in the history and tick {{ui:Not pickable}} in its properties, or right-click its row in the history and choose {{ui:Not pickable}}. With several sketches selected together ({{key:Mod}}+click), the menu item applies to all of them.
+- The history marks the sketch with a small pointer mark. You can still select it there and open it for editing as always; the switch is not in the way of editing.
+- Switch it off the same way. Each change is one step of {{ui:Undo}}.
+- **Reset display** in the part panel puts every sketch and body back to pickable.
+- The switch only decides what the pointer finds in the 3D view. Opening the sketch for editing works as always.
+
+It changes the screen only. It is saved in the part; an earlier version of PartCraft opens the part without it. A CraftScript run from a script does not keep it.
+
 ## What makes a good profile
 
 {{ui:Extrude}} and {{ui:Revolve}} use **every closed loop** of the sketch's solid (non-construction) lines, circles, arcs and splines. Loops inside loops become holes.
@@ -125,3 +169,7 @@ Next: [Fully define a sketch with relations and dimensions](topic:relations-dime
 ## A sketch from a photo
 
 **Features › More › Sketch from a photo…** (or the Sketch group in the Feature tree ribbon) traces a picture of a flat part on a plain ground — its outline and its holes — or a pen drawing into a sketch of lines, arcs and circles. Say one length (the width, the height or the longest side) so the sketch has the right size, check what it found in the preview, and choose **Make the sketch**; it can extrude it too, in the same undo step. It is traced on this computer. Corner radii come back within about 5 %, details of a pixel or two are lost, and a photo taken at a slant or with shadows across the part is not straightened: photograph the part square on, with even light.
+
+To keep the photo or a scanned drawing in view and draw over it yourself, see [Reference pictures](topic:reference-pictures).
+
+Piece of sketch geometry you place many times: see [Sketch blocks](topic:sketch-blocks).

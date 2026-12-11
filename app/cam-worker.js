@@ -22,8 +22,9 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
   ctx.progress(0.9);
   const report = sim.report();
   const time = cycleTime(prog, st.setup);
-  const zmap = sim.toMesh(Math.max(1, Math.round(Math.max(sim.nx, sim.ny) / 400)), { colors: true });
-  ctx.transfer(zmap.positions.buffer, zmap.indices.buffer, zmap.colors.buffer);
+  // 0.14 MW.275: with no solid there is no model to colour the stock against
+  const zmap = sim.toMesh(Math.max(1, Math.round(Math.max(sim.nx, sim.ny) / 400)), { colors: !model.sheet });
+  ctx.transfer(zmap.positions.buffer, zmap.indices.buffer, ...(zmap.colors ? [zmap.colors.buffer] : []));
   const gouges = [];
   for (const p of prog.paths) if (p.sim && !p.frame && !p.kind) for (const a of p.sim.at) gouges.push(a);
   // gouges and rapid cuts found in the other simulations (tilted directions, the lathe's stock) count too
@@ -31,6 +32,7 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
   return {
     paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, kind: p.kind || null, frame: p.frame || null, tip: p.tip || null })),
     report, time, stock: model.stock, origin: model.origin, axis: model.axis, zmap, gouges,
+    sheet: model.sheet, frame: { x: model.frame.x, y: model.frame.y, z: model.frame.z },
   };
 }
 

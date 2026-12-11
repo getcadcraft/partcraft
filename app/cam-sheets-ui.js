@@ -68,19 +68,19 @@ export async function openSheets(ctx) {
     ctx.status(t('sheets.done', { n: files.length }));
     notesBox.replaceChildren(...r.notes.map((n) => el('p', {}, noteText(n))));
     const rows = files.map((f) => el('li', { dataset: { sheetsProgram: String(f.sheet) } }, t('sheets.sheet', { n: f.sheet, parts: f.info.parts, holes: f.info.holes }), ' ',
-      btn(t('sheets.save', { n: f.sheet, ext: f.ext }), () => ctx.download(f.text, t('sheets.file', { name: name || ctx.fileBase(), n: f.sheet, ext: f.ext }), 'text/plain'), 'pc-btn', { dataset: { sheetsSave: String(f.sheet) } })));
+      btn(t('sheets.save', { n: f.sheet, ext: f.ext }), () => ctx.download(f.text, t('sheets.file', { name: name || ctx.fileBase(), n: f.sheet, ext: f.ext }), 'text/plain'), 'pc-btn btn-line btn-xs-cc', { dataset: { sheetsSave: String(f.sheet) } })));
     outBox.replaceChildren(el('ul', { className: 'pc-list' }, ...rows), el('p', { className: 'pc-props-sub' }, t('sheets.verify')));
   };
 
   body.append(
     el('p', { className: 'pc-props-sub' }, t('sheets.intro')),
-    el('div', { className: 'pc-actions' }, btn(t('sheets.open'), () => fileIn.click(), 'pc-btn', { dataset: { sheetsOpen: '1' }, title: t('sheets.open_title') }), fileIn),
+    el('div', { className: 'pc-actions' }, btn(t('sheets.open'), () => fileIn.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { sheetsOpen: '1' }, title: t('sheets.open_title') }), fileIn),
     notesBox,
     labelled(t('sheets.thickness'), num('thickness', { min: 0.1, step: 'any' })), labelled(t('sheets.tool_d'), num('toolD', { min: 0.5, step: 'any' })), labelled(t('sheets.flutes'), num('flutes', { min: 1, max: 8, step: 1 })),
     labelled(t('sheets.stepdown'), num('stepdown', { min: 0.1, step: 'any' })), labelled(t('sheets.tabs'), num('tabs', { min: 0, max: 12, step: 1 })),
     labelled(t('sheets.tab_width'), num('tabWidth', { min: 0.5, step: 'any' })), labelled(t('sheets.tab_height'), num('tabHeight', { min: 0.1, step: 'any' })),
     labelled(t('sheets.post'), postSel()), labelled(t('sheets.material'), matSel()),
-    el('div', { className: 'pc-actions' }, btn(t('sheets.run'), go, 'pc-btn is-primary', { dataset: { sheetsRun: '1' } })),
+    el('div', { className: 'pc-actions' }, btn(t('sheets.run'), go, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { sheetsRun: '1' } })),
     outBox);
-  await ask({ title: t('sheets.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn']] });
+  await ask({ title: t('sheets.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']] });
 }

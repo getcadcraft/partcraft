@@ -138,7 +138,7 @@ export async function openNest(ctx, parts0 = []) {
       el('td', {}, p.name),
       el('td', {}, num(p.qty, (v) => { p.qty = Math.floor(clamp(v, 0, 999, 1)); }, { min: 0, max: 999, step: 1, 'aria-label': t('nest.parts.qty_of', { name: p.name }), dataset: { nestQty: String(i) } })),
       el('td', {}, select([['', t('nest.grain.none')], ['along', t('nest.grain.along')], ['across', t('nest.grain.across')]], p.grain || '', (v) => { p.grain = v; })),
-      el('td', {}, btn(t('nest.parts.remove'), () => { parts.splice(i, 1); renderParts(); }, 'pc-btn', { title: t('nest.parts.remove_title', { name: p.name }) }))));
+      el('td', {}, btn(t('nest.parts.remove'), () => { parts.splice(i, 1); renderParts(); }, 'pc-btn btn-line btn-danger btn-xs-cc', { title: t('nest.parts.remove_title', { name: p.name }) }))));
     listBox.append(el('table', { className: 'pc-bom pc-nest-table' },
       el('thead', {}, el('tr', {}, el('th', {}, t('nest.parts.name')), el('th', {}, t('nest.parts.qty')), el('th', {}, t('nest.parts.grain')), el('th', {}, ''))),
       el('tbody', {}, ...rows)));
@@ -209,7 +209,7 @@ export async function openNest(ctx, parts0 = []) {
       el('table', { className: 'pc-bom pc-nest-table' },
         el('thead', {}, el('tr', {}, ...['number', 'status', 'material', 'size', 'area', 'job', 'used'].map((k) => el('th', {}, k === 'material' ? t('nest.stock.material') : t('nest.stock.col-' + k))))),
         el('tbody', {}, ...rows)),
-      el('div', { className: 'pc-actions' }, btn(t('nest.stock.csv'), () => ctx.download(stockCsv(stock), t('nest.stock.csv_file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn', { dataset: { nestStockCsv: '1' } })));
+      el('div', { className: 'pc-actions' }, btn(t('nest.stock.csv'), () => ctx.download(stockCsv(stock), t('nest.stock.csv_file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn btn-line btn-xs-cc', { dataset: { nestStockCsv: '1' } })));
   }
 
   function renderOut() {
@@ -218,10 +218,10 @@ export async function openNest(ctx, parts0 = []) {
     const dl = el('dl', { className: 'pc-dl', dataset: { nestFacts: '1' } });
     for (const [k, v] of summary(last)) dl.append(el('dt', {}, k), el('dd', {}, v));
     const rep = last.stocked ? stockReport() : [];
-    outBox.append(preview(last), dl, ...rep, el('div', { className: 'pc-actions' }, ...(last.stocked && !committed ? [btn(t('nest.stock.commit'), commit, 'pc-btn is-primary', { dataset: { nestStockCommit: '1' } })] : []), btn(t('nest.dxf.save'), () => {
+    outBox.append(preview(last), dl, ...rep, el('div', { className: 'pc-actions' }, ...(last.stocked && !committed ? [btn(t('nest.stock.commit'), commit, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { nestStockCommit: '1' } })] : []), btn(t('nest.dxf.save'), () => {
       const text = nestDxf(last.result, last.sheet, { units: 'mm' });
       ctx.download(text, t('nest.dxf.file', { name: ctx.fileBase() }), 'application/dxf');
-    }, 'pc-btn', { dataset: { nestDxf: '1' }, title: t('nest.dxf.save_title') })));
+    }, 'pc-btn btn-line btn-xs-cc', { dataset: { nestDxf: '1' }, title: t('nest.dxf.save_title') })));
   }
 
   function stockReport() {
@@ -243,13 +243,13 @@ export async function openNest(ctx, parts0 = []) {
   body.append(
     el('p', { className: 'pc-props-sub' }, t('nest.intro')),
     listBox,
-    el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn', { dataset: { nestAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
+    el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { nestAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
     notesBox,
     el('p', { className: 'pc-props-sub' }, t('nest.sheet.title')),
     sheetBox,
-    el('div', { className: 'pc-actions' }, btn(t('nest.run'), go, 'pc-btn is-primary', { dataset: { nestRun: '1' } })),
+    el('div', { className: 'pc-actions' }, btn(t('nest.run'), go, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { nestRun: '1' } })),
     outBox,
     stockBox);
   renderParts(); renderSheet(); renderStock();
-  await ask({ title: t('nest.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn']] });
+  await ask({ title: t('nest.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']] });
 }

@@ -9,17 +9,19 @@ import * as S from './sketch.js';
 import { DESIGN_TYPES } from './design-ui.js';
 import { SURFACE_TYPES } from './surface-ui.js';
 import { BODY_TYPES } from './bodies-ui.js';
-import { SHEET_TYPES, sheetNeedsEdge } from './sheet-ui.js';
+import { SHEET_TYPES, sheetNeedsEdge, placeRip } from './sheet-ui.js';
 import { RIB_TYPES } from './rib-ui.js';
 import { WELD_TYPES } from './weld-ui.js';
 import { GEN_TYPES } from './gen-ui.js';
 import { t } from './i18n.js';
-import { displayName as SECTION_NAME } from './shapes/sections.js';
+import { memberDisplay as SECTION_NAME } from './weldment.js';
 import { faceRef } from './brep.js';
 import * as V from './vec.js';
 import { PARAM_FIELDS } from './params-part.js';
 import { planeFrame } from './kernel.js';
 import { placeOf } from './emboss.js';   // 0.13 ORS4.26
+import { PERFORATE_DEFAULTS } from './cellgrid.js';   // 0.14 MW.144
+import { sheetOf } from './sheetmetal.js';
 
 export function mountFeatures(ctx) {
   const { ST, ui, editor, status, exact, named, exactWhy, built, commit, showMarks, startPick, exitSketch, renderAll, ask } = ctx;
@@ -37,6 +39,19 @@ export function mountFeatures(ctx) {
 
   function newFeature(type, props) {
     const label = P.FEATURE_LABELS[type];   // the feature's name (part.js), also the undo step's label
+    if (type === 'lipgroove') {   // 0.14 MW.148: Lip and groove: the picked flat rim face
+      const pk = ST.pick?.kind === 'face' && ST.pick.flat && ST.pick.ref ? ST.pick : null;
+      const fi = ST.pick?.kind === 'face' ? (ST.pick.info ?? ST.regen?.faces?.[ST.pick.face]) : null;
+      if (!ST.regen?.mesh || !(pk?.ref?.name || fi?.name)) { status(t('lipgroove.status.pick_rim')); return; }
+      const f = commit(label, () => P.addFeature(ST.part, type, { faces: [pk?.ref?.name ? pk.ref : faceRef(fi)] }));
+      ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
+      renderAll();
+      built().then(() => {
+        const r = ST.regen.results.get(f.id);
+        status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('app.feature.added', { name: f.name }));
+      });
+      return;
+    }
     if (type === 'boxlid') {   // 0.13 MW.21: Box and lid (typed sizes), or Lid from opening (the picked flat rim face)
       const mode = props.mode === 'opening' ? 'opening' : 'sizes';
       const sp = { mode };
@@ -78,17 +93,36 @@ export function mountFeatures(ctx) {
       });
       return;
     }
-    if (type === 'cellgrid') {   // 0.13 MW.27: Cell grid: the outline is the picked flat face, else a sketch (the one being edited, the one selected, else the newest unused)
-      if (!ST.regen?.mesh && ST.mode !== 'sketch') { status(t('app.feature.build_solid_first')); return; }
-      const sp = {};
+    if (type === 'kerfbend') {   // 0.14 MW.184: Kerf bend: cut into the picked flat face
+      if (!ST.regen?.mesh) { status(t('app.feature.build_solid_first')); return; }
       const fi = ST.pick?.kind === 'face' ? (ST.pick.info ?? ST.regen?.faces?.[ST.pick.face]) : null;
-      if (fi && fi.type === 'plane' && fi.name) { sp.faces = [ST.pick.ref?.name ? ST.pick.ref : faceRef(fi)]; sp.sketch = null; }
+      if (!(fi && fi.type === 'plane' && fi.name)) { status(t('kerfbend.status.pick')); return; }
+      const sp = { ...props, faces: [ST.pick.ref?.name ? ST.pick.ref : faceRef(fi)] };
+      const f = commit(label, () => P.addFeature(ST.part, type, sp));
+      ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
+      renderAll();
+      built().then(() => {
+        const r = ST.regen.results.get(f.id);
+        status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('app.feature.added', { name: f.name }));
+      });
+      return;
+    }
+    if (type === 'cellgrid') {   // 0.13 MW.27: Cell grid: the outline is the picked flat face, else a sketch (the one being edited, the one selected, else the newest unused)
+      const perforate = props?.sheet === true;   // 0.14 MW.144: Sheet metal › Perforate: the picked face of the sheet, else the selected sketch
+      if (perforate && !sheetOf(ST.part, P.builtCount(ST.part))) { status(t('sheet.err.no_base')); return; }
+      if (!ST.regen?.mesh && ST.mode !== 'sketch') { status(t('app.feature.build_solid_first')); return; }
+      const sp = perforate ? PERFORATE_DEFAULTS() : {};
+      const fi = ST.pick?.kind === 'face' ? (ST.pick.info ?? ST.regen?.faces?.[ST.pick.face]) : null;
+      if (fi && !perforate && (fi.type === 'cone' || fi.type === 'torus')) { status(t(fi.type === 'cone' ? 'cellgrid.err.face_cone' : 'cellgrid.err.face_curved')); return; }   // 0.14 MW.293
+      if (fi && (fi.type === 'plane' || (fi.type === 'cylinder' && !perforate)) && fi.name) { /* 0.14 MW.293: a round wall too */ sp.faces = [ST.pick.ref?.name ? ST.pick.ref : faceRef(fi)]; sp.sketch = null; }
       else {
-        const sk = chooseSketch('profile');
-        if (!sk) { status(t('cellgrid.status.pick')); return; }
+        const chosen = ST.sel?.kind === 'feature' && P.featureById(ST.part, ST.sel.id)?.type === 'sketch';
+        const sk = !perforate || chosen || ST.mode === 'sketch' ? chooseSketch('profile') : null;
+        if (!sk) { status(t(perforate ? 'sheet.perforate.pick' : 'cellgrid.status.pick')); return; }
+        if (perforate && ST.mode === 'sketch') exitSketch();
         sp.sketch = sk;
       }
-      const f = commit(label, () => P.addFeature(ST.part, type, sp));
+      const f = commit(perforate ? t('sheet.menu.perforate') : label, () => P.addFeature(ST.part, type, sp));
       ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
       renderAll();
       built().then(() => {
@@ -97,9 +131,16 @@ export function mountFeatures(ctx) {
       });
       return;
     }
+    // 0.14 MW.268: a ready shape chosen with no face picked, on a part with a solid, waits for a click (shape-place-ui.js)
+    if (type === 'shape' && !props.plane && ST.pick?.kind !== 'face' && ST.placing?.start(props)) return;
     if (type === 'shape' || type === 'gear' || type === 'hardware') {   // 0.13 MW.17 / MW.18: a ready shape needs no sketch: it goes on the picked flat face (at the picked point), else the top plane
       const sp = { ...props };
-      const pk = ST.pick?.kind === 'face' && ST.pick.flat && ST.pick.ref ? ST.pick : null;
+      if (type === 'hardware' && props.kind === 'seatpad') {   // 0.14 MW.525: a seating pad needs a point on any face (flat or curved); the wall is found again by a ray on every rebuild
+        const wp = ST.pick?.kind === 'face' && ST.pick.point && ST.pick.normal ? ST.pick : null;
+        if (!wp || !ST.regen?.mesh) { status(t('hardware.status.seat_pick')); return; }
+        sp.wallAt = wp.point.map((x) => +x.toFixed(4)); sp.wallDir = V.norm(wp.normal).map((x) => +x.toFixed(6));
+      }
+      const pk = type === 'hardware' && props.kind === 'seatpad' ? null : ST.pick?.kind === 'face' && ST.pick.flat && ST.pick.ref ? ST.pick : null;
       if (pk) {
         sp.plane = pk.ref;
         const fr = planeFrame(pk.ref, ST.regen, ST.part);
@@ -121,7 +162,7 @@ export function mountFeatures(ctx) {
       // reference geometry, sweep, loft: made from the selection, finished in the panel (design-ui.js)
       const dp = GEN_TYPES.has(type) ? ctx.GU.create() : WELD_TYPES.has(type) ? ctx.WU.create() : RIB_TYPES.has(type) ? ctx.RB.create() : SHEET_TYPES.has(type) ? ctx.SH.create(type) : BODY_TYPES.has(type) ? ctx.BUI.create(type) : SURFACE_TYPES.has(type) ? ctx.SUI.create(type) : ctx.DUI.create(type);
       if (!dp) return;
-      const f = commit(label, () => P.addFeature(ST.part, type, { ...dp, ...props }));
+      const f = commit(label, () => { const g = P.addFeature(ST.part, type, { ...dp, ...props }); placeRip(ST.part, g, ST.regen); return g; });   // MW.277: placeRip
       ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
       if (SHEET_TYPES.has(type) && sheetNeedsEdge(f)) { renderAll(); ctx.SH.pickEdge(f); return; }   // no edge picked yet: wait for one
       renderAll();
@@ -139,8 +180,9 @@ export function mountFeatures(ctx) {
       if (!ST.useExact && !(ctx.PICK_ON_MESH.has(type) && named())) { status(exactWhy(label, exact.state === 'loading' ? t('app.feature.needs_exact_loading', { what: label }) : t('app.feature.needs_exact_off', { what: label }))); return; }
       if (!ST.regen?.mesh) { status(t('app.feature.build_solid_first')); return; }
       const want = ctx.FACE_PICKERS.has(type) ? 'face' : 'edge';
-      const picked = [...ST.multi, ...(ST.pick && !ST.multi.length ? [ST.pick] : [])].filter((m) => m.kind === want && (m.ref || ((type === 'knurl' || type === 'emboss' || type === 'dome') && m.info?.name)) && (want === 'edge' || m.ref?.name || m.info?.name))
-          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome') || (type === 'dome' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
+      const picked = [...ST.multi, ...(ST.pick && !ST.multi.length ? [ST.pick] : [])].filter((m) => m.kind === want && (m.ref || ((type === 'knurl' || type === 'emboss' || type === 'dome' || type === 'scaleface') && m.info?.name)) && (want === 'edge' || m.ref?.name || m.info?.name))
+          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome' && type !== 'scaleface') || (type === 'dome' || type === 'scaleface' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
+      if (type === 'scaleface') picked.splice(1);   // 0.14 MW.400: one face a step
       props = ctx.FACE_PICKERS.has(type)
         ? { faces: picked.map((m) => (m.ref?.name ? m.ref : faceRef(m.info))), ...props }
         : { edges: picked.map((m) => m.ref), ...props };
@@ -150,6 +192,7 @@ export function mountFeatures(ctx) {
         if (!sk) { status(t('app.feature.need_sketch')); return; }
         props = { sketch: sk, ...props };
         const first = picked[0], fi = first?.info ?? ST.regen?.faces?.[first?.face];
+        if (fi && (fi.type === 'sphere' || fi.type === 'torus')) props.method = 'wrap';   // 0.14 MW.364: laid from the sketch centre; no placement angle from the click
         if (fi && (fi.type === 'cylinder' || fi.type === 'cone')) {
           props.method = 'wrap';
           if (first.point) { const pl = placeOf(fi, first.point); props.angle = +pl.angle.toFixed(3); }   // the click sets the angle; the height stays centred
@@ -218,10 +261,10 @@ export function mountFeatures(ctx) {
     walk(f.id);
     if (deps.size) {
       const names = [...deps].map((id) => P.featureById(ST.part, id).name).join(', ');
-      const ch = await ask({ title: t('app.feature.delete_title', { name: f.name }), text: t('app.feature.delete_deps', { n: deps.size, names, name: f.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn'], ['delete', t('app.btn.delete_all'), 'pc-btn is-primary']] });
+      const ch = await ask({ title: t('app.feature.delete_title', { name: f.name }), text: t('app.feature.delete_deps', { n: deps.size, names, name: f.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['delete', t('app.btn.delete_all'), 'pc-btn btn-plot btn-danger btn-xs-cc is-primary']] });
       if (ch !== 'delete') return;
     }
-    const names = commit(t('app.undo.delete'), () => P.deleteFeatures(ST.part, [f.id]));
+    const names = commit(t('app.undo.delete'), () => P.deleteFeatures(ST.part, [f.id], true));
     ST.sel = null;
     renderAll();
     status(t('app.feature.deleted', { names: names.join(', ') }));

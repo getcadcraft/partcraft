@@ -5,8 +5,12 @@
  *   panel(f, grid, out)   the Thread feature's right-panel rows (its faces are listed by partcraft.js refList)
  *   holeExtra(f, grid)    a tapped hole's "Modelled" switch and clearance
  */
-import { THREAD_TABLES, THREAD_FORMS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel } from './threads.js';
+import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, CUSTOM_FORMS, MAX_STARTS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel, startsOf } from './threads.js';
+// host.part(): the part, for its Print clearance (0.14 MW.176)
 import { t } from './i18n.js';
+import { readSize } from './typed-size.js';
+import { USER_SIZES } from './threads.js';   // 0.14 MW.508
+import { openSizesWindow } from './thread-sizes-ui.js';
 
 export const THREAD_TYPES = new Set(['thread']);
 export const THREAD_ICONS = { thread: 'nut' };
@@ -16,25 +20,112 @@ export function installThreadUI(host) {
   const { el } = host;
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
   const fmt = (v) => String(+Number(v).toFixed(3));
+  const startOf = new Map();   // feature id → the last starting values seen (0.14 MW.412)
 
   /** The modelled switch and its clearance, with the line saying what it does. */
   function modelledRows(f, grid) {
     grid.push(host.check(t('thread.ui.modelled'), !!f.modelled, (v) => set(f, t('thread.ui.undo.modelled'), (g) => {
-      if (v) { g.modelled = true; g.clearance = g.clearance ?? DEFAULT_CLEARANCE; } else if (g.type === 'hole') { delete g.modelled; delete g.clearance; } else g.modelled = false;
+      if (v) {
+        g.modelled = true;
+        if (g.clearance === undefined) { g.followClearance = true; g.clearance = host.part().printClearance ?? DEFAULT_CLEARANCE; }   // 0.14 MW.176: a tapped hole's thread follows the part
+      } else if (g.type === 'hole') { delete g.modelled; delete g.clearance; delete g.followClearance; } else g.modelled = false;
     })));
-    if (f.modelled) grid.push(...host.field(t('thread.ui.clearance'), host.numInput(f.clearance ?? DEFAULT_CLEARANCE, (v) => set(f, t('thread.ui.undo.clearance'), (g) => { g.clearance = v; }), { min: 0, max: 5, key: f.id + '.clearance' })));
+    if (f.modelled) {
+      // a number typed here is this thread's own; "Follow the part" takes the part's Print clearance again (0.14 MW.176)
+      grid.push(...host.field(t('thread.ui.clearance'), host.numInput(f.clearance ?? DEFAULT_CLEARANCE, (v) => set(f, t('thread.ui.undo.clearance'), (g) => { g.clearance = v; delete g.followClearance; }), { min: 0, max: 5, key: f.id + '.clearance' })));
+      const part = host.part().printClearance;
+      grid.push(host.check(t('pgap.thread.follow'), !!f.followClearance, (v) => set(f, t('thread.ui.undo.clearance'), (g) => {
+        if (v) { g.followClearance = true; const p = host.part().printClearance; if (p !== undefined) g.clearance = p; } else delete g.followClearance;
+      })));
+      grid.push(el('span', { className: 'span pc-muted', dataset: { threadFollow: f.followClearance ? '1' : '0' } }, part === undefined ? t('pgap.thread.none') : t('pgap.thread.part', { gap: fmt(part) })));
+    }
     grid.push(el('span', { className: 'span pc-muted' }, t(f.modelled ? 'thread.ui.modelled_note' : 'thread.ui.cosmetic_note')));
   }
 
+  /** A length that may be left empty (0.14 MW.194): empty takes the shape's own proportion. */
+  function optional(f, key, label, undo) {
+    const i = el('input', { type: 'text', className: 'pc-input', id: `pc-thread-${key}`, value: f[key] === undefined ? '' : fmt(f[key]), placeholder: t('thread.ui.auto'), inputMode: 'decimal', autocomplete: 'off', spellcheck: false, dataset: { threadField: key } });
+    i.addEventListener('change', () => {
+      const typed = i.value.trim();
+      if (!typed) return set(f, undo, (g) => { delete g[key]; });
+      const r = readSize(/^-?\d+,\d+$/.test(typed) ? typed.replace(',', '.') : typed);
+      if (!r.ok || !(r.value >= 0.01 && r.value <= 1000)) { host.status(r.ok ? t('app.input.number_from_to', { min: 0.01, max: 1000 }) : r.why); i.value = f[key] === undefined ? '' : fmt(f[key]); return undefined; }
+      return set(f, undo, (g) => { g[key] = r.value; });
+    });
+    return host.field(label, i);
+  }
+
+  /**
+   * 0.14 MW.412: the relief groove switch and, when on, its three sizes. A size left empty takes our starting value (shown as the
+   * placeholder, from what was built or, before the first build, worked out from the size); typing one keeps it, clearing goes back.
+   */
+  function reliefRows(f, grid) {
+    grid.push(host.check(t('thread.ui.relief'), !!f.relief, (v) => set(f, t('thread.ui.undo.relief'), (g) => { if (v) g.relief = {}; else delete g.relief; })));
+    if (!f.relief) return;
+    // the starting values come from the kernels' record (what reliefSpec made with nothing typed); the last ones are kept while a build fails
+    const start = host.regen?.threads?.get?.(f.id)?.list?.[0]?.relief?.start;
+    if (start) startOf.set(f.id, start);
+    const shown = startOf.get(f.id);
+    const fields = [['width', 'thread.ui.relief_width', 'thread.ui.undo.relief_width'], ['dia', 'thread.ui.relief_dia', 'thread.ui.undo.relief_dia'], ['radius', 'thread.ui.relief_radius', 'thread.ui.undo.relief_radius']];
+    for (const [key, label, undo] of fields) {
+      const typed = f.relief[key];
+      const hint = shown ? fmt(shown[key]) : '';
+      const i = el('input', { type: 'text', className: 'pc-input', id: `pc-thread-relief-${key}`, value: typed === undefined ? '' : fmt(typed), placeholder: hint, inputMode: 'decimal', autocomplete: 'off', spellcheck: false, dataset: { threadRelief: key } });
+      i.addEventListener('change', () => {
+        const text = i.value.trim();
+        if (!text) return set(f, t(undo), (g) => { if (g.relief) delete g.relief[key]; });
+        const r = readSize(/^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text);
+        if (!r.ok || !(r.value >= 0.01 && r.value <= 1000)) { host.status(r.ok ? t('app.input.number_from_to', { min: 0.01, max: 1000 }) : r.why); i.value = typed === undefined ? '' : fmt(typed); return undefined; }
+        return set(f, t(undo), (g) => { g.relief = { ...(g.relief || {}), [key]: r.value }; });
+      });
+      grid.push(...host.field(t(label), i));
+    }
+    grid.push(el('span', { className: 'span pc-muted', dataset: { threadReliefNote: '1' } }, t('thread.ui.relief_note')));
+  }
+
+  /** Starts, with the lead they make (from the thread as built, or the typed pitch). */
+  function startRows(f, grid) {
+    const n = startsOf(f);
+    grid.push(...host.field(t('thread.ui.starts'), host.selectInput(Array.from({ length: MAX_STARTS }, (_, k) => [String(k + 1), String(k + 1)]), String(n), (v) => set(f, t('thread.ui.undo.starts'), (g) => { if (+v > 1) g.starts = +v; else delete g.starts; }))));
+    const built = (host.regen?.threads?.get?.(f.id)?.list || []).map((x) => x.pitch).filter((p) => p > 0);
+    const typed = CUSTOM_FORMS.includes(f.form) ? f.pitch : f.size !== 'auto' ? threadDims(f.form, f.size)?.p : undefined;
+    const pitches = [...new Set((built.length ? built : typed ? [typed] : []).map((p) => fmt(p * n)))];
+    if (pitches.length) grid.push(el('span', { className: 'span pc-muted', dataset: { threadLead: pitches.join(',') } }, t('thread.ui.lead', { lead: pitches.join(', ') })));
+  }
+
   function panel(f, grid, out) {
-    grid.push(...host.field(t('thread.ui.form'), host.selectInput(THREAD_FORMS.map((k) => [k, t('thread.ui.form.' + k)]), f.form, (v) => set(f, t('thread.ui.undo.form'), (g) => { g.form = v; g.size = 'auto'; }))));
-    const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); return [k, f.form === 'tr' ? sizeLabel(f.form, k) : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
-    grid.push(...host.field(t('thread.ui.size'), host.selectInput([['auto', t('thread.ui.size_auto')], ...sizes], f.size, (v) => set(f, t('thread.ui.undo.size'), (g) => { g.size = v; }))));
+    grid.push(...host.field(t('thread.ui.form'), host.selectInput(THREAD_FORMS.map((k) => [k, t('thread.ui.form.' + k)]), f.form, (v) => set(f, t('thread.ui.undo.form'), (g) => {
+      g.form = v; g.size = 'auto';
+      delete g.depth; delete g.groove; delete g.flipFlank;
+      if (!CUSTOM_FORMS.includes(v)) delete g.pitch;
+    }))));
+    if (CUSTOM_FORMS.includes(f.form)) {
+      grid.push(...optional(f, 'pitch', t('thread.ui.pitch'), t('thread.ui.undo.pitch')));
+      grid.push(...optional(f, 'depth', t('thread.ui.depth'), t('thread.ui.undo.depth')));
+      grid.push(...optional(f, 'groove', t('thread.ui.groove'), t('thread.ui.undo.groove')));
+      grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.custom_note')));
+      if (f.form === 'buttress') grid.push(host.check(t('thread.ui.flip_flank'), !!f.flipFlank, (v) => set(f, t('thread.ui.undo.flip_flank'), (g) => { if (v) g.flipFlank = true; else delete g.flipFlank; })));
+    } else {
+      const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === f.form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, f.form === 'tr' ? sizeLabel(f.form, k) : f.form === 'bsw' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt(25.4 / g.p) }) : INCH_FORMS.includes(f.form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
+      grid.push(...host.field(t('thread.ui.size'), host.selectInput([['auto', t('thread.ui.size_auto')], ...sizes], f.size, (v) => set(f, t('thread.ui.undo.size'), (g) => {
+        g.size = v;
+        const mine = USER_SIZES.get(v);   // 0.14 MW.508: a size of your own brings its starts
+        if (mine && mine.form === g.form && mine.starts > 1) g.starts = mine.starts;
+      }))));
+      grid.push(el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc span', dataset: { threadYourSizes: '' }, onclick: () => openSizesWindow(host) }, t('thread.sizes.ui.button')));
+      // Fit to the face: the size it picked is the one its callout starts with
+      const builtCallout = host.regen?.threads?.get?.(f.id)?.callout || '';
+      const mine = f.size === 'auto' ? [...USER_SIZES.values()].find((e) => e.form === f.form && builtCallout.startsWith(e.name + ' - ')) : USER_SIZES.get(f.size);
+      if (mine && mine.form === f.form) grid.push(el('span', { className: 'span pc-muted', dataset: { threadSizeWhere: mine.where } }, t(mine.where === 'part' ? 'thread.sizes.ui.in_part_only' : 'thread.sizes.ui.in_part_and_list', { size: mine.name }) + (mine.note ? ' — ' + mine.note : '')));
+    }
+    startRows(f, grid);
     grid.push(host.check(t('thread.ui.full'), f.length === null, (v) => set(f, t('thread.ui.undo.length'), (g) => { g.length = v ? null : 10; })));
     if (f.length !== null) grid.push(...host.field(t('thread.ui.length'), host.numInput(f.length, (v) => set(f, t('thread.ui.undo.length'), (g) => { g.length = v; }), { min: 1e-3, key: f.id + '.length' })));
     grid.push(host.check(t('thread.ui.flip'), f.flip, (v) => set(f, t('thread.ui.undo.flip'), (g) => { g.flip = v; })));
     grid.push(...host.field(t('thread.ui.hand'), host.selectInput(THREAD_HANDS.map((k) => [k, t('thread.ui.hand.' + k)]), f.hand, (v) => set(f, t('thread.ui.undo.hand'), (g) => { g.hand = v; }))));
+    reliefRows(f, grid);
     modelledRows(f, grid);
+    if (f.modelled && (f.form === 'sq' || f.form === 'buttress')) grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.axial_note')));
     // what was built: each face's callout
     const th = host.regen?.threads?.get?.(f.id);
     if (th) for (const c of th.callouts || []) grid.push(el('span', { className: 'span' }, (c.count > 1 ? c.count + '× ' : '') + c.callout));

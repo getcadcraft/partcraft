@@ -3,6 +3,10 @@
  * export.js — files PartCraft writes (DOM-free, no library):
  *   stlBinary(mesh, name)      binary STL, millimetres, Z up (printing formats are Z-up; the model is Y-up)
  *   threeMf(mesh, name)        3MF core (one object, millimetres, Z up) in a stored zip
+ *   objText(mesh, name)        OBJ text (0.14 MW.215): takes a mesh ALREADY in millimeters, Z up (as it lies on the bed)
+ *   glbBinary(mesh, name)      binary glTF 2.0 (0.14 MW.215): takes the same Z-up millimeter mesh; writes meters, Y up
+ *   glbScene({ geoms, materials, meshes, nodes })  the glTF container itself, several named nodes (0.14 MW.169; export-mesh.js)
+ *   compactMesh(mesh)          only the vertices the triangles use (one body of a part shares the whole part's vertex list)
  *   dxfSketch(sketch, name)    a sketch as DXF R12: LINE / ARC / CIRCLE / POINT; construction on layer CONSTRUCTION
  *   dxfLoops(loops, circles)   closed 2D loops (a planar face's profile) as R12 closed POLYLINEs; a loop with a circle
  *                              (faces.js loopCircles: a round hole) as a CIRCLE
@@ -90,20 +94,156 @@ export function zipStored(files) {
 
 const num = (v) => { const r = Math.abs(v) < 1e-12 ? 0 : v; return Number(r.toPrecision(9)).toString(); };
 
-export function threeMf(mesh, name = 'part') {
-  const P = mesh.positions, I = mesh.indices;
-  const nv = P.length / 3;
+/** 0.14 MW.418: a part whose mesh carries the colours a STEP file gave (mesh.styles with a colour, mesh.triStyle a style per triangle) as one piece per colour:
+ *  [{ color '#rrggbb' | null (no colour of its own), positions (only the points it uses), indices }], null when the mesh has no colour. */
+export function colourGroups(mesh) {
+  const st = mesh && mesh.styles, ts = mesh && mesh.triStyle;
+  if (!Array.isArray(st) || !ts || !st.some((x) => x && /^#[0-9a-f]{6}$/i.test(x.colour || ''))) return null;
+  const P = mesh.positions, I = mesh.indices, nt = I.length / 3, groups = new Map();
+  for (let t = 0; t < nt; t++) {
+    const k = ts[t], c = k >= 0 && st[k] && /^#[0-9a-f]{6}$/i.test(st[k].colour || '') ? st[k].colour.toLowerCase() : '';
+    let g = groups.get(c);
+    if (!g) { g = { color: c || null, map: new Map(), pos: [], idx: [] }; groups.set(c, g); }
+    for (let j = 0; j < 3; j++) {
+      const v = I[t * 3 + j];
+      let n = g.map.get(v);
+      if (n === undefined) { n = g.map.size; g.map.set(v, n); g.pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); }
+      g.idx.push(n);
+    }
+  }
+  return [...groups.values()].map((g) => ({ color: g.color, positions: Float64Array.from(g.pos), indices: Uint32Array.from(g.idx) }));
+}
+
+/** `objects` [{ name, color '#rrggbb' | null, positions, indices }] (0.14 MW.154): one named, colored object each; `mesh` is then not read. */
+export function threeMf(mesh, name = 'part', { objects = null } = {}) {
+  const groups = objects && objects.length ? null : colourGroups(mesh);   // 0.14 MW.418: the file's colours, one object each
+  const list = objects && objects.length ? objects : groups ? groups.map((g) => ({ name, ...g })) : [{ name, color: null, positions: mesh.positions, indices: mesh.indices }];
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : null);
+  const palette = [...new Set(list.map((o) => hex(o.color)).filter(Boolean))], base = palette.length ? 1 : 0;
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n`);
-  out.push(' <resources>\n  <object id="1" type="model" name="' + xmlEsc(name) + '">\n   <mesh>\n    <vertices>\n');
-  for (let i = 0; i < nv; i++) { const [x, y, z] = zUp(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
-  out.push('    </vertices>\n    <triangles>\n');
-  for (let t = 0; t < I.length / 3; t++) out.push(`     <triangle v1="${I[t * 3]}" v2="${I[t * 3 + 1]}" v3="${I[t * 3 + 2]}"/>\n`);
-  out.push('    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build>\n  <item objectid="1"/>\n </build>\n</model>\n');
+  out.push(' <resources>\n');
+  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c) => `   <base name="${c}" displaycolor="${c}FF"/>\n`), '  </basematerials>\n');
+  list.forEach((o, n) => {
+    const P = o.positions, I = o.indices, color = hex(o.color);
+    out.push(`  <object id="${base + n + 1}" type="model" name="${xmlEsc(o.name)}"${color ? ` pid="1" pindex="${palette.indexOf(color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
+    for (let i = 0; i < P.length / 3; i++) { const [x, y, z] = zUp(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
+    out.push('    </vertices>\n    <triangles>\n');
+    for (let t = 0; t < I.length / 3; t++) out.push(`     <triangle v1="${I[t * 3]}" v2="${I[t * 3 + 1]}" v3="${I[t * 3 + 2]}"/>\n`);
+    out.push('    </triangles>\n   </mesh>\n  </object>\n');
+  });
+  out.push(' </resources>\n <build>\n', ...list.map((o, n) => `  <item objectid="${base + n + 1}"/>\n`), ' </build>\n</model>\n');
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>\n';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>\n';
   return zipStored([{ name: '[Content_Types].xml', data: types }, { name: '_rels/.rels', data: rels }, { name: '3D/3dmodel.model', data: out.join('') }]);
+}
+
+// ---------------------------------------------------------------- OBJ and GLB (0.14 MW.215)
+
+export function compactMesh(mesh) {
+  const P = mesh.positions, I = mesh.indices, map = new Map(), pos = [], idx = new Uint32Array(I.length);
+  for (let i = 0; i < I.length; i++) {
+    let n = map.get(I[i]);
+    if (n === undefined) { n = map.size; map.set(I[i], n); pos.push(P[I[i] * 3], P[I[i] * 3 + 1], P[I[i] * 3 + 2]); }
+    idx[i] = n;
+  }
+  return { positions: Float32Array.from(pos), indices: idx };
+}
+
+export const oneLine = (s) => String(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim() || 'part';
+
+export function objText(mesh, name = 'part') {
+  const P = mesh.positions, I = mesh.indices, nm = oneLine(name).replace(/\\+$/, '') || 'part';   // a trailing backslash would join the next line on
+  const out = [`# PartCraft OBJ: ${nm}`, '# millimeters, Z up', `o ${nm}`];
+  for (let i = 0; i < P.length; i += 3) out.push(`v ${num(P[i])} ${num(P[i + 1])} ${num(P[i + 2])}`);
+  for (let f = 0; f < I.length; f += 3) out.push(`f ${I[f] + 1} ${I[f + 1] + 1} ${I[f + 2] + 1}`);
+  return out.join('\n') + '\n';
+}
+
+/** Vertices with normals: a corner shares the normals of the faces around it that are within 30° of its own, so edges stay sharp. */
+export function creased(mesh) {
+  const P = mesh.positions, I = mesh.indices, nt = I.length / 3, fn = new Float64Array(nt * 3), un = new Float64Array(nt * 3);
+  const around = Array.from({ length: P.length / 3 }, () => []);
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+    const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
+    for (let k = 0; k < 3; k++) { fn[t * 3 + k] = n[k]; un[t * 3 + k] = l ? n[k] / l : (k === 2 ? 1 : 0); around[I[t * 3 + k]].push(t); }
+  }
+  const limit = Math.cos(Math.PI / 6), seen = new Map(), pos = [], nor = [], idx = new Uint32Array(I.length);
+  for (let i = 0; i < I.length; i++) {
+    const t = (i / 3) | 0, v = I[i], s = [0, 0, 0];
+    for (const g of around[v]) {
+      if (un[g * 3] * un[t * 3] + un[g * 3 + 1] * un[t * 3 + 1] + un[g * 3 + 2] * un[t * 3 + 2] < limit) continue;
+      for (let k = 0; k < 3; k++) s[k] += fn[g * 3 + k];   // weighted by area
+    }
+    let l = Math.hypot(...s);
+    const n = l > 0 ? s.map((x) => x / l) : [un[t * 3], un[t * 3 + 1], un[t * 3 + 2]];
+    const key = v + '|' + n.map((x) => Math.round(x * 1e5)).join(',');
+    let at = seen.get(key);
+    if (at === undefined) { at = seen.size; seen.set(key, at); pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); nor.push(n[0], n[1], n[2]); }
+    idx[i] = at;
+  }
+  return { pos, nor, idx };
+}
+
+const GLB_GREY = '#c8ced6';
+const srgbLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
+/**
+ * glTF 2.0 binary from ready arrays (0.14 MW.169). Positions in meters, Y up.
+ *   geoms     [{ position: Float32Array, normal: Float32Array, indices: Uint32Array }]
+ *   materials [{ name, color '#rrggbb' sRGB, as on screen (glTF wants it linear) }]
+ *   meshes    [{ name, geom, material }]         several meshes may share one geom
+ *   nodes     [{ name, mesh, matrix? }]          matrix column-major, translation in meters
+ */
+export function glbScene({ geoms, materials, meshes, nodes }) {
+  const bytes = [], views = [], accessors = [];
+  let total = 0;
+  const view = (a, target) => { views.push({ buffer: 0, byteOffset: total, byteLength: a.byteLength, target }); bytes.push(a); total += a.byteLength; return views.length - 1; };   // all 4-byte numbers: no padding between them
+  const first = geoms.map((g) => {
+    const n = g.position.length / 3, at = accessors.length;
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n * 3; i++) { min[i % 3] = Math.min(min[i % 3], g.position[i]); max[i % 3] = Math.max(max[i % 3], g.position[i]); }
+    accessors.push({ bufferView: view(g.position, 34962), componentType: 5126, count: n, type: 'VEC3', min, max });
+    accessors.push({ bufferView: view(g.normal, 34962), componentType: 5126, count: n, type: 'VEC3' });
+    accessors.push({ bufferView: view(g.indices, 34963), componentType: 5125, count: g.indices.length, type: 'SCALAR' });
+    return at;
+  });
+  const json = {
+    asset: { version: '2.0', generator: 'PartCraft' }, scene: 0, scenes: [{ nodes: nodes.map((_, k) => k) }],
+    nodes: nodes.map((n) => ({ mesh: n.mesh, name: oneLine(n.name), ...(n.matrix ? { matrix: n.matrix } : {}) })),
+    meshes: meshes.map((m) => ({ name: oneLine(m.name), primitives: [{ attributes: { POSITION: first[m.geom], NORMAL: first[m.geom] + 1 }, indices: first[m.geom] + 2, material: m.material }] })),
+    materials: materials.map((m) => {
+      const hex = /^#[0-9a-f]{6}$/i.test(m.color || '') ? m.color : GLB_GREY;
+      const base = [...[1, 3, 5].map((k) => +srgbLinear(parseInt(hex.slice(k, k + 2), 16) / 255).toFixed(6)), 1];
+      return { name: oneLine(m.name), pbrMetallicRoughness: { baseColorFactor: base, metallicFactor: 0, roughnessFactor: 0.75 } };
+    }),
+    buffers: [{ byteLength: total }], bufferViews: views, accessors,
+  };
+  const text = new TextEncoder().encode(JSON.stringify(json)), jlen = (text.length + 3) & ~3, blen = (total + 3) & ~3;
+  const out = new Uint8Array(12 + 8 + jlen + 8 + blen), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jlen, true); dv.setUint32(16, 0x4e4f534a, true); out.fill(0x20, 20, 20 + jlen); out.set(text, 20);
+  dv.setUint32(20 + jlen, blen, true); dv.setUint32(24 + jlen, 0x004e4942, true);
+  let o = 28 + jlen;   // the numbers go in little-endian whatever the machine
+  for (const a of bytes) {
+    if (a instanceof Float32Array) for (const x of a) { dv.setFloat32(o, x, true); o += 4; }
+    else for (const x of a) { dv.setUint32(o, x, true); o += 4; }
+  }
+  return out;
+}
+
+/** `color` '#rrggbb' (sRGB). The mesh is Z up in millimeters (as it lies on the bed); the file gets meters, Y up. */
+export function glbBinary(mesh, name = 'part', { color = null } = {}) {
+  const { pos, nor, idx } = creased(mesh), n = pos.length / 3;
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i += 3) {   // Z up → Y up: (x, y, z) → (x, z, −y); millimeters → meters
+    position[i] = pos[i] * 0.001; position[i + 1] = pos[i + 2] * 0.001; position[i + 2] = -pos[i + 1] * 0.001;
+    normal[i] = nor[i]; normal[i + 1] = nor[i + 2]; normal[i + 2] = -nor[i + 1];
+  }
+  return glbScene({ geoms: [{ position, normal, indices: idx }], materials: [{ name, color }], meshes: [{ name, geom: 0, material: 0 }], nodes: [{ name, mesh: 0 }] });
 }
 
 // ---------------------------------------------------------------- DXF R12
@@ -257,10 +397,10 @@ const stepStr = (s) => "'" + String(s).replace(/[^\x20-\x7e]/g, '_').replace(/\\
  * STEP faceted solid, AP242 (the default) or AP214 (schema 'AP214': automotive_design, for programs that read only that;
  * 0.4 K.6). Planar regions become one FACE_SURFACE each (outer POLY_LOOP plus holes) on a PLANE; curved surfaces stay as
  * their triangles. Every loop keeps all its mesh vertices, so neighbouring faces share points exactly and the shell closes.
+ * `solids` [{ name, color '#rrggbb' | null, positions, indices }] (0.14 MW.154): one named, colored solid each; `mesh` is then not read.
  */
-export function stepFaceted(mesh, name = 'part', { date = new Date(), schema = 'AP242' } = {}) {
+export function stepFaceted(mesh, name = 'part', { date = new Date(), schema = 'AP242', solids = null } = {}) {
   const ap214 = schema === 'AP214';
-  const P = mesh.positions;
   const ents = [];
   const add = (s) => { ents.push(s); return '#' + ents.length; };
   const iso = date.toISOString().slice(0, 19);
@@ -284,48 +424,65 @@ export function stepFaceted(mesh, name = 'part', { date = new Date(), schema = '
   const zA = add("DIRECTION('',(0.,0.,1.))"), xA = add("DIRECTION('',(1.,0.,0.))");
   const place = add(`AXIS2_PLACEMENT_3D('',${o0},${zA},${xA})`);
 
-  const vref = new Map();
-  const vp = (v) => {
-    let r = vref.get(v);
-    if (!r) { r = add(`CARTESIAN_POINT('',(${stepReal(P[v * 3])},${stepReal(P[v * 3 + 1])},${stepReal(P[v * 3 + 2])}))`); vref.set(v, r); }
-    return r;
-  };
-  const { groups } = planarGroups(mesh);
-  const faces = [];
-  let planarFaces = 0;
-  for (const g of groups) {
-    const loops = boundaryLoops(mesh, g.tris);
-    if (!loops.length) continue;
-    // outer loop = the one with the largest area (signed area along the normal is positive)
-    const areaOf = (l) => {
-      let s = [0, 0, 0];
-      for (let i = 0; i < l.length; i++) {
-        const a = l[i], b = l[(i + 1) % l.length];
-        const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
-        s = [s[0] + ay * bz - az * by, s[1] + az * bx - ax * bz, s[2] + ax * by - ay * bx];
-      }
-      return (s[0] * g.n[0] + s[1] * g.n[1] + s[2] * g.n[2]) / 2;
+  let faceCount = 0, planarFaces = 0, points = 0;
+  const breps = [], colored = [];
+  for (const piece of solids && solids.length ? solids : [mesh]) {
+    const P = piece.positions;
+    const vref = new Map();
+    const vp = (v) => {
+      let r = vref.get(v);
+      if (!r) { r = add(`CARTESIAN_POINT('',(${stepReal(P[v * 3])},${stepReal(P[v * 3 + 1])},${stepReal(P[v * 3 + 2])}))`); vref.set(v, r); }
+      return r;
     };
-    loops.sort((a, b) => areaOf(b) - areaOf(a));
-    const bounds = loops.map((l, i) => {
-      const pl = add(`POLY_LOOP('',(${l.map(vp).join(',')}))`);
-      return add(`${i === 0 ? 'FACE_OUTER_BOUND' : 'FACE_BOUND'}('',${pl},.T.)`);
-    });
-    const n = g.n;
-    let xd = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-    const dd = xd[0] * n[0] + xd[1] * n[1] + xd[2] * n[2];
-    xd = [xd[0] - dd * n[0], xd[1] - dd * n[1], xd[2] - dd * n[2]];
-    const xl = Math.hypot(...xd); xd = xd.map((c) => c / xl);
-    const v0 = loops[0][0];
-    const ap = add(`AXIS2_PLACEMENT_3D('',${vp(v0)},${add(`DIRECTION('',(${n.map(stepReal).join(',')}))`)},${add(`DIRECTION('',(${xd.map(stepReal).join(',')}))`)})`);
-    const plane = add(`PLANE('',${ap})`);
-    faces.push(add(`FACE_SURFACE('',(${bounds.join(',')}),${plane},.T.)`));
-    if (g.tris.length > 1) planarFaces++;
+    const { groups } = planarGroups(piece);
+    const faces = [];
+    for (const g of groups) {
+      const loops = boundaryLoops(piece, g.tris);
+      if (!loops.length) continue;
+      // outer loop = the one with the largest area (signed area along the normal is positive)
+      const areaOf = (l) => {
+        let s = [0, 0, 0];
+        for (let i = 0; i < l.length; i++) {
+          const a = l[i], b = l[(i + 1) % l.length];
+          const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
+          s = [s[0] + ay * bz - az * by, s[1] + az * bx - ax * bz, s[2] + ax * by - ay * bx];
+        }
+        return (s[0] * g.n[0] + s[1] * g.n[1] + s[2] * g.n[2]) / 2;
+      };
+      loops.sort((a, b) => areaOf(b) - areaOf(a));
+      const bounds = loops.map((l, i) => {
+        const pl = add(`POLY_LOOP('',(${l.map(vp).join(',')}))`);
+        return add(`${i === 0 ? 'FACE_OUTER_BOUND' : 'FACE_BOUND'}('',${pl},.T.)`);
+      });
+      const n = g.n;
+      let xd = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const dd = xd[0] * n[0] + xd[1] * n[1] + xd[2] * n[2];
+      xd = [xd[0] - dd * n[0], xd[1] - dd * n[1], xd[2] - dd * n[2]];
+      const xl = Math.hypot(...xd); xd = xd.map((c) => c / xl);
+      const v0 = loops[0][0];
+      const ap = add(`AXIS2_PLACEMENT_3D('',${vp(v0)},${add(`DIRECTION('',(${n.map(stepReal).join(',')}))`)},${add(`DIRECTION('',(${xd.map(stepReal).join(',')}))`)})`);
+      const plane = add(`PLANE('',${ap})`);
+      faces.push(add(`FACE_SURFACE('',(${bounds.join(',')}),${plane},.T.)`));
+      if (g.tris.length > 1) planarFaces++;
+    }
+    const shell = add(`CLOSED_SHELL('',(${faces.join(',')}))`);
+    const brep = add(`FACETED_BREP(${solids ? stepStr(piece.name) : nm},${shell})`);
+    breps.push(brep);
+    faceCount += faces.length; points += vref.size;
+    if (/^#[0-9a-f]{6}$/i.test(piece.color || '') && solids) colored.push([brep, piece.color]);
   }
-  const shell = add(`CLOSED_SHELL('',(${faces.join(',')}))`);
-  const brep = add(`FACETED_BREP(${nm},${shell})`);
-  const rep = add(`FACETED_BREP_SHAPE_REPRESENTATION(${nm},(${place},${brep}),${gctx})`);
+  const rep = add(`FACETED_BREP_SHAPE_REPRESENTATION(${nm},(${place},${breps.join(',')}),${gctx})`);
   add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
+  if (colored.length) {   // the colors, as presentation styles on each solid
+    const styled = colored.map(([item, c]) => {
+      const rgb = add(`COLOUR_RGB('',${[1, 3, 5].map((k) => stepReal(parseInt(c.slice(k, k + 2), 16) / 255)).join(',')})`);
+      const area = add(`FILL_AREA_STYLE('',(${add(`FILL_AREA_STYLE_COLOUR('',${rgb})`)}))`);
+      const side = add(`SURFACE_SIDE_STYLE('',(${add(`SURFACE_STYLE_FILL_AREA(${area})`)}))`);
+      const use = add(`PRESENTATION_STYLE_ASSIGNMENT((${add(`SURFACE_STYLE_USAGE(.BOTH.,${side})`)}))`);
+      return add(`STYLED_ITEM('color',(${use}),${item})`);
+    });
+    add(`MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${styled.join(',')}),${gctx})`);
+  }
   const head = [
     'ISO-10303-21;', 'HEADER;',
     "FILE_DESCRIPTION(('PartCraft faceted solid'),'2;1');",
@@ -334,5 +491,5 @@ export function stepFaceted(mesh, name = 'part', { date = new Date(), schema = '
     'ENDSEC;', 'DATA;',
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
-  return { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts: { faces: faces.length, planarFaces, points: vref.size } };
+  return { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts: { faces: faceCount, planarFaces, points } };
 }
