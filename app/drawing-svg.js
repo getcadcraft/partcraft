@@ -9,12 +9,13 @@
  *   sheetSvg(sheet, { title }) → the file's text
  */
 import { escXmlClean as esc } from './util.js';
+import { FACES } from './font.js';
 
-const FONT = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+const FONT_SANS = FACES.sans.css;
 const n = (v) => String(Math.round(v * 1e4) / 1e4 || 0);
 
 export function sheetSvg(sheet, { title = '' } = {}) {
-  const W = sheet.w, H = sheet.h;
+  const W = sheet.w, H = sheet.h, FONT = FACES[sheet.font]?.css || FONT_SANS;   // MW.385: the font pick
   const X = (x) => n(x), Y = (y) => n(H - y);
   const out = ['<?xml version="1.0" encoding="UTF-8"?>',
     '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="' + n(W) + 'mm" height="' + n(H) + 'mm" viewBox="0 0 ' + n(W) + ' ' + n(H) + '">',

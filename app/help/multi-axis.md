@@ -66,6 +66,10 @@ Where the shank would touch the model the lean is cut back until it clears, and 
 
 The height of the ball above the axis at every point is the exact drop of a sphere on the part's mesh, from that side.
 
+## Rotary limits of a machine
+
+A machine saved in {{ui:Your machines}} on the Setup tab ([Manufacture](topic:manufacture#your-machines)) can give each rotary axis a lowest and highest angle. After {{ui:Simulate}}, the travel check lists each operation whose tilted tool or rotary finishing needs an angle past a limit, and a click on the line shows the first move. It checks the angles the posts would write; it is not a collision check.
+
 ## Limits
 
 - 5-axis and rotary finishing take a **ball end mill** only. There is no swarf cutting (the side of the tool on a ruled wall), no flow lines along a surface's own directions, no multi-axis roughing and no automatic choice of the tilt to avoid a collision.

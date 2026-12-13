@@ -1,0 +1,15 @@
+{
+  "@locale": "am",
+  "@name": "አማርኛ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "የፋብሪካ ወለል",
+  "factory.part.note": "በ Manufacture ውስጥ ፕሮግራም ይለጥፉ (Post… ወይም ወደ ማሽን ላክ…)፣ ከዚያ ለፋብሪካ ስራ ወረፋ በ ModelCraft ውስጥ ይስጡ ወይም እንደ የስራ ፋይል ያስቀምጡ።",
+  "factory.part.none": "በዚህ ክፍለ ጊዜ ገና ፕሮግራም አልተለጠፈም።",
+  "factory.part.last": "መጨረሻ የተለጠፈው: {file}, መቆጣጠሪያ: {post}።",
+  "factory.part.queue": "ወደ ፋብሪካ ስራ ወረፋ ጨምር",
+  "factory.part.queued": "{file} በፋብሪካ ስራ ወረፋ ላይ ይጠብቃል ({n} በመጠበቅ ላይ)።",
+  "factory.part.noStore": "ይህ አሳሽ ማከማቻ የለውም: በምትኩ የስራ ፋይል ያስቀምጡ።",
+  "factory.part.save": "እንደ የስራ ፋይል አስቀምጥ",
+  "factory.safety": "የደህንነት ስርዓት አይደለም፣ በደህንነት ሰንሰለትም ውስጥ በፍጹም አይካተትም። የማሽኖቹ የራሳቸው ጠባቂዎች፣ መቆለፊያዎች እና የአደጋ ጊዜ ማቆሚያዎች ብቻ የደህንነት ተግባራት ናቸው።",
+  "factory.jobs.waiting": "ከ PartCraft የሚጠብቁ ስራዎች: {n}።"
+}

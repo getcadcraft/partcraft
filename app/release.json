@@ -1,8 +1,8 @@
 {
     "app": "partcraft",
-    "version": "0.14",
-    "released_at": "2026-12-11 00:04 UTC",
-    "git": "3b619b7f1 (dev had uncommitted changes)",
+    "version": "0.14.2",
+    "released_at": "2026-12-12 22:40 UTC",
+    "git": "8c89fe75d (dev had uncommitted changes)",
     "libs": {
         "cpython-wasi": "3.14.7",
         "h5wasm": "0.10.3",
@@ -19,5 +19,5 @@
         "three-mesh-bvh": "0.9.15",
         "wasmoon": "1.16.0"
     },
-    "notes": "CadCraft 0.14.0"
+    "notes": "CadCraft 0.14.2"
 }

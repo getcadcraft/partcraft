@@ -56,6 +56,7 @@
  *   deleted (optional, 0.14 MW.295): [{ id, at, items: [{ f, after, index }] }] — the Deleted items list, the last 50 deletions (deleted-items.js); no file version
  *   printFindings (optional, 0.14 MW.239, version 33): { height, items: [{ kind, z, … }] } — what the layer-by-layer print check found, kept at the person's wish (print-layers.js)
  *   printChoice (optional, 0.14 MW.369; no version bump): { printer, nozzle, material, bodies: {id: material} } — the printer, nozzle and print material the part is meant for, values copied (print-lists.js)
+ *   wallRule (optional, ORS4.29; no version bump: an older reader ignores it): { wall?, draft?, clearance?, ribShare? } — typed starting values (wall-rule.js); shell, draft, lipgroove and hardware features may carry followWall: true
  *   printClearance (optional, 0.14 MW.176; no version bump): mm per side, 0 to 2; threads with followClearance take it (threads.js)
  *            hole { followHole: true, holeGap } (0.14 MW.552, version 50 only when holeGap > 0): every diameter is built larger by 2 holeGap; d etc. stay the drawn sizes
  *   measureUnits (optional, 0.14 MW.256; no version bump: it changes nothing but Measure's words): { unit, style?, step? } (drawing-units.js)
@@ -96,6 +97,7 @@ import { adoptPartSizes, usedSizes } from './thread-sizes.js';   // 0.14 MW.508
 import { cleanStock } from './nest/nest-stock.js';
 import { cleanJob } from './laser/laser-model.js';
 import { newSketch, readSketch } from './sketch.js';
+import { readReportObject } from './open-report.js';   // 0.14 MW.391
 import { usesTextSpacing } from './sketch-text.js';   // 0.14 MW.550
 import { readColor } from './sketch-color.js';
 import { readNotes } from './gdt.js';
@@ -103,7 +105,7 @@ import { readViewSet, usesViewSet, usesStepsFacesWindows } from './drawing-model
 import { drawingUsesUnits, readUnits } from './drawing-units.js';   // 0.14 MW.256: a drawing and Measure in inches
 import { usesBoltCircle } from './drawing-dim-store.js';   // 0.14 MW.165
 import { DESIGN_LABELS, DESIGN_BASE, DESIGN_EXACT_ONLY, DESIGN_DEFAULTS, designDeps, readDesign, readStart, usesDesign, usesFilletWidth, usesScrewKinds, HOLE_KINDS, makeReaders, readThin, usesThin, usesTwist, usesPipe, usesExtrudeDir, usesSweepHelix } from './design-features.js';
-import { BODY_LABELS, BODY_BASE, BODY_EXACT_ONLY, BODY_DEFAULTS, bodiesDeps, readBodies, usesBodies, usesSplit, usesMoveFrames, usesPathLength, readBodyInfo, bodyFeatures, usesReferenceBodies } from './bodies.js';
+import { BODY_LABELS, BODY_BASE, BODY_EXACT_ONLY, BODY_DEFAULTS, bodiesDeps, readBodies, usesBodies, usesSplit, usesSplitPieces, usesMoveFrames, usesPathLength, readBodyInfo, bodyFeatures, usesReferenceBodies } from './bodies.js';
 import { SURFACE_LABELS, SURFACE_BASE, SURFACE_EXACT_ONLY, SURFACE_DEFAULTS, surfaceDeps, readSurface, usesSurface } from './surface.js';
 import { SHEET_LABELS, SHEET_BASE, SHEET_EXACT_ONLY, SHEET_DEFAULTS, sheetDeps, readSheet, usesSheetMetal, usesSheetNewer, usesFlangeUpTo } from './sheetmetal.js';
 import { readPartParams } from './params-part.js';
@@ -117,14 +119,17 @@ import { readRules } from './config-rules.js';
 import { RIB_LABELS, RIB_BASE, RIB_EXACT_ONLY, RIB_DEFAULTS, readRib, usesRib } from './rib.js';
 import { THREAD_LABELS, THREAD_BASE, THREAD_DEFAULTS, readThread, readHoleThread, usesThread, usesInchThread, usesShapedThread, usesThreadRelief, syncClearance, goodPrintClearance, readHoleGap, usesHoleGap } from './threads.js';
 import { readFar, usesFarSide } from './hole-far.js';   // 0.14 MW.189
+import { usesPointPattern } from './pattern-points.js';   // 0.14 MW.540
 import { usesPatternSkip, usesPathSkip, usesPattern2, cleanSkip } from './pattern-skip.js';   // 0.13 MW.5: skip single copies of a pattern
 import { usesPatternExtent, readPatternExtent } from './pattern-extent.js';   // 0.14 MW.171: both sides, up to a face or a point
 import { cleanWhen } from './build-when.js';   // 0.14 MW.227
 import { cleanExpects } from './expect.js';   // 0.13 MW.52: what the part must stay true to (no file version: an older reader ignores the key)
 import { readCodePart, readTemplates } from './code-template.js';   // 0.14 MW.454
 import { readBlocks, readInstances } from './sketch-block.js';   // 0.14 MW.334
+import { readWallRule, startFromRule, FOLLOW_TYPES } from './wall-rule.js';   // ORS4.29: the part's Wall rule (no file version: an older reader ignores the key)
 import { readProps } from './part-props.js';   // 0.14 MW.146: a person's own properties (no file version: an older reader ignores the key)
 import { usesSpots, sketchSpotDeps } from './named-spots.js';   // 0.14 MW.270: named spots (file version 36)
+import { cleanPins } from './ask-pins.js';   // 0.15 MW.604 (not ask-selection.js: that imports brep.js, which imports part.js)
 import { cleanNotes } from './part-notes.js';   // 0.13 MW.65: numbered notes pinned to the part (no file version: an older reader ignores the key)
 import { cleanDecals } from './decals-pc.js';   // 0.14 MW.333: logo and label pictures on faces (no file version: an older reader ignores the key)
 import { cleanAnnotations } from './part-annotations.js';   // 0.14 MW.405: datum flags and tolerance frames on the part (no file version: an older reader ignores the key)
@@ -147,6 +152,7 @@ import { BOXLID_LABELS, BOXLID_BASE, BOXLID_DEFAULTS, readBoxlid, boxlidDeps, us
 import { HARDWARE_LABELS, HARDWARE_BASE, HARDWARE_DEFAULTS, readHardware, hardwareDeps, usesHardware, usesBearingSpline, usesHardware187, usesHardware459, usesHingeModes, usesSeatpad } from './hardware.js';   // 0.13 MW.30: printed hardware
 import { GEAR_LABELS, GEAR_BASE, GEAR_DEFAULTS, readGear, gearDeps, usesGear, usesGearBore, usesGearMore } from './gear.js';   // 0.13 MW.18: gears
 import { DOME_LABELS, DOME_BASE, DOME_DEFAULTS, readDome, usesDome } from './dome.js';   // 0.13 MW.43: dome
+import { OUTLINES_LABELS, OUTLINES_BASE, OUTLINES_DEFAULTS, readOutlines, usesOutlines, outlinesDeps } from './outlines.js';   // 0.14 MW.387: Solid from outlines
 import { SCALEFACE_LABELS, SCALEFACE_BASE, SCALEFACE_DEFAULTS, readScaleface, usesScaleface } from './scaleface.js';   // 0.14 MW.400: scale face
 import { DEFORM_LABELS, DEFORM_BASE, DEFORM_DEFAULTS, readDeform, usesDeform, deformDeps } from './deform-body.js';   // 0.14 MW.288: deform
 import { EMBOSS_LABELS, EMBOSS_BASE, EMBOSS_DEFAULTS, readEmboss, usesEmboss } from './emboss.js';   // 0.13 ORS4.26: emboss and engrave
@@ -163,13 +169,14 @@ import { readAddonBodies } from './addons/addon-bodies.js';   // 0.8 DC.117: dis
 import { readRefPics, usesRefPics } from './refpic-file.js';   // 0.14 MW.206: reference pictures (never part of the solid)
 import { readAddonData } from './addons/addon-data.js';   // 0.12 EC.22: an add-on's own data in the part file (api.file)
 import { readViews, cleanViews } from './named-views.js';   // 0.14 MW.160: views saved by name (no file version: an older reader ignores the key)
+import { readSets as readSelSets } from './named-selections.js';   // 0.14 MW.379: selections kept by name (no file version: an older reader ignores the key)
 import { readAddonFeature, usesAddonFeature, usesAddonRefs } from './addon-features.js';   // 0.12 ORS4.18: history features add-ons register
 import { readScriptFeature } from './script-feature.js';   // 0.14 MW.434
 import { cleanSheetCheck } from './sheet-limits.js';   // 0.14 MW.294
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft';
-export const VERSION = 54;   // 54 Export on every save (0.14 MW.590: an older PartCraft would drop the setting and stop writing the shop's files, so it refuses the file); 53 a Structural member with end plates (0.14 MW.305: an older PartCraft would build the member with none, so it refuses the file);    // 52 a Gear that is a bevel, crown, worm or wheel gear, has cycloidal teeth or makes a Pair (0.14 MW.356: an older PartCraft would refuse the kind or build one involute body); 51 a Cell grid with teardrop cells, a random or Voronoi layout, pointed tops or a band on a round wall (0.14 MW.293: an older PartCraft would refuse or drop them, so it refuses the file); 50 a hole that follows the part's Print clearance (0.14 MW.552: an older PartCraft would make it at the drawn size, smaller than the pin needs, so it refuses the file); 49 a Seating pad (0.14 MW.525: an older PartCraft would refuse the kind as damaged); 48 a Sweep along a Helix (0.14 MW.536: an older PartCraft would not know the path and would build the sweep with none, so it refuses the file); 47 a Path pattern with copies skipped (0.14 MW.540: an older PartCraft would build every copy, so it refuses the file); 46 an Extrude or Cut along a line, Direction: Along a line (0.14 MW.549: an older PartCraft would build it square to the sketch, so it refuses the file); 45 a Path pattern spread over a typed length (0.14 MW.544: an older PartCraft would spread the copies to the end of the path); 44 sketch text with kerning, letter spacing or equal-width figures (0.14 MW.550: an older PartCraft would draw the letters but re-set them with plain spacing, so it refuses the file); 43 a Box and lid with a screw-in lid (0.14 MW.462: an older PartCraft would refuse the style as damaged); 42 a hinge that clicks on, or a living hinge (0.14 MW.460: an older PartCraft would refuse the mode as damaged); 41 a Box as a frame or with rounded uprights, a Cylinder, Cone, Tube or Torus cut to an angle, a hollow Torus (0.14 MW.458: an older PartCraft would build the whole solid shape); 40 a gear or face coupling with a D or double-D bore (0.14 MW.461: an older PartCraft would cut a round hole); 39 a hole for a Unified inch screw, or a simple hole with a taper (0.14 MW.340: an older PartCraft would refuse the size or cut it straight); 38 a thread with a relief groove (0.14 MW.412: an older PartCraft would drop it)
+export const VERSION = 56;   // 56 a Split into equal pieces or with pegs or dowels (0.15 MW.640: an older PartCraft would make one cut and drop the count, so it refuses the file); 55 a Point pattern (0.14 MW.540: an older PartCraft would not know the feature, so it refuses the file); 54 Export on every save (0.14 MW.590: an older PartCraft would drop the setting and stop writing the shop's files, so it refuses the file); 53 a Structural member with end plates (0.14 MW.305: an older PartCraft would build the member with none, so it refuses the file);    // 52 a Gear that is a bevel, crown, worm or wheel gear, has cycloidal teeth or makes a Pair (0.14 MW.356: an older PartCraft would refuse the kind or build one involute body); 51 a Cell grid with teardrop cells, a random or Voronoi layout, pointed tops or a band on a round wall (0.14 MW.293: an older PartCraft would refuse or drop them, so it refuses the file); 50 a hole that follows the part's Print clearance (0.14 MW.552: an older PartCraft would make it at the drawn size, smaller than the pin needs, so it refuses the file); 49 a Seating pad (0.14 MW.525: an older PartCraft would refuse the kind as damaged); 48 a Sweep along a Helix (0.14 MW.536: an older PartCraft would not know the path and would build the sweep with none, so it refuses the file); 47 a Path pattern with copies skipped (0.14 MW.540: an older PartCraft would build every copy, so it refuses the file); 46 an Extrude or Cut along a line, Direction: Along a line (0.14 MW.549: an older PartCraft would build it square to the sketch, so it refuses the file); 45 a Path pattern spread over a typed length (0.14 MW.544: an older PartCraft would spread the copies to the end of the path); 44 sketch text with kerning, letter spacing or equal-width figures (0.14 MW.550: an older PartCraft would draw the letters but re-set them with plain spacing, so it refuses the file); 43 a Box and lid with a screw-in lid (0.14 MW.462: an older PartCraft would refuse the style as damaged); 42 a hinge that clicks on, or a living hinge (0.14 MW.460: an older PartCraft would refuse the mode as damaged); 41 a Box as a frame or with rounded uprights, a Cylinder, Cone, Tube or Torus cut to an angle, a hollow Torus (0.14 MW.458: an older PartCraft would build the whole solid shape); 40 a gear or face coupling with a D or double-D bore (0.14 MW.461: an older PartCraft would cut a round hole); 39 a hole for a Unified inch screw, or a simple hole with a taper (0.14 MW.340: an older PartCraft would refuse the size or cut it straight); 38 a thread with a relief groove (0.14 MW.412: an older PartCraft would drop it)
 // 37 a Manufacture job that cuts the shapes of a sketch, pockets back and forth, cuts on the line or has a detail bit (0.14 MW.275: an older PartCraft would drop the shapes and the pattern and cut something else); 36 a named spot or a sketch point that follows one (0.14 MW.270: an older PartCraft would keep a plain point and drop the warning and the follow); 35 a reference body (0.14 MW.248: an older PartCraft would drop the mark and export the body); 34 a Pipe (0.14 MW.243: an older PartCraft does not know the feature); 33 print findings kept with the part (0.14 MW.239: an older PartCraft would drop them); 32 the opposite hand of a part, in an assembly (0.14 MW.232: an older PartCraft would build it unmirrored); 31 a Perpendicular between a line and a curve, or a reference Offset dimension (0.14 MW.233: an older PartCraft would refuse the relation, or let the offset pieces come apart); 30 a shared parameter file or a Build when condition (0.14 MW.227: an older PartCraft would lose the file's names and build what is switched off); 29 a twist on an extrude or a sweep (0.14 MW.226: an older PartCraft would build it straight); 28 closed or ground coil ends (0.14 MW.195: an older PartCraft would build the ends open); 27 a square, buttress or round thread, or a thread with several starts (0.14 MW.194: an older PartCraft does not know the shapes and would cut one start); 26 a stepped section, a view on a face or a broken-out window drawn as a rectangle or outline (0.14 MW.193: an older PartCraft would refuse the drawing or open a round window); 25 ordinate dimensions on a drawing (0.14 MW.188: an older PartCraft would open the drawing without them); 24 a far side on a hole (0.14 MW.189: an older PartCraft would leave it out); 23 a printed cable clip, magnet pocket, honeycomb panel or open box (0.14 MW.187: an older PartCraft does not know the kind); 22 a Kerf bend (0.14 MW.184: an older PartCraft does not know the feature); 21 a Move body frame to frame, spaced evenly, aligned by edges or round faces, or with a gap (0.14 MW.183: an older PartCraft would refuse the move or leave the gap out); 20 a linear pattern to both sides or spread up to a face, a point or over a length (0.14 MW.171: an older PartCraft would build the typed spacing to one side); 19 Thin wall on an extrude or revolve (0.14 MW.168: an older PartCraft would build the solid outline); 18 a bolt circle on a drawing (0.14 MW.165: an older PartCraft does not know the mark and refuses the file); 17 a Tube, Pyramid, Wedge or Ellipsoid ready shape (0.14 MW.166: an older PartCraft does not know the kind); 16 a drawing in inches or both units (0.14 MW.256: an older PartCraft would print millimeters); 15 a Unified, Whitworth or Acme thread or tapped hole (0.14 MW.254: an older PartCraft does not know the sizes); 14 a nut pocket, insert or screw-into-plastic hole (0.14 MW.159: an older PartCraft does not know the type); 13 a Lip and groove (0.14 MW.148: an older PartCraft does not know the feature); 12 a cell grid sized by pitch or made by Perforate (0.14 MW.144: an older PartCraft would drop both and could cut elsewhere); 11 a printed ball bearing or spline (0.14 MW.138: an older PartCraft does not know the kind); 10 a flange up to a point (0.14 MW.137: an older PartCraft would build the typed length kept beside it); 9 a fillet sized by width (0.14 MW.136: an older PartCraft would round it by the radius kept beside it); 8 Helix/Coil, pattern skips, start offsets, sketch text (0.13 MW.2-MW.7); 2 added fillet, chamfer, shell, import, named face references and drawing notes; 3 added studies; 4 configurations that turn features off (0.6 LC.14); 5 bodies from meshes (0.7 D7.49); 6 Generated features (0.8 CE.3); 7 features add-ons register (0.12 ORS4.18); 1–6 open unchanged
 
 // Each type's name for people. Getters, read when shown: workers and Node import this before the language catalog. The
@@ -181,13 +188,14 @@ export const FEATURE_LABELS = Object.defineProperties({
   get hole() { return t('model.feature.hole'); },
   get lpattern() { return t('model.feature.lpattern'); },
   get cpattern() { return t('model.feature.cpattern'); },
+  get pointpattern() { return t('model.feature.pointpattern'); },   // 0.14 MW.540
   get mirror() { return t('model.feature.mirror'); },
   get fillet() { return t('model.feature.fillet'); },
   get chamfer() { return t('model.feature.chamfer'); },
   get shell() { return t('model.feature.shell'); },
   get import() { return t('model.feature.import'); },
   get addonfeature() { return t('model.feature.addonfeature'); },   // 0.12 ORS4.18
-},Object.assign({}, ...[DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, HELIX_LABELS, DEFEATURE_LABELS, RELIEF_LABELS, SHAPE_LABELS, DOME_LABELS, SCALEFACE_LABELS, DEFORM_LABELS, BOXLID_LABELS, LIPGROOVE_LABELS, CUTTER_LABELS, HARDWARE_LABELS, CELLGRID_LABELS, KERFBEND_LABELS, GEAR_LABELS, KNURL_LABELS, EMBOSS_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
+},Object.assign({}, ...[OUTLINES_LABELS, DESIGN_LABELS, SURFACE_LABELS, BODY_LABELS, SHEET_LABELS, RIB_LABELS, THREAD_LABELS, HELIX_LABELS, DEFEATURE_LABELS, RELIEF_LABELS, SHAPE_LABELS, DOME_LABELS, SCALEFACE_LABELS, DEFORM_LABELS, BOXLID_LABELS, LIPGROOVE_LABELS, CUTTER_LABELS, HARDWARE_LABELS, CELLGRID_LABELS, KERFBEND_LABELS, GEAR_LABELS, KNURL_LABELS, EMBOSS_LABELS, WELD_LABELS, GEN_LABELS].map((L) => Object.getOwnPropertyDescriptors(L))));
 /** Features only the exact (OpenCascade) kernel builds. */
 export const EXACT_ONLY = new Set(['fillet', 'chamfer', 'shell', 'import', ...DESIGN_EXACT_ONLY, ...SURFACE_EXACT_ONLY, ...BODY_EXACT_ONLY, ...SHEET_EXACT_ONLY, ...RIB_EXACT_ONLY]);
 
@@ -201,7 +209,7 @@ export const indexOf = (part, id) => part.features.findIndex((f) => f.id === id)
 export const builtCount = (part) => (part.rollback === null ? part.features.length : Math.min(part.rollback, part.features.length));
 
 function nextName(part, type, props = {}) {
-  let base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', addonfeature: 'AddonFeature', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...HELIX_BASE, ...WELD_BASE, ...GEN_BASE, ...DEFEATURE_BASE, ...SHAPE_BASE, ...BOXLID_BASE, ...LIPGROOVE_BASE, ...CUTTER_BASE, ...CELLGRID_BASE, ...KERFBEND_BASE, ...RELIEF_BASE, ...GEAR_BASE, ...HARDWARE_BASE, ...KNURL_BASE, ...EMBOSS_BASE, ...DOME_BASE, ...SCALEFACE_BASE, ...DEFORM_BASE }[type];
+  let base = { sketch: 'Sketch', extrude: 'Extrude', revolve: 'Revolve', hole: 'Hole', lpattern: 'LPattern', cpattern: 'CirPattern', pointpattern: 'PointPattern', mirror: 'Mirror', fillet: 'Fillet', chamfer: 'Chamfer', shell: 'Shell', import: 'Imported', addonfeature: 'AddonFeature', ...DESIGN_BASE, ...SURFACE_BASE, ...BODY_BASE, ...SHEET_BASE, ...RIB_BASE, ...THREAD_BASE, ...HELIX_BASE, ...WELD_BASE, ...GEN_BASE, ...DEFEATURE_BASE, ...SHAPE_BASE, ...BOXLID_BASE, ...LIPGROOVE_BASE, ...CUTTER_BASE, ...CELLGRID_BASE, ...KERFBEND_BASE, ...RELIEF_BASE, ...GEAR_BASE, ...HARDWARE_BASE, ...KNURL_BASE, ...EMBOSS_BASE, ...DOME_BASE, ...OUTLINES_BASE, ...SCALEFACE_BASE, ...DEFORM_BASE }[type];
   let n = 1;
   if (type === 'shape' && typeof props.kind === 'string' && /^[a-z]{3,10}$/.test(props.kind)) base = props.kind[0].toUpperCase() + props.kind.slice(1);   // 0.13 MW.17: Box1, Cylinder1
   if (type === 'cellgrid' && props.sheet === true) base = 'Perforate';   // 0.14 MW.144
@@ -217,6 +225,7 @@ const DEFAULTS = {
   hole: () => ({ sketch: null, kind: 'simple', d: 6, depth: 10, through: true, cboreD: 11, cboreDepth: 6, reverse: false }),
   lpattern: () => ({ seeds: [], dir: { kind: 'world', axis: 'x' }, count: 3, spacing: 20, reverse: false }),
   cpattern: () => ({ seeds: [], axis: { kind: 'world', axis: 'y' }, count: 6, angle: 360, reverse: false }),
+  pointpattern: () => ({ seeds: [], sketch: null, centers: false }),   // 0.14 MW.540
   mirror: () => ({ seeds: [], plane: { kind: 'base', name: 'right' } }),
   fillet: () => ({ edges: [], r: 2 }),
   chamfer: () => ({ edges: [], d: 1 }),
@@ -245,6 +254,7 @@ const DEFAULTS = {
   ...KNURL_DEFAULTS,
   ...EMBOSS_DEFAULTS,
   ...DOME_DEFAULTS,
+  ...OUTLINES_DEFAULTS,   // 0.14 MW.387
   ...SCALEFACE_DEFAULTS,
   ...DEFORM_DEFAULTS,
 };
@@ -265,6 +275,7 @@ export function addFeature(part, type, props = {}) {
   if (type === 'thread' && !('clearance' in props)) f.followClearance = true;   // 0.14 MW.176: no clearance of its own given: it follows the part's Print clearance
   if (type === 'hole' && !('followHole' in props) && f.kind !== 'tapped' && part.printClearance !== undefined) Object.assign(f, { followHole: true, holeGap: part.printClearance });   // 0.14 MW.552: a new hole starts following only when the part has a Print clearance
   if (f.followClearance && part.printClearance !== undefined) f.clearance = part.printClearance;
+  startFromRule(part, f, props);   // ORS4.29: a part with a Wall rule starts the new feature from it and marks it to follow
   const at = builtCount(part);
   part.features.splice(at, 0, f);
   if (part.rollback !== null) part.rollback = at + 1;
@@ -300,6 +311,7 @@ export function dependsOn(f) {
   if (f.plane && f.plane.kind === 'ref') d.add(f.plane.feature);
   for (const x of sketchSpotDeps(f)) d.add(x);   // 0.14 MW.270
   for (const x of deformDeps(f)) d.add(x);   // 0.14 MW.288
+  for (const x of outlinesDeps(f)) d.add(x);   // 0.14 MW.387
   return [...d];
 }
 
@@ -373,12 +385,12 @@ export function deleteFeatures(part, ids, keep = false) {
  *  would drop them silently), else 2. */
 /** 0.13 (MW.2, MW.5, MW.6, MW.7): a Helix or Coil, skipped pattern copies, a start offset or face, sketch text. 0.12.x reads up to version 7
  *  and would drop the last three silently (they are extra fields on features it knows), so these files say version 8 and it refuses them. */
-export const uses013 = (part) => usesHelix(part) || usesDefeature(part) || usesShape(part) || usesGear(part) || usesHardware(part) || usesBoxlid(part) || usesCutter(part) || usesCellgrid(part) || usesKnurl(part) || usesEmboss(part) || usesDome(part) || usesScaleface(part) || usesDeform(part) || usesCornerRelief(part) || usesPatternSkip(part) || usesAddonRefs(part) || usesHexMesh(part) || usesSplit(part) || usesPattern2(part)   // MW.16: a Split body; 0.13 MW.13: an add-on feature keeping face/edge/vertex references; MW.15: a study on the hex mesh
+export const uses013 = (part) => usesHelix(part) || usesDefeature(part) || usesShape(part) || usesGear(part) || usesHardware(part) || usesBoxlid(part) || usesCutter(part) || usesCellgrid(part) || usesKnurl(part) || usesEmboss(part) || usesDome(part) || usesOutlines(part) || usesScaleface(part) || usesDeform(part) || usesCornerRelief(part) || usesPatternSkip(part) || usesAddonRefs(part) || usesHexMesh(part) || usesSplit(part) || usesPattern2(part)   // MW.16: a Split body; 0.13 MW.13: an add-on feature keeping face/edge/vertex references; MW.15: a study on the hex mesh
   || part.features.some((f) => f.start === 'offset' || f.start === 'face' || (f.type === 'sketch' && !!f.sketch?.texts?.length))
   || part.features.some((f) => f.type === 'sketch' && !!f.sketch?.entities?.some((e) => e.endless || e.formula));   // 0.13 ORS4.22: endless construction lines; ORS4.24: a formula curve's formula
 /** 0.14 MW.275: Manufacture data an older reader would silently drop: shapes of a sketch, a detail operation, back and forth, on the line. */
 export const usesCam2d = (part) => (part.studies?.manufacture?.ops || []).some((o) => o && (o.restOf || o.geo?.sketch || (o.type === 'pocket' && o.params?.pattern === 'raster') || (o.type === 'contour' && o.params?.side === 'on')));
-export const fileVersion = (part) => (part.exportOnSave && part.exportOnSave.on === true ? 54 : usesMemberPlates(part) ? 53 : usesGearMore(part) ? 52 : usesCellgridMore(part) ? 51 : usesHoleGap(part) ? 50 : usesSeatpad(part) ? 49 : usesSweepHelix(part) ? 48 : usesPathSkip(part) ? 47 : usesExtrudeDir(part) ? 46 : usesPathLength(part) ? 45 : usesTextSpacing(part) ? 44 : usesBoxScrew(part) ? 43 : usesHingeModes(part) ? 42 : usesShape41(part) ? 41 : usesGearBore(part) ? 40 : usesInchOrTaper(part) ? 39 : usesThreadRelief(part) ? 38 : usesCam2d(part) ? 37 : usesSpots(part) ? 36 : usesReferenceBodies(part) ? 35 : usesPipe(part) ? 34 : part.printFindings ? 33 : part.mirrored ? 32 : usesSketch233(part) ? 31 : usesShareOrWhen(part) ? 30 : usesTwist(part) ? 29 : usesCoilEnds(part) ? 28 : usesShapedThread(part) ? 27 : usesStepsFacesWindows(part.drawing) ? 26 : part.drawing?.ordinates?.length ? 25 : usesFarSide(part) ? 24 : (usesHardware187(part) || usesHardware459(part)) ? 23 : usesKerfbend(part) ? 22 : usesMoveFrames(part) ? 21 : usesPatternExtent(part) ? 20 : usesThin(part) ? 19 : usesBoltCircle(part.drawing) ? 18 : usesShape17(part) ? 17 : drawingUsesUnits(part.drawing) ? 16 : usesInchThread(part) ? 15 : usesScrewKinds(part) ? 14 : usesLipgroove(part) ? 13 : usesPerforate(part) ? 12 : usesBearingSpline(part) ? 11 : usesFlangeUpTo(part) ? 10 : usesFilletWidth(part) || usesRefPics(part) ? 9 : uses013(part) ? 8 : usesAddonFeature(part) || usesSheetNewer(part) ? 7 : usesGenerated(part) ? 6 :usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) || usesHelix(part) || usesPatternSkip(part) || usesSketchCurves(part) ? 3 : 2));
+export const fileVersion = (part) => (usesSplitPieces(part) ? 56 : usesPointPattern(part) ? 55 : part.exportOnSave && part.exportOnSave.on === true ? 54 : usesMemberPlates(part) ? 53 : usesGearMore(part) ? 52 : usesCellgridMore(part) ? 51 : usesHoleGap(part) ? 50 : usesSeatpad(part) ? 49 : usesSweepHelix(part) ? 48 : usesPathSkip(part) ? 47 : usesExtrudeDir(part) ? 46 : usesPathLength(part) ? 45 : usesTextSpacing(part) ? 44 : usesBoxScrew(part) ? 43 : usesHingeModes(part) ? 42 : usesShape41(part) ? 41 : usesGearBore(part) ? 40 : usesInchOrTaper(part) ? 39 : usesThreadRelief(part) ? 38 : usesCam2d(part) ? 37 : usesSpots(part) ? 36 : usesReferenceBodies(part) ? 35 : usesPipe(part) ? 34 : part.printFindings ? 33 : part.mirrored ? 32 : usesSketch233(part) ? 31 : usesShareOrWhen(part) ? 30 : usesTwist(part) ? 29 : usesCoilEnds(part) ? 28 : usesShapedThread(part) ? 27 : usesStepsFacesWindows(part.drawing) ? 26 : part.drawing?.ordinates?.length ? 25 : usesFarSide(part) ? 24 : (usesHardware187(part) || usesHardware459(part)) ? 23 : usesKerfbend(part) ? 22 : usesMoveFrames(part) ? 21 : usesPatternExtent(part) ? 20 : usesThin(part) ? 19 : usesBoltCircle(part.drawing) ? 18 : usesShape17(part) ? 17 : drawingUsesUnits(part.drawing) ? 16 : usesInchThread(part) ? 15 : usesScrewKinds(part) ? 14 : usesLipgroove(part) ? 13 : usesPerforate(part) ? 12 : usesBearingSpline(part) ? 11 : usesFlangeUpTo(part) ? 10 : usesFilletWidth(part) || usesRefPics(part) ? 9 : uses013(part) ? 8 : usesAddonFeature(part) || usesSheetNewer(part) ? 7 : usesGenerated(part) ? 6 :usesMeshImport(part) || usesMember(part) ? 5 : configsOff(part) ? 4 : ((part.studies && Object.keys(part.studies).length) || usesDesign(part) || usesSurface(part) || usesBodies(part) || hasParamsKey(part) || usesSheet(part) || usesSheetMetal(part) || hasConfigs(part) || usesRib(part) || usesThread(part) || usesHelix(part) || usesPatternSkip(part) || usesSketchCurves(part) ? 3 : 2));
 /** ORS4.20: sketch things an older reader would refuse or silently drop (ellipses, conics, linked patterns, reference
  *  dimensions, the new relations, a spline's degree and weights, projected edges that follow; 0.13 MW.7: text). */
 export const usesSketchCurves = (part) => part.features.some((f) => f.type === 'sketch' && f.sketch && (!!f.sketch.patterns?.length || !!f.sketch.texts?.length
@@ -506,6 +518,7 @@ export function readPart(raw) {
   if (num(j.resolution, 8, 512)) part.resolution = Math.round(j.resolution);
   if (j.combView && typeof j.combView === 'object') { const lv = j.combView.len, dn = j.combView.dens; part.combView = { len: Number.isFinite(lv) ? Math.max(0.02, Math.min(0.5, lv)) : 0.1, dens: Number.isFinite(dn) ? Math.round(Math.max(8, Math.min(256, dn))) : 64 }; }   // 0.14 MW.535: tooth length and density of every comb (no file version: an older reader ignores the key)
   if (j.mirrored === true) part.mirrored = true;   // 0.14 MW.232: built, then mirrored (mirror-build.js)
+  { const rep = j.openReport ? readReportObject(j.openReport) : null; if (rep) part.openReport = rep; }   // 0.14 MW.391: the latest Open report travels with the part (no file version: an older reader ignores the key)
   const ids = new Set();
   const types = new Map();
   const dc = { ids, types, goodName, nameFeatures, readPlane, readDir };
@@ -543,6 +556,10 @@ export function readPart(raw) {
       case 'cpattern':
         need(Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s)), 'model.file.bad.the_features_to_pattern'); need(Number.isInteger(f.count) && f.count >= 1 && f.count <= 1000, 'model.file.bad.the_count'); need(num(f.angle, 1e-3, 360), 'model.file.bad.the_angle');
         Object.assign(g, { seeds: [...f.seeds], axis: readDir(f.axis, ids), count: f.count, angle: f.angle, reverse: f.reverse === true }); readSkip(f, g); readBodies(f, g, dc, makeReaders(dc)); break;
+      case 'pointpattern':   // 0.14 MW.540
+        need(Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s)), 'model.file.bad.the_features_to_pattern');
+        need(f.sketch === null || f.sketch === undefined || (typeof f.sketch === 'string' && ids.has(f.sketch)), 'model.file.bad.its_sketch');
+        Object.assign(g, { seeds: [...f.seeds], sketch: f.sketch ?? null, centers: f.centers === true }); readSkip(f, g); break;
       case 'mirror':
         need(f.seeds === 'body' || (Array.isArray(f.seeds) && f.seeds.every((s) => ids.has(s))), 'model.file.bad.what_to_mirror');
         Object.assign(g, { seeds: f.seeds === 'body' ? 'body' : [...f.seeds], plane: readPlane(f.plane, ids) }); break;
@@ -597,6 +614,8 @@ export function readPart(raw) {
         readHardware(f, g, dc); break;
       case 'knurl':   // 0.13 MW.18
         readKnurl(f, g, dc); break;
+      case 'outlines':   // 0.14 MW.387
+        readOutlines(f, g, dc); break;
       case 'dome':   // 0.13 MW.43
         readDome(f, g, dc); break;
       case 'scaleface':   // 0.14 MW.400
@@ -649,6 +668,7 @@ export function readPart(raw) {
         need(typeof f.step === 'string' && f.step.length <= 60 * 1024 * 1024 && /^\s*ISO-10303-21;/.test(f.step), 'model.file.bad.its_step_data');
         Object.assign(g, { file: text(f.file, 200), step: f.step, up: f.up === 'y' ? 'y' : 'z' }); break;
     }
+    if (f.followWall === true && FOLLOW_TYPES.includes(g.type)) g.followWall = true;   // ORS4.29
     ids.add(g.id);
     types.set(g.id, g.type);
     maxN = Math.max(maxN, +g.id.slice(1));
@@ -673,14 +693,15 @@ export function readPart(raw) {
   folderNotes = [];
   if (j.folders !== undefined && j.folders !== null) { const fr = HF.read(j.folders, part); folderNotes = fr.notes; if (fr.folders.length) part.folders = fr.folders; }   // 0.13 MW.20: a broken folder is dropped, with a note
   if (j.expects !== undefined && j.expects !== null) { const ex = cleanExpects(j.expects); if (ex.list.length) part.expects = ex.list; }   // 0.13 MW.52: a broken one is dropped
+  if (j.askPins !== undefined && j.askPins !== null) { const pl = cleanPins(j.askPins); if (pl.length) part.askPins = pl; }   // 0.15 MW.604: the pinned set for the assistant (no file version: an older reader ignores the key)
   if (j.notes !== undefined && j.notes !== null) { const nl = cleanNotes(j.notes); if (nl.length) part.notes = nl; }   // 0.13 MW.65: a broken note is dropped
   if (j.decals !== undefined && j.decals !== null) { const dc = cleanDecals(j.decals); if (dc) part.decals = dc; }   // 0.14 MW.333: a broken decal is dropped
   if (j.annotations !== undefined && j.annotations !== null) { const al = cleanAnnotations(j.annotations); if (al.length) part.annotations = al; }   // 0.14 MW.405: a broken one is dropped
   if (j.checks !== undefined && j.checks !== null) { const cl = cleanChecks(j.checks); if (cl.length) part.checks = cl; if (cl.length && j.checksAuto === true) part.checksAuto = true; }   // 0.14 MW.397: a broken check is dropped
   if (j.sheetCheck !== undefined && j.sheetCheck !== null) { const sc = cleanSheetCheck(j.sheetCheck); if (sc) part.sheetCheck = sc; }   // 0.14 MW.294: the Check sheet metal limits table and stock size (no file version: an older reader ignores the key)
   if (j.makeRules !== undefined && j.makeRules !== null) { const ml = cleanMakeRules(j.makeRules); if (ml.length) part.makeRules = ml; }   // 0.14 MW.361: the part's own rule sets (no file version: an older reader ignores the key)
-  if (j.measureUnits !== undefined && j.measureUnits !== null) { const u = readUnits(j.measureUnits); if (u) part.measureUnits = u; }   // 0.14 MW.256: the unit Measure answers in (no file version: an older reader ignores the key)
-  if (j.sizeUnits !== undefined && j.sizeUnits !== null) { const u = readUnits(j.sizeUnits); if (u && u.unit !== 'mm') part.sizeUnits = u; }   // 0.14 MW.358: the unit the size boxes show and take (no file version: an older reader ignores the key and shows millimeters)
+  if (j.measureUnits !== undefined && j.measureUnits !== null) { const u = readUnits(j.measureUnits, true); if (u) part.measureUnits = u; }   // 0.14 MW.256: the unit Measure answers in (no file version: an older reader ignores the key)
+  if (j.sizeUnits !== undefined && j.sizeUnits !== null) { const u = readUnits(j.sizeUnits, true); if (u && (u.unit !== 'mm' || u.places !== undefined)) part.sizeUnits = u; }   // 0.14 MW.358: the unit the size boxes show and take (no file version: an older reader ignores the key and shows millimeters)
   if (j.webPage !== undefined && j.webPage !== null) { const wp = cleanWebPage(j.webPage); if (wp) part.webPage = wp; }   // 0.14 MW.157: the last choices of Save as a web page
   if (j.paramSweep !== undefined && j.paramSweep !== null) { const ps = cleanSweep(j.paramSweep); if (ps) part.paramSweep = ps; }   // 0.14 MW.263: the last parameter sweep's settings (no file version: an older reader ignores the key)
   if (j.savedViews !== undefined && j.savedViews !== null) {   // 0.14 MW.160: a list that is not right is left out, with a line
@@ -688,6 +709,7 @@ export function readPart(raw) {
     if (sv.bad) folderNotes = [...folderNotes, { key: 'namedviews.open.dropped' }];
     else if (sv.views.length) { part.savedViews = sv.views; cleanViews(part, { body: (id) => bodyFeatures(id).every((x) => ids.has(x)), sketch: (id) => ids.has(id) }); }
   }
+  if (j.selSets !== undefined && j.selSets !== null) { const ss = readSelSets(j.selSets); if (ss.sets.length) part.selSets = ss.sets; }   // 0.14 MW.379: a damaged set or member is left out
   if (j.deleted !== undefined) { const dl = cleanDeleted(j.deleted); if (dl.length) part.deleted = dl; }   // 0.14 MW.295: the Deleted items list; optional, no file version (an older build ignores it), damaged entries are left out
   { const eos = cleanExportOnSave(j.exportOnSave); if (eos && eos.on) part.exportOnSave = eos; }   // 0.14 MW.590: Export on every save (export-on-save.js); an off or empty setting is left out
   if (j.printFindings !== undefined && j.printFindings !== null) { const pf = cleanKept(j.printFindings); if (pf) part.printFindings = pf; }   // 0.14 MW.239: a damaged record is left out
@@ -698,6 +720,7 @@ export function readPart(raw) {
   if (j.configs !== undefined && j.configs !== null) { const cf = readConfigs(j.configs, part.params, part.features); if (cf) part.configs = cf; }
   if (j.rules !== undefined && j.rules !== null) { const rl = readRules(j.rules, part.params, part.features); if (rl) part.rules = rl; }   // 0.14 MW.145 (no version bump: an older reader ignores it)
   if (j.printChoice !== undefined && j.printChoice !== null) { const pc = cleanChoice(j.printChoice); if (pc) part.printChoice = pc; }   // 0.14 MW.369: the printer, nozzle and material kept with the part (a damaged record is left out; an older reader ignores the key)
+  if (j.wallRule !== undefined && j.wallRule !== null) { const wr = readWallRule(j.wallRule); if (wr) part.wallRule = wr; }   // ORS4.29
   if (goodPrintClearance(j.printClearance)) { part.printClearance = j.printClearance; syncClearance(part); }   // 0.14 MW.176 (after params: an equation keeps its thread; no file version: an older reader ignores the key)
   if (j.bimLink !== undefined && j.bimLink !== null) { const bl = readBimLink(j.bimLink); if (bl) part.bimLink = bl; }
   if (j.stock !== undefined && j.stock !== null) { const st = cleanStock(j.stock); if (st.items.length) part.stock = st; }

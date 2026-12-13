@@ -19,7 +19,7 @@ import { assistantPrefs, ASSIST_KEY, getHost } from './host.js';
 import { registerStudyReader } from './part.js';
 import { paramRows, setParameter } from './agents.js';
 import { t as tr, locale } from './i18n.js';
-import { selectionOf, selectionLine } from './ask-selection.js';   // 0.14 MW.214: faces, edges and points go with a question
+import { selectionOf, selectionLine, pinnedOf, pinSet } from './ask-selection.js';   // 0.14 MW.214: faces, edges and points go with a question
 import { mountShellModules as mountCore } from './shell-mount-core.js';   // the doc's block, shared (0.11 PERF.74)
 import { partLessons, LESSON_POINTS } from './lessons-data.js';   // 0.14 MW.223: the lessons and the questions their steps ask
 import './print-fit.js';   // 0.13 MW.68: registers the Fit note's study reader (part.studies.fit)
@@ -48,6 +48,7 @@ export function partHost(pc, keep) {
   let packText = '';   // PartCraft's skill pack (AC.5): the Ask box sends it with each question
   import('../../../js/skill-packs.js').then((m) => { packText = (m.PACKS || []).filter((x) => x.app === 'partcraft').map((x) => x.skill).join('\n\n'); }, () => {});
   const listeners = new Set();
+  let sentMeasure = null;
   const selected = () => {
     const s = pc.sel();
     if (!s || s.kind !== 'feature') return null;
@@ -58,6 +59,17 @@ export function partHost(pc, keep) {
   const askList = () => selectionOf({ part: pc.part(), regen: pc.regen(), mode: pc.mode?.(), sel: pc.sel(), pick: pc.pick?.(), multi: pc.multi?.(), labelOf: pc.labelOf, bodyName: pc.bodyName });
   const askListeners = new Set();
   const rows = () => paramRows(pc.part());
+  // 0.15 MW.604: the pinned faces and edges outlined in their own color; read again after every rebuild (the indices move)
+  let pinsDrawn = '';
+  const drawPins = () => {
+    const v = pc.view?.(); if (!v?.setPinMarks) return;
+    if (!pc.part()?.askPins?.length && !pinsDrawn) return;
+    const it = pinnedOf({ pins: pc.part()?.askPins, part: pc.part(), regen: pc.regen() }).items.filter((x) => !x.lost && x.handle);
+    const idx = (c) => it.filter((x) => x.handle[0] === c).map((x) => +x.handle.slice(1));
+    const m = it.length ? { faces: idx('F'), edges: idx('E') } : null, key = JSON.stringify(m) + (v.data ? v.data.positions?.length : 0);
+    if ((key === pinsDrawn && v.pinMarks?.length) || (!m && !pinsDrawn)) return;
+    pinsDrawn = m ? key : ''; v.setPinMarks(m);
+  };
   const host = {
     control: pc.control,
     units: UNITS,
@@ -113,8 +125,31 @@ export function partHost(pc, keep) {
     },
     undoTo: (i) => { let n = 0; while (pc.undoDepth() > i && n++ < 200) pc.undo(); },
     version: () => String(pc.undoDepth()),
-    askContext: () => { const s = askList(); return { file: pc.name(), selection: s.items.length ? s.items : null, ...(s.more ? { selectionMore: s.more } : {}) }; },
+    askContext: () => { const s = askList(), pn = pinnedOf({ pins: pc.part()?.askPins, part: pc.part(), regen: pc.regen() }); return { file: pc.name(), selection: s.items.length ? s.items : null, ...(s.more ? { selectionMore: s.more } : {}), ...(pn.items.length ? { pinned: pn.items } : {}), ...(sentMeasure ? { measurement: sentMeasure } : {}) }; },
     askSelection: askList,
+    // 0.15 MW.604: the pinned set (part.askPins, kept with the file); the Ask context sends it apart from what is selected now
+    askPinned: () => pinnedOf({ pins: pc.part()?.askPins, part: pc.part(), regen: pc.regen() }),
+    pinSelection: (add = false) => {
+      const next = pinSet(add ? pc.part().askPins : [], askList().items, add);
+      if (!next.length) return 0;
+      pc.change?.(tr(add ? 'pc.pin.undo.add' : 'pc.pin.undo.pin'), () => { pc.part().askPins = next; });
+      host._pinsChanged(); return next.length;
+    },
+    unpin: () => { if (!pc.part()?.askPins) return; pc.change?.(tr('pc.pin.undo.unpin'), () => { delete pc.part().askPins; }); host._pinsChanged(); },
+    // 0.15 MW.604: what the Ask box shows beside the line: the count chip and the buttons Pin / Add to pinned / Unpin (labels are PartCraft's words)
+    askTools: () => {
+      const n = (pc.part()?.askPins || []).length, sel = askList().items.filter((x) => (x.kind === 'face' || x.kind === 'edge') && x.ref || x.kind === 'point').length;
+      return { chip: n ? tr('pc.pin.chip', { n }) : '', actions: [
+        { key: 'pin', label: tr('pc.pin.pin'), title: tr('pc.pin.pin.title'), disabled: !sel, run: () => host.pinSelection(false) },
+        ...(n ? [{ key: 'pin-add', label: tr('pc.pin.add'), title: tr('pc.pin.add.title'), disabled: !sel, run: () => host.pinSelection(true) },
+                 { key: 'unpin', label: tr('pc.pin.unpin'), title: tr('pc.pin.unpin.title'), danger: true, run: () => host.unpin() }] : []),
+      ] };
+    },
+    _pinsChanged: () => { drawPins(); host._askSelChanged(); },
+    // 0.15 MW.604: a measurement the person sent from the Measure card ({ rows: [[label, value]], at }); kept for the session, not in the file
+    sendMeasure: (m) => { sentMeasure = m && m.rows?.length ? { rows: m.rows.slice(0, 40).map(([k, v]) => [String(k).slice(0, 80), String(v).slice(0, 120)]), file: pc.name(), at: new Date().toISOString() } : null; host._askSelChanged(); return !!sentMeasure; },
+    sentMeasure: () => sentMeasure,
+    drawPins,
     askLine: () => selectionLine(askList(), locale(), tr),
     onAskSelection: (fn) => { askListeners.add(fn); return () => askListeners.delete(fn); },
     _askSelChanged: () => { for (const fn of askListeners) try { fn(); } catch { /* a listener's own trouble */ } },
@@ -181,9 +216,9 @@ export function mountPartShell(pc) {
   return {
     host,
     /** A part was read or made: its sheets and reasons come in, Suggest drops what it had pending, lessons look again. */
-    opened() { reload(); if (host.fileOpened) host.fileOpened(tr('pc.shell.opened')); look(); },
-    selChanged() { const s = pc.sel(), k = s ? s.kind + ':' + s.id : ''; if (k !== lastSel) { lastSel = k; host._selChanged(); } host._askSelChanged(); look(); },
-    changed() { look(); if (window.ccTotals) ccTotals.invalidate?.(); },
+    opened() { reload(); host.sendMeasure(null); host.drawPins(); if (host.fileOpened) host.fileOpened(tr('pc.shell.opened')); look(); },
+    selChanged() { host.drawPins(); const s = pc.sel(), k = s ? s.kind + ':' + s.id : ''; if (k !== lastSel) { lastSel = k; host._selChanged(); } host._askSelChanged(); look(); },
+    changed() { look(); if (window.ccTotals) ccTotals.invalidate?.(); host.drawPins(); host._askSelChanged(); },   // 0.15 MW.604: the pin outline is found again after a rebuild
     tool(name) { host.emit?.('tool', { name }); },
     /** DI.1: call just before the part is written. A part whose details were never written stays as it was; otherwise the save time goes in (outside undo). */
     stampSave() { if (window.ccDocInfo && ccDocInfo.state().written) { const di = ccDocInfo.save(); if (di) (pc.part().studies ||= {}).docinfo = di; } },

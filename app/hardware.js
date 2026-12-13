@@ -100,7 +100,7 @@ const FIELDS = {
   openbox: ['length', 'width', 'height', 'wall', 'radius', 'bottom'],
   bearing: ['bore', 'od', 'width', 'balls', 'ball', 'clearance', 'chamfer', 'wall'],
   spline: ['root', 'teeth', 'toothH', 'toothW', 'length', 'clearance', 'entry', 'hubOd', 'hubLen', 'gap', 'wall'],
-  standoff: ['size', 'height', 'hole', 'depth', 'wall', 'stud', 'studH', 'flange', 'flangeT', 'fillet'],
+  standoff: ['size', 'height', 'hole', 'depth', 'wall', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'ribs', 'ribT', 'ribH', 'ribL', 'ribAngle'],   // ORS4.29: ribs
   clip: ['length', 'width', 'thick', 'tip', 'hook', 'lead', 'ret', 'base', 'fillet', 'clearance', 'wall', 'allow', 'gap'],
   hinge: ['length', 'width', 'thick', 'knuckles', 'knuckle', 'pin', 'clearance', 'snap', 'strip', 'stripW', 'fold', 'allow', 'wall', 'holes', 'gap'],
   hook: ['plateH', 'width', 'thick', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'tip', 'lip', 'opening', 'holes', 'hole', 'wall'],
@@ -166,6 +166,7 @@ const KIND_DEFAULTS = {
   magnetpocket: { op: 'cut', clearance: 0.1, wall: 1.2 },
   honeypanel: { op: 'new', length: 120, width: 80, thick: 6 },
   openbox: { op: 'new', length: 80, width: 60, height: 40, wall: 2, radius: 3 },
+  standoff: { ribs: 0, ribT: 1.2, ribH: 0, ribL: 4, ribAngle: 0 },   // ORS4.29: no ribs unless asked; ribH 0 = two thirds of the height (our own starting sizes)
   seatpad: { shape: 'round', size: 12, length: 16, width: 12, height: 3, holeMode: 'none', hole: 3.2, depth: 0, fillet: 0, wall: 1.2 },   // 0.14 MW.525
 };
 function baseDefaults(kind) {
@@ -236,6 +237,9 @@ registerParamField('hardware', 'mouth', { ...label('mouth'), kind: 'number', min
 L('magnetD', ['magnetpocket']); L('magnetH', ['magnetpocket']); L('wellD', ['magnetpocket'], 0); L('wellH', ['magnetpocket'], 0); L('cover', ['magnetpocket'], 0);
 L('cell', ['honeypanel']); L('cellWall', ['honeypanel']); L('rim', ['honeypanel']); L('skin', ['honeypanel'], 0); L('bottom', ['openbox'], 0);
 registerParamField('hardware', 'draft', { ...label('draft'), kind: 'angle', min: 0, max: 30, when: on('seatpad') });   // 0.14 MW.525
+L('ribT', ['standoff']); L('ribH', ['standoff'], 0); L('ribL', ['standoff']);   // ORS4.29
+registerParamField('hardware', 'ribs', { ...label('ribs'), kind: 'count', min: 0, max: 6, when: on('standoff') });
+registerParamField('hardware', 'ribAngle', { ...label('ribangle'), kind: 'angle', min: -3600, max: 3600, when: (f) => f.kind === 'standoff' && f.ribs > 0 });
 registerParamField('hardware', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600 });
 
 /** The hole diameter of a standoff (mm): the table's clearance or tap drill for the screw, or the typed one; 0 for none. */
@@ -285,6 +289,7 @@ export function hardwareProblem(f) {
       if (f.flange <= circ + 1e-9) return ['hardware.err.flange_small', { min: R6(circ) }];
       if (f.flangeT > f.height + 1e-9) return ['hardware.err.flange_thick', { max: R6(f.height) }];
     }
+    { const rp = standoffRibProblem(f, pos, nn, circ); if (rp) return rp; }   // ORS4.29
     if (f.fillet > 0) {
       if (f.shape !== 'round') return ['hardware.err.fillet_round'];
       if (!(f.flange > 0)) return ['hardware.err.fillet_flange'];
@@ -777,6 +782,23 @@ export function hingeShows(f, k) {
   }
 }
 
+/** ORS4.29: how many ribs a standoff may have. */
+export const RIB_COUNTS = [0, 2, 3, 4, 6];
+/** The height of a standoff's ribs (mm): the typed one, or two thirds of the height when ribH is 0. */
+export const ribHeight = (f) => (f.ribH > 0 ? f.ribH : f.height * 2 / 3);
+/** ORS4.29: [key, values] when the ribs cannot be made, else null. Ribs are refused thicker than the boss wall, taller than the boss and, on a flange, reaching past it. */
+function standoffRibProblem(f, pos, nn, circ) {
+  if (f.ribs === undefined || f.ribs === 0) return null;   // a feature switched from another kind has none yet
+  if (!RIB_COUNTS.includes(f.ribs)) return ['hardware.err.rib_count'];
+  if (!(pos(f.ribT) && nn(f.ribH) && pos(f.ribL) && Number.isFinite(f.ribAngle))) return ['hardware.err.positive'];
+  if (f.ribT > f.wall + 1e-9) return ['hardware.err.rib_thick', { max: R6(f.wall), wall: R6(f.wall) }];
+  const h = ribHeight(f);
+  if (h > f.height + 1e-9) return ['hardware.err.rib_high', { max: R6(f.height) }];
+  if (f.flange > 0 && circ / 2 + f.ribL > f.flange / 2 + 1e-9) return ['hardware.err.rib_long', { max: R6(Math.max(0, f.flange / 2 - circ / 2)) }];
+  if (f.ribT > circ * Math.PI / f.ribs * 0.9) return ['hardware.err.rib_crowd'];
+  return null;
+}
+
 /** The closed-form volume of the standoff (mm³): what the facets approach as the Curves setting rises. 64-bit. */
 export function standoffFacts(f) {
   const hex = f.shape === 'hex';
@@ -792,7 +814,7 @@ export function standoffFacts(f) {
   const hd = holeDiameter(f);
   const depth = f.depth > 0 ? Math.min(f.depth, f.height) : f.height;
   if (hd > 0) v -= Math.PI / 4 * hd * hd * depth;
-  return { volume: v, hole: hd, across: f.size, circum: hex ? f.size * 2 / Math.sqrt(3) : f.size, height: f.height + (f.stud > 0 ? f.studH : 0) };
+  return { volume: v, ribsLeftOut: f.ribs > 0, hole: hd, across: f.size, circum: hex ? f.size * 2 / Math.sqrt(3) : f.size, height: f.height + (f.stud > 0 ? f.studH : 0) };
 }
 
 /**
@@ -1013,6 +1035,9 @@ export function readHardware(f, g, c) {
   need(f.angle === undefined || num(f.angle, -3600, 3600), 'hardware.file.bad.at');
   const plane = (() => { try { return c.readPlane(f.plane, c.ids, c.types); } catch (e) { throw new Error(t('hardware.file.bad.plane', { name: g.name, problem: String(e.message).replace(/\.$/, '') })); } })();
   const d = HARDWARE_DEFAULTS.hardware(f.kind);
+  need(f.ribs === undefined || RIB_COUNTS.includes(f.ribs), 'hardware.file.bad.size');   // ORS4.29
+  for (const k of ['ribT', 'ribH', 'ribL']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
+  need(f.ribAngle === undefined || num(f.ribAngle, -3600, 3600), 'hardware.file.bad.size');
   for (const k of ['size', 'height', 'depth', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'length', 'width', 'thick', 'tip', 'hook', 'base', 'clearance', 'knuckle', 'pin', 'wall', 'gap', 'hole', 'fluteD', 'edgeS', 'skirt', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'first', 'pitch', 'slot', 'gussetT', 'plateH', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'lip', 'opening', 'od', 'ball', 'chamfer', 'root', 'toothH', 'toothW', 'entry', 'hubOd', 'hubLen', 'cable', 'baseT', 'pipe', 'play', 'gripLen', 'bar', 'notch', 'magnetD', 'magnetH', 'wellD', 'wellH', 'cover', 'cell', 'cellWall', 'rim', 'skin', 'bottom']) {
     need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
   }

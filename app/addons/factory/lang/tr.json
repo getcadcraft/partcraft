@@ -1,0 +1,15 @@
+{
+  "@locale": "tr",
+  "@name": "Türkçe",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Fabrika alanı",
+  "factory.part.note": "Üretim bölümünde bir program gönderin (Gönder… ya da Makineye gönder…), ardından bunu ModelCraft'taki fabrika iş kuyruğuna verin ya da bir iş dosyası olarak kaydedin.",
+  "factory.part.none": "Bu oturumda henüz program gönderilmedi.",
+  "factory.part.last": "Son gönderilen: {file}, {post} için.",
+  "factory.part.queue": "Fabrika iş kuyruğuna ekle",
+  "factory.part.queued": "{file} fabrika iş kuyruğunda bekliyor ({n} bekliyor).",
+  "factory.part.noStore": "Bu tarayıcı depolama tutmaz: bunun yerine bir iş dosyası kaydedin.",
+  "factory.part.save": "İş dosyası olarak kaydet",
+  "factory.safety": "Bir güvenlik sistemi değildir ve hiçbir güvenlik zincirinin parçası değildir. Güvenlik işlevleri yalnızca makinelerin kendi koruyucuları, kilitleri ve acil durdurmalarıdır.",
+  "factory.jobs.waiting": "PartCraft'tan bekleyen işler: {n}."
+}

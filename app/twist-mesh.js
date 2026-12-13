@@ -52,7 +52,7 @@ const split = (poly, n) => poly.flatMap((a, i) => {
   return Array.from({ length: n[i] }, (_, k) => (k ? [a[0] + (b[0] - a[0]) * k / n[i], a[1] + (b[1] - a[1]) * k / n[i]] : a));
 });
 
-export function twistSolid(M, T, groups, { twist, tn = 0, z0, h, segs, fail }) {
+export function twistSolid(M, T, groups, { twist, tn = 0, z0, h, segs, fail, fold = false }) {   // fold (0.14 MW.341): a taper drawn in by |z|, both halves of a mid-plane extrude lean in
   const K = twistSteps(twist, segs);
   const solids = groups.map((g) => guard(fail, () => {
     const flat = g.polys || levelOf(g, 0, segs);
@@ -60,7 +60,7 @@ export function twistSolid(M, T, groups, { twist, tn = 0, z0, h, segs, fail }) {
     // level j of 2K: the even ones carry the outline's corners, the odd ones the points the quads' middles are taken from
     const zAt = (j) => (j === 2 * K ? z0 + h : z0 + h * j / (2 * K));
     const level = (j) => {
-      const z = zAt(j), d = z * tn;
+      const z = zAt(j), d = (fold ? Math.abs(z) : z) * tn;
       const polys = g.polys || levelOf(g, d, segs);
       if (polys.some((p, i) => p.length !== flat[i].length)) throw new OffsetRefuse('fold');
       const a = (twist * Math.PI / 180) * (z / h), ca = Math.cos(a), sa = Math.sin(a);

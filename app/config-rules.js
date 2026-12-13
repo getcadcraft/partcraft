@@ -256,6 +256,6 @@ export function rangeExpr(name, min, max) {
 export function oneOfExpr(name, list) {
   const items = String(list ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
   if (!items.length || items.some((x) => !parse(x).ok)) return null;
-  const out = `not (${items.map((x) => `${name} == ${x}`).join(' or ')})`;
+  const out = `not (${items.map((x) => `${name} == ${x}`).join(' or ')})`;   // i18n-ignore: generated formula text (expression syntax), not words
   return out.length <= LIMITS.expr && parse(out).ok ? out : null;
 }

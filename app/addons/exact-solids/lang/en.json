@@ -131,5 +131,7 @@
   "why.web_curve": "A web from a circle, an ellipse, a spline or a conic is not built on the exact kernel (lines and arcs are).",
   "why.web_bodies": "A web is not built on the exact kernel when the part has several bodies.",
   "why.web_corner": "A corner of the web's curve where an arc does not meet its neighbor tangentially is not built on the exact kernel.",
-  "why.web_offset": "The web is thicker than an arc of its curve is round: its wall would turn inside out."
+  "why.web_offset": "The web is thicker than an arc of its curve is round: its wall would turn inside out.",
+  "tool.summary.title": "What the exact build made",
+  "tool.summary.desc": "Whether the open part was last built as an exact solid, how many faces it has, and the build counts. Changes nothing."
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
+// lane: browser
 /**
  * browser-py-part.mjs — PY.2: Python adds and edits features in the real PartCraft lab page: the five help examples through the Python panel, the bracket's
  * features by name in the history and one Undo for the whole run, and an assistant-style direct tool call that makes the same feature. One Chromium: run ONLY as

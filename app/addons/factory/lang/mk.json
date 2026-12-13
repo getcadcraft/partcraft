@@ -1,0 +1,15 @@
+{
+  "@locale": "mk",
+  "@name": "Македонски",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Фабричка хала",
+  "factory.part.note": "Испрати програма во Manufacture („Post…“ или „Испрати на машина…“), па предај ја во редицата на задачи во ModelCraft или зачувај ја како датотека со задача.",
+  "factory.part.none": "Во оваа сесија уште нема испратена програма.",
+  "factory.part.last": "Последно испратено: {file} за {post}.",
+  "factory.part.queue": "Додај во редицата на задачи",
+  "factory.part.queued": "{file} чека во редицата на задачи ({n} чекаат).",
+  "factory.part.noStore": "Овој прелистувач не чува податоци: зачувај датотека со задача.",
+  "factory.part.save": "Зачувај како датотека со задача",
+  "factory.safety": "Не е безбедносен систем и никогаш не е дел од безбедносен синџир. Единствени безбедносни функции се заштитите, блокадите и итните копчиња на самите машини.",
+  "factory.jobs.waiting": "Задачи што чекаат од PartCraft: {n}."
+}

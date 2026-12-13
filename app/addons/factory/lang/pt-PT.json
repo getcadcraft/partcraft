@@ -1,0 +1,15 @@
+{
+  "@locale": "pt-PT",
+  "@name": "Português (Portugal)",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Chão de fábrica",
+  "factory.part.note": "Envie um programa no Manufacture (Pós-processar… ou Enviar para uma máquina…) e depois entregue-o à fila de trabalhos da fábrica no ModelCraft, ou guarde-o como ficheiro de trabalho.",
+  "factory.part.none": "Ainda não foi enviado nenhum programa nesta sessão.",
+  "factory.part.last": "Último enviado: {file} para {post}.",
+  "factory.part.queue": "Adicionar à fila de trabalhos da fábrica",
+  "factory.part.queued": "{file} aguarda na fila de trabalhos da fábrica ({n} à espera).",
+  "factory.part.noStore": "Este navegador não guarda dados: guarde antes um ficheiro de trabalho.",
+  "factory.part.save": "Guardar como ficheiro de trabalho",
+  "factory.safety": "Não é um sistema de segurança, nem faz parte de nenhuma cadeia de segurança. As proteções, os intertravamentos e as paragens de emergência das próprias máquinas são as únicas funções de segurança.",
+  "factory.jobs.waiting": "Trabalhos à espera do PartCraft: {n}."
+}

@@ -1,0 +1,15 @@
+{
+  "@locale": "lt",
+  "@name": "Lietuvių",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Gamybos aikštelė",
+  "factory.part.note": "Paskelbkite programą Gamyboje (Paskelbti… arba Siųsti į mašiną…), tada perduokite ją gamybos darbų eilei ModelCraft programoje arba įrašykite kaip darbo failą.",
+  "factory.part.none": "Šiame seanse dar nepaskelbta jokia programa.",
+  "factory.part.last": "Paskutinis paskelbtas: {file} (valdiklis: {post}).",
+  "factory.part.queue": "Pridėti į gamybos darbų eilę",
+  "factory.part.queued": "{file} laukia gamybos darbų eilėje (laukia: {n}).",
+  "factory.part.noStore": "Ši naršyklė neturi saugyklos: vietoj to įrašykite darbo failą.",
+  "factory.part.save": "Įrašyti kaip darbo failą",
+  "factory.safety": "Tai nėra saugos sistema ir niekada nėra saugos grandinės dalis. Vienintelės saugos funkcijos – pačių mašinų apsaugos, blokavimai ir avariniai stabdžiai.",
+  "factory.jobs.waiting": "Darbų, laukiančių iš PartCraft: {n}."
+}

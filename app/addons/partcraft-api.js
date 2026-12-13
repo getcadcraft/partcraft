@@ -37,13 +37,17 @@ import * as AF from '../addon-features.js';
 import { loosePoints } from '../sketch.js';
 import * as TR from '../topo-refs.js';   // 0.13 MW.13
 import { t } from '../i18n.js';
+import { getHost } from '../host.js';
+import { makeToolHub, makeToolsApi } from './tool-hub.js';   // 1.6 (MW.599): assistant tools from add-ons, one implementation with BimCraft and CadCraft (canonical public_html/assets/scripts/addons-tool-hub.js)
 
 /** 1.1 (0.8 DC.117): api.model, display bodies in the viewport (additive; an add-on that asks for "1.0" still loads). */
 /** 1.2 (0.8 SU.891, add-on advanced-sim): api.study, the part's studies as data, the last rebuild read-only and the app's compute worker (additive). */
 /** 1.3 (0.9 SU.908c, add-on fem-solid): api.view, picking faces of the part in the 3D view and marking them (additive). */
 /** 1.4 (0.12 ORS4.18): api.features, history feature types of an add-on's own (permission "part.features"; additive). */
 /** 1.5 (0.13 MW.13): edge and vertex references like face references ({ name, at }: api.view.edges / vertices / pickEdges / pickVertices / resolveEdges / resolveVertices / mark), and add-on features whose inputs are faces, edges or vertices (input types 'face', 'edge', 'vertex') that follow a rebuild (additive). */
-export const PARTCRAFT_API_VERSION = '1.5';
+/** 1.6 (MW.599): api.tools.add / granted, assistant tools behind a grant the person gives per add-on (ADDONS-SPEC § 11; additive). */
+export const PARTCRAFT_API_VERSION = '1.6';
+export const GRANTS_KEY = 'partcraft.addonToolGrants';
 export const FEATURES_PERMISSION = 'part.features';
 const WORKER_MODULE = /^[a-z0-9][a-z0-9-]{0,40}\.js$/;
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
@@ -230,6 +234,7 @@ export function makePartcraftApi(base, addon, ctx) {
     selection:{ get: () => clone(ctx.selection()), feature: () => { const s = ctx.selection(); return s && s.kind === 'feature' ? clone(P.featureById(ctx.host.part, s.id)) : null; } },
     select: (fid) => ctx.select(fid),
     status: (text) => ctx.host.status(String(text)),
+    tools: makeToolsApi({ id, toolHub: ctx.toolHub || makeToolHub({ grantsKey: GRANTS_KEY }), track }),
   };
   return api;
 }
@@ -395,10 +400,16 @@ export async function startAddons(ctx) {
   if (ctx.bundledOnly ?? bundledOnly()) opts.packages = NO_PACKAGES;
   if (!ctx.verify) installTrust(AddonLoader); else AddonLoader.verify = ctx.verify;
   const loader = new AddonLoader(opts);
+  // 1.6 (MW.599): add-on assistant tools reach host.control only with the person's grant for that add-on and version (Settings › Add-ons)
+  const grantStorage = ctx.grantStorage !== undefined ? ctx.grantStorage : (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
+  let control = ctx.control || null;
+  if (!control && ctx.control === undefined) { try { control = getHost({ app: 'partcraft' }).control || null; } catch { control = null; } }
+  full.toolHub = makeToolHub({ control, storage: grantStorage, grantsKey: GRANTS_KEY, info: (aid) => { const e = loader.list().find((x) => x.id === aid && (x.state === 'active' || x.state === 'ready')); return e ? { name: e.name, version: e.version, signed: e.reason !== 'unsigned-dev' } : null; } });
   const side = appSide(full, registry);
   let settles = 0;   // the rebuilds in a row that a moved reference asked for (a build that keeps failing stops after three)
   const api = {
     loader, ...side,
+    toolHub: full.toolHub,   // Settings › Add-ons lists, grants and revokes add-on assistant tools through it
     list: () => loader.list(), installPackage: (p) => loader.installPackage(p), uninstall: (id) => loader.uninstall(id),
     onChange: (fn) => { registry.listeners.add(fn); const off = loader.on(fn); return () => { registry.listeners.delete(fn); off(); }; },
     /** The app calls this on a click in the view (API 1.3, 1.5): true when an add-on is picking and took the click. */
@@ -469,6 +480,8 @@ export async function startAddons(ctx) {
     exportInput: (name) => ({ part: clone(ctx.host.part), mesh: ctx.host.regen?.mesh || null, name }),
   };
   if (typeof window !== 'undefined' && !ctx.noGlobal) window.ccAddons = api;
+  loader.on(() => full.toolHub.refresh());   // a granted add-on's tools once it is active, and gone when it is switched off
   await loader.start();
+  full.toolHub.refresh();
   return api;
 }

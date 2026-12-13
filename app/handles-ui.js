@@ -42,6 +42,10 @@ export function mountHandles(ctx) {
       // i18n-ignore: face names (identifiers)
       if (f?.type === 'draft' && r?.status === 'ok' && !linkOf(ST.part, f.id + '.angle')) h = HM.draftHandle(f, ST.regen.faces.find((q) => q.name === `${f.id}.draft:0`) || ST.regen.faces.find((q) => q.name?.startsWith(`${f.id}.draft:`)));
     }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.faces) {   // 0.14 MW.540: the spacing / angle arrow of a Linear or Circular pattern
+      const f = P.featureById(ST.part, ST.sel.id), r = ST.regen.results.get(ST.sel.id), key = f && { lpattern: 'spacing', cpattern: 'angle' }[f.type];
+      if (key && r?.status === 'ok' && !f.bodies?.length && !linkOf(ST.part, f.id + '.' + key)) h = HM.patternHandle(f, ST.regen.faces, r.pattern);
+    }
     ST.handles.show(h);
     ST.cutterHandles?.sync();   // 0.13 MW.56
     ST.deformHandles?.sync();   // 0.14 MW.288

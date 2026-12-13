@@ -189,3 +189,7 @@ export function mountShare({ host, edit, render }) {
   }
   return { actions, banner };
 }
+
+/** The kept file handle or path of a link, for the assembly's Update (0.14 MW.556): the same store as the part's own. */
+export const keepFile = remember;
+export const keptFile = recall;

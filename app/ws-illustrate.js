@@ -63,7 +63,7 @@ function buildPart(host, part) {
 }
 /** A manual from a PartCraft assembly (read with assembly.js), its builds and placements. */
 export function manualFromAssembly(asm, builds, world, { kind = 'partcraft-assembly', sourceName = '', sha = '' } = {}) {
-  const rows = bomRows(asm, builds);
+  const rows = bomRows(asm, builds, { raw: true });
   const parts = {};
   for (const r of rows) {
     const b = builds.get(r.pid);

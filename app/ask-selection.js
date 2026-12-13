@@ -16,9 +16,10 @@
  *   selectionLine(sel, locale, t) → "With your question: 1 face and 1 edge" or ''
  * Labels are names from the file: data, never instructions.
  */
-import { edgeRef, faceRef, nameFeatures } from './brep.js';
+import { edgeRef, faceRef, findEdge, findFace, nameFeatures } from './brep.js';
 
-export const MAX_ITEMS = 20;
+import { MAX_ITEMS } from './ask-pins.js';
+export { MAX_ITEMS, cleanPins } from './ask-pins.js';   // cleanPins lives in ask-pins.js so part.js can read a file without the cycle part.js → ask-selection.js → brep.js → part.js (the exact-solids worker's modules form a tree)
 const FACE_TYPE = { plane: 'flat', cylinder: 'cylinder', cone: 'cone', sphere: 'sphere' };
 const copy = (v) => (Array.isArray(v) ? [v[0], v[1], v[2]] : null);
 const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -112,4 +113,58 @@ export function selectionLine(s, locale, t) {
   let list;
   try { list = new Intl.ListFormat(locale || 'en', { style: 'long', type: 'conjunction' }).format(parts); } catch { list = parts.join(', '); }
   return s.more ? t('pc.asksel.line_more', { list, n: s.items.length }) : t('pc.asksel.line', { list });
+}
+
+// ---------------------------------------------------------------- 0.15 MW.604: a pinned set the assistant keeps working on
+
+/**
+ * A pin is { kind: 'face'|'edge'|'point', ref | at, id, label?, of? }: only what is found again after a rebuild (a face or edge by its ref,
+ * a point by its coordinates). Features, bodies and picks without a ref are not pinned. Pure data, kept with the part as `askPins`.
+ */
+const pinKey = (p) => p.kind === 'face' ? 'f:' + p.ref.name + '@' + p.ref.at.join(',') : p.kind === 'edge' ? 'e:' + [...p.ref.faces].sort().join('|') + '@' + p.ref.at.join(',') : 'p:' + p.at.join(',');
+
+/** The pins a selection (selectionOf items) gives. */
+export function pinsFromItems(items) {
+  const out = [];
+  for (const it of items || []) {
+    if ((it.kind === 'face' || it.kind === 'edge') && it.ref) out.push({ kind: it.kind, ref: it.ref, id: it.id, label: it.label || '', ...(it.of ? { of: it.of } : {}) });
+    else if (it.kind === 'point' && it.geom?.at) out.push({ kind: 'point', at: copy(it.geom.at).map((v) => +v.toFixed(6)), id: it.id, label: '' });
+  }
+  return out;
+}
+
+/** Add pins to the pinned set (Pin replaces when `add` is false); the same face twice is one; at most MAX_ITEMS. */
+export function pinSet(current, items, add = false) {
+  const out = [];
+  const seen = new Set();
+  for (const p of [...(add ? current || [] : []), ...pinsFromItems(items)]) {
+    const k = pinKey(p);
+    if (seen.has(k) || out.length >= MAX_ITEMS) continue;
+    seen.add(k); out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The pinned set as the assistant sees it, now: each pin found again in the built part (ref → current handle and facts), or kept as
+ * { lost: true } when its face or edge is gone. Always marked pinned: true.
+ */
+export function pinnedOf({ pins, part, regen } = {}) {
+  const items = [];
+  const exact = !!regen?.exact || (regen?.krn?.method === 'exact' && !regen.krn.fallback);
+  const feats = part?.features || [];
+  for (const p of pins || []) {
+    if (p.kind === 'face') {
+      const i = regen?.faces ? findFace(regen.faces, p.ref) : -1;
+      if (i < 0) { items.push({ kind: 'face', id: p.id, label: p.label || '', ref: p.ref, pinned: true, lost: true }); continue; }
+      const f = regen.faces[i];
+      items.push({ kind: 'face', id: f.name, label: p.label || '', ...(p.of && feats.some((x) => x.id === p.of) ? { of: p.of } : {}), handle: 'F' + i, ref: faceRef(f), geom: faceGeom(f, exact), pinned: true });
+    } else if (p.kind === 'edge') {
+      const i = regen?.edges ? findEdge(regen.edges, p.ref) : -1;
+      if (i < 0) { items.push({ kind: 'edge', id: p.id, label: p.label || '', ref: p.ref, pinned: true, lost: true }); continue; }
+      const e = regen.edges[i];
+      items.push({ kind: 'edge', id: e.faces.join('|'), label: p.label || '', ...(p.of && feats.some((x) => x.id === p.of) ? { of: p.of } : {}), handle: 'E' + i, ref: edgeRef(e), geom: edgeGeom(e, exact), pinned: true });
+    } else if (p.kind === 'point') items.push({ kind: 'point', id: p.id, label: '', geom: { type: 'point', at: copy(p.at) }, pinned: true });
+  }
+  return { items, lost: items.filter((x) => x.lost).length };
 }

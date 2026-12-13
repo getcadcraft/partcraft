@@ -1,0 +1,15 @@
+{
+  "@locale": "sq",
+  "@name": "Shqip",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Dyshe e fabrikës",
+  "factory.part.note": "Postoni një program në Prodhim (Post… ose Dërgo te një makinë…), pastaj dorëzojeni te radha e punëve të fabrikës në ModelCraft ose ruajeni si skedar pune.",
+  "factory.part.none": "Asnjë program i postuar ende në këtë sesion.",
+  "factory.part.last": "Postuar së fundmi: {file} për {post}.",
+  "factory.part.queue": "Shto në radhën e punëve të fabrikës",
+  "factory.part.queued": "{file} është në radhën e punëve të fabrikës ({n} në pritje).",
+  "factory.part.noStore": "Ky shfletues nuk mban depozitim: ruani në vend një skedar pune.",
+  "factory.part.save": "Ruaj si skedar pune",
+  "factory.safety": "Nuk është sistem sigurie dhe nuk është kurrë pjesë e një zinxhiri sigurie. Mbrojtësit, bllokimet dhe ndalimet e urgjencës të makinave janë vetëm funksionet e sigurisë.",
+  "factory.jobs.waiting": "Punë në pritje nga PartCraft: {n}."
+}

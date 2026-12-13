@@ -39,6 +39,23 @@ export function mountFeatures(ctx) {
 
   function newFeature(type, props) {
     const label = P.FEATURE_LABELS[type];   // the feature's name (part.js), also the undo step's label
+    if (type === 'outlines') {   // 0.14 MW.387: Solid from outlines: the selected sketch and the newest other, else the newest two built sketches
+      const okSk = (g) => g && g.type === 'sketch' && ST.regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => e.type !== 'point' && !e.construction);
+      const cands = ST.part.features.slice(0, P.builtCount(ST.part)).filter(okSk);
+      if (ST.mode === 'sketch') exitSketch();
+      const selId = ST.sel?.kind === 'feature' && okSk(P.featureById(ST.part, ST.sel.id)) ? ST.sel.id : null;   // the selected sketch leads, the newest other one joins it; else the newest two (the third is picked in Properties)
+      const ids = selId ? [selId, ...cands.map((g) => g.id).filter((x) => x !== selId).slice(-1)] : cands.map((g) => g.id).slice(-2);
+      if (ids.length < 2) { status(t('outlines.status.need')); return; }
+      const f = commit(label, () => P.addFeature(ST.part, type, { sketches: ids }));
+      ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view?.setHighlight(null);
+      renderAll();
+      built().then(() => {
+        const r = ST.regen.results.get(f.id);
+        status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('outlines.status.added', { name: f.name, n: ids.length }));
+        if (ST.regen?.mesh && ST.mode === 'model') ST.view.fit();
+      });
+      return;
+    }
     if (type === 'lipgroove') {   // 0.14 MW.148: Lip and groove: the picked flat rim face
       const pk = ST.pick?.kind === 'face' && ST.pick.flat && ST.pick.ref ? ST.pick : null;
       const fi = ST.pick?.kind === 'face' ? (ST.pick.info ?? ST.regen?.faces?.[ST.pick.face]) : null;
@@ -224,6 +241,10 @@ export function mountFeatures(ctx) {
         props = { seeds: seedFrom && ctx.SOLID.has(seedFrom.type) ? [seedFrom.id] : 'body', ...props };
         if (ST.pick?.kind === 'face' && ST.pick.flat) props.plane = ST.pick.ref;
       } else props = { seeds: [seed.id], ...props };
+      if (type === 'pointpattern') {   // 0.14 MW.540: the latest sketch that holds points (not one a hole already uses)
+        const sk = chooseSketch('points');
+        if (sk) props.sketch = sk;
+      }
       if (type === 'cpattern') {
         const rev = [...built].reverse().find((f) => f.type === 'revolve');
         if (rev) props.axis = { kind: 'axis', feature: rev.id };

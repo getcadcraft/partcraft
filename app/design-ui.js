@@ -11,6 +11,7 @@
  * Slot picking: a panel's "Pick" button arms one slot (plane, point, face, edge, axis, path edge, loft face, region);
  * the next click in the view fills it (one undo step) and the slot disarms. Esc (host.cancelSlot) or Cancel drops it.
  */
+import { followRows } from './wallrule-ui.js';   // ORS4.29
 import { t } from './i18n.js';
 import * as V from './vec.js';
 import * as P from './part.js';
@@ -313,7 +314,10 @@ export function installDesignUI(host) {
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       const inPath = new Set(f.path.filter((x) => x.sketch).map((x) => x.sketch));
       const boxes = before(f).filter((g) => g.type === 'sketch').map((g) => host.check(g.name, inPath.has(g.id), (v) => set(f, t('ui.design.undo.path'), (h) => { h.path = v ? [...h.path, { sketch: g.id }] : h.path.filter((x) => x.sketch !== g.id); })));
-      out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.design.sweep.path_title_sketch')), el('div', { className: 'pc-checks' }, ...boxes)));
+      const pipeEdges = f.path.map((x, i) => (x.edge ? el('li', {}, el('span', { className: 'grow' }, t('ui.design.edge_item', { name: edgeWords(x.edge) })), host.btn(t('ui.design.remove'), () => set(f, t('ui.design.undo.path'), (h) => { h.path.splice(i, 1); }), 'pc-linkbtn')) : null)).filter(Boolean);   // 0.15 MW.616: model edges
+      out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.design.sweep.path_title_sketch')), el('div', { className: 'pc-checks' }, ...boxes),
+        pipeEdges.length ? el('ul', { className: 'pc-list' }, ...pipeEdges) : null, el('div', { className: 'pc-actions' }, pickBtn(f, 'path', 'pathEdge', undefined, t('ui.design.sweep.pick_edges')))));
+      if (r?.status === 'ok' && r.pipe?.closed) out.push(el('p', { className: 'pc-muted', dataset: { pipeRing: '1' } }, t('ui.design.pipe.ring')));
       if (r?.status === 'ok' && r.pipe) out.push(el('dl', { className: 'pc-dl' },
         el('dt', {}, t('ui.design.pipe.length')), el('dd', { dataset: { pipeLength: '1' } }, t('ui.design.pipe.length_mm', { len: V.fmt(r.pipe.length, 3) })),
         el('dt', {}, t('ui.design.pipe.bends')), el('dd', { dataset: { pipeBends: '1' } }, r.pipe.bends.length ? r.pipe.bends.map((a) => V.fmt(a, 2) + '°').join(', ') : t('ui.design.pipe.no_bends'))));
@@ -350,6 +354,7 @@ export function installDesignUI(host) {
       grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.draft_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: -89, max: 89 })));
       grid.push(...planeSlot(f, 'neutral', undefined, t('ui.design.neutral_plane')));
       grid.push(...dirSlot(f, 'pull', t('ui.design.pull_direction'), { allowNull: t('ui.design.neutral_normal') }));
+      grid.push(...followRows(f, { check: host.check, set: (label, fn) => set(f, label, fn), part: () => host.part }));   // ORS4.29
       grid.push(host.check(t('ui.design.draft.chain'), !!f.chain, (v) => set(f, t('ui.design.undo.draft_chain'), (g) => { if (v) g.chain = true; else delete g.chain; })));   // 0.14 MW.355
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       out.push(host.refList(f, 'faces'));
@@ -405,10 +410,11 @@ export function installDesignUI(host) {
       if (f.end === 'vertex') grid.push(...pointSlot(f, 'vertex', undefined, t('ui.design.up_to_vertex')));
       if (f.end === 'next') grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.next_note')));
       if (f.end === 'blind') {
-        grid.push(host.check(t('ui.design.second_direction'), f.two, (v) => set(f, t('ui.design.second_direction'), (g) => { if (v) { g.two = true; g.depth2 = g.depth2 || 10; delete g.twist; } else delete g.two; })));
+        grid.push(host.check(t('ui.design.second_direction'), f.two, (v) => set(f, t('ui.design.second_direction'), (g) => { if (v) { g.two = true; g.depth2 = g.depth2 || 10; delete g.twist; } else { delete g.two; delete g.taper2; } })));
         if (f.two) grid.push(...host.field(t('ui.design.second_depth_mm'), host.numInput(f.depth2 ?? 10, (v) => set(f, t('ui.design.undo.second_depth'), (g) => { g.depth2 = v; }), { key: f.id + '.depth2', min: 0.000001 })));
       }
-      if (f.end !== 'mid' && !f.two) grid.push(...host.field(t('ui.design.taper_deg'), host.numInput(f.taper ?? 0, (v) => set(f, t('ui.design.undo.taper'), (g) => { if (v) g.taper = v; else delete g.taper; }), { key: f.id + '.taper', min: -89, max: 89 })));
+      grid.push(...host.field(t('ui.design.taper_deg'), host.numInput(f.taper ?? 0, (v) => set(f, t('ui.design.undo.taper'), (g) => { if (v) g.taper = v; else delete g.taper; }), { key: f.id + '.taper', min: -89, max: 89 })));
+      if (f.two && f.end === 'blind') grid.push(...host.field(t('ui.design.taper2_deg'), host.numInput(f.taper2 ?? f.taper ?? 0, (v) => set(f, t('ui.design.undo.taper2'), (g) => { g.taper2 = v; }), { key: f.id + '.taper2', min: -89, max: 89 })));   // 0.14 MW.341: defaults to the first taper
       twistRows(f, grid);
       thinRows(f, grid);
       if (f.thin) { if (f.regions?.length) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.thin_regions'))); return; }
@@ -586,10 +592,11 @@ export function installDesignUI(host) {
       props = helix ? { sketch: profile.id, path: [], helix: helix.id } : { sketch: profile.id, path: edges.length ? edges : pathSk ? [{ sketch: pathSk.id }] : [] };
     } else if (type === 'pipe') {   // 0.14 MW.243
       if (!host.bodiesOk) { host.status(needsSolids(t('kernel.what.pipe'), t('ui.design.exact.pipe'))); return null; }
-      const paths = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc') && !e.construction));
+      const paths = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => ['line', 'arc', 'circle', 'spline', 'ellipse', 'conic'].includes(e.type) && !e.construction));
       const path = paths.includes(selF) ? selF : paths.at(-1);
-      if (!path) { host.status(t('ui.design.pipe.no_path')); return null; }
-      props = { path: [{ sketch: path.id }] };
+      const pickedEdges = host.multi.filter((m) => m.kind === 'edge').map((m) => ({ edge: m.ref }));   // 0.15 MW.616: edges picked in the view are the path
+      if (!path && !pickedEdges.length) { host.status(t('ui.design.pipe.no_path')); return null; }
+      props = { path: pickedEdges.length ? pickedEdges : [{ sketch: path.id }] };
     } else if (type === 'loft') {
       if (!host.bodiesOk) { host.status(needsSolids(t('kernel.what.loft'), t('ui.design.exact.loft'))); return null; }
       const used = new Set(part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));

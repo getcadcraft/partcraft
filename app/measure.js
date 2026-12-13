@@ -381,15 +381,29 @@ const f = (v, dp = 4) => (v === null || v === undefined || !Number.isFinite(v) ?
 const P3 = (p) => `${f(p[0])}, ${f(p[1])}, ${f(p[2])}`;
 /* MW.256: with units (drawing-units.js) that are inches, lengths, areas and volumes are written in inches; else as before. */
 const words = (units) => {
+  const pl = Number.isInteger(units?.places) ? units.places : null;   // 0.15 MW.620: decimal places kept with the part's unit; set = padded (2.540)
+  const g = (v, dp) => (pl === null ? f(v, dp) : Number.isFinite(v) ? v.toFixed(pl) : '');
+  if (DU.isMetricPick(units)) {   // 0.15 MW.620: centimeters or meters; exact divisions by 10 and 1000 (area and volume by their squares and cubes)
+    const k = DU.PICK_MM[units.unit], dp = pl ?? (units.unit === 'm' ? 6 : 4), mark = ' ' + units.unit;
+    const h = pl === null ? f : (v, d) => g(v, d);
+    const len = (v) => (Number.isFinite(v) ? h(v / k, dp) + mark : '');
+    return {
+      u: units, len,
+      point: (p) => p.map((c) => h(c / k, dp)).join(', ') + mark,
+      area: (v) => h(v / (k * k), dp) + mark + '²',
+      volume: (v) => h(v / (k * k * k), dp) + mark + '³',
+      row: (label, v, text = len(v)) => [label, text],
+    };
+  }
   const u = DU.isInch(units) ? units : null;
   const frac = u?.style === 'fraction';
-  const num = (v) => (frac ? DU.figure(v, u) : DU.figure(v, u, { dec: 4 }));
-  const len = (v) => (!u ? f(v) + ' mm' : !Number.isFinite(v) ? '' : frac ? num(v) : num(v) + (u.unit === 'ftin' ? '' : ' in'));
+  const num = (v) => (frac ? DU.figure(v, u) : pl !== null ? (u.unit === 'ftin' ? DU.figure(v, u, { dec: pl }) : (v / 25.4).toFixed(pl)) : DU.figure(v, u, { dec: 4 }));
+  const len = (v) => (!u ? g(v, 4) + ' mm' : !Number.isFinite(v) ? '' : frac ? num(v) : num(v) + (u.unit === 'ftin' ? '' : ' in'));
   return {
     u, len,
-    point: (p) => (!u ? P3(p) : p.map(num).join(', ') + (frac || u.unit === 'ftin' ? '' : ' in')),
-    area: (v, dp) => (!u ? f(v, dp) + ' mm²' : f(v / (25.4 * 25.4), 4) + ' in²'),
-    volume: (v, dp) => (!u ? f(v, dp) + ' mm³' : f(v / (25.4 * 25.4 * 25.4), 4) + ' in³'),
+    point: (p) => (!u ? (pl === null ? P3(p) : p.map((c) => g(c, 4)).join(', ')) : p.map(num).join(', ') + (frac || u.unit === 'ftin' ? '' : ' in')),
+    area: (v, dp) => (!u ? g(v, dp) + ' mm²' : g(v / (25.4 * 25.4), 4) + ' in²'),
+    volume: (v, dp) => (!u ? g(v, dp) + ' mm³' : g(v / (25.4 * 25.4 * 25.4), 4) + ' in³'),
     /** a row, with what a fraction rounded away as a third entry */
     row: (label, v, text = len(v)) => { const r = u && DU.roundedFrom(v, u); return r ? [label, text, tr('draw.units.exact', r)] : [label, text]; },
   };

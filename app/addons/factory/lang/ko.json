@@ -1,0 +1,15 @@
+{
+  "@locale": "ko",
+  "@name": "한국어",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "팩토리 현장",
+  "factory.part.note": "Manufacture에서 프로그램을 게시한 뒤(Post… 또는 Send to a machine…), ModelCraft의 팩토리 작업 대기열에 넘기거나 작업 파일로 저장하십시오.",
+  "factory.part.none": "이 세션에서 아직 게시된 프로그램이 없습니다.",
+  "factory.part.last": "마지막으로 게시됨: {post} 제어용 {file}.",
+  "factory.part.queue": "팩토리 작업 대기열에 추가",
+  "factory.part.queued": "{file} 파일이 팩토리 작업 대기열에 있습니다 (대기 {n}개).",
+  "factory.part.noStore": "이 브라우저는 저장소를 사용하지 않습니다. 대신 작업 파일로 저장하십시오.",
+  "factory.part.save": "작업 파일로 저장",
+  "factory.safety": "안전 시스템이 아니며 안전 회로의 일부가 되지 않습니다. 기계 자체의 보호 덮개, 인터록, 비상 정지만이 안전 기능입니다.",
+  "factory.jobs.waiting": "PartCraft에서 대기 중인 작업: {n}개."
+}

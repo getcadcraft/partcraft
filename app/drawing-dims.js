@@ -300,6 +300,7 @@ export function dimText(m, g) {
       main = '';
     }
   }
+  if (g.asme && U && DU.isInch(U) && !(U.style === 'fraction')) { main = DU.noLeadZero(main); if (upper !== null) { upper = DU.noLeadZero(upper); lower = DU.noLeadZero(lower); } }   // MW.385: ASME, inches: no zero before the mark
   if (g.driven || m.paren) { if (main) main = '(' + main + ')'; }
   if (m.pre) main = main ? m.pre + ' ' + main : m.pre;
   if (m.post) { if (upper !== null) lower += ' ' + m.post; else main += ' ' + m.post; }
@@ -548,7 +549,7 @@ export function sheetDims(drawing, maps, data, model) {
 export function inUnits(drawing, m, g) {
   const { units, mark } = DU.unitsOfDim(drawing, m);
   if (!g || !units) return g;
-  const out = { ...g, units, mark };
+  const out = { ...g, units, mark, ...(drawing?.standard === 'asme' ? { asme: true } : {}) };
   const len = (v, sym) => DU.figure(v, units, { dec: m.dec, sym, mark });
   if (g.hole?.words) out.text = (g.hole.count > 1 ? g.hole.count + '× ' : '') + g.hole.words((v) => DU.figure(v, units, { mark }));
   else if (g.mode === 'callout') out.text = len(g.value, 'Ø');

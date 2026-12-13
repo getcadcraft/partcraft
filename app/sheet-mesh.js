@@ -82,6 +82,16 @@ export function clipLoops(loops, na, nb, c) {
   }
   return out;
 }
+/** A converted sharp corner's cut: the half-plane na·a + nb·b ≤ c is kept. A cut that has a run (ta·a + tb·b between t0 and t1) and a
+ *  width w takes away only the band c < na·a + nb·b < c + w along that run (a tongue's hinge cuts the face along its own width, and
+ *  the metal further on stays). → loops. */
+export function clipKeep(loops, cl) {
+  if (cl.ta === undefined) return clipLoops(loops, cl.na, cl.nb, cl.c);
+  if (!(cl.w > 1e-9)) return loops;
+  const beyond = clipLoops(loops, -cl.na, -cl.nb, -cl.c), band = clipLoops(beyond, cl.na, cl.nb, cl.c + cl.w);
+  return [...clipLoops(loops, cl.na, cl.nb, cl.c), ...clipLoops(beyond, -cl.na, -cl.nb, -(cl.c + cl.w)), ...clipLoops(band, cl.ta, cl.tb, cl.t0), ...clipLoops(band, -cl.ta, -cl.tb, -cl.t1)];
+}
+const areaOfLoop = (l) => Math.abs(signedArea(l));
 const areaOf = (loops) => loops.reduce((s, l) => s + Math.abs(signedArea(l)) * (insideLoops(loops.filter((x) => x !== l), l[0]) ? -1 : 1), 0);
 export function nearLoops(loops, p, tol) {
   for (const l of loops) for (let i = 0; i < l.length; i++) {
@@ -1160,7 +1170,7 @@ export function installSheetMesh(FEATURES, lib) {
     if (th > wide / 2 + 1e-9) fail(t('sheet.convert.err.thick', { t: +th.toFixed(4) }));
     const done = new Map([[i0, root]]), usedRound = new Set(), queue = [i0], warnings = [];
     const mean = (pts) => V.mul(pts.reduce((s, p) => V.add(s, p), [0, 0, 0]), 1 / pts.length);
-    let sharp = 0, count = 0;
+    let sharp = 0, count = 0, collars = 0;
     const lineThrough = (segs) => {
       const pts = segs.flat(), c = pts[0];
       let far = pts[1];
@@ -1169,12 +1179,85 @@ export function installSheetMesh(FEATURES, lib) {
       return pts.every((p) => { const d = V.sub(p, c); return V.len(V.sub(d, V.mul(e, V.dot(d, e)))) <= tol; }) ? { c, e, pts } : null;
     };
     const from = new Map();   // face → the face it was reached from
+    const tongueLegs = [];    // MW.628: the straight bends that start a leg (is it a tongue? asked once the walk is done)
+    const holes = [];         // MW.628: the pre-pierced hole diameter of each collar
+    const tolC = 2e-3 * Math.max(1, th);
+    const coaxial = (H, G) => !!H.axis && !!G.axis && Math.abs(Math.abs(V.dot(V.norm(H.axis.d), V.norm(G.axis.d))) - 1) < 1e-6
+      && V.len(V.sub(V.sub(H.axis.o, G.axis.o), V.mul(V.norm(G.axis.d), V.dot(V.sub(H.axis.o, G.axis.o), V.norm(G.axis.d))))) < tolC;
+    /** MW.628: the round edge of a face (a hole's edge) that is the foot of a collar: a toroidal bend and a cylindrical wall of one thickness.
+     *  The bend and its wall are kept as an arc bend and leg (like a flange on a round edge); the hole comes out smaller in the flat. */
+    function collar(fi, gi, segs, PF, nF) {
+      const G = B.faces[gi];
+      if (!['torus', 'cylinder', 'cone'].includes(G.type) || !G.axis || usedRound.has(gi)) return false;
+      const ax = V.norm(G.axis.d), Gr = G.type === 'torus' ? G.surf.r : G.r, GR = G.type === 'torus' ? G.surf.R : 0;
+      const Hr = (H) => (H.type === 'torus' ? H.surf.r : H.r), HR = (H) => H.surf.R;
+      if (Math.abs(Math.abs(V.dot(ax, nF)) - 1) > 1e-4) return false;
+      const pts = segs.flat();
+      const o = V.add(G.axis.o, V.mul(ax, V.dot(V.sub(pts[0], G.axis.o), ax)));
+      const radial = (p) => V.sub(V.sub(p, o), V.mul(ax, V.dot(V.sub(p, o), ax)));
+      const rho = pts.map((p) => V.len(radial(p))), R0 = rho.reduce((a, b) => a + b, 0) / rho.length;
+      if (!(R0 > tolC) || rho.some((x) => Math.abs(x - R0) > 3 * tolC) || pts.some((p) => Math.abs(V.dot(V.sub(p, o), ax)) > tolC)) return false;
+      let around = 0;   // the whole circle, not an arc of one
+      for (const [a, b] of segs) { const ra = radial(a), rb = radial(b); around += Math.abs(Math.atan2(V.dot(V.cross(ra, rb), ax), V.dot(ra, rb))); }
+      if (Math.abs(around - 2 * Math.PI) > 1e-2) return false;
+      const hs = (fj) => { const h = vertsOf(fj).map((p) => V.dot(V.sub(p, PF.o), nF)); return [Math.min(...h), Math.max(...h)]; };
+      const near = (x, y) => Math.abs(x - y) <= 3 * tolC;
+      if (G.type !== 'torus') {
+        const [lo, hi] = hs(gi);
+        if (hi <= tolC && lo >= -th - tolC) return false;   // a plain hole through the sheet
+        if (G.type === 'cone') fail(t('sheet.convert.err.collar_square'));
+        // a straight wall right on the face (no bend): needs a radius to be laid flat
+        const twin = B.faces.some((H) => H.type === 'cylinder' && coaxial(H, G) && (near(H.r, Gr - th) || near(H.r, Gr + th)));
+        if (twin) fail(t('sheet.convert.err.collar_sharp'));
+        return false;
+      }
+      const hc = V.dot(V.sub(G.axis.o, PF.o), nF), concave = hc > 0;
+      if (!near(Math.abs(hc), Gr) || !near(GR, R0)) return false;
+      const rIn = concave ? Gr : Gr - th;
+      if (rIn < -tolC) return false;
+      const twinR = concave ? Gr + th : Gr - th;
+      const tori = B.faces.filter((H, k) => k !== gi && H.type === 'torus' && coaxial(H, G) && Math.abs(HR(H) - GR) <= 4 * th);
+      if (!tori.some((H) => near(Hr(H), twinR) && near(HR(H), GR))) {
+        if (!tori.length) return false;
+        fail(t('sheet.convert.err.collar_wall', { x: +Math.abs(Hr(tori[0]) - Gr).toFixed(4), t: +th.toFixed(4) }));
+      }
+      const wallR = GR - Gr;
+      const cyl = [...adj[gi].keys()].map((k) => B.faces[k]).filter((H) => H.type === 'cylinder' && coaxial(H, G));
+      const W = cyl.find((H) => near(H.r, wallR));
+      if (!W) {
+        if ([...adj[gi].keys()].some((k) => B.faces[k].type === 'cone' && coaxial(B.faces[k], G))) fail(t('sheet.convert.err.collar_square'));
+        return false;
+      }
+      const wi = B.faces.indexOf(W), [lo, hi] = hs(wi);
+      if (!B.faces.some((H) => H.type === 'cylinder' && coaxial(H, G) && near(H.r, concave ? W.r - th : W.r + th))) {
+        const o2 = B.faces.filter((H) => H !== W && H.type === 'cylinder' && coaxial(H, G) && Math.abs(H.r - W.r) <= 4 * th);
+        if (o2.length) fail(t('sheet.convert.err.collar_wall', { x: +Math.abs(o2[0].r - W.r).toFixed(4), t: +th.toFixed(4) }));
+        return false;
+      }
+      const L = Math.max(0, concave ? hi - Gr : hc - lo);
+      if (concave ? hi < Gr - tolC : lo > hc + tolC) return false;
+      const v = concave ? nF : V.mul(nF, -1), cV = concave ? o : V.sub(o, V.mul(nF, th));
+      const a0 = V.norm(PF.x), a1 = V.cross(v, a0), theta = Math.PI / 2;
+      const al = allowance(st, theta, rIn, warnings), r3 = Math.max(rIn, RMIN * th);
+      const flatInner = R0 - (al.ba + L);
+      if (!(flatInner > 1e-6)) fail(t('sheet.err.arc_fit', { r: +R0.toFixed(4) }));
+      const cA = concave ? o : o, fc = flatOf(PF, cA);
+      const sec = { arc: true, o: cV, v, a0, R: R0, sg: -1 };
+      const fm = { arc: true, fc, fa0: linOf(PF, a0), fa1: linOf(PF, a1), R: R0, sg: -1 };
+      const jm = V.add(cV, V.mul(a0, -R0));
+      const common = { sec, r3, theta, aIsV: concave, ba: al.ba, s0: 0, s1: 2 * Math.PI, fm, nseg: segCount(theta, ctx.part.resolution || 64), nArc: Math.max(8, segs.length), up: concave === PF.aUp, r: rIn };
+      collars++; usedRound.add(gi);
+      const bend = st.add({ k: 'bend', parent: PF.id, j: jm, ...common, deduction: al.deduction, from: al.from, bendName: `${f.name} c${collars}`, fid: f.id });   // i18n-ignore: a bend's name
+      if (L > 1e-9) st.add({ k: 'cleg', parent: bend.id, j: jm, ...common, length: L });
+      holes.push(2 * flatInner);
+      return true;
+    }
     while (queue.length) {
       const fi = queue.shift(), PF = done.get(fi), nF = V.mul(PF.nB, -1);
       for (const [gi, segs] of adj[fi]) {
         const G = B.faces[gi];
         const line = lineThrough(segs);
-        if (!line) continue;
+        if (!line) { collar(fi, gi, segs, PF, nF); continue; }   // MW.628: a round edge may be the foot of a collar
         let { c, e } = line;
         // u: in the plane of the panel, square to the edge, pointing off the panel
         let u = V.norm(V.cross(e, nF));
@@ -1228,19 +1311,30 @@ export function installSheetMesh(FEATURES, lib) {
           s0, s1, fm, nseg: segCount(theta, ctx.part.resolution || 64), up: aInner, bendName: `${f.name} ${count}`, fid: f.id, virtual: G3 === null, clipOf: PF.id });   // i18n-ignore: a bend's name
         if (G3 === null) {
           const lc = panelLocal(PF, c), nu = [V.dot(u, PF.x), V.dot(u, PF.y)];
-          PF.clips = [...PF.clips, { na: nu[0], nb: nu[1], c: nu[0] * lc[0] + nu[1] * lc[1] - sb, bend: bend.id }];
+          const ne = [V.dot(e, PF.x), V.dot(e, PF.y)], at0 = ne[0] * lc[0] + ne[1] * lc[1], slack = 1e-4 * Math.max(1, th);   // MW.628: only along the bend's own run
+          PF.clips = [...PF.clips, { na: nu[0], nb: nu[1], c: nu[0] * lc[0] + nu[1] * lc[1] - sb, bend: bend.id, w: sb, ta: ne[0], tb: ne[1], t0: at0 + s0 - slack, t1: at0 + s1 + slack }];
         }
         const PH = st.add({ k: 'panel', parent: bend.id, j: bend.j, o: hl, x: e, y: w, nB: V.mul(nH, -1), region: [], aUp: true, clips: G3 === null ? [{ na: 0, nb: -1, c: -sb }] : [],
           flat: { fo: [fm.fo[0] + fm.fd[0] * (al.ba - sb), fm.fo[1] + fm.fd[1] * (al.ba - sb)], fx: fm.fs, fy: fm.fd } });
         PH.region = loopsOf(hi, PH);
         if (!PH.region.length || Math.max(...PH.region.flat().map((p) => p[1])) <= sb + 1e-6) fail(t('sheet.convert.err.short'));
         done.set(hi, PH); from.set(hi, fi); queue.push(hi);
+        tongueLegs.push({ bend, PF, PH });
       }
     }
     if (sharp) st.note('sharp');
+    // MW.628: a tongue is a leg joined by one bend whose other sides all border one opening of the face it hangs from (in the flat it lies back in it)
+    let tongues = 0;
+    for (const { bend, PF, PH } of tongueLegs) {
+      const flatLoops = (pc) => pc.region.map((l) => l.map(([a, b]) => panelFlat(pc, a, b)));
+      const open = flatLoops(PF).filter((l, i, all) => Math.abs(areaOfLoop(l)) < Math.max(...all.map((x) => Math.abs(areaOfLoop(x)))) - 1e-9);
+      const foot = flatLoops(PH).flat();   // (the hinge itself may lie a setback back in the face when the corner is sharp)
+      const tl = 1e-3 * Math.max(1, th);
+      if (open.some((l) => foot.every((p) => insideLoops([l], p) || nearLoops([l], p, tl)))) tongues++;
+    }
     ctx.candidates.set(f.id, []);
     const warning = store(ctx, f, st, warnings);
-    return { warning, info: { sheet: { t: th, bends: count, sharp } } };
+    return { warning, info: { sheet: { t: th, bends: count, sharp, tongues, collars, holes: holes.map((d) => +d.toFixed(4)) } } };
   };
 
 }

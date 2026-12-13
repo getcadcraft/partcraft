@@ -9,11 +9,12 @@ import { addedView } from './drawing-model.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 
-export function mountDrawingCut({ ctx, commitDrawing, renderProps, field, numInput, selectInput, check, btn }) {
+export function mountDrawingCut({ ctx, bodies = () => [], commitDrawing, renderProps, field, numInput, selectInput, check, btn }) {
   const change = (label, fn) => commitDrawing(label, (d) => { d.cut = d.cut || {}; fn(d.cut, d); C.tidyCut(d); }, { refetch: true });
   const toggled = (list, pid, on) => (on ? [...new Set([...(list || []), pid])] : (list || []).filter((k) => k !== pid));
   const marked = (node, data) => { Object.assign(node.dataset, data); return node; };
-  const parts = (d) => { const info = ctx.asm.info(d); return info.bom.map((r) => ({ pid: r.pid, name: r.name, hatch: info.hatchFor(r.pid), fastener: ctx.asm.scene.fasteners.includes(r.pid) })); };
+  // 0.14 MW.554: a part drawing has bodies where an assembly drawing has parts (the key is the body's id)
+  const parts = (d) => { if (!ctx.asm) return bodies().map((b) => ({ pid: b.id, name: b.name, hatch: C.hatchOf(d.cut, b.id, b.place), fastener: false })); const info = ctx.asm.info(d); return info.bom.map((r) => ({ pid: r.pid, name: r.name, hatch: info.hatchFor(r.pid), fastener: ctx.asm.scene.fasteners.includes(r.pid) })); };
 
   function hatchForm(d, p) {
     const own = d.cut?.hatch?.[p.pid];
@@ -32,7 +33,10 @@ export function mountDrawingCut({ ctx, commitDrawing, renderProps, field, numInp
 
   /** The sheet panel's block. */
   function sheetBlock(d) {
-    const each = check(t('draw.cut.each'), !!d.cut?.each, (v) => change(t('draw.cut.undo.each'), (c) => { c.each = v; }));
+    if (!ctx.asm && bodies().length < 2) {   // MW.554: the default kernel keeps one solid
+      return el('div', { className: 'pc-block', dataset: { cutBlock: 'one' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.cut.body_head')), el('p', { className: 'pc-note' }, ctx.regen?.faceBody ? t('draw.cut.one_body') : t('draw.cut.one_solid')));
+    }
+    const each = check(t(ctx.asm ? 'draw.cut.each' : 'draw.cut.body_each'), !!d.cut?.each, (v) => change(t('draw.cut.undo.each'), (c) => { c.each = v; }));
     const fast = check(t('draw.cut.fasteners'), !!d.cut?.fasteners, (v) => change(t('draw.cut.undo.uncut'), (c) => { c.fasteners = v; }));
     const rows = parts(d).map((p) => {
       const held = !!d.cut?.fasteners && p.fastener;
@@ -46,10 +50,10 @@ export function mountDrawingCut({ ctx, commitDrawing, renderProps, field, numInp
       return el('li', { style: 'display:block', dataset: { cutRow: p.pid } }, el('div', {}, el('strong', {}, p.name), ' ', edit), uncut, open ? hatchForm(d, p) : '');
     });
     return el('div', { className: 'pc-block', dataset: { cutBlock: '1' } },
-      el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.cut.head')),
-      marked(each, { cutEach: '1' }), marked(fast, { cutFasteners: '1' }),
+      el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t(ctx.asm ? 'draw.cut.head' : 'draw.cut.body_head')),
+      marked(each, { cutEach: '1' }), ...(ctx.asm ? [marked(fast, { cutFasteners: '1' })] : []),
       el('ul', { className: 'pc-list', style: 'display:block' }, ...rows),
-      el('p', { className: 'pc-note' }, t('draw.cut.note')));
+      el('p', { className: 'pc-note' }, t(ctx.asm ? 'draw.cut.note' : 'draw.cut.body_note')));
   }
 
   /** A selected view that is cut: its own list of uncut parts, or null for a view that is not cut. */

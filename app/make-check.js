@@ -314,7 +314,7 @@ export function machiningCheck(mesh, limitsIn, opts = {}) {
   void all;
   // setups
   const list = setupsOf(T, keys, sets, measured);
-  res.result.setups = { count: list.length, list: list.map((s) => ({ dir: s.dir, area: s.area, tris: s.tris })), note: 'three-axis count, not a process plan' };
+  res.result.setups = { count: list.length, list: list.map((s) => ({ dir: s.dir, area: s.area, tris: s.tris })), note: 'three-axis count, not a process plan' };   // i18n-ignore: assistant tool result field; the panel shows ui.mk.setups.note
   res.result.advice = { key: 'mk.setups.note', params: { n: list.length } };
   return finish(res.result);
 }

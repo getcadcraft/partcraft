@@ -40,7 +40,7 @@
  */
 import * as O from './cam-offset.js';
 import { speeds, profile, KINDS } from './cam-tools.js';
-import { stockLoop, machineModel } from './cam.js';
+import { stockLoop, machineModel, sideLimits, pinProblem, pinDiaOf, defaultParams } from './cam.js';
 import { adaptivePasses } from './cam-adaptive.js';
 import { opParallel, opScallop } from './cam-finish.js';
 import { ROUGH_OPS } from './cam-rough3d.js';
@@ -50,7 +50,7 @@ import { relieveLoop } from './cam-relief.js';   // 0.13 MW.19: dogbone / T-bone
 import { loopsOf, placeLoop, scanRows, zigzag, beyond, clipLoops } from './cam-2d.js';   // 0.14 MW.275: drawings, back and forth, detail bit
 import { PROBE_OPS } from './cam-probe.js';
 import { pointAtShare, shareOfPoint, arcOf, checkTab, cornerSpans, zonesOf, tabPieces } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand, ramp with tabs
-import { canTilt } from './cam.js';
+import { canTilt, OP_GROUPS } from './cam.js';
 import { isTilted, orientKey, solveAngles, outputTransform, mulMV, kinMessage } from './cam-kin.js';
 export { kinMessage };
 /** 0.13 MW.19: the corner-relief options of a contour or pocket (null = none: the path is exactly as before). */
@@ -833,6 +833,7 @@ function opDrill(op, ctx, P) {
     if (!hI || !hI.hole || !hI.full) throw new Error(t('mfg.drill.pick_holes'));
     list.push({ ...hI, d: 2 * hI.r });
   }
+  if (op.pinHoles) list = pinHoleList(ctx);   // 0.14 MW.476: the dowel holes of a two-sided job
   if (!list.length && p.diameter > 0) list = model.holes().filter((x) => Math.abs(x.d - p.diameter) < 1e-3);
   if (!list.length) throw new Error(t('mfg.drill.pick'));
   const sizes = [...new Set(list.map((x) => fmt(x.d)))];
@@ -870,6 +871,19 @@ function opDrill(op, ctx, P) {
   ctx.info.holes = holes.length;
   const deep = Math.max(...holes.map((x) => x.r - x.z));
   if (deep > tool.fluteLen) ctx.warn(t('mfg.drill.deep', { depth: fmt(deep), flute: fmt(tool.fluteLen) }));
+}
+/** The pin holes of a two-sided job as drill holes through the stock and pinDepth into the board; a pin that cannot be there stops the operation. */
+function pinHoleList(ctx) {
+  const sd = ctx.setup.sides, m = ctx.mainModel, d = pinDiaOf(sd, ctx.tool);
+  const used = new Set(ctx.study.ops.filter((x) => !x.suppressed && x.type !== 'drill').map((x) => x.tool));   // the cutters that work round the pins
+  const tr = Math.max(0, ...(ctx.study.tools || []).filter((x) => used.has(x.id)).map((x) => x.d / 2));
+  const out = [];
+  for (const q of sd.pins || []) {
+    const why = pinProblem(m, sd, q, tr, d);
+    if (why) throw new Error(why);
+    out.push({ c: [q[0], q[1]], r: d / 2, d, top: m.stock0.max[2], bottom: m.stock0.min[2] - (sd.pinDepth ?? 6), through: false });
+  }
+  return out;
 }
 function sweptTop(a, b, r, ctx) {
   const n = Math.max(2, Math.ceil(O.dist(a, b) / 1));
@@ -996,7 +1010,15 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
   const paths = [];
   const shared = {};
   const tilted = new Map();   // orientKey → {model, sim}
-  for (const op of study.ops) {
+  let sideB = null;   // 0.14 MW.476: the turned model of side B, made when an operation asks for it
+  const lim = study.setup.sides && !model.sheet ? sideLimits(model, study.setup.sides) : null;
+  // 0.14 MW.476: the pin holes come first on side A, as an operation of their own (not in the study's list)
+  let pinOp = null;
+  if (lim && study.setup.sides.pins && study.setup.sides.pins.length && (!only || only.includes('pin-holes'))) {
+    const sd = study.setup.sides, tl = study.tools.find((x) => x.id === sd.pinTool) || study.tools.find((x) => x.kind === 'drill');
+    pinOp = { id: 'pin-holes', type: 'drill', name: t('mfg.sides.pin_op'), tool: tl ? tl.id : null, side: 'a', pinHoles: true, params: { ...defaultParams('drill'), cycle: 'drill', breakthrough: 0, fullDiameter: false }, geo: { faces: [], edges: [] } };
+  }
+  for (const op of (pinOp ? [pinOp, ...study.ops] : study.ops)) {
     if (op.suppressed) { paths.push({ op, suppressed: true, moves: [], warnings: [] }); continue; }
     if (only && !only.includes(op.id)) continue;
     const tool = study.tools.find((t) => t.id === op.tool);
@@ -1004,12 +1026,20 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     const warnings = [];
     const sp = speeds(tool, study.setup.material, study.setup.machine);
     if (sp.clamped === 'max' && !sp.lathe) warnings.push(t('mfg.speed.clamped', { rpm: study.setup.machine.maxRpm }));
-    let m = model, sm = sim, frame = null;
+    let m = model, sm = sim, frame = null, opx = op;
     try {
+      if (lim) {
+        const b = op.side === 'b';
+        if (b && (OP_GROUPS[op.type] !== 'mill' || isTilted(op.orient))) throw new Error(t('mfg.sides.refused'));
+        if (b) { sideB ||= { model: machineModel(regen, study.setup, null, 'b') }; sideB.sim ||= simFor ? simFor(sideB.model) : null; m = sideB.model; sm = sideB.sim; }
+        // each side cuts no deeper than the split plus the overlap: the operation's own bottom, when it is higher, stays
+        const floor = b ? lim.floorB : lim.floorA;
+        if (OP_GROUPS[op.type] === 'mill' && op.type !== 'drill' && (op.params.bottom === null || op.params.bottom === undefined || op.params.bottom < floor)) opx = { ...op, params: { ...op.params, bottom: floor, bottomOff: 0 } };
+      }
       // 0.14 MW.275: with no solid there are only the drawing's shapes to cut
       if (model.sheet && (op.type === 'pocket' || op.type === 'contour') && !op.restOf && !op.geo.sketch) throw new Error(t('mfg.sk.pick_first'));
       if (model.sheet && (!(op.geo.sketch || op.restOf) || isTilted(op.orient))) throw new Error(t('mfg.sk.needs_solid'));
-      if (canTilt(op.type) && isTilted(op.orient)) {
+      if (!(lim && op.side === 'b') && canTilt(op.type) && isTilted(op.orient)) {
         const key = orientKey(op.orient);
         if (!tilted.has(key)) { const tm = machineModel(regen, study.setup, op.orient); tilted.set(key, { model: tm, sim: simFor ? simFor(tm) : null }); }
         m = tilted.get(key).model; sm = tilted.get(key).sim;
@@ -1019,14 +1049,14 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     const stockTop = m.stock.max[2];
     const simNow = sm;
     const ctx = {
-      model: m, mainModel: model, tool, sp, op, info: {}, warn: (msg) => warnings.push(msg), setup: study.setup, shared, cell3d, study, sketches: regen?.sketches || [],
+      model: m, mainModel: model, tool, sp, op: opx, info: {}, warn: (msg) => warnings.push(msg), setup: study.setup, shared, cell3d, study, sketches: regen?.sketches || [],
       hasSim: !!simNow, simCell: simNow ? simNow.cell : 0, stockAt: (x, y, r) => (simNow ? simNow.maxIn(x, y, r) : stockTop),
     };
     const P = new Path();
     const fn = OPS[op.type] || extraOps[op.type];
     try {
       if (!fn) throw new Error(t('mfg.op.not_built'));
-      fn(op, ctx, P);
+      fn(opx, ctx, P);
       const res = { op, tool, speeds: ctx.sp, moves: P.moves, warnings, info: ctx.info };
       if (ctx.pathKind) res.kind = ctx.pathKind;
       if (frame) res.frame = frame; else if (ctx.frame) res.frame = ctx.frame;

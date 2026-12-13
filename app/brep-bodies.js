@@ -287,6 +287,7 @@ export function installBodies(FEATURES, lib) {
     const { oc, T, H } = ctx;
     if (!ctx.body) fail(tr('model.brep_bodies.split.no_bodies'));
     if (!f.tool) fail(tr('model.brep_bodies.split.pick_tool'));
+    if ((f.pieces ?? 1) > 1) fail(tr('model.brep_bodies.reference_only', { label: tr('ui.bodies.split.pieces') }));   // 0.15 MW.640: equal pieces are cut by the Exact Solids add-on (krn-build.js) only
     let pl = null, curve = null;
     if (f.tool.kind === 'sketch') {
       const { sk, frame } = lib.sketchOf(ctx, f.tool.sketch);
@@ -364,6 +365,12 @@ export function installBodies(FEATURES, lib) {
   const resolvers = (ctx) => lib.refResolvers(ctx);
   /** The axis of a rotate: a straight edge or a circle's axis, a cylinder's axis, or a direction reference. */
   function axisOf(f, ctx) {
+    if (f.byPoints) {   // 0.14 MW.328: the line through two picked points
+      if (!f.from || !f.to) fail(tr('model.brep_bodies.move.pick_points'));
+      const o = lib.pointOf(f.from, ctx), d = V.sub(lib.pointOf(f.to, ctx), o);
+      if (V.len(d) < 1e-9) fail(tr('model.brep_bodies.move.pick_points'));
+      return { o, d: V.norm(d) };
+    }
     if (f.edge) return refFeature({ type: 'axis', mode: 'edge', edge: f.edge }, resolvers(ctx));
     if (f.face) return refFeature({ type: 'axis', mode: 'cyl', face: f.face }, resolvers(ctx));
     if (f.axis) { const a = resolveDir(f.axis, ctx); return { o: a.o, d: V.norm(a.d) }; }
@@ -447,12 +454,19 @@ export function installBodies(FEATURES, lib) {
     const used = groups.flatMap((g) => g.solids);
     const sel = compound(ctx, used);
     const bb = ctx.bbox(sel);
-    const c = f.point ? lib.pointOf(f.point, ctx) : V.mul(V.add(bb.min, bb.max), 0.5);
+    let c = f.point ? lib.pointOf(f.point, ctx) : V.mul(V.add(bb.min, bb.max), 0.5);
     const parts = others(ctx, used).map((so) => ({ shape: so, names: ctx.names, id: bodyOf(ctx, so) }));
     let note;
-    const s = [f.uniform ? f.s : f.sx, f.uniform ? f.s : f.sy, f.uniform ? f.s : f.sz];
+    let s = [f.uniform ? f.s : f.sx, f.uniform ? f.s : f.sy, f.uniform ? f.s : f.sz];
+    let matched = null;
+    if (f.match) {   // 0.14 MW.555: Match size: the factor comes from the two picked sizes, now
+      const R = { ...resolvers(ctx), bodyOf: (n) => ctx.bodyState?.nameBody.get(n) || null };
+      matched = BD.matchScale(f, R, f.bodies);
+      s = matched.s;
+      c = BD.scaleCentre(c, matched.fixed);
+    }
     if (!s.every((v) => v > 0)) fail(tr('model.brep_bodies.scale.factor_positive'));
-    if (f.uniform || (Math.abs(s[0] - s[1]) < 1e-15 && Math.abs(s[1] - s[2]) < 1e-15)) {
+    if ((f.uniform && !matched) || (Math.abs(s[0] - s[1]) < 1e-15 && Math.abs(s[1] - s[2]) < 1e-15)) {
       for (const g of groups) for (const so of g.solids) parts.push({ ...transformed(ctx, so, null, '', { scale: { c, s: s[0] } }), id: g.id });
     } else {
       // non-uniform: an affine map of the BRep (this build has no BRepBuilderAPI_GTransform; brep-gtrsf.js)
@@ -473,6 +487,7 @@ export function installBodies(FEATURES, lib) {
         ? tr('model.brep_bodies.scale.note_approx', { sx: fmt(s[0]), sy: fmt(s[1]), sz: fmt(s[2]), n: out.approximated, dev: fmtE(out.deviation) })
         : tr('model.brep_bodies.scale.note_exact', { sx: fmt(s[0]), sy: fmt(s[1]), sz: fmt(s[2]) });
     }
+    if (matched) note = tr('model.bodies.match.note', { from: fmt(matched.from), to: fmt(matched.to), sx: fmt(s[0]), sy: fmt(s[1]), sz: fmt(s[2]) });
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
     return { replace: out, note };

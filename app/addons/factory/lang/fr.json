@@ -1,0 +1,15 @@
+{
+  "@locale": "fr",
+  "@name": "Français",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Atelier",
+  "factory.part.note": "Envoyez un programme depuis Fabrication (Post-traiter… ou Envoyer à une machine…), puis transmettez-le à la file d'attente des travaux d'atelier dans ModelCraft ou enregistrez-le comme fichier de travail.",
+  "factory.part.none": "Aucun programme envoyé pour l'instant dans cette session.",
+  "factory.part.last": "Dernier programme envoyé : {file} pour {post}.",
+  "factory.part.queue": "Ajouter à la file d'attente des travaux d'atelier",
+  "factory.part.queued": "{file} attend dans la file d'attente des travaux d'atelier ({n} en attente).",
+  "factory.part.noStore": "Ce navigateur ne conserve rien : enregistrez plutôt un fichier de travail.",
+  "factory.part.save": "Enregistrer comme fichier de travail",
+  "factory.safety": "Ce n'est pas un système de sécurité, et il ne fait jamais partie d'une chaîne de sécurité. Les protecteurs, verrouillages et arrêts d'urgence des machines sont les seules fonctions de sécurité.",
+  "factory.jobs.waiting": "Travaux en attente de PartCraft : {n}."
+}

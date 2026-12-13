@@ -1,0 +1,15 @@
+{
+  "@locale": "is",
+  "@name": "Íslenska",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Verksmiðjugólf",
+  "factory.part.note": "Sendu forrit í Framleiðslu (Póstur… eða Senda í vél…), og settu það síðan í verkröð verksmiðjunnar í ModelCraft eða vistaðu það sem verkskrá.",
+  "factory.part.none": "Ekkert forrit sent enn í þessari lotu.",
+  "factory.part.last": "Síðast sent: {file} fyrir {post}.",
+  "factory.part.queue": "Bæta í verkröð verksmiðjunnar",
+  "factory.part.queued": "{file} bíður í verkröð verksmiðjunnar (bíða: {n}).",
+  "factory.part.noStore": "Þessi vafri geymir ekkert: vistaðu verkskrá í staðinn.",
+  "factory.part.save": "Vista sem verkskrá",
+  "factory.safety": "Ekki öryggiskerfi og aldrei hluti af öryggiskeðju. Eigin hlífar, læsingar og neyðarstöðvanir vélanna eru einu öryggisvirknin.",
+  "factory.jobs.waiting": "Verk sem bíða frá PartCraft: {n}."
+}

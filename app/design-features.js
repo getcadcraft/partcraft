@@ -102,7 +102,7 @@ export const DESIGN_DEFAULTS = {
   draft: () => ({ faces: [], neutral: { kind: 'base', name: 'top' }, pull: null, angle: 3 }),
 };
 /** Extra fields the older features gained (added on read when absent, so old files stay valid as they were). */
-export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, regions: null, twist: 0, dir: null, depthSq: false };   // dir, depthSq: 0.14 MW.549
+export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, taper2: null, regions: null, twist: 0, dir: null, depthSq: false };   // dir, depthSq: 0.14 MW.549
 export const HOLE_EXTRA = { csinkD: 12, csinkAngle: 90, size: 'M6', threadDepth: null };
 
 // ---------------------------------------------------------------- references (for dependsOn)
@@ -268,11 +268,12 @@ export function readDesign(f, g, c) {
     case 'extrude': {
       need(f.offset === undefined || num(f.offset, -1e6, 1e6), 'model.file.bad.the_offset'); need(f.depth2 === undefined || num(f.depth2, 1e-6, 1e6), 'model.file.bad.the_second_depth');
       need(f.taper === undefined || num(f.taper, -89, 89), 'model.file.bad.the_taper_angle');
+      need(f.taper2 === undefined || f.taper2 === null || num(f.taper2, -89, 89), 'model.file.bad.the_taper_angle');   // 0.14 MW.341: the second direction's taper
       need(f.twist === undefined || num(f.twist, -3600, 3600), 'model.file.bad.the_twist');   // 0.14 MW.226
       need(f.depthSq === undefined || typeof f.depthSq === 'boolean', 'model.file.bad.the_direction');   // 0.14 MW.549
       need(f.regions === undefined || f.regions === null || (Array.isArray(f.regions) && f.regions.length <= 200 && f.regions.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v)))), 'model.file.bad.the_picked_regions');
       const extra = { upto: opt(f.upto, (p) => c.readPlane(p, c.ids, c.types), 'model.file.in.the_face_it_goes_up_to'), vertex: opt(f.vertex, R.pointRef, 'model.file.in.its_vertex'),
-        offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null, twist: f.twist ?? 0,
+        offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, taper2: f.taper2 ?? null, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null, twist: f.twist ?? 0,
         dir: opt(f.dir, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false };   // 0.14 MW.549
       // only written back when used, so an old part reads back byte-for-byte the same
       for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v) !== JSON.stringify(EXTRUDE_EXTRA[k])) g[k] = v;

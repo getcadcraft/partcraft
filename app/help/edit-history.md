@@ -125,6 +125,8 @@ The box above the list finds steps by name; it also matches the names of dimensi
 
 Filters work together, and with the text you type: a step must meet all of them. While a filter is on, the list says "n of m steps", and a folder with a match inside is shown open (its saved state does not change). Press {{key:Esc}} to clear the text and the filters.
 
+Type `*` for any run of characters and `?` for one character, for example `cut*` or `Sketch ?`. With a wildcard the pattern must fit the whole name; without one the text is found as a piece of the name, as before. Capitals and accents do not matter. Several words separated by spaces must all match. To search for a star or question mark itself, put a backslash before it (`\*`). Under the box, "Steps found: n" tells how many match, and {{ui:Select all matches}} (or {{key:Enter}} in the box) selects them all, ready for the bar's Suppress, Group or Delete.
+
 ## Parts with hundreds of features
 
 A part with hundreds of features is tested at 750. PartCraft keeps the solid it had part-way through the history, so a change late in the history rebuilds only the features after it; a change near the top rebuilds everything built on it, which takes longest. Undo and redo rebuild only from where the two states differ. To work faster on a big part, roll back to where you are working (see Roll back above) or suppress what you do not need for now. Several cuts and bosses that do not touch each other are applied together, so a part made of many separate holes and bosses builds quicker than the number of features suggests.

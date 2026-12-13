@@ -70,6 +70,10 @@ A step has to be small enough to matter and large enough to count: one that woul
 
 Sliders and the nozzle width are saved with the part and in its script (`#@slider` and `#@nozzle` comment lines). An older PartCraft opens the part without them, and a part it saves again no longer has them.
 
+## Scale or keep a size
+
+The **Scale** column marks each length as **Scales** or **Keeps**. It matters when you [add sizes by a factor](topic:design-tables): a parameter that scales is multiplied, one that keeps its value is copied. Angles, counts and numbers with no length unit always keep their value; point at the mark to read why.
+
 ## See where a parameter is used
 
 Under each parameter on the {{ui:Parameters}} tab, a line says what uses it:
@@ -120,7 +124,7 @@ If the part has its own parameter with the same name, **yours wins**, and a line
 - When PartCraft can read the file and it differs from the copy in the part, a line says **The shared file changed**.
 - {{ui:Unlink file}} turns the shared parameters into parameters of this part.
 
-Each part updates when you click its own {{ui:Update}}. Where the file is on your computer is remembered on this device only, not in the part. Assemblies have no parameters of their own, so a file is linked in parts.
+Each part updates when you click its own {{ui:Update}}. Where the file is on your computer is remembered on this device only, not in the part. In an assembly, the parts that link the same file are updated together: see [Update all the parts that link one file](topic:build-assembly). Assemblies have no parameters of their own yet, so a file is linked in parts.
 
 ## Favorites
 

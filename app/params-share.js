@@ -46,7 +46,7 @@ export function readList(csv) {
   const sep = ['\t', ';', ','].find((c) => lines[0][0].includes(c)) || ',';
   const head = splitCsv(lines[0][0], sep).map((h) => h.trim().toLowerCase());
   const col = (...names) => head.findIndex((h) => names.includes(h));
-  const at = { name: col('name'), expr: col('value or formula', 'value', 'formula', 'expression'), unit: col('unit'), note: col('note'), source: col('source') };
+  const at = { name: col('name'), expr: col('value or formula', 'value', 'formula', 'expression'), unit: col('unit'), note: col('note'), source: col('source') };   // i18n-ignore: accepted column header of a parameter table file (file format), not shown
   if (at.name < 0 || at.expr < 0) return { ok: false, error: t('share.err.header') };
   if (lines.length > 10001) return { ok: false, error: t('share.err.big') };
   const rows = [], bad = [], seen = new Set();

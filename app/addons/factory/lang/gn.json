@@ -1,0 +1,15 @@
+{
+  "@locale": "gn",
+  "@name": "Avañeʼẽ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Piso de fábrica",
+  "factory.part.note": "Envíe un programa en Manufactura (Post… o Enviar a una máquina…), y luego agréguelo a la cola de trabajos de fábrica en ModelCraft o guárdelo como archivo de trabajo.",
+  "factory.part.none": "Todavía no se envió ningún programa en esta sesión.",
+  "factory.part.last": "Último enviado: {file} para {post}.",
+  "factory.part.queue": "Agregar a la cola de trabajos de fábrica",
+  "factory.part.queued": "{file} espera en la cola de trabajos de fábrica ({n} en espera).",
+  "factory.part.noStore": "Este navegador no guarda datos: guarde un archivo de trabajo en su lugar.",
+  "factory.part.save": "Guardar como archivo de trabajo",
+  "factory.safety": "No es un sistema de seguridad y nunca forma parte de una cadena de seguridad. Las únicas funciones de seguridad son las protecciones, bloqueos y paradas de emergencia propios de las máquinas.",
+  "factory.jobs.waiting": "Trabajos en espera de PartCraft: {n}."
+}

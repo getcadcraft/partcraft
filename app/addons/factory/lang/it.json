@@ -1,0 +1,15 @@
+{
+  "@locale": "it",
+  "@name": "Italiano",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Reparto produzione",
+  "factory.part.note": "Invia un programma in Lavorazione (Post… oppure Invia a una macchina…), poi passalo alla coda dei lavori del reparto in ModelCraft oppure salvalo come file di lavoro.",
+  "factory.part.none": "Nessun programma inviato per ora in questa sessione.",
+  "factory.part.last": "Ultimo inviato: {file} per {post}.",
+  "factory.part.queue": "Aggiungi alla coda dei lavori del reparto",
+  "factory.part.queued": "{file} è in attesa nella coda dei lavori del reparto ({n} in attesa).",
+  "factory.part.noStore": "Questo browser non conserva dati: salva invece un file di lavoro.",
+  "factory.part.save": "Salva come file di lavoro",
+  "factory.safety": "Non è un sistema di sicurezza e non fa mai parte di una catena di sicurezza. Le sole funzioni di sicurezza sono le protezioni, i blocchi e gli arresti di emergenza delle macchine stesse.",
+  "factory.jobs.waiting": "Lavori in attesa da PartCraft: {n}."
+}

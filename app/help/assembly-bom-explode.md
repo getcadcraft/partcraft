@@ -33,6 +33,19 @@ Once a part is [marked as a fastener](topic:check-assembly#find-fasteners), two 
 
 {{ui:Columns…}} (Parts only view) adds the parts' [own fields](topic:part-properties) as columns, also in {{ui:Download CSV}}; a part without the field has an empty cell, and a list wider than the panel scrolls sideways. These columns are not saved with the assembly. The parts list on a [drawing sheet](topic:assembly-drawing) has its own {{ui:Columns…}}, saved with the drawing.
 
+## One bought item, parts left out, and the list as a tree
+
+Two marks say what the list is about. Both are saved in the assembly file; a file from before them lists everything, and an older PartCraft opens a marked file and simply ignores the marks.
+
+- **List as one item** (sub-assemblies only). Right-click the sub-assembly in the tree and pick {{ui:List as one item}}. In every form of the list it is then one row with its own name, quantity and summed mass, and its inner parts are no rows and are not counted, also under **Parts only**. Every copy of the same sub-assembly (same source, same parts) takes the mark together, so a gearbox used twice is one row with quantity 2. The same goes for the CSV, the parts list on a drawing, and the balloons: a part inside such a sub-assembly takes the sub-assembly's balloon number. The row's own button at its end (its tip says "List its parts") takes the mark off.
+- **Leave out of the parts list** (a part or a sub-assembly). Right-click it in the tree, or press the small eye button at the end of its row in the list. It has no row and is not in the totals, the CSV, the drawing's list or the balloons. Under the list, "n left out of the parts list and its totals" says how many; {{ui:Show what is left out}} lists them greyed, each with {{ui:List again}}.
+
+The list can also be read as a tree: pick **Tree** under **List**. Every sub-assembly folds and unfolds with its arrow. Click a row to pick that part (or sub-assembly) in the 3D view; pick a part in the view and its row lights up, or the row of the sub-assembly it is folded into. A sub-assembly listed as one item carries a small box icon and has nothing under it. The tree stays beside the properties of the picked part. The choice of form and the Show switch belong to this session, not to the file.
+
+The CSV of the Tree form is the level-by-level list, like **Indented**.
+
+Not in this version: moving a part into another sub-assembly by dragging it in the tree.
+
 ## Give part numbers
 
 1. With nothing selected, choose {{ui:Numbering…}} under the bill of materials.
@@ -78,6 +91,7 @@ Only a part with no joint to the grounded part moves by hand (the grounded part 
 
 - Type **ΔX, ΔY, ΔZ** and choose {{ui:Move}}, or choose an axis and an **Angle** and {{ui:Turn}} (about the part's middle).
 - {{ui:Drag to move}} shows arrows on the part: drag an arrow to move along that axis, or a square to move in a plane. {{ui:Drag to turn}} shows rings to turn it. Each drag is one undo step. {{key:Esc}} hides the arrows.
+- **Pivot for turning** (under the move fields of a free part): type X, Y, Z in millimeters and press {{ui:Set pivot}}, or press {{ui:Pick pivot}} and click a point on a part's face. The rings and the typed {{ui:Turn}} then turn the part about that point; {{ui:Reset pivot}} puts it back at the part's center. The pivot is kept while the same part stays selected, and it is not saved in the file (the turn it made is). The point is the spot you click, not a snapped corner or hole center: type a hole's center for that. Parts held by joints are unchanged.
 
 ## Joint limits
 

@@ -70,7 +70,7 @@ export function prepare(job, onProgress = () => {}) {
   const elemBody = meshes.length > 1 ? M.elemBody : null;
   const h = job.h || meshes[0].tm.stats.h;
   const tris = (faces) => { const want = new Set(faces), out = []; for (let t = 0; t < M.bface.length; t++) if (want.has(M.bface[t])) out.push(t); return out; };
-  const pairs = (job.contacts || []).map((c) => ({ id: c.id, type: c.type, slave: tris(c.slave), master: tris(c.master), kn: CT.autoPenalty(mat.E, h, c.factor) }));
+  const pairs = (job.contacts || []).map((c) => ({ id: c.id, type: c.type, slave: tris(c.slave), master: tris(c.master), kn: CT.autoPenalty(mat.E, h, c.factor), ...(c.type === 'friction' ? { mu: c.mu ?? 0.2 } : {}) }));
   for (const p of pairs) if (!p.slave.length || !p.master.length) throw new Error('A contact pair has no faces on the mesh.');   // i18n-ignore: nlstudy.js checks the faces first; this is the backstop
   const plan = pairs.length ? CT.planContact(M, pairs, { cutoff: Math.max(2 * h, 1e-3) }) : null;
   const model = makeTetModel(M, plan ? { extraPairs: plan.extraPairs } : {});
@@ -123,7 +123,7 @@ function contactInfo(contact, P) {
   const rep = contact.report(), info = contact.info || {};
   let normalForce = 0, pen = 0, at0 = null;
   for (const q of rep) { normalForce += q.force; if (-q.gap > pen) { pen = -q.gap; at0 = q.at; } }
-  return { info: { active: rep.length, maxPenetration: Math.max(pen, info.maxPenetration || 0), normalForce, h: P.h, at: at0, points: rep.slice(0, 2000).map((q) => ({ at: q.at, pressure: q.pressure, gap: q.gap })) }, report: rep };
+  return { info: { active: rep.length, maxPenetration: Math.max(pen, info.maxPenetration || 0), normalForce, h: P.h, at: at0, points: rep.slice(0, 2000).map((q) => ({ at: q.at, pressure: q.pressure, gap: q.gap, ...(q.state ? { state: q.state, slip: q.slip } : {}) })), ...(contact.friction && contact.friction().length ? { friction: contact.friction() } : {}) }, report: rep };
 }
 
 export function nlSolve(job, ctx = { progress() {}, transfer() {} }) {

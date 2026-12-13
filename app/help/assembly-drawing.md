@@ -29,7 +29,7 @@ With nothing selected, the panel has **Hatching and uncut parts**:
 
 Select a section view, or a view with a broken-out section, and tick **This view has its own list** to give it uncut parts of its own in place of the drawing's.
 
-A part left uncut is shown whole when the cut leaves any of it; one that lies entirely on the cut-away side is not shown. A drawing saved by an earlier PartCraft opens as it was, with every part cut and hatched alike: tick the two switches to change that. A part's own drawing hatches all its bodies alike. There is no hatch by material.
+A part left uncut is shown whole when the cut leaves any of it; one that lies entirely on the cut-away side is not shown. A drawing saved by an earlier PartCraft opens as it was, with every part cut and hatched alike: tick the two switches to change that. A part's own drawing can hatch its bodies one by one with Exact Solids: see [Look inside with a section view](topic:section-view). There is no hatch by material.
 
 ## Balloons
 

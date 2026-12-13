@@ -7,7 +7,7 @@
  * part.studies.simulation, kind 'nonlinear' | 'contact', adds:
  *   nonlinear: { steps 1–100 (load increments; halved on their own when a step fails), Et MPa | null (the slope after yield;
  *                null = 1 % of E), tol (residual, relative to the load) }   — present only on these kinds
- *   contacts:  [{ id 'p<n>', type 'frictionless' | 'bonded', faces: [FaceRef] (side A, the faces that press), master: [FaceRef]
+ *   contacts:  [{ id 'p<n>', type 'frictionless' | 'bonded' | 'friction', mu 0–2 (friction only; 0.2 by default), faces: [FaceRef] (side A, the faces that press), master: [FaceRef]
  *                (side B, the faces they press on), factor 1–1e4 (penalty = factor × E / element size; 20 by default) }]
  * A contact pair joins faces of the same part's bodies (a part with several bodies, or one body touching itself across a slot).
  * The material yields as a bilinear J2 material in both kinds (Et after the yield stress), so 'nonlinear' is plasticity alone and
@@ -17,6 +17,8 @@
  * maxPlastic, contact { active, maxPenetration, normalForce, h, points } } and vertex.plastic (and vertex.pressure with contact).
  *   nlProblems(result, src) → the shared Problems (rule 29): a load step that did not converge, a penetration over 1 % of the
  *   element size.
+ *   contact.friction [{ mu, open, stick, slide, near, maxSlip, total }] per friction pair: area shares (open / sticking / sliding; near = sticking within
+ *   10 % of sliding) and the largest slip (mm); points carry state 'stick' | 'slide'.
  */
 import { t } from './i18n.js';
 import { findFaceIndex } from './sim.js';
@@ -25,6 +27,8 @@ export const NL_KINDS = ['nonlinear', 'contact'];
 export const isNl = (kind) => NL_KINDS.includes(kind);
 export const NL_DEFAULT = { steps: 10, Et: null, tol: 1e-6 };
 export const PENALTY_DEFAULT = 20;
+export const MU_DEFAULT = 0.2;
+const mu = (v) => { const x = v === undefined || v === null ? MU_DEFAULT : Number(v); return Number.isFinite(x) && x >= 0 && x <= 2 ? x : bad(t('study.nl.err.mu')); };
 /** A penetration larger than this share of the element size is a problem (part-sim-08's rule). */
 export const PEN_LIMIT = 0.01;
 
@@ -43,7 +47,8 @@ export function readNlFields(raw, { faceRefs, id, num, items }) {
   }
   if (raw.contacts !== undefined || raw.kind === 'contact') {
     out.contacts = items(raw.contacts || [], (c) => ({
-      id: id(c.id), type: ['frictionless', 'bonded'].includes(c.type) ? c.type : bad(t('study.nl.err.contact_type')),
+      id: id(c.id), type: ['frictionless', 'bonded', 'friction'].includes(c.type) ? c.type : bad(t('study.nl.err.contact_type')),
+      ...(c.type === 'friction' ? { mu: mu(c.mu) } : {}),
       faces: faceRefs(c.faces), master: faceRefs(c.master || []), factor: num(c.factor ?? PENALTY_DEFAULT, 1, 1e4, t('study.nl.what.factor')),
     }));
   }
@@ -81,7 +86,7 @@ export function nlJob(st, faces, mat) {
       const A = a.filter((i) => i >= 0), B = b.filter((i) => i >= 0);
       if (!A.length || !B.length) { problems.push(t('study.nl.problem.pair_sides', { name })); continue; }
       if (A.some((i) => B.includes(i))) { problems.push(t('study.nl.problem.pair_same', { name })); continue; }
-      pairs.push({ id: c.id, type: c.type, slave: A, master: B, factor: c.factor });
+      pairs.push({ id: c.id, type: c.type, slave: A, master: B, factor: c.factor, ...(c.type === 'friction' ? { mu: c.mu ?? MU_DEFAULT } : {}) });
     }
   }
   return { problems, fields: { nonlinear: { steps: nl.steps, Et, tol: nl.tol }, ...(st.kind === 'contact' ? { contacts: pairs } : {}) } };

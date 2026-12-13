@@ -1,0 +1,15 @@
+{
+  "@locale": "sl",
+  "@name": "Slovenščina",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Proizvodna hala",
+  "factory.part.note": "Objavite program v Manufacture (Objavi… ali Pošlji v stroj…), nato ga dodajte v čakalno vrsto opravil proizvodne hale v ModelCraft ali ga shranite kot datoteko opravila.",
+  "factory.part.none": "V tej seji še ni objavljenega programa.",
+  "factory.part.last": "Nazadnje objavljeno: {file} za {post}.",
+  "factory.part.queue": "Dodaj v čakalno vrsto proizvodne hale",
+  "factory.part.queued": "{file} čaka v čakalni vrsti proizvodne hale (čakajočih: {n}).",
+  "factory.part.noStore": "Ta brskalnik ne hrani podatkov: namesto tega shranite datoteko opravila.",
+  "factory.part.save": "Shrani kot datoteko opravila",
+  "factory.safety": "Ni varnostni sistem in nikoli ni del varnostne verige. Edine varnostne funkcije so lastne zaščite, zaklepi in nujni izklopi strojev.",
+  "factory.jobs.waiting": "Čakajočih opravil iz programa PartCraft: {n}."
+}

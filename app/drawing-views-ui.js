@@ -7,7 +7,8 @@
  */
 import * as DU from './drawing-units.js';   // MW.256
 import * as M from './drawing-model.js';
-import { composeSheets, sheetLabel, scaleLabel, SCALES_ALL as SCALES } from './drawing.js';
+const FONT_KEYS = M.FONT_KEYS;
+import { composeSheets, sheetLabel, scaleLabel, LINE_GROUP_THIN, SCALES_ALL as SCALES } from './drawing.js';
 import { sectionSight, basisOf } from './drawing-views.js';
 import * as G from './gdt.js';   // 0.14 MW.405
 import { forDrawingView } from './part-annotations.js';
@@ -17,6 +18,7 @@ import * as DD from './drawing-dims.js';
 import { snapStep, steppedOk, outlinePoly, windowRound, MAX_STEP_POINTS, MAX_OUTLINE_POINTS } from './drawing-shapes2d.js';   // 0.14 MW.193
 import { SHEET_KEYS, SHEET_AUTO, DETAIL_SCALES } from './part.js';
 import { t } from './i18n.js';
+import { DRAWING_LANGS, loadWords, langName, saveDefaults } from './drawing-lang.js';   // MW.385
 import { el } from './ui-util.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -96,9 +98,8 @@ export function mountDrawingViews(h) {
   function click(tool, hit) {
     const d = drawingOf();
     if (!(tool in CLICKS) || (tool === 'detail' && !d.detail && !M.addedView(d, hit?.view))) return false;
-    // a broken-out section opens a view of the whole part, not one that is already cut
-    const cutAlready = OPENS.includes(tool) && (hit.view === 'section' || M.addedView(d, hit.view)?.type === 'section');
-    if (!parentOk(hit.view, d) || cutAlready) { status(t('draw.err.not_from', { view: viewName(hit.view) })); return true; }
+    // MW.615: a broken-out section may also be opened on a section view (its depth is then measured from the cutting plane)
+    if (!parentOk(hit.view, d)) { status(t('draw.err.not_from', { view: viewName(hit.view) })); return true; }
     if (MANY.includes(tool)) return clickMany(tool, hit);
     const pts = st().pts && st().pts.view === hit.view ? st().pts : { view: hit.view, list: [] };
     const p = [r3(hit.raw[0]), r3(hit.raw[1])];
@@ -315,6 +316,17 @@ export function mountDrawingViews(h) {
         for (const k of Object.keys(dd.layout || {})) M.setLayout(dd, k, { at: null });
       })))),
     ];
+    // MW.385: the standard and the line group, one place
+    rows.push(el('p', { className: 'pc-note' }, el('b', {}, t('draw.settings.head'))));
+    rows.push(field(t('draw.settings.standard'), named('standard', selectInput([['iso', t('draw.settings.iso')], ['asme', t('draw.settings.asme')]], d.standard || 'iso', (v) => commitDrawing(t('draw.settings.undo'), (dd) => { if (v === 'asme') dd.standard = v; else delete dd.standard; })))));
+    rows.push(field(t('draw.settings.line_group'), named('line-group', selectInput([['', t('draw.settings.line_group_now')], ...M.LINE_GROUPS.map((g) => [String(g), t('draw.settings.line_group_pair', { thick: g, thin: LINE_GROUP_THIN[g] })])], d.lineGroup ? String(d.lineGroup) : '', (v) => commitDrawing(t('draw.settings.undo'), (dd) => { if (v) dd.lineGroup = Number(v); else delete dd.lineGroup; })))));
+    rows.push(field(t('draw.settings.font'), named('font', selectInput(FONT_KEYS.map((k) => [k, t('draw.settings.font_' + k)]), d.font || 'sans', (v) => commitDrawing(t('draw.settings.undo'), (dd) => { if (v !== 'sans') dd.font = v; else delete dd.font; })))));
+    rows.push(field(t('draw.settings.language'), named('language', selectInput([['', t('draw.settings.language_app')], ...DRAWING_LANGS.map((c) => [c, langName(c)])], d.language || '', async (v) => {
+      if (v) await loadWords(v);   // the words are read first, so the sheet is composed once in them
+      commitDrawing(t('draw.settings.undo'), (dd) => { if (v) dd.language = v; else delete dd.language; });
+    }))));
+    rows.push(named('use-default', btn(t('draw.settings.use_default'), () => { saveDefaults(d); status(t('draw.settings.default_saved')); }, 'pc-btn btn-line btn-xs-cc')));
+    rows.push(el('p', { className: 'pc-note' }, t('draw.settings.note')));
     // MW.161: tangent edges in every view of the drawing (a view can say otherwise, in its own panel)
     if (!ctx.asm) {
       rows.push(field(t('draw.tangent.label'), named('tangent', selectInput([['', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], d.tangent && d.tangent !== 'off' ? d.tangent : '', (v) => commitDrawing(t('draw.tangent.undo'), (dd) => { if (v) dd.tangent = v; else delete dd.tangent; })))));
@@ -468,7 +480,7 @@ export function mountDrawingViews(h) {
           field(t('draw.panel.breakout_x'), named('breakout-x', numInput(b.at[0], (x) => setB(t('draw.undo.edit_breakout'), 'at', [x, b.at[1]])))),
           field(t('draw.panel.breakout_y'), named('breakout-y', numInput(b.at[1], (x) => setB(t('draw.undo.edit_breakout'), 'at', [b.at[0], x])))),
           field(t('app.drawing.detail_radius'), named('breakout-r', numInput(b.r, (x) => setB(t('draw.undo.edit_breakout'), 'r', x), { min: 0.001 }))),
-          field(t('draw.panel.depth'), named('breakout-depth', numInput(b.depth ?? st().data?.breakouts?.[b.id]?.depth ?? 0, (x) => setB(t('draw.undo.edit_breakout'), 'depth', x))))),
+          field(depthLabel(b), named('breakout-depth', numInput(b.depth ?? st().data?.breakouts?.[b.id]?.depth ?? 0, (x) => setB(t('draw.undo.edit_breakout'), 'depth', x))))),
         removeX('breakout-remove', t('draw.panel.remove_breakout'), () => change(t('draw.undo.remove_breakout'), (dd) => M.removeBreakout(dd, b.id), true)));
       })));
     }
@@ -508,6 +520,8 @@ export function mountDrawingViews(h) {
   }
 
   /** MW.193: a rectangle or outline window: where its middle is, its size or Smooth, and the depth. */
+  /** MW.615: on a section view the depth is below its cutting plane, elsewhere it is the place cut down to. */
+  const depthLabel = (b) => t(b.of === 'section' || M.addedView(drawingOf(), b.of)?.type === 'section' ? 'draw.panel.depth_cut' : 'draw.panel.depth');
   function windowBlock(b, change) {
     const reshape = (fn) => {
       const q = JSON.parse(JSON.stringify(b));
@@ -523,7 +537,7 @@ export function mountDrawingViews(h) {
       field(t('draw.panel.breakout_y'), named('breakout-y', numInput(w.at[1], (x) => move(1, x)))),
     ];
     if (b.shape === 'rect') rows.push(field(t('draw.panel.window_w'), named('breakout-w', numInput(w.size[0], (x) => resize(0, x), { min: 0.01 }))), field(t('draw.panel.window_h'), named('breakout-h', numInput(w.size[1], (x) => resize(1, x), { min: 0.01 }))));
-    rows.push(field(t('draw.panel.depth'), named('breakout-depth', numInput(b.depth ?? st().data?.breakouts?.[b.id]?.depth ?? 0, (x) => reshape((q) => { q.depth = x; })))));
+    rows.push(field(depthLabel(b), named('breakout-depth', numInput(b.depth ?? st().data?.breakouts?.[b.id]?.depth ?? 0, (x) => reshape((q) => { q.depth = x; })))));
     if (b.shape === 'outline') {
       const sm = check(t('draw.panel.smooth'), !!b.smooth, (on) => reshape((q) => { if (on) q.smooth = true; else delete q.smooth; }));
       sm.dataset.draw = 'breakout-smooth';

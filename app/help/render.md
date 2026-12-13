@@ -6,7 +6,7 @@ order: 159
 keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, turntable, video, animation, gif, looping, illustrate
 ---
 
-Choose {{ui:Render}} in the {{ui:Workspace}} switcher in the toolbar, after File, Edit and View. It works on the open part, or on the open assembly. The picture is taken **from where you are looking**: turn the view first, then render. The whole model is fitted into the picture, so zooming and panning do not matter.
+Choose {{ui:Render}} in the {{ui:Workspace}} switcher in the toolbar, after File, Edit and View. It works on the open part, or on the open assembly. The picture is taken **from where you are looking**: turn the view first, then render. How the model is fitted into the picture is the {{ui:Frame}} choice (see below), so zooming and panning do not matter.
 
 It uses the same renderer as ModelCraft and BimCraft. It draws the shapes the kernel in use built: with the mesh kernel PartCraft ships with, round faces are made of flat pieces, shaded smooth. The Exact Solids add-on is not needed.
 
@@ -26,6 +26,21 @@ A finish changes only how the part looks. It does not change the material, the m
 ## Lighting
 
 {{ui:Lighting}} has five sets: {{ui:White studio}}, {{ui:Daylight}}, {{ui:Overcast}}, {{ui:Low evening sun}} and {{ui:Dark studio}} (three lamps on a dark background). The lights stay in the same place around the camera, whatever way you turn the view, and a screw is lit like a machine frame. {{ui:Brightness (stops)}} makes the picture lighter or darker, and you can leave the ground out. {{ui:Camera}} is perspective, or parallel as in the view.
+
+In {{ui:Dark studio}} the ground is dark and slightly shiny, close to the dark background, so the model's soft contact shadow still shows on it. The other lighting sets keep their light ground. The same ground is drawn by both engines.
+
+## Frame
+
+{{ui:Frame}} sets how the model is fitted into a picture:
+
+- {{ui:Fill the picture}} (at the start): the model as seen from where you are looking is fitted to the picture with a small margin, about 5 %, in perspective and in parallel. A long model fills the picture instead of a third of it.
+- {{ui:Whole model, room to turn}}: the model's whole bounding sphere is fitted, so it is smaller in the picture, but it would not be cut from any direction.
+
+Both engines frame the same way. A turntable always uses {{ui:Whole model, room to turn}}, whatever you chose, so nothing is cut as the model turns.
+
+## An exploded view
+
+While the assembly shows an exploded view (chosen in the {{ui:Assembly}} view's explode panel), the Render panel offers {{ui:Render the exploded view as shown}}, on at the start. The pictures and the turntable then draw the parts where the view shows them, at the same position along the explosion as the slider has, and the framing fits the exploded model. Turn it off to draw the assembly assembled. The switch is not shown while no exploded view is on.
 
 ## Make a picture
 
@@ -67,7 +82,17 @@ A decal follows its face when you change the model. If the face is gone, the dec
 
 The decals and their pictures are saved in the part file. A file without decals opens as it did, and an older version of PartCraft opens a file with decals and leaves them out.
 
-In the fast engine a picture is cut out where it is less than half opaque; the path tracer blends it. Dragging a decal in the view and turning it with a handle are not built yet: use the number fields.
+In the fast engine a picture is cut out where it is less than half opaque; the path tracer blends it. Place a decal by hand: see the next section. The number fields stay and show the same values.
+
+### Place a decal by hand
+
+With a decal open ({{ui:Edit}}), the view draws four round markers on its corners and an orange ring with a knob round it.
+
+- **Drag the decal** across the part: it follows the face under the pointer, and onto another flat or round face when the pointer gets there. It snaps to the middle of a face and to the face's edges (its side lands on the edge). Hold Alt to place it freely.
+- **Drag a corner marker** to size it; the opposite corner stays where it is. Hold Shift to keep its proportions.
+- **Drag the orange knob** round the ring to turn it. It snaps to right angles (0, 90, 180 and -90 degrees) within 4 degrees; Alt turns freely.
+
+The {{ui:Width (mm)}}, {{ui:Height (mm)}}, {{ui:Angle (°)}} and offset boxes show the values as you drag, and each drag is one undo step. Esc while dragging puts the decal back. Sizing and turning are measured in the plane of the face, so on a round face they are best for small decals. Touch screens have not been tried.
 
 ## Use a picture in a manual
 

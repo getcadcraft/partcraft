@@ -17,6 +17,7 @@ import { createSection } from './section-ui.js';
 import { faceSection } from './section.js';
 import { createDraft } from './draft-ui.js';
 import { createHairs } from './hairs-ui.js';   // 0.14 MW.528
+import { createContinuity } from './continuity-ui.js';   // 0.15 MW.641
 import { createCompare } from './compare-ui.js';   // 0.14 MW.147: Compare with a file
 import * as WS from './workspaces.js';
 import { createStackup } from './stackup-ui.js';
@@ -29,7 +30,7 @@ import { createClearance } from './asm-clearance-ui.js';   // 0.14 MW.174: Clear
 import { createSimplify } from './asm-simplify-ui.js';   // 0.14 MW.154: Simplified copy
 import { createFasteners } from './asm-fasteners-ui.js';   // 0.14 MW.142: Find fasteners
 import { createSocketReach } from './socket-reach-ui.js';   // 0.14 MW.121: Socket reach
-import { faceRef } from './brep.js';
+import { faceRef, edgeRef } from './brep.js';
 import { createAsmTools } from './asm-ui.js';
 import * as V from './vec.js';
 import * as X from './export.js';
@@ -50,10 +51,11 @@ export function mountWorkspaceUi(ctx) {
   ST.measure = createMeasure({
     view: ST.view, THREE, el, exact, stage: ui.gl.parentElement, tokens,
     status, useExact: () => ST.useExact, changed: updateTools,
+    send: (m) => ST.shellKit?.host.sendMeasure(m) || false,   // 0.15 MW.604: Send to the assistant
     download, fileBase,   // 0.14 MW.279: Slice saves outlines and the heights table
     curves: () => (ST.mode === 'assembly' ? ST.traces?.curves() || [] : []),   // 0.14 MW.262
     // 0.14 MW.256: Measure's own choice is kept in the part or assembly file; until one is made it follows the drawing's unit
-    units: () => { const d = ST.mode === 'assembly' ? ST.asm : ST.part; return d?.measureUnits || (d?.drawing?.units ? { ...d.drawing.units, dual: undefined } : null); },
+    units: () => { const d = ST.mode === 'assembly' ? ST.asm : ST.part; return d?.measureUnits || (d?.drawing?.units ? { ...d.drawing.units, dual: undefined } : null) || (ST.mode !== 'assembly' && d?.sizeUnits ? { ...d.sizeUnits } : null); },   // 0.15 MW.620: until one is made, Measure answers in the part's unit
     setUnits: (u) => {
       const asm = ST.mode === 'assembly', doc = asm ? ST.asm : ST.part;
       if (!doc) return;
@@ -74,6 +76,8 @@ export function mountWorkspaceUi(ctx) {
     view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools,
     part: () => ST.part, regen: () => ST.regen, named: () => !!(ST.regen?.exact || ST.regen?.named), inModel: () => ST.mode === 'model',
     author: () => settings.noteAuthor || '',
+    // 0.15 MW.604: a small picture of the 3D view as it stands (a JPEG, 480 px on the long side), kept on a note when the person ticks it
+    shot: () => { try { return ST.view.frame((c) => { const k = Math.min(1, 480 / Math.max(c.width, c.height)), p = document.createElement('canvas'); p.width = Math.max(1, Math.round(c.width * k)); p.height = Math.max(1, Math.round(c.height * k)); const g = p.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, p.width, p.height); g.drawImage(c, 0, 0, p.width, p.height); return p.toDataURL('image/jpeg', 0.7); }); } catch { return ''; } },
     download: (name, text, type) => ctx.download(text, name, type),
     change: (label, fn) => { hist.push(ST.part, label); fn(); ST.dirty = true; },
     // 0.14 MW.65 lane 2: notes on faces of placed parts (kept on the assembly) and on sketch items
@@ -148,6 +152,15 @@ export function mountWorkspaceUi(ctx) {
     units: () => ST.part?.measureUnits || ST.part?.drawing?.units || null,
     color: (tok) => { const v = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(v); const n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; },
   });
+  // 0.15 MW.641: continuity of the part's faces along their edges (continuity-ui.js); display only, misses go to Problems
+  ST.continuity = createContinuity({
+    view: ST.view, el, stage: ui.gl.parentElement, status, changed: updateTools, THREE,
+    blocked: () => (ST.ws !== WS.DESIGN || ST.mode === 'sketch' || ST.mode === 'drawing' || ST.mode === 'assembly' ? t('draft.blocked') : ''),
+    build: () => (ST.mode === 'assembly' ? null : ST.regen || null),
+    select: (i) => { const e = ST.regen?.edges?.[i]; if (!e) return; ST.multi = []; ST.pick = { kind: 'edge', a: e.a, b: e.b, edge: i, ref: edgeRef(e), info: e }; ST.view.setHighlight({ kind: 'edges', edges: [i] }); renderProps(); },
+    problemsChanged: () => ST.contSync?.(),
+    color: (tok) => { const v = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(v); const n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; },
+  });
   // 0.14 MW.147: the open part against another part, STEP or mesh file (compare-ui.js); display only
   ST.compare = createCompare({
     view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools, built, buildPart, download, fileBase,
@@ -181,6 +194,28 @@ export function mountWorkspaceUi(ctx) {
     keepTrace: (what) => ST.traces.keep(what),   // 0.14 MW.262
     pose: (jid, key, v) => { const x = ST.asm && jointById(jid); if (!x) return; const keep = x[key]; x[key] = v; try { ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { hold: new Set([jid + '.' + key]), start: ST.asmPlace?.loops?.values }); } finally { x[key] = keep; } showInstances(); },
     unpose: () => { if (!ST.asm) return; ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds); showInstances(); },
+    downloadBlob: (name, blob, mime) => download(blob, name, mime || blob.type || 'application/octet-stream'),
+    // 0.14 MW.342: Save video. The 3D view drawn from the current camera at `width` px wide (0 = the view's own size), with a line of text in the corner
+    capture: (width, text) => {
+      const v = ST.view, r = v.renderer, cv = r.domElement, pr0 = r.getPixelRatio();
+      const cw = cv.clientWidth || Math.round(cv.width / pr0), ch = cv.clientHeight || Math.round(cv.height / pr0);
+      const w = width ? Math.min(3840, width) : Math.round(cw * pr0), h = Math.max(2, Math.round(w * ch / cw));
+      const out = document.createElement('canvas'); out.width = w; out.height = h;
+      const g = out.getContext('2d');
+      try {
+        r.setPixelRatio(w / cw); r.setSize(cw, ch, false);
+        v.renderNow();
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(cv, 0, 0, w, h);
+      } finally { r.setPixelRatio(pr0); r.setSize(cw, ch, false); v.renderNow(); }
+      if (text) {
+        const px = Math.max(12, Math.round(h / 28));
+        g.font = '600 ' + px + 'px system-ui, sans-serif'; g.textBaseline = 'top';
+        const tw = g.measureText(text).width;
+        g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(px * 0.4, px * 0.4, tw + px * 0.8, px * 1.5);
+        g.fillStyle = '#1b1b1b'; g.fillText(text, px * 0.8, px * 0.8);
+      }
+      return out;
+    },
   });
   // Contact studies (0.8 SU.891, asm-contact-ui.js): Assembly › Contact, a card over the stage; the pairs and settings are kept in the assembly file
   ST.contactStudy = createContact({
@@ -253,6 +288,8 @@ export function mountWorkspaceUi(ctx) {
     snapDrop: (id, place) => !!ST.fasten?.snapDrop(id, place),   // ORS4.16
     field, numInput, selectInput, btn, check,
     select: (kind, id) => ST.asmLinks.select(kind, id),   // 0.13 MW.9
+    get selected() { return ST.asmSel; },   // 0.14 MW.373: the parts list tree lights the row of the picked part
+    loadAll: () => ST.loadAllForExport?.(),   // 0.14 MW.575: an export asked to load the unloaded parts first
   });
   const host = {
     get part() { return ST.part; }, get regen() { return ST.regen; }, get useExact() { return ST.useExact; }, get mode() { return ST.mode; },
@@ -282,7 +319,11 @@ export function mountWorkspaceUi(ctx) {
     get generated() { return GU; },
     commitAssembly: (label, fn) => (ST.mode === 'assembly' && ST.asm ? commitAsm(label, fn) : undefined),   // ORS4.21: one assembly undo step (Render keeps a part's finish in its part)
     /** The open assembly, read-only (0.7, for Illustrate): its instances' builds and world placements, or null. */
-    assembly: () => (ST.mode === 'assembly' && ST.asm ? { asm: ST.asm, builds: ST.asmBuilds, world: ST.asmPlace?.world || null } : null),
+    assembly: () => {
+      if (!(ST.mode === 'assembly' && ST.asm)) return null;
+      const world = ST.asmPlace?.world || null, shown = world && ST.asmTools ? ST.asmTools.displayWorld(world) : world;   // FX.1091: `shown` = placements as the Assembly view draws them (an exploded view moves what is drawn)
+      return { asm: ST.asm, builds: ST.asmBuilds, world, shown, exploded: !!world && shown !== world };
+    },
   };
   /** Call a hook of the active workspace; a throw becomes a status message (never a console error). */
   function wsCall(name, ...args) {

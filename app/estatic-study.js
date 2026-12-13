@@ -160,7 +160,7 @@ export function resultCsv(sum) {
   // i18n-ignore: column names of the CSV file the study writes, read by spreadsheets and scripts
   const rows = [['quantity', 'value', 'unit'], ['energy', q(sum.energy), 'J'], ['Emax', q(sum.peak.value), 'V/m'], ['Emax at x', q(sum.peak.at[0]), 'mm'], ['Emax at y', q(sum.peak.at[1]), 'mm'], ['triangles', q(sum.tris), '']];
   sum.C.forEach((r, i) => r.forEach((v, j) => rows.push([`C ${sum.names[i]} ${sum.names[j]}`, q(v), 'F'])));
-  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N']);
+  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N']);   // i18n-ignore: CSV row names of the file the study writes, read by spreadsheets and scripts
   return '﻿' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n';
 }
 

@@ -10,6 +10,7 @@
  *           download(text, name, type) (the app's own), fileBase(), copyText(text) → Promise<bool> }
  */
 import * as SL from './asm-slow.js';
+import { unloadSaving } from './asm-unload.js';   // 0.14 MW.575
 import { FEATURE_LABELS } from './part.js';
 import { t } from './i18n.js';
 
@@ -83,6 +84,8 @@ export function createSlow(ctx) {
     kids.push(el('p', { dataset: { aslTotals: '1' } }, t('asm.slow.totals', { parts: T.parts, copies: T.copies, tris: nz(T.triangles), ms: nz(T.buildMs, (v) => String(Math.round(v * 10) / 10)), place: nz(T.placeMs, (v) => String(Math.round(v * 10) / 10)) })));
     kids.push(el('div', { className: 'pc-asl-scroll' }, tableNode(rep)));
     if (rep.rows.length > SL.MAX_TABLE_ROWS) kids.push(el('p', { className: 'pc-props-sub', dataset: { aslMore: '1' } }, t('asm.slow.more', { n: rep.rows.length - SL.MAX_TABLE_ROWS })));
+    { const sv = unloadSaving(rep, ctx.asm()); if (sv.parts.length && (sv.ms > 0 || sv.tris > 0)) kids.push(el('p', { dataset: { aslUnload: '1' } }, t('mw575.slow', { n: sv.parts.length, ms: Math.round(sv.ms), tris: sv.tris })));   // 0.14 MW.575
+    }
     kids.push(el('h4', { className: 'pc-asl-h' }, t('asm.slow.try')), el('ul', { className: 'pc-mot-tracks', dataset: { aslAdvice: '1' } }, ...rep.advice.map((a) => el('li', { dataset: { aslCode: a.code, ...(a.part ? { aslPart: a.part } : {}) } }, advice(a)))));
     if (st.busy) kids.push(el('p', { className: 'pc-props-sub', role: 'status', dataset: { aslBusy: '1' } }, t('asm.slow.rebuilding')));
     kids.push(el('div', { className: 'pc-actions' },

@@ -52,3 +52,5 @@ The repaired mesh is stored **inside** the `.partcraft.json` file, so you do not
 - A body made from a mesh is built by the mesh kernel. With the exact kernel on (developers only), it says so and is not built.
 - OBJ materials, texture coordinates and free-form curves are left out; 3MF colors, materials and support objects are left out (the dialog says how many objects were skipped).
 - The body is as fine as the mesh: a coarse STL gives coarse round faces. Holes you drill into it are as round as your own features.
+
+The [Open report](topic:open-report) lists what was read, what was left out and what is wrong with the result, and is kept with the part.

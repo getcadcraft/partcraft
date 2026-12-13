@@ -3,7 +3,7 @@ title: Zebra stripes and curvature
 summary: Check how smooth a part's faces are with zebra stripes or curvature color maps, and click the part to read its curvature at a point.
 section: tasks
 order: 97
-keywords: curvature hairs, hairs, zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, gaussian curvature, principal curvature, largest curvature, smallest curvature, curvature at a point, radius of curvature, saddle, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
+keywords: check continuity, continuity of the part, edge continuity, kink, gap between faces, curvature hairs, hairs, zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, gaussian curvature, principal curvature, largest curvature, smallest curvature, curvature at a point, radius of curvature, saddle, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
 ---
 
 Two quick looks at how smooth a part's faces are, on any part in the Design workspace (the Form workspace has its own, for the form you are editing: see [Freeform shapes with Form](topic:form-surfaces)).
@@ -46,6 +46,19 @@ The card has:
 Select one or more faces (Shift-click for more) to see hairs on those faces only; select nothing for the whole part. The hairs are made again after a rebuild, so changing a fillet from 10 to 5 shows the longer hairs at once. They can be on together with a color map. Choose the command again to turn them off.
 
 No hairs are drawn next to an edge sharper than the 40° smoothing angle where the bend is read from the triangles: there it would be huge and mean nothing. Faces that PartCraft knows exactly give their true curvature right up to the edge. The Form and Surfaces workspaces have their own checks and are not changed by this view.
+
+## Check continuity of the part
+
+Choose {{ui:Check continuity of the part}} in the {{ui:Views}} menu (or under Evaluate in the ribbon). It looks at every edge where two faces of the solid meet and lists the ones that meet less smoothly than they should: a **gap** (the faces do not reach each other), a **kink** (the faces meet at a small angle, such as a plate bent by 2°) or, if you ask for it, a **curvature jump**. The card over the view has:
+
+- **Faces should be**: **Tangent (G1)** asks for no gap and no kink; a fillet joins a flat face tangent, so it is fine. **Tangent with equal curvature (G2)** also asks for the curvature to match; a round next to a flat face then shows as a miss, because the round bends and the flat does not.
+- **Gap**, **Angle** and **Curvature**: the largest values allowed, filled with the defaults (0.01 mm, 0.1°, 0.001 1/mm). The curvature counts only when you ask for G2.
+- **Sharp-edge limit** (30° to begin with): an edge where the faces turn by more than this is an intended corner, such as the edge of a box, and is left out. The card says how many were left out.
+- **Run**. Each miss is a line in {{ui:Problems}} with the two faces and the measured value (a kink to 0.1°), and a button on the card; both go to the edge: it is selected and the view zooms to it. While the card is open the edges that were checked are marked in the view, the misses in ochre and the rest in green.
+
+On the exact kernel the angle is read from the true surface of each face and the curvature across the edge from planes and cylinders (an edge between other kinds of face is checked for gap and kink, and the card says so when you ask for G2). On the default kernel the part is built from facets: the card says **Measured on faceted faces** and reports tangency only, never curvature. A part with no solid shows "nothing to check".
+
+The settings stay while PartCraft is open, and the check is made again after each rebuild. Nothing is saved in the part. Parts opened from other programs with very small faces, and meshes from scans, have not been tried.
 
 ## Curvature at a point
 

@@ -11,6 +11,7 @@ import * as OM from './own-materials.js';   // 0.14 own materials
 import { openMyMaterials } from './own-materials-ui.js';
 import * as P from './part.js';
 import * as PU from './part-units.js';   // 0.14 MW.358
+import { wallRuleBlock } from './wallrule-ui.js';   // ORS4.29: the part's Wall rule
 import { mountPartProps } from './partprops-ui.js';   // 0.14 MW.146: a person's own properties on the part
 import { fitView } from './print-fit.js';   // 0.13 MW.68: the Fit line of the part
 import { nameFeatures } from './brep.js';
@@ -124,18 +125,21 @@ export function mountProps(ctx) {
     matSel.dataset.partMaterial = '1';
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
     // 0.14 MW.358: the unit sizes are shown and typed in (no geometry changes: one undo step, no rebuild)
-    const setUnits = (u) => { hist.push(ctx.part, t('pc.units.undo')); if (u) ctx.part.sizeUnits = u; else delete ctx.part.sizeUnits; PU.rememberUnits(u); PU.use(ctx.part); ctx.dirty = true; renderAll(); status(t('pc.units.status', { unit: t('pc.units.' + PU.choiceOf(u)) })); };
-    const choice = PU.choiceOf(ctx.part.sizeUnits), step = ctx.part.sizeUnits?.step || 16;
-    const unitSel = selectInput(['mm', 'in', 'infrac', 'ftin'].map((k) => [k, t('pc.units.' + k)]), choice, (v) => setUnits(PU.unitsFor(v, step)));
+    const setUnits = (u) => ctx.setPartUnits(u);   // 0.15 MW.620: one place (partcraft.js), also used by the status bar's unit switch
+    const choice = PU.choiceOf(ctx.part.sizeUnits), step = ctx.part.sizeUnits?.step || 16, places = ctx.part.sizeUnits?.places;
+    const unitSel = selectInput(['mm', 'cm', 'm', 'in', 'infrac', 'ftin'].map((k) => [k, t('pc.units.' + k)]), choice, (v) => setUnits(PU.unitsFor(v, step, places)));
     unitSel.dataset.partUnits = '1';
-    const stepSel = selectInput([2, 4, 8, 16, 32, 64].map((n) => [String(n), t('pc.units.step_option', { n })]), String(step), (v) => setUnits(PU.unitsFor(choice, Number(v))));
+    const stepSel = selectInput([2, 4, 8, 16, 32, 64].map((n) => [String(n), t('pc.units.step_option', { n })]), String(step), (v) => setUnits(PU.unitsFor(choice, Number(v), places)));
+    const placesSel = selectInput([['', t('pc.units.places.auto')], ...[0, 1, 2, 3, 4].map((n) => [String(n), t('pc.units.places.n', { n })])], places === undefined ? '' : String(places), (v) => setUnits(PU.unitsFor(choice, step, v === '' ? undefined : Number(v))));
+    placesSel.dataset.partUnitPlaces = '1';
     stepSel.dataset.partUnitStep = '1';
-    const unitRows = [...field(t('pc.units.label'), unitSel), ...(choice === 'infrac' || choice === 'ftin' ? field(t('pc.units.step'), stepSel) : []), el('p', { className: 'pc-note span' }, t('pc.units.note'))];
+    const unitRows = [...field(t('pc.units.label'), unitSel), ...(choice === 'infrac' || choice === 'ftin' ? field(t('pc.units.step'), stepSel) : []), ...field(t('pc.units.places'), placesSel), el('p', { className: 'pc-note span' }, t('pc.units.note'))];
     const fv = fitView(ctx.part);
     const fitRow = fv.has ? field(t('pfit.prop.label'), el('span', { dataset: { partFit: fv.state } }, fv.stale.length ? t('pfit.prop.changed', { state: t('pfit.state.untested'), names: fv.stale.map((x) => x.name).join(', ') }) : fv.place && fv.state !== 'untested' && fv.state !== 'fits' ? t('pfit.prop.place', { state: t('pfit.state.' + fv.state), place: fv.place }) : t('pfit.state.' + fv.state))) : [];
     return [
       ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), el('span', { className: 'pc-mat-row' }, matSel, myBtn)), ...field(t('app.part.curves'), res), ...unitRows, ...fitRow], 'part', t('app.grid.part')),
       partPropsUI.block(),   // 0.14 MW.146, under the material
+      wallRuleBlock({ commit, status, field, part: ctx.part }),   // ORS4.29
       el('p', { className: 'pc-note', ...(krnAddon() ? { dataset: { krnNote: '' } } : {}) }, krnAddon() && !ctx.useExact ? krnNote(ctx.regen, krnAddon()) : ctx.useExact ? t('app.part.note_exact') : exactOff() ? t('kernel.part.note') : exact.state === 'loading' ? t('app.part.note_mesh_loading') : t('app.part.note_mesh_off')),
       el('p', { className: 'pc-note' }, t('app.part.start_note')),
       ctx.BUI.bodiesBlock(),

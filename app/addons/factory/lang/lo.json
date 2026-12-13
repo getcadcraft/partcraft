@@ -1,0 +1,15 @@
+{
+  "@locale": "lo",
+  "@name": "ລາວ",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "ພື້ນໂຮງງານ",
+  "factory.part.note": "ສົ່ງໂປຣແກຣມໃນ Manufacture (Post… ຫຼື Send to a machine…), ຈາກນັ້ນສົ່ງໃຫ້ຄິວວຽກໂຮງງານໃນ ModelCraft ຫຼື ບັນທຶກເປັນໄຟລ໌ວຽກ.",
+  "factory.part.none": "ຍັງບໍ່ມີໂປຣແກຣມທີ່ສົ່ງໃນເຊດຊັນນີ້.",
+  "factory.part.last": "ສົ່ງຄັ້ງສຸດທ້າຍ: {file} ສຳລັບ {post}.",
+  "factory.part.queue": "ເພີ່ມເຂົ້າຄິວວຽກໂຮງງານ",
+  "factory.part.queued": "{file} ລໍຖ້າຢູ່ໃນຄິວວຽກໂຮງງານ ({n} ລໍຖ້າ).",
+  "factory.part.noStore": "ບຣາວເຊີນີ້ບໍ່ມີບ່ອນເກັບຂໍ້ມູນ: ໃຫ້ບັນທຶກເປັນໄຟລ໌ວຽກແທນ.",
+  "factory.part.save": "ບັນທຶກເປັນໄຟລ໌ວຽກ",
+  "factory.safety": "ບໍ່ແມ່ນລະບົບຄວາມປອດໄພ ແລະ ບໍ່ເປັນສ່ວນໜຶ່ງຂອງຕ່ອງໂສ້ຄວາມປອດໄພ. ການປ້ອງກັນ, ການລັອກ ແລະ ປຸ່ມຢຸດສຸກເສີນຂອງເຄື່ອງຈັກເອງ ແມ່ນໜ້າທີ່ຄວາມປອດໄພພຽງຢ່າງດຽວ.",
+  "factory.jobs.waiting": "ວຽກລໍຖ້າຈາກ PartCraft: {n}."
+}

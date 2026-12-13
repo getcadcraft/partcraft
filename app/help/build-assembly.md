@@ -3,7 +3,7 @@ title: Build an assembly with joints
 summary: Start an assembly from a part, insert copies and other part files, join them with rigid, revolute, slider, cylindrical, planar, ball and pin-in-slot joints on flat faces, center joints on axes, edit a part in place and save the assembly.
 section: tasks
 order: 110
-keywords: rigid group, lock parts together, group parts, move parts as one, place a part, place on a face, preview, ghost, grid of positions, fill positions, hole pattern positions, baseplate, drag on a face, component pattern, linear pattern, circular pattern, pattern along a path, path pattern, curve pattern, mirror component, mirrored part, mirror sub-assembly, two directions, grid pattern, rows and columns, repeat on matching holes, pin in every hole, leave out copies, opposite hand, left hand, right hand, pattern components, link array, repeat a part, assembly, assembly state, states, named state, snapshot, display state, replace part, replace component, swap a part, substitute, new version of a part, needs a new place, mate, mates, joint, loop, closed loop, linkage, four-bar, mechanism, rigid, revolute, slider, cylindrical, planar, ball, ball joint, spherical, pin slot, pin in slot, insert component, grounded, fixed, concentric, coincident, edit part, in context, partcraft-asm
+keywords: unload part, load part, unloaded part, big assembly, large assembly, lightweight, open all unloaded, rigid group, lock parts together, group parts, move parts as one, place a part, place on a face, preview, ghost, grid of positions, fill positions, hole pattern positions, baseplate, drag on a face, component pattern, linear pattern, circular pattern, pattern along a path, path pattern, curve pattern, mirror component, mirrored part, mirror sub-assembly, two directions, grid pattern, rows and columns, repeat on matching holes, pin in every hole, leave out copies, opposite hand, left hand, right hand, pattern components, link array, repeat a part, assembly, assembly state, states, named state, snapshot, display state, replace part, replace component, swap a part, substitute, new version of a part, needs a new place, mate, mates, joint, loop, closed loop, linkage, four-bar, mechanism, rigid, revolute, slider, cylindrical, planar, ball, ball joint, spherical, pin slot, pin in slot, insert component, grounded, fixed, concentric, coincident, edit part, in context, partcraft-asm
 ---
 
 An assembly puts parts together. In PartCraft, **joints** place the parts: each joint sits on a flat face of each of two parts and puts them face to face. A revolute joint lets one part turn, a slider lets it slide, a rigid joint holds it.
@@ -68,7 +68,7 @@ To change it later, select the placed part and pick another under **Configuratio
 
 {{ui:Edit part}} on one of them changes the part, and its other configurations follow. If you type a different value for a size its configuration sets (without {{ui:Update}}), that placement stops being in the configuration and PartCraft says so. If the part no longer has a configuration by the stored name, the part is built as saved and a warning names it.
 
-An assembly that holds a named configuration is saved as a newer file version: an older PartCraft says so instead of opening it. An assembly itself has no configurations. For a worked example, see [Try it: one plate in three sizes](topic:plate-in-three-sizes).
+An assembly that holds a named configuration is saved as a newer file version: an older PartCraft says so instead of opening it. The assembly itself can have configurations too, in a table: see the section Configurations of the assembly: a table, below. For a worked example, see [Try it: one plate in three sizes](topic:plate-in-three-sizes).
 
 ## Join two parts
 
@@ -295,6 +295,12 @@ It changes the screen only: the joints, the parts list, the clash check and the 
 
 Bringing the change back is one step in the assembly's undo list.
 
+## Find parts by a pattern
+
+The box above the Parts list searches each part's name, its part number, its file name, its material and its description. Type `*` for any run of characters and `?` for one character: `M6*` finds M6x16 and M6x20, `bracket-??-L` finds bracket-01-L and bracket-02-L. With a wildcard the pattern must fit the whole field; without one the text is found as a piece, as before. Capitals and accents do not matter, and several words separated by spaces must all match (each in any field). A backslash before `*` or `?` means the character itself.
+
+Sub-assemblies open to show a match inside them, at any depth, and close again when you press {{key:Esc}} to empty the box. "Parts found: n" says how many match. {{ui:Select all matches}} (or {{key:Enter}} in the box) selects them all; {{ui:Hide}}, {{ui:Show}} and {{ui:Isolate}} then act on all of them in one undo step. Not searched: size or mass.
+
 ## Replace a part with another
 
 A supplier changes a motor, or a bracket is redrawn as a new file: replace the part and keep the joints that still fit, instead of removing it and joining the new one again. To try it step by step, see [Replace a part in an assembly](topic:replace-a-part).
@@ -349,6 +355,20 @@ A state never overrules a joint. A state saves the value of each joint (its angl
 - A joint added after the state was saved keeps holding its parts when you switch to that state, and the state leaves that joint's values alone. A part added after the state stays where it is, and shown.
 - A joint with limits, a closed loop or a coupling is solved as always. If the saved values cannot all be met, the problem shows under Joints, exactly as it would if you typed those values.
 - States change only the assembly's own placement and visibility. They are not exploded views: an exploded view only moves what is drawn and works on any state.
+
+## Configurations of the assembly: a table
+
+An assembly can keep named configurations in a table: which parts are in, which configuration each part uses, and the value of a joint. Open it with {{ui:Configurations…}} in the assembly's panel.
+
+- **Add a row from the assembly** takes the assembly as it is now. Give it a name first if you like ("With cover").
+- **Add a column** picks a part (its **In**, or its **Configuration** when it has more than one) or a joint's value (an angle or a distance). A copy made by a pattern or a mirror has no column of its own: it follows its source.
+- Type in the cells. In cells take In or Out (or yes, no). Configuration cells take one of the part's configuration names. A joint cell takes a number within the joint's limits. A cell left empty means "leave that as it is". A cell that is refused is marked and says why, and the row cannot be used until it is mended.
+- **Use** puts the assembly in that row: one undo step. The row in use is marked in the table and named on the status line, and the panel names it too.
+- **Copy table** puts the table on the clipboard as tab separated text, which a spreadsheet takes. **Paste table…** reads text back (tab, semicolon or comma separated; the first line names the columns) and replaces the rows. **Save as CSV** writes the file.
+
+A part that is out is left out of the parts list, the mass and the center of mass; the copies of a pattern or a mirror of it go out with it. Its joints are held off, not deleted: they are grayed in the joints list with the reason, and come back when the part comes back in. If the fixed part (the first one) is out, the table window says so: fix another part, or what is left floats where it was.
+
+Drawings of the assembly draw the row in use. States stay as they are: a state does not remember which row was in use. A file with a table says file version 18, so an older PartCraft says it is newer instead of opening the assembly without its table.
 
 ## Component patterns: repeat a part along a line, around an axis or along a path
 
@@ -424,6 +444,12 @@ Select a sub-assembly and choose {{ui:Mirror sub-assembly…}}. Choose the plane
 
 Every part of the sub-assembly, those of sub-assemblies inside it too, gets a mirrored copy in the same plane, in one undo step. A part that is already mirrored, a copy or a fastener of a set is left out and named in the message. The copies follow their parts, the plane and the part's changes, as single mirrors do. Select any copy to see that it is one of a set; {{ui:Break the set}} and {{ui:Delete the set}} act on all of them. Parts added to the sub-assembly later are not mirrored: mirror it again. A sub-assembly whose parts are nested more than two levels deep has not been tried.
 
+## Update all the parts that link one file
+
+If placed parts link a shared parameter file (see [Drive a part with parameters](topic:parameters)), the assembly panel shows a **Shared parameters** block with each file and how many placed parts link it. Click {{ui:Update all}}: the file is read once, every part that links it takes the new values and is rebuilt, and the status line says which values changed and how many parts were rebuilt. It is one undo step. A formula in the file that names a value that is not there is left out, as in a single part.
+
+Not built yet: linking a file to the assembly itself, formulas in joint offsets and pattern counts, and Follow the file.
+
 ## Undo, save and close
 
 - The assembly has its own undo list: {{key:Mod+Z}} and {{key:Mod+Y}} work on joints, inserts and settings.
@@ -437,6 +463,10 @@ An assembly can hold thousands of copies of a few parts. Copies of one part are 
 
 - While you turn or zoom the view, the parts stay drawn as their real shapes. PartCraft times the frames: only if your computer draws fewer than about 20 a second does it leave out the edge lines while the view moves, then draw at a lower resolution. It falls back to one box per part only if frames still take longer than a fifth of a second. A moment after you stop, everything is drawn in full again.
 - {{ui:Views}} › {{ui:Lightweight display}} keeps the boxes on all the time. Picking a part and joints still use the real parts.
+- **Unload and Load.** Right-click a part, a group or a sub-assembly in the list, or the box of an unloaded part in the view, and choose Unload, Load, Unload all but selection or Load all. An unloaded part is not built: it is drawn as a dashed box with its name and marked in the list, its row stays in the parts list, and it stays where it was last placed. Each is one undo step. Joints to an unloaded part stay in the file and wait; they are not solved until the part is loaded. Click a box to select the part. Starting a joint on a part, editing it, or measuring on its box loads it first and says so. A part drawn as a box needs one earlier build: a file saved before has no box for it.
+- **What is left out while a part is unloaded:** its faces cannot be picked, it takes no part in clash and clearance checks, and an export (STEP, STL, drawing, parts list and the rest) first says how many parts are unloaded and asks: Load all first, or Go on without them (they are then left out of the file, and the status line says so). Motion and dragging treat an unloaded part as fixed.
+- **Opening a big file.** A file with more than 200 part copies, or one saved with unloaded parts, asks: Open as saved, Open all loaded, Open all unloaded, or (when the file has sub-assemblies) Tick sub-assemblies, to open only the ticked ones loaded. An older PartCraft opens the same file with everything loaded.
+- {{ui:What makes it slow?}} adds a line with what unloading the heaviest parts would save.
 - How fast it turns also depends on your graphics card. The numbers PartCraft has measured are in the release notes with the machine they came from.
 
 ## Joint problems

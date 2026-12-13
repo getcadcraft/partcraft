@@ -1,0 +1,15 @@
+{
+  "@locale": "de",
+  "@name": "Deutsch",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Werkhalle",
+  "factory.part.note": "Ein Programm in Fertigung übergeben („Post…“ oder „An eine Maschine senden…“), dann in ModelCraft an die Auftragswarteschlange der Werkhalle übergeben oder als Auftragsdatei speichern.",
+  "factory.part.none": "In dieser Sitzung noch kein Programm übergeben.",
+  "factory.part.last": "Zuletzt übergeben: {file} für {post}.",
+  "factory.part.queue": "Zur Auftragswarteschlange der Werkhalle hinzufügen",
+  "factory.part.queued": "{file} wartet in der Auftragswarteschlange der Werkhalle ({n} wartend).",
+  "factory.part.noStore": "Dieser Browser hat keinen Speicher: Speichern Sie stattdessen eine Auftragsdatei.",
+  "factory.part.save": "Als Auftragsdatei speichern",
+  "factory.safety": "Kein Sicherheitssystem und nie Teil einer Sicherheitskette. Die einzigen Sicherheitsfunktionen sind die eigenen Schutzeinrichtungen, Verriegelungen und Not-Aus-Taster der Maschinen.",
+  "factory.jobs.waiting": "Aufträge aus PartCraft warten: {n}."
+}

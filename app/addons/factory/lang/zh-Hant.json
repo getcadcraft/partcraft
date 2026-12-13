@@ -1,0 +1,15 @@
+{
+  "@locale": "zh-Hant",
+  "@name": "繁體中文",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "工廠車間",
+  "factory.part.note": "請先在製造中發佈程式（「輸出…」或「傳送到機台…」），再將其交給 ModelCraft 的工廠工作佇列，或儲存為工作檔案。",
+  "factory.part.none": "此工作階段尚未發佈任何程式。",
+  "factory.part.last": "最近發佈：{file}，給{post}。",
+  "factory.part.queue": "加入工廠工作佇列",
+  "factory.part.queued": "{file}正在工廠工作佇列中等待（等待中{n}項）。",
+  "factory.part.noStore": "此瀏覽器不保留儲存空間：請改為儲存工作檔案。",
+  "factory.part.save": "儲存為工作檔案",
+  "factory.safety": "這不是安全系統，也不屬於任何安全迴路。機台本身的護罩、連鎖與緊急停止，才是唯一的安全功能。",
+  "factory.jobs.waiting": "來自 PartCraft 的等待工作：{n}項。"
+}

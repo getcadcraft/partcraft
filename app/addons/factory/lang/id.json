@@ -1,0 +1,15 @@
+{
+  "@locale": "id",
+  "@name": "Bahasa Indonesia",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Lantai pabrik",
+  "factory.part.note": "Posting program di Manufaktur (Post… atau Kirim ke mesin…), lalu serahkan ke antrean pekerjaan pabrik di ModelCraft atau simpan sebagai file pekerjaan.",
+  "factory.part.none": "Belum ada program yang di-post di sesi ini.",
+  "factory.part.last": "Terakhir di-post: {file} untuk {post}.",
+  "factory.part.queue": "Tambahkan ke antrean pekerjaan pabrik",
+  "factory.part.queued": "{file} menunggu di antrean pekerjaan pabrik ({n} menunggu).",
+  "factory.part.noStore": "Peramban ini tidak menyimpan data: simpan file pekerjaan sebagai gantinya.",
+  "factory.part.save": "Simpan sebagai file pekerjaan",
+  "factory.safety": "Ini bukan sistem keselamatan dan tidak pernah menjadi bagian dari rantai keselamatan. Pelindung, interlock, dan tombol henti darurat milik mesin itu sendiri adalah satu-satunya fungsi keselamatan.",
+  "factory.jobs.waiting": "Pekerjaan menunggu dari PartCraft: {n}."
+}

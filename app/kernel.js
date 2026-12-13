@@ -25,6 +25,7 @@
 import { mirrorBuild } from './mirror-build.js';   // 0.14 MW.232
 import { activeSkips, second } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171: both sides, up to a face or a point
 import { profile, insideLoops, loosePoints, byId, pointXY, tessCircle } from './sketch.js';
 import { followsPart, followSketch } from './sketch-follow.js';   // ORS4.20
@@ -57,6 +58,7 @@ import { installHardwareMesh } from './hardware-mesh.js';   // 0.13 MW.30: print
 import { installGearMesh } from './gear-mesh.js';   // 0.13 MW.18: gears
 import { installKnurlMesh } from './knurl-mesh.js';   // 0.13 MW.18: knurl
 import { installDomeMesh } from './dome-mesh.js';   // 0.13 MW.43: dome
+import { installOutlinesMesh } from './outlines-mesh.js';   // 0.14 MW.387: Solid from outlines
 import { installScalefaceMesh } from './scaleface-mesh.js';   // 0.14 MW.400: scale face
 import { installDeformMesh } from './deform-mesh.js';   // 0.14 MW.288: deform
 import { installEmbossMesh } from './emboss-mesh.js';   // 0.13 ORS4.26: emboss
@@ -797,8 +799,7 @@ const FEATURES = {
     if (pr.error) fail(pr.error);
     if (!pr.loops.length) fail(t('model.kernel.no_profile_extrude'));
     // MW.168: taper (the exact builder's rule; taper-mesh.js)
-    if (f.taper && f.two) fail(t('model.brep_design.taper_two'));
-    if (f.taper && f.end === 'mid') fail(t('model.brep_design.taper_mid'));
+    // MW.341: a taper goes with Mid-plane and with a second direction: two tapered halves from the sketch plane (below)
     const upTo = ['upto', 'next', 'vertex', 'offset'].includes(f.end);
     if (upTo && f.two) fail(t('kernel.mesh.extrude_to_two'));
     // MW.226: a twist goes with a blind or a mid-plane depth, one direction
@@ -911,10 +912,17 @@ const FEATURES = {
       zs = z0; ze = z0 + h;
     }
     if (!(h > 0)) fail(t('model.kernel.depth_zero'));
-    const taper = f.taper ? { groups: taperLoops(sk, f.regions, fail), tn: Math.tan(f.taper * Math.PI / 180) * sign, z0, h } : null;
+    // MW.341: with Mid-plane or a second direction the extrude is two halves from the sketch plane, each drawn in by its own angle
+    const halves = (f.end === 'mid' || (f.two && f.end === 'blind')) && (f.taper || (f.two && f.taper2)) && !upTo;
+    const tan1 = Math.tan((f.taper || 0) * Math.PI / 180), tan2 = Math.tan((f.end === 'mid' || f.taper2 == null ? f.taper || 0 : f.taper2) * Math.PI / 180);
+    const d1 = f.end === 'mid' ? h / 2 : f.depth * kd, d2 = f.end === 'mid' ? h / 2 : f.depth2 * kd;
+    const taper = f.taper || halves ? { groups: taperLoops(sk, f.regions, fail), tn: tan1 * sign, z0, h } : null;
+    if (halves) taper.parts = [{ z0: sign > 0 ? 0 : -d1, h: d1, tn: tan1 * sign, kind: 'side' }, { z0: sign > 0 ? -d2 : 0, h: d2, tn: -tan2 * sign, kind: 'side2' }];   // i18n-ignore: face-name kinds
     // MW.226: a twisted extrude is its own mesh (twist-mesh.js); its sides are neither flat nor round, so none is offered to sketch on
     let tool = f.twist
-      ? ctx.T(twistSolid(ctx.M, ctx.T, taper ? taper.groups : polyGroups(loops), { twist: f.twist, tn: taper ? taper.tn : 0, z0, h, segs: ctx.part.resolution, fail }).transform(V.frameMatrix(frame)))
+      ? ctx.T(twistSolid(ctx.M, ctx.T, taper ? taper.groups : polyGroups(loops), { twist: f.twist, tn: taper ? (taper.parts ? tan1 : taper.tn) : 0, fold: !!taper?.parts, z0, h, segs: ctx.part.resolution, fail }).transform(V.frameMatrix(frame)))
+      : taper?.parts
+      ? ctx.T(ctx.T(ctx.M.Manifold.union(taper.parts.map((q) => ctx.T(taperSolid(ctx.M, ctx.T, taper.groups, { tn: q.tn, z0: q.z0, h: q.h, segs: ctx.part.resolution, fail }))))).transform(V.frameMatrix(frame)))
       : taper
       ? ctx.T(taperSolid(ctx.M, ctx.T, taper.groups, { tn: taper.tn, z0, h, segs: ctx.part.resolution, fail }).transform(V.frameMatrix(frame)))
       : ctx.T(ctx.T(ctx.T(cs.extrude(h)).translate([0, 0, z0])).transform(V.frameMatrix(frame)));
@@ -954,7 +962,7 @@ const FEATURES = {
     ctx.candidates.set(f.id, cand);
     // its surfaces, named as brep.js names them (K.2b): the caps and one per profile curve
     const surfs = [MF.plane(`${f.id}.start`, frame.n, atL(zs)), clip ? MF.plane(`${f.id}.end`, clip.n, clip.o) : MF.plane(`${f.id}.end`, frame.n, atL(ze))];   // i18n-ignore: face names (identifiers)
-    if (taper && !f.twist) surfs.push(...taperSurfs(taper.groups, frame, { id: f.id, tn: taper.tn, z0: taper.z0, h: taper.h }, (id) => !!byId(sk, id)));
+    if (taper && !f.twist) for (const q of taper.parts || [taper]) surfs.push(...taperSurfs(taper.groups, frame, { id: f.id, tn: q.tn, z0: q.z0, h: q.h, kind: q.kind }, (id) => !!byId(sk, id)));
     for (const { id } of taper && !f.twist ? [] : pr.curves) {
       const e = byId(sk, id);
       if (!e) continue;
@@ -1209,7 +1217,22 @@ const FEATURES = {
       const M4 = V.translation(pl.offsets[i]);
       for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
     }
-    return { tools, pattern: { spacing: pl.spacing, spacing2: pl.spacing2 } };
+    return { tools, pattern: { spacing: pl.spacing, spacing2: pl.spacing2, dir: pl.dir } };
+  },
+
+  // 0.14 MW.540: copies of the chosen features at the points of a sketch
+  pointpattern(f, ctx) {
+    if (!f.sketch) fail(t('pointpattern.err.no_sketch'));
+    const seeds = seedTools(f, ctx), { sk, frame } = sketchOf(ctx, f.sketch);
+    const pl = pointPlaces(f, sk, (x, y) => V.toWorld(frame, x, y));
+    if (pl.error) fail(t('pointpattern.err.few'));
+    const tools = [];
+    for (let i = 1; i < pl.total; i++) {
+      if (pl.skip.has(i)) continue;
+      const M4 = V.translation(pl.offsets[i]);
+      for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
+    }
+    return { tools };
   },
 
   cpattern(f, ctx) {
@@ -1225,7 +1248,7 @@ const FEATURES = {
       const M4 = V.rotationAbout(o, d, step * i);
       for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
     }
-    return { tools };
+    return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540: where the spacing arrow stands
   },
 
   ...Object.fromEntries(['plane', 'axis', 'point'].map((type) => [type, (f, ctx) => {
@@ -1276,8 +1299,9 @@ installGearMesh(FEATURES, { fail, resolvePlane });
 installHardwareMesh(FEATURES, { fail, resolvePlane });   // 0.13 MW.30   // 0.13 MW.18
 installKnurlMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.18
 installDomeMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.43
+installOutlinesMesh(FEATURES, { fail });   // 0.14 MW.387
 installScalefaceMesh(FEATURES, { fail, bodyFaces });   // 0.14 MW.400
-installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir });   // 0.14 MW.288
+installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir, sketchOf, findEdge });   // 0.14 MW.288
 installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces });   // 0.13 ORS4.26
 
 /**

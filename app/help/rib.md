@@ -15,7 +15,7 @@ A **rib** (or gusset) is a thin wall that stiffens a part, such as the triangle 
 ## Add a rib
 
 1. Make a plane through the middle of where the rib goes (for an L-bracket 40 deep, a plane 20 in front of its sketch: see [Reference planes, axes and points](topic:reference-geometry)).
-2. Sketch on it **one line** from wall to wall — or a few lines end to end for a bent rib edge. The line may stop short of the walls: its ends are carried on until they meet them.
+2. Sketch on it **one line** from wall to wall — or a few lines and **arcs** end to end for a bent or curved rib edge. The chain may stop short of the walls: its ends are carried on (an arc's end on along its tangent) until they meet them. An arc gives a smooth curved face. The chain has to run one way across the line from its first end to its last: an arc that turns back on itself is refused. A hand check: an arc of radius 60 across the corner of a bracket whose legs are 100 long and 10 thick (the arc centered at 75, 75, from 5, 60 to 60, 5), 4 thick, adds 4 × (612.5 − 146.58) mm³.
 3. Select the sketch and choose {{ui:More}} › {{ui:Rib}}.
 
 The rib fills from the line to the walls on the side toward the middle of the part, so a gusset lands in the inside corner. If that side is open and the other is closed, PartCraft flips it for you and says so.
@@ -29,5 +29,9 @@ The rib fills from the line to the walls on the side toward the middle of the pa
 ## Messages
 
 - **On this side the rib's edge never meets the body** — nothing closes in the space on that side: tick or untick **Flip**, or move the line so walls bound it.
-- **A rib needs one open chain of lines in its sketch** — the sketch has a closed shape, an arc or a spline, or lines that do not join end to end.
+- **A rib needs one open chain of lines and arcs in its sketch** — the sketch has a closed shape, or pieces that do not join end to end into one chain.
+- **A rib along a spline, ellipse or conic is not built yet** — draw the rib from lines and arcs.
+- **The rib's chain turns back on itself** — an arc that runs close to a half circle or more (its ends point across the line from its first end to its last) would make the strip cross itself: split it into ribs that each run one way.
+
+The thickness of a rib is measured across the sketch plane, so no arc's radius limits it. A chain that ends exactly on a wall's face, with its tangent running along that face, may not build: let the chain end a little inside the wall. Not built: ribs on the default kernel, a draft on a rib, several ribs from one sketch.
 - **The rib's edge runs inside the body there** — the line lies inside the solid; draw it in the open space between the walls.

@@ -9,8 +9,8 @@ export const DIR_KEYS = Object.keys(DIRS);
 export const MAX_SETS = 40;
 
 export const DEFAULT_SETS = [
-  { name: 'Machining, general', kind: 'machining', limits: { cutter: 6, reach: 25, wall: 1, depthRatio: 4, dirs: DIR_KEYS.slice() } },
-  { name: 'Molding, general', kind: 'molding', limits: { pull: '+z', draft: 1, wallMin: 1, wallMax: 4, radius: 0.5 } },
+  { name: 'Machining, general', kind: 'machining', limits: { cutter: 6, reach: 25, wall: 1, depthRatio: 4, dirs: DIR_KEYS.slice() } },   // i18n-ignore: default rule-set name: stored in the part file and matched by name (setByName), data not interface text
+  { name: 'Molding, general', kind: 'molding', limits: { pull: '+z', draft: 1, wallMin: 1, wallMax: 4, radius: 0.5 } },   // i18n-ignore: default rule-set name: stored in the part file and matched by name (setByName), data not interface text
 ];
 const RANGE = { cutter: [0.01, 1000], reach: [0.01, 10000], wall: [0, 1000], depthRatio: [0.1, 1000], draft: [0, 45], wallMin: [0, 1000], wallMax: [0, 10000], radius: [0, 1000] };
 

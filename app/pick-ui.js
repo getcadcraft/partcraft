@@ -113,6 +113,25 @@ export function mountPick(ctx) {
     status(t('app.pick.edges_count', { name: f.name, n: P.featureById(ST.part, f.id).edges.length }), true);
   }
 
+  /** 0.14 MW.379: a named selection chosen while a tool asks for faces or edges: the tool takes the members of its kind, one undo step. */
+  function pickFromSet(r, set) {
+    const f = P.featureById(ST.part, ST.editing);
+    if (!f || !named()) return 0;
+    const faceTool = ctx.FACE_PICKERS.has(f.type);
+    if (f.type === 'scaleface' || f.type === 'thread') { status(t('mw379.status.tool_no', { name: f.name }), true); return 0; }   // those take one face of a kind: click it
+    const want = faceTool ? r.faces : r.edges;
+    const have = (faceTool ? f.faces : f.edges).map((ref) => (faceTool ? findFace(ST.regen.faces, ref) : findEdge(ST.regen.edges, ref)));
+    const fresh = want.filter((i, k) => !have.includes(i) && want.indexOf(i) === k);
+    if (!want.length) { status(t(faceTool ? 'mw379.status.no_faces' : 'mw379.status.no_edges', { name: set.name }), true); return 0; }
+    if (!fresh.length) { status(t('mw379.status.pick_same', { name: set.name }), true); return 0; }
+    commit(t('mw379.undo.pick_set'), () => {
+      const g = P.featureById(ST.part, f.id);
+      for (const i of fresh) { if (faceTool) g.faces.push(faceRef(ST.regen.faces[i])); else g.edges.push(edgeRef(ST.regen.edges[i])); }
+    });
+    status(t('mw379.status.picked', { name: set.name, n: fresh.length, feature: f.name }), true);
+    return fresh.length;
+  }
+
   // ---------------------------------------------------------------- 0.14 MW.120: Select parallel edges
   /** The edge pick the command starts from: the first Shift pick when that is an edge, else the clicked one. */
   function parallelSeed() {
@@ -165,7 +184,7 @@ export function mountPick(ctx) {
     if (ST.mode !== 'model' || !named() || !ST.regen?.faces) { status(t('app.rule.need_body')); return; }
     if (ruleBox) { ruleBox.querySelector('input').focus(); return; }
     const box = document.createElement('div');
-    box.className = 'pc-rule-box card shadow';
+    box.className = 'pc-rule-box card shadow';   // i18n-ignore: CSS class names (scanner misread)
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', t('app.rule.title'));
     box.style.cssText = 'position:fixed;right:1rem;top:5rem;z-index:1080;width:min(30rem,92vw);padding:.75rem;';
@@ -200,7 +219,7 @@ export function mountPick(ctx) {
     box.querySelector('[data-rule-copy]').addEventListener('click', async () => {
       const r = ruleMatches(input.value);
       if (r.error) { status(r.error); return; }
-      const line = `${r.kind} where ${r.rule}`;
+      const line = `${r.kind} where ${r.rule}`;   // i18n-ignore: rule text copied to the clipboard: the rule language's own syntax
       try { await navigator.clipboard.writeText(line); status(t('app.rule.copied', { line })); } catch { status(t('app.rule.copy_failed', { line })); }
     });
     box.querySelector('[data-rule-close]').addEventListener('click', closeRuleBox);
@@ -210,5 +229,5 @@ export function mountPick(ctx) {
     light(); input.focus(); input.select();
   }
 
-  return { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, selectParallel, syncParallel, selectByRule };
+  return { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, pickFromSet, selectParallel, syncParallel, selectByRule };
 }

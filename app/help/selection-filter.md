@@ -58,3 +58,5 @@ The filter stands aside while something is waiting for a click of its own, so a 
 Nothing the filter does changes the part: it only decides what is picked. A pick made earlier stays selected when you change the filter.
 
 In a sketch, two commands select by what is still loose rather than by kind: Select free points and Select surplus relations. See Sketch relations.
+
+To keep a selection of faces, edges, points or bodies under a name and bring it back later, see [Named selections](topic:named-selections).

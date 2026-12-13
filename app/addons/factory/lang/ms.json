@@ -1,0 +1,15 @@
+{
+  "@locale": "ms",
+  "@name": "Bahasa Melayu",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Lantai kilang",
+  "factory.part.note": "Pos program dalam Pembuatan (Pos… atau Hantar ke mesin…), kemudian serahkannya kepada baris gilir kerja kilang dalam ModelCraft atau simpannya sebagai fail kerja.",
+  "factory.part.none": "Belum ada program dipos dalam sesi ini.",
+  "factory.part.last": "Kali terakhir dipos: {file} untuk {post}.",
+  "factory.part.queue": "Tambah ke baris gilir kerja kilang",
+  "factory.part.queued": "{file} menunggu dalam baris gilir kerja kilang ({n} menunggu).",
+  "factory.part.noStore": "Pelayar ini tidak menyimpan storan: simpan fail kerja sebagai gantinya.",
+  "factory.part.save": "Simpan sebagai fail kerja",
+  "factory.safety": "Ini bukan sistem keselamatan dan tidak sekali-kali menjadi sebahagian daripada rantai keselamatan. Pelindung, kunci saling-kunci dan henti kecemasan mesin itu sendiri ialah satu-satunya fungsi keselamatan.",
+  "factory.jobs.waiting": "Kerja menunggu daripada PartCraft: {n}."
+}

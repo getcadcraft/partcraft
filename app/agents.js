@@ -20,6 +20,7 @@ import { evaluateVars, cloneParams, emptyParams, setVar, guesses, allVars, unsou
 import { partAdapter, applyPartParams, tidyParams, resolveTarget, linkOf } from './params-part.js';
 import { solveSketch } from './solver.js';
 import { meshMass } from './measure.js';
+import * as PU from './part-units.js';   // 0.15 MW.620
 import { slicePart, slicePlane } from './slice-query.js';   // 0.14 MW.279
 import { exportMesh, exportRegen } from './bodies.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
@@ -27,13 +28,15 @@ import { getHost, undoRollback, ToolError, toolResult } from "./host.js";
 import * as DI from './design-it.js';
 import { TOOL_DEFS as FEATURE_TOOLS } from './feature-edit.js';   // PY.2
 import { LINK_TOOL_DEFS as LINK_TOOLS } from './asm-links-tools.js';   // 0.14 MW.359: linked parts of an assembly
+import { BOM_TOOL_DEFS as BOM_TOOLS } from './bom-tools.js';   // 0.14 MW.373: parts list marks and tree
 import { GROUP_TOOL_DEFS as GROUP_TOOLS } from './group-tools.js';   // 0.14 MW.366: rigid groups of an assembly
 import { loadLists as loadPrintLists } from './print-lists.js';
 import { PRINT_TOOL_DEFS as PRINT_TOOLS } from './print-tools.js';   // 0.14 MW.369: printers and print materials
 import { NOTE_TOOL_DEFS as NOTE_TOOLS } from './note-tools.js';   // 0.14 MW.251: the notes on the part (the headless CLI runs the same)
 import { MAKE_TOOL_DEFS as MAKE_TOOLS } from './make-tools.js';   // 0.14 MW.361: Check for machining / molding as data
 import { DRAWING_TOOL_DEFS as DRAWING_TOOLS } from './drawing-tools.js';   // FX.1027: views, dimensions and sheets of the part's drawing
-import { CHECK_TOOL_DEFS as CHECK_TOOLS } from './check-tools.js';   // 0.14 MW.397: the checks kept in the part (the headless CLI runs the same)
+import { CHECK_TOOL_DEFS as CHECK_TOOLS } from './check-tools.js';
+import { SCRIPT_STEP_TOOL_DEFS as SCRIPT_STEP_TOOLS } from './script-step-tools.js';   // 0.15 MW.635: an assistant adds and edits Script steps   // 0.14 MW.397: the checks kept in the part (the headless CLI runs the same)
 export { FEATURE_TOOLS };
 import * as LOOK from './look-tools.js';   // 0.14 MW.253: measure, and the assembly asked what is in it
 export const LOOK_TOOLS = LOOK.LOOK_TOOL_DEFS;
@@ -75,13 +78,24 @@ export const PARAM_SET_SCHEMA = obj({
 // ---------------------------------------------------------------- reading
 
 /** The part in short: features by type, failing ones, parameters, configurations, material, the built solid. */
+/** 0.15 MW.620: the unit the person sees (display only; every number here stays millimeters), the decimal places kept with it, and the part's box written in that unit. */
+function partUnitFacts(part, s) {
+  const su = part.sizeUnits, u = su ? { ...su } : null, pl = su && su.places !== undefined ? su.places : null;
+  const out = { partUnit: su?.unit || 'mm', places: pl, partUnitNote: 'units says the numbers here are millimeters; partUnit is the unit the person sees and types in' };
+  if (s?.bbox) {
+    const mark = !su || su.unit === 'mm' ? ' mm' : su.unit === 'ftin' || su.style === 'fraction' ? '' : ' ' + su.unit;
+    const sh = (v) => (u ? PU.show(v, 'length', u) : pl !== null ? v.toFixed(pl) : String(r6(v))) + mark;
+    out.sizeInPartUnit = [0, 1, 2].map((i) => sh(s.bbox.max[i] - s.bbox.min[i]));
+  }
+  return out;
+}
 export function describePart(part, regen) {
   const byType = {};
   for (const f of part.features) byType[f.type] = (byType[f.type] || 0) + 1;
   const failing = regen ? [...regen.results].filter(([, r]) => r.status === 'error').map(([id, r]) => ({ id, name: part.features.find((f) => f.id === id)?.name || id, message: r.message || r.error || null })) : [];
   const s = regen?.stats;
   return {
-    name: part.name, units: 'mm', up: 'Y (exports turn it Z up)',
+    name: part.name, units: 'mm', ...partUnitFacts(part, s), up: 'Y (exports turn it Z up)',
     features: part.features.length, built: builtCount(part), rolledBack: part.rollback !== null && part.rollback < part.features.length,
     byType, failing,
     parameters: part.params ? part.params.vars.length : 0, equations: part.params ? part.params.links.length : 0,
@@ -212,7 +226,7 @@ export async function exportBytes(regen, kind, name = 'part', part = null, opts 
     return { bytes: writeMesh(kind, partScene(part, regen.mesh, name), name).data, ...EXPORT_KINDS[kind] };
   }
   if (kind === 'stl') return { bytes: stlBinary(regen.mesh, name), ...EXPORT_KINDS.stl };
-  if (kind === '3mf') return { bytes: threeMf(regen.mesh, name), ...EXPORT_KINDS['3mf'] };
+  if (kind === '3mf') { const { threeMfObjects } = await import('./export-mesh.js'); return { bytes: threeMf(regen.mesh, name, { objects: threeMfObjects(part, regen, regen.mesh, name) }), ...EXPORT_KINDS['3mf'] }; }   // 0.14 MW.319
   if (kind === 'step') {   // FX.1024: the exact writer File › Export uses (true planes, cylinders, cones, spheres, tori); facets only as the stated fallback
     const schema = opts.schema === 'AP214' ? 'AP214' : 'AP242';
     try {
@@ -361,9 +375,24 @@ export function installAgents(app) {
     run: async () => ({ app: 'partcraft', allowed: C.groups, part: app.part().name, features: app.part().features.length, mode: app.mode() }) });
   T({ name: 'part_describe', group: 'read', untrusted: true, title: 'Describe the part', description: 'The part: features by type, failing ones, parameters and equations, configurations, material, and the built solid (volume mm³, area, bodies, bounding box; model Y up).',
     run: async () => { partMode(); await app.built(); return describePart(app.part(), app.regen()); } });
+  T({ name: 'open_report_get', group: 'read', untrusted: true, title: 'The Open report', description: 'The Open report kept with the part: for a file that came from another program, its format and version, what was read (counts), what was left out and why, the check of the result (closed or open bodies, open edges, flipped faces, size), and each error, warning and note. Text in it comes from the file. null when the part was not opened from such a file. Changes nothing.',
+    run: async () => { partMode(); return app.part().openReport || null; } });
   // 0.14 MW.214: the person's selection, the same list the Ask box sends (ask-selection.js)
   T({ name: 'selection_get', group: 'read', untrusted: true, title: 'What is selected', description: 'What the person has selected in the part now, up to 20 things (more counts the rest): features, faces, edges, points, bodies. A face or edge has ref (what the editing tools take, found again after a rebuild), handle (good until the next edit), of (its feature) and facts in mm (face: type, area, normal or axis, radius; edge: type, length, radius, end points; fromFacets: measured on the triangles). Labels are names from the file. Nothing is listed in an assembly. Changes nothing.',
-    run: async () => { partMode(); await app.built(); const s = app.selection?.() || { items: [], more: 0 }; return { units: 'mm', selection: roundNumbers(s.items), more: s.more }; } });
+    run: async () => { partMode(); await app.built(); const s = app.selection?.() || { items: [], more: 0 }; const pk = new Set((app.pinned?.().items || []).filter((x) => !x.lost).map((x) => x.kind + ':' + (x.handle || x.id))); return { units: 'mm', selection: roundNumbers(s.items.map((x) => ({ ...x, pinned: pk.has(x.kind + ':' + (x.handle || x.id)) }))), more: s.more }; } });
+  T({ name: 'selection_pinned', group: 'read', untrusted: true, title: 'The pinned set', description: 'The faces, edges and points the person pinned as your working set; they stay when the selection changes. Each has ref (what the editing tools take), handle (good until the next edit), facts in mm, and pinned: true. lost: true means its face or edge is gone after a rebuild. Changes nothing.',
+    run: async () => { partMode(); await app.built(); const s = app.pinned?.() || { items: [], lost: 0 }; return { units: 'mm', pinned: roundNumbers(s.items), lost: s.lost }; } });
+  T({ name: 'measure_last', group: 'read', untrusted: true, title: 'The measurement sent', description: 'The measurement the person sent to you from the Measure card with Send to the assistant: rows of [what, value] as the card shows them (the picks it was taken between, then the distance, angle or mass values, in the units the card shows), the file and the time it was sent. null when none was sent in this session. Changes nothing.',
+    run: async () => { partMode(); const m = app.measurement?.() || null; return m ? { measurement: m } : { measurement: null }; } });
+  T({ name: 'note_picture', group: 'read', untrusted: true, title: 'The picture on a note', description: 'The picture of the 3D view that was kept on a note when it was written (notes_list marks these with has_picture): a small JPEG, as the view stood then. Give the note id or number. Changes nothing.',
+    inputSchema: obj({ id: { description: 'The note id or number from notes_list.', type: ['string', 'integer'] } }, ['id']),
+    run: async (a) => {
+      partMode();
+      const n = (app.part().notes || []).find((x) => x.id === a.id || x.n === a.id || String(x.n) === String(a.id));
+      if (!n) throw new Error('No note ' + String(a.id).slice(0, 40) + '.');
+      if (!n.pic) throw new Error('Note ' + n.n + ' has no picture. The person ticks Keep a picture of the view when writing a note.');
+      return toolResult([{ type: 'image', data: n.pic.replace(/^data:image\/jpeg;base64,/, ''), mimeType: 'image/jpeg' }], { note: n.id, number: n.n });
+    } });
   // 0.14 MW.253: look, measure and read an assembly. All read: no undo step, the person's view and selection stay.
   T({ name: 'view_screenshot', group: 'read', title: 'Picture of the view', description: 'A PNG of the 3D view as shown (up to 1600 px on the long side), of a part or an assembly. view draws it from one side, fitted, without moving the person\'s view. Not a picture of a drawing sheet.',
     inputSchema: obj({ maxSize: { description: 'Longest side of the picture in pixels (200 to 1600; default 1200).', type: 'integer', minimum: 200, maximum: 1600, default: 1200 },
@@ -406,6 +435,8 @@ export function installAgents(app) {
     const GT = { prefix: PREFIX, asm: () => assembly(), liveAsm: () => app.asm(), world: () => app.asmPlace()?.world || null, commit: (l, fn) => app.commitAsm(l, fn),
       rebuild: () => app.asmBuilt() };
     for (const d of GROUP_TOOLS) T({ ...d, run: (a) => d.exec(GT, a) });
+    const BT = { ...GT, builds: () => app.asmBuilds() };   // 0.14 MW.373
+    for (const d of BOM_TOOLS) T({ ...d, run: (a = {}) => d.exec(BT, a) });
     if (app.partLinks) { const LT = { links: () => app.partLinks(), asm: () => app.asm() }; for (const d of LINK_TOOLS) T({ ...d, run: (a = {}) => { if (app.mode() !== 'assembly' || !app.asm()) throw new Error('Open an assembly first.'); return d.exec(LT, a); } }); }   // 0.14 MW.359
   }
   // features_list and the history / parameter / configuration tools: feature-edit.js (PY.2), the same code the headless CLI runs
@@ -516,6 +547,21 @@ export function installAgents(app) {
       const d = describePart(app.part(), app.regen());
       return { undo: label, ...photoSummary(r), failing: d.failing, solid: d.solid };
     } });
+  // ---- Solid from outlines (0.14 MW.387) ----
+  T({ name: 'outlines_make', group: 'edit', rollbackPreview: true, title: 'Solid from outlines', description: 'Make a body from two or three closed sketches on different (not parallel) planes, named as in the history: each is extruded both ways through the others and the body is where they all overlap. op is add (default), cut, intersect or new. One undo step. Returns the volume, or says which sketch is open or which two are parallel.',
+    inputSchema: obj({ sketches: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 3, description: 'Names of the sketches, as in the history tree.' }, op: { type: 'string', enum: ['add', 'cut', 'intersect', 'new'] } }, ['sketches']),
+    run: async (a) => {
+      const p = app.part();
+      const ids = (a.sketches || []).map((n) => p.features.find((f) => f.type === 'sketch' && (f.name === n || f.id === n))?.id);
+      if (ids.some((x) => !x)) throw new Error(t('outlines.err.gone'));
+      const label = PREFIX + 'solid from outlines';
+      let feat = null;
+      app.commit(label, () => { feat = addFeature(app.part(), 'outlines', { sketches: ids, op: a.op || 'add' }); });
+      await app.built();
+      const r = app.regen()?.results?.get(feat.id);
+      if (r?.status === 'error') return { undo: label, error: r.message, feature: feat.name };
+      return { undo: label, feature: feat.name, volume: r?.info?.volume ?? null, outlines: ids.length };
+    } });
   // ---- hydrostatics of a floating hull (0.8 EG.26) ----
   T({ name: 'hydrostatics_describe', group: 'read', title: 'Hydrostatics of the hull', description: 'Float the part as a hull at a draft: displacement, center of buoyancy, waterplane, wetted surface, metacentre heights, block and waterplane coefficients, tonnes per cm; with kg also the metacentric height and the righting-arm curve (GZ against heel). Textbook hydrostatics from the solid; no trim, no free surface.',
     inputSchema: obj({ draft: HYDRO.HYDRO_PROPS.draft, length_unit: HYDRO.HYDRO_PROPS.length_unit, water: HYDRO.HYDRO_PROPS.water, kg: HYDRO.HYDRO_PROPS.kg, heel_to: HYDRO.HYDRO_PROPS.heel_to, up: HYDRO.HYDRO_PROPS.up, length_axis: HYDRO.HYDRO_PROPS.length_axis, across_axis: HYDRO.HYDRO_PROPS.across_axis }, ['draft']),
@@ -554,6 +600,9 @@ export function installAgents(app) {
   // 0.14 MW.397: the checks kept in the part (check-tools.js): measured with measureOf and massOf, one undo step, no rebuild.
   const CT = { ...NT, massOf };
   for (const d of CHECK_TOOLS) T({ ...d, run: (a, ctx) => d.exec(CT, a, ctx && ctx.client) });
+  // 0.15 MW.635: Script steps in the history. One undo step each; the page's sealed runner runs the text; the checks are measured again after.
+  const SST = { ...FE, massOf, keepChecks: true, dirty: () => app.dirty?.(), scriptsDone: () => (app.scriptsDone ? app.scriptsDone() : Promise.resolve()) };
+  for (const d of SCRIPT_STEP_TOOLS) T({ ...d, run: (a, ctx) => d.exec(SST, a, ctx && ctx.client) });
   // FX.1027: the drawing's views, dimensions and sheets: one undo step, no rebuild; an open sheet redraws
   const DT = { ...NT, built: () => app.built(), refresh: app.drawingRefresh || null };
   for (const d of DRAWING_TOOLS) T({ ...d, run: (a) => { partMode(); return d.exec(DT, a); } });

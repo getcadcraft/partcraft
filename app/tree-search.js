@@ -16,7 +16,13 @@ export function treeSearch(tree, redraw) {
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();   // typing a name never runs the app's one-key commands
     if (e.key === 'Escape' && anyOn()) { e.preventDefault(); clearAll(); redraw(); }
+    if (e.key === 'Enter' && onSelect && input.value.trim()) { e.preventDefault(); onSelect(); }   // 0.14 MW.386: Enter = Select all matches
   });
+  // 0.14 MW.386: how many match (said politely to a screen reader) and Select all matches; the app gives the action with found()
+  let onSelect = null;
+  const found = el('p', { className: 'pc-muted pc-search-found', hidden: true, role: 'status', 'aria-live': 'polite', 'data-search-found': '' });
+  const selectBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', hidden: true, 'data-select-matches': '', onclick: () => { onSelect?.(); } }, t('tree.search.select_all'));
+  const hint = el('p', { className: 'pc-muted pc-search-hint', 'data-search-hint': '' }, t('tree.search.hint'));
   // 0.13 MW.20: a Filter menu beside the box (a part's history only: the assembly's Parts list does not turn it on)
   const checks = new Map(), count = el('p', { className: 'pc-filter-count', hidden: true, 'aria-live': 'polite' });
   const pick = el('select', { className: 'pc-select', 'aria-label': t('tree.filter.param_label') }, el('option', { value: '' }, t('tree.filter.param_any')));
@@ -33,11 +39,19 @@ export function treeSearch(tree, redraw) {
   const clearAll = () => { input.value = ''; for (const c of checks.values()) c.checked = false; pick.value = ''; };
   menu.addEventListener('keydown', (e) => { if (e.key === 'Escape' && anyOn()) { e.preventDefault(); e.stopPropagation(); clearAll(); redraw(); input.focus(); } });
   tree.before(input);
-  input.after(menu, count);
+  input.after(menu, count, found, selectBtn, hint);
   const api = {
     /** Show or hide the box → what is searched for ('' while it is hidden). */
-    show(on) { input.hidden = !on && !input.value; return input.value; },
+    show(on) { input.hidden = !on && !input.value; hint.hidden = input.hidden; return input.value; },
     clear() { clearAll(); },
+    /** The words typed → the matcher's count line and the Select all matches button. text '' hides both. select() runs for the button and for Enter. */
+    found(text, line, select) {
+      const on = !!text.trim();
+      onSelect = on && select ? select : null;
+      found.hidden = !on; found.textContent = on ? line : '';
+      selectBtn.hidden = !onSelect;
+      hint.hidden = input.hidden;
+    },
     /** The part's history turns the Filter menu on, with the parameter names the list offers. */
     filters(on, names = []) {
       menu.hidden = !on;

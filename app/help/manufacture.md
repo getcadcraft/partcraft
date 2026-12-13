@@ -3,7 +3,7 @@ title: Make toolpaths and G-code (Manufacture)
 summary: Set up stock and a work origin, choose tools, add face, pocket, contour, drill and chamfer operations by picking faces (pocket and contour also from the shapes of a sketch or a DXF, with no solid), finish the whole model in 3D (parallel, scallop), simulate the stock against the model for gouges and cycle time, and download G-code from one of the three built-in posts or one you edit yourself.
 section: tasks
 order: 140
-keywords: cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time
+keywords: cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time, simulator window, simulation window, pop out, second window
 ---
 
 The Manufacture workspace turns the part into toolpaths and writes them as G-code. Most operations are **2.5-axis** milling: the tool stays vertical, walls are cut straight down and floors flat. **3D rough** and **Rest** clear curved parts in 3D ([3D roughing and rest machining](topic:rough-3d)); **Parallel** and **Scallop** finish them ([3D finishing](topic:finish-3d)). On a machine with rotary axes any operation can have a tilted tool, and two operations move the rotary axes while cutting ([4- and 5-axis machining](topic:multi-axis)). There are operations for a lathe ([Turning](topic:turning)) and for a touch probe ([Probing](topic:probing)). It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
@@ -124,6 +124,39 @@ The stock is a height map of the top (a Z-map), so it cannot show undercuts. Dra
 
 With **Show the simulated stock** on, the stock is colored against the model, cell by cell: **green** where it is on the model (within 0.02 mm), **red** where the tool cut into the model, and where stock is left on the model **yellow** for a thin skin, **orange** for more, fading to the **gray** of uncut stock at 1 mm or more. The colors are made again with every change, from the same height map as the numbers in the panel, so green and red agree with the Gouges line. A chamfer cuts into the model on purpose and shows red along its edge.
 
+### Simulate in a window of its own
+
+{{ui:Open in a window}} in the Simulate block opens a small window with its own 3D view of the simulated stock (colored against the model) and the tool, while the model stays in the main view: pick faces and change operations as before. Nothing is simulated again; the window draws the result the panel already has.
+
+- **Play** and **Pause**, **Back one move** and **Forward one move** (one move of the program at a time), and a **Speed** list (5 to 600 moves a second).
+- The position bar says which operation the move belongs to, for example "Move 12 of 340: Pocket". The cut so far is drawn as a bright line; the stock shown is the finished stock, not a stage by stage one.
+- The window lists the gouges per operation and the cycle time.
+- After you change an operation or the setup the window says **Changed: run again**. {{ui:Run again}} takes the new result.
+- Drag the title to move it, drag the corner to resize it, drag in the view to turn it. Its place and size are kept, and it opens again where it was when you return to Manufacture.
+- On a device that cannot start a second 3D view the window says so; the playback, the gouge list and the cycle time still work.
+
+Not tested: the desktop app on a second screen.
+
+## Cut a part from both sides
+
+For a part cut all round from one board (a mouse shape, a ball cut from a box), turn the stock over halfway through. In {{ui:Setup}} switch on **Cut from both sides (turn the stock over)** and choose the axis you turn it about, X or Y. The turning line runs along that axis through the middle of the stock, at its mid height, and the work zero stays at the same corner of the machine table for both sides.
+
+- The operation list is headed **Side A** and **Side B**. Choose **Cut on side** in an operation's panel to move it. With a Side B operation selected, the view shows the part turned over, with that side's toolpaths on it.
+- Each side cuts no deeper than the **split** plus the **overlap**. The split is the depth below the top of the part where side A stops (empty = the middle of the part's height); the overlap, 0.5 mm unless you change it, is how far each side goes past it so the two cuts meet.
+- Only three-axis milling and drilling with the tool straight down can go on Side B. Turning, rotary and tilted-tool operations are refused there, with a message.
+- **Post** gives two files, `<name>-side-a` and `<name>-side-b`. The Side B file starts with a program stop and a comment line telling you to turn the stock about the axis. With Two sides off, the job posts one file exactly as before.
+- Order at the machine: run the Side A file, stop, turn the stock over about the line, set the same zero, run the Side B file.
+
+### Pins to put the stock back
+
+Under the Two sides settings, **Pins** holds the dowel pins. Press **Add pins**: the first time two pins are placed on the turning line, 10 mm in from the part's ends (or in the middle of a narrower margin). Each further press adds a pair at a corner. A pin off the turning line has a twin across it; changing one pin's X or Y moves its twin, and **Remove** removes both. The pins are drawn in the view, in both the side A and the turned view.
+
+- Side A drills the pin holes first, as an operation of its own called Pin holes, through the stock and **Depth into the board** (6 mm unless you change it) below it. Pick the drill under **Pin drill**. The hole is the drill's diameter: if you type another **Pin diameter**, the app says so, and the dowels must match the drill.
+- A pin outside the stock, or inside the part's outline grown by the pin and the largest cutter used on the other operations, is refused with the reason under its row, and the pin operation stops until you move it. Leave enough stock round the part for the pins.
+- At the machine: run the Side A file (it starts with the pin holes), put dowels in the holes, turn the stock about the line so the holes in it drop onto the dowels, then run the Side B file. The Side B file contains no drilling.
+
+Side B is calculated on a fresh stock: it does not yet know what side A removed, so its roughing may cut air where side A already cut. A simulation that turns the stock over, a mark at the turn and a time for each side are not built yet. Dragging a pin in the view is not built yet; edit its X and Y.
+
 ## Post the G-code
 
 Choose the control under **Post** and press {{ui:Download G-code}} (or {{ui:Post}} on the toolbar):
@@ -153,6 +186,29 @@ Under the G-code buttons on the **Operations** tab, {{ui:Exact STEP (work coordi
 - Tilted tools, 5-axis and 4th-axis finishing, turning and probing are there, each with limits of its own, and **none of them has been run on a machine**: see [4- and 5-axis machining](topic:multi-axis), [Turning](topic:turning) and [Probing](topic:probing).
 - Holders and shanks are not checked for collisions; a warning appears when a cut is deeper than the flute length.
 - Feeds and speeds are starting values. A post is text you can edit, but it only decides how the moves are written; it cannot change the toolpath, add axes or know your machine ([Post processors](topic:post-processors) lists what it cannot do).
+
+## Your machines
+
+Describe each machine once and pick it by name. On the {{ui:Setup}} tab, under the fields, **Your machines** keeps a list in this browser, like your tool library:
+
+- {{ui:New}}, {{ui:Copy}}, {{ui:Edit}} and {{ui:Delete}} work on the list. A machine has a name, a kind (mill, router, lathe), its **travel** in X, Y and Z, the highest spindle speed, the rapid rate, the highest feed, the tool change time, the number of **tool pockets** (0 means no changer), its rotary axes with a lowest and highest angle for each, a default post and a note.
+- {{ui:Save to file}} writes the list as a `.json` file and {{ui:Load from file}} reads one back, so a second computer or a colleague has the same machines. A file that is not a machine library, or is from a newer version, is refused with a reason. A machine in the file with the name of one you have replaces it.
+- Three **examples** (a small 3-axis router, a 3-axis mill and a mill with a 4th axis) are always in the list. They use round numbers of our own and are not any maker's machine: copy one and put in your own figures.
+
+Choose a machine in **My machine**, above the material and post. It fills the post, the highest spindle speed, the rapid rate, the tool change time and the rotary axes. A value you type over afterwards stays as you typed it, and Setup says "Changed from the machine" with the names of those fields. The part keeps the machine **by value** with its name, so it opens on a computer that does not have your list; older parts open with {{ui:No machine}}.
+
+### The travel check
+
+With a machine chosen, {{ui:Simulate}} also checks the program against it, under the simulation. Machine coordinates run from 0 to the travel on each axis. Say where the work origin sits on the machine in the **Work origin on the machine** fields; left blank, the stock is centred on the table in X and Y and the highest point the program reaches sits at the top of Z. The check lists:
+
+- each operation whose moves leave the travel, with the axis and by how much (arcs are followed along their length);
+- tool numbers above the number of pockets;
+- spindle speeds above the machine's highest (the program already holds them at it: this adds the line) and feeds above its highest;
+- rotary angles past a limit, on a machine with rotary axes.
+
+Click a line and the playback goes to the first move that does it. With no machine chosen there is no check and no message. The posted G-code is not changed by any of this beyond what the chosen post already does.
+
+The check looks at where the tool tip is in work coordinates. It does not model a table that turns and carries the part with it, the holder, the spindle or the machine itself, and **none of it has been run on a machine**.
 
 ## Send the program to a machine
 

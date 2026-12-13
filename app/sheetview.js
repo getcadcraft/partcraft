@@ -10,6 +10,7 @@
  *   sv.show(sheet, { selected })  ·  sv.fit()  ·  sv.toSheet(clientX, clientY)
  */
 import { t } from './i18n.js';
+import { FACES } from './font.js';   // MW.385
 import { ordHandles } from './drawing-ordinate.js';   // MW.188: the numbers of ordinate dimensions
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -160,6 +161,7 @@ export class SheetView {
       // texts are drawn upright: flip each one back inside the y-up group
       const el = mk('text', { class: 'pc-sheet-text' + (t.bold ? ' is-bold' : ''), 'font-size': t.size, 'text-anchor': t.anchor === 'middle' ? 'middle' : t.anchor === 'end' ? 'end' : 'start', transform: `translate(${n(t.x)} ${n(t.y)}) scale(1 -1)${t.rot ? ' rotate(' + n(-t.rot) + ')' : ''}` });
       el.textContent = t.text;
+      if (FACES[sheet.font]) el.style.fontFamily = FACES[sheet.font].css;   // MW.385: the font pick
       el.dataset.holdText = String(t.size);   // 0.14 MW.311
       if (t.color) { el.style.fill = t.color; el.setAttribute('data-ink', t.color); }
       g.append(el);

@@ -74,6 +74,7 @@ export const PARAM_FIELDS = {
 const DESIGN_FIELDS = [
   ['extrude', 'depth2', lbl('model.params_part.field.second_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => !!f.two })],
   ['extrude', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -89, max: 89 })],
+  ['extrude', 'taper2', lbl('model.params_part.field.taper2_angle', { kind: 'angle', min: -89, max: 89, when: (f) => !!f.two })],   // 0.14 MW.341
   ['extrude', 'twist', lbl('model.params_part.field.twist_angle', { kind: 'angle', min: -3600, max: 3600 })],   // 0.14 MW.226
   ['extrude', 'offset', lbl('model.params_part.field.offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.end === 'offset' })],
   ['extrude', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],   // 0.13 MW.6

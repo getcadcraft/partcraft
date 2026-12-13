@@ -1,0 +1,15 @@
+{
+  "@locale": "th",
+  "@name": "ไทย",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "พื้นที่การผลิต",
+  "factory.part.note": "โพสต์โปรแกรมใน Manufacture (Post… หรือ Send to a machine…) จากนั้นส่งให้คิวงานของโรงงานใน ModelCraft หรือบันทึกเป็นไฟล์งาน",
+  "factory.part.none": "ยังไม่มีโปรแกรมที่โพสต์ในเซสชันนี้",
+  "factory.part.last": "โพสต์ล่าสุด: {file} สำหรับ {post}",
+  "factory.part.queue": "เพิ่มเข้าคิวงานของโรงงาน",
+  "factory.part.queued": "{file} รออยู่ในคิวงานของโรงงาน (รอ {n} รายการ)",
+  "factory.part.noStore": "เบราว์เซอร์นี้ไม่มีที่เก็บข้อมูล: บันทึกไฟล์งานแทน",
+  "factory.part.save": "บันทึกเป็นไฟล์งาน",
+  "factory.safety": "ไม่ใช่ระบบความปลอดภัย และไม่เป็นส่วนหนึ่งของห่วงโซ่ความปลอดภัยใด ๆ การ์ด การล็อกระหว่างกัน และปุ่มหยุดฉุกเฉินของเครื่องจักรเองคือฟังก์ชันความปลอดภัยเพียงอย่างเดียว",
+  "factory.jobs.waiting": "งานที่รอจาก PartCraft: {n}"
+}

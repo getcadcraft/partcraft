@@ -3,7 +3,7 @@ title: Notes, tables, hatching, pictures and symbols on a drawing
 summary: Put notes and leader notes, tables, hatched areas, pictures, welding and surface texture symbols and free lines on a drawing sheet, then copy, paste, align and space them.
 section: tasks
 order: 142
-keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line
+keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line, favorites, favourites, saved symbol, reuse a symbol
 ---
 
 On the drawing sheet the {{ui:Annotate}} menu in the toolbar adds things to the sheet. Choose one, click on the sheet as the status line says, then set it in the right panel. Every change is one step of {{ui:Undo}}. It all works with the mesh kernel, and is printed in the PDF.
@@ -98,7 +98,7 @@ Datum flags and tolerance frames put on the faces of the 3D part come onto a vie
 
 ## Favorites: keep a symbol and place it again
 
-Select a surface finish, welding symbol, tolerance frame, datum, note or leader note and choose **Add to favorites**. Give it a name (one is suggested from what it says, such as "Ra 1.6 machined"). It is kept with its settings, not its place, in the **Favorites** list of the Drawing tools, grouped by kind, each with a small picture.
+Select a surface finish, welding symbol, tolerance frame, datum, note or leader note and choose **Add to favorites** (also in the menu of a right-click on it). Give it a name (one is suggested from what it says, such as "Ra 1.6 machined"). It is kept with its settings, not its place, in the **Favorites** list of the Drawing tools, grouped by kind, each with a small picture.
 
 - **Place it again:** click the favorite, then click on the drawing, the same as the tool of that kind. The new symbol has the favorite's settings. A note comes with the favorite's text.
 - **Apply:** select an item of the same kind and choose **Apply** on a favorite: it takes the settings (a note keeps its own text; **Apply with text** gives the text too). One undo step.
@@ -106,7 +106,7 @@ Select a surface finish, welding symbol, tolerance frame, datum, note or leader 
 - The list is kept in this browser and is the same on every drawing, assembly drawings too. It is not shared with other browsers: use **Save favorites…** and **Load favorites…** (a small `.pcfav.json` file). Loading merges by name; if a favorite of the same name differs, you are asked whether to keep yours or replace it.
 - The favorites a drawing's symbols were made from are also written into the part file. Opened on another computer, they show under **From this file**; **Keep** copies one into your list.
 
-Not kept as favorites: dimension styles, tables, hatching, pictures, balloons. A favorite keeps the words it was made with; it is not translated if you change the language.
+Not kept as favorites: dimension styles, tables, hatching, pictures, balloons, datum targets. A favorite keeps the words it was made with; it is not translated if you change the language.
 
 ## Limits
 

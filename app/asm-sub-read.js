@@ -67,6 +67,8 @@ export function readSubs(raw, asm, take) {
     const r = g.raw;
     delete g.raw;
     if (g.parent !== null && (!ids.has(g.parent) || g.parent === g.id)) bad();
+    if (r.bomOne === true) g.bomOne = true;   // 0.14 MW.373: listed as one item / left out of the parts list (no version change)
+    if (r.bomOut === true) g.bomOut = true;
     if (r.source?.linked === true) { g.source.linked = true; g.source.file = str(r.source.file, 200); }
     for (const [from, to] of Object.entries(r.ties || {})) {
       if (!insts.has(from) || !Array.isArray(to) || to.length !== 16 || !to.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9)) bad();

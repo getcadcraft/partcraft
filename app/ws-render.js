@@ -30,6 +30,7 @@ const STORE = 'cc-pc-render';
 export const SMALL = { w: 480, h: 320 };
 export const ENGINES = ['fast', 'hq'];
 export const SIZE_KEYS = ['small', 'view', 'view2', 'hd', 'uhd', 'square'];
+export const FRAMES = ['fill', 'sphere'];   // FX.1091: fill the picture / the whole model with room to turn
 export const MINUTES = [1, 5, 15, 0];
 export const TURN_SECONDS = [4, 8, 12];
 export const TURN_FPS = [12, 24, 30];
@@ -37,7 +38,7 @@ export const TURN_PASSES = [4, 16, 64];
 export const TURN_FORMATS = ['webm', 'mp4', 'png', 'gif'];
 export const GIF_WIDTHS = [320, 480, 640];   // MW.158: the longer side of a GIF
 export const GIF_MAX_FPS = 15;
-export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480 });
+export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, frame: 'fill', exploded: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480 });
 
 export function cleanChoices(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
@@ -47,6 +48,7 @@ export function cleanChoices(raw) {
     lighting: RF.lightingById(o.lighting).id, engine: one(o.engine, ENGINES, DEFAULTS.engine), quality: one(o.quality, Object.keys(QUALITY), DEFAULTS.quality),
     size: one(o.size, SIZE_KEYS, DEFAULTS.size), lens: one(o.lens, ['perspective', 'parallel'], DEFAULTS.lens),
     brightness: Number.isFinite(b) ? Math.min(2, Math.max(-2, Math.round(b * 2) / 2)) : 0, ground: o.ground !== false,
+    frame: one(o.frame, FRAMES, DEFAULTS.frame), exploded: o.exploded !== false,
     minutes: one(o.minutes, MINUTES, DEFAULTS.minutes), seconds: one(o.seconds, TURN_SECONDS, DEFAULTS.seconds), fps: one(o.fps, TURN_FPS, DEFAULTS.fps),
     passes: one(o.passes, TURN_PASSES, DEFAULTS.passes), format: one(o.format, TURN_FORMATS, DEFAULTS.format),
     gifWidth: one(o.gifWidth, GIF_WIDTHS, DEFAULTS.gifWidth),
@@ -76,15 +78,20 @@ const dialogSettings = () => S.dialogSettings || (S.dialogSettings = load().dial
 const persist = () => { try { localStorage.setItem(STORE, JSON.stringify({ choices: S.choices, dialog: S.dialogSettings })); } catch { /* private window: this visit only */ } };
 function choose(host, key, value) { S.choices = cleanChoices({ ...choices(), [key]: value }); persist(); host.renderPanel(); }
 
-/** What can be drawn now: the open assembly's parts, or the part. [{ pid, name, part, material, build, copies: [matrix] }] */
+/** FX.1091: does the assembly show an exploded view now (the Assembly view's own explode state)? */
+export const explodedShown = (host) => host.mode === 'assembly' && !!host.assembly()?.exploded;
+
+/** What can be drawn now: the open assembly's parts, or the part. [{ pid, name, part, material, build, copies: [matrix] }]
+ *  An exploded view that is shown is drawn as shown (same position along the explosion) while the switch is on. */
 export function subjects(host) {
   if (host.mode === 'assembly') {
     const a = host.assembly();
     if (!a) return [];
     const out = [];
+    const world = a.exploded && choices().exploded && a.shown ? a.shown : a.world;
     for (const [pid, p] of Object.entries(a.asm.parts)) {
       const build = a.builds.get(pid);
-      const copies = a.asm.instances.filter((i) => i.part === pid).map((i) => ({ id: i.id, matrix: a.world?.get(i.id) || i.place }));
+      const copies = a.asm.instances.filter((i) => i.part === pid).map((i) => ({ id: i.id, matrix: world?.get(i.id) || i.place }));
       if (build?.mesh && copies.length) out.push({ pid, name: p.name, part: p.part, material: p.material || p.part.material || null, build, copies });
     }
     return out;
@@ -117,13 +124,13 @@ function viewDir(host) {
 const viewSize = (host) => { const c = host.view.canvas; return { w: c.clientWidth || 800, h: c.clientHeight || 600 }; };
 function section(host) { const s = host.view.section; return s ? { n: s.n, c: s.c } : null; }
 
-async function makeScene(host) {
+async function makeScene(host, { turn = false } = {}) {
   const [{ buildScene }] = await Promise.all([import('./render-pc-scene.js'), DU.preparePictures(subjects(host).map((x) => x.part))]);
   return () => {
     const { items, entries } = sceneItems(subjects(host));
     setDocumentMaterials(entries);
     const c = choices();
-    const scene = buildScene(host.THREE, { items, dir: viewDir(host), lens: c.lens, clip: section(host), rigFor: (az, center) => RF.lightingRig(c.lighting, az, center) });
+    const scene = buildScene(host.THREE, { items, dir: viewDir(host), lens: c.lens, clip: section(host), rigFor: (az, center) => RF.lightingRig(c.lighting, az, center), fit: turn ? 'sphere' : c.frame, floor: c.ground ? RF.floorLook(c.lighting) : null });
     return scene || { items: [], dispose() {} };
   };
 }
@@ -256,7 +263,7 @@ export async function renderTurntable(host) {
       const sup = await VID.videoSupport(w, h, fps);
       kind = c.format === 'png' ? 'png' : sup[c.format] ? c.format : sup.webm ? 'webm' : 'png';
     }
-    scene = (await makeScene(host))();
+    scene = (await makeScene(host, { turn: true }))();
     sink = gif ? gifSink({ w, h, fps, signal: ctrl.signal, say: (i, n) => { k.say.textContent = t('pcrender.turn.gif.writing', { i, n }); } })
       : await VID.createVideoSink({ kind, w, h, fps });
     const angles = (i) => (2 * Math.PI * i) / frames;   // one full turn; the last frame stops one step short, so it loops
@@ -384,9 +391,11 @@ function renderPanel(host, box) {
     ...field(t('pcrender.brightness'), K.num(c.brightness, (v) => choose(host, 'brightness', v), { min: -2, max: 2, data: { pcrenderBrightness: '' } })),
     K.check(t('pcrender.ground'), c.ground, (v) => choose(host, 'ground', v), { dataset: { pcrenderGround: '' } }),
     ...field(t('pcrender.lens'), select(['perspective', 'parallel'].map((v) => [v, t('pcrender.lens.' + v)]), c.lens, 'lens', { pcrenderLens: '' })),
+    ...field(t('pcrender.frame'), select(FRAMES.map((v) => [v, t('pcrender.frame.' + v)]), c.frame, 'frame', { pcrenderFrame: '' })),
     ...field(t('pcrender.size'), select(SIZE_KEYS.map((v) => [v, sizeLabel(v, viewSize(host))]), c.size, 'size', { pcrenderSize: '' })),
     ...field(t('pcrender.engine'), select(ENGINES.map((v) => [v, t('pcrender.engine.' + v)]), c.engine, 'engine', { pcrenderEngine: '' })),
     ...field(t('pcrender.quality'), select(Object.keys(QUALITY).map((v) => [v, t('pcrender.quality.' + v, { n: QUALITY[v] })]), c.quality, 'quality', { pcrenderQuality: '' })));
+  if (explodedShown(host)) shot.append(K.check(t('pcrender.exploded'), c.exploded, (v) => choose(host, 'exploded', v), { dataset: { pcrenderExploded: '' } }), el('p', { className: 'pc-note span', dataset: { pcrenderExplodedNote: '' } }, t('pcrender.exploded.note')));
   if (c.engine === 'hq') shot.append(...field(t('pcrender.limit'), select(MINUTES.map((v) => [v, v ? t('pcrender.minutes', { n: v }) : t('pcrender.minutes.none')]), c.minutes, 'minutes', { pcrenderMinutes: '' })));
   const goRow = el('div', { className: 'pc-actions' },
     K.btn(t('pcrender.go'), () => renderPicture(host), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { pcrenderGo: '' }, disabled: !!S.running || !list.length }),

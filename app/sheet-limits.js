@@ -2,8 +2,8 @@
 /** sheet-limits.js — 0.14 MW.294: the Check sheet metal limits table (part.sheetCheck) and its reader. DOM-free, no imports: part.js reads it. */
 /** The starting rows: factors of ours (× thickness), shown with "check with your shop". */
 export const DEFAULT_ROWS = [
-  { name: 'Mild steel', r: 1.0, f: 4, h: 2 },
-  { name: 'Stainless steel', r: 1.5, f: 4, h: 2.5 },
+  { name: 'Mild steel', r: 1.0, f: 4, h: 2 },   // i18n-ignore: starting material names of the user's own editable table, stored in the part file
+  { name: 'Stainless steel', r: 1.5, f: 4, h: 2.5 },   // i18n-ignore: starting material names of the user's own editable table, stored in the part file
   { name: 'Aluminium', r: 1.0, f: 4, h: 2 },
 ];
 export const defaultLimits = () => ({ rows: DEFAULT_ROWS.map((r) => ({ ...r })), use: 0, stock: null });

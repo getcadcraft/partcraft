@@ -173,14 +173,35 @@ function steppedRecipe(basis, P, line, cutAt, trace) {
   return { basis, hidden: false, cutAt, trace, pieces, stepped: { axis: [V.dot(E, basis.right), V.dot(E, basis.up)], at: steps } };
 }
 
-/** The recipe of a broken-out section b of its view: a round pocket opened from the viewer's side down to `depth`. */
+/** The recipe of a broken-out section b of its view: a pocket opened from the viewer's side down to `depth`. */
 export function breakoutRecipe(d, b, bbox) {
   const basis = basisOf(d, b.of);
   if (!basis) return null;
   const [lo, hi] = extent(bbox, basis.dir);
-  const depth = Number.isFinite(b.depth) ? b.depth : (lo + hi) / 2;
   const poly = outlinePoly(b);   // MW.193: a rectangle or a drawn outline, pushed in the same way
+  const sec = sectionParent(d, b.of, basis, lo, hi, bbox);   // MW.615: on a section view the depth is measured from its cutting plane
+  if (sec) {
+    const deep = Number.isFinite(b.depth) ? b.depth : (hi - lo) / 4;
+    return { basis, depth: sec.cutAt - deep, deep, top: Math.max(sec.cutAt, hi) + Math.max(1, (hi - lo) * 0.1), at: b.at, r: b.r, ...(poly ? { poly } : {}), section: sec };
+  }
+  const depth = Number.isFinite(b.depth) ? b.depth : (lo + hi) / 2;
   return { basis, depth, top: hi + Math.max(1, (hi - lo) * 0.1), at: b.at, r: b.r, ...(poly ? { poly } : {}) };
+}
+
+/**
+ * MW.615: when view `id` is a section (sheet 1's, or an added one), how it is cut: { pieces, cutAt, stepped? } (the section's own
+ * recipe, so a window is made on what the section shows, aligned and stepped sections too); null for any other view.
+ */
+export function sectionParent(d, id, basis, lo, hi, bbox) {
+  if (id === 'section') {
+    if (!d.section) return null;
+    const at = Number.isFinite(d.section.at) ? d.section.at : (lo + hi) / 2;
+    return { pieces: [{ keep: [{ n: basis.dir, d: at }] }], cutAt: at };
+  }
+  const v = addedView(d, id);
+  if (!v || v.type !== 'section') return null;
+  const rc = recipeOf(d, v, bbox);
+  return rc && rc.pieces ? { pieces: rc.pieces, cutAt: rc.cutAt, ...(rc.stepped ? { stepped: rc.stepped } : {}) } : null;
 }
 
 /** Rotate point p about the line through o along unit axis k by `angle` radians. */

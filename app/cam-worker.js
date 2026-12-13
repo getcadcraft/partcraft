@@ -26,9 +26,10 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
   const zmap = sim.toMesh(Math.max(1, Math.round(Math.max(sim.nx, sim.ny) / 400)), { colors: !model.sheet });
   ctx.transfer(zmap.positions.buffer, zmap.indices.buffer, ...(zmap.colors ? [zmap.colors.buffer] : []));
   const gouges = [];
-  for (const p of prog.paths) if (p.sim && !p.frame && !p.kind) for (const a of p.sim.at) gouges.push(a);
+  const sideB = (p) => !!(st.setup.sides && p.op.side === 'b');   // 0.14 MW.476: side B is simulated on its own stock, in the turned frame
+  for (const p of prog.paths) if (p.sim && !p.frame && !p.kind && !sideB(p)) for (const a of p.sim.at) gouges.push(a);
   // gouges and rapid cuts found in the other simulations (tilted directions, the lathe's stock) count too
-  for (const p of prog.paths) if (p.sim && (p.frame || p.kind)) { report.gouges += p.sim.gouges || 0; report.rapidCuts = (report.rapidCuts || 0) + (p.sim.rapidCuts || 0); }
+  for (const p of prog.paths) if (p.sim && (p.frame || p.kind || sideB(p))) { report.gouges += p.sim.gouges || 0; report.rapidCuts = (report.rapidCuts || 0) + (p.sim.rapidCuts || 0); }
   return {
     paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, kind: p.kind || null, frame: p.frame || null, tip: p.tip || null })),
     report, time, stock: model.stock, origin: model.origin, axis: model.axis, zmap, gouges,

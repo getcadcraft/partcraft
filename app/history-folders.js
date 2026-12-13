@@ -155,7 +155,11 @@ export function rows(part, force = () => false) {
   return out;
 }
 
+import { compile } from './tree-match.js';
+
 /** The filters of the search box. */
+let lastText = null, lastFn = null;
+const matcher = (text) => { if (text !== lastText) { lastText = text; lastFn = compile(text); } return lastFn; };   // one compile per typed text, not per step
 export const FILTERS = ['issues', 'suppressed', 'param', 'sketch'];
 /**
  * Does a step pass? q: { text, filters:Set, param:'' | name, anyParam }; ctx: { result(id) → regen result, usesOf(id) → [parameter names], names(id) → [dimension names] }.
@@ -163,7 +167,7 @@ export const FILTERS = ['issues', 'suppressed', 'param', 'sketch'];
  */
 export function passes(f, q, ctx) {
   const text = (q.text || '').trim().toLowerCase();
-  if (text && !f.name.toLowerCase().includes(text) && !(ctx.names?.(f.id) || []).some((n) => String(n).toLowerCase().includes(text))) return false;
+  if (text && !matcher(text)([f.name, ...(ctx.names?.(f.id) || [])])) return false;   // 0.14 MW.386: `*` and `?` wildcards (tree-match.js)
   const fl = q.filters || new Set();
   if (fl.has('issues')) { const r = ctx.result(f.id) || {}; if (!(r.status === 'error' || r.status === 'skipped' || r.warning || r.addonState)) return false; }
   if (fl.has('suppressed') && !f.suppressed) return false;

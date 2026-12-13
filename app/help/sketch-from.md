@@ -49,6 +49,8 @@ The file is plain text with one point per line, x then y. Both common layouts ar
 
 ## A curve from a formula
 
+For a 3D curve, x(t), y(t) and z(t) in the {{ui:Surfaces}} workspace, see the help "Freeform surfaces (NURBS)", section Curve from formulas: there the angles are in **radians**, unlike here.
+
 1. Choose {{ui:Formula curve}} and click where the formula's origin (x = 0, y = 0) goes.
 2. Type x(t), then y(t). Use `t` for the variable; the same functions and units as the parameter table work, and **trigonometry is in degrees** (`sin(90)` is 1).
 3. Type where t starts and ends and, if you like, how many steps: for example `0, 360, 72`.

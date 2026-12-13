@@ -12,6 +12,7 @@
  *   clear()                                               the overlay removed (leaving Render)
  */
 import * as DC from './decals-pc.js';
+import * as PL from './decals-place.js';   // 0.15 MW.625: placed by hand in the view
 import { t } from './i18n.js';
 
 const PIX = new Map();   // picture key → { w, h, data } | null (decoding)
@@ -148,7 +149,7 @@ export function panel(host, K, { readOnly = false } = {}) {
       f(t('pcdecal.opacity'), d.opacity, 'opacity', { min: 0, max: 1, data: { pcdecalOpacity: d.id } });
       f(t('pcdecal.gloss'), d.gloss, 'gloss', { min: 0, max: 1, data: { pcdecalGloss: d.id } });
       row.append(K.check(t('pcdecal.over'), d.over, (v) => { const b = DC.updateDecal(host.part.decals, d.id, { over: v }); if (b) { commitBlock(host, t('pcdecal.undo.edit', { name: nameOf(d) }), b); host.renderPanel(); } }, { dataset: { pcdecalOver: d.id } }));
-      row.append(el('p', { className: 'pc-note span' }, t('pcdecal.note')));
+      row.append(el('p', { className: 'pc-note span' }, t('pcdecal.note')), el('p', { className: 'pc-note span', dataset: { pcdecalHand: '' } }, t('pcdecal.hand')));
       row.append(el('div', { className: 'pc-actions span' },
         K.btn(t('pcdecal.center'), () => { const b = DC.updateDecal(host.part.decals, d.id, { u: 0, v: 0 }); if (b) { commitBlock(host, t('pcdecal.undo.edit', { name: nameOf(d) }), b); host.renderPanel(); } }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { pcdecalCenter: d.id } }),
         K.btn(t('pcdecal.duplicate'), () => { const c = DC.copyDecal(host.part.decals, d.id); if (!c) return say(host, 'pcdecal.limit', { n: DC.LIMIT }); S.sel = c.id; commitBlock(host, t('pcdecal.undo.copy'), c.block); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { pcdecalDuplicate: d.id } }),
@@ -162,21 +163,27 @@ export function panel(host, K, { readOnly = false } = {}) {
 }
 
 // ---------------------------------------------------------------- the view: each decal drawn on its face
-export function clear() {
+export function clear() { PL.clear(); clearGroup(); }
+function clearGroup() {
   if (!S.group) return;
   S.group.removeFromParent?.();
   S.group.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); });
   S.group = null; S.seen = '';
 }
 export async function overlay(host) {
+  PL.setRedraw((h) => { S.seen = ''; overlay(h); });
+  await overlayDraw(host);
+  PL.sync(host, S);
+}
+async function overlayDraw(host) {
   const part = host.part, build = host.regen, THREE = host.THREE;
-  if (host.mode === 'assembly' || !THREE || !host.view?.scene) return clear();
+  if (host.mode === 'assembly' || !THREE || !host.view?.scene) return clearGroup();
   const items = (part?.decals?.items || []).filter((d) => !d.hidden);
-  if (!items.length || !build?.mesh?.triFace) return clear();
+  if (!items.length || !build?.mesh?.triFace) return clearGroup();
   await preparePictures([part]);
   const sig = JSON.stringify(part.decals) + '|' + (build.mesh.positions.length) + '|' + (build.mesh.positions[0] || 0) + '|' + build.faces?.length;
   if (S.group && S.seen === sig) return;
-  clear();
+  clearGroup();
   const g = new THREE.Group(); g.name = 'pc-decals';
   const pix = pixelsFor(part);
   let big = 0;

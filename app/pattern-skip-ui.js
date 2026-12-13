@@ -6,6 +6,7 @@
  */
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
+import { patternPoints } from './pattern-points.js';   // 0.14 MW.540
 import { copyTotal, activeSkips, cleanSkip, copyOfName, formatSkip, hasSkip, parseSkip, setSkipped } from './pattern-skip.js';
 
 const LIST_MAX = 60;   // one tick box per copy up to this many; past it the typed list is the way
@@ -13,8 +14,16 @@ const LIST_MAX = 60;   // one tick box per copy up to this many; past it the typ
 export function mountPatternSkip({ setFeature, field, check, textInput, status, btn, getRegen, getSel, getPart, renderProps }) {
   let armed = null;   // the pattern feature id whose copies a click in the view skips
 
+  /** A Point pattern has as many places as its sketch has points: the pattern as the skip list reads it (count = the places). */
+  const eff = (f) => {
+    if (f.type !== 'pointpattern') return f;
+    const sf = getPart().features.find((x) => x.id === f.sketch && x.type === 'sketch');
+    return { ...f, count: sf ? patternPoints(sf.sketch, f.centers === true).length : 1 };
+  };
+
   /** Rows for the pattern panel: into `grid` (label / control pairs). */
-  function rows(f, grid) {
+  function rows(f0, grid) {
+    const f = eff(f0);
     const kept = cleanSkip(f.skip), live = activeSkips(f);
     const box = textInput(formatSkip(kept), (txt) => {
       const r = parseSkip(txt);
@@ -44,8 +53,9 @@ export function mountPatternSkip({ setFeature, field, check, textInput, status, 
   function onPick(h) {
     const sel = getSel();
     if (!armed || sel?.kind !== 'feature' || sel.id !== armed) return false;
-    const f = getPart().features.find((x) => x.id === armed);
-    if (!f || (f.type !== 'lpattern' && f.type !== 'cpattern' && f.type !== 'pathpattern')) return false;   // 0.14 MW.540: a Path pattern too
+    const f0 = getPart().features.find((x) => x.id === armed);
+    if (!f0 || (f0.type !== 'lpattern' && f0.type !== 'cpattern' && f0.type !== 'pathpattern' && f0.type !== 'pointpattern')) return false;
+    const f = eff(f0);   // 0.14 MW.540: a Path pattern too
     const regen = getRegen();
     const name = h && h.kind === 'face' && h.face !== undefined ? regen?.faces?.[h.face]?.name : null;
     const n = copyOfName(name, f.id);

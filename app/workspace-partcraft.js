@@ -81,10 +81,13 @@ export async function mountPartcraftWorkspace(root) {
   const propTitle = el('span', { 'data-ws-pc-props-title': '' }, T('ws.props'));
   const section = (key, label, body) => el('details', { className: 'ws-pc-sec', open: true, 'data-ws-pc-sec': key }, el('summary', {}, label), body);
   const treeSlot = el('div', { className: 'ws-pc-tree' });
+  const selSlot = el('div', { className: 'ws-pc-tree' });
+  const selSec = root.querySelector('[data-selsets-sec]') || null;
+  const selHome = document.createComment('workspace: selections home');   // i18n-ignore: a comment node
   const bodiesSlot = el('div', { className: 'ws-pc-bodies', 'data-ws-pc-bodies': '' });
   const configsSlot = el('div', { className: 'ws-pc-configs', 'data-ws-pc-configs': '' });
   const browserEl = el('div', { className: 'ws-pc-browser', 'data-ws-pc-browser': '' },
-    section('tree', T('ws.browser.tree'), treeSlot), section('bodies', T('ws.browser.bodies'), bodiesSlot), section('configs', T('ws.browser.configs'), configsSlot));
+    section('tree', T('ws.browser.tree'), treeSlot), section('selsets', T('mw379.title'), selSlot), section('bodies', T('ws.browser.bodies'), bodiesSlot), section('configs', T('ws.browser.configs'), configsSlot));   // 0.14 MW.379: Selections beside the tree
   const treeSec = root.querySelector('[data-tree]')?.closest('.pc-sec') || null;
   const factsSec = root.querySelector('[data-facts-h]')?.closest('.pc-sec') || null;
   const treeHome = document.createComment('workspace: feature tree home');   // i18n-ignore: a comment node
@@ -281,6 +284,7 @@ export async function mountPartcraftWorkspace(root) {
       ctx = c; lastMode = null;
       if (c.has('palettes')) {
         if (treeSec) { treeSec.before(treeHome); treeSlot.append(treeSec); treeSec.classList.remove('ws-hide'); }
+        if (selSec) { selSec.before(selHome); selSlot.append(selSec); }   // 0.14 MW.379
         // the right panel's Properties tab is the Properties palette now: show its other tabs
         for (const n of [root.querySelector('#pc-tab-props'), root.querySelector('#pc-sec-props')]) n?.classList.add('ws-hide');
         if (root.querySelector('#pc-tab-props')?.getAttribute('aria-selected') === 'true') root.querySelector('#pc-tab-params')?.click();
@@ -297,6 +301,7 @@ export async function mountPartcraftWorkspace(root) {
     },
     leaving(c) {
       if (c.has('palettes') && treeSec && treeHome.parentNode) { treeHome.after(treeSec); treeHome.remove(); }
+      if (c.has('palettes') && selSec && selHome.parentNode) { selHome.after(selSec); selHome.remove(); }   // 0.14 MW.379
       factsSec?.removeAttribute('data-af-free');   // the classic left panel folds it with the tree again
     },
     left(c) {

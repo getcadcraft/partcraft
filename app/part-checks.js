@@ -16,6 +16,7 @@
  * Not a history step of the model; a file key `checks` an older reader ignores (no version change). Limits: 200 checks, text 2,000 characters.
  */
 import * as TR from './topo-refs.js';
+import { t } from './i18n.js';
 
 export const MAX_CHECKS = 200;
 export const MAX_TEXT = 2000;
@@ -119,20 +120,19 @@ export function limitText(limit, unit = '') {
   const u = unit ? ' ' + unit : '';
   const parts = [];
   if (limit.value !== undefined) parts.push(limit.value + (limit.tol ? ' ± ' + limit.tol : (limit.tol === undefined ? ' ± ' + DEFAULT_TOL : '')) + u);
-  if (limit.min !== undefined && limit.max !== undefined) parts.push(limit.min + ' to ' + limit.max + u);
-  else if (limit.min !== undefined) parts.push('at least ' + limit.min + u);
-  else if (limit.max !== undefined) parts.push('at most ' + limit.max + u);
+  if (limit.min !== undefined && limit.max !== undefined) parts.push(t('pcheck.limit.range', { min: limit.min, max: limit.max, unit: u }));
+  else if (limit.min !== undefined) parts.push(t('pcheck.limit.min', { v: limit.min + u }));
+  else if (limit.max !== undefined) parts.push(t('pcheck.limit.max', { v: limit.max + u }));
   return parts.join(', ');
 }
 
-const WORD = { face: 'face', edge: 'edge', point: 'point' };
 /** The handle of what a check is on, in this build, or { gone: reason }. */
 export function resolveOn(regen, on) {
   if (on.kind === 'point' && !on.ref) return { pick: [...on.at] };
   const tbl = TR.tables(regen);
   const kind = on.kind === 'point' ? 'vertex' : on.kind;
   const rec = TR.find(kind, tbl, on.ref);
-  if (!rec) return { gone: 'The ' + WORD[on.kind] + ' is not there any more.' };
+  if (!rec) return { gone: t('pcheck.gone.' + on.kind) };
   return { pick: on.kind === 'point' ? [...rec.at] : (on.kind === 'face' ? 'F' : 'E') + rec.index };
 }
 
@@ -151,36 +151,36 @@ function meshBox(regen) {
 export function evaluate(part, c, regen, fns = {}) {
   const fail = (reason, found = null) => ({ found, state: 'broken', reason });
   try {
-    if (!regen?.mesh) return fail('The part has no solid to measure.');
+    if (!regen?.mesh) return fail(t('pcheck.err.no_solid'));
     let found;
     if (c.kind === 'distance' || c.kind === 'angle' || c.kind === 'size') {
-      if (!regen.faces || !regen.edges) return fail('This build has no named faces and edges to measure.');
+      if (!regen.faces || !regen.edges) return fail(t('pcheck.err.no_names'));
       const picks = [];
       for (const on of [c.a, ...(c.kind === 'size' ? [] : [c.b])]) {
-        if (!on) return fail('The check names nothing to measure.');
+        if (!on) return fail(t('pcheck.err.names_nothing'));
         const r = resolveOn(regen, on);
         if (r.gone) return fail(r.gone);
         picks.push(r.pick);
       }
-      const m = (fns.measureOf ? fns.measureOf(regen, picks[0], picks[1]) : fail('Measuring is not available here.'));
+      const m = (fns.measureOf ? fns.measureOf(regen, picks[0], picks[1]) : fail(t('pcheck.err.measure_unavailable')));
       found = c.kind === 'size' ? m.a?.[c.which] : c.kind === 'distance' ? m.between?.distance : m.between?.angle;
-      if (!Number.isFinite(found)) return fail('That cannot be measured on these two things.');
+      if (!Number.isFinite(found)) return fail(t('pcheck.err.measure_two'));
     } else if (c.kind === 'volume' || c.kind === 'mass') {
-      if (!fns.massOf) return fail('Mass properties are not available here.');
+      if (!fns.massOf) return fail(t('pcheck.err.mass_unavailable'));
       const m = fns.massOf(part, regen);
       found = c.kind === 'volume' ? m.volume : m.mass;
-      if (c.kind === 'mass' && found === null) return fail('The part has no material, so it has no mass.');
+      if (c.kind === 'mass' && found === null) return fail(t('pcheck.err.no_material'));
     } else if (c.kind === 'box') {
       const size = meshBox(regen);
-      if (!size) return fail('The part has no solid to measure.');
+      if (!size) return fail(t('pcheck.err.no_solid'));
       found = +size[{ x: 0, y: 1, z: 2 }[c.which]].toFixed(4);
     } else if (c.kind === 'no_clashes') {
       const n = fns.clashes ? fns.clashes() : null;
-      if (!Number.isInteger(n)) return fail('Clashes are checked with the part placed in an assembly; none is open.');
+      if (!Number.isInteger(n)) return fail(t('pcheck.err.no_clash'));
       found = n;
-    } else return fail('That kind of check is not known.');
-    if (!Number.isFinite(found)) return fail('That cannot be measured.');
-    return pass(c.limit, found) ? { found, state: 'holds' } : { found, state: 'broken', reason: 'Found ' + found + ' ' + unitOf(c) + ', the limit is ' + limitText(c.limit, unitOf(c)) + '.' };
+    } else return fail(t('pcheck.err.unknown_kind'));
+    if (!Number.isFinite(found)) return fail(t('pcheck.err.measure'));
+    return pass(c.limit, found) ? { found, state: 'holds' } : { found, state: 'broken', reason: t('pcheck.err.found', { found, unit: unitOf(c), limit: limitText(c.limit, unitOf(c)) }) };
   } catch (err) {
     return fail(String(err?.message || err).slice(0, 300));
   }

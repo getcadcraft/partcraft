@@ -1,0 +1,498 @@
+{
+ "asm.clearance": [
+  "interference",
+  "interference check",
+  "clash"
+ ],
+ "asm.fasten": [
+  "fastener",
+  "bolt connection"
+ ],
+ "asm.insert-file": [
+  "insert component",
+  "add part",
+  "place component"
+ ],
+ "asm.joint": [
+  "mate",
+  "assembly mate",
+  "constraint",
+  "joint"
+ ],
+ "drawing.detail": [
+  "detail view",
+  "detail circle",
+  "zoom view"
+ ],
+ "drawing.open": [
+  "make drawing",
+  "create drawing",
+  "drawing from part"
+ ],
+ "drawing.section": [
+  "section view drawing",
+  "cutting plane"
+ ],
+ "edit.delete": [
+  "erase",
+  "remove"
+ ],
+ "edit.duplicate": [
+  "copy in place",
+  "clone"
+ ],
+ "edit.redo": [
+  "redo"
+ ],
+ "edit.undo": [
+  "undo"
+ ],
+ "export.step": [
+  "step file",
+  "save as step"
+ ],
+ "export.stl": [
+  "mesh export",
+  "export mesh"
+ ],
+ "feature.axis": [
+  "reference axis",
+  "datum axis",
+  "work axis"
+ ],
+ "feature.chamfer": [
+  "bevel",
+  "edge bevel",
+  "break edge"
+ ],
+ "feature.coil": [
+  "spring",
+  "helical sweep",
+  "spiral sweep"
+ ],
+ "feature.combine": [
+  "boolean union",
+  "boolean subtract",
+  "boolean intersect",
+  "boolean",
+  "merge bodies",
+  "fuse",
+  "common"
+ ],
+ "feature.cornerrelief": [
+  "relief",
+  "corner relief"
+ ],
+ "feature.cpattern": [
+  "polar pattern",
+  "circular array",
+  "polar array",
+  "radial pattern"
+ ],
+ "feature.cut": [
+  "pocket",
+  "extruded cut",
+  "cut extrude",
+  "subtractive extrude",
+  "remove material",
+  "boolean cut"
+ ],
+ "feature.defeature": [
+  "remove features",
+  "simplify model",
+  "remove small features"
+ ],
+ "feature.deform": [
+  "flex",
+  "bend body",
+  "twist",
+  "taper body"
+ ],
+ "feature.dome": [
+  "bulge",
+  "domed face"
+ ],
+ "feature.draft": [
+  "taper",
+  "draft angle",
+  "pull angle",
+  "mold draft"
+ ],
+ "feature.emboss": [
+  "wrap",
+  "deboss",
+  "imprint",
+  "engrave"
+ ],
+ "feature.extendsurf": [
+  "extend surface",
+  "lengthen surface"
+ ],
+ "feature.extrude": [
+  "pad",
+  "boss",
+  "extrude boss",
+  "protrusion",
+  "linear extrude",
+  "pull"
+ ],
+ "feature.fillet": [
+  "round",
+  "edge round",
+  "blend edge",
+  "rounding"
+ ],
+ "feature.gear-spur": [
+  "gear",
+  "spur gear",
+  "involute gear"
+ ],
+ "feature.helix": [
+  "spiral",
+  "helical curve",
+  "screw curve"
+ ],
+ "feature.hole": [
+  "drill hole",
+  "hole wizard",
+  "counterbore",
+  "countersink",
+  "tapped hole"
+ ],
+ "feature.loft": [
+  "blend profiles",
+  "loft sections",
+  "multi section",
+  "skin"
+ ],
+ "feature.lpattern": [
+  "linear array",
+  "rectangular pattern",
+  "pattern linear",
+  "array rows"
+ ],
+ "feature.mirror": [
+  "symmetry",
+  "mirrored feature",
+  "reflect body"
+ ],
+ "feature.movebody": [
+  "move copy body",
+  "transform body",
+  "body move"
+ ],
+ "feature.offsetsurf": [
+  "offset surface",
+  "surface offset",
+  "parallel surface"
+ ],
+ "feature.patch": [
+  "fill surface",
+  "boundary patch",
+  "filled surface",
+  "n sided patch"
+ ],
+ "feature.pipe": [
+  "tube along path",
+  "pipe route",
+  "piping"
+ ],
+ "feature.plane": [
+  "reference plane",
+  "datum plane",
+  "work plane",
+  "offset plane"
+ ],
+ "feature.point": [
+  "reference point",
+  "datum point",
+  "work point"
+ ],
+ "feature.pointpattern": [
+  "sketch driven pattern",
+  "pattern by points",
+  "table pattern"
+ ],
+ "feature.removebody": [
+  "delete body",
+  "delete solid"
+ ],
+ "feature.revolve": [
+  "revolution",
+  "revolved boss",
+  "lathe",
+  "spin",
+  "rotate profile"
+ ],
+ "feature.revolve-cut": [
+  "groove",
+  "revolved cut",
+  "subtractive revolution"
+ ],
+ "feature.rib": [
+  "stiffener",
+  "web rib",
+  "support rib"
+ ],
+ "feature.scalebody": [
+  "resize body",
+  "scale solid"
+ ],
+ "feature.scaleface": [
+  "offset face",
+  "move face",
+  "push pull face"
+ ],
+ "feature.sheetbase": [
+  "base flange",
+  "sheet metal base",
+  "sheet base"
+ ],
+ "feature.sheetbend": [
+  "sketched bend",
+  "bend line"
+ ],
+ "feature.sheetconvert": [
+  "convert to sheet metal",
+  "solid to sheet"
+ ],
+ "feature.sheetflange": [
+  "edge flange",
+  "flange",
+  "bend flange"
+ ],
+ "feature.sheethem": [
+  "hem",
+  "fold edge"
+ ],
+ "feature.sheetmiter": [
+  "miter flange",
+  "mitre"
+ ],
+ "feature.sheetrip": [
+  "rip",
+  "break corner",
+  "corner rip"
+ ],
+ "feature.shell": [
+  "hollow",
+  "thin wall",
+  "wall thickness",
+  "hollow out"
+ ],
+ "feature.split": [
+  "split body",
+  "divide body",
+  "cut body",
+  "separate body"
+ ],
+ "feature.stitch": [
+  "knit",
+  "sew surfaces",
+  "knit surfaces",
+  "sew"
+ ],
+ "feature.surfloft": [
+  "boundary surface",
+  "surface blend",
+  "loft surface"
+ ],
+ "feature.sweep": [
+  "pipe along path",
+  "sweep along",
+  "rail sweep",
+  "path sweep"
+ ],
+ "feature.thicken": [
+  "offset thicken",
+  "surface thicken",
+  "give thickness"
+ ],
+ "feature.thread": [
+  "cosmetic thread",
+  "screw thread",
+  "modeled thread"
+ ],
+ "feature.trimsurf": [
+  "trim surface",
+  "surface trim",
+  "knife"
+ ],
+ "file.open": [
+  "open part"
+ ],
+ "file.save": [
+  "save part"
+ ],
+ "sketch.add-relations": [
+  "add relation",
+  "geometric constraint",
+  "constraints"
+ ],
+ "sketch.arc": [
+  "arc",
+  "center point arc"
+ ],
+ "sketch.arc-3p": [
+  "three point arc",
+  "arc 3 points"
+ ],
+ "sketch.chamfer": [
+  "sketch chamfer",
+  "corner bevel"
+ ],
+ "sketch.circle": [
+  "circle center radius"
+ ],
+ "sketch.construction": [
+  "construction geometry",
+  "reference geometry",
+  "toggle construction"
+ ],
+ "sketch.cpattern": [
+  "circular sketch pattern"
+ ],
+ "sketch.dimension": [
+  "smart dimension",
+  "dimension",
+  "dim",
+  "constrain size"
+ ],
+ "sketch.ellipse": [
+  "oval"
+ ],
+ "sketch.exit": [
+  "finish sketch",
+  "exit sketch",
+  "close sketch"
+ ],
+ "sketch.extend": [
+  "extend",
+  "extend entities",
+  "lengthen"
+ ],
+ "sketch.fillet": [
+  "sketch fillet",
+  "corner round",
+  "round corner"
+ ],
+ "sketch.fully-define": [
+  "fully define sketch",
+  "auto constrain",
+  "autoconstrain"
+ ],
+ "sketch.intersect": [
+  "intersection curve",
+  "intersect entities"
+ ],
+ "sketch.line": [
+  "segment",
+  "line segment"
+ ],
+ "sketch.lpattern": [
+  "linear sketch pattern",
+  "pattern entities"
+ ],
+ "sketch.mirror": [
+  "mirror entities",
+  "symmetric copy",
+  "reflect"
+ ],
+ "sketch.move": [
+  "move entities",
+  "translate"
+ ],
+ "sketch.new": [
+  "create sketch",
+  "new sketch",
+  "start sketch",
+  "insert sketch"
+ ],
+ "sketch.offset": [
+  "offset",
+  "offset entities",
+  "offset curve",
+  "parallel"
+ ],
+ "sketch.point": [
+  "sketch point"
+ ],
+ "sketch.polygon": [
+  "regular polygon",
+  "hexagon"
+ ],
+ "sketch.project": [
+  "project",
+  "convert entities",
+  "project edge",
+  "use edge",
+  "include geometry"
+ ],
+ "sketch.rect": [
+  "rectangle",
+  "corner rectangle"
+ ],
+ "sketch.rotate": [
+  "rotate entities"
+ ],
+ "sketch.scale": [
+  "scale entities",
+  "resize"
+ ],
+ "sketch.slot": [
+  "straight slot",
+  "obround"
+ ],
+ "sketch.spline": [
+  "curve",
+  "fit spline",
+  "freeform curve"
+ ],
+ "sketch.tangent-arc": [
+  "tangent arc",
+  "arc tangent"
+ ],
+ "sketch.text": [
+  "sketch text",
+  "lettering"
+ ],
+ "sketch.trim": [
+  "trim",
+  "trim entities",
+  "power trim",
+  "cut away"
+ ],
+ "view.fit": [
+  "zoom to fit",
+  "zoom extents",
+  "fit all",
+  "view all"
+ ],
+ "view.front": [
+  "front view"
+ ],
+ "view.iso": [
+  "isometric",
+  "iso view"
+ ],
+ "view.mass": [
+  "mass properties",
+  "physical properties",
+  "volume",
+  "weight"
+ ],
+ "view.measure": [
+  "measure",
+  "distance",
+  "smart measure"
+ ],
+ "view.section": [
+  "section view",
+  "section cut",
+  "clip"
+ ],
+ "view.top": [
+  "top view",
+  "plan view"
+ ]
+}

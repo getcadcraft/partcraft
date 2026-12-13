@@ -25,6 +25,7 @@
  *   renameRow / deleteRow          → cfg (null when the last row goes)
  *   followParams(cfg, before, after)  after a parameter edit: renamed parameters carry their values, deleted ones drop out
  *   rowsFromTable(csv, params)     a CSV design table (params.js readDesignTable) → rows
+ *   tableScales(csv, params)       the "<name> scales" columns (yes / no) → Map(parameter → boolean); read when present, ignored when absent (0.14 MW.378)
  *   tableSources(csv, params)      where the values came from, when the table says → Map(parameter → { kind, how? })
  *   configsCsv(cfg, params)        the rows as CSV (name + one column per parameter any row sets; then, for each parameter
  *                                  of `params` with a recorded source, "<name> source", "… source note", "… source link", "… source page" and "… source quote")
@@ -150,7 +151,7 @@ export function rowsFromPaste(text, params) {
   while (head.length && head[head.length - 1] === '') head.pop();
   if (head.length < 2 || !/^(name|config|configuration)$/i.test(head[0])) throw new Error(t('mw245.paste.err.shape'));
   const known = varNames(params);
-  const unknown = head.slice(1).filter((h) => !known.has(h) && !/^\S+ +source( +note)?$/i.test(h));
+  const unknown = head.slice(1).filter((h) => !known.has(h) && !/^\S+ +(?:source( +note)?|scales)$/i.test(h));
   if (unknown.length) throw new Error(t('mw245.paste.err.unknown', { names: unknown.map((h) => h.slice(0, 40) || '?').join(', ') }));
   const driven = head.slice(1).filter((h) => known.has(h) && !isDriving(params.vars.find((v) => v.name === h)));
   if (driven.length) throw new Error(t('mw245.paste.err.formula', { names: driven.join(', ') }));
@@ -166,6 +167,13 @@ export function rowsFromPaste(text, params) {
   return rowsFromTable(quoted, params);
 }
 
+/** 0.14 MW.378: the "<name> scales" columns of a design table → Map(parameter → false (Keeps) | true (Scales)); none when absent. */
+export function tableScales(csv, params) {
+  const r = readDesignTable(csv, params);
+  if (!r.ok) throw new Error(r.error);
+  return r.scales || new Map();
+}
+
 export function tableSources(csv, params) {
   const r = readDesignTable(csv, params);
   if (!r.ok) throw new Error(r.error);
@@ -179,7 +187,8 @@ export function configsCsv(cfg, params = null) {
   const cols = [];
   for (const r of cfg?.rows || []) for (const k of Object.keys(r.values)) if (!cols.includes(k)) cols.push(k);
   const src = (params?.vars || []).filter((v) => v.from);
-  const lines = [['name', ...cols, ...src.flatMap((v) => [`${v.name} source`, `${v.name} source note`, `${v.name} source link`, `${v.name} source page`, `${v.name} source quote`])],   // i18n-ignore: design table column words the reader looks for
-    ...(cfg?.rows || []).map((r) => [r.name, ...cols.map((c) => (r.values[c] === undefined ? '' : formatNumber(r.values[c]))), ...src.flatMap((v) => [v.from.kind, v.from.how || '', v.from.link || '', v.from.page || '', v.from.quote || ''])])];
+  const keeps = (params?.vars || []).filter((v) => v.scale === false);   // 0.14 MW.378: "<name> scales" = no, on every row
+  const lines = [['name', ...cols, ...keeps.map((v) => `${v.name} scales`), ...src.flatMap((v) => [`${v.name} source`, `${v.name} source note`, `${v.name} source link`, `${v.name} source page`, `${v.name} source quote`])],   // i18n-ignore: design table column words the reader looks for
+    ...(cfg?.rows || []).map((r) => [r.name, ...cols.map((c) => (r.values[c] === undefined ? '' : formatNumber(r.values[c]))), ...keeps.map(() => 'no'), ...src.flatMap((v) => [v.from.kind, v.from.how || '', v.from.link || '', v.from.page || '', v.from.quote || ''])])];
   return lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

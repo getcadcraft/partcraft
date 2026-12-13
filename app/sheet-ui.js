@@ -395,7 +395,11 @@ export function installSheetUI(host) {
       grid.push(...num(f, 'k', t('sheet.ui.k'), t('sheet.ui.undo.k'), LIMITS.k));
       done();
       const found = host.regen?.results.get(f.id)?.info?.sheet;
-      if (found) out.push(el('p', { className: 'pc-props-sub', dataset: { sheetFound: '1' } }, t('sheet.ui.convert_found', { t: fmt(found.t), n: found.bends })));
+      if (found) {
+        // MW.628: tongues and collars are listed with the bends, and the hole each collar is pierced to before it is bent
+        const words = found.tongues || found.collars ? t(found.collars ? 'sheet.ui.convert_found_holes' : 'sheet.ui.convert_found_more', { t: fmt(found.t), n: found.bends, tongues: found.tongues || 0, collars: found.collars || 0, d: (found.holes || []).map(fmt).join(', ') }) : t('sheet.ui.convert_found', { t: fmt(found.t), n: found.bends });
+        out.push(el('p', { className: 'pc-props-sub', dataset: { sheetFound: '1' } }, words));
+      }
       out.push(el('p', { className: 'pc-props-sub' }, t('sheet.ui.convert_note')), tableBlock(f), flatBlock());
       return;
     }

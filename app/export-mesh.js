@@ -17,6 +17,7 @@
  */
 import { creased, glbScene, zipStored, oneLine, colourGroups } from './export.js';
 import { resolveAppearance } from './render-finishes.js';
+import { bodyLabel } from './bodies.js';
 
 export const MESH_KINDS = ['obj', 'glb', 'ply'];
 const MIME = { glb: 'model/gltf-binary', obj: 'model/obj', ply: 'application/octet-stream', zip: 'application/zip' };
@@ -38,6 +39,31 @@ export function partScene(part, mesh, name = 'part', inlays = []) {   // inlays 
   const fin = resolveAppearance(part).color, own = colourGroups(mesh);   // 0.14 MW.418: the colours a STEP file gave (one object per colour; none = the part's finish)
   if (own) return { name: nm, objects: [...own.map((g, i) => ({ name: nm, key: 'part' + i, mesh: used(g), color: g.color || fin, matrix: null })), ...inlays.map((q, i) => ({ name: oneLine(q.name), key: 'inlay' + i, mesh: used(q), color: q.color, matrix: null }))] };
   return { name: nm, objects: [{ name: nm, key: 'part', mesh: used(mesh), color: resolveAppearance(part).color, matrix: null }, ...inlays.map((q, i) => ({ name: oneLine(q.name), key: 'inlay' + i, mesh: used(q), color: q.color, matrix: null }))] };
+}
+
+/** 0.14 MW.319: the part's own chosen finish color ('#rrggbb'), or null when it was never given one (then a 3MF stays as it always was). */
+export const chosenColor = (part) => { const a = part ? resolveAppearance(part) : null; return a && a.from === 'chosen' && HEX.test(a.color || '') ? a.color.toLowerCase() : null; };
+
+/**
+ * 0.14 MW.319: THE one gathering of a part for a 3MF, every plain export path asks here → objects for export.js threeMf, or null (= write the mesh as before).
+ *   inlays (MW.414): Flush Emboss pieces, a second colored object each (the part keeps its finish color as it did)
+ *   a part with a STEP file's colors: null, threeMf writes one object per color (MW.418)
+ *   a part with a chosen finish color: one named object per body (regen.faceBody over mesh.triFace) with that color; one body = one object
+ */
+export function threeMfObjects(part, regen, mesh, name, inlays = []) {
+  if (!part || !mesh?.indices?.length) return null;
+  const fin = chosenColor(part), nm = oneLine(name || part.name || 'part');
+  const piece = (q) => ({ name: oneLine(q.name), color: q.color, positions: q.positions, indices: q.indices });
+  if (inlays.length) return [{ name: nm, color: resolveAppearance(part).color, positions: mesh.positions, indices: mesh.indices }, ...inlays.map(piece)];
+  if (colourGroups(mesh) || !fin) return null;
+  const fb = regen?.faceBody, tf = mesh.triFace, by = new Map();
+  if (fb && tf) for (let t = 0; t < tf.length; t++) { const id = fb[tf[t]]; if (!by.has(id)) by.set(id, []); by.get(id).push(t); }
+  if (by.size < 2) return [{ name: nm, color: fin, positions: mesh.positions, indices: mesh.indices }];
+  return [...by].map(([id, tris]) => {
+    const I = new Uint32Array(tris.length * 3);
+    tris.forEach((t, i) => { I[i * 3] = mesh.indices[t * 3]; I[i * 3 + 1] = mesh.indices[t * 3 + 1]; I[i * 3 + 2] = mesh.indices[t * 3 + 2]; });
+    return { name: oneLine(id ? bodyLabel(part, id) : nm), color: fin, ...used({ positions: mesh.positions, indices: I }) };
+  });
 }
 
 export function assemblyScene(asm, builds, world, name = 'assembly') {

@@ -262,7 +262,7 @@ function viewOf(mesh, to, tol, diag) {
 }
 
 export function compareMeshes(a, b, { tol = DEFAULT_TOL, samples = DEFAULT_SAMPLES, view = false, progress = () => {} } = {}) {
-  if (!a?.indices?.length || !b?.indices?.length) throw new Error('compare: empty mesh');
+  if (!a?.indices?.length || !b?.indices?.length) throw new Error('compare: empty mesh');   // i18n-ignore: programmer guard, the compare dialog checks for meshes first
   const A = statsOf(a), B = statsOf(b);
   progress(0.1);
   const sa = surfaceOf(a, A.stats.closed), sb = surfaceOf(b, B.stats.closed);

@@ -19,10 +19,35 @@ const WIDE = { 0x80: 556, 0x85: 1000, 0x89: 1000, 0x8c: 1000, 0x91: 222, 0x92: 2
 /** Characters drawn as a close Windows-1252 one (⌀ as Ø, the true minus as a hyphen …). */
 export const SUBST = { '⌀': 'Ø', '−': '-', '′': "'", '″': '"', '\t': ' ' };
 
+// MW.385: the other faces of the font pick: Times widths (carried as Liberation Serif, 2.1.5, SIL OFL 1.1) and Courier (every letter 600)
+const TIMES = [
+  250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500,
+  278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556,
+  611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778,
+  500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541,
+];
+/** The faces a drawing can be written in: its key → the PDF's built-in font, the SVG family stack, the DXF style font. */
+export const FACES = {
+  sans: { pdf: 'Helvetica', pdfBold: 'Helvetica-Bold', css: "Helvetica, Arial, 'Liberation Sans', sans-serif", dxf: 'arial.ttf' },
+  serif: { pdf: 'Times-Roman', pdfBold: 'Times-Bold', css: "'Times New Roman', Times, 'Liberation Serif', serif", dxf: 'times.ttf' },
+  mono: { pdf: 'Courier', pdfBold: 'Courier-Bold', css: "'Courier New', Courier, 'Liberation Mono', monospace", dxf: 'cour.ttf' },
+};
+export const FACE_KEYS = Object.keys(FACES);
+let face = 'sans';
+/** The face the widths follow now (the sheet being composed sets it; an unknown key is the plain sans). */
+export function setFace(key) { face = FACES[key] ? key : 'sans'; return face; }
+export const faceNow = () => face;
+
 /** Width of one character in 1/1000 em. */
 export function charAdvance(ch) {
   ch = SUBST[ch] || ch;
   const code = ch.codePointAt(0);
+  if (face === 'mono') return code >= 0x2e80 ? 1000 : 600;
+  if (face === 'serif') {
+    if (code >= 32 && code < 127) return TIMES[code - 32];
+    const b = ch.normalize('NFD')[0].codePointAt(0);
+    return b >= 32 && b < 127 ? TIMES[b - 32] : code >= 0x2e80 ? 1000 : 500;
+  }
   if (code >= 32 && code < 127) return HELV[code - 32];
   const w = CP1252[ch] !== undefined ? WIDE[CP1252[ch]] : WIDE[code];
   if (w) return w;

@@ -18,8 +18,13 @@
  *                 mode align: gap (mm between the two faces, along the target's normal; flip false = touching, true = flush);
  *                 align 'line' with lines: [LineRef from, LineRef onto] lines up two axes instead of two faces.
  *                 LineRef = { kind: 'edge', edge } (straight, or a circle's axis) | { kind: 'round', face } (cylinder or cone) | a DirRef.
+ *                 mode rotate with byPoints: true turns about the line through from and to (the axis fields are then not used; 0.14 MW.328).
  *                 mode space: three or more bodies spread along axis / edge with equal gaps between their extents; the outer two stay.
  *   scalebody   { bodies:[BodyId], uniform, s, sx, sy, sz (world axes), point: PointRef|null (null = the bodies' box centre) }
+ *                0.14 MW.555 (written only when used, file version 21): match: { a: SizeRef (on the scaled bodies), b: SizeRef (on another body), along: bool } makes the size a
+ *                equal the size b: the factor is worked out at every rebuild (so it follows either body) and replaces s / sx / sy / sz; fixed: FaceRef (a flat face that stays where it is).
+ *                SizeRef = { edge: EdgeRef } (a straight edge's length) | { face: FaceRef } (a cylinder's diameter; Even only) | { faces: [FaceRef, FaceRef] } (the distance between two parallel flat faces).
+ *                along false = all three directions; true = only along the size's direction, which must lie along X, Y or Z.
  *   split       { body: BodyId|null (null = every body the tool crosses), tool: PlaneRef (a base plane, a reference plane, a flat face,
  *                 or a fixed plane) | { kind: 'sketch', sketch } (the sketch's lines, arcs, circles and splines carried through the part
  *                 along the sketch normal; one straight line = the plane through it), keep both|positive|negative (a curve keeps every
@@ -69,6 +74,10 @@ export const BODY_BASE = { combine: 'Combine', movebody: 'Move', scalebody: 'Sca
 /** Only OpenCascade builds these (kernel.js skips them with the reason): the mesh kernel has one solid, no bodies. */
 export const BODY_EXACT_ONLY = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels'];
 export const SPLIT_KEEP = ['both', 'positive', 'negative'];
+/** 0.15 MW.640: Split into equal pieces: how many, and what joins them (the sizes are print-split.js's SPLIT_DEFAULTS: pegD 5, pegL 6, dowelD 5, dowelL 20, clearance 0.2, wall 2, perFace 2). */
+export const SPLIT_MAX_PIECES = 10;
+export const SPLIT_JOINS = ['none', 'peg', 'dowel'];
+export const SPLIT_JOIN_DEFAULTS = Object.freeze({ peg: { d: 5, l: 6 }, dowel: { d: 5, l: 20 }, clearance: 0.2, wall: 2, perFace: 2 });
 export const COMBINE_OPS = ['join', 'cut', 'intersect'];
 export const MOVE_MODES = ['translate', 'points', 'rotate', 'align', 'frames', 'space'];
 export const FRAME_KINDS = ['corner', 'face', 'points'];
@@ -81,7 +90,7 @@ export const BODY_DEFAULTS = {
   movebody: () => ({ bodies: [], mode: 'translate', dx: 0, dy: 0, dz: 0, from: null, to: null, axis: { kind: 'world', axis: 'y' }, edge: null, face: null, angle: 90, planes: [], flip: false, copy: false }),
   scalebody: () => ({ bodies: [], uniform: true, s: 2, sx: 1, sy: 1, sz: 1, point: null }),
   pathpattern: () => ({ seeds: [], bodies: [], path: [], count: 4, spacing: 'equal', d: 20, orient: 'path', reverse: false }),
-  split: () => ({ body: null, tool: { kind: 'base', name: 'front' }, keep: 'both' }),   // 0.13 MW.16
+  split: () => ({ body: null, tool: { kind: 'base', name: 'front' }, keep: 'both' }),   // 0.13 MW.16 (0.15 MW.640: pieces, connector and their sizes are written only when used, so a plain split reads back as it was)
   removebody: () => ({ bodies: [] }),   // 0.13 ORS4.28
   cells: () => ({ body: null, planes: [] }),   // 0.13 ORS4.28
   web: () => ({ sketch: null, t: 3, side: 'mid', join: true }),
@@ -99,6 +108,13 @@ for (const k of ['rx', 'ry', 'rz']) registerParamField('movebody', k, { get labe
 registerParamField('movebody', 'gap', { get label() { return t('model.bodies.field.gap'); }, kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'align' && f.align !== 'line' });
 registerParamField('scalebody', 's', { get label() { return t('model.bodies.field.scale'); }, kind: 'number', min: 1e-6, max: 1e6, when: (f) => f.uniform });
 for (const k of ['sx', 'sy', 'sz']) registerParamField('scalebody', k, { get label() { return t('model.bodies.field.scale_axis', { axis: k.slice(1).toUpperCase() }); }, kind: 'number', min: 1e-6, max: 1e6, when: (f) => !f.uniform });
+// 0.15 MW.640: Split into equal pieces: how many, and the connector's sizes (an equation may drive them)
+registerParamField('split', 'pieces', { get label() { return t('ui.bodies.split.pieces'); }, kind: 'count', min: 1, max: SPLIT_MAX_PIECES });
+registerParamField('split', 'connD', { get label() { return t('ui.bodies.split.conn_d'); }, kind: 'length', min: 1e-3, max: 1e3, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
+registerParamField('split', 'connL', { get label() { return t('ui.bodies.split.conn_l'); }, kind: 'length', min: 1e-3, max: 1e4, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
+registerParamField('split', 'clearance', { get label() { return t('ui.bodies.split.conn_clearance'); }, kind: 'length', min: 0, max: 10, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
+registerParamField('split', 'wall', { get label() { return t('ui.bodies.split.conn_wall'); }, kind: 'length', min: 0, max: 1e3, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
+registerParamField('split', 'perFace', { get label() { return t('ui.bodies.split.conn_per_face'); }, kind: 'count', min: 1, max: 4, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
 registerParamField('web', 't', { get label() { return t('ui.bodies.web.t'); }, kind: 'length', min: 1e-4, max: 1e5 });
 registerParamField('panels', 't', { get label() { return t('ui.bodies.panels.t'); }, kind: 'length', min: 1e-6, max: 1e6 });   // 0.14 MW.427
 registerParamField('envelope', 'margin', { get label() { return t('ui.bodies.envelope.margin'); }, kind: 'length', min: 0, max: 1e5 });
@@ -133,11 +149,12 @@ export function autoBodyLabel(part, id) {
     const sd = fe && fe.type === 'import' && Array.isArray(fe.solids) ? fe.solids[m[2] ? +m[2] - 1 : 0] : null;
     if (sd && sd.name) return sd.name;
   }
+  if (!m[3] && m[2]) { const dw = part.features.find((f) => f.id === m[1]); if (dw && dw.type === 'split') return t('model.bodies.dowel_n', { i: m[2] }); }   // 0.15 MW.640: a dowel of a Split ('<split>:<n>')
   let s = nm(m[1]) + (m[2] ? ` (${m[2]})` : '');
   for (const k of m[3].matchAll(/@(f\d+)#(\d+)/g)) {
     const mk = part.features.find((f) => f.id === k[1]);
     if (mk && mk.type === 'panels') { s = panelWords(mk, k[2], s); continue; }   // 0.14 MW.427: a board is called by its step
-    s += mk && mk.type === 'cells' ? t('model.bodies.cell_n', { i: k[2], name: nm(k[1]) }) : mk && mk.type === 'split' ? (mk.tool && mk.tool.kind === 'sketch' ? t('model.bodies.piece_n', { i: k[2], name: nm(k[1]) }) : t(k[2] === '1' ? 'model.bodies.piece_positive' : 'model.bodies.piece_negative', { name: nm(k[1]) })) : t('model.bodies.copy_of', { i: k[2], name: nm(k[1]) });   // 0.13 MW.16
+    s += mk && mk.type === 'cells' ? t('model.bodies.cell_n', { i: k[2], name: nm(k[1]) }) : mk && mk.type === 'split' ? ((mk.tool && mk.tool.kind === 'sketch') || mk.pieces > 1 ? t('model.bodies.piece_n', { i: k[2], name: nm(k[1]) }) : t(k[2] === '1' ? 'model.bodies.piece_positive' : 'model.bodies.piece_negative', { name: nm(k[1]) })) : t('model.bodies.copy_of', { i: k[2], name: nm(k[1]) });   // 0.13 MW.16
   }
   return s;
 }
@@ -154,6 +171,7 @@ export function bodiesDeps(f) {
     if (tool.kind === 'face') { d.add(tool.feature); for (const k of String(tool.name || '').match(/f\d+/g) || []) d.add(k); }
   }
   if (f.type === 'movebody') for (const x of moveRefDeps([f.fromFrame, f.toFrame, f.lines, f.mode === 'space' ? f.edge : null])) d.add(x);
+  if (f.type === 'scalebody') for (const x of moveRefDeps([f.match, f.fixed])) d.add(x);   // 0.14 MW.555
   if (f.type === 'movebody' || f.type === 'scalebody') {
     for (const r of [f.axis, f.from, f.to, f.point]) {
       if (!r || typeof r !== 'object') continue;
@@ -245,6 +263,7 @@ export function readBodies(f, g, c, R) {
         need(num(v, -lim, lim), 'model.file.bad.field', { field: k });
         g[k] = v;
       }
+      if (f.byPoints === true) g.byPoints = true;   // 0.14 MW.328: Turn about the line through the From and To points (written only when used)
       if (f.gap !== undefined) { need(num(f.gap, -1e6, 1e6), 'model.file.bad.field', { field: 'gap' }); g.gap = f.gap; }
       if (f.align !== undefined) { need(f.align === 'line' || f.align === 'edgeface', 'model.file.bad.field', { field: 'align' }); g.align = f.align; }
       if (f.lines !== undefined) {
@@ -255,9 +274,29 @@ export function readBodies(f, g, c, R) {
     case 'scalebody':
       for (const k of ['s', 'sx', 'sy', 'sz']) need(num(f[k] ?? 1, 1e-6, 1e6), 'model.file.bad.the_scale', { k });
       Object.assign(g, { bodies: bodies(f.bodies), uniform: f.uniform !== false, s: f.s ?? 1, sx: f.sx ?? 1, sy: f.sy ?? 1, sz: f.sz ?? 1, point: opt(f.point, R.pointRef, 'model.file.in.its_point') });
+      if (f.match !== undefined && f.match !== null) {   // 0.14 MW.555: Match size
+        need(typeof f.match === 'object' && !Array.isArray(f.match), 'model.file.bad.field', { field: 'match' });
+        const one = (v) => {
+          if (v === null || v === undefined) return null;   // not picked yet
+          need(v && typeof v === 'object', 'model.file.bad.field', { field: 'match' });
+          if (v.edge !== undefined) return { edge: wrap(() => R.edgeRef(v.edge), 'model.file.in.its_match') };
+          if (v.face !== undefined) return { face: wrap(() => R.faceRef(v.face), 'model.file.in.its_match') };
+          need(Array.isArray(v.faces) && v.faces.length === 2, 'model.file.bad.field', { field: 'match' });
+          return { faces: wrap(() => v.faces.map((x) => R.faceRef(x)), 'model.file.in.its_match') };
+        };
+        g.match = { a: one(f.match.a), b: one(f.match.b), along: f.match.along === true };
+      }
+      if (f.fixed !== undefined && f.fixed !== null) g.fixed = wrap(() => R.faceRef(f.fixed), 'model.file.in.its_match');
       return true;
     case 'split':   // 0.13 MW.16
       need(SPLIT_KEEP.includes(f.keep), 'model.file.bad.the_split_keep');
+      if (f.pieces !== undefined && f.pieces !== 1) { need(Number.isInteger(f.pieces) && f.pieces >= 2 && f.pieces <= SPLIT_MAX_PIECES, 'model.file.bad.the_split_pieces'); g.pieces = f.pieces; }   // 0.15 MW.640
+      if (f.connector !== undefined && f.connector !== 'none') {
+        need(SPLIT_JOINS.includes(f.connector), 'model.file.bad.the_split_connector');
+        for (const [k, lo, hi] of [['connD', 1e-3, 1e3], ['connL', 1e-3, 1e4], ['clearance', 0, 10], ['wall', 0, 1e3]]) need(num(f[k], lo, hi), 'model.file.bad.field', { field: k });
+        need(Number.isInteger(f.perFace) && f.perFace >= 1 && f.perFace <= 4, 'model.file.bad.field', { field: 'perFace' });
+        Object.assign(g, { connector: f.connector, connD: f.connD, connL: f.connL, clearance: f.clearance, perFace: f.perFace, wall: f.wall });
+      }
       Object.assign(g, { body: f.body === null || f.body === undefined ? null : wrap(() => body(f.body), 'model.file.in.its_body'), tool: wrap(() => (f.tool && f.tool.kind === 'sketch' ? readSketchTool(f.tool, c) : c.readPlane(f.tool, c.ids, c.types)), 'model.file.in.its_cutting_plane'), keep: f.keep });
       return true;
     case 'removebody':   // 0.13 ORS4.28
@@ -442,6 +481,8 @@ export function hiddenGeometry(part, regen, shown = null) {   // shown: a hidden
 }
 
 /** 0.13 MW.16: a Split feature in the history (the released reader, version 7, would drop it quietly: so the file says version 8). */
+/** 0.15 MW.640: a Split into several pieces or with a connector (an older build would make one cut and say nothing: version 56 makes it refuse the file). */
+export const usesSplitPieces = (part) => part.features.some((f) => f.type === 'split' && ((f.pieces ?? 1) > 1 || (f.connector ?? 'none') !== 'none'));
 export const usesSplit = (part) => part.exportVisibleOnly === true || part.features.some((f) => f.type === 'split' || f.type === 'removebody' || f.type === 'envelope' || f.type === 'cells' || f.type === 'web' || f.type === 'panels');   // 0.13 ORS4.28: Remove body is the same kind of new data (version 8)
 
 /**
@@ -737,6 +778,68 @@ export function edgeOntoPlane(e, p, gap, R) {
   return rigid(Rm, m, mul(n, side * (gap || 0) - h));
 }
 /**
+ * 0.14 MW.555: the size a SizeRef means now → { kind: 'edge'|'diam'|'dist', v (mm), d (unit direction, or null for a diameter), names (the face names it is made of) }.
+ * R answers like the other refs: R.edge(ref) { type, a, b }, R.face(ref) { type, n, at, o, r }, R.fail(words).
+ */
+export function sizeOf(sp, R) {
+  if (!sp) R.fail(t('model.bodies.match.pick_both'));
+  if (sp.edge) {
+    const e = R.edge(sp.edge);
+    if (e.type !== 'line') R.fail(t('model.bodies.match.straight'));
+    const v = sub(e.b, e.a), l = len(v);
+    if (!(l > 1e-9)) R.fail(t('model.bodies.line.no_length'));
+    return { kind: 'edge', v: l, d: mul(v, 1 / l), names: [...sp.edge.faces] };
+  }
+  if (sp.face) {
+    const fc = R.face(sp.face);
+    if (fc.type !== 'cylinder' || !(fc.r > 0)) R.fail(t('model.bodies.match.round'));
+    return { kind: 'diam', v: 2 * fc.r, d: null, names: [sp.face.name] };
+  }
+  if (Array.isArray(sp.faces) && sp.faces.length === 2) {
+    const [p, q] = sp.faces.map((x) => R.face(x));
+    if (p.type !== 'plane' || q.type !== 'plane' || !p.n || !q.n) R.fail(t('model.bodies.match.flat'));
+    const n = mul(p.n, 1 / len(p.n)), m = mul(q.n, 1 / len(q.n));
+    if (len(cross(n, m)) > 1e-6) R.fail(t('model.bodies.match.parallel'));
+    const o = (x) => x.at || x.o;
+    const v = Math.abs(dot(sub(o(q), o(p)), n));
+    if (!(v > 1e-9)) R.fail(t('model.bodies.match.no_gap'));
+    return { kind: 'dist', v, d: n, names: sp.faces.map((x) => x.name) };
+  }
+  return R.fail(t('model.bodies.match.pick_both'));
+}
+/**
+ * 0.14 MW.555: Match size → { s: [sx, sy, sz], from, to, fixed: { n, o } | null }. `own` = the ids of the scaled bodies; R.bodyOf(faceName) = the body a face
+ * belongs to (or null). The size picked on the scaled bodies is made equal to the size picked on another body; refused in words when the other size
+ * is on the scaled body itself (the two would depend on each other), the two are not the same kind, a diameter is asked Along one direction (an ellipse),
+ * the direction is not along X, Y or Z, or the factor is not above zero.
+ */
+export function matchScale(f, R, own) {
+  const m = f.match;
+  if (!m || !m.a || !m.b) R.fail(t('model.bodies.match.pick_both'));
+  const a = sizeOf(m.a, R), b = sizeOf(m.b, R);
+  if (a.kind !== b.kind) R.fail(t('model.bodies.match.kinds'));
+  for (const n of a.names) { const id = R.bodyOf(n); if (!id || !own.includes(id)) R.fail(t('model.bodies.match.own')); }
+  for (const n of b.names) { const id = R.bodyOf(n); if (id && own.includes(id)) R.fail(t('model.bodies.match.loop')); }
+  if (m.along && a.kind === 'diam') R.fail(t('model.bodies.match.diam_even'));
+  const k = b.v / a.v;
+  if (!(k > 0) || !Number.isFinite(k)) R.fail(t('model.brep_bodies.scale.factor_positive'));
+  let s = [k, k, k];
+  if (m.along) {
+    const i = [0, 1, 2].find((j) => Math.abs(a.d[j]) > 1 - 1e-9);
+    if (i === undefined) R.fail(t('model.bodies.match.axis'));
+    s = [1, 1, 1]; s[i] = k;
+  }
+  let fixed = null;
+  if (f.fixed) {
+    const fc = R.face(f.fixed);
+    if (fc.type !== 'plane' || !fc.n) R.fail(t('model.bodies.match.fixed_flat'));
+    fixed = { n: mul(fc.n, 1 / len(fc.n)), o: fc.at || fc.o };
+  }
+  return { s, from: a.v, to: b.v, fixed };
+}
+/** 0.14 MW.555: the centre a scale turns about: c itself, or c laid onto the fixed face's plane (that plane stays where it is). */
+export const scaleCentre = (c, fixed) => (fixed ? sub(c, mul(fixed.n, dot(sub(c, fixed.o), fixed.n))) : c);
+/**
  * Equal gaps: items [{ id, lo, hi }] are the bodies' extents along the direction. The first and last (by their middles) stay;
  * → { gap (negative = they overlap by that much), shifts: { id: distance along the direction } }.
  */
@@ -756,7 +859,7 @@ export const unmove = (M, p) => { const q = [p[0] - M[12], p[1] - M[13], p[2] - 
 
 /** 0.14 MW.183: a Move body an older reader would refuse or, worse, build without its gap or its lines (the file then says so). */
 export const usesPathLength = (part) => part.features.some((f) => f.type === 'pathpattern' && f.spacing === 'length');   // 0.14 MW.544: an older PartCraft would spread the copies to the end of the path
-export const usesMoveFrames = (part) => part.features.some((f) => f.type === 'movebody' && (f.mode === 'frames' || f.mode === 'space' || f.align !== undefined || !!f.gap || !!f.fromFrame || !!f.toFrame || !!f.lines));
+export const usesMoveFrames = (part) => part.features.some((f) => (f.type === 'scalebody' && !!f.match) || f.type === 'movebody' && (f.mode === 'frames' || f.mode === 'space' || f.align !== undefined || !!f.gap || !!f.fromFrame || !!f.toFrame || !!f.lines));
 
 /**
  * Where the instances of a path pattern sit, along a path of total length L, the seed's own spot at arc length s0.

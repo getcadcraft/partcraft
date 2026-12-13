@@ -16,7 +16,7 @@
  */
 import * as V from './vec.js';
 import { insideLoops } from './sketch.js';
-import { panelLocal, panelFlat, secOf, secDirs, bendFlat, faceARadius, nearLoops, clipLoops } from './sheet-mesh.js';
+import { panelLocal, panelFlat, secOf, secDirs, bendFlat, faceARadius, nearLoops, clipKeep } from './sheet-mesh.js';
 import { arcPoints } from './sheet-flat.js';
 import { SHEET_STARTS, bendIds } from './sheetmetal.js';
 import { t } from './i18n.js';
@@ -118,7 +118,7 @@ function matchers(state, size) {
 /** A panel's local triangle cut by its clip lines (a converted sharp corner), as a list of triangles. */
 function clipTri(tri, clips) {
   let loops = [tri];
-  for (const c of clips) loops = clipLoops(loops, c.na, c.nb, c.c);
+  for (const c of clips) loops = clipKeep(loops, c);
   const out = [];
   for (const l of loops) for (let i = 1; i + 1 < l.length; i++) out.push([l[0], l[i], l[i + 1]]);
   return out;

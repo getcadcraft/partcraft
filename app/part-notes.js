@@ -60,6 +60,9 @@ export function cleanOn(on) {
 }
 
 /** A file's `notes` → the clean list (a broken note is dropped; the rest renumbered only when numbers clash). */
+/** 0.15 MW.604: the picture of the view kept on a note: a small JPEG as a data address, at most MAX_PIC characters; anything else is dropped. */
+export const MAX_PIC = 90000;
+export const cleanPic = (v) => (typeof v === 'string' && v.length <= MAX_PIC && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
 export function cleanNotes(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [], ids = new Set(), ns = new Set();
@@ -72,7 +75,7 @@ export function cleanNotes(raw) {
     let n = Number.isInteger(r.n) && r.n > 0 && !ns.has(r.n) ? r.n : null;
     const replies = cleanReplies(r.replies);
     out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, at: r.at.map(r6), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost,
-      ...(r.ai === true ? { ai: true } : {}), ...(replies.length ? { replies } : {}) });
+      ...(r.ai === true ? { ai: true } : {}), ...(cleanPic(r.pic) ? { pic: cleanPic(r.pic) } : {}), ...(replies.length ? { replies } : {}) });
     if (id) ids.add(id); if (n) ns.add(n);
   }
   let seq = 1;
@@ -88,13 +91,13 @@ const nextId = (part) => { const used = new Set(list(part).map((x) => x.id)); le
 const nextN = (part) => list(part).reduce((m, x) => Math.max(m, x.n), 0) + 1;
 
 /** Add a note: { text, on, at, by? } → the note, or { error } (empty text, too many, a reference nobody can keep). */
-export function addNote(part, { text, on, at, by = '', date, ai = false } = {}) {
+export function addNote(part, { text, on, at, by = '', date, ai = false, pic = '' } = {}) {
   const tx = clean1(text, MAX_TEXT).trim();
   if (!tx) return { error: 'notes.err.empty' };
   if (list(part).length >= MAX_NOTES) return { error: 'notes.err.many' };
   const o = cleanOn(on);
   if (!o || !pt3(at)) return { error: 'notes.err.where' };
-  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}) };
+  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}), ...(cleanPic(pic) ? { pic: cleanPic(pic) } : {}) };
   (part.notes = list(part).slice()).push(note);
   return note;
 }

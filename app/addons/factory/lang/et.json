@@ -1,0 +1,15 @@
+{
+  "@locale": "et",
+  "@name": "Eesti",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Tehasepõrand",
+  "factory.part.note": "Postita programm jaotises Valmistamine (Postita… või Saada masinasse…), seejärel anna see ModelCrafti tehase tööjärjekorda või salvesta see töö failina.",
+  "factory.part.none": "Selles seansis pole veel programmi postitatud.",
+  "factory.part.last": "Viimati postitatud: {file}, post {post}.",
+  "factory.part.queue": "Lisa tehase tööjärjekorda",
+  "factory.part.queued": "{file} ootab tehase tööjärjekorras ({n} ootel).",
+  "factory.part.noStore": "See brauser ei hoia andmeid: salvesta selle asemel töö fail.",
+  "factory.part.save": "Salvesta töö failina",
+  "factory.safety": "See ei ole ohutussüsteem ega kuulu ühegi ohutusahela koosseisu. Ainsad ohutusfunktsioonid on masinate enda kaitsed, blokeeringud ja hädaseiskamisnupud.",
+  "factory.jobs.waiting": "PartCraftist ootel töid: {n}."
+}

@@ -130,7 +130,7 @@ export function lpatternOffsets(f, r) {
     const [i, j] = cellOf(f, k), v = [d[0] * a.spacing * i, d[1] * a.spacing * i, d[2] * a.spacing * i];
     offsets.push(d2 ? [v[0] + d2[0] * b.spacing * j, v[1] + d2[1] * b.spacing * j, v[2] + d2[2] * b.spacing * j] : v);
   }
-  return { total, offsets, spacing: a.spacing, ...(b ? { spacing2: b.spacing } : {}) };
+  return { total, offsets, spacing: a.spacing, dir: d, ...(b ? { spacing2: b.spacing } : {}) };
 }
 
 /**

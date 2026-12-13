@@ -93,12 +93,12 @@ export function taperSolid(M, T, groups, { tn, z0, h, segs, fail }) {
   return solids.reduce((a, b) => T(a.add(b)));
 }
 
-export function taperSurfs(groups, frame, { id, tn, z0, h }, has) {
+export function taperSurfs(groups, frame, { id, tn, z0, h, kind = 'side' }, has) {
   const surfs = [];
   const at = (p, z) => V.add(V.toWorld(frame, p[0], p[1]), V.mul(frame.n, z));
   for (const g of groups) for (const c of g) for (const s of c.segs) {
     if (!has(s.id)) continue;
-    const nm = `${id}.side:${s.id}`;   // i18n-ignore: a face name (identifier)
+    const nm = `${id}.${kind}:${s.id}`;   // i18n-ignore: a face name (identifier); MW.341: side2 for the second direction
     if (s.type === 'line') {
       const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), left = [-(s.b[1] - s.a[1]) / l, (s.b[0] - s.a[0]) / l];
       const shift = (p, z) => at([p[0] + left[0] * z * tn, p[1] + left[1] * z * tn], z);

@@ -15,8 +15,12 @@
  * Scales are the ISO 5455 series (1:1, 1:2, 1:5, 1:10 … and 2:1, 5:1, 10:1).
  */
 import * as V from './vec.js';
-import { CP1252, SUBST, charAdvance } from './font.js';
-import { t } from './i18n.js';
+import { CP1252, SUBST, charAdvance, setFace, FACES } from './font.js';
+import { t as appT, fill as fillWords } from './i18n.js';
+import { wordsFor } from './drawing-lang.js';   // MW.385: the language of the drawing
+let words = null;   // the chosen language's words while a sheet is composed (MW.385)
+/** The app's word, or the drawing language's while a sheet is composed (a key it lacks stays the app's). */
+const t = (key, vars = {}) => { const v = words && words[key]; return typeof v === 'string' ? fillWords(v, vars) : appT(key, vars); };
 import { screwValues, FIT_KINDS } from './screw-sizes.js';   // 0.14 MW.159
 import { MAX_REVISIONS, nameFeatures } from './part.js';
 import { sheetsOf, viewIds, viewSheet, addedView, layoutOf, alignOf, parentOf, breaksFor } from './drawing-model.js';   // ORS4.12: the saved model
@@ -498,18 +502,34 @@ export function meshAddedViews(M, mesh, data, drawing) {
       const o = rc.poly ? V.mul(dir, rc.depth) : V.add(V.add(V.mul(right, rc.at[0]), V.mul(up, rc.at[1])), V.mul(dir, rc.depth));
       const bar = keep(rc.poly ? M.Manifold.extrude([rc.poly], rc.top - rc.depth) : M.Manifold.cylinder(rc.top - rc.depth, rc.r, rc.r, BREAKOUT_SIDES));
       const prism = keep(bar.warp((p) => { const x = p[0], y = p[1], z = p[2]; for (let k = 0; k < 3; k++) p[k] = o[k] + right[k] * x + up[k] * y + dir[k] * z; }));
+      const sec = rc.section;   // MW.615: a window on a section view is cut out of what the section shows, to `deep` below its plane
+      const shown = sec ? rc.deep : rc.depth;
       if (mesh.cut) {   // MW.178: part by part; a part left uncut stays whole in the pocket
-        const r = cutByParts(M, mesh, mesh.cut(b.of), [{ planes: [], cut: (solid, hold) => hold(solid.subtract(prism)) }], rc.basis, rc.depth, 1e-5 * size);
+        // an aligned or stepped section moves its pieces: its window with an assembly cut part by part is not made here
+        if (sec && sec.pieces.some((q) => q.turn || q.shift) || (sec && sec.pieces.length !== 1)) { data.missing.push(b.id); continue; }
+        const planes = sec ? sec.pieces[0].keep : [];
+        const op = { planes, cut: (solid, hold) => hold(planes.reduce((m, h) => hold(m.trimByPlane(V.mul(h.n, -1), -h.d)), solid).subtract(prism)) };
+        const r = cutByParts(M, mesh, mesh.cut(b.of), [op], rc.basis, rc.depth, 1e-5 * size);
         if (!r) { data.missing.push(b.id); continue; }
         const v = projectView(r.mesh, meshEdges(r.mesh), rc.basis, { hidden: false });
-        data.breakouts[b.id] = { of: b.of, depth: rc.depth, visible: inWindow(v.visible, b), cut: r.cuts.flatMap((c) => c.segs), cuts: r.cuts };
+        data.breakouts[b.id] = { of: b.of, depth: shown, visible: inWindow(v.visible, b), cut: r.cuts.flatMap((c) => c.segs), cuts: r.cuts };
         continue;
       }
-      const rest = keep(whole.subtract(prism));
+      let base = whole;
+      if (sec) {   // the section first (its pieces turned or moved as the section draws them), then the pocket
+        base = null;
+        for (const piece of sec.pieces) {
+          let m = whole;
+          for (const h of piece.keep) m = keep(m.trimByPlane(V.mul(h.n, -1), -h.d));
+          m = placeSolid(m, piece, keep);
+          base = base ? keep(base.add(m)) : m;
+        }
+      }
+      const rest = keep(base.subtract(prism));
       if (rest.isEmpty()) { data.missing.push(b.id); continue; }
       const cutMesh = meshOfManifold(rest);
       const v = projectView(cutMesh, meshEdges(cutMesh), rc.basis, { hidden: false });
-      data.breakouts[b.id] = { of: b.of, depth: rc.depth, visible: inWindow(v.visible, b), cut: cutOutline(cutMesh, rc.basis, rc.depth, 1e-5 * size) };
+      data.breakouts[b.id] = { of: b.of, depth: shown, visible: inWindow(v.visible, b), cut: cutOutline(cutMesh, rc.basis, rc.depth, 1e-5 * size) };
     } catch { data.missing.push(b.id); } finally {
       for (const m of live) { try { m.delete(); } catch { /* gone */ } }
     }
@@ -738,9 +758,14 @@ export function autoPaper(views, revH = 0, opts = {}) {
   return AUTO_PAPERS.find((k) => sheetScale(views, k, revH, opts) >= target - 1e-12) || 'a0';
 }
 
+/** MW.385: the thin pen of each line group (mm), after the thick one. */
+export const LINE_GROUP_THIN = { 0.25: 0.13, 0.35: 0.18, 0.5: 0.25, 0.7: 0.35 };
+
 /** The words under an added view. */
-function addedLabel(v, entry, len = fmtLen) {
+function addedLabel(v, entry, len = fmtLen, std = 'iso') {
   if (v.type === 'standard') return t('draw.std.' + v.std);
+  if (std === 'asme' && v.type === 'section') return t('draw.label.section_asme', { l: v.letter });   // MW.385
+  if (std === 'asme' && v.type === 'detail') return t('draw.label.detail_asme', { l: v.letter });
   if (v.type === 'section') return t('draw.label.section', { l: v.letter });
   if (v.type === 'detail') return t('draw.label.detail', { l: v.letter });
   if (v.type === 'aux') return t(v.face ? 'draw.label.aux_face' : 'draw.label.aux', { l: v.letter });
@@ -791,13 +816,20 @@ export function composeSheets(data, opts = {}) {
   return sheetsOf(opts.drawing || {}).map((s) => composeSheet(data, { ...opts, sheetId: s.id }));
 }
 
-export function composeSheet(data, { name = t('model.drawing.default_name'), date = new Date(), paper = null, drawing = {}, annotate = null, material = '', holes = null, mass = null, sheetId = 's1', model = null, asm = null } = {}) {   // model: drawing-dims.js dimModel (ORS4.11); asm: asm-sheet.js (ORS4.14)
+export function composeSheet(data, opts = {}) {
+  const dr = opts.drawing || {}, prev = words;
+  words = dr.language ? wordsFor(dr.language) : null;   // MW.385: the words come from the app's lang file of that language
+  setFace(dr.font);
+  try { const sheet = composeSheetIn(data, opts); sheet.font = FACES[dr.font] ? dr.font : 'sans'; return sheet; } finally { words = prev; }
+}
+function composeSheetIn(data, { name = t('model.drawing.default_name'), date = new Date(), paper = null, drawing = {}, annotate = null, material = '', holes = null, mass = null, sheetId = 's1', model = null, asm = null, hatchFor = null } = {}) {   // model: drawing-dims.js dimModel (ORS4.11); asm: asm-sheet.js (ORS4.14)
   const revs = (drawing.revisions || []).slice(-MAX_REVISIONS), revH = revs.length ? 7 + 5 * revs.length : 0;
   const views = data.views;
   const bw = (v) => v.box.u1 - v.box.u0, bh = (v) => v.box.v1 - v.box.v0;
   const sheets = sheetsOf(drawing);
   const sheetDef = sheets.find((q) => q.id === sheetId) || sheets[0], isFirst = sheetDef.id === 's1';
   const first = drawing.projection === 'first';
+  const std = drawing.standard === 'asme' ? 'asme' : 'iso';   // MW.385
   const SU = DU.plain(drawing.units);   // MW.256: null = millimeters
   const len = SU ? (v) => DU.figure(v, SU) : fmtLen;
   const frontBreaks = (k) => breaksFor(drawing, k);
@@ -813,6 +845,7 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
   const revW = Math.min(150, W - 2 * margin0 - 40);
   const margin = margin0, gap = 18, tbH = 40, tbW = Math.min(180, W - 2 * margin0);
   const strokes = { visible: { width: 0.5, dash: null, segs: [] }, hidden: { width: 0.25, dash: [2, 1], segs: [] }, thin: { width: 0.18, dash: null, segs: [] }, chain: { width: 0.18, dash: [8, 1.5, 1.5, 1.5], segs: [] }, border: { width: 0.7, dash: null, segs: [] } };
+  if (drawing.lineGroup) { const th = drawing.lineGroup, tn = LINE_GROUP_THIN[th] || th / 2; Object.assign(strokes.visible, { width: th }); strokes.hidden.width = tn; strokes.thin.width = tn; strokes.chain.width = tn; }   // MW.385: the line group
   const extra = [];
   // MW.165: center marks and lines have the chain pen, or their own when the drawing sets other dashes
   const ownDashes = drawing.centers?.pattern ? { width: strokes.chain.width, dash: [...drawing.centers.pattern], segs: [], center: true } : null;
@@ -1083,13 +1116,27 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
   /** The hatch of a cut view (view units): MW.178, part by part where the geometry says whose face is whose. */
   const hatchCut = (k, src) => {
     const s = maps[k].s;
-    if (!src.cuts || !asm?.hatchFor) return hatch(src.cut, 2.5 / s);
+    const hf = asm?.hatchFor || hatchFor;   // MW.554: a part's bodies take it too
+    if (!src.cuts || !hf) return hatch(src.cut, 2.5 / s);
     return src.cuts.flatMap((c) => {
-      const h = asm.hatchFor(c.part);
+      const h = hf(c.part);
       const lines = h.pattern !== PLAIN_PATTERN && PATTERNS[h.pattern]
         ? hatchSegs(loopsOfSegs(c.segs), h.pattern, h.spacing / 3.175 / s, h.angle - PATTERNS[h.pattern].lines[0].angle) : null;
       return lines || hatch(c.segs, h.spacing / s, h.angle);
     });
+  };
+  /** One broken-out window of view k: what the pocket shows, its hatched cut faces, and its boundary. */
+  const putWindow = (k, b) => {
+    const g = data.breakouts[b.id];
+    put(k, 'visible', g.visible);
+    put(k, 'visible', inWindow(g.cut, b));
+    put(k, 'thin', hatchCut(k, g));
+    const poly = outlinePoly(b);
+    if (poly) put(k, 'thin', poly.map((p, i) => [...p, ...poly[(i + 1) % poly.length]]));   // MW.193: the drawn boundary itself
+    else {
+      const c = toSheet(k, b.at[0], b.at[1]);
+      strokes.thin.segs.push(...rippleSegs(c[0], c[1], b.r * maps[k].s));
+    }
   };
   /** A view's visible and hidden lines, with its broken-out sections let in. */
   const putBody = (k, visible, hidden) => {
@@ -1098,18 +1145,7 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
     for (const b of outs) { vis = outWindow(vis, b); hid = outWindow(hid, b); }
     put(k, 'visible', vis);
     if (hid.length) put(k, 'hidden', hid);
-    for (const b of outs) {
-      const g = data.breakouts[b.id];
-      put(k, 'visible', g.visible);
-      put(k, 'visible', inWindow(g.cut, b));
-      put(k, 'thin', hatchCut(k, g));
-      const poly = outlinePoly(b);
-      if (poly) put(k, 'thin', poly.map((p, i) => [...p, ...poly[(i + 1) % poly.length]]));   // MW.193: the drawn boundary itself
-      else {
-        const c = toSheet(k, b.at[0], b.at[1]);
-        strokes.thin.segs.push(...rippleSegs(c[0], c[1], b.r * maps[k].s));
-      }
-    }
+    for (const b of outs) putWindow(k, b);
   };
   const viewNames = new Map();   // ORS4.11: a view's name steps below dimensions put under it
   const viewLabels = [];   // MW.439: a view's label can be taken hold of; labelOffset (sheet mm, layout[view]) moves it from its place
@@ -1140,13 +1176,18 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
       putTangent(k, en.src.tangent);
       putReference(k, en.src.reference);
       putStates(k, en.src.phantom);
-      under(k, named(k, addedLabel(en.def, en, len)));
+      under(k, named(k, addedLabel(en.def, en, len, std)));
     } else if (en.kind === 'section') {
-      put(k, 'visible', en.src.visible);
-      put(k, 'visible', en.src.cut);
-      put(k, 'thin', hatchCut(k, en.src));
+      // MW.615: broken-out windows on a section view: the section's lines and hatch stay outside each window, the cut-open pocket shows inside
+      const outs = holesIn(k);
+      let vis = en.src.visible, cutL = en.src.cut, hat = hatchCut(k, en.src);
+      for (const b of outs) { vis = outWindow(vis, b); cutL = outWindow(cutL, b); hat = outWindow(hat, b); }
+      put(k, 'visible', vis);
+      put(k, 'visible', cutL);
+      put(k, 'thin', hat);
+      for (const b of outs) putWindow(k, b);
       putTangent(k, en.src.tangent);
-      under(k, named(k, en.def ? addedLabel(en.def, en, len) : t('model.drawing.section')));
+      under(k, named(k, en.def ? addedLabel(en.def, en, len, std) : std === 'asme' ? t('draw.label.section_asme', { l: 'A' }) : t('model.drawing.section')));
       if (k === 'section') traceA();
     } else if (en.kind === 'flat') {
       put(k, 'visible', flatSegments(en.src));
@@ -1159,7 +1200,7 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
         const r = rot * Math.PI / 180;
         texts.push({ x: (a[0] + b[0]) / 2 - Math.sin(r) * 1.2, y: (a[1] + b[1]) / 2 + Math.cos(r) * 1.2, size: 2.5, text: t((bd.up ? 'sheet.flat.note_up' : 'sheet.flat.note_down') + (bd.no ? '_n' : ''), { no: bd.no, angle: fmtLen(bd.angle), r: len(bd.r) }).replace('%%d', '°'), anchor: 'middle', rot });
       }
-      under(k, named(k, addedLabel(en.def, en, len)));
+      under(k, named(k, addedLabel(en.def, en, len, std)));
     } else if (en.kind === 'detail') {
       const dd = en.detail, src = en.src, isSec = !!src.cut;
       const letter = k === 'detail' ? 'B' : en.def.letter;
@@ -1175,7 +1216,12 @@ export function composeSheet(data, { name = t('model.drawing.default_name'), dat
       if (isSec) put(k, 'thin', clipToCircle(hatchCut(k, src), dd.at, dd.r));
       const dc = toSheet(k, dd.at[0], dd.at[1]);
       strokes.thin.segs.push(...circleSegs(dc[0], dc[1], dd.r * maps[k].s));
-      texts.push({ x: dc[0], y: dc[1] - dd.r * maps[k].s - 6, size: 3.5, text: t('model.drawing.view_scaled', { view: k === 'detail' ? t('model.drawing.detail') : addedLabel(en.def, en, len), scale: scaleLabel(maps[k].s) }), anchor: 'middle' });
+      if (std === 'asme') {   // MW.385: the name, then SCALE beneath it
+        const ny = dc[1] - dd.r * maps[k].s - 6;
+        texts.push({ x: dc[0], y: ny, size: 3.5, text: k === 'detail' ? t('draw.label.detail_asme', { l: 'B' }) : addedLabel(en.def, en, len, std), anchor: 'middle' });
+        texts.push({ x: dc[0], y: ny - 4.4, size: 3, text: t('draw.label.scale_asme', { scale: scaleLabel(maps[k].s) }), anchor: 'middle' });
+      } else
+      texts.push({ x: dc[0], y: dc[1] - dd.r * maps[k].s - 6, size: 3.5, text: t('model.drawing.view_scaled', { view: k === 'detail' ? t('model.drawing.detail') : addedLabel(en.def, en, len, std), scale: scaleLabel(maps[k].s) }), anchor: 'middle' });
     }
     // the two zigzag lines where a stretch has been taken out
     const m = maps[k];
@@ -1493,6 +1539,8 @@ export async function toPdf(sheetOrSheets) {
   const list = [].concat(sheetOrSheets);
   const pages = [];
   let missing = 0;
+  const face = FACES[list[0]?.font] ? list[0].font : 'sans';   // MW.385: the font pick
+  setFace(face);
   for (const sheet of list) {
     const page = pageContent(sheet);
     missing += page.missing;
@@ -1500,7 +1548,7 @@ export async function toPdf(sheetOrSheets) {
     const packed = await deflate(content);
     pages.push({ w: sheet.w, h: sheet.h, content: packed || content, flate: !!packed, images: page.images });
   }
-  return { bytes: assemble(pages, list[0].name, list[0].stampText), missing };
+  return { bytes: assemble(pages, list[0].name, list[0].stampText, FACES[face]), missing };
 }
 
 /** ORS4.13: a sheet picture (a JPEG data URL) → { bytes, width, height, colors } for the PDF, or null when it is not a JPEG. */
@@ -1587,7 +1635,7 @@ async function deflate(bytes) {
   } catch { return null; }
 }
 
-function assemble(pages, title, stampText) {
+function assemble(pages, title, stampText, fontFace = FACES.sans) {
   const enc = new TextEncoder();
   const parts = [], offsets = [];
   let size = 0;
@@ -1611,9 +1659,9 @@ function assemble(pages, title, stampText) {
     obj(contentId, ['<< /Length ' + q.content.length + (q.flate ? ' /Filter /FlateDecode' : '') + ' >>\nstream\n', q.content, '\nendstream']);
   };
   page(0);
-  obj(5, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  obj(5, '<< /Type /Font /Subtype /Type1 /BaseFont /' + fontFace.pdf + ' /Encoding /WinAnsiEncoding >>');
   obj(6, '<< /Title (' + winAnsi(String(title || '')).str + ') /Producer (PartCraft) /Creator (PartCraft)' + (stampText && /^CCSTAMP1:[A-Za-z0-9_-]+$/.test(stampText) ? ' /Subject (' + stampText + ')' : '') + ' /CreationDate (' + date + ') >>');   // 0.14 MW.304: Subject holds the stamp of the part this was made from
-  obj(7, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  obj(7, '<< /Type /Font /Subtype /Type1 /BaseFont /' + fontFace.pdfBold + ' /Encoding /WinAnsiEncoding >>');
   for (let i = 1; i < pages.length; i++) page(i);
   pages.forEach((q, i) => (q.images || []).forEach((im, k) => obj(imageStart[i] + k, ['<< /Type /XObject /Subtype /Image /Width ' + im.width + ' /Height ' + im.height + ' /ColorSpace /' + (im.colors === 1 ? 'DeviceGray' : 'DeviceRGB') + ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n', im.bytes, '\nendstream'])));
   const xref = size;

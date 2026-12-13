@@ -22,6 +22,7 @@
 import * as A from './assembly.js';
 import * as CF from './asm-config.js';
 import { baseOf } from './asm-config-read.js';
+import { outSet } from './asm-out.js';
 import { t } from './i18n.js';
 
 export const MAX_ROWS = 500, MAX_COLS = 400;
@@ -191,15 +192,7 @@ export function checkTable(asm, rowId = null) {
 
 // ---------------------------------------------------------------- who is out, which joints are held off
 
-/** Instances that are out: the flag, and the copies of a source that is out (patterns, mirrors, hole sets name their source). */
-export function outSet(asm) {
-  const out = new Set(asm.instances.filter((i) => i.out).map((i) => i.id));
-  const patterns = new Map((asm.patterns || []).map((p) => [p.id, p]));
-  for (const p of patterns.values()) if (p.source && out.has(p.source)) for (const c of p.copies || []) out.add(c);
-  for (const m of asm.mirrors || []) if (out.has(m.source)) for (const c of [m.copy, ...(m.copies || [])]) if (c) out.add(c);
-  for (const h of asm.holeSets || []) if (out.has(h.source)) for (const c of h.copies || []) out.add(c);
-  return out;
-}
+export { outSet };   // asm-out.js (a leaf assembly.js reads too)
 
 /** Joints with an end that is out: held off (kept, not deleted) with the reason in words. */
 export function heldOffJoints(asm) {

@@ -64,6 +64,7 @@ import * as CB from './sketch-comb.js';                                    // 0.
 import { analyze } from './solver.js';
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.14 MW.358
+import * as GR from './sketch-grid.js';   // 0.15 MW.620: a grid in the part's unit, with snap
 import { readSize } from './typed-size.js';   // 0.14 MW.164
 import { mid2 as mid } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
 
@@ -114,6 +115,7 @@ export class SketchEditor {
     this.active = false;
     this.pointers = new Map();
     this.autoRelations = true;
+    this.grid = false;          // 0.15 MW.620: the grid on the plane, spaced in the part's unit, with snap to it (Grid on the sketch bar)
     this.dimDraw = true;        // 0.6 PU.1: type sizes while drawing (Settings › PartCraft)
     this.pasteClip = null;      // { clip, label } while the paste tool runs
     this.bind();
@@ -346,8 +348,12 @@ export class SketchEditor {
       const d = curveDist(sk, e, p) * this.view.s;
       if (d <= SNAP_CURVE * this.reach && (!best || d < best.d)) best = { xy: project(sk, e, p), on: e.id, d };
     }
-    return best || { xy: p };
+    if (best) return best;
+    return this.grid ? { xy: [GR.snapTo(p[0], this.gridStep()), GR.snapTo(p[1], this.gridStep())], grid: true } : { xy: p };   // 0.15 MW.620: nothing nearer: the grid line
   }
+  /** The grid's spacing now (mm): a whole step of the part's unit that keeps the lines apart on screen. */
+  gridStep() { return GR.stepFor(PU.current(), this.view.s); }
+  setGrid(on) { this.grid = !!on; this.draw(); }
 
   // ---------------------------------------------------------------- events
   bind() {
@@ -1310,6 +1316,7 @@ export class SketchEditor {
       if (e.construction) return T.cons;
       return info.determined.has(e.id) ? T.full : T.under;
     };
+    if (this.grid) GR.draw(ctx, this.view, { w, h }, PU.current(), { minor: T.grid || T.axis, major: T.axis });   // 0.15 MW.620
     // axes through the origin
     const o = this.toScreen([0, 0]);
     ctx.lineWidth = 1;

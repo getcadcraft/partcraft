@@ -53,6 +53,8 @@ The picture is redrawn as if seen square on, takes that size, and lies level whe
 
 Start a sketch on the plane or face that holds the picture: the picture shows under the sketch at the same scale, and you draw on top of it. Nothing snaps to the picture. To have the outline traced for you instead, once, see [A sketch from a photo](topic:sketch-basics).
 
+With a picture of the front, side or top of a part on each plane, draw the outline of each view as a closed sketch, then make the body in one step with [Solid from outlines](topic:outlines).
+
 ## What a reference picture is not
 
 It is saved in the part file, but it is never part of the solid, a drawing, an export or a render, and it is not a label stuck on the part. It stays where it was put: if the face it lies on moves or is deleted, the picture does not follow. A part keeps up to 24 pictures and about 7 MB of picture data. A part with pictures needs this version of PartCraft or a newer one: an older one says the file is from a newer version.

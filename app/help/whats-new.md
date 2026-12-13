@@ -44,13 +44,27 @@ This is what changed in PartCraft 0.12.1, a patch release to 0.12. It switches o
 - An add-on that opens its own screen clears the start card.
 - A new version of the Problems panel, one shared pen and stylus handler, About › Report a problem that can add the steps you took, the icon set on every button, and larger icons in the browser tab.
 
+## 0.15 (in the lab)
+
+- PartCraft: a standoff can have ribs, and a wall rule per part (thickness, draft, clearance) sets where Shell, Draft, Lip and groove and Printed hardware start.
+- PartCraft: Split cuts a body into up to ten equal pieces in one step, with pegs or dowels where they meet.
+
 ## 0.14 (in the lab)
 
+- Assemblies and Move body: a free part's turn handle gets a Pivot (type it or click a face point, then Reset pivot), and Move body can turn about a line through two points.
+- Assemblies: unload the parts you are not working on, and open a big assembly with only chosen parts loaded.
+- Patterns: copies at the points of a sketch (Point pattern), skips on a Path pattern, and the spacing of a Linear pattern (or the angle of a part-turn Circular one) dragged with an arrow in the view.
+- Harness in 3-D: lead a bundle through points you place and hold it with clips on the parts; clips are counted in the parts list.
+- PartCraft: an assembly can have configurations in a table: which parts are in, which configuration each uses, and joint values.
+- Parameters: a shared parameter file can be updated for every part of an assembly that links it, in one step. (Linking a file to the assembly itself, formulas in joints and patterns, and following the file are not built yet.)
+- In a section of a part with several bodies each body has its own hatch, and a body can be left uncut.
 - Move body lays an edge onto a face or a main plane, so a tilted block sits along another body where you point.
+- Match size makes one body as big as another where you point: an edge length, a diameter or a distance between two faces, and it follows when the other body changes.
 - Laser: one switch turns the output of every layer on or off, and Only this layer sends one layer for a test.
 - Your own properties can be typed in the bill of materials and shown in the configuration table, which assembly drawings can now hold.
 - Holes and hole presets can follow the part's Print clearance, so a printed hole fits the pin it was drawn for.
 - Surfaces fillet: Swap sides for a round with two distances.
+- Surfaces: Control net shows a surface's control points, saves them as a table and checks for doubled points, kinks and spare knots.
 - Extrude and Cut along a line: a sketch line, an edge or an axis sets the direction.
 - Reference pictures take BMP, GIF and AVIF files, and HEIC photos where your system can read them.
 - A parameter's source takes a link, a page and a quote, and Precise mode refuses sizes with no source.
@@ -71,4 +85,7 @@ This is what changed in PartCraft 0.12.1, a patch release to 0.12. It switches o
 - Sketch text: kerning from the font, letter spacing and equal-width figures.
 - Sketches and the parts of an assembly can be set Not pickable, so you click through them to what is behind.
 - Fasten works out preload, tightening torque and the thread engagement a tapped material needs for each screw, and warns when a tapped hole is too shallow.
+- Help: the phone layout of PartCraft and DetailCraft is described as it now works.
 - PartCraft Manufacture: Contour cuts along open lines of edges on the side you choose, can ramp steadily to depth, and takes a side for each outline.
+- PartCraft Manufacture: the stock simulation in a window of its own beside the model.
+- PartCraft Manufacture: machines saved by name with travel and limits; the simulation warns when a program leaves the travel.

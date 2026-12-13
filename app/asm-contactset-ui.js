@@ -118,7 +118,7 @@ export function createContactSetUi(ctx) {
     try {
       r = CS.firstTouch(ST.asm, ST.asmBuilds, ST.M, { joint: jointId, key, from, to, budgetMs: FRAME_BUDGET_MS });
       if (r.timedOut) {
-        console.info('contact sets: search over ' + FRAME_BUDGET_MS + ' ms (' + ST.asm.instances.length + ' parts, ' + CS.activeSets(ST.asm).reduce((n, s) => n + CS.setMembers(ST.asm, s).length, 0) + ' in sets): tested at the released value');
+        console.info('contact sets: search over ' + FRAME_BUDGET_MS + ' ms (' + ST.asm.instances.length + ' parts, ' + CS.activeSets(ST.asm).reduce((n, s) => n + CS.setMembers(ST.asm, s).length, 0) + ' in sets): tested at the released value');   // i18n-ignore: log text for the console, not shown
         const one = CS.firstTouch(ST.asm, ST.asmBuilds, ST.M, { joint: jointId, key, from, to, steps: 1, halvings: 0 });
         r = one.stopped ? { ...one, value: from } : one;
       }

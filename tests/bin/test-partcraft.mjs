@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
+// lane: heavy wsl
+// time-limit: 1790
+// gpu-with: lib public_html/assets/js public_html/assets/scripts public_html/assets/vendor public_html/assets/apps/bimcraft/dev public_html/assets/apps/cadcraft/dev public_html/assets/apps/modelcraft/dev public_html/assets/apps/partcraft/dev fixtures public_html/core tools testfiles
 /**
  * test-partcraft.mjs — PartCraft's DOM-free modules (assets/apps/partcraft/dev): the constrained
  * sketch and its solver, the feature history, real parts built with manifold-3d (volumes, bounding
@@ -49,6 +52,7 @@ let pass = 0, fail = 0, skipped = 0;
 const ok = (c, m) => { if (c) { pass++; if (VERBOSE) console.log('  ok   ' + m); } else { fail++; console.log('  FAIL ' + m); } };
 const skip = (m) => { skipped++; console.log('  skip ' + m); };
 const section = (t) => console.log('\n== ' + t);
+process.on('uncaughtException', (e) => { fail++; console.log('  FAIL uncaught error: ' + String((e && e.stack) || e).split('\n').slice(0, 3).join(' | ')); console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}`); process.exit(1); });   // an uncaught error counts as one failed check and the total still prints (tmp/partcraft-test is left as it was)
 const near = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
 const rel = (a, b, r = 1e-9) => Math.abs(a - b) <= r * Math.max(1, Math.abs(b));
 const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
@@ -1472,6 +1476,7 @@ const runFile = (rel, why) => {
 if (process.argv.includes('--physics')) for (const f of ['tools/live-test/run.mjs', 'tools/breakit-test/part.mjs', 'tools/nl-test/ops.mjs']) runFile(f, 'physics (EG.29, EG.31, SU.891 / SG.7+ ops)');
 if (process.argv.includes('--browser-round3')) for (const f of ['browser-nl-mount', 'browser-asm-contact', 'browser-shell', 'browser-surfaces', 'browser-live', 'browser-breakit']) runFile('tools/partcraft-test/' + f + '.mjs', 'page (round 3)');
 
-if (!KEEP) for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
+// the total first, before any cleanup: the release gate reads this line, and a cleanup problem is a note, never the exit code
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}`);
+if (!KEEP) { try { for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { recursive: true, force: true }); } catch (e) { console.log('note: could not clean ' + TMP + ': ' + e.message); } }
 process.exit(fail ? 1 : 0);

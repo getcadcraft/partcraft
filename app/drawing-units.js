@@ -15,21 +15,26 @@ export { FRACTION_STEPS };
 /** The choices a person is offered. */
 export const CHOICES = ['mm', 'in', 'infrac', 'ftin'];
 export const isInch = (u) => !!u && (u.unit === 'in' || u.unit === 'ftin');
+/** 0.15 MW.620: centimeters and meters, for a part and Measure only (a drawing keeps mm, in and ft-in). */
+export const isMetricPick = (u) => !!u && (u.unit === 'cm' || u.unit === 'm');
+export const PICK_MM = Object.freeze({ cm: 10, m: 1000 });
+export const MEASURE_CHOICES = ['mm', 'cm', 'm', 'in', 'infrac', 'ftin'];
 const isFraction = (u) => isInch(u) && u.style === 'fraction';
 
 /** A saved units object checked and tidied → a new object, or null when it is not one. */
-export function readUnits(v) {
-  if (!v || typeof v !== 'object' || !['mm', 'in', 'ftin'].includes(v.unit)) return null;
+export function readUnits(v, metric = false) {   // metric (0.15 MW.620): cm and m also count (the part's unit and Measure's, never a drawing's)
+  if (!v || typeof v !== 'object' || !(['mm', 'in', 'ftin'].includes(v.unit) || (metric && (v.unit === 'cm' || v.unit === 'm')))) return null;
   if (v.style !== undefined && v.style !== 'decimal' && v.style !== 'fraction') return null;
   if (v.step !== undefined && !FRACTION_STEPS.includes(v.step)) return null;
   const out = { unit: v.unit };
-  if (v.unit !== 'mm' && v.style === 'fraction') { out.style = 'fraction'; out.step = v.step || 16; }
+  if (v.unit !== 'mm' && v.unit !== 'cm' && v.unit !== 'm' && v.style === 'fraction') { out.style = 'fraction'; out.step = v.step || 16; }
   if (v.dual === true) out.dual = true;
+  if (metric && Number.isInteger(v.places) && v.places >= 0 && v.places <= 4) out.places = v.places;   // 0.15 MW.620: decimal places kept with the part's unit (absent = as before)
   return out;
 }
-export const choiceOf = (u) => (!u || u.unit === 'mm' ? 'mm' : u.unit === 'ftin' ? 'ftin' : u.style === 'fraction' ? 'infrac' : 'in');
+export const choiceOf = (u) => (!u || u.unit === 'mm' ? 'mm' : u.unit === 'cm' || u.unit === 'm' ? u.unit : u.unit === 'ftin' ? 'ftin' : u.style === 'fraction' ? 'infrac' : 'in');
 export function unitsFor(choice, step = 16, dual = false) {
-  const base = choice === 'in' ? { unit: 'in' } : choice === 'infrac' ? { unit: 'in', style: 'fraction', step } : choice === 'ftin' ? { unit: 'ftin', style: 'fraction', step } : { unit: 'mm' };
+  const base = choice === 'cm' || choice === 'm' ? { unit: choice } : choice === 'in' ? { unit: 'in' } : choice === 'infrac' ? { unit: 'in', style: 'fraction', step } : choice === 'ftin' ? { unit: 'ftin', style: 'fraction', step } : { unit: 'mm' };
   return dual ? { ...base, dual: true } : base;
 }
 /** Plain millimeters, as every drawing was before: null; else the units. */
@@ -62,6 +67,9 @@ export function figure(mm, u, { dec, sym = '', mark = false, exact = false } = {
   if (mark && !isFraction(u)) words += '"';
   return u.dual ? sym + words + ' [' + sym + mmWords(mm) + ']' : sym + words;
 }
+
+/** MW.385: ASME writes an inch figure below one with no zero before the mark: "0.500" → ".500", "-0.25" → "-.25" (a longer number such as 10.5 is left). */
+export const noLeadZero = (text) => String(text).replace(/(^|[^0-9.])0\.(?=[0-9])/g, '$1.');
 
 /** A tolerance or a limit in inches: four decimals, three when the fourth is a zero, more when it would read zero. */
 function tolInch(mm) {

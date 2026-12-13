@@ -24,6 +24,10 @@ What gets copied is what the feature does: a boss pattern adds material, a cut o
 | **Count** | Total number, **including the original** (1 to 1000) | 3 |
 | **Reverse direction** | Copies go the other way | Off |
 
+### Drag the spacing in the view
+
+With a Linear pattern selected (Spacing, one direction, not both sides), an arrow stands on the second copy. Drag it along the direction: the spacing follows in whole millimetres, the number beside the arrow and the **Spacing** field change with it, and the drag is one undo step. Press Esc during a drag to put the old value back. Type a number in the box beside the arrow (or in the field) and the arrow moves to it; a typed value is kept exactly, such as 12.5. There is no arrow when the spacing is worked out from a length, a face or a point, when both sides are on, or when the spacing is tied to an equation. A copy you skipped has no arrow (do not skip copy 1 if you want it). The arrow is for the first direction only.
+
 ### Use an edge as the direction
 
 1. Click a straight edge of the part in the view. The right panel says **Edge** and shows its length.
@@ -88,6 +92,8 @@ A part that uses **Both sides** or any **How far** choice other than **Spacing**
 | **Count** | Total number, including the original | 6 |
 | **Reverse direction** | Turns the other way | Off |
 
+When **Angle** is less than 360, a curved arrow stands on the last copy: drag it to change the angle in whole degrees (the box beside it follows; typing wins). A full circle has no arrow. A Path pattern has no arrow yet.
+
 The world axes pass through the origin. For a disc not centered on the origin, use a sketch centerline or a revolve's axis.
 
 ### Example: the eight bolt holes of a flange
@@ -114,6 +120,18 @@ What happens when you edit the pattern:
 - **Undo** brings back the previous list, like any other change.
 
 The skip list works the same on the mesh kernel and on Exact Solids, and is kept in the part file. A part with a skip list needs PartCraft 0.13 or later: an older version refuses the file instead of building every copy. A SolidWorks macro made from the part still builds the whole pattern (the macro report says which copies PartCraft skips). A Path pattern takes the same list in the same three ways (copy 1 is the first copy after the original, the last is **Count** minus 1), for features and for bodies, on Exact Solids; a part with a skipped Path-pattern copy needs PartCraft 0.14 or later (file version 47), and an older PartCraft refuses it instead of building every copy. A pattern of bodies also takes the list (checked for a Path pattern).
+
+## Point pattern
+
+A **Point pattern** puts copies of features at the points of a sketch, for holes and bosses that sit where the design says and not at an even spacing.
+
+1. Draw a sketch with a point at every place (the {{ui:Point}} tool). Points that are part of a line or a circle do not count; tick **Also circle centers** to count the centers of the circles too (not construction circles).
+2. Choose {{ui:Point pattern}}, tick the features to copy and choose the **Sketch**.
+3. The first point (the lowest point number) is where the feature already stands. Copy 1 is the feature moved to the second point, copy 2 to the third, and so on. The panel says how many places the sketch has.
+
+Move a point in the sketch and its copy follows. The places are kept in the order of their point numbers, not by where they lie, so a moved point stays the same copy and a skip list keeps pointing at the same copies. **Skip copies** works as for the other patterns (type, tick, or click the copy in the view); copy 1 is the first copy after the original. The sketch needs at least two points.
+
+It works on the mesh kernel and on Exact Solids. A part with a Point pattern needs PartCraft 0.14 or later (file version 55): an older PartCraft refuses the file. A SolidWorks macro made from the part leaves a Point pattern out and says so in its report. Not checked: points on curved faces, several hundred points, and patterns of bodies (a Point pattern copies features only).
 
 ## Mirror
 

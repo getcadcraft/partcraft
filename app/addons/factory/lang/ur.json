@@ -1,0 +1,15 @@
+{
+  "@locale": "ur",
+  "@name": "اردو",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "فیکٹری فلور",
+  "factory.part.note": "Manufacture میں پروگرام پوسٹ کریں («پوسٹ…» یا «مشین کو بھیجیں…»)، پھر اسے ModelCraft میں فیکٹری جاب قطار کو دیں یا جاب فائل کے طور پر محفوظ کریں۔",
+  "factory.part.none": "اس سیشن میں ابھی کوئی پروگرام پوسٹ نہیں ہوا۔",
+  "factory.part.last": "آخری پوسٹ: {file}، {post} کے لیے۔",
+  "factory.part.queue": "فیکٹری جاب قطار میں شامل کریں",
+  "factory.part.queued": "{file} فیکٹری جاب قطار میں انتظار کر رہی ہے ({n} انتظار میں)۔",
+  "factory.part.noStore": "اس براؤزر میں کوئی اسٹوریج نہیں: اس کے بجائے جاب فائل محفوظ کریں۔",
+  "factory.part.save": "جاب فائل کے طور پر محفوظ کریں",
+  "factory.safety": "یہ حفاظتی نظام نہیں، اور نہ کبھی حفاظتی زنجیر کا حصہ ہے۔ مشینوں کے اپنے گارڈز، انٹرلاکس اور ایمرجنسی اسٹاپ ہی واحد حفاظتی افعال ہیں۔",
+  "factory.jobs.waiting": "PartCraft سے انتظار میں جابز: {n}۔"
+}

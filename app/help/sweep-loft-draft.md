@@ -39,8 +39,8 @@ With an **End scale** other than 1 or a **Twist**, the sides are spline surfaces
 
 A pipe is a round tube along a path, in one step: handrails, brake lines, bent tube frames. You draw only the path. It is new in 0.14 and is in the lab.
 
-1. Draw the **path** in one sketch: lines and arcs joined end to end, all in that sketch's plane. Leave the corners sharp.
-2. Choose {{ui:More}}, then {{ui:Pipe}} (in a ribbon layout, {{ui:Pipe}} is also on the {{ui:Features}} tab, beside {{ui:Sweep}}). The selected sketch, or else the most recent sketch with lines or arcs, becomes the path.
+1. Draw the **path**: lines and arcs joined end to end. Leave the corners sharp. It can be one sketch, or several sketches on different planes whose lines meet end to end, so the path can leave its plane. A circle or a closed loop makes a ring pipe with no ends, and a spline is followed smoothly. Or pick model edges (straight edges, circles and arcs), described below.
+2. Choose {{ui:More}}, then {{ui:Pipe}} (in a ribbon layout, {{ui:Pipe}} is also on the {{ui:Features}} tab, beside {{ui:Sweep}}). Model edges you have picked, else the selected sketch, else the most recent sketch with lines, arcs, circles or splines, becomes the path.
 3. In the panel set the sizes.
 
 | Setting | What it does |
@@ -48,9 +48,9 @@ A pipe is a round tube along a path, in one step: handrails, brake lines, bent t
 | **Operation** | Join, cut, keep the overlap, or make a new body |
 | **Outside diameter (mm)** | The diameter of the tube |
 | **Wall (mm, 0 = solid)** | The wall thickness; 0 makes a solid rod. It has to be less than half the diameter |
-| **Bend radius (mm, 0 = mitered)** | Every corner between two lines is rounded with this radius, measured to the center line. It has to be more than half the diameter. 0 leaves the corner mitered, as Sweep does. Arcs you drew stay as drawn |
+| **Bend radius (mm, 0 = mitered)** | Every corner between two lines is rounded with this radius, measured to the center line. It has to be more than half the diameter. 0 leaves the corner mitered, as Sweep does. Arcs you drew stay as drawn. Each corner is rounded in the plane of its two lines, so a corner out of the sketch plane bends the right way. In space and in a closed loop 0 is refused (there is no mitered corner there) |
 | **Closed ends** | For a pipe with a wall: each end is closed with a disc as thick as the wall. Greyed while the wall is 0 |
-| **Path** | Tick the sketches that make the path |
+| **Path** | Tick the sketches that make the path. {{ui:Pick model edges}} adds the edge you click next to the path; {{ui:Remove}} takes one out |
 
 Each number can be `=` and a parameter name. The pipe rebuilds when you change a number or the path sketch.
 
@@ -69,7 +69,15 @@ When a radius is too large for the path, the feature is not built and says which
 5. Set **Wall** to 2. The rod becomes a tube; {{ui:Mass properties}} gives a volume of about 21,164 mm³.
 6. Type 150 for **Bend radius**. The message says leg 1 is 100 mm long and the largest radius that fits is 100 mm. Type 30 again.
 
-**Not built:** a path along model edges or out of its plane, a spline, circle or closed path, a table of bends, and fittings. Parts of the path that cross each other, or run closer than the diameter, are not checked. Very long paths have not been tried. A part with a pipe is saved as a newer file version, which older versions of PartCraft refuse with a message.
+### A path in space, a ring, a spline, model edges
+
+- **Out of one plane.** Draw each leg in its own sketch (on the Front plane, the Top plane, a plane through a face, and so on) so that the end of one leg is the start of the next. Tick all of them under **Path**. Each corner is rounded with the bend radius in the plane of the two legs.
+- **Circles and closed loops.** A circle, or lines and arcs that come back to their start, make a ring pipe with no ends: **Closed ends** does not apply, and the panel says it is a closed loop. A circle of radius 50 mm with a 10 mm pipe has a volume of 2π × 50 × π × 5² = 24,674 mm³.
+- **Splines.** A spline is followed along its length. It has to meet a line or arc next to it smoothly (no corner), and may not curve tighter than the pipe is thick; the message says which piece. A spline in a plane other than the Front, Top or Right plane is built to about 1 part in 10,000, not to the last digit.
+- **Model edges.** Click {{ui:Pick model edges}}, then click edges of a body: straight edges, circles and arcs. They join end to end like sketch lines, so the rim of a block or the circular edge of a cylinder becomes a ring pipe. Other edges (splines, ellipses) are refused with the reason; draw a sketch curve instead.
+- **A path that crosses itself.** If two parts of the path that are not neighbors cross, or run closer than the diameter, the pipe is not built and the message says where along the path (measured from its start), so you can move one of them.
+
+**Not built:** a mitered corner (bend radius 0) outside one plane or in a closed loop, a table of bends, fittings, and edges that are splines or ellipses. Very long paths have not been tried. A part with a pipe is saved as a newer file version, which older versions of PartCraft refuse with a message.
 
 ## Loft
 

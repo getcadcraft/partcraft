@@ -81,6 +81,20 @@ A tangent edge is the line where a rounded surface runs smoothly into the face b
 - Inside a broken-out section no tangent edges are drawn. Assembly drawings have no setting for them.
 - The choices are saved in the part file and are one step of {{ui:Undo}} each. They are in the PDF and in the SVG. In a DXF or DWG of a sheet (and in the DWG of the [variant pack](topic:variant-pack)), thin tangent edges are on the layer PC-VISIBLE with the linetype PC_PHANTOM.
 
+## Drawing settings
+
+With nothing selected, the Drawing panel has **Drawing settings**: the **Standard** and the **Line group** of the whole drawing.
+
+- **Standard**: ISO names a section view "Section A-A" and a detail "Detail B (2:1)". ASME names them "SECTION A-A" and "DETAIL B", with "SCALE 2:1" beneath a detail. The standard changes these names only for now; first or third angle is still set by **Projection**.
+- **Line group**: a pair of thick and thin pens, 0.25 / 0.13, 0.35 / 0.18, 0.5 / 0.25 or 0.7 / 0.35 mm. Outlines use the thick pen; hidden, center, dimension, extension, hatch, tangent and leader lines use the thin one. "As before" keeps the pens the drawing had. The pens are the same on the sheet and in the PDF, SVG, DXF and DWG files.
+
+- **Font**: Sans (Helvetica), Serif (Times) or Monospace (Courier) for every word on the sheet. Text widths are measured with the pick, so the title block and the tables still fit. The PDF uses the reader's built-in face of that name; the SVG names the family; the DXF and DWG text style names the matching font.
+- **Language of the drawing**: "As the app", or one of the Latin-script languages the PDF can write. It sets the words the drawing writes itself (view names, SCALE, title block and table headings, status words); they come from the app's own language files, and a word a language file lacks stays as the app says it. Text you typed is never translated.
+- **ASME and inches**: with the ASME standard, an inch figure below one is written without the zero before the mark (.500), and a millimeter figure keeps it.
+- **Use as my default** keeps the standard, projection, line group, font and language in this browser; a drawing opened for the first time starts with them. A drawing that already exists is not changed.
+
+The choices are saved in the part file; a part saved before opens as it looked. Not built: ASME dimension text set level in a break of the line, number rules for zeros after the mark, a single-stroke font, other national standards, and your own line groups. Not tried: German words, assembly drawings and the fonts' tolerance symbols.
+
 ## Choose the sheet size
 
 On the drawing sheet, with nothing selected, pick {{ui:Sheet}} in the right panel: **A4, A3, A2, A1, A0** (ISO 216) or **ANSI A, B, C, D, E** (11 × 8.5 to 44 × 34 in). The views are laid out again at the largest ISO scale that fits, so a bigger sheet can show the part bigger.
@@ -206,6 +220,10 @@ The window is hatched where it cuts material and has a wavy edge. The small x in
 
 These two have a plain thin edge. Inside the window the material is cut down to the depth, as in the round one. A window belongs to one view; it cannot run across two.
 
+**On a section view.** A window can also be opened on a section view (a section you drew, or Section A-A), and the section itself stays as it is outside the window (this is in the lab). Choose any of the three window tools and draw on the section view. In its panel, **Depth below the cutting plane (mm)** says how far into the part the material is cut away, measured from the plane the section was cut on. It starts at a quarter of the part's size. The newly cut faces at the bottom of the window are hatched like the rest of the section, and the hatching of the section itself stops at the window's edge. It works on stepped and aligned sections too: the window is cut in the section as drawn. The SVG, DXF and PDF of the sheet carry it.
+
+On a section view, a depth that goes right through the part opens the window completely and leaves nothing to hatch. With the exact solid kernel, only round windows on a plain section are made; others on a section are listed as not made. In an assembly drawing that cuts part by part, windows on stepped and aligned sections are not made.
+
 ## Shorten a long view with a break
 
 1. Choose {{ui:Add view}}, then {{ui:Break a view}}.
@@ -309,7 +327,7 @@ The layers are PC-VISIBLE, PC-HIDDEN (dashed), PC-THIN (dimensions, hatching and
 - With several sheets, the buttons save the sheet shown, and the file name ends with its number. To save every sheet, set **Sheets** (under **Other formats**) to **All sheets (zip)**: one zip file with one file for each sheet.
 - The status bar says the file's name, the sheet size and how many lines and words it holds.
 - In a DXF or DWG the dimensions are the lines and figures you see, not dimension objects, so they do not follow when you stretch the geometry there. Pictures on the sheet are left out, and the status bar says how many.
-- The words use Helvetica or Arial. A computer or program without them shows another font, which can change how wide the words are. This has not been tried in other drafting programs.
+- The words use the font you pick in Drawing settings (Helvetica or Arial by default). A computer or program without them shows another font, which can change how wide the words are. This has not been tried in other drafting programs.
 
 ## Limits
 

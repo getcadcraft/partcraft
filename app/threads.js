@@ -165,7 +165,7 @@ const inchName = (form, size, tpi) => (form === 'bsw' ? `${size} BSW` : `${size}
 const inchTable = (form) => Object.fromEntries(INCH_THREADS[form].rows.map(([size, inch, tpi]) => [inchName(form, size, tpi), [inch * 25.4, 25.4 / tpi]]));
 export const THREAD_TABLES = { iso: ISO_METRIC, tr: ISO_TRAPEZOIDAL, unc: inchTable('unc'), unf: inchTable('unf'), bsw: inchTable('bsw'), acme: inchTable('acme') };
 export const THREAD_SOURCES = { iso: 'ISO 68-1 basic profile, ISO 261 coarse pitches', tr: 'ISO 2901 basic profile, ISO 2904 pitches',
-  unc: 'ASME B1.1, Unified coarse (UNC)', unf: 'ASME B1.1, Unified fine (UNF)', bsw: 'BS 84, British Standard Whitworth', acme: 'ASME B1.5, general purpose Acme',
+  unc: 'ASME B1.1, Unified coarse (UNC)', unf: 'ASME B1.1, Unified fine (UNF)', bsw: 'BS 84, British Standard Whitworth', acme: 'ASME B1.5, general purpose Acme',   // i18n-ignore: standard names (data)
   // 0.14 MW.194: our proportions, not a standard
   get sq() { return t('thread.ui.source_ours'); }, get buttress() { return t('thread.ui.source_ours'); }, get round() { return t('thread.ui.source_ours'); } };
 /** 0.14 MW.508: the sizes of your own now in THREAD_TABLES (thread-sizes.js keeps them): name → { name, form, d, pitch, unit, starts, note, where }. */

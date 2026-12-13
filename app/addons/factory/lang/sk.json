@@ -1,0 +1,15 @@
+{
+  "@locale": "sk",
+  "@name": "Slovenčina",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Výrobná hala",
+  "factory.part.note": "Odošlite program v Manufacture (Post… alebo Odoslať na stroj…), potom ho odovzdajte do fronty úloh továrne v ModelCraft alebo ho uložte ako súbor úlohy.",
+  "factory.part.none": "V tejto relácii zatiaľ nebol odoslaný žiadny program.",
+  "factory.part.last": "Naposledy odoslané: {file} pre {post}.",
+  "factory.part.queue": "Pridať do fronty úloh továrne",
+  "factory.part.queued": "{file} čaká vo fronte úloh továrne (čakajúcich: {n}).",
+  "factory.part.noStore": "Tento prehliadač neukladá dáta: uložte namiesto toho súbor úlohy.",
+  "factory.part.save": "Uložiť ako súbor úlohy",
+  "factory.safety": "Nie je to bezpečnostný systém a nikdy nie je súčasťou bezpečnostného reťazca. Jedinými bezpečnostnými funkciami sú vlastné ochrany, blokovania a núdzové zastavenia strojov.",
+  "factory.jobs.waiting": "Úlohy čakajúce z PartCraft: {n}."
+}

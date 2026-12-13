@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { orderBends, SHEET_STARTS } from './sheetmetal.js';   // MW.399
+import { loadWords, wordsFor, readDefaults } from './drawing-lang.js';   // MW.385
 import { partHoles, meshViews, composeSheet, nextRevision, toPdf as drawingPdf, scaleLabel, addReferenceLines } from './drawing.js';
 import { mountDrawingViews, VIEW_TOOLS } from './drawing-views-ui.js';   // ORS4.12: sheets and views
 import { mountDrawingDims, DIM_TOOLS, DIM_ACTIONS } from './drawing-dims-ui.js';   // ORS4.11 dimensions, ORS4.15 following the part
@@ -16,6 +17,8 @@ import * as DU from './drawing-units.js';   // 0.14 MW.464
 import { withFaces } from './drawing-views.js';   // 0.14 MW.193
 import { mountDrawingColors } from './drawing-color-ui.js';   // MW.178
 import { mountDrawingCut } from './drawing-cut-ui.js';   // MW.178
+import { hatchOf, uncutFor, compactMesh, bodyPlace } from './drawing-cut.js';   // MW.554
+import { bodyLabel } from './bodies.js';
 import { idsNow, startColors, blackSheet } from './drawing-color.js';
 import { setPrintClearance } from './threads.js';   // 0.14 MW.176
 import * as PLM from './print-lists.js';   // 0.14 MW.369: printers and print materials
@@ -40,10 +43,12 @@ import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars, NOZZLE, nozzleOf } from './params.js';
 import { faceLoops2D, loopCircles } from './faces.js';
 import * as MI from './meshimport.js';
+import * as OR from './open-report.js';   // 0.14 MW.391: the Open report
+import { showOpenReport, needsWindow } from './open-report-ui.js';
 import { flatFromRegen } from './sheet-unfold.js';   // ORS4.3
 import { getHost } from './host.js';
 import { krnAddon, krnStep, krnBrep } from './krn-host.js';
-import { exportMesh as bodiesMesh, exportBodies, exportRegen, referenceMesh, referenceIds } from './bodies.js';
+import { bodyMesh, exportMesh as bodiesMesh, exportBodies, exportRegen, referenceMesh, referenceIds } from './bodies.js';
 import { askReference, referenceNote } from './refbody-ui.js';   // 0.14 MW.248: reference bodies are left out   // 0.13 ORS4.45: exports may leave hidden bodies out   // 0.12 KRN.1 phase 3: Export › STEP from the exact solid (the Exact Solids add-on)
 
 export function mountDrawingExport(ctx) {
@@ -52,7 +57,7 @@ export function mountDrawingExport(ctx) {
   // 0.14 MW.304: made when first needed (it reads helpers defined further down)
   let STAMP = null;
   const stamp = () => (STAMP ||= mountStamp({ ctx, el, status, root: document.querySelector('[data-partcraft]'), settings, drawingOf: (p) => drawingOf(p), drawingViewsNow: (d) => drawingViewsNow(d), built, composeOpts: (d) => composeOpts(d), DV, viewWord: (k) => viewWord(k), followStamp: stampOf }));
-  const drawingOf =(p = ctx.part) => p.drawing || { section: null, detail: null, notes: [], rings: true };   // MW.165: a new drawing makes bolt circles
+  const drawingOf =(p = ctx.part) => p.drawing || { section: null, detail: null, notes: [], rings: true, ...readDefaults() };   // MW.385: a new drawing starts with the person's defaults   // MW.165: a new drawing makes bolt circles
 
   /** The part's holes for the drawing's hole table (drawing.js partHoles; 0.4 P23); null with the mesh kernel. */
   const drawingHoles = () => (ctx.asm ? null : partHoles(ctx.part, ctx.regen));   // ORS4.14: an assembly drawing has no hole table
@@ -87,7 +92,7 @@ export function mountDrawingExport(ctx) {
 
   // MW.178: colors of what is on the sheet; hatches and uncut parts of an assembly's sections
   const DCO = mountDrawingColors({ ctx, commitDrawing: (...a) => commitDrawing(...a), check, btn });
-  const DCU = mountDrawingCut({ ctx, commitDrawing: (...a) => commitDrawing(...a), renderProps, field, numInput, selectInput, check, btn });
+  const DCU = mountDrawingCut({ ctx, bodies: () => (ctx.drawingState?.data?.bodies || ctx.regen?.bodies || []).filter((b) => b.id).map((b) => ({ id: b.id, place: bodyPlace(b.id), name: bodyLabel(ctx.part, b.id) })), commitDrawing: (...a) => commitDrawing(...a), renderProps, field, numInput, selectInput, check, btn });
 
   async function enterDrawing() {
     if (notInDesign()) return;
@@ -169,7 +174,7 @@ export function mountDrawingExport(ctx) {
       onClick: (x, y, e) => drawingClick(x, y, e),
       onMove: (x, y) => { if (ctx.drawingState?.tool) DDU.ord.move(x, y); },   // MW.188
       toolOn: () => !!ctx.drawingState?.tool,   // ORS4.11
-      onNoteMenu: (id, e) => { if (DIU.labelMenu(id, e)) { ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); } },   // MW.439: right-click a view's label
+      onNoteMenu: (id, e) => { if (DIU.labelMenu(id, e)) { ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); return; } favMenu(id, e); },   // MW.439: right-click a view's label
       onNoteDown: (id, e) => { DDU.ord.pressed(id); DIU.press(id, !!e?.shiftKey); ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); },   // ORS4.13: Shift selects several
       // ORS4.12: a view is taken hold of when no tool is waiting for clicks (a finger drags only the view already selected, so it can still pan)
       viewAt: (x, y, e) => { const st = ctx.drawingState; if (!st || st.tool) return null; const id = DV.viewUnder(x, y); return e?.pointerType === 'touch' && id !== st.view ? null : id; },
@@ -202,11 +207,16 @@ export function mountDrawingExport(ctx) {
 
   async function drawingViewsNow(d) {
     if (ctx.asm) return ctx.asm.views(d);   // ORS4.14: the placed parts, on the mesh kernel
-    if (ctx.useExact) return DV.withFlat(d, await exact.call('drawing', { part: ctx.part, drawing: { section: d.section, views: withFaces(d, ctx.regen?.faces).views, breakouts: d.breakouts } }));
+    if (ctx.useExact) return DV.withFlat(d, await exact.call('drawing', { part: ctx.part, drawing: { section: d.section, views: withFaces(d, ctx.regen?.faces).views, breakouts: d.breakouts, ...(d.cut ? { cut: d.cut } : {}) } }));
     await built();
     // MW.248: the views are of the part without its reference bodies; their edges ride along for the views that ask
-    const data = meshViews(exportBodies(ctx.part, ctx.regen, { hidden: false }).mesh, { M: ctx.M, section: d.section, drawing: d, faces: ctx.regen.faces });
-    return DV.withFlat(d, { ...addReferenceLines(data, referenceMesh(ctx.part, ctx.regen)), threads: threadNotes(ctx.regen.threads) });   // the mesh kernel's own section view (0.4 K.3); thread callouts (0.5 WL.29); added views (ORS4.12)
+    const shown = exportBodies(ctx.part, ctx.regen, { hidden: false });
+    // 0.14 MW.554: a part of several bodies whose drawing says how each is cut: each body is a piece of its own (the part's body ids are the keys)
+    const pieces = d.cut && shown.kept.length >= 2 ? shown.kept.map((b) => { const bm = bodyMesh(ctx.regen, b.id); return bm && { ...compactMesh(bm), part: b.id }; }).filter(Boolean) : [];
+    const bodyWise = pieces.length >= 2;
+    const mesh = bodyWise ? { ...shown.mesh, pieces, cut: (viewId) => uncutFor(d.cut, viewId) } : shown.mesh;
+    const data = meshViews(mesh, { M: ctx.M, section: d.section, drawing: d, faces: ctx.regen.faces });
+    return DV.withFlat(d, { ...addReferenceLines(data, referenceMesh(ctx.part, ctx.regen)), ...(bodyWise ? { bodies: pieces.map((p) => ({ id: p.part, place: bodyPlace(p.part) })) } : {}), threads: threadNotes(ctx.regen.threads) });   // the mesh kernel's own section view (0.4 K.3); thread callouts (0.5 WL.29); added views (ORS4.12)
   }
 
   async function drawingRefresh() {
@@ -228,14 +238,17 @@ export function mountDrawingExport(ctx) {
     renderProps();
   }
 
+  /** 0.14 MW.554: the hatch of a body of a part drawing (null when its section is not cut body by body) */
+  const bodyHatch = (d) => { const bs = ctx.drawingState?.data?.bodies; if (!bs || !d.cut) return null; return (id) => hatchOf(d.cut, id, bodyPlace(id)); };
   const massOfAsm = (d) => asmMass(ctx.asm.info(d).bom);   // MW.464: the parts list's totals (reference bodies are out of them); a part with no material sets '>='
   const composeOpts = (d) => (ctx.asm ? { name: ctx.part.name, drawing: d, annotate: G.annotationGeometry, material: '', holes: null, model: null, asm: ctx.asm.info(d), mass: massOfAsm(d) }   // ORS4.14
-    : { name: ctx.part.name, drawing: d, annotate: G.annotationGeometry, material: ctx.part.material?.name, holes: drawingHoles(), model: DDU.model(), mass: partMass(ctx.part, ctx.regen, exportBodies) });   // model: ORS4.11
+    : { name: ctx.part.name, drawing: d, annotate: G.annotationGeometry, material: ctx.part.material?.name, holes: drawingHoles(), model: DDU.model(), mass: partMass(ctx.part, ctx.regen, exportBodies), hatchFor: bodyHatch(d) });   // model: ORS4.11
   /** The sheet `sheetId` composed from the drawing `d` as it is now (for the alignment lines). */
   const composeFor = (d, sheetId) => composeSheet(ctx.drawingState.data, { ...composeOpts(d), sheetId });
   function composeShow() {
     if (!ctx.drawingState?.data) return;
     const d = DV.withDrag(drawingOf());
+    if (d.language && !wordsFor(d.language)) loadWords(d.language).then((got) => { if (got) composeShow(); });   // MW.385: the words of the drawing's language, then once more
     const dr = ctx.drawingState.drag;
     ctx.drawingState.sheetId = DV.sheetNow(d);
     ctx.drawingState.sheet = composeSheet(ctx.drawingState.data, { ...composeOpts(dr ? DIU.preview(d, dr) : d), sheetId: ctx.drawingState.sheetId });   // ORS4.13: what is being dragged, whatever it is
@@ -248,7 +261,7 @@ export function mountDrawingExport(ctx) {
 
   function commitDrawing(label, fn, { refetch = false, asIs = false } = {}) {
     hist.push(ctx.part, label);
-    if (!ctx.part.drawing) ctx.part.drawing = { section: null, detail: null, notes: [], rings: true };
+    if (!ctx.part.drawing) ctx.part.drawing = { section: null, detail: null, notes: [], rings: true, ...readDefaults() };
     const had = idsNow(ctx.part.drawing);
     fn(ctx.part.drawing);
     if (!asIs) startColors(ctx.part.drawing, had);   // MW.178: what was just placed takes the sheet's color for its kind (a paste keeps its own)
@@ -297,6 +310,19 @@ export function mountDrawingExport(ctx) {
       if (at) [u, v] = at;
     }
     return { view: m.id, kind: m.kind, at: [+u.toFixed(4), +v.toFixed(4)], raw };
+  }
+
+  /** 0.14 MW.330: a right-click on a symbol or note picks it and offers Add to favorites. */
+  function favMenu(id, e) {
+    DIU.press(id, false); ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll();
+    const q = FAV.selectedItemNow();
+    if (!q || !FAVMOD.FAV_KINDS.includes(q.kind)) return;
+    document.querySelector('[data-fav-menu]')?.remove();
+    const menu = el('div', { className: 'pc-ctxmenu', role: 'menu', dataset: { favMenu: '1' }, style: `position:fixed;z-index:2000;left:${e.clientX}px;top:${e.clientY}px;background:var(--sheet-2,#fff);border:1px solid var(--line,#888);border-radius:4px;padding:.2rem;box-shadow:0 2px 8px #0004` },   // i18n-ignore: CSS text
+      el('button', { type: 'button', role: 'menuitem', className: 'pc-btn btn-line btn-xs-cc', dataset: { favMenuAdd: '1' }, onclick: () => { menu.remove(); FAV.add(q); } }, t('drawing.fav.add')));
+    const gone = (ev) => { if (ev.type === 'keydown' && ev.key !== 'Escape') return; if (ev.type === 'pointerdown' && menu.contains(ev.target)) return; menu.remove(); document.removeEventListener('pointerdown', gone, true); document.removeEventListener('keydown', gone, true); };
+    document.addEventListener('pointerdown', gone, true); document.addEventListener('keydown', gone, true);
+    document.body.append(menu);
   }
 
   function drawingClick(x, y, e = null) {
@@ -441,12 +467,12 @@ export function mountDrawingExport(ctx) {
       out.push(...dimOut.out);
     } else if (ctx.drawingState?.view && ctx.drawingState.sheet && (viewOut = DV.viewPanel(d))) {   // ORS4.12: the selected view
       head = t('draw.panel.view_head');
-      const cutView = ctx.asm ? DCU.viewBlock(d, ctx.drawingState.view) : null;   // MW.178
+      const cutView = (ctx.asm || ctx.drawingState?.data?.bodies) ? DCU.viewBlock(d, ctx.drawingState.view) : null;   // MW.178
       out.push(...viewOut, ...(cutView ? [cutView] : []), ...DV.sheetMessages(d, ctx.drawingState.sheet));
     } else {
       const drawingNow = ctx.drawingState?.sheet ? DV.toolPanel() : null;   // MW.193
       if (drawingNow) out.push(drawingNow);
-      if (ctx.drawingState?.sheet) out.push(DV.sheetPanel(d), DV.viewsPanel(d), ...(ctx.asm ? [...DIU.mainPanel(d), DCU.sheetBlock(d)] : DDU.mainPanel(d)), DIU.guidePanel(d), DCO.defaultsBlock(d));   // ORS4.11 / ORS4.15; ORS4.14: balloons and the parts list
+      if (ctx.drawingState?.sheet) out.push(DV.sheetPanel(d), DV.viewsPanel(d), ...(ctx.asm ? [...DIU.mainPanel(d), DCU.sheetBlock(d)] : [...DDU.mainPanel(d), DCU.sheetBlock(d)]), DIU.guidePanel(d), DCO.defaultsBlock(d));   // ORS4.11 / ORS4.15; ORS4.14: balloons and the parts list
       const grid = [];
       grid.push(...field(t('app.drawing.section_aa'), selectInput([['', t('app.drawing.none')], ['front', t('app.drawing.of_front')], ['top', t('app.drawing.of_top')], ['right', t('app.drawing.of_right')]], d.section ? d.section.of : '', (v) => {
         commitDrawing(t('app.undo.section_view'), (dd) => {
@@ -568,7 +594,8 @@ export function mountDrawingExport(ctx) {
     const note2 = kind === 'fbx' || kind === 'ply' ? note : note + inlayNote;
     if (kind === 'stl') { download(X.stlBinary(outMesh, name), name + '.stl', 'model/stl'); status(t('app.export.stl', { file: name + '.stl', n: outMesh.indices.length / 3 }) + note2); window.ccLessons?.emit('print.export'); }
     else if (kind === '3mf') {
-      const objects = inlays.length ? [{ name, color: resolveAppearance(ctx.part).color, positions: outMesh.positions, indices: outMesh.indices }, ...inlays.map((q) => ({ name: q.name, color: q.color, positions: q.positions, indices: q.indices }))] : null;
+      const { threeMfObjects } = await import('./export-mesh.js');   // 0.14 MW.319: the one gathering (inlays, a body each, the finish color)
+      const objects = threeMfObjects(ctx.part, ctx.regen, outMesh, name, inlays);
       download(X.threeMf(outMesh, name, { objects }), name + '.3mf', 'model/3mf'); status(t('app.export.3mf', { file: name + '.3mf' }) + note2); window.ccLessons?.emit('print.export');
     }
     else if (kind === 'fbx') {   // 0.13 ORS5.2: names, normals and a material, in millimeters, Y up (fbx-partcraft.js over lib/fbx)
@@ -668,11 +695,13 @@ export function mountDrawingExport(ctx) {
     // orange on the part while the window is open, the places thinnest first with Show, the feature that made each
     const wallsBox = el('div', { className: 'pc-print-walls', dataset: { printWalls: '' } });
     const wallsOut = el('div', {});   // the part that is rebuilt; the limit field stays put (replacing a focused field raises blur errors)
-    const limit = el('input', { type: 'number', className: 'field-cc', min: '0.2', max: '10', step: '0.1', value: String(settings.wallMin), dataset: { wallsMin: '' } });
+    const ruleWall = !asmMode && ctx.part?.wallRule?.wall >= 0.2 && ctx.part.wallRule.wall <= 10 ? ctx.part.wallRule.wall : null;   // ORS4.29: a part with a Wall rule starts the thinnest wall from it; typing here still wins
+    let wallNow = ruleWall ?? settings.wallMin;
+    const limit = el('input', { type: 'number', className: 'field-cc', min: '0.2', max: '10', step: '0.1', value: String(wallNow), dataset: { wallsMin: '', ...(ruleWall !== null ? { fromWallRule: '1' } : {}) } });
     limit.addEventListener('change', () => {
       const v = Number(limit.value);
-      if (!Number.isFinite(v) || v < 0.2 || v > 10) { limit.value = String(settings.wallMin); return; }
-      settings.wallMin = v;
+      if (!Number.isFinite(v) || v < 0.2 || v > 10) { limit.value = String(wallNow); return; }
+      settings.wallMin = v; wallNow = v;
       try { const s = JSON.parse(localStorage.getItem('partcraft.settings') || '{}'); s.wallMin = v; localStorage.setItem('partcraft.settings', JSON.stringify(s)); } catch { /* this visit keeps it */ }
       runWalls();
     });
@@ -688,7 +717,7 @@ export function mountDrawingExport(ctx) {
       cam.zoom = Math.max(0.01, Math.min((V.viewHalf || ext) / ext, 1000)); cam.updateProjectionMatrix(); c.update(); V.render();
     };
     const runWalls = async () => {
-      const my = ++wallsSeq, min = settings.wallMin;
+      const my = ++wallsSeq, min = wallNow;
       if (!closedOk) { wallsOut.replaceChildren(el('p', { className: 'pc-muted', dataset: { wallsState: 'open' } }, t('app.print3d.walls.open'))); return; }
       if (!WM) {
         WM = await import('./print-walls.js');
@@ -816,6 +845,7 @@ export function mountDrawingExport(ctx) {
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     await built();
+    await loadWords(drawingOf().language);   // MW.385: the drawing's language, before the sheet is composed
     if (!ctx.regen?.mesh) { status(t('app.drawing.no_solid')); return; }
     status(t('app.drawing.making'), true);
     let data;
@@ -1136,12 +1166,20 @@ export function mountDrawingExport(ctx) {
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
     }
     const g = commit(t('app.undo.import_step'), () => P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), step: text, up: 'z' }));
+    {   // 0.14 MW.391: what the exact kernel read (the file's solids and faces; the schema line is the file's own), kept with the part
+      const rp = OR.newReport({ format: 'STEP', version: (/FILE_SCHEMA\s*\(\s*\(\s*'([^']{1,60})'/i.exec(text.slice(0, 4000)) || [])[1] || '', name: f.name, size: f.size || text.length, unit: 'mm' });
+      OR.setCount(rp, 'bodies', info.solids); OR.setCount(rp, 'faces', info.faces);
+      rp.check.closed = info.solids > 0 ? info.solids : 0;
+      if (!(info.solids > 0)) OR.addItem(rp, 'error', 'step.no_solid', t('openreport.nosolid'));
+      ctx.part.openReport = rp; ctx.view.setOverlay?.('openreport', null);
+    }
     ctx.sel = { kind: 'feature', id: g.id };
     ctx.view.setPlanesVisible(false);
     await built();
     renderAll(); ctx.view.view('iso');
     const r = ctx.regen.results.get(g.id);
     status(r?.status === 'ok' ? t('app.step.imported', { name: f.name, n: info.solids, faces: info.faces, vol: ctx.f3(info.volume) }) : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
+    if (needsWindow(ctx.part.openReport)) await showOpenReport({ ask, el, download, view: ctx.view, status }, ctx.part.openReport);
   }
 
   /** An STL / OBJ / 3MF mesh becomes a solid body (D7.49): read, repaired (meshimport.js), shown with what was repaired and what
@@ -1201,6 +1239,11 @@ export function mountDrawingExport(ctx) {
       return;
     } finally { ui.busy.hidden = true; }
     const rep = fixed.report, fmt = read.format.toUpperCase();
+    const makeReport = () => {   // 0.14 MW.391: one report for the file: what was read, what was left out, what is wrong with the result (open-report.js)
+      const s = MI.UNITS[choice.units] || 1, o = rep.openAt, zup = choice.up !== 'y';
+      const where = o ? (zup ? { x: o[0] * s, y: o[2] * s, z: -o[1] * s } : { x: o[0] * s, y: o[1] * s, z: o[2] * s }) : null;
+      return OR.reportFromImport({ name: f.name, size: f.size || 0, read, rep, lines: MI.reportLines(rep, read.notes).filter((l) => !((step || brep) && l.key === 'mesh.rep.welded')), extraTexts: noteTexts, box: [0, 1, 2].map((k) => hi[k] - lo[k]), mmPerUnit: read.unit || step || brep ? s : null, where, t });
+    };
     const named = styles ? styles.solids.filter((x) => x.name).length : 0, tinted = styles ? read.step.counts.coloured || 0 : 0;
     const lines = [...MI.reportLines(rep, read.notes).filter((l) => !((step || brep) && l.key === 'mesh.rep.welded')).map((l) => t(l.key, l.vars)), ...noteTexts, ...(named ? [t('app.step.names_kept', { n: named })] : []), ...(tinted ? [t('app.step.colours_kept', { n: tinted })] : [])];   // a STEP's faces always share their edge points: joining them is no repair
     // the size here, with the units and up axis picked below
@@ -1233,6 +1276,7 @@ export function mountDrawingExport(ctx) {
       refNote.textContent = t(off ? 'refbody.import.add_only' : 'refbody.import.hint');
     };
     const refRow = el('label', { className: 'pc-check pc-mesh-row', title: t('refbody.import.hint') }, refBox, t('refbody.import.tick'), refNote);
+    const openings = !rep.closed ? (await import('./geom-check-ui.js')).openingsBox(fixed, { el }) : null;   // 0.14 MW.228: a file that does not close lists its openings and draws their rims
     const body = el('div', { className: 'pc-mesh', dataset: { meshImport: '' } },
       st ? el('p', { dataset: { stepFacts: '' } }, t('app.step.read_facts', { n: st.counts.solids, solids: st.counts.solids, faces: st.counts.faces, schema: st.schema === 'other' ? 'STEP' : st.schema })) : null,
       read.threedm ? el('p', { dataset: { threedmFacts: '' } }, t('ccdm.part.facts', { n: read.threedm.objects, cached: read.threedm.cached, ours: read.threedm.ours })) : null,
@@ -1240,13 +1284,14 @@ export function mountDrawingExport(ctx) {
       el('p', {}, t('app.mesh.facts', { n: rep.triangles, pts: rep.vertices, fmt })),
       el('ul', { className: 'pc-mesh-report', dataset: { meshReport: '' } }, ...(lines.length ? lines : [t('app.mesh.nothing_fixed')]).map((s) => el('li', {}, s))),
       el('p', { className: 'pc-mesh-verdict', dataset: { meshClosed: rep.closed ? '1' : '0' } }, t(rep.closed ? 'app.mesh.closed' : 'app.mesh.not_closed')),
+      openings,
       rep.closed ? el('div', { className: 'pc-mesh-picks' },
         pickRow(t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)]), 'units', read.unit ? el('small', {}, t('app.mesh.units_from_file')) : null),
         pickRow(t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]], 'up'),
         adding ? pickRow(t('app.mesh.op'), ['add', 'cut', 'intersect'].map((o) => [o, t('app.mesh.op.' + o)]), 'op') : null,
         refRow,
         el('ul', { className: 'pc-mesh-size' }, sizeLine)) : null);
-    if (!rep.closed) { await ask({ title: t('app.mesh.title', { name: f.name }), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
+    if (!rep.closed) { await ask({ title: t('app.mesh.title', { name: f.name }), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); { const r0 = makeReport(); if (needsWindow(r0)) await showOpenReport({ ask, el, download, view: ctx.view, status }, r0); } return; }
     const into = await ask({ title: t('app.mesh.title', { name: f.name }), body, buttons: adding
       ? [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-plot btn-xs-cc is-primary']]
       : [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.mesh.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
@@ -1262,12 +1307,14 @@ export function mountDrawingExport(ctx) {
     }
     const asRef = choice.reference === true && choice.op === 'add';
     const g = commit(t('app.undo.import_mesh'), () => P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), mesh: MI.encodeMesh(fixed), units: choice.units, up: choice.up, op: choice.op, ...(asRef ? { reference: true } : {}), report: rep, ...(read.threedm && read.threedm.userText.length ? { userText: read.threedm.userText } : {}), ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) }));
+    const openReport = makeReport(); ctx.part.openReport = openReport; ctx.view.setOverlay?.('openreport', null);   // 0.14 MW.391: kept with the part, saved in the file
     ctx.sel = { kind: 'feature', id: g.id };
     ctx.view.setPlanesVisible(false);
     await built();
     renderAll(); ctx.view.view('iso');
     const r = ctx.regen.results.get(g.id);
     const flats = ctx.regen.faces ? new Set(ctx.regen.faces.filter((x) => (x.name || '').startsWith(g.id + '.flat:')).map((x) => x.name)).size : 0;
+    if (needsWindow(openReport)) { status(t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.391: a warning opens the report by itself
     if (asRef && r?.status === 'ok') { status(t('refbody.import.done', { name: f.name }), true); return; }   // shown, not in the solid: no volume to report
     status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
   }

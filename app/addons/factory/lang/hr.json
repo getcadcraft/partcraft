@@ -1,0 +1,15 @@
+{
+  "@locale": "hr",
+  "@name": "Hrvatski",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Proizvodna hala",
+  "factory.part.note": "Objavite program u Proizvodnji (Post… ili Pošalji na stroj…), zatim ga predajte redu poslova pogona u ModelCraftu ili ga spremite kao datoteku posla.",
+  "factory.part.none": "U ovoj sesiji još nije objavljen nijedan program.",
+  "factory.part.last": "Zadnje objavljeno: {file} za {post}.",
+  "factory.part.queue": "Dodaj u red poslova pogona",
+  "factory.part.queued": "{file} čeka u redu poslova pogona (na čekanju: {n}).",
+  "factory.part.noStore": "Ovaj preglednik ne čuva podatke: umjesto toga spremite datoteku posla.",
+  "factory.part.save": "Spremi kao datoteku posla",
+  "factory.safety": "Nije sustav sigurnosti i nikad nije dio sigurnosnog lanca. Jedine sigurnosne funkcije su vlastite zaštite, blokade i tipke za hitno zaustavljanje strojeva.",
+  "factory.jobs.waiting": "Poslova koji čekaju iz programa PartCraft: {n}."
+}

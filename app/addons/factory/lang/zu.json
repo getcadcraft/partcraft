@@ -1,0 +1,15 @@
+{
+  "@locale": "zu",
+  "@name": "isiZulu",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Iflowa lefektri",
+  "factory.part.note": "Thumela uhlelo ku-Manufacture (Post… noma Thumela kumshini…), bese uluthumela emugqeni womsebenzi wefektri kwi-ModelCraft noma ugcine njengefayela lomsebenzi.",
+  "factory.part.none": "Akukakathunyelwa uhlelo kulesi sikhathi.",
+  "factory.part.last": "Okuthunyelwe ekugcineni: {file} – {post}.",
+  "factory.part.queue": "Engeza emugqeni womsebenzi wefektri",
+  "factory.part.queued": "{file} ulinde emugqeni womsebenzi wefektri ({n} olindile).",
+  "factory.part.noStore": "Lesi sisekeli sewebhu asigcini lutho: gcina ifayela lomsebenzi esikhundleni salokho.",
+  "factory.part.save": "Gcina njengefayela lomsebenzi",
+  "factory.safety": "Akuyona uhlelo lokuphepha, futhi akuyona ingxenye yanoma yiluphi uchungechunge lokuphepha. Izivikelo, izikhiyo nezinkinobho zesimo esiphuthumayo zemishini yona kuphela izinsiza zokuphepha.",
+  "factory.jobs.waiting": "Imisebenzi elindele kwi-PartCraft: {n}."
+}

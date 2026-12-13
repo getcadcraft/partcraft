@@ -14,6 +14,7 @@
  *   lookKey(app) → 'mat:<id>'     materialEntry(app, name) → a render/materials.js document-material entry | null (library)
  *   LIGHTING [{ id, sky, exposure, ground, sun: {az, el} | null, lamps: [{kind, az, el, dist, lumens, color, size}] }]
  *   lightingSettings(id, base) → render settings (looks.js cleanSettings)
+ *   floorLook(id) → { color, rough, metal } | null   the floor a lighting set gives itself (Dark studio), else null
  *   lightingRig(id, camAz) → { sun: [x,y,z] | null, lamps }    Y up, the part inside a sphere of radius 1 on the ground
  */
 import { cleanSettings } from './render/looks.js';
@@ -124,6 +125,10 @@ export const LIGHTING = Object.freeze([
   ]) }),
 ]);
 export const lightingById = (id) => LIGHTING.find((l) => l.id === id) || LIGHTING[0];
+/** FX.1091: the floor of a lighting set that has a look of its own (only Dark studio: a dark, slightly shiny floor close to its
+ *  dark background, so the contact shadow still reads); null = the renderer's usual light matte floor. */
+const DARK_FLOOR = Object.freeze({ color: '#171b24', rough: 0.34, metal: 0.12 });
+export const floorLook = (id) => (id === 'dark-studio' ? DARK_FLOOR : null);
 
 export function lightingSettings(id, base = {}) {
   const L = lightingById(id);

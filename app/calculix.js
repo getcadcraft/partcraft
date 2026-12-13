@@ -88,6 +88,7 @@ export function exportInp(spec) {
   pairs.forEach((p, k) => {
     if (p.type === 'bonded') L.push(`*TIE, NAME=TIE${k + 1}, POSITION TOLERANCE=${num(p.tol ?? 1)}`, ` SLAVE${k + 1}, MASTER${k + 1}`);
     else L.push(`*SURFACE INTERACTION, NAME=SI${k + 1}`, '*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR', ` ${num(p.kn)}`,
+      ...(p.type === 'friction' ? ['*FRICTION', ` ${num(p.mu)}, ${num(p.kt ?? p.kn)}`] : []),   // the coefficient, then the stick slope (stress per length) — the keyword's own two values
       `*CONTACT PAIR, INTERACTION=SI${k + 1}, TYPE=SURFACE TO SURFACE`, ` SLAVE${k + 1}, MASTER${k + 1}`);
   });
   L.push('*STEP', '*STATIC', ` ${num(1 / steps)}, 1., ${num(1 / (steps * 64))}, 1.`);

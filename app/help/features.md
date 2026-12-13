@@ -140,6 +140,10 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 {{ui:Box}}, {{ui:Cylinder}}, {{ui:Cone}}, {{ui:Sphere}}, {{ui:Torus}}, {{ui:Tube}}, {{ui:Pyramid}}, {{ui:Wedge}} and {{ui:Ellipsoid}} (Features, More) make a solid from typed sizes, placed on a plane or a flat face without a sketch, with Add, Cut or Intersect. Round shapes follow the Curves setting. See [Ready shapes](topic:ready-shapes).
 
+## Solid from outlines
+
+{{ui:Solid from outlines}} (Features, More) makes a body from two or three closed sketches on different planes: each is extruded both ways through the others and the body is where they overlap. Join, Cut, Intersect or New body. See [Solid from outlines](topic:outlines).
+
 ## Dome
 
 {{ui:Dome}} (Features, More) raises a dome on each picked flat face from a typed height, or sinks a dish with a negative height; Round or Flat-topped. See [Dome](topic:dome).

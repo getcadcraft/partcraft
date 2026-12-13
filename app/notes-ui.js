@@ -160,16 +160,17 @@ export function createNotes(ctx) {
 
   // ---------------------------------------------------------------- the small box at the pointer
   function closeBox() { st.box?.remove(); st.box = null; }
-  function openBox({ x, y, text = '', title, onKeep, label = t('ui.notes.input'), placeholder = t('ui.notes.input.placeholder'), maxLength = N.MAX_TEXT }) {
+  function openBox({ x, y, text = '', title, onKeep, picture = false, label = t('ui.notes.input'), placeholder = t('ui.notes.input.placeholder'), maxLength = N.MAX_TEXT }) {
     closeBox();
     const input = el('input', { type: 'text', className: 'pc-input pc-note-input', maxLength, value: text, 'aria-label': label, placeholder, 'data-note-input': '' });
-    const box = el('div', { className: 'pc-note-box', 'data-note-box': '' }, input);
+    const keepPic = picture && ctx.shot ? el('input', { type: 'checkbox', 'data-note-keep-pic': '' }) : null;   // 0.15 MW.604
+    const box = el('div', { className: 'pc-note-box', 'data-note-box': '' }, input, ...(keepPic ? [el('label', { className: 'pc-check pc-note-pic-tick' }, keepPic, ' ' + t('ui.notes.pic.keep'))] : []));
     const r = ctx.stage.getBoundingClientRect();
     box.style.left = Math.max(4, Math.min(x - r.left + 8, r.width - 260)) + 'px';
     box.style.top = Math.max(4, Math.min(y - r.top + 8, r.height - 40)) + 'px';
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') { e.preventDefault(); const v = input.value; closeBox(); onKeep(v); }
+      if (e.key === 'Enter') { e.preventDefault(); const v = input.value, withPic = !!keepPic?.checked; closeBox(); onKeep(v, withPic); }
       else if (e.key === 'Escape') { e.preventDefault(); closeBox(); }
     });
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -236,11 +237,12 @@ export function createNotes(ctx) {
     if (!st.cmd) return false;
     const tg = target(h, ev);
     if (!tg) { ctx.status(t('notes.err.where')); return true; }
-    openBox({ x: ev?.clientX ?? 200, y: ev?.clientY ?? 200, onKeep: (v) => {
+    openBox({ x: ev?.clientX ?? 200, y: ev?.clientY ?? 200, picture: mode() === 'model', onKeep: (v, withPic) => {
       if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
       if (list().length >= N.MAX_NOTES) { ctx.status(t('notes.err.many'), true); return; }
       let made = null;
-      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: tg.on, at: tg.at, by: ctx.author() }); });
+      const pic = withPic && ctx.shot ? ctx.shot() : '';   // 0.15 MW.604: the view as it stands now
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: tg.on, at: tg.at, by: ctx.author(), pic }); });
       st.panel = true;
       select(made.id, { zoom: false });
     } });
@@ -259,12 +261,13 @@ export function createNotes(ctx) {
   /** Under a note: its answers, the For the assistant tick and, when done, Open again. Clicks here do not select the row. */
   function more(n) {
     const answers = (n.replies || []).length ? el('ul', { className: 'pc-notes-replies', 'data-note-replies': n.id }, ...n.replies.map((r) => el('li', {}, el('span', {}, r.text), el('small', {}, [r.by, when(r.date)].filter(Boolean).join(' · '))))) : null;
+    const pic = n.pic ? el('img', { className: 'pc-note-pic', src: n.pic, alt: t('ui.notes.pic.alt'), title: t('ui.notes.pic.alt'), 'data-note-pic': n.id }) : null;   // 0.15 MW.604
     const ai = el('input', { type: 'checkbox', checked: !!n.ai, 'data-note-ai': n.id });
     ai.addEventListener('change', () => edit(n.id, { ai: ai.checked }, 'ui.notes.undo.ai'));
     const bar = el('span', { className: 'pc-notes-more' }, el('label', { className: 'pc-check', title: t('ui.notes.ai.title') }, ai, ' ' + t('ui.notes.ai')));
     if (n.done) bar.append(el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-note-reopen': n.id, onclick: () => edit(n.id, { done: false }, 'ui.notes.undo.reopen') }, t('ui.notes.reopen')));
     for (const type of ['click', 'dblclick']) bar.addEventListener(type, (e) => e.stopPropagation());
-    return [...(answers ? [answers] : []), bar];
+    return [...(pic ? [pic] : []), ...(answers ? [answers] : []), bar];
   }
   function csv() {
     const text = mode() === 'assembly'

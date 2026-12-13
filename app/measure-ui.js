@@ -285,6 +285,7 @@ export function createMeasure(ctx) {
   async function mass() {
     if (!st.active) start();
     if (!st.active) return;
+    st.sent = false;
     const shown = ctx.targets(), targets = shown.filter((x) => !counted(x).none);   // a part of reference bodies only weighs nothing
     const reference = shown.reduce((n, x) => n + counted(x).reference, 0);
     if (!targets.length) { ctx.status(reference ? t('refbody.mass.none') : t('ui.measure.no_solid'), true); st.mass = null; render(); return; }
@@ -306,7 +307,7 @@ export function createMeasure(ctx) {
   /** MW.256: the unit Measure answers in, and the fraction's step. */
   function unitControls() {
     const u = units(), choice = DU.choiceOf(u);
-    const pick = el('select', { className: 'pc-select', 'aria-label': t('draw.units.label'), 'data-measure-units': '' }, ...DU.CHOICES.map((k) => el('option', { value: k }, t('draw.units.choice.' + k))));
+    const pick = el('select', { className: 'pc-select', 'aria-label': t('draw.units.label'), 'data-measure-units': '' }, ...DU.MEASURE_CHOICES.map((k) => el('option', { value: k }, t('draw.units.choice.' + k))));
     pick.value = choice;
     const set = (c, step, from) => { ctx.setUnits(DU.unitsFor(c, step)); render(); card.querySelector(from)?.focus(); };   // the keyboard stays on the choice
     pick.addEventListener('change', () => set(pick.value, u?.step || 16, '[data-measure-units]'));
@@ -373,10 +374,17 @@ export function createMeasure(ctx) {
     }
     kids.push(el('div', { className: 'pc-actions' },
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-copy': '', disabled: !r.length, onclick: copy }, t('ui.measure.copy')),
+      ctx.send ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-send': '', disabled: !r.length || st.busy, title: t('ui.measure.send.title'), onclick: send }, t(st.sent ? 'ui.measure.sent' : 'ui.measure.send')) : null,
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-mass': '', onclick: mass }, t('ui.measure.mass')),
       sliceTarget() ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-slice': '', onclick: startSlice }, t('slice.button')) : null,
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-clear': '', disabled: !r.length, onclick: clear }, t('ui.measure.clear'))));
     card.replaceChildren(...kids);
+  }
+  /** 0.15 MW.604: the readout goes with the next question to the assistant (and measure_last): the values and what they were taken between. */
+  function send() {
+    const rs = [...rows(), ...ME.stabilityRows(standing(), units())].map(([k, v]) => [k, v]);
+    if (!ctx.send(rs.length ? { rows: rs } : null)) return;
+    st.sent = true; ctx.status(t('ui.measure.sent_status')); render();
   }
   async function copy() {
     const text = ME.asText([...rows(), ...ME.stabilityRows(standing(), units())]);
@@ -384,7 +392,7 @@ export function createMeasure(ctx) {
     try { await navigator.clipboard.writeText(text); ctx.status(t('ui.measure.copied')); } catch { ctx.status(t('ui.measure.copy_refused')); }
   }
 
-  function clear() { st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
+  function clear() { st.sent = false; st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
   function start() {
     const why = ctx.blocked();
     if (why) { ctx.status(why); return; }
@@ -399,7 +407,7 @@ export function createMeasure(ctx) {
     if (st.picking && st.mass) { pickRest(h); return; }
     const pk = ev ? resolve(h, ev.clientX, ev.clientY, ev.shiftKey) : null;
     if (!pk) { ctx.status(t('ui.measure.nothing')); return; }
-    st.mass = null;
+    st.mass = null; st.sent = false;
     if (st.picks.length >= 2) st.picks = [];
     st.picks.push(mkPick(pk));
     compute();

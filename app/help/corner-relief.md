@@ -73,6 +73,10 @@ This setting changes the toolpath and the simulation only: the model is not chan
 
 Corner relief is built by the mesh kernel. With the Exact Solids add-on on, a part that has one is built by the mesh kernel as a whole and the status line says so.
 
+## For a router or a laser: the relief in the cutting file
+
+{{ui:Export}} › {{ui:Flat parts as DXF…}} can add the same dog-bone reliefs to the flat parts it writes, without changing the model: tick **Add corner relief to inside corners** and type the cutter diameter. See [Flat parts as DXF, one file per part](topic:export-files#flat-parts-as-dxf-one-file-per-part).
+
 ## Files
 
 A part with a Corner relief, or an operation with Corner reliefs on, is saved as file version 8.

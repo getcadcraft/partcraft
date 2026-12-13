@@ -50,6 +50,10 @@ A row of one hole is only the hole itself.
 
 The pattern is skipped: one hole is left, and the pattern's row in the history is dimmed with a mark. Set `holes` back to `4`, update, and the row of holes returns.
 
+## In an assembly
+
+Place both plates in an assembly. In the assembly panel, the **Shared parameters** block lists the file with the two plates. Change `width` in the file, save it, and click {{ui:Update all}}: both plates change and the status line names the change. One {{key:Ctrl}}+{{key:Z}} takes both back.
+
 ## Where to go next
 
 [Drive a part with parameters](topic:parameters) has the limits, Export and Import, and Favorites. [Configurations and design tables](topic:design-tables) keeps several sizes of one part.

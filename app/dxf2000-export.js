@@ -47,8 +47,8 @@ export function writeDxfScene(scene) {
   w(9, '$HANDSEED'); w(5, '@@SEED@@');
   w(9, '$INSBASE'); w(10, '0.0'); w(20, '0.0'); w(30, '0.0');
   if (scene.ext) { w(9, '$EXTMIN'); w(10, f(scene.ext.x0)); w(20, f(scene.ext.y0)); w(30, '0.0'); w(9, '$EXTMAX'); w(10, f(scene.ext.x1)); w(20, f(scene.ext.y1)); w(30, '0.0'); }
-  w(9, '$INSUNITS'); w(70, 4);
-  w(9, '$MEASUREMENT'); w(70, 1);
+  w(9, '$INSUNITS'); w(70, scene.units === 'in' ? 1 : 4);   // 0.14 MW.343: flat parts may be written in inches
+  w(9, '$MEASUREMENT'); w(70, scene.units === 'in' ? 0 : 1);
   w(9, '$DWGCODEPAGE'); w(3, 'ANSI_1252');
   w(0, 'ENDSEC');
   w(0, 'SECTION'); w(2, 'CLASSES'); w(0, 'ENDSEC');

@@ -40,7 +40,7 @@ function onOf(part, note) {
 }
 export function noteRow(part, note) {
   return { id: note.id, number: note.n, text: note.text, on: onOf(part, note), at: note.at, by: note.by, date: note.date, for_assistant: !!note.ai,
-    done: note.done, lost: note.lost, replies: clone(note.replies || []) };
+    done: note.done, lost: note.lost, ...(note.pic ? { has_picture: true } : {}), replies: clone(note.replies || []) };
 }
 
 const PLURAL = { face: 'faces', edge: 'edges', point: 'vertices' };

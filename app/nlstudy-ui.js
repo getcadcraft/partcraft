@@ -22,6 +22,8 @@ const NL_WORKER = ['nl-worker.js'];
 let CTX = null, SHOW = null, pickB = false;
 
 export const KINDS = NL_KINDS.map((k) => Object.defineProperty([k, ''], 1, { get: () => t('study.nl.kind.' + k), enumerable: true }));   // labels read when shown
+/** MW.420 lane 1: the With friction choice is off in the panel until the friction solve settles (contact.js: a stick state stalls at a residual of about 5e-3); a file that has it still opens and shows it. */
+const FRICTION_UI = false;
 export const isNlKind = isNl;
 export const ensure = (s) => ensureNl(s);
 export const op = (st) => (st && isNl(st.kind) ? 'nlSolve' : null);
@@ -54,7 +56,8 @@ export function studyFields(host, K, st, set, g) {
 
 function pairEditor(g, it, set, K, host) {
   const { el } = host;
-  g.append(...K.field(t('study.ui.type'), K.sel([['frictionless', t('study.nl.frictionless')], ['bonded', t('study.nl.bonded')]], it.type, (v) => set(t('study.nl.pair_type'), (c) => { c.type = v; }), { nlPairType: '1' })),
+  g.append(...K.field(t('study.ui.type'), K.sel([['frictionless', t('study.nl.frictionless')], ['bonded', t('study.nl.bonded')], ...(FRICTION_UI || it.type === 'friction' ? [['friction', t('study.nl.friction')]] : [])], it.type, (v) => set(t('study.nl.pair_type'), (c) => { c.type = v; if (v === 'friction' && !(c.mu >= 0)) c.mu = 0.2; }), { nlPairType: '1' })),
+    ...(it.type === 'friction' ? K.field(t('study.nl.mu'), K.num(it.mu ?? 0.2, (v) => set(t('study.nl.mu'), (c) => { c.mu = v; }), { min: 0, max: 2, data: { nlMu: '1' } })) : []),
     ...K.field(t('study.nl.factor'), K.num(it.factor, (v) => set(t('study.nl.factor'), (c) => { c.factor = v; }), { min: 1, max: 1e4, data: { nlFactor: '1' } })),
     el('span', { className: 'k' }, t('study.nl.side_a')), el('span', { className: 'v' }, t('study.sim.desc.faces', { n: it.faces.length })),
     el('span', { className: 'k' }, t('study.nl.side_b')), el('span', { className: 'v', dataset: { nlSideB: String(it.master.length) } }, t('study.sim.desc.faces', { n: it.master.length })),
@@ -85,6 +88,7 @@ export function onPick(host, ctx, hit) {
 
 export const statusText = (r) => {
   const n = r.nonlinear;
+  if (!n.converged && n.contact && (n.contact.friction || []).some((q) => q.slide > 0)) return t('study.nl.status_slide', { done: Math.round(100 * n.lambda), at: Math.round(100 * (n.failedAt ?? 0)) });
   if (!n.converged) return t('study.nl.status_failed', { done: Math.round(100 * n.lambda), at: Math.round(100 * (n.failedAt ?? 0)) });
   return t(n.contact ? 'study.nl.status_contact' : 'study.nl.status', { vm: U.sig(r.maxVm.value), d: U.sig(r.maxDisp.value), ep: U.sig(n.maxPlastic), f: n.contact ? U.sig(n.contact.normalForce) : '', s: (r.ms / 1000).toFixed(1) });
 };
@@ -104,6 +108,10 @@ export function rows(r, add) {
   add(t('study.nl.row.et'), `${U.sig(n.Et)} MPa`);   // i18n-ignore: a number and its unit
   if (n.contact) {
     add(t('study.nl.row.contact'), t('study.nl.row.contact_value', { n: n.contact.active, f: U.sig(n.contact.normalForce) }), { nlContactForce: String(n.contact.normalForce) });
+    (n.contact.friction || []).forEach((q, k) => {
+      const pc = (x) => Math.round(100 * x / (q.total || 1));
+      add(t('study.nl.row.friction', { n: k + 1 }), t(q.slide > 0 ? 'study.nl.row.friction_slide' : 'study.nl.row.friction_value', { open: pc(q.open), stick: pc(q.stick), slide: pc(q.slide), slip: U.sig(q.maxSlip), mu: q.mu }) + (q.slide === 0 && q.near > 0 ? ' ' + t('study.nl.row.friction_near', { pct: pc(q.near) }) : ''), { nlFrictionSlide: String(q.slide > 0), nlFrictionSlip: String(q.maxSlip) });
+    });
     add(t('study.nl.row.penetration'), t('study.nl.row.penetration_value', { pen: U.sig(n.contact.maxPenetration), pct: U.sig(100 * n.contact.maxPenetration / (n.contact.h || 1)) }), { nlPenetration: String(n.contact.maxPenetration) });
   }
 }

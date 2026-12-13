@@ -186,6 +186,7 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 | `to-script <part> -o part.pcscript` | Part to script |
 | `grammar --out-dir d` | Writes `pcscript.gbnf` and `pcscript.schema.json`, the same two files as {{ui:Save the grammar…}} |
 | `rollback <part> [<feature>]`, `forward <part> [--end]` | Move the rollback bar in the file |
+| `report <file> [--json]` | The [Open report](topic:open-report) of an STL, OBJ, 3MF, STEP or B-rep file, or the one kept in a part file: prints it, exits 1 when there are errors, 0 otherwise |
 | `check <part> [--strict] [--report dir]` | The discipline check (below), including the part's `expect` lines. With `--report dir` it also writes a report, four pictures and a STEP file (see [The report](topic:scripts-and-cli#the-report)) |
 
 `build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong. A script is never rewritten in place: give `-o` to save a changed copy.

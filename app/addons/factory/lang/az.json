@@ -1,0 +1,15 @@
+{
+  "@locale": "az",
+  "@name": "Azərbaycanca",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Fabrik sahəsi",
+  "factory.part.note": "Proqramı Manufacture-da göndərin (Post… və ya Maşına göndər…), sonra onu ModelCraft-da zavod iş növbəsinə verin və ya iş faylı kimi saxlayın.",
+  "factory.part.none": "Bu sessiyada hələ proqram göndərilməyib.",
+  "factory.part.last": "Son göndərilən: {file}, {post} üçün.",
+  "factory.part.queue": "Zavod iş növbəsinə əlavə et",
+  "factory.part.queued": "{file} zavod iş növbəsində gözləyir ({n} gözləyir).",
+  "factory.part.noStore": "Bu brauzer yaddaş saxlamır: əvəzinə iş faylını saxlayın.",
+  "factory.part.save": "İş faylı kimi saxla",
+  "factory.safety": "Təhlükəsizlik sistemi deyil və heç vaxt təhlükəsizlik zəncirinin bir hissəsi olmur. Təhlükəsizlik funksiyaları yalnız maşınların öz qoruyucuları, bloklamaları və qəza dayandırmaları olur.",
+  "factory.jobs.waiting": "PartCraft-dan gözləyən işlər: {n}."
+}

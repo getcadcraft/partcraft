@@ -106,6 +106,18 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 - It stops; it does not push, bounce or slide the parts, and it works out no forces.
 - The check uses the mesh kernel's faceted parts. Two round faces of the same size turning in each other can overlap by slivers: allow more overlap or ignore that pair.
 
+## Save a video of the run
+
+After **Run**, **Save video** on the Motion card writes the run as a file you can send: a **WebM** or **MP4** video, a looping **GIF**, or the pictures one by one as numbered PNG files in a **ZIP**. MP4 is offered only where your browser can write it; if it cannot, the card says so and you can choose WebM, GIF or pictures.
+
+- **Width** is the view's own width, 1280 or 1920 pixels (a GIF is at most 640 wide). The pictures are drawn from the camera as it is now: turn the view first.
+- **Frames per second** "The run's own time" writes one frame for each step and plays them over the time you gave the run. A fixed rate (12, 24, 30) writes frames at that rate and works out the joint's value between two steps.
+- **Show time and value** prints the time and the driven value in the top left corner of every frame.
+- A run that **stopped when parts touch** is saved up to the stop.
+- A bar shows the progress, with **Cancel**. When it is done or cancelled the assembly goes back to where it was; a cancelled video writes no file.
+
+The choices are saved with the study in the assembly file; the frames are not. Nothing else in the assembly changes. Very long runs (hundreds of steps at 1920 pixels) take a while and a lot of memory, most of all as a GIF.
+
 ## Keep the path of a point
 
 In the motion card, follow a point, set the joint's range and choose **Run**, then **Keep the trace** beside the point. The line it draws stays in the view after the card is closed, is listed under **Traces** in the assembly tree, and is saved in the assembly file. An assembly that holds a trace cannot be opened by an earlier version of PartCraft.

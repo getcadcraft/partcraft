@@ -40,6 +40,7 @@ export const COMMANDS = [
   C('file.new', 'file', 'bi-file-earmark-plus', 'new'),
   C('file.open', 'file', 'bi-folder2-open', 'open', { defKeys: ['Ctrl+O'] }),
   C('file.open-link', 'file', 'bi-link-45deg', 'open-link'),   // 0.14 MW.292
+  C('file.open-report', 'file', 'bi-clipboard-check', 'open-report'),   // 0.14 MW.391
   C('file.save', 'file', 'bi-download', 'save', { defKeys: ['Ctrl+S'] }),
   C('file.close', 'file', 'bi-x-square', 'close'),   // 0.12 FX.666 (m-1711): close the open part
   C('file.save-older', 'file', 'bi-clock-history', 'save-older'),   // 0.11 DC.27
@@ -52,6 +53,7 @@ export const COMMANDS = [
   C('file.open-many-step', 'file', 'bi-files', 'open-many-step'),   // SU.615: open many STEP files into one project
   C('file.documents', 'file', 'bi-folder2-open', 'documents'),   // 0.8 SU.1058: the Documents panel (check out / in, revisions, release states)
   C('export.print', 'export', 'bi-printer', 'export-print'),
+  C('export.geom', 'export', 'bi-bug', 'export-geom'),   // 0.14 MW.228: Check geometry
   C('export.make-machining', 'export', 'bi-gear-wide-connected', 'export-make-machining'),   // 0.14 MW.361
   C('export.make-molding', 'export', 'bi-box-seam', 'export-make-molding'),   // 0.14 MW.361
   C('export.scaled', 'export', 'bi-arrows-angle-expand', 'export-scaled'),   // 0.8 SU.934: scaled for printing (shrinkage)
@@ -64,6 +66,7 @@ export const COMMANDS = [
   C('export.glb', 'export', 'bi-box-arrow-up-right', 'export-glb'),
   C('export.ply', 'export', 'bi-box-arrow-up-right', 'export-ply'),
   C('export.asmprint', 'export', 'bi-printer', 'export-asm-print'),   // 0.13 MW.62: the parts of an assembly on the bed
+  C('export.flatdxf', 'export', 'bi-file-earmark-zip', 'export-flat-dxf'),   // 0.14 MW.343: one DXF per flat part, in a zip
   C('export.pack3d', 'export', 'bi-box-seam', 'export-asm-pack'),   // 0.14 MW.442: parts arranged in a box
   C('export.brep', 'export', 'bi-box-arrow-up-right', 'export-brep'),   // 0.13 MW.3
   C('export.step', 'export', 'bi-box-arrow-up-right', 'export-step'),
@@ -198,6 +201,7 @@ export const COMMANDS = [
   C('feature.hole', 'features', 'bi-record-circle', 'hole', D),
   C('feature.lpattern', 'features', 'bi-grid-3x2-gap', 'lpattern', D),
   C('feature.cpattern', 'features', 'bi-arrow-clockwise', 'cpattern', D),
+  C('feature.pointpattern', 'features', 'bi-grid-3x3-gap', 'pointpattern', D),   // 0.14 MW.540
   C('feature.mirror', 'features', 'bi-symmetry-vertical', 'mirror', D),
   C('feature.fillet', 'features', 'bi-app', 'fillet', D),
   C('feature.chamfer', 'features', 'bi-hexagon', 'chamfer', D),
@@ -233,6 +237,7 @@ export const COMMANDS = [
   C('feature.knurl', 'features', 'bi-border-all', 'knurl', D),
   C('feature.emboss', 'features', 'bi-fonts', 'emboss', D),   // 0.13 ORS4.26
   C('feature.dome', 'features', 'bi-brightness-alt-high', 'dome', D),   // 0.13 MW.43
+  C('feature.outlines', 'features', 'bi-bounding-box-circles', 'outlines', D),   // 0.14 MW.387
   C('feature.scaleface', 'features', 'bi-arrows-angle-contract', 'scaleface', D),   // 0.14 MW.400
   C('feature.deform', 'features', 'bi-hourglass-split', 'deform', D),   // 0.14 MW.288
   C('feature.pick-done', 'features', 'bi-check2-square', 'pick-done', { ws: 'design', mode: 'pick' }),
@@ -425,6 +430,9 @@ export const COMMANDS = [
   C('edit.select-none', 'edit', 'bi-x-square', 'select-none', { defKeys: ['Escape'], fixed: true }),
   C('edit.deleted-items', 'edit', 'bi-trash3', 'deleted-items'),   // 0.14 MW.295: Deleted items
   C('edit.my-objects', 'edit', 'bi-box-seam', 'my-objects'),   // 0.13 PO.3: My objects
+  C('edit.ask-pin', 'edit', 'bi-pin-angle', 'ask-pin', D),   // 0.15 MW.604: pin the selection for the assistant
+  C('edit.ask-pin-add', 'edit', 'bi-pin-angle', 'ask-pin-add', D),
+  C('edit.ask-unpin', 'edit', 'bi-pin-angle-fill', 'ask-unpin', D),
   C('select.parallel-edges', 'edit', 'bi-distribute-vertical', 'select-parallel', D),   // 0.14 MW.120
   C('select.by-rule', 'edit', 'bi-funnel', 'select-by-rule', D),   // 0.14 MW.309: Select by rule
   C('select.free-points', 'edit', 'bi-record-circle', 'select-free', SK),   // 0.14 MW.539
@@ -455,6 +463,7 @@ export const COMMANDS = [
   C('view.zebra', 'view', 'bi-distribute-horizontal', 'view-zebra'),
   C('view.curvature', 'view', 'bi-bezier', 'view-curvature'),
   C('view.hairs', 'view', 'bi-arrows-expand', 'view-hairs'),   // 0.14 MW.528
+  C('view.continuity', 'view', 'bi-link-45deg', 'view-continuity'),   // 0.15 MW.641
   C('view.planes', 'view', 'bi-layers', 'view-planes'),   // 0.6 PU (base planes on/off)
   C('view.iso', 'view', 'bi-box', 'view-iso'),
   C('view.front', 'view', 'bi-square', 'view-front'),
@@ -483,7 +492,7 @@ const rtab = (label, panels) => ({ label: 'input.m.' + label, panels: panels.map
 const LG = (id) => ({ id, size: 'lg' }), SM = (...ids) => ids.map((id) => ({ id, size: 'sm' }));   // 0.8 RIBBON-COMPACT (shell-08)
 const ids = (pre) => COMMANDS.filter((c) => c.id.startsWith(pre)).map((c) => c.id);
 
-const FILE_MENU = ['file.new', 'file.open', 'file.open-link', 'file.open-many-step', 'file.import-dxf', 'file.save', 'file.save-older', 'file.restore-points', 'file.revert-saved', 'file.close', 'file.std-part', 'file.code-part', 'file.documents', 'file.package', '-', ...ids('export.'), '-', 'app.settings', 'app.palette', 'app.help', 'app.about'];   // cmp-integration
+const FILE_MENU = ['file.new', 'file.open', 'file.open-link', 'file.open-report', 'file.open-many-step', 'file.import-dxf', 'file.save', 'file.save-older', 'file.restore-points', 'file.revert-saved', 'file.close', 'file.std-part', 'file.code-part', 'file.documents', 'file.package', '-', ...ids('export.'), '-', 'app.settings', 'app.palette', 'app.help', 'app.about'];   // cmp-integration
 
 export const STYLES = {
   partcraft: {
@@ -498,7 +507,7 @@ export const STYLES = {
     tabs: [
       rtab('features', [
         ['sketch', ['sketch.new', 'sketch.photo', 'sketch.magnet', 'sketch.estatic']],   // 0.7 WS.14: a part starts from a sketch, so the first tab starts one too (0.8 EG.38: or from a photo)
-        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.pipe', 'feature.loft')], { more: ['feature.coil', 'feature.rib', 'feature.thread', 'feature.member', 'feature.generated'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
+        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.pipe', 'feature.loft')], { more: ['feature.outlines', 'feature.coil', 'feature.rib', 'feature.thread', 'feature.member', 'feature.generated'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
         ['shapes', ['feature.shape-box', 'feature.shape-cylinder', 'feature.shape-cone', 'feature.shape-sphere', 'feature.shape-torus', 'feature.shape-tube', 'feature.shape-pyramid', 'feature.shape-wedge', 'feature.shape-ellipsoid']],   // 0.13 MW.17: ready shapes, no sketch
         ['boxlid', ['feature.boxlid-sizes', 'feature.boxlid-opening', 'feature.lipgroove']],   // 0.13 MW.21
         ['cutter', ['feature.cutter']],   // 0.13 MW.56
@@ -506,7 +515,7 @@ export const STYLES = {
         ['gears', ['feature.gear-spur', 'feature.gear-helical', 'feature.gear-herringbone', 'feature.gear-ring', 'feature.gear-rack', 'feature.knurl']],   // 0.13 MW.18: gears and knurl
         ['cutting', [LG('feature.cut'), ...SM('feature.revolve-cut', 'feature.hole')]],
         ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.defeature', 'feature.cornerrelief', 'feature.emboss', 'feature.dome', 'feature.scaleface', 'feature.deform', 'feature.kerfbend', 'feature.pick-done'] }],
-        ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.mirror', 'feature.pathpattern', 'feature.cellgrid']],
+        ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.pointpattern', 'feature.mirror', 'feature.pathpattern', 'feature.cellgrid']],
         ['reference', ['feature.plane', 'feature.axis', 'feature.point', 'feature.named-spot', 'feature.helix']],
         ['bodies', ['feature.combine', 'feature.movebody', 'feature.scalebody', 'feature.split', 'feature.removebody', 'feature.envelope', 'feature.cells', 'feature.web', 'feature.panels']],
       ]),
@@ -519,7 +528,7 @@ export const STYLES = {
         ['construct', ['sketch.xline', 'sketch.xline-h', 'sketch.xline-v'], { more: ['sketch.xline-angle', 'sketch.xline-bisect', 'sketch.xline-parallel', 'sketch.xline-perp', 'sketch.xline-tangent'] }],   // 0.13 ORS4.22: endless construction lines
       ]),
       rtab('surfaces', [['surfaces', ['feature.patch', 'feature.surfloft', 'feature.gordon', 'feature.stitch', 'feature.thicken', 'feature.offsetsurf', 'feature.extendsurf', 'feature.trimsurf']], ['sheetmetal', ['feature.sheetbase', 'feature.sheetflange', 'feature.sheetcontour', 'feature.sheetmiter', 'feature.sheethem', 'feature.sheetjog', 'feature.sheetbend', 'feature.sheetcorner', 'feature.sheetseam', 'feature.sheetrip', 'feature.sheetconvert', 'feature.perforate', 'feature.sheetcheck']]]),
-      rtab('evaluate', [['measure', ['view.measure', 'view.compare', 'view.mass', 'view.frame-check', 'view.note', 'view.notes', 'view.datum', 'view.tolframe', 'view.sizenote', 'view.dimension', 'view.ordinate', 'view.annots', 'view.checks', 'view.refpics']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.hairs', 'view.planes', 'view.body-next', 'view.body-prev']]]),
+      rtab('evaluate', [['measure', ['view.measure', 'view.compare', 'view.mass', 'view.frame-check', 'view.note', 'view.notes', 'view.datum', 'view.tolframe', 'view.sizenote', 'view.dimension', 'view.ordinate', 'view.annots', 'view.checks', 'view.refpics']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.hairs', 'view.continuity', 'view.planes', 'view.body-next', 'view.body-prev']]]),
       rtab('drawing', [['drawing', ['drawing.open', 'drawing.onestep', 'drawing.back', 'drawing.pdf', 'drawing.svg', 'drawing.dxf', 'drawing.dwg']], ['annotation', ['drawing.datum', 'drawing.fcf', 'drawing.finish', 'drawing.detail']],
         ['dimensions', ['drawing.dimension', 'drawing.dimension-level', 'drawing.dimension-upright', 'drawing.dimension-aligned', 'drawing.dimension-angle', 'drawing.dimension-radius', 'drawing.dimension-diameter', 'drawing.dimension-chain', 'drawing.dimension-baseline', 'drawing.dimension-ordinate', 'drawing.hole-callout', 'drawing.center-mark', 'drawing.center-line', 'drawing.bolt-circle', 'drawing.part-dimensions', 'drawing.all-hole-callouts', 'drawing.all-center-marks', 'drawing.tidy-dimensions']], ['follow', ['drawing.check', 'drawing.update', 'drawing.replace-model']],
         ['views', ['drawing.section', 'drawing.section-aligned', 'drawing.section-stepped', 'drawing.auxiliary', 'drawing.breakout', 'drawing.breakout-rect', 'drawing.breakout-outline', 'drawing.break', 'drawing.flat', 'drawing.add-sheet', 'drawing.thin-lines', 'drawing.readable-annotations', 'drawing.check-export']],   // ORS4.11, ORS4.15; views: ORS4.12's, which this style lacked
@@ -557,6 +566,8 @@ export const STORE = 'partcraft.input';
  * the keys the sketch editor and the other workspaces keep, and the mouse handed to the views (input-mouse.js).
  */
 export function hooks({ root, t }) {
+  // MW.363: the words other programs use for these commands (palette-words.json; command id → words) for Find a command
+  fetch(new URL('./palette-words.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m && window.ccPalette) window.ccPalette.setWords(m); }).catch(() => {});
   const pc = () => window.partcraft;
   const sw = root.querySelector('[data-workspace]');
   // in a hidden box of their own in the switcher's group, outside its tool row (the toolbar's layout and Arrange never see them)

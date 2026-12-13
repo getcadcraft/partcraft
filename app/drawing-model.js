@@ -13,6 +13,10 @@
  *   tangent: 'thin'|'on'         tangent edges in every view (MW.161, drawing-tangent.js; absent = not drawn);
  *                                one view says otherwise in layout[id].tangent ('off'|'thin'|'on')
  *   layout[id].states: [id…]    assembly drawings (MW.396): saved states of the assembly drawn over that view in phantom lines
+ *   standard: 'asme'             view names by ASME (absent = ISO) (MW.385)
+ *   font: 'serif'|'mono'          the face of every word (absent = sans, Helvetica widths) (MW.385)
+ *   language: 'de'                 the language of the words the drawing writes itself (absent = the app's) (MW.385)
+ *   lineGroup: 0.25|0.35|0.5|0.7  thick pen mm, thin = half (absent = the fixed pens of before) (MW.385)
  *   portrait: true               sheet 1 stands upright
  *   scale: n                     sheet 1's scale, fixed (absent = picked to fit)
  *   units: { unit, style?, step?, dual? }   inches or both units on every sheet (drawing-units.js, MW.256; absent = mm)
@@ -51,6 +55,10 @@ import { isStepped, steppedOk, outlinePoly, selfCrossing, windowRound, MAX_STEP_
 import { cleanRef } from './topo-refs.js';
 import { readColors } from './drawing-color.js';
 
+/** MW.385: the drawing standard (view names today) and the line groups (thick pen, mm; thin = half). */
+export const STANDARDS = ['iso', 'asme'];
+export const LINE_GROUPS = [0.25, 0.35, 0.5, 0.7];
+export const FONT_KEYS = ['sans', 'serif', 'mono'];
 export const BUILTIN_VIEWS = ['front', 'top', 'right', 'iso', 'section', 'detail'];
 export const STANDARD_VIEWS = ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'];
 export const VIEW_TYPES = ['standard', 'section', 'detail', 'aux', 'flat'];
@@ -69,7 +77,7 @@ export const sameScale = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(a, b);
 export const validScale = (s) => num(s) && VIEW_SCALES.some((q) => sameScale(q, s));
 
 /** True when a drawing uses anything of this model (part.js: the file then says version 3). */
-export const usesViewSet = (d) => !!(d && (d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.status || d.statusStamp || d.projection || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
+export const usesViewSet = (d) => !!(d && (d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.status || d.statusStamp || d.projection || d.standard || d.lineGroup || d.font || d.language || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
   || d.dims?.length || d.marks?.length || d.ordinates?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
   || d.favorites?.length || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
 
@@ -305,6 +313,10 @@ export function readViewSet(d, out) {
   const ids = new Set();
   const id = (v, re) => { need(typeof v === 'string' && re.test(v) && !ids.has(v)); ids.add(v); return v; };
   if (d.projection !== undefined && d.projection !== null) { need(d.projection === 'first' || d.projection === 'third'); if (d.projection === 'first') out.projection = 'first'; }
+  if (d.standard !== undefined && d.standard !== null) { need(STANDARDS.includes(d.standard)); if (d.standard !== 'iso') out.standard = d.standard; }   // MW.385
+  if (d.font !== undefined && d.font !== null) { need(FONT_KEYS.includes(d.font)); if (d.font !== 'sans') out.font = d.font; }   // MW.385: the face of every word on the sheet (absent = the plain sans)
+  if (d.language !== undefined && d.language !== null) { need(typeof d.language === 'string' && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(d.language)); out.language = d.language; }   // MW.385: the language of the words the drawing writes (absent = as the app)
+  if (d.lineGroup !== undefined && d.lineGroup !== null) { need(LINE_GROUPS.includes(d.lineGroup)); out.lineGroup = d.lineGroup; }   // MW.385: the thick pen in mm; the thin pen is half of it
   if (d.portrait) out.portrait = true;
   if (d.tangent !== undefined && d.tangent !== null) { need(TANGENT_MODES.includes(d.tangent)); if (d.tangent !== 'off') out.tangent = d.tangent; }   // MW.161
   if (d.scale !== undefined && d.scale !== null) { need(validScale(d.scale)); out.scale = d.scale; }

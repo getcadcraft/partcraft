@@ -3,10 +3,10 @@ title: Deform: twist, taper, bend, bulge or stretch a body
 summary: Twist a bar, bend a strip, taper a handle, swell or stretch a part after it is modeled, as one step in the history. Choose the axis and where along it the change starts and ends. Edit, suppress and drive it from a parameter.
 section: tasks
 order: 70
-keywords: deform, twist, taper, bend, bulge, stretch, bar, strip, handle, spiral, curl, swell, narrow, lengthen, limits, axis, symmetric, flex, warp
+keywords: deform, flow along a curve, flow, handle, ring, bent handle, follow a curve, follow a sketch, twist, taper, bend, bulge, stretch, bar, strip, handle, spiral, curl, swell, narrow, lengthen, limits, axis, symmetric, flex, warp
 ---
 
-**Deform** is a feature in the history, like Fillet or Scale face. It changes the shape of the whole body so far in one of five ways, between two limits you set along an axis. Nothing is redrawn: change the angle or a limit later and the part rebuilds.
+**Deform** is a feature in the history, like Fillet or Scale face. It changes the shape of the whole body so far in one of six ways, between two limits you set along an axis. Nothing is redrawn: change the angle or a limit later and the part rebuilds.
 
 Open **More** in the Features group and choose {{ui:Deform}}.
 
@@ -21,7 +21,7 @@ Open **More** in the Features group and choose {{ui:Deform}}.
 
 A twist at one end only: a box 20 by 20 by 60, Twist 45° with **From** 40 and **To** 60. The first 40 mm are unchanged, the end face is turned 45°, the walls between spiral.
 
-## The five kinds
+## The six kinds
 
 | Kind | What it does | Amount |
 |---|---|---|
@@ -30,8 +30,22 @@ A twist at one end only: a box 20 by 20 by 60, Twist 45° with **From** 40 and *
 | Bend | The axis becomes an arc between the limits and the part beyond goes on straight at the new angle. The part must be thinner than the bend radius | Angle in degrees, up to ±350; **Bend direction** turns the side it curls to |
 | Bulge | The middle between the limits swells (or narrows) smoothly. Both limits keep their shape and there is no step | Factor 0.05 to 100 (1.5 is half as wide again in the middle) |
 | Stretch | The part between the limits is made longer or shorter and thinner or thicker so its volume stays; what lies beyond moves along | Length factor 0.55 to 100 |
+| Flow along a curve | The body is laid along a curve you pick instead of a straight axis, so a straight bar becomes a bent handle or a ring (see below) | Twist from the start of the curve to its end, in degrees (0 = none) |
 
 **Symmetric about the middle**: the middle of the limits stays put and each half takes its share (a twist turns −half and +half, a bend curls both ends the same way, a stretch moves both ends out). A Taper narrows towards both limits instead. A Bulge is always symmetric.
+
+## Flow along a curve
+
+Choose **Kind**, Flow along a curve, and give it a curve under **Curve**:
+
+- tick one or more **sketches**: their lines, arcs, circles and splines, joined end to end, are the curve (the sketches can be on different planes);
+- or click {{ui:Pick model edges}} and click edges of the body in the view (straight edges, circles and arcs, and curved edges that are a chain of facets). {{ui:Remove}} takes one out.
+
+The **Axis** is the direction of the body that runs along the curve; the section of the body at **From** is put on the start of the curve and every section stays square to the curve. The bar is turned by the smallest turn that puts its axis on the curve's first direction, so a bar that already lies along the start of the curve is not turned. **Length** is either *Keep its length* (the body is laid along the curve as long as it is; where it is longer than the curve, or the curve ends, it goes on straight) or *Stretch to the curve* (the part between **From** and **To** is fitted onto the whole length of the curve). **Twist from start to end** turns the body about its axis along the way.
+
+Example: a 10 by 10 by 100 mm bar, axis Y, From 0, To 100, laid along a quarter circle of radius 63.66 mm (an arc sketch, center at -63.66 mm on the sketch's X axis, from the origin to 63.66 mm up): the bar bends round the quarter circle. Its volume stays 10 000 mm³ (a section kept square to a curve, centered on it, keeps its volume), within the faceting, and the panel reads *Curve 100 mm long*.
+
+It is a history step like the other kinds, with the same handles and a live preview, and the result is faceted. It is refused with the reason when the curve turns tighter than the body is thick (a sharp corner has no radius, so it always is), when the pieces do not join end to end, and when the curve closes on itself and the body would meet its own start (a closed curve takes a body shorter than the loop, with the length kept). A part with this step opens in an older PartCraft with a message about the kind.
 
 ## Handles in the view
 
@@ -55,4 +69,4 @@ With the Deform selected, three round markers show in the 3D view: two on the ax
 - Refused in words: a bend whose radius is smaller than the part, a result that folds through itself, a stretch below 0.55, limits in the wrong order.
 - The step works on the body so far, one body a part.
 
-Not built: exact curved faces after a deform, flow along a curve and deforming one face only. A body of several hundred thousand triangles and a fillet after a deform are not tested yet.
+Not built: exact curved faces after a deform, deforming one face only, and a flow that pulls the body onto a surface instead of a curve. Flow along a curve whose curve passes through the body itself, and very long curves, are not tested. A body of several hundred thousand triangles and a fillet after a deform are not tested yet.

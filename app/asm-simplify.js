@@ -338,3 +338,129 @@ export function joined(M, kept, { hollows = true } = {}) {
     for (const s of made) { try { s.delete(); } catch { /* already gone */ } }
   }
 }
+
+// ---------------------------------------------------------------- envelope: the one solid, coarsened to a detail size (0.15 MW.632)
+
+const CELLS_MAX = 6e6;
+
+/**
+ * The outside of a closed, outward mesh on a grid of `detail` mm: openings and gaps narrower than about `detail` are closed, small
+ * features are lost, hollows are filled, and the result is flat faces on grid planes (closed, outward). The box of the input is kept exactly.
+ * detail <= 0 returns the mesh unchanged. → { positions, indices, trisBefore, trisAfter, cell: [x, y, z], coarsened }
+ */
+export function coarsen(mesh, detail) {
+  const P = mesh.positions, I = mesh.indices, trisBefore = I.length / 3;
+  const same = { positions: P, indices: I, trisBefore, trisAfter: trisBefore, cell: null, coarsened: false };
+  const box = boxOf([mesh]);
+  if (!(detail > 0) || !box || !trisBefore) return same;
+  const lo = box.min, ext = [0, 1, 2].map((k) => box.max[k] - box.min[k]);
+  // the closing needs a cell half the detail, so a gap of `detail` is closed by one step each way
+  let h = detail / 2, n;
+  for (;;) {
+    n = ext.map((e) => Math.max(1, Math.ceil(e / h - 1e-9)));
+    if ((n[0] + 4) * (n[1] + 4) * (n[2] + 4) <= CELLS_MAX) break;
+    h *= 1.25;
+  }
+  const cs = ext.map((e, k) => (e > 0 ? e / n[k] : h));
+  const N = [n[0] + 4, n[1] + 4, n[2] + 4], sx = 1, sy = N[0], sz = N[0] * N[1], total = N[0] * N[1] * N[2];
+  let occ = new Uint8Array(total);
+  // fill by parity along z through the middle of each column
+  const cols = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    const ax = P[a], ay = P[a + 1], az = P[a + 2], bx = P[b], by = P[b + 1], bz = P[b + 2], cx = P[c], cy = P[c + 1], cz = P[c + 2];
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - lo[0]) / cs[0] - 0.5)), i1 = Math.min(n[0] - 1, Math.floor((Math.max(ax, bx, cx) - lo[0]) / cs[0] - 0.5));
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - lo[1]) / cs[1] - 0.5)), j1 = Math.min(n[1] - 1, Math.floor((Math.max(ay, by, cy) - lo[1]) / cs[1] - 0.5));
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(den) < 1e-18) continue;   // edge-on to the rays
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const px = lo[0] + (i + 0.5) * cs[0] + 1e-9 * cs[0], py = lo[1] + (j + 0.5) * cs[1] + 1.3e-9 * cs[1];
+      const u = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den, v = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den, w = 1 - u - v;
+      if (u < 0 || v < 0 || w < 0) continue;
+      const key = i * n[1] + j;
+      let list = cols.get(key); if (!list) cols.set(key, list = []);
+      list.push(u * az + v * bz + w * cz);
+    }
+  }
+  for (const [key, list] of cols) {
+    const i = Math.floor(key / n[1]), j = key % n[1];
+    list.sort((p, q) => p - q);
+    for (let m = 0; m + 1 < list.length; m += 2) {
+      const k0 = Math.max(0, Math.ceil((list[m] - lo[2]) / cs[2] - 0.5)), k1 = Math.min(n[2] - 1, Math.floor((list[m + 1] - lo[2]) / cs[2] - 0.5));
+      for (let k = k0; k <= k1; k++) occ[(i + 2) * sx + (j + 2) * sy + (k + 2) * sz] = 1;
+    }
+  }
+  // close: one step out, one step back (6 neighbours)
+  const grow = (src, want) => {   // a cell takes `want` when any of its 26 neighbours has it (a box stays a box)
+    const out = new Uint8Array(total);
+    for (let k = 1; k < N[2] - 1; k++) for (let j = 1; j < N[1] - 1; j++) for (let i = 1; i < N[0] - 1; i++) {
+      const q = i * sx + j * sy + k * sz;
+      let hit = false;
+      for (let dz = -sz; dz <= sz && !hit; dz += sz) for (let dy = -sy; dy <= sy && !hit; dy += sy) for (let dx = -sx; dx <= sx; dx += sx) if (src[q + dx + dy + dz] === want) { hit = true; break; }
+      out[q] = hit ? want : 1 - want;
+    }
+    return out;
+  };
+  occ = grow(grow(occ, 1), 0);   // closing: gaps under the detail are filled
+  occ = grow(grow(occ, 0), 1);   // opening: features thinner than the detail are dropped
+  // the outside is what can be reached from the corner; everything else is inside, hollows included
+  const out = new Uint8Array(total), stack = [0];
+  out[0] = 1;
+  while (stack.length) {
+    const q = stack.pop();
+    const i = q % N[0], j = Math.floor(q / sy) % N[1], k = Math.floor(q / sz);
+    const tryQ = (r) => { if (!out[r] && !occ[r]) { out[r] = 1; stack.push(r); } };
+    if (i > 0) tryQ(q - sx); if (i < N[0] - 1) tryQ(q + sx);
+    if (j > 0) tryQ(q - sy); if (j < N[1] - 1) tryQ(q + sy);
+    if (k > 0) tryQ(q - sz); if (k < N[2] - 1) tryQ(q + sz);
+  }
+  const solid = (i, j, k) => i >= 0 && j >= 0 && k >= 0 && i < N[0] && j < N[1] && k < N[2] && !out[i * sx + j * sy + k * sz];
+  // faces between solid and outside, merged into rectangles; points of neighbours that lie on a rectangle's edge are named in it (no T-junctions)
+  const rects = [], onLine = [new Map(), new Map(), new Map()], seenPt = new Set();
+  const lineKey = (axis, c) => { const o = [0, 1, 2].filter((x) => x !== axis); return c[o[0]] * 65536 + c[o[1]]; };
+  const notePt = (c) => {
+    const key = (c[0] * 65536 + c[1]) * 65536 + c[2];
+    if (seenPt.has(key)) return; seenPt.add(key);
+    for (let ax = 0; ax < 3; ax++) { const lk = lineKey(ax, c); let l = onLine[ax].get(lk); if (!l) onLine[ax].set(lk, l = []); l.push(c[ax]); }
+  };
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3, w = (axis + 2) % 3;
+    for (const dir of [1, -1]) for (let d = 0; d < N[axis]; d++) {
+      const done = new Uint8Array(N[u] * N[w]);
+      const faces = (x, y) => { const c = [0, 0, 0]; c[axis] = d; c[u] = x; c[w] = y; const nb = c.slice(); nb[axis] += dir; return solid(c[0], c[1], c[2]) && !solid(nb[0], nb[1], nb[2]); };
+      for (let b = 0; b < N[w]; b++) for (let a = 0; a < N[u]; a++) {
+        if (done[b * N[u] + a] || !faces(a, b)) continue;
+        let e = a + 1;
+        while (e < N[u] && !done[b * N[u] + e] && faces(e, b)) e++;
+        let f = b + 1;
+        for (; f < N[w]; f++) { let all = true; for (let x = a; x < e; x++) if (done[f * N[u] + x] || !faces(x, f)) { all = false; break; } if (!all) break; }
+        for (let y = b; y < f; y++) for (let x = a; x < e; x++) done[y * N[u] + x] = 1;
+        rects.push({ axis, u, w, dir, plane: d + (dir > 0 ? 1 : 0), a, e, b, f });
+      }
+    }
+  }
+  const at = (r, x, y) => { const c = [0, 0, 0]; c[r.axis] = r.plane; c[r.u] = x; c[r.w] = y; return c; };
+  for (const r of rects) for (const [x, y] of [[r.a, r.b], [r.e, r.b], [r.e, r.f], [r.a, r.f]]) notePt(at(r, x, y));
+  for (const l of onLine) for (const v of l.values()) v.sort((p, q) => p - q);
+  const verts = new Map(), pos = [], idx = [];
+  const vert = (c) => {
+    const key = (c[0] * 65536 + c[1]) * 65536 + c[2];
+    let v = verts.get(key);
+    if (v === undefined) { v = pos.length / 3; verts.set(key, v); pos.push(lo[0] + (c[0] - 2) * cs[0], lo[1] + (c[1] - 2) * cs[1], lo[2] + (c[2] - 2) * cs[2]); }
+    return v;
+  };
+  const between = (ax, c, from, to) => { const l = onLine[ax].get(lineKey(ax, c)) || []; return l.filter((q) => q > from && q < to); };
+  for (const r of rects) {
+    // perimeter, counter-clockwise seen from +axis (u then w)
+    const ring = [];
+    const push = (c) => ring.push(vert(c));
+    push(at(r, r.a, r.b)); for (const q of between(r.u, at(r, 0, r.b), r.a, r.e)) push(at(r, q, r.b));
+    push(at(r, r.e, r.b)); for (const q of between(r.w, at(r, r.e, 0), r.b, r.f)) push(at(r, r.e, q));
+    push(at(r, r.e, r.f)); for (const q of between(r.u, at(r, 0, r.f), r.a, r.e).reverse()) push(at(r, q, r.f));
+    push(at(r, r.a, r.f)); for (const q of between(r.w, at(r, r.a, 0), r.b, r.f).reverse()) push(at(r, r.a, q));
+    const mid = [0, 0, 0]; mid[r.axis] = r.plane; mid[r.u] = (r.a + r.e) / 2; mid[r.w] = (r.b + r.f) / 2;
+    const cv = pos.length / 3; pos.push(lo[0] + (mid[0] - 2) * cs[0], lo[1] + (mid[1] - 2) * cs[1], lo[2] + (mid[2] - 2) * cs[2]);
+    for (let k = 0; k < ring.length; k++) { const p = ring[k], q = ring[(k + 1) % ring.length]; if (r.dir > 0) idx.push(p, q, cv); else idx.push(q, p, cv); }
+  }
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), trisBefore, trisAfter: idx.length / 3, cell: cs, coarsened: true };
+}

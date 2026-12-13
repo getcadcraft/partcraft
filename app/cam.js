@@ -33,6 +33,7 @@ import { ORIGINS } from './cam-origins.js';
 import { KINEMATICS, isTilted, orientMatrix, mulMV, mulTV } from './cam-kin.js';
 import { t } from './i18n.js';
 import { dot3 as d3 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
+import { readMachineDef } from './cam-machlib.js';   // 0.14 MW.372: a named machine kept by value in the part
 import { machineById } from './cam-machines.js';   // 0.14 MW.428: the ready machine entries
 import { cleanTabAt } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
 import { sheetOf } from './cam-2d.js';   // 0.14 MW.275: a job cut straight from a drawing, with no solid
@@ -148,7 +149,7 @@ export function defaultParams(type) {
 let opSeq = 0;
 export function newOp(type, props = {}) {
   if (!OP_PARAMS[type]) throw new Error(t('mfg.op.unknown'));
-  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null, ...(props.restOf ? { restOf: props.restOf } : {}) };
+  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null, ...(props.side === 'b' ? { side: 'b' } : {}), ...(props.restOf ? { restOf: props.restOf } : {}) };
 }
 
 // ---------------------------------------------------------------- reading untrusted studies
@@ -200,6 +201,66 @@ export function readOrient(o) {
   return tilt === 0 ? null : { tilt, turn };
 }
 
+/**
+ * 0.14 MW.476: cutting a part from both sides: {about 'x'|'y' (the turning line, along that axis of the work frame, through the middle of
+ * the stock), split null | mm below the part's top (null = the middle of the part's height), overlap mm, pins [[x, y]…] (side A frame),
+ * pinDia, pinDepth (mm below the stock bottom into the board; null = 6)}. From untrusted data.
+ */
+export function readTwoSides(j) {
+  if (!j || typeof j !== 'object') throw new Error(t('mfg.study.range', { what: 'sides' }));
+  if (j.about !== 'x' && j.about !== 'y') throw new Error(t('mfg.study.range', { what: 'sides.about' }));
+  const pins = j.pins === undefined ? [] : j.pins;
+  if (!Array.isArray(pins) || pins.length > 40 || !pins.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => isNum(v) && Math.abs(v) < 1e5))) throw new Error(t('mfg.study.range', { what: 'sides.pins' }));
+  const out = { about: j.about, split: j.split === null || j.split === undefined ? null : numIn(j.split, 0.01, 5000, 'sides.split'), overlap: numIn(j.overlap ?? 0.5, 0, 50, 'sides.overlap') };
+  if (pins.length) out.pins = pins.map((q) => [q[0], q[1]]);
+  if (j.pinDia !== undefined && j.pinDia !== null) out.pinDia = numIn(j.pinDia, 0.1, 100, 'sides.pinDia');
+  if (j.pinDepth !== undefined && j.pinDepth !== null) out.pinDepth = numIn(j.pinDepth, 0, 500, 'sides.pinDepth');
+  if (typeof j.pinTool === 'string' && j.pinTool.length < 64) out.pinTool = j.pinTool;   // the drill that makes the pin holes
+  return out;
+}
+/** The work-frame z (side A's frame) of the split plane and the floor of what each side may cut → {split, floorA, floorB} for a model of side A. */
+export function sideLimits(model, sides) {
+  const top = model.box.max[2], bot = model.box.min[2];
+  const split = sides.split === null || sides.split === undefined ? (top + bot) / 2 : top - sides.split;
+  const zm = (model.stock0.min[2] + model.stock0.max[2]) / 2;
+  return { split, floorA: split - sides.overlap, floorB: 2 * zm - split - sides.overlap };
+}
+
+/** The turning line's coordinate in the work frame (y for a turn about X, x for a turn about Y) and the stock's mid z, for a side A model. */
+export function turnLine(model, sides) {
+  const a = model.stock0.min, b = model.stock0.max;
+  return sides.about === 'x' ? { axis: 1, at: (a[1] + b[1]) / 2 } : { axis: 0, at: (a[0] + b[0]) / 2 };
+}
+export const pinDiaOf = (sides, tool) => (isNum(sides.pinDia) ? sides.pinDia : tool ? tool.d : 6);
+/** 0.14 MW.476 pins: two proposed on the turning line, 10 mm in from the stock's ends → [[x, y], [x, y]]. */
+export function proposePins(model, sides) {
+  const a = model.stock0.min, b = model.stock0.max, ln = turnLine(model, sides), bx = model.box, e = Math.max(0.5, Math.min(10, (ln.axis === 1 ? Math.min(bx.min[0] - a[0], b[0] - bx.max[0]) : Math.min(bx.min[1] - a[1], b[1] - bx.max[1])) / 2));   // 10 mm in, or the middle of a narrower margin
+  return ln.axis === 1 ? [[a[0] + e, ln.at], [b[0] - e, ln.at]] : [[ln.at, a[1] + e], [ln.at, b[1] - e]];
+}
+/** The twin of a pin across the turning line, or null for a pin on the line. */
+export function pinTwin(model, sides, p) {
+  const ln = turnLine(model, sides);
+  if (Math.abs(p[ln.axis] - ln.at) < 0.01) return null;
+  const q = p.slice(); q[ln.axis] = 2 * ln.at - p[ln.axis];
+  return q;
+}
+/** Why a pin cannot go there (a lang message), or null: outside the stock, or inside the part's outline grown by the pin and the largest tool radius. */
+export function pinProblem(model, sides, p, toolR = 0, pinD = 6) {
+  const a = model.stock0.min, b = model.stock0.max, r = pinD / 2;
+  if (!(p[0] - r >= a[0] - 1e-9 && p[0] + r <= b[0] + 1e-9 && p[1] - r >= a[1] - 1e-9 && p[1] + r <= b[1] + 1e-9)) return t('mfg.sides.pin_outside');
+  const g = r + toolR;
+  for (let i = 0; i < 16; i++) {
+    const an = i * Math.PI / 8;
+    for (const k of [g, g / 2]) if (model.heightAt(p[0] + k * Math.cos(an), p[1] + k * Math.sin(an)) > -Infinity) return t('mfg.sides.pin_on_part');
+  }
+  return model.heightAt(p[0], p[1]) > -Infinity ? t('mfg.sides.pin_on_part') : null;
+}
+/** Pins in the side A frame with the mirror test: every pin off the line has its twin listed (the app keeps pairs together). */
+export function pinsMissingTwin(model, sides) {
+  const pins = sides.pins || [];
+  return pins.filter((p) => { const q = pinTwin(model, sides, p); return q && !pins.some((o) => Math.abs(o[0] - q[0]) < 0.01 && Math.abs(o[1] - q[1]) < 0.01); });
+}
+
 export function readSetup(j) {
   if (!j || typeof j !== 'object') throw new Error(t('mfg.study.no_setup'));
   const d = newSetup();
@@ -228,11 +289,14 @@ export function readSetup(j) {
       tcp: !!j.machine?.tcp,
       pivot: Array.isArray(j.machine?.pivot) && j.machine.pivot.length === 3 ? j.machine.pivot.map((v, i) => numIn(v, -1e5, 1e5, t('mfg.study.w.pivot', { axis: 'xyz'[i] }))) : [0, 0, 0],
       tiltMax: numIn(j.machine?.tiltMax ?? 110, 0, 180, t('mfg.study.w.tilt_max')),
+      ...(j.machine?.def ? { def: readMachineDef(j.machine.def) } : {}),   // 0.14 MW.372: older parts have none ("No machine")
+      ...(j.machine?.def && Array.isArray(j.machine?.at) && j.machine.at.length === 3 ? { at: j.machine.at.map((v, i) => (v === null ? null : numIn(v, -1e5, 1e5, t('mfg.mach.at_axis', { axis: 'XYZ'[i] })))) } : {}),
     },
     program: numIn(j.program ?? 1001, 1, 9999, t('mfg.study.w.program')),
     coolant: ['flood', 'mist', 'off'].includes(j.coolant) ? j.coolant : 'flood',
   };
   if (!Number.isInteger(s.program)) throw new Error(t('mfg.study.program_whole'));
+  if (j.sides !== undefined && j.sides !== null) s.sides = readTwoSides(j.sides);   // 0.14 MW.476: written only when used
   return s;
 }
 
@@ -278,6 +342,7 @@ export function readStudy(j) {
       geo: { faces: (geo.faces || []).map(readFaceRef), edges: (geo.edges || []).map(readEdgeRef), ...(flat && geo.sketch ? { sketch: readSketchGeo(geo.sketch) } : {}), ...(o.type === 'contour' && Array.isArray(geo.sides) && geo.sides.length ? { sides: readSides(geo.sides) } : {}) },
       params: readParams(o.type, o.params), orient: canTilt(o.type) ? readOrient(o.orient) : null,
       ...(restOf ? { restOf } : {}),
+      ...(o.side === 'b' ? { side: 'b' } : {}),
     };
   });
   const posts = readPosts(j.posts);
@@ -292,7 +357,7 @@ export function readStudy(j) {
  * The part (an exact regen: faces, edges, mesh, stats) seen from the machine: work-frame coordinates,
  * the stock, height queries, face loops and holes. → model
  */
-export function machineModel(regen, setup, orient = null) {
+export function machineModel(regen, setup, orient = null, side = 'a') {
   // 0.14 MW.275: no solid but drawings with closed shapes: a flat sheet, its top the drawing's plane, X and Y the drawing's own
   const sheet = regen && !regen.mesh && !isTilted(orient) ? sheetOf(regen.sketches) : null;
   if (!sheet && (!regen || !regen.mesh || !regen.stats)) throw new Error(t('mfg.no_solid'));
@@ -302,7 +367,8 @@ export function machineModel(regen, setup, orient = null) {
   // 0.11 CAM.3: a tilted tool direction. Q's columns are the tilted frame's axes in the setup's frame; both share the work origin.
   const tilted = isTilted(orient);
   const Q = orientMatrix(tilted ? orient : null);
-  const rotD = tilted ? (p) => mulTV(Q, rot(p)) : rot;
+  const rotD0 = tilted ? (p) => mulTV(Q, rot(p)) : rot;
+  const rotD = (p) => flN(rotD0(p));
   // exact model box (axis-aligned turns keep it exact)
   const wb = regen.stats.bbox;
   const corners = [];
@@ -333,8 +399,14 @@ export function machineModel(regen, setup, orient = null) {
     'model-top-centre': [bc[0], bc[1], bmax[2]], 'model-origin': [0, 0, 0],
   }[setup.origin] || [smin[0], smin[1], smax[2]];
   const sh = (p) => [p[0] - O0[0], p[1] - O0[1], p[2] - O0[2]];
-  const toM = tilted ? (p) => mulTV(Q, sh(rot(p))) : (p) => sh(rot(p));
-  const toWorld = (m0) => {
+  // 0.14 MW.476 side B: the stock turned 180 degrees about the turning line (through the middle of the stock, along X or Y of the
+  // work frame). The work origin stays at the same corner of the machine table, so the stock box is the same and the part is turned.
+  const turn = side === 'b' && setup.sides && !tilted && !sheet ? { about: setup.sides.about } : null;
+  let fl = (p) => p, flN = (p) => p;
+  const toM0 = tilted ? (p) => mulTV(Q, sh(rot(p))) : (p) => sh(rot(p));
+  const toM = (p) => fl(toM0(p));
+  const toWorld = (m1) => {
+    const m0 = fl(m1);
     const m = tilted ? mulMV(Q, m0) : m0;
     const q = [m[0] + O0[0], m[1] + O0[1], m[2] + O0[2]];
     return [0, 1, 2].map((k) => ax.x[k] * q[0] + ax.y[k] * q[1] + ax.z[k] * q[2]);
@@ -343,6 +415,13 @@ export function machineModel(regen, setup, orient = null) {
   const stock0 = { kind: cyl ? 'cylinder' : 'box', min: sh(smin), max: sh(smax), c: cyl ? [cyl.c[0] - O0[0], cyl.c[1] - O0[1]] : null, r: cyl ? cyl.r : null };
   let stock = stock0;
   let box = { min: sh(bmin), max: sh(bmax) };
+  if (turn) {
+    const ym = (stock0.min[1] + stock0.max[1]) / 2, zm = (stock0.min[2] + stock0.max[2]) / 2, xm = (stock0.min[0] + stock0.max[0]) / 2;
+    if (turn.about === 'x') { fl = (p) => [p[0], 2 * ym - p[1], 2 * zm - p[2]]; flN = (n) => [n[0], -n[1], -n[2]]; }
+    else { fl = (p) => [2 * xm - p[0], p[1], 2 * zm - p[2]]; flN = (n) => [-n[0], n[1], -n[2]]; }
+    const a = fl(box.min), b = fl(box.max);
+    box = { min: [0, 1, 2].map((k) => Math.min(a[k], b[k])), max: [0, 1, 2].map((k) => Math.max(a[k], b[k])) };
+  }
 
   // mesh
   const P = regen.mesh.positions, I = regen.mesh.indices;
@@ -527,7 +606,7 @@ export function machineModel(regen, setup, orient = null) {
   }
 
   return {
-    axis: setup.axis, frame: ax, sheet: !!sheet, origin: O0, toM, toWorld, stock, stock0, orient: tilted ? orient : null, Q, box, top: box.max[2], bottom: box.min[2], faces, edges, mesh, tol,
+    axis: setup.axis, side: turn ? 'b' : 'a', frame: ax, sheet: !!sheet, origin: O0, toM, toWorld, stock, stock0, orient: tilted ? orient : null, Q, box, top: box.max[2], bottom: box.min[2], faces, edges, mesh, tol,
     heightAt, topPlane, trianglesIn, materialBelow, faceLoops, cylinderInfo, holes, edgeLoop, isFloor,
     faceIndex: (ref) => findFace(regen.faces, ref),   // world-space refs (FaceRef/EdgeRef) → index, −1 when gone
     edgeIndex: (ref) => findEdge(regen.edges, ref),

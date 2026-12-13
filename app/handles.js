@@ -98,7 +98,7 @@ export class FeatureHandles {
     this.view.setOverlay('pc-handle', g);
     this.shown = this.hooks.fmt(h.value) + (h.kind === 'extrude' ? ' mm' : '°');
     if (document.activeElement !== this.box) this.box.value = this.shown;
-    this.box.setAttribute('aria-label', this.hooks.t(h.kind === 'extrude' ? 'app.handle.depth_label' : h.kind === 'draft' ? 'app.handle.draft_label' : 'app.handle.angle_label'));
+    this.box.setAttribute('aria-label', this.hooks.t(h.label ? h.label : h.kind === 'extrude' ? 'app.handle.depth_label' : h.kind === 'draft' ? 'app.handle.draft_label' : 'app.handle.angle_label'));
     this.box.title = this.hooks.t('app.handle.box_title');
     this.box.hidden = false;
     this.update();

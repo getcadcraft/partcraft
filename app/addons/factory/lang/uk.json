@@ -1,0 +1,15 @@
+{
+  "@locale": "uk",
+  "@name": "Українська",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Виробничий цех",
+  "factory.part.note": "Передайте програму в Manufacture («Post…» або «Надіслати на машину…»), а потім додайте її до черги завдань цеху в ModelCraft або збережіть як файл завдання.",
+  "factory.part.none": "У цьому сеансі ще не передано жодної програми.",
+  "factory.part.last": "Востаннє передано: {file} для {post}.",
+  "factory.part.queue": "Додати до черги завдань цеху",
+  "factory.part.queued": "{file} очікує в черзі завдань цеху (очікують: {n}).",
+  "factory.part.noStore": "Цей браузер не зберігає дані: натомість збережіть файл завдання.",
+  "factory.part.save": "Зберегти як файл завдання",
+  "factory.safety": "Це не система безпеки і ніколи не є частиною ланцюга безпеки. Єдині функції безпеки — власні захисні огородження, блокування й аварійні зупинки машин.",
+  "factory.jobs.waiting": "Завдань, що очікують із PartCraft: {n}."
+}

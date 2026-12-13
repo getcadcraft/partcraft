@@ -47,11 +47,11 @@ STL and 3MF are made of triangles. For smoother round faces, click empty space s
 ## Bigger, smaller, or in pieces
 
 - **Export › Scale for printing (STL or 3MF)…** saves the part scaled per axis without changing it: a **shrinkage allowance** in percent (size × (1 + s), or the exact size ÷ (1 − s)) for a casting pattern, or plain factors, about the middle, the lowest corner, the middle of the bottom or the origin.
-- **Export › Split for printing (a zip of pieces)…** cuts a part too big for your printer into pieces that each fit the bed you give, joined by pegs, keys, dovetails, dowel holes or magnet pockets (with the clearance you set; it starts at the part's **Print clearance** when it has one), each piece and joint numbered, and saves the pieces as STL or 3MF in a zip with an assembly sheet. The part itself does not change.
+- **Export › Split for printing (a zip of pieces)…** cuts a part too big for your printer into pieces that each fit the bed you give, joined by pegs, keys, dovetails, dowel holes or magnet pockets (with the clearance you set; it starts at the part's **Print clearance** when it has one), each piece and joint numbered, and saves the pieces as STL or 3MF in a zip with an assembly sheet. The part itself does not change. To keep the slices as bodies in the part instead (0.15, in the lab), use {{ui:Split}} with {{ui:Pieces}} and {{ui:Connector}} ([Split a body](topic:bodies)); it needs Exact Solids.
 
 ## Walls too thin to print
 
-Under the checks, **Wall thickness** measures every face straight through the solid to the other side. Type the **Thinnest wall to allow** (0.8 mm at the start, which is two lines of a 0.4 mm nozzle; 0.2 to 10 mm). PartCraft keeps what you type. Above it is the part's **Nozzle width (mm)**, the same one [nozzle stops on parameter sliders](topic:parameters) use, with a button that fills the limit with twice that width; changing the nozzle width there moves values that have nozzle stops to their nearest stop, and the window says which.
+Under the checks, **Wall thickness** measures every face straight through the solid to the other side. Type the **Thinnest wall to allow** (0.8 mm at the start, which is two lines of a 0.4 mm nozzle; 0.2 to 10 mm). PartCraft keeps what you type. A part with a [Wall rule](topic:part-properties) wall thickness starts the box from that number instead. Above it is the part's **Nozzle width (mm)**, the same one [nozzle stops on parameter sliders](topic:parameters) use, with a button that fills the limit with twice that width; changing the nozzle width there moves values that have nozzle stops to their nearest stop, and the window says which.
 
 - Faces under the limit are **red** on the part while the window is open; faces under 1.5 times the limit are **orange**: they print but may come out weak. The colors go when you close the window.
 - The places are listed thinnest first with the feature that made them. **Show** turns the view to one.
@@ -156,6 +156,8 @@ If the list has no printer of that name any more, or its numbers changed, the wi
 Nothing is sent to a printer, and no slicer file is written.
 
 ## Not checked
+
+Faces that cross each other inside one body and loose pieces are listed and painted by [Check geometry](topic:check-geometry).
 
 Details smaller than your nozzle can draw, thin gaps between walls, and how the slicer will place supports. Your slicer shows those.
 

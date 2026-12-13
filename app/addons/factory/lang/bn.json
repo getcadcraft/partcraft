@@ -1,0 +1,15 @@
+{
+  "@locale": "bn",
+  "@name": "বাংলা",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "ফ্যাক্টরি ফ্লোর",
+  "factory.part.note": "Manufacture-এ একটি প্রোগ্রাম পোস্ট করুন (পোস্ট… বা মেশিনে পাঠান…), তারপর ModelCraft-এর ফ্যাক্টরি জব সারিতে দিন অথবা জব ফাইল হিসেবে সংরক্ষণ করুন।",
+  "factory.part.none": "এই সেশনে এখনো কোনো প্রোগ্রাম পোস্ট করা হয়নি।",
+  "factory.part.last": "সর্বশেষ পোস্ট: {post}-এর জন্য {file}।",
+  "factory.part.queue": "ফ্যাক্টরি জব সারিতে যোগ করুন",
+  "factory.part.queued": "{file} ফ্যাক্টরি জব সারিতে অপেক্ষা করছে ({n}টি অপেক্ষায়)।",
+  "factory.part.noStore": "এই ব্রাউজারে কোনো স্টোরেজ নেই: বদলে একটি জব ফাইল সংরক্ষণ করুন।",
+  "factory.part.save": "জব ফাইল হিসেবে সংরক্ষণ করুন",
+  "factory.safety": "এটি কোনো নিরাপত্তা ব্যবস্থা নয় এবং কখনো নিরাপত্তা চেইনের অংশ নয়। মেশিনের নিজস্ব গার্ড, ইন্টারলক ও জরুরি থামার বোতামই একমাত্র নিরাপত্তা কার্যকারিতা।",
+  "factory.jobs.waiting": "PartCraft থেকে অপেক্ষারত জব: {n}টি।"
+}

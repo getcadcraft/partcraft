@@ -24,6 +24,27 @@ export function autoHatch(place) {
   return { angle: HATCH_ANGLES[i % 6], spacing: HATCH_SPACING * 1.5 ** (Math.floor(i / 6) % 3), pattern: PLAIN_PATTERN };
 }
 
+/**
+ * 0.14 MW.554: the place of a body in the automatic table, from its id (f3 → 3, f3:2 → 4), not from its rank in the list: taking a
+ * body away does not move the hatches of the others.
+ */
+export function bodyPlace(id) {
+  const m = /^f(\d{1,9})(?::(\d{1,4}))?/.exec(String(id));
+  return m ? Number(m[1]) + (m[2] ? Number(m[2]) - 1 : 0) : 1;
+}
+
+/** One body's triangles ({ positions, indices } of the whole part, some of its triangles) as a mesh of its own vertices only. */
+export function compactMesh(m) {
+  const map = new Map(), pos = [], idx = new Uint32Array(m.indices.length);
+  for (let i = 0; i < m.indices.length; i++) {
+    const v = m.indices[i];
+    let n = map.get(v);
+    if (n === undefined) { n = map.size; map.set(v, n); pos.push(m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]); }
+    idx[i] = n;
+  }
+  return { positions: Float64Array.from(pos), indices: idx };
+}
+
 /** The hatch of a part: by hand, else automatic, else as before this. */
 export function hatchOf(cut, pid, place) {
   const own = cut?.hatch?.[pid];
@@ -50,7 +71,7 @@ export function tidyCut(d) {
   if (!Object.keys(c).length) delete d.cut;
 }
 
-const KEY = /^[A-Za-z0-9_-]{1,40}$/;
+const KEY = /^[A-Za-z0-9_:@#-]{1,120}$/;   // MW.554: a body's id (f3, f3:2, f3@f1#2) as well as a part's
 const VIEW = /^(section|detail|front|top|right|iso|v[1-9]\d{0,4})$/;
 const MAX_PARTS = 2000;
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.filter((k) => typeof k === 'string' && KEY.test(k)))].slice(0, MAX_PARTS) : []);

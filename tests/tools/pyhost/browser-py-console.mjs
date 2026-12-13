@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
+// lane: browser
 /**
  * browser-py-console.mjs — PY.1: the Python add-on in the real lab pages (CadCraft, BimCraft, PartCraft): the panel, the cadcraft module on the
  * app's own tools, one undo step per run, Stop, an error with its line, nothing runs on open. One Chromium: run ONLY as

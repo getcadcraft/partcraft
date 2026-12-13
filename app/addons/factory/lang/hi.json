@@ -1,0 +1,15 @@
+{
+  "@locale": "hi",
+  "@name": "हिन्दी",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "फ़ैक्ट्री फ़्लोर",
+  "factory.part.note": "Manufacture में प्रोग्राम पोस्ट करें (पोस्ट… या मशीन पर भेजें…), फिर उसे ModelCraft में फ़ैक्ट्री जॉब क़तार में दें या जॉब फ़ाइल के रूप में सहेजें।",
+  "factory.part.none": "इस सेशन में अभी कोई प्रोग्राम पोस्ट नहीं हुआ।",
+  "factory.part.last": "आखिरी पोस्ट: {post} के लिए {file}।",
+  "factory.part.queue": "फ़ैक्ट्री जॉब क़तार में जोड़ें",
+  "factory.part.queued": "{file} फ़ैक्ट्री जॉब क़तार में है ({n} प्रतीक्षा में)।",
+  "factory.part.noStore": "इस ब्राउज़र में कोई स्टोरेज नहीं है: इसके बजाय जॉब फ़ाइल सहेजें।",
+  "factory.part.save": "जॉब फ़ाइल के रूप में सहेजें",
+  "factory.safety": "यह सुरक्षा प्रणाली नहीं है और कभी भी किसी सुरक्षा शृंखला का हिस्सा नहीं है। मशीनों के अपने गार्ड, इंटरलॉक और आपातकालीन स्टॉप ही एकमात्र सुरक्षा कार्य हैं।",
+  "factory.jobs.waiting": "PartCraft से प्रतीक्षारत जॉब: {n}।"
+}

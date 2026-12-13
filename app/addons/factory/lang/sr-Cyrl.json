@@ -1,0 +1,15 @@
+{
+  "@locale": "sr-Cyrl",
+  "@name": "Српски (ћирилица)",
+  "@note": "Draft: made from sr-Latn by tools/lang/sr-cyrl.mjs (transliteration); edit sr-Latn, not this file",
+  "factory.part.title": "Фабричка хала",
+  "factory.part.note": "Поставите програм у Производњи (Постави… или Пошаљи машини…), затим га предајте реду послова фабрике у ModelCraft или га сачувајте као датотеку посла.",
+  "factory.part.none": "У овој сесији још није постављен програм.",
+  "factory.part.last": "Последње постављено: {file} за {post}.",
+  "factory.part.queue": "Додај у ред послова фабрике",
+  "factory.part.queued": "{file} чека у реду послова фабрике (на чекању: {n}).",
+  "factory.part.noStore": "Овај прегледач не чува податке: сачувајте датотеку посла.",
+  "factory.part.save": "Сачувај као датотеку посла",
+  "factory.safety": "Није сигурносни систем и никада није део ланца безбедности. Једине сигурносне функције су сопствене заштите, блокаде и нужна заустављања машина.",
+  "factory.jobs.waiting": "Послова на чекању из PartCraft: {n}."
+}

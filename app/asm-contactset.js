@@ -15,6 +15,7 @@
  */
 import { placeAll, interference, filterClashes, limitOf, JOINT_DOF } from './assembly.js';
 import { couplingDriving } from './asm-couple.js';
+import { t } from './i18n.js';
 import { heldTies } from './asm-groups.js';
 
 export const MAX_SETS = 200, TOUCH_TOL = 1e-3, FIRST_STEPS = 24, HALVINGS = 14;
@@ -32,7 +33,7 @@ export function newSet(asm, name, parts = null) {
   const have = new Set(asm.instances.map((i) => i.id));
   const ids = parts === null ? null : [...new Set(parts)].filter((id) => have.has(id));
   if (ids && ids.length < 2) throw fail('contactset.need_two');
-  const s = { id: nextId(asm), name: clean(name) || 'Contact set', parts: ids, on: true };
+  const s = { id: nextId(asm), name: clean(name) || t('contactset.default_name'), parts: ids, on: true };
   (asm.contactSets ||= []).push(s);
   return s;
 }
@@ -59,7 +60,7 @@ export function readContactSets(raw, insts) {
       if (parts.length < 2) continue;
     }
     seen.add(r.id);
-    out.push({ id: r.id, name: clean(r.name) || 'Contact set', parts, on: r.on !== false });
+    out.push({ id: r.id, name: clean(r.name) || t('contactset.default_name'), parts, on: r.on !== false });
   }
   return out;
 }

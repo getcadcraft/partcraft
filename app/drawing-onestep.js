@@ -196,7 +196,7 @@ function attempt(plan, choice, data, model, compose, wanted) {
     sheet: sheetId, added, size: choice.size, scale: choice.scale,
     views: ONE_STEP_VIEWS.filter((v) => wanted.includes(v) && !omitted.includes(v)), omitted,
     dimensions: dims.added.length, callouts: calls.added.length, marks: marks.added.length,
-    unplaced: dims.left.map((q) => ({ feature: q.name, what: q.src.field || 'sketch dimension' })),
+    unplaced: dims.left.map((q) => ({ feature: q.name, what: q.src.field || 'sketch dimension' })),   // i18n-ignore: tool-report field for the assistant; the panel lists feature names only
     holesWithoutView: calls.noView, tight: !!choice.tight,
   };
   return { drawing: merged, report, clashes: clashes(sheet, overall) };

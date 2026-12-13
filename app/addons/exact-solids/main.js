@@ -37,6 +37,13 @@ export function activate(api) {
   cmd('about', () => { try { api.status && api.status(t('status.on')); } catch { /* no status line */ } });
   cmd('chamfer', () => X.startSurfaces && X.startSurfaces('solid.chamfer_edges'));
   cmd('shell', () => X.startSurfaces && X.startSurfaces('solid.shell'));
+  // MW.599 (add-on API 1.6): one read tool for a connected assistant, offered only after the person allows it (Settings › Add-ons). A host older than 1.6 has no api.tools: nothing happens.
+  if (api.tools && typeof api.tools.add === 'function') {
+    try {
+      api.tools.add({ name: 'exact_summary', title: t('tool.summary.title'), group: 'read', description: t('tool.summary.desc'),
+        run: () => { const r = api.study && api.study.regen ? api.study.regen() : null; return r ? { exact: !!r.exact, faces: r.faces.length, triangles: r.mesh && r.mesh.indices ? Math.floor(r.mesh.indices.length / 3) : null, stats: JSON.parse(JSON.stringify(r.stats || null)) } : { exact: false, built: false, faces: 0, triangles: 0, stats: null }; } });
+    } catch { /* a name already added */ }
+  }
   return () => {
     X.on = false;
     if (window.ccExactSolids === X) delete window.ccExactSolids;

@@ -17,8 +17,8 @@ import { errorText } from './code-part-ui.js';
 export const SPACER_EXAMPLE = {
   cadcraft: 'part-code-template', v: 1, name: 'Spacer', spaces: 'flex', caseSensitive: false,
   target: { kind: 'generator', script: { lang: 'craft', text: [
-    '% A round spacer: a tube of the outside diameter, bore and length you give.',
-    '% @generator Spacer',
+    '% A round spacer: a tube of the outside diameter, bore and length you give.',   // i18n-ignore: the example generator script's own text (code written into the template file)
+    '% @generator Spacer',   // i18n-ignore: the example generator script's own text (code written into the template file)
     '% @input od: mm = 12 [4 .. 100] "Outside diameter"',
     '% @input bore: mm = 6 [1 .. 90] "Bore"',
     '% @input len: mm = 20 [1 .. 200] "Length"',

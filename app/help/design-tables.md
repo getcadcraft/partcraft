@@ -3,7 +3,7 @@ title: Configurations and design tables
 summary: Keep several sizes and versions of one part as named configurations saved in the part file, with features turned on or off in each, switch between them with one click, bring them in or out as a CSV design table, or build them all from the command line.
 section: tasks
 order: 106
-keywords: rules, allowed values, not offered, refuse, combination, design table, configurations, configuration, sizes, family of parts, csv, spreadsheet, variants, table driven, part family, suppress, suppressed, turn off a feature, options, with or without, configurator
+keywords: scaled size, add scaled size, scale factor, scales, keeps, scale a part, size by a factor, family of sizes, rules, allowed values, not offered, refuse, combination, design table, configurations, configuration, sizes, family of parts, csv, spreadsheet, variants, table driven, part family, suppress, suppressed, turn off a feature, options, with or without, configurator
 ---
 
 A **configuration** is one size of the part: a named set of values for its parameters. The part keeps its configurations in its own file, so they travel with it. A **design table** is the same thing as a CSV file, one row per configuration.
@@ -59,6 +59,7 @@ If the browser does not let the page read the clipboard, {{ui:Paste}} opens a bo
 ## Configurations in an assembly and on a drawing
 
 - An assembly can place one part in several of its configurations side by side: see [Build an assembly](topic:build-assembly).
+- An assembly can have a table of its own: which parts are in, which configuration each part uses, and joint values, one row each. See [Build an assembly](topic:build-assembly).
 - A drawing of the part can list them: choose {{ui:Table}}, and under **Table of** pick **The part’s configurations**, then tick the parameters to show. The table has a row for each configuration; the one the sheet shows is marked with » and a heavy frame (none is marked while the part's sizes match no configuration). It follows the part, moves like any table and is in the PDF, SVG, DXF and DWG. Select it to change the columns or the text height. A table shows up to 90 configurations and 14 parameters.
 
 For a worked example with pictures, see [Try it: one plate in three sizes](topic:plate-in-three-sizes).
@@ -126,6 +127,25 @@ Each rule shows its state: **OK**, **Breached now** (the current values break it
 The rules are read once, not round and round. A rule that sets a value must put right what made it apply: if its condition is still true afterwards, or two rules set one parameter to different values, that is a **conflict** and nothing is set.
 
 Renaming a parameter renames it inside the rules. Deleting one leaves its rules in the list, switched off and marked broken. Rules are saved in the part file, and in a script in a `rules json …` line; an older PartCraft opens the part without them. A part holds at most 200 rules.
+
+## A family of sizes by a factor
+
+One part becomes a family of sizes by typing factors, and the things that must not grow, such as a screw hole, stay as they are.
+
+**Mark each parameter.** In the **Scale** column of the Parameters tab, each length is **Scales** (the default) or **Keeps**. Click the mark to switch it, or tick several parameters and click {{ui:Scales}} or {{ui:Keeps}} above the table: one step. An angle, a count, and a number with no length unit always keep their value, and a parameter driven by a formula keeps its formula and follows the parameters it uses; point at the mark to read why it cannot be switched. The mark is saved with the parameter. A part saved without marks opens with every length scaling.
+
+**Add the sizes.** Under **Configurations**, click {{ui:Add scaled size…}}, choose the configuration to start from, and either:
+
+- type one or more **factors** separated by spaces or commas (`0.5 0.75 1.5 2` adds four sizes), or
+- choose **One parameter and its value**: type the value that parameter should have, and the factor is worked out (80 to 100 is a factor of 1.25).
+
+You can **round** scaled values to 0.1, 0.5, 1 or a step you type, and change the **name pattern** (`<base> x<factor>` gives `Bracket x1.5`). Every parameter that Scales is multiplied and rounded; every parameter that Keeps is copied. Your {{ui:Rules}} judge each new size: a size a rule refuses is struck out in the preview with the rule's reason and is not added, and the others are. A size whose name is already a configuration is not added either.
+
+The preview has one column per new size, with the values that changed in bold. {{ui:Add}} puts the sizes in as one undo step; switch to each one as to any configuration and the part is rebuilt at that size.
+
+**Only parameters scale.** A sketch dimension that is not a named parameter keeps its value in every size: link it to a parameter first, or the family will not follow it. A formula that mixes a scaling parameter and a kept one is worked out from both, as it always is. Different factors for different directions are not offered.
+
+**In a design table.** The exported CSV has a `<name> scales` column for each parameter marked Keeps, with `no` on every row. A table with `yes` or `no` in such a column sets the mark when it is imported; a table without the column leaves the marks as they are.
 
 ## Every size at once
 

@@ -18,3 +18,7 @@ The layout is a copy: moving things on the bed never changes your part. If you c
 A body that is not a closed solid (it has holes in its skin, or passes through itself) is left off the bed and named with the reason, because a slicer would print it wrongly or not at all.
 
 New in this build, and nothing has yet been printed on a real printer from PartCraft: watch the first prints.
+
+## Brim and parts that may lift
+
+Under **Print settings**, **Brim width in mm** adds loops round the first layer that touch the part and stick it to the bed. Leave it at 0 for none; up to 20 mm. With a brim on, the skirt is not printed. The stage also checks each item: one taller than 3 times its narrower side (measured on its bounding box) gets the line “may lift off the bed” and a {{ui:Use a brim}} button that sets the brim to 5 mm. Nothing changes when a brim is already set. Sharp thin corners are not checked yet.

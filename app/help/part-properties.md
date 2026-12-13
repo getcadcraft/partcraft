@@ -44,6 +44,20 @@ In an assembly, a part's **Part number** and **Description** fields fill those c
 
 A script holds the fields on one line that starts with `props json`. A value that does not fit its field, such as a pick that is not one of the choices, is refused with the field's name when the script or the file is opened.
 
+## Wall rule
+
+Under your own fields, **Wall rule** holds four numbers for the part, all typed and all empty at first: **Wall thickness**, **Draft angle** (0 to 30°), **Clearance between parts** and **Rib thickness as a share of the wall**. PartCraft suggests none of them; a share left empty counts as 1 (a rib as thick as the wall), a figure that is not checked against any source.
+
+Once a number is in, new features start from it and are ticked **Follow the wall rule**:
+
+- [Shell](topic:fillet-chamfer-shell): the wall thickness.
+- Draft: the draft angle.
+- [Lip and groove](topic:lip-and-groove): the clearance as the gap.
+- [Printed hardware](topic:printed-hardware): the wall as the least wall, the clearance as the gap of a hinge or a spline, and wall × share as a standoff's rib thickness.
+- [Check for 3D printing](topic:print-3d): the wall thickness as the thinnest wall to allow (0.2 to 10 mm); you can still type another there.
+
+Changing the rule changes only the features still ticked, including a number you typed into one since. Untick a feature to keep its own numbers; features made before the rule are not ticked. The rule is saved in the part file. An older PartCraft opens the part with the features' numbers as they were and leaves the rule out when it saves. A script of the part does not carry the rule.
+
 ## Not built
 
 One field takes one pick, not several. Fields do not fill the drawing's title block, are not written to STEP or IFC, and cannot be set on an assembly as a whole. An older PartCraft opens the part without the fields and leaves them out when it saves.

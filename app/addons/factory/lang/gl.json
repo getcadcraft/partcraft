@@ -1,0 +1,15 @@
+{
+  "@locale": "gl",
+  "@name": "Galego",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Chan de fábrica",
+  "factory.part.note": "Publique un programa en Fabricación (Posprocesar… ou Enviar a unha máquina…) e logo engádao á cola de traballos do chan de fábrica en ModelCraft ou gárdeo como ficheiro de traballo.",
+  "factory.part.none": "Aínda non se publicou ningún programa nesta sesión.",
+  "factory.part.last": "Último publicado: {file} para {post}.",
+  "factory.part.queue": "Engadir á cola de traballos do chan de fábrica",
+  "factory.part.queued": "{file} espera na cola de traballos do chan de fábrica ({n} en espera).",
+  "factory.part.noStore": "Este navegador non garda datos: grade un ficheiro de traballo.",
+  "factory.part.save": "Gardar como ficheiro de traballo",
+  "factory.safety": "Non é un sistema de seguridade nin forma parte nunca dunha cadea de seguridade. As únicas funcións de seguridade son as protección, os bloqueos e as paradas de emerxencia das propias máquinas.",
+  "factory.jobs.waiting": "Traballos en espera de PartCraft: {n}."
+}

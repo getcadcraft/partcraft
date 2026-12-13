@@ -116,7 +116,7 @@ export class View3D {
 
   applyTheme() {
     const c = (n, d) => new THREE.Color(this.token(n, d));
-    this.colors = { bg: c('--sheet', '#f3f6f8'), ink: c('--ink', '#1d232b'), body: c('--grid', '#c9d1d9'), pick: c('--layer-orange', '#d9822b'), hover: c('--layer-cyan', '#1a9fb5'), plane: c('--layer-blue', '#2f6fd6'), sk: c('--layer-blue', '#2f6fd6') };
+    this.colors = { bg: c('--sheet', '#f3f6f8'), ink: c('--ink', '#1d232b'), body: c('--grid', '#c9d1d9'), pick: c('--layer-orange', '#d9822b'), pin: c('--layer-magenta', '#9a1f86'), hover: c('--layer-cyan', '#1a9fb5'), plane: c('--layer-blue', '#2f6fd6'), sk: c('--layer-blue', '#2f6fd6') };
     const dark = document.documentElement.getAttribute('data-space') === 'model';
     this.dark = dark;
     this.scene.background = this.colors.bg;
@@ -229,7 +229,7 @@ export class View3D {
     this.clearLook(); this._hidden = null; this._look = null;
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null;
-    this.setHighlight(null); this.setHover(null); this.setMarks?.(null);
+    this.setHighlight(null); this.setHover(null); this.setMarks?.(null); this.setPinMarks?.(null);
     this.data = mesh;
     this.groups = null;
     this.visTri = null;
@@ -512,6 +512,22 @@ export class View3D {
         if (tris.length) this.marks.push(this.swapOverlay(null, { tris }, this.colors.pick, -4));
       }
     }
+    this.render();
+  }
+
+  /** 0.15 MW.604: the faces and edges pinned for the assistant, outlined in their own color (magenta, the pick color is orange): { edges: [i], faces: [i] } or null. */
+  setPinMarks(m) {
+    for (const o of this.pinMarks || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.pinMarks = [];
+    if (m && this.data) {
+      if (m.edges?.length) this.pinMarks.push(this.swapOverlay(null, { kind: 'edges', edges: m.edges }, this.colors.pin, -5));
+      if (m.faces?.length && this.data.triFace) {
+        const want = new Set(m.faces), tris = [];
+        for (let t = 0; t < this.data.triFace.length; t++) if (want.has(this.data.triFace[t])) tris.push(t);
+        if (tris.length) this.pinMarks.push(this.swapOverlay(null, { tris }, this.colors.pin, -5));
+      }
+    }
+    this.pinMarks = this.pinMarks.filter(Boolean);
     this.render();
   }
 

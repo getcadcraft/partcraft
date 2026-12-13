@@ -153,11 +153,12 @@ const lit = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
  * The source the sealed worker runs. Python: the text, then a call of part() with the values as keywords (so lines stay true).
  * CraftScript and Lua: one line of assignments put in front on the SAME line as the first line of text (lines stay true).
  */
-export function sourceFor(lang, text, values) {
+export function sourceFor(lang, text, values, { preview = false } = {}) {
   const keys = Object.keys(values);
-  if (lang === 'python') return text + '\n__result__ = part(' + keys.map((k) => `${k}=${typeof values[k] === 'boolean' ? (values[k] ? 'True' : 'False') : lit(values[k])}`).join(', ') + ')\n'
+  // `preview` is a flag the script may read (true while a value is dragged: build coarser); a declared value of the same name wins
+  if (lang === 'python') return text + '\n' + (Object.hasOwn(values, 'preview') ? '' : `preview = ${preview ? 'True' : 'False'}\n`) + '__result__ = part(' + keys.map((k) => `${k}=${typeof values[k] === 'boolean' ? (values[k] ? 'True' : 'False') : lit(values[k])}`).join(', ') + ')\n'
     + 'for __m in (__result__ if isinstance(__result__, (list, tuple)) else [__result__]):\n    if __m is not None:\n        cs.show(__m)\n';   // what part() returns is shown: the step takes the shown meshes
-  return keys.map((k) => `${k} = ${lit(values[k])}; `).join('') + text;
+  return (Object.hasOwn(values, 'preview') ? '' : `preview = ${preview ? 'true' : 'false'}; `) + keys.map((k) => `${k} = ${lit(values[k])}; `).join('') + text;
 }
 
 /** The part parameters a script names with param('x') / param("x"). */

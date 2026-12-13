@@ -17,7 +17,7 @@ import { sketchNoPick, setSketchNoPick } from './nopick.js';   // 0.14 MW.551
 import * as P from './part.js';
 import * as V from './vec.js';
 import { edgeRef, faceRef, refForName } from './brep.js';
-import { frameOf, unmove, FRAME_NUMBERS, BODY_LABELS, bodyLabel, autoBodyLabel, cleanBodyName, setBodyName, setBodiesHidden, isBodyHidden, BODY_NAME_MAX, setBodyDisplay, resetBodyDisplay, hasDisplay, bodiesListed, displayIds, stepIds, stepNext, WHOLE_PART, OPACITY_MIN, isReferenceBody, setBodyReference, referenceIds, mixedJoins, joinedWith } from './bodies.js';
+import { frameOf, unmove, FRAME_NUMBERS, BODY_LABELS, bodyLabel, autoBodyLabel, cleanBodyName, setBodyName, setBodiesHidden, isBodyHidden, BODY_NAME_MAX, setBodyDisplay, resetBodyDisplay, hasDisplay, bodiesListed, displayIds, stepIds, stepNext, WHOLE_PART, OPACITY_MIN, isReferenceBody, setBodyReference, referenceIds, mixedJoins, joinedWith, SPLIT_MAX_PIECES, SPLIT_JOIN_DEFAULTS } from './bodies.js';
 import { referenceImports, importReferenceIds } from './refimport.js';   // 0.14 MW.248: imported reference bodies
 import { t } from './i18n.js';
 import { PANEL_DIRS, dirKey, newStep, stepFromFace, moved, cutRows, cutCsv } from './panels.js';   // 0.14 MW.427
@@ -26,7 +26,7 @@ import { exactWhy as ocWhy } from './exact-client.js';
 export const BODY_TYPES = new Set(Object.keys(BODY_LABELS));
 export const BODY_ICONS = { combine: 'union', movebody: 'arrows-move', scalebody: 'aspect-ratio', pathpattern: 'bezier', split: 'layout-split', removebody: 'eraser', envelope: 'bounding-box', cells: 'grid-1x2', web: 'diagram-2', panels: 'layers' };
 export const BODY_MENU = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels'];
-const SOLID = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'import', 'sweep', 'pipe', 'loft', 'member', 'generated', 'addonfeature']);
+const SOLID = new Set(['extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'import', 'sweep', 'pipe', 'loft', 'member', 'generated', 'addonfeature']);
 const combineOptions = () => [['join', t('ui.bodies.combine.join')], ['cut', t('ui.bodies.combine.cut')], ['intersect', t('ui.bodies.combine.intersect')]];
 const moveOptions = () => [['translate', t('ui.bodies.move.translate')], ['points', t('ui.bodies.move.points')], ['rotate', t('ui.bodies.move.rotate')], ['align', t('ui.bodies.move.align')], ['frames', t('ui.bodies.move.frames')], ['space', t('ui.bodies.move.space')]];
 const frameKinds = () => [['corner', t('ui.bodies.frame.corner')], ['face', t('ui.bodies.frame.face')], ['points', t('ui.bodies.frame.points')]];
@@ -34,7 +34,7 @@ const frameKinds = () => [['corner', t('ui.bodies.frame.corner')], ['face', t('u
 const FRAME_STEPS = { corner: ['ui.bodies.frame.step.corner1', 'ui.bodies.frame.step.corner2'], face: ['ui.bodies.frame.step.face1', 'ui.bodies.frame.step.face2'], points: ['ui.bodies.frame.step.points1', 'ui.bodies.frame.step.points2', 'ui.bodies.frame.step.points3'] };
 const TRIADS = 'movebody-frames';
 /** The status line that asks for a click into a slot of kind `kind` (body, point, axis, plane, pathEdge). */
-const SLOT_PROMPTS = { line: 'ui.bodies.arm.line', body: 'ui.bodies.arm.body', point: 'ui.bodies.arm.point', axis: 'ui.bodies.arm.axis', plane: 'ui.bodies.arm.plane', pathEdge: 'ui.bodies.arm.path_edge' };
+const SLOT_PROMPTS = { line: 'ui.bodies.arm.line', body: 'ui.bodies.arm.body', point: 'ui.bodies.arm.point', axis: 'ui.bodies.arm.axis', plane: 'ui.bodies.arm.plane', pathEdge: 'ui.bodies.arm.path_edge', size: 'ui.bodies.arm.size', fixedFace: 'ui.bodies.arm.fixed_face' };
 
 export function installBodiesUI(host) {
   const { el } = host;
@@ -58,7 +58,7 @@ export function installBodiesUI(host) {
   const isSlot = (f, key) => slot && slot.id === f.id && slot.key === key;
   function arm(f, key, kind) {
     if (isSlot(f, key)) { slot = null; host.status(''); host.renderProps(); return; }
-    if (!host.bodiesOk) { host.status(exactWhy(t('kernel.what.pick'), t('ui.bodies.pick_needs_exact'))); return; }
+    if (!host.bodiesOk && f.type !== 'deform') { host.status(exactWhy(t('kernel.what.pick'), t('ui.bodies.pick_needs_exact'))); return; }   // 0.15 MW.614: a Deform's curve picks edges on the mesh kernel too
     slot = { id: f.id, key, kind };
     host.status(t(SLOT_PROMPTS[kind], { name: f.name }), true);
     host.renderProps();
@@ -99,6 +99,12 @@ export function installBodiesUI(host) {
     if (r.kind === 'edge') return t('ui.bodies.words.edge', { a: host.faceWords(r.edge.faces[0]), b: host.faceWords(r.edge.faces[1]) });
     if (r.kind === 'round') return t('ui.bodies.words.axis_of', { name: host.faceWords(r.face.name) });
     return axisWords({ axis: r });
+  }
+  function sizeWords(r) {   // 0.14 MW.555
+    if (!r) return t('ui.bodies.words.none');
+    if (r.edge) return t('ui.bodies.match.w_edge', { a: host.faceWords(r.edge.faces[0]), b: host.faceWords(r.edge.faces[1]) });
+    if (r.face) return t('ui.bodies.match.w_diam', { name: host.faceWords(r.face.name) });
+    return t('ui.bodies.match.w_dist', { a: host.faceWords(r.faces[0].name), b: host.faceWords(r.faces[1].name) });
   }
   function frameWords(r) {
     if (!r) return t('ui.bodies.words.none');
@@ -354,8 +360,23 @@ export function installBodiesUI(host) {
         if (face && face.type === 'plane') return face.name ? put(refForName(face.name)) : nope(t('ui.bodies.nope.unnamed_face'));
         return nope(t('ui.bodies.nope.plane'));
       }
+      case 'size': {   // 0.14 MW.555: a size on a body: an edge's length, a cylinder's diameter, or two flat faces (the slot waits for the second)
+        const side = key === 'matchB' ? 'b' : 'a';
+        const put = (r) => done(t('ui.bodies.undo.match_size'), (g) => { g.match = { a: null, b: null, along: false, ...(g.match || {}), [side]: r }; });
+        if (edge) { if (edge.type !== 'line') return nope(t('ui.bodies.nope.match_edge')); return put({ edge: edgeRef(edge) }); }
+        if (face && face.type === 'cylinder' && face.name) return put({ face: faceRef(face) });
+        if (face && face.type === 'plane' && face.name) {
+          if (!slot.first) { slot.first = faceRef(face); host.status(t('ui.bodies.match.second_face'), true); return true; }
+          const first = slot.first; slot.first = null;
+          return put({ faces: [first, faceRef(face)] });
+        }
+        return nope(t('ui.bodies.nope.match_size'));
+      }
+      case 'fixedFace':
+        if (face && face.type === 'plane' && face.name) return done(t('ui.bodies.undo.match_fixed'), (g) => { g.fixed = faceRef(face); });
+        return nope(t('ui.bodies.nope.match_fixed'));
       case 'pathEdge':
-        if (edge) return done(t('ui.bodies.undo.path_edge'), (g) => { g.path = [...g.path, { edge: edgeRef(edge) }]; }, true);
+        if (edge) return done(t('ui.bodies.undo.path_edge'), (g) => { g[key] = [...(g[key] || []), { edge: edgeRef(edge) }]; }, true);   // key: 'path' of a path pattern, 'curve' of a Deform (0.15 MW.614)
         return nope(t('ui.bodies.nope.edge'));
     }
     return false;
@@ -384,7 +405,7 @@ export function installBodiesUI(host) {
     }
     if (type === 'movebody' || type === 'scalebody') return { bodies: ids.length ? ids : [all[all.length - 1]] };
     if (type === 'web') {   // 0.13 ORS4.28: the selected sketch, else the newest sketch no feature uses that holds lines or arcs
-      const open = (g) => g.type === 'sketch' && g.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc') && !e.construction);
+      const open = (g) => g.type === 'sketch' && g.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc' || e.type === 'circle') && !e.construction);   // 0.14 MW.384: a circle too
       const sel = host.sel?.kind === 'feature' ? P.featureById(host.part, host.sel.id) : null;
       if (sel && open(sel)) return { sketch: sel.id };
       const used = new Set(host.part.features.filter((g) => typeof g.sketch === 'string').map((g) => g.sketch));
@@ -443,7 +464,20 @@ export function installBodiesUI(host) {
       const tsel = host.selectInput(topts, tk, (v) => { if (v === 'pick') return; const [k, a] = v.split(':'); set(f, t('ui.bodies.split.tool'), (g) => { g.tool = k === 'base' ? { kind: 'base', name: a } : k === 'sketch' ? { kind: 'sketch', sketch: a } : { kind: 'ref', feature: a }; }); });
       tsel.dataset.splitTool = '1';
       grid.push(el('label', { htmlFor: tsel.id }, t('ui.bodies.split.tool')), el('span', { className: 'pc-slot' }, tsel, pickBtn(f, 'splitTool', 'plane')));
-      grid.push(...host.field(t('ui.bodies.split.keep'), host.selectInput([['both', t('ui.bodies.split.keep_both')], ['positive', t('ui.bodies.split.keep_positive')], ['negative', t('ui.bodies.split.keep_negative')]], f.keep, (v) => set(f, t('ui.bodies.split.keep'), (g) => { g.keep = v; }))));
+      const many = (f.pieces ?? 1) > 1;   // 0.15 MW.640: equal pieces: every piece is kept, and the pieces can be joined
+      grid.push(...host.field(t('ui.bodies.split.pieces'), host.numInput(f.pieces ?? 1, (v) => set(f, t('ui.bodies.split.pieces'), (g) => { g.pieces = Math.min(SPLIT_MAX_PIECES, Math.max(1, Math.round(v))); if (g.pieces > 1) g.keep = 'both'; }), { key: f.id + '.pieces', min: 1, max: SPLIT_MAX_PIECES, step: 1, kind: 'count' })));
+      if (!many)       grid.push(...host.field(t('ui.bodies.split.keep'), host.selectInput([['both', t('ui.bodies.split.keep_both')], ['positive', t('ui.bodies.split.keep_positive')], ['negative', t('ui.bodies.split.keep_negative')]], f.keep, (v) => set(f, t('ui.bodies.split.keep'), (g) => { g.keep = v; }))));
+      if (many) {
+        const J = f.connector ?? 'none', jd = SPLIT_JOIN_DEFAULTS;
+        grid.push(...host.field(t('ui.bodies.split.connector'), host.selectInput([['none', t('ui.bodies.split.conn_none')], ['peg', t('ui.bodies.split.conn_peg')], ['dowel', t('ui.bodies.split.conn_dowel')]], J, (v) => set(f, t('ui.bodies.split.connector'), (g) => { g.connector = v; if (v !== 'none') { g.connD ??= jd[v].d; g.connL = v === 'dowel' ? jd.dowel.l : jd.peg.l; g.clearance ??= jd.clearance; g.wall ??= jd.wall; g.perFace ??= jd.perFace; } }))));
+        if (J !== 'none') {
+          grid.push(...host.field(t('ui.bodies.split.conn_d'), host.numInput(f.connD ?? jd[J].d, (v) => set(f, t('ui.bodies.split.conn_d'), (g) => { g.connD = Math.max(0.001, v); }), { key: f.id + '.connD', min: 0.001 })));
+          grid.push(...host.field(t('ui.bodies.split.conn_l'), host.numInput(f.connL ?? jd[J].l, (v) => set(f, t('ui.bodies.split.conn_l'), (g) => { g.connL = Math.max(0.001, v); }), { key: f.id + '.connL', min: 0.001 })));
+          grid.push(...host.field(t('ui.bodies.split.conn_clearance'), host.numInput(f.clearance ?? jd.clearance, (v) => set(f, t('ui.bodies.split.conn_clearance'), (g) => { g.clearance = Math.max(0, v); }), { key: f.id + '.clearance', min: 0 })));
+          grid.push(...host.field(t('ui.bodies.split.conn_per_face'), host.numInput(f.perFace ?? jd.perFace, (v) => set(f, t('ui.bodies.split.conn_per_face'), (g) => { g.perFace = Math.min(4, Math.max(1, Math.round(v))); }), { key: f.id + '.perFace', min: 1, max: 4, step: 1, kind: 'count' })));
+          grid.push(...host.field(t('ui.bodies.split.conn_wall'), host.numInput(f.wall ?? jd.wall, (v) => set(f, t('ui.bodies.split.conn_wall'), (g) => { g.wall = Math.max(0, v); }), { key: f.id + '.wall', min: 0 })));
+        }
+      }
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       out.push(el('p', { className: 'pc-note' }, t('ui.bodies.split.note')));
       return true;
@@ -562,7 +596,14 @@ export function installBodiesUI(host) {
         grid.push(el('label', { htmlFor: s.id }, label), el('span', { className: 'pc-slot' }, s, pickBtn(f, 'axis', 'axis')));
       };
       if (f.mode === 'rotate') {
-        axisRow(t('ui.bodies.axis'));
+        // 0.14 MW.328: the axis from a picked edge or axis (as before), or through two picked points
+        const how = host.selectInput([['axis', t('ui.bodies.axis')], ['points', t('mw328.axis.two_points')]], f.byPoints ? 'points' : 'axis', (v) => set(f, t('mw328.axis.how'), (g) => { if (v === 'points') g.byPoints = true; else delete g.byPoints; }));
+        how.dataset.axisHow = '1';
+        grid.push(el('label', { htmlFor: how.id }, t('mw328.axis.how')), el('span', { className: 'pc-slot' }, how));
+        if (f.byPoints) {
+          grid.push(...row(t('ui.bodies.from'), el('span', { className: 'grow' }, pointWords(f.from)), pickBtn(f, 'from', 'point')));
+          grid.push(...row(t('ui.bodies.to'), el('span', { className: 'grow' }, pointWords(f.to)), pickBtn(f, 'to', 'point')));
+        } else axisRow(t('ui.bodies.axis'));
         grid.push(...host.field(t('ui.bodies.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.bodies.undo.angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: -3600, max: 3600 })));
       }
       if (f.mode === 'align') {
@@ -616,6 +657,15 @@ export function installBodiesUI(host) {
       grid.push(host.check(t('ui.bodies.scale.uniform'), f.uniform, (v) => set(f, t('ui.bodies.undo.uniform'), (g) => { g.uniform = v; if (!v && g.sx === 1 && g.sy === 1 && g.sz === 1) { g.sx = g.s; g.sy = g.s; g.sz = g.s; } })));
       if (f.uniform) grid.push(...host.field(t('ui.bodies.scale'), host.numInput(f.s, (v) => set(f, t('ui.bodies.scale'), (g) => { g.s = v; }), { key: f.id + '.s', min: 0.000001, max: 1000000 })));
       else for (const k of ['sx', 'sy', 'sz']) grid.push(...host.field(t('ui.bodies.scale_axis', { axis: k[1].toUpperCase() }), host.numInput(f[k], (v) => set(f, t('ui.bodies.scale'), (g) => { g[k] = v; }), { key: f.id + '.' + k, min: 0.000001, max: 1000000 })));
+      grid.push(host.check(t('ui.bodies.match.on'), !!f.match, (v) => set(f, t('ui.bodies.undo.match'), (g) => { if (v) g.match = g.match || { a: null, b: null, along: false }; else { delete g.match; delete g.fixed; } })));
+      if (f.match) {   // 0.14 MW.555
+        grid.push(...row(t('ui.bodies.match.size_a'), el('span', { className: 'grow', dataset: { matchWords: 'a' } }, sizeWords(f.match.a)), pickBtn(f, 'matchA', 'size')));
+        grid.push(...row(t('ui.bodies.match.size_b'), el('span', { className: 'grow', dataset: { matchWords: 'b' } }, sizeWords(f.match.b)), pickBtn(f, 'matchB', 'size')));
+        const diam = !!(f.match.a?.face || f.match.b?.face);
+        grid.push(host.check(t('ui.bodies.match.along'), !!f.match.along && !diam, (v) => set(f, t('ui.bodies.undo.match_along'), (g) => { g.match.along = v; }), { disabled: diam }));
+        grid.push(...row(t('ui.bodies.match.fixed'), el('span', { className: 'grow' }, f.fixed ? host.faceWords(f.fixed.name) : t('ui.bodies.words.none')), pickBtn(f, 'fixed', 'fixedFace'),
+          f.fixed ? host.btn(t('ui.bodies.match.fixed_clear'), () => set(f, t('ui.bodies.undo.match_fixed'), (g) => { delete g.fixed; }), 'pc-btn btn-line btn-xs-cc') : null));
+      }
       grid.push(...row(t('ui.bodies.scale.about'), el('span', { className: 'grow' }, f.point ? pointWords(f.point) : t('ui.bodies.scale.box_centre')), pickBtn(f, 'point', 'point'),
         f.point ? host.btn(t('ui.bodies.scale.box_centre_btn'), () => set(f, t('ui.bodies.undo.scale_point'), (g) => { g.point = null; }), 'pc-btn btn-line btn-xs-cc') : null));
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
@@ -808,5 +858,5 @@ export function installBodiesUI(host) {
         host.btn(t('bodies.show_all'), () => host.commitView(t('bodies.undo.show_all'), () => setBodiesHidden(part, hidden.map((b) => b.id), false)), 'pc-btn btn-line btn-xs-cc', { dataset: { bodyShowAll: '1' } })) : null);
   }
 
-  return { create, panel, extra, onPick, cancel, bodiesBlock, hasFileColours, bodiesBefore, step, hideFocus, endStep, setReference, isReference, joinWords, get slot() { return slot; }, clearIfGone() { if (slot && !P.featureById(host.part, slot.id)) slot = null; } };
+  return { create, panel, extra, onPick, cancel, pickBtn, bodiesBlock, hasFileColours, bodiesBefore, step, hideFocus, endStep, setReference, isReference, joinWords, get slot() { return slot; }, clearIfGone() { if (slot && !P.featureById(host.part, slot.id)) slot = null; } };
 }

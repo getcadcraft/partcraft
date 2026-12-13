@@ -24,6 +24,8 @@ The editor shows the text, a line that says whether it reads (and which line is 
 
 On the **Setup** tab, {{ui:Machine}} lists ready machines: a generic three-axis mill (the GRBL-style G-code post), a three-axis mill with a Fanuc-style control, a three-axis mill with a Heidenhain-style conversational control, and a lathe with a Fanuc-style control. Choosing one **sets the Post row and the rotary axes** for you (it leaves your spindle speed, rapid speed and tool-change time alone), and the part remembers the choice. {{ui:My own settings}} means nothing is chosen and the Post row is yours, as before. You can still pick another post for one program in the Post row. A lathe post on a mill machine, or a mill post on a lathe machine, is refused with a message. Switching back to the generic mill puts the G-code post back and the program is the one it was.
 
+A machine you save in {{ui:Your machines}} (Setup tab, see [Manufacture](topic:manufacture#your-machines)) carries a **default post**. Choosing the machine sets the Post row to it; you can still change the post afterwards.
+
 ## The conversational post
 
 **Conversational control, Heidenhain-style (.h)** writes a program in plain-language blocks, written from the control maker's published programming manual:

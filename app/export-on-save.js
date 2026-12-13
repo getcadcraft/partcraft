@@ -10,6 +10,7 @@
  *   usesExportOnSave(part) → boolean                                         the file then says version 54
  *   runExportOnSave(cfg, {produce, write, now}) → {files, ms, wrote, failed, line}    never throws
  */
+import { t } from './i18n.js';
 export const FORMATS = Object.freeze(['step', 'stl', '3mf', 'pdf', 'dxf']);
 export const EXT = Object.freeze({ step: 'step', stl: 'stl', '3mf': '3mf', pdf: 'pdf', dxf: 'dxf' });
 export const DEFAULT_PATTERN = '{name}';
@@ -48,7 +49,7 @@ export async function runExportOnSave(cfg, { produce, write, now = () => Date.no
     let made;
     try { made = await produce(format); } catch (e) { files.push({ format, ok: false, error: reason(e) }); continue; }
     const list = (Array.isArray(made) ? made : made ? [made] : []).filter((m) => m && m.bytes);
-    if (!list.length) { files.push({ format, ok: false, error: (made && made.error) || 'nothing to write' }); continue; }
+    if (!list.length) { files.push({ format, ok: false, error: (made && made.error) || t('eos.nothing_to_write') }); continue; }
     for (const m of list) {
       const file = fileNameFor(c.pattern, { name, sheet: m.sheet || '' }, m.ext || EXT[format]);
       try { await write(file, m.bytes); files.push({ format, ok: true, file }); } catch (e) { files.push({ format, ok: false, file, error: reason(e) }); }

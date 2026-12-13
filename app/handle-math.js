@@ -9,6 +9,7 @@
  *   revolveHandle(f, axis, frame, sk) → { kind: 'revolve', id, key: 'angle', axis {o, d}, start, value } | null
  *       An arc handle at the profile's middle turned by the angle about the axis (right hand), `start` = the profile's middle.
  *   draftHandle(f, face) → { kind: 'draft', id, key: 'angle', base, dir, value } | null   (0.14 MW.355) an arrow on the first drafted face; dragDraft(h, v0, t0, t, len, free) → the angle
+ *   patternHandle(f, faces, info) → a Linear pattern's spacing arrow or a part-turn Circular pattern's angle arrow (0.14 MW.540)
  *   handleTip(h) → [x, y, z]                       where the handle is drawn (and grabbed)
  *   axisParam(o, d, ro, rd) → t | null           the point o + t·d on the handle's axis nearest the pointer's ray ro + s·rd
  *   dragExtrude(h, v0, t0, t) → value            the depth after dragging from axis parameter t0 to t (rounded, > 0)
@@ -17,6 +18,7 @@
  *   niceStep(v) → the step a drag rounds to: a tenth of the value's order of magnitude (25 → 1, 3 → 0.1, 150 → 10)
  */
 import * as S from './sketch.js';
+import { extentOf } from './pattern-extent.js';
 import { add3 as add, cross3 as cross, dot3 as dot, scale3 as mul, sub3 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 const norm = (a) => { const l = Math.hypot(...a); return l > 1e-300 ? mul(a, 1 / l) : a; };
@@ -65,6 +67,34 @@ export function draftHandle(f, face) {
   return { kind: 'draft', id: f.id, key: 'angle', base: [...face.at], dir: norm(dir), value: f.angle };
 }
 
+/** The mean of the `at` points of the built faces named `...@<id>#<n>` (copy n of a pattern), or null when it has none (skipped). */
+function copyCentre(faces, id, n) {
+  const re = new RegExp('@' + id.replace(/[^\w]/g, '\\$&') + '#' + n + '$'), ps = (faces || []).filter((q) => q.at && re.test(q.name || '')).map((q) => q.at);
+  if (!ps.length) return null;
+  return [0, 1, 2].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length);
+}
+
+/** 0.14 MW.540: the spacing arrow of a Linear pattern (the first direction, typed spacing, one-way): stands on the second copy and drags the
+ *  spacing in whole millimetres. A Circular pattern over part of a turn gets a curved arrow on its last copy that drags the angle. `info` = the
+ *  pattern's build result (`dir`, or `axis` and `step`); null when the copy is skipped or the layout has no single arrow. */
+export function patternHandle(f, faces, info) {
+  if (!f || !info) return null;
+  if (f.type === 'lpattern') {
+    if (!info.dir || f.both === true || extentOf(f, '') !== 'spacing' || !(f.spacing > 0) || !(f.count > 1)) return null;
+    const c = copyCentre(faces, f.id, 1);
+    if (!c) return null;
+    const d = norm(info.dir);
+    return { kind: 'extrude', id: f.id, key: 'spacing', base: sub(c, mul(d, f.spacing)), dir: d, value: f.spacing, scale: 1, step: 1, label: 'app.handle.spacing_label' };
+  }
+  if (f.type === 'cpattern') {
+    if (!info.axis || !(f.angle > 0) || !(f.angle < 360) || !(f.count > 1) || !(info.step)) return null;
+    const c = copyCentre(faces, f.id, 1);
+    if (!c) return null;
+    return { kind: 'revolve', id: f.id, key: 'angle', axis: { o: info.axis.o, d: norm(info.axis.d) }, start: turn(c, { o: info.axis.o, d: norm(info.axis.d) }, -info.step), value: f.angle };
+  }
+  return null;
+}
+
 export function revolveHandle(f, axis, frame, sk) {
   if (!f || f.type !== 'revolve' || !axis || !frame || !(f.angle > 0)) return null;
   const m = profileMiddle(sk);
@@ -99,7 +129,7 @@ export function niceStep(v) {
 const roundTo = (v, step) => Number((Math.round(v / step) * step).toFixed(6));
 
 export function dragExtrude(h, v0, t0, t) {
-  const step = niceStep(v0);
+  const step = h.step || niceStep(v0);   // 0.14 MW.540: a spacing arrow snaps to whole millimetres
   return Math.max(step, roundTo(v0 + h.scale * (t - t0), step));
 }
 

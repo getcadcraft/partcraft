@@ -30,6 +30,7 @@ import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { activeSkips, second } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
 import { mirrorMaps } from './mirror-build.js';   // 0.14 MW.232
+import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171
 import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6
 import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve, curveBS } from './sketch.js';
@@ -671,11 +672,20 @@ const FEATURES = {
     const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null,   // 0.13 ORS4.28: a second direction
       plane: (r) => resolvePlane(r, ctx), point: (r) => LIB.pointOf(r, ctx), boxes: () => (seeds ? seeds.map((t) => ctx.H.bbox(t.shape)) : LIB.bodyBoxes(ctx, f.bodies)) });
     if (pl.error) fail(pl.error);
-    const pattern = { spacing: pl.spacing, spacing2: pl.spacing2 };
+    const pattern = { spacing: pl.spacing, spacing2: pl.spacing2, dir: pl.dir };
     if (f.bodies?.length) return { ...LIB.bodyCopies(ctx, f, pl.total, (i) => V.translation(pl.offsets[i])), pattern };   // brep-bodies.js
     const tools = [];
     for (let i = 1; i < pl.total; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(pl.offsets[i]), `@${f.id}#${i}`)));
     return { tools, pattern };
+  },
+
+  pointpattern(f, ctx) {   // 0.14 MW.540: copies at the points of a sketch
+    if (!f.sketch) fail(tr('pointpattern.err.no_sketch'));
+    const seeds = seedTools(f, ctx), { sk, frame } = sketchOf(ctx, f.sketch), tools = [];
+    const pl = pointPlaces(f, sk, (x, y) => V.toWorld(frame, x, y));
+    if (pl.error) fail(tr('pointpattern.err.few'));
+    for (let i = 1; i < pl.total; i++) if (!pl.skip.has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.translation(pl.offsets[i]), `@${f.id}#${i}`)));
+    return { tools };
   },
 
   cpattern(f, ctx) {
@@ -686,7 +696,7 @@ const FEATURES = {
     const seeds = seedTools(f, ctx);
     const tools = [];
     for (let i = 1; i < f.count; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.rotationAbout(o, d, step * i), `@${f.id}#${i}`)));
-    return { tools };
+    return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540
   },
 
   mirror(f, ctx) {

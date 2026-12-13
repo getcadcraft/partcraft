@@ -45,6 +45,8 @@ import { partToScript, scriptToPart, ScriptError } from './script.js';
 import { startRecording, recorded, stepCount, recordedText, recordedFile } from './script-record.js';   // 0.14 MW.402
 import { grammarFiles } from './script-grammar.js';   // 0.14 MW.135
 import * as CF from './configs.js';
+import * as CS from './config-scale.js';   // 0.14 MW.378
+import { openScaledSize } from './config-scale-ui.js';
 import { sweepable, configRow, configName } from './param-sweep.js';   // 0.14 MW.263
 import { followColumns } from './drawing-config-table.js';   // 0.14 MW.245
 import * as EX from './expect.js';   // 0.13 MW.52
@@ -356,12 +358,36 @@ export function mountParams(host) {
     const part = host.part();
     const v = part.params && PR.varByName(part.params, name);
     if (!v) return;
-    const label = fields.slider !== undefined ? t('slider.undo.set', { name }) : fields.rename !== undefined ? t('ui.params.undo.rename') : fields.note !== undefined ? t('ui.params.undo.note') : fields.from !== undefined ? t('ui.params.undo.source') : fields.fav !== undefined ? t('share.undo.fav') : t('ui.params.undo.change_param');
+    const label = fields.slider !== undefined ? t('slider.undo.set', { name }) : fields.rename !== undefined ? t('ui.params.undo.rename') : fields.note !== undefined ? t('ui.params.undo.note') : fields.from !== undefined ? t('ui.params.undo.source') : fields.fav !== undefined ? t('share.undo.fav') : fields.scale !== undefined ? t('mw378.undo.mark') : t('ui.params.undo.change_param');
     const r = edit(label, (p) =>
       fields.rename !== undefined ? PR.setVar(p, fields.rename, v.expr, { rename: name })
-        : PR.setVar(p, name, fields.expr ?? v.expr, { ...(fields.note !== undefined ? { note: fields.note } : {}), ...(fields.from !== undefined ? { from: fields.from } : {}), ...(fields.slider !== undefined ? { slider: fields.slider } : {}), ...(fields.fav !== undefined ? { fav: fields.fav } : {}) }));
+        : PR.setVar(p, name, fields.expr ?? v.expr, { ...(fields.note !== undefined ? { note: fields.note } : {}), ...(fields.from !== undefined ? { from: fields.from } : {}), ...(fields.slider !== undefined ? { slider: fields.slider } : {}), ...(fields.fav !== undefined ? { fav: fields.fav } : {}), ...(fields.scale !== undefined ? { scale: fields.scale } : {}) }));
     if (r.ok === false) { host.status(r.error, true); render(); }
   }
+  // ---------------------------------------------------------------- a family of sizes by a factor (0.14 MW.378, config-scale.js)
+  const scalePick = new Set();   // the parameters ticked in the mark column (this window, not saved)
+  const marksNow = () => CS.markOf(host.part().params, PP.partAdapter.targets(host.part()));
+  /** Scales (true) or Keeps (false) for several parameters in one undo step; a parameter that cannot be switched is left as it is. */
+  function setMarks(names, scales) {
+    const marks = marksNow(), list = names.filter((n) => marks.get(n) && !marks.get(n).locked);
+    if (!list.length) { host.status(t('mw378.none_switchable'), true); return; }
+    const r = edit(t('mw378.undo.mark'), (p) => { for (const n of list) PR.setVar(p, n, PR.varByName(p, n).expr, { scale: scales ? true : false }); return { ok: true }; });
+    if (r.ok === false) { host.status(r.error, true); render(); return; }
+    host.status(t(scales ? 'mw378.marked_scales' : 'mw378.marked_keeps', { n: list.length, names: list.join(', ') }));
+  }
+  function addScaledSizes(sizes, base) {
+    const good = sizes.filter((s) => !s.refused), bad = sizes.filter((s) => s.refused);
+    const said = bad.length ? ' ' + t('mw378.not_added', { list: bad.map((s) => t('mw378.refused', { name: s.name, why: s.refused })).join(' ') }) : '';
+    if (!good.length) { host.status(t('mw378.none_added') + said, true); return; }
+    const r = edit(t('mw378.undo.add', { n: good.length }), () => { let cfg = cfgOf(); for (const s of good) cfg = CF.saveRow(cfg, base.off && base.off.length ? { name: s.name, values: s.values, off: base.off } : { name: s.name, values: s.values }); return { ok: true, configs: cfg }; });
+    if (r.ok === false) { host.status(r.error, true); return; }
+    host.status(t('mw378.added', { n: good.length, names: good.map((s) => s.name).join(', ') }) + said, bad.length > 0);
+  }
+  function scaledOpen() {
+    openScaledSize({ part: () => host.part(), marks: marksNow, ask: (o) => host.ask(o), status: (m, bad) => host.status(m, bad), fmt,
+      readValue: (name, text) => { const rd = PU.read(text, 'length'); return rd?.ok ? rd.value : literal(text); }, add: addScaledSizes });
+  }
+
   async function deleteVar(name) {
     const part = host.part();
     const u = PR.usesOf(part.params, name);
@@ -507,7 +533,7 @@ export function mountParams(host) {
       box.append(slow);
     }
     if (nozzle) box.append(nozzleBox());
-    return el('tr', { className: 'pc-pslider', dataset: { sliderRow: v.name } }, el('td', { colSpan: 5 }, box));
+    return el('tr', { className: 'pc-pslider', dataset: { sliderRow: v.name } }, el('td', { colSpan: 6 }, box));
   }
 
   /** The settings the form opens with: the slider's own, else a range around the value. */
@@ -545,7 +571,7 @@ export function mountParams(host) {
       ...['step', 'list', 'nozzle'].map((k) => el('option', { value: k, selected: k === f.kind }, t('slider.kind.' + k))));
     kind.addEventListener('change', () => { f.kind = kind.value; render(); });
     const has = !!PR.varByName(host.part().params, v.name).slider;
-    return el('tr', { className: 'pc-pslider', dataset: { sliderForm: v.name } }, el('td', { colSpan: 5 }, el('div', { className: 'pc-psform' },
+    return el('tr', { className: 'pc-pslider', dataset: { sliderForm: v.name } }, el('td', { colSpan: 6 }, el('div', { className: 'pc-psform' },
       box('min', t('slider.min')), box('max', t('slider.max')),
       el('label', { className: 'pc-psform-field' }, el('span', { className: 'pc-muted' }, t('slider.kind')), kind),
       f.kind === 'step' ? box('step', t('slider.step')) : f.kind === 'list' ? box('list', t('slider.list')) : nozzleBox(),
@@ -566,18 +592,19 @@ export function mountParams(host) {
     rd.onload = () => {
       const part = host.part();
       if (!part.params || !part.params.vars.length) { host.status(t('configs.need_params'), true); return; }
-      let rows, sources;
+      let rows, sources, scales;
       try {
         const csv = String(rd.result).slice(0, 4 * 1024 * 1024);
         rows = CF.rowsFromTable(csv, part.params);
         sources = CF.tableSources(csv, part.params);
+        scales = CF.tableScales(csv, part.params);   // 0.14 MW.378
       } catch (e) { host.status(e.message, true); return; }
-      addRows(rows, sources, t('configs.undo.import'), t('configs.imported', { n: rows.length, file: file.name.slice(0, 120) }));
+      addRows(rows, sources, t('configs.undo.import'), t('configs.imported', { n: rows.length, file: file.name.slice(0, 120) }), scales);
     };
     rd.readAsText(file);
   }
   /** Rows from a design table or a paste, added or updated in one undo step. */
-  function addRows(given, sources, label, said) {
+  function addRows(given, sources, label, said, scales = null) {
     const part = host.part();
     // 0.14 MW.145: each row is judged on top of the current values: a `set` rule puts the row right, a refused row comes in marked
     const adjusted = [], breaking = [];
@@ -589,7 +616,9 @@ export function mountParams(host) {
       return { ...row, values: { ...row.values, ...res.sets } };
     });
     // a design table carries values only: a row it replaces keeps the features it turns off (0.6 LC.14)
-    const r = edit(label, (p) => { for (const [n, from] of sources) PR.setVar(p, n, PR.varByName(p, n).expr, { from }); let cfg = cfgOf(); for (const row of rows) cfg = CF.saveRow(cfg, row, { keepOff: true }); return { ok: true, configs: cfg }; });
+    const r = edit(label, (p) => { for (const [n, from] of sources) PR.setVar(p, n, PR.varByName(p, n).expr, { from });
+      for (const [n, yes] of scales || []) { const v = PR.varByName(p, n); if (v && PR.isDriving(v)) PR.setVar(p, n, v.expr, { scale: yes }); }   // 0.14 MW.378: the marks come back with the table
+      let cfg = cfgOf(); for (const row of rows) cfg = CF.saveRow(cfg, row, { keepOff: true }); return { ok: true, configs: cfg }; });
     if (r.ok === false) host.status(r.error, true);
     else {
       const lines = [said];
@@ -971,15 +1000,16 @@ export function mountParams(host) {
       const list = [];
       items.forEach((it, i) => { if (i) list.push('; '); list.push(it); });
       return el('tr', { className: 'pc-puses', dataset: { usesOf: name, uses: String(usesCount(u)) } },
-        el('td', { colSpan: 5 }, el('span', { className: 'pc-muted' }, usesCount(u) ? t('ui.params.uses.by') + ' ' : t('ui.params.uses.none')), ...list));
+        el('td', { colSpan: 6 }, el('span', { className: 'pc-muted' }, usesCount(u) ? t('ui.params.uses.by') + ' ' : t('ui.params.uses.none')), ...list));
     };
     const shown = rep.vars.filter((v) => (!guessOnly || v.from?.kind === 'guess') && (!favOnly || v.fav));
     // 0.14 MW.227: the shared file's names first, read-only
     const sharedRows = guessOnly || favOnly ? [] : rep.shared.flatMap((v) => [
       el('tr', { className: 'pc-pshared' + (v.error ? ' is-error' : ''), dataset: { sharedVar: v.name } },
         el('td', {}, el('i', { className: 'bi bi-link-45deg', role: 'img', 'aria-label': t('share.from', { file: part.params.shared.name }), title: t('share.from', { file: part.params.shared.name }) }), ' ', el('span', {}, v.name)),
-        el('td', {}, v.expr), el('td', {}, el('span', { dataset: { sharedValue: v.name } }, fmt(v.value)), v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, v.note), el('td', {})),
+        el('td', {}, v.expr), el('td', {}, el('span', { dataset: { sharedValue: v.name } }, fmt(v.value)), v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, v.note), el('td', {}), el('td', {})),
       usedRow(v.name)]);
+    const marks = marksNow();
     const vrows = shown.flatMap((v) => {
       const name = el('input', { type: 'text', className: 'pc-input', value: v.name, maxLength: 40, 'aria-label': t('ui.params.var.name_of', { name: v.name }), spellcheck: false });
       name.addEventListener('change', () => { const n = name.value.trim(); if (n && n !== v.name) setVarFrom(v.name, { rename: n }); else name.value = v.name; });
@@ -1003,7 +1033,7 @@ export function mountParams(host) {
       kind.addEventListener('change', () => setVarFrom(v.name, { from: kind.value ? { ...(v.from || {}), kind: kind.value, how: how.value } : null }));
       how.addEventListener('change', () => { if (how.value.trim() !== (v.from?.how || '')) setVarFrom(v.name, { from: { ...(v.from || {}), kind: kind.value, how: how.value } }); });
       const rests = guess ? [] : PR.guessesBehind(part.params, v.expr);
-      const ask = stillAsking(v) ? el('tr', { className: 'pc-psource-ask', dataset: { sourceAsk: v.name } }, el('td', { colSpan: 5 },
+      const ask = stillAsking(v) ? el('tr', { className: 'pc-psource-ask', dataset: { sourceAsk: v.name } }, el('td', { colSpan: 6 },
         el('span', {}, t('guess.ask')), ' ',
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => { asking.delete(v.name); render(); }, dataset: { sourceKeep: v.name } }, t('guess.keep')), ' ',
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => setVarFrom(v.name, { from: null }), dataset: { sourceClear: v.name } }, t('guess.clear')))) : null;
@@ -1014,9 +1044,9 @@ export function mountParams(host) {
         return inp;
       };
       const web = v.from?.link && /^https?:\/\//i.test(v.from.link) ? el('a', { href: v.from.link, target: '_blank', rel: 'noopener noreferrer', className: 'pc-psource-open', 'aria-label': t('src.open_of', { name: v.name }), dataset: { sourceOpen: v.name } }, t('src.open')) : null;   // i18n-ignore: rel attribute
-      const refs = v.from && !guess ? el('tr', { className: 'pc-psource-ref', dataset: { sourceRefOf: v.name } }, el('td', { colSpan: 5 },
+      const refs = v.from && !guess ? el('tr', { className: 'pc-psource-ref', dataset: { sourceRefOf: v.name } }, el('td', { colSpan: 6 },
         el('div', { className: 'pc-psource-box' }, refField('link', PR.LIMITS.link), web, refField('page', PR.LIMITS.page), refField('quote', PR.LIMITS.quote)))) : null;
-      const source = el('tr', { className: 'pc-psource' + (guess ? ' is-guess' : ''), dataset: { sourceOf: v.name } }, el('td', { colSpan: 5 },
+      const source = el('tr', { className: 'pc-psource' + (guess ? ' is-guess' : ''), dataset: { sourceOf: v.name } }, el('td', { colSpan: 6 },
         el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('ui.params.col.source')), kind, how,
           // 0.14 MW.177: only a plain value can be dragged; a formula keeps its slider for when it is a number again
           PR.isDriving(v) ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm pc-pslider-open', 'aria-expanded': String(sliderForm.has(v.name)), 'aria-label': t('slider.button_of', { name: v.name }), title: t('slider.button_title'), onclick: () => { if (sliderForm.has(v.name)) sliderForm.delete(v.name); else sliderForm.set(v.name, formFor(v)); render(); }, dataset: { sliderOpen: v.name } }, t('slider.button')) : null)));
@@ -1025,6 +1055,14 @@ export function mountParams(host) {
       const settings = driving && sliderForm.has(v.name) ? sliderFormRow(v) : null;
       return [el('tr', { className: [v.error ? 'is-error' : '', guess ? 'is-guess' : ''].filter(Boolean).join(' '), dataset: { var: v.name } },
         el('td', {}, name, guess ? guessMark([v.name]) : null), el('td', {}, expr, rests.length ? guessMark(rests) : null), el('td', {}, val, v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, note),
+        el('td', { className: 'pc-pscalecol' }, (() => {   // 0.14 MW.378: Scales or Keeps (a length only); the reason on hover when it cannot be switched
+          const m = marks.get(v.name) || { mark: 'keeps', locked: true, why: 'nolength' }, on = m.mark === 'scales';
+          const tip = m.locked ? t('mw378.why.' + m.why) : t(on ? 'mw378.tip_scales' : 'mw378.tip_keeps', { name: v.name });
+          const pick = m.locked ? null : el('input', { type: 'checkbox', checked: scalePick.has(v.name), 'aria-label': t('mw378.pick', { name: v.name }), dataset: { scalePick: v.name }, onchange: (e) => { if (e.target.checked) scalePick.add(v.name); else scalePick.delete(v.name); } });
+          const btn = el('button', { type: 'button', className: 'pc-linkbtn pc-pscale' + (on ? ' is-on' : ''), disabled: m.locked, title: tip, 'aria-label': tip + ' ' + t('mw378.state.' + m.mark), 'aria-pressed': String(on), dataset: { scaleMark: v.name, mark: m.mark, locked: m.locked ? '1' : '' },
+            onclick: () => setMarks([v.name], !on) }, el('i', { className: 'bi ' + (m.mark === 'formula' ? 'bi-calculator' : on ? 'bi-arrows-angle-expand' : 'bi-lock'), 'aria-hidden': 'true' }), el('span', { className: 'visually-hidden' }, t('mw378.state.' + m.mark)));
+          return el('span', {}, pick, ' ', btn);
+        })()),
         el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', title: t('ui.params.var.delete', { name: v.name }), 'aria-label': t('ui.params.var.delete', { name: v.name }), onclick: () => deleteVar(v.name) }, '×'),
           el('button', { type: 'button', className: 'pc-linkbtn pc-pfav' + (v.fav ? ' is-on' : ''), title: t('share.fav', { name: v.name }), 'aria-label': t('share.fav', { name: v.name }), 'aria-pressed': String(v.fav), onclick: () => setVarFrom(v.name, { fav: !v.fav }), dataset: { fav: v.name } }, el('i', { className: 'bi bi-star' + (v.fav ? '-fill' : ''), 'aria-hidden': 'true' })))),
       ...(slide ? [slide] : []),
@@ -1058,10 +1096,13 @@ export function mountParams(host) {
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, only, ' ', t('guess.only')) : null,
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, favBox, ' ', t('share.fav_only')) : null,
       el('table', { className: 'pc-ptable', dataset: { vars: '' } },
-        el('thead', {}, el('tr', {}, el('th', {}, t('ui.params.col.name')), el('th', {}, t('ui.params.col.expr')), el('th', {}, t('ui.params.col.value')), el('th', {}, t('ui.params.col.note')), el('th', {}, el('span', { className: 'visually-hidden' }, t('configs.delete'))))),
-        el('tbody', {}, ...sharedRows, ...vrows, (guessOnly || favOnly) && !shown.length ? el('tr', {}, el('td', { colSpan: 5, className: 'pc-muted' }, t(favOnly ? 'share.no_favs' : 'guess.none_left'))) : null),
-        el('tfoot', {}, el('tr', {}, el('td', {}, newName), el('td', { colSpan: 3 }, newExpr), el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', onclick: () => addVar(newName, newExpr), dataset: { addVar: '' } }, t('touch.add'))))),
+        el('thead', {}, el('tr', {}, el('th', {}, t('ui.params.col.name')), el('th', {}, t('ui.params.col.expr')), el('th', {}, t('ui.params.col.value')), el('th', {}, t('ui.params.col.note')), el('th', { title: t('mw378.col_title'), dataset: { scaleHead: '' } }, t('mw378.col')), el('th', {}, el('span', { className: 'visually-hidden' }, t('configs.delete'))))),
+        el('tbody', {}, ...sharedRows, ...vrows, (guessOnly || favOnly) && !shown.length ? el('tr', {}, el('td', { colSpan: 6, className: 'pc-muted' }, t(favOnly ? 'share.no_favs' : 'guess.none_left'))) : null),
+        el('tfoot', {}, el('tr', {}, el('td', {}, newName), el('td', { colSpan: 4 }, newExpr), el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', onclick: () => addVar(newName, newExpr), dataset: { addVar: '' } }, t('touch.add'))))),
       ),
+      [...marks.values()].some((m) => !m.locked) ? el('div', { className: 'pc-actions', dataset: { scaleBulk: '' } }, el('span', { className: 'pc-muted' }, t('mw378.bulk')),
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => setMarks([...scalePick], true), dataset: { scaleSet: 'scales' } }, t('mw378.state.scales')),
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => setMarks([...scalePick], false), dataset: { scaleSet: 'keeps' } }, t('mw378.state.keeps'))) : null,
       // 0.14 MW.263: step one or two plain numbers over a range and compare the variants (param-sweep-ui.js)
       host.sweep && sweepable(part.params).length ? el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => host.sweep({ apply: applySwept, saveConfigs: saveSwept }), dataset: { sweepOpen: '' }, title: t('psweep.open_title') }, t('psweep.open'))) : null,
       share.actions(),
@@ -1192,7 +1233,7 @@ export function mountParams(host) {
       table,
       el('p', { className: 'pc-muted', dataset: { configsHint: '' } }, t('configs.features_hint')),
       el('div', { className: 'pc-config-new' }, cfgName, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveNew, dataset: { configSave: '' } }, t('configs.save'))),
-      el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: pasteButton, dataset: { configPaste: '' }, title: t('mw245.paste.tip') }, t('mw245.paste')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => csvIn.click(), dataset: { tableImport: '' }, title: t('configs.import_title') }, t('configs.import')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: exportTable, dataset: { tableExport: '' } }, t('configs.export')),
+      el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: scaledOpen, dataset: { scaledOpen: '' }, title: t('mw378.open_title') }, t('mw378.open')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: pasteButton, dataset: { configPaste: '' }, title: t('mw245.paste.tip') }, t('mw245.paste')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => csvIn.click(), dataset: { tableImport: '' }, title: t('configs.import_title') }, t('configs.import')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: exportTable, dataset: { tableExport: '' } }, t('configs.export')),
         // 0.7 W3.19: every configuration (or a chosen set) as STEP, IFC, DWG and a preview, a variants table and a library item
         host.variantPack && crows.length ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => host.variantPack(), dataset: { variantPackOpen: '' }, title: t('variants.ui.open_title') }, t('variants.ui.open')) : null,
         // 0.14 MW.157: one HTML file with a slider per size picked and STEP, 3MF and STL downloads
@@ -1214,6 +1255,7 @@ export function mountParams(host) {
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => sfIn.click(), dataset: { scriptFeatureFile: '' } }, t('scriptfeat.add_file'))] : [])),
       ...recordBlock(),
       scIn, sfIn));
+    if (host.scriptFeatureSaved) out.push(host.scriptFeatureSaved.block());   // 0.15 MW.605: the saved script features (buttons on the toolbar)
 
     // keep focus where it was (the panel re-renders after every edit); its own document: it may be in the panels window
     const a = panel.ownerDocument.activeElement;

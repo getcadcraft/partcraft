@@ -1,9 +1,9 @@
 ---
 title: Split, combine, move, scale and remove bodies; path patterns
-summary: With Exact Solids, make separate bodies, split a body in two with a plane, a flat face or a line, then join, cut or intersect them after the fact, move, turn, align or copy them, scale them, remove one from the part, export each alone, step through them one at a time and see through or click through one.
+summary: With Exact Solids, make separate bodies, split a body in two with a plane, a flat face or a line, or into equal pieces with pegs or dowels, then join, cut or intersect them after the fact, move, turn, align or copy them, scale them, remove one from the part, export each alone, step through them one at a time and see through or click through one.
 section: tasks
 order: 72
-keywords: frame to frame, coordinate system, align edge, align axis, hole to pin, gap, flush, touching, space evenly, equal gaps, distribute, split, split body, cut in two, slice, halves, pieces, body, bodies, multi-body, new body, combine, boolean, join, cut, intersect, subtract, union, keep tools, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, remove body, delete body, web, thin wall, cells, closed cells, planes, bounding body, stock, packaging, envelope, hide body, leave hidden bodies out, path pattern, pattern along curve, array along path, curve driven pattern, exact solids, step through bodies, next body, reference body, stand-in, battery, circuit board, design around, leave out of export, not printed, see-through, transparent, opacity, not pickable, unselectable, click through, triangles, mesh edges, reset display, total length, over a length, path length
+keywords: equal pieces, slices, connector, connectors, peg, peg and hole, dowel, dowel holes, cut to fit the printer, frame to frame, coordinate system, align edge, align axis, hole to pin, gap, flush, touching, space evenly, equal gaps, distribute, split, split body, cut in two, slice, halves, pieces, body, bodies, multi-body, new body, combine, boolean, join, cut, intersect, subtract, union, keep tools, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, remove body, delete body, web, thin wall, cells, closed cells, planes, bounding body, stock, packaging, envelope, hide body, leave hidden bodies out, path pattern, pattern along curve, array along path, curve driven pattern, exact solids, step through bodies, next body, reference body, stand-in, battery, circuit board, design around, leave out of export, not printed, see-through, transparent, opacity, not pickable, unselectable, click through, triangles, mesh edges, reset display, total length, over a length, path length
 ---
 
 :::note
@@ -59,6 +59,10 @@ These are in the lab build.
 
 A solid imported on the default kernel that is listed with its name or color does not offer these three, as it does not offer {{ui:Hide}}: that kernel does not keep which face belongs to which body. Rendered pictures do not use them. Sketches and the parts placed in an assembly have their own Not pickable switch: see [Sketch basics](topic:sketch-basics) for sketches and [Build an assembly](topic:build-assembly) for placed parts. In a part, **Reset display** also puts the sketches that are not pickable back.
 
+## Sections of a part with several bodies
+
+On a part's drawing a section can hatch each body its own way and leave a body uncut: see [Look inside with a section view](topic:section-view).
+
 ## Reference bodies
 
 A **reference body** is something you design around and do not make: the battery and the circuit board inside a case, a screw head, the cup a holder is for. It is built, shown and measured like any body, and left out of what leaves the app.
@@ -101,7 +105,29 @@ Piece 1 is on the side the normal points to and piece 2 is on the other side. Th
 
 **Export one piece.** With two or more bodies, each row of the body list in the part panel has an {{ui:Export…}} menu: choose STL, 3MF, OBJ, GLB, PLY or STEP and that one body is written alone, named after the part and the piece. With Exact Solids on, the STEP holds the piece's true surfaces (the status line says "as an exact solid"); if the part was built on the default kernel it is a faceted solid and the status line says that. The {{ui:Export}} commands of the whole part write every body, hidden or not, unless you ticked **Leave hidden bodies out of exports**.
 
-What is not in Split: several lines or a curve of a sketch as the cutter, a curved face or another body as the cutter, equal pieces with connectors, and splitting a face only (not a solid). Hiding a piece changes only the view. The file of a part with a Split is saved as a newer version (8), so an older PartCraft says so instead of dropping the feature.
+### Equal pieces and connectors (0.15, in the lab)
+
+Cut a part that is too long for the printer, or a beam, into slices of the same thickness in one step, with pegs or dowels so they go back together in line.
+
+1. Choose {{ui:More}}, then {{ui:Split}}, and pick the **Body** and the **Cutting plane** as above. The plane now gives only the direction (its arrow). Until you type the number, the status line may say the plane does not cut the body.
+2. Type 2 to 10 in {{ui:Pieces}} (1 is the single cut). The body is cut into that many slices across its length along the arrow. All pieces are kept, so {{ui:Keep}} is hidden.
+3. Leave {{ui:Connector}} at **None**, or choose **Peg and hole** or **Dowel**, then set the sizes below.
+
+Piece 1 is the lowest along the arrow. Every piece keeps its id ("Extrude1, piece 3 of Split1"), so a later feature on piece 2 stays on piece 2 when you change the count; a piece that is gone is reported by the later feature. Where the plane sits does not matter, only the way it faces. With **Every body the plane crosses**, every body is cut, each by planes of its own spaced across that body. The equal spacing uses the body's box along the arrow, so a plane at an angle gives slices of the same thickness measured along the arrow, not along the part.
+
+**Peg and hole** puts a round peg on the piece on the side the arrow points to and a hole for it in the next piece, the hole wider than the peg by {{ui:Clearance per side}} on each side and a little deeper. **Dowel** makes a hole in both pieces and a separate round dowel as its own body ("Dowel 1", "Dowel 2"…), counted in the parts list.
+
+| Box | What it sets |
+|---|---|
+| {{ui:Diameter}} | The width of the peg or dowel: 5 mm to start |
+| {{ui:Length}} | The length of a peg (6 mm to start) or the whole length of a dowel (20 mm to start) |
+| {{ui:Clearance per side}} | The gap round a peg or dowel in its hole: 0.2 mm to start |
+| {{ui:Per cut face}} | 1 to 4 connectors where two pieces meet: 2 to start |
+| {{ui:Wall around a hole}} | The least material left round a hole and between holes: 2 mm to start |
+
+The starting sizes are the same as in Split for printing ([Print in 3D](topic:print-3d)). A cut face that cannot hold the connectors with that wall, or a piece too thin for the hole, gets none: the step still builds and the warning names the pieces that meet there. The exported file of one piece carries its pegs and holes. The connectors are added and cut after the pieces are made, so their faces are named after the Split. Look over the pieces before you print when a piece is thinner than a connector, a cut runs through a hole where a peg would sit, or a cut face has a notch.
+
+What is not in Split: several lines or a curve of a sketch as the cutter, a curved face or another body as the cutter, dragging the plane by hand to a spacing, and splitting a face only (not a solid). Hiding a piece changes only the view. The file of a part with a Split is saved as a newer version (8), so an older PartCraft says so instead of dropping the feature; a Split into pieces or with a connector is saved as version 56, for the same reason.
 
 ## Move or copy a body
 
@@ -113,6 +139,7 @@ What is not in Split: several lines or a curve of a sketch as the cutter, a curv
 | Translate | **ΔX**, **ΔY**, **ΔZ** in millimeters |
 | Point to point | **From** and **To**: click near the end of an edge, a point feature, or a spot on a face |
 | Rotate about an axis | **Axis** (X, Y, Z, an axis feature, or **Pick**: a straight edge, a circle or a cylinder) and **Angle (°)** |
+| Rotate about two points | Set **Turn about** to a line through two points, then pick **From** and **To**: the body turns about the line through them. An older build that does not know this choice opens the file but turns about the axis shown under **Axis** instead. |
 | Align faces, edges or axes | **Align by** faces, by edges, round faces and axes, or an edge onto a face or plane (below) |
 | Frame to frame | A **From frame** on the body and a **To frame**, then **Offset** and **Turn** (below) |
 | Space evenly | Three or more bodies and the direction **Along** which to space them (below) |
@@ -145,13 +172,15 @@ The body moves so the first frame lands on the second with the axes matched. The
 
 Tick three or more bodies and choose **Along** (an X, Y or Z axis, an axis feature, or {{ui:Pick}} a straight edge). The first and last body along that direction stay where they are; the others move so the gaps between neighbors, measured between their outermost points along it, are equal. The panel shows the gap, or by how much the bodies overlap when they do not fit.
 
-These moves work on bodies of one part. Frames and alignment across the parts of an assembly are not built (place parts with joints), and no move changes a body's size. A part that uses these moves is saved as file version 21, so an older PartCraft says so instead of leaving something out.
+These moves work on bodies of one part. Frames and alignment across the parts of an assembly are not built (place parts with joints). A move never changes a body's size: to make a body as big as another, use **Match size** (see Scale a body). A part that uses these moves is saved as file version 21, so an older PartCraft says so instead of leaving something out.
 
 ## Scale a body
 
 1. Choose {{ui:More}}, then {{ui:Scale body}}, and tick the bodies.
 2. Type a **Scale**, or untick **Uniform** and type **Scale X**, **Scale Y** and **Scale Z** (along the world axes).
 3. **About** is the point that stays put: the center of the bodies' box, or a point you pick.
+
+**Match size.** Tick **Match the size of another body** to make a size on the scaled body equal to a size on another body, by pointing instead of typing. Press {{ui:Pick}} for **Size on this body** and click a straight edge (its length), a round face (its diameter), or two parallel flat faces one after the other (the distance between them); then pick the same kind of size for **Make it equal to**, on another body. Tick **Along one direction only** to change just that size (the size's direction must lie along X, Y or Z); otherwise all three directions scale by the same factor. A diameter can only be matched in all three directions, because scaling one direction would make the circle an ellipse. The scale turns about the middle of the body, or keeps a **Fixed face** (a flat face) where it is. The factor is worked out again at every rebuild, so the body follows when either size changes. A size picked on the scaled body for the second field is refused in words (the two would depend on each other), and so is a factor that is not above zero. Curved edges are not matched. Needs Exact Solids; a part with this step is saved as file version 21, so an older PartCraft says so.
 
 The same factor on all three axes is exact for every shape: a cylinder stays a cylinder, a sphere a sphere. Different factors are exact for bodies of flat faces and straight edges (a box, a prism, a wedge). A circle would become an ellipse, which Exact Solids does not build, so a curved body scaled by different factors is not approximated: the whole part is built on the default kernel instead, the Scale row says so, and the status line names the step. Scale factors must be more than zero (mirror with {{ui:Mirror}} instead).
 
@@ -182,7 +211,7 @@ Each cell is named "Extrude1, cell 3 of Cells1". Its number is 1, plus 1 for pla
 2. Select the sketch and choose {{ui:More}}, then {{ui:Web}}. Set the **Thickness**, and on which side of the curve it lies: **centered**, **to the left**, **to the right**, or **on both sides** (twice the thickness). A chain is read from its lower-left end, so left and right follow the drawing. Corners between lines are mitred; an arc has to meet its neighbors tangentially.
 3. **Join to the body** adds the walls to the body; with it off every wall is a body of its own.
 
-Each chain is carried on past both ends by a tangent line and cut by the body, as a rib is: the walls are the pieces the body closes in, so a wall runs on until it meets the faces that bound it; pieces that would run out of the part are dropped. A box 100 x 60 x 20 shelled 2 mm with one line across it at x 50 and a 4 mm centered web gains 4 x 56 x 18 = 4032 mm³. A circle, ellipse, spline or conic in the sketch is not built: the whole part is built on the default kernel instead and the status line names the step. A part with several bodies is not built either. On a solid block there is no free space and the step says so. It needs Exact Solids.
+Each chain is carried on past both ends by a tangent line and cut by the body, as a rib is: the walls are the pieces the body closes in, so a wall runs on until it meets the faces that bound it; pieces that would run out of the part are dropped. A box 100 x 60 x 20 shelled 2 mm with one line across it at x 50 and a 4 mm centered web gains 4 x 56 x 18 = 4032 mm³. A **circle** is a closed thin wall: a ring around it, up to the faces that close it in (a circle of radius 10 on the floor of a tray, 4 mm centered, makes a ring from radius 8 to 12). A thickness that leaves no inner circle is refused and the radius is named. An ellipse, spline or conic in the sketch is not built: the whole part is built on the default kernel instead and the status line names the step. A part with several bodies is not built either. On a solid block there is no free space and the step says so. It needs Exact Solids.
 
 ## Panels from a body (0.14, in the lab)
 

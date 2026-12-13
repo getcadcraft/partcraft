@@ -246,9 +246,9 @@ const SKIP_COUNT = new Set(['image', 'foreignobject', 'textpath']);
 export const MAX_SVG_TEXTS = MAX_TEXTS, MAX_LINE_CHARS = 500;
 const TEXT_PROPS = ['font-size', 'font-family', 'font-weight', 'font-style', 'text-anchor', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit'];   // also what a stroke needs (MW.543)
 const FAMILY_WORDS = {
-  mono: ['monospace', 'mono', 'courier', 'courier new', 'consolas', 'menlo', 'monaco', 'lucida console', 'liberation mono', 'dejavu sans mono', 'source code pro', 'fira code', 'ui-monospace'],
-  serif: ['serif', 'times', 'times new roman', 'georgia', 'garamond', 'palatino', 'cambria', 'book antiqua', 'liberation serif', 'dejavu serif', 'baskerville', 'bookman', 'century'],
-  sans: ['sans-serif', 'sans', 'arial', 'helvetica', 'helvetica neue', 'verdana', 'tahoma', 'calibri', 'segoe ui', 'liberation sans', 'dejavu sans', 'roboto', 'open sans', 'inter', 'trebuchet ms', 'system-ui', 'ui-sans-serif', 'lucida sans'],
+  mono: ['monospace', 'mono', 'courier', 'courier new', 'consolas', 'menlo', 'monaco', 'lucida console', 'liberation mono', 'dejavu sans mono', 'source code pro', 'fira code', 'ui-monospace'],   // i18n-ignore: font family names matched against SVG font-family lists
+  serif: ['serif', 'times', 'times new roman', 'georgia', 'garamond', 'palatino', 'cambria', 'book antiqua', 'liberation serif', 'dejavu serif', 'baskerville', 'bookman', 'century'],   // i18n-ignore: font family names matched against SVG font-family lists
+  sans: ['sans-serif', 'sans', 'arial', 'helvetica', 'helvetica neue', 'verdana', 'tahoma', 'calibri', 'segoe ui', 'liberation sans', 'dejavu sans', 'roboto', 'open sans', 'inter', 'trebuchet ms', 'system-ui', 'ui-sans-serif', 'lucida sans'],   // i18n-ignore: font family names matched against SVG font-family lists
 };
 /** A font-family list → { font, named }: the first name we know, else sans with the first name given as `named`. */
 export function mapFamily(list) {

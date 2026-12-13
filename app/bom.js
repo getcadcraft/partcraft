@@ -20,6 +20,8 @@
 import { MATERIALS as SIM } from './materials.js';
 import { fieldsOf, standardText, valueText, setValue } from './part-props.js';   // 0.14 MW.146
 import { labelOf } from './asm-config-read.js';   // 0.14 MW.245
+import { outSet } from './asm-out.js';
+import { subPath, subById } from './asm-sub-read.js';   // 0.14 MW.373
 import { t } from './i18n.js';
 import { exportBodies } from './bodies.js';
 import { readCard } from './own-materials.js';   // 0.14: a card a part carries
@@ -70,6 +72,7 @@ export function readPartProps(p) {
   if (p.supplier !== undefined) { const v = clean(p.supplier, 60); if (v) out.supplier = v; }   // 0.14 MW.170
   const m = readMaterial(p.material);
   if (m) out.material = m;
+  if (p.bomOut === true) out.bomOut = true;   // 0.14 MW.373: left out of the parts list (no version change)
   if (p.fastener && typeof p.fastener === 'object' && FASTENER_KINDS.includes(p.fastener.kind)) out.fastener = { kind: p.fastener.kind, by: p.fastener.by === 'found' ? 'found' : 'hand' };   // 0.14 MW.142: no version change (an older PartCraft drops it)
   return out;
 }
@@ -77,9 +80,69 @@ export function readPartProps(p) {
 /** Grams from mm³ and g/cm³. */
 export const massOf = (volume, density) => volume * density / 1000;
 
-export function bomRows(asm, builds) {
-  const rows = [], byPid = new Map();
+/**
+ * 0.14 MW.373: what the parts list does with each placed copy. Two marks, kept in the assembly file: a part's `bomOut` (asm.parts[pid]) and
+ * a sub-assembly's `bomOne` (list it as one item) and `bomOut` (asm.subs[i]). → { gone: Set of instance ids not listed (left out by a mark
+ * on the part or on any sub-assembly it sits in), one: Map instance id → the outermost "list as one item" group, lines: [{ key, gids, sig }] }
+ * A one-item sub-assembly's copies that hold the same parts share a line (key 's_<first group id>', quantity = their number).
+ */
+export function listing(asm) {
+  const gone = new Set(), one = new Map(), lines = new Map(), counted = new Set();
+  const membersOf = new Map();
+  for (const i of asm.instances) {
+    if (asm.parts[i.part]?.bomOut) { gone.add(i.id); continue; }
+    if (!i.sub) continue;
+    const path = subPath(asm, i.sub);
+    if (path.some((g) => g.bomOut)) { gone.add(i.id); continue; }
+    const g = path.find((x) => x.bomOne);
+    if (g) { one.set(i.id, g); (membersOf.get(g.id) || membersOf.set(g.id, []).get(g.id)).push(i); }
+  }
+  for (const [gid, mem] of membersOf) {
+    const g = subById(asm, gid), sig = (g.source?.name || g.name) + '|' + mem.map((i) => i.part).sort().join(',');
+    if (!lines.has(sig)) lines.set(sig, { key: 's_' + gid, sig, gids: [] });
+    lines.get(sig).gids.push(gid); counted.add(gid);
+  }
+  const keyOf = new Map();
+  for (const l of lines.values()) for (const gid of l.gids) keyOf.set(gid, l.key);
+  return { gone, one, lines: [...lines.values()], keyOf };
+}
+/** The parts-list key of a placed copy: its part id, or the line of the one-item sub-assembly it sits in; null when left out. */
+export function rowKeyOf(asm, inst, L = listing(asm)) {
+  if (L.gone.has(inst.id)) return null;
+  const g = L.one.get(inst.id);
+  return g ? L.keyOf.get(g.id) : inst.part;
+}
+/** What is marked left out, as the list tells it: [{ kind: 'part' | 'sub', id, name, qty }] (a part once, a sub-assembly each copy). */
+export function leftOutItems(asm) {
+  const out = [];
+  const subOut = (g) => subPath(asm, g.id).some((x) => x.bomOut) && !(g.parent && subPath(asm, g.parent).some((x) => x.bomOut));
+  for (const [pid, p] of Object.entries(asm.parts)) if (p.bomOut && asm.instances.some((i) => i.part === pid)) out.push({ kind: 'part', id: pid, name: labelOf(p), qty: asm.instances.filter((i) => i.part === pid).length });
+  for (const g of asm.subs || []) if (g.bomOut && subOut(g)) out.push({ kind: 'sub', id: g.id, name: g.name, qty: 1 });
+  return out;
+}
+
+export function bomRows(asm, builds, { raw = false } = {}) {
+  const rows = [], byPid = new Map(), gone = outSet(asm);   // 0.14 MW.493: a part a configurations row leaves out is not listed (nor weighed)
+  const L = raw ? { gone: new Set(), one: new Map(), lines: [], keyOf: new Map() } : listing(asm);   // 0.14 MW.373 (raw: every part, marks ignored)
+  const lineRows = new Map();
   for (const inst of asm.instances) {
+    if (gone.has(inst.id) || L.gone.has(inst.id)) continue;
+    const grp = L.one.get(inst.id);
+    if (grp) {   // a part of a sub-assembly listed as one item: its mass goes to that line
+      const key = L.keyOf.get(grp.id), p = asm.parts[inst.part], st = builds?.get(inst.part)?.stats;
+      let r = lineRows.get(key);
+      if (!r) {
+        const line = L.lines.find((l) => l.key === key), g0 = subById(asm, line.gids[0]);
+        r = { item: 0, pid: key, sub: true, qty: line.gids.length, number: '', name: g0.source?.name || g0.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: 0, massTotal: null, exact: true, fastener: '', cfg: '', inPatterns: 0, gids: line.gids };
+        lineRows.set(key, r);
+        r.first = true;
+      }
+      const per = r.gids.length || 1, vol = !st ? null : st.volume, dens = p.material ? p.material.density : null;
+      if (vol === null || dens === null || r.massEach === null) r.massEach = null; else r.massEach += massOf(vol, dens) / per;
+      if (!st?.exact) r.exact = false;
+      if (r.first) { r.first = false; rows.push(r); r.item = rows.length; }   // one line at the place its first part came
+      continue;
+    }
     let r = byPid.get(inst.part);
     if (!r) {
       const p = asm.parts[inst.part];
@@ -95,7 +158,7 @@ export function bomRows(asm, builds) {
     r.qty++;
     if (inst.pat || (inst.hs && asm.holeSets?.some((h) => h.id === inst.hs && h.repeat))) r.inPatterns++;   // 0.14 MW.557: copies repeated on matching holes count too (not the screws of a hole set)
   }
-  for (const r of rows) r.massTotal = r.massEach === null ? null : r.massEach * r.qty;
+  for (const r of rows) { delete r.first; r.massTotal = r.massEach === null ? null : r.massEach * r.qty; }
   return rows;
 }
 

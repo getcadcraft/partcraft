@@ -1,0 +1,15 @@
+{
+  "@locale": "uz",
+  "@name": "Oʻzbekcha",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Sex maydoni",
+  "factory.part.note": "Manufacture da dastur yuboring (Post… yoki Stanokka yuborish…), soʻng uni ModelCraft da factory ish navbatiga yuboring yoki ish fayli sifatida saqlang.",
+  "factory.part.none": "Bu seansda hali dastur yuborilmagan.",
+  "factory.part.last": "Oxirgi yuborilgan: {file}, {post} uchun.",
+  "factory.part.queue": "Factory ish navbatiga qoʻshish",
+  "factory.part.queued": "{file} factory ish navbatida kutmoqda ({n} ta).",
+  "factory.part.noStore": "Bu brauzer hech qanday xotira saqlamaydi: buning oʻrniga ish faylini saqlang.",
+  "factory.part.save": "Ish fayli sifatida saqlash",
+  "factory.safety": "Xavfsizlik tizimi emas va hech qachon xavfsizlik zanjirining bir qismi emas. Xavfsizlik funksiyalarini faqat stanoklarning oʻz himoyasi, bloklashlari va favqulodda toʻxtatish tugmalari taʼminlaydi.",
+  "factory.jobs.waiting": "PartCraft dan kutayotgan ishlar: {n}."
+}

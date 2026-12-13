@@ -19,7 +19,7 @@ import { DEFORM_AMOUNT, deformProblem } from './deform-body.js';
 import { deformPreview } from './deform-mesh.js';
 import { t } from './i18n.js';
 
-const TURNS = ['twist', 'bend'], RADIAL = ['taper', 'bulge'];
+const TURNS = ['twist', 'bend', 'flow'], RADIAL = ['taper', 'bulge'];
 const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 export class DeformHandles {

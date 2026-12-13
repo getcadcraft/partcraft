@@ -17,15 +17,18 @@
  *           straight along the end tangent (symmetric: each half takes half the angle, the middle section stays put).
  *   stretch the stretch lo…hi becomes amount times as long, most near the middle, and the section scales by 1/√(local stretch), so
  *           the volume is kept; beyond hi everything moves along by (amount − 1) · (hi − lo).
+ *   flow    (0.15 MW.614) lays the body along a curve (curve: sketch curves and model edges joined end to end, fit: 'keep' the length or 'stretch'
+ *           lo…hi to the curve's whole length; amount = the twist from the curve's start to its end, degrees): flow-curve.js.
  * deformPoints() maps points, refine() splits the edges so the map has points to move. Built on the mesh kernel by deform-mesh.js.
  */
 import { registerParamField } from './params-part.js';
+import { makeReaders } from './design-features.js';
 import { t } from './i18n.js';
 
-export const DEFORM_KINDS = ['twist', 'taper', 'bend', 'bulge', 'stretch'];
+export const DEFORM_KINDS = ['twist', 'taper', 'bend', 'bulge', 'stretch', 'flow'];   // flow: 0.15 MW.614
 export const DEFORM_LABELS = { get deform() { return t('model.feature.deform'); } };
 export const DEFORM_BASE = { deform: 'Deform' };
-export const DEFORM_DEFAULTS = { deform: () => ({ kind: 'twist', dir: { kind: 'world', axis: 'z' }, lo: 0, hi: 50, amount: 90, symmetric: false, turn: 0, fineness: 0 }) };
+export const DEFORM_DEFAULTS = { deform: () => ({ kind: 'twist', dir: { kind: 'world', axis: 'z' }, lo: 0, hi: 50, amount: 90, symmetric: false, turn: 0, fineness: 0, curve: [], fit: 'keep' }) };
 export const DEFORM_MAX_TRIS = 400000;
 const label = (key) => ({ get label() { return t('deform.field.' + key); } });
 registerParamField('deform', 'lo', { ...label('lo'), kind: 'length', min: -1e5, max: 1e5 });
@@ -38,6 +41,7 @@ const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= l
 export const DEFORM_AMOUNT = {
   twist: { unit: 'deg', min: -3600, max: 3600 }, bend: { unit: 'deg', min: -350, max: 350 },
   taper: { unit: 'factor', min: 0.01, max: 100 }, bulge: { unit: 'factor', min: 0.05, max: 100 }, stretch: { unit: 'factor', min: 0.55, max: 100 },
+  flow: { unit: 'deg', min: -3600, max: 3600 },   // 0.15 MW.614: the twist from the start of the curve to its end
 };
 /** The one thing wrong with the numbers, as a language key, or null. */
 export function deformProblem(f) {
@@ -48,6 +52,10 @@ export function deformProblem(f) {
   if (!fin(f.amount, a.min, a.max)) return a.unit === 'deg' ? 'deform.err.angle' : 'deform.err.factor_' + f.kind;
   if (f.turn !== undefined && !fin(f.turn, -3600, 3600)) return 'deform.err.turn';
   if (f.fineness !== undefined && f.fineness !== 0 && !fin(f.fineness, 1e-3, 1e5)) return 'deform.err.fineness';
+  if (f.kind === 'flow') {   // 0.15 MW.614
+    if (!Array.isArray(f.curve) || !f.curve.length) return 'deform.err.flow_none';
+    if (f.fit !== 'keep' && f.fit !== 'stretch') return 'deform.err.flow_fit';
+  }
   return null;
 }
 
@@ -55,11 +63,16 @@ export function readDeform(f, g, c) {
   const need = (ok, key) => { if (!ok) throw new Error(t(key, { name: g.name })); };
   g.dir = c.readDir(f.dir, c.ids, c.types);
   Object.assign(g, { kind: f.kind, lo: f.lo, hi: f.hi, amount: f.amount, symmetric: f.symmetric === true, turn: f.turn ?? 0, fineness: f.fineness ?? 0 });
+  if (f.kind === 'flow' || f.curve !== undefined) {   // 0.15 MW.614: the curve the body is laid along (sketch curves, model edges) and whether its length is kept
+    const R = makeReaders(c);
+    g.curve = f.curve === undefined || f.curve === null ? [] : R.list(f.curve, R.pathItem, 200, 'model.file.list.the_path');
+    g.fit = f.fit === 'stretch' ? 'stretch' : 'keep';
+  }
   need(deformProblem(g) === null, 'deform.file.bad.values');
 }
 export const usesDeform = (part) => part.features.some((f) => f.type === 'deform');
 /** Feature ids a deform depends on (its axis, when it is a reference or a sketch line). */
-export const deformDeps = (f) => (f.type === 'deform' && f.dir && (f.dir.kind === 'ref' || f.dir.kind === 'axis') ? [f.dir.feature] : []);
+export const deformDeps = (f) => (f.type === 'deform' ? [...(f.dir && (f.dir.kind === 'ref' || f.dir.kind === 'axis') ? [f.dir.feature] : []), ...(f.curve || []).filter((x) => x.sketch).map((x) => x.sketch)] : []);   // 0.15 MW.614: and the sketches of a flow's curve
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

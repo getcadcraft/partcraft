@@ -97,6 +97,12 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-node.is-child { padding-left: 1.4rem; }
 .pc-node.is-error .pc-node-flag, .pc-node.is-error .bi { color: var(--layer-red); }
 .pc-node.is-warn .pc-node-flag { color: var(--layer-ochre); }
+.pc-node.is-out .pc-node-name { color: var(--ink-2); text-decoration: line-through; }   /* 0.14 MW.493: a part left out by a configurations row; its held-off joints */
+.pc-table-scroll { max-height: 50vh; overflow: auto; }
+[data-table-row-name] { min-width: 9em; }
+.pc-table-win .pc-btn { white-space: nowrap; }
+.pc-table-win td .pc-input { min-width: 5em; }
+.pc-table-win .pc-input.is-error { border-color: var(--layer-ochre); }
 .pc-node.is-off .pc-node-name, .pc-node.is-rolled .pc-node-name { color: var(--ink-2); }
 .pc-node.is-off .pc-node-name { text-decoration: line-through; }
 .pc-node.is-rolled { opacity: .55; }
@@ -365,7 +371,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-fx { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 1.4rem; height: 1.4rem; margin-left: .2rem; padding: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; line-height: 1; }   /* the italic fx is the icon's drawing */
 .pc-ptable { width: 100%; border-collapse: collapse; font-size: .8125rem; table-layout: fixed; }
 .pc-ptable th { text-align: left; color: var(--ink-2); font-weight: 600; padding: 0 .2rem .2rem 0; }
-.pc-ptable th:nth-child(1) { width: 24%; } .pc-ptable th:nth-child(2) { width: 30%; } .pc-ptable th:nth-child(3) { width: 18%; } .pc-ptable th:nth-child(5) { width: 3.2rem; }   /* room for the site's compact button ("Add") */
+.pc-ptable th:nth-child(1) { width: 24%; } .pc-ptable th:nth-child(2) { width: 30%; } .pc-ptable th:nth-child(3) { width: 18%; } .pc-ptable th:nth-child(5) { width: 3.6rem; } .pc-ptable th:nth-child(6) { width: 3.2rem; } .pc-ptable td.pc-pscalecol { white-space: nowrap; } .pc-ptable .pc-pscale { font-size: inherit; }   /* 0.14 MW.378: the Scale column */   /* room for the site's compact button ("Add") */
 .pc-ptable td { padding: .15rem .2rem .15rem 0; vertical-align: top; }
 .pc-ptable .pc-input { width: 100%; padding: .2rem .3rem; }
 .pc-ptable tr.is-error .pc-pval { border-color: var(--layer-red); }
@@ -807,7 +813,9 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-notes-row.is-ro { cursor: pointer; }
 .pc-notes-row.is-ro .pc-notes-n { font-weight: 500; }
 .pc-note-box { position: absolute; z-index: 7; width: 16rem; padding: .3rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); }
-.pc-note-box input { width: 100%; box-sizing: border-box; }
+.pc-note-box input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.pc-note-pic-tick { display: flex; align-items: center; gap: .3rem; margin-top: .25rem; font-size: .8125rem; }   /* 0.15 MW.604 */
+.pc-note-pic { display: block; max-width: 100%; max-height: 8rem; margin: .25rem 0; border: var(--pen-1) solid var(--line); border-radius: var(--radius); }
 /* 0.14 MW.405: datum flags, tolerance frames and size notes on the part (annotations-ui.js) */
 .pc-annot-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 4; color: var(--ink); }
 .pc-annot { pointer-events: all; cursor: grab; }
@@ -1151,3 +1159,28 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 [data-tpl-window] textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; width: 100%; resize: vertical; min-height: 8rem; }
 [data-tpl-window] .pc-row-inline { flex-wrap: wrap; margin: .35rem 0; }
 .pc-bom-cell.is-code-off { font-style: italic; }   /* 0.14 MW.454: the part no longer matches its code */
+
+/* 0.14 MW.379: the Selections list */
+.pc-selsets .pc-selset-go { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: .4rem; text-align: left; background: none; border: 0; padding: .2rem .35rem; color: inherit; cursor: pointer; border-radius: .25rem; }
+.pc-selsets .pc-selset-go:hover:not(:disabled), .pc-selsets .pc-selset-go:focus-visible { background: var(--pc-hover, rgba(127,127,127,.18)); }
+.pc-selset-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-selset-n { flex: none; opacity: .75; font-variant-numeric: tabular-nums; }
+.pc-selset-lost { flex: none; color: var(--pc-warn, #b36b00); font-size: .85em; }
+.pc-selset-row.is-drop { outline: 2px dashed currentColor; outline-offset: -2px; }
+.pc-selsets .pc-views-acts button[disabled] { opacity: .5; }
+.ws-pc-sec .pc-selsets-h { display: none; }
+.ws-pc-sec [data-selsets-sec] { padding: 0; border: 0; }
+.ws-pc-sec [data-selsets-sec] .pc-sec-head { justify-content: flex-end; }
+[data-selsets-sec][hidden], [data-selsets-empty][hidden] { display: none; }
+/* 0.15 MW.620: the unit switch on the status bar and the sketch bar's Grid button */
+.pc-unit-switch { width: auto; max-width: 10rem; padding-block: .05rem; font-size: .8125rem; }
+.pc-sketch-bar [data-sketch-grid].is-on { background: var(--ink); color: var(--sheet-2); }
+
+/* 0.14 MW.602: the simulation in a window of its own */
+.pc-simwin { display: flex; flex-direction: column; gap: .35rem; padding: .4rem; min-width: 280px; min-height: 300px; resize: both; overflow: auto; background: var(--sheet); color: var(--ink); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.pc-simwin-head { display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none; font-weight: 600; }
+.pc-simwin-canvas { flex: 1 1 auto; min-height: 120px; width: 100%; touch-action: none; border-radius: 4px; }
+.pc-simwin-ctl { display: flex; gap: .3rem; align-items: center; }
+.pc-simwin-stale { padding: .25rem .4rem; border-radius: 4px; background: var(--sheet); border-left: var(--pen-3) solid var(--layer-ochre); display: flex; gap: .4rem; align-items: center; }
+.pc-simwin-stale[hidden] { display: none; }
+.pc-simwin-gl { margin: 0; padding-left: 1rem; font-size: .85em; }

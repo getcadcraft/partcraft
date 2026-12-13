@@ -28,7 +28,7 @@
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import { toJSON as partJSON, readPart } from './part.js';
-import { bomRows, csvCell } from './bom.js';
+import { bomRows, csvCell, listing } from './bom.js';
 import { subById, subTree, subMembers, subTies, dropFromSubs, MAX_SUBS, MAX_SUB_DEPTH, subPath, topSub } from './asm-sub-read.js';
 import { pruneCouplings, applyCouplings } from './asm-couple.js';
 import { carryGroups, groupsOfSub, dropFromGroups } from './asm-groups.js';   // 0.14 MW.366: rigid groups travel with a sub-assembly
@@ -341,13 +341,14 @@ export function treeRows(asm) {
  * Two sub-assemblies are the same line when they come from the same source name and hold the same parts and inner sub-assemblies.
  */
 export function bomTree(asm, builds, mode = 'indented') {
-  const flat = new Map(bomRows(asm, builds).map((r) => [r.pid, r]));
+  const flat = new Map(bomRows(asm, builds, { raw: true }).map((r) => [r.pid, r])), L = listing(asm);   // 0.14 MW.373: marks are handled here, the rows are looked up as they are
   const nodeOf = (gid) => {
     const lines = new Map();   // signature → { sig, kind, pid | node, qty, groups }
     const add = (sig, make) => { if (!lines.has(sig)) lines.set(sig, { sig, qty: 0, ...make() }); const l = lines.get(sig); l.qty++; return l; };
     const order = [];
     const done = new Set();
     for (const i of asm.instances) {
+      if (L.gone.has(i.id)) continue;   // 0.14 MW.373: left out of the parts list
       const path = subPath(asm, i.sub);
       const at = gid ? path.findIndex((g) => g.id === gid) : -1;
       if (gid && at < 0) continue;
@@ -361,7 +362,7 @@ export function bomTree(asm, builds, mode = 'indented') {
       if (!order.includes(l)) order.push(l);
     }
     const g = gid ? subById(asm, gid) : null;
-    return { sig: stable([g ? g.source.name || baseName(g.name) : '', order.map((l) => [l.sig, l.qty]).sort()]), lines: order, name: g ? g.source.name || baseName(g.name) : asm.name };
+    return { one: !!g?.bomOne, sig: stable([g ? g.source.name || baseName(g.name) : '', !!g?.bomOne, order.map((l) => [l.sig, l.qty]).sort()]), lines: order, name: g ? g.source.name || baseName(g.name) : asm.name };
   };
   const massOfLine = (l) => {
     if (l.kind === 'part') return flat.get(l.pid).massEach;
@@ -377,8 +378,8 @@ export function bomTree(asm, builds, mode = 'indented') {
       const r = flat.get(l.pid);
       out.push({ item, level, kind: 'part', pid: l.pid, qty: l.qty, total, number: r.number, name: r.name, description: r.description, supplier: r.supplier, material: r.material, density: r.density, volume: r.volume, massEach: each, massTotal: each === null ? null : each * total, exact: r.exact });
     } else {
-      out.push({ item, level, kind: 'sub', subs: [...l.groups], qty: l.qty, total, number: '', name: l.node.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: each, massTotal: each === null ? null : each * total, exact: false });
-      if (mode === 'indented') put(l.node, item + '.', level + 1, total);
+      out.push({ item, level, kind: 'sub', one: l.node.one, subs: [...l.groups], qty: l.qty, total, number: '', name: l.node.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: each, massTotal: each === null ? null : each * total, exact: false });
+      if (mode === 'indented' && !l.node.one) put(l.node, item + '.', level + 1, total);
     }
   });
   put(nodeOf(null), '', 0, 1);

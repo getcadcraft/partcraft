@@ -568,6 +568,7 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null }, 
   I = cl.I; tag = cl.tag; report.degenerate += cl.degenerate; report.duplicates += cl.duplicates;
   // 2. small gaps: boundary points within gapTol of another boundary point are merged
   let census = edgeCensus(I);
+  if (census.open.length) { report.openBefore = census.open.length; const v0 = census.open[0][0]; report.openAt = [P[v0 * 3], P[v0 * 3 + 1], P[v0 * 3 + 2]]; }   // MW.391: what the file had before gaps and holes were closed (the Open report says it)
   if (census.open.length && gapTol > exact) {
     const onEdge = new Uint8Array(P.length / 3);
     for (const [u, v] of census.open) { onEdge[u] = 1; onEdge[v] = 1; }

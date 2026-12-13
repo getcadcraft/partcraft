@@ -54,6 +54,12 @@ A round body, or a hex body with the size across flats, with a height. The hole 
 
 A hole wider than the body less two least walls is refused in words. The volume is shown under the panel from the closed form.
 
+**Ribs.** Set **Ribs** to 2, 3, 4 or 6 to stiffen the boss with triangular ribs standing on the face the standoff sits on, fused with it. **Rib thickness**, **Rib height** (0 means two thirds of the standoff's height) and **Rib reach** (how far past the boss, measured from its widest point) are typed; **Turn of the first rib** turns them all. The starting sizes are ours, not a recommendation: nothing is claimed about how strong a ribbed boss is. Refused in words: ribs thicker than the least wall, taller than the standoff, reaching past a flange under them, or so thick that they would touch each other round the boss. The volume under the panel is for the standoff without its ribs. Ribs have straight sides (no draft), and PartCraft does not check that they stay on the face under them or clear of holes in the part.
+
+A standoff stands on the flat face you pick, or else on the top plane. On the standard kernel some faces cannot be found again (the floor a Shell makes inside a box, for one) and the standoff says so; put it on the top plane there and give it the floor's thickness more height.
+
+A part's [Wall rule](topic:part-properties) can give a standoff its least wall and rib thickness.
+
 ## Snap clip
 
 A cantilever hook lying flat: the beam tapers from the **thickness at the root** to the **thickness at the tip**; the hook stands **hook depth** above the tip. The **lead-in angle** is the ramp the mating part slides over, and the **return angle** is the catching face (90 degrees is square). An optional root block with a fillet holds the beam. With **With catch** the matching slot piece is made beside the clip, its slot wider than the hook by twice the clearance.

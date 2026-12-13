@@ -153,25 +153,31 @@ export function assembly3mf(name, parts, items) {
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n <resources>\n`);
-  const ids = new Map();
-  let n = 1;
-  for (const [pid, p] of parts) {
-    ids.set(pid, n);
-    out.push(`  <object id="${n}" type="model" name="${xmlEsc(p.name)}">\n   <mesh>\n    <vertices>\n`);
+  // 0.14 MW.319: a part (or a copy with a color of its own) that has a color is written as an object with that color; every color is in ONE basematerials group.
+  //   parts: Map(pid → { name, mesh, color? }); items: [{ pid, matrix, color? }]; no color anywhere = the file as before.
+  const HEXC = /^#[0-9a-f]{6}$/i, hexOf = (c) => (HEXC.test(c || '') ? c.toUpperCase() : null);
+  const objs = [], ids = new Map();   // an object per part and color
+  const want = (pid, color) => { const k = pid + '|' + (color || ''); if (!ids.has(k)) { ids.set(k, objs.length); objs.push({ pid, color }); } return k; };
+  for (const [pid, p] of parts) want(pid, hexOf(p.color));
+  for (const it of items) it.key = want(it.pid, hexOf(it.color) || hexOf(parts.get(it.pid)?.color));
+  const palette = [...new Set(objs.map((o) => o.color).filter(Boolean))], base = palette.length ? 1 : 0;
+  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c) => `   <base name="${c}" displaycolor="${c}FF"/>\n`), '  </basematerials>\n');
+  objs.forEach((o, i) => {
+    const p = parts.get(o.pid), n = base + i + 1;
+    out.push(`  <object id="${n}" type="model" name="${xmlEsc(p.name)}"${o.color ? ` pid="1" pindex="${palette.indexOf(o.color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
     const P = p.mesh.positions, I = p.mesh.indices;
     // objects are stored in the part's own axes turned Z up; the item transform puts them in place
-    for (let i = 0; i < P.length; i += 3) { const [x, y, z] = zUp(P[i], P[i + 1], P[i + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
+    for (let i2 = 0; i2 < P.length; i2 += 3) { const [x, y, z] = zUp(P[i2], P[i2 + 1], P[i2 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
     out.push('    </vertices>\n    <triangles>\n');
     for (let t = 0; t < I.length; t += 3) out.push(`     <triangle v1="${I[t]}" v2="${I[t + 1]}" v3="${I[t + 2]}"/>\n`);
     out.push('    </triangles>\n   </mesh>\n  </object>\n');
-    n++;
-  }
+  });
   out.push(' </resources>\n <build>\n');
   for (const it of items) {
     // Z-up placement: Y_TO_Z · M · Z_TO_Y; 3MF writes the 3×4 as m00 m01 m02 m10 … m30 m31 m32 (row vectors)
     const m = V.matMul(Y_TO_Z, V.matMul(it.matrix, Z_TO_Y));
     const t = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14]].map(num).join(' ');
-    out.push(`  <item objectid="${ids.get(it.pid)}" transform="${t}"/>\n`);
+    out.push(`  <item objectid="${base + ids.get(it.key) + 1}" transform="${t}"/>\n`);
   }
   out.push(' </build>\n</model>\n');
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>\n';

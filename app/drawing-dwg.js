@@ -15,6 +15,7 @@
 import { writeDwg } from './dwg/write.js';
 import { polylines } from './drawing-tangent.js';   // MW.161
 import { chunks as stampLines, LAYER as STAMP_LAYER } from './drawing-stamp.js';   // 0.14 MW.304
+import { FACES } from './font.js';   // MW.385: the font pick
 
 const CAP = 0.718;                    // Helvetica / Arial capital height per unit of font size
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -106,7 +107,7 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     header: { INSUNITS: 4, MEASUREMENT: 1, LUNITS: 2, LUPREC: 2, LTSCALE: 1, LIMMIN: { x: 0, y: 0 }, LIMMAX: { x: W, y: H }, EXTMIN: { x: 0, y: 0, z: 0 }, EXTMAX: { x: W, y: H, z: 0 }, ...(title ? { PROJECTNAME: title } : {}) },
     tables: {
       linetypes,
-      styles: [{ name: 'PartCraft', height: 0, widthFactor: 1, oblique: 0, font: 'arial.ttf', bigFont: '' }],
+      styles: [{ name: 'PartCraft', height: 0, widthFactor: 1, oblique: 0, font: FACES[sheet.font]?.dxf || 'arial.ttf', bigFont: '' }],
       layers: [...list.map((l) => ({ name: l.name, color: { index: 7 }, linetype: l.dash ? l.lt : 'Continuous', lineweight: l.w, plot: true })),
         ...(stampText.length ? [{ name: STAMP_LAYER, color: { index: 8 }, linetype: 'Continuous', lineweight: 13, plot: false }] : [])],
     },

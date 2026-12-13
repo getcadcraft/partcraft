@@ -86,7 +86,7 @@ Tap to place and select symbols, and drag a symbol to move it. Pinch to zoom, mo
 
 - At 1280 pixels or wider, the toolbar fits on one row.
 - Between about 760 and 1100 pixels, the side panels get narrower.
-- Below about 760 pixels (a phone, or a narrow window), the screen stacks: toolbar (swipe it sideways for more buttons), the 3D view, the status bar, then the properties panel and the history. Scroll the page to reach the panels.
+- Below about 760 pixels (a phone, or a narrow window), the 3D view keeps the whole screen and the page does not scroll. The toolbar is one row under the title bar: swipe it sideways for more buttons. A bar at the bottom has {{ui:Tools}}, {{ui:Move}}, {{ui:Status}}, {{ui:Feature history}} and {{ui:Properties}}. Tap {{ui:Feature history}} or {{ui:Properties}} and that panel opens as a sheet over the view; only one sheet is open at a time, so tapping another button swaps it. Close a sheet with the X in its corner, by tapping its button again, or by tapping the 3D view.
 - Menus ({{ui:Export}}, {{ui:Views}}) open across the width of the screen.
 
 :::note

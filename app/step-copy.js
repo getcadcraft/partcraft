@@ -11,6 +11,7 @@
  * finished part, so they are not carried.
  */
 import { parse } from './expr.js';
+import { t } from './i18n.js';
 
 const stepKey = (id) => String(id).split('.')[0];
 const usesOf = (expr) => { const r = parse(String(expr)); return r && r.ok ? r.uses : null; };   // null: unreadable, so unsure
@@ -34,7 +35,7 @@ export function stepCopy(part, which, opts = {}) {
   const src = JSON.parse(JSON.stringify(part));
   const keep = new Set(src.features.slice(0, at + 1).map((f) => f.id));
   const gone = new Set(src.features.slice(at + 1).map((f) => f.id));
-  const out = { ...src, features: src.features.slice(0, at + 1), rollback: null, name: `${part.name} at ${step.name}` };
+  const out = { ...src, features: src.features.slice(0, at + 1), rollback: null, name: t('stepcopy.name', { part: part.name, step: step.name }) };
   for (const k of ['studies', 'drawing', 'printFindings', 'deleted', 'mirrored']) delete out[k];
   if (out.folders) {
     const ids = out.features.map((f) => f.id);

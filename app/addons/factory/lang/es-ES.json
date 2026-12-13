@@ -1,0 +1,15 @@
+{
+  "@locale": "es-ES",
+  "@name": "Español (España)",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Planta de fabricación",
+  "factory.part.note": "Publique un programa en Fabricación (Publicar… o Enviar a una máquina…) y después envíelo a la cola de trabajos de planta en ModelCraft, o guárdelo como archivo de trabajo.",
+  "factory.part.none": "Todavía no se ha publicado ningún programa en esta sesión.",
+  "factory.part.last": "Último publicado: {file} para {post}.",
+  "factory.part.queue": "Añadir a la cola de trabajos de planta",
+  "factory.part.queued": "{file} espera en la cola de trabajos de planta ({n} en espera).",
+  "factory.part.noStore": "Este navegador no guarda datos: guarde un archivo de trabajo en su lugar.",
+  "factory.part.save": "Guardar como archivo de trabajo",
+  "factory.safety": "No es un sistema de seguridad y nunca forma parte de una cadena de seguridad. Las únicas funciones de seguridad son los resguardos, los enclavamientos y las paradas de emergencia de las propias máquinas.",
+  "factory.jobs.waiting": "Trabajos en espera de PartCraft: {n}."
+}

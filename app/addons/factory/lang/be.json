@@ -1,0 +1,15 @@
+{
+  "@locale": "be",
+  "@name": "Беларуская",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "Цэх",
+  "factory.part.note": "Выведзіце праграму ў Manufacture («Post…» або «Адправіць на машыну…»), затым перадайце яе ў чаргу заданняў цэха ў ModelCraft або захавайце як файл задання.",
+  "factory.part.none": "У гэтым сеансе праграма яшчэ не выведзена.",
+  "factory.part.last": "Апошняя выведзеная: {file} для {post}.",
+  "factory.part.queue": "Дадаць у чаргу заданняў цэха",
+  "factory.part.queued": "{file} чакае ў чарзе заданняў цэха (чакаюць: {n}).",
+  "factory.part.noStore": "Гэты браўзер не захоўвае даных: замест гэтага захавайце файл задання.",
+  "factory.part.save": "Захаваць як файл задання",
+  "factory.safety": "Гэта не сістэма бяспекі і ніколі не частка ланцужка бяспекі. Ахоўныя прылады, блакіроўкі і аварыйныя спыненні самой машыны — адзіныя функцыі бяспекі.",
+  "factory.jobs.waiting": "Заданні, што чакаюць з PartCraft: {n}."
+}

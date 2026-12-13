@@ -1,0 +1,15 @@
+{
+  "@locale": "ar",
+  "@name": "العربية",
+  "@note": "Draft translation, not yet reviewed by a native speaker",
+  "factory.part.title": "أرضية المصنع",
+  "factory.part.note": "أرسل برنامجًا من التصنيع (Post… أو إرسال إلى آلة…)، ثم أضفه إلى قائمة مهام المصنع في ModelCraft أو احفظه كملف مهمة.",
+  "factory.part.none": "لم يُنشر برنامج بعد في هذه الجلسة.",
+  "factory.part.last": "آخر برنامج منشور: {file} لـ {post}.",
+  "factory.part.queue": "إضافة إلى قائمة مهام المصنع",
+  "factory.part.queued": "{file} في قائمة مهام المصنع ({n} في الانتظار).",
+  "factory.part.noStore": "هذا المتصفح لا يحتفظ بأي تخزين: احفظ ملف مهمة بدلًا من ذلك.",
+  "factory.part.save": "حفظ كملف مهمة",
+  "factory.safety": "ليس نظام سلامة، ولا يكون جزءًا من سلسلة السلامة أبدًا. وظائف السلامة الوحيدة هي الحراسات والأقفال المتداخلة وأزرار الإيقاف الطارئ الخاصة بالآلات نفسها.",
+  "factory.jobs.waiting": "مهام بانتظار الاستلام من PartCraft: {n}."
+}

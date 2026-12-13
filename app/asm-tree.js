@@ -6,6 +6,8 @@
  * Groups are a way of listing: nothing here changes the assembly or its file.
  */
 
+import { compile } from './tree-match.js';
+
 /** A copy's name without its number: "Injector bolt (12)" and "Injector bolt<2>" → "Injector bolt". A number in words ("M8 x 20") stays. */
 export const familyName = (name) => String(name).replace(/\s*(\(\d{1,6}\)|<\d{1,6}>)\s*$/, '').trim() || String(name);
 
@@ -64,11 +66,11 @@ function fold(nodes, parent, patterns, groups) {
 
 const members = (n) => (n.kind === 'inst' ? [n.id] : n.kids.flatMap(members));
 
-/** The nodes a search keeps (null query = all). */
-function find(nodes, q) {
+/** The nodes a search keeps (null matcher = all). fieldsOf(node) → the texts of a row to match (its shown name, and for a part its number, file, material, description). */
+function find(nodes, test, fieldsOf) {
   return nodes.flatMap((n) => {
-    if (n.name.toLowerCase().includes(q)) return [n];
-    const kids = find(n.kids, q);
+    if (test(fieldsOf(n))) return [n];
+    const kids = find(n.kids, test, fieldsOf);
     return kids.length ? [{ ...n, kids, all: members(n) }] : [];
   });
 }
@@ -77,10 +79,10 @@ function find(nodes, q) {
  * flat: SUB.treeRows(asm) · names(kind, id) · flipped: ids of groups the person opened or closed (a family starts closed, a sub-assembly open)
  * · query: the search text. → rows [{ kind, id, name, depth, insts: [instance ids it stands for], open (groups), path: [group ids above] }]
  */
-export function asmRows(flat, names, { flipped = new Set(), query = '', patterns = null, groups = null } = {}) {
-  const q = query.trim().toLowerCase();
+export function asmRows(flat, names, { flipped = new Set(), query = '', patterns = null, groups = null, fields = null } = {}) {
+  const q = compile(query.trim());   // 0.14 MW.386: `*` `?` wildcards; `fields(kind, id)` → more texts of a part to look in
   let nodes = fold(nest(flat, names), '', patterns, groups);
-  if (q) nodes = find(nodes, q);
+  if (q) nodes = find(nodes, q, (n) => [n.name, ...(fields && n.kind === 'inst' ? fields(n.kind, n.id) : [])]);
   const out = [];
   const walk = (list, depth, path) => {
     for (const n of list) {

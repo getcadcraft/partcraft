@@ -166,10 +166,15 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
       if (!rc || rc.poly || rc.depth >= rc.top) { data.missing.push(b.id); continue; }   // MW.193: round windows only here
       const { right, up, dir } = rc.basis;
       const o = V.add(V.add(V.mul(right, rc.at[0]), V.mul(up, rc.at[1])), V.mul(dir, rc.depth));
-      const rest = takeAway(shape, T(T(new oc.BRepPrimAPI_MakeCylinder(frame(o, dir, right), rc.r, rc.top - rc.depth)).Shape()));
+      // MW.615: on a plain section view the part is cut at its plane first; an aligned or stepped section's window is made by the mesh kernel only
+      const sec = rc.section;
+      if (sec && (sec.pieces.length !== 1 || sec.pieces[0].turn || sec.pieces[0].shift)) { data.missing.push(b.id); continue; }
+      let base = shape;
+      if (sec) for (const h of sec.pieces[0].keep) base = trim(base, h);
+      const rest = takeAway(base, T(T(new oc.BRepPrimAPI_MakeCylinder(frame(o, dir, right), rc.r, rc.top - rc.depth)).Shape()));
       if (empty(rest)) { data.missing.push(b.id); continue; }
       const v = hlr(oc, T, rest, rc.basis, size);
-      data.breakouts[b.id] = { of: b.of, depth: rc.depth, visible: clipToCircle(v.visible, b.at, b.r * BREAKOUT_INSIDE), cut: cutEdges(oc, T, rest, rc.basis, rc.depth, size) };
+      data.breakouts[b.id] = { of: b.of, depth: sec ? rc.deep : rc.depth, visible: clipToCircle(v.visible, b.at, b.r * BREAKOUT_INSIDE), cut: cutEdges(oc, T, rest, rc.basis, rc.depth, size) };
     } catch { data.missing.push(b.id); }
   }
 }

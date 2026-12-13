@@ -10,6 +10,7 @@ import { el, swapChildren, fillDl } from './ui-util.js';
 import * as V from './vec.js';
 import * as P from './part.js';
 import { treeValue } from './tree-value.js';
+import * as PU from './part-units.js';
 import { treeSearch } from './tree-search.js';
 import { lookup as lookupFeatureType } from './addon-features.js';
 import { PARAM_FIELDS, partAdapter } from './params-part.js';
@@ -210,7 +211,7 @@ export function mountTree(ctx) {
       const lost = r.addonState ? t(r.addonState === 'newer' ? 'addonfeat.flag_newer' : 'addonfeat.flag_missing') : '';   // 0.12 ORS4.18
       const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
       const cls = ['pc-node', r.status === 'error' || r.status === 'skipped' ? 'is-error' : '', r.warning ? 'is-warn' : '', f.suppressed ? 'is-off' : '', r.when ? 'is-whenoff' : '', r.status === 'rolled' ? 'is-rolled' : '', f.type === 'sketch' && used.has(f.id) ? 'is-child' : '', multi.has(f.id) ? 'is-multi' : ''].join(' ');
-      const val = treeValue(f, f3);
+      const val = treeValue(f, f3, PU.current() || PU.places() !== null ? { show: (v) => PU.show(v, 'length'), mark: PU.current()?.style === 'fraction' ? '' : PU.markOf() } : null);   // 0.15 MW.620: lengths in the part's unit
       const b = el('button', {
         type: 'button', role: 'treeitem', className: cls, dataset: { id: f.id }, 'aria-selected': String((ST.sel?.kind === 'feature' && ST.sel.id === f.id) || multi.has(f.id)),
         title: r.message || r.warning || (r.when ? t('when.tree.off', { when: f.buildWhen }) : '') || (f.type === 'sketch' && r.solve ? sketchStateWord(r.solve) : P.FEATURE_LABELS[f.type]),
@@ -257,6 +258,10 @@ export function mountTree(ctx) {
       items.push(el('li', { role: 'none', className: 'pc-folder-li' }, head, kids));
     }
     if (asked) search.shown(shownIds.size, ST.part.features.length); else search.shown(0, 0);
+    {   // 0.14 MW.386: the count, and Select all matches (the steps that match, ready for the bar's Suppress, Group or Delete)
+      const hit = ST.part.features.filter((f) => shownIds.has(f.id)).map((f) => f.id);
+      search.found(asked ? q.text : '', t('tree.search.steps_found', { n: hit.length }), hit.length ? () => { ST.hsel = hit; ST.sel = { kind: 'feature', id: hit[0] }; ST.pick = null; renderAll(); status(t('tree.search.selected', { n: hit.length })); } : null);
+    }
     renderBar(multi);
     if (asked) {   // a search or filter lists the steps that match, without the planes
       const first = items.findIndex((li) => li.querySelector?.('[data-id]'));

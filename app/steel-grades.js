@@ -11,7 +11,7 @@
  * pack: { id, standards, cards: [{ name, density, E, nu, yield, tensile, src }] }
  */
 const SRC = (std) => ({ yield: std + '; minimum, from memory, not checked against the printed standard', tensile: std + '; minimum, from memory, not checked against the printed standard' });
-const card = (nu, std, name, fy, fu, note = '') => ({ name, density: 7850, E: 200000, nu, yield: fy, tensile: fu, src: { ...SRC(std + (note ? ' ' + note : '')), density: 'usual design value' } });
+const card = (nu, std, name, fy, fu, note = '') => ({ name, density: 7850, E: 200000, nu, yield: fy, tensile: fu, src: { ...SRC(std + (note ? ' ' + note : '')), density: 'usual design value' } });   // i18n-ignore: provenance note copied into the user's own material source fields, with the standard names
 
 export const PACKS = [
   { id: 'asnzs', title: 'AS/NZS 1163, AS/NZS 3678', cards: [
@@ -25,7 +25,7 @@ export const PACKS = [
   ] },
   { id: 'astm', title: 'ASTM A36, A572, A992, A500, A53', cards: [
     card(0.3, 'ASTM A36', 'ASTM A36', 250, 400), card(0.3, 'ASTM A572', 'ASTM A572 Gr 50', 345, 450), card(0.3, 'ASTM A992', 'ASTM A992', 345, 450),
-    card(0.3, 'ASTM A500', 'ASTM A500 Gr B (shaped)', 317, 400), card(0.3, 'ASTM A500', 'ASTM A500 Gr C (shaped)', 345, 427), card(0.3, 'ASTM A53', 'ASTM A53 Gr B', 241, 414),
+    card(0.3, 'ASTM A500', 'ASTM A500 Gr B (shaped)', 317, 400), card(0.3, 'ASTM A500', 'ASTM A500 Gr C (shaped)', 345, 427), card(0.3, 'ASTM A53', 'ASTM A53 Gr B', 241, 414),   // i18n-ignore: grade names from the standards tables (data)
   ] },
 ];
 

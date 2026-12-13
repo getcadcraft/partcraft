@@ -34,7 +34,7 @@
  * of one manifold. `op` add and new add the piece, cut mirrors it into the part. Exact Solids: not built there, the mesh kernel builds the part.
  */
 import * as V from './vec.js';
-import { hardwareProblem, holeDiameter, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, handleGeometry } from './hardware.js';
+import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, handleGeometry } from './hardware.js';
 import { cellOutlines } from './cellgrid-mesh.js';
 import { seatpadTools } from './seatpad-mesh.js';   // 0.14 MW.525
 import { t } from './i18n.js';
@@ -256,6 +256,14 @@ export function installHardwareMesh(FEATURES, lib) {
         for (let i = 0; i <= n; i++) { const a = 1.5 * Math.PI - (Math.PI / 2) * i / n; pts.push([rb + rf + rf * Math.cos(a), Tf + rf + rf * Math.sin(a)]); }
         pts.push([rb - d, Tf + rf]);
         parts.push(T(poly([pts]).revolve(res)));
+      }
+      if (f.ribs > 0) {   // ORS4.29: triangular ribs stand on the face, start inside the boss (so they fuse) and reach `ribL` past its circumscribed circle
+        const apo = f.size / 2, circR = hex ? f.size / Math.sqrt(3) : f.size / 2, rh = ribHeight(f), x0 = apo * 0.8;
+        const tri = poly([[[x0, 0], [circR + f.ribL, 0], [apo, rh], [x0, rh]]]);
+        for (let i = 0; i < f.ribs; i++) {
+          const rib = T(T(T(tri.extrude(f.ribT)).rotate([90, 0, 0])).translate([0, f.ribT / 2, 0]));
+          parts.push(T(rib.rotate([0, 0, f.ribAngle + 360 * i / f.ribs])));
+        }
       }
       m = union(parts);
       const hd = holeDiameter(f);

@@ -68,6 +68,6 @@ Width, height, gap, taper and chamfer take [parameters and equations](topic:para
 
 ## Bosses and ribs
 
-A screw boss with a hole and a rounded root is the **standoff** of [Printed hardware](topic:printed-hardware), put onto a face. Stiffening ribs are [Rib](topic:rib).
+A screw boss with a hole and a rounded root is the **standoff** of [Printed hardware](topic:printed-hardware), put onto a face. Stiffening ribs are the standoff's **Ribs**, or [Rib](topic:rib) elsewhere. A part's [Wall rule](topic:part-properties) can give a new lip or groove its gap.
 
 Lip and groove makes no claim about strength or sealing. See also [Box and lid](topic:box-and-lid), which makes a box and its lid as a pair, and [Printing in 3D](topic:print-3d).

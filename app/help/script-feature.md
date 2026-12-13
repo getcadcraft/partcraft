@@ -57,6 +57,22 @@ Opening a part never runs a script. The shape stored in the part is used, and th
 
 An older PartCraft opens the part and keeps the stored shape of a script step, shown as a feature whose owner is missing.
 
+## Live preview
+
+While you drag a slider of the step's dialog, or step a number box with the arrow keys, the script runs again with the new value and the part shows the result at once. The run has a short time limit (400 ms) and nothing is written to the history: the stored value stays until you let go, and then the step is rebuilt in full as one undo step. If a run is over the limit, the line under the dialog says the preview was skipped and the part keeps the last shape shown; {{ui:Apply script}} and letting the value go still build it in full. Only the newest value runs. A script can read the flag `preview` (true during a preview run, false otherwise) to build coarser while a value moves, for example fewer segments on a cylinder.
+
+## Your own feature buttons
+
+{{ui:Save as a feature}} in the step's panel keeps the script (as it is in the editor), its language and its result mode under a name and one or two letters. Each saved feature gets a button on the toolbar, in the group {{ui:Script features}} next to Features. Pressing it adds a step with that script and shows its dialog. They are kept in this browser. In the Script block of the Parameters tab, the list {{ui:Your script features}} renames a feature, {{ui:Change}} replaces its script with the selected step's, {{ui:Remove}} takes it off the toolbar, and {{ui:Export}} and {{ui:Import}} move the list as a file. A file is read as data: its values are read from the text, nothing in it runs until you press a button and the script runs in the same sealed sandbox.
+
+## Completion
+
+In the step's editor, typing two letters (or Ctrl+Space) lists the values this script declares, the part tools the sandbox allows with their arguments (type `cs.mesh` in Python, `mesh` in CraftScript and Lua) and the language's keywords. Enter or Tab takes the choice.
+
+## An assistant writes the step
+
+A connected assistant can add a Script step and change its text or its declared values with `script_step_add`, `script_step_edit` and `script_step_get` (see [Use with AI assistants](topic:use-with-ai-assistants)). The step is the same one this workspace makes: it shows in the history, its dialog shows the declared values, and Undo takes one change back. The script runs in the same sealed runner as any other step. If the script fails, the change is undone and the assistant hears the error and its line; with `allow_failure` the step stays and shows as failing. After each change the assistant is told which of the checks kept in the part still hold. Very long scripts, and scripts that run past a call's time limit, are not tested.
+
 ## Later features on a script's bodies
 
 A script's shapes are meshes. Features after the step, such as patterns and mirrors, work on them. Round edges (fillets and chamfers) on the faces of a script shape are not tested yet: they need the exact kernel.

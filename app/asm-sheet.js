@@ -15,7 +15,7 @@
  */
 import * as V from './vec.js';
 import * as A from './assembly.js';
-import { bomRows } from './bom.js';
+import { bomRows, listing, rowKeyOf } from './bom.js';
 import { assemblyMesh } from './asm-drawing.js';
 import { meshViews, meshEdges, projectView, VIEWS, SCALES, composeSheet } from './drawing.js';
 import { newPartsList, partsRows, syncPartsList } from './asm-parts-list.js';
@@ -192,9 +192,11 @@ export function asmInfo(scene, asm, builds, drawing) {
   const byPart = new Map(partsRows({ ...pl, fasteners: undefined }, bom).map((r) => [r.key, r.item]));   // MW.142: a balloon keeps its number when its row is left off
   const listed = new Set(rows.map((r) => r.key));
   const insts = new Map(scene.instances.map((i) => [i.id, i]));
+  const L = listing(asm), asmInst = new Map(asm.instances.map((i) => [i.id, i]));
+  const keyOf = (id) => { const a = asmInst.get(id) || insts.get(id); return a ? rowKeyOf(asm, a, L) : null; };   // 0.14 MW.373: a part of a one-item sub-assembly takes that line's balloon
   return {
-    bom, rows, listed,
-    numberOf: (id) => { const i = insts.get(id); return i ? byPart.get(i.part) ?? null : null; },
+    bom, rows, listed, keyOf,
+    numberOf: (id) => { const k = keyOf(id); return k ? byPart.get(k) ?? null : null; },
     hatchFor: (pid) => hatchOf(drawing.cut, pid, byPart.get(pid)),   // MW.178
     pointOn: (q, map) => (insts.has(q.inst) && map.basis ? map.modelToSheet(V.applyMat(worldFor(scene, map.id).get(q.inst), q.p)) : null),
   };
@@ -224,7 +226,7 @@ function visiblePoint(g, k) {
 export function autoBalloons(scene, info, drawing, sheet, viewId) {
   const map = sheet.maps[viewId];
   if (!map || !canBalloon(map)) return { made: [], hidden: [], already: 0, wrongView: true };
-  const have = new Set((drawing.items || []).filter((q) => q.kind === 'balloon').map((q) => scene.instances.find((i) => i.id === q.inst)?.part).filter(Boolean));
+  const have = new Set((drawing.items || []).filter((q) => q.kind === 'balloon').map((q) => (info.keyOf ? info.keyOf(q.inst) : scene.instances.find((i) => i.id === q.inst)?.part)).filter(Boolean));
   const g = gridFor(scene, map), made = [], hidden = [];
   let already = 0;
   for (const row of info.bom) {
@@ -232,7 +234,7 @@ export function autoBalloons(scene, info, drawing, sheet, viewId) {
     if (have.has(row.pid)) { already++; continue; }
     let best = null;
     for (let k = 0; k < scene.instances.length && !best; k++) {
-      if (scene.instances[k].part !== row.pid) continue;
+      if ((info.keyOf ? info.keyOf(scene.instances[k].id) : scene.instances[k].part) !== row.pid) continue;
       const uv = visiblePoint(g, k);
       if (!uv || map.hidden?.(uv[0], uv[1])) continue;
       const hit = hitInstance(scene, map, uv);

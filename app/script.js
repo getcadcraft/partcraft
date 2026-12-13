@@ -78,6 +78,7 @@ const SOURCE_LINE = /^[ \t]*#@source[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+([a-z]+)
 /** 0.14 MW.541: a source's link, page and quote, and Precise mode: comment lines too ("#@sourceref <name> {json}", "#@precise"). */
 const SOURCEREF_LINE = /^[ \t]*#@sourceref[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
 const PRECISE_LINE = /^[ \t]*#@precise[ \t]*\r?$/m;
+const KEEPS_LINE = /^[ \t]*#@keeps[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?$/gm;   // 0.14 MW.378: a parameter that keeps its value when a size is made by a factor
 const SLIDER_LINE = /^[ \t]*#@slider[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
 const NOZZLE_LINE = /^[ \t]*#@nozzle[ \t]+([0-9]*\.?[0-9]+)[ \t]*\r?$/m;
 const unquoteSafe = (s) => { try { const x = JSON.parse(s); return typeof x === 'string' ? x : s; } catch { return s; } };
@@ -277,6 +278,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
     try { slider = v && cleanSlider(JSON.parse(m[2])); } catch { /* a damaged line is skipped */ }
     if (slider) v.slider = slider;
   }
+  for (const m of String(text).matchAll(KEEPS_LINE)) { const v = params.vars.find((x) => x.name === m[1]); if (v) v.scale = false; }
   const nz = NOZZLE_LINE.exec(String(text));
   if (nz) raw.nozzle = Number(nz[1]);   // part.js keeps it only inside its range
 
@@ -777,6 +779,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       if (v.from) out.push(`  #@source ${v.name} ${v.from.kind}${v.from.how ? ' ' + JSON.stringify(v.from.how) : ''}`);   // i18n-ignore: pcscript file text
       if (v.from && (v.from.link || v.from.page || v.from.quote)) out.push(`  #@sourceref ${v.name} ${JSON.stringify({ ...(v.from.link ? { link: v.from.link } : {}), ...(v.from.page ? { page: v.from.page } : {}), ...(v.from.quote ? { quote: v.from.quote } : {}) })}`);   // i18n-ignore: pcscript file text
       if (v.slider) out.push(`  #@slider ${v.name} ${JSON.stringify(v.slider)}`);   // i18n-ignore: pcscript file text
+      if (v.scale === false) out.push(`  #@keeps ${v.name}`);   // i18n-ignore: pcscript file text
     }
   }
   let maxN = 0;

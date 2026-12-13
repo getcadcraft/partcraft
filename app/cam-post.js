@@ -158,6 +158,32 @@ export function postLegacy(program, { post: kind = 'grbl', name = 'Part' } = {})
 export function post(program, { post: kind = 'grbl', name = 'Part', posts = [] } = {}) {
   return renderPost(resolvePost(kind, posts), program, { name });
 }
+/**
+ * 0.14 MW.476: a two-sided job posted once for each side → [{side 'a'|'b', suffix '-side-a'|'-side-b', text, ext, post}].
+ * Side B's file starts with the program stop and a comment line (lang key mfg.sides.turn_comment) saying how to turn the stock over.
+ * `program.setup.sides` unset: one file as post() gives it.
+ */
+export function postSides(program, opts = {}) {
+  const sd = program.setup && program.setup.sides;
+  if (!sd) return [{ side: 'a', suffix: '', ...post(program, opts) }];
+  const out = [];
+  for (const side of ['a', 'b']) {
+    const sub = { ...program, paths: program.paths.filter((p) => (p.op.side === 'b') === (side === 'b')) };
+    const r = post(sub, opts);
+    let text = r.text;
+    if (side === 'b') {
+      const hh = r.ext === 'h';
+      const words = String(t('mfg.sides.turn_comment', { axis: sd.about.toUpperCase() })).replace(/[^\x20-\x7e]/g, '?').replace(/[()]/g, ' ');
+      const head = [hh ? '; ' + words : '(' + words + ')', hh ? 'STOP' : 'M0'];
+      const lines = text.split('\n');
+      const at = /^(%|O\d|BEGIN PGM)/.test(lines[0]) ? 1 : 0;   // the program's opening line stays first
+      lines.splice(at, 0, ...head);
+      text = lines.join('\n');
+    }
+    out.push({ side, suffix: '-side-' + side, ...r, text });
+  }
+  return out;
+}
 const cache = new Map();
 /** A post key → its parsed definition (built-ins and custom texts are parsed once). */
 export function resolvePost(kind, posts = []) {

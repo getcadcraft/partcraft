@@ -44,8 +44,9 @@
 import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { activeSkips, second, copyTotal } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171
-import { profile, insideLoops, loosePoints, byId, pointXY } from './sketch.js';
+import { profile, insideLoops, loosePoints, byId, pointXY, curveBS } from './sketch.js';
 import { builtCount, dependsOn, FEATURE_LABELS } from './part.js';
 import { profileCurves, refName } from './brep.js';
 import { lineChain } from './sheetmetal.js';   // 0.13 ORS4.45: the rib's chain of lines
@@ -59,7 +60,9 @@ import { orientLoops, groupsOf, reverseSegs, prism, revolved, moveTopo, mergeTop
 import * as BD from './bodies.js';   // 0.13 ORS4.45: a body in words
 import { t } from './i18n.js';
 import { applyRules, hasRules, RuleError } from './select-rules.js';   // 0.14 MW.309
-import { pipeLine, trimEnds } from './pipe-path.js';   // 0.14 MW.243
+import { pipeLine, trimEnds, arcAngle } from './pipe-path.js';   // 0.14 MW.243
+import { pipeLine3, trimEnds3, tangent3, pieceLength3, crossCheck } from './pipe-path3.js';   // 0.15 MW.616: a path in space, closed paths, splines, model edges
+import * as SPL from './sketch-spline.js';
 import { conditionStates } from './build-when.js';   // 0.14 MW.227
 
 const { FEATURES: KF, FeatureError, NEEDS_KEY, resolvePlane, resolveDir, sketchOf, sideCandidates, bodyRange, prefixKeys } = KRN_SHARED;
@@ -71,7 +74,7 @@ export class Fallback extends Error {
 }
 const OPS = { add: 'union', cut: 'subtract', intersect: 'intersect', new: 'new' };   // 'new' (0.13 ORS4.45): a tool that becomes its own body; the engines never see it
 /** Features this build knows; any other type falls back. */
-export const KRN_BUILT = new Set(['sketch', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'movebody', 'scalebody', 'split', 'removebody', 'pathpattern', 'rib', 'envelope', 'cells', 'web', 'panels']);   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
+export const KRN_BUILT = new Set(['sketch', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'movebody', 'scalebody', 'split', 'removebody', 'pathpattern', 'rib', 'envelope', 'cells', 'web', 'panels']);   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
 
 const stripSmlib = (n) => String(n).replace(/#\d+$/, '').replace(/\.f\d+$/, '');   // rows.js: #<k>; convert.js fromCcNurbs: .f<k>
 const TAU = 2 * Math.PI, wrap = (a) => a - TAU * Math.floor(a / TAU);
@@ -199,16 +202,23 @@ const TOOLS = {
     if (f.twist) throw new Refuse('twist_facets');   // 0.14 MW.226: twisted sides are stepped facets, which the mesh kernel makes (twist-mesh.js)
 
     if (!['upto', 'next', 'vertex', 'offset'].includes(f.end)) {
-      if (f.taper && f.two) fail(t('model.brep_design.taper_two'));
-      if (f.taper && f.end === 'mid') fail(t('model.brep_design.taper_mid'));
       const { z0, h, sign } = extent(f, ctx, frame);
       // a taper leans the sides in about the sketch plane, along the extrude's own direction: at a distance w from the sketch
       // the section is drawn in by w · tan(taper) (brep-design.js extrudeExt: the same rule)
       const tn = f.taper ? Math.tan(f.taper * Math.PI / 180) * sign : 0;
-      const tools = groups.map((g) => ({ topo: prism(g, frame, z0, h, name, tn ? { d0: z0 * tn, d1: (z0 + h) * tn } : {}), op: f.op }));
+      // 0.14 MW.341: Mid-plane or a second direction with a taper: two tapered halves from the sketch plane, each by its own angle
+      const halves = (f.end === 'mid' || (f.two && f.end === 'blind')) && (f.taper || (f.two && f.taper2));
+      let tools;
+      if (halves) {
+        const tan1 = Math.tan((f.taper || 0) * Math.PI / 180), tan2 = Math.tan((f.end === 'mid' || f.taper2 == null ? f.taper || 0 : f.taper2) * Math.PI / 180);
+        const d1 = f.end === 'mid' ? h / 2 : f.depth, d2 = f.end === 'mid' ? h / 2 : f.depth2;
+        const parts = [{ z0: sign > 0 ? 0 : -d1, h: d1, tn: tan1 * sign, k: 'side' }, { z0: sign > 0 ? -d2 : 0, h: d2, tn: -tan2 * sign, k: 'side2' }];   // i18n-ignore: face-name kinds
+        tools = parts.flatMap((q) => groups.map((g) => ({
+          topo: prism(g, frame, q.z0, q.h, (kind, s) => name(kind === 'side' ? q.k : kind, s), q.tn ? { d0: q.z0 * q.tn, d1: (q.z0 + q.h) * q.tn } : {}), op: f.op })));
+      } else tools = groups.map((g) => ({ topo: prism(g, frame, z0, h, name, tn ? { d0: z0 * tn, d1: (z0 + h) * tn } : {}), op: f.op }));
       // faces a sketch can sit on: the same frames the mesh kernel offers (kernel.js extrude); a tapered side is not offered
       const cand = [{ ref: { face: 'start' }, frame: V.frameFor(V.mul(frame.n, -flip), at(z0)) }, { ref: { face: 'end' }, frame: V.frameFor(V.mul(frame.n, flip), at(z0 + h)) }];
-      if (!tn) cand.push(...sides());
+      if (!tn && !halves) cand.push(...sides());
       ctx.candidates.set(f.id, cand);
       return { tools };
     }
@@ -393,11 +403,19 @@ const TOOLS = {
     const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null,
       plane: (r) => resolvePlane(r, ctx), point: (r) => ctx.pointOf(r), boxes: () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)) });
     if (pl.error) fail(pl.error);
-    const at = (i) => V.translation(pl.offsets[i]), pattern = { spacing: pl.spacing, spacing2: pl.spacing2 };
+    const at = (i) => V.translation(pl.offsets[i]), pattern = { spacing: pl.spacing, spacing2: pl.spacing2, dir: pl.dir };
     if (f.bodies?.length) return { ...(await ctx.copies(f, at)), pattern };
     const skip = activeSkips(f);   // 0.13 MW.5
     for (let i = 1; i < pl.total; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveTopo(sd.topo, at(i), `@${f.id}#${i}`) });
     return { tools, pattern };
+  },
+  async pointpattern(f, ctx) {   // 0.14 MW.540
+    if (!f.sketch) fail(t('pointpattern.err.no_sketch'));
+    const seeds = seedTools(f, ctx), { sk, frame } = sketchOf(ctx, f.sketch), tools = [];
+    const pl = pointPlaces(f, sk, (x, y) => V.toWorld(frame, x, y));
+    if (pl.error) fail(t('pointpattern.err.few'));
+    for (let i = 1; i < pl.total; i++) if (!pl.skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveTopo(sd.topo, V.translation(pl.offsets[i]), `@${f.id}#${i}`) });
+    return { tools };
   },
   async cpattern(f, ctx) {
     const { o, d } = resolveDir(f.axis, ctx), full = Math.abs(f.angle - 360) < 1e-9;
@@ -406,7 +424,7 @@ const TOOLS = {
     const seeds = seedTools(f, ctx), tools = [];
     const skip = activeSkips(f);   // 0.13 MW.5
     for (let i = 1; i < f.count; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveTopo(sd.topo, at(i), `@${f.id}#${i}`) });
-    return { tools };
+    return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540
   },
   async mirror(f, ctx) {
     const frame = resolvePlane(f.plane, ctx), M4 = V.reflection(frame.o, frame.n);
@@ -987,10 +1005,19 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (wall > 0 && !(bore > 1e-9 * f.d)) fail(t('model.pipe.wall_thick', { wall: mm(wall), max: mm(R) }));
     if (!f.path.length) fail(t('model.pipe.pick_path'));
     if (!OPS[f.op]) throw new Refuse('new_body');
-    const path = pathOf(f.path, f.name);
+    // 0.15 MW.616: an open path of lines and arcs in ONE plane is the planar sweep below; every other path (model edges, sketches in
+    // several planes, circles, splines, closed loops) is built piece by piece in pipe3Feature
+    let path = null;
+    try { path = pathOf(f.path, f.name); } catch (e) { if (!(e instanceof Refuse) || !['sweep_path_edge', 'sweep_path', 'sweep_path_closed', 'sweep_path_plane'].includes(e.why)) throw e; }
+    if (!path) return pipe3Feature(f);
     const line = pipeLine(path.segs, path.n, { d: f.d, bend: f.bend || 0 });
     if (line.error) fail(t('model.pipe.' + line.error, Object.fromEntries(Object.entries(line.vars).map(([k, v]) => [k, k === 'n' || k === 'm' ? v : mm(v)]))));
     const segs = line.segs;
+    {   // 0.15 MW.616: a path that crosses itself, or comes closer than the diameter, is refused with its places
+      const toArc = (sg) => (sg.kind === 'line' ? sg : { kind: 'arc', a: sg.a, b: sg.b, c: sg.c, r: sg.r, n: sg.ccw ? path.n : V.mul(path.n, -1), sweep: arcAngle(sg, path.n) });
+      const tight = path.n ? crossCheck(segs.map(toArc), f.d, false) : null;
+      if (tight) fail(t('model.pipe.crosses', { a: mm(tight.at[0]), b: mm(tight.at[1]) }));
+    }
     // the plane's normal is square to every piece; one straight line has no plane of its own
     const t0 = startTangent(segs[0], path.n);
     const B = path.n || V.norm(V.cross(t0, Math.abs(t0[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
@@ -1025,6 +1052,122 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     ctx.tools.set(f.id, [{ op: f.op }]);
     await apply(f, r, [tool]);
     return { pipe: { length: line.length, bends: line.bends }, ...(r.warning ? { warning: r.warning } : {}) };
+  }
+  /**
+   * 0.15 MW.616: Pipe along a path in space. The path (model edges and the lines, arcs, circles and splines of any sketches, joined
+   * end to end, open or closed) is rounded by pipe-path3.js; every piece of the center line is then swept by the engine (a straight
+   * piece, a turn about an axis, a spline) and the pieces are joined, so the volume is the circle's area times the center line.
+   */
+  function pathOf3(items, fname) {
+    const raw = [], PI = Math.PI;
+    const rotv = (v, n, ang) => V.add(V.add(V.mul(v, Math.cos(ang)), V.mul(V.cross(n, v), Math.sin(ang))), V.mul(n, V.dot(n, v) * (1 - Math.cos(ang))));
+    const sweepOf = (c, n, a, b) => { const va = V.sub(a, c), vb = V.sub(b, c); return wrap(Math.atan2(V.dot(V.cross(va, vb), n), V.dot(va, vb))) || TAU; };
+    const arcP = (c, n, a, b) => ({ kind: 'arc', a, b, c, r: V.len(V.sub(a, c)), n: V.norm(n), sweep: sweepOf(c, V.norm(n), a, b) });
+    const halves = (c, n, a) => { const m = V.add(c, V.sub(c, a)); return [arcP(c, n, a, m), arcP(c, n, m, a)]; };
+    const asCurve = (bs, frame) => { const [lo, hi] = SPL.domain(bs), W = (q) => V.toWorld(frame, q[0], q[1]); return { kind: 'curve', bs, frame, a: W(SPL.pointAt(bs, lo)), b: W(SPL.pointAt(bs, hi)) }; };
+    for (const it of items) {
+      if (it.edge) {
+        if (!liveBodies().length) fail(t('model.brep_design.edge_gone_no_body'));
+        let e = null;
+        for (const bd of liveBodies()) { e = resolveEdge(rows(bd), it.edge); if (e) break; }
+        if (!e) fail(t('model.brep_design.edge_gone', { a: it.edge.faces[0], b: it.edge.faces[1] }));
+        const r = e.row;
+        if (r.type === 'line') raw.push({ kind: 'line', a: r.a, b: r.b });
+        else if (r.type === 'circle' && r.circ) {
+          const c = r.circ.c, n = V.norm(r.circ.n);
+          if (V.len(V.sub(r.a, r.b)) <= 1e-9 * Math.max(1, r.circ.r)) raw.push(...halves(c, n, r.a));
+          else raw.push(arcP(c, V.dot(V.cross(V.sub(r.a, c), V.sub(e.at, c)), n) > 0 ? n : V.mul(n, -1), r.a, r.b));
+        } else fail(t('model.pipe.edge_kind', { type: String(r.type) }));
+        continue;
+      }
+      const { sk, frame } = sketchOf(ctx, it.sketch), want = it.entities ? new Set(it.entities) : null, Wp = (q) => V.toWorld(frame, q[0], q[1]);
+      let n = 0;
+      for (const e of sk.entities) {
+        if (want ? !want.has(e.id) : e.construction || e.type === 'point') continue;
+        if (e.type === 'line') raw.push({ kind: 'line', a: Wp(pointXY(sk, e.p1)), b: Wp(pointXY(sk, e.p2)) });
+        else if (e.type === 'arc') raw.push(arcP(Wp(pointXY(sk, e.c)), frame.n, Wp(pointXY(sk, e.s)), Wp(pointXY(sk, e.e))));
+        else if (e.type === 'circle') { const c = pointXY(sk, e.c); raw.push(...halves(Wp(c), frame.n, Wp([c[0] + e.r, c[1]]))); }
+        else if (['spline', 'ellipse', 'conic'].includes(e.type)) {
+          const bs = curveBS(sk, e), [lo, hi] = SPL.domain(bs), closed = (e.type === 'spline' && !!e.closed) || (e.type === 'ellipse' && !e.s) || !!bs.periodic;
+          if (closed) { const mid = (lo + hi) / 2; raw.push(asCurve(SPL.segment(bs, lo, mid), frame), asCurve(SPL.segment(bs, mid, hi), frame)); }
+          else raw.push(asCurve(SPL.segment(bs, lo, hi), frame));
+        } else continue;
+        n++;
+      }
+      if (!n) fail(t('model.brep_design.path_none', { name: fname }));
+    }
+    const sc = Math.max(1, ...raw.flatMap((s) => [V.len(s.a), V.len(s.b)])), tolp = 1e-6 * sc, same = (p, q) => V.len(V.sub(p, q)) <= tolp;
+    const degree = (p) => raw.reduce((k, s) => k + (same(s.a, p) ? 1 : 0) + (same(s.b, p) ? 1 : 0), 0);
+    for (const s of raw) for (const p of [s.a, s.b]) if (degree(p) > 2) fail(t('model.brep_design.path_branch', { at: p.map((v) => +v.toFixed(3)).join(', ') }));
+    const free = [];
+    raw.forEach((s, i) => { if (degree(s.a) === 1) free.push([i, false]); if (degree(s.b) === 1) free.push([i, true]); });
+    const closed = !free.length;
+    const [first, rev] = closed ? [0, false] : free[0];
+    const flip = (s) => (s.kind === 'line' ? { kind: 'line', a: s.b, b: s.a } : s.kind === 'arc' ? { ...s, a: s.b, b: s.a, n: V.mul(s.n, -1) } : { ...s, a: s.b, b: s.a, bs: SPL.reverse(s.bs) });
+    const order = [rev ? flip(raw[first]) : raw[first]], used = new Set([first]);
+    while (order.length < raw.length) {
+      const tip = order[order.length - 1].b, k = raw.findIndex((s, i) => !used.has(i) && (same(s.a, tip) || same(s.b, tip)));
+      if (k < 0) fail(t('model.brep_design.path_gap', { n: raw.length - order.length }));
+      used.add(k); order.push(same(raw[k].a, tip) ? raw[k] : flip(raw[k]));
+    }
+    if (closed && !same(order[order.length - 1].b, order[0].a)) fail(t('model.brep_design.path_gap', { n: 1 }));
+    return { pieces: order, closed, sc };
+  }
+  async function pipe3Feature(f) {
+    const mm = (x) => V.fmt(x, 3), R = f.d / 2, wall = f.wall || 0, bore = R - wall;
+    const { pieces, closed, sc } = pathOf3(f.path, f.name);
+    const line = pipeLine3(pieces, { d: f.d, bend: f.bend || 0, closed });
+    if (line.error) fail(t('model.pipe.' + line.error, Object.fromEntries(Object.entries(line.vars).map(([k, v]) => [k, k === 'n' || k === 'm' ? v : mm(v)]))));
+    const segs = line.segs;
+    const tight = crossCheck(segs, f.d, closed);
+    if (tight) fail(t('model.pipe.crosses', { a: mm(tight.at[0]), b: mm(tight.at[1]) }));
+    const inner = wall > 0 && f.capped && !closed ? trimEnds3(segs, wall) : null;
+    if (wall > 0 && f.capped && !closed && !inner) fail(t('model.pipe.caps_short', { len: mm(line.length), wall: mm(wall) }));
+    await inSmlib();
+    const curveOf = (s) => {
+      if (s.kind === 'line') return { kind: 'line', a: s.a, b: s.b };
+      if (s.kind === 'arc') { const x = V.norm(V.sub(s.a, s.c)); return { kind: 'arc', c: s.c, x, y: V.cross(s.n, x), r: s.r, t0: 0, t1: s.sweep }; }
+      return { kind: 'nurbs', degree: s.bs.deg, knots: s.bs.knots, cps: s.bs.poles.map((q) => V.toWorld(s.frame, q[0], q[1])), ...(s.bs.w ? { w: s.bs.w } : {}) };
+    };
+    const tube = (s, radii, name) => {
+      const u = tangent3(s, false), h = Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      // a spline is carried best by the kernel when the circle starts square to the spline's own plane (any start gives the same circle)
+      const x = s.kind === 'curve' ? V.norm(V.cross(u, V.cross(s.frame.n ?? V.cross(s.frame.x, s.frame.y), u))) : V.norm(V.cross(u, h)), y = V.cross(u, x);
+      const prof = radii.map((r, i) => ({ kind: 'circle', c: s.a, x, y: i ? V.mul(y, -1) : y, r }));
+      return S.feature('sweep', null, { profile: prof, path: [curveOf(s)], name }, { measure: false }).solid;
+    };
+    const joined = (list, radii, tag) => {   // the pieces' tubes, joined one by one
+      let acc = null;
+      for (let k = 0; k < list.length; k++) {
+        const one = tube(list[k], radii, `${f.id}.${tag}${k}`);
+        if (!acc) { acc = one; continue; }
+        try { const u = S.boolean(acc, one, 'union', { measure: false }); dispose(K, { engine: 'smlib', h: acc }); acc = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
+      }
+      return acc;
+    };
+    let solid = null;
+    try {
+      if (inner) {
+        solid = joined(segs, [R], 'p');
+        const core = joined(inner, [bore], 'core');
+        try { const cut = S.boolean(solid, core, 'subtract', { measure: false }); dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
+      } else solid = joined(segs, wall > 0 ? [R, bore] : [R], 'p');
+    } catch (e) {
+      if (solid) dispose(K, { engine: 'smlib', h: solid });
+      throw new Refuse('sweep_failed');
+    }
+    const last = segs.length - 1;
+    const tool = smlibTool(solid, f.op, (nm) => {
+      const m = /^(.*?)\.(p|core)(\d+)\.(start|end|side#(\d+))$/.exec(nm);
+      if (!m) return nm;
+      if (m[4] === 'start') return m[2] === 'p' && +m[3] === 0 ? `${f.id}.start` : `${f.id}.joint`;
+      if (m[4] === 'end') return m[2] === 'p' && +m[3] === last ? `${f.id}.end` : `${f.id}.joint`;
+      return m[2] === 'core' || m[5] === '1' ? `${f.id}.side:bore` : `${f.id}.side:outer`;   // i18n-ignore: face names (identifiers)
+    });
+    const r = {};
+    ctx.tools.set(f.id, [{ op: f.op }]);
+    await apply(f, r, [tool]);
+    return { pipe: { length: line.length, bends: line.bends, ...(closed ? { closed: true } : {}) }, ...(r.warning ? { warning: r.warning } : {}) };
   }
   /**
    * 0.14 MW.226: a sweep that turns or changes size (one outline with its holes). The planar sweep of the engine takes neither, so
@@ -1286,6 +1429,33 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       return { vertices, edges, faces, box: boxOf(vertices, edges, faces) };
     });
   }
+  // 0.14 MW.384: a rib's sketch of lines and arcs as one open chain: [{ k: 'l' | 'a', a, b, c?, r?, mid? }] from one free end to the other, or null
+  function ribChain(sk, ents) {
+    const raw = ents.map((e) => {
+      if (e.type === 'line') return { k: 'l', a: pointXY(sk, e.p1), b: pointXY(sk, e.p2) };
+      const c = pointXY(sk, e.c), s0 = pointXY(sk, e.s), en = pointXY(sk, e.e), r = Math.hypot(s0[0] - c[0], s0[1] - c[1]);
+      const a0 = Math.atan2(s0[1] - c[1], s0[0] - c[0]), sw = wrap(Math.atan2(en[1] - c[1], en[0] - c[0]) - a0) || TAU, am = a0 + sw / 2;
+      return { k: 'a', a: s0, b: en, c, r, mid: [c[0] + r * Math.cos(am), c[1] + r * Math.sin(am)] };
+    });
+    const sc = Math.max(1, ...raw.flatMap((x) => [Math.hypot(...x.a), Math.hypot(...x.b)])), tol = 1e-6 * sc, near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol;
+    if (raw.some((x) => near(x.a, x.b))) return null;
+    const deg = (p) => raw.reduce((m, x) => m + (near(x.a, p) ? 1 : 0) + (near(x.b, p) ? 1 : 0), 0);
+    if (raw.some((x) => deg(x.a) > 2 || deg(x.b) > 2)) return null;
+    const flip = (x) => ({ ...x, a: x.b, b: x.a });
+    const free = raw.flatMap((x, i) => [[i, false, x.a], [i, true, x.b]].filter(([, , p]) => deg(p) === 1));
+    if (free.length !== 2) return null;
+    free.sort((p, q) => p[2][0] - q[2][0] || p[2][1] - q[2][1]);
+    const left = new Set(raw.keys()), ch = [free[0][1] ? flip(raw[free[0][0]]) : raw[free[0][0]]];
+    left.delete(free[0][0]);
+    for (let again = true; again;) { again = false; const tip = ch[ch.length - 1].b; for (const j of left) { const x = raw[j]; if (near(x.a, tip) || near(x.b, tip)) { ch.push(near(x.a, tip) ? x : flip(x)); left.delete(j); again = true; break; } } }
+    return left.size ? null : ch;
+  }
+  /** Unit direction of travel of a chain piece at its start (false), end (true) or, for an arc, its middle ('mid'). */
+  function ribTangent(x, at) {
+    if (x.k === 'l') { const d = [x.b[0] - x.a[0], x.b[1] - x.a[1]], l = Math.hypot(...d); return [d[0] / l, d[1] / l]; }
+    const p = at === 'mid' ? x.mid : at ? x.b : x.a, w = [p[0] - x.c[0], p[1] - x.c[1]], l = Math.hypot(...w), sg = (x.a[0] - x.c[0]) * (x.mid[1] - x.c[1]) - (x.a[1] - x.c[1]) * (x.mid[0] - x.c[0]) >= 0 ? 1 : -1;
+    return [-sg * w[1] / l, sg * w[0] / l];
+  }
   /**
    * Rib: an open chain of lines is carried on past both ends and swept to one side into a flat region; that region, t thick across the
    * sketch plane, is the slab. The slab less the body falls into shells; the rib is the one beside the chain (a probe point inside it).
@@ -1296,12 +1466,21 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!body) fail(t('rib.err.no_body'));
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const ents = sk.entities.filter((e) => !e.construction && e.type !== 'point');
-    if (!ents.length || ents.some((e) => e.type !== 'line')) fail(t('rib.err.profile'));
-    const pts = lineChain(ents.map((e) => [pointXY(sk, e.p1), pointXY(sk, e.p2)]));
+    if (ents.some((e) => ['spline', 'ellipse', 'conic'].includes(e.type))) fail(t('rib.err.spline'));   // 0.14 MW.384: arcs are built; splines are not (the engine's prism holds lines, arcs and circles)
+    if (!ents.length || ents.some((e) => e.type !== 'line' && e.type !== 'arc')) fail(t('rib.err.profile'));
+    const curved = ents.some((e) => e.type === 'arc');
+    // 0.14 MW.384: a chain of lines and arcs end to end, each as { k: 'l' | 'a', a, b, c?, r?, mid? } running from the chain's first end to its last
+    const cch = curved ? ribChain(sk, ents) : null;
+    if (curved && !cch) fail(t('rib.err.profile'));
+    const pts = curved ? [cch[0].a, cch[cch.length - 1].b] : lineChain(ents.map((e) => [pointXY(sk, e.p1), pointXY(sk, e.p2)]));
     if (!pts) fail(t('rib.err.profile'));
     const bb = unionBox(), Eext = 4 * Math.max(1, V.len(V.sub(bb.max, bb.min)) + V.len(V.sub(V.mul(V.add(bb.max, bb.min), 0.5), frame.o)));
     const len2 = (a) => Math.hypot(a[0], a[1]), sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]], unit = (a) => [a[0] / len2(a), a[1] / len2(a)];
-    const n = pts.length, d0 = unit(sub2(pts[1], pts[0])), d1 = unit(sub2(pts[n - 1], pts[n - 2])), chord = unit(sub2(pts[n - 1], pts[0]));
+    const n = pts.length, chord = unit(sub2(pts[n - 1], pts[0]));
+    const d0 = curved ? ribTangent(cch[0], false) : unit(sub2(pts[1], pts[0])), d1 = curved ? ribTangent(cch[cch.length - 1], true) : unit(sub2(pts[n - 1], pts[n - 2]));
+    if (curved) {   // the strip is swept square to the chord: the chain must run along it all the way, or it crosses itself
+      for (const x of cch) for (const q of x.k === 'l' ? [false, true] : [false, true, 'mid']) { const tg = ribTangent(x, q); if (tg[0] * chord[0] + tg[1] * chord[1] < 0.02) fail(t('rib.err.crosses')); }
+    }
     const cmw = engOf(body).measure(body.h).centroid;
     if (!cmw) throw new Refuse('rib_centroid');
     const cm = V.toPlane(frame, cmw), left = [-chord[1], chord[0]], mid0 = [(pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2];
@@ -1309,10 +1488,20 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const ext = [[pts[0][0] - d0[0] * Eext, pts[0][1] - d0[1] * Eext], ...pts.slice(1, -1), [pts[n - 1][0] + d1[0] * Eext, pts[n - 1][1] + d1[1] * Eext]];
     const far = ext.map((p) => [p[0] + D[0] * Eext, p[1] + D[1] * Eext]).reverse();
     let poly = [...ext, ...far], area = 0;
-    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
-    if (area < 0) poly = poly.reverse();
+    let segs;
+    if (curved) {   // the loop: tangent line in, the chain, tangent line out, across and back along the far side; oriented counter-clockwise
+      const e0 = ext[0], e1 = ext[ext.length - 1], dd = (p) => [p[0] + D[0] * Eext, p[1] + D[1] * Eext];
+      let loop = [{ k: 'l', a: e0, b: pts[0] }, ...cch, { k: 'l', a: pts[n - 1], b: e1 }, { k: 'l', a: e1, b: dd(e1) }, { k: 'l', a: dd(e1), b: dd(e0) }, { k: 'l', a: dd(e0), b: e0 }];
+      const poly2 = loop.flatMap((x) => (x.k === 'l' ? [x.a] : [x.a, x.mid]));
+      for (let i = 0; i < poly2.length; i++) { const p = poly2[i], q = poly2[(i + 1) % poly2.length]; area += p[0] * q[1] - q[0] * p[1]; }
+      if (area < 0) loop = loop.reverse().map((x) => ({ ...x, a: x.b, b: x.a }));
+      segs = loop.map((x, i) => (x.k === 'l' ? { type: 'line', a: x.a, b: x.b, id: 'r' + i } : { type: 'arc', a: x.a, b: x.b, c: x.c, r: x.r, mid: x.mid, id: 'r' + i }));   // i18n-ignore: ids
+    } else {
+      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+      if (area < 0) poly = poly.reverse();
+    }
     const lift = f.side === 'mid' ? -f.t / 2 : f.side === 'front' ? 0 : -f.t;
-    const segs = poly.map((p, i) => ({ type: 'line', a: p, b: poly[(i + 1) % poly.length], id: 'r' + i })).filter((sg) => Math.hypot(sg.a[0] - sg.b[0], sg.a[1] - sg.b[1]) > 1e-9);
+    if (!curved) segs = poly.map((p, i) => ({ type: 'line', a: p, b: poly[(i + 1) % poly.length], id: 'r' + i })).filter((sg) => Math.hypot(sg.a[0] - sg.b[0], sg.a[1] - sg.b[1]) > 1e-9);
     let slab, diff, shells = [];
     const made = [];
     try {
@@ -1327,7 +1516,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         shells.push({ tp, h });
       }
       // the shell beside the chain: it holds the point a little off the middle of a chain line, at mid-thickness
-      const k = Math.floor((n - 1) / 2), mid2 = [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2];
+      const k = Math.floor((n - 1) / 2), ms = curved ? cch[Math.floor(cch.length / 2)] : null, mid2 = ms ? (ms.k === 'a' ? ms.mid : [(ms.a[0] + ms.b[0]) / 2, (ms.a[1] + ms.b[1]) / 2]) : [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2];
       const probe = V.add(V.toWorld(frame, mid2[0], mid2[1]), V.mul(frame.n, lift + f.t / 2));
       const h = 0.25 * f.t, pc = V.add(probe, V.add(V.mul(frame.x, D[0] * 0.5 * h), V.mul(frame.y, D[1] * 0.5 * h))), pf = { o: V.sub(pc, V.add(V.mul(frame.x, h), V.add(V.mul(frame.y, h), V.mul(frame.n, h)))), x: frame.x, y: frame.y, n: frame.n };   // a little off the chain, into the rib's side: the chain's plane does not run through the probe's corners
       const sq = [[0, 0], [2 * h, 0], [2 * h, 2 * h], [0, 2 * h]].map((p, i, a) => ({ type: 'line', a: p, b: a[(i + 1) % 4], id: 'p' + i }));
@@ -1503,11 +1692,12 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const ents = sk.entities.filter((e) => !e.construction && e.type !== 'point');
     if (!ents.length) fail(t('model.bodies.web.profile'));
-    const raw = [];
+    const raw = [], rings = [];   // 0.14 MW.384: a circle is a closed thin wall (a ring)
     for (const e of ents) {
-      if (e.type === 'line') raw.push({ k: 'l', a: pointXY(sk, e.p1), b: pointXY(sk, e.p2) });
+      if (e.type === 'circle') rings.push({ ring: true, c: pointXY(sk, e.c), r: e.r });
+      else if (e.type === 'line') raw.push({ k: 'l', a: pointXY(sk, e.p1), b: pointXY(sk, e.p2) });
       else if (e.type === 'arc') { const c = pointXY(sk, e.c), s0 = pointXY(sk, e.s), en = pointXY(sk, e.e); raw.push({ k: 'a', a: s0, b: en, c, r: Math.hypot(s0[0] - c[0], s0[1] - c[1]), ccw: true }); }
-      else if (['circle', 'ellipse', 'spline', 'conic'].includes(e.type)) throw new Refuse('web_curve', { type: e.type });
+      else if (['ellipse', 'spline', 'conic'].includes(e.type)) throw new Refuse('web_curve', { type: e.type });
       else fail(t('model.bodies.web.profile'));
     }
     const sc = Math.max(1, ...raw.flatMap((x) => [Math.hypot(...x.a), Math.hypot(...x.b)])), tol = 1e-6 * sc, near2 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol;
@@ -1515,6 +1705,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     for (const x of raw) for (const p of [x.a, x.b]) if (deg(p) > 2) fail(t('model.brep_design.path_branches', { at: p.map((v) => +v.toFixed(3)).join(', ') }));
     const flip2 = (x) => (x.k === 'l' ? { k: 'l', a: x.b, b: x.a } : { ...x, a: x.b, b: x.a, ccw: !x.ccw });
     const left = new Set(raw.keys()), chains = [];
+    if (!raw.length && !rings.length) fail(t('model.bodies.web.profile'));
     while (left.size) {   // chains, each from a free end (the lower-left one first), else the shape is closed
       const free = [...left].flatMap((i) => [[i, false], [i, true]].filter(([j, r]) => deg(r ? raw[j].b : raw[j].a) === 1));
       if (!free.length) fail(t('model.bodies.web.profile'));
@@ -1535,7 +1726,21 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const made = [];
     const pieces = [];
     try {
-      for (const ch0 of chains) {
+      for (const ch0 of [...chains, ...rings]) {
+        if (ch0.ring) {   // a closed curve: the wall is the ring between two circles, mid: ± t / 2 about the circle; left: inside it; right: outside it
+          const rin = ch0.r - dl, rout = ch0.r + dr;
+          if (!(rin > 1e-9 * sc)) fail(t('model.bodies.web.radius', { r: +ch0.r.toFixed(3) }));
+          const ringSlab = topoToNurbs(prism({ outer: { segs: [{ type: 'circle', c: ch0.c, r: rout, id: 'wo' }], circleCcw: true }, holes: dl + dr > 0 ? [{ segs: [{ type: 'circle', c: ch0.c, r: rin, id: 'wi' }], circleCcw: false }] : [] }, { o: V.add(frame.o, V.mul(frame.n, zlo)), x: frame.x, y: frame.y, n: frame.n }, 0, zhi - zlo, () => `${f.id}.web`), 'web'); made.push(ringSlab);   // i18n-ignore: a face name (identifier)
+          const A0 = await inNurbs({ b: body || bodies[0].b, box });
+          let diff0;
+          try { try { diff0 = E.boolean(ringSlab, A0.h, 'subtract', { require: 'exact', display: false }); } catch (e) { if (emptyBool(e)) fail(t('model.bodies.web.inside')); throw e; } } finally { if (A0.made) dispose(K, { engine: 'nurbs', h: A0.h }); }
+          made.push(diff0.solid);
+          for (const tp of shellTopos(nurbsTopo(diff0.solid))) {
+            const bx = exactBoxOfTopo(tp), e0 = 1e-7 * Math.max(1, V.len(V.sub(un.max, un.min)));
+            if (bx.min.every((v, k) => v >= un.min[k] - e0) && bx.max.every((v, k) => v <= un.max[k] + e0)) pieces.push(tp);
+          }
+          continue;
+        }
         // carried on past both ends by a tangent line
         const t0 = tang0(ch0[0], false), t1 = tang0(ch0[ch0.length - 1], true), p0 = ch0[0].a, p1 = ch0[ch0.length - 1].b;
         const ch = [{ k: 'l', a: [p0[0] - t0[0] * Eext, p0[1] - t0[1] * Eext], b: p0 }, ...ch0, { k: 'l', a: p1, b: [p1[0] + t1[0] * Eext, p1[1] + t1[1] * Eext] }];
@@ -1754,6 +1959,12 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
 
   /** The axis of a rotation: a straight edge or the axis of a circle, a cylinder's axis, or a direction reference. */
   function axisOf(f) {
+    if (f.byPoints) {   // 0.14 MW.328: the line through two picked points
+      if (!f.from || !f.to) fail(t('model.brep_bodies.move.pick_points'));
+      const o = ctx.pointOf(f.from), d = V.sub(ctx.pointOf(f.to), o);
+      if (V.len(d) < 1e-9) fail(t('model.brep_bodies.move.pick_points'));
+      return { o, d: V.norm(d) };
+    }
     if (f.edge) {
       for (const bd of liveBodies()) { const e = resolveEdge(rows(bd), f.edge); if (!e) continue; const x = e.row; if (x.type === 'line') return { o: x.a, d: V.norm(V.sub(x.b, x.a)) }; if (x.type === 'circle' && x.circ) return { o: x.circ.c, d: V.norm(x.circ.n) }; fail(t('model.brep_bodies.move.pick_axis')); }
       fail(t('model.brep_bodies.move.pick_axis'));
@@ -1809,7 +2020,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         const fc = find(resolveFace, r);
         if (!fc) fail(t('model.bodies.line.face_gone'));
         const x = fc.row;
-        return { type: x.type, n: x.n, at: x.at, axis: x.axis };
+        return { type: x.type, n: x.n, at: x.at, axis: x.axis, r: x.r ?? x.radius };
       },
     };
   }
@@ -1855,11 +2066,16 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     unfocus();
     if (!f.bodies.length) fail(t('model.brep_bodies.scale.pick_bodies'));
     const es = f.bodies.map((id) => entryOf(id, 'body'));
-    const s = [f.uniform ? f.s : f.sx, f.uniform ? f.s : f.sy, f.uniform ? f.s : f.sz];
+    let s = [f.uniform ? f.s : f.sx, f.uniform ? f.s : f.sy, f.uniform ? f.s : f.sz], matched = null;
+    if (f.match) {   // 0.14 MW.555: Match size (bodies.js matchScale: the same rules as the exact kernel)
+      const R = { ...moveRefs(), bodyOf: (n) => { for (const e of bodies) if (e.b && rows(e.b).faces.some((x) => x.name === n || x.aka.includes(n))) return e.id; return null; } };
+      matched = BD.matchScale(f, R, f.bodies);
+      s = matched.s;
+    }
     if (!s.every((v) => v > 0)) fail(t('model.brep_bodies.scale.factor_positive'));
     const made = [], union = freshBox();
     for (const e of es) { const A = await inNurbs(e); made.push(A); const bx = trueBox(A.h); for (let k = 0; k < 3; k++) { union.min[k] = Math.min(union.min[k], bx.min[k]); union.max[k] = Math.max(union.max[k], bx.max[k]); } }
-    const c = f.point ? ctx.pointOf(f.point) : V.mul(V.add(union.min, union.max), 0.5);
+    const c = BD.scaleCentre(f.point ? ctx.pointOf(f.point) : V.mul(V.add(union.min, union.max), 0.5), matched?.fixed || null);
     const outs = [];
     try {
       for (const A of made) {
@@ -1871,6 +2087,111 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     es.forEach((e, i) => put(e, outs[i]));
     return { count: es.length };
   };
+
+  /**
+   * Split into equal pieces (0.15 MW.640): f.pieces (2 to 10) slabs of equal thickness across each body's extent along the normal n; the
+   * planes are cut one after the other with the Split's exact half-space Common / Cut, so the pieces share their cut faces and their
+   * volumes add up. Piece i (1 = the lowest along n) is '<body>@<split>#<i>'; its cut faces are '<split>.cut:<i>-lo' / '-up'. With a
+   * connector, every cut face between two pieces gets f.perFace pegs (on the piece above, into holes of the piece below) or holes in both
+   * and separate dowel bodies '<split>:<k>'; a face that cannot hold them is left bare and said in the step's warning.
+   */
+  async function splitEqual(f, n, scope) {
+    const N = f.pieces, cutTag = `${f.id}.cut`, join = f.connector === 'peg' || f.connector === 'dowel' ? f.connector : 'none';
+    const D = f.connD, Lc = f.connL, clr = f.clearance, wall = f.wall, per = f.perFace, rp = D / 2, rh = D / 2 + clr, keepR = rh + wall;
+    let crossed = 0, dowels = 0;
+    const small = [];
+    for (const e of scope) {
+      const A = await inNurbs(e), made = [], kept = [];
+      try {
+        const bb = e.box, centre = V.mul(V.add(bb.min, bb.max), 0.5);
+        let lo = Infinity, hi = -Infinity;
+        for (const x of [bb.min[0], bb.max[0]]) for (const y of [bb.min[1], bb.max[1]]) for (const z of [bb.min[2], bb.max[2]]) { const s = V.dot([x, y, z], n); lo = Math.min(lo, s); hi = Math.max(hi, s); }
+        if (!(hi - lo > 1e-9)) continue;
+        const diag = V.len(V.sub(bb.max, bb.min)), th = (hi - lo) / N;
+        const frameAt = (s) => { const po = V.mul(n, s), fr = V.frameFor(n, po); return { po, fr }; };
+        // one cylinder along +n (dir 1) or -n (dir -1) from `from`, `len` long
+        const cyl = (from, dir, r, len, tag) => {
+          const fr = V.frameFor(n, from), nn = V.mul(n, dir), y = dir > 0 ? fr.y : V.mul(fr.y, -1);
+          return topoToNurbs(prism({ outer: { segs: [{ type: 'circle', c: [0, 0], r, id: 'side' }], circleCcw: true }, holes: [] }, { o: from, x: fr.x, y, n: nn }, 0, len, () => tag), 'conn');
+        };
+        let rest = A.h;
+        const slabs = [];   // { i, h } in order along n
+        for (let k = 1; k < N; k++) {
+          const s = lo + k * th, { fr } = frameAt(s);
+          const off = s - V.dot(centre, n), big = 2 * diag + 2 * Math.abs(off) + 1;
+          const on = V.add(centre, V.mul(n, off)), o = V.sub(V.sub(on, V.mul(fr.x, big)), V.mul(fr.y, big));
+          const sq = [[0, 0], [2 * big, 0], [2 * big, 2 * big], [0, 2 * big]].map((p, i, a) => ({ type: 'line', a: p, b: a[(i + 1) % 4], id: 's' + i }));
+          const tool = made[made.push(topoToNurbs(prism({ outer: { segs: sq, circleCcw: true }, holes: [] }, { o, x: fr.x, y: fr.y, n: fr.n }, 0, big, () => `${cutTag}.${k}`), 'cut')) - 1];
+          const half = (op) => { try { return E.boolean(rest, tool, op, { require: 'exact', display: false }); } catch (x) { if (emptyBool(x)) return null; throw x; } };
+          const v0 = E.measure(rest).volume, pos = half('intersect'), neg = half('subtract');
+          if (pos) made.push(pos.solid); if (neg) made.push(neg.solid);
+          if (neg && neg.volume > tiny(v0)) slabs.push({ i: k, h: neg.solid });
+          if (pos && pos.volume > tiny(v0)) rest = pos.solid; else { rest = null; break; }
+        }
+        if (rest) slabs.push({ i: N, h: rest });
+        if (slabs.length < 2) continue;   // the body is thinner than the pieces: it stays as it is
+        crossed++;
+        const pieces = slabs.map((sl) => ({ id: `${e.id}@${f.id}#${sl.i}`, i: sl.i, h: renamed(sl.h, (nm) => (nm === `${cutTag}.${sl.i}` ? `${cutTag}:${sl.i}-up` : nm === `${cutTag}.${sl.i - 1}` ? `${cutTag}:${sl.i}-lo` : `${nm}@${f.id}#${sl.i}`), 'piece') }));   // i18n-ignore: face names (identifiers)
+        for (const p of pieces) kept.push(p.h);
+        const extra = [];
+        if (join !== 'none') {
+          for (let q = 0; q + 1 < pieces.length; q++) {
+            const lowP = pieces[q], upP = pieces[q + 1];
+            if (upP.i !== lowP.i + 1) continue;   // a gap (an empty slab): the pieces do not touch
+            const s = lo + lowP.i * th, { po, fr } = frameAt(s);
+            const name = `${BD.bodyLabel(part, lowP.id)} / ${BD.bodyLabel(part, upP.id)}`;
+            // the cut face: the part of both boxes that lies over each other, in the plane's own axes
+            const span = (bx) => { const r = [[Infinity, -Infinity], [Infinity, -Infinity]]; for (const x of [bx.min[0], bx.max[0]]) for (const y of [bx.min[1], bx.max[1]]) for (const z of [bx.min[2], bx.max[2]]) { const d = V.sub([x, y, z], po); [fr.x, fr.y].forEach((ax, k) => { const u = V.dot(d, ax); r[k][0] = Math.min(r[k][0], u); r[k][1] = Math.max(r[k][1], u); }); } return r; };
+            const sa = span(boxOfNurbs(lowP.h)), sb = span(boxOfNurbs(upP.h));
+            const rg = [0, 1].map((k) => [Math.max(sa[k][0], sb[k][0]), Math.min(sa[k][1], sb[k][1])]);
+            const need = join === 'peg' ? Lc + clr + wall : Lc / 2 + clr + wall;
+            const dims = rg.map((r) => r[1] - r[0]);
+            // where the connectors go: along the longer side (1 to 3), or 2 x 2 (4), at equal fractions of the face
+            const long = dims[0] >= dims[1] ? 0 : 1, fr1 = { 1: [0.5], 2: [0.25, 0.75], 3: [1 / 6, 0.5, 5 / 6], 4: [0.25, 0.75] }[per];
+            const at = (a, b) => { const uv = [0, 0]; uv[long] = rg[long][0] + a * dims[long]; uv[1 - long] = rg[1 - long][0] + b * dims[1 - long]; return V.add(V.add(po, V.mul(fr.x, uv[0])), V.mul(fr.y, uv[1])); };
+            const pts = per === 4 ? fr1.flatMap((a) => fr1.map((b) => at(a, b))) : fr1.map((a) => at(a, 0.5));
+            let fits = th >= need && dims.every((d) => d >= 2 * keepR);
+            for (let a = 0; fits && a < pts.length; a++) {
+              for (let b = a + 1; fits && b < pts.length; b++) if (V.len(V.sub(pts[a], pts[b])) < 2 * rh + wall) fits = false;
+              for (const ax of [fr.x, fr.y]) { const u = V.dot(V.sub(pts[a], po), ax), k = ax === fr.x ? 0 : 1; if (u < rg[k][0] + keepR - 1e-9 || u > rg[k][1] - keepR + 1e-9) fits = false; }
+            }
+            // the disc round each connector must lie in the material (a round or notched face does not hold a connector near its edge)
+            const probe = Math.min(0.5, th / 4);
+            for (let a = 0; fits && a < pts.length; a++) {
+              const d = cyl(V.add(pts[a], V.mul(n, 1e-3)), -1, keepR, probe + 1e-3, 'probe'); made.push(d);
+              let r0 = null; try { r0 = E.boolean(lowP.h, d, 'intersect', { require: 'exact', display: false }); } catch (x) { if (!emptyBool(x)) throw x; }
+              if (r0) made.push(r0.solid);
+              if (!r0 || r0.volume < Math.PI * keepR * keepR * probe * (1 - 1e-6)) fits = false;
+            }
+            if (!fits) { small.push(name); continue; }
+            const ov = Math.min(1, th / 4);
+            let low = lowP.h, up = upP.h;
+            const apply = (h, tool, op) => { const r = E.boolean(h, tool, op, { require: 'exact', display: false }); if (r.solid !== h) { if (kept.includes(h)) { kept.splice(kept.indexOf(h), 1); dispose(K, { engine: 'nurbs', h }); } kept.push(r.solid); } return r.solid; };
+            for (const [j, p] of pts.entries()) {
+              const tag = `${f.id}.${join}:${lowP.i}.${j + 1}`;
+              if (join === 'peg') {
+                const hole = cyl(V.add(p, V.mul(n, ov)), -1, rh, Lc + clr + ov, tag + '.hole'), peg = cyl(V.add(p, V.mul(n, ov)), -1, rp, Lc + ov, tag + '.peg'); made.push(hole, peg);
+                low = apply(low, hole, 'subtract'); up = apply(up, peg, 'union');
+              } else {
+                const hl = cyl(V.add(p, V.mul(n, ov)), -1, rh, Lc / 2 + clr + ov, tag + '.hole'), hu = cyl(V.sub(p, V.mul(n, ov)), 1, rh, Lc / 2 + clr + ov, tag + '.hole'); made.push(hl, hu);
+                low = apply(low, hl, 'subtract'); up = apply(up, hu, 'subtract');
+                dowels++;
+                const dw = cyl(V.sub(p, V.mul(n, Lc / 2)), 1, rp, Lc, `${f.id}.dowel${dowels}`);   // i18n-ignore: a face name (identifier)
+                extra.push({ id: `${f.id}:${dowels}`, b: { engine: 'nurbs', h: dw }, box: boxOfNurbs(dw) });
+              }
+            }
+            lowP.h = low; upP.h = up;
+          }
+        }
+        const at = bodies.indexOf(e);
+        bodies.splice(at, 1, ...pieces.map((x) => ({ id: x.id, b: { engine: 'nurbs', h: x.h }, box: boxOfNurbs(x.h) })), ...extra);
+        for (const x of pieces) { const k = kept.indexOf(x.h); if (k >= 0) kept.splice(k, 1); }   // now owned by the body list
+        if (!protect.has(e.b.h)) drop(e.b);
+      } finally { for (const h of made) dispose(K, { engine: 'nurbs', h }); for (const h of kept) dispose(K, { engine: 'nurbs', h }); if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
+    }
+    if (!crossed) fail(f.body ? t('model.brep_bodies.split.no_cross_body', { body: BD.bodyLabel(part, f.body) }) : t('model.brep_bodies.split.no_cross'));
+    return { count: crossed, ...(small.length ? { warning: t('model.bodies.split.conn_small', { faces: small.join('; '), count: small.length }) } : {}) };
+  }
 
   /**
    * Split bodies with a plane (a base plane, a reference plane, a flat face, a fixed plane, or ONE straight line of a sketch: the plane
@@ -1897,6 +2218,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!n.every(Number.isFinite) || !pl.o.every(Number.isFinite)) fail(t('model.brep_bodies.split.tool_bad'));
     const fr = V.frameFor(n, pl.o), cutTag = `${f.id}.cut`;
     const scope = f.body ? [entryOf(f.body, 'body')] : bodies.slice();
+    if ((f.pieces ?? 1) > 1) return splitEqual(f, n, scope);   // 0.15 MW.640: equal pieces, with pegs or dowels
     let crossed = 0;
     for (const e of scope) {
       const A = await inNurbs(e);

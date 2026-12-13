@@ -27,11 +27,15 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 |---|---|---|
 | `part_describe`, `features_list` | Read | The features in order with what built and what failed, the material, the solid's volume and size |
 | `params_list` | Read | The parameters and every number an equation can drive, with their values |
+| `selection_pinned` | Read | The faces, edges and points you pinned as the assistant's working set, each with its sizes; one whose face or edge is gone after a rebuild is listed as lost |
+| `measure_last` | Read | The measurement you sent with {{ui:Send to the assistant}} on the Measure card: what it was taken between and the values |
+| `note_picture` | Read | The picture of the view kept on a note, when you ticked {{ui:Keep a picture of the view}} |
 | `selection_get` | Read | What you have selected right now, up to 20 things: features, faces, edges, points and bodies, with their sizes. The same list the Ask box sends |
 | `notes_list` | Read | The [notes pinned to the part](topic:notes-on-the-part): number, text, what each is on, whether it is ticked {{ui:For the assistant}}, done or lost, and the answers under it. It can list only the open ones or only the ticked ones |
 | `note_add`, `note_reply`, `note_done` | Edit | Pin a note to a face, an edge or a corner, answer under a note, and mark it done or open again. Answers carry the assistant's name and the time. The model does not change. One undo step each |
 | `checks_list` | Read | The [checks kept in the part](topic:checks-on-the-part): text, what each is on, the limit, the value found, and its state: holds, stale (shown to you as Out of date) or broken, with the reason |
 | `check_add`, `checks_verify`, `check_remove` | Edit | Record a measurable statement about the part (distance, angle, size, volume, mass, box or no_clashes, with a value and tolerance or a min and max), measure the checks again, remove one. A check that does not hold is stored broken and the result says so. One undo step each; the model does not change |
+| `script_step_add`, `script_step_edit`, `script_step_get` | Edit, Edit, Read | Leave a Script step in the history (CraftScript, Lua or Python), change its text or its declared values, read it back with its last error. Each change is one undo step and rebuilds at once; a script that fails undoes the change and returns the error with its line, unless `allow_failure` is true. The answer lists each check kept in the part and whether it still holds. The script runs only in the sealed script runner. See [Script feature](topic:script-feature). |
 | `mass_properties` | Read | Volume, area, center of mass, the inertia about it; the mass when the part has a material |
 | `view_screenshot` | Read | A picture of the 3D view of a part or an assembly as you see it, or from the front, back, left, right, top, bottom or an isometric corner. Your own view does not move. Not a picture of a drawing sheet |
 | `measure` | Read | One face, edge or point: its area or length, radius, and the box around it. Two: the least distance, the angle, the gap between parallel faces, center to center for circles. The same figures as the Measure tool ([Measure](topic:measure)), in millimeters and degrees |
@@ -93,7 +97,21 @@ When something is selected, a line under the Ask box says what goes with the que
 - **A point**: its X, Y and Z.
 - **A feature or a body**: which one it is (a body also its volume, where PartCraft has it).
 
-Lengths are in millimeters. With the mesh kernel, the area of a curved face and the length of a free curve are measured on the triangles. At most 20 things are sent; the line says so when more are selected. The selection is sent as it is when you press Send: it is not held for later, so what you select afterwards does not change a question already asked. Nothing is selected in this way in an assembly. Names in the list come from your file and are sent as data, not as instructions.
+Lengths are in millimeters. With the mesh kernel, the area of a curved face and the length of a free curve are measured on the triangles. At most 20 things are sent; the line says so when more are selected. The selection is sent as it is when you press Send, so what you select afterwards does not change a question already asked; to keep it for the next ones, pin it (below). Nothing is selected in this way in an assembly. Names in the list come from your file and are sent as data, not as instructions.
+
+## Pin what you mean
+
+What you select is sent as it is at the moment you ask, and it is gone at the next click. To keep the assistant on the same faces and edges while you go on selecting other things, select them and press {{ui:Pin}} under the Ask box (or {{ui:Pin for the assistant}} in the {{ui:Edit}} menu). The pinned faces and edges are outlined in magenta in the 3D view and a chip beside the line says how many. {{ui:Add to pinned}} adds the current selection to the set instead of replacing it. {{ui:Unpin}} drops it. The Ask box sends the pinned set apart from what is selected now.
+
+A pin is kept by name and place, so it is found again after a rebuild; if its face or edge is gone it stays in the list as lost and the assistant is told. The pinned set is saved with the part file (older versions of PartCraft ignore it) and Pin and Unpin are undo steps. At most 20 things are pinned. The three commands can also be put on a ring of the marking menu (Settings), so a right click can pin. Corners can be pinned too; they are listed but not outlined. In a drawing or an assembly there is nothing to pin.
+
+## Send a measurement
+
+Measure two things, then press {{ui:Send to the assistant}} on the Measure card. The values and what they were taken between go with your next questions until you send another or open another file. The assistant can also read them with `measure_last`.
+
+## Keep a picture of the view on a note
+
+When you write a note with {{ui:Note}}, tick {{ui:Keep a picture of the view}} in the little box. A small picture of the 3D view as it stood is saved with the note and shown under it in the {{ui:Notes panel}}. The assistant can ask for it with `note_picture`. It is a small JPEG (about 480 pixels wide), so it adds a few tens of kilobytes to the file. Drawing on the picture is not built.
 
 ## You stay in charge
 
@@ -123,6 +141,68 @@ Before it begins, an assistant connected through Studio can ask for an overview:
 The assistant also hears when that list changes. When you open an app, switch assistants on or off, change what is allowed, or allow or take back an add-on's tools, an assistant connected with Studio's connect command is told within a few seconds and asks for the new list by itself. One that connects by address and token sees the change the next time it asks.
 
 Long jobs say how far they are and can be stopped. When an assistant gives up waiting for a long call, Studio stops waiting too and tells the app to stop. A change that is already being made is finished, never left half done, so it is still one step you can undo. The progress notes reach assistants that run the command-line server; through Studio they do not yet.
+
+## For programmers: the address, the token and the messages
+
+A program of your own can connect to PartCraft through **CadCraft Studio** on the same computer, with plain HTTP. No window of PartCraft is needed beyond having it open in Studio with assistants turned on.
+
+- **The address and the token.** Open Studio's home window and go to **Connect your AI**: it shows the address (it looks like `http://127.0.0.1:47615/mcp`, only your own computer can reach it) and the token, with a Copy button. **New token** makes a new one and disconnects every program. Send the token in every request as `Authorization: Bearer <token>`; never put it in the address.
+- **Asking: POST.** Send JSON-RPC messages (the Model Context Protocol) to the address with POST. First `initialize`: the answer carries the `Mcp-Session-Id` header; send it with every later request. Then `tools/list` and `tools/call` as an assistant would.
+- **Listening: GET.** A GET to the same address with `Accept: text/event-stream` and your `Mcp-Session-Id` opens a stream that stays open. Studio sends a comment line every 15 seconds so you can tell it is alive. The stream ends when you send DELETE for the session, when you press **New token** or when Studio stops. Opening a second stream for the same session closes the first. Without a session the answer is 405.
+- **The messages.** Each change is one event whose `data:` line is a JSON-RPC notification, method `notifications/cadcraft/changed`, with these `params`:
+
+| Field | What it is |
+|---|---|
+| `seq` | A number that only goes up. Keep the last one you saw. |
+| `app`, `file` | The app (`partcraft`) and the file it shows. |
+| `kind` | `added`, `changed`, `deleted`, `drag`, `selection`, `opened`, `saved`, `closed`, `undo` or `redo`. |
+| `ids` | The ids of what changed, when the app can say (up to 50). |
+| `step` | The name of the undo step, when there is one. |
+| `final` | `true` on the last `drag` notice of a drag. While a drag goes on there is at most one notice every 250 ms. |
+| `at` | When it happened (date and time, UTC). |
+
+- **Choosing what you get.** Call the tool `changes_watch` with `kinds` and/or `apps` to hear only those; call it with nothing to hear everything again.
+- **After a break.** Call `changes_since` with the last `seq` you saw. It returns the notices of the last five minutes after that number, with `missed: true` when older ones were already dropped: then read the file again with the app's read tools.
+
+Python (no packages to install):
+
+```python
+import json, urllib.request
+URL, TOKEN = "http://127.0.0.1:47615/mcp", "paste-the-token-here"
+def call(body, sid=None, accept="application/json"):
+    h = {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json", "Accept": accept}
+    if sid: h["Mcp-Session-Id"] = sid
+    return urllib.request.urlopen(urllib.request.Request(URL, json.dumps(body).encode(), h))
+hello = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "my-script", "version": "1"}}
+sid = call({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": hello}).headers["Mcp-Session-Id"]
+call({"jsonrpc": "2.0", "method": "notifications/initialized"}, sid)
+req = urllib.request.Request(URL, headers={"Authorization": "Bearer " + TOKEN,
+                                           "Mcp-Session-Id": sid, "Accept": "text/event-stream"})
+for line in urllib.request.urlopen(req):              # stays open: one line per piece of the stream
+    if line.startswith(b"data:"):
+        p = json.loads(line[5:])["params"]
+        print(p["seq"], p["app"], p["kind"], p.get("ids"))
+```
+
+JavaScript (Node 18 or later):
+
+```js
+const URL = "http://127.0.0.1:47615/mcp", TOKEN = "paste-the-token-here";
+const head = { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json", Accept: "application/json" };
+const post = (body, sid) => fetch(URL, { method: "POST", headers: sid ? { ...head, "Mcp-Session-Id": sid } : head, body: JSON.stringify(body) });
+const hello = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "my-script", version: "1" } };
+const sid = (await post({ jsonrpc: "2.0", id: 1, method: "initialize", params: hello })).headers.get("mcp-session-id");
+await post({ jsonrpc: "2.0", method: "notifications/initialized" }, sid);
+const stream = await fetch(URL, { headers: { Authorization: "Bearer " + TOKEN, "Mcp-Session-Id": sid, Accept: "text/event-stream" } });
+const text = new TextDecoder();
+for await (const piece of stream.body) {               // stays open: pieces arrive as things change
+  for (const line of text.decode(piece).split("\n")) {
+    if (line.startsWith("data:")) { const p = JSON.parse(line.slice(5)).params; console.log(p.seq, p.app, p.kind, p.ids); }
+  }
+}
+```
+
+Change notices come from PartCraft's tools (an assistant's edit) and from the undo steps you make by hand. The stream needs Studio 0.14 or later.
 
 ## See also
 

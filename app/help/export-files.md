@@ -40,6 +40,8 @@ Bodies you marked as [reference bodies](topic:bodies) are left out of every expo
 2. Choose {{ui:Export}}, then {{ui:STL, for 3D printing}} or {{ui:3MF, for 3D printing}}.
 3. The file downloads. The status bar says, for example, "Exported Part1.stl (binary, mm, Z up, 1536 triangles)."
 
+**Colors in a 3MF.** A part that has a finish color (Render finishes) is written with that color, one named object for each body. An assembly is written as one named object for each part, with the part's finish color (or the color of the copy). A part opened from a STEP file with colors keeps one object for each color. A part with no chosen color is written as before. Some slicers ask you to assign a filament to each object; the objects arrive named and separate. Painting single faces or bodies of a modeled part is not built, and a slicer project file with filament settings is not written.
+
 Both formats are **Z up**, as printers and slicers expect. PartCraft's own world is Y up, so the export turns the part: what points up in PartCraft (square to the Top plane) points up in the slicer, and a part sketched on the Top plane lies flat on the bed. Set the final orientation in your slicer if needed.
 
 3MF is a newer, smaller format that slicers read with units included. Use STL if a program does not take 3MF.
@@ -137,6 +139,28 @@ If neither a sketch nor a flat face is selected: "Open or select a sketch, or pi
 ### SVG, a top view, and stencil bridges
 
 {{ui:Export}} › {{ui:Outline for a laser (SVG, DXF)…}} (also the button {{ui:Outline for a laser…}} on a picked flat face) saves a sketch, a flat face or the top view of the part as SVG or DXF, with optional stencil bridges for letters and other pieces that must not drop out: see [Cut an outline with a laser: SVG, DXF and stencil bridges](topic:laser-cutting#cut-an-outline-svg-dxf-and-stencil-bridges).
+
+## Flat parts as DXF, one file per part
+
+For a plywood or sheet assembly that goes to a router or a laser. {{ui:Export}} › {{ui:Flat parts as DXF…}} works on the open assembly (every part) or on the open part.
+
+1. The window lists each flat part with its thickness, quantity and size. A part is flat when its two largest faces are flat, parallel and face away from each other, and every other face is a wall square to them or a pocket floor parallel to them. Parts that are not flat (a turned knob, a part with sloping or curved faces, a block as thick as it is wide) are listed under **Not flat, left out**; none is dropped silently.
+2. Choose **Millimeters** or **Inches**.
+3. Tick **Add corner relief to inside corners** and type the **Cutter diameter** if the cutter is round (see below).
+4. Choose {{ui:Download}}. You get `<name> - flat parts.zip`.
+
+The zip holds one DXF per different part, named by the part's name (characters a file name cannot hold become `_`; two different parts of one name are numbered), and `parts.csv` with the columns file, name, thickness, material, quantity, width and height. Equal parts are written once, with their quantity. Each file is drawn looking at the part's large face, with the lower left of the outline at 0, 0:
+
+| Layer | What is on it |
+|---|---|
+| **CUT** | the outline and every hole that goes right through, as closed polylines; a hole that is one round circle is a true circle |
+| **POCKET_3.00** | the outline of each pocket floor, on a layer named by its depth (so a 3 mm deep pocket is on POCKET_3.00; in inches the depth has three decimals) |
+
+Arcs stay arcs: a rounded corner is an arc segment of the polyline, a round hole is a circle. When pockets are cut into only the far face, the file shows that face; when both faces have pockets, the second face is a second file `<name>-back.dxf`, seen from that face (mirrored).
+
+The relief option adds a round relief of the cutter's size to every inside corner of the outline, the holes and the pocket outlines that has none, found the same way as for [Corner relief](topic:corner-relief). The files then differ from the modelled shape. Corners already rounded, and corners with no room for the relief, are left as they are; the window counts both. A part that arrives in an assembly without its face list (a part with reference bodies left out) is written without reliefs.
+
+Not in this command: nesting parts on a sheet (see [Nest flat parts on sheets](topic:nest-flat-parts)), bent or curved parts, bevelled edges. Pockets on both faces of one part are written as two files and were not checked against a real cutter.
 
 ## A template at full size, over several pages
 
