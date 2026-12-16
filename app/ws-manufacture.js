@@ -8,14 +8,22 @@
  */
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
-import { readStudy, newStudy, newOp, OP_TYPES, OP_PARAMS, canTilt, AXES, ORIGINS, POSTS, POST_LIMITS, originLabel, machineModel, proposePins, pinTwin, pinProblem, pinDiaOf } from './cam.js';
+import { readStudy, newStudy, newOp, OP_TYPES, OP_PARAMS, canTilt, AXES, ORIGINS, POSTS, POST_LIMITS, originLabel, machineModel, proposePins, pinTwin, pinProblem, pinDiaOf, cleanManualLines, manualNotRead, MANUAL_LIMITS, patternRefusal, effectiveSetup } from './cam.js';
+import { PATTERN_LIMITS, cleanPattern, placesOf, parsePlaces } from './cam-pattern.js';   // 0.15 MW.727
 import { KINEMATICS, orientFromVector, toolVector, isTilted, mulMV } from './cam-kin.js';
 import { parsePost } from './cam-postdef.js';
 import { t } from './i18n.js';
-import { newTool, KINDS, MATERIALS, speeds, describeTool, validateTool, speedsSource, exportLibrary, readLibrary, mergeTools, savedLibrary, saveToLibrary, removeFromLibrary } from './cam-tools.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: boxes and readouts in the part's unit; stored values and G-code stay millimeters
+import { newTool, KINDS, MATERIALS, speeds, describeTool, validateTool, speedsSource, exportLibrary, readLibrary, mergeTools, savedLibrary, saveToLibrary, removeFromLibrary, savedCribs, saveCrib, renameCrib, deleteCrib, importCrib, CRIB_MAX, profile as toolProfile } from './cam-tools.js';
+import { routerBitsBlock } from './edgeprofile-ui.js';   // 0.15 MW.335
+import { libraryWithBits, importBits, ownBits } from './edgeprofile.js';
 import { segments, segPoints } from './cam-paths.js';
-import { openSimWindow, cleanPlace, STORE_KEY as SIMWIN_KEY } from './cam-simwin.js';   // 0.14 MW.602: the simulation in a window of its own
+import { openSimWindow, cleanPlace, toolObject, STORE_KEY as SIMWIN_KEY } from './cam-simwin.js';   // 0.14 MW.602: the simulation in a window of its own
+import { readHolder, newHolder, toolOutline, profileFromMesh, flipSegments, namedHolders, saveHolder, HOLDER_SEGMENTS } from './cam-holder.js';   // 0.15 MW.822
 import { checkShare } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
+import { LEAD_KINDS, LEAD_LENGTH } from './cam-lead.js';   // 0.15 MW.742: lead kinds, picked start
+import { holeSizes } from './cam-holes.js';   // 0.15 MW.742: hole sizes and their tap drill threads
+import { toolChanges, orderByTool } from './cam-order.js';   // 0.15 MW.721
 import { post, postSides, toolpathCsv, toolpathJson, resolvePost } from './cam-post.js';
 import { machineList, machineApply, machinePostCode } from './cam-machines.js';
 import { newMachineDef, readMachineDef, EXAMPLES, exportMachines, readMachines, savedMachines, saveMachine, saveMachines, removeMachine, applyMachineDef, changedFromMachine, workOriginAt, MACHINE_KINDS } from './cam-machlib.js';   // 0.14 MW.372: named machines
@@ -33,9 +41,22 @@ import { distToLoops, inside, samplePrim } from './cam-offset.js';
 registerStudyReader('manufacture', (raw) => readStudy(raw));
 
 const KEY = 'manufacture';
-const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null, window: null, tabSel: null, tabDrag: null, tabUp: 0, finished: false, mach: { draft: null, old: '', pick: '' } };
+const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null, window: null, pinSel: null, pinDrag: null, pinUp: 0, note: null, tabSel: null, tabDrag: null, tabUp: 0, finished: false, mach: { draft: null, old: '', pick: '' }, pickStart: null, crib: '' };
 const COLORS = ['#2f7fd8', '#d8772f', '#2fa36b', '#a34fd8', '#c9a227', '#d83f6b', '#3fb8c9', '#7a8a2f'];
 const fmt = (v, dp = 3) => (Number.isFinite(v) ? String(+Number(v).toFixed(dp)) : '');
+// 0.15 MW.745: words only, in the part's unit. Millimeters write exactly what they always wrote.
+const dim = (v, dp = 3) => (PU.isMm() ? fmt(v, dp) : PU.num(v, 'len', undefined, dp) + ' ' + PU.words('mm'));   // a length that stood with no mark
+const feedW = (v, dp, per = '') => PU.num(v, 'feed', undefined, dp) + ' ' + (PU.isImperial() ? 'in' : 'mm') + per;
+const speedW = (v) => PU.num(v, 'speed', undefined, 1) + ' ' + PU.words('m/min');
+/** A tool's name for the panel: a typed name as typed; the default name with its sizes in the part's unit (the data keeps millimeters). */
+const toolWords = (x) => {
+  const made = describeTool(x);
+  if (PU.isMm() || (x.name && x.name !== made)) return x.name || made;
+  const mark = ' ' + PU.words('mm');
+  return made.replace(/([⌀R])(\d+(?:\.\d+)?)/g, (all, m, v) => m + PU.num(Number(v)) + mark).replace(/(\d+(?:\.\d+)?) mm/g, (all, v) => PU.num(Number(v)) + mark);
+};
+// the operation parameters that are not lengths: shares of the diameter, angles and counts
+const NOT_LENGTH = new Set(['stepover', 'engagement', 'helixR', 'rampAngle', 'angle', 'lead', 'tabs', 'passes', 'spring', 'feedFactor', 'towardNormal', 'lean', 'maxTilt', 'slopeFrom', 'slopeTo', 'angleFrom', 'angleTo', 'dwell']);
 // Parameter labels and choice names: looked up on use (label(k), choice(k, v)), never at import.
 const LABEL_KEYS = {
   clearance: 'mfg.param.clearance', retract: 'mfg.param.retract', feedHeight: 'mfg.param.feed_height', top: 'mfg.param.top',
@@ -67,7 +88,7 @@ const TOOL_FOR = { face: ['face', 'flat'], pocket: ['flat', 'bull', 'ball'], ada
   rough3d: ['flat', 'bull', 'ball'], rest3d: ['flat', 'bull', 'ball'], five: ['ball'], rotary: ['ball'],
   turnface: ['turn'], turnrough: ['turn'], turnfinish: ['turn'], turngroove: ['groove'], turnpart: ['groove'], turnthread: ['turn'], turndrill: ['drill'], probe: ['probe'] };
 /** The operations behind the toolbar's More button, by family. */
-const FAMILIES = [['mfg.add.three_d', ['rough3d', 'rest3d']], ['mfg.add.multi', ['five', 'rotary']], ['mfg.add.turn', ['turnface', 'turnrough', 'turnfinish', 'turngroove', 'turnpart', 'turnthread', 'turndrill']], ['mfg.add.probe', ['probe']]];
+const FAMILIES = [['mfg.add.three_d', ['rough3d', 'rest3d']], ['mfg.add.multi', ['five', 'rotary']], ['mfg.add.turn', ['turnface', 'turnrough', 'turnfinish', 'turngroove', 'turnpart', 'turnthread', 'turndrill']], ['mfg.add.probe', ['probe']], ['mfg.add.own', ['manual']]];
 
 // ---------------------------------------------------------------- shapes of a drawing (0.14 MW.275)
 
@@ -101,8 +122,8 @@ function shapeName(s, id) {
   const i = s ? s.loops.findIndex((l) => l.id === id) : -1;
   if (i < 0) return t('mfg.geo.gone');
   const l = s.loops[i];
-  if (l.prims.length === 1 && l.prims[0].k === 'A') return t('mfg.sk.circle', { n: i + 1, d: fmt(2 * l.prims[0].r) });
-  return t('mfg.sk.size', { n: i + 1, w: fmt(l.box[2] - l.box[0], 2), h: fmt(l.box[3] - l.box[1], 2) });
+  if (l.prims.length === 1 && l.prims[0].k === 'A') return PU.say(t, 'mfg.sk.circle', { n: i + 1, d: fmt(2 * l.prims[0].r) }, { d: 'len' });
+  return PU.say(t, 'mfg.sk.size', { n: i + 1, w: fmt(l.box[2] - l.box[0], 2), h: fmt(l.box[3] - l.box[1], 2) }, { w: 'len', h: 'len' });
 }
 const sketchGeo = (o, id) => (o.geo.sketch && o.geo.sketch.id === id ? o.geo.sketch : (o.geo.sketch = { id, loops: [], side: {}, use: {}, depth: o.geo.sketch?.depth ?? null }));
 /** Put shapes of one sketch into an operation (or take one out, toggle), in place of any faces or edges it had. */
@@ -226,7 +247,7 @@ function renderShapes(host, st, op, K) {
   }
   if ((geo?.loops.length || 0) > 60) g.append(el('p', { className: 'pc-note span' }, t('mfg.sk.more', { n: geo.loops.length - 60 })));
   if (geo) {
-    const depth = K.num(geo.depth, (v) => set(t('mfg.sk.depth'), (x) => { x.depth = v; }), { min: 0.001, max: 10000, nullable: true });
+    const depth = K.num(geo.depth, (v) => set(t('mfg.sk.depth'), (x) => { x.depth = v; }), { min: 0.001, max: 10000, nullable: true, q: 'len' });
     depth.dataset.mdepth = '1';
     g.append(...K.field(t('mfg.sk.depth'), depth), el('p', { className: 'pc-note span' }, t('mfg.sk.depth_hint')));
   }
@@ -247,7 +268,7 @@ function renderOutlines(host, op, p, K) {
       while (a.length < list.length) a.push('');
       a[i] = v; x.geo.sides = a.some((q) => q) ? a : undefined; if (!x.geo.sides) delete x.geo.sides;
     }));
-    const name = t(o.open ? 'mfg.outlines.open' : 'mfg.outlines.closed', { n: i + 1, len: fmt(o.length, 2) });
+    const name = PU.say(t, o.open ? 'mfg.outlines.open' : 'mfg.outlines.closed', { n: i + 1, len: fmt(o.length, 2) }, { len: 'len' });
     sel.setAttribute('aria-label', name); sel.dataset.moutlineside = String(i);
     g.append(el('span', { className: 'k', dataset: { moutline: String(i) } }, name), el('span', { className: 'v' }, sel));
   });
@@ -260,7 +281,7 @@ function detailField(host, st, op, K) {
   const main = st.tools.find((x) => x.id === op.tool);
   const kinds = op.type === 'pocket' ? ['flat', 'bull', 'ball'] : ['flat', 'bull'];
   const small = st.tools.filter((x) => (main && kinds.includes(x.kind) && x.d < main.d - 1e-9) || x.id === det?.tool);
-  const sel = K.sel([['', t('mfg.detail.none')], ...small.map((x) => [x.id, `T${x.number} ${x.name || describeTool(x)}`])], det?.tool || '', (v) => {
+  const sel = K.sel([['', t('mfg.detail.none')], ...small.map((x) => [x.id, `T${x.number} ${toolWords(x)}`])], det?.tool || '', (v) => {
     const name = det ? det.name : t('mfg.detail.name', { name: op.name }).slice(0, 80);
     edit(host, t('mfg.detail.bit'), (s) => {
       if (!v) { s.ops = s.ops.filter((o) => o.id !== det?.id); return; }
@@ -297,7 +318,7 @@ function schedule(host, delay = 150) {
 async function generate(host) {
   const st = study(host);
   const rg = host.regen;
-  if (!st || (!st.ops.length && !(st.setup.sides && st.setup.sides.pins && st.setup.sides.pins.length))) { S.result = null; S.error = null; draw(host); host.renderPanel(); return; }
+  if (!st || (!st.ops.length && !(st.setup.sides && st.setup.sides.pins && st.setup.sides.pins.length))) { S.result = null; S.error = null; S.note = null; draw(host); host.renderPanel(); return; }
   const sheet = !!rg && sheetJob(host);   // 0.14 MW.275: no solid, the sketch's shapes are cut from a flat sheet
   if (!sheet && (!rg || !(rg.exact || rg.named) || !rg.mesh || !rg.faces)) { S.result = null; S.error = exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_solid')); draw(host); host.renderPanel(); return; }
   const id = ++S.req;
@@ -314,7 +335,9 @@ async function generate(host) {
     if (id !== S.req) return;
     S.result = r; S.resultFor = st; S.finished = false; S.play = Math.min(S.play, Math.max(0, segs(host).length));
     const errs = r.paths.filter((p) => p.error).length;
-    host.status(errs ? t('mfg.status.failed', { n: errs }) : r.report.gouges ? t('mfg.status.ready_gouges', { time: time(r.time.seconds), n: r.report.gouges }) : t('mfg.status.ready', { time: time(r.time.seconds) }));
+    const note = S.note; S.note = null;   // 0.14 MW.476: what an edit did (pins added, a drill added) is not lost under "ready"
+    const hits = new Set(r.paths.filter((p) => p.holder && (p.holder.status === 'hit' || p.holder.status === 'shank')).map((p) => p.op)).size;   // 0.15 MW.822
+    host.status(errs ? t('mfg.status.failed', { n: errs }) : hits ? t('mfg.status.holder', { time: time(r.time.seconds), n: hits }) : r.report.gouges ? t('mfg.status.ready_gouges', { time: time(r.time.seconds), n: r.report.gouges }) : note || t('mfg.status.ready', { time: time(r.time.seconds) }));
   } catch (e) {
     if (id !== S.req) return;
     S.result = null; S.error = e && e.message ? e.message : String(e);
@@ -330,16 +353,24 @@ function program(host) {
   const r = S.result, st = S.resultFor;
   if (!r || !st) return null;
   const pinStub = (id) => (id === 'pin-holes' ? { id, type: 'drill', name: t('mfg.sides.pin_op'), side: 'a', pinHoles: true, params: {}, geo: { faces: [], edges: [] } } : null);   // 0.14 MW.476: the pin holes are not in the study's list
-  const paths = r.paths.map((p) => ({ op: opOf(st, p.op) || pinStub(p.op), tool: st.tools.find((t) => t.id === p.tool) || null, speeds: p.speeds, moves: p.moves, warnings: p.warnings, info: p.info, error: p.error, sim: p.sim, ...(p.kind ? { kind: p.kind } : {}), ...(p.frame ? { frame: p.frame } : {}), ...(p.tip ? { tip: p.tip } : {}) })).filter((p) => p.op);
+  const paths = r.paths.map((p) => ({ op: opOf(st, p.op) || pinStub(p.op), tool: st.tools.find((t) => t.id === p.tool) || null, speeds: p.speeds, moves: p.moves, warnings: p.warnings, info: p.info, error: p.error, sim: p.sim, ...(p.kind ? { kind: p.kind } : {}), ...(p.frame ? { frame: p.frame } : {}), ...(p.tip ? { tip: p.tip } : {}), ...(p.lines ? { lines: p.lines } : {}), ...(p.place ? { place: p.place } : {}), ...(p.copy ? { copy: true } : {}) })).filter((p) => p.op);
+  const firstB = st.setup.sides && paths.find((p) => p.op.side === 'b' && p.moves.length);
+  if (firstB) firstB.turnStart = true;   // 0.14 MW.476: no joining move across the turn
   return { setup: st.setup, model: { stock: r.stock }, tools: st.tools, paths };
+}
+/** 0.14 MW.476: the number of moves of side A (the stock is turned after them), or null with one side. */
+function turnAt(host) {
+  const st = S.resultFor;
+  if (!S.result || !st || !st.setup.sides) return null;
+  return segs(host).filter((s) => opOf(st, s.op)?.side !== 'b').length;
 }
 let segCache = null;
 function segs(host) {
   const pg = program(host);
   if (!pg) return [];
   if (segCache && segCache.r === S.result) return segCache.s;
-  const s = segments(pg.paths.filter((p) => p.moves.length));
-  segCache = { r: S.result, s };
+  const s = segments(pg.paths.filter((p) => p.moves.length)), st = S.resultFor;
+  segCache = { r: S.result, s, turn: st.setup.sides ? s.filter((q) => opOf(st, q.op)?.side !== 'b').length : s.length };
   return s;
 }
 function toWorldFn(r) {
@@ -355,7 +386,17 @@ function turnFn(r, st) {
   const a = r.stock.min, b = r.stock.max, xm = (a[0] + b[0]) / 2, ym = (a[1] + b[1]) / 2, zm = (a[2] + b[2]) / 2;
   return sd.about === 'x' ? { p: (q) => [q[0], 2 * ym - q[1], 2 * zm - q[2]], n: (q) => [q[0], -q[1], -q[2]] } : { p: (q) => [2 * xm - q[0], q[1], 2 * zm - q[2]], n: (q) => [-q[0], q[1], -q[2]] };
 }
-const turnedView = (st) => !!(st && st.setup.sides && S.tab === 'ops' && S.op && opOf(st, S.op) && opOf(st, S.op).side === 'b');
+const turnedView = (st) => {
+  if (!st || !st.setup.sides || S.tab !== 'ops') return false;
+  if (S.play > 0 && !S.finished) return playPhase() === 2;   // the playback: side A as the part lies, side B turned over
+  return !!(S.op && opOf(st, S.op) && opOf(st, S.op).side === 'b');
+};
+/** 0.14 MW.476: 0 = not playing (or one side), 1 = the playback is in side A, 2 = past the turn. */
+function playPhase() {
+  const st = S.resultFor;
+  if (!(S.play > 0) || S.finished || !st || !st.setup.sides || !segCache || segCache.r !== S.result) return 0;
+  return S.play > segCache.turn ? 2 : 1;
+}
 /** The work → world function for one operation's points, with the turn where this view needs it. */
 function wFor(r, st, opId) {
   const W = toWorldFn(r), T = turnFn(r, st), o = T && opOf(st, opId);
@@ -391,29 +432,176 @@ function drawTurned(host) {
   m.userData.turned = true;
   view.setOverlay('manufacture-turned', m);
 }
+/** 0.14 MW.476: the drill, the largest cutter radius and the pin diameter the pin checks use. */
+function pinSizes(st, sd) {
+  const tl = st.tools.find((x) => x.id === sd.pinTool) || st.tools.find((x) => x.kind === 'drill');
+  const used = new Set(st.ops.filter((x) => !x.suppressed && x.type !== 'drill').map((x) => x.tool));
+  return { tl, tr: Math.max(0, ...st.tools.filter((x) => used.has(x.id)).map((x) => x.d / 2)), pd: pinDiaOf(sd, tl) };
+}
+const samePin = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
+/** The index of a pin's twin in the list, or −1. */
+function twinIndex(model, sd, i) {
+  const tw = model ? pinTwin(model, sd, sd.pins[i]) : null;
+  return tw ? sd.pins.findIndex((o, n) => n !== i && samePin(o, tw)) : -1;
+}
+/**
+ * Add the pins `list` (each with its twin across the line). With no drill of 8 mm or less in the study a 6 mm one is added and used
+ * (the status says so); the first pins are two on the turning line. → the message to show.
+ */
+function addPins(host, st, at = null) {
+  const sd = st.setup.sides;
+  let model = null;
+  try { model = machineModel(host.regen, st.setup); } catch { return ''; }
+  const small = st.tools.filter((x) => x.kind === 'drill' && x.d <= 8).sort((a, b) => a.d - b.d)[0];
+  let drill = st.tools.find((x) => x.id === sd.pinTool && x.kind === 'drill') || small, added = null;
+  if (!drill) drill = added = newTool('drill', { id: 'pin6', number: 1 + Math.max(0, ...st.tools.map((x) => x.number || 0)), d: 6, fluteLen: 60 });
+  const pd = pinDiaOf(sd, drill), { tr } = pinSizes(st, sd), have = sd.pins || [];
+  const corner = [model.stock0.min[0] + 10, model.stock0.min[1] + 10];
+  const wanted = at ? [at] : !have.length ? proposePins(model, sd, tr || 3, pd) : [corner];
+  const all = have.slice();
+  for (const p of wanted) for (const q of [p, pinTwin(model, sd, p)]) if (q && !all.some((o) => samePin(o, q))) all.push(q);
+  const fresh = all.slice(have.length);
+  if (!fresh.length) return '';
+  // a click (or the first proposal) never puts a pin where it cannot be; Add pins after that lists it with the reason
+  const why = fresh.map((q) => pinProblem(model, sd, q, tr || 3, pd)).find(Boolean);
+  if (why && (at || (!have.length && st.autoPins))) return at ? why : t('mfg.sides.pin_no_room');
+  sd.pins = all;
+  if (added) st.tools.push(added);
+  sd.pinTool = drill.id;
+  return added ? t('mfg.sides.pin_drill_added', { d: added.d }) : t('mfg.sides.pin_added');
+}
+/** Run addPins inside one undoable edit. */
+function editPins(host, label, at = null, turnOn = false) {
+  let msg = '', added = true;
+  edit(host, label, (x) => {
+    if (turnOn) { x.setup.sides = { about: 'x', split: null, overlap: 0.5 }; x.autoPins = true; }
+    const n = x.setup.sides.pins?.length || 0;
+    msg = addPins(host, x, at);
+    delete x.autoPins;
+    added = (x.setup.sides.pins?.length || 0) > n;
+    if (!added && !turnOn) return false;   // a refused click is no undo step
+  });
+  if (msg) { host.status(msg, !added && !turnOn); if (added || turnOn || S.busy) S.note = msg; }   // said again when the paths are ready
+  if (!turnOn) drawPins(host);
+  host.renderPanel();
+}
 /** 0.14 MW.476: the dowel pins as rings at the stock's top and bottom with four lines between, in the side A view and in the turned view. */
 function drawPins(host) {
-  const { view, THREE } = host, r = S.result, st = S.resultFor, sd = st && st.setup.sides;
+  const { view, THREE } = host, r = S.result, st = S.resultFor, sd = st && st.setup.sides && study(host)?.setup.sides;   // the pins as they are now, also while the paths are made
+  view.setOverlay('manufacture-pins', null);
   if (!r || !r.stock || !sd || !sd.pins || !sd.pins.length) return;
-  const tl = st.tools.find((x) => x.id === sd.pinTool) || st.tools.find((x) => x.kind === 'drill');
-  const rad = pinDiaOf(sd, tl) / 2, z1 = r.stock.max[2], z0 = r.stock.min[2] - (sd.pinDepth ?? 6);
-  const W = toWorldFn(r), T = turnedView(st) ? turnFn(r, st) : null, pts = [];
-  const w = (q) => { const m = T ? T.p(q) : q, v = W(m); pts.push(v[0], v[1], v[2]); };
-  for (const [x, y] of sd.pins) {
-    for (const z of [z1, z0]) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12; w([x + rad * Math.cos(a), y + rad * Math.sin(a), z]); w([x + rad * Math.cos(b), y + rad * Math.sin(b), z]); }
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; w([x + rad * Math.cos(a), y + rad * Math.sin(a), z1]); w([x + rad * Math.cos(a), y + rad * Math.sin(a), z0]); }
+  const rad = pinSizes(st, sd).pd / 2, z1 = r.stock.max[2], z0 = r.stock.min[2] - (sd.pinDepth ?? 6);
+  const W = toWorldFn(r), T = turnedView(st) ? turnFn(r, st) : null;
+  const list = S.pinDrag ? S.pinDrag.pins : sd.pins, sel = S.tab === 'setup' ? S.pinSel : null;
+  const g = new THREE.Group(), pts = { norm: [], sel: [] }, dots = { norm: [], sel: [] };
+  list.forEach(([x, y], n) => {
+    const key = n === sel || (S.pinDrag && n === S.pinDrag.i) ? 'sel' : 'norm';
+    const w = (q, to) => { const m = T ? T.p(q) : q, v = W(m); to.push(v[0], v[1], v[2]); };
+    for (const z of [z1, z0]) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12; w([x + rad * Math.cos(a), y + rad * Math.sin(a), z], pts[key]); w([x + rad * Math.cos(b), y + rad * Math.sin(b), z], pts[key]); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; w([x + rad * Math.cos(a), y + rad * Math.sin(a), z1], pts[key]); w([x + rad * Math.cos(a), y + rad * Math.sin(a), z0], pts[key]); }
+    w([x, y, T ? r.stock.min[2] : z1], dots[key]);   // the handle, on the face that is up
+  });
+  for (const [key, color] of [['norm', '#d4a017'], ['sel', '#ff5a00']]) {
+    if (!pts[key].length) continue;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts[key], 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false })); l.renderOrder = 30; g.add(l);
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dots[key], 3));
+    const p = new THREE.Points(dg, new THREE.PointsMaterial({ color, size: 11, sizeAttenuation: false, depthTest: false })); p.renderOrder = 31; g.add(p);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#d4a017', depthTest: false }));
-  l.renderOrder = 30; l.userData.pins = sd.pins.length;
-  view.setOverlay('manufacture-pins', l);
+  g.userData.pins = list.length;
+  view.setOverlay('manufacture-pins', g);
+}
+// ---- pins in the view (Setup tab): drag to move, a click on the stock adds one, a selected one goes with Delete; twins with them
+const pinsEditable = () => S.tab === 'setup' && !S.finished && S.result && S.resultFor?.setup.sides;   // also while the paths are being made (the stock is the same)
+/** A screen point → [x, y] on the stock's face that is up, in side A's frame, and the grab distance. */
+function pinAt(host, ev) {
+  const w = workAt(host, ev);
+  if (!w) return null;
+  const st = S.resultFor, T = turnedView(st) ? turnFn(S.result, st) : null;
+  const q = T ? T.p([w.q[0], w.q[1], S.result.stock.max[2]]).slice(0, 2) : w.q;
+  return { q, tol: w.tol };
+}
+function pinNear(host, at) {
+  const st = study(host), sd = st?.setup.sides;
+  if (!sd || !sd.pins) return -1;
+  const reach = Math.max(pinSizes(st, sd).pd / 2, at.tol * 3);
+  let best = -1, bd = reach;
+  sd.pins.forEach((p, i) => { const d = Math.hypot(p[0] - at.q[0], p[1] - at.q[1]); if (d <= bd) { best = i; bd = d; } });
+  return best;
+}
+function pinDown(host, ev) {
+  if (ev.target !== host.view.canvas || ev.button !== 0 || !pinsEditable()) return;
+  const at = pinAt(host, ev);
+  if (!at) return;
+  const i = pinNear(host, at);
+  if (i < 0) return;
+  ev.stopPropagation(); ev.preventDefault();
+  try { host.view.canvas.setPointerCapture(ev.pointerId); } catch { /* the pointer is gone */ }
+  const st = study(host), sd = st.setup.sides;
+  let model = null;
+  try { model = machineModel(host.regen, st.setup); } catch { return; }
+  S.pinSel = i;
+  S.pinDrag = { i, j: twinIndex(model, sd, i), model, pins: sd.pins.map((p) => p.slice()), from: at.q, p0: sd.pins[i].slice(), moved: false };
+  drawPins(host);
+}
+function pinMove(host, ev) {
+  const dr = S.pinDrag;
+  if (!dr || !S.result) return;
+  const at = pinAt(host, ev);
+  if (!at) return;
+  const p = [0, 1].map((k) => +(dr.p0[k] + at.q[k] - dr.from[k]).toFixed(2)), sd = study(host).setup.sides;
+  if (!dr.moved && Math.hypot(at.q[0] - dr.from[0], at.q[1] - dr.from[1]) < at.tol) return;
+  dr.pins[dr.i] = p;
+  if (dr.j >= 0) dr.pins[dr.j] = pinTwin(dr.model, sd, p) || p.slice();
+  dr.moved = true;
+  drawPins(host);
+}
+function pinUp(host) {
+  const dr = S.pinDrag;
+  if (!dr) return;
+  S.pinDrag = null; S.pinUp = Date.now();
+  const st = study(host), sd = st?.setup.sides;
+  if (!sd || !dr.moved) { drawPins(host); host.status(t('mfg.sides.pin_selected')); return; }
+  const p = dr.pins[dr.i].slice(), { tr, pd } = pinSizes(st, sd), line = pinTwin(dr.model, sd, p);
+  if (dr.j < 0 && line) dr.pins.push(line);   // a pin taken off the turning line gets its twin
+  if (dr.j >= 0 && !line) dr.pins.splice(dr.j, 1);   // and one put onto it loses it
+  const why = [p, line].filter(Boolean).map((q) => pinProblem(dr.model, sd, q, tr, pd)).find(Boolean);
+  if (why) { drawPins(host); host.status(why, true); if (S.busy) S.note = why; return; }
+  S.pinSel = dr.pins.findIndex((q) => samePin(q, p));
+  edit(host, t('mfg.sides.pin_move'), (x) => { x.setup.sides.pins = dr.pins; });
+  drawPins(host);
+  host.status(S.note = t('mfg.sides.pin_moved'));
+  host.renderPanel();
+}
+function pinClick(host, ev) {
+  if (!ev || Date.now() - S.pinUp < 400) return Date.now() - S.pinUp < 400;
+  if (!pinsEditable()) return false;
+  const at = pinAt(host, ev), r = S.result;
+  if (!at) return false;
+  if (pinNear(host, at) >= 0) return true;
+  if (!(at.q[0] >= r.stock.min[0] && at.q[0] <= r.stock.max[0] && at.q[1] >= r.stock.min[1] && at.q[1] <= r.stock.max[1])) { if (S.pinSel !== null) { S.pinSel = null; drawPins(host); } return false; }
+  editPins(host, t('mfg.sides.pin_add'), at.q.map((v) => +v.toFixed(2)));
+  return true;
+}
+/** Remove pin i and its twin. */
+function removePin(host, i) {
+  const st = study(host), sd = st?.setup.sides;
+  if (!sd || !sd.pins || !sd.pins[i]) return false;
+  let model = null;
+  try { model = machineModel(host.regen, st.setup); } catch { model = null; }
+  const j = twinIndex(model, sd, i);
+  S.pinSel = null;
+  edit(host, t('mfg.sides.pin_del'), (x) => { const q = x.setup.sides; q.pins = q.pins.filter((o, n) => n !== i && n !== j); if (!q.pins.length) delete q.pins; });
+  drawPins(host);
+  host.renderPanel();
+  return true;
 }
 function draw(host) {
   const { view, THREE } = host;
   const r = S.result;
-  for (const id of ['manufacture-pins', 'manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned']) view.setOverlay(id, null);
+  for (const id of ['manufacture-pins', 'manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned', 'manufacture-plate', 'manufacture-start', 'manufacture-holderhits']) view.setOverlay(id, null);
   drawTabs(host);
+  drawStarts(host);
   if (!r) { view.setPartVisible(true); return; }
   drawTurned(host);
   drawPins(host);
@@ -423,33 +611,61 @@ function draw(host) {
     const g = new THREE.Group();
     const all = segs(host);
     const byOp = new Map();
-    for (const s of all) { if (!byOp.has(s.op)) byOp.set(s.op, { feed: [], rapid: [] }); const b = byOp.get(s.op)[s.k === 'rapid' ? 'rapid' : 'feed']; const pts = segPoints(s, 0.05), WO = wFor(r, st, s.op); for (let i = 0; i < pts.length - 1; i++) b.push(...WO(inWork(s.fr, pts[i])), ...WO(inWork(s.fr, pts[i + 1]))); }
+    const copies = new Map();   // 0.15 MW.727: the other places' paths, drawn lighter
+    for (const s of all) { const to = s.copy ? copies : byOp; if (!to.has(s.op)) to.set(s.op, { feed: [], rapid: [] }); const b = to.get(s.op)[s.k === 'rapid' ? 'rapid' : 'feed']; const pts = segPoints(s, 0.05), WO = wFor(r, st, s.op); for (let i = 0; i < pts.length - 1; i++) b.push(...WO(inWork(s.fr, pts[i])), ...WO(inWork(s.fr, pts[i + 1]))); }
     let k = 0;
     for (const op of st.ops) {
       const b = byOp.get(op.id);
-      if (!b) continue;
-      const col = new THREE.Color(COLORS[k++ % COLORS.length]);
+      if (!b) { if (op.type === 'manual') k++; continue; }   // keeps the path colors in step with the list's
+      const col = new THREE.Color(COLORS[k++ % COLORS.length]), c = copies.get(op.id);
+      if (c) for (const [pts, o] of [[c.feed, 0.45], [c.rapid, 0.3]]) {
+        if (!pts.length) continue;
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: o })); l.renderOrder = 29; l.userData.places = 'copy'; g.add(l);
+      }
       if (b.feed.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.feed, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col })); l.renderOrder = 30; g.add(l); }
       if (b.rapid.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.rapid, 3)); const l = new THREE.LineSegments(geo, new THREE.LineDashedMaterial({ color: col, dashSize: 2, gapSize: 1.5, transparent: true, opacity: 0.7 })); l.computeLineDistances(); l.renderOrder = 30; g.add(l); }
     }
     view.setOverlay('manufacture-paths', g);
   }
+  const red = holderRed(host);
+  if (red.length) {   // 0.15 MW.822: where the holder or shank hits, over everything
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(red, 3));
+    const g = new THREE.Group(), l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#ff3b30', depthTest: false }));
+    const dots = new THREE.Points(geo.clone(), new THREE.PointsMaterial({ color: '#ff3b30', size: 4, sizeAttenuation: false, depthTest: false }));
+    l.renderOrder = 36; dots.renderOrder = 36; g.add(l, dots);
+    view.setOverlay('manufacture-holderhits', g);
+  }
+  if (r.pattern) {   // 0.15 MW.727: the outline of the stock that holds every place
+    const a = r.stock.min, b = r.stock.max, c = (i) => W([i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]), pts = [];
+    for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit)) pts.push(...c(i), ...c(i | bit));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#c9a46a' }));
+    l.renderOrder = 29;
+    view.setOverlay('manufacture-plate', l);
+  }
   if (S.showStock && r.zmap && !S.finished) {
-    const P = r.zmap.positions, pos = new Float32Array(P.length);
-    for (let i = 0; i < P.length; i += 3) { const w = W([P[i], P[i + 1], P[i + 2]]); pos[i] = w[0]; pos[i + 1] = w[1]; pos[i + 2] = w[2]; }
+    segs(host);
+    const sideAOnly = r.zmapA && playPhase() === 1, zm = sideAOnly ? r.zmapA : r.zmap;
+    const P = zm.positions, pos = new Float32Array(P.length), T = turnedView(st) ? turnFn(r, st) : null;
+    for (let i = 0; i < P.length; i += 3) { const q = [P[i], P[i + 1], P[i + 2]], w = W(T ? T.p(q) : q); pos[i] = w[0]; pos[i + 1] = w[1]; pos[i + 2] = w[2]; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setIndex(new THREE.BufferAttribute(r.zmap.indices, 1));
+    geo.setIndex(new THREE.BufferAttribute(zm.indices, 1));
     geo.computeVertexNormals();
     // 0.7 LC.15: stock against the model in colour (green on the model, red cut into it, yellow → orange → stock grey left on it)
-    const colored = !!(r.zmap.colors && r.zmap.colors.length === P.length);
-    if (colored) geo.setAttribute('color', new THREE.BufferAttribute(r.zmap.colors, 3));
+    const colored = !!(zm.colors && zm.colors.length === P.length);
+    if (colored) geo.setAttribute('color', new THREE.BufferAttribute(zm.colors, 3));
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial(colored ? { vertexColors: true, transparent: true, opacity: 0.92, side: THREE.DoubleSide } : { color: '#c9a46a', transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    m.userData.stockOf = sideAOnly ? 'a' : r.zmapA ? 'both' : 'one';
     view.setOverlay('manufacture-stock', m);
   }
   if (r.gouges.length) {
     const pts = [];
-    for (const a of r.gouges) pts.push(...W([a[0], a[1], r.stock.max[2]]));
+    const Tg = turnedView(st) ? turnFn(r, st) : null;
+    for (const a of r.gouges) { const q = [a[0], a[1], a[3] === 'b' ? r.stock.min[2] : r.stock.max[2]]; pts.push(...W(Tg ? Tg.p(q) : q)); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#e0302a', size: 9, sizeAttenuation: false, depthTest: false }));
@@ -459,8 +675,32 @@ function draw(host) {
   if (S.finished) drawFinished(host);
   drawTool(host);
 }
+/** 0.15 MW.822: the parts of the moves where a holder or shank hits, as world-space point pairs. */
+function holderRed(host) {
+  const r = S.result, st = S.resultFor, out = [];
+  if (!r || !st) return out;
+  for (const p of r.paths) {
+    if (!p.holder || !p.holder.red || !p.holder.red.length || !opOf(st, p.op)) continue;
+    const W = wFor(r, st, p.op), dx = p.place ? p.place.x : 0, dy = p.place ? p.place.y : 0, q = p.holder.red;
+    for (let i = 0; i < q.length; i += 3) out.push(...W([q[i] + dx, q[i + 1] + dy, q[i + 2]]));
+  }
+  return out;
+}
+const hitKey = (op, b) => op + ':' + b.map((v) => v.toFixed(3)).join(',');
+const hitCache = new WeakMap();
+/** Does the move that ends at s.b hit (holder or shank)? */
+function holderHitAt(s) {
+  const r = S.result;
+  let set = hitCache.get(r);
+  if (!set) {
+    set = new Set();
+    for (const p of r.paths) for (const b of (p.holder && p.holder.hits) || []) set.add(hitKey(p.op, [b[0] + (p.place ? p.place.x : 0), b[1] + (p.place ? p.place.y : 0), b[2]]));
+    hitCache.set(r, set);
+  }
+  return set.has(hitKey(s.op, s.b));
+}
 /** Where the tool is at move s (a cam-paths segment): the tip and the way it points in world space, its radius and length → null with no tool. */
-function toolPose(host, s) {
+function toolPose(host, s, native = false) {
   const r = S.result;
   const ph = program(host).paths.find((p) => p.op.id === s.op);
   const tool = ph && ph.tool;
@@ -469,13 +709,13 @@ function toolPose(host, s) {
   const h = Math.max(tool.fluteLen, tool.d);
   const lathe = ph.kind === 'lathe';
   const rad = lathe ? Math.max(tool.kind === 'groove' ? tool.d / 2 : tool.kind === 'drill' ? tool.d / 2 : 2 * tool.cornerR, 0.5) : tool.d / 2;
-  const T0 = turnFn(r, S.resultFor), op0 = T0 && opOf(S.resultFor, s.op), flipT = !!(T0 && op0 && (op0.side === 'b') !== turnedView(S.resultFor));
+  const T0 = turnFn(r, S.resultFor), op0 = T0 && opOf(S.resultFor, s.op), flipT = !native && !!(T0 && op0 && (op0.side === 'b') !== turnedView(S.resultFor));
   const tip = (flipT ? (q) => W(T0.p(q)) : W)(inWork(s.fr, s.b));
   // which way the tool points, in the work frame: a leaning move's own direction, a tilted operation's, a lathe tool's (radially out; a drill along Z)
   const dirM0 = s.ta ? s.ta : s.fr && s.fr.Q ? mulMV(s.fr.Q, [0, 0, 1]) : lathe && tool.kind !== 'drill' ? [1, 0, 0] : [0, 0, 1];
   const dirM = flipT ? T0.n(dirM0) : dirM0;
   const up = [0, 1, 2].map((i) => ax.x[i] * dirM[0] + ax.y[i] * dirM[1] + ax.z[i] * dirM[2]);
-  return { rad, h, tip, up };
+  return { rad, h, tip, up, body: tool.holder && !lathe && ph.kind !== 'probe' ? toolOutline(tool) : null, hit: holderHitAt(s) };
 }
 function drawTool(host) {
   const { view, THREE } = host;
@@ -484,11 +724,7 @@ function drawTool(host) {
   if (!r || !all.length || !(S.play > 0)) return;
   const p = toolPose(host, all[Math.min(all.length, S.play) - 1]);
   if (!p) return;
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(p.rad, p.rad, p.h, 24), new THREE.MeshLambertMaterial({ color: '#8a94a3', transparent: true, opacity: 0.8 }));
-  const up = new THREE.Vector3(...p.up);
-  m.position.set(p.tip[0] + up.x * p.h / 2, p.tip[1] + up.y * p.h / 2, p.tip[2] + up.z * p.h / 2);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-  view.setOverlay('manufacture-tool', m);
+  view.setOverlay('manufacture-tool', toolObject(THREE, p, '#8a94a3', 0.8));
 }
 
 // ---------------------------------------------------------------- 0.14 MW.602: the simulation in a window of its own
@@ -497,24 +733,28 @@ function drawTool(host) {
 function simData(host) {
   const r = S.result, st = S.resultFor;
   if (!r || !st || !r.zmap) return null;
-  const all = segs(host), W = toWorldFn(r);
-  const P = r.zmap.positions, pos = new Float32Array(P.length);
-  for (let i = 0; i < P.length; i += 3) { const w = W([P[i], P[i + 1], P[i + 2]]); pos[i] = w[0]; pos[i + 1] = w[1]; pos[i + 2] = w[2]; }
-  const colors = r.zmap.colors && r.zmap.colors.length === P.length ? r.zmap.colors : null;
+  const all = segs(host), W = toWorldFn(r), turn = turnAt(host), T = turn === null ? null : turnFn(r, st);
+  // 0.14 MW.476: two sides give three stocks: both sides done (at the start), side A alone, and both sides seen turned over
+  const inView = (zm, turned) => {
+    const P = zm.positions, out = new Float32Array(P.length);
+    for (let i = 0; i < P.length; i += 3) { const q = [P[i], P[i + 1], P[i + 2]], w = W(turned ? T.p(q) : q); out[i] = w[0]; out[i + 1] = w[1]; out[i + 2] = w[2]; }
+    return { pos: out, idx: zm.indices, colors: zm.colors && zm.colors.length === P.length ? zm.colors : null };
+  };
+  const stock = inView(r.zmap, false), pos = stock.pos;
   const flat = [], ends = new Int32Array(all.length + 1);
   all.forEach((s, j) => {
-    const pts = segPoints(s, 0.05), WO = wFor(r, st, s.op);
+    const pts = segPoints(s, 0.05), WO = T ? W : wFor(r, st, s.op);   // two sides: each side's path in its own view
     for (let i = 0; i < pts.length - 1; i++) flat.push(...WO(inWork(s.fr, pts[i])), ...WO(inWork(s.fr, pts[i + 1])));
     ends[j + 1] = flat.length / 3;
   });
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < pos.length; i += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], pos[i + a]); hi[a] = Math.max(hi[a], pos[i + a]); }
-  const gouges = r.paths.map((p) => ({ name: (opOf(st, p.op) || {}).name || '', n: p.sim ? p.sim.gouges || 0 : 0 }));
+  const gouges = r.paths.filter((p) => p.kind !== 'manual').map((p) => ({ name: (opOf(st, p.op) || {}).name || '', n: p.sim ? p.sim.gouges || 0 : 0 }));
   return {
     segs: all, nameOf: (id) => (opOf(st, id) || {}).name || '',
-    stock: { pos, idx: r.zmap.indices, colors }, trail: { pos: new Float32Array(flat), ends }, bbox: [lo, hi],
-    pose: (k) => toolPose(host, all[Math.min(all.length, k) - 1]),
-    cycle: time(r.time.seconds), sheet: !!r.sheet, gougeTotal: r.report.gouges, deepest: fmt(r.report.deepest), gouges,
+    stock, ...(T ? { turn, stockA: inView(r.zmapA, false), stockB: inView(r.zmap, true) } : {}), trail: { pos: new Float32Array(flat), ends }, bbox: [lo, hi],
+    pose: (k) => toolPose(host, all[Math.min(all.length, k) - 1], !!T), red: new Float32Array(holderRed(host)),
+    cycle: r.time.sides ? t('mfg.sides.times', { a: time(r.time.sides.a), b: time(r.time.sides.b), total: time(r.time.seconds) }) : time(r.time.seconds), sheet: !!r.sheet, gougeTotal: r.report.gouges, deepest: fmt(r.report.deepest), gouges,
   };
 }
 const simKey = (host) => JSON.stringify((study(host) || {}).ops || []) + '|' + JSON.stringify((study(host) || {}).setup || {});
@@ -622,7 +862,7 @@ function setTabs(host, th, label, fn) {
 const refusal = (v, why, s) => t('mfg.tab.refused.' + why, { at: fmt(((s % 1) + 1) % 1 * 100, 1) });
 /** A press on a tab's handle starts a drag (the orbit never sees it); the move shows where it would land, the release writes it. */
 function tabDown(host, ev) {
-  if (ev.target !== host.view.canvas || ev.button !== 0) return;
+  if (ev.target !== host.view.canvas || ev.button !== 0 || S.pickStart) return;   // 0.15 MW.742: a click while picking a start is the start's
   const th = tabsOf(host);
   if (!th) return;
   const w = workAt(host, ev);
@@ -692,6 +932,136 @@ function tabsBlock(host, op, K) {
   if (th && S.tabSel) out.push(K.btn(t('mfg.tabs.delete'), () => { tabDelete(host); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mtabsdelete: '1' } }));
   return out;
 }
+// ---------------------------------------------------------------- 0.15 MW.742: leads, the picked start, drill extras
+
+/** The open Contour and what its toolpath said about where each closed path starts (info.startView), or null. */
+function startsOf(host) {
+  const op = opOf(study(host), S.op);
+  if (S.tab !== 'ops' || !op || op.type !== 'contour' || op.restOf || !S.result || S.finished) return null;
+  const ph = S.result.paths.find((p) => p.op === op.id);
+  const views = ph && ph.info && ph.info.startView;
+  return views && views.length ? { op, views } : null;
+}
+/** A dot where each path is entered; while picking, the outlines to click, drawn at the stock's top. */
+function drawStarts(host) {
+  const { view, THREE } = host;
+  view.setOverlay('manufacture-start', null);
+  const th = startsOf(host);
+  if (!th) return;
+  const W = toWorldFn(S.result), z = S.result.stock.max[2] + 0.05, g = new THREE.Group(), dots = [], lines = [];
+  for (const v of th.views) {
+    dots.push(...W([v.at[0], v.at[1], z]));
+    if (S.pickStart === th.op.id) v.pts.forEach((a, k) => { const b = v.pts[(k + 1) % v.pts.length]; lines.push(...W([a[0], a[1], z]), ...W([b[0], b[1], z])); });
+  }
+  if (lines.length) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+    const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#2fa36b', depthTest: false })); l.renderOrder = 43; g.add(l);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#2fa36b', size: 12, sizeAttenuation: false, depthTest: false })); pts.renderOrder = 44; g.add(pts);
+  g.userData.starts = th.views.map((v) => ({ i: v.i, at: v.at, picked: v.picked }));
+  view.setOverlay('manufacture-start', g);
+}
+/** Keep, change or drop (share null) the start of path i: [path, share of its length] in the operation. */
+function setStart(host, op, i, share) {
+  edit(host, t('mfg.undo.start_point'), (st) => {
+    const o = opOf(st, op.id), list = (o.params.startAt || []).filter((e) => e[0] !== i);
+    if (share !== null) list.push([i, share]);
+    if (list.length) o.params.startAt = list.sort((a, b) => a[0] - b[0]); else delete o.params.startAt;
+  });
+}
+/** A click while picking a start: the nearest outline point. true = the click was for the start. */
+function startClick(host, ev) {
+  const th = startsOf(host);
+  if (!ev || !th || S.pickStart !== th.op.id) return false;
+  const w = workAt(host, ev);
+  if (!w) return false;
+  let best = null;
+  for (const v of th.views) { v.cum = null; const n = nearOnLoop(v, w.q); if (n.d < w.tol * 4 && (!best || n.d < best.d)) best = { v, ...n }; }
+  if (!best) { host.status(t('mfg.start.miss'), true); return true; }
+  S.pickStart = null;
+  setStart(host, th.op, best.v.i, +best.s.toFixed(9));
+  host.status(t('mfg.start.set'));
+  host.renderPanel();
+  return true;
+}
+/** Contour: the lead-in, the lead-out and the start point. */
+function leadBlock(host, op, p, K) {
+  const { el } = host, out = [];
+  const set = (label, fn) => edit(host, label, (s) => fn(opOf(s, op.id)));
+  for (const [key, lenKey, name, lenName] of [['leadIn', 'leadInLen', 'mfg.param.lead_in', 'mfg.param.lead_in_len'], ['leadOut', 'leadOutLen', 'mfg.param.lead_out', 'mfg.param.lead_out_len']]) {
+    const kind = op.params[key] || 'arc';
+    const sel = K.sel(LEAD_KINDS.map((k) => [k, t('mfg.lead.kind.' + k)]), kind, (v) => { set(t(name), (o) => { if (v === 'arc') delete o.params[key]; else o.params[key] = v; }); host.renderPanel(); });
+    sel.dataset.mparam = key;
+    out.push(...K.field(t(name), sel));
+    if (kind === 'square' || kind === 'tangent') {
+      const len = K.num(op.params[lenKey] ?? LEAD_LENGTH, (x) => set(t(lenName), (o) => { o.params[lenKey] = x; }), { min: 0.1, max: 500, q: 'len' });
+      len.dataset.mparam = lenKey;
+      out.push(...K.field(t(lenName), len));
+    }
+  }
+  out.push(el('p', { className: 'pc-note span', dataset: { mleadnote: '1' } }, t('mfg.lead.note')));
+  const views = (p && p.info && p.info.startView) || [];
+  for (const v of views.slice(0, 12)) {
+    const name = views.length > 1 ? t('mfg.start.along_n', { n: v.i + 1 }) : t('mfg.start.along');
+    const kept = (op.params.startAt || []).find((e) => e[0] === v.i);
+    const num = K.num(kept ? +(kept[1] * 100).toFixed(3) : null, (x) => { setStart(host, op, v.i, x === null ? null : x / 100); host.renderPanel(); }, { min: 0, max: 100, nullable: true });
+    num.dataset.mstart = String(v.i); num.setAttribute('aria-label', name);
+    out.push(...K.field(name, num));
+  }
+  if (views.length) {
+    const on = S.pickStart === op.id;
+    const acts = el('div', { className: 'pc-actions span' }, K.btn(on ? t('mfg.start.cancel') : t('mfg.start.pick'), () => { S.pickStart = on ? null : op.id; S.picking = false; S.pickOrient = false; host.status(on ? t('mfg.pick.done') : t('mfg.start.picking'), !on); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (on ? ' is-primary' : ''), { dataset: { mpickstart: '1' }, 'aria-pressed': String(on) }));
+    if (op.params.startAt) acts.append(K.btn(t('mfg.start.auto'), () => { S.pickStart = null; set(t('mfg.undo.start_point'), (o) => { delete o.params.startAt; }); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mstartauto: '1' } }));
+    out.push(acts, el('p', { className: 'pc-note span' }, t('mfg.start.note')));
+  }
+  return out;
+}
+const holeCache = new WeakMap();
+/** The part's round holes along the operation's tool direction (kept until the part or the direction changes). */
+function holesOf(host, st, op) {
+  const rg = host.regen;
+  if (!rg || !rg.mesh || !rg.faces) return [];
+  const key = JSON.stringify([st.setup.axis, op.orient || null]);
+  let by = holeCache.get(rg);
+  if (!by) holeCache.set(rg, (by = new Map()));
+  if (!by.has(key)) { try { by.set(key, machineModel(rg, st.setup, op.orient).holes().map((h) => ({ d: h.d }))); } catch { return []; } }
+  return by.get(key);
+}
+/** Drill: the wait at the bottom, shrinking pecks, the diameter range and the sizes found. */
+function drillBlock(host, st, op, p, K) {
+  const { el } = host, out = [];
+  const set = (label, fn) => edit(host, label, (s) => fn(opOf(s, op.id)));
+  const opt = (key, name, max, shown, keepZero = false) => {
+    const num = K.num(shown, (x) => { set(t(name), (o) => { if (x > 0 || keepZero) o.params[key] = x; else delete o.params[key]; }); host.renderPanel(); }, { min: keepZero ? 0.05 : 0, max, q: /^(peck|dia)/.test(key) ? 'len' : null });
+    num.dataset.mparam = key;
+    out.push(...K.field(t(name), num));
+  };
+  const note = (key, vars, mark, kinds) => out.push(el('p', { className: 'pc-note span', dataset: { [mark]: '1' } }, kinds ? PU.say(t, key, vars, kinds) : t(key, vars)));
+  const tl = st.tools.find((x) => x.id === op.tool), tip = tl && toolProfile(tl).tip;
+  if (tip && op.params.fullDiameter) note('mfg.drill.tip_note', { tip: fmt(tip) }, 'mtipnote', { tip: 'len' });
+  opt('dwell', 'mfg.param.dwell', 600, op.params.dwell || 0);
+  if (op.params.dwell > 0) note('mfg.drill.dwell_note', {}, 'mdwellnote');
+  if (op.params.cycle !== 'drill') {
+    opt('peckReduce', 'mfg.param.peck_reduce', 100, op.params.peckReduce || 0);
+    if (op.params.peckReduce > 0) {
+      opt('peckMin', 'mfg.param.peck_min', 100, op.params.peckMin ?? Math.min(1, op.params.peck), true);
+      note('mfg.drill.reduce_note', {}, 'mreducenote');
+      if (p && p.info && p.info.pecks) note('mfg.drill.pecks', { list: p.info.pecks.slice(0, 40).map((v) => fmt(v)).join(', ') + (p.info.pecks.length > 40 ? ', …' : '') }, 'mpecks', { list: 'len' });
+    }
+  }
+  opt('diaMin', 'mfg.param.dia_min', 250, op.params.diaMin || 0);
+  opt('diaMax', 'mfg.param.dia_max', 250, op.params.diaMax || 0);
+  if ((op.params.diaMin > 0 || op.params.diaMax > 0) && op.geo.faces.length) note('mfg.drill.range_unused', {}, 'mrangeunused');
+  const sizes = holeSizes(holesOf(host, st, op), op.params.diaMin || 0, op.params.diaMax || 0);
+  if (sizes.length) {
+    const dl = el('dl', { className: 'pc-dl span', dataset: { mholesizes: '1' } });
+    for (const g of sizes.slice(0, 40)) dl.append(el('dt', { dataset: { mhole: fmt(g.d), in: g.inRange ? '1' : '0' } }, t(g.inRange ? 'mfg.drill.size_in' : 'mfg.drill.size_row', { d: dim(g.d), n: g.n })),
+      el('dd', {}, g.threads.length ? t('mfg.drill.taps', { list: g.threads.join(', ') }) : t('mfg.drill.no_tap')));
+    out.push(el('p', { className: 'pc-props-sub span' }, t('mfg.drill.sizes')), dl);
+  }
+  return out;
+}
 /** A solid from a flat outline (and holes), between two heights, in the work frame → world. */
 function solid(host, outer, holes, z0, z1, color, opacity = 1) {
   const { THREE } = host, W = toWorldFn(S.result);
@@ -735,6 +1105,7 @@ function drawFinished(host) {
 function marks(host) {
   drawShapes(host);
   drawTabs(host);
+  drawStarts(host);
   const st = study(host), op = opOf(st, S.op), rg = host.regen;
   if (!op || !rg || !rg.faces || S.tab !== 'ops') { host.view.setMarks(null); return; }
   const faces = op.geo.faces.map((f) => rg.faces.findIndex((x) => x.name === f.name && Math.hypot(x.at[0] - f.at[0], x.at[1] - f.at[1], x.at[2] - f.at[2]) < 1e-3)).filter((i) => i >= 0);
@@ -745,6 +1116,7 @@ function marks(host) {
 // ---------------------------------------------------------------- operations
 
 function addOp(host, type) {
+  if (type === 'manual') { addManual(host); return; }
   const flatJob = sheetJob(host);
   if (flatJob && type !== 'pocket' && type !== 'contour') { host.status(t('mfg.sk.needs_solid')); return; }
   if (!flatJob && !(host.regen?.exact || host.regen?.named)) { host.status(exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_loading'))); return; }
@@ -763,6 +1135,49 @@ function addOp(host, type) {
   S.tab = 'ops'; S.op = made.id; S.picking = !!NEEDS_GEO[type]; S.pickOrient = false;
   host.renderPanel();
   if (S.picking) host.status(type === 'drill' ? t('mfg.pick.start_drill') : type === 'probe' ? t('mfg.pick.start_probe') : flatJob ? t('mfg.sk.pick') : t('mfg.pick.start'), true);
+}
+// 0.15 MW.725: a step of the person's own G-code. It needs no tool, no geometry and no solid.
+function addManual(host) {
+  let made = null;
+  edit(host, t('mfg.undo.add_manual'), (s) => { made = newOp('manual', { name: uniqueName(s, OP_TYPES.manual) }); s.ops.push(made); });
+  S.tab = 'ops'; S.op = made.id; S.picking = false; S.pickOrient = false;
+  host.renderPanel();
+  host.status(t('mfg.manual.added'));
+}
+function renderManual(host, box, st, op, K) {
+  const { el } = host;
+  const i = st.ops.indexOf(op);
+  const set = (label, fn) => edit(host, label, (s) => fn(opOf(s, op.id)));
+  const name = el('input', { type: 'text', className: 'pc-input', id: 'pc-mname', value: op.name, maxLength: 80 });
+  name.addEventListener('change', () => set(t('mfg.undo.rename_op'), (o) => { o.name = name.value.trim() || OP_TYPES.manual; }));
+  const g = el('div', { className: 'pc-props' }, el('p', { className: 'pc-props-sub' }, OP_TYPES.manual), ...K.field(t('mfg.op.name'), name));
+  if (st.setup.sides) {
+    const sideSel = K.sel([['a', t('mfg.sides.a')], ['b', t('mfg.sides.b')]], op.side === 'b' ? 'b' : 'a', (v) => set(t('mfg.sides.op_side'), (o) => { if (v === 'b') o.side = 'b'; else delete o.side; }));
+    sideSel.dataset.mopside = '1';
+    g.append(...K.field(t('mfg.sides.op_side'), sideSel));
+  }
+  const area = el('textarea', { className: 'pc-input', id: 'pc-mlines', rows: 6, wrap: 'off', 'aria-label': t('mfg.manual.lines'), 'aria-describedby': 'pc-mlines-warn', dataset: { mlines: '1' } });
+  area.value = (op.lines || []).join('\n');
+  area.spellcheck = false;
+  for (const [k, v] of [['font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'], ['width', '100%'], ['white-space', 'pre'], ['overflow', 'auto']]) area.style.setProperty(k, v);   // i18n-ignore: a font list and CSS
+  const warn = el('div', { className: 'pc-msg is-warn', id: 'pc-mlines-warn', role: 'status', dataset: { mmanualwarn: '1' } }, el('p', {}, t('mfg.manual.not_read')));
+  const say = () => { warn.hidden = !manualNotRead(area.value.split('\n')); };
+  area.addEventListener('input', say);
+  area.addEventListener('change', () => {
+    const lines = cleanManualLines(area.value);
+    const cut = area.value.replace(/\s+$/, '').split('\n');
+    if (cut.length > MANUAL_LIMITS.lines || cut.some((l) => Array.from(l).length > MANUAL_LIMITS.chars)) host.status(t('mfg.manual.cut', { lines: MANUAL_LIMITS.lines, chars: MANUAL_LIMITS.chars }), true);
+    area.value = lines.join('\n');
+    set(t('mfg.undo.manual_lines'), (o) => { if (JSON.stringify(o.lines) === JSON.stringify(lines)) return; o.lines = lines; });
+  });
+  say();
+  const acts = el('div', { className: 'pc-actions' },
+    K.btn(t('mfg.op.up'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === 0) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i - 1, 0, x); }), 'pc-btn btn-line btn-xs-cc', { disabled: i === 0, dataset: { mup: '1' } }),
+    K.btn(t('mfg.op.down'), () => edit(host, t('mfg.undo.move_op'), (s) => { if (i === s.ops.length - 1) return false; const [x] = s.ops.splice(i, 1); s.ops.splice(i + 1, 0, x); }), 'pc-btn btn-line btn-xs-cc', { disabled: i === st.ops.length - 1, dataset: { mdown: '1' } }),
+    K.btn(op.suppressed ? t('mfg.op.unsuppress') : t('mfg.op.suppress'), () => set(op.suppressed ? t('mfg.undo.unsuppress') : t('mfg.undo.suppress'), (o) => { o.suppressed = !o.suppressed; }), 'pc-btn btn-line btn-xs-cc', { dataset: { msuppress: '1' } }),
+    K.btn(t('mfg.op.delete'), () => { edit(host, t('mfg.undo.delete_op'), (s) => { s.ops = s.ops.filter((o) => o.id !== op.id); }); S.op = null; host.renderPanel(); }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { mdelete: '1' } }));
+  box.append(el('div', { className: 'pc-block' }, g, el('p', { className: 'pc-note' }, t('mfg.manual.lines')), area, warn,
+    el('p', { className: 'pc-note' }, t('mfg.manual.note', { lines: MANUAL_LIMITS.lines, chars: MANUAL_LIMITS.chars })), acts));
 }
 function uniqueName(s, base) { let n = 1; while (s.ops.some((o) => o.name === base + ' ' + n)) n++; return base + ' ' + n; }
 
@@ -896,7 +1311,7 @@ function geoWords(host, op) {
   const words = op.geo.faces.map((f) => {
     const x = rg && rg.faces ? rg.faces.find((g) => g.name === f.name) : null;
     if (!x) return t('mfg.geo.gone');
-    return x.type === 'cylinder' ? t('mfg.geo.round', { d: fmt(2 * x.r) }) : x.type === 'plane' ? t('mfg.geo.flat') : t('mfg.geo.other', { type: x.type });
+    return x.type === 'cylinder' ? t('mfg.geo.round', { d: dim(2 * x.r) }) : x.type === 'plane' ? t('mfg.geo.flat') : t('mfg.geo.other', { type: x.type });
   });
   const counts = {};
   for (const w of words) counts[w] = (counts[w] || 0) + 1;
@@ -912,13 +1327,20 @@ function kit(host) {
   const { el } = host;
   let uid = 0;
   const id = () => 'pc-m' + Math.random().toString(36).slice(2, 8) + (++uid);
-  const field = (label, input) => [el('label', { htmlFor: input.id }, label), input];
-  const num = (value, onchange, { min = null, max = null, nullable = false } = {}) => {
+  const field = (label, input) => {
+    const unit = input.dataset?.unit;   // MW.745: this box shows another unit than the label was written for
+    const words = !unit ? label : PU.words(label) !== label ? PU.words(label) : label + ' (' + unit + ')';
+    return [el('label', { htmlFor: input.id }, words), input];
+  };
+  const num = (value, onchange, { min = null, max = null, nullable = false, q = null } = {}) => {   // q: 'len' | 'feed' | 'speed' (MW.745)
     const i = el('input', { type: 'number', className: 'pc-input', id: id(), value: value === null || value === undefined ? '' : fmt(value, 6), step: 'any', inputMode: 'decimal' });
+    if (q) PU.boxFor(i, value ?? '', q);
+    const shown = i.value;
+    const bound = (v) => (q && !PU.isMm() ? PU.num(v, q) : v);
     i.addEventListener('change', () => {
       if (nullable && i.value.trim() === '') { onchange(null); return; }
-      const v = Number(i.value);
-      if (i.value.trim() === '' || !Number.isFinite(v) || (min !== null && v < min) || (max !== null && v > max)) { host.status(min !== null && max !== null ? t('mfg.num.range', { min, max }) : min !== null ? t('mfg.num.from', { min }) : max !== null ? t('mfg.num.to', { max }) : t('mfg.num.any')); i.value = value === null ? '' : fmt(value, 6); return; }
+      const v = q ? PU.boxMm(i.value, q) : Number(i.value);
+      if (i.value.trim() === '' || !Number.isFinite(v) || (min !== null && v < min) || (max !== null && v > max)) { host.status(min !== null && max !== null ? t('mfg.num.range', { min: bound(min), max: bound(max) }) : min !== null ? t('mfg.num.from', { min: bound(min) }) : max !== null ? t('mfg.num.to', { max: bound(max) }) : t('mfg.num.any')); i.value = shown; return; }
       onchange(v);
     });
     return i;
@@ -942,7 +1364,7 @@ function renderPanel(host, box) {
   const K = kit(host);
   const st = study(host);
   const tabs = el('div', { className: 'pc-actions', role: 'group', 'aria-label': t('mfg.panel.aria') },
-    ...[['ops', t('mfg.tab.ops')], ['setup', t('mfg.tab.setup')], ['tools', t('mfg.tab.tools')], ['cost', t('mfg.tab.cost')]].map(([k, l]) => K.btn(l, () => { S.tab = k; S.picking = false; host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc' + (S.tab === k ? ' is-primary' : ''), { 'aria-pressed': String(S.tab === k), dataset: { mtab: k } })));
+    ...[['ops', t('mfg.tab.ops')], ['setup', t('mfg.tab.setup')], ['tools', t('mfg.tab.tools')], ['cost', t('mfg.tab.cost')]].map(([k, l]) => K.btn(l, () => { S.tab = k; S.picking = false; S.pickStart = null; host.renderPanel(); if (study(host)?.setup.sides) draw(host); }, 'pc-btn btn-line btn-xs-cc' + (S.tab === k ? ' is-primary' : ''), { 'aria-pressed': String(S.tab === k), dataset: { mtab: k } })));
   box.append(el('div', { className: 'pc-block' }, tabs));
   if (S.tab === 'cost') { renderCost(host, box, K); marks(host); return t('mfg.ws.label'); }   // needs no CAM setup
   if (!st) {
@@ -972,10 +1394,10 @@ function pinBlock(host, g, st, K, sd) {
   const pins = sd.pins || [];
   g.append(el('p', { className: 'pc-props-sub' }, t('mfg.sides.pins')));
   if (drills.length) { const ps = K.sel(drills.map((x) => [x.id, x.name || ('D' + x.d)]), tl ? tl.id : '', (v) => set(t('mfg.sides.pins'), (q) => { q.pinTool = v; })); ps.dataset.mpintool = '1'; g.append(...K.field(t('mfg.sides.pin_tool'), ps)); }
-  const dia = K.num(Number.isFinite(sd.pinDia) ? sd.pinDia : null, (v) => set(t('mfg.sides.pins'), (q) => { if (v === null) delete q.pinDia; else q.pinDia = v; }), { min: 0.1, max: 100, nullable: true }); dia.dataset.mpindia = '1';
-  const dep = K.num(sd.pinDepth ?? 6, (v) => set(t('mfg.sides.pins'), (q) => { q.pinDepth = v; }), { min: 0, max: 500 }); dep.dataset.mpindepth = '1';
+  const dia = K.num(Number.isFinite(sd.pinDia) ? sd.pinDia : null, (v) => set(t('mfg.sides.pins'), (q) => { if (v === null) delete q.pinDia; else q.pinDia = v; }), { min: 0.1, max: 100, nullable: true, q: 'len' }); dia.dataset.mpindia = '1';
+  const dep = K.num(sd.pinDepth ?? 6, (v) => set(t('mfg.sides.pins'), (q) => { q.pinDepth = v; }), { min: 0, max: 500, q: 'len' }); dep.dataset.mpindepth = '1';
   g.append(...K.field(t('mfg.sides.pin_dia'), dia), ...K.field(t('mfg.sides.pin_depth'), dep));
-  if (tl && Number.isFinite(pd) && Math.abs(pd - tl.d) > 0.01) g.append(el('p', { className: 'pc-note span', dataset: { mpinwarn: '1' } }, t('mfg.sides.pin_tool_size', { pin: pd, tool: tl.d })));
+  if (tl && Number.isFinite(pd) && Math.abs(pd - tl.d) > 0.01) g.append(el('p', { className: 'pc-note span', dataset: { mpinwarn: '1' } }, PU.say(t, 'mfg.sides.pin_tool_size', { pin: pd, tool: tl.d }, { pin: 'len', tool: 'len' })));
   pins.forEach((p, i) => {
     const why = model ? pinProblem(model, sd, p, tr, pd) : null;
     const move = (k, v) => set(t('mfg.sides.pins'), (q) => {
@@ -983,23 +1405,92 @@ function pinBlock(host, g, st, K, sd) {
       q.pins[i][k] = v;
       if (j >= 0) q.pins[j] = pinTwin(model, sd, q.pins[i]) || q.pins[j];
     });
-    const x = K.num(p[0], (v) => move(0, v), { min: -100000, max: 100000 }); x.dataset.mpinx = String(i);
-    const y = K.num(p[1], (v) => move(1, v), { min: -100000, max: 100000 }); y.dataset.mpiny = String(i);
-    const del = K.btn(t('mfg.sides.pin_del'), () => { set(t('mfg.sides.pin_del'), (q) => { const me = q.pins[i], tw = model ? pinTwin(model, sd, me) : null; q.pins = q.pins.filter((o) => o !== me && !(tw && same(o, tw))); if (!q.pins.length) delete q.pins; }); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mpindel: String(i) } });
+    const x = K.num(p[0], (v) => move(0, v), { min: -100000, max: 100000, q: 'len' }); x.dataset.mpinx = String(i);
+    const y = K.num(p[1], (v) => move(1, v), { min: -100000, max: 100000, q: 'len' }); y.dataset.mpiny = String(i);
+    const del = K.btn(t('mfg.sides.pin_del'), () => { removePin(host, i); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mpindel: String(i) } });
     g.append(el('div', { className: 'pc-row', dataset: { mpin: String(i) } }, el('span', {}, t('mfg.sides.pin_n', { n: i + 1 })), x, y, del));
     if (why) g.append(el('p', { className: 'pc-note span', dataset: { mpinwhy: String(i) } }, why));
   });
-  g.append(K.btn(t('mfg.sides.pin_add'), () => {
-    set(t('mfg.sides.pins'), (q) => {
-      if (!model) return;
-      const have = q.pins || [];
-      const add = !have.length ? proposePins(model, q) : [[model.stock0.min[0] + 10, model.stock0.min[1] + 10]];
-      const all = have.slice();
-      for (const p of add) { all.push(p); const tw = pinTwin(model, q, p); if (tw && !all.some((o) => same(o, tw))) all.push(tw); }
-      q.pins = all;
+  g.append(K.btn(t('mfg.sides.pin_add'), () => { editPins(host, t('mfg.sides.pin_add')); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mpinadd: '1' } }), el('p', { className: 'pc-note span' }, t('mfg.sides.pins_note')));
+}
+/** 0.15 MW.727: what the program has to say about its places: typed stock too small, parts that overlap. */
+function patternWarnings(el, r) {
+  const p = r && r.pattern;
+  if (!p) return [];
+  const say = (kind, text) => el('div', { className: 'pc-msg is-warn span', role: 'status', dataset: { mpatternwarn: kind } }, el('p', {}, text));
+  return [...(p.outside.length ? [say('outside', t('mfg.pattern.outside', { list: p.outside.slice(0, 20).join(', ') + (p.outside.length > 20 ? ' …' : ''), n: p.outside.length }))] : []),
+    ...(p.overlap ? [say('overlap', t('mfg.pattern.overlap'))] : [])];
+}
+/** 0.15 MW.727: Pattern of the setup: the same part at more places (rows and columns, or typed offsets). */
+function patternBlock(host, g, st, K) {
+  const { el } = host;
+  const p = st.setup.pattern || null, why = patternRefusal(st);
+  g.append(el('p', { className: 'pc-props-sub' }, t('mfg.pattern.title')));
+  const put = (next) => edit(host, t('mfg.undo.pattern'), (x) => { if (next) x.setup.pattern = next; else delete x.setup.pattern; });
+  if (why) {
+    g.append(el('p', { className: 'pc-note span', dataset: { mpatternno: why } }, t('mfg.pattern.no.' + why)));
+    if (p) g.append(K.btn(t('mfg.pattern.remove'), () => put(null), 'pc-btn btn-line btn-xs-cc', { dataset: { mpatternremove: '1' } }));
+    return;
+  }
+  const change = (fn) => {
+    const next = JSON.parse(JSON.stringify(p));
+    fn(next);
+    let clean;
+    try { clean = cleanPattern(next); } catch (e) { host.status(e.message, true); host.renderPanel(); return; }
+    put(clean);
+  };
+  const turnOn = (kind) => {
+    // the first spacing: one part's stock, so the places do not overlap
+    const s = !p && S.result && S.result.stock, w = s ? Math.ceil(s.max[0] - s.min[0]) : 100, h = s ? Math.ceil(s.max[1] - s.min[1]) : 100;
+    if (!p) put(cleanPattern({ kind, nx: 2, ny: 1, dx: w, dy: h, list: kind === 'list' ? [[0, 0], [w, 0]] : [] }));   // empty: typed places start from the grid's
+    else change((q) => {
+      // to typed places with none typed yet: start from the places the rows and columns gave
+      if (kind === 'list' && !q.list.length) q.list = placesOf(q).map((x) => [x.x, x.y]);
+      q.kind = kind;
+      if (kind === 'grid') { if (q.nx > 1 && !q.dx) q.dx = w; if (q.ny > 1 && !q.dy) q.dy = h; }
     });
-    host.renderPanel();
-  }, 'pc-btn btn-line btn-xs-cc', { dataset: { mpinadd: '1' } }), el('p', { className: 'pc-note span' }, t('mfg.sides.pins_note')));
+  };
+  const kind = K.sel([['', t('mfg.pattern.off')], ['grid', t('mfg.pattern.grid')], ['list', t('mfg.pattern.list')]], p ? p.kind : '', (v) => (v ? turnOn(v) : put(null)));
+  kind.dataset.mpattern = 'kind';
+  g.append(...K.field(t('mfg.pattern.kind'), kind));
+  if (!p) return;
+  if (p.kind === 'grid') {
+    for (const [key, label, lo, hi] of [['nx', 'mfg.pattern.nx', 1, PATTERN_LIMITS.count], ['dx', 'mfg.pattern.dx', -PATTERN_LIMITS.span, PATTERN_LIMITS.span], ['ny', 'mfg.pattern.ny', 1, PATTERN_LIMITS.count], ['dy', 'mfg.pattern.dy', -PATTERN_LIMITS.span, PATTERN_LIMITS.span]]) {
+      const e = K.num(p[key], (v) => change((q) => { q[key] = v; }), { min: lo, max: hi, q: key[0] === 'd' ? 'len' : null });
+      e.dataset.mpattern = key;
+      g.append(...K.field(t(label), e));
+    }
+  } else {
+    const area = el('textarea', { className: 'pc-input', id: 'pc-mplaces', rows: 5, wrap: 'off', 'aria-label': PU.words(t('mfg.pattern.typed')), dataset: { mpattern: 'list' } });
+    const typed = p.list.map(([x, y]) => `${PU.isMm() ? fmt(x, 6) : PU.num(x, 'len', undefined, 6)}, ${PU.isMm() ? fmt(y, 6) : PU.num(y, 'len', undefined, 6)}`).join('\n');
+    area.value = typed;
+    area.spellcheck = false;
+    area.style.setProperty('width', '100%');
+    area.addEventListener('change', () => {
+      if (area.value === typed) return;
+      const r = parsePlaces(PU.isMm() ? area.value : area.value.replace(/-?(\d+(\.\d*)?|\.\d+)/g, (n) => String(Number((Number(n) * PU.perUnit()).toPrecision(15)))));
+      if (r.line) { host.status(t('mfg.pattern.err.line', { n: r.line }), true); return; }   // the typed text stays, to be put right
+      if (JSON.stringify(r.list) !== JSON.stringify(p.list)) change((q) => { q.list = r.list; q.off = []; });
+    });
+    g.append(el('p', { className: 'pc-note span' }, PU.words(t('mfg.pattern.typed'))), el('div', { className: 'span' }, area));
+  }
+  const order = K.sel([['op', t('mfg.pattern.order_op')], ['place', t('mfg.pattern.order_place')]], p.order, (v) => change((q) => { q.order = v; }));
+  order.dataset.mpattern = 'order';
+  g.append(...K.field(t('mfg.pattern.order'), order));
+  if (p.order === 'place') g.append(el('p', { className: 'pc-note span' }, t('mfg.pattern.order_place_note')));
+  const places = placesOf(p), on = places.filter((x) => x.on).length;
+  const list = el('div', { className: 'pc-checks span', role: 'group', 'aria-label': t('mfg.pattern.places'), dataset: { mplaces: String(places.length) } },
+    ...places.map((pl) => K.check(t('mfg.pattern.place', { n: pl.n, x: dim(pl.x), y: dim(pl.y) }), pl.on, (v) => change((q) => {
+      const off = new Set(q.off);
+      if (v) off.delete(pl.n - 1); else off.add(pl.n - 1);
+      q.off = [...off];
+    }), { dataset: { mplace: String(pl.n) }, disabled: pl.on && on === 1 })));
+  list.style.setProperty('max-height', '12rem');
+  list.style.setProperty('overflow', 'auto');
+  g.append(el('p', { className: 'pc-note span', dataset: { mplacecount: on + '/' + places.length } }, t('mfg.pattern.count', { on, of: places.length })), list,
+    el('p', { className: 'pc-note span' }, t('mfg.pattern.note')));
+  if (st.ops.some((o) => o.type === 'probe' || o.type === 'manual')) g.append(el('p', { className: 'pc-note span', dataset: { mpatternsteps: '1' } }, t('mfg.pattern.steps_note')));
+  g.append(...patternWarnings(el, S.result));
 }
 function renderSetup(host, box, st, K) {
   const { el } = host;
@@ -1017,20 +1508,21 @@ function renderSetup(host, box, st, K) {
   if (flatJob) {
     // 0.14 MW.275: with no solid the tool axis is the sketch's own and the stock is a sheet round its shapes
     const keep = [...g.children].slice(3, 5);
-    const thick = K.num(s.stock.thickness, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.thickness = v; }), { min: 0.01, max: 1000 });
-    const margin = K.num(s.stock.margin, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.margin = v; }), { min: 0, max: 1000 });
+    const thick = K.num(s.stock.thickness, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.thickness = v; }), { min: 0.01, max: 1000, q: 'len' });
+    const margin = K.num(s.stock.margin, (v) => set(t('mfg.undo.sheet'), (x) => { x.stock.margin = v; }), { min: 0, max: 1000, q: 'len' });
     thick.dataset.msheet = 'thickness'; margin.dataset.msheet = 'margin';
     g.replaceChildren(g.children[0], ...keep, el('p', { className: 'pc-props-sub' }, t('mfg.stock')), ...K.field(t('mfg.sk.thickness'), thick), ...K.field(t('mfg.sk.margin'), margin), el('p', { className: 'pc-note span' }, t('mfg.sk.sheet_note')));
   } else if (s.stock.mode === 'offset') g.append(
-    ...K.field(t('mfg.setup.side'), (() => { const e = K.num(s.stock.side, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.side = v; }), { min: 0, max: 1000 }); e.dataset.mstockside = '1'; return e; })()),
-    ...K.field(t('mfg.setup.top'), K.num(s.stock.top, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.top = v; }), { min: 0, max: 1000 })),
-    ...K.field(t('mfg.param.bottom_off'), K.num(s.stock.bottom, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.bottom = v; }), { min: 0, max: 1000 })));
+    ...K.field(t('mfg.setup.side'), (() => { const e = K.num(s.stock.side, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.side = v; }), { min: 0, max: 1000, q: 'len' }); e.dataset.mstockside = '1'; return e; })()),
+    ...K.field(t('mfg.setup.top'), K.num(s.stock.top, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.top = v; }), { min: 0, max: 1000, q: 'len' })),
+    ...K.field(t('mfg.param.bottom_off'), K.num(s.stock.bottom, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.bottom = v; }), { min: 0, max: 1000, q: 'len' })));
   else {
-    if (s.stock.kind === 'cylinder') g.append(...K.field(t('mfg.setup.radius'), K.num(s.stock.r, (v) => set(t('mfg.undo.stock_radius'), (x) => { x.stock.r = v; }), { min: 0.1, max: 2500 })));
-    else ['X', 'Y'].forEach((a, i) => g.append(...K.field(t('mfg.setup.axis_size', { axis: a }), K.num(s.stock.size[i], (v) => set(t('mfg.undo.stock_size'), (x) => { x.stock.size[i] = v; }), { min: 0.1, max: 5000 }))));
-    g.append(...K.field(t('mfg.setup.axis_size', { axis: 'Z' }), K.num(s.stock.size[2], (v) => set(t('mfg.undo.stock_size'), (x) => { x.stock.size[2] = v; }), { min: 0.1, max: 5000 })),
-      ...K.field(t('mfg.setup.above'), K.num(s.stock.top, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.top = v; }), { min: 0, max: 1000 })));
+    if (s.stock.kind === 'cylinder') g.append(...K.field(t('mfg.setup.radius'), K.num(s.stock.r, (v) => set(t('mfg.undo.stock_radius'), (x) => { x.stock.r = v; }), { min: 0.1, max: 2500, q: 'len' })));
+    else ['X', 'Y'].forEach((a, i) => g.append(...K.field(t('mfg.setup.axis_size', { axis: a }), K.num(s.stock.size[i], (v) => set(t('mfg.undo.stock_size'), (x) => { x.stock.size[i] = v; }), { min: 0.1, max: 5000, q: 'len' }))));
+    g.append(...K.field(t('mfg.setup.axis_size', { axis: 'Z' }), K.num(s.stock.size[2], (v) => set(t('mfg.undo.stock_size'), (x) => { x.stock.size[2] = v; }), { min: 0.1, max: 5000, q: 'len' })),
+      ...K.field(t('mfg.setup.above'), K.num(s.stock.top, (v) => set(t('mfg.undo.stock_offset'), (x) => { x.stock.top = v; }), { min: 0, max: 1000, q: 'len' })));
   }
+  patternBlock(host, g, st, K);   // 0.15 MW.727
   g.append(
     el('p', { className: 'pc-props-sub' }, t('mfg.setup.material_machine')),
     ...K.field(t('mfg.setup.material'), K.sel(Object.entries(MATERIALS).map(([k, v]) => [k, v.label]), s.material, (v) => set(t('mfg.setup.material'), (x) => { x.material = v; }))),
@@ -1039,7 +1531,7 @@ function renderSetup(host, box, st, K) {
     el('p', { className: 'pc-note span' }, t('mfg.machine.note')),
     ...K.field(t('mfg.post'), K.sel(postOptions(st), s.machine.post, (v) => choosePost(host, st, v, t('mfg.post')))),
     ...K.field(t('mfg.setup.max_rpm'), K.num(s.machine.maxRpm, (v) => set(t('mfg.undo.spindle'), (x) => { x.machine.maxRpm = v; }), { min: 100, max: 200000 })),
-    ...K.field(t('mfg.setup.rapid'), K.num(s.machine.rapid, (v) => set(t('mfg.undo.rapid'), (x) => { x.machine.rapid = v; }), { min: 10, max: 200000 })),
+    ...K.field(t('mfg.setup.rapid'), K.num(s.machine.rapid, (v) => set(t('mfg.undo.rapid'), (x) => { x.machine.rapid = v; }), { min: 10, max: 200000, q: 'feed' })),
     ...K.field(t('mfg.setup.tool_change'), K.num(s.machine.toolChange, (v) => set(t('mfg.undo.tool_change'), (x) => { x.machine.toolChange = v; }), { min: 0, max: 3600 })),
     ...K.field(t('mfg.setup.kin'), (() => { const e = K.sel(KINEMATICS.map((k) => [k, t('mfg.kin.' + k)]), s.machine.kin || 'none', (v) => set(t('mfg.undo.machine_axes'), (x) => { x.machine.kin = v; })); e.dataset.mkin = '1'; return e; })()),
     ...K.field(t('mfg.setup.coolant'), K.sel([['flood', t('mfg.setup.flood')], ['mist', t('mfg.setup.mist')], ['off', t('mfg.setup.coolant_off')]], s.coolant, (v) => set(t('mfg.setup.coolant'), (x) => { x.coolant = v; }))),
@@ -1053,17 +1545,17 @@ function renderSetup(host, box, st, K) {
       ...K.field(t('mfg.setup.rotary_in'), K.sel([['table', t('mfg.setup.rotary_table')], ['head', t('mfg.setup.rotary_head')]], mc.rotaryIn || 'table', (v) => set(t('mfg.undo.machine_axes'), (x) => { x.machine.rotaryIn = v; }))),
       K.check(t('mfg.setup.tcp'), !!mc.tcp, (v) => set(t('mfg.undo.machine_axes'), (x) => { x.machine.tcp = v; }), { dataset: { mtcp: '1' } }));
     if (mc.kin === 'ac' || mc.kin === 'bc') g.append(...K.field(t('mfg.setup.tilt_max'), K.num(mc.tiltMax ?? 110, (v) => set(t('mfg.undo.machine_axes'), (x) => { x.machine.tiltMax = v; }), { min: 0, max: 180 })));
-    if (!mc.tcp && (mc.rotaryIn || 'table') === 'table') ['X', 'Y', 'Z'].forEach((a, i) => g.append(...K.field(t('mfg.setup.pivot', { axis: a }), K.num(pv[i], (v) => set(t('mfg.undo.machine_axes'), (x) => { const q = (x.machine.pivot || [0, 0, 0]).slice(); q[i] = v; x.machine.pivot = q; }), { min: -100000, max: 100000 }))));
+    if (!mc.tcp && (mc.rotaryIn || 'table') === 'table') ['X', 'Y', 'Z'].forEach((a, i) => g.append(...K.field(t('mfg.setup.pivot', { axis: a }), K.num(pv[i], (v) => set(t('mfg.undo.machine_axes'), (x) => { const q = (x.machine.pivot || [0, 0, 0]).slice(); q[i] = v; x.machine.pivot = q; }), { min: -100000, max: 100000, q: 'len' }))));
     g.append(el('p', { className: 'pc-note' }, !mc.tcp && mc.rotaryIn === 'head' ? t('mfg.setup.head_needs_tcp') : t('mfg.setup.rotary_note')));
   }
   if (!flatJob) {   // 0.14 MW.476: cut the part from both sides; written to the file only while on
     const sd = s.sides;
     g.append(el('p', { className: 'pc-props-sub' }, t('mfg.sides.title')),
-      K.check(t('mfg.sides.on'), !!sd, (v) => set(t('mfg.sides.title'), (x) => { if (v) x.sides = { about: 'x', split: null, overlap: 0.5 }; else delete x.sides; }), { dataset: { msides: 'on' } }));
+      K.check(t('mfg.sides.on'), !!sd, (v) => { S.pinSel = null; S.play = 0; if (v) editPins(host, t('mfg.sides.title'), null, true); else set(t('mfg.sides.title'), (x) => { delete x.sides; }); }, { dataset: { msides: 'on' } }));
     if (sd) {
       const ab = K.sel([['x', 'X'], ['y', 'Y']], sd.about, (v) => set(t('mfg.sides.about'), (x) => { x.sides.about = v; })); ab.dataset.msides = 'about';
-      const sp = K.num(sd.split, (v) => set(t('mfg.sides.split'), (x) => { x.sides.split = v; }), { min: 0.01, max: 5000, nullable: true }); sp.dataset.msides = 'split';
-      const ov = K.num(sd.overlap, (v) => set(t('mfg.sides.overlap'), (x) => { x.sides.overlap = v; }), { min: 0, max: 50 }); ov.dataset.msides = 'overlap';
+      const sp = K.num(sd.split, (v) => set(t('mfg.sides.split'), (x) => { x.sides.split = v; }), { min: 0.01, max: 5000, nullable: true, q: 'len' }); sp.dataset.msides = 'split';
+      const ov = K.num(sd.overlap, (v) => set(t('mfg.sides.overlap'), (x) => { x.sides.overlap = v; }), { min: 0, max: 50, q: 'len' }); ov.dataset.msides = 'overlap';
       g.append(...K.field(t('mfg.sides.about'), ab), ...K.field(t('mfg.sides.split'), sp), ...K.field(t('mfg.sides.overlap'), ov), el('p', { className: 'pc-note' }, t('mfg.sides.note')));
       pinBlock(host, g, st, K, sd);
     }
@@ -1072,9 +1564,9 @@ function renderSetup(host, box, st, K) {
   renderMachines(host, box, st, K);   // 0.14 MW.372
   const r = S.result;
   if (r) box.append(el('div', { className: 'pc-block' }, el('dl', { className: 'pc-dl' },
-    el('dt', {}, t('mfg.stock')), el('dd', {}, r.stock.kind === 'cylinder' ? `⌀${fmt(2 * r.stock.r)} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm` : `${fmt(r.stock.max[0] - r.stock.min[0])} × ${fmt(r.stock.max[1] - r.stock.min[1])} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm`),   // i18n-ignore: numbers and units
-    el('dt', {}, t('mfg.setup.stock_top')), el('dd', {}, 'Z ' + fmt(r.stock.max[2])))));
-  box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note' }, t('mfg.setup.note'))));
+    el('dt', {}, t('mfg.stock')), el('dd', {}, PU.sentence(r.stock.kind === 'cylinder' ? `⌀${fmt(2 * r.stock.r)} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm` : `${fmt(r.stock.max[0] - r.stock.min[0])} × ${fmt(r.stock.max[1] - r.stock.min[1])} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm`)),   // i18n-ignore: numbers and units
+    el('dt', {}, t('mfg.setup.stock_top')), el('dd', {}, 'Z ' + dim(r.stock.max[2])))));
+  box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note' }, t('mfg.setup.note')), ...(PU.isMm() ? [] : [el('p', { className: 'pc-note', dataset: { munitnote: '1' } }, t('mfg.unit.note'))])));
 }
 
 function renderTools(host, box, st, K) {
@@ -1082,7 +1574,7 @@ function renderTools(host, box, st, K) {
   const list = el('div', { className: 'pc-list', role: 'listbox', 'aria-label': t('mfg.tab.tools') });
   for (const tl of st.tools) {
     const b = el('button', { type: 'button', className: 'pc-node', role: 'option', 'aria-selected': String(S.tool === tl.id), dataset: { mtool: tl.id }, onclick: () => { S.tool = tl.id; host.renderPanel(); } },
-      el('i', { className: 'bi bi-' + (tl.kind === 'drill' ? 'arrow-down-circle' : 'tools'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, `T${tl.number} ${tl.name || describeTool(tl)}`), el('span', { className: 'pc-node-flag' }, ''));   // i18n-ignore: icon class
+      el('i', { className: 'bi bi-' + (tl.kind === 'drill' ? 'arrow-down-circle' : 'tools'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, `T${tl.number} ${toolWords(tl)}`), el('span', { className: 'pc-node-flag' }, ''));   // i18n-ignore: icon class
     list.append(b);
   }
   let kind = 'flat';
@@ -1094,6 +1586,8 @@ function renderTools(host, box, st, K) {
       S.tool = id; host.renderPanel();
     }, 'pc-btn btn-line btn-xs-cc', { dataset: { maddtool: '1' } }))));
   renderLibrary(host, box, st, K);
+  renderCribs(host, box, st, K);   // 0.15 MW.863
+  routerBitsBlock(host, box, K);   // 0.15 MW.335
   const tl = st.tools.find((x) => x.id === S.tool);
   if (!tl) { box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note' }, t('mfg.tools.choose', { source: speedsSource() })))); return; }
   const set = (label, fn) => edit(host, label, (s) => {
@@ -1107,33 +1601,34 @@ function renderTools(host, box, st, K) {
   const g = el('div', { className: 'pc-props' },
     el('p', { className: 'pc-props-sub' }, KINDS[tl.kind].label),
     ...K.field(t('mfg.tools.number'), K.num(tl.number, (v) => set(t('mfg.undo.tool_number'), (x) => { x.number = v; }), { min: 1, max: 999 })),
-    ...K.field(tl.kind === 'groove' ? t('mfg.tools.blade_width') : tl.kind === 'probe' ? t('mfg.tools.ball_d') : tl.kind === 'turn' ? t('mfg.tools.insert_size') : t('mfg.tools.d'), K.num(tl.d, (v) => set(t('mfg.undo.tool_d'), (x) => { x.d = v; }), { min: 0.05, max: 250 })),
+    ...K.field(tl.kind === 'groove' ? t('mfg.tools.blade_width') : tl.kind === 'probe' ? t('mfg.tools.ball_d') : tl.kind === 'turn' ? t('mfg.tools.insert_size') : t('mfg.tools.d'), K.num(tl.d, (v) => set(t('mfg.undo.tool_d'), (x) => { x.d = v; }), { min: 0.05, max: 250, q: 'len' })),
     ...K.field(t('mfg.tools.flutes'), K.num(tl.flutes, (v) => set(t('mfg.tools.flutes'), (x) => { x.flutes = v; }), { min: 1, max: 20 })),
-    ...K.field(t('mfg.tools.flute_len'), K.num(tl.fluteLen, (v) => set(t('mfg.tools.flute_len'), (x) => { x.fluteLen = v; }), { min: 0.01, max: 500 })));
-  if (tl.kind === 'bull') g.append(...K.field(t('mfg.tools.corner'), K.num(tl.cornerR, (v) => set(t('mfg.tools.corner'), (x) => { x.cornerR = v; }), { min: 0, max: 125 })));
-  if (tl.kind === 'turn' || tl.kind === 'groove') g.append(...K.field(tl.kind === 'turn' ? t('mfg.tools.nose') : t('mfg.tools.corner'), K.num(tl.cornerR, (v) => set(t('mfg.tools.nose'), (x) => { x.cornerR = v; }), { min: 0, max: 5 })));
+    ...K.field(t('mfg.tools.flute_len'), K.num(tl.fluteLen, (v) => set(t('mfg.tools.flute_len'), (x) => { x.fluteLen = v; }), { min: 0.01, max: 500, q: 'len' })));
+  if (tl.kind === 'bull') g.append(...K.field(t('mfg.tools.corner'), K.num(tl.cornerR, (v) => set(t('mfg.tools.corner'), (x) => { x.cornerR = v; }), { min: 0, max: 125, q: 'len' })));
+  if (tl.kind === 'turn' || tl.kind === 'groove') g.append(...K.field(tl.kind === 'turn' ? t('mfg.tools.nose') : t('mfg.tools.corner'), K.num(tl.cornerR, (v) => set(t('mfg.tools.nose'), (x) => { x.cornerR = v; }), { min: 0, max: 5, q: 'len' })));
   if (tl.kind === 'turn') g.append(
     ...K.field(t('mfg.tools.insert_angle'), K.num(tl.angle, (v) => set(t('mfg.undo.tool_angle'), (x) => { x.angle = v; }), { min: 20, max: 100 })),
     ...K.field(t('mfg.tools.lead'), K.num(tl.lead ?? 93, (v) => set(t('mfg.undo.tool_angle'), (x) => { x.lead = v; }), { min: 45, max: 120 })));
   if (tl.kind === 'drill' || tl.kind === 'chamfer') g.append(...K.field(tl.kind === 'drill' ? t('mfg.tools.point_angle') : t('mfg.tools.included_angle'), K.num(tl.angle, (v) => set(t('mfg.undo.tool_angle'), (x) => { x.angle = v; }), { min: 0, max: 180 })));
-  if (tl.kind === 'chamfer') g.append(...K.field(t('mfg.tools.tip'), K.num(tl.tipD, (v) => set(t('mfg.tools.tip'), (x) => { x.tipD = v; }), { min: 0, max: 250 })));
+  if (tl.kind === 'chamfer') g.append(...K.field(t('mfg.tools.tip'), K.num(tl.tipD, (v) => set(t('mfg.tools.tip'), (x) => { x.tipD = v; }), { min: 0, max: 250, q: 'len' })));
   g.append(...K.field(t('mfg.tools.material'), K.sel([['carbide', t('mfg.tools.carbide')], ['hss', t('mfg.tools.hss')]], tl.material, (v) => set(t('mfg.undo.tool_material'), (x) => { x.material = v; }))),
     el('p', { className: 'pc-props-sub' }, t('mfg.tools.overrides')),
-    ...K.field(t('mfg.tools.vc'), K.num(tl.vc, (v) => set(t('mfg.tools.cutting_speed'), (x) => { x.vc = v; }), { min: 0.001, max: 100000, nullable: true })),
-    ...K.field(tl.kind === 'drill' || KINDS[tl.kind].lathe ? t('mfg.tools.fpr') : t('mfg.tools.fz'), K.num(tl.fz, (v) => set(t('mfg.tools.chip_load'), (x) => { x.fz = v; }), { min: 0.000001, max: 100, nullable: true })),
+    ...K.field(t('mfg.tools.vc'), K.num(tl.vc, (v) => set(t('mfg.tools.cutting_speed'), (x) => { x.vc = v; }), { min: 0.001, max: 100000, nullable: true, q: 'speed' })),
+    ...K.field(tl.kind === 'drill' || KINDS[tl.kind].lathe ? t('mfg.tools.fpr') : t('mfg.tools.fz'), K.num(tl.fz, (v) => set(t('mfg.tools.chip_load'), (x) => { x.fz = v; }), { min: 0.000001, max: 100, nullable: true, q: 'feed' })),
     ...K.field(t('mfg.tools.rpm'), K.num(tl.rpm, (v) => set(t('mfg.undo.spindle'), (x) => { x.rpm = v; }), { min: 1, max: 200000, nullable: true })),
-    ...K.field(t('mfg.tools.feed_mm'), K.num(tl.feed, (v) => set(t('mfg.feed'), (x) => { x.feed = v; }), { min: 0.1, max: 100000, nullable: true })));
+    ...K.field(t('mfg.tools.feed_mm'), K.num(tl.feed, (v) => set(t('mfg.feed'), (x) => { x.feed = v; }), { min: 0.1, max: 100000, nullable: true, q: 'feed' })));
   const sp = speeds(tl, st.setup.material, st.setup.machine);
   box.append(el('div', { className: 'pc-block' }, g),
     el('div', { className: 'pc-block' }, el('dl', { className: 'pc-dl' },
       ...(sp.lathe ? [
         // a lathe tool: a surface speed the control holds (or the tool's own rpm), and a feed per revolution
         el('dt', {}, t('mfg.spindle')), el('dd', {}, sp.css != null ? `${sp.css} m/min (≤ ${sp.maxRpm} rpm)` : `${sp.rpm} rpm`),   // i18n-ignore: numbers and units
-        el('dt', {}, t('mfg.op.feed_rev')), el('dd', {}, `${fmt(sp.feed, 3)} mm`)]   // i18n-ignore: numbers and units
-      : sp.probe ? [el('dt', {}, t('mfg.op.probe_feed')), el('dd', {}, `${fmt(sp.feed, 1)} mm/min`)]   // i18n-ignore: numbers and units
+        el('dt', {}, t('mfg.op.feed_rev')), el('dd', {}, feedW(sp.feed, 3))]   // i18n-ignore: numbers and units
+      : sp.probe ? [el('dt', {}, t('mfg.op.probe_feed')), el('dd', {}, feedW(sp.feed, 1, '/min'))]   // i18n-ignore: numbers and units
       : [el('dt', {}, t('mfg.spindle')), el('dd', {}, sp.clamped === 'max' ? t('mfg.tools.rpm_max', { rpm: sp.rpm }) : `${sp.rpm} rpm`),   // i18n-ignore: unit
-        el('dt', {}, t('mfg.feed')), el('dd', {}, `${fmt(sp.feed, 1)} mm/min`), el('dt', {}, t('mfg.plunge')), el('dd', {}, `${fmt(sp.plunge, 1)} mm/min`),   // i18n-ignore: numbers and units
-        el('dt', {}, t('mfg.tools.cutting_speed')), el('dd', {}, `${fmt(sp.vc, 1)} m/min`), el('dt', {}, tl.kind === 'drill' ? t('mfg.tools.feed_per_rev') : t('mfg.tools.chip_load')), el('dd', {}, `${fmt(sp.fz, 4)} mm`)])),   // i18n-ignore: numbers and units
+        el('dt', {}, t('mfg.feed')), el('dd', {}, feedW(sp.feed, 1, '/min')), el('dt', {}, t('mfg.plunge')), el('dd', {}, feedW(sp.plunge, 1, '/min')),   // i18n-ignore: numbers and units
+        el('dt', {}, t('mfg.tools.cutting_speed')), el('dd', {}, speedW(sp.vc)), el('dt', {}, tl.kind === 'drill' ? t('mfg.tools.feed_per_rev') : t('mfg.tools.chip_load')), el('dd', {}, feedW(sp.fz, 4))])),   // i18n-ignore: numbers and units
+    ...(KINDS[tl.kind].lathe || KINDS[tl.kind].probe ? [] : [holderBlock(host, st, tl, K)]),
     el('p', { className: 'pc-note' }, t('mfg.tools.formula', { source: speedsSource() })),
     el('div', { className: 'pc-actions' }, K.btn(t('mfg.tools.delete'), () => {
       const users = st.ops.filter((o) => o.tool === tl.id);
@@ -1141,6 +1636,93 @@ function renderTools(host, box, st, K) {
       edit(host, t('mfg.tools.delete'), (s) => { s.tools = s.tools.filter((x) => x.id !== tl.id); });
       S.tool = null; host.renderPanel();
     }, 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { mdeltool: '1' } }))));
+}
+
+// ---------------------------------------------------------------- 0.15 MW.822: the tool's holder
+
+/** Change the tool's holder; `shape` = the segments changed, which every tool in the part with the same holder name follows. */
+function setHolder(host, id, label, fn, shape = false) {
+  edit(host, label, (s) => {
+    const x = s.tools.find((y) => y.id === id);
+    const next = fn(x.holder ? JSON.parse(JSON.stringify(x.holder)) : null, x, s);
+    if (next === null) { delete x.holder; return true; }
+    try { x.holder = readHolder(next); } catch (e) { host.status(e.message); return false; }
+    if (shape && x.holder.name) for (const o of s.tools) if (o !== x && o.holder && o.holder.name === x.holder.name) o.holder.segments = JSON.parse(JSON.stringify(x.holder.segments));
+    return true;
+  });
+  host.renderPanel();
+}
+/** The holder read off the open part, about the setup's tool axis through the middle of the part. */
+function holderFromPart(host, st, tl) {
+  const rg = host.regen;
+  if (!rg || !rg.mesh || !rg.stats) { host.status(t('mfg.holder.err.no_part')); return; }
+  try {
+    const { sides, pattern, ...setup } = st.setup;
+    const m = machineModel(rg, setup);
+    const segments = profileFromMesh(m.mesh, (m.box.min[0] + m.box.max[0]) / 2, (m.box.min[1] + m.box.max[1]) / 2);
+    setHolder(host, tl.id, t('mfg.holder.from_part'), (h, x) => ({ ...(h || newHolder(x)), name: (h && h.name) || String(host.part.name || '').slice(0, 80), segments }), true);
+    host.status(PU.say(t, 'mfg.holder.made', { n: segments.length, d: fmt(Math.max(...segments.map((q) => Math.max(q.d0, q.d1))), 2) }, { d: 'len' }));
+  } catch (e) { host.status(e.message); }
+}
+function holderBlock(host, st, tl, K) {
+  const { el } = host;
+  const h = tl.holder;
+  const block = el('div', { className: 'pc-block', dataset: { mholderbox: h ? 'set' : 'none' } }, el('p', { className: 'pc-props-sub' }, t('mfg.holder.title')));
+  const named = namedHolders(st.tools);
+  const pick = () => {
+    if (!named.length) return null;
+    const sel = K.sel([['', t('mfg.holder.use')], ...named.map((x) => [x.name, x.name])], '', (name) => {
+      const src = named.find((x) => x.name === name);
+      if (!src) return;
+      // the stickout and shank are the tool's own; a tool that had none takes the named holder's
+      setHolder(host, tl.id, t('mfg.holder.title'), (cur) => ({ ...src, segments: src.segments.map((q) => ({ ...q })), ...(cur ? { stickout: cur.stickout, shankD: cur.shankD } : {}) }));
+    });
+    sel.dataset.mholderuse = '1';
+    sel.setAttribute('aria-label', t('mfg.holder.use'));
+    return sel;
+  };
+  const fromPart = K.btn(t('mfg.holder.from_part'), () => holderFromPart(host, st, tl), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.holder.from_part.title'), disabled: !host.regen?.mesh, dataset: { mholderpart: '1' } });
+  if (!h) {
+    const chooser = pick();
+    block.append(el('p', { className: 'pc-note', dataset: { mholdernone: '1' } }, t('mfg.holder.none')),
+      el('div', { className: 'pc-actions' }, K.btn(t('mfg.holder.add'), () => setHolder(host, tl.id, t('mfg.holder.add'), (cur, x) => newHolder(x)), 'pc-btn btn-line btn-xs-cc', { dataset: { mholderadd: '1' } }), fromPart, ...(chooser ? [chooser] : [])));
+    return block;
+  }
+  const name = el('input', { type: 'text', className: 'pc-input', value: h.name, maxLength: 80, dataset: { mholder: 'name' }, 'aria-label': t('mfg.holder.name') });
+  name.addEventListener('change', () => setHolder(host, tl.id, t('mfg.holder.name'), (cur, x, s) => {
+    const n = name.value.trim(), other = n && s.tools.find((o) => o !== x && o.holder && o.holder.name === n);
+    return { ...cur, name: n, ...(other ? { segments: other.holder.segments.map((q) => ({ ...q })) } : {}) };
+  }));
+  const num = (key, value, onchange, opts) => { const n = K.num(value, onchange, { q: 'len', ...opts }); n.dataset.mholder = key; return n; };
+  const g = el('div', { className: 'pc-props' },
+    ...K.field(t('mfg.holder.name'), name),
+    ...K.field(t('mfg.holder.stickout'), num('stickout', h.stickout, (v) => setHolder(host, tl.id, t('mfg.holder.stickout'), (cur) => ({ ...cur, stickout: v })), { min: 0.1, max: 500 })),
+    el('p', { className: 'pc-note span' }, t('mfg.holder.stickout_hint')),
+    ...K.field(t('mfg.holder.shank'), num('shank', h.shankD, (v) => setHolder(host, tl.id, t('mfg.holder.shank'), (cur) => ({ ...cur, shankD: v })), { min: 0.05, max: 300, nullable: true })),
+    el('p', { className: 'pc-note span' }, t('mfg.holder.shank_hint')),
+    el('p', { className: 'pc-props-sub' }, t('mfg.holder.segments')));
+  h.segments.forEach((q, i) => {
+    const change = (k) => (v) => setHolder(host, tl.id, t('mfg.holder.title'), (cur) => { cur.segments[i][k] = v; return cur; }, true);
+    const gone = K.btn('×', () => setHolder(host, tl.id, t('mfg.holder.title'), (cur) => { cur.segments.splice(i, 1); return cur; }, true), 'pc-btn btn-line btn-xs-cc', { disabled: h.segments.length < 2, title: t('mfg.holder.remove_segment', { n: i + 1 }), 'aria-label': t('mfg.holder.remove_segment', { n: i + 1 }), dataset: { mhdel: String(i) } });
+    g.append(el('span', { className: 'k' }, t('mfg.holder.segment', { n: i + 1 })), el('span', { className: 'v' }, gone),
+      ...K.field(t('mfg.holder.lower_d'), num('d0.' + i, q.d0, change('d0'), { min: 0, max: 300 })),
+      ...K.field(t('mfg.holder.upper_d'), num('d1.' + i, q.d1, change('d1'), { min: 0, max: 300 })),
+      ...K.field(t('mfg.holder.length'), num('h.' + i, q.h, change('h'), { min: 0.001, max: 500 })));
+  });
+  const chooser = pick();
+  block.append(g, el('div', { className: 'pc-actions' },
+    K.btn(t('mfg.holder.add_segment'), () => setHolder(host, tl.id, t('mfg.holder.add_segment'), (cur) => { const top = cur.segments[cur.segments.length - 1]; cur.segments.push({ d0: top.d1, d1: top.d1, h: 10 }); return cur; }, true), 'pc-btn btn-line btn-xs-cc', { disabled: h.segments.length >= HOLDER_SEGMENTS, dataset: { mhadd: '1' } }),
+    fromPart,
+    K.btn(t('mfg.holder.flip'), () => setHolder(host, tl.id, t('mfg.holder.flip'), (cur) => ({ ...cur, segments: flipSegments(cur.segments) }), true), 'pc-btn btn-line btn-xs-cc', { dataset: { mhflip: '1' } }),
+    K.btn(t('mfg.holder.save'), () => {
+      if (!h.name) { host.status(t('mfg.holder.name_first')); return; }
+      host.status(saveHolder(h) ? t('mfg.holder.saved', { name: h.name }) : t('mfg.holder.not_saved'));
+      host.renderPanel();
+    }, 'pc-btn btn-line btn-xs-cc', { title: t('mfg.holder.save.title'), dataset: { mhsave: '1' } }),
+    ...(chooser ? [chooser] : []),
+    K.btn(t('mfg.holder.remove'), () => setHolder(host, tl.id, t('mfg.holder.remove'), () => null), 'pc-btn btn-line btn-danger btn-xs-cc', { dataset: { mholderremove: '1' } })),
+    el('p', { className: 'pc-note' }, t('mfg.holder.shared')));
+  return block;
 }
 
 function renderOps(host, box, st, K) {
@@ -1160,27 +1742,71 @@ function renderOps(host, box, st, K) {
   st.ops.forEach((o, i) => {
     if (st.setup.sides) { const sdn = o.side === 'b' ? 'b' : 'a'; if (sdn !== headed) { headed = sdn; list.append(el('p', { className: 'pc-props-sub', dataset: { mside: sdn } }, t(sdn === 'b' ? 'mfg.sides.b' : 'mfg.sides.a'))); } }
     const p = res(o.id);
-    const flag = o.suppressed ? t('mfg.flag.off') : !p ? (S.busy ? '…' : '') : p.error ? t('mfg.flag.error') : p.sim && p.sim.gouges ? t('mfg.flag.gouges') : p.warnings.length ? t('mfg.flag.note') : t('mfg.flag.moves', { n: p.moves.length });
+    const flag = o.suppressed ? t('mfg.flag.off') : o.type === 'manual' ? t('mfg.flag.lines', { n: (o.lines || []).length }) : !p ? (S.busy ? '…' : '') : p.error ? t('mfg.flag.error') : p.sim && p.sim.gouges ? t('mfg.flag.gouges') : p.warnings.length ? t('mfg.flag.note') : t('mfg.flag.moves', { n: p.moves.length });
     const cls = ['pc-node', p && (p.error || (p.sim && p.sim.gouges)) ? 'is-error' : '', p && p.warnings.length ? 'is-warn' : '', o.suppressed ? 'is-off' : ''].join(' ');
-    list.append(el('button', { type: 'button', className: cls, role: 'option', 'aria-selected': String(S.op === o.id), dataset: { mop: o.id }, onclick: () => { S.op = o.id; S.picking = false; S.pickOrient = false; host.renderPanel(); if (st.setup.sides) draw(host); } },
+    list.append(el('button', { type: 'button', className: cls, role: 'option', 'aria-selected': String(S.op === o.id), dataset: { mop: o.id }, onclick: () => { S.op = o.id; S.picking = false; S.pickOrient = false; S.pickStart = null; if (st.setup.sides) S.play = 0; host.renderPanel(); if (st.setup.sides) draw(host); } },
       swatch(el, COLORS[i % COLORS.length]),
       el('span', { className: 'pc-node-name' }, o.name), el('span', { className: 'pc-node-flag' }, flag)));
   });
   if (!st.ops.length) list.append(el('p', { className: 'pc-note' }, t('mfg.ops.none')));
-  box.append(el('div', { className: 'pc-block' }, list));
+  box.append(el('div', { className: 'pc-block' }, list, ...(st.ops.length > 1 ? [orderRow(host, st, K)] : [])));
   const op = opOf(st, S.op);
   if (op) renderOpEditor(host, box, st, op, res(op.id), K);
   renderProgram(host, box, st, r, K);
 }
 
+// 0.15 MW.721: the tool changes of the list, and the operations grouped by tool (cam-order.js)
+function orderOpts(st) {
+  const failed = new Set(S.result ? S.result.paths.filter((p) => p.error).map((p) => p.op) : []);
+  return { skip: (o) => failed.has(o.id), sides: !!st.setup.sides };
+}
+function orderRow(host, st, K) {
+  const { el } = host;
+  return el('div', { className: 'pc-actions' },
+    el('span', { className: 'pc-note', dataset: { mchanges: '1' } }, t('mfg.order.changes', { n: toolChanges(st.ops, orderOpts(st)) })),
+    K.btn(t('mfg.order.btn'), () => openOrder(host, K), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.order.btn.title'), dataset: { morder: '1' } }));
+}
+/** The new order, to read before it is taken. */
+function openOrder(host, K) {
+  const { el } = host;
+  const st = study(host), opts = orderOpts(st), r = orderByTool(st.ops, opts);
+  if (!r.moved) { host.status(t('mfg.order.none')); return; }
+  const toolName = (o) => { if (o.type === 'manual') return OP_TYPES.manual; const x = st.tools.find((q) => q.id === o.tool); return x ? `T${x.number} ${toolWords(x)}` : t('mfg.order.no_tool'); };
+  const flag = (o) => (o.suppressed ? t('mfg.flag.off') : o.tool && opts.skip(o) ? t('mfg.flag.error') : '');
+  const dlg = el('dialog', { className: 'pc-dialog', 'aria-labelledby': 'pc-order-h', dataset: { morderbox: '1' } });
+  const cancel = K.btn(t('mfg.order.cancel'), () => dlg.close(), 'pc-btn btn-line btn-xs-cc', { dataset: { mordercancel: '1' } });
+  const ok = K.btn(t('mfg.order.ok'), () => {
+    dlg.close();
+    edit(host, t('mfg.undo.order_by_tool'), (s) => {
+      const by = new Map(s.ops.map((o) => [o.id, o]));
+      if (by.size !== r.order.length || r.order.some((o) => !by.has(o.id))) return false;   // the list changed under the box
+      s.ops = r.order.map((o) => by.get(o.id));
+    });
+    host.status(t('mfg.order.done', { before: r.before, after: r.after }));
+    host.renderPanel();
+  }, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { morderok: '1' } });
+  dlg.append(
+    el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'pc-order-h' }, t('mfg.order.title'))),
+    el('div', { className: 'pc-dialog-text', style: 'max-height:60vh;overflow:auto' },
+      el('ol', { dataset: { morderlist: '1' } }, ...r.order.map((o) => el('li', {}, el('strong', {}, o.name), ' · ', toolName(o), flag(o) ? ` (${flag(o)})` : ''))),   // i18n-ignore: punctuation
+      el('p', { dataset: { mordersaving: '1' } }, t('mfg.order.saving', { before: r.before, after: r.after })),
+      el('p', { className: 'pc-note' }, t('mfg.order.read'))),
+    el('div', { className: 'pc-dialog-foot' }, cancel, ok));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  ok.focus();
+}
+
 function renderOpEditor(host, box, st, op, p, K) {
+  if (op.type === 'manual') { renderManual(host, box, st, op, K); return; }
   const { el } = host;
   const i = st.ops.indexOf(op);
   const set = (label, fn) => edit(host, label, (s) => fn(opOf(s, op.id)));
   const g = el('div', { className: 'pc-props' },
     el('p', { className: 'pc-props-sub' }, OP_TYPES[op.type]),
     ...K.field(t('mfg.op.name'), (() => { const n = el('input', { type: 'text', className: 'pc-input', id: 'pc-mname', value: op.name, maxLength: 80 }); n.addEventListener('change', () => set(t('mfg.undo.rename_op'), (o) => { o.name = n.value.trim() || OP_TYPES[op.type]; })); return n; })()),
-    ...K.field(t('mfg.op.tool'), K.sel([['', t('mfg.op.choose_a_tool')], ...st.tools.map((t) => [t.id, `T${t.number} ${t.name || describeTool(t)}`])], op.tool || '', (v) => set(t('mfg.undo.op_tool'), (o) => { o.tool = v || null; }))),
+    ...K.field(t('mfg.op.tool'), K.sel([['', t('mfg.op.choose_a_tool')], ...st.tools.map((t) => [t.id, `T${t.number} ${toolWords(t)}`])], op.tool || '', (v) => set(t('mfg.undo.op_tool'), (o) => { o.tool = v || null; }))),
   );
   const follows = op.restOf ? opOf(st, op.restOf) : null;
   if (op.restOf) g.append(el('p', { className: 'pc-note span', dataset: { mfollows: '1' } }, follows ? t('mfg.detail.of', { name: follows.name }) : t('mfg.detail.no_main')));
@@ -1210,17 +1836,19 @@ function renderOpEditor(host, box, st, op, p, K) {
     const label = (x) => (x === 'pattern' && op.type === 'pocket' ? t('mfg.param.pocket_pattern') : LABEL_KEYS[x] ? t(LABEL_KEYS[x]) : x);
     if (typeof v === 'boolean') { g.append(K.check(label(k), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { dataset: { mparam: k } })); continue; }
     let input;
-    if (v.length === 1) input = K.num(op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { min: -10000, max: 10000, nullable: true });
+    if (v.length === 1) input = K.num(op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { min: -10000, max: 10000, nullable: true, q: NOT_LENGTH.has(k) ? null : 'len' });
     else if (typeof v[0] === 'string') input = K.sel(v.map((c) => [c, choice(k, c)]), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }));
-    else input = K.num(op.params[k], (x) => { if (k === 'tabs' && !Number.isInteger(x)) { host.status(t('mfg.op.tabs_whole')); return; } set(label(k), (o) => { o.params[k] = x; }); }, { min: v[0], max: v[1] });
+    else input = K.num(op.params[k], (x) => { if (k === 'tabs' && !Number.isInteger(x)) { host.status(t('mfg.op.tabs_whole')); return; } set(label(k), (o) => { o.params[k] = x; }); }, { min: v[0], max: v[1], q: NOT_LENGTH.has(k) ? null : 'len' });
     input.dataset.mparam = k;
     g.append(...K.field(label(k), input));
   }
+  if (op.type === 'contour' && !op.restOf) g.append(...leadBlock(host, op, p, K));   // 0.15 MW.742
+  if (op.type === 'drill') g.append(...drillBlock(host, st, op, p, K));
   if (op.type === 'contour' && !op.restOf) {   // 0.14 MW.472: a finish pass, and the tabs' placing (kept in the file only when used)
     const setOpt = (key, x) => set(label2(key), (o) => { if (x > 0) o.params[key] = x; else delete o.params[key]; });
     const label2 = (key) => (key === 'finish' ? t('mfg.param.finish_amount') : t('mfg.param.finish_feed'));
-    const fin = K.num(op.params.finish || 0, (x) => setOpt('finish', x), { min: 0, max: 20 });
-    const finFeed = K.num(op.params.finishFeed || 0, (x) => setOpt('finishFeed', x), { min: 0, max: 100000 });
+    const fin = K.num(op.params.finish || 0, (x) => setOpt('finish', x), { min: 0, max: 20, q: 'len' });
+    const finFeed = K.num(op.params.finishFeed || 0, (x) => setOpt('finishFeed', x), { min: 0, max: 100000, q: 'feed' });
     fin.dataset.mparam = 'finish'; finFeed.dataset.mparam = 'finishFeed';
     g.append(...K.field(label2('finish'), fin), ...K.field(label2('finishFeed'), finFeed), ...tabsBlock(host, op, K));
   }
@@ -1241,14 +1869,18 @@ function renderOpEditor(host, box, st, op, p, K) {
   box.append(el('div', { className: 'pc-block' }, ...(shapes ? [shapes] : []), g, ...(outlines ? [outlines] : []), acts));
   if (p) {
     const rows = [];
-    if (p.error) rows.push(el('div', { className: 'pc-msg is-error' }, el('p', {}, p.error)));
-    for (const w of p.warnings) rows.push(el('div', { className: 'pc-msg is-warn' }, el('p', {}, w)));
+    if (p.error) rows.push(el('div', { className: 'pc-msg is-error' }, el('p', {}, PU.sentence(p.error))));
+    for (const w of p.warnings) rows.push(el('div', { className: 'pc-msg is-warn' }, el('p', {}, PU.sentence(w))));
     const dl = el('dl', { className: 'pc-dl' });
     const add = (k, v) => { if (v !== '' && v !== null && v !== undefined) dl.append(el('dt', {}, k), el('dd', {}, String(v))); };
-    if (p.speeds && p.speeds.lathe) { add(t('mfg.spindle'), p.speeds.css != null ? `${p.speeds.css} m/min (≤ ${p.speeds.maxRpm} rpm)` : p.speeds.rpm + ' rpm'); add(t('mfg.op.feed_rev'), `${fmt(p.speeds.feed, 3)} mm`); }   // i18n-ignore: numbers and units
-    else if (p.speeds && p.speeds.probe) add(t('mfg.op.probe_feed'), `${fmt(p.speeds.feed, 1)} mm/min`);   // i18n-ignore: numbers and units
-    else if (p.speeds) { add(t('mfg.spindle'), p.speeds.rpm + ' rpm'); add(t('mfg.op.feed_plunge'), `${fmt(p.speeds.feed, 1)} / ${fmt(p.speeds.plunge, 1)} mm/min`); }   // i18n-ignore: numbers and units
+    if (p.speeds && p.speeds.lathe) { add(t('mfg.spindle'), p.speeds.css != null ? `${PU.sentence(p.speeds.css + ' m/min')} (≤ ${p.speeds.maxRpm} rpm)` : p.speeds.rpm + ' rpm'); add(t('mfg.op.feed_rev'), feedW(p.speeds.feed, 3)); }   // i18n-ignore: numbers and units
+    else if (p.speeds && p.speeds.probe) add(t('mfg.op.probe_feed'), feedW(p.speeds.feed, 1, '/min'));   // i18n-ignore: numbers and units
+    else if (p.speeds) { add(t('mfg.spindle'), p.speeds.rpm + ' rpm'); add(t('mfg.op.feed_plunge'), `${PU.num(p.speeds.feed, 'feed', undefined, 1)} / ${feedW(p.speeds.plunge, 1, '/min')}`); }   // i18n-ignore: numbers and units
     add(t('mfg.op.moves'), p.moves.length);
+    if (p.holder) {   // 0.15 MW.822
+      if (p.holder.status === 'none') rows.push(el('p', { className: 'pc-note', dataset: { mholderstate: 'none' } }, t('mfg.holder.op_none')));
+      else dl.append(el('dt', {}, t('mfg.holder.state')), el('dd', { dataset: { mholderstate: p.holder.status } }, t('mfg.holder.state.' + p.holder.status)));
+    }
     if (p.info.holes) add(t('mfg.op.holes'), p.info.holes);
     if (p.info.loops) add(t('mfg.op.loops'), p.info.loops);
     if (p.info.reliefs) add(t('mfg.op.reliefs'), p.info.reliefs);   // 0.13 MW.19
@@ -1256,14 +1888,18 @@ function renderOpEditor(host, box, st, op, p, K) {
     if (p.info.levels) add(t('mfg.op.levels'), p.info.levels);
     if (p.info.passes) add(t('mfg.op.passes'), p.info.passes);
     if (p.info.corners) add(t('mfg.op.corners'), p.info.corners);   // 0.14 MW.275
+    if (p.info.leadView) {   // 0.15 MW.742: what each end of the first path got
+      const word = (x) => (x ? `${t('mfg.lead.kind.' + x.kind)} ${PU.sentence(fmt(x.size) + ' mm')}` : t('mfg.lead.kind.none'));   // i18n-ignore: a number and its unit
+      add(t('mfg.op.leads'), t('mfg.op.leads_v', { a: word(p.info.leadView[0].in), b: word(p.info.leadView[0].out) }));
+    }
     if (p.info.plunges) add(t('mfg.op.plunges'), p.info.plunges);
-    if (p.info.wallExtra) add(t('mfg.op.wall_extra'), fmt(p.info.wallExtra, 2) + ' mm');
+    if (p.info.wallExtra) add(t('mfg.op.wall_extra'), PU.sentence(fmt(p.info.wallExtra, 2) + ' mm'));
     if (p.info.maxTilt) add(t('mfg.op.max_tilt'), fmt(p.info.maxTilt, 1) + '°');
     if (p.info.cycles) add(t('mfg.op.touch_cycles'), p.info.cycles);
     if (p.kind === 'multi' || p.kind === 'probe') add(t('mfg.op.simulated'), t('mfg.op.not_simulated'));
     else if (p.frame && p.frame.Q) add(t('mfg.op.simulated'), t('mfg.op.own_simulation'));
     if (S.result && S.result.time.perOp[op.id] !== undefined) add(t('mfg.op.time'), time(S.result.time.perOp[op.id]));
-    if (p.sim) { add(t('mfg.op.removed'), fmt(p.sim.removed / 1000, 1) + ' cm³'); add(t('mfg.gouges'), p.sim.gouges ? t('mfg.cells', { n: p.sim.gouges }) : t('mfg.none')); if (p.sim.rapidCuts) add(t('mfg.op.rapid_cuts'), p.sim.rapidCuts); }
+    if (p.sim) { add(t('mfg.op.removed'), PU.sentence(fmt(p.sim.removed / 1000, 1) + ' cm³')); add(t('mfg.gouges'), p.sim.gouges ? t('mfg.cells', { n: p.sim.gouges }) : t('mfg.none')); if (p.sim.rapidCuts) add(t('mfg.op.rapid_cuts'), p.sim.rapidCuts); }
     box.append(el('div', { className: 'pc-block' }, ...rows, dl));
   }
 }
@@ -1276,32 +1912,47 @@ function renderProgram(host, box, st, r, K) {
   if (r) {
     const rep = r.report, tm = r.time;
     b.append(el('dl', { className: 'pc-dl', dataset: { msummary: '1' } },
-      el('dt', {}, t('mfg.sim.cycle')), el('dd', { dataset: { mtime: String(Math.round(tm.seconds)) } }, time(tm.seconds)),
+      ...(tm.sides ? ['a', 'b'].flatMap((k) => [el('dt', {}, t('mfg.sides.time_' + k)), el('dd', { dataset: { mtimeside: k, seconds: String(Math.round(tm.sides[k])) } }, time(tm.sides[k]))]) : []),
+      el('dt', {}, t(tm.sides ? 'mfg.sides.time_total' : 'mfg.sim.cycle')), el('dd', { dataset: { mtime: String(Math.round(tm.seconds)) } }, time(tm.seconds)),
       el('dt', {}, t('mfg.sim.feeds_rapids')), el('dd', {}, `${time(tm.feed)} / ${time(tm.rapid)}`),
       el('dt', {}, t('mfg.sim.tool_changes')), el('dd', {}, String(tm.toolChanges)),
       // 0.14 MW.275: with no solid there is no part to gouge or to have stock left on
-      ...(r.sheet ? [] : [el('dt', {}, t('mfg.gouges')), el('dd', { dataset: { mgouges: String(rep.gouges) } }, rep.gouges ? t('mfg.sim.gouges', { n: rep.gouges, depth: fmt(rep.deepest) }) : t('mfg.none')),
-        el('dt', {}, t('mfg.sim.left')), el('dd', {}, t('mfg.sim.left_v', { volume: fmt(rep.remaining / 1000, 1), thick: fmt(rep.maxLeft) }))])),
+      ...(r.sheet ? [] : [el('dt', {}, t('mfg.gouges')), el('dd', { dataset: { mgouges: String(rep.gouges) } }, rep.gouges ? PU.say(t, 'mfg.sim.gouges', { n: rep.gouges, depth: fmt(rep.deepest) }, { depth: 'len' }) : t('mfg.none')),
+        ...(rep.sides ? [el('dt', {}, t('mfg.sides.gouges_by_side')), el('dd', { dataset: { mgougesides: rep.sides.a + ',' + rep.sides.b } }, t('mfg.sides.gouges_each', { a: rep.sides.a, b: rep.sides.b }))] : []),
+        el('dt', {}, t('mfg.sim.left')), el('dd', {}, PU.say(t, 'mfg.sim.left_v', { volume: fmt(rep.remaining / 1000, 1), thick: fmt(rep.maxLeft) }, { volume: 'cm3', thick: 'len' }))])),
     ...(r.sheet ? [el('p', { className: 'pc-note', dataset: { msheetsim: '1' } }, t('mfg.sk.sheet_sim'))] : []),
-    el('p', { className: 'pc-note' }, t('mfg.sim.note', { cell: fmt(rep.cell), nx: rep.nx, ny: rep.ny, tolv: fmt(rep.tolV), tollat: fmt(rep.tolLat), rapid: tm.rapidRate, change: tm.toolChangeTime })));
-    const all = segs(host);
+    // 0.15 MW.727: the program cuts more places than the part shown
+    ...(r.pattern ? [el('p', { className: 'pc-note', dataset: { mpatternsum: '1' } }, t('mfg.pattern.count', { on: r.pattern.places.filter((x) => x.on).length, of: r.pattern.places.length }))] : []),
+    ...(r.patternRefused ? [el('p', { className: 'pc-note', dataset: { mpatternrefused: r.patternRefused } }, t('mfg.pattern.no.' + r.patternRefused))] : []),
+    ...patternWarnings(el, r),
+    ...(tm.sides ? [el('p', { className: 'pc-note', dataset: { msidessim: '1' } }, t('mfg.sides.sim_note'))] : []),
+    el('p', { className: 'pc-note' }, PU.say(t, 'mfg.sim.note', { cell: fmt(rep.cell), nx: rep.nx, ny: rep.ny, tolv: fmt(rep.tolV), tollat: fmt(rep.tolLat), rapid: tm.rapidRate, change: tm.toolChangeTime }, { cell: 'len', tolv: 'len', tollat: 'len', rapid: 'feed' })));
+    const all = segs(host), turn = turnAt(host);
     const slider = el('input', { type: 'range', min: '0', max: String(all.length), step: '1', value: String(Math.min(S.play, all.length)), className: 'pc-range', id: 'pc-mplay', 'aria-label': t('mfg.sim.playback'), dataset: { mplay: '1' } });
     const where = el('p', { className: 'pc-note', dataset: { mwhere: '1' } });
     const say = () => {
       const k = Number(slider.value);
       if (!k) { where.textContent = t('mfg.sim.play_hint', { n: all.length }); return; }
       const s = all[k - 1], o = opOf(S.resultFor, s.op);
-      where.textContent = t('mfg.sim.segment', { k, n: all.length, name: o ? o.name : '', move: t(s.k === 'rapid' ? 'mfg.sim.move.rapid' : s.k === 'arc' ? 'mfg.sim.move.arc' : 'mfg.sim.move.feed'), x: fmt(s.b[0]), y: fmt(s.b[1]), z: fmt(s.b[2]) });
+      const side = turn === null ? '' : t(k > turn ? 'mfg.sides.b' : 'mfg.sides.a') + (k === turn ? ' · ' + t('mfg.sides.turn_here') : '') + ' · ';
+      where.textContent = side + t('mfg.sim.segment', { k, n: all.length, name: o ? o.name : '', move: t(s.k === 'rapid' ? 'mfg.sim.move.rapid' : s.k === 'arc' ? 'mfg.sim.move.arc' : 'mfg.sim.move.feed'), x: dim(s.b[0]), y: dim(s.b[1]), z: dim(s.b[2]) });
     };
     b.append(K.btn(t('mfg.simwin.open'), () => openSim(host), 'pc-btn btn-line btn-xs-cc', { dataset: { msimwinOpen: '1' }, title: t('mfg.simwin.open.title') }));
     const fbtn = K.btn(t('mfg.sim.finished_show'), () => { S.finished = !S.finished; S.play = S.finished ? all.length : S.play; fbtn.setAttribute('aria-pressed', String(S.finished)); fnote.hidden = !S.finished; draw(host); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mfinished: '1' }, 'aria-pressed': String(S.finished) });
     const fnote = el('p', { className: 'pc-note', dataset: { mfinishednote: '1' } }, t('mfg.sim.finished_note'));
-    const atEnd = () => Number(slider.value) >= all.length && all.length > 0 && cutViews().length > 0;
+    const atEnd = () => Number(slider.value) >= all.length && all.length > 0 && !r.pattern && cutViews().length > 0;   // the finished view shows one part only
     const showEnd = () => { fbtn.hidden = !atEnd(); fnote.hidden = !S.finished; };
-    slider.addEventListener('input', () => { S.play = Number(slider.value); if (S.finished) { S.finished = false; fbtn.setAttribute('aria-pressed', 'false'); draw(host); } showEnd(); say(); drawTool(host); });
+    slider.addEventListener('input', () => {
+      const was = playPhase();
+      S.play = Number(slider.value);
+      const unfinish = S.finished;
+      if (unfinish) { S.finished = false; fbtn.setAttribute('aria-pressed', 'false'); }
+      if (unfinish || playPhase() !== was) draw(host); else drawTool(host);
+      showEnd(); say();
+    });
     say();
     showEnd();
-    b.append(el('div', { className: 'pc-props' }, ...K.field(t('mfg.sim.playback'), slider)), where, fbtn, fnote,
+    b.append(el('div', { className: 'pc-props' }, ...K.field(t('mfg.sim.playback'), slider)), ...(turn === null ? [] : [turnMark(el, turn, all.length)]), where, fbtn, fnote,
       el('div', { className: 'pc-checks' },
         K.check(t('mfg.sim.show_paths'), S.showPaths, (v) => { S.showPaths = v; draw(host); }, { dataset: { mshowpaths: '1' } }),
         K.check(t('mfg.sim.show_stock'), S.showStock, (v) => { S.showStock = v; draw(host); host.renderPanel(); }, { dataset: { mshowstock: '1' } })),
@@ -1327,6 +1978,16 @@ function renderProgram(host, box, st, r, K) {
       K.btn(t('mfg.step_work'), () => doStepWork(host), 'pc-btn btn-line btn-xs-cc', { disabled: !host.regen?.mesh, dataset: { mstep: '1' }, title: t('mfg.step_work.title') })),
     el('p', { className: 'pc-note' }, t('mfg.lab_note')));
   box.append(pb);
+}
+/** 0.14 MW.476: the mark under a playback bar where the stock is turned over, at move `turn` of `n`. */
+function turnMark(el, turn, n) {
+  const at = n ? turn / n : 0, box = el('div', { className: 'pc-mturn', dataset: { mturn: String(turn) }, title: t('mfg.sides.turn_here') });
+  const tick = el('span', {}, '▲ ' + t('mfg.sides.turn_mark'));
+  box.style.setProperty('position', 'relative'); box.style.setProperty('height', '1.3em'); box.style.setProperty('font-size', '.75rem');
+  tick.style.setProperty('position', 'absolute'); tick.style.setProperty('white-space', 'nowrap');
+  tick.style.setProperty('left', (100 * at).toFixed(2) + '%'); tick.style.setProperty('transform', `translateX(-${(100 * at).toFixed(2)}%)`);
+  box.append(tick);
+  return box;
 }
 /** The key to the stock colours (cam-sim.js colorAt): the same five colours the view uses. */
 function legend(el) {
@@ -1421,8 +2082,8 @@ function machinePick(host, s, K, set) {
   out.push(el('p', { className: 'pc-note span', dataset: { mmachchanged: ch.join(',') } }, ch.length ? t('mfg.mach.changed', { list: ch.map((k) => t('mfg.mach.f.' + k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase()))).join(', ') }) : t('mfg.mach.pick_filled')));
   const at = workOriginAt(cur, s.machine);
   out.push(el('p', { className: 'pc-props-sub span' }, t('mfg.mach.origin_at')));
-  ['X', 'Y', 'Z'].forEach((a, i) => { const e = K.num(at[i], (v) => set(t('mfg.mach.origin_at'), (x) => { const q = workOriginAt(x.machine.def, x.machine).slice(); q[i] = v; x.machine.at = q; }), { min: -100000, max: 100000, nullable: true }); e.dataset.mmachat = a; out.push(...K.field(t('mfg.mach.origin_axis', { axis: a }), e)); });
-  out.push(el('p', { className: 'pc-note span' }, t('mfg.mach.origin_note', { x: fmt(cur.travel[0]), y: fmt(cur.travel[1]), z: fmt(cur.travel[2]) })));
+  ['X', 'Y', 'Z'].forEach((a, i) => { const e = K.num(at[i], (v) => set(t('mfg.mach.origin_at'), (x) => { const q = workOriginAt(x.machine.def, x.machine).slice(); q[i] = v; x.machine.at = q; }), { min: -100000, max: 100000, nullable: true, q: 'len' }); e.dataset.mmachat = a; out.push(...K.field(t('mfg.mach.origin_axis', { axis: a }), e)); });
+  out.push(el('p', { className: 'pc-note span' }, PU.say(t, 'mfg.mach.origin_note', { x: fmt(cur.travel[0]), y: fmt(cur.travel[1]), z: fmt(cur.travel[2]) }, { x: 'len', y: 'len', z: 'len' })));
   return out;
 }
 
@@ -1455,8 +2116,8 @@ function renderMachines(host, box, st, K) {
   const nm = el('input', { type: 'text', className: 'pc-input', id: 'pc-mmname', value: d.name, maxLength: 60 }); nm.addEventListener('change', () => { d.name = nm.value; }); nm.dataset.mmachname = '1';
   g.append(...K.field(t('mfg.mach.name'), nm),
     ...K.field(t('mfg.mach.kind'), K.sel(MACHINE_KINDS.map((k) => [k, t('mfg.mach.kind.' + k)]), d.kind, (v) => { d.kind = v; })));
-  ['X', 'Y', 'Z'].forEach((a, i) => { const e = n(d.travel[i], (v) => { d.travel[i] = v; }, { min: 0.1, max: 100000 }); e.dataset.mmachtravel = a; g.append(...K.field(t('mfg.mach.travel_axis', { axis: a }), e)); });
-  const f = (key, label, min, max, dk) => { const e = n(d[key], (v) => { d[key] = v; }, { min, max }); e.dataset.mmachf = key; g.append(...K.field(label, e)); };
+  ['X', 'Y', 'Z'].forEach((a, i) => { const e = n(d.travel[i], (v) => { d.travel[i] = v; }, { min: 0.1, max: 100000, q: 'len' }); e.dataset.mmachtravel = a; g.append(...K.field(t('mfg.mach.travel_axis', { axis: a }), e)); });
+  const f = (key, label, min, max, dk) => { const e = n(d[key], (v) => { d[key] = v; }, { min, max, q: key === 'rapid' || key === 'feedMax' ? 'feed' : null }); e.dataset.mmachf = key; g.append(...K.field(label, e)); };
   f('rpmMax', t('mfg.mach.rpm'), 100, 200000); f('rapid', t('mfg.mach.rapid'), 10, 200000); f('feedMax', t('mfg.mach.feed'), 1, 200000); f('toolChange', t('mfg.mach.tool_change'), 0, 3600); f('pockets', t('mfg.mach.pockets'), 0, 999);
   const kinSel = K.sel(KINEMATICS.map((k) => [k, t('mfg.kin.' + k)]), d.kin, (v) => { d.kin = v; host.renderPanel(); }); kinSel.dataset.mmachkin = '1';
   g.append(...K.field(t('mfg.setup.kin'), kinSel));
@@ -1487,10 +2148,10 @@ function renderTravel(host, b, st, r, K) {
   const pg = program(host);
   if (!pg) return;
   const lines = travelCheck(pg.paths, st.setup, pg.model.stock), all = segs(host), nameOf = (id) => (opOf(st, id) || {}).name || id;
-  const words = (l) => l.kind === 'travel' ? t('mfg.mach.chk.travel', { op: nameOf(l.op), axis: l.axis, by: fmt(l.by, 2), side: t('mfg.mach.chk.side_' + l.side) })
+  const words = (l) => l.kind === 'travel' ? PU.say(t, 'mfg.mach.chk.travel', { op: nameOf(l.op), axis: l.axis, by: fmt(l.by, 2), side: t('mfg.mach.chk.side_' + l.side) }, { by: 'len' })
     : l.kind === 'rotary' ? t('mfg.mach.chk.rotary', { op: nameOf(l.op), axis: l.axis, by: fmt(l.by, 1), angle: fmt(l.angle, 1), side: t('mfg.mach.chk.side_' + l.side) })
     : l.kind === 'pockets' ? t('mfg.mach.chk.pockets', { op: nameOf(l.op), tool: l.tool, n: l.pockets })
-    : l.kind === 'feed' ? t('mfg.mach.chk.feed', { op: nameOf(l.op), feed: fmt(l.feed, 0), max: fmt(l.max, 0) })
+    : l.kind === 'feed' ? PU.say(t, 'mfg.mach.chk.feed', { op: nameOf(l.op), feed: fmt(l.feed, 0), max: fmt(l.max, 0) }, { feed: 'feed', max: 'feed' })
     : t('mfg.mach.chk.rpm', { op: nameOf(l.op), rpm: fmt(l.rpm, 0) });
   const box = el('div', { dataset: { mtravel: String(lines.length) } }, el('p', { className: 'pc-props-sub' }, t('mfg.mach.chk.title', { name: st.setup.machine.def.name })));
   if (!lines.length) box.append(el('p', { className: 'pc-note', dataset: { mtravelok: '1' } }, t('mfg.mach.chk.ok')));
@@ -1513,7 +2174,7 @@ function renderLibrary(host, box, st, K) {
     say(m);
     host.renderPanel();
   };
-  const list = K.sel(saved.length ? saved.map((x, i) => [String(i), `T${x.number} ${x.name || describeTool(x)}`]) : [['', t('mfg.lib.empty')]], pick, (v) => { pick = v; });
+  const list = K.sel(saved.length ? saved.map((x, i) => [String(i), `T${x.number} ${toolWords(x)}`]) : [['', t('mfg.lib.empty')]], pick, (v) => { pick = v; });
   list.dataset.mlibList = '1';
   box.append(el('div', { className: 'pc-block', dataset: { mlibrary: '1' } },
     el('p', { className: 'pc-props-sub' }, t('mfg.lib.title')),
@@ -1526,10 +2187,96 @@ function renderLibrary(host, box, st, K) {
       K.btn(t('mfg.lib.save_tool'), () => { if (!tl) return; const r = saveToLibrary([tl]); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { disabled: !tl, dataset: { mlibsave: '1' } }),
       K.btn(t('mfg.lib.save_all'), () => { const r = saveToLibrary(st.tools); host.status(r.ok ? t('mfg.lib.saved', { added: r.added.length, skipped: r.skipped.length }) : t('mfg.lib.no_storage'), !r.ok); host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mlibsaveall: '1' } })),
     el('div', { className: 'pc-actions' },
-      K.btn(t('mfg.lib.export'), () => host.downloadBlob(baseName(host) + '-tools.json', new Blob([exportLibrary(st.tools, baseName(host))], { type: 'application/json' }), 'application/json'), 'pc-btn btn-line btn-xs-cc', { dataset: { mlibexport: '1' } }),
+      K.btn(t('mfg.lib.export'), () => host.downloadBlob(baseName(host) + '-tools.json', new Blob([libraryWithBits(exportLibrary(st.tools, baseName(host)), ownBits())], { type: 'application/json' }), 'application/json'), 'pc-btn btn-line btn-xs-cc', { dataset: { mlibexport: '1' } }),
       K.btn(t('mfg.lib.import'), () => pickFile(host, '.json,application/json', async (f) => {
-        try { bring(readLibrary(await f.text()), t('mfg.lib.import')); } catch (e) { host.status(e.message, true); }
+        try { const text = await f.text(); bring(readLibrary(text), t('mfg.lib.import')); const n = importBits(text); if (n) { host.renderPanel(); host.status(t('edgeprofile.ui.lib_imported', { n })); } } catch (e) { host.status(e.message, true); }
       }), 'pc-btn btn-line btn-xs-cc', { dataset: { mlibimport: '1' } }))));
+}
+
+// ---------------------------------------------------------------- tool cribs: named sets of tools, added in one step (0.15 MW.863)
+
+/** A name typed in a dialog; null when cancelled. */
+async function askCribName(host, title, value) {
+  const { el } = host;
+  const input = el('input', { className: 'pc-input', type: 'text', maxLength: 80, autocomplete: 'off', 'aria-label': t('mfg.crib.name'), dataset: { mcribname: '1' } });
+  input.value = value;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.closest('dialog')?.querySelector('button[data-key="ok"]')?.click(); } });
+  const answer = host.ask({ title, body: el('div', { className: 'pc-props' }, el('label', {}, t('mfg.crib.name')), input), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+  return (await answer) === 'ok' ? input.value : null;
+}
+
+function renderCribs(host, box, st, K) {
+  const { el } = host;
+  const { list, damaged } = savedCribs();
+  const chosen = list.find((c) => c.name === S.crib) || list[0] || null;
+  S.crib = chosen ? chosen.name : '';
+  const count = (n) => t('mfg.crib.count', { n });
+  const why = (r) => t(r.why === 'storage' ? 'mfg.crib.err.storage' : 'mfg.crib.err.' + r.why, { name: r.name, n: CRIB_MAX });
+  const done = (message, bad = false) => { host.renderPanel(); host.status(message, bad); };
+  const failed = (r) => done(r.why === 'many' ? t('mfg.lib.err.list') : why(r), true);
+  const sel = K.sel(list.length ? list.map((c) => [c.name, t('mfg.crib.item', { name: c.name, count: count(c.tools.length) })]) : [['', t('mfg.crib.none')]], S.crib, (v) => { S.crib = v; });
+  sel.dataset.mcribList = '1';
+  const current = () => savedCribs().list.find((c) => c.name === S.crib);   // read again: another window may have changed it
+  const addAll = () => {
+    const c = current();
+    if (!c) { done(t('mfg.crib.err.gone'), true); return; }
+    let m;
+    try { m = mergeTools(st.tools, c.tools); } catch (e) { host.status(e.message, true); return; }
+    if (m.added.length) edit(host, t('mfg.crib.add'), (s) => { s.tools = mergeTools(s.tools, c.tools).tools; });
+    done(t('mfg.crib.added', { name: c.name }) + ' ' + t('mfg.lib.merged', { added: m.added.length, skipped: m.skipped.length }) + (m.renumbered.length ? ' ' + t('mfg.lib.renumbered', { list: m.renumbered.map((r) => `${r.name}: T${r.from} → T${r.to}`).join(', ') }) : ''));
+  };
+  const save = async () => {
+    const name = await askCribName(host, t('mfg.crib.save_title'), '');
+    if (name === null) return;
+    const tools = study(host).tools;
+    let r = saveCrib(name, tools);
+    if (r.why === 'exists') {
+      if (!(await host.confirm(t('mfg.crib.replace_title'), t('mfg.crib.replace_text', { name: r.name }), t('mfg.crib.replace')))) return;
+      r = saveCrib(name, tools, undefined, { replace: true });
+    }
+    if (!r.ok) { failed(r); return; }
+    S.crib = r.name; done(t('mfg.crib.saved', { name: r.name, count: count(tools.length) }));
+  };
+  const rename = async () => {
+    const from = S.crib, to = await askCribName(host, t('mfg.crib.rename'), from);
+    if (to === null) return;
+    const r = renameCrib(from, to);
+    if (!r.ok) { failed(r); return; }
+    S.crib = r.name; done(t('mfg.crib.renamed', { name: r.name }));
+  };
+  const remove = async () => {
+    const name = S.crib;
+    if (!(await host.confirm(t('mfg.crib.delete'), t('mfg.crib.delete_text', { name }), t('app.btn.delete')))) return;
+    if (deleteCrib(name)) done(t('mfg.crib.deleted', { name })); else done(t('mfg.crib.err.storage'), true);
+  };
+  const exportOne = () => {
+    const c = current();
+    if (!c) { done(t('mfg.crib.err.gone'), true); return; }
+    const file = c.name.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '-') + '-crib.json';   // i18n-ignore: file name
+    host.downloadBlob(file, new Blob([exportLibrary(c.tools, c.name)], { type: 'application/json' }), 'application/json');
+  };
+  const importOne = () => pickFile(host, '.json,application/json', async (f) => {
+    try {
+      const r = importCrib(await f.text(), f.name.replace(/\.json$/i, ''));
+      if (!r.ok) { failed(r); return; }
+      S.crib = r.name; done(t('mfg.crib.imported', { name: r.name, count: count(r.count) }));
+    } catch (e) { done(e.message, true); }
+  });
+  const none = { disabled: !chosen };
+  box.append(el('div', { className: 'pc-block', dataset: { mcribs: '1' } },
+    el('p', { className: 'pc-props-sub' }, t('mfg.crib.title')),
+    el('p', { className: 'pc-note' }, t('mfg.crib.note')),
+    damaged ? el('p', { className: 'pc-note', dataset: { mcribdamaged: '1' } }, t('mfg.crib.damaged')) : '',
+    el('div', { className: 'pc-props' }, ...K.field(t('mfg.crib.list'), sel)),
+    el('div', { className: 'pc-actions' },
+      K.btn(t('mfg.crib.add'), addAll, 'pc-btn btn-line btn-xs-cc', { ...none, dataset: { mcribadd: '1' } }),
+      K.btn(t('mfg.crib.rename'), rename, 'pc-btn btn-line btn-xs-cc', { ...none, dataset: { mcribrename: '1' } }),
+      K.btn(t('mfg.crib.delete'), remove, 'pc-btn btn-line btn-danger btn-xs-cc', { ...none, dataset: { mcribdelete: '1' } }),
+      K.btn(t('mfg.crib.export'), exportOne, 'pc-btn btn-line btn-xs-cc', { ...none, dataset: { mcribexport: '1' } })),
+    el('div', { className: 'pc-actions' },
+      K.btn(t('mfg.crib.save'), save, 'pc-btn btn-line btn-xs-cc', { disabled: !st.tools.length, dataset: { mcribsave: '1' } }),
+      K.btn(t('mfg.crib.import'), importOne, 'pc-btn btn-line btn-xs-cc', { dataset: { mcribimport: '1' } }))));
 }
 
 /** The part as exact STEP (step-exact.js) with the origin at the setup's work origin and Z along the tool axis. */
@@ -1537,7 +2284,7 @@ async function doStepWork(host) {
   const rg = host.regen;
   if (!rg?.mesh) { host.status(t('mfg.no_solid'), true); return; }
   try {
-    const st = study(host), model = machineModel(rg, st.setup);
+    const st = study(host), model = machineModel(rg, effectiveSetup(st));
     const SE = await import('./step-exact.js');
     const out = SE.stepExact(rg, host.part.name || 'Part', { map: model.toM, segments: host.part.resolution || 64 });   // i18n-ignore: the solid's name in the file
     const name = baseName(host) + '-work.step';
@@ -1623,7 +2370,7 @@ lazyLabels(registerWorkspace({
   enter(host) {
     schedule(host, 0);
     if (cleanPlace(simPlace()).open) openSim(host);   // the window comes back where it was
-    S.tabHooks = { down: (e) => tabDown(host, e), move: (e) => tabMove(host, e), up: (e) => tabUp(host, e) };
+    S.tabHooks = { down: (e) => { tabDown(host, e); pinDown(host, e); }, move: (e) => { tabMove(host, e); pinMove(host, e); }, up: (e) => { tabUp(host, e); pinUp(host); } };
     window.addEventListener('pointerdown', S.tabHooks.down, true);
     window.addEventListener('pointermove', S.tabHooks.move);
     window.addEventListener('pointerup', S.tabHooks.up);
@@ -1632,8 +2379,9 @@ lazyLabels(registerWorkspace({
     clearTimeout(S.timer); S.req++;
     stopWindow(); closeSim(true);
     if (S.tabHooks) { window.removeEventListener('pointerdown', S.tabHooks.down, true); window.removeEventListener('pointermove', S.tabHooks.move); window.removeEventListener('pointerup', S.tabHooks.up); S.tabHooks = null; }
-    S.tabDrag = null; S.tabSel = null; S.finished = false;
-    host.view.setOverlay('manufacture-tabs', null); host.view.setOverlay('manufacture-finished', null); host.view.setOverlay('manufacture-turned', null); host.view.setPartVisible(true);
+    S.tabDrag = null; S.tabSel = null; S.pinDrag = null; S.pinSel = null; S.finished = false;
+    host.view.setOverlay('manufacture-tabs', null); host.view.setOverlay('manufacture-finished', null); host.view.setOverlay('manufacture-turned', null); host.view.setOverlay('manufacture-pins', null); host.view.setOverlay('manufacture-start', null); host.view.setPartVisible(true);
+    S.pickStart = null;
     if (S.worker) { S.worker.terminate(); S.worker = null; }
     S.picking = false; S.busy = false;
     host.view.setMarks(null);
@@ -1654,7 +2402,9 @@ lazyLabels(registerWorkspace({
   renderPanel,
   onPick(hit, host, ev) {
     if (S.pickOrient) { if (hit) pickDirection(host, hit); return; }
+    if (S.pickStart && startClick(host, ev)) return;   // 0.15 MW.742
     if (!S.picking && tabClick(host, ev)) return;   // 0.14 MW.472
+    if (!S.picking && pinClick(host, ev)) return;   // 0.14 MW.476
     if (!S.picking) { if (hit) host.status(t('mfg.pick.choose_op')); return; }
     // 0.14 MW.275: a click on a sketch outline picks that shape; so does a click inside one where there is no solid under it
     const op = opOf(study(host), S.op);
@@ -1675,6 +2425,8 @@ lazyLabels(registerWorkspace({
   },
   keydown(ev, host) {
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.tabSel && tabDelete(host)) return true;   // 0.14 MW.472
+    if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.tab === 'setup' && S.pinSel !== null && removePin(host, S.pinSel)) return true;   // 0.14 MW.476
+    if (ev.key === 'Escape' && S.pickStart) { S.pickStart = null; host.status(t('mfg.pick.done')); host.renderPanel(); return true; }
     if (ev.key === 'Escape' && S.window) { stopWindow(); host.status(t('mfg.pick.done')); return true; }
     if (ev.key === 'Escape' && (S.picking || S.pickOrient)) { S.picking = false; S.pickOrient = false; host.status(t('mfg.pick.done')); host.renderPanel(); return true; }
     return false;

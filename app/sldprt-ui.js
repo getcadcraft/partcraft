@@ -8,6 +8,7 @@
  *   reportRows(report) → { bodies, parts, missing, features, left, notes }: [text]   (also the saved text report)
  */
 import * as P from './part.js';
+import { reportFromLists } from './open-report.js';
 import * as A from './assembly.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
@@ -55,6 +56,17 @@ export function reportRows(report) {
 const SECTIONS = [['about', 'ccsw.ui.about'], ['bodies', 'ccsw.ui.bodies'], ['missing', 'ccsw.ui.missing'], ['parts', 'ccsw.ui.parts'], ['left', 'ccsw.ui.left'], ['notes', 'ccsw.ui.notes'], ['features', 'ccsw.ui.features']];
 
 const reportText = (name, rows) => [t('ccsw.ui.title', { name }), '', ...SECTIONS.flatMap(([k, h]) => (rows[k].length ? [t(h), ...rows[k].map((x) => '- ' + x), ''] : []))].join('\n');
+
+/** 0.15 MW.391: the same facts as one Open report, kept with the part. */
+async function keepSwReport(ctx, file, report, rows) {
+  const read = report.bodies.filter((b) => b.how === 'shape');
+  const lost = report.bodies.map((b, i) => (b.how === 'shape' ? null : rows.bodies[i])).filter(Boolean);
+  const r = reportFromLists({ format: 'SLDPRT', version: String(report.file.format ?? ''), name: file.name, size: file.size || 0, unit: 'mm' }, {
+    counts: { bodies: read.length, faces: read.reduce((n, b) => n + b.faces, 0), triangles: read.reduce((n, b) => n + b.triangles, 0) },
+    warnings: [...lost, ...report.parts.map((p, i) => (p.why ? rows.parts[i] : null)).filter(Boolean), ...rows.left, ...rows.missing],
+    notes: [...rows.about, ...rows.notes], closed: read.length });
+  await (await import('./open-report-ui.js')).keepOpenReport(ctx, r);
+}
 
 const bytesOf = async (f) => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer()));   // a host file (host.js) or a File
 
@@ -126,6 +138,7 @@ export async function openSwFile({ ST, ui, status, ask, ready, openText, downloa
       await openText(P.toJSON(result), result.name);
       ST.dirty = true;                           // a new part, not yet a file of its own
       status(t('ccsw.ui.opened', { name: file.name, n: result.features.length }), true);
+      await keepSwReport({ ST, ask, download, status }, file, report, rows);
     }
     return;
   }

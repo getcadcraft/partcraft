@@ -17,6 +17,8 @@ import { partChanged as nodesChanged } from './nodes-pc.js';
 import { Autosave } from "./app-autosave.js";
 import { followJournal, recoverState } from "./history/index.js";
 import { SHEET_TYPES } from './sheet-ui.js';
+import { stripPoints, sizeText } from './restore-pc.js';   // 0.15 MW.731: Open without restore points
+import { newReport, addItem } from './open-report.js';
 import { regenerate } from './kernel.js';   // ORS4.3: laser flats from the mesh kernel
 import { flatFromRegen } from './sheet-unfold.js';
 import { mountOpenLink } from './open-link-ui.js';   // 0.14 MW.292
@@ -31,10 +33,49 @@ export function mountFiles(mc) {
   const fileHost = getHost({ app: 'partcraft' });
   ST.saveTarget = null;   // the HostFile the open part came from, when it can be written in place
   const PART_TYPES = [{ description: 'PartCraft', extensions: ['.json'] }];   // i18n-ignore: a file type label the OS shows
+  // MW.670: the file the open part (or assembly) came from, for its picture on the start screen (a browser save is a download).
+  // Every new document clears its history, so that is where the file is forgotten.
+  ST.docFile = null; ST.asmFile = null;
+  let docs = 0, asms = 0;
+  for (const [h, drop] of [[hist, () => { ST.docFile = null; docs++; }], [asmHist, () => { ST.asmFile = null; asms++; }]]) {
+    const clear = h.clear.bind(h); h.clear = (...a) => { drop(); return clear(...a); };
+  }
+  const startPicture = (what) => {
+    if (!what || !ST.view) return;
+    ST.view.renderNow();
+    fileHost.recentPicture(what, ST.view.renderer.domElement);
+  };
+  ST.startPicture = startPicture;
   async function openFromHost(hf) {
     if (!hf) return;
+    const was = docs, wasAsm = asms;
     await openFile(hf);
+    if (hf.handle || hf.path) { if (ST.mode === 'assembly') { if (asms !== wasAsm) ST.asmFile = hf; } else if (docs !== was) ST.docFile = hf; }
     ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
+  }
+  // 0.15 MW.731: File > Open without restore points. The file on disk is only read; the first Save asks before it can lose the points.
+  async function openWithoutPoints() {
+    if (!(await confirmDiscard())) return;
+    const [hf] = await fileHost.openFile({ types: PART_TYPES });
+    if (!hf) return;
+    if (!/\.json$/i.test(hf.name) || /\.partcraft-asm\.json$/i.test(hf.name)) { status(t('restore.open.only', { name: hf.name }), true); return; }
+    if (hf.size > 50 * 1024 * 1024) { status(t('app.file.too_big'), true); return; }
+    const cut = stripPoints(await hf.text());
+    if (!cut) { status(t('restore.open.only', { name: hf.name }), true); return; }
+    const was = ST.part;
+    ST.opening = hf;
+    try { await openText(cut.text, hf.name); } finally { ST.opening = null; }
+    if (ST.part === was) return;   // refused, or the open assembly was kept
+    if (hf.handle || hf.path) ST.docFile = hf;
+    ST.saveTarget = hf.writable ? hf : null;
+    ST.leftOut = cut.n ? { doc: docs, n: cut.n } : null;
+    if (!cut.n) { status(t('restore.open.none', { name: hf.name }), true); return; }
+    const said = { n: cut.n, size: sizeText(cut.size) };
+    const rep = ST.part.openReport || newReport({ format: 'PartCraft', name: hf.name, size: hf.size });
+    rep.items = rep.items.filter((i) => i.code !== 'restore.left_out');
+    addItem(rep, 'note', 'restore.left_out', t('restore.open.report', said));
+    ST.part.openReport = rep;
+    status(t('restore.open.left', { name: hf.name, ...said }), true);
   }
   fileHost.onOpenFiles(async (files) => { if (files[0] && await confirmDiscard()) await openFromHost(files[0]); });
   ready.then(async () => { const [first] = await fileHost.launchFiles(); if (first) await openFromHost(first); });   // desktop: the file it was started with
@@ -51,6 +92,7 @@ export function mountFiles(mc) {
       const { installVaultPanel } = await import('./vault/vault-app.js');
       ST.vaultUi = installVaultPanel({
         stage: ui.gl.parentElement, el, t, print: (m) => status(m), focusCommandLine: () => {}, fileHost, kinds: ['part', 'assembly'],
+        kindIcon: (path) => ST.designKind?.fileIcon(path),   // 0.15 MW.392
         openFile,
         currentFile: (rec) => {
           if (ST.mode === 'sketch') exitSketch();
@@ -68,14 +110,26 @@ export function mountFiles(mc) {
   async function savePart() {
     if (ST.vaultUi && ST.vaultRef) { const ro = await ST.vaultUi.saveBlocked(); if (ro) { status(ro); return; } }   // a vault file: only while checked out to you
     if (ST.mode === 'assembly') { saveAssembly(); return; }
+    // 0.15 MW.731: the part was opened without its restore points; the first Save asks before the points can be lost
+    const lo = ST.leftOut && ST.leftOut.doc === docs ? ST.leftOut : null;
+    let asNew = false;
+    if (lo) {
+      if (lo.asking) return false;
+      lo.asking = true;
+      const ch = await ask({ title: t('restore.open.save_h'), text: t('restore.open.save_ask', { n: lo.n }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['new', t('restore.open.save_new'), 'pc-btn btn-line btn-xs-cc'], ['without', t('restore.open.save_without'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      lo.asking = false;
+      if (ch !== 'without' && ch !== 'new') return false;
+      asNew = ch === 'new';
+    }
     if (ST.mode === 'sketch') exitSketch();
-    const name = fileBase() + '.partcraft.json';
+    const name = fileBase() + (asNew ? ' (copy)' : '') + '.partcraft.json';   // i18n-ignore: a file name
     ST.shellKit?.stampSave?.();   // 0.9 DI.1
     await ST.restore?.beforeSave();   // 0.14 MW.357: with "A point at every save" on, the file carries a new automatic point
-    const first = !ST.saveTarget;   // no file was opened or saved yet: the dialog is the person's first word on the file's name
-    const r = await fileHost.save({ target: ST.saveTarget, data: P.toJSON(ST.part), name, types: PART_TYPES });
+    const first = !ST.saveTarget && !asNew;   // no file was opened or saved yet: the dialog is the person's first word on the file's name
+    const r = await fileHost.save({ target: asNew ? null : ST.saveTarget, data: P.toJSON(ST.part), name, types: PART_TYPES });
     if (!r.ok) { if (!r.cancelled) status(t('app.file.save_failed', { error: String(r.error?.message || r.error || '') })); return; }
-    if (r.target?.writable) ST.saveTarget = r.target;
+    if (r.target?.writable) ST.saveTarget = r.target; else if (asNew) ST.saveTarget = null;
+    ST.leftOut = null;   // asked once
     // The header and the tab show the part's name (kept in the file). A part that still has the default name takes the name of the file its first
     // save wrote (the file then opens with that name, as an imported file names its part); a name the person gave it is never replaced by a file name.
     if (first && r.how === 'written' && r.target?.writable) {
@@ -89,10 +143,14 @@ export function mountFiles(mc) {
       }
     }
     ST.dirty = false;
+    ST.designKind?.note(r.name || name, ST.designKind.current());   // 0.15 MW.392: the icon in the file lists
     ST.restore?.noteSaved();   // 0.14 MW.357: Revert goes back to this
+    if (r.target?.handle || r.path) ST.docFile = r.target;
+    startPicture(r.target || ST.docFile);
     window.ccWorkspaceEngine?.refresh?.();   // the bar draws the part's name and the unsaved mark now
     status(r.how === 'written' ? t('app.file.written', { file: r.path || r.name || name }) : t('app.file.saved', { file: name }));
     ST.exportOnSave?.afterSave(r);   // 0.14 MW.590: Export on every save: the line under Save says what else was written (never fails the save)
+    return true;
   }
 
   /** 0.11 DC.27: Save for 0.10: a copy of the part whose new feature ids are numbered again into the range 0.10 and older read
@@ -110,12 +168,13 @@ export function mountFiles(mc) {
   }
 
   async function newPart(closing = false) {   // closing: File › Close (0.12 FX.666, m-1711): the same reset, its own words
-    if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return; }
-    if (!(await confirmDiscard())) return;
+    if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return false; }
+    if (!(await confirmDiscard())) return false;
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
     if (ST.mode === 'drawing') leaveDrawing();
-    ST.part = PU.startIn(P.newPart());   // 0.14 MW.358: the unit picked last
+    ST.part = ST.newDesign.start(PU.startIn(P.newPart()));   // 0.14 MW.358: the unit picked last; 0.15 MW.675: or the saved design settings
+    ST.newDesign.toggles();
     hist.clear(); ST.dirty = false; ST.sel = null; ST.pick = null; ST.pendingSketch = false;
     ST.restore?.leave(); ST.restore?.noteNew();   // 0.14 MW.357
     ST.view.setHighlight(null);
@@ -123,6 +182,7 @@ export function mountFiles(mc) {
     ST.shellKit?.opened(); surfacesChanged(mc.host); nodesChanged(mc.host);
     window.dispatchEvent(new CustomEvent('cc-doc-new'));   // DI.1: the shell starts the part's details today (created = today, author = the signed-in name)
     status(t(closing === true ? 'app.file.closed' : 'app.file.new_part'));
+    return true;
   }
 
   /** File › Part from a code (0.14 MW.454): the ordering code typed in one line, its fields shown, the part made and the code kept with it. */
@@ -155,7 +215,7 @@ export function mountFiles(mc) {
     if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return; }
     if (!(await confirmDiscard())) return;
     const SP = await import('./stdparts.js');
-    const fam = el('select', { className: 'pc-select', id: 'pc-std-fam' }, ...SP.TEMPLATES.map((x) => el('option', { value: x.id }, x.name + ' (' + x.standard + ')')));
+    const fam = el('select', { className: 'pc-select', id: 'pc-std-fam' }, ...SP.ALL_TEMPLATES.map((x) => el('option', { value: x.id }, x.name + ' (' + x.standard + ')')));
     const size = el('select', { className: 'pc-select', id: 'pc-std-size' });
     const fill = () => size.replaceChildren(...SP.templateSizes(fam.value).map((z) => el('option', { value: z.size }, z.name)));
     // 0.14 MW.217: a modeled thread for hex bolts, screws and nuts; the choices are kept for the next time (this visit only)
@@ -165,6 +225,7 @@ export function mountFiles(mc) {
     const threadRow = el('label', { className: 'pc-check pc-std-wide' }, thread, el('span', {}, t('app.std.thread')));
     const lengthLabel = el('label', { htmlFor: 'pc-std-length' }, t('app.std.length')), clearLabel = el('label', { htmlFor: 'pc-std-clear' }, t('app.std.clearance'));
     const threadNote = el('p', { className: 'pc-muted', dataset: { stdThreadNote: '' } }, t('app.std.thread_note'));
+    const note = el('p', { className: 'pc-muted', dataset: { stdNote: '' } });
     const lengths = () => {
       const list = SP.templateLengths(fam.value, size.value), was = Number(length.value);
       const usual = SP.makeTemplate(fam.value, size.value).params?.vars.find((v) => v.name === 'l');
@@ -174,6 +235,7 @@ export function mountFiles(mc) {
     };
     const show = () => {
       const kind = SP.THREADABLE[fam.value], on = !!kind && thread.checked;
+      note.textContent = t(fam.value === 'rivet-nut' ? 'app.std.note_rivet' : 'app.std.note');   // 0.15 MW.734: whose sizes these are
       threadRow.hidden = !kind;
       lengthLabel.hidden = length.hidden = !(on && kind === 'screw');
       clearLabel.hidden = clearance.hidden = threadNote.hidden = !on;
@@ -191,7 +253,7 @@ export function mountFiles(mc) {
       el('label', { htmlFor: 'pc-std-fam' }, t('app.std.part')), fam,
       el('label', { htmlFor: 'pc-std-size' }, t('app.std.size')), size,
       threadRow, lengthLabel, length, clearLabel, clearance, threadNote,
-      el('p', { className: 'pc-muted' }, t('app.std.note')));
+      note);
     const ch = await ask({ title: t('app.std.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['open', t('app.std.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (ch !== 'open') return;
     const modelled = !!SP.THREADABLE[fam.value] && thread.checked;
@@ -254,7 +316,7 @@ export function mountFiles(mc) {
     if (/\.(brep|brp)$/i.test(f.name)) { await importMesh(f, { brep: true }); return; }   // 0.13 MW.3: OpenCASCADE's text B-rep, read by brep-file/read.js (no add-on is asked: the format is read in the app)
     try { if (await ST.addons?.openFromAddon(f)) return; } catch (e) { status(t('app.file.addon_failed', { name: f.name, error: e && e.message ? e.message : String(e) })); return; }   // an add-on's importer
     if (/\.dwg$/i.test(f.name) || /\.dxf$/i.test(f.name)) {   // MW.587: a DWG, or a DXF that holds 3D content: solids as bodies, blocks as parts (dwg3d-ui.js)
-      if (await (await import('./dwg3d-ui.js')).openDrawing3d({ ST, ui, status, ask, openText, importDxf: /\.dxf$/i.test(f.name) ? (x) => mc.importDxf(x) : null }, f)) return;
+      if (await (await import('./dwg3d-ui.js')).openDrawing3d({ ST, ui, status, ask, openText, download, importDxf: /\.dxf$/i.test(f.name) ? (x) => mc.importDxf(x) : null }, f)) return;
     }
     if (/\.dxf$/i.test(f.name)) { await mc.importDxf(f); return; }   // DC.125: a DXF opens as a sketch in the open part
     if (/\.(sc|solidcraft)$/i.test(f.name)) {   // ORS4.46: a .sc or .solidcraft design, from its saved solids (sc-ui.js, loaded on first use)
@@ -366,7 +428,12 @@ export function mountFiles(mc) {
     const B = await import('./bodies.js'), refs = ST.regen?.mesh ? B.exportBodies(ST.part, ST.regen, { hidden: false }) : null;   // 0.14 MW.248: reference bodies are not printed
     if (refs?.none) { status(t('refbody.nothing'), true); return null; }
     const note = refs?.reference ? ' ' + t('refbody.left_out', { n: refs.reference }) : refs?.unsplit ? ' ' + t('refbody.unsplit') : '';
-    const ctx = { ask, el, status: (words, keep) => status(note && words ? words + note : words, keep), download, mesh: () => refs?.mesh, name: fileBase, manifold: ST.M, clearance: () => ST.part?.printClearance };
+    const ctx = { ask, el, status: (words, keep) => status(note && words ? words + note : words, keep), download, mesh: () => refs?.mesh, name: fileBase, manifold: ST.M, clearance: () => ST.part?.printClearance, see: ST.splitSee,
+      // cosmetic threads cut in the file only: the choice as a dialog row, and the mesh to write for it (null = canceled or not possible, said)
+      threads: { row: () => ST.threadExport.row(), mesh: async (choice) => {
+        const src = await ST.threadExport.source(choice);
+        return src && { mesh: src.cut ? B.exportBodies(src.part, src.regen, { hidden: false }).mesh : refs?.mesh, note: src.note };
+      } } };
     return cmd === 'export-scaled' ? PX.openScaleDialog(ctx) : PX.openSplitDialog(ctx);
   }
 
@@ -388,11 +455,13 @@ export function mountFiles(mc) {
     const holder = () => (ST.mode === 'assembly' && ST.asm ? ST.asm : ST.part);
     await LU.openLaser({ ask, el, btn, status, download, fileBase,
       getJob: () => holder()?.laser || null,
+      parts: () => (ST.mode === 'assembly' && ST.asm ? Object.entries(ST.asm.parts).map(([id, e]) => ({ id: id + ':', name: e.name || id, part: e.part })) : [{ id: '', name: '', part: ST.part }]),   // MW.383: sketches with text
+      listKey: () => holder(),
       setJob: (label, next) => { const h = holder(); if (!h) return; (h === ST.asm ? asmHist : hist).push(h, label); h.laser = next; if (h === ST.asm) ST.asmDirty = true; else ST.dirty = true; },
       confirm: async (text) => (await ask({ title: t('pclaser.title'), text, buttons: [['ok', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] })) === 'ok' }, flats);
   }
 
   ui.gl.tabIndex = 0; ui.sk.tabIndex = 0;
 
-  return { fileHost, openFromHost, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode: openPartFromCodeCmd, openSwExport, noteChange, openSheets, printExport, openLaser };
+  return { fileHost, openFromHost, openWithoutPoints, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode: openPartFromCodeCmd, openSwExport, noteChange, openSheets, printExport, openLaser };
 }

@@ -34,3 +34,7 @@ Open polysurfaces and surfaces (a single trimmed surface, a shape with a missing
 ## User text of objects (0.14, in the lab)
 
 The user text written on the objects of the file (a part number, a supplier, a finish) is kept with the body: its card lists each key and value with the name of the object it came from. It is read only here; open the same file in ModelCraft to edit it. A file without user text opens as before.
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

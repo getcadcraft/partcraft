@@ -24,7 +24,8 @@ const cacheDir = path.join(process.env.HOME || '/root', '.cache/ms-playwright');
 const build = fs.readdirSync(cacheDir).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => parseInt(b.split('-')[1]) - parseInt(a.split('-')[1]))[0];
 const exe = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((s) => path.join(cacheDir, build, s)).find((p) => fs.existsSync(p));
 const admin = JSON.parse(execFileSync('sudo', ['-u', 'www-data', 'php', path.join(REPO, 'tools/cadcraft-test/admin.php'), 'session'], { encoding: 'utf8' }));
-const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--host-resolver-rules=MAP getcadcraft.com 127.0.0.1'] });
+// CC_BROWSER_WS = a Playwright browser server elsewhere (the test machine, through a tunnel); without it the browser starts here
+const browser = process.env.CC_BROWSER_WS ? await chromium.connect(process.env.CC_BROWSER_WS) : await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--host-resolver-rules=MAP getcadcraft.com 127.0.0.1'] });
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: 'block', acceptDownloads: true });
 await ctx.addCookies([{ name: admin.name, value: admin.value, domain: 'getcadcraft.com', path: '/', secure: true, httpOnly: true }]);
 await ctx.addInitScript(() => { try { localStorage.setItem('cadcraft.tour', 'skipped'); localStorage.setItem('cc-newhere', 'skipped'); localStorage.setItem('cc-autofocus', 'off'); } catch { /* private window */ } });
@@ -76,6 +77,143 @@ async function helpExamples(app) {
 }
 
 const SECTIONS = {
+  // MW.583: the Notebook tab. The add-on is added to the test account from the Library (the lab lists only chosen add-ons then); the
+  // account's own list is put back at the end.
+  async notebook() {
+    const email = admin.email;
+    const asUser = (code) => execFileSync('sudo', ['-u', 'www-data', 'php', '-r', `require ${JSON.stringify(REPO + '/public_html/core/bootstrap.php')}; $u = Auth::byEmail(${JSON.stringify(email)}); ${code}`], { encoding: 'utf8' });
+    const before = asUser('echo json_encode(array_keys(AccountAddons::listFor($u)));');
+    const added = asUser('$r = AccountAddons::add($u, "python"); echo $r["ok"] ? "ok" : $r["message"];');
+    ok(added === 'ok' || /already/i.test(added), 'Python scripting added from the Library to the test account', added + ' ' + email);
+    await ctx.addCookies([{ name: 'cc_lab_addons', value: 'chosen', domain: 'getcadcraft.com', path: '/', secure: true }]);
+    const cells = () => page.evaluate(() => [...document.querySelectorAll('.pynb-cell')].map((c) => ({ kind: c.dataset.kind, src: c.querySelector('.pynb-src').value, n: c.querySelector('.pynb-n').textContent, mark: c.querySelector('.pynb-mark').hidden ? '' : c.querySelector('.pynb-mark').textContent, out: c.querySelector('.pynb-out') ? c.querySelector('.pynb-out').innerText : '' })));
+    const nbPress = (label) => page.locator('.pynb-bar .pynb-b', { hasText: new RegExp('^' + label + '$') }).click();
+    const nbIdle = async () => { await page.waitForFunction(() => [...document.querySelectorAll('.pynb-b')].find((b) => b.textContent.trim() === 'Stop').disabled, null, { timeout: 120000 }); await wait(200); };
+    const src = (i) => page.locator('.pynb-cell').nth(i).locator('.pynb-src');
+    const press1 = (i, cls) => page.locator('.pynb-cell').nth(i).locator('.' + cls).click();
+    const addCode = async (text) => { await nbPress('Code'); await page.keyboard.insertText(text); };
+    const open = async () => {
+      await page.goto('https://getcadcraft.com/lab/bimcraft', { waitUntil: 'networkidle' });
+      await page.waitForSelector('.pyp-tab', { state: 'attached', timeout: 60000 });
+      await wait(800);
+    };
+    try {
+      await open();
+      const st = await page.evaluate(() => window.ccAddons.list().filter((a) => a.id === 'python').map((a) => a.state));
+      ok(st.join() === 'active', 'BimCraft: the add-on added from the Library is on', JSON.stringify(st));
+      await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^cc-addon:bimcraft:python:(notebook|tab)$/.test(k)) localStorage.removeItem(k); });
+      await open();
+      await newBuilding('PyNb', 2, 3000);
+      await page.click('.pyp-tab[data-tab="notebook"]');
+      ok(await page.isVisible('.pynb') && !(await page.isVisible('.pyp-ta')), 'the Notebook tab shows the notebook beside the editor');
+      await nbPress('Text'); await page.keyboard.insertText('# Walls\nTwo walls, **then** their lengths. <img src=x onerror="window.__pwn=1">'); await page.keyboard.press('Shift+Enter');
+      const md = await page.evaluate(() => { const m = document.querySelector('.pynb-md'); return { h: m.querySelector('h1') && m.querySelector('h1').textContent, b: !!m.querySelector('strong'), img: !!m.querySelector('img'), text: m.textContent, pwn: !!window.__pwn }; });
+      ok(md.h === 'Walls' && md.b && !md.img && !md.pwn && md.text.includes('<img src=x'), 'the text cell renders Markdown and shows HTML as text', JSON.stringify(md));
+      await addCode('import cadcraft as cc\nr = cc.walls_add(points=[[0,0],[6000,0]], level="Level 1")\nr = cc.walls_add(points=[[0,3000],[4000,3000]], level="Level 1")');
+      await addCode('for w in cc.walls_list()["walls"]:\n    print("length", w["length"])');
+      const hist = () => page.evaluate(() => window.bimcraftRes.api.ed().changes.length);
+      const h0 = await hist();
+      await nbPress('Run all'); await nbIdle();
+      let c = await cells();
+      const nWalls = () => page.evaluate(() => window.bimcraftPlan.state.data.walls.length);
+      ok((await nWalls()) === 2, 'Run all: the two walls appear', String(await nWalls()) + ' ' + JSON.stringify(c.map((x) => x.out)));
+      ok(/length 6000/.test(c[2].out) && /length 4000/.test(c[2].out), 'their lengths are under the third cell', JSON.stringify(c[2]));
+      ok((await hist()) - h0 === 1, 'one Run all is one undo step', String((await hist()) - h0));
+      ok(c[1].n === '[1]' && c[2].n === '[2]' && !c[2].mark, 'run numbers, nothing out of date', JSON.stringify(c.map((x) => [x.n, x.mark])));
+      await shot('nb-bim-runall');
+      await page.click('[data-undo]'); await wait(600);
+      ok((await nWalls()) === 0, 'one Undo takes back the walls of the whole run');
+      // change the first code cell, run only it
+      await src(1).fill('import cadcraft as cc\nr = cc.walls_add(points=[[0,0],[8000,0]], level="Level 1")\nr = cc.walls_add(points=[[0,3000],[2500,3000]], level="Level 1")');
+      c = await cells();
+      ok(c[2].mark === 'Out of date', 'changing the first code cell marks the third', JSON.stringify(c.map((x) => x.mark)));
+      const labels = () => page.evaluate(() => window.bimcraftRes.api.ed().changes.map((x) => String(x.label || x.kind)));
+      const l0 = await labels();
+      await press1(1, 'pynb-run'); await nbIdle(); c = await cells();
+      const l1 = await labels();
+      ok(l1.length - l0.length === 1, 'one cell run is one undo step', JSON.stringify([l0, l1]));
+      ok(!c[1].mark && c[2].mark === 'Out of date', 'running only it leaves the third out of date', JSON.stringify(c.map((x) => x.mark)));
+      await shot('nb-bim-outdated');
+      await src(2).click(); await page.keyboard.press('Shift+Enter'); await nbIdle(); c = await cells();
+      ok(!c[2].mark && /length 8000/.test(c[2].out) && /length 2500/.test(c[2].out) && (await src(2).inputValue()).split('\n').length === 2, 'Shift+Enter runs the third: up to date, new lengths, no line added', JSON.stringify(c[2]));
+      // an error, the others still run
+      await addCode('x = 1\ny = x / 0');
+      await addCode('[{"wall": i, "length": w["length"]} for i, w in enumerate(cc.walls_list()["walls"])]');
+      await press1(1, 'pynb-from'); await nbIdle(); c = await cells();
+      ok(/Line 2: ZeroDivisionError/.test(c[3].out), 'the message and the line are under the failing cell', c[3].out);
+      ok(/length/.test(c[4].out) && /8000/.test(c[4].out) && (await page.locator('.pynb-cell').nth(4).locator('table').count()) === 1, 'the cell after it still ran and shows a table', c[4].out);
+      await page.locator('.pynb-error a').click();
+      ok((await page.evaluate(() => { const a = document.activeElement; return a.value.slice(a.selectionStart, a.selectionEnd); })) === 'y = x / 0', 'the line number selects the line');
+      await shot('nb-bim-error');
+      // fold, move, delete and put back
+      await press1(3, 'pynb-fold');
+      ok(!(await src(3).isVisible()) && (await page.locator('.pynb-cell').nth(3).locator('.pynb-fold').getAttribute('aria-expanded')) === 'false', 'the caret folds a cell');
+      ok((await page.evaluate(() => [...document.querySelectorAll('.pynb-head')].every((h) => { const f = h.lastElementChild, c = h.closest('.pynb-cells').getBoundingClientRect(), r = f.getBoundingClientRect(); return f.classList.contains('pynb-fold') && r.width > 0 && r.right <= c.right + 1; }))), 'every caret is at the right, inside the panel, also on a cell marked out of date');
+      await press1(3, 'pynb-fold');
+      await press1(4, 'pynb-up');
+      ok(/enumerate/.test((await cells())[3].src), 'a cell moves up');
+      await press1(3, 'pynb-down');
+      await press1(3, 'pynb-del');
+      ok((await cells()).length === 4, 'a cell is deleted');
+      await nbPress('Undo delete');
+      ok((await cells()).length === 5 && /x \/ 0/.test((await cells())[3].src), 'Undo delete puts it back');
+      // reload: still there
+      const want = (await cells()).map((x) => ({ kind: x.kind, src: x.src, out: x.out }));
+      await wait(600);
+      await open();
+      ok(await page.isVisible('.pynb'), 'the Notebook tab is remembered');
+      c = await cells();
+      const same = (a) => JSON.stringify(a.map((x) => ({ kind: x.kind, src: x.src, out: x.out }))) === JSON.stringify(want);
+      ok(same(c), 'after a reload the notebook is there with its outputs', JSON.stringify(c).slice(0, 600));
+      ok(/Kept in this browser/.test(await page.textContent('.pynb-status')), 'it says Python has no names yet');
+      // save to a file, clear it, open the file
+      const [dl] = await Promise.all([page.waitForEvent('download'), nbPress('Save')]);
+      const file = path.join(SHOTS, dl.suggestedFilename());
+      await dl.saveAs(file);
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      ok(dl.suggestedFilename() === 'notebook.ccnb.json' && j.format === 'cadcraft-notebook' && j.cells.length === 5, 'Save writes a .ccnb.json file', dl.suggestedFilename());
+      await nbPress('New');
+      ok((await cells()).length === 0, 'New empties the notebook');
+      await page.setInputFiles('.pynb-file', file); await wait(500);
+      c = await cells();
+      ok(same(c), 'opening the file brings the cells and outputs back', JSON.stringify(c).slice(0, 600));
+      await page.setInputFiles('.pynb-file', { name: 'other.ccnb.json', mimeType: 'application/json', buffer: Buffer.from('{"nbformat":4,"cells":[]}') }); await wait(300);
+      ok(/not a notebook file/.test(await page.textContent('.pynb-status')) && (await cells()).length === 5, 'another kind of file is refused and nothing changes');
+      // Stop
+      // the app offers to recover the model it closed unsaved: that card is the app's own, put it away
+      const later = page.locator('button', { hasText: /^Not now$/ });
+      if (await later.count()) await later.first().click();
+      await addCode('import cadcraft as cc\nwhile True:\n    try: cc.walls_list()\n    except Exception: pass');
+      await press1(5, 'pynb-run'); await wait(6000);
+      const busy = await page.evaluate(() => document.querySelector('.pyp-run').disabled);
+      await nbPress('Stop'); await nbIdle(); c = await cells();
+      ok(busy && /Stopped/.test(c[5].out) && /no names/.test(c[5].out), 'Stop ends a running cell and says Python starts again', c[5].out);
+      await nbPress('Clear outputs');
+      ok((await cells()).every((x) => !x.out), 'Clear outputs');
+      await shot('nb-bim-end');
+      // the editor tab still works
+      await page.click('.pyp-tab[data-tab="editor"]');
+      ok(/Done in/.test(await runScript('print(6 * 7)')), 'the editor still runs a script');
+      // PartCraft once
+      await page.goto('https://getcadcraft.com/lab/partcraft', { waitUntil: 'networkidle' });
+      await page.waitForSelector('.pyp-tab', { state: 'attached', timeout: 60000 });
+      await wait(800);
+      await page.evaluate(() => { localStorage.removeItem('cc-addon:partcraft:python:notebook'); });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('.pyp-tab', { state: 'attached', timeout: 60000 });
+      await wait(800);
+      await page.click('.pyp-tab[data-tab="notebook"]');
+      await nbPress('Text'); await page.keyboard.insertText('## Bracket'); await page.keyboard.press('Escape');
+      await addCode('import cadcraft as cc\nr = cc.design_make(generator="bracket", material="aluminium", force=50, force_unit="N", arm=100, length_unit="mm")');
+      await addCode('v = cc.mass_properties()["volume"]\nprint("volume", v > 0)');
+      await nbPress('Run all'); await nbIdle(); c = await cells();
+      ok((await page.evaluate(() => window.partcraft.part.features.length)) >= 2 && /volume True/.test(c[2].out), 'PartCraft: Run all builds the part and prints under the third cell', JSON.stringify(c.map((x) => x.out)));
+      await shot('nb-part');
+    } finally {
+      if (!JSON.parse(before).includes('python')) asUser('AccountAddons::remove($u, "python");');
+      await ctx.clearCookies({ name: 'cc_lab_addons' });
+    }
+  },
   async help() {
     await openApp('cadcraft'); await helpExamples('cadcraft');
     await openApp('bimcraft'); await newBuilding('PyHelp', 2, 3000); await helpExamples('bimcraft');

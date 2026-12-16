@@ -23,11 +23,15 @@
  * A radius under 2 % of the thickness is drawn as 2 % (RMIN), so the two layers of a closed hem stay separate faces; the flat
  * uses the bend's own radius.
  */
+import { joinByBend } from './sheet-join.js';
+import { frameOf, wallReach, refusal, reachOf, maxRadius, rebendTools, applyTools, zoneIsClean, roundNames, BEND_MIN, BEND_MAX } from './sheet-rebend.js';
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile, pointXY, insideLoops } from './sketch.js';
-import { bentProfile, sheetOf, bendOf, lineChain, flangeLengthTo, upToLength, LIMITS } from './sheetmetal.js';
+import { bentProfile, sheetOf, bendOf, lineChain, flangeLengthTo, upToLength, segmentPlan, segmentReliefs, LIMITS } from './sheetmetal.js';
 import { findEdge, findFace } from './brep.js';
+import { flangeOutline } from './sheet-profile.js';
+import { formSizeProblem, formFootprint, formTools, FORM_MAX } from './sheet-form.js';
 import { t } from './i18n.js';
 
 export const RMIN = 0.02;   // of the thickness
@@ -102,6 +106,17 @@ export function nearLoops(loops, p, tol) {
   return false;
 }
 
+/** The section of an edge flange grown by d all round (axis still at (0, r3), starting at u = 0): what Trim to bend cuts away. */
+function cutSection(r3, th, theta, L, nseg, d) {
+  const at = (rad, psi) => [rad * Math.sin(psi), r3 - rad * Math.cos(psi)];
+  const tan = [Math.cos(theta), Math.sin(theta)];
+  const pts = [];
+  for (let i = 0; i <= nseg; i++) pts.push(at(r3 - d, theta * i / nseg));
+  for (const rad of [r3 - d, r3 + th + d]) { const p = at(rad, theta); pts.push([p[0] + tan[0] * (L + d), p[1] + tan[1] * (L + d)]); }
+  for (let i = nseg; i >= 0; i--) pts.push(at(r3 + th + d, theta * i / nseg));
+  return pts;
+}
+
 /** The section of an edge flange in (u, v): the bend about (0, r) and a flat leg L long, reaching eps back into the edge. */
 function sectionPoly(r, th, theta, L, nseg, eps) {
   const at = (rad, psi) => [rad * Math.sin(psi), r - rad * Math.cos(psi)];
@@ -126,7 +141,7 @@ export function installSheetMesh(FEATURES, lib) {
     if (!base) fail(t('sheet.err.no_base'));
     for (let j = i - 1; j >= 0; j--) {
       const id = ctx.part.features[j].id, st = ctx.sheetmetal.get(id);
-      if (st && st.baseId === base.id && ctx.results.get(id)?.status === 'ok') return st;
+      if (st && (st.baseId === base.id || st.absorbed?.includes(base.id)) && ctx.results.get(id)?.status === 'ok') return st;
     }
     return fail(t('sheet.err.no_base'));
   }
@@ -288,7 +303,7 @@ export function installSheetMesh(FEATURES, lib) {
    * edge { panel, S0 (the edge's start on face v), e, u, v, run }; opts { theta, r, L, ext0, ext1, trims, tag, name }
    * → { tool, bend, leg, tip: { panel, S0, e, u, v, run } }
    */
-  function attach(ctx, f, st, edge, { theta, r, L, miter = null, tag = '', name = f.name }, warnings) {
+  function attach(ctx, f, st, edge, { theta, r, L, miter = null, tag = '', name = f.name, outline = null }, warnings) {
     const { panel, S0, e, u, v, run } = edge, th = st.t;
     const r3 = Math.max(r, RMIN * th), res = ctx.part.resolution || 64, nseg = segCount(theta, res), eps = 2e-5 * Math.max(1, th);
     const al = allowance(st, theta, r, warnings);
@@ -316,6 +331,13 @@ export function installSheetMesh(FEATURES, lib) {
       leg = st.add({ k: 'panel', parent: bend.id, j: V.add(legO, V.mul(e, run / 2)), o: legO, x: e, y: tan, nB, region: [[[mid1[0], 0], [mid1[1], 0], [last[1], L], [last[0], L]]],
         flat: { fo: [fm.fo[0] + fm.fd[0] * al.ba, fm.fo[1] + fm.fd[1] * al.ba], fx: fm.fs, fy: fm.fd }, aUp: panel.aUp });
     }
+    let legTool = null;
+    if (outline) {   // the leg is the sketch's outline and holes, not a rectangle (L is 0: the solid above is the bend alone)
+      bend.shaped = true;
+      leg = st.add({ k: 'panel', parent: bend.id, j: V.add(legO, V.mul(e, run / 2)), o: legO, x: e, y: tan, nB, region: outline.loops.map((l) => l.map(([x, y]) => [x - outline.x0, y])),
+        flat: { fo: [fm.fo[0] + fm.fd[0] * al.ba, fm.fo[1] + fm.fd[1] * al.ba], fx: fm.fs, fy: fm.fd }, aUp: panel.aUp });
+      legTool = outlineLeg(ctx, f, st, outline, { o: V.add(C, V.mul(radial, r3)), x: e, y: tan, out: radial }, eps);
+    }
     const Xs = V.cross(u, v);
     const solid = cut ? cut.solid : prism(ctx, sectionPoly(r3, th, theta, L, nseg, eps), u, v, Xs, S0, V.dot(Xs, e) > 0 ? 0 : -run, V.dot(Xs, e) > 0 ? run : -0);
     const Ie = V.add(C, V.mul(radial, r3)), Oe = V.add(C, V.mul(radial, r3 + th));
@@ -326,9 +348,37 @@ export function installSheetMesh(FEATURES, lib) {
       MF.plane(tag ? nm('start') : `${f.id}.start`, e, V.add(S0, V.mul(e, s0))), MF.plane(tag ? nm('end') : `${f.id}.end`, e, V.add(S0, V.mul(e, s1))),   // i18n-ignore: face names
       MF.cylinder(nm('iarc'), C, e, r3), MF.cylinder(nm('oarc'), C, e, r3 + th),
     ];
-    const tool = { m: solid, op: 'add', surfs };
+    const tool = { m: solid, op: 'add', surfs: outline ? surfs.filter((s) => ![nm('leg'), nm('oleg'), nm('tip')].includes(s.name)) : surfs };
     const tip = { panel: leg || panel, S0: V.add(Ie, V.mul(tan, L)), e, u: tan, v: V.mul(radial, -1), run };
-    return { tool, bend, leg, tip, ba: al.ba };
+    return { tool, legTool, bend, leg, tip, ba: al.ba };
+  }
+
+  /**
+   * The flat leg as a sketch draws it: its outline and holes, through the sheet. at = { o (the inner face's corner where the
+   * bend's run starts), x (along the edge), y (out from the bend), out (to the other face) }. The side on Y = 0 reaches eps
+   * into the bend, so the two join.
+   */
+  function outlineLeg(ctx, f, st, outline, at, eps) {
+    const th = st.t, { sk, loops, curves, x0 } = outline;
+    const tol = 1e-6 * Math.max(1, sizeOf(st), outline.height);
+    const Z = V.cross(at.x, at.y), same = V.dot(Z, at.out) > 0;
+    const cs = ctx.T(new ctx.M.CrossSection(loops.map((l) => l.map(([x, y]) => [x - x0, Math.abs(y) <= tol ? -eps : y])), 'EvenOdd'));
+    const m = ctx.T(ctx.T(cs.extrude(th)).transform(V.basisMatrix(at.x, at.y, Z, same ? at.o : V.add(at.o, V.mul(at.out, th)))));
+    if (m.status() !== 'NoError' || m.isEmpty()) fail(t('sheet.err.build'));
+    const to3 = ([x, y]) => V.add(at.o, V.add(V.mul(at.x, x - x0), V.mul(at.y, y)));
+    const surfs = [MF.plane(`${f.id}.side:leg`, at.out, at.o), MF.plane(`${f.id}.side:oleg`, at.out, V.add(at.o, V.mul(at.out, th)))];   // i18n-ignore: face names
+    for (const { id } of curves) {
+      const e = sk.entities.find((x) => x.id === id);
+      const nm = `${f.id}.side:${id}`;   // i18n-ignore: a face name (identifier)
+      if (e?.type === 'line') {
+        const a = to3(pointXY(sk, e.p1)), b = to3(pointXY(sk, e.p2));
+        surfs.push(MF.span(MF.plane(nm, V.cross(V.sub(b, a), at.out), a), a, b));
+      } else if (e?.type === 'circle' || e?.type === 'arc') {
+        const c = pointXY(sk, e.c), s = e.type === 'arc' ? pointXY(sk, e.s) : null;
+        surfs.push(MF.cylinder(nm, to3(c), at.out, s ? Math.hypot(s[0] - c[0], s[1] - c[1]) : e.r));
+      } else surfs.push(MF.other(nm));
+    }
+    return { m, op: 'add', surfs };
   }
 
   /** A bend and leg along a circular edge. The leg stretches or shrinks the metal: its flat is measured radially. */
@@ -508,6 +558,8 @@ export function installSheetMesh(FEATURES, lib) {
     const er = pickedEdge(ctx, B, f.edge);
     const warnings = [], theta = f.angle * DEG;
     if (er.type === 'circle') {
+      if (f.profile) fail(t('sheet.prof.err.curved'));
+      if (f.segments) fail(t('sheet.seg.err.curved'));
       if (f.offsets[0] > 1e-9 || f.offsets[1] > 1e-9) fail(t('sheet.err.arc_offsets'));
       const edge = arcEdge(ctx, st, B, er, f.flip);
       const at = legAt(Math.max(st.r, RMIN * st.t), theta);
@@ -521,9 +573,11 @@ export function installSheetMesh(FEATURES, lib) {
     }
     if (er.type !== 'line') fail(t('sheet.err.straight_or_arc'));
     const ed = straightEdge(ctx, st, B, er, f.flip);
+    if (f.profile) return profiled(ctx, f, st, ed, theta, warnings);
+    if (f.segments) return segmented(ctx, f, st, ed, warnings);
     const { o0, o1, run } = offsetRun(f, ed.len);
     const tools = [];
-    if (f.relief === 'rect') {
+    if (f.relief === 'rect') {   // 'slit' and 'none' cut nothing: a slit has no width (the flat draws it, sheet-unfold.js)
       const w = f.reliefWidth;
       if (o0 > 1e-9) tools.push(relief(ctx, f, st, ed, Math.max(0, o0 - w), o0, st.r, 0));
       if (o1 > 1e-9) tools.push(relief(ctx, f, st, ed, ed.len - o1, Math.min(ed.len, ed.len - o1 + w), st.r, 1));
@@ -537,7 +591,166 @@ export function installSheetMesh(FEATURES, lib) {
     if (up.note) warnings.push(up.note);
     const a = attach(ctx, f, st, { ...ed, S0, run }, { theta, r: st.r, L: up.L }, warnings);
     st.flanges[f.id] = [a.bend.id];
-    return { tools: [...tools.filter(Boolean), a.tool], warning: store(ctx, f, st, warnings), info: up.info };
+    a.bend.slitEnds = [o0 > 1e-9, o1 > 1e-9];
+    return { tools: [...tools.filter(Boolean), a.tool], warning: store(ctx, f, st, warnings), info: { ...up.info, edgeLen: ed.len } };
+  };
+  /**
+   * An edge flange whose leg is a sketch's outline and holes (sheet-profile.js): the outline's side on Y = 0 is the bend's run
+   * (the offsets, the length and Up to are not used). X runs along the edge from its left end seen from inside the bend, so the
+   * sketch reads the same way whichever way the mesh lists the edge.
+   */
+  function profiled(ctx, f, st, ed, theta, warnings) {
+    if (f.segments) fail(t('sheet.prof.err.segments'));
+    const { sk } = sketchOf(ctx, f.profile);
+    let e = ed.e, A = ed.A;
+    if (V.dot(V.cross(ed.u, ed.v), e) < 0) { e = V.mul(e, -1); A = ed.B; }
+    let outline;
+    try { outline = { ...flangeOutline(sk, ctx.part.resolution || 64, ed.len), sk }; } catch (err) { fail(err.message); }
+    const { x0, x1 } = outline, eps = 1e-6 * Math.max(1, ed.len), o0 = x0 > eps ? x0 : 0, o1 = ed.len - x1 > eps ? ed.len - x1 : 0;
+    const edge = { ...ed, A, e };
+    const tools = [];
+    if (f.relief === 'rect') {
+      const w = f.reliefWidth;
+      if (o0) tools.push(relief(ctx, f, st, edge, Math.max(0, o0 - w), o0, st.r, 0));
+      if (o1) tools.push(relief(ctx, f, st, edge, ed.len - o1, Math.min(ed.len, ed.len - o1 + w), st.r, 1));
+    }
+    const a = attach(ctx, f, st, { ...edge, S0: V.add(A, V.mul(e, x0)), run: x1 - x0 }, { theta, r: st.r, L: 0, outline }, warnings);
+    st.flanges[f.id] = [a.bend.id];
+    a.bend.slitEnds = [!!o0, !!o1];
+    return { tools: [...tools.filter(Boolean), a.tool, a.legTool], warning: store(ctx, f, st, warnings), info: { edgeLen: ed.len, run: x1 - x0, lengthUsed: outline.height } };
+  }
+  /** 0.15: an edge flange in segments, each with its own place, width, length and angle, reliefs between them. */
+  function segmented(ctx, f, st, ed, warnings) {
+    let order;
+    try { order = segmentPlan(f.segments, ed.len, minGap(st.t)); } catch (e) { fail(e.message); }
+    const tools = [], eps = 1e-6 * Math.max(1, ed.len);
+    if (f.relief === 'rect') segmentReliefs(f.segments, order, ed.len, f.reliefWidth).forEach(([a, b], i) => tools.push(relief(ctx, f, st, ed, a, b, st.r, i)));
+    const bends = [];
+    for (const i of order) {
+      const s = f.segments[i], run = Math.min(s.width, ed.len - s.start);
+      const a = attach(ctx, f, st, { ...ed, S0: V.add(ed.A, V.mul(ed.e, s.start)), run }, { theta: s.angle * DEG, r: st.r, L: s.length, tag: i ? String(i + 1) : '', name: order.length > 1 ? `${f.name} ${i + 1}` : f.name }, warnings);   // i18n-ignore: a bend's name
+      a.bend.slitEnds = [s.start > eps, ed.len - (s.start + run) > eps];
+      bends.push(a.bend.id);
+      tools.push(a.tool);
+    }
+    st.flanges[f.id] = bends;
+    return { tools: tools.filter(Boolean), warning: store(ctx, f, st, warnings), info: { edgeLen: ed.len } };
+  }
+
+  // ------------------------------------------------------------ 0.15 MW.484: join two separate walls by a bend
+  /** Every sheet as it stands before f: the last state of each, without the ones an earlier join took in. */
+  function sheetsBefore(ctx, f) {
+    const list = ctx.part.features, at = list.findIndex((x) => x.id === f.id), found = new Map(), taken = new Set();
+    for (let j = at - 1; j >= 0; j--) {
+      const id = list[j].id, st = ctx.sheetmetal.get(id);
+      if (!st || ctx.results.get(id)?.status !== 'ok' || found.has(st.baseId) || taken.has(st.baseId)) continue;
+      found.set(st.baseId, st);
+      for (const b of st.absorbed || []) taken.add(b);
+    }
+    const order = (st) => list.findIndex((x) => x.id === st.baseId);
+    return [...found.values()].sort((a, b) => order(a) - order(b));
+  }
+  /** A sheet seen from its other face: face A and face B change places; the flat coordinates stay. */
+  const turnOver = (p, th) => (p.k === 'panel' ? { ...p, o: V.add(p.o, V.mul(p.nB, th)), nB: V.mul(p.nB, -1) } : { ...p, aIsV: !p.aIsV });
+  /** The pieces of a sheet moved rigidly in the flat (turned or mirrored by lin, then shifted by at). */
+  function moveFlat(pieces, at, lin, aUp) {
+    const pt = (p) => { const q = lin(p); return [at[0] + q[0], at[1] + q[1]]; };
+    const out = pieces.map((p) => {
+      if (p.k === 'panel') return { ...p, aUp, flat: { fo: pt(p.flat.fo), fx: lin(p.flat.fx), fy: lin(p.flat.fy) } };
+      const fm = p.fm.arc ? { ...p.fm, fc: pt(p.fm.fc), fa0: lin(p.fm.fa0), fa1: lin(p.fm.fa1) } : { fo: pt(p.fm.fo), fs: lin(p.fm.fs), fd: lin(p.fm.fd) };
+      return { ...p, fm };
+    });
+    return out.map((p) => (p.k === 'panel' ? p : { ...p, up: p.aIsV === aUp }));
+  }
+  FEATURES.sheetjoin = (f, ctx) => {
+    const sheets = sheetsBefore(ctx, f);
+    if (sheets.length < 2) fail(t('sheet.join.err.one_sheet'));
+    if ((f.edges || []).length < 2) fail(t('sheet.join.err.pick'));
+    const B = needBody(ctx);
+    const sides = f.edges.map((ref) => {
+      const er = pickedEdge(ctx, B, ref);
+      if (er.type !== 'line') fail(t('sheet.join.err.straight'));
+      for (const st of sheets) {
+        try { return { st, ed: straightEdge(ctx, st, B, er, false) }; } catch { /* not an edge of this sheet: try the next */ }
+      }
+      return fail(t('sheet.join.err.not_sheet'));
+    });
+    if (sides[0].st === sides[1].st) fail(t('sheet.join.err.same_sheet'));
+    sides.sort((a, b) => sheets.indexOf(a.st) - sheets.indexOf(b.st));   // the earlier sheet stays where it is in the flat
+    const [one, two] = sides, th = one.st.t, r = f.r ?? one.st.r, warnings = [];
+    const e = one.ed.e, along = (p) => V.dot(p, e);
+    const span = sides.map(({ ed }) => [along(ed.A), along(ed.B)].sort((a, b) => a - b));
+    const lo = Math.max(span[0][0], span[1][0]), hi = Math.min(span[0][1], span[1][1]);
+    /** What joinByBend needs of one wall: a point of its edge on face A, its direction, and the length a trim may take. */
+    const wall = ({ st, ed }) => {
+      const p = ed.panel, n = [V.dot(ed.u, p.x), V.dot(ed.u, p.y)], at = panelLocal(p, ed.A), edgeAt = n[0] * at[0] + n[1] * at[1];
+      const len = edgeAt - Math.min(...p.region.flat().map((q) => n[0] * q[0] + n[1] * q[1]));
+      return { p: V.dot(ed.v, p.nB) > 0 ? V.sub(ed.A, V.mul(p.nB, st.t)) : ed.A, dir: ed.u, nB: p.nB, edge: ed.e, t: st.t, len, n, edgeAt };
+    };
+    let w1 = wall(one), w2 = wall(two), turned = false;
+    const sheet = { t: th, r, k: one.st.k, table: one.st.table };
+    const geo = () => joinByBend(w1, w2, { ...sheet, r: Math.max(r, RMIN * th) });
+    let g = geo();
+    if (!g.ok && g.code === 'sides') {   // the second wall's face A is on the other side of the joined sheet
+      turned = true;
+      two.st = { ...two.st, pieces: two.st.pieces.map((p) => turnOver(p, two.st.t)) };
+      two.ed = { ...two.ed, panel: turnOver(two.ed.panel, two.st.t) };
+      w2 = wall(two);
+      g = geo();
+    }
+    const n3 = (v) => +v.toFixed(3);
+    if (!g.ok) fail(t('sheet.join.err.' + g.code, g.code === 'thickness' ? { a: n3(g.params.a), b: n3(g.params.b) } : g.code === 'too_short' ? { wall: g.params.wall, need: n3(g.params.need), have: n3(g.params.have) } : {}));
+    if (!(hi - lo > 1e-6)) fail(t('sheet.join.err.no_overlap'));
+
+    const eps = 2e-5 * Math.max(1, th), cuts = [], adds = [];
+    /** A box beside a wall's edge: from x0 to x1 out from the edge, from s0 to s1 along the shared axis, through the wall. */
+    const box = (ed, x0, x1, s0, s1, over) => {
+      const Z = V.cross(ed.u, ed.v), a0 = s0 - along(ed.A), a1 = s1 - along(ed.A), sg = V.dot(Z, e) > 0 ? 1 : -1;
+      return prism(ctx, [[x0, -th - over], [x1, -th - over], [x1, over], [x0, over]], ed.u, ed.v, Z, ed.A, Math.min(sg * a0, sg * a1), Math.max(sg * a0, sg * a1));
+    };
+    /** Trim or extend one wall to its tangent line → its pieces and the panel that now ends there. */
+    const fit = ({ st, ed }, w, change, i) => {
+      let pieces = st.pieces, end = ed.panel;
+      const from = st.pieces.findIndex((p) => p.id === ed.panel.id);
+      if (change < -1e-9) {
+        const [s0, s1] = span[i], over = 1e-3 * Math.max(1, -change), p = ed.panel;
+        const m = box(ed, change, over, s0 - 1e-4, s1 + 1e-4, over);
+        cuts.push({ m, op: 'cut', surfs: [MF.plane(`${f.id}.trim:${i}`, ed.u, V.add(ed.A, V.mul(ed.u, change)))] });   // i18n-ignore: a face name (identifier)
+        const t2 = [V.dot(e, p.x), V.dot(e, p.y)], o2 = along(p.o);
+        end = { ...p, region: clipKeep(p.region, { na: w.n[0], nb: w.n[1], c: w.edgeAt + change, w: -change + 1e-6, ta: t2[0], tb: t2[1], t0: s0 - o2 - 1e-4, t1: s1 - o2 + 1e-4 }) };
+        pieces = pieces.map((x, k) => (k === from ? end : x));
+      } else if (change > 1e-9) {
+        const p = ed.panel, corner = (s, x) => { const q = panelLocal(p, V.add(V.add(ed.A, V.mul(e, s - along(ed.A))), V.mul(ed.u, x))); return [q[0], q[1]]; };
+        const q = V.add(ed.A, V.mul(e, (lo + hi) / 2 - along(ed.A)));
+        adds.push({ m: box(ed, -eps, change, lo, hi, 0), op: 'add', surfs: [MF.plane(`${f.id}.side:ext${i}`, ed.v, ed.A), MF.plane(`${f.id}.side:oext${i}`, ed.v, V.sub(ed.A, V.mul(ed.v, th))),   // i18n-ignore: face names
+          MF.plane(`${f.id}.side:exts${i}`, e, V.add(ed.A, V.mul(e, lo - along(ed.A)))), MF.plane(`${f.id}.side:exte${i}`, e, V.add(ed.A, V.mul(e, hi - along(ed.A))))] });   // i18n-ignore: face names
+        end = { id: `${f.id}:e${i}`, feat: f.id, k: 'panel', parent: p.id, j: q, o: p.o, x: p.x, y: p.y, nB: p.nB, region: [ccw([corner(lo, 0), corner(hi, 0), corner(hi, change), corner(lo, change)])], flat: p.flat, aUp: p.aUp };
+        pieces = [...pieces, end];
+      }
+      return { pieces, end };
+    };
+    const a = fit(one, w1, g.walls[0].change, 0), b = fit(two, w2, g.walls[1].change, 1);
+
+    // the merged sheet, then the bend from wall one's new end
+    const st = edit({ ...one.st, kind: one.st.kind === 'bent' || two.st.kind === 'bent' ? 'bent' : one.st.kind,
+      pieces: a.pieces, flanges: { ...one.st.flanges, ...two.st.flanges }, notes: [...new Set([...one.st.notes, ...two.st.notes])],
+      absorbed: [...(one.st.absorbed || []), two.st.baseId, ...(two.st.absorbed || [])] }, f);
+    const atLo = (p) => V.add(p, V.mul(e, lo - along(p)));
+    const v = g.up ? V.mul(w1.nB, -1) : w1.nB;
+    const S0 = atLo(g.up ? g.tangents[0] : V.add(g.tangents[0], V.mul(w1.nB, th)));
+    const made = attach(ctx, f, st, { panel: a.end, S0, e, u: one.ed.u, v, run: hi - lo }, { theta: g.theta, r, L: 0 }, warnings);
+    // a hair of wall two reaching into the bend, so the two solids are one
+    adds.push({ m: box(two.ed, g.walls[1].change - eps, g.walls[1].change + eps, lo, hi, 0), op: 'add', surfs: [] });
+
+    // wall two's flat, laid against the far side of the bend
+    const Q2 = atLo(g.tangents[1]), flat2 = flatOf(b.end, Q2), ax = linOf(b.end, e), ux = linOf(b.end, two.ed.u);
+    const { fm } = made.bend;
+    const lin = (d) => { const s = d[0] * ax[0] + d[1] * ax[1], x = d[0] * ux[0] + d[1] * ux[1]; return [fm.fs[0] * s - fm.fd[0] * x, fm.fs[1] * s - fm.fd[1] * x]; };
+    const moved = lin(flat2);
+    const target = [fm.fo[0] + fm.fd[0] * made.ba - moved[0], fm.fo[1] + fm.fd[1] * made.ba - moved[1]];
+    st.pieces.push(...moveFlat(b.pieces, target, lin, a.end.aUp));
+    const warning = store(ctx, f, st, warnings);
+    return { tools: [...cuts, ...adds, made.tool], warning, info: { join: { angle: g.angle, r, changes: g.walls.map((x) => x.change), turned } } };
   };
 
   // ------------------------------------------------------------ hem
@@ -877,25 +1090,133 @@ export function installSheetMesh(FEATURES, lib) {
     return { ...out, warning: warnings.length ? warnings.join(' ') : undefined };
   };
 
+  // ------------------------------------------------------------ 0.15: formed shapes (dimple, louver, bridge, round emboss)
+  /** The places of a sketch: its points that no line, arc or circle uses. */
+  function formPlaces(sk) {
+    const used = new Set();
+    for (const e of sk.entities) if (e.type !== 'point') for (const v of Object.values(e)) if (typeof v === 'string') used.add(v);
+    return sk.entities.filter((e) => e.type === 'point' && !e.construction && !used.has(e.id));
+  }
+  /** The form of a panel that a straight line (the panel's own coordinates, carried right across the wall) crosses, or null. */
+  function formAcross(panel, l0, l1, th) {
+    const dl = Math.hypot(l1[0] - l0[0], l1[1] - l0[1]);
+    if (!(dl > 1e-12)) return null;
+    const n = [-(l1[1] - l0[1]) / dl, (l1[0] - l0[0]) / dl];
+    for (const fm of panel.forms || []) {
+      const d = fm.outline.map((q) => (q[0] - l0[0]) * n[0] + (q[1] - l0[1]) * n[1]);
+      if (Math.min(...d) - th < 0 && Math.max(...d) + th > 0) return fm;
+    }
+    return null;
+  }
+  /** The bend beside a wall that lies nearest the world point q: { bend, d (mm from q to where the wall ends) } or null. */
+  function nearestBend(st, panel, q) {
+    let best = null;
+    for (const b of st.pieces) {
+      if (b.k !== 'bend' || b.virtual || b.sec.arc || (b.parent !== panel.id && panel.parent !== b.id)) continue;
+      let d;
+      if (b.parent === panel.id) d = Math.abs(V.dot(V.sub(q, b.sec.o), b.sec.u));
+      else {
+        const P = V.add(b.sec.o, V.add(V.mul(b.sec.u, b.r3 * Math.sin(b.theta)), V.mul(b.sec.v, b.r3 - b.r3 * Math.cos(b.theta))));
+        d = Math.abs(V.dot(V.sub(q, P), V.add(V.mul(b.sec.u, Math.cos(b.theta)), V.mul(b.sec.v, Math.sin(b.theta)))));
+      }
+      if (!best || d < best.d) best = { bend: b, d };
+    }
+    return best;
+  }
+
+  FEATURES.sheetform = (f, ctx) => {
+    const st = edit(stateFor(ctx, f), f);
+    needBody(ctx);
+    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const th = st.t, res = ctx.part.resolution || 64, M = ctx.M, T = ctx.T;
+    const bad = formSizeProblem(f, th);
+    if (bad) fail(bad);
+    const places = formPlaces(sk);
+    if (!places.length) fail(t('sheet.form.err.no_points'));
+    if (places.length > FORM_MAX) fail(t('sheet.form.err.many', { max: FORM_MAX }));
+    const tol = 1e-3 * Math.max(1, sizeOf(st) / 100);
+    const tools = formTools(M, T, f, th, res), adds = [], cuts = [];
+    const made = new Map();   // panel id → the forms this feature put on it
+    const cs = (loops, rule = 'EvenOdd') => T(new M.CrossSection(loops, rule));
+    for (let i = 0; i < places.length; i++) {
+      const pl = places[i], tag = places.length > 1 ? `${f.name} ${i + 1}` : f.name;
+      const w = V.toWorld(frame, pl.x, pl.y);
+      let panel = null, onA = false;
+      for (const pc of st.pieces) {
+        if (pc.k !== 'panel' || Math.abs(Math.abs(V.dot(pc.nB, frame.n)) - 1) > 1e-5) continue;
+        const l = panelLocal(pc, w), a = Math.abs(l[2]) <= tol, b = Math.abs(l[2] - th) <= tol;
+        if ((a || b) && insideLoops(pc.region, [l[0], l[1]])) { panel = pc; onA = a; break; }
+      }
+      if (!panel) fail(t('sheet.form.err.off_wall', { n: i + 1, name: f.name }));
+      const raise = V.mul(panel.nB, (onA ? -1 : 1) * (f.flip ? -1 : 1));   // the side the shape stands out on
+      const sgn = V.dot(raise, panel.nB) > 0 ? 1 : -1;
+      const ang = ((f.shape === 'louver' || f.shape === 'bridge' ? f.angle : 0) * Math.PI) / 180;
+      // the form's +y is the sketch's +y turned by `angle` (a louver is open on that long side, whichever side it stands out on)
+      const Y = V.norm(V.add(V.mul(frame.x, -Math.sin(ang)), V.mul(frame.y, Math.cos(ang)))), X = V.cross(Y, raise);
+      const l0 = panelLocal(panel, w), centre = [l0[0], l0[1]];
+      // the back face (the one the shape does not rise from) is where the tools start
+      const origin = V.add(w, V.mul(panel.nB, sgn > 0 ? -l0[2] : th - l0[2]));
+      const fpw = formFootprint({ ...f, angle: 0 }, [0, 0], res).loop.map(([x, y]) => V.add(w, V.add(V.mul(X, x), V.mul(Y, y))));
+      const loop = ccw(fpw.map((q) => { const l = panelLocal(panel, q); return [l[0], l[1]]; }));
+      const fp = formFootprint(f, [0, 0], res);
+      const around = T(cs([loop]).offset(th, 'Round', 2, Math.max(16, res / 2)));
+      // 1) the wall must be whole, clear of the edges and bends, within the footprint and the thickness
+      let wall = panel.region;
+      for (const c of panel.clips || []) wall = clipLoops(wall, c.na, c.nb, c.c);
+      const wallCs = cs(wall);
+      const outside = T(around.subtract(wallCs));
+      if (outside.area() > 1e-6 * Math.max(1, around.area())) {
+        const nb = nearestBend(st, panel, w);
+        const need = fp.reach + th;
+        if (nb && nb.d < need + 1e-6) fail(t('sheet.form.err.near_bend', { n: i + 1, name: f.name, bend: nb.bend.bendName, have: +nb.d.toFixed(3), need: +need.toFixed(3) }));
+        fail(t('sheet.form.err.near_edge', { n: i + 1, name: f.name, need: +need.toFixed(3) }));
+      }
+      // 2) no other shape in the way (footprint plus the thickness)
+      for (const o of [...(panel.forms || []), ...(made.get(panel.id) || [])]) {
+        if (T(around.intersect(cs([ccw(o.outline)]))).area() > 1e-9) fail(t('sheet.form.err.other', { n: i + 1, name: f.name, other: o.name }));
+      }
+      // 3) and no hole or cut: the metal there is the whole wall
+      const slabM = slab(ctx, panel, around, 0, th);
+      const kept = T(ctx.body.intersect(slabM)).volume();
+      if (kept < slabM.volume() * (1 - 2e-4)) fail(t('sheet.form.err.hole', { n: i + 1, name: f.name }));
+      const mat = V.basisMatrix(X, Y, raise, origin);
+      adds.push({ m: T(tools.add.transform(mat)), op: 'add', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
+      cuts.push({ m: T(tools.cut.transform(mat)), op: 'cut', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
+      const list = made.get(panel.id) || [];
+      list.push({ id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, centre, outline: loop, circle: fp.circle ? { c: centre, r: fp.circle.r } : null,
+        angle: f.shape === 'louver' || f.shape === 'bridge' ? f.angle : 0, up: sgn < 0 });
+      made.set(panel.id, list);
+    }
+    st.pieces = st.pieces.map((p) => (made.has(p.id) ? { ...p, forms: [...(p.forms || []), ...made.get(p.id)] } : p));
+    return { tools: [...adds, ...cuts], warning: store(ctx, f, st), info: { forms: places.length } };
+  };
+
   // ------------------------------------------------------------ corner closure
   FEATURES.sheetcorner = (f, ctx) => {
     const st = edit(stateFor(ctx, f), f);
     if (f.flanges.length !== 2 || f.flanges[0] === f.flanges[1]) fail(t('sheet.corner.err.pick'));
-    const sides = f.flanges.map((id) => {
-      const bend = st.pieces.find((p) => p.id === st.flanges[id]?.[0]);
-      const leg = bend && st.pieces.find((p) => p.parent === bend.id && p.k === 'panel');
-      if (!bend || !leg || bend.sec.arc) fail(t('sheet.corner.err.edge_flanges'));
-      return { bend, leg };
+    // every wall of each flange (a flange in segments has several): the two that meet are the corner's
+    const walls = f.flanges.map((id) => {
+      const list = (st.flanges[id] || []).map((bid) => {
+        const bend = st.pieces.find((p) => p.id === bid);
+        const leg = bend && st.pieces.find((p) => p.parent === bend.id && p.k === 'panel');
+        if (bend?.shaped) fail(t('sheet.prof.err.corner'));
+        return bend && leg && !bend.sec.arc ? { bend, leg } : null;
+      }).filter(Boolean);
+      if (!list.length) fail(t('sheet.corner.err.edge_flanges'));
+      return list;
     });
-    const [a, b] = sides, th = st.t, tol = 1e-3 * Math.max(1, sizeOf(st) / 100);
-    if (sides.some((s) => Math.abs(s.bend.theta - Math.PI / 2) > 1e-6) || Math.abs(V.dot(a.bend.sec.e, b.bend.sec.e)) > 1e-6) fail(t('sheet.corner.err.square'));
-    if (V.dot(a.bend.sec.v, b.bend.sec.v) < 0.9999) fail(t('sheet.corner.err.same_side'));
-    let corner = null;
-    for (const sa of [a.bend.s0, a.bend.s1]) for (const sb of [b.bend.s0, b.bend.s1]) {
-      const P = V.add(a.bend.sec.o, V.mul(a.bend.sec.e, sa)), Q = V.add(b.bend.sec.o, V.mul(b.bend.sec.e, sb));
-      if (V.len(V.sub(P, Q)) <= tol) corner = { P, at: [sa, sb], end: [sa === a.bend.s1 ? 1 : -1, sb === b.bend.s1 ? 1 : -1] };
+    const th = st.t, tol = 1e-3 * Math.max(1, sizeOf(st) / 100);
+    let sides = null, corner = null;
+    for (const x of walls[0]) for (const y of walls[1]) for (const sa of [x.bend.s0, x.bend.s1]) for (const sb of [y.bend.s0, y.bend.s1]) {
+      const P = V.add(x.bend.sec.o, V.mul(x.bend.sec.e, sa)), Q = V.add(y.bend.sec.o, V.mul(y.bend.sec.e, sb));
+      if (!corner && V.len(V.sub(P, Q)) <= tol) { sides = [x, y]; corner = { P, at: [sa, sb], end: [sa === x.bend.s1 ? 1 : -1, sb === y.bend.s1 ? 1 : -1] }; }
     }
+    const [a, b] = sides || [walls[0][0], walls[1][0]], trim = f.corner === 'trim';
+    if ((!trim && [a, b].some((s) => Math.abs(s.bend.theta - Math.PI / 2) > 1e-6)) || Math.abs(V.dot(a.bend.sec.e, b.bend.sec.e)) > 1e-6) fail(t(trim ? 'sheet.corner.err.trim_square' : 'sheet.corner.err.square'));
+    if (V.dot(a.bend.sec.v, b.bend.sec.v) < 0.9999) fail(t('sheet.corner.err.same_side'));
     if (!corner) fail(t('sheet.corner.err.apart'));
+    if (trim) return trimToBend(ctx, f, st, [a, b], corner);
     const r3 = a.bend.r3, outer = r3 + th, inner = r3 - f.gap;
     // overlap: the first leg covers the second's end; miter: both run to where their inner faces meet (a square cut)
     const mitred = r3 - f.gap / Math.SQRT2;
@@ -907,6 +1228,33 @@ export function installSheetMesh(FEATURES, lib) {
     });
     return { tools, warning: store(ctx, f, st) };
   };
+  /**
+   * 0.15: Trim to bend. Each of the two walls (its bend and its leg) is cut back, square to its own edge, to gap/√2 short of
+   * the line where the other wall's bend starts (further where that wall leans back over the sheet): the two ends then stand
+   * at least `gap` apart, exactly that for walls up to 90°. The walls meet at an outside corner (at an inside corner the
+   * second flange's edge never reaches the first's, so the corner is refused as apart before this).
+   */
+  function trimToBend(ctx, f, st, sides, corner) {
+    const th = st.t, c = f.gap / Math.SQRT2;
+    const res = ctx.part.resolution || 64;
+    const facts = sides.map(({ bend, leg }) => {
+      const nseg = bend.nseg || segCount(bend.theta, res), L = leg.region[0][2][1];
+      return { bend, leg, nseg, L, us: sectionPoly(bend.r3, th, bend.theta, L, nseg, 0).map((p) => p[0]) };
+    });
+    const tools = facts.map((w, i) => {
+      const other = facts[1 - i], { bend, leg, nseg, L } = w, end = corner.end[i];
+      const cut = c - Math.min(0, ...other.us);
+      if (cut <= 1e-9) return null;   // no gap asked, and the walls already stop at each other's bends
+      if (!(cut < bend.s1 - bend.s0 - 1e-6)) fail(t('sheet.corner.err.trim_short', { cut: +cut.toFixed(3) }));
+      const from = corner.at[i], to = from - end * cut, over = 1e-3 * Math.max(1, th);
+      st.pieces = st.pieces.map((p) => (p.id === bend.id ? { ...p, ...(end > 0 ? { s1: to } : { s0: to }) } : p.id === leg.id ? { ...p, region: clipLoops(p.region, end, 0, end * to) } : p));
+      const grow = Math.min(bend.r3 / 4, 1e-3 * Math.max(1, th));
+      const [z0, z1] = end > 0 ? [to, from + over] : [from - over, to];
+      const m = prism(ctx, cutSection(bend.r3, th, bend.theta, L, nseg, grow), bend.sec.u, bend.sec.v, bend.sec.e, bend.sec.o, z0, z1);
+      return { m, op: 'cut', surfs: [MF.plane(`${f.id}.side:end${i}`, bend.sec.e, V.add(bend.sec.o, V.mul(bend.sec.e, to)))] };   // i18n-ignore: a face name (identifier)
+    });
+    return { tools: tools.filter(Boolean), warning: store(ctx, f, st) };
+  }
 
   // ------------------------------------------------------------ sketched bend and jog
   /** The one drawn line of a sketch and the flat part of the sheet it lies on → { panel, v (that face's outward normal), p, q, frame }. */
@@ -928,6 +1276,8 @@ export function installSheetMesh(FEATURES, lib) {
       break;
     }
     if (!hit) fail(t('sheet.line.err.off'));
+    const across = formAcross(hit.panel, panelLocal(hit.panel, p), panelLocal(hit.panel, q), st.t);   // 0.15: a formed shape in the way
+    if (across) fail(t('sheet.form.err.across', { name: across.name }));
     return { ...hit, p, q, frame };
   }
   /** The one drawn line of a sketch lying on the sheet → { panel, P (a point of it on face v), q, dir, v, u (towards the side that moves) }. */
@@ -1094,7 +1444,7 @@ export function installSheetMesh(FEATURES, lib) {
     const normalOf = (fi) => V.norm(B.faces[fi].n);
     const boxIn = (pts, X, Y) => { const a = pts.map((p) => V.dot(p, X)), b = pts.map((p) => V.dot(p, Y)); return [Math.min(...a), Math.max(...a), Math.min(...b), Math.max(...b)]; };
     /** Planar faces lying behind fi, facing the other way, that overlap it: → their distances. */
-    const partners = (fi) => {
+    const partners = (fi, ids = false) => {
       const F = B.faces[fi], n = normalOf(fi), X = V.norm(Math.abs(n[0]) < 0.9 ? V.cross(n, [1, 0, 0]) : V.cross(n, [0, 1, 0])), Y = V.cross(n, X);
       const mine = boxIn(vertsOf(fi), X, Y), out = [];
       B.faces.forEach((G, gi) => {
@@ -1102,7 +1452,7 @@ export function installSheetMesh(FEATURES, lib) {
         const d = V.dot(V.sub(F.o, G.o), n);
         if (!(d > 1e-6)) return;
         const o = boxIn(vertsOf(gi), X, Y);
-        if (Math.min(mine[1], o[1]) - Math.max(mine[0], o[0]) > 1e-3 && Math.min(mine[3], o[3]) - Math.max(mine[2], o[2]) > 1e-3) out.push(d);
+        if (Math.min(mine[1], o[1]) - Math.max(mine[0], o[0]) > 1e-3 && Math.min(mine[3], o[3]) - Math.max(mine[2], o[2]) > 1e-3) out.push(ids ? [d, gi] : d);
       });
       return out;
     };
@@ -1110,7 +1460,7 @@ export function installSheetMesh(FEATURES, lib) {
   }
 
   // ------------------------------------------------------------ convert a solid
-  FEATURES.sheetconvert = (f, ctx) => {
+  function convertSolid(f, ctx, probe) {
     if (!f.face) fail(t('sheet.convert.err.pick'));
     const B = needBody(ctx);
     const { I, pt, trisOf, vertsOf, normalOf, partners } = solidFaces(B);
@@ -1247,6 +1597,7 @@ export function installSheetMesh(FEATURES, lib) {
       const jm = V.add(cV, V.mul(a0, -R0));
       const common = { sec, r3, theta, aIsV: concave, ba: al.ba, s0: 0, s1: 2 * Math.PI, fm, nseg: segCount(theta, ctx.part.resolution || 64), nArc: Math.max(8, segs.length), up: concave === PF.aUp, r: rIn };
       collars++; usedRound.add(gi);
+      if (probe) probe.collars.push(G.name, W.name, ...B.faces.filter((H) => H !== G && H !== W && coaxial(H, G)).map((H) => H.name));
       const bend = st.add({ k: 'bend', parent: PF.id, j: jm, ...common, deduction: al.deduction, from: al.from, bendName: `${f.name} c${collars}`, fid: f.id });   // i18n-ignore: a bend's name
       if (L > 1e-9) st.add({ k: 'cleg', parent: bend.id, j: jm, ...common, length: L });
       holes.push(2 * flatInner);
@@ -1309,6 +1660,23 @@ export function installSheetMesh(FEATURES, lib) {
         count++;
         const bend = st.add({ k: 'bend', parent: PF.id, j: V.add(startA, V.mul(e, (s0 + s1) / 2)), sec: { o: onV, e, u, v }, r3: G3 === null ? 0 : rIn, r: rIn, theta, aIsV: aInner, ba: al.ba, deduction: al.deduction, from: al.from,
           s0, s1, fm, nseg: segCount(theta, ctx.part.resolution || 64), up: aInner, bendName: `${f.name} ${count}`, fid: f.id, virtual: G3 === null, clipOf: PF.id });   // i18n-ignore: a bend's name
+        if (probe) {   // MW.896: what a rebuild of this bend needs (the corner of the two faces, the walls, the extent along the axis)
+          const eAbs = V.dot(c, e), dd = V.dot(V.sub(hC, c), nH) / V.dot(u, nH);
+          const nameOf = (x) => B.faces[x]?.name || null;
+          const partnerName = (x) => { const p = partners(x, true).find(([dist]) => same(dist)); return p ? nameOf(p[1]) : null; };
+          const C0 = V.add(c, V.mul(u, dd));
+          const capAt = (s) => {
+            let best = null, bd = Infinity;
+            B.faces.forEach((H, gj) => {
+              if (H.type !== 'plane' || Math.abs(Math.abs(V.dot(normalOf(gj), e)) - 1) > 1e-5 || Math.abs(V.dot(H.o, e) - s) > 1e-4 * Math.max(1, Math.abs(s))) return;
+              const dist = Math.min(...vertsOf(gj).map((p) => V.len(V.sub(p, C0))));
+              if (dist < bd) { bd = dist; best = H.name; }
+            });
+            return best;
+          };
+          probe.bends.push({ id: bend.id, names: { F: nameOf(fi), H: nameOf(hi), G: G3 === null ? null : nameOf(G3), Gp: G3 === null ? null : nameOf(B.faces.findIndex((H2, k2) => k2 !== G3 && H2.type === 'cylinder' && coaxial(H2, B.faces[G3]) && Math.abs(Math.abs(H2.r - B.faces[G3].r) - th) < 2e-3)), Fp: partnerName(fi), Hp: partnerName(hi) }, C: C0, nF, nH, dF: V.mul(u, -1), dH: w, e, th, theta, aInner,
+            r0: G3 === null ? 0 : rIn, ext: [eAbs + s0, eAbs + s1], vF: vertsOf(fi), vH: hVerts, tongue: false, capLo: capAt(eAbs + s0), capHi: capAt(eAbs + s1) });
+        }
         if (G3 === null) {
           const lc = panelLocal(PF, c), nu = [V.dot(u, PF.x), V.dot(u, PF.y)];
           const ne = [V.dot(e, PF.x), V.dot(e, PF.y)], at0 = ne[0] * lc[0] + ne[1] * lc[1], slack = 1e-4 * Math.max(1, th);   // MW.628: only along the bend's own run
@@ -1330,11 +1698,82 @@ export function installSheetMesh(FEATURES, lib) {
       const open = flatLoops(PF).filter((l, i, all) => Math.abs(areaOfLoop(l)) < Math.max(...all.map((x) => Math.abs(areaOfLoop(x)))) - 1e-9);
       const foot = flatLoops(PH).flat();   // (the hinge itself may lie a setback back in the face when the corner is sharp)
       const tl = 1e-3 * Math.max(1, th);
-      if (open.some((l) => foot.every((p) => insideLoops([l], p) || nearLoops([l], p, tl)))) tongues++;
+      if (open.some((l) => foot.every((p) => insideLoops([l], p) || nearLoops([l], p, tl)))) { tongues++; const q = probe?.bends.find((x) => x.id === bend.id); if (q) q.tongue = true; }
     }
+    if (probe) return null;
     ctx.candidates.set(f.id, []);
     const warning = store(ctx, f, st, warnings);
     return { warning, info: { sheet: { t: th, bends: count, sharp, tongues, collars, holes: holes.map((d) => +d.toFixed(4)) } } };
+  }
+
+  // ------------------------------------------------------------ MW.896: new inside radii for the bends of the solid, then the usual read
+  const known = (x) => x !== null && x !== undefined;
+  FEATURES.sheetconvert = (f, ctx) => {
+    const picks = Array.isArray(f.bends) ? f.bends : [], all = known(f.bendR);
+    if (!all && !picks.length) return convertSolid(f, ctx, null);   // nothing asked: the solid is read as it is and not touched
+    const probe = { bends: [], collars: [] };
+    convertSolid(f, ctx, probe);
+    const B = needBody(ctx), same = (a, b) => Math.abs(a - b) <= 1e-6;
+    const want = new Map();
+    const byRound = (n) => {   // a round face this feature built earlier: named from its two walls
+      const m = n.startsWith(`${f.id}.rb:`) ? /^.*\.rb:(.*)~(.*)\.[io]$/.exec(n) : null;
+      return m ? probe.bends.find((q) => [q.names.F, q.names.H].sort().join('~') === `${m[1]}~${m[2]}`) || null : null;
+    };
+    if (all) for (const q of probe.bends) if (!q.tongue) want.set(q, f.bendR);
+    for (const pk of picks) {
+      const ref = pk.at || {};
+      let hit = null;
+      if (Array.isArray(ref.faces)) {
+        const ei = findEdge(B.edges, ref);
+        if (ei < 0) fail(t('sheet.rebend.err.gone'));
+        const ns = B.edges[ei].faces;
+        if (ns.some((n) => probe.collars.includes(n))) fail(t('sheet.rebend.err.collar'));
+        hit = ns.map(byRound).find(Boolean) || probe.bends.find((q) => ns.every((n) => [q.names.F, q.names.H, q.names.G, q.names.Gp, q.names.Fp, q.names.Hp].includes(n)) && (q.names.G !== null || ns.includes(q.names.F) || ns.includes(q.names.Fp)));
+      } else if (ref.name) {
+        if (probe.collars.includes(ref.name)) fail(t('sheet.rebend.err.collar'));
+        hit = byRound(ref.name) || probe.bends.find((q) => q.names.G === ref.name || q.names.Gp === ref.name);
+      }
+      if (!hit) fail(t('sheet.rebend.err.pick'));
+      if (hit.tongue) fail(t('sheet.rebend.err.tongue'));
+      want.set(hit, pk.r);
+    }
+    const jobs = [];
+    for (const [q, r1] of want) {
+      if (!(r1 >= RMIN * q.th)) fail(t('sheet.rebend.err.small', { r: +(RMIN * q.th).toFixed(4) }));
+      if (same(r1, q.r0)) continue;
+      const fr = frameOf(q);
+      const bad = refusal(q, fr, r1, q.names, wallReach(fr, q.vF, q.dF), wallReach(fr, q.vH, q.dH));
+      if (bad) fail(t(bad.key, bad.p));
+      jobs.push({ q, r1, fr });
+    }
+    // two bends that share a wall: the two tangent lines must not cross (each bend at the radius it will have)
+    const radius = (q) => (jobs.find((j) => j.q === q)?.r1 ?? q.r0);
+    for (const a of jobs) for (const b of probe.bends) {
+      if (a.q === b) continue;
+      for (const [wa, da] of [[a.q.names.F, a.q.dF], [a.q.names.H, a.q.dH]]) {
+        const side = b.names.F === wa ? b.dF : b.names.H === wa ? b.dH : null;
+        if (!side) continue;
+        const D = Math.abs(V.dot(V.sub(frameOf(b).Co, a.fr.Co), da));
+        const room = D - reachOf(b.th, b.theta, radius(b)) - 1e-3 * Math.max(1, a.q.th);   // some flat is left between the two tangent lines
+        if (reachOf(a.q.th, a.q.theta, a.r1) > room) fail(t('sheet.rebend.err.reach', { wall: wa, r: +Math.max(0, maxRadius(a.q.th, a.q.theta, room)).toFixed(4), x: +a.r1.toFixed(4) }));
+      }
+    }
+    for (const { q, r1, fr } of jobs) {
+      const Xz = Math.max(reachOf(q.th, q.theta, q.r0), reachOf(q.th, q.theta, r1));
+      if (!zoneIsClean(ctx, q, fr, q.r0, Xz, q.ext)) fail(t('sheet.rebend.err.zone', { x: +Xz.toFixed(3) }));
+    }
+    const from = [];
+    for (const { q, r1, fr } of jobs) {
+      const inF = q.aInner ? q.names.F : q.names.Fp, outF = q.aInner ? q.names.Fp : q.names.F, inH = q.aInner ? q.names.H : q.names.Hp, outH = q.aInner ? q.names.Hp : q.names.H;
+      const nm = { Fin: inF, Fout: outF, Hin: inH, Hout: outH, capLo: q.capLo, capHi: q.capHi, ...roundNames(f.id, q.names.F, q.names.H) };
+      const tools = rebendTools(ctx, q, fr, q.r0, r1, nm, q.ext, ctx.part.resolution || 64);
+      if (!applyTools(ctx, tools, f.id)) fail(t('sheet.rebend.err.build'));
+      from.push(+q.r0.toFixed(4));
+    }
+    const out = convertSolid(f, ctx, null);
+    out.info.sheet.rebuilt = jobs.length;
+    out.info.sheet.from = [...new Set(from)].sort((a, b) => a - b);
+    return out;
   };
 
 }

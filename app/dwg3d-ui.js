@@ -8,6 +8,7 @@
  *   reportLines(report) → [text]       the note under Open (also the saved text)
  */
 import * as P from './part.js';
+import { reportFromLists } from './open-report.js';
 import * as A from './assembly.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
@@ -41,7 +42,7 @@ function has3d(model, extra) {
   return false;
 }
 
-export async function openDrawing3d({ ST, ui, status, ask, openText, importDxf }, file) {
+export async function openDrawing3d({ ST, ui, status, ask, openText, download, importDxf }, file) {
   const isDxf = /\.dxf$/i.test(file.name);
   const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (why) => {
@@ -110,6 +111,13 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, importDxf }
     ST.dirty = true;      // a new part, not yet a file of its own
   }
   const said = t('ccd3.opened', { name: file.name, solids: r.solids, mesh: r.meshBodies, parts: r.parts, placed: r.placed });
+  if (!plan.assembly) {   // 0.15 MW.391: the same facts as one Open report, kept with the part (an assembly keeps none)
+    const all = reportLines(r), left = Object.entries(r.left).filter(([, n]) => n > 0);
+    const warnings = [...(r.unread ? [t('ccd3.unread', { n: r.unread })] : []), ...(left.length ? [t('ccd3.left', { list: left.sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' × ' + n).join(', ') })] : [])];
+    const rp = reportFromLists({ format: isDxf ? 'DXF' : 'DWG', version: model.header?.ACADVER || '', name: file.name, size: file.size || 0, unit: choice.unit },
+      { counts: { bodies: r.solids + r.meshBodies, parts: r.parts }, warnings, notes: all.filter((x) => !warnings.includes(x)), closed: r.solids + r.meshBodies });
+    await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, rp);
+  }
   const left = Object.entries(r.left).filter(([, n]) => n > 0).map(([k, n]) => k + ' × ' + n).join(', ');
   status(said + (left ? ' ' + t('ccd3.left', { list: left }) : ''), true);
   return true;

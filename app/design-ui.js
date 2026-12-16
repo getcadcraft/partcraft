@@ -19,8 +19,9 @@ import * as S from './sketch.js';
 import { refForName, edgeRef, faceRef, findFace, findEdge } from './brep.js';
 import { planeQuad } from './refgeom.js';
 import { ISO_COARSE, THREAD_SOURCE, threadCallout, holeThread, holeForm, REF_TYPES } from './design-features.js';
-import { THREAD_TABLES, THREAD_SOURCES, INCH_FORMS, nearestSize } from './threads.js';
+import { THREAD_TABLES, THREAD_SOURCES, INCH_FORMS, TAPER_FORMS, nearestSize } from './threads.js';
 import { typeOver } from './screw-sizes.js';   // 0.14 MW.159
+import { bodyLabel } from './bodies.js';   // 0.15 MW.723
 import { sizedLabel } from './screw-ui.js';
 import { exactWhy } from './exact-client.js';
 import { HELIX_TYPES, HELIX_ICONS, HELIX_HANDS, HELIX_BY, helixDims, COIL_ENDS, END_DEFAULTS, coilEnds } from './helix.js';   // 0.13 MW.2
@@ -31,11 +32,12 @@ export const DESIGN_ICONS = { plane: 'square-half', axis: 'arrows-vertical', poi
 // Node tests load this module before the language catalog arrives). `[v, l]` destructuring reads it then.
 const lazyOptions = (prefix, values) => values.map((v) => Object.defineProperty([v], 1, { get: () => t(prefix + v), enumerable: true }));
 export const EXTRUDE_END_OPTIONS = lazyOptions('ui.design.end.', ['blind', 'mid', 'through', 'upto', 'next', 'vertex', 'offset']);
-export const HOLE_TYPE_OPTIONS = lazyOptions('ui.design.hole.', ['simple', 'cbore', 'csink', 'tapped', 'nut', 'insert', 'selftap']);
+export const HOLE_TYPE_OPTIONS = lazyOptions('ui.design.hole.', ['simple', 'cbore', 'csink', 'tapped', 'nut', 'insert', 'selftap', 'rivetnut']);
 const OP_OPTIONS = lazyOptions('ui.design.op.', ['add', 'cut', 'intersect', 'new']);
 const PLANE_MODE_OPTIONS = lazyOptions('ui.design.plane_mode.', ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal']);
 const AXIS_MODE_OPTIONS = lazyOptions('ui.design.axis_mode.', ['2pt', 'cyl', 'planes', 'edge', 'normal']);
-const POINT_MODE_OPTIONS = lazyOptions('ui.design.point_mode.', ['xyz', 'at', 'center', 'mid', 'meet', 'planes3']);
+const POINT_MODE_OPTIONS = lazyOptions('ui.design.point_mode.', ['xyz', 'at', 'center', 'mid', 'meet', 'planes3', 'mass']);
+const REVOLVE_END_OPTIONS = lazyOptions('ui.design.revolve_end.', ['angle', 'face', 'plane', 'point']);
 const ORIENT_OPTIONS = lazyOptions('ui.design.orient.', ['corrected', 'frenet', 'fixed', 'binormal', 'guide']);
 // slot kinds → status key ui.design.slot.<kind> ("Click … in the view for {name}. Esc cancels.")
 const SLOT_KEYS = { plane: 'plane', point: 'point', face: 'face', edge: 'edge', axis: 'axis', pathEdge: 'path_edge', loftFace: 'loft_face', region: 'region' };
@@ -207,6 +209,19 @@ export function installDesignUI(host) {
     const m = h.a && h.b ? V.mul(V.add(h.a, h.b), 0.5) : e.at; return V.len(V.sub(e.a, m)) <= V.len(V.sub(e.b, m)) ? e.a : e.b;
   }
 
+  // 0.15 MW.723: the Center of mass point: a Body list only where the part has several bodies just before the point
+  function massPointFields(f, grid) {
+    let ids = [];
+    for (const g of before(f).reverse()) { const x = host.regen?.results.get(g.id); if (x && x.status === 'ok' && Array.isArray(x.bodies)) { ids = x.bodies; break; } }
+    if (ids.length > 1 || f.body) {
+      const word = (id) => bodyLabel(host.part, id);
+      const opts = [['', t('ui.design.mass_point.whole')], ...ids.map((id) => [id, word(id)]), ...(f.body && !ids.includes(f.body) ? [[f.body, t('ui.bodies.gone', { name: word(f.body) })]] : [])];
+      const s = host.selectInput(opts, f.body || '', (v) => set(f, t('ui.design.mass_point.body'), (g) => { if (v) g.body = v; else delete g.body; }));
+      s.dataset.massBody = '1';
+      grid.push(el('label', { htmlFor: s.id }, t('ui.design.mass_point.body')), el('span', { className: 'pc-slot' }, s));
+    }
+  }
+
   // ---------------------------------------------------------------- panels of the new types
   function panel(f, grid, out) {
     const r = host.regen?.results.get(f.id);
@@ -242,7 +257,8 @@ export function installDesignUI(host) {
     }
     if (f.type === 'point' && f.spot) { host.spotPanel(f, grid, out); return true; }   // 0.14 MW.270: a named spot has its own card
     if (f.type === 'point') {
-      grid.push(...host.field(t('ui.design.type'), host.selectInput(POINT_MODE_OPTIONS, f.mode, (v) => set(f, t('ui.design.undo.point_type'), (g) => { g.mode = v; if ((v === 'meet' || v === 'planes3') && !g.planes) g.planes = []; }))));
+      grid.push(...host.field(t('ui.design.type'), host.selectInput(POINT_MODE_OPTIONS, f.mode, (v) => set(f, t('ui.design.undo.point_type'), (g) => { g.mode = v; if ((v === 'meet' || v === 'planes3') && !g.planes) g.planes = []; if (v !== 'mass') delete g.body; }))));
+      if (f.mode === 'mass') massPointFields(f, grid);
       if (f.mode === 'xyz') ['X', 'Y', 'Z'].forEach((a, i) => grid.push(...host.field(t('ui.design.coord_mm', { axis: a }), host.numInput(f.p[i], (v) => set(f, t('ui.design.undo.coordinates'), (g) => { g.p = [...g.p]; g.p[i] = v; })))));
       if (f.mode === 'at') grid.push(...pointSlot(f, 'points', 0, t('ui.design.at')));
       if (f.mode === 'center') grid.push(...edgeSlot(f, 'edge', t('ui.design.circle_edge')));
@@ -257,6 +273,7 @@ export function installDesignUI(host) {
       if (f.mode === 'planes3') for (let i = 0; i < 3; i++) grid.push(...planeSlot(f, 'planes', i, t(['ui.design.first_plane', 'ui.design.second_plane', 'ui.design.third_plane'][i])));
       const pg = host.regen?.refGeom?.get(f.id);
       if (pg) out.push(el('dl', { className: 'pc-dl' }, el('dt', {}, t('ui.design.at')), el('dd', { dataset: { pointAt: '1' } }, pg.p.map((v) => V.fmt(v, 4)).join(', '))));
+      if (f.mode === 'mass') out.push(el('p', { className: 'pc-note' }, t('ui.design.mass_point.note')));
       return true;
     }
     if (f.type === 'helix' || f.type === 'coil') { helixPanel(f, grid, out, r); return true; }
@@ -381,6 +398,43 @@ export function installDesignUI(host) {
     if (f.start === 'offset' || f.start === 'face') grid.push(el('span', { className: 'span pc-muted' }, t(rev ? 'ui.design.start.note_revolve' : 'ui.design.start.note')));
   }
 
+  /** 0.15 MW.652: a Revolve's End (a typed angle, or a face, a plane or a point it follows), the angle found, and Reverse. */
+  function revolveEndRows(f, grid) {
+    grid.push(...host.field(t('ui.design.revolve_end'), host.selectInput(REVOLVE_END_OPTIONS, f.end || 'angle', (v) => set(f, t('ui.design.undo.revolve_end'), (g) => {
+      if (v === 'angle') { delete g.end; delete g.upto; delete g.vertex; return; }
+      g.end = v;
+      if (v === 'point') { delete g.upto; return; }
+      delete g.vertex;
+      if (!g.upto && host.pick?.kind === 'face' && host.pick.flat) g.upto = host.pick.ref;
+    }))));
+    if (f.end === 'face') grid.push(el('label', {}, t('ui.design.up_to')), el('span', { className: 'pc-slot' }, el('span', { className: 'grow', dataset: { revolveUpto: '1' } }, planeWords(f.upto)), pickBtn(f, 'upto', 'plane')));   // a label, not a .k/.v pair: the property grid would keep only the text and drop the button
+    if (f.end === 'plane') grid.push(...planeSlot(f, 'upto', undefined, t('ui.design.up_to')));
+    if (f.end === 'point') {
+      const opts = [];
+      for (const g of before(f)) {
+        if (g.type === 'point') opts.push(['ref:' + g.id, g.name]);
+        if (g.type !== 'sketch' || g.id === f.sketch) continue;
+        S.loosePoints(g.sketch).forEach((p, i) => opts.push([`sk:${g.id}:${p.id}`, t('ui.design.revolve_end.sketch_point', { name: g.name, n: i + 1 })]));
+      }
+      const v = f.vertex, val = !v ? '' : v.kind === 'ref' ? 'ref:' + v.feature : v.kind === 'sketch' ? `sk:${v.sketch}:${v.entity}` : 'cur';
+      if (!opts.some((o) => o[0] === val)) opts.unshift([val, v ? pointWords(v) : t('ui.design.pick_one')]);
+      const sel = host.selectInput(opts, val, (x) => {
+        if (!x || x === 'cur') return;
+        const [k, a, b] = x.split(':');
+        set(f, t('ui.design.undo.revolve_end'), (g) => { g.vertex = k === 'ref' ? { kind: 'ref', feature: a } : { kind: 'sketch', sketch: a, entity: b }; });
+      });
+      sel.setAttribute('aria-label', t('ui.design.up_to'));
+      sel.dataset.revolvePoint = '1';
+      grid.push(el('label', { htmlFor: sel.id }, t('ui.design.up_to')), el('span', { className: 'pc-slot' }, sel, pickBtn(f, 'vertex', 'point')));
+    }
+    if (f.end) {
+      const a = host.regen?.results.get(f.id)?.spinAngle;
+      grid.push(...host.field(t('ui.design.revolve_end.found'), el('output', { dataset: { spinAngle: '1' } }, a ? t('ui.design.revolve_end.degrees', { a: V.fmt(a, 4) }) : t('ui.design.none'))));
+    }
+    grid.push(host.check(t('ui.design.revolve_end.reverse'), f.reverse === true, (v) => set(f, t('ui.design.undo.revolve_end'), (g) => { if (v) g.reverse = true; else delete g.reverse; })));
+    if (f.end) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.revolve_end.note')));
+  }
+
   // 0.14 MW.168: Thin wall (thin-region.js), on Extrude and Revolve
   function thinRows(f, grid) {
     grid.push(host.check(t('ui.design.thin'), !!f.thin, (v) => set(f, t('ui.design.thin'), (g) => { if (v) g.thin = { t: 2, side: 'in' }; else delete g.thin; })));
@@ -402,7 +456,7 @@ export function installDesignUI(host) {
   }
 
   function extra(f, grid) {
-    if (f.type === 'revolve') { startRows(f, grid); thinRows(f, grid); return; }
+    if (f.type === 'revolve') { revolveEndRows(f, grid); startRows(f, grid); thinRows(f, grid); return; }
     if (f.type === 'extrude') {
       startRows(f, grid);
       if (f.end === 'upto' || f.end === 'offset') grid.push(...planeSlot(f, 'upto', undefined, t('ui.design.up_to')));
@@ -424,6 +478,12 @@ export function installDesignUI(host) {
       return;
     }
     if (f.type === 'hole') {
+      if (f.kind === 'nut') {   // 0.15 MW.741: the side face the nut slides in from
+        // a label and a slot, not a k / v row: the hole's property grid would turn that into read-only text and lose the button
+        grid.push(el('label', {}, t('ui.design.nut_slot')), el('span', { className: 'pc-slot' }, el('span', { className: 'grow', dataset: { nutSlot: f.nutSlot ? '1' : '0' } }, f.nutSlot ? planeWords(f.nutSlot) : t('ui.design.nut_slot_none')), pickBtn(f, 'nutSlot', 'plane', undefined, t('ui.design.nut_slot_pick')),
+          f.nutSlot ? host.btn(t('ui.design.nut_slot_off'), () => set(f, t('ui.design.nut_slot'), (g) => { delete g.nutSlot; }), 'pc-btn btn-line btn-xs-cc', { dataset: { nutSlotOff: '' } }) : null));
+        if (f.nutSlot) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.nut_slot_note')));
+      }
       if (f.kind === 'csink') {
         grid.push(...host.field(sizedLabel(f, 'csinkD', t('ui.design.csink_d')), host.numInput(f.csinkD ?? 12, (v) => set(f, t('ui.design.undo.csink_d'), (g) => { g.csinkD = v; typeOver(g, 'csinkD'); }), { key: f.id + '.csinkD', min: 0.000001 })));
         grid.push(...host.field(sizedLabel(f, 'csinkAngle', t('ui.design.csink_angle')), host.selectInput([['90', t('ui.design.csink_90')], ['82', t('ui.design.csink_82')]], String(f.csinkAngle ?? 90), (v) => set(f, t('ui.design.csink_angle'), (g) => { g.csinkAngle = Number(v); typeOver(g, 'csinkAngle'); }))));
@@ -431,7 +491,7 @@ export function installDesignUI(host) {
       if (f.kind === 'tapped') {
         // the family, then its sizes (0.14 MW.254: Unified, Whitworth and Acme beside metric); the size's name says its family
         const size = f.size || 'M6', family = holeForm(size);
-        grid.push(...host.field(t('ui.design.thread_family'), host.selectInput(['iso', ...INCH_FORMS].map((k) => [k, t('thread.ui.form.' + k)]), family, (v) => set(f, t('thread.ui.undo.form'), (g) => {
+        grid.push(...host.field(t('ui.design.thread_family'), host.selectInput(['iso', ...INCH_FORMS.filter((k) => k !== 'r')].map((k) => [k, t('thread.ui.form.' + k)]), family, (v) => set(f, t('thread.ui.undo.form'), (g) => {
           const d = holeThread(g.size || 'M6')[0];
           g.size = v === 'iso' ? Object.keys(ISO_COARSE).reduce((a, b) => (Math.abs(ISO_COARSE[b][0] - d) < Math.abs(ISO_COARSE[a][0] - d) ? b : a)) : nearestSize(v, d);
         }))));
@@ -440,12 +500,17 @@ export function installDesignUI(host) {
           : Object.keys(THREAD_TABLES[family]).map((k) => [k, t('ui.design.thread_option_inch', { size: k, drill: +holeThread(k)[2].toFixed(3) })]);
         grid.push(...host.field(t('ui.design.thread'), host.selectInput(sizes, size, (v) => set(f, t('ui.design.undo.thread_size'), (g) => { g.size = v; }))));
         if (!f.through) grid.push(...host.field(t('ui.design.thread_depth_mm'), host.numInput(f.threadDepth ?? f.depth, (v) => set(f, t('ui.design.undo.thread_depth'), (g) => { g.threadDepth = v; }), { key: f.id + '.threadDepth', min: 0.000001 })));
-        grid.push(el('span', { className: 'span pc-muted' }, t(family === 'iso' ? 'ui.design.tapped_note' : 'ui.design.tapped_note_inch', { callout: threadCallout({ ...f, size }, f.depth), source: family === 'iso' ? THREAD_SOURCE : THREAD_SOURCES[family] })));
+        grid.push(el('span', { className: 'span pc-muted' }, t(family === 'iso' ? 'ui.design.tapped_note' : TAPER_FORMS.includes(family) ? 'ui.design.tapped_note_taper' : 'ui.design.tapped_note_inch', { callout: threadCallout({ ...f, size }, f.depth), source: family === 'iso' ? THREAD_SOURCE : THREAD_SOURCES[family] })));
       }
       return;
     }
     if (f.type === 'chamfer') {
-      grid.push(...host.field(t('ui.design.type'), host.selectInput([['equal', t('ui.design.chamfer.equal')], ['two', t('ui.design.chamfer.two')], ['angle', t('ui.design.chamfer.angle')]], f.mode || 'equal', (v) => set(f, t('ui.design.undo.chamfer_type'), (g) => { if (v === 'equal') { delete g.mode; delete g.d2; delete g.angle; delete g.flip; } else { g.mode = v; g.d2 = g.d2 ?? g.d * 2; g.angle = g.angle ?? 45; g.flip = !!g.flip; } }))));
+      grid.push(...host.field(t('ui.design.type'), host.selectInput([['equal', t('ui.design.chamfer.equal')], ['two', t('ui.design.chamfer.two')], ['angle', t('ui.design.chamfer.angle')], ['corner', t('ui.design.chamfer.corner')]], f.mode || 'equal', (v) => set(f, t('ui.design.undo.chamfer_type'), (g) => { if (v === 'corner') { delete g.angle; delete g.flip; delete g.d2; delete g.edgeRule; g.mode = v; g.edges = []; g.corners = []; return; } delete g.corners; delete g.three; delete g.d3; if (v === 'equal') { delete g.mode; delete g.d2; delete g.angle; delete g.flip; } else { g.mode = v; g.d2 = g.d2 ?? g.d * 2; g.angle = g.angle ?? 45; g.flip = !!g.flip; } }))));
+      if (f.mode === 'corner') {   // MW.769: one distance, or one per edge
+        grid.push(host.check(t('ui.design.chamfer.three'), !!f.three, (v) => set(f, t('ui.design.undo.chamfer_three'), (g) => { if (v) { g.three = true; g.d2 = g.d; g.d3 = g.d; } else { delete g.three; delete g.d2; delete g.d3; } })));
+        if (f.three) for (const [key, label] of [['d2', t('ui.design.chamfer.distance2')], ['d3', t('ui.design.chamfer.distance3')]]) grid.push(...host.field(label, host.numInput(f[key], (v) => set(f, label, (g) => { g[key] = v; }), { key: f.id + '.' + key, min: 0.000001 })));
+        return;
+      }
       if (f.mode === 'two') grid.push(...host.field(t('ui.design.second_distance'), host.numInput(f.d2, (v) => set(f, t('ui.design.second_distance'), (g) => { g.d2 = v; }), { key: f.id + '.d2', min: 0.000001 })));
       if (f.mode === 'angle') grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.chamfer_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: 0.001, max: 89.999 })));
       if (f.mode && f.mode !== 'equal') grid.push(host.check(t('ui.design.chamfer.flip'), f.flip, (v) => set(f, t('ui.design.undo.flip'), (g) => { g.flip = v; })));

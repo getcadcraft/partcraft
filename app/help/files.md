@@ -25,6 +25,8 @@ Rules when opening:
 - A file saved by a newer PartCraft is refused: "This file was saved by a newer PartCraft (file version 3); this one reads version 2." Older files open.
 - If the part on screen has unsaved changes, PartCraft asks first: {{ui:Cancel}}, {{ui:Discard changes}} or {{ui:Save first}}.
 
+To open a part without the restore points kept in it, use {{ui:File}} › {{ui:Open without restore points}}: see [Restore points](topic:restore-points).
+
 ## Open from a link
 
 A link can open a model: add `?open=` and the address of a file to the address of PartCraft, for example `.../partcraft?open=https%3A%2F%2Fexample.org%2Fbracket.step`. Add `&view=top` (or `front`, `right`, `iso`, or the name of a saved view) to start in that view.
@@ -52,6 +54,23 @@ Most browsers have a setting to ask where to save each download. Turn it on if y
 :::
 
 More about where downloads go and how to keep files safe: [Where your files go](common:your-files).
+
+## Attach files to a design
+
+A part or an assembly can carry other files with it: a lesson worksheet, a data sheet, a picture, a PDF. The list is under {{ui:Attachments}} in the Properties panel when nothing is selected. Attached files are new in 0.15 and are in the lab.
+
+1. Click {{ui:Add files…}}, or drop files on the list.
+2. Type in a name box to rename a file.
+3. {{ui:Open a copy}} shows a PDF, a picture or a plain text file in a new tab. For any other kind of file the button reads {{ui:Save to open}}: save it, then open it with the program you use for it.
+4. {{ui:Save a copy}} saves the file as it was attached. The × button takes it out of the design.
+
+Adding, renaming and removing are one {{ui:Undo}} step each. The files travel inside the design file, so anyone you send the design to gets them too.
+
+- One file can be at most 10 MB, and all the files of a design at most 25 MB together, in up to 100 files. The list says which file was refused and why. A part file that would become too large to open again is refused too.
+- An assembly has its own list. A part placed in it keeps the part's own list; you see it while you edit that part.
+- Restore points do not hold attached files: bringing one back keeps the files the design has now.
+- An earlier PartCraft does not open a design that has attached files, so that it cannot drop them by saving.
+- In the desktop app, {{ui:Save to open}} asks where to save the file.
 
 ## Exporting
 

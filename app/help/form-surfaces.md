@@ -3,7 +3,7 @@ title: Freeform shapes with Form, and surface features
 summary: Push and pull a smooth control cage in the Form workspace, crease edges, use symmetry, check and finish it into an exact solid or surface, then patch, loft, stitch, thicken, offset, extend and trim surfaces in Design. What is exact and what is approximated.
 section: tasks
 order: 92
-keywords: form, freeform, t-spline, subdivision, catmull-clark, cage, quadball, crease, symmetry, zebra, curvature, surface, patch, fill, loft surface, stitch, sew, thicken, offset surface, extend, trim
+keywords: form, freeform, t-spline, subdivision, catmull-clark, cage, quadball, crease, symmetry, mirror plane, zebra, curvature, surface, patch, fill, loft surface, stitch, sew, thicken, offset surface, extend, trim
 ---
 
 :::note
@@ -51,7 +51,15 @@ The **Modify** buttons in the panel work on the selection:
 ## Sharp edges, symmetry and display
 
 - {{ui:Crease}} makes the picked edges sharp. **Crease weight** 10 is fully sharp. A smaller weight stays sharp for that many refinement steps and then softens, which gives a tight round instead of a hard fold. **Uncrease** makes them smooth again. **Sharp vertex** pins a corner so the surface passes through it with a point.
-- **Symmetry** mirrors the cage across X, Y or Z = 0. It keeps the positive side, mirrors it, and joins the two halves. After that, an edit on either side happens on both. Corners on the mirror plane stay on it.
+- **Symmetry** mirrors the cage about a plane. It cuts the cage on the plane, keeps the side the plane faces, mirrors it and joins the two halves. After that, an edit on either side happens on both. Corners on the mirror plane stay on it. **Off** leaves the cage as it is. Pick the plane in the **Symmetry** list in the right panel:
+  - **Mirror across X, Y or Z = 0**.
+  - **About** a reference plane of the part. Make the plane in Design first. When you move or turn it, the kept half stays where it is and the mirrored half follows. If the plane reaches into the kept half, the mirror stays where it was and the panel says so. A finished form follows the plane too. If you delete the plane, the mirror stays where it was.
+  - **A flat face**: click a flat face of the body or of the cage. The plane is taken once; it does not follow the face later.
+  - **Three picked cage points**: {{key:Shift}}+click three corners, then choose it.
+  - **A typed point and direction**: type a point on the plane and the direction square to it, then click **Mirror about this plane**.
+  - Tick **Keep the other side** before choosing, to keep the side behind the plane.
+  - A face of the cage that the plane crosses is split there, so it can end up with three or five corners. A corner very close to the plane is moved onto it. A plane that does not reach the cage is refused. A cage has one mirror plane at a time.
+  - A part with a form mirrored about a reference plane, or about any plane other than X, Y or Z, needs this version of PartCraft or later to open.
 - {{ui:Display}} switches between **Smooth** (the surface the feature will be) and **Box** (the cage faces themselves).
 - **Analysis**: **Zebra stripes** reflect a striped light from the current view. They bend smoothly across a smooth surface and break at a crease. **Mean curvature** shades convex areas red, concave areas blue and flat areas white. It is measured on the displayed mesh with the cotangent formula, so it is a guide, not a measurement.
 

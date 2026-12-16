@@ -23,7 +23,7 @@
  *
  * Written from the published schemas only (ISO 10303-21, -42, AP214 / AP242 product structure). No STEP library's code read.
  *
- *   stepExact(regen, name, { date, schema: 'AP242'|'AP214', zUp: true, segments: 64 (the part's Curves setting),
+ *   stepExact(regen, name, { material: { name, density g/cm³ } (step-material.js; absent = the file is what it was without it), date, schema: 'AP242'|'AP214', zUp: true, segments: 64 (the part's Curves setting),
  *                            map: (p) => p' (a rigid motion into the file's coordinates instead of zUp, e.g. cam.js's
  *                            machineModel().toM: the Manufacture setup's work coordinates),
  *                            moveMax (a corner's longest move onto its exact surfaces, relative to the part's size; default MOVE_MAX), checkMax (the check's limit, default
@@ -47,6 +47,7 @@
  * Written Z up (as the STL and 3MF exports are), millimetres.
  */
 import * as V from './vec.js';
+import { materialRecords } from './step-material.js';
 import { interpolate, params as fitParams } from './nurbs/fit.js';
 import { point as curvePoint } from './nurbs/curve.js';
 import * as BR from './nurbs/brep.js';   // cc-nurbs: brep.measure, the divergence theorem over exact faces and their trim edges (measureWritten below)
@@ -240,7 +241,7 @@ function bodiesOf(mesh) {
   return [...by.values()];
 }
 
-function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null, moveMax = MOVE_MAX, checkMax = CHECK_MAX, size: sizeIn = null, dry = false, model: wantModel = false } = {}) {
+function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null, moveMax = MOVE_MAX, checkMax = CHECK_MAX, size: sizeIn = null, dry = false, model: wantModel = false, material = null } = {}) {
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3, nv = P.length / 3;
   const triFace = mesh.triFace && mesh.triFace.length === nt ? mesh.triFace : new Int32Array(nt).fill(-1);
   const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
@@ -740,6 +741,7 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
   }
   const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${nm},(${items.join(',')}),${gctx})`);
   add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
+  const wroteMaterial = material ? materialRecords(add, pd, material) : null;   // MW.722: last, so every other record keeps its number
   const iso = date.toISOString().slice(0, 19);
   const head = [
     'ISO-10303-21;', 'HEADER;',
@@ -749,7 +751,7 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     'ENDSEC;', 'DATA;',
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
-  return { ok: true, out: { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts, maxDev, demoted: demotedNames, check: chk, ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
+  return { ok: true, out: { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts, maxDev, demoted: demotedNames, check: chk, ...(wroteMaterial ? { material: wroteMaterial } : {}), ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
 }
 
 // ------------------------------------------------------------------------------------------------ measuring what is written

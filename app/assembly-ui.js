@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as A from './assembly.js';
 import { numberNewParts } from './part-numbering.js';   // 0.14 MW.170
 import * as PAT from './asm-pattern.js';   // 0.13 MW.9: component patterns
@@ -22,15 +23,22 @@ import { clashPoints, csvText } from './asm-clearance.js';   // 0.14 MW.174: the
 import { fastenerCount } from './asm-fasteners.js';   // 0.14 MW.142
 import { treeSearch } from './tree-search.js';
 import { createAsmLinks, isAssemblyText } from './asm-sub-ui.js';
+import { movePart } from './bom-marks.js';   // 0.15 MW.765
 import { createRestUi } from './asm-rest-ui.js';   // 0.14 MW.483: a rest position on a joint
 import { createPosePull } from './asm-drag-ui.js';   // 0.14 MW.455: drag a part, every joint follows
 import { createPlacer } from './asm-place-ui.js';   // 0.14 MW.281: Place a part on a face; grids of positions
 import { createFasten } from './fasten-ui.js';   // ORS4.16: fasten a hole; parts that remember how they mate
+import { applyFormulas, dropFormula } from './asm-params.js';   // 0.14 MW.556
+import { formulaBox } from './asm-params-ui.js';
 import { syncPathPatterns } from './asm-pattern.js';   // 0.14 MW.232: along a path, mirrors, hole sets
 import { syncMirrors } from './asm-mirror.js';
 import { syncHoleSets } from './asm-holeset.js';
 import { createMirrorUi } from './asm-mirror-ui.js';
+import { createAsmCuts } from './asm-cuts-ui.js';   // MW.782: assembly cuts
 import { createCenter } from './asm-center-ui.js';   // 0.14 MW.395: the Center joint
+import { createTangent } from './asm-tangent-ui.js';   // MW.82: the Tangent joint
+import { createFrames } from './asm-frames-ui.js';   // MW.781: Frame to frame between parts
+import { placementOf as F_placementOf } from './asm-frames.js';   // MW.781
 import { createGroupsUi } from './asm-groups-ui.js';   // 0.14 MW.366: rigid groups
 import * as GRP from './asm-groups.js';
 import { THREE } from './view3d.js';
@@ -46,6 +54,10 @@ import * as CFG from './asm-config.js';   // 0.14 MW.245: a part placed in one o
 import { outSet } from './asm-out.js';   // 0.14 MW.493
 import { heldOffJoints } from './asm-table.js';
 import * as UL from './asm-unload.js';   // 0.14 MW.575: unloaded parts
+import { geoKey, markBuild, sameSolid } from './asm-geo-key.js';   // 0.15 MW.881: looks or names only: the solid is kept
+import { triangleColors } from './face-colors.js';   // 0.15 MW.881: a part's colored faces on its copies
+import * as AC from './asm-connectors.js';   // 0.14 MW.370: joints pick connectors
+import { createAsmConnectors } from './asm-connectors-ui.js';
 import { missingConfigs, hasName } from './asm-config-read.js';
 
 export function mountAssembly(ctx) {
@@ -64,8 +76,8 @@ export function mountAssembly(ctx) {
     return key === 'place' && list[sel.selectedIndex] ? list[sel.selectedIndex].name : null;
   }
   /** One insert in a configuration; what cannot be made says why. */
-  function placeConfigured(label, source, name, place) {
-    try { return commitAsm(label, () => CFG.insertConfigured(ST.asm, source, name, { place })); }
+  function placeConfigured(label, source, name, place, then = (i) => i) {
+    try { return commitAsm(label, () => then(CFG.insertConfigured(ST.asm, source, name, { place }))); }
     catch (e) { status(e.message, true); return null; }
   }
   async function changeConfig(instId, name = null) {
@@ -161,6 +173,9 @@ export function mountAssembly(ctx) {
         if (config === null || ST.asm || ST.mode === 'drawing') return;
       }
       const made = A.newAssembly((ST.part.name || 'Part') + ' assembly');   // i18n-ignore: a default name saved in the file (data)
+      if (ST.part.sizeUnits) made.sizeUnits = { ...ST.part.sizeUnits };   // 0.15 MW.745: a new assembly starts in its first part's unit
+      if (ST.part.ownUnit) made.ownUnit = { ...ST.part.ownUnit };
+      if (ST.part.designKind === 'both') made.designKind = 'both';   // 0.15 MW.392
       try { if (config === null) A.insertPart(made, ST.part); else CFG.insertConfigured(made, { name: ST.part.name, part: ST.part }, config); }
       catch (e) { status(e.message, true); return; }
       ST.asm = made;
@@ -173,8 +188,30 @@ export function mountAssembly(ctx) {
     rebuildAsm(); renderAll(); ST.view.view('iso');
   }
 
+  /** 0.15 MW.392: New > Assembly: an assembly with nothing in it yet; the new part behind it stays and Close assembly returns to it. */
+  function startAssembly(kind) {
+    if ((!ST.M && !ST.useExact) || ST.asm || notInDesign()) return false;
+    const made = A.newAssembly();
+    if (ST.part.sizeUnits) made.sizeUnits = { ...ST.part.sizeUnits };
+    if (ST.part.ownUnit) made.ownUnit = { ...ST.part.ownUnit };
+    if (kind === 'both') made.designKind = 'both';
+    ST.asm = made; ST.asmBuilds = new Map(); asmHist.clear(); ST.asmDirty = false;
+    ST.mode = 'assembly';
+    ST.sel = null; ST.pick = null; ST.asmSel = null; ST.jointPick = null; ST.groupPick = null; ST.setPick = null; ST.clashes = null;
+    ST.view.setPlanesVisible(false);
+    rebuildAsm(); renderAll(); ST.view.view('iso');
+    return true;
+  }
+
   /** One part built by whichever kernel is in use (a promise either way). */
-  function buildPart(p) { return ST.useExact ? exact.call('regen', { part: p }) : Promise.resolve(regenerate(p, ST.M, { checkpoints: false })); }   // an assembly rebuilds many parts in turn: no checkpoints (kernel.js, 0.7 D7.51) to throw away each time
+  function buildPart(p) {   // an assembly rebuilds many parts in turn: no checkpoints (kernel.js, 0.7 D7.51) to throw away each time
+    // 0.15 MW.881: each build keeps the key of what it was made from. The mesh kernel solves the part's sketches in place as it builds (at once,
+    // nothing runs in between), so the part as it is after counts too; the exact kernel works on a copy.
+    const before = geoKey(p);
+    if (ST.useExact) return exact.call('regen', { part: p }).then((r) => markBuild(r, [before], true));
+    const r = regenerate(p, ST.M, { checkpoints: false });
+    return Promise.resolve(markBuild(r, [before, geoKey(p)], false));
+  }
 
   ST.asmSeq = 0; ST.asmFit = false;
   ST.asmTreeLimit = 300;
@@ -189,6 +226,7 @@ export function mountAssembly(ctx) {
       for (const [pid, p] of Object.entries(ST.asm.parts)) {
         if (UL.skipsPart(ST.asm, pid)) { ST.asmBuilds.delete(pid); continue; }   // 0.14 MW.575: all copies unloaded: not built
         const have = ST.asmBuilds.get(pid);
+        if (have && have.src !== p.part && sameSolid(have, p.part, ST.useExact)) { have.src = p.part; UL.recordBox(ST.asm, pid, have); continue; }   // 0.15 MW.881: looks or names only (an edit, an update, an undo): the solid stays
         if (!have || have.src !== p.part) {
           const src = p.part;
           const tb = performance.now();   // 0.13 MW.119: the time of this part's build, kept for the slowness report
@@ -202,10 +240,12 @@ export function mountAssembly(ctx) {
       ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { prev: ST.asmPlace }); ST.asmPlaceMs = performance.now() - tp;   // only what moved is placed again (0.9 SU.749); 0.13 MW.119: and how long it took
       if (round >= 3 || !(syncPathPatterns(ST.asm, ST.asmBuilds, ST.asmPlace.world) | syncHoleSets(ST.asm, ST.asmBuilds, ST.asmPlace.world))) break;
     }
+    ST.asmCut = ST.cuts.run();   // MW.782: the copies an assembly cut changes, worked out again from the parts where they stand
+    ST.asmBuilds.cutRemoved = ST.asmCut?.removed;   // the parts list weighs them as cut (bom.js)
     wireBoxMenu();
     ST.view.setSketchLines(unloadedBoxLines());   // 0.14 MW.575: unloaded parts as quiet boxes
     showInstances();
-    if (ST.asmFit) { ST.asmFit = false; ST.view.view('iso'); }
+    if (ST.asmFit) { ST.asmFit = false; if (ST.homeView) ST.homeView.show(); else ST.view.view('iso'); }
     const bad = ST.asmPlace.problems.filter((x) => !x.free).length;
     ui.build.textContent = bad ? t('app.asm.joint_problems', { n: bad }) : t('app.asm.placed', { ms: Math.round(performance.now() - t0) });
     ui.build.className = 'pc-chip ' + (bad ? 'is-error' : 'is-ok');
@@ -213,6 +253,7 @@ export function mountAssembly(ctx) {
     ST.asmSlow?.refresh(true);   // 0.13 MW.119: an open report shows the new times
     ST.asmSimplify?.refresh();   // 0.14 MW.154: a simplified copy worked out before a change is dropped
     ST.asmFasteners?.refresh(true);   // 0.14 MW.142: the found list follows the assembly (Accept, a hand mark, Undo)
+    ST.asmStacks?.refresh();   // 0.15 MW.747: the hole stacks are read again
     ST.placer?.refresh();   // 0.14 MW.281
     ST.pose?.refresh();   // 0.14 MW.455
     ctx.asmDrawingSync?.();   // ORS4.14: after an edit or an undo the open assembly drawing is drawn again
@@ -274,18 +315,33 @@ export function mountAssembly(ctx) {
   const asmWaiters = [];
   const asmBuilt = () => new Promise((res) => { if (ST.asm && ST.asmPlace && Object.keys(ST.asm.parts).every((pid) => UL.skipsPart(ST.asm, pid) || ST.asmBuilds.get(pid)?.src === ST.asm.parts[pid].part)) res(); else asmWaiters.push(res); });
 
+  /** 0.15 MW.881: the colors the part gives single faces, one per triangle of the copy's build, or null (a copy an assembly cut changed: its
+   *  triangles are not the part's, so it shows none). Worked out once for a build and a list of colors. */
+  const paints = new WeakMap();
+  function facePaint(i) {
+    const list = ST.asm.parts[i.part].part.faceColors, build = ST.cuts.buildOf(i, ST.asmBuilds.get(i.part));
+    if (!list?.length || build.cut) return null;
+    const key = JSON.stringify(list);
+    let got = paints.get(build);
+    if (got?.key !== key) paints.set(build, (got = { key, colors: triangleColors(list, build.faces, build.mesh) }));
+    return got.colors ? got : null;
+  }
+
   function showInstances() {
     const shown = ST.asmTools ? ST.asmTools.displayWorld(ST.asmPlace.world) : ST.asmPlace.world;   // an exploded view moves what is drawn only
     const gone = outSet(ST.asm);   // 0.14 MW.493
-    ST.view.setInstances(ST.asm.instances.filter((i) => !i.hidden && !gone.has(i.id) && ST.asmBuilds.get(i.part)?.mesh).map((i) => ({ id: i.id, data: ST.asmBuilds.get(i.part).mesh, matrix: shown.get(i.id), color: i.color })));   // ORS4.46: hidden copies and own colors
-    ST.view.setInstNoPick(NP.noPickInstances(ST.asm));   // 0.14 MW.551: drawn, but the pointer goes through them
+    const lift = ST.placer?.lifted();   // 0.15: a part being dragged onto a face is shown by its see-through copy only
+    ST.view.setInstances(ST.asm.instances.filter((i) => !i.hidden && !gone.has(i.id) && i.id !== lift?.id && ST.asmBuilds.get(i.part)?.mesh).map((i) => ({ id: i.id, data: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: shown.get(i.id), color: i.color, paint: facePaint(i) })));   // ORS4.46: hidden copies and own colors
+    ST.view.setInstNoPick(lift ? new Set([...NP.noPickInstances(ST.asm), ...lift.with]) : NP.noPickInstances(ST.asm));   // 0.14 MW.551: drawn, but the pointer goes through them
     highlightAsm();
     ST.asmTools?.afterShow(); ST.measure?.refresh(); ST.section?.refresh(); ST.draft?.refresh(); ST.stackup?.refresh(); ST.motion?.refresh(); ST.asmSlow?.refresh(); ST.socketReach?.refresh(); ST.asmSimplify?.refresh(); ST.asmClear?.refresh();
+    ST.asmEnvelope?.refresh();   // 0.15 MW.632: the envelope body is drawn again over the parts
     if (ST.ws !== WS.DESIGN) ctx.wsCall('rebuilt', ctx.host);   // a workspace that owns the screen in an assembly hides them again (illustrate)
   }
 
   function highlightAsm() {
     ST.traces?.draw();   // 0.14 MW.262
+    conMarks.sync();   // 0.14 MW.370
     const inst = ST.asmSel?.kind === 'inst' ? ST.asmSel.id : null;
     const it = inst && ST.view.instances.find((o) => o.id === inst);
     if (it) ST.view.setHighlight({ tris: [...Array(it.data.indices.length / 3).keys()], data: it.data, matrix: it.matrix });
@@ -293,11 +349,18 @@ export function mountAssembly(ctx) {
     else ST.view.setHighlight(null);
   }
 
+  /** 0.14 MW.556: "=gap" in a joint's Offset or Angle. → the note under the box. */
+  function jointFormula(j, key, input, label) {
+    return formulaBox({ el, asm: ST.asm, input, target: j, key, kind: A.VALUE_UNIT[key] === 'deg' ? 'angle' : 'length', status,
+      commit: (value, expr) => commitAsm(label, () => { const x = jointById(j.id); x.expr = { ...x.expr, [key]: expr }; }) });
+  }
+
   function commitAsm(label, fn) {
     asmHist.push(ST.asm, label);
     const had = ST.asm.numbering?.auto ? new Set(Object.keys(ST.asm.parts)) : null;   // 0.14 MW.170
     const r = fn();
     if (had) numberNewParts(ST.asm, had);   // a part added by this edit takes the next number, in the same undo step
+    applyFormulas(ST.asm);   // 0.14 MW.556: values typed as formulas stay at their result
     CP.applyCouplings(ST.asm);   // ORS4.4
     syncMirrors(ST.asm);   // 0.14 MW.232
     ST.asmDirty = true; ST.clashes = null;
@@ -305,12 +368,20 @@ export function mountAssembly(ctx) {
     return r;
   }
 
+  /** 0.15 MW.720: every part of the open assembly (sub-assemblies' too, as Isolate has it) swaps shown and hidden, one undo step. */
+  function invertHidden() {
+    const all = ST.asm.instances;
+    if (!all.length || (all.length === 1 && !all[0].hidden)) { status(t('asm.invert.nothing')); return; }
+    const n = commitAsm(t('bodies.undo.invert'), () => A.invertHidden(ST.asm));
+    status(t('asm.invert.done', n));
+  }
+
   const instById = (id) => ST.asm.instances.find((i) => i.id === id);
   const jointById = (id) => ST.asm.joints.find((j) => j.id === id);
 
   /** A flat face picked on an instance → its mate plane in the part (stable when the face was made by a sketch edge). */
   function mateFromHit(h) {
-    const inst = instById(h.inst), build = ST.asmBuilds.get(inst.part);
+    const inst = instById(h.inst), build = ST.asmBuilds.get(inst.part);   // the part's own build: an assembly cut's walls have no face in it
     if ((build?.exact || build?.named) && h.face !== undefined) {
       const f = build.faces[h.face];
       if (!f || f.type !== 'plane') return null;
@@ -333,27 +404,33 @@ export function mountAssembly(ctx) {
   }
 
   function asmPick(h, e) {
+    if (ST.cuts.pick(h)) return;   // MW.782: the face and centre of an assembly cut
     if (placer.pick(h)) return;   // 0.14 MW.281: Place
     if (fasten.pick(h)) return;   // ORS4.16
     if (mirrors.pick(h)) return;   // 0.14 MW.232: the face that gives a mirror's plane
     if (replace.pick(h)) return;   // 0.14 MW.181: a new place for a joint
     if (center.pick(h)) return;   // 0.14 MW.395: the faces of a Center joint
+    if (tangent.pick(h)) return;   // MW.82
+    if (frames.pick(h)) return;   // MW.781
     if (!ST.jointPick && ST.socketReach?.pick(h)) return;   // 0.14 MW.121
     if (ST.jointPick) {
-      if (!h || h.kind !== 'face' || !h.inst) { status(t('app.joint.pick_flat'), true); return; }
-      const end = mateFromHit(h);
+      const mark = e ? conMarks.under(e.clientX, e.clientY) : null;   // 0.14 MW.370: a click on a connector's mark takes the connector
+      if (!mark && (!h || h.kind !== 'face' || !h.inst)) { status(t('app.joint.pick_flat'), true); return; }
+      const end = mark ? AC.connectorEnd(ST.asm, mark.inst, mark.id, ST.asmBuilds.get(instById(mark.inst).part)) : mateFromHit(h);
       if (!end) { status(t('app.joint.face_curved'), true); return; }
       if (!ST.jointPick.a) {
-        ST.jointPick.a = { ...end, hit: h };
+        ST.jointPick.a = { ...end, ...(mark ? {} : { hit: h }) };
         highlightAsm(); renderAsmProps();
-        status(t('app.joint.pick_second', { name: instById(h.inst).name }), true);
+        const kind = AC.suggestedKind(ST.asm, end);
+        status(t('app.joint.pick_second', { name: instById(end.inst).name }) + (kind ? ' ' + t('connectors.joint.suggested', { kind: t('asm.joint.type.' + kind) }) : ''), true);
         return;
       }
       if (end.inst === ST.jointPick.a.inst) { status(t('app.joint.different_part'), true); return; }
-      const a = { inst: ST.jointPick.a.inst, plane: ST.jointPick.a.plane }, b = end;
+      const { hit: _hit, ...a } = ST.jointPick.a, b = end;
       const revolveFace = (e) => { const pr = ST.asm.parts[instById(e.inst).part].part; return e.plane.kind === 'face' && pr.features.find((f) => f.id === e.plane.feature)?.type === 'revolve'; };
-      const type = revolveFace(a) && revolveFace(b) ? 'revolute' : 'rigid';
+      const type = AC.suggestedKind(ST.asm, a, b) || (revolveFace(a) && revolveFace(b) ? 'revolute' : 'rigid');   // MW.370: a connector's suggestion, the first end's first
       ST.jointPick = null;
+      if (A.tangentOnLoop(ST.asm, [...ST.asm.joints, { id: 'new', type, a, b }])) { status(t('asm.tangent.err.loop'), true); renderAll(); return; }   // MW.82
       const j = commitAsm(t('app.undo.joint'), () => A.addJoint(ST.asm, type, a, b));
       ST.asmSel = { kind: 'joint', id: j.id };
       renderAll(); highlightAsm();
@@ -410,11 +487,41 @@ export function mountAssembly(ctx) {
     fasten.startPlace(inst.id);   // ORS4.16: a part that remembers how it mates asks where it goes
   }
 
-  ui.insertFile.addEventListener('change', async () => {
+  // MW.850: a part of its own, beside the others, with no joints; one undo step
+  async function asmCopyAsNew(instId) {
+    const asm = ST.asm;
+    if (!instById(instId)) return;
+    loadForUse([instId]);
+    await asmBuilt();
+    const src = ST.asm === asm && instById(instId);
+    if (!src) return;
+    const b = ST.asmBuilds.get(src.part)?.stats, W = ST.asmPlace.world.get(src.id) || src.place;
+    let minX = b ? Infinity : W[12];
+    if (b) for (const x of [b.bbox.min[0], b.bbox.max[0]]) for (const y of [b.bbox.min[1], b.bbox.max[1]]) for (const z of [b.bbox.min[2], b.bbox.max[2]]) minX = Math.min(minX, V.applyMat(W, [x, y, z])[0]);
+    const place = [...W]; place[12] += placeBeside() + 20 - minX;
+    let made;
+    try { made = commitAsm(t('mw850.menu'), () => CFG.copyAsNewPart(ST.asm, src.id, { place })); }
+    catch (e) { status(e.message, true); return; }
+    if (!made) return;
+    ST.asmSel = { kind: 'inst', id: made.inst.id };
+    renderAll(); highlightAsm();
+    status(t('mw850.made', { name: ST.asm.parts[made.inst.part].name, from: made.from }) + (made.file ? ' ' + t('mw850.unlinked', { file: made.file }) : ''), true);
+  }
+  const canCopyNew = (instId) => { const i = instById(instId); return !!i && !ST.asm.parts[i.part].part.mirrored; };
+  ST.copyNewMenu = (instId) => (canCopyNew(instId) ? [t('mw850.menu'), 'bi-files', () => asmCopyAsNew(instId)] : null);
+
+  ui.insertFile.addEventListener('change', () => {
     const f = ui.insertFile.files[0]; ui.insertFile.value = '';
-    if (!f || !ST.asm) return;
+    if (f && ST.asm) insertPartFile(f);
+  });
+
+  ST.insertPartFile = (f, into) => insertPartFile(f, into);
+  /** A part file put into the assembly; `into` (0.15 MW.765, the parts list tree) = the sub-assembly it lands in, null = the top,
+   *  undefined = the plain Insert command (which also takes an assembly, as a sub-assembly). */
+  async function insertPartFile(f, into) {
     let p;
     const text = await f.text();
+    if (isAssemblyText(text) && into !== undefined) { status(t('mw765.part_only'), true); return; }
     if (isAssemblyText(text)) { await links.insertText(text, f.name); return; }   // ORS4.4: an assembly comes in as a sub-assembly
     try { p = P.readPart(text); } catch (err) { status(err.message); return; }
     let config = null;
@@ -426,14 +533,18 @@ export function mountAssembly(ctx) {
     if (!r.mesh) { status(t('app.asm.no_solid', { file: f.name })); return; }
     if (!ST.asm) return;
     const dx = placeBeside() + 20 - r.stats.bbox.min[0];
-    const inst = config === null ? commitAsm(t('app.undo.insert_part'), () => A.insertPart(ST.asm, p, { place: V.translation([dx, 0, 0]) }))
-      : placeConfigured(t('app.undo.insert_part'), { name: p.name, part: p }, config, V.translation([dx, 0, 0]));
+    // MW.765: from a line of the tree, a part already in the assembly is used again (its line's quantity goes up), and the move is the same undo step
+    const content = (x) => { try { const c = JSON.parse(P.toJSON(x)); delete c.formatVersion; return JSON.stringify(c); } catch { return null; } };   // formatVersion: added by the reader, not part of the content
+    const same = into !== undefined && config === null ? Object.keys(ST.asm.parts).find((k) => ST.asm.parts[k].name === p.name && content(ST.asm.parts[k].part) === content(p)) : undefined;
+    const put = (i) => { if (into) movePart(ST.asm, ST.asmBuilds, i.id, into); return i; };
+    const inst = config === null ? commitAsm(t('app.undo.insert_part'), () => put(A.insertPart(ST.asm, same ? null : p, { pid: same || null, place: V.translation([dx, 0, 0]) })))
+      : placeConfigured(t('app.undo.insert_part'), { name: p.name, part: p }, config, V.translation([dx, 0, 0]), put);
     if (!inst) return;
     ST.asmSel = { kind: 'inst', id: inst.id };
     renderAll(); highlightAsm();
     status(t('app.asm.inserted_from', { name: inst.name, file: f.name }));
     fasten.startPlace(inst.id);   // ORS4.16
-  });
+  }
 
   async function asmDelete() {
     if (!ST.asmSel) { status(t('app.asm.select_to_remove')); return; }
@@ -462,7 +573,7 @@ export function mountAssembly(ctx) {
 
   function asmCheck() {
     const t0 = performance.now();
-    ST.clashes = A.interference(ST.asm, ST.asmBuilds, ST.asmPlace.world, ST.M, { touch: true });   // with kinds and touching faces (0.5 WL.33)
+    ST.clashes = A.interference(ST.asm, ST.asmBuilds, ST.asmPlace.world, ST.M, { touch: true, cut: ST.asmCut?.builds });   // with kinds and touching faces (0.5 WL.33)
     const only = ST.clashSet && CSET.setById(ST.asm, ST.clashSet);   // 0.14 MW.448: only the parts of one contact set
     if (only) { const m = new Set(CSET.setMembers(ST.asm, only)); ST.clashes = ST.clashes.filter((c) => m.has(c.a) && m.has(c.b)); }
     renderAll();
@@ -472,7 +583,7 @@ export function mountAssembly(ctx) {
     status(shown.length ? t('app.asm.interference', { list: shown.map((c) => clashWords(c, name)).join('; ') }) + more : t('app.asm.no_interference', { n: ST.asm.instances.length, ms: Math.round(performance.now() - t0) }) + more, true);
   }
   /** One interference result in words: "Flange1 and Bolt1: thread depth mismatch, 12.3 mm³". */
-  const clashWords = (c, name) => (c.kind === 'touch' ? t('asm.clash.row_touch', { a: name(c.a), b: name(c.b) }) : t('asm.clash.row', { a: name(c.a), b: name(c.b), kind: t('asm.clash.kind.' + c.kind), vol: f3(c.volume) }));
+  const clashWords = (c, name) => (c.kind === 'touch' ? t('asm.clash.row_touch', { a: name(c.a), b: name(c.b) }) : PU.say(t, 'asm.clash.row', { a: name(c.a), b: name(c.b), kind: t('asm.clash.kind.' + c.kind), vol: f3(c.volume) }, { vol: 'vol' }));
   /** A filter change: one undo step, saved with the assembly; the results stay (only what is shown changes). */
   function setClashFilter(label, fn) {
     asmHist.push(ST.asm, label);
@@ -513,11 +624,13 @@ export function mountAssembly(ctx) {
     if (ST.asm.parts[instById(ST.asmSel.id)?.part]?.part.mirrored) { status(t('mw232.mirror.err_edit'), true); return; }   // 0.14 MW.232
     loadForUse([ST.asmSel.id]);   // 0.14 MW.575
     const inst = instById(ST.asmSel.id);
+    ST.asmFrames?.clear();   // MW.781
     ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.placer?.stop();
     ST.editPartOf = { pid: inst.part, stash: { part: ST.part, dirty: ST.dirty, undo: hist.undoStack, redo: hist.redoStack }, before: JSON.stringify(ST.asm.parts[inst.part].part) };
     ST.part = JSON.parse(JSON.stringify(ST.asm.parts[inst.part].part));
     hist.undoStack = []; hist.redoStack = []; ST.dirty = false;
     ST.mode = 'model'; ST.sel = null; ST.pick = null;
+    conMarks.sync();   // 0.14 MW.370: the assembly's marks go
     ST.view.setPlanesVisible(false);
     rebuild(); renderAll(); ST.view.view('iso');
     status(t('app.asm.editing_part', { part: ST.asm.parts[inst.part].name, asm: ST.asm.name }), true);
@@ -527,7 +640,10 @@ export function mountAssembly(ctx) {
     if (!ST.editPartOf) return;
     if (ST.mode === 'sketch') exitSketch();
     const { pid, stash, before } = ST.editPartOf;
+    let looksOnly = false;   // 0.15 MW.881
     if (JSON.stringify(ST.part) !== before) {
+      const have = ST.asmBuilds.get(pid);
+      looksOnly = have?.src === ST.asm.parts[pid].part && sameSolid(have, ST.part, ST.useExact);
       asmHist.push(ST.asm, t('app.undo.edit_part', { name: ST.asm.parts[pid].name }));
       ST.asm.parts[pid].part = JSON.parse(JSON.stringify(ST.part));
       ST.asm.parts[pid].name = ST.part.name;
@@ -539,7 +655,7 @@ export function mountAssembly(ctx) {
     ST.regen = null;
     ST.mode = 'assembly';
     rebuildAsm(); renderAll();
-    status(ST.droppedConfig ? t('mw245.dropped', { config: ST.droppedConfig }) : t('app.asm.back_in', { name: ST.asm.name }), !!ST.droppedConfig);
+    status(ST.droppedConfig ? t('mw245.dropped', { config: ST.droppedConfig }) : t(looksOnly ? 'mw881.back_in' : 'app.asm.back_in', { name: ST.asm.name }), !!ST.droppedConfig || looksOnly);
     ST.droppedConfig = null;
   }
 
@@ -551,8 +667,10 @@ export function mountAssembly(ctx) {
       if (ch === 'cancel') return false;
       if (ch === 'save') saveAssembly();
     }
+    ST.asmFrames?.clear();   // MW.781
     ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.placer?.stop();
     ST.asm = null; ST.asmBuilds = new Map(); ST.asmSel = null; ST.jointPick = null; ST.asmDirty = false; ST.clashes = null; asmHist.clear();
+    conMarks.sync();   // 0.14 MW.370
     ST.mode = 'model';
     rebuild(); renderAll(); ST.view.view('iso');
     status(t('app.asm.closed'));
@@ -563,6 +681,8 @@ export function mountAssembly(ctx) {
     const name = (ST.asm.name || 'assembly').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'assembly';
     download(A.toJSON(ST.asm), name + '.partcraft-asm.json', 'application/json');
     ST.asmDirty = false;
+    ST.designKind?.note(name + '.partcraft-asm.json', ST.designKind.current());   // 0.15 MW.392
+    ST.startPicture?.(ST.asmFile);   // MW.670
     status(t('app.asm.saved', { file: name + '.partcraft-asm.json' }));
   }
 
@@ -590,9 +710,12 @@ export function mountAssembly(ctx) {
     ST.asmTreeLimit = 300; ST.asmFlipsFor = null; ST.asmFit = true;   // the view fits the parts once they are placed
     ST.mode = 'assembly';
     ST.view.setPlanesVisible(false);
-    rebuildAsm(); renderAll(); ST.view.view('iso');
+    rebuildAsm(); renderAll(); if (ST.homeView) ST.homeView.show(); else ST.view.view('iso');   // MW.664
     status(t('app.asm.opened', { name, parts: ST.asm.instances.length, joints: ST.asm.joints.length }));
+    ST.designKind?.note(ST.opening?.name || name, ST.designKind.current());   // 0.15 MW.392
     if (A.lastSavedViewsDropped()) status(t('namedviews.open.dropped'), true);   // 0.14 MW.160
+    if (A.lastHomeViewDropped()) status(t('homeview.open.dropped'), true);   // MW.664
+    if (A.lastAttachDropped()) status(t('attach.open.dropped', { n: A.lastAttachDropped() }), true);   // 0.15 MW.691
     if (A.lastLayoutsDropped()) status(t('mw232.dropped', { n: A.lastLayoutsDropped() }), true);
     const gone = missingConfigs(ST.asm);   // 0.14 MW.245
     if (gone.length) status(gone.map((g) => missingText(g.pid)).join(' '), true);
@@ -637,7 +760,7 @@ export function mountAssembly(ctx) {
     const rows = tree.map((r, n) => [r, n]).filter(([, n]) => n < limit || n === selIdx);
     // 0.14 MW.142: the word of a row whose parts are all marked as one kind of fastener, and the Mark as fastener menu
     const fastOf = (ids) => { const k = new Set(ids.map((id) => ST.asm.parts[byId.get(id).part].fastener?.kind || '')); return k.size === 1 && !k.has('') ? t('fast.flag.' + [...k][0]) : ''; };
-    const markMenu = (node, pid, instId = null, ids = null) => node.addEventListener('contextmenu', (e) => { e.preventDefault(); ST.asmFasteners?.menu(node, pid, instId ? [ST.configMenu(instId), ST.noPickMenu(instId), replace.menuItem(instId), groupsUi.menuItem(instId), ...ST.unloadMenus([instId]), ST.asmTools?.bomUi?.partItem(pid)].filter(Boolean) : [...ST.unloadMenus(ids || []), ...(pid && ids ? [ST.asmTools?.bomUi?.partItem(pid)] : [])].filter(Boolean)); });   // 0.14 MW.181
+    const markMenu = (node, pid, instId = null, ids = null) => node.addEventListener('contextmenu', (e) => { e.preventDefault(); ST.asmFasteners?.menu(node, pid, instId ? [ST.copyNewMenu(instId), ST.configMenu(instId), ST.noPickMenu(instId), replace.menuItem(instId), groupsUi.menuItem(instId), ...ST.unloadMenus([instId]), ST.asmTools?.bomUi?.partItem(pid)].filter(Boolean) : [...(pid && ids ? [ST.copyNewMenu(ids[0])] : []), ...ST.unloadMenus(ids || []), ...(pid && ids ? [ST.asmTools?.bomUi?.partItem(pid)] : [])].filter(Boolean)); });   // 0.14 MW.181
     const flip = (id) => { if (!ST.asmFlips.delete(id)) ST.asmFlips.add(id); renderAsmTree(); ui.tree.querySelector(`[data-twist="${CSS.escape(id)}"]`)?.focus(); };
     /** One row: [fold arrow] the row's button [eye]. The eye shows or hides every part the row stands for, in one undo step. */
     const line = (row, node) => {
@@ -717,11 +840,12 @@ export function mountAssembly(ctx) {
     for (const j of ST.asm.joints.filter((_, n) => n < limit || n === selJ)) {
       const pr = problem('joint', j.id), off = heldOff.get(j.id);
       const ls = off ? null : ST.asmPlace?.loops?.joints.get(j.id);   // on a loop (0.7 D7.40): under (can still move) / full / over (does not close)
-      items.push(el('li', { role: 'none' }, el('button', {
+      const pin = off ? null : ST.pose?.rowPin(j);   // 0.14 MW.455: pin from the list
+      items.push(el('li', { role: 'none', ...(pin ? { className: 'pc-jointrow' } : {}) }, el('button', {
         type: 'button', role: 'treeitem', className: 'pc-node' + (pr ? ' is-error' : '') + (off ? ' is-out' : ''), dataset: { joint: j.id, ...(off ? { heldOff: '' } : {}), ...(ls ? { loopState: ls } : {}) }, 'aria-selected': String(ST.asmSel?.kind === 'joint' && ST.asmSel.id === j.id), title: off ? off : pr ? pr.message : ls ? t('asm.joint.type.' + j.type) + ' — ' + t('asm.loop.' + ls) : t('asm.joint.type.' + j.type),
         onclick: () => { ST.asmSel = { kind: 'joint', id: j.id }; ST.jointPick = null; renderAll(); highlightAsm(); },
       // i18n-ignore: icon class name
-      }, el('i', { className: 'bi bi-' + (pr ? 'exclamation-triangle-fill' : 'link-45deg'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, j.name), el('span', { className: 'pc-node-flag' }, off ? t('mw493.held_flag') : pr ? '⚠' : heldJ.has(j.id) ? t('mw366.held') : ST.pose?.flag(j) || ST.rest?.flag(j) || t('asm.joint.type.' + j.type).toLowerCase()))));   // i18n-ignore: icon class names
+      }, el('i', { className: 'bi bi-' + (pr ? 'exclamation-triangle-fill' : j.type === 'tangent' ? 'record-circle' : 'link-45deg'), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, j.name), el('span', { className: 'pc-node-flag' }, off ? t('mw493.held_flag') : pr ? '⚠' : heldJ.has(j.id) ? t('mw366.held') : ST.pose?.flag(j) || ST.rest?.flag(j) || t('asm.joint.type.' + j.type).toLowerCase())), ...(pin ? [pin] : [])));   // i18n-ignore: icon class names
     }
     if (ST.asm.couplings?.length) {   // ORS4.4
       items.push(el('li', { role: 'none', className: 'pc-props-sub' }, t('asm.couple.title')));
@@ -764,6 +888,11 @@ export function mountAssembly(ctx) {
 
   function endLabel(e) {
     const inst = instById(e.inst);
+    if (e.con) {   // 0.14 MW.370
+      const c = AC.connectorIn(ST.asm.parts[inst.part].part, e.con);
+      return t('app.joint.end_label', { name: inst.name, plane: t(c ? 'connectors.joint.end' : 'connectors.joint.end_lost', { connector: c?.name || e.conName || e.con }) });
+    }
+    if (e.plane.kind === 'round') return t('app.joint.end_label', { name: inst.name, plane: t('asm.tangent.round_face') });   // MW.82
     if (isLost(e)) return t('app.joint.end_label', { name: inst.name, plane: t('mw181.needs_place') });   // 0.14 MW.181
     const pr = ST.asm.parts[inst.part].part;
     const f = e.plane.kind === 'face' ? pr.features.find((x) => x.id === e.plane.feature) : null;
@@ -771,14 +900,17 @@ export function mountAssembly(ctx) {
   }
 
   function renderAsmProps() {
+    conMarks.sync();   // 0.14 MW.370
     const out = [];
     let head = t('app.facts.h_assembly');
-    const waiting = groupsUi.panel() || setsUi.panel() || fasten.panel() || replace.panel() || mirrors.panel() || center.panel();   // ORS4.16, 0.14 MW.181
+    const waiting = ST.cuts.panel() || groupsUi.panel() || setsUi.panel() || fasten.panel() || replace.panel() || mirrors.panel() || center.panel() || frames.panel() || tangent.panel();   // ORS4.16, 0.14 MW.181
     if (waiting) {
       head = waiting.head; out.push(...waiting.nodes);
     } else if (ST.jointPick) {
       head = t('app.joint.new');
       out.push(msg(ST.jointPick.a ? t('app.joint.pick_second_face') : t('app.joint.pick_first_face')), el('p', { className: 'pc-note' }, t('app.joint.new_note')));
+      if (conMarks.shown.length) out.push(el('p', { className: 'pc-note', dataset: { jointConnectors: String(conMarks.shown.length) } }, t('connectors.joint.pick_note')));   // MW.370
+      if (!ST.jointPick.a) out.push(el('div', { className: 'pc-block pc-actions' }, btn(t('asm.tangent.button'), () => tangent.start(), 'pc-btn btn-line btn-xs-cc', { dataset: { jointTangent: '' } })));   // MW.82
     } else if (ST.asmSel?.kind === 'pattern' && ST.asm.patterns?.some((p) => p.id === ST.asmSel.id)) {   // 0.13 MW.9
       const pp = ST.asmTools.patternPanel(ST.asm.patterns.find((p) => p.id === ST.asmSel.id));
       head = pp.head; out.push(...pp.nodes);
@@ -801,6 +933,7 @@ export function mountAssembly(ctx) {
       if (pr) out.push(msg(pr.message, 'is-error'));
       out.push(...replace.jointNodes(j));   // 0.14 MW.181
       out.push(...center.jointNodes(j));   // 0.14 MW.395
+      out.push(...tangent.jointNodes(j));   // MW.82
       out.push(...(ST.pose?.jointNodes(j) || []));   // 0.14 MW.455: pin, at a limit
       const ls = ST.asmPlace?.loops?.joints.get(j.id);
       if (ls && ls !== 'over') out.push(el('p', { className: 'pc-note', dataset: { loopNote: ls } }, t('asm.loop.' + ls)));
@@ -812,11 +945,11 @@ export function mountAssembly(ctx) {
       const setValue = (label, key, v) => {
         let s;
         try { s = source(key, v); } catch (e) { status(e.message); renderAll(); return; }
-        setJ(label, () => { jointById(s.joint)[s.key] = s.value; A.applySolved(ST.asm, A.placeAll(ST.asm, ST.asmBuilds, { hold: new Set([s.joint + '.' + s.key]) }).loops); });
+        setJ(label, () => { dropFormula(jointById(j.id), key); jointById(s.joint)[s.key] = s.value; A.applySolved(ST.asm, A.placeAll(ST.asm, ST.asmBuilds, { hold: new Set([s.joint + '.' + s.key]) }).loops); });
       };
       const grid = [];
-      const typeSel = selectInput(Object.keys(A.JOINT_TYPES).map((k) => [k, t('asm.joint.type.' + k)]), j.type, (v) => setJ(t('asm.joint.undo.type'), (x) => { x.type = v; if (x.limits && !A.readLimitsSafe(x.limits, v)) delete x.limits; if (x.rest && !A.readRestSafe(x.rest, v)) { delete x.rest; delete x.restReturn; } CP.pruneCouplings(ST.asm); }));
-      typeSel.disabled = !!j.sub;   // ORS4.4: a sub-assembly's own joint keeps its type and faces
+      const typeSel = selectInput(Object.keys(A.JOINT_TYPES).filter((k) => (k === 'tangent') === (j.type === 'tangent')).map((k) => [k, t('asm.joint.type.' + k)]), j.type, (v) => setJ(t('asm.joint.undo.type'), (x) => { x.type = v; if (!A.XY_TYPES.has(v)) for (const k of A.XY_KEYS) { dropFormula(x, k); delete x[k]; } if (x.limits && !A.readLimitsSafe(x.limits, v)) delete x.limits; if (x.rest && !A.readRestSafe(x.rest, v)) { delete x.rest; delete x.restReturn; } CP.pruneCouplings(ST.asm); }));
+      typeSel.disabled = !!j.sub || j.type === 'tangent';   // ORS4.4: a sub-assembly's own joint keeps its type and faces (MW.82: a tangent joint is its two faces)
       if (j.sub) out.push(el('p', { className: 'pc-note', dataset: { subJoint: j.sub } }, t('asm.sub.own_joint', { name: SUB.subById(ST.asm, j.sub).name })));
       grid.push(...field(t('asm.joint.type'), typeSel));
       const rangeRow = (label, key, min, max, step) => {
@@ -824,6 +957,7 @@ export function mountAssembly(ctx) {
         const by = CP.couplingDriving(ST.asm, j.id, key);   // ORS4.4
         const n = numInput(+(+(j[key] || 0)).toFixed(6), (v) => { const g = setsUi.guard(j.id, key, j[key] || 0, v); if (g?.stopped) { setsUi.lightStop(g); renderAll(); return; } setValue(label, key, v); }, { kind: A.VALUE_UNIT[key] === 'deg' ? 'angle' : 'length' });
         const note = by ? el('p', { className: 'span pc-note', dataset: { coupledBy: key } }, t(by.type === 'cam' ? 'asm.couple.follows_cam' : 'asm.couple.follows', { name: by.name })) : null;
+        const typed = !by && !j.sub && (key === 'offset' || key === 'angle') ? jointFormula(j, key, n, label) : null;   // 0.14 MW.556
         if (by?.type === 'cam') { n.disabled = true; n.dataset.jointValue = key; return [...field(label, n), note]; }
         const r = el('input', { type: 'range', className: 'span pc-range', min: String(min), max: String(max), step: String(step), value: String(j[key] || 0), 'aria-label': t('asm.joint.drag', { label }), dataset: { jointRange: key } });
         let before = null;   // the source's value before the drag
@@ -832,17 +966,21 @@ export function mountAssembly(ctx) {
         r.addEventListener('change', () => { const v = held !== null ? held : Number(r.value);   // 0.14 MW.448: a stop is kept exact, not rounded to the slider's step
            if (before) { jointById(before.joint)[before.key] = before.value; CP.applyCouplings(ST.asm); before = null; } else jointById(j.id)[key] = start; setValue(label, key, ST.rest ? ST.rest.sliderValue(jointById(j.id), key, v) : v); });   // 0.14 MW.483: back to rest when ticked
         n.dataset.jointValue = key;
-        return [...field(label, n), r, note].filter(Boolean);
+        if (j.expr?.[key] !== undefined && !j.sub) r.disabled = true;   // 0.14 MW.556: a formula gives the value
+        return [...field(label, n), typed, r, note].filter(Boolean);
       };
       const size = Math.max(10, ...ST.asm.instances.map((i) => { const b = ST.asmBuilds.get(i.part)?.stats?.bbox; return b ? Math.max(...b.max.map((v, k) => v - b.min[k])) : 10; }));
       const valueLabel = (k) => t('asm.joint.value.' + k.toLowerCase());
-      const span = (k) => { const L = A.limitOf(j, k); return L ? [L.min, L.max] : A.VALUE_UNIT[k] === 'deg' ? (k === 'angle' ? [-180, 180] : [-90, 90]) : [-Math.round(size), Math.round(size)]; };
+      const span = (k) => { const L = A.limitOf(j, k); return L ? [L.min, L.max] : A.VALUE_UNIT[k] === 'deg' ? (['angle', 'roll', 'around'].includes(k) ? [-180, 180] : [-90, 90]) : [-Math.round(size), Math.round(size)]; };
       // the values the joint lets move: a number and a slider each; the values set once: a number
-      for (const k of A.JOINT_DOF[j.type]) { const [lo, hi] = span(k); grid.push(...rangeRow(valueLabel(k), k, lo, hi, A.VALUE_UNIT[k] === 'deg' ? 1 : 0.5)); }
-      for (const k of A.JOINT_SETUP[j.type]) { const n = numInput(j[k] || 0, (v) => setJ(valueLabel(k), (x) => { x[k] = v; }), { kind: A.VALUE_UNIT[k] === 'deg' ? 'angle' : 'length' }); n.dataset.jointValue = k; grid.push(...field(valueLabel(k), n)); }
+      for (const k of A.dofOf(j)) { const [lo, hi] = span(k); grid.push(...rangeRow(valueLabel(k), k, lo, hi, A.VALUE_UNIT[k] === 'deg' ? 1 : 0.5)); }
+      for (const k of A.setupOf(j)) { const n = numInput(j[k] || 0, (v) => setJ(valueLabel(k), (x) => { dropFormula(x, k); x[k] = v; }), { kind: A.VALUE_UNIT[k] === 'deg' ? 'angle' : 'length' }); n.dataset.jointValue = k; grid.push(...field(valueLabel(k), n)); if ((k === 'offset' || k === 'angle') && !j.sub) grid.push(jointFormula(j, k, n, valueLabel(k))); }
+      // 0.15 MW.743: X and Y offsets across the axis (rigid, revolute, slider, cylindrical); 0 is not kept
+      if (A.XY_TYPES.has(j.type)) for (const k of A.XY_KEYS) { const n = numInput(j[k] || 0, (v) => setJ(valueLabel(k), (x) => { dropFormula(x, k); if (v) x[k] = v; else delete x[k]; }), { kind: 'length' }); n.dataset.jointValue = k; grid.push(...field(valueLabel(k), n)); if (!j.sub) grid.push(jointFormula(j, k, n, valueLabel(k))); }
       for (const [side, e] of [['a', j.a], ['b', j.b]]) {
         const inst = instById(e.inst), build = ST.asmBuilds.get(inst.part), prt = ST.asm.parts[inst.part].part;
         grid.push(el('span', { className: 'pc-props-sub' }, t(side === 'a' ? 'app.joint.first' : 'app.joint.second', { end: endLabel(e) })));
+        if (j.type === 'tangent' || e.con) continue;   // MW.82: the faces themselves hold it; there is no point to center on. MW.370: a connector is its own point
         const axes = A.axesOf(build, prt);
         const cur = e.axis ? e.axis.feature + (e.axis.index !== undefined ? ':' + e.axis.index : '') : e.at ? '@' : '';   // ORS4.16: '@' = a picked point of the face
         const centre = selectInput([['', t('app.joint.face_origin')], ...(e.at ? [['@', t('asm.joint.picked_point')]] : []), ...(e.axis?.feature === 'f0' ? [[cur, t('mw181.needs_place')]] : []), ...axes.map((a) => [a.key, a.label])], cur, (v) => setJ(t('app.undo.joint_centre'), (x) => {
@@ -861,7 +999,7 @@ export function mountAssembly(ctx) {
       out.push(...fasten.jointSections(j));   // ORS4.16
       out.push(el('p', { className: 'pc-note', dataset: { jointNote: j.type } }, t('asm.joint.note.' + j.type)));
       // the clash check sweeps one value (a choice when the joint has several) across its limits, or a default span
-      const dof = A.JOINT_DOF[j.type];
+      const dof = A.dofOf(j);
       if (!dof.includes(ST.asmSweep)) ST.asmSweep = dof[0] || null;
       const sweepSel = dof.length > 1 ? selectInput(dof.map((k) => [k, valueLabel(k)]), ST.asmSweep, (v) => { ST.asmSweep = v; }) : null;
       if (sweepSel) sweepSel.dataset.jointSweep = '';
@@ -873,8 +1011,8 @@ export function mountAssembly(ctx) {
         const res = swept.map((x) => ({ ...x, pairs: A.filterClashes(ST.asm, x.pairs).shown }));   // the filters apply (0.5 WL.33)
         const bad = res.filter((x) => x.pairs.length);
         const open = res.filter((x) => x.closed === false);   // a loop that cannot follow there (0.7 D7.40)
-        status((bad.length ? t('asm.joint.check_bad', { n: bad.length, of: res.length, value: valueLabel(key), at: f3(bad[0].value), vol: f3(bad[0].pairs[0].volume) }) : t('asm.joint.check_ok', { value: valueLabel(key), from: f3(from), to: f3(to), n: res.length }))
-          + (open.length ? ' ' + t('asm.joint.check_open', { n: open.length, of: res.length, at: f3(open[0].value) }) : ''), true);
+        status((bad.length ? PU.say(t, 'asm.joint.check_bad', { n: bad.length, of: res.length, value: PU.words(valueLabel(key)), at: f3(bad[0].value), vol: f3(bad[0].pairs[0].volume) }, { vol: 'vol', ...(A.VALUE_UNIT[key] === 'deg' ? {} : { at: 'len' }) }) : t('asm.joint.check_ok', { value: PU.words(valueLabel(key)), from: A.VALUE_UNIT[key] === 'deg' ? f3(from) : PU.num(from), to: A.VALUE_UNIT[key] === 'deg' ? f3(to) : PU.num(to), n: res.length }))
+          + (open.length ? ' ' + t('asm.joint.check_open', { n: open.length, of: res.length, at: A.VALUE_UNIT[key] === 'deg' ? f3(open[0].value) : PU.num(open[0].value) }) : ''), true);
       }, 'pc-btn btn-line btn-xs-cc', { disabled: !dof.length, dataset: { jointCheck: '' } });
       if (sweepSel) out.push(el('div', { className: 'pc-props' }, ...field(t('asm.joint.sweep'), sweepSel)));
       out.push(el('div', { className: 'pc-block pc-actions' }, motion, j.sub ? null : btn(t('app.undo.remove_joint'), () => asmDelete(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger')));
@@ -883,9 +1021,10 @@ export function mountAssembly(ctx) {
       head = i.name;
       const n = ST.asm.instances.indexOf(i);
       const dl = el('dl', { className: 'pc-dl' });
-      const b = ST.asmBuilds.get(i.part)?.stats;
-      fillDl(dl, [[t('app.props.part'), ST.asm.parts[i.part].name], [t('app.inst.copies'), ST.asm.instances.filter((x) => x.part === i.part).length], [t('app.facts.volume'), b ? f3(b.volume) + ' mm³' : ''], [t('app.asm.tree_joints'), ST.asm.joints.filter((j) => j.a.inst === i.id || j.b.inst === i.id).length], [t('app.inst.position'), n === 0 ? t('app.inst.grounded') : ST.asmPlace?.problems.some((x) => x.inst === i.id) ? t('app.inst.not_joined') : t('app.inst.by_joints')]]);
+      const b = ST.cuts.buildOf(i, ST.asmBuilds.get(i.part))?.stats;   // MW.782: this copy's volume, cut
+      fillDl(dl, [[t('app.props.part'), ST.asm.parts[i.part].name], [t('app.inst.copies'), ST.asm.instances.filter((x) => x.part === i.part).length], [t('app.facts.volume'), b ? PU.measureWords(b.volume, 3, f3) : ''], [t('app.asm.tree_joints'), ST.asm.joints.filter((j) => j.a.inst === i.id || j.b.inst === i.id).length], [t('app.inst.position'), n === 0 ? t('app.inst.grounded') : ST.asmPlace?.problems.some((x) => x.inst === i.id) ? t('app.inst.not_joined') : F_placementOf(ST.asm, i.id) ? t('mw781.by_frame') : t('app.inst.by_joints')]]);
       out.push(dl);
+      out.push(...ST.cuts.instNodes(i));   // MW.782
       const nameIn = el('input', { type: 'text', className: 'pc-input', id: 'pc-inst-name', value: i.name, maxLength: 80 });
       nameIn.addEventListener('change', () => { const v = nameIn.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80); if (v) commitAsm(t('app.undo.rename'), () => { instById(i.id).name = v; }); });
       out.push(el('div', { className: 'pc-block pc-props' }, ...field(t('app.props.name'), nameIn)));
@@ -912,9 +1051,12 @@ export function mountAssembly(ctx) {
       out.push(...ST.asmTools.instSections(i));
       out.push(...mirrors.instSections(i));   // 0.14 MW.232
       out.push(...fasten.instSections(i));   // ORS4.16
+      out.push(...frames.instNodes(i));   // MW.781
       out.push(el('div', { className: 'pc-block pc-actions' },
         btn(t('app.inst.edit'), () => asmEditPart(), 'pc-btn btn-plot btn-xs-cc is-primary'),
         btn(t('app.inst.insert_copy'), () => asmInsertCopy()),
+        canCopyNew(i.id) ? btn(t('mw850.menu'), () => asmCopyAsNew(i.id), 'pc-btn btn-line btn-xs-cc', { dataset: { copyNewPart: i.id } }) : null,   // MW.850
+        n > 0 && !i.pat && !i.mir && !i.hs && !ST.asm.framePlaces?.some((p) => p.inst === i.id) ? btn(t('mw693.menu'), () => placer.openMove(i.id), 'pc-btn btn-line btn-xs-cc', { dataset: { flushOpen: i.id } }) : null,   // 0.15: drag it onto a face
         i.mir || i.hs ? null : btn(t('mw181.menu'), () => replace.open(i.id), 'pc-btn btn-line btn-xs-cc', { dataset: { replaceOpen: i.id } }),   // 0.14 MW.181
         n > 0 && !i.mir && !i.hs ? btn(t('app.inst.make_grounded'), () => commitAsm(t('app.undo.ground'), () => { ST.asm.instances.splice(n, 1); ST.asm.instances.unshift(i); })) : null,
         i.sub || i.mir || i.hs ? null : btn(t('app.btn.remove'), () => asmDelete(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger')));
@@ -925,9 +1067,12 @@ export function mountAssembly(ctx) {
       out.push(el('p', { className: 'pc-note' }, t('app.asm.note')));
       if (NP.instNoPickCount(ST.asm)) out.push(el('div', { className: 'pc-block pc-actions', dataset: { noPickReset: '1' } }, el('p', { className: 'pc-note' }, t('nopick.asm.count', { n: NP.instNoPickCount(ST.asm) })), btn(t('nopick.asm.reset'), () => commitAsm(t('nopick.undo.reset'), () => NP.resetInstNoPick(ST.asm)), 'pc-btn btn-line btn-xs-cc', { dataset: { noPickResetBtn: '1' } })));   // 0.14 MW.551
       out.push(...replace.rootNodes());   // 0.14 MW.181
+      out.push(...(ST.pose?.rootNodes() || []));   // MW.854: what a drag moves
       out.push(...partLinks.rootNodes());   // 0.14 MW.359
       out.push(...groupsUi.rootNodes());   // 0.14 MW.366
+      out.push(...ST.cuts.rootNodes());   // MW.782
       out.push(...setsUi.rootNodes());   // 0.14 MW.448
+      out.push(ST.attach.block());   // 0.15 MW.691
       for (const g of missingConfigs(ST.asm)) out.push(msg(missingText(g.pid), 'is-error'));   // 0.14 MW.245
       // ORS4.46: an assembly of many parts that nothing joins (a design opened body by body) says so once, not once per part
       const probs = ST.asmPlace?.problems || [], unjoined = probs.filter((pr) => pr.free).length;
@@ -948,18 +1093,24 @@ export function mountAssembly(ctx) {
   ST.placer = createPlacer({ ST, ui, btn, field, numInput, selectInput, check, msg, status, commitAsm, instById, buildPart, pickConfig, showInstances, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // 0.14 MW.281
   const placer = ST.placer;
   ST.rest = createRestUi({ ST, el, btn, field, check, numInput, msg, status, commitAsm, renderAll: () => renderAll() });   // 0.14 MW.483
-  ST.pose = createPosePull({ ST, ui, btn, numInput, check, msg, status, commitAsm, instById, showInstances, renderAll: () => renderAll() });   // 0.14 MW.455
+  ST.pose = createPosePull({ ST, ui, btn, numInput, selectInput, check, msg, status, commitAsm, instById, showInstances, renderAll: () => renderAll(), sets: () => setsUi });   // 0.14 MW.455
   const mirrors = createMirrorUi({ ST, ask, status, btn, field, numInput, selectInput, check, msg, commitAsm, instById, mateFromHit, highlightAsm, renderAll: () => renderAll() });   // 0.14 MW.232
+  ST.cuts = createAsmCuts({ ST, btn, field, numInput, selectInput, check, msg, status, commitAsm, instById, mateFromHit, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // MW.782
   ST.mirrorUi = mirrors;   // 0.14 MW.557: the sub-assembly panel offers Mirror sub-assembly
   const center = createCenter({ ST, status, btn, msg, commitAsm, instById, jointById, mateFromHit, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // 0.14 MW.395
   ST.center = center;
+  const conMarks = createAsmConnectors({ ST, el });   // 0.14 MW.370: connectors' marks while a joint is being made
+  const tangent = createTangent({ ST, status, check, msg, commitAsm, instById, jointById, mateFromHit, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // MW.82
+  ST.tangent = tangent;
+  const frames = createFrames({ ST, status, btn, field, numInput, selectInput, check, msg, commitAsm, instById, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // MW.781
+  ST.asmFrames = frames;
   const groupsUi = createGroupsUi({ ST, btn, field, check, msg, selectInput, status, commitAsm, instById, renderAll: () => renderAll(), highlightAsm });   // 0.14 MW.366
   ST.groupsUi = groupsUi;
   const setsUi = createContactSetUi({ ST, selectInput, btn, field, check, msg, status, commitAsm, instById, renderAll: () => renderAll(), highlightAsm, THREE });   // 0.14 MW.448
   ST.contactSetUi = setsUi;
-  const partLinks = createPartLinks({ ST, el, ask, status, btn, msg, commitAsm, instById, buildPart, asmBuilt, renderAll: () => renderAll(), highlightAsm, placeBeside });   // 0.14 MW.359
+  const partLinks = createPartLinks({ ST, el, ask, status, btn, msg, commitAsm, instById, buildPart, asmBuilt, renderAll: () => renderAll(), highlightAsm, placeBeside, replace: () => replace });   // 0.14 MW.359
   ST.partLinks = partLinks;
   const replace = createReplace({ ST, ui, ask, status, btn, field, selectInput, check, msg, commitAsm, instById, jointById, buildPart, asmBuilt, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools(), mateFromHit, f3 });   // 0.14 MW.181
 
-  return { enterAssembly, buildPart, rebuildAsm, asmBuilt, showInstances, highlightAsm, commitAsm, instById, jointById, asmPick, asmStartJoint, asmStartCenter: () => center.start(), placeBeside, asmInsertCopy, asmDelete, asmCheck, asmEditPart, backToAssembly, closeAssembly, saveAssembly, openAssemblyText, renderAsmTree, renderAsmFacts, renderAsmProps };
+  return { enterAssembly, startAssembly, buildPart, rebuildAsm, asmBuilt, showInstances, highlightAsm, commitAsm, instById, jointById, asmPick, asmStartJoint, asmStartCenter: () => center.start(), placeBeside, asmInsertCopy, asmDelete, asmCheck, asmEditPart, backToAssembly, closeAssembly, saveAssembly, openAssemblyText, renderAsmTree, renderAsmFacts, renderAsmProps, invertHidden };
 }

@@ -14,20 +14,22 @@
  *   bonded — the point is tied to the master point it starts nearest to: force −kt·w·(x_s − x_m) on all three components
  *     (no sliding, no separation).
  *   friction — the frictionless normal force plus Coulomb friction (coefficient mu) by the textbook penalty method with a
- *     return mapping (Wriggers 2006 ch. 6; Simo & Laursen 1992): each point keeps a committed plastic
- *     slip s (a vector in the contact plane, kept per load step). With d the slave point's displacement relative to the master
- *     point (Σ c·u) the trial traction is T = kt·P_t(d − s) (P_t drops the normal part). While |T| ≤ mu·p (p the normal
- *     pressure kn·(−g)) the point sticks and carries T with tangent kt·P_t; above it the point slides: T is scaled to mu·p
- *     along T, the slip is updated to d − T/kt, and the tangent is kt·mu·p/|T|·(I_t − e eᵀ) (the normal-pressure term is left
- *     out, so the iteration is a modified Newton). kt = kn by default. A load that exceeds the friction capacity has no
- *     quasi-static balance: the solve stops at the load where the joint lets go and the result says so (friction()).
+ *     return mapping (Wriggers 2006 ch. 6; Simo & Laursen 1992): each point keeps a committed plastic slip s (a vector in
+ *     the contact plane, kept per load step). With d the slave point's displacement relative to the master point the trial
+ *     traction is T = kt·P_t(d − s) (P_t drops the normal part). While |T| ≤ mu·p (p the current normal pressure kn·(−g))
+ *     the point sticks and carries T with tangent kt·P_t; above it the point slides: T is scaled to mu·p along e = T/|T| and
+ *     the slip is updated to d − T/kt. The tangent is the consistent one, kt·mu·p/|T|·(P_t − e eᵀ) − mu·kn·e nᵀ; the last
+ *     term is not symmetric and is kept out of the sparse matrix (`mul` adds it, and nonlinear.js solves with BiCGSTAB and a
+ *     line search). The first iteration of a step predicts with the sticking tangent on every touching point. kt = kn by
+ *     default. Faces of a friction pair that start no farther apart than `adjust` are taken as touching. A load beyond what
+ *     friction holds has no static balance: the solve stops and the pair's state says sliding.
  * Within one Newton solve the pairing (master face, reference point, normal) is frozen, so g is linear in the displacements
  * and the tangent kn·w·c cᵀ (c = N_s n at the slave nodes, −N_m n at the master nodes) is exact; nonlinear.js then re-pairs on
  * the converged shape (`update`) and solves again until the pairing stops moving. The pairs' candidate nodes join the
  * matrix pattern before the model is made (`planContact().extraPairs` → makeTetModel).
  * Penalty stiffness kn, kt in MPa/mm (force per area per length); `autoPenalty(E, h)` = 20·E/h; the penetration is
  * about p·h/(20·E) — see `maxPenetration` in the info. A bonded joint carries the penalty's compliance σ/kt: raise the factor.
- * Limits: small displacement and small sliding (the candidate window `cutoff` is fixed at the start); frictionless, bonded or friction only (friction only by the penalty return mapping above; no preload, no adhesion); the master should not be much finer than the slave (a master node can
+ * Limits: small displacement and small sliding (the candidate window `cutoff` is fixed at the start); frictionless, bonded or friction only (no adhesion; bolts are bolt.js); the master should not be much finer than the slave (a master node can
  * poke through between slave points); the tangent keeps the pairing fixed, so a contact that slides a lot needs the outer
  * loop (12 passes by default). References: T. A. Laursen, Computational Contact and Impact Mechanics (Springer, 2002)
  * ch. 3–4; P. Wriggers, Computational Contact Mechanics (2nd ed., Springer, 2006) ch. 5 and 9 (Gauss-point-to-surface and
@@ -37,6 +39,8 @@ import { entry, t6, TRI6 } from './tetfea.js';
 import { dot3 as dot } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
 
 const REGULAR = 1e-4;
+// a bolted joint is held by its bolts, and a thin plate that lifts off bends far more softly than REGULAR: the token is smaller there
+const HELD = 1e-7;
 export const autoPenalty = (E, h, factor = 20) => factor * E / h;
 
 /** Merge T10 parts (tetfea.js meshJob's t10: { nodes, tets10, btri6, bface }) → one t10 + { elemBody, nodeStart, triStart, faceStart }. */
@@ -114,10 +118,10 @@ function surfacePoint(Y, v, L1, L2) {
 
 /**
  * Plan the contact on the merged t10 (old node numbering). pairs: [{ type: 'frictionless' | 'bonded' | 'friction' (+ mu, kt?), slave: [btri indices],
- * master: [btri indices], kn (MPa/mm), gtol? }]. opts { cutoff (mm, window round each slave face; default 1 + 3 × mean slave
- * edge) }. → { extraPairs (for makeTetModel), plans, bind(model) → contact object for solveNonlinear }.
+ * master: [btri indices], kn (MPa/mm), gtol?, adjust? (mm) }]. opts { cutoff (mm, window round each slave face; default
+ * 1 + 3 × mean slave edge), hold (a token stiffness across the faces too, for parts only a bolt holds) }. → { extraPairs (for makeTetModel), plans, bind(model) → contact object for solveNonlinear }.
  */
-export function planContact(t10, pairs, { cutoff = null } = {}) {
+export function planContact(t10, pairs, { cutoff = null, hold = false } = {}) {
   const X = t10.nodes, bt = t10.btri6, extra = [], plans = [];
   const bbox = (t) => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let k = 0; k < 6; k++) for (let c = 0; c < 3; c++) { const x = X[3 * bt[6 * t + k] + c]; if (x < lo[c]) lo[c] = x; if (x > hi[c]) hi[c] = x; } return [lo, hi]; };
   for (const pr of pairs) {
@@ -136,23 +140,28 @@ export function planContact(t10, pairs, { cutoff = null } = {}) {
         items.push({ sv, N, w: wq * Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / 2, cands });
       }
     }
-    plans.push({ type: pr.type || 'frictionless', kn: pr.kn, kt: pr.kt ?? pr.kn, mu: pr.mu ?? 0, items, cut, gtol: pr.gtol });
+    plans.push({ type: pr.type || 'frictionless', kn: pr.kn, kt: pr.kt ?? pr.kn, mu: pr.mu ?? 0, items, cut, gtol: pr.gtol, adjust: pr.adjust || 0, hold });
   }
   return { extraPairs: Int32Array.from(extra), plans, bind: (model) => bindContact(model, plans) };
 }
 
 /**
- * The contact object nonlinear.js calls: apply(model, u, r, K) → info (forces and stiffness for the current pairing),
- * update(model, u) → true when the pairing moved (nonlinear.js then solves again: the outer loop), commit(), report().
+ * The contact object nonlinear.js calls: apply(model, u, r, K, { predict }) → info (forces, and stiffness unless K is null, for
+ * the current pairing), mul(x, y) (the unsymmetric part of the friction tangent, `unsymmetric` says whether there is one),
+ * update(model, u) → true when the pairing moved (nonlinear.js then solves again: the outer loop), commit(), report(), pairs()
+ * (per pair: area shares, force, friction), stateNodes() (per node: 0 no pair, 1 open, 2 touching or sticking, 3 sliding).
  */
 function bindContact(model, plans) {
   const perm = model.perm, bt = model.btri6, X0 = model.X;
-  const P = plans.map((pl) => ({ ...pl, items: pl.items.map((it) => ({ sv: it.sv.map((n) => perm[n]), N: it.N, w: it.w, cands: it.cands, pair: null, s: [0, 0, 0], sNew: null, pLag: -1 })) }));
-  const state = { last: [], info: null, fric: [] };
+  const P = plans.map((pl) => ({ ...pl, items: pl.items.map((it) => ({ sv: it.sv.map((n) => perm[n]), N: it.N, w: it.w, cands: it.cands, pair: null, s: [0, 0, 0], sNew: null, g0: 0, state: 1 })) }));
+  const state = { last: [], info: null, tally: [], skew: [] };
   const addBlock = (K, A, B, v) => {   // lower triangle of the 3×3 block (A, B), values v(i, j)
-    if (B > A) return;
+    if (!K || B > A) return;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { if (A === B && j > i) continue; const val = v(i, j); if (val !== 0) K[entry(model, A, i, B, j)] += val; }
   };
+  /** k·(c cᵀ) ⊗ M over the 12 nodes of a point. */
+  const addPoint = (K, nodes, c, k, M) => { if (!K || !k) return; for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => k * c[q] * c[q2] * M(i, j)); };
+  const along = (n) => (i, j) => n[i] * n[j], across = (n) => (i, j) => (i === j ? 1 : 0) - n[i] * n[j];
   /** Pair every slave point with its closest master point on the shape Y → true when any pairing moved. */
   function pairAll(Y) {
     let moved = false;
@@ -169,14 +178,26 @@ function bindContact(model, plans) {
     return moved;
   }
   pairAll(X0);
-  function apply(m, u, r, K) {
-    let active = 0, maxPen = 0, fn = 0; state.last = []; state.fric = [];
+  const nodesOf = (it) => [...it.sv, ...bt.subarray(6 * it.pair.t, 6 * it.pair.t + 6)];
+  const shapeOf = (it) => [...it.N, ...it.pair.N.map((q) => -q)];
+  // a friction pair's faces that start all but touching are touching (else nothing holds the piece sideways before it lands)
+  for (const pl of P) if (pl.adjust > 0) for (const it of pl.items) {
+    if (!it.pair) continue;
+    const nodes = nodesOf(it), c = shapeOf(it); let g = 0;
+    for (let a = 0; a < 3; a++) for (let q = 0; q < 12; q++) g += c[q] * X0[3 * nodes[q] + a] * it.pair.n[a];
+    if (Math.abs(g) <= pl.adjust) it.g0 = g;
+  }
+  function apply(m, u, r, K, { predict = false } = {}) {
+    let active = 0, maxPen = 0, fn = 0; state.last = []; state.tally = []; state.skew = [];
     for (const pl of P) {
-      const kn = pl.kn, bonded = pl.type === 'bonded', fr = pl.type === 'friction' ? { open: 0, stick: 0, slide: 0, near: 0, maxSlip: 0, mu: pl.mu, total: 0 } : null;
-      if (fr) state.fric.push(fr);
+      const kn = pl.kn, bonded = pl.type === 'bonded', rough = pl.type === 'friction';
+      const tl_ = { type: pl.type, mu: pl.mu, total: 0, closed: 0, force: 0, open: 0, stick: 0, slide: 0, maxSlip: 0, T: [0, 0, 0], capacity: 0 };
+      state.tally.push(tl_);
       for (const it of pl.items) {
-        const pr = it.pair; if (!pr) continue;
-        const w = it.w, v = bt.subarray(6 * pr.t, 6 * pr.t + 6), N = pr.N, nodes = [...it.sv, ...v], c = [...it.N, ...N.map((q) => -q)];
+        tl_.total += it.w;
+        it.state = 1;
+        const pr = it.pair; if (!pr) { tl_.open += it.w; continue; }
+        const w = it.w, nodes = nodesOf(it), c = shapeOf(it);
         if (bonded) {
           const rel = [0, 0, 0];
           for (let a = 0; a < 3; a++) for (let q = 0; q < 12; q++) rel[a] += c[q] * (X0[3 * nodes[q] + a] + u[3 * nodes[q] + a]);
@@ -184,80 +205,84 @@ function bindContact(model, plans) {
           for (let a = 0; a < 3; a++) rel[a] -= it.rest ? it.rest[a] : 0;
           if (!it.rest) { it.rest = rel.slice(); for (let a = 0; a < 3; a++) rel[a] = 0; }
           for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) r[3 * nodes[q] + a] -= kw * c[q] * rel[a];
-          for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => (i === j ? kw * c[q] * c[q2] : 0));
-          active++;
+          addPoint(K, nodes, c, kw, (i, j) => (i === j ? 1 : 0));
+          active++; it.state = 2; tl_.closed += w; tl_.stick += w;
+          for (let a = 0; a < 3; a++) tl_.force += kw * rel[a] * pr.n[a];
           continue;
         }
         // gap on the current shape with the frozen foot point and normal: n·(x_s − Σ N_i x_i)
-        const n = pr.n, xs = [0, 0, 0]; let g = 0;
-        for (let a = 0; a < 3; a++) { let d = 0; for (let q = 0; q < 12; q++) d += c[q] * (X0[3 * nodes[q] + a] + u[3 * nodes[q] + a]); g += d * n[a]; if (a >= 0) for (let q = 0; q < 6; q++) xs[a] += it.N[q] * (X0[3 * nodes[q] + a] + u[3 * nodes[q] + a]); }
-        const gtol = pl.gtol ?? 1e-6;
-        if (fr) fr.total += w;
+        const n = pr.n, xs = [0, 0, 0]; let g = -it.g0;
+        for (let a = 0; a < 3; a++) { let d = 0; for (let q = 0; q < 12; q++) d += c[q] * (X0[3 * nodes[q] + a] + u[3 * nodes[q] + a]); g += d * n[a]; for (let q = 0; q < 6; q++) xs[a] += it.N[q] * (X0[3 * nodes[q] + a] + u[3 * nodes[q] + a]); }
+        const gtol = pl.gtol ?? (rough ? 1e-9 : pl.hold ? 1e-10 : 1e-6);   // a bolted joint lifts off by well under 1e-6 mm: a wide band would hold those points
+        const d = [0, 0, 0];
+        if (rough) for (let a = 0; a < 3; a++) for (let q = 0; q < 12; q++) d[a] += c[q] * u[3 * nodes[q] + a];
+        const pt = (v) => { const k = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; return [v[0] - k * n[0], v[1] - k * n[1], v[2] - k * n[2]]; };
         if (!(g <= gtol)) {
-          if (fr) {
-            fr.open += w;
-            // a point that is not touching carries no friction: its slip follows its motion, so the friction starts from where it touches
-            const d = [0, 0, 0]; for (let a2 = 0; a2 < 3; a2++) for (let q = 0; q < 12; q++) d[a2] += c[q] * u[3 * nodes[q] + a2];
-            const k2 = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; it.sNew = [d[0] - k2 * n[0], d[1] - k2 * n[1], d[2] - k2 * n[2]];
-            const kq = (it.seen ? REGULAR : 1) * pl.kt * w;   // and a tangential stiffness in K (no force): the full kt until the point has touched in this load step, so a block that only the friction holds moves as little before it touches as after and does not jump as it lands; then the token only (the point carries nothing)
-            for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => kq * c[q] * c[q2] * ((i === j ? 1 : 0) - n[i] * n[j]));
-          }
+          tl_.open += w;
+          // a point that is not touching carries nothing: its slip follows its motion, so friction starts from where it lands
+          if (rough) it.sNew = pt(d);
           // an open point carries a token stiffness (1e-4 of the penalty) so a part that only the contact holds is not a
           // singular system before it closes; no force
-          const kr = REGULAR * kn * w;
-          for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => kr * c[q] * c[q2] * n[i] * n[j]);
+          addPoint(K, nodes, c, (pl.hold ? HELD : REGULAR) * kn * w, along(n));
+          if (rough) addPoint(K, nodes, c, REGULAR * pl.kt * w, across(n));
+          else if (pl.hold) addPoint(K, nodes, c, 1e-6 * kn * w, across(n));
           continue;
         }
         const kw = kn * w, f = g < 0 ? kw * -g : 0;
-        if (fr && f > 0) it.seen = true;
         const rec = f > 0 ? { gap: g, force: f, w, pressure: f / w, at: xs } : null;
         if (rec) { active++; fn += f; if (-g > maxPen) maxPen = -g; state.last.push(rec); }
+        it.state = 2; tl_.closed += w; tl_.force += f;
         for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) r[3 * nodes[q] + a] += f * c[q] * n[a];
-        for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => kw * c[q] * c[q2] * n[i] * n[j]);
-        if (fr && !rec) fr.open += w;
-        if (fr && rec) {
-          // Coulomb friction: trial traction from the displacement relative to the master point less the committed slip
-          const kt = pl.kt, ktw = kt * w, d = [0, 0, 0];
-          for (let a = 0; a < 3; a++) for (let q = 0; q < 12; q++) d[a] += c[q] * u[3 * nodes[q] + a];
-          const pt = (v) => { const k = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; return [v[0] - k * n[0], v[1] - k * n[1], v[2] - k * n[2]]; };
-          const dt = pt(d), st = pt(it.s), tt = [0, 1, 2].map((a) => kt * (dt[a] - st[a])), tl = Math.hypot(...tt), cap = it.pLag < 0 ? Infinity : pl.mu * it.pLag;   // the pressure of the last pass (see update): the friction cap does not move inside one Newton solve; before the first pass (pLag < 0) the point sticks
-          let T = tt, slide = false;
-          if (tl > cap) { slide = true; const sc = tl > 0 ? cap / tl : 0; T = tt.map((v) => v * sc); }
-          it.sNew = slide ? [0, 1, 2].map((a) => dt[a] - T[a] / kt) : it.s.slice();
-          const slip = Math.hypot(...it.sNew);
-          if (slip > fr.maxSlip) fr.maxSlip = slip;
-          if (slide) fr.slide += w; else { fr.stick += w; if (tl > 0.9 * cap) fr.near += w; }
-          rec.state = slide ? 'slide' : 'stick'; rec.slip = slip;
-          for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) r[3 * nodes[q] + a] -= w * c[q] * T[a];
-          if (!slide) {
-            for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => ktw * c[q] * c[q2] * ((i === j ? 1 : 0) - n[i] * n[j]));
-          } else if (tl > 0) {
-            const e = pt(tt).map((v) => v / tl), ks = ktw * cap / tl;
-            for (let q = 0; q < 12; q++) for (let q2 = 0; q2 < 12; q2++) addBlock(K, nodes[q], nodes[q2], (i, j) => ks * c[q] * c[q2] * ((i === j ? 1 : 0) - n[i] * n[j] - e[i] * e[j]));
-          }
+        addPoint(K, nodes, c, kw, along(n));
+        if (!rough) { if (pl.hold) addPoint(K, nodes, c, 1e-6 * kw, across(n)); continue; }
+        // Coulomb friction: trial traction from the displacement relative to the master point less the committed slip
+        const kt = pl.kt, ktw = kt * w, dt = pt(d), st = pt(it.s), tt = [0, 1, 2].map((a) => kt * (dt[a] - st[a])), tl = Math.hypot(...tt), cap = pl.mu * f / w;
+        const slide = tl > cap * (1 + 1e-9) + 1e-12;
+        const e = slide ? tt.map((v) => v / tl) : null;
+        const T = slide ? e.map((v) => v * cap) : tt;
+        it.sNew = slide ? [0, 1, 2].map((a) => dt[a] - T[a] / kt) : it.s.slice();
+        const slip = Math.hypot(...it.sNew);
+        if (slip > tl_.maxSlip) tl_.maxSlip = slip;
+        if (slide) { tl_.slide += w; it.state = 3; } else tl_.stick += w;
+        tl_.capacity += cap * w;
+        for (let a = 0; a < 3; a++) tl_.T[a] += T[a] * w;
+        if (rec) { rec.state = slide ? 'slide' : 'stick'; rec.slip = slip; }
+        for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) r[3 * nodes[q] + a] -= w * c[q] * T[a];
+        if (predict || !slide) addPoint(K, nodes, c, ktw, across(n));
+        else {
+          const ks = ktw * cap / tl, P_ = across(n);
+          addPoint(K, nodes, c, ks, (i, j) => P_(i, j) - e[i] * e[j]);
+          addPoint(K, nodes, c, REGULAR * ktw, (i, j) => e[i] * e[j]);
+          if (f > 0) state.skew.push({ nodes, c, n, e, k: -w * pl.mu * kn });
         }
       }
     }
     return (state.info = { active, maxPenetration: maxPen, normalForce: fn });
   }
+  /** y += the unsymmetric part of the friction tangent × x: a sliding point's traction follows its pressure. */
+  function mul(x, y) {
+    for (const s of state.skew) {
+      let dn = 0; for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) dn += s.c[q] * s.n[a] * x[3 * s.nodes[q] + a];
+      for (let q = 0; q < 12; q++) for (let a = 0; a < 3; a++) y[3 * s.nodes[q] + a] += s.k * s.c[q] * s.e[a] * dn;
+    }
+  }
   function update(m, u) {
     const Y = new Float64Array(X0.length); for (let i = 0; i < Y.length; i++) Y[i] = X0[i] + u[i];
-    let moved = pairAll(Y);
-    // friction: the cap mu·p uses the pressure of the previous pass, so the tangent stays symmetric and the Newton solve
-    // converges; the pairs are solved again (the same outer loop as the re-pairing) until the pressure stops changing
-    for (const pl of P) if (pl.type === 'friction') {
-      const pn = pl.items.map((it) => {
-        if (!it.pair) return 0;
-        const v = bt.subarray(6 * it.pair.t, 6 * it.pair.t + 6), nodes = [...it.sv, ...v], c = [...it.N, ...it.pair.N.map((q) => -q)]; let g = 0;
-        for (let a = 0; a < 3; a++) { let d = 0; for (let q = 0; q < 12; q++) d += c[q] * Y[3 * nodes[q] + a]; g += d * it.pair.n[a]; }
-        return g < 0 ? pl.kn * -g : 0;
-      });
-      const top = Math.max(0, ...pn);
-      pl.items.forEach((it, k) => { if (Math.abs(pn[k] - it.pLag) > 0.01 * top) moved = true; it.pLag = pn[k]; });
-    }
-    return moved;
+    return pairAll(Y);
   }
-  function commit() { for (const pl of P) if (pl.type === 'friction') for (const it of pl.items) { if (it.sNew) it.s = it.sNew; it.seen = false; } }
-  const friction = () => state.fric.map((q) => ({ mu: q.mu, open: q.open, stick: q.stick, slide: q.slide, near: q.near, maxSlip: q.maxSlip, total: q.total }));
-  return { apply, update, commit, report: () => state.last, friction, get info() { return state.info; } };
+  function commit() { for (const pl of P) if (pl.type === 'friction') for (const it of pl.items) if (it.sNew) it.s = it.sNew; }
+  const pairs = () => state.tally.map(({ T, ...q }) => ({ ...q, pull: Math.hypot(...T) }));
+  /** Friction holds no more: every touching point of every friction pair slides. */
+  const letGo = () => { const f = state.tally.filter((q) => q.type === 'friction' && q.closed > 0); return f.length > 0 && f.every((q) => q.stick <= 0.01 * q.closed); };
+  function stateNodes() {
+    const sum = [0, 1, 2, 3].map(() => new Float64Array(model.n));
+    for (const pl of P) for (const it of pl.items) {
+      it.sv.forEach((n, k) => { sum[it.state][n] += it.w * Math.max(0, it.N[k]) + 1e-12; });
+      if (it.pair) bt.subarray(6 * it.pair.t, 6 * it.pair.t + 6).forEach((n, k) => { sum[it.state][n] += it.w * Math.max(0, it.pair.N[k]) + 1e-12; });
+    }
+    const out = new Float32Array(model.n);
+    for (let i = 0; i < model.n; i++) { let best = 0; for (const s of [1, 2, 3]) if (sum[s][i] > (best ? sum[best][i] : 0)) best = s; out[i] = best; }
+    return out;
+  }
+  return { apply, mul, update, commit, pairs, letGo, stateNodes, friction: plans.some((p) => p.type === 'friction'), get unsymmetric() { return state.skew.length > 0; }, report: () => state.last, get info() { return state.info; } };
 }

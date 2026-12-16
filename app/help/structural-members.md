@@ -86,6 +86,6 @@ Changing a sketch (a height from 500 to 600) rebuilds everything: lengths, panel
 ## Limits
 
 - Members follow straight lines only; arcs and splines in the sketch are left out.
-- The joints are cut, not welded: no weld beads are drawn, and the frame is one solid.
+- The joints are cut, not welded: the frame is one solid and no beads are made along its joints. [Weld beads](topic:bodies#weld-beads-015-in-the-lab) are made between separate bodies of a part.
 - The sections are drawn from the table's dimensions: W shapes with their root fillet, S and channels with parallel flanges, tubes with corner radii; holes, end preparations and weld gaps are not made for you.
 - Structural members are built by the mesh kernel. With the exact kernel on (developers only), they say so and are not built.

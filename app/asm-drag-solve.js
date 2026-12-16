@@ -14,9 +14,25 @@
  * → { values: Map(joint id → { <value>: number }), err (mm left), reached, atLimit: [{ joint, key, side: 'min'|'max' }],
  *     iterations, ms, point: [x,y,z] (where the picked point ended up), closed (loops closed), unknowns }
  *
+ * contactStopper(asm, builds, M) → null (no contact set is on) | { resting, stop(values) → null | { values, a, b }, dispose() }:
+ *   the drag stops at the first touch of two parts of a contact set (asm-contactset.js). Made at the start of a drag (pairs in
+ *   contact then are left out, `resting`); stop(values) walks from the joints' present values to the asked ones.
+ *
+ * solveDragOnly(asm, builds, { inst, local, target, keepDirection, from, maxIter, maxMs }) (MW.854, 'Only this part'): every other
+ *   part stays where it is. The unknowns are the free values of the joints between the dragged part (with everything a rigid group or
+ *   sub-assembly holds to it) and the rest; each such joint puts the part somewhere, and all of them have to put it in the same place.
+ *   A step goes only along directions that keep that true (the null space of those conditions) and is then closed again. Pinned,
+ *   coupled and formula values are held. → the same answer as solveDrag, plus free (ways the part can move); error 'held' (the part
+ *   is grounded or tied to the grounded one), 'conflict' (the joints cannot all be met), 'no_path'.
+ *
  * asm.pins = [joint id]: joints left out of the solve (view state; readPins / cleanPins).
  */
-import { JOINT_DOF, VALUE_UNIT, placeAll, jointTree, jointValue, limitOf, applySolved } from './assembly.js';
+import { dofOf, VALUE_UNIT, placeAll, jointTree, jointValue, limitOf, applySolved, interference, filterClashes, jointChain, rigidInverse, rotVec } from './assembly.js';
+import { heldTies } from './asm-groups.js';
+import { jointWaits } from './asm-unload.js';
+import { outSet, jointOut } from './asm-out.js';
+import { formulaHold } from './asm-params-read.js';
+import { TOUCH_TOL, activeSets, setMembers, setIgnore } from './asm-contactset.js';
 import { heldJointIds } from './asm-groups.js';
 import { isDriven } from './asm-couple.js';
 import * as V from './vec.js';
@@ -78,19 +94,19 @@ export function solveDrag(asm, builds, { inst, local = [0, 0, 0], target, keepDi
   const vars = [];
   for (const j of path) {
     if (pinSet.has(j.id) || held.has(j.id)) continue;
-    for (const k of JOINT_DOF[j.type] || []) {
+    for (const k of dofOf(j)) {
       if (isDriven(asm, j.id, k)) continue;
       const lim = limitOf(j, k);
       vars.push({ j, k, sc: VALUE_UNIT[k] === 'deg' ? D2R : 1, lo: lim ? lim.min : -Infinity, hi: lim ? lim.max : Infinity });
     }
   }
   const holdSet = new Set();   // pinned joints keep their own values through the loop solve
-  for (const id of pinSet) { const j = asm.joints.find((x) => x.id === id); if (j) for (const k of JOINT_DOF[j.type] || []) holdSet.add(id + '.' + k); }
+  for (const id of pinSet) { const j = asm.joints.find((x) => x.id === id); if (j) for (const k of dofOf(j)) holdSet.add(id + '.' + k); }
   const hasLoops = (() => { try { return placeAll(asm, builds).loops?.status !== 'none'; } catch { return false; } })();
 
   // trial poses: write the values, place, put the values back
   const saved = new Map();
-  const touched = (id) => { if (!saved.has(id)) { const j = asm.joints.find((x) => x.id === id); saved.set(id, { ...Object.fromEntries((JOINT_DOF[j.type] || []).map((k) => [k, j[k]])) }); } };
+  const touched = (id) => { if (!saved.has(id)) { const j = asm.joints.find((x) => x.id === id); saved.set(id, { ...Object.fromEntries(dofOf(j).map((k) => [k, j[k]])) }); } };
   for (const v of vars) touched(v.j.id);
   let loopStart = start ? new Map(start) : null;
   let lastLoops = null;
@@ -196,6 +212,178 @@ function rigidInverse3(m) {   // the rotation part only, transposed (column-majo
   return [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, 0, 0, 0, 1];
 }
 
+// ---------------------------------------------------------------- MW.854: only the dragged part moves
+/** The instances a rigid group or sub-assembly holds to `inst` (it included): they count as the one part. */
+export function rigidBody(asm, inst) {
+  const body = new Set([inst]), ties = heldTies(asm);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const x of ties) if (body.has(x.a) !== body.has(x.b)) { body.add(x.a); body.add(x.b); grew = true; }
+  }
+  return body;
+}
+
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+/** Orthonormal vectors spanning what `rows` span, less what `against` already does (modified Gram-Schmidt, twice). */
+function orthonormal(rows, against = [], rel = 1e-6) {
+  const out = [];
+  const top = Math.max(1e-12, ...rows.map((r) => Math.sqrt(dot(r, r))));
+  for (const row of rows) {
+    const v = row.slice();
+    for (let pass = 0; pass < 2; pass++) for (const q of [...against, ...out]) { const d = dot(v, q); for (let i = 0; i < v.length; i++) v[i] -= d * q[i]; }
+    const len = Math.sqrt(dot(v, v));
+    if (len > rel * top) out.push(v.map((x) => x / len));
+  }
+  return out;
+}
+
+export function solveDragOnly(asm, builds, { inst, local = [0, 0, 0], target, keepDirection = false, from = null, maxIter = DRAG_MAX_ITER, maxMs = DRAG_MAX_MS } = {}) {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const t0 = now();
+  const fail = (error) => ({ values: new Map(), err: Infinity, reached: false, atLimit: [], iterations: 0, ms: now() - t0, point: null, closed: true, unknowns: 0, free: 0, error });
+  const base = placeAll(asm, builds);
+  const world = base.world;
+  if (!world.get(inst)) return fail('no_path');
+  const body = rigidBody(asm, inst);
+  if (body.has(asm.instances[0].id)) return fail('held');
+  const held = heldJointIds(asm), outNow = outSet(asm);
+  const toInst = rigidInverse(world.get(inst));
+  const edges = [];   // { j, chain, bodyIsB, other: world of the still part, back: body end → dragged part }
+  for (const j of asm.joints) {
+    const inA = body.has(j.a.inst), inB = body.has(j.b.inst);
+    if (inA === inB || held.has(j.id) || jointWaits(asm, j) || (outNow.size && jointOut(outNow, j))) continue;
+    const mine = inB ? j.b.inst : j.a.inst, other = world.get(inB ? j.a.inst : j.b.inst);
+    if (!other || !world.get(mine)) continue;
+    let chain;
+    try { chain = jointChain(asm, builds, j); } catch { continue; }   // a joint whose face is gone holds nothing (it is already reported)
+    edges.push({ j, chain, bodyIsB: inB, other, back: rigidInverse(V.matMul(toInst, world.get(mine))) });
+  }
+  if (!edges.length) return fail('no_path');
+
+  const pinSet = new Set(asm.pins || []);
+  const coupled = new Set((asm.couplings || []).flatMap((c) => [c.driver.joint + '.' + c.driver.key, c.driven.joint + '.' + c.driven.key]));
+  const formulas = formulaHold(asm, null);
+  let size = 10;
+  for (const i of asm.instances) { const b = builds.get(i.part)?.stats?.bbox; if (b) size = Math.max(size, ...b.max.map((v, k) => v - b.min[k])); }
+  const L = size / 2;
+  const start = new Map();   // joint id → the values on screen (a loop's solved ones over the stored ones)
+  for (const { j } of edges) start.set(j.id, Object.fromEntries(dofOf(j).map((k) => [k, from?.get(j.id)?.[k] ?? base.loops?.values?.get(j.id)?.[k] ?? jointValue(j, k)])));
+  const vars = [];
+  for (const { j } of edges) {
+    if (pinSet.has(j.id)) continue;
+    for (const k of dofOf(j)) {
+      if (coupled.has(j.id + '.' + k) || formulas?.has(j.id + '.' + k)) continue;
+      const lim = limitOf(j, k), sc = VALUE_UNIT[k] === 'deg' ? D2R * L : 1;   // radians × L weigh like millimetres
+      vars.push({ j, k, sc, lo: lim ? lim.min * sc : -Infinity, hi: lim ? lim.max * sc : Infinity });
+    }
+  }
+  const n = vars.length;
+  const valuesAt = (x) => { const m = new Map([...start].map(([id, o]) => [id, { ...o }])); vars.forEach((v, i) => { m.get(v.j.id)[v.k] = x[i] / v.sc; }); return m; };
+  /** Where each joint puts the dragged part. */
+  const poses = (x) => { const m = valuesAt(x); return edges.map((e) => { const c = e.chain(m.get(e.j.id)); return V.matMul(V.matMul(e.other, e.bodyIsB ? c : rigidInverse(c)), e.back); }); };
+  const gap = (x) => {   // the conditions: every joint's pose against the first
+    const [first, ...rest] = poses(x), inv = rigidInverse(first);
+    return rest.flatMap((m) => { const w = rotVec(V.matMul(inv, m)); return [m[12] - first[12], m[13] - first[13], m[14] - first[14], w[0] * L, w[1] * L, w[2] * L]; });
+  };
+  const worst = (r) => r.reduce((s, v) => Math.max(s, Math.abs(v)), 0);
+  const tol = 1e-8 * Math.max(1, L);
+  const clamp = (x) => x.map((v, i) => Math.max(vars[i].lo, Math.min(vars[i].hi, v)));
+  const jac = (fn, x, cols) => {   // central differences: one column for each of `cols`
+    const h = 1e-6 * Math.max(1, L);
+    return cols.map((i) => { const p = x.slice(), m = x.slice(); p[i] += h; m[i] -= h; const a = fn(p), b = fn(m); return a.map((v, q) => (v - b[q]) / (2 * h)); });
+  };
+  const rowsOf = (J) => (J.length ? J[0].map((_, q) => J.map((c) => c[q])) : []);
+  const atStop = (x, i, d) => (x[i] <= vars[i].lo + 1e-12 && d < 0) || (x[i] >= vars[i].hi - 1e-12 && d > 0);
+
+  /** Newton onto the conditions, the smallest change (values at a limit they would leave are left out). */
+  const close = (x0) => {
+    let x = clamp(x0), r = gap(x);
+    for (let it = 0; it < 30 && worst(r) > tol && n; it++) {
+      let cols = vars.map((_, i) => i), dx = null;
+      for (let pass = 0; pass < n && cols.length; pass++) {
+        const J = jac(gap, x, cols), rows = rowsOf(J), m = rows.length;
+        const peak = Math.max(1e-12, ...rows.map((a) => dot(a, a)));
+        const y = V.solveDense(rows.map((a, p) => rows.map((b, q) => dot(a, b) + (p === q ? 1e-10 * peak : 0))), r.map((v) => -v));
+        if (!y || y.length !== m || !y.every(Number.isFinite)) break;
+        const d = J.map((col) => dot(col, y));
+        const out = cols.filter((i, c) => atStop(x, i, d[c]));
+        if (out.length) { cols = cols.filter((i) => !out.includes(i)); continue; }
+        dx = new Array(n).fill(0); cols.forEach((i, c) => { dx[i] = d[c]; });
+        break;
+      }
+      if (!dx) break;
+      let better = false;
+      for (let s = 1, tries = 0; tries < 10 && !better; tries++, s /= 2) {
+        const xn = clamp(x.map((v, i) => v + s * dx[i])), rn = gap(xn);
+        if (dot(rn, rn) < dot(r, r)) { x = xn; r = rn; better = true; }
+      }
+      if (!better) break;
+    }
+    return { x, ok: worst(r) <= 1e-6 * Math.max(1, L) };
+  };
+
+  const first = close(vars.map((v) => start.get(v.j.id)[v.k] * v.sc));
+  if (!first.ok) return fail('conflict');
+  let x = first.x;
+  const Rstart = poses(x)[0];
+  const errOf = (xx) => {
+    const m = poses(xx)[0], p = V.applyMat(m, local), res = V.sub(target, p);
+    if (!keepDirection) return { p, res: [res[0], res[1], res[2]] };
+    const w = rotVec(V.matMul(Rstart, rigidInverse(m)));
+    return { p, res: [res[0], res[1], res[2], w[0] * L, w[1] * L, w[2] * L] };
+  };
+  /** The directions among `cols` that keep the conditions. */
+  const freeDirs = (cols) => {
+    const held0 = edges.length > 1 ? orthonormal(rowsOf(jac(gap, x, cols))) : [];
+    return orthonormal(cols.map((_, i) => cols.map((__, j) => (i === j ? 1 : 0))), held0, 1e-4);
+  };
+  const free = n ? freeDirs(vars.map((_, i) => i)).length : 0;
+  let e = errOf(x), iterations = 0;
+  while (free && iterations < maxIter && Math.hypot(...e.res) > DRAG_TOL && now() - t0 < maxMs) {
+    iterations++;
+    let cols = vars.map((_, i) => i), stepped = false;
+    for (let pass = 0; pass <= n && !stepped && cols.length; pass++) {
+      const Z = freeDirs(cols);
+      if (!Z.length) break;
+      const P = rowsOf(jac((xx) => errOf(xx).res, x, cols));   // d(res)/d(value)
+      const PZ = P.map((row) => Z.map((z) => dot(row, z)));   // rows: residuals, columns: free directions
+      const err = Math.hypot(...e.res), lam = Math.max(1e-4, Math.min(L * 0.2, err * 0.3));
+      const M = Z.map((_, a) => Z.map((__, b) => PZ.reduce((s, row) => s + row[a] * row[b], 0) + (a === b ? lam * lam : 0)));
+      const y = V.solveDense(M, Z.map((_, a) => -PZ.reduce((s, row, q) => s + row[a] * e.res[q], 0)));
+      if (!y || !y.every(Number.isFinite)) break;
+      const dx = new Array(n).fill(0);
+      cols.forEach((i, c) => { dx[i] = Z.reduce((s, z, a) => s + z[c] * y[a], 0); });
+      const out = cols.filter((i) => atStop(x, i, dx[i]));
+      if (out.length) { cols = cols.filter((i) => !out.includes(i)); continue; }
+      const big = Math.max(...dx.map((d) => Math.abs(d) / (L * 0.4)));
+      for (let s = big > 1 ? 1 / big : 1, tries = 0; tries < 8 && !stepped; tries++, s /= 2) {
+        const c = close(x.map((v, i) => v + s * dx[i]));
+        if (!c.ok) continue;
+        const en = errOf(c.x);
+        if (Math.hypot(...en.res) < Math.hypot(...e.res) - 1e-10) { x = c.x; e = en; stepped = true; }
+      }
+      break;
+    }
+    if (!stepped) break;
+  }
+
+  // the answer: the loops' solved values (so placing again starts where the screen is) and what this drag changed
+  const values = new Map();
+  for (const [id, o] of base.loops?.values || []) values.set(id, { ...o });
+  const mine = valuesAt(x);
+  for (const { j } of edges) for (const k of dofOf(j)) {
+    const v = mine.get(j.id)[k];
+    if (Math.abs(v - jointValue(j, k)) > 1e-7) values.set(j.id, { ...(values.get(j.id) || {}), [k]: v });
+  }
+  const atLimit = [];
+  vars.forEach((v, i) => {
+    if (Number.isFinite(v.lo) && x[i] <= v.lo + 1e-6) atLimit.push({ joint: v.j.id, key: v.k, side: 'min' });
+    else if (Number.isFinite(v.hi) && x[i] >= v.hi - 1e-6) atLimit.push({ joint: v.j.id, key: v.k, side: 'max' });
+  });
+  const err = V.len(V.sub(target, e.p));
+  return { values, err, reached: err <= 1e-3, atLimit, iterations, ms: now() - t0, point: e.p, closed: true, unknowns: n, free };
+}
+
 /** Write a drag's values into the joints (the loop stays closed as solved) → the joints that changed. */
 export function applyDragValues(asm, answer) {
   const changed = [];
@@ -208,6 +396,70 @@ export function applyDragValues(asm, answer) {
   }
   applySolved(asm, { values: new Map() });   // couplings follow
   return changed;
+}
+
+export const STOP_BUDGET_MS = 400;   // a search longer than this is replaced by one test of the asked pose
+
+export function contactStopper(asm, builds, M, { budgetMs = STOP_BUDGET_MS } = {}) {
+  const act = activeSets(asm);
+  if (!M || !act.length) return null;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const pk = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  const skip = new Set(setIgnore(asm).map(([a, b]) => pk(a, b)));
+  const inSets = new Set(act.flatMap((s) => setMembers(asm, s)));
+  const sub = { ...asm, instances: asm.instances.filter((i) => inSets.has(i.id)) };
+  const cache = new Map();   // each part's solid is made once for the whole drag
+  const hasLoops = (() => { try { return placeAll(asm, builds).loops?.status !== 'none'; } catch { return false; } })();
+  const joint = (id) => asm.joints.find((j) => j.id === id);
+  const keys = () => asm.joints.flatMap((j) => dofOf(j).map((k) => [j, k]));
+
+  /** The pairs in contact at a fraction s of the way, and the values there (the loop solver's included); the joints are put back. */
+  function look(from, to, s) {
+    const all = keys().map(([j, k]) => [j, k, j[k]]);
+    const values = new Map();
+    for (const [id, o] of to) {
+      const j = joint(id);
+      if (!j) continue;
+      const v = {};
+      for (const [k, t1] of Object.entries(o)) { const t0 = from.get(id)?.[k] ?? 0; v[k] = j[k] = s === 1 ? t1 : t0 + (t1 - t0) * s; }
+      values.set(id, v);
+    }
+    try {
+      applySolved(asm, { values: new Map() });   // couplings follow
+      const start = hasLoops ? new Map([...values].map(([id, o]) => [id, { ...o }])) : null;
+      const { world, loops } = placeAll(asm, builds, { solve: hasLoops, start });
+      for (const [id, o] of loops?.values || []) values.set(id, { ...(values.get(id) || {}), ...o });
+      const list = filterClashes(asm, interference(sub, builds, world, M, { touch: true, touchTol: TOUCH_TOL, cache })).shown
+        .filter((c) => c.kind !== 'thread' && !skip.has(pk(c.a, c.b)));
+      return { list, values };
+    } finally { for (const [j, k, v] of all) { if (v === undefined) delete j[k]; else j[k] = v; } }
+  }
+  const present = () => { const m = new Map(); for (const [j, k] of keys()) m.set(j.id, { ...(m.get(j.id) || {}), [k]: j[k] || 0 }); return m; };
+
+  const rest = look(present(), present(), 1).list;
+  for (const c of rest) skip.add(pk(c.a, c.b));
+
+  function stop(to) {
+    const from = present();
+    let far = 0;   // degrees or mm: sets how finely the way is walked
+    for (const [id, o] of to) for (const [k, v] of Object.entries(o)) far = Math.max(far, Math.abs(v - (from.get(id)?.[k] ?? 0)));
+    if (far < 1e-9) return null;
+    const t0 = now(), steps = Math.max(1, Math.min(24, Math.ceil(far / 4)));
+    const stay = () => ({ values: new Map([...to.keys()].map((id) => [id, { ...from.get(id) }])), a: null, b: null });
+    let lo = 0, hi = 0, hit = null, good = null;
+    for (let n = 1; n <= steps && !hit; n++) {
+      if (now() - t0 > budgetMs) { const end = look(from, to, 1).list[0]; return end ? { values: good || stay().values, a: end.a, b: end.b } : null; }
+      const r = look(from, to, n / steps);
+      if (r.list.length) { hit = r.list[0]; hi = n / steps; } else { lo = n / steps; good = r.values; }
+    }
+    if (!hit) return null;
+    for (let n = 0; n < 12 && now() - t0 <= budgetMs; n++) {
+      const mid = (lo + hi) / 2, r = look(from, to, mid);
+      if (r.list.length) { hi = mid; hit = r.list[0]; } else { lo = mid; good = r.values; }
+    }
+    return { values: good || stay().values, a: hit.a, b: hit.b };
+  }
+  return { resting: rest.map((c) => [c.a, c.b]), stop, dispose() { for (const m of cache.values()) { try { m.delete(); } catch { /* gone */ } } cache.clear(); } };
 }
 
 /** Move a picked point to typed coordinates: the same solve, more tries from the answer; says how far off when it cannot. */

@@ -190,6 +190,12 @@ export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.
     else if (s.type === 'arc') { ents.push(arc('OUTLINE', s.c, s.r, s.a0, s.a1)); counts.arc++; }
     else if (s.type === 'poly') { ents.push(lwpoly('OUTLINE', s.pts, false)); counts.polyline++; }
   }
+  for (const s of flat.slits || []) { ents.push(line('OUTLINE', s.a, s.b)); counts.line++; }   // slit reliefs: on the cut layer
+  for (const fm of flat.forms || []) {   // 0.15: formed shapes on layer FORMS: footprint and a centre cross
+    const [cx, cy] = fm.centre, k = Math.max(0.5, Math.min(2, 0.25 * Math.sqrt(fm.outline.reduce((s, p) => Math.max(s, (p[0] - cx) ** 2 + (p[1] - cy) ** 2), 0))));
+    if (fm.circle) { ents.push(circle('FORMS', fm.circle.c, fm.circle.r)); counts.circle++; } else { ents.push(lwpoly('FORMS', fm.outline, true)); counts.polyline++; }
+    ents.push(line('FORMS', [cx - k, cy], [cx + k, cy]), line('FORMS', [cx, cy - k], [cx, cy + k])); counts.line += 2;
+  }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
   for (const b of flat.bends) {
     if (b.arc) ents.push(Math.abs(((b.arc.a1 - b.arc.a0) % 360 + 360) % 360) < 1e-6 ? circle('BEND', b.arc.c, b.arc.r) : arc('BEND', b.arc.c, b.arc.r, b.arc.a0, b.arc.a1));   // ORS4.3: a bend along a curved edge
@@ -200,5 +206,5 @@ export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.
     const m = [(b.a[0] + b.b[0]) / 2 - Math.sin(a) * h * 0.6, (b.a[1] + b.b[1]) / 2 + Math.cos(a) * h * 0.6];
     ents.push(textAt('BEND_NOTES', m, h, String(labels(b)), a * 180 / Math.PI)); counts.text++;
   }
-  return { text: writeDxfScene({ layers: [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1]], dashed: true, ext: flat.box, entities: ents }), counts };
+  return { text: writeDxfScene({ layers: [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1], ...(flat.forms?.length ? [['FORMS', 3]] : [])], dashed: true, ext: flat.box, entities: ents }), counts };
 }

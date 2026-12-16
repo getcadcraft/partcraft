@@ -27,13 +27,14 @@ import * as P from './part.js';
 import { settleScrew } from './screw-sizes.js';   // 0.14 MW.159
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
-import { refForName } from './brep.js';
+import { refForName, findFace } from './brep.js';
 import { faceRefAt } from './kernel.js';
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import * as CF from './configs.js';
 import { formatNumber, parse } from './expr.js';
 import { rewriteWhen } from './build-when.js';   // 0.14 MW.227
+import { renameInValues, namesInValues } from './pattern-values.js';   // 0.15 MW.783
 
 const r6 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : v ?? null);
 const v3 = (a) => (Array.isArray(a) ? a.map(r6) : a);
@@ -129,7 +130,7 @@ export function sketchDetail(f, regen = null) {
   const dims = [], rels = [];
   let n = 0;
   for (const c of sk.constraints) {
-    if (S.CONSTRAINTS[c.type]?.dim) { if (!c.driven) n++; dims.push({ id: c.id, type: c.type, refs: c.refs, value: r6(c.value), ...(c.driven ? { driven: true } : { key: f.id + '.' + c.id, label: 'D' + n }) }); }
+    if (S.CONSTRAINTS[c.type]?.dim) { if (!c.driven) n++; dims.push({ id: c.id, type: c.type, refs: c.refs, value: r6(c.value), ...(c.side ? { side: c.side } : {}), ...(c.driven ? { driven: true } : { key: f.id + '.' + c.id, label: 'D' + n }) }); }
     else rels.push({ id: c.id, type: c.type, refs: c.refs });
   }
   return { id: f.id, name: f.name, plane: clone(f.plane), entities: entityRows(sk), dimensions: dims, constraints: rels, ...(solve ? { status: solve.status, freedom: solve.dof, conflicts: solve.conflicts } : {}) };
@@ -239,7 +240,11 @@ function planeRefOf(v, part, ctx) {
   if (['front', 'top', 'right'].includes(s)) return { kind: 'base', name: s };
   const regen = ctx.regen();
   let face = null;
-  if (FACE_H.test(s)) { face = regen?.faces?.[+FACE_H.exec(s)[1]]; if (!face) bad('"' + s + '" is not a face of the current build.'); }
+  if (v && typeof v === 'object' && typeof v.name === 'string') {   // 0.15 MW.744: a face's ref { name, at }, as selection_get and pick_ray give it
+    face = regen?.faces?.[findFace(regen.faces || [], v)];
+    if (!face) bad(v.name + ' is not a face of the current build.');
+  }
+  else if (FACE_H.test(s)) { face = regen?.faces?.[+FACE_H.exec(s)[1]]; if (!face) bad('"' + s + '" is not a face of the current build.'); }
   else if (/^f\d+\./.test(s)) face = (regen?.faces || []).find((f) => f.name === s) || { name: s };
   else { const pf = part.features.find((f) => f.type === 'plane' && (f.id === s || f.name === s)); if (pf) return { kind: 'ref', feature: pf.id }; }
   if (!face) bad('A plane is "front", "top" or "right", a face (a handle such as "F3" or a name such as "f2.end"), or a plane feature (its name).');
@@ -281,6 +286,7 @@ function normalizeInputs(part, type, inputs, ctx) {
   if (o.seeds !== undefined && o.seeds !== 'body') o.seeds = list(o.seeds).map((s) => idOf(part, s));
   if (type === 'sketch' || type === 'mirror') { if (o.plane !== undefined) o.plane = planeRefOf(o.plane, part, ctx); }
   if (type === 'extrude' && o.startFace !== undefined && o.startFace !== null) o.startFace = planeRefOf(o.startFace, part, ctx);   // 0.13 MW.6
+  if (type === 'hole' && o.nutSlot !== undefined && o.nutSlot !== null) o.nutSlot = planeRefOf(o.nutSlot, part, ctx);   // 0.15 MW.741
   if (type === 'lpattern' && o.dir !== undefined) o.dir = dirRefOf(o.dir, part);
   if (type === 'extrude' && o.dir !== undefined && o.dir !== null) o.dir = dirRefOf(o.dir, part);   // 0.14 MW.549
   if (type === 'cpattern' && o.axis !== undefined) o.axis = dirRefOf(o.axis, part);
@@ -292,11 +298,12 @@ function normalizeInputs(part, type, inputs, ctx) {
       else deep(v);
     }
   };
-  for (const k of ['path', 'guide', 'sections', 'rails', 'planes', 'points', 'bodies', 'binormal', 'upto', 'startFace', 'vertex', 'neutral', 'pull', 'axis', 'dir', 'plane']) if (o[k] && typeof o[k] === 'object') deep(o[k]);
+  for (const k of ['path', 'guide', 'sections', 'rails', 'planes', 'points', 'bodies', 'binormal', 'upto', 'startFace', 'nutSlot', 'vertex', 'neutral', 'pull', 'axis', 'dir', 'plane']) if (o[k] && typeof o[k] === 'object') deep(o[k]);
   if (type === 'member' && Array.isArray(o.segs)) o.segs = o.segs.map((g, i) => memberSegOf(part, g, i));
   if (Array.isArray(o.edges)) o.edges = o.edges.map((e) => edgeRefOf(e, ctx));
-  if ((type === 'shell' || type === 'draft' || type === 'defeature' || type === 'cornerrelief' || type === 'knurl' || type === 'emboss' || type === 'scaleface') && Array.isArray(o.faces)) o.faces = o.faces.map((f) => faceRefOf(f, ctx));
+  if ((type === 'shell' || type === 'draft' || type === 'defeature' || type === 'cornerrelief' || type === 'knurl' || type === 'emboss' || type === 'scaleface' || type === 'moveface' || type === 'splitface' || type === 'resizehole' || type === 'offsetface' || type === 'mergefaces') && Array.isArray(o.faces)) o.faces = o.faces.map((f) => faceRefOf(f, ctx));
   if (type === 'draft' && o.neutral !== undefined) o.neutral = planeRefOf(o.neutral, part, ctx);
+  if (type === 'splitface' && o.tool?.kind === 'face') o.tool = { kind: 'face', face: faceRefOf(o.tool.face, ctx) };   // 0.15 MW.820
   return o;
 }
 
@@ -372,9 +379,10 @@ const ENTITY_SCHEMA = { type: 'object', additionalProperties: false, properties:
   points: { type: 'array', items: POINT2, minItems: 2, maxItems: 500 }, closed: { type: 'boolean' },
 } };
 const DIM_SCHEMA = { type: 'object', additionalProperties: false, required: ['type', 'refs'], properties: {
-  type: { type: 'string', enum: S.DIMENSIONS, description: 'distance (a line\'s length, or two points, or a point and a line) · hdistance · vdistance · radius · diameter · angle (two lines, degrees) · major · minor (ellipses).' },
+  type: { type: 'string', enum: S.DIMENSIONS, description: 'distance (a line\'s length, or two points, or a point and a line; with a circle or arc also point, line or circle to it, where side says for each ref "center", "near" or "far" edge; hdistance and vdistance take a point or a circle and a circle) · hdistance · vdistance · radius · diameter · arclength (one arc, length along it) · angle (two lines, degrees) · major · minor (ellipses).' },
   refs: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3, description: 'Names given to entities (or their ids): a line "a", two points "a.start" "b.end", a circle "c"; "origin" is the sketch\'s own origin point.' },
   value: { type: 'number', description: 'The value in mm or degrees; omit to keep what is drawn.' },
+  side: { type: 'array', items: { type: 'string', enum: ['center', 'near', 'far'] }, minItems: 2, maxItems: 2, description: 'A distance, hdistance or vdistance to a circle or arc: for each ref, in the order of refs, the part measured to (near and far edge as seen from the other ref); omit for centers.' },
   equation: { type: 'string', maxLength: 1000, description: 'An expression of the part\'s parameters that drives this dimension ("width / 2"); params_list shows the parameters.' },
   driven: { type: 'boolean', description: 'A reference dimension: it measures, it drives nothing.' },
 } };
@@ -417,7 +425,7 @@ function drawInto(sk, spec, aliases = new Map(Object.entries(sk.names || {}).fil
   for (const d of spec.dimensions || []) {
     if (!S.DIMENSIONS.includes(d.type)) bad('"' + d.type + '" is not a dimension.');
     let c;
-    try { c = S.addConstraint(sk, d.type, d.refs.map(ref), d.value, d.driven ? { driven: true } : {}); } catch (e) { bad(d.type + ' ' + d.refs.join(' ') + ': ' + e.message); }
+    try { c = S.addConstraint(sk, d.type, d.refs.map(ref), d.value, { ...(d.driven ? { driven: true } : {}), ...(Array.isArray(d.side) ? { side: d.side } : {}) }); } catch (e) { bad(d.type + ' ' + d.refs.join(' ') + ': ' + e.message); }
     if (d.equation) { if (d.driven) bad('A reference dimension cannot be driven by an equation.'); eqs.push({ constraint: c.id, expr: d.equation }); }
   }
   rememberNames(sk, aliases);
@@ -533,7 +541,7 @@ export const TOOL_DEFS = [
       return { feature: { id: f.id, name: f.name, status: solve.status, freedom: solve.dof }, ...(errors.length ? { equationErrors: errors } : {}) };
     } }) },
   { name: 'feature_add', group: 'edit', rollbackPreview: true, title: 'Add a feature',
-    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap", d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", nutAF, nutDepth, gap, turn } · fillet { edges, r } (or by: "width", w: the distance in mm straight across each round) · chamfer { edges, d } · shell { faces, t } · lpattern { seeds, dir, count, spacing } · cpattern { seeds, axis, count, angle } · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point) } · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
+    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap"|"rivetnut" (a rivet nut hole, screw "M3"…"M10"; grip 0|1 picks the short or long range by hand, absent = from the wall), d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", nutAF, nutDepth, gap, turn, printShape: "teardrop"|"flatroof"|"auto" (a simple sideways hole that prints without supports, roof up the part\'s Y), roofTip (60 to 120 degrees, 90), roundUpTo (mm, 16, auto only), corners: true with cornerU, cornerV (mm from the edges of the rectangular face under the sketch: the hole is made in all four corners), and for a nut pocket nutThin: true (a thin nut), nutSink (mm the pocket starts below the face), nutSlot (a side face the nut slides in from) } · fillet { edges, r } (or by: "width", w: the distance in mm straight across each round) · chamfer { edges, d } (or a corner cut: mode: "corner", edges: [], corners: [{ faces: [the three face names that meet there], at: [x, y, z] }], d; with three: true also d2 and d3) · shell { faces, t } · lpattern { seeds, dir, count, spacing } · cpattern { seeds, axis, count, angle } · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point); or segments: [{ start, width, length, angle }] (several flange pieces on the one straight edge: start and width in mm along the edge; they may not overlap or touch); or profile: a sketch id (the flat leg takes its closed outline and holes: sketch X along the edge from its left end seen from inside the bend, Y out from the end of the bend, one straight side on Y = 0; straight edges only) } · sheetcorner { flanges: [two edge flanges], corner: "miter"|"overlap"|"underlap"|"trim" (trim: both walls cut back to the bend), gap } · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
     inputSchema: obj({ kind: { type: 'string', enum: FEATURE_TYPES(), description: 'The feature type (feature_kinds). A sketch is added with sketch_add.' }, inputs: { type: 'object', description: 'The feature\'s fields.' },
       name: { type: 'string', maxLength: 60, description: 'The feature\'s name (default Extrude1 …).' }, equations: { type: 'object', additionalProperties: { type: 'string' }, description: 'Equations for numeric inputs: { "depth": "thickness * 2" }.' }, ...ALLOW }, ['kind']),
     exec: async (ctx, a) => runEdit(ctx, { label: 'add ' + a.kind, allow: a.allow_failure, apply: (part) => {
@@ -640,6 +648,7 @@ export const TOOL_DEFS = [
       const r = PR.setVar(p, a.new_name, v.expr, { rename: a.name });
       if (!r.ok) bad(r.error);
       rewriteWhen(part.features, a.name, a.new_name);   // 0.14 MW.227
+      renameInValues(part.features, a.name, a.new_name);   // 0.15 MW.783
       const cfg = CF.followParams(part.configs || null, before, p);
       if (cfg && cfg.rows.length) part.configs = cfg;
       part.params = p;
@@ -654,10 +663,12 @@ export const TOOL_DEFS = [
       // 0.14 MW.227: a Build when condition counts as a use too
       const inWhen = part.features.filter((f) => f.buildWhen && parse(f.buildWhen).uses?.includes(a.name));
       if (inWhen.length && !a.inline && !before.shared?.vars.some((s) => s.name === a.name)) bad('"' + a.name + '" is used by the Build when condition of ' + inWhen.map((f) => f.name).join(', ') + '.');
+      const inCells = part.features.filter((f) => f.values && namesInValues(f).includes(a.name));   // 0.15 MW.783
+      if (inCells.length && !a.inline && !before.shared?.vars.some((s) => s.name === a.name)) bad('"' + a.name + '" is used by the sizes per copy of ' + inCells.map((f) => f.name).join(', ') + '.');
       const value = PR.evaluateVars(before).values.get(a.name);
       const r = PR.removeVar(p, a.name, { inline: !!a.inline });
       if (!r.ok) bad(r.error);
-      if (a.inline && value !== undefined) rewriteWhen(part.features, a.name, `(${formatNumber(value)})`);
+      if (a.inline && value !== undefined) { rewriteWhen(part.features, a.name, `(${formatNumber(value)})`); renameInValues(part.features, a.name, `(${formatNumber(value)})`); }
       const usedByConfig = (part.configs?.rows || []).filter((row) => a.name in row.values).map((row) => row.name);
       const cfg = CF.followParams(part.configs || null, before, p);
       if (cfg && cfg.rows.length) part.configs = cfg; else delete part.configs;

@@ -23,6 +23,7 @@ import * as BD from './bodies.js';
 import { affineShape } from './brep-gtrsf.js';
 import { byId, pointXY, splineCurve } from './sketch.js';   // 0.13 MW.16: a sketch as the cutter
 import { t as tr } from './i18n.js';
+import * as PJ from './path-joined.js';   // 0.15: a Surfaces curve as the path
 
 export function installBodies(FEATURES, lib) {
   const { fail, SMap, occtMessage, resolveDir } = lib;
@@ -152,6 +153,41 @@ export function installBodies(FEATURES, lib) {
     ctx.bodyHint = { fid: f.id, map };
   };
 
+  // ---------------------------------------------------------------- kept cut material (0.15 MW.680)
+  /** What the cutting `tools` take out of `from` ({ body, names }), as solids of their own (copies: no face in two bodies), names '<name>@<f>#0'; or null. */
+  lib.removedBy = (ctx, f, from, tools) => {
+    const { oc, T, H } = ctx;
+    if (!from.body || !tools.length) return null;
+    const got = lib.combine(ctx, 'common', from.body, from.names, tools);
+    if (!H.explore(got.shape, 'SOLID').length) return null;
+    const tr = T(new oc.BRepBuilderAPI_Transform(got.shape, T(new oc.gp_Trsf()), true, false));
+    const shape = T(tr.Shape()), names = new SMap(H.hash);
+    let k = 0;
+    for (const fc of H.unique(got.shape, 'FACE')) {
+      const m = T(tr.ModifiedShape(fc));
+      if (!m.IsNull()) names.set(m, `${got.names.get(fc) || `${f.id}.removed:${k++}`}@${f.id}#0`);   // i18n-ignore: face names (identifiers)
+    }
+    return { shape, names };
+  };
+  /** After a cut feature: the kept piece joins the part as the feature's own body (trackBodies reads the hint). */
+  lib.keepRemoved = (ctx, f, list) => {
+    const { H } = ctx;
+    const solids = [...(ctx.body ? H.explore(ctx.body, 'SOLID') : []), ...list.flatMap((x) => H.explore(x.shape, 'SOLID'))];
+    const names = new SMap(H.hash);
+    for (const src of [ctx.names, ...list.map((x) => x.names)]) for (const [face, name] of src.entries()) names.set(face, name);
+    ctx.body = solids.length === 1 ? solids[0] : compound(ctx, solids);
+    ctx.names = names;
+    ctx.dirty();
+    hintAll(ctx, f, list.map((x, i) => ({ ...x, id: i ? `${f.id}:${i + 1}` : f.id })));
+  };
+  /** removedBy for each body of `from` on its own (an extrude or revolve cut through several keeps one piece per body). */
+  lib.removedEach = (ctx, f, from, tools) => {
+    if (!from.body) return [];
+    const byBody = new Map();
+    for (const so of ctx.H.explore(from.body, 'SOLID')) { const id = bodyOf(ctx, so) || '?'; if (!byBody.has(id)) byBody.set(id, []); byBody.get(id).push(so); }
+    return [...byBody.values()].map((s) => lib.removedBy(ctx, f, { body: s.length === 1 ? s[0] : compound(ctx, s), names: from.names }, tools)).filter(Boolean);
+  };
+
   // ---------------------------------------------------------------- Combine
   FEATURES.combine = (f, ctx) => {
     const { oc, T, H } = ctx;
@@ -159,12 +195,15 @@ export function installBodies(FEATURES, lib) {
     if (!f.target) fail(tr('model.brep_bodies.combine.pick_target'));
     if (!f.tools.length) fail(tr('model.brep_bodies.combine.pick_tools'));
     if (f.tools.includes(f.target)) fail(tr('model.brep_bodies.combine.target_is_tool'));
+    if (BD.cutGap(f)) fail(tr('model.brep_bodies.reference_only', { label: tr('ui.bodies.combine.gap') }));   // 0.15: krn-build.js only
     const tgt = solidsOf(ctx, [f.target], 'target');
     const groups = f.tools.map((id) => ({ id, solids: solidsOf(ctx, [id], 'tool') }));
     const toolSolids = groups.flatMap((g) => g.solids);
     const rest = others(ctx, [...tgt, ...toolSolids]);
     const suffixed = (solids) => { const m = new SMap(H.hash); for (const so of solids) for (const fc of H.unique(so, 'FACE')) { const n = ctx.names.get(fc); if (n) m.set(fc, n + '@' + f.id); } return m; };
     let res = { shape: tgt.length === 1 ? tgt[0] : compound(ctx, tgt), names: ctx.names };
+    const keeping = BD.keepsRemoved(f);   // 0.15 MW.680: the common part, taken before the cut
+    const taken = keeping ? lib.removedBy(ctx, f, { body: res.shape, names: res.names }, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }]) : null;
     if (f.op === 'intersect') {
       // SolidWorks' "common": what all of them share, one tool after another
       for (const g of groups) res = lib.combine(ctx, 'common', res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }]);
@@ -177,9 +216,10 @@ export function installBodies(FEATURES, lib) {
       parts.push({ ...cp, id: g.id });
     }
     for (const so of rest) parts.push({ shape: so, names: ctx.names, id: bodyOf(ctx, so) });
+    if (taken) parts.push({ ...taken, id: f.id });
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
-    return { replace: out };
+    return { replace: out, ...(keeping && !taken ? { warning: tr('model.bodies.removed_none') } : {}) };
   };
 
   // ---------------------------------------------------------------- Split (0.13 MW.16)
@@ -289,6 +329,7 @@ export function installBodies(FEATURES, lib) {
     if (!f.tool) fail(tr('model.brep_bodies.split.pick_tool'));
     if ((f.pieces ?? 1) > 1) fail(tr('model.brep_bodies.reference_only', { label: tr('ui.bodies.split.pieces') }));   // 0.15 MW.640: equal pieces are cut by the Exact Solids add-on (krn-build.js) only
     let pl = null, curve = null;
+    if (f.tool.kind === 'sketch' && f.depth) fail(tr('model.brep_bodies.reference_only', { label: tr('ui.bodies.split.depth') }));   // 0.15 MW.715: a depth is Exact Solids only
     if (f.tool.kind === 'sketch') {
       const { sk, frame } = lib.sketchOf(ctx, f.tool.sketch);
       const ents = sk.entities.filter((e) => !e.construction && e.type !== 'point');
@@ -303,7 +344,9 @@ export function installBodies(FEATURES, lib) {
     if (curve) return splitByCurve(f, ctx, curve);
     const n = V.norm(pl.n);
     if (!n.every(Number.isFinite) || !pl.o.every(Number.isFinite)) fail(tr('model.brep_bodies.split.tool_bad'));
-    const fr = V.frameFor(n, pl.o);
+    const off = f.offset || 0;   // 0.15 MW.703: the cut moved along the plane's normal
+    const split = { o: pl.o.slice(), n: n.slice() };
+    const fr = V.frameFor(n, V.add(pl.o, V.mul(n, off)));
     const all = ctx.H.explore(ctx.body, 'SOLID');
     const scope = f.body ? solidsOf(ctx, [f.body], 'body') : all;
     const rest = others(ctx, scope);
@@ -337,17 +380,22 @@ export function installBodies(FEATURES, lib) {
         if (f.keep !== 'positive') parts.push(piece(neg, 2));
       } else if ((hasPos && f.keep !== 'negative') || (hasNeg && f.keep !== 'positive')) parts.push({ ...own, id: src });
     }
+    if (!crossed && off) return { split, warning: tr('model.bodies.split.offset_outside', { body: scope.map((so) => word(ctx, bodyOf(ctx, so))).join(', ') }) };   // 0.15 MW.703: nothing is replaced, so the bodies stay whole
     if (!crossed) fail(f.body ? tr('model.brep_bodies.split.no_cross_body', { body: word(ctx, f.body) }) : tr('model.brep_bodies.split.no_cross'));
     const out = result(ctx, parts);
     if (!out) fail(tr('model.brep_bodies.split.nothing_left'));
     hintAll(ctx, f, parts.filter((p) => p.id));
-    return { replace: out };
+    return { replace: out, split };
   };
 
   // 0.13 ORS4.28: built by Exact Solids only (said in words on the reference kernel)
+  FEATURES.offsetbody = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.offsetbody') }));   // 0.15: the Exact Solids add-on builds it (krn-build.js)
   FEATURES.envelope = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.envelope') }));
   FEATURES.web = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.web') }));
   FEATURES.cells = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.cells') }));
+
+  FEATURES.slidepocket = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.slidepocket') }));   // 0.15 MW.735
+  FEATURES.weld = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.weld') }));   // 0.15
 
   // ---------------------------------------------------------------- Remove body (0.13 ORS4.28)
   /** The bodies leave the part: everything after this step is built without them (what made them stays in the history). */
@@ -413,6 +461,7 @@ export function installBodies(FEATURES, lib) {
     const used = groups.flatMap((g) => g.solids);
     const parts = others(ctx, used).map((so) => ({ shape: so, names: ctx.names, id: bodyOf(ctx, so) }));
     const move = { bodies: {}, ...(frames ? { from: frames.from, to: frames.to } : {}) };   // the page maps picks back and draws the frames
+    if (f.mode === 'rotate') { const ax = axisOf(f, ctx); move.axis = { o: [...ax.o], d: [...ax.d] }; }   // 0.15 MW.875: the page puts the turn ring on it
     for (const g of groups) for (const so of g.solids) {
       const moved = transformed(ctx, so, M4, f.copy ? `@${f.id}#1` : '');
       if (f.copy) parts.push({ shape: so, names: ctx.names, id: g.id }, { ...moved, id: `${g.id}@${f.id}#1` });
@@ -580,8 +629,9 @@ export function installBodies(FEATURES, lib) {
     const { H } = ctx;
     const useBodies = f.bodies && f.bodies.length;
     if (!useBodies && !f.seeds.length) fail(tr('model.brep_bodies.path.pick_seeds'));
-    const path = lib.pathWire(ctx, f.path, 'path');
-    const pc = pathCurve(ctx, path.wire);
+    let path, pc;
+    if (PJ.hasJoined(f.path)) { pc = PJ.joinedPath(ctx.part, f.path); if (pc.error) fail(pc.error); path = pc; }   // 0.15: a Surfaces curve
+    else { path = lib.pathWire(ctx, f.path, 'path'); pc = pathCurve(ctx, path.wire); }
     if (!(pc.L > 1e-9)) fail(tr('model.brep_bodies.path.no_length'));
     // what is copied, and where it sits now (the centre of its box picks the start along the path)
     let seedShapes = [];

@@ -16,6 +16,8 @@
  *   importFile(state, file, defaults, o)        → { ok, state, added, skipped, unknown, wrongType } | { ok: false, code }
  * Codes: name_empty, name_long, name_used, limit, missing, nothing_before, format, app, version, empty.
  */
+import { clean as cleanNewDesign } from './new-design-defaults.js';   // 0.15 MW.675
+
 export const STORE_KEY = 'partcraft.settings.profiles';
 export const FORMAT = 'partcraft-settings';
 export const FILE_VERSION = 1;
@@ -45,6 +47,7 @@ const RULES = {
   turnSpeed: SPEED, panSpeed: SPEED, zoomSpeed: SPEED,
   mouseSet: (v) => ['partcraft', 'right', 'middle', 'both', 'click', 'own'].includes(v),
   ownButtons: okOwn,
+  newDesignDefaults: (v) => v === null || (!!cleanNewDesign(v) && JSON.stringify(v).length < 6000),   // 0.15 MW.675
   touchTwo: (v) => v === 'turn' || v === 'pan',
   turnStep: (v) => [0, 5, 10, 15, 30, 45, 90].includes(v),
 };

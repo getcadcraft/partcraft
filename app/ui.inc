@@ -30,6 +30,7 @@ $__tools = [
         ['new', 'file-earmark-plus', Lang::t('ui.tb.file.new'), Lang::t('ui.tb.file.new.title')],
         ['open', 'folder2-open', Lang::t('ui.tb.file.open'), Lang::t('ui.tb.file.open.title')],
         ['save', 'download', Lang::t('ui.tb.file.save'), Lang::t('ui.tb.file.save.title')],
+        ['design-kind', 'boxes', Lang::t('ui.tb.file.design_kind'), Lang::t('ui.tb.file.design_kind.title')],   // 0.15 MW.392
         ['save-older', 'clock-history', Lang::t('ui.tb.file.save_older'), Lang::t('ui.tb.file.save_older.title')],   // 0.11 DC.27: a copy for 0.10 and older (Save writes the large ids)
         ['restore-points', 'bookmark-star', Lang::t('ui.tb.file.restore_points'), Lang::t('ui.tb.file.restore_points.title')],   // 0.14 MW.357
         ['revert-saved', 'arrow-counterclockwise', Lang::t('ui.tb.file.revert_saved'), Lang::t('ui.tb.file.revert_saved.title')],   // 0.14 MW.357
@@ -86,6 +87,7 @@ $__tools = [
         ['dr-datum', 'triangle', Lang::t('ui.tb.drawing.dr_datum'), Lang::t('ui.tb.drawing.dr_datum.title')],
         ['dr-fcf', 'border-outer', Lang::t('ui.tb.drawing.dr_fcf'), Lang::t('ui.tb.drawing.dr_fcf.title')],
         ['dr-finish', 'check2', Lang::t('ui.tb.drawing.dr_finish'), Lang::t('ui.tb.drawing.dr_finish.title')],
+        ['dr-edge', 'arrow-return-right', Lang::t('ui.tb.drawing.dr_edge'), Lang::t('ui.tb.drawing.dr_edge.title')],   /* MW.726 */
         ['dr-detail', 'zoom-in', Lang::t('ui.tb.drawing.dr_detail'), Lang::t('ui.tb.drawing.dr_detail.title')],
         ['dr-pdf', 'file-earmark-pdf', Lang::t('ui.tb.drawing.dr_pdf'), Lang::t('ui.tb.drawing.dr_pdf.title')],
         ['dr-svg', 'filetype-svg', Lang::t('ui.tb.drawing.dr_svg'), Lang::t('ui.tb.drawing.dr_svg.title')],   /* 0.14 MW.167 */
@@ -101,10 +103,13 @@ $__tools = [
         ['asm-insert-sub', 'diagram-3', Lang::t('ui.tb.assembly.asm_insert_sub'), Lang::t('ui.tb.assembly.asm_insert_sub.title')],   // ORS4.4
         ['asm-place', 'bullseye', Lang::t('ui.tb.assembly.asm_place'), Lang::t('ui.tb.assembly.asm_place.title')],   // 0.14 MW.281
         ['asm-joint', 'link-45deg', Lang::t('ui.tb.assembly.asm_joint'), Lang::t('ui.tb.assembly.asm_joint.title')],
+        ['asm-tangent', 'record-circle', Lang::t('ui.tb.assembly.asm_tangent'), Lang::t('ui.tb.assembly.asm_tangent.title')],   // MW.82
         ['asm-center', 'distribute-horizontal', Lang::t('ui.tb.assembly.asm_center'), Lang::t('ui.tb.assembly.asm_center.title')],   // 0.14 MW.395
+        ['asm-frames', 'bounding-box-circles', Lang::t('ui.tb.assembly.asm_frames'), Lang::t('ui.tb.assembly.asm_frames.title')],   // MW.781
         ['asm-group', 'lock', Lang::t('ui.tb.assembly.asm_group'), Lang::t('ui.tb.assembly.asm_group.title')],   // 0.14 MW.366
         ['asm-couple', 'gear', Lang::t('ui.tb.assembly.asm_couple'), Lang::t('ui.tb.assembly.asm_couple.title')],   // ORS4.4
         ['asm-fasten', 'nut', Lang::t('ui.tb.assembly.asm_fasten'), Lang::t('ui.tb.assembly.asm_fasten.title')],   // ORS4.16
+        ['asm-cut', 'scissors', Lang::t('ui.tb.assembly.asm_cut'), Lang::t('ui.tb.assembly.asm_cut.title')],   // MW.782
         ['asm-check', 'exclamation-diamond', Lang::t('ui.tb.assembly.asm_check'), Lang::t('ui.tb.assembly.asm_check.title')],
         ['asm-clearance', 'arrows-collapse-vertical', Lang::t('ui.tb.assembly.asm_clearance'), Lang::t('ui.tb.assembly.asm_clearance.title')],   // 0.14 MW.174
         ['asm-socket-reach', 'wrench', Lang::t('ui.tb.assembly.asm_socket_reach'), Lang::t('ui.tb.assembly.asm_socket_reach.title')],   // 0.14 MW.121
@@ -113,7 +118,9 @@ $__tools = [
         ['asm-contact', 'layers-half', Lang::t('ui.tb.assembly.asm_contact'), Lang::t('ui.tb.assembly.asm_contact.title')],
         ['asm-slow', 'hourglass-split', Lang::t('ui.tb.assembly.asm_slow'), Lang::t('ui.tb.assembly.asm_slow.title')],   // 0.13 MW.119
         ['asm-simplify', 'box-seam', Lang::t('ui.tb.assembly.asm_simplify'), Lang::t('ui.tb.assembly.asm_simplify.title')],   // 0.14 MW.154
+        ['asm-envelope', 'bounding-box-circles', Lang::t('ui.tb.assembly.asm_envelope'), Lang::t('ui.tb.assembly.asm_envelope.title')],   // 0.15 MW.632
         ['asm-fasteners', 'nut-fill', Lang::t('ui.tb.assembly.asm_fasteners'), Lang::t('ui.tb.assembly.asm_fasteners.title')],   // 0.14 MW.142
+        ['asm-stacks', 'layers', Lang::t('ui.tb.assembly.asm_stacks'), Lang::t('ui.tb.assembly.asm_stacks.title')],   // 0.15 MW.747
         ['asm-edit', 'pencil', Lang::t('ui.tb.assembly.asm_edit'), Lang::t('ui.tb.assembly.asm_edit.title')],
         ['asm-close', 'x-square', Lang::t('ui.tb.assembly.asm_close'), Lang::t('ui.tb.assembly.asm_close.title')],
     ],
@@ -149,6 +156,7 @@ $__tools = [
               <div class="pc-menu-list" role="menu">
                 <?php foreach ([
                     ['revolve-cut', 'arrow-clockwise', Lang::t('ui.tb.fmore.revolve_cut'), Lang::t('ui.tb.fmore.revolve_cut.title')],
+                    ['pointpattern', 'grid-3x3-gap', Lang::t('ui.tb.fmore.pointpattern'), Lang::t('ui.tb.fmore.pointpattern.title')],   /* 0.15 MW.783: Point pattern had no menu entry */
                     ['sketch-photo', 'image', Lang::t('ui.tb.fmore.sketch_photo'), Lang::t('ui.tb.fmore.sketch_photo.title')],
                     ['sketch-magnet', 'magnet', Lang::t('ui.tb.fmore.sketch_magnet'), Lang::t('ui.tb.fmore.sketch_magnet.title')],   /* 0.8 SG.7+ */
                     ['sketch-estatic', 'lightning-charge', Lang::t('ui.tb.fmore.sketch_estatic'), Lang::t('ui.tb.fmore.sketch_estatic.title')],   /* 0.14 MW.429 */
@@ -166,8 +174,10 @@ $__tools = [
                     ['boxlid-sizes', 'box-seam', Lang::t('ui.tb.fmore.boxlid_sizes'), Lang::t('ui.tb.fmore.boxlid_sizes.title')],   /* 0.13 MW.21 */
                     ['boxlid-opening', 'box-arrow-in-down', Lang::t('ui.tb.fmore.boxlid_opening'), Lang::t('ui.tb.fmore.boxlid_opening.title')],   /* 0.13 MW.21 */
                     ['lipgroove', 'front', Lang::t('ui.tb.fmore.lipgroove'), Lang::t('ui.tb.fmore.lipgroove.title')],   /* 0.14 MW.148 */
+                    ['tabslot', 'layout-split', Lang::t('ui.tb.fmore.tabslot'), Lang::t('ui.tb.fmore.tabslot.title')],   /* 0.15 MW.753 */
                     ['cutter', 'scissors', Lang::t('ui.tb.fmore.cutter'), Lang::t('ui.tb.fmore.cutter.title')],   /* 0.13 MW.56 */
                     'ui.tb.fmore.h.hardware',
+                    ['keep-place-hardware', 'pin-angle', Lang::t('ui.tb.fmore.keep_place'), Lang::t('ui.tb.fmore.keep_place.title')],   /* 0.15 MW.468: a tick */
                     ['hardware-standoff', 'tools', Lang::t('ui.tb.fmore.hardware_standoff'), Lang::t('ui.tb.fmore.hardware_standoff.title')],   /* 0.13 MW.30 */
                     ['hardware-clip', 'paperclip', Lang::t('ui.tb.fmore.hardware_clip'), Lang::t('ui.tb.fmore.hardware_clip.title')],   /* 0.13 MW.30 */
                     ['hardware-hinge', 'door-open', Lang::t('ui.tb.fmore.hardware_hinge'), Lang::t('ui.tb.fmore.hardware_hinge.title')],   /* 0.13 MW.30 */
@@ -175,20 +185,38 @@ $__tools = [
                     ['hardware-bracket', 'bounding-box-circles', Lang::t('ui.tb.fmore.hardware_bracket'), Lang::t('ui.tb.fmore.hardware_bracket.title')],   /* 0.13 MW.92 */
                     ['hardware-hook', 'arrow-return-right', Lang::t('ui.tb.fmore.hardware_hook'), Lang::t('ui.tb.fmore.hardware_hook.title')],   /* 0.13 MW.93 */
                     ['hardware-bearing', 'record-circle-fill', Lang::t('ui.tb.fmore.hardware_bearing'), Lang::t('ui.tb.fmore.hardware_bearing.title')],   /* 0.14 MW.138 */
+                    ['hardware-pulley', 'disc', Lang::t('ui.tb.fmore.hardware_pulley'), Lang::t('ui.tb.fmore.hardware_pulley.title')],   /* 0.15 MW.774 */
                     ['hardware-spline', 'asterisk', Lang::t('ui.tb.fmore.hardware_spline'), Lang::t('ui.tb.fmore.hardware_spline.title')],   /* 0.14 MW.138 */
                     ['hardware-cableclip', 'usb-plug', Lang::t('ui.tb.fmore.hardware_cableclip'), Lang::t('ui.tb.fmore.hardware_cableclip.title')],   /* 0.14 MW.187 */
                     ['hardware-magnetpocket', 'magnet', Lang::t('ui.tb.fmore.hardware_magnetpocket'), Lang::t('ui.tb.fmore.hardware_magnetpocket.title')],   /* 0.14 MW.187 */
+                    ['hardware-nfcpocket', 'broadcast', Lang::t('ui.tb.fmore.hardware_nfcpocket'), Lang::t('ui.tb.fmore.hardware_nfcpocket.title')],   /* 0.15 MW.671 */
+                    ['hardware-spring', 'bezier', Lang::t('ui.tb.fmore.hardware_spring'), Lang::t('ui.tb.fmore.hardware_spring.title')],   /* 0.15 MW.677 */
                     ['hardware-honeypanel', 'hexagon', Lang::t('ui.tb.fmore.hardware_honeypanel'), Lang::t('ui.tb.fmore.hardware_honeypanel.title')],   /* 0.14 MW.187 */
                     ['hardware-openbox', 'box', Lang::t('ui.tb.fmore.hardware_openbox'), Lang::t('ui.tb.fmore.hardware_openbox.title')],   /* 0.14 MW.187 */
                     ['hardware-clamp', 'circle', Lang::t('ui.tb.fmore.hardware_clamp'), Lang::t('ui.tb.fmore.hardware_clamp.title')],   /* 0.14 MW.459 */
                     ['hardware-handle', 'bag', Lang::t('ui.tb.fmore.hardware_handle'), Lang::t('ui.tb.fmore.hardware_handle.title')],
                     ['hardware-seatpad', 'bullseye', Lang::t('ui.tb.fmore.hardware_seatpad'), Lang::t('ui.tb.fmore.hardware_seatpad.title')],   /* 0.14 MW.525 */
+                    ['hardware-cablechannel', 'distribute-horizontal', Lang::t('ui.tb.fmore.hardware_cablechannel'), Lang::t('ui.tb.fmore.hardware_cablechannel.title')],   /* 0.15 MW.650 */
+                    ['hardware-cablechain', 'link-45deg', Lang::t('ui.tb.fmore.hardware_cablechain'), Lang::t('ui.tb.fmore.hardware_cablechain.title')],
+                    ['hardware-fanmount', 'fan', Lang::t('ui.tb.fmore.hardware_fanmount'), Lang::t('ui.tb.fmore.hardware_fanmount.title')],   /* 0.15 MW.646 */
+                    ['hardware-fanblank', 'square-fill', Lang::t('ui.tb.fmore.hardware_fanblank'), Lang::t('ui.tb.fmore.hardware_fanblank.title')],   /* 0.15 MW.646 */
+                    ['hardware-monitorplate', 'display', Lang::t('ui.tb.fmore.hardware_monitorplate'), Lang::t('ui.tb.fmore.hardware_monitorplate.title')],   /* 0.15 MW.646 */
+                    ['hardware-keyhole', 'key', Lang::t('ui.tb.fmore.hardware_keyhole'), Lang::t('ui.tb.fmore.hardware_keyhole.title')],   /* 0.15 MW.645 */
+                    ['hardware-cleat', 'layers-half', Lang::t('ui.tb.fmore.hardware_cleat'), Lang::t('ui.tb.fmore.hardware_cleat.title')],   /* 0.15 MW.645 */
+                    ['hardware-adhesive', 'bandaid', Lang::t('ui.tb.fmore.hardware_adhesive'), Lang::t('ui.tb.fmore.hardware_adhesive.title')],   /* 0.15 MW.645 */
+                    ['hardware-zipslot', 'link-45deg', Lang::t('ui.tb.fmore.hardware_zipslot'), Lang::t('ui.tb.fmore.hardware_zipslot.title')],   /* 0.15 MW.645 */
+                    ['hardware-zipanchor', 'pin-angle', Lang::t('ui.tb.fmore.hardware_zipanchor'), Lang::t('ui.tb.fmore.hardware_zipanchor.title')],   /* 0.15 MW.645 */
+                    ['hardware-boardpegs', 'grid-3x3-gap', Lang::t('ui.tb.fmore.hardware_boardpegs'), Lang::t('ui.tb.fmore.hardware_boardpegs.title')],   /* 0.15 MW.794 */
+                    ['hardware-boardjoiner', 'layout-split', Lang::t('ui.tb.fmore.hardware_boardjoiner'), Lang::t('ui.tb.fmore.hardware_boardjoiner.title')],   /* 0.15 MW.805 */
+                    ['hardware-boardpanel', 'grid-3x3', Lang::t('ui.tb.fmore.hardware_boardpanel'), Lang::t('ui.tb.fmore.hardware_boardpanel.title')],   /* 0.15 */
                     'ui.tb.fmore.h.gears',
                     ['gear-spur', 'gear', Lang::t('ui.tb.fmore.gear_spur'), Lang::t('ui.tb.fmore.gear_spur.title')],   /* 0.13 MW.18 */
                     ['gear-helical', 'gear-wide', Lang::t('ui.tb.fmore.gear_helical'), Lang::t('ui.tb.fmore.gear_helical.title')],   /* 0.13 MW.18 */
                     ['gear-herringbone', 'gear-wide-connected', Lang::t('ui.tb.fmore.gear_herringbone'), Lang::t('ui.tb.fmore.gear_herringbone.title')],   /* 0.13 MW.18 */
                     ['gear-ring', 'record-circle', Lang::t('ui.tb.fmore.gear_ring'), Lang::t('ui.tb.fmore.gear_ring.title')],   /* 0.13 MW.18 */
                     ['gear-rack', 'distribute-horizontal', Lang::t('ui.tb.fmore.gear_rack'), Lang::t('ui.tb.fmore.gear_rack.title')],   /* 0.13 MW.18 */
+                    'ui.tb.fmore.h.edges',
+                    ['edgeprofile', 'bezier2', Lang::t('ui.tb.fmore.edgeprofile'), Lang::t('ui.tb.fmore.edgeprofile.title')],   /* 0.15 MW.335 */
                     ['knurl', 'border-all', Lang::t('ui.tb.fmore.knurl'), Lang::t('ui.tb.fmore.knurl.title')],   /* 0.13 MW.18 */
                     'ui.tb.fmore.h.kerfbend',
                     ['kerfbend', 'distribute-horizontal', Lang::t('ui.tb.fmore.kerfbend'), Lang::t('ui.tb.fmore.kerfbend.title')],   /* 0.14 MW.184 */
@@ -196,19 +224,32 @@ $__tools = [
                     ['cellgrid', 'grid-3x3', Lang::t('ui.tb.fmore.cellgrid'), Lang::t('ui.tb.fmore.cellgrid.title')],   /* 0.13 MW.27 */
                     'ui.tb.fmore.h.emboss',
                     ['emboss', 'fonts', Lang::t('ui.tb.fmore.emboss'), Lang::t('ui.tb.fmore.emboss.title')],   /* 0.13 ORS4.26 */
+                    'ui.tb.fmore.h.qrcode',
+                    ['qrcode', 'qr-code', Lang::t('ui.tb.fmore.qrcode'), Lang::t('ui.tb.fmore.qrcode.title')],   /* 0.15 MW.648 */
                     'ui.tb.fmore.h.dome',
                     ['dome', 'brightness-alt-high', Lang::t('ui.tb.fmore.dome'), Lang::t('ui.tb.fmore.dome.title')],   /* 0.13 MW.43 */
                     'ui.tb.fmore.h.deform',
                     ['deform', 'hourglass-split', Lang::t('ui.tb.fmore.deform'), Lang::t('ui.tb.fmore.deform.title')],   /* 0.14 MW.288 */
                     'ui.tb.fmore.h.scaleface',
                     ['scaleface', 'arrows-angle-contract', Lang::t('ui.tb.fmore.scaleface'), Lang::t('ui.tb.fmore.scaleface.title')],   /* 0.14 MW.400 */
+                    'ui.tb.fmore.h.moveface',
+                    ['moveface', 'arrows-move', Lang::t('ui.tb.fmore.moveface'), Lang::t('ui.tb.fmore.moveface.title')],   /* 0.15 MW.790 */
+                    'ui.tb.fmore.h.splitface',
+                    ['splitface', 'layout-split', Lang::t('ui.tb.fmore.splitface'), Lang::t('ui.tb.fmore.splitface.title')],   /* 0.15 MW.820 */
+                    'ui.tb.fmore.h.offsetface',
+                    ['offsetface', 'box-arrow-up', Lang::t('ui.tb.fmore.offsetface'), Lang::t('ui.tb.fmore.offsetface.title')],   /* 0.15 ORS4.27 */
+                    ['mergefaces', 'union', Lang::t('ui.tb.fmore.mergefaces'), Lang::t('ui.tb.fmore.mergefaces.title')],
+                    'ui.tb.fmore.h.resizehole',
+                    ['resizehole', 'circle', Lang::t('ui.tb.fmore.resizehole'), Lang::t('ui.tb.fmore.resizehole.title')],   /* 0.15 MW.811 */
                     'ui.tb.fmore.h.outlines',
                     ['outlines', 'bounding-box-circles', Lang::t('ui.tb.fmore.outlines'), Lang::t('ui.tb.fmore.outlines.title')],   /* 0.14 MW.387 */
                     'ui.tb.fmore.h.reference',
                     ['plane', 'square-half', Lang::t('ui.tb.fmore.plane'), Lang::t('ui.tb.fmore.plane.title')],
                     ['axis', 'arrows-vertical', Lang::t('ui.tb.fmore.axis'), Lang::t('ui.tb.fmore.axis.title')],
                     ['point', 'crosshair', Lang::t('ui.tb.fmore.point'), Lang::t('ui.tb.fmore.point.title')],
+                    ['points-table', 'table', Lang::t('ui.tb.fmore.points_table'), Lang::t('ui.tb.fmore.points_table.title')],   /* 0.15 MW.738 */
                     ['named-spot', 'flag', Lang::t('ui.tb.fmore.named_spot'), Lang::t('ui.tb.fmore.named_spot.title')],   /* 0.14 MW.270 */
+                    ['connector', 'plugin', Lang::t('ui.tb.fmore.connector'), Lang::t('ui.tb.fmore.connector.title')],   /* 0.14 MW.370 */
                     ['helix', 'tornado', Lang::t('ui.tb.fmore.helix'), Lang::t('ui.tb.fmore.helix.title')],   /* 0.13 MW.2 */
                     'ui.tb.fmore.h.sweep',
                     ['sweep', 'bezier2', Lang::t('ui.tb.fmore.sweep'), Lang::t('ui.tb.fmore.sweep.title')],
@@ -218,6 +259,8 @@ $__tools = [
                     ['draft', 'triangle-half', Lang::t('ui.tb.fmore.draft'), Lang::t('ui.tb.fmore.draft.title')],
                     'ui.tb.fmore.h.bodies',
                     ['combine', 'union', Lang::t('ui.tb.fmore.combine'), Lang::t('ui.tb.fmore.combine.title')],
+                    ['offsetbody', 'arrows-angle-expand', Lang::t('ui.tb.fmore.offsetbody'), Lang::t('ui.tb.fmore.offsetbody.title')],   /* 0.15 */
+                    ['slidepocket', 'box-arrow-in-right', Lang::t('ui.tb.fmore.slidepocket'), Lang::t('ui.tb.fmore.slidepocket.title')],   /* 0.15 MW.735 */
                     ['movebody', 'arrows-move', Lang::t('ui.tb.fmore.movebody'), Lang::t('ui.tb.fmore.movebody.title')],
                     ['scalebody', 'aspect-ratio', Lang::t('ui.tb.fmore.scalebody'), Lang::t('ui.tb.fmore.scalebody.title')],
                     ['pathpattern', 'bezier', Lang::t('ui.tb.fmore.pathpattern'), Lang::t('ui.tb.fmore.pathpattern.title')],
@@ -225,8 +268,10 @@ $__tools = [
                     ['removebody', 'eraser', Lang::t('ui.tb.fmore.removebody'), Lang::t('ui.tb.fmore.removebody.title')],   /* 0.13 ORS4.28 */
                     ['envelope', 'bounding-box', Lang::t('ui.tb.fmore.envelope'), Lang::t('ui.tb.fmore.envelope.title')],   /* 0.13 ORS4.28 */
                     ['cells', 'grid-1x2', Lang::t('ui.tb.fmore.cells'), Lang::t('ui.tb.fmore.cells.title')],
+                    ['boundaryfill', 'bounding-box-circles', Lang::t('ui.tb.fmore.boundaryfill'), Lang::t('ui.tb.fmore.boundaryfill.title')],   /* 0.15 */
                     ['web', 'diagram-2', Lang::t('ui.tb.fmore.web'), Lang::t('ui.tb.fmore.web.title')],
                     ['panels', 'layers', Lang::t('ui.tb.fmore.panels'), Lang::t('ui.tb.fmore.panels.title')],   /* 0.14 MW.427 */
+                    ['weld', 'lightning', Lang::t('ui.tb.fmore.weld'), Lang::t('ui.tb.fmore.weld.title')],   /* 0.15 */
                     'ui.tb.fmore.h.surfaces',
                     ['patch', 'bandaid', Lang::t('ui.tb.fmore.patch'), Lang::t('ui.tb.fmore.patch.title')],
                     ['surfloft', 'layers-half', Lang::t('ui.tb.fmore.surfloft'), Lang::t('ui.tb.fmore.surfloft.title')],
@@ -238,9 +283,9 @@ $__tools = [
                     ['trimsurf', 'scissors', Lang::t('ui.tb.fmore.trimsurf'), Lang::t('ui.tb.fmore.trimsurf.title')],
                 ] as $__m): ?>
                   <?php if (is_string($__m)): ?><hr><div class="pc-menu-h" role="presentation"><?= Lang::e($__m) ?></div><?php continue; endif; ?>
-                  <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= e($__m[3]) ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= e($__m[2]) ?></button><?php /* i18n-ignore: $__m holds Lang::t() texts */ ?>
+                  <button type="button" <?= $__m[0] === 'keep-place-hardware' ? 'role="menuitemcheckbox" aria-checked="false"' : 'role="menuitem"' ?> data-cmd="<?= e($__m[0]) ?>" title="<?= e($__m[3]) ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= e($__m[2]) ?></button><?php /* i18n-ignore: $__m holds Lang::t() texts */ ?>
                 <?php endforeach; ?>
-                <?php foreach (['ui.tb.fmore.h.details', ['rib', 'triangle', 'rib.menu'], ['thread', 'nut', 'thread.menu'], ['member', 'bounding-box', 'weld.menu'], ['generated', 'cpu', 'gb.menu'], 'ui.tb.fmore.h.sheet', ['sheetbase', 'file-earmark', 'sheet.menu.base_mesh'], ['sheetflange', 'arrow-90deg-up', 'sheet.menu.flange_mesh'], ['sheetcontour', 'bezier2', 'sheet.menu.contour'], ['sheetmiter', 'bounding-box-circles', 'sheet.menu.miter'], ['sheethem', 'arrow-return-left', 'sheet.menu.hem'], ['sheetjog', 'bar-chart-steps', 'sheet.menu.jog'], ['sheetbend', 'slash-lg', 'sheet.menu.bend'], ['sheetcorner', 'border-outer', 'sheet.menu.corner'], ['sheetseam', 'bounding-box', 'sheet.menu.seam'], ['sheetrip', 'scissors', 'sheet.menu.rip'], ['sheetconvert', 'arrow-left-right', 'sheet.menu.convert'], ['perforate', 'grid-3x3-gap', 'sheet.menu.perforate'], ['sheet-check', 'clipboard-check', 'sheet.menu.check']] as $__m): ?>
+                <?php foreach (['ui.tb.fmore.h.details', ['rib', 'triangle', 'rib.menu'], ['thread', 'nut', 'thread.menu'], ['member', 'bounding-box', 'weld.menu'], ['generated', 'cpu', 'gb.menu'], 'ui.tb.fmore.h.sheet', ['sheetbase', 'file-earmark', 'sheet.menu.base_mesh'], ['sheetflange', 'arrow-90deg-up', 'sheet.menu.flange_mesh'], ['sheetcontour', 'bezier2', 'sheet.menu.contour'], ['sheetmiter', 'bounding-box-circles', 'sheet.menu.miter'], ['sheethem', 'arrow-return-left', 'sheet.menu.hem'], ['sheetjog', 'bar-chart-steps', 'sheet.menu.jog'], ['sheetbend', 'slash-lg', 'sheet.menu.bend'], ['sheetcorner', 'border-outer', 'sheet.menu.corner'], ['sheetseam', 'bounding-box', 'sheet.menu.seam'], ['sheetjoin', 'sign-turn-right', 'sheet.menu.join'], ['sheetrip', 'scissors', 'sheet.menu.rip'], ['sheetform', 'record-circle', 'sheet.menu.form'], ['sheetconvert', 'arrow-left-right', 'sheet.menu.convert'], ['perforate', 'grid-3x3-gap', 'sheet.menu.perforate'], ['sheet-check', 'clipboard-check', 'sheet.menu.check']] as $__m): ?>
                   <?php if (is_string($__m)): ?><hr><div class="pc-menu-h" role="presentation"><?= Lang::e($__m) ?></div><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= Lang::e($__m[2] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e($__m[2]) ?></button>
                 <?php endforeach; ?>
@@ -251,7 +296,7 @@ $__tools = [
             <details class="pc-menu" data-drawing-menu hidden>
               <summary class="pc-tool" title="<?= Lang::e('draw.menu.title') ?>"><i class="bi bi-window-plus" aria-hidden="true"></i><span><?= Lang::e('draw.menu') ?></span></summary>
               <div class="pc-menu-list" role="menu">
-                <?php foreach ([['dr-section', 'layout-split', 'draw.menu.section'], ['dr-asection', 'chevron-compact-down', 'draw.menu.asection'], ['dr-ssection', 'bar-chart-steps', 'draw.menu.ssection'], ['dr-aux', 'arrow-up-right-square', 'draw.menu.aux'], ['dr-breakout', 'circle-half', 'draw.menu.breakout'], ['dr-breakrect', 'bounding-box', 'draw.menu.breakrect'], ['dr-breakpoly', 'bezier2', 'draw.menu.breakpoly'], ['dr-break', 'arrows-collapse-vertical', 'draw.menu.break'], null, ['dr-flat', 'bounding-box-circles', 'draw.menu.flat'], ['dr-addsheet', 'file-earmark-plus', 'draw.menu.addsheet']] as $__m): ?>
+                <?php foreach ([['dr-from3d', 'box', 'mw674.menu.from3d'], null, ['dr-section', 'layout-split', 'draw.menu.section'], ['dr-asection', 'chevron-compact-down', 'draw.menu.asection'], ['dr-ssection', 'bar-chart-steps', 'draw.menu.ssection'], ['dr-rsection', 'plus-square', 'draw.menu.rsection'], ['dr-vsection', 'arrow-clockwise', 'draw.menu.vsection'], ['dr-aux', 'arrow-up-right-square', 'draw.menu.aux'], ['dr-breakout', 'circle-half', 'draw.menu.breakout'], ['dr-breakrect', 'bounding-box', 'draw.menu.breakrect'], ['dr-breakpoly', 'bezier2', 'draw.menu.breakpoly'], ['dr-break', 'arrows-collapse-vertical', 'draw.menu.break'], null, ['dr-flat', 'bounding-box-circles', 'draw.menu.flat'], ['dr-addsheet', 'file-earmark-plus', 'draw.menu.addsheet']] as $__m): ?>
                   <?php if ($__m === null): ?><hr><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>" title="<?= Lang::e($__m[2] . '.title') ?>"><i class="bi bi-<?= e($__m[1]) ?>" aria-hidden="true"></i> <?= Lang::e($__m[2]) ?></button>
                 <?php endforeach; ?>
@@ -289,7 +334,7 @@ $__tools = [
                 <?php foreach ([
                     ['cut', Lang::t('ui.tb.editmenu.cut'), 'Ctrl+X'], ['copy', Lang::t('ui.tb.editmenu.copy'), 'Ctrl+C'], ['paste', Lang::t('ui.tb.editmenu.paste'), 'Ctrl+V'], ['paste-in-place', Lang::t('ui.tb.editmenu.paste_in_place'), 'Ctrl+Shift+V'],
                     ['duplicate', Lang::t('ui.tb.editmenu.duplicate'), 'Ctrl+D'], ['delete', Lang::t('ui.tb.editmenu.delete'), 'Delete'], null,
-                    ['select-all', Lang::t('ui.tb.editmenu.select_all'), 'Ctrl+A'], ['select-parallel', Lang::t('ui.tb.editmenu.select_parallel'), ''], ['select-by-rule', Lang::t('ui.tb.editmenu.select_by_rule'), ''], ['select-free', Lang::t('ui.tb.editmenu.select_free'), ''], ['select-surplus', Lang::t('ui.tb.editmenu.select_surplus'), ''], ['select-none', Lang::t('ui.tb.editmenu.select_none'), 'Esc'], null, ['ask-pin', Lang::t('ui.tb.editmenu.ask_pin'), ''], ['ask-pin-add', Lang::t('ui.tb.editmenu.ask_pin_add'), ''], ['ask-unpin', Lang::t('ui.tb.editmenu.ask_unpin'), ''], null, ['deleted-items', Lang::t('deleted.title'), ''], ['my-objects', Lang::t('myobj.title'), ''],   // 0.13 PO.3: My objects (no key)   // i18n-ignore: the third item of each is a key name (Ctrl+X, Delete, Esc) shown in <kbd>
+                    ['select-all', Lang::t('ui.tb.editmenu.select_all'), 'Ctrl+A'], ['select-parallel', Lang::t('ui.tb.editmenu.select_parallel'), ''], ['select-by-rule', Lang::t('ui.tb.editmenu.select_by_rule'), ''], ['select-tangent', Lang::t('ui.tb.editmenu.select_tangent'), ''], ['select-loop', Lang::t('ui.tb.editmenu.select_loop'), ''], ['select-sharp', Lang::t('ui.tb.editmenu.select_sharp'), ''], ['select-free', Lang::t('ui.tb.editmenu.select_free'), ''], ['select-surplus', Lang::t('ui.tb.editmenu.select_surplus'), ''], ['select-none', Lang::t('ui.tb.editmenu.select_none'), 'Esc'], null, ['ask-pin', Lang::t('ui.tb.editmenu.ask_pin'), ''], ['ask-pin-add', Lang::t('ui.tb.editmenu.ask_pin_add'), ''], ['ask-unpin', Lang::t('ui.tb.editmenu.ask_unpin'), ''], null, ['deleted-items', Lang::t('deleted.title'), ''], ['my-objects', Lang::t('myobj.title'), ''],   // 0.13 PO.3: My objects (no key)   // i18n-ignore: the third item of each is a key name (Ctrl+X, Delete, Esc) shown in <kbd>
                 ] as $__m): ?>
                   <?php if ($__m === null): ?><hr><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>"><?= e($__m[1]) ?><?php if ($__m[2] !== ''): ?> <kbd><?= e($__m[2]) ?></kbd><?php endif; ?></button><?php /* i18n-ignore: $__m[1] is a Lang::t() text, $__m[2] a key name */ ?>
@@ -314,7 +359,7 @@ $__tools = [
                     ['tool-xline', Lang::t('ui.tb.sketchmenu.xline'), ''], ['tool-xline-h', Lang::t('ui.tb.sketchmenu.xline_h'), ''], ['tool-xline-v', Lang::t('ui.tb.sketchmenu.xline_v'), ''], ['tool-xline-angle', Lang::t('ui.tb.sketchmenu.xline_angle'), ''], ['tool-xline-bisect', Lang::t('ui.tb.sketchmenu.xline_bisect'), ''], ['tool-xline-parallel', Lang::t('ui.tb.sketchmenu.xline_parallel'), ''], ['tool-xline-perp', Lang::t('ui.tb.sketchmenu.xline_perp'), ''], ['tool-xline-tangent', Lang::t('ui.tb.sketchmenu.xline_tangent'), ''], null,
                     ['tool-ellipse', Lang::t('ui.tb.sketchmenu.tool_ellipse'), ''], ['tool-ellipse-arc', Lang::t('ui.tb.sketchmenu.tool_ellipse_arc'), ''], ['tool-tangent-arc', Lang::t('ui.tb.sketchmenu.tool_tangent_arc'), ''], ['tool-conic', Lang::t('ui.tb.sketchmenu.tool_conic'), ''], ['tool-text', Lang::t('ui.tb.sketchmenu.tool_text'), ''], null,   // ORS4.20, 0.13 MW.7
                     ['tool-lpattern', Lang::t('ui.tb.sketchmenu.tool_lpattern'), ''], ['tool-cpattern', Lang::t('ui.tb.sketchmenu.tool_cpattern'), ''], ['tool-ppattern', Lang::t('ui.tb.sketchmenu.tool_ppattern'), ''], null,
-                    ['tool-project', Lang::t('ui.tb.sketchmenu.tool_project'), ''], ['tool-intersect', Lang::t('ui.tb.sketchmenu.tool_intersect'), ''], ['tool-outline', Lang::t('ui.tb.sketchmenu.tool_outline'), ''],
+                    ['tool-project', Lang::t('ui.tb.sketchmenu.tool_project'), ''], ['tool-surface-line', Lang::t('ui.tb.sketchmenu.surface_line'), ''], ['tool-intersect', Lang::t('ui.tb.sketchmenu.tool_intersect'), ''], ['tool-outline', Lang::t('ui.tb.sketchmenu.tool_outline'), ''], ['tool-swept', Lang::t('ui.tb.sketchmenu.tool_swept'), ''],
                 ] as $__m): ?>
                   <?php if ($__m === null): ?><hr><?php continue; endif; ?>
                   <button type="button" role="menuitem" data-cmd="<?= e($__m[0]) ?>"><?= e($__m[1]) ?><?php /* i18n-ignore: Lang::t() text and a shortcut key */ ?><?php if ($__m[2] !== ''): ?> <kbd><?= e($__m[2]) ?></kbd><?php endif; ?></button>
@@ -337,6 +382,7 @@ $__tools = [
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-dimension" title="<?= Lang::e('ui.tb.views.dimension.title') ?>"><?= Lang::e('ui.tb.views.dimension') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-ordinate" title="<?= Lang::e('ui.tb.views.ordinate.title') ?>"><?= Lang::e('ui.tb.views.ordinate') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-annots" title="<?= Lang::e('ui.tb.views.annots.title') ?>"><?= Lang::e('ui.tb.views.annots') ?></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-holes"><?= Lang::e('holes.menu') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-checks" title="<?= Lang::e('ui.tb.views.checks.title') ?>"><?= Lang::e('ui.tb.views.checks') ?></button>
                 <button type="button" role="menuitem" data-cmd="view-frame-check" title="<?= Lang::e('ui.tb.views.frame.title') ?>"><?= Lang::e('ui.tb.views.frame') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-refpics" title="<?= Lang::e('ui.tb.views.refpics.title') ?>"><?= Lang::e('ui.tb.views.refpics') ?></button>
@@ -345,6 +391,7 @@ $__tools = [
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-draft" title="<?= Lang::e('draft.menu.title') ?>"><?= Lang::e('draft.menu') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-zebra" title="<?= Lang::e('analysis.menu.zebra.title') ?>"><?= Lang::e('analysis.menu.zebra') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-curvature" title="<?= Lang::e('analysis.menu.curvature.title') ?>"><?= Lang::e('analysis.menu.curvature') ?></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-symmetry" title="<?= Lang::e('analysis.menu.symmetry.title') ?>"><?= Lang::e('analysis.menu.symmetry') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-hairs" title="<?= Lang::e('analysis.menu.hairs.title') ?>"><?= Lang::e('analysis.menu.hairs') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="view-continuity" title="<?= Lang::e('analysis.menu.continuity.title') ?>"><?= Lang::e('analysis.menu.continuity') ?></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="true" data-cmd="view-planes" title="<?= Lang::e('ui.tb.views.planes.title') ?>"><?= Lang::e('ui.tb.views.planes') ?></button>
@@ -353,10 +400,18 @@ $__tools = [
                 <button type="button" role="menuitemcheckbox" aria-checked="false" data-cmd="dr-readable" title="<?= Lang::e('draw.menu.readable.title') ?>"><?= Lang::e('draw.menu.readable') ?></button>
                 <button type="button" role="menuitem" data-cmd="view-body-next" title="<?= Lang::e('bodies.step.next.title') ?>"><?= Lang::e('input.cmd.view.body-next') ?> <kbd>N</kbd></button>
                 <button type="button" role="menuitem" data-cmd="view-body-prev" title="<?= Lang::e('bodies.step.prev.title') ?>"><?= Lang::e('input.cmd.view.body-prev') ?> <kbd>Shift+N</kbd></button>
+                <button type="button" role="menuitem" data-cmd="view-invert-hidden" title="<?= Lang::e('bodies.invert.title') ?>"><?= Lang::e('input.cmd.view.invert-hidden') ?></button>
                 <hr>
                 <?php foreach (['iso', 'front', 'back', 'top', 'bottom', 'right', 'left'] as $__v): ?>
                   <button type="button" role="menuitem" data-cmd="view-<?= e($__v) ?>"><?= Lang::e('ui.tb.view.' . $__v) ?></button>
                 <?php endforeach; ?>
+                <hr><?php /* MW.664: the home view saved with the design; roll and level (home-view-ui.js) */ ?>
+                <button type="button" role="menuitem" data-cmd="view-home"><?= Lang::e('input.cmd.view.home') ?> <kbd>Home</kbd></button>
+                <button type="button" role="menuitem" data-cmd="view-home-set" title="<?= Lang::e('homeview.set.hint') ?>"><?= Lang::e('input.cmd.view.home-set') ?></button>
+                <button type="button" role="menuitem" data-cmd="view-home-reset"><?= Lang::e('input.cmd.view.home-reset') ?></button>
+                <button type="button" role="menuitem" data-cmd="view-roll-left"><?= Lang::e('input.cmd.view.roll-left') ?> <kbd>Alt+←</kbd></button>
+                <button type="button" role="menuitem" data-cmd="view-roll-right"><?= Lang::e('input.cmd.view.roll-right') ?> <kbd>Alt+→</kbd></button>
+                <button type="button" role="menuitem" data-cmd="view-level"><?= Lang::e('input.cmd.view.level') ?></button>
                 <hr><?php /* 0.14 MW.160: views saved by name; the list is drawn by named-views-ui.js */ ?>
                 <button type="button" role="menuitem" data-cmd="view-save" title="<?= Lang::e('namedviews.save.hint') ?>"><?= Lang::e('namedviews.save') ?></button>
                 <div class="pc-views" data-saved-views></div>
@@ -370,8 +425,10 @@ $__tools = [
             <details class="pc-menu" data-import-menu><?php /* SU.615, DC.125: one compact menu, so the File group stays narrow */ ?>
               <summary class="pc-tool" title="<?= Lang::e('ui.tb.import.title') ?>"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span><?= Lang::e('ui.tb.import') ?></span></summary>
               <div class="pc-menu-list" role="menu">
+                <button type="button" role="menuitem" data-cmd="open-no-points" title="<?= Lang::e('ui.tb.file.open_no_points.title') ?>"><?= Lang::e('ui.tb.file.open_no_points') ?></button><?php /* 0.15 MW.731 */ ?>
                 <button type="button" role="menuitem" data-cmd="open-link" title="<?= Lang::e('ui.tb.file.open_link.title') ?>"><?= Lang::e('ui.tb.file.open_link') ?></button>
                 <button type="button" role="menuitem" data-cmd="open-many-step" title="<?= Lang::e('ui.tb.file.open_many.title') ?>"><?= Lang::e('ui.tb.file.open_many') ?></button>
+                <button type="button" role="menuitem" data-cmd="several-files" title="<?= Lang::e('ui.tb.file.several.title') ?>"><?= Lang::e('ui.tb.file.several') ?></button>
                 <button type="button" role="menuitem" data-cmd="import-dxf" title="<?= Lang::e('ui.tb.file.import_dxf.title') ?>"><?= Lang::e('ui.tb.file.import_dxf') ?></button>
               </div>
             </details>
@@ -384,6 +441,7 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="export-make-molding" title="<?= Lang::e('ui.tb.export.make-molding.title') ?>"><?= Lang::e('ui.tb.export.make-molding') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-scaled" title="<?= Lang::e('ui.tb.export.scaled.title') ?>"><?= Lang::e('ui.tb.export.scaled') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-split" title="<?= Lang::e('ui.tb.export.split.title') ?>"><?= Lang::e('ui.tb.export.split') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-cut-threads" title="<?= Lang::e('thread.export.menu.title') ?>"><?= Lang::e('thread.export.menu') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-stl"><?= Lang::e('ui.tb.export.stl') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-3mf"><?= Lang::e('ui.tb.export.3mf') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-fbx"><?= Lang::e('ui.tb.export.fbx') ?></button><?php /* 0.13 ORS5.2 */ ?>
@@ -391,6 +449,7 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="export-glb"><?= Lang::e('mw169.menu.glb') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-ply"><?= Lang::e('mw169.menu.ply') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-asm-print"><?= Lang::e('ui.tb.export.asmprint') ?></button><?php /* 0.13 MW.62 */ ?>
+                <button type="button" role="menuitem" data-cmd="export-print-overview"><?= Lang::e('mw758.menu') ?></button><?php /* 0.15 MW.758 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-asm-pack"><?= Lang::e('ui.tb.export.pack3d') ?></button><?php /* 0.14 MW.442 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-flat-dxf"><?= Lang::e('ui.tb.export.flatdxf') ?></button><?php /* 0.14 MW.343 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-step"><?= Lang::e('ui.tb.export.step') ?></button>
@@ -485,6 +544,7 @@ $__tools = [
       <span class="pc-chip" data-sketch-state><?= Lang::e('ui.stage.sketch_state') ?></span>
       <span class="pc-sketch-name" data-sketch-name></span>
       <button type="button" class="pc-btn btn-line btn-xs-cc" data-sketch-grid aria-pressed="false"><i class="bi bi-grid-3x3" aria-hidden="true"></i> <span data-sketch-grid-text><?= Lang::e('ui.sketch.grid') ?></span></button>
+      <button type="button" class="pc-btn btn-line btn-xs-cc" data-sketch-grid-spacing title="<?= Lang::e('pc.grid.button.title') ?>"><?= Lang::e('pc.grid.button') ?></button>
     </div>
     <div class="pc-touchbar" role="toolbar" aria-label="<?= Lang::e('touch.bar') ?>" data-touchbar hidden>
       <button type="button" class="pc-touchbtn btn-line btn-xs-cc" data-touch="add" aria-pressed="false" title="<?= Lang::e('touch.add.title') ?>"><i class="bi bi-plus-square" aria-hidden="true"></i> <?= Lang::e('touch.add') ?></button>
@@ -519,7 +579,8 @@ $__tools = [
     <output class="pc-coords" data-coords></output>
     <span class="pc-status-msg" data-status role="status" aria-live="polite"></span>
     <select class="pc-select pc-unit-switch" data-unit-switch aria-label="<?= Lang::e('pc.units.switch') ?>" title="<?= Lang::e('pc.units.switch.title') ?>">
-      <?php foreach (['mm', 'cm', 'm', 'in', 'infrac', 'ftin'] as $__u): ?><option value="<?= $__u ?>"><?= Lang::e('pc.units.' . $__u) ?></option><?php endforeach; ?>
+      <?php foreach (['mm', 'cm', 'm', 'ft', 'in', 'infrac', 'ftin'] as $__u): ?><option value="<?= $__u ?>"><?= Lang::e('pc.units.' . $__u) ?></option><?php endforeach; ?>
+      <option value="own-new"><?= Lang::e('pc.units.own_new') ?></option>
     </select>
     <select class="pc-select pc-unit-switch" data-unit-places aria-label="<?= Lang::e('pc.units.places') ?>" title="<?= Lang::e('pc.units.places.title') ?>">
       <option value=""><?= Lang::e('pc.units.places.auto') ?></option>

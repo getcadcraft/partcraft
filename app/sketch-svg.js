@@ -294,6 +294,16 @@ function rootMap(svg) {
   return [[UNIT_MM.px, 0, 0, UNIT_MM.px, 0, 0], null, 'px'];
 }
 
+/** The root's page size in mm: its width and height, else its viewBox as CSS pixels; null when it names neither. */
+function pageOf(svg) {
+  const size = rootMap(svg)[1];
+  if (size) return size;
+  const vb = nums(svg.attrs.viewbox);
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) return { w: vb[2] * UNIT_MM.px, h: vb[3] * UNIT_MM.px };
+  const W = lengthMm(svg.attrs.width), H = lengthMm(svg.attrs.height);
+  return W && H && W.mm > 0 && H.mm > 0 ? { w: W.mm, h: H.mm } : null;
+}
+
 /** Read an SVG file's text: every curve in mm, y up, the lower-left corner of what is drawn at (0, 0). */
 export function readSvg(text) {
   const tree = xmlTree(text);
@@ -302,6 +312,7 @@ export function readSvg(text) {
   const ids = new Map();
   (function index(n) { if (n.attrs.id) ids.set(n.attrs.id, n); for (const c of n.children) index(c); })(svg);
   const [base, , unit] = rootMap(svg);
+  const page = pageOf(svg);   // MW.663: the drawing's page, mm (null: the file names none)
   const flip = mul([1, 0, 0, -1, 0, 0], base);
   const curves = [], strokes = [], skipped = {}, texts = [], textSkipped = {}, fontsNamed = new Set();
   const skip = (k) => { skipped[k] = (skipped[k] || 0) + 1; };
@@ -404,7 +415,7 @@ export function readSvg(text) {
   const out = curves.map((q) => mapCurve(shift, q));
   const outStrokes = strokes.map((x) => ({ ...x }));
   const outTexts = texts.map((t) => ({ ...t, x: t.x - b.x0, y: t.y - b.y0 }));
-  return { curves: out, strokes: outStrokes, texts: outTexts, textSkipped, fontsNamed: [...fontsNamed], size: { w: b.x1 - b.x0, h: b.y1 - b.y0 }, unit, skipped, count: out.length };
+  return { curves: out, strokes: outStrokes, texts: outTexts, textSkipped, fontsNamed: [...fontsNamed], size: { w: b.x1 - b.x0, h: b.y1 - b.y0 }, unit, skipped, count: out.length, page, origin: [b.x0, b.y0] };   // origin (MW.663): add it to a point for its place from the page's top left, y up (negative)
 }
 
 // ---------------------------------------------------------------- size

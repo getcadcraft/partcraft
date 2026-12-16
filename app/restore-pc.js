@@ -42,6 +42,7 @@ export function snapshotText(part) {
   const rest = { ...(part.addonData || {}) };
   delete rest[KEY];
   const copy = { ...part };
+  delete copy.attachments;   // 0.15 MW.691: attached files are not geometry, and would not fit a point
   if (Object.keys(rest).length) copy.addonData = rest; else delete copy.addonData;
   return P.toJSON(copy);
 }
@@ -71,6 +72,21 @@ export function remove(part, id) { const d = readData(part); d.list = RC.removeP
 export function rename(part, id, name) { const d = readData(part); d.list = RC.renamePoint(d.list, id, String(name).slice(0, 80)); writeData(part, d); }
 export function setAuto(part, on) { const d = readData(part); d.auto = !!on; writeData(part, d); }
 
+/** 0.15 MW.731: the text of a part file with its restore points left out, before the part is built (nothing is unpacked). The "a point at
+ *  every save" switch stays. → { text, n, size } (n points, size = the characters their list took), or null when it is not a part file. */
+export function stripPoints(text) {
+  let j; try { j = JSON.parse(text); } catch { return null; }
+  if (!j || typeof j !== 'object' || j.format !== P.FORMAT) return null;
+  const a = j.addonData;
+  if (!a || typeof a !== 'object' || !Object.prototype.hasOwnProperty.call(a, KEY)) return { text, n: 0, size: 0 };
+  const raw = a[KEY];
+  const n = raw && Array.isArray(raw.list) ? raw.list.length : 0;
+  const size = n ? JSON.stringify(raw.list).length : 0;
+  if (raw && raw.auto === true) a[KEY] = { list: [], auto: true }; else delete a[KEY];
+  if (!Object.keys(a).length) delete j.addonData;
+  return { text: JSON.stringify(j), n, size };
+}
+
 export async function textOf(point) {
   const text = await RC.unpackSnapshot(point.z);
   JSON.parse(text);   // a point that does not read is refused before anything changes
@@ -81,6 +97,7 @@ export async function textOf(point) {
 export function putBack(part, text, keepPoints = true) {
   const keep = keepPoints ? AD.get(part, KEY) : null;
   const next = P.readPart(text);
+  if (keepPoints && part.attachments) next.attachments = part.attachments;   // 0.15 MW.691: a point has none; Revert (keepPoints false) takes the saved list
   for (const k of Object.keys(part)) delete part[k];
   Object.assign(part, next);
   if (keep) AD.set(part, KEY, keep); else AD.set(part, KEY, null);

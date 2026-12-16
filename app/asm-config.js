@@ -87,6 +87,37 @@ export function insertConfigured(asm, source, name, { place = null } = {}) {
   return A.insertPart(asm, null, { pid, place });
 }
 
+/** The first free "<name> (n)", n from 2; a number the name already ends in is counted on from. */
+function newPartName(asm, name) {
+  const stem = String(name).replace(/ \((?:[2-9]|[1-9]\d+)\)$/, '');
+  const used = new Set(Object.values(asm.parts).flatMap((e) => [e.name, e.part.name]).map((x) => String(x).toLowerCase()));
+  let n = 2, out;
+  do { const end = ' (' + n++ + ')'; out = stem.slice(0, 120 - end.length) + end; } while (used.has(out.toLowerCase()));
+  return out;
+}
+
+/** A separate copy of an instance's part, placed once at `place`: its own part, so editing it changes nothing else. The copy of a
+ *  linked part is not linked, and it gets no part number (a number names one part). → { inst, from: the old label, file: the link's
+ *  file or null }. Joints, pattern membership and cuts made in the assembly belong to the old instance and are not carried. */
+export function copyAsNewPart(asm, instId, { place = null } = {}) {
+  const src = asm.instances.find((i) => i.id === instId), old = src && asm.parts[src.part];
+  if (!old) throw new Error(t('mw181.err_no_part'));
+  if (old.part.mirrored) throw new Error(t('mw850.err_mirrored', { name: src.name }));
+  const { number, link, handedOf, cfg, ...keep } = old;
+  const name = newPartName(asm, old.name);
+  const entry = { ...structuredClone(keep), name };
+  entry.part.name = name;
+  if (cfg) {   // a family of its own: editing one must not rewrite the other's configurations (followEdit)
+    const saved = structuredClone(cfg.saved);
+    entry.cfg = { name: cfg.name, family: hashOf(partJSON(cfg.name ? restoreSaved(entry.part, saved) : entry.part)), saved };
+  }
+  const pid = 'p' + asm.seq++;
+  asm.parts[pid] = entry;
+  const inst = A.insertPart(asm, null, { pid, place });
+  if (src.color) inst.color = src.color;
+  return { inst, from: labelOf(old), file: link?.file || null };
+}
+
 const autoName = (name, label) => name.startsWith(label + '<') && /^<\d+>$/.test(name.slice(label.length));
 
 export function setConfig(asm, instId, name) {

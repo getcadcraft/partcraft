@@ -15,11 +15,14 @@
  *   → 16 numbers (as drawn), changeAsm(label, fn), sketch: { canvas, editor, frame() → plane frame, editing() → feature id | null },
  *   sketchShown(featureId) → bool (the sketch is drawn in the model view)
  * 0.14 MW.251: each row has the For the assistant tick, the answers under the note (who, when) and Open again on a done note.
+ * 0.15 MW.700: drawing on the picture (note-marks.js): in the note box from the moment the picture is ticked, and on a kept
+ * note's picture by clicking it in the panel (every stroke is one undo step there).
  */
 import * as N from './part-notes.js';
 import * as TR from './topo-refs.js';
 import { toWorld } from './vec.js';
 import * as SK from './sketch.js';
+import { markPad, renderMarked } from './note-marks.js';
 import { t, locale } from './i18n.js';
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -159,22 +162,54 @@ export function createNotes(ctx) {
   }
 
   // ---------------------------------------------------------------- the small box at the pointer
-  function closeBox() { st.box?.remove(); st.box = null; }
+  function closeBox() { st.box?.remove(); st.box = null; st.pad = null; }
+  const btn = (attr, label, onclick) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', [attr]: '', onclick }, label);
+  /** The box inside the stage, however big it has grown. */
+  function place(box, x, y) {
+    const r = ctx.stage.getBoundingClientRect();
+    box.style.left = Math.max(4, Math.min(x, r.width - box.offsetWidth - 4)) + 'px';
+    box.style.top = Math.max(4, Math.min(y, r.height - box.offsetHeight - 4)) + 'px';
+  }
+  /** Keys and the pointer stay in the box: typing and drawing never reach the view or the app's shortcuts. */
+  function boxEl(...kids) {
+    const box = el('div', { className: 'pc-note-box', 'data-note-box': '', tabindex: '-1' }, ...kids);
+    for (const type of ['pointerdown', 'click', 'dblclick', 'contextmenu', 'wheel']) box.addEventListener(type, (e) => e.stopPropagation());
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); closeBox(); }
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && e.target.type !== 'text') { e.preventDefault(); st.pad?.undoStroke(); }
+    });
+    return box;
+  }
   function openBox({ x, y, text = '', title, onKeep, picture = false, label = t('ui.notes.input'), placeholder = t('ui.notes.input.placeholder'), maxLength = N.MAX_TEXT }) {
     closeBox();
     const input = el('input', { type: 'text', className: 'pc-input pc-note-input', maxLength, value: text, 'aria-label': label, placeholder, 'data-note-input': '' });
     const keepPic = picture && ctx.shot ? el('input', { type: 'checkbox', 'data-note-keep-pic': '' }) : null;   // 0.15 MW.604
-    const box = el('div', { className: 'pc-note-box', 'data-note-box': '' }, input, ...(keepPic ? [el('label', { className: 'pc-check pc-note-pic-tick' }, keepPic, ' ' + t('ui.notes.pic.keep'))] : []));
+    const draw = keepPic ? el('div', { className: 'pc-note-draw' }) : null;
+    let pic = '', marks = [];
+    const box = boxEl(input, ...(keepPic ? [el('label', { className: 'pc-check pc-note-pic-tick' }, keepPic, ' ' + t('ui.notes.pic.keep')), draw] : []));
     const r = ctx.stage.getBoundingClientRect();
-    box.style.left = Math.max(4, Math.min(x - r.left + 8, r.width - 260)) + 'px';
-    box.style.top = Math.max(4, Math.min(y - r.top + 8, r.height - 40)) + 'px';
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') { e.preventDefault(); const v = input.value, withPic = !!keepPic?.checked; closeBox(); onKeep(v, withPic); }
-      else if (e.key === 'Escape') { e.preventDefault(); closeBox(); }
+    const bx = x - r.left + 8, by = y - r.top + 8;
+    const keep = () => { const v = input.value, ticked = !!keepPic?.checked; closeBox(); onKeep(v, ticked ? pic : '', ticked ? marks : []); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); keep(); } });
+    // 0.15 MW.700: the picture is taken when the tick is set (once), and drawn on before Keep
+    keepPic?.addEventListener('change', () => {
+      draw.replaceChildren(); st.pad = null;
+      if (keepPic.checked) pic ||= ctx.shot() || '';
+      const on = keepPic.checked && !!pic;
+      box.classList.toggle('has-pic', on);
+      if (keepPic.checked && !pic) ctx.status(t('ui.notes.draw.no_pic'), true);
+      if (on) {
+        st.pad = markPad({ el, t, pic, marks, say: (m) => ctx.status(m, true), onChange: (next) => { marks = next; box.dataset.dirty = next.length ? '1' : ''; } });
+        const img = new Image();   // placed again once the picture has a size
+        img.onload = () => requestAnimationFrame(() => { if (st.box === box) place(box, bx, by); });
+        img.src = pic;
+        draw.append(st.pad.node, el('div', { className: 'pc-actions' }, btn('data-note-keep', t('ui.notes.draw.keep'), keep), btn('data-note-cancel', t('ui.notes.draw.cancel'), closeBox)));
+      }
+      place(box, bx, by);
     });
-    box.addEventListener('pointerdown', (e) => e.stopPropagation());
     ctx.stage.append(box); st.box = box;
+    place(box, bx, by);
     input.focus(); input.select();
   }
   function editBox(id) {
@@ -182,6 +217,44 @@ export function createNotes(ctx) {
     if (!n || n.ro) return;
     const w = worldAt(n), s = w && project(w);
     openBox({ x: s ? s.cx : 200, y: s ? s.cy : 200, text: n.text, onKeep: (v) => edit(n.id, { text: v }) });
+  }
+  /** 0.15 MW.700: draw more on a kept note's picture; each stroke, Undo last stroke and Clear is one undo step of the app. */
+  function openPicture(id) {
+    const n = byKey(id);
+    if (!n || n.ro || !n.pic) return;
+    closeBox();
+    const pad = markPad({ el, t, pic: n.pic, marks: n.marks || [], say: (m) => ctx.status(m, true), onChange: (marks) => edit(n.id, { marks }, 'ui.notes.undo.draw') });
+    const box = boxEl(el('strong', {}, t('ui.notes.draw.title', { n: n.n })), pad.node, el('div', { className: 'pc-actions' }, btn('data-note-close', t('ui.measure.close'), closeBox)));
+    box.classList.add('has-pic');
+    box.dataset.picNote = n.id; box.picOf = n.pic;
+    ctx.stage.append(box); st.box = box; st.pad = pad;
+    const r = ctx.stage.getBoundingClientRect();
+    const centre = () => { if (st.box === box) place(box, (r.width - box.offsetWidth) / 2, (r.height - box.offsetHeight) / 2); };
+    centre();
+    const img = new Image(); img.onload = () => requestAnimationFrame(centre); img.src = n.pic;
+    box.focus();
+  }
+  /** After an undo or another file: an open picture shows the note's marks as they are now, or closes. */
+  function syncPicture() {
+    const id = st.box?.dataset.picNote;
+    if (!id) return;
+    const n = byKey(id);
+    if (!active() || !n || n.pic !== st.box.picOf) closeBox();
+    else st.pad?.setMarks(n.marks || []);
+  }
+  /** The panel's small picture, with the marks drawn in. */
+  const thumbs = new Map();
+  function thumb(img, n) {
+    if (!n.marks?.length) { img.src = n.pic; return; }
+    const key = n.pic + JSON.stringify(n.marks);
+    const put = (url) => { img.src = url; img.dataset.marked = String(n.marks.length); };
+    const have = thumbs.get(key);
+    if (typeof have === 'string') { put(have); return; }
+    img.src = n.pic;
+    if (thumbs.size > 40) thumbs.clear();
+    const made = have || renderMarked(n.pic, n.marks);
+    thumbs.set(key, made);
+    made.then((url) => { thumbs.set(key, url); put(url); }, () => {});
   }
 
   // ---------------------------------------------------------------- changes (one undo step each; never a rebuild)
@@ -237,12 +310,12 @@ export function createNotes(ctx) {
     if (!st.cmd) return false;
     const tg = target(h, ev);
     if (!tg) { ctx.status(t('notes.err.where')); return true; }
-    openBox({ x: ev?.clientX ?? 200, y: ev?.clientY ?? 200, picture: mode() === 'model', onKeep: (v, withPic) => {
+    if (st.box?.dataset.dirty) { ctx.status(t('ui.notes.draw.busy'), true); return true; }   // a drawing is not thrown away by a click beside it
+    openBox({ x: ev?.clientX ?? 200, y: ev?.clientY ?? 200, picture: mode() === 'model', onKeep: (v, pic, marks) => {
       if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
       if (list().length >= N.MAX_NOTES) { ctx.status(t('notes.err.many'), true); return; }
       let made = null;
-      const pic = withPic && ctx.shot ? ctx.shot() : '';   // 0.15 MW.604: the view as it stands now
-      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: tg.on, at: tg.at, by: ctx.author(), pic }); });
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: tg.on, at: tg.at, by: ctx.author(), pic, marks }); });
       st.panel = true;
       select(made.id, { zoom: false });
     } });
@@ -261,7 +334,14 @@ export function createNotes(ctx) {
   /** Under a note: its answers, the For the assistant tick and, when done, Open again. Clicks here do not select the row. */
   function more(n) {
     const answers = (n.replies || []).length ? el('ul', { className: 'pc-notes-replies', 'data-note-replies': n.id }, ...n.replies.map((r) => el('li', {}, el('span', {}, r.text), el('small', {}, [r.by, when(r.date)].filter(Boolean).join(' · '))))) : null;
-    const pic = n.pic ? el('img', { className: 'pc-note-pic', src: n.pic, alt: t('ui.notes.pic.alt'), title: t('ui.notes.pic.alt'), 'data-note-pic': n.id }) : null;   // 0.15 MW.604
+    let pic = null;
+    if (n.pic) {   // 0.15 MW.604; 0.15 MW.700: a click opens it to draw on
+      const img = el('img', { className: 'pc-note-pic', alt: t('ui.notes.pic.alt'), 'data-note-pic': n.id });
+      thumb(img, n);
+      pic = el('button', { type: 'button', className: 'pc-note-pic-btn', title: t('ui.notes.draw.open'), 'aria-label': t('ui.notes.draw.open'), 'data-note-pic-open': n.id }, img);
+      pic.addEventListener('click', (e) => { e.stopPropagation(); openPicture(n.id); });
+      pic.addEventListener('dblclick', (e) => e.stopPropagation());
+    }
     const ai = el('input', { type: 'checkbox', checked: !!n.ai, 'data-note-ai': n.id });
     ai.addEventListener('change', () => edit(n.id, { ai: ai.checked }, 'ui.notes.undo.ai'));
     const bar = el('span', { className: 'pc-notes-more' }, el('label', { className: 'pc-check', title: t('ui.notes.ai.title') }, ai, ' ' + t('ui.notes.ai')));
@@ -343,6 +423,7 @@ export function createNotes(ctx) {
   function toggleCommand() { st.cmd = !st.cmd; if (st.cmd) { st.panel = true; ctx.status(t('ui.notes.start'), true); } else closeBox(); renderCard(); ctx.changed?.(); }
   function togglePanel() { st.panel = !st.panel; renderCard(); ctx.changed?.(); }
   function keydown(e) {
+    if (e.key === 'Escape' && st.box?.dataset.picNote) { closeBox(); return true; }   // the open picture, wherever the focus went
     if (st.box) return false;
     if (e.key === 'Escape' && st.cmd) { toggleCommand(); return true; }
     return false;
@@ -351,7 +432,7 @@ export function createNotes(ctx) {
   function refresh() {
     resolve();
     if (st.sel && !byKey(st.sel)) st.sel = null;
-    markers(); renderCard();
+    markers(); renderCard(); syncPicture();
   }
   /** The notes follow what they are on: the part's by its build, the assembly's by each placed part's build. */
   function resolve() {
@@ -362,9 +443,9 @@ export function createNotes(ctx) {
 
   return {
     state: st, get cmdActive() { return st.cmd; }, get panelOpen() { return st.panel; },
-    pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); },
+    pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); syncPicture(); },
     hover: (h) => (h && h.kind === 'edge' && h.edge !== undefined && ctx.named() ? { kind: 'edges', edges: [h.edge] } : h && h.kind === 'face' ? { tris: h.tris } : null),
-    api: { edit, remove, renum, csv, editBox },
+    api: { edit, remove, renum, csv, editBox, openPicture },
     target, openBox,   // 0.14 MW.270: named spots pick the same way and name in the same box
   };
 }

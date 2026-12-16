@@ -21,6 +21,16 @@ registerStudyReader(KEY, (raw) => E.Graph.fromJSON(raw).toJSON());
 
 const S = { host: null, win: null, root: null, loading: null };
 
+/** What the shared window's drag handles need of this view (millimetres, as the graph is; one orthographic camera). */
+function view3d(view) {
+  return {
+    el: view.canvas,
+    ray: (x, y) => { const r = view.ray(x, y).ray; return { o: r.origin.toArray(), d: r.direction.toArray() }; },
+    project: (p) => { const q = new THREE.Vector3(...p).project(view.camera); return [(q.x + 1) / 2 * view.canvas.clientWidth, (1 - q.y) / 2 * view.canvas.clientHeight]; },
+    pixelSize: () => (view.camera.right - view.camera.left) / view.camera.zoom / Math.max(1, view.canvas.clientWidth),
+  };
+}
+
 async function ensure(host) {
   S.host = host;
   if (host.manifold) N.nodesSolid.setEngine(host.manifold);   // the solid nodes' Booleans (0.9 SU.747c) run on the part's own manifold-3d
@@ -41,6 +51,7 @@ async function ensure(host) {
         },
       },
       redraw: () => S.host.view.render(),
+      view3d: view3d(S.host.view),   // drag handles for the selected node
     });
     window.partcraft.nodes = S;
     return S;

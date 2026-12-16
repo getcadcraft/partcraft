@@ -3,13 +3,15 @@
  * asm-place-ui.js — 0.14 MW.281: Assembly › Place. A card over the stage and a see-through copy of the part that follows the
  * pointer: on a flat face or a plane it sits with its base on it, a click inserts it there with a face-to-face joint. The same card
  * keeps grids of positions on a face or a plane and fills them. Also here: a part held by a planar joint is dragged along its face.
+ * 0.15: "Drag onto a face" picks up a part that is already placed and drops it with the same preview, snapping and joint.
  * The geometry is asm-place.js (Node-tested). A part that remembers how it mates (hardware) goes into a hole by mate-rules.js, the
  * rules Fasten uses. Nothing is written to the assembly before the click.
  *
- *   createPlacer(ctx) → { active, toggle(), open(pid?), stop(), pick(hit) → bool, refresh(), treeItems(), report(), marksOnScreen() }
+ *   createPlacer(ctx) → { active, toggle(), open(pid?), openMove(instId), lifted(), stop(), pick(hit) → bool, refresh(), treeItems(), report(), marksOnScreen() }
  */
 import * as THREE from 'three';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import * as P from './part.js';
@@ -28,7 +30,9 @@ const AXES = [[[0, -1, 0], 'down'], [[0, 1, 0], 'up'], [[1, 0, 0], 'px'], [[-1, 
 
 export function createPlacer(ctx) {
   const { ST, ui, btn, field, numInput, selectInput, check, msg, status, commitAsm, instById, buildPart, pickConfig } = ctx;
-  const st = { active: false, src: null, build: null, base: null, face: null, flip: false, turn: 0, joint: 'planar', planes: false, mode: 'place', draft: null, gridId: null, row: 0, hover: null, std: { family: 'iso4032', size: null } };
+  const st = { active: false, src: null, build: null, base: null, face: null, flip: false, turn: 0, joint: 'planar', planes: false, mode: 'place', draft: null, gridId: null, row: 0, hover: null, std: { family: 'iso4032', size: null }, move: null };
+  // while a placed part is being dragged: it and the parts joined to it are no target and no obstacle
+  const carried = (id) => !!st.move?.drag?.lifted && st.move.with.has(id);
   let card = null, info = null, ghost = null, ghostBuild = null, down = null, last = null, raf = 0, seq = 0, wheelAt = 0, bound = false;
   const outlines = new WeakMap();
   let mates = null;   // { key, list } the places the part's own mate rule fits
@@ -51,6 +55,7 @@ export function createPlacer(ctx) {
     bind();
     ST.fasten?.cancel(); ST.jointPick = null; ST.asmTools?.stopGizmo(); ST.measure?.stop?.();
     if (ST.asmTools?.state.viewId) { ST.asmTools.state.viewId = null; ctx.showInstances(); }   // an exploded view draws parts away from where they are
+    if (st.move) stop();
     st.active = true; st.mode = 'place'; st.draft = null; st.turn = 0; st.flip = false; st.face = null; st.hover = null;
     const sel = ST.asmSel?.kind === 'inst' ? instById(ST.asmSel.id) : null;
     const first = pid || sel?.part || asm().instances[asm().instances.length - 1]?.part;
@@ -61,11 +66,14 @@ export function createPlacer(ctx) {
   }
   function stop(say = false) {
     if (!st.active) return false;
+    const moving = st.move, lifted = !!moving?.drag?.lifted;
+    if (moving) { endDrag(); st.move = null; }
     st.active = false; st.draft = null; st.gridId = null; st.hover = null; st.src = null; st.build = null; seq++;
     card?.remove(); card = null; info = null;
     dropGhost(); view().setOverlay('asm-place-grid', null); view().setOverlay('asm-place-planes', null);
     ctx.updateTools();
-    if (say) status(t('mw281.stopped'));
+    if (lifted && inAsm()) ctx.showInstances();   // the lifted part is drawn where it really is again
+    if (say) status(moving ? t('mw693.cancelled') : t('mw281.stopped'));
     return true;
   }
   const toggle = () => (st.active ? stop(true) : open());
@@ -159,7 +167,7 @@ export function createPlacer(ctx) {
   function planeTargets() {
     const out = [];
     asm().instances.forEach((inst, k) => {
-      if (inst.hidden || inst.pat || inst.mir || inst.hs) return;
+      if (carried(inst.id) || inst.hidden || inst.pat || inst.mir || inst.hs) return;
       const build = ST.asmBuilds.get(inst.part), W = world().get(inst.id), part = asm().parts[inst.part].part;
       if (!build || !W) return;
       const refs = [...(k === 0 ? ['top', 'front', 'right'].map((name) => ({ kind: 'base', name })) : []), ...[...(build.refGeom || [])].filter(([, g]) => g.kind === 'plane').map(([feature]) => ({ kind: 'ref', feature }))];
@@ -207,10 +215,15 @@ export function createPlacer(ctx) {
   }
   /** The assembly with the part added, for asking questions; the real one is not touched. */
   function trial() {
-    const a = asm(), pid = st.src.pid || '__place', id = '__ghost';
+    let a = asm(), at = world();
+    if (st.move) {   // the part being moved is not there yet, as far as the question goes
+      const gone = st.move.with;
+      a = { ...a, instances: a.instances.filter((i) => !gone.has(i.id)), joints: a.joints.filter((j) => !gone.has(j.a.inst) && !gone.has(j.b.inst)) };
+    }
+    const pid = st.src.pid || '__place', id = '__ghost';
     const copy = { ...a, parts: a.parts[pid] ? a.parts : { ...a.parts, [pid]: { name: st.src.name, part: st.src.built || st.src.part } }, instances: [...a.instances, { id, part: pid, name: st.src.name, place: V.translation([0, 0, 0]) }], joints: [...a.joints] };
     const builds = new Map(ST.asmBuilds); builds.set(pid, st.build);
-    const w = new Map(world()); w.set(id, V.translation([0, 0, 0]));
+    const w = new Map(at); w.set(id, V.translation([0, 0, 0]));
     return { asm: copy, builds, world: w, id };
   }
   function matePose(q) {
@@ -333,7 +346,7 @@ export function createPlacer(ctx) {
     const limit = hit ? V.dot(V.sub(hit.worldPoint, o), d) - 0.01 : Infinity;
     let best = null, near = limit;
     for (const inst of asm().instances) {
-      if (inst.hidden) continue;
+      if (inst.hidden || carried(inst.id)) continue;
       const build = ST.asmBuilds.get(inst.part), W = world().get(inst.id);
       if (!build?.mesh) continue;
       const inv = A.rigidInverse(W), lo = V.applyMat(inv, o), ld = V.applyDir(inv, d);
@@ -363,12 +376,13 @@ export function createPlacer(ctx) {
   }
   function done(q) {
     const mine = PL.boxOf(PL.bboxOf(st.build), q.M);
-    q.clash = q.kind !== 'taken' && asm().instances.some((i) => !i.hidden && !(q.mate && i.id === q.inst) && ST.asmBuilds.get(i.part)?.mesh && PL.overlaps(mine, PL.boxOf(PL.bboxOf(ST.asmBuilds.get(i.part)), world().get(i.id))));
+    q.clash = q.kind !== 'taken' && asm().instances.some((i) => !i.hidden && !carried(i.id) && !(q.mate && i.id === q.inst) && ST.asmBuilds.get(i.part)?.mesh && PL.overlaps(mine, PL.boxOf(PL.bboxOf(ST.asmBuilds.get(i.part)), world().get(i.id))));
     return q;
   }
 
   function words(q) {
     if (!q) return '';
+    if (st.move && (q.kind === 'free' || q.kind === 'curved')) return t(q.kind === 'curved' ? 'mw693.on.curved' : 'mw693.on.none');
     const name = q.inst ? instById(q.inst)?.name || '' : '';
     const where = q.kind === 'mate' ? t('mw281.on.mate', { name, d: mm(q.mate.diameter) })
       : q.kind === 'face' ? (q.snap ? t('mw281.on.snap.' + q.snap, { name }) : t('mw281.on.face', { name }))
@@ -380,7 +394,7 @@ export function createPlacer(ctx) {
   }
   function update() {
     if (!live() || !st.build) return;
-    const q = last && st.mode === 'place' ? targetAt(last.x, last.y) : null;
+    const q = last && st.mode === 'place' && (!st.move || st.move.drag?.lifted) ? targetAt(last.x, last.y) : null;
     st.hover = q;
     if (q) { if (q.mark !== undefined) st.row = q.row; if (q.kind === 'taken') { if (ghost) { ghost.visible = false; view().render(); } } else showGhost(q.M, q.clash); }
     else if (ghost) { ghost.visible = false; view().render(); }
@@ -504,7 +518,7 @@ export function createPlacer(ctx) {
     Object.assign(d, g);
     st.sx = g.sx; st.sy = g.sy;
     render(); drawGrid();
-    status(t('mw281.grid.read_ok', { nx: g.nx, ny: g.ny, sx: mm(g.sx), sy: mm(g.sy) }), true);
+    status(PU.say(t, 'mw281.grid.read_ok', { nx: g.nx, ny: g.ny, sx: mm(g.sx), sy: mm(g.sy) }, { sx: 'len', sy: 'len' }), true);
   }
   function keepGrid() {
     const d = st.draft;
@@ -543,14 +557,113 @@ export function createPlacer(ctx) {
         el('i', { className: 'bi bi-x', 'aria-hidden': 'true' }))))];
   }
 
+  // ---------------------------------------------------------------- dragging a part that is already placed
+  /** Why this placed part cannot be picked up, or null. */
+  function refusal(inst) {
+    const name = inst.name;
+    if (inst === asm().instances[0]) return t('mw693.err.ground', { name });
+    if (inst.pat || inst.mir || inst.hs) return t('mw693.err.copy', { name });
+    if (inst.sub || (asm().groups || []).some((g) => g.parts.includes(inst.id))) return t('mw693.err.locked', { name });
+    if (PL.joinedTo(asm(), inst.id).has(asm().instances[0].id)) return t('mw693.err.held', { name });
+    if (inst.hidden || !ST.asmBuilds.get(inst.part)?.mesh) return t('mw281.no_solid', { name });
+    return null;
+  }
+  function openMove(id) {
+    if (!inAsm()) return;
+    const inst = instById(id);
+    if (!inst) return;
+    if (!ready()) { status(t('asm.fasten.building'), true); return; }
+    const why = refusal(inst);
+    if (why) { status(why, true); return; }
+    bind(); watch(); stop();
+    ST.fasten?.cancel(); ST.jointPick = null; ST.asmTools?.stopGizmo(); ST.measure?.stop?.();
+    if (ST.asmTools?.state.viewId) { ST.asmTools.state.viewId = null; ctx.showInstances(); }
+    const p = asm().parts[inst.part];
+    st.active = true; st.mode = 'place'; st.draft = null; st.gridId = null; st.turn = 0; st.flip = false; st.face = null; st.hover = null; mates = null; last = null; seq++;
+    st.move = { id, with: PL.joinedTo(asm(), id), drag: null };
+    st.src = { kind: 'move', pid: inst.part, part: p.part, name: p.name };
+    st.build = ST.asmBuilds.get(inst.part);
+    dropGhost(); view().setOverlay('asm-place-grid', null);
+    rebase(); render(); drawPlanes(); ctx.updateTools();
+    status(t('mw693.start', { name: inst.name }), true);
+  }
+  /** The press on the part: from here it follows the pointer. The face pressed on is the one that goes down. */
+  function startDrag(e) {
+    const m = st.move;
+    if (m.drag || e.button !== 0 || !ready()) return;
+    const h = view().pickAt(e.clientX, e.clientY, { planes: false, edges: false });
+    if (h?.inst !== m.id) return;
+    const move = (ev) => {
+      const d = m.drag;
+      if (!d || ev.pointerId !== d.pointer) return;
+      if (!d.lifted && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= 4) return;
+      if (!d.lifted) lift(h);
+      last = { x: ev.clientX, y: ev.clientY };
+      schedule();
+    };
+    const up = (ev) => {
+      const d = m.drag;
+      if (!d || ev.pointerId !== d.pointer) return;
+      const lifted = d.lifted;
+      if (lifted && ev.type === 'pointerup') { drop(ev.clientX, ev.clientY); return; }
+      if (lifted) stop(true);   // the system took the pointer: the part stays where it was
+      else endDrag();
+    };
+    m.drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, lifted: false, move, up };
+    view().controls.enabled = false;
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+  }
+  function endDrag() {
+    const d = st.move?.drag;
+    if (!d) return;
+    window.removeEventListener('pointermove', d.move, true); window.removeEventListener('pointerup', d.up, true); window.removeEventListener('pointercancel', d.up, true);
+    view().controls.enabled = true;
+    st.move.drag = null;
+  }
+  function lift(h) {
+    st.move.drag.lifted = true;
+    const f = faceUnder(st.build, h), k = f ? PL.flatFaces(st.build).indexOf(f) : -1;
+    st.face = k < 0 ? null : k;
+    rebase();
+    st.turn = (PL.headingTurn(world().get(st.move.id), st.base, [0, 1, 0]) + st.turn) % 360;
+    mates = null;
+    ctx.showInstances();
+    render();
+  }
+  /** Release: onto a flat face, a plane or a hole that fits it is one undo step; anywhere else the part stays where it was. */
+  function drop(x, y) {
+    const id = st.move.id, name = instById(id).name;
+    const q = targetAt(x, y);
+    const plan = q && ['face', 'mate', 'plane'].includes(q.kind) ? jointPlan(q) : undefined;
+    if (!plan || plan.error) {
+      const why = plan?.error || t(q?.kind === 'curved' ? 'mw693.err.curved' : 'mw693.err.no_face', { name });
+      stop(); status(why, true); return;
+    }
+    const base = st.base, type = st.joint, on = instById(q.inst).name;
+    stop();
+    try {
+      commitAsm(t('mw693.undo'), () => {
+        const inst = instById(id);
+        inst.place = [...q.M];
+        if (plan.mate) { const w = new Map(world()); w.set(id, q.M); MR.snapTo(asm(), ST.asmBuilds, w, id, plan.mate); return; }
+        A.addJoint(asm(), type, JSON.parse(JSON.stringify(plan.a)), { inst: id, plane: JSON.parse(JSON.stringify(base.plane)), at: [...base.o] }, { angle: plan.angle });
+      });
+    } catch (err) { status(err.message, true); return; }
+    ST.asmSel = { kind: 'inst', id };
+    ctx.renderAll(); ctx.highlightAsm();
+    status(t('mw693.done', { name, on }), true);
+  }
+
   // ---------------------------------------------------------------- the card
   const baseLabel = (f) => {
     const a = AXES.find(([d]) => V.dot(f.n, d) > 1 - 1e-6);
-    return t('mw281.base.face', { dir: t('mw281.dir.' + (a ? a[1] : 'sloped')), area: V.fmt(f.area, 1) });
+    return PU.say(t, 'mw281.base.face', { dir: t('mw281.dir.' + (a ? a[1] : 'sloped')), area: V.fmt(f.area, 1) }, { area: 'area' });
   };
   function render() {
     if (!st.active) return;
-    if (!card) { card = el('div', { className: 'pc-measure pc-place', role: 'region', 'aria-label': t('mw281.title'), dataset: { asmPlace: '' } }); ui.gl.parentElement.append(card); }
+    if (!card) { card = el('div', { className: 'pc-measure pc-place', role: 'region', dataset: { asmPlace: '' } }); ui.gl.parentElement.append(card); }
+    card.setAttribute('aria-label', t(st.move ? 'mw693.title' : 'mw281.title'));
+    if (st.move) { renderMove(); return; }
     const s = st.src;
     const parts = Object.entries(asm().parts).filter(([, p]) => !p.part.mirrored);
     const now = !s ? 'std' : s.kind === 'asm' ? s.pid : s.kind;
@@ -565,7 +678,7 @@ export function createPlacer(ctx) {
     const rows = [...field(t('mw281.src'), srcSel)];
     if (s?.kind === 'std' && st.templates) {
       const SP = st.templates;
-      const fam = selectInput(SP.TEMPLATES.map((x) => [x.id, x.name + ' (' + x.standard + ')']), st.std.family, (v) => { st.std.family = v; st.std.size = null; useStandard(); });
+      const fam = selectInput(SP.ALL_TEMPLATES.map((x) => [x.id, x.name + ' (' + x.standard + ')']), st.std.family, (v) => { st.std.family = v; st.std.size = null; useStandard(); });
       fam.dataset.placeFamily = '';
       const size = selectInput(SP.templateSizes(st.std.family).map((z) => [z.size, z.name]), st.std.size, (v) => { st.std.size = v; useStandard(); });
       size.dataset.placeSize = '';
@@ -594,6 +707,24 @@ export function createPlacer(ctx) {
       info, ...gridNodes()];
     card.replaceChildren(...kids);
   }
+  /** The card while a placed part is being dragged: the joint, the planes, Turn and Flip. */
+  function renderMove() {
+    const joint = selectInput([['planar', t('mw281.joint.planar')], ['rigid', t('mw281.joint.rigid')]], st.joint, (v) => { st.joint = v; });
+    joint.dataset.placeJoint = '';
+    const planes = check(t('mw281.planes'), st.planes, (v) => { st.planes = v; drawPlanes(); update(); });
+    planes.dataset.placePlanes = '';
+    info = el('p', { className: 'pc-note', role: 'status', dataset: { placeInfo: '' } }, words(st.hover));
+    const turned = +st.turn.toFixed(1);
+    card.replaceChildren(
+      el('div', { className: 'pc-measure-head' }, el('strong', {}, t('mw693.title')), btn(t('app.btn.cancel'), () => stop(true), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { placeClose: '' } })),
+      el('div', { className: 'pc-props' }, ...field(t('mw281.joint'), joint), planes),
+      el('div', { className: 'pc-actions' },
+        btn(t('mw281.turn', { deg: turned }), () => turn(1, false), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { placeTurn: String(turned) } }),
+        btn(t('mw281.flip'), () => flip(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { 'aria-pressed': String(st.flip), dataset: { placeFlip: '' } })),
+      el('p', { className: 'pc-note' }, t('mw693.keys')),
+      hardware() ? el('p', { className: 'pc-note' }, t('mw281.hardware_note')) : '',
+      info);
+  }
   function gridNodes() {
     const head = el('p', { className: 'pc-props-sub' }, t('mw281.grid.title'));
     if (st.mode === 'gridface' || st.mode === 'corner') {
@@ -618,7 +749,7 @@ export function createPlacer(ctx) {
           btn(t('mw281.grid.discard'), () => { st.draft = null; render(); drawGrid(); update(); }, 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', { dataset: { gridDiscard: '' } }))];
     }
     const free = now ? now.marks.length - now.taken.size : 0;
-    return [head, el('p', {}, el('strong', {}, g.name), ' · ' + mm(g.sx) + ' × ' + mm(g.sy)), count,
+    return [head, el('p', {}, el('strong', {}, g.name), ' · ' + PU.num(g.sx) + ' × ' + PU.num(g.sy)), count,
       el('div', { className: 'pc-actions' },
         btn(t('mw281.grid.fill_row'), () => fill(st.row), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: !free || !st.build, dataset: { gridFillRow: '' } }),
         btn(t('mw281.grid.fill_all'), () => fill(), 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', { disabled: !free || !st.build, dataset: { gridFillAll: '' } }),
@@ -629,6 +760,7 @@ export function createPlacer(ctx) {
   /** A click in the view. → true when this tool took it. */
   function pick() {
     if (!live()) return false;
+    if (st.move) return true;   // the part is moved by dragging; a click does nothing
     const at = down || last;
     if (!at) return true;
     if (!ready()) { status(t('asm.fasten.building'), true); return true; }
@@ -717,7 +849,7 @@ export function createPlacer(ctx) {
     if (!slideBound && ST.view) {
       slideBound = true;
       canvas().addEventListener('pointerdown', (e) => { if (st.active && e.button === 0) down = { x: e.clientX, y: e.clientY }; });
-      canvas().parentElement.addEventListener('pointerdown', (e) => { if (e.target === canvas()) { if (st.active) down = { x: e.clientX, y: e.clientY }; else startSlide(e); } }, true);
+      canvas().parentElement.addEventListener('pointerdown', (e) => { if (e.target === canvas()) { if (st.move) startDrag(e); else if (st.active) down = { x: e.clientX, y: e.clientY }; else startSlide(e); } }, true);
     }
   }
 
@@ -727,6 +859,12 @@ export function createPlacer(ctx) {
     if (!st.active) return;
     if (!inAsm()) { stop(); return; }
     mates = null;
+    if (st.move) {   // an undo or a rebuild while the card is open
+      const inst = instById(st.move.id);
+      if (!inst || refusal(inst)) { stop(); return; }
+      if (ST.asmBuilds.get(inst.part) !== st.build) { openMove(inst.id); return; }
+      st.move.with = PL.joinedTo(asm(), inst.id);
+    }
     if (st.gridId && !(asm().grids || []).some((g) => g.id === st.gridId && instById(g.inst))) st.gridId = null;
     if (st.draft && !instById(st.draft.inst)) st.draft = null;
     if (st.src?.kind === 'asm') {
@@ -738,9 +876,11 @@ export function createPlacer(ctx) {
   }
 
   return {
-    get active() { return st.active; }, toggle, open, stop, pick, refresh, treeItems,
+    get active() { return st.active; }, toggle, open, openMove, stop, pick, refresh, treeItems,
+    /** The part in the hand: the view leaves it out, and the pointer goes through the parts joined to it. */
+    lifted: () => (st.move?.drag?.lifted ? { id: st.move.id, with: st.move.with } : null),
     /** For the checks: what the card shows now. */
-    report: () => ({ active: st.active, kind: st.hover?.kind || null, clash: !!st.hover?.clash, matrix: st.hover?.M || null, point: st.hover?.p || null, turn: st.turn, flip: st.flip, mark: st.hover?.mark ?? null, ready: !!st.build, shown: !!ghost?.visible }),
+    report: () => ({ active: st.active, moving: st.move?.id || null, lifted: !!st.move?.drag?.lifted, kind: st.hover?.kind || null, clash: !!st.hover?.clash, matrix: st.hover?.M || null, point: st.hover?.p || null, turn: st.turn, flip: st.flip, mark: st.hover?.mark ?? null, ready: !!st.build, shown: !!ghost?.visible }),
     screenOf: (p) => screen(p),
     marks: () => { const now = gridNow(); return now ? now.marks.map((m, k) => ({ p: m.w, at: screen(m.w), taken: now.taken.has(k) })) : []; },
   };

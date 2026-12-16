@@ -3,7 +3,7 @@ title: Notes, tables, hatching, pictures and symbols on a drawing
 summary: Put notes and leader notes, tables, hatched areas, pictures, welding and surface texture symbols and free lines on a drawing sheet, then copy, paste, align and space them.
 section: tasks
 order: 142
-keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line, favorites, favourites, saved symbol, reuse a symbol
+keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line, favorites, favourites, saved symbol, reuse a symbol, line color, color of hidden lines, visible edges, center lines, section hatching color, print in black
 ---
 
 On the drawing sheet the {{ui:Annotate}} menu in the toolbar adds things to the sheet. Choose one, click on the sheet as the status line says, then set it in the right panel. Every change is one step of {{ui:Undo}}. It all works with the mesh kernel, and is printed in the PDF.
@@ -88,9 +88,13 @@ In the lab. Select one thing, or several with Shift, and choose a color at the t
 
 With nothing selected, **Colors for new things** sets what newly placed notes (and tables), dimensions, balloons and symbols (and revision tags and free lines) start with. What is already on the sheet keeps its color, and a pasted copy keeps the color it had.
 
-**Print in black**, above Export PDF, saves the PDF, SVG, DXF and DWG all in black, the status stamp too, for a print in the shop. Pictures stay as they are, and the sheet on screen keeps its colors. The switch lasts while the drawing is open; it is not saved with it.
+**Print in black**, above Export PDF, saves the PDF, SVG, PNG, DXF and DWG all in black, the status stamp too, for a print in the shop. Pictures stay as they are, and the sheet on screen keeps its colors. The switch lasts while the drawing is open; it is not saved with it.
 
-Views, the border, the title block, the parts list, hatched areas you add and center marks are black. Model edges have no colors of their own.
+The border, the title block, the parts list and hatched areas you add are black.
+
+## Color for model lines
+
+With nothing selected, **Model line colors** in the Drawing panel sets a color for each kind of line on every sheet: **Visible edges**, **Hidden edges**, **Center lines and marks**, **Section lines and hatching** (the cutting-plane lines, their arrows and letters, and the hatch of cut faces) and **Tangent edges**. All are black until you choose. The colors are on screen and in the PDF, SVG, PNG, DXF and DWG; in DXF and DWG the color belongs to the layer of that kind, so another program can change it in one place. {{ui:Print in black}} turns them black too. A part file with line colors needs this version or later.
 
 ## From the part
 

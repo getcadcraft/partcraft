@@ -35,7 +35,7 @@ export function createRestUi(ctx) {
   }
 
   function jointNodes(j) {
-    const dof = A.JOINT_DOF[j.type] || [];
+    const dof = A.dofOf(j);
     if (!dof.length) return [];
     const grid = [el('span', { className: 'pc-props-sub' }, t('asm.rest.title'))];
     for (const k of dof) {

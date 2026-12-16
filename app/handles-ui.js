@@ -9,6 +9,7 @@ import * as P from './part.js';
 import { linkOf } from './params-part.js';
 import * as HM from './handle-math.js';
 import { planeFrame } from './kernel.js';
+import { isScriptStep, scriptHandles } from './script-feature.js';
 
 export function mountHandles(ctx) {
   const { ST, settings } = ctx;
@@ -17,8 +18,8 @@ export function mountHandles(ctx) {
    *  the part has a solid; View › Base planes off hides them except while choosing where to sketch. Sketches, drawings and
    *  assemblies set their own (hidden). */
   // ---------------------------------------------------------------- drag handles (0.6 PU.2, handles.js + handle-math.js)
-  // The selected Extrude (blind or both sides) or Revolve, built, its value not driven by an equation, in the Design
-  // workspace: an arrow (a curved one on a Revolve) to drag; the drag changes the part live and is one undo step at the end.
+  // The selected feature, built, in the Design workspace: an arrow (a curved one for an angle about an axis) for each size
+  // of it that no equation drives; a drag changes the part live and is one undo step at the end.
   /** 0.14 MW.187: the ring round the selected magnet pocket, colored by the wall left: green enough, amber thin, red breaks through. */
   function syncPocketRing() {
     const p = ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' ? ST.regen?.results.get(ST.sel.id)?.info?.pocket : null;
@@ -46,9 +47,45 @@ export function mountHandles(ctx) {
       const f = P.featureById(ST.part, ST.sel.id), r = ST.regen.results.get(ST.sel.id), key = f && { lpattern: 'spacing', cpattern: 'angle' }[f.type];
       if (key && r?.status === 'ok' && !f.bodies?.length && !linkOf(ST.part, f.id + '.' + key)) h = HM.patternHandle(f, ST.regen.faces, r.pattern);
     }
-    ST.handles.show(h);
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.bodies) {   // 0.15 MW.703: the arrow on a Split's cut
+      const f = P.featureById(ST.part, ST.sel.id), r = ST.regen.results.get(ST.sel.id);
+      if (f?.type === 'split' && r?.status === 'ok' && !linkOf(ST.part, f.id + '.offset')) h = HM.splitHandle(f, r.split, ST.regen.bodies);
+    }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature') {   // 0.15 MW.735: the way out of a Slide-in pocket
+      const f = P.featureById(ST.part, ST.sel.id), way = f?.type === 'slidepocket' ? ST.regen?.results.get(f.id)?.pocket : null;
+      if (way) h = { kind: 'way', id: f.id, key: 'way', base: way.o, dir: way.d, value: 0 };
+    }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature') {   // 0.15 MW.790: the arrow of a Move face
+      const f = P.featureById(ST.part, ST.sel.id), m = f?.type === 'moveface' ? ST.regen?.results.get(f.id)?.info?.movedFace : null;
+      if (m && !linkOf(ST.part, f.id + '.distance')) h = HM.movefaceHandle(f, m);
+    }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature') {   // 0.15 ORS4.27: the arrow of an Offset face
+      const f = P.featureById(ST.part, ST.sel.id), o = f?.type === 'offsetface' ? ST.regen?.results.get(f.id)?.info?.offsetFace : null;
+      if (o && !linkOf(ST.part, f.id + '.distance')) h = HM.offsetfaceHandle(f, o);
+    }
+    ST.handles.show([...(h ? [h] : []), ...sizes(), ...declared()]);
     ST.cutterHandles?.sync();   // 0.13 MW.56
+    ST.rimHandles?.sync();   // 0.15 MW.811
     ST.deformHandles?.sync();   // 0.14 MW.288
+  }
+
+  /** MW.764: the arrows the selected script step declares; while one is dragged they sit where the dragged value puts them. */
+  function declared() {
+    if (!(ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature')) return [];
+    const f = P.featureById(ST.part, ST.sel.id);
+    if (!isScriptStep(f) || f.suppressed || ST.regen?.results.get(f.id)?.status !== 'ok') return [];
+    const d = ST.scriptDrag?.id === f.id ? ST.scriptDrag : null;
+    return scriptHandles(f, d ? { ...f.inputs, [d.key]: d.v } : f.inputs).filter((h) => !linkOf(ST.part, f.id + '.' + h.key));
+  }
+
+  /** 0.15 MW.692: the arrows of the selected feature's other sizes (handle-math.js sizeHandles); a size an equation drives has none. */
+  function sizes() {
+    if (!(ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature' && ST.regen?.faces)) return [];
+    const f = P.featureById(ST.part, ST.sel.id), r = f && ST.regen.results.get(f.id);
+    if (!f || r?.status !== 'ok' || ((f.type === 'lpattern' || f.type === 'cpattern') && f.bodies?.length)) return [];
+    const sf = f.type === 'hole' ? P.featureById(ST.part, f.sketch) : null;
+    return HM.sizeHandles(f, { faces: ST.regen.faces, holeAxes: ST.regen.holeAxes?.get(f.id), frame: sf ? ST.regen.frames.get(sf.id) : null, pattern: r.pattern, sheets: ST.regen.sheets, corners: r.corners })
+      .filter((h) => !linkOf(ST.part, f.id + '.' + h.key));
   }
 
   function syncPlanes() {

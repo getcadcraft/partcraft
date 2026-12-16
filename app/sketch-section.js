@@ -7,7 +7,8 @@
  *   fitChains(chains)            lines, arcs, circles and splines through chains, with the largest distance of the points from them
  *   planeShape / axisShape       a reference plane (square to the sketch) or axis as an endless line, an axis along the normal as a point
  *   addShapes(sk, shapes, how)   the shapes as fixed curves of the sketch (all of one group, which the part rebuild finds again)
- *   followGroups(sk, frame, mesh)   moves the curves of each cut / outline group to where the part cuts now; those it cannot find
+ *   sweptOutlineMesh(mesh, frame, axis)   the outline of the region the body sweeps about an axis of the sketch (0.15 ORS4.24)
+ *   followGroups(sk, frame, mesh)   moves the curves of each cut / outline / swept-outline group to where the part cuts now; those it cannot find
  *                                    again are marked `broken` and stay where they were
  *   followRefs(sk, frame, refGeom, edges)   the same for projected reference planes, axes and points
  *
@@ -140,6 +141,109 @@ export function outlineMesh(mesh, frame) {
     if (covered(mx + nx, my + ny) !== covered(mx - nx, my - ny)) keep.push([[X[a], Y[a]], [X[b], Y[b]]]);
   }
   return chainsOfSegments(mergeCollinear(keep, size), size);
+}
+
+
+// ---------------------------------------------------------------- the outline a body sweeps about an axis (0.15 ORS4.24)
+
+export const SWEEP_BINS = 400;
+
+/**
+ * The outline of the region a body sweeps when it turns about a line of the sketch plane (the axis): at each position along the axis the
+ * body's points lie between a smallest and a largest distance from it, so the swept region, drawn on the sketch plane on the side the body is
+ * on, is what lies between those two curves. It is the profile a Revolve of the sketch would turn into the same solid of revolution.
+ *   axis = [x, y, dx, dy]: a point of the axis and its direction, in the sketch's own coordinates.
+ *   → { chains: [{ closed: true, pts }], res (mm: the width of one step along the axis, the most a step edge is out), side: 1 | -1 (the left or right of the axis) }
+ * A body that crosses the axis gives a region that reaches it; a body clear of it gives a ring-shaped profile with a gap; bodies in
+ * separate pieces along the axis give one outline each. The facets are sampled finely, so a round part's radius is read to a thousandth.
+ */
+export function sweptOutlineMesh(mesh, frame, axis, { bins = SWEEP_BINS } = {}) {
+  const P = mesh.positions, I = mesh.indices, size = meshSize(P);
+  const L = Math.hypot(axis[2], axis[3]);
+  if (!(L > 0)) return { chains: [], res: 0, side: 1 };
+  const d = [axis[2] / L, axis[3] / L], nrm = [-d[1], d[0]];
+  const O = [0, 1, 2].map((k) => frame.o[k] + frame.x[k] * axis[0] + frame.y[k] * axis[1]);
+  const D3 = [0, 1, 2].map((k) => frame.x[k] * d[0] + frame.y[k] * d[1]);
+  const N3 = [0, 1, 2].map((k) => frame.x[k] * nrm[0] + frame.y[k] * nrm[1]);
+  const sr = (x, y, z) => { const v = [x - O[0], y - O[1], z - O[2]], s = dot(v, D3), q = dot(v, N3), t = v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; return [s, Math.sqrt(Math.max(0, t - s * s)), q]; };
+  // the axial range and the side the body is on come from the corners (s is linear, so its extremes are at corners)
+  let s0 = Infinity, s1 = -Infinity, qsum = 0, qn = 0;
+  const nv = P.length / 3;
+  for (let v = 0; v < nv; v++) { const [s, r, q] = sr(P[3 * v], P[3 * v + 1], P[3 * v + 2]); if (s < s0) s0 = s; if (s > s1) s1 = s; if (r > 1e-9 * size) { qsum += q; qn++; } }
+  const side = qn && qsum < 0 ? -1 : 1;
+  if (!((s1 - s0) > 0)) return { chains: [], res: 0, side };   // the body has no length along the axis
+  // every facet sampled on a grid no coarser than h (a facet's distance from the axis is least where the axis comes nearest, inside it, so its inside is sampled too);
+  // a bin along the axis is never narrower than two samples, so no bin is left empty
+  const tri = [];
+  for (let i = 0; i < I.length; i += 3) tri.push([[P[3 * I[i]], P[3 * I[i] + 1], P[3 * I[i] + 2]], [P[3 * I[i + 1]], P[3 * I[i + 1] + 1], P[3 * I[i + 1] + 2]], [P[3 * I[i + 2]], P[3 * I[i + 2] + 1], P[3 * I[i + 2] + 2]]]);
+  const steps = (T, hh) => [Math.max(1, Math.ceil(Math.hypot(T[1][0] - T[0][0], T[1][1] - T[0][1], T[1][2] - T[0][2]) / hh)), Math.max(1, Math.ceil(Math.hypot(T[2][0] - T[0][0], T[2][1] - T[0][1], T[2][2] - T[0][2]) / hh))];
+  const CAP = 8e6;
+  let h = Math.max((s1 - s0) / bins * 0.5, size * 1e-6);
+  for (let pass = 0; pass < 8; pass++) {
+    let total = 0;
+    for (const T of tri) { const [n1, n2] = steps(T, h); total += (n1 + 1) * (n2 + 1) / 2; }
+    if (total <= CAP) break;
+    h *= Math.max(1.2, Math.sqrt(total / CAP));
+  }
+  bins = Math.max(8, Math.min(bins, Math.floor((s1 - s0) / (2 * h))));
+  const w = (s1 - s0) / bins;
+  const lo = new Float64Array(bins).fill(Infinity), hi = new Float64Array(bins).fill(-Infinity), slo = new Float64Array(bins), shi = new Float64Array(bins);
+  const put = (x, y, z) => {
+    const [s, r] = sr(x, y, z);
+    const k = Math.min(bins - 1, Math.max(0, Math.floor((s - s0) / w)));
+    if (r < lo[k]) { lo[k] = r; slo[k] = s; }
+    if (r > hi[k]) { hi[k] = r; shi[k] = s; }
+  };
+  for (const T of tri) {
+    const [n1, n2] = steps(T, h), a = T[0];
+    const e1 = [T[1][0] - a[0], T[1][1] - a[1], T[1][2] - a[2]], e2 = [T[2][0] - a[0], T[2][1] - a[1], T[2][2] - a[2]];
+    for (let i = 0; i <= n1; i++) for (let j = 0; j <= n2; j++) {
+      const f = i / n1, g = j / n2;
+      if (f + g > 1 + 1e-9) continue;
+      put(a[0] + e1[0] * f + e2[0] * g, a[1] + e1[1] * f + e2[1] * g, a[2] + e1[2] * f + e2[2] * g);
+    }
+  }
+  // the facets only hold the surface: where the axis itself runs through the solid, the slice reaches it (a smallest distance of 0)
+  const D = [0.5377, 0.6216, 0.5693];
+  const inside = (p) => {
+    let n = 0;
+    for (let i = 0; i < I.length; i += 3) {
+      const a = [P[3 * I[i]], P[3 * I[i] + 1], P[3 * I[i] + 2]];
+      const e1 = [P[3 * I[i + 1]] - a[0], P[3 * I[i + 1] + 1] - a[1], P[3 * I[i + 1] + 2] - a[2]], e2 = [P[3 * I[i + 2]] - a[0], P[3 * I[i + 2] + 1] - a[1], P[3 * I[i + 2] + 2] - a[2]];
+      const h2 = cross(D, e2), det = dot(e1, h2);
+      if (Math.abs(det) < 1e-14) continue;
+      const sv = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], u = dot(sv, h2) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(sv, e1), v = dot(D, q) / det;
+      if (v < 0 || u + v > 1) continue;
+      if (dot(e2, q) / det > 1e-9) n++;
+    }
+    return n % 2 === 1;
+  };
+  for (let j = 0; j < bins; j++) {
+    if (!(hi[j] >= 0) || lo[j] <= 1e-9 * size) continue;
+    const sc = s0 + (j + 0.5) * w;
+    if (inside([0, 1, 2].map((k) => O[k] + D3[k] * sc))) { lo[j] = 0; slo[j] = sc; }
+  }
+  const at = (s, r) => [axis[0] + s * d[0] + side * r * nrm[0], axis[1] + s * d[1] + side * r * nrm[1]];
+  const eps = 1e-6 * size, chains = [];
+  let k = 0;
+  while (k < bins) {
+    if (!(hi[k] >= 0)) { k++; continue; }
+    let e = k; while (e + 1 < bins && hi[e + 1] >= 0) e++;
+    const upper = [], lower = [];
+    const binS = (j) => s0 + (j + 0.5) * w;
+    for (let j = k; j <= e; j++) {
+      // the run's ends stand on the bin's own edge, so a flat end face is square
+      const su = j === k ? s0 + k * w : j === e ? s0 + (e + 1) * w : shi[j], sl = j === k ? s0 + k * w : j === e ? s0 + (e + 1) * w : slo[j];
+      upper.push(at(su, hi[j])); lower.push(at(sl, lo[j] <= eps ? 0 : lo[j]));
+    }
+    void binS;
+    const pts = [...lower, ...upper.reverse()];
+    if (pts.length >= 3) chains.push({ closed: true, pts });
+    k = e + 1;
+  }
+  return { chains, res: w, side };
 }
 
 /** Segments that lie on one line and overlap or touch are one segment (a rim seen edge-on is drawn by many facets). */
@@ -282,7 +386,7 @@ function entityRep(sk, e) {
 const kindOfEntity = (e) => e.type;   // line | circle | arc | spline
 
 /** The curves a cut or an outline gave, as fixed geometry of one group. → { made: [ids], err } */
-export function addShapes(sk, shapes, { kind, group }) {
+export function addShapes(sk, shapes, { kind, group, axis = null }) {
   const made = [];
   let err = 0;
   shapes.forEach((g, i) => {
@@ -294,7 +398,7 @@ export function addShapes(sk, shapes, { kind, group }) {
     S.addConstraint(sk, 'fix', [id]);
     const e = S.byId(sk, id);
     if (g.kind === 'spline') e.fitErr = g.err;
-    e.cut = { g: group, kind, i };
+    e.cut = { g: group, kind, i, ...(axis ? { axis } : {}) };
     made.push(id);
     err = Math.max(err, g.err || 0);
   });
@@ -319,8 +423,9 @@ export function followGroups(sk, frame, mesh) {
   const tol = 1e-9 * Math.max(1, S.extent(sk));
   const chainsFor = new Map();
   for (const grp of groups.values()) {
-    if (!chainsFor.has(grp.kind)) { let ch = []; try { ch = mesh ? (grp.kind === 'cut' ? cutMesh(mesh, frame) : outlineMesh(mesh, frame)) : null; } catch { ch = null; } chainsFor.set(grp.kind, ch); }
-    const chains = chainsFor.get(grp.kind);
+    const axis = grp.list[0].cut.axis, ckey = grp.kind + (axis ? ':' + axis.join(',') : '');   // 0.15 ORS4.24: a swept outline follows the part about the same axis
+    if (!chainsFor.has(ckey)) { let ch = []; try { ch = mesh ? (grp.kind === 'cut' ? cutMesh(mesh, frame) : grp.kind === 'sweep' ? (axis ? sweptOutlineMesh(mesh, frame, axis).chains : []) : outlineMesh(mesh, frame)) : null; } catch { ch = null; } chainsFor.set(ckey, ch); }
+    const chains = chainsFor.get(ckey);
     const now = chains ? fitChains(chains) : [];
     // a spline keeps its point count: refit that curve with the same number of points
     const free = now.map((g, i) => ({ g, i, used: false }));

@@ -14,10 +14,11 @@
  *   sketch   { view|sheet, shape:'line'|'poly'|'rect'|'circle', pts:[[x,y]…], closed?, pen, ends:'none'|'end'|'both' }
  *   revtag   { view|sheet, at, rid: the id of a revision table row, or null = the next revision to be issued }
  *   balloon  { view, inst (assembly part id), p:[x,y,z] (on that part, in its own axes), at:[u,v] (where it was last), off:[mm] }
+ *            or, on a part's drawing (0.15 FX.1026), body (a body id) in place of inst, p = a point of the body in the part's axes: its number is the line of the bodies list
  *   guide    { sheet, a:[x,y], b:[x,y] (sheet millimetres, longer than 1 mm), spacing:'free'|'even', hidden? } (MW.79) an alignment
  *            line: it never prints and is not exported; the sheet switch d.hideGuides hides every one on screen.
  *
- * Alignment lines (MW.79). A balloon, note, leader, revision tag and the symbols of gdt.js (datum, frame, finish, weld, in
+ * Alignment lines (MW.79). A balloon, note, leader, revision tag and the symbols of gdt.js (datum, frame, finish, weld, edge, in
  * part.drawing.notes) may carry `on: <guide id>` and `t` (0 to 1, the place along the line from a to b). What sits on the line is
  * the item's REFERENCE POINT: the middle of a balloon's circle or a tag; the left middle of the box of a note or leader; for a symbol of gdt.js its own
  * placement point (anchor + off: the left middle of a frame, the middle of a datum, finish or weld symbol; its leader to the
@@ -41,6 +42,7 @@ export const SHAPES = ['line', 'poly', 'rect', 'circle'];
 export const MAX_ITEMS = 1000, MAX_TEXT = 4000, MAX_PICTURE = 2 * 1024 * 1024, MAX_PICTURES_TOTAL = 6 * 1024 * 1024, MAX_POINTS = 4000;
 export const MAX_TABLE_CELLS = 1500;
 export const MAX_GUIDES = 100, GUIDE_MIN = 1;
+const BODY_ID = /^f\d{1,16}(:\d{1,4})?(@f\d{1,16}#\d{1,4}){0,24}$/;   // bodies.js BODY_RE
 export const SPACINGS = ['free', 'even'];
 export const ATTACH_KINDS = ['balloon', 'note', 'leader', 'revtag'];   // items that can sit on a guide; the gdt.js notes too
 const GUIDE_ID = /^a[1-9]\d{0,5}$/;
@@ -113,7 +115,7 @@ export const guidesOf = (d, sheetId) => (d?.items || []).filter((q) => q.kind ==
 export const isGuide = (q) => q?.kind === 'guide';
 /** The item or symbol (gdt note) with this id, and whether it can sit on a guide. */
 const holder = (d, id) => itemById(d, id) || (d?.notes || []).find((n) => n.id === id) || null;
-export const canAttach = (q) => !!q && (ATTACH_KINDS.includes(q.kind) || ['datum', 'fcf', 'finish', 'weld'].includes(q.kind));
+export const canAttach = (q) => !!q && (ATTACH_KINDS.includes(q.kind) || ['datum', 'fcf', 'finish', 'weld', 'edge'].includes(q.kind));
 /** Where the reference point of an item stands, from its box [x0,y0,x1,y1] in sheet millimetres. */
 export function refPoint(kind, box) {
   const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
@@ -205,7 +207,7 @@ export function pasteObjects(d, clip, { sheetId = 's1', maps = {}, shift = [6, -
   for (const src of clip?.items || []) {
     const q = copy(src);
     delete q.on; delete q.t;
-    if (q.kind === 'balloon' && !(hasInst && hasInst(q.inst))) continue;
+    if (q.kind === 'balloon' && q.body === undefined && !(hasInst && hasInst(q.inst))) continue;
     if (q.view) {
       const was = q.view;
       if (!rehome(q)) continue;
@@ -275,8 +277,9 @@ export function readItem(m) {
     Object.assign(q, { a: [...m.a], b: [...m.b], spacing: m.spacing || 'free' });
     if (m.hidden) q.hidden = true;
   } else {
-    if (!onView() || typeof m.inst !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(m.inst) || !Array.isArray(m.p) || m.p.length !== 3 || !m.p.every((v) => num(v)) || !pt(m.at, 1e7) || !pt(m.off, 3000)) return null;
-    Object.assign(q, { inst: m.inst, p: [...m.p], at: [...m.at], off: [...m.off] });
+    const onBody = m.body !== undefined;   // 0.15 FX.1026: a balloon on a body of a part ('f3', 'f3:2', 'f3@f5#1'), not on a part of an assembly
+    if (!onView() || (onBody ? typeof m.body !== 'string' || !BODY_ID.test(m.body) : typeof m.inst !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(m.inst)) || !Array.isArray(m.p) || m.p.length !== 3 || !m.p.every((v) => num(v)) || !pt(m.at, 1e7) || !pt(m.off, 3000)) return null;
+    Object.assign(q, onBody ? { body: m.body } : { inst: m.inst }, { p: [...m.p], at: [...m.at], off: [...m.off] });
   }
   if (ATTACH_KINDS.includes(q.kind) && m.on !== undefined) Object.assign(q, readAttach(m) || {});
   const color = !['hatch', 'picture', 'guide'].includes(q.kind) && readColor(m.color);   // MW.178

@@ -13,6 +13,8 @@
  * Solution: load factor λ = k/steps, k = 1…steps (a step that fails to converge is halved, down to 1/64 of a step), Newton–Raphson
  * on r = λ f − f_int(u) [− contact], each iteration's tangent assembled from the Gauss points' algorithmic tangent and solved
  * by tetfea.js system() + tetPCG (the tangent stays symmetric positive definite for Et ≥ 0 and the penalty terms of contact.js).
+ * Bolts (bolt.js, opts.bolts): a first stage tightens them to their preload with no other load, then their length is held and
+ * the loads go on. With friction (contact.unsymmetric) the linear steps are solved by BiCGSTAB and searched along the line.
  * Limits: small displacement and strain (no geometric nonlinearity), rate-independent, no unloading history beyond what the
  * plastic strain keeps (loading is monotone in the tests), no kinematic hardening, isotropic materials.
  */
@@ -142,56 +144,152 @@ const norm = (v) => { let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * 
 /**
  * Load-stepped Newton solve. model: makeTetModel; mats/elemMat: materials per element; bc: { f (reference load, N), cons
  * (makeConstraints) }; opts { steps (10), tol (1e-6, on the residual relative to the load), maxIter (25), contact, prec,
- * onProgress, cancelled, trace (called with { lambda, iteration, residual, contact } each Newton iteration) }.
- * → { u, state, steps: [{ lambda, iterations, plastic, residual, contact? }], converged, failedAt? , fint }
+ * onProgress, cancelled, bolts, trace (called with { lambda, iteration, residual, contact } each Newton iteration) }.
+ * → { u, state, steps: [{ lambda, iterations, plastic, residual, contact? }] (the loading stage), converged, failedAt?,
+ *     tightening? (true when the bolts could not be tightened), fint }
  */
 export function solveNonlinear(model, mats, elemMat, bc, opts = {}) {
-  const { steps = 10, tol = 1e-6, maxIter = 25, contact = null, prec = undefined, onProgress = null, cancelled = null, tolPCG = 1e-10, trace = null, maxOuter = 12 } = opts;
-  const N = model.N, f = bc.f, fn = norm(f) || 1;
-  let u = new Float64Array(N), state = newState(model), lam = 0, dl = 1 / steps, minDl = 1 / (steps * 64);
+  const { steps = 10, tol = 1e-6, maxIter = 25, contact = null, bolts = null, prec = undefined, onProgress = null, cancelled = null, tolPCG = 1e-10, trace = null, maxOuter = 12 } = opts;
+  const N = model.N, f = bc.f, fLoad = norm(f), fBolt = bolts ? bolts.scale() : 0, fn = fLoad || 1;
+  const friction = !!(contact && contact.friction);
+  let u = new Float64Array(N), state = newState(model), lam = 0;
   const log = [];
+  /** The residual (and the tangent when asked) at displacement v. */
+  const residual = (v, lamNext, tangent, predict) => {
+    const nl = internal(model, mats, elemMat, v, state, { tangent });
+    const r = new Float64Array(N), tighten = bolts && bolts.phase === 'tighten';
+    for (let i = 0; i < N; i++) r[i] = (tighten ? 0 : lamNext * f[i]) - nl.fint[i];
+    const ctxInfo = contact ? contact.apply(model, v, r, nl.K, { predict }) : null;   // adds the contact forces to r and the penalty stiffness to K
+    if (bolts) bolts.apply(v, r, lamNext);
+    bc.cons && projectResidual(model, bc.cons, r);
+    const den = !bolts ? lamNext * fn : tighten ? lamNext * fBolt : Math.max(lamNext * fLoad, fBolt);
+    return { nl, r, res: norm(r) / den, ctxInfo };
+  };
+  /** One linear step K du = r, with the bolts' and the friction's terms that are not in the sparse matrix. */
+  const linear = (K, r) => {
+    let diag = null, Kp = K;
+    if (bolts) {   // their diagonal goes into the preconditioner's matrix and comes out again in the product
+      diag = new Float64Array(N); Kp = Float64Array.from(K);
+      bolts.diagonal((dof, v) => { diag[dof] += v; Kp[model.rp[dof + 1] - 1] += v; });
+    }
+    const sys = system(model, Kp, bc.cons, prec ? { prec } : {}), skew = !!(contact && contact.unsymmetric);
+    if (bolts || skew) {
+      const base = sys.apply;
+      sys.apply = (x, y) => {
+        base(x, y);
+        if (bolts) { for (let i = 0; i < N; i++) y[i] -= diag[i] * x[i]; bolts.mul(x, y); }
+        if (skew) contact.mul(x, y);
+      };
+    }
+    // a bolted contact takes many passes while the plates lift off: each linear step need only be far better than the pass it serves
+    const tl = bolts && contact && !skew ? Math.max(tolPCG, 1e-7) : tolPCG;
+    return skew ? bicgstab(sys, r, { tol: tl, cancelled }) : tetPCG(model, sys, r, { tol: tl, cancelled });
+  };
   const newton = (lamNext, u0) => {
-    const uT = Float64Array.from(u0); let it = 0, res = Infinity, plastic = 0, ctxInfo = null;
+    let uT = Float64Array.from(u0), it = 0, res = Infinity, plastic = 0, ctxInfo = null;
     for (; it < maxIter; it++) {
       if (cancelled && cancelled()) throw new Error('Canceled');
-      const nl = internal(model, mats, elemMat, uT, state, { tangent: true });
-      const r = new Float64Array(N);
-      for (let i = 0; i < N; i++) r[i] = lamNext * f[i] - nl.fint[i];
-      if (contact) ctxInfo = contact.apply(model, uT, r, nl.K);   // adds the contact forces to r and the penalty stiffness to K
-      bc.cons && projectResidual(model, bc.cons, r);
-      res = norm(r) / (lamNext * fn);
-      plastic = nl.plastic;
+      const at = residual(uT, lamNext, true, it === 0);
+      const before = res;
+      res = at.res; plastic = at.nl.plastic; ctxInfo = at.ctxInfo;
+      // every touching point slides and the residual no longer drops: there is no balance to find, so no more iterations
+      if (friction && it >= 6 && res > 0.8 * before && contact.letGo()) break;
       if (trace) trace({ lambda: lamNext, iteration: it, residual: res, contact: ctxInfo });
       if (res < tol || (res < tol * 1e3 && it > 0 && contact && contact.relaxed)) return { ok: true, u: uT, it, res, plastic, ctxInfo };
-      const sys = system(model, nl.K, bc.cons, prec ? { prec } : {});
-      const sol = tetPCG(model, sys, r, { tol: tolPCG, cancelled });
-      if (!sol.converged && !(sol.residual < 1e-6)) break;
-      for (let i = 0; i < N; i++) uT[i] += sol.u[i];
+      const sol = linear(at.nl.K, at.r);
+      if (!sol.converged && !(sol.residual < (friction ? 1e-3 : 1e-6))) break;
+      let alpha = 1, next = Float64Array.from(uT, (v, i) => v + sol.u[i]);
+      // friction only: the stick / slide switch can make a full step overshoot, so it is shortened until the residual drops
+      if (friction && it > 0) for (let k = 0; k < 6 && !(residual(next, lamNext, false, false).res < (1 - 1e-4 * alpha) * res); k++) { alpha /= 2; next = Float64Array.from(uT, (v, i) => v + alpha * sol.u[i]); }
+      // a bolted joint: a plate lifts off round its bolt and full steps then cycle between touching and open. The step is cut back to
+      // where the energy along it is least (du · r = 0, found by regula falsi), which converges for this convex problem
+      if (bolts && contact && !friction) {
+        const slope = (a) => { const r = residual(a === 1 ? next : Float64Array.from(uT, (v, i) => v + a * sol.u[i]), lamNext, false, false).r; let s = 0; for (let i = 0; i < N; i++) s += sol.u[i] * r[i]; return s; };
+        let s0 = 0; for (let i = 0; i < N; i++) s0 += sol.u[i] * at.r[i];
+        let s1 = slope(1);
+        if (s0 > 0 && s1 < -0.1 * s0) {
+          let a0 = 0, a1 = 1, a = 1;
+          for (let k = 0, side = 0; k < 8; k++) {   // the Illinois form: the end that stays put is halved, so it cannot stick
+            a = a1 - s1 * (a1 - a0) / (s1 - s0);
+            const s = slope(a);
+            if (Math.abs(s) <= 0.1 * Math.abs(at.r.reduce((q, v, i) => q + v * sol.u[i], 0))) break;
+            if (s < 0) { a1 = a; s1 = s; if (side === -1) s0 /= 2; side = -1; } else { a0 = a; s0 = s; if (side === 1) s1 /= 2; side = 1; }
+          }
+          next = Float64Array.from(uT, (v, i) => v + a * sol.u[i]);
+        }
+      }
+      uT = next;
     }
     return { ok: false, u: uT, it, res, plastic, ctxInfo };
   };
-  while (lam < 1 - 1e-12) {
-    const lamNext = Math.min(1, lam + dl);
-    let cur = newton(lamNext, u), outer = 0, total = cur.it;
-    // contact: re-pair on the converged shape and solve again until the pairing stops moving
-    while (contact && cur.ok && outer < maxOuter && contact.update(model, cur.u)) { outer++; cur = newton(lamNext, cur.u); total += cur.it; }
-    if (cur.ok) {
-      u = cur.u; lam = lamNext;
-      // commit the state at the converged displacement
-      const nl = internal(model, mats, elemMat, u, state, { tangent: false });
-      state = { ep: nl.epN, a: nl.aN };
-      log.push({ lambda: lam, iterations: total, outer, plastic: cur.plastic, residual: cur.res, contact: cur.ctxInfo });
-      if (contact) contact.commit(model, u);
-      if (onProgress) onProgress(lam);
-      dl = Math.min(1 / steps, dl * 1.5);
-    } else {
-      if (contact) contact.update(model, u);
-      dl /= 2;
-      if (dl < minDl) return { u, state, steps: log, converged: false, failedAt: lamNext, lambda: lam };
+  /** Raise the load factor of the stage from 0 to 1 → null, or the factor at which it failed. */
+  const march = (count, keep, from, to) => {
+    let dl = 1 / count, slid = 0;
+    const minDl = 1 / (count * 64);
+    lam = 0;
+    while (lam < 1 - 1e-12) {
+      const lamNext = Math.min(1, lam + dl);
+      let cur = newton(lamNext, u), outer = 0, total = cur.it;
+      // contact: re-pair on the converged shape and solve again until the pairing stops moving
+      while (contact && cur.ok && outer < maxOuter && contact.update(model, cur.u)) { outer++; cur = newton(lamNext, cur.u); total += cur.it; }
+      if (cur.ok) {
+        u = cur.u; lam = lamNext;
+        // commit the state at the converged displacement
+        const nl = internal(model, mats, elemMat, u, state, { tangent: false });
+        state = { ep: nl.epN, a: nl.aN };
+        if (keep) log.push({ lambda: lam, iterations: total, outer, plastic: cur.plastic, residual: cur.res, contact: cur.ctxInfo });
+        if (contact) contact.commit(model, u);
+        if (onProgress) onProgress(from + (to - from) * lam);
+        dl = Math.min(1 / count, dl * 1.5);
+      } else {
+        const gone = friction && contact.letGo() && ++slid >= 3;   // every touching point slides: smaller steps will not hold it
+        if (contact) contact.update(model, u);
+        dl /= 2;
+        if (gone || dl < minDl) return lamNext;
+      }
     }
+    return null;
+  };
+  if (bolts) {
+    const at = march(Math.min(steps, 4), false, 0, 0.5);
+    if (at !== null) return { u, state, steps: log, converged: false, tightening: true, failedAt: at, lambda: lam };
+    bolts.hold(u);
   }
+  const failedAt = march(bolts && !fLoad ? 1 : steps, true, bolts ? 0.5 : 0, 1);
+  if (failedAt !== null) return { u, state, steps: log, converged: false, failedAt, lambda: lam };
   const fin = internal(model, mats, elemMat, u, state, { tangent: false, stress: true });
   return { u, state, steps: log, converged: true, lambda: 1, fint: fin.fint, sig: fin.sig };
+}
+
+/** Preconditioned BiCGSTAB (van der Vorst 1992) for the unsymmetric tangent of sliding friction, on a tetfea.js system(). */
+export function bicgstab(sys, f, { tol = 1e-10, maxIter = 3000, cancelled = null } = {}) {
+  const N = f.length, b = sys.pj.proj(Float64Array.from(f)), x = new Float64Array(N);
+  const dot = (p, q) => { let s = 0; for (let i = 0; i < N; i++) s += p[i] * q[i]; return s; };
+  const bn = Math.sqrt(dot(b, b));
+  if (bn === 0) return { u: x, iterations: 0, residual: 0, converged: true };
+  const r = Float64Array.from(b), rh = Float64Array.from(b), p = new Float64Array(N), v = new Float64Array(N), s = new Float64Array(N), tv = new Float64Array(N), y = new Float64Array(N), z = new Float64Array(N);
+  const A = (a, out) => { sys.apply(a, out); sys.pj.proj(out); };
+  let rho = 1, alpha = 1, om = 1, res = 1, it = 0;
+  for (; it < maxIter; it++) {
+    if (cancelled && (it & 15) === 0 && cancelled()) throw new Error('Canceled');
+    const rho1 = dot(rh, r);
+    if (!(Math.abs(rho1) > 0)) break;
+    const beta = (rho1 / rho) * (alpha / om); rho = rho1;
+    for (let i = 0; i < N; i++) p[i] = r[i] + beta * (p[i] - om * v[i]);
+    sys.prec(p, y); A(y, v);
+    alpha = rho / dot(rh, v);
+    if (!Number.isFinite(alpha)) break;
+    for (let i = 0; i < N; i++) s[i] = r[i] - alpha * v[i];
+    res = Math.sqrt(dot(s, s)) / bn;
+    if (res < tol) { for (let i = 0; i < N; i++) x[i] += alpha * y[i]; it++; break; }
+    sys.prec(s, z); A(z, tv);
+    om = dot(tv, s) / dot(tv, tv);
+    if (!Number.isFinite(om) || om === 0) break;
+    for (let i = 0; i < N; i++) { x[i] += alpha * y[i] + om * z[i]; r[i] = s[i] - om * tv[i]; }
+    res = Math.sqrt(dot(r, r)) / bn;
+    if (res < tol) { it++; break; }
+  }
+  return { u: x, iterations: it, residual: res, converged: res < tol };
 }
 
 /** Zero the residual in the constrained directions (P r), as tetPCG does for the right-hand side. */

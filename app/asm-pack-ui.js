@@ -10,6 +10,7 @@
  *   packCsv(pk, entries) → text (a packing list: part, copy, position, size, turning)
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as PL from './asm-print-plate.js';
 import * as K from './asm-pack3d.js';
 import { stlBinary } from './print3d.js';
@@ -75,24 +76,25 @@ export async function openPackInVolume(ctx, { baseName, entries, keep = null }) 
   const body = el('div', { className: 'pc-form', dataset: { pkWindow: '1' } });
   const field = (labelText, attr, value, apply) => {
     const i = el('input', { type: 'number', className: 'pc-input', value: String(value), step: 'any', inputMode: 'decimal', dataset: { [attr]: '' } });
-    i.addEventListener('change', () => { apply(Number(i.value)); });
-    return { wrap: el('label', { className: 'pc-field' }, el('span', {}, labelText), i), input: i };
+    i.addEventListener('change', () => { apply(PU.boxMm(i.value)); });
+    PU.boxFor(i, value);
+    return { wrap: el('label', { className: 'pc-field' }, el('span', {}, PU.words(labelText)), i), input: i };
   };
-  const bw = field(t('mw442.box_w'), 'pkBoxW', S.box[0], (v) => { S.box[0] = clamp(v, 1, 5000, S.box[0]); bw.input.value = String(S.box[0]); stale(); });
-  const bd = field(t('mw442.box_d'), 'pkBoxD', S.box[1], (v) => { S.box[1] = clamp(v, 1, 5000, S.box[1]); bd.input.value = String(S.box[1]); stale(); });
-  const bh = field(t('mw442.box_h'), 'pkBoxH', S.box[2], (v) => { S.box[2] = clamp(v, 1, 5000, S.box[2]); bh.input.value = String(S.box[2]); stale(); });
-  const gp = field(t('mw442.gap'), 'pkGap', S.gap, (v) => { S.gap = clamp(v, 0, 500, S.gap); gp.input.value = String(S.gap); stale(); });
+  const bw = field(t('mw442.box_w'), 'pkBoxW', S.box[0], (v) => { S.box[0] = clamp(v, 1, 5000, S.box[0]); bw.input.value = PU.boxText(S.box[0]); stale(); });
+  const bd = field(t('mw442.box_d'), 'pkBoxD', S.box[1], (v) => { S.box[1] = clamp(v, 1, 5000, S.box[1]); bd.input.value = PU.boxText(S.box[1]); stale(); });
+  const bh = field(t('mw442.box_h'), 'pkBoxH', S.box[2], (v) => { S.box[2] = clamp(v, 1, 5000, S.box[2]); bh.input.value = PU.boxText(S.box[2]); stale(); });
+  const gp = field(t('mw442.gap'), 'pkGap', S.gap, (v) => { S.gap = clamp(v, 0, 500, S.gap); gp.input.value = PU.boxText(S.gap); stale(); });
   const turn = el('select', { className: 'pc-select', dataset: { pkTurn: '' } }, ...K.TURN_MODES.map((m) => el('option', { value: m, selected: m === S.turn }, t(TURN_LABEL[m]))));
   turn.addEventListener('change', () => { S.turn = turn.value; stale(); });
   const turnField = el('label', { className: 'pc-field' }, el('span', {}, t('mw442.turn')), turn);
 
-  const table = el('table', { className: 'pc-table', dataset: { pkList: '' } }, el('thead', {}, el('tr', {}, ...['mw442.col.part', 'mw442.col.copies', 'mw442.col.size'].map((k) => el('th', {}, t(k))))));
+  const table = el('table', { className: 'pc-table', dataset: { pkList: '' } }, el('thead', {}, el('tr', {}, ...['mw442.col.part', 'mw442.col.copies', 'mw442.col.size'].map((k) => el('th', {}, PU.words(t(k)))))));
   const tb = el('tbody'); table.append(tb);
   const addRow = (e) => {
     const i = el('input', { type: 'number', className: 'pc-input', min: '0', max: '10000', step: '1', value: String(S.counts[e.key]), dataset: { pkCopies: e.key }, 'aria-label': t('mw442.col.copies') });
     i.addEventListener('change', () => { S.counts[e.key] = Math.round(clamp(Number(i.value), 0, 10000, S.counts[e.key])); i.value = String(S.counts[e.key]); stale(); });
     const sz = K.orient(e.mesh, K.rotationsFor('none')[0]).size;
-    tb.append(el('tr', { dataset: { pkRow: e.key } }, el('td', {}, e.name), el('td', {}, i), el('td', {}, f1(sz[0]) + ' × ' + f1(sz[1]) + ' × ' + f1(sz[2]))));
+    tb.append(el('tr', { dataset: { pkRow: e.key } }, el('td', {}, e.name), el('td', {}, i), el('td', {}, sz.slice(0, 3).map((v) => PU.num(v, 'len', PU.current(), 1)).join(' × '))));
   };
   for (const e of entries) addRow(e);
   // 0.14 MW.442: the printer's build volume as the box, and STL / OBJ / 3MF files added as parts (their own axes, Z up, in mm; kept in this window only)
@@ -102,7 +104,7 @@ export async function openPackInVolume(ctx, { baseName, entries, keep = null }) 
     const b = bedNow();
     if (!b) { ctx.status(t('mw442.no_bed'), true); return; }
     S.box = [clamp(b[0], 1, 5000, S.box[0]), clamp(b[1], 1, 5000, S.box[1]), clamp(b[2] ?? S.box[2], 1, 5000, S.box[2])];
-    bw.input.value = String(S.box[0]); bd.input.value = String(S.box[1]); bh.input.value = String(S.box[2]); stale(); ctx.status(t('mw442.bed_used', { x: S.box[0], y: S.box[1], z: S.box[2] }));
+    bw.input.value = PU.boxText(S.box[0]); bd.input.value = PU.boxText(S.box[1]); bh.input.value = PU.boxText(S.box[2]); stale(); ctx.status(PU.say(t, 'mw442.bed_used', { x: S.box[0], y: S.box[1], z: S.box[2] }, { x: 'len', y: 'len', z: 'len' }));
   });
   const fileIn = el('input', { type: 'file', accept: '.stl,.obj,.3mf', multiple: true, hidden: true, dataset: { pkFile: '' } });
   const fileBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { pkAddFile: '' } }, t('mw442.add_files'));
@@ -156,7 +158,7 @@ export async function openPackInVolume(ctx, { baseName, entries, keep = null }) 
   function refresh() {
     const bad = pk ? K.violations(pk) : [], badSet = new Set(bad);
     const placed = pk ? pk.placed : [], B = S.box, vol = placed.reduce((s, q) => s + q.volume, 0), height = placed.reduce((m, q) => Math.max(m, q.hi[2]), 0);
-    summary.textContent = pk ? t('mw442.summary', { fit: placed.length, no: notFitted.length, h: f1(height), pct: f1(100 * vol / (B[0] * B[1] * B[2])) }) : '';
+    summary.textContent = pk ? PU.say(t, 'mw442.summary', { fit: placed.length, no: notFitted.length, h: f1(height), pct: f1(100 * vol / (B[0] * B[1] * B[2])) }, { h: 'len' }) : '';
     summary.dataset.pkFit = String(placed.length); summary.dataset.pkNo = String(notFitted.length); summary.dataset.pkHeight = height.toFixed(3); summary.dataset.pkPct = (100 * vol / (B[0] * B[1] * B[2])).toFixed(3);
     const groups = new Map(); for (const n of notFitted) { const k = n.id + '|' + n.reason; groups.set(k, (groups.get(k) || 0) + 1); }
     nofitBox.textContent = notFitted.length ? t('mw442.nofit', { list: [...groups].map(([k, n]) => t('mw442.nofit.item', { name: by.get(k.split('|')[0])?.name || k, n, why: whyText(k.split('|')[1]) })).join('; ') }) : '';
@@ -192,14 +194,15 @@ export async function openPackInVolume(ctx, { baseName, entries, keep = null }) 
     if (!q) { drawn = null; selBox.replaceChildren(el('p', { className: 'pc-note' }, t('mw442.sel_none'))); return; }
     const e = by.get(q.id);
     if (drawn === sel) {   // the same part: the fields change in place (a field that has focus is never replaced)
-      for (const [attr, ax] of [['pkX', 0], ['pkY', 1], ['pkZ', 2]]) { const i = selBox.querySelector('[data-' + attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']'); if (i && document.activeElement !== i) i.value = String(+q.lo[ax].toFixed(3)); }
+      for (const [attr, ax] of [['pkX', 0], ['pkY', 1], ['pkZ', 2]]) { const i = selBox.querySelector('[data-' + attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']'); if (i && document.activeElement !== i) i.value = PU.boxText(+q.lo[ax].toFixed(3)); }
       return;
     }
     drawn = sel; selBox.dataset.pkSel = String(sel);
     const mk = (lab, attr, ax) => {
       const i = el('input', { type: 'number', className: 'pc-input', step: 'any', value: String(+q.lo[ax].toFixed(3)), dataset: { [attr]: '' } });
-      i.addEventListener('change', () => { const cur = pk.placed[sel], lo = cur.lo.slice(); lo[ax] = clamp(Number(i.value), -1e5, 1e5, lo[ax]); K.movePlaced(pk, sel, { lo }); changed = true; refresh(); });
-      return el('label', { className: 'pc-field' }, el('span', {}, lab), i);
+      PU.boxFor(i, +q.lo[ax].toFixed(3));
+      i.addEventListener('change', () => { const cur = pk.placed[sel], lo = cur.lo.slice(); lo[ax] = clamp(PU.boxMm(i.value), -1e5, 1e5, lo[ax]); K.movePlaced(pk, sel, { lo }); changed = true; refresh(); });
+      return el('label', { className: 'pc-field' }, el('span', {}, PU.words(lab)), i);
     };
     const turnBtn = mkBtn(t('mw442.turn_btn'), 'pkTurn', () => { K.movePlaced(pk, sel, { rot: -1 }); changed = true; refresh(); });
     selBox.replaceChildren(el('p', { className: 'pc-note' }, t('mw442.sel', { name: e?.name || q.id, copy: q.copy })), mk(t('mw442.x'), 'pkX', 0), mk(t('mw442.y'), 'pkY', 1), mk(t('mw442.z'), 'pkZ', 2), turnBtn);

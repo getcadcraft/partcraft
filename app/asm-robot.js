@@ -67,9 +67,9 @@ function stepsOf(j) {
   const turn = (k, ax) => ({ key: k, type: 'revolute', axis: AXIS[ax] });
   const slide = (k, axis) => ({ key: k, type: 'prismatic', axis });
   switch (j.type) {
-    case 'revolute': return { fixed: V.translation([0, 0, val('offset')]), steps: [turn('angle', 'z')] };
-    case 'slider': return { fixed: V.rotationAbout([0, 0, 0], [0, 0, 1], val('angle')), steps: [slide('offset', AXIS.z)] };
-    case 'cylindrical': return { fixed: ID, steps: [slide('offset', AXIS.z), turn('angle', 'z')] };
+    case 'revolute': return { fixed: V.translation([j.ox || 0, j.oy || 0, val('offset')]), steps: [turn('angle', 'z')] };   // ox, oy: 0.15 MW.743
+    case 'slider': return { fixed: V.matMul(V.translation([j.ox || 0, j.oy || 0, 0]), V.rotationAbout([0, 0, 0], [0, 0, 1], val('angle'))), steps: [slide('offset', AXIS.z)] };
+    case 'cylindrical': return { fixed: V.translation([j.ox || 0, j.oy || 0, 0]), steps: [slide('offset', AXIS.z), turn('angle', 'z')] };
     case 'planar': return { fixed: ID, steps: [slide('dx', AXIS.x), slide('dy', AXIS.y), turn('angle', 'z')] };
     case 'ball': return { fixed: ID, steps: [turn('tiltX', 'x'), turn('tiltY', 'y'), turn('angle', 'z')] };
     case 'pinslot': { const d = (j.slotDir || 0) * Math.PI / 180; return { fixed: ID, steps: [slide('slide', [Math.cos(d), Math.sin(d), 0]), turn('angle', 'z')] }; }
@@ -106,7 +106,7 @@ export function robotModel(asm, builds, { density = null, travel = null } = {}) 
   const coupledNow = coupledValues(asm, solved);
   const jointNow = (j) => {   // the joint as it stands in the exported pose
     const o = { ...j, ...(solved?.get(j.id) || {}), ...(coupledNow.get(j.id) || {}) };
-    for (const k of A.JOINT_DOF[j.type]) o[k] = A.jointValue(o, k);
+    for (const k of A.dofOf(j)) o[k] = A.jointValue(o, k);
     return o;
   };
   /** The value that is q = 0. */
@@ -151,7 +151,10 @@ export function robotModel(asm, builds, { density = null, travel = null } = {}) 
   const baseLink = names.get(ground.id);   // the root link's frame is the assembly's origin, Z up
 
   const frames = new Map();
+  const tangent = asm.joints.filter((j) => j.type === 'tangent');   // MW.82: no format here holds a face on a face
+  if (tangent.length) say('tangent', { names: tangent.map((j) => j.name).join(', ') });
   for (const j of asm.joints) {
+    if (j.type === 'tangent') continue;
     try {
       const ia = inst.get(j.a.inst), ib = inst.get(j.b.inst);
       frames.set(j.id, [A.mateFrame(j.a, builds.get(ia.part), asm.parts[ia.part].part), A.mateFrame(j.b, builds.get(ib.part), asm.parts[ib.part].part)]);
@@ -240,7 +243,7 @@ export function robotModel(asm, builds, { density = null, travel = null } = {}) 
     const now = jointNow(j);
     const atA = V.matMul(partIn.get(j.a.inst), V.matMul(FA, A.jointMotion(now)));   // the joint's frame in a's link
     const atB = V.matMul(partIn.get(j.b.inst), V.matMul(FB, FLIP));                 // the same frame in b's link
-    const dof = A.JOINT_DOF[j.type];
+    const dof = A.dofOf(j);
     const type = j.type === 'rigid' ? 'fixed' : j.type === 'revolute' ? 'revolute' : j.type === 'slider' ? 'prismatic' : j.type;
     const L = dof.length === 1 ? A.limitOf(j, dof[0]) : null;
     const k = dof.length === 1 ? unitScale(dof[0]) : 1;

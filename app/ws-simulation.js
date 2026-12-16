@@ -308,11 +308,15 @@ function renderPanel(host, box) {
   const rg = host.regen, mat = materialOf(st.material);
   const OWN = OM.loadCards(), partCard = host.part?.material?.card || null;   // own-materials.js: a card can be picked wherever a built-in is
   const set = (label, fn) => U.edit(host, ctx, label, fn);
+  const LIBS = OM.shelf.libs, named = typeof st.material === 'object' && !OWN.some((c) => c.name === st.material.name && OM.studyMatches(st.material, c)) ? OM.findStudyCard(st.material) : null;   // MW.777: folder libraries
   const g = el('div', { className: 'pc-props' },
     el('p', { className: 'pc-props-sub' }, t('study.ws.study')),
     ...K.field(t('study.ui.type'), K.sel([...FU.KINDS, ...NU.KINDS], st.kind, (v) => set(t('study.ws.study_type'), (s) => { s.kind = v; NU.ensure(s); }), { simKind: '1' })),
-    ...K.field(t('study.ws.material'), K.sel([...MATERIALS.map((m) => [m.id, m.name]), ...OWN.map((c, i) => ['c' + i, c.name]), ...(partCard && !OWN.some((c) => c.name === partCard.name) ? [['part', partCard.name]] : []), ...(typeof st.material === 'object' ? [['custom', st.material.name]] : [])], typeof st.material === 'string' ? st.material : (OWN.findIndex((c) => c.name === st.material.name) >= 0 ? 'c' + OWN.findIndex((c) => c.name === st.material.name) : 'custom'), (v) => { if (v === 'custom') return; const card = v === 'part' ? partCard : v[0] === 'c' && /^c\d+$/.test(v) ? OWN[Number(v.slice(1))] : null; set(t('study.ws.material'), (s) => { s.material = card ? OM.studyMaterial(card) : v; }); }, { simMaterial: '1' })),
+    ...K.field(t('study.ws.material'), K.sel([...MATERIALS.map((m) => [m.id, m.name]), ...OWN.map((c, i) => ['c' + i, c.name]), ...(partCard && !OWN.some((c) => c.name === partCard.name) ? [['part', partCard.name]] : []), ...(typeof st.material === 'object' ? [['custom', st.material.name]] : [])], typeof st.material === 'string' ? st.material : (OWN.findIndex((c) => c.name === st.material.name) >= 0 ? 'c' + OWN.findIndex((c) => c.name === st.material.name) : 'custom'), (v) => { if (v === 'custom') return; const f = /^f(\d+):(\d+)$/.exec(v), card = f ? LIBS[f[1]].cards[f[2]] : v === 'part' ? partCard : v[0] === 'c' && /^c\d+$/.test(v) ? OWN[Number(v.slice(1))] : null; OM.shelf.picked = f ? LIBS[f[1]].key : null; set(t('study.ws.material'), (s) => { s.material = card ? OM.studyMaterial(card) : v; }); }, { simMaterial: '1' })),
     el('span', { className: 'k' }, t('study.ws.properties')), el('span', { className: 'v' }, ['thermal', 'static', 'buckling'].includes(st.kind) ? t('study.ws.props_thermal', { E: U.sig(mat.E / 1000), nu: mat.nu, density: mat.density, yield: mat.yield, thermal: TH.thermalProps(mat) }) : t('study.ws.props', { E: U.sig(mat.E / 1000), nu: mat.nu, density: mat.density, yield: mat.yield })));
+  const matPick = g.querySelector('[data-sim-material]');
+  LIBS.forEach((l, li) => { if (l.cards.length) matPick.append(el('optgroup', { label: OM.libTitle(l) }, ...l.cards.map((c, ci) => el('option', { value: 'f' + li + ':' + ci }, c.name)))); });
+  if (named) matPick.value = 'f' + LIBS.findIndex((l) => l.key === named.lib) + ':' + named.i;
   TH.studyFields(host, K, st, set, g);
   NU.studyFields(host, K, st, set, g);
   if (st.kind === 'modal' || st.kind === 'buckling') g.append(...K.field(st.kind === 'buckling' ? t('study.ws.load_factors') : t('study.ws.modes'), K.num(st.modes, (v) => { if (!Number.isInteger(v)) { host.status(t('study.ws.whole_modes')); return; } set(t('study.ws.modes'), (s) => { s.modes = v; }); }, { min: 1, max: 10 })));
@@ -435,6 +439,7 @@ function renderResults(host, box, K) {
   add(t('study.ws.row.volume_mass'), t('study.ws.row.volume_mass_value', { v: U.sig(s.volume), g: U.sig(s.mass * 1000), exact: U.sig(host.regen.stats.volume) }));
   AU.exactRow(s, add);
   b.append(dl);
+  const bolts = NU.boltTable(el, r); if (bolts) b.append(bolts);   // MW.420
   AU.results(host, b, r);
   if (r.kind === 'static') b.append(el('p', { className: 'pc-note' }, s.mesher === 'tet' ? t('study.ws.note_static_tet') : s.mesher === 'hex' ? t('study.ws.note_static_hex') : t('study.ws.note_static_voxel')));
   else b.append(el('p', { className: 'pc-note' }, (s.mesher === 'tet' ? t('study.ws.note_modal_tet') : t('study.ws.note_modal_voxel')) + ' ' + t('study.ws.note_modal_shapes')));

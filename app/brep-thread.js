@@ -11,7 +11,7 @@
  * end, named `<feature>.relief:<i>` (the floor) and `<feature>.rwall:<i>`; the thread itself stays cosmetic.
  */
 import * as V from './vec.js';
-import { threadDims, resolveSize, startsOf, threadCallout, reliefSpec } from './threads.js';
+import { threadDims, resolveSize, startsOf, threadCallout, reliefSpec, threadName } from './threads.js';
 import { t } from './i18n.js';
 
 export function installThread(FEATURES, lib) {
@@ -68,7 +68,7 @@ export function installThread(FEATURES, lib) {
       const fit = resolveSize(f, 2 * fc.r, external);
       if (fit.error) fail(fit.error);
       const size = fit.size;
-      const g = threadDims(f.form, size);
+      const g = threadDims(f.form, size, external);
       const [v0, v1] = fc.v[0] <= fc.v[1] ? fc.v : [fc.v[1], fc.v[0]];
       const full = v1 - v0, run = Math.min(full, f.length ?? full);
       let len = run;
@@ -85,7 +85,7 @@ export function installThread(FEATURES, lib) {
         const tol = 1e-6 * Math.max(1, full), openEnd = run >= full - 1e-6 && table.some((x) => x.type === 'plane' && Math.abs(V.dot(V.sub(x.o, o), dz) - run) < tol && V.dot(x.n, dz) > 0.9);
         tools.push(reliefTool(ctx, f, ix, o, dz, X, relief, external, fc.r, len, run + (openEnd ? g.p : 0), !openEnd));
       }
-      list.push({ o, d: dz, r: external ? g.d1 / 2 : g.d / 2, r0: Math.min(g.d1 / 2, fc.r), r1: Math.max(g.d / 2, external ? fc.r : 0), depth: len, pitch: g.p,
+      list.push({ external, name: threadName(f.form, size, external), hand: f.hand === 'left' ? 'left' : 'right', starts: startsOf(f), face: fc.r, bore: full, o, d: dz, r: external ? g.d1 / 2 : g.d / 2, r0: Math.min(g.d1 / 2, fc.r), r1: Math.max(g.d / 2, external ? fc.r : 0), depth: len, pitch: g.p, minor: g.d1, major: g.d,
         ...(relief ? { relief: { at: len, width: relief.width, r: relief.radius, dia: relief.dia, ...(start.error ? {} : { start }) } } : {}),
         callout: threadCallout(f.form, size, { external, length: len, hand: f.hand, starts: startsOf(f), relief }) });
     }

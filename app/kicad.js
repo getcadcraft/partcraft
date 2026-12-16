@@ -16,7 +16,7 @@
  * so every Y is negated once, here; a footprint's `(at x y angle)` is counter-clockwise on screen, i.e. counter-clockwise after the
  * flip. A component's box is its courtyard (F.CrtYd / B.CrtYd) when it has one, else the bounding box of its pads. KiCad stores a
  * part's height only in its 3-D model, so the height is a guess from the reference letter, said in the report. Copper, zones, nets,
- * silkscreen and 3-D model files are not read (a STEP body is the follow-up).
+ * silkscreen are not read. A footprint's model block is read (readModel, modelPoint); the STEP files are read by kicad-models.js when the person picks them.
  */
 import * as P from './part.js';
 import * as S from './sketch.js';
@@ -111,6 +111,35 @@ const place = (at, rot, p) => {
   return [at[0] + lx * Math.cos(a) - ly * Math.sin(a), -at[1] + lx * Math.sin(a) + ly * Math.cos(a)];
 };
 
+/** A footprint's `(model "path" (offset (xyz x y z)) (scale (xyz …)) (rotate (xyz …)))` block (0.15). The older `(at (xyz …))` is in inches, `offset` in mm.
+ *  → { path, offset [mm], scale, rotate [degrees], hidden } or null when it names no path. */
+export function readModel(m) {
+  const path = String(txt(m[1]) || '');
+  if (!path) return null;
+  const v3 = (key, d) => { const n = kid(kid(m, key) || [], 'xyz'); return n ? [num(n[1], d[0]), num(n[2], d[1]), num(n[3], d[2])] : null; };
+  const inch = !kid(m, 'offset') && kid(m, 'at');
+  const off = v3('offset', [0, 0, 0]) || (inch ? v3('at', [0, 0, 0]).map((x) => x * 25.4) : [0, 0, 0]);
+  const hidden = m.some((x) => x === 'hide' || (Array.isArray(x) && txt(x[0]) === 'hide' && txt(x[1]) !== 'no'));
+  return { path, offset: off, scale: v3('scale', [1, 1, 1]) || [1, 1, 1], rotate: v3('rotate', [0, 0, 0]) || [0, 0, 0], hidden };
+}
+
+/** A model point (the model file's mm, Z up) → a board point [x, y, z] (mm, Y up, z up from the top face; the board's top face is z = 0).
+ *  Order: scale, then turn about X, then Y, then Z, then add the offset: all in the footprint's own 3-D frame (x right, y up the screen, z out of the
+ *  board). Each angle turns clockwise looking down its axis from the positive end (KiCad's sign: UNVERIFIED on real boards, see the test log).
+ *  A back-side footprint is turned over about its X axis (y, z negated), then turned by the footprint's angle and hung under the board. */
+export function modelPoint(part, m, thickness, p) {
+  let x = p[0] * m.scale[0], y = p[1] * m.scale[1], z = p[2] * m.scale[2];
+  const [ax, ay, az] = m.rotate.map((d) => -rad(d));
+  [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+  [z, x] = [z * Math.cos(ay) - x * Math.sin(ay), z * Math.sin(ay) + x * Math.cos(ay)];
+  [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+  x += m.offset[0]; y += m.offset[1]; z += m.offset[2];
+  const back = part.side === 'B';
+  if (back) { y = -y; z = -z; }
+  const a = rad(part.rot || 0);
+  return [part.at[0] + x * Math.cos(a) - y * Math.sin(a), -part.at[1] + x * Math.sin(a) + y * Math.cos(a), (back ? -thickness : 0) + z];
+}
+
 export function readBoard(text) {
   const root = parseSexp(text).find((x) => Array.isArray(x) && txt(x[0]) === 'kicad_pcb');
   if (!root) throw new KicadError(t('kicad.err.not_board'));
@@ -182,7 +211,7 @@ export function readBoard(text) {
     while (seen.has(name)) name = ref + '_' + n++;
     seen.add(name);
     parts.push({ ref: name, footprint: String(txt(f[1]) || ''), side, box: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p) => place(at, rot, p)), size: [x1 - x0, y1 - y0],
-      model: txt(kid(f, 'model')?.[1]) || null, height: guessHeight(ref), fromCourtyard: court.length > 0 });
+      model: txt(kid(f, 'model')?.[1]) || null, models: kids(f, 'model').map(readModel).filter(Boolean), at, rot, height: guessHeight(ref), fromCourtyard: court.length > 0 });
   }
   return { thickness, loops, holes, parts, notes };
 }
@@ -195,7 +224,8 @@ function polygon(sk, pts) {
   for (let i = 0; i < lines.length; i++) S.addConstraint(sk, 'coincident', [lines[i].p2, lines[(i + 1) % lines.length].p1]);
 }
 
-export function boardPart(board, { name = 'Board' } = {}) {
+/** models: Map ref → { file, mesh (meshimport.encodeMesh, already in board coordinates, Z up), solids?, fcol? } (kicad-models.js): that part is built from its model, not a box. */
+export function boardPart(board, { name = 'Board', models = null } = {}) {
   if (!board.loops.length) throw new KicadError(t('kicad.err.nothing_to_build'));
   const part = P.newPart(name);
   const vars = [{ name: 'board_t', expr: String(+board.thickness.toFixed(4)) }];
@@ -207,6 +237,8 @@ export function boardPart(board, { name = 'Board' } = {}) {
   links.push({ target: eb.id + '.depth', expr: 'board_t' });
   const under = { kind: 'fixed', o: [0, -board.thickness, 0], n: [0, 1, 0] };
   for (const p of board.parts) {
+    const mdl = models && models.get(p.ref);
+    if (mdl) { const e = P.addFeature(part, 'import', { file: mdl.file, mesh: mdl.mesh, units: 'mm', up: 'z', op: 'add', ...(mdl.solids ? { solids: mdl.solids } : {}), ...(mdl.fcol ? { fcol: mdl.fcol } : {}) }); e.name = p.ref; continue; }
     const v = ident(p.ref);
     vars.push({ name: v, expr: String(p.height) });
     const s = sketch(p.side === 'B' ? under : TOP, (sk) => polygon(sk, p.box));

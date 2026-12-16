@@ -97,6 +97,10 @@ export function mountInput(ctx) {
     // 0.14 MW.160: Alt+1 … Alt+4 go to the first four saved views (by the key's place, so a Mac's Option+1 works too)
     const saved = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit([1-4])$/.exec(e.code || '');
     if (saved && ST.mode !== 'sketch' && ST.mode !== 'drawing') { e.preventDefault(); run('view-saved-' + saved[1]); return; }
+    // MW.664: Home goes to the home view; Alt+Left / Alt+Right roll the view (preventDefault keeps the browser from going Back)
+    const look = !e.ctrlKey && !e.metaKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active;
+    if (look && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !tgt?.closest?.('.pc-tree')) { e.preventDefault(); run(e.key === 'ArrowLeft' ? 'view-roll-left' : 'view-roll-right'); return; }
+    if (look && !e.altKey && e.key === 'Home' && !tgt?.closest?.('[role="menu"], [role="listbox"], [role="tree"], [role="grid"], [role="tablist"], [role="toolbar"], .pc-tree, [data-help-panel]')) { e.preventDefault(); run('view-home'); return; }
     if (tgt && tgt.closest && tgt.closest('.pc-tree') && (e.altKey || e.key.startsWith('Arrow'))) return;
     if (ST.stackup?.active && ST.stackup.keydown(e)) { e.preventDefault(); return; }
     if (ST.motion?.active && ST.motion.keydown(e)) { e.preventDefault(); return; }
@@ -106,7 +110,7 @@ export function mountInput(ctx) {
     if (ST.spots?.picking && ST.spots.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.270
     if (ST.annot?.picking && ST.annot.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.405
     if (!typing && ST.annot?.selectedKey && ST.mode === 'model' && ST.annot.selectedKey(e)) { e.preventDefault(); return; }   // 0.14 MW.456: P cycles the plane of the selected dimension
-    if (ST.notes?.cmdActive && ST.notes.keydown(e)) { e.preventDefault(); return; }
+    if ((ST.notes?.cmdActive || ST.notes?.state?.box) && ST.notes.keydown(e)) { e.preventDefault(); return; }   // MW.700: a kept note's picture opened from the panel closes on Esc too
     if (ST.section?.active && ST.section.keydown(e)) { e.preventDefault(); return; }
     if (ST.compare?.active && ST.compare.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.147
     if (ST.draft?.active && ST.draft.keydown(e)) { e.preventDefault(); return; }
@@ -151,7 +155,7 @@ export function mountInput(ctx) {
     }
     if (e.key === 'Escape') {
       if (BUI.endStep()) return;   // 0.14 MW.175: stepping through bodies puts the display back
-      if (ST.handles?.cancel()) return;   // a handle being dragged goes back (0.6 PU.2)
+      if (ST.handles?.cancel() || ST.rimHandles?.cancel()) return;   // a handle being dragged goes back (0.6 PU.2)
       if (DUI.cancel()) { show3DSketches(); return; }
       if (SH.cancel()) return;
       if (BUI.cancel()) return;

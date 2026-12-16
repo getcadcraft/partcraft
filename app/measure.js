@@ -22,6 +22,11 @@
  *       closed triangle mesh (exact for the tessellation: Σ tetrahedra from the origin, ∫xxᵀ = V/20·(Σpᵢpᵢᵀ + (Σpᵢ)(Σpᵢ)ᵀ)).
  *   placeMass(props, matrix, density) → mass-weighted props in world axes (g, g·mm²); combineMass(list) (parallel axes);
  *   principal(tensor) → { moments, axes } (Jacobi).  rows(result) / asText(rows) for the panel and the clipboard.
+ *
+ * 0.15 MW.736: a `point` pick with `spot` (a free click on a face; `index` or `tris` says which) also carries that face's
+ *   facts (info.face). A flat face's facts have loops { outer, inner: [], approximate } (boundaryOf). A pick of kind `arc`
+ *   is a clicked arc of a section cut (measure-section.js; `sect` in part coordinates). pair() of two points adds `axes`
+ *   (the line's angles to X, Y, Z, 0–90°). units.both writes each length in the other system too.
  */
 import * as DU from './drawing-units.js';   // 0.14 MW.256
 import * as V from './vec.js';
@@ -29,7 +34,7 @@ import { massOf } from './bom.js';
 import { t as tr } from './i18n.js';
 
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-const POINTS = new Set(['vertex', 'midpoint', 'center', 'point']);
+const POINTS = new Set(['vertex', 'midpoint', 'center', 'point', 'arc']);
 export const isPointPick = (p) => POINTS.has(p.kind);
 
 /** Centre, radius and plane normal of a circle edge of an exact regen (edges[i]: a, b, at; mesh segs give the normal). */
@@ -145,20 +150,179 @@ function faceTris(build, pick) {
 }
 const triPts = (m, t) => [0, 1, 2].map((k) => [m.positions[m.indices[t * 3 + k] * 3], m.positions[m.indices[t * 3 + k] * 3 + 1], m.positions[m.indices[t * 3 + k] * 3 + 2]]);
 
+/** The facts of a picked face (also what stands under a free spot on it). */
+function faceInfo(build, pick) {
+  const M = pick.matrix || IDENT;
+  const out = { kind: 'face', exact: !!build?.exact };
+  if ((build.exact || build.named) && pick.index !== undefined && build.faces?.[pick.index]) {
+    const f = build.faces[pick.index];
+    Object.assign(out, { type: f.type, area: f.area, p: W(M, f.at), name: f.name });
+    if (f.type === 'plane') { out.n = Wd(M, f.n); out.o = W(M, f.o); }
+    if (f.type === 'cylinder') { out.r = f.r; out.axisLine = { o: W(M, f.axis.o), d: Wd(M, f.axis.d) }; }
+  } else {
+    // mesh kernel: the planar group's facets
+    const tris = faceTris(build, pick);
+    let area = 0, nsum = [0, 0, 0];
+    for (const t of tris) { const [a, b, c] = triPts(build.mesh, t); const x = V.cross(V.sub(b, a), V.sub(c, a)); area += V.len(x) / 2; nsum = V.add(nsum, x); }
+    Object.assign(out, { type: 'facets', area, exact: false, p: W(M, pick.local) });
+    if (V.len(nsum) > 0.999 * 2 * area) { out.type = 'plane'; out.n = Wd(M, nsum); out.o = W(M, pick.local); }
+  }
+  if (out.type === 'plane') { const loops = boundaryOf(build, faceTris(build, pick)); if (loops) out.loops = loops; }
+  return out;
+}
+
+// ---------------------------------------------------------------- 0.15 MW.736: the outline of a flat face
+/**
+ * The lengths round a flat face's facets → { outer, inner: [lengths, shortest first], approximate, outerApprox, innerApprox } or null. The boundary
+ * edges of the triangles (those with no partner the other way) are walked into loops; the loop enclosing the most area is
+ * the outer one. On Exact Solids a loop's length is the sum of the exact lengths of the edges it runs along; on the mesh
+ * kernel it is the length of the walk, approximate where it follows a curve in facets.
+ */
+export function boundaryOf(build, tris) {
+  const m = build?.mesh;
+  if (!m || !tris.length || tris.length > 200000) return null;
+  let size = 1e-9;
+  for (const t of tris) for (const p of triPts(m, t)) size = Math.max(size, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+  const q = 1e-5 * size, ids = new Map(), at = [];
+  const idOf = (p) => {   // corners within q are one corner (a mesh may hold the same corner once per face)
+    const k = p.map((v) => Math.round(v / q));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const i = ids.get((k[0] + a) + ',' + (k[1] + b) + ',' + (k[2] + c));
+      if (i !== undefined && V.len(V.sub(at[i], p)) <= q) return i;
+    }
+    ids.set(k.join(','), at.length); at.push(p); return at.length - 1;
+  };
+  const open = new Map();   // 'a>b' → how many times it is still without a partner
+  const put = (a, b) => {
+    if (a === b) return;
+    const back = b + '>' + a, n = open.get(back);
+    if (n) { if (n === 1) open.delete(back); else open.set(back, n - 1); return; }
+    const k = a + '>' + b; open.set(k, (open.get(k) || 0) + 1);
+  };
+  for (const t of tris) { const v = triPts(m, t).map(idOf); put(v[0], v[1]); put(v[1], v[2]); put(v[2], v[0]); }
+  // a corner of one facet in the middle of a neighbour's side leaves both sides open: cut the long side there
+  let edges = [...open].flatMap(([k, n]) => Array(n).fill(k.split('>').map(Number)));
+  const verts = [...new Set(edges.flat())];
+  if (edges.length * verts.length <= 4e6) {
+    open.clear();
+    for (const [a, b] of edges) {
+      const d = V.sub(at[b], at[a]), L2 = V.dot(d, d);
+      const mid = [];
+      for (const v of verts) {
+        if (v === a || v === b) continue;
+        const s = V.dot(V.sub(at[v], at[a]), d) / L2;
+        if (s > 1e-9 && s < 1 - 1e-9 && V.len(V.sub(at[v], V.add(at[a], V.mul(d, s)))) <= q) mid.push([s, v]);
+      }
+      const way = [a, ...mid.sort((x, y) => x[0] - y[0]).map((x) => x[1]), b];
+      for (let i = 1; i < way.length; i++) put(way[i - 1], way[i]);
+    }
+    edges = [...open].flatMap(([k, n]) => Array(n).fill(k.split('>').map(Number)));
+  }
+  const from = new Map();
+  for (const [a, b] of edges) (from.get(a) || from.set(a, []).get(a)).push(b);
+  const loops = [];
+  for (const [start] of from) {
+    while (from.get(start)?.length) {
+      const way = [start];
+      let v = from.get(start).pop();
+      while (v !== start && from.get(v)?.length && way.length <= edges.length) { way.push(v); v = from.get(v).pop(); }
+      if (v === start && way.length > 2) loops.push(way.map((i) => at[i]));
+    }
+  }
+  if (!loops.length) return null;
+  const areaOf = (pts) => V.len(pts.reduce((s, p, i) => V.add(s, V.cross(V.sub(p, pts[0]), V.sub(pts[(i + 1) % pts.length], pts[0]))), [0, 0, 0])) / 2;
+  const out = loops.map((pts) => ({ area: areaOf(pts), ...loopLength(build, pts, size) })).sort((a, b) => b.area - a.area);
+  const holes = out.slice(1).sort((a, b) => a.len - b.len);
+  return { outer: out[0].len, inner: holes.map((l) => l.len), approximate: out.some((l) => l.approximate), outerApprox: out[0].approximate, innerApprox: holes.map((l) => l.approximate) };
+}
+
+/** OpenCascade, or Exact Solids whose measure is exact: the edge table holds true lengths. */
+export const exactEdges = (build) => !!(build?.exact || (build?.krn && build.krn.method === 'exact'));
+
+/** One loop's length: the exact edges under it where the build has them, else the walk round the facets. */
+function loopLength(build, pts, size) {
+  const n = pts.length;
+  let walk = 0, curved = false;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], c = pts[(i + 2) % n];
+    const u = V.sub(b, a), v = V.sub(c, b);
+    walk += V.len(u);
+    const bend = Math.atan2(V.len(V.cross(u, v)), V.dot(u, v)) * 180 / Math.PI;
+    if (bend > 0.05 && bend < 31) curved = true;   // facets of a curve turn a little at each corner
+  }
+  const segs = build.mesh.edgeSegs, se = build.mesh.segEdge;
+  if (exactEdges(build) && segs && se && build.edges?.length) {
+    const used = new Set(), tol = 1e-3 * size;
+    let all = true;
+    for (let i = 0; i < n && all; i++) {
+      const mid = V.mul(V.add(pts[i], pts[(i + 1) % n]), 0.5);
+      let best = -1, bd = tol;
+      for (let k = 0; k < se.length; k++) {
+        if (se[k] < 0) continue;
+        const s = [segs[k * 6], segs[k * 6 + 1], segs[k * 6 + 2]], e = [segs[k * 6 + 3], segs[k * 6 + 4], segs[k * 6 + 5]];
+        const d = V.len(V.sub(mid, segSeg([mid, mid], [s, e])[1]));
+        if (d < bd) { bd = d; best = se[k]; if (d < 1e-6 * size) break; }
+      }
+      if (best < 0) all = false; else used.add(best);
+    }
+    if (all) return { len: [...used].reduce((s, i) => s + build.edges[i].len, 0), approximate: false };
+  }
+  return { len: walk, approximate: curved };
+}
+
+/** 0.15 MW.736: the angles of a line to the X, Y and Z axes, 0 to 90 degrees each (atan2: good near 0 and 90 too). */
+export function axisAngles(d) {
+  return [0, 1, 2].map((k) => Math.atan2(Math.hypot(d[(k + 1) % 3], d[(k + 2) % 3]), Math.abs(d[k])) * 180 / Math.PI);
+}
+
+// ---------------------------------------------------------------- 0.15: how far a selection is over the plate (the world XZ plane, Y up)
+/**
+ * The box round some of a mesh, in world coordinates → { min, max } or null. `what`: { edge } that edge's drawn segments,
+ * { tris } those triangles, neither = every triangle; { points } more points (part coordinates, an edge's ends and middle).
+ * min[1] is the height of the lowest point; a curve is as low as its lowest sampled point.
+ */
+export function boundsOf(mesh, what = {}, matrix = null) {
+  const M = matrix || IDENT, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const add = (x, y, z) => {
+    for (let k = 0; k < 3; k++) { const v = M[k] * x + M[4 + k] * y + M[8 + k] * z + M[12 + k]; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; }
+  };
+  const P = mesh?.positions, I = mesh?.indices;
+  const tri = (t) => { for (let k = 0; k < 3; k++) { const v = I[t * 3 + k] * 3; add(P[v], P[v + 1], P[v + 2]); } };
+  if (what.edge !== undefined || what.points) {
+    const S = mesh?.edgeSegs, E = mesh?.segEdge;
+    if (what.edge !== undefined && S && E) for (let k = 0; k < E.length; k++) if (E[k] === what.edge) { add(S[k * 6], S[k * 6 + 1], S[k * 6 + 2]); add(S[k * 6 + 3], S[k * 6 + 4], S[k * 6 + 5]); }
+    for (const p of what.points || []) add(p[0], p[1], p[2]);
+  } else if (what.tris) { for (const t of what.tris) tri(t); }
+  else for (let t = 0; t < (I?.length || 0) / 3; t++) tri(t);
+  return min[1] === Infinity ? null : { min, max };
+}
+/** A height that counts as lying on the plate: neither above nor below. */
+export const ON_PLATE = 5e-5;
+
 export function info(build, pick) {
   const M = pick.matrix || IDENT;
   const out = { kind: pick.kind, exact: !!build?.exact };
-  if (pick.kind === 'curve') { out.length = pick.pts.reduce((n, p, i) => (i ? n + V.len(V.sub(p, pick.pts[i - 1])) : 0), 0); out.p = pick.local; return out; }   // 0.14 MW.262: a kept motion path (world points)
-  if (isPointPick(pick)) { out.p = W(M, pick.local); return out; }
+  if (pick.kind === 'curve') { out.length = pick.length ?? pick.pts.reduce((n, p, i) => (i ? n + V.len(V.sub(p, pick.pts[i - 1])) : 0), 0); out.p = pick.local; return out; }   // 0.14 MW.262: a kept motion path (world points)
+  if (pick.kind === 'arc') {   // 0.15 MW.736: an arc of a section cut
+    const a = pick.sect;
+    return Object.assign(out, { exact: !!a.exact, p: W(M, pick.local), centre: W(M, a.c), r: a.r, axis: Wd(M, a.n), across: W(M, a.across), full: !!a.full });
+  }
+  if (isPointPick(pick)) {
+    out.p = W(M, pick.local);
+    if (pick.spot) out.face = faceInfo(build, pick);
+    return out;
+  }
   if (pick.kind === 'body') {
     const st = build.stats;
     Object.assign(out, { volume: st?.volume ?? null, area: st?.area ?? null });
+    out.low = boundsOf(build.mesh, {}, M)?.min[1];
     return out;
   }
   if (pick.kind === 'edge') {
     const e = build.edges?.[pick.index];
     if (!e) throw new Error(tr('model.measure.edge_gone'));
     Object.assign(out, { type: e.type, length: e.len, a: W(M, e.a), b: W(M, e.b), p: W(M, e.at), name: e.key });
+    out.low = boundsOf(build.mesh, { edge: pick.index, points: [e.a, e.b, e.at] }, M)?.min[1];
     if (e.type === 'line') out.dir = Wd(M, V.sub(e.b, e.a));
     if (e.type === 'circle') {
       const ci = circleOf(e, build, pick.index);
@@ -166,22 +330,7 @@ export function info(build, pick) {
     }
     return out;
   }
-  if (pick.kind === 'face') {
-    if ((build.exact || build.named) && pick.index !== undefined && build.faces?.[pick.index]) {
-      const f = build.faces[pick.index];
-      Object.assign(out, { type: f.type, area: f.area, p: W(M, f.at), name: f.name });
-      if (f.type === 'plane') { out.n = Wd(M, f.n); out.o = W(M, f.o); }
-      if (f.type === 'cylinder') { out.r = f.r; out.axisLine = { o: W(M, f.axis.o), d: Wd(M, f.axis.d) }; }
-      return out;
-    }
-    // mesh kernel: the planar group's facets
-    const tris = faceTris(build, pick);
-    let area = 0, nsum = [0, 0, 0];
-    for (const t of tris) { const [a, b, c] = triPts(build.mesh, t); const x = V.cross(V.sub(b, a), V.sub(c, a)); area += V.len(x) / 2; nsum = V.add(nsum, x); }
-    Object.assign(out, { type: 'facets', area, exact: false, p: W(M, pick.local) });
-    if (V.len(nsum) > 0.999 * 2 * area) { out.type = 'plane'; out.n = Wd(M, nsum); out.o = W(M, pick.local); }
-    return out;
-  }
+  if (pick.kind === 'face') return faceInfo(build, pick);
   throw new Error('Unknown kind of pick.');   // i18n-ignore: picks are made by the app's own code
 }
 
@@ -290,6 +439,9 @@ export function pair(A, B, ia, ib, exactDistance = null) {
     Object.assign(out, d, { method: 'facets' });
   }
   if (out.p1) out.delta = V.sub(out.p2, out.p1);
+  if (isPointPick(A) && isPointPick(B) && out.distance > 1e-9) out.axes = axisAngles(out.delta);
+  if (ia.face) ia = ia.face;   // a spot: angles and gaps are those of the faces under it
+  if (ib.face) ib = ib.face;
   const da = dirOf(ia), db = dirOf(ib);
   if (da && db) {
     const c = V.dot(da.d, db.d);
@@ -381,10 +533,20 @@ const f = (v, dp = 4) => (v === null || v === undefined || !Number.isFinite(v) ?
 const P3 = (p) => `${f(p[0])}, ${f(p[1])}, ${f(p[2])}`;
 /* MW.256: with units (drawing-units.js) that are inches, lengths, areas and volumes are written in inches; else as before. */
 const words = (units) => {
+  const w = wordsOf(units);
+  if (!units?.both) return w;
+  // 0.15 MW.736: inches and feet are followed by millimeters, everything else by inches. Coordinates in millimeters say
+  // so here, or the figures in brackets would leave the first ones bare
+  const bare = !units.unit || units.unit === 'mm' ? ' mm' : '';
+  const o = wordsOf(DU.isInch(units) || units.unit === 'ft' ? null : { unit: 'in' });
+  const len = (v) => { const a = w.len(v); return a && `${a} (${o.len(v)})`; };
+  return { ...w, len, point: (p) => `${w.point(p)}${bare} (${o.point(p)})`, row: (label, v, text = len(v)) => w.row(label, v, text) };
+};
+const wordsOf = (units) => {
   const pl = Number.isInteger(units?.places) ? units.places : null;   // 0.15 MW.620: decimal places kept with the part's unit; set = padded (2.540)
   const g = (v, dp) => (pl === null ? f(v, dp) : Number.isFinite(v) ? v.toFixed(pl) : '');
-  if (DU.isMetricPick(units)) {   // 0.15 MW.620: centimeters or meters; exact divisions by 10 and 1000 (area and volume by their squares and cubes)
-    const k = DU.PICK_MM[units.unit], dp = pl ?? (units.unit === 'm' ? 6 : 4), mark = ' ' + units.unit;
+  if (DU.isMetricPick(units)) {   // 0.15 MW.620: cm, m, ft or one's own; exact divisions (area and volume by their squares and cubes)
+    const k = DU.perOf(units), dp = pl ?? (units.unit === 'm' ? 6 : 4), mark = ' ' + DU.markFor(units);
     const h = pl === null ? f : (v, d) => g(v, d);
     const len = (v) => (Number.isFinite(v) ? h(v / k, dp) + mark : '');
     return {
@@ -410,16 +572,31 @@ const words = (units) => {
 };
 export const lengthWords = (mm, units = null) => words(units).len(mm);   // 0.14 MW.262
 export const areaWords = (mm2, units = null) => words(units).area(mm2, 3);   // 0.14 MW.279
-const KIND = { curve: 'model.measure.kind.curve', vertex: 'model.measure.kind.vertex', midpoint: 'model.measure.kind.midpoint', center: 'model.measure.kind.center', point: 'model.measure.kind.point', edge: 'model.measure.kind.edge', face: 'model.measure.kind.face', body: 'model.measure.kind.body' };
+const KIND = { spacecurve: 'model.measure.kind.spacecurve', arc: 'model.measure.kind.arc', spot: 'model.measure.kind.spot', curve: 'model.measure.kind.curve', vertex: 'model.measure.kind.vertex', midpoint: 'model.measure.kind.midpoint', center: 'model.measure.kind.center', point: 'model.measure.kind.point', edge: 'model.measure.kind.edge', face: 'model.measure.kind.face', body: 'model.measure.kind.body' };
 export const kindLabel = (k) => (KIND[k] ? tr(KIND[k]) : k);
+
+/** MW.653: the length of several picked edges together, as rows. */
+export function totalRows(lengths, units = null) {
+  return [words(units).row(tr('model.measure.row.total_length', { n: lengths.length }), lengths.reduce((s, v) => s + v, 0))];
+}
 
 /** Rows [label, value] for one pick's facts. */
 export function infoRows(inf, units = null) {
   const r = [], w = words(units);
-  if (inf.p && (POINTS.has(inf.kind))) r.push(['X, Y, Z', w.point(inf.p)]);
+  if (inf.kind === 'arc') {   // 0.15 MW.736
+    r.push([tr('model.measure.row.cut'), tr(inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc')], w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r),
+      [tr('model.measure.row.centre'), w.point(inf.centre)], [tr('model.measure.row.across'), w.point(inf.across)]);
+    if (!inf.exact) r.push([tr('model.measure.row.note'), tr('model.measure.cut_fitted')]);
+  }
+  if (inf.p && (POINTS.has(inf.kind))) {
+    r.push(['X, Y, Z', w.point(inf.p)]);
+    plateRow(r, w, inf.p[1]);
+  }
+  if (inf.face) r.push(...infoRows(inf.face, units));
   if (inf.kind === 'edge') {
     r.push([tr('model.measure.row.edge'), tr(inf.type === 'line' ? 'model.measure.edge.straight' : inf.type === 'circle' ? (inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc') : 'model.measure.edge.curve')], w.row(tr('model.measure.row.length'), inf.length));
     if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r), [tr('model.measure.row.centre'), w.point(inf.centre)]);
+    if (inf.type === 'line' && inf.dir) r.push(...axisRows(axisAngles(inf.dir)));
   }
   if (inf.kind === 'face') {
     const fk = { plane: 'model.measure.face.plane', cylinder: 'model.measure.face.cylinder', cone: 'model.measure.face.cone', sphere: 'model.measure.face.sphere', torus: 'model.measure.face.torus', spline: 'model.measure.face.spline', facets: 'model.measure.face.facets', other: 'model.measure.face.other' }[inf.type];
@@ -427,18 +604,40 @@ export function infoRows(inf, units = null) {
     r.push([tr('model.measure.row.face'), ft], [tr('model.measure.row.area'), inf.exact ? w.area(inf.area) : w.u ? tr('draw.units.area_facets', { v: w.area(inf.area) }) : tr('model.measure.area_facets', { v: f(inf.area) })]);
     if (inf.n) r.push([tr('model.measure.row.normal'), P3(inf.n)]);
     if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r));
+    if (inf.loops) {   // 0.15 MW.736: round the outside and round each hole
+      const say = (label, v, approx) => w.row(label, v, approx ? tr('draw.units.distance_facets', { v: w.len(v) }) : w.len(v));
+      r.push(say(tr('model.measure.row.outer_boundary'), inf.loops.outer, inf.loops.outerApprox));
+      inf.loops.inner.slice(0, 40).forEach((v, i) => r.push(say(tr('model.measure.row.inner_boundary', { n: i + 1 }), v, inf.loops.innerApprox[i])));
+    }
   }
   if (inf.kind === 'curve') r.push(w.row(tr('model.measure.row.length'), inf.length));   // 0.14 MW.262
   if (inf.kind === 'body') r.push([tr('model.measure.row.volume'), w.volume(inf.volume, 3)], [tr('model.measure.row.area'), w.area(inf.area, 3)]);
+  if (inf.low !== undefined) plateRow(r, w, inf.low);   // 0.15: a picked edge or body: its lowest point
   return r;
 }
 
+/** 0.15 MW.736: the plate is the floor the part stands on: the world's XZ plane (Y is up). No row for what lies on it. */
+function plateRow(r, w, y) {
+  if (Math.abs(y) >= ON_PLATE) r.push(w.row(tr(y > 0 ? 'model.measure.row.above_plate' : 'model.measure.row.below_plate'), Math.abs(y)));
+}
+
+/** 0.15: the words of the label that follows a selected edge or body; '' when it lies on the plate. */
+export function plateWords(y, units = null) {
+  if (y === undefined || !Number.isFinite(y) || Math.abs(y) < ON_PLATE) return '';
+  return tr(y > 0 ? 'model.plate.above' : 'model.plate.below', { v: words(units).len(Math.abs(y)) });
+}
+
+/** 0.15 MW.736: the three rows of a line's angles to the axes. */
+const axisRows = (a) => ['X', 'Y', 'Z'].map((axis, k) => [tr('model.measure.row.angle_to', { axis }), f(a[k], 4) + '°']);
+
 export function pairRows(res, units = null) {
   const r = [], w = words(units);
-  if (res.distance !== undefined) r.push(w.row(tr('model.measure.row.min_distance'), res.distance, res.method !== 'facets' ? w.len(res.distance) : w.u ? tr('draw.units.distance_facets', { v: w.len(res.distance) }) : tr('model.measure.distance_facets', { v: f(res.distance) })));
+  if (res.distance !== undefined) r.push(w.row(tr('model.measure.row.min_distance'), res.distance, res.method !== 'facets' ? w.len(res.distance) : w.u || units?.both ? tr('draw.units.distance_facets', { v: w.len(res.distance) }) : tr('model.measure.distance_facets', { v: f(res.distance) })));
   if (res.delta) r.push(w.row('ΔX', res.delta[0]), w.row('ΔY', res.delta[1]), w.row('ΔZ', res.delta[2]));
   if (res.p1) r.push([tr('model.measure.row.closest'), tr('model.measure.closest_points', { a: w.point(res.p1), b: w.point(res.p2) })]);
   if (res.inside) r.push([tr('model.measure.row.note'), tr('model.measure.inside')]);
+  if (res.faces !== undefined) r.push(w.row(tr('model.measure.row.between_faces'), res.faces.distance, res.faces.method === 'facets' ? tr('draw.units.distance_facets', { v: w.len(res.faces.distance) }) : w.len(res.faces.distance)));
+  if (res.axes) r.push(...axisRows(res.axes));
   if (res.angle !== undefined) r.push([tr('model.measure.row.angle'), f(res.angle, 6) + '°']);
   if (res.planeGap !== undefined) r.push(w.row(tr('model.measure.row.plane_gap'), res.planeGap));
   if (res.centre !== undefined) r.push(w.row(tr('model.measure.row.centre_to_centre'), res.centre));

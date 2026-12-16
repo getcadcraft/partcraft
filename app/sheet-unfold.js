@@ -4,7 +4,8 @@
  *
  *   flatFromRegen(part, regen) → the same plain data as sheet-flat.js sheetFlat():
  *     { kind: 'plate'|'bent', segs: [{type: 'line', a, b} | {type: 'arc', c, r, a0, a1 (degrees, CCW)} | {type: 'circle', c, r} |
- *       {type: 'poly', pts}], bends: [{a, b, angle, r, up, name, ba, deduction, arc?: {c, r, a0, a1}}], box: {x0, y0, x1, y1},
+ *       {type: 'poly', pts}], bends: [{a, b, angle, r, up, name, ba, deduction, arc?: {c, r, a0, a1}}], slits: [{a, b, fid}], box: {x0, y0, x1, y1},
+ *       forms: [{ kind: 'dimple'|'louver'|'bridge'|'emboss', name, fid, centre, angle, up, outline (flat polygon), circle?: {c, r} }] (0.15: formed shapes, filled back into the sheet),
  *       area, notes: [] }   (mm, 2-D; a bend along a curved edge also carries its centre line as an arc, a and b its ends)
  *
  * How: every triangle of the finished body that lies on the sheet's face A is mapped back through the sheet state the build
@@ -333,7 +334,7 @@ export function flatFromRegen(part, regen) {
   if (!found) throw new Error(t('sheet.flat.no_base'));
   const { state, base } = found;
   const notes = [];
-  if (part.features.filter((f) => SHEET_STARTS.includes(f.type) && !f.suppressed).length > 1) notes.push(t('sheet.flat.first_base', { name: base.name }));
+  if (part.features.filter((f) => SHEET_STARTS.includes(f.type) && !f.suppressed && !state.absorbed?.includes(f.id)).length > 1) notes.push(t('sheet.flat.first_base', { name: base.name }));
   const mesh = regen.mesh;
   if (!mesh) throw new Error(t('sheet.flat.no_base'));
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3;
@@ -406,6 +407,21 @@ export function flatFromRegen(part, regen) {
       for (const part3 of clipTri(raw, pc.clips)) addTri(part3.map(([a, b]) => panelFlat(pc, a, b)));
     } else addTri(flatPts);
   }
+  // 0.15: formed shapes. The wall inside a footprint is not face A any more (it stands out or sinks), but the sheet was whole there
+  // before it was formed: fill each footprint back in the panel's own flat frame, with the same outline the tools were cut by.
+  const forms = [];
+  for (const pc of state.pieces) {
+    if (pc.k !== 'panel' || !pc.forms?.length) continue;
+    for (const fm of pc.forms) {
+      const c = fm.centre, pts = fm.outline;
+      if (!insideLoops(pc.region, c) && !nearLoops(pc.region, c, 4e-3)) continue;
+      const cen = pts.reduce((q, p) => [q[0] + p[0] / pts.length, q[1] + p[1] / pts.length], [0, 0]);
+      for (let i = 0; i < pts.length; i++) addTri([panelFlat(pc, ...cen), panelFlat(pc, ...pts[i]), panelFlat(pc, ...pts[(i + 1) % pts.length])]);
+      const centre = panelFlat(pc, ...c);
+      forms.push({ kind: fm.shape, name: fm.name, fid: fm.fid, centre, angle: fm.angle, up: fm.up, outline: pts.map((p) => panelFlat(pc, ...p)),
+        ...(fm.circle ? { circle: { c: centre, r: fm.circle.r } } : {}) });
+    }
+  }
   // converted sharp corners have no bend in the solid: the strip is as wide as the allowance, along each edge on the cut line
   for (const bend of state.pieces.filter((p) => p.k === 'bend' && p.virtual)) {
     const parent = state.pieces.find((p) => p.id === bend.clipOf);
@@ -470,7 +486,27 @@ export function flatFromRegen(part, regen) {
     && ((['extrude', 'revolve'].includes(f.type) && f.op !== 'cut') || ['sweep', 'pipe', 'loft', 'rib', 'member', 'import', 'mirror', 'shell', 'draft'].includes(f.type)));
   if (added.length) notes.push(t('sheet.flat.added', { names: added.map((f) => f.name).join(', ') }));
   bendIds(bends);
-  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, box, area, notes, overlap };
+  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, slits: slitLines(part, regen, state), forms, box, area, notes, overlap };
+}
+
+/** Slit bend reliefs: at each offset end of a slit edge flange, an open cut line from the plate's edge inward, square to the
+ *  edge and as long as the rectangular relief is deep (bend radius + thickness). The solid and the outline do not change. */
+function slitLines(part, regen, state) {
+  const out = [];
+  for (const f of part.features) {
+    if (f.type !== 'sheetflange' || f.relief !== 'slit' || f.suppressed || regen.results.get(f.id)?.status !== 'ok') continue;
+    for (const id of state.flanges[f.id] || []) {   // one wall, or one a segment
+      const bend = state.pieces.find((p) => p.id === id);
+      if (!bend || bend.fm.arc) continue;
+      const { fm } = bend, l = Math.hypot(...fm.fd), deep = bend.r + state.t;   // fd points out of the plate
+      (bend.slitEnds || []).forEach((cutHere, k) => {
+        if (!cutHere) return;
+        const a = bendFlat(fm, k ? bend.s1 : bend.s0, 0);
+        out.push({ a, b: [a[0] - fm.fd[0] / l * deep, a[1] - fm.fd[1] / l * deep], fid: f.id });
+      });
+    }
+  }
+  return out;
 }
 
 /** Does the outline cross itself (two parts of the sheet lying on each other in the flat)? */

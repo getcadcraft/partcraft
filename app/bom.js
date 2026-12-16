@@ -24,6 +24,7 @@ import { outSet } from './asm-out.js';
 import { subPath, subById } from './asm-sub-read.js';   // 0.14 MW.373
 import { t } from './i18n.js';
 import { exportBodies } from './bodies.js';
+import { weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798: a body's own material
 import { readCard } from './own-materials.js';   // 0.14: a card a part carries
 
 // Simulation's materials (materials.js: kg/m³, with their sources) first, then a few more that only need a density.
@@ -80,6 +81,13 @@ export function readPartProps(p) {
 /** Grams from mm³ and g/cm³. */
 export const massOf = (volume, density) => volume * density / 1000;
 
+/** 0.15 MW.798: a placed part whose bodies have materials of their own is weighed body by body (body-material.js); else null. */
+function ownBodies(p, build) {
+  if (!build?.stats || !p.part || !hasBodyMaterials(p.part)) return null;
+  const w = weighPart(p.part, build, p.material || p.part.material || null);
+  return w.own ? { ...w, names: [...new Set(w.bodies.map((b) => b.material?.name).filter(Boolean))] } : null;
+}
+
 /**
  * 0.14 MW.373: what the parts list does with each placed copy. Two marks, kept in the assembly file: a part's `bomOut` (asm.parts[pid]) and
  * a sub-assembly's `bomOne` (list it as one item) and `bomOut` (asm.subs[i]). → { gone: Set of instance ids not listed (left out by a mark
@@ -128,16 +136,17 @@ export function bomRows(asm, builds, { raw = false } = {}) {
   for (const inst of asm.instances) {
     if (gone.has(inst.id) || L.gone.has(inst.id)) continue;
     const grp = L.one.get(inst.id);
+    const off = builds?.cutRemoved?.get(inst.id) || 0;   // MW.782: what an assembly cut takes from this copy (mm³)
     if (grp) {   // a part of a sub-assembly listed as one item: its mass goes to that line
       const key = L.keyOf.get(grp.id), p = asm.parts[inst.part], st = builds?.get(inst.part)?.stats;
       let r = lineRows.get(key);
       if (!r) {
         const line = L.lines.find((l) => l.key === key), g0 = subById(asm, line.gids[0]);
-        r = { item: 0, pid: key, sub: true, qty: line.gids.length, number: '', name: g0.source?.name || g0.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: 0, massTotal: null, exact: true, fastener: '', cfg: '', inPatterns: 0, gids: line.gids };
+        r = { item: 0, pid: key, sub: true, qty: line.gids.length, number: line.gids.map((id) => subById(asm, id)?.bomNumber).find(Boolean) || '', name: g0.source?.name || g0.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: 0, massTotal: null, exact: true, fastener: '', cfg: '', inPatterns: 0, gids: line.gids };
         lineRows.set(key, r);
         r.first = true;
       }
-      const per = r.gids.length || 1, vol = !st ? null : st.volume, dens = p.material ? p.material.density : null;
+      const per = r.gids.length || 1, vol = !st ? null : st.volume - off, mixed = ownBodies(p, builds?.get(inst.part)), dens = mixed ? mixed.density : p.material ? p.material.density : null;
       if (vol === null || dens === null || r.massEach === null) r.massEach = null; else r.massEach += massOf(vol, dens) / per;
       if (!st?.exact) r.exact = false;
       if (r.first) { r.first = false; rows.push(r); r.item = rows.length; }   // one line at the place its first part came
@@ -150,14 +159,17 @@ export function bomRows(asm, builds, { raw = false } = {}) {
       // 0.14 MW.248: a part's reference bodies are not part of it: their volume (so their weight) is not in the list
       const kept = st && builds.get(inst.part).faceBody ? exportBodies(p.part, builds.get(inst.part), { hidden: false }) : null;
       const volume = !st ? null : kept?.reference ? kept.volume : st.volume;
-      const density = p.material ? p.material.density : null;
+      const mixed = ownBodies(p, builds?.get(inst.part));   // MW.798
+      const density = mixed ? mixed.density : p.material ? p.material.density : null;
       const own = fieldsOf(p.part);
-      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: p.description || standardText(p.part, 'description'), supplier: p.supplier || '', material: p.material ? p.material.name : '', density, volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueText(x)])) } : {}) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
+      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: p.description || standardText(p.part, 'description'), supplier: p.supplier || '', material: mixed ? mixed.names.join(' + ') : p.material ? p.material.name : '', density: mixed && mixed.names.length > 1 ? null : density, ...(mixed ? { weighed: density } : {}), volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueText(x)])) } : {}) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
       byPid.set(inst.part, r); rows.push(r);
     }
-    r.qty++;
+    r.qty++; r.off = (r.off || 0) + off;
     if (inst.pat || (inst.hs && asm.holeSets?.some((h) => h.id === inst.hs && h.repeat))) r.inPatterns++;   // 0.14 MW.557: copies repeated on matching holes count too (not the screws of a hole set)
   }
+  // MW.782: a line with cut copies weighs what they weigh together; Mass each is their average
+  for (const r of rows) { if (r.off && r.massEach !== null) r.massEach -= massOf(r.off / r.qty, r.weighed ?? r.density); delete r.off; delete r.weighed; }
   for (const r of rows) { delete r.first; r.massTotal = r.massEach === null ? null : r.massEach * r.qty; }
   return rows;
 }

@@ -58,9 +58,17 @@ export class Dropper {
   /** Is there model surface under (x, y) with a slope inside the asked range? */
   ok(x, y) {
     const p = this.model.topPlane(x, y);
-    if (!p) return false;
+    if (!p) return !!this.skirt && this.near(x, y);   // 0.14 MW.476: just off the part, round its side (two-sided jobs)
     const s = hyp(p.gx, p.gy);
     return s >= this.sMin && s <= this.sMax;
+  }
+  /** Is any of the model within the tool's radius of (x, y)? */
+  near(x, y) {
+    const { R, c, nx, ny, x0, y0, H } = this;
+    for (let j = Math.max(0, Math.floor((y - R - y0) / c)); j <= Math.min(ny - 1, Math.floor((y + R - y0) / c)); j++) for (let i = Math.max(0, Math.floor((x - R - x0) / c)); i <= Math.min(nx - 1, Math.floor((x + R - x0) / c)); i++) {
+      if (H[j * nx + i] > -Infinity && hyp(x0 + (i + 0.5) * c - x, y0 + (j + 0.5) * c - y) <= R) return true;
+    }
+    return false;
   }
   /** Tool-tip height at (x, y) (−Infinity when no model is within reach). */
   tip(x, y) {
@@ -80,7 +88,9 @@ export class Dropper {
         if (v > best) { best = v; qx = x + dx; qy = y + dy; }
       }
     }
-    if (best === -Infinity) return -Infinity;
+    // 0.14 MW.476: just off the part no cell centre may be within reach while the part's rim is: search every triangle within R
+    const bare = best === -Infinity;
+    if (bare && !this.skirt) return -Infinity;
     for (let it = 0; it < 6; it++) {
       const pl = model.topPlane(qx, qy);
       if (!pl) break;
@@ -95,7 +105,7 @@ export class Dropper {
     }
     // edge and vertex contacts of the triangles round the best contact: along an edge z is linear and h(ρ) is convex, so the
     // value is concave in the position on the edge and a ternary search finds it (a position beyond the tool radius costs a steep penalty)
-    const rN = 3 * c, I = model.mesh.indices, P3 = model.mesh.positions;
+    const rN = bare ? R : 3 * c, I =model.mesh.indices, P3 = model.mesh.positions;
     for (const tr of model.trianglesIn(qx - rN, qy - rN, qx + rN, qy + rN)) {
       for (let e = 0; e < 3; e++) {
         const a = I[tr * 3 + e] * 3, b = I[tr * 3 + ((e + 1) % 3)] * 3;
@@ -218,7 +228,10 @@ export function opParallel(op, ctx, P) {
   const dr = new Dropper(model, tool, { leave: p.leave, floor: ctx.h.floor, slope: [p.slopeFrom, p.slopeTo] });
   const s = p.stepover * tool.d;
   const th = p.angle * DEG, u = [Math.cos(th), Math.sin(th)], v = [-Math.sin(th), Math.cos(th)];
-  const b = model.box;
+  // 0.14 MW.476: cut from both sides, the passes run on past the outline by the tool's radius and down to the split, or a web of
+  // stock stays round the part's side where the two cuts should meet
+  dr.skirt = !!ctx.twoSided && p.slopeTo >= 90;
+  const e0 = dr.skirt ? tool.d / 2 : 0, b = { min: [model.box.min[0] - e0, model.box.min[1] - e0], max: [model.box.max[0] + e0, model.box.max[1] + e0] };
   const cs = [[b.min[0], b.min[1]], [b.max[0], b.min[1]], [b.max[0], b.max[1]], [b.min[0], b.max[1]]];
   const us = cs.map((c) => c[0] * u[0] + c[1] * u[1]), vs = cs.map((c) => c[0] * v[0] + c[1] * v[1]);
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);

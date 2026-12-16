@@ -21,6 +21,34 @@ export const SEAT_AXES = ['x', 'y', 'z'];
 export const SEAT_OVERLAP = 0.4;   // mm the column runs into the wall beyond its lowest point under the footprint
 export const SEAT_DRAFT_MAX = 30;
 
+/**
+ * 0.15 MW.649: stick-on rubber bumpers by size (the usual nominal sizes sold; measure yours): key → [shape, diameter or side mm, height mm].
+ *   hardware seatpad + bumper (a key), proud (mm the foot stands above the wall, default 1), printedPad (New piece: the foot as its own body)
+ * With a bumper the seat is a sunk (Cut) seat: width = the bumper + SEAT_PLAY each side, depth = height − proud.
+ */
+export const BUMPERS = {
+  'r6.4x2': ['round', 6.4, 2], 'r8x2.5': ['round', 8, 2.5], 'r10x3': ['round', 10, 3], 'r11.1x5': ['round', 11.1, 5], 'r12.7x3.5': ['round', 12.7, 3.5],
+  'r12.7x6': ['round', 12.7, 6], 'r16x8': ['round', 16, 8], 'r19x4': ['round', 19, 4], 'r22x10': ['round', 22, 10],
+  's10x3': ['square', 10, 3], 's12.7x6': ['square', 12.7, 6], 's20.5x7.5': ['square', 20.5, 7.5],
+};
+export const SEAT_PLAY = 0.2, SEAT_PROUD = 1, FOOT_GAP = 5;
+export const SEAT_FLOOR = 0.4;   // the least wall left under a bumper seat
+export const usesBumper = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'seatpad' && !!f.bumper);
+/** The pad as it is built: with a bumper, its seat's sizes replace the typed ones. */
+export function seatEffective(f) {
+  const b = BUMPERS[f.bumper];
+  if (!b) return f;
+  const [shape, d, h] = b, wide = +(d + 2 * SEAT_PLAY).toPrecision(12);
+  return { ...f, op: 'cut', shape: shape === 'square' ? 'rect' : 'round', size: wide, length: wide, width: wide, sink: +(h - (f.proud ?? SEAT_PROUD)).toPrecision(12), holeMode: 'none' };
+}
+/** What the bumper asks for: { shape, d, h, proud, wide, depth }, or null. */
+export function bumperFacts(f) {
+  const b = BUMPERS[f.bumper];
+  if (!b) return null;
+  const e = seatEffective(f);
+  return { shape: b[0], d: b[1], h: b[2], proud: f.proud ?? SEAT_PROUD, wide: e.size, depth: e.sink };
+}
+
 const R6 = (v) => +Number(v).toPrecision(6);
 const rad = (d) => d * Math.PI / 180;
 
@@ -33,6 +61,7 @@ export function seatGrown(f, d) {
 }
 /** Whether Properties lists a seating pad field now. */
 export function seatpadShows(f, k) {
+  if (f.bumper) return false;   // 0.15 MW.649: the bumper gives the sizes
   const add = f.op !== 'cut';
   switch (k) {
     case 'size': return f.shape === 'round';
@@ -48,6 +77,13 @@ export function seatpadShows(f, k) {
 
 /** [message key, values] when the typed sizes cannot make the pad, else null (the wall itself is tested at build time). */
 export function seatpadProblem(f, pos, nn) {
+  if (f.bumper) {   // 0.15 MW.649
+    const b = BUMPERS[f.bumper];
+    if (!b) return ['hardware.err.kind'];
+    const p = f.proud ?? SEAT_PROUD;
+    if (!(Number.isFinite(p) && p > 0 && p < b[2])) return ['hardware.err.seat_proud', { h: R6(b[2]) }];
+    f = seatEffective(f);
+  }
   if (!SEAT_SHAPES.includes(f.shape) || !SEAT_FACINGS.includes(f.facing) || !(f.holeMode === 'none' || f.holeMode === 'typed')) return ['hardware.err.kind'];
   if (!(f.op === 'add' || f.op === 'cut')) return ['hardware.err.seat_op'];
   if (f.facing === 'plane' && !SEAT_PLANES.includes(f.facePlane)) return ['hardware.err.kind'];

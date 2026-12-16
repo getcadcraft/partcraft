@@ -62,3 +62,7 @@ node tools/partcraft-cli/partcraft.mjs variants plate.partcraft.json --only "Sma
 ```
 
 `--only` names the configurations, `--formats` any of `step`, `ifc`, `dwg`, `preview`, `--no-item` leaves the library item out. It writes a folder, a zip or both and exits 1 when a variant could not be built. See [Scripts and the command line](topic:scripts-and-cli).
+
+## Several designs instead of several configurations
+
+The variant pack is every configuration of **one** part. To write files or one parts list for many different designs, see [Several files](topic:several-files).

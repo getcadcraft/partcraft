@@ -11,6 +11,8 @@
  *   poseOn({ p, n }, base, turn)      → the part's matrix with base.o on p and base.n against n, turned `turn` degrees about n
  *   turnStep(turn, dir, big)          → turn ± 15 (or 90) degrees, in [0, 360)
  *   jointValues(FA, FB, worldA, M)    → { angle, ok }  the face-to-face joint that holds the part at M
+ *   headingTurn(W, base, n)           → the turn (degrees) at which poseOn on a face with normal n keeps the part's present heading
+ *   joinedTo(asm, id)                 → Set of the instances tied to id through joints, groups and sub-assemblies (id included)
  *   outlineOf(build, tris)            → { frame, outer, corners, middles, holes: [{ c, w, h }], centre } (2D in frame)
  *   snapPoints(outline)               → [{ p (part coords), kind: 'centre' | 'corner' | 'middle' | 'hole' }]
  *   findLattice(holes, tol)           → { o, x, y, sx, sy, nx, ny, count } (2D) or null
@@ -24,6 +26,7 @@ import * as V from './vec.js';
 import { planarGroups, boundaryLoops, dropCollinear, loopCircles } from './faces.js';
 import { planeFrame } from './kernel.js';
 import { refForName } from './brep.js';
+import { heldTies } from './asm-groups.js';
 
 export const TURN_SMALL = 15, TURN_BIG = 90;
 export const CLASH_MM = 0.05;          // boxes overlapping by more than this in all three directions take the warning color
@@ -168,6 +171,28 @@ export function jointValues(FA, FB, worldA, M) {
   let angle = Math.atan2(mo[1], mo[0]) * 180 / Math.PI;
   angle = Math.abs(angle) < 1e-7 ? 0 : +angle.toFixed(7);
   return { angle, ok };
+}
+
+// ---------------------------------------------------------------- moving a part that is already placed
+
+export function headingTurn(W, base, n) {
+  const m = V.norm(base.n), t = V.norm(n);
+  // the present pose, laid down the shortest way so the base faces the target; then the twist about the target's normal
+  const laid = V.matMul(rotationBetween(V.norm(V.applyDir(W, m)), V.mul(t, -1)), W);
+  const u = V.norm(Math.abs(m[0]) < 0.9 ? V.cross(m, [1, 0, 0]) : V.cross(m, [0, 0, 1]));
+  const a = V.applyDir(poseOn({ p: [0, 0, 0], n: t }, base, 0), u), b = V.applyDir(laid, u);
+  const deg = Math.atan2(V.dot(t, V.cross(a, b)), V.dot(a, b)) * 180 / Math.PI;
+  return +(((deg % 360) + 360) % 360).toFixed(6) % 360;
+}
+
+export function joinedTo(asm, id) {
+  const links = [...asm.joints.map((j) => [j.a.inst, j.b.inst]), ...heldTies(asm).map((x) => [x.a, x.b])];
+  const out = new Set([id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [a, b] of links) if (out.has(a) !== out.has(b)) { out.add(a); out.add(b); grew = true; }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- a face's outline and its snap points

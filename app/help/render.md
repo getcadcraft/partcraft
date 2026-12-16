@@ -1,9 +1,9 @@
 ---
 title: Render a part or an assembly
-summary: The Render workspace makes pictures, turntable videos and looping GIFs of a part or an assembly, with finishes taken from the part's material, anodized and painted finishes, lighting sets, a fast engine and a path tracer.
+summary: The Render workspace makes pictures, turntable videos and looping GIFs of a part or an assembly, with finishes taken from the part's material, anodized and painted finishes, lighting sets, sky pictures, lamps of your own, a fast engine and a path tracer.
 section: tasks
 order: 159
-keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, turntable, video, animation, gif, looping, illustrate
+keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, sky, HDRI, panorama, environment, lamp, light, turntable, video, animation, gif, looping, illustrate
 ---
 
 Choose {{ui:Render}} in the {{ui:Workspace}} switcher in the toolbar, after File, Edit and View. It works on the open part, or on the open assembly. The picture is taken **from where you are looking**: turn the view first, then render. How the model is fitted into the picture is the {{ui:Frame}} choice (see below), so zooming and panning do not matter.
@@ -25,9 +25,36 @@ A finish changes only how the part looks. It does not change the material, the m
 
 ## Lighting
 
-{{ui:Lighting}} has five sets: {{ui:White studio}}, {{ui:Daylight}}, {{ui:Overcast}}, {{ui:Low evening sun}} and {{ui:Dark studio}} (three lamps on a dark background). The lights stay in the same place around the camera, whatever way you turn the view, and a screw is lit like a machine frame. {{ui:Brightness (stops)}} makes the picture lighter or darker, and you can leave the ground out. {{ui:Camera}} is perspective, or parallel as in the view.
+{{ui:Lighting}} has five ready sets: {{ui:White studio}}, {{ui:Daylight}}, {{ui:Overcast}}, {{ui:Low evening sun}} and {{ui:Dark studio}} (three lamps on a dark background). The lights stay in the same place around the camera, whatever way you turn the view, and a screw is lit like a machine frame. {{ui:Brightness (stops)}} makes the picture lighter or darker, and you can leave the ground out. {{ui:Camera}} is perspective, or parallel as in the view.
 
 In {{ui:Dark studio}} the ground is dark and slightly shiny, close to the dark background, so the model's soft contact shadow still shows on it. The other lighting sets keep their light ground. The same ground is drawn by both engines.
+
+### Sky pictures (0.15)
+
+A sky picture surrounds the part with light from every direction, and the part's shiny faces reflect it. Under {{ui:Lighting}} choose {{ui:Soft boxes}} (a photo studio with soft lamps), {{ui:Clear sky}}, {{ui:Overcast sky}} or {{ui:Sunset}}. These four are computed by PartCraft; they are our own choice of how such a place looks, not measured light.
+
+{{ui:Sky pictures need High quality}}: choose {{ui:High quality}} as the {{ui:Engine}}. The sky then lights the part and shows in its reflections, and behind it where the ground does not cover it (turn {{ui:Ground under the model}} off, or look from lower down, to see more of it). With {{ui:Fast}}, and in a turntable, the ready set you chose last lights the picture instead, and the panel says so.
+
+- {{ui:Turn the sky (°)}} turns the whole surrounding, so highlights and reflections move. The sky otherwise stays in the same place around the camera.
+- {{ui:Your sky picture}}: click {{ui:Choose a sky picture…}} and pick a panorama in the .hdr or .exr format, twice as wide as it is high (up to 256 MB). PartCraft holds it until you close the page. After a reload, choose it again; a saved lighting keeps only its file name, not the picture.
+
+A sky picture brings its own sun, so the lighting set's sun and lamps are not used with it. Your own lamps are added.
+
+## Lamps of your own (0.15)
+
+Under {{ui:Lamps of your own}} click {{ui:Add lamp}}. Up to eight lamps are added on top of the lighting you chose, in both engines, and each one always aims at the middle of the model.
+
+- {{ui:Shape}}: {{ui:Rectangle}} with a width and height, or {{ui:Round}} with a diameter. Larger lamps cast softer shadows.
+- {{ui:Brightness (lm)}} and a color.
+- {{ui:Distance}}, {{ui:Height angle (°)}} above the ground and {{ui:Angle around (°)}}.
+- {{ui:Angle measured from}}: {{ui:The part}} keeps the lamp where it is on the model, whatever way you look (0° is the model's front). {{ui:The view}} keeps it in place around the camera: 0° is from where you look, 180° is behind the model. A lamp behind and above draws a bright rim along the far edges.
+- Untick {{ui:Switched on}} to try the picture without a lamp, or {{ui:Remove lamp}}.
+
+Size and distance are counted in radii of the model (1 is half the model, however big it is), so the same lamps light a screw and a machine frame alike. In a turntable the model turns while the lamps stay still.
+
+## Saved lighting (0.15)
+
+Type a name under {{ui:Saved lighting}} and click {{ui:Save lighting}}. It keeps the ready set, the sky and its turn, the brightness, the ground and your lamps, and appears in the {{ui:Lighting}} list under {{ui:Saved by you}}. Saving under the same name replaces it; {{ui:Delete}} removes the chosen one. Saved lighting and your lamps are kept in this browser, not in the part file. To use them on another computer, {{ui:Save to file}} and {{ui:Load from file…}} there.
 
 ## Frame
 
@@ -49,7 +76,7 @@ Pick a {{ui:Size}}, an {{ui:Engine}} and a {{ui:Quality}}, then {{ui:Render pict
 - {{ui:Fast}}: soft shadows and reflections of the sky. It leaves out the clear coat on paint and anodizing, reflections of one part in another, and light bending through clear plastic.
 - {{ui:High quality (path traced)}}: traces light as it bounces. It needs a graphics card. With WebGPU it uses all of the finish. In a browser without WebGPU it uses WebGL 2, which leaves out the clear coat. Without a graphics card it can take a very long time: set a {{ui:Time limit}}.
 
-{{ui:All render settings}} opens the full render dialog on the same model and finishes: camera lens and depth of field, denoising, picture adjustments, video queue and other render engines. Lamps and sun stay as the lighting set chose them. Pictures made in that dialog are saved from the dialog; they are not listed for Illustrate.
+{{ui:All render settings}} opens the full render dialog on the same model and finishes: camera lens and depth of field, denoising, picture adjustments, video queue and other render engines. Lamps and sun stay as chosen in this panel. Pictures made in that dialog are saved from the dialog; they are not listed for Illustrate.
 
 A section cut that is on in the view is applied to the picture; the cut faces are left open. Hidden bodies are left out. Shapes that add-ons place in the view are not rendered.
 

@@ -3,7 +3,7 @@
  * motion-ui.js — Motion study in an assembly (0.8 EG.7, session part_PART_2): Assembly › Motion. A card over the stage, like Stack-up. The
  * maths is motion.js (Node-tested); this file is the card and the point picking.
  *
- *   createMotion(ctx) → { active, picking, start(), stop(), toggle(), pick(hit, ev) → bool, keydown(ev) → bool, refresh() }
+ *   createMotion(ctx) → { active, picking, start(), stop(), toggle(), pick(hit, ev) → bool, keydown(ev) → bool, refresh(), show(settings), video(settings, videoSettings) }
  *   ctx = { el, btn, stage, status(msg, keep), asm() → the assembly | null, builds() → Map(pid → build), M() → manifold-3d,
  *           instName(id), download(text, name, type), fileBase() }
  * Choose the joint and the value to drive, from / to, how long and by which law; Add a point follows the middle of a part or a point you
@@ -16,6 +16,7 @@
 import * as A from './assembly.js';
 import * as MO from './motion.js';
 import * as MV from './motion-video.js';   // 0.14 MW.342: Save video
+import { studySpec } from './motion-tools.js';   // 0.15 MW.67: the card and the script tools make the same spec
 import { t } from './i18n.js';
 
 const f = (v, dp = 3) => String(Number((Math.abs(v) < 1e-12 ? 0 : v).toFixed(dp)));
@@ -24,9 +25,9 @@ const PLOTS = ['position', 'speed', 'acceleration', 'value', 'clearance'];
 export function createMotion(ctx) {
   const { el, btn } = ctx;
   const st = { scrub: null, scrubbing: false, active: false, picking: false, joint: null, key: null, from: 0, to: 90, duration: 2, steps: 24, law: 'linear', clearance: true, limit: '', tracks: [], rel: '', video: MV.videoSettings(null), videoOpen: false, videoRun: null, stop: false, stopSets: false, stopVolume: 0.01, stopIgnore: [], inst: null, plot: 'position', result: null, error: '' };
-  let card = null, uid = 0;
+  let card = null, uid = 0, playing = null;
   const id = () => 'pc-mot-' + (++uid);
-  const joints = () => (ctx.asm()?.joints || []).filter((j) => (A.JOINT_DOF[j.type] || []).length);
+  const joints = () => (ctx.asm()?.joints || []).filter((j) => A.dofOf(j).length);
   const cur = () => joints().find((j) => j.id === st.joint) || joints()[0] || null;
 
   /** The settings kept in the assembly file (asm.motion) back into the card. */
@@ -43,7 +44,7 @@ export function createMotion(ctx) {
   /** 0.14 MW.262: points followed in another assembly are not this one's. */
   function own() { const a = ctx.asm(); if (st.of !== a.name) st.tracks = []; st.of = a.name; st.tracks = st.tracks.filter((q) => a.instances.some((i) => i.id === q.inst)); }
   function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } own(); st.active = true; st.result = null; st.stop = false; st.stopIgnore = []; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
-  function stop() { if (st.videoRun) st.videoRun.cancelled = true; if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); } st.active = false; st.picking = false; card?.remove(); card = null; }
+  function stop() { pause(); if (st.videoRun) st.videoRun.cancelled = true; if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); } st.active = false; st.picking = false; card?.remove(); card = null; }
   const toggle = () => (st.active ? stop() : start());
 
   /** The defaults for the chosen joint: its first value, over its limits or a usual span. */
@@ -51,7 +52,7 @@ export function createMotion(ctx) {
     const j = cur();
     if (!j) return;
     st.joint = j.id;
-    const dof = A.JOINT_DOF[j.type];
+    const dof = A.dofOf(j);
     if (!dof.includes(st.key)) st.key = dof[0];
     const L = A.limitOf(j, st.key);
     const deg = A.VALUE_UNIT[st.key] === 'deg';
@@ -67,11 +68,12 @@ export function createMotion(ctx) {
     if (r && st.scrub !== null && st.scrub !== undefined && r.rows[st.scrub]) ctx.pose?.(r.spec.joint, r.key, r.rows[st.scrub].value);
     else ctx.unpose?.();
   }
-  async function saveVideo() {
-    const r = st.result;
-    if (!r || st.videoRun || !ctx.capture) return;
-    const v = st.video, plan = MV.framePlan(r, v.fps), n = plan.frames.length;
+  /** The frames of study r drawn into a file with settings v (the Save video button and a script's assembly_motion_video):
+   *  { blob, ext, mime, frames, fps, duration, width, height }, null when cancelled. Throws { code: 'no_encoder' }. */
+  async function makeVideo(r, v) {
+    const plan = MV.framePlan(r, v.fps), n = plan.frames.length;
     const run = st.videoRun = { cancelled: false, i: 0, n };
+    pause();
     st.scrubbing = true;
     render();
     let sink = null;
@@ -82,10 +84,10 @@ export function createMotion(ctx) {
       const w = Math.max(2, Math.round(probe.width / 2) * 2), h = Math.max(2, Math.round(probe.height / 2) * 2);
       const ww = v.format === 'gif' ? Math.min(w, 640) : w, hh = v.format === 'gif' ? Math.max(2, Math.round(h * ww / w / 2) * 2) : h;
       const VID = await import('./render/video.js');
-      let kind = v.format;
+      const kind = v.format;
       if (kind === 'webm' || kind === 'mp4') {
         const sup = await VID.videoSupport(ww, hh, plan.fps);
-        if (!sup[kind]) { ctx.status(t('motion.video.noenc', { format: kind.toUpperCase() }), true); return; }
+        if (!sup[kind]) throw Object.assign(new Error(t('motion.video.noenc', { format: kind.toUpperCase() })), { code: 'no_encoder' });
       }
       if (kind === 'gif') {
         const G = await import('./gif-write.js');
@@ -105,19 +107,28 @@ export function createMotion(ctx) {
         run.i = fr.i + 1;
         if (fr.i % 4 === 0 || run.i === n) { updateProgress(); await new Promise((res) => setTimeout(res, 0)); }
       }
-      if (run.cancelled) { sink.abort?.(); sink = null; ctx.status(t('motion.video.cancelled'), true); return; }
+      if (run.cancelled) { sink.abort?.(); sink = null; return null; }
       const out = await sink.finish(); sink = null;
-      const name = t('motion.video.file', { name: ctx.fileBase() }) + '.' + out.ext;
-      ctx.downloadBlob(name, out.blob, out.mime);
-      st.lastVideo = { name, ext: out.ext, bytes: out.blob.size, frames: n, fps: plan.fps };
-      ctx.status(t('motion.video.saved', { file: name, n, mb: (out.blob.size / 1e6).toFixed(2) }), true);
-    } catch (e) {
-      sink?.abort?.();
-      ctx.status(t('motion.video.failed', { error: String(e?.message || e) }), true);
+      return { ...out, frames: n, fps: plan.fps, duration: plan.duration, width: ww, height: hh };
     } finally {
+      sink?.abort?.();
       st.videoRun = null; st.scrubbing = false;
       repose();
       render();
+    }
+  }
+  async function saveVideo() {
+    const r = st.result;
+    if (!r || st.videoRun || !ctx.capture) return;
+    try {
+      const out = await makeVideo(r, st.video);
+      if (!out) { ctx.status(t('motion.video.cancelled'), true); return; }
+      const name = t('motion.video.file', { name: ctx.fileBase() }) + '.' + out.ext;
+      ctx.downloadBlob(name, out.blob, out.mime);
+      st.lastVideo = { name, ext: out.ext, bytes: out.blob.size, frames: out.frames, fps: out.fps };
+      ctx.status(t('motion.video.saved', { file: name, n: out.frames, mb: (out.blob.size / 1e6).toFixed(2) }), true);
+    } catch (e) {
+      ctx.status(e?.code === 'no_encoder' ? e.message : t('motion.video.failed', { error: String(e?.message || e) }), true);
     }
   }
   function updateProgress() {
@@ -150,19 +161,15 @@ export function createMotion(ctx) {
     return kids;
   }
 
-  function run() {
+  function run({ keep = true } = {}) {
+    pause();
     const asm = ctx.asm(), j = cur();
     st.error = '';
     if (!asm || !j || st.videoRun) return;
-    save();
+    if (keep) save();
     if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); }
     try {
-      st.result = MO.motionStudy(asm, ctx.builds(), ctx.M(), {
-        joint: j.id, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law,
-        tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })),
-        stop: st.stop || st.stopSets, stopSets: st.stopSets, stopVolume: st.stopVolume, stopIgnore: st.stopIgnore,   // ORS4.4; 0.14 MW.448
-        clearance: st.clearance ? { search: Math.min(MO.LIMITS.search, Math.max(50, +st.limit || 0)), ...(st.limit !== '' && Number.isFinite(+st.limit) ? { limit: +st.limit } : {}) } : undefined,
-      });
+      st.result = MO.motionStudy(asm, ctx.builds(), ctx.M(), studySpec({ ...st, joint: j.id }));   // ORS4.4; 0.14 MW.448
       const s = st.result.summary;
       if (s.stopped) { st.scrub = st.result.rows.length - 1; ctx.pose?.(j.id, st.result.key, s.stopped.value); }   // ORS4.4: the view shows where it stopped
       ctx.status(s.stopped ? t('motion.stop.status', { value: f(s.stopped.value), unit: st.result.unit === 'deg' ? '°' : ' mm', a: ctx.instName(s.stopped.a), b: ctx.instName(s.stopped.b) }) : s.clashSteps ? t('motion.done_clash', { n: s.clashSteps, of: st.result.rows.length, value: f(s.firstClash.value) }) : t('motion.done_ok', { n: st.result.rows.length }), true);
@@ -171,6 +178,77 @@ export function createMotion(ctx) {
       st.result = null; st.error = e.message + (e.next.length ? ' ' + e.next.join(' ') : '');
     }
     render();
+  }
+
+  // ---------------------------------------------------------------- 0.15 MW.67: playing a study, and a study a script or an assistant shows
+  /** Put the view at step k and say so beside the scrub bar. */
+  function at(k) {
+    const r = st.result, row = r.rows[k];
+    st.scrub = k; st.scrubbing = true;
+    ctx.pose?.(r.spec.joint, r.key, row.value);
+    st.scrubbing = false;
+    const bar = card?.querySelector('[data-mot-scrub]'), say = card?.querySelector('[data-mot-scrub-at]');
+    if (bar) bar.value = String(k);
+    if (say) { say.dataset.motScrubAt = String(k); say.textContent = t('motion.scrub.at', { time: f(row.time, 3), value: f(row.value), unit: unit(), clash: row.clashes.length ? t('motion.scrub.clash') : '' }); }
+  }
+  const playLabel = () => { const b = card?.querySelector('[data-mot-play]'); if (b) { b.textContent = t(playing ? 'mw67.pause' : 'mw67.play'); b.setAttribute('aria-pressed', String(!!playing)); } };
+  function pause() { if (!playing) return; clearTimeout(playing.timer); playing = null; playLabel(); }
+  /** The steps in the study's own time, from the stopped step (or the start when it is at the end). */
+  function play() {
+    const r = st.result;
+    if (!r || st.videoRun) return;
+    pause();
+    const rows = r.rows, last = rows.length - 1;
+    const from = st.scrub !== null && st.scrub !== undefined && st.scrub < last ? st.scrub : 0;
+    const t0 = performance.now() - rows[from].time * 1000;
+    let k = from;
+    const me = playing = { timer: 0 };
+    const tick = () => {
+      if (playing !== me || st.result !== r || !st.active) return;
+      const now = (performance.now() - t0) / 1000;
+      while (k < last && rows[k + 1].time <= now) k++;
+      at(k);
+      if (k >= last) { playing = null; playLabel(); return; }
+      me.timer = setTimeout(tick, Math.max(16, Math.min(200, (rows[k + 1].time - now) * 1000)));
+    };
+    tick();
+    playLabel();
+  }
+  /** Open the card with a script's settings (not written to the file) and run the study. Returns the study, or { error }. */
+  function apply(s) {
+    if (!ctx.asm()) return { error: t('motion.needs_asm') };
+    if (st.videoRun) return { error: t('mw67.busy') };
+    own(); st.active = true;
+    Object.assign(st, { joint: s.joint, key: s.key, from: s.from, to: s.to, duration: s.duration, steps: s.steps, law: MO.LAWS[s.law] ? s.law : 'linear', clearance: !!s.clearance,
+      limit: s.limit === null || s.limit === undefined ? '' : String(s.limit), tracks: (s.tracks || []).map((q) => ({ ...q })), stop: !!s.stop, stopSets: false, stopIgnore: [], result: null });
+    if (!st.inst || !ctx.asm().instances.some((i) => i.id === st.inst)) st.inst = ctx.asm().instances[0]?.id || null;
+    run({ keep: false });
+    return st.result || { error: st.error };
+  }
+  /** As apply, then play it. */
+  function show(s) {
+    const result = apply(s);
+    if (result.error) return result;
+    st.scrub = 0;
+    render(); play();
+    return result;
+  }
+  /** A script's assembly_motion_video: the study of settings s saved with video settings v. */
+  async function video(s, v) {
+    const r = apply(s);
+    if (r.error !== undefined) throw new Error(r.error);
+    if (!ctx.capture) throw new Error('There is no view to draw the video from.');   // i18n-ignore: read by the script
+    const n = MV.framePlan(r, v.fps).frames.length;
+    if (n < 1) throw new Error('The study has no steps to draw.');   // i18n-ignore: read by the script
+    const asked = v.fps > 0 ? Math.round(r.rows[r.rows.length - 1].time * v.fps) + 1 : n;
+    if (asked > MV.MAX_FRAMES) throw new Error('The video would be ' + asked + ' frames; at most ' + MV.MAX_FRAMES + '. Use a shorter time or fewer frames per second.');   // i18n-ignore: read by the script
+    let out;
+    try { out = await makeVideo(r, v); } catch (e) {
+      if (e.code === 'no_encoder') throw new Error('This browser cannot encode ' + v.format.toUpperCase() + ' video at this size: use webm, gif or png.');   // i18n-ignore: read by the script
+      throw e;
+    }
+    if (!out) throw new Error('The video was cancelled.');   // i18n-ignore: read by the script
+    return out;
   }
 
   /** 0.14 MW.262: the path of followed point i, with the card's settings, kept in the assembly. */
@@ -249,6 +327,7 @@ export function createMotion(ctx) {
     const scrub = el('input', { type: 'range', className: 'span pc-range', min: '0', max: String(r.rows.length - 1), step: '1', value: String(k0), id: id(), dataset: { motScrub: '1' }, 'aria-label': t('motion.scrub') });
     const at = el('span', { className: 'pc-props-sub', dataset: { motScrubAt: String(k0) } }, t('motion.scrub.at', { time: f(row0.time, 3), value: f(row0.value), unit: un, clash: row0.clashes.length ? t('motion.scrub.clash') : '' }));
     scrub.addEventListener('input', () => {
+      pause();
       const k = Number(scrub.value), row = r.rows[k];
       st.scrub = k; st.scrubbing = true;
       ctx.pose?.(r.spec.joint, r.key, row.value);
@@ -257,7 +336,8 @@ export function createMotion(ctx) {
       at.textContent = t('motion.scrub.at', { time: f(row.time, 3), value: f(row.value), unit: un, clash: row.clashes.length ? t('motion.scrub.clash') : '' });
     });
     kids.push(el('div', { className: 'pc-stk-row pc-mot-scrub' }, labelled(t('motion.scrub'), scrub), at,
-      btn(t('motion.scrub.back'), () => { st.scrub = null; ctx.unpose?.(); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motScrubBack: '1' } })));
+      btn(t(playing ? 'mw67.pause' : 'mw67.play'), () => { if (playing) pause(); else play(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motPlay: '1' }, 'aria-pressed': String(!!playing) }),
+      btn(t('motion.scrub.back'), () => { pause(); st.scrub = null; ctx.unpose?.(); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motScrubBack: '1' } })));
     kids.push(el('div', { className: 'pc-stk-row' }, labelled(t('motion.plot.which'), select(PLOTS.map((p) => [p, t('motion.plot.' + p)]), st.plot, (v) => { st.plot = v; render(); }, { dataset: { motPlotSel: '1' } }))));
     kids.push(plotNode(r));
     kids.push(...videoNodes());
@@ -276,7 +356,7 @@ export function createMotion(ctx) {
     const js = joints();
     if (!js.length) { kids.push(el('p', { className: 'pc-props-sub' }, t('motion.no_joint'))); card.replaceChildren(...kids); return; }
     const j = cur();
-    const dof = A.JOINT_DOF[j.type], deg = A.VALUE_UNIT[st.key] === 'deg';
+    const dof = A.dofOf(j), deg = A.VALUE_UNIT[st.key] === 'deg';
     kids.push(el('div', { className: 'pc-stk-row' },
       labelled(t('motion.joint'), select(js.map((x) => [x.id, x.name || x.id]), j.id, (v) => { st.joint = v; st.key = null; fit(); st.result = null; render(); }, { dataset: { motJoint: '1' } })),
       ...(dof.length > 1 ? [labelled(t('motion.value'), select(dof.map((k) => [k, valueName(k)]), st.key, (v) => { st.key = v; const keep = st.joint; fit(); st.joint = keep; st.result = null; render(); }, { dataset: { motKey: '1' } }))] : [])));
@@ -318,6 +398,6 @@ export function createMotion(ctx) {
 
   return {
     get active() { return st.active; }, get picking() { return st.picking; }, get busy() { return !!st.videoRun; }, get lastVideo() { return st.lastVideo || null; },
-    start, stop, toggle, pick, keydown, refresh: () => { if (st.active && !st.scrubbing) render(); },
+    start, stop, toggle, pick, keydown, show, video, refresh: () => { if (st.active && !st.scrubbing) render(); },
   };
 }

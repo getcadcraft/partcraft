@@ -3,7 +3,7 @@ title: Look inside with a section view
 summary: Cut the part or an assembly with a plane to see inside it, with the cut faces filled. Move the plane with a slider, cut on a flat face you click, flip which side is cut away.
 section: tasks
 order: 126
-keywords: section, section view, cut, cutaway, cross section, clipping, inside, slice, plane, caps, hatch, assembly section
+keywords: section, section view, cut, cutaway, cross section, clipping, inside, slice, plane, caps, hatch, assembly section, follow the view, follows the camera, view aligned, screen plane, clipping plane, facing the view, freeze
 ---
 
 The **section view** cuts the model with a plane so you can see inside: holes, pockets, wall thicknesses, how parts in an assembly sit together. It works in every workspace and in an assembly. Open it from the **View** group's {{ui:Views}} menu, {{ui:Section view}}, or press {{key:X}}. A card opens at the bottom left of the view.
@@ -25,9 +25,24 @@ For the area and outlines of a cut as figures, use [Slice at a height](topic:mea
 2. Click a flat face in the view. The cut starts flush with it, with the plane on that face.
 3. Move the {{ui:Position}} to go deeper. The number is the distance along the face's outward direction.
 
+## A cut that turns with the view
+
+In the lab. Choose {{ui:Plane}} {{ui:Facing the view}} and the cut stays square to your screen: turn the view and the cut turns with it, so you always look straight at the cut face.
+
+1. The plane first passes through the middle of the model.
+2. Drag {{ui:Position}} or type a depth in mm. It is the distance from the middle of the model toward you: 5 is 5 mm nearer than the middle, -5 is 5 mm further. The slider runs from the far side of the model to the near side as you see it now.
+3. Turn the view. The depth you set stays, measured along the new line of sight. Panning and zooming do not move the cut.
+4. Click {{ui:Freeze}} to keep the cut where it is. The plane becomes a {{ui:Custom plane}} fixed in the model, so you can turn the view and look at it from the side. Its position is then a distance along the plane's own direction, counted from the model's zero point, and the slider moves it that way.
+
+The near side is always the one cut away, so {{ui:Cut away the other side}} is off for this plane. After {{ui:Freeze}} you can use it again. The model view is drawn without perspective, so the cut face is square to you all over the screen.
+
+Arcs of the cut outline picked in Measure are let go when the cut moves. Freeze the cut first to keep them while you turn the view.
+
 ## Clicks and the cut
 
 Clicks in the view go to what is left after the cut, so you can pick a face or an edge inside the part, start a sketch on it, or measure across it. Untick {{ui:Fill the cut faces}} to see through the cut into the hollow parts.
+
+In the lab, Measure also picks the arcs and circles of the cut outline: see [Arcs in a section cut](topic:measure#arcs-in-a-section-cut).
 
 ## Close it
 

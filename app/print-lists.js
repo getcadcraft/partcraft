@@ -15,7 +15,8 @@
  *   groupByMaterial(items, kept)       → [{ material, items }]  one plate set each
  *   massAndCost(volumeMm3, material)   → { grams, cost }  64-bit maths, density kg/m³, price per kg
  *   listsFileText / readListsFile      the `.printers.json` file of our own
- *   cleanChoice(raw)                   what a part file keeps (part.printChoice): printer, nozzle, material, bodies {id: material}
+ *   cleanChoice(raw)                   what a part file keeps (part.printChoice): printer, nozzle, material, bodies {id: material},
+ *                                      settings { name, settings } (MW.788: named print settings; never G-code, bed or printer link)
  *   fitsBed(size, printer)             does a part of size [x, y, z] mm go on the bed (rectangle: either way round; round: its footprint's diagonal)
  *   weights(bodies, choice, total)     → [{ material, volume, grams, cost }] one row per material (a body's own, else the part's)
  */
@@ -84,7 +85,7 @@ export function choiceState(lists, kept) {
   return { printer: st(kept?.printer, lists.printers), material: st(kept?.material, lists.materials) };
 }
 /** Update: copy the list's values over the kept ones (the choice of nozzle stays). */
-export const updateChoice = (lists, kept) => keepChoice(lists, { printer: kept?.printer?.name, nozzle: kept?.nozzle, material: kept?.material?.name });
+export const updateChoice = (lists, kept) => ({ ...keepChoice(lists, { printer: kept?.printer?.name, nozzle: kept?.nozzle, material: kept?.material?.name }), ...(kept?.settings ? { settings: kept.settings } : {}) });
 export const effectiveBed = (kept) => (kept?.printer ? kept.printer.bed.slice() : null);
 export const bodyMaterial = (kept, body) => cleanMaterial(body?.material) || kept?.material || null;
 
@@ -122,6 +123,16 @@ export function loadLists(storage = globalThis.localStorage) {
 }
 export function saveLists(l, storage = globalThis.localStorage) { try { storage.setItem(LISTS_KEY, JSON.stringify(cleanLists(l))); return true; } catch { return false; } }
 
+/** MW.788: the named print settings a file may carry: the same rules as the print stage's printstage/ps-sets.js, so no other key gets through. */
+const oneOf = (...a) => (v) => a.includes(v);
+const flag = (v) => typeof v === 'boolean';
+const SETTING_RULES = { quality: oneOf('draft', 'normal', 'fine'), infill: (v) => num(v, 0, 100), supports: flag, supportStyle: oneOf('columns', 'tree'), skirt: flag, brim: (v) => num(v, 0, 20), bridges: flag, seam: oneOf('aligned', 'nearest') };
+export function cleanNamedSettings(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || !raw.settings || typeof raw.settings !== 'object' || Array.isArray(raw.settings)) return null;
+  const name = clean(raw.name), settings = {};
+  for (const [k, good] of Object.entries(SETTING_RULES)) if (Object.prototype.hasOwnProperty.call(raw.settings, k) && good(raw.settings[k])) settings[k] = raw.settings[k];
+  return name && Object.keys(settings).length ? { name, settings } : null;
+}
 /** What a part or assembly file keeps. Everything is a copy, so the file works on a machine without the lists. */
 export function cleanChoice(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -133,6 +144,8 @@ export function cleanChoice(raw) {
     for (const [id, v] of Object.entries(raw.bodies).slice(0, 2000)) { const c = /^[\w.:-]{1,40}$/.test(id) ? cleanMaterial(v) : null; if (c) b[id] = c; }
     if (Object.keys(b).length) out.bodies = b;
   }
+  const ns = cleanNamedSettings(raw.settings);
+  if (ns) out.settings = ns;
   return Object.keys(out).length ? out : null;
 }
 /** The nozzle the part is meant for: its own choice, else the printer's default. */

@@ -19,20 +19,26 @@ import { FEATURE_LABELS, builtCount, addFeature } from './part.js';
 import { evaluateVars, cloneParams, emptyParams, setVar, guesses, allVars, unsourced } from './params.js';
 import { partAdapter, applyPartParams, tidyParams, resolveTarget, linkOf } from './params-part.js';
 import { solveSketch } from './solver.js';
-import { meshMass } from './measure.js';
+import { meshMass, placeMass, combineMass } from './measure.js';
+import { bodyRows, weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798
 import * as PU from './part-units.js';   // 0.15 MW.620
 import { slicePart, slicePlane } from './slice-query.js';   // 0.14 MW.279
 import { exportMesh, exportRegen } from './bodies.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
-import { getHost, undoRollback, ToolError, toolResult } from "./host.js";
+import { getHost, undoRollback, ToolError, toolResult, UNTRUSTED_NOTE } from "./host.js";
+import { PICK_RAY_TOOL, SHOT_PROPS, pickRay, screenshot } from './shot-tools.js';   // 0.15 MW.744: ray pick, section and names in the picture
 import * as DI from './design-it.js';
 import { TOOL_DEFS as FEATURE_TOOLS } from './feature-edit.js';   // PY.2
 import { LINK_TOOL_DEFS as LINK_TOOLS } from './asm-links-tools.js';   // 0.14 MW.359: linked parts of an assembly
 import { BOM_TOOL_DEFS as BOM_TOOLS } from './bom-tools.js';   // 0.14 MW.373: parts list marks and tree
+import { POSE_TOOL_DEFS as POSE_TOOLS } from './asm-drag-tools.js';   // 0.14 MW.455: move a point of a part
+import { MOTION_TOOL_DEFS as MOTION_TOOLS } from './motion-tools.js';   // 0.15 MW.67: motion studies from a script or an assistant
+import { ANIM_TOOL_DEFS as ANIM_TOOLS } from './animate-tools.js';   // 0.15 MW.861: exploded views and motion studies as animations and videos
 import { GROUP_TOOL_DEFS as GROUP_TOOLS } from './group-tools.js';   // 0.14 MW.366: rigid groups of an assembly
 import { loadLists as loadPrintLists } from './print-lists.js';
 import { PRINT_TOOL_DEFS as PRINT_TOOLS } from './print-tools.js';   // 0.14 MW.369: printers and print materials
 import { NOTE_TOOL_DEFS as NOTE_TOOLS } from './note-tools.js';   // 0.14 MW.251: the notes on the part (the headless CLI runs the same)
+import { renderMarked } from './note-marks.js';   // 0.15 MW.700
 import { MAKE_TOOL_DEFS as MAKE_TOOLS } from './make-tools.js';   // 0.14 MW.361: Check for machining / molding as data
 import { DRAWING_TOOL_DEFS as DRAWING_TOOLS } from './drawing-tools.js';   // FX.1027: views, dimensions and sheets of the part's drawing
 import { CHECK_TOOL_DEFS as CHECK_TOOLS } from './check-tools.js';
@@ -44,6 +50,7 @@ import { VERSION_TOOL_DEFS as VERSION_TOOLS } from './version-tools.js';   // 0.
 import { RESTORE_TOOL_DEFS as RESTORE_TOOLS } from './restore-tools.js';   // 0.14 MW.357: the part's restore points (the window runs them)
 import { CODE_TOOL_DEFS as CODE_TOOLS } from './code-tools.js';   // 0.14 MW.454: the code templates of Part from a code
 export { NOTE_TOOLS, CHECK_TOOLS, MAKE_TOOLS, VERSION_TOOLS, RESTORE_TOOLS, CODE_TOOLS };
+import { SCRIPT_REF_TOOL_DEFS as SCRIPT_REF_TOOLS } from './script-ref-tools.js';   // the script library's function list and guides, read only
 const PHOTO = () => import('./photo-sketch.js');   // 0.8 EG.38: loaded when a photo is imported (it brings the raster readers with it)
 import * as HYDRO from './hydrostatics.js';   // 0.8 EG.26
 import * as COST from './cost.js';   // 0.8 EG.76 (also registers part.studies.cost for headless readers)
@@ -81,9 +88,9 @@ export const PARAM_SET_SCHEMA = obj({
 /** 0.15 MW.620: the unit the person sees (display only; every number here stays millimeters), the decimal places kept with it, and the part's box written in that unit. */
 function partUnitFacts(part, s) {
   const su = part.sizeUnits, u = su ? { ...su } : null, pl = su && su.places !== undefined ? su.places : null;
-  const out = { partUnit: su?.unit || 'mm', places: pl, partUnitNote: 'units says the numbers here are millimeters; partUnit is the unit the person sees and types in' };
+  const out = { partUnit: su?.unit || 'mm', ...(su?.unit === 'own' ? { ownUnit: { name: su.name, mark: su.mark, mm: su.mm } } : {}), places: pl, partUnitNote: 'units says the numbers here are millimeters; partUnit is the unit the person sees and types in' };
   if (s?.bbox) {
-    const mark = !su || su.unit === 'mm' ? ' mm' : su.unit === 'ftin' || su.style === 'fraction' ? '' : ' ' + su.unit;
+    const mark = !su || su.unit === 'mm' ? ' mm' : su.unit === 'ftin' || su.style === 'fraction' ? '' : ' ' + (su.unit === 'own' ? su.mark : su.unit);
     const sh = (v) => (u ? PU.show(v, 'length', u) : pl !== null ? v.toFixed(pl) : String(r6(v))) + mark;
     out.sizeInPartUnit = [0, 1, 2].map((i) => sh(s.bbox.max[i] - s.bbox.min[i]));
   }
@@ -170,6 +177,18 @@ export function setParameter(part, name, value) {
 export function massOf(part, regen) {
   if (!regen?.mesh) throw new Error('The part has no solid yet.');
   const m = meshMass(regen.faceBody ? exportMesh(part, regen, { hidden: false }) : regen.mesh);   // reference bodies are not weighed
+  const w = hasBodyMaterials(part) ? weighPart(part, regen) : null;   // MW.798: each body with its own density
+  if (w?.own) {
+    const rows = bodyRows(part, regen), all = rows.every((b) => b.material?.density > 0);
+    const c = combineMass(rows.map((b) => placeMass(meshMass(b.mesh()), null, all ? b.material.density : 1000)));
+    return {
+      volume: r6(c.volume), volumeUnit: 'mm³', area: r6(c.area), areaUnit: 'mm²', centre: c.centre.map(r6), axes: 'model axes, Y up',
+      material: null, mass: all ? r6(c.mass) : null, massUnit: 'g',
+      bodies: rows.map((b) => ({ id: b.id, material: b.material?.name || null, volume: r6(b.volume), mass: b.material?.density > 0 ? r6(b.volume * b.material.density / 1000) : null })),
+      inertia: c.tensor.map((row) => row.map(r6)), inertiaUnit: all ? 'g·mm² (about the center)' : 'mm⁵ (density 1; a body has no material)',
+      note: 'Bodies with a material of their own are weighed with their own density. From the triangle mesh.',
+    };
+  }
   const rho = part.material && Number.isFinite(part.material.density) && part.material.density > 0 ? part.material.density / 1000 : null;   // g/cm³ → g/mm³
   const k = rho ?? 1;
   return {
@@ -231,7 +250,7 @@ export async function exportBytes(regen, kind, name = 'part', part = null, opts 
     const schema = opts.schema === 'AP214' ? 'AP214' : 'AP242';
     try {
       const SE = await import('./step-exact.js');
-      const o = SE.stepExact(regen, (part && part.name) || name, { schema, segments: (part && part.resolution) || 64 });
+      const o = SE.stepExact(regen, (part && part.name) || name, { schema, segments: (part && part.resolution) || 64, material: part?.material });
       const c = o.counts;
       return { bytes: new TextEncoder().encode(o.text), ...EXPORT_KINDS.step, schema, faces: { total: c.faces, exact: c.exact, faceted: c.faceted, cylinders: c.cylinder, cones: c.cone, spheres: c.sphere, tori: c.torus },
         note: 'Exact STEP (' + schema + '): ' + c.faces + ' faces, ' + c.exact + ' exact (' + c.plane + ' planes, ' + c.cylinder + ' cylinders, ' + c.cone + ' cones, ' + c.sphere + ' spheres, ' + c.torus + ' tori), ' + c.faceted + ' faceted.' };
@@ -370,9 +389,9 @@ export function installAgents(app) {
     info: () => ({ part: app.part().name, features: app.part().features.length, mode: app.mode() }),
   });
   // PY.1: host.control.step(label, fn): every edit fn makes is one undo step. PartCraft's history is snapshots, each step holds the state before it, so the oldest step of the run is kept and the newer ones dropped.
-  C.configure({ undo: async (label, fn) => { const d0 = app.undoDepth(); try { return await fn(); } finally { try { await app.built(); } catch { /* the run's own error is the one to report */ } for (let n = app.undoDepth() - d0; n > 1; n--) app.foldUndo(); if (app.undoDepth() > d0 && app.relabelUndo) app.relabelUndo(label); } } });   // PY.2: the folded step reads as the script
-  T({ name: 'app_info', group: 'read', title: 'About this window', description: 'PartCraft\'s window: the part open, its feature count, the mode (model, sketch, drawing, assembly) and the permissions the person allowed.',
-    run: async () => ({ app: 'partcraft', allowed: C.groups, part: app.part().name, features: app.part().features.length, mode: app.mode() }) });
+  C.configure({ undo: async (label, fn) => { const d0 = app.undoDepth(), a0 = app.asmUndoDepth ? app.asmUndoDepth() : 0, m0 = app.illustrate?.mark() /* MW.861 */; try { return await fn(); } finally { try { await app.built(); } catch { /* the run's own error is the one to report */ } for (let n = app.undoDepth() - d0; n > 1; n--) app.foldUndo(); if (app.undoDepth() > d0 && app.relabelUndo) app.relabelUndo(label); if (app.asmSquashUndo && app.mode() === 'assembly' && app.asmUndoDepth() > a0) app.asmSquashUndo(app.asmUndoDepth() - a0, label);   /* MW.67: a run's assembly edits are one step too */ if (m0) app.illustrate.fold(m0, label);   /* MW.861: and its animation changes */ } } });   // PY.2: the folded step reads as the script
+  T({ name: 'app_info', group: 'read', title: 'About this window', description: 'PartCraft\'s window: the part open, its feature count, the mode (model, sketch, drawing, assembly), the design kind (part, assembly, or both) and the permissions the person allowed.',
+    run: async () => ({ app: 'partcraft', allowed: C.groups, part: app.part().name, features: app.part().features.length, mode: app.mode(), designKind: app.designKind?.() || null }) });
   T({ name: 'part_describe', group: 'read', untrusted: true, title: 'Describe the part', description: 'The part: features by type, failing ones, parameters and equations, configurations, material, and the built solid (volume mm³, area, bodies, bounding box; model Y up).',
     run: async () => { partMode(); await app.built(); return describePart(app.part(), app.regen()); } });
   T({ name: 'open_report_get', group: 'read', untrusted: true, title: 'The Open report', description: 'The Open report kept with the part: for a file that came from another program, its format and version, what was read (counts), what was left out and why, the check of the result (closed or open bodies, open edges, flipped faces, size), and each error, warning and note. Text in it comes from the file. null when the part was not opened from such a file. Changes nothing.',
@@ -384,34 +403,32 @@ export function installAgents(app) {
     run: async () => { partMode(); await app.built(); const s = app.pinned?.() || { items: [], lost: 0 }; return { units: 'mm', pinned: roundNumbers(s.items), lost: s.lost }; } });
   T({ name: 'measure_last', group: 'read', untrusted: true, title: 'The measurement sent', description: 'The measurement the person sent to you from the Measure card with Send to the assistant: rows of [what, value] as the card shows them (the picks it was taken between, then the distance, angle or mass values, in the units the card shows), the file and the time it was sent. null when none was sent in this session. Changes nothing.',
     run: async () => { partMode(); const m = app.measurement?.() || null; return m ? { measurement: m } : { measurement: null }; } });
-  T({ name: 'note_picture', group: 'read', untrusted: true, title: 'The picture on a note', description: 'The picture of the 3D view that was kept on a note when it was written (notes_list marks these with has_picture): a small JPEG, as the view stood then. Give the note id or number. Changes nothing.',
+  T({ name: 'note_picture', group: 'read', untrusted: true, title: 'The picture on a note', description: 'The picture of the 3D view that was kept on a note when it was written (notes_list marks these with has_picture): a small JPEG, as the view stood then. When the person drew on it (marked: true: pen strokes, arrows, circles or boxes in red, yellow, blue or black) the marks are drawn into the picture: look there for the place they mean. Give the note id or number. Changes nothing.',
     inputSchema: obj({ id: { description: 'The note id or number from notes_list.', type: ['string', 'integer'] } }, ['id']),
     run: async (a) => {
       partMode();
       const n = (app.part().notes || []).find((x) => x.id === a.id || x.n === a.id || String(x.n) === String(a.id));
       if (!n) throw new Error('No note ' + String(a.id).slice(0, 40) + '.');
       if (!n.pic) throw new Error('Note ' + n.n + ' has no picture. The person ticks Keep a picture of the view when writing a note.');
-      return toolResult([{ type: 'image', data: n.pic.replace(/^data:image\/jpeg;base64,/, ''), mimeType: 'image/jpeg' }], { note: n.id, number: n.n });
+      const marked = !!n.marks?.length;   // 0.15 MW.700: the drawing is put on the picture here; the note keeps the two apart
+      const shown = marked ? await renderMarked(n.pic, n.marks) : n.pic;
+      return toolResult([{ type: 'image', data: shown.replace(/^data:image\/jpeg;base64,/, ''), mimeType: 'image/jpeg' }], { note: n.id, number: n.n, ...(marked ? { marked: true } : {}) });
     } });
   // 0.14 MW.253: look, measure and read an assembly. All read: no undo step, the person's view and selection stay.
-  T({ name: 'view_screenshot', group: 'read', title: 'Picture of the view', description: 'A PNG of the 3D view as shown (up to 1600 px on the long side), of a part or an assembly. view draws it from one side, fitted, without moving the person\'s view. Not a picture of a drawing sheet.',
+  T({ name: 'view_screenshot', group: 'read', title: 'Picture of the view', description: 'A PNG of the 3D view as shown (up to 1600 px on the long side), of a part or an assembly. view draws it from one side, fitted, without moving the person\'s view. section cuts the model for this picture only; labels writes the body or part names on it and lists the hidden ones. Not a picture of a drawing sheet.', untrusted: true,
     inputSchema: obj({ maxSize: { description: 'Longest side of the picture in pixels (200 to 1600; default 1200).', type: 'integer', minimum: 200, maximum: 1600, default: 1200 },
-      view: { description: 'Look from this side instead of the view as it is (model Y up: top looks down the Y axis, front looks along -Z).', type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'] } }),
+      view: { description: 'Look from this side instead of the view as it is (model Y up: top looks down the Y axis, front looks along -Z).', type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'] }, ...SHOT_PROPS }),
     run: async (a) => {
       const view = app.view && app.view();
       if (!view || typeof document === 'undefined') throw new Error('No view to take a picture of.');
       if (app.mode() === 'drawing') throw new Error('A drawing sheet is open; the picture is of the 3D view. Ask the person to leave the drawing.');
       if (a.view && app.mode() === 'sketch') throw new Error('A sketch is being edited, so the view cannot be turned. Leave view out for the picture as shown.');
       await (app.mode() === 'assembly' ? app.asmBuilt() : app.built());
-      const shot = view.frame((c) => {
-        const k = Math.min(1, a.maxSize / Math.max(c.width, c.height));
-        const pic = document.createElement('canvas');
-        pic.width = Math.max(1, Math.round(c.width * k)); pic.height = Math.max(1, Math.round(c.height * k));
-        pic.getContext('2d').drawImage(c, 0, 0, pic.width, pic.height);
-        return pic;
-      }, a.view || null);
-      return toolResult([{ type: 'image', data: shot.toDataURL('image/png').replace(/^data:image\/png;base64,/, ''), mimeType: 'image/png' }], { width: shot.width, height: shot.height });
+      const { canvas: shot, info } = screenshot(app, view, a);
+      const names = info.labels?.length || info.hidden?.length;   // 0.15 MW.744: a picture's reply is not marked by the host, so the note about names from the file goes with it
+      return toolResult([{ type: 'image', data: shot.toDataURL('image/png').replace(/^data:image\/png;base64,/, ''), mimeType: 'image/png' }, ...(names ? [{ type: 'text', text: UNTRUSTED_NOTE }] : [])], info);
     } });
+  T({ ...PICK_RAY_TOOL, run: async (a) => { partMode(); return pickRay(app, a); } });   // 0.15 MW.744
   for (const d of LOOK_TOOLS) {
     T({ name: d.name, group: d.group, title: d.title, description: d.description, inputSchema: d.inputSchema, untrusted: d.untrusted,
       run: async (a) => d.exec({ check: partMode, built: () => app.built(), regen: () => app.regen() }, a) });
@@ -437,6 +454,13 @@ export function installAgents(app) {
     for (const d of GROUP_TOOLS) T({ ...d, run: (a) => d.exec(GT, a) });
     const BT = { ...GT, builds: () => app.asmBuilds() };   // 0.14 MW.373
     for (const d of BOM_TOOLS) T({ ...d, run: (a = {}) => d.exec(BT, a) });
+    for (const d of POSE_TOOLS) T({ ...d, run: (a = {}) => d.exec(BT, a), preview: (a = {}) => d.preview(BT, a) });   // 0.14 MW.455
+    const MT = { ...BT, manifold: () => app.manifold(), show: app.motionShow };   // 0.15 MW.67
+    for (const d of MOTION_TOOLS) T({ ...d, run: (a = {}) => d.exec(MT, a), ...(d.preview ? { preview: (a = {}) => d.preview(MT, a) } : {}) });
+    if (app.illustrate) {   // 0.15 MW.861
+      const AT = { asm: () => assembly(), desk: app.illustrate, motionVideo: app.motionVideo, fileBase: () => app.asm()?.name || app.fileBase(), canPath: !!F.available, save: (bytes, name, mime, a) => out(bytes, name, mime, a) };
+      for (const d of ANIM_TOOLS) T({ ...d, run: (a = {}) => d.exec(AT, a) });
+    }
     if (app.partLinks) { const LT = { links: () => app.partLinks(), asm: () => app.asm() }; for (const d of LINK_TOOLS) T({ ...d, run: (a = {}) => { if (app.mode() !== 'assembly' || !app.asm()) throw new Error('Open an assembly first.'); return d.exec(LT, a); } }); }   // 0.14 MW.359
   }
   // features_list and the history / parameter / configuration tools: feature-edit.js (PY.2), the same code the headless CLI runs
@@ -604,7 +628,9 @@ export function installAgents(app) {
   const SST = { ...FE, massOf, keepChecks: true, dirty: () => app.dirty?.(), scriptsDone: () => (app.scriptsDone ? app.scriptsDone() : Promise.resolve()) };
   for (const d of SCRIPT_STEP_TOOLS) T({ ...d, run: (a, ctx) => d.exec(SST, a, ctx && ctx.client) });
   // FX.1027: the drawing's views, dimensions and sheets: one undo step, no rebuild; an open sheet redraws
-  const DT = { ...NT, built: () => app.built(), refresh: app.drawingRefresh || null };
+  const DT = { ...NT, built: () => app.built(), refresh: app.drawingRefresh || null,
+    compose: app.drawingCompose ? (d) => app.drawingCompose(d) : null, files: app.drawingFiles ? (f, sid) => app.drawingFiles(f, sid) : null, allowed: (g) => C.groups.includes(g),
+    write: async (f, a) => out(f.bytes, f.name, f.mime, a) };   // 0.15 FX.1027: balloons, notes, weld symbols, alignment lines and drawing_export
   for (const d of DRAWING_TOOLS) T({ ...d, run: (a) => { partMode(); return d.exec(DT, a); } });
   // 0.14 MW.361: the machining and molding checks (make-tools.js): read only, nothing changes in the part
   for (const d of MAKE_TOOLS) T({ ...d, run: (a) => d.exec({ part: () => app.part(), regen: () => app.regen(), built: () => app.built() }, a) });
@@ -613,6 +639,8 @@ export function installAgents(app) {
   for (const d of RESTORE_TOOLS) T({ ...d, run: (a, ctx) => d.exec(RT, a, ctx && ctx.client) });
   // 0.14 MW.454: the code templates (code-tools.js), read only
   for (const d of CODE_TOOLS) T({ ...d, run: (a) => d.exec({ part: () => app.part() }, a) });
+  // the script functions and technique guides (script-ref-tools.js), read only
+  for (const d of SCRIPT_REF_TOOLS) T({ ...d, run: (a) => d.exec(null, a) });
   // 0.14 MW.398: versions of the part offered as tiles (version-tools.js). Group edit because it opens a card for the person; the part
   // itself is not changed and no undo step is made: only the person's click on "Use this one" (versions-ui.js) applies a version.
   if (app.versions) {

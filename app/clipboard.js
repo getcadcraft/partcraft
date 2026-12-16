@@ -10,14 +10,19 @@
  *                    the selected points and curves (a curve brings its end points); relations and
  *                    dimensions among them come along, those that tie them to other geometry (or the
  *                    origin) are dropped — `dropped` counts them, so the app can say so
- *   kind 'features'  a sketch feature, or an extrude / revolve / hole together with its sketch:
- *                    { features:[sketch, solid?], from } (pasted as new features at the rollback bar)
+ *   kind 'features'  one history step or a group of steps, in history order (a solid brings its sketch):
+ *                    { features:[…], from, token, ext, outside } (pasted as new features at the rollback bar).
+ *                    Links inside the group are remapped on paste. A fillet's or chamfer's edges and a shell's faces are
+ *                    cleared at copy (the paste asks for new ones). Another reference to a step outside the group is kept
+ *                    only when the target part still holds that same step (`ext`); else it is replaced and said in words.
  *   kind 'instance'  an assembly part: { name, part (the part JSON), place:[16 numbers] }
  *
  *   copySketch(sk, ids)            → clip | null
  *   pasteSketch(sk, clip, [dx,dy]) → { ids (new entity ids), constraints (new constraint ids) }   mutates sk
  *   copyFeature(part, id)          → clip, or throws Error with the reason it cannot be copied
- *   pasteFeatures(part, clip)      → { features, note }   mutates part (P.addFeature)
+ *   copyFeatures(part, ids)        → the same for several selected steps
+ *   pasteFeatures(part, clip)      → { features, note, waiting }   mutates part (P.addFeature); waiting = the pasted fillets,
+ *                                    chamfers and shells that need new edges or faces
  *   copyInstance(asm, id)          → clip
  *   pasteInstance(asm, clip, mat)  → the new instance   mutates asm (same part when the asm already has it)
  *   readClip(raw)                  → a clean clip, or throws Error
@@ -32,8 +37,11 @@ import { t } from './i18n.js';
 export const FORMAT = 'partcraft-clip';
 export const VERSION = 1;
 export const STORAGE_KEY = 'partcraft.clipboard';
-/** Features that can be copied (with their sketch): the rest hang on geometry picked in this part. */
-export const COPYABLE = new Set(['sketch', 'extrude', 'revolve', 'hole']);
+/** History steps that can be copied, one or several together; the rest are refused in words. */
+export const COPYABLE = new Set(['sketch', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell']);
+const PATTERNS = new Set(['lpattern', 'cpattern', 'pointpattern', 'mirror']);
+const NEEDS_SKETCH = new Set(['extrude', 'revolve', 'hole']);
+export const MAX_STEPS = 200;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
@@ -128,48 +136,164 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
 
 // ---------------------------------------------------------------- features
 
-/** Copy a feature of the part: a sketch, or a sketch-based feature with its sketch. Throws Error(reason). */
-export function copyFeature(part, id) {
-  const f = P.featureById(part, id);
-  if (!f) throw new Error(t('xch.clip.select_feature'));
-  if (!COPYABLE.has(f.type)) throw new Error(t('xch.clip.not_copyable', { name: f.name }));
-  const feats = [];
-  if (f.type !== 'sketch') {
-    const s = P.featureById(part, f.sketch);
-    if (!s) throw new Error(t('xch.clip.no_sketch', { name: f.name }));
-    feats.push(clone(s));
+/** The part each copy of this tab came from: a paste back into it keeps a reference even after that step was edited. */
+const origins = new Map();   // token → WeakRef(part)
+
+/** Every feature id a stored value names: an id, a face name ("f2.side:e5@f4#1") or a body id ("f3:1@f5#2"). */
+function refIds(v, out = new Set()) {
+  if (typeof v === 'string') { if (/^f\d+($|[.:@~])/.test(v)) for (const m of v.matchAll(/(?:^|[@~])(f\d+)/g)) out.add(m[1]); }
+  else if (Array.isArray(v)) v.forEach((x) => refIds(x, out));
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) refIds(x, out);
+  return out;
+}
+/** The same value with every id in `map` replaced by the pasted step's id. */
+function remap(v, map) {
+  if (typeof v === 'string') return /^f\d+($|[.:@~])/.test(v) ? v.replace(/(^|[@~])(f\d+)/g, (m, sep, id) => sep + (map.get(id) || id)) : v;
+  if (Array.isArray(v)) return v.map((x) => remap(x, map));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remap(x, map)]));
+  return v;
+}
+
+/** A short fingerprint of a string (53-bit; not for security). */
+function hash(str) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+/** What says "this is still the same step": itself and the sketch it is made from. */
+function print(part, f) {
+  const sk = typeof f.sketch === 'string' ? P.featureById(part, f.sketch) : null;
+  return { t: f.type, n: f.name, h: hash(JSON.stringify([f, sk])) };
+}
+
+/**
+ * The references of a solid or pattern that go outside the group: each is taken off the copy (a plain default takes its
+ * place) and kept beside it in `outside`, to be put back only where the same step is still there. `null` = the key was absent.
+ */
+function takeOutside(c, inGroup) {
+  const out = {};
+  const off = (v) => v !== null && v !== undefined && typeof v === 'object' && [...refIds(v)].some((id) => !inGroup.has(id));
+  const hold = (...keys) => { for (const k of keys) if (!(k in out)) out[k] = c[k] === undefined ? null : clone(c[k]); };
+  for (const [k, axis] of [['dir', 'x'], ['dir2', 'y']]) {
+    if (!off(c[k])) continue;
+    if (c.type === 'extrude') { hold('dir', 'depthSq'); delete c.dir; delete c.depthSq; } else { hold(k); c[k] = { kind: 'world', axis }; }
   }
-  feats.push(clone(f));
-  return { format: FORMAT, version: VERSION, kind: 'features', from: part.name, features: feats };
+  if (off(c.axis)) { hold('axis'); c.axis = c.type === 'cpattern' ? { kind: 'world', axis: 'y' } : null; }
+  for (const s of ['', '2']) {
+    for (const k of ['upto' + s, 'vertex' + s]) {
+      if (!off(c[k])) continue;
+      if (c.type === 'extrude') { hold('end', 'upto', 'vertex'); c.end = 'blind'; delete c.upto; delete c.vertex; }
+      else if (c.type === 'revolve') { hold('end', 'upto', 'vertex'); delete c.end; delete c.upto; delete c.vertex; }
+      else { hold('extent' + s, k); delete c['extent' + s]; delete c[k]; }
+    }
+  }
+  if (off(c.startFace)) { hold('start', 'startFace'); delete c.start; delete c.startFace; }
+  if (off(c.nutSlot)) { hold('nutSlot'); delete c.nutSlot; }
+  return Object.keys(out).length ? out : null;
 }
 
-/** Does a plane reference only name features this part has? */
-function planeFits(part, plane) {
-  if (plane.kind !== 'face') return true;
-  const need = [plane.feature, ...(plane.name ? P.nameFeatures(plane.name) : [])];
-  return need.every((id) => P.featureById(part, id));
+/** Copy one step of the part (a solid brings its sketch). Throws Error(reason). */
+export function copyFeature(part, id) { return copyFeatures(part, [id]); }
+
+/** Copy the selected steps as one group, in history order. Throws Error(reason). */
+export function copyFeatures(part, ids) {
+  const take = new Set();
+  for (const id of ids) {
+    const f = P.featureById(part, id);
+    if (!f) throw new Error(t('xch.clip.select_feature'));
+    if (!COPYABLE.has(f.type)) throw new Error(t('xch.clip.not_copyable_step', { name: f.name }));
+    take.add(id);
+    if (NEEDS_SKETCH.has(f.type) || (f.type === 'pointpattern' && f.sketch)) {
+      if (!P.featureById(part, f.sketch)) throw new Error(t('xch.clip.no_sketch', { name: f.name }));
+      take.add(f.sketch);
+    }
+  }
+  if (!take.size) throw new Error(t('xch.clip.select_feature'));
+  if (take.size > MAX_STEPS) throw new Error(t('xch.clip.too_many', { n: MAX_STEPS }));
+  const list = part.features.filter((f) => take.has(f.id));
+  // a pattern or mirror copies only with what it repeats
+  for (const f of list) {
+    if (!PATTERNS.has(f.type)) continue;
+    const need = f.seeds === 'body'
+      ? part.features.slice(0, P.indexOf(part, f.id)).filter((g) => !['sketch', 'plane', 'axis', 'point'].includes(g.type) && !g.suppressed).map((g) => g.id)   // the whole part so far
+      : [...(f.seeds || []), ...refIds(f.bodies || [])];
+    const missing = [...new Set(need)].filter((x) => !take.has(x));
+    if (missing.length) throw new Error(t('xch.clip.source_missing', { name: f.name, source: missing.map((x) => P.featureById(part, x)?.name || x).join(', ') }));
+  }
+  const features = [], outside = [], ext = {};
+  const note = (v) => { for (const x of refIds(v)) { const g = !take.has(x) && P.featureById(part, x); if (g) ext[x] = print(part, g); } };
+  list.forEach((f, i) => {
+    const c = clone(f);
+    if (c.type === 'sketch') {
+      for (const e of c.sketch.entities) { delete e.proj; delete e.broken; delete e.spot; }   // a copy follows no edge and no named spot of the old part
+      note(c.plane);
+    } else {
+      // edge and face names are of the old part's solid: the paste asks for new ones
+      if (c.type === 'fillet' || c.type === 'chamfer') { c.edges = []; if (c.corners !== undefined) c.corners = []; delete c.edgeRule; }
+      if (c.type === 'shell') { c.faces = []; delete c.faceRule; delete c.walls; }   // MW.894: the walls name faces too
+      if (c.type === 'mirror') note(c.plane);
+      const keys = takeOutside(c, take);
+      if (keys) { outside.push({ i, keys }); note(keys); }
+    }
+    features.push(c);
+  });
+  const token = Math.random().toString(36).slice(2, 12);
+  origins.set(token, new WeakRef(part));
+  return { format: FORMAT, version: VERSION, kind: 'features', from: part.name, token, features, ext, outside };
 }
 
-/** Paste copied features as new ones (new ids and names) at the rollback bar. → { features, note } */
+/** Paste copied features as new ones (new ids and names) at the rollback bar. → { features, note, waiting } */
 export function pasteFeatures(part, clip) {
-  const out = [];
-  let note = '';
-  const [s0, solid] = clip.features[0].type === 'sketch' ? clip.features : [null, clip.features[0]];
-  let sketchId = null;
-  if (s0) {
-    let plane = clone(s0.plane);
-    if (!planeFits(part, plane)) { plane = { kind: 'base', name: 'front' }; note = t('xch.clip.face_missing', { name: s0.name }); }
-    const ns = P.addFeature(part, 'sketch', { plane, sketch: clone(s0.sketch) });
-    out.push(ns);
-    sketchId = ns.id;
+  if (clip.outside?.length) {   // references put back are checked on a spare copy first, as an opened file is
+    const spare = JSON.parse(JSON.stringify(part));
+    const r = pasteInto(spare, clip, true);
+    if (r.restored) {
+      try { P.readPart(P.toJSON(spare)); } catch { return pasteInto(part, clip, false); }
+    }
   }
-  if (solid && solid.type !== 'sketch') {
-    const props = clone(solid);
+  return pasteInto(part, clip, true);
+}
+
+function pasteInto(part, clip, restore) {
+  const same = origins.get(clip.token)?.deref() === part;
+  const map = new Map(), out = [], waiting = [], notes = [];
+  /** Is every step this value names, and that was not copied, still here (before the place of the paste)? */
+  const fits = (v) => [...refIds(v)].every((id) => {
+    if (map.has(id)) return true;
+    const g = P.featureById(part, id), was = clip.ext?.[id];
+    if (!g || !was || P.indexOf(part, id) >= P.builtCount(part) || g.type !== was.t) return false;
+    return same ? g.name === was.n : part.name === clip.from && print(part, g).h === was.h;   // another part: never a silent match
+  });
+  let restored = 0;
+  clip.features.forEach((src, i) => {
+    const props = clone(src);
     delete props.id; delete props.name; delete props.type;
-    props.sketch = sketchId;
-    out.push(P.addFeature(part, solid.type, props));
-  }
-  return { features: out, note };
+    if (src.type === 'sketch') for (const e of props.sketch.entities) { delete e.proj; delete e.spot; }
+    if ((src.type === 'sketch' || src.type === 'mirror') && props.plane && !fits(props.plane)) {
+      const name = src.type === 'sketch' ? 'front' : 'right';
+      props.plane = { kind: 'base', name };
+      notes.push(t(src.type === 'sketch' ? 'xch.clip.face_missing' : 'xch.clip.mirror_plane_missing', { name: src.name }));
+    }
+    const held = clip.outside?.find((o) => o.i === i);
+    if (held) {
+      if (restore && fits(held.keys)) {
+        for (const [k, v] of Object.entries(held.keys)) { if (v === null) delete props[k]; else props[k] = clone(v); }
+        restored++;
+      } else notes.push(t('xch.clip.reference_missing', { name: src.name }));
+    }
+    // the step's own links to the steps copied with it
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'buildWhen' || k === 'picture' || (k === 'sketch' && src.type === 'sketch')) continue;
+      props[k] = remap(v, map);
+    }
+    const g = P.addFeature(part, src.type, props);
+    map.set(src.id, g.id);
+    out.push(g);
+    if (((g.type === 'fillet' || g.type === 'chamfer') && !g.edges.length && !g.corners?.length) || (g.type === 'shell' && !g.faces.length)) waiting.push(g);
+  });
+  return { features: out, note: notes.join(' '), waiting, restored };
 }
 
 // ---------------------------------------------------------------- assembly instances
@@ -230,20 +354,7 @@ export function readClip(raw) {
     const dropped = Number.isInteger(j.dropped) && j.dropped >= 0 && j.dropped < 1e6 ? j.dropped : 0;
     return { format: FORMAT, version: VERSION, kind: 'sketch', sketch: sk, anchor: [...j.anchor], dropped, curves: sk.entities.filter((e) => e.type !== 'point').length + (sk.texts?.length || 0), points: S.loosePoints(sk).length };
   }
-  if (j.kind === 'features') {
-    const f = j.features;
-    if (!Array.isArray(f) || f.length < 1 || f.length > 2) throw new Error(t('xch.clip.features_bad'));
-    const types = f.map((x) => x && x.type);
-    const okShape = (f.length === 1 && types[0] === 'sketch') || (f.length === 2 && types[0] === 'sketch' && ['extrude', 'revolve', 'hole'].includes(types[1]) && f[1].sketch === f[0].id);
-    if (!okShape) throw new Error(t('xch.clip.features_bad'));
-    // the plane may name a face of another part: check its shape here, whether it fits when pasted
-    const plane = f[0].plane;
-    const ids = new Set(plane && plane.kind === 'face' ? [plane.feature, ...(plane.name ? P.nameFeatures(plane.name) : [])].filter((x) => /^f\d{1,16}$/.test(x)) : []);
-    const cleanPlane = P.readPlane(plane, ids);
-    const tmp = P.readPart({ format: P.FORMAT, version: P.VERSION, name: 'clip', features: f.map((x, i) => (i === 0 ? { ...x, plane: { kind: 'base', name: 'front' } } : x)) });
-    tmp.features[0].plane = cleanPlane;
-    return { format: FORMAT, version: VERSION, kind: 'features', from: String(j.from ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120), features: tmp.features };
-  }
+  if (j.kind === 'features') return readFeatureClip(j);
   if (j.kind === 'instance') {
     const part = P.readPart(j.part);
     if (!Array.isArray(j.place) || j.place.length !== 16 || !j.place.every(num)) throw new Error(t('xch.clip.part_position'));
@@ -252,6 +363,49 @@ export function readClip(raw) {
   }
   throw new Error(t('xch.clip.unknown_kind'));
 }
+
+const ID = /^f\d{1,16}$/;
+/** The keys a reference taken off a copy may put back. */
+const HELD_KEYS = new Set(['dir', 'dir2', 'depthSq', 'axis', 'end', 'upto', 'vertex', 'upto2', 'vertex2', 'extent', 'extent2', 'start', 'startFace', 'nutSlot']);
+
+/** A features clip read back: the steps are checked by the part reader, their links must stay inside the clip. */
+function readFeatureClip(j) {
+  const f = j.features, bad = () => new Error(t('xch.clip.features_bad'));
+  if (!Array.isArray(f) || f.length < 1 || f.length > MAX_STEPS) throw bad();
+  const ids = new Set();
+  for (const x of f) {
+    if (!x || !COPYABLE.has(x.type) || typeof x.id !== 'string' || !ID.test(x.id) || ids.has(x.id)) throw bad();
+    if (NEEDS_SKETCH.has(x.type) && !ids.has(x.sketch)) throw bad();
+    if (x.type === 'pointpattern' && x.sketch != null && !ids.has(x.sketch)) throw bad();
+    if (PATTERNS.has(x.type) && x.seeds !== 'body' && !(Array.isArray(x.seeds) && x.seeds.every((s) => ids.has(s)))) throw bad();
+    if ((x.edges?.length || 0) + (x.faces?.length || 0) + (x.corners?.length || 0) || x.edgeRule !== undefined || x.faceRule !== undefined) throw bad();
+    ids.add(x.id);
+  }
+  // a sketch's or mirror's plane may name a face of another part: check its shape here, whether it fits when pasted
+  const planes = f.map((x) => {
+    if (x.type !== 'sketch' && x.type !== 'mirror') return null;
+    const p = x.plane, named = new Set(p && (p.kind === 'face' || p.kind === 'ref') ? [p.feature, ...(p.name ? P.nameFeatures(p.name) : [])].filter((v) => typeof v === 'string' && ID.test(v)) : []);
+    return P.readPlane(p, named);
+  });
+  const tmp = P.readPart({ format: P.FORMAT, version: P.VERSION, name: 'clip', features: f.map((x, i) => (planes[i] ? { ...x, plane: { kind: 'base', name: 'front' } } : x)) });
+  tmp.features.forEach((g, i) => { if (planes[i]) g.plane = planes[i]; });
+  const ext = {};
+  if (j.ext && typeof j.ext === 'object') {
+    for (const [k, v] of Object.entries(j.ext).slice(0, 2000)) if (ID.test(k) && v && typeof v.t === 'string' && typeof v.n === 'string' && num53(v.h)) ext[k] = { t: v.t.slice(0, 40), n: v.n.slice(0, 60), h: v.h };
+  }
+  const outside = [];
+  for (const o of Array.isArray(j.outside) ? j.outside.slice(0, MAX_STEPS) : []) {
+    if (!o || !Number.isInteger(o.i) || o.i < 0 || o.i >= f.length || !o.keys || typeof o.keys !== 'object') throw bad();
+    const keys = Object.entries(o.keys);
+    if (!keys.every(([k]) => HELD_KEYS.has(k)) || JSON.stringify(o.keys).length > 4000) throw bad();
+    outside.push({ i: o.i, keys: clone(o.keys) });
+  }
+  return {
+    format: FORMAT, version: VERSION, kind: 'features', from: String(j.from ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120),
+    token: typeof j.token === 'string' && /^[a-z0-9]{1,16}$/.test(j.token) ? j.token : '', features: tmp.features, ext, outside,
+  };
+}
+const num53 = (v) => Number.isSafeInteger(v) && v >= 0;
 
 /** Words for a clip: "2 curves", "Sketch2 and Extrude1", "Bracket". */
 export function describeClip(c) {
@@ -262,6 +416,9 @@ export function describeClip(c) {
     if (c.points) parts.push(t('xch.clip.points', { n: c.points }));
     return parts.reduce((a, b) => t('xch.clip.and', { a, b })) || t('xch.clip.sketch_geometry');
   }
-  if (c.kind === 'features') return c.features.length ? c.features.map((f) => f.name).reduce((a, b) => t('xch.clip.and', { a, b })) : '';
+  if (c.kind === 'features') {
+    const names = c.features.map((f) => f.name);
+    return names.length > 1 ? t('xch.clip.and', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] }) : names[0] || '';
+  }
   return c.name;
 }

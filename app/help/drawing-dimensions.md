@@ -3,7 +3,7 @@ title: Dimension a drawing, and keep it with the part
 summary: Add dimensions with size tolerances to any view, bring the part's own dimensions onto the sheet, call out holes, add center marks and center lines, tidy them, and keep the drawing right when the part changes.
 section: tasks
 order: 141
-keywords: dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units
+keywords: near side, far side, tangent dimension, edge to hole, dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units, text height, dimension text size, bigger dimensions, arrowhead size
 ---
 
 ## Drawing in one step
@@ -49,6 +49,16 @@ On the isometric view an aligned dimension reads the true length. On a flat patt
 
 Press {{key:Esc}} to give up a tool.
 
+### Center, near side or far side of a circle
+
+A distance between a circle or arc and a straight edge or another circle goes to the circle's center. Select the dimension and set **Measure to**:
+
+- **Center** (as placed).
+- **Near side**: to the side of the circle nearest the other thing. Against an edge the figure is smaller by the radius; between two circles it is the gap between them.
+- **Far side**: to the far side; larger by the radius (or by both radii).
+
+The figure and its extension line follow the part, so a bigger hole gives a new figure. The choice is offered where the circle is seen face on and, against an edge, where the dimension runs square to that edge.
+
 ## Chain and baseline dimensions
 
 Choose {{ui:Chain dimensions}} or {{ui:Baseline dimensions}} and click the points one after another. Then click away from the points to place the row. A chain measures from each point to the next, in one row. A baseline measures everything from the first point you clicked, the longer dimensions further out. Each one is its own dimension afterwards.
@@ -76,19 +86,31 @@ An ordinate dimension gives a point its distance from one origin, so a plate ful
 In the lab. With the sheet open and nothing selected, choose {{ui:Units}} in the Drawing panel:
 
 - **Millimeters**, as before.
+- **Decimal feet** and **your own unit**: offered in {{ui:Units}} of a part drawing (your own unit when the part has one). The title block names it, for your own unit with its length, such as hand (1 hand = 101.6 mm). Such a file opens only in this PartCraft or a newer one.
+- **Centimeters** and **Meters**: decimals without trailing zeros (25.4 mm reads 2.54 in centimeters); a dimension's own {{ui:Decimals}} changes that. The title block names the unit. A drawing in centimeters or meters needs this PartCraft or a newer one to open.
 - **Inches, decimal**: three decimals (2.000, 0.375). A dimension's own {{ui:Decimals}} changes that.
 - **Inches, fractions**: rounded to the nearest {{ui:Nearest}} step, from 1/2 to 1/64 inch, and reduced (3/8", not 6/16").
 - **Feet and inches**: long sizes as 2'-3 9/16", with the same steps.
 
 An inch is exactly 25.4 mm. The choice is for every sheet of the drawing: the dimensions, the sheet's overall sizes, hole callouts, the hole table and hole positions, chamfer notes, flat pattern bend radii and the title block's units note. The PDF, SVG, DXF and DWG files carry what the sheet shows. {{ui:Show the other unit in brackets}} gives both, such as 2.000 [50.8].
 
-To set one dimension apart, select it and choose {{ui:Units of this dimension}}. A millimeter figure on an inch drawing is written with **mm** after it.
+To set one dimension apart, select it and choose {{ui:Units of this dimension}}. A dimension in a unit other than the sheet's is written with that unit after it (mm, cm or m); inches on a metric sheet carry ".
 
 **A fraction is a rounding.** When a size is not on the step, rest the pointer on the figure to see the exact size, or select the dimension. Pick a finer step, or decimals, when the figure must state the size.
 
 **Tolerances are always decimals.** In inches they are printed to four decimals (±0.0039"), and limits of size the same way. A size with a size tolerance or a fit code is never shown as a rounded fraction: if it is not on the step, it is written in decimal inches. The tolerance boxes are millimeters; you can type `0.005in`.
 
-Thread names, screw sizes and the words you type (a general tolerance, notes) are printed as they are. Feature and sketch boxes and the parameter list stay in millimeters. To enter an inch size there, type it with `in`: `2in`, `0.375in`, `3/8in` or `1 1/2in`. In an equation that uses parameter names (or starts with `=`), write a fraction as `(3/8)*1in`; there `3/8in` is read as 3 divided by 8 inches. An assembly drawing stays in millimeters. A part whose drawing shows inches or both units needs this PartCraft or a newer one to open.
+Thread names, screw sizes and the words you type (a general tolerance, notes) are printed as they are. Feature and sketch boxes and the parameter list follow the part's own unit, not the drawing's: see [Show and type sizes](topic:part-units). To enter an inch size in a box of a part in another unit, type it with `in`: `2in`, `0.375in`, `3/8in` or `1 1/2in`. In an equation that uses parameter names (or starts with `=`), write a fraction as `(3/8)*1in`; there `3/8in` is read as 3 divided by 8 inches. An assembly drawing stays in millimeters. A part whose drawing shows inches or both units needs this PartCraft or a newer one to open.
+
+## How figures are written
+
+The standard of the drawing sets whether a figure runs along its line or stands level in a break of it, the decimal mark, and whether zeros at the end are kept: see [Drawing settings](topic:drawing-pdf#drawing-settings).
+
+## Text height
+
+With nothing selected, {{ui:Dimension text height (mm)}} in the Drawing panel sets the height of every dimension figure on the drawing, from 1.5 to 20 mm. Left empty, dimensions are 3.5 mm and ordinate and hole dimensions 2.5 mm, as before. Arrowheads, gaps and tolerance figures grow and shrink with the height, the overall dimensions stand further from their view when it is taller, and notes and the title block do not change.
+
+One dimension can have its own: click its figure and type {{ui:Text height (mm)}}. Empty it again to follow the drawing. A dimension already placed stays where you dragged it, so after a much larger height, drag figures apart or choose Tidy. An assembly drawing has no dimensions to size.
 
 ## Size tolerances and the words of a figure
 

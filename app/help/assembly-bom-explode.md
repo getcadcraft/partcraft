@@ -3,7 +3,7 @@ title: Parts list, exploded views and moving parts
 summary: Give assembly parts a number, description, supplier and material, number them all in one step, type into the parts list, read and download the bill of materials, make exploded views with steps or automatically, move parts that are not joined by hand, set joint limits, and export the whole assembly as STL, 3MF or a bill of materials.
 section: tasks
 order: 115
-keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, joint limits, assembly export, assembly step, assembly drawing, balloons
+keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, pivot, turn about a point, hinge, joint limits, assembly export, assembly step, assembly drawing, balloons
 ---
 
 These tools are in the right panel of an assembly (see [Build an assembly](topic:build-assembly)).
@@ -25,13 +25,15 @@ With nothing selected ({{key:Esc}}), the panel shows the **Bill of materials**: 
 
 A [mirrored component](topic:build-assembly#mirror-a-component) made as the **opposite hand** is a different part, so it has a row of its own, named after the original with "(mirrored)". It takes the original's material, and any part number or description saved in the part itself; a number typed in the assembly's list is not copied. Give it its own number if your shop numbers left and right apart. **Same part, turned over** adds one to the original's quantity.
 
-With [sub-assemblies](topic:build-assembly) in the assembly, **List** offers three forms: **Parts only (every part)** (each part once, wherever it sits), **Top level** (the assembly's own parts, and one line for each different sub-assembly with its quantity) and **Indented** (each sub-assembly followed by what one of it holds, numbered 2.1, 2.2 …). A sub-assembly's mass is the sum of its parts and shows only when all of them have a material.
+**List** offers **Parts only** and **Tree**, and with [sub-assemblies](topic:build-assembly) in the assembly also these three forms: **Parts only (every part)** (each part once, wherever it sits), **Top level** (the assembly's own parts, and one line for each different sub-assembly with its quantity) and **Indented** (each sub-assembly followed by what one of it holds, numbered 2.1, 2.2 …). A sub-assembly's mass is the sum of its parts and shows only when all of them have a material.
 
 {{ui:Download CSV}} saves the list that is shown as a CSV file (also **Export › Bill of materials (CSV)**). It opens in any spreadsheet; text that starts with = or + gets a leading apostrophe so a spreadsheet does not run it as a formula.
 
 Once a part is [marked as a fastener](topic:check-assembly#find-fasteners), two ticks appear under the list in the Parts only view: {{ui:Group fasteners}} puts the fasteners after the other parts under a heading, and {{ui:Leave out fasteners}} takes them off the list and its total. {{ui:Download CSV}} saves the list as shown. Item numbers count again from 1. These ticks are not saved with the assembly.
 
 {{ui:Columns…}} (Parts only view) adds the parts' [own fields](topic:part-properties) as columns, also in {{ui:Download CSV}}; a part without the field has an empty cell, and a list wider than the panel scrolls sideways. These columns are not saved with the assembly. The parts list on a [drawing sheet](topic:assembly-drawing) has its own {{ui:Columns…}}, saved with the drawing.
+
+For one list over several assemblies and parts, see [Several files](topic:several-files).
 
 ## One bought item, parts left out, and the list as a tree
 
@@ -44,7 +46,18 @@ The list can also be read as a tree: pick **Tree** under **List**. Every sub-ass
 
 The CSV of the Tree form is the level-by-level list, like **Indented**.
 
-Not in this version: moving a part into another sub-assembly by dragging it in the tree.
+**Move a part into or out of a sub-assembly.** In the Tree form, drag a part's line onto a sub-assembly's line to move it in, or onto the first line, **Top level**, to take it out. The part keeps its place in space, its joints stay, and one Undo puts it back. A line that stands for several copies moves one of them: the picked one, or the last. Because two copies of a sub-assembly then differ, they become two lines of the list.
+
+The move is refused, with the reason, for a sub-assembly from a linked file (it carries a lock: change that file instead), for a part of a pattern, mirror or hole set, for the only part of a sub-assembly, and when the joints would then hold the part from two sides. Moving a whole sub-assembly by dragging is not in this version.
+
+**The line menu.** In the Tree form, right-click a line (or press the Menu key on it):
+
+- {{ui:Insert part here}} opens a part file and puts it beside that line, in the same sub-assembly. A file that is already in the assembly, unchanged, raises that line's quantity.
+- {{ui:Insert part inside}} (sub-assembly lines) puts the part into that sub-assembly.
+- {{ui:New sub-assembly}} adds an empty group beside the line. It shows as "empty" and is not in the parts list or the CSV until it has a part: insert one inside it, or drag a part onto it. {{ui:Remove empty sub-assembly}} takes an unused one away.
+- {{ui:Hide}} greys the line and hides its parts in the 3D view; {{ui:Show}} brings them back. Hidden parts stay in the parts list and its totals.
+
+Each of these is one Undo step. When a line stands for several copies of a sub-assembly, the part goes into the picked copy, or else the first. A sub-assembly from a linked file takes no parts here, and the menu says so: change that file, then update it. Empty sub-assemblies are saved with the assembly; an older PartCraft ignores them. The Tree form is offered in every assembly, so the first sub-assembly can be made this way.
 
 ## Give part numbers
 
@@ -91,7 +104,7 @@ Only a part with no joint to the grounded part moves by hand (the grounded part 
 
 - Type **ΔX, ΔY, ΔZ** and choose {{ui:Move}}, or choose an axis and an **Angle** and {{ui:Turn}} (about the part's middle).
 - {{ui:Drag to move}} shows arrows on the part: drag an arrow to move along that axis, or a square to move in a plane. {{ui:Drag to turn}} shows rings to turn it. Each drag is one undo step. {{key:Esc}} hides the arrows.
-- **Pivot for turning** (under the move fields of a free part): type X, Y, Z in millimeters and press {{ui:Set pivot}}, or press {{ui:Pick pivot}} and click a point on a part's face. The rings and the typed {{ui:Turn}} then turn the part about that point; {{ui:Reset pivot}} puts it back at the part's center. The pivot is kept while the same part stays selected, and it is not saved in the file (the turn it made is). The point is the spot you click, not a snapped corner or hole center: type a hole's center for that. Parts held by joints are unchanged.
+- **Pivot for turning** (under the move fields of a free part): type X, Y, Z in [the assembly's unit](topic:part-units#an-assembly-has-its-own-unit) and press {{ui:Set pivot}}, or press {{ui:Pick pivot}} and click a point on a part's face. The rings and the typed {{ui:Turn}} then turn the part about that point; {{ui:Reset pivot}} puts it back at the part's center. {{ui:About a line}} (next to the pivot buttons) takes two clicks on a part's faces: the turn handle is then one ring round the line through those two points, and dragging it turns the part about that line (one undo step). {{ui:Reset line}} (or {{ui:Reset pivot}}) goes back to the three rings. The pivot is kept while the same part stays selected, and it is not saved in the file (the turn it made is). The point is the spot you click, not a snapped corner or hole center: type a hole's center for that. Parts held by joints are unchanged.
 
 ## Joint limits
 

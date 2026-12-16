@@ -3,7 +3,7 @@ title: Ellipses, conics, tangent arcs and splines
 summary: Draw a curve freehand with a pen, a finger or the mouse; draw ellipses, elliptical arcs, conics, tangent arcs and control splines with a chosen degree and weights, and keep curves smooth with equal curvature.
 section: tasks
 order: 16
-keywords: freehand, draw by hand, pen, stylus, tablet, finger, touch, stroke, sketch by hand, closeness, keep as drawn, ellipse, elliptical arc, conic, parabola, hyperbola, rho, tangent arc, spline degree, weights, nurbs, rational, curvature, G2, smooth, point on spline, major radius, minor radius
+keywords: freehand, draw by hand, pen, stylus, tablet, finger, touch, stroke, sketch by hand, closeness, keep as drawn, ellipse, elliptical arc, conic, parabola, hyperbola, rho, tangent arc, spline degree, weights, nurbs, rational, curvature, G2, smooth, point on spline, major radius, minor radius, flip curve, flip an arc, bulge the other way
 ---
 
 These tools are under {{ui:More}} at the end of the sketch tools. Each shape is one undo step.
@@ -31,6 +31,15 @@ With a pen on the screen, touches are ignored, so you can rest your hand. Two fi
 2. Draw the underside in a second stroke: start on the right end of the first curve and finish on its left end. The outline is now closed.
 3. Press {{key:S}} to select, then drag a point of a curve until the shape looks right.
 4. Choose {{ui:Exit sketch}} ({{ui:Exit the sketch}} in the ribbon), then {{ui:Extrude}}.
+
+## Flip a curve
+
+Flip curve is in the lab. Use it when an arc or a spline bulges the wrong way.
+
+1. With {{ui:Select}}, click the arc or spline.
+2. In the right panel choose {{ui:Flip curve}}.
+
+The curve now bulges to the other side. Its two ends stay where they are, so whatever joins them stays joined. An arc keeps its radius; a spline keeps its shape, mirrored. A relation or dimension that cannot hold after the flip, such as a tangent at an end or a dimension to the arc's old center, is removed, and the status bar names it. {{ui:Undo}} puts back the curve and the relations. A closed spline, a spline that is straight between its ends, a pattern copy, an ellipse and a conic cannot be flipped.
 
 ## Ellipse and elliptical arc
 

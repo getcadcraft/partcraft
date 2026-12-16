@@ -16,6 +16,8 @@
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import * as FM from './form.js';
+import * as V from './vec.js';
+import { planeFrame, faceRefAt } from './kernel.js';
 import { curvature, zebra } from './surface.js';
 import { describeReport } from './form-brep.js';
 import { exactWhy } from './exact-client.js';
@@ -29,7 +31,7 @@ registerStudyReader('form', (raw, { ids }) => {
 
 const S = {
   sel: { verts: [], edges: [], faces: [] }, mode: 'translate', soft: 0, display: 'smooth', analysis: 'none', size: 100, divs: 2,
-  dist: 20, crease: FM.SHARP, drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null,
+  dist: 20, crease: FM.SHARP, symPick: false, symTyped: false, symAt: [0, 0, 0], symDir: [1, 0, 0], symOther: false, held: '', drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null,
 };
 const PRIMS = {
   box: () => FM.box(S.divs, S.divs, S.divs, S.size, S.size, S.size),
@@ -62,6 +64,116 @@ function edit(host, label, fn, { keepSel = false } = {}) {
   host.status(t('form.status.done', { label }));
 }
 
+// ---------------------------------------------------------------- symmetry about any plane
+
+/** World frame { o, n } of a reference plane feature (or a base plane) as it is built now, else null. */
+const refFrame = (host, id) => planeFrame({ kind: 'ref', feature: id }, host.regen, host.part);
+const planeFeatures = (host) => host.part.features.filter((f) => f.type === 'plane' && refFrame(host, f.id));
+const nameOf = (host, id) => host.P.featureById(host.part, id)?.name || '';
+
+/** Turn symmetry on about the plane through o with normal n (ref = the reference plane it follows). */
+function mirrorAbout(host, o, n, ref = null) {
+  const cage = cageOf(host);
+  if (!cage) return;
+  const typed = S.symTyped;
+  let ok = false;
+  // the typed fields close before the save draws the panel again
+  edit(host, t('form.sym'), (c) => { const next = FM.setSymmetryPlane(c, { o, n, side: S.symOther ? -1 : 1, ref }); ok = true; S.symTyped = false; S.held = ''; return next; });
+  if (!ok) { S.symTyped = typed; host.renderPanel(); }   // the list goes back to what the cage has
+}
+
+/**
+ * The reference plane of the mirror may have moved since the cage was made: take the mirror with it. This is part of
+ * building the part (like any other follower of a reference plane), so it is not an undo step of its own.
+ */
+function follow(host) {
+  const s = st(host), ref = s?.cage?.sym?.ref;
+  if (!ref) { S.held = ''; return; }
+  const frame = refFrame(host, ref.feature);
+  if (!frame) return;
+  const next = FM.followPlane(s.cage, { o: frame.o, n: frame.n });
+  const name = nameOf(host, ref.feature);
+  if (next === s.cage) { S.held = ''; return; }
+  if (!next) {
+    if (S.held !== name) { S.held = name; host.status(t('form.sym.held', { name })); host.renderPanel(); }
+    return;
+  }
+  S.held = '';
+  host.P.setStudy(host.part, 'form', { cage: next, editing: s.editing ?? null });
+  host.markDirty();
+  host.status(t('form.sym.followed', { name }));
+  draw(host); host.renderPanel();
+}
+const followWhenBuilt = (host) => host.built().then(() => { if (S.host === host) follow(host); });
+
+/** A click while "A flat face…" is armed: a flat face of the body, or else a flat face of the cage under the pointer. */
+function pickSymFace(host, hit, ev) {
+  const cage = cageOf(host);
+  if (!cage) { S.symPick = false; return; }
+  const ray = host.view.ray(ev.clientX, ev.clientY);
+  const surf = host.view.overlays.get('form-surface');
+  const own = surf && ray.intersectObject(surf, false)[0];
+  const solid = hit && hit.kind === 'face' && hit.point && hit.normal ? hit : null;
+  const solidD = solid ? ray.ray.origin.distanceTo(new host.THREE.Vector3(...solid.point)) : Infinity;
+  let plane = null;
+  if (solid && (!own || solidD <= own.distance)) {
+    const flat = host.regen?.faces?.[solid.face]?.type === 'plane' || (!!solid.feature && !!host.regen?.candidates && faceRefAt(host.regen, solid.feature, solid.normal, solid.point).kind === 'face');
+    if (flat) plane = { o: solid.point, n: solid.normal };
+  } else if (own) {
+    const pts = cage.faces[surf.userData.faceOfTri[own.faceIndex]].map((v) => cage.verts[v]);
+    let n = [0, 0, 0];
+    pts.forEach((p, i) => { n = V.add(n, V.cross(p, pts[(i + 1) % pts.length])); });
+    n = V.norm(n);
+    const size = Math.max(1, ...pts.map((p) => V.len(V.sub(p, pts[0]))));
+    if (pts.every((p) => Math.abs(V.dot(V.sub(p, pts[0]), n)) <= 1e-6 * size)) plane = { o: pts[0], n };
+  }
+  if (!plane) { host.status(t('form.sym.pick_face_bad'), true); return; }
+  S.symPick = false;
+  // the mirrored half is the one in front of the face's plane unless "Keep the other side" says otherwise
+  mirrorAbout(host, plane.o.map((v) => +v.toFixed(9)), plane.n);
+  if (cageOf(host)?.sym) host.status(t('form.sym.face_note'));
+}
+
+/** The Symmetry list's choice. */
+function chooseSym(host, v) {
+  S.symPick = false; S.symTyped = false;
+  const cage = cageOf(host);
+  if (!v) { edit(host, t('form.sym.off'), (c) => FM.clearSymmetry(c)); S.held = ''; return; }
+  if (v === 'x' || v === 'y' || v === 'z') { const n = [0, 0, 0]; n['xyz'.indexOf(v)] = 1; mirrorAbout(host, [0, 0, 0], n); return; }
+  if (v.startsWith('ref:')) { const id = v.slice(4), fr = refFrame(host, id); if (fr) mirrorAbout(host, [...fr.o], [...fr.n], { feature: id }); return; }
+  if (v === 'face') { S.symPick = true; host.status(t('form.sym.pick_face'), true); host.focusStage(); }
+  if (v === 'points') {
+    if (S.sel.verts.length !== 3) { host.status(t('form.sym.pick_points')); host.renderPanel(); return; }
+    let pl;
+    try { pl = FM.planeThrough(...S.sel.verts.map((i) => cage.verts[i])); } catch (e) { host.status(t('form.status.failed', { label: t('form.sym'), msg: e.message })); host.renderPanel(); return; }
+    mirrorAbout(host, pl.o, pl.n);
+    return;
+  }
+  if (v === 'typed') { S.symTyped = true; host.renderPanel(); }
+}
+
+/** The mirror plane drawn as a faint square across the cage. */
+function drawSymPlane(host, cage) {
+  const { view, THREE } = host;
+  if (!cage?.sym || !cage.verts.length) { view.setOverlay('form-symplane', null); return; }
+  const pl = FM.symPlane(cage.sym);
+  const lo = [0, 1, 2].map((i) => Math.min(...cage.verts.map((p) => p[i]))), hi = [0, 1, 2].map((i) => Math.max(...cage.verts.map((p) => p[i])));
+  const mid = [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2);
+  const half = 0.6 * Math.max(1, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]));
+  const fr = V.frameFor(pl.n, pl.o);
+  const [cu, cv] = V.toPlane(fr, V.sub(mid, V.mul(pl.n, V.dot(V.sub(mid, pl.o), pl.n))));
+  const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => V.toWorld(fr, cu + u * half, cv + v * half));
+  const fill = new THREE.BufferGeometry();
+  fill.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => q[i]), 3));
+  const rim = new THREE.BufferGeometry();
+  rim.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 1, 2, 2, 3, 3, 0].flatMap((i) => q[i]), 3));
+  const color = host.tokens().sel;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })));
+  g.add(new THREE.LineSegments(rim, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 })));
+  view.setOverlay('form-symplane', g);
+}
+
 // ---------------------------------------------------------------- drawing
 
 function draw(host, force = false, preview = null) {
@@ -70,6 +182,7 @@ function draw(host, force = false, preview = null) {
   if (!force && key === S.drawn) return;
   S.drawn = key;
   const { view, THREE } = host;
+  drawSymPlane(host, cage);
   if (!cage) { for (const id of ['form-surface', 'form-cage', 'form-verts', 'form-sel']) view.setOverlay(id, null); placeGizmo(host); return; }
   const tk = host.tokens();
   // surface
@@ -439,11 +552,35 @@ function renderPanel(host, box) {
     T(t('form.act.select_loop'), one('edges', 1, t('form.act.select_loop'), () => { S.sel = { verts: [], faces: [], edges: FM.edgeLoop(cage, S.sel.edges[0]) }; draw(host); host.renderAll(); }), 'select-loop'),
     T(t('form.act.select_ring'), one('edges', 1, t('form.act.select_ring'), () => { S.sel = { verts: [], faces: [], edges: FM.edgeRing(cage, S.sel.edges[0]) }; draw(host); host.renderAll(); }), 'select-ring'),
   ));
+  const sym = cage.sym, refs = planeFeatures(host);
+  const symValue = S.symPick ? 'face' : S.symTyped ? 'typed' : !sym ? '' : sym.ref && refs.some((f) => f.id === sym.ref.feature) ? 'ref:' + sym.ref.feature : sym.origin ? 'current' : sym.axis;
+  const symOptions = [['', t('form.sym.off_opt')], ...['x', 'y', 'z'].map((a) => [a, t('form.sym.mirror', { axis: a.toUpperCase() })]),
+    ...refs.map((f) => ['ref:' + f.id, t('form.sym.about', { name: f.name })]), ...(symValue === 'current' ? [['current', t('form.sym.current')]] : []),
+    ['face', t('form.sym.face')], ['points', t('form.sym.points')], ['typed', t('form.sym.typed')]];
+  const other = el('input', { type: 'checkbox', checked: S.symOther, dataset: { symOther: '' } });
+  other.addEventListener('change', () => { S.symOther = other.checked; host.status(t('form.sym.other_note')); });
   box.append(el('div', { className: 'pc-props' },
-    ...sel(t('form.sym'), [['', t('form.sym.off_opt')], ['x', t('form.sym.mirror', { axis: 'X' })], ['y', t('form.sym.mirror', { axis: 'Y' })], ['z', t('form.sym.mirror', { axis: 'Z' })]], cage.sym ? cage.sym.axis : '', (v) => edit(host, v ? t('form.sym') : t('form.sym.off'), (c) => (v ? FM.setSymmetry(c, v, 0, 1) : FM.clearSymmetry(c))), { sym: '' }),
+    ...sel(t('form.sym'), symOptions, symValue, (v) => chooseSym(host, v), { sym: '' }),
+    el('label', { className: 'span', title: t('form.sym.other_note') }, other, ' ', t('form.sym.other')),
     ...sel(t('form.display'), [['smooth', t('form.display.smooth_opt')], ['box', t('form.display.box_opt')]], S.display, (v) => { S.display = v; draw(host, true); }, { display: '' }),
     ...sel(t('form.analysis'), [['none', t('form.analysis.none')], ['zebra', t('form.analysis.zebra')], ['curvature', t('form.analysis.curvature')]], S.analysis, (v) => { S.analysis = v; if (v !== 'none') S.display = 'smooth'; draw(host, true); host.renderPanel(); }, { analysis: '' })));
-  if (cage.sym) box.append(el('p', { className: 'pc-note' }, t('form.sym.note', { axis: cage.sym.axis.toUpperCase(), at: cage.sym.at })));
+  if (S.symTyped) {
+    const vec = (label, v, data) => [el('label', {}, label), el('div', { className: 'pc-actions', role: 'group', 'aria-label': label }, ...[0, 1, 2].map((i) => {
+      const x = el('input', { type: 'number', step: 'any', className: 'pc-input', value: String(v[i]), 'aria-label': label + ' ' + 'XYZ'[i], dataset: { [data]: 'xyz'[i] } });
+      x.style.width = '5.5em';
+      x.addEventListener('change', () => { v[i] = x.value.trim() === '' ? NaN : Number(x.value); });
+      return x;
+    }))];
+    box.append(el('div', { className: 'pc-props' }, ...vec(t('form.sym.point'), S.symAt, 'symAt'), ...vec(t('form.sym.dir'), S.symDir, 'symDir')),
+      el('div', { className: 'pc-actions' }, btn(t('form.sym.apply'), () => mirrorAbout(host, [...S.symAt], [...S.symDir]), 'pc-btn btn-line btn-xs-cc', { symApply: '' })));
+  }
+  if (sym) {
+    const f3 = (p) => p.map((x) => String(Math.round(x * 1000) / 1000 + 0)).join(', ');
+    const note = sym.ref ? (refs.some((f) => f.id === sym.ref.feature) ? t('form.sym.note_ref', { name: nameOf(host, sym.ref.feature) }) : t('form.sym.note_ref_gone'))
+      : sym.origin ? t('form.sym.note_plane', { p: f3(sym.origin), n: f3(sym.normal) }) : t('form.sym.note', { axis: sym.axis.toUpperCase(), at: sym.at });
+    box.append(el('p', { className: 'pc-note', dataset: { symNote: '' } }, note));
+    if (sym.ref && S.held) box.append(el('p', { className: 'pc-note', dataset: { symHeld: '' } }, t('form.sym.held', { name: S.held })));
+  }
   if (S.analysis === 'curvature') box.append(el('p', { className: 'pc-note' }, t('form.analysis.curvature_note')));
   if (S.analysis === 'zebra') box.append(el('p', { className: 'pc-note' }, t('form.analysis.zebra_note')));
   // exact check + finish
@@ -469,6 +606,7 @@ function editFeature(id, host) {
   host.setStudy('form', { cage: f.cage, editing: id }, t('form.edit_feature', { name: f.name }));
   if (window.partcraft?.workspace !== 'form') window.partcraft?.setWorkspace?.('form');
   host.status(t('form.editing', { name: f.name }));
+  if (f.cage.sym?.ref) followWhenBuilt(host);
 }
 
 // Labels, blurb and titles go in as language-file keys (they pass registerWorkspace's checks) and are then turned into
@@ -509,21 +647,23 @@ lazyLabels(registerWorkspace({
     host.view.controls.addEventListener('change', S.onCam);
     makeGizmo(host).catch((e) => host.status(t('form.gizmo.fail', { msg: e.message })));
     if (!cageOf(host)) host.status(t('form.enter'));
+    followWhenBuilt(host);
   },
   exit(host) {
     if (S.onCam) host.view.controls.removeEventListener('change', S.onCam);
     if (S.tc) { S.tc.detach(); S.tc.dispose(); }
-    S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.host = null; S.drawn = '';
+    S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.symPick = false; S.symTyped = false; S.held = ''; S.host = null; S.drawn = '';
     host.view.controls.enabled = true;
   },
   command,
   toolState,
   renderPanel,
-  rebuilt(host) { draw(host); },
+  rebuilt(host) { draw(host); if (cageOf(host)?.sym?.ref) followWhenBuilt(host); },
   onPick(hit, host, ev) {
     if (S.tc && (S.tc.axis !== null || S.tc.dragging)) return;
     if (!ev) return;
     if (S.faceDots) { faceClick(host, ev.clientX, ev.clientY); return; }
+    if (S.symPick) { pickSymFace(host, hit, ev); return; }
     const h = pickCage(host, ev.clientX, ev.clientY);
     const add = ev.shiftKey;
     if (!h) { if (!add) clearSel(); }
@@ -536,6 +676,7 @@ lazyLabels(registerWorkspace({
     draw(host); host.renderAll();
   },
   keydown(ev, host) {
+    if (S.symPick && ev.key === 'Escape') { S.symPick = false; host.status(t('form.sym.stopped')); host.renderPanel(); return true; }
     if (S.faceDots) {
       if (ev.key === 'Escape') { S.faceDots = null; drawDots(host); host.status(t('form.face.stopped')); return true; }
       if (ev.key === 'Enter' && S.faceDots.length >= 3) { finishFace(host); return true; }

@@ -41,3 +41,7 @@ The note lists, in numbers, the solids, mesh bodies, reference bodies and parts,
 - Nothing is changed in the file.
 
 See also [Open a DXF drawing as a sketch](topic:open-dxf-sketch), [Open meshes](topic:open-meshes) and [File formats](topic:file-formats).
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

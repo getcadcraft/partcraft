@@ -3,7 +3,7 @@ title: Drive a part with parameters
 summary: Name the sizes that matter (width, thickness, bolt size), link any feature number or sketch dimension to them with =, and change the whole part from one table.
 section: tasks
 order: 102
-keywords: parameters, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values
+keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box
 ---
 
 A parameter is a named number, such as `width = 120` or `margin = bolt * 1.5`. Link a depth, a hole diameter, a pattern count or a sketch dimension to it, and changing the parameter changes all of them in one step. This is how you keep design intent in the part instead of in your head.
@@ -17,6 +17,23 @@ In a part set to inches (see [Show and type sizes in inches or millimeters](topi
 3. Type its value in the next box, for example `120`, and press {{key:Enter}} (or click {{ui:Add}}).
 
 A value can be a number or an expression of other parameters: `bolt * 1.5`, `width / 2 - 10`, `if(width > 100, 6, 4)`. The **Value** column shows what it works out to. A name starts with a letter or `_` and has only letters, digits and `_`; names of functions and units (`sin`, `mm`, `pi`) are refused, and so is a loop such as `a = b` with `b = a`.
+
+## Put parameters in groups
+
+A long list reads better in named groups, such as **Size**, **Holes** or **Fit**. Groups are in the lab build (0.15).
+
+1. In the {{ui:Parameters}} tab, under the table, type a name in the **New group name** box and click {{ui:Add group}}. The box is there once the part has a parameter.
+2. On a parameter, pick the group in the list at the end of its **Used by** line, or drag it by the grip beside the list onto the group. To take it out again, pick {{ui:No group}} or drag it onto **Main**.
+
+The parameters in no group stay on top, under **Main**. Favorites (the star on a parameter's row) come first inside the main ones and inside each group. A part can have up to 100 groups; a group name has up to 40 characters, and two groups cannot share a name, whatever the capitals. Parameters from a linked shared file are listed above the main ones and are not put in groups.
+
+- Click a group's name, or its caret, to fold it. A folded group stays folded when the part is opened again. Folding is not an undo step.
+- The arrows on a group's line move it up or down, the pencil renames it, and × deletes it. Deleting a group keeps its parameters: they join the main ones.
+- Adding, renaming, moving and deleting a group, and moving a parameter, are one step each: {{key:Mod+Z}} undoes it.
+- {{ui:Favorites only}} and {{ui:Guesses only}} keep the group headings and leave out a group with nothing to show.
+- Name completion, the parameter CSV, the design table and the lists in the sweep, size and web page dialogs use the same order. A [part script](topic:scripts-and-cli) does not carry groups.
+
+Groups are saved with the part and do not change what is built. An older PartCraft opens the part and lists the parameters ungrouped; a part it saves again no longer has the groups.
 
 ## Where a size came from
 
@@ -124,7 +141,17 @@ If the part has its own parameter with the same name, **yours wins**, and a line
 - When PartCraft can read the file and it differs from the copy in the part, a line says **The shared file changed**.
 - {{ui:Unlink file}} turns the shared parameters into parameters of this part.
 
-Each part updates when you click its own {{ui:Update}}. Where the file is on your computer is remembered on this device only, not in the part. In an assembly, the parts that link the same file are updated together: see [Update all the parts that link one file](topic:build-assembly). Assemblies have no parameters of their own yet, so a file is linked in parts.
+Each part updates when you click its own {{ui:Update}}, or by itself with [Follow the file](topic:parameters#follow-the-file-in-a-part). Where the file is on your computer is remembered on this device only, not in the part. In an assembly, the parts that link the same file are updated together: see [Update all the parts that link one file](topic:build-assembly). An assembly can also link a file of its own, for joint offsets, angles and pattern counts, and can follow a file as it changes: see [A parameter file linked to the assembly](topic:build-assembly#a-parameter-file-linked-to-the-assembly).
+
+### Follow the file in a part
+
+Follow the file is in the lab build (0.15). Tick **Follow the file** under the file's line and you do not have to click {{ui:Update}}:
+
+- While the part is open, PartCraft looks at the file every two seconds, and again when the window comes to the front. So a change saved in a spreadsheet is picked up.
+- A changed file is read and the part rebuilt, as one step. The status line names the values that changed and any lines that could not be read. {{key:Mod+Z}} takes it back, and the same version of the file is not taken again.
+- It waits while you are in a sketch, picking faces or edges, typing in a box, dragging, or answering a dialog, and in the drawing.
+- The tick is saved in the part. After a reload the browser may need one click on {{ui:Update}} to allow reading the file again; until then a line says the file is not at hand. A browser that cannot keep hold of a file cannot follow it: use {{ui:Update}}.
+- While you edit a part from inside an assembly there is no tick there: use the one in the assembly's **Shared parameters** block.
 
 ## Favorites
 
@@ -142,12 +169,46 @@ Select a feature in the history and type a condition in {{ui:Build when}} on the
 
 A part script keeps conditions, and writes the parameters of a shared file as its own.
 
+## Picture parameters
+
+A picture parameter holds one or more named SVG drawings, one of them chosen. An Emboss, a cut or a sketch can take its artwork from it, so one choice in the table swaps the logo everywhere it is used. In the lab build (0.15).
+
+### Add one
+
+1. On the {{ui:Parameters}} tab, under the table, type a name such as `logo` in the **picture name** box and click {{ui:Add picture…}}. Pick an SVG file.
+2. Click {{ui:Add drawing}} on its row to put another drawing in. The drawing you add becomes the one chosen.
+3. Pick the drawing in the list on the row. The small picture beside it shows what is chosen. Each change is one step: {{key:Mod+Z}} undoes it.
+
+The line under the row lists the drawings (× removes one; the last one goes with the parameter) and where the parameter is used. To rename the parameter, type a new name in its name box; the features and sketches that use it follow. × on the row deletes it, but not while something uses it. The drawings are kept inside the part file, so it opens with them on another computer.
+
+### Use it on an Emboss or a cut
+
+1. Draw a sketch with a closed shape where the artwork goes, usually a rectangle, and make an {{ui:Emboss}} or a cut ({{ui:Extrude}}) from it as usual.
+2. In the feature's {{ui:Properties}}, set {{ui:Source}} to **Picture: logo**.
+
+The drawing is fitted into the box around the sketch's shapes: centered, as large as fits, with its proportions kept. The rectangle itself is not built. Set **Source** back to **The sketch's own shapes** to get it back. A drawing for an Emboss or a cut needs closed shapes; a line that has no fill counts with its line width. Text in a drawing is not read, so turn it into paths first.
+
+### Put it into a sketch
+
+While a sketch is open, the {{ui:Properties}} tab has a **Picture parameter** block: choose the parameter, click {{ui:Insert its drawing}} and click in the sketch, as with an {{ui:SVG drawing}} (you can type a width, turn and mirror it). The curves stay linked: when another drawing is chosen they are replaced in the same place, fitted into the same box. Changes you made to those curves, and their relations, are replaced with them. {{ui:Keep the curves, stop following}} ends the link.
+
+### Let a condition choose
+
+Type a formula in the {{ui:Follows}} box that gives the number of the drawing, 1 for the first: `if(width > 60, 2, 1)`. The part then follows your number parameters, also when a configuration changes them. Empty the box to choose by hand again. A formula that does not give a whole number in range says so, and features that use the parameter are not built until it does.
+
+### Sweep the drawings
+
+In {{ui:Sweep…}} a picture parameter with two or more drawings can be picked like a number parameter: every drawing is built and gets its own row and picture. {{ui:Apply}} chooses that drawing. A [configuration](topic:design-tables) holds numbers only, so {{ui:Save as configuration}} is off for such rows; use a Follows formula to tie a drawing to a configuration.
+
+A picture parameter is not a number: a formula that names it is refused. A [part script](topic:scripts-and-cli) does not carry picture parameters. A part can have up to 20 picture parameters with 30 drawings each. A drawing can be up to 2 MB and 4,000 curves, and all drawings of a part 12 MB. A part with a picture parameter needs this version or a later one.
+
 ## Expressions
 
 | Write | Means |
 |---|---|
 | `120`, `12.5`, `1e3` | a number (millimeters, or degrees for an angle) |
 | `2in`, `1ft`, `3"`, `1.5cm`, `0.2m` | a length in other units, turned into millimeters |
+| `1 1/2in`, `width + 1/2in`, `3' 6"` | a mixed number, a fraction or feet and inches, read as one length; see [the part unit](topic:part-units#in-equations-and-parameters) |
 | `30deg`, `0.5rad` | an angle, turned into degrees |
 | `+ - * / %` and `^` | arithmetic; `^` is a power, `-2^2` is −4 |
 | `sin cos tan asin acos atan atan2` | trigonometry in degrees |
@@ -179,6 +240,15 @@ Every box that takes an expression suggests names as you type: the **Expression*
 - {{key:Tab}} takes the best match, or the one you moved to. {{key:Enter}} takes a match only after you moved to it with the arrows; otherwise {{key:Enter}} sets what you typed, as always.
 - {{key:Esc}} closes the list and leaves the box as it is; click a name to take it. A function is inserted with its opening bracket.
 - Numbers never open the list: `12.5`, `1e3` and `2in` are left alone. The parameter whose own expression you are editing is not offered, so it cannot be made to use itself.
+
+### A name that is not a parameter yet
+
+In a size box (a number box of a feature, or a sketch dimension) you can type a name before the parameter exists; this is in the lab build (0.15). Click an extrusion, type `height` in **Depth (mm)** and press {{key:Enter}}: under the box you read **There is no parameter called height. Create it?** Click {{ui:Create}}, or press {{key:Enter}} again while the button has the focus. PartCraft adds the parameter with the value the box had (`10mm`, or `30deg` in an angle box) and gives the box your expression. Parameter and box are one step: {{key:Mod+Z}} takes both back.
+
+- With several new names, as in `2 * wall + gap`, you are asked about each in turn. Nothing is created until the last one is accepted; {{ui:Cancel}}, {{key:Esc}} or a click elsewhere leaves the part as it was, and the status line names what was not created.
+- `width = 40` creates `width` with the value 40 and links the box to it.
+- The name list under the box has **Create height** as its last entry. Click it, or move to it with the arrows and press {{key:Enter}}.
+- A function, `pi`, a unit or a name the Parameters tab would refuse is never offered. New parameters get the same value in every configuration.
 
 Completion offers the names an expression can use: parameters, functions and `pi`. An expression cannot read a feature's size or a measurement, so those are not listed; give the size a parameter and use that.
 

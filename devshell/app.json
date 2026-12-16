@@ -19,8 +19,15 @@
         "detailcraft": "DetailCraft"
     },
     "vendor": {
+        "alfa-slab-one-font": "1",
+        "arvo-font": "1",
+        "barlow-condensed-font": "1",
+        "bebas-neue-font": "1",
+        "courgette-font": "1",
         "cpython-wasi": "3.14.7",
+        "great-vibes-font": "1",
         "h5wasm": "0.10.3",
+        "kalam-font": "1",
         "kiri-moto": "4.7.3",
         "liberation-fonts": "2.1.5",
         "manifold-3d": "3.5.4",
@@ -28,15 +35,24 @@
         "noble-curves": "2.4.0",
         "noble-hashes": "2.4.0",
         "oidn-weights": "2.3.0",
+        "pacifico-font": "1",
+        "patrick-hand-font": "1",
+        "poppins-font": "1",
+        "pt-serif-font": "1",
+        "righteous-font": "1",
         "smlib": "1.0.2",
+        "source-sans-font": "1",
+        "source-serif-font": "1",
+        "stardos-stencil-font": "1",
         "three": "0.186.1",
         "three-gpu-pathtracer": "0.0.26",
         "three-mesh-bvh": "0.9.15",
+        "varela-round-font": "1",
         "wasmoon": "1.16.0"
     },
     "origin": "https://getcadcraft.com",
     "packed": {
-        "at": "2026-12-13T03:08:23Z",
-        "build": "0.14.2"
+        "at": "2026-12-16T07:43:42Z",
+        "build": "0.15"
     }
 }

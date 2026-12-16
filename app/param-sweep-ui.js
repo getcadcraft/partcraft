@@ -10,10 +10,11 @@ import { el } from './ui-util.js';
 import * as SW from './param-sweep.js';
 import { formatNumber } from './expr.js';
 import { t } from './i18n.js';
+import { orderedParams } from './params-groups.js';
 
 const COL = () => ({ volume: t('psweep.col.volume'), mass: t('psweep.col.mass'), area: t('psweep.col.area'), sizeX: t('psweep.col.sizex'), sizeY: t('psweep.col.sizey'), sizeZ: t('psweep.col.sizez'), comX: t('psweep.col.comx'), comY: t('psweep.col.comy'), comZ: t('psweep.col.comz') });
 const show = (v) => (v === null || v === undefined ? '—' : formatNumber(Math.abs(v) < 1e-9 ? 0 : Number(v.toPrecision(7))));
-const nameOf = (names, r) => names.map((n) => `${n} ${formatNumber(r.values[n])}`).join(', ');
+const nameOf = (names, r) => names.map((n) => `${n} ${SW.valueText(r.values[n])}`).join(', ');
 const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
 /** The variant pack's picture with heavier lines, so that it reads at thumbnail size. */
@@ -29,7 +30,7 @@ export function sameScale(svgs) {
 
 export function openParamSweep(h) {
   const part = h.part();
-  const params = SW.sweepable(part.params);
+  const params = SW.sweepable(orderedParams(part), part);   // listing order (0.15 MW.673); picture parameters after the numbers (MW.690)
   if (!params.length) { h.status(t('psweep.no_params'), true); return; }
   let uid = 0;
   const field = (label, input) => { input.id = 'pc-psw-' + (++uid); return el('div', { className: 'pc-psw-field' }, el('label', { htmlFor: input.id }, label), input); };
@@ -41,7 +42,7 @@ export function openParamSweep(h) {
     const first = n === 0;
     const sel = el('select', { className: 'pc-select', dataset: { pswParam: String(n) } },
       first ? null : el('option', { value: '' }, t('psweep.param2_none')),
-      ...params.map((p) => el('option', { value: p.name }, `${p.name} (${formatNumber(p.value)})`)));
+      ...params.map((p) => el('option', { value: p.name }, `${p.name} (${SW.valueText(p.value)})`)));
     sel.value = had ? had.name : first ? params[0].name : '';
     const mode = el('select', { className: 'pc-select', dataset: { pswMode: String(n) } }, el('option', { value: 'range' }, t('psweep.mode.range')), el('option', { value: 'list' }, t('psweep.mode.list')));
     mode.value = had?.mode || 'range';
@@ -51,9 +52,12 @@ export function openParamSweep(h) {
     const range = el('div', { className: 'pc-psw-range' }, field(t('psweep.start'), start), field(t('psweep.end'), end), field(t('psweep.steps'), steps));
     const listBox = el('div', { className: 'pc-psw-range' }, field(t('psweep.list'), list));
     const rest = el('div', { className: 'pc-psw-rest' }, field(t('psweep.mode'), mode), range, listBox);
-    const sync = () => { rest.hidden = !sel.value; range.hidden = mode.value !== 'range'; listBox.hidden = mode.value !== 'list'; };
+    const picOf = () => params.find((x) => x.name === sel.value)?.pictures;   // 0.15 MW.690: a picture parameter steps through its drawings
+    const picNote = el('p', { className: 'pc-muted', hidden: true, dataset: { pswPictures: String(n) } });
+    rest.append(picNote);
+    const sync = () => { const pics = picOf(); rest.hidden = !sel.value; picNote.hidden = !pics; mode.parentElement.hidden = !!pics; range.hidden = !!pics || mode.value !== 'range'; listBox.hidden = !!pics || mode.value !== 'list'; picNote.textContent = pics ? t('picparam.sweep_all', { n: pics.length, names: pics.join(', ') }) : ''; };
     // an untouched range starts at the parameter's value and goes to twice it
-    const suggest = () => { const p = params.find((x) => x.name === sel.value); if (p && !had) { start.value = formatNumber(p.value); end.value = formatNumber(p.value ? p.value * 2 : 10); } };
+    const suggest = () => { const p = params.find((x) => x.name === sel.value); if (p && !p.pictures && !had) { start.value = formatNumber(p.value); end.value = formatNumber(p.value ? p.value * 2 : 10); } };
     sel.addEventListener('change', () => { suggest(); sync(); plan(); });
     mode.addEventListener('change', () => { sync(); plan(); });
     for (const i of [start, end, steps, list]) i.addEventListener('input', () => plan());
@@ -70,7 +74,7 @@ export function openParamSweep(h) {
   let signal = null;
   function plan() {
     if (!lines.length) return null;
-    const p = SW.sweepPlan(h.part().params, specs());
+    const p = SW.sweepPlan(h.part().params, specs(), SW.SWEEP_MAX, h.part());
     countLine.textContent = !p.ok ? p.errors.join(' ') : p.capped ? t('psweep.capped', { n: p.rows.length, total: p.total }) : t('psweep.count', { n: p.rows.length });
     countLine.classList.toggle('pc-perr', !p.ok);
     runBtn.disabled = !!signal || !p.ok;
@@ -94,7 +98,9 @@ export function openParamSweep(h) {
     const n = chosen().length;
     compareBtn.disabled = n < 2;
     applyBtn.disabled = n !== 1 || !!signal;
-    configBtn.disabled = n < 1 || !!signal;
+    const pics = chosen().some((r) => Object.values(r.values).some((v) => typeof v === 'string'));
+    configBtn.disabled = n < 1 || !!signal || pics;   // a configuration holds numbers, not the drawing chosen (MW.690)
+    configBtn.title = pics ? t('picparam.no_config') : '';
     csvBtn.disabled = !results.length || !!signal;
   }
 
@@ -105,7 +111,7 @@ export function openParamSweep(h) {
     const tick = el('input', { type: 'checkbox', disabled: !r.ok, 'aria-label': t('psweep.pick_row', { name }), dataset: { pswPick: String(r.index) } });
     tick.addEventListener('change', () => { if (tick.checked) picked.add(r.index); else picked.delete(r.index); buttons(); if (!compare.hidden) showCompare(); });
     const cells = [el('td', {}, tick), el('td', {}, r.ok && r.svg ? el('img', { className: 'pc-psw-pic', src: svgUrl(bolder(r.svg, 2.5)), alt: t('psweep.picture_alt', { name }) }) : null),
-      ...names.map((n) => el('td', { className: 'pc-psw-num', dataset: { pswValue: n } }, formatNumber(r.values[n])))];
+      ...names.map((n) => el('td', { className: 'pc-psw-num', dataset: { pswValue: n } }, SW.valueText(r.values[n])))];
     const measures = new Map();
     if (r.ok) {
       for (const key of SW.MEASURES) { const td = el('td', { className: 'pc-psw-num', dataset: { pswCol: key } }, show(r[key])); measures.set(key, td); cells.push(td); }

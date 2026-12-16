@@ -16,11 +16,13 @@ import { GEN_TYPES } from './gen-ui.js';
 import { t } from './i18n.js';
 import { memberDisplay as SECTION_NAME } from './weldment.js';
 import { faceRef } from './brep.js';
+import { resizeholeStart } from './resizehole.js';   // 0.15 MW.811
 import * as V from './vec.js';
 import { PARAM_FIELDS } from './params-part.js';
 import { planeFrame } from './kernel.js';
 import { placeOf } from './emboss.js';   // 0.13 ORS4.26
 import { PERFORATE_DEFAULTS } from './cellgrid.js';   // 0.14 MW.144
+import { KEEP_ID } from './keep-place.js';
 import { sheetOf } from './sheetmetal.js';
 
 export function mountFeatures(ctx) {
@@ -38,6 +40,9 @@ export function mountFeatures(ctx) {
   }
 
   function newFeature(type, props) {
+    const locked = ctx.shapeLockWhy?.(type);   // 0.15 MW.678: a tool that reshapes, on a shape-locked body
+    if (locked) { status(locked, true); return; }
+    if (ST.keep?.takes(type, props)) return;   // 0.15 MW.468: Keep placing is ticked: clicks on faces make the pieces (any other tool ends a run)
     const label = P.FEATURE_LABELS[type];   // the feature's name (part.js), also the undo step's label
     if (type === 'outlines') {   // 0.14 MW.387: Solid from outlines: the selected sketch and the newest other, else the newest two built sketches
       const okSk = (g) => g && g.type === 'sketch' && ST.regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => e.type !== 'point' && !e.construction);
@@ -53,6 +58,19 @@ export function mountFeatures(ctx) {
         const r = ST.regen.results.get(f.id);
         status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('outlines.status.added', { name: f.name, n: ids.length }));
         if (ST.regen?.mesh && ST.mode === 'model') ST.view.fit();
+      });
+      return;
+    }
+    if (type === 'tabslot') {   // 0.15 MW.753: Tab and slot: a face of plate A, then the face of plate B it stands on
+      const picks = (ST.multi.length ? ST.multi : ST.pick ? [ST.pick] : []).filter((m) => m.kind === 'face');
+      const refs = picks.map((m) => { const fi = m.info ?? ST.regen?.faces?.[m.face]; return m.ref?.name ? m.ref : fi?.name ? faceRef(fi) : null; }).filter(Boolean);
+      if (!ST.regen?.mesh || refs.length !== 2) { status(t('tabslot.status.pick_two')); return; }
+      const f = commit(label, () => P.addFeature(ST.part, type, { faces: refs }));
+      ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
+      renderAll();
+      built().then(() => {
+        const r = ST.regen.results.get(f.id);
+        status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('app.feature.added', { name: f.name }));
       });
       return;
     }
@@ -150,6 +168,18 @@ export function mountFeatures(ctx) {
     }
     // 0.14 MW.268: a ready shape chosen with no face picked, on a part with a solid, waits for a click (shape-place-ui.js)
     if (type === 'shape' && !props.plane && ST.pick?.kind !== 'face' && ST.placing?.start(props)) return;
+    if (type === 'qrcode') {   // 0.15 MW.648: a QR code goes on the picked flat face, centred where it was clicked
+      const pk = ST.pick?.kind === 'face' ? ST.pick : null;
+      if (!pk || !ST.regen?.mesh) { status(t('qrcode.status.pick')); return; }
+      if (!pk.flat || !pk.ref) { status(t('qrcode.err.curved'), true); return; }
+      const fr = planeFrame(pk.ref, ST.regen, ST.part), sp = { ...props, plane: pk.ref };
+      if (fr && pk.point) sp.at = V.toPlane(fr, pk.point).map((x) => +x.toFixed(3));
+      const f = commit(label, () => P.addFeature(ST.part, type, sp));
+      ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
+      renderAll();
+      built().then(() => { const r = ST.regen.results.get(f.id); status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t('app.feature.added', { name: f.name })); });
+      return;
+    }
     if (type === 'shape' || type === 'gear' || type === 'hardware') {   // 0.13 MW.17 / MW.18: a ready shape needs no sketch: it goes on the picked flat face (at the picked point), else the top plane
       const sp = { ...props };
       if (type === 'hardware' && props.kind === 'seatpad') {   // 0.14 MW.525: a seating pad needs a point on any face (flat or curved); the wall is found again by a ray on every rebuild
@@ -163,6 +193,7 @@ export function mountFeatures(ctx) {
         const fr = planeFrame(pk.ref, ST.regen, ST.part);
         if (fr && pk.point) sp.at = V.toPlane(fr, pk.point).map((x) => +x.toFixed(3));
       }
+      if (type === 'hardware' && props.kind === 'cleat' && pk) { sp.side = 'part'; sp.op = 'add'; }   // 0.15 MW.645: both strips on a face would fuse the wall strip to the part
       const kindLabel = t((type === 'gear' ? 'ui.tb.fmore.gear_' : type === 'hardware' ? 'ui.tb.fmore.hardware_' : 'ui.tb.fmore.shape_') + sp.kind);
       const first = !ST.regen?.mesh;
       const f = commit(kindLabel, () => P.addFeature(ST.part, type, sp));
@@ -197,9 +228,18 @@ export function mountFeatures(ctx) {
       if (!ST.useExact && !(ctx.PICK_ON_MESH.has(type) && named())) { status(exactWhy(label, exact.state === 'loading' ? t('app.feature.needs_exact_loading', { what: label }) : t('app.feature.needs_exact_off', { what: label }))); return; }
       if (!ST.regen?.mesh) { status(t('app.feature.build_solid_first')); return; }
       const want = ctx.FACE_PICKERS.has(type) ? 'face' : 'edge';
-      const picked = [...ST.multi, ...(ST.pick && !ST.multi.length ? [ST.pick] : [])].filter((m) => m.kind === want && (m.ref || ((type === 'knurl' || type === 'emboss' || type === 'dome' || type === 'scaleface') && m.info?.name)) && (want === 'edge' || m.ref?.name || m.info?.name))
-          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome' && type !== 'scaleface') || (type === 'dome' || type === 'scaleface' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
-      if (type === 'scaleface') picked.splice(1);   // 0.14 MW.400: one face a step
+      const picked = [...ST.multi, ...(ST.pick && !ST.multi.length ? [ST.pick] : [])].filter((m) => m.kind === want && (m.ref || ((type === 'knurl' || type === 'emboss' || type === 'dome' || type === 'scaleface' || type === 'moveface' || type === 'splitface' || type === 'resizehole' || type === 'offsetface' || type === 'mergefaces') && m.info?.name)) && (want === 'edge' || m.ref?.name || m.info?.name))
+          .filter((m) => type !== 'resizehole' || (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder')   // 0.15 MW.811: a round wall
+          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome' && type !== 'scaleface' && type !== 'moveface') || (type === 'dome' || type === 'scaleface' || type === 'moveface' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
+      if (type === 'scaleface' || type === 'moveface') picked.splice(1);   // 0.14 MW.400: one face a step
+      if (type === 'splitface') {   // 0.15 MW.820: flat faces only; the sketch in hand (open or selected) is the cutter
+        const flat = picked.filter((m) => (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane'); picked.length = 0; picked.push(...flat);
+        const sel = ST.sel?.kind === 'feature' ? P.featureById(ST.part, ST.sel.id) : null;
+        if (sel?.type === 'sketch') props = { tool: { kind: 'sketch' }, sketch: sel.id, ...props };
+      }
+      if (type === 'offsetface' || type === 'mergefaces') { const flat = picked.filter((m) => (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane'); picked.length = 0; picked.push(...flat); }   // 0.15 ORS4.27: flat faces only
+      if (type === 'mergefaces') props = { all: picked.length < 2, ...props };   // 0.15 ORS4.27: fewer than two picked: every seam of the body (or part)
+      if (type === 'resizehole') { picked.splice(1); if (picked[0]) props = { ...resizeholeStart(picked[0].info ?? ST.regen?.faces?.[picked[0].face]), ...props }; }   // 0.15 MW.811: it starts at the size it has
       props = ctx.FACE_PICKERS.has(type)
         ? { faces: picked.map((m) => (m.ref?.name ? m.ref : faceRef(m.info))), ...props }
         : { edges: picked.map((m) => m.ref), ...props };
@@ -218,7 +258,7 @@ export function mountFeatures(ctx) {
       const f = commit(label, () => P.addFeature(ST.part, type, props));
       ST.multi = []; ST.pick = null; ST.view.setHighlight(null);
       ST.sel = { kind: 'feature', id: f.id };
-      if (!picked.length && type !== 'defeature') { startPick(f.id); return; }   // (a new Defeature already finds features by size: picking is optional)
+      if (!picked.length && type !== 'defeature' && type !== 'mergefaces') { startPick(f.id); return; }   // (a new Defeature already finds features by size: picking is optional)
       renderAll();
       built().then(() => { const r = ST.regen.results.get(f.id); status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t(want === 'edge' ? 'app.feature.added_edges' : 'app.feature.added_faces', { name: f.name, n: picked.length })); });
       return;
@@ -268,6 +308,7 @@ export function mountFeatures(ctx) {
   }
 
   function setFeature(id, label, fn) {
+    if (id === KEEP_ID) { ST.keep?.edit(fn); return; }   // 0.15 MW.468: the next piece's sizes: no undo step, nothing placed changes
     commit(label, () => { const f = P.featureById(ST.part, id); if (f) fn(f); });
     built().then(() => { const r = ST.regen.results.get(id); if (r?.status === 'error') status(t('app.feature.error', { name: P.featureById(ST.part, id).name, error: r.message })); });
   }

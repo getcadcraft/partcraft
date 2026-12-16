@@ -207,6 +207,6 @@ export function toolpathJson(program) {
   return JSON.stringify({
     format: 'partcraft-toolpath', version: 1, units: 'mm', setup: program.setup,
     stock: program.model.stock, tools: program.tools,
-    ops: program.paths.map((p) => ({ id: p.op.id, name: p.op.name, type: p.op.type, tool: p.tool ? p.tool.id : null, rpm: p.speeds ? p.speeds.rpm : null, error: p.error || null, moves: p.moves })),
+    ops: program.paths.filter((p) => p.kind !== 'manual').map((p) => ({ id: p.op.id, name: p.op.name, type: p.op.type, tool: p.tool ? p.tool.id : null, rpm: p.speeds ? p.speeds.rpm : null, error: p.error || null, ...(p.place ? { place: p.place.n } : {}), moves: p.moves })),
   });
 }

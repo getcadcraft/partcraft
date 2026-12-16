@@ -7,6 +7,7 @@
  *                               guard(jointId, key, from, to) → { value, stopped, a, b } | null, mark(a, b), unmark() }
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as CS from './asm-contactset.js';
 import { VALUE_UNIT } from './assembly.js';
 import { subMembers } from './asm-sub-read.js';
@@ -123,7 +124,7 @@ export function createContactSetUi(ctx) {
         r = one.stopped ? { ...one, value: from } : one;
       }
     } catch (e) { console.info('contact sets: the stop test failed (' + (e.code || e.message) + ')'); return null; }
-    if (r.stopped) { status(t('mw448.stopped', { a: instById(r.a)?.name || r.a, b: instById(r.b)?.name || r.b, value: f(r.value), unit: (VALUE_UNIT[key] === 'deg' ? '°' : ' mm') }), true); }
+    if (r.stopped) { status(t('mw448.stopped', { a: instById(r.a)?.name || r.a, b: instById(r.b)?.name || r.b, value: VALUE_UNIT[key] === 'deg' ? f(r.value) : PU.num(r.value), unit: (VALUE_UNIT[key] === 'deg' ? '°' : ' ' + (PU.isMm() ? 'mm' : PU.words('mm'))) }), true); }
     else unmark();
     if (r.resting?.length) status(t('mw448.resting', { pairs: r.resting.map(([a, b]) => (instById(a)?.name || a) + ' / ' + (instById(b)?.name || b)).join(', ') }), true);
     return r;

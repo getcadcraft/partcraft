@@ -3,7 +3,7 @@ title: Features and their options
 summary: Every feature in the toolbar with its settings, defaults and limits, from extrude to fillet, shell and imported STEP solids, the actions every feature shares, and the part settings.
 section: reference
 order: 30
-keywords: features, not built, extrude, cut, revolve, revolved cut, hole, counterbore, linear pattern, circular pattern, mirror, fillet, chamfer, shell, import, options, defaults, settings, resolution, curves, facets, suppress, rollback
+keywords: features, not built, extrude, cut, revolve, revolved cut, hole, counterbore, linear pattern, circular pattern, mirror, fillet, chamfer, shell, import, options, defaults, settings, resolution, curves, facets, suppress, rollback, under defined mark, over defined mark, sketch state in the history
 ---
 
 Features are listed in the history in the order they were made and rebuilt top to bottom. Each one is named after its kind with a number: Sketch1, Extrude1, Revolve1, Hole1, LPattern1, CirPattern1, Mirror1, Fillet1, Chamfer1, Shell1, Imported1.
@@ -96,15 +96,17 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 
 ## Fillet and Chamfer
 
-In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners), with one radius. A round edge says "Fillet: in this version only straight edges between two flat faces (the mesh kernel builds them). Round or bevel curved edges in the sketch."; where rounded edges meet at a corner they are mitered, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
+In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners) and, in the lab, on [full round rims](topic:fillet-chamfer-shell#round-rims) and along an [edge in several pieces](topic:fillet-chamfer-shell#edges-in-several-pieces), with one radius. Another curved edge is refused with the reason; where rounded edges meet at a corner they are mitered, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
 
 | Setting | Choices | Default |
 |---|---|---|
 | Size by (Fillet) | Radius, or Width (the distance straight across each round) | Radius |
+| Full round (Fillet) | Ticked: click the faces to round; each becomes a half round, radius = half the distance between its two parallel neighbours, worked out ([how](topic:fillet-chamfer-shell#full-round); in the lab) | Off |
 | Radius (mm) (Fillet) | Above 0 | 2 |
 | Width (mm) (Fillet, sized by width) | Above 0; faces at most 170° apart | The width the radius gives at a square corner |
 | Distance (mm) (Chamfer) | Above 0, the same on both faces | 1 |
 | Edges | The picked edges, each listed by the two faces it joins ("Extrude1 end face × Extrude1 side"), with **Remove** | The edges picked when you added it |
+| Whole edge (in the lab) | Ticked: one pick takes the [rest of the same edge](topic:fillet-chamfer-shell#edges-in-several-pieces) too | Ticked for a new feature; off in a part saved before it |
 
 - Pick edges before choosing the button ({{key:Shift}}+click for several), or choose it with nothing picked and click edges afterwards.
 - {{ui:Pick edges}} (or double-click the feature) changes the edges.
@@ -148,6 +150,22 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 {{ui:Dome}} (Features, More) raises a dome on each picked flat face from a typed height, or sinks a dish with a negative height; Round or Flat-topped. See [Dome](topic:dome).
 
+## Move face
+
+{{ui:Move face}} (Features, More) moves the picked flat face by a distance, straight out of the face, along an axis or along a straight edge, and the walls beside it follow. It works on an opened STEP solid too. See [Move face](topic:move-face).
+
+## Offset face and Merge faces
+
+{{ui:Offset face}} (Features, More, or right click a flat face) moves one or more flat faces in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie in one plane into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
+
+## Split face
+
+{{ui:Split face}} (Features, More) cuts a flat face into two faces with a plane, the plane of another face or a sketched line. The solid does not change. See [Split face](topic:split-face).
+
+## Resize hole or boss
+
+{{ui:Resize hole or boss}} (Features, More) gives the picked hole or round boss a new diameter, or moves it on its face by typing or by dragging its rim, on an opened STEP solid too. See [Resize hole or boss](topic:resize-hole).
+
 ## Scale face
 
 {{ui:Scale face}} (Features, More) makes the picked flat face larger or smaller in place, uniformly or along one direction, and the walls beside it follow. See [Scale face](topic:scale-face).
@@ -175,6 +193,14 @@ Cuts a round hole (dogbone or T-bone) into each inside corner of a pocket or cut
 ## Emboss
 
 {{ui:Emboss}} (Features, More) raises or sinks a sketch's closed shapes and text out of or into a face: projected on a flat face, wrapped round a cylinder or a cone with lengths kept along the surface. Built by the mesh kernel (with Exact Solids on the part falls back to it, and says so). See [Emboss and engrave](topic:emboss).
+
+## Slide-in pocket
+
+{{ui:Slide-in pocket}} (Features, More) cuts the pocket for a chosen body and the slot it slides in through, with a gap. See [Bodies](topic:bodies#slide-in-pocket).
+
+## QR code
+
+{{ui:QR code on a face…}} (Features, More) puts a scannable code for a text or a link on a flat face, raised or cut, and refuses one whose squares are too small to print. See [QR code on a part](topic:qr-code).
 
 ## Gears and knurl
 
@@ -215,6 +241,8 @@ Features with a sketch also list **Sketch dimensions**, editable in place.
 | Suppressed | off | Switched off |
 | Rolled back | grayed, below the rollback bar | Not built until you roll forward |
 
+In the lab, a sketch that is not fully defined also has a mark before its name: **(−)** when it is under defined (it can still move) and **(+)** when it is over defined. Point at the row to read the state and, for an under defined sketch, how many degrees of freedom are left. The mark goes when the sketch is fully defined. To hide the marks, clear **Mark sketches that are not fully defined** in Settings, under Sketching.
+
 ## Part settings
 
 Click empty space so nothing is selected. The right panel shows **Part**:
@@ -237,4 +265,4 @@ Finer curves give smoother exports and views, and slower rebuilds. The setting i
 
 ## Not built yet
 
-Variable-radius fillets, fillets and chamfers on round edges, shells opening curved faces, draft on curved faces, STEP solids with exact curved faces, and references on the solid's faces and edges need an exact kernel, which this version does not have. Sweep, Loft and Rib are built with the Exact Solids add-on on ([Sweep, loft and draft](topic:sweep-loft-draft)). See [What is not built yet](topic:not-built-yet).
+Variable-radius fillets, fillets and chamfers on curved edges other than full round rims, shells opening curved faces, draft on curved faces, STEP solids with exact curved faces, and references on the solid's faces and edges need an exact kernel, which this version does not have. Sweep, Loft and Rib are built with the Exact Solids add-on on ([Sweep, loft and draft](topic:sweep-loft-draft)). See [What is not built yet](topic:not-built-yet).

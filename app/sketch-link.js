@@ -5,6 +5,8 @@
  * A sketch keeps its linked patterns beside its geometry:
  *   sk.patterns = [{ id, kind: 'linear' | 'circular' | 'curve', count (originals included),
  *                    step: [dx, dy]                                   linear
+ *                    count2, step2: [dx, dy]                          linear, optional (0.15): a second direction, so a grid of
+ *                                                                     count × count2; copy i is column i % count, row floor(i / count)
  *                    center: point id | [x, y], angle (degrees)       circular (360 = evenly round)
  *                    path: curve id, at (0..1 along it), rev, spacing: mm | null (spread over the rest), align   curve
  *                    items: [source ids, points first], rows: [[copy id | null, …] for copy 1 … count − 1] }]
@@ -30,6 +32,12 @@ export function bindSketch(api) { S = api; }
 export const MAX_COUNT = 200;
 const TAU = 2 * Math.PI;
 const wrap = (a) => { a %= TAU; return a < 0 ? a + TAU : a; };
+
+/** How many places a pattern has, originals included: count, or count × count2 for a grid. */
+export const total = (pat) => pat.count * (pat.count2 || 1);
+
+/** 0.15: a sketch of the part fills a rectangle (a pattern with a second direction): an older PartCraft would drop it. */
+export const usesGridPattern = (part) => part.features.some((f) => f.type === 'sketch' && (f.sketch?.patterns || []).some((p) => p.count2));
 
 /** Which ids are copies: { has, pts: Map(copy → {pat, i, src}) } over points and curves. */
 export function copies(sk) {
@@ -105,7 +113,9 @@ export function pathOf(sk, e, P = (id) => S.pointXY(sk, id), G = undefined) {
 
 /** → { f: [x, y] → [x, y], rot (radians, how far directions turn) }, at the current positions P. G: sketch.js getters. */
 export function transformOf(sk, pat, i, P = (id) => S.pointXY(sk, id), G = undefined) {
-  if (pat.kind === 'linear') { const dx = pat.step[0] * i, dy = pat.step[1] * i; return { f: ([x, y]) => [x + dx, y + dy], rot: 0 }; }
+  if (pat.kind === 'linear') {
+    const a = pat.count2 ? i % pat.count : i, b = pat.count2 ? Math.floor(i / pat.count) : 0;
+    const dx = pat.step[0] * a + (b ? pat.step2[0] * b : 0), dy = pat.step[1] * a + (b ? pat.step2[1] * b : 0); return { f: ([x, y]) => [x + dx, y + dy], rot: 0 }; }
   if (pat.kind === 'circular') {
     const c = typeof pat.center === 'string' ? P(pat.center) : pat.center;
     const th = stepAngle(pat) * i * Math.PI / 180, co = Math.cos(th), si = Math.sin(th);
@@ -151,11 +161,87 @@ export function applyPatterns(sk) {
   }
 }
 
+// ---------------------------------------------------------------- fill a length (0.15 MW.738)
+
+/** A direction in degrees from the sketch's X axis; the four square ones exactly. */
+export function unitAt(deg) {
+  const d = ((deg % 360) + 360) % 360;
+  if (d % 90 === 0) return [[1, 0], [0, 1], [-1, 0], [0, -1]][d / 90];
+  const a = d * Math.PI / 180;
+  return [Math.cos(a), Math.sin(a)];
+}
+
+/** The largest value of p·u over a B-spline: sampled span by span, the best samples then narrowed by golden section. */
+function farthest(c, u) {
+  const f = (k) => { const q = SP.pointAt(c, k); return q[0] * u[0] + q[1] * u[1]; };
+  let best = -Infinity;
+  for (const [a, b] of SP.spans(c)) {
+    const h = (b - a) / 64, v = [];
+    for (let i = 0; i <= 64; i++) v.push(f(a + h * i));
+    for (let i = 0; i <= 64; i++) {
+      if ((i > 0 && v[i - 1] > v[i]) || (i < 64 && v[i + 1] > v[i])) continue;
+      let lo = a + h * Math.max(0, i - 1), hi = a + h * Math.min(64, i + 1);
+      const g = (Math.sqrt(5) - 1) / 2;
+      for (let n = 0; n < 60; n++) { const x = hi - g * (hi - lo), y = lo + g * (hi - lo); if (f(x) > f(y)) hi = y; else lo = x; }
+      best = Math.max(best, v[i], f((lo + hi) / 2));
+    }
+  }
+  return best;
+}
+
+/** How long the picked geometry is along the unit direction u (0 when there is nothing to measure). */
+export function extentAlong(sk, ids, u) {
+  const reach = (e, d) => {
+    const dot = (q) => q[0] * d[0] + q[1] * d[1], P = (id) => S.pointXY(sk, id);
+    if (e.type === 'point') return dot([e.x, e.y]);
+    if (e.type === 'line') return Math.max(dot(P(e.p1)), dot(P(e.p2)));
+    if (e.type === 'circle') return dot(P(e.c)) + e.r;
+    if (e.type === 'arc') {
+      const c = P(e.c), a = P(e.s), b = P(e.e), r = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const a0 = Math.atan2(a[1] - c[1], a[0] - c[0]), sweep = wrap(Math.atan2(b[1] - c[1], b[0] - c[0]) - a0) || TAU;
+      if (wrap(Math.atan2(d[1], d[0]) - a0) <= sweep) return dot(c) + r;
+      return Math.max(dot(a), dot(b));
+    }
+    return farthest(S.curveBS(sk, e), d);
+  };
+  const ents = ids.map((id) => S.byId(sk, id)).filter(Boolean);
+  // a curve's own centre, apex or control points are not part of its length; a point picked by itself is
+  const owned = new Set(ents.filter((e) => e.type !== 'point').flatMap((e) => S.pointsOf(e)));
+  let hi = -Infinity, lo = -Infinity;
+  for (const e of ents) {
+    if (e.type === 'point' && owned.has(e.id)) continue;
+    hi = Math.max(hi, reach(e, u)); lo = Math.max(lo, reach(e, [-u[0], -u[1]]));
+  }
+  return Number.isFinite(hi) ? Math.max(0, hi + lo) : 0;
+}
+
+/**
+ * As many copies (the originals one of them) of a thing w long as fit in `length` with at least `gap` between neighbours,
+ * the first starting and the last ending on the ends: n = floor((L + g) / (w + g)), step = (L − w) / (n − 1).
+ * → { count, step, gap } or { bad: 'size' | 'length' | 'gap' | 'short' (need: the shortest length for two) | 'many' }
+ */
+export function fillLength(length, gap, w) {
+  if (!(Number.isFinite(w) && w >= 0)) return { bad: 'size' };
+  if (!(Number.isFinite(length) && length > 0)) return { bad: 'length' };
+  if (!(Number.isFinite(gap) && gap >= 0) || !(w + gap > 0)) return { bad: 'gap' };
+  const count = Math.floor((length + gap) / (w + gap) * (1 + 1e-12));   // a length that fits exactly counts
+  if (count < 2) return { bad: 'short', need: 2 * w + gap };
+  if (count > MAX_COUNT) return { bad: 'many', count };
+  const step = (length - w) / (count - 1);
+  if (!(step > 0)) return { bad: 'short', need: 2 * w + gap };
+  return { count, step, gap: step - w };
+}
+
 // ---------------------------------------------------------------- making and changing
 
 function checkSpec(sk, pat) {
   if (!Number.isInteger(pat.count) || pat.count < 2 || pat.count > MAX_COUNT) throw new Error(tr('model.sketch_tools.pattern_count'));
   if (pat.kind === 'linear' && !(Math.hypot(pat.step[0], pat.step[1]) > 0)) throw new Error(tr('model.sketch_link.no_step'));
+  if (pat.kind === 'linear' && pat.count2 !== undefined) {
+    if (!Number.isInteger(pat.count2) || pat.count2 < 2) throw new Error(tr('model.sketch_tools.pattern_count'));
+    if (!pat.step2 || !(Math.hypot(pat.step2[0], pat.step2[1]) > 0)) throw new Error(tr('model.sketch_link.no_step'));
+    if (total(pat) > MAX_COUNT) throw new Error(tr('model.sketch_link.grid_many', { n: total(pat), c: pat.count, r: pat.count2, max: MAX_COUNT }));
+  }
   if (pat.kind === 'circular' && !(pat.angle > 0 && pat.angle <= 360)) throw new Error(tr('model.sketch_tools.pattern_angle'));
   if (pat.kind === 'curve') {
     const e = S.byId(sk, pat.path);
@@ -208,7 +294,7 @@ export function addPattern(sk, ids, spec) {
   const src = sk.entities.filter((e) => want.has(e.id));
   const items = [...src.filter((e) => e.type === 'point'), ...src.filter((e) => e.type !== 'point')].map((e) => e.id);
   const pat = { id: 'n' + (sk.seq++), kind: spec.kind, count: spec.count, items, rows: [] };
-  if (spec.kind === 'linear') pat.step = [spec.step[0], spec.step[1]];
+  if (spec.kind === 'linear') { pat.step = [spec.step[0], spec.step[1]]; if (spec.count2 !== undefined) { pat.count2 = spec.count2; pat.step2 = [spec.step2[0], spec.step2[1]]; } }
   else if (spec.kind === 'circular') { pat.center = typeof spec.center === 'string' ? spec.center : [spec.center[0], spec.center[1]]; pat.angle = spec.angle ?? 360; if (typeof pat.center === 'string' && want.has(pat.center)) throw new Error(tr('model.sketch_link.center_in_seed')); }
   else if (spec.kind === 'curve') {
     const e = S.byId(sk, spec.path);
@@ -223,7 +309,7 @@ export function addPattern(sk, ids, spec) {
     if (spec.rev !== undefined) pat.rev = !!spec.rev;
   } else throw new Error(tr('model.sketch_link.select'));
   checkSpec(sk, pat);
-  for (let i = 1; i < pat.count; i++) pat.rows.push(makeRow(sk, pat));
+  for (let i = 1; i < total(pat); i++) pat.rows.push(makeRow(sk, pat));
   (sk.patterns ||= []).push(pat);
   applyPatterns(sk);
   return { id: pat.id, made: pat.rows.flat(), dropped: 0 };
@@ -235,12 +321,23 @@ export function setPattern(sk, id, changes) {
   if (!pat) throw new Error(tr('model.sketch_link.gone'));
   const next = { ...pat, ...changes, id: pat.id, items: pat.items, rows: pat.rows, kind: pat.kind };
   checkSpec(sk, next);
+  // a grid keeps each copy in its column and row, so what is dimensioned stays where it is
+  const grid = !!(pat.count2 || next.count2), was = pat.count, cell = new Map();
+  if (grid) pat.rows.forEach((row, k) => cell.set((k + 1) % was + ',' + Math.floor((k + 1) / was), row));
   Object.assign(pat, next);
-  while (pat.rows.length > pat.count - 1) {
-    const row = pat.rows.pop().filter(Boolean);
-    if (row.length) S.removeEntities(sk, row);
+  if (grid) {
+    const rows = [];
+    for (let i = 1; i < total(pat); i++) { const key = i % pat.count + ',' + Math.floor(i / pat.count); rows.push(cell.get(key) || null); cell.delete(key); }
+    const gone = [...cell.values()].flat().filter(Boolean);
+    pat.rows = rows.map((row) => row || makeRow(sk, pat));   // new places first, so the pattern is never without copies
+    if (gone.length) S.removeEntities(sk, gone);
+  } else {
+    while (pat.rows.length > pat.count - 1) {
+      const row = pat.rows.pop().filter(Boolean);
+      if (row.length) S.removeEntities(sk, row);
+    }
+    while (pat.rows.length < pat.count - 1) pat.rows.push(makeRow(sk, pat));
   }
-  while (pat.rows.length < pat.count - 1) pat.rows.push(makeRow(sk, pat));
   applyPatterns(sk);
   return pat;
 }
@@ -278,13 +375,15 @@ export function readPatterns(sk, raw) {
   const pair = (v) => Array.isArray(v) && v.length === 2 && v.every(num);
   for (const p of raw.slice(0, 200)) {
     if (!p || !['linear', 'circular', 'curve'].includes(p.kind) || !Number.isInteger(p.count) || p.count < 2 || p.count > MAX_COUNT) continue;
-    if (typeof p.id !== 'string' || !/^n\d+$/.test(p.id) || !Array.isArray(p.items) || !Array.isArray(p.rows) || p.rows.length !== p.count - 1) continue;
+    const grid = p.kind === 'linear' && p.count2 !== undefined;
+    if (grid && (!Number.isInteger(p.count2) || p.count2 < 2 || p.count * p.count2 > MAX_COUNT || !pair(p.step2))) continue;
+    if (typeof p.id !== 'string' || !/^n\d+$/.test(p.id) || !Array.isArray(p.items) || !Array.isArray(p.rows) || p.rows.length !== p.count * (grid ? p.count2 : 1) - 1) continue;
     if (!p.items.every((id) => ents.has(id)) || new Set(p.items).size !== p.items.length) continue;
     if (!p.rows.every((row) => Array.isArray(row) && row.length === p.items.length && row.every((id, k) => id === null || (ents.has(id) && ents.get(id).type === ents.get(p.items[k]).type)))) continue;
     const ids = p.rows.flat().filter(Boolean);
     if (new Set(ids).size !== ids.length || ids.some((id) => used.has(id) || p.items.includes(id))) continue;
     const out = { id: p.id, kind: p.kind, count: p.count, items: p.items.slice(), rows: p.rows.map((row) => row.slice()) };
-    if (p.kind === 'linear') { if (!pair(p.step)) continue; out.step = p.step.slice(); }
+    if (p.kind === 'linear') { if (!pair(p.step)) continue; out.step = p.step.slice(); if (grid) { out.count2 = p.count2; out.step2 = p.step2.slice(); } }
     else if (p.kind === 'circular') {
       if (!num(p.angle) || !(p.angle > 0 && p.angle <= 360) || !(pair(p.center) || p.center === S.ORIGIN || ents.get(p.center)?.type === 'point')) continue;
       out.center = Array.isArray(p.center) ? p.center.slice() : p.center; out.angle = p.angle;

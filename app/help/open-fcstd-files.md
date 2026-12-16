@@ -45,3 +45,7 @@ A PartCraft part holds one running solid, so at most one body has a history. It 
 Compare the part's size and volume in the right panel with the original, and measure the places that matter. The report can say that gaps were closed, that faces were filled with flat triangles or that edges were taken as straight lines. Check those bodies with care, or ask for STEP and [open that](topic:import-step).
 
 FreeCAD is named here only to say which files PartCraft opens. CadCraft is independent of the FreeCAD project and not affiliated with it or endorsed by it.
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

@@ -3,10 +3,10 @@ title: Your own materials
 summary: Keep material cards of your own (density, stiffness, strength, a stress-strain curve and thermal values, each with where it came from), use them on any part and in studies, and hand them to a colleague as a file.
 section: tasks
 order: 117
-keywords: material, own material, custom material, material card, density, stiffness, Young's modulus, E, along and across, grain, print layers, anisotropic, yield strength, tensile strength, stress-strain curve, thermal conductivity, specific heat, expansion, source, import, export, csv, json, supplier sheet
+keywords: material, own material, custom material, material card, density, stiffness, Young's modulus, E, along and across, grain, print layers, anisotropic, yield strength, tensile strength, stress-strain curve, thermal conductivity, specific heat, expansion, source, import, export, csv, json, supplier sheet, material library, library folder, shared folder, network drive
 ---
 
-A **material card** holds the values of one material you use, and where each value came from. Cards are yours: they are kept in this browser, not on the server.
+A **material card** holds the values of one material you use, and where each value came from. Cards are yours: they are kept in this browser, or in [library files in folders you choose](topic:own-materials#libraries-in-a-folder), not on the server.
 
 ## Make a card
 
@@ -41,9 +41,42 @@ Pick the card in the **Material** list of the part. The mass and the title block
 
 The part keeps a copy of the card it uses, so its file opens on any computer that has no such card. If you change the card later, PartCraft asks **Update this part's material?** and leaves the part as it is unless you say yes. A study keeps its own copy too; pick the card again in the study to take new values.
 
+## Libraries in a folder
+
+In the lab build (0.15).
+
+A **library** is a materials file (the same JSON that {{ui:Export all (JSON)}} writes) in a folder you choose: on your computer, a network drive or a synced folder. You change its cards where they are, and everyone who uses the folder reads the same file.
+
+1. In {{ui:My materials}}, press {{ui:Choose a library folder…}} and pick the folder. The browser asks you to let the page change files there.
+2. Every `.json` file at the top of the folder that is a materials file is a library, named after the file. Other `.json` files are left alone, and the dialog says how many were skipped. Folders inside the folder are not read.
+3. The cards appear under their library's name, here and in the **Material** list of the part and of a study.
+
+- To make a library, type a name and press {{ui:New library}}. It makes `name.json` in the folder.
+- To add a card, press {{ui:New}} or {{ui:Copy from built-in}}, choose the library in {{ui:Save in}}, and press {{ui:Save card}}. The file is written at once.
+- To copy a card from one place to another, open it, choose the other place in {{ui:Save in}} and save. The first one stays.
+- {{ui:Delete}} takes the open card out of its file at once.
+- A library holds at most 200 cards. A folder gives at most 200 `.json` files, each up to 2 MB; any beyond that count as skipped.
+- {{ui:Import…}}, {{ui:Export all (JSON)}} and the steel grade packs work with the cards kept in this browser. To put one of those into a library, open it, choose the library in {{ui:Save in}} and save.
+- A card in a file that fails the checks is not listed, and stays in the file as it is.
+- A [body's own material](topic:bodies#a-bodys-own-material) choice offers the built-in materials and the cards kept in this browser, not the library cards.
+
+### More than one folder
+
+Press {{ui:Add a library folder…}} to use another folder beside the first, for example the office's shared one and your own. Each folder has its own line in the dialog, with the number of libraries in it.
+
+- With two or more folders open, each library is headed by its name and its folder, such as "Shop · Office". Two libraries or two cards of the same name are both listed. Two folders of the same name are told apart as "Office" and "Office (2)".
+- A card is changed only in the file it was opened from. For a new card, choose the library (and with it the folder) in {{ui:Save in}}. For a new library, choose the folder in the list beside {{ui:New library}}.
+- {{ui:Remove}} takes a folder off the list. Its cards leave the lists, nothing in the folder is deleted, and parts that used them keep their material.
+
+**When the file was changed by someone else.** Before writing, PartCraft reads the file again. If it is not what you were looking at, it asks: {{ui:Write}} puts your one change into the file as it is now, so the other changes are kept; {{ui:Leave the file}} writes nothing and keeps what you typed. Press {{ui:Read the folders again}} to see changes made elsewhere. The check is made just before writing: two people saving in the same instant can still overwrite each other.
+
+**Coming back.** PartCraft remembers the folders. If the browser still allows access, their libraries are there when you return; otherwise open {{ui:My materials}} and press {{ui:Open “name” again}} for each. Choosing and writing a folder needs a browser that supports it, such as Chrome or Edge, or the desktop app; other browsers say so, and Import and Export still work. The desktop app asks you to choose each folder again every time.
+
+A part keeps a copy of the card it uses, so it does not need the folder to open.
+
 ## Give cards to a colleague
 
-- {{ui:Export card (JSON)}} saves the chosen card, and {{ui:Export all (JSON)}} every card, as one file with the curve and the sources.
+- {{ui:Export card (JSON)}} saves the chosen card, and {{ui:Export all (JSON)}} every card kept in this browser, as one file with the curve and the sources.
 - {{ui:Export card (CSV)}} saves one row per card for a spreadsheet. The curve is left out of a CSV.
 - {{ui:Import…}} reads a JSON or CSV file, checks every value, lists the cards it refused and why, and asks before replacing a card of the same name.
 

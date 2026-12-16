@@ -4,7 +4,7 @@
  *
  *   part.props = { fields: [{ id: 'u1', name, kind: 'text' | 'number' | 'yesno' | 'date' | 'pick', choices?: [string], value, stale? }] }
  *
- * Written only when there is a field. No geometry depends on it, so an older PartCraft builds the same part and ignores the key (no
+ * Written only when there is a field. No geometry depends on it (but a QR code naming one, 0.15 MW.648, which has its own file version), so an older PartCraft builds the same part and ignores the key (no
  * file version change). Values: text a string ('' empty); number a finite 64-bit number or '' (no unit, no expression); yesno true /
  * false; date 'YYYY-MM-DD' or ''; pick one of `choices` or ''. A pick value whose choice was taken away is kept with `stale: true`
  * until it is changed; without that mark a value that is not a choice is refused. Names are unique without regard to case.

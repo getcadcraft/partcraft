@@ -25,6 +25,7 @@
  * rpm when the tool has one. LATHE_FEED holds the starting feeds per revolution.
  */
 import { t } from './i18n.js';
+import { readHolder } from './cam-holder.js';   // 0.15 MW.822: a tool may carry its holder
 
 // labels are getters (read on use: workers import this before their language catalog arrives)
 export const KINDS = {
@@ -107,6 +108,7 @@ export function validateTool(tool) {
   if (T.kind === 'turn' && !(T.lead >= 45 && T.lead <= 120)) return t('mfg.tool.err.lead');
   if (T.kind === 'turn' && !(T.lead + T.angle < 180)) return t('mfg.tool.err.lead_insert');
   if (T.kind === 'groove' && !(T.cornerR >= 0 && T.cornerR <= T.d / 2)) return t('mfg.tool.err.groove_corner');
+  if (T.holder) { try { readHolder(T.holder); } catch (e) { return e.message; } }
   for (const k of ['vc', 'fz', 'rpm', 'feed']) if (T[k] !== null && !(T[k] > 0 && T[k] < 1e6)) return t('mfg.tool.err.override', { name: k });
   return null;
 }
@@ -131,6 +133,7 @@ export function readTool(j) {
     vc: optNum(j.vc, 'vc'), fz: optNum(j.fz, 'fz'), rpm: optNum(j.rpm, 'rpm'), feed: optNum(j.feed, 'feed'),
     lead: num(j.lead ?? 93, 0, 180, w('lead')),
   };
+  if (j.holder !== undefined && j.holder !== null) tool.holder = readHolder(j.holder);   // written only when used
   if (!Number.isInteger(tool.number) || !Number.isInteger(tool.flutes)) throw new Error(t('mfg.tool.err.whole'));
   const v = validateTool(tool);
   if (v) throw new Error(t('mfg.tool.err.bad', { why: v }));
@@ -246,11 +249,12 @@ export function readLibrary(src) {
     try { j = JSON.parse(src); } catch { throw new Error(t('mfg.lib.err.json')); }
   }
   if (!j || typeof j !== 'object' || j.format !== LIBRARY_FORMAT) throw new Error(t('mfg.lib.err.format'));
-  if (j.version !== LIBRARY_VERSION) throw new Error(j.version > LIBRARY_VERSION ? t('mfg.lib.err.newer') : t('mfg.lib.err.version'));
+  // version 2 (0.15 MW.335) adds router bits, which edgeprofile.js reads; the milling tools are read here either way
+  if (j.version !== LIBRARY_VERSION && j.version !== 2) throw new Error(j.version > 2 ? t('mfg.lib.err.newer') : t('mfg.lib.err.version'));
   if (!Array.isArray(j.tools) || j.tools.length > LIBRARY_MAX) throw new Error(t('mfg.lib.err.list'));
-  return j.tools.map((x, k) => readTool({ ...x, id: 'lib' + k }));
+  return j.tools.filter((x) => !(j.version === 2 && x?.kind === 'router')).map((x, k) => readTool({ ...x, id: 'lib' + k }));
 }
-const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead'].every((k) => a[k] === b[k]);
+const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead'].every((k) => a[k] === b[k]) && JSON.stringify(a.holder || null) === JSON.stringify(b.holder || null);
 /**
  * Put tools into a list: a tool that is already there (same kind, size, flutes and overrides) is skipped; one whose T number is
  * taken gets the next free number; ids are made new. → {tools (the whole list), added, skipped, renumbered [{name, from, to}]}
@@ -299,4 +303,92 @@ export function removeFromLibrary(index, storage = store()) {
   if (!(index >= 0 && index < list.length)) return false;
   list.splice(index, 1);
   try { storage.setItem(LIBRARY_KEY, exportLibrary(list)); return true; } catch { return false; }
+}
+
+// ---------------------------------------------------------------- tool cribs (0.15 MW.863): named sets of tools, added to a part in one step
+
+/** Where the cribs are kept, beside my saved tools. A crib's export is an ordinary tool library file (its name field = the crib's). */
+export const CRIB_KEY = 'partcraft.toolcribs';
+export const CRIB_MAX = 50;
+const cribName = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
+const sameName = (a, b) => cribName(a).toLocaleLowerCase() === cribName(b).toLocaleLowerCase();
+const stripIds = (tools) => tools.map(({ id, ...rest }) => rest);
+/** A stored crib → {name, tools} or null when it cannot be read. */
+function readCrib(e) {
+  try {
+    const name = cribName(e?.name);
+    if (!name) return null;
+    return { name, tools: readLibrary({ format: LIBRARY_FORMAT, version: LIBRARY_VERSION, tools: e.tools }) };
+  } catch { return null; }
+}
+/** The store as it lies: entries we cannot read stay in `all`, so writing back never drops them. */
+function cribStore(storage) {
+  let raw = null;
+  try { raw = storage && storage.getItem(CRIB_KEY); } catch { return { all: [], broken: null }; }
+  if (!raw) return { all: [], broken: null };
+  try {
+    const j = JSON.parse(raw);
+    if (Array.isArray(j?.cribs)) return { all: j.cribs, broken: null };
+  } catch { /* not JSON */ }
+  return { all: [], broken: raw };
+}
+function writeCribs(st, storage) {
+  try {
+    if (!storage) return false;
+    if (st.broken !== null) storage.setItem(CRIB_KEY + '.damaged', st.broken);   // keep what could not be read
+    storage.setItem(CRIB_KEY, JSON.stringify({ version: 1, cribs: st.all }));
+    return true;
+  } catch { return false; }
+}
+const cribAt = (all, name) => all.findIndex((e) => sameName(e?.name, name) && readCrib(e));
+/** The saved cribs. → {list [{name, tools}], damaged (true: something in the store could not be read)}; never throws. */
+export function savedCribs(storage = store()) {
+  const st = cribStore(storage), read = st.all.map(readCrib);
+  return { list: read.filter(Boolean), damaged: st.broken !== null || read.some((c) => !c) };
+}
+/** Save tools as a crib. → {ok, why: 'name'|'empty'|'many'|'exists'|'full'|'storage', name}; `replace` overwrites one of that name. */
+export function saveCrib(name, tools, storage = store(), { replace = false } = {}) {
+  const n = cribName(name);
+  if (!n) return { ok: false, why: 'name' };
+  if (!tools.length) return { ok: false, why: 'empty' };
+  if (tools.length > LIBRARY_MAX) return { ok: false, why: 'many' };
+  const st = cribStore(storage), at = cribAt(st.all, n);
+  if (at >= 0 && !replace) return { ok: false, why: 'exists', name: cribName(st.all[at].name) };
+  if (at < 0 && st.all.length >= CRIB_MAX) return { ok: false, why: 'full' };
+  const entry = { name: n, tools: stripIds(tools) };
+  if (!readCrib(entry)) return { ok: false, why: 'tools' };
+  if (at >= 0) st.all[at] = entry; else st.all.push(entry);
+  return writeCribs(st, storage) ? { ok: true, name: n } : { ok: false, why: 'storage' };
+}
+/** → {ok, why: 'name'|'gone'|'exists'|'storage', name} */
+export function renameCrib(from, to, storage = store()) {
+  const n = cribName(to);
+  if (!n) return { ok: false, why: 'name' };
+  const st = cribStore(storage), at = cribAt(st.all, from), other = cribAt(st.all, n);
+  if (at < 0) return { ok: false, why: 'gone' };
+  if (other >= 0 && other !== at) return { ok: false, why: 'exists', name: cribName(st.all[other].name) };
+  st.all[at] = { ...st.all[at], name: n };
+  return writeCribs(st, storage) ? { ok: true, name: n } : { ok: false, why: 'storage' };
+}
+export function deleteCrib(name, storage = store()) {
+  const st = cribStore(storage), at = cribAt(st.all, name);
+  if (at < 0) return false;
+  st.all.splice(at, 1);
+  return writeCribs(st, storage);
+}
+/**
+ * A tool library file as a new crib, named by the file's name field, else `fallback`; a taken name gets a number, so nothing is
+ * overwritten. Throws readLibrary's reasons. → {ok, why: 'empty'|'full'|'storage', name, count}
+ */
+export function importCrib(src, fallback, storage = store()) {
+  const tools = readLibrary(src);
+  if (!tools.length) return { ok: false, why: 'empty' };
+  let file = '';
+  try { file = cribName((typeof src === 'string' ? JSON.parse(src) : src).name); } catch { /* read above */ }
+  const base = file || cribName(fallback) || 'Crib';   // i18n-ignore: a name of last resort
+  const st = cribStore(storage);
+  let name = base;
+  for (let k = 2; cribAt(st.all, name) >= 0; k++) name = base.slice(0, 74).trim() + ' (' + k + ')';
+  const r = saveCrib(name, tools, storage);
+  return r.ok ? { ok: true, name: r.name, count: tools.length } : { ok: false, why: r.why };
 }

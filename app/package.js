@@ -117,13 +117,14 @@ export function packageList(doc) {
   const whole = async (env) => {
     const builds = new Map();
     for (const pid of Object.keys(asm.parts)) { const r = solid(await env.regen(pid)); builds.set(pid, { ...r, mesh: shownMesh(asm.parts[pid].part, r, { hidden: false }) }); }
-    return { builds, items: asm.instances.map((i) => ({ pid: i.part, name: i.name, matrix: env.world.get(i.id), mesh: builds.get(i.part).mesh })) };
+    const s = env.split?.(asm, builds) || { a: asm, builds };   // MW.782: a copy an assembly cut changes is a part of its own
+    return { builds: s.builds, parts: s.a.parts, items: s.a.instances.map((i) => ({ pid: i.part, name: i.name, matrix: env.world.get(i.id), mesh: s.builds.get(i.part).mesh })) };
   };
   if (asm) {
     add('stl:whole', 'stl', 'neutral/', base, '.stl', asm.name || base, async (env) => stlBinary(assemblyMesh((await whole(env)).items), base));
     add('3mf:whole', '3mf', 'neutral/', base, '.3mf', asm.name || base, async (env) => {
       const w = await whole(env);
-      return assembly3mf(asm.name, new Map(Object.entries(asm.parts).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh }])), w.items);
+      return assembly3mf(asm.name, new Map(Object.entries(w.parts).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh }])), w.items);
     });
     add('step:whole', 'step', 'neutral/', base, '.step', asm.name || base, async (env) => {
       if (!env.asmStep) throw new Error(t('mw224.why.asm_step'));

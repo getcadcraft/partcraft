@@ -8,6 +8,10 @@
  *     banner()        the shared file's line (name, Update, Unlink, "changed", names a local one stands in front of), or null
  *   }
  *
+ * 0.15 MW.556, "Follow the file" for a part opened on its own, on the assembly's rules (asm-params-ui.js): the kept file is
+ * looked at every two seconds (and on focus) while nothing is being edited or typed, a change is one undo step, and a file
+ * already taken is not taken again after Undo. The tick is kept with the link in the part. Host: idle(), alone(), fresh().
+ *
  * Reading the linked file again: the desktop app keeps its path, a browser with file handles keeps the handle, both on this
  * device only (never in the part file); otherwise Update asks for the file again.
  */
@@ -16,8 +20,11 @@ import { getHost } from "./host.js";
 import { LIMITS } from './params.js';
 import * as PS from './params-share.js';
 import { t } from './i18n.js';
+import { orderedParams } from './params-groups.js';
+import { planUpdate, changeWords } from './asm-params.js';
 
 const DB = 'cadcraft-partcraft-shared', STORE = 'files';
+const FOLLOW_MS = 2000;
 const kept = new Map();   // link id → { handle } | { path }: also for a browser that cannot store a handle
 
 function db() {
@@ -51,6 +58,7 @@ export function mountShare({ host, edit, render }) {
   let checked = null;        // { part, id, hash }: the part whose file was last looked at
   let changed = false;
   window.addEventListener('focus', () => { if (checked) { checked = null; render(); } });
+  const seen = new Map();   // link id → hash of the file's text last taken (or found unchanged): Undo must not be taken back by Follow
 
   /** Ask for a CSV file. → { name, text, rec } or null (cancelled, or too large: said). */
   async function pick() {
@@ -90,7 +98,7 @@ export function mountShare({ host, edit, render }) {
     const p = host.part().params;
     if (!p || !(p.vars.length || p.shared)) { host.status(t('share.nothing'), true); return; }
     const file = host.fileBase() + ' parameters.csv';   // i18n-ignore: download file name
-    host.download('﻿' + PS.listCsv(p), file, 'text/csv');
+    host.download('﻿' + PS.listCsv(orderedParams(host.part())), file, 'text/csv');
     host.status(t('share.exported', { file }));
   }
   async function importList() {
@@ -129,8 +137,9 @@ export function mountShare({ host, edit, render }) {
         buttons: [['cancel', t('ui.params.cancel'), 'pc-btn btn-line btn-xs-cc'], ['link', t('share.link.anyway'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (ch !== 'link') return;
     }
-    const res = edit(label, (p) => { p.shared = r.shared; return { ok: true }; });
+    const res = edit(label, (p) => { p.shared = p.shared?.follow ? { ...r.shared, follow: true } : r.shared; return { ok: true }; });
     if (res.ok === false) { host.status(res.error, true); return; }
+    seen.set(id, r.shared.hash);
     changed = false;
     if (got.rec) await remember(id, got.rec);
     if (!res.applied?.errors?.length) host.status(t(done, { file: r.shared.name, n: r.shared.vars.length }));
@@ -163,6 +172,74 @@ export function mountShare({ host, edit, render }) {
     if (r.ok === false) host.status(r.error, true); else host.status(t('share.unlinked', { file: name }));
   }
 
+  // ---------------------------------------------------------------- Follow the file (0.15 MW.556)
+  let looking = false, typing = null, held = false;   // a box half typed in, or the pointer held down (a slider or a drag)
+  document.addEventListener('input', (e) => { if (e.target.matches?.('input, textarea')) typing = e.target; }, true);   // i18n-ignore: a selector
+  document.addEventListener('change', () => { typing = null; }, true);
+  window.addEventListener('pointerdown', () => { held = true; }, true);
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { held = false; }, true);
+  const busy = () => held || (typing && typing === document.activeElement) || !host.idle();
+
+  /** The followed file has a new text: the same work as Update, without questions; lines not read are named. */
+  function follow(part, got) {
+    const { id, name } = part.params.shared;
+    const plan = planUpdate({ instances: [{ part: id }], parts: { [id]: { part } } }, name, got.text);
+    seen.set(id, PS.textHash(got.text));   // also a file that cannot be read: said once
+    if (!plan.ok) { host.status(plan.error, true); return; }
+    if (!plan.parts.length) return;
+    const res = edit(t('mw556.undo.followed', { file: name }), (p) => { p.shared = plan.shared.get(id); return { ok: true }; });
+    if (res.ok === false) { host.status(res.error, true); return; }
+    changed = false;
+    const errors = res.applied?.errors || [];
+    const said = [t('mw556.part.followed', { file: name, values: changeWords(plan.changes) || t('mw556.no_values') })];
+    if (plan.bad.length) said.push(t('mw556.left_out', { list: plan.bad.slice(0, 5).map((b) => t('share.report.bad_line', { line: b.line, name: b.name || '?', why: b.why })).join('; ') }));
+    if (errors.length) said.push(t('mw556.failed', { list: errors.slice(0, 3).map((e) => e.message).join('; ') }));
+    host.status(said.join(' '), !!(errors.length || plan.bad.length));
+    render();
+  }
+  /** One look at the followed file. Nothing happens while something is being edited or typed. */
+  async function look() {
+    if (host.fresh()) seen.clear();   // a document just opened: no step yet to have undone
+    const part = host.part(), shared = part?.params?.shared;
+    if (looking || !shared?.follow || document.hidden || !host.alone() || busy()) return;
+    looking = true;
+    try {
+      const got = await reread(shared, false);
+      const now = host.part();
+      if (!got || now !== part || now.params?.shared?.id !== shared.id || !now.params.shared.follow || busy()) return;
+      const hash = PS.textHash(got.text);
+      if (seen.get(shared.id) === hash) return;
+      if (hash === now.params.shared.hash) { seen.set(shared.id, hash); return; }
+      follow(now, got);
+    } finally { looking = false; }
+  }
+  const run = () => { look().catch((e) => host.status(e.message, true)); };
+  setInterval(run, FOLLOW_MS);
+  window.addEventListener('focus', run);
+
+  async function setFollow(on) {
+    const r = edit(t('mw556.undo.follow'), (p) => {
+      if (on) p.shared.follow = true; else delete p.shared.follow;
+      return { ok: true };
+    });
+    if (r.ok === false) { host.status(r.error, true); render(); return; }
+    render();
+    if (!on) return;
+    const shared = host.part().params.shared;
+    seen.delete(shared.id);
+    const got = await reread(shared, true);   // a click: the browser may ask for permission here
+    if (!got) host.status(t('mw556.part.none', { file: shared.name }), true); else await look();
+  }
+  /** The tick and, when the file cannot be reached here, a line that says so. */
+  function followBlock(shared) {
+    if (!host.alone()) return [];   // a part of the assembly: the assembly's own tick follows the file
+    const tick = el('input', { type: 'checkbox', checked: !!shared.follow, dataset: { shareFollow: '' } });
+    tick.addEventListener('change', () => { setFollow(tick.checked).catch((e) => host.status(e.message, true)); });
+    const away = el('p', { className: 'pc-note', hidden: true, dataset: { shareAway: '' } }, t('mw556.part.away'));
+    if (shared.follow) reread(shared, false).then((got) => { away.hidden = !!got; }, () => { away.hidden = false; });
+    return [el('label', { className: 'pc-check' }, tick, ' ' + t('mw556.follow')), away];
+  }
+
   const button = (key, run, data) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t(key + '_title'), onclick: () => { Promise.resolve(run()).catch((e) => host.status(e.message, true)); }, dataset: data }, t(key));
 
   function actions() {
@@ -185,6 +262,7 @@ export function mountShare({ host, edit, render }) {
       el('p', {}, el('i', { className: 'bi bi-link-45deg', 'aria-hidden': 'true' }), ' ', t('share.file', { file: shared.name, n: shared.vars.length })),   // i18n-ignore: icon class name
       changed ? el('p', { className: 'pc-perr', role: 'status', dataset: { sharedChanged: '' } }, t('share.changed')) : null,
       front.length ? el('p', { className: 'pc-muted', dataset: { sharedFront: front.join(' ') } }, t('share.local_wins', { names: front.join(', '), n: front.length })) : null,
+      ...followBlock(shared),
       el('div', { className: 'pc-actions' }, button('share.btn.update', update, { paramsUpdate: '' }), button('share.btn.unlink', unlink, { paramsUnlink: '' })));
   }
   return { actions, banner };

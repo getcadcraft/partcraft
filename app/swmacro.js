@@ -1292,6 +1292,7 @@ export function partToSwb(input, opts = {}) {
   function emitRevolve(f, i) {
     if (!needSketch(f)) return;
     if (f.thin) return skip(f, t('xch.swm.why.thin'));   // 0.14 MW.168
+    if (f.end || f.reverse) return skip(f, t('xch.swm.why.revolve_end'));   // 0.15 MW.652
     const sk = part.features.find((g) => g.id === f.sketch).sketch;
     let axisKey = '';
     if (f.axis && typeof f.axis === 'object') return skip(f, t('xch.swm.why.axis_outside'));
@@ -1319,6 +1320,7 @@ export function partToSwb(input, opts = {}) {
     const skf = part.features.find((g) => g.id === f.sketch);
     const info = sketchInfo.get(f.sketch);
     const pts = loosePoints(skf.sketch).filter((p) => !p.construction);
+    if (f.corners) return skip(f, t('xch.swm.why.four_corners'));   // 0.15 MW.741: its positions are not the sketch's points
     if (!pts.length) return skip(f, t('xch.swm.why.no_points'));
     const thread = f.kind === 'tapped' ? holeThread(f.size) : null;
     if (f.kind === 'tapped' && !thread) return skip(f, t('xch.swm.why.thread_unknown'));
@@ -1378,6 +1380,7 @@ export function partToSwb(input, opts = {}) {
       second = 'feat2';
     }
     if (f.far && f.kind !== 'tapped') note(t('xch.swm.note.far_side', { name: f.name }));   // 0.14 MW.189
+    if (f.printShape) note(t('xch.swm.note.print_shape', { name: f.name }));   // 0.15 MW.649
     body.push(...tail(f, i, { dims, flip: 'feat', flip2: second }));
     proc(`Step_${i + 1}`, `${f.name}: ${f.kind} hole Ø${d} at ${pts.length} point${pts.length > 1 ? 's' : ''} of ${swNames.get(f.sketch)}, written as cut${second ? 's' : ''}`, body, LOCALS);   // i18n-ignore: VBA macro text
     steps.push(`Step_${i + 1}`); carried.add(f.id);
@@ -1462,7 +1465,9 @@ export function partToSwb(input, opts = {}) {
   }
 
   function emitEdges(f, i) {
+    if (f.type === 'fillet' && Array.isArray(f.full)) return skip(f, t('xch.swm.why.fillet_full'));   // 0.15 MW.891
     if (f.type === 'fillet' && f.by === 'width') return skip(f, t('xch.swm.why.fillet_width'));   // 0.14 MW.136
+    if (f.type === 'chamfer' && f.mode === 'corner') return skip(f, t('xch.swm.why.chamfer_corner'));   // MW.769
     const rg = ctx.at(i) || ctx.regen;
     if (!rg) return skip(f, t('xch.swm.why.edges_kernel'));
     const pts = f.edges.map((e) => edgePoint(rg, e));
@@ -1491,6 +1496,7 @@ export function partToSwb(input, opts = {}) {
   }
 
   function emitShell(f, i) {
+    if (f.walls?.length) return skip(f, t('xch.swm.why.shell_walls'));   // 0.15 MW.894
     const rg = ctx.at(i) || ctx.regen;
     if (!rg) return skip(f, t('xch.swm.why.faces_kernel'));
     const pts = f.faces.map((r) => faceRefPoint(rg, r));

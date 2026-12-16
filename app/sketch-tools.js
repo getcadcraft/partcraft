@@ -678,3 +678,21 @@ export function addOutline(sk, frame, mesh) {
   const r = SEC.addShapes(sk, shapes, { kind: 'outline', group: SEC.newGroup(sk) });
   return { made: r.made, dropped: 0, err: r.err, count: r.made.length, kind: 'outline' };
 }
+
+/**
+ * 0.15 ORS4.24: the outline of the region the part sweeps when it turns about a line of the sketch (`axisId`, a line or construction line):
+ * fixed curves that follow the part, the profile a Revolve of the sketch would turn into the same solid of revolution.
+ * → { made, dropped, err (mm: the largest of the fitting error and the step along the axis), count, kind, side }
+ */
+export function addSwept(sk, frame, mesh, axisId) {
+  const ax = axisId && S.byId(sk, axisId);
+  if (!ax || ax.type !== 'line') throw new Error(tr('model.sketch_tools.swept_axis'));
+  const a = S.pointXY(sk, ax.p1), b = S.pointXY(sk, ax.p2);
+  const axis = [a[0], a[1], b[0] - a[0], b[1] - a[1]].map((v) => Math.round(v * 1e9) / 1e9);
+  if (!(Math.hypot(axis[2], axis[3]) > 0)) throw new Error(tr('model.sketch_tools.swept_axis'));
+  const sw = SEC.sweptOutlineMesh(mesh, frame, axis);
+  if (!sw.chains.length) throw new Error(tr('model.sketch_tools.swept_none'));
+  const shapes = SEC.fitChains(sw.chains);
+  const r = SEC.addShapes(sk, shapes, { kind: 'sweep', group: SEC.newGroup(sk), axis });
+  return { made: r.made, dropped: 0, err: Math.max(r.err, sw.res / 2), count: r.made.length, kind: 'sweep', side: sw.side };
+}

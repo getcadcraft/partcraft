@@ -12,7 +12,7 @@ A grayed-out item cannot act right now. Hover over it: its tooltip says why, for
 
 | Action | Key | In a sketch | In the history | In an assembly |
 |---|---|---|---|---|
-| Copy | {{key:Mod+C}} | The selected points and curves | The selected sketch, extrude, revolve or hole (with its sketch) | The selected part |
+| Copy | {{key:Mod+C}} | The selected points and curves | The selected step, or several steps picked together | The selected part |
 | Cut | {{key:Mod+X}} | Copy, then delete them | Copy, then delete the feature | Copy, then remove the part |
 | Paste | {{key:Mod+V}} | The copy follows the pointer; click where it goes | Adds the copy at the end of the history | A new copy beside the other parts |
 | Paste in place | {{key:Mod+Shift+V}} | At the same coordinates | Same as Paste | In the same place as the copied part |
@@ -47,17 +47,24 @@ To repeat a hole center or a slot several times, copy it once and paste it sever
 
 ## In the history
 
-1. Click a sketch, an extrude, a revolve or a hole in the history.
-2. {{key:Mod+C}} copies it. A sketch-based feature is copied together with its sketch.
-3. {{key:Mod+V}} adds the copy at the end of the history (at the rollback bar when you have rolled back), with new names such as Sketch3 and Extrude2.
+1. Click a step. To copy several, Shift-click another to take the steps between them, or Ctrl-click (⌘-click on a Mac) to add or remove single steps.
+2. {{key:Mod+C}} copies them. An extrude, revolve or hole brings its sketch with it.
+3. {{key:Mod+V}} adds the copies at the end of the history (at the rollback bar when you have rolled back), in the same order, with new names such as Sketch3 and Extrude2.
 
-The copy sits on the same plane or face as the original, so it builds on top of it and the part looks the same. Select the new sketch and change its plane in the right panel, or open it and drag or re-dimension the profile, to move the copy.
+What can be copied: sketches, extrudes, revolves, holes, patterns (linear, circular, at points), mirrors, fillets, chamfers and shells. Other steps cannot yet, and imported solids cannot.
 
-- Paste into **another part**: open that part and press {{key:Mod+V}}. When the copy's sketch was on a face that part does not have, it goes on the front plane, and the status bar says so.
+**Links inside the group stay inside the group.** A pasted sketch on a face of a pasted extrude sits on the new face, and a pasted pattern repeats the pasted hole. The copy is separate: changing the original does not change it. One {{key:Mod+Z}} takes the whole group back.
+
+- **A pattern or mirror** copies only together with what it repeats. Otherwise PartCraft names the step to add to the selection. A mirror of the whole body needs every solid step before it.
+- **A fillet, chamfer or shell** keeps its size but not its edges or faces: names picked on one solid could match the wrong ones on another. The pasted step is flagged in the history and waits. Select it, choose {{ui:Pick edges}} or {{ui:Pick faces}}, click them, then {{ui:Done picking}}.
+- **A link to a step you did not copy** (the face a sketch sits on, the line a pattern runs along) is kept when that step is in the part you paste into: the same part, unchanged or not. In another part it is replaced by a default (the front plane, the X direction and so on) and the status bar says so; set it in the right panel.
+- **Equations** that drive a copied size are not copied: the copy takes the number it has now.
+
+A copy sits on the same plane or face as the original, so it builds on top of it and the part looks the same. Select a pasted sketch and change its plane in the right panel, or open it and drag or re-dimension the profile, to move the copy.
+
+- Paste into **another part**: open that part and press {{key:Mod+V}}.
 - {{ui:Duplicate}} does copy and paste in one step, inside the same part.
-- {{ui:Cut}} copies the feature, then deletes it (asking first if other features use it).
-
-Patterns, mirrors, fillets, chamfers, shells and imported solids cannot be copied: they hang on edges, faces or features picked in this part. Copy the sketch or the feature they are built on instead, or pattern it with {{ui:Linear}} or {{ui:Circular}}.
+- {{ui:Cut}} copies the steps, then deletes them (asking first).
 
 ## In an assembly
 

@@ -553,6 +553,16 @@ const cli = (...args) => { const r = spawnSync(process.execPath, [CLI, ...args],
   ok(r.code === 1 && /broken\.pcscript:3: There is no feature called "Nope"/.test(r.out), 'a script error prints file:line and exits 1');
   ok(cli('nonsense').code === 2 && cli('info').code === 2 && cli('info', 'missing.json').code === 2 && cli('build', 'bracket.partcraft.json').code === 2 && cli('info', 'x', '--bogus').code === 2, 'bad usage exits 2 (unknown command, missing file, no --out, unknown option)');
   ok(cli('--help').code === 0 && /partcraft check/.test(cli('--help').out), '--help prints the usage');
+  // MW.801: guides — the list, one guide with its example (the output runs), an unknown name
+  {
+    const { SCRIPT_GUIDES } = await import(path.join(REPO, 'public_html/assets/apps/partcraft/dev/script-ref-tools.js'));
+    let g = cli('guides');
+    ok(g.code === 0 && SCRIPT_GUIDES.every((x) => g.out.split('\n').some((l) => l.startsWith(x.name + ' ') && l.endsWith(x.title))), 'guides lists every guide with its title');
+    ok(SCRIPT_GUIDES.every((x) => { const o = cli('guides', x.name); if (o.code !== 0 || !o.out.includes(x.title) || !o.out.includes(x.text) || !o.out.includes(x.script)) return false; fs.writeFileSync(path.join(TMP, 'guide.craft'), o.out); return cli('run', 'guide.craft').code === 0; }), 'guides <name> prints the text and the example, and the output saved as a script runs');
+    g = cli('guides', 'nope');
+    ok(g.code === 2 && SCRIPT_GUIDES.every((x) => g.err.includes(x.name)), 'an unknown guide exits 2 and names the guides');
+    ok(cli('guides', '--json').json?.guides.length === SCRIPT_GUIDES.length && cli('guides', 'patterns', '--json').json?.guide.script === SCRIPT_GUIDES.find((x) => x.name === 'patterns').script && cli('guides', 'a', 'b').code === 2 && /partcraft guides/.test(cli('--help').out), 'guides --json, two names refused, --help names the command');
+  }
   const tampered = JSON.parse(P.toJSON(part)); tampered.params.links[0].target = 'f77.depth';
   fs.writeFileSync(path.join(TMP, 'tampered.partcraft.json'), JSON.stringify(tampered));
   r = cli('params', 'tampered.partcraft.json');

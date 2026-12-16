@@ -16,7 +16,13 @@
  *   simplify(instances, { hidden, smallerThan, hollows, size }) → { kept, left: [{ id, name, why: 'hidden' | 'small' }], stats }
  *   simplifySteps(instances, opts)  the same as a generator that yields { done, total } after each direction (the card stays alive)
  *   joined(M, kept, { hollows }) → { ok: true, mesh, pieces, hollows, volume } | { ok: false, code: 'not-solid', names }   M: manifold-3d
+ *   solidPart(solid, { name, sizeUnits, ownUnit, measureUnits }) → a part with one fixed body holding the joined solid (MW.883)
  */
+
+import { newPart } from './part.js';
+import { addFixedBody } from './fixedbody.js';
+import { cleanBodyName } from './bodies.js';
+import { encodeMesh } from './meshimport.js';
 
 export const PICTURE = 512;
 export const MIN_PIXELS = 4;
@@ -337,6 +343,23 @@ export function joined(M, kept, { hollows = true } = {}) {
   } finally {
     for (const s of made) { try { s.delete(); } catch { /* already gone */ } }
   }
+}
+
+// ---------------------------------------------------------------- the joined solid as a part of its own (0.15 MW.883)
+
+/** A new part with one feature: a fixed mesh body holding `solid` (what joined() answered, millimetres), in the assembly's units. */
+export function solidPart(solid, { name, sizeUnits = null, ownUnit = null, measureUnits = null }) {
+  const { positions, indices } = solid.mesh, to = new Int32Array(positions.length / 3).fill(-1), pos = [];
+  // only the vertices a triangle uses go into the file
+  const idx = Uint32Array.from(indices, (v) => {
+    if (to[v] < 0) { to[v] = pos.length / 3; pos.push(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]); }
+    return to[v];
+  });
+  const part = newPart(name);
+  for (const [k, v] of Object.entries({ sizeUnits, ownUnit, measureUnits })) if (v) part[k] = structuredClone(v);
+  const body = cleanBodyName(name) || 'Body';   // i18n-ignore: the name when the assembly has none
+  addFixedBody(part, { name: body, mesh: encodeMesh({ positions: pos, indices: idx }), solids: [{ name: body, tris: idx.length / 3 }] }, body);
+  return part;
 }
 
 // ---------------------------------------------------------------- envelope: the one solid, coarsened to a detail size (0.15 MW.632)

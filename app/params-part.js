@@ -27,6 +27,7 @@ import { readParams, hasParams, emptyParams, applyParams, evaluateVars, describe
 import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { typeOver, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
 import { isScriptStep, declaredOf } from './script-feature.js';   // 0.14 MW.434: a script step's number values take =expressions
+import { syncSketchPictures } from './picture-params.js';   // 0.15 MW.690
 import { t as tr } from './i18n.js';
 
 const POS = 1e-6;   // the smallest size readPart accepts for a depth / diameter / radius
@@ -83,13 +84,19 @@ const DESIGN_FIELDS = [
   ['hole', 'csinkD', lbl('model.params_part.field.countersink_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'csink' })],
   ['hole', 'farD', lbl('model.params_part.field.far_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' || f.far === 'csink' })],   // 0.14 MW.189
   ['hole', 'farDepth', lbl('model.params_part.field.far_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' })],
+  ['hole', 'roofTip', lbl('holeshape.tip', { kind: 'angle', min: 60, max: 120, when: (f) => !!f.printShape })],   // 0.15 MW.649
+  ['hole', 'roundUpTo', lbl('holeshape.upto', { kind: 'length', min: POS, max: MAXL, when: (f) => f.printShape === 'auto' })],
   ['hole', 'threadDepth', lbl('model.params_part.field.thread_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'tapped' })],
   // 0.14 MW.159: the nut pocket's numbers
   ['hole', 'nutAF', lbl('model.params_part.field.nut_width', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'nut' })],
   ['hole', 'nutDepth', lbl('model.params_part.field.nut_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'nut' })],
   ['hole', 'gap', lbl('model.params_part.field.nut_gap', { kind: 'length', min: 0, max: 5, when: (f) => f.kind === 'nut' })],
   ['hole', 'turn', lbl('model.params_part.field.nut_turn', { kind: 'angle', min: -360, max: 360, when: (f) => f.kind === 'nut' })],
-  ['chamfer', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'two' })],
+  ['hole', 'nutSink', lbl('model.params_part.field.nut_sink', { kind: 'length', min: 0, max: MAXL, when: (f) => f.kind === 'nut' && f.nutSink > 0 })],   // 0.15 MW.741
+  ['hole', 'cornerU', lbl('model.params_part.field.corner_u', { kind: 'length', min: POS, max: MAXL, when: (f) => f.corners === true })],
+  ['hole', 'cornerV', lbl('model.params_part.field.corner_v', { kind: 'length', min: POS, max: MAXL, when: (f) => f.corners === true })],
+  ['chamfer', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'two' || (f.mode === 'corner' && !!f.three) })],
+  ['chamfer', 'd3', lbl('model.params_part.field.third_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'corner' && !!f.three })],   // MW.769
   ['chamfer', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: 0.001, max: 89.999, when: (f) => f.mode === 'angle' })],
   ['fillet', 'r2', lbl('model.params_part.field.end_radius', { kind: 'length', min: POS, max: 1e5 })],
   ['fillet', 'w', lbl('model.params_part.field.width', { kind: 'length', min: POS, max: 1e5, when: (f) => f.by === 'width' })],   // 0.14 MW.136
@@ -184,7 +191,7 @@ function targets(part) {
       dimsOf(f.sketch).forEach((c, i) => {
         const key = f.id + '.' + c.id;
         const ang = c.type === 'angle';
-        const min = ang ? 0 : c.type === 'radius' || c.type === 'diameter' ? POS : 0;
+        const min = ang ? 0 : c.type === 'radius' || c.type === 'diameter' || c.type === 'arclength' || c.side ? POS : 0;
         out.set(key, {
           label: `${f.name} D${i + 1} (${DIM_LABEL(c.type)})`, kind: ang ? 'angle' : 'length', min, max: ang ? 180 : MAXL, integer: false, feature: f.id, constraint: c.id, dim: `D${i + 1}`,
           get: () => c.value, set: (v) => { remember(part, key, c.value); c.value = v; },
@@ -228,7 +235,7 @@ function dimLabel(f, c) {
   return `${f.name} D${i + 1}`;
 }
 
-export const partAdapter = { targets, afterApply };
+export const partAdapter = { targets, afterApply, sync: (part) => applyPartParams(part) };   // sync: a part with picture parameters and no table (0.15 MW.690)
 
 /** "f3.depth" → ["f3", "depth"]. */
 export function splitKey(key) {
@@ -251,8 +258,11 @@ export function tidyParams(part) { if (part.params && !hasParams(part.params)) d
 
 /** Forward: resolve every variable and equation into the part. → applyParams' result. */
 export function applyPartParams(part, opts = {}) {
+  if (!opts.overrides) syncSketchPictures(part);   // 0.15 MW.690: curves from a picture parameter follow its choice (before the equations solve the sketches)
   if (!hasParams(part.params)) return { ok: true, values: new Map(), errors: [], changed: [] };
-  return applyParams(part, part.params, partAdapter, opts);
+  const r = applyParams(part, part.params, partAdapter, opts);
+  if (!opts.overrides) syncSketchPictures(part);   // again: a Follows formula reads the values just worked out
+  return r;
 }
 
 /** Is this target driven by an equation? → the link or null. */
@@ -304,7 +314,7 @@ export function paramsReport(part) {
   const p = part.params || emptyParams();
   const ev = evaluateVars(p);
   const row = (v) => ({ name: v.name, expr: v.expr, note: v.note || '', from: v.from || null, value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null });
-  const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav }));
+  const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav, group: v.group || '' }));   // group: 0.15 MW.673
   const shared = sharedOnly(p).map(row);   // 0.14 MW.227
   const all = targets(part), byId = new Map(part.features.map((f) => [f.id, f]));   // once, not once per equation (0.7 D7.51: 558 equations took 370 ms)
   const links = describeLinks(part, p, partAdapter, all).map((l) => ({ ...l, name: targetName(part, l.target, all, byId) }));

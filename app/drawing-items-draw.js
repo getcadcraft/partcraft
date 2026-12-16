@@ -238,9 +238,10 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       texts.push({ x: c[0], y: c[1] - 1.1, size: letter.length > 2 ? 2.2 : 3.2, text: letter, anchor: 'middle', bold: true });
       Object.assign(entry, { box: boxOfSegs(segs), text: letter, pending: !q.rid }, q.rid && !row ? { lost: true } : {});
     } else if (q.kind === 'balloon') {
-      const live = asm ? asm.pointOn(q, m) : null;
+      const own = q.body !== undefined ? model?.bodies : null;   // 0.15 FX.1026: a balloon on a body of a part
+      const live = own ? own.pointOn(q, m) : asm ? asm.pointOn(q, m) : null;
       const a = live || m.toSheet(q.at[0], q.at[1]);
-      const n = asm ? asm.numberOf(q.inst) : null;
+      const n = own ? own.numberOf(q.body) : asm ? asm.numberOf(q.inst) : null;
       const lost = !live || n === null;
       const c = [a[0] + q.off[0], a[1] + q.off[1]], label = n === null ? '?' : String(n);
       const r = Math.max(BALLOON_R, textWidth(label, 3.5, true) / 2 + 1.2);
@@ -249,7 +250,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       if (d > r) layer(0.18).push([c[0] + (a[0] - c[0]) / d * r, c[1] + (a[1] - c[1]) / d * r, a[0], a[1]]);
       dot(fills, a);
       texts.push({ x: c[0], y: c[1] - 1.25, size: 3.5, text: label, anchor: 'middle', bold: true });
-      Object.assign(entry, { box: [c[0] - r, c[1] - r, c[0] + r, c[1] + r], anchor: a, text: label, inst: q.inst }, lost ? { lost: true } : {});
+      Object.assign(entry, { box: [c[0] - r, c[1] - r, c[0] + r, c[1] + r], anchor: a, text: label, ...(q.body !== undefined ? { body: q.body } : { inst: q.inst }) }, lost ? { lost: true } : {});
     }
     if (ink) for (const [list, from] of [[fills, fills0], [texts, texts0]]) for (let i = from; i < list.length; i++) list[i] = { ...list[i], color: ink };
     items.push(entry);

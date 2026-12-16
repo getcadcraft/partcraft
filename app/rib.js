@@ -3,11 +3,12 @@
  * rib.js — the Rib feature's data (DOM-free; 0.4 P20). brep-rib.js builds it with OpenCascade.
  *
  *   rib { sketch, t, side: 'mid' | 'front' | 'back', flip }
- *     An open chain of lines in a sketch (one line, or several end to end) is the rib's free edge. The rib fills the sketch
+ *     An open chain of lines, arcs, splines and elliptical arcs in a sketch (one piece, or several end to end) is the rib's
+ *     free edge (0.14 MW.384: arcs; 0.15 MW.714: splines and ellipses, Exact Solids only). The rib fills the sketch
  *     plane from that edge to the body, on the side toward the body's centre of mass (flip: the other side; the same whichever
  *     end was drawn first), `t` thick across the plane: centred on it
- *     (mid) or all on the side of the plane's normal (front) or against it (back). The chain's end lines are carried on
- *     until they meet the body, so it may stop short of the walls. A side where the edge never meets the body is refused.
+ *     (mid) or all on the side of the plane's normal (front) or against it (back). The chain is carried on past both ends along
+ *     its end tangents until it meets the body, so it may stop short of the walls. A side where the edge never meets the body is refused.
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';

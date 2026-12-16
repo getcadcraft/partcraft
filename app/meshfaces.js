@@ -165,6 +165,9 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
   const edgeTris = new Map();
   const ekey = (u, v) => (u < v ? u * 4294967296 + v : v * 4294967296 + u);
+  const joinOf = surfKey.map(([ti, k]) => toolSurfs[ti][k].join || null);   // 0.15 ORS4.27: surfaces merged by Merge faces read as one
+  // 0.15 MW.896: two planes of one name that touch (a bend rebuilt on a wall: the tool's piece of the wall and the wall's own) are one face
+  const planeName = surfKey.map(([ti, k]) => { const s = toolSurfs[ti][k]; return s.type === 'plane' && s.name && !s.split ? s.name : null; });
   for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
     const u = I[t * 3 + k], v = I[t * 3 + (k + 1) % 3], key = ekey(u, v);
     const l = edgeTris.get(key);
@@ -173,7 +176,7 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   for (const tris of edgeTris.values()) {
     if (tris.length !== 2) continue;
     const [p, q] = tris;
-    if (surfOf[p] >= 0 && surfOf[p] === surfOf[q]) { const rp = find(p), rq = find(q); if (rp !== rq) parent[rp] = rq; }
+    if (surfOf[p] >= 0 && surfOf[q] >= 0 && (surfOf[p] === surfOf[q] || (joinOf[surfOf[p]] && joinOf[surfOf[p]] === joinOf[surfOf[q]]) || (planeName[surfOf[p]] && planeName[surfOf[p]] === planeName[surfOf[q]]))) { const rp = find(p), rq = find(q); if (rp !== rq) parent[rp] = rq; }
   }
   const triFace = new Int32Array(nt).fill(-1);
   const faces = [];
@@ -196,6 +199,8 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   const faceRecs = faces.map((f) => {
     const s = f.s, at = f.area > 0 ? [f.cx / f.area, f.cy / f.area, f.cz / f.area] : [0, 0, 0];
     const rec = { name: s.name || null, type: s.type === 'ellipsoid' ? 'other' : s.type, area: f.area, at };
+    if (s.split) rec.split = true;   // 0.15 MW.820: one half of a Split face (Move face and Scale face look for it)
+    if (s.was?.length) rec.was = [...s.was];   // 0.15 ORS4.27: the names this face took in (Merge faces); references to them find it
     if (s.type === 'plane') {
       // the outward normal is the triangles' (a cut's face points back into the tool)
       const sign = V.dot([f.nx, f.ny, f.nz], s.n) < 0 ? -1 : 1;
@@ -250,6 +255,10 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
       const at = V.add(V.mul(pts[mi - 1], f0), V.mul(pts[mi], 1 - f0));
       const names = [faceRecs[fa].name || '?', faceRecs[fb].name || '?'].sort();
       const rec = { faces: names, key: names.join('|'), at, a: pts[0], b: pts[pts.length - 1], len, type: 'curve' };
+      if (faceRecs[fa].was || faceRecs[fb].was) {   // 0.15 ORS4.27: the keys this edge went by before a merge
+        const known = (j) => [faceRecs[j].name || '?', ...(faceRecs[j].was || [])];
+        rec.alt = known(fa).flatMap((x) => known(fb).map((y) => [x, y].sort().join('|'))).filter((k) => k !== rec.key);
+      }
       // a straight run, or a circle where a plane meets a cylinder square to it
       const dir = V.sub(pts[pts.length - 1], pts[0]), dl = Math.hypot(...dir);
       if (dl > tol && pts.every((p) => Math.hypot(...V.cross(sub(p, pts[0]), V.mul(dir, 1 / dl))) <= tol * 10)) rec.type = 'line';

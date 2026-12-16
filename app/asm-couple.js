@@ -19,11 +19,14 @@
  * parts' shapes agree with the numbers typed.
  */
 import { t } from './i18n.js';
+import { TANGENT_ALL, TANGENT_DOF } from './asm-tangent.js';
 
 export const COUPLING_TYPES = ['gear', 'rack', 'screw', 'cam'];
 export const MAX_COUPLINGS = 200, MAX_CAM_POINTS = 720;
 
-const DOF = { rigid: [], revolute: ['angle'], slider: ['offset'], cylindrical: ['angle', 'offset'], planar: ['dx', 'dy', 'angle'], ball: ['angle', 'tiltX', 'tiltY'], pinslot: ['slide', 'angle'] };   // assembly.js JOINT_DOF (a test holds the two equal)
+const DOF = { rigid: [], revolute: ['angle'], slider: ['offset'], cylindrical: ['angle', 'offset'], planar: ['dx', 'dy', 'angle'], ball: ['angle', 'tiltX', 'tiltY'], pinslot: ['slide', 'angle'], tangent: TANGENT_ALL };   // assembly.js JOINT_DOF (a test holds the two equal)
+/** One joint's free values (assembly.js dofOf): a tangent joint's by its two surfaces (MW.82). */
+const dofOf = (j) => (j.type === 'tangent' ? TANGENT_DOF[j.pair] || [] : DOF[j.type] || []);
 const DEG = new Set(['angle', 'tiltX', 'tiltY', 'slotDir']);
 export const COUPLE_DOF = DOF;
 export const unitOf = (key) => (DEG.has(key) ? 'deg' : 'mm');
@@ -33,7 +36,7 @@ const jointOf = (asm, id) => asm.joints.find((j) => j.id === id);
 const limitFor = (j, key) => {
   const L = j.limits;
   if (!L) return null;
-  if (typeof L.min === 'number') return key === DOF[j.type]?.[0] ? L : null;
+  if (typeof L.min === 'number') return key === dofOf(j)[0] ? L : null;
   return L[key] && typeof L[key].min === 'number' ? L[key] : null;
 };
 /** A joint's own value held inside its limits (assembly.js jointValue; kept here so the two files do not import each other). */
@@ -197,7 +200,7 @@ export function checkCoupling(asm, c, others = asm.couplings || []) {
   for (const side of ['driver', 'driven']) {
     const e = c[side], j = e && jointOf(asm, e.joint);
     if (!j) throw new Error(t('asm.couple.err.joint'));
-    if (!(DOF[j.type] || []).includes(e.key)) throw new Error(t('asm.couple.err.value', { name: j.name }));
+    if (!dofOf(j).includes(e.key)) throw new Error(t('asm.couple.err.value', { name: j.name }));
   }
   const id = (e) => e.joint + '.' + e.key;
   if (id(c.driver) === id(c.driven)) throw new Error(t('asm.couple.err.same'));
@@ -243,7 +246,7 @@ export function removeCoupling(asm, id) {
 export function pruneCouplings(asm) {
   if (!asm.couplings) return 0;
   const before = asm.couplings.length;
-  asm.couplings = asm.couplings.filter((c) => ['driver', 'driven'].every((s) => { const j = jointOf(asm, c[s].joint); return j && (DOF[j.type] || []).includes(c[s].key); }));
+  asm.couplings = asm.couplings.filter((c) => ['driver', 'driven'].every((s) => { const j = jointOf(asm, c[s].joint); return j && dofOf(j).includes(c[s].key); }));
   const gone = before - asm.couplings.length;
   if (!asm.couplings.length) delete asm.couplings;
   return gone;

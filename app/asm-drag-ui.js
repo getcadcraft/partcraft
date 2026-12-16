@@ -7,11 +7,17 @@
  * toward the pointer (on a plane facing the camera through that point); every free joint on the way follows inside its limits and
  * closed loops stay closed. Shift keeps the part's direction. A part with no joint keeps the free move (Move / Turn), a part held
  * by one planar joint keeps its slide (asm-place-ui.js). One Undo step per drag. The card says the gap to the other parts
- * (refreshed at most every GAP_EVERY_MS, left out above GAP_MAX_PARTS parts) and the joints held at a limit.
+ * (refreshed at most every GAP_EVERY_MS, left out above GAP_MAX_PARTS parts) and the joints held at a limit. With a contact
+ * set on, the drag stops where two of its parts first touch (the card names them and they are lit).
  *
- *   createPosePull(ctx) → { refresh(), jointNodes(joint), instNodes(inst), flag(joint) → text | null, atLimit(joint) → { key, side } | null }
+ * MW.854: what a drag moves is a setting of this browser — 'follow' (joined parts follow, the default) or 'only' (the dragged part
+ * alone, as its joints to the parts held still allow: asm-drag-solve.js solveDragOnly). Joints' "return to rest" is not applied to an
+ * 'only' drag: it would move the parts that were to stay.
+ *
+ *   createPosePull(ctx) → { refresh(), rootNodes(), jointNodes(joint), instNodes(inst), flag(joint) → text | null, atLimit(joint) → { key, side } | null }
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import * as D from './asm-drag-solve.js';
@@ -23,10 +29,12 @@ export const GAP_EVERY_MS = 300;   // the gap readout is worked out at most this
 export const GAP_MAX_PARTS = 40;   // above this many parts the readout is skipped (and the card says so)
 const GAP_REACH = 25;   // mm: a gap wider than this reads "more than 25 mm"
 const MOVE_PX = 4;
+const MODE_KEY = 'cc-pc-drag-moves';
+const readMode = () => { try { return localStorage.getItem(MODE_KEY) === 'only' ? 'only' : 'follow'; } catch { return 'follow'; } };
 
 export function createPosePull(ctx) {
-  const { ST, btn, numInput, check, msg, status, commitAsm, instById } = ctx;
-  const st = { pick: null, xyz: [0, 0, 0], armed: false, drag: null, card: null, gapAt: 0, gap: null, last: null };
+  const { ST, btn, numInput, selectInput, check, msg, status, commitAsm, instById } = ctx;
+  const st = { pick: null, xyz: [0, 0, 0], armed: false, drag: null, card: null, gapAt: 0, gap: null, last: null, mode: readMode() };
   let bound = false;
 
   const asm = () => ST.asm;
@@ -40,7 +48,7 @@ export function createPosePull(ctx) {
 
   /** A joint's value held at one of its limits → { key, side } (what the list and the card mark). */
   function atLimit(j) {
-    for (const k of A.JOINT_DOF[j.type] || []) {
+    for (const k of A.dofOf(j)) {
       const L = A.limitOf(j, k);
       if (!L) continue;
       const v = A.jointValue(j, k);
@@ -57,7 +65,17 @@ export function createPosePull(ctx) {
     return bits.length ? bits.join(' · ') : null;
   };
 
-  const snapshot = () => new Map(asm().joints.map((j) => [j.id, Object.fromEntries((A.JOINT_DOF[j.type] || []).map((k) => [k, j[k]]))]));
+  /** The pin toggle on a joint's row in the list; null for a joint with no value to hold. */
+  function rowPin(j) {
+    if (!A.dofOf(j).length) return null;
+    const on = D.isPinned(asm(), j.id);
+    const b = el('button', { type: 'button', className: 'btn-icon-cc pc-jointpin', title: t('mw455.pin'), 'aria-label': t('mw455.pin') + ': ' + j.name, 'aria-pressed': String(on), dataset: { rowPin: j.id },
+      onclick: () => commitAsm(t('mw455.undo.pin'), () => D.setPinned(asm(), j.id, !D.isPinned(asm(), j.id))) },
+    el('i', { className: 'bi bi-pin-angle' + (on ? '-fill' : ''), 'aria-hidden': 'true' }));   // i18n-ignore: icon class names
+    return b;
+  }
+
+  const snapshot = () => new Map(asm().joints.map((j) => [j.id, Object.fromEntries(A.dofOf(j).map((k) => [k, j[k]]))]));
   const restore = (snap) => { for (const [id, o] of snap) { const j = asm().joints.find((x) => x.id === id); if (!j) continue; for (const [k, v] of Object.entries(o)) { if (v === undefined) delete j[k]; else j[k] = v; } } };
   const valuesOf = (snap) => new Map([...snap].map(([id, o]) => [id, { ...o }]));
 
@@ -67,15 +85,19 @@ export function createPosePull(ctx) {
     return st.card;
   }
   function dropCard() { st.card?.remove(); st.card = null; }
-  function paint({ name, gap, skipped, limits, done }) {
+  function paint({ name, gap, skipped, limits, stopped, done, only, why }) {
     const c = card();
     const rows = [el('p', { className: 'pc-note', dataset: { poseTitle: '' } }, t('mw455.card.pulling', { name }))];
+    if (only) rows.push(el('p', { className: 'pc-note', dataset: { poseOnly: why || '' } }, why ? t('mw854.card.' + why) : t('mw854.card.only')));
     if (skipped) rows.push(el('p', { className: 'pc-note', dataset: { poseGap: 'skipped' } }, t('mw455.card.gap_skipped', { max: GAP_MAX_PARTS })));
-    else if (gap) rows.push(el('p', { className: 'pc-note', dataset: { poseGap: gap.touch ? 'touch' : gap.d === null ? 'far' : 'near' } }, gap.touch ? t('mw455.card.gap_touch', { n: gap.touch }) : gap.d === null ? t('mw455.card.gap_far', { max: GAP_REACH }) : t('mw455.card.gap', { d: num(gap.d), a: gap.a, b: gap.b })));
+    else if (gap) rows.push(el('p', { className: 'pc-note', dataset: { poseGap: gap.touch ? 'touch' : gap.d === null ? 'far' : 'near' } }, gap.touch ? t('mw455.card.gap_touch', { n: gap.touch }) : gap.d === null ? PU.say(t, 'mw455.card.gap_far', { max: GAP_REACH }, { max: 'len' }) : PU.say(t, 'mw455.card.gap', { d: num(gap.d), a: gap.a, b: gap.b }, { d: 'len' })));
     for (const j of limits) rows.push(el('p', { className: 'pc-note is-limit', dataset: { poseLimit: j.id } }, t('mw455.card.limit', { name: j.name })));
+    if (stopped) rows.push(el('p', { className: 'pc-note is-limit', dataset: { poseStopped: '' } }, stoppedText(stopped)));
     if (done) rows.push(btn(t('mw455.card.save_state'), () => { try { commitAsm(t('mw455.undo.state'), () => captureState(asm(), '')); status(t('mw455.state_saved')); } catch (e) { status(e.message, true); } dropCard(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { poseState: '' } }), btn(t('mw455.card.close'), dropCard, 'pc-btn btn-line btn-xs-cc', { dataset: { poseClose: '' } }));
     c.replaceChildren(...rows);
   }
+
+  const stoppedText = (s) => t('mw455.stopped', { a: instById(s.a)?.name || s.a, b: instById(s.b)?.name || s.b });
 
   /** The smallest gap between the parts that moved and the others (the Clearance check's own measure) → { d, a, b } | { touch } | { d: null } | null. */
   function gapNow(moved) {
@@ -106,12 +128,13 @@ export function createPosePull(ctx) {
     const w0 = world().get(id);
     const path = D.pathJoints(asm(), ST.asmBuilds, world(), id);
     if (!path) return;
-    if (!path.some((j) => !D.isPinned(asm(), j.id) && (A.JOINT_DOF[j.type] || []).length)) { status(t('mw455.all_pinned', { name: inst.name }), true); return; }
+    const only = st.mode === 'only';
+    if (!only && !path.some((j) => !D.isPinned(asm(), j.id) && A.dofOf(j).length)) { status(t('mw455.all_pinned', { name: inst.name }), true); return; }
     const pointW = h.worldPoint;
     const local = V.applyMat(A.rigidInverse(w0), pointW);
     const ray0 = view().ray(e.clientX, e.clientY).ray, n = V.norm(ray0.direction.toArray());
     const worldBefore = new Map(world());
-    st.drag = { id, local, pointW, n, snap: snapshot(), x0: e.clientX, y0: e.clientY, moved: false, worldBefore, raf: 0, ev: null, limits: [], answer: null };
+    st.drag = { id, only, why: null, local, pointW, n, snap: snapshot(), x0: e.clientX, y0: e.clientY, moved: false, worldBefore, raf: 0, ev: null, limits: [], answer: null, stopper: undefined, stopped: null };
     view().controls.enabled = false;
     window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   }
@@ -128,12 +151,23 @@ export function createPosePull(ctx) {
     const ray = view().ray(d.ev.x, d.ev.y).ray, o = ray.origin.toArray(), dir = ray.direction.toArray(), den = V.dot(dir, d.n);
     if (Math.abs(den) < 1e-6) return;
     const target = V.add(o, V.mul(dir, V.dot(V.sub(d.pointW, o), d.n) / den));
-    const ans = D.solveDrag(asm(), ST.asmBuilds, { inst: d.id, local: d.local, target, keepDirection: d.ev.shift, ...(final ? { maxMs: 400, maxIter: 200 } : {}) });   // on release: a longer look, so the pose settles
-    if (ans.error) return;
-    d.answer = ans;
-    D.applyDragValues(asm(), ans);
+    const solve = d.only ? D.solveDragOnly : D.solveDrag;
+    const ans = solve(asm(), ST.asmBuilds, { inst: d.id, local: d.local, target, keepDirection: d.ev.shift, ...(final ? { maxMs: 400, maxIter: 200 } : {}) });   // on release: a longer look, so the pose settles
+    if (d.only) d.why = ans.error === 'held' ? 'held' : ans.error === 'conflict' ? 'conflict' : !ans.error && !ans.free ? 'stuck' : null;
+    if (ans.error) { if (d.why) paint({ name: instById(d.id).name, gap: null, skipped: false, limits: [], stopped: null, only: true, why: d.why }); return; }
+    // contact sets (MW.448): the way from the pose on screen to the asked one stops at the first touch
+    if (d.stopper === undefined) { try { d.stopper = D.contactStopper(asm(), ST.asmBuilds, ST.M); } catch (err) { d.stopper = null; console.info('pose: the contact stop test failed (' + (err.code || err.message) + ')'); } }
+    let hit = null;
+    if (d.stopper) { try { hit = d.stopper.stop(ans.values); } catch (err) { console.info('pose: the contact stop test failed (' + (err.code || err.message) + ')'); } }
+    // MW.854: a stop part of the way is between two poses: the joints to the parts held still are closed again there
+    if (hit && d.only) hit = { ...hit, values: D.solveDragOnly(asm(), ST.asmBuilds, { inst: d.id, local: d.local, target, from: hit.values, maxIter: 0 }).values };
+    d.answer = hit ? { ...ans, values: hit.values, reached: false } : ans;
+    D.applyDragValues(asm(), d.answer);
     ST.asmPlace = A.placeAll(asm(), ST.asmBuilds, { prev: ST.asmPlace });
     ctx.showInstances();
+    if (hit?.a) d.stopped = { a: hit.a, b: hit.b };
+    else if (!hit) d.stopped = null;
+    if (d.stopped) ctx.sets()?.lightStop({ stopped: true, ...d.stopped }); else ctx.sets()?.unmark();
     const limits = asm().joints.filter((j) => atLimit(j));
     d.limits = limits;
     const nowMs = performance.now();
@@ -143,7 +177,7 @@ export function createPosePull(ctx) {
       const moved = new Set(asm().instances.filter((i) => { const a = d.worldBefore.get(i.id), b = world().get(i.id); return a && b && a.some((v, k) => Math.abs(v - b[k]) > 1e-7); }).map((i) => i.id));
       try { st.gap = gapNow(moved); } catch (err) { st.gap = null; console.info('pose: gap readout failed (' + (err.code || err.message) + ')'); }
     }
-    paint({ name: instById(d.id).name, gap: st.gap, skipped: tooMany, limits });
+    paint({ name: instById(d.id).name, gap: st.gap, skipped: tooMany, limits, stopped: d.stopped, only: d.only, why: d.why });
   }
   function up() {
     const d = st.drag;
@@ -153,13 +187,21 @@ export function createPosePull(ctx) {
     if (d.raf) { cancelAnimationFrame(d.raf); d.raf = 0; }
     if (d.ev && d.moved) { st.drag = d; step(true); }   // the last pointer position, settled
     st.drag = null;
+    d.stopper?.dispose();
+    if (d.moved && d.why) status(t('mw854.card.' + d.why), true);
     if (!d.moved || !d.answer) return;
     const after = snapshot();
+    if (JSON.stringify([...after]) === JSON.stringify([...d.snap])) {   // stopped before anything moved: no empty Undo step
+      paint({ name: instById(d.id).name, gap: st.gap, skipped: asm().instances.length > GAP_MAX_PARTS, limits: asm().joints.filter((j) => atLimit(j)), stopped: d.stopped, done: true, only: d.only, why: d.why });
+      if (d.stopped) status(stoppedText(d.stopped), true);
+      return;
+    }
     restore(d.snap);
-    commitAsm(t('mw455.undo.drag'), () => { restore(after); const back = ST.rest?.dragReturns(d.snap); if (back?.length) ST.rest.applyTargets(back); });   // 0.14 MW.483: a joint ticked "return to rest" goes back
+    commitAsm(t('mw455.undo.drag'), () => { restore(after); const back = d.only ? null : ST.rest?.dragReturns(d.snap); if (back?.length) ST.rest.applyTargets(back); });   // 0.14 MW.483: a joint ticked "return to rest" goes back
     const limits = asm().joints.filter((j) => atLimit(j));
-    paint({ name: instById(d.id).name, gap: st.gap, skipped: asm().instances.length > GAP_MAX_PARTS, limits, done: true });
-    status(d.answer.reached ? t('mw455.dragged', { name: instById(d.id).name }) : t('mw455.dragged_short', { name: instById(d.id).name, d: num(d.answer.err) }), true);
+    paint({ name: instById(d.id).name, gap: st.gap, skipped: asm().instances.length > GAP_MAX_PARTS, limits, stopped: d.stopped, done: true, only: d.only, why: d.why });
+    if (d.stopped) { ctx.sets()?.lightStop({ stopped: true, ...d.stopped }); status(stoppedText(d.stopped), true); }
+    else status(d.answer.reached ? t('mw455.dragged', { name: instById(d.id).name }) : PU.say(t, 'mw455.dragged_short', { name: instById(d.id).name, d: num(d.answer.err) }, { d: 'len' }), true);
   }
 
   // ---------------------------------------------------------------- Move point to
@@ -174,7 +216,7 @@ export function createPosePull(ctx) {
     if (!sel || h?.inst !== sel.id) { status(t('mw455.pick_other', { name: sel?.name || '' }), true); ctx.renderAll(); return; }
     st.pick = { inst: sel.id, local: V.applyMat(A.rigidInverse(world().get(sel.id)), h.worldPoint) };
     st.xyz = h.worldPoint.map((v) => +v.toFixed(3));
-    status(t('mw455.picked', { x: num(st.xyz[0]), y: num(st.xyz[1]), z: num(st.xyz[2]) }));
+    status(PU.say(t, 'mw455.picked', { x: num(st.xyz[0]), y: num(st.xyz[1]), z: num(st.xyz[2]) }, { x: 'len', y: 'len', z: 'len' }));
     ctx.renderAll();
   }
   function moveTo() {
@@ -185,14 +227,27 @@ export function createPosePull(ctx) {
     if (ans.error) { status(t('mw455.no_path', { name: instById(p.inst).name }), true); return; }
     commitAsm(t('mw455.undo.move_to'), () => D.applyDragValues(asm(), ans));
     if (ans.reached) status(t('mw455.moved_to', { name: instById(p.inst).name }), true);
-    else status(t('mw455.unreachable', { d: num(ans.err) }), true);
+    else status(PU.say(t, 'mw455.unreachable', { d: num(ans.err) }, { d: 'len' }), true);
   }
+
+  /** MW.854: the choice of what a drag moves, in the assembly's panel and in a jointed part's. */
+  function modeNodes() {
+    const sel = selectInput([['follow', t('mw854.mode.follow')], ['only', t('mw854.mode.only')]], st.mode, (v) => {
+      st.mode = v === 'only' ? 'only' : 'follow';
+      try { localStorage.setItem(MODE_KEY, st.mode); } catch { /* no storage: kept until the page closes */ }
+      ctx.renderAll();
+    });
+    sel.dataset.dragMoves = st.mode;
+    return [el('div', { className: 'pc-props' }, el('label', { className: 'pc-field' }, el('span', {}, t('mw854.mode.label')), sel)),
+      el('p', { className: 'pc-note' }, t(st.mode === 'only' ? 'mw854.mode.only_note' : 'mw854.mode.follow_note'))];
+  }
+  const rootNodes = () => (asm().joints.length ? [el('div', { className: 'pc-block' }, ...modeNodes())] : []);
 
   /** The panel of a part: Move point to. */
   function instNodes(inst) {
     if (inst === asm().instances[0] || inst.pat || inst.mir || inst.hs || !asm().joints.some((j) => j.a.inst === inst.id || j.b.inst === inst.id)) return [];
     const mine = st.pick?.inst === inst.id ? st.pick : null;
-    const nodes = [el('p', { className: 'pc-props-sub' }, t('mw455.panel.title')), el('p', { className: 'pc-note' }, t('mw455.panel.drag_note'))];
+    const nodes = [el('p', { className: 'pc-props-sub' }, t('mw455.panel.title')), el('p', { className: 'pc-note' }, t('mw455.panel.drag_note')), ...modeNodes()];
     nodes.push(el('div', { className: 'pc-block pc-actions' }, btn(st.armed ? t('mw455.panel.picking') : t('mw455.panel.pick'), () => { st.armed = !st.armed; if (st.armed) status(t('mw455.pick_hint'), true); ctx.renderAll(); }, 'pc-btn btn-line btn-xs-cc', { 'aria-pressed': String(st.armed), dataset: { posePick: '' } })));
     if (mine) {
       const cur = V.applyMat(world().get(inst.id), mine.local);
@@ -201,7 +256,7 @@ export function createPosePull(ctx) {
         n.dataset.poseXyz = lab.toLowerCase();
         return el('label', { className: 'pc-field' }, el('span', {}, lab), n);
       });
-      nodes.push(el('p', { className: 'pc-note', dataset: { poseNow: '' } }, t('mw455.panel.now', { x: num(cur[0]), y: num(cur[1]), z: num(cur[2]) })), el('div', { className: 'pc-block pc-props' }, ...row),
+      nodes.push(el('p', { className: 'pc-note', dataset: { poseNow: '' } }, PU.say(t, 'mw455.panel.now', { x: num(cur[0]), y: num(cur[1]), z: num(cur[2]) }, { x: 'len', y: 'len', z: 'len' })), el('div', { className: 'pc-block pc-props' }, ...row),
         el('div', { className: 'pc-block pc-actions' }, btn(t('mw455.panel.move'), moveTo, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { poseMove: '' } })));
     }
     return nodes;
@@ -209,7 +264,7 @@ export function createPosePull(ctx) {
 
   /** The panel of a joint: the pin, and a note when a value is held at its limit. */
   function jointNodes(j) {
-    if (!(A.JOINT_DOF[j.type] || []).length) return [];
+    if (!A.dofOf(j).length) return [];
     const out = [el('div', { className: 'pc-block pc-props', dataset: { posePin: j.id } }, check(t('mw455.pin'), D.isPinned(asm(), j.id), (v) => commitAsm(t('mw455.undo.pin'), () => D.setPinned(asm(), j.id, v))), el('p', { className: 'pc-note' }, t('mw455.pin_note')))];
     const a = atLimit(j);
     if (a) out.push(el('p', { className: 'pc-note', dataset: { poseAtLimit: a.key } }, t('mw455.at_limit', { value: t('asm.joint.value.' + a.key.toLowerCase()), side: t(a.side === 'min' ? 'mw455.side_min' : 'mw455.side_max') })));
@@ -227,5 +282,5 @@ export function createPosePull(ctx) {
     if (!inAsm()) { if (st.card) dropCard(); st.pick = null; st.armed = false; return; }
     if (st.pick && !instById(st.pick.inst)) st.pick = null;
   }
-  return { refresh, jointNodes, instNodes, flag, atLimit, state: st };
+  return { refresh, rootNodes, jointNodes, instNodes, flag, atLimit, rowPin, state: st };
 }

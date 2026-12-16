@@ -8,7 +8,8 @@
  * wall) only until you type another; the app says it is not checked against any source.
  *
  * What the rule does: it gives the STARTING values of a new Shell (thickness), Draft (angle), Lip and groove (gap) and Printed hardware (least wall,
- * gap of a hinge or spline, a standoff's rib thickness = wall × share), and marks the feature `followWall: true`. Changing the rule rewrites only
+ * gap of a hinge or spline, a standoff's rib thickness = wall × share and
+ * the lean of its ribs' sides = the draft angle), and marks the feature `followWall: true`. Changing the rule rewrites only
  * the features marked so; one without the mark keeps its numbers. The numbers a feature builds from stay in the feature itself, so every reader
  * of a feature (and an older build) needs nothing from the rule.
  */
@@ -34,9 +35,10 @@ export const ribShare = (part) => part.wallRule?.ribShare ?? DEFAULT_SHARE;
 
 /** The values the rule gives a feature of this kind: { field: value }, {} when it has none. 64-bit. */
 export function ruleValues(part, f) {
-  const r = part.wallRule;
-  if (!r) return {};
+  const r = part.wallRule || {};
   const o = {};
+  // rib draft follows the rule's draft angle; a rule without one takes the lean off a standoff that had it
+  if (f.type === 'hardware' && f.kind === 'standoff' && (r.draft !== undefined || f.ribDraft > 0)) o.ribDraft = r.draft ?? 0;
   if (f.type === 'shell' && r.wall !== undefined) o.t = r.wall;
   else if (f.type === 'draft' && r.draft !== undefined) o.angle = r.draft;
   else if (f.type === 'lipgroove' && r.clearance !== undefined) o.gap = r.clearance;

@@ -107,12 +107,19 @@ export class SheetView {
   }
   panBy(dxPx, dyPx) { this.view.x -= dxPx / this.view.k; this.view.y += dyPx / this.view.k; this.userMoved = true; this.apply(); }
 
-  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [], axis = null, picked = null } = {}) {
+  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [], axis = null, picked = null, grips = [], grid = 0 } = {}) {
+    this.grips = grips;   // MW.661: screen only, never exported
     const first = !this.sheet;
     this.sheet = sheet;
-    this.last = { sheet, opts: { selected, hover, view, points, stale, multi, axis, picked } };   // setLook redraws with the same
+    this.last = { sheet, opts: { selected, hover, view, points, stale, multi, axis, picked, grips, grid } };   // setLook redraws with the same
     const g = mk('g');
     g.append(mk('rect', { x: 0, y: 0, width: sheet.w, height: sheet.h, class: 'pc-sheet-paper' }));
+    if (grid > 0 && (sheet.w + sheet.h) / grid <= 4000) {   // MW.737: the snap grid, on screen only (never in the sheet, so no export has it)
+      let d = '';
+      for (let i = 1; i * grid < sheet.w; i++) d += `M${n(i * grid)} 0V${n(sheet.h)}`;
+      for (let i = 1; i * grid < sheet.h; i++) d += `M0 ${n(i * grid)}H${n(sheet.w)}`;
+      g.append(mk('path', { d, class: 'pc-sheet-grid', 'data-grid': grid, fill: 'none', stroke: '#8aa0b8', 'stroke-opacity': 0.35, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
+    }
     for (const q of sheet.images || []) {   // ORS4.13: pictures, under the lines (the data is a checked JPEG data URL)
       const im = mk('image', { x: 0, y: 0, width: q.w, height: q.h, preserveAspectRatio: 'none', transform: `translate(${n(q.x)} ${n(q.y + q.h)}) scale(1 -1)`, 'data-picture': q.id });
       im.setAttribute('href', q.data);
@@ -191,6 +198,7 @@ export class SheetView {
       g.append(mk('rect', { x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, class: 'pc-sheet-view' + (vb.id === view ? ' is-selected' : stale.includes(vb.id) ? ' is-stale' : ''), 'data-view': vb.id }));
     }
     for (const [x, y] of points) g.append(mk('circle', { cx: x, cy: y, r: 1.2, class: 'pc-sheet-point' }));
+    for (const q of grips) g.append(mk('circle', { cx: q.at[0], cy: q.at[1], r: 1.4, class: 'pc-sheet-handle', 'data-grip': q.id, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));
     this.root.replaceChildren(g);
     this.setAxis(axis);
     if (first || !this.userMoved) this.fit(); else this.apply();
@@ -212,9 +220,17 @@ export class SheetView {
     return (this.sheet?.rounded || []).find((q) => inside(q.box)) || null;
   }
 
+  /** MW.661: the rectangle being dragged out, from a to b in sheet mm; nothing = take it away. */
+  band(a, b) {
+    this.bandEl?.remove();
+    this.bandEl = a ? mk('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), fill: 'none', stroke: '#e0701a', 'stroke-width': 0.4, 'stroke-dasharray': '2 1', 'pointer-events': 'none', 'data-band': '1' }) : null;
+    if (this.bandEl) this.root.append(this.bandEl);
+  }
+
   noteAt(cx, cy) {
     const [x, y] = this.toSheet(cx, cy);
     const pad = 1.5;
+    for (const q of this.grips || []) if (Math.hypot(x - q.at[0], y - q.at[1]) <= Math.max(2, 7 / this.view.k)) return q.id;   // MW.661
     // ORS4.13: of the boxes under the pointer the smallest wins, so a note on a picture or a hatch can still be taken hold of
     let best = null, small = Infinity;
     for (const gd of this.sheet?.guides || []) {   // MW.79: the end handles of the selected line first, then the line itself (the last choice, so what sits on it can still be taken)
@@ -267,6 +283,8 @@ export class SheetView {
       // ORS4.12: a view under the press can be selected (a click) or dragged
       const [sx, sy] = this.toSheet(e.clientX, e.clientY), held = this.cb.viewAt?.(sx, sy, e);
       if (held) { drag.view = held; s.setPointerCapture(e.pointerId); }
+      // MW.737: a mouse or pen drag from empty paper, with no tool waiting, draws a selection box (a finger pans)
+      else if (e.pointerType !== 'touch' && !this.cb.toolOn?.() && this.cb.onBoxSelect) { drag.select = true; drag.add = !!e.shiftKey; s.setPointerCapture(e.pointerId); }
     });
     s.addEventListener('pointermove', (e) => {
       if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -281,6 +299,8 @@ export class SheetView {
       if (drag && !drag.note && !drag.view && !drag.pan && e.pointerType === 'touch' && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
         drag = { pan: true, x: drag.x, y: drag.y };   // one finger on empty paper: pan
       }
+      if (drag?.select && (drag.moved || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4)) { drag.moved = true; this.band(this.toSheet(drag.x, drag.y), this.toSheet(e.clientX, e.clientY)); return; }
+      if (drag && !drag.note && !drag.pan && this.cb.boxDrag?.()) this.band(this.toSheet(drag.x, drag.y), this.toSheet(e.clientX, e.clientY));   // MW.661
       if (!drag) { this.cb.onHover?.(this.noteAt(e.clientX, e.clientY)); this.cb.onMove?.(...this.toSheet(e.clientX, e.clientY)); return; }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (drag.pan) { this.panBy(dx, dy); drag.x = e.clientX; drag.y = e.clientY; return; }
@@ -291,7 +311,7 @@ export class SheetView {
       }
     });
     const lift = (e) => { fingers.delete(e.pointerId); if (fingers.size < 2 && pinch) { pinch = null; drag = null; return true; } return false; };
-    s.addEventListener('pointercancel', (e) => { lift(e); if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0); drag = null; });
+    s.addEventListener('pointercancel', (e) => { lift(e); if (drag?.select) this.band(); if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0); drag = null; });
     s.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch' && (lift(e) || fingers.size)) return;   // the end of a pinch places nothing
       const d = drag; drag = null;
@@ -299,7 +319,13 @@ export class SheetView {
       if (!d || d.pan) return;
       if (d.view) { if (d.moved) this.cb.onViewDrop?.(d.view, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); else this.cb.onViewDown?.(d.view); return; }
       if (d.note && d.moved) { this.cb.onNoteDrop?.(d.note, (e.clientX - d.x) / this.view.k, -(e.clientY - d.y) / this.view.k); return; }
-      if (!d.note) { const [x, y] = this.toSheet(e.clientX, e.clientY); this.cb.onClick?.(x, y, e); }
+      if (d.select && d.moved) { this.band(); this.cb.onBoxSelect(this.toSheet(d.x, d.y), this.toSheet(e.clientX, e.clientY), d.add); return; }
+      if (!d.note) {
+        this.band();
+        // MW.661: a drag that draws a rectangle gives its first corner where the press was
+        if (this.cb.boxDrag?.() && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) this.cb.onClick?.(...this.toSheet(d.x, d.y), e);
+        const [x, y] = this.toSheet(e.clientX, e.clientY); this.cb.onClick?.(x, y, e);
+      }
     });
     s.addEventListener('keydown', (e) => {
       if (e.key === '+' || e.key === '=') { e.preventDefault(); const r = s.getBoundingClientRect(); this.zoomAt(1.25, r.left + r.width / 2, r.top + r.height / 2); }

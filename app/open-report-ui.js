@@ -5,11 +5,14 @@
  *       on the part), Save as text, Save as JSON; resolves when the window is closed
  *   markPlace({ view }, where, size)                                  a cross at the place in the view (null clears it)
  *   needsWindow(report)                                               true when there is at least one warning or error
+ *   keepOpenReport({ ST, ask, download, status }, report)             after a reader made or changed the part: keeps the report with it,
+ *       adds what did not build and the size of the result, and shows the window when there is a warning
  * Text from a file is escaped by the module (open-report.js) and set with textContent here.
  */
 import * as THREE from 'three';
 import { t } from './i18n.js';
-import { reportText, reportJson, hasProblems, markerSegments } from './open-report.js';
+import { reportText, reportJson, hasProblems, markerSegments, countText, addItem } from './open-report.js';
+import { el as makeEl } from './ui-util.js';
 
 const OVERLAY = 'openreport';
 export const needsWindow = (r) => { const p = hasProblems(r); return p.errors + p.warnings > 0; };
@@ -31,8 +34,8 @@ export async function showOpenReport(ctx, r) {
   const counts = Object.entries(r.counts);
   const body = el('div', { className: 'pc-open-report', dataset: { openReport: '' } },
     el('p', { dataset: { orHead: '' } }, t('openreport.head', { format: r.format, version: r.version ? ' ' + r.version : '', name: r.name })),
-    el('p', { dataset: { orCounts: '' } }, counts.length ? counts.map(([k, v]) => `${k} ${v}`).join(', ') : t('openreport.nocounts')),
-    el('p', { dataset: { orCheck: '' } }, t('openreport.check', { closed: r.check.closed, open: r.check.open, edges: r.check.openEdges, flipped: r.check.flipped })),
+    el('p', { dataset: { orCounts: '' } }, counts.length ? counts.map(countText).join(', ') : t('openreport.nocounts')),
+    el('p', { dataset: { orCheck: '' } }, r.check.none ? t('openreport.check.none') : t('openreport.check', { closed: r.check.closed, open: r.check.open, edges: r.check.openEdges, flipped: r.check.flipped })),
     el('p', { dataset: { orTotals: '' } }, t('openreport.totals', { errors: p.errors, warnings: p.warnings })),
     el('ul', { dataset: { orItems: '' } }, ...(r.items.length ? r.items : [{ level: 'note', text: t('openreport.nothing'), code: '' }]).map((i) => {
       const label = `${t('openreport.level.' + i.level)}: ${i.text}`;
@@ -48,4 +51,22 @@ export async function showOpenReport(ctx, r) {
     else if (pick === 'json') download(reportJson(r), base + '-open-report.json', 'application/json');
     else return;
   }
+}
+
+/** For the readers that build the part themselves (designs, drawings, boards). An assembly keeps no report. */
+export async function keepOpenReport({ ST, ask, download, status }, r) {
+  if (!ST.part || ST.mode === 'assembly') return;
+  for (const f of ST.part.features || []) {
+    const got = ST.regen?.results?.get(f.id);
+    if (got?.status === 'error') addItem(r, 'error', 'check.failed', t('app.feature.error', { name: f.name, error: got.message || '' }));
+  }
+  const P = r.check.none ? null : ST.regen?.mesh?.positions;
+  if (P && P.length) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { if (P[i + k] < lo[k]) lo[k] = P[i + k]; if (P[i + k] > hi[k]) hi[k] = P[i + k]; }
+    r.check.box = [hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]];   // the view is Y up, the part Z up
+  }
+  ST.part.openReport = r;
+  ST.view?.setOverlay?.('openreport', null);
+  if (needsWindow(r)) await showOpenReport({ ask, el: makeEl, download, view: ST.view, status }, r);
 }

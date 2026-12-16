@@ -10,6 +10,8 @@ keywords: script, scripting, script while modelling, pop out, second screen, sec
 
 The Script workspace runs your own calculations next to the part: small sums, whole analyses, or the scripts in the [analysis library](topic:craftscript-library). Scripts are written in **CraftScript** (a matrix language much like MATLAB, see [The CraftScript language](topic:craftscript-language)) or in **Lua** (see [Scripts in Lua](topic:craftscript-lua)) or **Python** (see [Scripts in Python](topic:craftscript-python)).
 
+If you write parts as code in another tool, start with [Coming from other code CAD](topic:coming-from-code-cad).
+
 Choose **Script** in the **Workspace** box in the toolbar, after File, Edit and View. The part is not changed. The right panel becomes the script panel (wider than usual; drag its edge to change it, or move it to a second screen with its {{ui:⋯}} menu, see [Arrange the panels](common:arrange-panels)).
 
 ## Script while you model
@@ -72,6 +74,12 @@ Every top-level variable a script makes lands in the **Variables** tab (name, ty
 - {{ui:Save}} in the Script group downloads the current script as a file.
 - {{ui:New}} in the Script group (or {{ui:+}} by the tabs) starts another script. Double-click a tab to rename it; its {{ui:×}} removes it (you can undo that).
 
+## The list of every function
+
+In the panel's {{ui:Library}} tab, {{ui:Save function reference}} downloads `script-functions.txt`: every function a script may call, one line each, with how it is called and what it does. It is written from the functions this version has. The lines are CraftScript; Lua uses the same names, and Python calls them as `cs.name(…)`. The lines that begin `part.` are different: they are the helpers of `cadcraft.part` in the Python add-on.
+
+An [AI assistant](topic:use-with-ai-assistants) reads the same lines with the `script_reference` tool, and short technique guides with `script_guide`.
+
 ## Read the part's parameters
 
 A script reads the part's parameters (see [Drive a part with parameters](topic:parameters)) by name:
@@ -93,6 +101,7 @@ The library examples (example_cantilever, example_capacitor, example_channel) ar
 
 ## Related
 
+- [Coming from other code CAD](topic:coming-from-code-cad)
 - [The CraftScript language](topic:craftscript-language)
 - [Scripts in Lua](topic:craftscript-lua)
 - [Scripts in Python](topic:craftscript-python)

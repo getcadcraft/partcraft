@@ -6,6 +6,9 @@
  * ctx: el, V, A, asm(), builds, commitAsm, status, renderAll, select(kind, id), btn, field, numInput
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
+import { dropFormula } from './asm-params.js';   // 0.14 MW.556: =formulas in count and spacing
+import { formulaBox } from './asm-params-ui.js';
 import * as PAT from './asm-pattern.js';
 import * as HS from './asm-holeset.js';   // 0.14 MW.557: repeat on matching holes
 import { pathChoices, worldPath } from './asm-path.js';   // 0.14 MW.232
@@ -82,12 +85,16 @@ export function createPatternUi(ctx) {
 
   function panel(p) {
     const src = asm().instances.find((i) => i.id === p.source);
-    const set = (ch) => { try { ctx.commitAsm(t('mw9.undo.edit'), () => PAT.editPattern(asm(), p.id, ch)); } catch (err) { ctx.status(err.message); ctx.renderAll(); } };
+    const set = (ch) => { try { ctx.commitAsm(t('mw9.undo.edit'), () => { PAT.editPattern(asm(), p.id, ch); for (const k of Object.keys(ch)) dropFormula(p, k); }); } catch (err) { ctx.status(err.message); ctx.renderAll(); } };
     const num = (value, key, attrs, opts = {}) => { const i = ctx.numInput(value, (v) => set({ [key]: v }), opts); i.dataset[attrs] = ''; return i; };
     const vec = (v, key, tag) => ['x', 'y', 'z'].map((ax, k) => { const i = ctx.numInput(v[k], (x) => { const n = [...v]; n[k] = x; set({ [key]: n }); }, { kind: key === 'axisPoint' ? 'length' : 'number' }); i.dataset[tag + ax.toUpperCase()] = ''; return i; });
     const name = el('input', { type: 'text', className: 'pc-input', value: p.name, maxLength: 60, 'data-pattern-name': '' });
     name.addEventListener('change', () => set({ name: name.value }));
-    const grid = [...ctx.field(t('mw9.name'), name), ...ctx.field(t('mw9.count'), num(p.count, 'count', 'patternCount', { min: 2, max: PAT.MAX_COUNT, step: 1 }))];
+    // 0.14 MW.556: "=n" in the count and the spacing; the pattern takes the value first, so a refused one changes nothing
+    const typed = (key, input, kind) => [input, formulaBox({ el, asm: asm(), input, target: p, key, kind, status: ctx.status,
+      commit: (value, expr) => ctx.commitAsm(t('mw9.undo.edit'), () => { PAT.editPattern(asm(), p.id, { [key]: value }); p.expr = { ...p.expr, [key]: expr }; }) })];
+    const field = (label, key, input, kind) => { const [box, note] = typed(key, input, kind); return [...ctx.field(label, box), note]; };
+    const grid = [...ctx.field(t('mw9.name'), name), ...field(t('mw9.count'), 'count', num(p.count, 'count', 'patternCount', { min: 2, max: PAT.MAX_COUNT, step: 1 }), 'count')];
     let pathFacts = null;
     if (p.kind === 'path') {
       const list = choices([p.source, ...p.copies]);
@@ -100,14 +107,14 @@ export function createPatternUi(ctx) {
       mode.dataset.patternPathMode = '';
       const box = (key, label, tag) => { const c = el('input', { type: 'checkbox', checked: !!p[key] }); c.dataset[tag] = ''; c.addEventListener('change', () => set({ [key]: c.checked })); return el('label', { className: 'span pc-check' }, c, ' ' + label); };
       grid.push(...ctx.field(t('mw232.path.path'), pick), ...ctx.field(t('mw232.path.layout'), mode),
-        ...(p.mode === 'spacing' ? ctx.field(t('mw9.spacing'), num(p.spacing, 'spacing', 'patternSpacing', { min: 0.000001 })) : []),
+        ...(p.mode === 'spacing' ? field(t('mw9.spacing'), 'spacing', num(p.spacing, 'spacing', 'patternSpacing', { min: 0.000001 }), 'length') : []),
         box('turn', t('mw232.path.turn'), 'patternTurn'), box('reverse', t('mw232.path.reverse'), 'patternReverse'));
       const wp = ctx.place && worldPath(asm(), ctx.builds, ctx.place.world, p.path);
       const fit = wp ? PAT.pathFit(p, wp.L, wp.closed) : null;
-      pathFacts = !wp ? t('mw232.path.gone_note') : fit < p.count ? t('mw232.path.facts_fit', { fit, n: p.count, len: f3(wp.L) }) : t('mw232.path.facts', { n: p.count, len: f3(wp.L) });
+      pathFacts = !wp ? t('mw232.path.gone_note') : fit < p.count ? PU.say(t, 'mw232.path.facts_fit', { fit, n: p.count, len: f3(wp.L) }, { len: 'len' }) : PU.say(t, 'mw232.path.facts', { n: p.count, len: f3(wp.L) }, { len: 'len' });
     } else if (p.kind === 'linear') {
       const d = vec(p.dir, 'dir', 'patternDir');
-      grid.push(...ctx.field(t('mw9.spacing'), num(p.spacing, 'spacing', 'patternSpacing')),
+      grid.push(...field(t('mw9.spacing'), 'spacing', num(p.spacing, 'spacing', 'patternSpacing'), 'length'),
         ...ctx.field(t('mw9.dir', { axis: 'X' }), d[0]), ...ctx.field(t('mw9.dir', { axis: 'Y' }), d[1]), ...ctx.field(t('mw9.dir', { axis: 'Z' }), d[2]));
       // 0.14 MW.557: a second direction with its own count and spacing, and single places left out
       const rows = PAT.rowsOf(p);
@@ -129,7 +136,7 @@ export function createPatternUi(ctx) {
         ...ctx.field(t('mw9.axis_dir', { axis: 'X' }), a[0]), ...ctx.field(t('mw9.axis_dir', { axis: 'Y' }), a[1]), ...ctx.field(t('mw9.axis_dir', { axis: 'Z' }), a[2]),
         ...ctx.field(t('mw9.axis_point', { axis: 'X' }), o[0]), ...ctx.field(t('mw9.axis_point', { axis: 'Y' }), o[1]), ...ctx.field(t('mw9.axis_point', { axis: 'Z' }), o[2]));
     }
-    const facts = p.kind === 'path' ? pathFacts : p.kind === 'linear' ? (PAT.rowsOf(p) > 1 || p.skip?.length ? t('mw557.facts_grid', { n: p.copies.length + 1, c: p.count, r: PAT.rowsOf(p), m: p.skip?.length || 0 }) : t('mw9.facts_linear', { n: p.count, last: f3(p.spacing * (p.count - 1)) })) : t('mw9.facts_circular', { n: p.count, step: f3(PAT.stepOf(p)) });
+    const facts = p.kind === 'path' ? pathFacts : p.kind === 'linear' ? (PAT.rowsOf(p) > 1 || p.skip?.length ? t('mw557.facts_grid', { n: p.copies.length + 1, c: p.count, r: PAT.rowsOf(p), m: p.skip?.length || 0 }) : PU.say(t, 'mw9.facts_linear', { n: p.count, last: f3(p.spacing * (p.count - 1)) }, { last: 'len' })) : t('mw9.facts_circular', { n: p.count, step: f3(PAT.stepOf(p)) });
     const brk = () => { ctx.commitAsm(t('mw9.undo.break'), () => PAT.breakPattern(asm(), p.id)); ctx.status(t('mw9.broke', { n: p.copies.length })); ctx.select('inst', p.source); };
     const del = () => { ctx.commitAsm(t('mw9.undo.delete'), () => PAT.deletePattern(asm(), p.id)); ctx.status(t('mw9.deleted', { name: p.name })); ctx.select('inst', p.source); };
     return {

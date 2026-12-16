@@ -5,7 +5,7 @@
  *
  *   checkSheetMetal(part, regen, limits?, opts?) → { items, flat, stock } — items: [{ code, severity: 'error'|'warning', featureId,
  *       where: { point: [x,y,z] | null (on the folded part), flat: [x,y] | null, radius }, value, limit, name?, why?, fix?: { featureId, key, value } }]
- *   Rules: radius-small, flange-short, hole-near-bend, no-relief, walls-clash, flat-overlap, flat-too-big, no-flat.
+ *   Rules: radius-small, flange-short, hole-near-bend, form-near-bend, no-relief, walls-clash, flat-overlap, flat-too-big, no-flat.
  *   applyFix(part, item) → true when the feature's own number was set (the caller makes the undo step).
  *   limitsOf(part), defaultLimits(), cleanSheetCheck(j): the limits table and the stock size kept in the part (part.sheetCheck).
  *
@@ -158,24 +158,28 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
       if (b.k !== 'bend' || b.virtual || !(b.r >= 0)) continue;
       const f = feat(b.fid);
       if (!f || f.type === 'sheethem' || f.type === 'sheetseam' || f.type === 'sheetrip' || f.type === 'sheetcorner') continue;
-      const own = (f.type === 'sheetjog' || f.type === 'sheetbend') && f.r !== null ? f : f.type === 'sheetconvert' ? f : base;
+      const own = (f.type === 'sheetjog' || f.type === 'sheetbend' || f.type === 'sheetjoin') && f.r !== null ? f : f.type === 'sheetconvert' ? f : base;
       const o = owners.get(own.id) || { f: own, r: Infinity, at: b.fid };
       if (b.r < o.r) { o.r = b.r; o.at = b.fid; }
       owners.set(own.id, o);
     }
     const minR = row.r * th;
-    for (const { f, r, at } of owners.values()) if (r < minR - 1e-9) add({ code: 'radius-small', featureId: f.id, where: spot(at), value: round(r), limit: round(minR), fix: { featureId: f.id, key: 'r', value: up4(minR) } });
+    for (const { f, r, at } of owners.values()) if (r < minR - 1e-9) add({ code: 'radius-small', featureId: f.id, where: spot(at), value: round(r), limit: round(minR), fix: { featureId: f.id, key: f.type === 'sheetconvert' && f.bendR !== null && f.bendR !== undefined ? 'bendR' : 'r', value: up4(minR) } });   // MW.896: the radius the bends were rebuilt with
     // ---- 2 flange-short, 4 no-relief
     for (const f of part.features) {
       if (!built(f)) continue;
       if (f.type === 'sheetflange' || f.type === 'sheetmiter') {
         const bend = state.pieces.find((p) => p.k === 'bend' && p.fid === f.id);
         const r = bend ? bend.r : base.r;
-        const used = regen.results.get(f.id)?.info?.lengthUsed ?? f.length;
+        const used = f.segments ? Math.min(...f.segments.map((x) => x.length)) : regen.results.get(f.id)?.info?.lengthUsed ?? f.length;
         const need = row.f * th + r;
-        if (used < need - 1e-9) add({ code: 'flange-short', featureId: f.id, where: spot(f.id), name: f.name, value: round(used), limit: round(need), ...(f.type === 'sheetflange' && !f.upTo ? { fix: { featureId: f.id, key: 'length', value: up4(need) } } : {}) });
+        if (used < need - 1e-9) add({ code: 'flange-short', featureId: f.id, where: spot(f.id), name: f.name, value: round(used), limit: round(need), ...(f.type === 'sheetflange' && !f.upTo && !f.segments && !f.profile ? { fix: { featureId: f.id, key: 'length', value: up4(need) } } : {}) });
       }
-      if (f.type === 'sheetflange' && f.relief === 'none' && f.offsets.some((o) => o > 1e-9)) add({ code: 'no-relief', featureId: f.id, where: spot(f.id), name: f.name, value: round(Math.max(...f.offsets)), limit: 0, fix: { featureId: f.id, key: 'relief', value: 'rect' } });
+      if (f.type === 'sheetflange' && f.relief === 'none' && !f.segments) {
+        // how far the bend stops short of the edge's ends: the offsets, or (with an outline) what its bend side leaves
+        const i = regen.results.get(f.id)?.info, short = f.profile ? (i ? i.edgeLen - i.run : 0) : Math.max(...f.offsets);
+        if (short > 1e-6) add({ code: 'no-relief', featureId: f.id, where: spot(f.id), name: f.name, value: round(short), limit: 0, fix: { featureId: f.id, key: 'relief', value: 'rect' } });
+      }
     }
     // ---- 5 walls-clash
     for (const c of wallClashes(state, part)) {
@@ -206,6 +210,15 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
       seen.add(k);
       const c = holes[i].circle ? holes[i].circle.c : [(holes[i].box.x0 + holes[i].box.x1) / 2, (holes[i].box.y0 + holes[i].box.y1) / 2];
       add({ code: 'hole-near-bend', featureId: b.fid || found.base.id, where: { point: foldedAt(state, c) || spot(b.fid)?.point || null, flat: c, radius: holes[i].circle ? holes[i].circle.r * 2 : 4 * th }, value: round(d), limit: round(need), name: holes[i].circle ? t('sheet.check.hole_round', { d: round(holes[i].circle.r * 2) }) : t('sheet.check.hole_cut') });
+    }
+  }
+  // ---- 9 form-near-bend: a formed shape nearer a bend line than the hole rule asks (factor × thickness + bend radius)
+  for (const fm of flat.forms || []) {
+    for (const b of flat.bends) {
+      const need = row.h * th + b.r;
+      const d = b.arc ? Infinity : Math.min(...fm.outline.map((p, i) => segSegDist(p, fm.outline[(i + 1) % fm.outline.length], b.a, b.b)));
+      if (d >= need - 1e-9) continue;
+      add({ code: 'form-near-bend', featureId: fm.fid, where: { point: foldedAt(state, fm.centre) || spot(fm.fid)?.point || null, flat: fm.centre, radius: 4 * th }, value: round(d), limit: round(need), name: fm.name });
     }
   }
   if (flat.overlap) add({ code: 'flat-overlap', severity: 'error', featureId: found.base.id, value: null, limit: null });

@@ -41,6 +41,8 @@ Every global your script makes (a number, a Value, a dict, a list…) lands in t
 
 Library functions are called like built-in ones: `cs.box_mesh(20, 10, 10, 5, 'hex')`, `cs.call('modal_tet', 2, …)`. Write the name in the script as it is: PartCraft finds the library functions a script uses before it runs.
 
+The app's own tools (assembly, motion studies, animations and videos) are not in `cs`: they are the `cadcraft` module of the Python scripting add-on, which has its own help topic.
+
 ## Not there yet
 
 - numpy, scipy and other packages: only Python's own standard library (`math`, `json`, `itertools`, `decimal`, `statistics`…) is here, without its windows, terminal and database parts (`tkinter`, `curses`, `sqlite3`).

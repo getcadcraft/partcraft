@@ -15,12 +15,17 @@
  *   planReplace(asm, instId, next, { all, builds, nextBuild }) → plan                     changes nothing
  *       next = { pid } (another part already here) | { part, name? } (a part file); builds = Map(part id → built result)
  *       plan = { instId, oldPid, all, targets: [instance ids], viaPattern, next, kept: [row], moved: [row], lost: [row] }
- *       row  = { joint, name, dist (mm the place moved in the part, null when lost), ends: { a?, b? }, turnA, turnB }
+ *       row  = { joint, name, dist (mm the place moved in the part, null when lost), ends: { a?, b? }, turnA, turnB, changes }
+ *       changed = [row] with changes: the joint's face is not as it was. changes = [{ side, kind: 'radius', from, to (mm) } |
+ *       { side, kind: 'shape', from, to: 'flat'|'round', r (mm, of the round one) } | { side, kind: 'turn', what: 'normal'|'axis', deg }]
+ *       Compared between the old and the new build (nothing is stored in the file); a side that is not known says nothing.
  *   applyReplace(asm, plan, { takeName, world }) → { pid, instances: [ids] }              one edit (the caller makes it one undo step)
  *   replaceRefusal(asm, instId, next, { all }) → words, or null
  *   targetsOf(asm, instId, all) · lostEnds(joint) → ['a','b'] · lostJoints(asm) · isLost(end) · isLostHole(end)
  */
 import * as A from './assembly.js';
+import { connectorFrame, matchConnector } from './asm-connectors.js';   // 0.14 MW.370
+import { roundFace } from './asm-tangent.js';   // MW.82
 import * as V from './vec.js';
 import * as P from './part.js';
 import { planeFrame } from './kernel.js';
@@ -32,6 +37,8 @@ import { t } from './i18n.js';
 const COS1 = Math.cos(Math.PI / 180);
 export const NEAR_SHARE = 0.05;   // of the old part's largest size
 export const HOLE_TOL = 0.01;     // mm, diameter
+export const RADIUS_TOL = 0.005;  // mm: a round face's radius (fitted on a mesh body) differs by more than this, or 1e-5 of it
+export const TURN_TOL_DEG = 0.05; // a face normal or axis turned by more than this, relative to the part
 
 // ---------------------------------------------------------------- the mark of a lost end
 /** A feature no part has (feature ids start at f1), written as an ordinary face or axis reference so every reader keeps it. */
@@ -165,6 +172,17 @@ function turnOf(a, b, n) {
 /** One joint end on the new part → { end, status: 'kept' | 'moved' | 'lost', dist, turn }. */
 function matchEnd(end, was, next) {
   const gone = { end: { inst: end.inst, plane: lostFace(!!end.axis || isLostHole(end)) }, status: 'lost', dist: null, turn: 0 };
+  if (end.plane?.kind === 'round') {   // MW.82: a tangent joint's round face is found again by its name; not there → the joint says so
+    const old = roundFace(was.build, end.plane), now = roundFace(next.build, end.plane);
+    return { end: { ...end }, status: now && (!old || now.kind === old.kind) ? 'kept' : 'lost', dist: now ? 0 : null, turn: 0 };
+  }
+  if (end.con) {   // 0.14 MW.370: the new part's connector of the same name, else the end is lost
+    const c = matchConnector(was.part, next.part, end);
+    if (!c) return gone;
+    const old = (was.part.connectors || []).find((x) => x.id === end.con);
+    const now = connectorFrame(c, next.build), dist = old ? V.len(V.sub(now.o, connectorFrame(old, was.build).o)) : 0;
+    return { end: { inst: end.inst, con: c.id, conName: c.name, plane: { kind: 'fixed', o: now.o.map((v) => +v.toFixed(9)), n: now.z.map((v) => +v.toFixed(12)) } }, status: dist <= 1e-5 * Math.max(1, sizeOf(was.build)) ? 'kept' : 'moved', dist, turn: 0 };
+  }
   if (isLost(end) || !next.build || !was.build) return gone;
   const oldFrame = planeFrame(end.plane, was.build, was.part);
   const mate = mateOf(end, was.build, was.part);
@@ -195,6 +213,59 @@ function matchEnd(end, was, next) {
   return { end: out, status: dist <= 1e-5 * Math.max(1, sizeOf(was.build)) ? 'kept' : 'moved', dist, turn: turnOf(mate.x, now.x, now.n) };
 }
 
+// ---------------------------------------------------------------- is the joint's face as it was
+const axisOf = (end, build, part) => A.axesOf(build, part).find((a) => a.feature === end.axis.feature && (a.index ?? null) === (end.axis.index ?? null)) || null;
+
+/** What one joint end sits on, in the part's own axes → { shape: 'flat'|'round'|null, r, n (face normal), d (axis) } | null (not known). */
+export function faceFacts(end, build, part) {
+  if (!build || !part || !end) return null;
+  try {
+    if (end.plane?.kind === 'round') {
+      const q = roundFace(build, end.plane);
+      if (q) return { shape: 'round', r: q.r, d: q.d || null };
+      const f = flats(build).find((x) => x.name === end.plane.name);
+      return f ? { shape: 'flat', n: f.n } : null;
+    }
+    if (isLostFace(end)) return null;
+    if (end.con) { const c = (part.connectors || []).find((x) => x.id === end.con); return c ? { shape: null, n: connectorFrame(c, build).z } : null; }
+    const f = planeFrame(end.plane, build, part);
+    if (!f) return null;
+    if (!end.axis) return { shape: 'flat', n: f.n };
+    const ax = axisOf(end, build, part);
+    if (!ax) return null;
+    const d = diameterAt(build, ax);
+    return { shape: d === null ? null : 'round', r: d === null ? null : d / 2, n: f.n, d: ax.d };
+  } catch { return null; }   // a face that cannot be read is not known
+}
+
+const angleDeg = (a, b, eitherWay) => { const u = V.norm(a), v = V.norm(b), c = V.dot(u, v); return Math.atan2(V.len(V.cross(u, v)), eitherWay ? Math.abs(c) : c) * 180 / Math.PI; };
+
+/** The differences between two faceFacts (nothing when either is unknown). */
+export function faceChanges(was, now) {
+  const out = [];
+  if (!was || !now) return out;
+  if (was.shape && now.shape && was.shape !== now.shape) out.push({ kind: 'shape', from: was.shape, to: now.shape, r: was.shape === 'round' ? was.r : now.r });
+  else if (was.shape === 'round' && now.shape === 'round' && Math.abs(was.r - now.r) > Math.max(RADIUS_TOL, 1e-5 * was.r)) out.push({ kind: 'radius', from: was.r, to: now.r });
+  for (const [k, what] of [['n', 'normal'], ['d', 'axis']]) {
+    if (!was[k] || !now[k]) continue;
+    const deg = angleDeg(was[k], now[k], what === 'axis');   // an axis has no sense of its own
+    if (deg > TURN_TOL_DEG) out.push({ kind: 'turn', what, deg });
+  }
+  return out;
+}
+
+/** The changes under one joint end, after it was matched (m = matchEnd's answer). */
+function changesOf(end, m, was, next) {
+  const before = faceFacts(end, was.build, was.part);
+  if (!before) return [];
+  // the hole is gone but its face is still here: with no round face left on that line, the joint's face is flat there now
+  if (isLost(m.end) && m.end.axis?.feature === 'f0' && end.axis && !isLost(end)) {
+    const ax = axisOf(end, was.build, was.part);
+    return before.shape === 'round' && ax && diameterAt(next.build, ax) === null ? [{ kind: 'shape', from: 'round', to: 'flat', r: before.r }] : [];
+  }
+  return faceChanges(before, faceFacts(m.end, next.build, next.part));
+}
+
 // ---------------------------------------------------------------- plan and apply
 export function planReplace(asm, instId, next, { all = false, builds, nextBuild = null } = {}) {
   const why = replaceRefusal(asm, instId, next, { all });
@@ -204,23 +275,25 @@ export function planReplace(asm, instId, next, { all = false, builds, nextBuild 
   const to = next.pid !== undefined ? { part: asm.parts[next.pid].part, build: builds.get(next.pid) } : { part: next.part, build: nextBuild };
   const targets = targetsOf(asm, instId, all), set = new Set(targets);
   const plain = new Set(all ? asm.instances.filter((i) => i.part === oldPid).map((i) => i.id) : [instId]);
-  const plan = { instId, oldPid, all: !!all, targets, viaPattern: targets.length > plain.size, next, kept: [], moved: [], lost: [] };
+  const plan = { instId, oldPid, all: !!all, targets, viaPattern: targets.length > plain.size, next, kept: [], moved: [], lost: [], changed: [] };
   const cache = new Map();   // the same end on many copies is matched once
   for (const j of asm.joints) {
     const sides = ['a', 'b'].filter((s) => set.has(j[s].inst));
     if (!sides.length) continue;
-    const row = { joint: j.id, name: j.name, ends: {}, turnA: 0, turnB: 0, dist: 0 };
+    const row = { joint: j.id, name: j.name, ends: {}, turnA: 0, turnB: 0, dist: 0, changes: [] };
     let worst = 'kept';
     for (const s of sides) {
-      const key = JSON.stringify([j[s].plane, j[s].axis, j[s].at, j[s].plane2]);
+      const key = JSON.stringify([j[s].plane, j[s].axis, j[s].at, j[s].plane2, j[s].con]);
       let m = cache.get(key);
-      if (!m) { m = matchEnd(j[s], was, to); cache.set(key, m); }
+      if (!m) { m = matchEnd(j[s], was, to); m.changes = changesOf(j[s], m, was, to); cache.set(key, m); }
+      row.changes.push(...m.changes.map((c) => ({ side: s, ...c })));
       row.ends[s] = { ...m.end, inst: j[s].inst };
       row[s === 'a' ? 'turnA' : 'turnB'] = m.turn;
       if (m.status === 'lost') { worst = 'lost'; row.dist = null; }
       else { if (m.status === 'moved' && worst === 'kept') worst = 'moved'; if (row.dist !== null) row.dist = Math.max(row.dist, m.dist); }
     }
     plan[worst].push(row);
+    if (row.changes.length) plan.changed.push(row);
   }
   return plan;
 }
@@ -235,7 +308,7 @@ function holdTurn(asm, j, turnA, turnB) {
   const less = (o, k, by) => { if (typeof o?.[k] === 'number') o[k] = Math.round((o[k] - by) * 1e9) / 1e9; };
   j.angle = Math.round(((j.angle || 0) - total) * 1e9) / 1e9;
   for (const s of asm.states || []) less(s.joints[j.id], 'angle', total);
-  const L = j.limits && (typeof j.limits.min === 'number' ? (A.JOINT_DOF[j.type]?.[0] === 'angle' ? j.limits : null) : j.limits.angle);
+  const L = j.limits && (typeof j.limits.min === 'number' ? (A.dofOf(j)[0] === 'angle' ? j.limits : null) : j.limits.angle);
   if (L) { less(L, 'min', total); less(L, 'max', total); }
   if (turnA && j.type === 'planar') {
     const c = Math.cos(-turnA * Math.PI / 180), s = Math.sin(-turnA * Math.PI / 180), x = j.dx || 0, y = j.dy || 0;

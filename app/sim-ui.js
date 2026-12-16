@@ -90,7 +90,7 @@ export function hoverFace(host, hit) {
 export function marks(host, ctx) {
   const x = itemOf(study(host, ctx), ctx.sel), rg = host.regen;
   if (!x || !x.it.faces || !rg || !rg.faces) { host.view.setMarks(null); return; }
-  host.view.setMarks({ faces: x.it.faces.map((f) => findFaceIndex(rg.faces, f)).filter((i) => i >= 0) });
+  host.view.setMarks({ faces: [...x.it.faces, ...(x.it.nut || [])].map((f) => findFaceIndex(rg.faces, f)).filter((i) => i >= 0) });
 }
 
 // ---------------------------------------------------------------- markers in the view
@@ -119,7 +119,7 @@ export function faceSamples(mesh, fi, max = 6) {
 }
 
 const COLORS = { fixed: '#2f6fd6', frictionless: '#2fa3b8', force: '#d9822b', pressure: '#a34fd8', gravity: '#7a8a2f', preserve: '#2e9e5b', obstacle: '#c0392b',
-  temperature: '#d64545', flux: '#e0892b', power: '#c2549b', convection: '#3a8fd6', radiation: '#b8a12f' };
+  bolts: '#8a6d3b', temperature: '#d64545', flux: '#e0892b', power: '#c2549b', convection: '#3a8fd6', radiation: '#b8a12f' };
 
 /** Draw supports (cones into the face), loads (arrows), gravity (one arrow) and regions (tinted faces). */
 export function drawMarkers(host, ctx, prefix) {
@@ -150,8 +150,8 @@ export function drawMarkers(host, ctx, prefix) {
       arrow(into ? s.p.map((v, a) => v - u[a] * len) : s.p, u, len, COLORS[l.type]);
     }
   }
-  for (const kind of ['preserve', 'obstacle', 'heat']) for (const r of vis(kind) ? st[kind] || [] : []) {
-    const want = new Set(faceIdx(r)), P = rg.mesh.positions, I = rg.mesh.indices, tf = rg.mesh.triFace, pos = [];
+  for (const kind of ['preserve', 'obstacle', 'heat', 'bolts']) for (const r of vis(kind) ? st[kind] || [] : []) {
+    const want = new Set(faceIdx(r.nut ? { faces: [...r.faces, ...r.nut] } : r)), P = rg.mesh.positions, I = rg.mesh.indices, tf = rg.mesh.triFace, pos = [];
     if (!tf) continue;
     for (let t = 0; t < tf.length; t++) if (want.has(tf[t])) for (let k = 0; k < 3; k++) { const v = 3 * I[3 * t + k]; pos.push(P[v], P[v + 1], P[v + 2]); }
     if (!pos.length) continue;
@@ -228,7 +228,7 @@ export function renderItems(host, ctx, box, K, kinds) {
   let n = 0;
   for (const kind of kinds) for (const it of st[kind] || []) {
     n++;
-    const missing = it.faces && host.regen && host.regen.faces ? it.faces.filter((f) => findFaceIndex(host.regen.faces, f) < 0).length : 0;
+    const missing = it.faces && host.regen && host.regen.faces ? [...it.faces, ...(it.nut || [])].filter((f) => findFaceIndex(host.regen.faces, f) < 0).length : 0;
     const flag = it.faces && !it.faces.length ? t('study.ui.flag_no_faces') : missing ? t('study.ui.flag_gone', { n: missing }) : it.faces ? t('study.sim.desc.faces', { n: it.faces.length }) : '';
     list.append(el('button', { type: 'button', className: 'pc-node' + (missing || (it.faces && !it.faces.length) ? ' is-warn' : ''), role: 'option', 'aria-selected': String(ctx.sel === it.id), dataset: { simItem: it.id }, onclick: () => { ctx.sel = it.id; ctx.picking = false; host.renderPanel(); } },
       el('i', { className: 'bi bi-' + ITEM[kind].icon(it), 'aria-hidden': 'true' })   // i18n-ignore: icon class

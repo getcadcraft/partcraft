@@ -73,3 +73,18 @@ export const LESSON_POINTS = Object.freeze({
   'partcraft.ready-to-print/check': EXPORT,
   'partcraft.ready-to-print/export': EXPORT,
 });
+
+/**
+ * MW.780 "Show me": the rule for each step that is not simply "the button in LESSON_POINTS" (lessons-show.js reads both).
+ *   { buttons: [selector] }          point at the first that is there (closed menus are opened)
+ *   { view: 'face' | 'edge' }        a flat face / an edge of the part, found on screen
+ *   { feature: type, label: key }    the input labelled t(key) of that feature; while it is not selected, its row in the feature list
+ */
+export const LESSON_SHOW = Object.freeze({
+  'partcraft.add-a-hole/face': { view: 'face' },
+  'partcraft.add-a-hole/through': { feature: 'hole', label: 'app.hole.through_all' },
+  'partcraft.add-a-hole/size': { feature: 'hole', label: 'app.hole.diameter_mm' },
+  'partcraft.round-edges/edge': { view: 'edge' },
+  'partcraft.round-edges/radius': { feature: 'fillet', label: 'app.fillet.radius_mm' },
+  'partcraft.ready-to-print/read': { buttons: EXPORT },
+});

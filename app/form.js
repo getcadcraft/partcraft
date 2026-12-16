@@ -7,7 +7,10 @@
  *   form = { format:'partcraft-form', version:1, verts:[[x,y,z]], faces:[[v…]] (3–64 verts, CCW seen
  *            from outside), creases:[[a, b, w]] (w in (0, 10]; 10 = SHARP = infinitely sharp; smaller
  *            = semi-sharp, DeRose: sharp rules for w levels, fractional part blended), corners:[v]
- *            (sharp vertices, stay put), sym: null | { axis:'x'|'y'|'z', at, side: 1|-1 } }
+ *            (sharp vertices, stay put), sym: null | { axis:'x'|'y'|'z', at, side: 1|-1 }
+ *            | { origin:[x,y,z], normal:[x,y,z], side, ref?: { kind:'ref', feature } } }
+ *            (mirror symmetry about any plane; an axis plane without a reference is written the short way; the
+ *            long way is version 2 of the cage; side: +1 keeps what the normal points to)
  *
  * Subdivision (`subdivide`): Catmull–Clark with the usual boundary/crease rules — boundary edges are
  * infinitely sharp, a vertex on 2 sharp edges takes the crease rule (a + 6v + b)/8, on 3+ (or marked,
@@ -37,7 +40,8 @@ import { t } from './i18n.js';
 import { lerp3 as lerp, mid2 as mid } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 export const FORMAT = 'partcraft-form';
-export const VERSION = 1;
+export const VERSION = 2;   // 2: symmetry about any plane (sym.origin / sym.normal); other cages are still written as 1
+const versionOf = (sym) => (sym && sym.origin ? 2 : 1);
 export const SHARP = 10;
 export const MAX_VERTS = 20000;
 export const MAX_FACES = 20000;
@@ -45,14 +49,14 @@ const AXES = { x: 0, y: 1, z: 2 };
 
 export const ek = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
 const keyPair = (k) => k.split(',').map(Number);
-const clone = (form) => ({ format: FORMAT, version: VERSION, verts: form.verts.map((p) => [...p]), faces: form.faces.map((f) => [...f]), creases: (form.creases || []).map((c) => [...c]), corners: [...(form.corners || [])], sym: form.sym ? { ...form.sym } : null });
+const clone = (form) => ({ format: FORMAT, version: versionOf(form.sym), verts: form.verts.map((p) => [...p]), faces: form.faces.map((f) => [...f]), creases: (form.creases || []).map((c) => [...c]), corners: [...(form.corners || [])], sym: form.sym ? { ...form.sym } : null });
 const avg = (pts) => { const s = [0, 0, 0]; for (const p of pts) { s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; } const n = pts.length || 1; return [s[0] / n, s[1] / n, s[2] / n]; };
 const comb = (terms) => { const s = [0, 0, 0]; for (const [w, p] of terms) { s[0] += w * p[0]; s[1] += w * p[1]; s[2] += w * p[2]; } return s; };
 // fail(key, fills): the message comes from the language file (t is looked up here, at module scope: many functions
 // below have a local `t` (the topology), which must never meet a t() call)
 const fail = (key, fills) => { throw new Error(t(key, fills)); };
 
-export function emptyForm() { return { format: FORMAT, version: VERSION, verts: [], faces: [], creases: [], corners: [], sym: null }; }
+export function emptyForm() { return { format: FORMAT, version: 1, verts: [], faces: [], creases: [], corners: [], sym: null }; }
 
 // ---------------------------------------------------------------- internal mesh + topology
 
@@ -610,8 +614,45 @@ export function edgeRing(form, key) { return [...new Set(ringWalk(form, key).edg
 
 // ---------------------------------------------------------------- symmetry
 
-const mirrorP = (sym, p) => { const q = [...p]; const a = AXES[sym.axis]; q[a] = 2 * sym.at - q[a]; return q; };
+/** The mirror plane of a sym: point o, unit normal n, and the axis index (0–2) of the short form, else −1. */
+export function symPlane(sym) {
+  if (sym.origin) return { o: sym.origin, n: sym.normal, axis: -1 };
+  const a = AXES[sym.axis];
+  const o = [0, 0, 0], n = [0, 0, 0];
+  o[a] = sym.at; n[a] = 1;
+  return { o, n, axis: a };
+}
+/** Signed distance of a point from the plane (along the normal). */
+const planeDist = (pl, p) => (pl.axis >= 0 ? p[pl.axis] - pl.o[pl.axis] : V.dot(V.sub(p, pl.o), pl.n));
+/** The point moved square onto the plane (the axis planes land exactly). */
+function ontoPlane(pl, p) {
+  if (pl.axis >= 0) { const q = [...p]; q[pl.axis] = pl.o[pl.axis]; return q; }
+  return V.sub(p, V.mul(pl.n, planeDist(pl, p)));
+}
+function mirrorP(sym, p) {
+  const pl = symPlane(sym);
+  if (pl.axis >= 0) { const q = [...p]; q[pl.axis] = 2 * sym.at - q[pl.axis]; return q; }
+  return V.sub(p, V.mul(pl.n, 2 * planeDist(pl, p)));
+}
 function sizeOf(form) { let s = 0; for (const p of form.verts) s = Math.max(s, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])); return Math.max(1, s); }
+const inRange = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) <= 1e6);
+
+/** The sym of the plane through o with normal n: the short axis form when it can say it, else origin + normal. */
+function makeSym(o, n, side, ref) {
+  if (!inRange(o) || !inRange(n) || !(V.len(n) > 1e-9)) fail('form.err.sym_plane');
+  let u = V.norm(n);
+  const a = u.findIndex((x) => Math.abs(x) > 1 - 1e-12);
+  const s = side < 0 ? -1 : 1;
+  if (a >= 0 && !ref) return { axis: 'xyz'[a], at: o[a] + 0, side: s * Math.sign(u[a]) };
+  if (a >= 0) u = [0, 1, 2].map((i) => (i === a ? Math.sign(u[i]) : 0));
+  return { origin: [...o], normal: u, side: s, ...(ref ? { ref: { kind: 'ref', feature: String(ref.feature) } } : {}) };
+}
+/** The plane through three points (the cage points picked for symmetry). */
+export function planeThrough(a, b, c) {
+  const n = V.cross(V.sub(b, a), V.sub(c, a));
+  if (!(V.len(n) > 1e-9 * Math.max(1, V.len(V.sub(b, a)) * V.len(V.sub(c, a))))) fail('form.err.sym_line');
+  return { o: [...a], n: V.norm(n) };
+}
 
 /** Mirror partner of every vertex (itself on the plane, −1 when none). */
 export function partners(form) {
@@ -631,35 +672,68 @@ export function partners(form) {
 }
 
 /**
- * Turn on symmetry about the plane axis = at: keeps the `side` (+1: coordinates ≥ at), moves its
- * vertices that lie past the plane onto it, and mirrors it (the seam is welded). Later edits of
- * either side apply to both.
+ * Cut the cage on the plane and keep the `side` half: faces that cross the plane are split (new corners on the
+ * plane), faces past it or lying in it are dropped. A corner closer to the plane than 5 % of its shortest edge
+ * is moved onto the plane instead, so the cut leaves no slivers.
  */
-export function setSymmetry(form, axis, at = 0, side = 1) {
-  if (!(axis in AXES) || !Number.isFinite(at) || Math.abs(at) > 1e6) fail('form.err.sym_need');
-  const f = clone(form);
-  f.sym = { axis, at, side: side < 0 ? -1 : 1 };
-  return resym(f);
-}
-export function clearSymmetry(form) { const f = clone(form); f.sym = null; return f; }
-
-/** Rebuild the mirrored half from the kept half (stable order: kept faces first). */
-export function resym(form) {
-  if (!form.sym) return form;
-  const { sym } = form;
-  const a = AXES[sym.axis];
+function cutAtPlane(form, pl, side) {
   const tol = 1e-6 * sizeOf(form);
-  const sd = (p) => (p[a] - sym.at) * sym.side;
-  const keepF = form.faces.filter((f) => sd(avg(f.map((v) => form.verts[v]))) > tol);
-  if (!keepF.length) fail('form.err.sym_empty');
+  const near = form.verts.map(() => Infinity);
+  for (const f of form.faces) f.forEach((v, k) => { const w = f[(k + 1) % f.length]; const l = V.len(V.sub(form.verts[v], form.verts[w])); near[v] = Math.min(near[v], l); near[w] = Math.min(near[w], l); });
+  const verts = form.verts.map((p) => [...p]);
+  const d = verts.map((p, v) => {
+    const x = planeDist(pl, p) * side;
+    if (Math.abs(x) <= Math.max(tol, Number.isFinite(near[v]) ? 0.05 * near[v] : 0)) { verts[v] = ontoPlane(pl, p); return 0; }
+    return x;
+  });
+  if (!form.faces.some((f) => f.some((v) => d[v] > 0))) fail('form.err.sym_empty');
+  if (!form.faces.some((f) => f.some((v) => d[v] <= 0))) fail('form.err.sym_miss');
+  const cuts = new Map();   // edge key → the new vertex where it crosses the plane
+  const cutAt = (a, b) => {
+    const key = ek(a, b);
+    if (!cuts.has(key)) {
+      const [i, j] = a < b ? [a, b] : [b, a];
+      cuts.set(key, verts.length);
+      verts.push(ontoPlane(pl, lerp(verts[i], verts[j], d[i] / (d[i] - d[j]))));
+    }
+    return cuts.get(key);
+  };
+  const faces = [];
+  for (const f of form.faces) {
+    if (!f.some((v) => d[v] > 0)) continue;
+    if (!f.some((v) => d[v] < 0)) { faces.push([...f]); continue; }
+    const out = [];
+    let crossings = 0, last = 0;
+    for (const v of f) if (d[v] !== 0) last = Math.sign(d[v]);
+    for (const v of f) if (d[v] !== 0) { if (Math.sign(d[v]) !== last) crossings++; last = Math.sign(d[v]); }
+    if (crossings > 2) fail('form.err.sym_cut');   // a face the plane crosses more than once
+    f.forEach((v, k) => {
+      const w = f[(k + 1) % f.length];
+      if (d[v] >= 0) out.push(v);
+      if (d[v] * d[w] < 0) out.push(cutAt(v, w));
+    });
+    if (out.length >= 3 && out.length <= 64) faces.push(out);
+    else if (out.length > 64) fail('form.err.sym_cut');
+  }
+  const piece = (a, b) => (cuts.has(ek(a, b)) ? (d[a] > 0 ? [a, cuts.get(ek(a, b))] : [cuts.get(ek(a, b)), b]) : [a, b]);
+  const creases = (form.creases || []).map(([a, b, w]) => [...piece(a, b), w]);
+  return { verts, faces, creases, corners: [...(form.corners || [])] };
+}
+
+/** The kept faces and their mirror image, welded on the plane. */
+function mirrorJoin(form, sym, keepF) {
+  const pl = symPlane(sym);
+  const tol = 1e-6 * sizeOf(form);
+  const sd = (p) => planeDist(pl, p) * sym.side;
   const used = [...new Set(keepF.flat())].sort((x, y) => x - y);
   const map = new Map(used.map((v, i) => [v, i]));
-  const verts = used.map((v) => { const p = [...form.verts[v]]; if (sd(p) < tol) p[a] = sym.at; return p; });
+  const verts = used.map((v) => { const p = [...form.verts[v]]; return sd(p) < tol ? ontoPlane(pl, p) : p; });
   const mirrorOf = new Map();
-  verts.forEach((p, i) => {
-    if (Math.abs(p[a] - sym.at) <= tol) { mirrorOf.set(i, i); return; }
-    mirrorOf.set(i, verts.length); verts.push(mirrorP(sym, p));
-  });
+  const n0 = verts.length;
+  for (let i = 0; i < n0; i++) {
+    if (Math.abs(planeDist(pl, verts[i])) <= tol) { mirrorOf.set(i, i); continue; }
+    mirrorOf.set(i, verts.length); verts.push(mirrorP(sym, verts[i]));
+  }
   const faces = keepF.map((f) => f.map((v) => map.get(v)));
   for (const f of keepF.map((g) => g.map((v) => map.get(v)))) faces.push(f.map((v) => mirrorOf.get(v)).reverse());
   const creases = [];
@@ -672,7 +746,74 @@ export function resym(form) {
   }
   const corners = [];
   for (const v of form.corners || []) if (map.has(v)) { const X = map.get(v); corners.push(X); if (mirrorOf.get(X) !== X) corners.push(mirrorOf.get(X)); }
-  return checked({ ...emptyForm(), verts, faces, creases: dedupeCreases(creases), corners: [...new Set(corners)], sym: { ...sym } });
+  const edges = new Set();
+  faces.forEach((g) => g.forEach((v, k) => edges.add(ek(v, g[(k + 1) % g.length]))));
+  return checked({ ...emptyForm(), version: versionOf(sym), verts, faces, creases: dedupeCreases(creases).filter(([a, b]) => edges.has(ek(a, b))), corners: [...new Set(corners)], sym: { ...sym } });
+}
+
+/**
+ * Turn on symmetry about the plane through `o` with normal `n`: keeps the `side` (+1: where the normal points),
+ * cuts the cage on the plane and mirrors the kept part (welded on the plane). Later edits of either side apply to
+ * both. `ref` = the reference plane feature the mirror follows (followPlane).
+ */
+export function setSymmetryPlane(form, { o, n, side = 1, ref = null }) {
+  const sym = makeSym(o, n, side, ref);
+  const cut = cutAtPlane(form, symPlane(sym), sym.side);
+  try { return mirrorJoin(cut, sym, cut.faces); } catch (e) { if (e.message === t('form.err.nonmanifold') || e.message === t('form.err.flip') || e.message === t('form.err.degenerate')) fail('form.err.sym_cut'); throw e; }
+}
+/** The same for a plane axis = at. */
+export function setSymmetry(form, axis, at = 0, side = 1) {
+  if (!(axis in AXES) || !Number.isFinite(at) || Math.abs(at) > 1e6) fail('form.err.sym_need');
+  const o = [0, 0, 0], n = [0, 0, 0];
+  o[AXES[axis]] = at; n[AXES[axis]] = 1;
+  return setSymmetryPlane(form, { o, n, side });
+}
+export function clearSymmetry(form) { const f = clone(form); f.sym = null; f.version = 1; return f; }
+
+/** Rebuild the mirrored half from the kept half (stable order: kept faces first). */
+export function resym(form) {
+  if (!form.sym) return form;
+  const { sym } = form;
+  const pl = symPlane(sym);
+  const tol = 1e-6 * sizeOf(form);
+  const keepF = form.faces.filter((f) => planeDist(pl, avg(f.map((v) => form.verts[v]))) * sym.side > tol);
+  if (!keepF.length) fail('form.err.sym_empty');
+  return mirrorJoin(form, sym, keepF);
+}
+
+/**
+ * The reference plane of a symmetric cage moved to the plane {o, n}: the kept half stays where it is, the
+ * corners on the old mirror plane turn and slide with it, and the mirrored half is made again. Returns the same
+ * form when nothing moved, and null when the plane now reaches into the kept half (the mirror is then left alone).
+ */
+export function followPlane(form, plane) {
+  const sym = form.sym;
+  if (!sym || !sym.origin || !sym.ref) return form;
+  const old = symPlane(sym);
+  let n1 = V.norm(plane.n);
+  if (V.dot(n1, old.n) < 0) n1 = V.mul(n1, -1);
+  const tol = 1e-6 * sizeOf(form);
+  if (V.len(V.sub(n1, old.n)) < 1e-9 && Math.abs(V.dot(V.sub(plane.o, old.o), n1)) < tol) return form;
+  const next = { origin: [...plane.o], normal: n1, side: sym.side, ref: { ...sym.ref } };
+  if (!inRange(next.origin)) return null;
+  const pl = symPlane(next);
+  const keepF = form.faces.filter((f) => planeDist(old, avg(f.map((v) => form.verts[v]))) * sym.side > tol);
+  if (!keepF.length) return null;
+  const axis = V.cross(old.n, n1);
+  const sin = V.len(axis);
+  let turn = null;
+  if (sin > 1e-9) {
+    const u = V.mul(axis, 1 / sin);
+    const c = V.solveDense([[...old.n], [...n1], [...u]], [V.dot(old.n, old.o), V.dot(n1, pl.o), V.dot(u, old.o)]);
+    if (c) turn = { M: V.rotationAbout(c, u, Math.atan2(sin, V.dot(old.n, n1)) * 180 / Math.PI) };
+  }
+  const verts = form.verts.map((p) => [...p]);
+  for (const v of new Set(keepF.flat())) {
+    if (Math.abs(planeDist(old, form.verts[v])) <= tol) verts[v] = ontoPlane(pl, turn ? V.applyMat(turn.M, form.verts[v]) : form.verts[v]);
+    else if (planeDist(pl, form.verts[v]) * sym.side <= tol) return null;
+    if (!inRange(verts[v])) return null;
+  }
+  try { return mirrorJoin({ ...form, verts }, next, keepF); } catch { return null; }
 }
 
 function dedupeCreases(cs) { const m = new Map(); for (const [a, b, w] of cs) m.set(ek(a, b), [Math.min(a, b), Math.max(a, b), w]); return [...m.values()]; }
@@ -681,8 +822,8 @@ function dedupeCreases(cs) { const m = new Map(); for (const [a, b, w] of cs) m.
 function toKept(form, sel) {
   if (!form.sym) return sel;
   const pt = partners(form);
-  const a = AXES[form.sym.axis];
-  const kept = (v) => (form.verts[v][a] - form.sym.at) * form.sym.side >= -1e-9 * sizeOf(form);
+  const pl = symPlane(form.sym);
+  const kept = (v) => planeDist(pl, form.verts[v]) * form.sym.side >= -1e-9 * sizeOf(form);
   const mv = (v) => (kept(v) ? v : pt[v] >= 0 ? pt[v] : v);
   const faceKey = (f) => [...f].sort((x, y) => x - y).join(',');
   const fmap = new Map(form.faces.map((f, i) => [faceKey(f), i]));
@@ -715,12 +856,12 @@ export function transform(form, sel, M4, { soft = 0 } = {}) {
     const S = [...src].map((v) => form.verts[v]);
     form.verts.forEach((p, v) => { if (w.has(v)) return; let d = Infinity; for (const q of S) d = Math.min(d, V.len(V.sub(p, q))); const x = falloff(d, soft); if (x > 0) w.set(v, x); });
   }
-  let MR = null, sideSel = 1, a = 0;
+  let MR = null, sideSel = 1, pl = null;
   if (form.sym) {
-    a = AXES[form.sym.axis];
-    const R = V.reflection(V.mul([0, 0, 0].map((_, i) => (i === a ? 1 : 0)), form.sym.at), [0, 0, 0].map((_, i) => (i === a ? 1 : 0)));
+    pl = symPlane(form.sym);
+    const R = V.reflection(pl.o, pl.n);
     MR = V.matMul(R, V.matMul(M4, R));
-    const s = ids.reduce((acc, v) => acc + (form.verts[v][a] - form.sym.at), 0);
+    const s = ids.reduce((acc, v) => acc + planeDist(pl, form.verts[v]), 0);
     sideSel = s < 0 ? -1 : 1;
     for (const v of ids) if (pt[v] >= 0 && pt[v] !== v && !w.has(pt[v])) w.set(pt[v], 1);
   }
@@ -728,10 +869,10 @@ export function transform(form, sel, M4, { soft = 0 } = {}) {
   for (const [v, wt] of w) {
     const p = form.verts[v];
     let M = M4;
-    if (MR) { const d = p[a] - form.sym.at; if (Math.abs(d) > tol && Math.sign(d) !== sideSel) M = MR; }
+    if (MR) { const d = planeDist(pl, p); if (Math.abs(d) > tol && Math.sign(d) !== sideSel) M = MR; }
     const q = V.applyMat(M, p);
     let r = lerp(p, q, wt);
-    if (pt && pt[v] === v) r[a] = form.sym.at;
+    if (pt && pt[v] === v) r = ontoPlane(pl, r);
     f.verts[v] = r;
   }
   return f;
@@ -799,7 +940,7 @@ export function extrudeFaces(form, faceIds, dist = 0) {
     const dup = new Map();
     for (const [v, n] of nrm) {
       let d = V.mul(V.norm(n), dist);
-      if (f.sym) { const a = AXES[f.sym.axis]; if (Math.abs(f.verts[v][a] - f.sym.at) <= 1e-6 * sizeOf(f)) d[a] = 0; }
+      if (f.sym) { const pl = symPlane(f.sym); if (Math.abs(planeDist(pl, f.verts[v])) <= 1e-6 * sizeOf(f)) d = V.sub(d, V.mul(pl.n, V.dot(d, pl.n))); }
       dup.set(v, f.verts.length); f.verts.push(V.add(f.verts[v], d));
     }
     const dirUse = new Map();
@@ -814,7 +955,7 @@ export function extrudeFaces(form, faceIds, dist = 0) {
       f.faces[fi] = g.map((v) => dup.get(v));
     }
     // with symmetry, a wall standing on the seam is inside the body: leave it out
-    const seam = (v) => f.sym && Math.abs(f.verts[v][AXES[f.sym.axis]] - f.sym.at) <= 1e-6 * sizeOf(f);
+    const seam = (v) => f.sym && Math.abs(planeDist(symPlane(f.sym), f.verts[v])) <= 1e-6 * sizeOf(f);
     for (const s of sides) if (!(seam(s[0]) && seam(s[1]))) f.faces.push(s);
     // creases on the region's edges move up with it
     f.creases = f.creases.map(([a, b, w]) => (dirUse.has(ek(a, b)) ? [dup.get(a), dup.get(b), w] : [a, b, w]));
@@ -1143,10 +1284,24 @@ export function readForm(raw) {
   }
   if (j.sym !== undefined && j.sym !== null) {
     const s = j.sym;
-    if (!s || !(s.axis in AXES) || !num(s.at) || ![1, -1].includes(s.side ?? 1)) fail('form.file.symmetry');
-    f.sym = { axis: s.axis, at: s.at, side: s.side ?? 1 };
+    if (!s || ![1, -1].includes(s.side ?? 1)) fail('form.file.symmetry');
+    if (s.origin === undefined && s.normal === undefined) {
+      if (!(s.axis in AXES) || !num(s.at)) fail('form.file.symmetry');
+      f.sym = { axis: s.axis, at: s.at, side: s.side ?? 1 };
+    } else {
+      const vec = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => num(x));
+      if (!vec(s.origin) || !vec(s.normal) || Math.abs(Math.hypot(...s.normal) - 1) > 1e-9) fail('form.file.symmetry');
+      f.sym = { origin: [...s.origin], normal: [...s.normal], side: s.side ?? 1 };
+      if (s.ref !== undefined) {
+        if (!s.ref || s.ref.kind !== 'ref' || typeof s.ref.feature !== 'string' || !s.ref.feature || s.ref.feature.length > 80) fail('form.file.symmetry');
+        f.sym.ref = { kind: 'ref', feature: s.ref.feature };
+      }
+      f.version = 2;
+    }
   }
   return f;
 }
 
 export const toJSON = (form) => JSON.stringify(form);
+/** A part file with a form mirrored about a plane that is not a plain axis plane: it says a newer file version. */
+export const usesPlaneSym = (part) => part.features.some((f) => f.type === 'form' && !!f.cage?.sym?.origin) || !!part.studies?.form?.cage?.sym?.origin;

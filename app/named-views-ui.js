@@ -155,6 +155,7 @@ export function mountNamedViews(ctx) {
       const acts = el('div', { className: 'pc-views-acts', role: 'group', 'aria-label': t('namedviews.more', { name: v.name }) },
         item(t('namedviews.rename'), { dataset: { viewAct: 'rename' } }, () => { close(); openRow = null; sync(); rename(v.id); }),
         item(t('namedviews.update'), { dataset: { viewAct: 'update' }, disabled: !on }, () => { close(); openRow = null; update(v.id); sync(); }),
+        item(t('homeview.set'), { dataset: { viewAct: 'home' } }, () => { close(); openRow = null; sync(); ctx.ST.homeView?.setFrom(v.id); }),   // MW.664
         item(t('namedviews.up'), { dataset: { viewAct: 'up' }, disabled: i === 0 }, () => move(v.id, -1)),
         item(t('namedviews.down'), { dataset: { viewAct: 'down' }, disabled: i === views.length - 1 }, () => move(v.id, 1)),
         item(t('namedviews.delete'), { dataset: { viewAct: 'delete' } }, () => { close(); remove(v.id); }));

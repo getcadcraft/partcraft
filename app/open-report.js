@@ -12,7 +12,7 @@
  * Shape: { format, version, name, size, counts: {bodies, faces, ...}, items: [{ level, code, text, where }],
  *          check: { closed, open, openEdges, flipped, box: [x,y,z]|null } }
  */
-import { t } from './i18n.js';
+import { t, has } from './i18n.js';
 export const LEVELS = ['error', 'warning', 'note'];
 export const MAX_TEXT = 300, MAX_ITEMS = 500;
 
@@ -33,6 +33,22 @@ export function addItem(r, level, code, text, where = null) {
 }
 
 export function setCount(r, key, n) { r.counts[clean(key, 40)] = Number.isFinite(n) ? n : 0; return r; }
+
+/** A count as words: "faces 12". A key with no word stays as it is (the JSON keeps the keys). */
+export const countText = ([k, v]) => `${has('openreport.count.' + k) ? t('openreport.count.' + k) : k} ${v}`;
+
+/** The report of a reader that gives its findings as sentences (designs, drawings, boards): every list is kept as items.
+ *  meta: newReport's argument; closed: bodies that were read closed; noCheck: there is no solid body to check (a sketch). */
+export function reportFromLists(meta, { counts = {}, errors = [], warnings = [], notes = [], closed = 0, noCheck = false, code = 'reader' } = {}) {
+  const r = newReport(meta);
+  for (const [k, v] of Object.entries(counts)) if (v > 0) setCount(r, k, v);
+  for (const x of errors) addItem(r, 'error', code + '.error', x);
+  for (const x of warnings) addItem(r, 'warning', code + '.left_out', x);
+  for (const x of notes) addItem(r, 'note', code + '.note', x);
+  r.check.closed = closed;
+  if (noCheck) r.check.none = true;
+  return r;
+}
 
 /** Reader notes become items; `t(key, vars)` gives the words (the language system), else the key stays as the text. */
 export function fromNotes(r, notes, t = null) {
@@ -91,11 +107,11 @@ export function hasProblems(r) {
 export function reportText(r) {
   const p = hasProblems(r), L = [];
   L.push(t('openreport.txt.file', { head: `${r.format}${r.version ? ' ' + r.version : ''}`, name: r.name, size: r.size }));
-  L.push(t('openreport.txt.counts', { list: Object.entries(r.counts).map(([k, v]) => `${k} ${v}`).join(', ') || t('openreport.txt.none') }));
-  const check = t('openreport.txt.check', { closed: r.check.closed, open: r.check.open, edges: r.check.openEdges, flipped: r.check.flipped });
+  L.push(t('openreport.txt.counts', { list: Object.entries(r.counts).map(countText).join(', ') || t('openreport.txt.none') }));
+  const check = r.check.none ? t('openreport.check.none') : t('openreport.txt.check', { closed: r.check.closed, open: r.check.open, edges: r.check.openEdges, flipped: r.check.flipped });
   L.push(r.check.box ? t('openreport.txt.check_box', { check, size: r.check.box.map((v) => +v.toPrecision(6)).join(' x '), unit: r.unit ? ' ' + r.unit : '' }) : check);
   L.push(t('openreport.txt.totals', { errors: p.errors, warnings: p.warnings }));
-  for (const i of r.items) L.push(`${i.level}: ${i.text}${i.where ? ` @ ${i.where.x}, ${i.where.y}, ${i.where.z}` : ''}`);
+  for (const i of r.items) L.push(`${t('openreport.level.' + i.level)}: ${i.text}${i.where ? ` @ ${i.where.x}, ${i.where.y}, ${i.where.z}` : ''}`);
   return L.join('\n') + '\n';
 }
 export const reportJson = (r) => JSON.stringify(r, null, 2);
@@ -108,6 +124,7 @@ export function readReportObject(o) {
   for (const i of Array.isArray(o.items) ? o.items : []) addItem(r, i.level, i.code, i.text, i.where);
   const c = o.check || {};
   r.check = { closed: +c.closed || 0, open: +c.open || 0, openEdges: +c.openEdges || 0, flipped: +c.flipped || 0, box: Array.isArray(c.box) && c.box.length === 3 && c.box.every(Number.isFinite) ? c.box.slice() : null };
+  if (c.none === true) r.check.none = true;
   return r;
 }
 
@@ -139,6 +156,17 @@ export function reportFromImport({ name, size, read, lines = [], rep, box = null
   if (!read.unit && !st) addItem(r, 'note', 'check.nounit', tr('openreport.nounit'));
   if (!['STL', 'OBJ', '3MF', 'STEP', 'STP'].includes(fmt)) noListNote(r, tr('openreport.nolist'));
   return r;
+}
+
+/** A DXF read as a sketch (the dialog and the command line): what came in (`rep` of importSketch), what was skipped, the layers left off.
+ *  info: describeDxf's answer; off: [{ name, count }] layers not brought in; unit: the unit picked, or 'auto'; t: the language system. */
+export function reportFromDxf({ name, size, info, rep, off = [], unit = 'auto', t: tr }) {
+  const m = rep.made, skipped = Object.entries(rep.skipped);
+  return reportFromLists({ format: 'DXF', version: info.version || '', name, size, unit: unit === 'auto' ? info.unit.key || null : unit }, {
+    counts: { sketches: 1, lines: m.line, arcs: m.arc, circles: m.circle, splines: m.spline, points: m.point },
+    warnings: skipped.length ? [tr('dxf.sk.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })] : [],
+    notes: [...off.map((l) => tr('openreport.layer_off', { name: l.name, n: l.count })), ...rep.notes.map((n) => tr(n.key, { ...n.vars, dev: n.vars.dev !== undefined ? n.vars.dev.toPrecision(2) : '' })),
+      ...(rep.ready ? [] : [tr('dxf.sk.loops_open', { n: rep.open.length })]), ...(unit === 'auto' && !info.unit.key ? [tr('openreport.nounit')] : [])], noCheck: true });
 }
 
 /** A small cross at a point, as line segments [x1,y1,z1,x2,y2,z2] (the window's "show me"). */

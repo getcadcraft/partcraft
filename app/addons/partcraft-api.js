@@ -10,6 +10,7 @@
  *           model (API 1.1): { addBodies(group, bodies, { name, label, fit }), addBody(body, { group }), removeBodies(group), bodies() } — display bodies,
  *           commands: { add, run, has }, props: { section }, ui.panelTab, status,
  *           study (API 1.2): { get(key), set(key, value, label), regen(), worker(modules, { name }) } — studies as data, the last rebuild, the compute worker,
+ *           model.pickPoint({ prompt, signal }) (API 1.7): one click on the part → { point, normal } (mm, Y up) or null (Esc, Enter, signal),
  *           view (1.3, 1.5): { faces, edges, vertices, pickFaces / pickEdges / pickVertices, resolve / resolveEdges / resolveVertices, mark } — references { name, at } (topo-refs.js),
  *           features (1.4, 1.5): history features of the add-on's own; inputs of type face, edge, vertex hold such references }
  * api.model (1.1): boxes or meshes with a name, colour, opacity and transform (addons/addon-bodies.js) drawn in the 3D viewport, kept in the
@@ -28,7 +29,7 @@
  * DOM-free except ui.panelTab: bin/test-addons-model-apps.mjs runs it in Node.
  */
 
-import { AddonLoader, sharedApi } from '../addons.js';
+import { AddonLoader, sharedApi, askPoint } from '../addons.js';
 import * as P from '../part.js';
 import { installTrust, bundledOnly, NO_PACKAGES } from './trust.js';
 import * as AB from './addon-bodies.js';
@@ -46,7 +47,8 @@ import { makeToolHub, makeToolsApi } from './tool-hub.js';   // 1.6 (MW.599): as
 /** 1.4 (0.12 ORS4.18): api.features, history feature types of an add-on's own (permission "part.features"; additive). */
 /** 1.5 (0.13 MW.13): edge and vertex references like face references ({ name, at }: api.view.edges / vertices / pickEdges / pickVertices / resolveEdges / resolveVertices / mark), and add-on features whose inputs are faces, edges or vertices (input types 'face', 'edge', 'vertex') that follow a rebuild (additive). */
 /** 1.6 (MW.599): api.tools.add / granted, assistant tools behind a grant the person gives per add-on (ADDONS-SPEC § 11; additive). */
-export const PARTCRAFT_API_VERSION = '1.6';
+/** 1.7 (0.14 MW.507): api.model.pickPoint, one click on the model (additive). */
+export const PARTCRAFT_API_VERSION = '1.7';
 export const GRANTS_KEY = 'partcraft.addonToolGrants';
 export const FEATURES_PERMISSION = 'part.features';
 const WORKER_MODULE = /^[a-z0-9][a-z0-9-]{0,40}\.js$/;
@@ -107,6 +109,14 @@ export function makePartcraftApi(base, addon, ctx) {
     /** This add-on's groups: [{ group, name, count }]. */
     bodies: () => AB.groupsOf(ctx.host.part, id).map(({ group, name, count }) => ({ group, name, count })),
   };
+  // 1.7 (0.14 MW.507): one click on the model, where there is a view to click in (millimetres, Y up, as addBodies)
+  if (ctx.view) {
+    let life = null;
+    model.pickPoint = (opts = {}) => {
+      if (!life) { life = new AbortController(); track(() => life.abort()); }
+      return askPoint((o) => pickSpot(ctx, id, o), opts, life.signal);
+    };
+  }
 
   const commands = {
     /** A command of its own; run it from the add-on's toolbar group (api.ui.toolbarGroup tool run) or api.commands.run. */
@@ -259,6 +269,50 @@ function pickStart(ctx, kind, fn, addonId, track) {
   };
   if (track) track(off);
   return off;
+}
+
+/**
+ * api.model.pickPoint (API 1.7): while it waits, the next click on a face of the model answers it and does nothing else; a click beside the model is let pass and
+ * it goes on waiting. Esc, Enter, the signal or another pick end it with null. → Promise<{ point, normal } | null>
+ */
+function pickSpot(ctx, addonId, { prompt = '', signal = null } = {}) {
+  for (const p of [...ctx.pickers]) if (p.kind === 'spot') p.end(null);
+  return new Promise((resolve) => {
+    const view = ctx.view, canvas = view?.canvas || null, cursor = canvas ? canvas.style.cursor : '';
+    let live = true;
+    const end = (hit) => {
+      if (!live) return;
+      live = false;
+      ctx.pickers.delete(entry);
+      if (typeof window !== 'undefined') window.removeEventListener('keydown', key, true);
+      signal?.removeEventListener('abort', stop);
+      if (canvas) canvas.style.cursor = cursor;
+      view?.setHover?.(null);
+      resolve(hit);
+    };
+    const stop = () => end(null);
+    const key = (e) => {
+      // Enter on a button or in a field is that control's own (Stop clicking, a number being typed)
+      if (e.key !== 'Escape' && !(e.key === 'Enter' && !e.target?.closest?.('button, input, select, textarea, a[href], summary'))) return;
+      e.preventDefault(); e.stopPropagation(); end(null);
+    };
+    const entry = { kind: 'spot', addon: addonId, end };
+    if (signal?.aborted) { resolve(null); return; }
+    signal?.addEventListener('abort', stop);
+    if (typeof window !== 'undefined') window.addEventListener('keydown', key, true);
+    if (canvas) canvas.style.cursor = 'crosshair';
+    ctx.pickers.add(entry);
+    if (prompt) ctx.host.status?.(prompt);
+  });
+}
+
+/** The face point and its normal under a click, in the model's own axes; null beside the model. */
+function spotAt(view, h, e) {
+  const hit = e && view?.pickAt ? view.pickAt(e.clientX, e.clientY, { planes: false, edges: false }) : h;
+  if (!hit || hit.kind !== 'face' || !hit.normal) return null;
+  if (!hit.inst) return { point: [...hit.point], normal: [...hit.normal] };
+  const m = hit.matrix, n = hit.normal;   // a placed part of an assembly: the point as it stands, the normal turned with the part
+  return { point: [...(hit.worldPoint || hit.point)], normal: m ? [0, 1, 2].map((i) => m[i] * n[0] + m[4 + i] * n[1] + m[8 + i] * n[2]) : [...n] };
 }
 
 /**
@@ -417,7 +471,10 @@ export async function startAddons(ctx) {
       if (!full.pickers.size) return false;
       const rg = ctx.host.regen, p = [...full.pickers].pop(), shift = !!(e && e.shiftKey);
       try {
-        if (p.kind === 'face') {
+        if (p.kind === 'spot') {   // 1.7: a click beside the model leaves it waiting
+          const spot = spotAt(ctx.view, h, e);
+          if (spot) p.end(spot);
+        } else if (p.kind === 'face') {
           if (h && h.kind === 'face' && h.face !== undefined && h.face >= 0 && rg && rg.faces && rg.faces[h.face] && rg.faces[h.face].name) {
             const f = rg.faces[h.face];
             p.fn({ index: h.face, ref: { name: f.name, at: f.at.map((v) => +v.toFixed(6)) }, shift });
@@ -437,7 +494,9 @@ export async function startAddons(ctx) {
     hover(h) {
       if (!full.pickers.size) return false;
       const p = [...full.pickers].pop();
-      if (p.kind === 'face') {
+      if (p.kind === 'spot') {
+        ctx.view?.setHover?.(h && h.kind === 'face' && h.point ? { kind: 'point', p: h.worldPoint || h.point } : null);
+      } else if (p.kind === 'face') {
         const tf = ctx.host.regen && ctx.host.regen.mesh && ctx.host.regen.mesh.triFace, tris = [];
         if (h && h.kind === 'face' && h.face >= 0 && tf) for (let t = 0; t < tf.length; t++) if (tf[t] === h.face) tris.push(t);
         ctx.faceView?.hover?.(tris.length ? tris : null);

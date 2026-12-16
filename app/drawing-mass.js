@@ -5,6 +5,8 @@
  *   massText(mass, { inch }) → the cell's text: grams under 1 kg, else kg; ounces under 1 lb, else lb (">= " in front when partial, "—" when unknown)
  *   cellWidths(hasStatus) → { material, mass } widths in the 180 mm block's units
  */
+import { weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798
+
 const G_PER_OZ = 28.349523125, G_PER_LB = 453.59237;
 
 export function massGrams({ volume, density } = {}) {
@@ -44,7 +46,12 @@ export const cellWidths = (hasStatus) => (hasStatus ? { material: 38, mass: 22 }
 /** The mass { g, partial } of a part as built: its volume (reference bodies left out, as the parts list does) × its material's density; null with no material. `keep` = bodies.js exportBodies. */
 export function partMass(part, regen, keep) {
   const st = regen?.stats;
-  if (!st || !part?.material) return null;
+  if (!st) return null;
+  if (hasBodyMaterials(part)) {   // 0.15 MW.798: each body with its own density
+    const w = weighPart(part, regen);
+    if (w.own) return w.grams === null ? null : { g: w.grams, partial: false };
+  }
+  if (!part?.material) return null;
   const kept = regen.faceBody && keep ? keep(part, regen, { hidden: false }) : null;
   const g = massGrams({ volume: kept?.reference ? kept.volume : st.volume, density: part.material.density });
   return g === null ? null : { g, partial: false };

@@ -3,10 +3,10 @@ title: Scripts and the command line
 summary: The PartCraft script format (.pcscript) that writes a whole part as readable text, the grammar of that format for a language model, and the partcraft command line tool that builds, changes, rolls back and checks parts without the screen.
 section: reference
 order: 60
-keywords: script, pcscript, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output
+keywords: script, pcscript, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output, script guides, craftscript examples
 ---
 
-Careful modeling is more about discipline than about buttons. A part written as text can be read, reviewed, compared line by line and rebuilt by a script. PartCraft goes both ways: any part can be written as a script, and a script builds the part.
+Careful modeling is more about discipline than about buttons. A part written as text can be read, reviewed, compared line by line and rebuilt by a script. PartCraft goes both ways: any part can be written as a script, and a script builds the part. If you write parts as code in another tool, see [Coming from other code CAD](topic:coming-from-code-cad).
 
 ## In the app
 
@@ -146,6 +146,7 @@ Edge rules:
 - `length > 20`, `length < 20` (mm).
 - `of top` (or any face rule): the edges round those faces; `of top` is the top rim, `of bottom` the bottom rim.
 - `outer` and `inner`: the edges on the outside loop of their face, and the edges round holes. `convex` and `concave`: between two flat faces only; on other edges the message says it cannot answer.
+- `sharp`, `sharp > 45`, `sharp < 10`: the two faces meet at a turn of more (less) than that many degrees, default over 30; `tangent`: the faces run on smoothly (a turn of 1 degree or less, 5 against a curved face). Edges between two flat faces always have a turn; an edge against a curved face has one only where the built part is at hand (the rule box in the window), else it is skipped.
 
 Join rules with `and`, `or`, `not` and brackets; `and` binds tighter than `or`. `of` takes the one face rule right after it: `of top and not round` is "the edges of the top face, and not the round ones". Tolerances are fixed: angles 0.5 degrees, lengths and positions one millionth of the part's size. On the default kernel the rules read the part's faces as built; on Exact Solids they read the exact faces. With several bodies in one part the rule looks at the first body. Imported bodies with very many small faces are untested. Rules work in part scripts only: not in sketches, across an assembly, or in CraftScript. To try a rule on the part first, use Select by rule ([Selection filter](topic:selection-filter)), which can also copy the line for the script.
 
@@ -185,8 +186,10 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 | `script <in.pcscript> -o part.json` | Script to part |
 | `to-script <part> -o part.pcscript` | Part to script |
 | `grammar --out-dir d` | Writes `pcscript.gbnf` and `pcscript.schema.json`, the same two files as {{ui:Save the grammar…}} |
+| `guides [<name>]` | Four short guides for writing a script: profile and extrude, patterns, holes and rounds, checking the result. With no name it lists them; with a name it prints the advice and an example script. Save that output as a `.craft` file and `run` it |
+| `run <script.craft>` | Runs a [CraftScript](topic:craftscript) file without the screen (`--part <file>` opens a part for it) |
 | `rollback <part> [<feature>]`, `forward <part> [--end]` | Move the rollback bar in the file |
-| `report <file> [--json]` | The [Open report](topic:open-report) of an STL, OBJ, 3MF, STEP or B-rep file, or the one kept in a part file: prints it, exits 1 when there are errors, 0 otherwise |
+| `report <file> [--json]` | The [Open report](topic:open-report) of an STL, OBJ, 3MF, STEP, B-rep, 3DM or DXF file, or the one kept in a part file: prints it, exits 1 when there are errors, 0 otherwise |
 | `check <part> [--strict] [--report dir]` | The discipline check (below), including the part's `expect` lines. With `--report dir` it also writes a report, four pictures and a STEP file (see [The report](topic:scripts-and-cli#the-report)) |
 
 `build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong. A script is never rewritten in place: give `-o` to save a changed copy.

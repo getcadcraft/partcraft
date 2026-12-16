@@ -62,7 +62,7 @@ export function addScriptStep(ctx, { lang = 'python', text, op = 'cut', name = '
 /** Add a script step from the text of a .pcfeature.json file. → true or false (said in the status line). */
 export function addFromFileText(ctx, raw) {
   const r = fromFile(raw);
-  if (r.error) { ctx.status(t('scriptfeat.file.bad', { reason: t('scriptfeat.fail.' + (r.error === 'bad_json' || r.error === 'bad_file' ? 'bad_file' : r.error), { where: r.line ? t('scriptfeat.where', { line: r.line }) : '', message: '', name: '' }) }), true); return false; }
+  if (r.error) { ctx.status(t('scriptfeat.file.bad', { reason: t('scriptfeat.fail.' + (r.error === 'bad_json' || r.error === 'bad_file' ? 'bad_file' : r.error), { where: r.line ? t('scriptfeat.where', { line: r.line }) : '', message: '', name: r.value || '' }) }), true); return false; }
   addScriptStep(ctx, { lang: r.lang, text: r.text, op: r.op, name: r.name });
   return true;
 }
@@ -188,6 +188,62 @@ export function scriptFeaturePanel(f, out, { part, setFeature, field, selectInpu
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title: t('scriptfeat.saveas.title'), dataset: { scriptSaveAs: '' }, onclick: () => { saveRow.hidden = !saveRow.hidden; if (!saveRow.hidden) nameIn.focus(); } }, t('scriptfeat.saveas')),
       hooks.openScript ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { scriptOpenWs: '' }, onclick: () => hooks.openScript(f) }, t('scriptfeat.open_ws')) : null), saveRow));
   queueMicrotask(check2);
+}
+
+// ------------------------------------------------------------------------------------------------ handles (MW.764)
+
+/**
+ * The page's side of dragging a script's handle (handles.js calls it). While the drag runs nothing is written: the script is previewed
+ * with the dragged value (one run at a time, the newest value next), the arrow and the dialog's boxes follow. Letting go writes the
+ * value as one undo step and the step is built in full.
+ * ctx = { ST, preview(id, values), previewEnd(id, o), commit, built, status, sync, fmt }
+ */
+export function makeScriptHandleDrag(ctx) {
+  const { ST } = ctx;
+  const step = (id) => ST.part.features.find((x) => x.id === id) || null;
+  let running = false;
+  const show = (key, v) => {
+    for (const n of document.querySelectorAll('[data-script-input="' + key + '"]')) n.value = String(v);
+    for (const n of document.querySelectorAll('[data-script-slider="' + key + '"]')) n.value = String(v);
+  };
+  const pump = () => {
+    const d = ST.scriptDrag;
+    if (!d || running) return;
+    const f = step(d.id), v = d.v;
+    if (!f) return;
+    running = true;
+    const next = (r) => {
+      running = false;
+      if (ST.scriptDrag !== d) return;
+      if (r && (r.skipped || r.error)) ctx.status(r.skipped ? t('scriptfeat.preview.skipped') : t('scriptfeat.preview.error', { reason: failWords({ code: r.error.code || 'error', line: r.error.line, message: r.error.message }) }), true);
+      if (d.v !== v) pump();
+    };
+    ctx.preview(d.id, { ...f.inputs, [d.key]: v }).then(next, () => next(null));
+  };
+  return {
+    start(h) { ST.scriptDrag = { id: h.id, key: h.key, v: h.value }; ctx.status(t('scriptfeat.handle.dragging', { name: h.key }), true); },
+    move(h, v) {
+      const d = ST.scriptDrag;
+      if (!d) return;
+      d.v = v; show(h.key, v); ctx.sync(); pump();
+    },
+    end(h, v, v0) {
+      ST.scriptDrag = null;
+      ctx.previewEnd(h.id, { again: v === v0 });
+      const f = step(h.id);
+      if (!f) return;
+      if (v === v0) { show(h.key, v0); ctx.sync(); ctx.status(t('app.handle.cancelled', { v: ctx.fmt(v0) })); return; }
+      ctx.commit(t('scriptfeat.handle.undo', { name: h.key }), () => { f.inputs = { ...f.inputs, [h.key]: v }; });
+      ctx.sync();
+      ctx.built().then(() => ctx.status(t('scriptfeat.handle.done', { name: h.key, v: ctx.fmt(v) })));
+    },
+    cancel(h, v0) {
+      ST.scriptDrag = null;
+      ctx.previewEnd(h.id, { again: true });
+      show(h.key, v0); ctx.sync();
+      ctx.status(t('app.handle.cancelled', { v: ctx.fmt(v0) }));
+    },
+  };
 }
 
 // ------------------------------------------------------------------------------------------------ saved features (0.15 MW.605)

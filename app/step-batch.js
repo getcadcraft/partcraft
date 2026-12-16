@@ -8,27 +8,30 @@
  *   - one product in the file  -> one part named after the product, placed at the origin;
  *   - several products (an assembly in the file) -> one part per distinct product, one instance per placement the file makes,
  *     every instance named "<top product> / <product>"; a product placed four times is ONE part with four instances.
- * Names come from the file's PRODUCT records (the file name when it has none). The product tree is listed in the report; nested
+ * Names come from the file's PRODUCT records (the file name when it has none), or, by opts.partNames, from each part's first solid
+ * ('solid'; an unnamed one falls back) or from the file's name ('file'). The product tree is listed in the report; nested
  * levels are flattened to the placed parts (this build has no assembly inside an assembly).
  *
  *   scanProducts(bytes) -> { products: [{ id, name, description }], tree: [{ name, depth, count }], roots[], solidProduct: Map(solid id -> product index),
  *                            colours: how many STYLED_ITEMs the file has (colours are NOT read) }
  *   readZip: meshimport.js's (stored and deflated entries). expandInputs(inputs, { onSkip }) -> entries [{ name, size, bytes() }]
- *   readFileEntry(bytes, name, opts) -> { result, parts }   result = { name, status: 'opened'|'warnings'|'failed', why, warnings: [{ key, vars }],
+ *   readFileEntry(bytes, name, opts) -> { result, parts }   opts = { tol, partNames: 'auto' | 'solid' | 'file' }   result = { name, status: 'opened'|'warnings'|'failed', why, warnings: [{ key, vars }],
  *                            products, solids, faces, instances, tree[] }
  *   buildProject(files, name) -> { asm, results[], counts }    files = [{ name, bytes }] already read in order
- *   openMany(inputs, { name, onProgress, shouldStop }) -> { asm | null, results, skipped, counts }
+ *   openMany(inputs, { name, partNames, onProgress, shouldStop }) -> { asm | null, results, skipped, counts }
  *
  * Limits (stated, never silent): MAX_FILES files, MAX_PARTS distinct parts (assembly.js readAssembly allows 200), MAX_INSTANCES.
  * Colours, feature history, sketch constraints, CAM setups and studies are not in a STEP file's solids and are not read by this app's own reader (an add-on's importer
  * that gives names and colours has them kept: readFileViaAddon).
  */
 import { scanStep, parseParams, parseComplex } from './step/part21.js';
-import { readStep } from './step/read.js';
+import { readStep, readStepMaterial } from './step/read.js';
+import { readMaterial } from './bom.js';
 import * as MI from './meshimport.js';
 import * as P from './part.js';
 import * as A from './assembly.js';
 
+export const PART_NAMES = ['auto', 'solid', 'file'];   // how readFileEntry names the parts; 'auto' = the product's name
 export const MAX_FILES = 500;
 export const MAX_PARTS = 200;       // assembly.js readAssembly: parts in one file
 export const MAX_INSTANCES = 50000;
@@ -208,12 +211,17 @@ function moved(s, m) {
 const Rz2y = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];   // file (x, y, z) -> part (x, z, -y): what meshImport's up: 'z' does
 const Ry2z = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
 const keyOfT = (T) => T.map((v) => (Math.abs(v) < 1e-9 ? 0 : +v.toFixed(6))).join(',');
+/** readStep's material as a part's, or null (no density, or one out of a part's range). */
+function partMaterial(m) {
+  if (!m || m.density === undefined) return null;
+  try { return readMaterial({ name: m.name, density: m.density }); } catch { return null; }
+}
 
 /**
  * Read one file: its parts and what happened. Never throws for a bad file: the result says failed and why (an error code and
  * its vars, worded by the UI). `parts`: [{ name, number, description, part (a PartCraft part object), instances: [{ place, label }] }].
  */
-export function readFileEntry(input, fileName, { tol = null } = {}) {
+export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' } = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const result = { name: fileName, status: 'opened', why: null, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 };
   const fail = (key, vars = {}) => { result.status = 'failed'; result.why = { key, vars }; return { result, parts: [] }; };
@@ -228,6 +236,7 @@ export function readFileEntry(input, fileName, { tol = null } = {}) {
   if (prod && prod.colours) result.warnings.push({ key: 'step.batch.colours_not_read', vars: { n: prod.colours } });
   const surfaceOnly = r.solids.filter((s) => s.kind === 'surface').length;
   if (surfaceOnly) result.warnings.push({ key: 'step.batch.surfaces', vars: { n: surfaceOnly } });
+  const material = partMaterial(r.material);   // MW.722: each part of this file gets it
 
   // group the placed solids: product -> same solid set -> placements
   const nameOfProduct = (s) => {
@@ -250,7 +259,8 @@ export function readFileEntry(input, fileName, { tol = null } = {}) {
   const several = named.length > 1;   // an assembly: several products placed
   const top = prod && prod.roots.length ? prod.roots[0] : fileBase;
   const parts = [];
-  for (const [pn, { product, copies }] of perT) {
+  // every distinct part of the file first: the file's-name choice numbers them across products
+  const groups = [...perT].map(([pn, { product, copies }]) => {
     // the first copy is the part; the others whose solid ids match are more instances of it
     const list = [...copies.values()];
     const sig = (c) => c.solids.map((x) => x.solid).sort((a, b) => a - b).join(',');
@@ -259,15 +269,26 @@ export function readFileEntry(input, fileName, { tol = null } = {}) {
       const p = protos.find((q) => sig(q.c0) === sig(c) && q.inv);
       if (p) p.same.push(c); else protos.push({ c0: c, inv: rigidInv(c.T), same: [c] });
     }
+    return { pn, product, protos };
+  });
+  const total = groups.reduce((n, g) => n + g.protos.length, 0);
+  let nth = 0;
+  for (const { pn, product, protos } of groups) {
+    const ownName = (pr) => (partNames === 'solid' ? MI.cleanSolidName(pr.c0.solids[0].name) : '');
+    const own = protos.map(ownName);
     for (const [pi, pr] of protos.entries()) {
+      nth++;
       const local = pr.inv ? pr.c0.solids.map((s) => moved(s, pr.inv)) : pr.c0.solids;
       const placeCopies = pr.inv ? pr.same : [pr.c0];
       const mesh = MI.meshFromStep({ solids: local, notes: [] });
       const fixed = MI.repairMesh(mesh);
       const rep = fixed.report;
       const name = clean(pn || (r.solids.length === 1 ? fileBase : (pr.c0.solids[0].name || fileBase)), 100) || fileBase;
-      const label = protos.length > 1 ? name + ' (' + (pi + 1) + ')' : name;
+      let label = protos.length > 1 ? name + ' (' + (pi + 1) + ')' : name;
+      if (partNames === 'file') label = total > 1 ? fileBase + ' (' + nth + ')' : fileBase;
+      else if (own[pi]) label = own.filter((x) => x === own[pi]).length > 1 ? own[pi] + ' (' + (pi + 1) + ')' : own[pi];
       const part = P.newPart(label);
+      if (material) part.material = { ...material };
       P.addFeature(part, 'import', { file: clean(fileName, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: rep });
       if (!rep.closed) result.warnings.push({ key: 'step.batch.not_closed', vars: { name: label, open: rep.openEdges || 0, bad: rep.nonManifold || 0 } });
       const instances = placeCopies.map((c) => ({
@@ -308,6 +329,11 @@ export function readFileViaAddon(got, bytes, fileName) {
   const styles = MI.stepStyles(r);
   const name = clean(prod && prod.roots.length ? prod.roots[0] : prod && prod.products.length === 1 ? prod.products[0].name : fileBase, 100) || fileBase;
   const part = P.newPart(name);
+  const found = readStepMaterial(bytes);   // MW.722: from the file itself (the add-on gives shapes only)
+  const material = partMaterial(found.material);
+  if (material) part.material = material;
+  if (found.noUnit) result.warnings.push({ key: 'step.note.material_no_unit', vars: { n: 1 } });
+  if (found.count > 1) result.warnings.push({ key: 'step.note.materials', vars: { n: found.count } });
   P.addFeature(part, 'import', { file: clean(fileName, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: rep, ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) });
   if (!rep.closed) result.warnings.push({ key: 'step.batch.not_closed', vars: { name, open: rep.openEdges || 0, bad: rep.nonManifold || 0 } });
   if (result.warnings.length) result.status = 'warnings';
@@ -330,6 +356,7 @@ export function buildProject(files, name = 'Imported STEP files') {
     for (const p of f.parts) {
       const pid = 'p' + asm.seq++;
       const entry = { name: p.name, part: JSON.parse(P.toJSON(p.part)) };
+      if (p.part.material) entry.material = { name: p.part.material.name, density: p.part.material.density };   // MW.722: the parts list's material
       if (p.number) entry.number = p.number;
       if (p.description) entry.description = p.description;
       asm.parts[pid] = entry; nParts++;
@@ -346,7 +373,7 @@ export function buildProject(files, name = 'Imported STEP files') {
 }
 
 /** The whole batch: expand, read each (a pause between files so the page paints), build. */
-export async function openMany(inputs, { name = 'Imported STEP files', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)), addon = null } = {}) {
+export async function openMany(inputs, { name = 'Imported STEP files', partNames = 'auto', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)), addon = null } = {}) {
   // addon (0.12): async (name, bytes) => the importer's answer for one file, or null to read it with this app's own reader; it throws one plain sentence for a file it refuses
   // (an error with `.stopped` = Stop was pressed on its busy card: this file and every one after it are left)
   let stoppedByCard = false;
@@ -370,13 +397,13 @@ export async function openMany(inputs, { name = 'Imported STEP files', onProgres
         const failedWith = (text) => ({ result: { name: e.name, status: 'failed', why: { text }, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 }, parts: [] });
         try {
           const got = await addon(e.name, bytes);
-          out = got ? readFileViaAddon(got, bytes, e.name) : readFileEntry(bytes, e.name);
+          out = got ? readFileViaAddon(got, bytes, e.name) : readFileEntry(bytes, e.name, { partNames });
           if (out.result.status === 'failed' && !out.result.why) out = failedWith(null);
         } catch (err) {
           out = failedWith(err && err.message ? String(err.message) : String(err));
           if (err && err.stopped) stoppedByCard = true;
         }
-      } else if (bytes) out = readFileEntry(bytes, e.name);
+      } else if (bytes) out = readFileEntry(bytes, e.name, { partNames });
     }
     files.push({ name: e.name, ...out });
     onProgress({ phase: 'read', index: i, name: e.name, total: list.length, result: out.result });

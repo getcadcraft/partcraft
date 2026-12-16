@@ -3,7 +3,7 @@ title: Extrude a boss and cut through it
 summary: Turn a sketch into a solid with Extrude, set blind, mid-plane, up-to or two-direction depths, a taper, a twist, a thin wall, or one contour of the sketch, then sketch on a face and Cut a pocket or a through slot.
 section: tasks
 order: 40
-keywords: direction, along a line, along an edge, along an axis, leaning boss, angled hole, oblique extrude, slanted extrude, extrude at an angle, twist, twisted extrude, helical extrude, spiral, twisted column, start offset, start from face, start at a distance, several features from one sketch, extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, thin wall, thin feature, thin extrude, tube, pipe, frame, fence, wall from a line, open profile, contour, region, selected contours
+keywords: keep the removed material, keep removed, offcut, plug, cut piece, keep both sides of a cut, direction, along a line, along an edge, along an axis, leaning boss, angled hole, oblique extrude, slanted extrude, extrude at an angle, twist, twisted extrude, helical extrude, spiral, twisted column, start offset, start from face, start at a distance, several features from one sketch, extrude, boss, extruded boss, cut, extruded cut, pocket, through all, blind, mid-plane, reverse, depth, cut-extrude, boss-extrude, pad, up to face, up to next, up to vertex, offset from surface, direction 2, two directions, draft while extruding, taper, thin wall, thin feature, thin extrude, tube, pipe, frame, fence, wall from a line, open profile, contour, region, selected contours
 ---
 
 {{ui:Extrude}} pushes a sketch's closed profile straight out of its plane to make material. {{ui:Cut}} does the same but removes material. Both are the same feature underneath; you can switch one to the other later.
@@ -38,7 +38,7 @@ Type a number and press {{key:Enter}} or {{key:Tab}}: the part rebuilds immediat
 - **Offset from the sketch plane**: type **Start offset (mm)**. A positive number moves the start the way the feature runs (a boss grows away from the sketch plane, a cut goes into the body); a negative one moves it back. **Reverse direction** flips both the feature and the way a positive offset runs.
 - **From a face or plane**: pick a flat face (Pick, then click it) or a reference plane. It must be parallel to the sketch. If it is not: "The face or plane it starts from is not parallel to the sketch." The start follows the face when the model changes.
 
-The profile is the sketch's, just moved to the start. Everything else is measured from the start: a **Blind** depth, **Mid-plane** (centered on the start), a **Second direction**, **Through all**, and the up-to ends below. An end that is behind the start fails with the same "behind" message as before, for example a face that the offset has already passed. With **Up to next face**, faces the start has passed are not counted. A Revolve has the same **From the sketch plane** and **Offset** choices (a positive offset is along the sketch's normal); it has no face start. Both kernels build it, with or without Exact Solids.
+The profile is the sketch's, just moved to the start. Everything else is measured from the start: a **Blind** depth, **Mid-plane** (centered on the start), a **Second direction**, **Through all**, and the up-to ends below. An end that is behind the start fails with the same "behind" message as before, for example a face that the offset has already passed. With **Up to next face**, faces the start has passed are not counted. A Revolve has the same **From the sketch plane** and **Offset** choices (a positive offset is along the sketch's normal); it has no face start. Both kernels build it, with or without Exact Solids. A Revolve can also end up to a face, a plane or a point: see [End at a face, a plane or a point](topic:revolve).
 
 ### Up to a face, the next face or a vertex
 
@@ -96,6 +96,25 @@ A cut goes into the material, away from the face you sketched on. If the status 
 
 A sketch on the pocket's floor follows the floor: change the pocket depth and the sketch moves with it.
 
+## Keep what a cut removes
+
+Tick **Keep the removed material** on a cut and the material it takes out stays in the part as a body of its own, for example the plug from a hole, or the lid from a pocket. It needs the Exact Solids add-on, because the default kernel keeps one solid: with the add-on off the box is greyed out and says so.
+
+1. Switch on **Exact Solids** in the kernel menu of the status bar.
+2. Make the cut, or click an existing one in the history.
+3. In the right panel tick **Keep the removed material**. It is under **Operation**.
+
+For example: draw a box, sketch a circle on its top face, choose {{ui:Cut}}, set **End** to **Blind (a depth)** with 10 mm and tick the box. You get the holed box and a second body, the 10 mm plug. Change the depth to 5 mm and the plug becomes 5 mm long.
+
+- The body is named after the cut, "Extrude2, removed", and is drawn in its own color. It is listed with the other bodies, where you can rename it, hide it or mark it as a [reference body](topic:bodies).
+- It follows the cut: change the depth, the sketch or the direction and the kept body changes with it. Untick the box, or delete the cut, and it goes away. Both are undo steps.
+- A cut through several bodies keeps one piece for each body it cuts: "Extrude3, removed", "Extrude3, removed (2)".
+- It is a body like any other. It counts in volume and mass and is written by the exports (mark it as a reference body to leave it out), and later features work on it too: a later cut through it cuts it, and a later boss that touches it joins it.
+- A pattern or a mirror of the cut repeats the cut only; it keeps nothing extra.
+- The tick is on Extrude cut, Revolve cut and [Combine](topic:bodies) with the Cut operation.
+- A part with the tick is saved as a newer file version (73), which older versions of PartCraft refuse with a message. Keep the removed material is new in 0.15 and is in the lab.
+- With Exact Solids off, a part that already has the tick is still cut, and the cut shows a warning that the removed piece is not kept.
+
 ## Pull or push a whole face
 
 To make a face stand out further or sink in, you don't need to draw its outline. Click the flat face, then in the right panel:
@@ -110,6 +129,10 @@ Both are one step: {{key:Mod+Z}} takes away the sketch and the feature together.
 A sketch can hold several closed loops. Loops side by side become separate bosses (or cuts); a loop inside another becomes a hole through the boss. For example, a rectangle with two circles inside extrudes as a plate with two holes.
 
 To use only some loops, pick them with **Regions** (above); another feature can use the other loops of the same sketch.
+
+## A drawing you can swap
+
+Once the part has a [picture parameter](topic:parameters#picture-parameters), an Extrude or a cut shows **Source** in the right panel. Choose **Picture: name** and the chosen drawing is built in place of the sketch's shapes, fitted into the box around them. New in 0.15, in the lab.
 
 ## Edit it later
 

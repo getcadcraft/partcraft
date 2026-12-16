@@ -15,6 +15,11 @@
  *               a tuple is (default, min, max) or (default, min, max, step); a list of strings is a choice (first is the default)
  *   craft/lua   leading comment lines   % input pitch = 12 in 6..30 step 1   ·   -- input mode = a in a|b|c   ·   input flag = true
  *               (a comment, so the script still reads as plain script; `param('name')` reads the part, an input belongs to the step)
+ *
+ * Handles (MW.764): a comment line in any of the three languages (`#`, `%`, `--`)
+ *   handle <name> at (x, y, z) along (dx, dy, dz)      <name> = a declared number; x … dz = sums of numbers and declared numbers
+ * read by the small parser below (never eval). The page draws an arrow there; dragging it changes the value (scriptHandles, dragScript).
+ * An older PartCraft sees a comment. In craft/lua put handle lines under the input lines: an older one stops reading inputs at them.
  */
 import { cleanOut, LIMITS } from './addon-features.js';
 import { t } from './i18n.js';
@@ -97,7 +102,7 @@ function parseComment(lang, text) {
   const lines = text.split('\n');
   for (let k = 0; k < lines.length; k++) {
     const raw = lines[k].replace(/\r$/, '');
-    if (!raw.trim()) continue;
+    if (!raw.trim() || HANDLE_SKIP[lang].test(raw)) continue;
     const m = commentLine[lang].exec(raw);
     if (!m) { if (/^\s*(%|--)\s*input\b/.test(raw)) return err('bad_line', k + 1); break; }   // the block is leading lines only
     const mm = /^\s+([A-Za-z]\w*)\s*=\s*(.+)$/.exec(m[1]);
@@ -130,10 +135,119 @@ function parseComment(lang, text) {
   return { ok: true, inputs };
 }
 
-/** → { ok:true, inputs:[{ key, type, value, min?, max?, step?, options? }] } or { ok:false, code, line, name } */
+// ------------------------------------------------------------------------------------------------ handles (MW.764)
+
+export const MAX_HANDLES = 20;
+const HANDLE_SKIP = { craft: /^\s*%\s*handle\s+[A-Za-z]/, lua: /^\s*--\s*handle\s+[A-Za-z]/ };
+const HANDLE_LINE = { python: /^\s*#\s*handle\s+([A-Za-z]\w*)(.*)$/, craft: /^\s*%\s*handle\s+([A-Za-z]\w*)(.*)$/, lua: /^\s*--\s*handle\s+([A-Za-z]\w*)(.*)$/ };
+
+/** `at (e, e, e) along (e, e, e)` → { at:[fn], along:[fn] } (fn(values) → number), or null. Numbers, declared numbers, + - * / and brackets. */
+function parsePlace(src, names) {
+  if (src.length > 300) return null;
+  const tok = [], re = /\s*(?:((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|([A-Za-z]\w*)|([-+*/(),]))/y;
+  let at = 0;
+  const body = src.trim();
+  while (at < body.length) {
+    re.lastIndex = at;
+    const m = re.exec(body);
+    if (!m) return null;
+    tok.push(m[1] !== undefined ? { n: Number(m[1]) } : m[2] !== undefined ? { w: m[2] } : { c: m[3] });
+    at = re.lastIndex;
+  }
+  let i = 0, deep = 0;
+  const is = (c) => tok[i] && tok[i].c === c;
+  const take = (c) => { if (!is(c)) throw new Error('syntax'); i++; };
+  const atom = () => {
+    const x = tok[i++];
+    if (!x || ++deep > 100) throw new Error('syntax');
+    let fn;
+    if (x.n !== undefined) fn = () => x.n;
+    else if (x.w !== undefined) { if (!names.has(x.w)) throw new Error('name'); fn = (v) => v[x.w]; }
+    else if (x.c === '-') { const a = atom(); fn = (v) => -a(v); }
+    else if (x.c === '+') fn = atom();
+    else if (x.c === '(') { fn = sum(); take(')'); }
+    else throw new Error('syntax');
+    deep--;
+    return fn;
+  };
+  const term = () => { let a = atom(); while (is('*') || is('/')) { const op = tok[i++].c, l = a, r = atom(); a = op === '*' ? (v) => l(v) * r(v) : (v) => l(v) / r(v); } return a; };
+  const sum = () => { let a = term(); while (is('+') || is('-')) { const op = tok[i++].c, l = a, r = term(); a = op === '+' ? (v) => l(v) + r(v) : (v) => l(v) - r(v); } return a; };
+  const triple = (word) => {
+    if (!tok[i] || tok[i].w !== word) throw new Error('syntax');
+    i++; take('(');
+    const x = sum(); take(','); const y = sum(); take(','); const z = sum(); take(')');
+    return [x, y, z];
+  };
+  try {
+    const where = triple('at'), along = triple('along');
+    return i === tok.length ? { at: where, along } : null;
+  } catch { return null; }
+}
+
+/** The handle lines of a text → { ok, handles:[{ name, line, at, along }] } or a code with its line. A comment that merely starts with the
+ *  word "handle" is left alone: a line counts when it names a declared value or goes on with `at`, `along` or a bracket. */
+function parseHandles(lang, text, inputs) {
+  const declared = new Map(inputs.map((d) => [d.key, d]));
+  const numbers = new Set(inputs.filter((d) => d.type === 'number' || d.type === 'integer').map((d) => d.key));
+  const defaults = Object.fromEntries(inputs.map((d) => [d.key, d.value]));
+  const handles = [], lines = text.split('\n');
+  for (let k = 0; k < lines.length; k++) {
+    const m = HANDLE_LINE[lang].exec(lines[k].replace(/\r$/, ''));
+    if (!m) continue;
+    const [, name, rest] = m;
+    if (!declared.has(name) && !/^\s*(at\b|along\b|\()/.test(rest)) continue;
+    if (!numbers.has(name)) return err('handle_name', k + 1, name);
+    const p = parsePlace(rest, numbers);
+    if (!p || ![...p.at, ...p.along].every((fn) => Number.isFinite(fn(defaults)))) return err('bad_handle', k + 1, name);
+    if (!(Math.hypot(...p.along.map((fn) => fn(defaults))) > 1e-9)) return err('handle_dir', k + 1, name);
+    handles.push({ name, line: k + 1, at: p.at, along: p.along });
+    if (handles.length > MAX_HANDLES) return err('too_many_handles', k + 1, name);
+  }
+  return { ok: true, handles };
+}
+
+const tidy = (v) => Number(v.toPrecision(12)) || 0;
+const stepFor = (v) => Math.max(0.01, Math.pow(10, Math.floor(Math.log10(Math.max(Math.abs(v), 1e-3)))) / 10);
+
+/**
+ * The arrows of a script step at `values`: { kind:'script', id, key: name, base, dir (unit), value, gain, step, min?, max?, integer }.
+ * gain = value per mm the pointer moves along dir: chosen so the arrow stays under the pointer (1 when the arrow's place does not
+ * depend on the value along dir).
+ */
+export function scriptHandles(f, values = f.inputs) {
+  const p = parseDeclared(f.script.lang, f.script.text);
+  if (!p.ok) return [];
+  const v = valuesFor(p.inputs, values), out = [];
+  for (const h of p.handles) {
+    const d = p.inputs.find((x) => x.key === h.name);
+    const base = h.at.map((fn) => fn(v)), along = h.along.map((fn) => fn(v)), len = Math.hypot(...along);
+    if (!(len > 1e-9) || !base.every(Number.isFinite)) continue;
+    const dir = along.map((x) => x / len);
+    const e = 1e-6 * Math.max(1, Math.abs(v[h.name])), next = h.at.map((fn) => fn({ ...v, [h.name]: v[h.name] + e }));
+    const rate = next.reduce((s, x, i) => s + (x - base[i]) * dir[i], 0) / e;
+    out.push({ kind: 'script', id: f.id, key: h.name, base, dir, value: v[h.name], gain: Number.isFinite(rate) && Math.abs(rate) > 1e-3 ? tidy(Math.round(1e6 / rate) / 1e6) : 1,
+      step: d.step || (d.type === 'integer' ? 1 : stepFor(v[h.name])), min: d.min, max: d.max, integer: d.type === 'integer' });
+  }
+  return out;
+}
+
+/** The value after dragging a script handle from axis parameter t0 to t (mm along h.dir): on the range's steps, held inside the range. */
+export function dragScript(h, v0, t0, t) {
+  const raw = v0 + h.gain * (t - t0), from = h.min ?? 0;
+  let v = tidy(from + Math.round((raw - from) / h.step) * h.step);
+  if (h.min !== undefined && v < h.min) v = h.min;
+  if (h.max !== undefined && v > h.max) v = tidy(from + Math.floor((h.max - from) / h.step + 1e-9) * h.step);
+  if (h.integer) v = Math.round(v);
+  return v;
+}
+
+/** → { ok:true, inputs:[{ key, type, value, min?, max?, step?, options? }], handles:[…] } or { ok:false, code, line, name } */
 export function parseDeclared(lang, text) {
   if (!LANGS.includes(lang) || typeof text !== 'string' || text.length > MAX_TEXT) return err('bad_line');
-  return lang === 'python' ? parsePython(text) : parseComment(lang, text);
+  const p = lang === 'python' ? parsePython(text) : parseComment(lang, text);
+  if (!p.ok) return p;
+  const h = parseHandles(lang, text, p.inputs);
+  return h.ok ? { ok: true, inputs: p.inputs, handles: h.handles } : h;
 }
 
 /** Values for the declared inputs: the stored one when it still fits, else the default. */
@@ -289,7 +403,7 @@ export function fromFile(raw) {
   try { j = JSON.parse(raw); } catch { return { error: 'bad_json' }; }
   if (!j || j.kind !== FILE_KIND || j.v !== 1 || !LANGS.includes(j.lang) || typeof j.text !== 'string' || j.text.length > MAX_TEXT) return { error: 'bad_file' };
   const p = parseDeclared(j.lang, j.text);
-  if (!p.ok) return { error: p.code, line: p.line };
+  if (!p.ok) return { error: p.code, line: p.line, value: p.name };
   return { name: String(j.name || 'Script').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 60), description: String(j.description || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 300), lang: j.lang, text: j.text, op: MODES.includes(j.op) ? j.op : 'add', inputs: p.inputs };
 }
 

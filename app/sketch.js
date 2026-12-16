@@ -16,6 +16,8 @@
  *          radius (a solver variable); with s and e an elliptical arc, counter-clockwise from s to e (ORS4.20)
  *   conic  { id, type:'conic', p0, a, p1, rho, construction? }       from p0 to p1, a = where the end tangents meet (ORS4.20)
  *   constraint { id, type, refs:[ids], value?, sign?, kind?, off?:[dx,dy] (dimension label, from the middle of what it measures),
+ *          side? (0.15 MW.719, a dimension to a circle or arc: per ref 'near' | 'far' | 'center' = which part of that circle is
+ *          measured to; absent = centres), over? (-1: made where the two edges had passed each other, so it is held that way round),
  *          driven? (a reference dimension: no equation; `value` is what it measures now, refreshed by every solve; ORS4.20),
  *          u? (a point on a spline or conic: where along the curve, a solver variable; ORS4.20),
  *          end? (1 or 2: Perpendicular to a curve, which end of the line meets it; MW.233, file version 31) }
@@ -59,11 +61,12 @@ export const CONSTRAINTS = {
   fix: { get label() { return tr('model.sketch.rel.fix'); }, sigs: ['P', 'L', 'R', 'E', 'S'], glyph: '⚓' },
   symmetric: { get label() { return tr('model.sketch.rel.symmetric'); }, sigs: ['PPL'], glyph: '↔' },
   offsetlink: { get label() { return tr('model.sketch.rel.offsetlink'); }, sigs: ['LL', 'RR'], glyph: 'O', auto: true },
-  distance: { get label() { return tr('model.sketch.rel.distance'); }, sigs: ['PP', 'PL', 'L', 'LL'], dim: true },
-  hdistance: { get label() { return tr('model.sketch.rel.hdistance'); }, sigs: ['PP', 'L'], dim: true },
-  vdistance: { get label() { return tr('model.sketch.rel.vdistance'); }, sigs: ['PP', 'L'], dim: true },
+  distance: { get label() { return tr('model.sketch.rel.distance'); }, sigs: ['PP', 'PL', 'L', 'LL', 'PR', 'LR', 'RR'], dim: true },
+  hdistance: { get label() { return tr('model.sketch.rel.hdistance'); }, sigs: ['PP', 'L', 'PR', 'RR'], dim: true },
+  vdistance: { get label() { return tr('model.sketch.rel.vdistance'); }, sigs: ['PP', 'L', 'PR', 'RR'], dim: true },
   radius: { get label() { return tr('model.sketch.rel.radius'); }, sigs: ['R'], dim: true },
   diameter: { get label() { return tr('model.sketch.rel.diameter'); }, sigs: ['R'], dim: true },
+  arclength: { get label() { return tr('model.sketch.rel.arclength'); }, sigs: ['R'], dim: true },   // MW.718: length along one arc (matchSig refuses a circle)
   angle: { get label() { return tr('model.sketch.rel.angle'); }, sigs: ['LL'], dim: true },
   offset: { get label() { return tr('model.sketch.rel.offset'); }, sigs: ['LL', 'RR'], dim: true, auto: true },
   eminor: { get label() { return tr('model.sketch.rel.eminor'); }, sigs: ['EE'], glyph: '=', auto: true },   // ORS4.20: mirror and trim: the same minor radius
@@ -72,7 +75,7 @@ export const CONSTRAINTS = {
 };
 // `auto` ones are made by tools (Offset), never offered for a selection
 export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'collinear', 'tangent', 'curvature', 'equal', 'concentric', 'midpoint', 'symmetric', 'fix'];
-export const DIMENSIONS = ['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'angle', 'major', 'minor'];
+export const DIMENSIONS = ['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'arclength', 'angle', 'major', 'minor'];
 /** The entity keys that hold one point id each (ORS4.20; a spline's are in `pts`). */
 export const POINT_KEYS = ['p1', 'p2', 'c', 'm', 's', 'e', 'p0', 'a', 'p1'].filter((k, i, all) => all.indexOf(k) === i);
 const PREFIXES = { point: 'p', line: 'l', circle: 'c', arc: 'a', spline: 's', ellipse: 'e', conic: 'q', text: 't' };
@@ -86,7 +89,7 @@ export function clone(sk) { return JSON.parse(JSON.stringify(sk)); }
 
 export function byId(sk, id) {
   if (id === ORIGIN) return { id: ORIGIN, type: 'point', x: 0, y: 0, origin: true };
-  return sk.entities.find((e) => e.id === id) || null;
+  return sk.entities.find((e) => e.id === id) || (sk.blocks ? BL.derivedById(sk, id) : null);   // 0.15 MW.713: a part of a block copy
 }
 const kindOf = (e) => (!e ? null : e.type === 'point' ? 'P' : e.type === 'line' ? 'L' : e.type === 'spline' || e.type === 'conic' ? 'S' : e.type === 'ellipse' ? 'E' : 'R');
 
@@ -251,11 +254,16 @@ export function loosePoints(sk) {
 export function arcAngles(sk, a) {
   const c = pointXY(sk, a.c), s = pointXY(sk, a.s), e = pointXY(sk, a.e);
   const a0 = Math.atan2(s[1] - c[1], s[0] - c[0]);
-  let a1 = Math.atan2(e[1] - c[1], e[0] - c[0]);
+  const a1 = Math.atan2(e[1] - c[1], e[0] - c[0]);
+  return { c, r: Math.hypot(s[0] - c[0], s[1] - c[1]), a0, sweep: arcSweep(a0, a1) };
+}
+
+/** The counter-clockwise angle from a0 to a1, in (0, 2π]. */
+export function arcSweep(a0, a1) {
   let sweep = a1 - a0;
   while (sweep <= 1e-12) sweep += 2 * Math.PI;
   while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI;
-  return { c, r: Math.hypot(s[0] - c[0], s[1] - c[1]), a0, sweep };
+  return sweep;
 }
 
 // ---------------------------------------------------------------- building
@@ -347,7 +355,113 @@ export function matchSig(sk, type, refs) {
   const sig = pairs.map((p) => p.k).join('');
   if (!def.sigs.includes(sig)) return null;
   if (new Set(refs).size !== refs.length) return null;
+  if (type === 'arclength' && ents[0].type !== 'arc') return null;   // MW.718: a full circle has no ends
+  if (type === 'distance' || type === 'hdistance' || type === 'vdistance') {   // MW.719: a circle against its own centre measures nothing
+    const [a, b] = pairs.map((p) => byId(sk, p.r));
+    if (sig === 'PR' && b.c === a.id) return null;
+    if (sig === 'RR' && a.c === b.c) return null;
+  }
   return { sig, refs: pairs.map((p) => p.r) };
+}
+
+// ---------------------------------------------------------------- dimensions to a circle's edge (0.15 MW.719)
+
+/** Does a dimension of this type and signature run to a circle or arc (so each round end has a near and a far edge)? */
+export const isEdgeDim = (type, sig) => (type === 'distance' && (sig === 'PR' || sig === 'LR' || sig === 'RR'))
+  || ((type === 'hdistance' || type === 'vdistance') && (sig === 'PR' || sig === 'RR'));
+export const SIDES = ['center', 'near', 'far'];
+/** Near takes the radius off the centre-to-centre length, far adds it. */
+const SIDE_SIGN = { center: 0, near: -1, far: 1 };
+
+/** `side` as stored: one word per ref, 'center' on a ref that is not round; undefined when every end is a centre. */
+function cleanSide(sig, side) {
+  const out = [...sig].map((k, i) => {
+    const s = side?.[i] ?? 'center';
+    if (!SIDES.includes(s)) throw new Error(tr('model.sketch.edge_side'));
+    return k === 'R' ? s : 'center';
+  });
+  return out.some((s) => s !== 'center') ? out : undefined;
+}
+
+/**
+ * The signed length an edge dimension holds: D + s0 r0 + s1 r1, where D is the length between the centres (or point and centre;
+ * from a line, the centre's distance on the side `sign`; level or upright, the x or y difference in the direction `sign`).
+ * Used by measure() and by the solver's equation, so both say the same. P and R read a point and a radius; E an entity.
+ */
+function edgeExpr(type, sig, refs, E, P, R, side, sign) {
+  const e1 = E(refs[1]), c1 = P(e1.c);
+  let D, a = null;
+  if (sig === 'LR') {
+    const l = E(refs[0]), d = signedDist(c1, [P(l.p1), P(l.p2)]);
+    sign ??= d < 0 ? -1 : 1;
+    D = sign * d;
+  } else {
+    a = sig === 'RR' ? P(E(refs[0]).c) : P(refs[0]);
+    if (type === 'distance') D = Math.hypot(c1[0] - a[0], c1[1] - a[1]);
+    else {
+      const k = type === 'hdistance' ? 0 : 1, d = c1[k] - a[k];
+      sign ??= d < 0 ? -1 : 1;
+      D = sign * d;
+    }
+  }
+  const s0 = sig === 'RR' ? SIDE_SIGN[side?.[0]] || 0 : 0, s1 = SIDE_SIGN[side?.[1]] || 0;
+  return { v: D + (s0 ? s0 * R(E(refs[0])) : 0) + (s1 ? s1 * R(e1) : 0), sign: type === 'distance' && sig !== 'LR' ? undefined : sign };
+}
+
+/** The two places an edge dimension is measured between, [on refs[0], on refs[1]] (for drawing it). */
+export function edgeEnds(sk, c) {
+  const m = matchSig(sk, c.type, c.refs);
+  if (!m || !isEdgeDim(c.type, m.sig)) return null;
+  const { sig, refs } = m;
+  const e1 = byId(sk, refs[1]), c1 = pointXY(sk, e1.c), r1 = radiusOf(sk, e1);
+  const e0 = byId(sk, refs[0]);
+  const s0 = sig === 'RR' ? SIDE_SIGN[c.side?.[0]] || 0 : 0, s1 = SIDE_SIGN[c.side?.[1]] || 0;
+  const r0 = sig === 'RR' ? radiusOf(sk, e0) : 0;
+  const unit = (v, other) => { const l = Math.hypot(...v); return l > 1e-12 ? [v[0] / l, v[1] / l] : other; };
+  if (sig === 'LR') {
+    const a = pointXY(sk, e0.p1), b = pointXY(sk, e0.p2), d = unit([b[0] - a[0], b[1] - a[1]], [1, 0]);
+    const t = (c1[0] - a[0]) * d[0] + (c1[1] - a[1]) * d[1], foot = [a[0] + t * d[0], a[1] + t * d[1]];
+    const side = c.sign || (signedDist(c1, [a, b]) < 0 ? -1 : 1);
+    const u = unit([foot[0] - c1[0], foot[1] - c1[1]], [side * d[1], -side * d[0]]);   // from the centre to the line
+    const on = [c1[0] - s1 * r1 * u[0], c1[1] - s1 * r1 * u[1]];
+    const t2 = (on[0] - a[0]) * d[0] + (on[1] - a[1]) * d[1];
+    return [[a[0] + t2 * d[0], a[1] + t2 * d[1]], on];
+  }
+  const c0 = sig === 'RR' ? pointXY(sk, e0.c) : pointXY(sk, refs[0]);
+  let u;   // the way from the first end to the second
+  if (c.type === 'distance') u = unit([c1[0] - c0[0], c1[1] - c0[1]], [1, 0]);
+  else {
+    const k = c.type === 'hdistance' ? 0 : 1, sign = c.sign || (c1[k] < c0[k] ? -1 : 1);
+    u = k === 0 ? [sign, 0] : [0, sign];
+  }
+  return [[c0[0] - s0 * r0 * u[0], c0[1] - s0 * r0 * u[1]], [c1[0] + s1 * r1 * u[0], c1[1] + s1 * r1 * u[1]]];
+}
+
+/** Which edge of the circle at `refs[i]` a click at `at` means: the half toward the other end is near, the other half far. */
+export function edgeSideAt(sk, type, refs, i, at) {
+  const e = byId(sk, refs[i]), other = byId(sk, refs[1 - i]);
+  if (!e || !other || (e.type !== 'circle' && e.type !== 'arc')) return 'center';
+  const c = pointXY(sk, e.c);
+  let o;
+  if (other.type === 'line') {
+    const a = pointXY(sk, other.p1), b = pointXY(sk, other.p2), dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-300;
+    const t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2;
+    o = [a[0] + t * dx, a[1] + t * dy];
+  } else o = pointXY(sk, other.type === 'point' ? other.id : other.c);
+  const to = [o[0] - c[0], o[1] - c[1]], v = [at[0] - c[0], at[1] - c[1]];
+  if (type === 'hdistance') to[1] = 0; else if (type === 'vdistance') to[0] = 0;
+  return to[0] * v[0] + to[1] * v[1] < 0 ? 'far' : 'near';
+}
+
+/** Measure a dimension to a circle's centre, near edge or far edge from now on: the geometry stays, the number follows. */
+export function setSides(sk, c, side) {
+  const m = matchSig(sk, c.type, c.refs);
+  if (!m || !isEdgeDim(c.type, m.sig)) throw new Error(tr('model.sketch.not_apply', { relation: CONSTRAINTS[c.type]?.label || c.type }));
+  const next = cleanSide(m.sig, side);
+  if (next) c.side = next; else delete c.side;
+  const now = measure(sk, c.type, m.refs, m.sig, c);
+  c.value = now.value;
+  if (now.over) c.over = now.over; else delete c.over;
 }
 
 /** Relations and dimensions that apply to a selection of entity ids. */
@@ -395,6 +509,7 @@ function nearlyParallel(sk, [l1, l2]) {
  */
 export function addConstraint(sk, type, refs, value, extra = {}) {
   const m = matchSig(sk, type, refs);
+  if (!m && type === 'arclength') throw new Error(tr('model.sketch.arclength_arc'));
   if (!m) throw new Error(tr('model.sketch.not_apply', { relation: CONSTRAINTS[type]?.label || type }));
   if ((type === 'tangent' || type === 'curvature') && atEnds(sk, type, m, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) {
     const a = byId(sk, m.refs[0]), b = byId(sk, m.refs[1]);
@@ -415,15 +530,20 @@ export function addConstraint(sk, type, refs, value, extra = {}) {
   const c = { id: nextId(sk, 'k'), type, refs: m.refs };
   if (type === 'offsetlink') c.of = extra.of;
   if (perpEnd) c.end = perpEnd;
-  const meas = measure(sk, type, m.refs, m.sig);
+  const edge = isEdgeDim(type, m.sig);
+  if (edge && extra.side) { const side = cleanSide(m.sig, m.refs.map((r) => extra.side[refs.indexOf(r)])); if (side) c.side = side; }   // MW.719: given in the caller's order
+  const meas = measure(sk, type, m.refs, m.sig, { side: c.side });
   if (meas.sign !== undefined) c.sign = meas.sign;
   if (meas.kind !== undefined) c.kind = meas.kind;
+  if (meas.over !== undefined) c.over = meas.over;
   if (type === 'coincident' && m.sig === 'PS') { const bs = curveBS(sk, byId(sk, m.refs[1])); c.u = SP.closestParam(bs, pointXY(sk, m.refs[0])); }   // ORS4.20: point on a curve
   if (type === 'fix') c.value = meas.value;
   else if (CONSTRAINTS[type].dim && extra.driven) { c.driven = true; c.value = meas.value; }
   else if (CONSTRAINTS[type].dim) {
     const v = value === undefined ? meas.value : Number(value);
     if (!Number.isFinite(v)) throw new Error(tr('model.sketch.not_number'));
+    if (type === 'arclength' && v <= 0) throw new Error(tr('model.sketch.arclength_zero'));
+    if (c.side && value !== undefined && !(v > 0)) throw new Error(tr('model.sketch.edge_zero'));
     if (type === 'angle' ? (v < 0 || v > 180) : v < 0) throw new Error(type === 'angle' ? tr('model.sketch.angle_range') : tr('model.sketch.dimension_negative'));
     if ((type === 'radius' || type === 'diameter' || type === 'major' || type === 'minor') && v <= 0) throw new Error(tr('model.sketch.radius_zero'));
     c.value = v;
@@ -490,11 +610,15 @@ export function perpMeet(sk, c) {
 }
 
 /** Current geometric value (and side) for a constraint type on refs (already normalised). */
-export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig) {
+export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig, held = {}) {
   const P = (id) => pointXY(sk, id);
   const E = (id) => byId(sk, id);
   const L = (id) => { const l = E(id); return [P(l.p1), P(l.p2)]; };
   const sgn = (v) => (v < 0 ? -1 : 1);
+  if (isEdgeDim(type, sig)) {   // MW.719: `held` = the dimension's own side and sign, when it has them
+    const got = edgeExpr(type, sig, refs, E, P, (e) => radiusOf(sk, e), held.side, held.sign);
+    return { value: Math.abs(got.v), ...(got.sign !== undefined ? { sign: got.sign } : {}), over: got.v < -1e-9 * Math.max(1, extent(sk)) ? -1 : undefined };
+  }
   switch (type) {
     case 'fix': {
       const e = E(refs[0]);
@@ -525,6 +649,7 @@ export function measure(sk, type, refs, sig = matchSig(sk, type, refs)?.sig) {
     case 'major': { const e = E(refs[0]); return { value: ellipseOf(sk, e).a }; }
     case 'minor': return { value: E(refs[0]).r };
     case 'diameter': return { value: 2 * radiusOf(sk, E(refs[0])) };
+    case 'arclength': { const a = arcAngles(sk, E(refs[0])); return { value: a.r * a.sweep }; }
     case 'angle': {
       const [a1, b1] = L(refs[0]), [a2, b2] = L(refs[1]);
       const u = [b1[0] - a1[0], b1[1] - a1[1]], v = [b2[0] - a2[0], b2[1] - a2[1]];
@@ -559,7 +684,9 @@ export function refreshDriven(sk) {
     if (!c.driven) continue;
     const m = matchSig(sk, c.type, c.refs);
     if (!m) continue;
-    const v = measure(sk, c.type, m.refs, m.sig);
+    const edge = isEdgeDim(c.type, m.sig);
+    const v = measure(sk, c.type, m.refs, m.sig, edge ? c : {});
+    if (edge) { if (v.over) c.over = v.over; else delete c.over; }   // MW.719
     // MW.233: a driven Offset that went through zero keeps its linked pieces on their own sides of the new sign
     if (c.type === 'offset' && v.sign !== undefined && v.value > 1e-9 && v.sign !== (c.sign || 1)) for (const k of sk.constraints) if (k.type === 'offsetlink' && k.of === c.id) k.sign = -(k.sign || 1);
     if (Number.isFinite(v.value)) c.value = v.value;
@@ -592,6 +719,9 @@ export function describe(c, fmt = (v) => String(+v.toFixed(4))) {
   if (c.type === 'diameter') return tr('model.sketch.describe.diameter', { value: fmt(c.value) });
   if (c.type === 'radius') return tr('model.sketch.describe.radius', { value: fmt(c.value) });
   if (c.type === 'offset') return tr('model.sketch.describe.offset', { value: fmt(c.value) });
+  const ends = (c.side || []).filter((s) => s !== 'center');   // MW.719
+  if (ends.length === 1) return tr(ends[0] === 'far' ? 'model.sketch.describe.far' : 'model.sketch.describe.near', { label: def.label, value: fmt(c.value) });
+  if (ends.length === 2) return tr('model.sketch.describe.edges', { label: def.label, value: fmt(c.value), first: tr('model.sketch.edge.' + ends[0]), second: tr('model.sketch.edge.' + ends[1]) });
   return tr('model.sketch.describe.dim', { label: def.label, value: fmt(c.value) });
 }
 
@@ -709,6 +839,7 @@ export function extent(sk) {
 
 /** Bounding box of the sketch geometry {x0,y0,x1,y1} or null. */
 export function bounds(sk) {
+  sk = BL.withDerived(sk);   // 0.15 MW.713
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const inc = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   for (const e of sk.entities) {
@@ -730,6 +861,12 @@ export function bounds(sk) {
  */
 export function equations(sk, x, vars) {
   const ents = new Map(sk.entities.map((e) => [e.id, e]));
+  // 0.15 MW.713: the parts of block copies. A copy's point is its base point plus a fixed offset (angle and scale are typed, not solved).
+  const ofCopy = new Map();   // derived point id → [base point id, dx, dy]
+  if (BL.hasBlocks(sk)) for (const inst of sk.blocks) {
+    const at = ents.get(inst.at);
+    for (const e of BL.instanceEntities(sk, inst)) { ents.set(e.id, e); if (e.type === 'point') ofCopy.set(e.id, [inst.at, e.x - at.x, e.y - at.y]); }
+  }
   const linked = LK.copies(sk);   // ORS4.20: a pattern copy reads its original through the pattern's transform
   const moved = (l) => LK.transformOf(sk, l.pat, l.i, P, G);
   const P = (id) => {
@@ -738,6 +875,8 @@ export function equations(sk, x, vars) {
     if (v) return [x[v[0]], x[v[1]]];
     const l = linked.get(id);
     if (l) return moved(l).f(P(l.src));
+    const o = ofCopy.get(id);
+    if (o) { const b = P(o[0]); return [b[0] + o[1], b[1] + o[2]]; }
     const e = ents.get(id); return [e.x, e.y];
   };
   const patternDeps = (pat) => {
@@ -748,6 +887,8 @@ export function equations(sk, x, vars) {
   const depsP = (id) => {
     const v = vars.get(id);
     if (v) return v;
+    const o = ofCopy.get(id);
+    if (o) return depsP(o[0]);
     const l = linked.get(id);
     return l && ents.get(id)?.type === 'point' ? [...depsP(l.src), ...patternDeps(l.pat)] : [];
   };
@@ -927,12 +1068,14 @@ export function equations(sk, x, vars) {
         break;
       }
       case 'distance':
+        if (isEdgeDim(c.type, sig)) { push(c.id, deps, () => (c.over || 1) * edgeExpr(c.type, sig, r, E, P, R, c.side, c.sign || 1).v - c.value); break; }   // MW.719
         if (sig === 'PP') push(c.id, deps, () => { const a = P(r[0]), b = P(r[1]); return Math.hypot(b[0] - a[0], b[1] - a[1]) - c.value; });
         else if (sig === 'L') push(c.id, deps, () => Math.hypot(...dir(r[0])) - c.value);
         else if (sig === 'PL') push(c.id, deps, () => (c.sign || 1) * sd(P(r[0]), r[1]) - c.value);
         else push(c.id, deps, () => (c.sign || 1) * sd(L(r[1])[0], r[0]) - c.value);
         break;
       case 'hdistance': case 'vdistance': {
+        if (isEdgeDim(c.type, sig)) { push(c.id, deps, () => (c.over || 1) * edgeExpr(c.type, sig, r, E, P, R, c.side, c.sign || 1).v - c.value); break; }   // MW.719
         const k = c.type === 'hdistance' ? 0 : 1;
         push(c.id, deps, () => { const [a, b] = sig === 'L' ? L(r[0]) : [P(r[0]), P(r[1])]; return (c.sign || 1) * (b[k] - a[k]) - c.value; });
         break;
@@ -958,6 +1101,9 @@ export function equations(sk, x, vars) {
       }
       case 'radius': push(c.id, deps, () => R(E(r[0])) - c.value); break;
       case 'diameter': push(c.id, deps, () => 2 * R(E(r[0])) - c.value); break;
+      // MW.718: radius × the counter-clockwise sweep from s to e (arcAngles' convention, (0, 2π]). Not wrapped: the arc grows
+      // and shrinks without flipping; a trial step across the start makes a large error, which the solver's line search refuses.
+      case 'arclength': push(c.id, deps, () => { const e = E(r[0]), ce = P(e.c), s = P(e.s), q = P(e.e); return Math.hypot(s[0] - ce[0], s[1] - ce[1]) * arcSweep(Math.atan2(s[1] - ce[1], s[0] - ce[0]), Math.atan2(q[1] - ce[1], q[0] - ce[0])) - c.value; }); break;
       case 'angle':
         push(c.id, deps, () => {
           const u = dir(r[0]), v = dir(r[1]);
@@ -1205,12 +1351,14 @@ export function readReach(raw) {
   if (s && ['plane', 'axis', 'point'].includes(s.kind) && typeof s.feature === 'string' && ID.test(s.feature)) out.src = { kind: s.kind, feature: s.feature };
   const c = raw && raw.cut;
   if (c && (c.kind === 'cut' || c.kind === 'outline') && typeof c.g === 'string' && ID.test(c.g) && Number.isInteger(c.i) && c.i >= 0 && c.i < 5000) out.cut = { g: c.g, kind: c.kind, i: c.i };
+  // 0.15 ORS4.24: a swept outline carries the axis it was turned about (an older PartCraft reads the curve as a plain fixed one)
+  if (c && c.kind === 'sweep' && typeof c.g === 'string' && ID.test(c.g) && Number.isInteger(c.i) && c.i >= 0 && c.i < 5000 && Array.isArray(c.axis) && c.axis.length === 4 && c.axis.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e7) && Math.hypot(c.axis[2], c.axis[3]) > 0) out.cut = { g: c.g, kind: 'sweep', i: c.i, axis: c.axis.slice() };
   if (raw && raw.broken === true) out.broken = true;
   return out;
 }
 
 /** Check untrusted sketch JSON; returns a clean copy or throws Error. */
-export function readSketch(raw) {
+export function readSketch(raw, { copies = false } = {}) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.entities) || !Array.isArray(raw.constraints)) throw new Error(tr('model.sketch.file.no_entities'));
   const sk = { seq: Number.isInteger(raw.seq) && raw.seq > 0 ? raw.seq : 1, entities: [], constraints: [] };
   const ids = new Set([ORIGIN]);
@@ -1247,8 +1395,12 @@ export function readSketch(raw) {
       }
     }
   }
+  // 0.15 MW.713: the block copies come before the relations, which may name their parts (part.js reads them again against the part's list)
+  // Only the part's own loader asks for them: a pasted sketch may land in a part without those blocks, so it drops copies and their relations.
+  if (copies && Array.isArray(raw.blocks) && raw.blocks.length && Array.isArray(raw.blockDefs)) BL.readInstances(sk, raw.blocks, BL.readBlocks(raw.blockDefs));
   for (const c of raw.constraints.slice(0, 10000)) {
     if (!c || !CONSTRAINTS[c.type] || !Array.isArray(c.refs)) throw new Error(tr('model.sketch.file.unknown_relation'));
+    if (!copies && c.refs.some(BL.isCopyId)) continue;
     const k = { id: take(c.id), type: c.type, refs: c.refs.map(String) };
     if (!matchSig(sk, k.type, k.refs)) throw new Error(tr('model.sketch.file.relation_wrong', { relation: CONSTRAINTS[c.type].label.toLowerCase() }));
     if (c.type === 'fix') { if (!Array.isArray(c.value) || !c.value.every(num)) throw new Error(tr('model.sketch.file.bad_fix')); k.value = [...c.value]; }
@@ -1256,6 +1408,14 @@ export function readSketch(raw) {
     if (c.driven === true && CONSTRAINTS[c.type].dim) k.driven = true;
     if (c.sign === 1 || c.sign === -1) k.sign = c.sign;
     if (c.kind === 'ext' || c.kind === 'int') k.kind = c.kind;
+    if (c.side !== undefined) {   // MW.719: which part of each circle the dimension runs to, one word per ref
+      const m = matchSig(sk, k.type, k.refs);
+      if (!isEdgeDim(k.type, m.sig) || !Array.isArray(c.side) || c.side.length !== k.refs.length || !c.side.every((s) => SIDES.includes(s))) throw new Error(tr('model.sketch.file.bad_dimension'));
+      const side = cleanSide(m.sig, m.refs.map((r) => c.side[k.refs.indexOf(r)]));
+      k.refs = m.refs;
+      if (side) k.side = side;
+      if (c.over === -1) k.over = -1;
+    } else if (c.over === -1 && isEdgeDim(k.type, matchSig(sk, k.type, k.refs).sig)) k.over = -1;
     if (c.type === 'perpendicular' && (c.end === 1 || c.end === 2)) k.end = c.end;   // MW.233
     if (Array.isArray(c.at) && c.at.length === 2 && c.at.every(num)) k.at = [...c.at];
     if (Array.isArray(c.off) && c.off.length === 2 && c.off.every(num)) k.off = [...c.off];
@@ -1286,3 +1446,4 @@ export function readSketch(raw) {
 
 // ORS4.20: sketch-link.js gets the lookups it needs from here (it cannot import this file: no import cycles)
 LK.bindSketch({ ORIGIN, POINT_KEYS, byId, pointXY, pointsOf, curveBS, newId, removeEntities });
+BL.bindReader(readSketch);   // 0.15 MW.713

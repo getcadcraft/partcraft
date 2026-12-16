@@ -73,6 +73,7 @@ export function travelCheck(paths, setup, stock = null) {
   // tools above the pockets, spindle held at the maximum
   const seenTool = new Set();
   for (const p of live) {
+    if (p.copy) continue;   // 0.15 MW.727: one line per operation, not one per place
     if (def.pockets > 0 && p.tool && p.tool.number > def.pockets && !seenTool.has(p.op.id)) { seenTool.add(p.op.id); out.push({ kind: 'pockets', op: p.op.id, tool: p.tool.number, pockets: def.pockets, seg: firstSeg(p.op.id) }); }
     if (p.speeds && p.speeds.clamped === 'max') out.push({ kind: 'rpm', op: p.op.id, rpm: p.speeds.rpm, seg: firstSeg(p.op.id) });
     if (p.speeds && def.feedMax && p.speeds.feed > Math.max(def.feedMax, 0) + 1e-6) out.push({ kind: 'feed', op: p.op.id, feed: p.speeds.feed, max: def.feedMax, seg: firstSeg(p.op.id) });

@@ -13,6 +13,7 @@ import { mountDrawingItems, ITEM_TOOLS, ITEM_ACTIONS } from './drawing-items-ui.
 import * as DM from './drawing-model.js';
 import * as FAVMOD from './drawing-favorites.js';
 import { mountFavorites } from './drawing-favorites-ui.js';   // 0.14 MW.330
+import { mountTemplates } from './drawing-template-ui.js';   // MW.663
 import * as DU from './drawing-units.js';   // 0.14 MW.464
 import { withFaces } from './drawing-views.js';   // 0.14 MW.193
 import { mountDrawingColors } from './drawing-color-ui.js';   // MW.178
@@ -20,7 +21,10 @@ import { mountDrawingCut } from './drawing-cut-ui.js';   // MW.178
 import { hatchOf, uncutFor, compactMesh, bodyPlace } from './drawing-cut.js';   // MW.554
 import { bodyLabel } from './bodies.js';
 import { idsNow, startColors, blackSheet } from './drawing-color.js';
+import { paperName } from './drawing-papers.js';   // MW.654
+import { askSheets } from './drawing-sheets-export-ui.js';   // MW.654
 import { setPrintClearance } from './threads.js';   // 0.14 MW.176
+import { nfcPauseWords, nfcMetalWords } from './nfc-pocket.js';   // 0.15 MW.671
 import * as PLM from './print-lists.js';   // 0.14 MW.369: printers and print materials
 import { t, locale } from './i18n.js';
 import { SheetView } from './sheetview.js';
@@ -43,11 +47,15 @@ import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars, NOZZLE, nozzleOf } from './params.js';
 import { faceLoops2D, loopCircles } from './faces.js';
 import * as MI from './meshimport.js';
+import { addStepMaterial } from './step-material.js';   // MW.722
+import { MATERIALS as PRESET_MATERIALS, readMaterial } from './bom.js';
+import { loadCards, shelf } from './own-materials.js';
 import * as OR from './open-report.js';   // 0.14 MW.391: the Open report
 import { showOpenReport, needsWindow } from './open-report-ui.js';
 import { flatFromRegen } from './sheet-unfold.js';   // ORS4.3
 import { getHost } from './host.js';
 import { krnAddon, krnStep, krnBrep } from './krn-host.js';
+import { chordPref, chordShape, chordWords, cleanChord, firstRolled } from './export-chord.js';   // 0.15 MW.856
 import { bodyMesh, exportMesh as bodiesMesh, exportBodies, exportRegen, referenceMesh, referenceIds } from './bodies.js';
 import { askReference, referenceNote } from './refbody-ui.js';   // 0.14 MW.248: reference bodies are left out   // 0.13 ORS4.45: exports may leave hidden bodies out   // 0.12 KRN.1 phase 3: Export › STEP from the exact solid (the Exact Solids add-on)
 
@@ -62,10 +70,12 @@ export function mountDrawingExport(ctx) {
   /** The part's holes for the drawing's hole table (drawing.js partHoles; 0.4 P23); null with the mesh kernel. */
   const drawingHoles = () => (ctx.asm ? null : partHoles(ctx.part, ctx.regen));   // ORS4.14: an assembly drawing has no hole table
   /** A sheet view's name in words (front, top, right, section, iso, detail, an added view). */
-  const viewWord = (k) => (['front', 'top', 'right'].includes(k) ? t('drawing.view.' + k) : ['section', 'iso', 'detail'].includes(k) ? t('app.drawing.view_' + k) : DV.viewName(k));
+  const viewWord = (k) => (!ctx.asm && DM.viewNameOf(drawingOf(), k)) || (['front', 'top', 'right'].includes(k) ? t('drawing.view.' + k) : ['section', 'iso', 'detail'].includes(k) ? t('app.drawing.view_' + k) : DV.viewName(k));
   // ORS4.12: several views and sheets (drawing-views-ui.js); it works through these bindings
   const DV = mountDrawingViews({
     ctx, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), composeShow: () => composeShow(), status, keepFocus, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg,
+    drawingRefresh: () => drawingRefresh(),   // MW.737
+    viewsOf: (d) => drawingViewsNow(d),   // MW.803: asked before a change that may not be possible
     flatPattern: () => (ctx.useExact ? exact.call('sheetFlat', { part: ctx.part }) : built().then(() => flatFromRegen(ctx.part, ctx.regen))).then((fl) => (fl?.bends ? { ...fl, bends: orderBends(fl.bends, ctx.part.features.find((f) => SHEET_STARTS.includes(f.type) && !f.suppressed)?.bendOrder) } : fl)),   // MW.399: the bends carry their numbers, in the order the person set;   // ORS4.3: the same shape from the mesh kernel (sheet-unfold.js)
   });
 
@@ -80,6 +90,7 @@ export function mountDrawingExport(ctx) {
   const DIU = mountDrawingItems({
     composeFor: (d, sid) => composeFor(d, sid),
     ctx, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), composeShow: () => composeShow(), status, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg, ask, download,
+    model: () => (ctx.asm ? null : DDU.model()),   // MW.737
     favUsed: (d, fav) => FAV.used(d, fav),
     viewAt: (x, y) => viewAt(x, y), noteRef: (view, at) => (ctx.asm ? null : DDU.noteRef(view, at)), viewName: (k) => viewWord(k), tool: (name) => drawingTool(name), exportPdf: (rev) => exportDrawing(null, rev),
   });
@@ -89,6 +100,8 @@ export function mountDrawingExport(ctx) {
     ctx, el, btn, status, ask, download, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), drawingTool: (k) => drawingTool(k), renderProps, composeShow: () => composeShow(),
     selectedItem: () => { const id = ctx.drawingState?.sel, d = drawingOf(); return id && d ? (d.notes || []).find((q) => q.id === id) || (d.items || []).find((q) => q.id === id) || null : null; },
   });
+
+  const TPL = mountTemplates({ ctx, el, btn, status, ask, download, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), renderProps });   // MW.663
 
   // MW.178: colors of what is on the sheet; hatches and uncut parts of an assembly's sections
   const DCO = mountDrawingColors({ ctx, commitDrawing: (...a) => commitDrawing(...a), check, btn });
@@ -174,16 +187,18 @@ export function mountDrawingExport(ctx) {
       onClick: (x, y, e) => drawingClick(x, y, e),
       onMove: (x, y) => { if (ctx.drawingState?.tool) DDU.ord.move(x, y); },   // MW.188
       toolOn: () => !!ctx.drawingState?.tool,   // ORS4.11
-      onNoteMenu: (id, e) => { if (DIU.labelMenu(id, e)) { ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); return; } favMenu(id, e); },   // MW.439: right-click a view's label
-      onNoteDown: (id, e) => { DDU.ord.pressed(id); DIU.press(id, !!e?.shiftKey); ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); },   // ORS4.13: Shift selects several
+      onNoteMenu: (id, e) => { if (id.startsWith('dg:')) return; if (DIU.labelMenu(id, e)) { ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); return; } favMenu(id, e); },   // MW.439: right-click a view's label
+      boxDrag: () => ctx.drawingState?.tool === 'detail' && DV.detailShape() === 'rect' && !ctx.drawingState.pts,   // MW.661: a detail rectangle may be dragged out
+      onNoteDown: (id, e) => { if (id.startsWith('dg:')) return; DDU.ord.pressed(id); DIU.press(id, !!e?.shiftKey); ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); },   // ORS4.13: Shift selects several
       // ORS4.12: a view is taken hold of when no tool is waiting for clicks (a finger drags only the view already selected, so it can still pan)
       viewAt: (x, y, e) => { const st = ctx.drawingState; if (!st || st.tool) return null; const id = DV.viewUnder(x, y); return e?.pointerType === 'touch' && id !== st.view ? null : id; },
       onViewDown: (id) => { DV.selectView(id); },
       onViewDragStart: (id) => DV.viewDragStart(id),
       onViewDrag: (id, dx, dy) => DV.viewDragMove(id, dx, dy),
       onViewDrop: (id, dx, dy) => DV.viewDrop(id, dx, dy),
-      onNoteDrag: (id, dx, dy) => { ctx.drawingState.drag = { id, dx, dy }; composeShow(); },
-      onNoteDrop: (id, dx, dy) => { ctx.drawingState.drag = null; if (!dx && !dy) { composeShow(); return; } DIU.drop(id, dx, dy); },   // ORS4.11: a dimension's figure drags too; ORS4.13: every added thing, and several at once
+      onNoteDrag: (id, dx, dy) => { if (id.startsWith('dg:')) { DV.gripDrag(id, dx, dy); return; } ctx.drawingState.drag = { id, dx, dy }; composeShow(); },
+      onNoteDrop: (id, dx, dy) => { if (id.startsWith('dg:')) { DV.gripDrop(id, dx, dy); return; } ctx.drawingState.drag = null; if (!dx && !dy) { composeShow(); return; } DIU.drop(id, dx, dy); },   // ORS4.11: a dimension's figure drags too; ORS4.13: every added thing, and several at once
+      onBoxSelect: (a, b, add) => DIU.selectBox(a, b, add),   // MW.737: a box dragged on empty paper
       onHover: (id) => { if (ctx.drawingState && ctx.drawingState.hover !== id) { ctx.drawingState.hover = id; composeShow(); } },
     });
     ctx.sheetView.setLook({ thin: settings.thinLines, readable: settings.readableNotes });   // 0.14 MW.311
@@ -253,7 +268,7 @@ export function mountDrawingExport(ctx) {
     ctx.drawingState.sheetId = DV.sheetNow(d);
     ctx.drawingState.sheet = composeSheet(ctx.drawingState.data, { ...composeOpts(dr ? DIU.preview(d, dr) : d), sheetId: ctx.drawingState.sheetId });   // ORS4.13: what is being dragged, whatever it is
     if (!dr) ctx.drawingState.baseSheet = ctx.drawingState.sheet;
-    ctx.sheetView.show(ctx.drawingState.sheet, { selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), points: DIU.picked() || (ctx.asm ? pickedPoints() : DDU.picked() || pickedPoints()), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
+    ctx.sheetView.show(ctx.drawingState.sheet, { grid: DM.gridStep(d), selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), grips: DV.grips(ctx.drawingState.sheet, d), points: DIU.picked() || (ctx.asm ? pickedPoints() : DDU.picked() || pickedPoints()), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
   }
 
   /** The points already clicked for a section line or a break, in sheet millimetres. */
@@ -274,17 +289,18 @@ export function mountDrawingExport(ctx) {
   function drawingTool(tool) {
     if (ctx.mode !== 'drawing' || !ctx.drawingState?.sheet) return;
     if (tool === 'flat') { DV.addFlat(); return; }
+    if (tool === 'from3d') { DV.addFrom3d(); return; }   // MW.674
     if (tool === 'addsheet') { DV.addSheet(); return; }
     if (ITEM_ACTIONS.includes(tool)) { DIU.action(tool); return; }   // ORS4.13 / ORS4.14
     if (ctx.asm && (DIM_TOOLS.includes(tool) || DIM_ACTIONS.includes(tool) || tool === 'flat')) { status(t('draw.asm.not_on_asm')); return; }
-    if (!ctx.asm && tool === 'balloon') { status(t('draw.balloon.only_asm')); return; }
     if (tool === 'aux' && ctx.drawingState.face) { DV.addFaceView(); return; }   // MW.193
     if (DIM_ACTIONS.includes(tool)) { DDU.action(tool); return; }   // ORS4.11 / ORS4.15: act at once (a selected view limits them to it)
+    ctx.drawingState.redraw = null;   // MW.661
     ctx.drawingState.fav = null;   // MW.330: a plain click on a tool places the plain item
     ctx.drawingState.tool = ctx.drawingState.tool === tool ? null : tool;
     ctx.drawingState.sel = null; ctx.drawingState.view = null; ctx.drawingState.pts = null; ctx.drawingState.attach = null; ctx.drawingState.also = []; ctx.drawingState.pend = null;
     composeShow(); updateTools(); renderProps();
-    const words = { datum: () => t('app.drawing.click_datum'), fcf: () => t('app.drawing.click_fcf'), finish: () => t('app.drawing.click_finish'), weld: () => t('draw.weld.click'), detail: () => t('app.drawing.click_detail') }[tool];
+    const words = { datum: () => t('app.drawing.click_datum'), fcf: () => t('app.drawing.click_fcf'), finish: () => t('app.drawing.click_finish'), edge: () => t('draw.edge.click'), weld: () => t('draw.weld.click'), detail: () => DV.detailWords() }[tool];
     if (!ctx.drawingState.tool) status('', true); else if (words) status(words(), true); else if (ITEM_TOOLS.includes(tool)) DIU.startTool(tool); else if (DIM_TOOLS.includes(tool)) DDU.startTool(tool); else DV.startTool(tool);
     ctx.sheetView.svg.focus({ preventScroll: true });
   }
@@ -293,7 +309,9 @@ export function mountDrawingExport(ctx) {
    *  nearest drawn line within 2.5 mm (`at`). */
   function viewAt(x, y) {
     const sh = ctx.drawingState.sheet;
-    const under = Object.values(sh.maps).filter((m) => x >= m.x - 3 && x <= m.x + m.w + 3 && y >= m.y - 3 && y <= m.y + m.h + 3).sort((a, b) => a.w * a.h - b.w * b.h);
+    // MW.752: a revolved section lies on its parent and no view is made from it, so a view tool's click goes through to the parent
+    const through = VIEW_TOOLS.includes(ctx.drawingState.tool);
+    const under = Object.values(sh.maps).filter((m) => !(through && DM.addedView(drawingOf(), m.id)?.cross === 'revolved') && x >= m.x - 3 && x <= m.x + m.w + 3 && y >= m.y - 3 && y <= m.y + m.h + 3).sort((a, b) => a.w * a.h - b.w * b.h);
     const m = under[0];
     if (!m) return null;
     let [u, v] = m.fromSheet(x, y);
@@ -350,13 +368,20 @@ export function mountDrawingExport(ctx) {
     const fav = FAV.pending(tool);   // MW.330: placed from a favorite
     if (tool === 'datum' && !fav) props.letter = G.DATUM_LETTERS.find((L) => !letters.includes(L)) || 'A';
     let note = G.newAnnotation(tool, props);
+    const placeOnGrid = () => {   // MW.737: the symbol's own place goes on the grid; its leader still points at the view
+      const step = DM.gridStep(drawingOf()), m = ctx.drawingState.sheet.maps[hit.view];
+      if (!step || !m || !note.off) return;
+      const a = m.toSheet(hit.at[0], hit.at[1]), [dx, dy] = DM.snapMove([a[0] + note.off[0], a[1] + note.off[1]], 0, 0, step);
+      note.off = [+(note.off[0] + dx).toFixed(4), +(note.off[1] + dy).toFixed(4)];
+    };
     if (fav) { note = FAVMOD.toItem(fav, props); if (tool === 'datum') { const free = G.DATUM_LETTERS.find((L) => !letters.includes(L)); if (letters.includes(note.letter) && free) note.letter = free; } }
+    placeOnGrid();
     const held = ctx.asm ? null : DDU.noteRef(hit.view, hit.at);   // ORS4.15: the symbol holds the edge or corner it was put on
     if (held) note.ref = held;
-    DDU.commit({ datum: () => t('app.undo.add_datum'), fcf: () => t('app.undo.add_fcf'), finish: () => t('app.undo.add_finish'), weld: () => t('draw.weld.undo.add') }[tool](), (d) => { d.notes.push(note); if (fav) FAV.used(d, fav); });
+    DDU.commit({ datum: () => t('app.undo.add_datum'), fcf: () => t('app.undo.add_fcf'), finish: () => t('app.undo.add_finish'), edge: () => t('draw.edge.undo.add'), weld: () => t('draw.weld.undo.add') }[tool](), (d) => { d.notes.push(note); if (fav) FAV.used(d, fav); });
     ctx.drawingState.sel = note.id; ctx.drawingState.also = []; ctx.drawingState.tool = null;
     composeShow(); updateTools(); renderProps();
-    status({ datum: () => t('app.drawing.placed_datum'), fcf: () => t('app.drawing.placed_fcf'), finish: () => t('app.drawing.placed_finish'), weld: () => t('draw.weld.placed') }[tool]());
+    status({ datum: () => t('app.drawing.placed_datum'), fcf: () => t('app.drawing.placed_fcf'), finish: () => t('app.drawing.placed_finish'), edge: () => t('draw.edge.placed'), weld: () => t('draw.weld.placed') }[tool]());
   }
 
   function renderDrawingProps() {
@@ -373,7 +398,7 @@ export function mountDrawingExport(ctx) {
       out.push(...itemOut.out);
       { const sq = FAV.selectedItemNow(); if (sq && (sq.kind === 'note' || sq.kind === 'leader')) out.push(FAV.selectedBlock(sq), FAV.panel()); }   // MW.330
     } else if (n) {
-      head = n.kind === 'datum' ? t('app.gdt.datum_head', { letter: n.letter }) : n.kind === 'fcf' ? t('app.gdt.fcf_head') : n.kind === 'weld' ? t('draw.weld.head') : t('app.gdt.finish_head');
+      head = n.kind === 'datum' ? t('app.gdt.datum_head', { letter: n.letter }) : n.kind === 'fcf' ? t('app.gdt.fcf_head') : n.kind === 'weld' ? t('draw.weld.head') : n.kind === 'edge' ? t('draw.edge.head') : t('app.gdt.finish_head');
       const bad = G.validate(n);
       if (bad) out.push(msg(bad, 'is-error'));
       const grid = [];
@@ -440,6 +465,32 @@ export function mountDrawingExport(ctx) {
         grid.push(...field(t('draw.finish.lay'), selectInput(G.LAYS.map((k) => [k, t('draw.finish.lays.' + (k || 'none'))]), n.lay || '', (v) => setN(t('draw.finish.undo'), (q) => { if (v) q.lay = v; else delete q.lay; }))));
         grid.push(...field(t('draw.finish.allowance'), numInput(n.allowance || 0, (v) => setN(t('draw.finish.undo'), (q) => { if (v > 0) q.allowance = v; else delete q.allowance; }), { min: 0, max: 1000 })));
       }
+      if (n.kind === 'edge') {   // MW.726: a change the symbol cannot hold is refused in words and leaves it as it was
+        const setE = (fn) => {
+          const trial = JSON.parse(JSON.stringify(n)); fn(trial);
+          const why = G.validate(trial);
+          if (why) { status(why, true); renderProps(); return; }
+          setN(t('draw.edge.undo.change'), fn);
+        };
+        const tag = (i, name) => { i.dataset.edgeField = name; return i; };
+        grid.push(...field(t('draw.edge.state'), tag(selectInput(G.EDGE_STATES.map((k) => [k, t('draw.edge.state_' + k)]), n.state, (v) => setE((q) => { q.state = v; })), 'state')));
+        grid.push(...field(t('draw.edge.size'), tag(numInput(n.size, (v) => setE((q) => { q.size = v; })), 'size')));
+        if (n.state !== 'either') grid.push(...field(t('draw.edge.size_min'), tag(numInput(n.sizeMin || 0, (v) => setE((q) => { if (v === 0) delete q.sizeMin; else q.sizeMin = v; })), 'size-min')));
+        grid.push(...field(t('draw.edge.dir'), tag(selectInput(G.EDGE_DIRS.map((k) => [k, t('draw.edge.dir_' + (k || 'none'))]), n.dir, (v) => setE((q) => { q.dir = v; })), 'dir')));
+        grid.push(check(t('draw.edge.general'), n.general, (v) => {
+          // the general one holds its place on the sheet; turning it on or off leaves it standing where it is
+          const sh = ctx.drawingState.sheet, m = sh?.maps?.[n.view], at = sh?.notes?.find((x) => x.id === n.id);
+          const anchor = !n.general && at?.anchor ? at.anchor : m ? m.toSheet(n.at[0], n.at[1]) : [0, 0];
+          const place = n.general ? [...n.off] : at?.place || [anchor[0] + n.off[0], anchor[1] + n.off[1]];
+          setE((q) => {
+            q.general = v;
+            q.off = (v ? place : [place[0] - anchor[0], place[1] - anchor[1]]).map((x) => +Math.max(-2000, Math.min(2000, x)).toFixed(4));
+            if (v) { delete q.ref; delete q.on; delete q.t; }
+          });
+        }));
+        grid.push(...field(t('draw.edge.note'), tag(textInput(n.note, (v) => setE((q) => { q.note = v.slice(0, 40); }), { max: 40 }), 'note')));
+        out.push(el('p', { className: 'pc-note' }, t(n.state === 'either' ? 'draw.edge.one_value' : 'draw.edge.units')), el('p', { className: 'pc-note' }, t('draw.edge.not_checked')));
+      }
       if (n.kind === 'weld') {   // ORS4.13
         for (const side of ['arrow', 'other']) {
           const w = n[side];
@@ -457,9 +508,9 @@ export function mountDrawingExport(ctx) {
       }
       out.push(el('div', { className: 'pc-props' }, ...grid));
       const dl = el('dl', { className: 'pc-dl' });
-      fillDl(dl, [[t('app.gdt.reads'), G.describe(n)], [t('app.gdt.on'), t('app.gdt.on_view', { view: viewWord(n.view) })]]);
+      fillDl(dl, [[t('app.gdt.reads'), G.describe(n)], [t('app.gdt.on'), n.kind === 'edge' && n.general ? t('draw.edge.on_sheet') : t('app.gdt.on_view', { view: viewWord(n.view) })]]);
       out.push(el('div', { className: 'pc-block' }, dl));
-      out.push(el('p', { className: 'pc-note' }, t('app.gdt.drag_note')));
+      out.push(el('p', { className: 'pc-note' }, t(n.kind === 'edge' && n.general ? 'draw.edge.drag_general' : 'app.gdt.drag_note')));
       out.push(FAV.selectedBlock(n), FAV.panel());   // MW.330
       out.push(el('div', { className: 'pc-block pc-actions' }, btn(t('draw.item.copy'), () => DIU.action('copy'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemCopy: '1' } }), btn(t('draw.item.duplicate'), () => DIU.action('duplicate'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemDuplicate: '1' } }), btn(t('app.btn.delete'), () => deleteNote(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'), btn(t('app.btn.done'), () => { ctx.drawingState.sel = null; composeShow(); renderProps(); })));
     } else if (ctx.drawingState?.sheet && !ctx.asm && (dimOut = DDU.itemPanel(d))) {   // ORS4.11: the selected dimension or center mark
@@ -472,30 +523,28 @@ export function mountDrawingExport(ctx) {
     } else {
       const drawingNow = ctx.drawingState?.sheet ? DV.toolPanel() : null;   // MW.193
       if (drawingNow) out.push(drawingNow);
-      if (ctx.drawingState?.sheet) out.push(DV.sheetPanel(d), DV.viewsPanel(d), ...(ctx.asm ? [...DIU.mainPanel(d), DCU.sheetBlock(d)] : [...DDU.mainPanel(d), DCU.sheetBlock(d)]), DIU.guidePanel(d), DCO.defaultsBlock(d));   // ORS4.11 / ORS4.15; ORS4.14: balloons and the parts list
+      if (ctx.drawingState?.sheet) out.push(DV.sheetPanel(d), DV.viewsPanel(d), ...(ctx.asm ? [...DIU.mainPanel(d), DCU.sheetBlock(d)] : [...DDU.mainPanel(d), DCU.sheetBlock(d)]), DIU.guidePanel(d), DCO.linesBlock(d), DCO.defaultsBlock(d));   // ORS4.11 / ORS4.15; ORS4.14: balloons and the parts list
       const grid = [];
       grid.push(...field(t('app.drawing.section_aa'), selectInput([['', t('app.drawing.none')], ['front', t('app.drawing.of_front')], ['top', t('app.drawing.of_top')], ['right', t('app.drawing.of_right')]], d.section ? d.section.of : '', (v) => {
         commitDrawing(t('app.undo.section_view'), (dd) => {
-          dd.section = v ? { of: v } : null; if (!v && dd.detail?.of === 'section') dd.detail = null;
+          dd.section = v ? { of: v } : null; if (!v && dd.detail?.of === 'section') { dd.detail = null; DM.setViewName(dd, 'detail', ''); }
+          if (!v) DM.setViewName(dd, 'section', '');   // MW.829: a section made later starts with its automatic name
           if (!v) for (const q of (dd.views || []).filter((x) => x.of === 'section')) DM.removeView(dd, q.id);   // ORS4.12: views taken from it go with it
         }, { refetch: true });
       })));
       if (d.section) grid.push(...field(t('app.drawing.cut_at'), numInput(d.section.at ?? sectionCentre(d.section.of), (v) => commitDrawing(t('app.undo.section_position'), (dd) => { dd.section.at = v; }, { refetch: true }))));
       grid.push(...field(t('app.drawing.detail_b'), selectInput([['', t('app.drawing.none')], ['front', t('app.drawing.from_front')], ['top', t('app.drawing.from_top')], ['right', t('app.drawing.from_right')], ...(d.section ? [['section', t('app.drawing.from_section')]] : [])], d.detail ? d.detail.of : '', (v) => {
-        if (!v) { commitDrawing(t('app.undo.detail_view'), (dd) => { dd.detail = null; }); return; }
-        drawingTool('detail'); status(t('app.drawing.click_detail_centre', { view: viewWord(v) }), true);
+        if (!v) { commitDrawing(t('app.undo.detail_view'), (dd) => { dd.detail = null; DM.setViewName(dd, 'detail', ''); }); return; }
+        drawingTool('detail'); if (DV.detailShape() === 'circle') status(t('app.drawing.click_detail_centre', { view: viewWord(v) }), true);
       })));
-      if (d.detail) {
-        grid.push(...field(t('app.drawing.detail_radius'), numInput(d.detail.r, (v) => commitDrawing(t('app.undo.detail_size'), (dd) => { dd.detail.r = v; }), { min: 0.001 })));
-        grid.push(...field(t('app.drawing.detail_scale'), selectInput(P.DETAIL_SCALES.map((k) => [String(k), t('app.drawing.times_sheet', { k })]), String(d.detail.scale), (v) => commitDrawing(t('app.drawing.detail_scale'), (dd) => { dd.detail.scale = Number(v); }))));
-      }
+      if (d.detail) grid.push(...DV.detailRows('detail', d.detail).flat());   // MW.661: region, border, size and scale
       if (!ctx.asm) { const cb = check(t('drawing.holedims.panel'), !!d.holeDims, (v) => commitDrawing(t('drawing.holedims.undo'), (dd) => { if (v) dd.holeDims = true; else delete dd.holeDims; })); cb.dataset.holeDims = '1'; grid.push(cb); }   // 0.8 EG.20
       if (d.holeDims && ctx.drawingState?.sheet?.holeDims) { const hd = ctx.drawingState.sheet.holeDims; grid.push(el('span', { className: 'k' }, ''), el('span', { className: 'v pc-muted', dataset: { holeDimsCount: String(hd.holes) } }, t('drawing.holedims.count', { n: hd.holes, sizes: hd.sizes, view: t('drawing.view.' + hd.view) }))); }
-      if (!ctx.asm) grid.push(...field(t('drawing.holes.panel'), selectInput([['', t('drawing.holes.none')], ...['front', 'top', 'right'].map((k) => [k, t('drawing.holes.of', { view: t('drawing.view.' + k) })])], d.holeTable ? d.holeTable.view : '', (v) => commitDrawing(t('drawing.holes.undo'), (dd) => { if (v) dd.holeTable = { view: v }; else delete dd.holeTable; }))));
+      if (!ctx.asm) grid.push(...field(t('drawing.holes.panel'), selectInput([['', t('drawing.holes.none')], ...['front', 'top', 'right'].map((k) => [k, t('drawing.holes.of', { view: viewWord(k) })])], d.holeTable ? d.holeTable.view : '', (v) => commitDrawing(t('drawing.holes.undo'), (dd) => { if (v) dd.holeTable = { view: v }; else delete dd.holeTable; }))));
       if (d.holeTable && ctx.drawingState?.sheet?.holeTable) { const ht = ctx.drawingState.sheet.holeTable; grid.push(el('span', { className: 'k' }, ''), el('span', { className: 'v pc-muted', dataset: { holeCount: String(ht.rows.length) } }, t('drawing.holes.count', { n: ht.rows.length }) + (ht.skipped ? ' ' + t('drawing.holes.skipped', { n: ht.skipped }) : ''))); }
       else if (d.holeTable && !named()) grid.push(el('span', { className: 'k' }, ''), el('span', { className: 'v pc-muted' }, t('drawing.holes.exact')));
       out.push(el('div', { className: 'pc-props' }, ...grid));
-      out.push(titleBlockPanel(d), revisionsPanel(d));
+      out.push(titleBlockPanel(d), revisionsPanel(d), TPL.panel(d));
       const sh = ctx.drawingState?.sheet;
       out.push(...DV.sheetMessages(d, sh));
       if (sh && ctx.asm) out.push(el('p', { className: 'pc-note' }, t('draw.asm.mesh_note')));
@@ -586,24 +635,38 @@ export function mountDrawingExport(ctx) {
     if (!ctx.regen?.mesh) { status(t('app.export.no_solid')); return; }
     const choice = await refChoice(given);
     if (!choice) return;
-    const out = exportBodies(ctx.part, ctx.regen, kind === 'fbx' ? { ...choice, hidden: false } : choice);
+    // cosmetic threads cut in the file only: the file is written from a threaded copy, the open part stays as it is (export-threads-ui.js)
+    let src = await ctx.threadExport.source();
+    if (!src) return;
+    const tol = cleanChord(chordPref.get());
+    if (tol) {   // 0.15 MW.856: the file is written from a build of its own, as fine as the chord tolerance asks (export-chord.js)
+      status(t('mw856.working'), true);
+      try {
+        const r = await chordShape(src.part, src.regen, tol, { upTo: firstRolled(src.part, src.regen) });
+        src = { ...src, part: r.part, regen: r.regen, note: src.note + ' ' + chordWords(tol, r) };
+      } catch (e) { status(t('app.export.failed', { error: e && e.message ? e.message : String(e) }), true); return; }
+    }
+    const out = exportBodies(src.part, src.regen, kind === 'fbx' ? { ...choice, hidden: false } : choice);
     if (out.none) { status(t('refbody.nothing'), true); return; }
     const name = ctx.fileBase(), outMesh = out.mesh, left = out.hidden, refSaid = referenceNote(out) ? ' ' + referenceNote(out) : '';
-    const note = (left ? ' ' + t('app.export.hidden_left_out', { n: left }) : '') + refSaid;
-    const inlays = inlaysOf(ctx.part, ctx.regen), inlayNote = inlays.length ? ' ' + t(kind === '3mf' || kind === 'obj' || kind === 'glb' ? 'emboss.export.two_pieces' : 'emboss.export.stl_no_inlay') : '';   // 0.14 MW.414: a Flush Emboss's fill
+    const note = (left ? ' ' + t('app.export.hidden_left_out', { n: left }) : '') + refSaid + src.note;
+    const inlays = inlaysOf(src.part, src.regen), inlayNote = inlays.length ? ' ' + t(kind === '3mf' || kind === 'obj' || kind === 'glb' ? 'emboss.export.two_pieces' : 'emboss.export.stl_no_inlay') : '';   // 0.14 MW.414: a Flush Emboss's fill
     const note2 = kind === 'fbx' || kind === 'ply' ? note : note + inlayNote;
     if (kind === 'stl') { download(X.stlBinary(outMesh, name), name + '.stl', 'model/stl'); status(t('app.export.stl', { file: name + '.stl', n: outMesh.indices.length / 3 }) + note2); window.ccLessons?.emit('print.export'); }
     else if (kind === '3mf') {
       const { threeMfObjects } = await import('./export-mesh.js');   // 0.14 MW.319: the one gathering (inlays, a body each, the finish color)
-      const objects = threeMfObjects(ctx.part, ctx.regen, outMesh, name, inlays);
-      download(X.threeMf(outMesh, name, { objects }), name + '.3mf', 'model/3mf'); status(t('app.export.3mf', { file: name + '.3mf' }) + note2); window.ccLessons?.emit('print.export');
+      const { partColors3mf } = await import('./print-colors-choice.js');   // 0.14 MW.319: colors kept (names, merged) or one color
+      const picked = await partColors3mf({ ask, el, t, mesh: outMesh, name, objects: threeMfObjects(src.part, src.regen, outMesh, name, inlays), quiet: !!ctx.ST?.capture,
+        design: { get: () => ctx.part.filaments, set: (map) => { hist.push(ctx.part, t('app.export.3mf.colors.undo')); if (Object.keys(map).length) ctx.part.filaments = map; else delete ctx.part.filaments; ctx.dirty = true; updateTools(); } } });   // 0.15 MW.796
+      if (!picked) return;
+      download(X.threeMf(outMesh, name, picked), name + '.3mf', 'model/3mf'); status(t('app.export.3mf', { file: name + '.3mf' }) + note2); window.ccLessons?.emit('print.export');
     }
     else if (kind === 'fbx') {   // 0.13 ORS5.2: names, normals and a material, in millimeters, Y up (fbx-partcraft.js over lib/fbx)
-      import('./fbx-partcraft.js').then(({ partFbx }) => { const r = partFbx(ctx.part, exportRegen(ctx.part, ctx.regen, { ...choice, hidden: false }), { name }); download(r.bytes, name + '.fbx', 'application/octet-stream'); status(t('app.export.fbx', { file: name + '.fbx', n: r.report.triangles }) + refSaid); })
+      import('./fbx-partcraft.js').then(({ partFbx }) => { const r = partFbx(src.part, exportRegen(src.part, src.regen, { ...choice, hidden: false }), { name }); download(r.bytes, name + '.fbx', 'application/octet-stream'); status(t('app.export.fbx', { file: name + '.fbx', n: r.report.triangles }) + refSaid + src.note); })
         .catch((e) => status(t('app.export.failed', { error: e && e.message ? e.message : String(e) })));
     }
     else if (kind === 'obj' || kind === 'glb' || kind === 'ply') {   // 0.14 MW.169: the part's name and color (export-mesh.js)
-      import('./export-mesh.js').then(({ partScene, writeMesh }) => { const r = writeMesh(kind, partScene(ctx.part, outMesh, name, kind === 'ply' ? [] : inlays), name), file = name + '.' + r.ext; download(r.data, file, r.mime); status(t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles }) + note2); })
+      import('./export-mesh.js').then(({ partScene, writeMesh }) => { const r = writeMesh(kind, partScene(src.part, outMesh, name, kind === 'ply' ? [] : inlays), name), file = name + '.' + r.ext; download(r.data, file, r.mime); status(t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles }) + note2); })
         .catch((e) => status(t('app.export.failed', { error: e && e.message ? e.message : String(e) })));
     }
     else { const s = X.stepFaceted(outMesh, name, { schema: kind === 'step214' ? 'AP214' : 'AP242' }); download(s.text, name + '.step', 'model/step'); status(t('app.export.step_faceted', { file: name + '.step', n: s.counts.faces }) + note2); }
@@ -660,6 +723,9 @@ export function mountDrawingExport(ctx) {
       const stand = ST.stability({ points: [{ positions: pos, indices: src.indices }], com: ME.meshMass({ positions: pos, indices: src.indices }).centre, normal: [0, 0, 1] });
       if (stand && !stand.unstable && stand.tipAngle < 10) warnings.push(el('li', { dataset: { printTip: '' } }, t('stab.print_tip', { angle: mm(stand.tipAngle) })));
     }
+    // 0.15 MW.671: NFC tag pockets: where to pause for the tag (a note), and metal near it (a warning)
+    const nfc = asmMode ? [] : (ctx.part?.features || []).map((f) => ({ f, i: ctx.regen?.results.get(f.id)?.info?.nfc })).filter((x) => x.i?.pause);
+    for (const { f, i } of nfc) { const words = nfcMetalWords(i); if (words.length) warnings.push(el('li', { dataset: { printNfcMetal: f.id } }, f.name + ': ' + words.join(' '))); }
     const F_state = () => { const n = ctx.part?.studies?.fit; return n ? (n.pending || !n.state ? 'untested' : n.state) : 'none'; };
     const body = el('div', { className: 'pc-print' },
       el('p', { className: 'pc-print-verdict', dataset: { printOk: rep.ok ? '1' : '0' } }, t(rep.ok ? 'app.print3d.ready' : 'app.print3d.notready')),
@@ -667,6 +733,7 @@ export function mountDrawingExport(ctx) {
       warnings.length ? el('ul', { className: 'pc-print-warnings', dataset: { printWarnings: '' } }, ...warnings) : null,
       el('ul', { className: 'pc-print-facts' },
         el('li', {}, t(asmMode ? 'app.print3d.what.asm' : 'app.print3d.what.part')),
+        ...nfc.map(({ f, i }) => el('li', { dataset: { printNfc: f.id } }, f.name + ': ' + nfcPauseWords(i.pause))),
         refOut && referenceNote(refOut) ? el('li', { dataset: { printReference: String(refOut.reference) } }, referenceNote(refOut)) : null,
         rep.size ? el('li', {}, t('app.print3d.size', { w: mm(rep.size[0]), d: mm(rep.size[1]), h: mm(rep.size[2]) })) : null,
         rep.volume != null ? el('li', {}, t('app.print3d.volume', { v: mm(rep.volume / 1000) })) : null,
@@ -841,7 +908,7 @@ export function mountDrawingExport(ctx) {
   const drawingWith = (d, tb) => { if (!tb) return d; const tt = d.title || {}, pick = (own, theirs) => (tb.use ? theirs || own : own || theirs) || '';
     return { ...d, title: { ...tt, rev: pick(tt.rev, tb.revision), drawnBy: pick(tt.drawnBy, tb.drawnBy), date: pick(tt.date, tb.date),
       projectLine: [tb.project && `${tb.labels?.project || ''}: ${tb.project}`, tb.client && `${tb.labels?.client || ''}: ${tb.client}`].filter(Boolean).join('   ') } }; };
-  async function exportDrawing(tb = null, revName = '', format = 'pdf') {   // revName: an Issue revision's letter goes into the file's name (ORS4.14); format 'svg' | 'dxf' | 'dwg': MW.167
+  async function exportDrawing(tb = null, revName = '', format = 'pdf', pick = null) {   // pick { ids, dpi }: MW.654, the ticked sheets;   // revName: an Issue revision's letter goes into the file's name (ORS4.14); format 'svg' | 'dxf' | 'dwg': MW.167
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     await built();
@@ -854,11 +921,17 @@ export function mountDrawingExport(ctx) {
       try { data = await drawingViewsNow(drawingOf()); } catch (err) { status(t('app.drawing.failed', { error: err.message })); return; }
     }
     const made = DV.sheetsForPdf(data, composeOpts(drawingWith(drawingOf(), tb)));
-    const sheets = stamp().apply(ctx.drawingState?.black ? made.map(blackSheet) : made, data, format), sheet = sheets[0];   // 0.14 MW.304: the stamp, and the small line when asked for   // ORS4.12: one PDF page for each sheet; MW.178: Print in black
+    // MW.654: the stamp and the sheet numbers are made from every sheet, then the ticked ones are taken. A PDF of some of them carries the stamp of its first page
+    const some = !!pick && pick.ids.length < made.length;
+    let sheets = stamp().apply(ctx.drawingState?.black ? made.map(blackSheet) : made, data, some && format === 'pdf' ? 'svg' : format);
+    const whole = sheets;
+    if (pick) sheets = sheets.filter((q) => pick.ids.includes(q.sheetId));
+    if (!sheets.length) return;
+    const sheet = sheets[0];   // 0.14 MW.304: the stamp, and the small line when asked for   // ORS4.12: one PDF page for each sheet; MW.178: Print in black
     const base = ctx.asm ? (ctx.part.name || 'assembly').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) : ctx.fileBase();
     const tail = revName ? ' rev ' + String(revName).replace(/[^A-Za-z0-9_.-]+/g, '_') : '';
     const stem = base + (ctx.asm ? ' - assembly drawing' : ' - drawing') + tail;   // i18n-ignore: a file name
-    if (format !== 'pdf') { await saveSheets(format, sheets, stem); return; }
+    if (format !== 'pdf') { await saveSheets(format, sheets, stem, pick ? { whole, dpi: pick.dpi } : null); return; }
     const pdf = await drawingPdf(sheets);
     download(pdf.bytes, stem + '.pdf', 'application/pdf');
     if (ctx.asm) {
@@ -873,30 +946,64 @@ export function mountDrawingExport(ctx) {
       status(t('draw.status.exported', { pages: sheets.length, views: shown.length }) + (left.length ? ' ' + t('app.drawing.no_room', { list: left.map((k) => viewWord(k)).join(', ') }) : '') + lostSaid);
       return;
     }
-    const extras = Object.keys(sheet.views).filter((k) => ['section', 'detail', 'iso'].includes(k)).map((k) => ({ section: () => t('app.drawing.v_section'), detail: () => t('app.drawing.v_detail'), iso: () => t('app.drawing.v_iso') }[k]()));
+    const own = (k, auto) => DM.viewNameOf(drawingOf(), k) || auto;   // MW.829
+    const extras = Object.keys(sheet.views).filter((k) => ['section', 'detail', 'iso'].includes(k)).map((k) => own(k, { section: () => t('app.drawing.v_section'), detail: () => t('app.drawing.v_detail'), iso: () => t('app.drawing.v_iso') }[k]()));
     const nn = sheet.notes.filter((q) => q.box).length;
-    status(t('app.drawing.exported', { scale: scaleLabel(sheet.scale), views: [t('app.drawing.v_front'), t('app.drawing.v_top'), t('app.drawing.v_right'), ...extras].join(', '), notes: nn ? t('app.drawing.gdt_notes', { n: nn }) : '', exact: sheet.exact ? t('app.drawing.exact_views') : '' }));
+    status(t('app.drawing.exported', { scale: scaleLabel(sheet.scale), views: [own('front', t('app.drawing.v_front')), own('top', t('app.drawing.v_top')), own('right', t('app.drawing.v_right')), ...extras].join(', '), notes: nn ? t('app.drawing.gdt_notes', { n: nn }) : '', exact: sheet.exact ? t('app.drawing.exact_views') : '' }));
+  }
+
+  /**
+   * 0.15 FX.1027: the files of the part's drawing as the assistant's drawing_export asks for them, without the sheet being open and without a download.
+   * format 'pdf' (every sheet, one file) | 'svg' | 'dxf' | 'dwg' (one file for the sheet `sheetId`). → [{ name, bytes, mime }]
+   */
+  async function drawingFiles(format = 'pdf', sheetId = 's1') {
+    await built();
+    await loadWords(drawingOf().language);
+    if (!ctx.regen?.mesh) throw new Error(t('app.drawing.no_solid'));
+    const d = drawingOf();
+    const data = ctx.mode === 'drawing' && ctx.drawingState?.sheet && !ctx.drawingState.drag && !ctx.drawingState.viewDrag ? ctx.drawingState.data : await drawingViewsNow(d);
+    const sheets = stamp().apply(DV.sheetsForPdf(data, composeOpts(d)), data, format);
+    const stem = ctx.fileBase() + ' - drawing';   // i18n-ignore: a file name
+    if (format === 'pdf') { const pdf = await drawingPdf(sheets); return [{ name: stem + '.pdf', bytes: pdf.bytes, mime: 'application/pdf' }]; }
+    const q = sheets.find((x) => x.sheetId === sheetId);
+    if (!q) throw new Error('There is no sheet "' + sheetId + '".');
+    const title = ctx.part.name || '';
+    const suffix = sheets.length > 1 ? ' - sheet ' + (sheets.indexOf(q) + 1) : '';
+    if (format === 'svg') { const M = await import('./drawing-svg.js'); return [{ name: stem + suffix + '.svg', bytes: new TextEncoder().encode(M.sheetSvg(q, { title })), mime: 'image/svg+xml' }]; }
+    if (format === 'dxf') { const M = await import('./drawing-dxf.js'); return [{ name: stem + suffix + '.dxf', bytes: new TextEncoder().encode(M.sheetDxf(q, { title })), mime: 'image/vnd.dxf' }]; }
+    const M = await import('./drawing-dwg.js');
+    return [{ name: stem + suffix + '.dwg', bytes: M.sheetDwg(q, { title }), mime: 'application/acad' }];
+  }
+  /** 0.15 FX.1027: composes one sheet of drawing `d` for the assistant (what the alignment lines need to put things on them). → (d, sheetId) => composed sheet */
+  async function drawingCompose(d) {
+    await built();
+    await loadWords(d.language);
+    const data = await drawingViewsNow(d);
+    return (dd, sid) => composeSheet(data, { ...composeOpts(dd), sheetId: sid });
   }
 
   /**
    * MW.167: the sheet as SVG, DXF or DWG, written from the same composed sheet as the PDF. With several sheets: the one
    * shown, or every sheet in a zip (the panel's "Sheets to save"). A DXF or DWG holds no pictures, and the status says so.
    */
-  async function saveSheets(format, sheets, stem) {
-    const several = sheets.length > 1, all = several && !!ctx.drawingState?.allSheets;
-    const shown = Math.max(0, sheets.findIndex((q) => q.sheetId === ctx.drawingState?.sheetId));
+  async function saveSheets(format, sheets, stem, picked = null) {   // picked { whole, dpi }: MW.654, every one of `sheets` is wanted
+    const every = picked ? picked.whole : sheets;
+    const several = every.length > 1, all = picked ? sheets.length > 1 : several && !!ctx.drawingState?.allSheets;
+    const shown = picked ? 0 : Math.max(0, sheets.findIndex((q) => q.sheetId === ctx.drawingState?.sheetId));
     const list = all ? sheets : [sheets[shown]];
     const title = ctx.part.name || '';
     let write;
+    const fileOf = (q) => stem + (several ? ' - sheet ' + (every.findIndex((x) => x.sheetId === q.sheetId) + 1) : '') + '.' + format;   // i18n-ignore: a file name
     try {
-      if (format === 'svg') { const M = await import('./drawing-svg.js'); write = (q) => M.sheetSvg(q, { title }); }
+      if (format === 'png') write = null;
+      else if (format === 'svg') { const M = await import('./drawing-svg.js'); write = (q) => M.sheetSvg(q, { title }); }
       else if (format === 'dxf') { const M = await import('./drawing-dxf.js'); write = (q) => M.sheetDxf(q, { title }); }
       else { const M = await import('./drawing-dwg.js'); write = (q) => M.sheetDwg(q, { title }); }
-      const fileOf = (q) => stem + (several ? ' - sheet ' + (sheets.indexOf(q) + 1) : '') + '.' + format;   // i18n-ignore: a file name
       const type = { svg: 'image/svg+xml', dxf: 'image/vnd.dxf', dwg: 'application/acad' }[format];
       const lost = list.flatMap((q) => [...(q.dims || []), ...(q.marks || []), ...(q.ordinates || []), ...q.notes, ...(q.items || [])]).filter((q) => q.lost).length;
-      const pictures = format === 'svg' ? 0 : list.reduce((n, q) => n + (q.images?.length || 0), 0);
+      const pictures = format === 'svg' || format === 'png' ? 0 : list.reduce((n, q) => n + (q.images?.length || 0), 0);
       const more = (pictures ? ' ' + t('draw.save.no_pictures', { n: pictures }) : '') + (lost ? ' ' + t('draw.follow.exported_lost', { n: lost }) : '');
+      if (format === 'png') { await savePng(list, fileOf, stem, title, picked?.dpi || 150, more); return; }
       if (all) {
         const { zipStored } = await import('./print3d.js');
         const file = stem + '.zip';
@@ -907,8 +1014,39 @@ export function mountDrawingExport(ctx) {
       const q = list[0], file = fileOf(q);
       download(write(q), file, type);
       const lines = q.strokes.reduce((n, k) => n + k.segs.length, 0), words = q.texts.filter((x) => String(x.text ?? '').trim()).length;
-      status(t('draw.save.one', { file, size: q.paper.toUpperCase(), w: q.w, h: q.h, lines, words }) + (several ? ' ' + t('draw.save.of', { k: shown + 1, n: sheets.length }) : '') + more, true);
+      status(t('draw.save.one', { file, size: paperName(q.paper), w: q.w, h: q.h, lines, words }) + (several && !picked ? ' ' + t('draw.save.of', { k: shown + 1, n: sheets.length }) : '') + more, true);
     } catch (err) { status(t('app.export.failed', { error: err.message })); }
+  }
+
+  /** MW.654: PNG pictures of the sheets, one file or a zip of them; one sheet at a time, so only one canvas is held. */
+  async function savePng(list, fileOf, stem, title, dpi, lost = '') {
+    const { sheetPng } = await import('./drawing-png.js');
+    const made = [];
+    for (const [i, q] of list.entries()) {
+      status(t('draw.export.drawing_png', { n: i + 1, of: list.length }), true);
+      made.push({ name: fileOf(q), ...(await sheetPng(q, { title, dpi })) });
+    }
+    const low = made.filter((q) => q.capped);
+    const more = (low.length ? ' ' + t('draw.export.lowered', { n: low.length, dpi: Math.min(...low.map((q) => q.dpi)) }) : '') + lost;
+    if (made.length === 1) {
+      const q = made[0];
+      download(q.bytes, q.name, 'image/png');
+      status(t('draw.export.done_one', { file: q.name, w: q.w, h: q.h, dpi: q.dpi }) + more, true);
+      return;
+    }
+    const { zipStored } = await import('./print3d.js');
+    download(zipStored(made.map((q) => ({ name: q.name, data: q.bytes }))), stem + '.zip', 'application/zip');
+    status(t('draw.save.all', { file: stem + '.zip', n: made.length, format: 'PNG' }) + more, true);
+  }
+
+  /** MW.654: ask which sheets and what, then export them. */
+  async function exportSheets() {
+    await built();
+    await loadWords(drawingOf().language);
+    if (!ctx.drawingState?.sheet || !ctx.regen?.mesh) { status(t('app.drawing.no_solid')); return; }
+    const sheets = DV.sheetsForPdf(ctx.drawingState.data, composeOpts(drawingOf()));
+    const pick = await askSheets({ ask, sheets });
+    if (pick) await exportDrawing(null, '', pick.format, pick);
   }
 
   /** MW.167: the other formats beside Export PDF; with several sheets, which of them to save. */
@@ -919,7 +1057,8 @@ export function mountDrawingExport(ctx) {
     return el('div', { className: 'pc-block', dataset: { sheetFormats: '1' } },
       el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.save.head')),
       which ? el('div', { className: 'pc-props' }, ...field(t('draw.save.which'), which)) : '',
-      el('div', { className: 'pc-actions' }, ...['svg', 'dxf', 'dwg'].map((f) => btn(f.toUpperCase(), () => exportDrawing(null, '', f), 'pc-btn btn-line btn-xs-cc', { dataset: { sheetFormat: f } }))));
+      el('div', { className: 'pc-actions' }, ...['svg', 'dxf', 'dwg'].map((f) => btn(f.toUpperCase(), () => exportDrawing(null, '', f), 'pc-btn btn-line btn-xs-cc', { dataset: { sheetFormat: f } }))),
+      el('div', { className: 'pc-actions' }, btn(t('draw.export.open'), () => exportSheets(), 'pc-btn btn-line btn-xs-cc', { dataset: { exportSheetsOpen: '1' } })));
   }
 
   /**
@@ -963,45 +1102,50 @@ export function mountDrawingExport(ctx) {
     if (!ctx.regen?.mesh) { status(t('app.export.no_solid')); return; }
     const choice = await refChoice(given);   // MW.248
     if (!choice) return;
-    const refs = exportBodies(ctx.part, ctx.regen, choice);
+    const src = sink ? { part: ctx.part, regen: ctx.regen, cut: 0, note: '' } : await ctx.threadExport.source();   // cosmetic threads cut in the file only (STEP files; not the converters)
+    if (!src) return;
+    const refs = exportBodies(src.part, src.regen, choice);
     if (refs.none) { status(t('refbody.nothing'), true); return; }
-    const refSaid = referenceNote(refs) ? ' ' + referenceNote(refs) : '';
+    const refSaid = (referenceNote(refs) ? ' ' + referenceNote(refs) : '') + src.note;
     status(t('app.export.writing_step'), true);
+    const material = sink ? null : ctx.part.material || null;   // MW.722: written into the file a person gets (not into the STEP a converter reads)
+    const materialSaid = (m) => (m ? ' ' + t('app.export.step_material', { name: m.name }) : '');
     // 0.12 KRN.1 phase 3: with the Exact Solids add-on on and the part built on the exact kernel, the file is written from the kernel's
     // own solid through the contract's toStep (true surfaces, true edge curves). When that solid cannot be written (a fitted edge),
     // the line says so and the mesh kernel's writer below makes the file.
     let krnSaid = '';
-    const X = !ctx.useExact && schema === 'AP242' && ctx.regen.krn && !ctx.regen.krn.fallback ? krnAddon() : null;
+    const X = !src.cut && !ctx.useExact && schema === 'AP242' && ctx.regen.krn && !ctx.regen.krn.fallback ? krnAddon() : null;
     if (X) {
       try {
         const r = await krnStep(ctx.part, ctx.part.name || ctx.fileBase(), null, refs.skip);
         if (r.ok) {
           const name = ctx.fileBase(), c = (re) => (r.text.match(re) || []).length;
-          put(r.text, name + '.step');
-          said(X.t(r.fitted ? 'step.fitted' : 'step.exact', { n: r.fittedEdges || 0, dev: Number(r.edgeDev || 0).toExponential(1), file: name + '.step', faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), sphere: c(/SPHERICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g) }) + refSaid, true);
+          const withMat = addStepMaterial(r.text, material);
+          put(withMat.text, name + '.step');
+          said(X.t(r.fitted ? 'step.fitted' : 'step.exact', { n: r.fittedEdges || 0, dev: Number(r.edgeDev || 0).toExponential(1), file: name + '.step', faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), sphere: c(/SPHERICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g) }) + materialSaid(withMat.material) + refSaid, true);
           return;
         }
         krnSaid = X.t('step.fallback', { why: X.why(r.why, r.vars) });
       } catch (err) { krnSaid = X.t('step.fallback', { why: X.why('error', { error: err && err.message ? err.message : String(err) }) }); }
     }
-    if (!ctx.useExact) {
+    if (!ctx.useExact || src.cut) {   // a threaded copy is the mesh kernel's build, whatever the open part is built on
       // 0.9.1 FIX-091-EXACT-STEP: the mesh kernel knows each face's exact surface, so step-exact.js writes a true B-rep from it
       try {
         const SE = await import('./step-exact.js');
         const name = ctx.fileBase();
-        const out = SE.stepExact(exportRegen(ctx.part, ctx.regen, choice), ctx.part.name || name, { schema, segments: ctx.part.resolution || 64 });
+        const out = SE.stepExact(exportRegen(src.part, src.regen, choice), ctx.part.name || name, { schema, segments: ctx.part.resolution || 64, material });
         put(out.text, name + '.step');
         const c = out.counts;
-        said((krnSaid ? krnSaid + ' ' : '') + t(c.faceted ? 'app.export.step_exact_part' : 'app.export.step_exact_mesh', { file: name + '.step', schema, faces: c.faces, exact: c.exact, faceted: c.faceted, cyl: c.cylinder, cone: c.cone, sphere: c.sphere, torus: c.torus, curves: c.spline }) + (out.check && out.check.demoted ? ' ' + t('app.export.step_checked', { n: out.check.demoted }) : '') + refSaid, !!krnSaid);   // 2026-12-02: said only when the writer's check of its own output had to write a body as facets
+        said((krnSaid ? krnSaid + ' ' : '') + t(c.faceted ? 'app.export.step_exact_part' : 'app.export.step_exact_mesh', { file: name + '.step', schema, faces: c.faces, exact: c.exact, faceted: c.faceted, cyl: c.cylinder, cone: c.cone, sphere: c.sphere, torus: c.torus, curves: c.spline }) + (out.check && out.check.demoted ? ' ' + t('app.export.step_checked', { n: out.check.demoted }) : '') + materialSaid(out.material) + refSaid, !!krnSaid);   // 2026-12-02: said only when the writer's check of its own output had to write a body as facets
       } catch (err) { status(t('app.export.step_failed', { error: err.code === 'open' ? t('app.export.step_open') : err.code === 'no_solid' ? t('app.export.no_solid') : err.code === 'too_big' ? t('app.export.step_too_big', { n: Number(err.detail).toLocaleString('en') }) : err.message })); }
       return;
     }
     try {
-      const { text } = await exact.call('step', { part: ctx.part, schema });
+      const { text, material: wrote } = addStepMaterial((await exact.call('step', { part: ctx.part, schema })).text, material);
       const name = ctx.fileBase();
       put(text, name + '.step');
       const c = (re) => (text.match(re) || []).length;
-      said(t('app.export.step_exact', { file: name + '.step', schema, faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g), spline: c(/B_SPLINE_SURFACE/g) }));
+      said(t('app.export.step_exact', { file: name + '.step', schema, faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g), spline: c(/B_SPLINE_SURFACE/g) }) + materialSaid(wrote));
     } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
   }
 
@@ -1138,6 +1282,22 @@ export function mountDrawingExport(ctx) {
     },
   };
 
+  /** MW.722: what a STEP file's material means here. `found` = readStep's `material` ({ name, density? }) → { set, line } or null. The file's own density is
+   *  kept, also when a card of the same name is in the built-in list or the person's own: nothing is swapped in unsaid. */
+  function fileMaterial(found, adding) {
+    if (!found) return null;
+    const name = String(found.name || '').slice(0, 60) || t('study.mat.custom');
+    if (found.density === undefined) return { set: null, line: t('app.step.material_no_density', { name }) };
+    const density = String(Number(found.density.toPrecision(6)));
+    let set = null;
+    try { set = readMaterial({ name, density: found.density }); } catch { return { set: null, line: t('app.step.material_range', { name, density }) }; }
+    const same = (m) => String(m.name).trim().toLowerCase() === name.trim().toLowerCase();
+    let listed = PRESET_MATERIALS.some(same);
+    try { listed = listed || loadCards().some(same) || shelf.libs.some((l) => l.cards.some(same)); } catch { /* no list in this browser */ }
+    const has = adding && ctx.part.material;
+    return { set, line: t('app.step.material_line', { name, density }) + (listed ? ' ' + t('app.step.material_in_list') : '') + (has ? ' ' + t('app.step.material_part_has', { name: ctx.part.material.name }) : '') };
+  }
+
   /** A STEP file becomes an imported solid: the first feature of a new part, or added to this one. */
   async function importStep(f) {
     const refuse = () => getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -1153,8 +1313,9 @@ export function mountDrawingExport(ctx) {
     let info;
     try { info = await exact.call('stepInfo', { text }); } catch (err) { await refuse(); await ask({ title: t('app.step.cannot_import', { name: f.name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     let into = 'new';
+    const stepMat = (await import('./step/read.js')).readStepMaterial(new TextEncoder().encode(text)).material;   // MW.722
     if (ctx.part.features.length) {
-      into = await ask({ title: t('app.step.import_title', { name: f.name }), text: t('app.step.import_text', { n: info.solids, faces: info.faces, part: ctx.part.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      into = await ask({ title: t('app.step.import_title', { name: f.name }), text: t('app.step.import_text', { n: info.solids, faces: info.faces, part: ctx.part.name }) + (stepMat ? ' ' + fileMaterial(stepMat, true).line : ''), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (into === 'cancel') return;
       if (into === 'new' && !(await confirmDiscard())) return;
     }
@@ -1165,7 +1326,8 @@ export function mountDrawingExport(ctx) {
       ctx.part = P.newPart(f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported');   // i18n-ignore: a default part name saved in the file (data)
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
     }
-    const g = commit(t('app.undo.import_step'), () => P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), step: text, up: 'z' }));
+    const fromFile = fileMaterial(stepMat, into === 'add');
+    const g = commit(t('app.undo.import_step'), () => { if (fromFile?.set && !ctx.part.material) ctx.part.material = fromFile.set; return P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), step: text, up: 'z' }); });
     {   // 0.14 MW.391: what the exact kernel read (the file's solids and faces; the schema line is the file's own), kept with the part
       const rp = OR.newReport({ format: 'STEP', version: (/FILE_SCHEMA\s*\(\s*\(\s*'([^']{1,60})'/i.exec(text.slice(0, 4000)) || [])[1] || '', name: f.name, size: f.size || text.length, unit: 'mm' });
       OR.setCount(rp, 'bodies', info.solids); OR.setCount(rp, 'faces', info.faces);
@@ -1178,7 +1340,7 @@ export function mountDrawingExport(ctx) {
     await built();
     renderAll(); ctx.view.view('iso');
     const r = ctx.regen.results.get(g.id);
-    status(r?.status === 'ok' ? t('app.step.imported', { name: f.name, n: info.solids, faces: info.faces, vol: ctx.f3(info.volume) }) : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
+    status(r?.status === 'ok' ? t('app.step.imported', { name: f.name, n: info.solids, faces: info.faces, vol: ctx.f3(info.volume) }) + (fromFile ? ' ' + fromFile.line : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
     if (needsWindow(ctx.part.openReport)) await showOpenReport({ ask, el, download, view: ctx.view, status }, ctx.part.openReport);
   }
 
@@ -1200,24 +1362,66 @@ export function mountDrawingExport(ctx) {
     ctx.dirty = true;   // a new part made from the board, not a file on disk yet
     status(t('app.kicad.opened', { name: f.name, parts: made.board.parts.length }));
     await ask({ title: t('app.kicad.report', { name: f.name }), text: made.report.join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    {   // 0.15 MW.391: the same facts as one Open report, kept with the part
+      const n = made.board.parts.length;
+      await (await import('./open-report-ui.js')).keepOpenReport({ ST: { part: ctx.part, mode: ctx.mode, view: ctx.view, regen: ctx.regen }, ask, download, status },
+        OR.reportFromLists({ format: 'KiCad', name: f.name, size: f.size || 0, unit: 'mm' }, { counts: { parts: n }, notes: made.report, noCheck: true }));
+    }
+    if (made.board.parts.some((p) => (p.models || []).some((m) => !m.hidden))) await offerKicadModels(f, made.board);
+  }
+
+  /** 0.15: after a board opens, the person may pick the folder (or files) of the parts' STEP models. Skip (the default) keeps the boxes. One Undo puts the boxes back. */
+  async function offerKicadModels(f, board) {
+    const { filePicker } = await import('./file-pick.js');
+    let picked = null;
+    const pick = filePicker({ accept: '.step,.stp,.wrl', keep: (n) => /\.(step|stp|wrl)$/i.test(n), folderId: 'kicad-models', recurse: () => true,
+      buttons: { files: t('app.kicad.models.files'), folder: t('app.kicad.models.folder') },
+      dataset: { files: 'kicadFiles', folder: 'kicadFolder', filesInput: 'kicadFilesInput', folderInput: 'kicadFolderInput' },
+      host: () => getHost({ app: 'partcraft' }),
+      onList: async (list) => { picked = list; document.querySelector('[data-kicad-models]')?.closest('dialog')?.querySelector('button[data-key="cancel"]')?.click(); },
+      onEmptyFolder: () => {} });
+    const body = el('div', { dataset: { kicadModels: '' } }, el('p', {}, t('app.kicad.models.text')),
+      el('div', { className: 'd-flex gap-2 flex-wrap' }, pick.bFolder, pick.bFiles, pick.folderIn, pick.filesIn));
+    await ask({ title: t('app.kicad.models.title', { name: f.name }), body, buttons: [['cancel', t('app.kicad.models.skip'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    if (!picked) return;
+    if (!picked.length) { status(t('app.kicad.models.no_files')); return; }
+    const KM = await import('./kicad-models.js');
+    ui.busy.hidden = false; ui.busyText.textContent = t('app.kicad.models.reading');
+    let got;
+    try { got = await KM.loadModels(board, picked); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); return; } finally { ui.busy.hidden = true; }
+    const why = (b) => b.ref + ' (' + t(b.why.key, b.why.vars || {}) + ')';
+    const lines = [...got.notes.map((n) => t(n.key, n.vars || {}))];
+    if (!got.placed.length) { await ask({ title: t('app.kicad.models.report_title', { name: f.name }), text: [t('app.kicad.models.none_placed', { list: got.boxes.map(why).join('; ') }), ...lines].join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
+    const K = await import('./kicad.js');
+    if (ctx.mode === 'sketch') exitSketch();
+    if (ctx.mode === 'pick') endPick();
+    commit(t('app.undo.kicad_models'), () => { const np = K.boardPart(board, { name: ctx.part.name, models: got.models }); ctx.part.features = np.features; ctx.part.params = np.params; ctx.part.seq = np.seq; ctx.part.rollback = null; ctx.sel = null; ctx.pick = null; });
+    await built();
+    renderAll(); ctx.view.view('iso');
+    status(t('app.kicad.models.done', { name: f.name, placed: got.placed.length, boxes: got.boxes.length }), true);
+    await ask({ title: t('app.kicad.models.report_title', { name: f.name }), text: [t('app.kicad.models.report', { placed: got.placed.length, files: got.files, boxes: got.boxes.length, list: got.boxes.map(why).join('; ') || '-' }), ...lines].join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   }
 
   async function importMesh(f, { step = false, threedm = false, addon = null, brep = false } = {}) {   // brep: 0.13 MW.3, OpenCASCADE's text B-rep (brep-file/read.js, the STEP reader's tessellator and answer)
     if (!step && !brep && f.size > MI.MAX_BYTES) { status(t('mesh.err.too_big', { mb: Math.round(MI.MAX_BYTES / 1048576) }), true); await getHost({ app: 'partcraft' }).recent.refused(f); return; }   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
     ui.busy.hidden = !!(addon && addon.cue); ui.busyText.textContent = t(step ? 'app.step.reading' : brep ? 'app.brep.reading' : threedm ? 'ccdm.part.reading' : 'app.mesh.reading', { name: f.name });
-    let read, fixed, noteTexts = [], styles = null;
+    let read, fixed, noteTexts = [], styles = null, stepMat = null;   // stepMat: MW.722, the material a STEP file names
     try {
       await new Promise((r) => setTimeout(r, 30));   // let the busy note paint
       if (addon) {
         // 0.12: an add-on read the file. { partcraft } = closed meshes in readStep's shape (Steel shop files): checked, never repaired (no welding, no hole filling);
         // anything else it returns ({ part } / { features }) is the add-on API's own import
-        const got = await addon.read(f);
+        const uncover = () => { ui.busy.hidden = true; };   // MW.867: the person hid the add-on's card: this app's own "Reading…" cover goes too
+        document.addEventListener('cc-busy-hidden', uncover);
+        let got;
+        try { got = await addon.read(f); } finally { document.removeEventListener('cc-busy-hidden', uncover); }
         if (!got || !got.partcraft) { ui.busy.hidden = true; if (!(await window.ccAddons.openFromAddon(f, got))) throw new Error(t('app.file.unknown_kind', { name: f.name })); return; }
         noteTexts = got.noteTexts || [];
         read = MI.meshFromStep({ ...got.partcraft, notes: [] });
         if (got.format) read.format = got.format;   // 0.13 CVT.1: the conversion engine's reader (IGES, Inventor, ...) names itself in "from {fmt}"
         fixed = got.repair ? MI.repairMesh(read) : MI.sealedMesh(read);   // 0.13 CVT.1: the conversion engine's solids come as readStep tessellates a STEP (a point per face): joined and checked like a STEP file; an add-on's watertight shells are only checked
         addon.cue?.close();   // 0.14 CVT.1: read and built; the import box comes next
+        if (step) stepMat = (await import('./step/read.js')).readStepMaterial(f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer())).material;   // MW.722: from the file itself
         styles = MI.stepStyles(read.step);   // 0.12: the names and colours the add-on's reader gave each solid (kept with the import feature)
         if (styles && styles.solids.reduce((n, x) => n + x.tris, 0) !== fixed.indices.length / 3) styles = null;
       } else {
@@ -1225,6 +1429,7 @@ export function mountDrawingExport(ctx) {
       // (a .brep file names no unit, so `unit: null`: the box then does not say "the file says so")
       read = brep ? { ...MI.meshFromStep((await import('./brep-file/read.js')).readBrep(bytes)), format: 'brep', unit: null } : step ? MI.meshFromStep((await import('./step/read.js')).readStep(bytes)) : threedm ? (await import('./mesh3dm.js')).meshFrom3dm(bytes) : await MI.readMeshFile(bytes, f.name);
       fixed = MI.repairMesh(read);
+      if (step) stepMat = read.step?.material || null;
       if (step && read.step) { styles = MI.stepColourRuns(read.step); if (styles && styles.solids[0].tris !== fixed.indices.length / 3) styles = null; }   // 0.14 MW.418: the file's colours, per triangle on the one body (a repair that changed the triangle count drops them)
       }
     } catch (err) {
@@ -1264,6 +1469,7 @@ export function mountDrawingExport(ctx) {
       return el('label', { className: 'pc-mesh-row' }, el('span', {}, label), sel, extra || null);
     };
     const adding = ctx.part.features.length > 0;
+    const fromFile = fileMaterial(stepMat, adding);
     const st = read.step;
     // 0.14 MW.248: a tick: the body is shown see-through to design around, and left out of exports, prints, mass and the parts list.
     // It is shown, not modelled (no kernel builds it), so it only makes sense as an added body, not as a cut or an intersect.
@@ -1279,6 +1485,7 @@ export function mountDrawingExport(ctx) {
     const openings = !rep.closed ? (await import('./geom-check-ui.js')).openingsBox(fixed, { el }) : null;   // 0.14 MW.228: a file that does not close lists its openings and draws their rims
     const body = el('div', { className: 'pc-mesh', dataset: { meshImport: '' } },
       st ? el('p', { dataset: { stepFacts: '' } }, t('app.step.read_facts', { n: st.counts.solids, solids: st.counts.solids, faces: st.counts.faces, schema: st.schema === 'other' ? 'STEP' : st.schema })) : null,
+      fromFile ? el('p', { dataset: { stepMaterial: '' } }, fromFile.line) : null,
       read.threedm ? el('p', { dataset: { threedmFacts: '' } }, t('ccdm.part.facts', { n: read.threedm.objects, cached: read.threedm.cached, ours: read.threedm.ours })) : null,
       st && st.counts.instances > st.counts.solids ? el('p', {}, t('app.step.read_placed', { n: st.counts.instances })) : null,
       el('p', {}, t('app.mesh.facts', { n: rep.triangles, pts: rep.vertices, fmt })),
@@ -1306,7 +1513,7 @@ export function mountDrawingExport(ctx) {
       choice.op = 'add';
     }
     const asRef = choice.reference === true && choice.op === 'add';
-    const g = commit(t('app.undo.import_mesh'), () => P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), mesh: MI.encodeMesh(fixed), units: choice.units, up: choice.up, op: choice.op, ...(asRef ? { reference: true } : {}), report: rep, ...(read.threedm && read.threedm.userText.length ? { userText: read.threedm.userText } : {}), ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) }));
+    const g = commit(t('app.undo.import_mesh'), () => { if (fromFile?.set && !ctx.part.material && choice.op === 'add' && !asRef) ctx.part.material = fromFile.set; return P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), mesh: MI.encodeMesh(fixed), units: choice.units, up: choice.up, op: choice.op, ...(asRef ? { reference: true } : {}), report: rep, ...(read.threedm && read.threedm.userText.length ? { userText: read.threedm.userText } : {}), ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) }); });
     const openReport = makeReport(); ctx.part.openReport = openReport; ctx.view.setOverlay?.('openreport', null);   // 0.14 MW.391: kept with the part, saved in the file
     ctx.sel = { kind: 'feature', id: g.id };
     ctx.view.setPlanesVisible(false);
@@ -1319,5 +1526,5 @@ export function mountDrawingExport(ctx) {
     status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
   }
 
-  return { oneStepDrawing, enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, checkExport: () => stamp().openCheck(), exportForSw, exportStep, exportIges, exportCad, exportBrep, exportDxf, exportTemplate, exportOutline, exportSet, importStep, importKicadBoard, importMesh, viewKey: (e) => DDU.ord.key(e) || DIU.key(e) || DV.key(e), drawingEdit: (cmd) => (cmd === 'delete' && /^o\d+$/.test(ctx.drawingState?.sel || '') && DIU.selected().length === 1 ? deleteNote() : DIU.edit(cmd)), drawingNudge: (dx, dy) => DIU.nudge(dx, dy), openAsmDrawing };   // ORS4.13 / ORS4.14
+  return { drawingFiles, drawingCompose, oneStepDrawing, enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, checkExport: () => stamp().openCheck(), exportForSw, exportStep, exportIges, exportCad, exportBrep, exportDxf, exportTemplate, exportOutline, exportSet, importStep, importKicadBoard, importMesh, viewKey: (e) => DDU.ord.key(e) || DIU.key(e) || DV.key(e), drawingEdit: (cmd) => (cmd === 'delete' && /^o\d+$/.test(ctx.drawingState?.sel || '') && DIU.selected().length === 1 ? deleteNote() : DIU.edit(cmd)), drawingNudge: (dx, dy) => DIU.nudge(dx, dy), openAsmDrawing };   // ORS4.13 / ORS4.14
 }

@@ -3,7 +3,7 @@ title: Get a part ready for 3D printing
 summary: Check that a part or assembly is closed, fits your printer and stands on a base, then download it as STL or 3MF for your slicer.
 section: tasks
 order: 131
-keywords: printer list, print material, printer profile, bed size list, nozzle, material, weight, cost, layer by layer, mid-air, floating island, tip over, warping, first layer, brim, weakest layer, bridge, layer height, gap ladder, print clearance, printer gap, filament, calibration, fit test piece, did it fit, test print, tolerance, clearance test, 3d print, 3d printing, printer, print, slicer, stl, 3mf, watertight, closed, manifold, bed, bed size, build plate, overhang, supports, base, millimeters, export, threads, clearance
+keywords: jigsaw, puzzle, interlocking tabs, split for printing, printer list, print material, printer profile, bed size list, nozzle, material, weight, cost, layer by layer, mid-air, floating island, tip over, warping, first layer, brim, weakest layer, bridge, layer height, gap ladder, print clearance, printer gap, filament, calibration, fit test piece, did it fit, test print, tolerance, clearance test, 3d print, 3d printing, printer, print, slicer, stl, 3mf, watertight, closed, manifold, bed, bed size, build plate, overhang, supports, base, millimeters, export, threads, clearance
 ---
 
 A slicer needs a closed shape: no holes, every face pointing out, nothing passing through itself. Parts PartCraft builds are closed by construction, so the check mostly tells you the size, whether the part fits your printer's bed, whether it stands on a flat face, and how much of it overhangs.
@@ -15,7 +15,7 @@ A slicer needs a closed shape: no holes, every face pointing out, nothing passin
 
    The dialog says "Ready to print" or "Not ready to print", lists anything wrong, and gives the size on the bed (X × Y × Z, in millimeters), the volume and the number of triangles.
 
-3. Click {{ui:Download 3MF}} or {{ui:Download STL}}. The file is the same as {{ui:Export}} › {{ui:3MF, for 3D printing}} or {{ui:STL, for 3D printing}}.
+3. Click {{ui:Download 3MF}} or {{ui:Download STL}}. The file is the same as {{ui:Export}} › {{ui:3MF, for 3D printing}} or {{ui:STL, for 3D printing}}. When the part has colors (a finish color, a STEP file's colors, or colors on single faces), the {{ui:3MF colors}} window asks first whether to keep them and which filament number each one is. The part keeps those numbers in its file (lab build), so save it ([Export files](topic:export-files)).
 
 In an assembly, the check and the files take the whole assembly, every copy where it is placed.
 
@@ -47,7 +47,11 @@ STL and 3MF are made of triangles. For smoother round faces, click empty space s
 ## Bigger, smaller, or in pieces
 
 - **Export › Scale for printing (STL or 3MF)…** saves the part scaled per axis without changing it: a **shrinkage allowance** in percent (size × (1 + s), or the exact size ÷ (1 − s)) for a casting pattern, or plain factors, about the middle, the lowest corner, the middle of the bottom or the origin.
-- **Export › Split for printing (a zip of pieces)…** cuts a part too big for your printer into pieces that each fit the bed you give, joined by pegs, keys, dovetails, dowel holes or magnet pockets (with the clearance you set; it starts at the part's **Print clearance** when it has one), each piece and joint numbered, and saves the pieces as STL or 3MF in a zip with an assembly sheet. The part itself does not change. To keep the slices as bodies in the part instead (0.15, in the lab), use {{ui:Split}} with {{ui:Pieces}} and {{ui:Connector}} ([Split a body](topic:bodies)); it needs Exact Solids.
+- **Export › Split for printing (a zip of pieces)…** cuts a part too big for your printer into pieces that each fit the bed you give, joined by pegs, keys, dovetails, dowel holes, magnet pockets or jigsaw tabs (with the clearance you set; it starts at the part's **Print clearance** when it has one), each piece and joint numbered, and saves the pieces as STL or 3MF in a zip with an assembly sheet. The part itself does not change. To keep the slices as bodies in the part instead (0.15, in the lab), use {{ui:Split}} with {{ui:Pieces}} and {{ui:Connector}} ([Split a body](topic:bodies)); it needs Exact Solids.
+
+Tick {{ui:See-through}} in the Split for printing window (0.15, in the lab) to see the part see-through behind it, with the planes it will be cut on drawn in blue; the window moves to the right side. Connectors are made when you save, so none show in the view. The tick is off until you set it, this browser remembers it, and it only changes the view: closing the window puts the normal look back and nothing is saved in the file.
+
+**Jigsaw tabs** (0.15, in the lab), one of the choices under **Connectors** in the Split for printing window: a rounded tab (a neck and a round head) on one piece and the matching pocket in the other, cut straight through the thickness of a flat part. The pieces slide together from the face and lie locked flat. Set the **tab head diameter** (8 mm to start), the **neck width** (0.55 × the head until you type one), the **tab length** across the cut (head plus neck until you type one), the **tab depth** (0 goes all the way through; a number stops the tab that deep, sliding in from the top face) and the **tabs per joint** (2 to start). The clearance is the gap all round the tab. A joint too narrow or a piece too short for the head with a wall round it gets no tab, and the line after saving names those joints: glue them. Tabs are made for flat parts; on thick or round shapes use pegs or dowels.
 
 ## Walls too thin to print
 
@@ -154,6 +158,15 @@ In {{ui:Check for 3D printing}}, **Printer and material** chooses the printer, i
 If the list has no printer of that name any more, or its numbers changed, the window says so and **Update from the list** copies them again. Removing a list entry never changes a part.
 
 Nothing is sent to a printer, and no slicer file is written.
+
+The part can also keep a set of print settings saved under a name. In the lab build:
+
+1. Open the **Print stage** and set quality, infill, supports, brim and the rest under **Print settings**. {{ui:Save as 3MF}} there writes the bed with these settings inside the file.
+2. Type a name in **Name these settings** and press **Save settings as**. The list is kept in this browser and holds up to 100 sets.
+3. Press **Keep with the part** beside the set, then save the part (or assembly).
+4. When the file is opened again, the card shows the name and values. **Use these settings** applies them; nothing changes until you press it.
+
+The file carries a copy of the values, so it works without your list. It never carries material, start, end or pause G-code, a bed or a printer link.
 
 ## Not checked
 

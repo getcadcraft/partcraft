@@ -109,7 +109,7 @@ export function windowRound(b) {
 }
 
 /** Well inside the polygon: inside, and further than tol from its boundary. */
-function insidePoly(poly, x, y, tol) {
+export function insidePoly(poly, x, y, tol) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j], b = poly[i];

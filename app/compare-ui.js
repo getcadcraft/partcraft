@@ -18,6 +18,7 @@ import { prepare as prepareAddonFeatures } from './addon-features.js';
 import { computeWorker } from './compute-worker.js';
 import { busy, painted } from './app-busy.js';
 import { t } from './i18n.js';
+import { isInch, perOf, markFor } from './drawing-units.js';   // 0.15 MW.620
 
 const ACCEPT = '.json,.step,.stp,.stl,.obj,.3mf';
 const SHOWS = ['both', 'mine', 'other'];
@@ -28,6 +29,11 @@ export function createCompare(ctx) {
   const { view, THREE, el } = ctx;
   const st = { active: false, file: null, tol: C.DEFAULT_TOL, align: false, units: 'mm', up: 'z', show: 'both', result: null, spot: null, note: '', busy: false };
   let card = null, shapes = null, wasVisible = true, input = null, seq = 0, aside = null;
+
+  /* 0.15 MW.620: lengths, areas and volumes in the part's unit; in millimeters the words are as before. */
+  const unit = () => { const u = ctx.units?.(); return isInch(u) ? { per: 25.4, mark: 'in' } : perOf(u) ? { per: perOf(u), mark: markFor(u) } : { per: 1, mark: 'mm' }; };
+  const q = (v, dp = 3, pow = 1) => { const k = unit().per ** pow; return f(v / k, Math.min(12, dp + Math.max(0, Math.ceil(Math.log10(k) - 1e-9)))); };
+  const tu = (key, vars = {}) => { const { mark } = unit(); return mark === 'mm' ? t(key, vars) : t(key + '_u', { ...vars, u: mark }); };   // i18n-keys: compare.verdict.same_u compare.verdict.differs_u compare.legend.within_u compare.legend.mine_u compare.legend.inside_u compare.legend.beyond_u compare.spot.mine_u compare.spot.other_u compare.row.volume_u compare.row.area_u compare.row.size_x_u compare.row.size_y_u compare.row.size_z_u compare.row.centre_u compare.only.some_u compare.facets_u compare.align.moved_u compare.align.turned_u compare.tol_mm_u
 
   /** The part's shape for comparing; rebuilt with more segments per turn when its facets are coarse beside the tolerance. */
   async function shapeOf(part, regen, tol) {
@@ -125,8 +131,8 @@ export function createCompare(ctx) {
         if (st.align) {
           move = C.alignBySizeAndCentre(a, b, { tol });
           if (move) b = C.moveMesh(b, move);
-          moved = !move ? t('compare.align.sizes') : move.turned ? t('compare.align.turned', { d: f(move.distance) })
-            : move.distance <= tol ? t('compare.align.none') : t('compare.align.moved', { d: f(move.distance), x: f(move.shift[0]), y: f(move.shift[1]), z: f(move.shift[2]) });
+          moved = () => (!move ? t('compare.align.sizes') : move.turned ? tu('compare.align.turned', { d: q(move.distance) })
+            : move.distance <= tol ? t('compare.align.none') : tu('compare.align.moved', { d: q(move.distance), x: q(move.shift[0]), y: q(move.shift[1]), z: q(move.shift[2]) }));
         }
         let r;
         if (big) {
@@ -153,7 +159,7 @@ export function createCompare(ctx) {
     st.busy = false; render();
   }
 
-  const verdict = (r) => t(r.same ? 'compare.verdict.same' : 'compare.verdict.differs', { tol: f(r.tol, 6) });
+  const verdict = (r) => tu(r.same ? 'compare.verdict.same' : 'compare.verdict.differs', { tol: q(r.tol, 6) });
 
   // ---------------------------------------------------------------- the view
   const mix = (x, y, w) => [0, 1, 2].map((k) => x[k] + (y[k] - x[k]) * w);
@@ -264,42 +270,42 @@ export function createCompare(ctx) {
     ctx.status(spotText(), true);
     render();
   }
-  const spotText = () => (st.spot ? t(st.spot.mine ? 'compare.spot.mine' : 'compare.spot.other', { d: f(st.spot.d, 4), where: t('compare.where.' + st.spot.where) }) : '');
+  const spotText = () => (st.spot ? tu(st.spot.mine ? 'compare.spot.mine' : 'compare.spot.other', { d: q(st.spot.d, 4), where: t('compare.where.' + st.spot.where) }) : '');
 
   // ---------------------------------------------------------------- the report
   function rows(r) {
-    const vol = (v) => (v === null ? t('compare.not_closed') : f(v));
-    const at = (c) => (c ? c.map((x) => f(x)).join(', ') : t('compare.not_closed'));
-    const dash = (v) => (v === null ? '—' : f(v));
+    const vol = (v) => (v === null ? t('compare.not_closed') : q(v, 3, 3));
+    const at = (c) => (c ? c.map((x) => q(x)).join(', ') : t('compare.not_closed'));
+    const dash = (v, pow) => (v === null ? '—' : q(v, 3, pow));
     return [
-      [t('compare.row.volume'), vol(r.a.volume), vol(r.b.volume), dash(r.diff.volume)],
-      [t('compare.row.area'), f(r.a.area), f(r.b.area), f(r.diff.area)],
-      ...['x', 'y', 'z'].map((k, i) => [t('compare.row.size_' + k), f(r.a.size[i]), f(r.b.size[i]), f(r.diff.size[i])]),
-      [t('compare.row.centre'), at(r.a.centre), at(r.b.centre), dash(r.diff.centre)],
+      [tu('compare.row.volume'), vol(r.a.volume), vol(r.b.volume), dash(r.diff.volume, 3)],
+      [tu('compare.row.area'), q(r.a.area, 3, 2), q(r.b.area, 3, 2), q(r.diff.area, 3, 2)],
+      ...['x', 'y', 'z'].map((k, i) => [tu('compare.row.size_' + k), q(r.a.size[i]), q(r.b.size[i]), q(r.diff.size[i])]),
+      [tu('compare.row.centre'), at(r.a.centre), at(r.b.centre), dash(r.diff.centre, 1)],
       [t('compare.row.triangles'), String(r.a.triangles), String(r.b.triangles), String(r.b.triangles - r.a.triangles)],
     ];
   }
   function facts(r) {
-    const only = (o, signed) => (!signed ? t('compare.unknown_side') : o.max > 0 ? t('compare.only.some', { d: f(o.max), p: pct(o.share) }) : t('compare.only.none'));
+    const only = (o, signed) => (!signed ? t('compare.unknown_side') : o.max > 0 ? tu('compare.only.some', { d: q(o.max), p: pct(o.share) }) : t('compare.only.none'));
     return [
-      [t('compare.fact.max_ab'), f(r.dist.maxAB, 4) + ' mm'],
-      [t('compare.fact.max_ba'), f(r.dist.maxBA, 4) + ' mm'],
-      [t('compare.fact.mean'), f(r.dist.mean, 4) + ' mm'],
-      [t('compare.fact.rms'), f(r.dist.rms, 4) + ' mm'],
+      [t('compare.fact.max_ab'), q(r.dist.maxAB, 4) + ' ' + unit().mark],
+      [t('compare.fact.max_ba'), q(r.dist.maxBA, 4) + ' ' + unit().mark],
+      [t('compare.fact.mean'), q(r.dist.mean, 4) + ' ' + unit().mark],
+      [t('compare.fact.rms'), q(r.dist.rms, 4) + ' ' + unit().mark],
       [t('compare.fact.over'), pct(r.dist.over) + ' %'],
       [t('compare.fact.only_mine'), only(r.dist.onlyA, r.dist.signedA)],
       [t('compare.fact.only_other'), only(r.dist.onlyB, r.dist.signedB)],
     ];
   }
-  const facetLine = (r) => t('compare.facets', { a: f(r.facetTolA, 4), b: f(r.facetTolB, 4) });
-  const notesOf = (r) => [r.moved, facetLine(r), ...(Math.max(r.facetTolA, r.facetTolB) > r.tol ? [t('compare.note.coarse')] : []), ...(!r.a.closed || !r.b.closed ? [t('compare.note.open')] : []), ...r.notes].filter(Boolean);
+  const facetLine = (r) => tu('compare.facets', { a: q(r.facetTolA, 4), b: q(r.facetTolB, 4) });
+  const notesOf = (r) => [typeof r.moved === 'function' ? r.moved() : r.moved, facetLine(r), ...(Math.max(r.facetTolA, r.facetTolB) > r.tol ? [t('compare.note.coarse')] : []), ...(!r.a.closed || !r.b.closed ? [t('compare.note.open')] : []), ...r.notes].filter(Boolean);
 
   function csv(r) {
     const q = (v) => { const s = String(v), f = /^[=+\-@\t\r]/.test(s) && !/^-?(\d+([.,]\d+)?|\.\d+)([eE][+-]?\d+)?$/.test(s) ? "'" + s : s; return f !== s || /[",\r\n]/.test(s) ? '"' + f.replace(/"/g, '""') + '"' : s; };
     const out = [
       [t('compare.title'), ctx.part().name || ctx.fileBase(), r.file],
       [t('compare.csv.verdict'), verdict(r)],
-      [t('compare.tol'), f(r.tol, 6) + ' mm'],
+      [t('compare.tol'), q(r.tol, 6) + ' ' + unit().mark],
       [],
       [t('compare.col.what'), t('compare.col.mine'), t('compare.col.other'), t('compare.col.diff')],
       ...rows(r),
@@ -318,9 +324,9 @@ export function createCompare(ctx) {
     const key = (colour, text, k) => el('li', { 'data-compare-key': k }, el('span', { className: 'pc-cmp-chip', 'aria-hidden': 'true', style: 'background:' + colour }), el('span', {}, text));
     const ramp = (x, y) => `linear-gradient(90deg, ${css(x)}, ${css(y)})`;   // i18n-ignore: CSS
     return el('ul', { className: 'pc-cmp-legend', 'data-compare-legend': '' },
-      key(css(pal.calm), t('compare.legend.within', { tol: f(r.tol, 6) }), 'within'),
-      top > r.tol ? key(ramp(pal.lo, pal.hi), t(r.dist.signedA ? 'compare.legend.mine' : 'compare.legend.beyond', { tol: f(r.tol, 6), max: f(top) }), 'mine') : null,
-      top > r.tol && r.dist.signedA ? key(ramp(pal.inLo, pal.inHi), t('compare.legend.inside', { tol: f(r.tol, 6), max: f(top) }), 'inside') : null,
+      key(css(pal.calm), tu('compare.legend.within', { tol: q(r.tol, 6) }), 'within'),
+      top > r.tol ? key(ramp(pal.lo, pal.hi), tu(r.dist.signedA ? 'compare.legend.mine' : 'compare.legend.beyond', { tol: q(r.tol, 6), max: q(top) }), 'mine') : null,
+      top > r.tol && r.dist.signedA ? key(ramp(pal.inLo, pal.inHi), tu('compare.legend.inside', { tol: q(r.tol, 6), max: q(top) }), 'inside') : null,
       top > r.tol ? key(css(pal.other), t('compare.legend.other'), 'other') : null);
   }
 
@@ -349,8 +355,8 @@ export function createCompare(ctx) {
     card.dataset.busy = st.busy ? '1' : '0';
     const file = st.file;
     const chooseBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-compare-choose': '', disabled: st.busy, onclick: () => input.click() }, t(file ? 'compare.choose_other' : 'compare.choose'));
-    const num = el('input', { type: 'number', className: 'pc-input', step: '0.01', min: '0.000001', value: f(st.tol, 6), 'aria-label': t('compare.tol_mm'), 'data-compare-tol': '' });
-    num.addEventListener('change', () => { const v = Number(num.value); if (Number.isFinite(v) && v > 0) { st.tol = v; if (st.result) { drop(); st.note = t('compare.again'); render(); } } else num.value = f(st.tol, 6); });
+    const num = el('input', { type: 'number', className: 'pc-input', step: unit().mark === 'mm' ? '0.01' : 'any', min: '0.000000001', value: q(st.tol, 6), 'aria-label': tu('compare.tol_mm'), 'data-compare-tol': '' });
+    num.addEventListener('change', () => { const v = Number(num.value) * unit().per; if (Number.isFinite(v) && v > 0) { st.tol = v; if (st.result) { drop(); st.note = t('compare.again'); render(); } } else num.value = q(st.tol, 6); });
     const align = el('input', { type: 'checkbox', checked: st.align, 'data-compare-align': '' });
     align.addEventListener('change', () => { st.align = align.checked; if (st.result) { drop(); st.note = t('compare.again'); render(); } });
     const pickRow = (key, label, options) => {
@@ -364,7 +370,7 @@ export function createCompare(ctx) {
       el('div', { className: 'pc-section-row' }, chooseBtn, el('span', { className: 'pc-cmp-name', 'data-compare-name': '' }, file ? file.name : t('compare.no_file'))),
       file?.kind === 'mesh' ? pickRow('units', t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)])) : null,
       file?.kind === 'mesh' ? pickRow('up', t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]]) : null,
-      el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('compare.tol')), num, el('span', { className: 'pc-muted' }, 'mm')),
+      el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('compare.tol')), num, el('span', { className: 'pc-muted', 'data-compare-unit': '' }, unit().mark)),
       el('label', { className: 'pc-section-check' }, align, el('span', {}, t('compare.align'))),
       el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', 'data-compare-run': '', disabled: !file || st.busy, onclick: run }, t('compare.run'))),
       st.note ? el('p', { className: 'pc-note', 'data-compare-note': '', role: 'status' }, st.note) : null,
@@ -399,5 +405,5 @@ export function createCompare(ctx) {
     if (!st.active || e.key !== 'Escape') return false;
     stop(); return true;
   }
-  return { start, stop, toggle: () => (st.active ? stop() : start()), pick, keydown, refresh, get active() { return st.active; }, state: st };
+  return { start, stop, toggle: () => (st.active ? stop() : start()), pick, keydown, refresh, relabel: () => { if (st.active) render(); }, get active() { return st.active; }, state: st };
 }

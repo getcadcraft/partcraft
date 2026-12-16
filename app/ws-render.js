@@ -7,13 +7,16 @@
  * the file's data only: finishes and lighting sets are render-finishes.js, the scene is render-pc-scene.js.
  *
  * In the part file: part.studies.render = { finish?, color? } (an assembly keeps it in each of its parts); one undo step.
- * The picture's own choices (lighting, engine, size …) are the person's, kept in this browser.
+ * The picture's own choices (lighting, engine, size …) are the person's, kept in this browser, with the lamps they add and the
+ * lighting sets they save (render-lighting.js; 0.15 MW.422). A sky picture of their own is held for this visit only.
  * Top level is DOM-free (Node imports it); three.js and the engines load when the first picture is asked for.
  */
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader, setStudy } from './part.js';
 import * as RF from './render-finishes.js';
 import * as SH from './render-shelf.js';
+import * as RL from './render-lighting.js';   // 0.15 MW.422: sky pictures, lamps and saved sets
+import { SESSION } from './render/session.js';
 import * as DU from './decals-ui.js';   // 0.14 MW.333: decals
 import * as DC from './decals-pc.js';
 import { gifPalette, gifEncoder } from './gif-write.js';
@@ -38,7 +41,7 @@ export const TURN_PASSES = [4, 16, 64];
 export const TURN_FORMATS = ['webm', 'mp4', 'png', 'gif'];
 export const GIF_WIDTHS = [320, 480, 640];   // MW.158: the longer side of a GIF
 export const GIF_MAX_FPS = 15;
-export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, frame: 'fill', exploded: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480 });
+export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, frame: 'fill', exploded: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480, sky: '', skyTurn: 0, skyFile: '', lamps: Object.freeze([]), set: '' });
 
 export function cleanChoices(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
@@ -52,12 +55,17 @@ export function cleanChoices(raw) {
     minutes: one(o.minutes, MINUTES, DEFAULTS.minutes), seconds: one(o.seconds, TURN_SECONDS, DEFAULTS.seconds), fps: one(o.fps, TURN_FPS, DEFAULTS.fps),
     passes: one(o.passes, TURN_PASSES, DEFAULTS.passes), format: one(o.format, TURN_FORMATS, DEFAULTS.format),
     gifWidth: one(o.gifWidth, GIF_WIDTHS, DEFAULTS.gifWidth),
+    sky: RL.cleanSky(o.sky), skyTurn: Math.round(Math.min(180, Math.max(-180, Number(o.skyTurn) || 0))),
+    skyFile: typeof o.skyFile === 'string' ? o.skyFile.slice(0, 120) : '', lamps: RL.cleanLamps(o.lamps), set: typeof o.set === 'string' ? o.set.slice(0, 60) : '',
   };
 }
-/** The shared renderer's settings for these choices (looks.js cleanSettings), on top of what the full dialog kept. */
-export function renderSettingsFor(c, base = {}) {
+/** The shared renderer's settings for these choices (looks.js cleanSettings), on top of what the full dialog kept. `sky`: a sky
+ *  picture lights this picture (High quality), seen from the camera's azimuth `az`; else the ready set does. */
+export function renderSettingsFor(c, base = {}, { sky = false, az = 0 } = {}) {
   const s = RF.lightingSettings(c.lighting, { ...base, mode: c.engine === 'hq' ? 'hq' : 'fast', engine: '', quality: c.quality, size: SIZES[c.size] ? c.size : 'view', minutes: c.minutes });
-  return { ...s, exposure: Math.min(3, Math.max(-3, s.exposure + c.brightness)), ground: s.ground && c.ground };
+  const exposure = (v) => Math.min(3, Math.max(-3, v + c.brightness));
+  if (!sky) return { ...s, exposure: exposure(s.exposure), ground: s.ground && c.ground };
+  return { ...s, sky: 'hdri', envRotation: RL.skyRotation(az, c.skyTurn), envExposure: 0, exposure: exposure(RL.skyExposure(c.sky)), ground: c.ground };
 }
 export function pictureSize(c, view) {
   return c.size === 'small' ? { ...SMALL } : sizeFor({ size: c.size }, view.w, view.h);
@@ -70,13 +78,73 @@ export function gifPlan(c, size) {
   return { w: Math.max(1, Math.round(size.w * k)), h: Math.max(1, Math.round(size.h * k)), fps, frames: Math.round(c.seconds * fps) };
 }
 
-const S = { host: null, choices: null, dialogSettings: null, running: null, progress: '', result: null, card: null, focus: null, override: null, last: null };
+const S = { host: null, choices: null, dialogSettings: null, running: null, progress: '', result: null, card: null, focus: null, override: null, last: null, sets: null, skyPicture: null, setName: '' };
 S.decals = DU._state;   // tests
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } };
 const choices = () => S.choices || (S.choices = cleanChoices(load().choices));
 const dialogSettings = () => S.dialogSettings || (S.dialogSettings = load().dialog || {});
-const persist = () => { try { localStorage.setItem(STORE, JSON.stringify({ choices: S.choices, dialog: S.dialogSettings })); } catch { /* private window: this visit only */ } };
-function choose(host, key, value) { S.choices = cleanChoices({ ...choices(), [key]: value }); persist(); host.renderPanel(); }
+const savedSets = () => S.sets || (S.sets = RL.readSets(load().sets));
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify({ choices: choices(), dialog: dialogSettings(), sets: savedSets() })); } catch { /* private window: this visit only */ } };
+function change(host, patch) { S.choices = cleanChoices({ ...choices(), ...patch }); persist(); host.renderPanel(); }
+/** A change to the lighting itself is no longer the saved set that was picked. */
+const LIGHT_KEYS = ['lighting', 'brightness', 'ground', 'sky', 'skyTurn', 'lamps'];
+function choose(host, key, value) { change(host, LIGHT_KEYS.includes(key) ? { [key]: value, set: '' } : { [key]: value }); }
+
+// ---------------------------------------------------------------- sky pictures, lamps and saved sets (0.15 MW.422)
+export const MAX_SKY_BYTES = 256 * 1024 * 1024;
+const skyName = (id) => (id === RL.OWN_SKY ? choices().skyFile || t('pcrender.sky.own') : t('pcrender.sky.' + id));
+const skyImg = (id) => (id === RL.OWN_SKY ? S.skyPicture?.img || null : RL.skyImage(id));
+/** Does a sky picture light this engine's picture? Only High quality reads one; an own picture must be loaded. */
+export const skyActive = (c, engine = c.engine) => !!c.sky && engine === 'hq' && (c.sky !== RL.OWN_SKY || !!S.skyPicture);
+const lightingName = (c, engine = c.engine) => c.set || (skyActive(c, engine) ? skyName(c.sky) : lightName(c.lighting));
+const azimuth = (host) => { const d = viewDir(host); return Math.hypot(d[0], d[2]) > 1e-6 ? Math.atan2(d[0], d[2]) : 0; };
+
+export async function loadSkyPicture(host, file) {
+  if (!file) return false;
+  if (file.size > MAX_SKY_BYTES) { host.status(t('pcrender.sky.too_big'), true); return false; }
+  try {
+    const { readHdrImage } = await import('./exr/index.js');
+    const img = readHdrImage(new Uint8Array(await file.arrayBuffer()));
+    S.skyPicture = { name: file.name, img };
+    change(host, { sky: RL.OWN_SKY, skyFile: file.name, set: '' });
+    host.status(t('pcrender.sky.loaded', { file: file.name, w: img.width, h: img.height }));
+    return true;
+  } catch (e) { host.status(t('pcrender.sky.bad', { file: file.name, error: String(e?.message || e) }), true); return false; }
+}
+function applySet(host, set) {
+  const { name, ...rest } = set;
+  change(host, { ...rest, set: name });
+}
+export function saveSet(host, name) {
+  const c = choices(), set = RL.cleanSet({ ...c, name, skyFile: c.skyFile });
+  if (!set) { host.status(t('pcrender.sets.need_name'), true); return false; }
+  const list = savedSets().filter((x) => x.name !== set.name);
+  if (list.length >= RL.MAX_SETS) { host.status(t('pcrender.sets.full', { n: RL.MAX_SETS }), true); return false; }
+  S.sets = [...list, set]; S.setName = '';
+  change(host, { set: set.name });
+  host.status(t('pcrender.sets.saved', { name: set.name }));
+  return true;
+}
+function deleteSet(host) {
+  const name = choices().set;
+  S.sets = savedSets().filter((x) => x.name !== name);
+  change(host, { set: '' });
+  host.status(t('pcrender.sets.deleted', { name }));
+}
+function saveSetsFile(host) {
+  host.downloadBlob(t('pcrender.sets.file') + '.json', new Blob([RL.setsFile(savedSets())], { type: 'application/json' }), 'application/json');
+}
+export async function loadSetsFile(host, file) {
+  if (!file) return false;
+  try {
+    if (file.size > 1e6) throw Object.assign(new Error('large'), { code: 'lighting_file' });
+    const got = RL.readSetsFile(await file.text());
+    S.sets = RL.readSets([...savedSets(), ...got]);
+    applySet(host, got[0]);
+    host.status(t('pcrender.sets.loaded', { n: got.length, name: got[0].name }));
+    return true;
+  } catch { host.status(t('pcrender.sets.bad_file', { file: file.name }), true); return false; }
+}
 
 /** FX.1091: does the assembly show an exploded view now (the Assembly view's own explode state)? */
 export const explodedShown = (host) => host.mode === 'assembly' && !!host.assembly()?.exploded;
@@ -130,7 +198,12 @@ async function makeScene(host, { turn = false } = {}) {
     const { items, entries } = sceneItems(subjects(host));
     setDocumentMaterials(entries);
     const c = choices();
-    const scene = buildScene(host.THREE, { items, dir: viewDir(host), lens: c.lens, clip: section(host), rigFor: (az, center) => RF.lightingRig(c.lighting, az, center), fit: turn ? 'sphere' : c.frame, floor: c.ground ? RF.floorLook(c.lighting) : null });
+    const engine = turn ? 'fast' : c.engine, sky = skyActive(c, engine);
+    const rigFor = (az, center) => {
+      const set = sky ? { sun: null, lamps: [] } : RF.lightingRig(c.lighting, az, center);
+      return { sun: set.sun, lamps: [...set.lamps, ...RL.lampRig(c.lamps, az, center, { hq: engine === 'hq' })] };
+    };
+    const scene = buildScene(host.THREE, { items, dir: viewDir(host), lens: c.lens, clip: section(host), rigFor, fit: turn ? 'sphere' : c.frame, floor: c.ground && !sky ? RF.floorLook(c.lighting) : null });
     return scene || { items: [], dispose() {} };
   };
 }
@@ -193,7 +266,8 @@ export async function renderPicture(host) {
   if (S.running) return null;
   if (!subjects(host).length) { host.status(t('pcrender.nothing')); return null; }
   closeCard();
-  const c = choices(), settings = renderSettingsFor(c, dialogSettings());
+  const c = choices(), sky = skyActive(c), settings = renderSettingsFor(c, dialogSettings(), { sky, az: azimuth(host) });
+  const usedName = lightingName(c);
   const { w, h } = S.override || pictureSize(c, viewSize(host));
   const ctrl = (S.running = new AbortController());
   const k = card(host);
@@ -211,7 +285,7 @@ export async function renderPicture(host) {
     let r;
     if (c.engine === 'hq') {
       const PT = await import('./render/render-pt.js');
-      r = await PT.pathTraceStill(scene, settings, { w, h, signal: ctrl.signal, onProgress, seconds: c.minutes * 60 });
+      r = await PT.pathTraceStill(scene, settings, { w, h, signal: ctrl.signal, onProgress, seconds: c.minutes * 60, hdri: sky ? skyImg(c.sky) : null, webglHdri: true });
       r.release?.();
     } else {
       const RC = await import('./render/render-core.js');
@@ -224,7 +298,7 @@ export async function renderPicture(host) {
     k.pic.replaceChildren(host.el('img', { src: url, alt: t('pcrender.alt', { name: baseName(host) }), width: r.w, height: r.h, dataset: { pcrenderImage: '' } }));
     // the WebGL path tracer draws a pass in tiles, so it can be stopped with a picture but no whole pass: not kept
     const whole = r.passes >= 1;
-    const kept = whole && await keepPicture(r.blob, t('pcrender.kept_name', { name: baseName(host), light: lightName(c.lighting) }));
+    const kept = whole && await keepPicture(r.blob, t('pcrender.kept_name', { name: baseName(host), light: usedName }));
     const how = c.engine !== 'hq' ? t('pcrender.how.fast') : r.engine === 'webgpu' ? t('pcrender.how.webgpu') : t('pcrender.how.webgl');
     k.say.textContent = t(whole ? 'pcrender.done' : 'pcrender.done_partial', { w: r.w, h: r.h, n: r.passes, s: (r.ms / 1000).toFixed(1), how }) + (kept ? ' ' + t('pcrender.done_kept') : '');
     cardActions(host, [
@@ -331,13 +405,15 @@ function gifSink({ w, h, fps, signal, say }) {
 async function openSettings(host) {
   if (!subjects(host).length) { host.status(t('pcrender.nothing')); return; }
   const [UI, build] = await Promise.all([import('./render/render-ui.js'), makeScene(host)]);
-  const c = choices();
+  const c = choices(), sky = skyActive(c);
+  let settings = renderSettingsFor(c, dialogSettings(), { sky, az: azimuth(host) });
+  if (sky) { SESSION.hdri = { name: skyName(c.sky), img: skyImg(c.sky) }; settings = { ...settings, hdriName: SESSION.hdri.name }; }
   UI.openRenderDialog({
     scene: () => build(),
     viewSize: () => viewSize(host),
     colors: () => [],
     modelSun: () => null,
-    settings: renderSettingsFor(c, dialogSettings()),
+    settings,
     save: (s) => { S.dialogSettings = s; persist(); },
     download: (blob, name) => host.downloadBlob(name, blob, blob.type),
     fileBase: () => baseName(host),
@@ -387,7 +463,8 @@ function renderPanel(host, box) {
   look.append(el('p', { className: 'pc-note' }, t('pcrender.appearance.note')));
 
   const shot = el('div', { className: 'pc-props' },
-    ...field(t('pcrender.lighting'), select(RF.LIGHTING.map((l) => [l.id, lightName(l.id)]), c.lighting, 'lighting', { pcrenderLighting: '' })),
+    ...field(t('pcrender.lighting'), lightingSelect(host, c)),
+    ...skyRows(host, K, c),
     ...field(t('pcrender.brightness'), K.num(c.brightness, (v) => choose(host, 'brightness', v), { min: -2, max: 2, data: { pcrenderBrightness: '' } })),
     K.check(t('pcrender.ground'), c.ground, (v) => choose(host, 'ground', v), { dataset: { pcrenderGround: '' } }),
     ...field(t('pcrender.lens'), select(['perspective', 'parallel'].map((v) => [v, t('pcrender.lens.' + v)]), c.lens, 'lens', { pcrenderLens: '' })),
@@ -413,11 +490,92 @@ function renderPanel(host, box) {
     turn.append(...field(t('pcrender.turn.gif.width'), select(GIF_WIDTHS.map((v) => [v, t('pcrender.turn.gif.width.n', { n: v })]), c.gifWidth, 'gifWidth', { pcrenderGifWidth: '' })),
       el('p', { className: 'pc-note span', dataset: { pcrenderGifNote: '' } }, t('pcrender.turn.gif.note', { px: c.gifWidth, fps: Math.min(GIF_MAX_FPS, c.fps) })));
   }
-  box.append(look, DU.panel(host, K, { readOnly: host.mode === 'assembly' }), pic, el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.turn.title')), turn,
+  box.append(look, DU.panel(host, K, { readOnly: host.mode === 'assembly' }), pic, lampsBlock(host, K, c), setsBlock(host, K, c), el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.turn.title')), turn,
     el('div', { className: 'pc-actions' }, K.btn(t('pcrender.turn.go'), () => renderTurntable(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderTurn: '' }, disabled: !!S.running || !list.length })),
-    el('p', { className: 'pc-note' }, t('pcrender.turn.note'))));
+    el('p', { className: 'pc-note' }, t('pcrender.turn.note')),
+    ...(c.sky ? [el('p', { className: 'pc-note', dataset: { pcrenderTurnSky: '' } }, t('pcrender.sky.turn_note', { set: lightName(c.lighting) }))] : [])));
   DU.overlay(host);
   return t('pcrender.ws.label');
+}
+function lightingSelect(host, c) {
+  const { el } = host;
+  const value = c.set && savedSets().some((x) => x.name === c.set) ? 'set:' + c.set : c.sky ? 'sky:' + c.sky : c.lighting;
+  const opt = (v, label) => el('option', { value: v, selected: v === value }, label);
+  const group = (label, list) => el('optgroup', { label }, ...list);
+  const sel = el('select', { className: 'pc-select', id: 'pc-render-lighting', dataset: { pcrenderLighting: '' } },
+    group(t('pcrender.lighting.ready'), RF.LIGHTING.map((l) => opt(l.id, lightName(l.id)))),
+    group(t('pcrender.lighting.skies'), [...RL.SKY_PICTURES.map((id) => opt('sky:' + id, t('pcrender.sky.' + id))), opt('sky:' + RL.OWN_SKY, t('pcrender.sky.own'))]),
+    ...(savedSets().length ? [group(t('pcrender.lighting.saved'), savedSets().map((x) => opt('set:' + x.name, x.name)))] : []));
+  sel.addEventListener('change', () => {
+    const v = sel.value;
+    if (v.startsWith('set:')) applySet(host, savedSets().find((x) => x.name === v.slice(4)));
+    else if (v.startsWith('sky:')) change(host, { sky: v.slice(4), set: '' });
+    else change(host, { lighting: v, sky: '', set: '' });
+  });
+  return sel;
+}
+/** A button that opens a file picker. */
+function filePick(host, K, label, accept, onFile, data) {
+  const input = host.el('input', { type: 'file', accept, className: 'visually-hidden', dataset: { [data + 'File']: '' }, 'aria-label': label });
+  input.addEventListener('change', () => { const f = input.files?.[0]; input.value = ''; if (f) onFile(f); });
+  return [K.btn(label, () => input.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { [data]: '' } }), input];
+}
+function skyRows(host, K, c) {
+  const { el } = host;
+  if (!c.sky) return [];
+  const note = (key, vars, data) => el('p', { className: 'pc-note span', dataset: { [data]: '' } }, t(key, vars));
+  const out = [...K.field(t('pcrender.sky.turn'), K.num(c.skyTurn, (v) => choose(host, 'skyTurn', v), { min: -180, max: 180, data: { pcrenderSkyTurn: '' } }))];
+  if (c.sky === RL.OWN_SKY) {
+    out.push(el('div', { className: 'pc-actions span' }, ...filePick(host, K, t('pcrender.sky.pick'), '.hdr,.exr', (f) => loadSkyPicture(host, f), 'pcrenderSkyPick')),
+      S.skyPicture ? note('pcrender.sky.using', { file: S.skyPicture.name }, 'pcrenderSkyFile')
+        : note(c.skyFile ? 'pcrender.sky.again' : 'pcrender.sky.none', { file: c.skyFile, set: lightName(c.lighting) }, 'pcrenderSkyFile'));
+  }
+  out.push(c.engine === 'hq' ? note('pcrender.sky.hq_note', {}, 'pcrenderSkyNote') : note('pcrender.sky.fast_note', { set: lightName(c.lighting) }, 'pcrenderSkyNote'));
+  return out;
+}
+function lampsBlock(host, K, c) {
+  const { el } = host;
+  const set = (i, patch) => choose(host, 'lamps', c.lamps.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const L = RL.LAMP_LIMITS;
+  const box = el('div', { className: 'pc-block', dataset: { pcrenderLamps: '' } }, el('h3', { className: 'pc-h' }, t('pcrender.lamps')));
+  c.lamps.forEach((lamp, i) => {
+    const data = (k) => ({ ['pcrenderLamp' + k]: String(i) });
+    const name = el('input', { type: 'text', className: 'pc-input', id: 'pc-render-lamp-name-' + i, maxLength: 40, value: lamp.name || t('pcrender.lamp.name_n', { n: i + 1 }), dataset: data('Name') });
+    name.addEventListener('change', () => set(i, { name: name.value }));
+    const color = el('input', { type: 'color', className: 'pc-input', id: 'pc-render-lamp-color-' + i, value: lamp.color, dataset: data('Color') });
+    color.addEventListener('change', () => set(i, { color: color.value }));
+    const num = (label, key, limits, d) => K.field(label, K.num(lamp[key], (v) => set(i, { [key]: v }), { min: limits[0], max: limits[1], data: data(d) }));
+    const sel = (label, key, options, d) => K.field(label, K.sel(options.map((v) => [v, t('pcrender.lamp.' + key + '.' + v)]), lamp[key], (v) => set(i, { [key]: v }), data(d)));
+    box.append(el('div', { className: 'pc-props', dataset: { pcrenderLamp: String(i) } },
+      ...K.field(t('pcrender.lamp.name'), name),
+      K.check(t('pcrender.lamp.on'), lamp.on, (v) => set(i, { on: v }), { dataset: data('On') }),
+      ...sel(t('pcrender.lamp.shape'), 'shape', ['rect', 'round'], 'Shape'),
+      ...(lamp.shape === 'round' ? num(t('pcrender.lamp.diameter'), 'w', L.size, 'W')
+        : [...num(t('pcrender.lamp.width'), 'w', L.size, 'W'), ...num(t('pcrender.lamp.height_size'), 'h', L.size, 'H')]),
+      ...num(t('pcrender.lamp.lumens'), 'lumens', L.lumens, 'Lumens'),
+      ...K.field(t('pcrender.color'), color),
+      ...num(t('pcrender.lamp.dist'), 'dist', L.dist, 'Dist'),
+      ...num(t('pcrender.lamp.el'), 'el', L.el, 'El'),
+      ...num(t('pcrender.lamp.az'), 'az', L.az, 'Az'),
+      ...sel(t('pcrender.lamp.from'), 'from', ['part', 'view'], 'From'),
+      el('div', { className: 'pc-actions span' }, K.btn(t('pcrender.lamp.remove'), () => choose(host, 'lamps', c.lamps.filter((x, k) => k !== i)), 'pc-btn btn-line btn-xs-cc', { dataset: data('Remove') }))));
+  });
+  box.append(el('div', { className: 'pc-actions' }, K.btn(t('pcrender.lamp.add'), () => choose(host, 'lamps', [...c.lamps, RL.newLamp(t('pcrender.lamp.name_n', { n: c.lamps.length + 1 }))]), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderLampAdd: '' }, disabled: c.lamps.length >= RL.MAX_LAMPS })),
+    el('p', { className: 'pc-note' }, t('pcrender.lamps.note')));
+  return box;
+}
+function setsBlock(host, K, c) {
+  const { el } = host;
+  const name = el('input', { type: 'text', className: 'pc-input', id: 'pc-render-set-name', maxLength: 60, value: S.setName || c.set, dataset: { pcrenderSetName: '' } });
+  name.addEventListener('input', () => { S.setName = name.value; });
+  return el('div', { className: 'pc-block' }, el('h3', { className: 'pc-h' }, t('pcrender.sets')),
+    el('div', { className: 'pc-props' }, ...K.field(t('pcrender.sets.name'), name)),
+    el('div', { className: 'pc-actions' },
+      K.btn(t('pcrender.sets.save'), () => saveSet(host, name.value), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderSetSave: '' } }),
+      ...(c.set ? [K.btn(t('pcrender.sets.delete'), () => deleteSet(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderSetDelete: '' } })] : []),
+      K.btn(t('pcrender.sets.to_file'), () => saveSetsFile(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderSetToFile: '' }, disabled: !savedSets().length }),
+      ...filePick(host, K, t('pcrender.sets.from_file'), '.json,application/json', (f) => loadSetsFile(host, f), 'pcrenderSetFrom')),
+    el('p', { className: 'pc-note' }, t('pcrender.sets.note')));
 }
 function sizeLabel(key, view) {
   const z = key === 'small' ? SMALL : sizeFor({ size: key }, view.w, view.h);

@@ -4,6 +4,7 @@
  * mountSketch(ctx) is called once by init(); ctx carries what the closure shared with this code: values by name, and
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
+import * as BLK from './sketch-block.js';   // 0.15 MW.713
 import * as P from './part.js';
 import { t } from './i18n.js';
 import { planeFrame } from './kernel.js';
@@ -185,7 +186,7 @@ export function mountSketch(ctx) {
   function sketchPolylines(f, color) {
     const frame = ST.regen?.frames.get(f.id);
     if (!frame) return [];
-    const sk = f.sketch, out = [];
+    const sk = BLK.withDerived(f.sketch), out = [];   // 0.15 MW.713: block copies are shown in 3D too
     const W = (p) => V.toWorld(frame, p[0], p[1]);
     for (const e of sk.entities) {
       let pts = null;
@@ -214,7 +215,7 @@ export function mountSketch(ctx) {
       ST.view.setRefs(ST.mode === 'sketch' && ST.regen && editor.tool === 'project' ? ctx.DUI.refsForView(null, ST.view.size).refs : []);
       return;
     }
-    const used = new Set(ST.part.features.filter((f) => f.sketch && typeof f.sketch === 'string').map((f) => f.sketch));
+    const used = new Set(ST.part.features.flatMap((f) => [f.sketch, f.profile]).filter((v) => typeof v === 'string'));
     const lines = [];
     const T = tokens();
     for (const f of ST.part.features) {

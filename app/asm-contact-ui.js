@@ -13,6 +13,7 @@
  */
 import * as AC from './asm-contact.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 
 const S = { result: null, parts: [], names: [] };
 export const contactProblemsNow = () => (S.result ? AC.contactProblems(S.result) : []);
@@ -124,9 +125,9 @@ export function createContact(ctx) {
     add(t('asm.contact.r.state'), r.converged ? t('asm.contact.r.converged', { steps: r.steps.length }) : t('asm.contact.r.failed', { at: Math.round(100 * (r.failedAt ?? 0)), done: Math.round(100 * (r.lambda ?? 0)) }), { ascConverged: String(r.converged) });
     if (r.contact) {
       add(t('asm.contact.r.force'), t('asm.contact.r.force_v', { force: f(r.contact.normalForce, 1), points: r.contact.points }), { ascForce: String(r.contact.normalForce) });
-      add(t('asm.contact.r.pen'), t('asm.contact.r.pen_v', { pen: Number(r.contact.maxPenetration.toPrecision(3)), pct: f(100 * r.contact.maxPenetration / (r.summary.h || 1), 2) }));
+      add(t('asm.contact.r.pen'), PU.say(t, 'asm.contact.r.pen_v', { pen: Number(r.contact.maxPenetration.toPrecision(3)), pct: f(100 * r.contact.maxPenetration / (r.summary.h || 1), 2) }, { pen: 'len' }));
     }
-    add(t('asm.contact.r.disp'), t('asm.contact.r.disp_v', { value: f(r.maxDisp.value, 5), x: f(r.maxDisp.at[0], 1), y: f(r.maxDisp.at[1], 1), z: f(r.maxDisp.at[2], 1) }), { ascDisp: String(r.maxDisp.value) });
+    add(t('asm.contact.r.disp'), PU.say(t, 'asm.contact.r.disp_v', { value: f(r.maxDisp.value, 5), x: f(r.maxDisp.at[0], 1), y: f(r.maxDisp.at[1], 1), z: f(r.maxDisp.at[2], 1) }, { value: 'len', x: 'len', y: 'len', z: 'len' }), { ascDisp: String(r.maxDisp.value) });
     add(t('asm.contact.r.vm'), t('asm.contact.r.vm_v', { value: f(r.maxVm.value, 2) }));
     if (r.maxPlastic && r.maxPlastic.value > 0) add(t('asm.contact.r.plastic'), f(r.maxPlastic.value, 6));
     add(t('asm.contact.r.parts'), S.names.join(', '));
@@ -158,7 +159,7 @@ export function createContact(ctx) {
     for (const p of st.problems) kids.push(el('p', { className: 'pc-note', role: 'alert', dataset: { ascProblem: '1' } }, p));
     if (st.error) kids.push(el('p', { className: 'pc-note', role: 'alert', dataset: { ascError: '1' } }, st.error));
     if (st.frd) kids.push(el('dl', { className: 'pc-dl pc-measure-dl', dataset: { ascFrdResult: '1' } }, el('dt', {}, t('asm.contact.frd.file')), el('dd', {}, st.frd.name),
-      el('dt', {}, t('asm.contact.r.disp')), el('dd', { dataset: { ascFrdDisp: String(st.frd.r.maxDisp.value) } }, t('asm.contact.r.disp_v', { value: f(st.frd.r.maxDisp.value, 5), x: f(st.frd.r.maxDisp.at[0], 1), y: f(st.frd.r.maxDisp.at[1], 1), z: f(st.frd.r.maxDisp.at[2], 1) })),
+      el('dt', {}, t('asm.contact.r.disp')), el('dd', { dataset: { ascFrdDisp: String(st.frd.r.maxDisp.value) } }, PU.say(t, 'asm.contact.r.disp_v', { value: f(st.frd.r.maxDisp.value, 5), x: f(st.frd.r.maxDisp.at[0], 1), y: f(st.frd.r.maxDisp.at[1], 1), z: f(st.frd.r.maxDisp.at[2], 1) }, { value: 'len', x: 'len', y: 'len', z: 'len' })),
       ...(st.frd.r.maxVm ? [el('dt', {}, t('asm.contact.r.vm')), el('dd', {}, t('asm.contact.r.vm_v', { value: f(st.frd.r.maxVm.value, 2) }))] : [])));
     if (st.result) kids.push(...resultNodes(st.result));
     kids.push(el('p', { className: 'pc-props-sub' }, t('asm.contact.note')));

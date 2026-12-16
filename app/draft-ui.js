@@ -10,29 +10,39 @@
  * with each class's share of the area. Display only: nothing is saved or changed. Design workspace, the part (not
  * assemblies, sketches or drawings).
  *
+ * 0.15 MW.729: Show › Symmetry check (View › Views › Symmetry check): the faces colored by whether they have a mirror twin
+ * across a plane (analysis-symmetry.js). The plane and tolerance are kept in the part (part.symmetryCheck; not an undo step).
+ *
  *   createDraft(ctx) → { active, mode, menuMode, picking, reading, start(mode?), stop(), toggle(mode?), pick(hit) → bool,
  *       read(hit) → bool, keydown(ev) → bool, refresh(), state }
  *   ctx = { view, el, stage, status(msg, keep), changed(), blocked() → '' | why, mesh() → the part's mesh | null,
  *           faceNormal(hit) → unit normal of a flat face (throws a plain message otherwise), color(token) → [r, g, b],
  *           viewDir() → the camera's looking direction, THREE, faces() → the part's face records, doc() → the open part,
- *           units() → drawing-units.js units or null, download(text, name, type), fileBase(), copyText(text) → bool }
+ *           units() → drawing-units.js units or null, download(text, name, type), fileBase(), copyText(text) → bool,
+ *           refPlanes() → [{ id, name, o, n }], keepSymmetry({ plane, tol }), selectFaces([face], [triangle]) }
  */
 import { PULLS, draftAnalysis, zebraColors, curvatureColors } from './analysis.js';
 import { curvatureAt, nearestOnMesh, curvatureMapColors } from './analysis-point.js';   // 0.14 MW.261
-import { isInch } from './drawing-units.js';
+import { isInch, perOf, markFor } from './drawing-units.js';
+import { symmetryAnalysis, symmetryColors, flatPlaneOfFace, SYM_TOL, SYM_BASE } from './analysis-symmetry.js';   // 0.15 MW.729
+import { BASE_PLANES, frameFor } from './vec.js';
 import { t } from './i18n.js';
 
 const PULL_KEYS = Object.keys(PULLS);
 const TOKENS = { positive: '--layer-green', needs: '--layer-ochre', negative: '--layer-red' };
 const CURV = { curvature: 'mean', gauss: 'gauss', kmax: 'k1', kmin: 'k2' };   // mode → what the map shows
 const isCurv = (m) => Object.hasOwn(CURV, m);
+// symmetry: three colors that also differ in lightness; `mix` thins the first token with the second
+const SYM = { twin: ['--layer-blue', '--sheet-2', 0.55], self: ['--sheet-2', '--sheet-2', 1], none: ['--layer-orange', '--layer-orange', 1] };
+const SYM_CLASSES = ['twin', 'self', 'none'];
 const num = (v) => (v === 0 ? '0' : String(+v.toPrecision(4)));
 
 export function createDraft(ctx) {
   const { el } = ctx;
   const st = { active: false, mode: 'draft', picking: false, key: '+y', face: null, reverse: false, min: 1, areas: null, stripes: 16, lim: null, range: null, points: [], seq: 0, doc: null, readMesh: null, gone: '' };
   let card = null, camOff = null, camT = 0;
-  const MODES = ['draft', 'zebra', ...Object.keys(CURV)];
+  const MODES = ['draft', 'zebra', ...Object.keys(CURV), 'symmetry'];
+  let sym = null;   // the last symmetry result: { res, plane } | { gone: true }
   let textures = [];
 
   const pull = () => {
@@ -43,7 +53,9 @@ export function createDraft(ctx) {
     const mesh = st.active ? ctx.mesh() : null;
     if (st.active && isCurv(st.mode)) reread(mesh);
     marks();
+    if (st.mode !== 'symmetry' || !mesh) { sym = null; ctx.view.setOverlay('sym-plane', null); }
     if (!mesh) { st.areas = null; st.lim = null; ctx.view.setFaceColors(null); return; }
+    if (st.mode === 'symmetry') { applySymmetry(mesh); return; }
     if (st.mode === 'zebra') { ctx.view.setFaceColors(zebraColors(mesh, ctx.viewDir(), st.stripes, { dark: ctx.color('--ink'), light: ctx.color('--sheet-2') })); return; }
     if (st.mode === 'curvature') { const r = curvatureColors(mesh, { concave: ctx.color('--layer-blue'), flat: ctx.color('--sheet-2'), convex: ctx.color('--layer-red') }); st.lim = r.lim; ctx.view.setFaceColors(r.colors); return; }
     if (isCurv(st.mode)) {
@@ -55,6 +67,97 @@ export function createDraft(ctx) {
     st.areas = r.areas;
     ctx.view.setFaceColors(r.colors);
   }
+  // ---------------------------------------------------------------- symmetry check (0.15 MW.729)
+  const setting = () => ctx.doc()?.symmetryCheck || { plane: 'yz', tol: SYM_TOL.def };
+  /** The plane the setting names, in the part as it is now: { o, n } or null (a picked face or reference plane that is gone). */
+  function planeOf(plane, mesh) {
+    if (typeof plane === 'string') return BASE_PLANES[SYM_BASE[plane]];
+    if (plane.ref) return ctx.refPlanes().find((r) => r.id === plane.ref) || null;
+    if (!plane.face) return plane;
+    const faces = ctx.faces();
+    for (let i = 0; i < faces.length; i++) if (faces[i]?.name === plane.face) { const p = flatPlaneOfFace(mesh, i); if (p) return p; }
+    return null;
+  }
+  function applySymmetry(mesh) {
+    const s = setting(), plane = planeOf(s.plane, mesh);
+    if (!plane) { sym = { gone: true }; ctx.view.setOverlay('sym-plane', null); ctx.view.setFaceColors(null); return; }
+    const res = symmetryAnalysis(mesh, plane, s.tol);
+    sym = { res, plane };
+    outline(mesh, plane);
+    if (res.over) { ctx.view.setFaceColors(null); return; }
+    const colors = Object.fromEntries(SYM_CLASSES.map((k) => { const [a, b, w] = SYM[k], x = ctx.color(a), y = ctx.color(b); return [k, x.map((v, i) => v * w + y[i] * (1 - w))]; }));
+    ctx.view.setFaceColors(symmetryColors(mesh, res, colors));
+  }
+  /** The plane as a thin outline around the part's extent on it. */
+  function outline(mesh, plane) {
+    const F = frameFor(plane.n, plane.o), P = mesh.positions, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    for (let i = 0; i < P.length; i += 3) [F.x, F.y].forEach((d, k) => {
+      const v = (P[i] - F.o[0]) * d[0] + (P[i + 1] - F.o[1]) * d[1] + (P[i + 2] - F.o[2]) * d[2];
+      lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v);
+    });
+    const pad = 0.1 * Math.max(hi[0] - lo[0], hi[1] - lo[1], 1), THREE = ctx.THREE;
+    const corner = (u, v) => new THREE.Vector3(...[0, 1, 2].map((a) => F.o[a] + F.x[a] * u + F.y[a] * v));
+    const geo = new THREE.BufferGeometry().setFromPoints([corner(lo[0] - pad, lo[1] - pad), corner(hi[0] + pad, lo[1] - pad), corner(hi[0] + pad, hi[1] + pad), corner(lo[0] - pad, hi[1] + pad)]);
+    const loop = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(...ctx.color('--ink')) }));
+    loop.userData.symPlane = { o: [...F.o], n: [...F.n] };
+    ctx.view.setOverlay('sym-plane', loop);
+  }
+  function keep(change) { ctx.keepSymmetry({ ...setting(), ...change }); apply(); render(); ctx.changed(); }
+  /** A click on the part while the check shows: that face and its twin are selected. */
+  function lightTwin(hit) {
+    const res = sym?.res;
+    if (!res || res.over || !hit || hit.kind !== 'face' || hit.inst !== undefined) return false;
+    const id = [...res.tris.keys()].find((k) => res.tris.get(k).includes(hit.tri));
+    if (id === undefined) return false;
+    const c = res.classes.get(id), ids = c === 'twin' ? [id, res.twinOf.get(id)] : [id];
+    ctx.selectFaces(ids, ids.flatMap((k) => res.tris.get(k)));
+    ctx.status(t('symmetry.click.' + c));
+    return true;
+  }
+  function selectClass(c) {
+    const res = sym?.res;
+    if (!res) return;
+    const ids = [...res.classes].filter(([, k]) => k === c).map(([id]) => id);
+    ctx.selectFaces(ids, ids.flatMap((k) => res.tris.get(k)));
+    ctx.status(t('symmetry.selected', { n: ids.length, name: t('symmetry.class.' + c) }));
+  }
+  function symmetryRows() {
+    const s = setting(), u = unit(), refs = ctx.refPlanes(), p = s.plane;
+    const value = typeof p === 'string' ? p : p.ref ? 'ref:' + p.ref : 'face';
+    const opt = (v, label, extra = {}) => el('option', { value: v, selected: value === v, ...extra }, label);
+    const sel = el('select', { className: 'pc-select', 'aria-label': t('symmetry.plane'), 'data-sym-plane': '' },
+      ...Object.keys(SYM_BASE).map((k) => opt(k, t('symmetry.plane.' + k))),
+      ...refs.map((r) => opt('ref:' + r.id, r.name)),
+      ...(p.ref && !refs.some((r) => r.id === p.ref) ? [opt('ref:' + p.ref, t('symmetry.plane.missing'))] : []),
+      opt('face', t('symmetry.plane.face'), { disabled: value !== 'face' }));
+    sel.addEventListener('change', () => { const v = sel.value; if (v !== 'face') keep({ plane: v.startsWith('ref:') ? { ref: v.slice(4) } : v }); });
+    const pickBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm' + (st.picking ? ' is-primary' : ''), 'aria-pressed': String(!!st.picking), 'data-draft-pick': '', onclick: arm }, st.picking ? t('draft.picking') : t('draft.pick'));
+    const fig = (mm) => String(+(mm / u.per).toPrecision(4));
+    const tol = el('input', { type: 'number', className: 'pc-input', min: fig(SYM_TOL.min), max: fig(SYM_TOL.max), step: 'any', value: fig(s.tol), 'aria-label': t('symmetry.tol'), 'data-sym-tol': '' });
+    tol.addEventListener('change', () => {
+      const v = Number(tol.value) * u.per;
+      if (tol.value !== '' && v >= SYM_TOL.min - 1e-9 && v <= SYM_TOL.max + 1e-9) keep({ tol: Math.min(SYM_TOL.max, Math.max(SYM_TOL.min, +v.toPrecision(12))) });
+      else { ctx.status(t('symmetry.tol.range', { lo: fig(SYM_TOL.min), hi: fig(SYM_TOL.max), u: u.mark })); tol.value = fig(s.tol); }
+    });
+    const rows = [
+      el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('symmetry.plane')), sel, pickBtn),
+      el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('symmetry.tol')), tol, el('span', { className: 'pc-muted' }, u.mark)),
+    ];
+    const res = sym?.res;
+    if (st.picking) return [...rows, el('p', { className: 'pc-note' }, t('symmetry.pick.hint'))];
+    if (sym?.gone) return [...rows, el('p', { className: 'pc-note', 'data-sym-gone': '' }, t('symmetry.gone'))];
+    if (!res) return rows;
+    if (res.over) return [...rows, el('p', { className: 'pc-note', 'data-sym-over': res.over }, t('symmetry.over.' + res.over, { n: res.faces }))];
+    const swatch = (c) => { const [a, b, w] = SYM[c]; return `background:color-mix(in srgb, var(${a}) ${w * 100}%, var(${b}));outline:1px solid var(--ink)`; };   // i18n-ignore: CSS
+    const share = (c) => (res.area.total > 0 ? (100 * res.area[c] / res.area.total).toFixed(1) : '0.0');
+    const row = (c) => el('li', { dataset: { symClass: c } },
+      el('i', { className: 'cs-swatch', style: swatch(c), 'aria-hidden': 'true' }),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('symmetry.select.title'), disabled: !res.count[c], 'data-sym-select': c, onclick: () => selectClass(c) }, t('symmetry.class.' + c)),
+      el('span', { className: 'pc-muted', dataset: { symCount: String(res.count[c]) } }, t('symmetry.figures', { n: res.count[c], pct: share(c) })));
+    const chord = res.chord > 0 ? [el('p', { className: 'pc-note', 'data-sym-chord': '' }, t('symmetry.chord', { d: String(+((2 * res.chord) / u.per).toPrecision(2)), u: u.mark }))] : [];
+    return [...rows, el('ul', { className: 'pc-draft-legend' }, ...SYM_CLASSES.map(row)), ...chord, el('p', { className: 'pc-note' }, t('symmetry.note'))];
+  }
+
   /** Zebra stripes follow the view: redraw when the camera moves (a little after, so dragging stays smooth). */
   function watchCamera(on) {
     if (camOff) { camOff(); camOff = null; }
@@ -67,7 +170,7 @@ export function createDraft(ctx) {
 
   // ---------------------------------------------------------------- curvature at a point (0.14 MW.261)
   /** The part's length unit for the figures: { per (mm in one), mark }. */
-  const unit = () => (isInch(ctx.units()) ? { per: 25.4, mark: 'in' } : { per: 1, mark: 'mm' });
+  const unit = () => { const u = ctx.units(); return isInch(u) ? { per: 25.4, mark: 'in' } : perOf(u) ? { per: perOf(u), mark: markFor(u) } : { per: 1, mark: 'mm' }; };   // 0.15 MW.620
   const faceAt = (mesh, tri) => (mesh.triFace ? ctx.faces()[mesh.triFace[tri]] || null : null);
   /** A rebuild (a new mesh): each kept point moves to the closest spot of its face and is read again; a face that is gone drops it. */
   function reread(mesh) {
@@ -85,9 +188,10 @@ export function createDraft(ctx) {
     st.gone = gone.length ? t('analysis.point.dropped', { list: gone.join(', ') }) : '';   // the card keeps it too: the edit's own status can follow
     if (st.gone) ctx.status(st.gone, true);
   }
-  /** A click on the part while a curvature map shows: keep that point. */
-  function read(hit) {
+  /** A click on the part while a curvature map shows: keep that point. In the symmetry check: light the face's twin. */
+  function read(hit, ev) {
     const mesh = ctx.mesh();
+    if (st.active && st.mode === 'symmetry') return !(ev?.shiftKey || ev?.ctrlKey || ev?.metaKey) && lightTwin(hit);
     if (!st.active || !isCurv(st.mode) || !mesh || !hit || hit.kind !== 'face' || hit.inst !== undefined) return false;
     reread(mesh);
     const face = faceAt(mesh, hit.tri), res = curvatureAt({ mesh, face, tri: hit.tri }, hit.point);
@@ -183,6 +287,7 @@ export function createDraft(ctx) {
     const head = el('div', { className: 'pc-measure-head' }, el('strong', {}, t('analysis.title.' + st.mode)),
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-draft-close': '', title: t('draft.close.title'), onclick: stop }, t('draft.close')));
     const showRow = el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('analysis.show')), modeSel);
+    if (st.mode === 'symmetry') { card.replaceChildren(head, showRow, ...symmetryRows()); return; }
     if (st.mode === 'zebra') {
       const n = el('input', { type: 'number', className: 'pc-input', min: '4', max: '64', step: '2', value: String(st.stripes), 'aria-label': t('analysis.stripes'), 'data-zebra-stripes': '' });
       n.addEventListener('change', () => { const v = Math.round(Number(n.value)); if (v >= 4 && v <= 64) { st.stripes = v; apply(); } else n.value = String(st.stripes); });
@@ -190,10 +295,10 @@ export function createDraft(ctx) {
       return;
     }
     if (st.mode === 'curvature') {
-      const lim = st.lim ? String(+st.lim.toPrecision(3)) : '—', rad = st.lim ? String(+(1 / st.lim).toPrecision(3)) : '—';
+      const uc = unit(), lim = st.lim ? String(+(st.lim * uc.per).toPrecision(3)) : '—', rad = st.lim ? String(+(1 / st.lim / uc.per).toPrecision(3)) : '—';   // 0.15 MW.620: in the part's unit
       const bar = el('div', { className: 'pc-curv-bar', 'aria-hidden': 'true', style: 'background:linear-gradient(90deg, var(--layer-blue), var(--sheet-2), var(--layer-red))' });   // i18n-ignore: CSS
       card.replaceChildren(head, showRow, bar, el('div', { className: 'pc-curv-ends' }, el('span', {}, t('analysis.curv.concave')), el('span', {}, t('analysis.curv.flat')), el('span', {}, t('analysis.curv.convex'))),
-        el('p', { className: 'pc-note', dataset: { curvLimit: lim } }, t('analysis.curv.note', { lim, rad })), ...pointList());
+        el('p', { className: 'pc-note', dataset: { curvLimit: lim } }, uc.mark === 'mm' ? t('analysis.curv.note', { lim, rad }) : t('analysis.curv.note_u', { lim, rad, u: uc.mark })), ...pointList());
       return;
     }
     if (isCurv(st.mode)) {
@@ -226,12 +331,27 @@ export function createDraft(ctx) {
       el('p', { className: 'pc-note' }, st.picking ? t('draft.pick.hint') : t('draft.note')));
   }
 
-  function arm() { st.picking = !st.picking; ctx.status(st.picking ? t('draft.pick.hint') : '', st.picking); render(); ctx.changed(); }
+  const pickHint = () => t(st.mode === 'symmetry' ? 'symmetry.pick.hint' : 'draft.pick.hint');
+  function arm() { st.picking = !st.picking; ctx.status(st.picking ? pickHint() : '', st.picking); render(); ctx.changed(); }
   function pick(hit) {
     if (!st.active || !st.picking) return false;
+    if (st.mode === 'symmetry') { pickPlane(hit); return true; }
     try { st.face = ctx.faceNormal(hit); st.key = 'face'; st.picking = false; ctx.status(''); apply(); render(); } catch (e) { ctx.status(e.message, true); }
     ctx.changed();
     return true;
+  }
+  /** The plane of the check, picked in the view: a flat face, a reference plane or an origin plane. */
+  function pickPlane(hit) {
+    let plane = null;
+    if (hit?.kind === 'ref') plane = ctx.refPlanes().some((r) => r.id === hit.id) ? { ref: hit.id } : null;
+    else if (hit?.kind === 'plane') plane = Object.keys(SYM_BASE).find((k) => SYM_BASE[k] === hit.name) || null;
+    else if (hit?.kind === 'face' && hit.inst === undefined && hit.face !== undefined) {
+      const p = flatPlaneOfFace(ctx.mesh(), hit.face), name = ctx.faces()[hit.face]?.name;
+      plane = p ? (name ? { face: name } : p) : null;
+    } else if (hit?.kind === 'face' && hit.inst === undefined && hit.normal) plane = { o: [...hit.point], n: [...hit.normal] };
+    if (!plane) { ctx.status(t('symmetry.need_plane'), true); return; }
+    st.picking = false; ctx.status('');
+    keep({ plane });
   }
   function setMode(m) {
     if (!MODES.includes(m)) return;
@@ -268,5 +388,5 @@ export function createDraft(ctx) {
   /** The menu: the same mode again closes the card; another mode switches it. */
   const menuMode = () => (isCurv(st.mode) ? 'curvature' : st.mode);   // the Views menu has one Curvature entry for the four maps
   const toggle = (mode = 'draft') => (st.active && menuMode() === mode ? stop() : st.active ? setMode(mode) : start(mode));
-  return { start, stop, toggle, setMode, pick, read, keydown, refresh, get active() { return st.active; }, get mode() { return st.mode; }, get menuMode() { return menuMode(); }, get picking() { return st.picking; }, get reading() { return st.active && isCurv(st.mode); }, state: st };
+  return { start, stop, toggle, setMode, pick, read, keydown, refresh, get active() { return st.active; }, get mode() { return st.mode; }, get menuMode() { return menuMode(); }, get picking() { return st.picking; }, get reading() { return st.active && (isCurv(st.mode) || st.mode === 'symmetry'); }, state: st };
 }

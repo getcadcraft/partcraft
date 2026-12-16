@@ -18,6 +18,8 @@
 import { creased, glbScene, zipStored, oneLine, colourGroups } from './export.js';
 import { resolveAppearance } from './render-finishes.js';
 import { bodyLabel } from './bodies.js';
+import { triangleColors } from './face-colors.js';   // 0.15 MW.746
+const NO_COLOR = '#c8c8c8';   // triangles nobody colored, when others of the object are
 
 export const MESH_KINDS = ['obj', 'glb', 'ply'];
 const MIME = { glb: 'model/gltf-binary', obj: 'model/obj', ply: 'application/octet-stream', zip: 'application/zip' };
@@ -54,15 +56,21 @@ export function threeMfObjects(part, regen, mesh, name, inlays = []) {
   if (!part || !mesh?.indices?.length) return null;
   const fin = chosenColor(part), nm = oneLine(name || part.name || 'part');
   const piece = (q) => ({ name: oneLine(q.name), color: q.color, positions: q.positions, indices: q.indices });
-  if (inlays.length) return [{ name: nm, color: resolveAppearance(part).color, positions: mesh.positions, indices: mesh.indices }, ...inlays.map(piece)];
-  if (colourGroups(mesh) || !fin) return null;
+  // 0.15 MW.746: colors given to single faces go in per triangle, over the body's color (the finish, else the imported file's, else grey)
+  const faces = triangleColors(part.faceColors, regen?.faces, mesh);
+  const fileColor = (t) => (colourGroups(mesh) ? mesh.styles[mesh.triStyle[t]]?.colour?.toLowerCase() || null : null);
+  const tri = faces && faces.map((c, t) => c || fileColor(t));
+  const own = fin || (faces ? NO_COLOR : null);
+  const painted = (o, tris) => (tri ? { ...o, triColors: tris ? tris.map((t) => tri[t]) : tri } : o);
+  if (inlays.length) return [painted({ name: nm, color: resolveAppearance(part).color, positions: mesh.positions, indices: mesh.indices }), ...inlays.map(piece)];
+  if (!faces && (colourGroups(mesh) || !fin)) return null;
   const fb = regen?.faceBody, tf = mesh.triFace, by = new Map();
   if (fb && tf) for (let t = 0; t < tf.length; t++) { const id = fb[tf[t]]; if (!by.has(id)) by.set(id, []); by.get(id).push(t); }
-  if (by.size < 2) return [{ name: nm, color: fin, positions: mesh.positions, indices: mesh.indices }];
+  if (by.size < 2) return [painted({ name: nm, color: own, positions: mesh.positions, indices: mesh.indices })];
   return [...by].map(([id, tris]) => {
     const I = new Uint32Array(tris.length * 3);
     tris.forEach((t, i) => { I[i * 3] = mesh.indices[t * 3]; I[i * 3 + 1] = mesh.indices[t * 3 + 1]; I[i * 3 + 2] = mesh.indices[t * 3 + 2]; });
-    return { name: oneLine(id ? bodyLabel(part, id) : nm), color: fin, ...used({ positions: mesh.positions, indices: I }) };
+    return painted({ name: oneLine(id ? bodyLabel(part, id) : nm), color: own, ...used({ positions: mesh.positions, indices: I }) }, tris);
   });
 }
 

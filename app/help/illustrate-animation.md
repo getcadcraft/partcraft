@@ -14,4 +14,6 @@ Open the {{ui:Animation}} section:
 
 {{ui:Play}}, {{ui:Pause}}, {{ui:Stop}} and {{ui:Loop}} play it in the view; the keys of each part and the camera are listed (click a key to go to its time). {{ui:Save video}} writes WebM or MP4 (where the browser can encode it) or the frames as PNG pictures in a ZIP.
 
+With an assembly open and the Python scripting add-on on, a script can do the same: list the exploded views (`cc.assembly_explodes()`), record one (`cc.animation_record_explode()`), play or clear the animation, and save the video (`cc.animation_video(kind="webm")`, or `"mp4"`, or `"png"` for the frames in a ZIP). The add-on's own help topic has an example. An AI assistant you connect has the same tools; saving needs the Export permission. A video takes at most 10000 frames.
+
 The animation is kept in the same format ModelCraft's Animate workspace uses. Its curve editor and clips are ModelCraft's for now.

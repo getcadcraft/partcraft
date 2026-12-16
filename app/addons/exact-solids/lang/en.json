@@ -36,6 +36,7 @@
   "why.profile": "The exact kernel could not make a closed solid from this profile.",
   "why.fillet_variable": "A fillet whose radius changes along the edge is not built on the exact kernel yet.",
   "why.chamfer_mode": "A chamfer with two distances or an angle is built on the exact kernel only on a straight edge between two flat faces that ends where the part ends.",
+  "why.fill_surface": "Boundary fill cuts exactly with flat and cylindrical surfaces only, so these surfaces are cut from their triangles.",
   "why.handover": "The solid could not be handed to the SMLib engine as exact topology.",
   "why.display_open": "The exact solid's picture did not close.",
   "why.shell_failed": "The SMLib engine could not shell this solid.",

@@ -10,6 +10,7 @@
  */
 import * as P from './part.js';
 import * as A from './assembly.js';
+import { reportFromLists } from './open-report.js';
 import { el } from './ui-util.js';
 import { t, has } from './i18n.js';
 import { readScBytes, buildAll, planAssembly, planOnePart, partFromBody, importBodies, summary, bodyColor } from './sc-part.js';
@@ -217,6 +218,13 @@ export async function openScFile(ctx, file) {
     if (choice === 'asm') ST.asmDirty = true; else ST.dirty = true;   // new, not yet a file of its own
     const lost = left.filter((l) => l.why?.key !== 'ccsc.why.hidden').length;
     status(t(lost ? 'ccsc.ui.opened_some' : 'ccsc.ui.opened', { name: file.name, n: design.bodies.length - left.length, k: lost }), true);
+    if (choice === 'part') {   // 0.15 MW.391: the same facts as one Open report, kept with the part (an assembly keeps none)
+      const rows = Object.fromEntries(reportLines(design, s, { left }));
+      const r = reportFromLists({ format: /\.solidcraft$/i.test(file.name) ? 'SOLIDCRAFT' : 'SC', name: file.name, size: file.size || 0, unit: 'mm' }, {
+        counts: { bodies: design.bodies.length - left.length, faces: s.faces, colors: s.colored },
+        warnings: rows['ccsc.ui.left'], notes: [...rows['ccsc.ui.fidelity'], ...rows['ccsc.ui.notes']], closed: s.closed });
+      await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, r);
+    }
   } catch (err) { ui.busy.hidden = true; back(); await refuse(err); }
 }
 

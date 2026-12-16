@@ -621,15 +621,18 @@ function captureFrame(host, w, h) {
   CV.draw(g, { w, h, items }, { scale: 1 });
   return out;
 }
-async function saveVideo(host, kind, width) {
-  const a = S.doc?.m.anim;
-  if (!a) return;
+export const MAX_VIDEO_FRAMES = 10000;
+/** The animation drawn frame by frame into a video (the Save video button and a script's animation_video): { blob, ext, mime, name,
+ *  frames, fps, width, height }. Throws { code: 'too_long' | 'no_encoder', n }. */
+async function renderVideo(host, kind, width) {
+  const a = S.doc.m.anim;
   stopPlay(host);
   const { w: sw, h: sh } = S.overlay ? S.overlay.size() : { w: 1600, h: 1000 };
   const w = VID.even(Math.max(320, Math.min(3840, width || 1280))), h = VID.even(w * sh / sw);
   const fps = a.fps, n = AM.frameCount(a, fps);
-  let sink;
-  try { sink = await VID.createVideoSink({ kind, w, h, fps }); } catch (e) { host.status(t('illustrate.export.failed', { error: e.message }), true); return; }
+  if (n > MAX_VIDEO_FRAMES) throw Object.assign(new Error(t('illustrate.anim.video_too_long', { n, max: MAX_VIDEO_FRAMES })), { code: 'too_long', n });
+  if ((kind === 'webm' || kind === 'mp4') && !(await VID.videoSupport(w, h, fps))[kind]) throw Object.assign(new Error(t('motion.video.noenc', { format: kind.toUpperCase() })), { code: 'no_encoder' });
+  const sink = await VID.createVideoSink({ kind, w, h, fps });
   const r = host.view.renderer, pr = r.getPixelRatio(), keep = S.animTime;
   if (S.overlay?.element) S.overlay.element.style.visibility = 'hidden';
   S.busy = true;
@@ -642,15 +645,97 @@ async function saveVideo(host, kind, width) {
       if (i % fps === 0) host.status(t('illustrate.anim.video_progress', { n: i + 1, of: n }), true);
     }
     const out = await sink.finish();
-    const name = safeName(S.doc.m.name) + '.' + out.ext;
-    host.downloadBlob(name, out.blob, out.mime);
-    host.status(t('illustrate.saved', { file: name }), true);
-  } catch (e) { sink.abort?.(); host.status(t('illustrate.export.failed', { error: e.message }), true); } finally {
+    return { ...out, name: safeName(S.doc.m.name) + '.' + out.ext, frames: n, fps, width: w, height: h };
+  } catch (e) { sink.abort?.(); throw e; } finally {
     S.busy = false;
     r.setPixelRatio(pr);
     if (S.overlay?.element) S.overlay.element.style.visibility = '';
     S.animTime = keep; drawScene(host); host.view.resize();
   }
+}
+async function saveVideo(host, kind, width) {
+  if (!S.doc?.m.anim || S.busy) return;
+  try {
+    const out = await renderVideo(host, kind, width);
+    host.downloadBlob(out.name, out.blob, out.mime);
+    host.status(t('illustrate.saved', { file: out.name }), true);
+  } catch (e) { host.status(e.code ? e.message : t('illustrate.export.failed', { error: e.message }), true); }
+}
+
+// ---------------------------------------------------------------------------------------------- from a script or an assistant (animate-tools.js)
+const sameExplode = (a, b, known) => JSON.stringify(a.steps.map((s) => [s.insts, s.dir, s.dist])) === JSON.stringify(b.steps.map((s) => [s.insts.filter((x) => known.has(x)), s.dir, s.dist]).filter((s) => s[0].length));
+/** What a script does to the manual, with the workspace's own functions. getHost() → the workspace host, show() switches to Illustrate.
+ *  mark() / fold(mark, label): the changes of one script run become one undo step of the manual. */
+export function scriptDesk(getHost, show) {
+  const free = () => { if (S.busy) throw new Error('Illustrate is busy (a video or a build is running): try again when it is done.'); };   // i18n-ignore: read by the script
+  const open = () => {
+    free();
+    show();
+    const host = getHost();
+    if (!S.doc) throw new Error('No manual is open: record an exploded view first (animation_record_explode), or open a manual in Illustrate.');   // i18n-ignore: read by the script
+    return host;
+  };
+  const needAnim = () => { if (!S.doc?.m.anim) throw new Error('There is no animation: record one first (animation_record_explode).'); };   // i18n-ignore: read by the script
+  const facts = () => ({ m: S.doc.m, base: shownScene() });
+  return {
+    peek: () => (S.doc ? { m: S.doc.m, base: shownScene() } : null),
+    /** Record the assembly's exploded view `view` into the manual of the open assembly, made now when there is none. */
+    async record(view, { start, step }) {
+      free();
+      show();
+      const host = getHost();
+      const src = openAssembly(host);
+      if (!src?.asm?.instances.length) throw new Error('Open an assembly first.');   // i18n-ignore: read by the script
+      const known = new Set(src.asm.instances.map((i) => i.id));
+      const ofThis = () => S.doc && S.doc.m.source.kind === 'partcraft-assembly' && S.doc.m.source.name === src.asm.name;
+      const has = () => { const e = S.doc.m.explodes.find((x) => x.id === view.id); return e && sameExplode(e, view, known); };
+      if (!ofThis() || !has()) {
+        if (S.doc?.dirty) throw new Error(ofThis() ? 'The exploded view changed since the manual was made, and the manual is not saved: use Illustrate › Update from the design, or save it.' : 'A manual of something else is open and not saved: save it first.');   // i18n-ignore: read by the script
+        await newFromOpenAssembly(host);
+        if (!ofThis() || !has()) throw new Error('The manual could not be made from the assembly: wait until the assembly is built and run again.');   // i18n-ignore: read by the script
+      }
+      const from = start ?? (S.doc.m.anim ? S.doc.m.anim.length : 0);
+      stopPlay(host);
+      const keys = S.doc.edit(t('illustrate.undo.anim_record'), (x) => TL.recordExplode(x, { ...x.scene, explode: { ref: view.id, t: 1 } }, { start: from, step }));
+      S.animTime = S.animTime ?? 0; S.open.add('anim');
+      drawScene(host); host.renderAll();
+      return { ...facts(), keys };
+    },
+    async clear() {
+      if (!S.doc?.m.anim) return false;
+      const host = open();
+      stopPlay(host); S.animTime = null;
+      S.doc.edit(t('illustrate.undo.anim_clear'), (x) => { x.anim = null; });
+      drawScene(host); host.renderAll();
+      return true;
+    },
+    async play({ from = 0, loop = false }) {
+      needAnim();
+      const host = open();
+      stopPlay(host);
+      S.animTime = Math.min(from, S.doc.m.anim.length); S.loop = loop; S.open.add('anim');
+      drawScene(host);
+      play(host);
+      return facts();
+    },
+    async video({ kind, width }) {
+      needAnim();
+      const host = open();
+      try { return await renderVideo(host, kind, width); } catch (e) {
+        if (e.code === 'no_encoder') throw new Error('This browser cannot encode ' + kind.toUpperCase() + ' video at this size: use ' + (kind === 'mp4' ? 'webm' : 'mp4') + ' or png.');   // i18n-ignore: read by the script
+        if (e.code === 'too_long') throw new Error('The animation is ' + e.n + ' frames; at most ' + MAX_VIDEO_FRAMES + ' can be saved. Make it shorter.');   // i18n-ignore: read by the script
+        throw e;
+      }
+    },
+    mark: () => ({ doc: S.doc, depth: S.doc ? S.doc.undoStack.length : 0 }),
+    fold(mark, label) {
+      if (!S.doc) return;
+      const d = S.doc === mark.doc ? mark.depth : 0;
+      if (S.doc.undoStack.length <= d) return;
+      S.doc.undoStack.length = d + 1;   // the oldest step of the run holds the state before it
+      S.doc.undoStack[d].label = label;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- the interactive file (TP.9)

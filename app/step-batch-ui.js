@@ -8,15 +8,13 @@
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as A from './assembly.js';
+import { filePicker, fromFile } from './file-pick.js';   // MW.382: the picker, shared with Several files
 
 const isStepish = (n) => /\.(step|stp|zip)$/i.test(n);
 
 export function mountStepBatch(mc) {
-  const { ST, status, openText, confirmDiscard, closeAssembly, download } = mc;
+  const { ST, status, openText, confirmDiscard, closeAssembly, download, settings, persist } = mc;
   let busy = false;
-
-  /** A File (or a host file) as { name, size, bytes() }. */
-  const fromFile = (f, name = f.name) => ({ name, size: f.size || 0, bytes: async () => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer())) });
 
   function reasonText(why) {
     if (!why) return t('step.batch.cannot_read');
@@ -58,11 +56,19 @@ export function mountStepBatch(mc) {
     const bar = el('div', { className: 'progress', role: 'progressbar', 'aria-label': t('step.batch.progress_label'), hidden: true }, el('div', { className: 'progress-bar', style: 'width:0%' }));
     const summary = el('p', { className: 'pc-note', dataset: { sbSummary: '' }, 'aria-live': 'polite' });
     const nameIn = el('input', { type: 'text', className: 'form-control', value: t('step.batch.project_default'), maxLength: 100, dataset: { sbName: '' }, 'aria-label': t('step.batch.project_name') });
-    const filesIn = el('input', { type: 'file', multiple: true, accept: '.step,.stp,.zip', className: 'visually-hidden', tabIndex: -1, 'aria-hidden': 'true', dataset: { sbFiles: '' } });
-    const folderIn = el('input', { type: 'file', multiple: true, className: 'visually-hidden', tabIndex: -1, 'aria-hidden': 'true', dataset: { sbFolderInput: '' } });
-    folderIn.setAttribute('webkitdirectory', '');
-    const bFiles = el('button', { type: 'button', className: 'btn-line btn-xs-cc', dataset: { sbPickFiles: '' } }, el('i', { className: 'bi bi-files', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_files'));
-    const bFolder = el('button', { type: 'button', className: 'btn-line btn-xs-cc', dataset: { sbPickFolder: '' } }, el('i', { className: 'bi bi-folder2-open', 'aria-hidden': 'true' }), ' ', t('step.batch.pick_folder'));
+    // how the parts are named; kept with PartCraft's other small choices. An add-on reader makes one part per file, so no choice then
+    const namesIn = el('select', { className: 'form-select', dataset: { sbPartNames: '' }, 'aria-describedby': 'pc-sb-names-help' },
+      el('option', { value: 'auto' }, t('step.batch.names_auto')), el('option', { value: 'solid' }, t('step.batch.names_solid')), el('option', { value: 'file' }, t('step.batch.names_file')));
+    const namesHelp = el('p', { className: 'pc-note', id: 'pc-sb-names-help', dataset: { sbNamesHelp: '' } });
+    const sayNames = () => { namesHelp.textContent = t('step.batch.names_' + namesIn.value + '_help'); };
+    namesIn.value = settings.stepPartNames;
+    sayNames();
+    namesIn.addEventListener('change', () => { settings.stepPartNames = namesIn.value; persist(); sayNames(); if (out) unread(); });
+    const pick = filePicker({ accept: '.step,.stp,.zip', keep: isStepish, host: () => mc.fileHost, folderId: 'partcraft-step-batch',
+      buttons: { files: t('step.batch.pick_files'), folder: t('step.batch.pick_folder') },
+      dataset: { files: 'sbPickFiles', folder: 'sbPickFolder', filesInput: 'sbFiles', folderInput: 'sbFolderInput' },
+      onList: (list) => setInputs(list), onEmptyFolder: () => { summary.textContent = t('step.batch.folder_empty'); } });
+    const { bFiles, bFolder, filesIn, folderIn } = pick;
     const bRun = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', disabled: true, dataset: { key: 'run', sbRun: '' } }, t('step.batch.read'));
     const bOpen = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', hidden: true, dataset: { key: 'open', sbOpen: '' } }, t('step.batch.open_project'));
     const bSave = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', hidden: true, dataset: { key: 'report', sbReport: '' } }, t('step.batch.save_report'));
@@ -101,36 +107,24 @@ export function mountStepBatch(mc) {
       const expanded = [];
       for (const f of list) expanded.push(f);
       inputs = inputs.concat(expanded);
+      unread();
+    };
+    /** What was read no longer fits (more files, another way of naming): read again. */
+    const unread = () => {
       out = null; bOpen.hidden = true; bSave.hidden = true; summary.textContent = '';
-      bRun.disabled = !inputs.length;
+      bRun.hidden = false; bRun.disabled = !inputs.length; bClose.textContent = t('app.btn.cancel');
       draw();
     };
-    filesIn.addEventListener('change', async () => { const fs = [...filesIn.files].map((f) => fromFile(f)); filesIn.value = ''; await setInputs(fs); });
-    folderIn.addEventListener('change', async () => {
-      const fs = [...folderIn.files].filter((f) => isStepish(f.name)).map((f) => fromFile(f, f.webkitRelativePath || f.name)); folderIn.value = '';
-      await setInputs(fs);
-      if (!fs.length) summary.textContent = t('step.batch.folder_empty');
-    });
-    bFiles.addEventListener('click', () => filesIn.click());
-    bFolder.addEventListener('click', async () => {
-      const host = mc.fileHost;
-      let folder = null;
-      try { folder = host && host.pickFolder ? await host.pickFolder({ write: false, id: 'partcraft-step-batch' }) : null; } catch { folder = null; }
-      if (!folder) { folderIn.click(); return; }   // a browser without a folder picker: the plain folder input
-      const rels = (await folder.list({ depth: 8 })).filter(isStepish).sort();
-      await setInputs(rels.map((rel) => ({ name: rel, size: 0, bytes: () => folder.read(rel) })));
-      if (!rels.length) summary.textContent = t('step.batch.folder_empty');
-    });
-
     const run = async () => {
       if (running || !inputs.length) return;
       running = true; stop = false;
-      bRun.hidden = true; bFiles.disabled = true; bFolder.disabled = true; nameIn.disabled = true; bStop.hidden = false; bar.hidden = false;
+      bRun.hidden = true; bFiles.disabled = true; bFolder.disabled = true; nameIn.disabled = true; namesIn.disabled = true; bStop.hidden = false; bStop.disabled = false; bar.hidden = false;
       const states = new Map();
       const fill = bar.firstElementChild;
       try {
         out = await SB.openMany(inputs, {
           name: nameIn.value.trim() || t('step.batch.project_default'),
+          partNames: namesIn.value,
           shouldStop: () => stop,
           addon: addonReader(dlg),
           onProgress: (e) => {
@@ -141,10 +135,10 @@ export function mountStepBatch(mc) {
         });
       } catch (err) {
         summary.textContent = t('step.batch.run_failed', { why: String(err && err.message ? err.message : err) });
-        running = false; bStop.hidden = true; bRun.hidden = false; bFiles.disabled = false; bFolder.disabled = false; nameIn.disabled = false;
+        running = false; bStop.hidden = true; bRun.hidden = false; bFiles.disabled = false; bFolder.disabled = false; nameIn.disabled = false; namesIn.disabled = false;
         return;
       }
-      running = false; bStop.hidden = true; bar.hidden = true; bFiles.disabled = false; bFolder.disabled = false; nameIn.disabled = false;
+      running = false; bStop.hidden = true; bar.hidden = true; bFiles.disabled = false; bFolder.disabled = false; nameIn.disabled = false; namesIn.disabled = false;
       const c = out.counts;
       summary.textContent = t('step.batch.summary', { files: c.files, opened: c.opened, warnings: c.warnings, failed: c.failed, parts: c.parts, instances: c.instances })
         + (out.skipped.length ? ' ' + t('step.batch.skipped_n', { n: out.skipped.length }) : '') + (stop || out.stopped ? ' ' + t('step.batch.stopped') : '');
@@ -159,13 +153,14 @@ export function mountStepBatch(mc) {
     bSave.addEventListener('click', () => { if (out) download(new TextEncoder().encode(report(out, nameIn.value || t('step.batch.project_default'))), 'step-batch-report.csv', 'text/csv'); });
     // files dropped on the dialog
     dlg.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-    dlg.addEventListener('drop', async (e) => { e.preventDefault(); if (running) return; const fs = [...(e.dataTransfer?.files || [])].filter((f) => isStepish(f.name)).map((f) => fromFile(f)); await setInputs(fs); });
+    dlg.addEventListener('drop', async (e) => { e.preventDefault(); if (running) return; await setInputs(pick.fromDrop(e.dataTransfer?.files)); });
 
     dlg.append(
       el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'pc-sb-h' }, t('step.batch.title'))),
       el('div', { className: 'pc-dialog-text' }, intro, facts,
         el('div', { className: 'd-flex flex-wrap gap-2 mb-2' }, bFiles, bFolder, filesIn, folderIn),
         el('label', { className: 'pc-mesh-row' }, el('span', {}, t('step.batch.project_name')), nameIn),
+        ...(viaAddon ? [] : [el('label', { className: 'pc-mesh-row mt-2' }, el('span', {}, t('step.batch.part_names')), namesIn), namesHelp]),
         bar, summary, rowsEl),
       el('div', { className: 'pc-dialog-foot' }, bClose, bStop, bSave, bRun, bOpen));
     dlg.addEventListener('click', (e) => { const b = e.target.closest('button[data-key]'); if (b && (b.dataset.key === 'cancel')) dlg.close(); });

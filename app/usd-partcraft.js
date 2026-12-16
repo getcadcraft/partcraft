@@ -15,6 +15,7 @@
  * `cadcraft:density` (g/cm³), `cadcraft:volume` (m³), `cadcraft:mass` (kg, with a material); on each instance its name.
  */
 import { UsdBuilder, V } from './usd/index.js';
+import { weightMaterial } from './body-material.js';   // 0.15 MW.798
 
 const A = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];   // Y up → Z up as a column-major matrix: (x, y, z) → (x, −z, y)
 const AI = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
@@ -34,7 +35,7 @@ function body(b, prim, mesh, mat) {
   const nt = mesh.indices.length / 3;
   b.mesh(prim, 'Body', { points: pts, counts: new Int32Array(nt).fill(3), indices: Int32Array.from(mesh.indices) }, { material: mat });
 }
-function partData(b, prim, part, stats) {
+function partData(b, prim, part, stats, weight = part.material) {
   const S = (n, v) => { if (v !== null && v !== undefined && v !== '') b.attr(prim, n, 'string', String(v), { custom: true, uniform: true }); };
   S('cadcraft:partNumber', part.number || part.drawing?.title?.number || null);
   if (part.material) {
@@ -43,7 +44,7 @@ function partData(b, prim, part, stats) {
   }
   if (stats && Number.isFinite(stats.volume)) {
     b.attr(prim, 'cadcraft:volume', 'double', stats.volume * 1e-9, { custom: true, uniform: true, meta: unit('m3') });
-    if (part.material && Number.isFinite(part.material.density)) b.attr(prim, 'cadcraft:mass', 'double', stats.volume * part.material.density * 1e-6, { custom: true, uniform: true, meta: unit('kg') });
+    if (weight && Number.isFinite(weight.density)) b.attr(prim, 'cadcraft:mass', 'double', stats.volume * weight.density * 1e-6, { custom: true, uniform: true, meta: unit('kg') });
   }
 }
 const material = (b, part) => b.material(part.material ? 'm_' + part.material.name : 'Part', { base_color: [0.6, 0.62, 0.65], base_metalness: part.material && /steel|alum|iron|brass|copper|metal/i.test(part.material.name) ? 1 : 0, specular_roughness: 0.4 }, { displayName: part.material ? part.material.name : 'Part' });
@@ -52,7 +53,7 @@ export function partUsd(part, regen, { format = 'usdz', name = 'Part' } = {}) {
   if (!regen?.mesh) throw new Error('partUsd: the part has no solid');   // i18n-ignore: the caller checks first
   const b = new UsdBuilder({ app: 'PartCraft', source: name, doc: part.name || name });
   const p = b.group(b.root, part.name || 'Part', { kind: 'component', displayName: part.name || 'Part' });
-  partData(b, p, part, regen.stats);
+  partData(b, p, part, regen.stats, weightMaterial(part, regen));
   body(b, p, regen.mesh, material(b, part));
   return { data: format === 'usdz' ? b.usdz() : b.write(format), report: { parts: 1, instances: 1 } };
 }
@@ -69,7 +70,7 @@ export function assemblyUsd(asm, builds, world, { format = 'usdz', name = 'Assem
     if (!built?.mesh) continue;
     if (!root) root = b.layer.addPrim('/', 'Prototypes', { specifier: 'class' });
     const p = b.prim(root, part.name || pid, 'Xform', { displayName: part.name || pid });
-    partData(b, p, part, built.stats);
+    partData(b, p, part, built.stats, weightMaterial(part, built));
     body(b, p, built.mesh, material(b, part));
     protos.set(pid, p);
   }

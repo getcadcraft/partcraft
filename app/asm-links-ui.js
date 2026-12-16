@@ -11,6 +11,7 @@ import * as A from './assembly.js';
 import * as P from './part.js';
 import * as V from './vec.js';
 import * as L from './asm-links.js';
+import { sameSolid } from './asm-geo-key.js';   // 0.15 MW.881
 import { createLinkHost, linkStore } from './asm-links-host.js';
 import { isAssemblyText } from './asm-sub-ui.js';
 
@@ -41,6 +42,7 @@ export function createPartLinks(ctx) {
   }
   async function onOpen() {
     seen.clear(); cache.clear();
+    ctx.replace?.()?.forget();   // MW.854: another assembly's changed faces are not this one's
     if (!files().length) return;
     await check({ quiet: true });
     const n = changedCount();
@@ -82,15 +84,26 @@ export function createPartLinks(ctx) {
     await asmBuilt();
     const entry = ST.asm.parts[pid];
     if (!entry) return;
+    // 0.15 MW.881: only looks or names differ from the part whose solid is in hand: taken in as it is, nothing is built
+    const have = ST.asmBuilds.get(pid);
+    if (!entry.cfg && have?.src === entry.part && sameSolid(have, d.part, ST.useExact) && L.fileHash(d.part) !== L.fileHash(entry.part)) {
+      commitAsm(label, () => L.applyLooksUpdate(ST.asm, pid, d.part, { file: d.file, size: d.size, at: d.at }));
+      seen.set(d.file, { hash: L.fileHash(d.part) });
+      renderAll(); highlightAsm();
+      status(t('mw881.updated', { file: nameOf(d.file) }), true);
+      return true;
+    }
     const nextBuild = await buildPart(d.part);
     if (!nextBuild.mesh) { status(t('app.asm.no_solid', { file: nameOf(d.file) }), true); return; }
     let plan;
     try { plan = L.planLinkUpdate(ST.asm, pid, d.part, { builds: ST.asmBuilds, nextBuild }); } catch (e) { status(e.message, true); return; }
     if (!plan) { commitAsm(label, () => L.touchLink(ST.asm, pid, d.part, { file: d.file, size: d.size, at: d.at })); status(t('mw359.uptodate', { file: nameOf(d.file) }), true); return; }
-    commitAsm(label, () => L.applyLinkUpdate(ST.asm, plan, d.part, { file: d.file, size: d.size, at: d.at, world: ST.asmPlace?.world || null }));
+    const done = commitAsm(label, () => L.applyLinkUpdate(ST.asm, plan, d.part, { file: d.file, size: d.size, at: d.at, world: ST.asmPlace?.world || null }));
+    ctx.replace?.()?.noteChanges(plan, done.pid);   // MW.854: joint faces that are not as they were
     seen.set(d.file, { hash: L.fileHash(d.part) });
     const lost = [...plan.lost.map((r) => r.name)];
-    status(t(lost.length ? 'mw359.updated_lost' : 'mw359.updated', { file: nameOf(d.file), kept: plan.kept.length + plan.moved.length, names: lost.join(', ') }), true);
+    if (plan.changed.length || lost.length) { ST.asmSel = null; renderAll(); highlightAsm(); }   // MW.854: the list is in the assembly's own panel
+    status(t(lost.length ? 'mw359.updated_lost' : 'mw359.updated', { file: nameOf(d.file), kept: plan.kept.length + plan.moved.length, names: lost.join(', ') }) + (plan.changed.length ? ' ' + t('mw854.changed.status', { n: plan.changed.length }) : ''), true);
   }
 
   async function update(file) {
@@ -140,7 +153,11 @@ export function createPartLinks(ctx) {
     let plan;
     try { plan = L.planLinkInstance(ST.asm, instId, d.part, { builds: ST.asmBuilds, nextBuild }); } catch (e) { status(e.message, true); return; }
     if (!plan) commitAsm(t('mw359.undo_link'), () => L.linkAsIs(ST.asm, inst.part, d.part, { file: d.file, size: d.size, at: d.at }));
-    else commitAsm(t('mw359.undo_link'), () => L.applyLinkInstance(ST.asm, plan, d.part, { file: d.file, size: d.size, at: d.at, world: ST.asmPlace?.world || null }));
+    else {
+      const done = commitAsm(t('mw359.undo_link'), () => L.applyLinkInstance(ST.asm, plan, d.part, { file: d.file, size: d.size, at: d.at, world: ST.asmPlace?.world || null }));
+      ctx.replace?.()?.noteChanges(plan, done.pid);
+      if (plan.changed.length) { ST.asmSel = null; renderAll(); highlightAsm(); }
+    }
     seen.set(d.file, { hash: L.fileHash(d.part) });
     status(t('mw359.linked', { file: nameOf(d.file), lost: plan ? plan.lost.length : 0 }), true);
   }

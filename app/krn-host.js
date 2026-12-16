@@ -42,7 +42,7 @@ export function krnWords(regen, X, part) {
   if (!fb) return '';
   const why = X.why(fb.why, fb.vars), r = regen.results && regen.results.get(fb.feature);
   if (r) r.warning = (r.warning ? r.warning + ' ' : '') + X.t('feature.fallback', { why });
-  if (r && r.status === 'skipped' && /^(combine|movebody|scalebody|split|removebody|pathpattern)$/.test((part && part.features.find((x) => x.id === fb.feature) || {}).type || '')) r.message = X.t('feature.fallback.left_out', { why });   // 0.13: the mesh kernel's own words ("needs Exact Solids") would contradict the add-on being on
+  if (r && r.status === 'skipped' && /^(combine|movebody|scalebody|split|removebody|pathpattern|weld|offsetbody)$/.test((part && part.features.find((x) => x.id === fb.feature) || {}).type || '')) r.message = X.t('feature.fallback.left_out', { why });   // 0.13: the mesh kernel's own words ("needs Exact Solids") would contradict the add-on being on
   // a sweep or a loft the mesh kernel left out must not say "switch Exact Solids on" while it is on
   for (const f of (part && part.features) || []) { const s = (f.type === 'sweep' || f.type === 'pipe' || f.type === 'loft') && regen.results && regen.results.get(f.id); if (s && s.status === 'skipped') s.message = X.t('feature.fallback.left_out_swept', { why }); }
   return X.t('status.fallback', { name: nameOf(part, fb.feature), why });

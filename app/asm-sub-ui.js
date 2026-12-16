@@ -15,6 +15,7 @@ import * as SUB from './asm-sub.js';
 import * as CP from './asm-couple.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { readSize } from './typed-size.js';   // 0.14 MW.164
 
 export const isAssemblyText = (text) => /"format"\s*:\s*"partcraft-assembly"/.test(String(text).slice(0, 400));
@@ -71,7 +72,7 @@ export function createAsmLinks(ctx) {
     try { SUB.insertSub(JSON.parse(JSON.stringify(asm())), src, { at }); } catch (err) { status(err.message); return; }   // tried on a copy first: a refusal changes nothing
     const g = ctx.commitAsm(t('asm.sub.undo.insert'), () => SUB.insertSub(asm(), src, { at, linked: how === 'link', file: name }));
     select('sub', g.id);
-    status(t(how === 'link' ? 'asm.sub.insert.done_linked' : 'asm.sub.insert.done', { name: g.name, n: SUB.subMembers(asm(), g.id).length, file: name }), true);
+    status(t(how === 'link' ? 'asm.sub.insert.done_linked' : 'asm.sub.insert.done', { name: g.name, n: SUB.subMembers(asm(), g.id).length, file: name }) + (src.cuts?.length ? ' ' + t('mw782.sub_cuts', { n: src.cuts.length }) : ''), true);   // MW.782: a file's own cuts are not brought in
   }
 
   async function updateText(gid, text, name) {
@@ -137,7 +138,7 @@ export function createAsmLinks(ctx) {
     const free = A.freeIds(asm()).has(g.root);
     const dl = el('dl', { className: 'pc-dl', dataset: { subFacts: g.id } });
     ctx.fill(dl, [
-      [t('asm.sub.f.source'), g.source.name],
+      [t('asm.sub.f.source'), g.source.name || t('mw765.made_here')],   // 0.15 MW.765
       [t('asm.sub.f.kind'), g.source.linked ? t('asm.sub.f.linked', { file: g.source.file }) : t('asm.sub.f.copy')],
       [t('app.asm.facts_instances'), members.length],
       [t('app.inst.position'), members.some((i) => i === asm().instances[0]) ? t('app.inst.grounded') : free ? t('app.inst.not_joined') : t('app.inst.by_joints')]]);
@@ -150,11 +151,11 @@ export function createAsmLinks(ctx) {
     if (SUB.editedHere(asm(), g.id)) nodes.push(msg(t('asm.sub.edited_note')));
     if (free && !g.parent) {
       const d = [0, 0, 0];
-      const ins = ['X', 'Y', 'Z'].map((ax, k) => { const i = el('input', { type: 'number', className: 'pc-input', id: 'pc-sub-move-' + ax.toLowerCase(), value: '0', step: 'any', dataset: { subMove: ax.toLowerCase() } }); i.addEventListener('change', () => { d[k] = Number(i.value) || 0; }); return i; });
+      const ins = ['X', 'Y', 'Z'].map((ax, k) => { const i = el('input', { type: 'number', className: 'pc-input', id: 'pc-sub-move-' + ax.toLowerCase(), value: '0', step: 'any', dataset: { subMove: ax.toLowerCase() } }); i.dataset.pcNum = '1'; PU.boxFor(i, 0); i.addEventListener('change', () => { d[k] = PU.boxMm(i.value) || 0; }); return i; });
       nodes.push(el('div', { className: 'pc-block pc-props' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.move.title')),
         ...field(t('ui.asm.move.delta', { axis: 'X' }), ins[0]), ...field(t('ui.asm.move.delta', { axis: 'Y' }), ins[1]), ...field(t('ui.asm.move.delta', { axis: 'Z' }), ins[2]),
         el('span', { className: 'span pc-actions' }, btn(t('ui.asm.move.go'), () => {
-          ins.forEach((i, k) => { d[k] = Number(i.value) || 0; });
+          ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; });
           try {
             const root = ctx.instById(g.root);
             const to = A.movePlace(root.place, { move: [...d] });
@@ -189,7 +190,7 @@ export function createAsmLinks(ctx) {
   // ---------------------------------------------------------------- couplings
   const valueWords = (k) => t('asm.joint.value.' + k.toLowerCase());
   const endWords = (e) => t('asm.couple.end', { joint: ctx.jointById(e.joint)?.name || e.joint, value: valueWords(e.key) });
-  const values = () => asm().joints.flatMap((j) => A.JOINT_DOF[j.type].map((k) => [j.id + '|' + k, endWords({ joint: j.id, key: k })]));
+  const values = () => asm().joints.flatMap((j) => A.dofOf(j).map((k) => [j.id + '|' + k, endWords({ joint: j.id, key: k })]));
   const parseEnd = (s) => { const [joint, key] = s.split('|'); return { joint, key }; };
   const camText = (pts) => pts.map((p) => p[0] + ' ' + p[1]).join('\n');
   const parseCam = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[\s,;]+/).map(Number));
@@ -225,7 +226,7 @@ export function createAsmLinks(ctx) {
     const all = values();
     if (all.length < 1 || !asm().joints.length) { status(t('asm.couple.need_joints')); return; }
     const selected = ST.asmSel?.kind === 'joint' ? ctx.jointById(ST.asmSel.id) : null;
-    const first = preset.driver || (selected && A.JOINT_DOF[selected.type].length ? selected.id + '|' + A.JOINT_DOF[selected.type][0] : all[0]?.[0]);
+    const first = preset.driver || (selected && A.dofOf(selected).length ? selected.id + '|' + A.dofOf(selected)[0] : all[0]?.[0]);
     const d = { type: 'gear', driver: first, driven: all.find((v) => v[0] !== first)?.[0] || first, za: 20, zb: 40, diameter: 20, lead: 2, cam: '0 0\n180 10\n360 0', smooth: true, reverse: false };
     let error = '';
     for (;;) {
@@ -275,7 +276,7 @@ export function createAsmLinks(ctx) {
     phase.dataset.couplePhase = '';
     grid.push(...field(t(c.type === 'cam' ? 'asm.couple.phase_cam' : 'asm.couple.phase'), phase));
     const nowV = ctx.jointById(c.driven.joint)?.[c.driven.key] ?? 0;
-    grid.push(el('span', { className: 'k' }, t('asm.couple.now')), el('span', { dataset: { coupleNow: '' } }, f3(nowV) + (CP.unitOf(c.driven.key) === 'deg' ? '°' : ' mm')));
+    grid.push(el('span', { className: 'k' }, t('asm.couple.now')), el('span', { dataset: { coupleNow: '' } }, (CP.unitOf(c.driven.key) === 'deg' ? f3(nowV) + '°' : PU.sentence(f3(nowV) + ' mm'))));
     const nodes = [el('div', { className: 'pc-props' }, ...grid)];
     for (const p of ST.asmPlace?.problems || []) if (p.coupling === c.id) nodes.push(msg(p.message, 'is-error'));
     nodes.push(el('div', { className: 'pc-block pc-actions' }, btn(t('asm.couple.remove'), () => { ctx.commitAsm(t('asm.couple.undo.remove'), () => CP.removeCoupling(asm(), c.id)); select(null, null); status(t('app.asm.removed', { name: c.name })); }, 'pc-btn btn-line btn-danger btn-xs-cc is-danger', { dataset: { coupleRemove: '' } })));
@@ -284,7 +285,7 @@ export function createAsmLinks(ctx) {
 
   /** In a joint's panel: the couplings it is part of, and the button to make one. */
   function jointSections(j) {
-    if (!A.JOINT_DOF[j.type].length) return [];
+    if (!A.dofOf(j).length) return [];
     const mine = (asm().couplings || []).filter((c) => c.driver.joint === j.id || c.driven.joint === j.id);
     return [el('div', { className: 'pc-block', dataset: { jointCouplings: '' } }, el('span', { className: 'pc-props-sub' }, t('asm.couple.title')),
       mine.length ? el('ul', { className: 'pc-list' }, ...mine.map((c) => el('li', {}, el('span', { className: 'grow' }, t('asm.couple.row', { name: c.name, driver: endWords(c.driver), driven: endWords(c.driven) })),

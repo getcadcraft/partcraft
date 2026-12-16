@@ -3,7 +3,7 @@ title: Sheet metal: flanges, hems, bends and the flat pattern
 summary: Start a sheet metal part from a sketch or from a thin solid, set its thickness, bend radius, K-factor or bend table once, add flanges, hems, jogs and sketched bends, close corners, rip a corner or a wall so it can unfold, and lay it flat as a DXF for cutting.
 section: tasks
 order: 94
-keywords: flat pattern, unfold, development, developed length, bend allowance, bend deduction, bend table, bend line, dxf for laser, laser cutting, sheet metal, base flange, edge flange, flange, flange up to a point, flange length from a sketch point, perforate, perforated sheet, hole field, guard, speaker cover, filter plate, miter flange, mitre flange, contour flange, hem, teardrop hem, rolled hem, jog, joggle, sketched bend, corner closure, corner seam, seam between walls, corner gap, corner relief at bends, rip, rip a corner, slit, open a box to unfold, closes on itself, convert to sheet metal, collar, tongue, lanced tab, pre-pierced hole, curved flange, flanged hole, bend, bend radius, k-factor, k factor, thickness, gauge, relief, bend relief, channel, bracket, enclosure, box, bent sheet
+keywords: flat pattern, unfold, development, developed length, bend allowance, bend deduction, bend table, bend line, dxf for laser, laser cutting, sheet metal, base flange, edge flange, flange, flange segments, segmented flange, split flange, several flanges on one edge, trim to bend, flange up to a point, flange length from a sketch point, flange outline sketch, shaped flange, tab with holes, rounded flange, perforate, perforated sheet, hole field, guard, speaker cover, filter plate, miter flange, mitre flange, contour flange, hem, teardrop hem, rolled hem, jog, joggle, sketched bend, corner closure, corner seam, seam between walls, join by bend, join two walls with a bend, corner gap, corner relief at bends, rip, rip a corner, slit, open a box to unfold, closes on itself, convert to sheet metal, collar, tongue, lanced tab, pre-pierced hole, curved flange, flanged hole, bend, bend radius, k-factor, k factor, thickness, gauge, relief, bend relief, slit relief, tear relief, rip relief, channel, bracket, enclosure, box, bent sheet
 ---
 
 Sheet metal parts start with a **Base flange** (or with a thin solid you convert: see below). It sets the sheet for the whole part: its **thickness**, the **inside bend radius**, the **K-factor** and, if you have one, your **bend table**. Everything bent after it uses those, so the part stays one sheet that can be laid flat.
@@ -41,7 +41,25 @@ Under {{ui:Bend table}} in the Base flange or Convert panel, paste your shop's f
 
 - **Angle (°)** from 1 to 180. **Length (mm)** is the straight leg after the bend.
 - **Bend the other way** bends it from the other face.
-- **Offset at the start** and **Offset at the end** shorten a straight flange from each end of the edge. **Bend relief** cuts a slot beside an offset end; its depth is the bend radius plus the thickness.
+- **Offset at the start** and **Offset at the end** shorten a straight flange from each end of the edge. **Bend relief** says what happens to the plate beside an offset end: {{ui:Rectangular slot}} cuts a slot of the **Relief width**, its depth the bend radius plus the thickness; {{ui:Slit}} removes no material and only slits the sheet; {{ui:None}} does neither. A slit is one cut line in the flat pattern, from the plate's edge inward, square to the edge and as long as the slot would be deep. It is on the cut layer of the DXF, and the area and outline are those of the plate with no slot. A slit has no width, so the 3D part looks as it does with {{ui:None}}. It gives the bend no extra room, so it suits thin sheet. A nest of flat patterns (Nest on sheets) holds closed outlines only and leaves slits out; the app says so.
+
+### Several flange pieces on one edge
+
+In the lab. One Edge flange can be split into several pieces along its straight edge, each with its own place, width, length and angle.
+
+1. Select the flange and tick {{ui:Split into segments}}. The first piece takes the flange's length and angle.
+2. Press {{ui:Add segment}} for each further piece. It goes into the widest free stretch of the edge. One flange takes up to 64 pieces.
+3. Set **Start along edge (mm)**, **Width (mm)**, **Length (mm)** and **Angle (°)** for each. **Edge length** above the list shows how much edge there is. The small × removes a piece.
+
+- With a **Rectangular slot** relief, a slot is cut beside every piece end that is not an end of the edge. Where two slots would meet, the whole space between the pieces is cut. **Slit** puts one cut line at each of those ends.
+- Pieces that overlap or touch, or run past the end of the edge, are refused, and the feature says which and why. Leave at least 2 % of the thickness (never under 0.01 mm) between two pieces.
+- Segments replace the offsets, the single length and angle, and {{ui:Up to point}}. Untick {{ui:Split into segments}} to go back to one flange. A flange on a curved edge cannot be split.
+- The flat pattern and its DXF show every piece with its own bend line.
+- A part with segments cannot be opened by an older PartCraft.
+
+:::note
+Not tried: segments with {{ui:Bend the other way}}.
+:::
 
 ### End a flange at a point
 
@@ -60,6 +78,43 @@ In the lab. An edge flange can end level with a point instead of having a typed 
 ### On a curved edge
 
 A flange on a circular edge (round a disc, a rounded end or a hole) runs the whole edge. Metal cannot bend along a curve without stretching or shrinking, so its flat is **an estimate** measured radially with the same bend allowance. PartCraft says so on the feature and under the flat. Cut a test piece before cutting many.
+
+## A flange with a shape of its own
+
+In the lab. The flat leg of an edge flange can take its outline and its holes from a sketch, so a tab with a rounded end and two screw holes is drawn once and comes out bent in the part and unbent in the flat pattern.
+
+Pick the flange. Then either:
+
+- press {{ui:Sketch an outline}}: a sketch opens that starts as the present rectangle. Change it to the shape you want and finish the sketch; or
+- choose a sketch you already have in the {{ui:Outline}} list. A sketch drawn after the flange is moved above it.
+
+**How the sketch is read.** The sketch stands for the flat leg itself, whatever plane it was drawn on:
+
+- **X** runs along the picked edge, from its left end as seen from inside the bend. {{ui:Bend the other way}} turns the flange over, so X then starts at the other end.
+- **Y** runs out from the end of the bend. Y = 0 is the bend line.
+
+A sketch made with {{ui:Sketch an outline}} shows the bend line and the two ends of the edge as fixed reference lines.
+
+**What the sketch needs.**
+
+- One closed outline with **one straight side on Y = 0**, between the ends of the edge. That side sets how wide the bend is, and the bend reliefs are cut where it stops short of an end.
+- Nothing below Y = 0.
+- Closed shapes inside the outline are holes through the leg. They may not touch the outline, the bend line or each other.
+
+An open or crossing outline, a second separate shape, a side past the end of the edge or a hole across the bend line is refused, and the flange says why. A curved edge cannot take an outline, a flange with an outline cannot be split into segments, and {{ui:Corner}} closure needs rectangular flanges.
+
+{{ui:Offset at the start}}, {{ui:Offset at the end}}, {{ui:Length}} and {{ui:Up to point}} are not used with an outline. Choose {{ui:Rectangle}} in the {{ui:Outline}} list to have them, and the rectangle, back. Editing the sketch rebuilds the flange and the flat pattern. Deleting the sketch deletes the flange with it, as for other features. A part with a flange like this cannot be opened by an older PartCraft.
+
+### Try it: a tab with a round end and two holes
+
+1. Sketch a 100 × 60 rectangle and make it a {{ui:Base flange}}, 2 mm thick with a bend radius of 2 mm and a K-factor of 0.44.
+2. Click one of its 100 mm edges and add an {{ui:Edge flange}} at 90°.
+3. In the flange's panel press {{ui:Sketch an outline}}. Select the four sides of the rectangle and press {{key:Delete}}. Leave the reference lines.
+4. With the line tool, draw up from the bend line and back: a 10 mm side 30 mm from the left end of the edge, 40 mm along the bend line, and a second 10 mm side up.
+5. With the arc tool, join the tops of the two sides with a half circle of radius 20 mm, so the tab is 30 mm high.
+6. Draw two circles of 5 mm diameter, 12 mm above the bend line, 10 mm and 30 mm in from the tab's left side. Finish the sketch.
+
+The bend is 40 mm long with a relief slot at each end, and the tab has both holes. Press {{ui:Lay flat}}: the blank is 100 × 94.524 mm, and each hole center lies 14.262 mm beyond the bend line (12 mm plus half the bend allowance). Open the sketch again, drag a hole and finish: the flange and the flat pattern follow.
 
 ## Miter flange
 
@@ -89,7 +144,19 @@ The sheet must have straight sides across the whole width of a bend. A hole or n
 
 ## Corner closure
 
-With two **90° edge flanges** on edges square to each other, choose {{ui:Corner closure}}: the first covers the second, the second covers the first, or both stop where their inner faces meet. Only the legs are lengthened, so a small opening stays at the foot of the corner. For other corners use a miter flange.
+With two **90° edge flanges** on edges square to each other, choose {{ui:Corner closure}}: the first covers the second, the second covers the first, or both stop where their inner faces meet. For those three choices only the legs are lengthened, so a small opening stays at the foot of the corner. For other corners use a miter flange.
+
+In the lab. {{ui:Trim to bend}} goes the other way: both walls, bend and leg, are cut back to where the other wall bends, so they do not run into each other. It works with any angle, on edges square to each other that meet at an outside corner.
+
+- **Gap (mm)** is the shortest distance between the two walls. With walls up to 90° it is exactly the gap; walls that lean back over the sheet are cut further so that they clear each other.
+- With flanges in segments, the two pieces that reach the corner are trimmed.
+- The flat pattern and its DXF show the shorter walls and bend lines.
+- A wall too narrow for what has to come off it is refused, with the length.
+- A part with this choice cannot be opened by an older PartCraft.
+
+:::note
+Tried with walls of 90° and 135°. Not tried: other angles, and an exported solid of a trimmed corner.
+:::
 
 ## Corner seam between walls
 
@@ -106,6 +173,29 @@ Only the walls are lengthened or cut back. The bends are not changed, so a small
 
 :::note
 Not tried: walls that meet at other than a right angle. Not built: seams on rolled walls or on a flange of a curved edge.
+:::
+
+## Join two walls with a bend
+
+In the lab. **Join by bend** takes two separate sheet metal walls that do not touch and joins them with one bend, so the part is one body and unfolds as one sheet.
+
+1. Make each wall with its own {{ui:Base flange}}, of the same thickness.
+2. Choose {{ui:Join by bend}} in the Sheet metal list.
+3. Click the **end edge** of one wall (one of the two long edges of the face that will meet the bend), then the end edge of the other wall. {{key:Esc}} cancels. You can also pick both first with {{key:Shift}}+click.
+
+Each wall is trimmed or extended to where the bend starts. The panel shows the **Bend angle** and what was done to each wall. The bend has the radius of the first wall's sheet; switch off {{ui:Use the sheet's bend radius}} to type another. Change a wall or the radius later and the join is rebuilt. The bend allowance follows the first wall's K-factor or bend table, and the bend is in the flat pattern and the bend table like any other.
+
+If you extend the walls, the new strip and the bend are as wide as the part of the two edges that lie beside each other. Join by bend refuses, and says why, when the edges are not parallel, when the walls differ in thickness, when a wall is too short for the bend, or when both edges are on the same sheet.
+
+### Try it: two plates at a right angle
+
+1. On the front base plane, sketch a rectangle from 10, 0 to 30, 50 and make a {{ui:Base flange}} 2 thick with radius 2.
+2. On the right base plane, sketch a second rectangle that stands above the first plate without touching it, and make another {{ui:Base flange}} 2 thick.
+3. Choose {{ui:Join by bend}} and click the two edges that face each other.
+4. Press {{ui:Lay flat}}: one outline with one bend line.
+
+:::note
+Not built: edges that are not parallel, two bends with a wall between them (a jog between walls), walls of different thickness, and the exact kernel.
 :::
 
 ## Rip
@@ -133,14 +223,24 @@ A part with a Rip or a Corner seam cannot be opened by an older PartCraft.
 
 ## Convert a thin solid
 
-For a solid made another way (an extruded L, a shelled-out bracket, a part from a file): click the flat face you want the flat seen from and choose {{ui:Convert to sheet metal}}. The solid must be **one thickness**, made of flat faces and bends. PartCraft finds the thickness and the bends; the solid itself is not changed.
+For a solid made another way (an extruded L, a shelled-out bracket, a part from a file): click the flat face you want the flat seen from and choose {{ui:Convert to sheet metal}}. The solid must be **one thickness**, made of flat faces and bends. PartCraft finds the thickness and the bends; the solid itself is not changed unless you give the bends a new inside radius (below).
 
-- A rounded bend is unfolded with its own inside radius.
+- A rounded bend is unfolded with its own inside radius, unless you gave the bends a new one (see *New inside radius*).
 - A **sharp** corner stays sharp in the solid; the flat treats it as a bend with the radius in the panel.
 - A shape that closes on itself (a tube, a box with every side joined) cannot be laid flat as it is: [Rip](topic:sheet-metal#rip) the corners that have to open.
 - A **tongue** (a tab cut on three sides inside a face and bent up out of it) is read as a leg hinged by one bend. When its other sides border one opening of the face it hangs from, the flat lays it back in that opening and shows the three-side cut and the bend line. The panel counts it.
 - A **collar** (a short round wall on the edge of a hole, joined to the face by a round bend) is laid flat as a hole pierced **before** bending. Its diameter comes from the length of the neutral fibre: the bend allowance (inside radius, thickness and K-factor) plus the straight height of the wall, taken off the radius where the bend starts. The panel says it: *Found: 2 mm thick, 0 bends, 0 tongues, 1 collars (pre-pierced hole 10.952 mm)*.
 - A collar is refused, with the reason, when its wall is not the thickness of the sheet, when it is not square to its face, or when its corner is sharp (give the corner a bend radius in the solid first). Collars on curved faces and parts from a file whose walls are not exactly one thickness are not covered yet.
+
+### New inside radius for the bends
+
+A part from a file often comes with a bend radius the shop does not use. Convert can give the bends a new one, in the solid itself:
+
+- Tick {{ui:New inside radius for the bends}} and type the radius in {{ui:Inside radius of all bends}}. Every bend of the solid is rebuilt with that inside radius (the outside radius is that plus the thickness); the walls stay on their planes. A **sharp** corner becomes a real round bend of that radius. Leave the box unticked and the solid is read as it is, exactly as before.
+- For single bends, click the round face of a bend (or the edge of a sharp corner) in the view, press {{ui:Pick a bend}} and type its radius in the list {{ui:Single bends}}. A bend in the list keeps its own radius; the other bends take the radius of the box above, or stay as they are when it is not ticked. {{ui:Remove}} takes a bend out of the list.
+- The line under the panel says how many bends were rebuilt and from which radii. The flat, the bend lines, flanges and hems added later, and {{ui:Check sheet metal}} use the new radii. The setting changes the solid (its faces and its volume), not only the flat; one undo step takes it back.
+- A new radius is refused, in words, when its tangent line would pass the end of a wall (the message names the wall and the largest radius that fits), when a hole, a cut-out or another bend lies within its reach, when the bend is under 5° or over 175°, and when the bend is a collar or the hinge of a tongue.
+- The wall faces keep their names; the two new round faces are named from the two walls they join, so a flange or a reference to them still finds them when another bend is added.
 
 After converting you can add flanges and hems to it.
 
@@ -175,6 +275,27 @@ A sketch outline that crosses a bend line is refused ("the field reaches into a 
 :::
 
 A part with a Perforate, or with a grid sized by pitch, cannot be opened by an older PartCraft.
+
+## Formed shapes: dimple, round emboss, louver, bridge
+
+Choose **Formed shape** in the Sheet metal list to put a shape at every point of a sketch drawn on a flat wall of the sheet. The sketch holds only free points (a point used by a line, arc or circle is not a place). Pick the kind and type the sizes; the part rebuilds at once, and the panel says how many places it found.
+
+| Kind | Sizes | What it makes |
+|---|---|---|
+| Dimple | diameter, depth | a rounded cap pressed out of the wall. Depth is at most half the diameter. |
+| Round emboss | diameter, depth, flat top diameter | a bump with sloping sides and a flat top. |
+| Louver | length, width, height, turn | a tab pressed out, cut open along one long side; the other side and the two ends slope into the wall. |
+| Bridge | length, width, height, turn | the same, cut open along both long sides. |
+
+The shape stands out on the side the sketch is drawn on; **Flip to the other side** presses it the other way. **Turn** rotates a louver or bridge about its middle, in degrees from the sketch's x direction. The wall keeps the sheet thickness straight through the shape (measured across the wall), and the part stays one solid.
+
+Sizes are checked against the thickness and refused in words: a diameter under twice the thickness, a depth under a quarter of it, a louver or bridge lower than 1.25 times the thickness, too narrow or too short for its height.
+
+Each shape is refused when its footprint plus the thickness would reach an edge or a bend (the message names the bend and how far it is), a hole or cut, another shape, or a wall that is not flat. A bend, jog or rip line drawn through a shape's footprint afterwards is refused, naming the shape. Suppress, delete and Undo work as for any feature, and moving a sketch point moves the shape.
+
+**Lay it flat** fills each footprint back in as sheet (the sheet is whole there before it is formed), so the outline and the area are those of the same part without the shapes. The flat view draws each footprint in a thin line with a cross at its centre, and the DXF has them on the layer FORMS beside the bend layers. **Check sheet metal** warns when a footprint is nearer a bend line than the factor times thickness plus bend radius, as it does for a hole.
+
+Not built: forms of your own, shapes that cross a bend, shapes along a curved wall, and a flat that shows the stretch of the metal inside a shape.
 
 ## Lay it flat
 
@@ -219,7 +340,7 @@ Each line says what is wrong, the measured value and the limit. Click a line to 
 - **Small radius**: the inside bend radius is under the smallest (factor × thickness).
 - **Short flange**: a flange is shorter than factor × thickness + the bend radius.
 - **Hole near a bend**: a hole or cutout lies nearer a bend line than factor × thickness + the bend radius. It is measured on the flat pattern, from the edge of the hole to the middle line of the bend.
-- **No relief**: a flange that stops short of the edge (an offset) with its relief set to none, so the bend ends inside the sheet.
+- **No relief**: a flange that stops short of the edge (an offset) with its relief set to none (a slit counts as a relief), so the bend ends inside the sheet.
 - **Walls cross**: two walls of the folded part that are not joined to each other cross. Walls closed with a Corner feature are left out.
 - **Flat overlaps**: the flat pattern lies over itself.
 - **Flat too big**: the flat is larger than the stock sheet typed in the panel. It is tried turned 90 degrees first. Left empty, the rule is skipped.
@@ -237,11 +358,13 @@ Not checked: press brake tooling or collisions with the tool, assemblies, and th
 
 ## Not built
 
-Ending a flange at a face or a plane; ending hems, jogs, miter and contour flanges at a point; forming tools (louvres, dimples), lofted bends, flanges added to a curved flange's leg, hems on curved edges, flange bend reliefs other than rectangular, and unfolding a selected bend in the 3D view.
+Ending a flange at a face or a plane; ending hems, jogs, miter and contour flanges at a point; forms of your own and shapes across a bend (a dimple, louver, bridge and round emboss are built: see Formed shapes), lofted bends, flanges added to a curved flange's leg, hems on curved edges, a sketched outline on a curved edge or on miter and contour flanges, holes across a bend drawn in an outline, rounded and obround flange reliefs, a slit with a width, and unfolding a selected bend in the 3D view.
 
 ## Messages
 
 - **Sheet metal needs a base flange before it**: move the feature below a base flange, or convert a solid first.
+- **Segments … overlap** or **touch**, or **Segment … ends at … mm**: move or narrow a piece.
+- **Trim to bend works on two flanges on edges square to each other**, or **The wall is too narrow to trim**: pick two such flanges, or make the wall wider.
 - **That edge is not on a flat part of the sheet**: pick an edge of a face of the sheet. A solid made another way needs Convert to sheet metal first.
 - **The sheet must have straight sides across the whole bend**: a hole, notch or corner falls inside the bend.
 - **No face lies behind the picked one** or **too thick to be taken as a sheet**: pick one of the large faces of a thin solid.

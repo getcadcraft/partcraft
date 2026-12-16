@@ -42,6 +42,7 @@ export function choiceBox(ctx) {
       if (material && !fresh.material && kept?.material?.name.toLowerCase() === material.toLowerCase()) fresh.material = kept.material;
       const b = bodies ?? kept?.bodies;
       if (b && Object.keys(b).length) fresh.bodies = b;
+      if (kept?.settings) fresh.settings = kept.settings;   // MW.788: the named print settings stay
       ctx.set(Object.keys(fresh).length ? fresh : null, label);
       if (fresh.nozzle && fresh.nozzle !== ctx.partNozzle()) ctx.setNozzle(fresh.nozzle);   // the part's nozzle width follows (Parameters stops snap, one step)
       refresh();

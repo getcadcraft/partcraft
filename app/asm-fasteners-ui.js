@@ -11,6 +11,7 @@
 import * as F from './asm-fasteners.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 
 export function createFasteners(ctx) {
   const { el, btn } = ctx;
@@ -22,9 +23,9 @@ export function createFasteners(ctx) {
   function sizeText(r) {
     const z = r.size;
     if (z.d === undefined) return t('fast.dash');
-    if (r.kind === 'screw') return z.af ? t('fast.size.screw_af', { d: n3(z.d), length: n3(z.length), af: n3(z.af) }) : t('fast.size.screw', { d: n3(z.d), length: n3(z.length) });
-    if (r.kind === 'nut') return t('fast.size.nut', { d: n3(z.d), af: n3(z.af), t: n3(z.t) });
-    return t('fast.size.washer', { d: n3(z.d), od: n3(z.od), t: n3(z.t) });
+    if (r.kind === 'screw') return z.af ? PU.say(t, 'fast.size.screw_af', { d: n3(z.d), length: n3(z.length), af: n3(z.af) }, { d: 'len', length: 'len', af: 'len' }) : PU.say(t, 'fast.size.screw', { d: n3(z.d), length: n3(z.length) }, { d: 'len', length: 'len' });
+    if (r.kind === 'nut') return PU.say(t, 'fast.size.nut', { d: n3(z.d), af: n3(z.af), t: n3(z.t) }, { d: 'len', af: 'len', t: 'len' });
+    return PU.say(t, 'fast.size.washer', { d: n3(z.d), od: n3(z.od), t: n3(z.t) }, { d: 'len', od: 'len', t: 'len' });
   }
   const sureText = (r) => (r.mark ? t('fast.sure.marked') : r.known ? t('fast.sure.known') : t('fast.sure.' + (r.sure < F.MAYBE ? 'maybe' : r.sure < 0.8 ? 'likely' : 'sure')));
   const isTicked = (r) => !r.mark && (st.ticks.get(r.pid) ?? F.ticked(r));

@@ -12,6 +12,7 @@ import { el } from './ui-util.js';
 import * as CS from './config-scale.js';
 import { rowFromCurrent } from './configs.js';
 import { t } from './i18n.js';
+import { orderedVars } from './params-groups.js';
 
 const STEPS = ['0', '0.1', '0.5', '1'];
 
@@ -20,7 +21,7 @@ export async function openScaledSize(h) {
   const rows = part.configs?.rows || [];
   // the configurations, and the values the part has now unless one of them is the shown one (named after the part)
   const bases = [...rows, ...(rows.some((r) => r.name === part.configs?.active) ? [] : [rowFromCurrent(part.params, part.name || t('configs.current'), part.features)])];
-  const driving = (part.params?.vars || []).filter((v) => marks.get(v.name)?.mark !== 'formula');
+  const driving = orderedVars(part).filter((v) => marks.get(v.name)?.mark !== 'formula');
   const scalable = [...marks].filter(([, m]) => m.mark === 'scales').map(([n]) => n);
   if (!bases.length || !driving.length) { h.status(t('configs.need_params'), true); return; }
   if (!scalable.length) { h.status(t('mw378.err.nothing_scales'), true); return; }

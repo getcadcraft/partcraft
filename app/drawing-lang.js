@@ -44,7 +44,7 @@ export function langName(code) {
 
 /** "Use as my default": the drawing settings new drawings start with, kept in this browser. */
 const DEFAULT_KEY = 'pc.drawing.defaults';
-const DEFAULT_KEYS = ['projection', 'standard', 'lineGroup', 'font', 'language'];
+const DEFAULT_KEYS = ['projection', 'standard', 'dimText', 'decimal', 'zeros', 'viewNames', 'lineGroup', 'font', 'language'];
 export function readDefaults() {
   try {
     const v = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_KEY) || 'null');

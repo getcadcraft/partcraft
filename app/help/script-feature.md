@@ -3,7 +3,7 @@ title: "Script feature: a script as a step of the part (0.14, in the lab)"
 summary: Put a script in the history as one step. Its values become a dialog, its shapes are ordinary bodies, and it only runs again when something it uses has changed.
 section: reference
 order: 64
-keywords: script feature, script step, history, Python, CraftScript, Lua, input, declared values, slider, cut, add, new bodies, pcfeature, file, stamp, sealed
+keywords: script feature, handle, drag handle, arrow, script step, history, Python, CraftScript, Lua, input, declared values, slider, cut, add, new bodies, pcfeature, file, stamp, sealed
 ---
 
 A **script feature** is a [script](topic:craftscript) that sits in the history like any other step. Use it for a shape the feature list does not have: a row of holes, a lattice, a tooth form. You write it once, set its values in a small dialog, and keep modeling on top of it.
@@ -37,9 +37,45 @@ CraftScript and Lua: leading comment lines, one per value.
 % input on = true
 ```
 
-In Lua the lines start with `-- input`. `param('name')` reads a parameter of the part; an `input` belongs to the step. Show the meshes you made with `show`. `meshMove(m, dx, dy, dz)` places a copy of a mesh.
+In Lua the lines start with `-- input`. `param('name')` reads a parameter of the part; an `input` belongs to the step. Show the meshes you made with `show`. `meshMove(m, dx, dy, dz)` places a copy of a mesh. Lua reaches these tools through `cs`: `cs.meshBox`, `cs.show`.
 
 Coordinates are in millimeters in the part's own axes, Y up.
+
+## Handles: drag a value on the part
+
+A script can declare handles. A handle is an arrow on the part; dragging it changes one of the declared numbers. Write it as a comment:
+
+`handle NAME at (x, y, z) along (dx, dy, dz)`
+
+`NAME` is a number the script declares. `at` is where the arrow starts and `along` is the way it points, both in the part's axes (mm). Each of the six entries may use numbers, declared numbers, `+ - * /` and brackets; nothing else.
+
+Python:
+
+```
+# handle width at (width, 10, 4) along (1, 0, 0)
+def part(width=(40, 10, 100, 1)):
+    return cs.meshBox(width, 20, 8)
+```
+
+CraftScript:
+
+```
+% input width = 40 in 10..100 step 1
+% handle width at (width, 10, 4) along (1, 0, 0)
+show(meshBox(width, 20, 8));
+```
+
+Lua:
+
+```
+-- input width = 40 in 10..100 step 1
+-- handle width at (width, 10, 4) along (1, 0, 0)
+cs.show(cs.meshBox(width, 20, 8))
+```
+
+Select the step in the history and the arrow appears. Drag it: the value changes with the movement along the arrow, on the value's steps, and stops at its smallest and largest. The body and the boxes follow while you drag, and letting go is one undo step. {{key:Esc}} during a drag puts the old value back. The box beside the arrow takes a typed value. When the arrow's place depends on the value (for example `width/2`), the value changes faster or slower so that the arrow stays under the pointer. A value tied to a part parameter by an equation has no arrow.
+
+A handle line that cannot be read is refused and the line number is shown. A script may have up to 20 handles. Handles are comments, so an older PartCraft opens the part as before; in CraftScript and Lua, put them under the `input` lines.
 
 ## When it runs
 

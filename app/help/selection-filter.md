@@ -3,7 +3,7 @@ title: Selection filter
 summary: Choose what the pointer can pick in a part (faces, edges, points, bodies, sketch items), turn it on with a key or the button on the view, and see what it lets through.
 section: tasks
 order: 96
-keywords: selection filter, filter, select, pick, faces, edges, points, vertices, corners, bodies, sketch items, reference planes, hover, snap to corner, select only edges, parallel edges, select all vertical edges, edges in the same direction
+keywords: selection filter, filter, select, pick, faces, edges, points, vertices, corners, bodies, sketch items, reference planes, hover, snap to corner, select only edges, parallel edges, tangent chain, loop edges, sharp edges, select all vertical edges, edges in the same direction
 ---
 
 Picking in the 3D view takes whatever is under the pointer: an edge when the pointer is right on one, otherwise the face. The **selection filter** limits that to the kinds you choose, so you can reach an edge on a crowded part, take a corner, or click a whole body, without the other things getting in the way. Hover and click follow the same filter: what lights up under the pointer is what a click takes.
@@ -46,6 +46,16 @@ To pick faces or edges by what they are (the top face, the upright edges, the to
 3. Choose {{ui:Copy for script}} to put the line on the clipboard, to paste into a part script, where the rule is found again at every rebuild.
 
 The rule words are listed in [Part scripts and the command line](topic:scripts-and-cli). The count is what the script would pick on the same part. Nothing in the part changes until you add a feature.
+
+## Tangent chains, loops and sharp edges
+
+Three more commands pick by how edges and faces run into each other. They add to the picks; nothing in the part changes until you make a feature. Ribbon: {{ui:View}} tab, {{ui:Clipboard}} panel's arrow; menus: Edit group, {{ui:More}}.
+
+- {{ui:Select tangent chain}}: pick one edge and every edge that carries on from it without a corner joins the picks. A line that runs into an arc, an arc into the next line, round a whole outline. An edge carries on when it starts where the other ends, leaves in the same direction (within 2 degrees) and shares a face with it. Pick a **face** instead and every face that runs on smoothly from it joins (a flat face into the fillet beside it, round the whole rounded top).
+- {{ui:Select loop edges}}: pick one edge and the whole loop it is on joins the picks: the border of its flat face, or the border of one hole in it.
+- {{ui:Select sharp edges}}: opens the rule box on `edges where sharp > 30`. Type another angle to change it; the edges whose two faces meet at a turn of more than that many degrees light up. The turn is measured in the middle of the edge, 0 where the faces run on smoothly and 90 at a square corner.
+
+In a rule, `sharp` and `sharp > 45` pick the sharp edges, `sharp < 10` the nearly smooth ones, and `tangent` the edges between faces that run on smoothly (a turn of up to 1 degree between flat faces, up to 5 against a curved face). Edges between two flat faces always have a turn. Edges against a curved face have one when the part is built (the rule box and the commands read it from the built part); a rule inside a part script that meets a curved face without a built part skips that edge.
 
 ## In a sketch
 

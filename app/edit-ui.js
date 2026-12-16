@@ -103,31 +103,51 @@ export function mountEdit(ctx) {
   }
 
   async function modelEdit(cmd) {
+    const group = groupIds();   // ORS4.35: several history steps picked with Shift / Ctrl+click
     if (cmd === 'delete') return deleteSelected();
     if (cmd === 'select-none') { ST.pick = null; ST.sel = null; ST.multi = []; ST.pendingSketch = false; showMarks(); ST.view.setHighlight(null); ST.view.setPlaneState(null, null); renderAll(); announcePick(); return; }
     if (cmd === 'paste' || cmd === 'paste-in-place') {
       let out = null;
       try { out = commit(cmd === 'paste' ? t('app.undo.paste') : t('app.undo.paste_in_place'), () => C.pasteFeatures(ST.part, ST.clip)); } catch (err) { status(t('app.clip.paste_failed', { error: err.message })); return; }
-      const last = out.features[out.features.length - 1];
-      ST.sel = { kind: 'feature', id: last.id };
+      selectPasted(out);
       renderAll();
       await built();
-      const bad = out.features.map((g) => ST.regen.results.get(g.id)).find((r) => r?.status === 'error');
       const names = out.features.map((g) => g.name).join(t('app.edge.and_sep'));
-      status((ST.clip.from && ST.clip.from !== ST.part.name ? t('app.clip.features_pasted_from', { names, from: ST.clip.from }) : t('app.clip.features_pasted', { names })) + (out.note ? ' ' + out.note : '') + ' ' + (bad ? bad.message : t('app.clip.change_on_right')), true);
+      status((ST.clip.from && ST.clip.from !== ST.part.name ? t('app.clip.features_pasted_from', { names, from: ST.clip.from }) : t('app.clip.features_pasted', { names })) + (out.note ? ' ' + out.note : '') + ' ' + pasteEnd(out), true);
       return;
     }
     let c;
-    try { c = C.copyFeature(ST.part, ST.sel.id); } catch (err) { status(err.message); return; }
+    try { c = group.length > 1 ? C.copyFeatures(ST.part, group) : C.copyFeature(ST.part, ST.sel.id); } catch (err) { status(err.message); return; }
     if (cmd === 'copy') { setClip(c); status(t('app.clip.feature_copied', { what: C.describeClip(c) })); return; }
-    if (cmd === 'cut') { setClip(c); await deleteSelected(); return; }
+    if (cmd === 'cut') { setClip(c); if (group.length > 1) await ctx.deleteSteps(group); else await deleteSelected(); return; }
     if (cmd === 'duplicate') {
       const out = commit(t('app.undo.duplicate'), () => C.pasteFeatures(ST.part, c));
-      ST.sel = { kind: 'feature', id: out.features[out.features.length - 1].id };
+      selectPasted(out);
       renderAll();
       await built();
-      status(t('app.clip.feature_duplicated', { names: out.features.map((g) => g.name).join(t('app.edge.and_sep')) }), true);
+      status(t('app.clip.feature_duplicated', { names: out.features.map((g) => g.name).join(t('app.edge.and_sep')) }) + (out.note ? ' ' + out.note : '') + (out.waiting.length ? ' ' + pasteEnd(out) : ''), true);
     }
+  }
+
+  /** The history steps picked together, when the selection is still that group; else []. */
+  function groupIds() {
+    const ids = ST.hsel || [];
+    return ids.length > 1 && ST.sel?.kind === 'feature' && ids.includes(ST.sel.id) ? [...ids] : [];
+  }
+  /** After a paste: the first step that waits for edges or faces is selected (its panel has Pick), else the last one; a pasted group stays picked together. */
+  function selectPasted(out) {
+    ST.sel = { kind: 'feature', id: (out.waiting[0] || out.features[out.features.length - 1]).id };
+    ST.hsel = out.features.length > 2 ? out.features.map((g) => g.id) : [];
+    ST.pick = null; ST.multi = [];
+  }
+  /** The end of a paste message: what waits for edges or faces, else the first error, else where to change it. */
+  function pasteEnd(out) {
+    const by = (type) => out.waiting.filter((g) => (type === 'faces') === (g.type === 'shell')).map((g) => g.name);
+    const said = ['edges', 'faces'].map((k) => (by(k).length ? t('app.clip.waiting_' + k, { names: by(k).join(t('app.edge.and_sep')) }) : '')).filter(Boolean);
+    const waits = new Set(out.waiting.map((g) => g.id));
+    const bad = out.features.filter((g) => !waits.has(g.id)).map((g) => ST.regen.results.get(g.id)).find((r) => r?.status === 'error');
+    if (bad) said.push(bad.message);
+    return said.length ? said.join(' ') : t('app.clip.change_on_right');
   }
 
   async function asmEdit(cmd) {

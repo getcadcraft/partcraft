@@ -3,7 +3,7 @@ title: Draw your first sketch
 summary: Open a sketch on a plane or a flat face, draw lines, rectangles, circles, arcs, points and centerlines, round a corner, select, drag and delete.
 section: tasks
 order: 10
-keywords: sketch, draw, line, rectangle, square, circle, arc, point, centerline, construction, fillet, sketch fillet, round corner, fillet arc, fillet circle, fillet ellipse, snap, select, window, drag, profile, sketch color, colour
+keywords: sketch, draw, line, rectangle, square, circle, arc, point, centerline, construction, fillet, sketch fillet, round corner, fillet arc, fillet circle, fillet ellipse, snap, select, window, drag, profile, sketch color, colour, guide, level, plumb, level and plumb guides
 ---
 
 Every solid starts as a sketch: a flat drawing on a plane. This walkthrough covers the drawing tools. Tying the sketch down with relations and dimensions is in [Fully define a sketch](topic:relations-dimensions).
@@ -74,6 +74,16 @@ Snapping adds relations for you, so the sketch stays joined when it moves:
 - A line within 3 degrees of horizontal or vertical snaps to it and gets a horizontal or vertical relation. The label shows "H" or "V".
 
 To avoid a snap, zoom in so you click farther from the point or curve.
+
+### Level and plumb guides
+
+Place a new point exactly level with, or plumb above or below, a point that is already there. **This is in the lab**, not in a released PartCraft yet.
+
+1. While a drawing tool is on, rest the pointer on a point (an end, a corner, a center, the origin) for a moment, or touch it. A small circle marks it as remembered. Up to four points are remembered; choosing another tool forgets them.
+2. Move away. When the pointer is level or plumb with a remembered point, a dashed guide appears from it.
+3. Click. The point you place is exactly on the guide and gets a {{ui:Horizontal}} or {{ui:Vertical}} relation to the remembered point, so it stays level or plumb when that point moves. Where two guides cross, it gets both.
+
+A relation that the sketch already implies is not added. Hold {{key:Alt}} to switch the guides off for a moment. With automatic relations off in Settings, the guides still place the point but add no relation.
 
 ## Round a corner
 

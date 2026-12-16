@@ -59,6 +59,8 @@ A worked spring: radius 10, pitch 6, 8 turns, wire 2 mm, both ends **Closed and 
 
 A conical spring (a taper angle) can have closed and ground ends too; its solid length is not shown, because its turns can nest inside each other. A **Sketch outline** coil has no end choices. Hooks and loops of tension springs, the legs of torsion springs and the spring rate are not built.
 
+For the flat springs that suit a 3D printer (spiral, serpentine, leaf and centering), with a rough stiffness, see [Printed spring](topic:printed-hardware#printed-spring) (in the lab).
+
 ## With Exact Solids
 
 The {{ui:Helix}} is built by the Exact Solids kernel as it is. A {{ui:Coil}} is not: a sweep of the exact kernel along a helical spline gives a fitted spline surface, which is not exact (measured here: a six-turn spring came out 1.8 % light and took 15 seconds). PartCraft does not pass that off as exact: a part with a coil is built by the mesh kernel as a whole, and the status says so. Everything else in the part is then faceted too, until the coil is suppressed or deleted.

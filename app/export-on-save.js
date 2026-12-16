@@ -2,7 +2,7 @@
 /**
  * export-on-save.js — "Export on every save" (0.14 MW.590). DOM-free.
  *
- * The part file may carry `exportOnSave: { on, formats, pattern }`: after a real Save (not the automatic copy) the chosen exports are written again
+ * The part file may carry `exportOnSave: { on, formats, pattern, cutThreads?, threadClearance? }`: after a real Save (not the automatic copy) the chosen exports are written again
  * beside the part, so the STEP the shop gets is never older than the part. A failed format never fails the save: its reason goes on the line under Save.
  *
  *   FORMATS · cleanExportOnSave(v) → null | {on, formats, pattern}         the setting as the file keeps it
@@ -23,7 +23,10 @@ export function cleanExportOnSave(v) {
   const formats = FORMATS.filter((f) => want.includes(f));
   let pattern = typeof v.pattern === 'string' ? v.pattern.replace(/[\\/\u0000-\u001f]/g, '').trim().slice(0, 120) : '';
   if (!pattern || !PATTERN_OK.test(pattern)) pattern = DEFAULT_PATTERN;   // a pattern with no {name} would write every part to the same file
-  return { on: v.on === true && formats.length > 0, formats, pattern };
+  // "Cut cosmetic threads in the file" (export-threads.js), written only when it is on
+  const gap = v.threadClearance;
+  const threads = v.cutThreads === true ? { cutThreads: true, ...(typeof gap === 'number' && gap >= 0 && gap <= 5 ? { threadClearance: gap } : {}) } : {};
+  return { on: v.on === true && formats.length > 0, formats, pattern, ...threads };
 }
 
 export const usesExportOnSave = (part) => !!(part && part.exportOnSave && cleanExportOnSave(part.exportOnSave));

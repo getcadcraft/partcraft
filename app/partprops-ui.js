@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * partprops-ui.js — "Properties of the part" in the Properties panel, its field editor, and the field set file (0.14 MW.146).
- * The model and its rules are part-props.js. Every change is one undo step; nothing is rebuilt (no geometry depends on a property).
+ * The model and its rules are part-props.js. Every change is one undo step; nothing is rebuilt, except when a QR code takes its
+ * text from a property (0.15 MW.648): no other geometry depends on one.
  */
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as PP from './part-props.js';
+import { codeNamesUsed } from './qrcode.js';
 
 /** Columns… of a parts list: tick the parts' own fields to show. `found` = the names on the placed parts, `chosen` = the ones shown now.
  *  → the new list (the chosen ones first, in their order), or null when cancelled or nothing changed. */
@@ -35,9 +37,10 @@ export function mountPartProps(ctx) {
     let result;
     try { result = fn(trial); } catch (e) { status(e.message, true); renderAll(); return null; }
     if (JSON.stringify(trial.props || null) === JSON.stringify(ctx.part.props || null)) { renderAll(); return result; }
-    hist.push(ctx.part, label);
-    if (trial.props) ctx.part.props = trial.props; else delete ctx.part.props;
-    ctx.dirty = true; report = null; renderAll();
+    const put = () => { if (trial.props) ctx.part.props = trial.props; else delete ctx.part.props; };
+    report = null;
+    if (codeNamesUsed(ctx.part)) ctx.commit(label, put);
+    else { hist.push(ctx.part, label); put(); ctx.dirty = true; renderAll(); }
     return result ?? true;
   }
 

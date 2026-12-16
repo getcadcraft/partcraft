@@ -45,11 +45,20 @@ export function mountDrawingColors({ ctx, commitDrawing, check, btn }) {
       el('p', { className: 'pc-note' }, t('draw.color.defaults_note')));
   }
 
+  /** MW.654: the model lines of every sheet, a color for each kind. */
+  function linesBlock(d) {
+    return el('div', { className: 'pc-block', dataset: { lineColors: '1' } },
+      el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.color.lines')),
+      ...C.LINE_KINDS.map((k) => el('div', { dataset: { lineKind: k } }, el('span', { className: 'pc-note' }, t('draw.color.line.' + k)),
+        palette(d.lineColors?.[k] || null, (hex) => commitDrawing(t('draw.color.undo_lines'), (dd) => C.setLineColor(dd, k, hex))))),
+      el('p', { className: 'pc-note' }, t('draw.color.lines_note')));
+  }
+
   function blackSwitch() {
     const c = check(t('draw.color.black_print'), !!ctx.drawingState?.black, (v) => { ctx.drawingState.black = v; });
     c.dataset.printBlack = '1';
     return el('div', { className: 'pc-block' }, c, el('p', { className: 'pc-note' }, t('draw.color.black_note')));
   }
 
-  return { selectionBlock, defaultsBlock, blackSwitch };
+  return { selectionBlock, defaultsBlock, linesBlock, blackSwitch };
 }

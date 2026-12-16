@@ -37,7 +37,7 @@ export function createTableUi(ctx) {
       list.push([JSON.stringify({ kind: 'in', inst: i.id }), i.name + ' | ' + t('mw493.col_in')]);
       list.push([JSON.stringify({ kind: 'cfg', inst: i.id }), i.name + ' | ' + t('mw493.col_cfg')]);
     }
-    for (const j of a.joints) for (const k of A.JOINT_DOF[j.type] || []) list.push([JSON.stringify({ kind: 'joint', joint: j.id, key: k }), j.name + ' | ' + k]);
+    for (const j of a.joints) for (const k of A.dofOf(j)) list.push([JSON.stringify({ kind: 'joint', joint: j.id, key: k }), j.name + ' | ' + k]);
     return list;
   };
 

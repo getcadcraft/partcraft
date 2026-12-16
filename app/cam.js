@@ -36,7 +36,9 @@ import { dot3 as d3 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; t
 import { readMachineDef } from './cam-machlib.js';   // 0.14 MW.372: a named machine kept by value in the part
 import { machineById } from './cam-machines.js';   // 0.14 MW.428: the ready machine entries
 import { cleanTabAt } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
+import { LEAD_KINDS } from './cam-lead.js';   // 0.15 MW.742
 import { sheetOf } from './cam-2d.js';   // 0.14 MW.275: a job cut straight from a drawing, with no solid
+import { cleanPattern, placesOf } from './cam-pattern.js';   // 0.15 MW.727: the same part at more places
 
 export const STUDY_VERSION = 1;
 
@@ -70,6 +72,7 @@ export const OP_TYPES = {
   get turnface() { return t('mfg.op.turnface'); }, get turnrough() { return t('mfg.op.turnrough'); }, get turnfinish() { return t('mfg.op.turnfinish'); },
   get turngroove() { return t('mfg.op.turngroove'); }, get turnpart() { return t('mfg.op.turnpart'); }, get turnthread() { return t('mfg.op.turnthread'); },
   get turndrill() { return t('mfg.op.turndrill'); }, get probe() { return t('mfg.op.probe'); },
+  get manual() { return t('mfg.op.manual'); },
 };
 /** The family of each operation type: mill (3 axes, may be given a tilted tool direction), multi (the rotary axes move while cutting), turn (lathe), probe. */
 export const OP_GROUPS = {
@@ -77,6 +80,7 @@ export const OP_GROUPS = {
   five: 'multi', rotary: 'multi',
   turnface: 'turn', turnrough: 'turn', turnfinish: 'turn', turngroove: 'turn', turnpart: 'turn', turnthread: 'turn', turndrill: 'turn',
   probe: 'probe',
+  manual: 'manual',   // 0.15 MW.725: the person's own lines; no tool, no geometry, no toolpath
 };
 export const canTilt = (type) => OP_GROUPS[type] === 'mill';
 
@@ -107,12 +111,35 @@ export function readPosts(list) {
   });
 }
 
+// ---------------------------------------------------------------- 0.15 MW.725: a step of the person's own G-code
+
+export const MANUAL_LIMITS = { lines: 40, chars: 120 };
+/**
+ * The text of a manual step (a string, or a list of lines) as it is kept and written: at most 40 lines of 120 characters, control
+ * characters taken out (a tab is a space), empty lines at the end dropped. The text is otherwise as typed; it is only ever written
+ * into the program file, never read or run.
+ */
+export function cleanManualLines(input) {
+  const list = Array.isArray(input) ? input : String(input ?? '').split(/\r\n|\r|\n/);
+  const out = list.slice(0, 1000).map((l) => Array.from(String(l ?? '').replace(/\t/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')).slice(0, MANUAL_LIMITS.chars).join('').trimEnd()).slice(0, MANUAL_LIMITS.lines);
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+/** True when a line holds a motion, tool change or spindle word: the simulation and the time do not read it, and the panel says so. */
+export function manualNotRead(lines) {
+  return (lines || []).some((raw) => {
+    const s = String(raw).replace(/\([^)]*\)/g, ' ').replace(/;.*$/, '').toUpperCase();
+    return /(?<![A-Z])(G(0+|0*[1-3])(?![\d.])|M0*[3-6](?![\d.])|[TS] *[+-]?\d)/.test(s) || /^\s*((L|C|CC)\s+I?[XYZ]|TOOL CALL\b)/.test(s);
+  });
+}
+
 // ---------------------------------------------------------------- operation parameters
 
 // [min, max, default] for numbers, [values…] (first = default) for choices, true/false for flags
 const H = { clearance: [0, 500, 10], retract: [0, 500, 5], feedHeight: [0.1, 100, 1], top: [null], bottom: [null], bottomOff: [-200, 200, 0] };
 const HF = { clearance: H.clearance, retract: H.retract, bottom: H.bottom };
 export const OP_PARAMS = {
+  manual: {},
   face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y'] },
   pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], pattern: ['offset', 'raster'], angle: [-180, 180, 0] },
   // 0.4 P24: engagement = the radial width each pass cuts, as a fraction of the diameter; helixR × D the entry helix
@@ -149,7 +176,7 @@ export function defaultParams(type) {
 let opSeq = 0;
 export function newOp(type, props = {}) {
   if (!OP_PARAMS[type]) throw new Error(t('mfg.op.unknown'));
-  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null, ...(props.side === 'b' ? { side: 'b' } : {}), ...(props.restOf ? { restOf: props.restOf } : {}) };
+  return { id: props.id || 'o' + (++opSeq) + Math.random().toString(36).slice(2, 6), type, name: props.name || OP_TYPES[type], tool: props.tool || null, suppressed: false, geo: { faces: [], edges: [], ...(props.geo || {}) }, params: { ...defaultParams(type), ...(props.params || {}) }, orient: props.orient ? readOrient(props.orient) : null, ...(props.side === 'b' ? { side: 'b' } : {}), ...(props.restOf ? { restOf: props.restOf } : {}), ...(type === 'manual' ? { lines: cleanManualLines(props.lines) } : {}) };
 }
 
 // ---------------------------------------------------------------- reading untrusted studies
@@ -232,9 +259,14 @@ export function turnLine(model, sides) {
   return sides.about === 'x' ? { axis: 1, at: (a[1] + b[1]) / 2 } : { axis: 0, at: (a[0] + b[0]) / 2 };
 }
 export const pinDiaOf = (sides, tool) => (isNum(sides.pinDia) ? sides.pinDia : tool ? tool.d : 6);
-/** 0.14 MW.476 pins: two proposed on the turning line, 10 mm in from the stock's ends → [[x, y], [x, y]]. */
-export function proposePins(model, sides) {
-  const a = model.stock0.min, b = model.stock0.max, ln = turnLine(model, sides), bx = model.box, e = Math.max(0.5, Math.min(10, (ln.axis === 1 ? Math.min(bx.min[0] - a[0], b[0] - bx.max[0]) : Math.min(bx.min[1] - a[1], b[1] - bx.max[1])) / 2));   // 10 mm in, or the middle of a narrower margin
+/**
+ * 0.14 MW.476 pins: two proposed on the turning line, 10 mm in from the stock's ends → [[x, y], [x, y]]. In a narrower margin they go
+ * in the middle of the room left for a pin of `pinD` between the stock's edge and a cutter of radius `toolR` round the part.
+ */
+export function proposePins(model, sides, toolR = 0, pinD = 0) {
+  const a = model.stock0.min, b = model.stock0.max, ln = turnLine(model, sides), bx = model.box;
+  const margin = ln.axis === 1 ? Math.min(bx.min[0] - a[0], b[0] - bx.max[0]) : Math.min(bx.min[1] - a[1], b[1] - bx.max[1]);
+  const lo = pinD / 2, hi = margin - pinD / 2 - toolR, e = Math.max(0.5, Math.min(10, hi >= lo ? (lo + hi) / 2 : margin / 2));
   return ln.axis === 1 ? [[a[0] + e, ln.at], [b[0] - e, ln.at]] : [[ln.at, a[1] + e], [ln.at, b[1] - e]];
 }
 /** The twin of a pin across the turning line, or null for a pin on the line. */
@@ -297,6 +329,7 @@ export function readSetup(j) {
   };
   if (!Number.isInteger(s.program)) throw new Error(t('mfg.study.program_whole'));
   if (j.sides !== undefined && j.sides !== null) s.sides = readTwoSides(j.sides);   // 0.14 MW.476: written only when used
+  if (j.pattern !== undefined && j.pattern !== null) s.pattern = cleanPattern(j.pattern);   // 0.15 MW.727: written only when used
   return s;
 }
 
@@ -314,8 +347,44 @@ export function readParams(type, p) {
   if (type === 'contour') {   // 0.14 MW.472: kept only when used, so an older job reads and writes as it did
     if (p.tabAt !== undefined) { const a = cleanTabAt(p.tabAt); if (!a) throw new Error(t('mfg.study.range', { what: 'tabAt' })); if (a.length) out.tabAt = a; }
     for (const [k, hi] of [['finish', 20], ['finishFeed', 100000]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
+    // 0.15 MW.742: a lead kind for each end, the length of a line lead, a picked start point per path [path, share]
+    for (const k of ['leadIn', 'leadOut']) {
+      if (p[k] === undefined) continue;
+      if (!LEAD_KINDS.includes(p[k])) throw new Error(t('mfg.study.choice', { name: k, list: LEAD_KINDS.join(', ') }));
+      out[k] = p[k];
+    }
+    for (const k of ['leadInLen', 'leadOutLen']) if (p[k] !== undefined) out[k] = numIn(p[k], 0.1, 500, k);
+    if (p.startAt !== undefined) {
+      const a = cleanTabAt(p.startAt);
+      if (!a || new Set(a.map((e) => e[0])).size !== a.length) throw new Error(t('mfg.study.range', { what: 'startAt' }));
+      if (a.length) out.startAt = a;
+    }
+  }
+  if (type === 'drill') {   // 0.15 MW.742: written only when used
+    for (const [k, hi] of [['dwell', 600], ['peckReduce', 100], ['diaMin', 250], ['diaMax', 250]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
+    if (p.peckMin !== undefined) out.peckMin = numIn(p.peckMin, 0.05, 100, 'peckMin');
   }
   return out;
+}
+
+/**
+ * 0.15 MW.727: why this study cannot be cut at more places → 'cylinder' | 'sides' | 'rotary' | 'turn' | 'tilted', or null.
+ * Those are worked out in coordinates a shift in the work plane does not fit.
+ */
+export function patternRefusal(study) {
+  const s = study.setup, ops = study.ops.filter((o) => !o.suppressed);
+  if (ops.some((o) => OP_GROUPS[o.type] === 'turn')) return 'turn';
+  if (s.stock.kind === 'cylinder') return 'cylinder';
+  if (s.sides) return 'sides';
+  if ((s.machine.kin || 'none') !== 'none' || ops.some((o) => OP_GROUPS[o.type] === 'multi')) return 'rotary';
+  if (ops.some((o) => isTilted(o.orient))) return 'tilted';
+  return null;
+}
+/** The setup the program is made with: without its pattern where the study does not allow one. */
+export function effectiveSetup(study) {
+  if (!study.setup.pattern || !patternRefusal(study)) return study.setup;
+  const { pattern, ...rest } = study.setup;
+  return rest;
 }
 
 /** A study from untrusted data (part files): every field range-checked; refuses newer versions. */
@@ -332,6 +401,7 @@ export function readStudy(j) {
     if (!o || typeof o !== 'object' || !OP_PARAMS[o.type]) throw new Error(t('mfg.study.op_type'));
     if (typeof o.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(o.id) || opIds.has(o.id)) throw new Error(t('mfg.study.op_id'));
     opIds.add(o.id);
+    if (o.type === 'manual') return { id: o.id, type: 'manual', name: clean(o.name) || OP_TYPES.manual, tool: null, suppressed: !!o.suppressed, geo: { faces: [], edges: [] }, params: {}, orient: null, ...(o.side === 'b' ? { side: 'b' } : {}), lines: cleanManualLines(o.lines) };
     if (o.tool !== null && !ids.has(o.tool)) throw new Error(t('mfg.study.op_tool'));
     const geo = o.geo || {};
     if ((geo.faces && !Array.isArray(geo.faces)) || (geo.edges && !Array.isArray(geo.edges)) || (geo.faces || []).length > 500 || (geo.edges || []).length > 2000) throw new Error(t('mfg.study.geo_list'));
@@ -377,9 +447,13 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
   const bmin = sheet ? [sheet.min[0], sheet.min[1], sheet.max[2] - thick] : [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k])));
   const bmax = sheet ? sheet.max.slice() : [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k])));
   const st = sheet ? { kind: 'box', mode: 'offset', side: setup.stock.margin ?? 10, top: 0, bottom: 0 } : setup.stock;
+  // 0.15 MW.727: the part at more places. The stock box grows to cover every place, switched off ones too (so switching one off
+  // moves nothing); a typed (fixed) stock keeps its size and is centred on the places. Toolpaths are still worked out on one place's stock.
+  const places = setup.pattern && st.kind !== 'cylinder' && !setup.sides && (setup.machine?.kin || 'none') === 'none' && !isTilted(orient) ? placesOf(setup.pattern) : null;
+  const span = places ? [0, 1].map((k) => { const v = places.map((p) => (k ? p.y : p.x)); return [Math.min(...v), Math.max(...v)]; }) : null;
   let smin, smax;
   if (st.mode === 'fixed') {
-    const cx = (bmin[0] + bmax[0]) / 2, cy = (bmin[1] + bmax[1]) / 2, top = bmax[2] + st.top;
+    const cx = (bmin[0] + bmax[0]) / 2 + (span ? (span[0][0] + span[0][1]) / 2 : 0), cy = (bmin[1] + bmax[1]) / 2 + (span ? (span[1][0] + span[1][1]) / 2 : 0), top = bmax[2] + st.top;
     smin = [cx - st.size[0] / 2, cy - st.size[1] / 2, top - st.size[2]]; smax = [cx + st.size[0] / 2, cy + st.size[1] / 2, top];
   } else {
     smin = [bmin[0] - st.side, bmin[1] - st.side, bmin[2] - st.bottom]; smax = [bmax[0] + st.side, bmax[1] + st.side, bmax[2] + st.top];
@@ -390,6 +464,13 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
     const r = st.mode === 'fixed' ? st.r : Math.hypot(bmax[0] - bmin[0], bmax[1] - bmin[1]) / 2 + st.side;
     cyl = { c, r };
     smin = [c[0] - r, c[1] - r, smin[2]]; smax = [c[0] + r, c[1] + r, smax[2]];
+  }
+  let one = null;
+  if (places) {
+    // one place's piece of stock: the part and its margins
+    const m = setup.stock.mode === 'fixed' && !sheet ? [setup.stock.side, setup.stock.side] : [st.side, st.side];
+    one = { min: [bmin[0] - m[0], bmin[1] - m[1], smin[2]], max: [bmax[0] + m[0], bmax[1] + m[1], smax[2]] };
+    if (st.mode !== 'fixed') { smin = [smin[0] + span[0][0], smin[1] + span[1][0], smin[2]]; smax = [smax[0] + span[0][1], smax[1] + span[1][1], smax[2]]; }
   }
   const sc = [(smin[0] + smax[0]) / 2, (smin[1] + smax[1]) / 2];
   const bc = [(bmin[0] + bmax[0]) / 2, (bmin[1] + bmax[1]) / 2];
@@ -412,7 +493,8 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
     return [0, 1, 2].map((k) => ax.x[k] * q[0] + ax.y[k] * q[1] + ax.z[k] * q[2]);
   };
   // the setup's own stock and model box (work frame); a tilted frame sees the box that holds the turned stock
-  const stock0 = { kind: cyl ? 'cylinder' : 'box', min: sh(smin), max: sh(smax), c: cyl ? [cyl.c[0] - O0[0], cyl.c[1] - O0[1]] : null, r: cyl ? cyl.r : null };
+  const stock0 = { kind: cyl ? 'cylinder' : 'box', min: sh(one ? one.min : smin), max: sh(one ? one.max : smax), c: cyl ? [cyl.c[0] - O0[0], cyl.c[1] - O0[1]] : null, r: cyl ? cyl.r : null };
+  const plate = places ? { kind: 'box', min: sh(smin), max: sh(smax), c: null, r: null } : null;
   let stock = stock0;
   let box = { min: sh(bmin), max: sh(bmax) };
   if (turn) {
@@ -513,12 +595,13 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
     }
     return best;
   }
-  /** Is there part material just below z at (x, y)? (ray parity, nudged off mesh vertices) */
-  function materialBelow(x, y, z) {
+  /** Does a hole that ends just above z stop at (x, y)? (ray down, nudged off mesh vertices) Yes when z is inside material (the first
+   *  surface below faces down), or when a floor lies within `reach` below (the cone a drill point leaves). 0.15 MW.742: a blind hole
+   *  read as through before, and was drilled past its floor. */
+  function materialBelow(x, y, z, reach = 0) {
     const hs = hits(x + 1.37e-7, y + 0.91e-7).filter((h) => h.z < z).sort((a, b) => b.z - a.z);
     if (!hs.length) return false;
-    // the first surface below: facing up means we are above material
-    return hs[0].up;
+    return !hs[0].up || z - hs[0].z <= reach;
   }
 
   // exact vertices and circles from the edge table, for snapping mesh loops
@@ -566,7 +649,7 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
     const snapZ = (z) => { let best = z, bd = tol; for (const p of ends) { const d = Math.abs(p[2] - z); if (d < bd) { bd = d; best = p[2]; } } return best; };
     const top = snapZ(zmax), bottom = snapZ(zmin);
     const isHole = hole > 0;
-    return { c, r: f.r, top, bottom, hole: isHole, full: ang.size >= 34, through: isHole ? !materialBelow(c[0], c[1], bottom - 1e-3) : false };
+    return { c, r: f.r, top, bottom, hole: isHole, full: ang.size >= 34, through: isHole ? !materialBelow(c[0], c[1], bottom - 1e-3, f.r) : false };
   }
   /** Every full hole along the tool axis → [{face, c, r, d, top, bottom, through}] */
   function holes() {
@@ -606,6 +689,7 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
   }
 
   return {
+    ...(places ? { places, plate, order: setup.pattern.order } : {}),
     axis: setup.axis, side: turn ? 'b' : 'a', frame: ax, sheet: !!sheet, origin: O0, toM, toWorld, stock, stock0, orient: tilted ? orient : null, Q, box, top: box.max[2], bottom: box.min[2], faces, edges, mesh, tol,
     heightAt, topPlane, trianglesIn, materialBelow, faceLoops, cylinderInfo, holes, edgeLoop, isFloor,
     faceIndex: (ref) => findFace(regen.faces, ref),   // world-space refs (FaceRef/EdgeRef) → index, −1 when gone

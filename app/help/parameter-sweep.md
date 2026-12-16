@@ -10,7 +10,7 @@ keywords: parameter sweep, sweep parameters, try values, range of values, compar
 
 Find the size that suits: try twenty wall thicknesses and two rib counts, sort the table by mass and take the lightest one that still builds. This is not the {{ui:Sweep}} feature, which moves a profile along a path.
 
-You need at least one parameter that holds a **plain number** (see [Drive a part with parameters](topic:parameters)). A parameter worked out by a formula is not offered: it follows the ones it is made from.
+You need at least one parameter that holds a **plain number** (see [Drive a part with parameters](topic:parameters)). A parameter worked out by a formula is not offered: it follows the ones it is made from. In the lab build (0.15), a [picture parameter](topic:parameters#picture-parameters) with two or more drawings can be picked too: every drawing is built, and there is no range or list to type.
 
 ## Steps
 

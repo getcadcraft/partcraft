@@ -51,6 +51,15 @@ export function createFasten(ctx) {
     status(t('asm.fasten.pick'), true);
   }
 
+  /** 0.15 MW.747: the Fasten window on a hole already chosen (Find hole stacks). → resolves when the window is answered. */
+  async function openOn(hole) {
+    if (ST.mode !== 'assembly') return;
+    if (!ready()) { status(t('asm.fasten.building'), true); return; }
+    mode = null; ST.jointPick = null; ST.asmSel = null;
+    redraw();
+    await fastenDialog(hole);
+  }
+
   /** The panel while a click is waited for, or null. */
   function panel() {
     if (!live()) return null;
@@ -364,7 +373,7 @@ export function createFasten(ctx) {
 
   /** In a joint's panel: remember this joint on one of its parts. */
   function jointSections(j) {
-    if (j.sub || !['rigid', 'revolute', 'cylindrical'].includes(j.type)) return [];
+    if (j.sub || j.a.con || j.b.con || !['rigid', 'revolute', 'cylindrical'].includes(j.type)) return [];   // 0.14 MW.370: a connector joint is not remembered on a part yet
     const remember = (side) => {
       const inst = instById(j[side].inst);
       let rule;
@@ -376,5 +385,5 @@ export function createFasten(ctx) {
       el('div', { className: 'pc-actions' }, ...['b', 'a'].map((side) => btn(t('asm.mate.remember', { name: instById(j[side].inst).name }), () => remember(side), 'pc-btn btn-line btn-xs-cc', { disabled: !ready(), dataset: { mateRememberSide: side } }))))];
   }
 
-  return { start, cancel, pick, panel, startPlace, snapDrop, dropFile, instSections, jointSections, get mode() { return live(); } };
+  return { start, openOn, cancel, pick, panel, startPlace, snapDrop, dropFile, instSections, jointSections, get mode() { return live(); } };
 }

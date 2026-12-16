@@ -21,7 +21,7 @@ export function installRibUI(host) {
   function create() {
     if (!(host.bodiesOk ?? host.useExact)) { host.status(host.exactSolidsListed ? t('ui.bodies.needs_exact', { label: t('model.feature.rib') }) : t('sheet.ui.needs_exact')); return null; }
     const part = host.part, sel = host.sel;
-    const lines = (f) => f.type === 'sketch' && f.sketch.entities.some((e) => (e.type === 'line' || e.type === 'arc') && !e.construction);   // 0.14 MW.384: arcs too
+    const lines = (f) => f.type === 'sketch' && f.sketch.entities.some((e) => ['line', 'arc', 'spline', 'ellipse'].includes(e.type) && !e.construction);   // 0.14 MW.384: arcs too; 0.15 MW.714: splines and ellipses
     if (sel?.kind === 'feature') { const f = P.featureById(part, sel.id); if (f && lines(f)) return { sketch: f.id }; }
     const used = new Set(part.features.filter((f) => typeof f.sketch === 'string').map((f) => f.sketch));
     const c = part.features.slice(0, P.builtCount(part)).filter((f) => lines(f) && !used.has(f.id));

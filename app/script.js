@@ -585,7 +585,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
       if (lit !== null) c.value = lit;
       else if (!linked) throw new Error(t('xch.script.not_number', { text: clip(valPart) }));
       else { c.value = calc(valPart, def.label); c._link = valPart; }
-      if (!(c.value >= 0) || (kw === 'angle' && c.value > 180) || ((kw === 'radius' || kw === 'diameter') && c.value <= 0)) throw new Error(t(kw === 'angle' ? 'xch.script.bad_angle' : 'xch.script.bad_size', { label: def.label, value: formatNumber(c.value) }));
+      if (!(c.value >= 0) || (kw === 'angle' && c.value > 180) || ((kw === 'radius' || kw === 'diameter' || kw === 'arclength') && c.value <= 0)) throw new Error(t(kw === 'angle' ? 'xch.script.bad_angle' : 'xch.script.bad_size', { label: def.label, value: formatNumber(c.value) }));
     }
     for (const m of mods) {
       const [mk, mv] = keyValue(m);
@@ -594,6 +594,8 @@ export function scriptToPart(text, { readFile = null } = {}) {
       else if (mk === 'kind' && mv === 'none') c.kind = null;
       else if (mk === 'label') c.off = vec(mv, 2);
       else if (mk === 'at') c.at = vec(mv, 2);
+      else if (mk === 'ends' && def.dim) c.side = splitTopCommas(mv).map((x) => x.trim());   // MW.719: per item as written: center | near | far
+      else if (mk === 'crossed' && !mv && def.dim) c.over = -1;
       else if (mk === 'value' && kw === 'fix') c.fixValue = splitTopCommas(mv).map((x, i) => calc(x, t('xch.script.what.value', { n: i + 1 })));
       else if (mk === 'of' && kw === 'offsetlink') c.of = mv;
       else if (mk === 'driven' && !mv && def.dim) c.driven = true;   // ORS4.20: a reference dimension
@@ -617,7 +619,14 @@ export function scriptToPart(text, { readFile = null } = {}) {
       const m = S.matchSig(geo, c.type, c.refs);
       if (!m) { fail(ln, c.refs.length ? t('xch.script.not_apply', { label: S.CONSTRAINTS[c.type].label, refs: c.refs.join(', ') }) : t('xch.script.not_apply_nothing', { label: S.CONSTRAINTS[c.type].label })); continue; }
       const k = { id: c.id, type: c.type, refs: m.refs };
-      const meas = S.measure(geo, c.type, m.refs, m.sig);
+      if (c.side && S.isEdgeDim(c.type, m.sig)) {   // MW.719: the ends follow their items into the solver's order
+        const side = m.refs.map((r) => (['circle', 'arc'].includes(S.byId(geo, r)?.type) ? c.side[c.refs.indexOf(r)] || 'center' : 'center'));
+        if (!side.every((x) => S.SIDES.includes(x))) { fail(ln, t('model.sketch.edge_side')); continue; }
+        if (side.some((x) => x !== 'center')) k.side = side;
+      }
+      const meas = S.measure(geo, c.type, m.refs, m.sig, { side: k.side });
+      const over = c.value === undefined ? meas.over : c.over;
+      if (over !== undefined) k.over = over;
       if (c.type === 'fix') k.value = c.fixValue ?? meas.value;
       else if (S.CONSTRAINTS[c.type].dim) k.value = c.value ?? meas.value;
       const sign = c.sign === null ? undefined : c.sign ?? meas.sign;
@@ -885,7 +894,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       if (def?.dim) body += links.has(key) ? ` = ${links.get(key)}` : ` ${num(c.value)}`;
       const mods = [];
       let meas = {};
-      try { meas = S.measure(skW, c.type, c.refs); } catch { /* unknown: everything is written */ }
+      try { meas = S.measure(skW, c.type, c.refs, undefined, { side: c.side }); } catch { /* unknown: everything is written */ }
       if (c.sign !== meas.sign) mods.push(c.sign === undefined ? 'side none' : `side ${c.sign}`);   // i18n-ignore: pcscript file text
       if (c.kind !== meas.kind) mods.push(c.kind === undefined ? 'kind none' : c.kind);   // i18n-ignore: pcscript file text
       if (c.type === 'fix' && Array.isArray(c.value) && !(Array.isArray(meas.value) && meas.value.length === c.value.length && meas.value.every((x, i) => Math.abs(x - c.value[i]) <= 1e-9 * Math.max(1, Math.abs(x))))) mods.push(`value ${c.value.map(pos).join(', ')}`);   // i18n-ignore: pcscript file text
@@ -893,6 +902,8 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       if (c.off) mods.push(`label ${vecS(c.off)}`);   // i18n-ignore: pcscript file text
       if (c.type === 'offsetlink') mods.push(`of ${c.of}`);   // i18n-ignore: pcscript file text
       if (c.driven) mods.push('driven');   // i18n-ignore: pcscript file text
+      if (c.side) mods.push(`ends ${c.side.join(', ')}`);   // i18n-ignore: pcscript file text (MW.719)
+      if (c.over === -1) mods.push('crossed');   // i18n-ignore: pcscript file text (MW.719)
       if (c.u !== undefined) mods.push(`along ${num(c.u)}`);   // i18n-ignore: pcscript file text
       out.push(`  ${body}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }

@@ -8,6 +8,9 @@
  *   faceSection(face, M)      a picked flat face (brep.js face record: type 'plane', n, o) placed by a 4×4 column-major matrix
  *                             (assembly instances; null = identity) → { n, c } through the face, cutting its outside away
  *   flipSection(s)            the same plane, the other side cut away
+ *   viewSection(dir, box, d)  0.15 MW.838, the plane "Facing the view": dir = toward the eye; square to it, d mm from the
+ *                             box's middle toward the eye (negative: away) → { n, c }; the side toward the eye is cut away
+ *   viewDepthRange(dir, box)  [lo, hi] of that d: from the far side of the box (all cut) to the near side (nothing cut)
  */
 import { t } from './i18n.js';
 
@@ -24,6 +27,20 @@ export function sectionRange(box, n) {
     const d = dot(n, p); if (d < lo) lo = d; if (d > hi) hi = d;
   }
   return [lo, hi];
+}
+
+const middleOf = (box) => [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2);
+
+/** The plane square to the view (dir points from the model to the eye), `depth` mm nearer than the middle of the box. */
+export function viewSection(dir, box, depth = 0) {
+  const n = unit(dir);
+  return { n, c: dot(n, middleOf(box)) + depth };
+}
+
+/** [lo, hi] of viewSection's depth over the box as seen along dir. */
+export function viewDepthRange(dir, box) {
+  const n = unit(dir), [lo, hi] = sectionRange(box, n), m = dot(n, middleOf(box));
+  return [lo - m, hi - m];
 }
 
 /** Apply a column-major 4×4 matrix to a point (w = 1) or a direction (w = 0). */

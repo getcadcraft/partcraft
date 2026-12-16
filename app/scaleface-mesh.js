@@ -34,7 +34,7 @@ function pierces(p, q, a, b, c) {
 }
 
 /** Does any moved triangle's edge pass through another triangle, or any edge through a moved triangle? → true | false | null (too big to say). */
-function cutsItself(P, I, movedTri) {
+export function cutsItself(P, I, movedTri) {
   const nt = I.length / 3, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
   const moved = [];
   for (let ti = 0; ti < nt; ti++) if (movedTri[ti]) moved.push(ti);
@@ -58,33 +58,100 @@ function cutsItself(P, I, movedTri) {
   return false;
 }
 
+/* The next four are shared with Move face (moveface-mesh.js, 0.15 MW.790): `ns` picks the message family (`<ns>.err.*`). */
+
+/** The picked flat face of the body so far: its own triangles' points, outward normal, area and centre of area. */
+export function flatFace(ctx, ref, { bodyFaces, fail, ns }) {
+  const B = bodyFaces(ctx), Pp = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3;
+  const fi = findFace(B.faces, ref);
+  if (fi < 0) fail(t(ns + '.err.face_gone', { face: ref.name }));
+  if (B.faces[fi].type !== 'plane') fail(t(ns + '.err.not_flat', { face: ref.name }));
+  const vert = (i) => [Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]];
+  const onFace = new Set();
+  let nn = [0, 0, 0], area = 0, cen = [0, 0, 0];
+  for (let ti = 0; ti < nt; ti++) {
+    if (B.triFace[ti] !== fi) continue;
+    const a = vert(I[ti * 3]), b = vert(I[ti * 3 + 1]), c = vert(I[ti * 3 + 2]), cr = V.cross(V.sub(b, a), V.sub(c, a)), A = V.len(cr) / 2;
+    nn = V.add(nn, cr); area += A; cen = V.add(cen, V.mul(V.add(V.add(a, b), c), A / 3));
+    for (let k = 0; k < 3; k++) onFace.add(I[ti * 3 + k]);
+  }
+  if (!(area > 0)) fail(t(ns + '.err.face_gone', { face: ref.name }));
+  // 0.15 MW.820: the other half of a split face shares the cut line's points and lies in the same plane: moving them would bend it
+  const own = V.norm(nn), size = Math.sqrt(area);
+  for (let ti = 0; ti < nt; ti++) {
+    const j = B.triFace[ti], o = B.faces[j];
+    if (j < 0 || j === fi || !o || o.type !== 'plane' || !(o.split || B.faces[fi].split) || Math.abs(V.dot(own, o.n)) < 1 - 1e-6) continue;
+    for (let k = 0; k < 3; k++) if (onFace.has(I[ti * 3 + k]) && Math.abs(V.dot(V.sub(vert(I[ti * 3 + k]), o.o), o.n)) <= 1e-5 * size + 1e-6) fail(t('splitface.err.beside', { face: ref.name, other: o.name }));
+  }
+  return { B, Pp, I, nt, fi, onFace, n: V.norm(nn), area, cen: V.mul(cen, 1 / area) };
+}
+
+/** The face's points go where moveP says and the body is warped after them. A flipped triangle, a result that cuts through itself and
+ *  a result that is no solid are refused. → { newP, movedTri, cut (false | null = too big to say), body, before } */
+export function warpFace(ctx, { Pp, I, nt, onFace }, moveP, { fail, ns, name }) {
+  const vert = (i) => [Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]];
+  const key = (p) => `${Math.fround(p[0])},${Math.fround(p[1])},${Math.fround(p[2])}`;
+  const fresh = new Set();   // the face's points (as 32-bit floats, the way the mesh lists them)
+  for (const i of onFace) fresh.add(key(vert(i)));
+  const newP = Float64Array.from(Pp);
+  for (const i of onFace) { const q = moveP(vert(i)); newP[i * 3] = q[0]; newP[i * 3 + 1] = q[1]; newP[i * 3 + 2] = q[2]; }
+
+  // refuse a fold before building anything: a flipped triangle, or an edge through a triangle
+  const movedTri = new Uint8Array(nt);
+  for (let ti = 0; ti < nt; ti++) if (onFace.has(I[ti * 3]) || onFace.has(I[ti * 3 + 1]) || onFace.has(I[ti * 3 + 2])) movedTri[ti] = 1;
+  const nrm = (P, ti) => V.cross(V.sub([P[I[ti * 3 + 1] * 3], P[I[ti * 3 + 1] * 3 + 1], P[I[ti * 3 + 1] * 3 + 2]], [P[I[ti * 3] * 3], P[I[ti * 3] * 3 + 1], P[I[ti * 3] * 3 + 2]]),
+    V.sub([P[I[ti * 3 + 2] * 3], P[I[ti * 3 + 2] * 3 + 1], P[I[ti * 3 + 2] * 3 + 2]], [P[I[ti * 3] * 3], P[I[ti * 3] * 3 + 1], P[I[ti * 3] * 3 + 2]]));
+  for (let ti = 0; ti < nt; ti++) {
+    if (!movedTri[ti]) continue;
+    const a = nrm(Pp, ti), b = nrm(newP, ti), la = V.len(a), lb = V.len(b);
+    if (la > 1e-12 && (lb < 1e-9 * la || V.dot(a, b) < 0)) fail(t(ns + '.err.folds', { face: name }));
+  }
+  const cut = cutsItself(newP, I, movedTri);
+  if (cut) fail(t(ns + '.err.cuts', { face: name }));
+
+  // the warp
+  const before = ctx.body.volume();
+  const body = ctx.T(ctx.body.warp((p) => {
+    if (!fresh.has(key(p))) return;
+    const q = moveP(p);
+    p[0] = q[0]; p[1] = q[1]; p[2] = q[2];
+  }));
+  if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t(ns + '.err.not_solid'));
+  return { newP, movedTri, cut, body, before };
+}
+
+/** The tools' surfaces by name, with the tolerances the refit uses (call before ctx.body is replaced). */
+export function surfTables(ctx) {
+  const gm = ctx.body.getMesh(), size = (() => { const bb = ctx.body.boundingBox(); return Math.max(1e-9, V.len(V.sub(bb.max, bb.min))); })();
+  const tol = 2e-6 * size + 1e-7, sag = 1.5 * (1 - Math.cos(Math.PI / Math.max(8, ctx.part.resolution || 64)));
+  const byName = new Map();
+  for (const oid of new Set(gm.runOriginalID)) (ctx.toolSurfs.get(oid) || []).forEach((s, k) => { if (s.name) (byName.get(s.name) || byName.set(s.name, []).get(s.name)).push({ oid, k }); });
+  return { size, tol, sag, byName };
+}
+
+/** Replace records ("oid:k" → record) in the tools' surface lists (never edited in place: checkpoints share them). */
+export function putSurfs(ctx, changes) {
+  const lists = new Map();
+  for (const [ck, rec] of changes) {
+    const [oid, k] = ck.split(':').map(Number);
+    if (!lists.has(oid)) lists.set(oid, [...ctx.toolSurfs.get(oid)]);
+    lists.get(oid)[k] = rec;
+  }
+  for (const [oid, list] of lists) ctx.toolSurfs.set(oid, list);
+}
+
 export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
   FEATURES.scaleface = (f, ctx) => {
     const prob = scalefaceProblem(f);
     if (prob) fail(t(prob));
     if (!ctx.body) fail(t('scaleface.err.no_body'));
     if (!f.faces?.length) fail(t('scaleface.err.pick'));
-    const ref = f.faces[0], M = ctx.M, T = ctx.T;
-    const B = bodyFaces(ctx), Pp = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3;
-    const fi = findFace(B.faces, ref);
-    if (fi < 0) fail(t('scaleface.err.face_gone', { face: ref.name }));
-    if (B.faces[fi].type !== 'plane') fail(t('scaleface.err.not_flat', { face: ref.name }));
+    const ref = f.faces[0];
+    const face = flatFace(ctx, ref, { bodyFaces, fail, ns: 'scaleface' });
+    const { B, Pp, I, nt, fi, onFace, n, area, cen } = face;
     const vert = (i) => [Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]];
     const f1 = f.factor, f2 = f.mode === 'one' ? (f.factor2 ?? 1) : f.factor;
     const uniform = f.mode === 'uniform' || f1 === f2;
-
-    // the face: its outward normal, its area and the centre of area of its outline
-    const onFace = new Set();
-    let nn = [0, 0, 0], area = 0, cen = [0, 0, 0];
-    for (let ti = 0; ti < nt; ti++) {
-      if (B.triFace[ti] !== fi) continue;
-      const a = vert(I[ti * 3]), b = vert(I[ti * 3 + 1]), c = vert(I[ti * 3 + 2]), cr = V.cross(V.sub(b, a), V.sub(c, a)), A = V.len(cr) / 2;
-      nn = V.add(nn, cr); area += A; cen = V.add(cen, V.mul(V.add(V.add(a, b), c), A / 3));
-      for (let k = 0; k < 3; k++) onFace.add(I[ti * 3 + k]);
-    }
-    if (!(area > 0)) fail(t('scaleface.err.face_gone', { face: ref.name }));
-    const n = V.norm(nn);
-    cen = V.mul(cen, 1 / area);
     let o = cen;
     if (f.about) o = V.sub(f.about, V.mul(n, V.dot(V.sub(f.about, cen), n)));   // a picked point is taken into the face's plane
 
@@ -101,40 +168,10 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
       if (uniform) return V.add(o, V.mul(v, f1));
       return V.add(o, V.add(V.mul(u, f1 * V.dot(v, u)), V.mul(w, f2 * V.dot(v, w))));
     };
-    const key = (p) => `${Math.fround(p[0])},${Math.fround(p[1])},${Math.fround(p[2])}`;
-    const fresh = new Map();   // the face's points (as 32-bit floats, the way the mesh lists them) → where they go
-    for (const i of onFace) fresh.set(key(vert(i)), null);
-    const newP = Float64Array.from(Pp);
-    for (const i of onFace) { const q = moveP(vert(i)); newP[i * 3] = q[0]; newP[i * 3 + 1] = q[1]; newP[i * 3 + 2] = q[2]; }
-
-    // refuse a fold before building anything: a flipped triangle, or an edge through a triangle
-    const movedTri = new Uint8Array(nt);
-    for (let ti = 0; ti < nt; ti++) if (onFace.has(I[ti * 3]) || onFace.has(I[ti * 3 + 1]) || onFace.has(I[ti * 3 + 2])) movedTri[ti] = 1;
-    const nrm = (P, ti) => V.cross(V.sub([P[I[ti * 3 + 1] * 3], P[I[ti * 3 + 1] * 3 + 1], P[I[ti * 3 + 1] * 3 + 2]], [P[I[ti * 3] * 3], P[I[ti * 3] * 3 + 1], P[I[ti * 3] * 3 + 2]]),
-      V.sub([P[I[ti * 3 + 2] * 3], P[I[ti * 3 + 2] * 3 + 1], P[I[ti * 3 + 2] * 3 + 2]], [P[I[ti * 3] * 3], P[I[ti * 3] * 3 + 1], P[I[ti * 3] * 3 + 2]]));
-    for (let ti = 0; ti < nt; ti++) {
-      if (!movedTri[ti]) continue;
-      const a = nrm(Pp, ti), b = nrm(newP, ti), la = V.len(a), lb = V.len(b);
-      if (la > 1e-12 && (lb < 1e-9 * la || V.dot(a, b) < 0)) fail(t('scaleface.err.folds', { face: ref.name }));
-    }
-    const cut = cutsItself(newP, I, movedTri);
-    if (cut) fail(t('scaleface.err.cuts', { face: ref.name }));
-
-    // the warp
-    const before = ctx.body.volume();
-    const body = T(ctx.body.warp((p) => {
-      if (!fresh.has(key(p))) return;
-      const q = moveP(p);
-      p[0] = q[0]; p[1] = q[1]; p[2] = q[2];
-    }));
-    if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t('scaleface.err.not_solid'));
+    const { newP, cut, body, before } = warpFace(ctx, face, moveP, { fail, ns: 'scaleface', name: ref.name });
 
     // the named surfaces on the new points
-    const gm = ctx.body.getMesh(), size = (() => { const bb = ctx.body.boundingBox(); return Math.max(1e-9, V.len(V.sub(bb.max, bb.min))); })();
-    const tol = 2e-6 * size + 1e-7, sag = 1.5 * (1 - Math.cos(Math.PI / Math.max(8, ctx.part.resolution || 64)));
-    const oids = [...new Set(gm.runOriginalID)];
-    const byName = new Map();
-    for (const oid of oids) (ctx.toolSurfs.get(oid) || []).forEach((s, k) => { if (s.name) (byName.get(s.name) || byName.set(s.name, []).get(s.name)).push({ oid, k }); });
+    const { tol, sag, size, byName } = surfTables(ctx);
     const faceVerts = B.faces.map(() => new Set());
     for (let ti = 0; ti < nt; ti++) if (B.triFace[ti] >= 0) for (let k = 0; k < 3; k++) faceVerts[B.triFace[ti]].add(I[ti * 3 + k]);
     const np = (i) => [newP[i * 3], newP[i * 3 + 1], newP[i * 3 + 2]];
@@ -156,13 +193,7 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
       const old = ctx.toolSurfs.get(oid)[k];
       if (old.within || old.span) changes.set(oid + ':' + k, widen(old, [...onFace].map(np), tol));
     }
-    const lists = new Map();
-    for (const [ck, rec] of changes) {
-      const [oid, k] = ck.split(':').map(Number);
-      if (!lists.has(oid)) lists.set(oid, [...ctx.toolSurfs.get(oid)]);
-      lists.get(oid)[k] = rec;
-    }
-    for (const [oid, list] of lists) ctx.toolSurfs.set(oid, list);
+    putSurfs(ctx, changes);
 
     return { body, info: { scaled: { face: ref.name, mode: f.mode, factor: f1, factor2: f2, area, volume0: before, volume: body.volume(), moved: onFace.size, surfaces: report, checked: cut === false } },
       ...(cut === null ? { warning: t('scaleface.warn.unchecked') } : {}) };
@@ -170,7 +201,7 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
 }
 
 /** Widen a bounded plane's within / span so the points still lie in them. */
-function widen(s, pts, tol) {
+export function widen(s, pts, tol) {
   const r = { ...s };
   if (s.within) { const m = Math.max(...pts.map((p) => { const v = V.sub(p, s.within.o); return V.len(V.sub(v, V.mul(s.within.d, V.dot(v, s.within.d)))); })); r.within = { ...s.within, r: Math.max(s.within.r, m + tol) }; }
   if (s.span) {
@@ -181,7 +212,7 @@ function widen(s, pts, tol) {
 }
 
 /** The surface `old` after its points (`pts`, were `was`) moved, as a surface record of the same name. */
-function refit(old, pts, was, n0, o0, { uniform, tol, sag, size }) {
+export function refit(old, pts, was, n0, o0, { uniform, tol, sag, size }) {
   const name = old.name;
   if (old.type === 'plane') {
     let nn = [0, 0, 0];

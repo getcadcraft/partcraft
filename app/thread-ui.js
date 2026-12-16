@@ -5,7 +5,7 @@
  *   panel(f, grid, out)   the Thread feature's right-panel rows (its faces are listed by partcraft.js refList)
  *   holeExtra(f, grid)    a tapped hole's "Modelled" switch and clearance
  */
-import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, CUSTOM_FORMS, MAX_STARTS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel, startsOf } from './threads.js';
+import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, TAPER_FORMS, CUSTOM_FORMS, MAX_STARTS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel, startsOf } from './threads.js';
 // host.part(): the part, for its Print clearance (0.14 MW.176)
 import { t } from './i18n.js';
 import { readSize } from './typed-size.js';
@@ -106,7 +106,7 @@ export function installThreadUI(host) {
       grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.custom_note')));
       if (f.form === 'buttress') grid.push(host.check(t('thread.ui.flip_flank'), !!f.flipFlank, (v) => set(f, t('thread.ui.undo.flip_flank'), (g) => { if (v) g.flipFlank = true; else delete g.flipFlank; })));
     } else {
-      const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === f.form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, f.form === 'tr' ? sizeLabel(f.form, k) : f.form === 'bsw' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt(25.4 / g.p) }) : INCH_FORMS.includes(f.form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
+      const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === f.form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, f.form === 'photo' ? k : f.form === 'tr' ? sizeLabel(f.form, k) : f.form === 'bsw' || f.form === 'g' || f.form === 'r' || f.form === 'rc' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt(25.4 / g.p) }) : INCH_FORMS.includes(f.form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
       grid.push(...host.field(t('thread.ui.size'), host.selectInput([['auto', t('thread.ui.size_auto')], ...sizes], f.size, (v) => set(f, t('thread.ui.undo.size'), (g) => {
         g.size = v;
         const mine = USER_SIZES.get(v);   // 0.14 MW.508: a size of your own brings its starts
@@ -117,6 +117,17 @@ export function installThreadUI(host) {
       const builtCallout = host.regen?.threads?.get?.(f.id)?.callout || '';
       const mine = f.size === 'auto' ? [...USER_SIZES.values()].find((e) => e.form === f.form && builtCallout.startsWith(e.name + ' - ')) : USER_SIZES.get(f.size);
       if (mine && mine.form === f.form) grid.push(el('span', { className: 'span pc-muted', dataset: { threadSizeWhere: mine.where } }, t(mine.where === 'part' ? 'thread.sizes.ui.in_part_only' : 'thread.sizes.ui.in_part_and_list', { size: mine.name }) + (mine.note ? ' — ' + mine.note : '')));
+    }
+    if (TAPER_FORMS.includes(f.form)) {   // 0.15 MW.761: the diameters at the thread's start, and which way they go from there
+      const built = (host.regen?.threads?.get?.(f.id)?.list || []).filter((x) => x.major > 0);
+      const pairs = [...new Set(built.map((x) => fmt(x.major) + '|' + fmt(x.minor)))];
+      for (const pair of pairs) { const [major, minor] = pair.split('|'); grid.push(el('span', { className: 'span pc-muted', dataset: { threadStart: major, threadStartMinor: minor } }, t('thread.ui.start_dia', { major, minor }))); }
+      grid.push(el('span', { className: 'span pc-muted', dataset: { threadTaper: '1' } }, t('thread.ui.taper_note')));
+    }
+    if (f.form === 'g') {   // 0.15 MW.730: the size's name is not a diameter, so the diameter to turn or bore to is shown
+      const built = (host.regen?.threads?.get?.(f.id)?.list || []).map((x) => x.minor).filter((v) => v > 0);
+      const minors = [...new Set((built.length ? built : f.size !== 'auto' ? [threadDims(f.form, f.size).d1] : []).map(fmt))];
+      if (minors.length) grid.push(el('span', { className: 'span pc-muted', dataset: { threadMinor: minors.join(',') } }, t('thread.ui.minor', { d: minors.join(', ') })));
     }
     startRows(f, grid);
     grid.push(host.check(t('thread.ui.full'), f.length === null, (v) => set(f, t('thread.ui.undo.length'), (g) => { g.length = v ? null : 10; })));

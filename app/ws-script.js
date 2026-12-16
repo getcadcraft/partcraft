@@ -755,7 +755,17 @@ function renderLib(host) {
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibCopy: it.name }, onclick: () => { makeCopy(host, it.name, L.text, C.langOfFile(it.file)); showPane('editor'); } }, t('script.ws.lib.copy')))));
     }
   }
+  // every function a script may call, as a text file (the same lines an assistant reads with script_reference)
+  kids.unshift(el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csRefSave: '1' }, onclick: () => saveReference(host) }, t('script.ws.ref.save'))),
+    el('p', { className: 'pc-note' }, t('script.ws.ref.note')));
   box.replaceChildren(...kids);
+}
+async function saveReference(host) {
+  try {
+    const lines = await (await import('./script-ref-tools.js')).referenceLines(), name = 'script-functions.txt';
+    host.downloadBlob(name, new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), 'text/plain');
+    host.status(t('script.ws.ref.saved', { name, n: lines.length }));
+  } catch (e) { host.status(t('script.ws.ref.failed', { why: e.message || String(e) })); }
 }
 
 // ---------------------------------------------------------------- files

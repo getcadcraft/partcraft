@@ -9,6 +9,9 @@
  *                null = 1 % of E), tol (residual, relative to the load) }   — present only on these kinds
  *   contacts:  [{ id 'p<n>', type 'frictionless' | 'bonded' | 'friction', mu 0–2 (friction only; 0.2 by default), faces: [FaceRef] (side A, the faces that press), master: [FaceRef]
  *                (side B, the faces they press on), factor 1–1e4 (penalty = factor × E / element size; 20 by default) }]
+ *   bolts:     [{ id 'b<n>', faces: [FaceRef] (under the head), nut: [FaceRef] (under the nut), total (preload, N, > 0),
+ *                d mm | null (from the hole), near [x, y, z]? (where the head's face was clicked: which hole) }]   (MW.420, bolt.js;
+ *                only when present, on both kinds)
  * A contact pair joins faces of the same part's bodies (a part with several bodies, or one body touching itself across a slot).
  * The material yields as a bilinear J2 material in both kinds (Et after the yield stress), so 'nonlinear' is plasticity alone and
  * 'contact' is plasticity plus the pairs.
@@ -27,6 +30,7 @@ export const NL_KINDS = ['nonlinear', 'contact'];
 export const isNl = (kind) => NL_KINDS.includes(kind);
 export const NL_DEFAULT = { steps: 10, Et: null, tol: 1e-6 };
 export const PENALTY_DEFAULT = 20;
+export const PRELOAD_DEFAULT = 5000;
 export const MU_DEFAULT = 0.2;
 const mu = (v) => { const x = v === undefined || v === null ? MU_DEFAULT : Number(v); return Number.isFinite(x) && x >= 0 && x <= 2 ? x : bad(t('study.nl.err.mu')); };
 /** A penetration larger than this share of the element size is a problem (part-sim-08's rule). */
@@ -50,6 +54,13 @@ export function readNlFields(raw, { faceRefs, id, num, items }) {
       id: id(c.id), type: ['frictionless', 'bonded', 'friction'].includes(c.type) ? c.type : bad(t('study.nl.err.contact_type')),
       ...(c.type === 'friction' ? { mu: mu(c.mu) } : {}),
       faces: faceRefs(c.faces), master: faceRefs(c.master || []), factor: num(c.factor ?? PENALTY_DEFAULT, 1, 1e4, t('study.nl.what.factor')),
+    }));
+  }
+  if (raw.bolts !== undefined) {
+    out.bolts = items(raw.bolts, (b) => ({
+      id: id(b.id), faces: faceRefs(b.faces || []), nut: faceRefs(b.nut || []), total: num(b.total ?? PRELOAD_DEFAULT, 1e-3, 1e9, t('study.nl.what.preload')),
+      d: b.d === null || b.d === undefined ? null : num(b.d, 0.1, 1000, t('study.nl.what.bolt_d')),
+      ...(Array.isArray(b.near) && b.near.length === 3 ? { near: b.near.map((v) => num(v, -1e7, 1e7, t('study.nl.what.near'))) } : {}),
     }));
   }
   return out;
@@ -89,7 +100,17 @@ export function nlJob(st, faces, mat) {
       pairs.push({ id: c.id, type: c.type, slave: A, master: B, factor: c.factor, ...(c.type === 'friction' ? { mu: c.mu ?? MU_DEFAULT } : {}) });
     }
   }
-  return { problems, fields: { nonlinear: { steps: nl.steps, Et, tol: nl.tol }, ...(st.kind === 'contact' ? { contacts: pairs } : {}) } };
+  const bolts = [];
+  for (const b of st.bolts || []) {
+    const name = t('study.nl.bolt.name', { n: b.id.replace(/\D/g, '') });
+    const head = b.faces.map((f) => findFaceIndex(faces, f)), nut = b.nut.map((f) => findFaceIndex(faces, f));
+    if (head.some((i) => i < 0) || nut.some((i) => i < 0)) problems.push(t('study.sim.faces_gone', { items: name }));
+    const A = head.filter((i) => i >= 0), B = nut.filter((i) => i >= 0);
+    if (!A.length || !B.length) { problems.push(t('study.nl.bolt.problem.sides', { name })); continue; }
+    if (A.some((i) => B.includes(i))) { problems.push(t('study.nl.bolt.problem.same', { name })); continue; }
+    bolts.push({ id: b.id, head: A, nut: B, total: b.total, d: b.d, ...(b.near ? { near: b.near } : {}) });
+  }
+  return { problems, fields: { nonlinear: { steps: nl.steps, Et, tol: nl.tol }, ...(st.kind === 'contact' ? { contacts: pairs } : {}), ...(bolts.length ? { bolts } : {}) } };
 }
 
 /** The shared Problems for the last nonlinear result (rule 29; docs/0.8-PROBLEMS-SPEC.md § 1–2). */

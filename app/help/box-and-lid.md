@@ -1,9 +1,9 @@
 ---
 title: Box and lid: a box from typed sizes, a lid that fits any open part
-summary: Type the sizes and get a box with a lid beside it, or pick the flat rim of an open part and get a lid made from its opening. Plug, cap, both-walls or flat lids, with a tight, normal or loose fit.
+summary: Type the sizes and get a box with a lid beside it, or pick the flat rim of an open part and get a lid made from its opening. Plug, cap, both-walls, flat, screw-in, snap-on or sliding lids, screw-on and bayonet caps with a tether, with a tight, normal or loose fit, snap latches, boxes that stack and a groove for an O-ring seal.
 section: tasks
 order: 64
-keywords: project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
+keywords: screw-on cap, screw cap, bayonet, bayonet lock, quarter turn, twist lock, lug, tether, tethered cap, jar, latch, latches, catch, hook, stack, stacking box, stackable, tray, foot, snap-on lid, snap fit, sliding lid, slide lid, o-ring, seal, gasket, waterproof, strain, project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
 ---
 
 **Box and lid** makes the things people print most often: a box, and a lid that fits it, without drawing offsets by hand. There are two ways in, both under **More** in the Features group.
@@ -24,8 +24,74 @@ A part here is one solid, and a lid that touched the box would fuse with it. So 
 - **Both**: the cap's skirt plus a core that goes into the opening. The groove between them takes the wall; its width is the wall plus twice the clearance.
 - **Flat**: a plate the size of the rim.
 - **Screw-in**: for a round opening only; see [A lid that screws in](topic:box-and-lid#a-lid-that-screws-in).
+- **Snap-on**: a skirt with a bead that clicks into a groove round the box; see [A lid that snaps on](topic:box-and-lid#a-lid-that-snaps-on).
+- **Sliding**: a flat plate that runs in grooves; see [A lid that slides in](topic:box-and-lid#a-lid-that-slides-in).
+- **Screw-on cap**: for a round box; a thread outside the neck and a cap over it; see [A cap that screws on](topic:box-and-lid#a-cap-that-screws-on).
+- **Bayonet cap**: for a round box; lugs on the neck and L slots in the cap; see [A cap with a bayonet lock](topic:box-and-lid#a-cap-with-a-bayonet-lock).
 
 **Lid thickness** is the plate. **Step or skirt depth** is how far the step or skirt reaches.
+
+## A lid that snaps on
+
+Choose **Snap-on** (only with {{ui:Box and lid}} from typed sizes). The lid has a skirt that goes down the outside of the box, with a bead on the inside of its free end. The box's outside wall gets a groove of the same shape, the clearance away. Both have 45° flanks.
+
+- **Skirt length** is how far the skirt reaches down (8 mm when you first choose Snap-on and the box allows it). **Skirt wall** starts at 1.2 mm. **Bead depth** starts at 0.6 mm and must be deeper than the clearance, or the bead would not catch.
+- The panel shows how far the skirt opens as the bead passes the rim (bead depth less clearance), the bending length (rim to the middle of the bead) and the **strain**: 1.5 · t · y / L², the same cantilever formula as the [snap clip](topic:printed-hardware#snap-clip), with t the skirt wall.
+- Type your plastic's **Allowed strain** under it. When the strain passes it the line turns red. We ship no material numbers, so it starts at 0 (not typed). A closed skirt is stiffer than a free clip, so treat the figure as a first estimate and print a sample.
+- The box wall left behind the groove must be at least 0.6 mm, and the skirt length at least three times the bead depth plus 0.5 mm.
+
+Worked example: a new box, **Lid style** Snap-on. The strain reads about 1.43 %. Type 1 into Allowed strain: the line turns red. Make the skirt longer or the bead shallower until it is within.
+
+## A lid that slides in
+
+Choose **Sliding** (typed sizes only). The lid is a flat plate whose two long edges run in grooves cut into the two long walls. The wall at one end of the box is cut down to the floor of the grooves, the plate slides in there and stops against the wall at the other end. A lip one lid thickness high stands above the grooves.
+
+- **Groove depth** starts at 1 mm; 0.6 mm of wall must be left behind it, and it must be at least 0.3 mm more than the clearance. **Lid thickness** and the **Fit** set the groove height (thickness plus twice the clearance).
+- A shallow scoop near the low end takes a finger nail. **Click bumps** add a small 45° ridge on each edge of the plate and a dimple in the roof of each groove, so the lid holds shut.
+- The plate prints flat, the same way up as it is used.
+- Click bumps are refused on a plate too thin for the ridge or a box too short for it.
+- Refused in words: an opening with no straight walls (a round box, or ends that are half circles), screw posts, a box too low for the grooves. Board mounts still work.
+
+## Latches
+
+In {{ui:Box and lid}} tick **Latches** on a **Plug**, **Cap** or **Flat** lid. The lid gets a flexible hook that hangs down outside the box wall, with a 45° barb at its end, and the box gets a matching 45° catch on that wall. Choose **Latched sides** (long or short) and **Latches** (two on opposite sides, or one side).
+
+- **Hook width** starts at 10 mm, **Hook length from the rim** at 12 mm, **Hook thickness** at 1.2 mm and **Catch depth** at 0.8 mm. The hook's inner face stands the catch depth plus the clearance off the wall, so the catch must be deeper than the clearance.
+- The panel shows how far the hook moves as it passes the catch (catch depth less clearance), the bending length (rim to the middle of the barb) and the **strain**: 1.5 · t · y / L², the same formula as the [snap clip](topic:printed-hardware#snap-clip), with t the hook thickness. Type your plastic's **Allowed strain** and a latch over it is refused, with the strain named. We ship no material numbers, so it starts at 0 (not typed).
+- A cap lid's skirt is slit 1 mm each side of the hook so the hook can bend.
+- With one latch on a flat lid nothing holds the other side; use two, or a plug or cap lid.
+- Refused in words: round boxes, snap-on, sliding, screw-in and both-walls lids, **Lid from opening**, a side with too little straight wall for the hook, a wall under 1 mm or under the catch depth, a hook shorter than five times the catch depth plus 0.5 mm, and a box lower than the hook length plus 1 mm (a 6 mm box is too low for the starting hook).
+
+The latch has not been tried on a printer. No life or holding force is claimed: print a sample.
+
+Worked example: a new box 60 x 40 x 30, tick Latches. The long sides get a hook and a catch each, and the panel reads a strain of 0.93 %. Set the height to 6: the message says the box must be at least 13 mm high.
+
+## Boxes that stack
+
+Tick **Stack** and the lid gets a rim, 1.2 mm wide, round the box's outline on its outer face, and the bottom of the box gets a matching foot: the lowest part is stepped in so that a second box stands in the rim.
+
+- **Tray depth** (2 mm) is the height of the rim and of the foot. **Stack gap** (0.2 mm) is the space between the foot and the rim on every side.
+- The floor must be at least the tray depth plus 0.6 mm thick, or the wall at least 2 mm with the starting gap (the rim width, the gap and 0.6 mm), so that the foot does not cut into the inside.
+- The tray is at most half the box height. Offered with every lid style but sliding, whose plate would run into the rim. Not offered on **Lid from opening**.
+- Printing: a flat lid (without latches) is turned over so its rim points up. On the other lids the rim lies on the bed, so turn supports on for the plate above it, or turn the lid over and support its inner side.
+- Screw heads that stand proud of the lid would hold the upper box off: use countersunk lid holes.
+
+Worked example: a new box 60 x 40 x 30, tick Stack. The panel reads a rim on the lid 57.6 x 37.6 mm inside and a foot under the box 57.2 x 37.2 mm, both 2 mm high and 0.2 mm apart. Set **Tray depth** to 3 and the wall to 1.5: the message says the foot would cut through. Make the floor 4 mm: it builds.
+
+To check a stack, put two copies of the part in an assembly, turn one so its lid's rim faces up, stand the other's box in the rim and press {{ui:Clash}}; see [Check an assembly for clashes and motion](topic:check-assembly).
+
+## A seal groove
+
+On a **Plug**, **Both**, **Snap-on** or **Screw-in** lid tick **Seal (groove for an O-ring)**. Give the **Cord diameter** (2 mm to start with), the **Squeeze** (20 %) and the **Groove fill** (80 %). The groove is the cord pressed by the squeeze: its depth is cord × (1 − squeeze), and its width is the cord's cross section divided by the fill and the depth. The panel shows both. The cord itself is not drawn.
+
+- Plug and Both: the groove goes round the plug, half way down the step, and the cord presses outward on the box wall. The cut into the plug is the depth less the clearance. The step must be at least the groove width plus 1 mm.
+- Snap-on and Screw-in: the groove is cut into the flat of the box rim and the lid plate presses the cord down. The rim needs at least 0.6 mm each side of the groove, so a 2 mm cord needs a wall of about 3.7 mm (more on a screw thread cut into the wall).
+- A groove that would leave less than 0.6 mm of wall is refused and the message says the wall needed.
+- On {{ui:Lid from opening}} a seal is offered on Plug and Both lids only.
+
+Worked example: a new box, **Plug** lid, tick Seal: a groove 2.45 mm wide appears round the plug, cut 1.4 mm. Make the wall 1 mm: the message says the plug wall must be at least 2 mm.
+
+Water or dust tightness is not claimed: print a sample and test it.
 
 ## A lid that screws in
 
@@ -49,6 +115,34 @@ Tick **Open ring** and the plug is hollow with the hole going through the plate 
 
 **Grip** shapes the plate's edge: **Plain**, **Knurled** (small grooves round the edge, about one every 2.5 mm) or **Flats** (6 to start with; 3 to 24). Neither goes inside the plug's thread, so a plate with only a little rim past the thread gets shallow flats or grooves.
 
+## A cap that screws on
+
+Choose **Screw-on cap**. The box must be round (length equal to width, corner radius half of it) and made with {{ui:Box and lid}} from typed sizes. The thread stands out from the outside of the box's top, the neck, and the cap has the same thread inside, moved out by the **clearance**. The cap is printed beside the box, plate down.
+
+- **Pitch**, **thread depth** and **turns** work as for [a lid that screws in](topic:box-and-lid#a-lid-that-screws-in), with the same 45° thread. The **wall** of the box is also the wall of the cap, and **lid thickness** is its top.
+- **Grip on the edge** can be plain, knurled or flats.
+- The panel states the neck, the thread's outside diameter, the cap's inside and outside, the skirt and the gap between the threads.
+
+## A cap with a bayonet lock
+
+Choose **Bayonet cap** (round boxes, typed sizes). The neck carries **two or three lugs** and the cap has an L slot for each. Put the cap on with the lugs in the open ends of the slots, push down until the cap rests on the rim, and turn it **clockwise a quarter turn**, seen from above.
+
+- **Lug width**, **lug height** and **lug reach** (how far a lug stands out) start at 5, 2 and 1.2 mm. The lug's top is one lug height below the rim.
+- The **clearance** you type is the gap round each lug: outward, above, below and at the end of the slot.
+- There is no click that holds the cap at the end of the turn: friction holds it.
+
+## A tether for the cap
+
+Tick **Tether** on a screw-on or bayonet cap. The cap then prints as one flat piece with a **strip** and a **ring**. After printing, push the ring over the neck once (past the thread or the lugs): it sits above a small bead the box gets for it, and turns freely. When you unscrew or turn the cap, the ring turns with it, so the strip does not wind up and no swivel is needed. The strip is fixed to the edge of the cap's top.
+
+- **Strip length** 0 works out a length from the skirt and the cap's size. A typed length too short to take the cap off is refused with the least length.
+- **Strip width** starts at 6 mm and **strip thickness** at 1 mm (no thicker than the lid).
+- Use a filament that bends without snapping, such as PETG, PP or TPU. A small box stretches the ring more when you push it on.
+
+Latches, a stacking tray, screw posts and board mounts do not go with these caps. There is no seal and no child lock, and the fit has not been tried on a printer: print a short test first. A file with one of these caps needs a newer version of PartCraft to open.
+
+**Try it.** Add Box and lid, set length and width to 50 and the corner radius to 25, choose **Screw-on cap** and tick **Tether**. The panel states the strip and ring sizes. Change the height to 40: box, cap and tether rebuild.
+
 ## Fit
 
 The fit is the clearance on each side where lid and wall meet: **Tight** 0.1 mm, **Normal** 0.2 mm, **Loose** 0.4 mm, or a value you type (the typed value wins). A bigger clearance widens the space between lid and wall on every mating side, so a 76 by 46 opening takes a 75.6 by 45.6 plug step at Normal and 75.2 by 45.2 at Loose. Which fit prints well depends on your printer, so try a small test lid first.
@@ -67,7 +161,7 @@ For a case that closes with screws, set **Screw posts** to 4, 6 or 8 in {{ui:Box
 2. The lid gets a clearance hole over every post, the size for that screw. **Lid holes** can be Plain or Countersunk (a cone on the outside face, head twice the screw size, 90 degrees).
 3. Read the line under the panel: the number of posts and the longest screw that fits, which is the lid thickness plus the hole depth. With a plug or both-walls lid the step depth adds room in the gap above the post.
 
-How the lid styles meet the posts: the posts reach the rim for flat and cap lids. For plug and both-walls lids the posts stop below the rim by the step depth and the lid's step is cut back round each post and its web by the clearance, so the lid seats. The cap skirt is not touched. The lid is still a separate piece that never touches a post. Straight faces are cut back by exactly the clearance; round faces are made of facets, so a gap on a round post can differ by a few thousandths of a millimeter.
+How the lid styles meet the posts: the posts reach the rim for flat, cap and snap-on lids. A sliding lid takes no screw posts. For plug and both-walls lids the posts stop below the rim by the step depth and the lid's step is cut back round each post and its web by the clearance, so the lid seats. The cap skirt is not touched. The lid is still a separate piece that never touches a post. Straight faces are cut back by exactly the clearance; round faces are made of facets, so a gap on a round post can differ by a few thousandths of a millimeter.
 
 **Board mounts** add 2 to 6 posts on the floor only, for a circuit board. Give each one its place as the distance from the inside corner (x, y), plus the height, diameter and hole. A mount that meets a wall post, another mount or the wall is refused.
 
@@ -83,14 +177,20 @@ Screw posts are not offered in {{ui:Lid from opening}}, which only makes a lid f
 
 Outlines are moved by the clearance with straight offsets, so straight edges and arcs move exactly; corners sharper than 60 degrees come out square-cut. Round shapes are built from facets, so volumes follow the Curves setting and are a little under the exact value.
 
+## Saved files
+
+A part that uses a snap-on lid, a sliding lid, a seal groove, latches or a stacking rim is saved in a newer file version (in the lab). An earlier PartCraft refuses the file and does not open it without the lid, the groove, the latches or the rim.
+
 ## Refused in words
 
 The wall is too thick for the size, the corner radius is more than half the short side, the floor is as thick as the box is high, the step or skirt is deeper than the box allows, or the clearance leaves nothing of the step.
 
 ## Not built yet
 
-A screw-on cap (a lid that goes over the outside), a bayonet lock, a seal groove for a gasket, a thread on a lid that is not round, hinged and snap lids, screw bosses or snap fits on an existing wall of any part, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
+A thread or a bayonet on a lid that is not round, a child lock, a printed swivel for the tether, hinged lids, snap-on or sliding lids made from the opening of an existing part, screw bosses or snap fits on an existing wall of any part, printed tries of the snap-on lid, the sliding lid, the latches, the stacking rim, the seal, the screw-on and bayonet caps and the tether, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
 
 To put a locating lip and groove on the rims of two parts you have modelled yourself, see [Lip and groove](topic:lip-and-groove).
+
+To make a box that fits a circuit board file, with posts and connector openings, switch on the **Board to enclosure** add-on and use its **Box for this board** section.
 
 See also [Ready shapes](topic:ready-shapes), [Cutter from outline](topic:cutter-from-outline) and [Printing in 3D](topic:print-3d).

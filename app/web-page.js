@@ -26,6 +26,7 @@ import { literal } from './expr.js';
 import { BUNDLE, rewriteImports } from './illustrate/viewer-data.js';
 import { b64encode } from './illustrate/manual.js';
 import { t } from './i18n.js';
+import { orderedVars } from './params-groups.js';
 
 export const WEB_MAX = 150;
 export const WEB_AXES = 3;
@@ -34,7 +35,7 @@ export const WEB_WARN_BYTES = 25 * 1048576;
 export const WEB_FORMAT = 'partcraft-web-page';
 
 /** The parameters a slider can move: the driving ones, in the table's order. */
-export const drivingParams = (part) => (part.params?.vars || []).filter((v) => PR.isDriving(v));
+export const drivingParams = (part) => orderedVars(part).filter((v) => PR.isDriving(v));   // listing order (0.15 MW.673)
 
 /** The unit of a parameter, from the values it drives: mm, °, or none (a count, or a plain number). */
 export function paramUnit(part, name) {

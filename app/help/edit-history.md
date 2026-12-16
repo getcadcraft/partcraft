@@ -104,7 +104,7 @@ Select the feature and type a new **Name** at the bottom of the right panel (up 
 
 A long history is easier to read when steps that belong together sit in one folder.
 
-1. Click a step, then Shift-click another to select the steps between them, or Ctrl-click (⌘-click on a Mac) to add or remove single steps. A bar above the list shows how many are selected.
+1. Click a step, then Shift-click another to select the steps between them, or Ctrl-click (⌘-click on a Mac) to add or remove single steps. A bar above the list shows how many are selected. {{key:Mod+C}} and {{key:Mod+V}} copy and paste the selected steps as a group ([Copy, paste and duplicate](topic:copy-paste)).
 2. Choose {{ui:Group}}. Only steps that follow one another can be grouped; if the selection has a gap, the button is off and the bar says which step is in between. A step that is already in a folder cannot join another one (folders do not nest).
 3. Type a name and press {{key:Enter}}. To rename later, double-click the folder or press {{key:F2}} on it.
 
@@ -122,10 +122,25 @@ The box above the list finds steps by name; it also matches the names of dimensi
 - **Suppressed**: steps that are switched off.
 - **Sketches**: sketches only.
 - **Uses a parameter**: steps with a size or equation that names a parameter, or whose sketch does. Pick a parameter in the list to see only the steps that use it.
+- **Steps of one body**: the steps that made one body; pick it in the list under the check box. See below.
 
 Filters work together, and with the text you type: a step must meet all of them. While a filter is on, the list says "n of m steps", and a folder with a match inside is shown open (its saved state does not change). Press {{key:Esc}} to clear the text and the filters.
 
 Type `*` for any run of characters and `?` for one character, for example `cut*` or `Sketch ?`. With a wildcard the pattern must fit the whole name; without one the text is found as a piece of the name, as before. Capitals and accents do not matter. Several words separated by spaces must all match. To search for a star or question mark itself, put a backslash before it (`\*`). Under the box, "Steps found: n" tells how many match, and {{ui:Select all matches}} (or {{key:Enter}} in the box) selects them all, ready for the bar's Suppress, Group or Delete.
+
+## Show only the steps of one body
+
+This is in the lab build, for 0.15. It works on a part built by Exact Solids, the add-on that also gives a part several bodies.
+
+Right-click a body in the view, or its row in the part panel's body list, and choose {{ui:Show its steps}} (each row also has a button with that name). {{ui:Filter}} › **Steps of one body** does the same. The list then holds only the sketches, reference features and features that made that body, inside their folders, and the line under the search box names the body. {{ui:Show all steps}} or {{key:Esc}} in the box brings the whole history back. Nothing in the part changes, and it is not an undo step.
+
+- A step that joins two bodies belongs to the body that comes out, together with the earlier steps of both. So does a Combine that cuts or intersects with another body.
+- A copy (a pattern or mirror of a body, a piece of a split) lists the steps of the body it was made from, and the step that made the copy.
+- A step that works on several bodies at once, such as a hole through two of them, is listed for each.
+- A step that changed no body is not listed: suppressed, rolled back or failed steps, and sketches and reference features that no listed step uses.
+- If a later change joins the body into another or deletes it, the filter lets go and says so.
+
+The list is worked out from what the last rebuild did, not from names.
 
 ## Parts with hundreds of features
 

@@ -8,7 +8,7 @@ import { farApplies, setFar, FAR_KINDS } from './hole-far.js';
 
 /** r = this feature's build result, regen = the part as built. */
 export function goesThrough(f, r, regen) {
-  if (f.kind === 'tapped') return false;
+  if (f.kind === 'tapped' || f.kind === 'rivetnut') return false;   // a rivet nut hole takes no far side (0.15 MW.734)
   if (f.through) return true;
   if (r.far) return r.far.length > 0;
   if (r.status === 'error') return farApplies(f);   // a refused far side stays changeable

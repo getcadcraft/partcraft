@@ -12,7 +12,7 @@
  *   sheetDwgModel(sheet, { title }) → a cc-dwg model (docs/DWG-LIB-SPEC.md) for dwg/write.js writeDwg(model, { version })
  *   sheetDwg(sheet, { title, version }) → the DWG file's bytes (AC1015 = R2000 unless asked otherwise)
  */
-import { writeDwg } from './dwg/write.js';
+import { writeDwg, aciFromRgb } from './dwg/write.js';
 import { polylines } from './drawing-tangent.js';   // MW.161
 import { chunks as stampLines, LAYER as STAMP_LAYER } from './drawing-stamp.js';   // 0.14 MW.304
 import { FACES } from './font.js';   // MW.385: the font pick
@@ -20,8 +20,15 @@ import { FACES } from './font.js';   // MW.385: the font pick
 const CAP = 0.718;                    // Helvetica / Arial capital height per unit of font size
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 
+// MW.654: the layer of each kind of model line. PC-SECTION holds the hatch (solid) and the cutting lines, which say their dashes themselves
+const KIND_LAYER = {
+  visible: { name: 'PC-VISIBLE', lt: 'CONTINUOUS' }, hidden: { name: 'PC-HIDDEN', lt: 'PC_HIDDEN' }, center: { name: 'PC-CHAIN', lt: 'PC_CHAIN' },
+  section: { name: 'PC-SECTION', lt: 'CONTINUOUS' }, tangent: { name: 'PC-TANGENT', lt: 'CONTINUOUS' },
+};
+const LAYER_KIND = Object.fromEntries(Object.entries(KIND_LAYER).map(([kind, l]) => [l.name, kind]));
 /** The layer a stroke of the sheet goes on, by its pen: width and dash as composeSheet sets them. */
 export function layerOf(s) {
+  if (s.kind) return KIND_LAYER[s.kind];   // MW.654: a pen of a line kind (colored, or the cutting line beside colored center lines)
   if (s.dash && s.dash.length) return s.dash.length > 2 ? { name: 'PC-CHAIN', lt: 'PC_CHAIN' } : { name: 'PC-HIDDEN', lt: 'PC_HIDDEN' };
   if (s.width >= 0.6) return { name: 'PC-BORDER', lt: 'CONTINUOUS' };
   if (s.width >= 0.4) return { name: 'PC-VISIBLE', lt: 'CONTINUOUS' };
@@ -52,29 +59,37 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     for (const [x1, y1, x2, y2] of stamp.segs) ents.push({ ...ent, type: 'LINE', start: { x: r6(x1), y: r6(y1), z: 0 }, end: { x: r6(x2), y: r6(y2), z: 0 } });
     for (const t of stamp.texts) ents.push(textEnt(t, ent));
   }
-  let phantom = null, center = null;
+  let phantom = null, center = null, cutting = null;
   for (const s of sheet.strokes || []) {
     if (!s.segs || !s.segs.length) continue;
     if (s.tangent) {   // MW.161: tangent edges stay with the visible edges' layer, in their own thin phantom line
-      use({ name: 'PC-VISIBLE', lt: 'CONTINUOUS' }, s.width, null);
+      const on = s.kind ? KIND_LAYER[s.kind] : KIND_LAYER.visible;   // MW.654: colored tangent edges have their own layer
+      use(on, s.width, null);
       phantom = s.dash;
-      const ent = { ...base('PC-VISIBLE'), linetype: 'PC_PHANTOM', lineweight: Math.round(s.width * 100) };
+      const ent = { ...base(on.name), linetype: 'PC_PHANTOM', lineweight: Math.round(s.width * 100) };
       for (const pts of polylines(s.segs)) ents.push({ ...ent, type: 'LWPOLYLINE', vertices: pts.map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: false, plinegen: true });
       continue;
     }
     const l = layerOf(s);
-    use(l, s.width, s.dash);
+    const solidLayer = s.kind === 'section';
+    use(l, s.width, solidLayer ? null : s.dash);
     // MW.165: center lines keep their layer; where the drawing's own dashes differ from that layer's they carry their own
     let linetype = null;
     if ((s.center || s.run) && String(layers.get(l.name).dash) !== String(s.dash)) { center = s.dash; linetype = { linetype: 'PC_CENTER' }; }
+    if (solidLayer) {   // MW.654: two pens on one layer, so each entity says its own width (and the cutting line its dashes)
+      linetype = { lineweight: Math.round(s.width * 100), ...(s.dash ? { linetype: 'PC_SECTION' } : {}) };
+      if (s.dash) cutting = s.dash;
+    }
+    // a line kind's color is its layer's, so those entities stay ByLayer
+    const own = s.kind ? null : ink(s);
     if (s.run) {
-      for (const pts of polylines(s.segs)) ents.push({ ...base(l.name), ...linetype, ...ink(s), type: 'LWPOLYLINE', vertices: pts.map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: false, plinegen: true });
+      for (const pts of polylines(s.segs)) ents.push({ ...base(l.name), ...linetype, ...own, type: 'LWPOLYLINE', vertices: pts.map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: false, plinegen: true });
       continue;
     }
     for (const g of s.segs) {
       const [x1, y1, x2, y2] = g;
       if (!(Math.hypot(x2 - x1, y2 - y1) > 1e-9)) continue;
-      ents.push({ ...base(l.name), ...linetype, ...ink(s), type: 'LINE', start: { x: r6(x1), y: r6(y1), z: 0 }, end: { x: r6(x2), y: r6(y2), z: 0 } });
+      ents.push({ ...base(l.name), ...linetype, ...own, type: 'LINE', start: { x: r6(x1), y: r6(y1), z: 0 }, end: { x: r6(x2), y: r6(y2), z: 0 } });
     }
   }
   if ((sheet.fills || []).length) use({ name: 'PC-FILL', lt: 'CONTINUOUS' }, 0.18, null);
@@ -101,6 +116,8 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
   for (const l of list) if (l.dash) addType(l.lt, l.name + ' ' + l.dash.join(' '), l.dash);
   if (phantom) addType('PC_PHANTOM', 'PC-TANGENT ' + phantom.join(' '), phantom);   // i18n-ignore: a linetype's description in the file
   if (center) addType('PC_CENTER', 'PC-CHAIN ' + center.join(' '), center);   // i18n-ignore: as above
+  if (cutting) addType('PC_SECTION', 'PC-SECTION ' + cutting.join(' '), cutting);   // i18n-ignore: as above
+  const layerColor = (name) => { const c = sheet.lineColors?.[LAYER_KIND[name]]; return { index: c ? aciFromRgb(parseInt(c.slice(1), 16)) : 7 }; };   // MW.654
   const W = sheet.w, H = sheet.h;
   return {
     version: 'AC1015', codepage: 'ANSI_1252',
@@ -108,7 +125,7 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     tables: {
       linetypes,
       styles: [{ name: 'PartCraft', height: 0, widthFactor: 1, oblique: 0, font: FACES[sheet.font]?.dxf || 'arial.ttf', bigFont: '' }],
-      layers: [...list.map((l) => ({ name: l.name, color: { index: 7 }, linetype: l.dash ? l.lt : 'Continuous', lineweight: l.w, plot: true })),
+      layers: [...list.map((l) => ({ name: l.name, color: layerColor(l.name), linetype: l.dash ? l.lt : 'Continuous', lineweight: l.w, plot: true })),
         ...(stampText.length ? [{ name: STAMP_LAYER, color: { index: 8 }, linetype: 'Continuous', lineweight: 13, plot: false }] : [])],
     },
     blocks: [{ name: '*Model_Space', entities: ents }, { name: '*Paper_Space', entities: [] }],

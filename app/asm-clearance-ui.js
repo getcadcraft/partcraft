@@ -12,6 +12,7 @@
 import * as A from './assembly.js';
 import * as C from './asm-clearance.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 
 const f = (v, dp = 4) => String(Number((Math.abs(v) < 1e-12 ? 0 : v).toFixed(dp)));
 const LINE = '#d9822b';
@@ -53,7 +54,7 @@ export function createClearance(ctx) {
     ctx.status(summary(v), true);
     render();
   }
-  const summary = (v) => (st.chosen ? t('asm.clear.found_chosen', { n: v.rows.length }) : v.rows.length ? t('asm.clear.found', { n: v.rows.length, gap: f(st.gap) }) : t('asm.clear.none', { gap: f(st.gap) }))
+  const summary = (v) => (st.chosen ? t('asm.clear.found_chosen', { n: v.rows.length }) : v.rows.length ? PU.say(t, 'asm.clear.found', { n: v.rows.length, gap: f(st.gap) }, { gap: 'len' }) : PU.say(t, 'asm.clear.none', { gap: f(st.gap) }, { gap: 'len' }))
     + (v.touching.length ? ' ' + t('asm.clear.touching', { n: v.touching.length }) : '');
 
   /** The two parts tinted and a line between the closest points, where the parts are drawn (an exploded view moves them). */
@@ -89,7 +90,7 @@ export function createClearance(ctx) {
     st.sel = r.a + '|' + r.b;
     ctx.selectPair([r.a, r.b]);
     mark(r);
-    ctx.status(t('asm.clear.picked', { a: ctx.instName(r.a), b: ctx.instName(r.b), d: f(r.distance) }), true);
+    ctx.status(PU.say(t, 'asm.clear.picked', { a: ctx.instName(r.a), b: ctx.instName(r.b), d: f(r.distance) }, { d: 'len' }), true);
     render();
   }
 
@@ -102,17 +103,17 @@ export function createClearance(ctx) {
   const saveCsv = () => { ctx.download(csvRows(), t('asm.clear.csv.file', { name: ctx.fileBase() || 'assembly' }), 'text/csv'); ctx.status(t('asm.clear.saved')); };
 
   // ---------------------------------------------------------------- the card
-  const num = (value, onchange, attrs = {}) => { const i = el('input', { type: 'number', className: 'pc-input pc-mot-num', value: f(value), step: 'any', min: '0', id: id(), ...attrs }); i.addEventListener('change', () => { const v = parseFloat(i.value); if (C.goodGap(v)) onchange(v); else { ctx.status(t('asm.clear.bad_gap', { max: C.MAX_GAP }), true); render(); } }); return i; };
+  const num = (value, onchange, attrs = {}) => { const i = el('input', { type: 'number', className: 'pc-input pc-mot-num', value: f(value), step: 'any', min: '0', id: id(), ...attrs }); PU.boxFor(i, Number(f(value))); i.addEventListener('change', () => { const v = PU.isMm() ? parseFloat(i.value) : PU.boxMm(i.value); if (C.goodGap(v)) onchange(v); else { ctx.status(PU.say(t, 'asm.clear.bad_gap', { max: C.MAX_GAP }, { max: 'len' }), true); render(); } }); return i; };
   const labelled = (label, input) => el('label', { className: 'pc-stk-field', htmlFor: input.id }, el('span', {}, label), input);
   const partSelect = (value, onchange, attrs) => { const s = el('select', { className: 'pc-select pc-select-sm', id: id(), ...attrs }, ...ctx.asm().instances.map((i) => el('option', { value: i.id, selected: i.id === value }, i.name))); s.addEventListener('change', () => onchange(s.value)); return s; };
 
   function resultNodes() {
     const asm = ctx.asm(), v = C.viewClearance(asm, st.result), out = [];
     out.push(el('p', { dataset: { clrSummary: String(v.rows.length), clrChecked: String(st.result.checked) } },
-      (st.chosen ? t('asm.clear.found_chosen', { n: v.rows.length }) : v.rows.length ? t('asm.clear.found', { n: v.rows.length, gap: f(st.gap) }) : t('asm.clear.none', { gap: f(st.gap) })) + ' ' + t('asm.clear.checked', { n: st.result.checked })));
+      (st.chosen ? t('asm.clear.found_chosen', { n: v.rows.length }) : v.rows.length ? PU.say(t, 'asm.clear.found', { n: v.rows.length, gap: f(st.gap) }, { gap: 'len' }) : PU.say(t, 'asm.clear.none', { gap: f(st.gap) }, { gap: 'len' })) + ' ' + t('asm.clear.checked', { n: st.result.checked })));
     if (v.touching.length) out.push(el('p', { className: 'pc-note', dataset: { clrTouching: String(v.touching.length) } }, t('asm.clear.touching', { n: v.touching.length }) + ' ', btn(t('ui.tb.assembly.asm_check'), () => ctx.runClash(), 'pc-linkbtn', { dataset: { clrClash: '1' } })));
     if (v.rows.length) out.push(el('ul', { className: 'pc-list', dataset: { clrList: '' } }, ...v.rows.slice(0, MAX_LISTED).map((r) => el('li', { dataset: { clrRow: r.a + '|' + r.b, clrDistance: f(r.distance, 6) } },
-      btn(t(st.chosen ? 'asm.clear.row_gap' : 'asm.clear.row', { a: ctx.instName(r.a), b: ctx.instName(r.b), d: f(r.distance), gap: f(r.gap) }), () => pickRow(r), 'pc-linkbtn grow', { style: 'text-align:left', dataset: { clrPick: '' }, 'aria-pressed': String(st.sel === r.a + '|' + r.b) }),
+      btn(PU.say(t, st.chosen ? 'asm.clear.row_gap' : 'asm.clear.row', { a: ctx.instName(r.a), b: ctx.instName(r.b), d: f(r.distance), gap: f(r.gap) }, { d: 'len', gap: 'len' }), () => pickRow(r), 'pc-linkbtn grow', { style: 'text-align:left', dataset: { clrPick: '' }, 'aria-pressed': String(st.sel === r.a + '|' + r.b) }),
       btn(t('asm.clash.hide_pair'), () => { if (st.sel === r.a + '|' + r.b) unmark(); ctx.edit(t('asm.clash.undo.hide_pair'), () => A.setPairHidden(ctx.asm(), r.a, r.b, true)); }, 'pc-linkbtn', { dataset: { clrHide: '' } })))));
     if (v.rows.length > MAX_LISTED) out.push(el('p', { className: 'pc-props-sub' }, t('asm.clear.more', { n: v.rows.length - MAX_LISTED })));
     if (v.hidden) out.push(el('p', { className: 'pc-note', dataset: { clrHidden: String(v.hidden) } }, t('asm.clash.hidden', { n: v.hidden })));
@@ -131,7 +132,7 @@ export function createClearance(ctx) {
     body = el('div', {});
     card.append(el('div', { className: 'pc-measure-head' }, el('strong', {}, t('asm.clear.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { clrClose: '1' } })),
       el('p', { className: 'pc-props-sub' }, t('asm.clear.intro')),
-      el('div', { className: 'pc-stk-row' }, labelled(t('asm.clear.gap'), gapInput), btn(t('asm.clear.check'), () => check(false), 'pc-btn btn-plot btn-xs-cc is-primary pc-btn-sm', { dataset: { clrRun: '1' } })),
+      el('div', { className: 'pc-stk-row' }, labelled(PU.words(t('asm.clear.gap')), gapInput), btn(t('asm.clear.check'), () => check(false), 'pc-btn btn-plot btn-xs-cc is-primary pc-btn-sm', { dataset: { clrRun: '1' } })),
       body);
     ctx.stage.append(card);
   }
@@ -151,14 +152,14 @@ export function createClearance(ctx) {
     kids.push(el('div', { className: 'pc-stk-row' },
       labelled(t('asm.clear.part_a'), partSelect(st.a, (v) => { st.a = v; }, { dataset: { clrA: '1' } })),
       labelled(t('asm.clear.part_b'), partSelect(st.b, (v) => { st.b = v; }, { dataset: { clrB: '1' } })),
-      labelled(t('asm.clear.pair_gap'), num(st.pairGap ?? c.gap, (g) => { st.pairGap = g; }, { dataset: { clrPairGap: '1' } })),
+      labelled(PU.words(t('asm.clear.pair_gap')), num(st.pairGap ?? c.gap, (g) => { st.pairGap = g; }, { dataset: { clrPairGap: '1' } })),
       btn(t('asm.clear.add'), () => {
         if (st.a === st.b) { ctx.status(t('asm.clear.two_parts'), true); return; }
         const g = st.pairGap ?? c.gap;
         if (C.setPair(asm, st.a, st.b, g, false)) ctx.edit(t('asm.clear.undo.add'), () => C.setPair(ctx.asm(), st.a, st.b, g));
       }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { clrAdd: '1' } })));
     if (c.pairs.length) {
-      kids.push(el('ul', { className: 'pc-mot-tracks', dataset: { clrPairs: String(c.pairs.length) } }, ...c.pairs.map((p) => el('li', {}, t('asm.clear.pair_row', { a: ctx.instName(p.a), b: ctx.instName(p.b), gap: f(p.gap) }),
+      kids.push(el('ul', { className: 'pc-mot-tracks', dataset: { clrPairs: String(c.pairs.length) } }, ...c.pairs.map((p) => el('li', {}, PU.say(t, 'asm.clear.pair_row', { a: ctx.instName(p.a), b: ctx.instName(p.b), gap: f(p.gap) }, { gap: 'len' }),
         btn('×', () => ctx.edit(t('asm.clear.undo.remove'), () => C.removePair(ctx.asm(), p.a, p.b)), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { 'aria-label': t('asm.clear.remove'), dataset: { clrRemove: p.a + '|' + p.b }, title: t('asm.clear.remove') })))));
       kids.push(el('div', { className: 'pc-actions' }, btn(t('asm.clear.check_chosen'), () => check(true), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { clrRunChosen: '1' } })));
     }

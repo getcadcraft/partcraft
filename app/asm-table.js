@@ -59,7 +59,7 @@ export function addColumn(asm, spec) {
   if (spec.kind === 'joint') {
     const j = joint(asm, spec.joint);
     if (!j) throw new Error(t('mw493.err_joint_gone'));
-    if (!A.JOINT_DOF[j.type]?.includes(spec.key)) throw new Error(t('mw493.err_no_value', { name: j.name, key: String(spec.key) }));
+    if (!A.dofOf(j).includes(spec.key)) throw new Error(t('mw493.err_no_value', { name: j.name, key: String(spec.key) }));
   } else if (spec.kind === 'in' || spec.kind === 'cfg') {
     const i = inst(asm, spec.inst);
     if (!i) throw new Error(t('mw493.err_part_gone'));
@@ -306,7 +306,7 @@ export function fromCSV(asm, text) {
     const kind = inWords.includes(lower(right)) ? 'in' : cfgWords.includes(lower(right)) ? 'cfg' : null;
     try {
       if (kind && i) return addColumn(asm, { kind, inst: i.id });
-      if (j && A.JOINT_DOF[j.type]?.includes(right)) return addColumn(asm, { kind: 'joint', joint: j.id, key: right });
+      if (j && A.dofOf(j).includes(right)) return addColumn(asm, { kind: 'joint', joint: j.id, key: right });
       problems.push({ col: k + 1, reason: t('mw493.err_part_gone'), cell: h });
     } catch (e) { problems.push({ col: k + 1, reason: e.message, cell: h }); }
     return null;

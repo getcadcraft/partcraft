@@ -69,6 +69,7 @@ export function readSubs(raw, asm, take) {
     if (g.parent !== null && (!ids.has(g.parent) || g.parent === g.id)) bad();
     if (r.bomOne === true) g.bomOne = true;   // 0.14 MW.373: listed as one item / left out of the parts list (no version change)
     if (r.bomOut === true) g.bomOut = true;
+    if (typeof r.bomNumber === 'string' && r.bomNumber.trim()) g.bomNumber = str(r.bomNumber, 40).trim();   // 0.15 MW.373: its own part number as one item
     if (r.source?.linked === true) { g.source.linked = true; g.source.file = str(r.source.file, 200); }
     for (const [from, to] of Object.entries(r.ties || {})) {
       if (!insts.has(from) || !Array.isArray(to) || to.length !== 16 || !to.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9)) bad();
@@ -92,6 +93,19 @@ const mul = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for
 const inv = (m) => [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0,
   -(m[0] * m[12] + m[1] * m[13] + m[2] * m[14]), -(m[4] * m[12] + m[5] * m[13] + m[6] * m[14]), -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]), 1];
 
+/** 0.15 MW.765: empty sub-assemblies (a name and a place in the structure, no parts yet). A bad entry is dropped; an older reader
+ *  ignores the whole key. → [{ id, name, parent: a sub-assembly id | null }] */
+export function readEmptySubs(raw, asm, take) {
+  if (!Array.isArray(raw)) return [];
+  const real = new Set((asm.subs || []).map((g) => g.id)), out = [];
+  for (const e of raw.slice(0, MAX_SUBS)) {
+    if (!e || typeof e !== 'object' || !/^g\d{1,9}$/.test(e.id) || real.has(e.id) || out.some((x) => x.id === e.id)) continue;
+    const name = String(e.name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80);
+    out.push({ id: take(e.id, /^g\d{1,9}$/), name: name || e.id, parent: real.has(e.parent) ? e.parent : null });
+  }
+  return out;
+}
+
 /** Instances taken out of the assembly (after they left asm.instances): ties and first parts put right, empty groups removed. */
 export function dropFromSubs(asm) {
   if (!asm.subs) return;
@@ -103,6 +117,7 @@ export function dropFromSubs(asm) {
       if (!members.length) {
         asm.subs = asm.subs.filter((x) => x !== g);
         for (const o of asm.subs) if (o.parent === g.id) o.parent = g.parent;
+        for (const e of asm.emptySubs || []) if (e.parent === g.id) e.parent = g.parent;   // 0.15 MW.765
         changed = true;
       }
     }

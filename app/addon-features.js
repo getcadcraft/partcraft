@@ -388,6 +388,7 @@ export function prepare(part, { upTo = null } = {}) {
 /** Why a feature is not being rebuilt: null (the add-on builds it) or { state: 'missing' | 'newer', stale }. */
 export function stateOf(part, f) {
   if (f.type !== TYPE) return null;
+  if (f.script && f.addon === 'cadcraft.script' && f.kind === 'script' && !(f.v > 1)) return null;   // a script step is built by the app itself
   const reg = lookup(f.addon, f.kind);
   if (reg && f.v <= reg.def.v) return null;
   const sf = typeof f.sketch === 'string' ? part.features.find((g) => g.id === f.sketch) : null;

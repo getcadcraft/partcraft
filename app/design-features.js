@@ -15,6 +15,7 @@
  *   point   { mode, points, edge, p }              at (points[0]) · center (of a circular edge) · xyz (p)
  *           + planes, axis, face, flip              mid (of an edge, or points[0..1]) · meet (edge / axis × planes[0] / face)
  *                                                   · planes3 (planes[0..2])            (2026-10-11, written only when used)
+ *           mass (body: a body id, absent = the whole part; 0.15 MW.723: the center of volume before this feature)
  *   plane   + edgept (through edge / axis and points[0]) · midnormal (square to an edge, or points[0]→points[1], at its middle)
  *   sweep   { sketch (profile), path:[PathItem], op, orient, binormal: DirRef|null, guide:[PathItem]|null, scale }
  *           PathItem = { sketch, entities?:[curve id] } | { edge: EdgeRef }; orient frenet|corrected|fixed|binormal|guide
@@ -32,9 +33,11 @@
  *           fillet + by:'width', w (0.14 MW.136: the distance straight across each round; each edge then has its own radius; never with r2)
  *   revolve.axis may also be a DirRef object (an axis feature, a fixed edge) lying in the sketch's plane.
  */
+import { readHoleShape } from './hole-shape.js';   // 0.15 MW.649
 import { t as tr } from './i18n.js';
-import { inchFormOf, threadDims, THREAD_TABLES, threadCallout as inchCallout } from './threads.js';   // 0.14 MW.254
+import { inchFormOf, threadDims, THREAD_TABLES, TAPER_FORMS, gaugeLength, threadCallout as inchCallout } from './threads.js';   // 0.14 MW.254
 import { readSpot } from './named-spots.js';   // 0.14 MW.270
+import { goodBody, bodyFeatures } from './bodies.js';   // 0.15 MW.723
 import { SCREW_SIZES, isSize, FITS, SCREW_FIELDS, NEW_KINDS, nutDefaults, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
 
 // the types' names for people, read when shown (getters: never translated at import; part.js keeps them getters)
@@ -49,7 +52,7 @@ export const REF_TYPES = new Set(['plane', 'axis', 'point']);
 export const DESIGN_EXACT_ONLY = ['sweep', 'pipe', 'loft', 'draft'];
 export const PLANE_MODES = ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal'];
 export const AXIS_MODES = ['2pt', 'cyl', 'planes', 'edge', 'normal'];
-export const POINT_MODES = ['at', 'center', 'xyz', 'mid', 'meet', 'planes3'];
+export const POINT_MODES = ['at', 'center', 'xyz', 'mid', 'meet', 'planes3', 'mass'];
 export const OPS = ['add', 'cut', 'intersect', 'new'];
 export const ORIENTS = ['frenet', 'corrected', 'fixed', 'binormal', 'guide'];
 export const EXTRUDE_ENDS = ['blind', 'mid', 'through', 'upto', 'next', 'vertex', 'offset'];
@@ -74,13 +77,18 @@ export const THREAD_SOURCE = 'ISO 261 coarse pitch; tap drill per ISO 2306 (6H)'
 export function holeThread(size) {
   if (Object.hasOwn(ISO_COARSE, size)) return ISO_COARSE[size];
   const form = inchFormOf(size);
-  if (!form) return null;
+  if (!form || form === 'r') return null;   // R is a shaft's thread only
+  if (TAPER_FORMS.includes(form)) {
+    // 0.15 MW.761: a taper tapped hole is drilled straight, at the minor diameter at the mouth less the gauge length / 16
+    const g = threadDims(form, size, false);
+    return [g.d, g.p, g.d1 - gaugeLength(form, size) / 16];
+  }
   const [d, p] = THREAD_TABLES[form][size];
   return [d, p, d - p];
 }
 /** Its family ('iso', 'unc', 'unf', 'bsw', 'acme') and minor diameter (mm), as the thread solid has it. */
 export const holeForm = (size) => inchFormOf(size) ?? 'iso';
-export const holeMinor = (size) => (inchFormOf(size) ? threadDims(inchFormOf(size), size).d1 : ISO_COARSE[size][0] - 1.082532 * ISO_COARSE[size][1]);
+export const holeMinor = (size) => (inchFormOf(size) ? threadDims(inchFormOf(size), size, false).d1 : ISO_COARSE[size][0] - 1.082532 * ISO_COARSE[size][1]);
 /** The callout of a tapped hole: "M8×1.25 - 6H, thread 12 deep" (or "through"), "1/4-20 UNC - 2B, …". */
 export function threadCallout(f, depth = null) {
   const inch = inchFormOf(f.size);
@@ -128,10 +136,11 @@ export function designDeps(f, nameFeatures) {
   const add = (x) => { if (x) d.add(x); };
   const each = (v) => { if (Array.isArray(v)) v.forEach((r) => refDeps(r, add, nameFeatures)); else refDeps(v, add, nameFeatures); };
   for (const k of ['planes', 'points', 'path', 'guide', 'sections', 'rails']) each(f[k]);
-  for (const k of ['face', 'edge', 'upto', 'vertex', 'upto2', 'vertex2', 'neutral', 'pull', 'binormal', 'startFace']) each(f[k]);   // startFace: 0.13 MW.6
+  for (const k of ['face', 'edge', 'upto', 'vertex', 'upto2', 'vertex2', 'neutral', 'pull', 'binormal', 'startFace', 'nutSlot']) each(f[k]);   // startFace: 0.13 MW.6
   if (f.type === 'plane' || f.type === 'axis' || f.type === 'point') each(f.axis);
   if (f.type === 'revolve' && f.axis && typeof f.axis === 'object') each(f.axis);
   if (f.type === 'sweep' && f.helix) add(f.helix);   // 0.14 MW.536: a Helix as the path
+  if (f.type === 'point' && f.mode === 'mass' && f.body) for (const x of bodyFeatures(f.body)) add(x);   // 0.15 MW.723
   if (f.type === 'extrude' && f.dir) each(f.dir);   // 0.14 MW.549: Direction: Along a line
   return [...d];
 }
@@ -193,6 +202,17 @@ export function readStart(f, g, c, revolve = false) {
   }
 }
 
+/** 0.15 MW.652: where a revolve ends (revolve-end.js): a face or a plane (f.upto) or a point (f.vertex), and Reverse. Written only when used. */
+export function readRevolveEnd(f, g, c) {
+  if (f.reverse === true) g.reverse = true;
+  if (f.end === undefined || f.end === null || f.end === 'angle') return;
+  if (!['face', 'plane', 'point'].includes(f.end)) throw new Error(tr('model.file.bad.the_end_condition', { name: g.name }));
+  g.end = f.end;
+  if (f.end === 'point') { if (f.vertex) g.vertex = makeReaders(c).pointRef(f.vertex); return; }
+  if (!f.upto) return;
+  try { g.upto = c.readPlane(f.upto, c.ids, c.types); } catch (e) { throw new Error(tr('model.file.in.the_face_it_goes_up_to', { name: g.name, problem: e.message.replace(/\.$/, '') })); }
+}
+
 /** 0.14 MW.168: Thin wall on an extrude or revolve: { t: mm > 0, side: 'in' | 'out' | 'mid' }, written only when used. */
 export const THIN_SIDES = ['in', 'out', 'mid'];
 export function readThin(f, g) {
@@ -231,6 +251,10 @@ export function readDesign(f, g, c) {
       if (f.axis !== undefined && f.axis !== null) g.axis = opt(f.axis, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_axis');
       if (f.face !== undefined && f.face !== null) g.face = opt(f.face, R.faceRef, 'model.file.in.its_face');
       if (f.flip === true) g.flip = true;
+      if (f.mode === 'mass' && f.body !== undefined && f.body !== null) {   // 0.15 MW.723: one body; absent = the whole part
+        need(goodBody(f.body) && bodyFeatures(f.body).every((x) => c.ids.has(x)), 'model.file.bad.its_body_list');
+        g.body = f.body;
+      }
       { const s = f.mode === 'xyz' && f.spot ? readSpot(f.spot) : null; if (s) g.spot = s; }   // 0.14 MW.270: a named spot
       return true;
     case 'sweep':
@@ -285,16 +309,28 @@ export function readDesign(f, g, c) {
       need(f.csinkD === undefined || num(f.csinkD, 1e-6, 1e6), 'model.file.bad.the_countersink_diameter'); need(f.csinkAngle === undefined || [90, 82].includes(f.csinkAngle), 'model.file.bad.the_countersink_angle');
       need(f.size === undefined || !!holeThread(f.size), 'model.file.bad.the_thread_size'); need(f.threadDepth === undefined || f.threadDepth === null || num(f.threadDepth, 1e-6, 1e6), 'model.file.bad.the_thread_depth');
       if (f.kind === 'csink' || f.kind === 'tapped' || f.csinkD !== undefined || f.size !== undefined) Object.assign(g, { csinkD: f.csinkD ?? 12, csinkAngle: f.csinkAngle ?? 90, size: f.size ?? 'M6', threadDepth: f.threadDepth ?? null });
-      readHoleScrew(f, g, need);
+      readHoleScrew(f, g, need, c);
+      readHoleShape(f, g, need);   // 0.15 MW.649: the Print shape
       return true;
     }
     case 'chamfer':
-      need(f.mode === undefined || ['equal', 'two', 'angle'].includes(f.mode), 'model.file.bad.the_chamfer_type'); need(f.d2 === undefined || num(f.d2, 1e-6, 1e5), 'model.file.bad.the_second_distance');
+      need(f.mode === undefined || ['equal', 'two', 'angle', 'corner'].includes(f.mode), 'model.file.bad.the_chamfer_type'); need(f.d2 === undefined || num(f.d2, 1e-6, 1e5), 'model.file.bad.the_second_distance');
       need(f.angle === undefined || num(f.angle, 1e-3, 89.999), 'model.file.bad.the_angle');
+      if (f.mode === 'corner') {   // MW.769: one distance, or three (d, d2, d3)
+        g.mode = 'corner';
+        need(f.three === undefined || typeof f.three === 'boolean', 'model.file.bad.the_chamfer_type');
+        if (f.three) { need(num(f.d2, 1e-6, 1e5) && num(f.d3, 1e-6, 1e5), 'model.file.bad.the_second_distance'); Object.assign(g, { three: true, d2: f.d2, d3: f.d3 }); }
+        return true;
+      }
       if (f.mode && f.mode !== 'equal') Object.assign(g, { mode: f.mode, d2: f.d2 ?? g.d, angle: f.angle ?? 45, flip: f.flip === true });
       return true;
     case 'fillet':
       need(f.by === undefined || f.by === null || f.by === 'width', 'model.file.bad.the_size_by');
+      if (f.full !== undefined && f.full !== null) {   // MW.891: a Full round: the faces it takes (radius worked out, not typed)
+        need(f.by !== 'width' && (f.r2 === undefined || f.r2 === null), 'model.file.bad.full_round_with');
+        g.full = wrap(() => R.list(f.full, R.faceRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces');
+        return true;
+      }
       if (f.by === 'width') {
         need(num(f.w, 1e-6, 1e5), 'model.file.bad.the_width');
         need(f.r2 === undefined || f.r2 === null, 'model.file.bad.width_and_end_radius');
@@ -310,8 +346,23 @@ export function readDesign(f, g, c) {
 
 // ---------------------------------------------------------------- a hole sized by its screw, and the nut pocket (0.14 MW.159)
 /** Written only when used, so an older part reads back byte for byte. The table then fills every size not typed over. */
-function readHoleScrew(f, g, need) {
+function readHoleScrew(f, g, need, c) {
   const opt = (v) => v !== undefined && v !== null;
+  // 0.15 MW.741: four corners, the thin nut, how far the pocket sits below the face and the slot's side face. Written only when used.
+  need(!opt(f.corners) || typeof f.corners === 'boolean', 'model.file.bad.the_corner_distances');
+  if (f.corners === true) {
+    need(num(f.cornerU, 1e-6, 1e6) && num(f.cornerV, 1e-6, 1e6), 'model.file.bad.the_corner_distances');
+    Object.assign(g, { corners: true, cornerU: f.cornerU, cornerV: f.cornerV });
+  }
+  need(!opt(f.nutThin) || typeof f.nutThin === 'boolean', 'model.file.bad.the_nut_depth');
+  need(!opt(f.nutSink) || num(f.nutSink, 0, 1e6), 'model.file.bad.the_nut_depth');
+  if (g.kind === 'nut') {
+    if (f.nutThin === true) g.nutThin = true;
+    if (f.nutSink > 0) g.nutSink = f.nutSink;
+    if (opt(f.nutSlot)) {
+      try { g.nutSlot = c.readPlane(f.nutSlot, c.ids, c.types); } catch (e) { throw new Error(tr('model.file.in.its_slot_face', { name: g.name, problem: e.message.replace(/\.$/, '') })); }
+    }
+  }
   need(!opt(f.screw) || isSize(f.screw), 'model.file.bad.the_screw_size');   // 0.14 MW.340: + the Unified inch sizes
   need(!opt(f.fit) || FITS.includes(f.fit), 'model.file.bad.the_fit');
   need(!opt(f.typed) || (Array.isArray(f.typed) && f.typed.length <= SCREW_FIELDS.length && f.typed.every((k) => SCREW_FIELDS.includes(k))), 'model.file.bad.the_typed_sizes');
@@ -322,6 +373,8 @@ function readHoleScrew(f, g, need) {
   need(!opt(f.nutAF) || num(f.nutAF, 1e-6, 1e6), 'model.file.bad.the_nut_width');
   need(!opt(f.nutDepth) || num(f.nutDepth, 1e-6, 1e6), 'model.file.bad.the_nut_depth');
   for (const k of ['gap', 'turn', 'nutAF', 'nutDepth']) if (opt(f[k])) g[k] = f[k];
+  need(!opt(f.grip) || f.grip === 0 || f.grip === 1, 'model.file.bad.the_grip_range');   // 0.15 MW.734: a rivet nut's range, picked by hand
+  if (opt(f.grip) && g.kind === 'rivetnut') g.grip = f.grip;
   if (g.kind === 'nut') nutDefaults(g);
   if (!opt(f.screw)) return;
   g.screw = f.screw; g.fit = f.fit || 'normal';
@@ -343,6 +396,8 @@ export function filletRadiusForWidth(w, alpha, n = 1) {
   if (!(alpha <= FILLET_WIDTH_MAX_ANGLE + 1e-9)) throw new Error(tr('model.fillet.width_flat', { n }));
   return w / (2 * Math.cos(alpha / 2));
 }
+export const usesCornerChamfer = (part) => part.features.some((f) => f.type === 'chamfer' && f.mode === 'corner');   // MW.769
+export const usesFullRound = (part) => part.features.some((f) => f.type === 'fillet' && Array.isArray(f.full));   // MW.891
 export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'fillet' && f.by === 'width');
 
 /** 0.14 MW.226: a twist on an extrude or a sweep (an older reader would build it straight). */

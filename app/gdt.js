@@ -13,6 +13,9 @@
  *           pre / post: text in the tolerance cell (12), above / below: one line each (40), per datum pre / post (6);
  *           text may hold symbol codes {dia} {sdia} {square} {proj} {free} {tangent} {unequal} {stat} {cont} {between}  (MW.78)
  *   finish  { ra, process:'any'|'removal'|'noRemoval', note }  surface texture (ASME Y14.36 / ISO 1302)
+ *   edge    { state:'burr'|'removed'|'either', size, sizeMin?, dir:''|'v'|'h', general, note }   state of an edge (MW.726, the idea
+ *           of ISO 13715). Sizes are millimeters, 0.01 to 10; sizeMin is the second limit and is smaller than size. general:
+ *           the one that covers every other edge: no leader, and `off` is its place on the SHEET (not from the attachment point)
  *
  * Proportions: ASME Y14.5-2018 Fig. 3-1 / 3-2 give symbol sizes as multiples of the lettering
  * height h: frame height 2h, characteristic symbols about 1.5h, datum frame 2h square, datum
@@ -78,7 +81,20 @@ export function newAnnotation(kind, props = {}) {
   }
   if (kind === 'finish') return { ...base, ra: props.ra ?? 1.6, process: props.process || 'removal', note: props.note || '' };
   if (kind === 'weld') return { ...base, arrow: props.arrow === undefined ? { type: 'fillet', size: '', length: '' } : props.arrow, other: props.other || null, around: !!props.around, field: !!props.field, tail: props.tail || '' };   // ORS4.13
+  if (kind === 'edge') return { ...base, state: props.state || 'removed', size: props.size ?? 0.3, ...(props.sizeMin ? { sizeMin: props.sizeMin } : {}), dir: props.dir || '', general: !!props.general, note: props.note || '' };   // MW.726
   throw new Error(tr('model.gdt.unknown_kind'));
+}
+
+// MW.726: the edge symbol
+export const EDGE_STATES = ['burr', 'removed', 'either'];
+export const EDGE_DIRS = ['', 'v', 'h'];
+export const EDGE_MIN = 0.01, EDGE_MAX = 10;
+/** The texts of an edge symbol, upper limit first: "+0.5","+0.2" / "-0.2","-0.5" / "±0.5" (Either writes one value). */
+export function edgeValues(a) {
+  if (a.state === 'either') return ['±' + num(a.size)];
+  const sign = a.state === 'burr' ? '+' : '-';
+  const list = a.sizeMin === undefined ? [a.size] : a.state === 'burr' ? [a.size, a.sizeMin] : [a.sizeMin, a.size];
+  return list.map((v) => sign + num(v));
 }
 
 // ORS4.13: welding symbols and the fuller surface texture symbol
@@ -147,6 +163,16 @@ export function validate(a) {
     if (a.allowance !== undefined && !(fin(a.allowance) && a.allowance > 0 && a.allowance <= 1000)) return tr('draw.weld.err.allowance');
     return null;
   }
+  if (a.kind === 'edge') {   // MW.726
+    const inRange = (v) => fin(v) && v >= EDGE_MIN && v <= EDGE_MAX;
+    if (!EDGE_STATES.includes(a.state)) return tr('draw.edge.err.state');
+    if (!inRange(a.size) || (a.sizeMin !== undefined && !inRange(a.sizeMin))) return tr('draw.edge.err.size');
+    if (a.sizeMin !== undefined && a.sizeMin >= a.size) return tr('draw.edge.err.order');
+    if (!EDGE_DIRS.includes(a.dir)) return tr('draw.edge.err.dir');
+    if (typeof a.general !== 'boolean') return tr('draw.edge.err.general');
+    if (typeof a.note !== 'string' || a.note.length > 40) return tr('model.gdt.note_long');
+    return null;
+  }
   if (a.kind === 'weld') {   // ORS4.13
     if (!weldSide(a.arrow) || !weldSide(a.other)) return tr('draw.weld.err.side');
     if (!a.arrow && !a.other) return tr('draw.weld.err.none');
@@ -191,7 +217,7 @@ export function readNotes(raw) {
     if (!n || typeof n !== 'object') throw bad('model.gdt.note.not_note');
     if (typeof n.id !== 'string' || !/^g\d{1,9}$/.test(n.id) || ids.has(n.id)) throw bad('model.gdt.note.bad_id');
     ids.add(n.id);
-    if (!['datum', 'fcf', 'finish', 'weld'].includes(n.kind)) throw bad('model.gdt.note.unknown_kind');   // ORS4.13: weld
+    if (!['datum', 'fcf', 'finish', 'weld', 'edge'].includes(n.kind)) throw bad('model.gdt.note.unknown_kind');   // ORS4.13: weld; MW.726: edge
     if (!VIEW_NAMES.includes(n.view) && !/^v[1-9]\d{0,4}$/.test(n.view)) throw bad('model.gdt.note.unknown_view');   // ORS4.12: or an added view
     if (!pair(n.at, 1e6)) throw bad('model.gdt.note.bad_at');
     if (!pair(n.off, 2000)) throw bad('model.gdt.note.bad_off');
@@ -200,6 +226,9 @@ export function readNotes(raw) {
     if (n.on !== undefined) { if (typeof n.on !== 'string' || !/^a[1-9]\d{0,5}$/.test(n.on) || !fin(n.t) || n.t < 0 || n.t > 1) throw bad('model.gdt.note.bad_at'); a.on = n.on; a.t = n.t; }   // MW.79: on an alignment line
     if (n.kind === 'datum') a.letter = clean(n.letter, 2);
     else if (n.kind === 'finish') { Object.assign(a, { ra: n.ra, process: n.process, note: clean(n.note, 40) }); for (const k of ['param', 'lay', 'allowance']) if (n[k] !== undefined && n[k] !== '' && !(k === 'param' && n[k] === 'Ra')) a[k] = n[k]; }   // ORS4.13
+    else if (n.kind === 'edge') {   // MW.726: values are not repaired; validate refuses them in words
+      Object.assign(a, { state: n.state, size: n.size, ...(n.sizeMin !== undefined && n.sizeMin !== null ? { sizeMin: n.sizeMin } : {}), dir: n.dir ?? '', general: n.general ?? false, note: clean(n.note, 40) });
+    }
     else if (n.kind === 'weld') {   // ORS4.13
       const side = (v) => (v && typeof v === 'object' ? { type: v.type, size: clean(v.size, 12), length: clean(v.length, 12) } : null);
       Object.assign(a, { arrow: side(n.arrow), other: side(n.other), around: n.around === true, field: n.field === true, tail: clean(n.tail, 40) });
@@ -222,6 +251,9 @@ const num = (v) => String(Number(v.toFixed(4)));
 export function describe(a) {
   if (a.kind === 'datum') return tr('model.gdt.describe.datum', { letter: a.letter });
   if (a.kind === 'finish') { const s = a.note ? tr('model.gdt.describe.finish_note', { ra: num(a.ra), process: PROCESSES[a.process], note: a.note }) : tr('model.gdt.describe.finish', { ra: num(a.ra), process: PROCESSES[a.process] }); return a.param === 'Rz' ? s.replace('Ra', 'Rz') : s; }
+  if (a.kind === 'edge') {   // MW.726
+    return [tr('draw.edge.describe.' + a.state, { values: edgeValues(a).join(' / ') }), a.dir ? tr('draw.edge.describe.dir_' + a.dir) : '', a.general ? tr('draw.edge.describe.general') : '', a.note].filter(Boolean).join(' | ');
+  }
   if (a.kind === 'weld') {   // ORS4.13
     const side = (v, key) => (v ? tr(key, { type: tr('draw.weld.type.' + v.type), size: [v.size, v.length].filter(Boolean).join(' / ') }) : '');
     return [side(a.arrow, 'draw.weld.describe.arrow'), side(a.other, 'draw.weld.describe.other'), a.around ? tr('draw.weld.around') : '', a.field ? tr('draw.weld.field') : '', a.tail].filter(Boolean).join(' | ');
@@ -501,9 +533,35 @@ export function annotationGeometry(a, anchor) {
     if (a.note) texts.push({ x: lTop[0] + 1, y: lTop[1] + 1, size: 2.5, text: a.note, anchor: 'start' });
     if (Math.hypot(a.off[0], a.off[1]) > 1e-9) leaderTo(tip);
   } else if (a.kind === 'weld') weldGeometry(a, anchor, P, frame, fills, texts, leaderTo);   // ORS4.13
+  else if (a.kind === 'edge') edgeGeometry(a, anchor, P, frame, texts, leaderTo);   // MW.726
   else throw new Error(tr('model.gdt.unknown_kind'));
   out.box = boxOf(out.strokes, fills, texts);
   return out;
+}
+
+/**
+ * MW.726: an edge symbol in its plain form: a corner mark of two strokes at a right angle (one upright, one level, meeting at
+ * the lower left, point P) with the values beside it: inside the corner; with direction 'v' left of the upright stroke; with 'h'
+ * under the level stroke. Two limits are stacked, upper over lower. A leader runs to the edge, none on the general one.
+ * Our own drawing of the common form; not checked against the text of ISO 13715.
+ */
+function edgeGeometry(a, anchor, P, frame, texts, leaderTo) {
+  const h = DRAW.h, g = frame.segs, [x, y] = P;
+  const values = edgeValues(a), step = 1.25 * h;
+  const wide = Math.max(...values.map((s) => textW(s, h)));
+  const up = Math.max(2.4 * h, values.length * step + 0.8), along = Math.max(2.4 * h, a.dir === 'v' ? 0 : wide + 2);
+  g.push([x, y, x, y + up], [x, y, x + along, y]);
+  values.forEach((text, i) => {
+    const k = values.length - 1 - i;   // the upper limit is the upper line
+    if (a.dir === 'v') texts.push({ x: x - 1, y: y + 0.9 + k * step, size: h, text, anchor: 'end' });
+    else if (a.dir === 'h') texts.push({ x: x + 1, y: y - 0.9 - 0.75 * h - i * step, size: h, text, anchor: 'start' });
+    else texts.push({ x: x + 1, y: y + 0.9 + k * step, size: h, text, anchor: 'start' });
+  });
+  if (a.note) texts.push({ x: x + along + 1.5, y: y + 0.4, size: 2.5, text: a.note, anchor: 'start' });
+  if (a.general) return;
+  // the leader ends at the corner; from above and right of it, at the nearest point of the mark, so it does not run through the values
+  const to = anchor[0] > x && anchor[1] > y ? nearestOnBox([x, y, x + along, y + up], anchor) : P;
+  leaderTo(to);
 }
 
 /**

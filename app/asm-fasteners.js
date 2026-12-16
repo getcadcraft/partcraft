@@ -43,7 +43,7 @@ export const SCREW_HEAD_EVEN = 0.65;            // the head's narrowest half-wid
 export const SQUARE_SURE = 0.45;                // a four-flat nut looks like any square block with a hole: "maybe"
 export const SOFT = 0.05;                       // a ratio within this share of its limit lowers `sure`
 
-const FAMILY_KIND = { 'hex-screw': 'screw', 'hex-bolt': 'screw', 'hex-nut': 'nut', washer: 'washer' };
+const FAMILY_KIND = { 'hex-screw': 'screw', 'hex-bolt': 'screw', 'hex-nut': 'nut', washer: 'washer', 'rivet-nut': 'nut' };
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const no = (why) => ({ kind: null, sure: 0, size: {}, why });
 
@@ -209,6 +209,7 @@ function classifyNow(build) {
 /** The standard-part family a part says it is: its stdPart mark (Fasten a hole), else the name File › Standard part gave it. */
 function familyOf(p) {
   const id = p.part?.stdPart?.family;
+  if (id === 'rivet-nut') return { family: { type: id }, marked: true };   // 0.15 MW.734: PartCraft's own family, counted as a nut
   if (id) { const f = PART_FAMILIES.find((x) => x.id === id); return f ? { family: f, marked: true } : null; }
   const f = PART_FAMILIES.find((x) => p.name === x.name + ' ' + x.standard);
   return f ? { family: f, marked: false } : null;

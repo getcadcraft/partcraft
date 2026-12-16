@@ -43,7 +43,8 @@ When you finish a sketch that can still move, a small offer appears at the botto
    - **one circle**: its diameter; **one arc**: its radius;
    - **two points** (an end point, a center, a loose point or the origin): the distance between them;
    - **a point and a line**: the distance from the point to the line;
-   - **two parallel lines**: the distance between them; **two lines at an angle**: the angle between them.
+   - **two parallel lines**: the distance between them; **two lines at an angle**: the angle between them;
+   - **a circle or arc with a point, a line or another circle** (in the lab): the distance to its near or far edge, see Distances to the edge of a circle below.
 3. After one item, the status bar says "Click a second item, or click where the dimension goes." Click a second item, or click in empty space where you want the number.
 4. A number box opens with the current value. Type the size and press {{key:Enter}}. {{key:Esc}} keeps the measured value.
 
@@ -77,8 +78,28 @@ Sums, fractions and units in size boxes are in the lab.
 To change a dimension later, double-click its number in the sketch, or choose **Edit** beside it in the list in the right panel.
 
 :::tip
-You can also select geometry first (Select tool) and choose a dimension button in the right panel: {{ui:Distance}}, {{ui:Horizontal distance}}, {{ui:Vertical distance}}, {{ui:Radius}}, {{ui:Diameter}} or {{ui:Angle}}. Only the ones that fit the selection are shown. This is the way to give a circle a radius instead of a diameter.
+You can also select geometry first (Select tool) and choose a dimension button in the right panel: {{ui:Distance}}, {{ui:Horizontal distance}}, {{ui:Vertical distance}}, {{ui:Radius}}, {{ui:Diameter}}, {{ui:Arc length}} or {{ui:Angle}}. Only the ones that fit the selection are shown. This is the way to give a circle a radius instead of a diameter, and to hold an arc to a length along the curve.
 :::
+
+## Distances to the edge of a circle
+
+Distances to a circle's edge are in the lab.
+
+A hole that must leave 5 mm of material to the side of a plate, or a slot whose length is known over its two round ends, can be dimensioned to the rim itself. The rim stays where the number says when the diameter changes.
+
+1. Press {{key:D}}. Click the line, point or other circle, then the circle. **Where you click the circle decides the edge:** the half toward the other item is the **near edge**, the other half the **far edge**. Clicking the two in the other order works the same way.
+2. Click where the number goes, type the size and press {{key:Enter}}.
+
+For example: click a plate's left side, then a 20 mm circle on its left half, and type 5. The rim is 5 from the side and the center 15. Make the diameter 30 and the rim is still 5 away, with the center at 20.
+
+- **Change the edge later:** select the dimension. Under **Measure … to** in the right panel choose {{ui:Center}}, {{ui:Near edge}} or {{ui:Far edge}}. Nothing moves; the dimension takes the number it now measures (5 near becomes 35 far). With two circles there is one row of buttons for each. A dimension that an equation sets cannot change its edge until the equation is removed.
+- **To the center:** click the circle's center point, or choose {{ui:Center}} afterward.
+- **Level or upright:** place the number above or below for a horizontal distance, to the side for a vertical one, as for two points; or select the two items and choose {{ui:Horizontal distance}} or {{ui:Vertical distance}} in the panel, then the edge. The edge is then the circle's leftmost, rightmost, top or bottom point.
+- A dimension chosen in the right panel starts at the centers; choose the edge afterward.
+- **Arcs** are measured as their full circle, so the edge may lie beyond the drawn part of the arc.
+- The dimension keeps the side it was made on. If you make it with the rim already past the other item (a point inside the circle, a circle crossing a line), it stays that way round. A typed size must be more than zero.
+- A level or upright dimension is left out when the sketch is turned, as for two points.
+- Ellipses, splines and conics have no near or far edge yet.
 
 ## Add a relation
 

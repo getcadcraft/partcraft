@@ -10,7 +10,12 @@
  * supports as *BOUNDARY (axis directions) or *TRANSFORM + *BOUNDARY (a frictionless face that is not axis-aligned), loads as
  * *CLOAD (the nodal forces the solver itself uses), contact pairs as element-face *SURFACEs + *CONTACT PAIR with a linear
  * *SURFACE BEHAVIOR (penalty slope kn, MPa/mm) or *TIE for bonded, one *STATIC step with the load steps as increments, output
- * U (nodes) and S, E, PEEQ (elements). Units: mm, N, MPa, tonne, as the rest of PartCraft.
+ * U (nodes) and S, E, PEEQ (elements).
+ * Bolts (bolt.js; no bolt is meshed, so *PRE-TENSION SECTION, which cuts a meshed bolt, is not used): the same link written with
+ * *EQUATION and *SPRING. Per bolt three SPRING2 springs to a held node carry the elongation and the two lateral movements
+ * between the area-weighted mean displacements of the two bearing areas; the axial one also counts the travel s of a free
+ * "tightening" node. Step 1 loads s with *CLOAD = the preload (so the bolt force is the preload); step 2 holds s where it is
+ * (*BOUNDARY, FIXED) and puts the other loads on, so the bolt keeps its length. Units: mm, N, MPa, tonne, as the rest of PartCraft.
  * Reading: the ASCII .frd of CalculiX (100C result blocks: ` -4` name line, ` -5` component lines, ` -1` data lines of an
  * I10 node id and 12-character E fields, ` -3` ends a block) → { nodes, blocks: [{ name, step, values: Map(node → [components]) }] }.
  */
@@ -39,10 +44,10 @@ function surfaceLines(model, tris) {
 /**
  * The deck as a string. spec: { model (tetfea.js makeTetModel), elemBody (per element, or null = one part), materials
  * ([bilinearMaterial() results]), names?, cons (makeConstraints), f (nodal loads, N), pairs? ([{ type, slave: [btri], master:
- * [btri], kn }] — btri6 indices of the model), steps (load increments, default 10), title }.
+ * [btri], kn }] — btri6 indices of the model), bolts? (bolt.js makeBolts().list), steps (load increments, default 10), title }.
  */
 export function exportInp(spec) {
-  const { model, elemBody = null, materials, cons, f, pairs = [], steps = 10, title = 'PartCraft study', names = null } = spec;
+  const { model, elemBody = null, materials, cons, f, pairs = [], bolts = [], steps = 10, title = 'PartCraft study', names = null } = spec;
   const L = [], X = model.X, ne = model.tets10.length / 10;
   L.push('*HEADING', ` ${title.replace(/[\r\n,]/g, ' ')} (PartCraft: mm, N, MPa, tonne)`); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   L.push('*NODE, NSET=NALL');
@@ -78,6 +83,8 @@ export function exportInp(spec) {
     L.push(`*TRANSFORM, NSET=SLANT${ti}, TYPE=R`, ` ${n.map((v) => v.toFixed(9)).join(', ')}, ${p.map((v) => (v / pl).toFixed(9)).join(', ')}`);
     bnd.push(` SLANT${ti}, 1, 1, 0.`); // i18n-ignore: text written into the CalculiX input deck: solver-file text
   }
+  const springs = boltLines(model, bolts, transforms);
+  L.push(...springs.lines);
   // contact surfaces
   const sNames = [];
   pairs.forEach((p, k) => {
@@ -91,13 +98,57 @@ export function exportInp(spec) {
       ...(p.type === 'friction' ? ['*FRICTION', ` ${num(p.mu)}, ${num(p.kt ?? p.kn)}`] : []),   // the coefficient, then the stick slope (stress per length) — the keyword's own two values
       `*CONTACT PAIR, INTERACTION=SI${k + 1}, TYPE=SURFACE TO SURFACE`, ` SLAVE${k + 1}, MASTER${k + 1}`);
   });
-  L.push('*STEP', '*STATIC', ` ${num(1 / steps)}, 1., ${num(1 / (steps * 64))}, 1.`);
-  if (bnd.length) L.push('*BOUNDARY', ...bnd);
+  const incr = ` ${num(1 / steps)}, 1., ${num(1 / (steps * 64))}, 1.`, output = ['*NODE FILE', ' U', '*EL FILE', ' S, E' + (materials.some((m) => Number.isFinite(m.sy)) ? ', PEEQ' : ''), '*END STEP']; // i18n-ignore: text written into the CalculiX input deck: solver-file text
+  L.push('*STEP', '*STATIC', incr);
+  if (bnd.length || springs.fixed.length) L.push('*BOUNDARY', ...bnd, ...springs.fixed);
+  if (bolts.length) L.push('** step 1: tighten the bolts to their preload', '*CLOAD', ...springs.preload, ...output, '*STEP', '*STATIC', incr, '** step 2: the bolts keep their length, the loads go on', '*BOUNDARY, FIXED', ...springs.hold);
   const cl = [];
   for (let i = 0; i < model.n; i++) for (let a = 0; a < 3; a++) { const v = f[3 * i + a]; if (v !== 0) cl.push(` ${i + 1}, ${a + 1}, ${num(v)}`); }
   if (cl.length) L.push('*CLOAD', ...cl);
-  L.push('*NODE FILE', ' U', '*EL FILE', ' S, E' + (materials.some((m) => Number.isFinite(m.sy)) ? ', PEEQ' : ''), '*END STEP'); // i18n-ignore: text written into the CalculiX input deck: solver-file text
+  L.push(...output);
   return L.join('\n') + '\n';
+}
+
+/**
+ * The bolts of a deck: extra nodes, *EQUATION and *SPRING → { lines, fixed (held in both steps), preload (*CLOAD of step 1),
+ * hold (held from step 2) }. A spring node's first freedom is what its spring stretches by; the equation makes it
+ * dir · Σ w u (+ s for the axial one). Face nodes held in a slanted system take the coefficients in that system.
+ */
+function boltLines(model, bolts, transforms) {
+  const lines = [], fixed = [], preload = [], hold = [];
+  if (!bolts.length) return { lines, fixed, preload, hold };
+  const local = new Map();   // node id → the basis [x, y, z] of its *TRANSFORM
+  for (const { n, nodes } of transforms.values()) {
+    const t = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], d = t[0] * n[0] + t[1] * n[1] + t[2] * n[2], p = [t[0] - d * n[0], t[1] - d * n[1], t[2] - d * n[2]], pl = Math.hypot(...p), y = p.map((v) => v / pl);
+    const basis = [n, y, [n[1] * y[2] - n[2] * y[1], n[2] * y[0] - n[0] * y[2], n[0] * y[1] - n[1] * y[0]]];
+    for (const id of nodes) local.set(id, basis);
+  }
+  let next = model.n + 1;
+  const X = model.X, equations = [], elements = [];
+  bolts.forEach((b, k) => {
+    const s = next++, ground = next++, ends = [next++, next++, next++];
+    lines.push('*NODE, NSET=NBOLT');   // i18n-ignore: text written into the CalculiX input deck: solver-file text
+    for (const id of [s, ground, ...ends]) lines.push(` ${id}, ${num(b.head.center[0])}, ${num(b.head.center[1])}, ${num(b.head.center[2])}`);
+    ends.forEach((end, j) => {
+      const terms = [[end, 1, -1]];
+      if (j === 0) terms.push([s, 1, 1]);
+      for (let i = 0; i < b.nodes.length; i++) {
+        const node = b.nodes[i] + 1, basis = local.get(node), dir = b.dirs[j];
+        for (let c = 0; c < 3; c++) {
+          const e = basis ? basis[c] : null, v = b.w[i] * (e ? e[0] * dir[0] + e[1] * dir[1] + e[2] * dir[2] : dir[c]);
+          if (Math.abs(v) > 1e-12) terms.push([node, c + 1, v]);
+        }
+      }
+      equations.push('*EQUATION', ` ${terms.length}`);
+      for (let i = 0; i < terms.length; i += 4) equations.push(' ' + terms.slice(i, i + 4).map(([n, d, v]) => `${n}, ${d}, ${num(v)}`).join(', '));
+      elements.push(`*ELEMENT, TYPE=SPRING2, ELSET=BOLT${k + 1}_${j + 1}`, ` ${model.tets10.length / 10 + 3 * k + j + 1}, ${end}, ${ground}`, `*SPRING, ELSET=BOLT${k + 1}_${j + 1}`, ' 1, 1', ` ${num(b.k[j])}`);   // i18n-ignore: text written into the CalculiX input deck: solver-file text
+    });
+    fixed.push(` ${ground}, 1, 3, 0.`, ` ${s}, 2, 3, 0.`, ...ends.map((id) => ` ${id}, 2, 3, 0.`));
+    preload.push(` ${s}, 1, ${num(b.F)}`);
+    hold.push(` ${s}, 1, 1`);
+  });
+  lines.push(...elements, ...equations);
+  return { lines, fixed, preload, hold };
 }
 
 /** Parse an ASCII .frd → { nodes: Map(id → [x, y, z]), blocks: [{ name, step, components: [name], values: Map(node → number[]) }] }. */

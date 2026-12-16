@@ -24,6 +24,11 @@
  *                                                           pressure angle, no backlash; each size (module) is a configuration
  * The part's material is steel (7.85 g/cm³), so the mass panel and the BOM read a weight.
  *
+ * PartCraft's own families (0.15 MW.734; OWN_TEMPLATES, a second list beside TEMPLATES: they are not in shapes/parts.js, whose tables are
+ * shared). ALL_TEMPLATES is what the pickers list.
+ *   rivet nuts M3 to M10 (rivet-nut.js, our own typical sizes)   flange Ø`D`, `k` high, up from the top plane; round body Ø`b`, `l` long,
+ *                                                          down from it; bore Ø`d` through both; one configuration per size and grip range
+ *
  * Modeled thread (0.14 MW.217), hex bolts, screws and nuts only: makeTemplate(id, size, { thread: 'modelled', clearance (mm,
  * radial), length (mm, screws and bolts) }) gives one size (no parameters or configurations: the thread would not follow
  * them) with a real helical thread for printing: a Thread feature (threads.js) on the nut's bore, drawn at the thread's minor
@@ -38,6 +43,7 @@ import { PART_FAMILIES, partSizes, partOptions, makePart, PART_STANDARDS, nomina
 import { threadDims, DEFAULT_CLEARANCE } from './threads.js';   // 0.14 MW.217
 import { t } from './i18n.js';
 import { defaultMate } from './mate-defaults.js';   // ORS4.16
+import { RIVET_NUTS, RIVET_SIZES, rivetBody, rivetBodyD, gripText } from './rivet-nut.js';   // 0.15 MW.734
 
 const IN = 25.4;
 const num = (v) => String(Number(Number(v).toFixed(4)));
@@ -47,7 +53,18 @@ export const TEMPLATES = [
   ['iso15', ['d', 'D', 'B']], ['din6885', ['b', 'h', 'l']],
   ['spur-gear', ['module', 'teeth', 'width', 'bore']],
 ].map(([id, params]) => { const f = PART_FAMILIES.find((x) => x.id === id); return { id, name: f.name, standard: f.standard, title: PART_STANDARDS[f.standard].title, params }; });
-export const findTemplate = (id) => TEMPLATES.find((x) => x.id === id) || null;
+/** 0.15 MW.734: families of PartCraft's own, not of a standard (names are read when shown, never at import). */
+export const OWN_TEMPLATES = [{ id: 'rivet-nut', get name() { return t('std.rivet.name'); }, get standard() { return t('std.rivet.standard'); }, params: ['d', 'D', 'k', 'b', 'l'] }];
+export const ALL_TEMPLATES = [...TEMPLATES, ...OWN_TEMPLATES];
+export const findTemplate = (id) => ALL_TEMPLATES.find((x) => x.id === id) || null;
+
+/** One row per rivet nut size and grip range; `size` is 'M5/0' (short) or 'M5/1' (long). */
+function rivetRows() {
+  return RIVET_SIZES.flatMap((s) => RIVET_NUTS[s].grips.map(([lo, hi], i) => ({
+    size: s + '/' + i, name: t('std.rivet.config', { size: s, lo: gripText(lo), hi: gripText(hi) }), title: t('std.rivet.title', { size: s, lo: gripText(lo), hi: gripText(hi) }),
+    values: { d: RIVET_NUTS[s].thread, D: RIVET_NUTS[s].flange, k: RIVET_NUTS[s].flangeH, b: rivetBodyD(s), l: rivetBody(s, i) },
+  })));
+}
 
 const TOP = { kind: 'base', name: 'top' };
 
@@ -68,6 +85,7 @@ function round(sk, d) {
 
 /** One configuration row per size: { name, values } in the template's parameters (mm). */
 function rows(id) {
+  if (id === 'rivet-nut') return rivetRows();
   return partSizes(id).map((z) => {
     const p = makePart(id, z.size, partOptions(id, z.size)).part, x = p.dims;
     const values = {
@@ -139,7 +157,7 @@ function modelThread(part, { th, kind, face, threadLength, height, length, clear
 /** The part for a family, set to one of its sizes (default the first). opts: see the top of this file. */
 export function makeTemplate(id, size = null, opts = {}) {
   const tpl = findTemplate(id);
-  if (!tpl) throw new Error('No template for ' + id);   // i18n-ignore (developer message: the UI lists only TEMPLATES)
+  if (!tpl) throw new Error('No template for ' + id);   // i18n-ignore (developer message: the UI lists only ALL_TEMPLATES)
   const all = rows(id);
   const row = all.find((r) => r.size === size) || all[0];
   const th = opts.thread === 'modelled' ? threadOf(id, row.size) : null;
@@ -151,12 +169,22 @@ export function makeTemplate(id, size = null, opts = {}) {
     v.l = Number(opts.length.toFixed(4));
   }
   let face = null;   // the round face a modeled thread goes on
-  const part = P.newPart(tpl.name + ' ' + tpl.standard);
+  const part = P.newPart(id === 'rivet-nut' ? row.title : tpl.name + ' ' + tpl.standard);
   const links = [];
   const sketch = (draw) => { const sk = S.newSketch(); const dims = draw(sk); return { f: P.addFeature(part, 'sketch', { plane: TOP, sketch: sk }), dims }; };
   const extrude = (sk, depth, expr, extra = {}) => { const f = P.addFeature(part, 'extrude', { sketch: sk.f.id, depth, ...extra }); links.push({ target: f.id + '.depth', expr }); return f; };
   const dim = (sk, c, expr) => links.push({ target: sk.f.id + '.' + c.id, expr });
   switch (id) {
+    case 'rivet-nut': {   // 0.15 MW.734: the flange up from the top plane, the body down from it, the bore through both
+      const flange = sketch((s) => ({ D: round(s, v.D), d: round(s, v.d) }));
+      dim(flange, flange.dims.D, 'D'); dim(flange, flange.dims.d, 'd');
+      extrude(flange, v.k, 'k');
+      const body = sketch((s) => ({ b: round(s, v.b), d: round(s, v.d) }));
+      dim(body, body.dims.b, 'b'); dim(body, body.dims.d, 'd');
+      extrude(body, v.l, 'l', { reverse: true });
+      part.stdPart = { family: id, size: row.size };   // the fastener finder counts it as a nut (asm-fasteners.js)
+      break;
+    }
     case 'iso4017': case 'iso4014': case 'asme-hex-bolt': {
       const head = sketch((sk) => ({ s: hexagon(sk, v.s) }));
       dim(head, head.dims.s, 's');

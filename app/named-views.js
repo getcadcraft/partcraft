@@ -74,6 +74,7 @@ export function moveView(doc, id, by) {
 export function removeView(doc, id) {
   const list = listViews(doc), i = list.findIndex((v) => v.id === id);
   if (i < 0) return false;
+  if (doc.homeView?.view === id) doc.homeView = { cam: copyCam(list[i].cam) };   // MW.664: the home view stays where it was
   list.splice(i, 1);
   if (!list.length) delete doc.savedViews;
   return true;
@@ -117,6 +118,41 @@ export function readViews(raw) {
     doc.savedViews.push({ id: v.id, name: uniqueName(doc, v.name), cam: copyCam(v.cam), hide: copyHide(v.hide) });
   }
   return { views: doc.savedViews, bad: false };
+}
+
+// ---------------------------------------------------------------- the home view (MW.664)
+/*
+ * doc.homeView = { cam } (a camera of its own) or { view: 'v1' } (a saved view: the home view follows it). No key = the
+ * isometric view fitted, as before. Only the camera is used; what is hidden stays as it is. No file version, like savedViews.
+ */
+/** The camera of the home view, or null when the document has none (or names a view it does not have). */
+export function homeCam(doc) {
+  const h = doc?.homeView;
+  if (!h) return null;
+  if (h.view) return findView(doc, h.view)?.cam || null;
+  return goodCam(h.cam) ? h.cam : null;
+}
+export function setHomeCam(doc, cam) {
+  if (!goodCam(cam)) return false;
+  doc.homeView = { cam: copyCam(cam) };
+  return true;
+}
+export function setHomeView(doc, id) {
+  if (!findView(doc, id)) return false;
+  doc.homeView = { view: id };
+  return true;
+}
+export function clearHome(doc) {
+  if (!doc?.homeView) return false;
+  delete doc.homeView;
+  return true;
+}
+/** The home view of an opened file (doc.savedViews already read) → { home, bad }. A damaged one is left out. */
+export function readHome(raw, doc) {
+  if (raw === undefined || raw === null) return { home: null, bad: false };
+  if (typeof raw === 'object' && typeof raw.view === 'string' && findView(doc, raw.view)) return { home: { view: raw.view }, bad: false };
+  if (typeof raw === 'object' && goodCam(raw.cam)) return { home: { cam: copyCam(raw.cam) }, bad: false };
+  return { home: null, bad: true };
 }
 
 // ---------------------------------------------------------------- the move from one camera to another

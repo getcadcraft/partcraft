@@ -19,6 +19,7 @@ import { tessellateTol } from './sketch-spline.js';
 import { allTextLoops } from './sketch-text.js';   // 0.13 MW.37: the letters (bridged when a stencil is on) are in the sketch's DXF
 import { planarGroupsMesh as planarGroups, boundaryLoops } from './faces.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
+import { filamentSlots } from './print3d.js';   // 0.15 MW.746
 
 const zUp = (x, y, z) => [x, -z, y];   // rotate +90° about X: model Y-up → Z-up
 
@@ -115,22 +116,31 @@ export function colourGroups(mesh) {
 }
 
 /** `objects` [{ name, color '#rrggbb' | null, positions, indices }] (0.14 MW.154): one named, colored object each; `mesh` is then not read. */
-export function threeMf(mesh, name = 'part', { objects = null } = {}) {
+export function threeMf(mesh, name = 'part', { objects = null, colorNames = null, filaments = null } = {}) {   // colorNames (0.14 MW.319) { '#rrggbb' lower case: the name typed for it }
   const groups = objects && objects.length ? null : colourGroups(mesh);   // 0.14 MW.418: the file's colours, one object each
   const list = objects && objects.length ? objects : groups ? groups.map((g) => ({ name, ...g })) : [{ name, color: null, positions: mesh.positions, indices: mesh.indices }];
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : null);
-  const palette = [...new Set(list.map((o) => hex(o.color)).filter(Boolean))], base = palette.length ? 1 : 0;
+  // 0.15 MW.746: an object may carry triColors (a color per triangle, null = the object's own); materials are listed in filament-number order
+  const used = new Map(), count = (c, n) => { if (c) used.set(c, (used.get(c) || 0) + n); };
+  for (const o of list) {
+    const nt = o.indices.length / 3, own = hex(o.color);
+    if (!o.triColors) { count(own, nt); continue; }
+    for (const c of o.triColors) count(hex(c) || own, 1);
+    count(own, 0.5);   // the object's own color is listed even when every triangle has another
+  }
+  const { slots: palette, at } = filamentSlots([...used].map(([color, n]) => ({ color, n })), filaments && Object.fromEntries(Object.entries(filaments).map(([k, v]) => [k.toUpperCase(), v])));
+  const base = palette.length ? 1 : 0;
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n`);
   out.push(' <resources>\n');
-  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c) => `   <base name="${c}" displaycolor="${c}FF"/>\n`), '  </basematerials>\n');
+  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c, i) => (c ? `   <base name="${xmlEsc(colorNames?.[c.toLowerCase()] || c)}" displaycolor="${c}FF"/>\n` : `   <base name="unused filament ${i + 1}" displaycolor="#C8C8C8FF"/>\n`)), '  </basematerials>\n');   // i18n-ignore: written into the file
   list.forEach((o, n) => {
     const P = o.positions, I = o.indices, color = hex(o.color);
-    out.push(`  <object id="${base + n + 1}" type="model" name="${xmlEsc(o.name)}"${color ? ` pid="1" pindex="${palette.indexOf(color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
+    out.push(`  <object id="${base + n + 1}" type="model" name="${xmlEsc(o.name)}"${color ? ` pid="1" pindex="${at.get(color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
     for (let i = 0; i < P.length / 3; i++) { const [x, y, z] = zUp(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
     out.push('    </vertices>\n    <triangles>\n');
-    for (let t = 0; t < I.length / 3; t++) out.push(`     <triangle v1="${I[t * 3]}" v2="${I[t * 3 + 1]}" v3="${I[t * 3 + 2]}"/>\n`);
+    for (let t = 0; t < I.length / 3; t++) { const c = o.triColors && color && hex(o.triColors[t]); out.push(`     <triangle v1="${I[t * 3]}" v2="${I[t * 3 + 1]}" v3="${I[t * 3 + 2]}"${c && c !== color ? ` pid="1" p1="${at.get(c)}"` : ''}/>\n`); }
     out.push('    </triangles>\n   </mesh>\n  </object>\n');
   });
   out.push(' </resources>\n <build>\n', ...list.map((o, n) => `  <item objectid="${base + n + 1}"/>\n`), ' </build>\n</model>\n');
@@ -352,7 +362,7 @@ export function dxfLoops(loops, circles = null) {
  */
 export function dxfFlat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.angle.toFixed(2)}%%d R${+b.r.toFixed(3)}`) {   // i18n-ignore: the shop note's default wording
   const { lines, w, f } = dxfWriter();
-  dxfHead(w, f, [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1]], flat.box, { dashed: true });
+  dxfHead(w, f, [['0', 7], ['OUTLINE', 7], ['BEND', 1, 'DASHED'], ['BEND_NOTES', 1], ...(flat.forms?.length ? [['FORMS', 3]] : [])], flat.box, { dashed: true });
   const counts = { line: 0, arc: 0, circle: 0, polyline: 0, bend: 0, text: 0 };
   for (const s of flat.segs) {
     if (s.type === 'line') { w(0, 'LINE'); w(8, 'OUTLINE'); w(10, f(s.a[0])); w(20, f(s.a[1])); w(30, '0.0'); w(11, f(s.b[0])); w(21, f(s.b[1])); w(31, '0.0'); counts.line++; }
@@ -363,6 +373,18 @@ export function dxfFlat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.angl
       for (const [x, y] of s.pts) { w(0, 'VERTEX'); w(8, 'OUTLINE'); w(10, f(x)); w(20, f(y)); w(30, '0.0'); }
       w(0, 'SEQEND'); w(8, 'OUTLINE'); counts.polyline++;
     }
+  }
+  for (const s of flat.slits || []) { w(0, 'LINE'); w(8, 'OUTLINE'); w(10, f(s.a[0])); w(20, f(s.a[1])); w(30, '0.0'); w(11, f(s.b[0])); w(21, f(s.b[1])); w(31, '0.0'); counts.line++; }   // slit reliefs: on the cut layer
+  // 0.15: formed shapes: the footprint (a true circle where it is round) and a cross at the centre, on their own layer beside the bend lines
+  for (const fm of flat.forms || []) {
+    const [cx, cy] = fm.centre, k = Math.max(0.5, Math.min(2, 0.25 * Math.sqrt(fm.outline.reduce((s, p) => Math.max(s, (p[0] - cx) ** 2 + (p[1] - cy) ** 2), 0))));
+    if (fm.circle) { w(0, 'CIRCLE'); w(8, 'FORMS'); w(10, f(cx)); w(20, f(cy)); w(30, '0.0'); w(40, f(fm.circle.r)); counts.circle++; }
+    else {
+      w(0, 'POLYLINE'); w(8, 'FORMS'); w(66, 1); w(10, '0.0'); w(20, '0.0'); w(30, '0.0'); w(70, 1);
+      for (const [x, y] of fm.outline) { w(0, 'VERTEX'); w(8, 'FORMS'); w(10, f(x)); w(20, f(y)); w(30, '0.0'); }
+      w(0, 'SEQEND'); w(8, 'FORMS'); counts.polyline++;
+    }
+    for (const [a, b] of [[[cx - k, cy], [cx + k, cy]], [[cx, cy - k], [cx, cy + k]]]) { w(0, 'LINE'); w(8, 'FORMS'); w(10, f(a[0])); w(20, f(a[1])); w(30, '0.0'); w(11, f(b[0])); w(21, f(b[1])); w(31, '0.0'); counts.line++; }
   }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
   for (const b of flat.bends) {

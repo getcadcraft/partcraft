@@ -11,10 +11,13 @@
  *   scaledMesh(mesh, f) → { positions, indices }   f = print-features scale parameters ({ factors, about, shrink })
  *   scaleFile(mesh, f, { format, name }) → { name, data, factors }
  *   splitZip(M, mesh, f, { format, name }) → Promise<{ name, data (zip bytes), pieces, pins, joints }>   f = split parameters (bed …)
- *   openScaleDialog(ctx) · openSplitDialog(ctx)   ctx = { ask, el, status, download(bytes, name, type), mesh(), name(), manifold, clearance?() (the part's Print clearance) }
+ *   openScaleDialog(ctx) · openSplitDialog(ctx)   ctx = { ask, el, status, download(bytes, name, type), mesh(), name(), manifold, clearance?() (the part's Print clearance),
+ *                                                 see? { on, set(v), dialog({ lines } | null) } (0.15 MW.858: the See-through tick) }
+ *   bedCutLines(mesh, f) → the outlines of the bed grid's cut planes for split parameters f ([] when nothing is cut or the bed is no good)
  */
 import { scaleFactors, scaleTris, runSplit, PRINT_DEFAULTS, SCALE_ABOUT } from './print-features.js';
-import { splitFiles, CONNECTORS } from './print-split.js';
+import { splitFiles, jigsawSizes, CONNECTORS, gridForBed, gridPlanes } from './print-split.js';
+import { planeLines } from './split-seethrough.js';
 import { zipStored, stlBinary, threeMF } from './print3d.js';
 import { SHRINK_MODES } from './scale-factors.js';
 import { t } from './i18n.js';
@@ -41,7 +44,17 @@ export function scaleFile(mesh, f, { format = 'stl', name = 'part' } = {}) {
 export async function splitZip(M, mesh, f, { format = 'stl', name = 'part' } = {}) {
   const res = await runSplit(M, trisOf(mesh), f);
   const zip = zipStored(splitFiles(res, { format, name: safe(name), bed: f.mode === 'bed' ? f.bed : null }));
-  return { name: safe(name) + '-pieces.zip', data: zip, pieces: res.pieces.length, pins: res.pins.length, joints: res.joints.length };
+  return { name: safe(name) + '-pieces.zip', data: zip, pieces: res.pieces.length, pins: res.pins.length, joints: res.joints.length,
+    none: res.joints.filter((j) => !j.connectors.length).map((j) => j.label), notes: res.notes };
+}
+
+export function bedCutLines(mesh, f) {
+  if (!f.bed.every((v) => v >= 20 && v <= 2000)) return [];
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const i of mesh.indices) for (let k = 0; k < 3; k++) { const v = mesh.positions[3 * i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  const male = f.connector === 'peg' ? f.pegL : f.connector === 'key' ? f.keyL : f.connector === 'dovetail' ? f.dovetailH : f.connector === 'jigsaw' ? jigsawSizes(f).len : 0;
+  const g = gridForBed(hi.map((v, k) => v - lo[k]), f.bed, { extra: male });
+  return g ? planeLines(lo, hi, gridPlanes(lo, hi, g.counts)) : [];
 }
 
 // ---------------------------------------------------------------- the two dialogs (thin: the numbers are checked by the shared code)
@@ -49,6 +62,13 @@ export async function splitZip(M, mesh, f, { format = 'stl', name = 'part' } = {
 const numIn = (el, value, step = 'any') => el('input', { type: 'number', className: 'pc-input', value: String(value), step, inputMode: 'decimal' });
 const selIn = (el, opts, value) => el('select', { className: 'pc-select' }, ...opts.map(([v, l]) => el('option', { value: v, selected: v === value }, l)));
 const row = (el, label, input) => el('label', { className: 'pc-field' }, el('span', {}, label), input);
+
+/** The mesh to write for the dialog's threads row (ctx.threads, export-threads-ui.js): → { mesh, note } or null (stop; said). */
+async function fromChoice(ctx, cut, mesh) {
+  if (!cut) return { mesh, note: '' };
+  const choice = cut.value();
+  return choice ? ctx.threads.mesh(choice) : null;
+}
 
 export async function openScaleDialog(ctx) {
   const { el } = ctx, mesh = ctx.mesh();
@@ -58,13 +78,13 @@ export async function openScaleDialog(ctx) {
   const px = numIn(el, 1.5), py = numIn(el, 1.5), pz = numIn(el, 1.5), fx = numIn(el, 1), fy = numIn(el, 1), fz = numIn(el, 1);
   const mode = selIn(el, SHRINK_MODES.map((m) => [m, t('pexp.scale.mode.' + m)]), 'add');
   const about = selIn(el, SCALE_ABOUT.map((a) => [a, t('pexp.scale.about.' + a)]), d.about);
-  const format = selIn(el, [['stl', 'STL'], ['3mf', '3MF']], 'stl');
+  const format = selIn(el, [['stl', 'STL'], ['3mf', '3MF']], 'stl'), cut = ctx.threads?.row();
   const body = el('div', { className: 'pc-form', dataset: { pexpScale: '1' } },
     el('p', { className: 'pc-note' }, t('pexp.scale.intro')),
     row(el, t('pexp.scale.how'), how),
     row(el, t('pexp.scale.pct', { axis: 'X' }), px), row(el, t('pexp.scale.pct', { axis: 'Y' }), py), row(el, t('pexp.scale.pct', { axis: 'Z' }), pz), row(el, t('pexp.scale.mode'), mode),
     row(el, t('pexp.scale.factor', { axis: 'X' }), fx), row(el, t('pexp.scale.factor', { axis: 'Y' }), fy), row(el, t('pexp.scale.factor', { axis: 'Z' }), fz),
-    row(el, t('pexp.scale.about'), about), row(el, t('pexp.format'), format));
+    row(el, t('pexp.scale.about'), about), row(el, t('pexp.format'), format), cut?.node);
   const key = await ctx.ask({ title: t('pexp.scale.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('pexp.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   if (key !== 'save') return null;
   const n = (i) => Number(i.value);
@@ -78,9 +98,11 @@ export async function openScaleDialog(ctx) {
     if (!fs.every((v) => v > 0.01 && v < 100)) { ctx.status(t('pexp.scale.bad_factor'), true); return null; }
     f.factors = fs;
   }
-  const out = scaleFile(mesh, f, { format: format.value, name: ctx.name() });
+  const from = await fromChoice(ctx, cut, mesh);
+  if (!from) return null;
+  const out = scaleFile(from.mesh, f, { format: format.value, name: ctx.name() });
   ctx.download(out.data, out.name, format.value === '3mf' ? 'model/3mf' : 'model/stl');
-  ctx.status(t('pexp.scale.saved', { file: out.name, f: out.factors.map((v) => +v.toFixed(5)).join(' × ') }));
+  ctx.status(t('pexp.scale.saved', { file: out.name, f: out.factors.map((v) => +v.toFixed(5)).join(' × ') }) + from.note);
   return out;
 }
 
@@ -91,23 +113,60 @@ export async function openSplitDialog(ctx) {
   const bx = numIn(el, d.bed[0]), by = numIn(el, d.bed[1]), bz = numIn(el, d.bed[2]);
   const conn = selIn(el, CONNECTORS.map((c) => [c, t('pexp.split.conn.' + c)]), d.connector);
   const own = ctx.clearance?.(), clear = numIn(el, own ?? d.clearance), numbers = el('input', { type: 'checkbox', checked: d.numbers });
-  const format = selIn(el, [['stl', 'STL'], ['3mf', '3MF']], 'stl');
+  const format = selIn(el, [['stl', 'STL'], ['3mf', '3MF']], 'stl'), cut = ctx.threads?.row();
+  // the jigsaw tab's sizes, shown only for that connector; neck and length follow the head until typed
+  const head = numIn(el, d.jigsawW), neck = numIn(el, +jigsawSizes(d).neck.toFixed(2)), reach = numIn(el, +jigsawSizes(d).len.toFixed(2)), depth = numIn(el, d.jigsawH), per = numIn(el, d.perFace, 1);
+  let neckTyped = false, reachTyped = false;
+  const loose = el('p', { className: 'pc-note', dataset: { splitJigsawLoose: '' }, hidden: true }, t('pexp.split.jigsaw.loose'));
+  const jig = el('div', { className: 'pc-form', dataset: { splitJigsaw: '' } },
+    row(el, t('pexp.split.jigsaw.head'), head), row(el, t('pexp.split.jigsaw.neck'), neck), row(el, t('pexp.split.jigsaw.reach'), reach),
+    row(el, t('pexp.split.jigsaw.depth'), depth), row(el, t('pexp.split.jigsaw.per'), per), el('p', { className: 'pc-muted' }, t('pexp.split.jigsaw.how')), loose);
+  const jigOpts = () => ({ jigsawW: Math.max(3, Math.min(60, Number(head.value) || d.jigsawW)), jigsawNeck: neckTyped ? Math.max(0, Math.min(50, Number(neck.value) || 0)) : 0,
+    jigsawL: reachTyped ? Math.max(0, Math.min(80, Number(reach.value) || 0)) : 0 });
+  const jigShow = () => {
+    jig.hidden = conn.value !== 'jigsaw';
+    const s = jigsawSizes(jigOpts());
+    if (!neckTyped) neck.value = String(+s.neck.toFixed(2));
+    if (!reachTyped) reach.value = String(+s.len.toFixed(2));
+    loose.hidden = s.neck + 2 * (Number(clear.value) || 0) < s.head;
+  };
+  neck.addEventListener('input', () => { neckTyped = neck.value !== ''; });
+  reach.addEventListener('input', () => { reachTyped = reach.value !== ''; });
+  for (const i of [conn, head, neck, reach, clear]) i.addEventListener('change', jigShow);
+  jigShow();
+  // 0.15 MW.858: See-through: the part behind the window drawn see-through with the planes it will be cut on; put back on close
+  const see = ctx.see ? el('input', { type: 'checkbox', checked: ctx.see.on, dataset: { splitSee: '1' } }) : null;
+  const showSee = () => {
+    if (!see) return;
+    see.closest('dialog')?.classList.toggle('pc-dialog-aside', see.checked);   // the window steps aside so the part shows
+    ctx.see.dialog(see.checked ? { lines: bedCutLines(mesh, { ...d, ...jigOpts(), bed: [bx, by, bz].map((i) => Number(i.value)), connector: conn.value }) } : null);
+  };
+  if (see) { see.addEventListener('change', () => { ctx.see.set(see.checked); showSee(); }); for (const i of [bx, by, bz, conn, head, neck, reach]) i.addEventListener('change', showSee); }
   const body = el('div', { className: 'pc-form', dataset: { pexpSplit: '1' } },
     el('p', { className: 'pc-note' }, t('pexp.split.intro')),
     row(el, t('pexp.split.bed', { axis: 'X' }), bx), row(el, t('pexp.split.bed', { axis: 'Y' }), by), row(el, t('pexp.split.bed', { axis: 'Z' }), bz),
-    row(el, t('pexp.split.connector'), conn), row(el, t('pexp.split.clearance'), clear),
+    row(el, t('pexp.split.connector'), conn), jig, row(el, t('pexp.split.clearance'), clear),
     own === undefined ? null : el('p', { className: 'pc-muted', dataset: { splitFromPart: '1' } }, t('pgap.split.from_part')),
-    el('label', { className: 'pc-check' }, numbers, t('pexp.split.numbers')), row(el, t('pexp.format'), format));
-  const key = await ctx.ask({ title: t('pexp.split.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('pexp.split.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    el('label', { className: 'pc-check' }, numbers, t('pexp.split.numbers')), row(el, t('pexp.format'), format), cut?.node,
+    see && el('label', { className: 'pc-check', title: t('pexp.split.see_title') }, see, t('ui.bodies.split.see')));
+  const asked = ctx.ask({ title: t('pexp.split.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('pexp.split.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+  showSee();   // the window is on the page now
+  const key = await asked.finally(() => ctx.see?.dialog(null));
   if (key !== 'save') return null;
   const bed = [Number(bx.value), Number(by.value), Number(bz.value)];
   if (!bed.every((v) => v >= 20 && v <= 2000)) { ctx.status(t('pexp.split.bad_bed'), true); return null; }
   const f = { ...d, mode: 'bed', bed, connector: conn.value, clearance: Math.max(0, Math.min(2, Number(clear.value) || 0)), numbers: numbers.checked };
+  if (f.connector === 'jigsaw') Object.assign(f, jigOpts(), { jigsawH: Math.max(0, Number(depth.value) || 0), perFace: Math.max(1, Math.min(8, Math.round(Number(per.value)) || d.perFace)) });
+  const from = await fromChoice(ctx, cut, mesh);
+  if (!from) return null;
   ctx.status(t('pexp.split.working'), true);
   try {
-    const out = await splitZip(ctx.manifold, mesh, f, { format: format.value, name: ctx.name() });
+    const out = await splitZip(ctx.manifold, from.mesh, f, { format: format.value, name: ctx.name() });
     ctx.download(out.data, out.name, 'application/zip');
-    ctx.status(t('pexp.split.saved', { file: out.name, n: out.pieces, j: out.joints }));
+    const said = [t('pexp.split.saved', { file: out.name, n: out.pieces, j: out.joints })];
+    if (f.connector === 'jigsaw' && out.none.length) said.push(t('pexp.split.jigsaw.small', { list: out.none.join(', ') }));
+    if (out.notes.includes('jigsaw-directions')) said.push(t('pexp.split.jigsaw.dirs'));
+    ctx.status(said.join(' ') + from.note, f.connector === 'jigsaw' && said.length > 1);
     return out;
   } catch (err) {
     ctx.status(t('pexp.split.failed', { error: err && err.code ? err.code : String(err && err.message ? err.message : err) }), true);

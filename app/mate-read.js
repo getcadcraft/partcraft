@@ -30,6 +30,7 @@ export function readMate(raw, readPlane, ids) {
   if (raw.axis && typeof raw.axis.feature === 'string' && /^f\d{1,16}$/.test(raw.axis.feature)) out.axis = { feature: raw.axis.feature, ...(Number.isInteger(raw.axis.index) && raw.axis.index >= 0 && raw.axis.index < 10000 ? { index: raw.axis.index } : {}) };
   else if (vec(raw.at)) out.at = [...raw.at];
   if (num(raw.thread, 1e-3, 1e5)) out.thread = raw.thread;
+  for (const k of ['ox', 'oy']) if (num(raw[k], -1e6, 1e6) && raw[k]) out[k] = raw[k];   // 0.15 MW.743: the X and Y offsets of the joint
   return out;
 }
 

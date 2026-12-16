@@ -21,6 +21,7 @@
  *   evaluateExpects(part, built)              → the three above in one go for a rebuild result (cached per rebuild)
  *   describe(expect, vars)                    → "size x <= 120", "volume between 39000 and 41000"
  */
+import { weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798
 import { parse as parseExpr, compute, literal, formatNumber } from './expr.js';
 import { evaluateVars, LIMITS as PLIMITS } from './params.js';
 import { weld } from './print3d.js';
@@ -161,7 +162,8 @@ export function evaluateExpects(part, built) {
   const list = part && part.expects ? part.expects : [];
   if (!list.length) return [];
   const vars = part.params ? evaluateVars(part.params).values : new Map();
-  const density = part.material && part.material.density ? part.material.density : null;
+  let density = part.material && part.material.density ? part.material.density : null;
+  if (hasBodyMaterials(part) && built) { const w = weighPart(part, built); if (w.own) density = w.density; }   // MW.798: each body with its own
   const key = JSON.stringify([list, part.params || null, density]);
   const hit = built && typeof built === 'object' ? evalCache.get(built) : null;
   if (hit && hit.key === key) return hit.res;

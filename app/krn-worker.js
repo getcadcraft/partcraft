@@ -36,7 +36,7 @@ function setup({ smlibUrl, manifoldUrl }) {
   const reg = KRN.createRegistry();
   reg.register(createNurbsEngine(N));
   K = {
-    N, reg,
+    N, reg, manifold,   // 0.15: Boundary fill asks which spaces surfaces close off
     /** The smlib engine: registered and its WebAssembly fetched on the first call, never before. */
     async smlib() {
       if (!smlib) smlib = reg.register(createSmlibEngine({ nurbs: N, load: () => import(urls.smlibUrl).then((m) => m.default()) }));
@@ -59,11 +59,11 @@ const freeAll = () => { clearCheckpoints(); try { K.reg.get('nurbs').dispose(); 
 
 const OPS = {
   init(args) { if (!K) setup(args); return { ms: 0 }; },
-  async regen({ part, upTo = null }, ctx) {
+  async regen({ part, upTo = null, tol = null }, ctx) {   // tol (0.15 MW.856): the chord tolerance of an export's build
     let last = 0;
     const progress = (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } };
     try {
-      const r = await buildExact(part, K, { upTo, progress });
+      const r = await buildExact(part, K, { upTo, progress, ...(tol ? { tol } : {}) });
       const sketches = {};
       for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
       delete r.solid; delete r.solids;

@@ -32,21 +32,21 @@ const boxOfMesh = (m) => {
 };
 
 /** The whole assembly as one mesh with its parts kept apart in .pieces (for cuts). */
-function meshOf(instances, builds, world) {
-  const items = instances.map((i) => ({ mesh: builds.get(i.part).mesh, matrix: world.get(i.id) }));
+function meshOf(instances, builds, world, cut) {   // cut (MW.782): (copy, mesh) → the mesh with its assembly cuts
+  const items = instances.map((i) => ({ mesh: cut ? cut(i, builds.get(i.part).mesh) : builds.get(i.part).mesh, matrix: world.get(i.id) }));
   const mesh = assemblyMesh(items);
   mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it]), part: instances[k].part }));   // MW.178: whose each piece is
   return mesh;
 }
 
-export function asmScene(asm, builds, world, shown = null) {
+export function asmScene(asm, builds, world, shown = null, cut = null) {
   const instances = asm.instances.filter((i) => builds.get(i.part)?.mesh && world.get(i.id));
   // MW.248: the parts' reference bodies are not drawn
   const drawn = new Map(builds);
   for (const [pid, p] of Object.entries(asm.parts || {})) { const b = builds.get(pid); if (b?.mesh && b.faceBody) drawn.set(pid, { ...b, mesh: exportMesh(p.part, b, { hidden: false }) }); }
-  const mesh = meshOf(instances, drawn, world);
+  const mesh = meshOf(instances, drawn, world, cut);
   const moved = shown && instances.some((i) => shown.get(i.id) !== world.get(i.id));
-  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
+  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown, cut) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
 }
 
 /** 0.14 MW.178: the parts the assembly knows as standard screws, nuts and washers (marked as such, or from the standard parts). */

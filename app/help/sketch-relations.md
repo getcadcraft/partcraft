@@ -3,7 +3,7 @@ title: Sketch relations and dimensions
 summary: Every relation and dimension a PartCraft sketch has, what to select for each, its symbol, and how it behaves when solving.
 section: reference
 order: 20
-keywords: relations, constraints, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, distance, horizontal distance, vertical distance, radius, diameter, angle, symbols, glyphs
+keywords: relations, constraints, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, distance, horizontal distance, vertical distance, radius, diameter, arc length, angle, symbols, glyphs
 ---
 
 Relations fix how geometry sits relative to other geometry. Dimensions fix sizes. To add a relation, select items with the Select tool ({{key:S}}) and choose its button in the right panel; to add a dimension, use the Dimension tool ({{key:D}}) or the dimension buttons in the right panel. How to work with them: [Fully define a sketch](topic:relations-dimensions).
@@ -52,8 +52,11 @@ Lines here include centerlines. Drawing adds some relations for you: snapping to
 | {{ui:Distance}} | Two parallel lines | The gap between them | Distance 40 |
 | {{ui:Horizontal distance}} | Two points, or a line | The left-right distance only | Horizontal distance 40 |
 | {{ui:Vertical distance}} | Two points, or a line | The up-down distance only | Vertical distance 40 |
+| {{ui:Distance}} | A circle or arc with a point, a line or another circle (in the lab) | To its center, near edge or far edge | Distance to the far edge 40 |
+| {{ui:Horizontal distance}}, {{ui:Vertical distance}} | A circle or arc with a point or another circle (in the lab) | The same, left-right or up-down only | Horizontal distance to the near edge 40 |
 | {{ui:Radius}} | A circle or arc | Its radius | Radius R10 |
 | {{ui:Diameter}} | A circle or arc | Its diameter | Diameter ⌀20 |
+| {{ui:Arc length}} | An arc | Its length along the curve | Arc length 40 (on the sketch: 40 under an arc mark) |
 | {{ui:Angle}} | Two lines that are not parallel | The angle between them, 0 to 180 degrees | Angle 30° |
 | {{ui:Major radius}} | An ellipse | Half its long axis, from the center to the axis end | a 25 |
 | {{ui:Minor radius}} | An ellipse | Its radius square to that axis | b 10 |
@@ -68,13 +71,27 @@ With the Dimension tool, PartCraft picks the kind from what you click and where 
 | Two points | Distance; horizontal or vertical as for a slanted line |
 | A point and a line | Distance from the point to the line |
 | Two lines | Angle, or the distance if they are parallel |
-| A point and a circle | Nothing: "Those items cannot be dimensioned together." Dimension to the circle's center point instead |
+| A circle or arc with a point, a line or another circle | Distance to its near or far edge, by where the circle is clicked (in the lab): see [Sketch relations and dimensions](topic:relations-dimensions) |
 
 **Offset** (shown as the distance) is made by the Offset tool: it holds a copied line parallel at that distance, or a copied arc or circle concentric with a radius that much bigger or smaller. The other pieces of the same offset carry an **O** relation and follow the one Offset dimension. See [Splines, trim, offset and other sketch tools](topic:sketch-tools).
 
 An Offset dimension can be a **reference** (in the lab): right-click its number and choose **Make reference**, or use **Make reference** beside it in the list. The copied pieces stay parallel or concentric and all at one distance, but that distance is now free, so a dimension or relation elsewhere can set it (for example a distance between one source line and its copy). The reference shows the distance in brackets. While the sketch can meet a change by moving the copy alone, the source stays where it is. **Make driving** turns it back; it is refused while something else already sets the distance. An Offset dimension driven by an equation cannot become a reference until the equation is removed.
 
 Dimension values are millimeters (or degrees), never negative. Radius and diameter must be more than zero. A value of 0 is allowed for distances: two points 0 apart are coincident.
+
+## Arc length
+
+Use it when you know how long a curve must be, not its angle: a curved slot, a bend allowance.
+
+1. Select one arc with the Select tool ({{key:S}}) and choose {{ui:Arc length}} in the right panel.
+2. Type the length and press {{key:Enter}}.
+
+The dimension line is a curve around the arc, with a small arc mark over the number. Drag the number to move it, double-click it to change it. When the radius changes later, the ends move and the length stays. **Make reference** shows the length in brackets instead and lets it follow the geometry.
+
+- A click on an arc with the Dimension tool still gives a radius. Use the panel button for the length.
+- A full circle has no ends, so it is not offered.
+- The length must be more than zero. If the radius is held, it must also be less than one full turn (2 × π × radius); a longer length turns the two relations red and the sketch stays as it was. If nothing holds the radius, the radius can grow to fit the length.
+- A drawing does not bring this dimension onto the sheet yet.
 
 ## How solving behaves
 
@@ -96,4 +113,4 @@ A reference dimension shows a size and holds nothing. Its number is in brackets,
 
 ## Not available yet
 
-Coradial and pierce relations; ordinate and arc-length dimensions; equations between dimensions.
+Coradial and pierce relations; ordinate dimensions; the length of an elliptical arc, a spline or a chain of curves; arc length brought from the part onto a drawing.

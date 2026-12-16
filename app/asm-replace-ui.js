@@ -5,13 +5,16 @@
  * Picking a new place uses the assembly's own face picking (ST.jointPick, with `repick`), so Escape and every selection leave it.
  *
  *   createReplace(ctx) → { open(instId), menuItem(instId) → [label, icon, run], pick(hit), panel() → nodes (what is being picked),
- *     rootNodes() → nodes (joints that need a place), jointNodes(joint) → nodes }
+ *     rootNodes() → nodes (joints that need a place, and MW.854 joints whose face changed), jointNodes(joint) → nodes,
+ *     noteChanges(plan, pid) keeps what an Update or Replace changed under joint faces, forget() }
  */
 import { t } from './i18n.js';
 import * as R from './asm-replace.js';
 import * as A from './assembly.js';
 import * as P from './part.js';
 import * as V from './vec.js';
+import * as PU from './part-units.js';
+import { fileHash } from './asm-links.js';
 import { isAssemblyText } from './asm-sub-ui.js';
 import { el, swapChildren } from './ui-util.js';
 
@@ -57,7 +60,9 @@ export function createReplace(ctx) {
       const pattern = p.viaPattern ? el('p', { className: 'pc-note', dataset: { replacePattern: '' } }, t('mw181.pattern_note', { n: p.targets.length })) : null;
       say(...[pattern,
         el('p', { dataset: { replaceSum: '', kept: String(p.kept.length), moved: String(p.moved.length), lost: String(p.lost.length) } }, total ? t('mw181.sum', { total, kept: p.kept.length, moved: p.moved.length, lost: p.lost.length }) : t('mw181.sum_none')),
-        total ? el('ul', { className: 'pc-list', style: 'max-height: 12rem; overflow: auto' }, ...p.lost.map((r) => line('lost', r)), ...p.moved.map((r) => line('moved', r)), ...p.kept.map((r) => line('kept', r))) : null].filter(Boolean));
+        total ? el('ul', { className: 'pc-list', style: 'max-height: 12rem; overflow: auto' }, ...p.lost.map((r) => line('lost', r)), ...p.moved.map((r) => line('moved', r)), ...p.kept.map((r) => line('kept', r))) : null,
+        p.changed.length ? el('div', { className: 'pc-block', dataset: { replaceChanged: String(p.changed.length) } }, el('p', { className: 'pc-props-sub' }, t('mw854.changed.title')),
+          el('ul', { className: 'pc-list', style: 'max-height: 8rem; overflow: auto' }, ...p.changed.map((r) => el('li', {}, el('span', { className: 'grow', style: 'white-space:normal; overflow-wrap:anywhere' }, r.name + ': ' + changeText(r.changes)))))) : null].filter(Boolean));
     }
     async function plan() {
       const seq = ++st.seq;
@@ -104,11 +109,44 @@ export function createReplace(ctx) {
 
   function apply(p, takeName) {
     const world = ST.asmPlace?.world || null;
-    try { commitAsm(t('mw181.undo'), () => R.applyReplace(ST.asm, p, { takeName, world })); } catch (e) { status(e.message, true); return; }
-    // joints that need a place are listed in the assembly's own panel
-    ST.asmSel = p.lost.length ? null : { kind: 'inst', id: p.instId };
+    let done;
+    try { done = commitAsm(t('mw181.undo'), () => R.applyReplace(ST.asm, p, { takeName, world })); } catch (e) { status(e.message, true); return; }
+    noteChanges(p, done.pid);
+    // joints that need a place, and joints whose face changed, are listed in the assembly's own panel
+    ST.asmSel = p.lost.length || p.changed.length ? null : { kind: 'inst', id: p.instId };
     renderAll(); highlightAsm();
-    status(t('mw181.done', { kept: p.kept.length, moved: p.moved.length, lost: p.lost.length }), true);
+    status(t('mw181.done', { kept: p.kept.length, moved: p.moved.length, lost: p.lost.length }) + (p.changed.length ? ' ' + t('mw854.changed.status', { n: p.changed.length }) : ''), true);
+  }
+
+  // ---------------------------------------------------------------- MW.854: joints whose face is no longer as it was
+  const changeOne = (c) => {
+    if (c.kind === 'radius') return PU.say(t, 'mw854.change.radius', { from: f3(c.from), to: f3(c.to) }, { from: 'len', to: 'len' });
+    if (c.kind === 'turn') return t('mw854.change.turn_' + c.what, { deg: V.fmt(c.deg, 2) });
+    const key = 'mw854.change.' + (c.from === 'round' ? 'now_flat' : 'now_round');
+    return PU.say(t, key, { r: f3(c.r) }, { r: 'len' });
+  };
+  const changeText = (list) => [...new Set(list.map(changeOne))].join('; ');
+  /** Kept for this session (not in the file); a row shows while its part is the one the update gave it, so Undo takes it away. */
+  function noteChanges(plan, pid) {
+    const kept = (ST.jointChanges || []).filter((r) => r.pid !== pid && r.pid !== plan.oldPid);   // what another part's update said stays
+    const hash = plan.changed.length ? fileHash(ST.asm.parts[pid].part) : null;
+    ST.jointChanges = [...kept, ...plan.changed.map((r) => ({ joint: r.joint, pid, hash, changes: r.changes }))];
+  }
+  const forget = () => { ST.jointChanges = []; };
+  function changedRows() {
+    const hashes = new Map();
+    const hashOf = (pid) => { if (!hashes.has(pid)) hashes.set(pid, ST.asm.parts[pid] ? fileHash(ST.asm.parts[pid].part) : null); return hashes.get(pid); };
+    const rows = new Map();   // one row a joint, also when both its parts changed
+    for (const r of ST.jointChanges || []) if (jointById(r.joint) && hashOf(r.pid) === r.hash) rows.set(r.joint, { joint: r.joint, changes: [...(rows.get(r.joint)?.changes || []), ...r.changes] });
+    return [...rows.values()];
+  }
+  function changedNodes() {
+    const rows = changedRows();
+    if (!rows.length) return [];
+    return [el('div', { className: 'pc-block', dataset: { jointsChanged: String(rows.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('mw854.changed.title')),
+      el('ul', { className: 'pc-list' }, ...rows.map((r) => el('li', { dataset: { changedRow: r.joint } }, el('button', { type: 'button', className: 'pc-linkbtn grow', style: 'text-align:left; white-space:normal; overflow-wrap:anywhere', dataset: { changedSelect: r.joint },
+        onclick: () => { ST.asmSel = { kind: 'joint', id: r.joint }; renderAll(); highlightAsm(); } }, jointById(r.joint).name + ': ' + changeText(r.changes))))),
+      el('div', { className: 'pc-actions' }, btn(t('mw854.changed.dismiss'), () => { forget(); renderAll(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { changedDismiss: '' } })))];
   }
 
   // ---------------------------------------------------------------- picking a new place
@@ -179,12 +217,16 @@ export function createReplace(ctx) {
 
   function rootNodes() {
     const lost = R.lostJoints(ST.asm);
-    if (!lost.length) return [];
-    return [el('div', { className: 'pc-block', dataset: { replaceLost: String(lost.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('mw181.lost_title')),
+    if (!lost.length) return changedNodes();
+    return [...changedNodes(), el('div', { className: 'pc-block', dataset: { replaceLost: String(lost.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('mw181.lost_title')),
       el('ul', { className: 'pc-list' }, ...lost.map((j) => el('li', {}, el('span', { className: 'grow', style: 'white-space:normal; overflow-wrap:anywhere' }, j.name + ' (' + R.lostEnds(j).map((s) => instById(j[s].inst)?.name).join(', ') + ')'), pickButton(j)))))];
   }
 
-  const jointNodes = (j) => (R.lostEnds(j).length ? [el('div', { className: 'pc-block pc-actions' }, pickButton(j))] : []);
+  const jointNodes = (j) => {
+    const row = changedRows().find((r) => r.joint === j.id);
+    return [...(row ? [el('p', { className: 'pc-note', dataset: { jointChange: j.id } }, t('mw854.changed.joint', { what: changeText(row.changes) }))] : []),
+      ...(R.lostEnds(j).length ? [el('div', { className: 'pc-block pc-actions' }, pickButton(j))] : [])];
+  };
 
   // ---------------------------------------------------------------- right-click on a part in the view
   let down = null, pop = null;
@@ -202,9 +244,9 @@ export function createReplace(ctx) {
     pop?.close();
     const anchor = el('button', { type: 'button', tabIndex: -1, 'aria-label': instById(hit.inst).name, style: `position:fixed;left:${x}px;top:${y}px;width:0;height:0;padding:0;border:0;opacity:0` });
     document.body.append(anchor);
-    pop = openMenu(anchor, instById(hit.inst).name, [ST.configMenu?.(hit.inst), ST.noPickMenu?.(hit.inst), menuItem(hit.inst), ...(ST.unloadMenus?.([hit.inst]) || [])].filter(Boolean));   // 0.14 MW.245: Change configuration
+    pop = openMenu(anchor, instById(hit.inst).name, [ST.copyNewMenu?.(hit.inst), ST.configMenu?.(hit.inst), ST.noPickMenu?.(hit.inst), menuItem(hit.inst), ...(ST.unloadMenus?.([hit.inst]) || [])].filter(Boolean));   // 0.14 MW.245: Change configuration
     pop.onClose = () => anchor.remove();
   });
 
-  return { open, menuItem, pick, panel, rootNodes, jointNodes };
+  return { open, menuItem, pick, panel, rootNodes, jointNodes, noteChanges, forget };
 }

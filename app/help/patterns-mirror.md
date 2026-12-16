@@ -3,7 +3,7 @@ title: Pattern and mirror features
 summary: Repeat features in a row with Linear, round an axis with Circular, and copy features or the whole body across a plane with Mirror.
 section: tasks
 order: 70
-keywords: skip copies, skip path pattern copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body, both sides, symmetric pattern, up to face, up to a point, fill a length, equal spacing, total length
+keywords: skip copies, skip path pattern copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body, both sides, symmetric pattern, up to face, up to a point, fill a length, equal spacing, total length, path pattern, joined curve, surfaces curve
 ---
 
 Patterns and mirrors copy features you have already built. The copies are part of the history: change the original and the copies follow.
@@ -103,6 +103,17 @@ The world axes pass through the origin. For a disc not centered on the origin, u
 3. With the Hole selected, choose {{ui:Circular}}. The axis is already "Axis of Revolve1".
 4. Set **Count** to `8`.
 
+## Path pattern along a Surfaces curve
+
+A **Path pattern** puts copies of features or bodies along sketch curves and model edges. It can also follow one curve of the **Surfaces** workspace, such as a curve made with **Join curves** from two sketch curves and a part edge. **This is in the lab**, not in a released PartCraft yet. A Path pattern is built with Exact Solids, so turn Exact Solids on.
+
+1. In **Surfaces**, choose {{ui:Join curves}}, pick the pieces and run it (see [Join curves](topic:nurbs-surfaces#join-curves)).
+2. Back in the design workspace, start {{ui:Path pattern}} and tick the features to copy.
+3. In the right panel, under the path, choose the curve in **Surfaces curve**. It is then the whole path: ticking a sketch or picking an edge replaces it again.
+4. The copies start where the path passes nearest the original. If the message says the original sits at the end of the path, tick **Reverse direction**.
+
+**Equal**, **A set distance** and **Over a length** spacing and both orientations work along it as along any path, measured by arc length on the exact curve. A joined curve does not change when the curves or edges it was joined from change: join them again and choose the new curve. Editing the curve itself in Surfaces moves the copies. If the curve is deleted, the pattern says that it is missing and builds no copies; **Undo** in Surfaces brings it back, or choose another path. A part that uses a Surfaces curve this way is refused by an older PartCraft.
+
 ## Skip single copies
 
 A Linear, Circular or Path pattern can leave out some of its copies, for example a bolt circle with one hole missing. Select the pattern in the history; the right panel has a **Skip copies** group. Copies are numbered from 1: copy 1 is the first copy after the original, and the last copy is **Count** minus 1 (a second direction or **Both sides** adds more numbers after these, see above). The original is the feature itself and cannot be skipped: turn that feature off instead.
@@ -126,12 +137,28 @@ The skip list works the same on the mesh kernel and on Exact Solids, and is kept
 A **Point pattern** puts copies of features at the points of a sketch, for holes and bosses that sit where the design says and not at an even spacing.
 
 1. Draw a sketch with a point at every place (the {{ui:Point}} tool). Points that are part of a line or a circle do not count; tick **Also circle centers** to count the centers of the circles too (not construction circles).
-2. Choose {{ui:Point pattern}}, tick the features to copy and choose the **Sketch**.
+2. Choose {{ui:Point pattern}} (under {{ui:More}} in the Features group of the toolbar), tick the features to copy and choose the **Sketch**.
 3. The first point (the lowest point number) is where the feature already stands. Copy 1 is the feature moved to the second point, copy 2 to the third, and so on. The panel says how many places the sketch has.
 
 Move a point in the sketch and its copy follows. The places are kept in the order of their point numbers, not by where they lie, so a moved point stays the same copy and a skip list keeps pointing at the same copies. **Skip copies** works as for the other patterns (type, tick, or click the copy in the view); copy 1 is the first copy after the original. The sketch needs at least two points.
 
 It works on the mesh kernel and on Exact Solids. A part with a Point pattern needs PartCraft 0.14 or later (file version 55): an older PartCraft refuses the file. A SolidWorks macro made from the part leaves a Point pattern out and says so in its report. Not checked: points on curved faces, several hundred points, and patterns of bodies (a Point pattern copies features only).
+
+### Sizes per copy
+
+The copies of a **Point pattern** can each have their own hole diameter, depth and similar sizes, so one pattern makes a row of different holes.
+
+1. Select the Point pattern in the history and choose {{ui:Sizes per copy…}} in the right panel.
+2. Each row is a copy, by its copy number. The original is not in the table; change it in the feature itself.
+3. Type a number, a parameter name or a formula in the boxes you want to change, and choose {{ui:Apply}}. A blank box keeps the original's size, also after you change the original.
+
+The columns come from the features the pattern copies: a Hole's diameter, depth (when it is not **Through all**), and counterbore or countersink sizes (a tapped hole has no diameter column); an extrude's depth (Blind and Mid plane); a revolve's angle. A Hole with several points in its sketch uses one row for all the holes of that copy.
+
+To paste from a spreadsheet, copy a block of cells and paste it into the box where the block should start. A heading line is left out, and so is a first column that counts the copies. {{ui:Clear all}} empties the table.
+
+A copy that cannot be built is named by its number, and the pattern reports the error until you change the row: no copy is left out without saying so. A skipped copy keeps its row. Rows past the last point of the sketch are kept, and come back when you add points. If a change to the original stops a column applying (a hole set to **Through all** has no depth), the pattern warns, and the next {{ui:Apply}} removes the stored value.
+
+It works on the mesh kernel and on Exact Solids; where Exact Solids cannot build a rebuilt feature, the pattern says so. A part with sizes per copy needs PartCraft 0.15 or later (file version 105): an older PartCraft refuses the file instead of building equal copies. Undo brings back the previous table.
 
 ## Mirror
 

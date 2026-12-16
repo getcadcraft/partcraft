@@ -7,6 +7,7 @@
  *   reportRows(report) → { bodies: [text], sketches: [text], left: [text], notes: [text] }   (also the saved text report)
  */
 import * as P from './part.js';
+import { reportFromLists } from './open-report.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import { readFcstdBytes, planImport } from './fcstd-part.js';
@@ -86,6 +87,15 @@ export async function openFcstdFile({ ST, ui, status, ask, ready, openText, down
     await openText(P.toJSON(part), part.name);
     ST.dirty = true;   // a new part, not yet a file of its own
     status(t(report.history ? 'ccfc.ui.opened_history' : 'ccfc.ui.opened_shapes', { name: file.name, n: ST.part.features.length }), true);
+    {   // 0.15 MW.391: the same facts as one Open report, kept with the part
+      const built = report.bodies.filter((b) => b.how === 'shape' || b.how === 'history');
+      const sk = report.sketches, short = sk.curvesLeft || sk.relationsLeft || sk.brought < sk.found;
+      const r = reportFromLists({ format: 'FCStd', name: file.name, size: file.size || 0, unit: 'mm' }, {
+        counts: { bodies: built.length, sketches: sk.brought },
+        warnings: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? null : rows.bodies[i])).filter(Boolean), ...rows.left, ...(short ? rows.sketches : [])],
+        notes: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? rows.bodies[i] : null)).filter(Boolean), ...(short ? [] : rows.sketches), ...rows.notes], closed: built.length });
+      await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, r);
+    }
     return;
   }
 }

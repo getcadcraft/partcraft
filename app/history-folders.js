@@ -8,6 +8,7 @@
  * and a step put inside the run joins it. Folders do not nest and never change the build order (the kernel does not read them).
  * Files: `folders` is an extra top-level key. The released reader builds its part from the keys it knows and ignores the others, so
  * no file version is raised for it (an older PartCraft opens the part flat; a later save there drops the folders).
+ * Also here: the history's filters (passes) and the steps of one body (bodySteps, 0.15 MW.802).
  */
 
 export const NAME_MAX = 60;
@@ -160,9 +161,9 @@ import { compile } from './tree-match.js';
 /** The filters of the search box. */
 let lastText = null, lastFn = null;
 const matcher = (text) => { if (text !== lastText) { lastText = text; lastFn = compile(text); } return lastFn; };   // one compile per typed text, not per step
-export const FILTERS = ['issues', 'suppressed', 'param', 'sketch'];
+export const FILTERS = ['issues', 'suppressed', 'param', 'sketch', 'body'];
 /**
- * Does a step pass? q: { text, filters:Set, param:'' | name, anyParam }; ctx: { result(id) → regen result, usesOf(id) → [parameter names], names(id) → [dimension names] }.
+ * Does a step pass? q: { text, filters:Set, param:'' | name, anyParam, body:'' | body id }; ctx: { result(id) → regen result, usesOf(id) → [parameter names], names(id) → [dimension names], inBody(stepId, bodyId) }.
  * Filters combine (all must hold) with the typed text (the step's name or one of its dimension names).
  */
 export function passes(f, q, ctx) {
@@ -173,6 +174,38 @@ export function passes(f, q, ctx) {
   if (fl.has('suppressed') && !f.suppressed) return false;
   if (fl.has('sketch') && f.type !== 'sketch') return false;
   if (fl.has('param')) { const u = ctx.usesOf(f.id) || []; if (q.param ? !u.includes(q.param) : !u.length) return false; }
+  if (fl.has('body') && !ctx.inBody?.(f.id, q.body)) return false;   // 0.15 MW.802
   return true;
 }
 export const active = (q) => !!((q.text || '').trim() || (q.filters && q.filters.size));
+
+/** 0.15 MW.802: does this build say which steps made which body? (Only an exact build does: `made` on its results, body-made.js.) */
+export const knowsBodies = (results) => !!results && [...results.values()].some((r) => r.made?.length);
+
+/**
+ * The steps of one body, from the regen result: every step that changed or made it or a body that went into it, plus the sketches and
+ * reference features those steps need (and a cosmetic thread on one of them). depsOf(step) → the ids it needs (part.js dependsOn).
+ * A step that changed no body (suppressed, rolled back, failed) is not one of them.  → Set of step ids
+ */
+export function bodySteps(part, results, bodyId, depsOf) {
+  const hist = new Map(), builders = new Set();
+  for (const f of part.features) {
+    const made = results.get(f.id)?.made;
+    if (!made?.length) continue;
+    builders.add(f.id);
+    const next = made.map((m) => [m.id, new Set([...m.from.flatMap((id) => [...(hist.get(id) || [])]), f.id])]);   // all from the state before the step
+    for (const [id, steps] of next) hist.set(id, steps);
+  }
+  const out = new Set(hist.get(bodyId) || []);
+  if (!out.size) return out;
+  const byId = new Map(part.features.map((f) => [f.id, f])), ok = (id) => byId.has(id) && results.get(id)?.status === 'ok';
+  const stack = [...out];
+  while (stack.length) {
+    for (const d of depsOf(byId.get(stack.pop())) || []) {
+      if (out.has(d) || builders.has(d) || !ok(d)) continue;   // a step that builds another body is not pulled in by a sketch on its face
+      out.add(d); stack.push(d);
+    }
+  }
+  for (const f of part.features) if (f.type === 'thread' && !builders.has(f.id) && ok(f.id) && depsOf(f).some((d) => builders.has(d) && out.has(d))) out.add(f.id);
+  return out;
+}

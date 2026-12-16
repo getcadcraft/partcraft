@@ -16,6 +16,8 @@ const pl = (one, other) => ({ one, other });
 
 // key: [English, context, es-MX draft]
 export const STEP_KEYS = {
+  "step.note.material_no_unit": ["The file gives a density with no unit that can be read, so the density was not taken.", "STEP import report line: the file's density record has no usable unit.", "El archivo indica una densidad sin una unidad que se pueda leer, así que no se tomó la densidad."],
+  "step.note.materials": [pl("The file names {n} material; the first solid's was taken.", "The file names {n} different materials; the first solid's was taken."), "STEP import report line; n = how many different materials the file names.", pl("El archivo indica {n} material; se tomó el del primer sólido.", "El archivo indica {n} materiales distintos; se tomó el del primer sólido.")],
   'step.err.not_step': ['That is not a STEP file: it does not start with ISO-10303-21.', 'Opening a STEP file failed.', 'Ese no es un archivo STEP: no empieza con ISO-10303-21.'],
   'step.err.bad_file': ['The STEP file could not be read: its data section is missing or damaged.', 'Opening a STEP file failed: no DATA section or broken structure.', 'No se pudo leer el archivo STEP: falta su sección de datos o está dañada.'],
   'step.err.too_big': ['That STEP file is too big (over {mb} MB) to open here.', 'Opening a STEP file failed; {mb} is the size limit in MB.', 'Ese archivo STEP es demasiado grande (más de {mb} MB) para abrirlo aquí.'],

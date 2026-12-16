@@ -12,7 +12,7 @@
  * Exact Solids: not built there; the mesh kernel builds the part.
  */
 import * as V from './vec.js';
-import { seatpadProblem, seatHalf, seatGrown, seatSamples, lineHits, SEAT_OVERLAP } from './seatpad.js';
+import { seatpadProblem, seatHalf, seatGrown, seatSamples, lineHits, SEAT_OVERLAP, seatEffective, bumperFacts, FOOT_GAP, SEAT_FLOOR } from './seatpad.js';
 import { t } from './i18n.js';
 
 const R6 = (v) => +Number(v).toPrecision(6);
@@ -21,6 +21,8 @@ export function seatpadTools(f, ctx, lib) {
   const { fail } = lib, M = ctx.M, T = ctx.T;
   const prob = seatpadProblem(f, (v) => Number.isFinite(v) && v > 0, (v) => Number.isFinite(v) && v >= 0);
   if (prob) fail(t(prob[0], prob[1] || {}));
+  const bumper = bumperFacts(f), printed = !!bumper && f.printedPad === true;   // 0.15 MW.649
+  f = seatEffective(f);
   if (!ctx.body || ctx.body.isEmpty?.()) fail(t('hardware.err.seat_nowall'));
   const gm = ctx.body.getMesh(), np = gm.numProp, nv = gm.vertProperties.length / np;
   const P = new Float64Array(nv * 3);
@@ -116,11 +118,24 @@ export function seatpadTools(f, ctx, lib) {
     if (poke > 1e-6) warns.push(t('hardware.warn.seat_through', { over: String(R6(poke)) }));
   } else {
     const top = zmax + 1, low = -f.sink;
+    if (bumper) {   // 0.15 MW.649: a bumper seat that would break through the wall is refused
+      const inner = probes.filter((p) => p.w.inner !== null).map((p) => p.w.inner);
+      if (inner.length && Math.max(...inner) > low - SEAT_FLOOR) fail(t('hardware.err.seat_floor', { wall: String(R6(-Math.max(...inner))), depth: String(R6(f.sink)) }));
+    }
     m = T(T(poly(f.shape === 'round' ? [circle(f.size / 2)] : [rect(half[0], half[1])]).extrude(top - low)).translate([0, 0, low]));
   }
   if (m.status() !== 'NoError' || m.isEmpty()) fail(t('hardware.err.not_solid'));
   const placed = T(m.transform(V.frameMatrix(frame)));
   if (placed.status() !== 'NoError' || placed.isEmpty()) fail(t('hardware.err.not_solid'));
+  const tools = [{ m: placed, op: add ? 'add' : 'cut', surfs: [] }];
+  if (bumper) info.bumper = bumper;
+  if (printed) {   // 0.15 MW.649: the foot as its own body, flat on the bed level beside the part (PartCraft is Y up)
+    const bb = ctx.body.boundingBox(), h = bumper.d / 2;
+    const at2 = [bb.max[0] + FOOT_GAP + h, bb.min[1], (bb.min[2] + bb.max[2]) / 2];
+    const foot = T(T(poly(bumper.shape === 'square' ? [rect(h, h)] : [circle(h)]).extrude(bumper.h)).rotate([-90, 0, 0]));
+    tools.push({ m: T(foot.translate(at2)), op: 'add', surfs: [] });
+    info.foot = { at: at2.map(R6), d: bumper.d, h: bumper.h };
+  }
   ctx.candidates.set(f.id, []);
-  return { tools: [{ m: placed, op: add ? 'add' : 'cut', surfs: [] }], info, ...(warns.length ? { warning: warns.join(' ') } : {}) };
+  return { tools, info, ...(warns.length ? { warning: warns.join(' ') } : {}) };
 }

@@ -39,10 +39,14 @@ import { numericEntry as typedEntry, toggleDriven } from './sketch-entry-ui.js';
 import { readSize } from './typed-size.js';   // 0.14 MW.164
 import * as PU from './part-units.js';   // 0.14 MW.358: the unit of the part
 import * as SG from './sketch-grid.js';   // 0.15 MW.620
+import { askOwnUnit, askGrid } from './unit-own-ui.js';   // 0.15 MW.620
 import { CMD_METHOD as ARC_CMDS } from './sketch-arcs.js';   // 0.9 FX.137: tool-arc-3p … the Arc tool's methods
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
 import * as P from './part.js';
+import { partFontFamilies } from './sketch-text.js';   // 0.15 MW.655
+import { setFontFilePart, keepFontFile, overTotal } from './text-font-file.js';   // 0.15 MW.708
+import { localFontsQuietly, fontRule, setOutlineMerge, BUNDLED } from './text-font.js';
 import { mountDeletedItems } from './deleted-items-ui.js';   // 0.14 MW.295: Deleted items
 import { mountUndoHook } from './undo-hook.js';   // 0.8 EG.77
 import { regenerate, faceRefAt, planeFrame, MESH_BUILT } from './kernel.js';
@@ -55,6 +59,7 @@ import './drawing.js';
 import './bom.js';
 import { ExactKernel, exactKernelUrl } from './exact-client.js';
 import { krnAddon, onKrnSwitch, krnKernel, krnDrop, krnWords, krnChip, krnStep } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on (off unless added)
+import { triangleColors, matchFaces, withFaceColor } from './face-colors.js';   // 0.15 MW.746: a color on single faces
 import { refForName, findEdge } from './brep.js';
 import * as G from './gdt.js';
 import './sheetview.js';
@@ -67,8 +72,11 @@ import { mountParams } from './params-panel.js';
 import { installAgents } from './agents.js';   // 0.7 AS.4: tools for the person's own AI assistant (off until Settings › Assistants)
 import { installDesignUI, DESIGN_ICONS } from './design-ui.js';
 import { createSpots } from './named-spots-ui.js';   // 0.14 MW.270
+import { mountPointsTable } from './points-table-ui.js';   // 0.15 MW.738
+import { createConnectors } from './connectors-ui.js';   // 0.14 MW.370
 import { installSurfaceUI, SURFACE_MENU, SURFACE_ICONS } from './surface-ui.js';
 import { installBodiesUI, BODY_MENU, BODY_ICONS } from './bodies-ui.js';
+import { mountFixedBody } from './fixedbody-ui.js';   // 0.15 MW.743: Copy / Paste body, Save body as a part, Drop history
 import { installSheetUI, SHEET_TYPES, SHEET_MENU, SHEET_ICONS } from './sheet-ui.js';
 import { createSheetCheck } from './sheet-check-ui.js';   // 0.14 MW.294
 import { flatFromRegen } from './sheet-unfold.js';   // ORS4.3
@@ -93,6 +101,7 @@ import { mountBimLink } from './part-link-pc.js';   // 0.10 BK.179 / SU.1814: Se
 import * as MI from './meshimport.js';   // 0.7 D7.49: STL / OBJ / 3MF opened as solid bodies
 import { FeatureHandles } from './handles.js';
 import { CutterHandles } from './cutter-handles.js';   // 0.13 MW.56
+import { RimHandles } from './resizehole-handles.js';   // 0.15 MW.811
 import { DeformHandles } from './deform-handles.js';   // 0.14 MW.288
 import { startAddons } from './addons/partcraft-api.js';
 import { mountAddonToolGrants } from './addons/tools-ui.js';   // MW.599: Settings › Add-ons › Assistant tools from add-ons
@@ -100,7 +109,8 @@ import { prepare as prepareAddonFeatures, decorate as decorateAddonFeatures, onR
 import * as AB from './addons/addon-bodies.js';   // 0.8 DC.117: display bodies an add-on placed (add-on API 1.1)
 import { installThreadUI, THREAD_ICONS } from './thread-ui.js';
 import { loadList as loadThreadSizes, allSizes as allThreadSizes } from './thread-sizes.js';   // 0.14 MW.508
-import { hiddenGeometry, bodyLook, bodyLabel, bodyMesh, mixedJoins, exportMesh as keptMesh } from './bodies.js';
+import { seeThroughLook, splitCutIds, splitCutFaces } from './split-seethrough.js';   // 0.15 MW.858
+import { hiddenGeometry, bodyLook, bodyLabel, bodyMesh, mixedJoins, exportMesh as keptMesh, lockedIds, isShapeLocked, lockPrints, lockBroken } from './bodies.js';
 import { threeMfObjects } from './export-mesh.js';   // 0.14 MW.319
 import { mountMarkMenuPC, CONTEXTS as MM_CONTEXTS, DEFAULT_RINGS as MM_DEFAULTS } from './markmenu-pc.js';   // 0.13 MW.22: the marking menu (ring of commands at the pointer)
 import { mountClarifyPC } from './clarify-pc.js';   // 0.13 MW.12: clarify selection (list under the pointer, see through to pick)
@@ -109,7 +119,7 @@ import * as WS from './workspaces.js';
 import { computeWorker } from './compute-worker.js';
 import { makeRunner, makePreviewControl, WORKER_MODULES as SCRIPT_MODULES } from './script-feature-run.js';   // 0.14 MW.434
 import { decorateScripts, isScriptStep } from './script-feature.js';
-import { addScriptStep, addFromFileText, setScriptFeatureHooks, renderSavedButtons, savedFeaturesBlock } from './script-feature-ui.js';
+import { addScriptStep, addFromFileText, setScriptFeatureHooks, renderSavedButtons, savedFeaturesBlock, makeScriptHandleDrag } from './script-feature-ui.js';
 import { evaluateVars as evalPartVars } from './params.js';
 import { AUTO_THREADS, MAX_THREADS, isolated as threadsIsolated } from './pool.js';
 import './measure-ui.js';
@@ -131,10 +141,11 @@ import { mountPartShell } from './shell-mount.js';
 import { mountPartAccess } from './access-mount.js';   // 0.8 round 3 (access_PART_3): EG.52, the feature tree without sight
 import { partChanged as nodesChanged } from './nodes-pc.js';   // 0.8 DC.54 (nodes_PART_3): the Nodes workspace (cc-nodes)
 import { partChanged as surfacesChanged, receive as surfacesReceive, snapshot as surfacesSnapshot } from './surfaces-pc.js';   // 0.8 SU.747b (part_PART_3): the Surfaces workspace (cc-nurbs + cc-nurbs-ui)   // 0.8 round 3 (part_PART_3): the shell's calc sheets, reasons, totals, lessons, Suggest, activity, Ask box
+import { surfacesOf } from './sketch-iso.js';   // 0.15 MW.642
 import './nlstudy-ui.js';   // 0.8 SU.891: File › Export CalculiX (.inp) / its results (.frd)
 import './ws-generative.js';
 import './ws-manufacture.js';
-import './ws-illustrate.js';   // 0.7 Track TP (session illustrate)
+import { scriptDesk as illustrateDesk } from './ws-illustrate.js';   // 0.7 Track TP (session illustrate); 0.15 MW.861: what a script does to the manual
 import './ws-render.js';   // 0.12 ORS4.21: the Render workspace (the shared renderer in render/)
 import './ws-engineer.js';   // 0.8 Track CE (session engineer): generators, inputs, data sheet, checks
 import { openFeatureText as scriptOpenText } from './ws-script.js';
@@ -145,21 +156,31 @@ import "./history/index.js";   // 0.10 PERF.24: autosave that writes what change
 import "./host.js";
 import './drawing-export-ui.js';
 import { mountProps } from './props-ui.js';
+import { mountKeepPlace } from './keep-place-ui.js';   // 0.15 MW.468
+import { KEEP_ID } from './keep-place.js';
 import { mountInput } from './input-ui.js';
 import { VIEW_DEFAULTS, cleanView } from './view-turn.js';   // 0.14 MW.185: how the view turns
 import { mountViewSettings } from './view-turn-ui.js';
+import { chordPref, cleanChord } from './export-chord.js';   // 0.15 MW.856
+import { cleanHoverExtra } from './view3d.js';
 import { mountPrintLists } from './print-lists-ui.js';   // 0.14 MW.369: Settings › Printers and print materials
 import { mountProfiles } from './settings-profiles-ui.js';   // 0.14 MW.479: Settings › Profiles
+import { mountAttachments } from './attachments-ui.js';   // 0.15 MW.691
+import { mountDesignKind } from './design-kind-ui.js';   // 0.15 MW.392: New asks part, assembly or both
+import { mountNewDesign } from './new-design-ui.js';   // 0.15 MW.675: the open design's settings as the default for new designs
+import { clean as cleanNewDesign } from './new-design-defaults.js';
 import { mountWorkspaceUi } from './workspaces-ui.js';
 import { mountFiles } from './files-ui.js';
 import { mountStepBatch } from './step-batch-ui.js';   // SU.615: Open many STEP files
 import { mountDxfSketch } from './dxf-sketch-ui.js';   // DC.125: Open a DXF as a sketch
 import { mountDrawingSheet } from './drawing-sheet-ui.js';
 import { mountExportOnSave } from './export-on-save-ui.js';
+import { mountThreadExport } from './export-threads-ui.js';   // cosmetic threads cut in the exported file only
 import { mountAssembly } from './assembly-ui.js';
 import { mountEdit } from './edit-ui.js';
 import { mountToolbar } from './toolbar-ui.js';
 import { mountNamedViews } from './named-views-ui.js';   // 0.14 MW.160
+import { mountHomeView } from './home-view-ui.js';   // MW.664
 import { mountNamedSelections } from './named-selections-ui.js';   // 0.14 MW.379
 import { mountHandles } from './handles-ui.js';
 import { mountTree } from './tree-ui.js';
@@ -169,6 +190,7 @@ import { mountStepLook } from './step-look.js';   // 0.14 MW.324
 import { mountFeatures } from './features-ui.js';
 import { mountSketch } from './sketch-ui.js';
 import { mountPick } from './pick-ui.js';
+import { faceClick } from './face-edges.js';   // MW.653
 import { mountShapePlace } from './shape-place-ui.js';   // 0.14 MW.268
 import { createOfferStore } from './version-tools.js';   // 0.14 MW.398
 import { mountVersions } from './versions-ui.js';   // 0.14 MW.398
@@ -177,17 +199,17 @@ import { mountRestorePc } from './restore-pc-ui.js';   // 0.14 MW.357: restore p
 const root = document.querySelector('[data-partcraft]');
 if (root) init(root);
 
-const ICONS = { sketch: 'pencil-square', extrude: 'box-arrow-up', revolve: 'arrow-repeat', hole: 'record-circle', lpattern: 'grid-3x2-gap', cpattern: 'arrow-clockwise', pointpattern: 'grid-3x3-gap', mirror: 'symmetry-vertical', fillet: 'app', chamfer: 'hexagon', shell: 'box2', import: 'box-arrow-in-down', addonfeature: 'puzzle', defeature: 'eraser', cornerrelief: 'record-circle', shape: 'box', gear: 'gear', boxlid: 'box-seam', cutter: 'scissors', hardware: 'tools', cellgrid: 'grid-3x3', kerfbend: 'distribute-horizontal', knurl: 'border-all', emboss: 'fonts', dome: 'brightness-alt-high', outlines: 'bounding-box-circles', scaleface: 'arrows-angle-contract', deform: 'hourglass-split', lipgroove: 'front', ...DESIGN_ICONS, ...SURFACE_ICONS, ...BODY_ICONS, ...SHEET_ICONS, ...RIB_ICONS, ...THREAD_ICONS, ...WELD_ICONS, ...GEN_ICONS };
-const SOLID = new Set(['outlines', 'shape', 'boxlid', 'cutter', 'hardware', 'gear', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'import', 'sweep', 'pipe', 'loft', 'coil', 'member', 'generated', 'addonfeature']);
-const PICKERS = new Set(['fillet', 'chamfer', 'shell', 'draft', 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface']);
+const ICONS = { splitface: 'layout-split', offsetface: 'box-arrow-up', mergefaces: 'union', sketch: 'pencil-square', extrude: 'box-arrow-up', revolve: 'arrow-repeat', hole: 'record-circle', lpattern: 'grid-3x2-gap', cpattern: 'arrow-clockwise', pointpattern: 'grid-3x3-gap', mirror: 'symmetry-vertical', fillet: 'app', chamfer: 'hexagon', shell: 'box2', import: 'box-arrow-in-down', addonfeature: 'puzzle', defeature: 'eraser', cornerrelief: 'record-circle', edgeprofile: 'bezier2', shape: 'box', gear: 'gear', boxlid: 'box-seam', cutter: 'scissors', hardware: 'tools', cellgrid: 'grid-3x3', kerfbend: 'distribute-horizontal', knurl: 'border-all', emboss: 'fonts', dome: 'brightness-alt-high', outlines: 'bounding-box-circles', scaleface: 'arrows-angle-contract', moveface: 'arrows-move', resizehole: 'circle', deform: 'hourglass-split', lipgroove: 'front', tabslot: 'layout-split', ...DESIGN_ICONS, ...SURFACE_ICONS, ...BODY_ICONS, ...SHEET_ICONS, ...RIB_ICONS, ...THREAD_ICONS, ...WELD_ICONS, ...GEN_ICONS };
+const SOLID = new Set(['qrcode', 'outlines', 'shape', 'boxlid', 'cutter', 'hardware', 'gear', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'import', 'sweep', 'pipe', 'loft', 'coil', 'member', 'generated', 'addonfeature']);
+const PICKERS = new Set(['fillet', 'chamfer', 'edgeprofile', 'shell', 'draft', 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole']);
 /** Each feature's main number, typed straight after selecting it (0.5 usability pass). */
 const MAIN_NUMBER = { extrude: 'depth', revolve: 'angle', hole: 'd', lpattern: 'count', cpattern: 'count', fillet: 'r', chamfer: 'd', shell: 't', draft: 'angle', rib: 't', plane: 'd', thread: 'length' };
-const FACE_PICKERS = new Set(['shell', 'draft', 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface']);
+const FACE_PICKERS = new Set(['shell', 'draft', 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole']);
 /** Pickers whose faces or edges the mesh kernel names (K.2b) and builds (K.4, K.5; the thread, 0.5 WL.29). */
-const PICK_ON_MESH = new Set([...MESH_BUILT, 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface']);   // pickers whose references are faces (the others take edges)   // features whose references are picked in the view
+const PICK_ON_MESH = new Set([...MESH_BUILT, 'edgeprofile', 'thread', 'defeature', 'cornerrelief', 'knurl', 'emboss', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole']);   // pickers whose references are faces (the others take edges)   // features whose references are picked in the view
 const DESIGN_GROUPS = ['sketch', 'features', 'drawing', 'assembly'];   // toolbar groups only the Design workspace shows
 function f3(v) { return V.fmt(v, 3); }
-const ASM_EXPORTS = ['export-print', 'export-stl', 'export-3mf', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-asm-print', 'export-asm-pack', 'export-flat-dxf', 'export-step', 'export-step214', 'export-drawing', 'export-bom', 'export-ifc', 'export-nest', 'export-laser', 'export-usd', 'export-robot'];   // ORS4.6 robot; what an assembly exports as a whole (asm-ui.js)
+const ASM_EXPORTS = ['export-print', 'export-stl', 'export-3mf', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-asm-print', 'export-print-overview', 'export-asm-pack', 'export-flat-dxf', 'export-step', 'export-step214', 'export-drawing', 'export-bom', 'export-ifc', 'export-nest', 'export-laser', 'export-usd', 'export-robot'];   // ORS4.6 robot; what an assembly exports as a whole (asm-ui.js)
 
 function init(root) {
   // PERF.71 round two (perf-finish-11 code): the closure's mutable state in one object (tools/perf/main-state.mjs); was one `let` each
@@ -197,7 +219,7 @@ function init(root) {
     tools: $('.pc-tools'), tree: $('[data-tree]'), facts: $('[data-facts]'), partName: $('[data-part-name]'),
     props: $('[data-props]'), propsH: $('[data-props-h]'), gl: $('[data-gl]'), sk: $('[data-sketch-canvas]'), dimInput: $('[data-dim-input]'),
     hint: $('[data-hint]'), drop: $('[data-drop]'), busy: $('[data-busy]'), busyText: $('[data-busy-text]'),
-    skBar: $('[data-sketch-bar]'), skState: $('[data-sketch-state]'), skName: $('[data-sketch-name]'), skGrid: $('[data-sketch-grid]'),
+    skBar: $('[data-sketch-bar]'), skState: $('[data-sketch-state]'), skName: $('[data-sketch-name]'), skGrid: $('[data-sketch-grid]'), skGridSpacing: $('[data-sketch-grid-spacing]'),
     coords: $('[data-coords]'), status: $('[data-status]'), build: $('[data-build-state]'), file: $('[data-file]'), insertFile: $('[data-insert-file]'), exportMenu: $('[data-export-menu]'),
     sheet: $('[data-sheet]'), kernel: $('[data-kernel]'), unitSwitch: $('[data-unit-switch]'), unitPlaces: $('[data-unit-places]'), ws: $('[data-workspace]'),
   };
@@ -208,6 +230,7 @@ function init(root) {
   ST.shellKit = null;   // shell-mount.js: the shell's seven modules, once mounted (after the assistants' control channel)
   ST.problemsSync = null;   // the shell's Problems (manifest "problems"): what a Generated feature's checks found, handed over after every rebuild
   const hist = new P.History();
+  setFontFilePart(() => ST.part);   // 0.15 MW.708
   mountUndoHook({ hist, undoOne: () => undoRedo(true) });   // 0.8 EG.77: tells Studio each finished step
   ST.dirty = false;
   ST.bimLink = null;   // 0.10 SU.1814: part-link-pc.js, mounted at the end
@@ -227,7 +250,7 @@ function init(root) {
   ST.editPartOf = null;      // { pid, stash: { part, dirty, undo, redo }, before } while a part of the assembly is open
   // measure-ui.js (Measure, every workspace), asm-ui.js (assembly tools), section-ui.js (Section view, every workspace) and
   // draft-ui.js (Draft analysis, Design; 0.4 P21), made next to `host`
-  ST.measure = null; ST.notes = null; ST.annot = null; ST.checks = null; ST.makeCheck = null; ST.spots = null; ST.asmTools = null; ST.section = null; ST.draft = null; ST.hairs = null; ST.continuity = null; ST.stackup = null; ST.motion = null; ST.contactStudy = null;
+  ST.measure = null; ST.notes = null; ST.annot = null; ST.checks = null; ST.holes = null; ST.makeCheck = null; ST.spots = null; ST.asmTools = null; ST.section = null; ST.draft = null; ST.hairs = null; ST.continuity = null; ST.stackup = null; ST.conn = null; ST.motion = null; ST.contactStudy = null;
   ST.placing = null;   // 0.14 MW.268: a ready shape waiting to be placed (shape-place-ui.js)
   ST.clip = readStoredClip(); // the clipboard (clipboard.js): this tab's copy, or the one another tab stored
   ST.bodyFocus = null;        // 0.14 MW.175: the body in focus while stepping through bodies
@@ -251,6 +274,7 @@ function init(root) {
     addMode: () => touch.add,
     sketch: () => ST.blockEdit?.sk || editingFeature()?.sketch || S.newSketch(),
     commit: sketchCommit,
+    keepFontFile: (entry) => keepFontFile(ST.part, entry), fontRoom: (entry) => !overTotal(ST.part, entry),   // 0.15 MW.708: a picked font file travels with the part
     dragStart: (label) => { if (!ST.blockEdit) hist.push(ST.part, label); ST.dirty = true; },
     dragSolve: (pin, pinRadius) => { ST.lastSolve = solveSketch(ST.blockEdit?.sk || editingFeature().sketch, { pin, pinRadius }); showSketchState(); },
     // 0.14 MW.334: sketch blocks (sketch-block-ui.js)
@@ -265,15 +289,20 @@ function init(root) {
     },
     finishBlock: (write) => {
       const be = ST.blockEdit;
-      if (!be) return;
+      if (!be) return null;
+      let said = null;
       if (write) {   // one undo step: every sketch that holds an instance is refreshed, then the features after them rebuild
         hist.push(ST.part, t('ui.sketch.block.op.edit'));
-        BLK.writeBack(ST.part.sketchBlocks, be.id, be.sk, ST.part.features.filter((f) => f.type === 'sketch' && f.sketch).map((f) => f.sketch));
+        const held = ST.part.features.filter((f) => f.type === 'sketch' && f.sketch);
+        const { dropped = [] } = BLK.writeBack(ST.part.sketchBlocks, be.id, be.sk, held.map((f) => f.sketch));
+        for (const f of held) if (BLK.hasBlocks(f.sketch)) solveSketch(f.sketch);   // 0.15 MW.713: dimensions on a copy's parts move it to suit
+        said = dropped.length ? t('ui.sketch.block.lost', { list: dropped.map((d) => `${S.describe(d.c, f3)} (${held[d.at].name || P.FEATURE_LABELS.sketch})`).join(', ') }) : t('ui.sketch.block.edited');
         ST.dirty = true;
       }
       ST.blockEdit = null;
       const f = editingFeature(); if (f) ST.lastSolve = solveSketch(f.sketch);
       rebuild(); renderProps(); updateTools();
+      return said;
     },
     dragEnd: () => { rebuild(); renderProps(); },
     info: () => ST.lastSolve,
@@ -302,12 +331,13 @@ function init(root) {
     },
     edgesNow: () => ST.regen?.edges || null,
     meshNow: () => (ST.regen?.mesh && ST.regen.mesh.indices?.length ? ST.regen.mesh : null),
+    surfaces: () => surfacesOf(ST.part),   // 0.15 MW.642: Surface line
     hoverModel: (cx, cy, onSketch) => {
       const h = named() && !onSketch ? ST.view.pickAt(cx, cy, { planes: false }) : null;
       ST.view.setHover(h && h.kind === 'edge' && h.edge !== undefined ? edgeHover(h) : null);
     },
     frame: currentFrame,
-    dimTyped: (cid, raw) => paramsUI.dimTyped(ST.editing, cid, raw),   // "=expr" in the dimension box (params-panel.js)
+    dimTyped: (cid, raw, rect) => paramsUI.dimTyped(ST.editing, cid, raw, rect),   // "=expr" in the dimension box (params-panel.js)
     dimMenu: (cid, x, y) => ST.define?.dimMenu(cid, x, y),   // 0.14 MW.233: right-click on an Offset dimension
     equationOn: (cid) => !!paramLinkOf(ST.part, ST.editing + '.' + cid),
     pasted: (label, clip, made) => status(t(label === t('app.undo.duplicate') ? 'app.clip.sketch_duplicated' : 'app.clip.sketch_pasted', { what: C.describeClip(clip), relations: made.constraints.length ? t('app.clip.sketch_with_relations', { n: made.constraints.length }) : '', dropped: clip.dropped ? t('app.clip.sketch_dropped', { n: clip.dropped }) : '' })),
@@ -315,7 +345,7 @@ function init(root) {
   ST.view.onResize = () => { if (ST.mode === 'sketch') { ST.view.setSketch(currentFrame(), editor.view); editor.draw(); } };
 
   // ---------------------------------------------------------------- settings (Settings › PartCraft; per viewer conveniences)
-  const SET_DEFAULTS = { ...VIEW_DEFAULTS, orbit: 'left', scroll: 'auto', autoRel: true, offerDefine: true, corner: 'cube', threads: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, thinLines: false, readableNotes: false, dimDraw: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, checkAfterRebuild: true, stepPreview: !window.matchMedia?.('(pointer: coarse)').matches };   // socketReach (0.14 MW.121): the tool sizes typed for Socket reach
+  const SET_DEFAULTS = { ...VIEW_DEFAULTS, newDesignDefaults: null, orbit: 'left', scroll: 'auto', autoRel: true, offerDefine: true, sketchMarks: true, corner: 'cube', threads: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, thinLines: false, readableNotes: false, chordTol: null, hoverEdge: 0, dimDraw: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, stepPartNames: 'auto', checkAfterRebuild: true, splitSeeThrough: false, stepPreview: !window.matchMedia?.('(pointer: coarse)').matches };   // socketReach (0.14 MW.121): the tool sizes typed for Socket reach
   // markMenu (0.13 MW.22): the marking menu, off until switched on; markOpen 'right' | 'key'; markRings: the person's slot edits per context   // planes: View › Base planes (0.6 PU.4); dimDraw: Dimension as you draw (0.6 PU.1)
   // the printer's bed for the 3D-printing check (0.5 SG.4): [x, y, z] mm, each 10–5000, or null = not checked
   const okBed = (v) => v === null || (Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && n >= 10 && n <= 5000));
@@ -331,11 +361,14 @@ function init(root) {
       if (v && ['auto', 'mouse', 'trackpad'].includes(v.scroll)) out.scroll = v.scroll;
       if (v && typeof v.autoRel === 'boolean') out.autoRel = v.autoRel;
       if (v && typeof v.offerDefine === 'boolean') out.offerDefine = v.offerDefine;   // 0.14 MW.233
+      if (v && typeof v.sketchMarks === 'boolean') out.sketchMarks = v.sketchMarks;   // MW.653: (−) / (+) before a sketch's name
       if (v && ['cube', 'axes', 'none'].includes(v.corner)) out.corner = v.corner;
       if (v && okThreads(v.threads)) out.threads = v.threads;
       if (v && v.bed !== undefined && okBed(v.bed)) out.bed = v.bed;
       if (v && Number.isFinite(v.wallMin) && v.wallMin >= 0.2 && v.wallMin <= 10) out.wallMin = v.wallMin;   // 0.13 MW.36: the print check's thinnest wall
       if (v && typeof v.planes === 'boolean') out.planes = v.planes;
+      if (v && typeof v.keepPlaceHardware === 'boolean') out.keepPlaceHardware = v.keepPlaceHardware;   // 0.15 MW.468: the Keep placing ticks
+      if (v && typeof v.keepPlaceHole === 'boolean') out.keepPlaceHole = v.keepPlaceHole;
       if (v && typeof v.checkAfterRebuild === 'boolean') out.checkAfterRebuild = v.checkAfterRebuild;   // 0.14 MW.228: Check geometry › after each rebuild
       if (v && typeof v.stampLine === 'boolean') out.stampLine = v.stampLine;   // 0.14 MW.304: Drawing › print the stamp's facts as a small line on exported sheets
       if (v && typeof v.thinLines === 'boolean') out.thinLines = v.thinLines;   // 0.14 MW.311: Drawing › Thin lines / Readable annotations: this browser's, never in the drawing
@@ -344,17 +377,41 @@ function init(root) {
       if (v && typeof v.lightDisplay === 'boolean') out.lightDisplay = v.lightDisplay;
       if (v && typeof v.markMenu === 'boolean') out.markMenu = v.markMenu;
       if (v && typeof v.stepPreview === 'boolean') out.stepPreview = v.stepPreview;   // 0.14 MW.257
+      if (v && typeof v.measureBoth === 'boolean') out.measureBoth = v.measureBoth;   // 0.15 MW.736: Measure writes both unit systems
       if (v && typeof v.stepHidden === 'boolean') out.stepHidden = v.stepHidden;   // 0.14 MW.175
+      if (v && typeof v.splitSeeThrough === 'boolean') out.splitSeeThrough = v.splitSeeThrough;   // 0.15 MW.858
+      if (v && ['auto', 'solid', 'file'].includes(v.stepPartNames)) out.stepPartNames = v.stepPartNames;   // 0.15 MW.792: Open many STEP › Part names
       if (v && (v.markOpen === 'right' || v.markOpen === 'key')) out.markOpen = v.markOpen;
       if (v && v.markRings && typeof v.markRings === 'object' && !Array.isArray(v.markRings)) out.markRings = cleanRings(v.markRings);
       if (v && v.socketReach) out.socketReach = cleanSizes(v.socketReach);   // 0.14 MW.121
+      if (v && v.newDesignDefaults) out.newDesignDefaults = cleanNewDesign(v.newDesignDefaults);   // 0.15 MW.675
       Object.assign(out, cleanView(v));   // 0.14 MW.185
+      if (v) { out.chordTol = cleanChord(v.chordTol); out.hoverEdge = cleanHoverExtra(v.hoverEdge); }   // 0.15 MW.856
     } catch { /* private window or bad data: defaults */ }
     return out;
   })();
   ST.view.lodMode = settings.lightDisplay ? 'light' : 'auto';   // 0.9 SU.749: the lightweight display (Views menu)
   const persistSettings = () => { try { localStorage.setItem('partcraft.settings', JSON.stringify(settings)); } catch { /* fine: this visit keeps them */ } };
   const settingsDlg = document.querySelector('[data-app-settings]');
+  // 0.15 MW.675: New and Close start from the saved design settings; the page's first design takes the part's own ones
+  ST.newDesign = mountNewDesign({ part: () => ST.part, change: (label, fn) => commit(label, fn), settings, persist: persistSettings, applySettings: () => applySettings(), getGrid: () => !!editor.grid, status: (m) => status(m), redraw: () => renderProps(),
+    // 0.15 MW.745: only the Grid button stores "off" (which also hides an empty part's grid); a saved or reset default does not
+    setGrid: (on) => { editor.setGrid(on); try { if (on) localStorage.setItem(GRID_KEY, '1'); else if (localStorage.getItem(GRID_KEY) !== '0') localStorage.removeItem(GRID_KEY); } catch { /* not kept */ } syncGridButton(); syncFloorGrid(); } });
+  ST.newDesign.start(ST.part);
+  // 0.15 MW.691: files attached to the design (attachments-ui.js). The list is the open part's, or the assembly's own; a change is
+  // one undo step and nothing is rebuilt.
+  const attachDoc = () => (ST.mode === 'assembly' && ST.asm ? ST.asm : ST.part);
+  ST.attach = mountAttachments({ t, say: (m, bad) => status(m, bad), owner: attachDoc, list: () => attachDoc().attachments || [], redraw: () => renderProps(),
+    change: (label, next) => {
+      const doc = attachDoc(), asm = doc === ST.asm;
+      (asm ? asmHist : hist).push(doc, label);
+      if (next.length) doc.attachments = next; else delete doc.attachments;
+      if (asm) ST.asmDirty = true; else ST.dirty = true;
+      renderAll();
+    },
+    download: (bytes, name, type) => ST.fileHost.download(bytes, name, type), get desktop() { return !!ST.fileHost?.desktop; },
+    size: () => (attachDoc() === ST.part ? P.toJSON(ST.part).length : 0), maxDoc: 48 * 1024 * 1024,   // a part file over 50 MB is not opened (files-ui.js)
+    classes: { head: 'pc-props-sub', note: 'pc-note', input: 'pc-input', button: 'pc-btn btn-line btn-xs-cc', remove: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger' } });
   // Trackpads: in trackpad mode a two-finger swipe turns the part (pans a sketch); in "auto" when the scrolling looks
   // like a trackpad's (sideways, or fine-grained). A pinch arrives as a wheel event with ctrlKey and always zooms.
   ST.padUntil = 0;
@@ -367,7 +424,7 @@ function init(root) {
   ST.view.isPad = looksLikePad;
   // corner indicator (Settings › PartCraft): the view cube (viewcube.js through viewcube-three.js; PartCraft is Y up, the
   // cube Z up — the adapter maps them) | the X/Y/Z axis icon | none. Neither shows while sketching or on the drawing sheet.
-  const cubeOpts = threeCubeOptions({ camera: () => ST.view.camera, controls: () => ST.view.controls, render: () => ST.view.render(), home: () => ST.view.view('iso'), yUp: true });
+  const cubeOpts = threeCubeOptions({ camera: () => ST.view.camera, controls: () => ST.view.controls, render: () => ST.view.render(), home: () => (ST.homeView ? ST.homeView.go() : ST.view.view('iso')), yUp: true });   // MW.664: the design's home view
   cubeOpts.i18n = { t, has };   // the cube's words: viewcube.* keys
   const viewCube = mountViewCube(ui.gl.parentElement, cubeOpts);
   const axisIcon = mountAxisIcon(ui.gl.parentElement, { getView: cubeOpts.getView, i18n: { t, has } });
@@ -377,7 +434,7 @@ function init(root) {
     const want = free ? settings.corner : 'none';
     if (want !== ST.cornerShown) { ST.cornerShown = want; viewCube.setVisible(want === 'cube'); axisIcon.setVisible(want === 'axes'); }
   }
-  ST.view.onRender = () => { syncCorner(); viewCube.update(); axisIcon.update(); ST.handles?.update(); ST.notes?.update(); ST.annot?.update(); ST.spots?.update(); };
+  ST.view.onRender = () => { syncCorner(); viewCube.update(); axisIcon.update(); ST.handles?.update(); ST.notes?.update(); ST.annot?.update(); ST.spots?.update(); ST.measure?.plate(); };
 
   // ---------------------------------------------------------------- selection filter (0.13 MW.10)
   // Faces, edges, points, bodies, sketch items: what the pointer may pick in the part (hover and click ask the same filter).
@@ -480,6 +537,8 @@ function init(root) {
   ST.view.controls.addEventListener('start', () => cubeOpts.stop());
   function applySettings() {
     ST.view.setOrbitButton(settings.orbit);
+    ST.view.setHoverExtra(settings.hoverEdge);   // 0.15 MW.856
+    syncHoverSlider();
     ST.view.setViewPrefs(settings);
     editor.autoRelations = settings.autoRel;
     editor.dimDraw = settings.dimDraw;
@@ -496,6 +555,8 @@ function init(root) {
     if (ar) ar.checked = settings.autoRel;
     const od = settingsDlg.querySelector('input[name="pcOfferDefine"]');
     if (od) od.checked = settings.offerDefine;
+    const skm = settingsDlg.querySelector('input[name="pcSketchMarks"]');
+    if (skm) skm.checked = settings.sketchMarks;
     const sp = settingsDlg.querySelector('input[name="pcStepPreview"]');
     if (sp) sp.checked = settings.stepPreview;
     const dd = settingsDlg.querySelector('input[name="pcDimDraw"]');
@@ -558,6 +619,15 @@ function init(root) {
     persistSettings(); applySettings();
   }
   function setSetting(k, v) { settings[k] = v; persistSettings(); applySettings(); }
+  // 0.15 MW.856: the chord tolerance of mesh exports (export-chord.js) and the width of the edge highlighted under the pointer
+  Object.assign(chordPref, { get: () => settings.chordTol, set: (v) => setSetting('chordTol', v), env: () => ({ useExact: ST.useExact, exact, M: ST.M, krn: !ST.useExact && !ST.krnBroken && krnAddon() ? krnKernel() : null }) });
+  function syncHoverSlider() {
+    const inp = settingsDlg?.querySelector('input[name="pcHoverEdge"]');
+    if (!inp) return;
+    inp.value = String(settings.hoverEdge);
+    settingsDlg.querySelector('[data-pc-hover-out]').textContent = settings.hoverEdge ? t('mw856.hover.px', { n: settings.hoverEdge }) : t('mw856.hover.std');
+  }
+  settingsDlg?.addEventListener('input', (e) => { if (e.target.name === 'pcHoverEdge') setSetting('hoverEdge', cleanHoverExtra(Number(e.target.value))); });
   // 0.14 MW.185: the Moving the view group (made before the first applySettings below)
   viewSettings = mountViewSettings({ dlg: settingsDlg, t, settings, view: ST.view, status, save: (patch) => { Object.assign(settings, patch); persistSettings(); applySettings(); } });
   // 0.14 MW.479: Settings › Profiles: apply sets the values through adoptSettings (what a change from another tab uses), then keeps and shows them
@@ -576,6 +646,7 @@ function init(root) {
         else { const b = vals.map(Number); if (okBed(b)) { setSetting('bed', b); ST.printLists?.bedChanged(b); status(t('app.settings.bed_set', { x: b[0], y: b[1], z: b[2] })); } else status(t('app.settings.bed_bad')); }
       }
       else if (tg.name === 'pcAutoRel') { setSetting('autoRel', tg.checked); status(tg.checked ? t('app.settings.autorel_on') : t('app.settings.autorel_off')); }
+      else if (tg.name === 'pcSketchMarks') { setSetting('sketchMarks', tg.checked); renderTree(); status(tg.checked ? t('app.tree.sk_marks_on') : t('app.tree.sk_marks_off')); }
       else if (tg.name === 'pcOfferDefine') { setSetting('offerDefine', tg.checked); if (!tg.checked) ST.define?.hide(); status(tg.checked ? t('define.setting_on') : t('define.setting_off')); }
       else if (tg.name === 'pcMarkMenu') { setSetting('markMenu', tg.checked); status(tg.checked ? t('markmenu.status_on', { how: t(settings.markOpen === 'key' ? 'markmenu.how_key' : 'markmenu.how_right') }) : t('markmenu.status_off')); }
       else if (tg.name === 'pcMarkOpen') { setSetting('markOpen', tg.value); }
@@ -592,7 +663,8 @@ function init(root) {
   // one path for a change that comes from elsewhere: another tab's write, or a profile applied here (0.14 MW.479)
   function adoptSettings(v) {
     if (!v || typeof v !== 'object') return;
-    if (v.orbit === 'left' || v.orbit === 'middle') settings.orbit = v.orbit; if (['auto', 'mouse', 'trackpad'].includes(v.scroll)) settings.scroll = v.scroll; if (typeof v.autoRel === 'boolean') settings.autoRel = v.autoRel; if (typeof v.offerDefine === 'boolean') settings.offerDefine = v.offerDefine; if (['cube', 'axes', 'none'].includes(v.corner)) settings.corner = v.corner; if (okThreads(v.threads)) settings.threads = v.threads; if (v.bed !== undefined && okBed(v.bed)) settings.bed = v.bed; if (Number.isFinite(v.wallMin) && v.wallMin >= 0.2 && v.wallMin <= 10) settings.wallMin = v.wallMin; if (typeof v.planes === 'boolean') { settings.planes = v.planes; syncPlanes(); } if (typeof v.dimDraw === 'boolean') settings.dimDraw = v.dimDraw; if (typeof v.stepPreview === 'boolean') settings.stepPreview = v.stepPreview; if (typeof v.markMenu === 'boolean') settings.markMenu = v.markMenu; if (v.markOpen === 'right' || v.markOpen === 'key') settings.markOpen = v.markOpen; if (v.markRings && typeof v.markRings === 'object') settings.markRings = cleanRings(v.markRings); Object.assign(settings, cleanView(v, settings)); if (typeof v.lightDisplay === 'boolean') { settings.lightDisplay = v.lightDisplay; ST.view.lodMode = v.lightDisplay ? 'light' : 'auto'; } if (typeof v.stampLine === 'boolean') settings.stampLine = v.stampLine; if (typeof v.thinLines === 'boolean') settings.thinLines = v.thinLines; if (typeof v.readableNotes === 'boolean') settings.readableNotes = v.readableNotes; if (typeof v.stepHidden === 'boolean') settings.stepHidden = v.stepHidden; if (v.socketReach !== undefined) settings.socketReach = v.socketReach ? cleanSizes(v.socketReach) : null;
+    if (v.newDesignDefaults !== undefined) { settings.newDesignDefaults = cleanNewDesign(v.newDesignDefaults); if (ST.regen) renderProps(); }   // 0.15 MW.675
+    if (v.orbit === 'left' || v.orbit === 'middle') settings.orbit = v.orbit; if (['auto', 'mouse', 'trackpad'].includes(v.scroll)) settings.scroll = v.scroll; if (typeof v.autoRel === 'boolean') settings.autoRel = v.autoRel; if (typeof v.offerDefine === 'boolean') settings.offerDefine = v.offerDefine; if (typeof v.sketchMarks === 'boolean') { settings.sketchMarks = v.sketchMarks; renderTree(); } if (['cube', 'axes', 'none'].includes(v.corner)) settings.corner = v.corner; if (okThreads(v.threads)) settings.threads = v.threads; if (v.bed !== undefined && okBed(v.bed)) settings.bed = v.bed; if (Number.isFinite(v.wallMin) && v.wallMin >= 0.2 && v.wallMin <= 10) settings.wallMin = v.wallMin; if (typeof v.planes === 'boolean') { settings.planes = v.planes; syncPlanes(); } if (typeof v.dimDraw === 'boolean') settings.dimDraw = v.dimDraw; if (typeof v.stepPreview === 'boolean') settings.stepPreview = v.stepPreview; if (typeof v.markMenu === 'boolean') settings.markMenu = v.markMenu; if (v.markOpen === 'right' || v.markOpen === 'key') settings.markOpen = v.markOpen; if (v.markRings && typeof v.markRings === 'object') settings.markRings = cleanRings(v.markRings); Object.assign(settings, cleanView(v, settings)); if (v.chordTol !== undefined) settings.chordTol = cleanChord(v.chordTol); if (v.hoverEdge !== undefined) settings.hoverEdge = cleanHoverExtra(v.hoverEdge); if (typeof v.lightDisplay === 'boolean') { settings.lightDisplay = v.lightDisplay; ST.view.lodMode = v.lightDisplay ? 'light' : 'auto'; } if (typeof v.stampLine === 'boolean') settings.stampLine = v.stampLine; if (typeof v.thinLines === 'boolean') settings.thinLines = v.thinLines; if (typeof v.readableNotes === 'boolean') settings.readableNotes = v.readableNotes; if (typeof v.stepHidden === 'boolean') settings.stepHidden = v.stepHidden; if (v.socketReach !== undefined) settings.socketReach = v.socketReach ? cleanSizes(v.socketReach) : null;
   }
   window.addEventListener('storage', (e) => {
     if (e.key !== 'partcraft.settings') return;
@@ -680,7 +752,7 @@ function init(root) {
   }
   ui.kernel.addEventListener('click', openKernelMenu);
   ui.kernel.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && ui.kernel.hasAttribute('data-pick')) { e.preventDefault(); e.stopPropagation(); openKernelMenu(); } });
-  const ready = Module().then((m) => { m.setup(); ST.M = m; if (!ST.useExact) { ui.busy.hidden = true; rebuild(); renderAll(); } showKernel(); return true; })
+  const ready = Module().then((m) => { m.setup(); ST.M = m; setOutlineMerge(m); if (!ST.useExact) { ui.busy.hidden = true; rebuild(); renderAll(); } showKernel(); return true; })
     .catch((err) => { if (!ST.useExact) ui.busyText.textContent = t('app.kernel.solid_failed', { error: err && err.message ? err.message : err }); return false; });
   // OpenCascade is fetched once the page is up (it is big); nothing waits for it
   if (!exactOff()) setTimeout(() => { exact.start().catch(() => {}); }, 0);
@@ -893,6 +965,24 @@ function init(root) {
     renderAll();
     status(t('refbody.selected', { name: bodyLabel(ST.part, id) }), true);
   }
+  /** 0.15: the cells of the selected Boundary fill, see-through through the part (kept ones stronger). A view piece, not the solid. */
+  const fillOverlays = new Set();
+  function showFillCells() {
+    if (!ST.view) return;
+    for (const key of fillOverlays) ST.view.setOverlay(key, null);
+    fillOverlays.clear();
+    if (ST.ws !== WS.DESIGN || (ST.mode !== 'model' && ST.mode !== 'pick') || ST.sel?.kind !== 'feature') return;
+    const cells = ST.regen?.results.get(ST.sel.id)?.info?.boundary?.cells;
+    cells?.forEach((c, k) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(c.positions), 3));
+      g.setIndex(new THREE.BufferAttribute(Uint32Array.from(c.indices), 1));
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c.n !== null ? '#e8710a' : '#1a73e8', transparent: true, opacity: c.n !== null ? 0.45 : 0.25, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      mesh.renderOrder = 5;
+      mesh.userData.fillCell = k;
+      const key = 'fill:' + k; ST.view.setOverlay(key, mesh); fillOverlays.add(key);
+    });
+  }
   /** 0.14 MW.414: the Flush Emboss fills, drawn in their color beside the part (a view piece, not part of the solid). */
   const inlayOverlays = new Set();
   function showInlays() {
@@ -907,11 +997,77 @@ function init(root) {
       mesh.userData.inlay = q.color;
       const key = 'inlay:' + q.id; ST.view.setOverlay(key, mesh); inlayOverlays.add(key);
     }
+    for (const f of ST.part.features) {   // 0.15 MW.648: the squares of a QR code drawn dark, so the code reads on screen (a view piece too)
+      const tint = f.type === 'qrcode' && ST.regen?.results.get(f.id)?.status === 'ok' ? ST.regen.results.get(f.id).info?.qr?.tint : null;
+      if (!tint) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(tint.positions, 3));
+      g.setIndex(new THREE.BufferAttribute(tint.indices, 1));
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#111111', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      mesh.userData.qrTint = f.id;
+      const key = 'qrcode:' + f.id; ST.view.setOverlay(key, mesh); inlayOverlays.add(key);
+    }
+  }
+  // ---------------------------------------------------------------- shape lock (0.15 MW.678)
+  // The tools that reshape are greyed out for a locked body; a cut, a pattern, an equation or an edit of an earlier step can still
+  // reach one, so the rebuilt part is compared with the one before and a change that reshaped a locked body is taken back.
+  let lockRef = null;   // { h (the history it is of), top (its last undo step then), prints }
+  ST.lockRefusals = 0; ST.lockSaid = '';
+  const fullBuild = () => upToNow() === null || upToNow() === undefined ? (ST.part.rollback ?? null) === null : false;
+  const takeLockRef = () => { lockRef = { h: hist.h, top: hist.undoStack.at(-1) ?? null, prints: lockPrints(ST.part, ST.regen) }; };
+  /** After a rebuild `r`: true when it broke a lock, the change was undone and the part is being built again. */
+  function guardLocks(r) {
+    const ref = lockRef;
+    if (!ref || ref.h !== hist.h || !ref.prints.size || !r.faceBody || !fullBuild()) return false;
+    if ((hist.undoStack.at(-1) ?? null) === ref.top || (ref.top && !hist.undoStack.includes(ref.top))) return false;   // no newer step (or an undo)
+    const id = lockBroken(ST.part, r, ref.prints);
+    if (!id) return false;
+    const said = t('bodies.locked.refused', { name: bodyLabel(ST.part, id) });
+    let undone = false;
+    while (hist.undoStack.length && (hist.undoStack.at(-1) ?? null) !== ref.top) { const u = hist.undo(ST.part); if (!u) break; ST.part = u.part; undone = true; }
+    if (!undone) return false;
+    hist.redoStack.length = 0;
+    ST.lockRefusals++; ST.lockSaid = said;
+    if (ST.editing && !P.featureById(ST.part, ST.editing)) { ST.editing = null; ST.mode = 'model'; }
+    else if (ST.mode === 'pick') endPick();
+    if (ST.sel?.kind === 'feature' && !P.featureById(ST.part, ST.sel.id)) ST.sel = null;
+    ST.pick = null; ST.multi = []; ST.view.setHighlight(null);
+    rebuild(); renderAll();
+    status(said, true);
+    setTimeout(() => status(said, true), 60);   // after whatever the refused action says when its rebuild is in
+    return true;
+  }
+  /** 0.15 MW.746: the colors given to single faces, on the view; a face that is gone shows none, said once. */
+  function showFaceColors() {
+    const r = ST.regen, list = ST.part.faceColors;
+    ST.view.setOwnColors(triangleColors(list, r?.faces, r?.mesh));
+    if (!list?.length || !r || !fullBuild() || (r.mesh && !(r.faces && named()))) return;
+    const n = matchFaces(list, r.mesh ? r.faces : []).missing;   // no solid at all: every colored face is gone
+    if (n && n !== ST.faceColorsGone) setTimeout(() => status(t('facecolor.gone', { n }), true), 150);
+    ST.faceColorsGone = n;
+  }
+  /** Color faces of the part (indexes into regen.faces), or take their color away (null): one undo step, no rebuild. */
+  function colorFaces(indexes, color) {
+    if (!ST.regen?.faces) return;
+    const next = withFaceColor(ST.part.faceColors, ST.regen.faces, indexes, color);
+    if (JSON.stringify(next) === JSON.stringify(ST.part.faceColors || [])) return;
+    commitView(t(color ? 'facecolor.undo' : 'facecolor.undo_clear'), () => { if (next.length) ST.part.faceColors = next; else delete ST.part.faceColors; });
+    showFaceColors();
+    renderProps();
+    status(t(color ? 'facecolor.done' : 'facecolor.cleared', { n: indexes.length }));
   }
   function applyRegen(r, ms) {
+    if (guardLocks(r)) return;
     // ORS4.20: sketches whose projected edges moved with the part (a worker's build changed its own copy)
     for (const [id, sk] of r.followed || []) { const f = P.featureById(ST.part, id); if (f && f.sketch && f.sketch !== sk) f.sketch = sk; }
     ST.regen = r;
+    // a value being dragged or previewed has no undo step yet: a lock it would break is still held against the step that follows
+    // without separate bodies (Exact Solids off) a lock cannot be checked: said once per part, and nothing is held against later steps
+    if (r.mesh && !r.faceBody?.length && lockedIds(ST.part).length) {
+      lockRef = null;
+      if (ST.lockUnchecked !== ST.part) { ST.lockUnchecked = ST.part; setTimeout(() => status(t('bodies.locked.unchecked'), true), 120); }
+    }
+    if (r.faceBody?.length && fullBuild() && !(ST.holdProps && lockRef?.h === hist.h && lockBroken(ST.part, r, lockRef.prints))) takeLockRef();
     stepPreview?.hide(true);   // 0.14 MW.257 (MW.324: also ends a look the slider holds): the shape under the pointer was of the part before this rebuild
     decorateScripts(ST.part, r);   // 0.14 MW.434
     if (ST.addonsReady) decorateAddonFeatures(ST.part, r);   // 0.12 ORS4.18: "add-on missing" on the features nobody is building
@@ -920,6 +1076,7 @@ function init(root) {
     ST.shellKit?.changed();
     hideBent();   // 0.14 MW.184
     ST.view.setMesh(ST.regen.mesh);
+    showFaceColors();   // 0.15 MW.746
     showInlays();   // 0.14 MW.414
     if (ST.bodyFocus) { ST.bodyFocus = null; status(''); }   // 0.14 MW.175: a change to the part ends stepping through bodies
     showBodies();
@@ -929,7 +1086,7 @@ function init(root) {
     syncPlanes();   // the first solid makes the base planes step back (0.6 PU.4), also when the exact kernel answers later
     syncHandles();  // the handle follows the rebuilt feature (0.6 PU.2)
     SUI.showSheets(ST.regen);
-    ST.measure?.refresh(); ST.section?.refresh(); ST.draft?.refresh(); ST.hairs?.refresh(); ST.continuity?.refresh(); ST.compare?.refresh(); ST.notes?.refresh(); ST.annot?.refresh(); ST.checks?.refresh(); ST.sheetCheck?.refresh(); ST.makeCheck?.refresh(); ST.spots?.refresh();   // 0.14 MW.270: before the tree, so a spot off its surface is marked
+    ST.measure?.refresh(); ST.section?.refresh(); ST.draft?.refresh(); ST.hairs?.refresh(); ST.continuity?.refresh(); ST.compare?.refresh(); ST.notes?.refresh(); ST.annot?.refresh(); ST.checks?.refresh(); ST.holes?.refresh(); ST.sheetCheck?.refresh(); ST.makeCheck?.refresh(); ST.spots?.refresh(); ST.conn?.follow();   // 0.14 MW.270: before the tree, so a spot off its surface is marked
       // 0.13 MW.65: notes follow their faces, edges and corners
     if (ST.pick && (ST.pick.kind === 'face' || ST.pick.kind === 'body' || ST.pick.kind === 'point')) { ST.pick = null; ST.view.setHighlight(null); }
     if (ST.pick && ST.pick.kind === 'edge' && named() && ST.pick.ref) { const i = findEdge(ST.regen.edges, ST.pick.ref); ST.pick = i >= 0 ? edgePick(i) : null; }
@@ -983,6 +1140,7 @@ function init(root) {
     hist.push(ST.part, label);
     const r = fn();
     ST.dirty = true;
+    if (!ST.inflight && ST.regen?.faceBody && fullBuild()) takeLockRef();   // MW.678: a lock or unlock counts from here
     refreshHidden();
     ST.checks?.redraw(); ST.problemsSync?.();   // 0.14 MW.397: a check's state changed: its card and the broken count follow
     return r;
@@ -990,9 +1148,29 @@ function init(root) {
   /** 0.14 MW.175: hidden, see-through, not pickable, triangles and the body in focus while stepping, drawn. */
   function showBodies() {
     const h = hiddenGeometry(ST.part, ST.regen, ST.bodyFocus), look = bodyLook(ST.part, ST.regen, ST.bodyFocus);
-    ST.view.setHidden(h, look);
+    // 0.15 MW.858: See-through in Split changes only the look handed to the view; the part keeps what the person set
+    const see = splitSeeState();
+    splitSeeShown = see?.key || '';
+    ST.view.setHidden(h, see ? seeThroughLook(look, ST.regen, see.f ? splitCutIds(see.f.id, see.f.body, ST.regen?.bodies) : null) : look);
+    ST.view.setCutMarks?.(!see ? null : see.f ? { faces: splitCutFaces(see.f.id, ST.regen?.faces).filter((i) => !h?.faces.has(i)) } : { lines: see.lines });
     return { h, look };
   }
+  // ---------------------------------------------------------------- Split › See-through (0.15 MW.858): display only, never in the file
+  let splitSeeDialog = null, splitSeeShown = '';   // { lines } while the Split for printing window is open with the tick on
+  /** What is being cut and shown see-through now: the Split step whose panel is open, or the whole part for the window; null = nothing. */
+  function splitSeeState() {
+    if (splitSeeDialog) return { key: 'window:' + splitSeeDialog.lines.join(','), lines: splitSeeDialog.lines };
+    if (!settings.splitSeeThrough || ST.ws !== WS.DESIGN || (ST.mode !== 'model' && ST.mode !== 'pick')) return null;
+    const id = ST.mode === 'pick' ? ST.editing : ST.sel?.kind === 'feature' ? ST.sel.id : null;
+    const f = id ? P.featureById(ST.part, id) : null;
+    return f?.type === 'split' && !f.suppressed ? { key: 'step:' + f.id, f } : null;
+  }
+  function syncSplitSee() { if ((splitSeeState()?.key || '') !== splitSeeShown) showBodies(); }
+  ST.splitSee = {
+    get on() { return !!settings.splitSeeThrough; },
+    set(on) { settings.splitSeeThrough = !!on; persistSettings(); syncSplitSee(); },
+    dialog(spec) { splitSeeDialog = spec; syncSplitSee(); },
+  };
   /** The view and the picks follow which bodies are hidden now (commitView; going to a saved view, which is no undo step). */
   function refreshHidden() {
     const { h, look } = showBodies();
@@ -1032,7 +1210,7 @@ function init(root) {
 
   const describeC = (sk, id) => { const c = sk.constraints.find((k) => k.id === id); return c ? S.describe(c, f3) : id; };
 
-  const { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, pickFromSet, selectParallel, syncParallel, selectByRule } = mountPick({
+  const { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, pickFromSet, selectParallel, syncParallel, selectByRule, selectTangent, selectLoop, selectSharp, syncChain } = mountPick({
     ST, status, exact, named, exactWhy, rebuild, commit, renderAll, focusStage, notInDesign,
     ui, DESIGN: WS.DESIGN, get renderProps() { return renderProps; },   // 0.14 MW.120
     get exitSketch() { return exitSketch; },
@@ -1044,6 +1222,7 @@ function init(root) {
   function onHover(h, e) {
     if (h?.kind === 'refbody') { ST.view.setHover(null); return; }   // 0.14 MW.248
     if (ST.placing?.active) { ST.placing.hover(h, e); return; }   // 0.14 MW.268
+    if (ST.keep?.active) { ST.keep.hover(h, e); return; }   // 0.15 MW.468
     if (ST.clarify?.isOpen()) return;   // 0.13 MW.12: the clarify list is lighting its own row
     if (ST.addons?.hover(h)) return;   // an add-on is picking faces: the face under the pointer is lit
     if (ST.measure?.active) return;   // measure-ui.js shows its own snap preview
@@ -1053,7 +1232,11 @@ function init(root) {
     if (ST.ws !== WS.DESIGN) { if (ST.ws.onHover) wsCall('onHover', h, host); else ST.view.setHover(null); return; }
     if (ST.mode === 'sketch' || ST.mode === 'drawing') return;
     if (ST.mode === 'pick') {
-      const want = FACE_PICKERS.has(P.featureById(ST.part, ST.editing)?.type) ? 'face' : 'edge';
+      const picked = P.featureById(ST.part, ST.editing), type = picked?.type;
+      if (type === 'chamfer' && picked.mode === 'corner') { const v = e && named() ? ST.view.vertexAt(e.clientX, e.clientY) : null; ST.view.setHover(v ? { kind: 'point', p: v.p } : null); return; }   // MW.769: the corner a click takes
+      const fullRound = type === 'fillet' && Array.isArray(picked.full);   // MW.891: faces, not edges
+      if (!fullRound && (type === 'fillet' || type === 'chamfer' || type === 'edgeprofile') && h?.kind === 'face' && (e?.altKey || faceClick.on)) { ST.view.setHover({ tris: h.tris }); return; }   // MW.653: a click here takes the face's edges
+      const want = FACE_PICKERS.has(type) || fullRound ? 'face' : 'edge';
       ST.view.setHover(h && h.kind === want ? (want === 'edge' ? edgeHover(h) : { tris: h.tris }) : null);
       return;
     }
@@ -1073,6 +1256,7 @@ function init(root) {
     if (ST.refSel) { ST.refSel = null; showReferenceImports(); }
     if (bentShown()) return;   // 0.14 MW.184: the bent picture is only looked at; picks are of the flat part, which is hidden
     if (ST.placing?.active) { ST.placing.pick(h, e); return; }   // 0.14 MW.268
+    if (ST.keep?.active) { if (ST.keep.valid()) { ST.keep.pick(h, e); return; } ST.keep.stop(); }   // 0.15 MW.468
     if (ST.addons?.pick(h, e)) return;   // an add-on is picking faces (add-on API 1.3 api.view)
     if (ST.section?.picking && ST.section.pick(h)) return;
     if (ST.draft?.picking && ST.draft.pick(h)) return;
@@ -1082,6 +1266,7 @@ function init(root) {
     if (ST.measure?.active && ST.mode === 'assembly' && ST.unloadedHit?.(h, e)) return;   // 0.14 MW.575: a click on an unloaded box loads that part first
     if (ST.measure?.active) { ST.measure.pick(h, e); return; }
     if (ST.compare?.active) { ST.compare.pick(h, e); return; }   // 0.14 MW.147: the distance at that spot
+    if (!ST.pendingSketch && ST.mode === 'model' && ST.conn?.onPick(e)) return;   // 0.14 MW.370: a click on a connector's mark
     if (ST.spots?.picking && ST.mode === 'model' && ST.spots.pick(h, e)) return;   // 0.14 MW.270: Named spot
     if (ST.annot?.picking && ST.mode === 'model' && ST.annot.pick(h, e)) return;   // 0.14 MW.405: Datum, Tolerance frame, Size note
     if (ST.notes?.cmdActive && (ST.mode === 'model' || ST.mode === 'assembly') && ST.notes.pick(h, e)) return;   // 0.13 MW.65: the Note command
@@ -1089,13 +1274,13 @@ function init(root) {
     if (ST.ws !== WS.DESIGN) { wsCall('onPick', h, host, e); return; }
     if (ST.mode === 'sketch' || ST.mode === 'drawing') return;
     if (ST.mode === 'assembly') { asmPick(h, e); return; }
-    if (ST.mode === 'pick') { pickRef(h); return; }
+    if (ST.mode === 'pick') { pickRef(h, e); return; }
     if (patternSkip.onPick(h)) return;   // 0.13 MW.5: "Click copies in the view" is armed on the selected pattern
     if (DUI.onPick(h, e)) return;   // a reference slot of a Design feature panel was waiting for this click
     if (SUI.onPick(h, e)) return;   // a Gordon surface's "Pick edges" slot (surface-ui.js)
     if (SH.onPick(h, e)) return;   // a flange's edge slot (sheet-ui.js)
     if (BUI.onPick(h, e)) return;   // a body tool's slot: bodies, points, axes, planes, path edges (bodies-ui.js)
-    if (!ST.pendingSketch && ST.draft?.reading && ST.draft.read(h)) return;   // 0.14 MW.261: curvature at the clicked point
+    if (!ST.pendingSketch && ST.draft?.reading && ST.draft.read(h, e)) return;   // 0.14 MW.261: curvature at the clicked point
     if ((e?.ctrlKey || e?.metaKey) && !e.shiftKey && named() && h && ctrlPick(h)) return;   // 0.14 MW.214: Ctrl+click adds a pick of any kind (a mixed selection)
     if (selFilter.isOn() && sfFree() && h && (h.kind === 'point' || (h.kind === 'face' && !h.inst && !selFilter.allows('faces')))) { filterPick(h); return; }   // 0.13 MW.10
     if (h && h.kind === 'ref') {
@@ -1174,7 +1359,12 @@ function init(root) {
 
 
   ST.placing = mountShapePlace({ ST, ui, status, renderAll, showMarks, named, isFlatFace, focusStage, DESIGN: WS.DESIGN, get newFeature() { return newFeature; } });   // 0.14 MW.268
+  ST.keep = mountKeepPlace({   // 0.15 MW.468: Keep placing (keep-place-ui.js)
+    ST, ui, hist, settings, persistSettings, status, commit, built, rebuild, renderAll, renderProps, showMarks, named, isFlatFace, focusStage, DESIGN: WS.DESIGN,
+    featureProps: (f) => featureProps(f), btn: (...a) => btn(...a),
+  });
   const { newFeature, setFeature, deleteSelected, moveSelected, rollTo } = mountFeatures({
+    shapeLockWhy: (type) => shapeLockWhy(type),   // MW.678
     ST, ui, editor, status, exact, named, exactWhy, built, commit, showMarks, startPick, exitSketch, renderAll, ask,
     get GU() { return GU; },
     get WU() { return WU; },
@@ -1196,9 +1386,10 @@ function init(root) {
 
 
   stepPreview = mountStepPreview({ ST, settings, inWorker: () => meshInWorker() && !ST.useExact });
-  const { renderTree, sketchStateWord, selectFeature, announcePick, renderFacts } = mountTree({
+  const { renderTree, sketchStateWord, selectFeature, announcePick, renderFacts, showBodySteps, canShowBodySteps, clearTreeSearch, deleteSteps } = mountTree({
     ST, ui, status, commit, ask, built, startPick, endPick, startSketchOn, editSketch, exitSketch, moveSelected, rollTo, renderAll, f3,
     preview: stepPreview,   // 0.14 MW.257
+    get sketchMarks() { return settings.sketchMarks; },   // MW.653
     get look() { return stepLook; },   // 0.14 MW.324
     get renderAsmTree() { return renderAsmTree; },
     complete: (inp, exclude) => paramsUI.complete(inp, exclude),   // MW.4: name completion (params-panel.js)
@@ -1216,16 +1407,17 @@ function init(root) {
 
 
   // ---------------------------------------------------------------- properties
-  const field = (label, input) => [el('label', { htmlFor: input.id }, label), input];
+  const field = (label, input) => [el('label', { htmlFor: input.id }, input.dataset?.pcNum ? PU.unitLabel(label) : label), input];   // FX.1206: a (mm) label follows the part's unit
   ST.uid = 0;
   // { key } = a params-part.js target ("f3.depth"): the field then takes =expressions and solves backward (params-panel.js)
   // 0.14 MW.164: a text box, so sums, fractions and units can be typed (typed-size.js); `kind` says what the number is
   const commaPoint = new Intl.NumberFormat().format(1.5).includes(',');   // where the old number box took 12,5
   const numInput = (value, onchange, { min = null, max = null, step = 'any', key = null, kind = step === 1 ? 'count' : 'length' } = {}) => {
-    if (key && paramsUI) return paramsUI.numInput(value, onchange, { min, max, step }, key);
+    if (key && paramsUI && !String(key).startsWith(KEEP_ID + '.')) { const k = paramsUI.numInput(value, onchange, { min, max, step }, key); if (k?.dataset) k.dataset.pcNum = '1'; return k; }   // MW.468: the next piece is no part feature: no equations on it
     const i = el('input', { type: 'text', className: 'pc-input', id: 'pc-f' + (++ST.uid), value: PU.show(value, kind), inputMode: 'decimal', autocomplete: 'off', spellcheck: false });
     if (min !== null) i.min = String(min);
     if (max !== null) i.max = String(max);
+    i.dataset.pcNum = '1';
     i.addEventListener('change', () => {
       const r = PU.read(commaPoint && /^\s*-?\d+,\d+\s*$/.test(i.value) ? i.value.replace(',', '.') : i.value, kind);   // 0.14 MW.358: a bare number is in the part's unit
       const v = r.value;
@@ -1238,8 +1430,13 @@ function init(root) {
   // Parameters tab, =expr fields, sketch-dimension equations, design tables, scripts, rollback steps (params-panel.js)
   const paramsUI = mountParams({
     root, part: () => ST.part, regen: () => ST.regen, commit, status, ask,
+    change: commitView, adopt: (fn) => { hist.adopt(ST.part, fn); ST.dirty = true; },   // 0.15 MW.673: parameter groups (no rebuild; folding is no undo step)
     rebuild, built, buildMs: () => ST.meshMs,   // 0.14 MW.177: a slider's preview while it is dragged
     download, openText, mode: () => ST.mode, fileBase,
+    // 0.15 MW.556, Follow the file of a part opened on its own: not while a sketch, a pick, a block or a dialog is open
+    alone: () => !ST.editPartOf,
+    idle: () => ST.mode === 'model' && !ST.editing && !ST.blockEdit && !ST.pendingSketch && !(DUI.slot || BUI.slot || SH.picking || SUI.picking || patternSkip.isArmed()) && !document.querySelector('dialog[open], .modal.show'),
+    fresh: () => !hist.undoStack.length && !hist.redoStack.length,
     // a parameter's "Used by" entry: select that feature and show its properties (0.5 WL.30)
     selectFeature: (id) => { if (!P.featureById(ST.part, id)) return; selectFeature(id); paramsUI.showTab('props'); },
     variantPack: openVariantPackDialog,   // the Configurations block's Variant pack button (variants-ui.js; 0.7 W3.19)
@@ -1248,7 +1445,7 @@ function init(root) {
     webPage: openWebPageDialog,   // 0.14 MW.157: the Web page button beside it (web-page-ui.js)
     sweep: (acts) => openSweepDialog(acts),   // 0.14 MW.263 (param-sweep-ui.js)
   });
-  paramsUI.complete(ui.dimInput);   // MW.4: names completed in the sketch dimension box
+  paramsUI.complete(ui.dimInput, null, () => (editor.inputDim && ST.editing ? ST.editing + '.' + editor.inputDim : null));   // MW.4: names completed in the sketch dimension box (MW.830: and created)
   /** A one-line text box; onchange gets the cleaned text (control characters out, trimmed, cut at max). */
   const textInput = (value, onchange, { max = 60, placeholder = '', attrs = {} } = {}) => {
     const i = el('input', { type: 'text', className: 'pc-input', id: 'pc-f' + (++ST.uid), value: value || '', maxLength: max, placeholder, ...attrs });
@@ -1265,11 +1462,16 @@ function init(root) {
     i.addEventListener('change', () => onchange(i.checked));
     return el('label', { className: 'pc-check span' }, i, label);
   };
-  const { addonSections, partProps, faceProps, featureProps, faceWords, refList, sketchProps, entityName, patternSkip } = mountProps({
+  const { addonSections, partProps, faceProps, faceColorBlock, featureProps, faceWords, refList, sketchProps, entityName, patternSkip } = mountProps({
+    get keep() { return ST.keep; },   // 0.15 MW.468
+    colorFaces: (indexes, color) => colorFaces(indexes, color),
     commitView: (label, fn) => commitView(label, fn),   // 0.14 MW.551: Not pickable on a sketch is a screen setting
     textInput,   // 0.12 ORS4.18
     complete: (inp, exclude) => paramsUI.complete(inp, exclude),   // MW.4: name completion in the property grid's number boxes (params-panel.js)
-    setPartUnits: (u) => setPartUnits(u),   // 0.15 MW.620
+    chooseUnit: (c, step, places) => chooseUnit(c, step, places),   // 0.15 MW.620
+    get bodiesOk() { return bodiesOk(); },   // 0.15 MW.680
+    newDesignBlock: () => ST.newDesign.block(),   // 0.15 MW.675
+    attachBlock: () => ST.attach.block(),   // 0.15 MW.691
     hist, editor,tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll,
     get addons() { return ST.addons; },
     get sel() { return ST.sel; }, set sel(v) { ST.sel = v; },
@@ -1303,6 +1505,8 @@ function init(root) {
   });
   const btn = (label, onclick, cls = 'pc-btn btn-line btn-xs-cc', extra = {}) => el('button', { type: 'button', className: cls, onclick, ...extra }, label);
   const msg = (text, kind = '') => el('div', { className: 'pc-msg ' + kind }, el('p', {}, text));
+  /** MW.678: a panel button that starts a tool on the selection: off, saying why, on a locked body. */
+  const shapeBtn = (type, label, cls) => { const b = btn(label, () => newFeature(type, {}), cls, { dataset: { shapeTool: type } }); if (lockedTarget(true)) { b.disabled = true; b.title = t('bodies.locked.tip'); } return b; };
   // the Design features' panels and reference picking (design-ui.js): it reads this page's state through getters
   const DUI = installDesignUI({
     el, field, numInput, selectInput, check, btn, msg, status, renderProps: () => { renderProps(); show3DSketches(); }, focusStage,
@@ -1311,12 +1515,20 @@ function init(root) {
     get part() { return ST.part; }, get regen() { return ST.regen; }, get pick() { return ST.pick; }, get sel() { return ST.sel; }, get multi() { return ST.multi; },
     get useExact() { return ST.useExact; }, get bodiesOk() { return bodiesOk(); }, get exactSolidsListed() { return !!exactSolids(); }, get view() { return ST.view; },
   });
+  // 0.15 MW.738: many reference points from a pasted table (points-table-ui.js)
+  ST.pointsTable = mountPointsTable({ ST, root, status, commit, back: focusStage, exitSketch: () => exitSketch(), planeFrame: (ref) => planeFrame(ref, ST.regen, ST.part) });
   // 0.14 MW.270: named spots (named-spots-ui.js); the pick and the name box are the notes' own
   ST.spots = createSpots({
     view: ST.view, THREE, el, stage: ui.gl.parentElement, status, focusStage, commit, setFeature, field, numInput, btn,
     part: () => ST.part, regen: () => ST.regen, named: () => !!ST.regen?.mesh && !!(ST.regen.exact || ST.regen.named), inModel: () => ST.mode === 'model' && ST.ws === WS.DESIGN,
     selected: () => (ST.sel?.kind === 'feature' ? ST.sel.id : null), select: (id) => selectFeature(id),
     target: (h, e) => ST.notes?.target(h, e) ?? null, nameBox: (o) => ST.notes?.openBox(o),
+  });
+  // 0.14 MW.370: connectors (connectors-ui.js): the command, the tree's folder, the panel and the marks
+  ST.conn = createConnectors({
+    view: ST.view, THREE, el, stage: ui.gl.parentElement, status, commitView, renderAll, field, numInput, textInput, selectInput, check, btn,
+    part: () => ST.part, regen: () => ST.regen, pick: () => ST.pick, sel: () => ST.sel, inModel: () => ST.mode === 'model' && ST.ws === WS.DESIGN,
+    select: (id) => { ST.sel = id ? { kind: 'connector', id } : null; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); renderAll(); },
   });
   // surface features' panels (surface-ui.js); editForm opens a form feature's cage in the Form workspace (ws-form.js)
   const SUI = installSurfaceUI({
@@ -1327,6 +1539,8 @@ function init(root) {
   });
   // the body tools' panels and slots (bodies-ui.js): Combine, Move/Copy body, Scale body, Path pattern, pattern bodies
   const BUI = installBodiesUI({
+    get splitSee() { return ST.splitSee; },   // 0.15 MW.858
+    get canShowSteps() { return canShowBodySteps(); }, showSteps: (id) => showBodySteps(id),   // 0.15 MW.802: the steps of one body in the history
     commit,   // 0.14 MW.418: a change that rebuilds
     patternSkip,   // 0.14 MW.540: the skip rows of a Path pattern's panel
     exportBody: (id, kind) => exportBody(id, kind),   // 0.13 MW.16: one body alone as STL, 3MF or STEP
@@ -1345,6 +1559,12 @@ function init(root) {
     get useExact() { return ST.useExact; }, get bodiesOk() { return bodiesOk(); }, get exactSolidsListed() { return !!exactSolids(); }, get view() { return ST.view; },
   });
   mountBodyMenu();
+  ST.fixedBody = mountFixedBody({ ST, el, status, ask, commit, built, btn, renderProps, exitSketch: () => exitSketch(), endPick: () => endPick(), leaveDrawing: () => leaveDrawing(), undo: () => undoRedo(true), volume: (v) => PU.measureWords(v, 3, f3) });   // 0.15 MW.743
+  /** 0.15 ORS4.27: a face tool from the right-click menu: the picked faces when the clicked one is among them, else the clicked one alone. */
+  function directFace(type, face) {
+    if (!ST.multi.some((m) => m.kind === 'face' && m.face === face)) { ST.multi = []; ST.pick = facePickAt(face); }
+    newFeature(type, {});
+  }
   /** 0.14 MW.248: a right click (not a right drag) on a body of a part with several opens its menu: Reference body. The marking menu,
    *  when it opens on the right button, keeps that button. */
   function mountBodyMenu() {
@@ -1359,17 +1579,21 @@ function init(root) {
       const h = ST.view.pickAt(e.clientX, e.clientY, { planes: false });
       if (h?.kind !== 'face') return;
       let id = ST.regen.faceBody ? ST.regen.faceBody[h.face] : null;
+      const lockId = id;   // MW.678: any body can be locked, the only one too
       if (id && ST.regen.bodies.length < 2 && !BUI.isReference(id)) id = null;
       const spot = ST.regen.exact || ST.regen.named;   // 0.14 MW.270: Name this spot
-      if (!id && !spot) return;
+      const steps = lockId && canShowBodySteps();   // 0.15 MW.802
+      const flat = named() && ST.regen.faces?.[h.face]?.type === 'plane';   // 0.15 ORS4.27: Offset face and Merge faces on the face clicked
+      if (!id && !spot && !lockId && !flat) return;
       const click = { clientX: e.clientX, clientY: e.clientY };
       const { openMenu } = await import('/assets/js/app-workspace-popout.js');
       open?.close();
       const anchor = el('span', { style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:0;height:0` });
       document.body.append(anchor);
-      const on = id && BUI.isReference(id), name = id ? bodyLabel(ST.part, id) : t('spots.menu.title');
-      open = openMenu(anchor, name, [...(spot ? [[t('spots.menu'), 'bi-flag', () => ST.spots.nameAt(h, click)]] : []), ...(id ? [[t('refbody.menu', { name }), on ? 'bi-check-square' : 'bi-square', () => BUI.setReference(id, !on)]] : [])]);
-      if (id) open.ul.dataset.bodyMenu = id; else open.ul.dataset.spotMenu = '';
+      const on = id && BUI.isReference(id), name = lockId ? bodyLabel(ST.part, lockId) : t('spots.menu.title'), locked = lockId && isShapeLocked(ST.part, lockId);
+      open = openMenu(anchor, name, [...(flat ? [[t('offsetface.menu'), 'bi-box-arrow-up', () => directFace('offsetface', h.face)], [t('mergefaces.menu'), 'bi-union', () => directFace('mergefaces', h.face)]] : []), ...(spot ? [[t('spots.menu'), 'bi-flag', () => ST.spots.nameAt(h, click)]] : []), ...(steps ? [[t('bodies.steps.show'), 'bi-list-check', () => showBodySteps(lockId)]] : []), ...(id ? [[t('refbody.menu', { name }), on ? 'bi-check-square' : 'bi-square', () => BUI.setReference(id, !on)]] : []), ...(id ? [[t('fixedbody.copy'), 'bi-copy', () => ST.fixedBody.copy(id)]] : []), ...(lockId ? [[t(locked ? 'bodies.locked.unlock_shape' : 'bodies.locked.lock_shape'), locked ? 'bi-unlock' : 'bi-lock', () => BUI.setLock(lockId, !locked)]] : [])]);
+      if (lockId) open.ul.dataset.bodyMenu = lockId; else open.ul.dataset.spotMenu = '';
+      if (flat) open.ul.dataset.faceMenu = '';
       open.onClose = () => anchor.remove();
     });
   }
@@ -1431,6 +1655,7 @@ function init(root) {
     nest: openNest,
     el, field, numInput, selectInput, check, btn, msg, status, renderProps, focusStage, showRefs: () => show3DSketches(),
     setFeature, faceWords: (n) => faceWords(n),
+    commit, editSketch: (id) => editSketch(id),   // an edge flange's outline sketch
     commitView,
     get part() { return ST.part; }, get regen() { return ST.regen; }, get pick() { return ST.pick; }, get sel() { return ST.sel; }, get multi() { return ST.multi; },
     get useExact() { return ST.useExact; }, get view() { return ST.view; },
@@ -1451,34 +1676,44 @@ function init(root) {
   }
 
   function renderProps() {
+    showFillCells();
+    queueMicrotask(syncShapeLock);   // MW.678: the selection may have moved on or off a locked body
+    queueMicrotask(() => ST.measure?.plate());   // 0.15: the height label follows the selection and the unit
     ST.shellKit?.selChanged();   // 0.14 MW.214: every pick redraws this panel: the Ask box's line follows
     syncParallel();   // 0.14 MW.120: Select parallel edges follows the pick
+    syncChain();   // 0.15 ORS4.34
     syncPerforate();
+    syncSplitSee();   // 0.15 MW.858: opening or leaving a Split's panel
+    BUI.clearRing?.();   // 0.15 MW.875: the Move body's turn ring is drawn again when its panel is shown
     ST.view?.setTriads?.('movebody-frames', []);   // 0.14 MW.183: the Move body panel draws them again when it is shown
     if (ST.ws !== WS.DESIGN) { renderWsPanel(); return; }
     endStaleAsmSheet();
+    if (ST.keep?.active && !ST.keep.valid()) { ST.keep.stop(); return; }   // 0.15 MW.468: stop() draws the panel again
     if (ST.asmDraw?.active) { renderDrawingProps(); return; }   // ORS4.14: the assembly drawing's panel
     if (ST.mode === 'assembly') { renderAsmProps(); return; }
     if (ST.mode === 'drawing') { renderDrawingProps(); return; }
     const out = [];
     let head = t('app.props.head');
-    if (ST.mode === 'sketch') { head = editingFeature()?.name || t('app.props.sketch'); out.push(...sketchProps()); }
+    if (ST.keep?.active) { const k = ST.keep.panel(); head = k.head; out.push(...k.nodes); }   // 0.15 MW.468: the next piece
+    else if (ST.mode === 'sketch') { head = editingFeature()?.name || t('app.props.sketch'); out.push(...sketchProps()); }
     else if (ST.mode === 'pick' && P.featureById(ST.part, ST.editing)) { const f = P.featureById(ST.part, ST.editing); head = t('app.props.picking', { name: f.name }); out.push(...featureProps(f)); }
     else if (ST.sel?.kind === 'feature' && P.featureById(ST.part, ST.sel.id)) { const f = P.featureById(ST.part, ST.sel.id); head = f.name; out.push(...featureProps(f)); }
     else if (ST.sel?.kind === 'plane') {
       head = V.PLANE_NAMES[ST.sel.name];
       out.push(el('p', { className: 'pc-note' }, t('app.props.base_plane')), el('div', { className: 'pc-actions' }, btn(t('app.props.sketch_on_it'), () => startSketchOn({ kind: 'base', name: ST.sel.name }), 'pc-btn btn-plot btn-xs-cc is-primary')));
-    } else if (ST.pick?.kind === 'face') { head = t('app.props.face'); out.push(...faceProps()); }
+    } else if (ST.sel?.kind === 'connector' && ST.conn.panel()) { const c = ST.conn.panel(); head = c.head; out.push(...c.nodes); }   // 0.14 MW.370
+    else if (ST.pick?.kind === 'face') { head = t('app.props.face'); out.push(...faceProps()); }
     else if (ST.multi.length && (new Set(ST.multi.map((m) => m.kind)).size > 1 || ST.multi[0].kind === 'point')) {   // 0.14 MW.214: a Ctrl+click mixed selection; each tool takes only the picks of its own kind
       const nE = ST.multi.filter((m) => m.kind === 'edge').length, nF = ST.multi.filter((m) => m.kind === 'face').length;
       head = t('app.props.n_picks', { n: ST.multi.length });
       out.push(el('p', { className: 'pc-note' }, t('app.props.multi_mixed_note', { edges: nE, faces: nF })));
-      out.push(el('div', { className: 'pc-actions' }, ...(nE ? [btn(t('app.btn.fillet'), () => newFeature('fillet', {}), 'pc-btn btn-plot btn-xs-cc is-primary'), btn(t('app.btn.chamfer'), () => newFeature('chamfer', {}))] : []), ...(nF ? [btn(t('app.btn.shell'), () => newFeature('shell', {}), nE ? 'pc-btn btn-plot btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary')] : []), btn(t('app.btn.clear'), () => { ST.multi = []; showMarks(); renderProps(); })));
+      out.push(el('div', { className: 'pc-actions' }, ...(nE ? [shapeBtn('fillet', t('app.btn.fillet'), 'pc-btn btn-plot btn-xs-cc is-primary'), shapeBtn('chamfer', t('app.btn.chamfer'))] : []), ...(nF ? [shapeBtn('shell', t('app.btn.shell'), nE ? 'pc-btn btn-plot btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary')] : []), btn(t('app.btn.clear'), () => { ST.multi = []; showMarks(); renderProps(); })));
     }
     else if (ST.multi.length) {
       head = t(ST.multi[0].kind === 'edge' ? 'app.props.n_edges' : 'app.props.n_faces', { n: ST.multi.length });
+      if (ST.multi[0].kind === 'face' && named()) out.push(faceColorBlock(ST.multi.map((m) => m.face)));   // 0.15 MW.746
       out.push(el('p', { className: 'pc-note' }, ST.multi[0].kind === 'edge' ? t('app.props.multi_edges_note') : t('app.props.multi_faces_note')));
-      out.push(el('div', { className: 'pc-actions' }, ...(ST.multi[0].kind === 'edge' ? [btn(t('app.btn.fillet'), () => newFeature('fillet', {}), 'pc-btn btn-plot btn-xs-cc is-primary'), btn(t('app.btn.chamfer'), () => newFeature('chamfer', {}))] : [btn(t('app.btn.shell'), () => newFeature('shell', {}), 'pc-btn btn-plot btn-xs-cc is-primary')]), btn(t('app.btn.clear'), () => { ST.multi = []; showMarks(); renderProps(); })));
+      out.push(el('div', { className: 'pc-actions' }, ...(ST.multi[0].kind === 'edge' ? [shapeBtn('fillet', t('app.btn.fillet'), 'pc-btn btn-plot btn-xs-cc is-primary'), shapeBtn('chamfer', t('app.btn.chamfer'))] : [shapeBtn('shell', t('app.btn.shell'), 'pc-btn btn-plot btn-xs-cc is-primary')]), btn(t('app.btn.clear'), () => { ST.multi = []; showMarks(); renderProps(); })));
     } else if (ST.pick?.kind === 'point') {   // 0.13 MW.10: a corner picked with the "points" filter
       head = t('selfilter.props.point');
       const p = el('dl', { className: 'pc-dl' });
@@ -1488,7 +1723,7 @@ function init(root) {
       head = t('selfilter.props.body');
       const p = el('dl', { className: 'pc-dl' }), b = ST.pick.id ? ST.regen?.bodies?.find((x) => x.id === ST.pick.id) : null;
       const vol = b ? b.volume : ST.view.data ? trisVolume(ST.view.data, ST.pick.tris) : null;   // the exact kernel's own figure, else summed over the triangles
-      fillDl(p, [[t('selfilter.props.name'), bodyName(ST.pick)], ...(vol != null ? [[t('selfilter.props.volume'), f3(vol) + ' mm³']] : []), [t('selfilter.props.triangles'), String(ST.pick.tris.length)]]);
+      fillDl(p, [[t('selfilter.props.name'), bodyName(ST.pick)], ...(vol != null ? [[t('selfilter.props.volume'), PU.measureWords(vol, 3, f3)]] : []), [t('selfilter.props.triangles'), String(ST.pick.tris.length)]]);
       out.push(p, el('p', { className: 'pc-note' }, t('selfilter.props.body_note')));
     } else if (ST.pick?.kind === 'edge') {
       head = t('app.props.edge');
@@ -1497,13 +1732,13 @@ function init(root) {
       if (ST.pick.info) {
         const e = ST.pick.info;
         fillDl(p, [[t('app.props.kind'), t('app.props.exact', { kind: { line: () => t('app.edge.straight'), circle: () => t('app.edge.circle'), curve: () => t('app.edge.curve') }[e.type]?.() })], [t('app.props.length'), f3(e.len) + ' mm'], [t('app.props.between'), e.faces.map(faceWords).join(t('app.edge.and_sep'))], [t('app.props.from'), e.type === 'line' ? e.a.map(f3).join(', ') : ''], [t('app.props.to'), e.type === 'line' ? e.b.map(f3).join(', ') : '']]);
-        out.push(p, el('div', { className: 'pc-actions' }, btn(t('app.btn.fillet'), () => newFeature('fillet', {}), 'pc-btn btn-plot btn-xs-cc is-primary'), btn(t('app.btn.chamfer'), () => newFeature('chamfer', {}))));
+        out.push(p, el('div', { className: 'pc-actions' }, shapeBtn('fillet', t('app.btn.fillet'), 'pc-btn btn-plot btn-xs-cc is-primary'), shapeBtn('chamfer', t('app.btn.chamfer'))));
         out.push(el('p', { className: 'pc-note' }, e.type === 'line' ? t('app.edge.note_line') : t('app.edge.note')));
       } else {
         fillDl(p, [[t('app.props.length'), f3(V.len(d)) + ' mm'], [t('app.props.from'), ST.pick.a.map(f3).join(', ')], [t('app.props.to'), ST.pick.b.map(f3).join(', ')]]);
         out.push(p, el('p', { className: 'pc-note' }, t('app.edge.note_mesh')));
       }
-    } else { head = t('app.props.part'); out.push(...partProps()); }
+    } else { head = t('app.props.part'); out.push(...partProps()); const fb = ST.fixedBody?.block(); if (fb) out.push(fb); }
     out.push(...addonSections());
     ui.propsH.textContent = head;
     swapChildren(ui.props, out);
@@ -1560,39 +1795,82 @@ function init(root) {
   });
   function makeHandles() {
     ST.cutterHandles = new CutterHandles(ST.view, { ST, commit, rebuild, renderAll, built, status });   // 0.13 MW.56: bridge markers of a Cutter
+    ST.rimHandles = new RimHandles(ST.view, { ST, commit, rebuild, renderAll, built, status });   // 0.15 MW.811: the rim of a resized hole or boss
     ST.deformHandles = new DeformHandles(ST.view, { ST, root: ui.props, commit, rebuild, renderAll, built, status });   // 0.14 MW.288: limits and amount of a Deform
+    // MW.764: the handles a script step declares are previewed and written by script-feature-ui.js
+    const scriptDrag = makeScriptHandleDrag({ ST, preview: (id, values) => scriptPreview.show(id, values), previewEnd: (id, o) => scriptPreview.end(o), commit, built, status, sync: () => syncHandles(), fmt: f3 });
     ST.handles = new FeatureHandles(ST.view, ui.gl.parentElement, {
       t, fmt: f3,
-      onDragStart: (h) => status(t(h.key === 'spacing' ? 'app.handle.dragging_spacing' : h.kind === 'extrude' ? 'app.handle.dragging_depth' : 'app.handle.dragging_angle'), true),
+      onDragStart: (h) => h.kind === 'script' ? scriptDrag.start(h) : status(t(h.kind === 'offset' ? 'app.handle.dragging_offset' : h.kind === 'size' ? 'app.handle.dragging_size' : h.key === 'spacing' ? 'app.handle.dragging_spacing' : h.kind === 'extrude' ? 'app.handle.dragging_depth' : 'app.handle.dragging_angle'), true),
       onDrag: (h, v) => {
+        if (h.kind === 'script') { scriptDrag.move(h, v); return; }
         const f = P.featureById(ST.part, h.id);
         if (!f) return;
         f[h.key] = v;   // live: the undo step is made when the drag ends
         if (!ST.dragRaf) ST.dragRaf = requestAnimationFrame(() => { ST.dragRaf = 0; rebuild(); });
       },
       onDragEnd: (h, v, v0) => {
+        if (h.kind === 'script') { scriptDrag.end(h, v, v0); return; }
         const f = P.featureById(ST.part, h.id);
         if (!f) return;
+        if (h.kind === 'size') { endSizeDrag(f, h, v, v0); return; }
         f[h.key] = v0;
-        if (v !== v0) commit(t(h.key === 'spacing' ? 'app.handle.undo_spacing' : h.kind === 'extrude' ? 'app.handle.undo_depth' : 'app.handle.undo_angle', { name: f.name }), () => { f[h.key] = v; });
+        if (v !== v0) commit(t(h.kind === 'offset' ? 'app.handle.undo_offset' : h.key === 'spacing' ? 'app.handle.undo_spacing' : h.kind === 'extrude' ? 'app.handle.undo_depth' : 'app.handle.undo_angle', { name: f.name }), () => { f[h.key] = v; });
         else { rebuild(); renderAll(); }
-        built().then(() => { const r = ST.regen.results.get(f.id); status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : t(h.key === 'spacing' ? 'app.handle.done_spacing' : h.kind === 'extrude' ? 'app.handle.done_depth' : 'app.handle.done_angle', { name: f.name, v: f3(f[h.key]) })); });
+        built().then(() => { const r = ST.regen.results.get(f.id); status(r?.status === 'error' ? t('app.feature.error', { name: f.name, error: r.message }) : h.kind === 'offset' && r?.warning ? r.warning : t(h.kind === 'offset' ? 'app.handle.done_offset' : h.key === 'spacing' ? 'app.handle.done_spacing' : h.kind === 'extrude' ? 'app.handle.done_depth' : 'app.handle.done_angle', { name: f.name, v: f3(f[h.key]) })); });
       },
-      onCancel: (h, v0) => { const f = P.featureById(ST.part, h.id); if (f) f[h.key] = v0; rebuild(); renderAll(); status(t('app.handle.cancelled', { v: f3(v0) })); },
+      onCancel: (h, v0) => { if (h.kind === 'script') { scriptDrag.cancel(h, v0); return; } const f = P.featureById(ST.part, h.id); if (f) f[h.key] = v0; rebuild(); renderAll(); status(t('app.handle.cancelled', { v: f3(v0) })); },
       // the box beside the handle hands what was typed to the feature's own box (limits, =expressions, one undo step)
       onType: (h, text) => { const src = ui.props.querySelector(`[data-param-key="${h.id}.${h.key}"]`); if (src && !src.disabled) { src.value = text; src.dispatchEvent(new Event('change', { bubbles: true })); } },
     });
   }
 
 
+  /** 0.15 MW.692: the end of a drag of a size arrow. A value the feature cannot be built with is refused: the old one comes back and the
+   *  status bar says why; a good one is one undo step. */
+  async function endSizeDrag(f, h, v, v0) {
+    cancelAnimationFrame(ST.dragRaf); ST.dragRaf = 0;
+    const what = partAdapter.targets(ST.part).get(`${f.id}.${h.key}`)?.label || f.name, say = (x) => f3(x) + h.unit;
+    if (v === v0) { f[h.key] = v0; rebuild(); renderAll(); return; }
+    f[h.key] = v;
+    rebuild();
+    await built();
+    const r = ST.regen.results.get(f.id);
+    f[h.key] = v0;
+    if (r?.status === 'error') {
+      rebuild(); renderAll();
+      await built();
+      status(t('app.handle.refused', { what, v: say(v), reason: r.message, old: say(v0) }), true);
+      return;
+    }
+    commit(t('app.handle.undo_size', { name: f.name }), () => { f[h.key] = v; });
+    await built();
+    status(t('app.handle.done_size', { what, v: say(v) }));
+  }
+
   /** 0.14 MW.358 / 0.15 MW.620: the part's unit changes (one undo step, no rebuild, nothing stored moves); the Part panel and the status bar's switch both call this. */
-  function setPartUnits(u) {
-    hist.push(ST.part, t('pc.units.undo'));
-    if (u) ST.part.sizeUnits = u; else delete ST.part.sizeUnits;
-    PU.rememberUnits(u); PU.use(ST.part); ST.dirty = true;
+  /** 0.15 MW.745: the document whose unit the boxes follow: the open assembly, else the part. */
+  const unitDoc = () => (ST.mode === 'assembly' && ST.asm ? ST.asm : ST.part);
+  function setPartUnits(u, own = null) {
+    const doc = unitDoc(), isAsm = doc !== ST.part;
+    (isAsm ? asmHist : hist).push(doc, t('pc.units.undo'));
+    if (own) doc.ownUnit = own;
+    if (u) doc.sizeUnits = u; else delete doc.sizeUnits;
+    PU.rememberUnits(u); PU.use(doc); if (isAsm) ST.asmDirty = true; else ST.dirty = true;
     renderAll();
     if (ST.mode === 'sketch') editor.draw();
-    status(t('pc.units.status', { unit: t('pc.units.' + PU.choiceOf(u)) }));
+    ST.draft?.refresh(); ST.hairs?.refresh(); ST.compare?.relabel();
+    status(t('pc.units.status', { unit: u?.unit === 'own' ? u.name : t('pc.units.' + PU.choiceOf(u)) }));
+  }
+  /** 0.15 MW.620: a choice of the unit lists; 'own-new' asks for a unit of one's own first. */
+  const ownOf = (part) => part?.ownUnit || (part?.sizeUnits?.unit === 'own' ? { name: part.sizeUnits.name, mark: part.sizeUnits.mark, mm: part.sizeUnits.mm } : null);
+  async function chooseUnit(choice, step, places) {
+    if (choice !== 'own-new') { setPartUnits(PU.unitsFor(choice, step, places, ownOf(unitDoc()))); return; }
+    const part = unitDoc();
+    syncUnitSwitch();
+    const got = await askOwnUnit(ask, { cur: ownOf(part), places });
+    if (!got || unitDoc() !== part) { renderAll(); return; }
+    setPartUnits(PU.unitsFor('own', step, got.places, got.own), got.own);
   }
   // 0.15 MW.620: the Grid button on the sketch bar: on or off, kept in this browser; its words say the spacing now, in the part's unit
   const GRID_KEY = 'partcraft.sketchGrid';
@@ -1604,33 +1882,56 @@ function init(root) {
     b.querySelector('[data-sketch-grid-text]').textContent = on ? t('ui.sketch.grid') + ' · ' + step : t('ui.sketch.grid');
     b.title = t('ui.sketch.grid.title', { step });
     b.dataset.gridStep = String(editor.gridStep());
+    if (ui.skGridSpacing) ui.skGridSpacing.classList.toggle('is-on', !!PU.ownGrid());
   }
+  // 0.15 MW.620: a spacing of one's own, kept with the part (one undo step); "Automatic" follows the zoom again
+  ui.skGridSpacing?.addEventListener('click', async () => {
+    const part = ST.part, got = await askGrid(ask, { cur: SG.readGrid(part.sketchGrid) });
+    if (!got || ST.part !== part) return;
+    hist.push(part, t('pc.grid.undo'));
+    if (got.grid) part.sketchGrid = got.grid; else delete part.sketchGrid;
+    ST.dirty = true; PU.use(part);
+    if (got.grid) { editor.setGrid(true); try { globalThis.localStorage?.setItem(GRID_KEY, '1'); } catch { /* not kept */ } } else editor.draw();
+    syncGridButton();
+    status(got.grid ? t('pc.grid.set', { step: SG.stepWords(got.grid.step, PU.current()) }) : t('pc.grid.set_auto'));
+  });
   if (ui.skGrid) {
     try { editor.grid = globalThis.localStorage?.getItem(GRID_KEY) === '1'; } catch { /* private window */ }
     ui.skGrid.addEventListener('click', () => {
       editor.setGrid(!editor.grid);
       try { globalThis.localStorage?.setItem(GRID_KEY, editor.grid ? '1' : '0'); } catch { /* not kept */ }
-      syncGridButton();
+      syncGridButton(); syncFloorGrid();
       status(editor.grid ? t('ui.sketch.grid.on', { step: SG.stepWords(editor.gridStep(), PU.current()) }) : t('ui.sketch.grid.off'));
     });
   }
+  // 0.15 MW.745: an empty part opens on a grid in its unit, with no sketch open (off when the person turned Grid off)
+  function syncFloorGrid() {
+    let off = false;
+    try { off = globalThis.localStorage?.getItem(GRID_KEY) === '0'; } catch { /* private window: on */ }
+    const empty = !off && ST.mode === 'model' && ST.ws === WS.DESIGN && !ST.part.features.length;
+    ST.view?.setFloorGrid?.(empty ? SG.floorFor(PU.current(), PU.ownGrid()) : null);
+  }
   function syncUnitSwitch() {
     const sw = ui.unitSwitch; if (!sw) return;
-    const c = PU.choiceOf(ST.part?.sizeUnits);
+    const own = ownOf(unitDoc()); let opt = sw.querySelector('option[value="own"]');   // 0.15 MW.620: the named unit, under its own name
+    if (own && !opt) { opt = el('option', { value: 'own' }); sw.insertBefore(opt, sw.querySelector('option[value="own-new"]')); }
+    if (own) opt.textContent = own.name; else opt?.remove();
+    const c = PU.choiceOf(unitDoc()?.sizeUnits);
     if (sw.value !== c) sw.value = c;
-    const pw = ui.unitPlaces; if (pw) { const p = ST.part?.sizeUnits?.places, pv = p === undefined ? '' : String(p); if (pw.value !== pv) pw.value = pv; }   // 0.15 MW.620
+    const pw = ui.unitPlaces; if (pw) { const p = unitDoc()?.sizeUnits?.places, pv = p === undefined ? '' : String(p); if (pw.value !== pv) pw.value = pv; }   // 0.15 MW.620
   }
-  const placesNow = () => ST.part?.sizeUnits?.places;
-  if (ui.unitSwitch) ui.unitSwitch.addEventListener('change', () => { const step = ST.part?.sizeUnits?.step || 16; setPartUnits(PU.unitsFor(ui.unitSwitch.value, step, placesNow())); });
-  if (ui.unitPlaces) ui.unitPlaces.addEventListener('change', () => { const v = ui.unitPlaces.value, u = ST.part?.sizeUnits, c = PU.choiceOf(u); setPartUnits(PU.unitsFor(c, u?.step || 16, v === '' ? undefined : Number(v))); });
+  const placesNow = () => unitDoc()?.sizeUnits?.places;
+  if (ui.unitSwitch) ui.unitSwitch.addEventListener('change', () => { const step = unitDoc()?.sizeUnits?.step || 16; chooseUnit(ui.unitSwitch.value, step, placesNow()); });
+  if (ui.unitPlaces) ui.unitPlaces.addEventListener('change', () => { const v = ui.unitPlaces.value, u = unitDoc()?.sizeUnits, c = PU.choiceOf(u); chooseUnit(c, u?.step || 16, v === '' ? undefined : Number(v)); });
 
   function renderAll() {
-    PU.use(ST.part);   // 0.14 MW.358: size boxes follow the part's unit
-    syncUnitSwitch(); syncGridButton();
+    PU.use(unitDoc());   // 0.14 MW.358: size boxes follow the part's unit; 0.15 MW.745: an assembly its own
+    syncUnitSwitch(); syncGridButton(); syncFloorGrid();
     modeNotes().tree.hidden = ST.mode === 'assembly';
     modeNotes().asm.hidden = ST.mode !== 'assembly';
     modeNotes().factsH.textContent = ST.mode === 'assembly' ? t('app.facts.h_assembly') : t('app.props.part');
-    if (ST.mode === 'assembly') { renderAsmTree(); renderProps(); renderAsmFacts(); updateTools(); ui.hint.hidden = true; return; }   // renderProps: the assembly's panel in Design, an assemblies:true workspace's own otherwise (illustrate)
+    ST.conn?.sync();   // 0.14 MW.370: draw the marks (following faces and edges happens after a rebuild)
+    if (ST.mode === 'assembly') { syncHandles(); renderAsmTree(); renderProps(); renderAsmFacts(); updateTools(); ui.hint.hidden = true; return; }   // MW.781: syncHandles takes down the size arrows left from Edit part   // renderProps: the assembly's panel in Design, an assemblies:true workspace's own otherwise (illustrate)
     paramsUI.render();   // first: it drops equations whose numbers were deleted
     syncPlanes(); syncHandles();
     ST.shellKit?.selChanged();
@@ -1644,7 +1945,13 @@ function init(root) {
     ST, ui, hist, asmHist, editor, settings, persistSettings, status, exactOff, editingFeature, rebuild, built, commit, endPick, startSketch, exitSketch, newFeature, btn, syncPlanes, renderAll, updateTools, download, fileBase, confirmDiscard, openNest, ask, focusStage,
     selectParallel,   // 0.14 MW.120
     selectByRule,   // 0.14 MW.309
+    selectTangent, selectLoop, selectSharp,   // 0.15 ORS4.34
     stepBody: (dir) => BUI.step(dir), endBodyStep: () => BUI.endStep(),   // 0.14 MW.175
+    invertHidden: () => {   // 0.15 MW.720: the parts of an assembly, or the bodies of the part being modelled
+      if (ST.mode === 'assembly' && !ST.asmDraw?.active) invertAsmHidden();
+      else if (ST.mode === 'model') BUI.invertHidden();
+      else status(t('bodies.invert.not_here'));
+    },
     get wsCall() { return wsCall; },
     get host() { return host; },
     get checkPrint() { return checkPrint; },
@@ -1659,9 +1966,11 @@ function init(root) {
     get deletedItems() { return (deletedItemsUi ||= mountDeletedItems({ ST, P, hist, root, el, status, rebuild, renderAll })); },   // 0.14 MW.295
     get openVault() { return openVault; },
     get openManySteps() { return openManySteps; },   // SU.615
+    openSeveralFiles: async () => (await import('./several-files-ui.js')).openSeveralFiles({ ST, status, download, exact, ready, root, settings, fileHost }),   // MW.382
     get importDxf() { return importDxf; },   // DC.125
     get fileHost() { return fileHost; },
     get openFromHost() { return openFromHost; },
+    get openWithoutPoints() { return openWithoutPoints; },   // MW.731
     get savePart() { return savePart; },
     get saveOlder() { return saveOlder; },
     get exportMesh() { return exportMesh; },
@@ -1698,7 +2007,48 @@ function init(root) {
     if (!ST.asmDraw?.active || (ST.mode === 'assembly' && ST.asm && ST.ws === WS.DESIGN)) return;
     ST.asmDraw.active = false; ST.drawingState = null; ui.sheet.hidden = true;
   }
+  /** MW.678: the locked body the tools would act on now: one that is selected, or (nothing selected) any when all are locked. */
+  function lockedTarget(selectedOnly = false) {
+    if (ST.mode === 'assembly' || !ST.part || !lockedIds(ST.part).length) return null;
+    const r = ST.regen, fb = r?.faceBody;
+    if (!fb || !r.faces) return null;
+    const faces = [];
+    for (const m of [...ST.multi, ...(ST.pick ? [ST.pick] : [])]) {
+      if (m.kind === 'face' && m.face !== undefined) faces.push(m.face);
+      else if (m.kind === 'edge' && m.edge !== undefined) for (const n of r.edges[m.edge]?.faces || []) faces.push(r.faces.findIndex((x) => x.name === n));
+      else if (m.kind === 'body' && m.tris && r.mesh?.triFace) faces.push(r.mesh.triFace[m.tris[0]]);
+    }
+    const hit = faces.map((i) => fb[i]).find((id) => id && isShapeLocked(ST.part, id));
+    if (hit) return hit;
+    if (selectedOnly && faces.length) return null;
+    const all = (r.bodies || []).map((b) => b.id);
+    return !faces.length && all.length && all.every((id) => isShapeLocked(ST.part, id)) ? all[0] : null;
+  }
+  // tools that reshape the body whose face or edge is selected; tools that reshape whatever they reach are greyed only when every body is locked
+  const LOCK_PICK_TOOLS = ['fillet', 'chamfer', 'edgeprofile', 'shell', 'draft', 'hole', 'defeature', 'thread', 'knurl', 'emboss', 'qrcode', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole', 'cornerrelief', 'deform', 'lipgroove', 'tabslot', 'kerfbend', 'scalebody', 'split', 'cells', 'panels', 'removebody'];
+  const LOCK_ALL_TOOLS = ['cut-extrude', 'revolve-cut', 'web'];
+  function unsyncShapeLock() {
+    for (const b of ui.tools.querySelectorAll('[data-cmd][data-lock-base]')) { b.disabled = b.dataset.lockWas === '1'; b.title = b.dataset.lockBase; delete b.dataset.lockBase; delete b.dataset.lockWas; }
+  }
+  function syncShapeLock() {
+    unsyncShapeLock();
+    const picked = lockedTarget(), whole = picked && (ST.regen.bodies || []).every((b) => isShapeLocked(ST.part, b.id));
+    if (!picked) return;
+    const tip = t('bodies.locked.tip');
+    for (const c of [...LOCK_PICK_TOOLS, ...(whole ? LOCK_ALL_TOOLS : [])]) for (const b of ui.tools.querySelectorAll(`[data-cmd="${c}"]`)) {
+      b.dataset.lockWas = b.disabled ? '1' : '0'; b.dataset.lockBase = b.title;
+      b.disabled = true; b.title = t('bodies.locked.tool', { tool: b.title.replace(/ — .*$/, '') || b.textContent.trim(), tip });
+    }
+  }
+  /** MW.678: why newFeature(type) may not run now, or null. */
+  function shapeLockWhy(type) {
+    const list = type === 'cut-extrude' || type === 'web' ? LOCK_ALL_TOOLS : LOCK_PICK_TOOLS;
+    if (!list.includes(type) || ['scalebody', 'split', 'cells', 'panels', 'removebody'].includes(type)) return null;   // the body tools say it themselves (bodies-ui.js)
+    const id = lockedTarget(true);
+    return id ? t('bodies.locked.why', { name: bodyLabel(ST.part, id) }) : null;
+  }
   function updateTools() {
+    unsyncShapeLock();
     if (bentShown() && !(ST.mode === 'model' && ST.ws === WS.DESIGN)) hideBent();   // 0.14 MW.184
     if (ST.bodyFocus && !(ST.mode === 'model' && ST.ws === WS.DESIGN && !ST.pendingSketch && !ST.measure?.active)) BUI.endStep();   // 0.14 MW.175: another tool ends stepping
     showTouchBar();
@@ -1728,11 +2078,13 @@ function init(root) {
     // File › Standard part opens a new part: not offered inside a sketch, which keeps the sketch toolbar to one row at 1440 px
     for (const b of ui.tools.querySelectorAll('[data-cmd="std-part"]')) b.hidden = inSk;
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-measure"]')) b.setAttribute('aria-checked', String(!!ST.measure?.active));
+    ST.keep?.syncMenu();   // 0.15 MW.468
     if (ST.compare?.active && (ST.ws !== WS.DESIGN || ST.mode !== 'model' || ST.measure?.active || ST.section?.active || ST.draft?.active)) ST.compare.stop();   // 0.14 MW.147
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-compare"]')) b.setAttribute('aria-checked', String(!!ST.compare?.active));
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-note"]')) b.setAttribute('aria-checked', String(!!ST.notes?.cmdActive));
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-notes"]')) b.setAttribute('aria-checked', String(!!ST.notes?.panelOpen));
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-checks"]')) b.setAttribute('aria-checked', String(!!ST.checks?.panelOpen));   // 0.14 MW.397
+    for (const b of ui.tools.querySelectorAll('[data-cmd="view-holes"]')) b.setAttribute('aria-checked', String(!!ST.holes?.panelOpen));
     for (const b of ui.tools.querySelectorAll('[data-cmd="sheet-check"]')) b.setAttribute('aria-checked', String(!!ST.sheetCheck?.panelOpen));   // 0.14 MW.294
     ST.refpics?.sync();   // 0.14 MW.206: the pictures and their panel follow the part, the mode and the workspace
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-refpics"]')) b.setAttribute('aria-checked', String(!!ST.refpics?.open));
@@ -1741,6 +2093,7 @@ function init(root) {
     ST.annot?.redraw();
     ST.notes?.redraw();
     ST.checks?.redraw();   // 0.14 MW.397
+    ST.holes?.redraw();
     ST.sheetCheck?.redraw();   // 0.14 MW.294
     ST.spots?.redraw();
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-section"]')) b.setAttribute('aria-checked', String(!!ST.section?.active));
@@ -1750,12 +2103,14 @@ function init(root) {
     ST.sheetView?.setLook({ thin: settings.thinLines, readable: settings.readableNotes });
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-hairs"]')) b.setAttribute('aria-checked', String(!!ST.hairs?.active));   // 0.14 MW.528
     for (const b of ui.tools.querySelectorAll('[data-cmd="view-continuity"]')) b.setAttribute('aria-checked', String(!!ST.continuity?.active));   // 0.15 MW.641
-    for (const [c, m] of [['view-draft', 'draft'], ['view-zebra', 'zebra'], ['view-curvature', 'curvature']]) for (const b of ui.tools.querySelectorAll(`[data-cmd="${c}"]`)) b.setAttribute('aria-checked', String(!!ST.draft?.active && ST.draft.menuMode === m));
+    for (const [c, m] of [['view-draft', 'draft'], ['view-zebra', 'zebra'], ['view-curvature', 'curvature'], ['view-symmetry', 'symmetry']]) for (const b of ui.tools.querySelectorAll(`[data-cmd="${c}"]`)) b.setAttribute('aria-checked', String(!!ST.draft?.active && ST.draft.menuMode === m));
     // a workspace with its own history (Illustrate's manual) says when Undo / Redo can act (0.7, asked by illustrate)
     const wsUndo = ST.ws !== WS.DESIGN && typeof ST.ws.undoState === 'function' ? wsCall('undoState', host) : null;
     ST.asmSlow?.offer(inAsm);   // 0.13 MW.119
     ST.asmSimplify?.offer(inAsm);   // 0.14 MW.154
+    ST.asmEnvelope?.offer(inAsm);   // 0.15 MW.632
     ST.asmFasteners?.offer(inAsm);   // 0.14 MW.142
+    ST.asmStacks?.offer(inAsm);   // 0.15 MW.747
     if (!inAsm) ST.socketReach?.close();   // 0.14 MW.121
     for (const b of ui.tools.querySelectorAll('[data-cmd]')) {
       const c = b.dataset.cmd;
@@ -1767,20 +2122,25 @@ function init(root) {
         if (c === 'asm-edit') dis = dis || ST.asmSel?.kind !== 'inst';
         if (c === 'asm-place') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(!!ST.placer?.active)); }   // 0.14 MW.281
         if (c === 'asm-fasten') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(ST.fasten?.mode?.kind === 'fasten')); }   // ORS4.16
-        if (c === 'asm-couple') dis = dis || !ST.asm?.joints.some((j) => (A.JOINT_DOF[j.type] || []).length);   // ORS4.4
+        if (c === 'asm-couple') dis = dis || !ST.asm?.joints.some((j) => A.dofOf(j).length);   // ORS4.4
         if (c === 'asm-group') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.groupPick)); }   // 0.14 MW.366
         if (c === 'asm-center') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.jointPick?.center)); }   // 0.14 MW.395
-        if (c === 'asm-joint') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.jointPick && !ST.jointPick.repick && !ST.jointPick.center)); }
+        if (c === 'asm-joint') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.jointPick && !ST.jointPick.repick && !ST.jointPick.center && !ST.jointPick.frames && !ST.jointPick.tangent)); }
+        if (c === 'asm-tangent') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.jointPick?.tangent)); }   // MW.82
+        if (c === 'asm-frames') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(!!ST.jointPick?.frames)); }   // MW.781
         if (c === 'asm-stackup') b.setAttribute('aria-pressed', String(!!ST.stackup?.active));
         if (c === 'asm-contact') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.contactStudy?.active)); }
         if (c === 'asm-clearance') { dis = dis || (ST.asm?.instances.length || 0) < 2; b.setAttribute('aria-pressed', String(!!ST.asmClear?.active)); }   // 0.14 MW.174
         if (c === 'asm-socket-reach') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(!!ST.socketReach?.active)); }   // 0.14 MW.121
         if (c === 'asm-slow') b.setAttribute('aria-pressed', String(!!ST.asmSlow?.active));   // 0.13 MW.119
         if (c === 'asm-simplify') b.setAttribute('aria-pressed', String(!!ST.asmSimplify?.active));   // 0.14 MW.154
+        if (c === 'asm-cut') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(!!ST.cuts?.active)); }   // MW.782
+        if (c === 'asm-envelope') { dis = dis || !ST.asm?.instances.length; b.setAttribute('aria-pressed', String(!!ST.asmEnvelope?.active)); }   // 0.15 MW.632
         if (c === 'asm-fasteners') b.setAttribute('aria-pressed', String(!!ST.asmFasteners?.active));   // 0.14 MW.142
-        if (c === 'asm-motion') { dis = dis || !ST.asm?.joints.some((j) => (A.JOINT_DOF[j.type] || []).length); b.setAttribute('aria-pressed', String(!!ST.motion?.active)); }
+        if (c === 'asm-stacks') b.setAttribute('aria-pressed', String(!!ST.asmStacks?.active));   // 0.15 MW.747
+        if (c === 'asm-motion') { dis = dis || !ST.asm?.joints.some((j) => A.dofOf(j).length); b.setAttribute('aria-pressed', String(!!ST.motion?.active)); }
         if ((/^export-/.test(c) && !ASM_EXPORTS.includes(c)) || c === 'view-normal') dis = true;
-        if (['export-step', 'export-step214'].includes(c)) { dis = dis || !ST.useExact; if (exactOff()) b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); }
+        if (['export-step', 'export-step214'].includes(c) && !ST.asm?.cuts?.length) { dis = dis || !ST.useExact; if (exactOff()) b.title = (b.title.replace(/ — .*$/, '') || b.textContent.trim()) + ' — ' + t('kernel.not_built.short'); }
         if (c === 'undo') dis = !asmHist.undoStack.length;
         if (c === 'redo') dis = !asmHist.redoStack.length;
         b.disabled = dis;
@@ -1789,8 +2149,8 @@ function init(root) {
       if (c === 'asm-new') dis = dis || inSk || !(ST.regen?.mesh || ST.asm);
       if (SKETCH_TOOLS[c] || ARC_CMDS[c] || c === 'construction' || c === 'exit-sketch') dis = dis || !inSk;
       if (c === 'sketch') dis = dis || inSk;
-      if (['extrude', 'cut-extrude', 'revolve', 'revolve-cut', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'cellgrid', 'kerfbend', 'lipgroove', 'mirror', 'view-normal', 'view-save'].includes(c) || /^view-(iso|front|back|top|bottom|right|left|saved-\d)$/.test(c)) dis = dis || inSk || inDr;
-      if (['plane', 'axis', 'point', 'named-spot', 'helix', 'coil', 'shape-box', 'shape-cylinder', 'shape-cone', 'shape-sphere', 'shape-torus', 'shape-tube', 'shape-pyramid', 'shape-wedge', 'shape-ellipsoid', 'boxlid-sizes', 'boxlid-opening', 'cutter', 'hardware-standoff', 'hardware-clip', 'hardware-hinge', 'hardware-knob', 'hardware-bracket', 'hardware-hook', 'hardware-bearing', 'hardware-spline', 'gear-spur', 'gear-helical', 'gear-herringbone', 'gear-ring', 'gear-rack', 'knurl', 'emboss', 'dome', 'scaleface', 'deform'].includes(c)) dis = dis || inSk || inDr;
+      if (['extrude', 'cut-extrude', 'revolve', 'revolve-cut', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'cellgrid', 'kerfbend', 'lipgroove', 'tabslot', 'mirror', 'view-normal', 'view-save'].includes(c) || /^view-(iso|front|back|top|bottom|right|left|saved-\d|home|roll|level)$/.test(c)) dis = dis || inSk || inDr;
+      if (['plane', 'axis', 'point', 'points-table', 'named-spot', 'connector', 'helix', 'coil', 'shape-box', 'shape-cylinder', 'shape-cone', 'shape-sphere', 'shape-torus', 'shape-tube', 'shape-pyramid', 'shape-wedge', 'shape-ellipsoid', 'boxlid-sizes', 'boxlid-opening', 'cutter', 'hardware-standoff', 'hardware-clip', 'hardware-hinge', 'hardware-knob', 'hardware-bracket', 'hardware-hook', 'hardware-bearing', 'hardware-pulley', 'hardware-spline', 'hardware-spring', 'gear-spur', 'gear-helical', 'gear-herringbone', 'gear-ring', 'gear-rack', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'dome', 'scaleface', 'moveface', 'splitface', 'resizehole', 'deform'].includes(c)) dis = dis || inSk || inDr;
       // with no exact kernel at all (0.4) these stay clickable and answer "Not built yet" (run), so touch users get the words too
       if (MESH_BUILT.has(c) && exactOff()) { dis = dis || inSk || inDr; b.title = b.title.replace(/ — .*$/, '') || b.textContent.trim(); delete b.dataset.notBuilt; }   // the mesh kernel builds these (K.4)
       else if (SHEET_MENU.includes(c) || c === 'sheet-check') { dis = dis || inSk || inDr; delete b.dataset.notBuilt; }   // ORS4.3: sheet metal is built by the mesh kernel
@@ -1816,10 +2176,13 @@ function init(root) {
     }
     applyEditState();
     ST.namedViews?.sync();   // 0.14 MW.160: the saved views in View › Views
+    ST.homeView?.sync();   // MW.664
     ST.selSetsUi?.sync();   // 0.14 MW.379: the Selections list
     syncParallel();
+    syncChain();
     syncPerforate();
     syncWsSwitcher();
+    syncShapeLock();
   }
 
 
@@ -1831,7 +2194,7 @@ function init(root) {
     try { const raw = localStorage.getItem(C.STORAGE_KEY); return raw ? C.readClip(raw) : null; } catch { return null; }
   }
   const { editAct, modelEdit } = mountEdit({
-    ST, ui, editor, status, editingFeature, built, commit, sketchCommit, showMarks, deleteSelected, announcePick, renderProps, renderAll, updateTools, editState, readStoredClip, focusStage,
+    ST, ui, editor, status, editingFeature, built, commit, sketchCommit, showMarks, deleteSelected, announcePick, renderProps, renderAll, updateTools, editState, readStoredClip, focusStage, deleteSteps,
     get buildPart() { return buildPart; },
     get placeBeside() { return placeBeside; },
     get wsCall() { return wsCall; },
@@ -1850,7 +2213,7 @@ function init(root) {
 
 
 
-  const { enterAssembly, buildPart, rebuildAsm, asmBuilt, showInstances, highlightAsm, commitAsm, instById, jointById, asmPick, asmStartJoint, placeBeside, asmInsertCopy, asmDelete, asmCheck, asmEditPart, backToAssembly, closeAssembly, saveAssembly, openAssemblyText, renderAsmTree, renderAsmFacts, renderAsmProps } = mountAssembly({
+  const { enterAssembly, startAssembly, buildPart, rebuildAsm, asmBuilt, showInstances, highlightAsm, commitAsm, instById, jointById, asmPick, asmStartJoint, placeBeside, asmInsertCopy, asmDelete, asmCheck, asmEditPart, backToAssembly, closeAssembly, saveAssembly, openAssemblyText, renderAsmTree, renderAsmFacts, renderAsmProps, invertHidden: invertAsmHidden } = mountAssembly({
     ST, ui, hist, asmHist, status, exact, rebuild, keepFocus, endPick, exitSketch, field, numInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, ask, notInDesign, f3,
     get wsCall() { return wsCall; },
     get host() { return host; },
@@ -1890,7 +2253,7 @@ function init(root) {
       ask, status, download, part: () => ST.part, fileBase,
       buildPart,
       stepFor: ST.useExact ? (p) => exact.call('step', { part: p, schema: 'AP242' }).then((r) => r.text)
-        : (p, r) => import('./step-exact.js').then((SE) => SE.stepExact(r, p.name || 'part', { segments: p.resolution || 64 }).text),   // 0.9.1: exact STEP from the mesh kernel
+        : (p, r) => import('./step-exact.js').then((SE) => SE.stepExact(r, p.name || 'part', { segments: p.resolution || 64, material: p.material }).text),   // 0.9.1: exact STEP from the mesh kernel
     });
   }
 
@@ -1916,7 +2279,7 @@ function init(root) {
 
 
 
-  const { drawingRefresh, leaveDrawing, exportDxf, exportTemplate, exportOutline, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportIges, exportCad, exportBrep, exportForSw, enterDrawing, drawingTool, exportDrawing, checkExport, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync, oneStepDrawing } = mountDrawingSheet({
+  const { drawingRefresh, leaveDrawing, exportDxf, exportTemplate, exportOutline, renderDrawingProps, checkPrint, exportMesh, exportIfc, exportUsd, exportStep, exportIges, exportCad, exportBrep, exportForSw, enterDrawing, drawingTool, exportDrawing, checkExport, deleteNote, composeShow, importStep, importMesh, importKicadBoard, commitDrawing, exportSet, drawingClick, viewKey, drawingEdit, drawingNudge, openAsmDrawing, asmDrawingSync, oneStepDrawing, drawingFiles, drawingCompose } = mountDrawingSheet({
     asmHist, commitAsm: (...a) => commitAsm(...a),   // ORS4.14: the assembly drawing's undo
     setNozzle: (mm) => paramsUI.setNozzle(mm),   // 0.14 MW.177: Check for 3D printing's nozzle width
     ST, ui, hist, editor, settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, fileBase, openText, confirmDiscard, ask, focusStage, notInDesign, f3,
@@ -1953,41 +2316,51 @@ function init(root) {
   }
   /** Export one body alone (the body list's Export menu): STL and 3MF from that body's triangles, STEP exact from the exact kernel (that body's solids), else faceted. */
   async function exportBody(id, kind) {
-    const mesh = bodyMesh(ST.regen, id);
+    if (!bodyMesh(ST.regen, id)) { status(t('app.export.no_solid')); return; }
+    const src = await ST.threadExport.source();   // cosmetic threads cut in the file only (export-threads-ui.js)
+    if (!src) return;
+    const mesh = bodyMesh(src.regen, id);
     if (!mesh) { status(t('app.export.no_solid')); return; }
     const label = bodyLabel(ST.part, id), file = (fileBase() + ' - ' + label).replace(/[^A-Za-z0-9 _.,-]+/g, '_').slice(0, 120);
     try {
       if (kind === 'stl') download(X.stlBinary(mesh, file), file + '.stl', 'model/stl');
-      else if (kind === '3mf') { const { threeMfObjects } = await import('./export-mesh.js'); download(X.threeMf(mesh, file, { objects: threeMfObjects({ ...ST.part, name: label }, ST.regen, mesh, file) }), file + '.3mf', 'model/3mf'); }   // 0.14 MW.319
+      else if (kind === '3mf') {   // 0.14 MW.319
+        const { threeMfObjects } = await import('./export-mesh.js'), { partColors3mf } = await import('./print-colors-choice.js');
+        const picked = await partColors3mf({ ask, el, t, mesh, name: file, objects: threeMfObjects({ ...src.part, name: label }, src.regen, mesh, file),
+          design: { get: () => ST.part.filaments, set: (map) => commitView(t('app.export.3mf.colors.undo'), () => { if (Object.keys(map).length) ST.part.filaments = map; else delete ST.part.filaments; updateTools(); }) } });   // 0.15 MW.796
+        if (picked) download(X.threeMf(mesh, file, picked), file + '.3mf', 'model/3mf');
+      }
       else if (kind === 'obj' || kind === 'glb' || kind === 'ply') {   // 0.14 MW.169
         const { partScene, writeMesh } = await import('./export-mesh.js');
-        const r = writeMesh(kind, partScene({ ...ST.part, name: label }, mesh, file), file);
+        const r = writeMesh(kind, partScene({ ...src.part, name: label }, mesh, file), file);
         download(r.data, file + '.' + r.ext, r.mime);
       }
-      else if (ST.useExact) { const { text } = await exact.call('step', { part: ST.part, schema: 'AP242', body: id }); download(text, file + '.step', 'model/step'); }
+      else if (ST.useExact && !src.cut) { const { text } = await exact.call('step', { part: ST.part, schema: 'AP242', body: id }); download(text, file + '.step', 'model/step'); }
       else {
         // 0.13 ORS4.45: with the Exact Solids add-on and the part built on it, the body's own exact solid is written; else the body's triangles (faceted), and the line says so
-        const KX = ST.regen?.krn && !ST.regen.krn.fallback ? krnAddon() : null;
+        const KX = !src.cut && ST.regen?.krn && !ST.regen.krn.fallback ? krnAddon() : null;
         let r = null;
         if (KX) { try { r = await krnStep(ST.part, label, id); } catch { r = null; } }
         if (r && r.ok) { download(r.text, file + '.step', 'model/step'); status(t('bodies.export.done_exact', { file: file + '.step', name: label })); return; }
         download(X.stepFaceted(mesh, file).text, file + '.step', 'model/step');
-        status(t('bodies.export.done_faceted', { file: file + '.step', name: label })); return;
+        status(t('bodies.export.done_faceted', { file: file + '.step', name: label }) + src.note); return;
       }
-      status(t('bodies.export.done', { file: file + '.' + kind, name: label }));
+      status(t('bodies.export.done', { file: file + '.' + kind, name: label }) + src.note);
     } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
   }
   function fileBase() { return (ST.part.name || 'part').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'part'; }
 
-  const { fileHost, openFromHost, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode, openSwExport, noteChange, openSheets, printExport, openLaser } = mountFiles({
+  const { fileHost, openFromHost, openWithoutPoints, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode, openSwExport, noteChange, openSheets, printExport, openLaser } = mountFiles({
     ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask,
     get host() { return host; },
     get GU() { return GU; },   // 0.14 MW.454: a generated part made from a code is run at once
     get importDxf() { return importDxf; },   // DC.125 (files-ui.js openFile: a .dxf opens as a sketch)
   });
   ST.fileHost = fileHost;   // 0.14 MW.359: linked parts find their files through it
-  const { openManySteps } = mountStepBatch({ ST, status, openText, confirmDiscard, closeAssembly, download, get fileHost() { return fileHost; } });   // SU.615
-  const { importDxf } = mountDxfSketch({ ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick });   // DC.125
+  ST.designKind = mountDesignKind({ ST, hist, asmHist, status, ask, ready, renderAll, exitSketch, leaveDrawing, endPick, closeAssembly, backToAssembly, enterAssembly, startAssembly });   // 0.15 MW.392
+  const { openManySteps } = mountStepBatch({ ST, status, openText, confirmDiscard, closeAssembly, download, settings, persist: persistSettings, get fileHost() { return fileHost; } });   // SU.615
+  const { importDxf } = mountDxfSketch({ ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick, download,   // DC.125
+    addCurves: (doc, label) => (ST.ws.id !== 'surfaces' && !setWorkspace('surfaces') ? { ok: false, error: { key: 'nurbs.ui.err.failed', vars: { error: 'workspace' } } } : surfacesReceive(host, doc, label)) });   // 0.15: DXF heights as curves
   stepLook = mountStepLook({ ST, ui, status, ask, t, X, exact, download, openText, confirmDiscard, fileBase, preview: stepPreview });   // 0.14 MW.324: the history slider; a past step as a part or a file
   stepLook.refresh();
 
@@ -2017,20 +2390,34 @@ function init(root) {
     if (ST.mode === 'sketch') exitSketch();
     P.takeIdBlock(p);   // 0.11 DC.27: this session's new feature ids come from a block of its own
     ST.part = p;
+    clearTreeSearch();   // 0.15 MW.802: a search or filter of the part that was open (body ids repeat between parts)
     hist.clear(); ST.dirty = false; ST.sel = null; ST.pick = null; ST.multi = []; ST.pendingSketch = false;
     ST.restore?.leave(); ST.restore?.noteSaved();   // 0.14 MW.357
     ST.makeCheck?.close();   // 0.14 MW.361: findings are of the part that was open
     ST.checks?.reset();   // 0.14 MW.397: the opened file's checks are of the part as it opens
+    ST.holes?.reset();
     ST.sheetCheck?.reset();   // 0.14 MW.294
     ST.view.setHighlight(null);
     rebuild(); renderAll();
     await built();
-    syncPlanes(); ST.view.view('iso');
+    syncPlanes(); if (ST.homeView) ST.homeView.show(); else ST.view.view('iso');   // MW.664: a design opens at its home view
     ST.shellKit?.opened(); surfacesChanged(host); nodesChanged(host);
     const errs = ST.regen ? [...ST.regen.results.values()].filter((r) => r.status === 'error').length : 0;   // no kernel at all: the file is open, nothing is built
     status(errs ? t('app.file.opened_failing', { name, n: ST.part.features.length, errs }) : t('app.file.opened', { name, n: ST.part.features.length }));
+    ST.designKind?.note(ST.opening?.name || name, ST.designKind.current());   // 0.15 MW.392
     for (const n of P.lastFolderNotes()) status(t(n.key, n.vars || {}), true);   // 0.13 MW.20: a broken folder was left out
     if (ST.addonsReady) sayAddonMissing();   // 0.12 ORS4.18
+    sayFontMissing(ST.part).catch(() => {});   // 0.15 MW.655
+  }
+  /** MW.655: a part whose texts name computer fonts: name the ones that are not here (or cannot be checked yet) and the bundled stand-in. */
+  async function sayFontMissing(part) {
+    const used = partFontFamilies(part);
+    if (!used.length) return;
+    const lc = await localFontsQuietly();
+    if (ST.part !== part) return;
+    const lost = used.filter((u) => fontRule(u.family, lc.state, lc.list) !== 'local');
+    if (!lost.length) return;
+    status(t(lc.state === 'ask' ? 'app.file.fonts_unchecked' : 'app.file.fonts_missing', { names: lost.map((u) => u.family).join(', '), fallback: [...new Set(lost.map((u) => BUNDLED[u.font].name))].join(', ') }), true);
   }
   function sayAddonMissing() {
     const lost = [...(ST.regen?.results.values() || [])].filter((r) => r.addonState).length;
@@ -2048,6 +2435,7 @@ function init(root) {
   async function confirmDiscard() {
     if (!ST.dirty) return true;
     const ch = await ask({ title: t('app.file.unsaved_title'), text: t('app.file.unsaved_text', { name: ST.part.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['discard', t('app.file.discard'), 'pc-btn btn-line btn-danger btn-xs-cc'], ['save', t('app.btn.save_first'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    if (ch === 'save' && ST.leftOut) return (await savePart()) === true;   // MW.731: this Save asks first; wait for the answer
     if (ch === 'save') { savePart(); return true; }
     return ch === 'discard';
   }
@@ -2065,10 +2453,11 @@ function init(root) {
     const NU = await import('./nest-ui.js');
     const parts = [], why = [];
     const isSheet = (pt) => (pt?.features || []).some((f) => SHEET_TYPES.has(f.type));
+    const noteSlits = (fl, name) => { if (fl?.slits?.length) why.push(t('nest.from.slits', { name, n: fl.slits.length })); };   // a nest holds closed outlines only
     const unfold = async (pt, name, qty) => {
-      try { const p = NU.flatToPart(await flatOfSheetPart(pt), name, qty); if (p) parts.push(p); else why.push(t('nest.from.no_outline', { name })); } catch (e) { why.push(name + ': ' + e.message); }
+      try { const fl = await flatOfSheetPart(pt), p = NU.flatToPart(fl, name, qty); if (p) parts.push(p); else why.push(t('nest.from.no_outline', { name })); noteSlits(fl, name); } catch (e) { why.push(name + ': ' + e.message); }
     };
-    if (flat) { const p = NU.flatToPart(flat, ST.part?.name || fileBase(), 1); if (p) parts.push(p); }
+    if (flat) { const p = NU.flatToPart(flat, ST.part?.name || fileBase(), 1); if (p) parts.push(p); noteSlits(flat, ST.part?.name || fileBase()); }
     else if (ST.mode === 'assembly' && ST.asm) {
       status(t('nest.from.unfolding'), true);
       for (const [pid, entry] of Object.entries(ST.asm.parts)) {
@@ -2120,11 +2509,12 @@ function init(root) {
   }
 
   const { host, wsCall, syncWsSwitcher, wsToolState, renderWsPanel, setWorkspace } = mountWorkspaceUi({
-    ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root, highlightAsm, rebuildAsm,   // 0.13 MW.119: the report selects a part and measures again
+    ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root, highlightAsm, rebuildAsm, facePickAt, showMarks,   // 0.13 MW.119: the report selects a part and measures again
     asmCheck,   // 0.14 MW.174: the Clearance check's link runs Clash
     persistSettings,   // 0.14 MW.121: Socket reach keeps the typed tool sizes
     asmHist,   // 0.14 MW.256: Measure's unit is kept in the assembly without an undo step
     editor, currentFrame,   // 0.14 MW.65 lane 2: a note on a sketch item
+    confirmDiscard, openText,   // 0.15 MW.883: Simplified copy's New part can be opened from its own question
    
     openAsmDrawing: () => openAsmDrawing(), exportDrawing: () => exportDrawing(),   // ORS4.14
   });
@@ -2145,12 +2535,15 @@ function init(root) {
   // ---- views saved by name (0.14 MW.160): View › Views, Alt+1 … Alt+4
   ST.sketchColor = mountSketchColor({ ST, ui, status, commitView, canUse: () => ST.ws === WS.DESIGN && ST.mode === 'model', viewTaken: () => !!settings.markMenu && settings.markOpen !== 'key' });   // 0.14 MW.162
   ST.namedViews = mountNamedViews({ ST, ui, hist, asmHist, settings, persistSettings, syncPlanes, updateTools, renderAll, commitView, refreshHidden, showInstances, status, ask, notInDesign, designWs: () => ST.ws === WS.DESIGN });
+  ST.homeView = mountHomeView({ ST, ui, asmHist, settings, renderAll, commitView, viewCube, status, notInDesign });   // MW.664: home view, roll, level
   ST.selSetsUi = mountNamedSelections({ ST, asmHist, commitView, renderAll, renderTree, renderProps, showMarks, edgePick, facePickAt, bodyOfHit, refFeature, refreshHidden, showInstances, highlightAsm, asmSelect: (k, id) => ST.asmLinks.select(k, id), pickFromSet, status, ask, notInDesign, named });   // 0.14 MW.379: named selections
   // ---- AI assistants and scripts (0.7 AS.4, session assistants; agents.js on host.js's control channel): tools only, off until Settings › Assistants ----
   // 0.14 MW.398: versions an assistant offers, as tiles on a card over the 3D view (version-tools.js, versions-ui.js)
   ST.restore = mountRestorePc({ ST, hist, root, el, ask, status, rebuild, renderAll });   // 0.14 MW.357
+  // "Cut cosmetic threads in the file": mesh and STEP exports from a threaded copy of the part (export-threads-ui.js)
+  ST.threadExport = mountThreadExport({ ST, el, t, ask, status, root, allThreadSizes, prepare: (p) => prepareAddonFeatures(p, { upTo: p.rollback ?? null }) });
   // 0.14 MW.590: Export on every save: the chosen exports are written again beside the part after each real Save (export-on-save-ui.js)
-  ST.exportOnSave = mountExportOnSave({ ST, el, ask, status, t, hist, host: fileHost, fileBase, makers: {
+  ST.exportOnSave = mountExportOnSave({ ST, el, ask, status, t, hist, host: fileHost, fileBase, threads: ST.threadExport, makers: {
     step: () => exportStep('AP242', { choice: { includeReference: false } }),
     stl: () => exportMesh('stl', { includeReference: false }),
     '3mf': () => exportMesh('3mf', { includeReference: false }),
@@ -2160,7 +2553,7 @@ function init(root) {
   const versionStore = createOfferStore();
   const versionSig = (() => { const ids = new WeakMap(); let n = 0; return () => { if (!ids.has(ST.part)) ids.set(ST.part, ++n); return ids.get(ST.part) + ':' + hist.undoStack.length; }; })();
   mountVersions({ host: ui.gl.parentElement, store: versionStore, part: () => ST.part, commit, prefix: 'Assistant: ', status, sig: versionSig });
-  installAgents({ partLinks: () => ST.partLinks /* 0.14 MW.359 */, commitAsm: (...a) => commitAsm(...a) /* 0.14 MW.366 */, versions: { store: versionStore, sig: versionSig, massProps: (p) => (ST.useExact ? exact.call('measureMass', { part: p }) : null) /* 0.14 MW.398 */ }, view: () => ST.view, asm: () => ST.asm, asmBuilt: () => asmBuilt(), asmBuilds: () => ST.asmBuilds, asmPlace: () => ST.asmPlace, manifold: () => ST.M /* 0.14 MW.253 */, oneStepDrawing: (o) => oneStepDrawing(o) /* 0.14 MW.252 */, drawingRefresh: async () => { if (ST.mode === 'drawing' && ST.drawingState) { ST.drawingState.key = null; await drawingRefresh(); } } /* FX.1027 */, selection: () => ST.shellKit?.host.askSelection() /* 0.14 MW.214 */, pinned: () => ST.shellKit?.host.askPinned() /* 0.15 MW.604 */, measurement: () => ST.shellKit?.host.sentMeasure() /* 0.15 MW.604 */, part: () => ST.part, regen: () => ST.regen, mode: () => ST.mode, commit, change: commitView /* 0.14 MW.251: a note change, no rebuild */, buildPart: (p) => buildPart(p) /* 0.14 MW.129 */, built: async () => { await ready; await built(); }, dirty: () => { ST.dirty = true; }, scriptsDone: async () => { for (let i = 0; i < 700; i++) { await ready; await built(); const upTo = upToNow() ?? (ST.part.rollback ?? null); if (!scriptRunner.busy && !scriptRunner.needed(ST.part, upTo)) return; await new Promise((r) => setTimeout(r, 50)); } } /* 0.15 MW.635: the sealed runner has finished (35 s at most) */,
+  installAgents({ designKind: () => ST.designKind?.current() /* 0.15 MW.392 */, asmUndoDepth: () => asmHist.undoStack.length, asmSquashUndo: (n, l) => asmHist.squash(ST.asm, n, l) /* MW.67 */, motionShow: (s) => { setWorkspace('design'); return ST.motion.show(s); } /* MW.67 */, motionVideo: (s, v) => { setWorkspace('design'); return ST.motion.video(s, v); } /* MW.861 */, illustrate: illustrateDesk(() => host, () => { if (ST.motion?.active) ST.motion.stop(); setWorkspace('illustrate'); if (ST.ws.id !== 'illustrate') throw new Error('Illustrate cannot be opened now: finish what is open in the window first.'); /* i18n-ignore: read by the script */ }) /* MW.861 */, partLinks: () => ST.partLinks /* 0.14 MW.359 */, commitAsm: (...a) => commitAsm(...a) /* 0.14 MW.366 */, versions: { store: versionStore, sig: versionSig, massProps: (p) => (ST.useExact ? exact.call('measureMass', { part: p }) : null) /* 0.14 MW.398 */ }, view: () => ST.view, asm: () => ST.asm, asmBuilt: () => asmBuilt(), asmBuilds: () => ST.asmBuilds, asmPlace: () => ST.asmPlace, manifold: () => ST.M /* 0.14 MW.253 */, oneStepDrawing: (o) => oneStepDrawing(o) /* 0.14 MW.252 */, drawingFiles: (f, sid) => drawingFiles(f, sid) /* 0.15 FX.1027 */, drawingCompose: (d) => drawingCompose(d) /* 0.15 FX.1027 */, drawingRefresh: async () => { if (ST.mode === 'drawing' && ST.drawingState) { ST.drawingState.key = null; await drawingRefresh(); } } /* FX.1027 */, selection: () => ST.shellKit?.host.askSelection() /* 0.14 MW.214 */, pinned: () => ST.shellKit?.host.askPinned() /* 0.15 MW.604 */, measurement: () => ST.shellKit?.host.sentMeasure() /* 0.15 MW.604 */, part: () => ST.part, regen: () => ST.regen, mode: () => ST.mode, commit: (l, fn) => { ST.agentLockMark = ST.lockRefusals; return commit(l, fn); } /* MW.678 */, change: commitView /* 0.14 MW.251: a note change, no rebuild */, buildPart: (p) => buildPart(p) /* 0.14 MW.129 */, built: async () => { await ready; await built(); const m = ST.agentLockMark; ST.agentLockMark = null; if (m !== null && m !== undefined && ST.lockRefusals > m) throw new Error(ST.lockSaid); /* MW.678: the change was taken back */ }, dirty: () => { ST.dirty = true; }, scriptsDone: async () => { for (let i = 0; i < 700; i++) { await ready; await built(); const upTo = upToNow() ?? (ST.part.rollback ?? null); if (!scriptRunner.busy && !scriptRunner.needed(ST.part, upTo)) return; await new Promise((r) => setTimeout(r, 50)); } } /* 0.15 MW.635: the sealed runner has finished (35 s at most) */,
     savePart, download, computeWorker: (modules, opts) => host.computeWorker(modules, opts),
     fileBase, undo: () => undoRedo(true), lastUndo: () => (hist.undoStack.length ? hist.undoStack[hist.undoStack.length - 1].label : null),
     foldUndo: () => { hist.undoStack.pop(); }, undoDepth: () => hist.undoStack.length /* PY.1 */, relabelUndo: (l) => { const e = hist.undoStack[hist.undoStack.length - 1]; if (e) e.label = l; } /* PY.2 */, dropRedo: () => { hist.redoStack.length = 0; } /* PY.2 */, rebuild: async () => { await ready; rebuild(); await built(); } /* PY.2 */, say: (s) => status(s), picture: () => ST.restore?.picture() /* 0.14 MW.357 */ });   // 0.9 SU.810b: a live link's pushes share one undo step; its update in the status bar
@@ -2190,6 +2583,7 @@ function init(root) {
     get restore() { return ST.restore; },   // 0.14 MW.357 (tests)
     get asm() { return ST.asm; }, get contactStudy() { return ST.contactStudy; }, get asmBuilds() { return ST.asmBuilds; }, get asmPlace() { return ST.asmPlace; }, get clashes() { return ST.clashes; }, get asmSel() { return ST.asmSel; }, A,
     get fasten() { return ST.fasten; },   // ORS4.16 (tests)
+    get view3d() { return ST.view; }, get asmCut() { return ST.asmCut; },   // MW.782 (tests)
     get workspace() { return ST.ws.id; }, setWorkspace, host, WS,
     surfaces: { receive: (doc, label) => { if (ST.ws.id !== 'surfaces' && !setWorkspace('surfaces')) return { ok: false, error: { key: 'nurbs.ui.err.failed', vars: { error: 'workspace' } } }; return surfacesReceive(host, doc, label); }, snapshot: () => surfacesSnapshot(host) },   // 0.9 DC.54: SuperCad Studio's Surfaces panel sends to / brings back from here (surfaces-pc.js)
     get compare() { return ST.compare; },   // 0.14 MW.147 (tests)
@@ -2202,8 +2596,8 @@ function init(root) {
     bodiesBlock: () => BUI.bodiesBlock(), hasFileColours: () => BUI.hasFileColours(),
     referenceState: () => { const l = referenceImports(ST.part); return l.length || ST.refSel ? { n: l.length, ids: l.map((q) => q.id), sel: ST.refSel || null, marks: ST.part.features.filter((f) => f.reference || f.refSolids).map((f) => [f.id, f.reference || null, f.refSolids || null]) } : null; },   // 0.14 MW.248
     get bodyFocus() { return ST.bodyFocus; },   // 0.14 MW.175 (input-partcraft.js keeps H while stepping; tests)
-    view: ST.view, editor, S, P, V, C, run, rebuild, editSketch, exitSketch, selectFeature, openText, commit, undoRedo, hist, asmHist, settings, editState, editAct, paramsUI,
-    clip: () => ST.clip, DUI, get section() { return ST.section; }, get handles() { return ST.handles; }, get cutterHandles() { return ST.cutterHandles; }, get deformHandles() { return ST.deformHandles; },   // 0.13 MW.56 (tests)
+    view: ST.view, editor, S, P, V, C, run, rebuild, editSketch, exitSketch, selectFeature, openText, commit, commitView: (l, fn) => commitView(l, fn) /* MW.788 */, commitAsm: (l, fn) => commitAsm(l, fn), undoRedo, hist, asmHist, settings, editState, editAct, paramsUI,
+    clip: () => ST.clip, DUI, get section() { return ST.section; }, get handles() { return ST.handles; }, get cutterHandles() { return ST.cutterHandles; }, get rimHandles() { return ST.rimHandles; }, get deformHandles() { return ST.deformHandles; },   // 0.13 MW.56 (tests)
     exportBytes: (kind) => { const m = keptMesh(ST.part, ST.regen, { hidden: false }); return kind === 'stl' ? X.stlBinary(m) : kind === '3mf' ? X.threeMf(m, 'part', { objects: threeMfObjects(ST.part, ST.regen, m, ST.part.name) }) : kind === 'step' ? X.stepFaceted(m, ST.part.name).text : null; },
     stepText: (schema = 'AP242') => exact.call('step', { part: ST.part, schema }).then((r) => r.text),
     // Studio Live (0.5 LV.20, live.js): someone else's edits landed in `part`; a joiner's part arrived; the session's messages

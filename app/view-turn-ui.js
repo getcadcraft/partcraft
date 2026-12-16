@@ -37,6 +37,7 @@ export function mountViewSettings({ dlg, t, settings, view, save, status }) {
     for (const [name, k] of Object.entries(SPEEDS)) { one(name).value = String(settings[k]); showSpeed(name); }
     one('pcMouseSet').value = settings.mouseSet;
     one('pcTurnStep').value = String(settings.turnStep);
+    one('pcRollStep').value = String(settings.rollStep);   // MW.664
     one('pcAboutSel').checked = !!settings.aboutSel;
     box.querySelector('[data-pc-own]').hidden = settings.mouseSet !== 'own';
     for (const b of ['left', 'middle', 'right']) one('pcOwn_' + b).value = settings.ownButtons[b];
@@ -61,6 +62,7 @@ export function mountViewSettings({ dlg, t, settings, view, save, status }) {
       if (tg.name === 'pcTurnStyle') status(t(tg.value === 'free' ? 'viewturn.status.free' : 'viewturn.status.upright'));
     } else if (tg.name === 'pcMouseSet') { keep({ mouseSet: tg.value }); status(mapWords(view.map, t)); }
     else if (tg.name === 'pcTurnStep') keep({ turnStep: Number(tg.value) });
+    else if (tg.name === 'pcRollStep') keep({ rollStep: Number(tg.value) });
     else if (tg.name === 'pcAboutSel') { keep({ aboutSel: tg.checked }); status(t(tg.checked ? 'viewturn.status.about_sel' : 'viewturn.status.about_view')); }
     else if (tg.name.startsWith('pcOwn_')) keep({ ownButtons: { ...settings.ownButtons, [tg.name.slice(6)]: tg.value } });
   });

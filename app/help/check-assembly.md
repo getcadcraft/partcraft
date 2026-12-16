@@ -3,7 +3,7 @@ title: Check an assembly for clashes and motion
 summary: Find parts that overlap with Clash or come closer than a gap with Clearance check, drag any joint's values to watch the motion, and sweep a joint through its range to find where parts collide.
 section: tasks
 order: 120
-keywords: find fasteners, fastener, recognise screws, nuts and washers, hardware, mark as fastener, socket reach, socket, wrench, spanner, tool access, can a socket reach it, bolt head, nut, clearance, clearance check, minimum gap, smallest gap, print in place, csv, export results, swing, interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose, simplify, simplified copy, shrinkwrap, envelope, share, protect, hide the inside, hand over
+keywords: find fasteners, fastener, recognise screws, nuts and washers, hardware, mark as fastener, socket reach, socket, wrench, spanner, tool access, can a socket reach it, bolt head, nut, clearance, clearance check, minimum gap, smallest gap, print in place, csv, export results, swing, interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose, simplify, simplified copy, shrinkwrap, envelope, envelope body, detail size, outer skin, share, protect, hide the inside, hand over, new part, one body, save assembly as a part, merge assembly
 ---
 
 Three checks run on the parts as they are placed: **Clash** looks for overlapping material right now, **Clearance check** (in the lab) lists parts that come closer than a gap, and the **motion check** moves one joint through its range and looks for overlaps along the way.
@@ -105,6 +105,14 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 - Contact is looked for **at the steps**: a thin part passed entirely between two steps is missed, so use more steps for thin parts.
 - It stops; it does not push, bounce or slide the parts, and it works out no forces.
 - The check uses the mesh kernel's faceted parts. Two round faces of the same size turning in each other can overlap by slivers: allow more overlap or ignore that pair.
+
+### Play a study, and drive motion from a script
+
+In the lab build (0.15).
+
+After **Run**, **Play** beside the **Step through the run** bar moves the assembly through the run in the time you gave the study, and **Pause** holds it.
+
+With the Python add-on on, a script can do what this card does: `cc.assembly_joints()` lists the joints with their limits, `cc.assembly_motion_study(...)` runs a study with the settings of the card and gives the rows and the first clash back as numbers, `cc.assembly_joint_set(...)` sets a joint value, and `cc.assembly_motion_show(...)` opens this card with a script's settings and plays them. The study a script runs changes nothing in the assembly; all the joint values one script run sets are one undo step. An AI assistant you connect has the same four tools. `cc.assembly_motion_video(...)` runs a study and saves it as **Save video** below does (saving needs the Export permission for an assistant). The Python scripting add-on's own help topic has an example.
 
 ## Save a video of the run
 
@@ -294,8 +302,41 @@ Things that follow from this: a part seen only from a direction between the 26 m
 
 {{ui:STL}}, {{ui:3MF}} or {{ui:STEP (faceted)}} saves one file named after the assembly with "-simplified". 3MF and STEP hold each piece on its own, with its name and color. STL is one mesh without names or colors. A STEP file made this way has flat faces only, not true cylinders.
 
+### New part: the assembly as one body
+
+In the lab. {{ui:New part}}, beside the save buttons, writes a PartCraft part file that holds one body: every part in the copy, joined where it stands, in one color. The file is named after the assembly and uses the assembly's unit. It has no components, joints or features: its history is that one body.
+
+1. Put the assembly in the pose you want and choose {{ui:Simplified copy}}.
+2. Set the ticks, then choose {{ui:Work out}}. The save buttons appear with the result.
+3. Choose {{ui:New part}} and save the file.
+4. PartCraft asks whether to open it. {{ui:Open it}} opens the new part, asking first about unsaved changes; {{ui:Stay here}} leaves you in the assembly.
+
+- It takes the pose on screen: a joint you turned or slid stays where you put it. An exploded view is not copied; the parts are taken where the joints hold them.
+- The body takes the default part color and no material, and no part names or colors go into it, whatever {{ui:Keep names and colors}} is set to.
+- A joined body with more triangles than one part can hold is refused: leave out small parts and try again. Very large assemblies have not been tried.
+- Hidden copies, and copies the configuration table leaves out, are not in the body. The ticks on the card count here too: untick {{ui:Leave out parts that cannot be seen}} to join every shown part, and {{ui:Fill inner hollows}} decides whether a closed empty space is filled.
+- Parts that touch become one solid. Parts that do not touch stay separate pieces of the same body, and the status line says how many. The geometry check then lists that body as holding loose pieces; this is expected.
+- The body is made of flat facets, so a round face is many small flat ones. It can be measured, sketched on where it is flat, cut and exported.
+- A part that is not a closed solid, or that has no shape (not built, or unloaded), is named and no file is written.
+
 PartCraft's own {{ui:Import}} makes one body of a whole file. To open a copy there, choose {{ui:One closed solid}} before saving: pieces that meet edge to edge, such as a lid flush with its box, do not make one closed body otherwise. The file name still carries the assembly's name: rename it if that should not travel.
 
 ### Not built
 
 Small holes and fillets are not taken off the outside ({{ui:Defeature}} does that on a single part). There is no link that updates the copy when the assembly changes, no exact copy with true curved faces, and the copy is not placed back into the assembly as a part.
+
+## Envelope body
+
+An envelope body is the outside of an assembly made as one light body and kept in the assembly, for checking the room it takes and for handing its shape to someone else. With an assembly open, choose {{ui:Envelope body}} beside {{ui:Simplified copy}} in the Assembly group (or type envelope in the command search), set the choices and choose {{ui:Make}}.
+
+- {{ui:Goes around}}: {{ui:The whole assembly}}, or {{ui:Chosen parts}} with a tick for each copy.
+- {{ui:Detail size}} (mm): 0 keeps every hole and opening; only what cannot be seen from outside is left out and closed hollows are filled. Over 0, the body is redrawn on a grid: holes and gaps narrower than about that size are filled, features thinner than it are dropped, and curves and slopes become steps. A thin ledge or plate that sticks out can be dropped this way, which leaves the body smaller than the parts: the card says by how much. A small detail size on a large assembly is made coarser, and the card says which size was used.
+- {{ui:Leave out parts under}} (mm): parts whose box diagonal is shorter are not wrapped. 0 leaves none out.
+
+The card shows the triangles before and after the detail size, the size, and whether the body is one piece. Parts that do not touch give separate closed pieces. A part that is not a closed solid is named and no body is made.
+
+The envelope is drawn see-through over the parts. {{ui:Show the envelope}} hides or shows it and is saved with the assembly; {{ui:Show the envelope on its own (view only)}} hides the parts on screen while ticked. It is not a part: the parts list, the mass and the interference check leave it out. When a part changes, the card says so; choose {{ui:Update}}. {{ui:Make}}, {{ui:Update}}, showing, hiding and {{ui:Remove envelope}} are each one {{ui:Undo}} step.
+
+{{ui:STL}}, {{ui:3MF}} or {{ui:STEP (faceted)}} saves the body alone, in a file named after the assembly with "-envelope". An assembly that holds an envelope body cannot be opened by an older PartCraft.
+
+Not tried: assemblies of more than 500 parts.

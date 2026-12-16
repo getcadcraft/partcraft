@@ -96,7 +96,7 @@ export function snapTo(asm, builds, world, instId, target) {
   if (asm.joints.some((j) => j.a.inst === instId || j.b.inst === instId)) throw new Error(t('asm.mate.err.joined', { name: inst.name }));
   const a = faceEnd(asm, builds, world, target.inst, target.point, target.n);
   const b = { inst: instId, plane: JSON.parse(JSON.stringify(rule.face)), ...(rule.axis ? { axis: { ...rule.axis } } : {}), ...(rule.at ? { at: [...rule.at] } : {}) };
-  const j = A.addJoint(asm, rule.joint, a, b, { angle: rule.angle, offset: rule.offset });
+  const j = A.addJoint(asm, rule.joint, a, b, { angle: rule.angle, offset: rule.offset, ox: rule.ox, oy: rule.oy });
   // the part is put where the joint puts it, so it stays there when nothing ties the target to the grounded part
   const FA = A.mateFrame(a, builds.get(asm.instances.find((i) => i.id === a.inst).part), partOf(asm, a.inst));
   const FB = A.mateFrame(b, builds.get(inst.part), asm.parts[inst.part].part);
@@ -126,6 +126,8 @@ export function ruleFromJoint(asm, builds, world, joint, side) {
   const th = found.q.inner ? threadsOnLine(o.b, o.W, o.p, o.n)[0] : null;
   const D = th ? th.d : 2 * found.q.r;
   const rule = { into, face: JSON.parse(JSON.stringify(mineEnd.plane)), dmin: +Math.max(0.001, D - SAME).toFixed(4), dmax: +(D + SAME).toFixed(4), joint: joint.type, angle: joint.angle || 0, offset: joint.offset || 0 };
+  if (joint.ox) rule.ox = joint.ox;   // 0.15 MW.743
+  if (joint.oy) rule.oy = joint.oy;
   if (mineEnd.axis) rule.axis = { ...mineEnd.axis }; else if (mineEnd.at) rule.at = [...mineEnd.at];
   if (th) rule.thread = th.d;
   return rule;

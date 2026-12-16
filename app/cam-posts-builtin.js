@@ -102,10 +102,15 @@ const TOOL_STOP = `
   end
 `;
 
-const CANNED = `
+// {dwell.ms|int} on a Fanuc-style control (P in milliseconds, no decimal point), {dwell.s} on LinuxCNC (P in seconds).
+const canned = (wait) => `
 on cycle-start
   if cycle.kind == drill
-    set code G81
+    if dwell.s
+      set code G82
+    else
+      set code G81
+    end
   else
     if cycle.kind == peck
       set code G83
@@ -126,10 +131,13 @@ on cycle-hole
     word {code}
   end
   word X{hole.x}~! Y{hole.y}~! Z{hole.z}~ R{hole.r}~
-  if code != G81
+  if cycle.kind != drill
     word Q{hole.q}~
   end
   if hole.first
+    if code == G82
+      word P${wait}
+    end
     word F{feed}~!
   end
   emit
@@ -153,6 +161,7 @@ extension nc
 line-numbers 10
 decimal-point yes
 canned-cycles yes
+dwell-cycles drill
 modal motion G0 G1 G2 G3
 modal retplane G98 G99
 modal feedmode G93 G94
@@ -193,7 +202,11 @@ on approach
     do rapid at.x??first.x at.y??first.y first.z
   end
 end
-${CANNED}${ROTARY_MOVES}
+${canned('{dwell.ms|int}')}
+on dwell
+  emit G4 P{dwell.ms|int}
+end
+${ROTARY_MOVES}
 on probe-move
   emit G31 X{x}~ Y{y}~ Z{z}~ F{f}~!
   raw #10{probe.n}=#506{probe.k}
@@ -245,6 +258,7 @@ extension ngc
 line-numbers off
 decimal-point no
 canned-cycles yes
+dwell-cycles drill
 modal motion G0 G1 G2 G3
 modal retplane G98 G99
 modal feedmode G93 G94
@@ -282,7 +296,11 @@ on approach
     do rapid at.x??first.x at.y??first.y first.z
   end
 end
-${CANNED}${ROTARY_MOVES}
+${canned('{dwell.s}')}
+on dwell
+  emit G4 P{dwell.s}
+end
+${ROTARY_MOVES}
 on probe-move
   emit G38.2 X{x}~ Y{y}~ Z{z}~ F{f}~!
   raw #<_pc{probe.n}>=#506{probe.k}
@@ -389,6 +407,10 @@ on probe-set
       comment Measured only, nothing set - read the probe position the control reports
     end
   end
+end
+
+on dwell
+  emit G4 P{dwell.s}
 end
 
 on end
@@ -570,6 +592,7 @@ extension h
 line-numbers 1 from 0 bare all
 decimal-point no
 canned-cycles yes
+dwell-cycles drill peck chipbreak
 helical-arcs lines
 
 on start
@@ -661,7 +684,7 @@ on cycle-hole
     raw   Q203={hole.top|sign} ;SURFACE COORDINATE
     raw   Q204={hole.clear2} ;2ND SET-UP CLEARANCE
     if cycle.kind == drill
-      raw   Q211=0 ;DWELL TIME AT DEPTH
+      raw   Q211={dwell.s??0} ;DWELL TIME AT DEPTH
     else
       raw   Q212=0 ;DECREMENT
       if cycle.kind == peck
@@ -670,7 +693,7 @@ on cycle-hole
         raw   Q213=0 ;BREAKS BEFORE RETRACTING
       end
       raw   Q205=0 ;MIN. PLUNGING DEPTH
-      raw   Q211=0 ;DWELL TIME AT DEPTH
+      raw   Q211={dwell.s??0} ;DWELL TIME AT DEPTH
       raw   Q208=0 ;RETRACTION FEED RATE
       raw   Q256=0.254 ;DIST. FOR CHIP BRKNG
     end
@@ -690,6 +713,11 @@ on cycle-end
   else
     set at.z cycle.init
   end
+end
+
+on dwell
+  raw CYCL DEF 9.0 DWELL TIME
+  raw CYCL DEF 9.1 DWELL {dwell.s}
 end
 
 on end
@@ -748,6 +776,10 @@ end
 
 on arc
   emit G{arc.g}~! X{x}~! Y{y}~! Z{z}~ I{arc.i} J{arc.j} F{f}~
+end
+
+on dwell
+  emit G4 P{dwell.s}
 end
 
 on end

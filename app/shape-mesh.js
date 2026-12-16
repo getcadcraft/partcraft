@@ -19,7 +19,8 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { shapeProblem, shapeSweep, shapeTubeSweep } from './shape.js';
+import { shapeProblem, shapeSweep, shapeTubeSweep, tubeProfiled } from './shape.js';
+import { tubeSpecs, tubeOutline, tubePoints, tubeSides } from './tube-profile.js';   // 0.15 MW.667
 import { t } from './i18n.js';
 
 export function installShapeMesh(FEATURES, lib) {
@@ -93,6 +94,24 @@ export function installShapeMesh(FEATURES, lib) {
       const r = f.diameter / 2;
       m = place(T(M.Manifold.sphere(r, res)), 0);
       surfs.push(MF.sphere(`${f.id}.side`, at(0, 0, 0), r)); // i18n-ignore: mesh face-group identifier, not shown
+    } else if (f.kind === 'tube' && tubeProfiled(f)) {   // 0.15 MW.667: other profiles, or a solid bar: the flat outline, drawn up
+      const H = f.height, { outer, inner } = tubeSpecs(f);
+      const rings = [tubePoints(tubeOutline(outer, 'side'), res)];
+      if (inner) rings.push(tubePoints(tubeOutline(inner, 'inner'), res).reverse());
+      let cs = T(new M.CrossSection(rings, 'EvenOdd'));
+      if (shapeSweep(f) < 360) {   // the angle cut: the part of the outline between two rays from the axis, so the wall keeps its section
+        const far = 10 * outer.size, a0 = (f.start || 0) * Math.PI / 180, phi = shapeSweep(f) * Math.PI / 180, k = Math.ceil(shapeSweep(f) / 30), wedge = [[0, 0]];
+        for (let i = 0; i <= k; i++) wedge.push([far * Math.cos(a0 + phi * i / k), far * Math.sin(a0 + phi * i / k)]);
+        cs = T(cs.intersect(T(new M.CrossSection([wedge], 'NonZero'))));
+      }
+      m = place(T(M.Manifold.extrude(cs, H)), dirSign < 0 ? -H : 0);
+      const base = at(0, 0, 0), top = at(0, 0, H * dirSign);
+      for (const s of tubeSides(f, { O, ex, ey, n }, dirSign)) {
+        if (s.axis) surfs.push(MF.cylinder(`${f.id}.${s.name}`, s.axis.o, up, s.axis.r)); // i18n-ignore: mesh face-group identifier, not shown
+        else { surfs.push(MF.plane(`${f.id}.${s.name}`, s.plane.n, s.plane.p)); if (s.outer) flat('side', s.plane.n, s.plane.p, s.entity); } // i18n-ignore: mesh face-group identifier, not shown
+      }
+      surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), base), MF.plane(`${f.id}.end`, up, top)); // i18n-ignore: mesh face-group identifier, not shown
+      flat('start', V.mul(up, -1), base); flat('end', up, top);
     } else if (f.kind === 'tube') {
       const ro = f.diameter / 2, ri = ro - f.wall, H = f.height;
       m = place(T(T(M.Manifold.revolve([[[ri, 0], [ro, 0], [ro, H], [ri, H]]], res, shapeSweep(f))).rotate([0, 0, f.start || 0])), dirSign < 0 ? -H : 0);   // 0.14 MW.458: sweep < 360 keeps the wall section

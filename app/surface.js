@@ -541,7 +541,10 @@ export function installSurface(FEATURES, lib) {
   const F = {
     form(f, ctx) {
       const { T, H } = ctx;
-      const res = formShape(ctx.oc, f.cage, { level: f.level, T });
+      // a mirror about a reference plane goes where that plane is now (MW.666); if it cannot, the cage stays as saved
+      const ref = f.cage.sym?.ref, plane = ref && ctx.refGeom?.get(ref.feature);
+      const cage = plane?.kind === 'plane' ? FM.followPlane(f.cage, { o: plane.frame.o, n: plane.frame.n }) || f.cage : f.cage;
+      const res = formShape(ctx.oc, cage, { level: f.level, T });
       const names = new SMap(H.hash);
       for (const x of res.faceMap) names.set(x.face, `${f.id}.face:${x.root}_${x.k}`);   // i18n-ignore: face names (identifiers saved in files)
       report(ctx, f, { form: res.report, count: res.report.patches });

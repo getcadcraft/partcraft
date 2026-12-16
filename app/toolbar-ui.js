@@ -33,8 +33,8 @@ export function mountToolbar(ctx) {
 
   // ---------------------------------------------------------------- toolbar
   const SKETCH_TOOLS = { 'tool-line': 'line', 'tool-rect': 'rect', 'tool-circle': 'circle', 'tool-arc': 'arc', 'tool-point': 'point', 'tool-centerline': 'centerline', 'tool-fillet': 'fillet', 'tool-dimension': 'dimension',
-    'tool-spline': 'spline', 'tool-cspline': 'cspline', 'tool-project': 'project', 'tool-intersect': 'intersect', 'tool-outline': 'outline', 'tool-trim': 'trim', 'tool-extend': 'extend', 'tool-offset': 'offset', 'tool-mirror': 'mirror', 'tool-polygon': 'polygon', 'tool-slot': 'slot', 'tool-lpattern': 'lpattern', 'tool-cpattern': 'cpattern',
-    'tool-ellipse': 'ellipse', 'tool-ellipse-arc': 'earc', 'tool-tangent-arc': 'tarc', 'tool-conic': 'conic', 'tool-ppattern': 'ppattern', 'tool-text': 'text', 'tool-freehand': 'freehand', 'tool-blend': 'blend',   // 0.13 MW.7: text   // ORS4.20
+    'tool-spline': 'spline', 'tool-cspline': 'cspline', 'tool-project': 'project', 'tool-intersect': 'intersect', 'tool-outline': 'outline', 'tool-swept': 'swept', 'tool-trim': 'trim', 'tool-extend': 'extend', 'tool-offset': 'offset', 'tool-mirror': 'mirror', 'tool-polygon': 'polygon', 'tool-slot': 'slot', 'tool-lpattern': 'lpattern', 'tool-cpattern': 'cpattern',
+    'tool-ellipse': 'ellipse', 'tool-ellipse-arc': 'earc', 'tool-tangent-arc': 'tarc', 'tool-conic': 'conic', 'tool-ppattern': 'ppattern', 'tool-text': 'text', 'tool-freehand': 'freehand', 'tool-blend': 'blend', 'tool-surface-line': 'surfline',   // 0.13 MW.7: text   // ORS4.20
     ...SHAPE_TOOLS };   // 0.13 ORS4.22: centre / three-point / rounded rectangles, more circles, polygons, slots, chamfers, endless lines
 
   /** Edit commands: enabled by context; a disabled one says why in its title. */
@@ -93,7 +93,9 @@ export function mountToolbar(ctx) {
       };
     }
     const f = ST.sel?.kind === 'feature' ? P.featureById(ST.part, ST.sel.id) : null;
-    const can = !f ? no(t('app.edit.select_copyable')) : C.COPYABLE.has(f.type) ? yes : no(t('app.edit.not_copyable', { name: f.name }));
+    const many = f && ST.hsel?.length > 1 && ST.hsel.includes(f.id) ? ST.hsel.map((id) => P.featureById(ST.part, id)).filter(Boolean) : f ? [f] : [];   // ORS4.35: a group of steps
+    const odd = many.find((g) => !C.COPYABLE.has(g.type));
+    const can = !f ? no(t('app.edit.select_step')) : odd ? no(t('app.edit.not_copyable_step', { name: odd.name })) : yes;
     const paste = ST.clip?.kind === 'features' ? yes : ST.clip ? no(t(ST.clip.kind === 'sketch' ? 'app.edit.clip_sketch_open_first' : 'app.edit.clip_part_to_asm', { what: clipWord })) : no(t('app.edit.nothing_to_paste_feature'));
     return {
       copy: can, cut: can, duplicate: can, paste, 'paste-in-place': paste,
@@ -108,6 +110,12 @@ export function mountToolbar(ctx) {
    *  RUN_FIRST is looked up before the mode guards (as the if-chain was), RUN_CMDS after them (as the switch was). */
   const RUN_FIRST = {
     'view-save': () => ST.namedViews?.save(),   // 0.14 MW.160
+    'view-home': () => ST.homeView?.go(),   // MW.664
+    'view-home-set': () => ST.homeView?.set(),
+    'view-home-reset': () => ST.homeView?.reset(),
+    'view-roll-left': () => ST.homeView?.roll(-1),
+    'view-roll-right': () => ST.homeView?.roll(1),
+    'view-level': () => ST.homeView?.level(),
     ...Object.fromEntries([1, 2, 3, 4].map((n) => ['view-saved-' + n, () => ST.namedViews?.goIndex(n - 1)])),
     'view-planes': () => { settings.planes = !settings.planes; persistSettings(); syncPlanes(); updateTools(); status(t(settings.planes ? 'app.planes.shown' : 'app.planes.hidden')); },
     'view-section': () => { ST.section.toggle(); updateTools(); },
@@ -117,6 +125,7 @@ export function mountToolbar(ctx) {
     'view-draft': () => { ST.draft.toggle('draft'); updateTools(); },
     'view-zebra': () => { ST.draft.toggle('zebra'); updateTools(); },
     'view-curvature': () => { ST.draft.toggle('curvature'); updateTools(); },
+    'view-symmetry': () => { ST.draft.toggle('symmetry'); updateTools(); },
     'view-hairs': () => { ST.hairs.toggle(); updateTools(); },   // 0.14 MW.528
     'view-continuity': () => { ST.continuity.toggle(); updateTools(); },   // 0.15 MW.641
     'view-measure': () => { if (ST.mode === 'sketch' || ST.mode === 'drawing') { status(t('app.measure.model_only')); return; } ST.measure.toggle(); updateTools(); },
@@ -128,6 +137,7 @@ export function mountToolbar(ctx) {
     'view-dimension': () => { ST.annot.startTool('dim'); updateTools(); },   // 0.14 MW.456
     'view-ordinate': () => { ST.annot.startTool('ord'); updateTools(); },
     'view-annots': () => { if (ST.mode !== 'model') { status(t('ui.annot.model_only')); return; } ST.annot.toggleShow(); updateTools(); },
+    'view-holes': () => { if (ST.mode !== 'model') { status(t('holes.model_only')); return; } ST.holes.togglePanel(); updateTools(); },
     'view-checks': () => { if (ST.mode !== 'model') { status(t('ui.checks.model_only')); return; } ST.checks.togglePanel(); updateTools(); },   // 0.14 MW.397
     'view-notes': () => { if (ST.mode !== 'model' && ST.mode !== 'assembly' && ST.mode !== 'sketch') { status(t('ui.notes.model_only')); return; } ST.notes.togglePanel(); updateTools(); },
     'view-compare': () => {   // 0.14 MW.147: one view tool at a time
@@ -144,6 +154,7 @@ export function mountToolbar(ctx) {
     'export-ccx': () => ccxExport(ctx.host),
     'export-scaled': (cmd) => ctx.printExport(cmd),
     'export-split': (cmd) => ctx.printExport(cmd),
+    'export-cut-threads': () => ST.threadExport?.open(),   // cosmetic threads cut in the exported file only
     'export-on-save': () => ST.exportOnSave?.open(),   // 0.14 MW.590
     'sketch-magnet': async () => {   // 0.8 SG.7+: Sketch › Magnet study… (magnet-study-ui.js on physics_PART_3's magnetSolve)
       if (ST.mode === 'assembly') { status(t('study.mag.ui.no_sketch'), true); return; }
@@ -170,10 +181,15 @@ export function mountToolbar(ctx) {
   const RUN_CMDS = {
     'my-objects': () => myObjects().open(),   // 0.13 PO.3
     'deleted-items': () => ctx.deletedItems.open(),   // 0.14 MW.295
+    'body-copy': () => ST.fixedBody.copy(),   // 0.15 MW.743
+    'body-paste': () => ST.fixedBody.paste(),
+    'body-save-part': () => ST.fixedBody.savePart(),
+    'drop-history': () => ST.fixedBody.dropHistory(),
     'restore-points': () => ST.restore?.open(),   // 0.14 MW.357
     'revert-saved': () => ST.restore?.revert(),   // 0.14 MW.357
     'link-save-back': () => ST.bimLink?.saveBack(),   // 0.10 SU.1814
-    'new': () => ctx.newPart(),
+    'new': () => (ST.designKind ? ST.designKind.onNew(ctx.newPart) : ctx.newPart()),   // 0.15 MW.392: then Part, Assembly or both
+    'design-kind': () => ST.designKind?.openDialog(),
     'close': () => ctx.newPart(true),   // 0.12 FX.666 (m-1711): close = back to an empty part (asks about unsaved changes)
     'std-part': () => ctx.openStandardPart(),
     'code-part': () => ctx.openPartFromCode(),   // 0.14 MW.454
@@ -181,7 +197,9 @@ export function mountToolbar(ctx) {
     'open-link': () => ST.openLink?.openAddress(),   // 0.14 MW.292
     'open-report': async () => { const r = ST.part?.openReport; if (!r) { status(t('openreport.none'), true); return; } const { showOpenReport } = await import('./open-report-ui.js'); await showOpenReport({ ask, el, download, view: ST.view, status }, r); },   // 0.14 MW.391
     'open-many-step': () => ctx.openManySteps(),   // SU.615
+    'several-files': () => ctx.openSeveralFiles(),   // MW.382
     'open': async () => { if (await confirmDiscard()) { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'PartCraft, .sc and .solidcraft designs, STEP, BREP, STL, OBJ, 3MF, 3DM, FreeCAD, SolidWorks, IGES, USD, Fusion, Inventor, CATIA, NX, Creo, ACIS, Solid Edge, Creo View, eDrawings, DWG, DXF and more', extensions: ['.json', '.step', '.stp', '.brep', '.stl', '.obj', '.3mf', '.3dm', '.fcstd', '.sldprt', '.sldasm', '.sc', '.solidcraft', '.igs', '.iges', '.usd', '.usda', '.usdc', '.usdz', '.f3d', '.f3z', '.ipt', '.iam', '.catpart', '.prt', '.ics', '.sat', '.sab', '.smt', '.smb', '.ad_prt', '.par', '.psm', '.asm', '.pvz', '.eprt', '.easm', '.dwg', '.dxf'] }] }); await ctx.openFromHost(hf); } },   // i18n-ignore: a file type label the OS shows; ORS4.5: .fcstd; ORS4.17: .sldprt, .sldasm
+    'open-no-points': () => ctx.openWithoutPoints(),   // 0.15 MW.731
     'save': () => ctx.savePart(),
     'save-older': () => ctx.saveOlder(),   // 0.11 DC.27
     'save-package': () => ctx.openPackage(),   // 0.14 MW.224 (package-ui.js)
@@ -202,12 +220,36 @@ export function mountToolbar(ctx) {
       const PUI = await import('./asm-print-ui.js');
       await PUI.openBodiesForPrinting({ el, ask, status, download }, { baseName: fileBase(), bodies, left: out.hidden || 0, reference: out.reference });
     },
+    'export-print-overview': async () => {   // 0.15 MW.758: the bodies of a part (an assembly answers in asm-ui.js)
+      if (ST.mode === 'sketch') exitSketch();
+      await built();
+      const regen = ST.regen, B = await import('./bodies.js');
+      const R = await import('./refbody-ui.js'), choice = await R.askReference({ ask, el }, regen ? B.exportBodies(ST.part, regen).reference : 0);
+      if (!choice) return;
+      const out = regen ? B.exportBodies(ST.part, regen, choice) : { skip: [] }, left = new Set(out.skip);
+      let bodies = (regen?.faceBody ? regen.bodies || [] : []).filter((b) => !left.has(b.id))
+        .map((b) => ({ id: b.id, name: B.bodyLabel(ST.part, b.id), color: b.colour || null, mesh: B.bodyMesh(regen, b.id) })).filter((b) => b.mesh);
+      if (!bodies.length && !regen?.faceBody && regen?.mesh) bodies = [{ id: 'part', name: ST.part.name || fileBase(), color: null, mesh: regen.mesh }];
+      const [UI, O] = await Promise.all([import('./print-overview-ui.js'), import('./print-overview.js')]);
+      const kept = ST.part.printChoice || null;
+      // 0.15 MW.798: a body whose own material is a plastic of the print materials prints in that one
+      const [{ ownMaterial }, { loadLists }] = await Promise.all([import('./body-material.js'), import('./print-lists.js')]);
+      for (const b of bodies) { const own = ownMaterial(ST.part, b.id), m = own && O.filamentNamed(own.name, loadLists().materials); if (m) b.material = m; }
+      await UI.openPrintOverview({ el, ask, status, download }, { baseName: fileBase(), mode: 'part', choice: kept, entries: () => O.bodyEntries(bodies, kept) });
+    },
     'export-flat-dxf': async () => {   // 0.14 MW.343: the part itself (an assembly answers in asm-ui.js)
       if (ST.mode === 'sketch') exitSketch();
       await built();
       if (!ST.regen?.mesh) { status(t('mw343.nothing')); return; }
       const FU = await import('./flat-parts-ui.js');
-      await FU.openFlatParts({ el, ask, status, download }, { baseName: fileBase(), entries: [{ name: ST.part.name || fileBase(), count: 1, build: ST.regen, material: ST.part.material?.name || '' }] });
+      // 0.15 MW.753: a part with Tab and slot joints is one solid here, so its plates are taken apart again, one drawing each
+      let entries = [{ name: ST.part.name || fileBase(), count: 1, build: ST.regen, material: ST.part.material?.name || '' }];
+      if (ST.M && ST.part.features.some((f) => f.type === 'tabslot' && ST.regen.results.get(f.id)?.status === 'ok')) {
+        const TS = await import('./tab-slot-export.js');
+        const plates = TS.plateEntries(ST.M, ST.part, ST.regen);
+        if (plates.length) entries = plates;
+      }
+      await FU.openFlatParts({ el, ask, status, download }, { baseName: fileBase(), entries });
     },
     'export-asm-pack': async () => {   // 0.14 MW.442: the bodies of a part arranged in a box (an assembly answers in asm-ui.js)
       if (ST.mode === 'sketch') exitSketch();
@@ -242,6 +284,7 @@ export function mountToolbar(ctx) {
     'boxlid-sizes': () => newFeature('boxlid', { mode: 'sizes' }),   // 0.13 MW.21
     'boxlid-opening': () => newFeature('boxlid', { mode: 'opening' }),
     'cutter': () => newFeature('cutter', {}),   // 0.13 MW.56
+    'keep-place-hardware': () => ST.keep?.toggle('hardware'),   // 0.15 MW.468
     'hardware-standoff': () => newFeature('hardware', { kind: 'standoff' }),   // 0.13 MW.30
     'hardware-clip': () => newFeature('hardware', { kind: 'clip' }),
     'hardware-hinge': () => newFeature('hardware', { kind: 'hinge' }),
@@ -249,25 +292,48 @@ export function mountToolbar(ctx) {
     'hardware-bracket': () => newFeature('hardware', { kind: 'bracket' }),   // 0.13 MW.92
     'hardware-hook': () => newFeature('hardware', { kind: 'hook' }),   // 0.13 MW.93
     'hardware-bearing': () => newFeature('hardware', { kind: 'bearing' }),   // 0.14 MW.138
+    'hardware-pulley': () => newFeature('hardware', { kind: 'pulley' }),   // 0.15 MW.774
     'hardware-spline': () => newFeature('hardware', { kind: 'spline' }),
     'hardware-cableclip': () => newFeature('hardware', { kind: 'cableclip' }),   // 0.14 MW.187
     'hardware-magnetpocket': () => newFeature('hardware', { kind: 'magnetpocket' }),
+    'hardware-nfcpocket': () => newFeature('hardware', { kind: 'nfcpocket' }),   // 0.15 MW.671
+    'hardware-spring': () => newFeature('hardware', { kind: 'spring' }),   // 0.15 MW.677
     'hardware-honeypanel': () => newFeature('hardware', { kind: 'honeypanel' }),
     'hardware-openbox': () => newFeature('hardware', { kind: 'openbox' }),
     'hardware-clamp': () => newFeature('hardware', { kind: 'clamp' }),   // 0.14 MW.459
     'hardware-handle': () => newFeature('hardware', { kind: 'handle' }),
     'hardware-seatpad': () => newFeature('hardware', { kind: 'seatpad' }),   // 0.14 MW.525
+    'hardware-cablechannel': () => newFeature('hardware', { kind: 'cablechannel' }),   // 0.15 MW.650
+    'hardware-cablechain': () => newFeature('hardware', { kind: 'cablechain' }),
+    'hardware-fanmount': () => newFeature('hardware', { kind: 'fanmount' }),   // 0.15 MW.646
+    'hardware-fanblank': () => newFeature('hardware', { kind: 'fanblank' }),   // 0.15 MW.646
+    'hardware-monitorplate': () => newFeature('hardware', { kind: 'monitorplate' }),   // 0.15 MW.646
+    'hardware-keyhole': () => newFeature('hardware', { kind: 'keyhole' }),   // 0.15 MW.645
+    'hardware-cleat': () => newFeature('hardware', { kind: 'cleat' }),
+    'hardware-adhesive': () => newFeature('hardware', { kind: 'adhesive' }),
+    'hardware-zipslot': () => newFeature('hardware', { kind: 'zipslot' }),
+    'hardware-zipanchor': () => newFeature('hardware', { kind: 'zipanchor' }),
+    'hardware-boardpegs': () => newFeature('hardware', { kind: 'boardpegs' }),   // 0.15 MW.794
+    'hardware-boardjoiner': () => newFeature('hardware', { kind: 'boardjoiner' }),   // 0.15 MW.805
+    'hardware-boardpanel': () => newFeature('hardware', { kind: 'boardpanel' }),
     'gear-spur': () => newFeature('gear', { kind: 'spur' }),   // 0.13 MW.18
     'gear-helical': () => newFeature('gear', { kind: 'helical' }),
     'gear-herringbone': () => newFeature('gear', { kind: 'herringbone' }),
     'gear-ring': () => newFeature('gear', { kind: 'ring' }),
     'gear-rack': () => newFeature('gear', { kind: 'rack' }),
     'knurl': () => newFeature('knurl', {}),
+    'edgeprofile': () => newFeature('edgeprofile', {}),   // 0.15 MW.335
     'dome': () => newFeature('dome', {}),   // 0.13 MW.43
     'outlines': () => newFeature('outlines', {}),   // 0.14 MW.387
     'scaleface': () => newFeature('scaleface', {}),   // 0.14 MW.400
+    'moveface': () => newFeature('moveface', {}),   // 0.15 MW.790
+    'splitface': () => newFeature('splitface', {}),   // 0.15 MW.820
+    'offsetface': () => newFeature('offsetface', {}),   // 0.15 ORS4.27
+    'mergefaces': () => newFeature('mergefaces', {}),
+    'resizehole': () => newFeature('resizehole', {}),   // 0.15 MW.811
     'deform': () => newFeature('deform', ST.pick?.kind === 'face' && ST.pick.flat && ST.pick.normal ? { dir: faceAxisDir(ST.pick, ST.regen?.mesh) } : {}),   // 0.14 MW.288: a flat face picked first gives the axis (its normal through its middle)
     'emboss': () => newFeature('emboss', {}),   // 0.13 ORS4.26
+    'qrcode': () => newFeature('qrcode', {}),   // 0.15 MW.648
     'shape-box': () => newFeature('shape', { kind: 'box' }),   // 0.13 MW.17
     'shape-cylinder': () => newFeature('shape', { kind: 'cylinder' }),
     'shape-cone': () => newFeature('shape', { kind: 'cone' }),
@@ -280,7 +346,9 @@ export function mountToolbar(ctx) {
     'plane': (cmd) => newFeature(cmd, {}),
     'axis': (cmd) => newFeature(cmd, {}),
     'point': (cmd) => newFeature(cmd, {}),
+    'points-table': () => ST.pointsTable?.open(),   // 0.15 MW.738
     'named-spot': () => ST.spots?.start(),   // 0.14 MW.270
+    'connector': () => ST.conn?.start(),   // 0.14 MW.370
     'helix': (cmd) => newFeature(cmd, {}),   // 0.13 MW.2
     'coil': (cmd) => newFeature(cmd, {}),
     'sweep': (cmd) => newFeature(cmd, {}),
@@ -296,14 +364,18 @@ export function mountToolbar(ctx) {
     'trimsurf': (cmd) => newFeature(cmd, {}),
     'gordon': (cmd) => newFeature(cmd, {}),
     'combine': (cmd) => newFeature(cmd, {}),
+    'slidepocket': (cmd) => newFeature(cmd, {}),   // 0.15 MW.735
     'movebody': (cmd) => newFeature(cmd, {}),
     'scalebody': (cmd) => newFeature(cmd, {}),
     'pathpattern': (cmd) => newFeature(cmd, {}),
     'split': (cmd) => newFeature(cmd, {}),   // 0.13 MW.16
+    'offsetbody': (cmd) => newFeature(cmd, {}),   // 0.15
     'removebody': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
     'envelope': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
     'cells': (cmd) => newFeature(cmd, {}),
+    'boundaryfill': (cmd) => newFeature(cmd, {}),   // 0.15
     'panels': (cmd) => newFeature(cmd, {}),   // 0.14 MW.427
+    'weld': (cmd) => newFeature(cmd, {}),   // 0.15
     'web': (cmd) => newFeature(cmd, {}),
     'sheetbase': (cmd) => newFeature(cmd, {}),
     'sheetflange': (cmd) => newFeature(cmd, {}),
@@ -315,7 +387,9 @@ export function mountToolbar(ctx) {
     'sheetcorner': (cmd) => newFeature(cmd, {}),   // ORS4.3
     'sheetconvert': (cmd) => newFeature(cmd, {}),   // ORS4.3
     'sheetseam': (cmd) => newFeature(cmd, {}),   // 0.14 MW.277
+    'sheetjoin': (cmd) => newFeature(cmd, {}),   // 0.15 MW.484
     'sheetrip': (cmd) => newFeature(cmd, {}),   // 0.14 MW.277
+    'sheetform': (cmd) => newFeature(cmd, {}),   // 0.15
     'rib': (cmd) => newFeature(cmd, {}),
     'member': (cmd) => newFeature(cmd, {}),
     'generated': (cmd) => newFeature(cmd, {}),
@@ -327,17 +401,21 @@ export function mountToolbar(ctx) {
     'dr-datum': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-fcf': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-finish': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-edge': (cmd) => ctx.drawingTool(cmd.slice(3)),   // MW.726
     'dr-detail': (cmd) => ctx.drawingTool(cmd.slice(3)),
     // ORS4.12: sheets and views (drawing-views-ui.js); flat and addsheet act at once, the others wait for clicks on a view
     'dr-section': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-asection': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-ssection': (cmd) => ctx.drawingTool(cmd.slice(3)),   // 0.14 MW.193
+    'dr-rsection': (cmd) => ctx.drawingTool(cmd.slice(3)),   // MW.752
+    'dr-vsection': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-breakrect': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-breakpoly': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-aux': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-breakout': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-break': (cmd) => ctx.drawingTool(cmd.slice(3)),
     'dr-flat': (cmd) => ctx.drawingTool(cmd.slice(3)),
+    'dr-from3d': (cmd) => ctx.drawingTool(cmd.slice(3)),   // MW.674
     'dr-addsheet': (cmd) => ctx.drawingTool(cmd.slice(3)),
     // 0.14 MW.311: screen-only looks of the sheet, kept in this browser's settings (never in the drawing); they work with or without a sheet open
     'dr-checkexport': () => ctx.checkExport(),   // 0.14 MW.304: Check an export (works with or without a sheet open)
@@ -374,6 +452,7 @@ export function mountToolbar(ctx) {
     'cpattern': () => newFeature('cpattern', {}),
     'pointpattern': () => newFeature('pointpattern', {}),   // 0.14 MW.540
     'lipgroove': () => newFeature('lipgroove', {}),   // 0.14 MW.148
+    'tabslot': () => newFeature('tabslot', {}),   // 0.15 MW.753
     'kerfbend': () => newFeature('kerfbend', {}),   // 0.14 MW.184
     'cellgrid': () => newFeature('cellgrid', {}),   // 0.13 MW.27
     'sheet-check': () => { if (ST.mode !== 'model') { status(t('sheet.check.model_only')); return; } ST.sheetCheck.togglePanel(); updateTools(); },   // 0.14 MW.294
@@ -392,6 +471,9 @@ export function mountToolbar(ctx) {
     'ask-pin': () => askPinCmd(ST, status, false), 'ask-pin-add': () => askPinCmd(ST, status, true), 'ask-unpin': () => { const h = ST.shellKit?.host; if (!h?.askPinned().items.length) { status(t('pc.pin.none_pinned')); return; } h.unpin(); status(t('pc.pin.unpinned')); },   // 0.15 MW.604
     'select-parallel': () => ctx.selectParallel(),   // 0.14 MW.120
     'select-by-rule': () => ctx.selectByRule(),   // 0.14 MW.309
+    'select-tangent': () => ctx.selectTangent(),   // 0.15 ORS4.34
+    'select-loop': () => ctx.selectLoop(),
+    'select-sharp': () => ctx.selectSharp(),
     'select-free': (cmd) => ctx.editAct(cmd),   // 0.14 MW.539
     'select-surplus': (cmd) => ctx.editAct(cmd),
     'asm-new': () => ctx.enterAssembly(),
@@ -403,7 +485,9 @@ export function mountToolbar(ctx) {
     'asm-couple': () => ST.asmLinks.couplingDialog(),   // ORS4.4
     'asm-fasten': () => { ST.placer?.stop(); ST.fasten.start(); },   // ORS4.16
     'asm-joint': () => ctx.asmStartJoint(),
+    'asm-tangent': () => ST.tangent?.start(),   // MW.82
     'asm-center': () => ST.center?.start(),   // 0.14 MW.395
+    'asm-frames': () => ST.asmFrames?.start(),   // MW.781
     'asm-group': () => ST.groupsUi?.start([]),   // 0.14 MW.366: Rigid group
     'asm-check': () => ctx.asmCheck(),
     'asm-clearance': () => { ST.asmClear.toggle(); updateTools(); },   // 0.14 MW.174
@@ -413,12 +497,16 @@ export function mountToolbar(ctx) {
     'asm-contact': () => { ST.contactStudy.toggle(); updateTools(); },
     'asm-slow': () => { ST.asmSlow.toggle(); updateTools(); },   // 0.13 MW.119
     'asm-simplify': () => { ST.asmSimplify.toggle(); updateTools(); },   // 0.14 MW.154
+    'asm-envelope': () => { ST.asmEnvelope.toggle(); updateTools(); },   // 0.15 MW.632
+    'asm-cut': () => { if (ST.mode === 'assembly') ST.cuts.start(); },   // MW.782
     'asm-fasteners': () => { ST.asmFasteners.toggle(); updateTools(); },   // 0.14 MW.142
+    'asm-stacks': () => { ST.asmStacks.toggle(); updateTools(); },   // 0.15 MW.747
     'asm-edit': () => ctx.asmEditPart(),
     'asm-close': () => ctx.closeAssembly(),
     'view-fit': () => { if (ST.mode === 'sketch') editor.fit(); else ST.view.fit(); },
     'view-body-next': () => ctx.stepBody(1),   // 0.14 MW.175: one body at a time
     'view-body-prev': () => ctx.stepBody(-1),
+    'view-invert-hidden': () => ctx.invertHidden(),   // 0.15 MW.720
     'view-normal': normalTo,
   };
   async function run(cmd) {
@@ -430,7 +518,7 @@ export function mountToolbar(ctx) {
     if (ST.ws !== WS.DESIGN && ctx.wsCall('command', cmd, ctx.host) === true) return;
     if (WS.workspaceOfCmd(cmd)) return;
     if (ST.measure?.active && !/^(view-|export-|undo$|redo$|save$)/.test(cmd)) ST.measure.stop();
-    if (ST.placing?.active && !/^view-(fit|normal|iso|front|back|top|bottom|right|left|planes|light|saved)/.test(cmd)) ST.placing.stop();   // 0.14 MW.268: any tool start ends a waiting shape (looking round does not)
+    if (ST.placing?.active && !/^view-(fit|normal|iso|front|back|top|bottom|right|left|planes|light|saved|home|roll|level)/.test(cmd)) ST.placing.stop();   // 0.14 MW.268: any tool start ends a waiting shape (looking round does not)
     // PERF.78 (perf-finish-11 r2): the commands are two tables, looked up where the if-chain and the switch stood, so the order of the
     // checks between them (assembly exports, arc / sketch tools, the exact-kernel-only features) is the same as before
     const early = Object.hasOwn(RUN_FIRST, cmd) ? RUN_FIRST[cmd] : null;

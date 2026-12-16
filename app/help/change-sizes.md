@@ -3,7 +3,7 @@ title: Change sizes without opening the sketch
 summary: Drive a part from the numbers in the right panel: sketch dimensions, depths, counts and angles, how to plan a part so the right numbers drive it, and where parameters and equations take over.
 section: tasks
 order: 100
-keywords: parameters, driving dimensions, design intent, change size, equations, global variables, design table, configurations, resize, modify dimension
+keywords: drag handles, arrows, fillet radius, hole diameter, wall thickness, parameters, driving dimensions, design intent, change size, equations, global variables, design table, configurations, resize, modify dimension
 ---
 
 Every size in a PartCraft part is a number you can change later: the dimensions in its sketches and the settings of its features. You do not need to open a sketch to change its dimensions.
@@ -38,7 +38,22 @@ Select an Extrude in the history (or click it in the view, then its row) and an 
 
 A Revolve gets a curved arrow at the end of its turn: drag it round the axis to change the angle, in whole degrees from 1° to 360°.
 
-Or click into the box beside the arrow, type a value (or `=` and an equation) and press {{key:Enter}}. There is no arrow on an Extrude that goes **Through all** or up to a face, or on a value an equation drives: change those on the right.
+Other features get arrows for their sizes too, standing on the model, each with its own box. The arrows of a Fillet, Chamfer, Hole and Shell, and a pattern's **Count** arrow, are new (in the lab):
+
+| Select | Arrows |
+|---|---|
+| Fillet | **Radius** (or **Width**, on a fillet given by width), where the first round meets the flat face beside it: drag away from the old edge for a bigger one |
+| Chamfer | **Distance**, where the first bevel meets the flat face beside it: drag away from the old edge for a bigger one |
+| Hole | **Diameter** on the rim of the first hole and **Depth** on its floor. A Through all hole has no depth arrow; a tapped hole has no diameter arrow (its thread size sets it) |
+| Shell | **Wall**, on an inner face such as the floor |
+| Draft | **Angle**, on the first drafted face |
+| Split | **Offset** of the single cut from its plane, on the cut |
+| Linear pattern | **Spacing** on the second copy and **Count** past the last one, on a pattern of features with a typed spacing that runs one way |
+| Circular pattern | **Angle** on a part turn, and **Count**: drag round the axis, one copy at a time (a pattern of features, not of whole bodies) |
+
+Sizes move in the same steps of a tenth of their size (a pattern's spacing in whole millimeters, an angle in whole degrees); a count moves in whole copies and stops at 2. If you drag to a size the part cannot be built with, such as a radius too big for the edge, letting go keeps the old value and the status bar says why.
+
+Or click into the box beside an arrow, type a value (or `=` and an equation) and press {{key:Enter}}. There is no arrow on an Extrude that goes **Through all** or up to a face, or on a value an equation drives: change those on the right.
 
 ## The numbers that drive a part
 
@@ -68,6 +83,6 @@ The numbers you give are the ones you can change. A few habits make later change
 - **One number driving several:** use parameters and equations: [Drive a part with parameters](topic:parameters).
 - **Several sizes of one part:** save each as a [configuration](topic:design-tables); they are kept in the part file.
 - **Arithmetic in a number box:** type `40/2` and the box takes 20; see [what a size box reads](topic:relations-dimensions). Start it with `=`, as in `=width / 2`, to keep it as an equation; see [Equations both ways](topic:equations-two-way).
-- **Inch units:** the part shows millimeters. Type `2in` or `1 1/2in` in a size box and it is turned into millimeters. After `=`, and in a parameter, put the unit on a number such as `0.375in`.
+- **Other units:** size boxes show the part's own unit (see [Show and type sizes](topic:part-units)). Whatever it is, you can type `2in` or `1 1/2in` in a size box. After `=`, and in a parameter, write an inch fraction as a decimal (`0.375in`) or as `(3/8)*1in`.
 
 See [What is not built yet](topic:not-built-yet).

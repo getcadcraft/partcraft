@@ -4,10 +4,12 @@
  * (param-sweep-ui.js) hands in the way of building a part. The open part is never changed: every row is built on a copy made by
  * the variant pack's variantPart() (variants.js), with the part's equations and rules applied as for a configuration.
  *
- *   sweepable(params)             → [{ name, value }]   the parameters that can be stepped: plain numbers (not formulas)
+ *   sweepable(params, part?)      → [{ name, value }]   the parameters that can be stepped: plain numbers (not formulas); with
+ *                                   the part, its picture parameters too ({ name, value: drawing name, pictures: [names] }),
+ *                                   which step through every drawing (0.15 MW.690: a row's value is then the drawing's name)
  *   specValues(spec)              → { values } | { error }   spec = { name, mode: 'range', start, end, steps } or
  *                                   { name, mode: 'list', list }   (list: numbers split by commas, semicolons or spaces)
- *   sweepPlan(params, specs, max) → { ok, errors[], names[], rows: [{ <name>: value }], total, capped }
+ *   sweepPlan(params, specs, max, part?) → { ok, errors[], names[], rows: [{ <name>: value }], total, capped }
  *                                   one or two parameters (every combination, the first one slowest), at most `max` rows
  *   runSweep(part, rows, opts)    → { results[], stopped }
  *       opts.build      async (part) → the regenerate() result; required
@@ -30,17 +32,23 @@ import { literal, formatNumber } from './expr.js';
 import { meshMass } from './measure.js';
 import { exportBodies, exportRegen } from './bodies.js';
 import { massOf } from './bom.js';
+import { weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798
 import { partAdapter } from './params-part.js';
 import { evaluateExpects } from './expect.js';
+import { picList, picByName, choiceOf } from './picture-params.js';   // 0.15 MW.690
 import { t } from './i18n.js';
 
 export const SWEEP_MAX = 200;
 export const MEASURES = ['volume', 'mass', 'area', 'sizeX', 'sizeY', 'sizeZ', 'comX', 'comY', 'comZ'];
 
-export function sweepable(params) {
+export function sweepable(params, part = null) {
   const vals = params ? evaluateVars(params).values : new Map();
-  return (params?.vars || []).filter((v) => isDriving(v) && Number.isFinite(vals.get(v.name))).map((v) => ({ name: v.name, value: vals.get(v.name) }));
+  const nums = (params?.vars || []).filter((v) => isDriving(v) && Number.isFinite(vals.get(v.name))).map((v) => ({ name: v.name, value: vals.get(v.name) }));
+  const pics = picList(part).filter((p) => p.items.length > 1).map((p) => ({ name: p.name, value: choiceOf(part, p).item.name, pictures: p.items.map((x) => x.name) }));
+  return [...nums, ...pics];
 }
+/** A row's value as text: a number, or a picture parameter's drawing name. */
+export const valueText = (v) => (typeof v === 'string' ? v : formatNumber(v));
 
 const number = (s) => { const v = literal(String(s ?? '').trim()); return v === null || !Number.isFinite(v) ? null : v; };
 const tidy = (x) => Number(x.toPrecision(12));
@@ -67,16 +75,17 @@ export function specValues(spec, max = SWEEP_MAX) {
   return { values, total: n };
 }
 
-export function sweepPlan(params, specs, max = SWEEP_MAX) {
+export function sweepPlan(params, specs, max = SWEEP_MAX, part = null) {
   const out = { ok: false, errors: [], names: [], rows: [], total: 0, capped: false };
-  const may = new Set(sweepable(params).map((v) => v.name));
+  const list0 = sweepable(params, part), may = new Set(list0.map((v) => v.name));
   const list = (specs || []).filter((s) => s && s.name).slice(0, 2);
   if (!list.length) out.errors.push(t('psweep.err.none'));
   if (list.length === 2 && list[0].name === list[1].name) out.errors.push(t('psweep.err.twice', { name: list[0].name }));
   const axes = [];
   for (const s of list) {
     if (!may.has(s.name)) { out.errors.push(t('psweep.err.not_offered', { name: s.name })); continue; }
-    const r = specValues(s, max);
+    const pics = list0.find((v) => v.name === s.name).pictures;
+    const r = pics ? { values: pics.slice(0, max), total: pics.length } : specValues(s, max);
     if (r.error) out.errors.push(r.error); else axes.push({ name: s.name, values: r.values, total: r.total });
   }
   if (out.errors.length) return out;
@@ -98,6 +107,17 @@ const offNow = (part) => (part.features || []).filter((f) => f.suppressed).map((
 /** A copy of `base` with `values` put in as a configuration would (rules and equations applied); the open part is not touched.
  * Also what a version offered by an assistant is built from and applied with (version-tools.js, 0.14 MW.398). */
 export const sweepVariant = (base, values) => variantPart(base, { name: base.configs?.active || '', values, off: offNow(base) });
+/** The copy for one row: the drawings chosen first (rules and equations then see them), the numbers as a configuration would. */
+function variantOfRow(base, values) {
+  const pics = Object.entries(values).filter(([, v]) => typeof v === 'string');
+  if (!pics.length) return sweepVariant(base, values);
+  const own = structuredClone(base);
+  for (const [n, drawing] of pics) { const q = picByName(own, n), i = q ? q.items.findIndex((x) => x.name === drawing) : -1; if (i >= 0) { q.chosen = i; delete q.follow; } }
+  const nums = Object.fromEntries(Object.entries(values).filter(([, v]) => typeof v === 'number'));
+  if (Object.keys(nums).length || own.params) return sweepVariant(own, nums);
+  const ap = partAdapter.sync(own);
+  return { part: own, errors: (ap.errors || []).map((e) => `${e.where}: ${e.message}`), refused: [], adjusted: [], ruleOff: [] };
+}
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 function boxOf(mesh) {
@@ -110,7 +130,7 @@ function boxOf(mesh) {
 function roundedCounts(part, values) {
   const out = [], targets = partAdapter.targets(part);
   for (const l of part.params?.links || []) {
-    const name = l.expr.trim(), v = values[name], tg = targets.get(l.target);
+    const name = l.expr.trim(), v = typeof values[name] === 'number' ? values[name] : undefined, tg = targets.get(l.target);
     if (v === undefined || Number.isInteger(v) || !tg || !(tg.integer || tg.kind === 'count')) continue;
     const line = t('psweep.rounded', { name, value: formatNumber(v), n: formatNumber(Math.round(v)) });
     if (!out.includes(line)) out.push(line);
@@ -123,7 +143,7 @@ async function sweepRowResult(base, values, index, opts) {
   for (const k of MEASURES) res[k] = null;
   const fail = (message, feature = '') => { res.message = message; res.feature = feature; return res; };
   // the features that are off now stay off (a part whose configurations control features would otherwise turn all on)
-  const ap = sweepVariant(base, values);
+  const ap = variantOfRow(base, values);
   if (ap.refused.length) return fail(ap.refused.join(' '));
   if (ap.errors.length) return fail(ap.errors.join('; '));
   const ended = ap.part.params ? evaluateVars(ap.part.params).values : new Map();
@@ -148,6 +168,7 @@ async function sweepRowResult(base, values, index, opts) {
   [res.sizeX, res.sizeY, res.sizeZ] = [0, 1, 2].map((k) => finite(bb.max[k] - bb.min[k]));
   const density = ap.part.material?.density;
   res.mass = density && res.volume !== null ? massOf(res.volume, density) : null;
+  if (hasBodyMaterials(ap.part)) { const w = weighPart(ap.part, regen); if (w.own) res.mass = w.grams; }   // MW.798
   if (ap.part.expects?.length) {
     const checks = evaluateExpects(ap.part, regen);
     res.conditions = { ok: checks.every((c) => c.ok === true), failed: checks.filter((c) => c.ok !== true).map((c) => c.what || c.text) };
@@ -206,7 +227,7 @@ const HEADS = { volume: 'volume_mm3', mass: 'mass_g', area: 'area_mm2', sizeX: '
 export function sweepCsv(names, results) {
   const cond = results.some((r) => r.conditions);
   const head = [...names, 'built', ...MEASURES.map((k) => HEADS[k]), ...(cond ? ['conditions_failed'] : []), 'failed_feature', 'message'];   // i18n-ignore: column names of a data file
-  const num = (v) => (v === null || v === undefined ? '' : formatNumber(v));
+  const num = (v) => (v === null || v === undefined ? '' : valueText(v));
   const lines = [head, ...results.map((r) => [
     ...names.map((n) => num(r.values[n])), r.ok ? 'yes' : 'no', ...MEASURES.map((k) => num(r[k])),   // i18n-ignore: values of a data file
     ...(cond ? [r.conditions ? r.conditions.failed.join('; ') : ''] : []), r.feature, r.ok ? r.adjusted : r.message])];
@@ -222,7 +243,7 @@ export function configRow(part, values, name) {
 
 /** A name for that configuration that does not replace another one with other values. */
 export function configName(part, values) {
-  const base = CF.cleanName(Object.entries(values).map(([k, v]) => `${k} ${formatNumber(v)}`).join(', '));
+  const base = CF.cleanName(Object.entries(values).map(([k, v]) => `${k} ${valueText(v)}`).join(', '));
   const rows = part.configs?.rows || [];
   let name = base;
   for (let i = 2; ; i++) {

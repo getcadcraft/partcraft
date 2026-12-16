@@ -14,9 +14,11 @@
  * The two pieces are added to the part as two disjoint tools; the part's volume is the sum. Round shapes are facets (Curves setting).
  */
 import * as V from './vec.js';
-import { boxlidProblem, postCentres, postTop, mountCentres, headD } from './boxlid.js';
+import { boxlidProblem, postCentres, postTop, mountCentres, headD, sealRoom } from './boxlid.js';
+import { snapOf, slideOf, slideFacts, sealDims, latchFacts, stackOf, STACK_RIM, LATCH_SLIT } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
 import { SCREWS } from './hardware.js';
 import { screwDims, screwPlug, screwSocket, gripOutline, loopCircle } from './boxlid-screw.js';   // 0.14 MW.462
+import { CAP_STYLES, capSolids } from './boxlid-caps.js';   // 0.15: screw-on and bayonet caps
 import { t } from './i18n.js';
 
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
@@ -29,6 +31,31 @@ export function rrect(L, W, r, n, cx = 0, cy = 0) {
   const corners = [[x - r, y - r, 0], [-x + r, y - r, Math.PI / 2], [-x + r, -y + r, Math.PI], [x - r, -y + r, 1.5 * Math.PI]];
   for (const [ox, oy, a0] of corners) for (let i = 0; i <= n; i++) { const a = a0 + (Math.PI / 2) * i / n; p.push([cx + ox + r * Math.cos(a), cy + oy + r * Math.sin(a)]); }
   return p;
+}
+
+/**
+ * A closed ring swept round a rounded rectangle L x W (corner radius r, `n` facets per corner). `profile` is a closed polygon of [d, z]:
+ * d is the offset from the outline (+ outward), z the height. Every profile corner becomes one loop of the same count of points.
+ */
+function ringSolid(M, T, L, W, r, n, profile) {
+  const loop = (d) => {
+    if (!(r > 1e-9)) return rrect(L + 2 * d, W + 2 * d, 0, n);
+    return rrect(L + 2 * d, W + 2 * d, Math.max(r + d, 1e-4), n);
+  };
+  const loops = profile.map(([d]) => loop(d)), m = loops[0].length, K = profile.length;
+  const pos = new Float32Array(K * m * 3), tri = new Uint32Array(K * m * 6);
+  loops.forEach((l, k) => l.forEach(([x, y], i) => pos.set([x, y, profile[k][1]], (k * m + i) * 3)));
+  let t0 = 0;
+  for (let k = 0; k < K; k++) for (let i = 0; i < m; i++) {
+    const a = k * m + i, b = k * m + (i + 1) % m, c = ((k + 1) % K) * m + (i + 1) % m, d = ((k + 1) % K) * m + i;
+    tri.set([a, b, c, a, c, d], t0); t0 += 6;
+  }
+  let solid = T(new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: pos, triVerts: tri })));
+  if (solid.volume() < 0) {   // the profile ran the other way round: turn every triangle over
+    for (let i = 0; i < tri.length; i += 3) { const s = tri[i + 1]; tri[i + 1] = tri[i + 2]; tri[i + 2] = s; }
+    solid = T(new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: pos, triVerts: tri })));
+  }
+  return solid;
 }
 
 /**
@@ -122,6 +149,17 @@ export function installBoxlidMesh(FEATURES, lib) {
       const bb = ctx.body.boundingBox();
       rimBox = { min: [...bb.min], max: [...bb.max] };
     }
+    if (CAP_STYLES.includes(f.style)) {   // 0.15: the neck on the box and the cap over it, beside each other like every lid
+      const hollow = T(T(outer.extrude(f.height)).subtract(T(T(opening.extrude(f.height - f.floor + 1)).translate([0, 0, f.floor]))));
+      const made = capSolids(M, T, f, hollow, { res });
+      if (made.box.status() !== 'NoError' || made.lid.status() !== 'NoError' || made.box.isEmpty() || made.lid.isEmpty()) fail(t('boxlid.err.not_solid'));
+      const q = made.lid.boundingBox();
+      const moved = T(made.lid.translate([f.length / 2 + made.past + f.gap - q.min[0], 0, 0]));
+      const both = T(M.Manifold.union([made.box, moved]));
+      const placed = T(T(T(both.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
+      ctx.candidates.set(f.id, []);
+      return { tools: [{ m: placed, op: 'add', surfs: [] }] };
+    }
     const T0 = f.thick, D = f.depth;
     const ext = (cross, h, z) => T(T(cross.extrude(h)).translate([0, 0, z]));
     const parts = [];
@@ -139,7 +177,18 @@ export function installBoxlidMesh(FEATURES, lib) {
       } else if (sd.zone > f.height - f.floor) fail(t('boxlid.err.depth', { max: +(f.height - f.floor).toPrecision(6) }));
       sock = screwSocket(M, T, sd, { res });
     }
-    const plateOut = (f.style === 'cap' || f.style === 'both') ? off(outer, c + wallT) : screw ? gripOutline(M, T, outer, f, sd.rPlug[1]) : outer;
+    // 0.15 MW.644: the snap bead and the sliding lid (typed sizes only; boxlidProblem refused the rest)
+    const snap = f.style === 'snap' ? snapOf(f) : null;
+    const slide = f.style === 'slide' ? { ...slideFacts(f), ...slideOf(f) } : null;
+    const rectCs = (x0, x1, y0, y1) => cs([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    let slidePlate = null;
+    if (slide) {
+      const L = f.length, hw = f.width / 2 - w + slide.groove - c;
+      const reach = T(M.CrossSection.union([off(opening, slide.groove - c), rectCs(-L / 2 - 1, 0, -hw, hw)]));
+      slidePlate = T(T(reach.intersect(rectCs(-L / 2, L / 2 - w - c, -hw, hw))).intersect(outer));
+    }
+    const plateOut = (f.style === 'cap' || f.style === 'both') ? off(outer, c + wallT) : screw ? gripOutline(M, T, outer, f, sd.rPlug[1])
+      : snap ? off(outer, c + snap.skirtWall) : slide ? slidePlate : outer;
     parts.push(ext(plateOut, T0, 0));
     if (screw) {
       const plug = T(screwPlug(M, T, sd, { z0: T0, res, ext: 0.4 }));
@@ -154,10 +203,61 @@ export function installBoxlidMesh(FEATURES, lib) {
       const skirt = T(off(outer, c + wallT).subtract(off(outer, c)));
       parts.push(ext(skirt, D, T0));
       if (f.style === 'both') { const core = off(opening, -c); if (core.isEmpty()) fail(t('boxlid.err.clearance')); parts.push(ext(core, D, T0)); }
+    } else if (snap) {
+      parts.push(ext(T(off(outer, c + snap.skirtWall).subtract(off(outer, c))), D, T0));
+      const b = snap.bead, z = T0 + D - 3 * b, e = c + snap.skirtWall / 2;   // the bead reaches into the skirt's wall so the two are one solid
+      parts.push(ringSolid(M, T, f.length, f.width, f.radius, n, [[e, z], [c, z], [c - b, z + b], [c - b, z + 2 * b], [c, z + 3 * b], [e, z + 3 * b]]));
     }
     let lid = parts.length === 1 ? parts[0] : T(M.Manifold.union(parts));
     if (screw && sd.hole > 0) {   // the open ring: the hole goes through the plug and the plate
       lid = T(lid.subtract(T(T(M.Manifold.cylinder(T0 + sd.lp + 2, sd.hole, sd.hole, res)).translate([plugC[0], plugC[1], -1]))));
+    }
+    if (slide) {
+      const L = f.length, inW = f.width - 2 * w, px = -L / 2 + Math.max(w, f.radius);
+      // a shallow scoop across the plate near the open end, for a finger nail to pull on
+      const deep = Math.min(T0 / 2, 1.2), half = 4, R0 = (half * half + deep * deep) / (2 * deep), len = Math.min(14, inW * 0.6);
+      const scoop = T(T(T(M.Manifold.cylinder(len, R0, R0, res, true)).rotate([90, 0, 0])).translate([px + 3 + half, 0, T0 + R0 - deep]));
+      lid = T(lid.subtract(scoop));
+      if (slide.click) {   // a 45° ridge on each tongue, near the open end
+        const h = slide.bump, x0 = px + 3 + h + c, wide = slide.groove - c;
+        for (const side of [-1, 1]) {
+          const y = side * (inW / 2 + wide / 2);
+          const prism = T(T(T(new M.CrossSection([ccw([[-h, -0.05], [h, -0.05], [0, h]])], 'Positive')).extrude(wide, 0, 0, [1, 1], true)).rotate([90, 0, 0]));
+          lid = T(M.Manifold.union([lid, T(prism.translate([x0, y, T0]))]));
+        }
+      }
+    }
+    if (f.seal && (f.style === 'plug' || f.style === 'both')) {   // the groove for the cord, round the plug
+      const bb = opening.bounds(), half = Math.min(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]) / 2 - c;
+      const sl = sealDims(f, { ring: f.style === 'plug' ? Math.min(wallT, half) : half });
+      if (sl.error) fail(t(sl.error[0], sl.error[1] || {}));
+      const core = off(opening, -c), inside = off(opening, -c - sl.cut);
+      const band = T(off(core, 0.01).subtract(inside));
+      lid = T(lid.subtract(ext(band, sl.width, T0 + (D - sl.width) / 2)));
+    }
+    // 0.15 MW.740: latches (the hooks on the lid) and the stacking rim; typed sizes only (boxlidProblem refused the rest)
+    const latch = f.latch && !opening2 ? latchFacts(f) : null;
+    const stack = f.stack && !opening2 ? stackOf(f) : null;
+    // a prism of a (d, z) profile, `wide` along a side: d is measured outwards from the wall face of side (axis, sign)
+    const onSide = (profile, wide, sign) => {
+      const flat = T(T(T(new M.CrossSection([ccw(profile)], 'Positive')).extrude(wide, 0, 0, [1, 1], true)).rotate([90, 0, 0]));
+      const turn = latch.axis === 'x' ? (sign > 0 ? 0 : 180) : (sign > 0 ? 90 : 270);
+      return T(T(flat.translate([latch.half, 0, 0])).rotate([0, 0, turn]));
+    };
+    if (latch) {
+      const p = latch.catch, a = latch.reach, arm = p + c, out = arm + latch.thick, z0 = T0 - Math.min(T0 / 2, 0.2), tip = T0 + a;
+      for (const side of latch.sides) {
+        const s = latch.axis === 'y' ? -side : side;   // the lid is printed turned over
+        if (f.style === 'cap') lid = T(lid.subtract(onSide([[c - 0.05, T0], [c + wallT + 0.05, T0], [c + wallT + 0.05, T0 + D + 1], [c - 0.05, T0 + D + 1]], latch.width + 2 * LATCH_SLIT, s)));
+        const tab = onSide([[-0.5, 0], [out, 0], [out, T0], [-0.5, T0]], latch.width, s);
+        const hook = onSide([[arm, z0], [out, z0], [out, tip], [arm, tip], [c, tip - p], [c, tip - 2 * p], [arm, tip - 3 * p]], latch.width, s);
+        lid = T(M.Manifold.union([lid, tab, hook]));
+      }
+    }
+    if (stack) {
+      const R = STACK_RIM;
+      const ring = T(T(outer.subtract(cs(rrect(f.length - 2 * R, f.width - 2 * R, Math.max(f.radius - R, 0), n)))).intersect(plateOut));
+      lid = T(M.Manifold.union([lid, ext(ring, stack.stackDepth + 0.01, -stack.stackDepth)]));
     }
     // 0.13 MW.94: screw posts. The post footprint is a circle bridged to its wall(s) by a web a post wide, clipped to the box's outline.
     const posts = !opening2 ? postCentres(f) : [];
@@ -181,7 +281,8 @@ export function installBoxlidMesh(FEATURES, lib) {
       const sc = SCREWS[f.postScrew];
       const holes = [];
       for (const [x, y] of cut) {
-        holes.push(T(T(M.Manifold.cylinder(T0 + D + 4, sc.clear / 2, sc.clear / 2, res)).translate([x, y, -2])));
+        const under = stack ? stack.stackDepth : 0;
+        holes.push(T(T(M.Manifold.cylinder(T0 + D + 4 + under, sc.clear / 2, sc.clear / 2, res)).translate([x, y, -2 - under])));
         if (f.lidHole === 'countersunk') {
           const head = headD(f.postScrew), cone = (head - sc.clear) / 2, e = 1;   // a 90 degree cone, opening on the outside face (z = 0)
           holes.push(T(T(M.Manifold.cylinder(cone + e, head / 2 + e, sc.clear / 2, res)).translate([x, y, -e])));
@@ -190,7 +291,14 @@ export function installBoxlidMesh(FEATURES, lib) {
       lid = T(lid.subtract(T(M.Manifold.union(holes))));
     }
     if (lid.status() !== 'NoError' || lid.isEmpty()) fail(t('boxlid.err.not_solid'));
-    const lb = plateOut.bounds();
+    // 0.15 MW.740: a flat lid with a stacking rim and no hooks is turned over, rim up, so it prints without support
+    let lidUp = 0;
+    if (stack) {
+      lidUp = stack.stackDepth;
+      if (f.style === 'flat' && !latch) lid = T(T(lid.rotate([180, 0, 0])).translate([0, 0, T0]));
+      else lid = T(lid.translate([0, 0, lidUp]));
+    }
+    const lb = latch ? (() => { const q = lid.boundingBox(); return { min: q.min, max: q.max }; })() : plateOut.bounds();
     const lidW = lb.max[0] - lb.min[0], lidCx = (lb.max[0] + lb.min[0]) / 2, lidCy = (lb.max[1] + lb.min[1]) / 2;
     const tools = [];
     if (!opening2) {
@@ -219,8 +327,42 @@ export function installBoxlidMesh(FEATURES, lib) {
       }
       if (adds.length) boxM = T(M.Manifold.union([boxM, ...adds]));
       if (subs.length) boxM = T(boxM.subtract(T(M.Manifold.union(subs))));
+      if (snap) {   // the groove the bead clicks into, round the box's outside (the bead's shape, the clearance away)
+        const b = snap.bead, z = h - D;
+        boxM = T(boxM.subtract(ringSolid(M, T, L, f.width, f.radius, n, [[0, z], [-b, z + b], [-b, z + 2 * b], [0, z + 3 * b], [1, z + 3 * b], [1, z]])));
+      }
+      if (slide) {
+        const hw = f.width / 2 - w + slide.groove, far = L / 2 - w;
+        const track = T(M.CrossSection.union([T(off(opening, slide.groove).intersect(rectCs(-L, far, -hw, hw))), rectCs(-L / 2 - 1, 0, -hw, hw)]));
+        boxM = T(boxM.subtract(ext(track, slide.channel, slide.sill)));
+        boxM = T(boxM.subtract(ext(rectCs(-L / 2 - 1, -L / 2 + w + 0.01, -hw, hw), h - slide.sill + 1, slide.sill)));   // the open end
+        if (slide.click) {   // the dimples the ridges drop into, in the roof of the grooves
+          const bh = slide.bump + c, x0 = -L / 2 + Math.max(w, f.radius) + 3 + slide.bump + c, wide = slide.groove + 0.02;
+          for (const side of [-1, 1]) {
+            const y = side * (f.width / 2 - w + slide.groove / 2 - 0.01);
+            const prism = T(T(T(new M.CrossSection([ccw([[-bh, 0], [bh, 0], [0, bh]])], 'Positive')).extrude(wide, 0, 0, [1, 1], true)).rotate([90, 0, 0]));
+            boxM = T(boxM.subtract(T(prism.translate([x0, y, slide.sill + T0]))));
+          }
+        }
+      }
+      if (f.seal && (snap || screw)) {   // the groove for the cord in the flat of the rim (cut last, so posts and the collar do not refill it)
+        const sl = sealDims(f, sealRoom(f, w, sd));
+        if (sl.error) fail(t(sl.error[0], sl.error[1] || {}));
+        const band = T(off(outer, -(sl.mid - sl.width / 2)).subtract(off(outer, -(sl.mid + sl.width / 2))));
+        boxM = T(boxM.subtract(ext(band, sl.depth + 1, h - sl.depth)));
+      }
+      if (latch) {   // the catches, 45° above and below, a little into the wall so the two are one solid
+        const p = latch.catch, z = h - latch.reach;
+        for (const side of latch.sides) boxM = T(M.Manifold.union([boxM, onSide([[-0.2, z + 5 * p], [0, z + 5 * p], [p, z + 4 * p], [p, z + 3 * p], [0, z + 2 * p], [-0.2, z + 2 * p]], latch.width, side)]));
+      }
+      if (stack) {   // the foot: the bottom inset so that another lid's rim goes round it, the typed gap away
+        const q = STACK_RIM + stack.stackGap;
+        const band = T(off(outer, 1).subtract(cs(rrect(L - 2 * q, f.width - 2 * q, Math.max(f.radius - q, 0), n))));
+        boxM = T(boxM.subtract(ext(band, stack.stackDepth + 1, -1)));
+      }
       if (boxM.status() !== 'NoError' || boxM.isEmpty()) fail(t('boxlid.err.not_solid'));
-      lid = T(lid.translate([L / 2 + f.gap + lidW / 2 - lidCx, -lidCy, 0]));
+      const past = latch && latch.axis === 'x' && latch.sides.includes(1) ? latch.catch : 0;   // the box's own catch counts in the gap
+      lid = T(lid.translate([L / 2 + past + f.gap + lidW / 2 - lidCx, -lidCy, 0]));
       const both = T(M.Manifold.union([boxM, lid]));
       const placed = T(T(T(both.rotate([0, 0, ang])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
       tools.push({ m: T(placed), op: 'add', surfs: [] });

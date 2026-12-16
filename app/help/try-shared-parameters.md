@@ -54,6 +54,17 @@ The pattern is skipped: one hole is left, and the pattern's row in the history i
 
 Place both plates in an assembly. In the assembly panel, the **Shared parameters** block lists the file with the two plates. Change `width` in the file, save it, and click {{ui:Update all}}: both plates change and the status line names the change. One {{key:Ctrl}}+{{key:Z}} takes both back.
 
+Last, give the assembly a size of its own. In the same block click {{ui:Link file…}} and pick a CSV with the line `gap,2`. Join the two plates with a slider joint and type `=gap` in its **Offset**: the second plate sits 2 mm off the first. Change the line to `gap,5` and click {{ui:Update all}}.
+
+## Let the plates follow the file
+
+You can leave out the Update clicks. This step, like the assembly's own file above, is in the lab build (0.15), and needs a browser that keeps access to a file (Chrome or Edge).
+
+1. In the assembly, tick **Follow the file** under `project.csv` in the **Shared parameters** block.
+2. In the file, change `width` to `200` and save it. Within a few seconds both plates are rebuilt and the status line names the change. {{key:Mod+Z}} takes it back.
+
+A plate opened on its own has the same tick under the file's line on the {{ui:Parameters}} tab.
+
 ## Where to go next
 
 [Drive a part with parameters](topic:parameters) has the limits, Export and Import, and Favorites. [Configurations and design tables](topic:design-tables) keeps several sizes of one part.

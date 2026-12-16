@@ -8,7 +8,10 @@
  *   R = { plane(PlaneRef) → frame, dir(DirRef) → { o, d }, point(PointRef) → [x,y,z],
  *         face(FaceRef) → { type, n?, o?, axis?, r? }, edge(EdgeRef) → { type, a, b, axis?, near?(p) → { p, t },
  *         mid?() → { p, t } (half way along it), cross?(frame) → [points where it crosses the plane, in order along it] },
+ *         mass?(bodyRef | null) → [x,y,z] | null (the center of volume of that body, or of everything solid as it stands
+ *         before this feature, reference bodies left out),
  *         fail(message) (throws) }
+ * Point mode mass (0.15 MW.723): the center of volume, the same as the center of mass while the part is one material.
  * Modes added 2026-10-11 (datum geometry between objects): point mid (of an edge, or between two points) · meet (a
  * straight edge, axis or curved edge with a plane or flat face; a line with a cylinder; flip = the other crossing) ·
  * planes3 (three planes); plane edgept (through a straight edge or axis and a point) · midnormal (square to an edge, or
@@ -36,6 +39,11 @@ export function refFeature(f, R) {
     if (f.mode === 'xyz') return { kind: 'point', p: [...f.p] };
     if (f.mode === 'at') return { kind: 'point', p: P(0) };
     if (f.mode === 'mid') return { kind: 'point', p: midOf(f, R, P).p };
+    if (f.mode === 'mass') {
+      const p = R.mass ? R.mass(f.body ?? null) : null;
+      if (!p || !p.every(Number.isFinite)) R.fail(tr('model.refgeom.mass_no_solid'));
+      return { kind: 'point', p: [...p] };
+    }
     if (f.mode === 'meet') return { kind: 'point', p: meet(f, R) };
     if (f.mode === 'planes3') {
       const a = PL(0), b = PL(1), c = f.planes?.[2] ? R.plane(f.planes[2]) : R.fail(tr('model.refgeom.pick_third_plane'));
@@ -222,6 +230,41 @@ function meet(f, R) {
   }
   return R.fail(tr('model.refgeom.meet_other_curved'));
 }
+
+/** 0.15 MW.738: the most points one pasted table makes. */
+export const MAX_TABLE_POINTS = 500;
+/**
+ * A pasted table (rows of cells) as points. The first row with anything in it is a header when none of its cells is a
+ * number; a header naming x and y (and z) picks those columns. Without one, a row is x, y or x, y, z (no z = 0).
+ * num(cell) → the number, or NaN. → { points: [{ row, p: [x, y, z] }], bad: [row numbers, from 1], header, over: good
+ * rows left out because of `max` }.
+ */
+export function pointsFromRows(rows, { num, max = MAX_TABLE_POINTS }) {
+  const points = [], bad = [];
+  let header = false, cols = null, over = 0, first = true;
+  rows.forEach((row, i) => {
+    const cells = row.map((c) => String(c).trim());
+    while (cells.length && cells[cells.length - 1] === '') cells.pop();
+    if (!cells.length) return;
+    if (first) {
+      first = false;
+      if (cells.every((c) => c === '' || !Number.isFinite(num(c)))) {
+        header = true;
+        const at = ['x', 'y', 'z'].map((k) => cells.findIndex((c) => new RegExp('^' + k + '(?![a-z0-9])', 'i').test(c)));
+        if (at[0] >= 0 && at[1] >= 0) cols = at;
+        return;
+      }
+    }
+    const use = cols ? cols.map((k) => (k < 0 ? '' : cells[k] ?? '')) : cells;
+    const p = [0, 1, 2].map((k) => (k === 2 && (use[2] ?? '') === '' ? 0 : num(use[k] ?? '')));
+    if ((!cols && use.length > 3) || !p.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e8)) bad.push(i + 1);
+    else if (points.length >= max) over++;
+    else points.push({ row: i + 1, p });
+  });
+  return { points, bad, header, over };
+}
+/** A table point in the world: as typed, or x and y along a plane's axes and z along its normal from its origin. */
+export const inFrame = (frame, p) => (frame ? [0, 1, 2].map((k) => frame.o[k] + frame.x[k] * p[0] + frame.y[k] * p[1] + frame.n[k] * p[2]) : [...p]);
 
 /** Corners of a reference plane's quad (half size s) for the view. */
 export function planeQuad(g, s) {

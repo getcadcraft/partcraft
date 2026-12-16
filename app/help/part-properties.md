@@ -1,9 +1,9 @@
 ---
 title: Properties of your own on a part
-summary: Add your own fields to a part (text, a number, yes or no, a date, or a pick from a list of choices), reuse the same fields on other parts through a file, and show them as columns of an assembly's parts list.
+summary: Add your own fields to a part (text, a number, yes or no, a date, or a pick from a list of choices), reuse the same fields on other parts through a file, and show them as columns of an assembly's parts list. A wall rule holds the part's wall thickness, draft and clearance for new features to start from.
 section: tasks
 order: 116
-keywords: custom property, properties, field, pick list, drop-down, choices, finish, part number, description, revision, metadata, attributes, parts list column, csv, field file
+keywords: custom property, properties, field, pick list, drop-down, choices, finish, part number, description, revision, metadata, attributes, parts list column, csv, field file, wall rule, follow the wall rule, wall thickness, draft angle, clearance, rib thickness
 ---
 
 A part can carry fields you make up, such as **Finish** or **Coating**. A field of the kind {{ui:Pick from a list}} offers only the choices you gave it, so every part says "Anodised" the same way.
@@ -46,14 +46,14 @@ A script holds the fields on one line that starts with `props json`. A value tha
 
 ## Wall rule
 
-Under your own fields, **Wall rule** holds four numbers for the part, all typed and all empty at first: **Wall thickness**, **Draft angle** (0 to 30°), **Clearance between parts** and **Rib thickness as a share of the wall**. PartCraft suggests none of them; a share left empty counts as 1 (a rib as thick as the wall), a figure that is not checked against any source.
+With nothing selected, under your own fields, **Wall rule** holds four numbers for the part, all typed and all empty at first: **Wall thickness** (above 0 mm), **Draft angle** (0 to 30°), **Clearance between parts** (0 to 100 mm) and **Rib thickness as a share of the wall** (above 0, at most 10). PartCraft suggests none of them; a share left empty counts as 1 (a rib as thick as the wall), a figure that is not checked against any source.
 
 Once a number is in, new features start from it and are ticked **Follow the wall rule**:
 
 - [Shell](topic:fillet-chamfer-shell): the wall thickness.
 - Draft: the draft angle.
 - [Lip and groove](topic:lip-and-groove): the clearance as the gap.
-- [Printed hardware](topic:printed-hardware): the wall as the least wall, the clearance as the gap of a hinge or a spline, and wall × share as a standoff's rib thickness.
+- [Printed hardware](topic:printed-hardware): the wall as the least wall, the clearance as the gap of a hinge or a spline, wall × share as a standoff's rib thickness, and the draft angle as the lean of each side of a standoff's ribs.
 - [Check for 3D printing](topic:print-3d): the wall thickness as the thinnest wall to allow (0.2 to 10 mm); you can still type another there.
 
 Changing the rule changes only the features still ticked, including a number you typed into one since. Untick a feature to keep its own numbers; features made before the rule are not ticked. The rule is saved in the part file. An older PartCraft opens the part with the features' numbers as they were and leaves the rule out when it saves. A script of the part does not carry the rule.

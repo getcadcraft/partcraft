@@ -90,7 +90,7 @@ export class Sim {
       const k = j * this.nx + i;
       if (!this.inStock[k]) continue;
       const zc = z + prof.h(O.distToPrim(this.centre(i, j), prim));
-      if (zc < this.z[k]) { if (this.z[k] - zc > this.tolV) hit++; this.z[k] = zc; }
+      if (zc < this.z[k]) { if (this.z[k] - (this.lo ? Math.max(zc, this.lo[k]) : zc) > this.tolV) hit++; this.z[k] = zc; }
     }
     return hit;
   }
@@ -115,16 +115,20 @@ export class Sim {
     return hit;
   }
   /** Cut one operation's path; → {removed (mm³), gouges (new gouge cells), rapidCuts, at:[gouge spots]} */
-  run(path, start = null) {
+  run(path, start = null, watch = null) {
     if (!path.moves || !path.moves.length) return { removed: 0, gouges: 0, rapidCuts: 0, at: [] };
     const prof = profile(path.tool);
     const before = this.volume();
     let rapidCuts = 0;
     const rapidAt = [];
     const segs = segments([path], start);
-    for (const s of segs) {
-      const hit = this.sweep(s, prof);
+    // 0.15 MW.822: `watch` = {segs, after(seg)}: its own list (it may begin with the move from the operation before, which cuts nothing here)
+    const lead = watch ? watch.segs.length - segs.length : 0;
+    for (let i = 0; i < lead; i++) watch.after(watch.segs[i]);
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i], hit = this.sweep(s, prof);
       if (s.k === 'rapid' && hit) { rapidCuts++; if (rapidAt.length < 20) rapidAt.push(s.b.slice()); }
+      if (watch) watch.after(watch.segs[i + lead]);
     }
     const g = this.findGouges();
     const res = { removed: before - this.volume(), gouges: g.count, at: g.at, rapidCuts, rapidAt };
@@ -134,7 +138,7 @@ export class Sim {
   /** Stock volume (above the stock bottom). */
   volume() {
     let v = 0;
-    for (let k = 0; k < this.z.length; k++) if (this.inStock[k] && this.z[k] > this.bottom) v += this.z[k] - this.bottom;
+    for (let k = 0; k < this.z.length; k++) { const f = this.lo ? this.lo[k] : this.bottom; if (this.inStock[k] && this.z[k] > f) v += this.z[k] - f; }
     return v * this.cell * this.cell;
   }
   /** Mark new gouge cells → {count (new), at: [[x, y, depth]] up to 50 spots} */
@@ -166,6 +170,26 @@ export class Sim {
     }
     const a = this.cell * this.cell;
     return { remaining: remaining * a, maxLeft, gouges, deepest, cell: this.cell, nx: this.nx, ny: this.ny, tolV: this.tolV, tolLat: this.tolLat, volume: this.volume() };
+  }
+  /**
+   * 0.14 MW.476: the stock this side left, turned 180 degrees about the line through the stock's middle along `about` ('x' | 'y'), as
+   * the stock of the other side. The new grid is the mirror of this one cell for cell, so nothing is re-sampled. `lo` is the new
+   * underside (what this side cut, seen from below); the top is still flat.
+   */
+  turnedSim(model, about) {
+    const b = new Sim(model, { cell: this.cell, tolV: this.tolV });
+    const s = this.model.stock;
+    if (about === 'x') b.y0 = s.min[1] + s.max[1] - (this.y0 + this.ny * this.cell);
+    else b.x0 = s.min[0] + s.max[0] - (this.x0 + this.nx * this.cell);
+    b.cell = this.cell; b.hp = null;
+    b.lo = new Float64Array(b.nx * b.ny);
+    for (let j = 0; j < b.ny; j++) for (let i = 0; i < b.nx; i++) {
+      const k = j * b.nx + i, m = mirrorCell(this, i, j, about);
+      b.inStock[k] = this.inStock[m];
+      b.lo[k] = this.inStock[m] ? Math.min(this.top, this.top + this.bottom - Math.max(this.z[m], this.bottom)) : this.top;
+      b.z[k] = this.inStock[m] ? this.top : -Infinity;
+    }
+    return b;
   }
   /** Height of the stock at (x, y) (nearest cell). */
   at(x, y) {
@@ -224,6 +248,55 @@ export class Sim {
     return out;
   }
 }
+/** 0.14 MW.476: the cell of a grid that lies where cell (i, j) of its turned grid was. */
+const mirrorCell = (sim, i, j, about) => (about === 'x' ? (sim.ny - 1 - j) * sim.nx + i : j * sim.nx + (sim.nx - 1 - i));
+
+/**
+ * 0.14 MW.476: the stock cut from both sides, in side A's frame: `a` the simulation of side A, `b` its turnedSim after side B.
+ * Each column of material runs from side B's cut up to side A's. → {remaining (mm³ left outside the part), maxLeft, volume,
+ * empty (cells cut right through), mesh(step, {colors}) → {positions, indices, colors?}: the top and the underside of what is left}
+ */
+export function bothSides(a, b, about) {
+  const n = a.nx * a.ny, hi = new Float64Array(n), low = new Float64Array(n), full = new Uint8Array(n);
+  const devTop = new Float32Array(n), devLow = new Float32Array(n);
+  const hpA = a.partHeights(), hpB = b.partHeights(), flip = a.top + a.bottom;
+  let remaining = 0, maxLeft = 0, volume = 0, empty = 0;
+  for (let j = 0; j < a.ny; j++) for (let i = 0; i < a.nx; i++) {
+    const k = j * a.nx + i, m = mirrorCell(a, i, j, about);
+    if (!a.inStock[k]) { devTop[k] = devLow[k] = NaN; continue; }
+    hi[k] = Math.max(a.z[k], a.bottom);
+    low[k] = Math.min(a.top, Math.max(a.bottom, flip - b.z[m]));
+    const part = hpA[k] > -Infinity, under = part && hpB[m] > -Infinity ? flip - hpB[m] : low[k];
+    devTop[k] = part ? hi[k] - hpA[k] : hi[k] - low[k];
+    devLow[k] = part ? under - low[k] : hi[k] - low[k];
+    if (hi[k] - low[k] <= a.tolV) { empty++; continue; }
+    full[k] = 1;
+    volume += hi[k] - low[k];
+    const skins = part ? [hi[k] - Math.max(hpA[k], low[k]), Math.min(under, hi[k]) - low[k]] : [hi[k] - low[k]];
+    for (const left of skins) if (left > a.tolV) { remaining += left; maxLeft = Math.max(maxLeft, left); }
+  }
+  const area = a.cell * a.cell;
+  const mesh = (step = 1, { colors = false, scale = 1 } = {}) => {
+    const nx = Math.ceil(a.nx / step) + 1, ny = Math.ceil(a.ny / step) + 1, nv = nx * ny;
+    const pos = new Float32Array(nv * 6), col = colors ? new Float32Array(nv * 6) : null, idx = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const c = Math.min(a.ny - 1, j * step) * a.nx + Math.min(a.nx - 1, i * step);
+      for (let s = 0; s < 2; s++) {
+        const k = (s * nv + j * nx + i) * 3;
+        pos[k] = a.x0 + Math.min(a.nx, i * step) * a.cell; pos[k + 1] = a.y0 + Math.min(a.ny, j * step) * a.cell;
+        pos[k + 2] = a.inStock[c] ? (s ? low[c] : hi[c]) : a.bottom;
+        if (col) col.set(a.colorAt(s ? devLow[c] : devTop[c], scale), k);
+      }
+    }
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      if (!full[Math.min(a.ny - 1, j * step) * a.nx + Math.min(a.nx - 1, i * step)]) continue;
+      const p = j * nx + i, q = p + 1, r = p + nx, u = r + 1;
+      idx.push(p, q, u, p, u, r, nv + p, nv + u, nv + q, nv + p, nv + r, nv + u);
+    }
+    return { positions: pos, indices: new Uint32Array(idx), ...(col ? { colors: col } : {}) };
+  };
+  return { remaining: remaining * area, maxLeft, volume: volume * area, empty, mesh };
+}
 /** The colours of the stock-versus-model view (the legend in the panel uses the same). */
 export const GOUGE_RGB = [0.88, 0.19, 0.16], ON_RGB = [0.2, 0.7, 0.35], THIN_RGB = [0.96, 0.85, 0.25], MID_RGB = [0.92, 0.5, 0.15], STOCK_RGB = [0.62, 0.66, 0.74];
 
@@ -242,7 +315,8 @@ export function cycleTime(program, setup) {
       else if (ph.kind === 'lathe') f += L / (s.f * Math.max(1, latheRpm(ph.speeds, Math.abs(s.a[0]) + Math.abs(s.b[0]))));   // mm/rev × rpm at the mean diameter
       else f += L / s.f;
     }
-    perOp[ph.op.id] = (f + r) * 60;
+    for (const m of ph.moves) if (m.k === 'cycle' && m.dwell > 0) f += (m.dwell * m.holes.length) / 60;   // 0.15 MW.742
+    perOp[ph.op.id] = (perOp[ph.op.id] || 0) + (f + r) * 60;   // 0.15 MW.727: an operation may have a section per place
     feed += f; rap += r;
   }
   return { seconds: (feed + rap) * 60 + changes * tc, feed: feed * 60, rapid: rap * 60, toolChanges: changes, perOp, rapidRate: rapid, toolChangeTime: tc };

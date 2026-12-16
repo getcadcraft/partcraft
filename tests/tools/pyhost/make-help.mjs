@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * make-help.mjs — the Python add-on's help topic for each app (PY.1): lib/pyhost/addon/help/body.md + examples/<app>.md (else generic.md) with the
+ * make-help.mjs — the Python add-on's help topic for each app (PY.1): lib/pyhost/addon/help/body.md + examples/<app>.md (else generic.md), and notebook.md, with the
  * app's name and what it does about undo, written to <app>/dev/addons/python/help/python-scripting.md, then compiled by bin/build-help.php.
  *   node tools/pyhost/make-help.mjs [--no-build] [app …]
  * The examples of CadCraft, BimCraft and PartCraft are run in the real pages by tools/pyhost/browser-py-console.mjs (--row help).
@@ -25,6 +25,10 @@ export function helpFor(app) {
   const keep = 'The script is not kept inside the file yet. Save it as a `.py` file to keep it with your work.';
   return body.replaceAll('{{app}}', name).replace('{{undo}}', undo).replace('{{examples}}', examples).replace('{{keep}}', keep).replace('{{record}}\n\n', () => { const f = path.join(SRC, 'record-' + app + '.md'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() + '\n\n' : ''; });
 }
+/** MW.583: the second topic, the Notebook tab (help/notebook.md). */
+export function notebookHelpFor(app) {
+  return fs.readFileSync(path.join(SRC, 'notebook.md'), 'utf8').replaceAll('{{app}}', APP_NAMES[app]).replace('{{nbundo}}', GROUPED.has(app) ? ' Press Undo once and all of them go back, even after **Run all**.' : ' In ' + APP_NAMES[app] + ' each change is its own undo step.');
+}
 /** The code blocks of a topic, in order (the browser test runs the examples). */
 export const blocks = (md) => [...md.slice(md.indexOf('## Examples')).matchAll(/```python\n([\s\S]*?)```/g)].map((m) => m[1]);
 
@@ -34,6 +38,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const dir = path.join(ROOT, 'public_html/assets/apps', app, 'dev/addons/python');
     fs.mkdirSync(path.join(dir, 'help'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'help/python-scripting.md'), helpFor(app));
+    fs.writeFileSync(path.join(dir, 'help/notebook.md'), notebookHelpFor(app));
     if (build) console.log(execFileSync('php', [path.join(ROOT, 'bin/build-help.php'), '--addon', dir, '--id', 'python', '--name', 'Python scripting', '--app', app], { encoding: 'utf8' }).trim().split('\n').pop());
   }
 }

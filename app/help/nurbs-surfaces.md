@@ -3,7 +3,7 @@ title: Freeform surfaces (NURBS)
 summary: Smooth curves and surfaces beside the part — loft, sweep, curve networks, four-edge patches, blends, trims — with G0, G1 and G2 continuity measured on the exact surfaces, solids with union, subtract and intersect baked into the part, zebra and curvature views, faces fitted to a scan with the error measured, and STEP or IGES files. Kept in the part file.
 section: tasks
 order: 94
-keywords: unroll, flat pattern, develop, flatten, nurbs, scan, reverse engineering, fit, mesh to surface, point cloud, stl, trim, trimmed, hole, cut, solid, solids, boolean, union, subtract, intersect, difference, sew, closed, bake, freeform, free-form, surface, surfaces, b-spline, bspline, curve, spline, loft, sweep, rail, network, coons, patch, blend, match, continuity, g0, g1, g2, tangent, curvature, zebra, control points, knots, degree, step, iges, class a, hull, fairing, isocurve, isoparametric curve, curve on surface, extract curve, u, v, curve from edges, edge to curve, border, boundary curve, duplicate edge, copy edge, rebuild curve, tolerance, simplify curve, fewer control points, project curve, projection, pull curve, curve onto surface, wrap curve
+keywords: unroll, flat pattern, develop, flatten, nurbs, scan, reverse engineering, fit, mesh to surface, point cloud, stl, trim, trimmed, hole, cut, solid, solids, boolean, union, subtract, intersect, difference, sew, closed, bake, freeform, free-form, surface, surfaces, b-spline, bspline, curve, spline, loft, sweep, rail, network, coons, patch, blend, match, continuity, g0, g1, g2, tangent, curvature, zebra, control points, move control points, drag points, edit surface shape, pull point, knots, degree, step, iges, class a, hull, fairing, isocurve, isoparametric curve, curve on surface, extract curve, u, v, curve from edges, edge to curve, border, boundary curve, duplicate edge, copy edge, path, corner radius, filleted path, pipe path, polyline, join curves, composite curve, smooth corners, rebuild curve, tolerance, simplify curve, fewer control points, project curve, projection, pull curve, curve onto surface, wrap curve
 ---
 
 The **Surfaces** workspace makes smooth curves and surfaces of the kind used for product shells, car bodies and boat hulls: NURBS, the same math other surface modelers use. Everything is measured on the exact surfaces, never on the triangles you see. Sizes are in millimeters, as in the rest of PartCraft.
@@ -19,6 +19,32 @@ The curves and surfaces are saved in the part file beside the solid. They do not
   curve would move more than the tolerance). **Rebuild curve** gives it fewer or more control points (below).
 - **Match curve** makes one curve's end meet another's with G0 (touching), G1 (same direction) or G2 (same curvature too).
   **Blend curve** adds a new curve between two ends, G0 to G4, with its own choice for each end (the second end can say "Same as the first end"). With G3 or G4 the bulge is held between 0.4 and 1.6, because a high degree curve wiggles when it reaches far; the result is degree 7 for G3 at both ends and degree 9 for G4 at both ends, and the status line gives what each end reached, measured, with the first and second change of curvature along the arc.
+
+Curves can also come from a drawing: [open a DXF](topic:open-dxf-sketch) that has heights and tick **Keep heights**, and each line, polyline and spline in it becomes a curve here.
+
+### Path with corner radii
+
+{{ui:Path with corner radii}} (0.15, in the lab) makes the path for a pipe or a sweep: straight runs through your points, with an exact arc at each corner.
+
+1. Start **Path with corner radii** in the Curves group.
+2. Give the points in order. Type them, one per line, press **Pick points in the view** and click (a click near a reference point or a sketch point takes that point exactly), or choose them in **Add a reference or sketch point**. The last two ways work for **Curve through points** too.
+3. Type the **Radius** in mm and press **Make**. The result line gives the number of straight runs and arcs, the radius read off the arcs and the length.
+
+A radius of 0 keeps the corners sharp. A path whose last point is its first point again is closed, and that corner is rounded too. When the radius does not fit, nothing is made: the message names the corner (the number of its point), the leg that is too short and the largest radius that fits every corner. The path is a plain curve: it does not follow the points when they move.
+
+**Try it.** Type `0, 0, 0`, `20, 0, 0` and `20, 0, 20`, radius 5: two straights of 15 mm and one quarter circle of radius 5. Change the radius to 100 and it is refused at corner 2. To put a pipe along the path, make a circle across its start with **Curve from formulas** (x = `0`, y = `2*cos(t)`, z = `2*sin(t)`, t from `0` to `2*pi`), then **Sweep along one rail**: pick the circle, then the path.
+
+### Join curves
+
+{{ui:Join curves}} makes one curve of pieces that meet end to end. Pick them in any order (0.15, in the lab: they are put in order for you, and turned where needed):
+
+- curves of this panel;
+- edges of the part: click them in the view;
+- lines, arcs, circles, ellipses, conics and splines of a sketch: click them in the view, or choose them in **Add a sketch curve**. Construction lines and copies of sketch blocks are not offered.
+
+Click an edge or a sketch curve again to drop it. The originals stay, and the joined curve does not follow them when they change. If two pieces are farther apart than the **Tolerance**, nothing is made and the message names them and the gap. Three ends at one place are refused: a curve cannot branch. A [Path pattern](topic:patterns-mirror#path-pattern-along-a-surfaces-curve) can take a joined curve, or any curve of this panel, as its path.
+
+**Smooth the corners** is off to start with, so sharp corners stay sharp. (A sweep follows a sharp corner only loosely and says how far off it is; for a pipe, give the path radii or tick this.) Tick it and give how far the corners may move: each corner is cut back and replaced by a blend that keeps direction and curvature on both sides, the rest of the curve stays exactly as it was, and the result line states the greatest distance moved. A corner that folds straight back stays sharp.
 
 ### Rebuild a curve
 
@@ -101,6 +127,10 @@ that also keep their width mean G2.
 
 G0–G2 are measured, at 33 points per edge. G3 and G4 are measured for **Blend curve** only (the first and second change of curvature along the arc, at both ends). Surface G3 and "class A" quality are not measured and are not claimed.
 
+### Fair a surface
+
+**Fair surface** (in the Surfaces group) smooths a wavy surface within a tolerance you type. Pick the surface, type the largest distance it may move (Tolerance, in mm), and press Run. The inner control points move toward the average of their neighbors, pass after pass, while the surface stays within the tolerance of the one you started with; the edges do not move, so the joints with neighboring surfaces stay put. The panel then says how many passes it made, how far the surface moved at most, and the roughness before and after. Roughness here means how fast the bending changes over the surface (in 1/m²): a plane and a sphere are 0, a wavy sheet is large. It is a measured number for comparing a surface with its own faired version, not a surface quality class. It stops when the next pass would leave the tolerance, when another pass gains nothing, or at the number of passes you set (Most passes). A face of a solid is not faired. Undo gives the first surface back.
+
 ### Pull out an isocurve
 
 **Isocurve** (in the Surfaces group) keeps the curve of a surface at a place you type as a curve of its own. Use it as a rail or a section for another command, or to measure along the surface. Pick the surface, choose the options and press Run.
@@ -111,7 +141,7 @@ G0–G2 are measured, at 33 points per edge. G3 and G4 are measured for **Blend 
 
 The curves are exact (no points are fitted) and each is a free curve in the list: every curve command accepts it. The curve does not follow the surface when the surface changes later. On a trimmed surface the curve runs over the whole surface under the trim, and the panel says so. A face of a solid is allowed; the solid does not change. Undo removes all the curves of one run.
 
-Not built: a curve tied to the surface, a click on the surface to say where, isocurves in a PartCraft sketch, a curve cut to the trim.
+To use a U or V line in a sketch, choose {{ui:Line of a surface}} under the sketch's {{ui:More}} (see [Splines, trim, offset and other sketch tools](topic:sketch-tools)); it is projected on the sketch plane once. Not built: a curve cut to the trim. To draw your own curve on a surface by clicking on it, use **Curve on surface** (below).
 
 ## Trim a surface
 
@@ -126,6 +156,24 @@ STEP carries the trim as the face's bounds and IGES as a trimmed surface (entity
 Pick a curve, then a surface; more curves or surfaces may follow, and every curve is put onto every surface. A curve that only partly lands on the surface gives an open piece that ends on the surface's border; a curve that lands in several places (or on the near and far side of a closed surface) gives one piece for each. Without **Both senses** only the nearest hit in the chosen direction counts; with it every hit along the line counts, in both senses. A part of the surface that was cut away by a trim takes no curve. Where the direction runs along the surface the place is ill-conditioned: the piece stops there and the card says so. The card shows how many pieces were made and the greatest measured distance of the new curves from the surface; a curve that does not reach the surface adds nothing and says so. The new curves can be used like any other: **Trim by a curve**, **Loft**, **Sweep**.
 
 Not built: projecting onto faces of a solid outside the Surfaces workspace, a projected curve that follows later changes, curves in space as sketches. Untested: surfaces with a pole, more than 100 surfaces at once, a curve that runs along the direction.
+
+## Draw a curve on a surface (0.15, in the lab)
+
+**Curve on surface** draws a curve that stays on a surface. Start it under **Curves on a surface**, then click places on a surface, or on a face of the part, in order. All points go on the one surface you click first. The orange line shows the curve as you go; drag a point to move it, press **Remove last point** to take one back, and press **Make** (or Enter).
+
+- **Closed** brings the curve back to its first point. Clicking the first point again does the same. A closed curve is what **Trim by a curve** needs.
+- **Start at** and **End at** make the curve begin or finish exactly at an end of another curve. Under **Start match** or **End match**, **Position** meets it, **Position and tangent** also leaves in its direction, **Position, tangent and curvature** also bends the same there. The other curve's end must be on the surface, and for a tangent it must run along the surface there.
+- **Matching curvature:** the status line gives the curvature at the joint, its radius and how far it differs from the other curve's (within 1 %). A curve on a surface can choose only how it bends within the surface; how it bends out of the surface is set by the surface and the direction. So the match is refused, with both numbers, when the other curve bends out of the surface differently (for example a straight line along the tangent of a round wall). Dragging a point keeps the condition. If the other curve was drawn on the surface with an earlier build and the match is refused, move one of its points once and try again.
+- **Tolerance** is how far, in millimetres, the finished curve may be from the surface. The status line gives the distance measured.
+- **Editing:** while no command is running, the points of a curve drawn this way show as orange dots. Drag one and it slides along the surface; the curve is rebuilt, and **Undo** in the panel puts it back. One drag is one step.
+- A face of the part is added to the panel as a surface (named Face 1, Face 2 …) with the curve, in one step. It does not follow later changes of the part.
+- The result is an ordinary curve: use it to trim, loft, sweep or export. It is kept in the part file, with its points.
+
+**Offset along surface** makes a second curve a set distance from the first, measured along the surface rather than through the air. Pick the curve (a curve drawn on a surface brings its surface with it; for another curve lying on a surface, pick the surface too), type the distance and press **Make**. A positive distance goes to the left of the curve's direction, seen from the front of the surface; a negative one to the right.
+
+**Try it.** Draw two curves and **Loft** them. Start **Curve on surface**, click four places round the middle of the loft, then click the first point again: the curve closes and stays on the surface from every view. Press **Make**. Drag one of the orange points: the curve follows along the surface. Start **Offset along surface**, pick the curve, type 5 and press **Make**; then **Trim by a curve** the surface with the new curve. A step-by-step version with pictures: [Draw a curve on a surface](topic:curve-on-surface).
+
+Curves are not drawn across the seam of a closed surface (such as the line where a full cylinder's face joins itself), nor through a pole (the tip of a ball): you are told why, and nothing is added. An offset is refused if it would run off the surface, cross a seam, or fold over itself. Not built: a curve that follows later changes of its surface, dragging the points of an offset curve, and faces whose exact shape is not available. Not tried: faces of a body that was opened as a mesh of triangles.
 
 ## Solids and Booleans
 
@@ -151,7 +199,7 @@ In the **Solids** list, **Ungroup** keeps the faces as plain surfaces; the bin r
 
 **Fillet several edges** rounds many edges in one step: pick the two faces of the first edge, then the two faces of the next, and so on (a face may be in several pairs, for example the top face of a box in four of them); all edges get the radius you type. Each rounding is worked out on the solid as it was, then they are cut one after the other, so the order does not matter. Where two rounded edges meet at a corner whose other edges stay sharp, the two fillets run into each other along their intersection curve (a crease). Where three rounded outside edges of three flat faces square to each other meet with one radius, the corner is one **sphere patch** tangent to all three fillets (untick **Corners** to get the creased corner instead); an edge must be at least twice the radius long where both its ends are such corners. The result line says how many edges were rounded and how the corners came out. Inside edges can be rounded together as well, but a result that does not close again is only reported (the line says it), so check it.
 
-**Thicken into a solid** gives a surface a thickness: pick it, type the **thickness**, and tick **Other side** to grow it the other way. The offset face is fitted to the surface and measured against it (the result line gives the largest difference from the thickness); walls follow every edge and every trim outline. If the surface curves tighter than the thickness on that side, or another part of it lies closer than the thickness, it is refused, naming the surface and the place, and nothing changes.
+**Thicken into a solid** gives a surface a thickness: pick it, type the **thickness**, and tick **Other side** to grow it the other way. To grow it both ways, type a **second thickness** for the opposite side (0 keeps one side), or tick **Symmetric** to share the thickness equally, half on each side; Symmetric does not use the second thickness or Other side, so their boxes are hidden. Each offset face is fitted to the surface and measured against it (the result line gives the largest difference from the thickness, the worse of the two sides); walls follow every edge and every trim outline. If the surface curves tighter than the thickness on a side that grows, or another part of it lies closer than the offsets reach, it is refused, naming the surface and the place, and nothing changes.
 
 ## Bake a solid into the part
 
@@ -209,8 +257,18 @@ The card lists the degree along u and v, the number of control points each way a
 
 Click a line of a list to mark it in the view. **Remove spare knots** takes out every spare knot in one undo step and says how many went and the greatest movement, which is never above the tolerance. The surface changes by that much, so set the tolerance to what you can accept.
 
-Not built: dragging the control points of a surface.
+### Moving control points
+
+(0.15, in the lab) With the net of a surface shown, click a control point in the view to pick it; **Shift** and a click adds a point, or drops one already picked. The card lists the picked points (row, column, x, y, z, weight) and the view shows three arrows.
+
+- **Drag an arrow** (U, V or N) to move the picked points along it, or choose a **Direction** (U, V, N, X, Y or Z), type a **Distance (mm)** and click **Move**. A negative distance goes the other way.
+- **U** and **V** follow the net: from the neighbouring point on one side to the neighbour on the other. **N** is the surface normal where the control point acts. **X**, **Y** and **Z** are the fixed axes. With several points picked, each moves in its own direction, read before anything moves. The arrows show the average.
+- Points that lie on each other, as at the tip of a cone, move together. Weights do not change. A trim stays on the surface and follows it.
+- The result line says how far the surface itself moved at most.
+- One drag or one **Move** is one step of the panel's **Undo**.
+- A face of a solid is refused: ungroup the solid first.
+- Picking waits while a surface command is collecting its picks. Curves drawn on the surface earlier and surfaces that meet it are not rebuilt: check the continuity table afterwards.
 
 ## Not built yet
 
-Rounding edges that meet in a corner of curved faces or with different radii (a vertex blend), a fillet between faces that do not meet, an inside fillet that ends on a slanted or curved face, Booleans and fillets computed on the surfaces without triangles (here the solid engine works on triangles within the tolerance, and every point is then put back on the exact surfaces), a baked body that follows the surfaces when they change, trimming a surface by another surface outside a Boolean, filling holes with more than four sides, projecting curves onto surfaces.
+Rounding edges that meet in a corner of curved faces or with different radii (a vertex blend), a fillet between faces that do not meet, an inside fillet that ends on a slanted or curved face, Booleans and fillets computed on the surfaces without triangles (here the solid engine works on triangles within the tolerance, and every point is then put back on the exact surfaces), a baked body that follows the surfaces when they change, trimming a surface by another surface outside a Boolean, filling holes with more than four sides.

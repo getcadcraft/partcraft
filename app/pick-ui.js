@@ -5,13 +5,20 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { faceRefAt } from './kernel.js';
+import { CUTPICK } from './splitface.js';   // 0.15 MW.820
+import { WALLPICK, defaultWall } from './shell-walls.js';   // 0.15 MW.894
 import * as V from './vec.js';
 import { edgeRef, faceRef, findEdge, findFace } from './brep.js';
+import { resizeholeStart } from './resizehole.js';   // 0.15 MW.811
 import * as P from './part.js';
 import { t } from './i18n.js';
 import { parallelEdges, bodyEdges } from './select-parallel.js';   // 0.14 MW.120
+import { faceEdges, faceClick } from './face-edges.js';   // MW.653
+import { edgeprofilePreview } from './edgeprofile-ui.js';   // 0.15 MW.335
+import { cornerPoints, cornerNear, cornerRef, findCornerPoint, cornerShape } from './corner-cut.js';   // MW.769
 import { hiddenGeometry } from './bodies.js';
 import { faceIndicesOf, edgeIndicesOf, RuleError } from './select-rules.js';   // 0.14 MW.309
+import { tangentEdges, tangentFaces, loopEdges } from './select-chain.js';   // 0.15 ORS4.34
 
 export function mountPick(ctx) {
   const { ST, status, exact, named, exactWhy, rebuild, commit, renderAll, focusStage, notInDesign } = ctx;
@@ -60,8 +67,13 @@ export function mountPick(ctx) {
       const f = P.featureById(ST.part, ST.editing);
       if (f?.edges) for (const r of f.edges) { const i = findEdge(ST.regen.edges, r); if (i >= 0) edges.push(i); }
       if (f?.faces) for (const r of f.faces) { const i = findFace(ST.regen.faces, r); if (i >= 0) faces.push(i); }
+      if (isCornerCut(f)) {   // MW.769: a picked corner is marked by its three edges
+        const points = cornerPoints(ST.regen.edges);
+        for (const c of f.corners || []) for (const x of findCornerPoint(points, c)?.ends || []) edges.push(x.ei);
+      }
     }
     ST.view.setMarks(edges.length || faces.length ? { edges, faces } : null);
+    edgeprofilePreview(ST);   // 0.15 MW.335: the cut, shaded, while its edges are picked
   }
 
   /** The selected feature, when it takes references picked in the view (patterns, mirror). */
@@ -76,33 +88,110 @@ export function mountPick(ctx) {
   function startPick(id) {
     const f = P.featureById(ST.part, id);
     if (!f || !ctx.PICKERS.has(f.type) || notInDesign()) return;
+    CUTPICK.id = null; WALLPICK.id = null;
     if (!ST.useExact && !(ctx.PICK_ON_MESH.has(f.type) && named())) { status(exactWhy(t('kernel.what.pick'), exact.state === 'loading' ? t('app.pick.needs_exact_loading') : t('app.pick.needs_exact_off'))); return; }
     if (ST.mode === 'sketch') ctx.exitSketch();
     ST.mode = 'pick'; ST.editing = id; ST.sel = { kind: 'feature', id };
     ST.pick = null; ST.multi = []; ST.view.setHighlight(null);
     rebuild(); renderAll();
-    status(f.type === 'thread' ? t('thread.ui.pick_start', { name: f.name }) : f.type === 'draft' ? t('app.pick.start_draft', { name: f.name }) : f.type === 'shell' ? t('app.pick.start_shell', { name: f.name }) : f.type === 'defeature' ? t('app.pick.start_defeature', { name: f.name }) : f.type === 'cornerrelief' ? t('app.pick.start_corner', { name: f.name }) : f.type === 'knurl' ? t('knurl.ui.pick_start', { name: f.name }) : f.type === 'emboss' ? t('emboss.ui.pick_start', { name: f.name }) : f.type === 'scaleface' ? t('scaleface.ui.pick_start', { name: f.name }) : t('app.pick.start_edges', { name: f.name }), true);
+    status(f.type === 'edgeprofile' ? t('edgeprofile.ui.pick_start', { name: f.name }) : f.type === 'thread' ? t('thread.ui.pick_start', { name: f.name }) : f.type === 'draft' ? t('app.pick.start_draft', { name: f.name }) : f.type === 'shell' ? t('app.pick.start_shell', { name: f.name }) : f.type === 'defeature' ? t('app.pick.start_defeature', { name: f.name }) : f.type === 'cornerrelief' ? t('app.pick.start_corner', { name: f.name }) : f.type === 'knurl' ? t('knurl.ui.pick_start', { name: f.name }) : f.type === 'emboss' ? t('emboss.ui.pick_start', { name: f.name }) : f.type === 'splitface' ? t('splitface.ui.pick_start', { name: f.name }) : f.type === 'scaleface' ? t('scaleface.ui.pick_start', { name: f.name }) : f.type === 'moveface' ? t('moveface.ui.pick_start', { name: f.name }) : f.type === 'resizehole' ? t('resizehole.ui.pick_start', { name: f.name }) : f.type === 'offsetface' ? t('offsetface.ui.pick_start', { name: f.name }) : f.type === 'mergefaces' ? t('mergefaces.ui.pick_start', { name: f.name }) : isCornerCut(f) ? t('app.pick.start_corners', { name: f.name }) : t('app.pick.start_edges', { name: f.name }), true);
     focusStage();
   }
   function endPick() {
     if (ST.mode !== 'pick') return;
+    CUTPICK.id = null; WALLPICK.id = null;
     const id = ST.editing;
     ST.mode = 'model'; ST.editing = null;
     ST.sel = id && P.featureById(ST.part, id) ? { kind: 'feature', id } : null;
     ST.view.setHover(null);
     rebuild(); renderAll(); status('');
   }
-  function pickRef(h) {
+  // ---------------------------------------------------------------- MW.769: picking corners
+  const isCornerCut = (f) => f?.type === 'chamfer' && f.mode === 'corner';
+  /** The corner under the pointer: a corner of the part before this feature, or null. */
+  function cornerUnder(ev) {
+    const hit = ev && ST.view.vertexAt(ev.clientX, ev.clientY);
+    return hit && named() ? cornerNear(cornerPoints(ST.regen.edges), hit.p, 1e-3) : null;
+  }
+  /** A click while a Corner chamfer is picking: the corner is added, or dropped when it is in the list already. A corner that
+   *  cannot be cut is refused here with the reason. */
+  function pickCorner(f, ev) {
+    const v = cornerUnder(ev);
+    if (!v) { status(t('app.pick.click_corner'), true); return; }
+    const points = cornerPoints(ST.regen.edges);
+    const same = (c) => { const w = findCornerPoint(points, c); return !!w && V.len(V.sub(w.p, v.p)) < 1e-6; };
+    const at = (f.corners || []).findIndex(same);
+    if (at < 0) {
+      const m = ST.regen.mesh, body = { faces: ST.regen.faces, edges: ST.regen.edges, ...(m?.triFace ? { mesh: m, triFace: m.triFace } : {}) };
+      const c = cornerShape(body, v);
+      if (c.error) { status(t('model.corner.' + c.error, { n: (f.corners?.length || 0) + 1 }), true); return; }
+    }
+    commit(at >= 0 ? t('app.undo.drop_corner') : t('app.undo.add_corner'), () => { const g = P.featureById(ST.part, f.id); g.corners = g.corners || []; if (at >= 0) g.corners.splice(at, 1); else g.corners.push(cornerRef(v)); });
+    status(t('app.pick.corners_count', { name: f.name, n: P.featureById(ST.part, f.id).corners.length }), true);
+  }
+
+  /** MW.653: every edge round the clicked face that the feature can take, added in one undo step. */
+  function pickFaceEdges(f, h) {
+    const found = faceEdges(ST.regen, h.face);
+    if (f.type === 'edgeprofile') { const n = found.edges.length; found.edges = found.edges.filter((i) => ST.regen.edges[i].type === 'line'); found.left += n - found.edges.length; }   // 0.15 MW.335: straight edges only
+    const have = new Set(f.edges.map((r) => findEdge(ST.regen.edges, r)));
+    const fresh = found.edges.filter((i) => !have.has(i));
+    if (fresh.length) commit(t('app.undo.add_face_edges'), () => { const g = P.featureById(ST.part, f.id); for (const i of fresh) g.edges.push(edgeRef(ST.regen.edges[i])); });
+    const n = P.featureById(ST.part, f.id).edges.length;
+    const said = !found.edges.length ? t('app.pick.face_edges_none', { name: f.name }) : fresh.length ? t('app.pick.face_edges_added', { added: fresh.length, name: f.name, n }) : t('app.pick.face_edges_all', { name: f.name, n });
+    status(found.left ? said + ' ' + t('app.pick.face_edges_left', { n: found.left }) : said, true);
+  }
+
+  function pickRef(h, ev) {
     const f = P.featureById(ST.part, ST.editing);
     if (!f || !named()) return;
+    if (isCornerCut(f)) { pickCorner(f, ev); return; }
+    if (f.type === 'fillet' && Array.isArray(f.full)) {   // MW.891: a Full round takes faces
+      if (!h || h.kind !== 'face' || h.face === undefined) { status(t('app.pick.click_face'), true); return; }
+      const fc = ST.regen.faces[h.face];
+      if (!fc?.name) { status(t('app.pick.face_unnamed'), true); return; }
+      const i = f.full.findIndex((r) => findFace(ST.regen.faces, r) === h.face);
+      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.full.splice(i, 1); else g.full.push(faceRef(fc)); });
+      status(t('app.pick.faces_open', { name: f.name, n: P.featureById(ST.part, f.id).full.length }), true);
+      return;
+    }
+    if ((f.type === 'fillet' || f.type === 'chamfer' || f.type === 'edgeprofile') && h?.kind === 'face' && h.face !== undefined && (ev?.altKey || faceClick.on)) { pickFaceEdges(f, h); return; }   // MW.653
     if (ctx.FACE_PICKERS.has(f.type)) {
       if (!h || h.kind !== 'face' || h.face === undefined) { status(t('app.pick.click_face'), true); return; }
       const fc = ST.regen.faces[h.face];
       if (!fc?.name) { status(t('app.pick.face_unnamed'), true); return; }
       if (f.type === 'thread' && fc.type !== 'cylinder') { status(t('thread.ui.pick_round'), true); return; }
       if (f.type === 'scaleface' && fc.type !== 'plane') { status(t('scaleface.err.not_flat', { face: fc.name }), true); return; }   // 0.14 MW.400
+      if (f.type === 'moveface' && fc.type !== 'plane') { status(t('moveface.err.not_flat', { face: fc.name }), true); return; }   // 0.15 MW.790
+      if (f.type === 'splitface') {   // 0.15 MW.820
+        const cutting = CUTPICK.id === f.id;
+        if (fc.type !== 'plane') { status(t(cutting ? 'splitface.err.cutter_round' : 'splitface.err.not_flat', { face: fc.name }), true); return; }
+        if (cutting) {
+          if (f.faces.some((r) => findFace(ST.regen.faces, r) === h.face)) { status(t('splitface.err.cutter_self', { face: fc.name }), true); return; }
+          CUTPICK.id = null;
+          commit(t('splitface.undo.cutter'), () => { const g = P.featureById(ST.part, f.id); g.tool = { kind: 'face', face: faceRef(fc) }; delete g.sketch; });
+          status(t('app.pick.faces_open', { name: f.name, n: f.faces.length }), true);
+          return;
+        }
+      }
+      if ((f.type === 'offsetface' || f.type === 'mergefaces') && fc.type !== 'plane') { status(t(f.type + '.err.not_flat', { face: fc.name }), true); return; }   // 0.15 ORS4.27
+      if (f.type === 'resizehole' && fc.type !== 'cylinder') { status(t('resizehole.err.not_round', { face: fc.name }), true); return; }   // 0.15 MW.811
+      if (f.type === 'shell' && WALLPICK.id === f.id) {   // 0.15 MW.894: a flat face for a wall of its own; a face picked into one list leaves the other
+        if (fc.type !== 'plane') { status(t('kernel.mesh.shell_wall_flat', { face: fc.name }), true); return; }
+        if (f.outward) { status(t('kernel.mesh.shell_wall_outward'), true); return; }
+        const k = (f.walls || []).findIndex((r) => findFace(ST.regen.faces, r) === h.face);
+        commit(k >= 0 ? t('app.undo.drop_wall_face') : t('app.undo.add_wall_face'), () => {
+          const g = P.featureById(ST.part, f.id);
+          if (k >= 0) { g.walls.splice(k, 1); if (!g.walls.length) delete g.walls; return; }
+          const o = g.faces.findIndex((r) => findFace(ST.regen.faces, r) === h.face);
+          if (o >= 0) g.faces.splice(o, 1);
+          g.walls = g.walls || []; g.walls.push({ ...faceRef(fc), t: defaultWall(g) });
+        });
+        status(t('app.shell.walls_count', { name: f.name, n: (P.featureById(ST.part, f.id).walls || []).length }), true);
+        return;
+      }
       const i = f.faces.findIndex((r) => findFace(ST.regen.faces, r) === h.face);
-      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else { if (g.type === 'scaleface') g.faces.length = 0; g.faces.push(faceRef(fc)); if (g.type === 'emboss' && g.faces.length === 1) g.method = fc.type === 'plane' ? 'project' : 'wrap'; } });   // 0.13 ORS4.26: the first face says flat or round
+      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else { if (g.type === 'scaleface' || g.type === 'moveface') g.faces.length = 0; if (g.type === 'resizehole') { g.faces.length = 0; Object.assign(g, resizeholeStart(fc)); } g.faces.push(faceRef(fc)); if (g.type === 'shell' && g.walls) { g.walls = g.walls.filter((r) => findFace(ST.regen.faces, r) !== h.face); if (!g.walls.length) delete g.walls; } if (g.type === 'emboss' && g.faces.length === 1) g.method = fc.type === 'plane' ? 'project' : 'wrap'; } });   // 0.13 ORS4.26: the first face says flat or round
       status(t('app.pick.faces_open', { name: f.name, n: P.featureById(ST.part, f.id).faces.length }), true);
       return;
     }
@@ -118,7 +207,7 @@ export function mountPick(ctx) {
     const f = P.featureById(ST.part, ST.editing);
     if (!f || !named()) return 0;
     const faceTool = ctx.FACE_PICKERS.has(f.type);
-    if (f.type === 'scaleface' || f.type === 'thread') { status(t('mw379.status.tool_no', { name: f.name }), true); return 0; }   // those take one face of a kind: click it
+    if (f.type === 'scaleface' || f.type === 'moveface' || f.type === 'resizehole' || f.type === 'thread' || isCornerCut(f)) { status(t('mw379.status.tool_no', { name: f.name }), true); return 0; }   // those take one face of a kind: click it
     const want = faceTool ? r.faces : r.edges;
     const have = (faceTool ? f.faces : f.edges).map((ref) => (faceTool ? findFace(ST.regen.faces, ref) : findEdge(ST.regen.edges, ref)));
     const fresh = want.filter((i, k) => !have.includes(i) && want.indexOf(i) === k);
@@ -173,16 +262,16 @@ export function mountPick(ctx) {
     if (!m) return { error: t('app.rule.form') };
     const kind = m[1].toLowerCase(), rule = m[2].trim();
     try {
-      const body = { faces: ST.regen.faces, edges: ST.regen.edges };
+      const m = ST.regen.mesh, body = { faces: ST.regen.faces, edges: ST.regen.edges, ...(m?.triFace ? { mesh: m, triFace: m.triFace } : {}) };   // 0.15 ORS4.34: the mesh gives `sharp` the normals of curved faces
       return { kind, rule, indices: kind === 'edges' ? edgeIndicesOf(body, rule) : faceIndicesOf(body, rule) };
     } catch (e) { if (e instanceof RuleError) return { error: e.message }; throw e; }
   }
   let ruleBox = null;
   function closeRuleBox() { if (ruleBox) { ruleBox.remove(); ruleBox = null; ST.view?.setMarks(null); showMarks(); } }
   /** A small box: type a rule, the matches light up with a count; Select makes them the selection; Copy puts the script line on the clipboard. */
-  function selectByRule() {
+  function selectByRule(start = null) {   // start: the rule text the box opens with (Select sharp edges)
     if (ST.mode !== 'model' || !named() || !ST.regen?.faces) { status(t('app.rule.need_body')); return; }
-    if (ruleBox) { ruleBox.querySelector('input').focus(); return; }
+    if (ruleBox) { if (start) { ruleBox.querySelector('input').value = start; ruleBox.querySelector('input').dispatchEvent(new Event('input')); } ruleBox.querySelector('input').focus(); return; }
     const box = document.createElement('div');
     box.className = 'pc-rule-box card shadow';   // i18n-ignore: CSS class names (scanner misread)
     box.setAttribute('role', 'dialog');
@@ -226,8 +315,63 @@ export function mountPick(ctx) {
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeRuleBox(); else if (e.key === 'Enter') box.querySelector('[data-rule-select]').click(); });
     document.body.appendChild(box);
     ruleBox = box;
+    if (start) input.value = start;
     light(); input.focus(); input.select();
   }
 
-  return { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, pickFromSet, selectParallel, syncParallel, selectByRule };
+
+  // ---------------------------------------------------------------- 0.15 ORS4.34: tangent chains, loop edges, sharp edges
+  /** The first pick of the selection: an edge or a face of the body as it is now, or null. */
+  function chainSeed() {
+    if (ST.mode !== 'model' || !named()) return null;
+    const s = ST.multi.length ? ST.multi[0] : ST.pick;
+    if (s?.kind === 'edge' && s.edge !== undefined) return { kind: 'edge', i: s.edge };
+    if (s?.kind === 'face' && s.face !== undefined) return { kind: 'face', i: s.face };
+    return null;
+  }
+  const regenBody = () => { const m = ST.regen.mesh; return { faces: ST.regen.faces, edges: ST.regen.edges, ...(m?.triFace ? { mesh: m, triFace: m.triFace } : {}) }; };
+  /** Add what `found` (edge or face indices) names to the picks; nothing in the part changes. */
+  function addPicks(kind, found, said) {
+    const picks = ST.multi.length ? [...ST.multi] : ST.pick ? [ST.pick] : [];
+    const have = new Set(picks.filter((m) => m.kind === kind).map((m) => (kind === 'edge' ? m.edge : m.face)));
+    const added = found.filter((i) => !have.has(i));
+    ST.multi = [...picks, ...added.map((i) => (kind === 'edge' ? edgePick(i) : facePickAt(i))).filter(Boolean)];
+    ST.pick = null; ST.view.setHighlight(null);
+    showMarks(); ctx.renderProps();
+    status(added.length ? t(said, { n: added.length }) : t('app.pick.chain_all'));
+  }
+  /** A tangent chain from the picked edge (the edges that carry on without a corner) or the picked face (the faces that run on smoothly). */
+  function selectTangent() {
+    const seed = chainSeed();
+    if (!seed) { status(t('app.pick.chain_need')); return; }
+    const body = regenBody(), hidden = hiddenGeometry(ST.part, ST.regen);
+    if (seed.kind === 'edge') {
+      const found = tangentEdges(body, seed.i).filter((i) => !hidden?.edges.has(i));
+      if (found.length < 2) { status(t('app.pick.chain_none')); return; }
+      addPicks('edge', found, 'app.pick.chain_edges');
+    } else {
+      const found = tangentFaces(body, seed.i);
+      if (found.length < 2) { status(t('app.pick.chain_none')); return; }
+      addPicks('face', found, 'app.pick.chain_faces');
+    }
+  }
+  /** The edges of the loop the picked edge is on (its flat face's border, or one of its holes). */
+  function selectLoop() {
+    const seed = chainSeed();
+    if (!seed || seed.kind !== 'edge') { status(t('app.pick.loop_need')); return; }
+    const found = loopEdges(regenBody(), seed.i);
+    if (found.length < 2) { status(t('app.pick.loop_none')); return; }
+    addPicks('edge', found, 'app.pick.loop_added');
+  }
+  /** The rule box opened on "edges where sharp > 30": type the angle, see the edges light up, Select. */
+  function selectSharp() { selectByRule('edges where sharp > 30'); }
+  /** The commands' buttons follow the pick. */
+  function syncChain() {
+    const seed = ST.ws === ctx.DESIGN ? chainSeed() : null;
+    for (const [cmd, ok, why] of [['select-tangent', !!seed, 'app.pick.chain_need'], ['select-loop', seed?.kind === 'edge', 'app.pick.loop_need']]) {
+      for (const b of ctx.ui.tools.querySelectorAll(`[data-cmd="${cmd}"]`)) { b.disabled = !ok; if (ok) b.removeAttribute('title'); else b.setAttribute('title', t(why)); }
+    }
+  }
+
+  return { isFlatFace, edgeHover, edgePick, facePickAt, showMarks, refFeature, startPick, endPick, pickRef, pickFromSet, selectParallel, syncParallel, selectByRule, selectTangent, selectLoop, selectSharp, syncChain };
 }

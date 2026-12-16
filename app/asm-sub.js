@@ -73,8 +73,8 @@ const clip = (s, n) => (s.length > n ? '…' + s.slice(s.length - n + 1) : s);
 const memberName = (group, name, max) => clip(group + ' / ' + name, max);
 const plainName = (group, name) => (name.startsWith(group + ' / ') ? name.slice(group.length + 3) : name);
 const baseName = (name) => name.replace(/<\d+>$/, '');
-function nextName(asm, base) {
-  const used = new Set((asm.subs || []).map((g) => g.name));
+export function nextName(asm, base) {
+  const used = new Set([...(asm.subs || []), ...(asm.emptySubs || [])].map((g) => g.name));   // empties: 0.15 MW.765
   for (let n = 1; ; n++) { const s = clip(base, 60) + '<' + n + '>'; if (!used.has(s)) return s; }
 }
 
@@ -293,6 +293,7 @@ export function dissolveSub(asm, gid, world) {
   }
   for (const x of [...asm.instances, ...asm.joints, ...(asm.couplings || [])]) if (x.sub === gid) { if (g.parent) x.sub = g.parent; else delete x.sub; }
   for (const s of asm.subs) if (s.parent === gid) s.parent = g.parent;
+  for (const e of asm.emptySubs || []) if (e.parent === gid) e.parent = g.parent;   // 0.15 MW.765
   asm.subs = asm.subs.filter((s) => s !== g);
   if (!asm.subs.length) delete asm.subs;
 }

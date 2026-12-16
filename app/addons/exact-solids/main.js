@@ -11,7 +11,7 @@
  * solid engine (cc-nurbs, JavaScript) and SMLib (WebAssembly, fetched from /assets/vendor/smlib/1.0.2/ the first time a fillet,
  * chamfer or shell needs it, never when the page loads).
  */
-export const WHY = ['mirrored', 'feature_type', 'extrude_to', 'taper', 'regions', 'new_body', 'revolve_angle', 'revolve_circle', 'revolve_arc', 'tapped', 'csink_depth', 'mirror_body',
+export const WHY = ['fill_surface', 'mirrored', 'feature_type', 'extrude_to', 'taper', 'regions', 'new_body', 'revolve_angle', 'revolve_circle', 'revolve_arc', 'tapped', 'csink_depth', 'mirror_body',
   'spline_side', 'profile', 'fillet_variable', 'chamfer_mode', 'handover', 'display_open', 'shell_failed', 'fillet_failed', 'half_applied', 'error', 'no_body',
   // 0.12 phase 3c
   'taper_profile', 'taper_collapse', 'taper_to', 'extrude_to_two', 'thread_modelled', 'nut_pocket', 'far_side', 'draft_curved', 'draft_chain', 'draft_corner', 'draft_edge', 'draft_fold', 'seed_swept', 'point_ref',

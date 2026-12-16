@@ -35,6 +35,16 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.orbit.hint') ?></p>
 </fieldset>
+<?php /* 0.15 MW.856: partcraft.js fills and stores this */ ?>
+<fieldset data-sec-group="view" class="shell-set" data-pc-hover>
+  <legend><?= Lang::e('mw856.hover.legend') ?></legend>
+  <div class="shell-row">
+    <label for="pcHoverEdge"><?= Lang::e('mw856.hover.label') ?></label>
+    <input type="range" id="pcHoverEdge" name="pcHoverEdge" min="0" max="14" step="1" value="0">
+    <output class="tabular" for="pcHoverEdge" data-pc-hover-out></output>
+  </div>
+  <p class="shell-hint-text"><?= Lang::e('mw856.hover.hint') ?></p>
+</fieldset>
 <?php /* 0.14 MW.185: view-turn-ui.js fills and stores these */ ?>
 <fieldset data-sec-group="view" class="shell-set" data-pc-move>
   <legend><?= Lang::e('ui.settings.move') ?></legend>
@@ -107,6 +117,18 @@
     </select>
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.move.step.hint') ?></p>
+  <div class="shell-row"><?php /* MW.664 */ ?>
+    <label for="pcRollStep"><?= Lang::e('ui.settings.move.roll') ?></label>
+    <select id="pcRollStep" name="pcRollStep" class="select-cc">
+      <option value="5">5°</option>
+      <option value="10">10°</option>
+      <option value="15">15°</option>
+      <option value="30">30°</option>
+      <option value="45">45°</option>
+      <option value="90">90°</option>
+    </select>
+  </div>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.move.roll.hint') ?></p>
   <button type="button" class="btn-line btn-sm-cc" style="width:auto" data-pc-move-reset><?= Lang::e('ui.settings.move.reset') ?></button>
 </fieldset>
 <fieldset data-sec-group="view" class="shell-set">
@@ -143,8 +165,12 @@
   <p class="shell-hint-text"><?= Lang::e('ui.settings.autorel.hint') ?></p>
   <label class="shell-check"><input type="checkbox" name="pcOfferDefine"> <?= Lang::e('define.setting') ?></label>
   <p class="shell-hint-text"><?= Lang::e('define.setting.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcSketchMarks"> <?= Lang::e('app.tree.sk_marks') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('app.tree.sk_marks.hint') ?></p>
   <label class="shell-check"><input type="checkbox" name="pcDimDraw"> <?= Lang::e('ui.settings.dimdraw') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.dimdraw.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcNewAsk"> <?= Lang::e('mw392.setting') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('mw392.setting.hint') ?></p>
 </fieldset>
 <fieldset data-sec-group="edit" class="shell-set" data-pc-markmenu>
   <legend><?= Lang::e('ui.settings.markmenu') ?></legend>

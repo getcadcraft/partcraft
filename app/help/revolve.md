@@ -24,12 +24,30 @@ The profile must stay on one side of the axis. If it crosses: "The profile cross
 | Setting | What it does | Default |
 |---|---|---|
 | **Operation** | Boss (add material), Cut (remove material), Intersect (keep the overlap) or New body | Boss for {{ui:Revolve}}, Cut for {{ui:More}} › {{ui:Revolved cut}} |
-| **Angle (°)** | How far to spin, from just above 0 up to 360 | 360 |
+| **End** | **Angle**, **Up to face**, **Up to plane** or **Up to point** (see below) | Angle |
+| **Angle (°)** | With **End** on Angle: how far to spin, from just above 0 up to 360 | 360 |
+| **Reverse direction** | Spins the other way round the axis | Off |
 | **Axis** | First centerline, or any line or centerline in the sketch, listed as "Centerline 1 (l1)" or "Line 3 (l3)" | First centerline |
 
-A partial angle makes a wedge, spun from the sketch plane in one direction.
+A partial angle makes a wedge, spun from the sketch plane in one direction. **Reverse direction** spins it the other way.
 
 If the sketch has no centerline and you leave **Axis** on First centerline: "Draw a centerline (a construction line) in the sketch to revolve about." You can also pick a solid line of the profile as the axis.
+
+## End at a face, a plane or a point
+
+Instead of typing an angle you can say where the spin stops. PartCraft works out the angle, shows it as **Angle found**, and works it out again on every rebuild, so the feature follows its end when that moves.
+
+| End | What to pick | The spin stops |
+|---|---|---|
+| **Up to face** | A flat face (**Pick**, then click it) | On that face. The face's plane must run through the axis, and the face must cover the whole profile there |
+| **Up to plane** | A reference plane or a main plane (choose it in the list) | Where it first reaches the plane. The plane must pass through the axis |
+| **Up to point** | A point feature, or a point of a sketch other than the profile's (choose it in the list), made before the revolve; or **Pick** the end of an edge | Level with the point, at the point's angle about the axis |
+
+The angle is the smallest spin, in the chosen direction, at which the whole profile reaches the end; it is never more than 360°. A plane through the axis is met at two places half a turn apart: the nearer one in the spin direction is used.
+
+When there is no such angle the feature says why and builds nothing: "The face does not meet the whole profile at one angle…", "The plane does not pass through the axis…", "The point is on the axis…". For a face that covers only part of the profile (a groove that overhangs the edge of the part, say), make a reference plane on it and use **Up to plane**.
+
+It works the same for a revolved cut and with **Thin wall**. With the Exact Solids add-on on, a face is judged by its plane only: whether it covers the whole profile is not checked. A [SolidWorks macro](topic:solidworks-exchange) leaves such a revolve (or a reversed one) out and says so. A part that uses an End or Reverse direction is saved as a newer file version, which older versions of PartCraft refuse with a message rather than spinning the typed angle. New in 0.15, in the lab.
 
 ## Thin wall
 

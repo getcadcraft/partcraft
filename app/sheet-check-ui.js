@@ -88,6 +88,7 @@ export function createSheetCheck(ctx) {
       case 'radius-small': return t('sheet.check.radius-small', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'flange-short': return t('sheet.check.flange-short', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'hole-near-bend': return t('sheet.check.hole-near-bend', { name, value: fmt(it.value), limit: fmt(it.limit) });
+      case 'form-near-bend': return t('sheet.check.form-near-bend', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'no-relief': return t('sheet.check.no-relief', { name });
       case 'walls-clash': return t('sheet.check.walls-clash', { name });
       case 'flat-overlap': return t('sheet.check.flat-overlap');

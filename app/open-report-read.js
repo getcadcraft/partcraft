@@ -1,23 +1,31 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * open-report-read.js — the Open report of a file's bytes, without the page (MW.391; DOM-free: the command line and the assistant tool use it).
- *   reportOfFile(bytes, name, { t }) → report   reads with the app's own readers (STL, OBJ, 3MF, STEP, B-rep), repairs as opening does and reports
- *   formatOf(name) → 'stl' | 'obj' | '3mf' | 'step' | 'brep' | null
+ *   reportOfFile(bytes, name, { t }) → report   reads with the app's own readers (STL, OBJ, 3MF, STEP, B-rep, .3dm, DXF as a sketch), repairs as opening does and reports
+ *   formatOf(name) → 'stl' | 'obj' | '3mf' | 'step' | 'brep' | '3dm' | 'dxf' | null
  * A format the readers here do not open throws an Error whose message says which ones do.
  */
 import * as MI from './meshimport.js';
-import { reportFromImport } from './open-report.js';
+import { reportFromImport, reportFromDxf } from './open-report.js';
 
-export const formatOf = (name) => { const m = /\.(stl|obj|3mf|step|stp|brep)$/i.exec(name || ''); return m ? (m[1].toLowerCase() === 'stp' ? 'step' : m[1].toLowerCase()) : null; };
+export const formatOf = (name) => { const m = /\.(stl|obj|3mf|step|stp|brep|3dm|dxf)$/i.exec(name || ''); return m ? (m[1].toLowerCase() === 'stp' ? 'step' : m[1].toLowerCase()) : null; };
 
 export async function reportOfFile(bytes, name, { t = null } = {}) {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   const kind = formatOf(name);
+  if (kind === 'dxf') {   // as File > Open DXF does with its first choices: every shown layer, the file's unit
+    const DS = await import('./dxf-sketch.js');
+    const { model } = DS.dxfModelOf(bytes), info = DS.describeDxf(model);
+    const layers = info.layers.filter((l) => !l.hidden).map((l) => l.name);
+    const { report: rep } = DS.importSketch(model, { unit: 'auto', layers, join: 0.01, openToConstruction: false });
+    return reportFromDxf({ name, size: bytes.length, info, rep, off: info.layers.filter((l) => l.hidden), t: t || ((k, v) => `${k} ${JSON.stringify(v || {})}`) });
+  }
   let read;
   if (kind === 'step') read = MI.meshFromStep((await import('./step/read.js')).readStep(bytes));
   else if (kind === 'brep') read = { ...MI.meshFromStep((await import('./brep-file/read.js')).readBrep(bytes)), format: 'brep', unit: null };
+  else if (kind === '3dm') read = (await import('./mesh3dm.js')).meshFrom3dm(bytes);
   else if (kind) read = await MI.readMeshFile(bytes, name);
-  else throw new Error('this command reads STL, OBJ, 3MF, STEP and B-rep files');   // i18n-ignore: error for the command line and the assistant tool; the Open report window does not use this reader
+  else throw new Error('this command reads STL, OBJ, 3MF, STEP, B-rep, 3DM and DXF files');   // i18n-ignore: error for the command line and the assistant tool; the Open report window does not use this reader
   const fixed = MI.repairMesh(read);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], P = fixed.positions;
   for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { if (P[i + k] < lo[k]) lo[k] = P[i + k]; if (P[i + k] > hi[k]) hi[k] = P[i + k]; }

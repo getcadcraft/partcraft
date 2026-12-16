@@ -18,6 +18,7 @@ export function valueWords(v, t) {
   if (typeof v === 'number') return String(+v.toFixed(3));
   if (Array.isArray(v)) return v.map((x) => String(+x.toFixed(3))).join(' × ');
   if (typeof v === 'object') {
+    if (v.v === 1) return t('ndd.val.saved');   // 0.15 MW.675: the default for new designs
     const s = Object.entries(v);
     return s.length && s.every(([, x]) => typeof x === 'string' && WORDS.includes(x)) ? s.map(([k, x]) => `${k} ${t('profiles.val.' + x)}`).join(', ') : t('profiles.val.custom');
   }

@@ -38,7 +38,7 @@ export const INSUNITS = {
 };
 /** What the dialog offers to override the file's unit. */
 export const UNIT_KEYS = { um: 0.001, mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
-const unitByKey = (k) => (UNIT_KEYS[k] !== undefined ? UNIT_KEYS[k] : Object.values(INSUNITS).find((u) => u.key === k)?.mm ?? null);
+export const unitByKey = (k) => (UNIT_KEYS[k] !== undefined ? UNIT_KEYS[k] : Object.values(INSUNITS).find((u) => u.key === k)?.mm ?? null);
 
 export const MAX_ENTITIES = 400000;
 export const MAX_FIT_POINTS = 400;
@@ -77,8 +77,8 @@ export function dxfModelOf(input) {
 
 // ---------------------------------------------------------------- what is in the file
 
-const modelSpace = (model) => model.blocks.find((b) => /^\*model_space$/i.test(b.name)) || null;
-const layerInfo = (model) => new Map((model.tables?.layers || []).map((l) => [l.name, l]));
+export const modelSpace = (model) => model.blocks.find((b) => /^\*model_space$/i.test(b.name)) || null;
+export const layerInfo = (model) => new Map((model.tables?.layers || []).map((l) => [l.name, l]));
 
 export function describeDxf(model) {
   const ms = modelSpace(model);

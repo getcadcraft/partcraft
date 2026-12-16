@@ -3,7 +3,7 @@ title: Open a STEP file and build on it
 summary: Bring a supplier's or another CAD program's STEP model into PartCraft as a solid body, as a new part or added to the current one, set which way is up, and add sketches and features to it.
 section: tasks
 order: 87
-keywords: step, stp, import, open step, ap203, ap214, ap242, supplier model, dumb solid, imported solid, up axis, z up, y up, triangles, faceted, assembly step
+keywords: step, stp, import, open step, ap203, ap214, ap242, supplier model, dumb solid, imported solid, up axis, z up, y up, triangles, faceted, assembly step, material, density, mass
 ---
 
 PartCraft opens STEP files (`.step` or `.stp`, AP203, AP214 and AP242) as **solid bodies** you can sketch on, cut, drill and combine with your own features. The body has no history of its own: you cannot change the dimensions it was made with, only add to it or cut from it.
@@ -21,7 +21,7 @@ An **Imported1** feature appears in the history, and the status bar says, for ex
 
 ## An assembly STEP
 
-An assembly comes in as **one body** with every part where the file places it ("3 parts placed in the file come in where they stand"). A part used twice comes in twice. The names of the parts and the assembly tree are not kept.
+An assembly comes in as **one body** with every part where the file places it ("3 parts placed in the file come in where they stand"). A part used twice comes in twice. The names of the parts and the assembly tree are not kept. To keep names, use [Open many STEP files at once](topic:open-many-step-files): it can name parts by the product, by the solid's own name or by the file.
 
 ## Set which way is up
 
@@ -57,6 +57,18 @@ The triangles are stored **inside** the `.partcraft.json` file, so the part file
 When the file gives colors to its solids, shells or faces (including colors named in the file, such as red or cyan, and colors given to a placed copy in an assembly), PartCraft reads them. The Open box says how many bodies had colors. The part comes in with those colors; a face that has its own color keeps it over its solid's color. An assembly still comes in as one body, with the colors on its faces. Where a file gives no color, the part shows in the usual gray. A transparency in the file is read but not shown.
 
 In the Part panel, {{ui:Show the file's colors}} switches them off and on: off uses the part's own finish. It rebuilds the part, and Undo takes it back. {{ui:Export}} to 3MF, GLB and OBJ writes the colors, one piece for each color.
+
+## Material of the file (0.15, in the lab)
+
+When a STEP file names a material and its density, the Open box has one line, for example "Material from the file: Steel (A36), 7.85 g/cm³.", and a part with no material of its own takes that material, so {{ui:Measure}} › {{ui:Mass properties}} gives the mass at once. The density is converted from the unit the file gives (kilograms per cubic meter, grams per cubic centimeter and other mass per volume units).
+
+- The file's own density is kept, also when your list or the built-in list has a material of the same name. The box says so.
+- A file that gives a density without a unit that can be read: the name is shown, the density is not taken, the part's material is not set, and the report says why.
+- A file that names more than one material: the first solid's is taken and the report says how many there are.
+- Adding to a part that already has a material keeps the part's own. A body added to cut or to keep the overlap, or brought in as a reference body, does not set the material.
+- To write a material into a STEP file, see [Material and density in a STEP file](topic:export-files#material-and-density-in-a-step-file).
+- {{ui:File}} › {{ui:Open many STEP files…}} gives each part the material of its file.
+- Not read: stiffness, strength, thermal values, and a different material for each solid. Files from other programs that record the material some other way may show no material.
 
 ## Limits
 

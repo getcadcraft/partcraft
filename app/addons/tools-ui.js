@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * tools-ui.js — Settings › Add-ons in PartCraft: the assistant-tool grants (MW.599; docs/ADDONS-SPEC.md § 11).
+ * tools-ui.js — Settings › Add-ons in PartCraft and ModelCraft: the assistant-tool grants (MW.599; docs/ADDONS-SPEC.md § 11).
+ *
+ * CANONICAL SOURCE public_html/assets/scripts/addons-tool-ui.js; `node tools/addons-test/sync.mjs` copies it to <app>/dev/addons/tools-ui.js.
+ * Never edit a copy.
  *
  *   mountAddonToolGrants(addons, { root }) — addons = what startAddons returned (its toolHub); root = the settings dialog
  *
@@ -8,14 +11,14 @@
  * version, signed or not) until it is unticked; the grant is kept in this browser (addons/tool-hub.js makeGrants). An update or a
  * changed package is not granted until the person ticks it again. Settings › Assistants still decides whether assistants may connect
  * at all and which groups (read, edit, save, export) they get.
- * (BimCraft's addon-dev-ui.js draws the same list beside its developer-mode switch; PartCraft's developer-mode note is the loader's own,
- * so only the grants part is here.)
+ * (BimCraft's addon-dev-ui.js draws the same list beside its developer-mode switch; in PartCraft and ModelCraft the developer-mode note
+ * is the loader's own, so only the grants part is here.)
  */
 import { t } from '../i18n.js';
 
 export function mountAddonToolGrants(addons, { root = typeof document !== 'undefined' ? document : null } = {}) {
   const set = root?.querySelector?.('[data-addons-set]');
-  if (!set || set.parentElement?.querySelector('[data-pc-addon-tools-box]')) return null;
+  if (!set || set.parentElement?.querySelector('[data-addon-tools-box]')) return null;
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v === true ? '' : v);
@@ -23,23 +26,23 @@ export function mountAddonToolGrants(addons, { root = typeof document !== 'undef
     return n;
   };
   const hub = addons?.toolHub;
-  const list = el('ul', { class: 'shell-addons', 'data-pc-addon-tools': '' });
-  const none = el('p', { class: 'shell-hint-text', 'data-pc-addon-tools-none': '' }, t('addons.tools.none'));
+  const list = el('ul', { class: 'shell-addons', 'data-addon-toollist': '' });
+  const none = el('p', { class: 'shell-hint-text', 'data-addon-tools-none': '' }, t('addons.tools.none'));
   // its own fieldset after the add-on list: the shared loader hides [data-addons-set] while it lists nothing
-  const box = el('fieldset', { class: 'shell-set shell-set-wide', 'data-pc-addon-tools-box': '' }, el('legend', {}, t('addons.tools.title')),
+  const box = el('fieldset', { class: 'shell-set shell-set-wide', 'data-addon-tools-box': '' }, el('legend', {}, t('addons.tools.title')),
     el('p', { class: 'shell-hint-text' }, t('addons.tools.hint')), list, none);
   const render = () => {
     const rows = hub ? hub.list() : [];
     none.hidden = rows.length > 0;
     list.replaceChildren(...rows.map((r) => {
-      const id = 'pc-addon-tools-' + r.id.replace(/[^a-z0-9-]/g, '-');
-      const cb = el('input', { type: 'checkbox', id, 'data-pc-addon-grant': r.id });
+      const id = 'addon-tools-' + r.id.replace(/[^a-z0-9-]/g, '-');
+      const cb = el('input', { type: 'checkbox', id, 'data-addon-grant': r.id });
       cb.checked = r.granted;
       cb.addEventListener('change', () => { if (cb.checked) hub.grant(r.id); else hub.revoke(r.id); });
       return el('li', { class: 'shell-addon', 'data-addon': r.id },
         el('label', { class: 'shell-check', for: id }, cb, ' ', t('addons.tools.allow', { name: r.name, version: r.version }), r.signed ? '' : ' ' + t('addons.tools.unsigned')),
         el('p', { class: 'shell-hint-text' }, t('addons.tools.list', { tools: r.tools.join(', ') })),
-        r.granted && r.at ? el('p', { class: 'shell-hint-text', 'data-pc-addon-grant-at': '' }, t('addons.tools.since', { when: new Date(r.at).toLocaleString() })) : null);
+        r.granted && r.at ? el('p', { class: 'shell-hint-text', 'data-addon-grant-at': '' }, t('addons.tools.since', { when: new Date(r.at).toLocaleString() })) : null);
     }));
   };
   hub?.on(render);

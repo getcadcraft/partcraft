@@ -11,7 +11,7 @@
  *           selected() → Set of face indices | null, THREE, color(token) → [r, g, b], units() }
  */
 import { curvatureHairs } from './analysis.js';
-import { isInch } from './drawing-units.js';
+import { isInch, perOf, markFor } from './drawing-units.js';
 import { t } from './i18n.js';
 
 const DENSITY = { coarse: 12, medium: 25, fine: 50 };   // hairs along the part's diagonal
@@ -21,7 +21,7 @@ export function createHairs(ctx) {
   const { el } = ctx;
   const st = { active: false, density: 'medium', auto: true, scale: 1, measure: 'mean', res: null, key: '' };
   let card = null, timer = 0;
-  const unit = () => (isInch(ctx.units?.()) ? { per: 25.4, mark: 'in' } : { per: 1, mark: 'mm' });
+  const unit = () => { const u = ctx.units?.(); return isInch(u) ? { per: 25.4, mark: 'in' } : perOf(u) ? { per: perOf(u), mark: markFor(u) } : { per: 1, mark: 'mm' }; };   // 0.15 MW.620
   const keyOf = () => { const s = ctx.selected(); return s ? [...s].sort((a, b) => a - b).join(',') : ''; };
 
   function draw() {
@@ -62,9 +62,10 @@ export function createHairs(ctx) {
     const rows = [head, el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('hairs.density')), dens),
       el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('hairs.scale')), scl)];
     if (!st.auto) {
-      const n = el('input', { type: 'number', className: 'pc-input', min: '0.01', step: 'any', value: String(+st.scale.toPrecision(4)), 'aria-label': t('hairs.scale.value'), 'data-hairs-scale': '' });
-      n.addEventListener('change', () => { const v = Number(n.value); if (v > 0 && Number.isFinite(v)) { st.scale = v; draw(); render(); } else n.value = String(st.scale); });
-      rows.push(el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('hairs.scale.value')), n));
+      const uk = unit(), k2 = uk.per * uk.per, words = uk.mark === 'mm' ? t('hairs.scale.value') : t('hairs.scale.value_u', { u: uk.mark }), shown = () => String(+(st.scale / k2).toPrecision(4));   // 0.15 MW.620: in the part's unit
+      const n = el('input', { type: 'number', className: 'pc-input', step: 'any', value: shown(), 'aria-label': words, 'data-hairs-scale': '' });
+      n.addEventListener('change', () => { const v = Number(n.value); if (v > 0 && Number.isFinite(v)) { st.scale = v * k2; draw(); render(); } else n.value = shown(); });
+      rows.push(el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, words), n));
     }
     rows.push(el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('hairs.measure')), meas));
     const r = st.res, u = unit();
@@ -73,7 +74,7 @@ export function createHairs(ctx) {
     else {
       lines.push(t(st.sel ? 'hairs.count.faces' : 'hairs.count', { n: r.count }));
       lines.push(Number.isFinite(r.radius) ? t('hairs.radius', { r: num(r.radius / u.per) + ' ' + u.mark }) : t('hairs.flat'));
-      lines.push(t('hairs.length', { s: num(r.scale), u: u.mark }));
+      lines.push(t('hairs.length', { s: num(r.scale / (u.per * u.per)), u: u.mark }));
       if (r.clippedCount) lines.push(t('hairs.clipped', { n: r.clippedCount }));
       if (r.thinned) lines.push(t('hairs.thinned', { n: r.count, s: num(r.spacing / u.per) + ' ' + u.mark }));
     }

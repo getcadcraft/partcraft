@@ -13,7 +13,7 @@
  *     → { value, stopped, a, b, resting: [[a, b]], timedOut } — value is the largest value toward `to` at which no pair of the sets is in contact
  *   An error is a code the app words: err.code 'contactset.*'.
  */
-import { placeAll, interference, filterClashes, limitOf, JOINT_DOF } from './assembly.js';
+import { placeAll, interference, filterClashes, limitOf, dofOf } from './assembly.js';
 import { couplingDriving } from './asm-couple.js';
 import { t } from './i18n.js';
 import { heldTies } from './asm-groups.js';
@@ -100,7 +100,7 @@ export function setIgnore(asm, sets) {
 export function firstTouch(asm, builds, M, { joint, key = null, from, to, sets = null, steps = FIRST_STEPS, halvings = HALVINGS, budgetMs = Infinity, resting = null } = {}) {
   const j = asm.joints.find((x) => x.id === joint);
   if (!j) throw fail('contactset.no_joint');
-  key = key || JOINT_DOF[j.type]?.[0] || 'angle';
+  key = key || dofOf(j)[0] || 'angle';
   if (couplingDriving(asm, j.id, key)) throw fail('contactset.driven');
   const L = limitOf(j, key);
   if (L) { from = Math.max(L.min, Math.min(L.max, from)); to = Math.max(L.min, Math.min(L.max, to)); }

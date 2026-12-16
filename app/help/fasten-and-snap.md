@@ -3,7 +3,7 @@ title: Fasten a hole, and parts that snap into place
 summary: Pick a hole in an assembly and place the screw, washers and nut sized to it and to the parts it goes through; make a part remember how it mates so that it snaps there when you drop it.
 section: tasks
 order: 111
-keywords: all matching holes, fasten all holes, hole pattern, bolt circle, hole set, fasten, fastener, fastener stack, bolt, screw, washer, nut, bolted joint, hole, tapped hole, counterbore, grip, screw length, snap, smart part, mate reference, placement rule, bearing on shaft, drag and drop, modeled thread, modelled thread, printable thread, 3D print bolt, clearance
+keywords: hole stacks, find hole stacks, grip length, unfastened holes, all matching holes, fasten all holes, hole pattern, bolt circle, hole set, fasten, fastener, fastener stack, bolt, screw, washer, nut, bolted joint, hole, tapped hole, counterbore, grip, screw length, snap, smart part, mate reference, placement rule, bearing on shaft, drag and drop, modeled thread, modelled thread, printable thread, 3D print bolt, clearance
 ---
 
 Both tools work in an [assembly](topic:build-assembly). They use the mesh kernel, which is the kernel PartCraft ships with.
@@ -66,6 +66,39 @@ Select a screw that Fasten placed. Its card shows **Class**, **Thread condition*
 
 Not covered: loads in use, fatigue, gaskets, inserts, hole clearance, thread tolerance and the variation of friction. Use the numbers as a starting point, not a verdict.
 
+## Find hole stacks
+
+This is in the lab build. {{ui:Find hole stacks}} lists every set of holes lined up through two or more parts, so you can see which bolted places still have nothing in them.
+
+1. Open an assembly.
+2. Choose {{ui:Find hole stacks}} in the Assembly group of the toolbar, or type its name in the command search.
+3. Click the parts in a row to see where its holes are.
+4. Choose {{ui:Fasten}} on a row that says {{ui:Not fastened}}, check what the window will place, and choose {{ui:Place them}}.
+
+Each row gives:
+
+- the **parts** the holes go through, head side first;
+- the **hole** size in each (with a counterbore's diameter, or the thread of a tapped hole);
+- the **grip**: the thickness a screw clamps, from the seat of the head to the far face, or to the tapped part;
+- the **fastener**: {{ui:Not fastened}}, the screw with its washers and nut, or "No screw" when only a washer or nut is there.
+
+Click the parts in a row to draw its holes through the model. {{ui:Fasten}} on the row opens the same window as above, already on those holes. The list is read again after every change.
+
+The parts of a stack must touch (within 0.01 mm): a gap ends it. Holes that miss each other by up to 1 mm are listed as **off by** that distance, and {{ui:Fasten}} waits until you line them up. Holes further apart, or tilted against each other, are not paired.
+
+A screw, washer or nut is one when you marked it, when PartCraft placed it, or when its shape says so (see [Find fasteners](topic:check-assembly#find-fasteners)). A part that only has the shape of a washer or nut counts as a clamped part unless a screw of its size goes through it.
+
+A part that is only a triangle mesh (an STL, OBJ or 3MF import) is listed under {{ui:Not checked}}: its holes are flat facets, and PartCraft cannot tell them from the rest. Round holes you added to it yourself are still read. A part from a STEP file that keeps its surfaces does not count as a mesh. A part that is unloaded or not built is listed there too.
+
+The list looks for holes that run from one part into another, not between the bodies inside one part. It only reads: it changes no setting and saves nothing in the file, and it does not judge whether a joint is strong enough.
+
+### Try it: two plates
+
+1. Make a plate with four 8.4 mm holes and save it. In an assembly, insert it twice and join the two so that one lies on the other with the holes in line.
+2. Choose {{ui:Find hole stacks}}. It lists four stacks, each {{ui:Not fastened}}.
+3. Choose {{ui:Fasten}} on the first row and then {{ui:Place them}}. That row now reads as fastened and names the parts in it.
+4. Press {{key:Mod+Z}}, then set the joint's {{ui:Offset X (mm)}} to 0.3. The four stacks are listed as off by 0.3 mm, and {{ui:Fasten}} waits until the holes line up again.
+
 ## Fasten all matching holes
 
 To repeat a part that is not a fastener (a pin, a bush, a bracket) on matching holes, see [Repeat a joined part on matching holes](topic:build-assembly#repeat-a-joined-part-on-matching-holes).
@@ -102,6 +135,8 @@ Parts from {{ui:Standard part}} know:
 
 1. Join the part once with {{ui:Joint}} (rigid, revolute or cylindrical), centered on the hole or shaft.
 2. Select the joint and choose {{ui:Remember this on}} followed by the part's name.
+
+A joint that ends on a [connector](topic:connectors) cannot be remembered this way; the button is not offered for it.
 
 The part now accepts a hole or shaft within 0.05 mm of that diameter. Select the part to change {{ui:Smallest diameter (mm)}} and {{ui:Largest diameter (mm)}}, or to choose {{ui:Forget how it mates}}. Save the part from {{ui:Edit part}} to keep the memory in its own file.
 

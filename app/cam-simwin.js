@@ -43,6 +43,34 @@ export function cleanPlace(raw, vw = 1280, vh = 800) {
 }
 
 /**
+ * 0.15 MW.822: the tool at a pose {tip, up, rad, h, body (cam-holder toolOutline) | null, hit} as a scene object: a plain
+ * cylinder, or with a holder the cutter, shank and holder turned from their outlines (the holder red where it hits).
+ */
+export function toolObject(THREE, p, color, opacity) {
+  const up = new THREE.Vector3(...p.up), turn = (o) => o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  const mat = (c, o) => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: o, side: THREE.DoubleSide });
+  if (!p.body) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.rad, p.rad, p.h, 24), mat(color, opacity));
+    m.position.set(p.tip[0] + up.x * p.h / 2, p.tip[1] + up.y * p.h / 2, p.tip[2] + up.z * p.h / 2);
+    turn(m);
+    return m;
+  }
+  const g = new THREE.Group();
+  for (const [name, c, o] of [['cut', color, opacity], ['shank', '#aab2bf', opacity], ['holder', p.hit ? '#e0302a' : '#d9b44a', p.hit ? 0.75 : 0.55]]) {
+    if (!p.body[name]) continue;
+    const m = new THREE.Mesh(new THREE.LatheGeometry(p.body[name].map(([r, h]) => new THREE.Vector2(r, h)), 32), mat(c, o));
+    m.userData.part = name;
+    if (name === 'holder') m.userData.hit = !!p.hit;
+    g.add(m);
+  }
+  g.position.set(...p.tip);
+  turn(g);
+  return g;
+}
+/** Free the geometry and material of an object and of what it holds. */
+const freeObject = (o) => o.traverse((x) => { x.geometry && x.geometry.dispose(); x.material && x.material.dispose(); });
+
+/**
  * Open the window. io = {
  *   data(): the snapshot of the newest result (see ws-manufacture.simData) or null,
  *   key(): a string that changes when the operations change,
@@ -56,7 +84,7 @@ export function openSimWindow(host, io) {
   place.open = true; io.save(place);
   let snap = io.data(), snapKey = io.key();
   let k = 0, playing = false, rate = SPEEDS[2], raf = 0, last = 0, closed = false;
-  let renderer = null, scene = null, camera = null, stockMesh = null, toolMesh = null, trail = null, yaw = 0.7, pitch = 0.6, dist = 100, center = new THREE.Vector3();
+  let renderer = null, scene = null, camera = null, stockMesh = null, sideMeshes = [], toolMesh = null, trail = null, yaw = 0.7, pitch = 0.6, dist = 100, center = new THREE.Vector3();
 
   const root = el('div', { className: 'pc-simwin', role: 'dialog', 'aria-label': t('mfg.simwin.title'), dataset: { msimwin: '1' } });
   root.style.cssText = `position:fixed;left:${place.x}px;top:${place.y}px;width:${place.w}px;height:${place.h}px;z-index:60;`;
@@ -77,7 +105,9 @@ export function openSimWindow(host, io) {
   const bar = el('input', { type: 'range', min: '0', max: '0', step: '1', value: '0', className: 'pc-range', 'aria-label': t('mfg.simwin.position'), dataset: { msimwinBar: '1' } });
   const where = el('p', { className: 'pc-note pc-simwin-where', dataset: { msimwinWhere: '1' } });
   const facts = el('div', { className: 'pc-simwin-facts', dataset: { msimwinFacts: '1' } });
-  root.append(head, stale, canvas, el('div', { className: 'pc-simwin-ctl' }, backBtn, playBtn, fwdBtn, speed), bar, where, facts);
+  const mark = el('div', { className: 'pc-simwin-turn', hidden: true, title: t('mfg.sides.turn_here'), dataset: { msimwinTurn: '1' } }, el('span', {}, '▲ ' + t('mfg.sides.turn_mark')));
+  mark.style.cssText = 'position:relative;height:1.3em;font-size:.75rem;flex:none';
+  root.append(head, stale, canvas, el('div', { className: 'pc-simwin-ctl' }, backBtn, playBtn, fwdBtn, speed), bar, mark, where, facts);
   document.body.append(root);
 
   // ---- own 3D view (WebGL; where it cannot start the window says so)
@@ -106,25 +136,39 @@ export function openSimWindow(host, io) {
     camera.lookAt(center);
     renderer.render(scene, camera);
   };
-  const dispose = (o) => { if (!o) return; scene.remove(o); o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); };
+  const dispose = (o) => { if (!o) return; scene.remove(o); freeObject(o); };
+  let redLines = null;
   /** The scene from the snapshot: the stock colored against the model, the path cut so far, the tool. */
   const build = () => {
     if (!renderer) return;
-    dispose(stockMesh); dispose(trail); dispose(toolMesh); stockMesh = trail = toolMesh = null;
+    dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); stockMesh = trail = toolMesh = redLines = null; sideMeshes = [];
     if (!snap) { paint(); return; }
-    const g = snap.stock, geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
-    geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
-    geo.computeVertexNormals();
-    if (g.colors) geo.setAttribute('color', new THREE.BufferAttribute(g.colors, 3));
-    stockMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial(g.colors ? { vertexColors: true, side: THREE.DoubleSide } : { color: '#c9a46a', side: THREE.DoubleSide }));
-    scene.add(stockMesh);
+    const meshOf = (g) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+      geo.computeVertexNormals();
+      if (g.colors) geo.setAttribute('color', new THREE.BufferAttribute(g.colors, 3));
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial(g.colors ? { vertexColors: true, side: THREE.DoubleSide } : { color: '#c9a46a', side: THREE.DoubleSide }));
+      scene.add(m);
+      return m;
+    };
+    stockMesh = meshOf(snap.stock);
+    if (snap.stockA) sideMeshes = [meshOf(snap.stockA), meshOf(snap.stockB)];   // 0.14 MW.476: side A alone, both sides turned over
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(snap.trail.pos, 3));
     tg.setDrawRange(0, 0);
     trail = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0x35d0ff, depthTest: false }));
     trail.renderOrder = 5;
     scene.add(trail);
+    if (snap.red && snap.red.length) {   // 0.15 MW.822: where the holder or shank hits
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.BufferAttribute(snap.red, 3));
+      redLines = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false }));
+      redLines.renderOrder = 6;
+      scene.add(redLines);
+    }
+    canvas.dataset.holderHits = String(snap.red ? snap.red.length / 6 : 0);
     const lo = snap.bbox[0], hi = snap.bbox[1];
     center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
     dist = Math.max(20, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 1.5);
@@ -135,11 +179,8 @@ export function openSimWindow(host, io) {
     dispose(toolMesh); toolMesh = null;
     const p = snap && k > 0 ? snap.pose(Math.max(1, Math.round(k))) : null;
     if (!p) return;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.rad, p.rad, p.h, 24), new THREE.MeshLambertMaterial({ color: '#c3ccd9', transparent: true, opacity: 0.85 }));
-    const up = new THREE.Vector3(...p.up);
-    m.position.set(p.tip[0] + up.x * p.h / 2, p.tip[1] + up.y * p.h / 2, p.tip[2] + up.z * p.h / 2);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-    toolMesh = m; scene.add(m);
+    canvas.dataset.holder = p.body && p.body.holder ? (p.hit ? 'hit' : 'clear') : '';
+    toolMesh = toolObject(THREE, p, '#c3ccd9', 0.85); scene.add(toolMesh);
   };
 
   // ---- the panel part
@@ -167,11 +208,27 @@ export function openSimWindow(host, io) {
     const rows = snap.gouges.filter((g) => g.n > 0);
     if (rows.length) facts.append(el('ul', { className: 'pc-simwin-gl', dataset: { msimwinGouges: '1' } }, ...rows.map((g) => el('li', {}, t('mfg.simwin.gouge_row', { name: g.name, n: g.n })))));
   };
+  /** The stock and the path for position k: with two sides, side A's stock up to the turn, then everything turned over. */
+  const showAt = () => {
+    if (!trail || !snap) return;
+    const at = Math.round(k), two = sideMeshes.length === 2, phase = !two || !at ? 0 : at <= snap.turn ? 1 : 2;
+    stockMesh.visible = phase === 0;
+    if (two) { sideMeshes[0].visible = phase === 1; sideMeshes[1].visible = phase === 2; }
+    const from = phase === 2 ? snap.trail.ends[snap.turn] : 0;
+    trail.geometry.setDrawRange(from, (snap.trail.ends[at] || 0) - from);
+    canvas.dataset.side = phase === 2 ? 'b' : phase === 1 ? 'a' : '';
+  };
+  const showMark = () => {
+    mark.hidden = !(snap && snap.stockA && total());
+    if (mark.hidden) return;
+    const pc = (100 * snap.turn / total()).toFixed(2), s = mark.firstChild.style;
+    s.position = 'absolute'; s.whiteSpace = 'nowrap'; s.left = pc + '%'; s.transform = `translateX(-${pc}%)`;
+    mark.dataset.msimwinTurn = String(snap.turn);
+  };
   const move = (v) => {
     const n = total();
     k = Math.min(n, Math.max(0, v));
-    say(); setTool();
-    if (trail && snap) trail.geometry.setDrawRange(0, snap.trail.ends[Math.round(k)] || 0);
+    say(); setTool(); showAt();
     paint();
   };
   const stop = () => { playing = false; cancelAnimationFrame(raf); say(); };
@@ -196,7 +253,7 @@ export function openSimWindow(host, io) {
   bar.addEventListener('input', () => { const v = Number(bar.value); stop(); move(v); });
   speed.addEventListener('change', () => { rate = Number(speed.value) || SPEEDS[2]; });
 
-  const take = () => { snap = io.data(); snapKey = io.key(); k = Math.min(k, total()); build(); say(); showFacts(); setTool(); if (trail && snap) trail.geometry.setDrawRange(0, snap.trail.ends[Math.round(k)] || 0); paint(); update(); };
+  const take = () => { snap = io.data(); snapKey = io.key(); k = Math.min(k, total()); build(); say(); showFacts(); setTool(); showAt(); showMark(); paint(); update(); };
   const update = () => {
     if (closed) return;
     // nothing yet: take the first result as it arrives
@@ -234,7 +291,7 @@ export function openSimWindow(host, io) {
     if (closed) return;
     closed = true; stop(); cancelAnimationFrame(painting);
     if (ro) ro.disconnect();
-    if (renderer) { dispose(stockMesh); dispose(trail); dispose(toolMesh); renderer.dispose(); }
+    if (renderer) { dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); renderer.dispose(); }
     const r = root.getBoundingClientRect();
     io.save({ open: !!keepOpenFlag, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
     root.remove();
@@ -242,6 +299,6 @@ export function openSimWindow(host, io) {
   closeBtn.addEventListener('click', () => close(false));
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); });
 
-  build(); say(); showFacts(); update();
+  build(); say(); showFacts(); showAt(); showMark(); update();
   return { close, update, isOpen: () => !closed, root };
 }

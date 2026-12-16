@@ -8,12 +8,16 @@
  *   flatInput(flats, outlines) → { shapes, pictures }   flats: sheet-flat.js patterns, outlines: nest-ui.js outlineParts() parts;
  *     layers CUT (closed outlines and holes) and BEND (open bend lines); pieces are laid side by side, 10 mm apart
  *   openLaser(ctx, flats) → Promise    the dialog; ctx = { ask, el, btn, status, download(text, name, type), fileBase(),
- *     getJob(), setJob(label, next), confirm(text) → Promise<boolean> }
+ *     getJob(), setJob(label, next), confirm(text) → Promise<boolean>,
+ *     parts() → [{ id, name, part }] (MW.383: a sketch with text can be the tag), listKey() → object (the loaded CSV list stays with it) }
  */
 import { laserPanel } from './laser/laser-panel.js';
 import { loopsFromSegs, partsFromLoops, flatten } from './nest/nest.js';
 import { outlineParts } from './nest-ui.js';
 import { t } from './i18n.js';
+import { profile } from './sketch.js';                                       // MW.383: a tag drawn in a sketch
+import { textLoops } from './sketch-text.js';
+import { layoutText, resolveText } from './text-font.js';
 
 // MW.28: "My settings" of the Laser panel live in this browser (localStorage "cc-laser-settings", one list for CadCraft and PartCraft,
 // like the units choice): never in the drawing, never on the server.
@@ -30,14 +34,15 @@ export function flatInput(flats = [], outlines = []) {
   for (const f of flats) {
     if (!f?.segs?.length) continue;
     const parts = partsFromLoops(loopsFromSegs(f.segs, 1e-4).loops);
-    for (const p of parts) pieces.push({ loops: p.loops, bends: f.bends || [] });
+    parts.forEach((p, k) => pieces.push({ loops: p.loops, bends: f.bends || [], slits: k ? [] : f.slits || [] }));
   }
   for (const o of outlines) pieces.push({ loops: o.loops, bends: [] });
-  const shapes = [], cut = [], bend = [];
+  const shapes = [], cut = [], bend = [], slit = [];
   let x = 0;
   for (const pc of pieces) {
     const b = bb(pc.loops), dx = x - b.x0, dy = -b.y0;
     for (const l of pc.loops) cut.push(move(l, dx, dy));
+    for (const s of pc.slits || []) slit.push([{ x: s.a[0] + dx, y: s.a[1] + dy }, { x: s.b[0] + dx, y: s.b[1] + dy }]);
     for (const bn of pc.bends) {
       if (bn?.arc) {   // ORS4.3: a bend along a curved edge, as short pieces round its arc
         const sw = (((bn.arc.a1 - bn.arc.a0) % 360) + 360) % 360 || 360, n = Math.max(2, Math.ceil(sw / 3));
@@ -47,15 +52,57 @@ export function flatInput(flats = [], outlines = []) {
     x += b.x1 - b.x0 + GAP;
   }
   if (cut.length) shapes.push({ layer: 'CUT', loops: cut, closed: true });
+  if (slit.length) shapes.push({ layer: 'CUT', loops: slit, closed: false });   // slit bend reliefs: cut once, open
   for (const l of bend) shapes.push({ layer: 'BEND', loops: [l], closed: false });
   return { shapes, pictures: [] };
+}
+
+// MW.383: the sketches that carry text, as places a tag can come from
+const tagSketches = (parts) => parts.flatMap(({ id, name, part }) => (part?.features || []).filter((f) => f.type === 'sketch' && f.sketch?.texts?.length)
+  .map((f) => ({ id: id + f.id, label: (name ? name + ': ' : '') + (f.name || f.id), sketch: f.sketch })));
+
+/** A sketch's closed outline (CUT), and where its texts go: beside `base` (the flat patterns and DXF outlines), else where drawn. */
+export function tagInput(sketch, base) {
+  const own = profile({ ...sketch, texts: [] }, 360);
+  const loops = (own.loops || []).map((l) => l.map(([x, y]) => ({ x, y })));
+  let dx = 0, dy = 0;
+  const have = base.shapes.flatMap((s) => s.loops);
+  if (have.length && loops.length) { const a = bb(have), b = bb(loops); dx = a.x1 + GAP - b.x0; dy = a.y0 - b.y0; }
+  return { shapes: loops.length ? [{ layer: 'CUT', loops: loops.map((l) => move(l, dx, dy)), closed: true }] : [], dx, dy, error: own.error || '' };
 }
 
 export async function openLaser(ctx, flats = []) {
   const { el, btn, ask } = ctx;
   const outlines = [];
   const notes = el('div', { className: 'pc-nest-notes', 'aria-live': 'polite' });
-  let version = 1, input = flatInput(flats, outlines);
+  let version = 1, base = flatInput(flats, outlines);
+  const sketches = tagSketches(ctx.parts?.() || []);
+  // MW.383: the sketch in use: the one picked and kept with the file; else the first with text when nothing else is in the job
+  const sourceId = () => { const v = ctx.getJob()?.vtext?.source; if (v) return sketches.some((q) => q.id === v) ? v : '-'; return !base.shapes.length && sketches.length ? sketches[0].id : '-'; };
+  const tagNow = () => { const q = sketches.find((x) => x.id === sourceId()); return q ? { ...q, ...tagInput(q.sketch, base) } : null; };
+  const inputNow = () => { const tag = tagNow(); return tag ? { shapes: [...base.shapes, ...tag.shapes], pictures: base.pictures } : base; };
+  // the letters of other words are set by the part's own text code, in the text's own font
+  const fonts = new Map(), letters = new Map();      // record → font | 'loading'; record → Map(words → loops)
+  function textShapes(q, words) {
+    const rec = q.rec;
+    let mine = letters.get(rec);
+    if (!mine) letters.set(rec, (mine = new Map([[rec.text, textLoops(rec)]])));
+    let loops = mine.get(words);
+    if (!loops) {
+      const font = fonts.get(rec);
+      if (font === 'loading') return null;
+      if (!font) {
+        fonts.set(rec, 'loading');
+        resolveText(rec).then((r) => { fonts.set(rec, r.font); version++; render(); }).catch((e) => { fonts.delete(rec); ctx.status(e.message); });
+        return null;
+      }
+      let flat;
+      if (!words.trim()) flat = [];
+      else { try { flat = layoutText(font, { ...rec, text: words }); } catch { flat = layoutText(font, { ...rec, text: words, tracking: 0 }); } }   // tight letter spacing that would cross is set plain
+      mine.set(words, (loops = textLoops({ ...rec, loops: flat })));
+    }
+    return loops.length ? [{ layer: 'TEXT', loops: loops.map((l) => l.map(([x, y]) => ({ x: x + q.dx, y: y + q.dy }))), closed: true }] : [];
+  }
   const root = el('div', { className: 'pc-laser', dataset: { laser: '1' } });
   const fileIn = el('input', { type: 'file', accept: '.dxf', hidden: true, dataset: { laserFile: '1' } });
   fileIn.addEventListener('change', async () => {
@@ -66,7 +113,7 @@ export async function openLaser(ctx, flats = []) {
     try { text = await f.text(); } catch (e) { notes.replaceChildren(el('p', {}, e.message)); return; }
     const r = outlineParts(text, f.name.replace(/\.dxf$/i, ''));
     outlines.push(...r.parts);
-    input = flatInput(flats, outlines); version++;
+    base = flatInput(flats, outlines); version++;
     notes.replaceChildren(el('p', {}, t('nest.dxf.added', { n: r.parts.length, name: f.name })), ...r.notes.map((n) => el('p', {}, n)));
     render();
   });
@@ -75,9 +122,13 @@ export async function openLaser(ctx, flats = []) {
     cls: { block: 'pc-block', note: 'pc-note', head: 'pc-props-sub', table: 'pc-bom', btn: 'pc-btn btn-line btn-xs-cc', primary: 'pc-btn btn-plot btn-xs-cc is-primary', link: 'pc-linkbtn', select: 'pc-select', input: 'pc-input', error: 'pc-perr' },
     job: () => ctx.getJob() || {},
     setJob: (label, next) => { version++; const r = ctx.setJob(label, next); render(); return r; },
-    layers: () => [...new Set(input.shapes.map((s) => s.layer))],
-    input: () => input,
+    layers: () => [...new Set(inputNow().shapes.map((s) => s.layer))],
+    input: inputNow,
     version: () => version,
+    texts: () => { const tag = tagNow(); return tag ? tag.sketch.texts.map((rec) => ({ layer: 'TEXT', words: rec.text, rec, dx: tag.dx, dy: tag.dy })) : []; },
+    textShapes,
+    ...(sketches.length ? { textSources: () => sketches.map(({ id, label }) => ({ id, label })), textSource: sourceId } : {}),
+    ...(ctx.listKey ? { listKey: ctx.listKey } : {}),
     download: (name, data, type) => ctx.download(data, name, type),
     print: (text) => ctx.status(text),
     fileName: () => ctx.fileBase(),
@@ -89,8 +140,10 @@ export async function openLaser(ctx, flats = []) {
   };
   const panel = laserPanel(host);
   function render() {
+    const tag = tagNow(), input = inputNow();
     root.replaceChildren(
-      ...(!input.shapes.length ? [el('p', { className: 'pc-props-sub', dataset: { laserNone: '1' } }, t('pclaser.none_mesh'))] : []),
+      ...(tag?.error ? [el('p', { className: 'pc-note', dataset: { laserTagError: '' } }, tag.error)] : []),
+      ...(!input.shapes.length && !tag ? [el('p', { className: 'pc-props-sub', dataset: { laserNone: '1' } }, t('pclaser.none_mesh'))] : []),
       el('div', { className: 'pc-actions' }, btn(t('nest.dxf.add'), () => fileIn.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { laserAdd: '1' }, title: t('nest.dxf.add_title') }), fileIn),
       notes, ...panel.panel());
   }

@@ -41,7 +41,11 @@
  * A name that is not a variable is plain text (G81, mist, r).
  *
  * Events, in the order a program runs them: start · (per operation) operation · tool-change · index · spindle · approach ·
- * coolant-on · rapid · feed · arc · cycle-start · cycle-hole · cycle-end · end.
+ * coolant-on · rapid · feed · arc · cycle-start · cycle-hole · cycle-end · dwell · end.
+ *
+ * 0.15 MW.742, a wait at the bottom of a hole: `dwell-cycles drill peck chipbreak` (top level) names the canned cycles this
+ * post can give a wait (dwell.s seconds, dwell.ms milliseconds, both empty with none). A cycle it does not name, and a peck that
+ * gets shorter, is written out as moves, with `on dwell` for the wait.
  *
  * 0.11 Track CAM (CAM.7) — rotary axes, lathes and probing:
  *   machine lathe                     a top-level line: this post writes turning programs (X and Z only). A lathe post
@@ -85,6 +89,7 @@ export const POST_VARS = {
   rotary: ['rot.moved', 'inverse', 'invf'],
   probe: ['probe.n', 'probe.k', 'probe.axis', 'probe.kind', 'probe.action', 'probe.expect', 'probe.cx', 'probe.cy'],
   thread: ['thread.lead'],
+  dwell: ['dwell.s', 'dwell.ms'],
   approach: ['first.x', 'first.y', 'first.z'],
   coolant: ['coolant.mode'],
   motion: ['x', 'y', 'z', 'f', 'moved'],
@@ -94,12 +99,12 @@ export const POST_VARS = {
 export const POST_EVENTS = {
   start: ['global', 'tool'], operation: ['global', 'operation'], 'tool-change': ['global', 'tool', 'toolChange'], spindle: ['global', 'spindle'],
   approach: ['global', 'tool', 'approach'], 'coolant-on': ['global', 'coolant'], rapid: ['global', 'motion'], feed: ['global', 'motion'],
-  arc: ['global', 'motion', 'arc'], 'cycle-start': ['global', 'cycle'], 'cycle-hole': ['global', 'cycle'], 'cycle-end': ['global', 'cycle'], end: ['global'],
+  arc: ['global', 'motion', 'arc'], 'cycle-start': ['global', 'cycle', 'dwell'], 'cycle-hole': ['global', 'cycle', 'dwell'], 'cycle-end': ['global', 'cycle', 'dwell'], dwell: ['global', 'dwell'], end: ['global'],
   index: ['global', 'tool', 'approach'], 'rapid-rotary': ['global', 'motion', 'rotary'], 'feed-rotary': ['global', 'motion', 'rotary'], 'rotary-end': ['global'],
   'probe-move': ['global', 'motion', 'probe'], 'probe-set': ['global', 'probe'], thread: ['global', 'motion', 'thread'],
 };
 const KNOWN = new Set(Object.values(POST_VARS).flat());
-const NAMESPACES = new Set(['tool', 'op', 'stock', 'setup', 'first', 'hole', 'arc', 'at', 'cycle', 'coolant', 'rot', 'probe', 'thread', 'spin', 'pivot']);
+const NAMESPACES = new Set(['tool', 'op', 'stock', 'setup', 'first', 'hole', 'arc', 'at', 'cycle', 'coolant', 'rot', 'probe', 'thread', 'spin', 'pivot', 'dwell']);
 const FILTERS = { upper: (s) => String(s).toUpperCase(), lower: (s) => String(s).toLowerCase(), safe: safeComment, int: (s) => String(Math.round(+s)), ident: (s) => String(s).replace(/[^A-Za-z0-9_]/g, '_') };
 const NUM_FILTERS = new Set(['sign', 'dec']);
 /** A number as a word writes it: the 1 µm form of num() (or `dec:N` decimals), with `sign` an explicit + on a number that is not negative. */
@@ -203,7 +208,7 @@ function parseWord(w, ctx, ln) {
 /** Text → a post definition. */
 export function parsePost(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
-  const def = { id: '', name: '', ext: 'nc', lineStep: 0, lineFrom: null, lineBare: false, lineAll: false, helixLines: false, point: false, canned: true, groups: {}, events: {}, lathe: false, latheDia: true };
+  const def = { id: '', name: '', ext: 'nc', lineStep: 0, lineFrom: null, lineBare: false, lineAll: false, helixLines: false, point: false, canned: true, dwellCycles: [], groups: {}, events: {}, lathe: false, latheDia: true };
   const ctx = { names: new Set(), groupOf: new Map() };
   // pre-pass: names made by `set` and `for`, and the modal groups (so the order of lines does not matter)
   lines.forEach((raw, k) => {
@@ -243,6 +248,11 @@ export function parsePost(text) {
           return;
         case 'machine': if (rest !== 'mill' && rest !== 'lathe') throw new PostError(ln, 'cam.post.err.machine'); def.lathe = rest === 'lathe'; return;
         case 'lathe-x': if (rest !== 'diameter' && rest !== 'radius') throw new PostError(ln, 'cam.post.err.lathe_x'); def.latheDia = rest === 'diameter'; return;
+        case 'dwell-cycles': {
+          const list = rest.split(/\s+/).filter(Boolean);
+          if (!list.length || !list.every((k) => k === 'drill' || k === 'peck' || k === 'chipbreak')) throw new PostError(ln, 'cam.post.err.dwell_cycles');
+          def.dwellCycles = list; return;
+        }
         case 'modal': return;   // read in the pre-pass
         case 'end': throw new PostError(ln, 'cam.post.err.end');
         case 'on': {
@@ -304,8 +314,27 @@ function same(a, b) {
   return String(a) === String(b);
 }
 
+/** 0.15 MW.725: how this post writes a comment: `;` when its operation lines are written that way (or it has no `comment` at all), else ( ). */
+function semicolonComments(def) {
+  const find = (list) => {
+    for (const s of list || []) {
+      if (s.t === 'comment') return false;
+      if (s.t === 'raw' && typeof s.parts[0] === 'string' && s.parts[0].startsWith(';')) return true;
+      const inner = s.t === 'if' ? [...s.then, ...s.else] : s.t === 'for' ? s.body : null;
+      const r = inner ? find(inner) : null;
+      if (r !== null) return r;
+    }
+    return null;
+  };
+  return find(def.events.operation) ?? find(Object.values(def.events).flat()) ?? false;
+}
+/** Words a setting line of the program start may hold to be written again (not a move, a homing or an offset change). */
+const MOVING = /^G0*(0|1|2|3|10|28|30|38(\.\d)?|53|92)$/;
+
 class Runner {
   constructor(def) {
+    this.assigned = new Set();   // names the post has `set`
+    this.recording = null;       // while `start` runs: its setting lines (G words only)
     this.def = def; this.out = []; this.n = def.lineFrom == null ? 0 : def.lineFrom - def.lineStep; this.v = Object.create(null);
     this.slot = Object.create(null);    // modal numeric words by letter: raw value last written
     this.group = Object.create(null);   // modal text words by group: last word written
@@ -381,6 +410,7 @@ class Runner {
     const p = this.pend || [];
     this.pend = null;
     if (!p.length) return;
+    if (this.recording && p.every((x) => /^G\d{1,3}(\.\d)?$/.test(x.text) && !MOVING.test(x.text))) this.recording.push(p.map((x) => x.text));
     this.line(p.map((x) => x.text).join(' '));
   }
   exec(list) {
@@ -398,7 +428,7 @@ class Runner {
         case 'for': for (const tl of this.tools) { this.toolVars(tl, s.v); this.exec(s.body); } break;
         case 'set': {
           const val = this.ev(s.e);
-          if (s.name.startsWith('at.')) this.slot[s.name.slice(3).toUpperCase()] = val; else this.v[s.name] = val;
+          if (s.name.startsWith('at.')) this.slot[s.name.slice(3).toUpperCase()] = val; else { this.v[s.name] = val; this.assigned.add(s.name); }
           break;
         }
         case 'reset':
@@ -439,6 +469,10 @@ class Runner {
     }
     this.fire(kind);
   }
+  /** The words of a wait (seconds; null = none) for the dwell and cycle events. */
+  dwellVars(sec) { this.v['dwell.s'] = sec > 0 ? sec : null; this.v['dwell.ms'] = sec > 0 ? Math.round(sec * 1000) : null; }
+  /** A wait at the bottom of a written-out hole. */
+  wait(sec) { this.need('dwell'); this.dwellVars(sec); this.fire('dwell'); }
   /** A lathe move: X (diameter or radius) and Z only. kind rapid | feed | thread; p = [radius, 0, z]. */
   latheMove(kind, p, m = null) {
     const v = this.v, S = this.slot;
@@ -483,7 +517,7 @@ function arcPoints(from, m, tol = 0.005) {
 export function renderPost(def, program, { name = 'Part' } = {}) {
   const R = new Runner(def);
   const setup = program.setup;
-  const paths = program.paths.filter((p) => p.moves && p.moves.length);
+  const paths = program.paths.filter((p) => p.kind === 'manual' || (p.moves && p.moves.length));
   const v = R.v;
   const s = program.model.stock;
   v.name = name; v.program = String(setup.program);
@@ -499,23 +533,58 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
   v['pivot.x'] = pv[0]; v['pivot.y'] = pv[1]; v['pivot.z'] = pv[2];
   v['rot.a'] = null; v['rot.b'] = null; v['rot.c'] = null;
   if (paths.some((p) => p.kind === 'lathe') && !def.lathe) throw new Error(t('cam.post.err.need_lathe', { post: def.name }));
-  if (def.lathe && paths.some((p) => p.kind !== 'lathe')) throw new Error(t('cam.post.err.lathe_only', { post: def.name }));
+  if (def.lathe && paths.some((p) => p.kind !== 'lathe' && p.kind !== 'manual')) throw new Error(t('cam.post.err.lathe_only', { post: def.name }));
   R.tools = [];
   for (const p of paths) if (p.tool && !R.tools.find((x) => x.id === p.tool.id)) R.tools.push(p.tool);
+  R.recording = [];
   R.fire('start');
+  const settings = R.recording; R.recording = null;
+  const atStart = Object.fromEntries([...R.assigned].map((n) => [n, v[n]]));
+  const semi = semicolonComments(def);
+  // 0.15 MW.725: after a manual step nothing is known about the machine: the start's setting lines (units, plane, absolute, work offset) are written again
+  const restate = () => {
+    const seen = new Set();
+    for (const words of settings) { if (words.every((w) => seen.has(w))) continue; for (const w of words) seen.add(w); R.line(words.join(' ')); }
+  };
   const coolOn = setup.coolant === 'mist' || setup.coolant === 'flood' ? setup.coolant : null;
   let tool = null, rpm = null;
   let ang = null;          // the rotary positions as last written (null before the first index)
   const sameAng = (a, b) => !!a && !!b && ['a', 'b', 'c'].every((k) => (a[k] == null && b[k] == null) || (a[k] != null && b[k] != null && q(a[k]) === q(b[k])));
   const solve = (vec) => { try { return solveAngles(machine, vec, ang); } catch (e) { throw new Error(kinMessage(e)); } };
   const xfOf = (a) => { try { return outputTransform(machine, a); } catch (e) { throw new Error(kinMessage(e)); } };
+  let broke = false, held = null, coolLeft = false;
+  // 0.15 MW.727: a copied section says which place it cuts
+  const placeNote = (p) => {
+    if (!p.place) return;
+    const words = `Place ${p.place.n} of ${p.place.of}, X${num(p.place.x)} Y${num(p.place.y)}`;   // i18n-ignore: G-code comment
+    R.plain(semi ? '; ' + words : '(' + words + ')');
+  };
   for (const p of paths) {
+    if (p.kind === 'manual') {   // 0.15 MW.725: the name as a comment, then the lines exactly as typed; none of the post's own events
+      const words = safeComment(p.op.name);
+      R.plain(semi ? '; ' + words : '(' + words + ')');
+      placeNote(p);
+      for (const line of p.lines || p.op.lines || []) R.plain(line);
+      broke = true;
+      continue;
+    }
+    const resumed = broke;
+    if (broke) {   // forget everything the post remembers, so tool, spindle, feed, coolant and positions are written again
+      broke = false; held = tool; tool = null; rpm = null; ang = null;
+      coolLeft = coolLeft || !!v.cool;
+      R.slot = Object.create(null); R.group = Object.create(null);
+      for (const n of R.assigned) v[n] = atStart[n] ?? null;
+      v.cool = false; v.offset = null;
+    }
     v['op.name'] = p.op.name; v['op.type'] = p.op.type || null; v['op.kind'] = p.kind || null;
     const Q = p.frame && p.frame.Q ? p.frame.Q : null;
     v['op.tilt'] = Q ? p.frame.orient.tilt : null; v['op.turn'] = Q ? p.frame.orient.turn : null;
     R.fire('operation');
+    placeNote(p);
+    if (resumed) restate();
     if (!tool || tool.id !== p.tool.id) {
-      v.previous = !!tool;
+      // after a manual step a stop to change tools is written only when the tool really differs from the one left in the spindle
+      v.previous = resumed && held ? held.id !== p.tool.id : !!tool;
       tool = p.tool; rpm = null;
       R.toolVars(tool);
       R.fire('tool-change');
@@ -608,9 +677,11 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
       }
       if (m.k !== 'cycle') { R.move(m.k, out(m.p), m); lp = m.p; continue; }
       const lastHole = m.holes[m.holes.length - 1];
-      if (!def.canned || !zKept) { for (const e of expandCycle(m)) R.move(e.k, out(e.p), e); lp = [lastHole.at[0], lastHole.at[1], lastHole.ret === 'r' ? lastHole.r : m.init]; continue; }
+      // a cycle is written out when the control cannot make it: a shrinking peck, or a wait its canned cycle has no word for
+      if (!def.canned || !zKept || m.reduce > 0 || (m.dwell > 0 && !def.dwellCycles.includes(m.kind))) { for (const e of expandCycle(m)) { if (e.k === 'dwell') R.wait(e.s); else R.move(e.k, out(e.p), e); } lp = [lastHole.at[0], lastHole.at[1], lastHole.ret === 'r' ? lastHole.r : m.init]; continue; }
       const dzc = tx ? tx([0, 0, 0])[2] : 0;
       v['cycle.kind'] = m.kind; v['cycle.init'] = m.init + dzc; v.feed = m.f;
+      R.dwellVars(m.dwell || 0);
       R.fire('cycle-start');
       const hv = (hl, k) => {
         const at = tx ? tx([hl.at[0], hl.at[1], 0]) : hl.at;
@@ -626,6 +697,8 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
       lp = [lastHole.at[0], lastHole.at[1], lastHole.ret === 'r' ? lastHole.r : m.init];
     }
   }
+  if (broke) restate();
+  if (coolLeft) v.cool = true;
   R.fire('end');
   return { text: R.out.join('\n') + '\n', ext: def.ext, post: def.id };
 }

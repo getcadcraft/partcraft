@@ -85,3 +85,7 @@ For a file the conversion engine opened, {{ui:Export}} > **IFC from the opened f
 PartCraft adds up the volume of the solids it shows and compares it with the volume the reader measures in the file. When the two differ by more than 1 %, the report says both figures. Check the sizes that matter to you before you rely on the part.
 
 If the solids do not close into a watertight shell, the report says so and the file does not open: close the openings in the program that made the file, or export it again.
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

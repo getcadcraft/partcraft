@@ -4,15 +4,18 @@
  * File > Open DXF (or Open on a .dxf, or a .dxf dropped on the stage): the file's facts, the plane to put the sketch on, the unit
  * (the file's, or one you pick), the layers, how close ends must be to join; a live summary says what comes in and whether the
  * curves close into loops Extrude can use. "Add as a sketch" adds one Sketch feature to the open part, one undo step.
+ * 0.15, heights: a file whose z values differ is offered "Keep heights": the lines then come in as curves in space in the part's
+ * Surfaces set (dxf-space.js), one Surfaces undo step. A file all at one height can have its flat sketch on a plane at that height.
  * mountDxfSketch(mc) is called once by init().
  */
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as P from './part.js';
+import { reportFromDxf, reportFromLists } from './open-report.js';
 import * as V from './vec.js';
 
 export function mountDxfSketch(mc) {
-  const { ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick } = mc;
+  const { ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick, download, addCurves } = mc;
   let busy = false;
 
   async function importDxf(f) {
@@ -24,10 +27,12 @@ export function mountDxfSketch(mc) {
 
   async function run(f) {
     const DS = await import('./dxf-sketch.js');
-    let model, binary;
+    const SP = await import('./dxf-space.js');
+    let model, binary, size = 0;
     try {
       const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());
       if (bytes.length > 200 * 1024 * 1024) throw Object.assign(new Error('big'), { code: 'dxf.sk.too_big' });
+      size = bytes.length;
       ({ model, binary } = DS.dxfModelOf(bytes));
     } catch (err) {
       await ST.refuseOpen?.(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -41,10 +46,14 @@ export function mountDxfSketch(mc) {
     const choices = new Map(planes.map(([k, v]) => [k, v]));
     if (flat) choices.set('face', flat);
     if (refPlane) choices.set('ref', refPlane);
-    const o = { unit: 'auto', join: 0.01, openToConstruction: false, plane: flat ? 'face' : refPlane ? 'ref' : 'front', layers: new Set(info.layers.filter((l) => !l.hidden).map((l) => l.name)) };
+    const heights = SP.fileHeights(model);
+    const level = !heights.varies && Math.abs(heights.min) > 1e-9 ? heights.min : null;   // one height, not 0 (file units)
+    if (level !== null) choices.set('height', null);
+    const o = { keep: false, unit: 'auto', join: 0.01, openToConstruction: false, plane: flat ? 'face' : refPlane ? 'ref' : 'front', layers: new Set(info.layers.filter((l) => !l.hidden).map((l) => l.name)) };
     let result = null;
     const summary = el('div', { className: 'pc-dxf-summary', dataset: { dxfSummary: '' }, 'aria-live': 'polite' });
-    const planeLabel = (k) => (k === 'face' ? t('dxf.sk.plane_face') : k === 'ref' ? t('dxf.sk.plane_ref') : V.PLANE_NAMES[k]);
+    const unitMm = () => (o.unit !== 'auto' ? DS.unitByKey(o.unit) : info.unit.mm) || 1;
+    const planeLabel = (k) => (k === 'height' ? t('dxf.sp.plane_height', { z: ctxF3(level * unitMm()) }) : k === 'face' ? t('dxf.sk.plane_face') : k === 'ref' ? t('dxf.sk.plane_ref') : V.PLANE_NAMES[k]);
     const sel = (label, options, key, attr) => {
       const s = el('select', { className: 'pc-input', 'aria-label': label, dataset: { [attr]: '' } }, ...options.map(([v, l]) => el('option', { value: v, selected: v === o[key] }, l)));
       s.addEventListener('change', () => { o[key] = s.value; refresh(); });
@@ -63,7 +72,41 @@ export function mountDxfSketch(mc) {
         return el('label', { className: 'form-check' }, cb, ' ', l.name, ' ', el('span', { className: 'pc-muted' }, '(' + l.count + (l.hidden ? ', ' + t('dxf.sk.layer_hidden') : '') + ')'));
       }));
 
+    const planeRow = sel(t('dxf.sk.plane'), [...choices.keys()].map((k) => [k, k === 'height' ? '' : planeLabel(k)]), 'plane', 'dxfPlane');
+    const openRow = el('label', { className: 'form-check' }, openBox, ' ', t('dxf.sk.open_to_construction'));
+    const keepBox = heights.varies ? el('input', { type: 'checkbox', dataset: { dxfKeepHeights: '' } }) : null;
+    keepBox?.addEventListener('change', () => { o.keep = keepBox.checked; refresh(); });
+    let dialog = null;
+    /** The dialog's head and main button say what will be added. */
+    const words = () => {
+      planeRow.hidden = openRow.hidden = o.keep;
+      const h = dialog?.querySelector('#pc-ask-h'), b = dialog?.querySelector('button[data-key="ok"]');
+      if (h) h.textContent = t(o.keep ? 'dxf.sp.title' : 'dxf.sk.title', { name: f.name });
+      if (b) b.textContent = t(o.keep ? 'dxf.sp.add' : 'dxf.sk.add');
+    };
+    const bitsOf = (m) => ['line', 'polyline', 'arc', 'circle', 'ellipse', 'spline'].filter((k) => m[k]).map((k) => t((k === 'polyline' || k === 'ellipse' ? 'dxf.sp.n_' : 'dxf.sk.n_') + k + 's', { n: m[k] }));
+    const noteLine = (n) => el('p', { className: 'pc-muted', dataset: { dxfNote: n.key } }, t(n.key, { ...n.vars, dev: n.vars.dev !== undefined ? n.vars.dev.toPrecision(2) : '' }));
+
+    function refreshSpace() {
+      try { result = SP.importCurves(model, { unit: o.unit, layers: [...o.layers], join: o.join }); }
+      catch (err) { result = null; summary.replaceChildren(el('p', { className: 'text-danger' }, String(err && err.message ? err.message : err))); return; }
+      const r = result.report, lines = [], bits = bitsOf(r.made);
+      lines.push(el('p', { dataset: { dxfMade: '' } }, bits.length ? t('dxf.sp.comes_in', { what: bits.join(', '), n: r.total }) : t('dxf.sp.nothing')));
+      if (r.over) lines.push(el('p', { className: 'text-danger', dataset: { dxfOver: '' } }, t(r.over.key, r.over.vars)));
+      if (r.joined) lines.push(el('p', { className: 'pc-muted', dataset: { dxfJoined: '' } }, t('dxf.sp.joined', { n: r.joined })));
+      if (r.heights) lines.push(el('p', { dataset: { dxfHeights: '' } }, t('dxf.sp.heights', { min: ctxF3(r.heights.min), max: ctxF3(r.heights.max) })));
+      const skipped = Object.entries(r.skipped);
+      if (skipped.length) lines.push(el('p', { className: 'pc-muted', dataset: { dxfSkipped: '' } }, t('dxf.sp.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })));
+      for (const n of r.notes) lines.push(noteLine(n));
+      lines.push(el('p', { className: 'pc-muted', dataset: { dxfLimit: '' } }, t('dxf.sp.limit', { max: SP.MAX_SPACE_CURVES })));
+      summary.replaceChildren(...lines);
+    }
+
     function refresh() {
+      words();
+      const atHeight = planeRow.querySelector('option[value="height"]');
+      if (atHeight) atHeight.textContent = planeLabel('height');
+      if (o.keep) { refreshSpace(); return; }
       try { result = DS.importSketch(model, { unit: o.unit, layers: [...o.layers], join: o.join, openToConstruction: o.openToConstruction }); }
       catch (err) { result = null; summary.replaceChildren(el('p', { className: 'text-danger' }, String(err && err.message ? err.message : err))); return; }
       const r = result.report, m = r.made, lines = [];
@@ -73,6 +116,7 @@ export function mountDxfSketch(mc) {
       if (m.circle) bits.push(t('dxf.sk.n_circles', { n: m.circle }));
       if (m.spline) bits.push(t('dxf.sk.n_splines', { n: m.spline }));
       if (m.point) bits.push(t('dxf.sk.n_points', { n: m.point }));
+      if (level !== null) lines.push(el('p', { dataset: { dxfLevel: '' } }, t('dxf.sp.constant', { z: ctxF3(level * unitMm()) })));
       lines.push(el('p', { dataset: { dxfMade: '' } }, bits.length ? t('dxf.sk.comes_in', { what: bits.join(', ') }) : t('dxf.sk.nothing')));
       if (r.size) lines.push(el('p', { className: 'pc-muted', dataset: { dxfSize: '' } }, t('dxf.sk.size', { w: ctxF3(r.size.w), h: ctxF3(r.size.h) })));
       const skipped = Object.entries(r.skipped);
@@ -80,33 +124,83 @@ export function mountDxfSketch(mc) {
       lines.push(el('p', { className: r.ready ? 'text-success' : 'text-warning', dataset: { dxfLoops: r.ready ? 'ready' : 'open' } },
         r.ready ? t('dxf.sk.loops_ready', { n: r.loops }) : bits.length ? t('dxf.sk.loops_open', { n: r.open.length }) : ''));
       if (r.moved) lines.push(el('p', { className: 'pc-muted' }, t('dxf.sk.moved', { n: r.moved })));
-      for (const n of r.notes) lines.push(el('p', { className: 'pc-muted', dataset: { dxfNote: n.key } }, t(n.key, { ...n.vars, dev: n.vars.dev !== undefined ? n.vars.dev.toPrecision(2) : '' })));
+      for (const n of r.notes) lines.push(noteLine(n));
       summary.replaceChildren(...lines);
     }
     const ctxF3 = (v) => String(+v.toFixed(3));
     const body = el('div', { className: 'pc-mesh', dataset: { dxfImport: '' } },
       el('p', { dataset: { dxfFacts: '' } }, t('dxf.sk.facts', { version: info.version || '?', kind: binary ? t('dxf.sk.binary') : t('dxf.sk.text'), n: Object.values(info.counts).reduce((a, b) => a + b, 0), layers: info.layers.length })),
+      keepBox ? el('label', { className: 'form-check' }, keepBox, ' ', t('dxf.sp.keep')) : null,
+      keepBox ? el('p', { className: 'pc-muted' }, t('dxf.sp.keep_note')) : null,
       el('div', { className: 'pc-mesh-picks' },
-        sel(t('dxf.sk.plane'), [...choices.keys()].map((k) => [k, planeLabel(k)]), 'plane', 'dxfPlane'),
+        planeRow,
         sel(t('dxf.sk.unit'), unitOpts, 'unit', 'dxfUnit'),
         el('label', { className: 'pc-mesh-row' }, el('span', {}, t('dxf.sk.join')), joinIn),
-        el('label', { className: 'form-check' }, openBox, ' ', t('dxf.sk.open_to_construction'))),
+        openRow),
       info.layers.length > 1 ? el('details', { open: info.layers.length <= 8 }, el('summary', {}, t('dxf.sk.layers', { n: info.layers.length })), layerBox) : null,
       summary);
     refresh();
-    const choice = await ask({ title: t('dxf.sk.title', { name: f.name }), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('dxf.sk.add'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
-    if (choice !== 'ok' || !result) return;
+    const asked = ask({ title: t('dxf.sk.title', { name: f.name }), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('dxf.sk.add'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    dialog = body.closest('dialog');
+    words();
+    if ((await asked) !== 'ok' || !result) return;
+    if (o.keep) { await addSpace(f, { result, info, size, o }); return; }
     if (!Object.values(result.report.made).some((n) => n)) { status(t('dxf.sk.nothing'), true); return; }
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
     const plane = choices.get(o.plane);
     const sk = result.sketch, rep = result.report;
-    const feat = commit(t('dxf.sk.undo'), () => P.addFeature(ST.part, 'sketch', { plane, sketch: sk }));
+    const feat = commit(t('dxf.sk.undo'), () => {
+      let on = plane;
+      if (o.plane === 'height') {   // a plane parallel to Front at the file's one height, then the sketch on it
+        const pl = P.addFeature(ST.part, 'plane', { mode: 'offset', planes: [{ kind: 'base', name: 'front' }], d: level * unitMm(), angle: 30, axis: null, points: [], face: null, edge: null, flip: false });
+        on = { kind: 'ref', feature: pl.id };
+      }
+      return P.addFeature(ST.part, 'sketch', { plane: on, sketch: sk });
+    });
     ST.sel = { kind: 'feature', id: feat.id };
     ST.dirty = true;
     await built();
     renderAll();
     status(rep.ready ? t('dxf.sk.done_ready', { name: feat.name, file: f.name, n: rep.loops }) : t('dxf.sk.done_open', { name: feat.name, file: f.name }), true);
+    // 0.15 MW.391: the Open report: what came into the sketch, what was skipped, the layers left off
+    const r = reportFromDxf({ name: f.name, size, info, rep, off: info.layers.filter((l) => !o.layers.has(l.name)), unit: o.unit, t });
+    await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, r);
+  }
+
+  /** Keep heights: the curves join the part's Surfaces set as one step of its own history, and Surfaces opens. */
+  async function addSpace(f, { result, info, size, o }) {
+    const { curves, report: rep } = result;
+    if (rep.over) { status(t(rep.over.key, rep.over.vars), true); return; }
+    if (!curves.length) { status(t('dxf.sp.nothing'), true); return; }
+    const N = await import('./nurbs/index.js');
+    const have = ST.part.studies?.nurbs?.items || [];
+    const room = N.doc.CAPS.items - have.length;
+    if (curves.length > room) { status(t('dxf.sp.doc_full', { room, n: curves.length }), true); return; }
+    if (ST.mode === 'sketch') exitSketch();
+    if (ST.mode === 'pick') endPick();
+    const set = { ...N.doc.newDoc(), items: curves.map((c, i) => ({ id: 'd' + (i + 1), name: c.name, kind: 'curve', curve: c.curve })) };
+    const r = addCurves(set, t('dxf.sp.undo'));
+    if (!r.ok) { status(t(r.error.key, r.error.vars), true); return; }
+    frameCurves(curves);
+    renderAll();
+    status(t('dxf.sp.done', { file: f.name, n: curves.length }), true);
+    const skipped = Object.entries(rep.skipped);
+    const report = reportFromLists({ format: 'DXF', version: info.version || '', name: f.name, size, unit: o.unit === 'auto' ? info.unit.key || null : o.unit }, {
+      counts: { curves: curves.length, lines: rep.made.line, polylines: rep.made.polyline, arcs: rep.made.arc, circles: rep.made.circle, ellipses: rep.made.ellipse, splines: rep.made.spline },
+      warnings: skipped.length ? [t('dxf.sp.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })] : [],
+      notes: [...info.layers.filter((l) => !o.layers.has(l.name)).map((l) => t('openreport.layer_off', { name: l.name, n: l.count })), ...rep.notes.map((n) => t(n.key, n.vars)),
+        ...(o.unit === 'auto' && !info.unit.key ? [t('openreport.nounit')] : [])], noCheck: true });
+    await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, report);
+  }
+
+  /** Turn the view to take in the new curves (with the part), keeping the direction looked from. */
+  function frameCurves(curves) {
+    const view = ST.view, old = view.extraBox, b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+    for (const c of curves) for (const p of c.curve.cvs) for (let k = 0; k < 3; k++) { b.min[k] = Math.min(b.min[k], p[k]); b.max[k] = Math.max(b.max[k], p[k]); }
+    view.setExtraBounds(b);
+    view.fit();
+    view.extraBox = old;
   }
 
   return { importDxf };

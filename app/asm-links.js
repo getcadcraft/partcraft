@@ -86,6 +86,17 @@ export function applyLinkUpdate(asm, plan, part, { file = null, size = null, at 
   return done;
 }
 
+/** 0.15 MW.881: the file differs from the part here in looks or names only (the caller knows: asm-geo-key.js sameSolid): the part is
+ *  swapped where it is. No face changes, so no joint, contact face or kept arrangement is touched. The assembly keeps its own name. */
+export function applyLooksUpdate(asm, pid, part, { file = null, size = null, at = null } = {}) {
+  const e = asm.parts[pid];
+  const next = JSON.parse(P.toJSON(P.readPart(JSON.parse(JSON.stringify(part)))));
+  next.name = e.part.name;
+  e.part = next;
+  e.link = { ...stamp(part, file ?? e.link.file, size ?? e.link.size, at ?? e.link.at), local: fileHash(next) };
+  return e;
+}
+
 /** The part is the file's already (only the record changes): hash, time and size are taken again. */
 export function touchLink(asm, pid, part, { file = null, size = null, at = null } = {}) {
   const e = asm.parts[pid];

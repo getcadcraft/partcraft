@@ -10,7 +10,7 @@ import * as AU from './drawing-dim-auto.js';
 import * as F from './drawing-follow.js';
 import * as RA from './drawing-reattach.js';   // FX.1030
 import * as DU from './drawing-units.js';   // MW.256
-import { viewSheet } from './drawing-model.js';
+import { viewSheet, gridStep, snapTo } from './drawing-model.js';
 import { partHoles, composeSheets } from './drawing.js';
 import { mountOrdinate, ORD_TOOL } from './drawing-ordinate-ui.js';   // MW.188
 import { readPart } from './part.js';
@@ -82,7 +82,7 @@ export function mountDrawingDims(h) {
   }
 
   // MW.188: ordinate dimensions (drawing-ordinate-ui.js)
-  const ORD = mountOrdinate(h, { model, mapAt, pickAt, commit, named: (name, input) => { input.setAttribute('data-dim', name); return input; } });
+  const ORD = mountOrdinate(h, { model, mapAt, pickAt, commit, heightInput: (value, usual, onSet) => mmInput(value, usual, DD.TEXT_HEIGHT_LIMITS, onSet), named: (name, input) => { input.setAttribute('data-dim', name); return input; } });
 
   // ------------------------------------------------ MW.165: rings of holes and bolt circles
   /** The ring of holes the circle anchor `a` is one of, in a view, or null. */
@@ -101,11 +101,14 @@ export function mountDrawingDims(h) {
   }
 
   // ------------------------------------------------ making a dimension from picks and the place the figure is put
-  function finish(def, map, L, label = t('draw.dim.undo.add')) {
+  /** MW.737: where a figure is put, on the snap grid. */
+  const onGrid = (L) => { const step = gridStep(drawingOf()); return step ? [snapTo(L[0], step), snapTo(L[1], step)] : L; };
+  function finish(def, map, L0, label = t('draw.dim.undo.add')) {
+    const L = L0 && onGrid(L0);
     const m = { view: map.id, ...def, off: [0, 0] };
     const g = DD.measureDim(m, model(), map, st().data);
     if (!g) { status(t('draw.dim.err.cannot')); reset(); return null; }
-    if (L) { const ref = DD.refPoint(g, map); m.off = [r2(L[0] - ref[0]), r2(L[1] - ref[1])]; }
+    if (L) { const ref = DD.refPoint(g, map), r = gridStep(drawingOf()) ? (v) => Math.round(v * 1e4) / 1e4 : r2; m.off = [r(L[0] - ref[0]), r(L[1] - ref[1])]; }
     if (!DD.drawDim(m, g, map)) { status(t('draw.dim.err.cannot')); reset(); return null; }
     let id = null;
     try { commit(label, (d) => { id = DD.addDim(d, m); }); } catch (e) { status(e.message); reset(); return null; }
@@ -266,7 +269,8 @@ export function mountDrawingDims(h) {
   }
 
   /** Chain and baseline: several dimensions at once, in rows through the clicked place. */
-  function series(tool, map, list, L) {
+  function series(tool, map, list, L0) {
+    const L = onGrid(L0);
     const sheet = list.map((q) => map.toSheet(...q.uv));
     const xs = sheet.map((p) => p[0]), ys = sheet.map((p) => p[1]);
     const outsideX = L[0] < Math.min(...xs) || L[0] > Math.max(...xs), outsideY = L[1] < Math.min(...ys) || L[1] > Math.max(...ys);
@@ -529,7 +533,11 @@ export function mountDrawingDims(h) {
     if (m) {
       out.push(el('p', { className: 'pc-props-sub', dataset: { dimId: id } }, t('draw.dim.panel.reads', { text: it?.text || '', view: h.viewName(q.view) })));
       const rows = [];
+      // MW.654: this dimension's own text height (empty = the drawing's)
+      rows.push(field(t('draw.dim.panel.height'), named('height', mmInput(m.th, d.textHeight || DD.TEXT_HEIGHT, DD.TEXT_HEIGHT_LIMITS, (v) => set(t('draw.dim.undo.height'), (x) => { if (v === null) delete x.th; else x.th = v; })))));
       if (DD.LINEAR.includes(m.type)) rows.push(field(t('draw.dim.panel.direction'), named('type', selectInput(DD.LINEAR.map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
+      // MW.737: beside a circle: to its center, its near side or its far side
+      if (it?.tangent || m.tan) rows.push(field(t('mw737.side.label'), named('side', selectInput([['', t('mw737.side.centre')], ['near', t('mw737.side.near')], ['far', t('mw737.side.far')]], m.tan || '', (v) => set(t('mw737.side.undo'), (x) => { if (v) x.tan = v; else delete x.tan; })))));
       if (m.type === 'radius' || m.type === 'diameter') rows.push(field(t('draw.dim.panel.shows'), named('type', selectInput(['radius', 'diameter'].map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
       if (m.type !== 'callout') {
         const o = m.tol || {}, tolKind = m.type === 'angle' ? 'angle' : 'length';
@@ -548,10 +556,11 @@ export function mountDrawingDims(h) {
       if (!ctx.asm && it?.shape !== 'angle') {
         const own = m.units || null, c = own ? DU.choiceOf(own) : '';
         const setOwn = (u) => set(t('draw.units.undo'), (x) => { if (u) x.units = u; else delete x.units; });
-        rows.push(field(t('draw.units.dim_label'), named('units', selectInput([['', t('draw.units.as_sheet')], ...DU.CHOICES.map((k) => [k, t('draw.units.choice.' + k)])], c, (v) => setOwn(v ? DU.unitsFor(v, own?.step || d.units?.step || 16, own ? !!own.dual : !!d.units?.dual) : null)))));
+        const named1 = [own, d.units].find((u) => u?.unit === 'own') || DU.readOwnUnit(ctx.part?.ownUnit || (ctx.part?.sizeUnits?.unit === 'own' ? ctx.part.sizeUnits : null));   // 0.15 MW.745
+        rows.push(field(t('draw.units.dim_label'), named('units', selectInput([['', t('draw.units.as_sheet')], ...DU.CHOICES.map((k) => [k, t('draw.units.choice.' + k)]), ...(named1 ? [['own', named1.name]] : [])], c, (v) => setOwn(v ? DU.unitsFor(v, own?.step || d.units?.step || 16, own ? !!own.dual : !!d.units?.dual, named1) : null)))));
         if (own) {
           if (own.style === 'fraction') rows.push(field(t('draw.units.step'), named('units-step', selectInput(DU.FRACTION_STEPS.map((n) => [String(n), t('draw.units.step_of', { n })]), String(own.step), (v) => setOwn(DU.unitsFor(c, Number(v), !!own.dual))))));
-          const both = check(t('draw.units.dual'), !!own.dual, (v) => setOwn(DU.unitsFor(c, own.step || 16, v)));
+          const both = check(t('draw.units.dual'), !!own.dual, (v) => setOwn(DU.unitsFor(c, own.step || 16, v, named1)));
           both.dataset.dim = 'units-dual';
           rows.push(both);
         }
@@ -623,13 +632,20 @@ export function mountDrawingDims(h) {
     })).concat((sheet?.ordinates || []).map((it) => el('li', { dataset: { dimRow: it.id } }, el('span', { className: 'grow' + (it.lost ? ' is-bad' : '') }, ORD.rowWords(it)), btn(t('app.btn.select'), () => select(it.id, it.view), 'pc-linkbtn'))));   // MW.188
     const overall = check(t('draw.dim.panel.overall'), !d.noOverall, (v) => commitDrawing(t('draw.dim.undo.overall'), (dd) => { if (v) delete dd.noOverall; else dd.noOverall = true; }));
     overall.dataset.dim = 'overall';
+    const height = field(t('draw.dim.height'), named('text-height', mmInput(d.textHeight, DD.TEXT_HEIGHT, DD.TEXT_HEIGHT_LIMITS, (v) => commitDrawing(t('draw.dim.undo.height'), (dd) => { if (v === null) delete dd.textHeight; else dd.textHeight = v; }))));   // MW.654
+    const labelHeight = field(t('draw.label.height'), named('label-height', mmInput(d.labelHeight, DD.LABEL_HEIGHT, DD.LABEL_HEIGHT_LIMITS, (v) => {
+      const next = v === DD.LABEL_HEIGHT ? null : v;
+      if ((next ?? undefined) !== d.labelHeight) commitDrawing(t('draw.label.undo.height'), (dd) => { if (next === null) delete dd.labelHeight; else dd.labelHeight = next; });
+    })));   // MW.724
     out.push(el('div', { dataset: { drawDims: String(sheet?.dims?.length || 0) } }, block(t('draw.dim.panel.list_head'),
       el('div', { className: 'pc-actions' },
         named('modeldims', btn(t('draw.dim.menu.modeldims'), () => action('modeldims'), 'pc-btn btn-line btn-xs-cc')),
         named('autocallouts', btn(t('draw.dim.menu.autocallouts'), () => action('autocallouts'), 'pc-btn btn-line btn-xs-cc')),
         named('automarks', btn(t('draw.dim.menu.automarks'), () => action('automarks'), 'pc-btn btn-line btn-xs-cc')),
         named('tidy', btn(t('draw.dim.menu.tidy'), () => action('tidy'), 'pc-btn btn-line btn-xs-cc'))),
-      grid(overall),
+      grid(...height, ...labelHeight, overall),
+      el('p', { className: 'pc-note' }, t('draw.dim.height_note')),
+      el('p', { className: 'pc-note' }, t('draw.label.height_note')),
       items.length ? el('details', { open: items.length <= 8 || undefined }, el('summary', {}, t('draw.dim.panel.count', { n: items.length })), el('ul', { className: 'pc-list' }, ...items)) : el('p', { className: 'pc-note' }, t('draw.dim.panel.none')))));
     out.push(centersBlock(d));   // MW.165
     return out;

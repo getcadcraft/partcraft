@@ -43,3 +43,7 @@ BREP exports the part on screen, not an assembly. Assemblies export as STEP.
 | "The BREP file is cut off before its shapes begin, so nothing could be read." | The file ends too early |
 | "The file ends early: what came before was read, the rest is missing." | Some faces came in; check the body |
 | "That BREP file is too big (over 300 MB) to open here." and the reader's other limits (faces, triangles) | Send the model in parts |
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

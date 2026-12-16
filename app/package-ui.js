@@ -12,6 +12,8 @@ import * as PK from './package.js';
 import { sourceHash } from './asm-sub.js';
 import { exportRegen } from './bodies.js';
 import { t } from './i18n.js';
+import { stepFaceted } from './export.js';   // MW.782
+import { assemblyMesh } from './asm-drawing.js';
 
 const frame = () => new Promise((done) => setTimeout(done, 0));
 const baseName = (p) => String(p).split(/[\\/]/).pop();
@@ -79,7 +81,10 @@ export async function openPackage(ctx) {
       const { stepExact } = await import('./step-exact.js');
       return stepExact(exportRegen(own, regen), p.name || 'part', { segments: own.resolution || 64 }).text;
     },
-    asmStep: isAsm && exact ? async () => (await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: asm.instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text : null,
+    split: isAsm && asm.cuts?.length ? (a, builds) => ST.cuts.split(a, builds, ST.asmPlace.world) : null,   // MW.782
+    // MW.782: with assembly cuts the whole STEP is written from the facets, so the cuts are in it
+    asmStep: isAsm && asm.cuts?.length ? async () => stepFaceted(null, asm.name, { solids: asm.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: ST.asmPlace.world.get(i.id) }]) })) }).text
+      : isAsm && exact ? async () => (await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: asm.instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text : null,
     exactViews: exact ? (p, drawing) => exact.call('drawing', { part: p, drawing }) : null,
     flat: exact ? (p) => exact.call('sheetFlat', { part: p }) : null,
   };

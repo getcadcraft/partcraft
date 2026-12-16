@@ -27,13 +27,25 @@
  *                along false = all three directions; true = only along the size's direction, which must lie along X, Y or Z.
  *   split       { body: BodyId|null (null = every body the tool crosses), tool: PlaneRef (a base plane, a reference plane, a flat face,
  *                 or a fixed plane) | { kind: 'sketch', sketch } (the sketch's lines, arcs, circles and splines carried through the part
- *                 along the sketch normal; one straight line = the plane through it), keep both|positive|negative (a curve keeps every
- *                 piece)} (0.13 MW.16, Exact Solids only: the mesh kernel has one solid). A curve can make more than two pieces:
+ *                 along the sketch normal; one straight line = the plane through it), keep both|positive|negative (a chain: the pieces left or
+ *                 right of it), depth (mm, 0.15 MW.715, written only when used: how far a sketch cuts from its plane)} (0.13 MW.16, Exact
+ *                 Solids only: the mesh kernel has one solid). A chain can make more than two pieces:
  *                 '<body>@<split>#1', '#2', '#3' … in order of the piece's box centre in the sketch (x, then y).
+ *   extrude / revolve op cut, combine op cut: keepRemoved (0.15 MW.680, written only when ticked): what the cut takes out stays as one more body, id = the cutting
+ *                feature's own ('f5'; a cut through several bodies keeps one piece per body: 'f5', 'f5:2'), its faces suffixed '@f5#0'; rebuilt and deleted with the feature. Exact kernels only: the mesh kernel cuts and says so.
+ *   slidepocket { target: BodyId|null, tools:[BodyId] (the bodies that slide in), dir: DirRef | { kind: 'face', face: FaceRef } |
+ *                 { kind: 'edge', edge: EdgeRef } (the way OUT: the body comes in against it), flip, gap (mm), back 'flat'|'fitted' }
+ *                 0.15 MW.735 (slide-pocket.js): cuts the pocket round each tool and the slot it slides in through; the tools stay.
+ *   offsetbody { bodies:[BodyId] ([] = every body but weld beads), d (mm, -10 to 10, not 0: + grows, − shrinks) } (0.15: each whole solid offset with
+ *                sharp corners, kernel-smlib feature 'offset'; Exact Solids only; the body keeps its id and face names; refused in words when the kernel
+ *                cannot keep the shape or the result would cut through itself)
+ *   combine op cut, gap (mm, 0.15, written only when above 0): each tool is offset by the gap first and THAT is cut; the tool bodies stay, unchanged.
  *   removebody { bodies:[BodyId] } (0.13 ORS4.28: a history step that leaves these bodies out of everything after it and out of the exports; what made them stays in the history)
  *   cells       { body: BodyId|null (null = every body), planes: [PlaneRef] (2 to 10: a base plane, a reference plane, a flat face, a fixed plane) } (0.13 ORS4.28: every cell the planes cut out of
  *                the body becomes its own body '<body>@<cells>#<n>'; n = 1 + sum over the planes k (1, 2, ...) of 2^(k-1) when the cell lies on the NEGATIVE side of plane k,
  *                so a cell keeps its id when another cell is empty or the planes move; a cell that does not exist leaves its number unused)
+ *   boundaryfill { bodies:[BodyId] ([] = the whole part), planes:[PlaneRef] (0 to 10), surfaces:[{ surface, key?, name? }] (0 to 30 surfaces of the Surfaces set, fill-surfaces.js), keep:[{ n, at:[x,y,z] }] } (0.15, boundaryfill.js: the spaces the bodies and
+ *                planes close off; each kept cell, found again by its point `at`, is a body '<boundaryfill>' (n = 1) or '<boundaryfill>:<n>'; without Exact Solids it is joined to the solid)
  *   web         { sketch, t (mm), side mid|left|right|both, join } (0.13 ORS4.28: every open chain of lines and arcs in the sketch becomes a thin wall: a strip t wide in the sketch plane
  *                (centered, to the left or right of the chain, or t on both sides), carried on past both ends and across the body's whole extent along the sketch normal; the
  *                walls are the pieces of that strip the body closes in. join: added to the body; else each wall is a new body)
@@ -55,8 +67,11 @@
  * (merged away, or its feature deleted) fails the feature that names it, saying so.
  */
 import { t } from './i18n.js';
-import { registerParamField } from './params-part.js';
+import { registerParamField, linkOf } from './params-part.js';
 import { referenceImports, usesReferenceImport, addReferenceMeshes, carvedIds, importReferenceIds } from './refimport.js';   // 0.14 MW.248: a mesh file imported as a reference body
+import { FILL_MAX_PLANES, FILL_MAX_KEEP } from './boundaryfill.js';
+import { FILL_MAX_SURFACES, readSurfaceRef } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
+import { readCurveItem } from './path-joined.js';   // 0.15: a Surfaces curve as a Path pattern's path
 import { add3 as add, cross3 as cross, dot3 as dot, len3 as len, scale3 as mul, sub3 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 // the types' names for people, read when shown (getters: never translated at import; part.js keeps them getters)
@@ -65,19 +80,24 @@ export const BODY_LABELS = {
   get scalebody() { return t('model.feature.scalebody'); }, get pathpattern() { return t('model.feature.pathpattern'); },
   get split() { return t('model.feature.split'); },
   get removebody() { return t('model.feature.removebody'); },
+  get offsetbody() { return t('model.feature.offsetbody'); },   // 0.15
   get envelope() { return t('model.feature.envelope'); },   // 0.13 ORS4.28
   get cells() { return t('model.feature.cells'); },
   get web() { return t('model.feature.web'); },   // 0.13 ORS4.28
   get panels() { return t('model.feature.panels'); },   // 0.14 MW.427
+  get weld() { return t('model.feature.weld'); },   // 0.15: weld beads as bodies
+  get slidepocket() { return t('model.feature.slidepocket'); },   // 0.15 MW.735
+  get boundaryfill() { return t('model.feature.boundaryfill'); },   // 0.15
 };
-export const BODY_BASE = { combine: 'Combine', movebody: 'Move', scalebody: 'Scale', pathpattern: 'PathPattern', split: 'Split', removebody: 'RemoveBody', envelope: 'Envelope', cells: 'Cells', web: 'Web', panels: 'Panels' };
+export const BODY_BASE = { combine: 'Combine', movebody: 'Move', scalebody: 'Scale', pathpattern: 'PathPattern', split: 'Split', removebody: 'RemoveBody', offsetbody: 'OffsetBody', envelope: 'Envelope', cells: 'Cells', web: 'Web', panels: 'Panels', slidepocket: 'SlidePocket', boundaryfill: 'BoundaryFill', weld: 'Weld' };
 /** Only OpenCascade builds these (kernel.js skips them with the reason): the mesh kernel has one solid, no bodies. */
-export const BODY_EXACT_ONLY = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels'];
+export const BODY_EXACT_ONLY = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels', 'slidepocket', 'weld', 'offsetbody'];
 export const SPLIT_KEEP = ['both', 'positive', 'negative'];
 /** 0.15 MW.640: Split into equal pieces: how many, and what joins them (the sizes are print-split.js's SPLIT_DEFAULTS: pegD 5, pegL 6, dowelD 5, dowelL 20, clearance 0.2, wall 2, perFace 2). */
 export const SPLIT_MAX_PIECES = 10;
 export const SPLIT_JOINS = ['none', 'peg', 'dowel'];
 export const SPLIT_JOIN_DEFAULTS = Object.freeze({ peg: { d: 5, l: 6 }, dowel: { d: 5, l: 20 }, clearance: 0.2, wall: 2, perFace: 2 });
+export const POCKET_BACKS = ['flat', 'fitted'];   // 0.15 MW.735
 export const COMBINE_OPS = ['join', 'cut', 'intersect'];
 export const MOVE_MODES = ['translate', 'points', 'rotate', 'align', 'frames', 'space'];
 export const FRAME_KINDS = ['corner', 'face', 'points'];
@@ -90,15 +110,36 @@ export const BODY_DEFAULTS = {
   movebody: () => ({ bodies: [], mode: 'translate', dx: 0, dy: 0, dz: 0, from: null, to: null, axis: { kind: 'world', axis: 'y' }, edge: null, face: null, angle: 90, planes: [], flip: false, copy: false }),
   scalebody: () => ({ bodies: [], uniform: true, s: 2, sx: 1, sy: 1, sz: 1, point: null }),
   pathpattern: () => ({ seeds: [], bodies: [], path: [], count: 4, spacing: 'equal', d: 20, orient: 'path', reverse: false }),
-  split: () => ({ body: null, tool: { kind: 'base', name: 'front' }, keep: 'both' }),   // 0.13 MW.16 (0.15 MW.640: pieces, connector and their sizes are written only when used, so a plain split reads back as it was)
+  split: () => ({ body: null, tool: { kind: 'base', name: 'front' }, keep: 'both', offset: 0 }),   // 0.13 MW.16 (0.15 MW.640: pieces, connector and their sizes are written only when used; 0.15 MW.703: offset = mm the cutting plane is moved along its normal, 0 = on the picked plane)
   removebody: () => ({ bodies: [] }),   // 0.13 ORS4.28
+  offsetbody: () => ({ bodies: [], d: 0.5 }),   // 0.15
+  slidepocket: () => ({ target: null, tools: [], dir: { kind: 'world', axis: 'z' }, flip: false, gap: 0.2, back: 'flat' }),   // 0.15 MW.735
   cells: () => ({ body: null, planes: [] }),   // 0.13 ORS4.28
   web: () => ({ sketch: null, t: 3, side: 'mid', join: true }),
   panels: () => ({ body: null, t: 18, keepInside: false, steps: [] }),   // 0.14 MW.427
+  boundaryfill: () => ({ bodies: [], planes: [], surfaces: [], keep: [] }),   // 0.15
   envelope: () => ({ bodies: [], shape: 'box', axis: 'z', margin: 2, sides: null }),   // 0.13 ORS4.28
+  weld: () => ({ bodies: [], off: [], leg: 4, width: 6, height: 2, tacks: false, tackLength: 10, pitch: 40, gap: 0.5 }),   // 0.15
 };
 
+/** The Weld feature's numbers: [field, language key, smallest, largest]. */
+export const WELD_NUMBERS = [['leg', 'ui.bodies.weld.leg', 0.1, 1000], ['width', 'ui.bodies.weld.width', 0.1, 1000], ['height', 'ui.bodies.weld.height', 0.1, 500], ['tackLength', 'ui.bodies.weld.tack_length', 0.1, 1e5], ['pitch', 'ui.bodies.weld.pitch', 0.1, 1e5], ['gap', 'ui.bodies.weld.gap', 0, 100]];
+export const WELD_MAX_OFF = 1000;
+/** Is this body a weld bead (made by a Weld feature, or a copy of one)? Beads are never parties of a joint. */
+export const isWeldBody = (part, id) => part.features.find((f) => f.id === bodyFeatures(id)[0])?.type === 'weld';
+export const usesWeld = (part) => part.features.some((f) => f.type === 'weld');
+
 // equations may drive these numbers (params-part.js)
+for (const [k, key, min, max] of WELD_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max });
+// 0.15: Offset body's distance and Combine's cut gap
+export const OFFSET_MAX = 10;
+registerParamField('offsetbody', 'd', { get label() { return t('ui.bodies.offset.d'); }, kind: 'length', min: -OFFSET_MAX, max: OFFSET_MAX });
+registerParamField('combine', 'gap', { get label() { return t('ui.bodies.combine.gap'); }, kind: 'length', min: 0, max: OFFSET_MAX, when: (f) => f.op === 'cut' });
+/** The clearance a Combine cuts with (mm), 0 = none. */
+export const cutGap = (f) => (f?.type === 'combine' && f.op === 'cut' && f.gap > 0 ? f.gap : 0);
+/** 0.15: an older PartCraft does not know Offset body, and would cut without the gap. */
+export const usesOffsetBody = (part) => part.features.some((f) => f.type === 'offsetbody' || cutGap(f) > 0 || (f.type === 'combine' && !!linkOf(part, f.id + '.gap')));
+registerParamField('slidepocket', 'gap', { get label() { return t('ui.bodies.pocket.gap'); }, kind: 'length', min: 0, max: 100 });
 registerParamField('movebody', 'dx', { label: 'ΔX', kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'translate' });
 registerParamField('movebody', 'dy', { label: 'ΔY', kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'translate' });
 registerParamField('movebody', 'dz', { label: 'ΔZ', kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'translate' });
@@ -108,6 +149,10 @@ for (const k of ['rx', 'ry', 'rz']) registerParamField('movebody', k, { get labe
 registerParamField('movebody', 'gap', { get label() { return t('model.bodies.field.gap'); }, kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'align' && f.align !== 'line' });
 registerParamField('scalebody', 's', { get label() { return t('model.bodies.field.scale'); }, kind: 'number', min: 1e-6, max: 1e6, when: (f) => f.uniform });
 for (const k of ['sx', 'sy', 'sz']) registerParamField('scalebody', k, { get label() { return t('model.bodies.field.scale_axis', { axis: k.slice(1).toUpperCase() }); }, kind: 'number', min: 1e-6, max: 1e6, when: (f) => !f.uniform });
+// 0.15 MW.703: how far a single cut is moved from the picked plane or face, signed, along its normal
+registerParamField('split', 'offset', { get label() { return t('ui.bodies.split.offset'); }, kind: 'length', min: -1e6, max: 1e6, when: (f) => (f.pieces ?? 1) <= 1 });
+// 0.15 MW.715: how deep a Split along a sketch goes from the sketch plane (0 = through everything)
+registerParamField('split', 'depth', { get label() { return t('ui.bodies.split.depth'); }, kind: 'length', min: 0, max: 1e6, when: (f) => f.tool?.kind === 'sketch' && (f.pieces ?? 1) <= 1 });
 // 0.15 MW.640: Split into equal pieces: how many, and the connector's sizes (an equation may drive them)
 registerParamField('split', 'pieces', { get label() { return t('ui.bodies.split.pieces'); }, kind: 'count', min: 1, max: SPLIT_MAX_PIECES });
 registerParamField('split', 'connD', { get label() { return t('ui.bodies.split.conn_d'); }, kind: 'length', min: 1e-3, max: 1e3, when: (f) => (f.pieces ?? 1) > 1 && (f.connector ?? 'none') !== 'none' });
@@ -120,6 +165,31 @@ registerParamField('panels', 't', { get label() { return t('ui.bodies.panels.t')
 registerParamField('envelope', 'margin', { get label() { return t('ui.bodies.envelope.margin'); }, kind: 'length', min: 0, max: 1e5 });
 registerParamField('pathpattern', 'count', { get label() { return t('model.params_part.field.count'); }, kind: 'count', min: 1, max: 1000, integer: true });
 registerParamField('pathpattern', 'd', { get label() { return t('model.params_part.field.spacing'); }, kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.spacing === 'distance' || f.spacing === 'length' });
+
+// ---------------------------------------------------------------- 0.15 MW.680: a cut that keeps the removed material
+export const canKeepRemoved = (f) => (f?.type === 'extrude' || f?.type === 'revolve' || f?.type === 'combine') && f.op === 'cut';
+export const keepsRemoved = (f) => f?.keepRemoved === true && canKeepRemoved(f);
+export const usesKeepRemoved = (part) => part.features.some(keepsRemoved);
+/** A kept piece's own colour, by the order of the cuts that keep one. */
+export const REMOVED_COLOURS = ['#e8871e', '#8a4fbe', '#1f9d8b', '#c2456b', '#5c8a1e', '#2f6fd0'];
+/** Colour the kept pieces (and copies of them) of an exact rebuild: bodies[i].colour, mesh.styles and mesh.triStyle. */
+export function paintRemoved(part, out) {
+  const made = part.features.filter(keepsRemoved).map((f) => f.id), m = out?.mesh;
+  if (!made.length || !m?.triFace || !out.faceBody) return out;
+  const colourOf = (id) => { const k = made.indexOf(String(id || '').split(/[:@]/)[0]); return k < 0 ? null : REMOVED_COLOURS[k % REMOVED_COLOURS.length]; };
+  const bodies = (out.bodies || []).map((b) => { const colour = colourOf(b.id); return colour ? { ...b, colour } : b; });
+  if (!bodies.some((b) => colourOf(b.id))) return out;
+  const styles = [...(m.styles || [])], at = new Map(), triStyle = m.triStyle ? Int32Array.from(m.triStyle) : new Int32Array(m.indices.length / 3).fill(-1);
+  for (let t = 0; t < triStyle.length; t++) {
+    const id = out.faceBody[m.triFace[t]], colour = colourOf(id);
+    if (!colour) continue;
+    if (!at.has(id)) { at.set(id, styles.length); styles.push({ feature: String(id).split(/[:@]/)[0], body: id, colour }); }
+    triStyle[t] = at.get(id);
+  }
+  out.bodies = bodies;
+  out.mesh = { ...m, styles, triStyle };
+  return out;
+}
 
 // ---------------------------------------------------------------- body ids
 export const BODY_RE = /^f\d{1,16}(:\d{1,4})?(@f\d{1,16}#\d{1,4}){0,24}$/;
@@ -150,7 +220,8 @@ export function autoBodyLabel(part, id) {
     if (sd && sd.name) return sd.name;
   }
   if (!m[3] && m[2]) { const dw = part.features.find((f) => f.id === m[1]); if (dw && dw.type === 'split') return t('model.bodies.dowel_n', { i: m[2] }); }   // 0.15 MW.640: a dowel of a Split ('<split>:<n>')
-  let s = nm(m[1]) + (m[2] ? ` (${m[2]})` : '');
+  const kept = keepsRemoved(part.features.find((f) => f.id === m[1]));   // 0.15 MW.680
+  let s = (kept ? t('model.bodies.removed', { name: nm(m[1]) }) : nm(m[1])) + (m[2] ? ` (${m[2]})` : '');
   for (const k of m[3].matchAll(/@(f\d+)#(\d+)/g)) {
     const mk = part.features.find((f) => f.id === k[1]);
     if (mk && mk.type === 'panels') { s = panelWords(mk, k[2], s); continue; }   // 0.14 MW.427: a board is called by its step
@@ -164,12 +235,13 @@ export function bodiesDeps(f) {
   const d = new Set();
   const ids = [...(Array.isArray(f.bodies) ? f.bodies : []), ...(Array.isArray(f.tools) ? f.tools : []), ...(typeof f.target === 'string' ? [f.target] : []), ...((f.type === 'split' || f.type === 'cells' || f.type === 'panels') && typeof f.body === 'string' ? [f.body] : [])];
   if (BODY_LABELS[f.type] || f.type === 'lpattern' || f.type === 'cpattern') for (const b of ids) if (goodBody(b)) bodyFeatures(b).forEach((x) => d.add(x));
-  for (const tool of f.type === 'split' ? [f.tool] : f.type === 'cells' ? (Array.isArray(f.planes) ? f.planes : []) : []) {   // the cutting plane(s): a reference plane, or the feature a face belongs to
+  for (const tool of f.type === 'split' ? [f.tool] : f.type === 'cells' || f.type === 'boundaryfill' ? (Array.isArray(f.planes) ? f.planes : []) : []) {   // the cutting plane(s): a reference plane, or the feature a face belongs to
     if (!tool || typeof tool !== 'object') continue;
     if (tool.kind === 'ref') d.add(tool.feature);
     if (tool.kind === 'sketch') d.add(tool.sketch);
     if (tool.kind === 'face') { d.add(tool.feature); for (const k of String(tool.name || '').match(/f\d+/g) || []) d.add(k); }
   }
+  if (f.type === 'slidepocket') for (const x of moveRefDeps([f.dir?.kind === 'face' ? f.dir.face : f.dir?.kind === 'edge' ? f.dir.edge : f.dir])) d.add(x);   // 0.15 MW.735
   if (f.type === 'movebody') for (const x of moveRefDeps([f.fromFrame, f.toFrame, f.lines, f.mode === 'space' ? f.edge : null])) d.add(x);
   if (f.type === 'scalebody') for (const x of moveRefDeps([f.match, f.fixed])) d.add(x);   // 0.14 MW.555
   if (f.type === 'movebody' || f.type === 'scalebody') {
@@ -211,7 +283,7 @@ function readPanelSteps(v) {
   });
 }
 const badRef = () => { throw new Error(t('model.bodies.bad_ref')); };
-function readFrame(r, R) {
+export function readFrame(r, R) {   // also reads the frames of a placement between two parts of an assembly (asm-frames.js)
   if (!r || typeof r !== 'object' || !FRAME_KINDS.includes(r.kind)) badRef();
   if (r.kind === 'corner') return { kind: 'corner', x: R.edgeRef(r.x), y: R.edgeRef(r.y) };
   if (r.kind === 'face') return { kind: 'face', face: R.faceRef(r.face), edge: R.edgeRef(r.edge), end: r.end === 1 ? 1 : 0 };
@@ -242,7 +314,17 @@ export function readBodies(f, g, c, R) {
     case 'combine':
       need(COMBINE_OPS.includes(f.op), 'model.file.bad.the_operation');
       Object.assign(g, { op: f.op, target: f.target === null || f.target === undefined ? null : wrap(() => body(f.target), 'model.file.in.its_target'), tools: bodies(f.tools), keep: f.keep === true });
+      if (f.keepRemoved === true && f.op === 'cut') g.keepRemoved = true;
+      if (f.gap !== undefined && f.gap !== 0) { need(num(f.gap, 0, OFFSET_MAX), 'model.file.bad.field', { field: 'gap' }); if (f.op === 'cut') g.gap = f.gap; }   // 0.15
       return true;
+    case 'slidepocket': {   // 0.15 MW.735
+      need(POCKET_BACKS.includes(f.back), 'model.file.bad.field', { field: 'back' });
+      need(num(f.gap, 0, 100), 'model.file.bad.field', { field: 'gap' });
+      need(f.dir && typeof f.dir === 'object', 'model.file.bad.field', { field: 'dir' });
+      const dir = wrap(() => (f.dir.kind === 'face' ? { kind: 'face', face: R.faceRef(f.dir.face) } : f.dir.kind === 'edge' ? { kind: 'edge', edge: R.edgeRef(f.dir.edge) } : c.readDir(f.dir, c.ids, c.types)), 'model.file.in.its_axis');
+      Object.assign(g, { target: f.target === null || f.target === undefined ? null : wrap(() => body(f.target), 'model.file.in.its_target'), tools: bodies(f.tools), dir, flip: f.flip === true, gap: f.gap, back: f.back });
+      return true;
+    }
     case 'movebody':
       need(MOVE_MODES.includes(f.mode), 'model.file.bad.the_move_type');
       for (const k of ['dx', 'dy', 'dz']) need(num(f[k] ?? 0, -1e6, 1e6), 'model.file.bad.field', { field: k });
@@ -298,6 +380,13 @@ export function readBodies(f, g, c, R) {
         Object.assign(g, { connector: f.connector, connD: f.connD, connL: f.connL, clearance: f.clearance, perFace: f.perFace, wall: f.wall });
       }
       Object.assign(g, { body: f.body === null || f.body === undefined ? null : wrap(() => body(f.body), 'model.file.in.its_body'), tool: wrap(() => (f.tool && f.tool.kind === 'sketch' ? readSketchTool(f.tool, c) : c.readPlane(f.tool, c.ids, c.types)), 'model.file.in.its_cutting_plane'), keep: f.keep });
+      if (f.offset !== undefined) need(num(f.offset, -1e6, 1e6), 'model.file.bad.field', { field: 'offset' });
+      g.offset = f.offset ?? 0;   // 0.15 MW.703: a file from before has none = 0
+      if (f.depth !== undefined && f.depth !== 0) { need(num(f.depth, 0, 1e6), 'model.file.bad.field', { field: 'depth' }); g.depth = f.depth; }   // 0.15 MW.715
+      return true;
+    case 'offsetbody':   // 0.15
+      need(num(f.d, -OFFSET_MAX, OFFSET_MAX), 'model.file.bad.field', { field: 'd' });
+      Object.assign(g, { bodies: bodies(f.bodies ?? []), d: f.d });
       return true;
     case 'removebody':   // 0.13 ORS4.28
       Object.assign(g, { bodies: bodies(f.bodies) });
@@ -310,10 +399,25 @@ export function readBodies(f, g, c, R) {
       need(Array.isArray(f.planes) && f.planes.length <= 10, 'model.file.bad.the_planes');
       Object.assign(g, { body: f.body === null || f.body === undefined ? null : wrap(() => body(f.body), 'model.file.in.its_body'), planes: wrap(() => f.planes.map((p) => c.readPlane(p, c.ids, c.types)), 'model.file.in.its_cutting_plane') });
       return true;
+    case 'boundaryfill':   // 0.15
+      need(Array.isArray(f.planes) && f.planes.length <= FILL_MAX_PLANES, 'model.file.bad.the_planes');
+      need(Array.isArray(f.keep) && f.keep.length <= FILL_MAX_KEEP && f.keep.every((k) => k && Number.isInteger(k.n) && k.n >= 1 && k.n <= 9999 && Array.isArray(k.at) && k.at.length === 3 && k.at.every((x) => num(x, -1e7, 1e7))) && new Set(f.keep.map((k) => k.n)).size === f.keep.length, 'model.file.bad.field', { field: 'keep' });
+      Object.assign(g, { bodies: bodies(f.bodies), planes: wrap(() => f.planes.map((p) => c.readPlane(p, c.ids, c.types)), 'model.file.in.its_cutting_plane'), keep: f.keep.map((k) => ({ n: k.n, at: [...k.at] })) });
+      {
+        const list = f.surfaces ?? [], refs = Array.isArray(list) && list.length <= FILL_MAX_SURFACES ? list.map(readSurfaceRef) : [null];
+        need(refs.every(Boolean) && new Set(refs.map((r) => r.surface)).size === refs.length, 'model.file.bad.field', { field: 'surfaces' });
+        g.surfaces = refs;
+      }
+      return true;
     case 'panels':   // 0.14 MW.427
       need(num(f.t, 1e-6, 1e6), 'model.file.bad.its_thickness');
       need(Array.isArray(f.steps) && f.steps.length <= 200, 'model.file.bad.the_steps');
       Object.assign(g, { body: f.body === null || f.body === undefined ? null : wrap(() => body(f.body), 'model.file.in.its_body'), t: f.t, keepInside: f.keepInside === true, steps: wrap(() => readPanelSteps(f.steps), 'model.file.in.its_steps') });
+      return true;
+    case 'weld':   // 0.15
+      for (const [k, , min, max] of WELD_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+      need(Array.isArray(f.off) && f.off.length <= WELD_MAX_OFF && f.off.every((k) => typeof k === 'string' && k.length <= 700), 'model.file.bad.field', { field: 'off' });
+      Object.assign(g, { bodies: bodies(f.bodies ?? []), off: [...f.off], leg: f.leg, width: f.width, height: f.height, tacks: f.tacks === true, tackLength: f.tackLength, pitch: f.pitch, gap: f.gap });
       return true;
     case 'envelope':   // 0.13 ORS4.28
       need(['box', 'cylinder'].includes(f.shape), 'model.file.bad.the_shape'); need(['x', 'y', 'z'].includes(f.axis), 'model.file.bad.the_axis'); need(num(f.margin, 0, 1e5), 'model.file.bad.the_margin');
@@ -324,7 +428,7 @@ export function readBodies(f, g, c, R) {
       need(Array.isArray(f.seeds) && f.seeds.length <= 500 && f.seeds.every((s) => c.ids.has(s)), 'model.file.bad.the_features_to_pattern');
       need(Number.isInteger(f.count) && f.count >= 1 && f.count <= 1000, 'model.file.bad.the_count');
       need(PATH_SPACING.includes(f.spacing), 'model.file.bad.the_spacing_type'); need(num(f.d, 1e-6, 1e6), 'model.file.bad.the_spacing'); need(PATH_ORIENT.includes(f.orient), 'model.file.bad.the_orientation');
-      Object.assign(g, { seeds: [...f.seeds], bodies: bodies(f.bodies ?? []), path: wrap(() => R.list(f.path, R.pathItem, 200, 'model.file.list.the_path'), 'model.file.in.its_path'), count: f.count, spacing: f.spacing, d: f.d, orient: f.orient, reverse: f.reverse === true });
+      Object.assign(g, { seeds: [...f.seeds], bodies: bodies(f.bodies ?? []), path: wrap(() => R.list(f.path, (it) => (it && it.curve !== undefined ? readCurveItem(it) : R.pathItem(it)), 200, 'model.file.list.the_path'), 'model.file.in.its_path'), count: f.count, spacing: f.spacing, d: f.d, orient: f.orient, reverse: f.reverse === true });
       return true;
     case 'lpattern': case 'cpattern':
       if (f.bodies !== undefined && f.bodies !== null) { const b = bodies(f.bodies); if (b.length) g.bodies = b; }
@@ -336,7 +440,8 @@ export function readBodies(f, g, c, R) {
 // ---------------------------------------------------------------- body names and hiding (0.4 P3)
 /**
  * part.bodyInfo (optional, version 3): { <body id>: { name?: string ≤ 60, hidden?: true, opacity?: 0.1…1 (absent = 1),
- * nopick?: true, wire?: true, ref?: true } } — a body's own name (shown wherever the body is named) and how the view shows it:
+ * nopick?: true, wire?: true, ref?: true, shapeLocked?: true, material? } } — a body's own material (0.15 MW.798, file version
+ * 110: body-material.js; NOT display only, it sets the body's mass), a body's own name (shown wherever the body is named) and how the view shows it:
  * hidden, see-through, passed over by clicks, with its triangle edges. Those are display only: such bodies are still built,
  * measured and exported. `ref` (0.14 MW.248, file version 35) marks a REFERENCE BODY: something the part is designed around. It
  * is built and picked like any body, drawn see-through in a fixed tint, and left out of what leaves the app (exportBodies below).
@@ -349,9 +454,10 @@ export const cleanBodyName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007
 export const WHOLE_PART = 'f0';
 export const OPACITY_MIN = 0.1;
 const goodOpacity = (v) => typeof v === 'number' && Number.isFinite(v) && v >= OPACITY_MIN && v < 1;
-const keeps = (e) => !!(e.name || e.hidden || e.opacity !== undefined || e.nopick || e.wire || e.ref);
-/** Untrusted bodyInfo → a clean copy, or null when empty. `ids` = the file's feature ids (a body must name only those). */
-export function readBodyInfo(raw, ids) {
+const keeps = (e) => !!(e.name || e.hidden || e.opacity !== undefined || e.nopick || e.wire || e.ref || e.shapeLocked || e.material);
+/** Untrusted bodyInfo → a clean copy, or null when empty. `ids` = the file's feature ids (a body must name only those);
+ *  `readMat` = bom.js readMaterial (handed in: bom.js already imports this module). */
+export function readBodyInfo(raw, ids, readMat = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('file.bodies.bad'));
   const keys = Object.keys(raw);
   if (keys.length > 500) throw new Error(t('file.bodies.too_many'));
@@ -370,6 +476,8 @@ export function readBodyInfo(raw, ids) {
     if (v.nopick === true) e.nopick = true;
     if (v.wire === true) e.wire = true;
     if (!whole && v.ref === true) e.ref = true;
+    if (!whole && v.shapeLocked === true) e.shapeLocked = true;   // 0.15 MW.678
+    if (!whole && v.material && readMat) { try { const m = readMat(v.material); if (m) e.material = m; } catch { /* a bad one is dropped: the body has the part's */ } }   // 0.15 MW.798
     if (keeps(e)) out[id] = e;
   }
   return Object.keys(out).length ? out : null;
@@ -383,6 +491,16 @@ export function setBodyName(part, id, name) {
   if (keeps(e)) info[id] = e; else delete info[id];
   if (!Object.keys(info).length) delete part.bodyInfo;
 }
+/** 0.15 MW.798: give a body a material of its own ({ name, density, card? }), or take it away (null). */
+export function setBodyMaterial(part, id, material) {
+  const info = part.bodyInfo || (part.bodyInfo = {});
+  const e = { ...(info[id] || {}) };
+  if (material) e.material = material; else delete e.material;
+  if (keeps(e)) info[id] = e; else delete info[id];
+  if (!Object.keys(info).length) delete part.bodyInfo;
+}
+/** Does a body of this part keep its own material (file version 110)? */
+export const usesBodyMaterial = (part) => Object.values(part.bodyInfo || {}).some((e) => !!e.material);
 /** Hide or show bodies in place. */
 export function setBodiesHidden(part, ids, hidden) {
   const info = part.bodyInfo || (part.bodyInfo = {});
@@ -394,6 +512,23 @@ export function setBodiesHidden(part, ids, hidden) {
   if (!Object.keys(info).length) delete part.bodyInfo;
 }
 export const isBodyHidden = (part, id) => part.bodyInfo?.[id]?.hidden === true;
+/**
+ * 0.15 MW.720: what "Invert hidden" does to a part. → { show, hide, left, nothing }. A body can be hidden when the build has a
+ * face-to-body table; the others stay shown (left = how many). nothing = none is hidden and there is at most one to hide.
+ */
+export function invertHiddenPlan(part, regen, extraIds = []) {
+  const all = [...(regen?.bodies || []).map((b) => b.id), ...extraIds];
+  const ids = regen?.faceBody ? all : [];
+  const show = ids.filter((id) => isBodyHidden(part, id));
+  const hide = ids.filter((id) => !isBodyHidden(part, id));
+  const nothing = !show.length && hide.length < 2;
+  return { show, hide: nothing ? [] : hide, left: all.length - ids.length, nothing };
+}
+/** Apply a plan of invertHiddenPlan in place. */
+export function invertBodiesHidden(part, plan) {
+  setBodiesHidden(part, plan.hide, true);
+  setBodiesHidden(part, plan.show, false);
+}
 /** Set one display field of a body (or WHOLE_PART) in place: opacity (≥ 1 or null = solid), nopick, wire; drops empty entries. */
 export function setBodyDisplay(part, id, key, value) {
   const info = part.bodyInfo || (part.bodyInfo = {});
@@ -480,9 +615,80 @@ export function hiddenGeometry(part, regen, shown = null) {   // shown: a hidden
   return { faces, edges, bodies: hid };
 }
 
+// ---------------------------------------------------------------- shape lock (0.15 MW.678)
+/**
+ * bodyInfo[id].shapeLocked: no tool may change this body's shape. Showing, hiding, coloring, renaming, measuring, moving it as
+ * a whole and using it as a Combine tool still work. The tools are greyed out for it (partcraft.js) and, because a cut, a
+ * pattern, an equation or an edit of an earlier feature can reach a body no tool was pointed at, the rebuilt part is compared
+ * with the one before (lockPrints / lockBroken) and a change that reshaped a locked body is taken back.
+ */
+export const isShapeLocked = (part, id) => part?.bodyInfo?.[id]?.shapeLocked === true;
+export const lockedIds = (part) => Object.keys(part?.bodyInfo || {}).filter((id) => part.bodyInfo[id].shapeLocked === true);
+export const usesShapeLock = (part) => lockedIds(part).length > 0;
+/** May a tool change this body? null = yes, else the string key of the reason. */
+export const bodyEditable = (part, id) => (isShapeLocked(part, id) ? 'bodies.locked.why' : null);
+/** Lock or unlock bodies in place. */
+export function setShapeLock(part, ids, on) {
+  const info = part.bodyInfo || (part.bodyInfo = {});
+  for (const id of ids) {
+    const e = { ...(info[id] || {}) };
+    if (on) e.shapeLocked = true; else delete e.shapeLocked;
+    if (keeps(e)) info[id] = e; else delete info[id];
+  }
+  if (!Object.keys(info).length) delete part.bodyInfo;
+}
+/**
+ * A body's shape in numbers that a move as a whole does not change: volume, face count, and for every edge its length, its
+ * radius and the distance of its middle from the average of the edge middles (so a hole that slides inside a face shows).
+ */
+export function shapePrint(regen, id) {
+  const b = (regen?.bodies || []).find((x) => x.id === id);
+  if (!b || !regen.faceBody || !regen.faces) return null;
+  const names = new Set();
+  let faces = 0;
+  regen.faceBody.forEach((x, i) => { if (x === id) { faces++; if (regen.faces[i]) names.add(regen.faces[i].name); } });
+  const es = (regen.edges || []).filter((e) => e.at && e.faces?.length && e.faces.every((n) => names.has(n)));
+  const mid = [0, 1, 2].map((k) => es.reduce((a, e) => a + e.at[k], 0) / (es.length || 1));
+  const edges = es.map((e) => [e.len ?? 0, e.circ?.r ?? 0, Math.hypot(e.at[0] - mid[0], e.at[1] - mid[1], e.at[2] - mid[2])])
+    .sort((p, q) => p[0] - q[0] || p[2] - q[2] || p[1] - q[1]);
+  const size = Math.hypot(...[0, 1, 2].map((k) => (b.bbox?.max[k] ?? 0) - (b.bbox?.min[k] ?? 0)));
+  return { volume: b.volume, faces, edges, size };
+}
+/** Are two prints the same shape? (Lengths to a millionth of the body's size, volume to a millionth of itself.) */
+export function samePrint(a, b) {
+  if (!a || !b) return a === b;
+  if (a.faces !== b.faces || a.edges.length !== b.edges.length) return false;
+  if (Math.abs(a.volume - b.volume) > 1e-6 * Math.max(Math.abs(a.volume), 1e-9)) return false;
+  const tol = 1e-6 * Math.max(a.size, b.size, 1);
+  // edges of equal length can come out in another order after a move: each one is matched with a free one
+  const used = new Array(b.edges.length).fill(false);
+  let from = 0;
+  for (const e of a.edges) {
+    while (from < b.edges.length && b.edges[from][0] < e[0] - tol) from++;
+    let hit = -1;
+    for (let j = from; j < b.edges.length && b.edges[j][0] <= e[0] + tol; j++) if (!used[j] && Math.abs(b.edges[j][1] - e[1]) <= tol && Math.abs(b.edges[j][2] - e[2]) <= tol) { hit = j; break; }
+    if (hit < 0) return false;
+    used[hit] = true;
+  }
+  return true;
+}
+/** The prints of every locked body the rebuild has: Map(id → print). */
+export const lockPrints = (part, regen) => new Map(lockedIds(part).map((id) => [id, shapePrint(regen, id)]).filter(([, p]) => p));
+/** The first body that was locked before (in `prints`), still is, and is now gone or another shape; else null. */
+export function lockBroken(part, regen, prints) {
+  for (const [id, was] of prints) if (isShapeLocked(part, id) && !samePrint(was, shapePrint(regen, id))) return id;
+  return null;
+}
+
 /** 0.13 MW.16: a Split feature in the history (the released reader, version 7, would drop it quietly: so the file says version 8). */
 /** 0.15 MW.640: a Split into several pieces or with a connector (an older build would make one cut and say nothing: version 56 makes it refuse the file). */
+export const usesBoundaryFill = (part) => part.features.some((f) => f.type === 'boundaryfill');   // 0.15: an older PartCraft does not know the step
+export const usesSlidePocket = (part) => part.features.some((f) => f.type === 'slidepocket');   // 0.15 MW.735
 export const usesSplitPieces = (part) => part.features.some((f) => f.type === 'split' && ((f.pieces ?? 1) > 1 || (f.connector ?? 'none') !== 'none'));
+/** 0.15 MW.703: a single cut moved off its plane (an older build would cut on the plane and say nothing: version 78 makes it refuse the file). An offset an equation drives counts, whatever it gives now. */
+export const usesSplitOffset = (part) => part.features.some((f) => f.type === 'split' && (!!f.offset || !!linkOf(part, f.id + '.offset')));
+/** 0.15 MW.715: a Split along a sketch to a depth (an older build would cut right through). */
+export const usesSplitDepth = (part) => part.features.some((f) => f.type === 'split' && (f.depth > 0 || !!linkOf(part, f.id + '.depth')));
 export const usesSplit = (part) => part.exportVisibleOnly === true || part.features.some((f) => f.type === 'split' || f.type === 'removebody' || f.type === 'envelope' || f.type === 'cells' || f.type === 'web' || f.type === 'panels');   // 0.13 ORS4.28: Remove body is the same kind of new data (version 8)
 
 /**
@@ -497,7 +703,7 @@ export const isReferenceBody = (part, id) => part?.bodyInfo?.[id]?.ref === true 
 /** Does the part mark any body? (Its file then says version 35: an older PartCraft would drop the mark and export the body.) */
 export const usesReferenceBodies = (part) => Object.values(part?.bodyInfo || {}).some((e) => e.ref === true) || usesReferenceImport(part);   // (an import ticked "as a reference body" is the same mark, kept on its feature)
 /** Features after which a body that is gone was not joined into another one (it was used up, taken out or renamed). */
-const NOT_A_JOIN = new Set(['removebody', 'split', 'cells', 'movebody', 'scalebody', 'envelope', 'web', 'panels']);
+const NOT_A_JOIN = new Set(['boundaryfill', 'slidepocket', 'offsetbody', 'removebody', 'split', 'cells', 'movebody', 'scalebody', 'envelope', 'web', 'panels', 'weld']);
 /**
  * Where the rebuild made one body out of several: [{ feature (id), into (the body that is left, or null), from: [ids joined, `into`
  * included] }]. A Combine join names its bodies; another feature that fused bodies is read from the finished faces: the faces the
@@ -564,7 +770,7 @@ function meshWhere(m, fb, keep) {
     if (at[v] < 0) { at[v] = pos.length / 3; pos.push(m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]); }
     indices[i] = at[v];
   }
-  return { ...m, positions: new m.positions.constructor(pos), indices, triFace: Int32Array.from(tris, (t) => m.triFace[t]), triFeature: m.triFeature ? Int32Array.from(tris, (t) => m.triFeature[t]) : m.triFeature, edgeSegs: undefined, segEdge: undefined };
+  return { ...m, positions: new m.positions.constructor(pos), indices, triFace: Int32Array.from(tris, (t) => m.triFace[t]), triFeature: m.triFeature ? Int32Array.from(tris, (t) => m.triFeature[t]) : m.triFeature, ...(m.triStyle ? { triStyle: Int32Array.from(tris, (t) => m.triStyle[t]) } : {}), edgeSegs: undefined, segEdge: undefined };
 }
 /** The reference bodies' own triangles (drawing views draw them as phantom lines), or null. */
 export function referenceMesh(part, regen) {
@@ -636,7 +842,7 @@ export function bodyMesh(regen, id) {
 }
 
 /** Does this part use anything a version-2 reader would refuse? (Its file then says version 3.) */
-export const usesBodies = (part) => !!(part.bodyInfo && Object.keys(part.bodyInfo).length) || part.features.some((f) => BODY_LABELS[f.type] || ((f.type === 'extrude' || f.type === 'revolve') && (f.op === 'new' || f.op === 'intersect')) || (Array.isArray(f.bodies) && f.bodies.length));
+export const usesBodies = (part) => !!(part.bodyInfo && Object.keys(part.bodyInfo).length) || part.features.some((f) => keepsRemoved(f) || BODY_LABELS[f.type] || ((f.type === 'extrude' || f.type === 'revolve') && (f.op === 'new' || f.op === 'intersect')) || (Array.isArray(f.bodies) && f.bodies.length));
 
 // ---------------------------------------------------------------- arithmetic shared with the tests (kernel-free)
 

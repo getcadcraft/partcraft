@@ -14,7 +14,8 @@
  */
 import * as V from './vec.js';
 import { regenerateBrep } from './brep.js';
-import { VIEWS, SECTION_TRACE, lookTrace, clipToCircle, BREAKOUT_INSIDE } from './drawing.js';
+import { VIEWS, SECTION_TRACE, lookTrace, clipToCircle, BREAKOUT_INSIDE, crossView, onViewSection } from './drawing.js';
+import { crossSegs, legSpan } from './drawing-cross.js';   // MW.752, MW.803
 import { geometryViews, recipeOf, breakoutRecipe } from './drawing-views.js';   // ORS4.12
 import { t as tr } from './i18n.js';
 import { threadNotes } from './threads.js';
@@ -107,6 +108,15 @@ function cutEdges(oc, T, shape, view, at, size) {
   return cutSegs;
 }
 
+/** MW.752: the segments that occur once (either way round). */
+function onceOnly(segs) {
+  const key = (x, y) => Math.round(x * 1e5) + ',' + Math.round(y * 1e5);
+  const id = (s) => [key(s[0], s[1]), key(s[2], s[3])].sort().join(' ');
+  const n = new Map();
+  for (const s of segs) n.set(id(s), (n.get(id(s)) || 0) + 1);
+  return segs.filter((s) => n.get(id(s)) === 1);
+}
+
 /**
  * ORS4.12: the added views and broken-out sections of a drawing from the exact solid, following the same recipes as the
  * mesh kernel (drawing-views.js), into data.views[id] and data.breakouts[id]; what could not be made is in data.missing.
@@ -114,6 +124,7 @@ function cutEdges(oc, T, shape, view, at, size) {
 function addedViews(oc, T, shape, data, drawing, bbox, size) {
   data.breakouts = {};
   data.missing = [];
+  data.refused = {};   // MW.803
   const centre = V.mul(V.add(bbox.min, bbox.max), 0.5);
   const big = size * 4 + 10;
   const square = (n) => V.norm(V.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
@@ -138,6 +149,7 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
         data.views[q.id] = { ...v, box: boxOf(v.visible.concat(v.hidden)), basis: rc.basis };
         continue;
       }
+      const onLegs = q.cross === 'revolved' && !!rc.cross?.ats, legs = [];   // MW.803: each leg's outline is wanted by itself
       let rest = null;
       for (const piece of rc.pieces) {
         let m = shape;
@@ -148,6 +160,7 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
           tr0.SetRotation(T(new oc.gp_Ax1(T(new oc.gp_Pnt(...piece.turn.o)), T(new oc.gp_Dir(...piece.turn.axis)))), piece.turn.angle);
           m = T(T(new oc.BRepBuilderAPI_Transform(m, tr0, true)).Shape());
         }
+        if (onLegs) legs.push([{ segs: crossSegs(onceOnly(cutEdges(oc, T, m, rc.basis, rc.cutAt, size)), legSpan(rc.cross, rc.pieces.indexOf(piece))) }]);
         if (!rest) { rest = m; continue; }
         const fuse = T(new oc.BRepAlgoAPI_Fuse(rest, m, T(new oc.Message_ProgressRange())));
         const un = T(new oc.ShapeUpgrade_UnifySameDomain(T(fuse.Shape()), true, true, false));
@@ -155,6 +168,12 @@ function addedViews(oc, T, shape, data, drawing, bbox, size) {
         rest = T(un.Shape());
       }
       if (empty(rest)) { data.missing.push(q.id); continue; }
+      if (onLegs) { onViewSection(data, drawing, q, rc, legs, size); continue; }
+      if (rc.cross) {   // MW.752: the cut shape alone; an edge two cut faces share is not part of its outline
+        const shape = crossSegs(onceOnly(cutEdges(oc, T, rest, rc.basis, rc.cutAt, size)), rc.cross);
+        if (shape.length) data.views[q.id] = crossView(rc, shape); else data.missing.push(q.id);
+        continue;
+      }
       const v = hlr(oc, T, rest, rc.basis, size);
       const cut = cutEdges(oc, T, rest, rc.basis, rc.cutAt, size);
       data.views[q.id] = { visible: v.visible, ...(v.tangent ? { tangent: v.tangent } : {}), hidden: [], cut, box: boxOf(v.visible.concat(cut)), basis: rc.basis, trace: rc.trace || lookTrace(q.look, rc, bbox, data.views), at: rc.cutAt };

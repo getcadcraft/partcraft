@@ -111,7 +111,7 @@ export function solidFromPart(part, regen) {
       continue;
     }
     if (f.type === 'hole') {
-      if (!['simple', 'cbore', 'tapped', 'insert', 'selftap'].includes(f.kind || 'simple') || (f.kind === 'tapped' && f.modelled) || (f.far && f.kind !== 'tapped')) return { why: 'feature', feature: f.name };
+      if (!['simple', 'cbore', 'tapped', 'insert', 'selftap'].includes(f.kind || 'simple') || (f.kind === 'tapped' && f.modelled) || (f.far && f.kind !== 'tapped') || f.corners) return { why: 'feature', feature: f.name };   // 0.15 MW.741: the four places are not sketch points
       const s = sketchOf(f.sketch); if (!s) return { why: 'feature', feature: f.name };
       const pts = loosePoints(s.sk).filter((p) => !p.construction);
       const th = f.kind === 'tapped' ? holeThread(f.size) : null;

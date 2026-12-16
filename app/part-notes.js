@@ -13,6 +13,10 @@
  * 0.14 MW.251, both optional and absent when unused (so an older note reads and writes as before, no version change):
  * `ai: true` the note is ticked For the assistant; `replies: [{ text, by, date }]` answers under it (20 at most, 2,000 characters
  * each; `date` is a UTC time "2026-12-07T14:03:00Z"). The assistant's tools are note-tools.js.
+ *
+ * 0.15 MW.604 `pic`: a small JPEG of the view. 0.15 MW.700 `marks`: what was drawn on it, optional and only with a `pic`
+ * (absent when nothing is drawn): [{ kind: 'pen'|'arrow'|'oval'|'box', color, width, points: [[x, y], …] }] in picture pixels.
+ * A pen stroke has 2 points or more, the others exactly 2 (tail and head, or opposite corners). note-marks.js draws them.
  */
 import * as TR from './topo-refs.js';
 import { ORIGIN } from './sketch.js';
@@ -60,6 +64,29 @@ export function cleanOn(on) {
 }
 
 /** A file's `notes` → the clean list (a broken note is dropped; the rest renumbered only when numbers clash). */
+export const MARK_KINDS = ['pen', 'arrow', 'oval', 'box'];
+export const MARK_COLORS = ['red', 'yellow', 'blue', 'black'];
+export const MARK_WIDTHS = [3, 7];
+export const MAX_MARKS = 100;
+export const MAX_MARK_POINTS = 4000;
+/** A file's or the drawing tool's strokes → the clean list (a broken stroke is dropped; [] when nothing is left). */
+export function cleanMarks(raw) {
+  const out = [];
+  let total = 0;
+  for (const m of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_MARKS) break;
+    if (!m || !MARK_KINDS.includes(m.kind) || !MARK_COLORS.includes(m.color) || !MARK_WIDTHS.includes(m.width) || !Array.isArray(m.points)) continue;
+    const n = m.points.length;
+    if (m.kind === 'pen' ? n < 2 : n !== 2) continue;
+    if (total + n > MAX_MARK_POINTS || !m.points.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && v >= -4000 && v <= 4000))) continue;
+    total += n;
+    out.push({ kind: m.kind, color: m.color, width: m.width, points: m.points.map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)]) });
+  }
+  return out;
+}
+/** `pic` and, only when there are any, its `marks`, as the keys of a note. */
+const picKeys = (pic, marks) => { const p = cleanPic(pic); if (!p) return {}; const m = cleanMarks(marks); return { pic: p, ...(m.length ? { marks: m } : {}) }; };
+
 /** 0.15 MW.604: the picture of the view kept on a note: a small JPEG as a data address, at most MAX_PIC characters; anything else is dropped. */
 export const MAX_PIC = 90000;
 export const cleanPic = (v) => (typeof v === 'string' && v.length <= MAX_PIC && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
@@ -75,7 +102,7 @@ export function cleanNotes(raw) {
     let n = Number.isInteger(r.n) && r.n > 0 && !ns.has(r.n) ? r.n : null;
     const replies = cleanReplies(r.replies);
     out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, at: r.at.map(r6), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost,
-      ...(r.ai === true ? { ai: true } : {}), ...(cleanPic(r.pic) ? { pic: cleanPic(r.pic) } : {}), ...(replies.length ? { replies } : {}) });
+      ...(r.ai === true ? { ai: true } : {}), ...picKeys(r.pic, r.marks), ...(replies.length ? { replies } : {}) });
     if (id) ids.add(id); if (n) ns.add(n);
   }
   let seq = 1;
@@ -91,24 +118,25 @@ const nextId = (part) => { const used = new Set(list(part).map((x) => x.id)); le
 const nextN = (part) => list(part).reduce((m, x) => Math.max(m, x.n), 0) + 1;
 
 /** Add a note: { text, on, at, by? } → the note, or { error } (empty text, too many, a reference nobody can keep). */
-export function addNote(part, { text, on, at, by = '', date, ai = false, pic = '' } = {}) {
+export function addNote(part, { text, on, at, by = '', date, ai = false, pic = '', marks } = {}) {
   const tx = clean1(text, MAX_TEXT).trim();
   if (!tx) return { error: 'notes.err.empty' };
   if (list(part).length >= MAX_NOTES) return { error: 'notes.err.many' };
   const o = cleanOn(on);
   if (!o || !pt3(at)) return { error: 'notes.err.where' };
-  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}), ...(cleanPic(pic) ? { pic: cleanPic(pic) } : {}) };
+  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}), ...picKeys(pic, marks) };
   (part.notes = list(part).slice()).push(note);
   return note;
 }
 
-/** Change the text, the done tick and / or the For the assistant tick. → the note or null. */
-export function editNote(part, id, { text, done, ai } = {}) {
+/** Change the text, the done tick, the For the assistant tick and / or the drawing on the picture. → the note or null. */
+export function editNote(part, id, { text, done, ai, marks } = {}) {
   const note = byId(part, id);
   if (!note) return null;
   if (text !== undefined) { const tx = clean1(text, MAX_TEXT).trim(); if (!tx) return { error: 'notes.err.empty' }; note.text = tx; }
   if (done !== undefined) note.done = !!done;
   if (ai !== undefined) { if (ai) note.ai = true; else delete note.ai; }
+  if (marks !== undefined) { const m = note.pic ? cleanMarks(marks) : []; if (m.length) note.marks = m; else delete note.marks; }
   return note;
 }
 

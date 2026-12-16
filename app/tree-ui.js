@@ -16,6 +16,7 @@ import { lookup as lookupFeatureType } from './addon-features.js';
 import { PARAM_FIELDS, partAdapter } from './params-part.js';
 import { paramUses } from './params-uses.js';
 import * as HF from './history-folders.js';
+import { bodyLabel } from './bodies.js';
 
 export function mountTree(ctx) {
   const { ST, ui, status, commit, ask, built, startPick, endPick, startSketchOn, editSketch, exitSketch, moveSelected, rollTo, renderAll, f3 } = ctx;
@@ -38,7 +39,7 @@ export function mountTree(ctx) {
     } else next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
     if (!next.length) next = [id];
     ST.hsel = next;
-    selectFeature(id);
+    selectFeature(next.includes(id) ? id : next[next.length - 1]);   // a step Ctrl+clicked out leaves the others picked
   }
   function renderBar(multi) {
     const ids = [...multi];
@@ -183,22 +184,27 @@ export function mountTree(ctx) {
     const built = ST.mode === 'sketch' && ST.editing ? P.indexOf(ST.part, ST.editing) + 1 : ST.mode === 'pick' && ST.editing ? P.indexOf(ST.part, ST.editing) : P.builtCount(ST.part);
     const used = new Map();
     for (const f of ST.part.features) if (typeof f.sketch === 'string') used.set(f.sketch, f.id);
+    for (const f of ST.part.features) if (typeof f.profile === 'string') used.set(f.profile, f.id);   // a flange's outline sketch
     // 0.13 MW.20: filters and folders. `q` is what the search box and its Filter menu ask for; a step passes when it meets all of it.
     const names = (ST.part.params ? allVars(ST.part.params) : []).map((v) => v.name);
     search.filters(!ST.asmFlipsFor, names);
+    // 0.15 MW.802: the bodies the history can be narrowed to (a filtered body that a later step joined away, or deleted, lets go)
+    const gone = search.bodies(bodyChoices());
+    if (gone) status(t('tree.filter.body_gone', { name: gone }));
     const q = search.query(), asked = HF.active(q), at = new Map(ST.part.features.map((f, i) => [f.id, i]));
     let usesBy = null, dimNames = null;
     if (q.filters.has('param')) {
       usesBy = new Map();
       const add = (id, n) => { if (id == null) return; if (!usesBy.has(id)) usesBy.set(id, []); if (!usesBy.get(id).includes(n)) usesBy.get(id).push(n); };
       for (const [n, u] of paramUses(ST.part)) for (const x of [...u.direct, ...u.via, ...u.when]) add(x.feature, n);
-      for (const f of ST.part.features) if (typeof f.sketch === 'string') for (const n of usesBy.get(f.sketch) || []) add(f.id, n);   // a step also uses what its sketch uses
+      for (const f of ST.part.features) for (const id of [f.sketch, f.profile]) if (typeof id === 'string') for (const n of usesBy.get(id) || []) add(f.id, n);   // a step also uses what its sketch uses
     }
     if (q.text.trim()) {
       dimNames = new Map();
       for (const [, tg] of partAdapter.targets(ST.part)) if (tg.constraint && tg.feature != null) { if (!dimNames.has(tg.feature)) dimNames.set(tg.feature, []); dimNames.get(tg.feature).push(tg.label); }
     }
-    const fctx = { result: (id) => ST.regen?.results.get(id), usesOf: (id) => usesBy?.get(id) || [], names: (id) => dimNames?.get(id) || [] };
+    const ofBody = q.filters.has('body') ? HF.bodySteps(ST.part, ST.regen.results, q.body, P.dependsOn) : null;
+    const fctx = { result: (id) => ST.regen?.results.get(id), usesOf: (id) => usesBy?.get(id) || [], names: (id) => dimNames?.get(id) || [], inBody: (id) => !!ofBody?.has(id) };
     const pass = (f) => !asked || HF.passes(f, q, fctx);
     // the selection of several steps (Shift / Ctrl-click): only while the click that made it is still the selection
     if (ST.hsel?.length && !(ST.sel?.kind === 'feature' && ST.hsel.includes(ST.sel.id))) ST.hsel = [];
@@ -209,7 +215,10 @@ export function mountTree(ctx) {
       if (i === built && ST.part.rollback !== null && ST.mode !== 'sketch') out.push(el('li', { role: 'none' }, el('button', { type: 'button', className: 'pc-rollbar', title: t('app.tree.rollbar_title'), onclick: () => rollTo(ST.part.features.length) }, t('app.tree.rollbar'))));
       const r = ST.regen?.results.get(f.id) || { status: 'ok' };
       const lost = r.addonState ? t(r.addonState === 'newer' ? 'addonfeat.flag_newer' : 'addonfeat.flag_missing') : '';   // 0.12 ORS4.18
-      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : f.type === 'sketch' && r.solve ? { full: '', under: '−', over: '+', empty: '' }[r.solve.status] : '';
+      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : '';
+      // MW.653: a sketch that is not fully defined is marked before its name: (−) under, (+) over
+      const solve = f.type === 'sketch' && ctx.sketchMarks ? (ST.mode === 'sketch' && ST.editing === f.id && ST.lastSolve) || r.solve : null;
+      const mark = solve && { under: '(−)', over: '(+)' }[solve.status];
       const cls = ['pc-node', r.status === 'error' || r.status === 'skipped' ? 'is-error' : '', r.warning ? 'is-warn' : '', f.suppressed ? 'is-off' : '', r.when ? 'is-whenoff' : '', r.status === 'rolled' ? 'is-rolled' : '', f.type === 'sketch' && used.has(f.id) ? 'is-child' : '', multi.has(f.id) ? 'is-multi' : ''].join(' ');
       const val = treeValue(f, f3, PU.current() || PU.places() !== null ? { show: (v) => PU.show(v, 'length'), mark: PU.current()?.style === 'fraction' ? '' : PU.markOf() } : null);   // 0.15 MW.620: lengths in the part's unit
       const b = el('button', {
@@ -223,7 +232,7 @@ export function mountTree(ctx) {
         onpointerenter: (e) => { if (e.pointerType !== 'touch') ctx.preview?.point(f.id); }, onpointerleave: () => ctx.preview?.hide(),
         oncontextmenu: (e) => ctx.look?.menu(e, f.id),   // 0.14 MW.324: Save this step as a new part · Export this step
       // i18n-ignore: icon class name
-      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.type === 'sketch' && f.color ? el('span', { className: 'pc-sk-dot', role: 'img', 'aria-label': t('skcolor.dot'), style: 'background:' + f.color, dataset: { skDot: f.color } }) : null, f.name),
+      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.type === 'sketch' && f.color ? el('span', { className: 'pc-sk-dot', role: 'img', 'aria-label': t('skcolor.dot'), style: 'background:' + f.color, dataset: { skDot: f.color } }) : null, mark ? el('span', { className: 'pc-sk-mark', title: sketchStateWord(solve), dataset: { skMark: solve.status } }, mark + ' ') : null, f.name),
       el('span', { className: 'pc-node-val', title: val && ctx.MAIN_NUMBER[f.type] ? t('app.tree.val_title') : null }, val), el('span', { className: 'pc-node-flag' }, f.type === 'sketch' && f.nopick ? el('i', { className: 'bi bi-cursor', role: 'img', 'aria-label': t('nopick.tree'), title: t('nopick.tree'), dataset: { noPickMark: f.id } }) : null, f.buildWhen ? el('i', { className: 'bi bi-question-diamond pc-when-mark', role: 'img', 'aria-label': t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), title: t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), dataset: { whenMark: r.when ? 'off' : 'on' } }) : null, flag));   // i18n-ignore: icon class names
       out.push(el('li', { role: 'none' }, b));
       return out;
@@ -269,9 +278,22 @@ export function mountTree(ctx) {
       if (first < 0) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('tree.search.none', { query: q.text.trim() || t('tree.filter.label') })));
     }
     if (!ST.part.features.length) items.push(el('li', { role: 'none', className: 'pc-muted' }, t('app.tree.no_features')));
-    if (!asked) items.push(...spotLis(), ...(ST.annot?.treeLis() || []));   // 0.14 MW.405: the Annotations folder
+    if (!asked) items.push(...spotLis(), ...(ST.annot?.treeLis() || []), ...(ST.conn?.treeLis() || []));   // 0.14 MW.405: the Annotations folder
     swapChildren(ui.tree, items);
     ctx.look?.refresh();   // 0.14 MW.324: the history slider
+  }
+
+  /** 0.15 MW.802: [[body id, its name]] of the bodies on screen, or [] when this build cannot say which steps made which. */
+  function bodyChoices() {
+    if (!HF.knowsBodies(ST.regen?.results)) return [];
+    return (ST.regen.bodies || []).map((b) => [b.id, bodyLabel(ST.part, b.id)]);
+  }
+  /** Right-click a body › Show its steps (the body list and the body's menu in the view). */
+  function showBodySteps(id) {
+    if (ST.mode !== 'model' || !bodyChoices().some(([b]) => b === id)) return;
+    search.bodies(bodyChoices());
+    search.showBody(id);
+    status(t('tree.filter.body_on', { name: bodyLabel(ST.part, id) }));
   }
 
   const sketchStateWord = (s) => ({ full: () => t('app.sketch.state_full'), under: () => t('app.sketch.state_under_title', { n: s.dof }), over: () => t('app.sketch.state_over'), empty: () => t('app.sketch.state_empty') }[s.status]?.());
@@ -357,13 +379,13 @@ export function mountTree(ctx) {
     const s = ST.regen?.stats;
     const errs = ST.regen ? [...ST.regen.results.values()].filter((r) => r.status === 'error').length : 0;
     if (!s) { fillDl(ui.facts, [[t('app.facts.solid'), ST.M ? t('app.facts.none_yet') : t('app.facts.loading_kernel')], [t('app.facts.features'), ST.part.features.length], [t('app.facts.failing'), errs || '']]); return; }
-    const size = s.bbox.max.map((v, i) => f3(v - s.bbox.min[i])).join(' × ');
+    const size = PU.measureWords(s.bbox.max.map((v, i) => v - s.bbox.min[i]), 1, f3);   // 0.15 MW.620: in the part's unit
     fillDl(ui.facts, [
-      [t('app.facts.volume'), f3(s.volume) + ' mm³'], [t('app.facts.area'), f3(s.area) + ' mm²'], [t('app.facts.size'), size + ' mm'],
+      [t('app.facts.volume'), PU.measureWords(s.volume, 3, f3)], [t('app.facts.area'), PU.measureWords(s.area, 2, f3)], [t('app.facts.size'), size],
       [t('app.facts.through_holes'), s.bodies === 1 ? String(s.genus) : ''], [t('app.facts.bodies'), s.bodies], [t('app.facts.triangles'), s.tris.toLocaleString('en-US')],
       [t('app.facts.features'), ST.part.features.length], [t('app.facts.failing'), errs || ''],
     ]);
   }
 
-  return { renderTree, sketchStateWord, selectFeature, announcePick, renderFacts };
+  return { renderTree, sketchStateWord, selectFeature, announcePick, renderFacts, showBodySteps, canShowBodySteps: () => ST.mode === 'model' && bodyChoices().length > 0, clearTreeSearch: () => search.clear(), deleteSteps };
 }

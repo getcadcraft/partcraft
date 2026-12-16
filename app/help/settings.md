@@ -3,7 +3,7 @@ title: PartCraft settings
 summary: Choose how the view turns and how fast, which mouse buttons turn it, make a trackpad swipe turn and pan the part, turn automatic relations while sketching on or off, and set how many threads the simulation solvers use.
 section: reference
 order: 15
-keywords: profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, sound, tone, chime, beep, notification, job finished
+keywords: profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
 ---
 
 Open {{ui:Settings}} with the gear in the app bar or {{key:Mod+,}}. The first tab, {{ui:PartCraft}}, holds the settings that belong to this app; {{ui:General}} holds the ones every CadCraft app shares (theme, toolbar, panels). PartCraft's settings exist only in the app: you change them here, and this browser remembers them. {{ui:Reset PartCraft settings}} puts everything back to the start.
@@ -53,6 +53,11 @@ A right click without a drag still does what it did: it opens the [marking menu]
 
 - {{ui:Two fingers}}: {{ui:Pan}} (the start) or {{ui:Turn}}, for touch screens. A pinch zooms either way. With {{ui:Turn}}, three fingers pan.
 - {{ui:Step while turning}}: 15° at the start; 5, 10, 30, 45, 90° or {{ui:Off}}. Start a turning drag, then press {{key:Shift}}: the view moves in steps until you let the key go. {{key:Shift}} held **before** the drag keeps its usual meaning (it swaps turning and panning). On a touch screen, press {{ui:Step}} on the touch keys. In upright turning the steps are of the compass direction and the height you look from; in free turning they are steps of the turn made since the drag began.
+- {{ui:Roll step}}: 15° at the start; 5, 10, 30, 45 or 90°. How far {{key:Alt+left}} and {{key:Alt+right}} roll the view each time. See [Roll and level](topic:view-cube#roll-and-level).
+
+## Edge under the pointer
+
+{{ui:Hover edge width}} makes the edge highlighted under the pointer thicker, by 1 to 14 screen pixels, at every zoom. At {{ui:Standard}} (the start) it looks as it always did. Faces and what you have picked are drawn as before. This browser remembers the value.
 
 ## Scrolling: mouse wheel or trackpad
 
@@ -134,4 +139,22 @@ A profile keeps the settings of this page under a name, so you can switch betwee
 - **Update** replaces a profile's values with the current settings. **Rename** and **Delete** do what they say; Delete asks first.
 - **Export** writes one profile (or {{ui:Export all}}) to a file named like `Laptop.partcraft-settings.json`. **Import** reads such a file and adds its profiles to the list: nothing is applied until you choose Apply. A file of another kind, or from another app, is refused and says why. Settings this version does not know, and values of the wrong kind, are skipped and counted in the message. A name already in use gets " (2)".
 
-A profile holds the settings on this page: turning the view, speeds and mouse buttons, scrolling, the corner indicator, sketching helpers, the marking menu, drawing and print-check settings, solver threads and the printer bed. It does not hold the part, the General settings, keyboard keys, or anything about an account. Profiles are kept in this browser and in the files you save; they are never sent to our servers. {{ui:Reset PartCraft settings}} does not delete them.
+A profile holds the settings on this page: turning the view, speeds and mouse buttons, scrolling, the corner indicator, sketching helpers, the marking menu, drawing and print-check settings, solver threads, the printer bed and the saved default for new designs (below). It does not hold the part, the General settings, keyboard keys, or anything about an account. Profiles are kept in this browser and in the files you save; they are never sent to our servers. {{ui:Reset PartCraft settings}} does not delete them.
+
+## Defaults for new designs
+
+In the lab build. To start every new design the way one you have set up is, open that design, clear the selection so {{ui:Properties}} shows the part, and choose {{ui:Use as default for new designs}} under {{ui:New designs}}. What is kept:
+
+- the unit sizes are shown and typed in, with its decimal places or fraction step (for example inches in eighths, a step of 0.125), and the unit Measure answers in;
+- the material, one of your own material cards included;
+- the part's {{ui:Print clearance}} (set it in {{ui:Check for 3D printing}});
+- the sketch grid, on or off, and a grid [spacing of your own](topic:part-units#a-spacing-of-your-own) if the design has one (with its number of lines per darker line). If the spacing is {{ui:Automatic}}, none is saved and new designs follow the zoom;
+- the Sketching ticks in {{ui:Settings}}, then {{ui:PartCraft}}: relations while drawing, Fully define, sketch state marks and dimension as you draw.
+
+{{ui:New}} and {{ui:Close}} then start from these, and set the grid and the Sketching ticks to match, even if you changed them since. The saved unit wins over the unit picked last. The design you have open, and any file you open, keep their own settings; an older file in millimeters stays in millimeters. The line under the buttons says what is saved.
+
+{{ui:Apply to this design}} puts the saved default onto the design that is open: units, material, {{ui:Print clearance}} (threads and holes that follow it change too), the sketch grid with its spacing, and the Sketching ticks. A default saved with no material leaves the part's material as it is, one with no clearance leaves its clearance, and one with no grid spacing leaves its spacing. One {{ui:Undo}} returns the part's own units, material, clearance and grid spacing; the grid switch and the ticks are settings, so Undo leaves them as applied. The button is off when nothing is saved.
+
+{{ui:Reset to standard defaults}} forgets it: new designs start in millimeters, with no material and no {{ui:Print clearance}}, with the sketch grid off and its spacing {{ui:Automatic}}. The Sketching ticks stay as they are. {{ui:Reset PartCraft settings}} forgets it too.
+
+The default is kept in this browser with the other settings, and a profile (above) carries it: export the profile to keep a copy or to move it to another computer, then import it there and choose {{ui:Apply}}. If you are signed in and use {{ui:Account sync}} (in {{ui:Settings}}, then {{ui:Global}}), the saved default also goes to your account with PartCraft's other settings, so your other devices start new designs the same way.

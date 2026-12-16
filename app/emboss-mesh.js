@@ -13,6 +13,7 @@ import * as V from './vec.js';
 import { findFace } from './brep.js';
 import * as MF from './meshfaces.js';
 import { profile } from './sketch.js';
+import { picturedFeature } from './picture-params.js';   // 0.15 MW.690
 import { embossProblem, wrapMap, refAxes, angleGap, upFlip } from './emboss.js';
 import { t } from './i18n.js';
 import { sphereTool, torusTool, chainTool } from './emboss-round-mesh.js';   // 0.14 MW.364: spheres, tori, a chain of smooth faces
@@ -25,7 +26,8 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
     if (prob) fail(t(prob));
     if (!ctx.body) fail(t('emboss.err.no_body'));
     if (!f.faces.length) fail(t('emboss.err.pick'));
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    let { sk, frame } = sketchOf(ctx, f.sketch);
+    if (f.picture) ({ sk } = picturedFeature(ctx.part, f, sk, fail));   // 0.15 MW.690: a picture parameter's drawing in the sketch's box
     const res = Math.max(24, ctx.part.resolution || 64);
     const pr = profile(sk, res);
     if (pr.error) fail(pr.error);

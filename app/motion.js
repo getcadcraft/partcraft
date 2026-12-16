@@ -62,7 +62,7 @@ function boxCentre(build) {
 export function motionStudy(asm, builds, M, spec) {
   const j = asm.joints.find((x) => x.id === spec.joint);
   if (!j) throw new MotionError('not_found', t('motion.err.no_joint', { id: spec.joint }), [t('motion.err.no_joint.next')]);
-  const dof = A.JOINT_DOF[j.type] || [];
+  const dof = A.dofOf(j);
   if (!dof.length) throw new MotionError('unsupported', t('motion.err.rigid', { type: j.type }), [t('motion.err.rigid.next')]);
   const key = spec.key || dof[0];
   if (!dof.includes(key)) throw new MotionError('invalid_argument', t('motion.err.key', { type: j.type, dof: dof.join(', '), key }), [t('motion.err.key.next', { dof: dof[0] })]);

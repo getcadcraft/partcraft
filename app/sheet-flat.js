@@ -10,7 +10,8 @@
  *   bent base (an open profile): the developed rectangle (the flat length × the depth) with its bend lines; later cuts are
  *     not unfolded yet (a note says so).
  * → { kind: 'plate'|'bent', segs: [{type: 'line', a, b} | {type: 'arc', c, r, a0, a1 (degrees, CCW)} | {type: 'circle', c, r} |
- *     {type: 'poly', pts}], bends: [{a, b, angle, r, up, name, id (the feature's id and an index: "f12.0"), fid}], box: {x0, y0, x1, y1}, area, notes: [] }   (mm, 2-D)
+ *     {type: 'poly', pts}], bends: [{a, b, angle, r, up, name, id (the feature's id and an index: "f12.0"), fid}], slits: [{a, b, fid}] (slit bend reliefs:
+ *     open cut lines from the plate's edge inward, r + t long; not part of the outline), box: {x0, y0, x1, y1}, area, notes: [] }   (mm, 2-D)
  * Refuses (Error, in words) a part with no base flange, a flange whose leg face is gone, flanges on a bent base.
  */
 import * as V from './vec.js';
@@ -82,7 +83,7 @@ export function sheetFlat(part, oc) {
       const segs = [[[0, 0], [L, 0]], [[L, 0], [L, D]], [[L, D], [0, D]], [[0, D], [0, 0]]].map(([a, b]) => ({ type: 'line', a, b }));
       const bends = base.bends.map((b, i) => ({ a: [b.at, 0], b: [b.at, D], angle: b.angle, r: b.r, up: b.up, name: `${baseF.name} ${i + 1}`, fid: baseF.id }));
       bendIds(bends);   // i18n-ignore: a bend's name
-      return { kind: 'bent', segs, bends, box: { x0: 0, y0: 0, x1: L, y1: D }, area: L * D, notes };
+      return { kind: 'bent', segs, bends, slits: [], box: { x0: 0, y0: 0, x1: L, y1: D }, area: L * D, notes };
     }
     if (!r.shape) throw new Error(t('sheet.flat.no_base'));
     const fr = base.frame, n = fr.n;
@@ -128,7 +129,7 @@ export function sheetFlat(part, oc) {
       if (shape.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED) d = V.mul(d, -1);
       return V.dot(d, outward) > 0 ? shape : T(shape.Reversed());
     };
-    const bends = [];
+    const bends = [], slits = [];
     for (const { f, i } of flanges) {
       const { S0, e, u, run, ba, C, Ie, tan, nIn, theta, length } = i;
       // the leg's inner face: on the plane through Ie with outward normal nIn, its centroid within the leg's run and length
@@ -151,6 +152,12 @@ export function sheetFlat(part, oc) {
       pieces.push(facing(toPlane(T(T(new oc.BRepBuilderAPI_MakeFace(T(mw.Wire()), true)).Face()), S0)));
       const m0 = V.add(S0, V.mul(u, ba / 2)), m1 = V.add(m0, V.mul(e, run));
       bends.push({ a: to2(m0), b: to2(m1), angle: f.angle, r: i.r, up: V.dot(i.v, n) > 0, name: f.name, fid: f.id });
+      // a slit bend relief: from the plate's edge inward at each offset end, as deep as the rectangular relief
+      if (f.relief === 'slit') f.offsets.forEach((o, k) => {
+        if (!(o > 1e-9)) return;
+        const at = k ? V.add(S0, V.mul(e, run)) : S0;
+        slits.push({ a: to2(at), b: to2(V.sub(at, V.mul(u, i.r + i.t))), fid: f.id });
+      });
     }
     // fuse the pieces in the plane and merge faces and edges that continue each other
     let flat = pieces[0];
@@ -205,7 +212,7 @@ export function sheetFlat(part, oc) {
       for (const p of ps) { xs.push(p[0]); ys.push(p[1]); }
     }
     bendIds(bends);
-    return { kind: 'plate', segs: merged, bends, box: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, area: gp.Mass(), notes };
+    return { kind: 'plate', segs: merged, bends, slits, box: { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, area: gp.Mass(), notes };
   } finally {
     T.free();
   }

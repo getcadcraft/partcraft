@@ -8,19 +8,27 @@
  *   DRAWING_TOOL_DEFS: [{ name, group, title, description, inputSchema, exec(ctx, args) }]
  *   ctx = { prefix, part(), regen(), built(): Promise, change(label, fn) (one undo step, no rebuild), refresh?() (the open sheet redraws) }
  *
- * Not here (written on FX.1027 as the opt-in rest): balloons, weld symbols and notes (drawing_item_add), alignment lines,
- * and exporting the PDF, SVG or DXF of a drawing that is already open.
+ * 0.15 (FX.1027, the rest): drawing_item_add (note, leader, balloon on a body, weld symbol, alignment line, the bodies list as a table),
+ * drawing_item_delete, and drawing_export (PDF of every sheet, SVG, DXF or DWG of one sheet, to a path or a download).
+ *   ctx also: compose?(d) → Promise<(d, sheetId) => composed sheet> (puts what sits on an alignment line on it), files?(format, sheet) → Promise<[{ name, bytes, mime }]>,
+ *   write?(file, args) → Promise<{ path | downloaded }>, allowed?(group) → bool.
  */
 import * as DM from './drawing-model.js';
 import * as DD from './drawing-dim-store.js';
 import * as A from './drawing-anchors.js';
 import { readPart } from './part.js';
+import { t } from './i18n.js';
+import * as I from './drawing-items.js';
+import * as G from './gdt.js';
+import * as BL from './drawing-body-list.js';
+import { basisOf } from './drawing-views.js';
+import { tableFromRows } from './draftkit/tables.js';
 
 const bad = (m) => { throw new Error(m); };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const PAPER_KEYS = ['a4', 'a3', 'a2', 'a1', 'a0', 'ansi-a', 'ansi-b', 'ansi-c', 'ansi-d', 'ansi-e'];
+const PAPER_KEYS = ['a4', 'a3', 'a2', 'a1', 'a0', 'ansi-a', 'ansi-b', 'ansi-c', 'ansi-d', 'ansi-e', 'a4x3', 'a4x4', 'a4x5', 'a3x3', 'a3x4'];
 const SCALES = [10, 5, 2, 1, 0.5, 1 / 2.5, 0.2, 0.1, 0.05, 1 / 25, 0.02, 1 / 75, 0.01, 0.005, 0.002, 0.001];
 const PT2 = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 };
 const VIEW = { type: 'string', maxLength: 12, description: 'A view id from drawing_describe: front, top, right, iso, section, detail, or v1, v2 …' };
@@ -34,11 +42,12 @@ const viewRow = (d, id) => {
 };
 
 /** The drawing as a copy, changed by fn(copy), checked by the file reader; then kept as one undo step. → fn's result */
-async function edit(ctx, label, fn) {
+async function edit(ctx, label, fn, { settle = false } = {}) {
   ctx.check?.();
   const part = ctx.part();
   const d = clone(drawingOf(ctx));
   const out = fn(d);
+  if (settle && ctx.compose && I.guidesOf(d).length) await settleGuides(d, await ctx.compose(d));
   const trial = clone(part); trial.drawing = d;
   try { readPart(trial); } catch (e) { bad('That drawing is not valid: ' + (e.message || e)); }
   ctx.change(ctx.prefix + label, () => { ctx.part().drawing = d; });
@@ -59,15 +68,48 @@ function anchorOf(regen, ref) {
   return bad(ref + ' is a curve that is neither a straight edge nor a circle.');
 }
 
+
+const entriesOf = (sheet) => [...(sheet?.items || []), ...(sheet?.notes || []), ...(sheet?.dims || [])];
+/** What sits on an alignment line goes onto it (the moves Align uses; Even writes the shared-out places). Several passes: a leader note's box changes sides. */
+async function settleGuides(d, compose) {
+  const sheets = [...new Set(I.guidesOf(d).map((g) => g.sheet))];
+  const holder = (id) => I.itemById(d, id) || (d.notes || []).find((n) => n.id === id);
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const sid of sheets) {
+      let sheet;
+      try { sheet = compose(d, sid); } catch { return; }
+      const mine = new Set(I.guidesOf(d, sid).map((g) => g.id));
+      const moves = I.allGuideMoves(d, entriesOf(sheet)).filter((m) => mine.has(holder(m.id)?.on));
+      for (const m of moves) {
+        const q = holder(m.id);
+        if (I.itemById(d, m.id)) I.moveItem(q, m.dx, m.dy, q.view ? sheet.maps[q.view] : null);
+        else q.off = [r3(q.off[0] + m.dx), r3(q.off[1] + m.dy)];
+      }
+      if (moves.length) { moved = true; I.setPlaces(d, moves); }
+      else I.setPlaces(d, I.guidesOf(d, sid).flatMap((g) => I.guideMoves(d, g.id, entriesOf(sheet))));
+    }
+    if (!moved) break;
+  }
+}
+const sheetKnown = (d, id) => DM.sheetsOf(d).some((s) => s.id === id);
+const noteId = (d) => { const used = new Set((d.notes || []).map((n) => n.id)); let k = 1; while (used.has('g' + k)) k++; return 'g' + k; };
+const WELD_SIDE = obj({ type: { type: 'string', enum: G.WELD_TYPES }, size: { type: 'string', maxLength: 12, description: 'Leg or depth, written as it is to read (for example "6").' }, length: { type: 'string', maxLength: 12, description: 'Length (and pitch), written as it is to read.' } }, ['type']);
+const weldSide = (v) => (v ? { type: v.type, size: v.size || '', length: v.length || '' } : null);
+
 export const DRAWING_TOOL_DEFS = [
   { name: 'drawing_describe', group: 'read', title: 'Describe the drawing',
-    description: 'The part\'s drawing: its sheets (size, scale), every view (id, kind, sheet, place, scale), the dimensions (id, view, type, what they are attached to) and the counts of other things. Read this for the ids the other drawing tools take.',
+    description: 'The part\'s drawing: its sheets (size, scale), every view (id, kind, sheet, place, scale), the dimensions (id, view, type, what they are attached to), the notes, balloons, leaders, alignment lines and welding symbols (id, kind, where), the bodies list (item number, quantity, body ids, name) and the counts of other things. Read this for the ids the other drawing tools take.',
     inputSchema: obj({}),
     exec: async (ctx) => {
+      await ctx.built?.();
       const d = ctx.part().drawing;
       if (!d) return { drawing: false, note: 'The part has no drawing yet. drawing_make makes the first one.' };
       return { drawing: true, sheets: DM.sheetsOf(d).map((s) => ({ ...s, ...(s.scale ? { scale: s.scale } : {}) })), views: DM.viewIds(d).map((id) => viewRow(d, id)),
         dimensions: (d.dims || []).map((q) => ({ id: q.id, view: q.view, type: q.type, ...(q.src ? { from: q.src } : {}), refs: (q.refs || []).map((r) => r.k), ...(q.last?.text ? { text: q.last.text } : {}) })),
+        items: (d.items || []).map((q) => ({ id: q.id, kind: q.kind, ...(q.view ? { view: q.view } : { sheet: q.sheet }), ...(q.s ? { text: String(q.s).replace(/\\P/g, ' / ').slice(0, 80) } : {}), ...(q.body ? { body: q.body } : {}), ...(q.kind === 'guide' ? { a: q.a, b: q.b, spacing: q.spacing } : {}), ...(q.on ? { on: q.on, t: q.t } : {}) })),
+        symbols: (d.notes || []).map((n) => ({ id: n.id, kind: n.kind, view: n.view, ...(n.on ? { on: n.on, t: n.t } : {}) })),
+        ...(ctx.regen?.() ? { bodies: BL.bodyGroups(ctx.part(), ctx.regen()).map((g) => ({ item: g.item, qty: g.qty, ids: g.ids, name: g.name })) } : {}),
         counts: { notes: (d.notes || []).length, items: (d.items || []).length, marks: (d.marks || []).length } };
     } },
   { name: 'drawing_view_add', group: 'edit', title: 'Add a view',
@@ -161,4 +203,87 @@ export const DRAWING_TOOL_DEFS = [
       DM.setSheet(d, id, patch);
       return { sheet: DM.sheetsOf(d).find((s) => s.id === id) };
     }) },
+  { name: 'drawing_item_add', group: 'edit', title: 'Add a note, balloon, weld symbol or alignment line',
+    description: 'Put one thing on the drawing. kind: "note" (text on a sheet at a place, sheet mm from its lower left corner to the note\'s top left), "leader" (text with an arrow to a point of a view; at = the point in the view\'s own mm from its middle, off = where the text starts, sheet mm from the point), "balloon" (a numbered circle pointing at a body of the part: give body, an id from the bodies list of drawing_describe; its number is that body\'s line of the bodies list; it needs a view that shows the body), "weld" (a welding symbol on a view: arrow side and/or other side, around, field, tail), "guide" (an alignment line on a sheet, from a to b; never printed), "bodies_list" (the bodies list as a table on a sheet: identical bodies counted, with size, material and mass). A note, leader, balloon or weld symbol can sit on an alignment line (on = the line\'s id, t = 0 to 1 along it from a to b); an open sheet and this tool put it there.',
+    inputSchema: obj({ kind: { type: 'string', enum: ['note', 'leader', 'balloon', 'weld', 'guide', 'bodies_list'] },
+      sheet: { type: 'string', maxLength: 6, description: 'note, guide, bodies_list: the sheet id (default s1).' }, view: { ...VIEW, description: 'leader, balloon, weld: the view it is on.' },
+      at: { ...PT2, description: 'note, bodies_list: the place on the sheet (mm). leader, weld: the point in the view (view mm). balloon: not needed, the point on the body is found.' },
+      off: { ...PT2, description: 'leader, balloon, weld: where the text, balloon or symbol stands, sheet mm from the point (default 12, 12).' },
+      text: { type: 'string', maxLength: 4000, description: 'note, leader: the words; a new line is "\\P" or a line break.' }, h: { type: 'number', minimum: 1, maximum: 100, description: 'note, leader: text height, mm (default 3.5).' },
+      bold: { type: 'boolean' }, frame: { type: 'boolean', description: 'note, leader: a frame round the text.' }, head: { type: 'string', enum: I.HEADS, description: 'leader: the arrow head (default arrow).' },
+      body: { type: 'string', maxLength: 300, description: 'balloon: the body id.' },
+      arrow: { ...WELD_SIDE, description: 'weld: the symbol on the arrow side.' }, other: { ...WELD_SIDE, description: 'weld: the symbol on the other side.' }, around: { type: 'boolean' }, field: { type: 'boolean' }, tail: { type: 'string', maxLength: 40 },
+      a: { ...PT2, description: 'guide: the first end, sheet mm.' }, b: { ...PT2, description: 'guide: the other end, sheet mm.' }, spacing: { type: 'string', enum: I.SPACINGS, description: 'guide: free (each stays at its t) or even (shared out along the line).' },
+      on: { type: 'string', maxLength: 8, description: 'note, leader, balloon, weld: the alignment line it sits on.' }, t: { type: 'number', minimum: 0, maximum: 1, description: 'The place along the line (0 to 1; default 0.5).' } }, ['kind']),
+    exec: async (ctx, a) => { await ctx.built?.(); return edit(ctx, 'add ' + a.kind, (d) => {
+      const sheet = a.sheet || 's1';
+      const where = () => { if (!sheetKnown(d, sheet)) bad('There is no sheet "' + sheet + '". drawing_describe lists them.'); return sheet; };
+      const onView = () => { if (!a.view || !viewKnown(d, a.view)) bad('This needs "view": a view id from drawing_describe.'); return a.view; };
+      const off = a.off || [12, 12];
+      let id, kind = 'item';
+      if (a.kind === 'note') {
+        if (!a.text) bad('A note needs "text".');
+        id = I.addItem(d, { kind: 'note', sheet: where(), at: a.at || [20, 20], s: I.cleanText(a.text), h: a.h || 3.5, ...(a.bold ? { bold: true } : {}), ...(a.frame ? { frame: true } : {}) });
+      } else if (a.kind === 'leader') {
+        if (!a.text || !a.at) bad('A leader needs "text" and "at".');
+        id = I.addItem(d, { kind: 'leader', view: onView(), at: a.at, off, s: I.cleanText(a.text), h: a.h || 3.5, head: a.head || 'arrow', ...(a.bold ? { bold: true } : {}), ...(a.frame ? { frame: true } : {}) });
+      } else if (a.kind === 'balloon') {
+        const view = onView();
+        const group = BL.bodyGroups(ctx.part(), ctx.regen()).find((g) => g.ids.includes(a.body));
+        if (!a.body || !group) bad('"' + a.body + '" is not a body of the part. drawing_describe lists the bodies.');
+        const basis = basisOf(d, view);
+        if (!basis || DM.addedView(d, view)?.type === 'section' || view === 'section') bad('A balloon goes on a view that shows the part from one side (standard, isometric), not on a section or flat pattern.');
+        const seen = BL.bodyPointInView(ctx.part(), ctx.regen(), a.body, basis);
+        if (!seen) bad('The body "' + a.body + '" is not seen in view "' + view + '". Try another view.');
+        id = I.addItem(d, { kind: 'balloon', view, body: a.body, p: seen.point, at: seen.uv, off });
+      } else if (a.kind === 'weld') {
+        if (!a.arrow && !a.other) bad('A weld symbol needs "arrow" or "other".');
+        const view = onView();
+        const note = G.newAnnotation('weld', { id: noteId(d), view, at: a.at || [0, 0], off, arrow: weldSide(a.arrow), other: weldSide(a.other), around: !!a.around, field: !!a.field, tail: a.tail || '' });
+        const why = G.validate(note);
+        if (why) bad(why);
+        d.notes = [...(d.notes || []), note];
+        id = note.id; kind = 'symbol';
+      } else if (a.kind === 'guide') {
+        if (!a.a || !a.b) bad('An alignment line needs "a" and "b".');
+        id = I.addItem(d, { kind: 'guide', sheet: where(), a: a.a, b: a.b, spacing: a.spacing || 'free' });
+        delete d.hideGuides;
+      } else {
+        const rows = BL.bodyListRows(ctx.part(), ctx.regen());
+        if (!rows.length) bad('The part holds fewer than two bodies, so there is no bodies list to place.');
+        const rec = tableFromRows(rows, { h: 2.5, header: true, title: t('draw.bl.title'), measure: (str, hh) => str.length * hh * 0.55 });
+        if (!rec) bad('The bodies list could not be made into a table.');
+        id = I.addItem(d, { kind: 'table', sheet: where(), at: a.at || [20, 120], table: rec });
+        return { item: id, kind: 'bodies_list', lines: rows.length - 1 };
+      }
+      if (a.on !== undefined) {
+        const g = I.itemById(d, a.on), q = I.itemById(d, id) || (d.notes || []).find((n) => n.id === id);
+        if (g?.kind !== 'guide') bad('There is no alignment line "' + a.on + '". drawing_describe lists them.');
+        if (!I.canAttach(q)) bad('A ' + a.kind + ' cannot sit on an alignment line.');
+        q.on = a.on; q.t = typeof a.t === 'number' ? a.t : 0.5;
+      }
+      return { item: id, kind: a.kind, ...(kind === 'symbol' ? { symbol: true } : {}) };
+    }, { settle: true }); } },
+  { name: 'drawing_item_delete', group: 'edit', title: 'Delete a note, balloon, weld symbol or alignment line',
+    description: 'Remove one thing from the drawing: a note, leader, balloon, table, alignment line (what sat on it stays where it is) or welding symbol (its id from drawing_describe: "a3" for an item, "g2" for a symbol).',
+    inputSchema: obj({ item: { type: 'string', maxLength: 8 } }, ['item']),
+    exec: async (ctx, a) => edit(ctx, 'delete item', (d) => {
+      const isItem = !!I.itemById(d, a.item), isNote = (d.notes || []).some((n) => n.id === a.item);
+      if (!isItem && !isNote) bad('There is no note, balloon or symbol "' + a.item + '". drawing_describe lists them.');
+      if (isItem) I.removeItem(d, a.item); else d.notes = d.notes.filter((n) => n.id !== a.item);
+      return { removed: a.item };
+    }) },
+  { name: 'drawing_export', group: 'export', title: 'Export the open drawing',
+    description: 'The part\'s drawing as it is now (open or not) as a file: pdf (every sheet in one file), svg, dxf or dwg (one sheet: sheet, default s1; a DXF or DWG holds no pictures and no alignment lines). With a path (Studio) it is written there, else it downloads. Needs the Export permission.',
+    inputSchema: obj({ format: { type: 'string', enum: ['pdf', 'svg', 'dxf', 'dwg'] }, sheet: { type: 'string', maxLength: 6, description: 'svg, dxf, dwg: the sheet id (default s1).' }, path: { type: 'string', maxLength: 1000, description: 'Where to write the file (Studio only), ending in the format\'s extension.' },
+      overwrite: { type: 'boolean', default: false, description: 'true replaces an existing file at the path.' } }, ['format']),
+    exec: async (ctx, a) => {
+      if (ctx.allowed && !ctx.allowed('export')) throw new Error('A drawing file needs the Export permission, which the person has not allowed.');
+      drawingOf(ctx);
+      if (a.path && !new RegExp('\\.' + a.format + '$', 'i').test(a.path)) bad('A ' + a.format.toUpperCase() + ' file ends in .' + a.format + '.');
+      if (!ctx.files) bad('This window cannot write drawing files.');
+      if (a.sheet && !sheetKnown(drawingOf(ctx), a.sheet)) bad('There is no sheet "' + a.sheet + '". drawing_describe lists them.');
+      const [f] = await ctx.files(a.format, a.sheet || 's1');
+      return { format: a.format, bytes: f.bytes.length, ...(ctx.write ? await ctx.write(f, a) : {}) };
+    } },
 ];

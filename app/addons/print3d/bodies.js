@@ -6,7 +6,7 @@
  * PartCraft's world is Y up, millimetres; the bed is Z up with its corner at 0,0, so a point (x, y, z) of the part is (x, −z, y) on the bed.
  *
  *   toPrinter([x, y, z]) → [x, −z, y]
- *   bodiesOf({ regen, part, mode, asm, builds, world, applyMat }) → { bodies: [{ id, name, tris }], left: [{ id, name, why: { kind, n } }], notBuilt: string | null }
+ *   bodiesOf({ regen, part, mode, asm, builds, world, applyMat, paint? }) → { bodies: [{ id, name, tris, colors? }], left: [{ id, name, why: { kind, n } }], notBuilt: string | null }
  *       tris = printer triangles [[ [x,y,z] ×3 ]…], left where they are (not yet centred on the bed)
  *       left = bodies that are not closed solids, with the first fault print3d.js finds ('open', 'nonmanifold', 'flipped', 'inverted', 'selfintersect', 'empty')
  *   centred(tris) → { tris, size } standing on 0 and centred on the origin, as the stage's place() wants them
@@ -17,14 +17,15 @@ import { meshFromTriangles, printCheck } from '../../print3d.js';
 export const toPrinter = (p) => [p[0], -p[2], p[1]];
 
 /** Triangles of a PartCraft mesh {positions, indices} (Y up) as printer triangles, only those picked by `use(triangleIndex)`. */
-function trisOf(mesh, use = null, matrix = null, applyMat = null) {
-  const P = mesh.positions, I = mesh.indices, out = [];
+function trisOf(mesh, use = null, matrix = null, applyMat = null, colors = null) {
+  const P = mesh.positions, I = mesh.indices, out = [], paint = [];
   const pt = (i) => {
     let p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
     if (matrix && applyMat) p = applyMat(matrix, p);
     return toPrinter(p);
   };
-  for (let k = 0; k < I.length / 3; k++) if (!use || use(k)) out.push([pt(I[3 * k]), pt(I[3 * k + 1]), pt(I[3 * k + 2])]);
+  for (let k = 0; k < I.length / 3; k++) if (!use || use(k)) { out.push([pt(I[3 * k]), pt(I[3 * k + 1]), pt(I[3 * k + 2])]); paint.push(colors?.[k] || null); }
+  if (colors && paint.some(Boolean)) out.colors = paint;   // MW.882: one color for each triangle ('#rrggbb' | null), for the purge estimate
   return out;
 }
 
@@ -36,15 +37,15 @@ export function closedFault(tris) {
   return bad ? { kind: bad.kind, n: bad.n || 0 } : null;
 }
 
-export function bodiesOf({ regen, part, mode, asm, builds, world, applyMat }) {
+export function bodiesOf({ regen, part, mode, asm, builds, world, applyMat, paint = null }) {
   const bodies = [], left = [];
-  const judge = (id, name, tris) => { const why = closedFault(tris); if (why) left.push({ id, name, why }); else bodies.push({ id, name, tris }); };
+  const judge = (id, name, tris) => { const why = closedFault(tris); if (why) left.push({ id, name, why }); else bodies.push({ id, name, tris, ...(tris.colors ? { colors: tris.colors } : {}) }); };
   if (mode === 'assembly') {
     if (!asm || !builds || !world) return { bodies, left, notBuilt: 'assembly' };
     for (const inst of asm.instances || []) {
       const b = builds.get(inst.part);
       if (!b?.mesh) return { bodies: [], left: [], notBuilt: 'assembly' };
-      judge('i:' + inst.id, inst.name || inst.id, trisOf(b.mesh, null, world.get(inst.id), applyMat));
+      judge('i:' + inst.id, inst.name || inst.id, trisOf(b.mesh, null, world.get(inst.id), applyMat, paint?.({ mesh: b.mesh, faces: b.faces, part: asm.parts?.[inst.part]?.part, inst })));
     }
     return { bodies, left, notBuilt: null };
   }
@@ -53,16 +54,16 @@ export function bodiesOf({ regen, part, mode, asm, builds, world, applyMat }) {
     const bad = regen ? [...regen.results.values()].find((r) => r.status === 'error') : null;
     return { bodies, left, notBuilt: bad ? String(bad.error || bad.message || 'error') : '' };
   }
-  const info = part?.bodyInfo || {};
+  const info = part?.bodyInfo || {}, colors = paint?.({ mesh, faces: regen.faces, part, inst: null }) || null;
   if (regen.exact && regen.faceBody && mesh.triFace && (regen.bodies || []).length > 1) {
     const ids = regen.bodies.map((b) => b.id);
     for (const id of ids) {
       if (info[id]?.hidden) continue;
-      const tris = trisOf(mesh, (k) => regen.faceBody[mesh.triFace[k]] === id);
+      const tris = trisOf(mesh, (k) => regen.faceBody[mesh.triFace[k]] === id, null, null, colors);
       if (tris.length) judge('b:' + id, info[id]?.name || (part?.name || 'Part') + ' ' + id, tris);
     }
   } else {
-    judge('b:part', part?.name || 'Part', trisOf(mesh));
+    judge('b:part', part?.name || 'Part', trisOf(mesh, null, null, null, colors));
   }
   return { bodies, left, notBuilt: null };
 }

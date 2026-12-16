@@ -3,6 +3,8 @@
  * own-materials.js — a person's own material cards (DOM-free): the card and its checks, the stress-strain table, the file
  * (JSON of our own, versioned, and CSV), and the list kept in this browser (localStorage "partcraft.materials").
  *
+ * Cards are also kept as library files in a folder the person picks (the end of this file).
+ *
  * A card: { name, density kg/m³, E MPa, E2? MPa (across), use? 'along'|'across', nu, yield MPa, tensile? MPa, curve? [[strain %, stress MPa]…],
  *   k?, cp?, alpha?, src? { <field>: free text } }. Checks are the limits of materials.js (CARD_LIMITS); a value out of range throws a
  * message that names the range. A card is a copy once a part or study uses it: the part file keeps it (part.material.card).
@@ -156,4 +158,148 @@ export const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCas
 export function putCard(cards, card, was = null) {
   const i = cards.findIndex((c) => sameName(c.name, was ?? card.name));
   return i >= 0 ? cards.map((c, j) => (j === i ? card : c)) : [...cards, card];
+}
+
+/* ---- material libraries in a folder the person picks (MW.777) ----
+ * A library is one `.json` file of the format above at the top of the folder; its name is the file's name. Several folders can be on the
+ * shelf at once (MW.804); a library is known by `key` (folder id / file name), so equal names in two folders stay apart. The folder is a host.js
+ * HostFolder ({name, list, read, write}). A file that is not a library is skipped and counted, and never written. A card the checks
+ * refuse stays in its file exactly as it is: it is written back with every save. Before a write the file is read again; if it is not
+ * what the person was looking at, `ask('changed' | 'broken' | 'gone')` decides, and a yes puts the one change into the file as it is now. */
+export const LIB_MAX_FILES = 200, LIB_MAX_BYTES = 2000000;
+/** The open folders [{ id, folder, label, skipped }], their libraries [{ key, dir, at, file, name, cards, kept, text }] (`dir` the folder's id,
+ *  `at` its label), how many .json files were skipped in all, and the library a card was last picked from. */
+export const shelf = { folders: [], libs: [], skipped: 0, picked: null };
+const libName = (file) => file.replace(/\.json$/i, '');
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+/** A file's text → { cards, kept: [entries the checks refuse] } or null when it is not a library of this version. */
+export function readLibrary(text) {
+  let j; try { j = JSON.parse(String(text).replace(/^﻿/, '')); } catch { return null; }
+  if (!j || j.format !== FORMAT || !Array.isArray(j.materials) || !Number.isInteger(j.version) || j.version > VERSION || j.materials.length > MAX_CARDS) return null;
+  const cards = [], kept = [];
+  for (const c of j.materials) { try { cards.push(readCard(c)); } catch { kept.push(c); } }
+  return { cards, kept };
+}
+export const libraryJson = (cards, kept = []) => JSON.stringify({ format: FORMAT, version: VERSION, materials: [...cards.map(readCard), ...kept] }, null, 1);
+/** A typed library name → its file name, or null when nothing usable is left of it. */
+export function libraryFile(name) {
+  const s = clean(String(name ?? '').replace(/[\\/:*?"<>|]/g, ' '), 60).replace(/\.json$/i, '').replace(/^[.\s]+|[.\s]+$/g, '');
+  return s ? s + '.json' : null;
+}
+const topFiles = async (folder) => (await folder.list({ depth: 0 })).filter((f) => !f.includes('/'));
+const decode = async (folder, file) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await folder.read(file));
+/** The file's text now, or null when it is no longer in the folder. */
+export const fileText = async (folder, file) => ((await topFiles(folder)).includes(file) ? decode(folder, file) : null);
+
+export async function scanFolder(folder) {
+  const files = (await topFiles(folder)).filter((f) => /\.json$/i.test(f));
+  const libs = [];
+  let skipped = Math.max(0, files.length - LIB_MAX_FILES);
+  for (const file of files.slice(0, LIB_MAX_FILES)) {
+    let lib = null, text = '';
+    try { const bytes = await folder.read(file); if (bytes.length <= LIB_MAX_BYTES) { text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes); lib = readLibrary(text); } } catch { lib = null; }
+    if (lib) libs.push({ file, name: libName(file), ...lib, text }); else skipped++;
+  }
+  return { libs: libs.sort(byName), skipped };
+}
+/** A folder's name as the list shows it: the name, or "name (2)" when a folder of that name is there already. */
+export function freeLabel(name, taken) {
+  let label = name;
+  for (let n = 2; taken.includes(label); n++) label = `${name} (${n})`;
+  return label;
+}
+export const shelfDir = (id) => shelf.folders.find((d) => d.id === id) || null;
+const dirOf = (folder) => shelf.folders.find((d) => d.folder === folder) || null;
+const recount = () => { shelf.skipped = shelf.folders.reduce((n, d) => n + d.skipped, 0); };
+/** The folder's place on the shelf, made (or its handle replaced, for the same id) when needed. */
+function placeDir(folder, id, label) {
+  let d = id === undefined ? dirOf(folder) : shelfDir(id);
+  if (!d) {
+    d = { id: id ?? Math.max(0, ...shelf.folders.map((x) => x.id)) + 1, folder, label: label ?? freeLabel(folder.name, shelf.folders.map((x) => x.label)), skipped: 0 };
+    shelf.folders = [...shelf.folders, d].sort((a, b) => a.id - b.id);
+  }
+  d.folder = folder;
+  return d;
+}
+const asLib = (d, lib) => ({ ...lib, dir: d.id, at: d.label, key: d.id + '/' + lib.file });
+const inOrder = (a, b) => a.dir - b.dir || byName(a, b);
+/** Read a folder and put it on the shelf beside the others (`id`, `label`: the ones it is remembered under). A folder already there is read afresh. */
+export async function openShelf(folder, { id, label } = {}) {
+  const found = await scanFolder(folder);
+  const d = placeDir(folder, id, label);
+  d.skipped = found.skipped;
+  shelf.libs = [...shelf.libs.filter((l) => l.dir !== d.id), ...found.libs.map((l) => asLib(d, l))].sort(inOrder);
+  recount();
+  return d;
+}
+/** Take a folder off the shelf. Nothing on disk is touched. */
+export function dropFolder(id) {
+  shelf.folders = shelf.folders.filter((d) => d.id !== id);
+  shelf.libs = shelf.libs.filter((l) => l.dir !== id);
+  recount();
+}
+export const shelfLib = (key) => shelf.libs.find((l) => l.key === key) || null;
+/** What a library is headed by: its name, and its folder's when more than one folder is open. */
+export const libTitle = (l) => (shelf.folders.length > 1 ? t('mat.lib.head', { lib: l.name, folder: l.at }) : l.name);
+/** A library file as a message names it: with its folder when more than one is open. */
+export const fileTitle = (l) => (shelf.folders.length > 1 ? l.at + '/' + l.file : l.file);
+const putLib = (folder, lib) => { const l = asLib(placeDir(folder), lib); shelf.libs = [...shelf.libs.filter((x) => x.key !== l.key), l].sort(inOrder); return l; };
+
+export async function createLibrary(folder, name) {
+  const file = libraryFile(name);
+  if (!file) throw new Error(t('mat.lib.no_name'));
+  if ((await topFiles(folder)).some((f) => sameName(f, file))) throw new Error(t('mat.lib.taken', { file }));
+  const text = libraryJson([]);
+  await folder.write(file, text);
+  return putLib(folder, { file, name: libName(file), cards: [], kept: [], text });
+}
+
+/** Write one change into a library: a card put (`was` = the name it replaces, null for a new one) or `remove`d by name.
+ *  `seen` = the file's text the person's change was made from. → { ok, lib } (ok false: they chose to leave the file as it is). */
+export async function writeLibrary(folder, file, { card = null, was = null, remove = null, seen, ask }) {
+  const now = await fileText(folder, file);
+  const read = now === null ? null : readLibrary(now);
+  if (now !== seen) {
+    const yes = await ask(now === null ? 'gone' : read ? 'changed' : 'broken');
+    if (!yes) {
+      if (read) return { ok: false, lib: putLib(folder, { file, name: libName(file), ...read, text: now }) };
+      shelf.libs = shelf.libs.filter((l) => !(l.file === file && l.dir === dirOf(folder)?.id));
+      return { ok: false, lib: null };
+    }
+  }
+  const base = read || readLibrary(seen) || { cards: [], kept: [] };
+  let cards;
+  if (remove !== null) cards = base.cards.filter((c) => !sameName(c.name, remove));
+  else {
+    if (base.cards.some((c) => sameName(c.name, card.name) && !(was && sameName(c.name, was)))) throw new Error(t('mat.own.name_taken', { name: card.name }));
+    cards = putCard(base.cards, card, was);
+  }
+  if (cards.length + base.kept.length > MAX_CARDS) throw new Error(t('mat.own.file.many', { max: MAX_CARDS }));
+  const text = libraryJson(cards, base.kept);
+  await folder.write(file, text);
+  return { ok: true, lib: putLib(folder, { file, name: libName(file), cards, kept: base.kept, text }) };
+}
+
+/* the entry in the library a card was last picked from comes first, so two equal cards stay where they were taken */
+const firstPicked = (list) => list.find((x) => x.lib && x.lib === shelf.picked) || list[0];
+/** Where a part's card is among the person's cards: { lib: null | library key, i } — the same values first, else (this browser's list only,
+ *  where a name is one card) the same name; null if neither. A folder card of the same name with other values is another card. */
+export function findCard(own, cards, libs = shelf.libs) {
+  if (!own) return null;
+  const mine = cards.map((c, i) => ({ lib: null, i, c }));
+  const want = JSON.stringify(own);
+  const hit = firstPicked([...mine, ...libs.flatMap((l) => l.cards.map((c, i) => ({ lib: l.key, i, c })))].filter((x) => JSON.stringify(x.c) === want))
+    || mine.find((x) => x.c.name === own.name);
+  return hit ? { lib: hit.lib, i: hit.i } : null;
+}
+/** Does a study's material carry this card's values? */
+export function studyMatches(mat, card) {
+  const m = studyMaterial(card);
+  return ['name', 'E', 'nu', 'density', 'yield'].every((k) => m[k] === mat[k]);
+}
+/** The folder card a study's material was taken from: { lib, i } or null. */
+export function findStudyCard(mat, libs = shelf.libs) {
+  const hit = firstPicked(libs.flatMap((l) => l.cards.map((c, i) => ({ lib: l.key, i, c }))).filter((x) => studyMatches(mat, x.c)));
+  return hit ? { lib: hit.lib, i: hit.i } : null;
 }

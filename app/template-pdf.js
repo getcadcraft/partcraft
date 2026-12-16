@@ -42,6 +42,7 @@ function outline(cut, bends = []) {
 
 export function outlineOfFlat(flat) {
   const cut = flat.segs.map((s) => (s.type === 'line' ? [s.a, s.b] : s.type === 'circle' ? circle(s.c, s.r) : s.type === 'arc' ? degArc(s) : s.pts));
+  for (const s of flat.slits || []) cut.push([s.a, s.b]);
   return outline(cut, flat.bends.map((b) => (b.arc ? degArc(b.arc) : [b.a, b.b])));
 }
 

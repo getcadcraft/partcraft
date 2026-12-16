@@ -15,9 +15,10 @@
  * The Y-up → Z-up turn is done once, here (downRot): +90° about X, the same as export.js (x, y, z) → (x, −z, y).
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { zipStored, stlBinary } from './print3d.js';
 import { objText, glbBinary } from './export.js';   // 0.14 MW.215
-import { cleanChoice, cleanMaterial } from './print-lists.js';   // 0.14 MW.369: the printer and material an assembly (and each of its parts) is meant for
+import { cleanChoice, cleanMaterial, cleanPrinter } from './print-lists.js';   // 0.14 MW.369: the printer and material an assembly (and each of its parts) is meant for
 
 const IDENT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const mulM = (A, B) => { const o = new Array(9); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]; return o; };
@@ -97,10 +98,10 @@ export function suggestDown(mesh) {
     const h = hi - lo;
     if (!best || h < best.h - 1e-9) best = { n: cl.n, area: cl.area, h };
   }
-  if (best) return { down: best.n.map((v) => v + 0), area: best.area, kind: 'flat', reason: t('mw62.reason.flat', { area: Math.round(best.area * 10) / 10 }) };
+  if (best) return { down: best.n.map((v) => v + 0), area: best.area, kind: 'flat', reason: PU.say(t, 'mw62.reason.flat', { area: Math.round(best.area * 10) / 10 }, { area: 'area' }) };
   let pick = null;
   for (const n of [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]) { const [lo, hi] = extentAlong(P, n); if (!pick || hi - lo < pick.h - 1e-9) pick = { n, h: hi - lo }; }
-  return { down: pick.n, area: 0, kind: 'box', reason: t('mw62.reason.box', { h: Math.round(pick.h * 100) / 100 }) };
+  return { down: pick.n, area: 0, kind: 'box', reason: PU.say(t, 'mw62.reason.box', { h: Math.round(pick.h * 100) / 100 }, { h: 'len' }) };
 }
 
 export function orientMesh(mesh, rot, extraTurns = 0) {
@@ -228,6 +229,7 @@ export function readPrint(raw, partIds = null) {
       if (Number.isInteger(v.turns) && v.turns % 4 !== 0) e.turns = ((v.turns % 4) + 4) % 4;
       if (v.skip === true) e.skip = true;
       { const m = cleanMaterial(v.material); if (m) e.material = m; }   // 0.14 MW.369: this part prints in its own material
+      { const p = cleanPrinter(v.printer); if (p) e.printer = p; }   // 0.15 MW.847: and on its own printer (a copy)
       if (Object.keys(e).length) o.parts[k] = e;
     }
   }

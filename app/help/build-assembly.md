@@ -1,12 +1,26 @@
 ---
 title: Build an assembly with joints
-summary: Start an assembly from a part, insert copies and other part files, join them with rigid, revolute, slider, cylindrical, planar, ball and pin-in-slot joints on flat faces, center joints on axes, edit a part in place and save the assembly.
+summary: Start an assembly from a part, insert copies and other part files, join them with rigid, revolute, slider, cylindrical, planar, ball and pin-in-slot joints on flat faces, center joints on axes, a tangent joint that keeps a cylinder or a ball touching a face, edit a part in place and save the assembly.
 section: tasks
 order: 110
-keywords: unload part, load part, unloaded part, big assembly, large assembly, lightweight, open all unloaded, rigid group, lock parts together, group parts, move parts as one, place a part, place on a face, preview, ghost, grid of positions, fill positions, hole pattern positions, baseplate, drag on a face, component pattern, linear pattern, circular pattern, pattern along a path, path pattern, curve pattern, mirror component, mirrored part, mirror sub-assembly, two directions, grid pattern, rows and columns, repeat on matching holes, pin in every hole, leave out copies, opposite hand, left hand, right hand, pattern components, link array, repeat a part, assembly, assembly state, states, named state, snapshot, display state, replace part, replace component, swap a part, substitute, new version of a part, needs a new place, mate, mates, joint, loop, closed loop, linkage, four-bar, mechanism, rigid, revolute, slider, cylindrical, planar, ball, ball joint, spherical, pin slot, pin in slot, insert component, grounded, fixed, concentric, coincident, edit part, in context, partcraft-asm
+keywords: new, new design, design kind, part or assembly, what are you starting, assembly cut, hole through parts, cut through assembly, drill through plates, slot through parts, match drill, frame to frame, place by frames, corner to corner, offset and turn, held part, unload part, load part, unloaded part, big assembly, large assembly, lightweight, open all unloaded, rigid group, lock parts together, group parts, move parts as one, drag only this part, joined parts follow, what dragging a part moves, joint face changed, hole diameter changed, place a part, place on a face, preview, ghost, grid of positions, fill positions, hole pattern positions, baseplate, drag on a face, drag onto a face, move a part onto a face, land flush, mate by dragging, component pattern, linear pattern, circular pattern, pattern along a path, path pattern, curve pattern, mirror component, mirrored part, mirror sub-assembly, two directions, grid pattern, rows and columns, repeat on matching holes, pin in every hole, leave out copies, opposite hand, left hand, right hand, pattern components, link array, repeat a part, assembly, assembly state, states, named state, snapshot, display state, replace part, replace component, swap a part, substitute, new version of a part, needs a new place, mate, mates, joint, loop, closed loop, linkage, four-bar, mechanism, pose a mechanism, drag a part, move point, pin a joint, joint limits, robot arm, rigid, revolute, slider, cylindrical, planar, ball, ball joint, spherical, pin slot, pin in slot, insert component, grounded, fixed, concentric, coincident, tangent, tangent joint, touching, roller, ball on a plate, cam follower, pin in a bore, rolls, edit part, in context, partcraft-asm, invert hidden, show hidden parts
 ---
 
 An assembly puts parts together. In PartCraft, **joints** place the parts: each joint sits on a flat face of each of two parts and puts them face to face. A revolute joint lets one part turn, a slider lets it slide, a rigid joint holds it.
+
+## Say what you are starting
+
+{{ui:New}} gives you an empty part at once and asks **What are you starting?**
+
+- **Part**: one solid thing, drawn and shaped here.
+- **Assembly**: parts you already have, placed and joined. PartCraft opens an empty assembly; add the first part with {{ui:Insert}}.
+- **Part and assembly**: you draw the part first. When it has a solid, choose {{ui:Assembly}} to start its assembly. The part and the assembly are saved as two files, as always: one file does not hold both.
+
+Your last choice is preselected, so {{key:Enter}} accepts it. {{key:Esc}}, or just starting to draw, leaves a part. Tick **Don't ask again** to have New use your pick from then on; **Ask what a new design is** in Settings brings the question back. Opening a file, from a link or by dropping it, never asks.
+
+To change the kind later, choose {{ui:Design kind}} in the File buttons. Nothing is deleted: picking Assembly for a part with work in it puts that part into a new assembly, and {{ui:Close}} in the assembly buttons returns to the part. An assembly that already holds parts cannot be turned into a single part.
+
+The recent files list and the Documents list show a small icon for each kind. A file is a part or an assembly by what it holds; **Part and assembly** is kept in the file, and its icon appears once this browser has opened or saved the file.
 
 ## Start an assembly
 
@@ -20,6 +34,7 @@ The first part is **grounded**: it never moves, and everything else is placed re
 ## Insert parts
 
 - {{ui:Add copy}} inserts another copy of the selected part (or of the last one). Copies share one part: edit it and every copy changes.
+- {{ui:Copy as new part}} (beside {{ui:Add copy}}, or right-click the part) makes a separate part from the selected one, so it can be changed on its own. The new part takes the features, parameters, configurations, material and colors, gets the next free name (`Bracket (2)`) and its own line in the parts list, and is placed once beside the others with no joints. It does not take over the part number (with automatic numbering it gets the next one). {{ui:Undo}} removes the part and its placement in one step. The copy of a part linked to a file is stored in this assembly and is not linked. Cuts made at assembly level belong to the placed copy they were made on and are not carried over; cuts made inside the part are. A mirrored part cannot be copied this way: copy the part it was mirrored from. Only one part is copied at a time; joints between parts are not copied.
 - {{ui:Duplicate}} ({{key:Mod+D}}) in the Edit group does the same for the selected part. {{key:Mod+C}} and {{key:Mod+V}} copy a part and paste it beside the others, in this assembly or another one; {{key:Mod+Shift+V}} pastes it in the same place. See [Copy, paste and duplicate](topic:copy-paste).
 - {{ui:Insert}} inserts a part from a `.partcraft.json` file on your computer. The part is copied into the assembly.
 - {{ui:Place}} shows a part on a face before you click: see **Place a part on a face with a preview** below.
@@ -45,6 +60,23 @@ New parts appear 20 mm to the right of everything already there, and stay there 
 **Overlap.** The preview turns red when the box around it overlaps the box around another part. This is a quick test of boxes, not of shapes: use {{ui:Clash}} to check the shapes.
 
 **Screws, washers, nuts and other parts that know how they mate** go into a hole (or onto a shaft) that fits them by the same rule as **Fasteners and parts that snap** below; Turn, Flip and the joint choice do not apply there.
+
+### Drag a placed part onto a face
+
+A part that is already in the assembly can be picked up and set down on a face the same way. It is in the lab build.
+
+1. Select the part and choose {{ui:Drag onto a face}} in its properties panel. A card opens over the view.
+2. Choose the {{ui:Joint}}: planar slides on the face afterwards, rigid holds it.
+3. Press on the part and drag. It turns see-through and follows the pointer. Over a flat face of another part it lies flat on it and snaps to the face center, corners, edge middles and hole centers.
+4. Release. The part stays there with a joint to that face, as one Undo step. {{key:Mod+Z}} puts it back.
+
+**Which face goes down.** The face you press on. Press {{key:F}} (before or during the drag) to use the opposite face instead: seen from above, press the top of a block and then {{key:F}} to set it down the right way up. If you press on a curved surface, the part's base goes down. {{key:R}} or the wheel turns it.
+
+**Planes.** The card has the same {{ui:Also place on base and reference planes}} box as {{ui:Place}}. With it ticked you can also drop the part on one of those planes where no face is under the pointer.
+
+**It stays where it was** when you press {{key:Esc}}, or release where nothing can take it: empty space or a curved face.
+
+**Parts that are not picked up this way.** The fixed first part, a part held to it by a joint (directly or through other parts: remove that joint first; a part on a planar joint alone can still be slid on its face), a pattern, mirror or hole-set copy, and a member of a sub-assembly or rigid group. The status line says which. Parts already joined to the one you drag come along when it lands on a part that is joined to the first part. A whole sub-assembly cannot be dragged onto a face.
 
 ## A grid of positions
 
@@ -79,6 +111,7 @@ An assembly that holds a named configuration is saved as a newer file version: a
 The second part jumps so its face lies against the first part's face, facing it. The joint appears under **Joints**, for example "Revolute1", and the right panel shows its settings.
 
 - If both faces were made by revolves, the joint starts as **revolute**; otherwise **rigid**. Change it after.
+- A part can carry named points to join to: instead of a face, click a [connector's](topic:connectors) mark. A connector that suggests a joint kind sets it.
 - Curved faces cannot be picked: "That face is curved. Pick a flat face (to turn about a hole or a revolve's axis, choose it in the joint afterwards)."
 - {{key:Esc}} cancels a joint you have started (or click a part in the list on the left).
 
@@ -89,6 +122,7 @@ The second part jumps so its face lies against the first part's face, facing it.
 | **Type** | One of the joints in the table below |
 | **Angle (°)** | Turns the second part about the joint's axis (square to the faces) |
 | **Offset (mm)** | Moves the second part along the axis, away from the face (negative values push into it) |
+| **Offset X (mm)**, **Offset Y (mm)** | Rigid, Revolute, Slider and Cylindrical joints: shifts the second part across the axis, along the X and Y of the first face. The part then turns or slides about the shifted axis. Leave at 0 to keep it on the axis. Like Offset, they take a formula such as `=gap` |
 | **Along X**, **Along Y**, **Tilt about X**, **Tilt about Y**, **Along the slot**, **Slot direction** | The other values, shown for the joints that use them |
 | **Center on** (for each side) | Where the joint's axis crosses the face: "The face's own origin", the axis of a revolve ("Axis of Revolve1") or one hole's axis ("Hole1, hole 2") |
 
@@ -96,13 +130,14 @@ Every value a joint lets move has a drag slider under its box; the others are se
 
 | Joint | What moves | Set once |
 |---|---|---|
-| **Rigid** | nothing | Angle, Offset |
-| **Revolute** | Angle (a hinge) | Offset |
-| **Slider** | Offset (a drawer) | Angle |
-| **Cylindrical** | Angle and Offset (a shaft in a plain bearing) | |
+| **Rigid** | nothing | Angle, Offset, Offset X and Y |
+| **Revolute** | Angle (a hinge) | Offset, Offset X and Y |
+| **Slider** | Offset (a drawer) | Angle, Offset X and Y |
+| **Cylindrical** | Angle and Offset (a shaft in a plain bearing) | Offset X and Y |
 | **Planar** | Along X, Along Y across the face, and Angle (a part sliding on a table) | |
 | **Ball** | Angle (spin) and Tilt about X and Y, about the joint's center (a ball joint) | |
 | **Pin in slot** | Along the slot and Angle (a pin in a straight slot) | Slot direction: the slot's angle from the face's X |
+| **Tangent** (made with its own command: [Keep a round face touching](topic:build-assembly#keep-a-round-face-touching)) | Along X, Along Y and Roll; or Around, Along, Rise and the turns, by the two faces | Axis direction (a cylinder on a flat face) |
 
 The X and Y of a face are those of the first part's face; the joint's center is set by **Center on**.
 
@@ -115,6 +150,33 @@ The X and Y of a face are those of the first part's face; the joint's center is 
 3. Press {{key:J}}, click the flat face of the first flange's disc (the face the bolt holes start from), then the same face on the second flange. The faces were made by the revolve, so the joint is revolute.
 4. Set **Center on** to "Axis of Revolve1" for both sides. The flanges now share an axis.
 5. Type `22.5` in **Angle (°)** to line up the bolt holes, or drag the slider.
+
+## Keep a round face touching
+
+A **tangent** joint keeps a cylinder or a ball touching another face while the part is free to roll and slide the ways that contact allows: a roller on a plate, a follower on a round cam, a ball on a table. It is in the lab build. For a worked example with pictures, see [Try it: keep a roller touching a plate](topic:tangent-joint-roller).
+
+1. Choose {{ui:Tangent}} in the Assembly toolbar ({{ui:Tangent joint}} on the {{ui:Assembly}} tab of the PRO-cad1 Ribbon layout, or in the panel after pressing {{key:J}}).
+2. Click the **round face** of the part that moves: a cylinder or a ball. A ball can ride on a cylinder but not the other way round, so for that pair click the ball first.
+3. Click the face it stays on: a flat face, a cylinder or a ball of another part.
+4. The part moves the shortest way until the two faces just touch.
+
+Tick **Inside** when the first part sits inside the second (a pin in a bore, a ball in a tube). The first part must be the smaller one; a pin larger than the bore is refused.
+
+| Faces | What moves |
+|---|---|
+| Cylinder on a flat face | Along X, Along Y and Roll. **Axis direction** turns the cylinder on the face |
+| Ball on a flat face | Along X, Along Y and the three turns (Angle, Tilt about X and Y) |
+| Cylinder on a cylinder | Around, Along and Roll; the two axes stay parallel |
+| Ball on a cylinder | Around, Along and the three turns |
+| Ball on a ball | Around, Rise and the three turns |
+
+Type a value, drag its slider, or select the part and drag it in the view: it stays touching. The diameters are read from the parts, so a part changed to another diameter still touches after the rebuild. Limits work as on other joints. The {{ui:Clash}} check reports the two parts as touching, not as clashing. It allows for the facets of the round face, so a very shallow overlap somewhere else between the same two parts can also read as touching.
+
+- A flat face counts as its whole plane, and a cylinder as endless: a part can be slid past the edge and stays at the same height.
+- A tangent joint cannot close a loop. Two parts already held to each other through other joints are refused, and so is another joint that would close a loop over a tangent one. Where a rigid group or a sub-assembly closes one, the tangent joint is listed under the joint problems and left out until the loop is opened.
+- A file with a tangent joint is saved as a newer assembly file version; an earlier PartCraft says so instead of opening it. A file without one is written as before.
+- A robot description export leaves tangent joints out and says so.
+- Not built: cones, tori and free-form faces, cams that are not round, and tangent between edges. Not tested: more than 200 joints, and Studio windows.
 
 ## Center a part between two faces
 
@@ -130,6 +192,31 @@ In the joint's panel each end with two faces shows {{ui:Pick first face again}},
 - Two faces count as parallel within 0.5°. A face that is not (a chamfer, say) is refused: "These two faces are not parallel." and nothing changes. A joint whose faces stop being parallel after a part is edited is listed under the joint problems and its part stays where it was.
 - A file with a Center joint is saved as a newer assembly file version; an earlier PartCraft says so instead of placing the part on the first face. A file without one is written as before.
 - Not covered: curved faces, edges or points, and more than two faces on a side. A joint inside a closed loop, Exact Solids and very large assemblies are not tested with it yet.
+
+## Frame to frame between two parts
+
+Put one part on another by picking a frame on each: an origin with X, Y and Z directions. The first part moves so its frame lands on the other with the axes matched, and it follows when either part changes. It is in the lab build.
+
+1. Choose {{ui:Frame to frame}} in the Assembly tools.
+2. Under **Pick as** choose how to pick the frames (below). Tick **Place a copy and leave the part where it is** to put a new copy of the first part in place instead.
+3. Click the frame on the part that moves, then the frame on the part it lands on. {{key:Esc}} stops.
+4. The part is now held. With it selected, type **Offset X, Y, Z** (along the second frame's axes) and **Turn X, Y, Z** (about them: X first, then Y, then Z) on the right.
+
+| Pick as | Clicks on each part |
+|---|---|
+| A corner (two edges) | One click on a flat face, near the corner. The corner is the origin, two of the face's straight edges there give X and Y, and Z points out of the face |
+| A face and an edge | One click on a flat face, near a straight edge and the end of it that is the origin |
+| Three points | Three clicks on flat faces near corners: the origin, a point along X, a point on the Y side |
+
+With the axes matched, the two picked faces look the same way, so the part that moves reaches back from the frame it lands on, into the other part when both picks are on top faces. To turn it outward, type **Turn X** or **Turn Y** 180.
+
+**Example.** A block onto the corner of a base plate: choose the command, click the block's top face near a corner, then the plate's top face near a corner. Type **Offset X** 2 and **Turn Z** 90. Make the plate thicker: the block goes up with it.
+
+**Held and freed.** A held part does not drag and cannot be moved by typed values or given a joint. {{ui:Remove placement}} frees it where it is. Deleting the part it sits on also frees it. Each step is one {{ui:Undo}}. If a picked edge or face no longer exists after a part changed, the problem line names the parts and the held part stays where it was.
+
+**Refused, with the reason in the status bar.** Moving the grounded first part; a part that has joints (tick the copy box for these two); a member of a sub-assembly or rigid group; a pattern, mirror or hole-set copy; a part that already has a frame placement; and two placements that would name each other. Offsets and turns are plain numbers: named parameters are not taken here.
+
+An assembly with a frame placement is saved as a newer file version, so an older PartCraft says so instead of opening it. A file without one is written as before.
 
 ## Lock parts together: rigid groups
 
@@ -159,6 +246,8 @@ A joint you drag can also stop where parts touch: see **Contact sets: parts that
 
 {{ui:Fasten}} places the screw, washers and nut for a hole, and a part can remember how it mates so that it snaps there when you drop it: see [Fasten a hole, and parts that snap into place](topic:fasten-and-snap).
 
+To see which holes through several parts still have nothing in them, use [Find hole stacks](topic:fasten-and-snap#find-hole-stacks) (in the lab).
+
 ## Linked parts: a part that follows its file
 
 A part can be **linked** to its file. The assembly still keeps its own copy, so it opens by itself; the link only remembers the file and what it held. In the assembly panel (nothing selected) the **Linked parts** list shows each linked file with its state, how many copies use it, and the buttons:
@@ -168,6 +257,18 @@ A part can be **linked** to its file. The assembly still keeps its own copy, so 
 - {{ui:Update}}: reads the file, replaces the copy for every placed copy, keeps the joints whose faces are still there and names the ones that lost a face. One undo brings the old part back. PartCraft asks first when the part was edited in this assembly.
 - {{ui:Relink…}}: pick another file for the link (a renamed file). {{ui:Break link}}: the parts stay, only the link goes. {{ui:Show in the tree}}: selects a copy.
 - On a part that is a plain copy, {{ui:Replace with a link…}} picks its file and matches the joints' faces the way {{ui:Replace part}} does.
+
+A new version that differs only in looks or names (face colors, a body's name or how it is shown, notes, saved views and the like) is taken in **without rebuilding the part**, and the status line says so. The same holds after {{ui:Edit part}} and after an undo. Anything that could change the solid, its faces or its mass (a size, a suppressed step, a parameter or configuration, a material) builds the part again. Faces a part has colored show in that color on every copy, over the copy's own color (not on a copy that an assembly cut has changed, and not while the view shows boxes during a turn of a very large assembly). A body's name is seen in the part itself, with {{ui:Edit part}}.
+
+### Joints whose face changed
+
+After {{ui:Update}}, {{ui:Replace with a link…}} or {{ui:Replace part…}}, PartCraft compares the face under each joint it kept with what it was. The right panel (with nothing selected) then lists **Joints whose face changed**, saying what changed:
+
+- a round face or hole with another radius (the old and the new one), when they differ by more than 0.005 mm (or 1 part in 100,000 of the radius, if that is more);
+- a face that was round and is flat now, or the other way round (a hole taken out is said this way, and that joint also needs a new place);
+- a flat face or an axis turned by more than 0.05° relative to its own part.
+
+Choose a row to select the joint. The list only reports: the joints and positions are what the update made them. It lasts until you choose {{ui:Clear this list}}, open an assembly or close the page, and it is not saved in the file; {{ui:Undo}} takes its rows away with the update. An unchanged file lists nothing. The {{ui:Replace part…}} preview shows the same before you agree.
 
 **Nothing updates by itself and nothing watches the disk.** The files are looked at when the assembly opens (one line says how many have changed), when the window gets focus and when you press {{ui:Check links}}. In Studio the file is found again by its saved path; in a browser with file handles (Chromium) the handle is kept between sessions; in other browsers use {{ui:Relink…}} to pick the file again. Files in a cloud folder were not tried.
 
@@ -245,22 +346,40 @@ Instead of setting each joint's slider in turn, pull the last part of an arm, a 
 2. A joint held at a limit is marked **at limit** in the joint list and on the card over the view, while the others go on moving.
 3. On a closed loop (a four-bar), drag the coupler: the loop stays closed.
 4. Hold **Shift** to keep the part's direction while its point follows the pointer.
-5. Open a joint and tick **Pin this joint** to leave it out: a drag leaves a pinned joint where it is. Pins are saved with the
+5. Press the pin on a joint's row in the joint list (or open the joint and tick **Pin this joint**) to leave it out: a drag
+   leaves a pinned joint where it is. Press the pin again to let it move. Pins are saved with the
    assembly's view state, not in the joint's own values. If every joint on the way is pinned, the drag says so.
 6. The card over the view shows the **smallest gap** between the parts that moved and the others, refreshed about three times a
-   second. It is left out in an assembly of more than 40 parts, and the card says so. After the drag, {{ui:Save as state}} on the
-   card adds the pose to the assembly's states.
+   second. A gap over 25 mm reads "more than 25 mm". Parts that touch at a joint count, so a jointed arm can read **Touching or
+   overlapping** instead of a distance. The readout is left out in an assembly of more than 40 parts, and the card says so.
+   After the drag, {{ui:Save as state}} on the card adds the pose to the assembly's states.
 
 One drag is one {{ui:Undo}} step. A part with no joint keeps the ordinary move and turn; a part held by one planar joint keeps
-its slide along the face. The drag does not stop at contact; it moves joints inside their limits only (use the clash and clearance checks, or
-contact sets, to look at what it ran into).
+its slide along the face.
+
+### What dragging a part moves
+
+In the assembly panel (nothing selected), and in the panel of a jointed part, **Dragging a part moves** has two choices. The choice is kept in this browser.
+
+- **Joined parts follow** (as it starts): every free joint between the part and the grounded part takes up the drag, so parts joined on the far side are carried along.
+- **Only this part**: the other parts stay where they are. The part you drag moves only in the ways its joints to them allow, all at once. A hinge on each of two different lines leaves no way to move, and the card says so; two hinges on the same line let it turn while both neighbors stay. Parts in a rigid group or sub-assembly count as the one part.
+
+With **Only this part**, a pinned joint, a value driven by a gear, rack, screw or cam (and the value that drives it) and a value typed as a formula are held as they are, limits still apply, and **Return to rest after a drag** is not applied, because it could move parts that are to stay. {{ui:Move point}} always lets joined parts follow. A part held by one planar joint and nothing else slides on its face either way.
+
+**Stopping where parts touch.** With a contact set switched on, the drag stops where two parts of the set first touch: they are
+lit, and the card names them. Drag back the other way to move on. Parts that already touch when the drag begins are left out for
+that drag. With no contact set on, the drag does not look for contact (use the clash and clearance checks to see what it ran
+into). {{ui:Move point}} does not stop at contact.
 
 ## Move a point to coordinates
 
 Select a jointed part and open its panel. {{ui:Pick a point}}, click a point on the part, then type the **X**, **Y** and **Z** it
-should go to, in millimetres, and press {{ui:Move point}}. It is the same solve as the drag. When the mechanism can reach the
+should go to, in [the assembly's unit](topic:part-units#an-assembly-has-its-own-unit), and press {{ui:Move point}}. It is the same solve as the drag. When the mechanism can reach the
 place, the point lands on it. When it cannot, the nearest pose is shown and the status line says "Cannot be reached: the nearest
 pose is shown, off by … mm". One Undo step.
+
+A connected AI assistant can do the same with its tool `assembly_move_point`: name the part and the coordinates. It follows the
+same limits and pins, reports the distance left when the place cannot be reached, and is one Undo step.
 
 ## Work with the parts
 
@@ -270,6 +389,8 @@ Click a part in the view or in the list to select it. The right panel shows its 
 - {{ui:Insert a copy}};
 - {{ui:Make it the grounded part}};
 - {{ui:Remove}}: also removes its joints, after asking.
+
+**Invert hidden** ({{ui:Views}} menu, or Find a command) swaps the parts of the open assembly: the hidden ones are shown and the shown ones hidden, the parts inside sub-assemblies included, in one step of {{ui:Undo}}. The view and the eyes in the list follow.
 
 An assembly keeps at least one part: "An assembly keeps at least one part. Close it instead."
 
@@ -294,6 +415,8 @@ It changes the screen only: the joints, the parts list, the clash check and the 
 3. Choose {{ui:Back}} in the toolbar. The assembly updates: every copy of that part changes, and joints on faces made by sketch edges follow.
 
 Bringing the change back is one step in the assembly's undo list.
+
+To turn the whole assembly, as it stands, into one body in a part file of its own, choose {{ui:Simplified copy}} in the Assembly group, then {{ui:Work out}} and {{ui:New part}}; see the help on checking an assembly.
 
 ## Find parts by a pattern
 
@@ -322,6 +445,8 @@ PartCraft looks for each joint's place on the new part in this order:
 1. **The same feature and face** (and the same hole of the same feature). This is what a later version of the same part has: the joint holds. If that face or hole is now somewhere else, the joint moves with it and the preview says how far.
 2. **A place of the same kind close by**: a flat face turned the same way (within 1°), or an axis along the same direction, a hole also of the same diameter (within 0.01 mm). It must be within 5 % of the part's size, and there must be only one: with two to choose from, PartCraft does not guess.
 3. Otherwise the joint **needs a new place**. It is kept, not removed, and shows as a problem.
+
+Joints that hold or move but now sit on a face of another radius, shape or direction are also named: see [Joints whose face changed](topic:build-assembly#joints-whose-face-changed).
 
 After replacing, the right panel (with nothing selected) lists **Joints that need a new place**. Choose {{ui:Pick a new place}} beside one, then click the new part:
 
@@ -375,7 +500,7 @@ Drawings of the assembly draw the row in use. States stay as they are: a state d
 A **component pattern** repeats one part (the **source**) as several copies in one step: bolts along a rail, holes' bolts around a flange, legs round a table. Copies of a pattern are real parts of the assembly, so they show in the parts list and the bill of materials with the right quantity, and exports and hiding treat them as parts.
 
 1. Select the part in the list, and in the right panel under **Pattern** choose {{ui:Linear pattern}}, {{ui:Circular pattern}} or {{ui:Along a path}}. The list shows one row for the pattern (with its count, for example "× 4") and the source and its copies under it. The right panel now shows the pattern.
-2. **Linear:** the count (the source counts as one), the spacing in mm from one copy to the next, and the direction as three numbers (it is made a unit length, so 0, 2, 0 is the same as 0, 1, 0). Set **Rows** above 1 to add a second direction with its own spacing and direction: a grid of feet, clips or cells is then one pattern. The places are numbered along the first direction, then the next row, and place 1 is the source. With 3 columns and 2 rows, place 5 is the second column of the second row. The two directions must not run along each other; they need not be square, so 45 degrees apart gives a slanted grid. Type place numbers in **Left out** (for example 5, 6) to leave those places empty. The source cannot be left out, and at least one copy has to stay.
+2. **Linear:** the count (the source counts as one), the spacing from one copy to the next, in the assembly's unit, and the direction as three numbers (it is made a unit length, so 0, 2, 0 is the same as 0, 1, 0). Set **Rows** above 1 to add a second direction with its own spacing and direction: a grid of feet, clips or cells is then one pattern. The places are numbered along the first direction, then the next row, and place 1 is the source. With 3 columns and 2 rows, place 5 is the second column of the second row. The two directions must not run along each other; they need not be square, so 45 degrees apart gives a slanted grid. Type place numbers in **Left out** (for example 5, 6) to leave those places empty. The source cannot be left out, and at least one copy has to stay.
 3. **Circular:** the count, the angle, the axis direction and a point on the axis, all in the assembly's axes. 360 degrees puts the parts all the way round at equal steps. Less than 360 spreads them from the source through that angle, so with 4 parts and 90 degrees the last one is 90 degrees from the source. Each copy is turned as well as moved. An axis that passes through the source part's origin is refused (the copies would sit on the source).
 4. **Along a path:** see below.
 5. Change any number and the copies move; lower the count and the last copies go; raise it and new ones are added at the end. Each change is one undo step.
@@ -416,6 +541,25 @@ PartCraft takes the hole the pin sits in (the one whose axis runs nearest the mi
 - Move the first pin on its joint and the copies follow it; change the holes and copies come and go.
 - Removing the first pin removes its copies. The pin must be joined to the part with the holes, must not be a copy, and must not be in a sub-assembly. A pin with two joints is placed from where it sits now and has not been tried.
 
+## Assembly cut: a hole, slot or rectangle through placed parts
+
+{{ui:Assembly cut}} drills or cuts through parts where they stand in the assembly, for example one hole through two stacked plates. Only the ticked copies in this assembly change. The parts and their files stay as they are, and other copies of the same part stay whole.
+
+1. Choose {{ui:Assembly cut}} on the Assembly tab (or find it in the command search) and click the flat face where the cut goes, at the point you want as its center.
+2. In the right panel set the center across the face, the {{ui:Shape}} (round hole, slot with round ends, or rectangle) and its sizes. A slot or rectangle can be turned with {{ui:Angle on face}}. {{ui:Through all}} cuts everything below the face; untick it to type a depth.
+3. Under {{ui:Parts to cut}} the parts that the shape meets are ticked for you. Tick or untick any part; {{ui:Tick the parts the cut meets}} goes back to the automatic choice.
+4. Click {{ui:Cut}}. Click empty space to see the assembly panel: each cut is listed under {{ui:Assembly cuts}} with {{ui:Edit}} and {{ui:Delete}}. Each change is one undo step.
+
+The cut is worked out again when a part changes or moves. The center is kept with the face you clicked, so the cut goes with that part. A cut that would leave a part with nothing, or not a closed solid, is not made, and the part is named. A linked sub-assembly part that is not a closed solid is refused in the same way; its file is never edited. When you insert an assembly file that has cuts of its own as a sub-assembly, those cuts are not brought in: the status line says so, and you make them again here.
+
+**Limits:** the cut starts on a flat face and has one of the three shapes above. A sketched outline and a turned (revolved) cut can't be made as an assembly cut. An assembly holds up to 500 cuts. A part you add later is not cut until you edit the cut and tick it. Deleting the part whose face you clicked also deletes the cuts placed on that face. Press Esc or choose Cancel to leave without making the cut.
+
+**Where the cut shows:** the 3D view, assembly drawings, STL, 3MF and the other mesh exports, faceted STEP, the parts list mass and the clash check. **Where the uncut part is still used:** exact STEP (you are asked, and can save faceted STEP with the cuts instead; without the Exact Solids add-on, {{ui:Export}} STEP of an assembly with cuts writes faceted STEP straight away), Parts for printing, packing in a volume, the printing overview, clearance, contact and motion studies, and the part's own drawing and file.
+
+This is not {{ui:Repeat on matching holes}} or a hole series, which change the parts themselves.
+
+A file with an assembly cut needs this version of PartCraft or newer: an older one says so and does not open it, so it can't show or export the parts without their cuts.
+
 ## Mirror a component
 
 For a worked example with pictures, see [Lay clips along a rail, mirror a part and bolt a flange](topic:repeat-mirror-bolt).
@@ -448,7 +592,27 @@ Every part of the sub-assembly, those of sub-assemblies inside it too, gets a mi
 
 If placed parts link a shared parameter file (see [Drive a part with parameters](topic:parameters)), the assembly panel shows a **Shared parameters** block with each file and how many placed parts link it. Click {{ui:Update all}}: the file is read once, every part that links it takes the new values and is rebuilt, and the status line says which values changed and how many parts were rebuilt. It is one undo step. A formula in the file that names a value that is not there is left out, as in a single part.
 
-Not built yet: linking a file to the assembly itself, formulas in joint offsets and pattern counts, and Follow the file.
+## A parameter file linked to the assembly
+
+The assembly can have a file of its own; this is in the lab build (0.15). Under **Shared parameters**, click {{ui:Link file…}} and pick a CSV of names and values, such as `gap,2`. A copy of the values is kept in the assembly file, so it opens and builds without the file; where the file cannot be reached, the block says so.
+
+Then type `=` and a name or a formula in:
+
+- a joint's **Offset** or **Angle** (`=gap`, `=gap * 2`);
+- a component pattern's count or spacing (`=n`, `=pitch * 2`). A circular pattern takes a formula in its count only.
+
+The line under the box shows what the formula gives. A name the file does not have, or a count that is not a whole number, is refused there in words. While a formula is in place:
+
+- the joint's drag slider is off, and a drag, a state or a configuration that sets another value goes back to the formula's result;
+- typing a number in the box drops the formula.
+
+{{ui:Update all}} reads the file again and moves what follows it, as one undo step. If a name has gone from the file, the last number is kept and the status line says so. {{ui:Unlink}} keeps the numbers and drops the formulas.
+
+**Follow the file** is a tick on each file in the block, saved with the assembly. While it is ticked and the assembly is on screen, PartCraft looks at the file every two seconds and reads it again when it has changed, then rebuilds. The status line says which values changed, and {{key:Mod+Z}} takes the re-read back; the same file is not read in again until it changes. Nothing is rebuilt while you edit a part or a sketch or type in a box. Following needs a browser that keeps access to a file (Chrome and Edge do); elsewhere use {{ui:Update all}} and pick the file. A part opened on its own has the same tick for its file: see [Follow the file in a part](topic:parameters#follow-the-file-in-a-part).
+
+An assembly with a linked file or a formula is saved as a newer assembly version, so an older PartCraft refuses it instead of dropping them.
+
+Not tested yet: sub-assemblies that link another file (their joints keep the numbers they have), two windows changing one file, and browsers other than Chrome.
 
 ## Undo, save and close
 
@@ -473,6 +637,7 @@ An assembly can hold thousands of copies of a few parts. Copies of one part are 
 
 - A part no joint reaches is listed as **free** and the panel says "Bracket2 is not joined to the grounded part, so it stays where it was put."
 - A loop that cannot close (the lengths do not reach, a limit stops a joint, the faces do not agree in depth): "Revolute3 closes a loop that cannot close: it is off by 2.000 mm. Check the faces, offsets and limits of the loop's joints." Its joints turn red.
+- If a connector a joint uses was deleted from its part, the joint says which one, for example: the connector "bolt A" is no longer on the part Bracket. See [Connectors](topic:connectors).
 - If a face or axis a joint uses is gone after editing a part: "The face this joint uses is gone from Bracket." Remove the joint and make it again. A joint that lost its place when a part was replaced has {{ui:Pick a new place}} instead.
 
 Next: [Check an assembly for clashes and motion](topic:check-assembly).

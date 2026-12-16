@@ -8,6 +8,8 @@ keywords: save, open, reopen, load, download, versions, backup, rename, file nam
 
 PartCraft keeps nothing between visits. Your part lives in the browser tab until you save it as a file, and comes back when you open that file.
 
+After {{ui:New}}, PartCraft asks whether you are starting a part, an assembly, or both; see [Build an assembly with joints](topic:build-assembly).
+
 ## Save a part
 
 1. Name the part: click empty space in the view so nothing is selected, then type the **Name** in the right panel and press {{key:Enter}}. The history heading changes to match.

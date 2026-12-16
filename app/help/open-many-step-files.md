@@ -12,7 +12,7 @@ keywords: step, stp, many files, batch, bulk, folder, zip, library, archive, pro
 
 1. In the File group open the {{ui:Import}} menu and choose {{ui:Open many STEP}}. Or drop two or more `.step` or `.stp` files, or a `.zip`, on the 3D view.
 2. Choose {{ui:Choose STEP files or a zip}} and pick the files. Or choose {{ui:Choose a folder}}: every STEP file and zip in it, and in the folders inside it, is added. In Studio the folder is chosen with the computer's own folder dialog. You can add more than once, or drop files on the dialog.
-3. Type a **Project name** if you want one other than "Imported STEP files".
+3. Type a **Project name** if you want one other than "Imported STEP files". Under **Part names**, choose what the parts are called: **Automatic**, **The solid's own name** or **The file's name**, see [Part names](topic:open-many-step-files#part-names). The choice is kept for next time.
 4. Choose {{ui:Read the files}}. A list shows each file waiting, being read, and done, with a bar for the whole batch. {{ui:Stop}} ends it after the file being read; the files already read stay in the project.
 5. Read the result. For each file it says **Opened**, **Opened with warnings** or **Failed**, and for a failure the reason. A file's line also gives its solids, faces and products, its warnings, and the assembly structure the file holds.
 6. Choose {{ui:Open the project}}. The project opens as an assembly with every part in place. It is not a file yet: use {{ui:Save}} to keep it.
@@ -21,12 +21,24 @@ keywords: step, stp, many files, batch, bulk, folder, zip, library, archive, pro
 
 ## What each file becomes
 
-- **A file with one product** becomes one part, named after the product (or after the file when it names none).
+- **A file with one product** becomes one part, named after the product (or after the file or the solid when it names none).
 - **A file with an assembly** becomes one part for each different product in it, and one placed copy for every place the file uses it. A screw used four times is one part with four copies. The copies are named "assembly name / part name".
 - **The product's identifier** becomes the part number and its description the part description, so the parts list shows them: [Parts list, exploded views and moving parts](topic:assembly-bom-explode).
 - **Two products with the same name** stay two parts.
 
 Each part is a solid body made the way {{ui:Open}} makes one, see [Open a STEP file and build on it](topic:import-step). Parts the file does not tie together by joints stay where the file put them. The first part is the grounded one.
+
+## Part names
+
+| Choice | What a part is called |
+|---|---|
+| **Automatic** | The product's name in the file. When the file names none: the file's name for a file with one solid, else the solid's name |
+| **The solid's own name** | The name the file gives the part's solid; the first solid when the part has several. A part whose solid has no name is named as Automatic names it |
+| **The file's name** | The file's name without its ending. Several parts from one file are numbered (1), (2) and on, in the order the file has them |
+
+The choice only changes names. It does not split a part: solids that belong to one product and are placed together stay one part. Placed copies are still named "assembly name / part name", with the chosen part name. Part numbers and descriptions do not change. Changing the choice after reading means reading the files again.
+
+When an add-on reads the STEP files, each file is one part and there is no choice.
 
 ## What the report can say
 

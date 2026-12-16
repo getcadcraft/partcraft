@@ -6,6 +6,7 @@
  *   ctx = { ST, ask, status, btn, field, numInput, selectInput, check, msg, commitAsm, instById, mateFromHit, renderAll, highlightAsm }
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as MI from './asm-mirror.js';
 import { el } from './ui-util.js';
 import * as SR from './asm-sub-read.js';   // 0.14 MW.557: a whole sub-assembly
@@ -122,7 +123,7 @@ export function createMirrorUi(ctx) {
 
   const panel = () => (live() ? { head: t('mw232.mirror.head'), nodes: [msg(t('mw232.mirror.pick')), el('div', { className: 'pc-block pc-actions' }, btn(t('app.btn.cancel'), () => stop(), 'pc-btn btn-line btn-xs-cc', { dataset: { mirrorStop: '' } }))] } : null);
 
-  const planeWords = (p) => (p.kind === 'face' ? t('mw232.mirror.on_face', { name: instById(p.inst)?.name || '' }) : t('mw232.mirror.on_base', { plane: t('mw232.mirror.plane_' + p.axis), offset: p.offset }));
+  const planeWords = (p) => (p.kind === 'face' ? t('mw232.mirror.on_face', { name: instById(p.inst)?.name || '' }) : PU.say(t, 'mw232.mirror.on_base', { plane: t('mw232.mirror.plane_' + p.axis), offset: p.offset }, { offset: 'len' }));
 
   function instSections(inst) {
     const head = el('span', { className: 'pc-props-sub' }, t('mw232.mirror.head'));

@@ -13,6 +13,8 @@
  *   attach(input, { entries: () => [...], label, status? }) → { close(), destroy() }   the list under a text box.
  *       Down/Up move (the first Down opens it), Tab takes the best match or the one moved to, Enter takes only a match
  *       you moved to (otherwise Enter commits what you typed, as before), Esc closes the list only, click takes one.
+ *       create(name) → name | null and onCreate(name) (0.15 MW.830): a size box offers "Create name" as the last entry for a
+ *       name it does not know; only a click or a moved-to Enter / Tab takes it.
  */
 import { FUNCTION_NAMES, CONSTANTS } from './expr.js';
 import { allVars } from './params.js';
@@ -77,7 +79,7 @@ export function suggest(token, entries, limit = 8) {
 let uid = 0;
 const short = (v) => (Number.isFinite(v) ? String(Number(v.toPrecision(7))) : '');
 
-export function attach(input, { entries, label = '' } = {}) {
+export function attach(input, { entries, label = '', create = null, onCreate = null } = {}) {
   const doc = input.ownerDocument, win = doc.defaultView;
   const id = 'pc-ac' + (++uid);
   const list = doc.createElement('ul');
@@ -108,9 +110,10 @@ export function attach(input, { entries, label = '' } = {}) {
       li.className = 'pc-ac-item' + (i === active ? ' is-active' : '');
       li.setAttribute('aria-selected', String(i === active));
       li.dataset.name = e.name;
-      const nm = doc.createElement('span'); nm.className = 'pc-ac-name'; nm.textContent = e.kind === 'function' ? e.name + '()' : e.name;
+      if (e.create) li.dataset.create = '';
+      const nm = doc.createElement('span'); nm.className = 'pc-ac-name'; nm.textContent = e.create ? t('nameoffer.entry', { name: e.name }) : e.kind === 'function' ? e.name + '()' : e.name;
       const kd = doc.createElement('span'); kd.className = 'pc-ac-kind';
-      kd.textContent = e.value !== undefined ? (e.kind === 'parameter' ? '= ' : '') + short(e.value) : t('ui.params.complete.kind.' + e.kind);
+      kd.textContent = e.value !== undefined ? (e.kind === 'parameter' ? '= ' : '') + short(e.value) : e.create ? t('nameoffer.entry_kind') : t('ui.params.complete.kind.' + e.kind);
       li.append(nm, kd);
       li.addEventListener('mousedown', (ev) => { ev.preventDefault(); take(i); });
       li.addEventListener('mousemove', () => { if (active !== i) { active = i; moved = true; mark(); } });
@@ -136,14 +139,17 @@ export function attach(input, { entries, label = '' } = {}) {
     const q = tok ? tok.text : '';
     let found = q ? suggest(q, all) : all.filter((e) => e.fav).concat(all.filter((e) => e.kind === 'parameter' && !e.fav), all.filter((e) => e.kind !== 'parameter')).slice(0, 8);
     if (tok && found.length === 1 && found[0].name === q) found = [];   // already typed in full
+    const fresh = tok && create ? create(tok.text) : null;   // 0.15 MW.830
+    if (fresh) found = found.slice(0, 7).concat({ name: fresh, kind: 'create', create: true });
     if (!found.length) { close(); return; }
-    items = found; active = 0; moved = false;
+    items = found; active = found[0].create ? -1 : 0; moved = false;
     if (!isOpen()) { list.hidden = false; input.setAttribute('aria-expanded', 'true'); (doc.body).append(list); }
     paint(); place();
   }
   function take(i) {
     const e = items[i];
     if (!e) return;
+    if (e.create) { close(); onCreate?.(e.name); return; }
     const t0 = tok || { start: input.selectionStart ?? input.value.length, end: input.selectionStart ?? input.value.length };
     const v = input.value;
     const next = v.slice(0, t0.start) + e.insert + v.slice(t0.end);
@@ -167,7 +173,7 @@ export function attach(input, { entries, label = '' } = {}) {
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'ArrowDown') { stop(); active = (active + 1) % items.length; moved = true; mark(); }
     else if (e.key === 'ArrowUp') { stop(); active = (active - 1 + items.length) % items.length; moved = true; mark(); }
-    else if (e.key === 'Tab' && !e.shiftKey) { stop(); take(Math.max(active, 0)); }
+    else if (e.key === 'Tab' && !e.shiftKey) { if (active < 0) close(); else { stop(); take(active); } }   // MW.830: Tab alone never creates
     else if (e.key === 'Enter' && moved) { stop(); take(active); }
     else if (e.key === 'Escape') { stop(); close(); }
   };

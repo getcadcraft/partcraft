@@ -6,7 +6,7 @@ order: 10
 keywords: switching, migrate, familiar, feature manager, design tree, smart dimension, boss extrude, cut extrude, hole wizard, mates, interference detection, rollback bar, property manager, mouse, differences
 ---
 
-If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: sketches on Front, Top and Right planes, relations and smart dimensions, a feature history with a rollback bar, and assemblies placed by mates. The way you reach them is different in places, and this first build does less. This page maps your habits and lists the surprises.
+If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: sketches on Front, Top and Right planes, relations and smart dimensions, a feature history with a rollback bar, and assemblies placed by mates. The way you reach them is different in places, and this first build does less. This page maps your habits and lists the surprises. If you write parts as code, see [Coming from other code CAD](topic:coming-from-code-cad).
 
 ## Habits, mapped
 

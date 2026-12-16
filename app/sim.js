@@ -124,6 +124,7 @@ export function describe(item) {
   if (HEAT_LABEL[item.type]) return describeHeat(item);
   if (item.type === 'gravity') return t('study.sim.desc.gravity', { dir: item.dir.map((v) => +v.toFixed(3)).join(', ') });
   const faces = item.faces ? t('study.sim.desc.faces', { n: item.faces.length }) : '';
+  if (item.nut) return t('study.nl.bolt.desc', { force: +item.total.toFixed(3), head: item.faces.length, nut: item.nut.length });
   if (item.type === 'force') return item.dir === 'normal' ? t('study.sim.desc.force_normal', { force: +item.total.toFixed(3), faces }) : t('study.sim.desc.force_along', { force: +item.total.toFixed(3), dir: item.dir.map((v) => +v.toFixed(3)).join(', '), faces });
   if (item.type === 'pressure') return t('study.sim.desc.pressure', { p: +item.p.toFixed(4), faces });
   if (item.t !== undefined) return t('study.sim.desc.region', { faces, t: +item.t.toFixed(3) });
@@ -170,7 +171,7 @@ export function simJob(st, regen, { check = false, env = null } = {}) {
   if (gone.length) problems.push(t('study.sim.faces_gone', { items: gone.join(', ') }));
   problems.push(...nj.problems);
   if (!constraints.length && tj.needsConstraint && st.kind !== 'flow') problems.push(t('study.sim.add_constraint'));
-  if ((st.kind === 'static' || st.kind === 'buckling' || NL_KINDS.includes(st.kind)) && !loads.length && (tj.needsLoad || NL_KINDS.includes(st.kind))) problems.push(t('study.sim.add_load'));
+  if ((st.kind === 'static' || st.kind === 'buckling' || NL_KINDS.includes(st.kind)) && !loads.length && !nj.fields.bolts && (tj.needsLoad || NL_KINDS.includes(st.kind))) problems.push(t('study.sim.add_load'));
   problems.push(...tj.problems);
   for (const it of st.kind === 'thermal' ? [] : [...constraints, ...loads]) if (it.faces && !it.faces.length) problems.push(t('study.sim.no_faces', { item: t('study.sim.item_name', { label: it.type === 'fixed' || it.type === 'frictionless' ? CONSTRAINT_LABEL[it.type] : LOAD_LABEL[it.type], n: it.id.replace(/\D/g, '') }) }));
   const tet = mesherOf(st) === 'tet', hexm = mesherOf(st) === 'hex';

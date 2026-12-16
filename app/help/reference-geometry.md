@@ -3,7 +3,7 @@ title: Reference planes, axes and points
 summary: Make planes offset from a face, at an angle, through three points, midway, tangent to a cylinder, square to an edge or through an edge and a point; axes; points at edge middles, crossings and plane corners; sketch on them and use them as revolve axes, pattern directions and mirror planes; name a spot on the part and be warned when the surface moves away from it.
 section: tasks
 order: 65
-keywords: datum, between objects, midpoint, intersection point, plane through edge and point, reference plane, work plane, construction plane, datum plane, offset plane, plane at angle, midplane, tangent plane, reference axis, construction axis, datum axis, reference point, work point, sketch on plane, named spot, label a spot, flag, mark a place on the part, surface moved, hole at a spot
+keywords: datum, between objects, midpoint, intersection point, plane through edge and point, reference plane, work plane, construction plane, datum plane, offset plane, plane at angle, midplane, tangent plane, reference axis, construction axis, datum axis, reference point, work point, center of mass point, center of gravity, sketch on plane, named spot, label a spot, flag, mark a place on the part, surface moved, hole at a spot, points from a table, paste points, coordinates list
 ---
 
 Reference geometry is the scaffolding you build features on: a **plane** to sketch on where no face is, an **axis** to revolve or pattern about, a **point** to stop an extrude at. It has no material of its own. Planes show in the view as pale squares, axes as dashed lines, points as small crosses; all three join the history and follow what they were made from when you change a size upstream.
@@ -47,8 +47,24 @@ Select the plane (in the history or by clicking its square in the view) and choo
 | Middle of an edge (or between two points) | **Edge** (half way along its length, also for arcs and curves), or with no edge **Point 1** and **Point 2** |
 | Where an edge or axis meets a face or plane | **Edge** (straight or curved) or an axis, and **Meets plane** (a plane or flat face) or **Or a face** (a flat face or a cylinder). A circle crosses a plane twice and a line goes through a cylinder twice: **The other crossing** takes the second |
 | Where three planes meet | **First**, **Second** and **Third plane** (planes or flat faces) |
+| Center of mass | None needed. Where the part has several bodies (this needs Exact Solids), **Body**: **Whole part** or one body |
+
+**Center of mass** is the center of volume of the solid as it stands at that step of the history, the same as the center of mass while the part is one material (bodies of different materials are not weighted). It moves when the features before it change, and anything built on it moves with it; features made after the point do not move it. Reference bodies are not counted, and before there is a solid the point fails with a message. **This is in the lab**, not in a released PartCraft yet.
+
+**To try it:** sketch a 100 × 60 rectangle from the origin on the Front plane and extrude it 20. Choose {{ui:More}}, then {{ui:Point}}, and set **Type** to **Center of mass**: a cross marks the point and the panel reads **At** 50, 30, 10. Make the rectangle 140 long and the point goes to 70, 30, 10, taking anything built on it along.
+
+A part with a Center of mass point is saved as file version 85, which an older PartCraft does not open.
 
 Each one fails with a plain message when its references do not fit: a line parallel to the plane, a line that misses the cylinder, an edge that does not reach the plane, three planes that do not meet in one point, a point on the line it should fix a plane with.
+
+## Points from a table
+
+To put many reference points at once, choose {{ui:More}}, then {{ui:Points from a table}}. **This is in the lab**, not in a released PartCraft yet.
+
+- Paste one point a row: x, y and z, separated by commas, tabs or semicolons (a spreadsheet's copy works as it is). With two numbers, z is 0. A header row is optional; one that names x, y and z picks those columns. Numbers are in the part's unit.
+- **Measured from**: the origin, the Front, Top or Right plane, a reference plane, or a flat face (click the face before you open the box). On a plane or face, x and y run along it and z away from it. The points are placed where the plane is now and do not follow it later.
+- The box says how many points will be made and which rows cannot be read (by row number); those are left out. One paste makes at most 500 points.
+- {{ui:Make points}} adds them all in one step: one {{ui:Undo}} takes them all out. Each is an ordinary reference point at typed coordinates.
 
 Use them in other features:
 

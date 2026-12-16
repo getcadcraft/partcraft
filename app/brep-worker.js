@@ -33,8 +33,8 @@ const OPS = {
     oc = await mod.default({ print: () => {}, printErr: () => {} });
     return { ms: Math.round(performance.now() - t0) };
   },
-  regen({ part, upTo = null }) {
-    const r = regenerateBrep(part, oc, { upTo });
+  regen({ part, upTo = null, tol = null }) {
+    const r = regenerateBrep(part, oc, { upTo, ...(tol ? { mesh: { linear: tol } } : {}) });   // tol (0.15 MW.856): the chord tolerance of an export's build
     // the solved sketches go back too (the solver runs here as well)
     const sketches = {};
     for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;

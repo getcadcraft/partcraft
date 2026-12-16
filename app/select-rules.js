@@ -8,7 +8,8 @@
  * feature takes them unchanged. A rule is read again at every rebuild, so it keeps finding the right faces when the part changes.
  *
  * Face rules:  top | bottom | sides [along x|y|z] · facing <+-x|y|z> · flat · round · largest · smallest · at z = n (x, y too) · area > n | area < n
- * Edge rules:  vertical | horizontal · parallel x|y|z · round [radius = n | < n | > n] · straight · length > n | < n · of <face rule>
+ * Edge rules:  sharp [> n | < n] (the faces meet at a turn of over n degrees, default 30; flat-to-flat edges, and any edge when the body carries its mesh) | tangent (the faces run on smoothly: a turn of 1 degree, 5 against a curved face)
+ *              · vertical | horizontal · parallel x|y|z · round [radius = n | < n | > n] · straight · length > n | < n · of <face rule>
  *              · outer | inner (the outside loop of a face, or its holes) · convex | concave (between two flat faces)
  * Joining:     and, or, not, ( ). "and" binds tighter than "or"; "of" takes the one face rule right after it (a word, "not" + a word, or a bracket).
  * Tolerances (fixed, written in the help): angle 0.5 degrees; length and position 1e-6 of the part's size.
@@ -16,6 +17,7 @@
  *   top / bottom: the up-facing flat faces at the highest (lowest) level; sides: flat faces square to the up axis and cylinders along it.
  */
 import { t } from './i18n.js';
+import { turnAngles, isSmooth } from './select-chain.js';   // 0.15 ORS4.34
 
 export const RULE_TOL = Object.freeze({ angleDeg: 0.5, lengthShare: 1e-6 });
 const ANG = RULE_TOL.angleDeg * Math.PI / 180;
@@ -48,7 +50,7 @@ function lex(text) {
 }
 
 const FACE_WORDS = new Set(['top', 'bottom', 'sides', 'facing', 'flat', 'round', 'largest', 'smallest', 'at', 'area']);
-const EDGE_WORDS = new Set(['vertical', 'horizontal', 'parallel', 'round', 'straight', 'length', 'of', 'outer', 'inner', 'convex', 'concave']);
+const EDGE_WORDS = new Set(['vertical', 'horizontal', 'parallel', 'round', 'straight', 'length', 'of', 'outer', 'inner', 'convex', 'concave', 'sharp', 'tangent']);
 
 /** Text → a tree. kind: 'faces' | 'edges'. Throws RuleError with words a person can act on. */
 export function parseRule(text, kind) {
@@ -97,6 +99,11 @@ export function parseRule(text, kind) {
     if (w === 'parallel') return { k: 'parallel', axis: axisWord() };
     if (w === 'length') { const c = compare('length'); if (c.op === '=') fail('rule.err.length_cmp'); return { k: 'length', ...c }; }
     if (w === 'round') { if (word('radius')) { i++; return { k: 'round', ...compare('radius') }; } return { k: 'round' }; }
+    if (w === 'sharp') {   // 0.15 ORS4.34: sharp [> n | < n]: the faces meet at a turn of more (less) than n degrees; alone: more than 30
+      if (punct('=')) fail('rule.err.sharp_cmp');
+      if (!(punct('<') || punct('>'))) return { k: 'sharp', op: '>', v: 30 };
+      const c = compare('sharp'); if (c.op === '=') fail('rule.err.sharp_cmp'); return { k: 'sharp', ...c };
+    }
     if (w === 'of') return { k: 'of', face: unary('faces') };
     return { k: w };
   }
@@ -203,6 +210,8 @@ function edgeFn(node, ctx, sets) {
     };
     case 'length': return (e) => (node.op === '<' ? edgeLen(e) < node.v : edgeLen(e) > node.v);
     case 'of': { const names = sets.faceNames(node.face); return (e) => e.faces.some((n) => names.has(n)); }
+    case 'sharp': { const turns = sets.turns(); return (e, i) => turns[i] !== null && turns[i] !== undefined && (node.op === '<' ? turns[i] < node.v : turns[i] > node.v); }   // 0.15 ORS4.34: an edge whose turn is not known never matches
+    case 'tangent': { const turns = sets.turns(); return (e, i) => isSmooth(turns, i); }   // 0.15 ORS4.34: the two faces run on smoothly
     case 'inner': return (e, i) => sets.inner().has(i);
     case 'outer': return (e, i) => !sets.inner().has(i);
     case 'convex': case 'concave': {
@@ -253,10 +262,11 @@ export function faceIndicesOf(body, rule, opts = {}) {
 export function edgeIndicesOf(body, rule, opts = {}) {
   const ctx = context(body, opts);
   const tree = parseRule(rule, 'edges');
-  let inner = null;
+  let inner = null, turns = null;
   const sets = {
     faceNames: (n) => new Set([...faceIndices(n, ctx)].map((i) => ctx.faces[i].name)),
     inner: () => inner || (inner = innerEdges(body, ctx.tolL)),
+    turns: () => turns || (turns = turnAngles(body)),
   };
   return [...run(tree, 'edges', body.edges, (n) => edgeFn(n, ctx, sets))].sort((a, b) => a - b);
 }

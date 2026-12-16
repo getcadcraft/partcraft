@@ -77,6 +77,7 @@ Lines starting `//` and blank lines are ignored. At the top come the settings; t
 | `line-numbers 10` / `off` | `N10`, `N20` … on every `emit` line, or none |
 | `decimal-point yes` / `no` | `10.` instead of `10` (comments never carry the point) |
 | `canned-cycles yes` / `no` | `no`: holes are written as the G0/G1 moves they stand for |
+| `dwell-cycles drill peck chipbreak` | The canned cycles this post can give a wait at the bottom, with `dwell.s` (seconds) or `dwell.ms` (milliseconds) in the `cycle-start` and `cycle-hole` events; both are empty with no wait. A cycle not named is written out, with the `dwell` event at the bottom |
 | `modal <group> <words>` | Words of a group (`modal motion G0 G1 G2 G3`) that are written only when they change |
 | `line-numbers <step> [from N] [bare] [all]` | A line counter: `from 0` starts at 0, `bare` writes the number alone (no `N`), `all` counts raw and comment lines too |
 | `helical-arcs lines` | An arc that also changes the tool-axis position is written as short lines (`arcs`, the default, keeps it an arc) |
@@ -95,8 +96,11 @@ More events, for what goes beyond three axes (a post without the event refuses s
 | `probe-move` | A move that stops when the probe trips | `x`, `y`, `z`, `f`, `probe.n` (1 to 4), `probe.axis` (x, y or z), `probe.k` (1, 2 or 3) |
 | `probe-set` | After the touches of one probing cycle | `probe.kind` (`"z"`, `"x"`, `"y"` or `centre`), `probe.action` (`set` or `measure`), `probe.expect`, `probe.cx`, `probe.cy` |
 | `thread` | A threading move on a lathe | `x`, `z`, `thread.lead` |
+| `dwell` | The wait at the bottom of a hole that is written out as moves (a post without the event refuses such a program) | `dwell.s`, `dwell.ms` |
 
 Also for every event: `kin` (none, a, b, ac, bc), `rotary` and `tcp` (yes or no, from the machine in Setup), `pivot.x`, `pivot.y`, `pivot.z`, the operation's `op.tilt` and `op.turn`, and on a lathe `spin.mode` (css or rpm), `spin.css`, `spin.max` and `tool.nose`. A letter word whose value is empty, such as `A{rot.a}` on a machine with no A axis, is left out of the line. Compare with x, y and z as text in quotes (`if probe.kind == "z"`): bare, they are the move's coordinates.
+
+A [Manual G-code](topic:manufacture#your-own-g-code-between-operations) step fires no event of a post: its name is written as a comment in the style of your `operation` lines (`;` or brackets) and its lines as typed. Before the next operation the engine forgets what was last written, writes again the lines of `start` that hold only setting G words (such as `G54`, not a move), and runs `tool-change` again; `previous` is then yes only when the tool differs.
 
 Two more lines at the top of a post make it a lathe post: `machine lathe` (it then writes X and Z only, and refuses milling paths as a milling post refuses turning paths) and `lathe-x diameter` or `lathe-x radius`.
 

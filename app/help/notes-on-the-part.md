@@ -12,6 +12,18 @@ A **note** is a short remark that stays on the part itself: "too thin for the mo
 
 Choose {{ui:Note}} in the **View** group's {{ui:Views}} menu, click a face, an edge or a corner, type in the small box at the pointer and press {{key:Enter}}. A click within 10 pixels of a corner pins the note to that corner; a click on an edge pins it to the edge; any other click on a face pins it to the face. {{key:Esc}} cancels the box, and {{key:Esc}} again ends the command. Double-click a marker (or a row in the panel) to change its text. A note can hold up to 2,000 characters, and a part up to 2,000 notes.
 
+## Draw on the picture
+
+In the model, the box of a new note has the tick {{ui:Keep a picture of the view}}. Ticking it takes a small picture of the 3D view as it stands, so turn and zoom the view first. The picture shows in the box with its tools:
+
+- {{ui:Pen}} draws freehand. {{ui:Arrow}} is drawn from its tail to its tip. {{ui:Circle}} and {{ui:Box}} are dragged from one corner to the other; hold {{key:Shift}} for a true circle or a square.
+- Four colors (red, yellow, blue, black) and two thicknesses, {{ui:Thin}} and {{ui:Thick}}.
+- {{ui:Undo last stroke}} (or {{key:Mod+Z}} after a stroke, when you are not typing in the text field) removes the newest mark; {{ui:Clear}} removes them all.
+
+Press {{ui:Keep}} (or {{key:Enter}} in the text field) to keep the note with its picture and marks; {{ui:Cancel}} or {{key:Esc}} drops it. To draw more later, or to remove marks, click the picture under the note in the {{ui:Notes panel}}. There every stroke, {{ui:Undo last stroke}} and {{ui:Clear}} is one undo step, so {{key:Mod+Z}} after closing takes back one change at a time.
+
+The marks are kept beside the picture, not painted into it, and a picture holds up to 100 of them. A connected assistant sees them: [Use PartCraft with an AI assistant](topic:use-with-ai-assistants#keep-a-picture-of-the-view-on-a-note). An older version of PartCraft shows the picture without the marks, and a save there drops them. Drawing is made with a mouse or a pen; it has not been tried with a finger.
+
 ## Read them
 
 Hover a marker to see its text; click it to select the note and light up what it is on. A marker behind the part is dimmed, not hidden. A done note is gray with a tick. {{ui:Show notes}} hides or shows all markers.

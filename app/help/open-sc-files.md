@@ -56,3 +56,7 @@ Saved solids written in an older or newer body layout than PartCraft reads are n
 - Very large designs need memory: your browser may take a while.
 
 SolidCraft is named here only to say which files PartCraft opens. CadCraft is independent of the SolidCraft project and not affiliated with it or endorsed by it.
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

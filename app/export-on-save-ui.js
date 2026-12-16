@@ -13,7 +13,7 @@ import { FORMATS, DEFAULT_PATTERN, cleanExportOnSave, runExportOnSave } from './
 const bytesOf = async (b) => (typeof b === 'string' ? new TextEncoder().encode(b) : b instanceof Blob ? new Uint8Array(await b.arrayBuffer()) : b instanceof Uint8Array ? b : new Uint8Array(b));
 const extOf = (name) => (/\.([A-Za-z0-9]+)$/.exec(String(name)) || [])[1]?.toLowerCase() || '';
 
-export function mountExportOnSave({ ST, el, ask, status, t, hist, host, makers, fileBase }) {
+export function mountExportOnSave({ ST, el, ask, status, t, hist, host, makers, fileBase, threads }) {
   let lineEl = null;
 
   const showLine = (text, { off = false, bad = false } = {}) => {
@@ -74,6 +74,7 @@ export function mountExportOnSave({ ST, el, ask, status, t, hist, host, makers, 
       let dir;
       try { dir = await folder(true); } catch (e) { showLine(t('eos.failed_all', { reason: e.message }), { off: true, bad: true }); return; }
       showLine(t('eos.writing'), { off: false });
+      ST.captureNote = null;   // a thread the kernel could not cut (export-threads-ui.js)
       const res = await runExportOnSave(cfg, {
         name: fileBase() || ST.part.name || 'part', produce, write: async (file, bytes) => { await dir.write(file, bytes); },
       });
@@ -82,6 +83,7 @@ export function mountExportOnSave({ ST, el, ask, status, t, hist, host, makers, 
       const parts = [];
       if (wrote.length) parts.push(t('eos.wrote', { files: wrote.join(', '), secs }));
       for (const b of bad) parts.push(t('eos.failed_one', { what: b.file || b.format.toUpperCase(), reason: b.error }));
+      if (ST.captureNote) { parts.push(ST.captureNote); ST.captureNote = null; }
       showLine(parts.join(' ') || t('eos.wrote_none'), { off: true, bad: bad.length > 0 });
     } catch (e) { showLine(t('eos.failed_all', { reason: String((e && e.message) || e) }), { off: true, bad: true }); }   // the save itself is already done
   }
@@ -92,15 +94,21 @@ export function mountExportOnSave({ ST, el, ask, status, t, hist, host, makers, 
     const on = el('input', { type: 'checkbox', checked: cur.on, dataset: { eosOn: '1' } });
     const ticks = FORMATS.map((f) => el('input', { type: 'checkbox', checked: cur.formats.includes(f), value: f, dataset: { eosFormat: f } }));
     const pattern = el('input', { type: 'text', className: 'pc-input', value: cur.pattern, maxLength: 120, dataset: { eosPattern: '1' } });
+    const cut = threads?.row({ on: !!cur.cutThreads, clearance: cur.threadClearance ?? threads.chosen().clearance });
     const body = el('div', { className: 'pc-form', dataset: { exportOnSave: '1' } },
       el('p', { className: 'pc-note' }, t('eos.intro')),
       el('label', { className: 'pc-field' }, on, el('span', {}, t('eos.also_write'))),
       ...FORMATS.map((f, i) => el('label', { className: 'pc-field' }, ticks[i], el('span', {}, t('eos.fmt.' + f)))),
       el('label', { className: 'pc-field' }, el('span', {}, t('eos.pattern')), pattern),
-      el('p', { className: 'pc-note' }, t('eos.folder_note')));
+      el('p', { className: 'pc-note' }, t('eos.folder_note')), cut?.node);
     const key = await ask({ title: t('eos.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('eos.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (key !== 'save') return;
-    const next = cleanExportOnSave({ on: on.checked, formats: ticks.filter((c) => c.checked).map((c) => c.value), pattern: pattern.value });
+    const choice = cut ? cut.value() : null;
+    if (cut && !choice) return;
+    // a part with no cosmetic thread shows the row greyed: what was set before is kept
+    const gone = !threads?.count();
+    const next = cleanExportOnSave({ on: on.checked, formats: ticks.filter((c) => c.checked).map((c) => c.value), pattern: pattern.value,
+      cutThreads: gone ? cur.cutThreads : choice?.on, threadClearance: gone ? cur.threadClearance : choice?.clearance });
     if (on.checked && !next.formats.length) { status(t('eos.none_ticked'), true); return; }
     setSetting(next);
     if (next.on) {

@@ -23,7 +23,10 @@ export const PRINT_TOOL_DEFS = [
     inputSchema: obj({ printer: { type: 'string', maxLength: 60 }, nozzle: { type: 'number', minimum: 0.1, maximum: 2, description: 'One of the printer\'s nozzle widths; the printer\'s default when left out.' }, material: { type: 'string', maxLength: 60 }, body: { type: 'string', maxLength: 40, description: 'Body id: the material then applies to this body only.' }, clear: { type: 'boolean', default: false } }),
     exec: (ctx, a = {}) => {
       const lists = ctx.lists(), part = ctx.part();
-      if (a.clear) { ctx.change('Assistant: clear the print choice', () => { delete part.printChoice; }); return { cleared: true }; }
+      if (a.clear) {   // MW.788: the named print settings are not part of this choice and stay
+        ctx.change('Assistant: clear the print choice', () => { const s = part.printChoice?.settings; if (s) part.printChoice = { settings: s }; else delete part.printChoice; });
+        return { cleared: true };
+      }
       const printer = a.printer !== undefined ? find(lists.printers, a.printer) || bad('There is no printer "' + a.printer + '" in the list. print_lists shows them.') : null;
       const material = a.material !== undefined ? find(lists.materials, a.material) || bad('There is no print material "' + a.material + '" in the list. print_lists shows them.') : null;
       if (a.nozzle !== undefined && !(printer || part.printChoice?.printer)) bad('Choose a printer to give a nozzle for.');

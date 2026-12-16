@@ -27,10 +27,10 @@ import { t } from './i18n.js';
 export const GRAMMAR_FEATURES = Object.freeze([
   'sketch', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'import', 'addonfeature',
   'plane', 'axis', 'point', 'sweep', 'pipe', 'loft', 'draft', 'form', 'patch', 'surfloft', 'stitch', 'thicken', 'offsetsurf', 'extendsurf',
-  'trimsurf', 'gordon', 'combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels',
-  'sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetrip', 'sheetconvert',
-  'rib', 'thread', 'helix', 'coil', 'defeature', 'cornerrelief', 'shape', 'dome', 'scaleface', 'deform', 'boxlid', 'cutter', 'hardware', 'cellgrid', 'kerfbend', 'lipgroove',
-  'gear', 'knurl', 'emboss', 'member', 'generated',
+  'trimsurf', 'gordon', 'combine', 'offsetbody', 'slidepocket', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'boundaryfill', 'web', 'panels', 'weld',
+  'sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert',
+  'rib', 'thread', 'helix', 'coil', 'defeature', 'cornerrelief', 'shape', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole', 'deform', 'boxlid', 'cutter', 'hardware', 'cellgrid', 'kerfbend', 'lipgroove', 'tabslot',
+  'gear', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'member', 'generated',
 ]);
 /** Statements that are not features. */
 export const GRAMMAR_TOP = Object.freeze(['pcscript', 'part', 'param', 'expect', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'props']);
@@ -38,7 +38,7 @@ export const GRAMMAR_ENTITIES = Object.freeze(['point', 'line', 'circle', 'arc',
 export const GRAMMAR_SKETCH_WORDS = Object.freeze(['on', 'seq']);
 /** Relations that join geometry (no value) and dimensions (an optional value). */
 export const GRAMMAR_RELATIONS = Object.freeze(['coincident', 'collinear', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'curvature', 'equal', 'concentric', 'midpoint', 'fix', 'symmetric', 'offsetlink', 'eminor']);
-export const GRAMMAR_DIMENSIONS = Object.freeze(['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'angle', 'offset', 'major', 'minor']);
+export const GRAMMAR_DIMENSIONS = Object.freeze(['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'arclength', 'angle', 'offset', 'major', 'minor']);
 
 /** Features that cannot be opened without a sketch: they name it first. */
 const NEEDS_SKETCH = new Set(['extrude', 'revolve', 'hole']);

@@ -6,13 +6,13 @@
  *
  *   favorite { id:'f<n>', name, kind, settings, text? }
  * `settings` is the item's own record without its place: no id, view, at, off, ref, on, t, sheet, leader points, inst or p.
- * Kinds: the symbols of gdt.js (finish, weld, fcf, datum) and the notes and leaders of drawing-items.js (note, leader).
+ * Kinds: the symbols of gdt.js (finish, edge, weld, fcf, datum) and the notes and leaders of drawing-items.js (note, leader).
  */
-import { newAnnotation, validate } from './gdt.js';
+import { newAnnotation, validate, edgeValues } from './gdt.js';
 import { t } from './i18n.js';
 
-export const FAV_KINDS = ['finish', 'weld', 'fcf', 'datum', 'note', 'leader'];
-export const SYMBOL_KINDS = ['finish', 'weld', 'fcf', 'datum'];
+export const FAV_KINDS = ['finish', 'edge', 'weld', 'fcf', 'datum', 'note', 'leader'];
+export const SYMBOL_KINDS = ['finish', 'edge', 'weld', 'fcf', 'datum'];
 export const STORE_KEY = 'partcraft.drawingFavorites';
 export const FILE_EXT = '.pcfav.json';
 export const FILE_APP = 'PartCraft';
@@ -29,6 +29,7 @@ export const nextId = (list) => { const used = new Set(list.map((f) => f.id)); l
 export function suggestName(q) {
   if (q.kind === 'finish') return `${q.param || 'Ra'} ${Number(q.ra)}` + (q.process === 'removal' ? ' ' + t('drawing.fav.name_machined') : q.process === 'noRemoval' ? ' ' + t('drawing.fav.name_no_removal') : '');
   if (q.kind === 'weld') return t('drawing.fav.name_weld', { type: t('draw.weld.type.' + (q.arrow || q.other)?.type) });
+  if (q.kind === 'edge') return t('drawing.fav.name_edge', { values: edgeValues(q).join(' / ') });
   if (q.kind === 'fcf') return `${q.char} ${Number(q.tol)}`;
   if (q.kind === 'datum') return t('drawing.fav.name_datum', { letter: q.letter });
   return cleanName(String(q.s || '').replace(/\\P/g, ' ')).slice(0, 30) || t('drawing.fav.name_note');

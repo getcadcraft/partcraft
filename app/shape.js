@@ -9,7 +9,7 @@
  *           cylinder: diameter, height          cone: diameter (the base), diameter2 (the top, 0 = a point), height
  *           sphere: diameter (its centre is the point)     torus: diameter (major: across the ring's centre line), diameter2 (minor: the tube)
  *           0.14 MW.166 (file version 17):
- *           tube: diameter (outer), wall, height
+ *           tube: diameter (outer), wall, height; 0.15 MW.667: other profiles and a solid bar (outer, inner, across, bore, corner: tube-profile.js)
  *           pyramid: base ('polygon': sides 3-12, diameter across corners | 'rect': length, width), height, top (0 = a point, else the
  *                    top is the base scaled by it, below 1); all five sizes are kept so changing `base` loses nothing
  *           wedge: length, width, height, topLength, topWidth (0 up to the base; one 0 = a ridge, both 0 refused), top centred
@@ -22,6 +22,9 @@
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
+import { TUBE_OUTERS, TUBE_INNERS, TUBE_LEAST_WALL, tubeOuter, tubeInner, tubeProfiled, tubeProblem, tubeVolume } from './tube-profile.js';   // 0.15 MW.667
+
+export { TUBE_OUTERS, TUBE_INNERS, TUBE_LEAST_WALL, tubeOuter, tubeInner, tubeProfiled };
 
 export const SHAPE_KINDS = ['box', 'cylinder', 'cone', 'sphere', 'torus', 'tube', 'pyramid', 'wedge', 'ellipsoid'];
 /** 0.14 MW.166: the kinds a 0.13 PartCraft does not know (file version 17). */
@@ -67,11 +70,12 @@ export const SHAPE_FIELDS = {
   ellipsoid: ['diameter', 'diameter2', 'height'],
 };
 /** The sizes Properties shows for this shape: a pyramid's follow its base. */
-export const shapeFields = (f) => (f.kind !== 'pyramid' ? SHAPE_FIELDS[f.kind] : f.base === 'rect' ? ['length', 'width', 'height', 'top'] : ['sides', 'diameter', 'height', 'top']);
+export const shapeFields = (f) => (f.kind === 'tube' ? [tubeOuter(f) === 'round' ? 'diameter' : 'across', ...(tubeOuter(f) === 'square' ? ['corner'] : []), ...(tubeInner(f) === 'same' ? ['wall'] : tubeInner(f) === 'none' ? [] : ['bore']), 'height']
+  : f.kind !== 'pyramid' ? SHAPE_FIELDS[f.kind] : f.base === 'rect' ? ['length', 'width', 'height', 'top'] : ['sides', 'diameter', 'height', 'top']);
 /** A size that may be zero. */
-export const shapeZeroOk = (kind, field) => (kind === 'cone' && field === 'diameter2') || (kind === 'pyramid' && field === 'top') || (kind === 'wedge' && (field === 'topLength' || field === 'topWidth'));
+export const shapeZeroOk = (kind, field) => (kind === 'cone' && field === 'diameter2') || (kind === 'pyramid' && field === 'top') || (kind === 'wedge' && (field === 'topLength' || field === 'topWidth')) || (kind === 'tube' && field === 'corner');
 /** The word key (shape.field.*) a size is called by, per kind (a cone's two diameters are base and top; a torus' are major and minor). */
-export const shapeFieldKey = (kind, field) => (field === 'diameter' ? { cone: 'base', torus: 'major', tube: 'outer', pyramid: 'corners', ellipsoid: 'across_x' }[kind] || 'diameter'
+export const shapeFieldKey = (kind, field, f) => (field === 'bore' ? (f && tubeInner(f) !== 'round' ? 'bore_flats' : 'bore') : field === 'corner' ? 'corner_radius' : field === 'diameter' ? { cone: 'base', torus: 'major', tube: 'outer', pyramid: 'corners', ellipsoid: 'across_x' }[kind] || 'diameter'
   : field === 'diameter2' ? { cone: 'top', torus: 'minor', ellipsoid: 'across_y' }[kind]
     : { top: 'top_scale', topLength: 'top_length', topWidth: 'top_width' }[field] || field);
 
@@ -83,9 +87,13 @@ const any = (...tests) => (f) => tests.some((w) => w(f));
 registerParamField('shape', 'length', { ...label('length'), kind: 'length', min: 1e-6, max: 1e7, when: any(isKind('box', 'wedge'), isBase('rect')) });
 registerParamField('shape', 'width', { ...label('width'), kind: 'length', min: 1e-6, max: 1e7, when: any(isKind('box', 'wedge'), isBase('rect')) });
 registerParamField('shape', 'height', { ...label('height'), kind: 'length', min: 1e-6, max: 1e7, when: isKind('box', 'cylinder', 'cone', 'tube', 'pyramid', 'wedge', 'ellipsoid') });
-registerParamField('shape', 'diameter', { ...label('diameter'), kind: 'length', min: 0, max: 1e7, when: any(isKind('cylinder', 'cone', 'sphere', 'torus', 'tube', 'ellipsoid'), isBase('polygon')) });
+registerParamField('shape', 'diameter', { ...label('diameter'), kind: 'length', min: 0, max: 1e7, when: any(isKind('cylinder', 'cone', 'sphere', 'torus', 'ellipsoid'), isBase('polygon'), (f) => f.kind === 'tube' && tubeOuter(f) === 'round') });
+// 0.15 MW.667: a tube's other profiles
+registerParamField('shape', 'across', { ...label('across'), kind: 'length', min: 1e-6, max: 1e7, when: (f) => f.kind === 'tube' && tubeOuter(f) !== 'round' });
+registerParamField('shape', 'bore', { ...label('bore'), kind: 'length', min: 1e-6, max: 1e7, when: (f) => f.kind === 'tube' && !['same', 'none'].includes(tubeInner(f)) });
+registerParamField('shape', 'corner', { ...label('corner_radius'), kind: 'length', min: 0, max: 1e7, when: (f) => f.kind === 'tube' && tubeOuter(f) === 'square' });
 registerParamField('shape', 'diameter2', { ...label('diameter2'), kind: 'length', min: 0, max: 1e7, when: isKind('cone', 'torus', 'ellipsoid') });
-registerParamField('shape', 'wall', { ...label('wall'), kind: 'length', min: 0, max: 1e7, when: isKind('tube', 'torus') });
+registerParamField('shape', 'wall', { ...label('wall'), kind: 'length', min: 0, max: 1e7, when: any(isKind('torus'), (f) => f.kind === 'tube' && tubeInner(f) === 'same') });
 registerParamField('shape', 'sides', { ...label('sides'), kind: 'count', min: 3, max: 12, integer: true, when: isBase('polygon') });
 registerParamField('shape', 'top', { ...label('top_scale'), kind: 'number', min: 0, max: 0.999999, when: isKind('pyramid') });
 registerParamField('shape', 'topLength', { ...label('top_length'), kind: 'length', min: 0, max: 1e7, when: isKind('wedge') });
@@ -100,7 +108,7 @@ registerParamField('shape', 'tubeSweep', { ...label('tube_sweep'), kind: 'angle'
 registerParamField('shape', 'tubeStart', { ...label('tube_start'), kind: 'angle', min: -3600, max: 3600, when: isKind('torus') });
 
 /** 0.14 MW.458: the option fields a kind may carry beyond its sizes (numbers; the box's switches are booleans). */
-export const SHAPE_OPTION_NUMBERS = { box: ['bar', 'radius'], cylinder: ['sweep', 'start'], cone: ['sweep', 'start'], tube: ['sweep', 'start'], torus: ['sweep', 'start', 'tubeSweep', 'tubeStart', 'wall'] };
+export const SHAPE_OPTION_NUMBERS = { box: ['bar', 'radius'], cylinder: ['sweep', 'start'], cone: ['sweep', 'start'], tube: ['sweep', 'start', 'across', 'bore', 'corner'], torus: ['sweep', 'start', 'tubeSweep', 'tubeStart', 'wall'] };
 export const SHAPE_OPEN_SIDES = ['openX', 'openY', 'openZ'];
 const SLICE_KINDS = ['cylinder', 'cone', 'tube', 'torus'];
 /** The slice (° kept) and its start, whole = 360 / 0. */
@@ -139,7 +147,7 @@ export function shapeProblem(f) {
       if (!(pos(f.diameter) && pos(f.diameter2))) return 'shape.err.positive';
       if (!(f.diameter2 < f.diameter)) return 'shape.err.torus_tube';
       return f.wall === undefined || (ok(f.wall) && f.wall < f.diameter2 / 2) ? null : 'shape.err.torus_wall';
-    case 'tube': if (!(pos(f.diameter) && pos(f.wall) && pos(f.height))) return 'shape.err.positive'; return 2 * f.wall < f.diameter ? null : 'shape.err.tube_wall';
+    case 'tube': if (tubeProfiled(f)) return tubeProblem(f); if (!(pos(f.diameter) && pos(f.wall) && pos(f.height))) return 'shape.err.positive'; return 2 * f.wall < f.diameter ? null : 'shape.err.tube_wall';
     case 'pyramid': {
       if (f.base === 'rect') { if (!(pos(f.length) && pos(f.width))) return 'shape.err.positive'; }
       else { if (!(Number.isInteger(f.sides) && f.sides >= 3 && f.sides <= 12)) return 'shape.err.sides'; if (!pos(f.diameter)) return 'shape.err.positive'; }
@@ -207,7 +215,7 @@ export function shapeVolume(f) {
     case 'cone': { const a = r(f.diameter), b = r(f.diameter2); return Math.PI * f.height / 3 * (a * a + a * b + b * b) * turn; }
     case 'sphere': return 4 / 3 * Math.PI * r(f.diameter) ** 3;
     case 'torus': { const { A, M } = tubeSection(f); return 2 * Math.PI * turn * (r(f.diameter) * A + M); }
-    case 'tube': return Math.PI * f.wall * (f.diameter - f.wall) * f.height * turn;   // pi (R^2 - r^2) h, without the subtraction of near-equal squares
+    case 'tube': if (tubeProfiled(f)) return tubeVolume(f, shapeSweep(f), f.start || 0); return Math.PI * f.wall * (f.diameter - f.wall) * f.height * turn;   // pi (R^2 - r^2) h, without the subtraction of near-equal squares
     case 'pyramid': {
       const A = f.base === 'rect' ? f.length * f.width : f.sides / 2 * r(f.diameter) ** 2 * Math.sin(2 * Math.PI / f.sides);
       return f.height * A * (1 + f.top + f.top * f.top) / 3;
@@ -238,12 +246,14 @@ export function readShape(f, g, c) {
   const opts = {};
   for (const k of SHAPE_OPTION_NUMBERS[f.kind] || []) {
     if (f[k] === undefined) continue;
-    need(num(f[k], k === 'wall' || k === 'radius' ? 0 : k === 'sweep' || k === 'tubeSweep' ? 1e-6 : -3600, k === 'sweep' || k === 'tubeSweep' ? 360 : k === 'start' || k === 'tubeStart' ? 3600 : 1e7), 'shape.file.bad.size');
+    need(num(f[k], k === 'wall' || k === 'radius' || k === 'corner' ? 0 : k === 'sweep' || k === 'tubeSweep' || k === 'across' || k === 'bore' ? 1e-6 : -3600, k === 'sweep' || k === 'tubeSweep' ? 360 : k === 'start' || k === 'tubeStart' ? 3600 : 1e7), 'shape.file.bad.size');
     opts[k] = f[k];
   }
+  if (f.kind === 'tube') for (const [k, list] of [['outer', TUBE_OUTERS], ['inner', TUBE_INNERS]]) { if (f[k] === undefined) continue; need(list.includes(f[k]), 'shape.file.bad.size'); opts[k] = f[k]; }   // 0.15 MW.667
   if (f.kind === 'box') for (const k of ['frame', ...SHAPE_OPEN_SIDES]) { if (f[k] === undefined) continue; need(typeof f[k] === 'boolean', 'shape.file.bad.size'); opts[k] = f[k]; }
   Object.assign(g, { kind: f.kind, plane, at: [...f.at], angle: f.angle ?? 0, op: f.op, reverse: f.reverse === true, ...(f.kind === 'box' ? { centred: f.centred !== false } : {}), ...(f.kind === 'pyramid' ? { base: f.base } : {}), ...sizes, ...opts });
   // 0.14 MW.166: sizes that do not go together are the feature's error, not the file's (an equation can drive them there)
+  if (f.kind === 'tube') { need(opts.outer === undefined || opts.outer === 'round' || opts.across !== undefined, 'shape.file.bad.size'); need(opts.inner === undefined || opts.inner === 'same' || opts.inner === 'none' || opts.bore !== undefined, 'shape.file.bad.size'); }
   if (!later && !Object.keys(opts).length) need(shapeProblem(g) === null, 'shape.file.bad.size');
 }
 
@@ -255,6 +265,8 @@ export function shapeDeps(f, nameFeatures) {
   return [...d];
 }
 
+/** 0.15 MW.667: a tube with another profile or a solid bar (file version 70: an older PartCraft would build a round tube). */
+export const usesTubeProfile = (part) => part.features.some((f) => f.type === 'shape' && tubeProfiled(f));
 export const usesShape = (part) => part.features.some((f) => f.type === 'shape');
 export const usesShape17 = (part) => part.features.some((f) => f.type === 'shape' && SHAPE_KINDS_17.includes(f.kind));
 /** 0.14 MW.458: a frame, a slice, a hollow torus or a rounded box (file version 41: an older PartCraft would build the whole solid shape). Whole values (360, 0) do not count. */

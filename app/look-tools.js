@@ -170,8 +170,8 @@ export function describeAssembly(asm, place, { offset = 0, limit = 200 } = {}) {
   const end = (e) => ({ id: e.inst, name: names.get(e.inst) ?? null });
   const joints = asm.joints.slice(offset, offset + limit).map((j) => {
     const values = {}, limits = {};
-    for (const key of [...(A.JOINT_DOF[j.type] || []), ...(A.JOINT_SETUP[j.type] || [])]) values[key] = num(j[key] ?? 0, 6);
-    for (const key of A.JOINT_DOF[j.type] || []) { const l = A.limitOf(j, key); if (l) limits[key] = { ...l }; }
+    for (const key of [...A.dofOf(j), ...A.setupOf(j)]) values[key] = num(j[key] ?? 0, 6);
+    for (const key of A.dofOf(j)) { const l = A.limitOf(j, key); if (l) limits[key] = { ...l }; }
     return { id: j.id, name: j.name, type: j.type, a: end(j.a), b: end(j.b), values, ...(Object.keys(limits).length ? { limits } : {}) };
   });
   return {

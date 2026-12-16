@@ -13,7 +13,7 @@
  * step (commit, which rebuilds). PartCraft hands over its parameters (variables and every driveable number, agents.js paramRows /
  * setParameter) and one running total it can stand behind: the part's weight from its material's density and the built volume.
  */
-import { exportBodies } from './bodies.js';
+import { weighPart } from './body-material.js';   // 0.15 MW.798
 import * as UNITS from './unit-table.js';
 import { assistantPrefs, ASSIST_KEY, getHost } from './host.js';
 import { registerStudyReader } from './part.js';
@@ -22,6 +22,8 @@ import { t as tr, locale } from './i18n.js';
 import { selectionOf, selectionLine, pinnedOf, pinSet } from './ask-selection.js';   // 0.14 MW.214: faces, edges and points go with a question
 import { mountShellModules as mountCore } from './shell-mount-core.js';   // the doc's block, shared (0.11 PERF.74)
 import { partLessons, LESSON_POINTS } from './lessons-data.js';   // 0.14 MW.223: the lessons and the questions their steps ask
+import { partShowMe } from './lessons-show.js';   // MW.780: "Show me" on the running step
+import { screenTour } from './screen-tour-stops.js';   // MW.874: the stops of the Tour of the screen
 import './print-fit.js';   // 0.13 MW.68: registers the Fit note's study reader (part.studies.fit)
 
 /** The doc's block, now the shared shell-mount-core.js (0.11 PERF.74), with this app's words for "a file was opened". */
@@ -103,15 +105,16 @@ export function partHost(pc, keep) {
     },
     selection: selected,
     onSelection: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+    selectedIds: () => { const s = pc.sel(); return s ? [s.id ?? s.name] : askList().items.map((x) => x.id); },   // 0.14 MW.589
     select: (el) => { if (el && el.kind === 'feature' && pc.part().features.some((f) => f.id === el.id)) pc.selectFeature(el.id); },
     totals: [{
       id: 'partcraft.weight', measure: 'weight', label: tr('pc.shell.total_weight'),
       read: () => {
-        const p = pc.part(), r = pc.regen(), rho = p.material && Number(p.material.density);
-        if (!(rho > 0) || !r || !r.stats || !(r.stats.volume > 0)) return null;
-        const kept = r.faceBody ? exportBodies(p, r, { hidden: false }) : null, volume = kept?.reference ? kept.volume : r.stats.volume;   // MW.248: reference bodies weigh nothing
-        if (!(volume > 0)) return null;
-        return { value: volume * 1e-6 * rho, note: tr('pc.shell.total_weight_note', { material: p.material.name || '' }) };   // mm³ × g/cm³ (part.material, bom.js) → kg
+        const p = pc.part(), r = pc.regen();
+        if (!r?.stats || !(r.stats.volume > 0)) return null;
+        const w = weighPart(p, r);   // MW.248: reference bodies weigh nothing; MW.798: a body with its own material weighs with that
+        if (!(w.grams > 0)) return null;
+        return { value: w.grams / 1000, note: w.own ? tr('bodymat.measure', { n: w.own }) : tr('pc.shell.total_weight_note', { material: p.material.name || '' }) };   // g → kg
       },
     }],
     statusBar: pc.statusBar || null,
@@ -186,6 +189,10 @@ let pointerOn = false;
 function lessonPointer() {
   if (pointerOn) return;
   pointerOn = true;
+  const show = () => window.ccLessons?.setShowMe?.(partShowMe(tr));   // MW.780
+  if (window.ccLessons) show(); else document.addEventListener('cc-lessons-ready', show, { once: true });
+  const tour = () => window.ccScreenTour?.set(screenTour(tr));   // MW.874: Help and the start card get "Tour of the screen"
+  if (window.ccScreenTour) tour(); else document.addEventListener('cc-lessons-ready', tour, { once: true });
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-k="hint"]')) pointAtStep(); });
 }
 

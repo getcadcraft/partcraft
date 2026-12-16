@@ -1,16 +1,41 @@
 ---
 title: Split, combine, move, scale and remove bodies; path patterns
-summary: With Exact Solids, make separate bodies, split a body in two with a plane, a flat face or a line, or into equal pieces with pegs or dowels, then join, cut or intersect them after the fact, move, turn, align or copy them, scale them, remove one from the part, export each alone, step through them one at a time and see through or click through one.
+summary: With Exact Solids, make separate bodies, split a body in two with a plane, a flat face, a line, a chain of lines or a curve, or into equal pieces with pegs or dowels, then join, cut or intersect them after the fact, move, turn, align or copy them, scale them, remove one from the part, export each alone, step through them one at a time and see through or click through one.
 section: tasks
 order: 72
-keywords: equal pieces, slices, connector, connectors, peg, peg and hole, dowel, dowel holes, cut to fit the printer, frame to frame, coordinate system, align edge, align axis, hole to pin, gap, flush, touching, space evenly, equal gaps, distribute, split, split body, cut in two, slice, halves, pieces, body, bodies, multi-body, new body, combine, boolean, join, cut, intersect, subtract, union, keep tools, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, remove body, delete body, web, thin wall, cells, closed cells, planes, bounding body, stock, packaging, envelope, hide body, leave hidden bodies out, path pattern, pattern along curve, array along path, curve driven pattern, exact solids, step through bodies, next body, reference body, stand-in, battery, circuit board, design around, leave out of export, not printed, see-through, transparent, opacity, not pickable, unselectable, click through, triangles, mesh edges, reset display, total length, over a length, path length
+keywords: offset body, offset solid, grow a body, shrink a body, make a part bigger all round, clearance, cut with gap, cut gap, fit gap, room around a pin, turn about two points, turn about a slanted edge, pivot, hinge, weld, weld bead, fillet weld, edge weld, tack weld, welding, joint, gap, copy body, paste body, save body as a part, derive part, drop history, delete history, dumb solid, fixed body, remove features, slide-in pocket, pocket for a body, pocket for a part, insert from the side, slot for a nut, split along a curve, split with a spline, split by several lines, cutting chain, cut to a depth, keep the removed material, keep the common part, offcut, equal pieces, slices, connector, connectors, peg, peg and hole, dowel, dowel holes, offset the cut, move the cut, drag the cutting plane, cutting plane arrow, cut to fit the printer, frame to frame, coordinate system, align edge, align axis, hole to pin, gap, flush, touching, space evenly, equal gaps, distribute, split, split body, cut in two, slice, halves, pieces, body, bodies, multi-body, new body, combine, boolean, join, cut, intersect, subtract, union, keep tools, move body, copy body, rotate body, align, translate, scale, non-uniform scale, stretch, remove body, delete body, web, thin wall, curved web, spline web, elliptical web, cells, closed cells, planes, bounding body, stock, packaging, envelope, hide body, invert hidden, show hidden, swap hidden and shown, leave hidden bodies out, path pattern, pattern along curve, array along path, curve driven pattern, exact solids, step through bodies, next body, reference body, stand-in, battery, circuit board, design around, leave out of export, not printed, see-through, transparent, opacity, not pickable, unselectable, click through, triangles, mesh edges, reset display, total length, over a length, path length, lock, unlock, lock the shape, locked body, protect a body, boundary fill, boundary surfaces, fill between surfaces, enclosed cell, enclosed space, enclosed volume, solid from bodies, fill a cavity
 ---
 
 :::note
-**Bodies need the Exact Solids add-on.** Switch it on in the kernel menu of the status bar (or {{ui:Settings}} › {{ui:General}} › {{ui:Add-ons}}). The default kernel keeps one solid: with it off the tools below say "needs Exact Solids", a part that has them still builds, and those steps are left out. [What is not built yet](topic:not-built-yet) lists what Exact Solids does not build.
+**Bodies need the Exact Solids add-on.** Switch it on in the kernel menu of the status bar (or {{ui:Settings}} › {{ui:General}} › {{ui:Add-ons}}). The default kernel keeps one solid: with it off the tools below say "needs Exact Solids", a part that has them still builds, and those steps are left out. [What is not built yet](topic:not-built-yet) lists what Exact Solids does not build. [Boundary fill](topic:bodies#boundary-fill-015-in-the-lab) (in the lab) also works without it.
 :::
 
-A part can hold more than one solid. Each separate solid is a **body**. Most features add to or cut from every body they touch; the tools on this page work on whole bodies you choose. They are in the Features group's {{ui:More}} menu: {{ui:Combine}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Cells}}, {{ui:Web}}, {{ui:Bounding body}} and {{ui:Remove body}} (Bodies group of the ribbon too). {{ui:Path pattern}} copies along a curve.
+A part can hold more than one solid. Each separate solid is a **body**. Most features add to or cut from every body they touch; the tools on this page work on whole bodies you choose. They are in the Features group's {{ui:More}} menu: {{ui:Combine}}, {{ui:Offset body}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Cells}}, {{ui:Web}}, {{ui:Bounding body}} and {{ui:Remove body}} (Bodies group of the ribbon too). {{ui:Path pattern}} copies along a curve.
+
+## Copy a body, save it as a part, or drop the history
+
+These four work with or without Exact Solids. They are under **Body** in the part panel (click empty space), in {{ui:Find a command}}, and in the File and Edit menus. {{ui:Copy body}} is also on the menu that opens when you right-click a body of a part with several.
+
+A body taken this way is a **fixed body**: its faces as they are now, each with its exact surface (flat, cylinder, cone, sphere or torus), with its name, color and material, and no steps behind it. You can measure it, sketch on its flat faces, join parts to it in an assembly and export it, STEP included. It has no sizes to change.
+
+- **Copy body, then Paste body.** Choose {{ui:Copy body}} (with several bodies, pick one from the list). Open or start another part and choose {{ui:Paste body}}. The body arrives at the same size and in the same place, with its name and color. It is kept while the page stays open. It keeps its material (see below). A pasted body that touches or overlaps a body already there becomes one solid with it.
+- **Save body as a part.** {{ui:Save body as a part}} writes a new part file that holds that one body, ready to insert in an assembly. The open part does not change.
+- **Drop history.** {{ui:Drop history}} replaces every step with one fixed body for each body. The box that asks first lists what goes: the steps and their sketches, parameters and equations, configurations, study set-ups, and what drawing dimensions are attached to. The part keeps its name, material, properties and body names, and each body its own material. One {{ui:Undo}} brings everything back.
+
+A body with a curved face that has no exact surface (a spline, loft or sweep side, or a modeled thread) is not taken, and the message says why. A body imported or generated from a mesh is facets already and is kept as it is. Round faces keep the facets they were built with on screen and in STL or 3MF; changing the Curves setting afterwards does not refine them. STEP writes them exact. A part that holds a fixed body is built by the default kernel, so the Exact Solids body tools are not available in it.
+
+## A body's own material
+
+This is in the lab build, for 0.15. A body can have a material of its own, different from the part's. A pasted body brings the material it had: copy a body from a steel part into an aluminum part and it stays steel, while the rest stays aluminum. A body pasted into an empty part, or saved as a part, gives that part its material.
+
+In the part panel, under **Bodies**, each body in the list has a **Material** choice with its mass beside it. The first choice gives it the part's material again. Changing it is one {{ui:Undo}}, and it is saved in the file. Under the list is the mass of the whole part. That mass, the mass in [Measure](topic:measure), the parts list of an assembly, the drawing's title block and IFC and USD exports weigh each body with its own density.
+
+- A body that is joined into another has no material of its own any more: the two are one body, with the material of the one that was there first.
+- A copy of a body, or a piece it was split into, has the material of the body it came from until you choose another.
+- With Exact Solids the list holds every body. With the default kernel it holds imported and pasted bodies, and once a body has a material of its own, the part's other bodies are listed under them with their material and mass.
+- STEP files and cost estimates use the part's material.
+- In {{ui:Print overview}} (with Exact Solids, where each body is a row), a body whose own material is one of the print materials, such as PLA or ABS, is figured in that plastic. Otherwise it follows the print material you choose.
+- A part that holds a body material cannot be opened by an older PartCraft, which would weigh it wrong.
 
 ## Make a separate body
 
@@ -24,10 +49,34 @@ Click empty space in the view to see the part panel. Its body list (shown when t
 
 - **Rename:** type a new name in the box and press {{key:Enter}} or click away. Every panel then uses it: Combine, Move body, the patterns. Clear the box to go back to the name from the feature that made the body.
 - **Hide:** click {{ui:Hide}} on its row. The body leaves the view and clicks go through it, so you can pick faces behind it. {{ui:Show}} brings it back; {{ui:Show all}} brings back every hidden body.
+- **Invert hidden:** click {{ui:Invert hidden}} under the body list (also in the {{ui:Views}} menu) to show what is hidden and hide what is shown, in one step of {{ui:Undo}}. For example, hide the housing to work inside it, then invert to see only the housing; invert again to go back. With nothing hidden, every body is hidden and {{ui:Show all}} brings them back; with one body nothing changes. A body that cannot be hidden stays shown, and the status line says how many did. It is in Find a command, so you can give it a key.
 
 Hiding only changes the view. A hidden body is still built, counted in the volume and the measurements, and written by the exports. Names and hidden bodies are saved in the part file, and each change is one step of {{ui:Undo}}.
 
 **Leave hidden bodies out of exports.** Under the body list is a check box with that name. Off (the default, and how every older file behaves), STL, 3MF, STEP, GLB, OBJ and PLY write every body, hidden or not. On, those leave out the bodies you hid, and the status line says how many. Only those exports change: the screen, the volume, the list of bodies and the part's other exports stay as they are. The choice is saved in the part file (file version 8) and is one step of {{ui:Undo}}.
+
+## Show a body's steps
+
+Right-click a body in the view or its row in the body list and choose {{ui:Show its steps}}: the history lists only the steps that made that body. See **Show only the steps of one body** in the help on editing the history.
+
+## Lock the shape
+
+This is in the lab build, for 0.15.
+
+A locked body keeps its shape, so a tool cannot change it by mistake.
+
+1. Click empty space in the view to see the part panel.
+2. Press **Lock** on the body's row in the **Bodies** list. A part with one body has the button under **See-through and picking**. You can also right-click the body in the view and choose **Lock the shape** (when the marking menu opens on the right button, use the button in the panel).
+3. The row shows a lock. To change the body again, press **Unlock**.
+
+Locking and unlocking are undo steps, and the lock is saved in the part. With a locked body:
+
+- With a face or edge of a locked body selected, Fillet, Chamfer, Shell, Hole and the other tools that would change it are greyed out, and their tip says it is locked. When every body is locked, the through cuts are greyed out too.
+- Lists of bodies for Combine (the body that changes), Split, Cells, Panels, Scale and Remove do not offer it.
+- Some changes reach a body without being pointed at it: a cut through several bodies, a new extrude that joins it, a pattern, an equation or parameter, or an edit of an earlier feature or sketch. If the rebuilt part would have changed a locked body, the change is taken back and the status line says why. For a sketch, that happens when you leave the sketch, and takes back the edits made in it.
+- Still allowed: hide and show, color, rename, see-through, measure, moving the whole body with **Move body**, copying it, and using it as a **Combine** tool. A locked tool body is always kept after the Combine.
+
+The lock is checked while the **Exact Solids** add-on is on; with it off the status line says the lock is not checked. An older PartCraft does not open a part with a locked body, so it cannot drop the lock. The command line tools do not check locks, and locks on bodies of parts placed in an assembly have not been tried.
 
 ## Combine bodies
 
@@ -42,6 +91,40 @@ Hiding only changes the view. A hidden body is still built, counted in the volum
 | Intersect | Only what the target and every tool share is kept |
 
 **Target body** is the one that keeps its name. Tick or untick **Tool bodies**, or use **Pick in the view** and click their faces. **Keep the tool bodies** leaves the tools in place as well (handy for a mold and its core). If a tool body was already used up by an earlier Combine, the panel says so instead of picking another body.
+
+## Cut with a gap
+
+This is in the lab build, for 0.15. Use it when the two parts have to fit together: a pin in a hole, a board in a tray.
+
+1. Choose {{ui:More}}, then {{ui:Combine}}, set **Operation** to **Cut**, and choose the target and the tool bodies.
+2. Type the clearance in **Cut gap (mm)**, up to 10 mm. 0 is a normal cut.
+
+The cut is made with a copy of each tool grown by the gap on every side, with sharp corners. A 10 mm pin with a gap of 0.15 leaves a hole 10.3 mm across, and the pin itself stays 10 mm. With a gap the tool bodies are always kept. If a tool's shape cannot be grown, the step says so and the part stays as it was. **Cut gap** needs Exact Solids.
+
+## Keep the common part of a Cut
+
+This is in the lab build, for 0.15. With the **Cut** operation, tick **Keep the removed material** and what the tools take out of the target (the part they share with it) stays as one more body, named after the Combine: "Combine1, removed". It follows the Combine and goes when you untick the box. **Keep the tool bodies** is separate: it keeps the tools whole. The same tick is on [Extrude cut and Revolve cut](topic:extrude-and-cut).
+
+## Slide-in pocket
+
+This is in the lab build, for 0.15. A nut, a magnet, a bearing or a board often has to be pushed into a part from the side. **Slide-in pocket** cuts the pocket where the body sits and a straight slot out from it, the shape of the body seen along the way in, with a gap all round. It needs Exact Solids.
+
+1. Make the body that goes in, where it will sit: an extrude or revolve set to **New body**.
+2. Choose {{ui:More}} in the Features group, then {{ui:Slide-in pocket}}, next to Combine. To have the bodies filled in, Shift+click first a face of the body that gets the pocket, then a face of each body that goes in.
+3. In the right panel check the two body fields and set **Comes in from**. The arrow in the view shows the way out.
+4. Set the **Gap** and the **Pocket back**, then look through the pocket in a section view.
+
+For example, in a block 40 × 30 × 12 mm with a 10 × 10 × 4 mm body inside it, 5 mm from one side face, choosing that side cuts a pocket round the body and a slot 10.4 × 4.4 mm out through the face.
+
+- **Target body** gets the pocket. **Bodies that go in** can be one or several; they stay in the part.
+- **Comes in from** is the side the body slides in from: X, Y, Z, a reference axis, or **Pick** a flat face, a straight edge or an axis. The arrow in the view shows the way out, and the body comes in against it. **Flip** turns it round.
+- **Gap (mm)** starts at 0.2 and can be 0 to 100. It goes all round the outline, so outside corners of the slot are rounded by it.
+- **Pocket back: Flat** starts the pocket a gap behind the body, so the body always goes in. It suits nuts, boards and anything that is not the same front and back.
+- **Pocket back: Fitted** follows the body itself from its middle back, for a body such as a round magnet seen from its side. The gap then applies to the slot only. When the body is wider at the back than further forward, the step says to use Flat instead. It checks sections of the back half, so look at an unusual shape in a section view.
+
+The pocket follows the bodies: change the body, or move it in a **Move body** step placed before the pocket, and it is cut again. The step refuses, in words, a body that does not touch the target, a way in that is not straight, and a cut that would take away the whole target. It adds a note when nothing was cut (try **Flip**), and when a curved outline had to be cut as straight chords. Deleting the step that made a body that goes in asks first, and takes the pocket with it.
+
+**Not built:** the default kernel, which keeps one solid; parts of an assembly; a curved or turning way in; a lid or a catch; a check of the wall left beside the pocket. Free-form bodies and printed fit are not tested: tune the gap on a test print.
 
 ## Look at one body at a time, and see through or click through a body
 
@@ -98,10 +181,24 @@ The mark is saved in the part file (file version 35, which an older PartCraft do
 2. **Body:** one body, or **Every body the plane crosses**. {{ui:Pick}} takes a click on the body in the view.
 3. **Cutting plane:** a base plane, a reference plane from the list, a sketch with one straight line from the list, or {{ui:Pick}} then click a flat face or a plane in the view. A reference plane can be offset, angled or halfway between two planes ([Reference planes, axes and points](topic:reference-geometry)).
 4. **Keep:** both pieces, only the side the plane's normal (its arrow) points to, or only the other side.
+5. **Offset** (0.15, in the lab): how far the cut is moved from the plane, in millimeters, along its normal. 0 cuts on the plane; a minus number moves it the other way.
+
+**Move the cut in the view** (0.15, in the lab). Click the Split step in the history: an arrow stands on the cut. Drag it and the pieces follow; let go to set it (one undo step), or press Esc to put it back. A drag moves in whole millimeters (finer on a very small part). The box beside the arrow takes a number or an equation such as =width/2; while an equation drives the offset there is no arrow, and the {{ui:Offset}} box in the panel changes it. The offset is measured from the plane you picked, so the cut still follows that plane when the part changes. If the offset takes the cutting plane outside the body, the Split step shows a warning with the body's name and the body stays whole. There is no arrow for equal pieces or for a sketched line; the {{ui:Offset}} box still moves a line's cut.
+
+**See inside the cut** (0.15, in the lab). Tick {{ui:See-through}} in the Split panel and the bodies this Split cuts are drawn see-through while its panel is open, with the cut faces outlined in blue; dowels stay solid. It is off until you tick it and this browser remembers it. It only changes the view: nothing is saved in the file, there is no undo step, and a body you had made see-through or hidden yourself stays as you set it. Select anything else and the normal look returns. {{ui:Split for printing}} has the same tick: the part turns see-through with the planes it will be cut on, and the window moves to the right side so you can see it.
 
 Piece 1 is on the side the normal points to and piece 2 is on the other side. They are named "Extrude1, positive side of Split1" and "Extrude1, negative side of Split1". Each piece keeps its own id when you change a size upstream or add a feature, so a fillet or a cut that you made on one piece stays on that piece. The two volumes add up to the volume of the body that was split, exactly, and a hollow body keeps its cavity on both sides. A body the plane does not cross is left as it is; a plane that crosses no body is refused in words.
 
-**A sketch as the cutter.** A sketch that holds one straight line cuts along that line: the plane through it along the sketch's normal, piece 1 on the left of the line's direction when you look down the sketch normal. Several lines, arcs, circles or curves in one sketch are not cut by Exact Solids yet: the whole part is then built on the default kernel, the Split row says so, and the status line names the step.
+**A sketch as the cutter.** A sketch that holds one straight line cuts along that line: the plane through it along the sketch's normal, piece 1 on the left of the line's direction when you look down the sketch normal.
+
+**Cut along a chain of lines or a curve** (0.15, in the lab). The sketch may hold an open chain instead: lines, arcs, splines, ellipse arcs and conics joined end to end. The chain is carried through the body square to the sketch plane and cuts it along its own shape, so an L of two lines gives two flat cut faces and a spline gives a smooth one. Construction geometry is left out of the chain.
+
+1. Make a sketch on a plane or face that looks at the body the way you want to cut it, and draw the chain across it. Draw both ends to the outline of the body or past it.
+2. Choose {{ui:More}}, then {{ui:Split}}, and pick the sketch as the {{ui:Cutting plane}}.
+3. {{ui:Depth (0 = through)}} at 0 cuts through everything. A number cuts that far from the sketch plane, toward the body; the pieces then also share a flat face at that depth.
+4. {{ui:Keep}} has {{ui:Both pieces}}, {{ui:Left of the chain only}} and {{ui:Right of the chain only}}. Left and right are as you see the sketch with its normal toward you, going along the chain from its end with the smaller x (then y) to the other end.
+
+A chain that leaves the body and comes back can make three or more pieces. All of them become bodies, numbered in order of where they sit in the sketch (x, then y), and a piece keeps its number when you change {{ui:Keep}}. The Split is refused in words when an end stops inside a body, when the chain branches, has a gap, crosses itself or closes on itself, or when it cuts nothing in two. A chain has no {{ui:Offset}}, no drag arrow and no {{ui:Pieces}}.
 
 **Export one piece.** With two or more bodies, each row of the body list in the part panel has an {{ui:Export…}} menu: choose STL, 3MF, OBJ, GLB, PLY or STEP and that one body is written alone, named after the part and the piece. With Exact Solids on, the STEP holds the piece's true surfaces (the status line says "as an exact solid"); if the part was built on the default kernel it is a faceted solid and the status line says that. The {{ui:Export}} commands of the whole part write every body, hidden or not, unless you ticked **Leave hidden bodies out of exports**.
 
@@ -127,7 +224,7 @@ Piece 1 is the lowest along the arrow. Every piece keeps its id ("Extrude1, piec
 
 The starting sizes are the same as in Split for printing ([Print in 3D](topic:print-3d)). A cut face that cannot hold the connectors with that wall, or a piece too thin for the hole, gets none: the step still builds and the warning names the pieces that meet there. The exported file of one piece carries its pegs and holes. The connectors are added and cut after the pieces are made, so their faces are named after the Split. Look over the pieces before you print when a piece is thinner than a connector, a cut runs through a hole where a peg would sit, or a cut face has a notch.
 
-What is not in Split: several lines or a curve of a sketch as the cutter, a curved face or another body as the cutter, dragging the plane by hand to a spacing, and splitting a face only (not a solid). Hiding a piece changes only the view. The file of a part with a Split is saved as a newer version (8), so an older PartCraft says so instead of dropping the feature; a Split into pieces or with a connector is saved as version 56, for the same reason.
+What is not in Split: a closed shape as the cutter, a curved face or another body as the cutter, and setting the spacing of equal pieces by dragging. To cut one face in two and leave the solid whole, use [Split face](topic:split-face). Hiding a piece changes only the view. The file of a part with a Split is saved as a newer version (8), so an older PartCraft says so instead of dropping the feature; a Split into pieces or with a connector is saved as version 56, a Split with an {{ui:Offset}} other than 0 as version 78 (in the lab), and a Split with a {{ui:Depth (0 = through)}} other than 0 as version 82 (in the lab), for the same reason.
 
 ## Move or copy a body
 
@@ -138,8 +235,9 @@ What is not in Split: several lines or a curve of a sketch as the cutter, a curv
 |---|---|
 | Translate | **ΔX**, **ΔY**, **ΔZ** in millimeters |
 | Point to point | **From** and **To**: click near the end of an edge, a point feature, or a spot on a face |
-| Rotate about an axis | **Axis** (X, Y, Z, an axis feature, or **Pick**: a straight edge, a circle or a cylinder) and **Angle (°)** |
-| Rotate about two points | Set **Turn about** to a line through two points, then pick **From** and **To**: the body turns about the line through them. An older build that does not know this choice opens the file but turns about the axis shown under **Axis** instead. |
+| Rotate about an axis | **Turn about** **Axis**: then **Axis** (X, Y, Z, an axis feature, or **Pick**: a straight edge, a circle or a cylinder) and **Angle (°)** |
+| Turn by dragging a ring | In the Rotate move, a ring sits round the axis (the picked axis, or the line through the two points). Drag it: the angle box follows in 15° steps ({{key:Shift}} for any angle) and letting go sets the angle as one undo step. The angle box and the ring give the same result and save the same way. |
+| Rotate about an axis, through two points | **Turn about** **A line through two points**, then **From**, **To** and **Angle (°)**: the body turns about the line through the two points, such as two corners of a slanted face. An older build that does not know this choice opens the file but turns about the axis the step held before. |
 | Align faces, edges or axes | **Align by** faces, by edges, round faces and axes, or an edge onto a face or plane (below) |
 | Frame to frame | A **From frame** on the body and a **To frame**, then **Offset** and **Turn** (below) |
 | Space evenly | Three or more bodies and the direction **Along** which to space them (below) |
@@ -172,7 +270,7 @@ The body moves so the first frame lands on the second with the axes matched. The
 
 Tick three or more bodies and choose **Along** (an X, Y or Z axis, an axis feature, or {{ui:Pick}} a straight edge). The first and last body along that direction stay where they are; the others move so the gaps between neighbors, measured between their outermost points along it, are equal. The panel shows the gap, or by how much the bodies overlap when they do not fit.
 
-These moves work on bodies of one part. Frames and alignment across the parts of an assembly are not built (place parts with joints). A move never changes a body's size: to make a body as big as another, use **Match size** (see Scale a body). A part that uses these moves is saved as file version 21, so an older PartCraft says so instead of leaving something out.
+These moves work on bodies of one part. To move a part of an assembly onto another by their frames, use [Frame to frame between two parts](topic:build-assembly#frame-to-frame-between-two-parts); aligning faces, edges or axes across parts is done with joints. A move never changes a body's size: to make a body as big as another, use **Match size** (see Scale a body). A part that uses these moves is saved as file version 21, so an older PartCraft says so instead of leaving something out.
 
 ## Scale a body
 
@@ -183,6 +281,17 @@ These moves work on bodies of one part. Frames and alignment across the parts of
 **Match size.** Tick **Match the size of another body** to make a size on the scaled body equal to a size on another body, by pointing instead of typing. Press {{ui:Pick}} for **Size on this body** and click a straight edge (its length), a round face (its diameter), or two parallel flat faces one after the other (the distance between them); then pick the same kind of size for **Make it equal to**, on another body. Tick **Along one direction only** to change just that size (the size's direction must lie along X, Y or Z); otherwise all three directions scale by the same factor. A diameter can only be matched in all three directions, because scaling one direction would make the circle an ellipse. The scale turns about the middle of the body, or keeps a **Fixed face** (a flat face) where it is. The factor is worked out again at every rebuild, so the body follows when either size changes. A size picked on the scaled body for the second field is refused in words (the two would depend on each other), and so is a factor that is not above zero. Curved edges are not matched. Needs Exact Solids; a part with this step is saved as file version 21, so an older PartCraft says so.
 
 The same factor on all three axes is exact for every shape: a cylinder stays a cylinder, a sphere a sphere. Different factors are exact for bodies of flat faces and straight edges (a box, a prism, a wedge). A circle would become an ellipse, which Exact Solids does not build, so a curved body scaled by different factors is not approximated: the whole part is built on the default kernel instead, the Scale row says so, and the status line names the step. Scale factors must be more than zero (mirror with {{ui:Mirror}} instead).
+
+## Offset a body
+
+This is in the lab build, for 0.15. {{ui:Offset body}} grows or shrinks whole solid bodies by a distance, as one step of the history.
+
+1. Choose {{ui:More}} in the Features group, then {{ui:Offset body}}. With faces selected, their bodies are chosen; otherwise every solid body is offset.
+2. Type the distance in **Distance (mm)**, from -10 to 10. Above 0 grows the body on every face; below 0 shrinks it, and holes get bigger.
+
+Corners stay sharp: a 20 mm cube offset by 0.2 measures 20.4 mm each way, and offset by -0.2 it measures 19.6 mm. The body keeps its name and its face names. Change the distance in the history and the part rebuilds.
+
+A shape that cannot be offset is refused in words and the part stays as it was: a shrink larger than half a wall, a result that would cut through itself, or faces the exact kernel cannot move and keep joined. {{ui:Offset body}} needs Exact Solids; the default kernel cannot do it. To move only the sides of an extrusion, change its sketch.
 
 ## Bounding body
 
@@ -203,15 +312,34 @@ It needs Exact Solids (it makes a second body); the default kernel says "needs E
 
 Each cell is named "Extrude1, cell 3 of Cells1". Its number is 1, plus 1 for plane 1, plus 2 for plane 2, plus 4 for plane 3 and so on, for every plane whose normal (arrow) points away from the cell. So a cell keeps its number when another cell is empty or a plane moves, and a cell that does not exist leaves its number unused. Example: a box 100 x 60 x 20 cut by its two mid planes gives four cells of 30000; cell 1 is the one on the normal side of both planes. A plane that does not cross a body adds no cell; planes that cross nothing are refused in words. It needs Exact Solids; on the default kernel the step is left out and says "needs Exact Solids".
 
+## Boundary fill (0.15, in the lab)
+
+{{ui:Boundary fill}} (More) turns a space that bodies, planes and surfaces close off into a body: the inside of a hollow box with its lid on, the bore of a tube between two plates, a length of an open bore between two planes, or the box inside six flat surfaces that overrun each other.
+
+1. Choose {{ui:More}}, then {{ui:Boundary fill}}. The built reference planes are taken along (the last ten if there are more). In **Planes** add base planes or reference planes from the list, or {{ui:Pick in the view}} and click flat faces or planes (the pick stays armed for more); {{ui:Remove}} drops those you do not want. Up to ten planes. A plane across a face cuts the space along the whole plane, not only where the face is.
+2. **Surfaces** lists the surfaces drawn in the Surfaces workspace; all that are shown are ticked. Untick any that should not close a space off. A surface counts only as far as it reaches: a gap leaves the space open. Surfaces that meet edge to edge count as closed. When you change a surface, the step is built again.
+3. With Exact Solids, **Bodies** chooses which bodies close off the spaces (none ticked: every body).
+4. **Enclosed cells** lists each closed space with its volume and shows it see-through in the view. Tick a cell to keep it. The bodies around it stay.
+
+A cell is a space cut out of the box around the bodies and surfaces that does not reach the outside of that box. A tube that is open at both ends encloses nothing until planes or bodies close it, and the step says "Nothing is enclosed". Example: a tube with a bore of radius 8, closed by plates at its ends 40 apart, has one cell of pi x 8² x 40 = 8042 mm³; the same tube left open, with two planes 15 apart across it, has one cell of pi x 8² x 15 = 3016 mm³.
+
+A kept cell is remembered by a point inside it, so it follows when sizes change. If a change leaves that point outside every cell, the step names the cell and you can remove it or tick a cell again.
+
+**Exact Solids decides what a kept cell becomes.** With it on, each kept cell is a body of its own, with exact volume. Without it the part is one solid: the whole part closes off the spaces, a kept cell is filled in and joined to the part, and curved walls are flat facets, so volumes are a little under the exact figure.
+
+**Surfaces and Exact Solids.** With Exact Solids on, flat and cylindrical surfaces cut with their true shapes, so volumes are exact. Any other surface shape is cut from its triangles, the part is then built as without Exact Solids, and the step says so. Without Exact Solids every surface is cut from its triangles: flat ones stay exact, curved ones give volumes a little off the exact figure. Gaps narrower than 0.1 mm may count as closed.
+
+Example: a cylinder surface of radius 10, crossed by two flat surfaces 40 apart, has one cell of pi x 10² x 40 = 12566 mm³. A part with a Boundary fill cannot be opened by an older PartCraft, which refuses the file as newer.
+
 ## Web
 
-{{ui:Web}} (More) makes thin walls from the open lines and arcs of a sketch, several at once: inside a hollow part, ribs that run from wall to wall.
+{{ui:Web}} (More) makes thin walls from the open lines, arcs, splines and elliptical arcs of a sketch, several at once: inside a hollow part, ribs that run from wall to wall. Webs along splines and ellipses are in the lab build (0.15).
 
-1. Draw the curves in a sketch on a plane across the part (lines and arcs, each chain open; several separate chains are fine). The walls rise along the sketch's normal across the whole part, like a rib's thickness in the other direction.
-2. Select the sketch and choose {{ui:More}}, then {{ui:Web}}. Set the **Thickness**, and on which side of the curve it lies: **centered**, **to the left**, **to the right**, or **on both sides** (twice the thickness). A chain is read from its lower-left end, so left and right follow the drawing. Corners between lines are mitred; an arc has to meet its neighbors tangentially.
+1. Draw the curves in a sketch on a plane across the part (lines, arcs, splines and parts of ellipses, each chain open; several separate chains are fine). The walls rise along the sketch's normal across the whole part, like a rib's thickness in the other direction.
+2. Select the sketch and choose {{ui:More}}, then {{ui:Web}}. Set the **Thickness**, and on which side of the curve it lies: **centered**, **to the left**, **to the right**, or **on both sides** (twice the thickness). A chain is read from its lower-left end, so left and right follow the drawing. Corners between lines are mitred; an arc, spline or ellipse has to meet its neighbors tangentially.
 3. **Join to the body** adds the walls to the body; with it off every wall is a body of its own.
 
-Each chain is carried on past both ends by a tangent line and cut by the body, as a rib is: the walls are the pieces the body closes in, so a wall runs on until it meets the faces that bound it; pieces that would run out of the part are dropped. A box 100 x 60 x 20 shelled 2 mm with one line across it at x 50 and a 4 mm centered web gains 4 x 56 x 18 = 4032 mm³. A **circle** is a closed thin wall: a ring around it, up to the faces that close it in (a circle of radius 10 on the floor of a tray, 4 mm centered, makes a ring from radius 8 to 12). A thickness that leaves no inner circle is refused and the radius is named. An ellipse, spline or conic in the sketch is not built: the whole part is built on the default kernel instead and the status line names the step. A part with several bodies is not built either. On a solid block there is no free space and the step says so. It needs Exact Solids.
+Each chain is carried on past both ends by a tangent line and cut by the body, as a rib is: the walls are the pieces the body closes in, so a wall runs on until it meets the faces that bound it; pieces that would run out of the part are dropped. A box 100 x 60 x 20 shelled 2 mm with one line across it at x 50 and a 4 mm centered web gains 4 x 56 x 18 = 4032 mm³. A **circle** is a closed thin wall: a ring around it, up to the faces that close it in (a circle of radius 10 on the floor of a tray, 4 mm centered, makes a ring from radius 8 to 12). A thickness that leaves no inner circle is refused and the radius is named. A **whole ellipse** or a **closed spline** makes a ring the same way. A wall along a spline or an ellipse keeps the set thickness, measured square to the curve: a side that lies on the curve is the curve itself, and an offset side is fitted to within 0.00001 mm, so the part is shown as approximate. A bend tighter than the offset is refused and its radius is named, as are a chain that crosses itself and walls that would cross. A conic in the sketch is not built: the whole part is built on the default kernel instead and the status line names the step. A part with several bodies is not built either. On a solid block there is no free space and the step says so. It needs Exact Solids.
 
 ## Panels from a body (0.14, in the lab)
 
@@ -231,6 +359,20 @@ The **Cut list** under the steps shows each board's name, length, width (the lon
 ## Remove a body
 
 {{ui:Remove body}} is a step in the history that leaves chosen bodies out of everything after it and out of the exports, without deleting what made them. Choose {{ui:More}}, then {{ui:Remove body}} (a click on a face first picks that face's body), and tick the **Bodies to remove**. Features before the step still build the body, so you can see it by rolling the history back or by suppressing the step; deleting or suppressing the step brings it back. Remove body is saved as file version 8.
+
+## Weld beads (0.15, in the lab)
+
+{{ui:Weld}} (Features, {{ui:More}}) makes weld beads as bodies on the joints between the bodies of a part, all joints in one step. It needs the Exact Solids add-on. Make the parts to be welded as separate bodies ({{ui:Extrude}} with {{ui:New body}}), then choose {{ui:Weld}}. In the PRO-cad1 Ribbon layout, press {{key:Ctrl+K}} and type **weld**. A worked example: [Try it: weld an upright to a base plate](topic:weld-a-plate).
+
+- **The joints** are listed in the panel, all ticked. Untick the ones you do not want welded. {{ui:Find joints}} ticks them all again, and {{ui:Untick all}} clears them.
+- **Fillet weld:** where two flat faces meet at an angle, a triangular bead with the {{ui:Fillet leg (mm)}} you type on each face.
+- **Edge weld:** where two plates lie in one plane and meet edge to edge, a rounded bead of the {{ui:Edge weld width (mm)}} and {{ui:Edge weld height (mm)}} you type, along the seam on each face. The height is at most half the width.
+- **{{ui:Bead}}:** {{ui:Continuous}}, or {{ui:Tacks}} of a {{ui:Tack length (mm)}} at a {{ui:Tack pitch (mm)}}, spread evenly over each joint. The panel gives the number of beads or tacks and their total length.
+- **{{ui:Largest gap (mm)}}:** bodies this far apart or closer are still joined. Across a gap the bead is made that much larger, so it reaches both.
+- **Something in the way:** where another body covers part of a joint, only the free stretches are welded.
+- With {{ui:Bodies to weld}} none ticked, every body counts. Beads are never taken as parts to weld.
+
+A bead is its own body: it is not joined to the plates, so it has its own volume and can be hidden, or exported alone. It is worked out again at every rebuild, so it follows when the parts change. Not made: welds on round or curved joints, joints between the parts of an assembly, flare groove, seam, spot and projection welds, and welding symbols on drawings from the beads.
 
 ## Copy along a path
 
@@ -256,7 +398,7 @@ Linear and circular patterns copy bodies too, with Exact Solids: tick **Copy bod
 ## Limits
 
 - Bodies need Exact Solids; the default kernel keeps one solid and says so.
-- Exact Solids builds a New body on extrude, revolve, sweep and loft, and Combine, Move body, Scale body, Split, Cells, Panels from a body, Web, Bounding body and Remove body. It does not build a path pattern along a spline, ellipse or conic, a Split by several lines or a curve, a Scale by different factors of a curved body, or a cut or intersect by a sweep or a loft when the part has several bodies; each of these makes the whole part fall back to the default kernel, said on the step and in the status line.
+- Exact Solids builds a New body on extrude, revolve, sweep and loft, and Combine, Move body, Scale body, Split, Cells, Panels from a body, Web, Bounding body and Remove body. It does not build a path pattern along a spline, ellipse or conic, a Scale by different factors of a curved body, or a cut or intersect by a sweep or a loft when the part has several bodies; each of these makes the whole part fall back to the default kernel, said on the step and in the status line.
 - A part with several bodies cannot be mirrored as a whole yet, and a {{ui:Rib}} needs a part with one body; mirror the features instead.
 - An extrude that adds a shape which stays clear of the body (or bodies) starts a body of its own; one that touches a body joins it, and one that touches two joins them into one. Choose **New body** to keep a shape separate even where it touches.
 - Combine works on solids only. Surface bodies are joined with {{ui:Stitch}}.

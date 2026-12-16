@@ -19,6 +19,7 @@ import { VIEWS, SCALES, PAPERS, scaleLabel, winAnsi, madeWith } from './drawing.
 import { zipStored } from './export.js';
 import { t } from './i18n.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
+import { filamentSlots } from './print3d.js';   // 0.15 MW.746
 
 const circle = (cx, cy, r, n = 48) => Array.from({ length: n }, (_, i) => {
   const a = 2 * Math.PI * i / n, b = 2 * Math.PI * (i + 1) / n;
@@ -149,7 +150,7 @@ const zUp = (x, y, z) => [x, -z, y];
 const Y_TO_Z = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
 const Z_TO_Y = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
 
-export function assembly3mf(name, parts, items) {
+export function assembly3mf(name, parts, items, colorNames = null, filaments = null) {   // filaments (0.15 MW.746) { '#rrggbb': printer filament number }
   const out = [];
   out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n <resources>\n`);
@@ -160,11 +161,14 @@ export function assembly3mf(name, parts, items) {
   const want = (pid, color) => { const k = pid + '|' + (color || ''); if (!ids.has(k)) { ids.set(k, objs.length); objs.push({ pid, color }); } return k; };
   for (const [pid, p] of parts) want(pid, hexOf(p.color));
   for (const it of items) it.key = want(it.pid, hexOf(it.color) || hexOf(parts.get(it.pid)?.color));
-  const palette = [...new Set(objs.map((o) => o.color).filter(Boolean))], base = palette.length ? 1 : 0;
-  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c) => `   <base name="${c}" displaycolor="${c}FF"/>\n`), '  </basematerials>\n');
+  const uses = new Map();
+  for (const o of objs) if (o.color) uses.set(o.color, (uses.get(o.color) || 0) + 1);
+  const { slots: palette, at } = filamentSlots([...uses].map(([color, n]) => ({ color, n })), filaments && Object.fromEntries(Object.entries(filaments).map(([k, v]) => [k.toUpperCase(), v])));
+  const base = palette.length ? 1 : 0;
+  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c, i) => (c ? `   <base name="${xmlEsc(colorNames?.[c.toLowerCase()] || c)}" displaycolor="${c}FF"/>\n` : `   <base name="unused filament ${i + 1}" displaycolor="#C8C8C8FF"/>\n`)), '  </basematerials>\n');   // i18n-ignore: written into the file
   objs.forEach((o, i) => {
     const p = parts.get(o.pid), n = base + i + 1;
-    out.push(`  <object id="${n}" type="model" name="${xmlEsc(p.name)}"${o.color ? ` pid="1" pindex="${palette.indexOf(o.color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
+    out.push(`  <object id="${n}" type="model" name="${xmlEsc(p.name)}"${o.color ? ` pid="1" pindex="${at.get(o.color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
     const P = p.mesh.positions, I = p.mesh.indices;
     // objects are stored in the part's own axes turned Z up; the item transform puts them in place
     for (let i2 = 0; i2 < P.length; i2 += 3) { const [x, y, z] = zUp(P[i2], P[i2 + 1], P[i2 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }

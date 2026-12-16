@@ -3,7 +3,7 @@ title: The view cube
 summary: Click a face, edge or corner of the cube in the corner of the view to look from there, drag it to orbit, turn the compass ring, step around a face-on view, and go home.
 section: tasks
 order: 11
-keywords: saved view, named view, save view, bookmark a view, camera, Alt+1, view cube, viewcube, cube, compass, north, home view, standard views, top, front, right, iso, corner, edge, orbit, rotate view, axis icon, corner indicator, navigation
+keywords: home view, set as home view, reset home view, opens at, roll view, level view, upright, tilt, saved view, named view, save view, bookmark a view, camera, Alt+1, view cube, viewcube, cube, compass, north, home view, standard views, top, front, right, iso, corner, edge, orbit, rotate view, axis icon, corner indicator, navigation
 ---
 
 The view cube sits at the top right of the 3D view (not while sketching or on the drawing sheet). It turns with the view, so it always shows which way you are looking: {{ui:Top}} is the part's +Y side (the Top plane), {{ui:Front}} the +Z side (the Front plane faces you when you look at it), {{ui:Right}} the +X side. It stays see-through until you point at it.
@@ -41,9 +41,25 @@ When you look straight at a face, small arrows appear round the cube:
 - The four **triangles** bring the face on that side to the front: the triangle above the cube shows the face that was at the top, and so on.
 - The two **curved arrows** at the top right turn the picture a quarter turn clockwise or counter-clockwise, without changing which face you look at. Use them to turn a plan so that a long wall runs across the screen.
 
-## Home
+## Home and saved views {#home}
 
-The house button at the top left of the cube goes back to the three-quarter view and fits the part in. {{key:Home}} does the same while the cube has the keyboard focus.
+The house button at the top left of the cube and {{key:Home}} go to the design's home view. A design that has none goes to the three-quarter view and fits the part in, as before. Home views, roll and {{ui:Level view}} are in the lab build of PartCraft.
+
+### Set the view a design opens at
+
+1. Turn, pan and zoom to what a person should see first.
+2. Right-click the view cube (or Tab to it and press the Menu key) and choose {{ui:Set as home view}}. The same command is under the arrow of the {{ui:Orientation}} group on the {{ui:View}} tab, under {{ui:Views}} in the CadCraft classic layout, and in Find a command ({{key:Mod+K}}).
+3. Save the file. It now opens at that view, and the house button and {{key:Home}} go there.
+
+To have the home view follow a saved view, open the {{ui:Views}} menu of the CadCraft classic layout, press the {{ui:⋯}} beside the name and choose {{ui:Set as home view}}. Then {{ui:Update to what I see now}} on that view moves the home view with it; deleting the view leaves the home view where it was.
+
+{{ui:Reset home view}} takes it away again. Setting and resetting change the file, and {{ui:Undo}} takes them back.
+
+A home view keeps the camera only: it does not hide or show anything. An assembly has its own home view; because it is a fixed camera, moving its parts does not move the view with them. An older PartCraft opens the file without the home view, and drops it if it saves it.
+
+## Roll and level
+
+{{key:Alt+left}} and {{key:Alt+right}} (Option on a Mac) roll the view about the line of sight, counterclockwise and clockwise. Without a keyboard, use {{ui:Roll view left}} and {{ui:Roll view right}} beside {{ui:Set as home view}} in the {{ui:Orientation}} group, or find them with Find a command. Each press is one **Roll step**: 15° at the start; change it in {{ui:Settings}} ({{key:Mod+,}}), {{ui:PartCraft}} tab, **Moving the view**. {{ui:Level view}} (right-click the cube, or the {{ui:Orientation}} group) stands the model upright again without moving your viewpoint. Looking straight down or straight up there is no upright to level to, and PartCraft says so. Rolling is in the 3D view only, not on a drawing sheet.
 
 ## Save a view by name
 
@@ -89,6 +105,7 @@ Hiding a single body of a part needs a kernel that tells bodies apart (the Exact
 | {{key:Enter}} or {{key:Space}} | look from the one chosen |
 | {{key:Shift+left}} / {{key:Shift+right}} | turn the view a quarter turn about the vertical axis |
 | {{key:Home}} | the home view |
+| Menu key | {{ui:Go to home view}}, {{ui:Set as home view}}, {{ui:Reset home view}}, {{ui:Level view}} |
 | {{key:Esc}} | leave the cube |
 
 Keys pressed on the cube stay with the cube: they do not start PartCraft tools.

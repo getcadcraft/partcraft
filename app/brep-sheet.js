@@ -92,6 +92,8 @@ export function installSheet(FEATURES, lib) {
 
   FEATURES.sheetflange = (f, ctx) => {
     const { oc, T, H } = ctx;
+    if (f.segments) fail(t('sheet.err.mesh_only'));
+    if (f.profile) fail(t('sheet.err.mesh_only'));   // a flange with its own outline: the mesh kernel builds it
     const sheet = sheetFor(ctx, f);
     const { A, e, u, v, len } = flangeFrame(ctx, f, sheet);
     const [o0, o1] = f.offsets, run = len - o0 - o1;
@@ -152,7 +154,7 @@ export function installSheet(FEATURES, lib) {
   };
 
   // 0.12 ORS4.3: the features added later are built by the mesh kernel only (sheet-mesh.js)
-  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetrip', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
+  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
 
   return { openChain };
 }

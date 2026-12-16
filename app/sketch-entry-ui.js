@@ -10,8 +10,11 @@ import * as LK from './sketch-link.js';
 import * as CV from './sketch-curves.js';
 import * as TX from './sketch-text.js';
 import { analyze } from './solver.js';
-import { fontIfLoaded } from './text-font.js';   // 0.14 MW.550: does the font have kerning pairs
+import { fontIfLoaded, hasStyle, knownMissing, BUNDLED } from './text-font.js';
+import { findFontFile, partFontFiles } from './text-font-file.js';   // 0.15 MW.708   // 0.14 MW.550: does the font have kerning pairs
+import { textFontPicker } from './text-font-picker.js';   // 0.15 MW.655
 import { el } from './ui-util.js';
+import * as PU from './part-units.js';   // 0.15 MW.738
 import { t } from './i18n.js';
 import { fmt } from './vec.js';
 
@@ -44,6 +47,68 @@ export function numericEntry(h) {
     ...field(t('app.num.add'), kind), ...inputs.flatMap(([label, inp]) => field(label, inp)),
     el('span'), el('button', { type: 'submit', className: 'pc-btn btn-line btn-xs-cc' }, t('app.num.add')));
   return el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.num.title')), form, el('p', { className: 'pc-note' }, t('app.num.note')));
+}
+
+/** 0.15 MW.738: "Fill a length" for the linear pattern, shown while that tool holds a selection: the length, the least gap and the
+ *  direction give the count and the step (sketch-link.js fillLength); the result is an ordinary linked linear pattern.
+ *  h: { sk, editor, field, status, renderProps, last: what was typed, kept across redraws }. */
+export function fillBlock({ sk, editor, field, status, renderProps, last }) {
+  const ids = editor.toolSel;
+  const inp = (key, kind) => el('input', { type: 'text', className: 'pc-input', id: 'pc-fill-' + key, autocomplete: 'off', inputMode: 'decimal', value: last[key] ?? '', dataset: { fill: key, kind } });
+  const length = inp('length', 'length'), gap = inp('gap', 'length'), angle = inp('angle', 'angle');
+  if (!angle.value) angle.value = '0';
+  // 0.15: an optional second direction (own length, least gap and angle) fills a rectangle
+  const two = el('input', { type: 'checkbox', checked: !!last.two, dataset: { fillTwo: '1' } });
+  const length2 = inp('length2', 'length'), gap2 = inp('gap2', 'length'), angle2 = inp('angle2', 'angle');
+  if (!angle2.value) { const a = Number(angle.value.replace(',', '.')); angle2.value = String((Number.isFinite(a) ? a : 0) + 90); }
+  const info = el('p', { className: 'pc-note', dataset: { fillInfo: '1' }, 'aria-live': 'polite' });
+  const make = el('button', { type: 'submit', className: 'pc-btn btn-plot btn-xs-cc is-primary', dataset: { fillMake: '1' } }, t('app.sketch.fill.make'));
+  const read = (i) => { const r = PU.read(i.value.trim(), i.dataset.kind); return r.ok ? r.value : NaN; };
+  const show = (v) => (PU.current() ? PU.show(v, 'length') : fmt(v, 4));
+  /** One direction: → { u, w, idle | bad | count, step, gap } */
+  const along = (len, least, ang) => {
+    const a = read(ang), u = LK.unitAt(Number.isFinite(a) ? a : 0), w = LK.extentAlong(sk, ids, u);
+    if (!len.value.trim() || !least.value.trim()) return { u, w, idle: true };
+    if (!Number.isFinite(a)) return { u, w, bad: 'angle' };
+    return { u, w, ...LK.fillLength(read(len), read(least), w) };
+  };
+  const work = () => {
+    last.length = length.value; last.gap = gap.value; last.angle = angle.value;
+    last.two = two.checked; last.length2 = length2.value; last.gap2 = gap2.value; last.angle2 = angle2.value;
+    const first = along(length, gap, angle);
+    if (!two.checked) return first;
+    const second = along(length2, gap2, angle2);
+    if (first.idle || first.bad) return first;
+    if (second.idle || second.bad) return { ...second, second: true };
+    if (Math.abs(first.u[0] * second.u[1] - first.u[1] * second.u[0]) < 1e-6) return { ...second, second: true, bad: 'parallel' };
+    if (first.count * second.count > LK.MAX_COUNT) return { ...first, bad: 'grid', c: first.count, r: second.count };
+    return { ...first, two: second };
+  };
+  const words = (r) => (r.idle ? t('app.sketch.fill.size', { w: show(r.w) })
+    : r.bad === 'short' ? t('app.sketch.fill.short', { w: show(r.w), need: show(r.need) })
+      : r.bad === 'many' ? t('app.sketch.fill.many', { n: r.count, max: LK.MAX_COUNT })
+        : r.bad === 'grid' ? t('app.sketch.fill.many_grid', { n: r.c * r.r, c: r.c, r: r.r, max: LK.MAX_COUNT })
+          : r.bad ? t('app.sketch.fill.bad.' + r.bad)
+            : r.two ? t('app.sketch.fill.result_two', { total: r.count * r.two.count, n: r.count, step: show(r.step), gap: show(r.gap), n2: r.two.count, step2: show(r.two.step), gap2: show(r.two.gap) })
+              : t('app.sketch.fill.result', { n: r.count, step: show(r.step), gap: show(r.gap), w: show(r.w) }));
+  const say = (r) => (r.second ? t('app.sketch.fill.second_says', { what: words(r) }) : words(r));
+  const second = [...field(t('app.sketch.fill.length2'), length2), ...field(t('app.sketch.fill.gap2'), gap2), ...field(t('app.sketch.fill.angle2'), angle2)];
+  const update = () => { for (const n of second) n.hidden = !two.checked; const r = work(); info.textContent = say(r); make.disabled = !!(r.idle || r.bad); return r; };
+  for (const i of [length, gap, angle, length2, gap2, angle2]) i.addEventListener('input', update);
+  two.addEventListener('change', update);
+  const form = el('form', { className: 'pc-props', dataset: { fillForm: '1' }, onsubmit: (e) => {
+    e.preventDefault();
+    const r = update();
+    if (r.idle || r.bad) { status(say(r)); return; }
+    const spec = { kind: 'linear', count: r.count, step: [r.u[0] * r.step, r.u[1] * r.step], ...(r.two ? { count2: r.two.count, step2: [r.two.u[0] * r.two.step, r.two.u[1] * r.two.step] } : {}) };
+    const done = editor.runTool(t('ui.sketch.op.lpattern'), (s2) => LK.addPattern(s2, ids, spec),
+      () => (r.two ? t('app.sketch.fill.done_two', { total: r.count * r.two.count, n: r.count, n2: r.two.count }) : t('app.sketch.fill.done', { n: r.count, step: show(r.step) })));
+    if (done) { editor.setTool('select'); editor.sel = new Set(done.made.filter((id) => S.byId(editor.sk, id)?.type !== 'point')); }
+    renderProps(); editor.draw();
+  } }, ...field(t('app.sketch.fill.length'), length), ...field(t('app.sketch.fill.gap'), gap), ...field(t('app.sketch.fill.angle'), angle),
+  el('label', { className: 'pc-check', style: 'grid-column:1/-1' }, two, t('app.sketch.fill.two')), ...second, el('span'), make);
+  update();
+  return el('div', { className: 'pc-block', dataset: { fillBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.fill.title')), form, info, el('p', { className: 'pc-note' }, t('app.sketch.fill.note')));
 }
 
 /** The linked pattern any of these entities belongs to (as an original or a copy). */
@@ -85,21 +150,34 @@ export function textBlocks({ sk, ids, editor, numInput, selectInput }) {
     const words = el('textarea', { className: 'pc-input', id: 'pc-text-words-' + id, rows: 3, maxLength: TX.MAX_CHARS, dataset: { textWords: id } }, r.text);
     words.value = r.text;
     const apply = () => editor.editText(id, { text: words.value });
-    words.addEventListener('change', apply);
+    // MW.702: the font list writes these words and stays open while they are typed. Applying redraws the panel (and would take the
+    // list with it), so words left with the list open are applied when it closes.
+    let waiting = false;
+    const fonts = textFontPicker({ el, id: 'pc-text-font-' + id, label: t('app.sketch.text.font'), font: r.font, family: r.family || '', file: r.file || '', fileName: r.fileName || '', files: partFontFiles(), onPick: (changes) => editor.editText(id, changes),
+      sample: () => words.value, keep: (n) => n === words, onClose: () => { if (waiting) { waiting = false; apply(); } } });
+    words.addEventListener('input', () => fonts.refreshSample());
+    words.addEventListener('change', () => { if (fonts.isOpen()) waiting = true; else apply(); });
     const rows = [
       el('div', { className: 'pc-dimrow' }, el('label', { htmlFor: words.id }, t('app.sketch.text.words')), words),
       el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { textApply: id }, onclick: apply }, t('app.sketch.text.apply'))),
-      row(t('app.sketch.text.font'), selectInput(TX.FAMILIES.map((f) => [f, t('app.sketch.text.font.' + f)]), r.font, (v) => editor.editText(id, { font: v }))),
+      el('div', { className: 'pc-dimrow' }, el('label', { htmlFor: `pc-text-font-${id}-btn` }, t('app.sketch.text.font')), fonts.root),
     ];
-    const tick = (label, on, key) => { const box = el('input', { type: 'checkbox', checked: on, dataset: { textFlag: key } }); box.addEventListener('change', () => editor.editText(id, { [key]: box.checked })); return el('label', { className: 'pc-check' }, box, label); };
+    // MW.708: a font file from disk, always offered (the answer where the browser cannot list the computer's fonts)
+    const pickFile = el('input', { type: 'file', accept: '.ttf,.otf,font/ttf,font/otf', hidden: true, dataset: { textFontFile: id } });
+    pickFile.addEventListener('change', () => { const f = pickFile.files && pickFile.files[0]; pickFile.value = ''; editor.useFontFile(id, f); });
+    rows.push(el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { textUseFile: id }, onclick: () => pickFile.click() }, t('app.sketch.text.use_file')), pickFile));
+    if (r.file) rows.push(el('p', { className: 'pc-note', dataset: { textFontNote: id } }, t(findFontFile(r.file) ? 'app.sketch.text.font_file' : 'app.sketch.text.font_file_missing', { name: r.fileName, fallback: BUNDLED[r.font].name })));
+    if (r.family) rows.push(el('p', { className: 'pc-note', dataset: { textFontNote: id } }, t(knownMissing(r.family) ? 'app.sketch.text.font_missing' : 'app.sketch.text.font_computer', { name: r.family, fallback: BUNDLED[r.font].name })));
+    const tick = (label, on, key) => { const box = el('input', { type: 'checkbox', checked: on, dataset: { textFlag: key } }); box.addEventListener('change', () => editor.editText(id, { [key]: box.checked })); if ((key === 'bold' || key === 'italic') && (r.file || (!on && !r.family && !hasStyle(r.font, key === 'bold' || !!r.bold, key === 'italic' || !!r.italic)))) box.disabled = true; return el('label', { className: 'pc-check' }, box, label); };
     rows.push(tick(t('app.sketch.text.bold'), !!r.bold, 'bold'), tick(t('app.sketch.text.italic'), !!r.italic, 'italic'));
+    if (!r.family && !r.file && !['bold', 'italic'].every((k) => hasStyle(r.font, k === 'bold', k === 'italic'))) rows.push(el('p', { className: 'pc-note', dataset: { textStyleNote: id } }, t('app.sketch.text.no_style', { name: BUNDLED[r.font].name })));
     const num = (key, label, opts) => { const i = numInput(r[key] ?? 0, (v) => editor.editText(id, { [key]: v }), opts); i.dataset.textField = key; return row(label, i); };
     rows.push(num('size', t('app.sketch.text.size'), { min: 0.01 }), num('x', t('app.sketch.text.x')), num('y', t('app.sketch.text.y')), num('angle', t('app.sketch.text.angle'), { kind: 'angle' }));
     rows.push(row(t('app.sketch.text.align'), selectInput(TX.ALIGNS.map((a) => [a, t('app.sketch.text.align.' + a)]), r.align, (v) => editor.editText(id, { align: v }))));
     // 0.14 MW.550: kerning from the font, letter spacing, equal-width figures
     rows.push(tick(t('app.sketch.text.kern'), !!r.kern, 'kern'), num('tracking', t('app.sketch.text.tracking'), { min: -20, max: 200 }), tick(t('app.sketch.text.tabular'), !!r.tabular, 'tabular'),
       el('p', { className: 'pc-note' }, t('app.sketch.text.spacing_note')));
-    if (r.kern && fontIfLoaded(r.font, r.bold, r.italic)?.kernPairs === 0) rows.push(el('p', { className: 'pc-note', dataset: { textKernNone: id } }, t('app.sketch.text.kern_none')));
+    if (r.kern && fontIfLoaded(r.font, r.bold, r.italic, r.family, r.file)?.kernPairs === 0) rows.push(el('p', { className: 'pc-note', dataset: { textKernNone: id } }, t('app.sketch.text.kern_none')));
     // 0.13 MW.37: stencil bridges (sketch-text-stencil.js)
     const st = r.stencil, setSt = (changes) => { const n = { width: 1.5, count: 1, angle: 0, ...(st || {}), ...changes }; if (!n.height) delete n.height; return editor.editText(id, { stencil: n }); };
     const stBox = el('input', { type: 'checkbox', checked: !!st, dataset: { textStencil: id } });
@@ -132,8 +210,14 @@ export function shapeBlocks({ sk, ids, editor, numInput, renderProps, status }) 
   const run = (label, fn, done) => { editor.runTool(label, fn, done || (() => t('ui.sketch.done', { what: label }))); renderProps(); editor.draw(); };
   for (const pat of patternsOf(sk, ids).slice(0, 4)) {
     const change = (changes) => run(t('app.sketch.op.pattern_change'), (s2) => { LK.setPattern(s2, pat.id, changes); return null; });
-    const rows = [row(t('app.sketch.pattern.count'), numInput(pat.count, (v) => change({ count: Math.round(v) }), { min: 2, kind: 'count' }))];
+    const rows = [row(t(pat.count2 ? 'app.sketch.pattern.count_first' : 'app.sketch.pattern.count'), numInput(pat.count, (v) => change({ count: Math.round(v) }), { min: 2, kind: 'count' }))];
     if (pat.kind === 'linear') rows.push(row(t('app.sketch.pattern.step_x'), numInput(pat.step[0], (v) => change({ step: [v, pat.step[1]] }))), row(t('app.sketch.pattern.step_y'), numInput(pat.step[1], (v) => change({ step: [pat.step[0], v] }))));
+    if (pat.kind === 'linear' && pat.count2) {   // 0.15: the second direction of a grid
+      const c2 = numInput(pat.count2, (v) => change({ count2: Math.round(v) }), { min: 2, kind: 'count' });
+      const x2 = numInput(pat.step2[0], (v) => change({ step2: [v, pat.step2[1]] })), y2 = numInput(pat.step2[1], (v) => change({ step2: [pat.step2[0], v] }));
+      c2.dataset.patternSecond = 'count'; x2.dataset.patternSecond = 'x'; y2.dataset.patternSecond = 'y';
+      rows.push(row(t('app.sketch.pattern.count_second'), c2), row(t('app.sketch.pattern.step2_x'), x2), row(t('app.sketch.pattern.step2_y'), y2));
+    }
     if (pat.kind === 'circular') rows.push(row(t('app.sketch.pattern.angle'), numInput(pat.angle, (v) => change({ angle: v }), { min: 0, kind: 'angle' })));
     if (pat.kind === 'curve') {
       const inp = numInput(pat.spacing ?? 0, (v) => change({ spacing: v > 0 ? v : null }), { min: 0 });

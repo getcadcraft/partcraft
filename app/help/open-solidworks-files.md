@@ -54,3 +54,7 @@ When a file does not open, or the report says that faces were filled or gaps clo
 A part with many threads or other long curved faces can take a minute or more to read, and the page does not respond while it works. PartCraft stops a part that takes too long and says so.
 
 SolidWorks is named here only to say which files PartCraft opens. CadCraft is independent of Dassault Systèmes and not affiliated with it or endorsed by it. PartCraft uses none of its software. SolidWorks is a registered trademark of Dassault Systèmes.
+
+## Open report
+
+The [Open report](topic:open-report) keeps what was read and what was left out with the part, and saves it as text or JSON.

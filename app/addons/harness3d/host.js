@@ -5,7 +5,7 @@
  * (api.model.addBodies, one undo step, replaced on the next run). The model itself is never changed. If this build cannot give the mesh the panel says so
  * and an OBJ or STL file can be read instead.
  */
-import { tubeMesh } from './lib/harness.js';
+import { groupMesh, clipMesh } from './lib/harness.js';
 
 const COLORS = ['#c2410c', '#1f6fd0', '#2e9a48', '#7d4bc2', '#b45309', '#0e7490'];
 
@@ -30,19 +30,22 @@ export function makeHost(api) {
   const t = api.t;
   return {
     id: 'partcraft', notes: [t('harness3d.part.note')],
+    // add-on API 1.7: one click on the model. PartCraft answers in its own millimeters, Y up, which are the panel's axes here (the open part is read the same way).
+    pickPoint: api.model && typeof api.model.pickPoint === 'function' ? async (opts) => { const hit = await api.model.pickPoint(opts); return hit ? { at: hit.point, normal: hit.normal } : null; } : undefined,
     async readAssembly() {
       if (!api.part || typeof api.part.mesh !== 'function') throw new Error(t('harness3d.part.nomesh'));
       const body = meshToBody(await api.part.mesh());
       if (!body) throw new Error(t('harness3d.part.empty'));
       return { bodies: [body], name: t('harness3d.part.name') };
     },
-    async show(groups, options) {
+    async show(groups, options, clips = []) {
       if (!api.model || typeof api.model.addBodies !== 'function') throw new Error(t('harness3d.part.nobodies'));
-      const bodies = groups.map((g, i) => ({ name: g.from + ' - ' + g.to, color: COLORS[i % COLORS.length], mesh: tubeMesh(g.points, Math.max(0.3, g.od / 2), 8) }));
+      const bodies = groups.map((g, i) => ({ name: g.from + ' - ' + g.to, color: COLORS[i % COLORS.length], mesh: groupMesh(g) }));
       if (!bodies.length) throw new Error(t('harness3d.part.nopaths'));
+      for (const c of clips) bodies.push({ name: t('harness3d.via.clip', { size: c.size }) + ' ' + c.id, color: '#475569', mesh: clipMesh(c.at, c.normal, c.along, c.size) });
       const n = await api.model.addBodies('harness', bodies, { name: t('harness3d.part.group'), label: t('harness3d.part.label'), fit: false });
       void options;
-      return t('harness3d.part.shown', { n: n ?? bodies.length });
+      return t('harness3d.part.shown', { n: groups.length });
     },
   };
 }

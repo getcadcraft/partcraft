@@ -1,6 +1,6 @@
 ---
 title: Gears and knurl: toothed gears from a module and a tooth count
-summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift, belts and pulleys are not built.
+summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift and belts are not built; V, rope and timing belt pulleys are in Printed hardware.
 section: tasks
 order: 66
 keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
@@ -78,7 +78,7 @@ A gear (spur, helical, herringbone) or a face coupling can have a **Bore shape**
 ### What it does not do
 
 - The flanks are facets exactly on the involute: how many follows the **Curves** setting, so a volume is a little under the exact one. No strength, wear or life of a gear is worked out; the numbers are geometry only.
-- Spiral bevel and hypoid gears, globoid worms, belts and pulleys, and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
+- Spiral bevel and hypoid gears, globoid worms, belts (V, rope and timing belt [pulleys](topic:printed-hardware) are in Printed hardware), and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
 - With Exact Solids on, a part with a gear is built by the mesh kernel as a whole, and the app says so.
 
 ## Bevel, crown and worm gears, cycloidal teeth, and the meshing pair
@@ -117,7 +117,7 @@ Both bodies belong to the one feature. **Add** adds both, **Cut** cuts both, and
 
 ### What these do not do
 
-- Spiral bevel, hypoid and globoid worms, profile shift, belts and pulleys are not built.
+- Spiral bevel, hypoid and globoid worms, profile shift and belts are not built. V, rope and timing belt [pulleys](topic:printed-hardware) are a Printed hardware kind.
 - No torque, strength, wear or life is worked out. A printed or cut pair under load has not been tried; only that the two bodies seat in the model without overlap, with the backlash typed.
 
 ## Face coupling: two discs that lock at every tooth

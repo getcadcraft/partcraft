@@ -67,6 +67,8 @@ Click in the view first so it has the keyboard focus.
 
 | Key | Action |
 |---|---|
+| {{key:Home}} | The home view saved with the design, else isometric and fitted. See [Home and saved views](topic:view-cube#home) |
+| {{key:Alt+left}} / {{key:Alt+right}} | Roll the view counterclockwise / clockwise by the roll step (Option on a Mac). {{ui:Level view}} sets it upright: see [Roll and level](topic:view-cube#roll-and-level) |
 | {{key:Left}} {{key:Right}} {{key:Up}} {{key:Down}} | Turn the view 15 degrees |
 | {{key:Shift+Left}} and the other arrows | Pan |
 | {{key:Plus}} or {{key:=}} | Zoom in |
@@ -226,11 +228,13 @@ Move lives in the Features group's {{ui:More}} menu as {{ui:Move body}}, in the 
 
 While the working card is on screen, {{key:Esc}} does what its Stop button does: it stops that job (the newest card, if several are up). It does nothing to a card that has no Stop button, and a text box or a dialog that has the focus keeps its own {{key:Esc}}. Work that never opens the card is not covered.
 
+Some long jobs that run in the background, such as reading a Revit or STEP file with its add-on, also have a {{ui:Hide}} button on the card. Press it to keep working: the card becomes a small pill at the bottom right that says how many jobs run, with the newest one's name and progress. Press the pill (or reach it with {{key:Tab}} and press {{key:Enter}}) to list the jobs, each with {{ui:Stop}} where it can be stopped, and {{ui:Show}} to bring its card back. {{key:Esc}} closes the list and never stops a hidden job. When a hidden job ends, is stopped or fails, a short note says so, and the sound for long jobs plays if you turned it on in Settings. A job that needs the whole window has no {{ui:Hide}}.
+
 ## Find a command: other words, pins, typing over the view
 
 {{key:Ctrl+K}} opens Find a command. Besides a command's own name it knows the words other programs use for it, such as "pad" or "pocket", and the line under the name says **matches: the word**. A match on the name itself always ranks first, and every word you type must still match. The word lists are a first guess from common usage and have not yet been checked with daily users of those programs.
 
 - **Pin** a command with the star on its row: up to six, shown first when the box is empty. Drag a pinned row, or press {{key:Alt+Up}} or {{key:Alt+Down}}, to reorder them. Pins are kept in this browser, for each app.
-- **Options** are behind the gear in the box. **Open by typing** (off by default): with the view focused and no box or command line waiting for typing, a letter opens the box with that letter. A single-key command of your key set always wins, so that letter still runs the command. **Open at the pointer** opens the box where the pointer is, kept inside the window. **Your own words** adds a word of yours for a command, and removes it again.
+- **Options** are behind the gear in the box. **Open by typing** (off by default): with the view focused and no box or command line waiting for typing, a letter opens the box with that letter. A single-key command of your key set always wins, so that letter still runs the command. In an open sketch the sketch's own tool letters (such as L, R, C, D and Q) keep working too. **Open at the pointer** opens the box where the pointer is, kept inside the window. **Your own words** adds a word of yours for a command, and removes it again.
 
 Reading another program's shortcut or alias file is not built.

@@ -3,7 +3,7 @@ title: Export for printing, STEP and DXF
 summary: Export the part as STL or 3MF for 3D printing, as GLB, OBJ or PLY for web pages and renderers, as an exact STEP solid for other CAD and CAM programs, and a sketch or a flat face as DXF for laser and waterjet cutting.
 section: tasks
 order: 130
-keywords: export, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, step, stp, brep, opencascade, exact step, b-rep, ap242, ap214, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks
+keywords: export, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, colors in 3mf, multi color print, multicolor, filament, one color, merge colors, filament number, face color, color a face, color one face, paint a face, step, stp, brep, opencascade, exact step, material in step, density, b-rep, ap242, ap214, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks
 ---
 
 Exports are copies in other formats. Keep the `.partcraft.json` file too: it is the only file PartCraft can open again and edit.
@@ -32,15 +32,44 @@ To hand a design to a colleague or a supplier, choose {{ui:Export}} › {{ui:Sav
 - A package is not opened as a whole: unzip it and open the files in it. Files that are not part of what is on screen are not collected.
 - It has not been tried with assemblies of several hundred parts.
 
+## Many files at once
+
+{{ui:File}} › {{ui:Several files…}} writes STEP, 3MF, STL, drawing PDF and DXF for many part and assembly files in one run: see [Several files](topic:several-files).
+
+## Chord tolerance of a mesh export
+
+Beside **Curves**, in the part's properties (click empty space so nothing is selected), {{ui:Chord tolerance (mm)}} sets how close the facets of an exported mesh must be: no curved face strays further than the value you type from the true surface. It applies to STL, 3MF, OBJ, GLB, PLY, FBX and faceted STEP, also on Export on every save, and to the same exports of an assembly. Empty the box to let **Curves** decide again.
+
+- The value is kept in this browser and used for every part. Typing it changes neither the view nor the saved part: the export is built from a copy.
+- The status bar says what was used, for example "Chord tolerance 0.05 mm: 100 facets per turn." A larger tolerance can use fewer facets than **Curves**, so the file is smaller.
+- The facet count comes from the largest radius, and is at least 16 and at most 512 per turn. When 512 is not enough, the status bar says so and gives the distance that was reached. Some faces are always made with a fixed number of facets; if those stray further, that is said too.
+- On free-form faces (from a spline) the distance is estimated, not measured.
+- With Exact Solids on, the tolerance goes to the exact kernel, which makes the facets itself.
+- Imported meshes are written as they are.
+- A large radius with a small tolerance takes longer to build and gives a larger file.
+
 ## For 3D printing: STL or 3MF
+
+A part with cosmetic threads asks first whether to cut them in the file: see [Cut cosmetic threads in the exported file only](topic:threads). STEP, OBJ, GLB, PLY and FBX ask the same.
 
 Bodies you marked as [reference bodies](topic:bodies) are left out of every export here; a small window says how many and can include them this time.
 
-1. Optional: for smooth round surfaces, click empty space so nothing is selected and set **Curves** to **Fine (128 per turn)** or **Very fine (256 per turn)** in the right panel. STL and 3MF are always made of triangles.
+1. Optional: for smooth round surfaces, click empty space so nothing is selected and set **Curves** to **Fine (128 per turn)** or **Very fine (256 per turn)** in the right panel, or type a {{ui:Chord tolerance (mm)}} (see below). STL and 3MF are always made of triangles.
 2. Choose {{ui:Export}}, then {{ui:STL, for 3D printing}} or {{ui:3MF, for 3D printing}}.
 3. The file downloads. The status bar says, for example, "Exported Part1.stl (binary, mm, Z up, 1536 triangles)."
 
-**Colors in a 3MF.** A part that has a finish color (Render finishes) is written with that color, one named object for each body. An assembly is written as one named object for each part, with the part's finish color (or the color of the copy). A part opened from a STEP file with colors keeps one object for each color. A part with no chosen color is written as before. Some slicers ask you to assign a filament to each object; the objects arrive named and separate. Painting single faces or bodies of a modeled part is not built, and a slicer project file with filament settings is not written.
+**Colors in a 3MF.** A part that has a finish color (Render finishes) is written with that color, one named object for each body. An assembly is written as one named object for each part, with the part's finish color (or the color of the copy). A part opened from a STEP file with colors keeps one object for each color. A part with no chosen color is written as before, unless single faces have a color (below). Some slicers ask you to assign a filament to each object; the objects arrive named and separate.
+
+When there are colors to write, a {{ui:3MF colors}} window opens first:
+
+- {{ui:Colors: keep}} or {{ui:one color}}. One color writes one plain object, as a part without colors is written.
+- The colors found, each with a swatch, the number of objects that have it (of triangles, when faces have colors) and a box for its name. The name you type (a filament, for example) goes into the file as the name of that color.
+- A {{ui:Filament}} number for each color (1 to 32). The file lists its colors in that order; a number nothing uses is written as a gray placeholder, so later ones keep their place. Colors without a number take the lowest free ones, and two colors with one number print as one. The file only holds the order: check the assignment in your slicer.
+- {{ui:Merge close colors down to}} 2 to 16 colors: a color joins the nearest one that stays, and the colors on the most objects stay.
+
+The choice of keep or one color, the number of colors and the filament numbers are remembered in this browser; names are not. A part also keeps its filament numbers in its own file (lab build): they are written when you close the window after changing one, or when you export, and one {{ui:Undo}} takes the change back. Save the part to keep them. When you open the part elsewhere the file's numbers show first; a color the file does not name takes the number this browser remembers, if the file does not use it. An older PartCraft cannot open a part that holds filament numbers ({{ui:Save for 0.10}} leaves them out). An assembly's numbers stay in this browser only. Export on every save and the assistant export ask nothing, and use the part's own numbers where it has them. A file saved with {{ui:Save as a web page}} offers a 3MF of the shape only, without colors. A slicer project file with filament settings is not written.
+
+**Colors on single faces.** Click a face of a part and pick one of the filament colors under {{ui:Color}} in the right panel, or any color with {{ui:Other color}}; {{ui:No color}} takes it off. {{key:Shift}}-click more faces to color them together. The color follows its face by name when the part changes, is saved in the part file, shows on the part and goes into the 3MF on that face's triangles. A face that is gone (its feature deleted or suppressed, or cut away) shows no color, and a line says how many; {{ui:Remove all face colors}} is in the part's properties. STL, STEP, OBJ, GLB and the other formats, pictures from the Render workspace, the scale and split-for-printing exports and an assembly's 3MF do not carry face colors.
 
 Both formats are **Z up**, as printers and slicers expect. PartCraft's own world is Y up, so the export turns the part: what points up in PartCraft (square to the Top plane) points up in the slicer, and a part sketched on the Top plane lies flat on the bed. Set the final orientation in your slicer if needed.
 
@@ -89,6 +118,23 @@ What is exact and what is not:
 It was checked by reading the files back in OpenCascade, which reports valid solids with the volumes worked out by hand. It has not been opened yet in every CAD or CAM program; if one refuses a file, {{ui:STEP (faceted, mesh kernel)}} writes the same shape as flat faces (in PartCraft's own axes, Y up), and please tell us through {{ui:Help}} › {{ui:Report a problem}}.
 
 For machining, the Manufacture workspace also writes the exact solid in the setup's own work coordinates: see [Make toolpaths and G-code](topic:manufacture#exact-step-for-the-shop).
+
+## Material and density in a STEP file (0.15, in the lab)
+
+A part's material and its density can travel in the STEP file, so whoever opens it in PartCraft gets the mass at once.
+
+1. In the Part panel, choose a **Material**.
+2. Choose {{ui:Export}}, then {{ui:STEP AP242 (exact solid)}} or {{ui:STEP AP214 (exact solid)}}. The status bar adds, for example, "With material Steel (A36)."
+3. [Open the file](topic:import-step#material-of-the-file): the Open box names the material and density, and the part takes them.
+
+The file holds a material designation on the product definition, a "material name" property, and a "density" property in kg/m³ with its unit written out (mass in kilograms, length in meters to the power of minus three). Steel at 7.85 g/cm³ is written as 7850. A part with no material gives the same file as before.
+
+The limits:
+
+- The STEP files made by {{ui:Save a package…}}, {{ui:Several files…}}, {{ui:STEP (faceted, mesh kernel)}} and the Manufacture workspace's {{ui:Exact STEP (work coordinates)}} do not carry the material. Use the two exports above. (The package also holds the part file, which keeps the material.)
+- One material for the part. Assemblies are not written as exact STEP, and a different material for each solid is not kept.
+- Stiffness, strength and thermal values are not written.
+- Reading the material back has been tried only with files PartCraft wrote. It has not been tried in other CAD programs or checked with an outside STEP reader.
 
 
 ## For programs that read IGES

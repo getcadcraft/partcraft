@@ -105,6 +105,16 @@ section('section view: planes');
   const f1 = SE.flipSection(s1);
   ok(f1.n.join() === '0,0,-1' && f1.c === -20, 'Cut away the other side: the same plane, n and c negated');
   ok(throws(() => SE.faceSection({ type: 'cylinder', axis: [0, 0, 1] }), new RegExp(EN['section.need_flat'])) && throws(() => SE.faceSection({ type: 'plane', n: [0, 0, 0], o: [0, 0, 0] }), new RegExp(EN['section.no_direction'])), 'a curved face or a face with no normal is refused in words');
+  // 0.15 MW.838: the plane facing the view, for three view directions and a box off the origin (middle 110, 220, 330)
+  const off = { min: [100, 200, 300], max: [120, 240, 360] }, mid = [110, 220, 330];
+  for (const dir of [[0, 0, 1], [3, 4, 0], [1, 1, 1]]) {
+    const L = Math.hypot(...dir), n = dir.map((v) => v / L), m = n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2], h = 10 * n[0] + 20 * n[1] + 30 * n[2];
+    const p = SE.viewSection(dir, off, 5), r3 = SE.viewDepthRange(dir, off);
+    ok(p.n.every((v, k) => near(v, n[k])) && near(p.c, m + 5) && near(r3[0], -h) && near(r3[1], h), `facing the view from (${dir}): n toward the eye, c = middle + 5, depth ${r3.map((v) => +v.toFixed(6))}`);
+    // the sign: a point 6 mm from the middle toward the eye is cut away (n·p > c), one 4 mm toward it stays
+    const along = (d) => n.reduce((a, v, k) => a + v * (mid[k] + v * d), 0);
+    ok(along(6) > p.c && along(4) < p.c, `from (${dir}) the side toward the eye is the one cut away`);
+  }
 }
 
 // =========================================================================================
@@ -909,7 +919,7 @@ section('clipboard: copy, paste, duplicate (sketch geometry, features, assembly 
 
   // features: copy a sketch-based feature (with its sketch) into this part and into another
   const fl = F.flange();
-  ok(throws(() => C.copyFeature(fl.part, fl.ids.pattern), /cannot be copied/), 'a circular pattern cannot be copied (it hangs on picked geometry); the reason says so');
+  ok(throws(() => C.copyFeature(fl.part, fl.ids.pattern), /without what it repeats/), 'a circular pattern alone is refused, naming the step it repeats');
   const hc = C.copyFeature(fl.part, fl.ids.hole);
   ok(hc.features.length === 2 && hc.features[0].type === 'sketch' && hc.features[1].type === 'hole', 'copying a hole brings its sketch');
   const hcBack = C.readClip(JSON.stringify(hc));
@@ -1268,6 +1278,7 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
   delete fl.part.drawing;
 }
 
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-connectors.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'connectors (MW.370): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });
@@ -1281,6 +1292,7 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-sheetmetal.mjs'))
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-asm.mjs'))).runOrs4AsmTests({ ok, section, M });   // 0.12 ORS4.4, ORS4.6 (lane asm): sub-assemblies, couplings, contact stop, robot files
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-fasten.mjs'))).runOrs4FastenTests({ ok, section, M });   // 0.12 ORS4.16 (lane fasten): fastener stacks, remembered mates, coped corners
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sheet.mjs'))).runOrs4SheetTests({ ok, section, M });   // 0.12 ORS4.3 (lane sheet): sheet metal on the mesh kernel, flat lengths against hand-worked bend allowances
+await (await import(path.join(REPO, 'tools/partcraft-test/test-sheet-rebend.mjs'))).runSheetRebendTests({ ok, section, M });   // 0.15 MW.896: a new inside radius for the bends of a converted solid
 await (await import(path.join(REPO, 'tools/partcraft-test/test-mw178.mjs'))).runMw178Tests({ ok, section, M });   // 0.14 MW.178: hatch per part, uncut parts, drawing colors
 await (await import(path.join(REPO, 'tools/partcraft-test/test-nest.mjs'))).runNestTests({ ok, section, oc, skip });   // 0.6 LC.17 (session lc-make)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-offcuts.mjs'))).runOffcutTests({ ok, section });   // 0.7 SU.755 (offcut stock)
@@ -1300,6 +1312,7 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-config-rules.mjs'
 await (await import(path.join(REPO, 'tools/partcraft-test/test-web-page.mjs'))).runWebPageTests({ ok, section });   // 0.14 MW.157: Save as a web page
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stdparts.mjs'))).runStdPartsTests({ ok, section, M });   // 0.5 MQ.4
 await (await import(path.join(REPO, 'tools/partcraft-test/test-joints.mjs'))).runJointTests({ ok, section, M });   // 0.4 P19
+await (await import(path.join(REPO, 'tools/partcraft-test/test-tangent-joint.mjs'))).runTangentTests({ ok, section, M });   // MW.82
 await (await import(path.join(REPO, 'tools/partcraft-test/test-asm-loops.mjs'))).runAsmLoopTests({ ok, section, M });   // 0.7 D7.40 (session part-08)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-rib.mjs'))).runRibTests({ ok, section, oc });   // 0.4 P20
 await (await import(path.join(REPO, 'tools/partcraft-test/test-weldment.mjs'))).runWeldmentTests({ ok, section, M });   // 0.7 D7.50 (session part-08)
@@ -1309,6 +1322,8 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-param-uses.mjs'))
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-parallel.mjs'))).runSelectParallelTests({ ok, section, M });   // 0.14 MW.120
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-rules.mjs'))).runSelectRulesTests({ ok, section, M });   // 0.14 MW.309
 await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-width.mjs'))).runFilletWidthTests({ ok, section, M, oc });   // 0.14 MW.136
+await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-full-round.mjs'))).runFilletFullRoundTests({ ok, section, M });   // 0.15 MW.891
+await (await import(path.join(REPO, 'tools/partcraft-test/test-shell-walls.mjs'))).runShellWallsTests({ ok, section, M });   // 0.15 MW.894
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ifc-export.mjs'))).runIfcExportTests({ ok, section, skip, keep: KEEP });   // 0.5 WL.32
 await (await import(path.join(REPO, 'tools/partcraft-test/test-clash-filters.mjs'))).runClashFilterTests({ ok, section, M });   // 0.5 WL.33
 await (await import(path.join(REPO, 'tools/partcraft-test/test-analysis.mjs'))).runAnalysisTests({ ok, section, M, oc });   // 0.4 P21

@@ -24,9 +24,10 @@
  *   dropInstanceFromStates(asm, id)
  */
 import { t } from './i18n.js';
+import { TANGENT_KEYS } from './asm-tangent.js';   // MW.82
 
 export const MAX_STATES = 200;
-export const VALUE_KEYS = ['angle', 'offset', 'dx', 'dy', 'tiltX', 'tiltY', 'slide', 'slotDir'];
+export const VALUE_KEYS = ['angle', 'offset', 'dx', 'dy', 'tiltX', 'tiltY', 'slide', 'slotDir', 'ox', 'oy', ...TANGENT_KEYS];   // ox, oy: 0.15 MW.743 (present only on a joint that has them)
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
 const clean = (s, max = 60) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);

@@ -48,6 +48,7 @@ The window shows the hole with hatched material on both sides of it.
 ## Good to know
 
 - All three follow the part. Move a hole and the section and the window are cut again.
+- To draw only the cut shapes of the legs, without the outlines behind them, select the stepped section and set **Shows** in its panel. See [Show the cut shape alone](topic:drawing-pdf#show-the-cut-shape-alone-removed-and-revolved-sections).
 - While you draw the stepped line, {{key:Backspace}} takes back the last point and {{key:Esc}} gives the tool up. {{ui:Undo}} takes back a finished view.
 - Nothing warns you if a step passes through a hole, so place the steps in plain material.
 - The view on a face is not lined up with another view. Drag it where you want it.

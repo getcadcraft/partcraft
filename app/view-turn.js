@@ -20,12 +20,13 @@
 export const SETS = ['partcraft', 'right', 'middle', 'both', 'click', 'own'];
 export const ACTIONS = ['orbit', 'pan', 'zoom', 'none'];
 export const STEPS = [0, 5, 10, 15, 30, 45, 90];
+export const ROLL_STEPS = [5, 10, 15, 30, 45, 90];   // MW.664: Alt+Left / Alt+Right
 export const SPEED_MIN = 0.25, SPEED_MAX = 4;
 
 export const VIEW_DEFAULTS = Object.freeze({
   turnStyle: 'upright', turnSpeed: 1, panSpeed: 1, zoomSpeed: 1,
   mouseSet: 'partcraft', ownButtons: Object.freeze({ left: 'orbit', middle: 'pan', right: 'pan' }),
-  touchTwo: 'pan', turnStep: 15, aboutSel: false,
+  touchTwo: 'pan', turnStep: 15, rollStep: 15, aboutSel: false,
 });
 
 export function cleanView(v, base = VIEW_DEFAULTS) {
@@ -42,6 +43,7 @@ export function cleanView(v, base = VIEW_DEFAULTS) {
     ownButtons: { left: act('left'), middle: act('middle'), right: act('right') },
     touchTwo: o.touchTwo === 'turn' || o.touchTwo === 'pan' ? o.touchTwo : base.touchTwo,
     turnStep: STEPS.includes(o.turnStep) ? o.turnStep : base.turnStep,
+    rollStep: ROLL_STEPS.includes(o.rollStep) ? o.rollStep : base.rollStep,
     aboutSel: typeof o.aboutSel === 'boolean' ? o.aboutSel : base.aboutSel,   // 0.14 MW.467: turn about the middle of the selection
   };
 }
@@ -143,6 +145,22 @@ export function qSnap(q, stepDeg) {
   if (s < 1e-15) return [0, 0, 0, 1];
   const a = snapAngle(2 * Math.atan2(s, q[3] * sign), stepDeg);
   return qFromVector(v.map((x) => x / s * a));
+}
+
+// ---------------------------------------------------------------- roll and level (MW.664). dir = from the eye towards the model
+const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+const flat = (v, d) => { const k = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return [v[0] - k * d[0], v[1] - k * d[1], v[2] - k * d[2]]; };
+/** The screen's up after rolling the picture by deg about the line of sight; positive = the picture turns clockwise. */
+export function rollUp(dir, up, deg) {
+  const d = unit(dir), u = unit(flat(up, d));
+  const r = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];   // screen right
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return unit([0, 1, 2].map((i) => u[i] * c - r[i] * s));
+}
+/** Upright: the model's up (+Y) seen square to the line of sight, or null when looking straight down or up along it. */
+export function levelUp(dir, modelUp = [0, 1, 0]) {
+  const d = unit(dir), u = flat(unit(modelUp), d);
+  return Math.hypot(u[0], u[1], u[2]) < 0.015 ? null : unit(u);   // within 0.86° of straight down or up: no level to speak of
 }
 
 /**

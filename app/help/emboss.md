@@ -36,6 +36,7 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 | Setting | What it does |
 |---|---|
 | Sketch | The pattern: its closed loops, its text, or both. Use the closed shapes the sketch tools make, and text from the Text tool. A hole inside a loop stays a hole. |
+| Source (0.15, in the lab) | **The sketch's own shapes**, or **Picture: name**: the chosen drawing of a [picture parameter](topic:parameters) is fitted into the box around the sketch's shapes, proportions kept. Choosing another drawing in the Parameters table swaps the artwork. Shown once the part has a picture parameter. |
 | Mode | **Raised** adds material above the face; **Cut** removes material below it. A raised pattern on a bore wall stands out towards the axis. **Flush** (0.14, in the lab) cuts like Cut and keeps the removed volume as a separate piece in the **Fill color** you choose, so the top stays level and the letters are a second color. |
 | Fill color (Flush) | The color of the inlay piece. The card prints the inlay's volume on its own line; the part's volume stays the part without the inlay. |
 | Method | **Project** for a flat face, **Wrap** for a cylinder or a cone. The first face you pick sets it. A flat face with Wrap, or a round face with Project, says so in words and builds nothing. |

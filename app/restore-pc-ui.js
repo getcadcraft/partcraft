@@ -154,6 +154,20 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
     return true;
   }
 
+  /** 0.15 MW.731: all points away, after asking, as ONE undo step. */
+  async function removeAll() {
+    const d = RP.readData(part());
+    if (!d.list.length) return false;
+    const ch = await ask({ title: t('restore.pc.remove_all_h'), text: t('restore.pc.remove_all_ask', { n: d.list.length }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['remove', t('restore.pc.remove_all_go'), 'pc-btn btn-line btn-danger btn-xs-cc']] });
+    if (ch !== 'remove') return false;
+    if (looking) leave();
+    hist.push(part(), t('restore.pc.remove_all_undo'));
+    RP.writeData(part(), { list: [], auto: d.auto, stopped: 0 });
+    ST.dirty = true; renderAll();
+    status(t('restore.pc.removed_all', { n: d.list.length }));
+    return true;
+  }
+
   // ---- the list
   function open() {
     if (modelOnly()) return null;
@@ -181,19 +195,21 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
           btn('btn-line', { restoreRename: p.id }, t('restore.pc.rename'), async () => { const nm = await askName(t('restore.pc.rename_h'), p.name); if (nm) { hist.adopt(part(), () => RP.rename(part(), p.id, nm)); ST.dirty = true; draw(); } }),
           btn('btn-line btn-danger', { restoreDelete: p.id }, t('restore.pc.delete'), () => { hist.adopt(part(), () => RP.remove(part(), p.id)); ST.dirty = true; draw(); }))));
       list.replaceChildren(...rows);
+      wipeB.hidden = !d.list.length;
     }
     const addB = btn('btn-plot is-primary', { restoreAdd: '' }, t('restore.pc.add'), async () => { await add(); draw(); });
     const revB = btn('btn-line', { restoreRevert: '' }, t('restore.pc.revert.h'), async () => { dlg.close(); await revert(); });
+    const wipeB = btn('btn-line btn-danger', { restoreRemoveAll: '' }, t('restore.pc.remove_all'), async () => { if (await removeAll()) draw(); });
     const closeB = btn('btn-line', { restoreClose: '' }, t('app.btn.close'), () => dlg.close());
     dlg.append(
       el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'pc-rp-h' }, t('restore.pc.title'))),
       el('div', { className: 'pc-dialog-text', style: 'max-height:60vh;overflow:auto' }, note, stopped, el('label', { style: 'display:flex;gap:.4rem;align-items:center' }, autoBox, t('restore.pc.auto_label')), el('p', { className: 'pc-note' }, t('restore.pc.auto_note')), list),
-      el('div', { className: 'pc-dialog-foot' }, revB, addB, closeB));
+      el('div', { className: 'pc-dialog-foot' }, wipeB, revB, addB, closeB));
     dlg.addEventListener('close', () => { dlg.remove(); if (back?.isConnected && back.focus) back.focus({ preventScroll: true }); });
     draw();
     root.append(dlg); dlg.showModal(); addB.focus();
     return dlg;
   }
 
-  return { open, add, look, picture, leave, bring, revert, beforeSave, noteSaved, noteNew, canRevert, list: () => RP.readData(part()).list, isLooking: () => !!looking };
+  return { open, add, removeAll, look, picture, leave, bring, revert, beforeSave, noteSaved, noteNew, canRevert, list: () => RP.readData(part()).list, isLooking: () => !!looking };
 }

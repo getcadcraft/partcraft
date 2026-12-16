@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * screw-sizes.js — holes sized by their screw (0.14 MW.159). DOM-free, no imports.
+ * screw-sizes.js — holes sized by their screw (0.14 MW.159). DOM-free; only the rivet nut table is imported.
  *
  * A hole feature may carry `screw` ('M4'), `fit` (close | normal | loose) and `typed` (the names of sizes the person typed
  * over). Its sizes (d, cboreD, …) stay ordinary numbers of the feature, so every kernel, drawing and export reads them as
@@ -9,27 +9,40 @@
  *
  * Where the figures come from (mm):
  *   CLEARANCE  ISO 273, fine / medium / coarse series (here close / normal / loose)
+ *   M3.5, M4.5, M14, M18, M22 and M27 to M52 (0.15 MW.844): a size has a head or nut figure only where its standard lists it.
+ *              No socket head but M14, M30, M36, M42, M48; no flat head but M14; no nut for M4.5.
  *   CAP_HEAD   ISO 4762 socket head cap screw: head diameter, head height. The counterbore adds OUR allowances.
- *   FLAT_HEAD  ISO 10642 flat head screw: head diameter at the sharp corner, 90°. No entry: M2, M2.5, M24.
+ *   FLAT_HEAD  ISO 10642 flat head screw: head diameter at the sharp corner, 90°. No entry: M2, M2.5, M24 and above.
  *   HEX_NUT    ISO 4032 hexagon nut: width across flats, thickness
+ *   THIN_NUT   (0.15 MW.741) a thin hex nut's thickness: OUR typical figures, the width across flats is HEX_NUT's; measure the nut and type over
  *   heat-set insert and screw-into-plastic holes: NOT a standard. Our starting values, M2 to M8 only.
  */
-export const SCREW_SIZES = ['M2', 'M2.5', 'M3', 'M4', 'M5', 'M6', 'M8', 'M10', 'M12', 'M16', 'M20', 'M24'];
+import { rivetNut } from './rivet-nut.js';   // 0.15 MW.734
+
+export const SCREW_SIZES = ['M2', 'M2.5', 'M3', 'M3.5', 'M4', 'M4.5', 'M5', 'M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M22', 'M24', 'M27', 'M30', 'M33', 'M36', 'M39', 'M42', 'M45', 'M48', 'M52'];
+/** 0.15 MW.844: the sizes added after the first list. The panel offers one only for a hole type that has its figures. */
+export const ADDED_SIZES = ['M3.5', 'M4.5', 'M14', 'M18', 'M22', 'M27', 'M30', 'M33', 'M36', 'M39', 'M42', 'M45', 'M48', 'M52'];
 export const FITS = ['close', 'normal', 'loose'];
 export const CLEARANCE = {
   M2: [2.2, 2.4, 2.6], 'M2.5': [2.7, 2.9, 3.1], M3: [3.2, 3.4, 3.6], M4: [4.3, 4.5, 4.8], M5: [5.3, 5.5, 5.8], M6: [6.4, 6.6, 7],
   M8: [8.4, 9, 10], M10: [10.5, 11, 12], M12: [13, 13.5, 14.5], M16: [17, 17.5, 18.5], M20: [21, 22, 24], M24: [25, 26, 28],
+  'M3.5': [3.7, 3.9, 4.2], 'M4.5': [4.8, 5, 5.3], M14: [15, 15.5, 16.5], M18: [19, 20, 21], M22: [23, 24, 26], M27: [28, 30, 32],
+  M30: [31, 33, 35], M33: [34, 36, 38], M36: [37, 39, 42], M39: [40, 42, 45], M42: [43, 45, 48], M45: [46, 48, 52], M48: [50, 52, 56], M52: [54, 56, 62],
 };
 export const CAP_HEAD = {
   M2: [3.8, 2], 'M2.5': [4.5, 2.5], M3: [5.5, 3], M4: [7, 4], M5: [8.5, 5], M6: [10, 6],
   M8: [13, 8], M10: [16, 10], M12: [18, 12], M16: [24, 16], M20: [30, 20], M24: [36, 24],
+  M14: [21, 14], M30: [45, 30], M36: [54, 36], M42: [63, 42], M48: [72, 48],
 };
-export const FLAT_HEAD = { M3: 6.72, M4: 8.96, M5: 11.2, M6: 13.44, M8: 17.92, M10: 22.4, M12: 26.88, M16: 33.6, M20: 40.32 };
+export const FLAT_HEAD = { M3: 6.72, M4: 8.96, M5: 11.2, M6: 13.44, M8: 17.92, M10: 22.4, M12: 26.88, M14: 30.8, M16: 33.6, M20: 40.32 };
 export const HEX_NUT = {
   M2: [4, 1.6], 'M2.5': [5, 2], M3: [5.5, 2.4], M4: [7, 3.2], M5: [8, 4.7], M6: [10, 5.2],
   M8: [13, 6.8], M10: [16, 8.4], M12: [18, 10.8], M16: [24, 14.8], M20: [30, 18], M24: [36, 21.5],
+  'M3.5': [6, 2.8], M14: [21, 12.8], M18: [27, 15.8], M22: [34, 19.4], M27: [41, 23.8], M30: [46, 25.6], M33: [50, 28.7], M36: [55, 31],
+  M39: [60, 33.4], M42: [65, 34], M45: [70, 36], M48: [75, 38], M52: [80, 42],
 };
 export const NUT_GAP = 0.2;
+export const THIN_NUT = { M2: 1.2, 'M2.5': 1.6, M3: 1.8, M4: 2.2, M5: 2.7, M6: 3.2, M8: 4, M10: 5, M12: 6, M16: 8, M20: 10, M24: 12, 'M3.5': 2, M14: 7, M18: 9, M22: 11, M27: 13.5, M30: 15, M33: 16.5, M36: 18, M39: 19.5, M42: 21, M45: 22.5, M48: 24, M52: 26 };   // 0.15 MW.741
 
 // ---------------------------------------------------------------- 0.14 MW.340: the Unified inch series, number 0 to 1 inch
 /** Unified inch screws, named as they are written ('#6', '1/4'); every figure of a hole stays millimeters, as the feature's numbers are. */
@@ -65,9 +78,9 @@ export function insertHole(size) {
 export const selfTapHole = (size) => (nominalOf(size) <= 8 ? round(0.85 * nominalOf(size)) : null);
 
 /** The hole types a screw size fills (a tapped hole has its own Thread list). */
-export const SCREW_KINDS = ['simple', 'cbore', 'csink', 'nut', 'insert', 'selftap'];
+export const SCREW_KINDS = ['simple', 'cbore', 'csink', 'nut', 'insert', 'selftap', 'rivetnut'];
 export const FIT_KINDS = ['simple', 'cbore', 'csink', 'nut'];
-export const NEW_KINDS = ['nut', 'insert', 'selftap'];
+export const NEW_KINDS = ['nut', 'insert', 'selftap', 'rivetnut'];
 /** The feature's numbers a screw size can fill. */
 export const SCREW_FIELDS = ['d', 'depth', 'cboreD', 'cboreDepth', 'csinkD', 'csinkAngle', 'nutAF', 'nutDepth'];
 
@@ -75,13 +88,14 @@ export const SCREW_FIELDS = ['d', 'depth', 'cboreD', 'cboreDepth', 'csinkD', 'cs
 export function screwValues(f) {
   const s = f?.screw;
   if (!s || !isSize(s) || !SCREW_KINDS.includes(f.kind)) return null;
+  if (f.kind === 'rivetnut') { const r = rivetNut(s); return r ? { d: r.hole } : null; }   // 0.15 MW.734: metric M3 to M10 only
   if (isInch(s)) return inchValues(f, s);
   const d = CLEARANCE[s][Math.max(0, FITS.indexOf(f.fit || 'normal'))];
   switch (f.kind) {
     case 'simple': return { d };
-    case 'cbore': return { d, cboreD: round(CAP_HEAD[s][0] + cboreAllowance(nominalOf(s))), cboreDepth: round(CAP_HEAD[s][1] + CBORE_EXTRA_DEPTH) };
+    case 'cbore': return CAP_HEAD[s] ? { d, cboreD: round(CAP_HEAD[s][0] + cboreAllowance(nominalOf(s))), cboreDepth: round(CAP_HEAD[s][1] + CBORE_EXTRA_DEPTH) } : null;
     case 'csink': return FLAT_HEAD[s] ? { d, csinkD: FLAT_HEAD[s], csinkAngle: 90 } : null;
-    case 'nut': { const gap = f.gap ?? NUT_GAP; return { d, nutAF: round(HEX_NUT[s][0] + 2 * gap), nutDepth: round(HEX_NUT[s][1] + gap) }; }
+    case 'nut': { if (!HEX_NUT[s]) return null; const gap = f.gap ?? NUT_GAP; return { d, nutAF: round(HEX_NUT[s][0] + 2 * gap), nutDepth: round((f.nutThin ? THIN_NUT[s] : HEX_NUT[s][1]) + gap) }; }
     case 'insert': { const v = insertHole(s); return v ? { d: v[0], depth: v[1] } : null; }
     default: { const v = selfTapHole(s); return v ? { d: v } : null; }
   }
@@ -128,12 +142,15 @@ export function nutDefaults(f) {
   f.nutDepth ??= round(HEX_NUT.M6[1] + f.gap);
   return f;
 }
-/** Change the hole's type. The three screw-only types start at M3 when no screw is picked; an insert hole starts blind. */
+/** Change the hole's type. The screw-only types start at M3 when no screw is picked; an insert hole starts blind, a rivet nut
+ *  hole Through all (without a taper, a far side or a print shape, which it does not take). */
 export function setHoleKind(f, kind) {
   f.kind = kind;
   if (NEW_KINDS.includes(kind) && !f.screw) { f.screw = 'M3'; f.fit = 'normal'; }
   if (kind === 'nut') nutDefaults(f);
   if (kind === 'insert') f.through = false;
+  if (kind === 'rivetnut') { f.through = true; delete f.taper; delete f.far; delete f.printShape; }
+  else delete f.grip;
   return applyScrew(f);
 }
 /**

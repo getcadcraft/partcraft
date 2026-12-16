@@ -6,9 +6,12 @@
  *       ctx = the assembly tools' context (el, ask, status, download, asm, commitAsm). `pick` asks the caller to let the user click a
  *       face of that part, then open the window again (the window is modal, so the click happens with it closed).
  *   openBodiesForPrinting(ctx, { baseName, bodies }) → the same zip for a part with several bodies (0.14 MW.215)
+ *   planFor(asm, buildPart): plates are made for each printer, then each material. A part's printer is the one chosen for it in the
+ *       window, else the assembly's, else the one its own file keeps for Check for 3D printing, else none (the typed bed).
  *   setDownFromFace(asm, entry, worldNormal, worldMatrix) → the face normal in the part's own axes (a 16-number column-major matrix)
  */
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { zipStored } from './print3d.js';
 import * as PL from './asm-print-plate.js';
 import { compactMesh } from './export.js';
@@ -37,19 +40,36 @@ export function planFor(asm, buildPart) {
   const placed = rows.filter((r) => !r.skip), copies = pr.copies === 'one' ? 1 : null;
   // 0.14 MW.369: a part prints in its own material, else the assembly's; one set of plates for each material
   for (const r of rows) { r.material = pr.parts?.[r.key]?.material || pr.choice?.material || null; r.volume = PL.meshVolumeOf(r.mesh); }
-  const by = new Map(rows.map((r) => [r.key, r]));
-  const groups = LM.groupByMaterial(placed.map((r) => ({ id: r.key, material: r.material })), pr.choice);
-  const plates = [], plateMaterial = [], tooBig = [];
-  for (const g of groups) {
-    const lay = PL.layPlates(g.items.map((it) => { const r = by.get(it.id); return { id: r.key, w: r.box.w, d: r.box.d, count: copies || r.count }; }), { bedW: pr.bed[0], bedD: pr.bed[1], gap: pr.gap, edge: 0 });
-    for (const p of lay.plates) { plates.push(p); plateMaterial.push(g.material); }
-    tooBig.push(...lay.tooBig);
+  // 0.15 MW.847: and on its own printer, else the assembly's, else the one its own file keeps; one set of plates for each printer
+  const shared = pr.choice?.printer || null;
+  for (const r of rows) {
+    const chosen = pr.parts?.[r.key]?.printer || null;
+    r.filePrinter = LM.cleanPrinter(asm.parts[r.key]?.part?.printChoice?.printer);
+    let own = chosen || (shared ? null : r.filePrinter);
+    if (own && shared && own.name.toLowerCase() === shared.name.toLowerCase()) own = null;   // the assembly's printer, with the typed bed
+    r.printer = own || shared;
+    r.bed = own ? [own.bed[0], own.shape === 'round' ? own.bed[0] : own.bed[1]] : pr.bed;
   }
+  const by = new Map(rows.map((r) => [r.key, r]));
+  const onPrinter = new Map();
+  for (const r of placed) { const k = (r.printer ? r.printer.name.toLowerCase() : '') + '|' + r.bed.join('x'); if (!onPrinter.has(k)) onPrinter.set(k, []); onPrinter.get(k).push(r); }
+  const plates = [], plateMaterial = [], platePrinter = [], plateBed = [], tooBig = [], tooBigOn = [];
+  for (const list of onPrinter.values()) {
+    const { bed, printer } = list[0], out = [];
+    for (const g of LM.groupByMaterial(list.map((r) => ({ id: r.key, material: r.material })), pr.choice)) {
+      const lay = PL.layPlates(g.items.map((it) => { const r = by.get(it.id); return { id: r.key, w: r.box.w, d: r.box.d, count: copies || r.count }; }), { bedW: bed[0], bedD: bed[1], gap: pr.gap, edge: 0 });
+      for (const p of lay.plates) { plates.push(p); plateMaterial.push(g.material); platePrinter.push(printer); plateBed.push(bed); }
+      out.push(...lay.tooBig);
+    }
+    if (out.length) { tooBig.push(...out); tooBigOn.push({ bed, printer, keys: out }); }
+  }
+  // higher than the printer of a part can print: said, not left out (the plates are laid by width and depth)
+  const tall = placed.filter((r) => r.printer && r.box.h > r.printer.bed[2] + 0.01);
   // weight and cost per material, over the copies that go on the plates
   const perMaterial = new Map();
   for (const r of placed) { if (tooBig.includes(r.key)) continue; const k = r.material ? r.material.name.toLowerCase() : ''; const e = perMaterial.get(k) || { material: r.material, volume: 0 }; e.volume += r.volume * (copies || r.count); perMaterial.set(k, e); }
   const weights = [...perMaterial.values()].map((e) => ({ ...e, ...(e.material ? LM.massAndCost(e.volume, e.material) : { grams: null, cost: null }) }));
-  return { print: pr, rows, plates, plateMaterial, weights, tooBig: tooBig.map((k) => by.get(k)), by, copyCount: plates.reduce((s, p) => s + p.length, 0) };
+  return { print: pr, rows, plates, plateMaterial, platePrinter, plateBed, weights, tooBig: tooBig.map((k) => by.get(k)), tooBigOn: tooBigOn.map((g) => ({ bed: g.bed, printer: g.printer, rows: g.keys.map((k) => by.get(k)) })), tall, by, copyCount: plates.reduce((s, p) => s + p.length, 0) };
 }
 
 /** The files for a plan: { name, data, type } (plates: one 3MF or a zip of them; one file per part: a zip). */
@@ -60,7 +80,8 @@ export function filesFor(plan, base, format, layout = format === 'stl' ? 'parts'
     return { name: safe(base) + ' - parts.zip', data: PL.partsZip(parts, format), type: 'application/zip' };
   }
   const several = new Set(plan.plateMaterial.map((m) => (m ? m.name : ''))).size > 1;   // 0.14 MW.369: one plate set for each material
-  const tag = (k) => (plan.plateMaterial[k] && several ? ' ' + safe(plan.plateMaterial[k].name) : '');
+  // 0.15 MW.847: a plate of a named printer says so in its file name and title
+  const tag = (k) => (plan.platePrinter[k] ? ' ' + safe(plan.platePrinter[k].name) : '') + (plan.plateMaterial[k] && several ? ' ' + safe(plan.plateMaterial[k].name) : '');
   const plates = plan.plates.map((items, k) => PL.plate3mf(items.map((it) => {
     const r = plan.by.get(it.id), m = it.turned ? PL.orientMesh(r.e.mesh, PL.downRot(r.down, r.turns), 1) : r.mesh;
     return { name: r.count > 1 && plan.print.copies !== 'one' ? r.name + ' ' + it.copy : r.name, mesh: m, x: it.x, y: it.y };
@@ -79,12 +100,13 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   let layout = kept?.layout || 'plates', format = kept?.format || '3mf';
   kept = null;
   const set = (label, fn) => ctx.commitAsm(label, () => { const a = asm(); a.print = { ...PL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; fn(a.print); });
-  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip && !c.material) delete p.parts[key]; else p.parts[key] = c; });
+  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip && !c.material && !c.printer) delete p.parts[key]; else p.parts[key] = c; });
   const body = el('div', { className: 'pc-form', dataset: { ppWindow: '1' } });
   const num = (label, attr, value, apply) => {   // made once: the window re-draws the list and the plates, never the field being typed in
     const i = el('input', { type: 'number', className: 'pc-input', value: String(value), step: 'any', inputMode: 'decimal', dataset: { [attr]: '' } });
-    i.addEventListener('change', () => { apply(Number(i.value)); i.value = String(asm().print.bed ? (attr === 'ppGap' ? asm().print.gap : attr === 'ppBedW' ? asm().print.bed[0] : asm().print.bed[1]) : value); render(); });
-    return el('label', { className: 'pc-field' }, el('span', {}, label), i);
+    PU.boxFor(i, value);
+    i.addEventListener('change', () => { apply(PU.boxMm(i.value)); i.value = PU.boxText(asm().print.bed ? (attr === 'ppGap' ? asm().print.gap : attr === 'ppBedW' ? asm().print.bed[0] : asm().print.bed[1]) : value); render(); });
+    return el('label', { className: 'pc-field' }, el('span', {}, PU.words(label)), i);
   };
   const sel = (label, attr, opts, value, apply) => {
     const s = el('select', { className: 'pc-select', dataset: { [attr]: '' } }, ...opts.map(([v, l]) => el('option', { value: v, selected: v === value }, l)));
@@ -92,6 +114,7 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     return el('label', { className: 'pc-field' }, el('span', {}, label), s);
   };
   const start = planFor(asm(), buildPart).print;
+  const fills = [];   // the printer column, redrawn when the assembly's printer changes
   const listBox = el('div'), tooBigBox = el('div'), prev = el('div', { className: 'pc-pp-plates', style: 'display:flex;flex-wrap:wrap;gap:8px' }), summary = el('p', { className: 'pc-note', role: 'status', dataset: { ppSummary: '' } });
   const gapField = num(t('mw62.gap'), 'ppGap', start.gap, (v) => set(t('mw62.undo'), (p) => { p.gap = clamp(v, 0, 100, p.gap); }));
   const formatField = sel(t('mw62.format'), 'ppFormat', formatOptions(layout), format, (v) => { format = v; });
@@ -117,16 +140,19 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     const k = keptNow() || {}, fresh = LM.keepChoice(lists, { printer: printerSel.value, nozzle: k.nozzle, material: materialSel.value });
     if (printerSel.value && !fresh.printer && k.printer?.name.toLowerCase() === printerSel.value.toLowerCase()) { fresh.printer = k.printer; fresh.nozzle = k.nozzle; }
     if (materialSel.value && !fresh.material && k.material?.name.toLowerCase() === materialSel.value.toLowerCase()) fresh.material = k.material;
+    if (k.settings) fresh.settings = k.settings;   // MW.788
     set(t('pcc.undo'), (p) => { if (Object.keys(fresh).length) p.choice = fresh; else delete p.choice; if (fresh.printer) p.bed = [fresh.printer.bed[0], fresh.printer.shape === 'round' ? fresh.printer.bed[0] : fresh.printer.bed[1]]; });
     const pr = asm().print;
     body.querySelector('[data-pp-bed-w]').value = String(pr.bed[0]); body.querySelector('[data-pp-bed-d]').value = String(pr.bed[1]);
-    fillChoice(); render();
+    fillChoice(); fills.forEach((f) => f()); render();
   };
   printerSel.addEventListener('change', useChoice); materialSel.addEventListener('change', useChoice);
   fillChoice();
   const weightBox = el('div', { dataset: { ppWeights: '' } });
   body.append(el('p', { className: 'pc-note' }, t('mw62.intro')), listBox,
     el('label', { className: 'pc-field' }, el('span', {}, t('pcc.printer')), printerSel), el('label', { className: 'pc-field' }, el('span', {}, t('pcc.material')), materialSel),
+    ...(lists.printers.length ? [] : [el('p', { className: 'pc-note', dataset: { ppNoPrinters: '' } }, t('pcc.empty_lists'))]),
+    el('p', { className: 'pc-note' }, t('mw847.bed_note')),
     num(t('mw62.bed_w'), 'ppBedW', start.bed[0], (v) => set(t('mw62.undo'), (p) => { p.bed = [clamp(v, 10, 5000, p.bed[0]), p.bed[1]]; })),
     num(t('mw62.bed_d'), 'ppBedD', start.bed[1], (v) => set(t('mw62.undo'), (p) => { p.bed = [p.bed[0], clamp(v, 10, 5000, p.bed[1])]; })),
     gapField,
@@ -137,7 +163,7 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   let plan = planFor(asm(), buildPart);
   const rowEls = new Map();
   const table = el('table', { className: 'pc-table', dataset: { ppList: '' } },
-    el('thead', {}, el('tr', {}, ...['mw62.col.use', 'mw62.col.part', 'mw62.col.count', 'mw62.col.size', 'pcc.col.material', 'mw62.col.how'].map((k) => el('th', {}, t(k))))));
+    el('thead', {}, el('tr', {}, ...['mw62.col.use', 'mw62.col.part', 'mw62.col.count', 'mw62.col.size', 'pcc.printer', 'pcc.col.material', 'mw62.col.how'].map((k) => el('th', {}, PU.words(t(k)))))));
   const tb = el('tbody');
   for (const r0 of plan.rows) {
     const key = r0.key, cur = () => plan.by.get(key);
@@ -148,8 +174,16 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     const fillMat = () => { const own = asm().print?.parts?.[key]?.material || null; matSel.replaceChildren(opt('', t('pcc.body.same'), !own), ...lists.materials.map((m) => opt(m.name, m.name, own?.name.toLowerCase() === m.name.toLowerCase())), ...(own && !inList(lists.materials, own) ? [opt(own.name, t('pcc.kept_only', { name: own.name }), true)] : [])); };
     fillMat();
     matSel.addEventListener('change', () => { const m = lists.materials.find((x) => x.name === matSel.value) || asm().print?.parts?.[key]?.material; setPart(key, (c) => { if (!matSel.value) delete c.material; else if (m) c.material = { ...m }; }); render(); });
+    const prSel = el('select', { className: 'pc-select', dataset: { ppPartPrinter: key }, 'aria-label': t('mw847.part_printer', { name: r0.name }) });
+    const fillPr = () => {
+      const own = asm().print?.parts?.[key]?.printer || null, shared = asm().print?.choice?.printer || null, file = cur().filePrinter;
+      const same = shared ? t('mw847.same_named', { name: shared.name }) : file ? t('mw847.file_named', { name: file.name }) : t('mw847.same');
+      prSel.replaceChildren(opt('', same, !own), ...lists.printers.map((p) => opt(p.name, p.name, own?.name.toLowerCase() === p.name.toLowerCase())), ...(own && !inList(lists.printers, own) ? [opt(own.name, t('pcc.kept_only', { name: own.name }), true)] : []));
+    };
+    fillPr(); fills.push(fillPr);
+    prSel.addEventListener('change', () => { const p = lists.printers.find((x) => x.name === prSel.value) || asm().print?.parts?.[key]?.printer; setPart(key, (c) => { if (!prSel.value) delete c.printer; else if (p) c.printer = { ...p }; }); render(); });
     const size = el('td'), why = el('span', { className: 'pc-note', dataset: { ppReason: key } });
-    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, String(r0.count)), size, el('td', {}, matSel),
+    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, String(r0.count)), size, el('td', {}, prSel), el('td', {}, matSel),
       el('td', {}, why, bt(t('mw62.turn'), 'ppTurn', () => { setPart(key, (c) => { c.turns = ((c.turns || 0) + 1) % 4; }); render(); }),
         bt(t('mw62.flip'), 'ppFlip', () => { const d = cur().down; setPart(key, (c) => { c.down = d.map((v) => (v === 0 ? 0 : -v)); }); render(); }),
         bt(t('mw62.pick'), 'ppPick', () => { pickKey = key; body.closest('dialog')?.querySelector('button[data-key="pick"]')?.click(); })));
@@ -167,7 +201,9 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
       e.why.textContent = r.reason + ' ';
       e.tr.dataset.ppDown = r.down.map((v) => v.toFixed(3)).join(','); e.tr.dataset.ppH = String(+r.box.h.toFixed(3));
     }
-    tooBigBox.replaceChildren(...(plan.tooBig.length ? [el('p', { className: 'pc-note', dataset: { ppTooBig: plan.tooBig.map((r) => r.key).join(',') } }, t('mw62.too_big', { names: plan.tooBig.map((r) => r.name).join(', '), w: pr.bed[0], d: pr.bed[1] }))] : []));
+    const tooBigText = (g) => PU.say(t, 'mw62.too_big', { names: g.rows.map((r) => r.name).join(', '), w: g.bed[0], d: g.bed[1] }, { w: 'len', d: 'len' }) + (g.printer ? ' ' + t('mw847.printer_is', { name: g.printer.name }) : '');
+    tooBigBox.replaceChildren(...(plan.tooBig.length ? [el('div', { dataset: { ppTooBig: plan.tooBig.map((r) => r.key).join(',') } }, ...plan.tooBigOn.map((g) => el('p', { className: 'pc-note' }, tooBigText(g))))] : []),
+      ...(plan.tall.length ? [el('p', { className: 'pc-note', dataset: { ppTall: plan.tall.map((r) => r.key).join(',') } }, t('mw847.tall', { names: plan.tall.map((r) => r.name + ' (' + r.printer.name + ')').join(', ') }))] : []));
     prev.dataset.ppPlates = String(plan.plates.length);
     prev.dataset.ppPlateMaterials = plan.plateMaterial.map((m) => (m ? m.name : '')).join('|');
     weightBox.replaceChildren(...(plan.weights.some((w) => w.material) ? [el('table', { className: 'pc-table', dataset: { ppWeightRows: String(plan.weights.length) } },
@@ -175,13 +211,18 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
       el('tbody', {}, ...plan.weights.map((w) => el('tr', { dataset: { ppWeight: w.material ? w.material.name : '' } }, el('td', {}, w.material ? w.material.name : t('pcc.none')), el('td', {}, f1(w.volume / 1000) + ' cm³'), el('td', {}, w.grams === null ? '–' : f1(w.grams) + ' g'), el('td', {}, w.cost === null ? '–' : String(Math.round(w.cost * 100) / 100)))))), el('p', { className: 'pc-note' }, t('pcc.weight_how'))] : []));
     prev.replaceChildren();
     plan.plates.forEach((items, k) => {
-      const svg = svgEl('svg', { viewBox: `0 0 ${pr.bed[0]} ${pr.bed[1]}`, width: 150, height: Math.max(40, Math.round(150 * pr.bed[1] / pr.bed[0])), 'data-pp-plate': String(k + 1), role: 'img', 'aria-label': t('mw62.plate', { n: k + 1 }) });
-      svg.append(svgEl('rect', { x: 0, y: 0, width: pr.bed[0], height: pr.bed[1], fill: 'none', stroke: 'currentColor', 'stroke-width': Math.max(pr.bed[0], pr.bed[1]) / 150 }));
+      const bed = plan.plateBed[k], printer = plan.platePrinter[k];
+      // 0.15 MW.847: a heading for each printer's plates, when a plate has a named printer
+      const same = (j) => plan.platePrinter[j]?.name === printer?.name && plan.plateBed[j].join() === bed.join();
+      if (plan.platePrinter.some(Boolean) && (k === 0 || !same(k - 1))) prev.append(el('h4', { className: 'pc-note', style: 'flex-basis:100%;margin:4px 0 0;font-weight:600', dataset: { ppGroup: printer ? printer.name : '' } },
+        PU.say(t, 'mw847.group', { name: printer ? printer.name : t('mw847.group_none'), w: bed[0], d: bed[1], n: plan.plates.filter((_, j) => same(j)).length }, { w: 'len', d: 'len' })));
+      const svg = svgEl('svg', { viewBox: `0 0 ${bed[0]} ${bed[1]}`, width: 150, height: Math.max(40, Math.round(150 * bed[1] / bed[0])), 'data-pp-plate': String(k + 1), role: 'img', 'aria-label': t('mw62.plate', { n: k + 1 }) });
+      svg.append(svgEl('rect', { x: 0, y: 0, width: bed[0], height: bed[1], fill: 'none', stroke: 'currentColor', 'stroke-width': Math.max(bed[0], bed[1]) / 150 }));
       for (const it of items) {
         const r = plan.by.get(it.id), w = it.turned ? r.box.d : r.box.w, d = it.turned ? r.box.w : r.box.d;
-        svg.append(svgEl('rect', { x: it.x, y: pr.bed[1] - it.y - d, width: w, height: d, fill: 'currentColor', 'fill-opacity': 0.25, stroke: 'currentColor', 'stroke-width': Math.max(pr.bed[0], pr.bed[1]) / 300, 'data-pp-item': it.id, 'data-pp-copy': it.copy }));
+        svg.append(svgEl('rect', { x: it.x, y: bed[1] - it.y - d, width: w, height: d, fill: 'currentColor', 'fill-opacity': 0.25, stroke: 'currentColor', 'stroke-width': Math.max(bed[0], bed[1]) / 300, 'data-pp-item': it.id, 'data-pp-copy': it.copy }));
       }
-      prev.append(el('figure', { style: 'margin:0' }, svg, el('figcaption', { className: 'pc-note' }, t('mw62.plate', { n: k + 1 }) + (plan.plateMaterial[k] ? ' · ' + plan.plateMaterial[k].name : ''))));
+      prev.append(el('figure', { style: 'margin:0' }, svg, el('figcaption', { className: 'pc-note' }, t('mw62.plate', { n: k + 1 }) + (printer ? ' · ' + printer.name : '') + (plan.plateMaterial[k] ? ' · ' + plan.plateMaterial[k].name : ''))));
     });
     const each = layout === 'parts', files = plan.rows.filter((r) => !r.skip && !plan.tooBig.includes(r)).length;
     gapField.hidden = each; prev.hidden = each; partsNote.hidden = !each;
@@ -203,7 +244,7 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   const f = filesFor(fin, baseName, format, layout);
   ctx.download(f.data, f.name, f.type);
   const counts = { file: f.name, parts: fin.rows.filter((r) => !r.skip && !fin.tooBig.includes(r)).length, copies: fin.copyCount, plates: fin.plates.length };
-  ctx.status((layout === 'parts' ? t('mw215.done.' + (format === 'glb' ? 'glb' : 'mm'), counts) : t('mw62.done', counts)) + (fin.tooBig.length ? ' ' + t('mw62.too_big', { names: fin.tooBig.map((r) => r.name).join(', '), w: fin.print.bed[0], d: fin.print.bed[1] }) : ''));
+  ctx.status((layout === 'parts' ? t('mw215.done.' + (format === 'glb' ? 'glb' : 'mm'), counts) : t('mw62.done', counts)) + fin.tooBigOn.map((g) => ' ' + t('mw62.too_big', { names: g.rows.map((r) => r.name).join(', '), w: g.bed[0], d: g.bed[1] })).join(''));
   return { done: true, file: f.name };
 }
 

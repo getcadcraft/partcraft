@@ -15,7 +15,7 @@
  */
 import * as A from './drawing-anchors.js';
 import { viewIds, viewSheet, addedView } from './drawing-model.js';
-import { clipToCircle, flatSegments } from './drawing.js';
+import { inDetail, flatSegments } from './drawing.js';
 import { resolveRefs, viewSegments, measureDim, holeInfo } from './drawing-dims.js';
 import { lastOf } from './drawing-dim-auto.js';
 
@@ -32,7 +32,7 @@ function viewHash(drawing, data, id) {
   const v = id === 'detail' ? null : addedView(drawing, id);
   const det = id === 'detail' ? drawing.detail : v?.type === 'detail' ? v : null;
   const all = (q) => [...q.visible, ...(q.hidden || []), ...(q.cut || [])];
-  if (det) { const src = data.views[det.of]; return src ? hashSegments(clipToCircle(all(src), det.at, det.r)) : null; }
+  if (det) { const src = data.views[det.of]; return src ? hashSegments(inDetail(all(src), det)) : null; }
   if (v?.type === 'flat') return data.flat ? hashSegments(flatSegments(data.flat)) : null;
   return data.views[id] ? hashSegments(all(data.views[id])) : null;
 }
@@ -186,9 +186,9 @@ export function checkDrawing({ drawing, data, model, sheets }) {
       if (legs.every(([p, q]) => misses(p, q))) add('section_misses', 'error', at);
     }
     if (v.type === 'aux' && v.edge) { const segs = segsOf(v.of); if (segs && !v.edge.every((p) => A.uvHolds(segs, p, 0.05))) add('aux_edge_gone', 'warn', at); }
-    if (v.type === 'detail') { const segs = segsOf(v.of); if (segs && !clipToCircle(segs, v.at, v.r).length) add('detail_empty', 'error', at); }
+    if (v.type === 'detail') { const segs = segsOf(v.of); if (segs && !inDetail(segs, v).length) add('detail_empty', 'error', at); }
   }
-  if (drawing.detail) { const segs = segsOf(drawing.detail.of); if (segs && !clipToCircle(segs, drawing.detail.at, drawing.detail.r).length) add('detail_empty', 'error', { view: 'detail', sheet: sheetOf('detail') }); }
+  if (drawing.detail) { const segs = segsOf(drawing.detail.of); if (segs && !inDetail(segs, drawing.detail).length) add('detail_empty', 'error', { view: 'detail', sheet: sheetOf('detail') }); }
   for (const b of drawing.breaks || []) {
     const box = data.views[b.of]?.box;
     if (box && (b.to <= box[b.axis + '0'] + 1e-6 || b.from >= box[b.axis + '1'] - 1e-6)) add('break_outside', 'warn', { view: b.of, sheet: sheetOf(b.of), id: b.id });

@@ -18,12 +18,30 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BASE_PLANES, toWorld } from './vec.js';
 import { planarGroups } from './faces.js';
+import { accelerate, warm } from './raycast-bvh.js';   // PERF.81: hover / click picking through a box tree, not a walk over every triangle and edge segment
 import { applyThreeView, toCube } from './viewcube-three.js';
 import { camFrame, blendFrame } from './named-views.js';   // 0.14 MW.160
 import { onMouse } from './input-mouse.js';   // 0.5 IP.3: the menu style's buttons and wheel (input-partcraft.js)
 import { cleanView, holdShift, mouseMap, chordAction, dragTurn, qFromVector, qMul, qRotate, qSnap, snapAngle } from './view-turn.js';   // 0.14 MW.185: how the view turns
 
 const tv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+/** 0.15 MW.856: the hover width setting → whole pixels added, 0 … 14. */
+export const cleanHoverExtra = (v) => (Number.isFinite(v) ? Math.min(14, Math.max(0, Math.round(v))) : 0);
+/**
+ * A tube of radius r made `px` screen pixels thicker across, whatever the zoom and in every viewport: its points are pushed out
+ * from the axis in the vertex shader (orthographic camera: one pixel is 2 / (projection[1][1] × viewport height) units).
+ */
+function widen(material, r, px) {
+  const wide = { value: new THREE.Vector2(px / r, 1) }, port = new THREE.Vector4();
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uWide = wide;
+    sh.vertexShader = 'uniform vec2 uWide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= 1.0 + uWide.x / (projectionMatrix[1][1] * uWide.y);');
+  };
+  material.customProgramCacheKey = () => 'pc-wide-edge';
+  material.onBeforeRender = (renderer) => { wide.value.y = renderer.getCurrentViewport(port).w / renderer.getPixelRatio() || 1; };
+  return material;
+}
+
 export { THREE };   // workspaces get it as host.THREE (their modules stay importable in Node)
 
 // ORS4.46: frames slower than this while moving (20 a second) give something up; boxes only past the very slow one (5 a second)
@@ -129,6 +147,7 @@ export class View3D {
     if (this.edges) this.edges.material.color.copy(this.colors.ink);
     if (this.batches?.length) this.paintInstances();
     for (const p of this.planes.children) this.tintPlane(p);
+    for (const l of this.floor?.children || []) l.material.color.copy(this.colors.body);   // MW.745
     if (this.capQuad) this.capQuad.material.color.copy(this.capColor());
     this.render();
   }
@@ -160,7 +179,7 @@ export class View3D {
 
   render() {
     if (this._raf) return;
-    this._raf = requestAnimationFrame(() => { this._raf = 0; const t0 = performance.now(); this.renderer.render(this.scene, this.camera); this.onRender?.(); if (this.moving) this.timeFrame(t0); });
+    this._raf = requestAnimationFrame(() => { this._raf = 0; const t0 = performance.now(); this.followSection(); this.renderer.render(this.scene, this.camera); this.onRender?.(); if (this.moving) this.timeFrame(t0); });
   }
   /** ORS4.46: from the start of a frame drawn while moving to the browser's next one: the drawing and any wait for the card. */
   timeFrame(t0) {
@@ -169,7 +188,7 @@ export class View3D {
     // counted even when the pause ran out meanwhile: that is just what happens when frames are very slow
     requestAnimationFrame(() => { this._timing = false; this.noteFrameCost(performance.now() - t0); });
   }
-  renderNow() { this.renderer.render(this.scene, this.camera); }
+  renderNow() { this.followSection(); this.renderer.render(this.scene, this.camera); }
 
   // ---------------------------------------------------------------- base planes
   buildPlanes() {
@@ -214,6 +233,29 @@ export class View3D {
     this.render();
   }
   setPlanesVisible(on) { this.showPlanes = on; this.planes.visible = on; this.render(); }
+
+  /** 0.15 MW.745: a grid on the ground (the Top plane) under an empty part: { step (mm), every } or null. Never picked. */
+  setFloorGrid(spec) {
+    const key = spec ? spec.step + '/' + spec.every : '';
+    if (key === (this.floorKey || '')) return;
+    this.floorKey = key;
+    for (const l of this.floor?.children || []) { l.geometry.dispose(); l.material.dispose(); }
+    if (this.floor) this.scene.remove(this.floor);
+    this.floor = null;
+    if (spec && spec.step > 0) {
+      const { step } = spec, every = Math.max(1, spec.every), n = Math.min(200, every * Math.max(2, Math.ceil(200 / (step * every)))), half = n * step;
+      const minor = [], major = [];
+      for (let i = -n; i <= n; i++) {
+        const v = i * step;
+        (i % every === 0 ? major : minor).push(tv([v, 0, -half]), tv([v, 0, half]), tv([-half, 0, v]), tv([half, 0, v]));
+      }
+      this.floor = new THREE.Group();
+      for (const [points, opacity] of [[minor, 0.35], [major, 0.8]]) this.floor.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: this.colors.body, transparent: true, opacity, depthWrite: false })));
+      this.scene.add(this.floor);
+    }
+    this.canvas.dataset.floorGrid = key;
+    this.render();
+  }
   /** 0.6 PU.4: once the part has a solid the base planes step back — drawn faint and not picked (the origin triad stays). */
   setPlanesFaint(on) {
     if (this.planesFaint === !!on) return;
@@ -245,14 +287,19 @@ export class View3D {
     else geo.computeVertexNormals();
     geo.computeBoundingBox(); geo.computeBoundingSphere();
     this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.bodyColor, roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    accelerate(this.mesh);   // PERF.81: same hits as three.js's walk, found through a box tree on big parts
     this.root.add(this.mesh);
     const eg = edgeGeometry(mesh);
     this.edgeOfSeg = eg.edgeOfSeg;
     this.edges = new THREE.LineSegments(eg.geo, new THREE.LineBasicMaterial({ color: this.colors.ink }));
+    accelerate(this.edges);   // PERF.81
     this.root.add(this.edges);
+    // PERF.81: build the trees in an idle moment after the rebuild, so the first hover does not pay for them
+    { const m = this.mesh, e = this.edges; (window.requestIdleCallback || setTimeout)(() => { try { warm(m); warm(e); } catch { /* the first hover builds them */ } }); }
     this.mesh.visible = this.edges.visible = this.partVisible;
     this.plotted = false;
     this.baseColors = null;
+    this.ownTri = null;   // 0.15 MW.746: face colors (setOwnColors) are given again after every rebuild
     if (mesh.triStyle && mesh.styles && mesh.styles.some((x) => x && x.colour)) this.paintBase();   // 0.12: an imported part's own colours
     this.box = geo.boundingBox.clone();
     this.applySection();
@@ -318,10 +365,11 @@ export class View3D {
   paintBase() {
     const m = this.data, geo = this.mesh.geometry, mat = this.mesh.material;
     const nt = m.indices.length / 3, col = new Float32Array(nt * 9);
-    const own = m.styles.map((x) => (x && x.colour ? new THREE.Color(x.colour) : null));
-    const def = this.bodyColor;
+    const own = (m.styles || []).map((x) => (x && x.colour ? new THREE.Color(x.colour) : null));
+    const def = this.bodyColor, faces = new Map();
+    const face = (hex) => { let c = faces.get(hex); if (!c) faces.set(hex, (c = new THREE.Color(hex))); return c; };
     for (let t = 0; t < nt; t++) {
-      const k = m.triStyle[t], c = k >= 0 && own[k] ? own[k] : def;
+      const k = m.triStyle ? m.triStyle[t] : -1, c = this.ownTri?.[t] ? face(this.ownTri[t]) : k >= 0 && own[k] ? own[k] : def;
       for (let j = 0; j < 3; j++) { const v = j === 0 ? c.r : j === 1 ? c.g : c.b; col[t * 9 + j] = v; col[t * 9 + 3 + j] = v; col[t * 9 + 6 + j] = v; }
     }
     this.baseColors = col;
@@ -329,12 +377,26 @@ export class View3D {
     mat.vertexColors = true; mat.color.set(0xffffff); mat.needsUpdate = true;
     this.syncClear();
   }
+  /** 0.15 MW.746: the colors given to single faces: '#rrggbb' or null per triangle, or null for none. */
+  setOwnColors(list) {
+    const had = !!this.ownTri;
+    this.ownTri = list && list.some(Boolean) ? list : null;
+    if (!this.mesh || this.plotted || (!had && !this.ownTri)) return;
+    if (this.ownTri || (this.data.triStyle && this.data.styles?.some((x) => x && x.colour))) this.paintBase();
+    else {
+      const geo = this.mesh.geometry, mat = this.mesh.material;
+      this.baseColors = null;
+      if (geo.getAttribute('color')) geo.deleteAttribute('color');
+      mat.vertexColors = false; mat.color.copy(this.bodyColor); mat.needsUpdate = true; this.syncClear();
+    }
+    this.render();
+  }
   setFaceColors(c) {
     if (!this.mesh) return;
     const geo = this.mesh.geometry, mat = this.mesh.material;
     if (!c) {
       this.plotted = false;
-      if (this.baseColors && this.data.triStyle) { this.paintBase(); this.render(); return; }
+      if (this.ownTri || (this.baseColors && this.data.triStyle)) { this.paintBase(); this.render(); return; }
       if (geo.getAttribute('color')) geo.deleteAttribute('color');
       mat.vertexColors = false; mat.color.copy(this.bodyColor); mat.needsUpdate = true; this.syncClear(); this.render(); return;
     }
@@ -389,6 +451,8 @@ export class View3D {
   clearLook() {
     for (const o of this.clearParts || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.clearParts = [];
+    for (const o of this.cutMarks || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }   // MW.858
+    this.cutMarks = [];
     if (this.wireLines) { this.wireLines.geometry.dispose(); this.wireLines.material.dispose(); this.wireLines.removeFromParent(); this.wireLines = null; }
     if (this.pickMesh) { this.pickMesh.geometry.dispose(); this.pickMesh.material.dispose(); this.pickMesh = null; this.pickTri = null; }
   }
@@ -429,6 +493,7 @@ export class View3D {
       g.setAttribute('position', geo.attributes.position);
       g.setIndex(p.index);
       this.pickMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+      accelerate(this.pickMesh);   // PERF.81
       this.pickTri = p.tri;
     }
     if (look.wire) this.wireLines = this.makeWire(look.wire === 'all' ? shown : (f) => shown(f) && look.wire.has(f));
@@ -531,9 +596,48 @@ export class View3D {
     this.render();
   }
 
+  /**
+   * 0.15 MW.858 (See-through in Split): what cuts, drawn over the see-through bodies: the faces the cut made ({ faces: [i] },
+   * a tint and its outline) and/or the planes not cut yet ({ lines: [x,y,z, …] in pairs, mm }). null takes them away.
+   */
+  setCutMarks(m) {
+    for (const o of this.cutMarks || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.cutMarks = [];
+    const color = this.token('--layer-blue', '#1e48c8');
+    const add = (o, order) => { o.renderOrder = order; o.raycast = () => {}; o.frustumCulled = false; this.scene.add(o); this.cutMarks.push(this.clipSection(o)); };
+    const lines = (geo) => add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true })), 12);
+    if (m?.faces?.length && this.data?.triFace) {
+      const want = new Set(m.faces), P = this.data.positions, I = this.data.indices, pos = [];
+      for (let t = 0; t < this.data.triFace.length; t++) if (want.has(this.data.triFace[t])) for (let k = 0; k < 3; k++) pos.push(P[I[t * 3 + k] * 3], P[I[t * 3 + k] * 3 + 1], P[I[t * 3 + k] * 3 + 2]);
+      if (pos.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        lines(new THREE.EdgesGeometry(geo, 20));
+        add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthTest: false, depthWrite: false })), 11);
+      }
+    }
+    if (m?.lines?.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(m.lines, 3));
+      lines(geo);
+    }
+    this.render();
+  }
+
   /** Highlight a set of triangles (a picked face) or an edge segment. */
   setHighlight(sel) { this.hl = this.swapOverlay(this.hl, sel, this.colors.pick, -3); this.render(); }
-  setHover(sel) { this.hover = this.swapOverlay(this.hover, sel, this.colors.hover, -2); this.render(); }
+  setHover(sel) {
+    this.hoverSel = sel;
+    const wide = this.hoverExtra && (sel?.kind === 'edges' || sel?.kind === 'edge');   // 0.15 MW.856: only an edge under the pointer
+    this.hover = this.swapOverlay(this.hover, wide ? { ...sel, extra: this.hoverExtra } : sel, this.colors.hover, -2); this.render();
+  }
+  /** 0.15 MW.856: pixels added to the width of the edge highlighted under the pointer (0 = as it always was). */
+  setHoverExtra(px) {
+    const v = cleanHoverExtra(px);
+    if (v === this.hoverExtra) return;
+    this.hoverExtra = v;
+    if (this.hover) this.setHover(this.hoverSel);
+  }
   /** Highlights, hovers and marks follow the section's cut like the part (clipSection). */
   swapOverlay(old, sel, color, off) { return this.clipSection(this.makeOverlay(old, sel, color, off)); }
   clipSection(o) {
@@ -544,6 +648,17 @@ export class View3D {
     if (old) { old.geometry.dispose(); old.material.dispose(); old.removeFromParent(); }
     const data = sel?.data || this.data;
     if (!sel || !data) return null;
+    if (sel.kind === 'edge' && sel.extra) {   // 0.15 MW.856: a one-pixel line made wider: a tube half a pixel thin, plus the extra
+      const a = tv(sel.a), b = tv(sel.b), d = b.clone().sub(a), L = d.length() || 1e-9;
+      const r = Math.max(this.size, 1) * 1e-6;
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8, 1, true), widen(new THREE.MeshBasicMaterial({ color, depthTest: false }), r, sel.extra + 1));
+      tube.position.copy(a).add(b).multiplyScalar(0.5);
+      tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(L));
+      tube.scale.set(1, L, 1);
+      tube.renderOrder = 20; tube.frustumCulled = false;
+      this.scene.add(tube);
+      return tube;
+    }
     if (sel.kind === 'edges') {
       // whole exact edges, drawn as thin tubes (WebGL lines are one pixel wide): one cylinder per segment
       const want = new Set(sel.edges);
@@ -561,6 +676,7 @@ export class View3D {
       });
       tube.count = segs.length;
       tube.renderOrder = 20;
+      if (sel.extra) { widen(tube.material, r, sel.extra); tube.frustumCulled = false; }   // 0.15 MW.856
       if (sel.matrix) { tube.matrixAutoUpdate = false; tube.matrix.fromArray(sel.matrix); }
       this.scene.add(tube);
       return tube;
@@ -597,8 +713,27 @@ export class View3D {
   // 0.9 SU.749: one InstancedMesh (and one instanced LineSegments for the edges) per part, whatever the number of copies: the
   // draw calls follow the parts, not the copies. this.instances = [{ id, data, matrix, groups, batch, slot }] (light records);
   // this.batches = [{ data, mesh, edges, recs }].
+  /** 0.15 MW.881: the colored faces of a part, drawn over its copies (batch.paint; `colors` = '#rrggbb' or null per triangle). A separate set of
+   *  triangles with its own colors: each copy's tint would otherwise be laid over them. It shares the copies' places and takes no picks. */
+  paintFaces(batch, colors) {
+    const base = batch.mesh.geometry.attributes, pos = [], nor = [], col = [], c = new THREE.Color();
+    colors.forEach((hex, t) => {
+      if (!hex) return;
+      c.set(hex);
+      for (let k = t * 3; k < t * 3 + 3; k++) { pos.push(base.position.getX(k), base.position.getY(k), base.position.getZ(k)); nor.push(base.normal.getX(k), base.normal.getY(k), base.normal.getZ(k)); col.push(c.r, c.g, c.b); }
+    });
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry();
+    for (const [name, a] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
+    const paint = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }), batch.mesh.count);
+    paint.instanceMatrix = batch.mesh.instanceMatrix; paint.raycast = () => {};
+    paint.frustumCulled = false; paint.matrixAutoUpdate = false;
+    batch.paint = paint; this.root.add(paint);
+  }
+
   clearInstances() {
     for (const b of this.batches || []) { for (const o of [b.mesh, b.edges, b.proxy]) { o.material.dispose(); o.dispose?.(); o.removeFromParent(); } }
+    for (const b of this.batches || []) if (b.paint) { b.paint.geometry.dispose(); b.paint.material.dispose(); b.paint.dispose(); b.paint.removeFromParent(); }
     this.batches = [];
     this.instances = [];
     if (this.renderer) this.movingResolution(false);
@@ -612,7 +747,7 @@ export class View3D {
     this.mesh = this.edges = null; this.data = null; this.groups = null;
     this.setHighlight(null); this.setHover(null);
     const cur = this.instances;
-    if (cur?.length && cur.length === list.length && this.instMode && list.every((it, k) => it.id === cur[k].id && it.data === cur[k].data && (it.color || null) === cur[k].color)) {   // ORS4.46
+    if (cur?.length && cur.length === list.length && this.instMode && list.every((it, k) => it.id === cur[k].id && it.data === cur[k].data && (it.color || null) === cur[k].color && (it.paint?.key || '') === cur[k].paintKey)) {   // ORS4.46; MW.881: and the same face colors
       this.moveInstances(list);
       return;
     }
@@ -651,12 +786,14 @@ export class View3D {
       proxy.instanceMatrix = mesh.instanceMatrix; proxy.visible = false; proxy.raycast = () => {};
       const batch = { data, mesh, edges, proxy, recs: [], tris: g.geo.attributes.position.count / 3 };
       b.recs.forEach((it, slot) => {
-        const rec = { id: it.id, data, matrix: it.matrix, groups: g.groups, batch, slot, n: 0, color: it.color || null };   // ORS4.46: color
+        const rec = { id: it.id, data, matrix: it.matrix, groups: g.groups, batch, slot, n: 0, color: it.color || null, paintKey: it.paint?.key || '' };   // ORS4.46: color
         batch.recs.push(rec); recOf.set(it, rec);
         mesh.setMatrixAt(slot, mat.fromArray(it.matrix)); edges.instanceMatrix.array.set(it.matrix, slot * 16);
         tmp.copy(g.geo.boundingBox).applyMatrix4(mat); box.union(tmp);
       });
       for (const o of [mesh, edges, proxy]) { o.frustumCulled = false; o.matrixAutoUpdate = false; this.root.add(o); }
+      const paint = b.recs.find((it) => it.paint)?.paint;
+      if (paint) this.paintFaces(batch, paint.colors);
       this.batches.push(batch);
     }
     // the colour of each copy follows its place in the list (as the one-mesh-per-copy version did)
@@ -702,7 +839,7 @@ export class View3D {
       r.batch.mesh.setMatrixAt(r.slot, m.fromArray(nm)); r.batch.edges.instanceMatrix.array.set(nm, r.slot * 16);
       dirty.add(r.batch);
     }
-    for (const b of dirty) { b.mesh.instanceMatrix.needsUpdate = true; b.edges.instanceMatrix.needsUpdate = true; }
+    for (const b of dirty) { b.mesh.instanceMatrix.needsUpdate = true; b.edges.instanceMatrix.needsUpdate = true; b.mesh.boundingSphere = null; b.mesh.boundingBox = null; }   // MW.82: picking measures the moved copies again
     this.render();
     return dirty.size;
   }
@@ -715,7 +852,7 @@ export class View3D {
       if (!nm) continue;
       r.matrix = nm; r.batch.mesh.setMatrixAt(r.slot, m.fromArray(nm)); r.batch.edges.instanceMatrix.array.set(nm, r.slot * 16); dirty.add(r.batch);
     }
-    for (const b of dirty) { b.mesh.instanceMatrix.needsUpdate = true; b.edges.instanceMatrix.needsUpdate = true; }
+    for (const b of dirty) { b.mesh.instanceMatrix.needsUpdate = true; b.edges.instanceMatrix.needsUpdate = true; b.mesh.boundingSphere = null; b.mesh.boundingBox = null; }   // MW.82: picking measures the moved copies again
     this.render();
   }
 
@@ -723,7 +860,7 @@ export class View3D {
   setInstNoPick(ids) { this.instNoPick = ids && ids.size ? new Set(ids) : null; }
 
   /** Hide or show every copy (an illustration drawn over them). */
-  setInstancesVisible(on) { this.instHidden = !on; if (!on) for (const b of this.batches || []) b.mesh.visible = b.edges.visible = b.proxy.visible = false; else this.updateLod(); this.render(); }
+  setInstancesVisible(on) { this.instHidden = !on; if (!on) for (const b of this.batches || []) { b.mesh.visible = b.edges.visible = b.proxy.visible = false; if (b.paint) b.paint.visible = false; } else this.updateLod(); this.render(); }
 
   // ---- lightweight display (0.9 SU.749; 0.12 ORS4.46: decided by how long frames really take, not by a triangle count)
   /**
@@ -765,7 +902,7 @@ export class View3D {
     const light = this.lodMode === 'light' || level >= LOD_BOXES;
     this.lightNow = light;
     this.lodLevelNow = level;
-    for (const b of this.batches) { b.mesh.visible = !light; b.edges.visible = !light && level < 1; b.proxy.visible = light; }
+    for (const b of this.batches) { b.mesh.visible = !light; b.edges.visible = !light && level < 1; b.proxy.visible = light; if (b.paint) b.paint.visible = !light; }
     this.movingResolution(level >= 2 && !light);
     return light;
   }
@@ -780,17 +917,42 @@ export class View3D {
    * Cut the part (or every assembly instance) by a plane: sec = { n: [x,y,z] (unit, world), c (mm: points with n·p > c
    * are cut away), caps: bool } or null. Clipping planes on the body and edge materials; caps by the stencil buffer
    * (back faces +1, front faces −1 per closed body, then one quad on the plane where the count is not 0). Display only;
-   * picks ignore what is cut away. Kept across setMesh / setInstances until set again.
+   * picks ignore what is cut away. Kept across setMesh / setInstances until set again. 0.15 MW.838: sec.follow() → { n, c }
+   * is asked before every frame (followSection), for a plane that turns with the view.
    */
   setSection(sec) {
-    this.section = sec ? { n: [...sec.n], c: sec.c, caps: sec.caps !== false } : null;
+    this.section = sec ? { n: [...sec.n], c: sec.c, caps: sec.caps !== false, ...(sec.follow ? { follow: sec.follow } : {}) } : null;
     this.applySection();
+    this.onSection?.();   // 0.15 MW.736: Measure lets go of arcs picked on the old cut
     this.render();
   }
   /** The section's plane in three.js form (keeps n·p + constant ≥ 0, i.e. n·p ≤ c), or null. */
   sectionPlane() {
     const s = this.section;
-    return s ? new THREE.Plane(new THREE.Vector3(-s.n[0], -s.n[1], -s.n[2]), s.c) : null;
+    if (!s) return null;
+    // one object, shared by every material that is cut, so moving the cut rebuilds nothing
+    const p = this._secPlane || (this._secPlane = new THREE.Plane());
+    p.normal.set(-s.n[0], -s.n[1], -s.n[2]); p.constant = s.c;
+    return p;
+  }
+  /** 0.15 MW.838: just before a frame is drawn, a cut that follows the view moves to where it belongs for this camera. */
+  followSection() {
+    const s = this.section;
+    if (!s?.follow) return;
+    const to = s.follow();
+    if (Math.abs(to.c - s.c) < 1e-9 && to.n.every((v, i) => Math.abs(v - s.n[i]) < 1e-12)) return;   // a pan or zoom: it stays
+    s.n = [...to.n]; s.c = to.c;
+    this.sectionPlane();
+    this.placeCap();
+    this.onSection?.();
+  }
+  /** The filled quad lies on the plane, under the middle of the model. */
+  placeCap() {
+    const q = this.capQuad;
+    if (!q) return;
+    const n = new THREE.Vector3(...this.section.n), ctr = this.box.getCenter(new THREE.Vector3());
+    q.position.copy(ctr).addScaledVector(n, this.section.c - n.dot(ctr));
+    q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
   }
   applySection() {
     for (const o of this.capParts || []) { o.material.dispose(); o.removeFromParent(); }
@@ -799,8 +961,8 @@ export class View3D {
     const plane = this.sectionPlane(), planes = plane ? [plane] : [];
     const bodies = this.instMode && this.batches?.length ? this.batches.map((b) => [b.mesh, b.edges]) : this.mesh ? [[this.mesh, this.edges]] : [];
     for (const [m, e] of bodies) for (const o of [m, e]) if (o) { o.material.clippingPlanes = planes; o.material.needsUpdate = true; }
-    for (const b of this.batches || []) { b.proxy.material.clippingPlanes = planes; b.proxy.material.needsUpdate = true; }
-    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), this.wireLines]) this.clipSection(o);
+    for (const b of this.batches || []) { b.proxy.material.clippingPlanes = planes; b.proxy.material.needsUpdate = true; if (b.paint) { b.paint.material.clippingPlanes = planes; b.paint.material.needsUpdate = true; } }
+    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), ...(this.cutMarks || []), this.wireLines]) this.clipSection(o);
     if (!plane || !this.section.caps || !bodies.length) return;
     // stencil writers: same geometry and placement as each body, colour and depth untouched
     const writer = (side, op) => new THREE.MeshBasicMaterial({ side, clippingPlanes: planes, colorWrite: false, depthWrite: false, depthTest: false,
@@ -816,18 +978,15 @@ export class View3D {
       m.renderOrder = 3;
     }
     // the cap: a quad on the plane over the whole model, drawn where the stencil count is not 0, then the count is reset
-    const n = new THREE.Vector3(...this.section.n), ctr = this.box.getCenter(new THREE.Vector3());
-    const at = ctr.clone().addScaledVector(n, this.section.c - n.dot(ctr));
     const L = Math.max(10, this.box.getSize(new THREE.Vector3()).length() * 1.5);
     const geo = new THREE.PlaneGeometry(L, L);
     const mat = new THREE.MeshStandardMaterial({ color: this.capColor(), roughness: 0.9, metalness: 0, side: THREE.DoubleSide,
       stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp });
     const q = new THREE.Mesh(geo, mat);
-    q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
-    q.position.copy(at);
     q.renderOrder = 2; q.raycast = () => {};
     q.userData.sectionCap = true;
     this.root.add(q); this.capQuad = q;
+    this.placeCap();
   }
   /** Cut faces read as solid material: the body colour shifted toward the theme's warm layer colour. */
   capColor() {

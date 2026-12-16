@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import * as V from './vec.js';
 import { byId, pointXY, insideLoops } from './sketch.js';
 import { refFeature } from './refgeom.js';
+import { bodyLabel, referenceIds } from './bodies.js';   // 0.15 MW.723
 import { spotPosition } from './named-spots.js';   // 0.14 MW.270
 
 /** Regions picked in a sketch (points in sketch coordinates) → [{ outer, holes }] (loop indices), or throws via fail. */
@@ -169,6 +170,29 @@ export function installDesign(FEATURES, lib) {
     point: (r) => pointOf(r, ctx),
     face: (r) => faceGeom(ctx, faceRec(ctx, r)),
     edge: (r) => { const e = edgeRec(ctx, r); const ax = e.type === 'circle' ? circleAxis(ctx, e.edge) : null; return { type: e.type, a: e.a, b: e.b, axis: ax, near: edgeNear(ctx, e.edge), mid: edgeMid(ctx, e.edge), cross: edgeCross(ctx, e.edge) }; },
+    // 0.15 MW.723: the center of volume of the body picked, or of every solid that is not a reference body (as Mass properties: GProp)
+    mass: (ref) => {
+      if (!ctx.body) return null;
+      const { oc, T, H } = ctx;
+      let list = H.explore(ctx.body, 'SOLID');
+      if (ref) {
+        list = list.filter((so) => lib.bodyOf?.(ctx, so) === ref);
+        if (!list.length) fail(t('model.brep_bodies.gone.body', { body: bodyLabel(ctx.part, ref) }));
+      } else {
+        const out = new Set(referenceIds(ctx.part, { results: ctx.results, bodies: list.map((so) => ({ id: lib.bodyOf?.(ctx, so) })) }));
+        list = list.filter((so) => !out.has(lib.bodyOf?.(ctx, so)));
+      }
+      let vol = 0;
+      const sum = [0, 0, 0];
+      for (const so of list) {
+        const gp = T(new oc.GProp_GProps());
+        oc.BRepGProp.VolumeProperties(so, gp, false, false, false);
+        const c = T(gp.CentreOfMass()), v = gp.Mass();
+        vol += v;
+        sum[0] += c.X() * v; sum[1] += c.Y() * v; sum[2] += c.Z() * v;
+      }
+      return vol > 0 ? sum.map((x) => x / vol) : null;
+    },
     fail,
   });
   lib.pointOf = pointOf;

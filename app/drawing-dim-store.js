@@ -16,6 +16,14 @@ export const MARK_KINDS = ['center', 'axis', 'line', 'boltCircle'];
 // MW.165: the settings of center marks, center lines and bolt circles (drawing.centers, each written only when set)
 export const CENTER_PATTERN = [8, 1.5, 1.5, 1.5];   // long dash, gap, short dash, gap (sheet mm): composeSheet's chain pen
 export const CENTER_LIMITS = { past: [0, 50], cross: [0.5, 30], dash: [0.1, 50] };
+// MW.654: the height of dimension figures, sheet mm: drawing.textHeight, and `th` on one dimension or ordinate series (absent = as before)
+export const TEXT_HEIGHT = 3.5;
+export const TEXT_HEIGHT_LIMITS = [1.5, 20];
+export const readTextHeight = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= TEXT_HEIGHT_LIMITS[0] && v <= TEXT_HEIGHT_LIMITS[1] ? v : null);
+// MW.724: the height of view names and of section, detail and view letters, sheet mm: drawing.labelHeight (absent = 3.5)
+export const LABEL_HEIGHT = 3.5;
+export const LABEL_HEIGHT_LIMITS = [2.5, 10];
+export const readLabelHeight = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= LABEL_HEIGHT_LIMITS[0] && v <= LABEL_HEIGHT_LIMITS[1] && v !== LABEL_HEIGHT ? v : null);
 const within = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 export function readCenters(c) {
   if (!c || typeof c !== 'object') return null;
@@ -121,10 +129,12 @@ export function readDims(d, out) {
       }
       if (m.dec !== undefined) { need(Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 4); q.dec = m.dec; }
       for (const k of ['pre', 'post']) if (m[k] !== undefined) { const s = words(m[k], 40); if (s) q[k] = s; }
+      if (m.tan !== undefined && m.tan !== null) { need(['near', 'far'].includes(m.tan) && ['h', 'v', 'aligned'].includes(m.type)); q.tan = m.tan; }   // MW.737: to the near or far side of a circle
       if (m.paren) q.paren = true;
       if (m.type !== 'model' && typeof m.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(m.src)) q.src = m.src;   // MW.456: the dimension on the part this came from
       const color = readColor(m.color);   // MW.178
       if (color) q.color = color;
+      if (readTextHeight(m.th)) q.th = m.th;   // MW.654
       if (m.units !== undefined && m.units !== null) { const u = readUnits(m.units); need(u); q.units = u; }   // MW.256
       return q;
     });
@@ -156,12 +166,15 @@ export function readDims(d, out) {
       }
       const color = readColor(m.color);
       if (color) q.color = color;
+      if (readTextHeight(m.th)) q.th = m.th;   // MW.654
       if (typeof m.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(m.src)) q.src = m.src;   // MW.456
       return q;
     });
     if (list.length) out.ordinates = list;
   }
   if (d.noOverall) out.noOverall = true;
+  if (readTextHeight(d.textHeight)) out.textHeight = d.textHeight;   // MW.654
+  if (readLabelHeight(d.labelHeight)) out.labelHeight = d.labelHeight;   // MW.724
   const centers = readCenters(d.centers);   // MW.165
   if (centers) out.centers = centers;
   if (d.rings === true) out.rings = true;

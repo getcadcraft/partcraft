@@ -75,9 +75,10 @@ export function flatOf(mesh, T = triangles(mesh)) {
   if (!(th > 1e-6 * Math.max(1, T.size))) return { why: 'few' };
   const tol = 1e-5 * Math.max(1, T.size);
   // every triangle square to n (a wall) or parallel to it (a floor / step), every vertex between the faces
+  const lean = mesh.tilt || 1e-6;   // 0.15 MW.753: a mesh turned out of a built body (tab-slot-export.js) says how far its last digit tips a facet
   for (const tr of T.tris) {
     const c = dot(tr.n, n);
-    if (Math.abs(c) > 1e-6 && Math.abs(Math.abs(c) - 1) > 1e-6) return { why: 'curved' };
+    if (Math.abs(c) > lean && Math.abs(Math.abs(c) - 1) > lean) return { why: 'curved' };
   }
   for (const p of T.pts) { const d = dot(p, n); if (d > top + tol || d < bottom - tol) return { why: 'curved' }; }
   // the frame, seen from the large face: v = the part's Z (or Y when the face looks along Z), u = v x n

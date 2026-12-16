@@ -3,7 +3,7 @@ title: Send a drawing to a laser
 summary: Choose what each layer does (cut, score, engrave, fill, picture), preview the head's moves, save laser G-code (GRBL, Marlin, Smoothieware or plain M3 / M5), or send it from the browser after framing the job.
 section: tasks
 order: 60
-keywords: svg, outline, stencil, stencil bridges, top view, silhouette, letter, kerf offset, press fit, tabs, holding tabs, offset fill, halftone, newsprint, screen, lines per inch, burn order, cut order, drag layers, copy settings, paste settings, cut check, rule set, cutting shop, smallest hole, bridge, slot, open outline, double line, kerf, bed photo, camera, offcut, place the job, offset, turn, lead-in, lead-out, pierce, overcut, perforation, start point, cut direction, laser, laser cutter, laser engraver, GRBL, G-code, engrave, fill, dither, picture engraving, score, cut, Web Serial, Linux, frame the job, power, speed, passes
+keywords: variable text, serial number, name tags, rating plates, CSV, list, copies, grid, date, time, svg, outline, stencil, stencil bridges, top view, silhouette, letter, kerf offset, press fit, tabs, holding tabs, offset fill, halftone, newsprint, screen, lines per inch, burn order, cut order, drag layers, copy settings, paste settings, cut check, rule set, cutting shop, smallest hole, bridge, slot, open outline, double line, kerf, bed photo, camera, offcut, place the job, offset, turn, lead-in, lead-out, pierce, overcut, perforation, start point, cut direction, laser, laser cutter, laser engraver, GRBL, G-code, engrave, fill, dither, picture engraving, score, cut, Web Serial, Linux, frame the job, power, speed, passes
 ---
 
 The {{ui:Laser}} panel turns the layers of a drawing into a program for a laser that runs GRBL (most hobby and small-shop diode and CO2 controllers). In PartCraft, choose {{ui:Export}} › {{ui:Laser program…}}, then {{ui:Add outlines from a DXF…}}: the outlines and holes come in on the layer CUT. The flat patterns of sheet metal parts come in too, with their bend lines on the layer BEND (see [Sheet metal](topic:sheet-metal)). The settings are saved in the part or assembly file.
@@ -283,6 +283,25 @@ A closed outline counts as a hole or a slot when it lies inside another cut outl
 | Cuts nested deep | For information: outlines four deep or more. |
 
 The sizes are of the lines as drawn: kerf is not added or taken away. A narrow neck inside one outer outline, and an open line close to another cut, are not measured. A list stops at 200 of each kind and says how many more there are. Rule sets are kept in this browser, not in your file; {{ui:Save to file…}} and {{ui:Load from file…}} move one to another computer. The list is cleared when the job or a limit changes. Not tried: jobs above 20,000 outlines and the Studio windows.
+
+## Text that changes from piece to piece
+
+For name tags, rating plates and numbered parts, the same job can be burned many times with a different text on each piece. The section is {{ui:Variable text and copies}} in the Laser panel.
+
+In PartCraft the texts are those of a sketch. Draw the tag in one sketch (its closed outline and its texts), then pick that sketch under {{ui:Take the tag from}}; it goes on the layers CUT and TEXT. When there is nothing else to cut, the first sketch with text is taken by itself. A text is set in the sketch text's own font and size.
+
+1. Set the layer of the outline to **Cut** and the layer of the text to **Engrave lines** (or **Fill shapes**).
+2. Put names in braces in a text: `{serial}`, `{date}`, `{time}` or the heading of a column of your list, for example `SN {serial}`. Or choose in the text's row what it shows: {{ui:Serial number}}, {{ui:Date}}, {{ui:Time}} or {{ui:Column of the list}}. A name that is none of these is reported on the text, and nothing is saved or sent until it is put right or the text is set to {{ui:Not sent}}.
+3. For a serial number, type the {{ui:Next serial number}}, the {{ui:Step}}, the number of {{ui:Digits}} (leading zeros are added) and words before or after it.
+4. For a list, press {{ui:Load CSV list…}}. The first line holds the headings. Commas, semicolons and tabs are found by themselves, quoted cells work, and the file is read as UTF-8. Each row is one piece; untick a row to leave it out. Up to 5,000 rows of a file of up to 2 MB are read, and each cell is burned as letters only. The list stays in this session: it is not saved in the file, so load it again after you reopen.
+5. Set {{ui:Copies across}}, {{ui:Copies down}} and the two gaps. Without a list, {{ui:Pieces (0 = one full grid)}} says how many to make. Pieces fill the grid row by row from the top left. More pieces than one grid holds become several beds in one job, with a stop (`M0`) between: change the pieces, then press resume.
+6. Step through the pieces with the arrows above the preview. The line above says how many pieces and beds there are and the first and last serial number; the top of the G-code file lists them too.
+
+Saving or sending a job moves the next serial number on, and it is kept with your file. Framing and previewing do not. To make a piece again, type its number back into {{ui:Next serial number}}, or use Undo. The date and time are those of the moment the job is saved or sent.
+
+The zero of the job is the lower left corner of the whole grid, the same on every bed. A grid larger than the bed you entered under {{ui:Machine}} is refused. With more than one copy across or down, you cannot add a tab by clicking in the preview or drag the job there; the job's offset fields still work.
+
+Not tried: a real machine, lists of more than a thousand rows, scripts written right to left, and the Studio windows. Not built: barcodes and QR codes as variable fields, and a counter kept in the machine. Not offered for a plasma cutter. In the lab only.
 
 ## Preview, then save
 

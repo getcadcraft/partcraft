@@ -1,9 +1,9 @@
 ---
 title: Splines, trim, offset and other sketch tools
-summary: Draw fit-point and control-point splines, trim and extend curves, offset a chain, mirror about a centerline, add polygons and slots, pattern sketch geometry, project model edges, faces, corners and references, and cut or outline the part.
+summary: Draw fit-point and control-point splines, trim and extend curves, offset a chain, mirror about a centerline, add polygons and slots, pattern sketch geometry, project model edges, faces, corners and references, and cut or outline the part, and bring a U or V line of a surface into the sketch.
 section: tasks
 order: 15
-keywords: blend curve, g3, g4, continuity, spline, fit point, control point, b-spline, nurbs, curve, trim, extend, offset, mirror, symmetric, polygon, hexagon, slot, pattern, linear pattern, circular pattern, project, project edge, include, convert entities, intersect, outline, silhouette, reference, section curve
+keywords: blend curve, g3, g4, continuity, spline, fit point, control point, b-spline, nurbs, curve, trim, extend, offset, mirror, symmetric, polygon, hexagon, slot, pattern, linear pattern, circular pattern, project, project edge, include, convert entities, intersect, outline, silhouette, reference, section curve, fill a length, least gap, fill a rectangle, second direction, grid of holes, isocurve, line of a surface, u line, v line, surface line
 ---
 
 These tools work in an open sketch. To draw a curve by hand, see [Draw freehand](topic:sketch-curves). For ellipses, conics and weighted splines see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves). For rectangles from the center, at an angle or rounded, more circles, polygons and slots, sketch chamfers and endless construction lines see [More rectangles, circles, polygons, slots, chamfers and construction lines](topic:sketch-shapes). To move, rotate, scale or split what is drawn, find open ends or add relations to a DXF see [Move, rotate, scale, split and check a sketch](topic:sketch-edit). {{ui:Spline}} and {{ui:Trim}} are in the toolbar. The others are under {{ui:More}} at the end of the sketch tools. Each tool is one undo step, and {{key:Esc}} stops it. For the basic drawing tools see [Draw your first sketch](topic:sketch-basics).
@@ -96,6 +96,18 @@ Select the geometry first, then choose one of these under {{ui:More}}:
 
 **The copies stay linked.** Change the original, its size or its dimensions, and every copy follows. A copy has no freedom of its own: drag a copy, or put a relation or dimension on it, and the original moves to suit.
 
+### Fill a length
+
+With the geometry selected and {{ui:Linear pattern}} chosen, the right panel also has **Fill a length**. Type the **Length to fill**, the **Least gap between copies** and the **Direction** (degrees from the sketch's X axis), then choose **Make the pattern**. **This is in the lab**, not in a released PartCraft yet.
+
+The size of the selection along the direction is measured (w). The number of copies, the original included, is the whole part of (length + gap) ÷ (w + gap), and the step is (length − w) ÷ (copies − 1): the first copy is the selection where it is, the last one ends exactly at the length, and no gap is smaller than the one you typed. For example, an 8 mm circle filling 100 mm with a least gap of 10 mm gives 6 copies, 18.4 mm apart. The panel shows the count and step before you make them. A length too short for two copies, or one that needs more than 200, is refused.
+
+To fill a **rectangle**, tick **Second direction (fill a rectangle)** and type the **Second length to fill**, the **Second least gap** and the **Second direction** (degrees from the X axis; it starts at 90 degrees more than the first). The panel says both counts and both steps before you make them, and the outer copies end on the two lengths. The result is **one** linked pattern: change the original and every copy follows, one **Undo** removes it all, and the pattern's panel shows both counts and both steps. The copies, columns times rows with the original included, cannot be more than 200; a larger grid is refused and the number is named. The two directions cannot be parallel. A part with such a pattern needs this lab PartCraft or a later one: an older version refuses the file.
+
+**Example: a field of 28 holes.** Sketch a 10 mm circle and select it. Choose {{ui:Linear pattern}}, then under **Fill a length** type `100` for the length and `5` for the least gap. Tick **Second direction (fill a rectangle)** and type `60` and `5`. The panel says 7 copies 15 mm apart one way and 4 copies about 16.67 mm apart the other. Choose **Make the pattern**: the circles span exactly 100 mm by 60 mm.
+
+The result is an ordinary linked linear pattern: the count and step are worked out once and you can change them afterwards.
+
 Select the original or any copy to see **Linked pattern** in the right panel:
 
 - the number of copies;
@@ -118,6 +130,22 @@ Copies along a curve are placed from the point of the path nearest the original.
 An edge is copied onto the sketch plane and fixed (Fix relation). It **follows the part**: when an earlier feature changes, the copy moves with its edge at the next rebuild. PartCraft finds the edge again by the two faces that meet in it. A corner follows its edge, and a reference follows the feature it came from. If the source is gone, or has become another kind of curve, the copy stays where it was, is drawn dotted red, and the sketch is named in the problem list.
 
 A circle or arc whose plane is tilted to the sketch projects to an exact **ellipse** or elliptical arc. A circle seen exactly edge-on is refused, as are edges that point straight out of the sketch. A **free-form edge** (a lofted or filleted curve) is sampled, projected and fitted with one spline using as few fit points as keep it within a thousandth of its size; the status line shows the largest distance between the edge and the spline. It follows the part like the others, with the same number of fit points. A reference plane that lies at an angle to the sketch is refused: only one square to it projects as a line. Press {{key:Q}} to make a copy construction geometry. To stop a copy following, delete it and draw the shape yourself. Projecting works on the mesh kernel wherever the part's faces are named.
+
+## A line of a surface
+
+A surface made in the {{ui:Surfaces}} workspace has lines that run along its two directions, **u** and **v**. You can bring one of them into a sketch, to dimension to it, draw up to it or use it as a side of a profile.
+
+1. In an open sketch choose {{ui:Line of a surface}} under {{ui:More}}.
+2. In the card choose the **Surface**, the **Direction** (**Along u** or **Along v**) and the **Place (0 to 1)**: the share of the surface's other direction (0.5 is half way). Type it or drag the slider. The line is drawn dashed in the sketch before you add it, with the surface's edges dotted.
+3. Press {{ui:Add line}} (or {{key:Enter}} in the place box). The tool stays on, so you can add another; {{key:Esc}} leaves it. Each line is one undo step.
+
+A click on a surface in the view picks that surface and the place under the click. A click on a surface with {{ui:Project edge}}, where no part is in the way, opens the same card.
+
+The line is projected straight onto the sketch plane as an ordinary spline, fixed, with as few fit points as keep it within a thousandth of its size; the status line shows the largest distance between the line and the spline. Tick **Construction** (or press {{key:Q}} with the curve selected) to keep it out of the profile.
+
+**It does not follow later edits of the surface.** The line is copied once. After changing the surface, delete the curve and add it again.
+
+A line that runs straight out of the sketch plane, a line that is a single point (the pole of a round surface) and a curve that would fold back over itself seen from the plane are refused in words. On a trimmed surface the line runs over the whole surface under the trim, and the status line says so. Only surfaces of the Surfaces workspace are offered, not the faces of the part.
 
 ## Intersect and Outline
 

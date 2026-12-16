@@ -39,7 +39,7 @@ The message names the sketch:
 
 ## Kernels
 
-The mesh kernel builds this feature, with any of the three outlines. With Exact Solids on, a part that has this feature is built with the mesh kernel, and the app says so, because the exact kernel does not build it yet. Curved outlines are faceted by the Curves setting.
+Both kernels build this feature, with any of the three outlines. With Exact Solids on, the body is made exactly: each outline is pushed through the others and what they share keeps true circles and flat faces. A sketch that holds two or more separate shapes is still built by the mesh kernel, and then the whole part is, and the app says so. On the mesh kernel, curved outlines are faceted by the Curves setting.
 
 ## Not covered
 

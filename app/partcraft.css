@@ -87,6 +87,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-node:hover { border-color: var(--line); }
 .pc-node:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: -1px; }
 .pc-node[aria-selected="true"] { border-color: var(--ink); background: var(--sheet); font-weight: 700; }
+.pc-tree li.pc-jointrow { display: flex; align-items: center; gap: .15rem; }   /* 0.14 MW.455: the pin beside a joint's row */
+.pc-jointrow .pc-node { flex: 1; min-width: 0; }
+.pc-jointrow .pc-jointpin { flex: none; }
 .pc-node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-node-flag { font-size: .8125rem; color: var(--ink-2); }
 .pc-tree .pc-node { grid-template-columns: 1.2rem minmax(0, 1fr) auto auto; }   /* icon, name, main value (0.6 PU.5), flag */
@@ -122,6 +125,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-props label, .pc-props .k { color: var(--ink-2); font-weight: 500; }
 .pc-props .v { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pc-props .span { grid-column: 1 / -1; }
+.pc-props > [hidden] { display: none; }
 .pc-props-sub { grid-column: 1 / -1; margin: .5rem 0 0; font-size: .8125rem; font-weight: 700; color: var(--ink-2); }
 .pc-check { display: flex; align-items: center; gap: .45rem; font-size: .875rem; cursor: pointer; }
 .pc-check input { accent-color: var(--action); }
@@ -147,6 +151,18 @@ body.app-shell .sp-tab { bottom: 3rem; }
 /* where a parameter is used (0.5 WL.30): a quiet line under its row; the parameters a script reads */
 .pc-ptable tr.pc-puses td { padding-top: 0; font-size: var(--fs-sm, 0.875rem); }
 .pc-ptable tr.pc-puses .pc-linkbtn { font-size: inherit; }
+/* 0.15 MW.690: picture parameters in the Parameters table (the thumbnail sits on white: drawings are dark lines) */
+.pc-pic-row { display: flex; align-items: center; gap: .3rem; }
+.pc-ptable .pc-pic-row .pc-input { width: 7rem; flex: 0 1 7rem; min-width: 0; }
+.pc-pic-row .pc-select { flex: 1 1 6rem; min-width: 0; }
+.pc-pic-acts { margin-top: .25rem; }
+.pc-pic-thumb { display: block; flex: none; width: 2.4rem; height: 2.4rem; object-fit: contain; background: #fff; border: 1px solid var(--ink-2); border-radius: 3px; }
+.pc-ptable tr.pc-ppic-more td { padding-top: 0; }
+.pc-pic-follow { display: flex; align-items: center; gap: .4rem; }
+.pc-pic-follow .pc-input { flex: 1 1 auto; min-width: 0; }
+.pc-pic-list { list-style: none; margin: .25rem 0; padding: 0; }
+.pc-pic-list li { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.pc-pic-list li.is-on { font-weight: 600; }
 .cs-tab-note .is-bad { color: var(--layer-red); font-weight: 700; }
 /* the Features › More menu's group headings, and tools this kernel does not build, dimmed (they still say why on a click) (0.5 usability pass) */
 .pc-menu-h { padding: .15rem .5rem 0; font-size: .75rem; font-weight: 700; color: var(--ink-2); }
@@ -280,6 +296,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-dialog { width: min(30rem, calc(100vw - 2rem)); padding: 0; }
 :is(.pc-dialog, .pc-dialog-wide) { --btn: var(--layer); }   /* this app's own dialogs: their buttons take the app's color (site.css) */
 .pc-dialog-text { margin: 0; }
+.pc-dialog.pc-dialog-aside { margin-inline: auto 12px; width: min(22rem, calc(100vw - 2rem)); --dialog-veil: transparent; }   /* the veil is site.css's one rule; the backdrop inherits this from its dialog */   /* 0.15 MW.858: See-through in Split for printing: the window steps aside */
 
 @media (max-width: 1100px) {
   .pc { grid-template-columns: 13.5rem minmax(0, 1fr) 16rem; }
@@ -319,6 +336,8 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-measure-mat { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 0; color: var(--ink-2); font-weight: 500; }
 .pc-measure-mat .pc-select { flex: 1 1 auto; min-width: 0; }
 .pc-measure .pc-actions { margin-top: .5rem; }
+/* 0.15: the height over the plate of a selected edge or body. It follows the selection and never takes a click or a drag. */
+.pc-plate-tag { position: absolute; z-index: 4; pointer-events: none; white-space: nowrap; padding: .1rem .45rem; background: var(--sheet-2); border: var(--pen-1, 1px) solid var(--ink); border-radius: var(--radius); font-size: .8125rem; font-variant-numeric: tabular-nums; box-shadow: var(--card-shadow); }
 /* 0.14 MW.279: Slice at a height */
 .pc-slice-slider { width: 100%; margin: .4rem 0 0; }
 .pc-slice-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: .4rem; align-items: end; }
@@ -355,6 +374,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-section-range { flex: 1 1 auto; min-width: 0; accent-color: var(--action); }
 .pc-section-row .pc-input { width: 6.5rem; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .pc-section-check { display: flex; align-items: center; gap: .45rem; margin: .45rem 0 0; }
+.pc-section-check.is-off { color: var(--ink-2); opacity: .6; }
 .pc-bom { width: 100%; border-collapse: collapse; font-size: .8125rem; margin: .35rem 0 0; font-variant-numeric: tabular-nums; }
 .pc-bom th, .pc-bom td { text-align: left; padding: .2rem .25rem; border-top: var(--pen-1) solid var(--grid); vertical-align: top; overflow-wrap: anywhere; }
 .pc-bom th { color: var(--ink-2); font-weight: 600; border-top: 0; }
@@ -400,6 +420,17 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-guess:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: 1px; }
 .pc-guess-only { display: inline-flex; align-items: center; gap: .3rem; font-size: .8125rem; margin-bottom: .3rem; }
 .pc-psource-ask > td { font-size: .8125rem; }
+/* 0.15 MW.673: parameter groups (params-panel.js) */
+.pc-ptable tr.pc-pgroup > td { padding: .45rem 0 .2rem; font-weight: 600; border-bottom: var(--pen-1) solid var(--line); }
+.pc-pgroup-box { display: flex; align-items: center; gap: .35rem; min-height: 1.5rem; }
+.pc-pgroup-box > .pc-pgroup-name { font-size: inherit; font-weight: inherit; text-align: start; min-width: 0; overflow-wrap: anywhere; }
+.pc-ptable .pc-pgroup-box > .pc-input { flex: 1 1 6rem; width: auto; min-width: 0; }
+.pc-pgroup-acts { display: flex; align-items: center; gap: .2rem; margin-inline-start: auto; }
+.pc-pgroup-acts > .pc-pgroup-caret { padding: 0 .25rem; }
+.pc-pmove { display: inline-flex; float: inline-end; align-items: center; gap: .25rem; margin-inline-start: .35rem; }
+.pc-ptable .pc-pmove .pc-select { width: 8.5rem; }
+.pc-pgrip { cursor: grab; color: var(--ink-2); touch-action: none; }
+.pc-ptable tr.is-drop > td { box-shadow: inset 0 0 0 2px var(--action); }
 .pc-perr { color: var(--layer-red); font-size: .75rem; margin-top: .15rem; overflow-wrap: anywhere; }
 .pc-peqs, .pc-prows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .pc-peq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .4rem; align-items: center; font-size: .8125rem; }
@@ -428,6 +459,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-sim-table td { padding: .2rem .3rem; border-top: var(--pen-1) solid var(--grid); }
 .pc-sim-table tr.is-sel td { background: var(--sheet); font-weight: 700; }
 .pc-sim-table .is-bad, .pc-props .is-bad { color: var(--layer-red); font-weight: 700; }
+.pc-note.is-bad { color: var(--layer-red); font-weight: 700; }   /* a read-out line past its limit (0.15 MW.650) */
 /* Script workspace (ws-script.js, cs-editor.js, cs-dock.js; docs/apps/craftscript.md) */
 @media (min-width: 761px) {
   .pc[data-active-workspace="script"], .pc[data-script-tab-open] { grid-template-columns: 16rem minmax(0, 1fr) 30rem; }
@@ -575,6 +607,7 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 /* sheet metal flat pattern (0.4 P17) */
 .pc-flat-svg { display: block; width: 100%; max-height: 16rem; margin: .25rem 0; background: var(--sheet-2); border: var(--pen-1) solid var(--grid); }
 .pc-flat-cut { fill: none; stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.pc-flat-form { fill: none; stroke: var(--ink); stroke-width: 0.75px; vector-effect: non-scaling-stroke; }
 .pc-flat-bend { stroke: var(--layer-red); stroke-width: 1px; stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; }
 .pc-flat-bends { margin: .25rem 0; padding-left: 1.1rem; }
 .pc-flat-bends li { margin: .15rem 0; }
@@ -639,6 +672,7 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-mesh-picks { display: grid; gap: .4rem; }
 .pc-mesh-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .pc-mesh-row small { color: var(--ink-2); }
+.pc-mesh-row[hidden] { display: none; }   /* 0.15: Open DXF hides the plane choice while Keep heights is ticked */
 .pc-mesh-size { color: var(--ink-2); font-variant-numeric: tabular-nums; list-style: none; padding-left: 0 !important; }
 .pc-bed { flex-wrap: wrap; gap: .5rem; }
 .pc-bed input { width: 5rem; }
@@ -775,6 +809,11 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 .pc-ac-item.is-active { color: var(--on-action); background: var(--action); }
 .pc-ac-name { font-weight: 600; }
 .pc-ac-kind { opacity: .75; font-variant-numeric: tabular-nums; }
+/* a name that is no parameter yet: the question under the size box (0.15 MW.830, name-offer.js) */
+.pc-nameoffer { position: fixed; z-index: 2000; width: min(18rem, calc(100vw - 8px)); padding: .4rem .5rem; font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.pc-nameoffer p { margin: 0 0 .25rem; }
+.pc-nameoffer-detail { opacity: .75; font-variant-numeric: tabular-nums; }
+.pc-nameoffer-acts { display: flex; gap: .4rem; }
 
 /* History folders and filters (0.13 MW.20; tree-ui.js, tree-search.js, history-folders.js) */
 .pc-hbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 0 .35rem; }
@@ -816,6 +855,15 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-note-box input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
 .pc-note-pic-tick { display: flex; align-items: center; gap: .3rem; margin-top: .25rem; font-size: .8125rem; }   /* 0.15 MW.604 */
 .pc-note-pic { display: block; max-width: 100%; max-height: 8rem; margin: .25rem 0; border: var(--pen-1) solid var(--line); border-radius: var(--radius); }
+/* 0.15 MW.700: drawing on the picture of a note */
+.pc-note-pic-btn { display: block; max-width: 100%; margin: 0; padding: 0; background: transparent; border: 0; cursor: pointer; }
+.pc-note-box.has-pic { width: min(31rem, calc(100% - 8px)); max-height: calc(100% - 8px); overflow: auto; box-sizing: border-box; z-index: 9; }
+.pc-mark-tools { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: .3rem 0; }
+.pc-mark-group { display: flex; flex-wrap: wrap; gap: .2rem; align-items: center; }
+.pc-mark-btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--sheet); }
+.pc-mark-swatch { width: 1.4rem; height: 1.4rem; padding: 0; border: var(--pen-1) solid var(--line); border-radius: 50%; cursor: pointer; }
+.pc-mark-swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pc-mark-canvas { display: block; max-width: 100%; height: auto; margin: .2rem auto; touch-action: none; cursor: crosshair; outline: var(--pen-1) solid var(--line); }
 /* 0.14 MW.405: datum flags, tolerance frames and size notes on the part (annotations-ui.js) */
 .pc-annot-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 4; color: var(--ink); }
 .pc-annot { pointer-events: all; cursor: grab; }
@@ -878,6 +926,7 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 /* 0.13 MW.119: What makes it slow? */
 .pc-measure.pc-asl { width: min(54rem, calc(100% - 1.5rem)); }
 .pc-asl-scroll { overflow-x: auto; margin: .4rem 0; }
+.pc-measure.pc-asl.pc-hstk { width: min(34rem, calc(100% - 1.5rem)); }   /* 0.15 MW.747: the holes stay in sight beside the list */
 .pc-asl-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
 .pc-asl-table th, .pc-asl-table td { padding: .2rem .4rem; border-bottom: 1px solid var(--ink-2); text-align: left; vertical-align: middle; }
 .pc-asl-table .pc-asl-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1067,6 +1116,8 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-blend-row span { font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pc-blend input[type="range"] { width: 100%; margin: 0; accent-color: var(--action); }
 .pc-blend-note { margin: 0; font-size: .75rem; color: var(--ink-2); }
+.pc-surfline .pc-select { min-width: 0; max-width: 8.5rem; }   /* 0.15 MW.642 */
+.pc-surfline-place { width: 5rem; background: var(--sheet); color: var(--ink); border: var(--pen-1) solid var(--line); border-radius: var(--radius); }
 
 /* 0.14 MW.281: Assembly › Place (asm-place-ui.js): the card over the stage, and a grid's row in the tree */
 .pc-measure.pc-place { width: min(17rem, calc(100% - 1.5rem)); font-size: .75rem; }
@@ -1087,6 +1138,14 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-ver-tile .pc-btn { align-self: flex-start; margin-top: .25rem; }
 /* 0.14 MW.397: the Checks card */
 .pc-checks { left: auto; right: .75rem; }
+/* Inspect holes: a wider card with its table */
+.pc-holes { left: auto; right: .75rem; width: min(44rem, calc(100% - 1.5rem)); }
+.pc-holes-scroll { overflow: auto; margin: 0 0 .4rem; }
+.pc-holes-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.pc-holes-table th, .pc-holes-table td { padding: .2rem .35rem; border-bottom: 1px solid var(--rule, #ccc); text-align: left; vertical-align: top; }
+.pc-holes-table small { display: block; }
+.pc-holes-table tbody tr { cursor: pointer; }
+.pc-holes-table tbody tr.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
 .pc-checks-list { list-style: none; margin: 0 0 .4rem; padding: 0; }
 .pc-checks-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
 .pc-checks-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
@@ -1184,3 +1243,55 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-simwin-stale { padding: .25rem .4rem; border-radius: 4px; background: var(--sheet); border-left: var(--pen-3) solid var(--layer-ochre); display: flex; gap: .4rem; align-items: center; }
 .pc-simwin-stale[hidden] { display: none; }
 .pc-simwin-gl { margin: 0; padding-left: 1rem; font-size: .85em; }
+
+/* 0.15 MW.655: the font list of a sketch text (draftkit/font-picker.js; the class names are CadCraft's, scoped to .pc-text-font) */
+.pc-text-font { position: relative; display: inline-block; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.pc-text-font .cc-fp-btn { display: flex; align-items: center; justify-content: space-between; gap: .4rem; width: 100%; padding: .2rem .45rem; font: inherit; text-align: left; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--ink-2); border-radius: var(--radius); cursor: pointer; }
+.pc-text-font .cc-fp-face { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pc-text-font .cc-fp-caret { flex: 0 0 auto; font-size: .7rem; color: var(--ink-2); }
+.pc-text-font .cc-fp-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; font-size: .875rem; color: var(--ink); background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.pc-text-font .cc-fp-search { flex: 0 0 auto; margin: .25rem; width: calc(100% - .5rem); min-width: 0; padding: .2rem .45rem; font: inherit; color: var(--ink); background: var(--sheet); border: var(--pen-1) solid var(--ink-2); border-radius: var(--radius); }
+.pc-text-font .cc-fp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .2rem; }
+.pc-text-font .cc-fp-list:focus { outline: none; }
+.pc-text-font .cc-fp-head { padding: .3rem .5rem .1rem; font-size: .75rem; font-weight: 600; color: var(--ink-2); }
+.pc-text-font .cc-fp-opt { padding: .25rem .6rem; border-radius: var(--radius); cursor: pointer; white-space: nowrap; font-size: .9375rem; }
+.pc-text-font .cc-fp-opt.is-sel { font-weight: 700; }
+.pc-text-font .cc-fp-opt.is-sel::after { content: " \2713"; font-weight: 400; }
+.pc-text-font .cc-fp-opt.is-active { background: var(--sheet); outline: var(--pen-1) solid var(--ink); outline-offset: -1px; }
+.pc-text-font .cc-fp-opt.has-sample:not([hidden]) { display: flex; align-items: center; gap: .6rem; }   /* MW.702: the words, then the font's name */
+.pc-text-font .cc-fp-sample { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-size: 1.0625rem; line-height: 1.6rem; height: 1.6rem; }
+.pc-text-font .cc-fp-name { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; font-weight: 400; color: var(--ink-2); }
+.pc-text-font .cc-fp-local { display: block; width: 100%; margin: .1rem 0; padding: .25rem .6rem; font: inherit; font-size: .875rem; text-align: left; color: var(--ink); background: none; border: var(--pen-1) dashed var(--ink-2); border-radius: var(--radius); cursor: pointer; }
+.pc-text-font .cc-fp-local:hover { background: var(--sheet); }
+.pc-text-font .cc-fp-msg { padding: .3rem .6rem; font-size: .8125rem; color: var(--ink-2); white-space: normal; max-width: 18rem; }
+.pc-text-font :is(.cc-fp-pop, .cc-fp-other, .cc-fp-none, .cc-fp-opt, .cc-fp-group)[hidden] { display: none; }
+.pc-dimrow:has(> .pc-text-font) { grid-template-columns: auto minmax(0, 1fr); }   /* the font names need the room */
+/* 0.14 MW.373: dragging a part in the parts list tree */
+.pc-bom-tree .pc-bom-tree-row.is-drop { outline: var(--pen-2) dashed var(--action); outline-offset: -2px; }
+.pc-tree li.pc-bom-top { padding-block: .3rem; font-size: .8125rem; }
+/* 0.15 MW.765: a line of the list's tree has no type icon, so it is not the feature tree's grid (that cut every name to two letters) */
+.pc-tree.pc-bom-tree .pc-node { display: flex; }
+.pc-bom-tree .pc-node-name { flex: 1 1 auto; min-width: 0; }
+.pc-bom-tree .pc-node-flag { white-space: nowrap; }
+
+/* 0.15 MW.783: Sizes per copy of a Point pattern */
+.pc-copysizes { display: grid; gap: .5rem; min-width: 0; }
+.pc-copysizes > * { min-width: 0; }
+.pc-copysizes table { border-collapse: collapse; }
+.pc-copysizes th, .pc-copysizes td { padding: .15rem .35rem; text-align: start; }
+.pc-copysizes thead th { position: sticky; top: 0; background: var(--sheet-2); }
+.pc-copysizes .pc-input { width: 9em; }
+.pc-copysizes .pc-input.is-error { border-color: var(--layer-red); }
+
+/* 0.15 MW.468: the Keep placing tick in the Features menu */
+.pc-menu-list button[data-cmd="keep-place-hardware"][aria-checked="true"]::after { content: "\2713"; float: right; margin-left: 1.25rem; font-weight: 700; }
+
+/* 0.15 MW.392: the question New asks, in the start hint; the kind icons */
+.pc-kind-ask { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .75rem; padding-bottom: .75rem; border-bottom: 1px solid var(--rule, #8885); }
+.pc-kind-ask .pc-hint-h { margin: 0; }
+.pc-kind-choice, .pc-kind-row { display: flex; align-items: flex-start; gap: .6rem; text-align: left; }
+.pc-kind-choice { width: 100%; padding: .45rem .6rem; justify-content: flex-start; }
+.pc-kind-row { padding: .25rem 0; }
+.pc-kind-text { display: flex; flex-direction: column; min-width: 0; white-space: normal; }
+.pc-kind-text > span { font-weight: 400; font-size: .8125rem; }
+.pc-kind-skip { display: flex; align-items: center; gap: .4rem; font-size: .8125rem; margin: 0; }

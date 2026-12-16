@@ -52,6 +52,33 @@ export function activate(api) {
     render: async (el) => { el.replaceChildren(tag('p', { className: 'pc-note' }, t('ps.title'))); const s = await mount(el); if (s) s.open(); },
   });
   api.ui.toolbarGroup({ id: 'print3d', label: t('ps.title'), tools: [{ id: 'stage', label: t('ui.printstage'), icon: 'bi-printer', title: t('ui.printstage.title'), run: show }] });
-  api.onDeactivate(() => { stage?.dispose(); stage = null; delete window.ccPartcraftPrint; });
+  // 0.15 MW.758: the slicer for PartCraft's Print overview (print-overview-ui.js): one part, on the worker, with progress and Cancel
+  let mf = null;
+  window.ccPartPrint = {
+    async profiles() {
+      const P = await import('./printstage/ps-profiles.js');
+      return {
+        printers: Object.entries(P.PRINTERS).map(([id, p]) => ({ id, label: t('ps.printer.' + id), bed: p.bed.slice() })),
+        qualities: Object.keys(P.QUALITIES).map((id) => ({ id, label: t('ps.quality.' + id) })),
+      };
+    },
+    async slice(tris, job, opts) {
+      const [E, P] = await Promise.all([import('./printstage/ps-engines.js'), import('./printstage/ps-profiles.js')]);
+      const clean = P.cleanJob(job);
+      const manifold = () => (mf ||= import('manifold-3d').then(async (m) => { const M = await m.default(); M.setup(); return M; }));
+      // PartCraft's page is cross-origin isolated: a worker started from a blob takes the page's isolation, one from the file's own address does not
+      let stub = null, worker = null;
+      try {
+        const manifoldUrl = import.meta.resolve?.('manifold-3d');
+        if (manifoldUrl) {
+          stub = URL.createObjectURL(new Blob(['import ' + JSON.stringify(new URL('./printstage/ps-worker.js', import.meta.url).href) + ';\n'], { type: 'text/javascript' }));
+          worker = { url: stub, manifoldUrl };
+        }
+      } catch { worker = null; }
+      try { return { result: await E.runEngine(E.BASIC.id, { manifold, worker }, tris, clean, opts), job: clean }; }
+      finally { if (stub) URL.revokeObjectURL(stub); }
+    },
+  };
+  api.onDeactivate(() => { stage?.dispose(); stage = null; delete window.ccPartcraftPrint; delete window.ccPartPrint; });
   void pane;
 }

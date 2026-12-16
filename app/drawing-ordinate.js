@@ -12,6 +12,7 @@
  */
 import { resolveRefs, anchorUv, fmtNum, textWidth } from './drawing-dims.js';
 import * as DU from './drawing-units.js';
+import { locale } from './i18n.js';
 import { ORD_TEXT, ORD_GAP, spread } from './dim-figures.js';
 
 export { ORD_TEXT, ORD_GAP, spread };       // MW.456: the rules live in dim-figures.js (the dimensions on the part use them too)
@@ -20,7 +21,7 @@ const START = 1, REACH = 1;                  // witness line: gap at the point; 
 /** The words of one number. */
 export function ordWords(drawing, series, value, lost = false) {
   const { units } = DU.unitsOfDim(drawing, {});
-  const words = units ? DU.figure(value, units, { dec: series.dec }) : fmtNum(value, series.dec);
+  const words = DU.styleFigure(units ? DU.figure(value, units, { dec: series.dec }) : fmtNum(value, series.dec), DU.dimRules(drawing, locale()), !!units && DU.isInch(units) && units.style !== 'fraction');   // MW.385
   return lost ? words + ' (?)' : words;
 }
 
@@ -53,7 +54,8 @@ export function drawOrdinate(drawing, series, model, map, data) {
   const lo = [map.x, map.y], hi = [map.x + map.w, map.y + map.h];
   const row = side > 0 ? hi[j] + series.offset : lo[j] - series.offset;
   const sheet = m.uv.map((p) => map.toSheet(...p));
-  const places = spread(sheet.map((s, n) => ({ at: s[i], ...(series.jog?.[n] !== undefined ? { fixed: s[i] + series.jog[n] } : {}) })));
+  const size = series.th || drawing.textHeight || ORD_TEXT;   // MW.654: the dimension text height, when one is set
+  const places = spread(sheet.map((s, n) => ({ at: s[i], ...(series.jog?.[n] !== undefined ? { fixed: s[i] + series.jog[n] } : {}) })), size + (ORD_GAP - ORD_TEXT));
   const segs = [], texts = [], numbers = [];
   const xy = (along, across) => (i === 0 ? [along, across] : [across, along]);
   const line = (a, b) => { if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-6) segs.push([a[0], a[1], b[0], b[1]]); };
@@ -69,11 +71,11 @@ export function drawOrdinate(drawing, series, model, map, data) {
       line(xy(s[i], knee), xy(at, bend));
       line(xy(at, bend), xy(at, row));
     }
-    const text = ordWords(drawing, series, m.values[n], lost), w = textWidth(text, ORD_TEXT);
+    const text = ordWords(drawing, series, m.values[n], lost), w = textWidth(text, size);
     const from = side > 0 ? row + REACH : row - REACH - w;
-    const half = ORD_TEXT / 2 + 0.3;
-    if (i === 0) texts.push({ x: at + ORD_TEXT * 0.36, y: from, size: ORD_TEXT, text, anchor: 'start', rot: 90 });
-    else texts.push({ x: from, y: at - ORD_TEXT * 0.36, size: ORD_TEXT, text, anchor: 'start' });
+    const half = size / 2 + 0.3;
+    if (i === 0) texts.push({ x: at + size * 0.36, y: from, size, text, anchor: 'start', rot: 90 });
+    else texts.push({ x: from, y: at - size * 0.36, size, text, anchor: 'start' });
     const box = i === 0 ? [at - half, from, at + half, from + w] : [from, at - half, from + w, at + half];
     numbers.push({ i: n, text, value: m.values[n], lost, box, at, shift: at - s[i] });
   });

@@ -7,9 +7,9 @@
  * replace it with its own copy. The solvers underneath are part-sim-08's (nonlinear.js, contact.js, calculix.js); nothing here runs ccx.
  *
  *   nlSolve(job)       job = sim.js simJob() of a 'nonlinear' | 'contact' study (job.nonlinear { steps, Et, tol }, job.contacts [{ type, slave: [face], master: [face],
- *                      factor }], job.elastic for a static study written elastic) → a static-shaped result (vertex vm / disp / u / plastic [/ pressure], maxVm,
+ *                      factor, mu? }], job.bolts [{ id, head: [face], nut: [face], total, d | null, near? }] (bolt.js), job.elastic for a static study written elastic) → a static-shaped result (vertex vm / disp / u / plastic [/ pressure], maxVm,
  *                      maxDisp, reaction, loadTotal, summary, plotMesh …) plus nonlinear { converged, failedAt, lambda, steps, maxPlastic, Et, contact { active,
- *                      maxPenetration, normalForce, h, at, points } }
+ *                      maxPenetration, normalForce, h, at, points, pairs, friction? }, bolts?, tightening? }
  *   ccxDeck(job)       → { text, nodes, elements }   the CalculiX .inp of the same model (file format only: the person runs CalculiX)
  *   ccxRead(job + frd) → the study's result shape from a CalculiX .frd on the rebuilt mesh: calculix { nodes, stress }; a file of another mesh is refused
  *   prepare(job)       → { model, M, elemBody, mats, bc, plan, pairs, h, rho, tm } the merged model of the job (also used by the tests)
@@ -25,6 +25,7 @@ import { applyEnv } from './env/env.js';
 import * as NL from './nonlinear.js';
 import * as CT from './contact.js';
 import * as CX from './calculix.js';
+import { makeBolts } from './bolt.js';
 import { tetPlotMesh } from './tet-worker.js';
 
 const T_PER_KGM3 = 1e-12;   // kg/m³ → tonnes/mm³ (the units of tetfea.js)
@@ -59,7 +60,7 @@ export function prepare(job, onProgress = () => {}) {
   job = applyEnv(job);
   const m = job.material, nl = job.nonlinear || {}, rho = (m.density || 0) * T_PER_KGM3;
   const mat = NL.bilinearMaterial({ E: m.E, nu: m.nu, yield: job.elastic || !(m.yield > 0) ? Infinity : m.yield, Et: nl.Et ?? 0, density: rho });
-  const pieces = (job.contacts && job.contacts.length ? splitMesh(job.mesh) : [job.mesh]);
+  const pieces = ((job.contacts && job.contacts.length) || (job.bolts && job.bolts.length) ? splitMesh(job.mesh) : [job.mesh]);
   const meshes = pieces.map((mesh, i) => meshJob({ ...job, mesh }, (f) => onProgress((i + f) / pieces.length * 0.4)));
   let M = meshes[0].t10;
   if (meshes.length > 1) {
@@ -70,13 +71,16 @@ export function prepare(job, onProgress = () => {}) {
   const elemBody = meshes.length > 1 ? M.elemBody : null;
   const h = job.h || meshes[0].tm.stats.h;
   const tris = (faces) => { const want = new Set(faces), out = []; for (let t = 0; t < M.bface.length; t++) if (want.has(M.bface[t])) out.push(t); return out; };
-  const pairs = (job.contacts || []).map((c) => ({ id: c.id, type: c.type, slave: tris(c.slave), master: tris(c.master), kn: CT.autoPenalty(mat.E, h, c.factor), ...(c.type === 'friction' ? { mu: c.mu ?? 0.2 } : {}) }));
+  const pairs = (job.contacts || []).map((c) => ({ id: c.id, type: c.type, slave: tris(c.slave), master: tris(c.master), kn: CT.autoPenalty(mat.E, h, c.factor), ...(c.type === 'friction' ? { mu: c.mu ?? 0.2 } : {}),
+    // faces that start all but touching are touching: for friction, and for a bolted joint (else only the bolt holds a piece until it lands, and the first step overshoots)
+    ...(c.type === 'friction' || (job.bolts && job.bolts.length) ? { adjust: 0.002 * h } : {}) }));
   for (const p of pairs) if (!p.slave.length || !p.master.length) throw new Error('A contact pair has no faces on the mesh.');   // i18n-ignore: nlstudy.js checks the faces first; this is the backstop
-  const plan = pairs.length ? CT.planContact(M, pairs, { cutoff: Math.max(2 * h, 1e-3) }) : null;
+  const plan = pairs.length ? CT.planContact(M, pairs, { cutoff: Math.max(job.bolts && job.bolts.length ? 0.5 * h : 2 * h, 1e-3), hold: !!(job.bolts && job.bolts.length) }) : null;
   const model = makeTetModel(M, plan ? { extraPairs: plan.extraPairs } : {});
   const bc = tetBoundaryConditions(model, job.bcs, { density: rho, faces: jobFaces(job) });
   const tm = meshes[0].tm;
-  return { job, model, M, elemBody, mats: elemBody ? meshes.map(() => mat) : [mat], mat, bc, plan, pairs, h, rho, tm, meshes, steps: nl.steps || 10, tol: nl.tol || 1e-6, Et: nl.Et ?? 0 };
+  const bolts = job.bolts && job.bolts.length ? makeBolts(model, job.bolts.map((b) => ({ id: b.id, head: tris(b.head), nut: tris(b.nut), force: b.total, d: b.d, near: b.near }))) : null;
+  return { job, model, M, elemBody, mats: elemBody ? meshes.map(() => mat) : [mat], mat, bc, plan, pairs, bolts, h, rho, tm, meshes, steps: nl.steps || 10, tol: nl.tol || 1e-6, Et: nl.Et ?? 0 };
 }
 
 function nodalFromElements(model, perElem) {
@@ -89,7 +93,7 @@ function nodalFromElements(model, perElem) {
 const sumNodes = (fint, f, nodes) => { const s = [0, 0, 0]; for (const n of nodes) for (let a = 0; a < 3; a++) s[a] += fint[3 * n + a] - f[3 * n + a]; return s; };
 
 /** The static-shaped result of a solved nonlinear / contact model. */
-function resultOf(P, r, ctx, { contact = null, t0, calculix = null, vmNodes = null } = {}) {
+function resultOf(P, r, ctx, { contact = null, t0, calculix = null, vmNodes = null, bolts = null, states = null } = {}) {
   const { model, mat, bc } = P;
   if (!r.sig) r.sig = NL.internal(model, P.mats, P.elemBody, r.u, r.state, { tangent: false, stress: true }).sig;   // a solve that gave up: stresses at the last good state
   const fint = r.fint || NL.internal(model, P.mats, P.elemBody, r.u, r.state, { tangent: false }).fint;
@@ -97,11 +101,13 @@ function resultOf(P, r, ctx, { contact = null, t0, calculix = null, vmNodes = nu
   const dispN = new Float64Array(model.n);
   for (let i = 0; i < model.n; i++) dispN[i] = Math.hypot(r.u[3 * i], r.u[3 * i + 1], r.u[3 * i + 2]);
   const vertex = { vm: at(pm, vmNodes || nodalFromElements(model, ex.vm)), plastic: at(pm, nodalFromElements(model, ex.plasticStrain)), disp: at(pm, dispN), u: at(pm, r.u, 3) };
+  if (states) vertex.state = at(pm, states);   // the contact state on the pairs' faces (contact.js stateNodes)
   ctx.transfer && ctx.transfer(...Object.values(vertex).map((a) => a.buffer));
   const ev = argmax(ex.vm), ep = argmax(ex.plasticStrain), nd = argmax(dispN);
   const pos = (e) => { const c = [0, 0, 0]; for (let a = 0; a < 10; a++) for (let k = 0; k < 3; k++) c[k] += model.X[3 * model.tets10[10 * e + a] + k] / 10; return c; };
-  const reaction = sumNodes(fint, bc.f, bc.cons.nodes);
-  const groupReactions = bc.groups.constraints.map((g) => sumNodes(fint, bc.f, g.nodes));
+  const applied = bolts ? bolts.nodal(r.u, model.N).map((v, i) => v + bc.f[i]) : bc.f;   // a bolt on a held face pulls on the support too
+  const reaction = sumNodes(fint, applied, bc.cons.nodes);
+  const groupReactions = bc.groups.constraints.map((g) => sumNodes(fint, applied, g.nodes));
   const vm = vmNodes ? vmNodes[argmax(vmNodes)] : ex.vm[ev];
   const nSteps = r.steps || [];
   const summary = { ...meshSummary(P.tm, P.meshes[0].t10, model, P.rho), elements: model.tets10.length / 10, nodes: model.n, dofs: model.N };
@@ -109,6 +115,7 @@ function resultOf(P, r, ctx, { contact = null, t0, calculix = null, vmNodes = nu
     converged: r.converged, failedAt: r.failedAt ?? null, lambda: r.lambda, Et: P.Et,
     steps: nSteps.map((s) => ({ lambda: s.lambda, iterations: s.iterations, plastic: s.plastic, residual: s.residual })), maxPlastic: ex.plasticStrain[ep],
     ...(contact ? { contact: contact.info } : {}),
+    ...(bolts ? { bolts: bolts.report(r.u), tightening: !!r.tightening } : {}),
   };
   return {
     kind: 'static', mesher: 'tet', summary, material: { ...mat, yield: Number.isFinite(mat.sy) ? mat.sy : P.job.material.yield }, iterations: nSteps.reduce((a, s) => a + s.iterations, 0), residual: nSteps.length ? nSteps[nSteps.length - 1].residual : 0,
@@ -123,25 +130,28 @@ function contactInfo(contact, P) {
   const rep = contact.report(), info = contact.info || {};
   let normalForce = 0, pen = 0, at0 = null;
   for (const q of rep) { normalForce += q.force; if (-q.gap > pen) { pen = -q.gap; at0 = q.at; } }
-  return { info: { active: rep.length, maxPenetration: Math.max(pen, info.maxPenetration || 0), normalForce, h: P.h, at: at0, points: rep.slice(0, 2000).map((q) => ({ at: q.at, pressure: q.pressure, gap: q.gap, ...(q.state ? { state: q.state, slip: q.slip } : {}) })), ...(contact.friction && contact.friction().length ? { friction: contact.friction() } : {}) }, report: rep };
+  const pairs = contact.pairs(), friction = pairs.filter((q) => q.type === 'friction');
+  return { info: { active: rep.length, maxPenetration: Math.max(pen, info.maxPenetration || 0), normalForce, h: P.h, at: at0, points: rep.slice(0, 2000).map((q) => ({ at: q.at, pressure: q.pressure, gap: q.gap, ...(q.state ? { state: q.state, slip: q.slip } : {}) })), pairs, ...(friction.length ? { friction } : {}) }, report: rep };
 }
 
 export function nlSolve(job, ctx = { progress() {}, transfer() {} }) {
   const t0 = Date.now(), prog = progress(ctx);
   const P = prepare(job, prog), contact = P.plan ? P.plan.bind(P.model) : null;
-  const r = NL.solveNonlinear(P.model, P.mats, P.elemBody, P.bc, { steps: P.steps, tol: P.tol, contact, onProgress: (l) => prog(0.4 + 0.6 * l), prec: contact ? 'ic0' : undefined });
-  return resultOf(P, r, ctx, { contact: contact ? contactInfo(contact, P) : null, t0 });
+  const r = NL.solveNonlinear(P.model, P.mats, P.elemBody, P.bc, { steps: P.steps, tol: P.tol, contact, bolts: P.bolts, onProgress: (l) => prog(0.4 + 0.6 * l), prec: contact || P.bolts ? 'ic0' : undefined });
+  return resultOf(P, r, ctx, { contact: contact ? contactInfo(contact, P) : null, t0, bolts: P.bolts, states: contact ? contact.stateNodes() : null });
 }
 
 export function ccxDeck(job) {
   const P = prepare(job);
-  const text = CX.exportInp({ model: P.model, elemBody: P.elemBody, materials: P.mats, cons: P.bc.cons, f: P.bc.f, pairs: P.pairs, steps: P.steps, title: job.title || 'PartCraft study' });
+  const text = CX.exportInp({ model: P.model, elemBody: P.elemBody, materials: P.mats, cons: P.bc.cons, f: P.bc.f, pairs: P.pairs, bolts: P.bolts ? P.bolts.list : [], steps: P.steps, title: job.title || 'PartCraft study' });
   return { text, nodes: P.model.n, elements: P.model.tets10.length / 10 };
 }
 
 export function ccxRead(job, ctx = { progress() {}, transfer() {} }) {
   const t0 = Date.now(), P = prepare(job), frd = CX.parseFrd(String(job.frd || ''));
-  if (frd.nodes.size !== P.model.n) throw new Error(t('ccx.read.mesh_mismatch', { frd: frd.nodes.size, mesh: P.model.n }));
+  // a deck with bolts has a few nodes of its own for the springs (numbered after the mesh's): they may or may not be in the file
+  const own = [...frd.nodes.keys()].filter((id) => id <= P.model.n).length, extra = frd.nodes.size - own;
+  if (own !== P.model.n || extra > (P.bolts ? 8 * P.bolts.list.length : 0)) throw new Error(t('ccx.read.mesh_mismatch', { frd: frd.nodes.size, mesh: P.model.n }));
   const u = CX.frdDisplacements(frd, P.model);
   if (!u) throw new Error(t('ccx.read.no_disp'));
   const stressBlk = [...frd.blocks].reverse().find((b) => b.name === 'STRESS');

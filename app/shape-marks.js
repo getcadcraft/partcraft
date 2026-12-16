@@ -14,6 +14,8 @@
  * All arithmetic is in 64-bit; the build's positions are 32-bit, so "one place" allows for about 1e-7 of the coordinates.
  */
 import * as V from './vec.js';
+import { tubeProfiled } from './shape.js';
+import { tubeSpecs, tubeOutline, tubePoints } from './tube-profile.js';   // 0.15 MW.667
 
 const KIND_ORDER = ['corner', 'circle', 'mid', 'arcmid', 'face'];
 
@@ -108,7 +110,13 @@ export function shapeOutline(f) {
     case 'box': { const r = f.centred === false ? rect(f.length, f.width, 0, 0) : rect(f.length, f.width); return prism(r, r, H); }
     case 'cylinder': return round(f.diameter / 2, f.diameter / 2, H);
     case 'cone': return round(f.diameter / 2, f.diameter2 / 2, H);
-    case 'tube': return [...round(f.diameter / 2, f.diameter / 2, H), ring(f.diameter / 2 - f.wall, f.diameter / 2 - f.wall, 0), ring(f.diameter / 2 - f.wall, f.diameter / 2 - f.wall, H)];
+    case 'tube': if (tubeProfiled(f)) {   // 0.15 MW.667: each outline at both ends, and four uprights
+      const { outer, inner } = tubeSpecs(f);
+      return [outer, ...(inner ? [inner] : [])].flatMap((spec, i) => {
+        const p = tubePoints(tubeOutline(spec, i ? 'inner' : 'side'), 48);
+        return [closedAt(p, 0), closedAt(p, H), ...(i ? [] : [0, 1, 2, 3].map((k) => p[Math.floor(k * p.length / 4)]).map(([a, b]) => [[a, b, 0], [a, b, H]]))];
+      });
+    } return [...round(f.diameter / 2, f.diameter / 2, H), ring(f.diameter / 2 - f.wall, f.diameter / 2 - f.wall, 0), ring(f.diameter / 2 - f.wall, f.diameter / 2 - f.wall, H)];
     case 'wedge': return prism(rect(f.length, f.width), rect(f.topLength, f.topWidth), H);
     case 'pyramid': {
       let low;

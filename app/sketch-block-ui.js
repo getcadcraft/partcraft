@@ -8,42 +8,95 @@
  */
 import * as S from './sketch.js';
 import * as BL from './sketch-block.js';
+import * as TX from './sketch-text.js';   // 0.15 MW.713
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 
 const state = (ed) => ed.blockUi || (ed.blockUi = { card: null, id: null, angle: 0, scale: 1, open: false });
 
+/** The curves of a sketch-like object `all` (entities of copies) as one path per curve, in screen coordinates through `toScreen`. */
+function path(ed, ctx, all, e, toScreen, k) {
+  ctx.beginPath();
+  if (e.type === 'line') { ctx.moveTo(...toScreen(S.pointXY(all, e.p1))); ctx.lineTo(...toScreen(S.pointXY(all, e.p2))); }
+  else if (e.type === 'circle') { const c = toScreen(S.pointXY(all, e.c)); ctx.arc(c[0], c[1], e.r * k, 0, Math.PI * 2); }
+  else if (e.type === 'arc') { const { c, r, a0, sweep } = S.arcAngles(all, e); const cs = toScreen(c); ctx.arc(cs[0], cs[1], r * k, -a0, -(a0 + sweep), true); }
+  else if (e.type === 'spline') { try { S.tessSpline(all, e, 24).forEach((q, i) => { if (i) ctx.lineTo(...toScreen(q)); else ctx.moveTo(...toScreen(q)); }); } catch { /* points on top of each other */ } }
+}
+
+function words(ctx, rec, toScreen) {
+  ctx.beginPath();
+  for (const loop of TX.textLoops(rec)) { loop.forEach((q, i) => { if (i) ctx.lineTo(...toScreen(q)); else ctx.moveTo(...toScreen(q)); }); ctx.closePath(); }
+  ctx.stroke();
+}
+
+/** One definition placed on its own, outside any sketch: { sk (with the copy's geometry and texts), inst }. */
+function placed(def, xy, angle, scale) {
+  const inst = { id: 'z', block: def.id, at: 'at', angle, scale };
+  return BL.withDerived({ entities: [{ id: 'at', type: 'point', x: xy[0], y: xy[1] }], constraints: [], blockDefs: [def], blocks: [inst] });
+}
+
 /** Draw the instances' geometry (the part of the sketch that comes from blocks). */
 export function drawInstances(ed, ctx, T) {
   const sk = ed.sk;
   if (!BL.hasBlocks(sk)) return;
-  const all = BL.withDerived(sk);
+  const all = BL.withDerived(sk), screen = (q) => ed.toScreen(q);
+  const lit = (id) => ed.sel.has(id) || (ed.hover && ed.hover.id === id);
   for (const inst of sk.blocks) {
-    const on = ed.sel.has(inst.at) || (ed.hover && ed.hover.id === inst.at);
-    ctx.strokeStyle = on ? T.sel : T.full; ctx.lineWidth = on ? 2.5 : 1.75;
+    const on = lit(inst.at);
     for (const e of BL.instanceEntities(sk, inst)) {
       if (e.type === 'point') continue;
+      const own = lit(e.id);
+      ctx.strokeStyle = on || own ? T.sel : T.full; ctx.lineWidth = on || own ? 2.5 : 1.75;
       ctx.setLineDash(e.construction ? [8, 4, 2, 4] : []);
-      ctx.beginPath();
-      if (e.type === 'line') { ctx.moveTo(...ed.toScreen(S.pointXY(all, e.p1))); ctx.lineTo(...ed.toScreen(S.pointXY(all, e.p2))); }
-      else if (e.type === 'circle') { const c = ed.toScreen(S.pointXY(all, e.c)); ctx.arc(c[0], c[1], e.r * ed.view.s, 0, Math.PI * 2); }
-      else { const { c, r, a0, sweep } = S.arcAngles(all, e); const cs = ed.toScreen(c); ctx.arc(cs[0], cs[1], r * ed.view.s, -a0, -(a0 + sweep), true); }
+      path(ed, ctx, all, e, screen, ed.view.s);
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.strokeStyle = on ? T.sel : T.full; ctx.lineWidth = on ? 2.5 : 1.5;
+    for (const r of BL.instanceTexts(sk, inst)) words(ctx, r, screen);
+    // the parts' points show when one is picked or under the pointer
+    for (const e of BL.instanceEntities(sk, inst)) {
+      if (e.type !== 'point' || !lit(e.id)) continue;
+      const [x, y] = screen([e.x, e.y]);
+      ctx.fillStyle = T.sel; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 
-/** A click on an instance's geometry picks its base point (so a drag moves the whole instance): { kind, id, d } or null. */
+/** The tools that take one part of a copy; every other tool takes the whole copy by its base point. */
+const takesParts = (ed) => ed.tool === 'select' || ed.tool === 'dimension';
+
+/** A click on an instance's geometry picks that line, arc, circle or spline (dragging it moves the whole instance); a text picks the
+ *  instance by its base point: { kind, id, d } or null. */
 export function hit(ed, p, reach, dist) {
   const sk = ed.sk;
   if (!BL.hasBlocks(sk)) return null;
   const all = BL.withDerived(sk);
   let best = null;
-  for (const inst of sk.blocks) for (const e of BL.instanceEntities(sk, inst)) {
-    if (e.type === 'point') continue;
-    const d = dist(all, e, p) * ed.view.s;
-    if (d <= reach && (!best || d < best.d)) best = { kind: 'entity', id: inst.at, d };
+  for (const inst of sk.blocks) {
+    for (const e of BL.instanceEntities(sk, inst)) {
+      if (e.type === 'point') continue;
+      const d = dist(all, e, p) * ed.view.s;
+      if (d <= reach && (!best || d < best.d)) best = { kind: 'entity', id: takesParts(ed) ? e.id : inst.at, d };
+    }
+    for (const r of BL.instanceTexts(sk, inst)) {
+      const d = reach * 0.9;
+      if (TX.textHit(r, p, reach / ed.view.s) && (!best || d < best.d)) best = { kind: 'entity', id: inst.at, d };
+    }
+  }
+  return best;
+}
+
+/** A point of a copy under the pointer (screen px), for the tools that take parts. */
+export function hitPoint(ed, x, y, reach) {
+  const sk = ed.sk;
+  if (!takesParts(ed) || !BL.hasBlocks(sk)) return null;
+  let best = null;
+  for (const e of BL.derived(sk)) {
+    if (e.type !== 'point') continue;
+    const [px, py] = ed.toScreen([e.x, e.y]);
+    const d = Math.hypot(px - x, py - y);
+    if (d <= reach && (!best || d < best.d)) best = { kind: 'entity', id: e.id, d };
   }
   return best;
 }
@@ -65,21 +118,10 @@ export function click(ed, x, y, sn) {
 export function preview(ed, ctx, T) {
   const st = state(ed), def = ed.host.blocks().find((b) => b.id === st.id);
   if (!def || !ed.cursor) return;
-  const put = BL.placer(def, ed.cursor, st.angle, st.scale);
+  const all = placed(def, ed.cursor, st.angle, st.scale), screen = (q) => ed.toScreen(q);
   ctx.strokeStyle = T.hover; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
-  for (const e of def.entities) {
-    if (e.type === 'point') continue;
-    const P = (id) => { const q = def.entities.find((z) => z.id === id); return put([q.x, q.y]); };
-    ctx.beginPath();
-    if (e.type === 'line') { ctx.moveTo(...ed.toScreen(P(e.p1))); ctx.lineTo(...ed.toScreen(P(e.p2))); }
-    else if (e.type === 'circle') { const c = ed.toScreen(P(e.c)); ctx.arc(c[0], c[1], e.r * st.scale * ed.view.s, 0, Math.PI * 2); }
-    else {
-      const c = P(e.c), s = P(e.s), f = P(e.e), a0 = Math.atan2(s[1] - c[1], s[0] - c[0]);
-      let sw = Math.atan2(f[1] - c[1], f[0] - c[0]) - a0; while (sw <= 1e-12) sw += 2 * Math.PI;
-      const cs = ed.toScreen(c); ctx.arc(cs[0], cs[1], Math.hypot(s[0] - c[0], s[1] - c[1]) * ed.view.s, -a0, -(a0 + sw), true);
-    }
-    ctx.stroke();
-  }
+  for (const e of all.entities) if (e.derived && e.type !== 'point') { path(ed, ctx, all, e, screen, ed.view.s); ctx.stroke(); }
+  for (const r of all.texts || []) words(ctx, r, screen);
   ctx.setLineDash([]);
 }
 
@@ -87,24 +129,16 @@ export function preview(ed, ctx, T) {
 function picture(def) {
   const W = 56, H = 36, cv = el('canvas', { width: W, height: H, className: 'pc-block-pic', ariaHidden: 'true' });
   const g = cv.getContext('2d');
-  const pts = def.entities.filter((e) => e.type === 'point');
-  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-  if (!xs.length) return cv;
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const k = Math.min((W - 8) / Math.max(x1 - x0, 1e-6), (H - 8) / Math.max(y1 - y0, 1e-6), 1e6);
-  const P = (id) => { const q = pts.find((z) => z.id === id); return [W / 2 + (q.x - (x0 + x1) / 2) * k, H / 2 - (q.y - (y0 + y1) / 2) * k]; };
+  const all = placed(def, def.base, 0, 1);
+  const own = all.entities.filter((e) => e.derived);
+  const bb = S.bounds({ entities: own, constraints: [], texts: all.texts });
+  if (!bb) return cv;
+  const k = Math.min((W - 8) / Math.max(bb.x1 - bb.x0, 1e-6), (H - 8) / Math.max(bb.y1 - bb.y0, 1e-6), 1e6);
+  const P = ([x, y]) => [W / 2 + (x - (bb.x0 + bb.x1) / 2) * k, H / 2 - (y - (bb.y0 + bb.y1) / 2) * k];
   g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink') || '#222'; g.lineWidth = 1.2;
-  for (const e of def.entities) {
-    g.beginPath();
-    if (e.type === 'line') { g.moveTo(...P(e.p1)); g.lineTo(...P(e.p2)); }
-    else if (e.type === 'circle') { const c = P(e.c); g.arc(c[0], c[1], e.r * k, 0, Math.PI * 2); }
-    else if (e.type === 'arc') {
-      const c = P(e.c), s = P(e.s), f = P(e.e), a0 = Math.atan2(s[1] - c[1], s[0] - c[0]);
-      let a1 = Math.atan2(f[1] - c[1], f[0] - c[0]); if (a1 >= a0) a1 -= 2 * Math.PI;
-      g.arc(c[0], c[1], Math.hypot(s[0] - c[0], s[1] - c[1]), a0, a1, true);
-    } else continue;
-    g.stroke();
-  }
+  for (const e of own) if (e.type !== 'point') { path(null, g, all, e, P, k); g.stroke(); }
+  g.lineWidth = 0.8;
+  for (const r of all.texts || []) words(g, r, P);
   return cv;
 }
 
@@ -115,12 +149,12 @@ function download(name, text) {
 }
 
 function make(ed, nameInput, baseSel) {
-  const ids = [...ed.sel].filter((id) => id !== S.ORIGIN);
+  const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && !BL.isCopyId(id));
   const name = nameInput.value;
   let base = null;
   const sk = ed.sk;
   if (baseSel.value === 'origin') base = [0, 0];
-  else if (baseSel.value === 'center') { const b = S.bounds({ ...sk, entities: sk.entities.filter((e) => ids.includes(e.id) || (e.type === 'point')) }); if (b) base = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
+  else if (baseSel.value === 'center') { const b = S.bounds({ ...sk, blocks: [], entities: sk.entities.filter((e) => ids.includes(e.id) || (e.type === 'point' && sk.entities.some((c) => ids.includes(c.id) && S.pointsOf(c).includes(e.id)))), texts: (sk.texts || []).filter((r) => ids.includes(r.id)) }); if (b) base = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; }
   const r = ed.runTool(t('ui.sketch.block.op.make'), (s) => {
     const m = BL.makeBlock(s, ed.host.blocks(), ids, name, base, S.removeEntities);
     if (m.error) throw new Error(m.error);
@@ -156,16 +190,24 @@ function build(ed) {
   loadBtn.addEventListener('click', () => load.click());
   const finish = el('button', { type: 'button', className: 'pc-btn', dataset: { blockFinish: '' } }, t('ui.sketch.block.finish'));
   const cancel = el('button', { type: 'button', className: 'pc-btn', dataset: { blockCancel: '' } }, t('ui.sketch.block.cancel'));
-  finish.addEventListener('click', () => { ed.host.finishBlock(true); ed.sel.clear(); ed.host.status(t('ui.sketch.block.edited')); render(ed); ed.draw(); });
+  const lost = el('p', { className: 'pc-blend-note', hidden: true, role: 'status', dataset: { blockLost: '' } });
+  finish.addEventListener('click', () => {
+    const said = ed.host.finishBlock(true);
+    ed.sel.clear(); ed.host.status(said);
+    // 0.15 MW.713: what the edit dropped stays readable on the card (the status bar moves on)
+    const gone = said !== t('ui.sketch.block.edited');
+    lost.hidden = !gone; lost.textContent = gone ? said : '';
+    render(ed); ed.draw();
+  });
   cancel.addEventListener('click', () => { ed.host.finishBlock(false); ed.sel.clear(); render(ed); ed.draw(); });
   const editing = el('div', { className: 'pc-block-editing', hidden: true, dataset: { blockEditing: '' } }, el('p', { dataset: { blockEditingName: '' } }), finish, cancel);
   const place = el('div', { className: 'pc-blend-row' }, el('label', { htmlFor: angle.id }, t('ui.sketch.block.angle')), angle, el('label', { htmlFor: scale.id }, t('ui.sketch.block.scale')), scale);
   const node = el('div', { className: 'pc-blend pc-block', role: 'group', dataset: { blockCard: '' } },
     el('strong', {}, t('ui.sketch.block.title')),
-    editing,
+    editing, lost,
     el('div', { dataset: { blockMakeRow: '' } }, el('div', { className: 'pc-blend-row' }, name, base), makeBtn),
     list, place, loadBtn, load,
-    el('p', { className: 'pc-blend-note' }, t('ui.sketch.block.note')));
+    el('p', { className: 'pc-blend-note' }, t('ui.sketch.block.note_parts')));
   node.setAttribute('aria-label', t('ui.sketch.block.title'));
   ed.canvas.parentElement.append(node);
   return { node, list, editing, makeRow: node.querySelector('[data-block-make-row]'), ename: editing.querySelector('p'), place, loadBtn };
@@ -195,7 +237,7 @@ export function render(ed) {
         render(ed);
       }),
       btn('blockExplode', t('ui.sketch.block.explode'), () => {
-        const inst = (ed.sk.blocks || []).find((i) => ed.sel.has(i.at) && i.block === b.id) || (ed.sk.blocks || []).find((i) => i.block === b.id);
+        const inst = (ed.sk.blocks || []).find((i) => (ed.sel.has(i.at) || [...ed.sel].some((id) => BL.instOfId(ed.sk, id) === i)) && i.block === b.id) || (ed.sk.blocks || []).find((i) => i.block === b.id);
         if (!inst) { ed.host.status(t('ui.sketch.block.none_here')); return; }
         ed.runTool(t('ui.sketch.block.op.explode'), (s) => { const r = BL.explode(s, inst.id); BL.syncDefs(s, blocks); if (r.error) throw new Error(r.error); return r; }, () => t('ui.sketch.block.exploded'));
         ed.sel.clear(); render(ed); ed.draw();

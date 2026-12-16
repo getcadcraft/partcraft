@@ -1,9 +1,9 @@
 ---
 title: Open a standard part
-summary: Start a part from a bolt, screw, nut, washer, pin, bearing or key sized from its standard, with every size of the standard's table as a configuration.
+summary: Start a part from a bolt, screw, nut, washer, pin, bearing or key sized from its standard, or a rivet nut in our own typical sizes, with every size of the table as a configuration.
 section: tasks
 order: 107
-keywords: modeled thread, modelled thread, printable thread, 3D print nut, 3D print bolt, clearance, standard part, standard parts, bolt, screw, hex, nut, washer, pin, dowel, bearing, ball bearing, key, parallel key, fastener, iso 4017, iso 4014, iso 4032, iso 7089, iso 2338, iso 15, din 6885, asme, template, library
+keywords: rivet nut, rivnut, modeled thread, modelled thread, printable thread, 3D print nut, 3D print bolt, clearance, standard part, standard parts, bolt, screw, hex, nut, washer, pin, dowel, bearing, ball bearing, key, parallel key, fastener, iso 4017, iso 4014, iso 4032, iso 7089, iso 2338, iso 15, din 6885, asme, template, library
 ---
 
 PartCraft opens common mechanical parts ready made: the dimensions come from the standards' tables, and every size in the table is a configuration you can switch to.
@@ -25,6 +25,7 @@ The part opens as a new, unsaved part. Save it to keep it ({{key:Mod+S}}).
 | Parallel pin | ISO 2338 | `d`, `l` |
 | Deep groove ball bearing | ISO 15 | `d` bore, `D` outside, `B` width |
 | Parallel key | DIN 6885-1, form A | `b` width, `h` height, `l` length |
+| Rivet nut, M3 to M10 | our typical sizes, not a standard: check the maker's sheet | `d` thread (bore), `D` flange, `k` flange height, `b` body diameter, `l` body length |
 
 In an assembly, screws, bolts, washers, nuts and ball bearings opened this way remember how they mate and snap into place; {{ui:Fasten}} places a sized screw, washers and nut for a hole in one step. See [Fasten a hole, and parts that snap into place](topic:fasten-and-snap).
 
@@ -63,6 +64,7 @@ Each size is a configuration (see [Configurations and design tables](topic:desig
 - Pins: a plain cylinder; the end chamfers are left out.
 - Bearings: the outside envelope only (a ring of the bore, the outside diameter and the width), which is what you need to place one.
 - Keys: the round-ended key.
+- Rivet nuts: a flat flange, a round body and a bore of the thread's size; the thread itself is not modeled. Each size and grip range is a configuration, for example `M5, grip 0.5 to 3.0`. The hole for one is the **Rivet nut** type of [Hole](topic:holes#rivet-nut).
 
 The part's material is steel, so the mass panel shows its weight. The spur gear is a Gear feature with involute teeth (module, 20 teeth, a face width of 10 modules, one configuration per module): see [Gears and knurl](topic:gear-and-knurl).
 

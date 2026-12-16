@@ -14,7 +14,7 @@ export const ORD_TOOL = 'dimordinate';
 const r2 = (v) => Math.round(v * 100) / 100;
 const ORD_ID = /^(o\d+)(?:#(\d+))?$/;
 
-export function mountOrdinate(h, { model, mapAt, pickAt, commit, named }) {
+export function mountOrdinate(h, { model, mapAt, pickAt, commit, named, heightInput }) {
   const { ctx, drawingOf, composeShow, status, renderProps, updateTools, field, selectInput, btn, msg, ask } = h;
   const st = () => ctx.drawingState;
   const placing = () => (st()?.tool === ORD_TOOL ? st().pts : null);
@@ -200,7 +200,11 @@ export function mountOrdinate(h, { model, mapAt, pickAt, commit, named }) {
     if (it?.lost) out.push(msg(t('draw.ord.lost'), 'is-error'));
     out.push(el('p', { className: 'pc-props-sub', dataset: { dimId: id } }, t('draw.ord.panel.reads', { axis: axisWord(series.axis), view: h.viewName(series.view), text: words(it) })));
     if (n !== null) out.push(el('p', { className: 'pc-note', dataset: { ordPick: String(n) } }, t(n ? 'draw.ord.panel.picked' : 'draw.ord.panel.picked_origin', { text: it?.numbers.find((q) => q.i === n)?.text || '' })));
-    out.push(el('div', { className: 'pc-props' }, ...field(t('draw.dim.panel.decimals'), named('dec', selectInput([['', t('draw.dim.panel.decimals_auto')], ...[0, 1, 2, 3, 4].map((k) => [String(k), String(k)])], series.dec === undefined ? '' : String(series.dec), (v) => commit(t('draw.dim.undo.edit'), (d) => {
+    out.push(el('div', { className: 'pc-props' }, ...field(t('draw.dim.panel.height'), named('height', heightInput(series.th, drawingOf().textHeight || 2.5, (v) => commit(t('draw.dim.undo.height'), (d) => {   // MW.654
+      const q = DD.ordById(d, id);
+      if (!q) return;
+      if (v === null) delete q.th; else q.th = v;
+    })))), ...field(t('draw.dim.panel.decimals'), named('dec', selectInput([['', t('draw.dim.panel.decimals_auto')], ...[0, 1, 2, 3, 4].map((k) => [String(k), String(k)])], series.dec === undefined ? '' : String(series.dec), (v) => commit(t('draw.dim.undo.edit'), (d) => {
       const q = DD.ordById(d, id);
       if (!q) return;
       if (v === '') delete q.dec; else q.dec = Number(v);

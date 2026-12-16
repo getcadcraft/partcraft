@@ -6,12 +6,12 @@
  *   item.color / symbol.color / dimension.color = '#rrggbb'   absent = black (so an older drawing is written as before)
  *   drawing.colors = { notes?, dims?, balloons?, symbols? }   what a newly placed thing of that kind starts with
  *
- * Notes: notes, leader notes, tables. Symbols: datums, tolerance frames, finish and welding symbols, revision tags, free lines.
+ * Notes: notes, leader notes, tables. Symbols: datums, tolerance frames, finish, edge and welding symbols, revision tags, free lines.
  * In a composed sheet a stroke set, fill or text carries .color only when it is not black.
  */
 export const PALETTE = [['black', null], ['red', '#c0161c'], ['blue', '#1447b8'], ['green', '#17803d'], ['orange', '#d06000'], ['gray', '#6b6b6b']];
 export const COLOR_KINDS = ['notes', 'dims', 'balloons', 'symbols'];
-const KIND_OF = { note: 'notes', leader: 'notes', table: 'notes', balloon: 'balloons', revtag: 'symbols', sketch: 'symbols', datum: 'symbols', fcf: 'symbols', finish: 'symbols', weld: 'symbols' };
+const KIND_OF = { note: 'notes', leader: 'notes', table: 'notes', balloon: 'balloons', revtag: 'symbols', sketch: 'symbols', datum: 'symbols', fcf: 'symbols', finish: 'symbols', weld: 'symbols', edge: 'symbols' };
 
 /** '#rrggbb' in lower case, or null for black and for anything that is not a color. */
 export function readColor(v) {
@@ -23,6 +23,20 @@ export function readColors(raw) {
   const out = {};
   for (const k of COLOR_KINDS) { const c = readColor(raw?.[k]); if (c) out[k] = c; }
   return Object.keys(out).length ? out : null;
+}
+
+/** MW.654: the kinds of model line a drawing can give a color of their own (drawing.lineColors; absent = black). */
+export const LINE_KINDS = ['visible', 'hidden', 'center', 'section', 'tangent'];
+export function readLineColors(raw) {
+  const out = {};
+  for (const k of LINE_KINDS) { const c = readColor(raw?.[k]); if (c) out[k] = c; }
+  return Object.keys(out).length ? out : null;
+}
+export function setLineColor(d, kind, color) {
+  if (!LINE_KINDS.includes(kind)) return;
+  const all = { ...(d.lineColors || {}) }, c = readColor(color);
+  if (c) all[kind] = c; else delete all[kind];
+  if (Object.keys(all).length) d.lineColors = all; else delete d.lineColors;
 }
 
 /** Every thing of a drawing that can have a color → [[object, kind]]. */
@@ -56,8 +70,9 @@ export const rgbUnit = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2
 /** A composed sheet with every line, fill and word black (Print in black). Pictures stay as they are. */
 export function blackSheet(sheet) {
   const plain = (q) => { if (!q.color) return q; const { color: _c, ...rest } = q; return rest; };
+  const { lineColors: _lc, ...all } = sheet;   // MW.654: black layers too
   return {
-    ...sheet, strokes: sheet.strokes.map(plain), fills: sheet.fills.map(plain), texts: sheet.texts.map(plain),
+    ...all, strokes: sheet.strokes.map(plain), fills: sheet.fills.map(plain), texts: sheet.texts.map(plain),
     ...(sheet.statusStamp ? { statusStamp: { ...sheet.statusStamp, color: { rgb: [0, 0, 0], aci: 7, hex: '#000000' } } } : {}),
   };
 }

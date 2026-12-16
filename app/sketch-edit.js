@@ -27,7 +27,7 @@ import { t as tr } from './i18n.js';
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const tolOf = (sk) => 1e-9 * Math.max(1, S.extent(sk));
 const err = (key, vars) => new Error(tr('model.sketch_edit.' + key, vars));
-const LENGTH_DIMS = new Set(['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'major', 'minor', 'offset']);
+const LENGTH_DIMS = new Set(['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'arclength', 'major', 'minor', 'offset']);
 
 /** The entities a selection moves: its curves, their points, and selected points (never the origin). */
 function moving(sk, ids) {

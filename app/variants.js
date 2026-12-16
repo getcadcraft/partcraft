@@ -45,6 +45,7 @@ import { itemFromVariants } from './variants-item.js';
 import { exportRegen, exportBodies } from './bodies.js';
 import { partMass } from './drawing-mass.js';   // 0.14 MW.464
 import { t } from './i18n.js';
+import { orderedVars } from './params-groups.js';
 import { formatNumber } from './expr.js';
 
 export const PACK_FORMATS = ['step', 'ifc', 'dwg', 'preview'];
@@ -113,7 +114,7 @@ export function applyRules(p, was) {
 export function variantTable(part, variants) {
   const set = new Set();
   for (const v of variants) for (const k of Object.keys(v.row.values)) set.add(k);
-  const columns = (part.params?.vars || []).filter((x) => set.has(x.name)).map((x) => ({ key: x.name }));
+  const columns = orderedVars(part).filter((x) => set.has(x.name)).map((x) => ({ key: x.name }));
   for (const k of set) if (!columns.some((c) => c.key === k)) columns.push({ key: k });
   const rows = variants.map((v) => {
     const vals = v.built?.params ? PR.evaluateVars(v.built.params).values : null;

@@ -74,7 +74,7 @@ A machine saved in {{ui:Your machines}} on the Setup tab ([Manufacture](topic:ma
 
 - 5-axis and rotary finishing take a **ball end mill** only. There is no swarf cutting (the side of the tool on a ruled wall), no flow lines along a surface's own directions, no multi-axis roughing and no automatic choice of the tilt to avoid a collision.
 - 5-axis and rotary paths are **not run through the stock simulation**, which is a height map and cannot hold a leaning cut.
-- The shank is checked in 5-axis finishing against the model seen from above; the holder, the spindle and the machine itself are not checked anywhere.
+- The shank is checked in 5-axis finishing against the model seen from above; the holder is checked on 3-axis operations only ([Tool holders](topic:manufacture#tool-holders)), not on tilted or multi-axis ones, and the spindle and the machine are not checked at all.
 - Rotary finishing cuts only what the tool can see looking at the axis.
 - 5-axis finishing takes a minute or more to work out on a large part: the shank is checked at every point of every pass.
 - When the rotary axes move with the linear ones and TCP is off, the built-in posts write the feed as inverse time (`G93`), then go back to `G94`.

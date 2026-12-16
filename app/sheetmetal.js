@@ -10,11 +10,17 @@
  *              is a bend of inner radius r (outer r + t, both about one centre) — extruded `depth` along the sketch's normal.
  *              t, r, k (the K-factor: where the neutral layer sits, 0…0.5 of t from the inside) are the part's sheet: the
  *              flanges after it use them.
- *   sheetflange { edge: EdgeRef, angle (degrees, 1…180), length, flip, offsets: [a, b], relief 'rect' | 'none', reliefWidth }
+ *   sheetflange { edge: EdgeRef, angle (degrees, 1…180), length, flip, offsets: [a, b], relief 'rect' | 'slit' | 'none', reliefWidth,
+ *                profile? (a sketch id: the leg takes that sketch's outline and holes, sheet-profile.js) }
  *              an edge flange on a straight edge of the plate's top or bottom face: a bend of the sheet's inner radius
  *              starting at the plate's edge face (the bend outside the plate), then a flat leg `length` long. It bends
  *              toward the side of the picked edge's face (flip: the other side). offsets shorten it from each end of the
- *              edge; with an offset, a rectangular bend relief (reliefWidth wide, r + t deep) is cut into the plate there.
+ *              edge; with an offset, a rectangular bend relief (reliefWidth wide, r + t deep) is cut into the plate there ('rect'), or
+ *              the sheet is only slit ('slit': nothing is cut from the solid; the flat has an open cut line r + t long).
+ *              0.15: segments?: [{ start, width, length, angle }] — several flange pieces on the one straight edge instead of one
+ *              (start and width along the edge from its start, mm). Then offsets, angle, length and upTo are not used to
+ *              build. Reliefs go beside every segment end that is not an end of the edge; segments that overlap or touch
+ *              are refused (segmentPlan). Written only when used.
  *              0.14 MW.137: upTo?: PointRef, upOffset? — the leg ends level with that point (plus upOffset, past it when
  *              positive) and `length` is the last typed length, built with when the point gives no length. Written only when
  *              used. flangeLengthTo(legStart, legDir, point, offset) is the length: (point − legStart) · legDir̂ + offset.
@@ -27,11 +33,14 @@
  *   sheetmiter  { edges: [EdgeRef…] (one chain on one face), angle, length, flip, gap }
  *   sheetjog    { sketch (one line on the sheet), offset, angle, r (null = the sheet's), flip, swap }
  *   sheetbend   { sketch (one line on the sheet), angle, r (null = the sheet's), flip, swap }   a sketched bend
- *   sheetcorner { flanges: [id, id], corner: 'miter'|'overlap'|'underlap', gap }   closes the corner between two 90° flanges
+ *   sheetcorner { flanges: [id, id], corner: 'miter'|'overlap'|'underlap'|'trim', gap }   closes the corner between two 90° flanges,
+ *              or (0.15, 'trim', any angle) cuts both walls back to the other wall's bend so they stand `gap` apart
  *   sheetconvert{ face: FaceRef (the face to view the flat from), r, k, table? }   a thin solid taken as sheet metal
  *   0.14 MW.277:
  *   sheetrip    { edge: EdgeRef | null, sketch: id | null (one line across a wall), gap: mm | null (the smallest) }
  *              opens the corner between two walls of a thin solid (before Convert), or parts one wall of a sheet along a line
+ *   sheetform   { sketch (its points are the places), face?, shape: 'dimple'|'louver'|'bridge'|'emboss', diameter, depth, top (emboss), length, width, height (louver, bridge), angle, flip }  0.15: a formed shape at every point (sheet-form.js)
+ *   sheetjoin   { edges: [EdgeRef, EdgeRef] (the end edges of two separate walls), r (null = the sheet's) }   0.15 MW.484
  *   sheetseam   { edges: [EdgeRef, EdgeRef] (the two walls' end edges), seam: 'first'|'second'|'half', gap, relief: 'none'|'round'|'square', size }
  *
  *   bendAllowance(angleRad, r, t, k) = θ·(r + k·t)   the length of the neutral layer through a bend (flat pattern)
@@ -42,6 +51,7 @@
  */
 import { t as tr } from './i18n.js';
 import { registerParamField } from './params-part.js';
+import { formNumbersOk, formDefaults } from './sheet-form.js';
 import { add2 as add, cross2 as cross, dot2 as dot, len2 as len, scale2 as mul, sub2 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 // numbers a parameter or equation can drive (params-part.js)
@@ -49,15 +59,15 @@ registerParamField('sheetbase', 't', { get label() { return tr('sheet.param.t');
 registerParamField('sheetbase', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: 0, max: 1000 });
 registerParamField('sheetbase', 'k', { get label() { return tr('sheet.param.k'); }, kind: 'number', min: 0, max: 0.5 });
 registerParamField('sheetbase', 'depth', { get label() { return tr('sheet.param.depth'); }, kind: 'length', min: 0.01, max: 1e5 });
-registerParamField('sheetflange', 'angle', { get label() { return tr('sheet.param.angle'); }, kind: 'angle', min: 1, max: 180 });
-registerParamField('sheetflange', 'length', { get label() { return tr('sheet.param.length'); }, kind: 'length', min: 0.01, max: 1e5 });
+registerParamField('sheetflange', 'angle', { get label() { return tr('sheet.param.angle'); }, kind: 'angle', min: 1, max: 180, when: (f) => !f.segments });
+registerParamField('sheetflange', 'length', { get label() { return tr('sheet.param.length'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => !f.segments });
 registerParamField('sheetflange', 'upOffset', { get label() { return tr('sheet.param.up_offset'); }, kind: 'length', min: -1e5, max: 1e5, when: (f) => !!f.upTo });   // 0.14 MW.137
 registerParamField('sheetflange', 'reliefWidth', { get label() { return tr('sheet.param.relief_width'); }, kind: 'length', min: 0.01, max: 100, when: (f) => f.relief === 'rect' });
 
 // the types' names for people, read when shown (getters: never translated at import)
-export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetrip', 'sheetconvert'];
+export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert'];
 export const SHEET_LABELS = Object.defineProperties({}, Object.fromEntries(SHEET_TYPE_LIST.map((k) => [k, { enumerable: true, get: () => tr('model.feature.' + k) }])));
-export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetseam: 'CornerSeam', sheetrip: 'Rip', sheetconvert: 'ConvertSheet' };
+export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetseam: 'CornerSeam', sheetjoin: 'JoinBend', sheetrip: 'Rip', sheetform: 'FormedShape', sheetconvert: 'ConvertSheet' };
 export const SHEET_EXACT_ONLY = [];   // 0.12 ORS4.3: the mesh kernel builds every sheet feature
 /** The features that start a sheet (their t, r, k and bend table are the sheet's). */
 export const SHEET_STARTS = ['sheetbase', 'sheetconvert'];
@@ -72,15 +82,68 @@ export const SHEET_DEFAULTS = {
   sheetcorner: () => ({ flanges: [], corner: 'overlap', gap: 0.2 }),
   sheetconvert: () => ({ face: null, r: 2, k: 0.44 }),
   sheetrip: () => ({ edge: null, sketch: null, gap: null }),
+  sheetform: () => ({ sketch: null, face: null, ...formDefaults('dimple') }),
   sheetseam: () => ({ edges: [], seam: 'half', gap: 0.2, relief: 'none', size: 4 }),
+  sheetjoin: () => ({ edges: [], r: null }),
 };
 export const HEMS = ['closed', 'open', 'teardrop', 'rolled'];
-export const CORNERS = ['miter', 'overlap', 'underlap'];
+export const CORNERS = ['miter', 'overlap', 'underlap', 'trim'];
+export const SEGMENTS_MAX = 64;
+/** 0.15: an edge flange split into segments, or a Corner set to Trim to bend (an older PartCraft would drop the segments and
+ *  build one whole flange, or refuse the corner as damaged, so such a file is versioned: part.js). */
+export const usesFlangeSegments = (part) => part.features.some((f) => (f.type === 'sheetflange' && !!f.segments) || (f.type === 'sheetcorner' && f.corner === 'trim'));
+
+/**
+ * The segments of an edge flange on an edge `len` long, checked: → the indices of `segments` in order along the edge.
+ * Refuses (Error, in words, numbering the segments as listed) one that runs past the edge's end, and two that overlap or
+ * stand closer than `gap` (two pieces that bend on their own need a cut between them).
+ */
+export function segmentPlan(segments, len, gap) {
+  const n = (v) => +v.toFixed(4), eps = 1e-6 * Math.max(1, len);
+  const order = segments.map((_, i) => i).sort((a, b) => segments[a].start - segments[b].start || a - b);
+  segments.forEach((s, i) => { if (s.start + s.width > len + eps) throw new Error(tr('sheet.seg.err.past', { n: i + 1, end: n(s.start + s.width), len: n(len) })); });
+  for (let k = 1; k < order.length; k++) {
+    const i = order[k - 1], j = order[k], a = segments[i], b = segments[j], space = b.start - (a.start + a.width);
+    if (space >= gap - eps) continue;
+    throw new Error(tr(space < -eps ? 'sheet.seg.err.overlap' : 'sheet.seg.err.touch', { a: Math.min(i, j) + 1, b: Math.max(i, j) + 1, gap: n(gap) }));
+  }
+  return order;
+}
+/** The bend relief cuts beside segments, as [from, to] along the edge: `w` wide beside each segment end that is not an end of
+ *  the edge; where two cuts would meet, the whole space between the segments. */
+export function segmentReliefs(segments, order, len, w) {
+  const out = [], eps = 1e-6 * Math.max(1, len);
+  const first = segments[order[0]], last = segments[order[order.length - 1]], end = last.start + last.width;
+  if (first.start > eps) out.push([Math.max(0, first.start - w), first.start]);
+  for (let k = 1; k < order.length; k++) {
+    const a = segments[order[k - 1]], from = a.start + a.width, to = segments[order[k]].start;
+    if (to - from <= 2 * w + eps) out.push([from, to]); else out.push([from, from + w], [to - w, to]);
+  }
+  if (len - end > eps) out.push([end, Math.min(len, end + w)]);
+  return out.filter(([a, b]) => b - a > eps);
+}
+/** A new segment in the widest free stretch of an edge `len` long, leaving `gap` from its neighbors; null when there is no room. */
+export function freeSegment(segments, len, gap, length, angle) {
+  const order = segments.map((_, i) => i).sort((a, b) => segments[a].start - segments[b].start);
+  const free = [];
+  let at = 0;
+  for (const i of order) { const s = segments[i]; free.push([at, s.start - gap]); at = Math.max(at, s.start + s.width + gap); }
+  free.push([at, len]);
+  const best = free.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+  const room = best[1] - best[0];
+  if (!(room >= Math.max(1, gap))) return null;
+  const width = +Math.min(room, Math.max(1, len / 4)).toFixed(3);
+  return { start: +(best[0] + (room - width) / 2).toFixed(3), width, length, angle };
+}
 export const SEAMS = ['first', 'second', 'half'];   // 0.14 MW.277
 export const SEAM_RELIEFS = ['none', 'round', 'square'];
 export const TABLE_KINDS = ['allowance', 'deduction', 'k'];
 export const TABLE_MAX_ROWS = 500;
-export const RELIEFS = ['rect', 'none'];
+export const RELIEFS = ['rect', 'slit', 'none'];
+/** 0.15: an edge flange with a slit bend relief (an older PartCraft refuses the value, so such a file is versioned: part.js). */
+/** 0.15 MW.896: Convert with a new inside radius for the bends of the solid (an older PartCraft would keep the solid's radii, so such a file is versioned: part.js). */
+export const usesRebend = (part) => part.features.some((f) => f.type === 'sheetconvert' && ((f.bendR !== undefined && f.bendR !== null) || (Array.isArray(f.bends) && f.bends.length > 0)));
+export const usesSlitRelief = (part) => part.features.some((f) => f.type === 'sheetflange' && f.relief === 'slit');
 export const LIMITS = { t: [0.01, 100], r: [0, 1000], k: [0, 0.5], depth: [0.01, 1e5], angle: [1, 180], length: [0.01, 1e5], offset: [0, 1e5],
   upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170] };
 
@@ -92,9 +155,11 @@ for (const [type, key, label, kind, [min, max]] of [
   ['sheethem', 'length', 'sheet.param.length', 'length', LIMITS.length], ['sheethem', 'gap', 'sheet.param.gap', 'length', LIMITS.gap], ['sheethem', 'r', 'sheet.param.r', 'length', LIMITS.r], ['sheethem', 'angle', 'sheet.param.angle', 'angle', LIMITS.hemAngle],
   ['sheetjog', 'offset', 'sheet.param.jog_offset', 'length', LIMITS.jogOffset], ['sheetjog', 'angle', 'sheet.param.angle', 'angle', LIMITS.jogAngle],
   ['sheetbend', 'angle', 'sheet.param.angle', 'angle', LIMITS.bendAngle], ['sheetcorner', 'gap', 'sheet.param.gap', 'length', LIMITS.gap],
-  ['sheetconvert', 'r', 'sheet.param.r', 'length', LIMITS.r], ['sheetconvert', 'k', 'sheet.param.k', 'number', LIMITS.k],
+  ['sheetconvert', 'r', 'sheet.param.r', 'length', LIMITS.r], ['sheetconvert', 'k', 'sheet.param.k', 'number', LIMITS.k], ['sheetconvert', 'bendR', 'sheet.ui.bendr', 'length', LIMITS.r],
   ['sheetseam', 'gap', 'sheet.param.gap', 'length', LIMITS.gap],
 ]) registerParamField(type, key, { get label() { return tr(label); }, kind, min, max });
+// 0.15 MW.484: a join's own radius (else the sheet's)
+registerParamField('sheetjoin', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: LIMITS.r[0], max: LIMITS.r[1], when: (f) => f.r !== null });
 // 0.14 MW.277: a rip's gap is a number only when it is not left at the smallest
 registerParamField('sheetrip', 'gap', { get label() { return tr('sheet.param.gap'); }, kind: 'length', min: LIMITS.gap[0], max: LIMITS.gap[1], when: (f) => f.gap !== null });
 registerParamField('sheetseam', 'size', { get label() { return tr('sheet.seam.size'); }, kind: 'length', min: LIMITS.t[0], max: LIMITS.t[1], when: (f) => f.relief !== 'none' });
@@ -105,6 +170,7 @@ export function sheetDeps(f, nameFeatures) {
   if (!SHEET_TYPE_LIST.includes(f.type)) return d;
   if (f.edge && Array.isArray(f.edge.faces)) for (const n of f.edge.faces) d.push(...nameFeatures(n));
   if (f.face && f.face.name) d.push(...nameFeatures(f.face.name));
+  if (f.type === 'sheetflange' && f.profile) d.push(f.profile);   // the leg's outline sketch
   const up = f.type === 'sheetflange' ? f.upTo : null;   // 0.14 MW.137
   if (up?.kind === 'sketch') d.push(up.sketch);
   if (up?.kind === 'ref') d.push(up.feature);
@@ -142,6 +208,8 @@ export function upToLength(f, measure) {
   } catch (e) { note = tr('sheet.upto.warn.lost', { why: e.message, typed }); }
   return { L: f.length, info: { lengthUsed: f.length, typed: true }, note };
 }
+/** An edge flange with its leg's outline from a sketch (an older PartCraft would build a rectangle: the file is versioned). */
+export const usesFlangeProfile = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.profile);
 export const usesFlangeUpTo = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.upTo);
 
 /**
@@ -166,6 +234,16 @@ export function readSheet(f, g, c, R) {
       offsets();
       need(RELIEFS.includes(f.relief) && num(f.reliefWidth, LIMITS.t), 'model.file.bad.its_relief');
       Object.assign(g, { edge: edgeOrNull(f.edge), angle: f.angle, length: f.length, flip: f.flip === true, offsets: [...f.offsets], relief: f.relief, reliefWidth: f.reliefWidth });
+      if (f.profile !== undefined && f.profile !== null) {   // written only when used
+        need(c.ids.has(f.profile) && c.types.get(f.profile) === 'sketch', 'model.file.bad.its_sketch');
+        g.profile = f.profile;
+      }
+      if (f.segments !== undefined && f.segments !== null) {   // 0.15: written only when used
+        need(Array.isArray(f.segments) && f.segments.length >= 1 && f.segments.length <= SEGMENTS_MAX
+          && f.segments.every((x) => x && num(x.start, LIMITS.offset) && num(x.width, LIMITS.length) && num(x.length, LIMITS.length) && num(x.angle, LIMITS.angle)), 'sheet.file.bad_values');
+        g.segments = f.segments.map((x) => ({ start: x.start, width: x.width, length: x.length, angle: x.angle }));
+        return true;
+      }
       if (f.upTo !== undefined && f.upTo !== null) {   // 0.14 MW.137: written only when used
         need(f.upOffset === undefined || num(f.upOffset, LIMITS.upOffset), 'sheet.file.bad_values');
         Object.assign(g, { upTo: lostPoint(f.upTo, c) || R.pointRef(f.upTo), upOffset: f.upOffset ?? 0 });
@@ -199,13 +277,27 @@ export function readSheet(f, g, c, R) {
       need(f.gap === null || num(f.gap, LIMITS.gap), 'sheet.file.bad_values');
       Object.assign(g, { edge: edgeOrNull(f.edge), sketch: f.sketch === null || f.sketch === undefined ? null : sketchRef(), gap: f.gap });
       return true;
+    case 'sheetform':   // 0.15: formed shapes at sketch points
+      need(formNumbersOk(f), 'sheet.file.bad_values');
+      Object.assign(g, { sketch: sketchRef(), face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), shape: f.shape, diameter: f.diameter, depth: f.depth, top: f.top, length: f.length, width: f.width,
+        height: f.height, angle: f.angle, flip: f.flip === true });
+      return true;
+    case 'sheetjoin':   // 0.15 MW.484
+      need((f.r === null || num(f.r, LIMITS.r)) && Array.isArray(f.edges) && f.edges.length <= 2, 'sheet.file.bad_values');
+      Object.assign(g, { edges: f.edges.map((e) => R.edgeRef(e)), r: f.r });
+      return true;
     case 'sheetseam':
       need(SEAMS.includes(f.seam) && SEAM_RELIEFS.includes(f.relief) && num(f.gap, LIMITS.gap) && num(f.size, LIMITS.t) && Array.isArray(f.edges) && f.edges.length <= 2, 'sheet.file.bad_values');
       Object.assign(g, { edges: f.edges.map((e) => R.edgeRef(e)), seam: f.seam, gap: f.gap, relief: f.relief, size: f.size });
       return true;
     case 'sheetconvert':
       need(num(f.r, LIMITS.r) && num(f.k, LIMITS.k), 'sheet.file.bad_values');
-      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table(), ...order() });
+      // 0.15 MW.896: a new inside radius for every bend of the solid and/or for picked bends (optional; an older PartCraft refuses the file by its version)
+      need((f.bendR === undefined || f.bendR === null || num(f.bendR, LIMITS.r)) && (f.bends === undefined || f.bends === null || (Array.isArray(f.bends) && f.bends.length <= 200
+        && f.bends.every((b) => b && typeof b === 'object' && num(b.r, LIMITS.r) && b.at && typeof b.at === 'object'))), 'sheet.file.bad_values');
+      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table(), ...order(),
+        ...(f.bendR !== undefined && f.bendR !== null ? { bendR: f.bendR } : {}),
+        ...(Array.isArray(f.bends) && f.bends.length ? { bends: f.bends.map((b) => ({ at: Array.isArray(b.at.faces) ? R.edgeRef(b.at) : R.faceRef(b.at), r: b.r })) } : {}) });
       return true;
   }
   return false;
@@ -345,6 +437,10 @@ export function bendOf(sheet, theta, r) {
   return done(bendAllowance(theta, r, t, sheet.k), 'k');
 }
 
+/** 0.15 MW.484: a Join by bend (an older PartCraft does not know the feature, so the file is versioned: part.js). */
+/** 0.15: a Formed shape (an older PartCraft does not know the feature, so the file is versioned: part.js). */
+export const usesSheetForm = (part) => part.features.some((f) => f.type === 'sheetform');
+export const usesSheetJoin = (part) => part.features.some((f) => f.type === 'sheetjoin');
 /** A part with sheet metal features says file version 3 (a version-2 reader would refuse the type anyway). */
 export const usesSheetMetal = (part) => part.features.some((f) => SHEET_LABELS[f.type]);
 /** The base flange (or converted solid) a feature at index i builds on: the last one before it (null: none). */

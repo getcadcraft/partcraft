@@ -35,7 +35,7 @@ Put it after the roughing operation and choose the smaller tool. It needs the st
 What these paths are not:
 
 - Rows are straight lines, not offsets of the part's shape or constant-engagement curves. They make more lifts and air moves than an offset or adaptive strategy would, and the first row at each level cuts the tool's full width. For flat-floored pockets, [Adaptive](topic:manufacture) is the better roughing.
-- The tool's shank and holder are not checked. A warning says when the cut is deeper than the flute length.
+- The tool's shank and holder are checked only when the tool has a holder, and only with the tool upright ([Tool holders](topic:manufacture#tool-holders)). A warning also says when the cut is deeper than the flute length.
 - Undercuts are not seen: the model is what the tool meets coming down its axis. To rough a side, give a second operation a [tilted tool direction](topic:multi-axis#a-tilted-tool-for-an-ordinary-operation).
 - Rest machining knows the stock only as well as the simulation's grid (0.1 to 2 mm cells, by part size).
 - On a large part the program is long (over 100,000 moves for a 200 mm flange with a Ø6 tool) and takes about a minute to work out, and every change in the workspace works the whole program out again. Use the biggest tool that fits for the roughing.

@@ -10,7 +10,7 @@
  *           will shrink); the pair is kept so the allowance can be edited as a percent. 'mode' is 'add' (1 + p/100) or 'exact'
  *           (1 / (1 − p/100)). `about` is a point of the body's box that stays put.
  *   split   { mode: 'bed'|'planes', bed: [x, y, z] (mm), planes: [{ n: [1,0,0]|[0,1,0]|[0,0,1], d }] (mm), + print-split.js's options:
- *           connector, clearance, wall, perFace, pegD … magnetH, numbers, textH, place }  — a body cut into pieces that fit the bed,
+ *           connector, clearance, wall, perFace, pegD … jigsawH, numbers, textH, place }  — a body cut into pieces that fit the bed,
  *           each piece a new body (op 'new'), numbered, with connectors and the joint numbers engraved.
  *
  *   scaleFactors(f) → [fx, fy, fz]            what a scale feature multiplies by (from `shrink` when set)
@@ -81,7 +81,7 @@ export function cleanPrintFeature(type, raw) {
   }
   if (CONNECTORS.includes(raw.connector)) out.connector = raw.connector;
   const range = { clearance: [0, 2], wall: [0.8, 10], perFace: [1, 8], pegD: [2, 30], pegL: [2, 40], keyW: [2, 30], keyL: [2, 40], dovetailW: [2, 40], dovetailH: [1, 20], dovetailAngle: [5, 30],
-    dowelD: [2, 20], dowelL: [4, 80], magnetD: [2, 40], magnetH: [0.5, 20], textH: [1, 30], textMin: [1, 30], textDepth: [0.1, 3] };
+    dowelD: [2, 20], dowelL: [4, 80], magnetD: [2, 40], magnetH: [0.5, 20], jigsawW: [3, 60], jigsawNeck: [0, 50], jigsawL: [0, 80], jigsawH: [0, 500], textH: [1, 30], textMin: [1, 30], textDepth: [0.1, 3] };
   for (const [k, [lo, hi]] of Object.entries(range)) if (fin(raw[k]) && raw[k] >= lo && raw[k] <= hi) out[k] = raw[k];
   if (typeof raw.numbers === 'boolean') out.numbers = raw.numbers;
   if (raw.place && typeof raw.place === 'object' && !Array.isArray(raw.place)) {

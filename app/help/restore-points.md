@@ -3,7 +3,7 @@ title: Restore points: named versions of a part
 summary: Name the part as it is before a risky change, carry on, and bring that version back later from a list with pictures, without saving copies of the file.
 section: tasks
 order: 93
-keywords: restore point, version, versions, named version, snapshot, revert, go back, look at an earlier version, every save, version history
+keywords: restore point, version, versions, named version, snapshot, revert, go back, look at an earlier version, every save, version history, open without restore points, remove all points, smaller file
 ---
 
 A restore point is a named version of the whole part, kept inside the part's own file with a small picture and the time. You can add one before a risky change, carry on, and a day later bring that state back, without keeping five copies of the file.
@@ -31,6 +31,19 @@ Look draws the solid with the built-in kernel, so a part that needs Exact Solids
 ## A point at every save
 
 Tick **A point at every save** in the list. Each time you save, the file then carries a new automatic point, tagged "at a save". This makes the file grow. When the limit is reached, the oldest automatic points go first; points you named are never dropped without asking, and the list says when the limit stopped a new automatic point. Renaming an automatic point makes it a named one. The option is off by default and is kept in the file.
+
+## Open without them
+
+{{ui:File}} › {{ui:Open without restore points}} opens a PartCraft part as it is now and leaves its restore points out (in the lab, 0.15). In the toolbar layout it is under **Import** in the File group. The status line says how many points were left out and how much room they took, and the Open report keeps the same line.
+
+- The file on your disk is not changed by opening it. The first {{ui:Save}} asks "This file had N restore points. Save without them?": **Save without them**, **Save as a new file** (a second file named with "(copy)", the first one is left alone), or **Cancel**. Where the browser cannot write into a file, every save is a download, and the old file stays where it was.
+- "A point at every save" stays as the file had it, so new points begin again from here.
+- The points are limited in size (about 3 MB in all), so this makes a file a few megabytes smaller at most. It does not remove an unlimited history: the part's feature history, attached files and other contents all stay.
+- It takes a PartCraft part file only. Use {{ui:Open}} for assemblies, STEP files, meshes and other kinds. Parts from a cloud folder or the Documents panel, autosave copies and very large files have not been tried with it.
+
+## Remove all
+
+In the {{ui:Restore points}} list, **Remove all points** (in the lab, 0.15) asks first, then empties the list in one undo step. {{ui:Undo}} brings the points back while the part is open. The file changes only when you save.
 
 ## Revert to the saved file
 

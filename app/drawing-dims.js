@@ -14,6 +14,8 @@
  *                                 { f, field: 'depth' | 'r' | 'chamfer' }; its value and its place come from the part
  *     tol  { kind:'sym', v } | { kind:'dev', plus, minus } | { kind:'limits', plus, minus } | { kind:'fit', code }
  *          plus and minus are signed millimetres (degrees on an angle). A fit code is printed as typed: no table is read.
+ *     tan  'near' | 'far' (MW.737): a linear dimension between a circle or arc and a straight edge or another circle goes to
+ *          the near or the far side of the circle(s); absent = to the center
  *   marks: [{ id:'c<n>', view, kind:'center' (a circle) | 'axis' (a round face seen from the side) | 'line' (between two)
  *             | 'boltCircle' (a ring of holes: one 'ring' anchor, MW.165), refs, past? (this mark's own reach past the edge) }]
  *   ordinates: [...]          ordinate dimensions: one number per point from one origin (drawing-ordinate.js, MW.188)
@@ -30,11 +32,13 @@ import * as A from './drawing-anchors.js';
 import { charAdvance } from './font.js';
 import { fmtNum } from './dim-figures.js';
 import * as DU from './drawing-units.js';   // MW.256: inches, fractions, feet and inches
-import { profile, pointXY, byId, matchSig, ellipseOf, radiusOf } from './sketch.js';
+import { locale } from './i18n.js';
+import { profile, pointXY, byId, matchSig, ellipseOf, radiusOf, isEdgeDim, edgeEnds } from './sketch.js';
 
 export * from './drawing-dim-store.js';
-import { CENTER_PATTERN } from './drawing-dim-store.js';
-const TXT = 3.5, SMALL = 2.5;
+import { CENTER_PATTERN, TEXT_HEIGHT } from './drawing-dim-store.js';
+import { bodyNumbers } from './drawing-body-list.js';   // 0.15 FX.1026
+const TXT = TEXT_HEIGHT, SMALL = 2.5;   // MW.654: at the usual height; another height scales the small figures, arrows and gaps with it
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -49,7 +53,10 @@ export const textWidth = (s, size) => [...String(s)].reduce((a, ch) => a + charA
 // ---------------------------------------------------------------- the part as dimensions see it
 /** What dimensions are worked out from. holes = drawing.js partHoles(part, regen). */
 export function dimModel(part, regen, holes = null) {
-  return { part, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces) };
+  let bl = null;   // 0.15 FX.1026: the bodies list and what a balloon on a body needs, made when a balloon first asks
+  const bodies = { numberOf: (id) => { bl ||= bodyNumbers(part, regen); return bl.get(id) ?? null; },
+    pointOn: (q, map) => (map.basis && Array.isArray(q.p) ? map.modelToSheet(q.p) : null) };
+  return { part, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces), bodies };
 }
 
 /** The segments a view draws (what a 'uv' anchor must still lie on). */
@@ -119,7 +126,10 @@ export function measureDim(m, model, map, data, resolved = null) {
       if (was.some((w) => w.k !== 'l') || !map.basis) return null;
       lines = [0, 1].map((i) => lineUv(map, q(i), was[i]));
     }
-    return { ...base, shape: 'angle', lines };
+    // MW.674: an angle between edges that leave a turned view's plane is not the true angle
+    const ntl = !!map.basis?.turned && was.length === 2 && was.every((w, i) => { const e = q(i) || w; return e.a && e.b; })
+      && [0, 1].some((i) => { const e = q(i) || was[i]; return Math.abs(V.dot(V.norm(V.sub(e.b, e.a)), map.basis.dir)) > 1e-6; });
+    return { ...base, shape: 'angle', lines, ...(ntl ? { ntl, foreshortened: true } : {}) };
   }
   // linear
   let a, b, a3 = null, b3 = null, along = null;
@@ -147,8 +157,44 @@ export function measureDim(m, model, map, data, resolved = null) {
   else value = len2(sub2(b, a));
   // the two ends of one circle seen edge-on: its diameter, marked as one
   const dia = was.length === 2 && was.every((w) => w.k === 'q') && was[0].faces.join() === was[1].faces.join() && V.dot(was[0].side, was[1].side) < 0;
-  const foreshortened = map.kind !== 'iso' && !!a3 && !!b3 && was.length === 1 && Math.abs(V.dot(V.norm(V.sub(b3, a3)), map.basis.dir)) > 1e-6;
-  return { ...base, shape: 'linear', a, b, value, along, dia, foreshortened };
+  let foreshortened = map.kind !== 'iso' && !!a3 && !!b3 && was.length === 1 && Math.abs(V.dot(V.norm(V.sub(b3, a3)), map.basis.dir)) > 1e-6;
+  // MW.674: in a turned view a figure that is not the true length says so on the sheet (edges, point pairs, angles)
+  let ntl = false;
+  if (map.basis?.turned && a3 && b3 && !dia) { const real = V.len(V.sub(b3, a3)); ntl = Math.abs(value - real) > 1e-6 * Math.max(1, real); if (ntl) foreshortened = true; }
+  // MW.737: between a circle seen face on and a straight edge or another circle, the center or a side of the circle
+  // (with a straight edge among the two, `a` is the other pick and `b` the foot on the edge, whatever order they were picked in)
+  const li = was.length === 2 ? was.findIndex((w) => w.k === 'l') : -1;
+  const tangent = tangentSides(m, map, was, refs, a, b, along, li < 0 ? [0, 1] : [1 - li, li]);
+  if (tangent && m.tan) {
+    const u = tangent.u, k = m.tan === 'near' ? 1 : -1;
+    a = [a[0] + u[0] * tangent.ra * k, a[1] + u[1] * tangent.ra * k];
+    b = [b[0] - u[0] * tangent.rb * k, b[1] - u[1] * tangent.rb * k];
+    value = m.type === 'h' ? Math.abs(b[0] - a[0]) : m.type === 'v' ? Math.abs(b[1] - a[1]) : len2(sub2(b, a));
+  }
+  return { ...base, shape: 'linear', a, b, value, along, dia, foreshortened, ...(ntl ? { ntl } : {}), ...(tangent ? { tangent: true } : {}) };
+}
+
+/**
+ * MW.737: may this linear dimension go to a side of a circle? → { u (unit, in the view, from a toward b), ra, rb (radius at
+ * each end, 0 for what is not a circle) } or null. Needs two anchors, a circle or arc seen face on among them and the other
+ * a circle or a straight edge; against an edge the dimension must run square to it.
+ */
+function tangentSides(m, map, was, refs, a, b, along, [ia, ib]) {
+  if (was.length !== 2 || !map.basis || map.kind === 'iso') return null;
+  const circle = (i) => was[i].k === 'c';
+  if (!(circle(0) || circle(1)) || ![0, 1].every((i) => circle(i) || was[i].k === 'l')) return null;
+  const radius = (i) => {
+    if (!circle(i)) return 0;
+    const c = refs[i] || was[i];
+    return c.n && c.r > 0 && Math.abs(V.dot(V.norm(c.n), map.basis.dir)) > 1 - 1e-6 ? c.r : null;
+  };
+  const ra = radius(ia), rb = radius(ib);   // the radius at end a and at end b
+  if (ra === null || rb === null) return null;
+  const d = sub2(b, a);
+  const u = m.type === 'h' ? [d[0] < -1e-9 ? -1 : 1, 0] : m.type === 'v' ? [0, d[1] < -1e-9 ? -1 : 1]
+    : len2(d) > 1e-9 ? unit2(d) : along ? [-along[1], along[0]] : [1, 0];
+  if (along && Math.abs(dot2(u, along)) > 1e-6) return null;
+  return { u, ra, rb };
 }
 
 /** The hole of the part a circle anchor is the rim of → { callout, count, feature, dia } or null. */
@@ -194,7 +240,8 @@ export function modelShape(src, model, map) {
     }
     if (c.type === 'distance' || c.type === 'hdistance' || c.type === 'vdistance' || (c.type === 'offset' && ms.sig === 'LL')) {
       let a, b;
-      if (ms.sig === 'L') [a, b] = L(r[0]);
+      if (isEdgeDim(c.type, ms.sig)) [a, b] = edgeEnds(sk, c);   // MW.719: from the rim or centre the dimension was taken to
+      else if (ms.sig === 'L') [a, b] = L(r[0]);
       else if (ms.sig === 'PP') { a = P(r[0]); b = P(r[1]); }
       else {
         const line = ms.sig === 'LL' ? L(r[1]) : L(ms.sig === 'PL' ? r[1] : r[0]);
@@ -227,7 +274,7 @@ export function modelShape(src, model, map) {
     return { shape: 'linear', a, b, kind, value: f.depth, source: f.name };
   }
   const tag = src.field === 'r' ? 'blend' : 'bevel';
-  if ((src.field === 'r' && (f.type !== 'fillet' || f.by === 'width')) || (src.field === 'chamfer' && f.type !== 'chamfer')) return null;
+  if ((src.field === 'r' && (f.type !== 'fillet' || f.by === 'width' || Array.isArray(f.full))) || (src.field === 'chamfer' && f.type !== 'chamfer')) return null;
   const mine = (name) => name.startsWith(f.id + '.' + tag + ':');
   if (src.field === 'r') {
     for (const e of model.ix.edges) {
@@ -300,10 +347,15 @@ export function dimText(m, g) {
       main = '';
     }
   }
-  if (g.asme && U && DU.isInch(U) && !(U.style === 'fraction')) { main = DU.noLeadZero(main); if (upper !== null) { upper = DU.noLeadZero(upper); lower = DU.noLeadZero(lower); } }   // MW.385: ASME, inches: no zero before the mark
+  if (g.rules) {   // MW.385: zeros and the decimal mark by the drawing's settings (before the person's own words are added)
+    const inch = !!U && DU.isInch(U) && U.style !== 'fraction', style = (s) => DU.styleFigure(s, g.rules, inch);
+    main = main && style(main);
+    if (upper !== null) { upper = style(upper); lower = style(lower); }
+  }
   if (g.driven || m.paren) { if (main) main = '(' + main + ')'; }
   if (m.pre) main = main ? m.pre + ' ' + main : m.pre;
   if (m.post) { if (upper !== null) lower += ' ' + m.post; else main += ' ' + m.post; }
+  if (g.ntlWord) { if (!main && upper !== null) upper += ' ' + g.ntlWord; else main += ' ' + g.ntlWord; }   // MW.674
   if (g.lost) { if (!main && upper !== null) upper += ' (?)'; else main += ' (?)'; }
   return { main, upper, lower };
 }
@@ -311,37 +363,57 @@ export function dimText(m, g) {
 export const textLine = (x) => (x.upper !== null ? (x.main ? x.main + ' ' : '') + x.upper + ' / ' + x.lower : x.main.replace(/\n/g, ', '));
 
 /** Width and height in sheet mm of a figure. */
-function textSize(x) {
+function textSize(x, k = 1) {
+  const TXT_ = TXT * k, SMALL_ = SMALL * k;
   const rows = x.main ? x.main.split('\n') : [];   // 0.14 MW.189: a hole callout with a far side has two lines
-  const mw = rows.length ? Math.max(...rows.map((s) => textWidth(s, TXT))) : 0;
-  const sw = x.upper !== null ? Math.max(textWidth(x.upper, SMALL), textWidth(x.lower, SMALL)) : 0;
-  return { w: mw + sw + (mw && sw ? 1 : 0), h: x.upper !== null ? 2 * SMALL + 0.8 : TXT + (TXT + 0.8) * Math.max(0, rows.length - 1), mw, sw };
+  const mw = rows.length ? Math.max(...rows.map((s) => textWidth(s, TXT_))) : 0;
+  const sw = x.upper !== null ? Math.max(textWidth(x.upper, SMALL_), textWidth(x.lower, SMALL_)) : 0;
+  return { w: mw + sw + (mw && sw ? k : 0), h: x.upper !== null ? 2 * SMALL_ + 0.8 * k : TXT_ + (TXT_ + 0.8 * k) * Math.max(0, rows.length - 1), mw, sw };
 }
 /** Texts for a figure whose middle of the base line is at p, running along angle `rot` (degrees). → [texts], box */
-function placeText(x, p, rot = 0) {
-  const sz = textSize(x), a = rot * Math.PI / 180, ex = [Math.cos(a), Math.sin(a)], ey = [-Math.sin(a), Math.cos(a)];
+function placeText(x, p, rot = 0, k = 1) {
+  const TXT_ = TXT * k, SMALL_ = SMALL * k, sz = textSize(x, k), a = rot * Math.PI / 180, ex = [Math.cos(a), Math.sin(a)], ey = [-Math.sin(a), Math.cos(a)];
   const at = (u, v) => [p[0] + ex[0] * u + ey[0] * v, p[1] + ex[1] * u + ey[1] * v];
   const texts = [];
   const put = (text, u, v, size) => { const q = at(u, v); texts.push({ x: q[0], y: q[1], size, text, anchor: 'start', ...(rot ? { rot } : {}) }); };
   const left = -sz.w / 2;
-  if (x.main) x.main.split('\n').forEach((s, i, all) => put(s, left, (all.length - 1 - i) * (TXT + 0.8), TXT));
-  if (x.upper !== null) { const u = left + (sz.mw ? sz.mw + 1 : 0); put(x.upper, u, SMALL + 0.8, SMALL); put(x.lower, u, 0, SMALL); }
+  if (x.main) x.main.split('\n').forEach((s, i, all) => put(s, left, (all.length - 1 - i) * (TXT_ + 0.8 * k), TXT_));
+  if (x.upper !== null) { const u = left + (sz.mw ? sz.mw + k : 0); put(x.upper, u, SMALL_ + 0.8 * k, SMALL_); put(x.lower, u, 0, SMALL_); }
   const corners = [at(left - 0.6, -0.8), at(left + sz.w + 0.6, -0.8), at(left + sz.w + 0.6, sz.h + 0.4), at(left - 0.6, sz.h + 0.4)];
   const box = [Math.min(...corners.map((c) => c[0])), Math.min(...corners.map((c) => c[1])), Math.max(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[1]))];
   return { texts, box, w: sz.w, h: sz.h };
 }
 
-function arrowAt(fills, [x, y], [dx, dy]) {
-  const L = 3, w = 0.9;
+function arrowAt(fills, [x, y], [dx, dy], k = 1) {
+  const L = 3 * k, w = 0.9 * k;
   fills.push({ pts: [[x, y], [x - dx * L - dy * w, y - dy * L + dx * w], [x - dx * L + dy * w, y - dy * L - dx * w]] });
 }
 const line = (segs, a, b) => { if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-6) segs.push([a[0], a[1], b[0], b[1]]); };
 /** An extension line from a feature point toward the dimension line: a 1 mm gap, 1.5 mm past it. */
-function extension(segs, from, to) {
+function extension(segs, from, to, k = 1) {
   const d = sub2(to, from), l = len2(d);
-  if (l < 1.2) return;
+  if (l < 1.2 * k) return;
   const u = unit2(d);
-  line(segs, add2(from, mul2(u, 1)), add2(to, mul2(u, 1.5)));
+  line(segs, add2(from, mul2(u, k)), add2(to, mul2(u, 1.5 * k)));
+}
+/** MW.385: the parts of a segment outside a box [x0, y0, x1, y1] → [[a, b], …]. */
+export function outsideBox(a, b, [x0, y0, x1, y1]) {
+  const d = sub2(b, a);
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-d[0], a[0] - x0], [d[0], x1 - a[0]], [-d[1], a[1] - y0], [d[1], y1 - a[1]]]) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return [[a, b]]; continue; }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+  }
+  if (t0 >= t1) return [[a, b]];
+  const at = (t) => add2(a, mul2(d, t));
+  return [...(t0 > 1e-9 ? [[a, at(t0)]] : []), ...(t1 < 1 - 1e-9 ? [[at(t1), b]] : [])];
+}
+/** A figure set level with its middle on `c`, and the box the line is broken by. → placeText's answer + { gap } */
+function placeLevel(x, c, k = 1) {
+  const sz = textSize(x, k), size = (x.upper !== null ? SMALL : TXT) * k;
+  const placed = placeText(x, [c[0], c[1] - (sz.h - 0.28 * size) / 2], 0, k);
+  return { ...placed, gap: [c[0] - sz.w / 2 - k, c[1] - sz.h / 2 - 0.6 * k, c[0] + sz.w / 2 + k, c[1] + sz.h / 2 + 0.6 * k] };
 }
 const readable = (deg) => (deg > 90 + 1e-6 ? deg - 180 : deg < -90 + 1e-6 ? deg + 180 : deg);
 
@@ -374,7 +446,8 @@ export function angleOf(lines, at) {
  * One dimension drawn on the sheet → { segs, fills, texts, box (its figure), ref, text, value, shape, s (the two sheet
  * points of a linear one), dir } or null.
  */
-export function drawDim(m, g, map) {
+export function drawDim(m, g, map, height = TXT) {
+  const k = height / TXT;   // MW.654
   const segs = [], fills = [];
   const ref = refPoint(g, map), L = add2(ref, m.off);
   if (g.shape === 'linear') {
@@ -386,50 +459,56 @@ export function drawDim(m, g, map) {
     if (dir[0] < -1e-9 || (Math.abs(dir[0]) <= 1e-9 && dir[1] < 0)) dir = mul2(dir, -1);
     const onLine = (p) => add2(L, mul2(dir, dot2(sub2(p, L), dir)));
     const d1 = onLine(s1), d2 = onLine(s2), text = dimText(m, g);
-    extension(segs, s1, d1); extension(segs, s2, d2);
+    extension(segs, s1, d1, k); extension(segs, s2, d2, k);
     const span = len2(sub2(d2, d1)), u = span > 1e-6 ? unit2(sub2(d2, d1)) : dir;
-    const inside = span >= 8;
-    line(segs, d1, d2);
-    if (inside) { arrowAt(fills, d1, mul2(u, -1)); arrowAt(fills, d2, u); }
+    const level = !!g.rules?.level;   // MW.385: ASME, the figure level in a break of the line
+    const lv = level ? placeLevel(text, L, k) : null;
+    const dimLine = (a, b) => { for (const [p, q] of lv ? outsideBox(a, b, lv.gap) : [[a, b]]) line(segs, p, q); };
+    // a level figure needs its own room along the line, beside the two arrows
+    const room = lv ? Math.abs(u[0]) * (lv.gap[2] - lv.gap[0]) + Math.abs(u[1]) * (lv.gap[3] - lv.gap[1]) + 6 * k : 0;
+    const inside = span >= Math.max(8 * k, room);
+    dimLine(d1, d2);
+    if (inside) { arrowAt(fills, d1, mul2(u, -1), k); arrowAt(fills, d2, u, k); }
     else {   // too short for the arrows: they come in from outside
-      arrowAt(fills, d1, u); arrowAt(fills, d2, mul2(u, -1));
-      line(segs, d1, add2(d1, mul2(u, -4.5))); line(segs, d2, add2(d2, mul2(u, 4.5)));
+      arrowAt(fills, d1, u, k); arrowAt(fills, d2, mul2(u, -1), k);
+      dimLine(d1, add2(d1, mul2(u, -4.5 * k))); dimLine(d2, add2(d2, mul2(u, 4.5 * k)));
     }
     // the line is carried out to a figure that sits past either end
-    const sz = textSize(text), k = dot2(sub2(L, d1), u);
-    if (k < 0) line(segs, d1, add2(L, mul2(u, -sz.w / 2)));
-    else if (k > span) line(segs, d2, add2(L, mul2(u, sz.w / 2)));
+    const sz = textSize(text, k), along = dot2(sub2(L, d1), u);
+    if (along < 0) dimLine(d1, add2(L, mul2(u, lv ? 0 : -sz.w / 2)));
+    else if (along > span) dimLine(d2, add2(L, mul2(u, lv ? 0 : sz.w / 2)));
     const rot = readable(Math.atan2(dir[1], dir[0]) * 180 / Math.PI);
     const up = [-Math.sin(rot * Math.PI / 180), Math.cos(rot * Math.PI / 180)];
-    const placed = placeText(text, add2(L, mul2(up, 1.2)), rot);
+    const placed = lv || placeText(text, add2(L, mul2(up, 1.2 * k)), rot, k);
     return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: g.value, shape: 'linear', s: [s1, s2], dir, w: placed.w, h: placed.h };
   }
   if (g.shape === 'angle') {
     const lines = g.lines.map((l) => l.map((p) => map.toSheet(...p)));
     const a = angleOf(lines, L);
     if (!a) return null;
-    const rad = Math.max(4, len2(sub2(L, a.x)));
+    const rad = Math.max(4 * k, len2(sub2(L, a.x)));
     const a1 = Math.atan2(a.u1[1], a.u1[0]);
     let sweep = Math.atan2(a.u2[1], a.u2[0]) - a1;
     while (sweep > Math.PI) sweep -= 2 * Math.PI;
     while (sweep < -Math.PI) sweep += 2 * Math.PI;
     const pt = (q) => [a.x[0] + rad * Math.cos(q), a.x[1] + rad * Math.sin(q)];
     const n = Math.max(4, Math.ceil(Math.abs(sweep) * 24));
-    for (let i = 0; i < n; i++) line(segs, pt(a1 + sweep * i / n), pt(a1 + sweep * (i + 1) / n));
+    const text = dimText(m, { ...g, value: m.type === 'model' ? g.value : a.value });
+    const out = unit2(sub2(L, a.x));
+    const lv = g.rules?.level ? placeLevel(text, add2(a.x, mul2(out, rad)), k) : null;   // MW.385: the arc is broken for the figure
+    for (let i = 0; i < n; i++) for (const [p, q] of lv ? outsideBox(pt(a1 + sweep * i / n), pt(a1 + sweep * (i + 1) / n), lv.gap) : [[pt(a1 + sweep * i / n), pt(a1 + sweep * (i + 1) / n)]]) line(segs, p, q);
     const sg = Math.sign(sweep) || 1;
-    arrowAt(fills, pt(a1), [Math.sin(a1) * sg, -Math.cos(a1) * sg]);
-    arrowAt(fills, pt(a1 + sweep), [-Math.sin(a1 + sweep) * sg, Math.cos(a1 + sweep) * sg]);
+    arrowAt(fills, pt(a1), [Math.sin(a1) * sg, -Math.cos(a1) * sg], k);
+    arrowAt(fills, pt(a1 + sweep), [-Math.sin(a1 + sweep) * sg, Math.cos(a1 + sweep) * sg], k);
     // witness lines out to the arc where the edges stop short of it
     for (const [i, u] of [[0, a.u1], [1, a.u2]]) {
       const reach = Math.max(...lines[i].map((p) => dot2(sub2(p, a.x), u)));
-      if (reach < rad) extension(segs, add2(a.x, mul2(u, Math.max(0, reach))), add2(a.x, mul2(u, rad)));
+      if (reach < rad) extension(segs, add2(a.x, mul2(u, Math.max(0, reach))), add2(a.x, mul2(u, rad)), k);
     }
-    const text = dimText(m, { ...g, value: m.type === 'model' ? g.value : a.value });
-    const out = unit2(sub2(L, a.x));
-    const placed = placeText(text, add2(L, [out[0] * 2, out[1] * 2 - 1]), 0);
+    const placed = lv || placeText(text, add2(L, [out[0] * 2 * k, out[1] * 2 * k - k]), 0, k);
     return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: m.type === 'model' ? g.value : a.value, shape: 'angle', w: placed.w, h: placed.h };
   }
-  const text = dimText(m, g), sz = textSize(text);
+  const text = dimText(m, g), sz = textSize(text, k);
   let target;
   if (g.shape === 'radial') {
     const C = map.toSheet(...g.c), R = g.r * map.s;
@@ -438,16 +517,17 @@ export function drawDim(m, g, map) {
     if (g.toward && len2(m.off) <= 1e-6) u = unit2(sub2(map.toSheet(...g.toward), C));
     target = add2(C, mul2(u, R));
     const outside = len2(m.off) > R + 0.5;
-    if (outside) { line(segs, L, target); arrowAt(fills, target, mul2(u, -1)); }
-    else { line(segs, C, target); arrowAt(fills, target, u); line(segs, L, add2(C, mul2(u, Math.min(R, len2(m.off))))); }
+    if (outside) { line(segs, L, target); arrowAt(fills, target, mul2(u, -1), k); }
+    else { line(segs, C, target); arrowAt(fills, target, u, k); line(segs, L, add2(C, mul2(u, Math.min(R, len2(m.off))))); }
   } else {
     target = ref;
-    if (len2(sub2(L, target)) > 1) { line(segs, L, target); arrowAt(fills, target, unit2(sub2(target, L))); }
+    if (len2(sub2(L, target)) > 1) { line(segs, L, target); arrowAt(fills, target, unit2(sub2(target, L)), k); }
   }
   // a short shoulder under the figure, away from the leader
   const side = L[0] >= target[0] ? 1 : -1;
-  line(segs, L, [L[0] + side * (sz.w + 2), L[1]]);
-  const placed = placeText(text, [L[0] + side * (sz.w / 2 + 1), L[1] + 1], 0);
+  const level = !!g.rules?.level;   // MW.385: a short shoulder, the figure beside its end at the line's height
+  line(segs, L, [L[0] + side * (level ? 3 * k : sz.w + 2 * k), L[1]]);
+  const placed = level ? placeLevel(text, [L[0] + side * (sz.w / 2 + 4 * k), L[1]], k) : placeText(text, [L[0] + side * (sz.w / 2 + k), L[1] + k], 0, k);
   return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: g.value, shape: g.shape, target, w: placed.w, h: placed.h };
 }
 
@@ -511,8 +591,9 @@ export function drawMark(mark, resolved, map, set = null, round = null) {
  * Every dimension and mark of a drawing that belongs on the composed sheet (`maps`, its views).
  * → { thin: [segs], chain: [segs], fills, texts, items: [{ id, view, box, ref, text, value, shape, lost, lostRefs, … }], marks: [{ id, view, lost, segs }] }
  */
-export function sheetDims(drawing, maps, data, model) {
+export function sheetDims(drawing, maps, data, model, marksWords = null) {   // marksWords (MW.674): { length, angle }, in the drawing's language
   const out = { thin: [], chain: [], round: [], fills: [], texts: [], items: [], marks: [] };
+  const rules = DU.dimRules(drawing, locale());   // MW.385
   for (const mark of drawing.marks || []) {
     const map = maps[mark.view];
     if (!map) continue;
@@ -527,7 +608,9 @@ export function sheetDims(drawing, maps, data, model) {
     const map = maps[m.view];
     if (!map) continue;
     const g = inUnits(drawing, m, measureDim(m, model, map, data));
-    const p = g && drawDim(m, g, map);
+    if (g) g.rules = rules;
+    if (g?.ntl && marksWords) g.ntlWord = g.shape === 'angle' ? marksWords.angle : marksWords.length;
+    const p = g && drawDim(m, g, map, m.th || drawing.textHeight || TXT);   // MW.654
     if (!p) { out.items.push({ id: m.id, view: m.view, missing: true, lost: true, lostRefs: [0], text: m.last?.text || '' }); continue; }
     const ink = m.color ? { color: m.color } : null;   // MW.178: a colored dimension's lines are kept apart from the thin pen
     if (ink) {
@@ -537,7 +620,7 @@ export function sheetDims(drawing, maps, data, model) {
     } else out.thin.push(...p.segs);
     out.fills.push(...(ink ? p.fills.map((q) => ({ ...q, ...ink })) : p.fills));
     out.texts.push(...(ink ? p.texts.map((q) => ({ ...q, ...ink })) : p.texts));
-    out.items.push({ id: m.id, view: m.view, box: p.box, ref: p.ref, text: p.text, value: p.value, shape: p.shape, s: p.s, dir: p.dir, target: p.target, w: p.w, h: p.h, lost: !!g.lost, lostRefs: g.lostRefs || [], foreshortened: !!g.foreshortened, source: g.source, ...(g.units && g.shape !== 'angle' && !g.chamfer && g.mode !== 'callout' ? { rounded: DU.roundedFrom(g.value, g.units) } : {}) });
+    out.items.push({ id: m.id, view: m.view, box: p.box, ref: p.ref, text: p.text, value: p.value, shape: p.shape, s: p.s, dir: p.dir, target: p.target, w: p.w, h: p.h, lost: !!g.lost, lostRefs: g.lostRefs || [], ...(g.tangent ? { tangent: true } : {}), foreshortened: !!g.foreshortened, source: g.source, ...(g.units && g.shape !== 'angle' && !g.chamfer && g.mode !== 'callout' ? { rounded: DU.roundedFrom(g.value, g.units) } : {}) });
   }
   return out;
 }
@@ -549,7 +632,7 @@ export function sheetDims(drawing, maps, data, model) {
 export function inUnits(drawing, m, g) {
   const { units, mark } = DU.unitsOfDim(drawing, m);
   if (!g || !units) return g;
-  const out = { ...g, units, mark, ...(drawing?.standard === 'asme' ? { asme: true } : {}) };
+  const out = { ...g, units, mark };
   const len = (v, sym) => DU.figure(v, units, { dec: m.dec, sym, mark });
   if (g.hole?.words) out.text = (g.hole.count > 1 ? g.hole.count + '× ' : '') + g.hole.words((v) => DU.figure(v, units, { mark }));
   else if (g.mode === 'callout') out.text = len(g.value, 'Ø');

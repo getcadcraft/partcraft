@@ -10,6 +10,7 @@ import * as SH from './sketch-shapes.js';
 import * as ED from './sketch-edit.js';   // ORS4.23
 import * as FR from './sketch-from.js';   // ORS4.24
 import * as SVG from './sketch-svg.js';   // ORS4.24: SVG insert
+import { picByName, choiceOf, readDrawingSvg, insertPicture } from './picture-params.js';   // 0.15 MW.690
 import * as TF from './text-font.js';   // 0.14 MW.543: the faces for the words of an SVG
 import { POINT_TOOLS } from './sketch-draw-curves.js';
 import { fmt } from './vec.js';
@@ -461,7 +462,7 @@ export function runCommand(ed, cmd) {
     return;
   }
   if (cmd === 'sk-select-chain') {
-    const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && S.byId(sk, id));
+    const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && S.byId(sk, id) && !S.byId(sk, id).derived);
     if (!ids.length) { ed.host.status(t('ui.sketch.edit.chain_select')); return; }
     if (ed.tool !== 'select') ed.setTool('select');
     ed.sel = new Set(ED.selectChain(sk, ids));
@@ -510,7 +511,7 @@ export function runCommand(ed, cmd) {
     return;
   }
   if (cmd === 'sk-fit-relation') {
-    const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && S.byId(sk, id));
+    const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && S.byId(sk, id) && !S.byId(sk, id).derived);
     const type = ids.length >= 1 && ids.length <= 2 ? ED.fitRelation(sk, ids) : null;
     if (!type) { ed.host.status(t('ui.sketch.edit.fit_select')); return; }
     const n = sk.constraints.length;
@@ -620,6 +621,20 @@ export function svgStart(ed) {
   inp.click();
 }
 
+/** 0.15 MW.690: place the drawing a picture parameter has chosen, as the SVG tool places a file; the curves stay linked to it. */
+export function svgFromPicture(ed, part, name) {
+  const pp = picByName(part, name), c = pp && choiceOf(part, pp);
+  if (!c?.item) { ed.host.status(t('picparam.err.gone', { name })); return; }
+  let d;
+  try { d = readDrawingSvg(c.item.svg); } catch (e) { ed.host.status(e.message); return; }
+  ed.svgReady = true;
+  try { ed.setTool('svgfile'); } finally { ed.svgReady = false; }
+  ed.step = { pts: [], svg: { data: d.data, strokes: d.strokes, width: d.data.size.w, angle: 0, flipH: false, flipV: false, outline: SVG.outlineOf(d.data), picture: name, part } };
+  ed.host.status([t('picparam.place', { drawing: c.item.name, name }), hint(ed)].filter(Boolean).join(' '));
+  ed.draw();
+  ed.host.refocus?.();
+}
+
 /** 0.14 MW.543: what the file's words came to (read, skipped and why, families that became sans). */
 export function svgTextSay(data, left = {}) {
   const read = (data.texts || []).length, why = { ...(data.textSkipped || {}) };
@@ -710,6 +725,13 @@ function svgPreview(ed, ctx, T, cur, o) {
 async function placeSvg(ed, sn) {
   const o = ed.step?.svg;
   if (!o) { ed.step = null; svgStart(ed); return; }
+  if (o.picture) {   // 0.15 MW.690: the words of a drawing are not read from a picture parameter
+    ed.setTool('select');
+    ed.runTool(t('picparam.undo.insert', { name: o.picture }), (sk) => insertPicture(sk, o.part, o.picture, o.data, sn.xy, o.width, o),
+      (r) => t(r.loops ? 'ui.sketch.svg.done_loops' : 'ui.sketch.svg.done', { n: r.ids.length, w: fmt(r.size.w, 4), h: fmt(r.size.h, 4), loops: r.loops || 0 }));
+    ed.draw();
+    return;
+  }
   const need = new Map();   // the faces the words need load first (once each); a face that fails leaves its words out, counted
   for (const x of o.data.texts || []) need.set(`${x.font}|${!!x.bold}|${!!x.italic}`, x);
   if (need.size) {

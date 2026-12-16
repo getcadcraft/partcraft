@@ -11,7 +11,8 @@
  * other side; the picture itself is the same either way.
  */
 import * as V from './vec.js';
-import { addedView } from './drawing-model.js';
+import { addedView, PROJ_SIDES, validFrame } from './drawing-model.js';
+export { PROJ_SIDES, validFrame };   // MW.674
 import { isStepped, outlinePoly } from './drawing-shapes2d.js';   // 0.14 MW.193
 import { find } from './topo-refs.js';
 
@@ -25,6 +26,24 @@ export const STD_BASIS = {
   bottom: { right: [1, 0, 0], up: [0, 0, 1], dir: [0, -1, 0] },
   iso: iso(),
 };
+
+// ---------------------------------------------------------------- MW.674: a view in any orientation
+// A standard view with std 'free' keeps its own basis in view.frame; a 'proj' view is its parent seen from one side.
+/** The frame made exactly orthonormal and right-handed: dir is kept, up is squared to it, right = up x dir. */
+export function orthoFrame({ up, dir }) {
+  const d = V.norm(dir), u = V.norm(V.sub(up, V.mul(d, V.dot(up, d))));
+  return { right: V.cross(u, d), up: u, dir: d };
+}
+/** The view as a camera at `eye` looking at `target` with `up` on the screen sees it (dir points back at the viewer). */
+export const frameFromCamera = ({ eye, target, up }) => orthoFrame({ up, dir: V.sub(eye, target) });
+/**
+ * The frame after the part is turned `degrees` about one of the view's own axes ('right' across, 'up', 'dir' the looking
+ * direction), by the right-hand rule with the thumb along that axis: the viewer's axes turn the other way.
+ */
+export function turnFrame(frame, axis, degrees) {
+  const k = V.norm(frame[axis]), turn = { o: [0, 0, 0], axis: k, angle: -degrees * Math.PI / 180 };
+  return orthoFrame({ up: turnPoint(frame.up, turn), dir: turnPoint(frame.dir, turn) });
+}
 
 const unit2 = (a) => { const l = Math.hypot(a[0], a[1]) || 1; return [a[0] / l, a[1] / l]; };
 export const rot90 = ([x, y]) => [-y, x];
@@ -81,6 +100,7 @@ export function foldSide(d, id) {
   if (id === 'right') return [1, 0];
   const v = addedView(d, id);
   if (v?.type === 'aux') return v.face ? null : auxSide(v);
+  if (v?.type === 'proj') return PROJ_SIDES[v.side] || null;   // MW.674
   if (v?.type === 'section' && v.line) { const s = sectionSight(v.line, v.flip); return [-s[0], -s[1]]; }
   return null;
 }
@@ -94,14 +114,14 @@ export function basisOf(d, id, seen = new Set()) {
   if (id === 'detail') return d.detail ? basisOf(d, d.detail.of, seen) : null;
   const v = addedView(d, id);
   if (!v) return null;
-  if (v.type === 'standard') return STD_BASIS[v.std];
+  if (v.type === 'standard') return v.std === 'free' ? { ...v.frame, turned: true } : STD_BASIS[v.std];   // MW.674: `turned` marks views whose figures may read short
   if (v.type === 'flat') return null;
   if (v.type === 'section' && v.look) return STD_BASIS[v.look];
   if (v.type === 'aux' && v.face) return v.n ? faceBasis(v.n) : null;   // MW.193: no parent view
   const P = basisOf(d, v.of, seen);
   if (!P) return null;
   if (v.type === 'detail') return P;
-  return foldBasis(P, foldSide(d, id));
+  return P.turned ? { ...foldBasis(P, foldSide(d, id)), turned: true } : foldBasis(P, foldSide(d, id));
 }
 
 const at3 = (P, [u, v]) => V.add(V.mul(P.right, u), V.mul(P.up, v));
@@ -124,7 +144,7 @@ export function recipeOf(d, v, bbox) {
   const basis = basisOf(d, v.id);
   if (!basis || v.type === 'flat' || v.type === 'detail') return null;
   if (v.type === 'standard') return { basis, hidden: v.std !== 'iso', pieces: null, cutAt: null, trace: null };
-  if (v.type === 'aux') return { basis, hidden: true, pieces: null, cutAt: null, trace: null };
+  if (v.type === 'aux' || v.type === 'proj') return { basis, hidden: true, pieces: null, cutAt: null, trace: null };
   if (v.look) {
     const [lo, hi] = extent(bbox, basis.dir);
     const at = Number.isFinite(v.at) ? v.at : (lo + hi) / 2;
@@ -135,8 +155,9 @@ export function recipeOf(d, v, bbox) {
   const sightA = sectionSight(line, v.flip, 0);
   const trace = { view: v.of, pts: line.map((p) => [...p]), sight: [sightA, line.length === 3 ? sectionSight(line, v.flip, 1) : sightA], letter: v.letter };
   const cutAt = V.dot(basis.dir, at3(P, line[0]));
-  if (line.length === 2) return { basis, hidden: false, pieces: [{ keep: [{ n: basis.dir, d: cutAt }] }], cutAt, trace };
-  if (isStepped(line)) return steppedRecipe(basis, P, line, cutAt, trace);
+  // MW.752: a removed or revolved section keeps only the cut shape the drawn line reaches
+  if (line.length === 2) return { basis, hidden: false, pieces: [{ keep: [{ n: basis.dir, d: cutAt }] }], cutAt, trace, ...(v.cross ? { cross: crossSpan(basis, P, line) } : {}) };
+  if (isStepped(line)) return { ...steppedRecipe(basis, P, line, cutAt, trace), ...(v.cross ? { cross: steppedSpan(basis, P, line) } : {}) };   // MW.803
   // aligned: two legs meeting at line[1]; the second is turned about the axis there until it lies along the first
   const mid = at3(P, line[1]);
   const along = (leg) => { const e = unit2([line[leg + 1][0] - line[leg][0], line[leg + 1][1] - line[leg][1]]); return V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1])); };
@@ -144,13 +165,33 @@ export function recipeOf(d, v, bbox) {
   const sB = trace.sight[1];
   const dirB = V.mul(V.add(V.mul(P.right, sB[0]), V.mul(P.up, sB[1])), -1);
   const angle = Math.atan2(V.dot(V.cross(EB, EA), P.dir), V.dot(EB, EA));
+  // MW.803: the cut shape alone, along the first leg and on along the second, which is turned onto it past the bend
+  const bend = V.dot(EA, mid);
+  const cross = v.cross ? { axis: [V.dot(EA, basis.right), V.dot(EA, basis.up)], from: V.dot(EA, at3(P, line[0])), to: bend + Math.hypot(line[2][0] - line[1][0], line[2][1] - line[1][1]), ats: [bend] } : null;
   return {
-    basis, hidden: false, cutAt, trace,
+    basis, hidden: false, cutAt, trace, ...(cross ? { cross } : {}),
     pieces: [
       { keep: [{ n: basis.dir, d: cutAt }, { n: EA, d: V.dot(EA, mid) }] },
       { keep: [{ n: dirB, d: V.dot(dirB, mid) }, { n: V.mul(EB, -1), d: -V.dot(EB, mid) }], turn: { o: mid, axis: P.dir, angle } },
     ],
   };
+}
+
+/** MW.752: the stretch of the cutting line, in the section view's own coordinates. */
+function crossSpan(basis, P, line) {
+  const e = unit2([line[1][0] - line[0][0], line[1][1] - line[0][1]]);
+  const E = V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1]));
+  const k = line.map((p) => V.dot(E, at3(P, p)));
+  return { axis: [V.dot(E, basis.right), V.dot(E, basis.up)], from: Math.min(...k), to: Math.max(...k) };
+}
+
+/** MW.803: the stretch of a stepped cutting line in the section view, from its first point to its last, and where it steps. */
+function steppedSpan(basis, P, line) {
+  const e = unit2([line[1][0] - line[0][0], line[1][1] - line[0][1]]);
+  const E = V.add(V.mul(P.right, e[0]), V.mul(P.up, e[1]));
+  const at = (p) => V.dot(E, at3(P, p)), ats = [];
+  for (let i = 1; i + 1 < line.length; i += 2) ats.push((at(line[i]) + at(line[i + 1])) / 2);
+  return { axis: [V.dot(E, basis.right), V.dot(E, basis.up)], from: at(line[0]), to: at(line[line.length - 1]), ats };
 }
 
 /**

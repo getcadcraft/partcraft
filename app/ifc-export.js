@@ -33,6 +33,7 @@
  *   PartCraft_Quantities  NetWeight (kg, with a material), OverallLength / OverallWidth / OverallDepth (the box, IFC axes, mm)
  * GlobalIds come from the part's (assembly's) name and the item, so the same file exports with the same ids.
  */
+import { weightMaterial } from './body-material.js';   // 0.15 MW.798
 
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 
@@ -237,7 +238,7 @@ export function partIfc(part, regen, { now = new Date(), evaluate, fileName = (p
   w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE(' + S(F.seed('contained')) + ',$,$,$,(' + el + '),' + F.storey + ')');
   const bodies = regen.stats?.bodies;
   partPsets(F, 'part', part, { bodies }, evaluate).forEach((s, i) => relProps(F, 'part|' + i, [el], s));
-  quantities(F, 'part', regen.stats, part.material).forEach((s, i) => relProps(F, 'partq|' + i, [el], s));
+  quantities(F, 'part', regen.stats, weightMaterial(part, regen)).forEach((s, i) => relProps(F, 'partq|' + i, [el], s));
   material(F, new Map(), part.material, [el], 'part');
   return finish(F, fileName);
 }

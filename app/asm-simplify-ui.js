@@ -2,25 +2,32 @@
 /**
  * asm-simplify-ui.js — 0.14 MW.154: Assembly › Simplified copy. A card over the stage that saves the outside of an assembly as STL, 3MF or
  * faceted STEP. The work is asm-simplify.js (Node-tested). The card only reads: no undo step, the file is not marked as changed, and what is
- * chosen on the card is kept for this session only.
+ * chosen on the card is kept for this session only. "New part" (0.15 MW.883) writes the joined solid into a part file of its own, saved the
+ * way Save body as a part saves (fixedbody-ui.js), and asks whether to open it.
  *
  *   createSimplify(ctx) → { active, open(), close(), toggle(), refresh(), offer(inAssembly) }
  *   ctx = { el, btn, check, numInput, stage, status(msg, keep), asm() (null outside assembly mode), builds(), world(), M(),
- *           rebuild() → Promise, select(instId), download(data, name, type) (the app's own), fileBase() }
+ *           rebuild() → Promise, select(instId), download(data, name, type) (the app's own), fileBase(),
+ *           save(data, name) → the file host's answer, ask(dialog) → key, open(text, name, target) }
  */
 import * as SP from './asm-simplify.js';
+import { outSet } from './asm-out.js';
+import { regenerate } from './kernel.js';
+import { toJSON } from './part.js';
+import { MAX_TRIS } from './meshimport.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
 import { applyMat, fmt } from './vec.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 
 const MAX_LISTED = 300;
 const GREY = '#9aa0a6';
 
 /** The copies that are shown, each with its triangles where it stands. A mirrored placement turns the triangles round again. */
 export function readInstances(asm, builds, world) {
-  const out = [];
+  const out = [], gone = outSet(asm);
   for (const i of asm.instances) {
-    if (i.hidden) continue;
+    if (i.hidden || gone.has(i.id)) continue;
     const mesh = builds.get(i.part)?.mesh;
     if (!mesh?.indices?.length) continue;
     const m = world.get(i.id) || i.place, P = mesh.positions, positions = new Float64Array(P.length);
@@ -47,10 +54,12 @@ function merged(pieces) {
 export function createSimplify(ctx) {
   const { el, btn, check, numInput } = ctx;
   const opt = { hidden: true, small: false, smallerThan: 5, hollows: true, solid: false, keep: true };
-  const st = { active: false, busy: false, res: null, sig: '', refused: null, stale: false, run: 0 };
+  const st = { active: false, busy: false, res: null, sig: '', refused: null, stale: false, run: 0, making: false };
   let card = null, unregister = null;
 
-  const copies = () => (ctx.asm()?.instances || []).filter((i) => !i.hidden);
+  /** The copies the card works on: not hidden, and not left out of the assembly by its configuration table. */
+  const copies = () => { const a = ctx.asm(); if (!a) return []; const gone = outSet(a); return a.instances.filter((i) => !i.hidden && !gone.has(i.id)); };
+  const unloaded = () => copies().filter((i) => i.unloaded && !ctx.builds().get(i.part)?.mesh?.indices?.length).map((i) => i.name);
   const unbuilt = () => { const a = ctx.asm(), b = ctx.builds(); return a ? [...new Set(copies().filter((i) => b.get(i.part)?.src !== a.parts[i.part]?.part).map((i) => i.part))] : []; };
   const failed = () => { const a = ctx.asm(), b = ctx.builds(); return a ? [...new Set(copies().filter((i) => b.has(i.part) && !b.get(i.part).mesh?.indices?.length).map((i) => a.parts[i.part]?.name || i.name))] : []; };
   /** What the result was worked out from: when this changes under the card, the result is dropped. */
@@ -95,16 +104,49 @@ export function createSimplify(ctx) {
     ctx.status(st.refused || t('asm.simp.done', { out: st.res.left.length, all: st.res.stats.partsBefore }), !!st.refused);
   }
 
+  /** The kept parts joined (once per result): null, or in words why they do not join. */
+  function solidRefusal(res) {
+    if (!res.solid) res.solid = SP.joined(ctx.M(), res.kept, { hollows: opt.hollows });
+    if (res.solid.ok) return null;
+    return res.solid.names.length ? t('asm.simp.not_solid', { names: res.solid.names.join(', ') }) : t('asm.simp.join_failed');
+  }
   /** One closed solid, or the choice goes back with the names of the parts that are not closed. */
   function join() {
     const res = st.res;
     if (!res || !res.kept.length) return;
-    if (!res.solid) res.solid = SP.joined(ctx.M(), res.kept, { hollows: opt.hollows });
+    st.refused = solidRefusal(res);
+    if (st.refused) opt.solid = false;
+  }
+
+  /** 0.15 MW.883: the shown parts as one body of a new part file. A part without a closed shape: its name, and no file. */
+  async function makePart() {
+    const res = st.res, a = ctx.asm();
+    if (!a || !res?.kept.length || st.making) return;
+    const refuse = (text) => { st.refused = text; render(); ctx.status(text, true); };
+    const bare = copies().filter((i) => !ctx.builds().get(i.part)?.mesh?.indices?.length).map((i) => i.name);
+    if (bare.length) { refuse(t('asm.simp.no_shape', { names: bare.join(', ') })); return; }
     st.refused = null;
-    if (!res.solid.ok) {
-      st.refused = res.solid.names.length ? t('asm.simp.not_solid', { names: res.solid.names.join(', ') }) : t('asm.simp.join_failed');
-      opt.solid = false;
-    }
+    const why = solidRefusal(res);
+    if (why) { refuse(why); return; }
+    const solid = res.solid;
+    if (solid.mesh.indices.length / 3 > MAX_TRIS) { refuse(t('asm.simp.part_too_big')); return; }
+    const whole = a.name || ctx.fileBase() || 'assembly';
+    const part = SP.solidPart(solid, { name: whole, sizeUnits: a.sizeUnits, ownUnit: a.ownUnit, measureUnits: a.measureUnits });
+    // the file is written only when the part builds, with the volume of the joined solid
+    const built = regenerate(part, ctx.M());
+    if (![...built.results.values()].every((r) => r.status === 'ok') || !(Math.abs((built.stats?.volume ?? 0) - solid.volume) <= 1e-3 * solid.volume)) { refuse(t('asm.simp.join_failed')); return; }
+    const data = toJSON(part), name = (whole.replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'assembly') + '.partcraft.json';   // i18n-ignore: a file name
+    st.making = true; render();
+    try {
+      const r = await ctx.save(data, name);
+      if (!r.ok) { if (!r.cancelled) ctx.status(t('app.file.save_failed', { error: String(r.error?.message || r.error || '') }), true); return; }
+      const file = r.path || r.name || name;
+      const said = solid.pieces > 1 ? t('asm.simp.part_saved_pieces', { file, n: solid.pieces }) : t('asm.simp.part_saved', { file });
+      ctx.status(said, true);
+      const ch = await ctx.ask({ title: t('asm.simp.new_part'), text: said + ' ' + t('asm.simp.part_open_ask'),
+        buttons: [['cancel', t('asm.simp.part_stay'), 'pc-btn btn-line btn-xs-cc'], ['open', t('asm.simp.part_open'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      if (ch === 'open') { await ctx.open(data, r.name || name, r.target || null); if (!ctx.asm()) ctx.status(said, true); }
+    } finally { st.making = false; render(); }
   }
 
   const pieces = () => {
@@ -133,16 +175,16 @@ export function createSimplify(ctx) {
     const row = (key, value, name) => dl.append(el('dt', {}, t(key)), el('dd', { dataset: { simpFig: name } }, value));
     row('asm.simp.fig.parts', `${s.partsBefore} → ${s.partsAfter}`, 'parts');
     row('asm.simp.fig.tris', `${s.trisBefore} → ${opt.solid && solid?.ok ? solid.mesh.indices.length / 3 : s.trisAfter}`, 'tris');
-    row('asm.simp.fig.size_before', t('asm.simp.mm', { v: size(s.bboxBefore) }), 'before');
-    row('asm.simp.fig.size_after', s.bboxAfter ? t('asm.simp.mm', { v: size(s.bboxAfter) }) : '–', 'after');
+    row('asm.simp.fig.size_before', PU.say(t, 'asm.simp.mm', { v: size(s.bboxBefore) }, { v: 'len' }), 'before');
+    row('asm.simp.fig.size_after', s.bboxAfter ? PU.say(t, 'asm.simp.mm', { v: size(s.bboxAfter) }, { v: 'len' }) : '–', 'after');
     rows.push(dl);
     const p = (text, name) => rows.push(el('p', { className: 'pc-simp-line', dataset: { simpLine: name } }, text));
     if (s.bboxBefore && s.bboxAfter) {
       const d = s.bboxBefore.size.map((x, k) => x - s.bboxAfter.size[k]);
       if (d.every((x) => Math.abs(x) < 1e-3)) p(t('asm.simp.size_same'), 'same');
-      else p(t('asm.simp.size_changed', { v: d.map((x) => fmt(x, 2)).join(' × ') }), 'changed');
+      else p(PU.say(t, 'asm.simp.size_changed', { v: d.map((x) => fmt(x, 2)).join(' × ') }, { v: 'len' }), 'changed');
     }
-    if (s.looked) p(t('asm.simp.resolves', { v: fmt(s.resolves, s.resolves < 0.1 ? 4 : 2) }), 'resolves');
+    if (s.looked) p(PU.say(t, 'asm.simp.resolves', { v: fmt(s.resolves, s.resolves < 0.1 ? 4 : 2) }, { v: 'len' }), 'resolves');
     if (s.hollows || (opt.solid && solid?.hollows)) p(t('asm.simp.hollows_n', { n: s.hollows + (opt.solid && solid?.ok ? solid.hollows : 0) }), 'hollows');
     if (s.open) p(t('asm.simp.open_n', { n: s.open }), 'open');
     if (opt.solid && solid?.ok) p(solid.pieces > 1 ? t('asm.simp.solid_pieces', { n: solid.pieces }) : t('asm.simp.solid_one'), 'solid');
@@ -154,8 +196,10 @@ export function createSimplify(ctx) {
     } else rows.push(el('p', { className: 'pc-simp-line' }, t('asm.simp.left_none')));
     if (kept.length) {
       rows.push(el('h4', { className: 'pc-asl-h' }, t('asm.simp.save')), el('div', { className: 'pc-actions' },
-        ...[['stl', 'STL'], ['3mf', '3MF'], ['step', t('asm.simp.step')]].map(([k, label]) => btn(label, () => save(k), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { simpSave: k } }))),
-      el('p', { className: 'pc-simp-line' }, t('asm.simp.formats')));
+        ...[['stl', 'STL'], ['3mf', '3MF'], ['step', t('asm.simp.step')]].map(([k, label]) => btn(label, () => save(k), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { simpSave: k } })),
+        btn(t('asm.simp.new_part'), () => makePart(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: st.making, dataset: { simpSave: 'part' } })),
+      el('p', { className: 'pc-simp-line' }, t('asm.simp.formats')),
+      el('p', { className: 'pc-simp-line', dataset: { simpLine: 'newpart' } }, t('asm.simp.part_note')));
     } else rows.push(el('p', { className: 'pc-simp-line' }, t('asm.simp.nothing_left')));
     return rows;
   }
@@ -169,7 +213,7 @@ export function createSimplify(ctx) {
       el('p', { className: 'pc-simp-line', dataset: { simpNote: '1' } }, t('asm.simp.note_facets') + ' ' + t('asm.simp.note_gap'))];
     const len = numInput(opt.smallerThan, (v) => { opt.smallerThan = v; if (opt.small) forget(); render(); }, { min: 0, max: 1e7 });
     len.dataset.simpOpt = 'smallerThan';
-    len.setAttribute('aria-label', t('asm.simp.smaller_len'));
+    len.setAttribute('aria-label', PU.words(t('asm.simp.smaller_len')));
     len.disabled = !opt.small;
     const sel = el('select', { className: 'pc-select pc-select-sm', dataset: { simpResult: '1' } },
       el('option', { value: 'parts', selected: !opt.solid }, t('asm.simp.result.parts')), el('option', { value: 'solid', selected: opt.solid }, t('asm.simp.result.solid')));
@@ -182,6 +226,8 @@ export function createSimplify(ctx) {
       tick('keep', 'opt.keep', opt.solid)));
     const waiting = unbuilt(), broken = failed();
     if (waiting.length) kids.push(el('p', { className: 'pc-simp-line', dataset: { simpUnbuilt: '1' } }, t('asm.simp.unbuilt', { n: waiting.length })), el('div', { className: 'pc-actions' }, btn(t('asm.simp.build'), async () => { await ctx.rebuild(); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { simpBuild: '1' } })));
+    const out = unloaded();
+    if (out.length) kids.push(el('p', { className: 'pc-simp-line', dataset: { simpUnloaded: '1' } }, t('asm.simp.no_shape', { names: out.join(', ') })));
     if (broken.length) kids.push(el('p', { className: 'pc-simp-line', dataset: { simpFailed: '1' } }, t('asm.simp.failed', { names: broken.join(', ') })));
     if (copies().length < (ctx.asm()?.instances.length || 0)) kids.push(el('p', { className: 'pc-simp-line', dataset: { simpHidden: '1' } }, t('asm.simp.hidden_copies', { n: ctx.asm().instances.length - copies().length })));
     kids.push(el('div', { className: 'pc-actions' }, btn(t('asm.simp.work'), () => workOut(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: st.busy || !!waiting.length || !copies().length, dataset: { simpWork: '1' } })));
