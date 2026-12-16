@@ -18,7 +18,7 @@ Nothing to install: PartCraft runs in the browser, and your files stay on your c
 
 (Or paste example_channel.craft into the editor instead of steps 3 and 4.)
 
-The speed on the canvas and in the dock (pick a cell to read it), the convergence plot, and the Reynolds number on the post diameter. In 0.13 the console ends with:
+The speed on the canvas and in the dock (pick a cell to read it), the convergence plot, and the Reynolds number on the post diameter. In 0.15 the console ends with:
 
 ```
 lbm2d: 60 × 24 cells (1280 fluid), 2200 steps, converged, max |u| 0.02766, ν = 0.1
