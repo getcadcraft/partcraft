@@ -24,13 +24,14 @@
  * (createEditor's `words`), the language's functions with their arguments, keywords and the script's own names; arrows
  * choose, Enter or Tab takes one, Esc closes.
  */
-import { findAll, replaceMatch, replaceAll, foldBlocks, completions, foldMarker, markersIn, expandFolds, stripMarkers, MARK_CHARS } from './cs-edit-tools.js';
+import { findAll, replaceMatch, replaceAll, foldBlocks, completions, signatureAt, foldMarker, markersIn, expandFolds, stripMarkers, MARK_CHARS } from './cs-edit-tools.js';
 import { t } from './i18n.js';
 
 export const DEFAULT_GRAMMARS = {
   craft: { keywords: ['if', 'elseif', 'else', 'end', 'for', 'while', 'break', 'continue', 'switch', 'case', 'otherwise', 'try', 'catch', 'function', 'return', 'global', 'persistent'], comment: { line: '%', block: ['%{', '%}'] }, string: ["'", '"'], number: true },
   lua: { keywords: ['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while'], comment: { line: '--', block: ['--[[', ']]'] }, string: ["'", '"'], number: true },
   python: { keywords: ['False', 'None', 'True', 'and', 'as', 'assert', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'], comment: { line: '#' }, string: ["'", '"'], number: true },   // 0.4 P10
+  ts: { keywords: ['as', 'break', 'case', 'catch', 'const', 'continue', 'default', 'do', 'else', 'finally', 'for', 'function', 'if', 'in', 'interface', 'let', 'new', 'of', 'return', 'switch', 'throw', 'try', 'type', 'typeof', 'var', 'while', 'number', 'string', 'boolean', 'true', 'false', 'null', 'undefined'], comment: { line: '//', block: ['/*', '*/'] }, string: ["'", '"', '`'], number: true },   // MW.582
 };
 
 function normGrammar(g) {
@@ -82,6 +83,7 @@ export function tokenizeLine(text, grammar, state = { block: false }, builtins =
 
 export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, onFlush = () => {}, onChange = () => {}, label = 'Script', words = () => [] }) {
   let grammar = normGrammar(DEFAULT_GRAMMARS.craft), builtins = new Set(), builtinDocs = [], lines = [''], states = [{ block: false }], validTo = 0;
+  let marks = new Map();   // real line → class name (0.16 MW.936: the Code view marks new lines and the selected step)
   let errLine = 0, raf = 0, lh = 0, cw = 0, tabEscapes = false, lang = 'craft';
   const hidden = new Map();   // fold id → the folded lines (P7); ids never reused, entries kept so Redo of a fold still expands
   let nextFold = 1;
@@ -96,6 +98,9 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
   // find bar, match boxes and the completion list (P7)
   const uid = Math.random().toString(36).slice(2, 8);
   const hits = el('div', { className: 'cs-hits', 'aria-hidden': 'true' });
+  let found = [];   // MW.932: the type check's findings [{ line, col, length, message }]
+  const squig = el('div', { className: 'cs-hits cs-squigs', 'aria-hidden': 'true' });
+  const diagList = el('ul', { className: 'cs-diags', role: 'status', 'aria-label': t('script.ws.check.title'), hidden: true, dataset: { csDiags: '1' } });
   const fq = el('input', { type: 'text', className: 'pc-input cs-find-q', spellcheck: false, autocomplete: 'off', 'aria-label': t('cs.find.q'), placeholder: t('cs.find.q'), dataset: { csFind: '1' } });
   const fr = el('input', { type: 'text', className: 'pc-input cs-find-r', spellcheck: false, autocomplete: 'off', 'aria-label': t('cs.find.r'), placeholder: t('cs.find.r'), dataset: { csReplace: '1' } });
   const tog = (key, label, title) => { const b = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm cs-find-opt', title, 'aria-pressed': 'false', dataset: { csFindOpt: key } }, label); b.addEventListener('click', () => { find[key] = !find[key]; b.setAttribute('aria-pressed', String(find[key])); runFind(true); fq.focus(); }); return b; };
@@ -108,8 +113,10 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
     replRow);
   const acList = el('ul', { className: 'cs-ac', role: 'listbox', id: 'cs-ac-' + uid, hidden: true, 'aria-label': t('cs.ac.title'), dataset: { csAc: '1' } });
   ta.setAttribute('aria-autocomplete', 'list'); ta.setAttribute('aria-controls', acList.id);
-  const box = el('div', { className: 'cs-ed' }, gutter, el('div', { className: 'cs-code' }, hits, hl, ta, acList));
-  const root = el('div', { className: 'cs-ed-wrap' }, findBar, box);   // the find bar sits above the code, never over it
+  // MW.582: the arguments of the tool being typed, under the caret
+  const sig = el('div', { className: 'cs-sig', role: 'status', hidden: true, dataset: { csSig: '1' } });
+  const box = el('div', { className: 'cs-ed' }, gutter, el('div', { className: 'cs-code' }, hits, squig, hl, ta, acList, sig));
+  const root = el('div', { className: 'cs-ed-wrap' }, findBar, diagList, box);   // the findings stay in sight above the code   // the find bar sits above the code, never over it
 
   const schedule = () => { if (raf) return; const w = ta.ownerDocument.defaultView || globalThis; raf = w.requestAnimationFrame(() => { raf = 0; render(); }); };
   function syncLines() {
@@ -163,7 +170,8 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
       if (i + 1 > validTo && i === validTo) { states[i + 1] = r.state; validTo = i + 1; }
       st = r.state;
       const folded = byLine.get(i) || 0, isErr = real[i] === errLine;
-      const cls = 'cs-line' + (isErr ? ' is-err' : '');
+      const mk = marks.get(real[i]);
+      const cls = 'cs-line' + (isErr ? ' is-err' : '') + (mk ? ' ' + mk : '');
       rows.push(el('div', { className: cls }, r.tokens.length ? r.tokens.map((x) => (x.t === 'id' || x.t === 'sp' || x.t === 'op' ? x.s : el('span', { className: 'cs-t-' + x.t }, x.s))) : '​',
         folded ? el('span', { className: 'cs-fold-badge', dataset: { csFolded: String(folded) } }, ' ' + t('cs.fold.badge', { n: folded })) : null));
       const mark = folded ? '▸' : starts.has(i) ? '▾' : '';
@@ -176,6 +184,7 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
     gutterIn.style.transform = `translateY(${y}px)`;
     gutter.style.width = `${String(real[lines.length]).length + 3}ch`;   // + room for the fold toggle   // i18n-ignore: CSS
     drawHits(first, last);
+    drawFindings(first, last, real);
   }
   /** Find matches on screen as boxes under the text (the current one stronger). */
   function drawHits(first, last) {
@@ -192,6 +201,21 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
       boxes.push(el('div', { className: 'cs-hit' + (k === find.cur ? ' is-cur' : ''), style: `left:${pad.l + x0 * cw - ta.scrollLeft}px;top:${pad.t + li * lh - ta.scrollTop}px;width:${Math.max(2, (x1 - x0) * cw)}px;height:${lh}px` }));
     }
     hits.replaceChildren(...boxes);
+  }
+  /** MW.932: the type check's findings as wavy lines under their text. */
+  function drawFindings(first, last, real) {
+    if (!found.length) { squig.replaceChildren(); return; }
+    if (!cw) measureCh();
+    const pad = padding(), boxes = [];
+    for (let i = first; i <= last; i++) {
+      for (const d of found) {
+        if (d.line !== real[i]) continue;
+        const line = stripMarkers(lines[i] || ''), at = Math.min(Math.max(0, d.col - 1), line.length);
+        const x0 = visCol(line, at), x1 = visCol(line, Math.min(line.length, at + d.length));
+        boxes.push(el('div', { className: 'cs-squig', title: d.message, dataset: { csSquig: String(d.line) }, style: `left:${pad.l + x0 * cw - ta.scrollLeft}px;top:${pad.t + i * lh - ta.scrollTop}px;width:${Math.max(1, x1 - x0) * cw}px;height:${lh}px` }));
+      }
+    }
+    squig.replaceChildren(...boxes);
   }
   const visCol = (line, idx) => { let c = 0; for (let i = 0; i < idx && i < line.length; i++) { const ch = line[i]; if (ch === '\t') c += 4 - (c % 4); else if (!MARK_CHARS.test(ch)) c++; } return c; };
   function measureCh() { const sp = el('span', { style: 'visibility:hidden;position:absolute;white-space:pre' }, 'M'.repeat(40)); hl.append(sp); cw = sp.getBoundingClientRect().width / 40 || 8; sp.remove(); }
@@ -349,11 +373,32 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
     e.stopPropagation();   // the page's own keys never see typing here
   });
 
+  // ---- argument hint (MW.582)
+  function showSig() {
+    const v = ta.value, c = ta.selectionStart;
+    const at = !ta.readOnly && c === ta.selectionEnd && !ac.open ? signatureAt(v, c) : null;
+    const b = at && builtinDocs.find((x) => x.name === at.name);
+    if (!b || !b.args) { sig.hidden = true; sig.replaceChildren(); return; }
+    const head = String(b.args), call = head.includes(b.name + '(') ? head.slice(head.indexOf(b.name + '(')) : `${b.name}(${head})`;
+    sig.replaceChildren(el('span', { className: 'cs-sig-call' }, call), b.doc ? el('span', { className: 'cs-sig-doc' }, b.doc) : '');
+    if (!lh) measure(); if (!cw) measureCh();
+    const line = v.slice(0, c).split('\n').length - 1, pad = padding();
+    sig.style.left = `${pad.l}px`;   // i18n-ignore: CSS
+    sig.style.top = `${pad.t + (line + 1) * lh - ta.scrollTop}px`;   // i18n-ignore: CSS
+    sig.hidden = false;
+  }
+  ta.addEventListener('keyup', showSig);
+  ta.addEventListener('click', showSig);
+  ta.addEventListener('input', () => setTimeout(showSig, 0));
+  ta.addEventListener('scroll', () => { if (!sig.hidden) showSig(); }, { passive: true });
+  ta.addEventListener('blur', () => { sig.hidden = true; });
+
   // ---- autocomplete (P7)
   function prefixAtCaret() { const v = ta.value, c = ta.selectionStart; let a = c; while (a > 0 && /[A-Za-z0-9_]/.test(v[a - 1])) a--; return /^[A-Za-z_]/.test(v.slice(a, c)) ? { s: a, text: v.slice(a, c) } : { s: c, text: '' }; }
   function openAc(force) {
     if (ta.readOnly || ta.selectionStart !== ta.selectionEnd) return closeAc();
     const p = prefixAtCaret();
+    if (!force && tokenizeLine(ta.value.slice(lineStart(ta.value, p.s), ta.selectionStart), grammar).tokens.at(-1)?.t === 'com') return closeAc();   // words in a comment are just words: Enter is a new line (0.16 MW.936)
     if (!p.text || (!force && p.text.length < 2)) return closeAc();
     let vars = [];
     try { vars = words() || []; } catch { vars = []; }
@@ -474,6 +519,7 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
       ta.readOnly = !!readOnly;
       box.classList.toggle('is-readonly', !!readOnly);
       lines = ta.value.split('\n'); states = [{ block: false }]; validTo = 0; errLine = 0;
+      found = []; diagList.replaceChildren(); diagList.hidden = true;
       if (view) { ta.scrollTop = view.top || 0; ta.scrollLeft = view.left || 0; try { ta.setSelectionRange(view.start || 0, view.end || 0); } catch { /* detached */ } }
       else { ta.scrollTop = 0; ta.scrollLeft = 0; }
       schedule();
@@ -487,9 +533,29 @@ export function createEditor({ el, onRun = () => {}, onRunSelection = () => {}, 
       lang = lg === 'lua' || (!lg && grammar.line.includes('--')) ? 'lua' : 'craft';
       states = [{ block: false }]; validTo = 0; schedule();
     },
+    /** 0.16 MW.936: class names on whole lines, Map(line → class). */
+    markLines(map) { marks = map instanceof Map ? map : new Map(); schedule(); },
+    /** 0.16 MW.936: new text in place: the caret goes to `start`/`end`, the scroll stays. */
+    replaceText(text, { start = 0, end = start } = {}) {
+      const top = ta.scrollTop, left = ta.scrollLeft;
+      hidden.clear(); closeAc();
+      ta.value = stripMarkers(String(text ?? ''));
+      lines = ta.value.split('\n'); states = [{ block: false }]; validTo = 0;
+      ta.setSelectionRange(start, end);
+      ta.scrollTop = top; ta.scrollLeft = left;
+      schedule();
+    },
     /** line: the real (whole-script) line; a fold hiding it opens. */
     markError(line) { errLine = line > 0 ? line : 0; if (errLine) { visibleLine(errLine); syncLines(); } schedule(); },
     get errorLine() { return errLine; },
+    /** MW.932: underline the type check's findings and list them above the code ([] clears). */
+    setDiagnostics(list) {
+      found = Array.isArray(list) ? list.filter((d) => d && d.line > 0) : [];
+      const item = (d) => el('li', {}, el('button', { type: 'button', className: 'pc-linkbtn', onclick: () => eds.goTo(d.line, d.col) }, t('script.ws.check.line', { line: d.line, message: d.message })));
+      diagList.replaceChildren(...found.slice(0, 5).map(item), ...(found.length > 5 ? [el('li', {}, t('script.ws.check.more', { n: found.length - 5 }))] : []));
+      diagList.hidden = !found.length;
+      schedule();
+    },
     goTo(line, col = 1) {
       const vis = visibleLine(line);
       syncLines();

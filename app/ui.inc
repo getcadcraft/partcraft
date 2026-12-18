@@ -48,6 +48,7 @@ $__tools = [
     'View' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
         ['view-fit', 'arrows-fullscreen', Lang::t('ui.tb.view.view_fit'), Lang::t('ui.tb.view.view_fit.title')],
         ['view-normal', 'bullseye', Lang::t('ui.tb.view.view_normal'), Lang::t('ui.tb.view.view_normal.title')],
+        ['code-view', 'code-slash', Lang::t('codeview.cmd'), Lang::t('codeview.cmd.title')],   // 0.16 MW.936
     ],
     'Sketch' => [   // i18n-ignore: the group's key (also its aria-label, which the shell's toolbar arrangement saves); the visible name is ui.tb.group.*
         ['sketch', 'pencil-square', Lang::t('ui.tb.sketch.sketch'), Lang::t('ui.tb.sketch.sketch.title')],
@@ -215,6 +216,7 @@ $__tools = [
                     ['gear-herringbone', 'gear-wide-connected', Lang::t('ui.tb.fmore.gear_herringbone'), Lang::t('ui.tb.fmore.gear_herringbone.title')],   /* 0.13 MW.18 */
                     ['gear-ring', 'record-circle', Lang::t('ui.tb.fmore.gear_ring'), Lang::t('ui.tb.fmore.gear_ring.title')],   /* 0.13 MW.18 */
                     ['gear-rack', 'distribute-horizontal', Lang::t('ui.tb.fmore.gear_rack'), Lang::t('ui.tb.fmore.gear_rack.title')],   /* 0.13 MW.18 */
+                    ['gear-ratchet', 'gear-wide', Lang::t('ui.tb.fmore.gear_ratchet'), Lang::t('ui.tb.fmore.gear_ratchet.title')],   /* MW.903 */
                     'ui.tb.fmore.h.edges',
                     ['edgeprofile', 'bezier2', Lang::t('ui.tb.fmore.edgeprofile'), Lang::t('ui.tb.fmore.edgeprofile.title')],   /* 0.15 MW.335 */
                     ['knurl', 'border-all', Lang::t('ui.tb.fmore.knurl'), Lang::t('ui.tb.fmore.knurl.title')],   /* 0.13 MW.18 */
@@ -448,6 +450,7 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="export-obj"><?= Lang::e('mw169.menu.obj') ?></button><?php /* 0.14 MW.169 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-glb"><?= Lang::e('mw169.menu.glb') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-ply"><?= Lang::e('mw169.menu.ply') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-bdf"><?= Lang::e('nas.menu') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-asm-print"><?= Lang::e('ui.tb.export.asmprint') ?></button><?php /* 0.13 MW.62 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-print-overview"><?= Lang::e('mw758.menu') ?></button><?php /* 0.15 MW.758 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-asm-pack"><?= Lang::e('ui.tb.export.pack3d') ?></button><?php /* 0.14 MW.442 */ ?>
@@ -455,13 +458,15 @@ $__tools = [
                 <button type="button" role="menuitem" data-cmd="export-step"><?= Lang::e('ui.tb.export.step') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-iges" title="<?= Lang::e('ui.tb.export.iges.title') ?>"><?= Lang::e('ui.tb.export.iges') ?></button><?php /* 0.14 CVT.1 */ ?>
                 <?php foreach (['fcstd' => 'fcstd', 'sldprt' => 'sldprt', 'f3d' => 'f3d', '3dm' => 'rhino', 'usd-exact' => 'usd'] as $__cmd => $__kind): /* 0.14 CVT.1: new files from this part */ ?>
-                <button type="button" role="menuitem" data-cmd="export-<?= $__cmd ?>" title="<?= Lang::e('convert.write.menu_title.' . $__kind) ?>"><?= Lang::e('convert.write.menu.' . $__kind) ?></button>
+                <button type="button" role="menuitem" data-cmd="export-<?= $__cmd ?>" title="<?= Lang::e($__kind === 'rhino' ? 'app.export.3dm_title' : 'convert.write.menu_title.' . $__kind) /* MW.948: our own .3dm writer */ ?>"><?= Lang::e('convert.write.menu.' . $__kind) ?></button>
                 <?php endforeach; ?>
                 <button type="button" role="menuitem" data-cmd="export-original" title="<?= Lang::e('convert.original.menu_title') ?>"><?= Lang::e('convert.original.menu') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-brep" title="<?= Lang::e('ui.tb.export.brep.title') ?>"><?= Lang::e('ui.tb.export.brep') ?></button><?php /* 0.13 MW.3 */ ?>
                 <button type="button" role="menuitem" data-cmd="export-step214"><?= Lang::e('ui.tb.export.step214') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-step203"><?= Lang::e('ui.tb.export.step203') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-step-faceted"><?= Lang::e('ui.tb.export.step_faceted') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-step214-faceted"><?= Lang::e('ui.tb.export.step214_faceted') ?></button>
+                <button type="button" role="menuitem" data-cmd="export-step203-faceted"><?= Lang::e('ui.tb.export.step203_faceted') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-ifc" title="<?= Lang::e('ui.tb.export.ifc.title') ?>"><?= Lang::e('ui.tb.export.ifc') ?></button>
                 <button type="button" role="menuitem" data-cmd="export-ifc-engine" data-engine-ifc hidden title="<?= Lang::e('convert.ifc.menu_title') ?>"><?= Lang::e('convert.ifc.menu') ?></button><?php /* 0.14 CVT.1: shown once a CAD file was opened through the conversion engine */ ?>
                 <?php /* 0.10 SU.1814 (bim-part-link-10): part-link-pc.js. The command works only for a part that came from BimCraft (part.bimLink). */ ?>
@@ -490,7 +495,7 @@ $__tools = [
         </div>
       </div>
     <?php endforeach; ?>
-    <input type="file" class="visually-hidden" accept=".json,application/json,.step,.stp,.brep,.brp,.stl,.obj,.3mf,.3dm,.kicad_pcb,.dxf,.fcstd,.sldprt,.sldasm,.sc,.solidcraft,.igs,.iges,.usd,.usda,.usdc,.usdz,.f3d,.f3z,.ipt,.iam,.catpart,.prt,.ics,.sat,.sab,.smt,.smb,.ad_prt,.par,.psm,.asm,.pvz,.eprt,.easm,.stpz,.3dxml,.x_t,.x_b,.xmt_txt,.xmt_bin" tabindex="-1" aria-hidden="true" data-file>
+    <input type="file" class="visually-hidden" accept=".json,application/json,.step,.stp,.brep,.brp,.stl,.obj,.ply,.3mf,.nas,.bdf,.dat,.3dm,.kicad_pcb,.dxf,.fcstd,.sldprt,.sldasm,.sc,.solidcraft,.igs,.iges,.usd,.usda,.usdc,.usdz,.f3d,.f3z,.ipt,.iam,.catpart,.prt,.ics,.sat,.sab,.smt,.smb,.ad_prt,.par,.psm,.asm,.pvz,.eprt,.easm,.stpz,.3dxml,.x_t,.x_b,.xmt_txt,.xmt_bin" tabindex="-1" aria-hidden="true" data-file>
     <input type="file" class="visually-hidden" accept=".json,application/json" tabindex="-1" aria-hidden="true" data-insert-file>
   </div>
 

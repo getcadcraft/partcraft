@@ -8,8 +8,8 @@
  *
  * The geometry in these files is exact boundary data. PartCraft reads it, turns every face into triangles with its own
  * code, and keeps each body that closes as a body from a mesh (an `import` feature): faceted, not exact, with the true
- * flat and round surfaces kept beside the triangles. The feature list the file stores is only listed in the report: what
- * each feature is built from (sketch, faces, edges) is not read, so no history is rebuilt and nothing is guessed.
+ * flat and round surfaces kept beside the triangles. The feature list the file stores and its sketches are kept with the
+ * part to read (history-imported.js); which faces and edges a feature used is not read, so no history is rebuilt.
  * An assembly file names its part files; it holds their places, not their shapes, so the part files are read beside it.
  * Mates are not read. Everything that does not come is listed (codes `ccsw.*` with their values; the app words them).
  */
@@ -17,6 +17,9 @@ import * as P from './part.js';
 import * as K from './kernel.js';
 import * as MI from './meshimport.js';
 import * as A from './assembly.js';
+import { t } from './i18n.js';
+import { fromSldprt } from './history-imported.js';
+import { listCallouts } from './part-pmi.js';
 import { openSw, xtBodies, compose, SwError, LIMITS } from './sldprt/read.js';
 
 export const MAX_BODIES = 100;
@@ -124,10 +127,20 @@ export async function planPart(doc, { M, name = '', progress = null } = {}) {
     throw new SwError('ccsw.err.nothing', { why: first ? first.why : null });
   }
   const notes = got.notes;
+  // the history the file stores, kept with the part to read; its sketches from the same configuration as the shapes
+  let stored = null;
+  try { stored = await doc.sketches(got.config); } catch (e) { if (!e?.code) throw e; }
+  const history = fromSldprt(doc.features, stored);
+  if (history.imported) part.imported = history.imported;
+  let calls = null;   // MW.952: the tolerances and symbols the file stores
+  try { calls = await doc.pmi?.(); } catch (e) { if (!e?.code) throw e; }
+  const callN = listCallouts(part, calls);
+  if (callN) notes.push({ key: 'pmi.sw.read', vars: { n: callN } });
+  if (part.pmi?.left.length) notes.push({ key: 'pmi.left.line', vars: { list: part.pmi.left.map((x) => t('pmi.left.' + x.code, { n: x.n })).join('; ') } });
   const kept = got.rows.filter((r) => r.how === 'shape').length;
   if (regen?.stats && regen.stats.bodies < kept) notes.push({ key: 'ccsw.note.joined', vars: { n: kept, m: regen.stats.bodies } });
   if (doc.configs.length > 1) notes.push({ key: 'ccsw.note.configs', vars: { n: doc.configs.length, name: doc.configs.find((c) => c.id === got.config)?.name || String(got.config) } });
-  return { part, report: { kind: 'part', file: aboutFile(doc), bodies: bare(got.rows), features: doc.features, parts: [], missing: [], left, notes: dedupe(notes) } };
+  return { part, report: { kind: 'part', file: aboutFile(doc), bodies: bare(got.rows), features: doc.features, sketches: history.rows, skipped: stored?.kinds || [], parts: [], missing: [], left, notes: dedupe(notes) } };
 }
 
 /** A component's matrix (rows; meters) as PartCraft's 16 numbers (column-major; millimeters). */

@@ -1,9 +1,9 @@
 ---
 title: Emboss and engrave: raise or sink a sketch or text on a face
-summary: Raise a sketch or text from a face, or sink it into the face, on a flat face or wrapped round a cylinder or a cone. Wrapping keeps lengths along the surface, so a 20 mm letter is 20 mm of arc. The pattern is a sketch, so editing the sketch or the words rebuilds the part.
+summary: Raise a sketch or text from a face, or sink it into the face, on a flat face, wrapped round a cylinder or a cone, or laid over a free-form face. Wrapping keeps lengths along the surface, so a 20 mm letter is 20 mm of arc. The pattern is a sketch, so editing the sketch or the words rebuilds the part.
 section: tasks
 order: 67
-keywords: emboss, engrave, sphere, torus, ring, ball, tangent chain, mirrored, mirror writing, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length
+keywords: emboss, engrave, free-form face, dome, ellipsoid, curved surface, sphere, torus, ring, ball, tangent chain, mirrored, mirror writing, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length
 ---
 
 An **Emboss** is a feature in the history, like Extrude. You pick the faces, choose a sketch (closed shapes, text, or both) and a depth, and PartCraft raises the pattern out of the face or sinks it into the face. This page walks through a plate, a cylinder and a cone first, then lists every setting. In the lab build only. The pictures were taken in the lab.
@@ -39,7 +39,7 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 | Source (0.15, in the lab) | **The sketch's own shapes**, or **Picture: name**: the chosen drawing of a [picture parameter](topic:parameters) is fitted into the box around the sketch's shapes, proportions kept. Choosing another drawing in the Parameters table swaps the artwork. Shown once the part has a picture parameter. |
 | Mode | **Raised** adds material above the face; **Cut** removes material below it. A raised pattern on a bore wall stands out towards the axis. **Flush** (0.14, in the lab) cuts like Cut and keeps the removed volume as a separate piece in the **Fill color** you choose, so the top stays level and the letters are a second color. |
 | Fill color (Flush) | The color of the inlay piece. The card prints the inlay's volume on its own line; the part's volume stays the part without the inlay. |
-| Method | **Project** for a flat face, **Wrap** for a cylinder or a cone. The first face you pick sets it. A flat face with Wrap, or a round face with Project, says so in words and builds nothing. |
+| Method | **Project** for a flat face, **Wrap** for a curved face. The first face you pick sets it. A flat face with Wrap, or a round face with Project, says so in words and builds nothing. |
 | Depth | How far the pattern stands out of the face or sinks into it, along the face's normal (on a round face, along the radius or the cone's normal). |
 | Angle, Shift (wrap) | Where the pattern sits on a round face: degrees round the axis and mm along the axis or slant from the middle of the face. |
 | Mirrored (0.14, in the lab) | Writes the pattern as mirror writing: it is flipped across its own middle line before it is placed. The result and the preview show the flipped pattern. It works on flat faces, round faces, spheres, tori and tangent chains. |
@@ -56,6 +56,17 @@ Pick the face of a sphere or a torus (the outside) and choose {{ui:Emboss}}. The
 - **Torus.** Choose **Round the tube** (lengths kept round the tube, and along the ring at the pattern's middle line) or **Along the ring** (lengths kept along the ring at the middle line, and round the tube). The middle line is where the point sits. Lengths in the other direction change with the ring's radius, and the card gives the largest stretch in percent. A pattern that would go once round the ring or the tube is refused.
 
 The pattern reads correctly from outside the surface. Spheres and tori are faceted like the other round faces on the default kernel. With Exact Solids on, a part with an Emboss is built by the mesh kernel, as before.
+
+### Free-form faces (in the lab)
+
+A face that curves two ways and is none of the shapes above, such as an {{ui:Ellipsoid}} or a domed face made with {{ui:Dome}}, takes a pattern too.
+
+1. Click the face **where you want the middle of the pattern**, then choose {{ui:Emboss}}. Method says Wrap. The place you clicked is saved with the part.
+2. The pattern is laid along the surface from that point: a point of the sketch 6 mm up and to the right of its middle lands 6 mm along the surface in that direction. Letters stand upright (on a level face, upright as seen from the top view).
+3. The height is measured at right angles to the surface all over, so letters raised 1 mm are 1 mm high on the crown and on the slope. **Cut** engraves the same shape.
+4. **Angle** turns the pattern about the point, **Shift** moves it up the face, **Mirrored** writes it backwards. Change the sketch or the text and the emboss follows.
+
+A surface that curves two ways cannot be flattened without stretching, so the panel prints the largest stretch across the pattern in percent. A pattern that would stretch more than 50 %, fold over itself or run off the face is refused, with the face named. If a face was chosen without a click on it (for example from a named selection), the pattern is laid from the point under the sketch's middle, along the sketch's normal.
 
 ### One pattern across faces that meet smoothly (Tangent chain, 0.14, in the lab)
 
@@ -77,7 +88,7 @@ Set **Mode** to Flush on a flat face and pick a **Fill color**. The pocket is th
 - **Exact Solids** does not build the Emboss: with the add-on on, a part that holds one is built by the mesh kernel and the status line says so (it is shown as "fallback", never as an exact solid).
 - The print check reads the part as closed (no open or shared edges, one shell). On a densely wrapped pattern it can also list a few self-crossing triangles, up to about 25 in the checks we ran: they are thin slivers on the round face, one rounding step apart in the stored numbers, and the part itself is still one closed solid.
 - Naming: the raised tops (or sunk floors) and the walls are named faces, so a later fillet or sketch can find them.
-- Not built: free-form (B-spline) faces; the inside of a sphere or a torus; a tangent chain that holds a cone, a sphere or a torus, or whose lines do not all run the same way; a pattern wrapped past a full turn; color in STL and STEP files (the Flush fill is left out of those, the pocket stays, and the status line says so); several fill colors in one Emboss; Flush on a round face (refused in words, use Cut); embossing without a face (use Extrude); an exact (not faceted) wrap with Exact Solids.
+- Not built: the faces of a Loft or a Sweep (the default kernel does not build those features, and with Exact Solids on a part with an Emboss is built by the default kernel, so the face is not there to emboss); a curved face the default kernel cannot select, such as the side of a revolved spline; Flush on a free-form face; the inside of a sphere or a torus; a tangent chain that holds a cone, a sphere or a torus, or whose lines do not all run the same way; a pattern wrapped past a full turn; color in STL and STEP files (the Flush fill is left out of those, the pocket stays, and the status line says so); several fill colors in one Emboss; Flush on a round face (refused in words, use Cut); embossing without a face (use Extrude); an exact (not faceted) wrap with Exact Solids.
 - A pattern comes from a sketch: closed shapes or text. A drawing in a DXF file comes in as a sketch through the DXF sketch import (see [Open a DXF as a sketch](topic:open-dxf-sketch)), and can then be the pattern. An SVG drawing comes into a sketch with {{ui:More}} › {{ui:SVG drawing}} (see [SVG drawings, airfoils and formula curves](topic:sketch-from)); turn its text into paths first.
 - A file with an Emboss needs this version or a later one: an older version refuses the file instead of opening it without the emboss.
 

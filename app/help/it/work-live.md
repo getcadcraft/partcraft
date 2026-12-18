@@ -1,13 +1,13 @@
 ---
-title: Modellare una parte insieme con Live TeamWork
-summary: Cosa cambia in PartCraft durante una sessione Live TeamWork da CadCraft Studio: le feature di tutti in un solo albero, ogni finestra che costruisce lo stesso solido, il proprio annullamento, e l'unione da un browser sulla stessa rete.
+title: Modellare una parte insieme con TeamWork
+summary: Cosa cambia in PartCraft durante una sessione TeamWork da CadCraft Studio: le feature di tutti in un solo albero, ogni finestra che costruisce lo stesso solido, il proprio annullamento, e l'unione da un browser sulla stessa rete.
 keywords: live, live teamwork, studio live, insieme, collaborare, sessione, condividi live, unisciti, albero delle feature, cronologia, ricostruzione, cursore, puntatore, vedersi a vicenda, nomi, colore, selezione, annulla, host
 from: 1809b96c
 ---
 
 ## Cosa imparerai
 
-Cosa succede a una parte mentre più persone la modellano nello stesso momento. CadCraft Studio avvia e unisce la sessione Live TeamWork (Condividi, Unisciti); questa pagina riguarda la parte stessa.
+Cosa succede a una parte mentre più persone la modellano nello stesso momento. CadCraft Studio avvia e unisce la sessione TeamWork (Condividi, Unisciti); questa pagina riguarda la parte stessa.
 
 ## Tutti modellano insieme
 

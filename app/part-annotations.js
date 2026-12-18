@@ -67,7 +67,7 @@ export function cleanAnnotations(raw) {
       const c = D.cleanItem(r);
       if (!c) continue;
       const cid = typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(r.id) && !ids.has(r.id) ? r.id : null;
-      out.push({ id: cid, ...c });
+      out.push({ id: cid, ...c, ...(r.from === 'file' ? { from: 'file' } : {}) });
       if (cid) ids.add(cid);
       continue;
     }
@@ -76,7 +76,7 @@ export function cleanAnnotations(raw) {
     const g = gdtFields(r.kind, r);
     if (g.error) continue;
     const id = typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(r.id) && !ids.has(r.id) ? r.id : null;
-    out.push({ id, kind: r.kind, on, at: r.at.map(r6), off: off2(r.off) ? r.off.map(r6) : [...DEFAULT_OFF], ...(r.hidden === true ? { hidden: true } : {}), ...(r.lost === true ? { lost: true } : {}), ...g.fields });
+    out.push({ id, kind: r.kind, on, at: r.at.map(r6), off: off2(r.off) ? r.off.map(r6) : [...DEFAULT_OFF], ...(r.hidden === true ? { hidden: true } : {}), ...(r.lost === true ? { lost: true } : {}), ...(r.from === 'file' ? { from: 'file' } : {}), ...g.fields });
     if (id) ids.add(id);
   }
   let seq = 1;
@@ -352,7 +352,10 @@ export function forDrawingView(part, regen, view, notes = []) {
     const rec = a.lost || a.on.kind !== 'face' ? null : TR.find('face', tbl, a.on.ref);
     if (!rec) { why.lost++; continue; }
     let at = [dot3(a.at, right), dot3(a.at, up)];
-    if (rec.type === 'plane' && rec.n) { if (dot3(rec.n, dir) <= 0.1) { why.behind++; continue; } }
+    if (rec.type === 'plane' && rec.n) {   // MW.952: a frame or flag read from a file also goes onto the edge view of its face (the face seen as a line)
+      const facing = dot3(rec.n, dir);
+      if (facing <= 0.1 && !(a.from === 'file' && Math.abs(facing) < 0.03)) { why.behind++; continue; }
+    }
     else if (rec.type === 'cylinder' && rec.axis && rec.r > 0) {
       if (Math.abs(dot3(rec.axis.d, dir)) < 0.97) { why.behind++; continue; }
       const c = [dot3(rec.axis.o, right), dot3(rec.axis.o, up)];

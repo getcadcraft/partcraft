@@ -47,6 +47,16 @@ export function guessProblems(part) {
   }, ...preciseProblems(part)];
 }
 
+/** 0.16 MW.899: measured parameters that do not settle, or whose faces or edges are gone (params-measure-ui.js problems()). */
+export function measuredProblems(list) {
+  return (list || []).slice(0, 50).map((p) => ({
+    id: SRC_ID + ':measured:' + p.why + ':' + p.name, code: 'param.measured.' + p.why, severity: 'warning',
+    msg: { key: p.why === 'gone' ? 'measured.gone' : 'measured.unsettled', vars: { name: p.name } },
+    about: [{ kind: 'parameter', id: p.name, label: p.name }],
+    source: { kind: 'check', name: SRC_ID },
+  }));
+}
+
 export function pcProblems(part, regen, { labelOf = null } = {}) {
   const out = [];
   // 0.13 MW.52: an expectation of the part that the last rebuild did not meet (not measured is not a problem)

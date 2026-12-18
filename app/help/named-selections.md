@@ -35,8 +35,17 @@ While a feature is asking for edges or faces, click a row: the feature takes the
 
 Faces and edges are kept the way features keep their own picks, so a set follows a rebuild: lengthen the plate and the set still finds its four holes. A member that is no longer found (its hole was deleted, say) is not guessed at. The row shows **n lost** beside the count, and the members that remain are selected. {{ui:Remove lost}} in the menu clears the lost ones. Points are kept as positions and always count as found.
 
-When an early step changes how many faces there are, a set of faces may find other faces than before: check the selection after such a change.
+When an early step changes how many faces there are, a set of faces may find other faces than before: check the selection after such a change. A member picked on one piece of a face that a cut split stays on that piece, and shows as lost when the split is gone.
 
 ## In the file
 
 The sets are saved in the part or assembly file. A file made before this opens as it was, and an older version of PartCraft opens a file that has sets and leaves them out. Sets are not shared between files, and there are no sets made by a rule; see [Select by a rule](topic:selection-filter) for those.
+
+## Faces and edges by name
+
+Rest the pointer on a face or an edge of the model and its name appears beside it, such as `Extrude1.end` (the far end of Extrude1) or `Extrude1.side:L1` (the face swept by the first line of its sketch). An edge is named by the two faces it lies between. A sketch entity you have named is shown by that name; otherwise it is its letter and its place among the sketch's entities of that kind: L1, L2 for lines, C1 for circles, A1 for arcs, P1 for points. The names follow your feature names, and a feature built on a named face or edge keeps hold of it when sizes change. Deleting an earlier sketch line renumbers the ones after it, so a script that must not move should name its sketch entities.
+
+A script asks for the same names: see [Scripts in Python](topic:craftscript-python). The command `partcraft names plate.partcraft.json` lists parts, bodies, faces and edges by name (add `--json` for a program); it takes an assembly file too.
+
+A body's own name is kept whole, up to 1000 characters: in the file, and in a STEP file, where the body's solid carries it and gives it back when the file is opened again.
+

@@ -16,9 +16,9 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | OBJ | `.obj` | Yes, as a solid body (faces only) | {{ui:OBJ, for renderers and other 3D programs}} (a zip with `.mtl` for two or more colors); also one file per part or body: [Print the parts of an assembly](topic:print-assembly-parts) | asked when opened; written in mm | Z or Y; written Y up (one file per part: Z up) | Names, normals, plain colors, placements |
 | GLB (binary glTF 2.0) | `.glb` | No | {{ui:GLB (glTF), for web pages and game engines}} | meters (the glTF rule) | Y | Names, placements, normals, plain colors |
 | PLY (binary) | `.ply` | No | {{ui:PLY, for scanning and research tools}} | written in mm | Y | Points, triangles, a color per point |
-| STEP (AP203, AP214, AP242) | `.step`, `.stp` | Yes, as a solid body read as triangles (curved faces drawn as facets; the file's flat faces, cylinders, cones, spheres and tori are kept for exact export): [Open a STEP file](topic:import-step) | | mm (from the file's unit) | Z, or Y if you say so | The solids and surface bodies, assemblies with every part in place; no colors, names, assembly tree or PMI |
+| STEP (AP203, AP214, AP242) | `.step`, `.stp` | Yes, as a solid body read as triangles (curved faces drawn as facets; the file's flat faces, cylinders, cones, spheres and tori are kept for exact export): [Open a STEP file](topic:import-step) | | mm (from the file's unit) | Z, or Y if you say so | The solids and surface bodies, assemblies with every part in place; colors, and from AP242 the stored tolerances, when opened as a body (both 0.16, in the lab); no names or assembly tree |
 | BREP (OpenCASCADE) | `.brep` | Yes, as a solid body read as triangles (curved faces drawn as facets; the file's flat faces, cylinders, cones, spheres and tori are kept for exact export): [Open and save an OpenCASCADE BREP file](topic:brep-files) | {{ui:BREP (OpenCASCADE B-rep)}} | mm (the format has none: asked) | Z, or Y if you say so | The solids, shells and faces with their placements and voids; no colors, names or assembly tree |
-| `.3dm` | `.3dm` | Yes, as one solid body from its meshes and surfaces (saved render meshes, else tessellated): [Open a .3dm model](topic:open-3dm-files) | | From the file's unit | Z, or Y if you say so | Meshes, polysurfaces, extrusions and block placements as one body; no curves, colors, layers or names |
+| `.3dm` | `.3dm` | Yes, as one solid body from its meshes and surfaces (saved render meshes, else tessellated): [Open a .3dm model](topic:open-3dm-files) | Yes, with exact surfaces, trims and solids (lab build): [Save and export files](topic:export-files) | From the file's unit | Z, or Y if you say so | Meshes, polysurfaces, extrusions and block placements as one body; no curves, colors, layers or names |
 | .sc design | `.sc` `.solidcraft` | Yes, from the solids saved in the file, as an assembly or one part, built with the mesh kernel (faceted, not exact); the exact geometry can be saved as STEP: [Open a .sc design file](topic:open-sc-files) | No | mm | Z | Bodies with names and one color each, and the feature list to read; no editable history, sketches, joints or drawings. A file without saved solids shows only its feature list and imported files |
 | SolidWorks part and assembly | `.sldprt` `.sldasm` | Yes, as a new part or assembly, built with the mesh kernel (faceted, not exact): [Open .sldprt and .sldasm files](topic:open-solidworks-files) | No | mm | Y | Solid bodies; an assembly's parts in their places when you also choose the part files; the feature list to read. No editable history, sketches, mates, colors or drawings. Not every file opens |
 | FreeCAD | `.FCStd` | Yes, as a new part, built with the mesh kernel (faceted, not exact): [Open a FreeCAD file](topic:open-fcstd-files) | No | mm | Z | Solid bodies from their stored shapes, sketches, and one body's feature history when every step matches; no colors, formulas, assemblies or drawings |
@@ -26,8 +26,10 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | STEP AP242, exact | `.step` | | {{ui:STEP AP242 (exact solid)}} | mm | Z | One exact solid: flat faces, cylinders, cones, spheres and tori on their true surfaces, true circles and lines as edges; spline sides, modeled threads, bodies from mesh files and a STEP file's spline faces stay facets. The STEP to use for other CAD and CAM programs |
 | BREP, exact | `.brep` | | {{ui:BREP (OpenCASCADE B-rep)}} | mm | Z | The same exact solid as the exact STEP, as OpenCASCADE's text B-rep: true surfaces and edge curves, a curve on every face, seams where a round face closes on itself: [Open and save an OpenCASCADE BREP file](topic:brep-files) |
 | STEP AP214, exact | `.step` | | {{ui:STEP AP214 (exact solid)}} | mm | Z | The same exact solid in the older AP214 schema, for programs that read only that |
+| STEP AP203 edition 2, exact (in the lab) | `.step` | | {{ui:STEP AP203 (exact solid)}} | mm | Z | The same exact solid under AP203 edition 2, for a shop that takes only AP203 |
 | STEP AP242, faceted | `.step` | | {{ui:STEP (faceted, mesh kernel)}} | mm | Y | A closed solid of flat faces: round surfaces as facets. For a program that refuses the exact file |
 | STEP AP214, faceted | `.step` | | {{ui:STEP AP214 (faceted, mesh kernel)}} | mm | Y | The same solid in the older AP214 schema, for programs that read only that |
+| STEP AP203 edition 2, faceted (in the lab) | `.step` | | {{ui:STEP AP203 (faceted, mesh kernel)}} | mm | Y | The same solid of flat faces under AP203 edition 2 |
 | USD package | `.usdz` | No | {{ui:USD package (.usdz)}} | m | Z | The solid with its material, volume and mass; an assembly with each part once and every copy placed: [Export as USD](topic:usd) |
 | IFC 4 | `.ifc` | No | {{ui:IFC 4 (with every property)}} | mm | Z | The shape as triangles, the material, every parameter, the title block, quantities; an assembly's parts as types and its copies placed |
 | DXF, as a sketch | `.dxf` | Yes, as a sketch on a plane you choose: lines, arcs, circles, polylines, ellipses, splines, points, block copies; units from the file or your pick: [Open a DXF drawing as a sketch](topic:open-dxf-sketch) | | mm (from the file's unit) | The sketch plane's x, y | Text and binary DXF; no text, dimensions or hatches |
@@ -37,6 +39,26 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | Outline for a laser | `.svg` `.dxf` | No | {{ui:Outline for a laser (SVG, DXF)…}} | mm, full size | The sketch's or face's own x, y; top view as on the Top plane | A sketch, a flat face or the top view, with true circles and arcs and optional stencil bridges (lab build): [Cut an outline](topic:laser-cutting#cut-an-outline-svg-dxf-and-stencil-bridges) |
 | PDF drawing | `.pdf` | No | {{ui:Drawing (PDF): views, section, detail, GD&T}} | mm on an A3 sheet | | Front, top, right, isometric, section and detail views drawn from facets, hidden lines, overall sizes, GD&T symbols, title block |
 | Drawing sheet | `.svg` `.dxf` `.dwg` | No | {{ui:SVG}}, {{ui:DXF}} or {{ui:DWG}} in the drawing's toolbar or panel | mm on the paper, full size | | The sheet as the PDF shows it; DXF and DWG are R2000 with a layer for each kind of line; several sheets as a zip |
+
+## Parts from other CAD programs: support levels
+
+PartCraft opens these with {{ui:File}} › {{ui:Open}} or by dropping the file on the window (lab build): [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files). Each comes in as a solid body made of triangles, in millimeters, without history or sketches. The [Open report](topic:open-report) names the format, the version of the program that saved the file (when the file says it), the support level and how far the format was tested.
+
+| Format | Extension | Support level | Testing | What to expect |
+|---|---|---|---|---|
+| Fusion design | `.f3d` `.f3z` | Bodies with colors | Good | Solid bodies. A part that comes out not quite closed is not opened as a body. A file that does not say its version is reported so |
+| Solid Edge part and sheet metal | `.par` `.psm` | Bodies only | Partial | Some blend surfaces are not read: the bodies that are then only open surfaces are left out. Assemblies (`.asm`) have not been tried |
+| Inventor part | `.ipt` | Bodies with names | Early | Solid bodies. Assemblies (`.iam`) have not been tried |
+| CATIA V5 part | `.CATPart` | Bodies only | Early | Solid bodies; curves and open surfaces are left out |
+| Creo part | `.prt` | Bodies only | Early | Some parts give only open surfaces and are refused; a part may come in 1000 times too large, and the report says so when it is more than 5 m across. Creo assemblies have not been tried |
+| NX part | `.prt` | Bodies only | Early | Solid bodies. Some parts come out not quite closed and are then not opened as a body; check the sizes that matter to you |
+| Alibre part | `.ad_prt` | Bodies only | Early | Solid bodies |
+
+**Support level** says what comes in, as seen on real files: **Bodies only**, **Bodies with names**, or **Bodies with colors**. No format here is read with its assembly structure proven or with its feature list.
+
+**Testing**: **Good**: opened as solids on many real files. **Partial**: opens, with parts of the format left out on some files. **Early**: tried on only a few files; compare the result with the original. A file that is cut short (a broken download or copy) is refused and says so. A numbered Creo file name such as `part.prt.5` is opened by dropping it on the window.
+
+Onshape works in the cloud and has no part file of its own: there is no file to read. Export STEP from it.
 
 ## The PartCraft files
 
@@ -55,11 +77,11 @@ STL and 3MF are always made of facets, at the **Curves** setting, and so is the 
 
 | Format | Status |
 |---|---|
-| IGES, OpenUSD, Fusion, Inventor, CATIA V5, NX, Creo, ACIS, Alibre, IronCAD, Solid Edge, Creo View, eDrawings (open) | Yes, as a solid body made of triangles, through the conversion engine (lab build): [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files). Millimeters. No history, sketches, colors or names; bodies that are only surfaces or meshes are left out; each reader's report says how far it was tested. Solid Edge, Creo View and eDrawings have only been tried on small test files made for testing, none saved by those programs; the one Solid Edge file had no faces and showed nothing. |
+| IGES, OpenUSD, Fusion, Inventor, CATIA V5, NX, Creo, ACIS, Alibre, IronCAD, Solid Edge, Creo View, eDrawings (open) | Yes, as a solid body made of triangles, through the conversion engine (lab build): [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files). Millimeters. No history or sketches; names and colors only where the reader reads them (see the support levels); bodies that are only surfaces or meshes are left out; each reader's report says how far it was tested. Creo View and eDrawings files come in as triangle shapes. Support levels: [above](topic:file-formats#parts-from-other-cad-programs-support-levels). |
 | IGES saving | Yes, through the conversion engine (lab build): [Save IGES](topic:open-other-cad-files) |
 | Opening glTF or PLY; Parasolid (in or out); ACIS saving | Not built |
 | DWG | Written as a drawing sheet: from [the drawing](topic:drawing-pdf), and in [the variant pack](topic:variant-pack) for each configuration. Read as 3D: [Open a DWG or DXF with 3D content](topic:open-dwg-3d). No 3D export; for outlines export DXF; every CAD program opens R12 DXF |
 | Assembly STEP | Not built yet. Export each part as exact STEP; STL, 3MF, FBX, GLB, OBJ, PLY and the bill of materials export from an assembly |
-| Other programs' native part and assembly files (except `.3dm`, which opens as one body, FreeCAD `.FCStd`, which opens as a part, `.sc` / `.solidcraft` designs, which open from their saved solids, and `.sldprt` / `.sldasm`, which open as bodies made of triangles) | Not built |
+| Other programs' native part and assembly files (except `.3dm`, which opens as one body, FreeCAD `.FCStd`, which opens as a part, `.sc` / `.solidcraft` designs, which open from their saved solids, `.sldprt` / `.sldasm`, which open as bodies made of triangles, and the formats of the conversion engine in the first row) | Not built |
 
 See [What is not built yet](topic:not-built-yet).

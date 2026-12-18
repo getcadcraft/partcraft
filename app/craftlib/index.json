@@ -2,12 +2,19 @@
   "note": "The CraftScript analysis library (docs/SCRIPTING-SPEC.md section 4, docs/apps/craftscript.md 'The analysis library'). Every item is a .craft file in this folder named after it; each file's header states what it computes, the method, units, limits, references and its check (bin/test-craftscript.mjs --lib).",
   "groups": [
     { "id": "examples", "label": "Examples", "items": [
-      { "name": "example_cantilever", "summary": "Cantilever stress" },
-      { "name": "example_mbb", "summary": "MBB beam topology" },
-      { "name": "example_capacitor", "summary": "Capacitor field" },
-      { "name": "example_electromagnet", "summary": "Electromagnet: field, gap, inductance" },
-      { "name": "example_magnet", "summary": "Permanent magnet in an iron core: working point, leakage, pull" },
-      { "name": "example_channel", "summary": "Channel flow" }
+      { "name": "example_cantilever", "summary": "Cantilever stress", "picture": "example_cantilever.webp" },
+      { "name": "example_mbb", "summary": "MBB beam topology", "picture": "example_mbb.webp" },
+      { "name": "example_capacitor", "summary": "Capacitor field", "picture": "example_capacitor.webp" },
+      { "name": "example_electromagnet", "summary": "Electromagnet: field, gap, inductance", "picture": "example_electromagnet.webp" },
+      { "name": "example_magnet", "summary": "Permanent magnet in an iron core: working point, leakage, pull", "picture": "example_magnet.webp" },
+      { "name": "example_channel", "summary": "Channel flow" },
+      { "name": "example_bracket", "summary": "Corner bracket", "picture": "example_bracket.webp" },
+      { "name": "example_flange", "summary": "Bolted flange", "picture": "example_flange.webp" },
+      { "name": "example_vase", "summary": "Vase", "picture": "example_vase.webp" },
+      { "name": "example_spring", "summary": "Coil spring", "picture": "example_spring.webp" },
+      { "name": "example_knob", "summary": "Grip knob", "picture": "example_knob.webp" },
+      { "name": "example_gyroid", "summary": "Gyroid block", "picture": "example_gyroid.webp" },
+      { "name": "example_lattice", "summary": "Strut lattice", "picture": "example_lattice.webp" }
     ] },
     { "id": "mesh", "label": "Meshing", "items": [
       { "name": "box_mesh", "summary": "Hexahedra, cubes or tetrahedra of a box" },

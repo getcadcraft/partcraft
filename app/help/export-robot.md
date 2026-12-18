@@ -3,10 +3,10 @@ title: Export an assembly as a robot description (URDF, MJCF, SDF)
 summary: Write an assembly's parts, joints, limits, couplings, masses and meshes as URDF, MJCF and SDF files for robot simulators, and read what the report says was left out or filled in.
 section: tasks
 order: 125
-keywords: urdf, mjcf, sdf, sdformat, robot, robot description, simulator, ros, gazebo, mujoco, links, joints, inertia, mass, meshes, stl, export
+keywords: urdf, srdf, motion planner, planning group, mjcf, sdf, sdformat, robot, robot description, simulator, ros, gazebo, mujoco, links, joints, inertia, mass, meshes, stl, export
 ---
 
-In an assembly choose {{ui:Export}} › {{ui:Robot description (URDF, MJCF, SDF)}}. You get a `.zip` with the files you ticked, a `meshes` folder with one STL for each different part, and `export-report.txt`. PartCraft's mesh kernel is enough; no add-on is needed.
+In an assembly choose {{ui:Export}} › {{ui:Robot description (URDF, MJCF, SDF)}}. You get a `.zip` with the files you ticked (and, when asked, an SRDF for a motion planner), a `meshes` folder with one STL for each different part, and `export-report.txt`. PartCraft's mesh kernel is enough; no add-on is needed.
 
 ## The window
 
@@ -14,6 +14,19 @@ In an assembly choose {{ui:Export}} › {{ui:Robot description (URDF, MJCF, SDF)
 - **Density for parts with no material**: shown when a part has none. Leave it empty and no mass is written for those parts; PartCraft does not guess one. Give parts a material in [the part properties](topic:assembly-bom-explode).
 - **Joint effort limit** and **Joint velocity limit**: URDF requires both on a limited joint. PartCraft cannot work them out, so the boxes start with placeholders (100 and 1): type your motors' values. They go into the URDF only.
 - **ROS package name**: when given, the URDF names its meshes `package://<name>/meshes/…`.
+- **Semantic description (SRDF) for motion planners**: writes `<name>.srdf` beside the URDF (URDF must be ticked). A table lists the planning groups, one for each chain, and you can rename them.
+
+## The semantic description (SRDF)
+
+A motion planner reads this second file together with the URDF. It names the same links and joints.
+
+- **Groups**: one for each branch of the robot, from the base to the last part a joint moves. The names are `arm`, or `arm_1`, `arm_2` and so on, unless you type others.
+- **End effector**: the parts fixed rigidly to the last link of a chain, as a group of their own (`<group>_tool`). Without such a part no end effector is written, and the report says so.
+- **Named states**: your saved positions, with each group's joint values. A joint that follows another through a coupling is left to the planner.
+- **Virtual joint**: fixes the base to the frame `world`.
+- **Collision pairs turned off**: links joined by a joint (**Adjacent**), and pairs that did not touch in any of the sampled joint positions (**Never**). PartCraft tries up to 3000 positions within the limits, the same ones each time, with the same test as the clearance check. Sampling can miss a rare contact, so look through the Never pairs before trusting a plan. Pairs that touch in every position stay checked and the report names them.
+
+The export takes longer with this ticked, and the page does not respond while the positions are tried.
 
 ## What is written
 

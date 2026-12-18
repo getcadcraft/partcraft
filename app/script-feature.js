@@ -5,7 +5,7 @@
  * The step is stored in the add-on feature form (addon-features.js) with a built-in owner id, so an older PartCraft keeps the
  * shape and shows it as a feature whose owner is missing:
  *   { type:'addonfeature', addon:'cadcraft.script', kind:'script', v:1, inputs:{ <declared name>: value }, stamp, out?, fail?,
- *     script: { lang:'craft'|'lua'|'python', text, op:'add'|'cut'|'new' } }
+ *     script: { lang:'craft'|'lua'|'python'|'ts', text, op:'add'|'cut'|'new' } }
  * The script text is data. Nothing here runs a script on open: planRuns() looks at the stamp (text + op + input values + the part
  * parameters the text reads) and asks the injected `runner` only for a step whose stamp changed. The runner is the sealed worker
  * (cs-client.js); it never runs in the kernel. What it returns is bounded by addon-features.js cleanOut().
@@ -15,6 +15,7 @@
  *               a tuple is (default, min, max) or (default, min, max, step); a list of strings is a choice (first is the default)
  *   craft/lua   leading comment lines   % input pitch = 12 in 6..30 step 1   ·   -- input mode = a in a|b|c   ·   input flag = true
  *               (a comment, so the script still reads as plain script; `param('name')` reads the part, an input belongs to the step)
+ *   ts          the same lines written `// input width = 40 in 10..100` (MW.582)
  *
  * Handles (MW.764): a comment line in any of the three languages (`#`, `%`, `--`)
  *   handle <name> at (x, y, z) along (dx, dy, dz)      <name> = a declared number; x … dz = sums of numbers and declared numbers
@@ -25,7 +26,7 @@ import { cleanOut, LIMITS } from './addon-features.js';
 import { t } from './i18n.js';
 
 export const OWNER = 'cadcraft.script', KIND = 'script';
-export const LANGS = ['craft', 'lua', 'python'];
+export const LANGS = ['craft', 'lua', 'python', 'ts'];
 export const MODES = ['add', 'cut', 'new'];
 export const MAX_TEXT = 200000, MAX_INPUTS = 30;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
@@ -96,7 +97,7 @@ function parsePython(text) {
   return { ok: true, inputs };
 }
 
-const commentLine = { craft: /^\s*%\s*input\b(.*)$/, lua: /^\s*--\s*input\b(.*)$/ };
+const commentLine = { craft: /^\s*%\s*input\b(.*)$/, lua: /^\s*--\s*input\b(.*)$/, ts: /^\s*\/\/\s*input\b(.*)$/ };
 function parseComment(lang, text) {
   const inputs = [], seen = new Set();
   const lines = text.split('\n');
@@ -104,7 +105,7 @@ function parseComment(lang, text) {
     const raw = lines[k].replace(/\r$/, '');
     if (!raw.trim() || HANDLE_SKIP[lang].test(raw)) continue;
     const m = commentLine[lang].exec(raw);
-    if (!m) { if (/^\s*(%|--)\s*input\b/.test(raw)) return err('bad_line', k + 1); break; }   // the block is leading lines only
+    if (!m) { if (/^\s*(%|--|\/\/)\s*input\b/.test(raw)) return err('bad_line', k + 1); break; }   // the block is leading lines only
     const mm = /^\s+([A-Za-z]\w*)\s*=\s*(.+)$/.exec(m[1]);
     if (!mm) return err('bad_line', k + 1);
     const name = mm[1];
@@ -138,8 +139,8 @@ function parseComment(lang, text) {
 // ------------------------------------------------------------------------------------------------ handles (MW.764)
 
 export const MAX_HANDLES = 20;
-const HANDLE_SKIP = { craft: /^\s*%\s*handle\s+[A-Za-z]/, lua: /^\s*--\s*handle\s+[A-Za-z]/ };
-const HANDLE_LINE = { python: /^\s*#\s*handle\s+([A-Za-z]\w*)(.*)$/, craft: /^\s*%\s*handle\s+([A-Za-z]\w*)(.*)$/, lua: /^\s*--\s*handle\s+([A-Za-z]\w*)(.*)$/ };
+const HANDLE_SKIP = { craft: /^\s*%\s*handle\s+[A-Za-z]/, lua: /^\s*--\s*handle\s+[A-Za-z]/, ts: /^\s*\/\/\s*handle\s+[A-Za-z]/ };
+const HANDLE_LINE = { python: /^\s*#\s*handle\s+([A-Za-z]\w*)(.*)$/, craft: /^\s*%\s*handle\s+([A-Za-z]\w*)(.*)$/, lua: /^\s*--\s*handle\s+([A-Za-z]\w*)(.*)$/, ts: /^\s*\/\/\s*handle\s+([A-Za-z]\w*)(.*)$/ };
 
 /** `at (e, e, e) along (e, e, e)` → { at:[fn], along:[fn] } (fn(values) → number), or null. Numbers, declared numbers, + - * / and brackets. */
 function parsePlace(src, names) {
@@ -272,6 +273,7 @@ export function sourceFor(lang, text, values, { preview = false } = {}) {
   // `preview` is a flag the script may read (true while a value is dragged: build coarser); a declared value of the same name wins
   if (lang === 'python') return text + '\n' + (Object.hasOwn(values, 'preview') ? '' : `preview = ${preview ? 'True' : 'False'}\n`) + '__result__ = part(' + keys.map((k) => `${k}=${typeof values[k] === 'boolean' ? (values[k] ? 'True' : 'False') : lit(values[k])}`).join(', ') + ')\n'
     + 'for __m in (__result__ if isinstance(__result__, (list, tuple)) else [__result__]):\n    if __m is not None:\n        cs.show(__m)\n';   // what part() returns is shown: the step takes the shown meshes
+  if (lang === 'ts') return (Object.hasOwn(values, 'preview') ? '' : `var preview = ${preview ? 'true' : 'false'}; `) + keys.map((k) => `var ${k} = ${lit(values[k])}; `).join('') + text;   // on the first line, so lines stay true
   return (Object.hasOwn(values, 'preview') ? '' : `preview = ${preview ? 'true' : 'false'}; `) + keys.map((k) => `${k} = ${lit(values[k])}; `).join('') + text;
 }
 

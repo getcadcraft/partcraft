@@ -3,7 +3,7 @@ title: Features and their options
 summary: Every feature in the toolbar with its settings, defaults and limits, from extrude to fillet, shell and imported STEP solids, the actions every feature shares, and the part settings.
 section: reference
 order: 30
-keywords: features, not built, extrude, cut, revolve, revolved cut, hole, counterbore, linear pattern, circular pattern, mirror, fillet, chamfer, shell, import, options, defaults, settings, resolution, curves, facets, suppress, rollback, under defined mark, over defined mark, sketch state in the history
+keywords: references to re-pick, lost edge, lost face, split face, features, not built, extrude, cut, revolve, revolved cut, hole, counterbore, linear pattern, circular pattern, mirror, fillet, chamfer, shell, import, options, defaults, settings, resolution, curves, facets, suppress, rollback, under defined mark, over defined mark, sketch state in the history
 ---
 
 Features are listed in the history in the order they were made and rebuilt top to bottom. Each one is named after its kind with a number: Sketch1, Extrude1, Revolve1, Hole1, LPattern1, CirPattern1, Mirror1, Fillet1, Chamfer1, Shell1, Imported1.
@@ -112,6 +112,16 @@ In this version the mesh kernel builds them on straight edges between two flat f
 - {{ui:Pick edges}} (or double-click the feature) changes the edges.
 - Edges are kept by the two faces they join, so they survive size changes upstream.
 
+### When a cut or a join splits a face
+
+In the lab. A slot cut across a face leaves two pieces of it. A fillet or chamfer (or any step that picks a face or an edge) stays on the piece you picked: each piece is known by the faces of the later step that border it, not by where it is, so you can widen the part or move the slot, even past the middle. The same holds after a second cut splits a piece again. Pieces bordered by the very same faces are numbered by their place on the face. With **Whole edge** ticked, a new fillet or chamfer still carries on along the other pieces of the same edge; clear it to keep to the one you picked. This works with the mesh kernel and with Exact Solids.
+
+A part saved earlier opens and builds as before: a pick without this record goes to the nearest face or edge of the same name, and records its piece when it sits exactly on it. A part that holds such a record needs this PartCraft version or a newer one.
+
+### References to re-pick
+
+In the lab. When the piece or the face a step points at is gone (you deleted the slot, say), the step is not moved somewhere else by guess. The step shows an error in the tree and is listed under it in {{ui:References to re-pick}}, with the faces or edges that could take its place. Point at a choice to see it in the model, then click it: the step takes it, as one undo step. Or click the step's name and edit it.
+
 ## Shell
 
 The mesh kernel builds it. Only flat faces can be opened ("Shell: in this version it opens flat faces only (the mesh kernel builds it)."); walls of different thicknesses are not built yet. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
@@ -156,7 +166,7 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 ## Offset face and Merge faces
 
-{{ui:Offset face}} (Features, More, or right click a flat face) moves one or more flat faces in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie in one plane into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
+{{ui:Offset face}} (Features, More, or right click a flat face) moves one or more flat faces in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
 
 ## Split face
 

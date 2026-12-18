@@ -33,8 +33,16 @@ export function reportLines(r) {
   return out;
 }
 
+/** The Open report of the 3D content of a DWG or DXF (MW.391; the command line prints it too, MW.950). */
+export function dwgOpenReport(file, model, r, unit) {
+  const all = reportLines(r), left = Object.entries(r.left).filter(([, n]) => n > 0);
+  const warnings = [...(r.unread ? [t('ccd3.unread', { n: r.unread })] : []), ...(left.length ? [t('ccd3.left', { list: left.sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' × ' + n).join(', ') })] : [])];
+  return reportFromLists({ format: /\.dxf$/i.test(file.name) ? 'DXF' : 'DWG', version: model.header?.ACADVER || '', name: file.name, size: file.size || 0, unit },
+    { counts: { bodies: r.solids + r.meshBodies, parts: r.parts }, warnings, notes: all.filter((x) => !warnings.includes(x)), closed: r.solids + r.meshBodies });
+}
+
 /** Is there any 3D content to read? (a DXF without is a sketch) */
-function has3d(model, extra) {
+export function has3d(model, extra) {
   if (extra && extra.solids.size) return true;
   for (const b of model.blocks || []) for (const e of b.entities || []) {
     if (e.type === '3DSOLID' || e.type === 'BODY' || e.type === 'REGION' || e.type === '3DFACE' || e.type === 'POLYLINE_PFACE' || e.type === 'POLYLINE_MESH' || e.type === 'MESH') return true;
@@ -112,10 +120,7 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
   }
   const said = t('ccd3.opened', { name: file.name, solids: r.solids, mesh: r.meshBodies, parts: r.parts, placed: r.placed });
   if (!plan.assembly) {   // 0.15 MW.391: the same facts as one Open report, kept with the part (an assembly keeps none)
-    const all = reportLines(r), left = Object.entries(r.left).filter(([, n]) => n > 0);
-    const warnings = [...(r.unread ? [t('ccd3.unread', { n: r.unread })] : []), ...(left.length ? [t('ccd3.left', { list: left.sort((a, b) => b[1] - a[1]).map(([k, n]) => k + ' × ' + n).join(', ') })] : [])];
-    const rp = reportFromLists({ format: isDxf ? 'DXF' : 'DWG', version: model.header?.ACADVER || '', name: file.name, size: file.size || 0, unit: choice.unit },
-      { counts: { bodies: r.solids + r.meshBodies, parts: r.parts }, warnings, notes: all.filter((x) => !warnings.includes(x)), closed: r.solids + r.meshBodies });
+    const rp = dwgOpenReport(file, model, r, choice.unit);
     await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, rp);
   }
   const left = Object.entries(r.left).filter(([, n]) => n > 0).map(([k, n]) => k + ' × ' + n).join(', ');

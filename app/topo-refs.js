@@ -13,6 +13,8 @@
  * The edge reference is also the app's own EdgeRef ({ faces, at } of brep.js), so findEdge() reads it too.
  */
 
+import { lineScore, edgeScore } from './lineage.js';   // MW.946: the pieces of a split face
+
 const POINT_Q = 1e-4;   // mm: two edge ends closer than this are one vertex
 const NAME = /^[A-Za-z0-9_.:@~#|?-]{1,400}$/;
 const KINDS = ['face', 'edge', 'vertex'];
@@ -65,14 +67,14 @@ export function tables(regen) {
   const faces = [];
   regen.faces.forEach((f, index) => {
     if (!f || !f.name || f.name === '?' || !f.at) return;
-    faces.push({ index, kind: 'face', name: f.name, at: f.at.map(r6), type: f.type, area: f.area,
+    faces.push({ index, kind: 'face', name: f.name, at: f.at.map(r6), type: f.type, area: f.area, ...(f.line ? { line: f.line } : {}),
       ...(f.n ? { n: [...f.n] } : {}), ...(f.axis ? { axis: { o: [...f.axis.o], d: [...f.axis.d] } } : {}), ...(typeof f.r === 'number' ? { r: f.r } : {}) });
   });
   const edges = [];
   (regen.edges || []).forEach((e, index) => {
     if (!e || !e.at || !e.a || !e.b || !Array.isArray(e.faces) || e.faces.length !== 2 || e.faces.includes('?')) return;
     const faceNames = [...e.faces].sort();
-    edges.push({ index, kind: 'edge', name: faceNames.join('|'), faces: faceNames, at: e.at.map(r6), a: e.a.map(r6), b: e.b.map(r6), len: e.len, type: e.type,
+    edges.push({ index, kind: 'edge', name: faceNames.join('|'), faces: faceNames, ...(e.lines ? { lines: [...e.lines] } : {}), at: e.at.map(r6), a: e.a.map(r6), b: e.b.map(r6), len: e.len, type: e.type,
       ...(e.circ ? { circ: { c: [...e.circ.c], n: [...e.circ.n], r: e.circ.r } } : {}) });
   });
   const vertices = vertexTable(edges);
@@ -85,8 +87,8 @@ export function tables(regen) {
 
 /** A reference to one record of tables(): { name, at } for a face, { kind, name, (faces,) at } for an edge or a vertex. */
 export function refOf(kind, rec) {
-  if (kind === 'face') return { name: rec.name, at: [...rec.at] };
-  if (kind === 'edge') return { kind: 'edge', name: rec.name, faces: [...rec.faces], at: [...rec.at] };
+  if (kind === 'face') return { name: rec.name, at: [...rec.at], ...(rec.line ? { line: rec.line } : {}) };
+  if (kind === 'edge') return { kind: 'edge', name: rec.name, faces: [...rec.faces], at: [...rec.at], ...(rec.lines ? { lines: [...rec.lines] } : {}) };
   if (kind === 'vertex') return { kind: 'vertex', name: rec.name, at: [...rec.at] };
   throw new Error('topo-refs: kind is face, edge or vertex');
 }
@@ -96,11 +98,13 @@ export function cleanRef(kind, raw) {
   if (!KINDS.includes(kind) || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (typeof raw.name !== 'string' || !NAME.test(raw.name) || !pt3(raw.at)) return null;
   if (raw.kind !== undefined && raw.kind !== kind && !(kind === 'face' && raw.kind === 'face')) return null;
-  if (kind === 'face') return { name: raw.name, at: raw.at.map(r6) };
+  const line = typeof raw.line === 'string' && /^[A-Za-z0-9_.:@~#|?\/-]{1,800}$/.test(raw.line) ? { line: raw.line } : {};
+  if (kind === 'face') return { name: raw.name, at: raw.at.map(r6), ...line };
   if (kind === 'vertex') return { kind, name: raw.name, at: raw.at.map(r6) };
   const faces = Array.isArray(raw.faces) && raw.faces.length === 2 && raw.faces.every((n) => typeof n === 'string' && NAME.test(n)) ? [...raw.faces].sort() : null;
   if (!faces || faces.join('|') !== raw.name) return null;
-  return { kind, name: raw.name, faces, at: raw.at.map(r6) };
+  const lines = Array.isArray(raw.lines) && raw.lines.length === 2 && raw.lines.every((x) => x === null || (typeof x === 'string' && x.length <= 800));
+  return { kind, name: raw.name, faces, at: raw.at.map(r6), ...(lines ? { lines: [...raw.lines] } : {}) };
 }
 
 /** The kind a stored reference is (a face has no `kind`). */
@@ -109,11 +113,11 @@ export const kindOfRef = (ref) => (ref && ref.kind === 'edge' ? 'edge' : ref && 
 /** Which record of tables(regen)[kind + 's'] a reference means now: the same name, nearest its `at`. → the record or null (gone). */
 export function find(kind, tbl, ref) {
   const list = tbl[PLURAL[kind]] || [];
-  let best = null, bd = Infinity;
+  let best = null, bd = Infinity, bs = 0;
   for (const r of list) {
     if (r.name !== ref.name) continue;
-    const d = dist(r.at, ref.at);
-    if (d < bd) { bd = d; best = r; }
+    const s = kind === 'face' ? lineScore(ref.line, r.line) : kind === 'edge' ? edgeScore(ref, r) : 1, d = dist(r.at, ref.at);
+    if (s && (s > bs || (s === bs && d < bd))) { bs = s; bd = d; best = r; }
   }
   return best;
 }

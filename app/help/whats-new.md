@@ -8,6 +8,24 @@ keywords: whats new, what's new, 0.12.1, patch, release notes, changelog, change
 
 This is what changed in PartCraft 0.12.1, a patch release to 0.12. It switches on a set of interface features that were finished but until now ran only in our test builds. Everything in 0.12 is still there: see What's new in 0.12 (earlier).
 
+## In the lab build (0.16)
+
+- **Assistant suggestions you have not decided are kept** in this browser and offered again when you open the file: **Bring back** or **Discard**. A file never saved keeps none. See [Let it only suggest](topic:use-with-ai-assistants).
+- **Graphics card.** PartCraft: ask for the faster or the power-saving graphics card in {{ui:Settings}}, and read which card is in use. See [PartCraft settings](topic:settings).
+- **Blend finishing.** PartCraft Manufacture: pick two lines of edges, and more between them to steer, and get finishing passes that turn gradually from the first into the last, along or across them. See [Blend](topic:finish-3d#blend).
+- **Vises, clamps and blocks in the setup.** PartCraft Manufacture: add what holds the work, see it around the stock and be told before posting when a toolpath runs into it; fixtures are kept in a named library. See [Vises, clamps and blocks](topic:manufacture#vises-clamps-and-blocks).
+- **PartCraft: tolerances from the file.** Opening a STEP AP242 file puts its datums, tolerance frames and toleranced dimensions on the faces; a `.sldprt` lists the toleranced, basic and reference dimensions and surface finish it stores. See [Tolerances stored in the file](topic:import-step#tolerances-stored-in-the-file-016-in-the-lab) and [Stored callouts](topic:open-solidworks-files#stored-callouts-016-in-the-lab).
+- **Save .3dm with exact geometry.** PartCraft: {{ui:Export}}, then {{ui:Rhino (.3dm)}}, writes the part's exact surfaces, trimmed faces and solids; the Surfaces workspace has its own {{ui:.3dm…}} button, and the command line writes the same file. See [Save and export files](topic:export-files#for-free-form-modelers-3dm).
+- **An assistant or script can work the window itself: list and press buttons, run commands, type answers and take a picture of the window.** It is off until you tick **Press buttons and take pictures of the window** under Assistants in Settings. See [Use PartCraft with an assistant](topic:use-with-ai-assistants).
+- **PartCraft: mesh to exact solid, STEP and script.** {{ui:Mesh to solid}} in the Surfaces workspace, or `partcraft mesh-to-solid`, turns an STL, OBJ, PLY or 3MF mesh into a STEP file and a part script; boxes, holes, bosses and rounds become steps. See [Mesh to solid](topic:open-meshes).
+- **One-line chains.** PartCraft: a simple part written as one line of a script, a start shape and then steps such as `box 40 30 10 | round 2 | shell 1.5`; each step is an ordinary history step. See [One-line chains](topic:scripts-and-cli#one-line-chains).
+- **Code view.** PartCraft: Code view, the model as text, both ways. See [Code view](topic:code-view).
+- **Scripts in TypeScript.** PartCraft: write scripts in TypeScript, with the part tools' arguments shown in the editor. A script is checked before it runs, and profile types show whether an outline is closed and flat before it is extruded, turned or cut. See [Scripts in TypeScript](topic:craftscript-typescript).
+- **Scan to surfaces: tori recognized anywhere.** PartCraft: {{ui:Fit surfaces to the scan}} finds bent tubes and rings as exact tori, with the tube radius and the ring radius. See [Freeform surfaces](topic:nurbs-surfaces).
+- **STEP AP203 export.** PartCraft: {{ui:Export}} offers {{ui:STEP AP203 (exact solid)}} and {{ui:STEP AP203 (faceted, mesh kernel)}} for a shop that takes only AP203 (edition 2). See [STEP for other CAD programs](topic:export-files#for-other-cad-programs-step).
+- **PartCraft Merge faces: curved faces and whole-body merge.** Faces written in pieces on one cylinder, cone, sphere or torus merge as flat ones do, with all faces of a body in one step: an opened STEP part's split hole or bend becomes one face. See [Merge faces](topic:merge-faces#an-opened-step-file).
+- **Faces, edges and parts by name.** PartCraft: rest the pointer on a face or an edge to read its name, such as Extrude1.end; reach the same names from Python and with `partcraft names`, and a body's long name is kept whole, through STEP too. See [Faces and edges by name](topic:named-selections#faces-and-edges-by-name).
+
 ## In the lab build (0.15)
 
 - **Full round.** PartCraft: tick {{ui:Full round}} in {{ui:Fillet}} and click a face between two parallel flat faces, the top of a rib or the edge strip of a plate: it becomes a half round with the radius worked out. See [Full round](topic:fillet-chamfer-shell#full-round).

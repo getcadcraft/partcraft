@@ -38,6 +38,7 @@
   "why.profile": "Il kernel esatto non è riuscito a creare un solido chiuso da questo profilo.",
   "why.fillet_variable": "Un raccordo il cui raggio cambia lungo lo spigolo non è ancora costruito sul kernel esatto.",
   "why.chamfer_mode": "Uno smusso con due distanze o con un angolo è costruito sul kernel esatto solo su uno spigolo rettilineo tra due facce piane che termina dove termina il pezzo.",
+  "why.fill_surface": "Il riempimento del contorno taglia con precisione solo le superfici piane e cilindriche, quindi queste superfici vengono tagliate dai loro triangoli.",
   "why.handover": "Il solido non ha potuto essere passato al motore SMLib come topologia esatta.",
   "why.display_open": "L'immagine del solido esatto non si è chiusa.",
   "why.shell_failed": "Il motore SMLib non è riuscito a svuotare questo solido.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Un'anima da un cerchio, un'ellisse, una spline o una conica non è costruita sul kernel esatto (lo sono linee e archi).",
   "why.web_bodies": "Un'anima non è costruita sul kernel esatto quando la parte ha più corpi.",
   "why.web_corner": "Un angolo della curva dell'anima in cui un arco non si raccorda tangenzialmente al suo vicino non è costruito sul kernel esatto.",
-  "why.web_offset": "L'anima è più spessa di quanto sia tondo un arco della sua curva: la sua parete si rovescerebbe."
+  "why.web_offset": "L'anima è più spessa di quanto sia tondo un arco della sua curva: la sua parete si rovescerebbe.",
+  "tool.summary.title": "Risultato della build esatta",
+  "tool.summary.desc": "Indica se la parte aperta è stata compilata per ultima come solido esatto, quante facce ha e i conteggi della build. Non modifica nulla."
 }

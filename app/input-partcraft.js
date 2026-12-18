@@ -71,6 +71,7 @@ export const COMMANDS = [
   C('export.obj', 'export', 'bi-box-arrow-up-right', 'export-obj'),   // 0.14 MW.169
   C('export.glb', 'export', 'bi-box-arrow-up-right', 'export-glb'),
   C('export.ply', 'export', 'bi-box-arrow-up-right', 'export-ply'),
+  C('export.bdf', 'export', 'bi-box-arrow-up-right', 'export-bdf'),
   C('export.asmprint', 'export', 'bi-printer', 'export-asm-print'),   // 0.13 MW.62: the parts of an assembly on the bed
   C('export.printoverview', 'export', 'bi-clock-history', 'export-print-overview'),   // 0.15 MW.758: print time and material of every part
   C('export.flatdxf', 'export', 'bi-file-earmark-zip', 'export-flat-dxf'),   // 0.14 MW.343: one DXF per flat part, in a zip
@@ -85,8 +86,10 @@ export const COMMANDS = [
   C('export.usd-exact', 'export', 'bi-box-arrow-up-right', 'export-usd-exact'),
   C('export.original', 'export', 'bi-file-earmark-arrow-down', 'export-original'),
   C('export.step214', 'export', 'bi-box-arrow-up-right', 'export-step214'),
+  C('export.step203', 'export', 'bi-box-arrow-up-right', 'export-step203'),
   C('export.step-faceted', 'export', 'bi-box-arrow-up-right', 'export-step-faceted'),
   C('export.step214-faceted', 'export', 'bi-box-arrow-up-right', 'export-step214-faceted'),
+  C('export.step203-faceted', 'export', 'bi-box-arrow-up-right', 'export-step203-faceted'),
   C('export.ifc', 'export', 'bi-building', 'export-ifc'),
   C('export.ifc-engine', 'export', 'bi-building', 'export-ifc-engine', { optional: true }),   // 0.14 CVT.1: IFC from the conversion engine's model of an opened file
   C('export.usd', 'export', 'bi-box-arrow-up-right', 'export-usd'),   // 0.7 XF.8 (session usd)
@@ -262,6 +265,7 @@ export const COMMANDS = [
   C('feature.gear-herringbone', 'features', 'bi-gear-wide-connected', 'gear-herringbone', D),
   C('feature.gear-ring', 'features', 'bi-record-circle', 'gear-ring', D),
   C('feature.gear-rack', 'features', 'bi-distribute-horizontal', 'gear-rack', D),
+  C('feature.gear-ratchet', 'features', 'bi-gear-wide', 'gear-ratchet', D),   // MW.903
   C('feature.knurl', 'features', 'bi-border-all', 'knurl', D),
   C('feature.emboss', 'features', 'bi-fonts', 'emboss', D),   // 0.13 ORS4.26
   C('feature.qrcode', 'features', 'bi-qr-code', 'qrcode', D),   // 0.15 MW.648
@@ -441,6 +445,7 @@ export const COMMANDS = [
   C('cam.more', 'manufacture', 'bi-three-dots', 'manufacture-more', { ws: 'manufacture' }),
   C('cam.simulate', 'manufacture', 'bi-play-circle', 'manufacture-simulate', { ws: 'manufacture' }),
   C('cam.post', 'manufacture', 'bi-file-earmark-code', 'manufacture-post', { ws: 'manufacture' }),
+  C('cam.sheet', 'manufacture', 'bi-printer', 'manufacture-sheet', { ws: 'manufacture' }),
 
   C('script.new', 'script', 'bi-file-earmark-plus', 'script-new', { ws: 'script' }),
   C('script.open', 'script', 'bi-folder2-open', 'script-open', { ws: 'script' }),
@@ -495,6 +500,7 @@ export const COMMANDS = [
 
   C('view.fit', 'view', 'bi-arrows-fullscreen', 'view-fit', { defKeys: ['F'] }),
   C('view.normal', 'view', 'bi-bullseye', 'view-normal'),
+  C('view.code', 'view', 'bi-code-slash', 'code-view'),   // 0.16 MW.936: the Code view
   C('view.problems', 'view', 'bi-exclamation-triangle', '[data-problems-open]', { defKeys: ['Ctrl+Shift+M'], keyOnly: true, optional: true }),   // 0.8 CE.6: the shell's Problems panel (rebindable)
   C('view.measure', 'view', 'bi-rulers', 'view-measure', { defKeys: ['M'] }),
   C('view.mass', 'view', 'bi-speedometer2', 'view-mass'),
@@ -576,7 +582,7 @@ export const STYLES = {
         ['boxlid', ['feature.boxlid-sizes', 'feature.boxlid-opening', 'feature.lipgroove', 'feature.tabslot']],   // 0.13 MW.21
         ['cutter', ['feature.cutter']],   // 0.13 MW.56
         ['hardware', ['feature.hardware-standoff', 'feature.hardware-clip', 'feature.hardware-hinge', 'feature.hardware-knob', 'feature.hardware-bracket', 'feature.hardware-hook', 'feature.hardware-bearing', 'feature.hardware-pulley', 'feature.hardware-spline', 'feature.hardware-cableclip', 'feature.hardware-magnetpocket', 'feature.hardware-nfcpocket', 'feature.hardware-spring', 'feature.hardware-honeypanel', 'feature.hardware-openbox', 'feature.hardware-clamp', 'feature.hardware-handle', 'feature.hardware-seatpad', 'feature.hardware-cablechannel', 'feature.hardware-cablechain', 'feature.hardware-fanmount', 'feature.hardware-fanblank', 'feature.hardware-monitorplate', 'feature.hardware-keyhole', 'feature.hardware-cleat', 'feature.hardware-adhesive', 'feature.hardware-zipslot', 'feature.hardware-zipanchor', 'feature.hardware-boardpegs', 'feature.hardware-boardjoiner', 'feature.hardware-boardpanel']],   // 0.13 MW.30
-        ['gears', ['feature.gear-spur', 'feature.gear-helical', 'feature.gear-herringbone', 'feature.gear-ring', 'feature.gear-rack', 'feature.knurl']],   // 0.13 MW.18: gears and knurl
+        ['gears', ['feature.gear-spur', 'feature.gear-helical', 'feature.gear-herringbone', 'feature.gear-ring', 'feature.gear-rack', 'feature.gear-ratchet', 'feature.knurl']],   // 0.13 MW.18: gears and knurl
         ['cutting', [LG('feature.cut'), ...SM('feature.revolve-cut', 'feature.hole')]],
         ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.edgeprofile', 'feature.defeature', 'feature.cornerrelief', 'feature.emboss', 'feature.qrcode', 'feature.dome', 'feature.scaleface', 'feature.moveface', 'feature.splitface', 'feature.offsetface', 'feature.mergefaces', 'feature.resizehole', 'feature.deform', 'feature.kerfbend', 'feature.pick-done'] }],
         ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.pointpattern', 'feature.mirror', 'feature.pathpattern', 'feature.cellgrid']],
@@ -605,7 +611,7 @@ export const STYLES = {
       rtab('illustrate', [['manual', ['illustrate.new', 'illustrate.open', 'illustrate.save']], ['ilviews', ['illustrate.view-add', 'illustrate.view-update']],
         ['ilshow', ['illustrate.hide', 'illustrate.ghost', 'illustrate.isolate', 'illustrate.show-all']], ['ilout', ['illustrate.export', 'illustrate.rendered']], ['workspaces', ['ws.design']]]),
       rtab('render', [['rendershot', ['render.picture', 'render.turntable', 'render.settings', 'render.stop']], ['workspaces', ['ws.design']]]),   // 0.12 ORS4.21
-      rtab('view', [['orient', ['view.fit', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left'], { more: ['view.home', 'view.home-set', 'view.home-reset', 'view.roll-left', 'view.roll-right', 'view.level', 'view.light', 'view.save', 'view.saved-1', 'view.saved-2', 'view.saved-3', 'view.saved-4'] }], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none', 'select.parallel-edges', 'select.by-rule', 'select.free-points', 'select.surplus-relations', 'edit.deleted-items', 'edit.my-objects', 'edit.body-copy', 'edit.body-paste'] }],
+      rtab('view', [['orient', ['view.fit', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left', 'view.code'], { more: ['view.home', 'view.home-set', 'view.home-reset', 'view.roll-left', 'view.roll-right', 'view.level', 'view.light', 'view.save', 'view.saved-1', 'view.saved-2', 'view.saved-3', 'view.saved-4'] }], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none', 'select.parallel-edges', 'select.by-rule', 'select.free-points', 'select.surplus-relations', 'edit.deleted-items', 'edit.my-objects', 'edit.body-copy', 'edit.body-paste'] }],
         // FX.750: the File menu's Export items had no ribbon panel: every layout with the ribbon but not that menu lost all of them
         ['export', [LG('export.stl'), ...SM('export.step', 'export.3mf', 'export.print')], { more: ids('export.').filter((id) => !['export.stl', 'export.step', 'export.3mf', 'export.print'].includes(id)) }]]),
     ],

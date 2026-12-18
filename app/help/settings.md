@@ -3,7 +3,7 @@ title: PartCraft settings
 summary: Choose how the view turns and how fast, which mouse buttons turn it, make a trackpad swipe turn and pan the part, turn automatic relations while sketching on or off, and set how many threads the simulation solvers use.
 section: reference
 order: 15
-keywords: profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
+keywords: graphics card, GPU, video card, discrete, integrated, battery, profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, hidden edges, show hidden edges under the pointer, see the back of the part, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
 ---
 
 Open {{ui:Settings}} with the gear in the app bar or {{key:Mod+,}}. The first tab, {{ui:PartCraft}}, holds the settings that belong to this app; {{ui:General}} holds the ones every CadCraft app shares (theme, toolbar, panels). PartCraft's settings exist only in the app: you change them here, and this browser remembers them. {{ui:Reset PartCraft settings}} puts everything back to the start.
@@ -58,6 +58,8 @@ A right click without a drag still does what it did: it opens the [marking menu]
 ## Edge under the pointer
 
 {{ui:Hover edge width}} makes the edge highlighted under the pointer thicker, by 1 to 14 screen pixels, at every zoom. At {{ui:Standard}} (the start) it looks as it always did. Faces and what you have picked are drawn as before. This browser remembers the value.
+
+{{ui:Show hidden edges under the pointer}} (off at the start) draws the edges that lie behind the part's faces as thin faint lines while the pointer is over the part, and takes them away when it leaves. Picking, the hover highlight and snapping work as before. With several bodies only the edges of the body under the pointer are drawn; when bodies cannot be told apart (an imported mesh), the whole part's. Hidden bodies show no edges. There are no lines in a sketch, while a mouse button is down (turning or moving the view), in a machining simulation, in an assembly or on touch without a mouse. This browser remembers the choice.
 
 ## Scrolling: mouse wheel or trackpad
 
@@ -122,6 +124,20 @@ add_header Cross-Origin-Embedder-Policy "require-corp" always;
 
 Reload the page: Settings › Solver threads then offers **Automatic** with your computer's count. The second header makes the browser refuse anything the page loads from another site that does not allow it, which is fine for PartCraft on its own (it loads everything from its own folder).
 
+## Graphics card
+
+Some computers have two graphics cards (also called video cards or GPUs), for example a laptop with a built-in (integrated) card and a separate (discrete) one. Under {{ui:Settings}}, {{ui:PartCraft}}, {{ui:Graphics card}}, you can ask the browser which one PartCraft should draw with:
+
+- {{ui:Let the browser decide}} (the start): no request is made.
+- {{ui:Ask for the faster card}}: for large parts and simulations. It usually uses more battery.
+- {{ui:Ask for the power-saving card}}: for longer battery life.
+
+The choice takes effect when the page is loaded again. It applies to the 3D view and to the simulation window of Manufacture. The line {{ui:In use}} names the card the view is drawing with now, as the browser reports it; some browsers give a general name or none, and then the section says so. A name does not tell you whether that card is the faster one of the two.
+
+It is a request: the browser may decline it. If the name does not change, look in your operating system's display or graphics settings for the setting that chooses a card for each program, and set it for your browser there. If the 3D view cannot start with the request, it starts without it and the section says so.
+
+The choice is for this computer: {{ui:Account sync}} does not send it to your other devices. A profile (below) does carry it. It has not been tested on a computer with two graphics cards.
+
 ## Sound when a long job ends
 
 Under {{ui:Global}}, {{ui:Play a short tone when a long job ends}} (off at the start; one choice for every app in this browser) plays two rising notes when a job that showed the working card (such as comparing a part with a file or an add-on's job) finishes, and one low note when it was stopped or failed. {{ui:After at least (seconds)}} (20 at the start, 5 to 600) keeps shorter jobs silent, and {{ui:Try it}} plays the finished tone. Renders (a picture, a turntable or a frame sequence) and, in PartCraft, a simulation study play it too, once for the whole job. A browser may keep a tab you have not clicked in silent.
@@ -139,7 +155,7 @@ A profile keeps the settings of this page under a name, so you can switch betwee
 - **Update** replaces a profile's values with the current settings. **Rename** and **Delete** do what they say; Delete asks first.
 - **Export** writes one profile (or {{ui:Export all}}) to a file named like `Laptop.partcraft-settings.json`. **Import** reads such a file and adds its profiles to the list: nothing is applied until you choose Apply. A file of another kind, or from another app, is refused and says why. Settings this version does not know, and values of the wrong kind, are skipped and counted in the message. A name already in use gets " (2)".
 
-A profile holds the settings on this page: turning the view, speeds and mouse buttons, scrolling, the corner indicator, sketching helpers, the marking menu, drawing and print-check settings, solver threads, the printer bed and the saved default for new designs (below). It does not hold the part, the General settings, keyboard keys, or anything about an account. Profiles are kept in this browser and in the files you save; they are never sent to our servers. {{ui:Reset PartCraft settings}} does not delete them.
+A profile holds the settings on this page: turning the view, speeds and mouse buttons, scrolling, the corner indicator, sketching helpers, the marking menu, drawing and print-check settings, solver threads, the graphics card, the printer bed and the saved default for new designs (below). It does not hold the part, the General settings, keyboard keys, or anything about an account. Profiles are kept in this browser and in the files you save; they are never sent to our servers. {{ui:Reset PartCraft settings}} does not delete them.
 
 ## Defaults for new designs
 

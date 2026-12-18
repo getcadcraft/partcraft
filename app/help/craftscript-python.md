@@ -43,6 +43,32 @@ Library functions are called like built-in ones: `cs.box_mesh(20, 10, 10, 5, 'he
 
 The app's own tools (assembly, motion studies, animations and videos) are not in `cs`: they are the `cadcraft` module of the Python scripting add-on, which has its own help topic.
 
+## Part scripts from the command line
+
+A Python script can also build a part with no window. It uses the `cadcraft` module of the Python scripting add-on, and `cadcraft.part` for the feature history:
+
+```
+import cadcraft
+
+part = cadcraft.part
+s = part.sketch('top')
+s.rect([-30, -20], width=60, height=40)
+s.finish()
+part.add('extrude', sketch=s.name, depth=10)
+```
+
+On a computer with Node.js 24 and a copy of the CadCraft source, `node tools/partcraft-cli/partcraft.mjs run plate.py --kernel exact --out plate.step` runs it and writes the part; see [The command line tool](topic:scripts-and-cli). While the script runs, each feature is checked on the mesh kernel; the files are written on the kernel you name. A script error prints the line it happened on, nothing is written, and the command ends with exit code 1.
+
+In a part script, faces and edges are reached by name, never by a point in space:
+
+```
+part.fillet(part.edge('Extrude1.end', 'Extrude1.side:L1'), 2)
+top = part.face('Extrude1.end')
+s = part.sketch(top)
+```
+
+`part.faces()`, `part.edges()` and `part.bodies()` list them, `part.chamfer(…)` works like `part.fillet(…)`, and in an assembly `part.part('name')` gives a placed part. The names are the ones shown on hover: see [Faces and edges by name](topic:named-selections#faces-and-edges-by-name).
+
 ## Not there yet
 
 - numpy, scipy and other packages: only Python's own standard library (`math`, `json`, `itertools`, `decimal`, `statistics`…) is here, without its windows, terminal and database parts (`tkinter`, `curses`, `sqlite3`).

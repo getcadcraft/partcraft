@@ -185,14 +185,14 @@ function thin(pts, eps) {
   return keep;
 }
 
-function finishHeights(op, ctx) {
+export function finishHeights(op, ctx) {
   const p = op.params, st = ctx.model.stock.max[2];
   const clearance = st + p.clearance;
   return { clearance, retract: Math.min(clearance, st + p.retract), floor: p.bottom === null ? -Infinity : p.bottom };
 }
 
 /** Walk a list of polylines [[x, y, z] …] with the tool: links stay down when a checked straight move allows, else lift. */
-function emitRuns(runs, ctx, P, dr, tol, linkMax) {
+export function emitRuns(runs, ctx, P, dr, tol, linkMax) {
   const { sp, tool } = ctx;
   const h = ctx.h;
   let deep = false;
@@ -407,7 +407,7 @@ function perpDeviation(a, b, p) {
   return hyp(p[0] - a[0] - ux * tt, p[1] - a[1] - uy * tt, p[2] - a[2] - uz * tt);
 }
 /** Douglas–Peucker in 3D. */
-function simplify(pts, eps) {
+export function simplify(pts, eps) {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length);
   keep[0] = keep[pts.length - 1] = 1;

@@ -1,13 +1,13 @@
 ---
-title: Memodelkan satu part bersama Live TeamWork
-summary: Apa yang berubah di PartCraft saat Anda berada dalam sesi Live TeamWork dari CadCraft Studio: fitur semua orang dalam satu pohon, setiap jendela membangun solid yang sama, urungkan milik Anda sendiri, dan bergabung dari peramban di jaringan yang sama.
+title: Memodelkan satu part bersama TeamWork
+summary: Apa yang berubah di PartCraft saat Anda berada dalam sesi TeamWork dari CadCraft Studio: fitur semua orang dalam satu pohon, setiap jendela membangun solid yang sama, urungkan milik Anda sendiri, dan bergabung dari peramban di jaringan yang sama.
 keywords: live, live teamwork, studio live, bersama, berkolaborasi, sesi, bagikan live, gabung, pohon fitur, riwayat, bangun ulang, kursor, penunjuk, saling melihat, nama, warna, pilihan, urungkan, host
 from: 1809b96c
 ---
 
 ## Yang akan Anda pelajari
 
-Apa yang terjadi pada sebuah part saat beberapa orang memodelkannya pada waktu yang sama. CadCraft Studio memulai dan bergabung ke sesi Live TeamWork (Bagikan, Gabung); halaman ini membahas part itu sendiri.
+Apa yang terjadi pada sebuah part saat beberapa orang memodelkannya pada waktu yang sama. CadCraft Studio memulai dan bergabung ke sesi TeamWork (Bagikan, Gabung); halaman ini membahas part itu sendiri.
 
 ## Semua orang memodelkan sekaligus
 

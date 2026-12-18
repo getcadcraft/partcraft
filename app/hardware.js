@@ -75,6 +75,10 @@ export const CLAMP_PIECES = [1, 2];   // 0.14 MW.459
 export const CLAMP_STYLES = ['ring', 'strap'];   // 0.15: strap = one U band over the pipe with two flat ears on the wall
 export const STRAP_DEFAULTS = { earLen: 12, cbore: false, cboreD: 0, cboreDepth: 0 };   // cboreD / cboreDepth 0 = worked out
 export const CLAMP_SCREWS = [1, 2, 3];   // 0.15 MW.741: screws side by side along the pipe, in each ear
+/** 0.16 MW.904: the wall strap's Stand-off plate and the ring's Slotted bore (their keys are written only when ticked). */
+export const STANDOFF_DEFAULT_T = 10, STANDOFF_MIN = 1, STANDOFF_MAX = 200;
+export const SLOT_BORE_DEFAULTS = { slotW: 1.2, slotPitch: 4, slotDepth: 2 };
+export const SLOT_BORE_MIN_W = 0.6, SLOT_BORE_MAX_W = 5, SLOT_LEAST_FINGER = 0.8;
 export const HANDLE_MOUNTS = ['face', 'recess'];
 export const BEARING_RACES = ['closed', 'open'];   // 0.14 MW.138
 export const SPLINE_PIECES = ['shaft', 'hub', 'both'];
@@ -111,7 +115,7 @@ const FIELDS = {
   cablechain: ['width', 'height', 'wall', 'links', 'pitch', 'bend', 'pin', 'clearance', 'layer'],
   seatpad: ['size', 'length', 'width', 'height', 'draft', 'fillet', 'hole', 'depth', 'sink', 'wall'],   // 0.14 MW.525
   ...FANPLATE_FIELDS,   // 0.15 MW.646
-  clamp: ['pipe', 'play', 'wall', 'thick', 'width', 'gap', 'clearance', 'earLen', 'hole', 'cboreD', 'cboreDepth'],
+  clamp: ['pipe', 'play', 'wall', 'thick', 'width', 'gap', 'clearance', 'earLen', 'hole', 'cboreD', 'cboreDepth', 'standoffT', 'slotW', 'slotPitch', 'slotDepth'],
   handle: ['width', 'gripLen', 'bar', 'pin', 'clearance', 'notch', 'wall'],
   cableclip: ['cable', 'count', 'wall', 'mouth', 'width', 'gap', 'baseT', 'hole'],
   magnetpocket: ['magnetD', 'magnetH', 'clearance', 'wellD', 'wellH', 'cover', 'wall'],
@@ -175,6 +179,8 @@ export function splineShows(f, k) {
 export function cableclipShows(f, k) { return k === 'hole' ? f.baseStyle === 'screw' : true; }
 /** Whether Properties lists a clamp field now: the ring clamp's own, or the wall strap's. */
 export function clampShows(f, k) {
+  if (k === 'slotW' || k === 'slotPitch' || k === 'slotDepth') return f.clampStyle !== 'strap' && f.slots === true;   // MW.904
+  if (k === 'standoffT') return f.clampStyle === 'strap' && f.standoff === true;
   if (f.clampStyle !== 'strap') return !['thick', 'earLen', 'hole', 'cboreD', 'cboreDepth'].includes(k);
   if (k === 'wall' || k === 'gap' || k === 'clearance') return false;
   if (k === 'hole') return f.holeMode === 'typed';
@@ -297,7 +303,11 @@ registerParamField('hardware', 'ribAngle', { ...label('ribangle'), kind: 'angle'
 // 0.15: slots on the perforated board and the tongues for them; the open box's cup, label holder and grip notch (listed only while used)
 const only = (key, when, min = 1e-6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max: 1e6, when });
 const slotted = (f) => (f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots');
-for (const k of ['slotW', 'slotH', 'spacingUp']) only(k, slotted);
+for (const k of ['slotH', 'spacingUp']) only(k, slotted);
+const slottedBore = (f) => f.kind === 'clamp' && f.clampStyle !== 'strap' && f.slots === true;   // 0.16 MW.904: the clamp shares the name slotW
+only('slotW', (f) => slotted(f) || slottedBore(f));
+only('slotPitch', slottedBore); only('slotDepth', slottedBore);
+only('standoffT', (f) => f.kind === 'clamp' && f.clampStyle === 'strap' && f.standoff === true);
 for (const k of ['tongueT', 'tongueW', 'turnL']) only(k, (f) => f.kind === 'boardpegs' && f.pegStyle === 'slots');
 for (const k of BOX_NUMBERS) only(k, (f) => f.kind === 'openbox' && openboxShows(f, k), k === 'boxFlat' ? 0 : 1e-6);
 L('fanPitch', ['fanmount', 'fanblank'], 0); L('holeD', ['fanmount', 'fanblank', 'monitorplate', 'boardpegs', 'boardjoiner', 'boardpanel'], 0); L('openD', ['fanmount', 'fanblank'], 0); L('rib', ['fanmount']); L('air', ['fanmount']);   // 0.15 MW.646
@@ -1150,6 +1160,7 @@ export function readHardware(f, g, c) {
   need(f.collar === undefined || PULLEY_COLLARS.includes(f.collar), 'hardware.file.bad.choice');
   need(f.ribDraft === undefined || num(f.ribDraft, 0, 30), 'hardware.file.bad.size');
   for (const k of ['size', 'height', 'depth', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'length', 'width', 'thick', 'tip', 'hook', 'base', 'clearance', 'knuckle', 'pin', 'wall', 'gap', 'hole', 'fluteD', 'edgeS', 'skirt', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'first', 'pitch', 'slot', 'gussetT', 'plateH', 'radius', 'armAt', 'reach', 'bend', 'tipH', 'arm', 'lip', 'opening', 'od', 'ball', 'chamfer', 'root', 'toothH', 'toothW', 'entry', 'hubOd', 'hubLen', 'cable', 'baseT', 'pipe', 'play', 'gripLen', 'bar', 'notch', 'magnetD', 'magnetH', 'wellD', 'wellH', 'cover', 'cell', 'cellWall', 'rim', 'skin', 'bottom', 'run', 'bed', 'pieceLen', 'tongue', ...WALLMOUNT_NUMBERS, 'fanPitch', 'holeD', 'openD', 'rib', 'air']) {
+    if (k === 'standoff' && f.kind === 'clamp') continue;   // MW.904: the clamp's Stand-off plate is a tick under the board panel's name
     need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
   }
   need(f.lead === undefined || num(f.lead, 5, 85), 'hardware.file.bad.size');
@@ -1243,6 +1254,17 @@ export function readHardware(f, g, c) {
     out.clampStyle = 'strap';
     for (const k of Object.keys(STRAP_DEFAULTS)) out[k] = f[k] === undefined ? STRAP_DEFAULTS[k] : f[k];
   }
+  // 0.16 MW.904: written only when ticked. A value out of its limits opens and is refused in words by the feature.
+  if (f.kind === 'clamp' && f.clampStyle === 'strap' && f.standoff !== undefined && typeof f.standoff !== 'number') {
+    need(typeof f.standoff === 'boolean', 'hardware.file.bad.choice');
+    need(f.standoffT === undefined || num(f.standoffT, 0, BIG), 'hardware.file.bad.size');
+    if (f.standoff) Object.assign(out, { standoff: true, standoffT: f.standoffT ?? STANDOFF_DEFAULT_T });
+  }
+  if (f.kind === 'clamp' && f.clampStyle !== 'strap' && f.slots !== undefined) {
+    need(typeof f.slots === 'boolean', 'hardware.file.bad.choice');
+    for (const k of Object.keys(SLOT_BORE_DEFAULTS)) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
+    if (f.slots) { out.slots = true; for (const k of Object.keys(SLOT_BORE_DEFAULTS)) out[k] = f[k] ?? SLOT_BORE_DEFAULTS[k]; }
+  }
   if (f.kind === 'cablechain' && f.followClearance === true) out.followClearance = true;   // 0.15 MW.650
   if (f.kind === 'pulley' && f.drive === true) out.drive = true;   // MW.889: written only when on, so a part without it keeps its file as before
   if (f.kind === 'seatpad' && f.bumper !== undefined && f.bumper !== null) {   // 0.15 MW.649: written only when used
@@ -1295,6 +1317,9 @@ export const usesCornersNutPipes = (part) => part.features.some((f) => (f.type =
 
 /** 0.15: a pipe clamp as a wall strap: an older PartCraft would drop the style and build a ring, so the file says its version. */
 export const usesWallStrap = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp' && f.clampStyle === 'strap');
+/** 0.16 MW.904: a stand-off plate, a slotted bore, or a wall strap with two pipes or more screws: an older PartCraft would drop them. */
+export const usesClampPlateSlots = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp'
+  && (f.clampStyle === 'strap' ? f.standoff === true || f.screws > 1 || f.pipe2 > 0 : f.slots === true));
 /** Hex nut across flats and thickness (ISO 4032 style, mm) for the screws a clamp can take. */
 export const NUTS = { M3: { af: 5.5, t: 2.4 }, M4: { af: 7, t: 3.2 }, M5: { af: 8, t: 4 }, M6: { af: 10, t: 5 }, M8: { af: 13, t: 6.5 } };
 export const CLAMP_LENGTHS = [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100];   // the usual screw lengths
@@ -1327,14 +1352,42 @@ export function clampSecond(f) {
   return { g, g2, back, apart };
 }
 
-/** The wall strap's sizes (mm). The pipe's axis is z at (0, ri); the wall is the plane y = 0 and the ears lie on it, out to ±half. */
+/**
+ * The wall strap's sizes (mm). The pipe's axis is z at (0, ri); the wall is the plane y = 0 and the ears lie on it, from x0 to x1.
+ * 0.16 MW.904: a second pipe sits at x = apart, the two sharing a middle ear `earLen` long; `holesX` are the screw columns and `zs` the
+ * screws' places along the pipe; with a stand-off plate (`plateT` thick, else 0) the band and its ears stand that far off the wall.
+ */
 export function strapGeometry(f) {
   const o = { ...STRAP_DEFAULTS, ...Object.fromEntries(Object.keys(STRAP_DEFAULTS).filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) };
   const ri = (f.pipe + f.play) / 2, Ro = ri + f.thick, s = SCREWS[f.screw], typed = f.holeMode === 'typed';
   const hole = typed ? f.hole : s ? s.clear : NaN;
   const cboreD = o.cboreD > 0 ? o.cboreD : typed ? 2 * f.hole : s ? 2 * s.d + 0.4 : NaN;
   const cboreDepth = o.cboreDepth > 0 ? o.cboreDepth : f.thick / 2;
-  return { ri, Ro, hole, cbore: o.cbore === true, cboreD, cboreDepth, earLen: o.earLen, half: Ro + o.earLen, holeAt: Ro + o.earLen / 2, head: o.cbore === true ? cboreD : hole };
+  const half = Ro + o.earLen, holeAt = Ro + o.earLen / 2, head = o.cbore === true ? cboreD : hole;
+  const two = f.pipe2 > 0, ri2 = two ? (f.pipe2 + f.play) / 2 : 0, Ro2 = two ? ri2 + f.thick : 0, apart = two ? Ro + o.earLen + Ro2 : 0;
+  const n = f.screws || 1, e = CLAMP_LEAST_WALL + head / 2, zs = n === 1 ? [f.width / 2] : Array.from({ length: n }, (_, i) => e + i * (f.width - 2 * e) / (n - 1));
+  return { ri, Ro, hole, cbore: o.cbore === true, cboreD, cboreDepth, earLen: o.earLen, half, holeAt, head,
+    ri2, Ro2, apart, screws: n, zs, x0: -half, x1: two ? apart + Ro2 + o.earLen : half,
+    holesX: two ? [-holeAt, holeAt, apart + Ro2 + o.earLen / 2] : [-holeAt, holeAt], plateT: f.standoff === true ? f.standoffT : 0 };
+}
+
+/**
+ * 0.16 MW.904: the grooves of a slotted bore of radius `ri` (ring outside `Ro`). `n` = the whole number of places that fits the circle at
+ * about `slotPitch`, evenly spread and mirrored about the slit; `pitch` their true spacing on the circle. `angles` (radians from the slit)
+ * are the places cut: none comes within one slot width of where an ear (or the split, with two halves) meets the ring.
+ */
+export function slotPlaces(f, ri, Ro) {
+  const w = f.slotW, n = Math.max(1, Math.round(2 * Math.PI * ri / f.slotPitch)), pitch = 2 * Math.PI * ri / n;
+  const et = (NUTS[f.screw]?.t ?? 0) + f.clearance + f.wall, root = f.pieces === 2 ? et : f.gap / 2 + et;
+  const keep = ri * Math.asin(Math.min(1, root / Ro)) + 1.5 * w - 1e-9;
+  const all = Array.from({ length: n }, (_, k) => (k + 0.5) * 2 * Math.PI / n);
+  const angles = all.filter((a) => {
+    const fromSlit = ri * Math.min(a, 2 * Math.PI - a), fromSplit = f.pieces === 2 ? ri * Math.abs(a - Math.PI) : Infinity;
+    return Math.min(fromSlit, fromSplit) >= keep;
+  });
+  // two halves: each half holds the grooves of its own side (B is A turned or mirrored)
+  const count = f.pieces === 2 ? 2 * angles.filter((a) => a < Math.PI).length : angles.length;
+  return { n, pitch, finger: pitch - w, angles, count };
 }
 
 function strapProblem(f, pos, nn) {
@@ -1348,6 +1401,24 @@ function strapProblem(f, pos, nn) {
   const need = g.head + CLAMP_LEAST_WALL;
   if (g.earLen < need - 1e-9) return ['hardware.err.strap_ear', { min: R6(need) }];
   if (f.width < need - 1e-9) return ['hardware.err.strap_width', { min: R6(need) }];
+  if (!nn(f.pipe2 ?? 0) || !CLAMP_SCREWS.includes(f.screws ?? 1)) return ['hardware.err.positive'];
+  const across = g.screws * g.head + (g.screws + 1) * CLAMP_LEAST_WALL;
+  if (g.screws > 1 && f.width < across - 1e-9) return ['hardware.err.clamp_screws', { min: R6(across), n: g.screws, screw: f.holeMode === 'typed' ? R6(g.hole) + ' mm' : f.screw }];
+  if (f.standoff === true && !(f.standoffT >= STANDOFF_MIN - 1e-9 && f.standoffT <= STANDOFF_MAX + 1e-9)) return ['hardware.err.standoff_t', { min: STANDOFF_MIN, max: STANDOFF_MAX }];
+  return null;
+}
+
+/** 0.16 MW.904: the Slotted bore's limits. */
+function slotsProblem(f, pos) {
+  if (!(f.slotW >= SLOT_BORE_MIN_W - 1e-9 && f.slotW <= SLOT_BORE_MAX_W + 1e-9)) return ['hardware.err.slot_width', { min: SLOT_BORE_MIN_W, max: SLOT_BORE_MAX_W }];
+  if (!(pos(f.slotPitch) && pos(f.slotDepth))) return ['hardware.err.positive'];
+  const deep = f.wall - CLAMP_LEAST_WALL;
+  if (f.slotDepth > deep + 1e-9) return ['hardware.err.slot_deep', { max: R6(Math.max(0, deep)), least: CLAMP_LEAST_WALL }];
+  for (const d of f.pipe2 > 0 ? [f.pipe, f.pipe2] : [f.pipe]) {
+    const ri = (d + f.play) / 2, p = slotPlaces(f, ri, ri + f.wall);
+    if (p.finger < SLOT_LEAST_FINGER - 1e-9) return ['hardware.err.slot_finger', { finger: +Math.max(0, p.finger).toFixed(3), min: SLOT_LEAST_FINGER }];
+    if (!p.count) return ['hardware.err.slot_none'];
+  }
   return null;
 }
 
@@ -1366,15 +1437,20 @@ function clampProblem(f, pos, nn) {
     if (!SCREWS[f.footScrew] || !NUTS[f.footScrew]) return ['hardware.err.clamp_screw'];
     if (f.width < g.dk + 2 * f.wall - 1e-9) return ['hardware.err.clamp_foot', { min: R6(g.dk + 2 * f.wall) }];
   }
-  return null;
+  return f.slots === true ? slotsProblem(f, pos) : null;
 }
 
 /** The note Properties shows: the screw and nut that fit, the ring's sizes. */
 export function clampFacts(f) {
-  if (f.clampStyle === 'strap') { const s = strapGeometry(f); return { ...s, ringId: f.pipe + f.play, long: 2 * s.half, high: s.ri + s.Ro }; }
+  if (f.clampStyle === 'strap') {
+    const s = strapGeometry(f);
+    return { ...s, ringId: f.pipe + f.play, long: s.x1 - s.x0, high: s.plateT + Math.max(s.ri + s.Ro, s.ri2 + s.Ro2), ...(s.apart ? { ringId2: f.pipe2 + f.play } : {}), total: s.holesX.length * s.screws };
+  }
   const g = clampGeometry(f);
   const two = clampSecond(f);
+  const bore = f.slots === true && f.slotPitch > 0 && f.slotW > 0 ? slotPlaces(f, g.ri, g.Ro) : null;
   return { ...g, screw: f.screw, nutT: NUTS[f.screw]?.t, ringId: f.pipe + f.play, ringOd: 2 * g.Ro, pieces: f.pieces,
+    ...(bore ? { slotCount: bore.count, slotSpacing: bore.pitch, slotCount2: two ? slotPlaces(f, two.g2.ri, two.g2.Ro).count : 0 } : {}),
     ...(two ? { ringId2: f.pipe2 + f.play, apart: two.apart, total: f.screws > 0 ? f.screws : 1 } : {}) };
 }
 

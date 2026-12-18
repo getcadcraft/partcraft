@@ -213,6 +213,11 @@
             "spdx": "MIT",
             "url": "https://github.com/gkjohnson/three-mesh-bvh"
         },
+        "typescript": {
+            "name": "TypeScript (compiler, for checking scripts)",
+            "spdx": "Apache-2.0",
+            "url": "https://github.com/microsoft/TypeScript"
+        },
         "varela-round-font": {
             "name": "Varela Round (font)",
             "spdx": "OFL-1.1",

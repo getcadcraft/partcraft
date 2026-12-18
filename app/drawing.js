@@ -25,7 +25,7 @@ import { screwValues, FIT_KINDS } from './screw-sizes.js';   // 0.14 MW.159
 import { holeThread } from './design-features.js';
 import { gripText } from './rivet-nut.js';   // 0.15 MW.734
 import { MAX_REVISIONS, nameFeatures } from './part.js';
-import { sheetsOf, viewIds, viewSheet, addedView, layoutOf, alignOf, parentOf, breaksFor, viewNameOf } from './drawing-model.js';   // ORS4.12: the saved model
+import { sheetsOf, viewIds, viewSheet, addedView, layoutOf, alignOf, defaultAlign, parentOf, breaksFor, viewNameOf } from './drawing-model.js';   // ORS4.12: the saved model
 import { viewMap, paperSize } from './drawing-map.js';
 import { basisOf, foldSide, sectionSight, recipeOf, breakoutRecipe, turnPoint, geometryViews, withFaces } from './drawing-views.js';
 import { outlinePoly, clipToPoly, dropStepLines, joinAtSteps } from './drawing-shapes2d.js';   // 0.14 MW.193
@@ -1103,7 +1103,7 @@ function composeSheetIn(data, { name = t('model.drawing.default_name'), date = n
     for (const s of tries) {
       const [w, h] = sizeAt(en, s);
       let spot = null;
-      const a = al?.axis === 'fold' && parent && Math.abs(parent.s - s) < 1e-12 ? paperSide(id) : null;
+      const a = (al?.axis === 'fold' || (!al && en.lay.free && defaultAlign(drawing, id))) && parent && Math.abs(parent.s - s) < 1e-12 ? paperSide(id) : null;   // MW.897: a view not lined up is still first placed on its own side
       if (a) {
         const m = viewMap({ x: 0, y: 0, s, box: en.box, basis: en.basis, breaks: en.breaks });
         spot = alongSpot(area, taken, w, h, m.toSheet(0, 0), parent.toSheet(0, 0), a);

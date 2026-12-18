@@ -1,5 +1,5 @@
 ---
-title: Ein Bauteil gemeinsam mit Live TeamWork modellieren
+title: Ein Bauteil gemeinsam mit TeamWork modellieren
 summary: Was sich in PartCraft ändert, während Sie in einer Live-TeamWork-Sitzung aus CadCraft Studio sind: die Features aller in einem Baum, jedes Fenster baut denselben Volumenkörper, Ihr eigenes Rückgängig und das Beitreten aus einem Browser im selben Netzwerk.
 keywords: live, live teamwork, studio live, gemeinsam, zusammenarbeiten, sitzung, live teilen, beitreten, feature-baum, historie, neu aufbauen, cursor, zeiger, einander sehen, namen, farbe, auswahl, rückgängig, host
 from: 1809b96c

@@ -12,7 +12,7 @@
  *          stock {kind box|cylinder, mode offset|fixed, side, top, bottom (offsets, mm), size [x,y,z] (fixed), r (cylinder)},
  *          material (cam-tools MATERIALS key), machine {post fanuc|grbl|linuxcnc|heidenhain|custom:id, preset (a ready machine entry, cam-machines.js, or empty), maxRpm, rapid (mm/min), toolChange (s)},
  *          program (number), coolant flood|mist|off}
- *   op    {id, type face|pocket|adaptive|contour|drill|chamfer|parallel|scallop, name, tool (tool id), suppressed, geo {faces:[FaceRef], edges:[EdgeRef]},
+ *   op    {id, type face|pocket|adaptive|contour|drill|chamfer|parallel|scallop|blend, name, tool (tool id), suppressed, geo {faces:[FaceRef], edges:[EdgeRef]},
  *          params {...} (OP_PARAMS), orient null | {tilt, turn} (degrees: the tool direction for this operation, cam-kin.js)}
  *
  * 0.11 Track CAM: more operation types (OP_GROUPS says which family each belongs to) — rough3d, rest3d (cam-rough3d.js), five,
@@ -26,6 +26,7 @@
  */
 import { boundaryLoops } from './faces.js';
 import { findFace, findEdge } from './brep.js';
+import { edgePath } from './cam-blend.js';
 import * as O from './cam-offset.js';
 import { readTool, starterLibrary, MATERIALS } from './cam-tools.js';
 import { parsePost } from './cam-postdef.js';
@@ -38,6 +39,7 @@ import { machineById } from './cam-machines.js';   // 0.14 MW.428: the ready mac
 import { cleanTabAt } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
 import { LEAD_KINDS } from './cam-lead.js';   // 0.15 MW.742
 import { sheetOf } from './cam-2d.js';   // 0.14 MW.275: a job cut straight from a drawing, with no solid
+import { readFixtures } from './cam-fixtures.js';   // 0.16 MW.993
 import { cleanPattern, placesOf } from './cam-pattern.js';   // 0.15 MW.727: the same part at more places
 
 export const STUDY_VERSION = 1;
@@ -66,7 +68,7 @@ export const POSTS = {
 export const OP_TYPES = {
   get face() { return t('mfg.op.face'); }, get pocket() { return t('mfg.op.pocket'); }, get adaptive() { return t('mfg.op.adaptive'); },
   get contour() { return t('mfg.op.contour'); }, get drill() { return t('mfg.op.drill'); }, get chamfer() { return t('mfg.op.chamfer'); },
-  get parallel() { return t('mfg.op.parallel'); }, get scallop() { return t('mfg.op.scallop'); },
+  get parallel() { return t('mfg.op.parallel'); }, get scallop() { return t('mfg.op.scallop'); }, get blend() { return t('mfg.op.blend'); },
   get rough3d() { return t('mfg.op.rough3d'); }, get rest3d() { return t('mfg.op.rest3d'); },
   get five() { return t('mfg.op.five'); }, get rotary() { return t('mfg.op.rotary'); },
   get turnface() { return t('mfg.op.turnface'); }, get turnrough() { return t('mfg.op.turnrough'); }, get turnfinish() { return t('mfg.op.turnfinish'); },
@@ -76,7 +78,7 @@ export const OP_TYPES = {
 };
 /** The family of each operation type: mill (3 axes, may be given a tilted tool direction), multi (the rotary axes move while cutting), turn (lathe), probe. */
 export const OP_GROUPS = {
-  face: 'mill', pocket: 'mill', adaptive: 'mill', contour: 'mill', drill: 'mill', chamfer: 'mill', parallel: 'mill', scallop: 'mill', rough3d: 'mill', rest3d: 'mill',
+  face: 'mill', pocket: 'mill', adaptive: 'mill', contour: 'mill', drill: 'mill', chamfer: 'mill', parallel: 'mill', scallop: 'mill', blend: 'mill', rough3d: 'mill', rest3d: 'mill',
   five: 'multi', rotary: 'multi',
   turnface: 'turn', turnrough: 'turn', turnfinish: 'turn', turngroove: 'turn', turnpart: 'turn', turnthread: 'turn', turndrill: 'turn',
   probe: 'probe',
@@ -150,6 +152,8 @@ export const OP_PARAMS = {
   // 0.7 LC.15, 3D finishing of the whole model (cam-finish.js): stepover × D; tolerance, leave and bottom in mm; angles in degrees
   parallel: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], angle: [0, 180, 0], leave: [0, 20, 0], zigzag: true, slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
   scallop: { ...HF, height: [0.001, 1, 0.02], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], from: ['edge', 'top'], climb: true, slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
+  // 0.16: passes blended between lines of picked edges (cam-blend.js): stepover × D; along = the passes run like the lines
+  blend: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], zigzag: true, along: true },
   // 0.11 CAM.1/CAM.2, 3D roughing and rest machining (cam-rough3d.js): stepover × D; minStock = stock thinner than this is not worth a pass (mm)
   rough3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.5], stepdown: [0.05, 100, 2], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0, 20, 0.05], flats: true },
   rest3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.4], stepdown: [0.05, 100, 1], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0.01, 20, 0.5], flats: true },
@@ -211,6 +215,12 @@ export function readSketchGeo(g) {
   };
   const depth = g.depth === null || g.depth === undefined ? null : numIn(g.depth, 0.001, 10000, t('mfg.sk.depth'));
   return { id: g.id, loops, side: pick(g.side, ['outside', 'inside', 'on']), use: pick(g.use, ['main', 'detail']), depth };
+}
+
+/** 0.16: the order of a Blend's lines and their Reverse ticks: a list of edge picks (one edge of each line), from untrusted data. */
+export function readBlendLines(a) {
+  if (!Array.isArray(a) || a.length > 200) throw new Error(t('mfg.study.geo_list'));
+  return a.map((r) => ({ ...readEdgeRef(r), ...(r.rev ? { rev: true } : {}) }));
 }
 
 /** 0.14 MW.308: the side of each outline picked on the solid (a list beside the edge picks): '' = automatic. */
@@ -328,8 +338,11 @@ export function readSetup(j) {
     coolant: ['flood', 'mist', 'off'].includes(j.coolant) ? j.coolant : 'flood',
   };
   if (!Number.isInteger(s.program)) throw new Error(t('mfg.study.program_whole'));
+  if (typeof j.note === 'string') { const n = j.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, 400); if (n.trim()) s.note = n; }   // 0.16 MW.902: notes for the operator, written only when typed
+  if (j.holdPost === false) s.holdPost = false;   // 0.16 MW.901: written only when the hold is switched off
   if (j.sides !== undefined && j.sides !== null) s.sides = readTwoSides(j.sides);   // 0.14 MW.476: written only when used
   if (j.pattern !== undefined && j.pattern !== null) s.pattern = cleanPattern(j.pattern);   // 0.15 MW.727: written only when used
+  if (j.fixtures !== undefined && j.fixtures !== null) { const f = readFixtures(j.fixtures); if (f.length) s.fixtures = f; }   // 0.16 MW.993: written only when used
   return s;
 }
 
@@ -409,7 +422,7 @@ export function readStudy(j) {
     const restOf = flat && typeof o.restOf === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(o.restOf) ? o.restOf : null;
     return {
       id: o.id, type: o.type, name: clean(o.name) || OP_TYPES[o.type], tool: o.tool ?? null, suppressed: !!o.suppressed,
-      geo: { faces: (geo.faces || []).map(readFaceRef), edges: (geo.edges || []).map(readEdgeRef), ...(flat && geo.sketch ? { sketch: readSketchGeo(geo.sketch) } : {}), ...(o.type === 'contour' && Array.isArray(geo.sides) && geo.sides.length ? { sides: readSides(geo.sides) } : {}) },
+      geo: { faces: (geo.faces || []).map(readFaceRef), edges: (geo.edges || []).map(readEdgeRef), ...(flat && geo.sketch ? { sketch: readSketchGeo(geo.sketch) } : {}), ...(o.type === 'contour' && Array.isArray(geo.sides) && geo.sides.length ? { sides: readSides(geo.sides) } : {}), ...(o.type === 'blend' && geo.lines !== undefined && !(Array.isArray(geo.lines) && !geo.lines.length) ? { lines: readBlendLines(geo.lines) } : {}) },
       params: readParams(o.type, o.params), orient: canTilt(o.type) ? readOrient(o.orient) : null,
       ...(restOf ? { restOf } : {}),
       ...(o.side === 'b' ? { side: 'b' } : {}),
@@ -694,6 +707,7 @@ export function machineModel(regen, setup, orient = null, side = 'a') {
     heightAt, topPlane, trianglesIn, materialBelow, faceLoops, cylinderInfo, holes, edgeLoop, isFloor,
     faceIndex: (ref) => findFace(regen.faces, ref),   // world-space refs (FaceRef/EdgeRef) → index, −1 when gone
     edgeIndex: (ref) => findEdge(regen.edges, ref),
+    edgePath: (k) => edgePath(regen.edges[k])?.map(toM) || null,   // an edge's own shape, seen from the machine
   };
 }
 

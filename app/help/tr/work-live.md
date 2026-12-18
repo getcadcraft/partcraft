@@ -1,13 +1,13 @@
 ---
-title: Live TeamWork ile bir parçayı birlikte modelleme
-summary: CadCraft Studio'daki bir Live TeamWork oturumundayken PartCraft'ta neyin değiştiği: herkesin özellikleri tek bir ağaçta, her pencerede aynı katının oluşturulması, kendi geri almanız ve aynı ağdaki bir tarayıcıdan katılma.
+title: TeamWork ile bir parçayı birlikte modelleme
+summary: CadCraft Studio'daki bir TeamWork oturumundayken PartCraft'ta neyin değiştiği: herkesin özellikleri tek bir ağaçta, her pencerede aynı katının oluşturulması, kendi geri almanız ve aynı ağdaki bir tarayıcıdan katılma.
 keywords: live, live teamwork, studio live, birlikte, birlikte çalışma, oturum, paylaş, katıl, özellik ağacı, geçmiş, yeniden oluşturma, imleç, işaretçi, birbirini görme, adlar, renk, seçim, geri alma, ev sahibi
 from: 1809b96c
 ---
 
 ## Öğrenecekleriniz
 
-Birkaç kişi aynı anda bir parçayı modellerken parçaya ne olduğu. CadCraft Studio, Live TeamWork oturumunu başlatır ve bu oturumlara katılır (Paylaş, Katıl); bu sayfa parçanın kendisi hakkındadır.
+Birkaç kişi aynı anda bir parçayı modellerken parçaya ne olduğu. CadCraft Studio, TeamWork oturumunu başlatır ve bu oturumlara katılır (Paylaş, Katıl); bu sayfa parçanın kendisi hakkındadır.
 
 ## Herkes aynı anda modeller
 

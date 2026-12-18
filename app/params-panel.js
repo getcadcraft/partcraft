@@ -51,6 +51,7 @@ import { literal, formatNumber, parse as parseExpr } from './expr.js';
 import * as CR from './config-rules.js';   // 0.14 MW.145
 import { partToScript, scriptToPart, ScriptError } from './script.js';
 import { startRecording, recorded, stepCount, recordedText, recordedFile } from './script-record.js';   // 0.14 MW.402
+import { stepsToPython } from './script-python.js';   // MW.913: the same steps as Python
 import { grammarFiles } from './script-grammar.js';   // 0.14 MW.135
 import * as CF from './configs.js';
 import * as CS from './config-scale.js';   // 0.14 MW.378
@@ -1050,28 +1051,38 @@ export function mountParams(host) {
     host.download(s.text, host.fileBase() + '.pcscript', 'text/plain');
     host.status(t('ui.params.script.saved', { file: host.fileBase() + '.pcscript' }));
   }
+  // 0.16 MW.935: the one-line form; a part that keeps more than a chain can say is told why and nothing is saved
+  function saveChain() {
+    let s;
+    try { s = partToScript(host.part(), { chain: true }); } catch (e) { if (!(e instanceof ScriptError)) throw e; host.status(e.message, true); return; }
+    host.download(s.text, host.fileBase() + '.pcscript', 'text/plain');
+    host.status(t('ui.params.script.saved_chain', { file: host.fileBase() + '.pcscript' }));
+  }
   // 0.14 MW.402: Record steps. Nothing listens to edits: Stop (and every redraw) compares the part with what it was at Record.
   let rec = null;       // { state, part } while recording
-  let recBox = null;    // after Stop: { part, text, file, none }
+  let recBox = null;    // after Stop: { part, text, file, py, none }
+  let recLang = 'script';   // MW.913: 'script' or 'python', kept until the app is closed
   const recNow = () => { const part = host.part(); return { part, r: recorded(rec.state, part) }; };
   function startRec() { recBox = null; rec = { state: startRecording(host.part()), part: host.part() }; render(); }
   function stopRec() {
     const { part, r } = recNow();
+    const { state } = rec;
     rec = null;
     const n = stepCount(r);
-    recBox = { part, text: n ? recordedText(part, r) : '', file: n ? recordedFile(part, r) : '', none: !n };
+    recBox = { part, text: n ? recordedText(part, r) : '', file: n ? recordedFile(part, r) : '', py: n ? stepsToPython(part, r, state) : null, none: !n };
     render();
   }
   function discardRec() { recBox = null; render(); }
   async function copyRec() {
     let ok = true;
-    try { await navigator.clipboard.writeText(recBox.text); } catch { ok = false; }
+    try { await navigator.clipboard.writeText(recLang === 'python' ? recBox.py.text : recBox.text); } catch { ok = false; }
     host.status(t(ok ? 'ui.params.record.copied' : 'analysis.point.copy_refused'), !ok);
   }
   function saveRec() {
-    const name = host.fileBase() + '-steps.pcscript';
-    host.download(recBox.file, name, 'text/plain');
-    host.status(t('ui.params.record.saved', { file: name }));
+    const python = recLang === 'python';
+    const name = host.fileBase() + (python ? '-steps.py' : '-steps.pcscript');
+    host.download(python ? recBox.py.text : recBox.file, name, python ? 'text/x-python' : 'text/plain');
+    host.status(t(python ? 'ui.params.record.saved_py' : 'ui.params.record.saved', { file: name }));
   }
   function recordBlock() {
     const kids = [];
@@ -1083,11 +1094,16 @@ export function mountParams(host) {
     if (recBox) {
       kids.push(el('div', { className: 'pc-rec-box', dataset: { recBox: '' } },
         el('p', { className: 'pc-props-sub' }, t('ui.params.record.title')),
+        recBox.none ? null : el('label', { className: 'pc-muted' }, t('ui.params.record.lang') + ' ',
+          el('select', { className: 'pc-input', dataset: { recLang: '' }, onchange: (e) => { recLang = e.target.value; render(); } },
+            el('option', { value: 'script', ...(recLang === 'script' ? { selected: '' } : {}) }, t('ui.params.record.lang_script')),
+            el('option', { value: 'python', ...(recLang === 'python' ? { selected: '' } : {}) }, t('ui.params.record.lang_python')))),
         recBox.none ? el('p', { className: 'pc-muted', dataset: { recEmpty: '' } }, t('ui.params.record.empty'))
-          : el('textarea', { className: 'pc-input', readonly: '', rows: 10, spellcheck: 'false', style: 'width:100%;font-family:monospace;font-size:12px', 'aria-label': t('ui.params.record.text_label'), dataset: { recText: '' } }, recBox.text),
+          : el('textarea', { className: 'pc-input', readonly: '', rows: 10, spellcheck: 'false', style: 'width:100%;font-family:monospace;font-size:12px', 'aria-label': t(recLang === 'python' ? 'ui.params.record.text_label_py' : 'ui.params.record.text_label'), dataset: { recText: '' } }, recLang === 'python' ? recBox.py.text : recBox.text),
+        !recBox.none && recLang === 'python' && recBox.py.skipped ? el('p', { className: 'pc-muted', role: 'status', dataset: { recSkipped: String(recBox.py.skipped) } }, t('ui.params.record.not_recorded', { n: recBox.py.skipped })) : null,
         el('div', { className: 'pc-actions' },
           recBox.none ? null : el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: copyRec, dataset: { recCopy: '' } }, t('ui.params.record.copy')),
-          recBox.none ? null : el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveRec, dataset: { recSave: '' } }, t('ui.params.record.save')),
+          recBox.none ? null : el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveRec, dataset: { recSave: '' } }, t(recLang === 'python' ? 'ui.params.record.save_py' : 'ui.params.record.save')),
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: discardRec, dataset: { recDiscard: '' } }, t('ui.params.record.discard')))));
     }
     return kids;
@@ -1098,11 +1114,16 @@ export function mountParams(host) {
     for (const f of [gbnf, schema]) host.download(f.text, f.name, f.type);
     host.status(t('ui.params.grammar.saved', { gbnf: gbnf.name, schema: schema.name }));
   }
-  function openScript(file) {
-    const rd = new FileReader();
-    rd.onload = async () => {
+  async function openScript(picked) {
+      // 0.16 MW.933: several files at once: the script and what it names (component libraries, STEP files)
+      const texts = new Map();
+      for (const x of picked) texts.set(x.name, await x.text());
+      const scripts = picked.filter((x) => /\.pcscript$/i.test(x.name));
+      const named = (x) => [...texts.values()].some((body) => body.split('\n').some((l) => /^import\s/.test(l) && l.includes(x.name)));
+      const file = scripts.find((x) => !named(x)) || scripts[0] || picked[0];
+      const readFile = (path) => { const hit = texts.get(path.split(/[\\/]/).pop()); if (hit === undefined) throw new Error(t('xch.script.comp.needs_file', { file: path })); return hit; };
       let r;
-      try { r = scriptToPart(String(rd.result)); } catch (e) {
+      try { r = scriptToPart(texts.get(file.name), { readFile }); } catch (e) {
         const msg = e instanceof ScriptError ? e.errors.slice(0, 3).map((x) => (x.line ? t('ui.params.script.line', { line: x.line, message: x.message }) : x.message)).join(' ') : e.message;
         host.status(t('ui.params.script.cannot', { file: file.name, error: msg }), true);
         await host.ask({ title: t('ui.params.script.cannot_title', { file: file.name }), text: msg, buttons: [['cancel', t('ui.params.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
@@ -1110,8 +1131,6 @@ export function mountParams(host) {
       }
       await host.openText(JSON.stringify(r.part), file.name);
       if (r.warnings.length) host.status(r.warnings.map((w) => (w.line ? t('ui.params.script.line', { line: w.line, message: w.message }) : w.message)).join(' '), true);
-    };
-    rd.readAsText(file);
   }
 
   // ---------------------------------------------------------------- rollback both ways
@@ -1207,6 +1226,17 @@ export function mountParams(host) {
       const note = el('input', { type: 'text', className: 'pc-input', value: v.note, maxLength: 200, 'aria-label': t('ui.params.var.note_on', { name: v.name }), placeholder: t('ui.params.col.note') });
       note.addEventListener('change', () => setVarFrom(v.name, { note: note.value }));
       const guess = v.from?.kind === 'guess';
+      const m = v.measure;   // 0.16 MW.899: measured on the part: no box to type in, its own line instead of the source line
+      const shownValue = !m ? '' : m.kind === 'angle' ? vshow(v.value) + '°' : vshow(v.value);
+      const mark = m ? el('span', { className: 'pc-measured', tabIndex: 0, title: t('measured.tip', { what: host.measured.describe(m) }), dataset: { measuredMark: v.name } }, el('i', { className: 'bi bi-rulers', 'aria-hidden': 'true' }), ' ', t('measured.mark')) : null;
+      const measuredRow = m ? el('tr', { className: 'pc-psource pc-pmeasured', dataset: { sourceOf: v.name } }, el('td', { colSpan: 6 },
+        el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('measured.line', { what: host.measured.describe(m) })),
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('measured.show_title', { name: v.name }), dataset: { measuredShow: v.name }, onclick: () => { const r = host.measured.show(v.name); if (!r.ok) host.status(r.error, true); } }, t('measured.show')),
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('measured.stop_title', { name: v.name }), dataset: { measuredStop: v.name }, onclick: () => {
+            host.measured.hide();
+            const r = edit(t('measured.undo.stop', { name: v.name }), (p) => host.measured.stop(p, v.name));
+            host.status(r.ok === false ? r.error : t('measured.stopped', { name: v.name }), r.ok === false);
+          } }, t('measured.stop'))))) : null;
       const kind = el('select', { className: 'pc-select', 'aria-label': t('guess.source_of', { name: v.name }), dataset: { sourceKind: v.name } },
         ...['', ...PR.SOURCE_KINDS].map((k) => el('option', { value: k, selected: k === (v.from?.kind || '') }, t('guess.kind.' + (k || 'none')))));
       const how = el('input', { type: 'text', className: 'pc-input', value: v.from?.how || '', maxLength: PR.LIMITS.how, hidden: !v.from, 'aria-label': t('guess.how_of', { name: v.name }), placeholder: t('guess.how_ph'), dataset: { sourceHow: v.name } });
@@ -1224,7 +1254,7 @@ export function mountParams(host) {
         return inp;
       };
       const web = v.from?.link && /^https?:\/\//i.test(v.from.link) ? el('a', { href: v.from.link, target: '_blank', rel: 'noopener noreferrer', className: 'pc-psource-open', 'aria-label': t('src.open_of', { name: v.name }), dataset: { sourceOpen: v.name } }, t('src.open')) : null;   // i18n-ignore: rel attribute
-      const refs = v.from && !guess ? el('tr', { className: 'pc-psource-ref', dataset: { sourceRefOf: v.name } }, el('td', { colSpan: 6 },
+      const refs = v.from && !guess && !m ? el('tr', { className: 'pc-psource-ref', dataset: { sourceRefOf: v.name } }, el('td', { colSpan: 6 },
         el('div', { className: 'pc-psource-box' }, refField('link', PR.LIMITS.link), web, refField('page', PR.LIMITS.page), refField('quote', PR.LIMITS.quote)))) : null;
       const source = el('tr', { className: 'pc-psource' + (guess ? ' is-guess' : ''), dataset: { sourceOf: v.name } }, el('td', { colSpan: 6 },
         el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('ui.params.col.source')), kind, how,
@@ -1234,7 +1264,7 @@ export function mountParams(host) {
       const slide = driving && PR.cleanSlider(PR.varByName(part.params, v.name).slider) ? sliderRow(v, val) : null;
       const settings = driving && sliderForm.has(v.name) ? sliderFormRow(v) : null;
       return [el('tr', { className: [v.error ? 'is-error' : '', guess ? 'is-guess' : ''].filter(Boolean).join(' '), dataset: { var: v.name } },
-        el('td', {}, name, guess ? guessMark([v.name]) : null), el('td', {}, expr, rests.length ? guessMark(rests) : null), el('td', {}, val, v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, note),
+        el('td', {}, name, guess ? guessMark([v.name]) : null), el('td', {}, m ? mark : expr, rests.length ? guessMark(rests) : null), el('td', {}, m ? el('span', { className: 'pc-pmval', dataset: { measuredValue: v.name } }, shownValue) : val, v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, note),
         el('td', { className: 'pc-pscalecol' }, (() => {   // 0.14 MW.378: Scales or Keeps (a length only); the reason on hover when it cannot be switched
           const m = marks.get(v.name) || { mark: 'keeps', locked: true, why: 'nolength' }, on = m.mark === 'scales';
           const tip = m.locked ? t('mw378.why.' + m.why) : t(on ? 'mw378.tip_scales' : 'mw378.tip_keeps', { name: v.name });
@@ -1247,7 +1277,7 @@ export function mountParams(host) {
           el('button', { type: 'button', className: 'pc-linkbtn pc-pfav' + (v.fav ? ' is-on' : ''), title: t('share.fav', { name: v.name }), 'aria-label': t('share.fav', { name: v.name }), 'aria-pressed': String(v.fav), onclick: () => setVarFrom(v.name, { fav: !v.fav }), dataset: { fav: v.name } }, el('i', { className: 'bi bi-star' + (v.fav ? '-fill' : ''), 'aria-hidden': 'true' })))),
       ...(slide ? [slide] : []),
       ...(settings ? [settings] : []),
-      source,
+      measuredRow || source,
       ...(refs ? [refs] : []),
       ...(ask ? [ask] : []),
       usedRow(v.name, v.group)];
@@ -1436,13 +1466,13 @@ export function mountParams(host) {
     out.push(rulesBlock());
 
     // script
-    const scIn = el('input', { type: 'file', className: 'visually-hidden', accept: '.pcscript,text/plain', tabIndex: -1, 'aria-hidden': 'true', dataset: { scriptFile: '' } });
-    scIn.addEventListener('change', () => { const f = scIn.files[0]; scIn.value = ''; if (f) openScript(f); });
+    const scIn = el('input', { type: 'file', className: 'visually-hidden', accept: '.pcscript,.step,.stp,text/plain', multiple: true, tabIndex: -1, 'aria-hidden': 'true', dataset: { scriptFile: '' } });
+    scIn.addEventListener('change', () => { const picked = [...scIn.files]; scIn.value = ''; if (picked.length) openScript(picked); });
     const sfIn = el('input', { type: 'file', className: 'visually-hidden', accept: '.json,application/json', tabIndex: -1, 'aria-hidden': 'true', dataset: { scriptFeatureInput: '' } });
     sfIn.addEventListener('change', () => { const f = sfIn.files[0]; sfIn.value = ''; if (f && host.scriptFeature) f.text().then((x) => host.scriptFeature.fromFile(x)); });
     out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.params.script')),
       el('p', { className: 'pc-muted' }, t('ui.params.script.note')),
-      el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveScript, dataset: { scriptSave: '' } }, t('ui.params.script.save')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveGrammar, dataset: { grammarSave: '' } }, t('ui.params.grammar.save')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => scIn.click(), dataset: { scriptOpen: '' } }, t('ui.params.script.open')),
+      el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveScript, dataset: { scriptSave: '' } }, t('ui.params.script.save')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveChain, dataset: { scriptChain: '' } }, t('ui.params.script.save_chain')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveGrammar, dataset: { grammarSave: '' } }, t('ui.params.grammar.save')), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => scIn.click(), dataset: { scriptOpen: '' } }, t('ui.params.script.open')),
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: rec ? stopRec : startRec, dataset: { recToggle: rec ? 'stop' : 'start' } }, t(rec ? 'ui.params.record.stop' : 'ui.params.record')),
         ...(host.scriptFeature ? [   // 0.14 MW.434: a script as one step of the history
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title: t('scriptfeat.add.title'), onclick: () => host.scriptFeature.add(), dataset: { scriptFeatureAdd: '' } }, t('scriptfeat.add')),

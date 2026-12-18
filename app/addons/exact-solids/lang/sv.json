@@ -38,6 +38,7 @@
   "why.profile": "Den exakta kärnan kunde inte skapa en sluten solid från den här profilen.",
   "why.fillet_variable": "En rundning vars radie ändras längs kanten är inte byggd på den exakta kärnan än.",
   "why.chamfer_mode": "En fasning med två avstånd eller en vinkel är byggd på den exakta kärnan endast på en rak kant mellan två plana ytor som slutar där delen slutar.",
+  "why.fill_surface": "Begränsningsfyllning skärs exakt endast mot plana och cylindriska ytor, så dessa ytor skärs från sina trianglar.",
   "why.handover": "Soliden kunde inte överlämnas till SMLib-motorn som exakt topologi.",
   "why.display_open": "Den exakta solidens bild slöts inte.",
   "why.shell_failed": "SMLib-motorn kunde inte skapa skal av den här soliden.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Ett liv från en cirkel, ellips, spline eller konisk kurva byggs inte på den exakta kärnan (linjer och bågar gör det).",
   "why.web_bodies": "Ett liv byggs inte på den exakta kärnan när delen har flera kroppar.",
   "why.web_corner": "Ett hörn i livets kurva där en båge inte möter sin granne tangentiellt byggs inte på den exakta kärnan.",
-  "why.web_offset": "Livet är tjockare än en båge i dess kurva är rund: dess vägg skulle vändas ut och in."
+  "why.web_offset": "Livet är tjockare än en båge i dess kurva är rund: dess vägg skulle vändas ut och in.",
+  "tool.summary.title": "Vad det exakta bygget skapade",
+  "tool.summary.desc": "Om den öppna delen senast byggdes som exakt solid, hur många ytor den har och byggantalen. Ändrar ingenting."
 }

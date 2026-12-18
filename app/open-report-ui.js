@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { t } from './i18n.js';
-import { reportText, reportJson, hasProblems, markerSegments, countText, addItem } from './open-report.js';
+import { reportText, reportJson, hasProblems, markerSegments, countText, addItem, levelText } from './open-report.js';
 import { el as makeEl } from './ui-util.js';
 
 const OVERLAY = 'openreport';
@@ -34,6 +34,7 @@ export async function showOpenReport(ctx, r) {
   const counts = Object.entries(r.counts);
   const body = el('div', { className: 'pc-open-report', dataset: { openReport: '' } },
     el('p', { dataset: { orHead: '' } }, t('openreport.head', { format: r.format, version: r.version ? ' ' + r.version : '', name: r.name })),
+    r.level ? el('p', { dataset: { orLevelLine: r.level } }, levelText(r, t)) : null,
     el('p', { dataset: { orCounts: '' } }, counts.length ? counts.map(countText).join(', ') : t('openreport.nocounts')),
     el('p', { dataset: { orCheck: '' } }, r.check.none ? t('openreport.check.none') : t('openreport.check', { closed: r.check.closed, open: r.check.open, edges: r.check.openEdges, flipped: r.check.flipped })),
     el('p', { dataset: { orTotals: '' } }, t('openreport.totals', { errors: p.errors, warnings: p.warnings })),

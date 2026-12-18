@@ -6,6 +6,7 @@
  *   wrap (cylinders, cones): the pattern is unrolled onto the face keeping lengths along the surface (emboss.js wrapMap: arc length round the
  *           axis, distance along the axis or the slant; a cone uses its developed flat pattern). The tool is the pattern extruded in its own
  *           plane, cut to the Curves tolerance in length (refineToLength), then every vertex moved to the surface and `depth` along its normal.
+ *   wrap (free-form faces, MW.944): the pattern laid along the surface from the picked point (f.spot) by a geodesic polar map (emboss-free.js).
  *   flush (0.14 MW.414, flat faces only): the cut, plus info.inlays = the volume it removed as closed meshes ({ positions, indices, volume }); never added to the solid.
  * The result on the mesh kernel is faceted like every round face of it (the Curves setting). Result info: { patterns: [{ face, method, area, expected, ... }], ms }.
  */
@@ -17,6 +18,7 @@ import { picturedFeature } from './picture-params.js';   // 0.15 MW.690
 import { embossProblem, wrapMap, refAxes, angleGap, upFlip } from './emboss.js';
 import { t } from './i18n.js';
 import { sphereTool, torusTool, chainTool } from './emboss-round-mesh.js';   // 0.14 MW.364: spheres, tori, a chain of smooth faces
+import { freeTool } from './emboss-free-mesh.js';   // MW.944: free-form faces
 
 const TAU = 2 * Math.PI;
 
@@ -115,6 +117,12 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
         return;
       }
 
+      if (fc.type === 'other') {   // MW.944: a free-form face: the pattern laid along the surface from a point of it
+        if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
+        if (f.method !== 'wrap') fail(t('emboss.err.project_round'));
+        const r = freeTool({ f, ref, i, frame, fail, raised, I, vert, tris, M, T, loops: pr.loops, ox, oy, area });
+        tools.push({ m: r.m, op: r.op, surfs: r.surfs, oid: r.oid, faceHint: r.faceHint }); info.push(r.info); return;
+      }
       if (fc.type !== 'cylinder' && fc.type !== 'cone') fail(t('emboss.err.face_type', { face: ref.name }));
       if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
       if (f.method !== 'wrap') fail(t('emboss.err.project_round'));

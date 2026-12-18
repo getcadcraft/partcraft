@@ -3,7 +3,7 @@ title: Export for printing, STEP and DXF
 summary: Export the part as STL or 3MF for 3D printing, as GLB, OBJ or PLY for web pages and renderers, as an exact STEP solid for other CAD and CAM programs, and a sketch or a flat face as DXF for laser and waterjet cutting.
 section: tasks
 order: 130
-keywords: export, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, colors in 3mf, multi color print, multicolor, filament, one color, merge colors, filament number, face color, color a face, color one face, paint a face, step, stp, brep, opencascade, exact step, material in step, density, b-rep, ap242, ap214, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks
+keywords: export, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, colors in 3mf, multi color print, multicolor, filament, one color, merge colors, filament number, face color, color a face, color one face, paint a face, step, stp, brep, opencascade, exact step, material in step, density, b-rep, ap242, ap214, ap203, ap203 edition 2, config control design, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks, nastran, nas, bdf, analysis mesh, finite element
 ---
 
 Exports are copies in other formats. Keep the `.partcraft.json` file too: it is the only file PartCraft can open again and edit.
@@ -47,6 +47,13 @@ Beside **Curves**, in the part's properties (click empty space so nothing is sel
 - With Exact Solids on, the tolerance goes to the exact kernel, which makes the facets itself.
 - Imported meshes are written as they are.
 - A large radius with a small tolerance takes longer to build and gives a larger file.
+
+## NASTRAN mesh (.nas, .bdf)
+
+Two ways to hand a mesh to an analysis program (in the lab build). Both are NASTRAN bulk data in millimeters with Z up.
+
+- **The part's surface:** {{ui:Export}} › {{ui:NASTRAN mesh (.bdf)}} writes the triangles as shell elements (`CTRIA3`). This export is for a part, not an assembly.
+- **A study's solid mesh:** in the Simulation workspace, {{ui:Save mesh (.bdf)}} meshes the part as the study is set and writes solid elements with their type kept: `CTETRA` with 10 nodes (Tetrahedral), `CHEXA` with 20 nodes (Curved hexahedra) or 8 nodes (Voxel), with the study's material (`MAT1`, units mm, N, MPa, tonne). Loads and supports are not written.
 
 ## For 3D printing: STL or 3MF
 
@@ -108,12 +115,16 @@ Choose {{ui:Export}}, then {{ui:GLB (glTF), for web pages and game engines (.glb
 
 Choose {{ui:Export}}, then {{ui:STEP AP242 (exact solid)}}. It writes the part as one exact solid, in millimeters, turned to Z up. Round faces are written as true cylinders, cones, spheres and tori, with true circles for their edges, so the other program can pick a hole as a hole. A body opened from a STEP file keeps that file's flat faces, cylinders, cones, spheres and tori, so they go out exact too. Faces with no such surface (the side of a spline, a modeled thread, a body from an STL, OBJ or 3MF mesh, a STEP file's spline, swept and revolved faces) stay flat facets in the same solid, and the status bar says how many. The status bar says, for example, "Exported Flange.step (AP242, exact solid, mm, Z up): 14 faces on their true surfaces (10 cylindrical, 1 conical, 0 spherical, 0 toroidal), 0 fitted edge curves." It holds the solid only: no history, no sketches, no drawing. If the other program reads only AP214, choose {{ui:STEP AP214 (exact solid)}}: the same solid in that older schema.
 
+**A shop that takes only AP203** (lab). Choose {{ui:Export}}, then {{ui:STEP AP203 (exact solid)}}, or {{ui:STEP AP203 (faceted, mesh kernel)}} for flat faces. The file is AP203 edition 2: its header names that edition's schema, the geometry and any colors are the same as in the AP242 file. AP203 has no material designation record, so it is left out; the material's name and density are still written as properties of the part. A program that knows only the first edition of AP203 (its header says CONFIG_CONTROL_DESIGN) may refuse the file: ask the shop which edition it reads, or send AP214. From the command line: `cadcraft convert bracket.partcraft.json bracket.step --ap 203`.
+
+These two menu entries change only the file you export there. {{ui:Save a package…}}, {{ui:Several files…}} and {{ui:Export on every save…}} still write AP242.
+
 What is exact and what is not:
 
 - Flat faces, cylinders (holes, bosses, fillets on straight edges), cones (countersinks, tapers), spheres and tori are exact, and so are their straight, circular and elliptical edges. The **Curves** setting does not change them.
 - Where two round faces cross (a hole drilled across a shaft), the edge is a smooth curve fitted to both surfaces to within 0.00001 mm; "fitted edge curves" counts them.
 - A closed cavity inside the part is written as a void of the solid. Several separate bodies are written as several solids.
-- An assembly is not written as exact STEP yet: export each part.
+- Without the exact kernel an assembly is not written as one exact STEP file: export each part.
 
 It was checked by reading the files back in OpenCascade, which reports valid solids with the volumes worked out by hand. It has not been opened yet in every CAD or CAM program; if one refuses a file, {{ui:STEP (faceted, mesh kernel)}} writes the same shape as flat faces (in PartCraft's own axes, Y up), and please tell us through {{ui:Help}} › {{ui:Report a problem}}.
 
@@ -124,14 +135,14 @@ For machining, the Manufacture workspace also writes the exact solid in the setu
 A part's material and its density can travel in the STEP file, so whoever opens it in PartCraft gets the mass at once.
 
 1. In the Part panel, choose a **Material**.
-2. Choose {{ui:Export}}, then {{ui:STEP AP242 (exact solid)}} or {{ui:STEP AP214 (exact solid)}}. The status bar adds, for example, "With material Steel (A36)."
+2. Choose {{ui:Export}}, then {{ui:STEP AP242 (exact solid)}}, {{ui:STEP AP214 (exact solid)}} or {{ui:STEP AP203 (exact solid)}}. The status bar adds, for example, "With material Steel (A36)."
 3. [Open the file](topic:import-step#material-of-the-file): the Open box names the material and density, and the part takes them.
 
-The file holds a material designation on the product definition, a "material name" property, and a "density" property in kg/m³ with its unit written out (mass in kilograms, length in meters to the power of minus three). Steel at 7.85 g/cm³ is written as 7850. A part with no material gives the same file as before.
+The file holds a material designation on the product definition (not in AP203), a "material name" property, and a "density" property in kg/m³ with its unit written out (mass in kilograms, length in meters to the power of minus three). Steel at 7.85 g/cm³ is written as 7850. A part with no material gives the same file as before.
 
 The limits:
 
-- The STEP files made by {{ui:Save a package…}}, {{ui:Several files…}}, {{ui:STEP (faceted, mesh kernel)}} and the Manufacture workspace's {{ui:Exact STEP (work coordinates)}} do not carry the material. Use the two exports above. (The package also holds the part file, which keeps the material.)
+- The STEP files made by {{ui:Save a package…}}, {{ui:Several files…}}, {{ui:STEP (faceted, mesh kernel)}} and the Manufacture workspace's {{ui:Exact STEP (work coordinates)}} do not carry the material. Use the exact STEP exports above. (The package also holds the part file, which keeps the material.)
 - One material for the part. Assemblies are not written as exact STEP, and a different material for each solid is not kept.
 - Stiffness, strength and thermal values are not written.
 - Reading the material back has been tried only with files PartCraft wrote. It has not been tried in other CAD programs or checked with an outside STEP reader.
@@ -143,7 +154,17 @@ Choose {{ui:Export}}, then {{ui:IGES (.igs)}}. PartCraft makes the part's STEP, 
 
 ## For other CAD programs, in their own formats
 
-{{ui:Export}} writes **FreeCAD (.FCStd)**, **SolidWorks part (.sldprt)**, **Fusion design (.f3d)**, **Rhino (.3dm)** and **USD with B-rep data (.usda)** from the part as it is (lab build). SolidWorks and Fusion files have not been opened in those programs yet: if you try one, please [tell us whether it opened](https://getcadcraft.com/share-testfiles?tag=cvt-write). What was checked, and how: [Save other CAD formats](topic:open-other-cad-files).
+{{ui:Export}} writes **FreeCAD (.FCStd)**, **SolidWorks part (.sldprt)**, **Fusion design (.f3d)** and **USD with B-rep data (.usda)** from the part as it is (lab build). SolidWorks and Fusion files have not been opened in those programs yet: if you try one, please [tell us whether it opened](https://getcadcraft.com/share-testfiles?tag=cvt-write). What was checked, and how: [Save other CAD formats](topic:open-other-cad-files).
+
+## For free-form modelers: .3dm
+
+Choose {{ui:Export}}, then {{ui:Rhino (.3dm)}} (lab build). PartCraft writes the file itself, in millimeters, Z up, with the part's **exact surfaces**: flat faces as planes, round faces (cylinders, cones, spheres, tori) as surfaces of revolution, and every face trimmed by its edges, so a hole stays a hole and a fillet stays round. The status bar says how many solids and faces went out.
+
+- If a part's exact surfaces cannot be written (for example a part that is only a triangle mesh), the file holds one mesh and the status bar says so.
+- A part with a material or a chosen finish carries that color on each solid. Colors of single faces, material data, cosmetic threads and feature history are not written.
+- The files were checked with an open library for the format and with PartCraft's own reader, not yet in a free-form modeling program.
+- The command line writes the same file: `partcraft build part.pcscript --out part.3dm`.
+- Curves and surfaces made in the **Surfaces** workspace are saved with its own **.3dm…** button: trim holes go with their surfaces, and solids go as one solid each.
 
 ## For OpenCASCADE-based programs: BREP
 

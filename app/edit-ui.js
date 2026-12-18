@@ -105,6 +105,7 @@ export function mountEdit(ctx) {
   async function modelEdit(cmd) {
     const group = groupIds();   // ORS4.35: several history steps picked with Shift / Ctrl+click
     if (cmd === 'delete') return deleteSelected();
+    if (cmd === 'copy' && ST.sel?.kind === 'imported') return ctx.imported.copy();   // a sketch of the imported history
     if (cmd === 'select-none') { ST.pick = null; ST.sel = null; ST.multi = []; ST.pendingSketch = false; showMarks(); ST.view.setHighlight(null); ST.view.setPlaneState(null, null); renderAll(); announcePick(); return; }
     if (cmd === 'paste' || cmd === 'paste-in-place') {
       let out = null;
@@ -172,5 +173,5 @@ export function mountEdit(ctx) {
     status(t(inPlace ? (cmd === 'duplicate' ? 'app.clip.part_duplicated_in_place' : 'app.clip.part_pasted_in_place') : (cmd === 'duplicate' ? 'app.clip.part_duplicated' : 'app.clip.part_pasted'), { name: inst.name }));
   }
 
-  return { editAct, modelEdit };
+  return { editAct, modelEdit, setClip };
 }

@@ -8,9 +8,15 @@ keywords: library, craftlib, analysis, electromagnet, static, modal, thermal, to
 
 The analysis library is a set of scripts, each a function you can read from top to bottom: how the stiffness matrix is assembled, where the boundary conditions go, which solver runs, how the results are worked out. Nothing in it is hidden in a black box; only the fast inner loops (element matrices, sparse solvers, meshing) are built in.
 
+## The Examples gallery
+
+In the {{ui:Library}} tab press {{ui:Examples gallery}}. Each example is a card with a small picture, its description, the script in a folded {{ui:Code}} block and three buttons: {{ui:Open}} puts the script in the editor, {{ui:Run}} opens and runs it, and {{ui:Copy link}} copies a web address that opens PartCraft in the Script workspace on that example, with its code shown (press {{ui:Run}} there to draw it). If the browser does not allow copying, the address appears under the card to copy by hand. An address that names no example opens the gallery and says so. {{ui:All library functions}} goes back to the list.
+
 ## Start with an example
 
-The **Examples** group holds five short scripts that use the library end to end. Click one, press {{ui:Open (read-only)}}, then {{key:F5}}: each clears the view, shows a result on the canvas and a plot in the sub-displays.
+Seven examples build a shape: a corner bracket, a bolted flange, a vase, a coil spring, a grip knob, a gyroid block and a strut lattice. Change the sizes at the top of a copy and run it again.
+
+The other six use the analysis library end to end. Click one, press {{ui:Open (read-only)}}, then {{key:F5}}: each clears the view, shows a result on the canvas and a plot in the sub-displays.
 
 | Example | What it shows |
 |---|---|

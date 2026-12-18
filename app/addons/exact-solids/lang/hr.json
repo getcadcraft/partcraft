@@ -38,6 +38,7 @@
   "why.profile": "Točna jezgra nije mogla napraviti zatvoreno puno tijelo iz ovog profila.",
   "why.fillet_variable": "Zaobljenje čiji se polumjer mijenja duž brida još nije izrađeno na točnoj jezgri.",
   "why.chamfer_mode": "Skošenje s dvije udaljenosti ili kutom izrađeno je na točnoj jezgri samo na ravnom bridu između dviju ravnih ploha koji završava tamo gdje završava dio.",
+  "why.fill_surface": "Ispuna granice se točno izvodi samo za ravne i cilindrične plohe, zato se te plohe izrezuju iz njihovih trokuta.",
   "why.handover": "Tijelo nije moglo biti predano SMLib motoru kao točna topologija.",
   "why.display_open": "Prikaz točnog tijela se nije zatvorio.",
   "why.shell_failed": "SMLib motor nije mogao napraviti ljusku ovog tijela.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Hrbat iz kružnice, elipse, splinea ili konike još nije izgrađen na egzaktnoj jezgri (linije i lukovi jesu).",
   "why.web_bodies": "Hrbat još nije izgrađen na egzaktnoj jezgri kad dio ima više tijela.",
   "why.web_corner": "Kut krivulje hrbata u kojem se luk ne spaja tangencijalno sa susjednim lukom još nije izgrađen na egzaktnoj jezgri.",
-  "why.web_offset": "Hrbat je deblji nego što je luk njegove krivulje zaobljen: njegova stijenka bi se okrenula naopako."
+  "why.web_offset": "Hrbat je deblji nego što je luk njegove krivulje zaobljen: njegova stijenka bi se okrenula naopako.",
+  "tool.summary.title": "Što je izradila točna gradnja",
+  "tool.summary.desc": "Je li otvoreni dio zadnji put izgrađen kao točno puno tijelo, koliko ima ploha i brojače gradnje. Ništa ne mijenja."
 }

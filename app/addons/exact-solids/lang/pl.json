@@ -38,6 +38,7 @@
   "why.profile": "Dokładne jądro nie mogło z tego profilu zrobić zamkniętej bryły.",
   "why.fillet_variable": "Zaokrąglenie o promieniu zmieniającym się wzdłuż krawędzi nie jest jeszcze zbudowane na dokładnym jądrze.",
   "why.chamfer_mode": "Fazka o dwóch odległościach lub z kątem jest budowana na dokładnym jądrze tylko na prostej krawędzi między dwiema płaskimi ścianami, która kończy się tam, gdzie kończy się część.",
+  "why.fill_surface": "Wypełnienie granicy wycina dokładnie tylko powierzchnie płaskie i walcowe, dlatego te powierzchnie są wycinane z ich trójkątów.",
   "why.handover": "Bryły nie udało się przekazać silnikowi SMLib jako dokładna topologia.",
   "why.display_open": "Obraz dokładnej bryły się nie zamknął.",
   "why.shell_failed": "Silnik SMLib nie mógł wykonać powłoki tej bryły.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Środnik z okręgu, elipsy, splajnu lub krzywej stożkowej nie jest budowany na jądrze dokładnym (obsługiwane są linie i łuki).",
   "why.web_bodies": "Środnik nie jest budowany na jądrze dokładnym, gdy część ma kilka brył.",
   "why.web_corner": "Narożnik krzywej środnika, w którym łuk nie łączy się styczne z sąsiadem, nie jest budowany na jądrze dokładnym.",
-  "why.web_offset": "Środnik jest grubszy niż promień łuku jego krzywej: jego ścianka wywróciłaby się na lewą stronę."
+  "why.web_offset": "Środnik jest grubszy niż promień łuku jego krzywej: jego ścianka wywróciłaby się na lewą stronę.",
+  "tool.summary.title": "Co zbudowała dokładna bryła",
+  "tool.summary.desc": "Czy otwarta część była ostatnio zbudowana jako dokładna bryła (solid), ile ma ścian (face) i liczby wykonanych przebudowań. Nic nie zmienia."
 }

@@ -16,14 +16,15 @@
  *          pair (true) on spur, helical, bevel, worm, wheel: the second body is made too, backlash shared half each,
  *          face coupling (kind 'face', 0.13 MW.39): teeth (6 to 360), outer / inner (diameters of the tooth ring), tooth (° included angle of the V), crest / rootflat (flat widths
  *          at the outer diameter), base (thickness under the teeth), clearance (each flank drawn back by it), bore, mating (true: the second disc, flats swapped, half a pitch on),
- *          rim (mm: a ring gear's wall outside its roots, a rack's body under its roots), mate (teeth of a gear to mesh with: only for the read-out) }
+ *          kind 'ratchet' (MW.903: outer, teeth 3 to 200, depth, rake °, tipLand, rootR, hand = which way it is HELD: 'right' clockwise),
+          rim (mm: a ring gear's wall outside its roots, a rack's body under its roots), mate (teeth of a gear to mesh with: only for the read-out) }
  * External gears and racks rise from the plane by `width` (a Cut goes into the part). The gear's tooth 0 is on the plane's first axis.
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
-import { BORE_SHAPES } from './gear-math.js';
+import { BORE_SHAPES, RATCHET_DEFAULTS, RATCHET_MAX_TEETH } from './gear-math.js';
 
-export const GEAR_KINDS = ['spur', 'helical', 'herringbone', 'ring', 'rack', 'face', 'bevel', 'crown', 'worm', 'wheel'];   // 0.14 MW.356: the last four
+export const GEAR_KINDS = ['spur', 'helical', 'herringbone', 'ring', 'rack', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet'];   // 0.14 MW.356: bevel to wheel; MW.903: ratchet
 export const GEAR_OPS = ['add', 'cut', 'intersect', 'new'];
 export const GEAR_HANDS = ['right', 'left'];
 export const GEAR_LABELS = { get gear() { return t('model.feature.gear'); } };
@@ -40,6 +41,7 @@ const KIND_FIELDS = {
   crown: ['module', 'teeth', 'pressure', 'width', 'base', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash'],
   worm: ['module', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'hand'],
   wheel: ['module', 'teeth', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'hand', 'throat'],
+  ratchet: ['outer', 'teeth', 'depth', 'rake', 'tipLand', 'rootR', 'hand', 'width', 'bore', 'boreShape', 'flat', 'boreClear'],   // MW.903: no module, no pressure angle
 };
 /** 0.14 MW.356: the kinds with a tooth-form choice, and the ones with a Pair tick. */
 export const FORM_KINDS = ['spur', 'helical', 'herringbone', 'rack'];
@@ -66,6 +68,7 @@ export const GEAR_DEFAULTS = {
       module: 2, teeth: k === 'ring' ? 60 : k === 'rack' ? 10 : k === 'face' ? 24 : k === 'crown' ? 40 : k === 'wheel' ? 30 : 20, pressure: 20, width: k === 'worm' ? 30 : 10, bore: k === 'ring' || k === 'rack' ? 0 : k === 'face' ? 6 : 8, backlash: 0,
       helix: 15, hand: 'right', rim: k === 'rack' ? 6 : 5, mate: mateOf[k] || 0,
       ...(k === 'bevel' ? { shaft: 90 } : k === 'crown' ? { base: 4 } : k === 'worm' || k === 'wheel' ? { starts: 1, wormDia: 20, ...(k === 'wheel' ? { throat: 0 } : {}) } : {}),
+      ...(k === 'ratchet' ? { teeth: 16, width: 8, bore: 6, ...RATCHET_DEFAULTS } : {}),
       outer: 40, inner: 20, tooth: 60, crest: 0, rootflat: 0, base: 4, clearance: 0, mating: false,
       boreShape: 'round', flat: 7, boreClear: 0,   // 0.14 MW.461 (written to a file only when the shape is not round)
     };
@@ -74,31 +77,37 @@ export const GEAR_DEFAULTS = {
 
 const label = (key) => ({ get label() { return t('gear.field.' + key); } });
 const on = (...ks) => (f) => ks.includes(f.kind);
-registerParamField('gear', 'module', { ...label('module'), kind: 'length', min: 1e-3, max: 1e3 });
+const toothed = (f) => f.kind !== 'ratchet';   // MW.903: a ratchet wheel has no module, pressure angle, backlash or mate
+registerParamField('gear', 'module', { ...label('module'), kind: 'length', min: 1e-3, max: 1e3, when: toothed });
 registerParamField('gear', 'teeth', { ...label('teeth'), kind: 'count', min: 3, max: 2000 });
-registerParamField('gear', 'pressure', { ...label('pressure'), kind: 'angle', min: 5, max: 35 });
+registerParamField('gear', 'pressure', { ...label('pressure'), kind: 'angle', min: 5, max: 35, when: toothed });
 registerParamField('gear', 'width', { ...label('width'), kind: 'length', min: 1e-6, max: 1e6 });
-registerParamField('gear', 'bore', { ...label('bore'), kind: 'length', min: 0, max: 1e6, when: on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel') });
-registerParamField('gear', 'flat', { ...label('flat'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
-registerParamField('gear', 'boreClear', { get label() { return t('gear.field.bore_clear'); }, kind: 'length', min: 0, max: 5, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
-registerParamField('gear', 'backlash', { ...label('backlash'), kind: 'length', min: 0, max: 500 });
+registerParamField('gear', 'bore', { ...label('bore'), kind: 'length', min: 0, max: 1e6, when: on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet') });
+registerParamField('gear', 'flat', { ...label('flat'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
+registerParamField('gear', 'boreClear', { get label() { return t('gear.field.bore_clear'); }, kind: 'length', min: 0, max: 5, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
+registerParamField('gear', 'backlash', { ...label('backlash'), kind: 'length', min: 0, max: 500, when: toothed });
 registerParamField('gear', 'helix', { ...label('helix'), kind: 'angle', min: 0.5, max: 45, when: on('helical', 'herringbone') });
 registerParamField('gear', 'rim', { ...label('rim'), kind: 'length', min: 1e-3, max: 1e6, when: on('ring', 'rack') });
 // 0.13 MW.39: the face coupling
-registerParamField('gear', 'outer', { ...label('outer'), kind: 'length', min: 1e-3, max: 1e5, when: on('face') });
+registerParamField('gear', 'outer', { ...label('outer'), kind: 'length', min: 1e-3, max: 1e5, when: on('face', 'ratchet') });
 registerParamField('gear', 'inner', { ...label('inner'), kind: 'length', min: 1e-3, max: 1e5, when: on('face') });
 registerParamField('gear', 'tooth', { ...label('tooth'), kind: 'angle', min: 40, max: 120, when: on('face') });
 registerParamField('gear', 'crest', { ...label('crest'), kind: 'length', min: 0, max: 1e5, when: on('face') });
 registerParamField('gear', 'rootflat', { ...label('rootflat'), kind: 'length', min: 0, max: 1e5, when: on('face') });
 registerParamField('gear', 'base', { ...label('base'), kind: 'length', min: 1e-6, max: 1e5, when: on('face', 'crown') });
 registerParamField('gear', 'clearance', { ...label('clearance'), kind: 'length', min: 0, max: 1e5, when: on('face') });
-registerParamField('gear', 'mate', { get label() { return t('gear.ui.mate'); }, kind: 'count', min: 0, max: 2000 });
+registerParamField('gear', 'mate', { get label() { return t('gear.ui.mate'); }, kind: 'count', min: 0, max: 2000, when: toothed });
 // 0.14 MW.356
 registerParamField('gear', 'shaft', { ...label('shaft'), kind: 'angle', min: 20, max: 160, when: on('bevel') });
 registerParamField('gear', 'starts', { ...label('starts'), kind: 'count', min: 1, max: 4, when: on('worm', 'wheel') });
 registerParamField('gear', 'wormDia', { ...label('worm_dia'), kind: 'length', min: 1e-3, max: 1e6, when: on('worm', 'wheel') });
 registerParamField('gear', 'throat', { ...label('throat'), kind: 'length', min: 0, max: 1e6, when: on('wheel') });
 registerParamField('gear', 'roll', { ...label('roll'), kind: 'length', min: 0, max: 1e6, when: (f) => f.form === 'cycloidal' && FORM_KINDS.includes(f.kind) });
+// MW.903: the ratchet wheel
+registerParamField('gear', 'depth', { get label() { return t('gear.field.depth'); }, kind: 'length', min: 1e-6, max: 1e5, when: on('ratchet') });
+registerParamField('gear', 'rake', { ...label('rake'), kind: 'angle', min: -10, max: 30, when: on('ratchet') });
+registerParamField('gear', 'tipLand', { get label() { return t('gear.field.tip_land'); }, kind: 'length', min: 0, max: 1e4, when: on('ratchet') });
+registerParamField('gear', 'rootR', { get label() { return t('gear.field.root_r'); }, kind: 'length', min: 0, max: 1e4, when: on('ratchet') });
 registerParamField('gear', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600 });
 
 /** Read one gear from a file (untrusted); `c` is part.js's reader context. Throws Error with a plain message. */
@@ -124,6 +133,10 @@ export function readGear(f, g, c) {
     need([['outer', 1e-3, 1e5], ['inner', 1e-3, 1e5], ['tooth', 40, 120], ['crest', 0, 1e5], ['rootflat', 0, 1e5], ['base', 1e-6, 1e5], ['clearance', 0, 1e5]].every(([k, lo, hi]) => f[k] === undefined || num(f[k], lo, hi)), 'gear.file.bad.face');
     need(f.mating === undefined || typeof f.mating === 'boolean', 'gear.file.bad.face');
   }
+  if (f.kind === 'ratchet') {   // MW.903
+    need(f.teeth <= RATCHET_MAX_TEETH && num(f.outer, 1e-3, 1e5), 'gear.file.bad.ratchet');
+    need([['depth', 1e-6, 1e5], ['rake', -10, 30], ['tipLand', 0, 1e4], ['rootR', 0, 1e4]].every(([k, lo, hi]) => f[k] === undefined || num(f[k], lo, hi)), 'gear.file.bad.ratchet');
+  }
   need(f.form === undefined || f.form === 'involute' || f.form === 'cycloidal', 'gear.file.bad.form');
   need(f.roll === undefined || num(f.roll, 0, 1e6), 'gear.file.bad.form');
   need(f.shaft === undefined || num(f.shaft, 20, 160), 'gear.file.bad.size');
@@ -140,7 +153,7 @@ export function readGear(f, g, c) {
     rootflat: fnum('rootflat', 0, 1e5, 0) ?? 0, base: fnum('base', 1e-6, 1e5, 4) ?? 4, clearance: fnum('clearance', 0, 1e5, 0) ?? 0, mating: f.mating === true,
   });
   // 0.14 MW.356: written only when set, so a part from before reads back the same
-  for (const k of ['form', 'roll', 'shaft', 'starts', 'wormDia', 'throat']) if (f[k] !== undefined) g[k] = f[k];
+  for (const k of ['form', 'roll', 'shaft', 'starts', 'wormDia', 'throat', 'depth', 'rake', 'tipLand', 'rootR']) if (f[k] !== undefined) g[k] = f[k];
   if (f.pair === true) g.pair = true;
 }
 
@@ -157,3 +170,5 @@ export const usesGearBore = (part) => part.features.some((f) => f.type === 'gear
 export const usesGear = (part) => part.features.some((f) => f.type === 'gear');
 /** 0.14 MW.356: a bevel, crown, worm or wheel gear, a cycloidal tooth form or a Pair (file version 52: an older PartCraft would refuse the kind, or build a spur gear's involute tooth and one body). */
 export const usesGearMore = (part) => part.features.some((f) => f.type === 'gear' && (['bevel', 'crown', 'worm', 'wheel'].includes(f.kind) || f.form === 'cycloidal' || f.pair === true));
+/** MW.903: a ratchet wheel (file version 131: an older PartCraft does not know the kind). */
+export const usesGearRatchet = (part) => part.features.some((f) => f.type === 'gear' && f.kind === 'ratchet');

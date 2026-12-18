@@ -1,0 +1,16 @@
+% SPDX-License-Identifier: Apache-2.0
+% Corner bracket — a library example (run it with F5; "Make a copy" to change it)
+%
+% An L-shaped bracket, 40 × 30 × 30 mm with 5 mm walls: two plates joined by a smooth fillet, with one screw hole in
+% each. Change w, d, t or r below and run it again. Units: mm.
+clf
+w = 40; d = 30; t = 5; r = 3;        % length, depth and height, wall thickness, screw hole radius
+base = field_box([w/2 d/2 t/2], [w/2 d/2 t/2]);
+back = field_box([t/2 d/2 d/2], [t/2 d/2 d/2]);
+body = field_blend(base, back, 4);
+hole1 = field_cylinder([w-10 d/2 -1], [w-10 d/2 t+1], r);
+hole2 = field_cylinder([-1 d/2 d-10], [t+1 d/2 d-10], r);
+body = field_subtract(body, hole1, hole2);
+[m, info] = to_body(body, 0.7);
+show(m, 'name', 'Corner bracket', 'edges', false);
+fprintf('volume %.0f mm^3\n', field_volume(body, 0.7));

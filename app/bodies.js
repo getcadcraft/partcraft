@@ -219,6 +219,10 @@ export function autoBodyLabel(part, id) {
     const sd = fe && fe.type === 'import' && Array.isArray(fe.solids) ? fe.solids[m[2] ? +m[2] - 1 : 0] : null;
     if (sd && sd.name) return sd.name;
   }
+  if (!m[3]) {   // 0.16 MW.904: a wall strap and its stand-off plate
+    const hw = part.features.find((f) => f.id === m[1]);
+    if (hw && hw.type === 'hardware' && hw.kind === 'clamp' && hw.standoff === true) return t(m[2] ? 'hardware.body.standoff_plate' : 'hardware.body.strap', { name: hw.name });
+  }
   if (!m[3] && m[2]) { const dw = part.features.find((f) => f.id === m[1]); if (dw && dw.type === 'split') return t('model.bodies.dowel_n', { i: m[2] }); }   // 0.15 MW.640: a dowel of a Split ('<split>:<n>')
   const kept = keepsRemoved(part.features.find((f) => f.id === m[1]));   // 0.15 MW.680
   let s = (kept ? t('model.bodies.removed', { name: nm(m[1]) }) : nm(m[1])) + (m[2] ? ` (${m[2]})` : '');
@@ -439,7 +443,7 @@ export function readBodies(f, g, c, R) {
 
 // ---------------------------------------------------------------- body names and hiding (0.4 P3)
 /**
- * part.bodyInfo (optional, version 3): { <body id>: { name?: string ≤ 60, hidden?: true, opacity?: 0.1…1 (absent = 1),
+ * part.bodyInfo (optional, version 3): { <body id>: { name?: string ≤ 1000, hidden?: true, opacity?: 0.1…1 (absent = 1),
  * nopick?: true, wire?: true, ref?: true, shapeLocked?: true, material? } } — a body's own material (0.15 MW.798, file version
  * 110: body-material.js; NOT display only, it sets the body's mass), a body's own name (shown wherever the body is named) and how the view shows it:
  * hidden, see-through, passed over by clicks, with its triangle edges. Those are display only: such bodies are still built,
@@ -449,7 +453,7 @@ export function readBodies(f, g, c, R) {
  * WHOLE_PART is the fixed key for the whole part's see-through / not pickable / triangles when the part has no list of
  * bodies (no feature is ever 'f0', so a reader that does not know these fields drops the entry).
  */
-export const BODY_NAME_MAX = 60;
+export const BODY_NAME_MAX = 1000;   // MW.922: a long name is kept whole
 export const cleanBodyName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, BODY_NAME_MAX);
 export const WHOLE_PART = 'f0';
 export const OPACITY_MIN = 0.1;
@@ -613,6 +617,34 @@ export function hiddenGeometry(part, regen, shown = null) {   // shown: a hidden
   const edges = new Set();
   (regen.edges || []).forEach((e, i) => { if (e.faces?.length && e.faces.every((n) => names.has(n))) edges.add(i); });
   return { faces, edges, bodies: hid };
+}
+
+/**
+ * 0.16 MW.898: the exact edges of the body the pointer is over, from a face of it (or, on an edge alone, from that edge).
+ * → { key, edges: Set of edge numbers }, or null when the build does not tell two or more bodies apart (the whole part then).
+ */
+const bodyEdgeCache = new WeakMap();
+export function bodyEdgeSet(regen, under) {
+  const fb = regen?.faceBody;
+  if (!fb || !regen.faces || !regen.edges || !under) return null;
+  let c = bodyEdgeCache.get(regen);
+  if (!c) {
+    const names = new Map(), edges = new Map();   // face name → body; body → its edges (no name is in two bodies)
+    fb.forEach((b, i) => { if (b && regen.faces[i]) names.set(regen.faces[i].name, b); });
+    regen.edges.forEach((e, i) => {
+      for (const n of e.faces || []) {
+        const b = names.get(n);
+        if (!b) continue;
+        if (!edges.has(b)) edges.set(b, new Set());
+        edges.get(b).add(i);
+      }
+    });
+    bodyEdgeCache.set(regen, c = { names, edges });
+  }
+  if (c.edges.size < 2) return null;
+  let body = under.face !== undefined ? fb[under.face] : null;
+  if (!body && under.edge !== undefined) body = (regen.edges[under.edge]?.faces || []).map((n) => c.names.get(n)).find(Boolean);
+  return body && c.edges.has(body) ? { key: body, edges: c.edges.get(body) } : null;
 }
 
 // ---------------------------------------------------------------- shape lock (0.15 MW.678)

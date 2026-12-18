@@ -38,6 +38,7 @@
   "why.profile": "A pontos kernel nem tudott zárt testet készíteni ebből a profilból.",
   "why.fillet_variable": "Olyan lekerekítés, amelynek sugara változik az él mentén, még nincs elkészítve a pontos kernelen.",
   "why.chamfer_mode": "Két távolsággal vagy szöggel megadott letörést a pontos kernel csak olyan egyenes élen készít, amely két sík lap között fut, és ott ér véget, ahol az alkatrész is véget ér.",
+  "why.fill_surface": "A határkitöltés pontosan csak síkfelületekkel és hengerfelületekkel vág, ezért ezeket a felületeket a háromszögeikből vágjuk ki.",
   "why.handover": "A testet nem lehetett pontos topológiaként átadni az SMLib motornak.",
   "why.display_open": "A pontos test képe nem zárult le.",
   "why.shell_failed": "Az SMLib motor nem tudta héjazni ezt a testet.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Kör, ellipszis, spline vagy kúpszelet görbéjéből készült gerincet a pontos mag nem épít fel (a vonalakat és íveket igen).",
   "why.web_bodies": "A gerincet a pontos mag nem építi fel, ha az alkatrésznek több teste van.",
   "why.web_corner": "A gerinc görbéjének olyan sarkát, ahol egy ív nem érintőlegesen csatlakozik a szomszédjához, a pontos mag nem építi fel.",
-  "why.web_offset": "A gerinc vastagabb, mint amennyire a görbéjének íve kerek: a fala befelé fordulna."
+  "why.web_offset": "A gerinc vastagabb, mint amennyire a görbéjének íve kerek: a fala befelé fordulna.",
+  "tool.summary.title": "Amit a pontos építés létrehozott",
+  "tool.summary.desc": "Azt mutatja, hogy a megnyitott alkatrész legutóbb pontos testként lett-e megépítve, hány lapja van, és az építés számlálói. Nem módosít semmit."
 }

@@ -20,6 +20,7 @@ import * as U from './sim-ui.js';
 import * as TH from './sim-thermal-ui.js';   // thermal, thermal stress, buckling
 import * as FU from './flow-ui.js';   // flow (laminar CFD): withFlow() runs the hooks while the study's kind is 'flow'
 import * as AU from './sim-adapt-ui.js';   // tets: automatic refinement fields and convergence results, exact-surface row
+import * as NF from './nas-ui.js';   // the study mesh as a NASTRAN file
 import * as NU from './nlstudy-ui.js';   // 0.8 SU.891 (part_PART_3): kinds nonlinear + contact, the CalculiX deck and its results
 import { exactWhy } from './exact-client.js';
 import { readStudy as readDesignStudy } from './study/study.js';
@@ -369,6 +370,7 @@ function renderPanel(host, box) {
     else sb.append(el('p', { className: 'pc-note' }, t('live.note', { n: LIVE_COARSE })));
   }
   box.append(sb);
+  box.append(NF.meshBlock(host, K, el, st, () => U.study(host, ctx)));
   box.append(NU.ccxBlock(host, K, el, st));   // SU.891: a CalculiX deck out, its results back
   if (st.kind === 'static' || st.kind === 'buckling') box.append(BR.block(host, K, el, st, breakSolver(host)));   // EG.31
   box.append(DZ.block(host, K, el, st, () => dzSolver(host, st)));   // EG.33

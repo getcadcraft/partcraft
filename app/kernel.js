@@ -38,6 +38,7 @@ import { fillMesh, matchKept, fillInfo } from './boundaryfill.js';
 import { fillSheets, surfacesKey } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
 import { builtCount, buildDeps, EXACT_ONLY, FEATURE_LABELS } from './part.js';
 import { refName, findEdge, findFace } from './brep.js';
+import { orderOf, checkRefs, walkRefs, edgeScore } from './lineage.js';   // MW.946
 import { edgeRun, runsOn } from './edge-run.js';   // 0.15 MW.817
 import { refFeature } from './refgeom.js';
 import { meshMass } from './measure.js';   // 0.15 MW.723: the Center of mass point
@@ -96,6 +97,7 @@ import { installShapeMesh } from './shape-mesh.js';   // 0.13 MW.17: ready shape
 import { installHelixMesh } from './helix-mesh.js';   // 0.13 MW.2: the Helix curve and the Coil feature
 import { installDefeatureMesh } from './defeature-mesh.js';   // 0.13 MW.14: Defeature
 import { addonFeatureTools } from './addon-features-kernel.js';   // 0.12 ORS4.18
+import { plan as planComponents } from './script-components-cache.js';   // 0.16 MW.934: identical component instances built once
 
 class FeatureError extends Error {}
 /** Exact-only features the mesh kernel builds anyway, approximately (0.4 K.4). */
@@ -237,7 +239,7 @@ function pointOf(ref, ctx) {
     for (const e of edges) {
       if (!((e.faces[0] === a && e.faces[1] === b) || (e.faces[0] === b && e.faces[1] === a))) continue;
       const d = ref.edge.at ? V.len(V.sub(e.at, ref.edge.at)) : 0;
-      if (d < bd) { bd = d; best = e; }
+      if (edgeScore(ref.edge, e) && d < bd) { bd = d; best = e; }
     }
     if (!best) fail(t('model.brep_design.edge_gone', { a: ref.edge.faces[0], b: ref.edge.faces[1] }));
     return V.len(V.sub(best.a, ref.p)) <= V.len(V.sub(best.b, ref.p)) ? best.a : best.b;
@@ -301,7 +303,7 @@ function bodyFaces(ctx) {
     for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
   }
   const mesh = { positions, indices };
-  return { mesh, gm, ...MF.namedFaces(mesh, triTool, lists, { segments: ctx.part.resolution || 64, triHint: faceHintsOf(gm, ctx.faceHints) }) };
+  return { mesh, gm, ...MF.namedFaces(mesh, triTool, lists, { segments: ctx.part.resolution || 64, triHint: faceHintsOf(gm, ctx.faceHints), order: orderOf(ctx.part) }) };
 }
 
 /** 0.14 MW.270: a named spot on the body as it is at its step; what it is on not there (gone, or made later) → where it was last. */
@@ -1767,7 +1769,7 @@ function meshImport(f, ctx) {
   const surfs = [], cands = [];
   planes.forEach((p, k) => {
     const n = dir(...p.n), o = at(...p.o);
-    surfs.push({ ...MF.plane(`${f.id}.flat:${k}`, n, o), noSpread: true });   // i18n-ignore: a face name (identifier)
+    surfs.push({ ...MF.plane(`${f.id}.flat:${k}`, n, o), noSpread: true, ...(src.tol ? { tol: src.tol * s } : {}) });   // i18n-ignore: a face name (identifier)
     cands.push({ ref: { face: 'flat', entity: String(k) }, frame: V.frameFor(V.mul(n, out), o) });
   });
   ctx.candidates.set(f.id, cands);
@@ -1777,7 +1779,7 @@ function meshImport(f, ctx) {
       : q.type === 'cone' ? MF.cone(nm, at(...q.o), dir(...q.d), q.k)
         : q.type === 'sphere' ? MF.sphere(nm, at(...q.c), q.r * s)
           : MF.torus(nm, at(...q.c), dir(...q.d), q.R * s, q.r * s);
-    surfs.push({ ...sf, noSpread: true });
+    surfs.push({ ...sf, noSpread: true, ...(src.tol ? { tol: src.tol * s } : {}) });   // tol: the file's own (Merge faces)
   }
   const solids = solidsOf(f, srcAll, vp, ctx, op);
   return { solids, tools: [{ m, op, surfs, oid, faceHint: K + C, ...(styled ? { styled: styled.groups.map((g, gi) => ({ oid: oid + gi, body: g.body, colour: g.colour })) } : {}) }] };
@@ -1857,7 +1859,7 @@ function prefixKeys(part) {
   for (const f of part.features) {
     const w = when.get(f.id);
     const s = JSON.stringify(f) + (w ? (w.off ? '!0' : '!1' + (w.error || '')) : '') + (f.picture ? '|' + pictureKey(part, f.picture) : '')   // 0.15 MW.690: the drawing a picture parameter gives just now
-      + (f.type === 'pathpattern' && f.path ? '|' + curvesKey(part, f.path) : '')   // 0.15: a Surfaces curve edited or deleted changes the copies without changing the feature
+      + ((f.type === 'pathpattern' || f.type === 'sweep') && f.path ? '|' + curvesKey(part, f.path) : '')   // 0.15: a Surfaces curve edited or deleted changes the copies without changing the feature
       + (f.type === 'boundaryfill' && f.surfaces?.length ? '|' + surfacesKey(part, f.surfaces) : '')   // 0.15: a boundary surface edited or deleted changes the cells
       + (f.type === 'pointpattern' && f.values ? '|' + valuesKey(part, f) : '')   // 0.15 MW.783: a parameter in a cell changes a copy without changing the feature
       + (f.type === 'point' && f.mode === 'mass' ? '|' + Object.keys(part.bodyInfo || {}).filter((id) => part.bodyInfo[id].ref).join() : '');   // 0.15 MW.723: marking a reference body moves the point
@@ -1936,7 +1938,7 @@ const BATCH_MAX = 48;
 
 // 0.14 MW.257: checkpoints 'read' starts from a kept state and keeps, drops and changes none (the history's hover preview);
 // `deadline` (a performance.now() time) gives up before the next feature once it has passed → { late: true }.
-function build(part, M, { upTo = null, checkpoints = true, progress = null, deadline = 0 } = {}, batch = true) {
+function build(part, M, { upTo = null, checkpoints = true, progress = null, deadline = 0, proto = false } = {}, batch = true) {   // proto (0.16 MW.934): a component's own steps, for the reuse cache: live objects, no mesh
   const live = [];
   let bodyNow = null, aborted = false;
   const pending = [];   // batch: add / cut tools waiting to be applied to bodyNow (see flushPending)
@@ -1964,7 +1966,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
     const positions = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) positions[i * 3 + k] = gm.vertProperties[i * np + k];
     const mesh = { positions, indices: new Uint32Array(gm.triVerts) };
-    return namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf);
+    return namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf, orderOf(part));
   };
   ctx.edgesNow = () => ctx.namesNow()?.edges ?? null;
   // 0.14 MW.360: the facets of the body as it stands (a cut or an outline in a sketch is found again in them)
@@ -2053,10 +2055,23 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
   }
   let late = false;
   const when = conditionStates(part);   // 0.14 MW.227
+  // 0.16 MW.934: identical component instances are built once and placed (script-components-cache.js)
+  const comps = proto ? null : planComponents(part, M, { built, when, make: (mini) => build(mini, M, { checkpoints: false, proto: true }) });
+  comps?.resumed(first);
+  let skipTo = 0;
   part.features.forEach((f, i) => {
-    if (i < first || late) return;
+    if (i < first || i < skipTo || late) return;
     if (deadline && i < built && performance.now() > deadline) { late = true; return; }
     if (progress && built) progress(Math.min(1, i / built));   // 0.10 PERF.39: how far a long rebuild is (the worker's busy chip)
+    const inst = comps && !aborted ? comps.at(i, ctx, origin, faceHints, () => [...ctx.toolBoxes.values()].flat()) : null;
+    if (inst) {
+      skipTo = inst.end;
+      if (!batch) ctx.body = ctx.body ? ctx.T(ctx.body.add(inst.body)) : inst.body;
+      else if (!pending.length && !bodyNow) bodyNow = inst.body;
+      else { pending.push({ m: inst.body, op: 'add' }); if (pending.length >= BATCH_MAX) flushPending(); }
+      if (keys && keep && !aborted && performance.now() - lastCp >= cpMs) { flushPending(); if (!aborted && cpTake(ctx, live, origin, toolSurfs, keys, inst.end)) lastCp = performance.now(); }
+      return;
+    }
     const r = { status: 'ok' };
     ctx.results.set(f.id, r);
     if (i >= built) { r.status = 'rolled'; return; }
@@ -2072,6 +2087,12 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
       return;
     }
     ctx.solveInfo = null;
+    // MW.946: this step's face and edge references against the body as it is now (which piece; which are lost)
+    let refs = 0;
+    walkRefs(f, () => { refs++; });
+    if (refs && ctx.hasBody() && !aborted) {
+      try { const c = checkRefs(f, ...((b) => [b.faces, b.edges])(ctx.namesNow())); if (c.stamps.length) r.stamps = c.stamps; if (c.lost.length) r.lost = c.lost; } catch { /* the step itself says what is wrong */ }
+    }
     if (EXACT_ONLY.has(f.type) && !MESH_BUILT.has(f.type) && !(f.type === 'import' && f.mesh) && !(f.type === 'sweep' && f.helix)) { r.status = 'skipped'; r.message = f.type === 'split' ? t('kernel.feature.split_needs_exact') : f.type === 'offsetbody' || cutGap(f) ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : f.type === 'sweep' || f.type === 'pipe' || f.type === 'loft' ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : t('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }); return; }   // MW.16: Split says Exact Solids
     try {
       const out = FEATURES[f.type](f, ctx) || {};
@@ -2143,6 +2164,11 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
   });
   if (late) pending.length = 0; else flushPending();
   if (aborted || late) { for (const m of live) { try { m.delete(); } catch { /* already gone */ } } return late ? { late: true } : null; }
+  if (proto) {
+    const body = ctx.body;
+    const free = (but) => { for (const m of live) if (m !== but) { try { m.delete(); } catch { /* already gone */ } } };
+    return { body, origin, toolSurfs, faceHints, results: ctx.results, tools: ctx.tools, toolBoxes: ctx.toolBoxes, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, threads: ctx.threads, refGeom: ctx.refGeom, keep: () => free(body), free: () => free(null) };
+  }
 
   let mesh = null, stats = null, faces = null, edges = null, styleOut = null;
   if (ctx.body) {
@@ -2183,7 +2209,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
       bbox: { min: [...bb.min], max: [...bb.max] },
     };
     mesh = { positions, indices, triFeature, featIds, ...(styleOut || {}) };
-    const nf = namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf);
+    const nf = namesOfBody(gm, mesh, toolSurfs, faceHints, part.resolution || 64, styleOf, orderOf(part));
     faces = nf.faces; edges = nf.edges;
     mesh.triFace = nf.triFace;
     // the view draws these edges instead of its own 25° feature edges, so only when every triangle has its face
@@ -2198,11 +2224,11 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
   for (const id of [...ctx.threads.keys()]) if (ctx.results.get(id)?.status !== 'ok') ctx.threads.delete(id);
   const importBodies = [];
   for (const g of part.features) { const r = ctx.results.get(g.id); if (r && r.status === 'ok' && r.solids) importBodies.push(...r.solids); }
-  return { resumed: first, results: ctx.results, ...(importBodies.length ? { bodies: importBodies } : {}), mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads, sheetmetal: ctx.sheetmetal, toolBoxes: ctx.toolBoxes, ...(ctx.followed.size ? { followed: [...ctx.followed] } : {}) };
+  return { resumed: first, ...(comps ? { components: comps.report } : {}), results: ctx.results, ...(importBodies.length ? { bodies: importBodies } : {}), mesh, stats, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces, edges, named: !!faces, threads: ctx.threads, sheetmetal: ctx.sheetmetal, toolBoxes: ctx.toolBoxes, ...(ctx.followed.size ? { followed: [...ctx.followed] } : {}) };
 }
 
 /** Named faces and edges (K.2b) of a manifold mesh: each triangle matched to a surface of the tool that made it. */
-function namesOfBody(gm, mesh, toolSurfs, faceHints, segments, styleOf = null) {
+function namesOfBody(gm, mesh, toolSurfs, faceHints, segments, styleOf = null, order = null) {
   const runs = gm.runIndex, ids = gm.runOriginalID;
   const surfLists = [], listOf = new Map();
   const triTool = new Int32Array(mesh.indices.length / 3).fill(-1);
@@ -2214,7 +2240,7 @@ function namesOfBody(gm, mesh, toolSurfs, faceHints, segments, styleOf = null) {
     if (k === undefined) { k = surfLists.length; listOf.set(key, k); surfLists.push(sf); }
     for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) triTool[ti] = k;
   }
-  return MF.namedFaces(mesh, triTool, surfLists, { segments, triHint: faceHintsOf(gm, faceHints) });
+  return MF.namedFaces(mesh, triTool, surfLists, { segments, triHint: faceHintsOf(gm, faceHints), order });
 }
 
 // a blocking feature's status → the message key ("Needs Extrude1, which is failing.")

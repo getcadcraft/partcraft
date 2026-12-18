@@ -38,6 +38,7 @@
   "why.profile": "Täpne tuum ei saanud sellest profiilist suletud tahkist teha.",
   "why.fillet_variable": "Ümardus, mille raadius muutub mööda serva, pole veel täpsel tuumal koostatud.",
   "why.chamfer_mode": "Faas kahe kauguse või nurgaga on täpsel tuumal koostatud ainult sirgel servas kahe tasase tahu vahel, mis lõpeb seal, kus detail lõpeb.",
+  "why.fill_surface": "Piirdepinna lõikamine on täpne ainult tasapinnaliste ja silindriliste pindade puhul, seetõttu lõigatakse need pinnad nende kolmnurkadest.",
   "why.handover": "Tahkist ei saanud SMLib-mootorile täpse topoloogiana üle anda.",
   "why.display_open": "Täpse tahkise pilt ei sulgunud.",
   "why.shell_failed": "SMLib-mootor ei saanud seda tahkist kestaks teha.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Vahesein ringjoonest, ellipsist, splainist või koonilõikest ei ole täpsel tuumal loodud (jooned ja kaared on).",
   "why.web_bodies": "Vahesein ei ole täpsel tuumal loodud, kui detailil on mitu keha.",
   "why.web_corner": "Vahesein kõvera nurk, kus kaar ei puutu naabriga puutujaliselt, ei ole täpsel tuumal loodud.",
-  "why.web_offset": "Vahesein on paksem kui selle joone kaar on ümar: selle sein pöörduks sissepoole."
+  "why.web_offset": "Vahesein on paksem kui selle joone kaar on ümar: selle sein pöörduks sissepoole.",
+  "tool.summary.title": "Mida täpne ehitus valmistas",
+  "tool.summary.desc": "Kas avatud detail ehitati viimati täpse tahkisena, mitu tahku sellel on ja ehituse arvud. Ei muuda midagi."
 }

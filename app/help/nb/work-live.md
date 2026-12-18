@@ -1,13 +1,13 @@
 ---
-title: Modeller én del sammen med Live TeamWork
-summary: Hva som endrer seg i PartCraft mens du er i en Live TeamWork-økt fra CadCraft Studio: alles funksjoner i ett tre, hvert vindu bygger samme volumlegeme, din egen angring, og å bli med fra en nettleser på samme nettverk.
+title: Modeller én del sammen med TeamWork
+summary: Hva som endrer seg i PartCraft mens du er i en TeamWork-økt fra CadCraft Studio: alles funksjoner i ett tre, hvert vindu bygger samme volumlegeme, din egen angring, og å bli med fra en nettleser på samme nettverk.
 keywords: live, live teamwork, studio live, sammen, samarbeid, økt, del, bli med, funksjonstre, historikk, bygg på nytt, markør, peker, se hverandre, navn, farge, utvalg, angre, vert
 from: 1809b96c
 ---
 
 ## Hva du lærer
 
-Hva som skjer med en del mens flere personer modellerer den samtidig. CadCraft Studio starter og slutter seg til Live TeamWork-økten (Del, Bli med). Denne siden handler om selve delen.
+Hva som skjer med en del mens flere personer modellerer den samtidig. CadCraft Studio starter og slutter seg til TeamWork-økten (Del, Bli med). Denne siden handler om selve delen.
 
 ## Alle modellerer samtidig
 

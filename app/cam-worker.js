@@ -68,8 +68,8 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
     report.deepest = Math.max(report.deepest, simB.report().deepest);
   }
   return {
-    paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, ...(p.place ? { place: p.place } : {}), ...(p.copy ? { copy: true } : {}), kind: p.kind || null, ...(p.holder ? { holder: p.holder } : {}), frame: p.frame || null, tip: p.tip || null, ...(p.kind === 'manual' ? { name: p.name, lines: p.lines } : {}) })),
-    report, time, stock: model.places ? model.plate : model.stock, ...(pattern ? { pattern } : {}), ...(st.setup.pattern && !model.places ? { patternRefused: patternRefusal(st) } : {}), origin: model.origin, axis: model.axis, zmap, ...(zmapA ? { zmapA } : {}), gouges,
+    paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, ...(p.place ? { place: p.place } : {}), ...(p.copy ? { copy: true } : {}), kind: p.kind || null, ...(p.holder ? { holder: p.holder } : {}), ...(p.fixture ? { fixture: p.fixture } : {}), frame: p.frame || null, tip: p.tip || null, ...(p.kind === 'manual' ? { name: p.name, lines: p.lines } : {}) })),
+    report, time, stock: model.places ? model.plate : model.stock, partBox: model.places || model.sheet ? null : model.box, ...(pattern ? { pattern } : {}), ...(st.setup.pattern && !model.places ? { patternRefused: patternRefusal(st) } : {}), origin: model.origin, axis: model.axis, zmap, ...(zmapA ? { zmapA } : {}), gouges,
     sheet: model.sheet, frame: { x: model.frame.x, y: model.frame.y, z: model.frame.z },
   };
 }

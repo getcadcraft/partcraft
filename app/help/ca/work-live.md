@@ -1,13 +1,13 @@
 ---
-title: Modelar una peça junts amb Live TeamWork
-summary: Què canvia a PartCraft mentre sou en una sessió de Live TeamWork de CadCraft Studio: les operacions de tothom en un sol arbre, cada finestra construint el mateix sòlid, el vostre propi desfer, i unir-se des d'un navegador de la mateixa xarxa.
+title: Modelar una peça junts amb TeamWork
+summary: Què canvia a PartCraft mentre sou en una sessió de TeamWork de CadCraft Studio: les operacions de tothom en un sol arbre, cada finestra construint el mateix sòlid, el vostre propi desfer, i unir-se des d'un navegador de la mateixa xarxa.
 keywords: live, live teamwork, studio live, junts, col·laborar, sessió, compartir en viu, unir-se, arbre d'operacions, historial, reconstruir, cursor, punter, veure's els uns als altres, noms, color, selecció, desfer, amfitrió
 from: 1809b96c
 ---
 
 ## Què aprendreu
 
-Què passa amb una peça mentre diverses persones la modelen alhora. CadCraft Studio inicia i uneix la sessió de Live TeamWork (Comparteix, Uneix-te); aquesta pàgina tracta de la peça en si.
+Què passa amb una peça mentre diverses persones la modelen alhora. CadCraft Studio inicia i uneix la sessió de TeamWork (Comparteix, Uneix-te); aquesta pàgina tracta de la peça en si.
 
 ## Tothom modela alhora
 

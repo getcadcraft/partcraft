@@ -1,13 +1,13 @@
 ---
-title: Live TeamWork ဖြင့် အစိတ်အပိုင်းတစ်ခုကို အတူတကွ မော်ဒယ်လုပ်ခြင်း
-summary: CadCraft Studio မှ Live TeamWork session တစ်ခုတွင် PartCraft တွင် ဘာပြောင်းလဲသလဲ: လူတိုင်း၏ features တစ်ပင်တည်းတွင်၊ window တိုင်းက solid တူတူတည်ဆောက်ခြင်း၊ သင်ကိုယ်ပိုင် undo၊ နှင့် တူညီသော network ပေါ်ရှိ browser မှ ဝင်ရောက်ခြင်း။
+title: TeamWork ဖြင့် အစိတ်အပိုင်းတစ်ခုကို အတူတကွ မော်ဒယ်လုပ်ခြင်း
+summary: CadCraft Studio မှ TeamWork session တစ်ခုတွင် PartCraft တွင် ဘာပြောင်းလဲသလဲ: လူတိုင်း၏ features တစ်ပင်တည်းတွင်၊ window တိုင်းက solid တူတူတည်ဆောက်ခြင်း၊ သင်ကိုယ်ပိုင် undo၊ နှင့် တူညီသော network ပေါ်ရှိ browser မှ ဝင်ရောက်ခြင်း။
 keywords: live, live teamwork, studio live, အတူတကွ, collaborate, session, share live, join, feature tree, history, rebuild, cursor, pointer, see each other, names, color, selection, undo, host
 from: 1809b96c
 ---
 
 ## သင် သိရှိမည့်အရာ
 
-လူများစွာက အစိတ်အပိုင်းတစ်ခုကို တစ်ပြိုင်နက် မော်ဒယ်လုပ်သည့်အခါ ၎င်းတွင် ဘာဖြစ်သလဲ။ CadCraft Studio သည် Live TeamWork session ကို စတင်ပြီး ဝင်ရောက် (Share, Join) ပေးသည်; ဤစာမျက်နှာသည် အစိတ်အပိုင်းကိုယ်တိုင်အကြောင်း ဖြစ်သည်။
+လူများစွာက အစိတ်အပိုင်းတစ်ခုကို တစ်ပြိုင်နက် မော်ဒယ်လုပ်သည့်အခါ ၎င်းတွင် ဘာဖြစ်သလဲ။ CadCraft Studio သည် TeamWork session ကို စတင်ပြီး ဝင်ရောက် (Share, Join) ပေးသည်; ဤစာမျက်နှာသည် အစိတ်အပိုင်းကိုယ်တိုင်အကြောင်း ဖြစ်သည်။
 
 ## လူအားလုံး တစ်ပြိုင်နက် မော်ဒယ်လုပ်သည်
 

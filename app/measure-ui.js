@@ -8,7 +8,7 @@
  *   ctx = { view, THREE, el, status(msg, keep), exact, stage, useExact(), targets() → [{ id, name, pid, part, build, matrix,
  *           density }], blocked() → '' | why, units() → drawing-units.js units or null, setUnits(u) (kept in the file, MW.256),
  *           both() / setBoth(v): the second unit system beside every length (a viewer setting, on until switched off, MW.736),
- *           selected() → what the height label is for, or null }
+ *           selected() → what the height label is for, or null, keeper() → params-measure-ui.js (Make parameter) or null }
  * Clicks: a vertex, edge midpoint or circle centre within 10 px snaps (screen space); else an edge within 6 px (exact
  * kernel); else a spot on the face under the pointer (MW.736: with that face's own facts; two spots also give the distance
  * between their faces); with Section view on, an arc of the cut outline within 8 px; Shift+click takes the whole body. Two picks give the minimum distance with
@@ -355,8 +355,45 @@ export function createMeasure(ctx) {
       st.pair = res;
     }
     if (seq !== st.seq) return;
+    await makeOffer(seq);
+    if (seq !== st.seq) return;
     for (const pk of st.picks) if (pk.kind === 'body') { await bodyMass(pk); if (seq !== st.seq) return; }
     render(); marks();
+  }
+  // ---------------------------------------------------------------- 0.16 MW.899: Make parameter
+  /** What of the picks can be kept as a parameter that is measured again after every rebuild. */
+  async function makeOffer(seq) {
+    st.offer = null; st.keeping = false;
+    if (!st.picks.length) return;
+    const keeper = ctx.keeper?.();
+    if (!keeper) { st.offer = { list: [], why: 'assembly' }; return; }
+    let offer;
+    try { offer = await keeper.offers(st.picks); } catch { offer = { list: [], why: 'unnamed' }; }
+    if (seq === st.seq) st.offer = offer;
+  }
+  const offerWords = (o) => t('measured.offer', { kind: ctx.keeper().kindWords(o.kind), value: o.kind === 'angle' ? f(o.value) + '°' : ME.lengthWords(o.value, units()) });
+  function keepBlock() {
+    const o = st.offer;
+    if (!o || st.mass || st.busy || !st.picks.length) return null;
+    const btn = (label, attr, onclick, extra = {}) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', [attr]: '', onclick, ...extra }, label);
+    if (!o.list.length) return el('div', { className: 'pc-measure-keep' }, btn(t('measured.button'), 'data-measure-keep', null, { disabled: true }), el('p', { className: 'pc-note', 'data-measure-keep-why': o.why }, t('measured.why.' + o.why)));   // i18n-keys: measured.why.assembly measured.why.body measured.why.cut measured.why.curve measured.why.unnamed measured.why.spot measured.why.pair measured.why.point measured.why.none measured.why.two
+    if (!st.keeping) return el('div', { className: 'pc-measure-keep' }, btn(t('measured.button'), 'data-measure-keep', () => { st.keeping = true; render(); card.querySelector('[data-measure-name]')?.focus(); }, { title: t('measured.button_title') }));
+    const name = el('input', { type: 'text', className: 'pc-input', maxLength: 40, spellcheck: false, placeholder: t('ui.params.new.name_ph'), 'aria-label': t('ui.params.new.name'), 'data-measure-name': '' });
+    const which = el('select', { className: 'pc-select', 'aria-label': t('measured.keep_what'), 'data-measure-which': '' }, ...o.list.map((x, i) => el('option', { value: String(i) }, offerWords(x))));
+    const problem = el('p', { className: 'pc-perr', role: 'alert', 'data-measure-keep-error': '' });
+    const put = () => {
+      const r = ctx.keeper().make(name.value.trim(), o.list[Number(which.value)]);
+      if (!r.ok) { problem.textContent = r.error; name.focus(); return; }
+      st.keeping = false; render();
+    };
+    const cancel = () => { st.keeping = false; render(); card.querySelector('[data-measure-keep]')?.focus(); };
+    name.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); put(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+    });
+    return el('div', { className: 'pc-measure-keep' }, el('label', { className: 'pc-measure-mat' }, el('span', {}, t('measured.keep_what')), which),
+      el('label', { className: 'pc-measure-mat' }, el('span', {}, t('ui.params.new.name')), name),
+      st.picks.some((p) => p.spot) ? el('p', { className: 'pc-note' }, t('measured.face_note')) : null, problem,
+      el('div', { className: 'pc-actions' }, btn(t('measured.button'), 'data-measure-keep-ok', put), btn(t('ui.params.cancel'), 'data-measure-keep-cancel', cancel)));
   }
   async function propsOf(tg) {
     if (ctx.useExact() && tg.build.exact && !tg.build.cut) return ctx.exact.call('measureMass', { part: tg.part });
@@ -475,6 +512,8 @@ export function createMeasure(ctx) {
     if (st.busy) kids.push(el('p', { className: 'pc-note' }, t('ui.measure.working')));
     else if (!r.length) kids.push(el('p', { className: 'pc-note' }, t('ui.measure.empty')));
     else kids.push(dl);
+    const keep = keepBlock();
+    if (keep) kids.push(keep);
     if (st.mass?.reference && !st.busy) kids.push(el('p', { className: 'pc-note', 'data-mass-reference': String(st.mass.reference) }, t('refbody.mass.left', { n: st.mass.reference })));
     if (st.mass?.own && !st.busy) kids.push(el('p', { className: 'pc-note', 'data-mass-own': String(st.mass.own) }, t('bodymat.measure', { n: st.mass.own })));
     if (st.mass && !st.busy) kids.push(...stabilityBlock());
@@ -512,7 +551,7 @@ export function createMeasure(ctx) {
     try { await navigator.clipboard.writeText(text); ctx.status(t('ui.measure.copied')); } catch { ctx.status(t('ui.measure.copy_refused')); }
   }
 
-  function clear() { st.sent = false; st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
+  function clear() { st.offer = null; st.keeping = false; st.sent = false; st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
   function start() {
     const why = ctx.blocked();
     if (why) { ctx.status(why); return; }
@@ -527,7 +566,7 @@ export function createMeasure(ctx) {
     if (st.picking && st.mass) { pickRest(h); return; }
     const pk = ev ? resolve(h, ev.clientX, ev.clientY, ev.shiftKey) : null;
     if (!pk) { ctx.status(t('ui.measure.nothing')); return; }
-    st.mass = null; st.sent = false;
+    st.mass = null; st.sent = false; st.offer = null; st.keeping = false;
     // MW.653: while only edges are picked, another edge joins them (a picked one leaves); anything else starts again as before
     if (isEdge(pk) && st.picks.length && st.picks.every(isEdge)) {
       const at = st.picks.findIndex((q) => q.index === pk.index && q.target.build === pk.target.build && String(q.matrix) === String(pk.matrix));
@@ -585,6 +624,6 @@ export function createMeasure(ctx) {
     get active() { return st.active; }, state: st, slice, plate,
     start, stop, toggle: () => (st.active ? stop() : start()), pick, keydown, mass, clear, rows,
     remass: () => { if (st.active && st.mass) mass(); },   // MW.248: a body was marked or unmarked as a reference body
-    refresh: () => { if (st.active) { const ts = ctx.targets(); const cs = ctx.curves?.() || []; st.picks = st.picks.filter((pk) => (pk.curve ? cs.some((c) => c.id === pk.curve && String(c.pts) === String(pk.pts)) : ts.some((t) => t.build === pk.target.build && t.matrix === pk.target.matrix))); if (st.picks.length < 2) st.pair = null; if (st.slicing && !sliceTarget()) st.slicing = false; render(); marks(); } },
+    refresh: () => { if (st.active) { const ts = ctx.targets(); const cs = ctx.curves?.() || []; const had = st.picks.length; st.picks = st.picks.filter((pk) => (pk.curve ? cs.some((c) => c.id === pk.curve && String(c.pts) === String(pk.pts)) : ts.some((t) => t.build === pk.target.build && t.matrix === pk.target.matrix))); if (st.picks.length !== had) { st.offer = null; st.keeping = false; } if (st.picks.length < 2) st.pair = null; if (st.slicing && !sliceTarget()) st.slicing = false; render(); marks(); } },
   };
 }

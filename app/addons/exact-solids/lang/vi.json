@@ -38,6 +38,7 @@
   "why.profile": "Nhân chính xác không tạo được khối kín từ biên dạng này.",
   "why.fillet_variable": "Bo góc có bán kính thay đổi dọc cạnh chưa được dựng trên nhân chính xác.",
   "why.chamfer_mode": "Vát mép với hai khoảng cách hoặc một góc chỉ được dựng trên nhân chính xác khi nằm trên cạnh thẳng giữa hai mặt phẳng và kết thúc ở đầu chi tiết.",
+  "why.fill_surface": "Tô đầy chỉ cắt chính xác với bề mặt phẳng và bề mặt trụ, nên các bề mặt này được cắt từ tam giác của chúng.",
   "why.handover": "Khối không thể chuyển cho engine SMLib dưới dạng cấu trúc topo chính xác.",
   "why.display_open": "Hình vẽ của khối đặc chính xác không khép kín.",
   "why.shell_failed": "Engine SMLib không tạo được vỏ cho khối này.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Vách từ vòng tròn, elip, spline hoặc conic chưa được dựng trên nhân chính xác (đường thẳng và cung tròn thì được).",
   "why.web_bodies": "Vách chưa được dựng trên nhân chính xác khi chi tiết có nhiều thân.",
   "why.web_corner": "Góc của đường cong vách, nơi cung tròn không tiếp tuyến với đoạn kề bên, chưa được dựng trên nhân chính xác.",
-  "why.web_offset": "Vách dày hơn mức cung của đường cong cho phép: thành vách sẽ bị lật vào trong."
+  "why.web_offset": "Vách dày hơn mức cung của đường cong cho phép: thành vách sẽ bị lật vào trong.",
+  "tool.summary.title": "Bản dựng chính xác đã tạo ra gì",
+  "tool.summary.desc": "Chi tiết đang mở được dựng lần cuối dưới dạng khối đặc chính xác hay không, có bao nhiêu mặt và số lượng dựng. Không thay đổi gì."
 }

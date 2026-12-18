@@ -38,6 +38,7 @@
   "why.profile": "Kernel exacto ndoikói ojapo sólido cerrado desde ko perfil.",
   "why.fillet_variable": "Filete cuyo radio ojekambia largo del borde ndojapói kernel exacto-pe aún.",
   "why.chamfer_mode": "Chaflán con dos distancias térã ángulo ojapo kernel exacto-pe solo peteĩ borde recto entre dos caras planas ha ojeguejy onde pieza ojeguejy.",
+  "why.fill_surface": "El relleno de límite corta con exactitud solo las superficies planas y cilíndricas, por eso estas superficies se cortan a partir de sus triángulos.",
   "why.handover": "Sólido ndoikói ho'a motor SMLib-pe como topología exacta.",
   "why.display_open": "Pantalla del sólido exacto ndoikeséi.",
   "why.shell_failed": "Motor SMLib ndoikói cáscara ko sólido-pe.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web desde círculo, elipse, spline o cónica ndojapói kernel exacto rupi (línea ha arco sí).",
   "why.web_bodies": "Web ndojapói kernel exacto rupi cuando pieza tiene heta cuerpo.",
   "why.web_corner": "Esquina de curva del web donde arco ndojoaju vecino tangencialmente ndojapói kernel exacto rupi.",
-  "why.web_offset": "Web hasýve arco de su curva ojojoaju redondo: su pared ojeikyhyje hi'aguĩ."
+  "why.web_offset": "Web hasýve arco de su curva ojojoaju redondo: su pared ojeikyhyje hi'aguĩ.",
+  "tool.summary.title": "Lo que hizo la construcción exacta",
+  "tool.summary.desc": "Indica si la pieza abierta se construyó por última vez como sólido exacto, cuántas caras tiene y los recuentos de la construcción. No cambia nada."
 }

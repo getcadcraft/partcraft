@@ -3,7 +3,7 @@ title: Use PartCraft with an AI assistant
 summary: Let your own AI assistant or script work with the open part: read its features, parameters and mass, change a parameter and rebuild, run a script, export and save. Off until you turn it on.
 section: tasks
 order: 60
-keywords: ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference
+keywords: ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference, suggest, suggestions, kept suggestions, drafts, reopen, closed the app, come back later
 ---
 
 ## What you will learn
@@ -131,6 +131,12 @@ Measure two things, then press {{ui:Send to the assistant}} on the Measure card.
 
 When you write a note with {{ui:Note}}, tick {{ui:Keep a picture of the view}} in the little box. A small picture of the 3D view as it stood is saved with the note and shown under it in the {{ui:Notes panel}}. The assistant can ask for it with `note_picture`. It is a small JPEG (about 480 pixels wide), so it adds a few tens of kilobytes to the file. You can draw on it to point at a place: see [Draw on the picture](topic:notes-on-the-part#draw-on-the-picture). When you have, `note_picture` returns the picture with your marks drawn in and says it is marked, and `notes_list` shows the note as marked.
 
+## Let it only suggest (in the lab)
+
+To check an assistant's changes before they are made, open the {{ui:Suggestions}} panel (search commands for "Suggestions" if its button is not in the top bar) and, under **In this file**, choose **Assistants may only suggest here**. The file needs to have been saved. Its changes then wait in the panel until you accept or reject them.
+
+What you have not decided is kept in this browser, not in the file, and offered again when you open the file: **Bring back** lists it as waiting and **Discard** removes it. It is kept for 30 days, for up to 20 files; a file never saved keeps none.
+
 ## You stay in charge
 
 - **Every change is one undo step**, labeled for the assistant, for example "Assistant: set l = 45". Press {{key:Mod+Z}} to take it back.
@@ -223,6 +229,26 @@ for await (const piece of stream.body) {               // stays open: pieces arr
 ```
 
 Change notices come from PartCraft's tools (an assistant's edit) and from the undo steps you make by hand. The stream needs Studio 0.14 or later.
+
+## For programmers: pictures of the window and pressing controls (in the lab)
+
+An assistant or a script can also work PartCraft's own window, as you would with a mouse and keyboard. This has its own switch in Settings, under Assistants: **Press buttons and take pictures of the window**. It is off until you tick it, and it is as strong as sitting at the keyboard: a pressed button or a typed command can edit, save and export, whatever the other boxes say. While it is off, each of these calls is refused and the answer says how to switch it on. No call can reach the Assistants switches themselves.
+
+The calls go the same way as every other tool (`tools/call`, or `tools.call` on the control channel):
+
+| Tool | What it does |
+|---|---|
+| `ui_list` | The app's commands and the controls on screen, each with an id, its kind, its label and its state. `filter` narrows the list. |
+| `ui_run` | Starts a command by name: `{"command": "line"}`. |
+| `ui_type` | Answers what the running command asks, for example `{"text": "0,0"}`. With an `id` it fills that box. Enter is pressed unless `enter` is `false`. |
+| `ui_press` | Clicks a control: `{"id": "..."}` with an id from `ui_list`. |
+| `ui_screenshot` | A PNG of the whole window (`"window"`), the drawing or model view (`"view"`), or one panel or control by its id. The browser does not ask to share the screen. |
+
+The picture is drawn from the page itself, so a few things can differ from what is on your screen: pictures from other web sites and some decorations may be missing.
+
+Each of these calls is listed in {{ui:Activity}} with the others. A project rule that narrows what assistants may do also takes this permission away. In the lab: the switch reaches PartCraft in CadCraft Studio with a later Studio build, and Studio run with no display cannot be started with this permission.
+
+Sketch line: run `line` (a sketch opens on the top plane if none is open), then type `0,0` and `40,25`.
 
 ## See also
 

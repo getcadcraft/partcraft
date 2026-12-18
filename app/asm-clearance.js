@@ -90,6 +90,42 @@ function withSolids(asm, builds, world, M, ids, fn) {
 }
 const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k])));
 
+/**
+ * The same test for one pair at many poses (the robot export's collision sampling): one solid per mesh, moved for each look.
+ * meets() is true when the two overlap or are within TOUCH_TOL.
+ */
+export function meetTester(M, meshes) {   // Map(key → { positions, indices })
+  const base = new Map();
+  const solid = (key) => {
+    let s = base.get(key);
+    if (!s) {
+      const m = meshes.get(key);
+      const mesh = new M.Mesh({ numProp: 3, vertProperties: new Float32Array(m.positions), triVerts: new Uint32Array(m.indices) });
+      mesh.merge();
+      const man = new M.Manifold(mesh);
+      s = { man, box: man.boundingBox() };
+      base.set(key, s);
+    }
+    return s;
+  };
+  const boxAt = (key, W) => {
+    const b = solid(key).box, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let c = 0; c < 8; c++) {
+      const p = V.applyMat(W, [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]]);
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
+    }
+    return { min, max };
+  };
+  return {
+    meets(a, Wa, b, Wb) {
+      if (boxGap(boxAt(a, Wa), boxAt(b, Wb)) > TOUCH_TOL) return false;
+      const x = solid(a).man.transform(Wa), y = solid(b).man.transform(Wb);
+      try { return !(x.minGap(y, 2 * TOUCH_TOL) > TOUCH_TOL); } finally { x.delete(); y.delete(); }
+    },
+    free() { for (const s of base.values()) { try { s.man.delete(); } catch { /* gone */ } } base.clear(); },
+  };
+}
+
 // ---------------------------------------------------------------- the check
 
 export function checkClearance(asm, builds, world, M, { gap, pairs = null, boxCheck = true, only = null } = {}) {   // only: Set of instance ids (a contact set, 0.14 MW.448)

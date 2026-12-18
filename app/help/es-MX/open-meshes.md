@@ -16,6 +16,14 @@ PartCraft abre las mallas STL, OBJ y 3MF como **cuerpos sólidos**. El cuerpo fu
 
 Aparece una operación **Imported1** en el historial. La barra de estado indica, por ejemplo: «bracket.stl es un cuerpo sólido: 15200.512 mm³, 14 caras planas para croquis.»
 
+## Mallas NASTRAN (.nas, .bdf)
+
+Una malla de análisis se abre igual: elige o suelta el archivo `.nas`, `.bdf` o `.dat`. Se leen nodos (`GRID`), elementos de cáscara (`CTRIA3`, `CTRIA6`, `CQUAD4`, `CQUAD8`), elementos sólidos (`CTETRA`, `CPENTA`, `CHEXA`) y números de propiedad (`PSHELL`, `PSOLID`). El formato no indica unidad ni eje vertical: revisa las unidades (se supone milímetros) y el eje.
+
+Con elementos sólidos, el cuerpo es su superficie exterior (hasta 50 elementos: una pieza cerrada cada uno) y las cáscaras solo se cuentan. Solo con cáscaras, estas deben cerrar para formar un sólido. Los elementos no se conservan: el resultado es un cuerpo de malla.
+
+El [informe de apertura](topic:open-report) siempre se abre con estos archivos: cuenta los nodos y cada tipo de elemento, y nombra cada tarjeta que no se leyó.
+
 ## Qué repara PartCraft
 
 | Reparación | Qué significa |

@@ -1,13 +1,13 @@
 ---
-title: Modelovanie jednej súčiastky spolu v Live TeamWork
-summary: Čo sa mení v PartCraft počas relácie Live TeamWork v CadCraft Studio: prvky všetkých v jednom strome, každé okno zostavuje to isté teleso, vlastný krok späť a pripojenie z prehliadača v tej istej sieti.
+title: Modelovanie jednej súčiastky spolu v TeamWork
+summary: Čo sa mení v PartCraft počas relácie TeamWork v CadCraft Studio: prvky všetkých v jednom strome, každé okno zostavuje to isté teleso, vlastný krok späť a pripojenie z prehliadača v tej istej sieti.
 keywords: live, live teamwork, studio live, spolu, spolupráca, relácia, zdieľať naživo, pripojiť, strom prvkov, história, prepočítanie, kurzor, ukazovateľ, vidieť jeden druhého, mená, farba, výber, späť, hostiteľ
 from: 1809b96c
 ---
 
 ## Čo sa naučíte
 
-Čo sa deje so súčiastkou, keď na nej modeluje naraz viacero ľudí. CadCraft Studio spustí a pripojí reláciu Live TeamWork (Zdieľať, Pripojiť); táto stránka je o samotnej súčiastke.
+Čo sa deje so súčiastkou, keď na nej modeluje naraz viacero ľudí. CadCraft Studio spustí a pripojí reláciu TeamWork (Zdieľať, Pripojiť); táto stránka je o samotnej súčiastke.
 
 ## Všetci modelujú naraz
 

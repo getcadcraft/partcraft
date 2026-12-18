@@ -1,13 +1,13 @@
 ---
-title: Modeluj jedną część z Live TeamWork
-summary: Co zmienia się w PartCraft podczas sesji Live TeamWork z CadCraft Studio: wszystkie elementy w jednym drzewie, każde okno buduje tę samą bryłę, twoje własne cofanie i dołączanie z przeglądarki w tej samej sieci.
+title: Modeluj jedną część z TeamWork
+summary: Co zmienia się w PartCraft podczas sesji TeamWork z CadCraft Studio: wszystkie elementy w jednym drzewie, każde okno buduje tę samą bryłę, twoje własne cofanie i dołączanie z przeglądarki w tej samej sieci.
 keywords: live, live teamwork, studio live, razem, współpraca, sesja, udostępnij na żywo, dołącz, drzewo elementów, historia, przebudowa, kursor, wskaźnik, widzieć się nawzajem, nazwy, kolor, zaznaczenie, cofnij, gospodarz
 from: 1809b96c
 ---
 
 ## Czego się dowiesz
 
-Co dzieje się z częścią, gdy kilka osób modeluje ją jednocześnie. CadCraft Studio uruchamia i dołącza do sesji Live TeamWork (Udostępnij, Dołącz); ta strona dotyczy samej części.
+Co dzieje się z częścią, gdy kilka osób modeluje ją jednocześnie. CadCraft Studio uruchamia i dołącza do sesji TeamWork (Udostępnij, Dołącz); ta strona dotyczy samej części.
 
 ## Wszyscy modelują naraz
 

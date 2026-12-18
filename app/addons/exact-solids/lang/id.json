@@ -38,6 +38,7 @@
   "why.profile": "Kernel eksak tidak dapat membuat solid tertutup dari profil ini.",
   "why.fillet_variable": "Fillet yang jari-jarinya berubah sepanjang tepi belum dibangun pada kernel eksak.",
   "why.chamfer_mode": "Chamfer dengan dua jarak atau sudut hanya dibangun pada kernel eksak di tepi lurus antara dua muka datar yang berakhir di ujung part.",
+  "why.fill_surface": "Pengisian batas hanya memotong secara presisi dengan permukaan datar dan silinder, jadi permukaan ini dipotong dari segitiganya.",
   "why.handover": "Solid tidak dapat diserahkan ke mesin SMLib sebagai topologi eksak.",
   "why.display_open": "Gambar solid eksak tidak tertutup.",
   "why.shell_failed": "Mesin SMLib tidak dapat membuat shell pada solid ini.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web dari lingkaran, elips, spline, atau konik belum dibangun di kernel eksak (garis dan busur sudah).",
   "why.web_bodies": "Web belum dibangun di kernel eksak jika part memiliki beberapa bodi.",
   "why.web_corner": "Sudut pada kurva web tempat busur tidak bertemu tangensial dengan tetangganya belum dibangun di kernel eksak.",
-  "why.web_offset": "Web lebih tebal daripada busur kurvanya yang melengkung; dindingnya akan terbalik ke dalam."
+  "why.web_offset": "Web lebih tebal daripada busur kurvanya yang melengkung; dindingnya akan terbalik ke dalam.",
+  "tool.summary.title": "Hasil build exact",
+  "tool.summary.desc": "Apakah part yang terbuka terakhir di-build sebagai solid exact, berapa jumlah mukanya, dan jumlah hasil build. Tidak mengubah apa pun."
 }

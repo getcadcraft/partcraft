@@ -38,6 +38,7 @@
   "why.profile": "De exacte kernel kon van dit profiel geen gesloten volume maken.",
   "why.fillet_variable": "Een afronding waarvan de straal langs de rand verandert, is nog niet op de exacte kernel gebouwd.",
   "why.chamfer_mode": "Een afschuining met twee afstanden of een hoek is alleen op de exacte kernel gebouwd op een rechte rand tussen twee platte vlakken die eindigt waar het onderdeel eindigt.",
+  "why.fill_surface": "Vullen op basis van grenzen snijdt alleen exact bij vlakke en cilindrische oppervlakken, dus deze oppervlakken worden uit hun driehoeken gesneden.",
   "why.handover": "Het volume kon niet als exacte topologie aan de SMLib-engine worden overgedragen.",
   "why.display_open": "De afbeelding van het exacte volume is niet gesloten.",
   "why.shell_failed": "De SMLib-engine kon dit volume niet uitholen.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Een web van een cirkel, een ellips, een spline of een kegelsnede wordt niet op de exacte kernel opgebouwd (lijnen en bogen wel).",
   "why.web_bodies": "Een web wordt niet op de exacte kernel opgebouwd wanneer het onderdeel meerdere lichamen heeft.",
   "why.web_corner": "Een hoek in de kromme van het web, waar een boog niet raakvlak aansluit op de buur, wordt niet op de exacte kernel opgebouwd.",
-  "why.web_offset": "Het web is dikker dan een boog van de kromme rond is: de wand zou binnenstebuiten keren."
+  "why.web_offset": "Het web is dikker dan een boog van de kromme rond is: de wand zou binnenstebuiten keren.",
+  "tool.summary.title": "Wat de exacte build heeft gemaakt",
+  "tool.summary.desc": "Of het geopende onderdeel het laatst als exact volume is gebouwd, hoeveel vlakken het heeft en de aantallen van de build. Wijzigt niets."
 }

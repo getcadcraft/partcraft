@@ -107,11 +107,11 @@ export class SheetView {
   }
   panBy(dxPx, dyPx) { this.view.x -= dxPx / this.view.k; this.view.y += dyPx / this.view.k; this.userMoved = true; this.apply(); }
 
-  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [], axis = null, picked = null, grips = [], grid = 0 } = {}) {
+  show(sheet, { selected = null, hover = null, view = null, points = [], stale = [], multi = [], axis = null, picked = null, grips = [], grid = 0, sideWarns = [] } = {}) {
     this.grips = grips;   // MW.661: screen only, never exported
     const first = !this.sheet;
     this.sheet = sheet;
-    this.last = { sheet, opts: { selected, hover, view, points, stale, multi, axis, picked, grips, grid } };   // setLook redraws with the same
+    this.last = { sheet, opts: { selected, hover, view, points, stale, multi, axis, picked, grips, grid, sideWarns } };   // setLook redraws with the same
     const g = mk('g');
     g.append(mk('rect', { x: 0, y: 0, width: sheet.w, height: sheet.h, class: 'pc-sheet-paper' }));
     if (grid > 0 && (sheet.w + sheet.h) / grid <= 4000) {   // MW.737: the snap grid, on screen only (never in the sheet, so no export has it)
@@ -196,6 +196,15 @@ export class SheetView {
     for (const vb of sheet.viewBoxes || []) {
       const [x0, y0, x1, y1] = vb.box;
       g.append(mk('rect', { x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, class: 'pc-sheet-view' + (vb.id === view ? ' is-selected' : stale.includes(vb.id) ? ' is-stale' : ''), 'data-view': vb.id }));
+    }
+    for (const id of sideWarns) {   // MW.897: a view on the wrong side of the view it was taken from; screen only, never in the sheet
+      const lv = (sheet.viewLabels || []).find((q) => q.view === id), vb = (sheet.viewBoxes || []).find((q) => q.id === id);
+      if (!lv && !vb) continue;
+      const box = (lv || vb).box, x = box[2] + 1.5, y = lv ? (box[1] + box[3]) / 2 - 2.4 : box[3] - 4.8;
+      const w = mk('g', { class: 'pc-sheet-sidewarn', 'data-side-warn': id, 'pointer-events': 'none', transform: `translate(${n(x)} ${n(y)})` });
+      w.append(mk('path', { d: 'M0 0H5.6L2.8 4.8Z', fill: '#f59e0b', stroke: '#92400e', 'stroke-width': 0.25, 'stroke-linejoin': 'round' }),
+        mk('path', { d: 'M2.8 3.3V1.7M2.8 1V0.8', fill: 'none', stroke: '#1f1300', 'stroke-width': 0.55, 'stroke-linecap': 'round' }));
+      g.append(w);
     }
     for (const [x, y] of points) g.append(mk('circle', { cx: x, cy: y, r: 1.2, class: 'pc-sheet-point' }));
     for (const q of grips) g.append(mk('circle', { cx: q.at[0], cy: q.at[1], r: 1.4, class: 'pc-sheet-handle', 'data-grip': q.id, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));

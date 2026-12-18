@@ -179,7 +179,7 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
   rt.languages = languageList;
   rt.ctx = { print, display, check, call, invoke, ws, library: lib, runtime: rt, nargout: 1 };
   /** Run a script; resolves { ok, error?, vars, steps, ms } — never rejects for script errors. */
-  rt.run = async (source, { lang = null, file = null } = {}) => {
+  rt.run = async (source, { lang = null, file = null, typeCheck = true } = {}) => {
     const id = lang || (file && languageForFile(file)) || 'craft';
     const t0 = Date.now();
     rt.steps = 0;
@@ -188,8 +188,9 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
     try {
       const adapter = await loadLanguage(id);
       if (prepare) await prepare(String(source), { lang: id, file });   // e.g. cs-lib-io.js prepareIo (HDF5 preload)
-      const r = await adapter.run(String(source), { ws, call, ctx: { ...rt.ctx, file, lang: id } });
-      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), vars: r.vars || [], steps: rt.steps, ms: Date.now() - t0 };
+      const r = await adapter.run(String(source), { ws, call, ctx: { ...rt.ctx, file, lang: id, typeCheck } });
+      // a language with a type check names every place it found (MW.932)
+      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), ...(r.diagnostics ? { diagnostics: r.diagnostics } : {}), vars: r.vars || [], steps: rt.steps, ms: Date.now() - t0 };
     } catch (e) {
       return { ok: false, error: { message: e && e.message ? e.message : String(e), line: e?.line ?? null, col: e?.col ?? null, file, stopped: e instanceof StopError }, vars: [], steps: rt.steps, ms: Date.now() - t0 };
     } finally { rt.running = false; }

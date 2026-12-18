@@ -18,13 +18,13 @@ import { t } from './i18n.js';
 
 export const SCRIPT_KEY = 'script';
 export const LIMITS = Object.freeze({ scripts: 64, name: 80, text: 1 << 20, total: 8 << 20, vars: CAPS.workspace });
-export const LANGS = [['craft', 'CraftScript', '.craft'], ['lua', 'Lua', '.lua'], ['python', 'Python', '.py']];
+export const LANGS = [['craft', 'CraftScript', '.craft'], ['lua', 'Lua', '.lua'], ['python', 'Python', '.py'], ['ts', 'TypeScript', '.ts']];
 export const langName = (id) => (LANGS.find((l) => l[0] === id) || [id, id])[1];
 export const extOf = (lang) => (LANGS.find((l) => l[0] === lang) || [0, 0, '.txt'])[2];
 
 /** A script name: letters, digits, _ and -, starting with a letter (so a script can be called as a function). */
 export function cleanName(s, fallback = 'script') {
-  let n = String(s ?? '').replace(/\.(craft|lua|m|txt)$/i, '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^[^A-Za-z]+/, '').slice(0, LIMITS.name);
+  let n = String(s ?? '').replace(/\.(craft|lua|m|ts|txt)$/i, '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^[^A-Za-z]+/, '').slice(0, LIMITS.name);
   if (!n) n = fallback;
   return n;
 }
@@ -140,7 +140,7 @@ export function decodeVars(enc) {
 
 // ---------------------------------------------------------------- files
 
-const SCRIPT_EXT = ['craft', 'lua', 'm', 'py'], DATA_EXT = ['stl', 'obj', 'csv', 'json', 'npy', 'h5', 'hdf5', 'txt'];
+const SCRIPT_EXT = ['craft', 'lua', 'm', 'py', 'ts'], DATA_EXT = ['stl', 'obj', 'csv', 'json', 'npy', 'h5', 'hdf5', 'txt'];
 /** 'script' | 'data' | 'part' | null for a file name. */
 export function fileKind(name) {
   const n = String(name || '').toLowerCase();
@@ -150,7 +150,7 @@ export function fileKind(name) {
   if (DATA_EXT.includes(ext)) return 'data';
   return null;
 }
-export const langOfFile = (name) => (/\.lua$/i.test(name) ? 'lua' : /\.py$/i.test(name) ? 'python' : 'craft');
+export const langOfFile = (name) => (/\.lua$/i.test(name) ? 'lua' : /\.py$/i.test(name) ? 'python' : /\.ts$/i.test(name) ? 'ts' : 'craft');
 /** A workspace name for a loaded data file: "beam mesh (2).stl" → "beam_mesh_2". */
 export function varNameFromFile(name) {
   const n = String(name || '').replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').replace(/^[^A-Za-z]+/, '').slice(0, 60);
@@ -421,7 +421,8 @@ export function readLibraryIndex(json) {
     if (!o || typeof o.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,62}$/.test(o.name)) return null;
     const file = typeof o.file === 'string' && /^[A-Za-z0-9_/-]{1,120}\.(craft|lua)$/.test(o.file) && !o.file.includes('..') ? o.file : `${o.name}.craft`;   // i18n-ignore: a file name
     const summary = [o.summary, o.doc, o.title, o.description].find((x) => typeof x === 'string') || '';
-    return { name: o.name, file, summary: summary.slice(0, 400) };
+    const picture = o.picture === `${o.name}.webp` ? o.picture : '';   // the gallery's small picture, beside the file
+    return { name: o.name, file, summary: summary.slice(0, 400), ...(picture ? { picture } : {}) };
   }).filter(Boolean);
   const label = (s) => String(s).replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase()).slice(0, 60);
   if (json && Array.isArray(json.groups)) {
@@ -448,4 +449,4 @@ export function headerDoc(text) {
   for (; i < lines.length && /^\s*(%|--)/.test(lines[i]); i++) out.push(lines[i].replace(/^\s*(%+|-{2,})\s?/, ''));
   return trimDoc(out);
 }
-const trimDoc = (a) => a.join('\n').replace(/^\n+|\s+$/g, '').slice(0, 8000);
+const trimDoc = (a) => a.filter((l) => !/^\s*SPDX-/.test(l)).join('\n').replace(/^\n+|\s+$/g, '').slice(0, 8000);

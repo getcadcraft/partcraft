@@ -1,13 +1,13 @@
 ---
-title: Mallinna osa yhdessä Live TeamWork -istunnossa
-summary: Mitä PartCraftissa muuttuu, kun olet Live TeamWork -istunnossa CadCraft Studiosta: kaikkien muotoelementit yhdessä puussa, jokainen ikkuna rakentaa saman kiintokappaleen, oma kumoaminen ja liittyminen selaimesta samassa verkossa.
+title: Mallinna osa yhdessä TeamWork -istunnossa
+summary: Mitä PartCraftissa muuttuu, kun olet TeamWork -istunnossa CadCraft Studiosta: kaikkien muotoelementit yhdessä puussa, jokainen ikkuna rakentaa saman kiintokappaleen, oma kumoaminen ja liittyminen selaimesta samassa verkossa.
 keywords: live, live teamwork, studio live, yhdessä, yhteistyö, istunto, jaa live, liity, muotoelementtipuu, historia, uudelleenrakennus, kohdistin, osoitin, näe toisesi, nimet, väri, valinta, kumoa, isäntä
 from: 1809b96c
 ---
 
 ## Mitä opit
 
-Mitä osalle tapahtuu, kun useat ihmiset mallintavat sitä samaan aikaan. CadCraft Studio käynnistää ja liittää Live TeamWork -istunnon (Jaa, Liity); tämä sivu koskee itse osaa.
+Mitä osalle tapahtuu, kun useat ihmiset mallintavat sitä samaan aikaan. CadCraft Studio käynnistää ja liittää TeamWork -istunnon (Jaa, Liity); tämä sivu koskee itse osaa.
 
 ## Kaikki mallintavat yhtä aikaa
 

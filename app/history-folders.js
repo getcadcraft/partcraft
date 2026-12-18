@@ -60,7 +60,13 @@ export function group(part, ids, name) {
 function sortFolders(part) { const p = pos(part); part.folders.sort((a, b) => p.get(a.first) - p.get(b.first)); }
 function store(part, arr) { if (arr.length) part.folders = arr; else delete part.folders; }
 
-export function rename(part, id, name) { const fo = folderById(part, id), n = clean(name); if (!fo || !n) return false; fo.name = n; return true; }
+export function rename(part, id, name) {
+  const fo = folderById(part, id), n = clean(name);
+  if (!fo || !n) return false;
+  if (fo.use) for (const f of part.features) if (fo.use.ids.includes(f.id) && f.name.startsWith(fo.name + '.')) f.name = (n + f.name.slice(fo.name.length)).slice(0, NAME_MAX);   // 0.16 MW.933: an instance's steps carry its name
+  fo.name = n;
+  return true;
+}
 export function setOpen(part, id, open) { const fo = folderById(part, id); if (!fo) return false; fo.open = !!open; return true; }
 export function ungroup(part, id) { const fo = folderById(part, id); if (!fo) return false; store(part, list(part).filter((x) => x !== fo)); return true; }
 
@@ -68,6 +74,7 @@ export function ungroup(part, id) { const fo = folderById(part, id); if (!fo) re
 export function takeIn(part, folderId, stepId) {
   const fo = folderById(part, folderId), p = pos(part), i = p.get(stepId);
   if (!fo || i === undefined) return { ok: false, reason: 'folders.why.edge' };
+  if (fo.use) return { ok: false, reason: 'folders.why.component' };
   if (folderOf(part, stepId)) return { ok: false, reason: 'folders.why.in_folder', vars: { name: folderOf(part, stepId).name } };
   if (i === p.get(fo.first) - 1) { fo.first = stepId; return { ok: true }; }
   if (i === p.get(fo.last) + 1) { fo.last = stepId; return { ok: true }; }
@@ -77,6 +84,7 @@ export function takeIn(part, folderId, stepId) {
 export function takeOut(part, stepId) {
   const fo = folderOf(part, stepId);
   if (!fo) return { ok: false, reason: 'folders.why.no_folder' };
+  if (fo.use) return { ok: false, reason: 'folders.why.component' };
   const m = members(part, fo);
   if (m.length < 3) return { ok: false, reason: 'folders.why.two' };
   if (m[0] === stepId) { fo.first = m[1]; return { ok: true }; }
@@ -120,7 +128,7 @@ export function afterChange(part, before, moved = null) {
 }
 
 /** Read the `folders` of a file against its steps → { folders: [] | undefined-worthy, notes: [{ key, vars }] } — a broken folder is dropped with a note. */
-export function read(raw, part) {
+export function read(raw, part, readUse = null) {
   const notes = [];
   if (raw === undefined || raw === null) return { folders: [], notes };
   if (!Array.isArray(raw)) return { folders: [], notes: [{ key: 'folders.file.bad' }] };
@@ -132,7 +140,8 @@ export function read(raw, part) {
     const why = !id ? 'bad_id' : fi === undefined || la === undefined ? 'unknown' : la < fi ? 'order' : out.some((o) => !(la < p.get(o.first) || fi > p.get(o.last))) ? 'overlap' : '';
     if (why) { notes.push({ key: 'folders.file.' + why, vars: { name: nm || String(r?.id ?? '') } }); continue; }
     ids.add(id);
-    out.push({ id, name: nm || 'Folder', first: r.first, last: r.last, open: r.open !== false });
+    const use = readUse?.(r.use);   // 0.16 MW.933: the folder is a component instance
+    out.push({ id, name: nm || 'Folder', first: r.first, last: r.last, open: r.open !== false, ...(use ? { use } : {}) });
   }
   out.sort((x, y) => p.get(x.first) - p.get(y.first));
   return { folders: out, notes };

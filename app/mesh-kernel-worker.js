@@ -11,9 +11,10 @@
  * The sketches arrive solved (the page solves them first, as for the exact kernel), so the page and the worker build the same part.
  */
 import { addOps } from './worker-ops.js';
-import { regenerate } from './kernel.js';
+import { regenerate, clearCheckpoints } from './kernel.js';
 import { setWorkerSizes } from './thread-sizes.js';   // 0.14 MW.508
 import { previewAnswer } from './step-preview-data.js';
+import { setComponentReuse, clearComponentCache } from './script-components-cache.js';
 
 let M = null, loading = null;
 async function manifold(url) {
@@ -22,9 +23,14 @@ async function manifold(url) {
   return loading;
 }
 
-export async function meshRegen({ part, upTo = null, manifoldUrl, threadSizes = [] }, ctx = { progress() {}, transfer() {} }) {
+let clears = 0;   // 0.16 MW.934: how often the page has asked to clear the component cache
+export async function meshRegen({ part, upTo = null, manifoldUrl, threadSizes = [], components = null }, ctx = { progress() {}, transfer() {} }) {
   const m = await manifold(manifoldUrl);
   setWorkerSizes(threadSizes);   // 0.14 MW.508: sizes of your own the page has (the part's threads may use them)
+  if (components) {
+    setComponentReuse(components.on);
+    if (components.clears !== clears) { clears = components.clears; clearComponentCache(); clearCheckpoints(); }
+  }
   let last = 0;
   const r = regenerate(part, m, { upTo, progress: (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } } });
   if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'triStyle', 'edgeSegs', 'segEdge']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);

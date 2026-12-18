@@ -38,6 +38,7 @@
   "why.profile": "Hindi makagawa ng exact kernel ng closed solid mula sa profile na ito.",
   "why.fillet_variable": "Hindi pa nagagawa ng exact kernel ang fillet na nagbabago ang radius sa kahabaan ng edge.",
   "why.chamfer_mode": "Ang chamfer na may dalawang distansya o anggulo ay nagagawa lang sa exact kernel sa straight edge sa pagitan ng dalawang flat face na nagtatapos kung saan nagtatapos ang piyesa.",
+  "why.fill_surface": "Ang boundary fill ay tumpak lamang na nagpuputol sa flat at cylindrical na surface, kaya ang mga surface na ito ay pinuputol mula sa kanilang mga triangle.",
   "why.handover": "Hindi maipasa ang solid sa SMLib engine bilang exact topology.",
   "why.display_open": "Hindi nagsara ang larawan ng exact solid.",
   "why.shell_failed": "Hindi ma-shell ng SMLib engine ang solid na ito.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Hindi nabubuo sa exact kernel ang web mula sa bilog, ellipse, spline o conic (nabubuo ang linya at arko).",
   "why.web_bodies": "Hindi nabubuo sa exact kernel ang web kapag may ilang body ang piyesa.",
   "why.web_corner": "Hindi nabubuo sa exact kernel ang sulok ng kurba ng web kung saan hindi tangent ang pagdugtong ng arko sa kapitbahay nito.",
-  "why.web_offset": "Mas makapal ang web kaysa sa kurbadura ng arko ng kurba nito: babaligtad ang pader nito."
+  "why.web_offset": "Mas makapal ang web kaysa sa kurbadura ng arko ng kurba nito: babaligtad ang pader nito.",
+  "tool.summary.title": "Ano ang ginawa ng exact build",
+  "tool.summary.desc": "Kung ang bukas na piyesa ay huling na-build bilang exact solid, ilang face ang mayroon ito, at ang mga bilang ng build. Walang binabago."
 }

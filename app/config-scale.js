@@ -49,7 +49,8 @@ export function markOf(params, targets) {
   const count = new Set([...reaching(params, targets, 'count'), ...(() => { const s = new Set(); for (const l of params?.links || []) if (targets?.get(l.target)?.integer) usesOf(l.expr).forEach((n) => s.add(n)); return s; })()]);
   const out = new Map();
   for (const v of params?.vars || []) {
-    if (!isDriving(v)) out.set(v.name, { mark: 'formula', locked: true, why: 'formula' });
+    if (v.measure) out.set(v.name, { mark: 'keeps', locked: true, why: 'measured' });   // 0.16 MW.899
+    else if (!isDriving(v)) out.set(v.name, { mark: 'formula', locked: true, why: 'formula' });
     else if (len.has(v.name)) out.set(v.name, { mark: v.scale === false ? 'keeps' : 'scales', locked: false });
     else out.set(v.name, { mark: 'keeps', locked: true, why: ang.has(v.name) ? 'angle' : count.has(v.name) ? 'count' : 'nolength' });
   }

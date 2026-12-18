@@ -120,7 +120,7 @@ export function partHost(pc, keep) {
     statusBar: pc.statusBar || null,
     ...partLessons(tr, pc),
     rev: () => pc.undoDepth(),
-    document: () => ({ docId: pc.name(), path: pc.path() || '', name: pc.name() }),
+    document: () => ({ docId: pc.name(), path: pc.path() || '', name: pc.name(), fresh: !!pc.untitled?.() }),   // fresh: never saved, nothing is kept for it (MW.1006)
     dirty: () => !!pc.dirty,   // 2026-11-09: the tab title's unsaved mark (assets/js/app-doc-title.js)
     perms: {
       get: () => ASSIST(),

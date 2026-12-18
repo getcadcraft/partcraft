@@ -1,13 +1,13 @@
 ---
-title: Panga sehemu moja pamoja na Live TeamWork
-summary: Kinachobadilika katika PartCraft unapokuwa kwenye kikao cha Live TeamWork kutoka CadCraft Studio: vipengele vya kila mtu kwenye mti mmoja, kila dirisha linajenga kigumu kile kile, tendua yako mwenyewe, na kujiunga kutoka kivinjari kwenye mtandao uleule.
+title: Panga sehemu moja pamoja na TeamWork
+summary: Kinachobadilika katika PartCraft unapokuwa kwenye kikao cha TeamWork kutoka CadCraft Studio: vipengele vya kila mtu kwenye mti mmoja, kila dirisha linajenga kigumu kile kile, tendua yako mwenyewe, na kujiunga kutoka kivinjari kwenye mtandao uleule.
 keywords: live, live teamwork, studio live, pamoja, shirikiana, kikao, shiriki, jiunge, mti wa vipengele, historia, jenga upya, kishale, kielekezi, kuonana, majina, rangi, uteuzi, tendua, mwenyeji
 from: 1809b96c
 ---
 
 ## Utakachojifunza
 
-Kinachotokea kwa sehemu wakati watu kadhaa wanaiunda kwa wakati mmoja. CadCraft Studio huanzisha na kujiunga na kikao cha Live TeamWork (Shiriki, Jiunge); ukurasa huu unahusu sehemu yenyewe.
+Kinachotokea kwa sehemu wakati watu kadhaa wanaiunda kwa wakati mmoja. CadCraft Studio huanzisha na kujiunga na kikao cha TeamWork (Shiriki, Jiunge); ukurasa huu unahusu sehemu yenyewe.
 
 ## Kila mtu anaunda kwa wakati mmoja
 

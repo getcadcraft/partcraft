@@ -38,6 +38,7 @@
   "why.profile": "El núcleo exacto no pudo crear un sólido cerrado a partir de este perfil.",
   "why.fillet_variable": "Un redondeo cuyo radio cambia a lo largo de la arista todavía no se crea con el núcleo exacto.",
   "why.chamfer_mode": "Un chaflán con dos distancias o con un ángulo solo se crea con el núcleo exacto en una arista recta entre dos caras planas que termina donde termina la pieza.",
+  "why.fill_surface": "El relleno de contorno corta con exactitud solo en superficies planas y cilíndricas, por eso estas superficies se cortan a partir de sus triángulos.",
   "why.handover": "El sólido no pudo entregarse al motor SMLib como topología exacta.",
   "why.display_open": "La imagen del sólido exacto no se cerró.",
   "why.shell_failed": "El motor SMLib no pudo vaciar este sólido.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Un alma a partir de un círculo, una elipse, un spline o una cónica no se construye en el núcleo exacto (sí las líneas y arcos).",
   "why.web_bodies": "Un alma no se construye en el núcleo exacto cuando la pieza tiene varios cuerpos.",
   "why.web_corner": "Una esquina de la curva del alma donde un arco no se une tangencialmente con su vecino no se construye en el núcleo exacto.",
-  "why.web_offset": "El alma es más gruesa de lo que un arco de su curva es redondo: su pared se volvería del revés."
+  "why.web_offset": "El alma es más gruesa de lo que un arco de su curva es redondo: su pared se volvería del revés.",
+  "tool.summary.title": "Qué generó la compilación exacta",
+  "tool.summary.desc": "Indica si la pieza abierta se compiló por última vez como sólido exacto, cuántas caras tiene y los conteos de la compilación. No cambia nada."
 }

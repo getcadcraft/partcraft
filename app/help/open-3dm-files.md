@@ -15,9 +15,13 @@ PartCraft opens `.3dm` files as **solid bodies**, the same way it opens an [STL,
 3. Check **Units in the file** (the file says its own; a unit PartCraft does not list, such as yards, is turned into millimeters) and **Up in the file**.
 4. Choose {{ui:Open as a body}}, or **Use it to** and {{ui:Add to this part}} when the part already has features.
 
+## With exact surfaces (in the lab)
+
+When the file holds curves or surfaces, the dialog also offers {{ui:With exact surfaces}}. It puts them into this part's **Surfaces** workspace as they are: NURBS curves, trimmed surfaces and solids, editable, with no triangles in between. It does not make a body; a closed solid can be turned into one with its {{ui:Bake into the part}} button in the Surfaces panel. [Surfaces › Import](topic:nurbs-surfaces#open-a-3dm-with-exact-surfaces) takes a `.3dm` too. A file of curves only offers just this.
+
 ## Where the triangles come from
 
-PartCraft builds bodies from triangles in this version, so every surface in the file becomes small flat faces. For each face of a polysurface (and each extrusion) it takes the **render mesh saved in the file** when there is one, else **tessellates it itself** (planes, NURBS surfaces, surfaces of revolution, extruded curves and extrusions, trimmed by their edges). Faces of one polysurface share their edge points, so a closed polysurface comes in closed. A face on a kind of surface PartCraft does not read yet is left out, and the dialog says how many and of what kind; the result then usually does not close.
+Opened as a body, the file becomes triangles, so every surface in the file becomes small flat faces. For each face of a polysurface (and each extrusion) it takes the **render mesh saved in the file** when there is one, else **tessellates it itself** (planes, NURBS surfaces, surfaces of revolution, extruded curves and extrusions, trimmed by their edges). Faces of one polysurface share their edge points, so a closed polysurface comes in closed. A face on a kind of surface PartCraft does not read yet is left out, and the dialog says how many and of what kind; the result then usually does not close.
 
 ## Everything in the file becomes one body
 
@@ -25,7 +29,7 @@ Every visible mesh, polysurface and extrusion, and every placement of a block, g
 
 ## What is left out (and said)
 
-Curves, points, point clouds, text, dimensions, hatches and lights are left out: a body takes only faces. So are SubD objects (turn them into meshes or polysurfaces in the program that made the file first), blocks linked from other files, and colors, layers and names (PartCraft bodies have none of their own here).
+Opened as a body, curves, points, point clouds, text, dimensions, hatches and lights are left out: a body takes only faces. (With exact surfaces the curves come in too.) So are SubD objects (turn them into meshes or polysurfaces in the program that made the file first), blocks linked from other files, and colors, layers and names (PartCraft bodies have none of their own here).
 
 ## When it does not close
 
@@ -34,6 +38,10 @@ Open polysurfaces and surfaces (a single trimmed surface, a shape with a missing
 ## User text of objects (0.14, in the lab)
 
 The user text written on the objects of the file (a part number, a supplier, a finish) is kept with the body: its card lists each key and value with the name of the object it came from. It is read only here; open the same file in ModelCraft to edit it. A file without user text opens as before.
+
+## Saving .3dm
+
+{{ui:Export}}, then {{ui:Rhino (.3dm)}}, writes the part with its exact surfaces: see [Save and export files](topic:export-files). The body you get with {{ui:Open as a body}} is made of triangles, so saving that body writes a mesh, not the surfaces of the file you opened. The **Surfaces** workspace keeps them exact both ways.
 
 ## Open report
 

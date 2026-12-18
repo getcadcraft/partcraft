@@ -73,7 +73,7 @@ function ensure(host) {
     onChange: (why) => {
       if (why === 'cmd') { const X = xs(); if (X && S.session.cmd) X.surfaces.prepare(N, S.session.cmd); }   // Exact Solids: a fillet, chamfer or shell fetches its engine when it is started
       if (why === 'doc' && !S.quiet) {
-        const p = S.host.part, paths = () => p.features.filter((f) => f.type === 'pathpattern' && hasJoined(f.path)).map((f) => curvesKey(p, f.path)).join('|');
+        const p = S.host.part, paths = () => p.features.filter((f) => (f.type === 'pathpattern' || f.type === 'sweep') && hasJoined(f.path)).map((f) => curvesKey(p, f.path)).join('|');
         const fills = () => p.features.filter((f) => f.type === 'boundaryfill' && f.surfaces?.length).map((f) => surfacesKey(p, f.surfaces)).join('|');
         const before = paths(), filled = fills();
         if (S.session.doc.items.length) (p.studies ||= {})[KEY] = JSON.parse(N.doc.toJSON(S.session.doc));
@@ -222,6 +222,56 @@ async function bakeDialog(host, sid = null) {
   const r = host.regen?.results?.get(g.id);
   if (r && r.status && r.status !== 'ok') host.status(t('nurbs.ui.solid.bake_failed', { why: r.message || r.status }), true);
   else host.status(t('nurbs.ui.solid.baked_pc', { name: b.name || id, n: fixed.report.triangles, volume: Math.round(m.report.volume * 100) / 100, op: t('app.mesh.op.' + op) }), true);
+}
+
+// ---- MW.941: Mesh to solid — one guided command: fit, stitch, report, then the STEP file, the part script, or the script as the part ----
+let meshBusy = false;
+async function meshSolidDialog(host) {
+  if (meshBusy) return;
+  const built = host.regen?.mesh;
+  if (!(built && built.indices && built.indices.length >= 12)) { host.status(t('meshsolid.no_mesh'), true); return; }
+  meshBusy = true;
+  try {
+    const [{ meshToSolid, reportText, faceText }, SC, X, KH] = await Promise.all([import('./mesh-solid.js'), import('./script.js'), import('./export.js'), import('./krn-host.js')]);
+    const part = host.part, base = String(part.features.find((f) => f.type === 'import' && f.file)?.file || part.name || 'part').replace(/\.[A-Za-z0-9]+$/, '').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim() || 'part';
+    const mesh = { positions: Float64Array.from(built.positions), indices: Uint32Array.from(built.indices) };
+    const run = async (tol) => {
+      host.status(t('meshsolid.working'), true);
+      await new Promise((r) => setTimeout(r, 30));   // let the line show before the fit takes the page
+      return meshToSolid(mesh, {
+        N, P: host.P, K: await import('./kernel.js'), M: host.manifold, partToScript: SC.partToScript, t, tol, name: base,
+        step: (p, name) => KH.krnStep(p, name),
+        faceted: (m, name) => X.stepFaceted(m, name).text,
+        meshPart: (name, m) => { const p = host.P.newPart(name), fixed = MI.repairMesh(m); host.P.addFeature(p, 'import', { file: name + '.stl', mesh: MI.encodeMesh(fixed), units: 'mm', up: 'y', op: 'add', report: fixed.report }); return p; },
+      });
+    };
+    let res = await run(0);
+    host.status(t('meshsolid.done'));
+    const el = host.el, num = (v, d = 3) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d, useGrouping: false });
+    for (;;) {
+      const tol = el('input', { type: 'number', className: 'pc-input', value: '', min: '0.001', step: 'any', inputMode: 'decimal', dataset: { meshSolidTol: '1' } });
+      const body = el('div', { className: 'pc-form', dataset: { meshSolid: res.kind, meshSolidStep: res.stepKind || '' } },
+        el('ul', { dataset: { meshSolidReport: '1' } }, ...reportText(res, t, num).map((line) => el('li', {}, line))),
+        ...(res.fit?.faces ? [el('details', { dataset: { meshSolidFaces: '1' } }, el('summary', {}, t('meshsolid.faces', { n: res.fit.faces })), el('ul', {}, ...faceText(res, t, num).map((line) => el('li', {}, line))))] : []),
+        el('label', { className: 'pc-field' }, el('span', {}, t('meshsolid.tol')), tol));
+      const b = (key, label, primary = false) => [key, t(label), 'pc-btn btn-xs-cc ' + (primary ? 'btn-plot is-primary' : 'btn-line')];
+      const key = await host.ask({ title: t('meshsolid.title'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('run', 'meshsolid.run'),
+        ...(res.step ? [b('step', 'meshsolid.step')] : []), ...(res.script ? [b('script', 'meshsolid.script')] : []), ...(res.kind === 'features' ? [b('open', 'meshsolid.open', true)] : [])] });
+      if (key === 'step') host.downloadBlob(res.stepName, new Blob([res.step], { type: 'model/step' }), 'model/step');
+      else if (key === 'script') host.downloadBlob(base + SC.SCRIPT_EXT, new Blob([res.script], { type: 'text/plain' }), 'text/plain');
+      else if (key === 'run') { const v = Number(tol.value); res = await run(v >= 0.001 && v <= 10 ? v : 0); host.status(t('meshsolid.done')); }
+      else if (key === 'open') {
+        if (host.part !== part) return;   // another part was opened while the box was up
+        const next = SC.scriptToPart(res.script).part;
+        host.commit(t('meshsolid.cmd'), () => { host.part.features = next.features; host.part.resolution = next.resolution; host.part.seq = next.seq; host.part.rollback = null; });
+        await host.built?.();
+        host.status(t('meshsolid.opened'));
+        return;
+      } else return;
+    }
+  } catch (e) {
+    host.status(t('meshsolid.failed', { error: e && e.code ? t(e.code, e.vars || {}) : String(e?.message || e) }), true);
+  } finally { meshBusy = false; }
 }
 
 // ---- MW.259: Curve from edges — edges and faces picked on the part, kept as stable references until the command runs ----
@@ -682,6 +732,8 @@ function renderPanel(host, box) {
     pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; draw(); host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([text], { type: type || 'application/octet-stream' }), type),
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
+    threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
+    threedmOut: async (objects) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects }),   // MW.948
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
     print: (text) => host.status(text), range: () => S.display.range(), combReport: () => S.display.combReport(),
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
@@ -744,6 +796,7 @@ const ws = registerWorkspace({
     { cmd: 'surfaces-fair', icon: 'activity', label: 'surf.tb.fair', title: 'surf.tb.fair.title' },   // 0.8 EG.26
     { cmd: 'surfaces-float', icon: 'water', label: 'surf.tb.float', title: 'surf.tb.float.title' },   // 0.8 EG.26 (D7.45)
     { cmd: 'surfaces-bake', icon: 'box-arrow-in-down', label: 'nurbs.ui.tb.bake', title: 'nurbs.ui.tb.bake.title' },   // 0.9 DC.54
+    { cmd: 'surfaces-mesh', icon: 'boxes', label: 'meshsolid.cmd', title: 'meshsolid.cmd.title' },   // MW.941
   ] }],
   enter, exit, renderPanel,
   command(cmd, host) {
@@ -752,6 +805,7 @@ const ws = registerWorkspace({
     if (cmd === 'surfaces-fair') { fairDialog(host); return true; }
     if (cmd === 'surfaces-float') { floatDialog(host); return true; }
     if (cmd === 'surfaces-bake') { bakeDialog(host); return true; }
+    if (cmd === 'surfaces-mesh') { meshSolidDialog(host); return true; }
     if (cmd === 'surfaces-zebra') { S.view = { ...S.view, mode: S.view.mode === 'zebra' ? 'shaded' : 'zebra' }; draw(); host.renderPanel(); return true; }
     return false;
   },

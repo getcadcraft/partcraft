@@ -28,6 +28,8 @@ import { settleScrew } from './screw-sizes.js';   // 0.14 MW.159
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
 import { refForName, findFace } from './brep.js';
+import { namedTopology, faceByName, edgeByNames, edgeLabel, namer, internalNames } from './topo-names.js';   // MW.922
+import { bodyLabel } from './bodies.js';
 import { faceRefAt } from './kernel.js';
 import * as PR from './params.js';
 import * as PP from './params-part.js';
@@ -205,6 +207,13 @@ export function edgesOf(regen, { type = null, limit = 400, face = null } = {}) {
   return out.slice(0, limit);
 }
 
+/** MW.922: parts, bodies, faces and edges by name (topo-names.js). */
+export function namesOf(part, regen) {
+  const solids = regen?.bodies?.length ? regen.bodies.map((b) => ({ name: b.id ? bodyLabel(part, b.id) : part.name, id: b.id || null }))
+    : bodiesOf(part, regen).map((b, i, all) => ({ name: part.bodyInfo?.f0?.name || (all.length > 1 ? part.name + ' (' + (i + 1) + ')' : part.name), id: null }));
+  return { parts: [{ name: part.name }], bodies: solids, ...namedTopology(part, regen) };
+}
+
 /** Every kind of feature the history holds: its label, whether only the exact kernel builds it, and the inputs it starts with. */
 export function kindRows() {
   const tmp = P.newPart('k');
@@ -221,6 +230,7 @@ const FACE_H = /^F(\d{1,6})$/, EDGE_H = /^E(\d{1,6})$/;
 function faceRefOf(v, ctx) {
   if (v && typeof v === 'object') { if (typeof v.name === 'string') return { name: v.name, ...(Array.isArray(v.at) ? { at: v.at } : {}) }; bad('A face is a handle from faces_list ("F3") or { name, at }.'); }
   const m = FACE_H.exec(String(v));
+  if (!m && String(v).includes('.')) { try { return faceByName(ctx.part(), ctx.regen(), v); } catch (e) { bad(e.message); } }   // MW.922: a face by name
   const f = m && ctx.regen()?.faces?.[+m[1]];
   if (!f) bad('"' + v + '" is not a face of the current build. faces_list gives the handles; they are valid until the next edit.');
   return { name: f.name, at: f.at.map((x) => +x.toFixed(6)) };
@@ -246,7 +256,11 @@ function planeRefOf(v, part, ctx) {
   }
   else if (FACE_H.test(s)) { face = regen?.faces?.[+FACE_H.exec(s)[1]]; if (!face) bad('"' + s + '" is not a face of the current build.'); }
   else if (/^f\d+\./.test(s)) face = (regen?.faces || []).find((f) => f.name === s) || { name: s };
-  else { const pf = part.features.find((f) => f.type === 'plane' && (f.id === s || f.name === s)); if (pf) return { kind: 'ref', feature: pf.id }; }
+  else {
+    const pf = part.features.find((f) => f.type === 'plane' && (f.id === s || f.name === s)); if (pf) return { kind: 'ref', feature: pf.id };
+    const named = s.includes('.') ? internalNames(part, regen, s) : [];   // MW.922: "Extrude1.end"
+    if (named.length === 1) face = regen.faces.find((f) => f.name === named[0]);
+  }
   if (!face) bad('A plane is "front", "top" or "right", a face (a handle such as "F3" or a name such as "f2.end"), or a plane feature (its name).');
   if (regen?.exact) return refForName(face.name);
   if (/^f\d+\.(start|end|side:[A-Za-z0-9_:-]+)$/.test(face.name)) return refForName(face.name);   // the mesh kernel follows these when the part changes
@@ -394,7 +408,7 @@ const REL_SCHEMA = { type: 'object', additionalProperties: false, required: ['ty
 const xy = (v, what) => { if (!Array.isArray(v) || v.length !== 2 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1e6)) bad(what + ' must be [x, y] in millimetres.'); return [v[0], v[1]]; };
 
 /** Add entities, dimensions and relations to sketch `sk` from the tool's lists; returns { aliases, equations: [{ constraint, expr }] }. */
-function drawInto(sk, spec, aliases = new Map(Object.entries(sk.names || {}).filter(([, id]) => S.byId(sk, id)))) {
+export function drawInto(sk, spec, aliases = new Map(Object.entries(sk.names || {}).filter(([, id]) => S.byId(sk, id)))) {
   const eqs = [];
   const endpoints = () => sk.entities.filter((e) => e.type === 'line' || e.type === 'arc').flatMap((e) => (e.type === 'line' ? [e.p1, e.p2] : [e.s, e.e]));
   const meet = (p) => { for (const id of endpoints()) { const q = S.pointXY(sk, id); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9) return id; } return p; };   // joins ends that meet, as the drawing tools do
@@ -480,6 +494,20 @@ export const TOOL_DEFS = [
   { name: 'bodies_list', group: 'read', untrusted: true, title: 'Bodies of the solid',
     description: 'The separate bodies of the built solid, biggest first: volume (mm³), surface area, center of mass, bounding box and size, and the mass in grams when the part has a material. From the triangle mesh; model Y up.',
     inputSchema: obj({}), exec: async (ctx) => { ctx.check?.(); await ctx.built(); return { bodies: bodiesOf(ctx.part(), ctx.regen()), material: ctx.part().material ? ctx.part().material.name : null }; } },
+  { name: 'names_list', group: 'read', untrusted: true, title: 'Faces, edges and bodies by name',
+    description: 'The names of the built solid: parts, bodies, faces ("Extrude1.end", "Extrude1.side:L1") and edges (the two faces each lies between, "Extrude1.end | Extrude1.side:L1"), the same names the view shows on hover. Each face and edge carries its ref ({ name, at } or { faces, at }), which a feature takes as an input.',
+    inputSchema: obj({ face: { type: 'string', description: 'Look up one face by name instead: returns { name, ref }.' }, edge: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2, description: 'Look up the edge between these two faces instead: returns { name, ref }.' }, at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point near the one meant, when several faces or edges share the name.' } }),
+    exec: async (ctx, a = {}) => {
+      ctx.check?.(); await ctx.built();
+      const part = ctx.part(), regen = ctx.regen();
+      if (a.face === undefined && a.edge === undefined) return namesOf(part, regen);
+      try {
+        const say = namer(part);
+        if (a.face !== undefined) { const ref = faceByName(part, regen, a.face, a.at); return { name: say(ref.name), ref }; }
+        const ref = edgeByNames(part, regen, a.edge[0], a.edge[1], a.at);
+        return { name: edgeLabel(say, ref), ref };
+      } catch (e) { return bad(e.message); }
+    } },
   { name: 'faces_list', group: 'read', untrusted: true, title: 'Pickable faces',
     description: 'The faces of the built solid you can pick (for a sketch plane, a shell, a draft): handle ("F3"), ref ({ name, at }: what the history stores), type (plane, cylinder …), area, centroid, normal (flat faces; points out of the solid), axis and radius (round ones). Choose by geometry: facing: [0,0,1] keeps faces whose normal points that way. Handles are positions in the current build and stay valid until the next edit; the ref is re-found by name after a rebuild, so it survives a parameter change but not a change that removes the feature or sketch line the name is made from.',
     inputSchema: obj({ type: { type: 'string', enum: ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'thread', 'other'], description: 'Only faces of this surface type.' }, facing: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Only flat faces whose outward normal points this way (within about 2.5 degrees).' }, limit: { type: 'integer', minimum: 1, maximum: 2000, default: 200 } }),

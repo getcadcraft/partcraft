@@ -14,6 +14,7 @@
  *   setFaceColors(Float32Array|null) (result plots on the part; cleared by setMesh; null brings back the part's own colours, mesh.styles + mesh.triStyle, 0.12), setPartVisible(bool).
  *   Base planes: setPlanesVisible(bool), setPlanesFaint(bool) (0.6 PU.4: faint planes are drawn but never picked).
  */
+import { makeRenderer } from './gfx-card.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BASE_PLANES, toWorld } from './vec.js';
@@ -42,6 +43,10 @@ function widen(material, r, px) {
   return material;
 }
 
+// 0.16 MW.898: the hidden-edge lines' strength, and the Manufacture simulation's scene objects they stay out of
+const PEEK_OPACITY = 0.28;
+const SIM_OVERLAYS = ['manufacture-stock', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned', 'manufacture-gouges'];
+
 export { THREE };   // workspaces get it as host.THREE (their modules stay importable in Node)
 
 // ORS4.46: frames slower than this while moving (20 a second) give something up; boxes only past the very slow one (5 a second)
@@ -52,7 +57,8 @@ export class View3D {
     this.canvas = canvas;
     this.onPick = onPick;
     this.onHover = onHover;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, stencil: true });   // stencil: section caps
+    // stencil: section caps; 0.16 MW.995: the graphics card asked for in Settings (gfx-card.js; 'auto' adds no attribute)
+    this.renderer = makeRenderer((p) => new THREE.WebGLRenderer(p), { canvas, antialias: true, preserveDrawingBuffer: true, stencil: true });
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
@@ -110,6 +116,7 @@ export class View3D {
     this.overlays = new Map();
     this.partVisible = true;
     this.mesh = null; this.edges = null; this.hl = null; this.hover = null;
+    this.hoverHidden = false; this.peek = null; this.peekBody = null;   // 0.16 MW.898: the hidden edges under the pointer
     this.groups = null;
     this.size = 100;
     this.box = new THREE.Box3(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50));
@@ -145,6 +152,7 @@ export class View3D {
     this.syncClear();
     this.wireLines?.material.color.copy(this.colors.ink);
     if (this.edges) this.edges.material.color.copy(this.colors.ink);
+    this.peek?.material.color.copy(this.colors.ink);
     if (this.batches?.length) this.paintInstances();
     for (const p of this.planes.children) this.tintPlane(p);
     for (const l of this.floor?.children || []) l.material.color.copy(this.colors.body);   // MW.745
@@ -269,6 +277,7 @@ export class View3D {
     this.clearInstances();
     if (this._ghost) this.clarifyGhost(null);   // 0.13 MW.12
     this.clearLook(); this._hidden = null; this._look = null;
+    this.dropPeek();
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null;
     this.setHighlight(null); this.setHover(null); this.setMarks?.(null); this.setPinMarks?.(null);
@@ -316,7 +325,7 @@ export class View3D {
   setOverlay(id, obj) {
     const old = this.overlays.get(id);
     if (old) { old.removeFromParent(); old.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) m.dispose(); }); this.overlays.delete(id); }
-    if (obj) { this.overlays.set(id, obj); this.overlayRoot.add(obj); }
+    if (obj) { this.overlays.set(id, obj); this.overlayRoot.add(obj); if (SIM_OVERLAYS.includes(id)) this.hidePeek(); }
     this.render();
   }
   /** The box (min/max in mm) of scene objects that are not the part (an add-on's display bodies), so Fit and the views frame them; null clears it. */
@@ -439,6 +448,7 @@ export class View3D {
     this._look = look || null;
     this.applyLook();
     const eg = edgeGeometry(this.data, h?.edges?.size ? h.edges : null);
+    this.dropPeek();
     this.edges.geometry.dispose(); this.edges.geometry = eg.geo; this.edgeOfSeg = eg.edgeOfSeg;
     this.render();
   }
@@ -561,6 +571,7 @@ export class View3D {
   /** Show or hide the part (mesh and edges); kept across rebuilds until set again. */
   setPartVisible(on) {
     this.partVisible = !!on;
+    if (!on) this.hidePeek();
     for (const o of [this.mesh, this.edges, this.wireLines, ...(this.clearParts || [])]) if (o) o.visible = this.partVisible;
     this.render();
   }
@@ -638,6 +649,47 @@ export class View3D {
     this.hoverExtra = v;
     if (this.hover) this.setHover(this.hoverSel);
   }
+  /**
+   * 0.16 MW.898: Settings › PartCraft › Show hidden edges under the pointer. A second set of lines over the edge lines' own
+   * positions, drawn only where the depth test fails against the faces, so a visible edge is never drawn twice. `peekBody(data,
+   * { face, edge })` (given by the app) → { key, edges: Set of edge numbers } of the body under the pointer, or null = the whole part.
+   */
+  setHoverHidden(on) {
+    this.hoverHidden = !!on;
+    if (!on) { this.dropPeek(); this.render(); }
+  }
+  /** `under`: what the last pick met in the part ({ face, edge }), or null when the pointer is not over it. */
+  showPeek(under) {
+    if (!this.hoverHidden || !under || this._peekHeld || !this.edges || !this.partVisible || this.sketchFrame || SIM_OVERLAYS.some((id) => this.overlays.has(id))) { this.hidePeek(); return; }
+    const body = this.edgeOfSeg ? this.peekBody?.(this.data, under) || null : null;
+    const key = body ? body.key : '*';
+    if (this.peek?.userData.key !== key) {
+      this.dropPeek();
+      const src = this.edges.geometry, geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', src.attributes.position);   // shared, not copied
+      if (body) {
+        const idx = [];
+        for (let j = 0; j < this.edgeOfSeg.length; j++) if (body.edges.has(this.edgeOfSeg[j])) idx.push(2 * j, 2 * j + 1);
+        geo.setIndex(idx);
+      }
+      this.peek = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: this.colors.ink, transparent: true, opacity: PEEK_OPACITY, depthFunc: THREE.GreaterDepth, depthWrite: false }));
+      this.peek.renderOrder = 1;   // after the faces, before see-through bodies and highlights
+      this.peek.raycast = () => {}; this.peek.frustumCulled = false;
+      this.peek.userData = { key, segments: (body ? geo.index.count : src.attributes.position.count) / 2 };
+      this.peek.visible = false;
+      this.clipSection(this.peek);
+      this.root.add(this.peek);
+    }
+    if (!this.peek.visible) { this.peek.visible = true; this.render(); }
+  }
+  hidePeek() { if (this.peek?.visible) { this.peek.visible = false; this.render(); } }
+  dropPeek() {
+    if (!this.peek) return;
+    this.peek.geometry.deleteAttribute('position');   // the edge lines own it: disposing must not free it
+    this.peek.geometry.dispose(); this.peek.material.dispose(); this.peek.removeFromParent();
+    this.peek = null;
+  }
+
   /** Highlights, hovers and marks follow the section's cut like the part (clipSection). */
   swapOverlay(old, sel, color, off) { return this.clipSection(this.makeOverlay(old, sel, color, off)); }
   clipSection(o) {
@@ -743,6 +795,7 @@ export class View3D {
    *  are drawn in one call. When only the matrices differ from the last call (same copies of the same parts), just those move. */
   setInstances(list) {
     this.clearLook(); this._hidden = null; this._look = null;
+    this.dropPeek();
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.mesh = this.edges = null; this.data = null; this.groups = null;
     this.setHighlight(null); this.setHover(null);
@@ -962,7 +1015,7 @@ export class View3D {
     const bodies = this.instMode && this.batches?.length ? this.batches.map((b) => [b.mesh, b.edges]) : this.mesh ? [[this.mesh, this.edges]] : [];
     for (const [m, e] of bodies) for (const o of [m, e]) if (o) { o.material.clippingPlanes = planes; o.material.needsUpdate = true; }
     for (const b of this.batches || []) { b.proxy.material.clippingPlanes = planes; b.proxy.material.needsUpdate = true; if (b.paint) { b.paint.material.clippingPlanes = planes; b.paint.material.needsUpdate = true; } }
-    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), ...(this.cutMarks || []), this.wireLines]) this.clipSection(o);
+    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), ...(this.cutMarks || []), this.wireLines, this.peek]) this.clipSection(o);
     if (!plane || !this.section.caps || !bodies.length) return;
     // stencil writers: same geometry and placement as each body, colour and depth untouched
     const writer = (side, op) => new THREE.MeshBasicMaterial({ side, clippingPlanes: planes, colorWrite: false, depthWrite: false, depthTest: false,
@@ -1407,6 +1460,7 @@ export class View3D {
     this.stopMove();
     this.sketchFrame = frame;
     this.sketchView = view;
+    if (frame) this.hidePeek();   // MW.898: the sketch canvas owns the pointer
     if (!frame) {
       this.controls.enabled = true;
       this.updateFrustum();
@@ -1465,6 +1519,7 @@ export class View3D {
     // to the next thing it does. F is null while the filter is off (or an app slot waits for any click), so nothing changes then.
     const F = this.selFilter?.isOn() ? this.selFilter : null;
     const ok = (k) => !F || F.allows(k);
+    this._under = null;   // MW.898: the face and edge of the part this ray met, whatever the filter allows
     let faceD = Infinity;   // the nearest face under the pointer, filtered out or not: what hides an edge or a point behind it
     if (this.mesh && this.partVisible) {
       // clarify: the far side of the part (faces turned away from the eye) is a layer too, so the ray may meet back faces
@@ -1477,8 +1532,8 @@ export class View3D {
       const seenGroup = new Set();
       for (const h of meshHits) {
         if (!h) continue;
-        if (faceD === Infinity) faceD = h.distance;
         const tri = triOf ? triOf[h.faceIndex] : h.faceIndex;   // hidden bodies: drawn index → mesh triangle
+        if (faceD === Infinity) { faceD = h.distance; this._under = { face: this.data.triFace ? this.data.triFace[tri] : undefined }; }
         const n = h.face.normal.clone();
         const fi = this.data.triFeature[tri];
         const grp = this.planarGroups();
@@ -1520,6 +1575,7 @@ export class View3D {
         const i = h.index;
         const A = [a.getX(i), a.getY(i), a.getZ(i)], B = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)];
         const edge = this.edgeOfSeg ? this.edgeOfSeg[i / 2] : undefined;
+        if (!this._under) this._under = { edge };
         // an edge wins over the face it bounds when the pointer is right on it
         hits.push({ d: h.distance - (this.camera.far * 1e-4), hit: { kind: 'edge', a: A, b: B, edge } });
       }
@@ -1639,17 +1695,29 @@ export class View3D {
       const e = hoverEv; hoverEv = null;
       if (!e || this.sketchFrame) return;
       const t0 = performance.now();
-      this.onHover(this.pickAt(e.clientX, e.clientY), e);
+      const hit = this.pickAt(e.clientX, e.clientY);
+      if (this.hoverHidden) this.showPeek(this._under);
+      this.onHover(hit, e);
       hoverWait = Math.min(250, (performance.now() - t0) * 2);   // never more than 2/3 of the time busy picking
       if (hoverWait > 8) { hoverRaf = -1; setTimeout(() => { hoverRaf = 0; if (hoverEv) schedHover(); }, hoverWait); }
     };
     const schedHover = () => { if (!hoverRaf) hoverRaf = requestAnimationFrame(runHover); };
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.sketchFrame || e.buttons) return;
+      this._peekHeld = false;   // no button is down, whatever release was missed
       hoverEv = e;
       schedHover();
     });
-    this.canvas.addEventListener('pointerleave', () => { hoverEv = null; if (!this.sketchFrame) this.onHover(null); });
+    this.canvas.addEventListener('pointerleave', () => { hoverEv = null; this.hidePeek(); if (!this.sketchFrame) this.onHover(null); });
+    // MW.898: no hidden edges while a button is down (a drag or an orbit); on release they are those under the pointer now
+    this.canvas.addEventListener('pointerdown', () => { this._peekHeld = true; this.hidePeek(); });
+    const release = (e) => {
+      this._peekHeld = false;
+      if (!this.hoverHidden || e.pointerType === 'touch') return;
+      requestAnimationFrame(() => { if (this.sketchFrame || this._peekHeld) return; this.pickAt(e.clientX, e.clientY); this.showPeek(this._under); });
+    };
+    this.canvas.addEventListener('pointerup', release);
+    this.canvas.addEventListener('pointercancel', release);
   }
 }
 

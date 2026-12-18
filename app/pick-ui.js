@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { faceRefAt } from './kernel.js';
+import { MERGE_TYPES } from './directface.js';   // 0.16 MW.921
 import { CUTPICK } from './splitface.js';   // 0.15 MW.820
 import { WALLPICK, defaultWall } from './shell-walls.js';   // 0.15 MW.894
 import * as V from './vec.js';
@@ -174,7 +175,7 @@ export function mountPick(ctx) {
           return;
         }
       }
-      if ((f.type === 'offsetface' || f.type === 'mergefaces') && fc.type !== 'plane') { status(t(f.type + '.err.not_flat', { face: fc.name }), true); return; }   // 0.15 ORS4.27
+      if ((f.type === 'offsetface' && fc.type !== 'plane') || (f.type === 'mergefaces' && !MERGE_TYPES.has(fc.type))) { status(t(f.type + '.err.not_flat', { face: fc.name }), true); return; }   // 0.15 ORS4.27
       if (f.type === 'resizehole' && fc.type !== 'cylinder') { status(t('resizehole.err.not_round', { face: fc.name }), true); return; }   // 0.15 MW.811
       if (f.type === 'shell' && WALLPICK.id === f.id) {   // 0.15 MW.894: a flat face for a wall of its own; a face picked into one list leaves the other
         if (fc.type !== 'plane') { status(t('kernel.mesh.shell_wall_flat', { face: fc.name }), true); return; }
@@ -191,7 +192,7 @@ export function mountPick(ctx) {
         return;
       }
       const i = f.faces.findIndex((r) => findFace(ST.regen.faces, r) === h.face);
-      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else { if (g.type === 'scaleface' || g.type === 'moveface') g.faces.length = 0; if (g.type === 'resizehole') { g.faces.length = 0; Object.assign(g, resizeholeStart(fc)); } g.faces.push(faceRef(fc)); if (g.type === 'shell' && g.walls) { g.walls = g.walls.filter((r) => findFace(ST.regen.faces, r) !== h.face); if (!g.walls.length) delete g.walls; } if (g.type === 'emboss' && g.faces.length === 1) g.method = fc.type === 'plane' ? 'project' : 'wrap'; } });   // 0.13 ORS4.26: the first face says flat or round
+      commit(i >= 0 ? t('app.undo.drop_face') : t('app.undo.add_face'), () => { const g = P.featureById(ST.part, f.id); if (i >= 0) g.faces.splice(i, 1); else { if (g.type === 'scaleface' || g.type === 'moveface') g.faces.length = 0; if (g.type === 'resizehole') { g.faces.length = 0; Object.assign(g, resizeholeStart(fc)); } g.faces.push(faceRef(fc)); if (g.type === 'shell' && g.walls) { g.walls = g.walls.filter((r) => findFace(ST.regen.faces, r) !== h.face); if (!g.walls.length) delete g.walls; } if (g.type === 'emboss' && g.faces.length === 1) g.method = fc.type === 'plane' ? 'project' : 'wrap'; if (g.type === 'emboss' && g.faces.length === 1 && fc.type === 'other' && h.point) g.spot = h.point.map((x) => +x.toFixed(6)); } });   // 0.13 ORS4.26: the first face says flat or round
       status(t('app.pick.faces_open', { name: f.name, n: P.featureById(ST.part, f.id).faces.length }), true);
       return;
     }

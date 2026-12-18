@@ -1,13 +1,13 @@
 ---
-title: Modelování jednoho dílu společně v Live TeamWork
-summary: Co se s dílem v PartCraftu děje během relace Live TeamWork z CadCraft Studio: strom prvků všech v jednom, každé okno sestavuje stejné těleso, vaše vlastní zpět a připojení z prohlížeče ve stejné síti.
+title: Modelování jednoho dílu společně v TeamWork
+summary: Co se s dílem v PartCraftu děje během relace TeamWork z CadCraft Studio: strom prvků všech v jednom, každé okno sestavuje stejné těleso, vaše vlastní zpět a připojení z prohlížeče ve stejné síti.
 keywords: live, live teamwork, studio live, spolu, spolupráce, relace, sdílet živě, připojit, strom prvků, historie, přestavení, kurzor, ukazatel, vidět se navzájem, jména, barva, výběr, zpět, hostitel
 from: 1809b96c
 ---
 
 ## Co se naučíte
 
-Co se stane s dílem, když ho několik lidí modeluje současně. CadCraft Studio spustí a připojí relaci Live TeamWork (Sdílet, Připojit); tato stránka je o samotném dílu.
+Co se stane s dílem, když ho několik lidí modeluje současně. CadCraft Studio spustí a připojí relaci TeamWork (Sdílet, Připojit); tato stránka je o samotném dílu.
 
 ## Všichni modelují najednou
 

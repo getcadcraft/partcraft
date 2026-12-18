@@ -1,0 +1,17 @@
+% SPDX-License-Identifier: Apache-2.0
+% Grip knob — a library example (run it with F5; "Make a copy" to change it)
+%
+% A round knob with n finger grooves cut around the rim and a blind hole for a shaft underneath.
+% Change R, H, n or the shaft radius below and run it again. Units: mm.
+clf
+R = 18; H = 14; n = 8; shaft = 3;
+body = field_box([0 0 H/2], [R/sqrt(2) R/sqrt(2) H/2 - 0.5]);
+body = field_blend(field_cylinder([0 0 0], [0 0 H], R), body, 1);
+for k = 1:n
+  a = 2 * pi * (k - 1) / n;
+  body = field_blend(body, field_cylinder([(R+2)*cos(a) (R+2)*sin(a) -1], [(R+2)*cos(a) (R+2)*sin(a) H+1], 5), 1.5, 'subtract');
+end
+body = field_subtract(body, field_cylinder([0 0 -1], [0 0 H - 4], shaft));
+m = to_body(body, 0.7);
+show(m, 'name', 'Grip knob', 'edges', false);
+fprintf('%d grooves, shaft hole %.1f mm across\n', n, 2 * shaft);

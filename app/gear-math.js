@@ -97,6 +97,7 @@ export function gearProblem(p) {
   if (p.kind === 'crown') return crownProblem(p);
   if (p.kind === 'worm') return wormProblem(p);
   if (p.kind === 'wheel') return wheelProblem(p);
+  if (p.kind === 'ratchet') return ratchetProblem(p);   // MW.903
   const m = p.module, z = p.teeth;
   if (!(p.form === undefined || p.form === 'involute' || p.form === 'cycloidal')) return ['gear.err.form'];
   if (!fin(p.roll ?? 0, 0, 1e6)) return ['gear.err.cyc_roll'];
@@ -595,11 +596,137 @@ export function pairPlan(f) {
   return { spec: { ...base, kind: 'worm', teeth: f.teeth, mate: f.teeth, width: wormL, starts: w.z1 }, M: matRigidInv(Mw), centre: a, ratio: zw / w.z1, wormL };
 }
 
+/* ------------------------------------------------------------------------------------------------------------------------------------
+ * MW.903: the ratchet wheel (saw teeth that a pawl holds in one direction). Our own, from typed values only: outside radius Ro, n teeth, tooth depth
+ * (root radius Rr = Ro - depth), rake of the steep face from the radius, a tip land (arc on the outside circle) and a root fillet.
+ * One tooth, counter-clockwise, for a wheel held against counter-clockwise turning: the tip land, the steep face inwards at the rake angle (positive
+ * rake = undercut), the fillet (tangent to the face and to the root circle, so the root diameter is exact), then the back, a straight line rising to
+ * the next tip (tangent to the fillet; with few teeth it follows the root circle first, so it never dips inside it). 'right' (locks clockwise, seen
+ * from the plane's front) is that outline mirrored in the plane's first axis and reversed, so it stays counter-clockwise. Tip 0 is centred on the axis.
+ * ------------------------------------------------------------------------------------------------------------------------------------ */
+export const RATCHET_DEFAULTS = { depth: 3, rake: 0, tipLand: 0.4, rootR: 0.5 };
+export const RATCHET_MAX_TEETH = 200;
+export const RATCHET_DEPTH_SHARE = 0.4;   // the depth is at most this share of the outside radius
+const ratchetNums = (p) => ({ Ro: p.outer / 2, n: p.teeth, h: p.depth ?? RATCHET_DEFAULTS.depth, g: (p.rake ?? 0) * DEG, land: p.tipLand ?? RATCHET_DEFAULTS.tipLand, r: p.rootR ?? RATCHET_DEFAULTS.rootR });
+const wrap = (a) => a - Math.floor(a / TAU) * TAU;
+
+/** The tooth at tip 0 for a fillet radius r: the points from the tip land's start up to (not with) the next tip land's start, or null when they do not fit. */
+function ratchetTooth(q, r, res) {
+  const { Ro, n, h, g, land } = q, Rr = Ro - h, pitch = TAU / n, beta = land / (2 * Ro);
+  if (!(2 * beta < pitch * (1 - 1e-6)) || !(Rr > 0)) return null;
+  const P = [Ro * Math.cos(beta), Ro * Math.sin(beta)], er = [Math.cos(beta), Math.sin(beta)], et = [-er[1], er[0]];
+  const d = [-Math.cos(g) * er[0] - Math.sin(g) * et[0], -Math.cos(g) * er[1] - Math.sin(g) * et[1]];   // down the steep face
+  const nn = [Math.cos(g) * et[0] - Math.sin(g) * er[0], Math.cos(g) * et[1] - Math.sin(g) * er[1]];     // square to it, into the gap
+  const P0 = [P[0] + r * nn[0], P[1] + r * nn[1]], pd = P0[0] * d[0] + P0[1] * d[1], disc = pd * pd - (P0[0] ** 2 + P0[1] ** 2 - (Rr + r) ** 2);
+  if (!(disc >= 0)) return null;
+  const tt = -pd - Math.sqrt(disc);
+  if (!(tt > 0.02 * h)) return null;   // some straight steep face is left, whatever the fillet
+  const C = [P0[0] + tt * d[0], P0[1] + tt * d[1]];
+  const A = [Ro * Math.cos(pitch - beta), Ro * Math.sin(pitch - beta)], thA = pitch - beta;
+  const thT = Math.atan2(C[1], C[0]);                       // where the fillet touches the root circle
+  const thU = thA - Math.acos(Math.min(1, Rr / Ro));        // where a line from the next tip would touch the root circle
+  if (!(thT < thA - 1e-9)) return null;
+  const aF = Math.atan2(-nn[1], -nn[0]), aT = thT + Math.PI;
+  const arcStep = TAU / Math.max(48, res), ringStep = TAU / Math.max(96, 2 * res);
+  const pts = [];
+  const tipArc = land > 0 ? Math.max(1, Math.ceil(2 * beta / ringStep)) : 0;
+  for (let i = 0; i < tipArc; i++) { const a = -beta + 2 * beta * i / tipArc; pts.push([Ro * Math.cos(a), Ro * Math.sin(a)]); }
+  pts.push(P);
+  const filletArc = (from, sweep) => {   // clockwise about C from the angle `from`; the start point is already placed
+    const k = Math.max(1, Math.ceil(sweep / arcStep - 1e-9));
+    for (let i = 1; i <= k; i++) { const a = from - sweep * i / k; pts.push([C[0] + r * Math.cos(a), C[1] + r * Math.sin(a)]); }
+  };
+  pts.push([P[0] + tt * d[0], P[1] + tt * d[1]]);            // the face's foot (the fillet's start; with no fillet, the root corner itself)
+  const sweepT = wrap(aF - aT);
+  if (thU > thT + 1e-9) {                                     // few teeth: fillet, then along the root circle, then the back
+    if (r > 0 && sweepT > 1e-9) filletArc(aF, sweepT);
+    const k = Math.max(1, Math.ceil((thU - thT) / ringStep));
+    for (let i = 1; i <= k; i++) { const a = thT + (thU - thT) * i / k; pts.push([Rr * Math.cos(a), Rr * Math.sin(a)]); }
+  } else if (r > 0) {                                         // the back is the tangent from the next tip to the fillet
+    const vx = A[0] - C[0], vy = A[1] - C[1], D = Math.hypot(vx, vy);
+    if (!(D > r)) return null;
+    const u = [vx / D, vy / D];
+    let w = [-u[1], u[0]];
+    if (w[0] * C[0] + w[1] * C[1] > 0) w = [-w[0], -w[1]];
+    const c = r / D, s = Math.sqrt(1 - c * c);
+    const S = [C[0] + r * (c * u[0] + s * w[0]), C[1] + r * (c * u[1] + s * w[1])];
+    const sweepS = wrap(aF - Math.atan2(S[1] - C[1], S[0] - C[0]));
+    if (!(sweepS < Math.PI * 1.5) || !(Math.atan2(S[1], S[0]) < thA)) return null;
+    if (sweepT > 1e-9 && sweepS > sweepT + 1e-9) { filletArc(aF, sweepT); filletArc(aF - sweepT, sweepS - sweepT); }   // a point exactly on the root circle
+    else filletArc(aF, sweepS);
+  }
+  // no zero-length segments
+  const out = [];
+  for (const p of pts) if (!out.length || Math.hypot(p[0] - out[out.length - 1][0], p[1] - out[out.length - 1][1]) > 1e-9 * Ro) out.push(p);
+  if (Math.hypot(out[out.length - 1][0] - A[0], out[out.length - 1][1] - A[1]) <= 1e-9 * Ro) out.pop();
+  return ratchetClean(out, A, pitch) ? out : null;
+}
+
+/** Does this tooth's outline cross itself or its neighbours'? (segments of one tooth against its own and the two beside it) */
+function ratchetClean(tooth, end, pitch) {
+  const line = [...tooth, end], m = tooth.length;
+  const turn = (pt, a) => [pt[0] * Math.cos(a) - pt[1] * Math.sin(a), pt[0] * Math.sin(a) + pt[1] * Math.cos(a)];
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (const k of [-1, 0, 1]) {
+    const other = k ? line.map((p) => turn(p, k * pitch)) : line;
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
+      const gap = k * m + j - i;
+      if (Math.abs(gap) <= 1) continue;
+      const a = line[i], b = line[i + 1], c = other[j], d = other[j + 1];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return false;
+    }
+  }
+  return true;
+}
+
+/** The root fillet really drawn: the typed one, cut down when the tooth has no room for it. null = not even a sharp root fits. */
+function ratchetFillet(q, res) {
+  if (ratchetTooth(q, q.r, res)) return q.r;
+  if (!ratchetTooth(q, 0, res)) return null;
+  let lo = 0, hi = q.r;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (ratchetTooth(q, mid, res)) lo = mid; else hi = mid; }
+  return lo > 1e-6 * q.Ro ? lo : 0;
+}
+
+/** The wheel's outline as one CCW polygon [[x, y]…]; `res` = the Curves setting. Call ratchetProblem first. */
+export function ratchetOutline(p, res = 64) {
+  const q = ratchetNums(p), r = ratchetFillet(q, res);
+  if (r === null) return null;
+  const tooth = ratchetTooth(q, r, res), pitch = TAU / q.n, pts = [];
+  for (let k = 0; k < q.n; k++) { const c = Math.cos(k * pitch), s = Math.sin(k * pitch); for (const [x, y] of tooth) pts.push([x * c - y * s, x * s + y * c]); }
+  if ((p.hand ?? 'right') === 'left') return pts;
+  return pts.map(([x, y]) => [x, -y]).reverse();
+}
+
+/** Why a ratchet wheel cannot be: [key, vars] or null. */
+export function ratchetProblem(p) {
+  const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!fin(p.outer, 1e-3, 1e5)) return ['gear.err.ratchet_size'];
+  if (!(Number.isInteger(p.teeth) && p.teeth >= 3 && p.teeth <= RATCHET_MAX_TEETH)) return ['gear.err.ratchet_teeth', { max: RATCHET_MAX_TEETH }];
+  if (!fin(p.width, 1e-6, 1e6)) return ['gear.err.width'];
+  const q = ratchetNums(p), most = +(RATCHET_DEPTH_SHARE * q.Ro).toFixed(3);
+  if (!(fin(q.h, 1e-6, 1e5) && q.h <= RATCHET_DEPTH_SHARE * q.Ro * (1 + 1e-12))) return ['gear.err.ratchet_depth', { max: most }];
+  if (!fin(p.rake ?? 0, -10, 30)) return ['gear.err.ratchet_rake'];
+  if (!fin(q.land, 0, 1e4) || !fin(q.r, 0, 1e4)) return ['gear.err.ratchet_size'];
+  if (!fin(p.bore ?? 0, 0, 1e6) || !((p.bore || 0) / 2 < (q.Ro - q.h) * 0.98)) return ['gear.err.ratchet_bore', { root: +(2 * (q.Ro - q.h)).toFixed(3) }];
+  const bp = boreProblem(p, (q.Ro - q.h) * 0.98); if (bp) return bp;
+  if (p.hand !== undefined && p.hand !== 'right' && p.hand !== 'left') return ['gear.err.ratchet_size'];
+  if (ratchetFillet(q, 64) !== null) return null;
+  for (let n = q.n - 1; n >= 3; n--) if (ratchetTooth({ ...q, n }, 0, 64)) return ['gear.err.ratchet_fit', { z: q.n, max: n }];
+  return ['gear.err.ratchet_shape'];
+}
+
+export function ratchetReadout(p, res = 64) {
+  const q = ratchetNums(p), used = ratchetFillet(q, res);
+  return { pitchTip: TAU * q.Ro / q.n, step: 360 / q.n, root: 2 * (q.Ro - q.h), rootR: used, rootClamped: used !== null && used < q.r - 1e-9 };
+}
+
 /** One read-out for any kind the panel shows (the old kinds keep gearReadout). */
 export function kindReadout(p) {
   if (p.kind === 'bevel') return { kind: 'bevel', ...bevelReadout(p) };
   if (p.kind === 'crown') return { kind: 'crown', ...crownReadout(p) };
   if (p.kind === 'worm' || p.kind === 'wheel') return { kind: p.kind, ...wormReadout(p) };
+  if (p.kind === 'ratchet') return { kind: 'ratchet', ...ratchetReadout(p) };
   return null;
 }
 

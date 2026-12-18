@@ -38,6 +38,7 @@
   "why.profile": "Den eksakte kjernen kunne ikke lage et lukket legeme av denne profilen.",
   "why.fillet_variable": "En avrunding der radiusen endrer seg langs kanten er ikke bygget på den eksakte kjernen ennå.",
   "why.chamfer_mode": "En fasing med to avstander eller en vinkel er bygget på den eksakte kjernen bare på en rett kant mellom to plane flater som slutter der delen slutter.",
+  "why.fill_surface": "Grenseutfylling kutter nøyaktig bare med plane og sylindriske flater, så disse flatene kuttes fra trekantene sine.",
   "why.handover": "Legemet kunne ikke overleveres til SMLib-motoren som eksakt topologi.",
   "why.display_open": "Bildet av det eksakte legemet ble ikke lukket.",
   "why.shell_failed": "SMLib-motoren kunne ikke lage skall av dette legemet.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Et steg fra en sirkel, ellipse, spline eller kjeglesnitt er ikke bygget i eksakt-kjernen (linjer og buer er).",
   "why.web_bodies": "Et steg er ikke bygget i eksakt-kjernen når delen har flere legemer.",
   "why.web_corner": "Et hjørne på stegets kurve der en bue ikke møter naboen tangentielt, er ikke bygget i eksakt-kjernen.",
-  "why.web_offset": "Steget er tykkere enn en bue i kurven er rund: veggen ville snu seg innenfor ut."
+  "why.web_offset": "Steget er tykkere enn en bue i kurven er rund: veggen ville snu seg innenfor ut.",
+  "tool.summary.title": "Resultat fra eksakt bygging",
+  "tool.summary.desc": "Om den åpne delen sist ble bygget som et eksakt volumlegeme, hvor mange flater den har, og tellingene fra bygget. Endrer ingenting."
 }

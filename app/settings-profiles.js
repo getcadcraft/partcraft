@@ -17,6 +17,7 @@
  * Codes: name_empty, name_long, name_used, limit, missing, nothing_before, format, app, version, empty.
  */
 import { clean as cleanNewDesign } from './new-design-defaults.js';   // 0.15 MW.675
+import { CHOICES } from './gfx-card.js';   // 0.16 MW.995
 
 export const STORE_KEY = 'partcraft.settings.profiles';
 export const FORMAT = 'partcraft-settings';
@@ -38,6 +39,7 @@ const RULES = {
   scroll: (v) => ['auto', 'mouse', 'trackpad'].includes(v),
   corner: (v) => ['cube', 'axes', 'none'].includes(v),
   threads: (v) => v === 'auto' || (Number.isInteger(v) && v >= 1 && v <= 256),
+  graphicsCard: (v) => CHOICES.includes(v),   // 0.16 MW.995
   bed: okBed,
   wallMin: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 10,
   markOpen: (v) => v === 'right' || v === 'key',

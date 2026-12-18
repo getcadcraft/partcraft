@@ -314,7 +314,7 @@ export function paramsReport(part) {
   const p = part.params || emptyParams();
   const ev = evaluateVars(p);
   const row = (v) => ({ name: v.name, expr: v.expr, note: v.note || '', from: v.from || null, value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null });
-  const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav, group: v.group || '' }));   // group: 0.15 MW.673
+  const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav, group: v.group || '', measure: v.measure || null }));   // group: 0.15 MW.673
   const shared = sharedOnly(p).map(row);   // 0.14 MW.227
   const all = targets(part), byId = new Map(part.features.map((f) => [f.id, f]));   // once, not once per equation (0.7 D7.51: 558 equations took 370 ms)
   const links = describeLinks(part, p, partAdapter, all).map((l) => ({ ...l, name: targetName(part, l.target, all, byId) }));

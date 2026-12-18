@@ -38,6 +38,7 @@
   "why.profile": "Nucleul exact nu a putut face un solid închis din acest profil.",
   "why.fillet_variable": "O racordare a cărei rază se schimbă de-a lungul muchiei nu este încă construită pe nucleul exact.",
   "why.chamfer_mode": "Un șanfren cu două distanțe sau cu un unghi este construit pe nucleul exact doar pe o muchie dreaptă între două fețe plane, care se termină acolo unde se termină piesa.",
+  "why.fill_surface": "Umplerea conturului se taie exact doar pe suprafețele plane și cilindrice, deci acestea sunt tăiate din triunghiurile lor.",
   "why.handover": "Solidul nu a putut fi predat motorului SMLib ca topologie exactă.",
   "why.display_open": "Imaginea solidului exact nu s-a închis.",
   "why.shell_failed": "Motorul SMLib nu a putut scobi acest solid în coajă.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Un perete (inimă) dintr-un cerc, o elipsă, un spline sau o conică nu este construit pe nucleul exact (liniile și arcele sunt).",
   "why.web_bodies": "O inimă nu este construită pe nucleul exact când piesa are mai multe corpuri.",
   "why.web_corner": "Un colț al curbei inimii în care un arc nu se întâlnește tangent cu vecinul său nu este construit pe nucleul exact.",
-  "why.web_offset": "Inima este mai groasă decât este rotunjit un arc al curbei sale: peretele ei s-ar întoarce pe dos."
+  "why.web_offset": "Inima este mai groasă decât este rotunjit un arc al curbei sale: peretele ei s-ar întoarce pe dos.",
+  "tool.summary.title": "Ce a produs construcția exactă",
+  "tool.summary.desc": "Dacă piesa deschisă a fost ultima dată construită ca solid exact, câte fețe are și numărul de construcții. Nu modifică nimic."
 }

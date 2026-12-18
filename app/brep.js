@@ -31,6 +31,8 @@ import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { picturedFeature } from './picture-params.js';   // 0.15 MW.690
 import { activeSkips, second } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { lineScore, edgeScore } from './lineage.js';   // MW.946
+import { asAp203 } from './step-ap203.js';
 import { mirrorMaps } from './mirror-build.js';   // 0.14 MW.232
 import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { copyPlan, holdNotes, copiesFailed, variableValues } from './pattern-values.js';   // 0.15 MW.783
@@ -107,27 +109,27 @@ export function refForName(name) {
 /** The edge (index into a regen's `edges`) an EdgeRef means now: same two face names, nearest its point. -1 when gone. */
 export function findEdge(edges, ref) {
   const key = [...ref.faces].sort().join('|');
-  let best = -1, bd = Infinity;
+  let best = -1, bd = Infinity, bs = 0;
   edges.forEach((e, i) => {
     if (e.key !== key && !e.alt?.includes(key)) return;   // alt: the names from before a Merge faces
-    const d = ref.at ? V.len(V.sub(e.at, ref.at)) : 0;
-    if (d < bd) { bd = d; best = i; }
+    const s = edgeScore(ref, e), d = ref.at ? V.len(V.sub(e.at, ref.at)) : 0;   // MW.946: the piece of a split face first
+    if (s && (s > bs || (s === bs && d < bd))) { bs = s; bd = d; best = i; }
   });
   return best;
 }
 /** Same for a FaceRef against a regen's `faces`. */
 export function findFace(faces, ref) {
-  let best = -1, bd = Infinity;
+  let best = -1, bd = Infinity, bs = 0;
   faces.forEach((f, i) => {
     if (f.name !== ref.name && !f.was?.includes(ref.name)) return;   // was: a name a Merge faces took in
-    const d = ref.at ? V.len(V.sub(f.at, ref.at)) : f.name === ref.name ? 0 : 1;
-    if (d < bd) { bd = d; best = i; }
+    const s = lineScore(ref.line, f.line), d = ref.at ? V.len(V.sub(f.at, ref.at)) : f.name === ref.name ? 0 : 1;   // MW.946
+    if (s && (s > bs || (s === bs && d < bd))) { bs = s; bd = d; best = i; }
   });
   return best;
 }
 /** A reference to an edge of a regen, for a fillet or chamfer. */
-export const edgeRef = (e) => ({ faces: [...e.faces], at: e.at.map((v) => +v.toFixed(6)) });
-export const faceRef = (f) => ({ name: f.name, at: f.at.map((v) => +v.toFixed(6)) });
+export const edgeRef = (e) => ({ faces: [...e.faces], at: e.at.map((v) => +v.toFixed(6)), ...(e.lines ? { lines: [...e.lines] } : {}) });
+export const faceRef = (f) => ({ name: f.name, at: f.at.map((v) => +v.toFixed(6)), ...(f.line ? { line: f.line } : {}) });
 
 // ---------------------------------------------------------------- OCCT helpers
 
@@ -1229,6 +1231,7 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
       ctx.body = before.body; ctx.names = before.names; ctx.dirty();
       r.status = 'error';
       r.message = e instanceof FeatureError ? e.message : tr('model.brep.feature_failed', { why: occtMessage(oc, e) });
+      if (e instanceof FeatureError && e.at) r.at = e.at;   // MW.920
       if (f.type === 'sketch' && ctx.solveInfo) r.solve = ctx.solveInfo;
     }
   });
@@ -1372,7 +1375,7 @@ function meshBody(ctx, { angular = null, linear = null } = {}) {   // linear (0.
 // ---------------------------------------------------------------- STEP
 
 /**
- * STEP text of a shape with its true curved surfaces (OCCT's STEP writer, AP242 by default or AP214).
+ * STEP text of a shape with its true curved surfaces (OCCT's STEP writer, AP242 by default, AP214, or AP203 edition 2: step-ap203.js).
  * Written Z up like the STL and 3MF exports (PartCraft's Y up turned so other CAD sees it standing).
  */
 export function stepText(oc, shape, { name = 'Part', schema = 'AP242' } = {}) {
@@ -1388,7 +1391,8 @@ export function stepText(oc, shape, { name = 'Part', schema = 'AP242' } = {}) {
     const st = w.Transfer(zUp, oc.STEPControl_StepModelType.STEPControl_AsIs, true, H.prog());
     if (st !== 'IFSelect_RetDone') throw new Error(tr('model.brep.step_writer_take'));
     if (w.Write(path) !== 'IFSelect_RetDone') throw new Error(tr('model.brep.step_writer_write'));
-    return oc.FS.readFile(path, { encoding: 'utf8' });
+    const text = oc.FS.readFile(path, { encoding: 'utf8' });
+    return schema === 'AP203' ? asAp203(text) : text;
   } finally {
     try { oc.FS.unlink(path); } catch { /* not written */ }
     T.free();

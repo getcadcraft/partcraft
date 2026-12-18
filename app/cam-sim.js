@@ -131,7 +131,7 @@ export class Sim {
       if (watch) watch.after(watch.segs[i + lead]);
     }
     const g = this.findGouges();
-    const res = { removed: before - this.volume(), gouges: g.count, at: g.at, rapidCuts, rapidAt };
+    const res = { removed: before - this.volume(), gouges: g.count, at: g.at, rapidCuts, rapidAt, deepest: g.deepest };
     this.log.push({ op: path.op.id, ...res });
     return res;
   }
@@ -144,7 +144,7 @@ export class Sim {
   /** Mark new gouge cells → {count (new), at: [[x, y, depth]] up to 50 spots} */
   findGouges() {
     const hp = this.partHeights();
-    let count = 0;
+    let count = 0, deepest = 0;
     const at = [];
     for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
       const k = j * this.nx + i;
@@ -152,9 +152,10 @@ export class Sim {
       const he = this.erodedHeight(i, j);
       if (!(this.z[k] < he - this.tolV)) continue;
       this.gouge[k] = 1; count++;
+      deepest = Math.max(deepest, he - this.z[k]);
       if (at.length < 50) { const c = this.centre(i, j); at.push([c[0], c[1], he - this.z[k]]); }
     }
-    return { count, at };
+    return { count, at, deepest };
   }
   /** Summary: remaining stock above the part, deepest gouge, cells, method. */
   report() {

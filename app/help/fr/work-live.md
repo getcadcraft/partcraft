@@ -1,13 +1,13 @@
 ---
-title: Modéliser une pièce à plusieurs avec Live TeamWork
-summary: Ce qui change dans PartCraft pendant une session Live TeamWork depuis CadCraft Studio : les fonctions de chacun dans un même arbre, chaque fenêtre qui construit le même solide, votre propre annulation, et la connexion depuis un navigateur sur le même réseau.
+title: Modéliser une pièce à plusieurs avec TeamWork
+summary: Ce qui change dans PartCraft pendant une session TeamWork depuis CadCraft Studio : les fonctions de chacun dans un même arbre, chaque fenêtre qui construit le même solide, votre propre annulation, et la connexion depuis un navigateur sur le même réseau.
 keywords: live, live teamwork, studio live, ensemble, collaborer, session, partager en direct, rejoindre, arbre des fonctions, historique, reconstruction, curseur, pointeur, se voir, noms, couleur, sélection, annulation, hôte
 from: 1809b96c
 ---
 
 ## Ce que vous allez apprendre
 
-Ce qui arrive à une pièce lorsque plusieurs personnes la modélisent en même temps. CadCraft Studio lance et rejoint la session Live TeamWork (Partager, Rejoindre) ; cette page traite de la pièce elle-même.
+Ce qui arrive à une pièce lorsque plusieurs personnes la modélisent en même temps. CadCraft Studio lance et rejoint la session TeamWork (Partager, Rejoindre) ; cette page traite de la pièce elle-même.
 
 ## Tout le monde modélise en même temps
 

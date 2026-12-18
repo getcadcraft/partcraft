@@ -254,7 +254,7 @@ export function readLibrary(src) {
   if (!Array.isArray(j.tools) || j.tools.length > LIBRARY_MAX) throw new Error(t('mfg.lib.err.list'));
   return j.tools.filter((x) => !(j.version === 2 && x?.kind === 'router')).map((x, k) => readTool({ ...x, id: 'lib' + k }));
 }
-const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead'].every((k) => a[k] === b[k]) && JSON.stringify(a.holder || null) === JSON.stringify(b.holder || null);
+export const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead'].every((k) => a[k] === b[k]) && JSON.stringify(a.holder || null) === JSON.stringify(b.holder || null);
 /**
  * Put tools into a list: a tool that is already there (same kind, size, flutes and overrides) is skipped; one whose T number is
  * taken gets the next free number; ids are made new. → {tools (the whole list), added, skipped, renumbered [{name, from, to}]}

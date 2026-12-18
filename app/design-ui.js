@@ -38,7 +38,6 @@ const PLANE_MODE_OPTIONS = lazyOptions('ui.design.plane_mode.', ['offset', 'angl
 const AXIS_MODE_OPTIONS = lazyOptions('ui.design.axis_mode.', ['2pt', 'cyl', 'planes', 'edge', 'normal']);
 const POINT_MODE_OPTIONS = lazyOptions('ui.design.point_mode.', ['xyz', 'at', 'center', 'mid', 'meet', 'planes3', 'mass']);
 const REVOLVE_END_OPTIONS = lazyOptions('ui.design.revolve_end.', ['angle', 'face', 'plane', 'point']);
-const ORIENT_OPTIONS = lazyOptions('ui.design.orient.', ['corrected', 'frenet', 'fixed', 'binormal', 'guide']);
 // slot kinds → status key ui.design.slot.<kind> ("Click … in the view for {name}. Esc cancels.")
 const SLOT_KEYS = { plane: 'plane', point: 'point', face: 'face', edge: 'edge', axis: 'axis', pathEdge: 'path_edge', loftFace: 'loft_face', region: 'region' };
 
@@ -284,35 +283,37 @@ export function installDesignUI(host) {
       const helices = before(f).filter((g) => g.type === 'helix');   // 0.14 MW.536: a Helix as the path
       if (helices.length || f.helix) {
         const pathSel = host.selectInput([['', t('ui.design.sweep.path_sketch')], ...helices.map((g) => [g.id, g.name])], f.helix || '',
-          (v) => set(f, t('ui.design.undo.path'), (h) => { if (v) { h.helix = v; h.path = []; h.guide = null; h.scale = 1; delete h.twist; h.orient = 'corrected'; } else delete h.helix; }));
+          (v) => set(f, t('ui.design.undo.path'), (h) => { if (v) { h.helix = v; h.path = []; h.scale = 1; delete h.twist; } else delete h.helix; }));
         pathSel.dataset.helixPath = '1';
         out.push(el('div', { className: 'pc-props' }, ...host.field(t('ui.design.sweep.path_kind'), pathSel)));
       }
       if (f.helix) {
         const g = host.regen?.refGeom?.get(f.helix);
         if (g) out.push(el('dl', { className: 'pc-dl' }, el('dt', {}, t('ui.design.sweep.helix_length')), el('dd', { dataset: { helixLength: '1' } }, t('ui.design.pipe.length_mm', { len: V.fmt(g.length, 3) }))));
-        out.push(el('p', { className: 'pc-note', dataset: { helixNote: '1' } }, t('ui.design.sweep.helix_note')));
+        out.push(el('p', { className: 'pc-note', dataset: { helixNote: '1' } }, t('ui.design.sweep.helix_note_up')));
+        orientFields(f, grid, before(f).filter((g) => g.type === 'sketch' && g.id !== f.sketch));   // 0.16 MW.943: Fixed up and a guide on a Helix
+        out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
         return true;
       }
       const sks = before(f).filter((g) => g.type === 'sketch' && g.id !== f.sketch);
       const inPath = new Set(f.path.filter((x) => x.sketch).map((x) => x.sketch));
       const boxes = sks.map((g) => host.check(g.name, inPath.has(g.id), (v) => set(f, t('ui.design.undo.path'), (h) => { h.path = v ? [...h.path, { sketch: g.id }] : h.path.filter((x) => x.sketch !== g.id); })));
       const edges = f.path.map((x, i) => (x.edge ? el('li', {}, el('span', { className: 'grow' }, t('ui.design.edge_item', { name: edgeWords(x.edge) })), host.btn(t('ui.design.remove'), () => set(f, t('ui.design.undo.path'), (h) => { h.path.splice(i, 1); }), 'pc-linkbtn')) : null)).filter(Boolean);
+      // 0.16 MW.943: the part's Surfaces curves (3D splines), and any the path still names that are gone
+      const curves = (host.part.studies?.nurbs?.items || []).filter((i) => i && i.kind === 'curve' && i.curve);
+      const same = (x, c) => typeof x.curve === 'string' && (x.key !== undefined ? x.key === c.key : x.curve === c.id);
+      for (const c of curves) boxes.push(host.check(t('ui.design.sweep.surface_curve', { name: c.name || c.id }), f.path.some((x) => same(x, c)), (v) => set(f, t('ui.design.undo.path'), (h) => { h.path = v ? [...h.path, { curve: c.id, ...(c.key ? { key: c.key } : {}), name: c.name || c.id }] : h.path.filter((x) => !same(x, c)); })));
+      for (const x of f.path) if (typeof x.curve === 'string' && !curves.some((c) => same(x, c))) boxes.push(host.check(t('ui.design.sweep.surface_curve', { name: x.name || x.curve }), true, () => set(f, t('ui.design.undo.path'), (h) => { h.path = h.path.filter((y) => y.curve !== x.curve); })));
       out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('ui.design.sweep.path_title')), el('div', { className: 'pc-checks' }, ...boxes),
         edges.length ? el('ul', { className: 'pc-list' }, ...edges) : null, el('div', { className: 'pc-actions' }, pickBtn(f, 'path', 'pathEdge', undefined, t('ui.design.sweep.pick_edges')))));
-      grid.push(...host.field(t('ui.design.orientation'), host.selectInput(ORIENT_OPTIONS, f.orient, (v) => set(f, t('ui.design.orientation'), (g) => { g.orient = v; if (v === 'binormal' && !g.binormal) g.binormal = { kind: 'world', axis: 'z' }; }))));
-      if (f.orient === 'binormal') grid.push(...dirSlot(f, 'binormal', t('ui.design.keep_direction')));
-      if (f.orient === 'guide') {
-        const cur = f.guide?.[0]?.sketch || '';
-        grid.push(...host.field(t('ui.design.guide_sketch'), host.selectInput([['', t('ui.design.pick_one')], ...sks.filter((g) => !inPath.has(g.id)).map((g) => [g.id, g.name])], cur, (v) => set(f, t('ui.design.undo.guide'), (g) => { g.guide = v ? [{ sketch: v }] : null; }))));
-      }
+      orientFields(f, grid, sks.filter((g) => !inPath.has(g.id)));
       grid.push(...host.field(t('ui.design.end_scale'), host.numInput(f.scale, (v) => set(f, t('ui.design.end_scale'), (g) => { g.scale = v; }), { key: f.id + '.scale', min: 0.001, max: 1000 })));
       const turn = host.numInput(f.twist ?? 0, (v) => set(f, t('ui.design.undo.twist'), (g) => { if (v) g.twist = v; else delete g.twist; }), { key: f.id + '.twist', min: -3600, max: 3600 });   // 0.14 MW.226
       turn.dataset.twist = '1';
       grid.push(...host.field(t('ui.design.twist_deg'), turn));
-      if (f.twist || f.scale !== 1) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.sweep.twist_note')));
+      if (f.twist || f.scale !== 1) grid.push(el('span', { className: 'span pc-muted' }, t('ui.design.sweep.twist_note_along')));
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
-      out.push(el('p', { className: 'pc-note' }, t(host.useExact ? 'ui.design.sweep.note' : 'ui.design.sweep.note_solids')));
+      out.push(el('p', { className: 'pc-note' }, t(host.useExact ? 'ui.design.sweep.note' : 'ui.design.sweep.note_along')));
       return true;
     }
     if (f.type === 'pipe') {   // 0.14 MW.243
@@ -344,6 +345,14 @@ export function installDesignUI(host) {
     if (f.type === 'loft') {
       grid.push(...opSelect(f));
       grid.push(host.check(t('ui.design.loft.ruled'), f.ruled, (v) => set(f, t('ui.design.undo.ruled'), (g) => { g.ruled = v; })));
+      // how the loft leaves its first and last section (Exact Solids)
+      if (!host.useExact) for (const [key, label, strength] of [['startCond', 'ui.design.loft.start', 'ui.design.loft.start_strength'], ['endCond', 'ui.design.loft.end', 'ui.design.loft.end_strength']]) {
+        const c = f[key];
+        const sel = host.selectInput(['free', 'square', 'tangent'].map((k) => [k, t('ui.design.loft.cond_' + k)]), c?.kind || 'free', (v) => set(f, t('ui.design.loft.undo_cond'), (g) => { if (v === 'free') delete g[key]; else g[key] = { kind: v, strength: g[key]?.strength ?? 1 }; }));
+        sel.dataset.loftCond = key;
+        grid.push(...host.field(t(label), sel));
+        if (c) grid.push(...host.field(t(strength), host.numInput(c.strength ?? 1, (v) => set(f, t('ui.design.loft.undo_cond'), (g) => { g[key] = { ...g[key], strength: v }; }), { key: f.id + '.' + key, min: 0.05, max: 10 })));
+      }
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       const items = f.sections.map((s, i) => el('li', {},
         el('span', { className: 'grow' }, s.sketch ? t('ui.design.loft.item', { n: i + 1, name: nameOf(s.sketch) }) : s.face ? t('ui.design.loft.item_face', { n: i + 1, face: faceWordsR(s.face) }) : t('ui.design.loft.item_point', { n: i + 1, point: pointWords(s.point) })),
@@ -358,10 +367,10 @@ export function installDesignUI(host) {
       const rails = f.rails || [], inRails = new Set(rails.filter((x) => x.sketch).map((x) => x.sketch));
       const railBoxes = addable.map((g) => { const c = host.check(g.name, inRails.has(g.id), (v) => set(f, t('loft.rails.undo'), (h) => { const r = (h.rails || []).filter((x) => x.sketch !== g.id); if (v) r.push({ sketch: g.id }); if (r.length) h.rails = r; else delete h.rails; })); c.dataset.loftRail = g.id; return c; });
       const railEdges = rails.map((x, i) => (x.edge ? el('li', {}, el('span', { className: 'grow' }, t('loft.rails.edge', { name: edgeWords(x.edge) })), host.btn(t('loft.rails.remove'), () => set(f, t('loft.rails.undo'), (h) => { h.rails.splice(i, 1); if (!h.rails.length) delete h.rails; }), 'pc-linkbtn')) : null)).filter(Boolean);
-      if (host.useExact || rails.length) out.push(el('div', { className: 'pc-block', dataset: { loftRails: String(rails.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('loft.rails.title')),
+      if (host.useExact || host.bodiesOk || rails.length) out.push(el('div', { className: 'pc-block', dataset: { loftRails: String(rails.length) } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('loft.rails.title')),
         addable.length ? el('div', { className: 'pc-checks' }, ...railBoxes) : null, railEdges.length ? el('ul', { className: 'pc-list' }, ...railEdges) : null,
-        el('div', { className: 'pc-actions' }, pickBtn(f, 'rails', 'pathEdge', undefined, t('loft.rails.pick'))),
-        el('p', { className: 'pc-note' }, rails.length ? t('loft.rails.note_on') : t('loft.rails.note_off'))));
+        host.useExact ? el('div', { className: 'pc-actions' }, pickBtn(f, 'rails', 'pathEdge', undefined, t('loft.rails.pick'))) : null,
+        el('p', { className: 'pc-note' }, !host.useExact ? t('ui.design.loft.rails_note_solids') : rails.length ? t('loft.rails.note_on') : t('loft.rails.note_off'))));
       const gr = host.regen?.results?.get(f.id)?.gordon;   // surface.js report()
       if (rails.length && gr) out.push(el('p', { className: 'pc-note', dataset: { loftRailDev: String(gr.dev) } }, t('loft.rails.report', { dev: V.fmt(gr.dev, 6), n: gr.guides })));
       out.push(el('p', { className: 'pc-note' }, t(host.useExact ? 'ui.design.loft.note' : 'ui.design.loft.note_solids')));
@@ -557,6 +566,18 @@ export function installDesignUI(host) {
     }
     grid.push(el('span', { className: 'span pc-muted' }, t('helix.ui.ends_note')));
   }
+  /** 0.16 MW.943: how the profile is held along a Sweep's path, with the direction or the guide it needs. A Helix has no parallel or Frenet choice. */
+  function orientFields(f, grid, sks) {
+    const names = [['corrected', t('ui.design.orient.least_turning')], ['frenet', t('ui.design.orient.frenet')], ['fixed', t('ui.design.orient.fixed')], ['binormal', t('ui.design.orient.fixed_up')], ['guide', t('ui.design.orient.guide')]];
+    const options = f.helix ? names.filter(([v]) => v !== 'frenet' && v !== 'fixed') : names;
+    grid.push(...host.field(t('ui.design.orientation'), host.selectInput(options, f.helix && (f.orient === 'frenet' || f.orient === 'fixed') ? 'corrected' : f.orient, (v) => set(f, t('ui.design.orientation'), (g) => { g.orient = v; if (v === 'binormal' && !g.binormal) g.binormal = { kind: 'world', axis: 'y' }; }))));
+    if (f.orient === 'binormal') grid.push(...dirSlot(f, 'binormal', t('ui.design.up_direction')));
+    if (f.orient === 'guide') {
+      const cur = f.guide?.[0]?.sketch || '';
+      grid.push(...host.field(t('ui.design.guide_sketch'), host.selectInput([['', t('ui.design.pick_one')], ...sks.map((g) => [g.id, g.name])], cur, (v) => set(f, t('ui.design.undo.guide'), (g) => { g.guide = v ? [{ sketch: v }] : null; }))));
+    }
+  }
+
   function helixPanel(f, grid, out, r) {
     const num = (v) => V.fmt(v, 4);
     if (f.type === 'coil') {

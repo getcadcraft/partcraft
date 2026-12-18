@@ -1,13 +1,13 @@
 ---
-title: Peteĩ pieza modelo Live TeamWork-pe
-summary: Mba'e ojambue PartCraft-pe Live TeamWork sesión-pe CadCraft Studio-gui: opavavépe elemento peteĩ árbol-pe, cada ventana peteĩ sólido ojapo, nde deshacer, ha navegador-gui ojoaʼỹ red mbytépe.
+title: Peteĩ pieza modelo TeamWork-pe
+summary: Mba'e ojambue PartCraft-pe TeamWork sesión-pe CadCraft Studio-gui: opavavépe elemento peteĩ árbol-pe, cada ventana peteĩ sólido ojapo, nde deshacer, ha navegador-gui ojoaʼỹ red mbytépe.
 keywords: live, live teamwork, studio live, juntos, colaborar, sesión, compartir en vivo, unirse, árbol de elementos, historia, reconstruir, cursor, puntero, verse entre sí, nombres, color, selección, deshacer, anfitrión
 from: 1809b96c
 ---
 
 ## Mba'e ikatu ereikuaa
 
-Mba'eichapa pieza ojambue heta persona modelo ojapo jave. CadCraft Studio-pe Live TeamWork sesión oñepyrũ ha oñeʼẽ (Compartir, Unirse); ko ehechakuaa pieza ndive.
+Mba'eichapa pieza ojambue heta persona modelo ojapo jave. CadCraft Studio-pe TeamWork sesión oñepyrũ ha oñeʼẽ (Compartir, Unirse); ko ehechakuaa pieza ndive.
 
 ## Opa oiporu modelo-pe
 

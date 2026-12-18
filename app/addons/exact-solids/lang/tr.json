@@ -38,6 +38,7 @@
   "why.profile": "Tam çekirdek bu profilden kapalı bir katı oluşturamadı.",
   "why.fillet_variable": "Kenar boyunca yarıçapı değişen köşe yuvarlatması henüz tam çekirdekte oluşturulmuyor.",
   "why.chamfer_mode": "İki mesafeli veya açılı pah, yalnızca parçanın bittiği yerde, iki düz yüzey arasındaki düz bir kenarda tam çekirdekte oluşturulur.",
+  "why.fill_surface": "Sınır doldurma yalnızca düz ve silindirik yüzeylerle tam olarak kesilir; bu yüzeyler bu nedenle üçgenlerinden kesilir.",
   "why.handover": "Katı, SMLib motoruna tam topoloji olarak aktarılamadı.",
   "why.display_open": "Tam katının görüntüsü kapanmadı.",
   "why.shell_failed": "SMLib motoru bu katıya kabuk oluşturamadı.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Daire, elips, spline veya konikten yapılan gövde levhası kesin çekirdekte oluşturulmaz (çizgi ve yaylar oluşturulur).",
   "why.web_bodies": "Parçanın birden çok gövdesi varsa gövde levhası kesin çekirdekte oluşturulmaz.",
   "why.web_corner": "Gövde levhasının eğrisinde, bir yayın komşusuna teğetsel olarak birleşmediği bir köşe kesin çekirdekte oluşturulmaz.",
-  "why.web_offset": "Gövde levhası, eğrisinin bir yayı kadar yuvarlak olabileceğinden daha kalın; duvarı içe dönerdi."
+  "why.web_offset": "Gövde levhası, eğrisinin bir yayı kadar yuvarlak olabileceğinden daha kalın; duvarı içe dönerdi.",
+  "tool.summary.title": "Kesin derlemenin ürettikleri",
+  "tool.summary.desc": "Açık parçanın en son kesin katı olarak derlenip derlenmediği, kaç yüzeyi olduğu ve derleme sayıları. Hiçbir şeyi değiştirmez."
 }

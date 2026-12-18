@@ -42,11 +42,11 @@ STEP, `.3dm`, `.FCStd` and SolidWorks part files keep PartCraft's own readers. I
 
 ## Save other CAD formats
 
-{{ui:Export}} also writes the part, with your edits, as **FreeCAD (.FCStd)**, **SolidWorks part (.sldprt)**, **Fusion design (.f3d)**, **Rhino (.3dm)** and **USD with B-rep data (.usda)** (lab build). PartCraft makes its STEP, the new file is written from that, read back, and its faces and volume compared. The feature history, colors and materials are not written.
+{{ui:Export}} also writes the part, with your edits, as **FreeCAD (.FCStd)**, **SolidWorks part (.sldprt)**, **Fusion design (.f3d)** and **USD with B-rep data (.usda)** (lab build). (**.3dm** is written by PartCraft itself: [Save and export files](topic:export-files).) PartCraft makes its STEP, the new file is written from that, read back, and its faces and volume compared. The feature history, colors and materials are not written.
 
 - A FreeCAD document was checked by opening PartCraft's files in FreeCAD.
 - **SolidWorks and Fusion files have not been opened in those programs.** Only CadCraft's own reader has read them.
-- Rhino files were checked with the openNURBS library, not in Rhino itself. The USD file is a triangle mesh, which USD programs read, with the B-rep surfaces stored beside it in a form Pixar's current library does not know; it was checked with that library only.
+- The USD file is a triangle mesh, which USD programs read, with the B-rep surfaces stored beside it in a form Pixar's current library does not know; it was checked with that library only.
 - If you try one, please [tell us whether it opened](https://getcadcraft.com/share-testfiles?tag=cvt-write). It helps either way.
 - When a writer cannot write every face in its exact form, the file is written as flat facets and the status line says so. When even that loses faces or volume, a box says what is missing and asks before anything is saved.
 - A part that was itself opened from a mesh or from another CAD file is made of triangles, so what is written is flat facets.
@@ -72,12 +72,17 @@ For a file the conversion engine opened, {{ui:Export}} > **IFC from the opened f
 - **Solid bodies**, in millimeters, as bodies made of triangles. Round faces are facets, so **nothing you get is exact**. The part is a mesh body like [a STEP body](topic:import-step): cut it, add to it, drill it, sketch on its flat faces.
 - An assembly's parts come in where they stand.
 
+## Support levels
+
+Each of Fusion, Solid Edge, Inventor, CATIA V5, Creo, NX and Alibre has a support level (what comes in) and a testing mark (Good, Partial or Early). The import box and the [Open report](topic:open-report) name both, with the version of the program that saved the file when the file says it: [the table of levels](topic:file-formats#parts-from-other-cad-programs-support-levels).
+
 ## What does not come
 
-- The feature history, sketches, colors, names, materials and drawings. Export STEP from the program that made the file if you need more.
+- The feature history, sketches, materials and drawings, and names and colors except where the reader reads them. Export STEP from the program that made the file if you need more.
 - Bodies that are only surfaces, curves or meshes. The report counts the bodies in the file and the solids it could show. A file with no solid bodies says so and nothing is added.
 - Some readers have been tried on very few files. The report says how many public files each reader was tried on, and how many of those held solid faces. A file that does not open may be a case the reader has not met yet.
-- Solid Edge, Creo View and eDrawings have only been tried on small test files made for testing, none saved by those programs; the one Solid Edge file had no faces and showed nothing. Compare anything that opens with the original.
+- Some Solid Edge parts have blend surfaces that are not read, so faces are missing and the body may be left out. Creo View and eDrawings files come in as triangle shapes. Compare anything that opens with the original.
+- A file that is cut short (a broken download or copy) is refused and says so.
 - IGES files that hold only surfaces, and OpenUSD files that hold only triangle meshes, open with no solids.
 
 ## When the numbers differ

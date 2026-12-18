@@ -116,6 +116,7 @@ export function importReport(csv, params) {
   for (const row of r.rows) {
     const v = varByName(p, row.name);
     if (v) {
+      if (v.measure && !sameExpr(row.expr, v.expr)) { bad.push({ line: row.line, name: row.name, why: t('param.measured_refused', { name: row.name }) }); continue; }   // 0.16 MW.899
       const note = row.note !== undefined && row.note !== (v.note || '');
       const from = row.from !== undefined && !sameFrom(row.from, v.from);
       if (sameExpr(row.expr, v.expr) && !note && !from) same.push(row.name);

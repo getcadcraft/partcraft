@@ -38,6 +38,7 @@
   "why.profile": "Dəqiq nüvə bu profildən bağlı bərk cisim qura bilmədi.",
   "why.fillet_variable": "Kənar boyunca radiusu dəyişən yuvarlaq hələ dəqiq nüvə üzərində qurulmayıb.",
   "why.chamfer_mode": "İki məsafəli və ya bucaqlı faska yalnız iki düz üz arasındakı düz kənarda, detalın bitdiyi yerdə dəqiq nüvə üzərində qurulur.",
+  "why.fill_surface": "Sərhəd doldurması yalnız müstəvi və silindrik səthlərlə dəqiq kəsilir, ona görə də bu səthlər üçbucaqlarından kəsilir.",
   "why.handover": "Bərk cisim dəqiq topologiya kimi SMLib mühərrikinə verilə bilmədi.",
   "why.display_open": "Dəqiq bərk cismin görüntüsü bağlanmadı.",
   "why.shell_failed": "SMLib mühərriki bu bərk cismə qabıq əmələ gətirə bilmədi.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Çevrə, ellips, spline və ya konikdən olan divar dəqiq nüvədə qurulmur (xətt və qövslər qurulur).",
   "why.web_bodies": "Divar, detalda bir neçə gövdə olduqda dəqiq nüvədə qurulmur.",
   "why.web_corner": "Divar əyrisinin qövsün qonşusuna toxunma ilə birləşmədiyi künc dəqiq nüvədə qurulmur.",
-  "why.web_offset": "Divar, əyrisinin qövsləri yumru olduğundan qalındır: divarının içi-xaricinə dönərdi."
+  "why.web_offset": "Divar, əyrisinin qövsləri yumru olduğundan qalındır: divarının içi-xaricinə dönərdi.",
+  "tool.summary.title": "Dəqiq quruluşun yaratdıqları",
+  "tool.summary.desc": "Açıq detalın son dəfə dəqiq bərk cisim kimi qurulub-qurulmadığı, neçə üzü olduğu və qurulma sayları. Heç nə dəyişmir."
 }

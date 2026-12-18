@@ -3,7 +3,7 @@ title: Box and lid: a box from typed sizes, a lid that fits any open part
 summary: Type the sizes and get a box with a lid beside it, or pick the flat rim of an open part and get a lid made from its opening. Plug, cap, both-walls, flat, screw-in, snap-on or sliding lids, screw-on and bayonet caps with a tether, with a tight, normal or loose fit, snap latches, boxes that stack and a groove for an O-ring seal.
 section: tasks
 order: 64
-keywords: screw-on cap, screw cap, bayonet, bayonet lock, quarter turn, twist lock, lug, tether, tethered cap, jar, latch, latches, catch, hook, stack, stacking box, stackable, tray, foot, snap-on lid, snap fit, sliding lid, slide lid, o-ring, seal, gasket, waterproof, strain, project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
+keywords: compartment, compartments, divider, dividers, divided box, organiser, lid for each, screw-on cap, screw cap, bayonet, bayonet lock, quarter turn, twist lock, lug, tether, tethered cap, jar, latch, latches, catch, hook, stack, stacking box, stackable, tray, foot, snap-on lid, snap fit, sliding lid, slide lid, o-ring, seal, gasket, waterproof, strain, project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
 ---
 
 **Box and lid** makes the things people print most often: a box, and a lid that fits it, without drawing offsets by hand. There are two ways in, both under **More** in the Features group.
@@ -30,6 +30,24 @@ A part here is one solid, and a lid that touched the box would fuse with it. So 
 - **Bayonet cap**: for a round box; lugs on the neck and L slots in the cap; see [A cap with a bayonet lock](topic:box-and-lid#a-cap-with-a-bayonet-lock).
 
 **Lid thickness** is the plate. **Step or skirt depth** is how far the step or skirt reaches.
+
+## Compartments and a lid for each
+
+A box from typed sizes can be divided. Open **Compartments** in the properties:
+
+- **Along the length** and **Across the width**: 1 to 12 compartments each way. All compartments are the same size: the inside length less the dividers, shared equally.
+- **Divider thickness**: starts at the box wall; 0.6 mm is the least. The dividers stand on the floor and reach the rim. With a sliding lid they stop under the plate.
+- **Lids**: **One** (a single lid over the whole box), **One for each compartment**, or **One for every …** with the number of compartments under each lid (2 to 12, counted along the length; a last group may be smaller). With two or more compartments across the width each lid still covers one compartment in that direction.
+
+The line under the properties gives the number of compartments, the inside size of one and the number of lids.
+
+**One lid.** Every lid style except screw-in works. On a **Plug** or **Both** lid the step is cut where the dividers stand, with the clearance on each side, so the lid seats.
+
+**Separate lids** come as **Plug** or **Flat** lids. A lid reaches the outside of the box on an outer side. Between two neighbouring lids there is a gap of 0.3 mm over the middle of the divider. A plug lid has one step for each compartment under it, so a lid over two compartments has two steps and bridges the divider. Only the corners of the box are rounded.
+
+**Printing.** The lids lie beside the box in a row along the length, in the order of the compartments, turned the way they print (plate on the bed). The first is the gap from the box and the others half the gap from each other (at least 0.1 mm). Seen from above the printed lids are mirrored in the width direction: turn each one over towards you or away from you, not end for end.
+
+Worked example: {{ui:Box and lid}}, length 120, width 40, height 25, corner radius 4. Set **Along the length** to 4 and **Divider thickness** to 1.6: three dividers, four compartments of 27.8 x 36 mm inside. Choose **One for each compartment**: four lids. Choose **One for every …** with 2: two lids, each with two steps.
 
 ## A lid that snaps on
 
@@ -179,15 +197,19 @@ Outlines are moved by the clearance with straight offsets, so straight edges and
 
 ## Saved files
 
+A part whose box has compartments or separate lids is saved in a newer file version (in the lab), and an earlier PartCraft refuses it. A box with one compartment and one lid is saved as before.
+
 A part that uses a snap-on lid, a sliding lid, a seal groove, latches or a stacking rim is saved in a newer file version (in the lab). An earlier PartCraft refuses the file and does not open it without the lid, the groove, the latches or the rim.
 
 ## Refused in words
+
+Compartments narrower inside than two walls, two clearances and 1 mm (the message gives the box size needed), a divider under 0.6 mm, a screw-in lid with compartments, and a seal groove on a plug or both-walls lid with compartments. Separate lids in any style but plug or flat, or with latches, a stacking rim, a seal groove or screw posts. A divider that would run through a screw post or a board mount. These choices are greyed in the lists where picking them would be refused.
 
 The wall is too thick for the size, the corner radius is more than half the short side, the floor is as thick as the box is high, the step or skirt is deeper than the box allows, or the clearance leaves nothing of the step.
 
 ## Not built yet
 
-A thread or a bayonet on a lid that is not round, a child lock, a printed swivel for the tether, hinged lids, snap-on or sliding lids made from the opening of an existing part, screw bosses or snap fits on an existing wall of any part, printed tries of the snap-on lid, the sliding lid, the latches, the stacking rim, the seal, the screw-on and bayonet caps and the tether, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
+Hinges, magnets and labels on the lids, latches on separate lids and compartments of different sizes. A thread or a bayonet on a lid that is not round, a child lock, a printed swivel for the tether, hinged lids, snap-on or sliding lids made from the opening of an existing part, screw bosses or snap fits on an existing wall of any part, printed tries of the snap-on lid, the sliding lid, the latches, the stacking rim, the seal, the screw-on and bayonet caps and the tether, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
 
 To put a locating lip and groove on the rims of two parts you have modelled yourself, see [Lip and groove](topic:lip-and-groove).
 

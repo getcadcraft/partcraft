@@ -13,7 +13,7 @@
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { gearProblem, gearDims, outline, outlineInfo, ringOutline, rackOutline, twistOf, gearReadout, DEG, faceDims, faceProblem, faceProfile, faceZ, faceReadout, boreLoop, boreHole,
-  bevelDims, bevelOutline, crownAsFace, wormDims, wormOutline, wheelDims, pairPlan, kindReadout, undercutLimit } from './gear-math.js';   // 0.14 MW.356
+  bevelDims, bevelOutline, ratchetOutline, ratchetReadout, crownAsFace, wormDims, wormOutline, wheelDims, pairPlan, kindReadout, undercutLimit } from './gear-math.js';   // 0.14 MW.356
 import { t } from './i18n.js';
 
 /**
@@ -119,7 +119,8 @@ export function installGearMesh(FEATURES, lib) {
       }
       surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, bh.r)); // i18n-ignore: mesh face-group identifier, not shown
     };
-    const d = face ? { rp: 0, hf: 0, ha: 0, m: 1 } : wm ? { rp: wm.rp, ha: wm.ha / f.module, hf: wm.hf / f.module, m: f.module } : wh ? wh.d : gearDims(f);
+    const rt = f.kind === 'ratchet';   // MW.903: no module; rp/ha/m only give the tip and root cylinders of the face names
+    const d = rt ? { rp: f.outer / 2 - (f.depth ?? 3), ha: f.depth ?? 3, hf: 0, m: 1 } : face ? { rp: 0, hf: 0, ha: 0, m: 1 } : wm ? { rp: wm.rp, ha: wm.ha / f.module, hf: wm.hf / f.module, m: f.module } : wh ? wh.d : gearDims(f);
     const g = wh ? wh.spec : f;   // a wheel is the helical gear it is
     const ends = () => {
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), at(0, 0, 0)), MF.plane(`${f.id}.end`, up, at(0, 0, W * dirSign))); // i18n-ignore: mesh face-group identifier, not shown
@@ -149,6 +150,13 @@ export function installGearMesh(FEATURES, lib) {
         const rg = ringOutline(f, nF, res);
         m = place(turn(poly([rg.outer, rg.hole]), W, 0));
         surfs.push(MF.cylinder(`${f.id}.outer`, ax, up, rg.Ro)); // i18n-ignore: mesh face-group identifier, not shown
+      } else if (rt) {   // MW.903: the saw-tooth outline, extruded as a spur gear is, the bore cut the same way
+        const loops = [ratchetOutline(f, res)];
+        if (f.bore > 0) loops.push(boreOf());
+        m = place(turn(poly(loops), W, 0));
+        if (f.bore > 0) boreSurfs(ax);
+        const rr = ratchetReadout(f, res);
+        if (rr.rootClamped) warns.push(t('gear.warn.ratchet_fillet', { r: String(+rr.rootR.toFixed(3)), t: String(f.rootR) }));
       } else if (bd) {   // 0.14 MW.356: bevel, the section at the large end tapered to the apex
         let sol = T(poly([bevelOutline(f, nF)]).extrude(bd.H, 0, 0, [bd.scaleTop, bd.scaleTop]));
         sol = holeIn(sol, bd.H);
@@ -199,7 +207,7 @@ export function installGearMesh(FEATURES, lib) {
     if (mate && mate.M) { surfs.length = 0; surfs.push(MF.other(`${f.id}.flank`)); } // i18n-ignore: mesh face-group identifier, not shown (a tilted second body: its faces are not classified)
     // every triangle says which named surface it is on (manifold's faceID): ends, tip, root, bore and outer are exact; the rest is the flank
     const gm = m.getMesh(), pos = gm.vertProperties, np = gm.numProp, nt = gm.triVerts.length / 3;
-    const size = face ? Math.max(W, FF.outer) : Math.max(f.width, 2 * (d.rp + d.hf * d.m) * (f.kind === 'rack' ? f.teeth * Math.PI / 2 : 1)), tol = 1e-5 * size + 1e-7;
+    const size = face ? Math.max(W, FF.outer) : rt ? Math.max(f.width, f.outer) : Math.max(f.width, 2 * (d.rp + d.hf * d.m) * (f.kind === 'rack' ? f.teeth * Math.PI / 2 : 1)), tol = 1e-5 * size + 1e-7;
     const flankAt = surfs.findIndex((x) => x.type === 'other');
     const faceID = new Uint32Array(nt);
     const vp = (i) => [pos[i * np], pos[i * np + 1], pos[i * np + 2]];

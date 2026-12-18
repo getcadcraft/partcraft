@@ -1,0 +1,14 @@
+% SPDX-License-Identifier: Apache-2.0
+% Coil spring — a library example (run it with F5; "Make a copy" to change it)
+%
+% A round wire swept along a helix. Change the coil radius R, the wire radius r, the pitch or the number of turns
+% below and run it again. Units: mm.
+clf
+R = 12; r = 2; pitch = 8; turns = 5;
+s = linspace(0, 2 * pi * turns, 24 * turns + 1)';
+path = [R * cos(s), pitch * s / (2 * pi), R * sin(s)];     % the coil stands along y, up in the view
+body = along(path, r);
+m = to_body(body, 0.6);
+show(m, 'name', 'Coil spring', 'edges', false);
+len = sum(sqrt(sum(diff(path) .^ 2, 2)));
+fprintf('wire length %.0f mm, free height %.0f mm\n', len, pitch * turns + 2 * r);

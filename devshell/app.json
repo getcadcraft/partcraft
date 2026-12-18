@@ -47,12 +47,13 @@
         "three": "0.186.1",
         "three-gpu-pathtracer": "0.0.26",
         "three-mesh-bvh": "0.9.15",
+        "typescript": "5.9.3",
         "varela-round-font": "1",
         "wasmoon": "1.16.0"
     },
     "origin": "https://getcadcraft.com",
     "packed": {
-        "at": "2026-12-16T07:43:42Z",
-        "build": "0.15"
+        "at": "2026-12-18T00:36:29Z",
+        "build": "0.15.1"
     }
 }

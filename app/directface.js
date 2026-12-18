@@ -3,14 +3,16 @@
 /**
  * directface.js — 0.15 ORS4.27: the data and checks of Offset face and Merge faces (DOM-free; Node tests read it too).
  *   offsetface { faces: [FaceRef …] (one or more flat faces), distance: mm along each face's own outward normal; negative goes in }
- *   mergefaces { faces: [FaceRef …], all: boolean }   all false: the picked faces (two or more) become one where they lie in one
- *              plane and touch; all true: every such group on the part, or, with one face picked, on the body that face is part of
+ *   mergefaces { faces: [FaceRef …], all: boolean }   all false: the picked faces (two or more) become one where they lie on one
+ *              surface and touch; all true: every such group on the part, or, with one face picked, on the body that face is part of
  * Built by the mesh kernel (directface-mesh.js).
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
 
 export const MAX_DIRECT_FACES = 64;
+/** The face kinds Merge faces takes: flat, and the four round surfaces. */
+export const MERGE_TYPES = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus']);
 export const DIRECTFACE_LABELS = { get offsetface() { return t('model.feature.offsetface'); }, get mergefaces() { return t('model.feature.mergefaces'); } };
 export const DIRECTFACE_BASE = { offsetface: 'OffsetFace', mergefaces: 'MergeFaces' };
 export const DIRECTFACE_DEFAULTS = { offsetface: () => ({ faces: [], distance: 5 }), mergefaces: () => ({ faces: [], all: false }) };

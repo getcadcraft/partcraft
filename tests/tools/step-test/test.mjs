@@ -233,6 +233,85 @@ section('cc-step: wire edges, only when asked (0.14 cvt-solidedge)');
   ok(x.report.curves === 2 && x.report.solids === 0 && x.def.edges.size === 2 && x.def.faces.size === 0, `ModelCraft draws them as edges that bound no face: ${x.def.edges.size} edges, ${x.def.faces.size} faces`);
 }
 
+section('cc-step: PMI (lib/step/pmi.js) on the faces of the part (MW.952)');
+{
+  const { readStepPmi, hasPmi } = await import(path.join(REPO, 'lib/step/pmi.js'));
+  // our own small file: a cube face with a flatness frame, a datum, a toleranced diameter and a drawn polyline
+  const text = `ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\nDATA;
+#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));
+#2=ADVANCED_FACE('',(),$,.T.);
+#3=ADVANCED_FACE('',(),$,.T.);
+#4=ADVANCED_FACE('',(),$,.T.);
+#10=SHAPE_ASPECT('','',$,.T.);
+#11=GEOMETRIC_ITEM_SPECIFIC_USAGE('','',#10,$,#2);
+#12=(LENGTH_MEASURE_WITH_UNIT()MEASURE_REPRESENTATION_ITEM()MEASURE_WITH_UNIT(LENGTH_MEASURE(0.05),#1)REPRESENTATION_ITEM(''));
+#13=FLATNESS_TOLERANCE('F1','',#12,#10);
+#20=DATUM_FEATURE('',$,$,.T.);
+#21=DATUM('',$,$,.F.,'A');
+#22=SHAPE_ASPECT_RELATIONSHIP('',$,#20,#21);
+#23=ITEM_IDENTIFIED_REPRESENTATION_USAGE('',$,#20,$,SET_REPRESENTATION_ITEM((#3)));
+#24=DATUM_REFERENCE_COMPARTMENT('',$,$,.F.,#21,$);
+#25=DATUM_SYSTEM('',$,$,.F.,(#24));
+#26=(GEOMETRIC_TOLERANCE('P','',#12,#30)GEOMETRIC_TOLERANCE_WITH_DATUM_REFERENCE((#25))GEOMETRIC_TOLERANCE_WITH_MODIFIERS((.MAXIMUM_MATERIAL_REQUIREMENT.))POSITION_TOLERANCE());
+#27=TOLERANCE_ZONE('','',$,$,(#26),#28);
+#28=TOLERANCE_ZONE_FORM('cylindrical or circular');
+#30=COMPOSITE_SHAPE_ASPECT('','',$,.T.);
+#31=SHAPE_ASPECT_RELATIONSHIP('',$,#30,#32);
+#32=SHAPE_ASPECT('','',$,.T.);
+#33=GEOMETRIC_ITEM_SPECIFIC_USAGE('','',#32,$,#4);
+#40=DIMENSIONAL_SIZE(#30,'diameter');
+#41=(LENGTH_MEASURE_WITH_UNIT()MEASURE_REPRESENTATION_ITEM()MEASURE_WITH_UNIT(LENGTH_MEASURE(12.),#1)REPRESENTATION_ITEM('nominal value'));
+#42=SHAPE_DIMENSION_REPRESENTATION('',(#41),$);
+#43=DIMENSIONAL_CHARACTERISTIC_REPRESENTATION(#40,#42);
+#44=(LENGTH_MEASURE_WITH_UNIT()MEASURE_WITH_UNIT(LENGTH_MEASURE(-0.1),#1));
+#45=(LENGTH_MEASURE_WITH_UNIT()MEASURE_WITH_UNIT(LENGTH_MEASURE(0.2),#1));
+#46=TOLERANCE_VALUE(#44,#45);
+#47=PLUS_MINUS_TOLERANCE(#46,#40);
+#50=CARTESIAN_POINT('',(0.,0.,0.));
+#51=CARTESIAN_POINT('',(5.,0.,0.));
+#52=POLYLINE('',(#50,#51));
+#53=GEOMETRIC_CURVE_SET('',(#52));
+#54=ANNOTATION_CURVE_OCCURRENCE('note 1',(),#53);
+#55=DRAUGHTING_CALLOUT('note 1',(#54));
+ENDSEC;\nEND-ISO-10303-21;\n`;
+  const p = readStepPmi(new TextEncoder().encode(text));
+  ok(hasPmi(p) && p.tolerances.length === 2 && p.dims.length === 1 && p.datums.length === 1, `read: ${p.tolerances.length} frames, ${p.dims.length} dimension, ${p.datums.length} datum`);
+  const f = p.tolerances.find((t) => t.char === 'flatness'), q = p.tolerances.find((t) => t.char === 'position');
+  ok(f && f.tol === 0.05 && f.faces.join() === '2', 'flatness 0.05 on its face');
+  ok(q && q.dia && q.mod === 'M' && q.datums.map((d) => d.letter).join() === 'A' && q.faces.join() === '4', 'position: cylindrical zone, MMC, datum A, the faces of a composite aspect');
+  ok(p.datums[0].letter === 'A' && p.datums[0].faces.join() === '3', 'datum A on its face (a wrapped set of items)');
+  const d = p.dims[0];
+  ok(d.type === 'diameter' && d.value === 12 && d.plus === 0.2 && d.minus === -0.1, 'diameter 12 +0.2 −0.1');
+  ok(p.drawn.length === 1 && p.drawn[0].strokes.join() === '0,0,0,5,0,0', 'the drawn callout as lines, once');
+  ok(!hasPmi(readStepPmi(fs.readFileSync(path.join(FIX, 'box-inch.step')))), 'a file without PMI: nothing');
+  ok(!hasPmi(readStepPmi(new TextEncoder().encode('not a STEP file'))), 'not STEP: nothing, no error');
+  let threw = 0;
+  // (from inside the data section: lib/ifc/step.js itself does not return on a file cut right after the word DATA)
+  for (let cut = text.indexOf('#1=') + 3; cut < text.length; cut += 137) try { readStepPmi(new TextEncoder().encode(text.slice(0, cut))); } catch { threw++; }
+  ok(threw === 0, 'cut off anywhere: no error');
+
+  // public test models with PMI (NIST, US government work): testfiles/step-pmi, outside git
+  const DIR = path.resolve(REPO, '../testfiles/step-pmi');
+  if (!fs.existsSync(DIR)) console.log('  (skipped: no testfiles/step-pmi here)');
+  else {
+    const P = await import(DEV + 'part.js'), K = await import(DEV + 'kernel.js'), PM = await import(DEV + 'part-pmi.js');
+    for (const [file, want] of [['nist_ftc_11_asme1_ap242-e2.stp', { flat: 0.3, dia: 32, pm: 0.3, n: 12 }], ['nist_ctc_03_asme1_ap242-e2.stp', { flat: 0.127, dia: 38.1, pm: 0.127, n: 28 }]]) {
+      const bytes = fs.readFileSync(path.join(DIR, file)), st = readStep(bytes), fixed = MI.repairMesh(MI.meshFromStep(st));
+      const part = P.newPart();
+      P.addFeature(part, 'import', { file, mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: fixed.report });
+      const regen = K.regenerate(part, M, { checkpoints: false });
+      const made = PM.applyPmi(part, regen, readStepPmi(bytes), st.solids, { source: 'STEP AP242' });
+      const faceOf = (ref) => regen.faces.find((x) => x.name === ref.name)?.type;
+      const fl = part.annotations.find((a) => a.char === 'flatness'), dia = part.annotations.find((a) => a.kind === 'dim' && a.mode === 'diameter' && Math.abs(a.val - want.dia) < 0.01);
+      ok(fl && fl.tol === want.flat && faceOf(fl.on.ref) === 'plane', `${file}: flatness ${want.flat} on a flat face`);
+      ok(dia && dia.plus === want.pm && Math.abs(dia.minus) === want.pm && faceOf(dia.refs[0].ref) === 'cylinder', `${file}: diameter ${want.dia} ±${want.pm} on a round face`);
+      ok(part.annotations.length === want.n && !made.left.some((x) => x.code === 'no_face' || x.code === 'refused'), `${file}: ${part.annotations.length} annotations, none without its face (${JSON.stringify(made.left)})`);
+      const back = P.readPart(P.toJSON(part));
+      ok(back.annotations.length === want.n && back.pmi.drawn.length === made.drawn, `${file}: saved and read back (${made.drawn} drawn callouts)`);
+    }
+  }
+}
+
 section('cc-step: the copies');
 {
   let okSync = true;

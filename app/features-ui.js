@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import * as P from './part.js';
+import { MERGE_TYPES } from './directface.js';   // 0.16 MW.921
 import * as S from './sketch.js';
 import { DESIGN_TYPES } from './design-ui.js';
 import { SURFACE_TYPES } from './surface-ui.js';
@@ -230,14 +231,14 @@ export function mountFeatures(ctx) {
       const want = ctx.FACE_PICKERS.has(type) ? 'face' : 'edge';
       const picked = [...ST.multi, ...(ST.pick && !ST.multi.length ? [ST.pick] : [])].filter((m) => m.kind === want && (m.ref || ((type === 'knurl' || type === 'emboss' || type === 'dome' || type === 'scaleface' || type === 'moveface' || type === 'splitface' || type === 'resizehole' || type === 'offsetface' || type === 'mergefaces') && m.info?.name)) && (want === 'edge' || m.ref?.name || m.info?.name))
           .filter((m) => type !== 'resizehole' || (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder')   // 0.15 MW.811: a round wall
-          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome' && type !== 'scaleface' && type !== 'moveface') || (type === 'dome' || type === 'scaleface' || type === 'moveface' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone', 'sphere', 'torus'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
+          .filter((m) => (type !== 'thread' && type !== 'knurl' && type !== 'emboss' && type !== 'dome' && type !== 'scaleface' && type !== 'moveface') || (type === 'dome' || type === 'scaleface' || type === 'moveface' ? (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane' : type === 'emboss' ? ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'other'].includes(m.info?.type ?? ST.regen?.faces?.[m.face]?.type) : (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'cylinder'));
       if (type === 'scaleface' || type === 'moveface') picked.splice(1);   // 0.14 MW.400: one face a step
       if (type === 'splitface') {   // 0.15 MW.820: flat faces only; the sketch in hand (open or selected) is the cutter
         const flat = picked.filter((m) => (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane'); picked.length = 0; picked.push(...flat);
         const sel = ST.sel?.kind === 'feature' ? P.featureById(ST.part, ST.sel.id) : null;
         if (sel?.type === 'sketch') props = { tool: { kind: 'sketch' }, sketch: sel.id, ...props };
       }
-      if (type === 'offsetface' || type === 'mergefaces') { const flat = picked.filter((m) => (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) === 'plane'); picked.length = 0; picked.push(...flat); }   // 0.15 ORS4.27: flat faces only
+      if (type === 'offsetface' || type === 'mergefaces') { const flat = picked.filter((m) => { const k = m.info?.type ?? ST.regen?.faces?.[m.face]?.type; return type === 'mergefaces' ? MERGE_TYPES.has(k) : k === 'plane'; }); picked.length = 0; picked.push(...flat); }   // 0.15 ORS4.27: flat faces only
       if (type === 'mergefaces') props = { all: picked.length < 2, ...props };   // 0.15 ORS4.27: fewer than two picked: every seam of the body (or part)
       if (type === 'resizehole') { picked.splice(1); if (picked[0]) props = { ...resizeholeStart(picked[0].info ?? ST.regen?.faces?.[picked[0].face]), ...props }; }   // 0.15 MW.811: it starts at the size it has
       props = ctx.FACE_PICKERS.has(type)
@@ -250,6 +251,7 @@ export function mountFeatures(ctx) {
         props = { sketch: sk, ...props };
         const first = picked[0], fi = first?.info ?? ST.regen?.faces?.[first?.face];
         if (fi && (fi.type === 'sphere' || fi.type === 'torus')) props.method = 'wrap';   // 0.14 MW.364: laid from the sketch centre; no placement angle from the click
+        if (fi && fi.type === 'other') { props.method = 'wrap'; if (first.point) props.spot = first.point.map((x) => +x.toFixed(6)); }   // MW.944: laid from the clicked point
         if (fi && (fi.type === 'cylinder' || fi.type === 'cone')) {
           props.method = 'wrap';
           if (first.point) { const pl = placeOf(fi, first.point); props.angle = +pl.angle.toFixed(3); }   // the click sets the angle; the height stays centred

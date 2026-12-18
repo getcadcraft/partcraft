@@ -181,6 +181,7 @@ export function mountTree(ctx) {
       }, el('i', { className: 'bi bi-square', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, V.PLANE_NAMES[name]), el('span'))));
     }
     items.push(el('li', { role: 'none', className: 'pc-tree-sep' }));
+    if (!search.query().text.trim()) items.push(...(ctx.imported?.treeLis() || []));   // the history an opened file stores
     const built = ST.mode === 'sketch' && ST.editing ? P.indexOf(ST.part, ST.editing) + 1 : ST.mode === 'pick' && ST.editing ? P.indexOf(ST.part, ST.editing) : P.builtCount(ST.part);
     const used = new Map();
     for (const f of ST.part.features) if (typeof f.sketch === 'string') used.set(f.sketch, f.id);
@@ -254,7 +255,7 @@ export function mountTree(ctx) {
         el('button', { type: 'button', className: 'pc-fbtn pc-twist', dataset: { twist: fo.id }, title: label, 'aria-label': label, 'aria-expanded': String(row.open), disabled: asked, onclick: (e) => { e.stopPropagation(); setFolderOpen(fo.id, !fo.open); } }, el('i', { className: 'bi bi-chevron-' + (row.open ? 'down' : 'right'), 'aria-hidden': 'true' })),   // i18n-ignore: icon class name
         el('button', {
           type: 'button', role: 'treeitem', className: 'pc-node pc-folder' + (bad ? ' is-warn' : ''), dataset: { folder: fo.id }, 'aria-expanded': String(row.open), 'aria-selected': 'false', 'aria-label': fo.name + ', ' + t('folders.count', { n: row.ids.length }),
-          onclick: () => setFolderOpen(fo.id, !fo.open), ondblclick: (e) => { e.preventDefault(); renameFolder(fo.id); },
+          onclick: () => { setFolderOpen(fo.id, !fo.open); if (fo.use && ST.mode === 'model') selectFeature(row.ids[0]); }, ondblclick: (e) => { e.preventDefault(); renameFolder(fo.id); },
           ondragover: (e) => { if (dragId) { e.preventDefault(); e.currentTarget.classList.add('is-drop'); } }, ondragleave: (e) => e.currentTarget.classList.remove('is-drop'),
           ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('is-drop'); const id = dragId; dragId = null; if (id) dropOnFolder(id, fo.id); },
         // i18n-ignore: icon class name

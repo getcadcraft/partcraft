@@ -11,6 +11,7 @@
  * face, tilted; the faces it propagates to keep theirs); extended extrude  start = the cap on the far side of the
  * direction, end = the cap (or the face it was cut back to) at the far end, side:<curve> as before.
  */
+import { sectionMark } from './loft-mark.js';   // MW.920
 import { t } from './i18n.js';
 import * as V from './vec.js';
 import { byId, pointXY, insideLoops } from './sketch.js';
@@ -401,6 +402,8 @@ export function installDesign(FEATURES, lib) {
       }
       const { f: sf, sk, frame } = sketchOf(ctx, s.sketch);
       const pr = profileCurves(sk);
+      const crossed = sectionMark(sk, frame, sf, i + 1);   // MW.920
+      if (crossed) { try { fail(t('model.loft.section_crosses', crossed.vars)); } catch (e) { e.at = crossed.at; throw e; } }
       if (pr.error) fail(t('model.brep_design.loft_section_error', { name: sf.name, why: pr.error }));
       if (pr.loops.length !== 1) fail(t('model.brep_design.loft_loops', { name: sf.name, n: pr.loops.length }));
       const { faces, edgeOf } = profileFaces(oc, T, H, pr.loops, frame, 0);

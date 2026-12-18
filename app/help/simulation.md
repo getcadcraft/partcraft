@@ -79,6 +79,10 @@ No bolt is drawn or meshed. It joins the two faces round the hole: first it is t
 
 For two plates that press on each other, make them separate pieces with a very small gap (0.001 mm is enough) and add a **Contact pair** across it. The results show a **Bolts** table (preload, tension after loading, change and shear, in N) and, for each contact pair, whether it is closed or **open**. Support the parts so they cannot slide or spin on their own. A joint that lifts off needs many passes to settle, so it takes minutes on a fine mesh. Thin plates bend and lever against each other, so their bolts can carry more than the load and the pair can stay closed at its edge or near the bolt. A saved study keeps its bolts, and the CalculiX deck writes them as springs and equations in two steps.
 
+## Save the mesh for another solver
+
+In the lab build, {{ui:Save mesh (.bdf)}} in the panel writes the study's solid mesh and its material as NASTRAN bulk data. Loads and supports are not written, so set those up in the program that solves it. Flow studies do not have the button. See [NASTRAN mesh](topic:export-files).
+
 ## Run it in CalculiX
 
 **Export › CalculiX deck (.inp)** (or {{ui:Save a CalculiX deck (.inp)}} in the panel) saves the study as an input deck for CalculiX, a separate program you install and run yourself: the same mesh, material, supports, loads and contact pairs, in mm, N and MPa. Run it, then **Export › CalculiX results (.frd)** reads its result file back onto the same mesh and shows the displacement (and von Mises stress when the file has stresses). If you changed the part or the element size in between, the mesh is not the same and PartCraft says so: save a new deck.

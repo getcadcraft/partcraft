@@ -3,7 +3,7 @@ title: Drive a part with parameters
 summary: Name the sizes that matter (width, thickness, bolt size), link any feature number or sketch dimension to them with =, and change the whole part from one table.
 section: tasks
 order: 102
-keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box
+keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box, measured on the part, make parameter, stop measuring
 ---
 
 A parameter is a named number, such as `width = 120` or `margin = bolt * 1.5`. Link a depth, a hole diameter, a pattern count or a sketch dimension to it, and changing the parameter changes all of them in one step. This is how you keep design intent in the part instead of in your head.
@@ -51,6 +51,8 @@ A source that is not a guess also takes a **Link**, a **Page** and a **Quote** (
 Sources are saved with the part, written into its script as `#@source` and `#@sourceref` comment lines (and `#@precise`) and into a [design table](topic:design-tables) as extra columns: `source`, `source note`, `source link`, `source page` and `source quote`. A table without the last three reads as before. An older PartCraft opens the part and the script but does not show the sources, and a part it saves again no longer has them.
 
 Sources belong to parameters. A number typed straight into a feature or a sketch dimension has none: make it a parameter first.
+
+**The Measured source and a parameter that is measured on the part are different things.** {{ui:Measured}} in the Source list is your own record that you took a size with a caliper or a rule; the number stays what you typed. A parameter [made from Measure](topic:measure) with {{ui:Make parameter}} is read off the model itself after every rebuild, is marked {{ui:measured on the part}} and cannot be typed over.
 
 ## Link a number to a parameter
 

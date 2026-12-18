@@ -21,14 +21,14 @@ export function makeRunner({ makeWorker, paramsOf = () => ({}), engineFor = null
   let eng = null, busy = false, again = null, shown = [], warm = false, pvRun = false, pvSeq = 0, pvWait = null;
   const engine = () => (eng ||= (engineFor ? engineFor() : createEngine({ makeWorker, onDisplay: (d) => { if (shown.length < MAX_SHOWN) shown.push(d); } })));
   /** runner(source, { lang, timeoutMs }) → { ok, error?, meshes? } for planRuns */
-  async function run(source, { lang, timeoutMs: ms = timeoutMs }) {
+  async function run(source, { lang, timeoutMs: ms = timeoutMs, typeCheck }) {
     const e = engine();
     shown = [];
     let timer, timedOut = false;
     const stop = new Promise((ok) => { timer = setTimeout(() => { timedOut = true; e.stop(); ok(null); }, ms); });
     let r;
     try {
-      r = await Promise.race([e.run(source, { lang, params: paramsOf() }), stop]);
+      r = await Promise.race([e.run(source, { lang, params: paramsOf(), ...(typeCheck === false ? { typeCheck } : {}) }), stop]);
       if (!timedOut) await e.clear().catch(() => {});
     } catch (err) { r = { ok: false, error: { message: String(err && err.message || err), line: 0 } }; }
     clearTimeout(timer);
@@ -79,10 +79,10 @@ export function makeRunner({ makeWorker, paramsOf = () => ({}), engineFor = null
       if (!p.ok) res = { error: { code: p.code, line: p.line } };
       else {
         let cold = null;
-        if (!warm) { const w0 = await run('x = 1\n', { lang: w.f.script.lang, timeoutMs: 20000 }); if (!w0.ok) cold = { skipped: 'timeout' }; }   // start the worker first, outside the preview's limit
+        if (!warm) { const w0 = await run(w.f.script.lang === 'ts' ? 'const x = 1\n' : 'x = 1\n', { lang: w.f.script.lang, timeoutMs: 20000, typeCheck: false }); if (!w0.ok) cold = { skipped: 'timeout' }; }   // start the worker first, outside the preview's limit
         if (cold || w.mine !== pvSeq) res = cold && w.mine === pvSeq ? cold : { stale: true };
         else {
-          const r = await run(sourceFor(w.f.script.lang, w.f.script.text, valuesFor(p.inputs, w.values), { preview: true }), { lang: w.f.script.lang, timeoutMs: w.ms });
+          const r = await run(sourceFor(w.f.script.lang, w.f.script.text, valuesFor(p.inputs, w.values), { preview: true }), { lang: w.f.script.lang, timeoutMs: w.ms, typeCheck: false });   // MW.932: only a value changed; the run on release checks
           if (w.mine !== pvSeq) res = { stale: true };
           else if (r.timeout) res = { skipped: 'timeout' };
           else if (!r.ok) res = { error: r.error || { message: '', line: 0 } };

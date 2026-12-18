@@ -13,6 +13,7 @@
  *   mapEngineResult({ stepBytes, readStep, summary, measure, module, label }) -> { partcraft, notes, check }
  */
 import { MODULES } from './convert/formats.js';
+import { rowOf } from './open-levels.js';
 import { engineExtensions, extensionOf, modulesOfName, lossGroups, meshVolume, CAPS, CONVERT_BASE, MAX_BYTES } from './convert/host.js';
 
 export { CAPS, CONVERT_BASE, MAX_BYTES };
@@ -36,7 +37,7 @@ export const modulesOf = (name, bytes) => modulesOfName(name, bytes);
 export function capabilityNotes(module) {
   const c = CAPS[module];
   const label = (MODULES[module] || {}).label || module;
-  const out = [{ key: 'open.convert.cap.solids', vars: { label } }];
+  const out = [{ key: rowOf(module) ? 'open.convert.cap.solids_kept' : 'open.convert.cap.solids', vars: { label } }];   // MW.949: names and colors do come from some of these
   if (c) {
     out.push({ key: 'open.convert.cap.tested', vars: { files: c.files, faces: c.faces } });
     if (c.files <= 2) out.push({ key: 'open.convert.cap.early', vars: {} });

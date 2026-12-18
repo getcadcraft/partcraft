@@ -44,17 +44,21 @@ Press {{ui:Check annotations}} (the clipboard button on the **Annotations** row)
 
 The face kind is judged only when the model tells it; when it cannot be told, no problem is listed. Dimensions and ordinate series have their own checks and are not in this list. When you press {{ui:Add annotations}} on a drawing view, annotations that are lost or have a bad tolerance or the wrong face kind are named in the status line; they are carried as before.
 
+## From an opened file (0.16, in the lab)
+
+Opening a STEP AP242 file that stores tolerances fills this list for you: datum flags, tolerance frames, toleranced dimensions and size notes on the faces the file names. They are ordinary annotations: edit, hide, delete and check them like your own. See [Open a STEP file and build on it](topic:import-step#tolerances-stored-in-the-file-016-in-the-lab).
+
 ## When the model changes
 
 After each rebuild an annotation finds its face again and moves with it: make the block taller and a frame on the top face rides up. If the face is gone (you deleted the hole), the annotation is marked **Lost**: it stays where it was, dashed, and is still listed. It is found again if the face comes back (undo, for example). A pinned point on a round face may settle on that face's own reference point after a rebuild.
 
 ## On a drawing
 
-Select a view on the drawing sheet and press {{ui:Add annotations}}. Each datum flag and frame whose face shows in that view becomes an ordinary drawing symbol at the projected point, which you can move like any other. A flat face counts when it faces the view; a round hole counts when you look straight into it and its circle is among the view's visible edges. Size notes have no drawing symbol and are skipped. A symbol made earlier from the same annotation is not made again, so you can run it again after adding annotations. The status line says how many were added and how many were skipped. One undo step. After that the symbols on the sheet are the sheet's own: changing the annotation on the part does not change them.
+Select a view on the drawing sheet and press {{ui:Add annotations}}. Each datum flag and frame whose face shows in that view becomes an ordinary drawing symbol at the projected point, which you can move like any other. A flat face counts when it faces the view (a symbol read from a file also goes onto the edge view of its face, where the face is seen as a line); a round hole counts when you look straight into it and its circle is among the view's visible edges. Size notes have no drawing symbol and are skipped. A symbol made earlier from the same annotation is not made again, so you can run it again after adding annotations. The status line says how many were added and how many were skipped. One undo step. After that the symbols on the sheet are the sheet's own: changing the annotation on the part does not change them.
 
 ## Files
 
-Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files, and a part placed in an assembly does not show its annotations there.
+Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files (they are read from STEP AP242), and a part placed in an assembly does not show its annotations there.
 
 ## Not built
 

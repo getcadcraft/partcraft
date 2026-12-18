@@ -38,6 +38,7 @@
   "why.profile": "El nucli exacte no ha pogut fer un sòlid tancat amb aquest perfil.",
   "why.fillet_variable": "Un arrodoniment el radi del qual canvia al llarg de l'aresta encara no es construeix amb el nucli exacte.",
   "why.chamfer_mode": "Un xamfrà amb dues distàncies o amb un angle només es construeix amb el nucli exacte en una aresta recta entre dues cares planes i que acaba on acaba la peça.",
+  "why.fill_surface": "El farciment de contorn talla exactament només amb superfícies planes i cilíndriques, per això aquestes superfícies es tallen a partir dels seus triangles.",
   "why.handover": "El sòlid no s'ha pogut passar al motor SMLib com a topologia exacta.",
   "why.display_open": "La imatge del sòlid exacte no s'ha tancat.",
   "why.shell_failed": "El motor SMLib no ha pogut buidar aquest sòlid.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Una ànima d'un cercle, una el·lipse, una spline o una cònica no es construeix al nucli exacte (ho són les línies i els arcs).",
   "why.web_bodies": "Una ànima no es construeix al nucli exacte quan la peça té diversos cossos.",
   "why.web_corner": "Una cantonada de la corba de l'ànima on un arc no enllaça tangencialment amb el seu veí no es construeix al nucli exacte.",
-  "why.web_offset": "L'ànima és més gruixuda que el que permet la curvatura d'un arc de la seva corba: la paret es giraria per dins."
+  "why.web_offset": "L'ànima és més gruixuda que el que permet la curvatura d'un arc de la seva corba: la paret es giraria per dins.",
+  "tool.summary.title": "Què ha generat la compilació exacta",
+  "tool.summary.desc": "Si la peça oberta es va compilar per última vegada com a sòlid exacte, quantes cares té i els recomptes de compilació. No canvia res."
 }

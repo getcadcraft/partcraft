@@ -1,13 +1,13 @@
 ---
-title: Model satu bahagian bersama Live TeamWork
-summary: Apa yang berubah dalam PartCraft semasa anda berada dalam sesi Live TeamWork daripada CadCraft Studio: ciri semua orang dalam satu pepohon, setiap tetingkap membina pepejal yang sama, buat asal anda sendiri, dan menyertai daripada pelayar pada rangkaian yang sama.
+title: Model satu bahagian bersama TeamWork
+summary: Apa yang berubah dalam PartCraft semasa anda berada dalam sesi TeamWork daripada CadCraft Studio: ciri semua orang dalam satu pepohon, setiap tetingkap membina pepejal yang sama, buat asal anda sendiri, dan menyertai daripada pelayar pada rangkaian yang sama.
 keywords: live, live teamwork, studio live, bersama, kerjasama, sesi, kongsi secara langsung, sertai, pepohon ciri, sejarah, bina semula, kursor, penunjuk, lihat antara satu sama lain, nama, warna, pilihan, buat asal, hos
 from: 1809b96c
 ---
 
 ## Apa yang akan anda pelajari
 
-Apa yang berlaku kepada bahagian semasa beberapa orang memodelnya serentak. CadCraft Studio memulakan dan menyertai sesi Live TeamWork (Kongsi, Sertai); halaman ini tentang bahagian itu sendiri.
+Apa yang berlaku kepada bahagian semasa beberapa orang memodelnya serentak. CadCraft Studio memulakan dan menyertai sesi TeamWork (Kongsi, Sertai); halaman ini tentang bahagian itu sendiri.
 
 ## Semua orang memodel serentak
 

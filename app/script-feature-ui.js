@@ -33,6 +33,15 @@ export const STARTER = {
     'end',
     '',
   ].join('\n'),
+  ts: [
+    '// input count = 5 in 1..12 step 1',
+    '// input pitch = 12 in 6..30',
+    'declare const count: number, pitch: number;',
+    'for (let i = 0; i < count; i++) {',
+    '  show(meshMove(meshCylinder(2, 10, 24), 20 + i * pitch, 30, -2));',
+    '}',
+    '',
+  ].join('\n'),
   lua: [
     '-- input count = 5 in 1..12 step 1',
     '-- input pitch = 12 in 6..30',

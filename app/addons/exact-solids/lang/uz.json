@@ -38,6 +38,7 @@
   "why.profile": "Aniq yadro bu profildan yopiq qattiq jism yasay olmadi.",
   "why.fillet_variable": "Qirra boʻylab radiusi oʻzgaradigan yumaloqlash hali aniq yadroda qurilmaydi.",
   "why.chamfer_mode": "Ikki masofali yoki burchakli faska faqat detal tugaydigan, ikki tekis yuza orasidagi toʻgʻri qirrada aniq yadroda quriladi.",
+  "why.fill_surface": "Chegaraviy toʻldirish faqat tekis va silindrik sirtlarda aniq kesadi, shuning uchun bu sirtlar uchburchaklaridan kesib olinadi.",
   "why.handover": "Qattiq jismni aniq topologiya sifatida SMLib dvigateliga berib boʻlmadi.",
   "why.display_open": "Aniq qattiq jismning tasviri yopilmadi.",
   "why.shell_failed": "SMLib dvigateli bu qattiq jismga qobiq hosil qila olmadi.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Aylana, ellips, splayn yoki konusdan olingan devor aniq yadroda qurilmaydi (toʻgʻri chiziq va yoylar quriladi).",
   "why.web_bodies": "Devor detalda bir nechta jism boʻlganda aniq yadroda qurilmaydi.",
   "why.web_corner": "Devor egri chizigʻidagi, yoy qoʻshnisiga tegib tutashmaydigan burchak aniq yadroda qurilmaydi.",
-  "why.web_offset": "Devor qalinligi egri chiziq yoyining yumaloqlik darajasidan katta: devori ichkariga agʻdarilib ketardi."
+  "why.web_offset": "Devor qalinligi egri chiziq yoyining yumaloqlik darajasidan katta: devori ichkariga agʻdarilib ketardi.",
+  "tool.summary.title": "Aniq qurish natijasi",
+  "tool.summary.desc": "Ochiq detal oxirgi marta aniq qattiq jism sifatida qurilganmi, uning nechta yuzi borligi va qurish hisoblagichlari. Hech narsani oʻzgartirmaydi."
 }

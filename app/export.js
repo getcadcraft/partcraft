@@ -20,6 +20,7 @@ import { allTextLoops } from './sketch-text.js';   // 0.13 MW.37: the letters (b
 import { planarGroupsMesh as planarGroups, boundaryLoops } from './faces.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 import { filamentSlots } from './print3d.js';   // 0.15 MW.746
+import { asAp203 } from './step-ap203.js';
 
 const zUp = (x, y, z) => [x, -z, y];   // rotate +90° about X: model Y-up → Z-up
 
@@ -417,7 +418,7 @@ const stepStr = (s) => "'" + String(s).replace(/[^\x20-\x7e]/g, '_').replace(/\\
 
 /**
  * STEP faceted solid, AP242 (the default) or AP214 (schema 'AP214': automotive_design, for programs that read only that;
- * 0.4 K.6). Planar regions become one FACE_SURFACE each (outer POLY_LOOP plus holes) on a PLANE; curved surfaces stay as
+ * 0.4 K.6), or AP203 edition 2 (schema 'AP203', step-ap203.js). Planar regions become one FACE_SURFACE each (outer POLY_LOOP plus holes) on a PLANE; curved surfaces stay as
  * their triangles. Every loop keeps all its mesh vertices, so neighbouring faces share points exactly and the shell closes.
  * `solids` [{ name, color '#rrggbb' | null, positions, indices }] (0.14 MW.154): one named, colored solid each; `mesh` is then not read.
  */
@@ -513,5 +514,6 @@ export function stepFaceted(mesh, name = 'part', { date = new Date(), schema = '
     'ENDSEC;', 'DATA;',
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
-  return { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts: { faces: faceCount, planarFaces, points } };
+  const text = [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
+  return { text: schema === 'AP203' ? asAp203(text) : text, counts: { faces: faceCount, planarFaces, points } };
 }

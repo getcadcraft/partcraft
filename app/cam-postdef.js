@@ -378,9 +378,10 @@ class Runner {
     }
     return s;
   }
-  line(s) { if (this.def.lineStep) { this.n += this.def.lineStep; this.out.push((this.def.lineBare ? '' : 'N') + this.n + ' ' + s); } else this.out.push(s); }
+  top(s) { if (this.note && !/^(%|O\d|BEGIN PGM)/.test(s)) { const n = this.note; this.note = null; this.plain(n); } }
+  line(s) { this.top(s); if (this.def.lineStep) { this.n += this.def.lineStep; this.out.push((this.def.lineBare ? '' : 'N') + this.n + ' ' + s); } else this.out.push(s); }
   /** A raw or comment line: counted only when the post says `line-numbers … all`. */
-  plain(s) { if (this.def.lineAll) this.line(s); else this.out.push(s); }
+  plain(s) { this.top(s); if (this.def.lineAll) this.line(s); else this.out.push(s); }
   /** A word → {text} or null (left out); a modal word is remembered as it is made, so two in one line see each other. */
   word(w) {
     const point = this.def.point;
@@ -514,7 +515,7 @@ function arcPoints(from, m, tol = 0.005) {
 }
 
 /** Run a parsed post over a program ({setup, model: {stock}, paths}) → {text, ext, post}. */
-export function renderPost(def, program, { name = 'Part' } = {}) {
+export function renderPost(def, program, { name = 'Part', note = null } = {}) {
   const R = new Runner(def);
   const setup = program.setup;
   const paths = program.paths.filter((p) => p.kind === 'manual' || (p.moves && p.moves.length));
@@ -536,6 +537,8 @@ export function renderPost(def, program, { name = 'Part' } = {}) {
   if (def.lathe && paths.some((p) => p.kind !== 'lathe' && p.kind !== 'manual')) throw new Error(t('cam.post.err.lathe_only', { post: def.name }));
   R.tools = [];
   for (const p of paths) if (p.tool && !R.tools.find((x) => x.id === p.tool.id)) R.tools.push(p.tool);
+  // 0.16 MW.901: one comment of the caller's, written above the program's first line (after its opening %, number or BEGIN)
+  if (note) R.note = semicolonComments(def) ? '; ' + safeComment(note) : '(' + safeComment(note) + ')';
   R.recording = [];
   R.fire('start');
   const settings = R.recording; R.recording = null;

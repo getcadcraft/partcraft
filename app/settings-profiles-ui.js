@@ -8,7 +8,7 @@
 import * as P from './settings-profiles.js';
 
 const FLEX = 'display:flex;flex-wrap:wrap;align-items:center;gap:.4rem';
-const WORDS = ['left', 'middle', 'right', 'key', 'none', 'auto', 'mouse', 'trackpad', 'cube', 'axes', 'upright', 'free', 'partcraft', 'both', 'click', 'own', 'turn', 'pan'];
+const WORDS = ['left', 'middle', 'right', 'key', 'none', 'auto', 'mouse', 'trackpad', 'cube', 'axes', 'upright', 'free', 'partcraft', 'both', 'click', 'own', 'turn', 'pan', 'high', 'low'];
 
 /** One value in words (a setting's label is profiles.key.<name>). */
 export function valueWords(v, t) {

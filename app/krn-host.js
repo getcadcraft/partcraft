@@ -5,6 +5,7 @@
  * exact-client.js's ExactKernel seam). While it is off nothing here creates a worker or fetches a file.
  *
  *   krnAddon() → the add-on's { on, t, why } | null          onKrnSwitch(fn) → fn() when it is switched on or off
+ *   krnUse(fn) → fn() is the kernel the open part names ('exact' | 'mesh' | undefined): a part that names 'mesh' is not the add-on's
  *   krnKernel() → the ExactKernel of krn-worker.js (made on first call)      krnDrop() (stop the worker)
  *   krnWords(regen, X) → the fallback written on its feature; returns the status-line text or ''
  *   krnChip(regen, X) → { text, title, cls } for the kernel chip      krnNote(regen, X) → the Part panel's note
@@ -20,7 +21,9 @@ export const SMLIB_URL = '/assets/vendor/smlib/1.0.2/smlib.mjs';
  *  the packers. A copy run from a blob: URL (new URL(.., import.meta.url) throws there) keeps the site's address, as before. */
 const SMLIB_AT = (() => { try { return new URL('../../../' + SMLIB_URL.slice('/assets/'.length), import.meta.url).href; } catch { return new URL(SMLIB_URL, globalThis.location.href).href; } })();
 
-export function krnAddon() { try { const X = globalThis.ccExactSolids; return X && X.on ? X : null; } catch { return null; } }
+let named = () => undefined;
+export function krnUse(fn) { named = fn; }
+export function krnAddon() { try { const X = globalThis.ccExactSolids; return X && X.on && named() !== 'mesh' ? X : null; } catch { return null; } }
 export function onKrnSwitch(fn) { if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', () => fn()); }
 
 export function krnKernel() {

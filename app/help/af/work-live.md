@@ -1,13 +1,13 @@
 ---
-title: Modelleer een onderdeel saam met Live TeamWork
-summary: Wat in PartCraft verander terwyl jy in 'n Live TeamWork-sessie van CadCraft Studio is: almal se kenmerke in een boom, elke venster wat dieselfde soliede liggaam bou, jou eie ontdoen, en aansluiting vanaf 'n blaaier op dieselfde netwerk.
+title: Modelleer een onderdeel saam met TeamWork
+summary: Wat in PartCraft verander terwyl jy in 'n TeamWork-sessie van CadCraft Studio is: almal se kenmerke in een boom, elke venster wat dieselfde soliede liggaam bou, jou eie ontdoen, en aansluiting vanaf 'n blaaier op dieselfde netwerk.
 keywords: live, live teamwork, studio live, saam, samewerk, sessie, deel live, sluit aan, kenmerkboom, geskiedenis, herbou, kursor, wyser, sien mekaar, name, kleur, seleksie, ontdoen, gasheer
 from: 1809b96c
 ---
 
 ## Wat jy sal leer
 
-Wat met 'n onderdeel gebeur terwyl verskeie mense dit terselfdertyd modelleer. CadCraft Studio begin en sluit aan by die Live TeamWork-sessie (Deel, Sluit aan); hierdie bladsy gaan oor die onderdeel self.
+Wat met 'n onderdeel gebeur terwyl verskeie mense dit terselfdertyd modelleer. CadCraft Studio begin en sluit aan by die TeamWork-sessie (Deel, Sluit aan); hierdie bladsy gaan oor die onderdeel self.
 
 ## Almal modelleer terselfdertyd
 

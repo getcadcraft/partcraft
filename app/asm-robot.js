@@ -22,18 +22,24 @@
  *     the person gives a density for such parts.
  *
  *   robotModel(asm, builds, { density = null, travel = null }) → { robot (Robot), meshes: Map(file → pid), loops, coords, zero, report }
- *   exportRobot(asm, builds, { formats, density, effort, velocity, travel, packageName, stl }) → { files: [{ name, data }], model, notes }
+ *   exportRobot(asm, builds, { formats, density, effort, velocity, travel, packageName, stl, srdf }) → { files: [{ name, data }], model, notes }
  *       stl(mesh, name) → bytes (export.js stlBinary)
+ *       srdf: null, or { M (manifold), names: { tip link → group name }, poses? } → <name>.srdf beside the URDF (lib/motion/srdf.js):
+ *       one planning group per chain, the saved positions as named states, the end effector, a virtual joint to the world, and
+ *       collision checking off for adjacent links and for pairs that did not touch in any sampled pose
+ *   srdfGroups(model, names) → [{ name, chain }]
  */
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import { subTies } from './asm-sub-read.js';
 import { coupledValues, ratioOf, unitOf } from './asm-couple.js';
 import { meshMass } from './measure.js';
+import { meetTester } from './asm-clearance.js';
 import { Robot } from './motion/robot.js';
 import { writeUrdf } from './motion/urdf.js';
 import { writeMjcf } from './motion/mjcf.js';
 import { writeSdf } from './motion/sdf.js';
+import { chainsOf, adjacentPairs, samplePoses, neverPairs, writeSrdf } from './motion/srdf.js';
 import * as M from './motion/math.js';
 import { t } from './i18n.js';
 
@@ -286,16 +292,93 @@ function forUrdf(model, effort, velocity, say) {
   return new Robot({ name: model.robot.name, links: [...model.robot.links.values()], joints });
 }
 
-export function exportRobot(asm, builds, { formats = FORMATS, density = null, effort = DEFAULTS.effort, velocity = DEFAULTS.velocity, travel = null, packageName = '', stl } = {}) {
+// ---------------------------------------------------------------- the semantic description (SRDF) beside the URDF
+
+/** The planning groups: one per chain, named arm (or arm_1, arm_2 …) unless the person named it. Keyed by the chain's last link. */
+export function srdfGroups(model, names = {}) {
+  const chains = chainsOf(model.robot);
+  return chains.map((chain, n) => ({ name: String(names[chain.tip] ?? '').trim() || (chains.length > 1 ? 'arm_' + (n + 1) : 'arm'), chain }));
+}
+
+function checkGroupNames(groups) {
+  const used = new Set();
+  for (const g of groups) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(g.name)) throw new Error(t('asm.robot.err.group_name', { name: g.name }));
+    for (const n of g.chain.tool.length ? [g.name, g.name + '_tool'] : [g.name]) {
+      if (used.has(n.toLowerCase())) throw new Error(t('asm.robot.err.group_twice', { name: n }));
+      used.add(n.toLowerCase());
+    }
+  }
+}
+
+/** Each saved position of the assembly as the robot's joint coordinates: Map(state name → Map(joint → value)). */
+function savedPoses(asm, builds, model) {
+  return (asm.states || []).map((state) => {
+    const then = { ...asm, joints: asm.joints.map((j) => ({ ...j, ...(state.joints[j.id] || {}) })), instances: asm.instances.map((i) => (state.parts[i.id] ? { ...i, place: [...state.parts[i.id].place] } : i)) };
+    const solved = model.looped ? A.placeAll(then, builds).loops?.values : null;
+    const coupled = coupledValues(then, solved);
+    const q = new Map();
+    for (const j of then.joints) {
+      const now = { ...j, ...(solved?.get(j.id) || {}), ...(coupled.get(j.id) || {}) };
+      for (const k of A.dofOf(j)) {
+        const c = model.coords.get(j.id + '.' + k);
+        if (c) q.set(c.robot, (A.jointValue(now, k) - c.zero) * c.scale);
+      }
+    }
+    return { name: state.name, q };
+  });
+}
+
+function srdfFile(asm, builds, model, robot, { M: manifold, names = {}, poses = 0 }, say) {
+  const groups = srdfGroups(model, names);
+  checkGroupNames(groups);
+  const states = [];
+  for (const { name, q } of savedPoses(asm, builds, model)) {
+    for (const g of groups) {
+      // a joint that follows another (mimic) is the planner's to work out
+      const joints = g.chain.joints.filter((jn) => q.has(jn) && !robot.joints.find((x) => x.name === jn).mimic).map((jn) => [jn, q.get(jn)]);
+      if (joints.length) states.push({ name, group: g.name, joints });
+    }
+  }
+  // collision pairs: each link's mesh where the joint values put it (mm)
+  const inst = new Map(asm.instances.map((i) => [i.id, i]));
+  const shape = new Map([...robot.links.values()].filter((l) => l.collision).map((l) => [l.name, { pid: inst.get(l.inst).part, origin: l.collision[0].origin }]));
+  const tester = meetTester(manifold, new Map([...shape.values()].map((x) => [x.pid, builds.get(x.pid).mesh])));
+  const world = (link, T) => {
+    const o = shape.get(link).origin, W = M.T_mul(T.get(link), o), R = W.R;
+    return [R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, W.p[0] / MM, W.p[1] / MM, W.p[2] / MM, 1];
+  };
+  const pairs = shape.size * (shape.size - 1) / 2;
+  const count = poses || (robot.dof ? Math.max(500, Math.min(3000, Math.round(300000 / Math.max(1, pairs)))) : 1);
+  let found;
+  try {
+    const list = samplePoses(robot, { count, travel: model.travel }).slice(0, count);
+    found = neverPairs(robot, list, (a, b, T) => tester.meets(shape.get(a).pid, world(a, T), shape.get(b).pid, world(b, T)));
+  } finally { tester.free(); }
+  const adjacent = adjacentPairs(robot);
+  const disabled = [...adjacent.map(([a, b]) => [a, b, 'Adjacent']), ...found.never.map(([a, b]) => [a, b, 'Never'])];
+  const out = writeSrdf(robot, { groups, states, disabled, notes: ['Written by PartCraft beside the URDF of the same name. Read export-report.txt.'] });   // i18n-ignore: file content
+  say(groups.length ? 'srdf_groups' : 'srdf_no_groups', { names: groups.map((g) => g.name).join(', ') });
+  const bare = groups.filter((g) => !g.chain.tool.length);
+  if (bare.length) say('srdf_no_tool', { names: bare.map((g) => g.name).join(', ') });
+  if (!states.length) say('srdf_no_states');
+  say('srdf_pairs', { adjacent: adjacent.length, never: found.never.length, poses: count });
+  if (found.always.length) say('srdf_always', { pairs: found.always.map(([a, b]) => a + ' + ' + b).join(', ') });
+  return { text: out.text, groups, states, disabled, found, poses: count };
+}
+
+export function exportRobot(asm, builds, { formats = FORMATS, density = null, effort = DEFAULTS.effort, velocity = DEFAULTS.velocity, travel = null, packageName = '', stl, srdf = null } = {}) {
   const want = FORMATS.filter((f) => formats.includes(f));
   if (!want.length) throw new Error(t('asm.robot.err.no_format'));
   if (![effort, velocity].every((v) => Number.isFinite(v) && v > 0)) throw new Error(t('asm.robot.err.effort'));
   if (packageName && !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(packageName)) throw new Error(t('asm.robot.err.package'));
+  if (srdf && !want.includes('urdf')) throw new Error(t('asm.robot.err.srdf_urdf'));
   const model = robotModel(asm, builds, { density, travel });
   const name = model.robot.name;
   const notes = [...model.report];
   const say = (key, vars) => notes.push(t('asm.robot.note.' + key, vars));
   const files = [];
+  let semantic = null;
   /** The tree with each mesh's address as a format wants it. */
   const addressed = (robot, prefix) => {
     const links = [...robot.links.values()].map((l) => (l.visual ? { ...l, visual: l.visual.map((s) => ({ ...s, mesh: prefix + s.mesh })), collision: l.collision.map((s) => ({ ...s, mesh: prefix + s.mesh })) } : l));
@@ -304,9 +387,14 @@ export function exportRobot(asm, builds, { formats = FORMATS, density = null, ef
   const header = ['Written by PartCraft. Meters, kilograms, radians, Z up. Read export-report.txt beside this file.'];   // i18n-ignore: file content
   if (want.includes('urdf')) {
     // i18n-ignore: URDF mesh URI written into the robot file
-    const r = addressed(forUrdf(model, effort, velocity, say), packageName ? `package://${packageName}/meshes/` : 'meshes/');
+    const limited = forUrdf(model, effort, velocity, say);
+    const r = addressed(limited, packageName ? `package://${packageName}/meshes/` : 'meshes/');
     files.push({ name: name + '.urdf', data: writeUrdf(r).replace('<?xml version="1.0"?>\n', '<?xml version="1.0"?>\n<!-- ' + header[0] + ' -->\n') });
     if (model.loops.length) say('urdf_loops', { names: model.loops.map((l) => l.label).join(', ') });
+    if (srdf) {
+      semantic = srdfFile(asm, builds, model, limited, srdf, say);
+      files.push({ name: name + '.srdf', data: semantic.text });
+    }
   }
   if (want.includes('mjcf')) {
     const w = writeMjcf(model.robot, { meshDir: 'meshes', loops: model.loops, notes: header });
@@ -331,5 +419,5 @@ export function exportRobot(asm, builds, { formats = FORMATS, density = null, ef
   const dummies = [...model.robot.links.values()].filter((l) => l.dummy).length;
   const summary = t('asm.robot.summary', { links: model.robot.links.size - dummies, joints: model.robot.joints.filter((j) => j.type !== 'fixed').length, fixed: model.robot.joints.filter((j) => j.type === 'fixed').length, meshes: model.meshes.size });
   files.push({ name: 'export-report.txt', data: [asm.name, summary, '', ...notes.map((n) => '- ' + n), ''].join('\r\n') });
-  return { files, model, notes, summary, name };
+  return { files, model, notes, summary, name, srdf: semantic };
 }

@@ -92,6 +92,10 @@ export function mountToolbar(ctx) {
         'select-none': ST.asmSel || ST.jointPick ? yes : no(t('app.edit.nothing_selected')),
       };
     }
+    if (ST.sel?.kind === 'imported' && ctx.imported.sketch()) {   // a sketch of an opened file's history: Copy only
+      const pick = no(t('app.edit.select_step'));
+      return { copy: yes, cut: pick, duplicate: pick, delete: pick, paste: pick, 'paste-in-place': pick, 'select-all': no(t('app.edit.history_one_at_a_time')), 'select-none': yes };
+    }
     const f = ST.sel?.kind === 'feature' ? P.featureById(ST.part, ST.sel.id) : null;
     const many = f && ST.hsel?.length > 1 && ST.hsel.includes(f.id) ? ST.hsel.map((id) => P.featureById(ST.part, id)).filter(Boolean) : f ? [f] : [];   // ORS4.35: a group of steps
     const odd = many.find((g) => !C.COPYABLE.has(g.type));
@@ -261,7 +265,7 @@ export function mountToolbar(ctx) {
       await PK.openPackInVolume({ el, ask, status, download, bed: () => settings.bed || null }, { baseName: fileBase(), entries: PK.bodyEntries(bodies) });
     },
     'export-fbx': () => ctx.exportMesh('fbx'),   // 0.13 ORS5.2 (fbx-partcraft.js over lib/fbx)
-    'export-obj': () => ctx.exportMesh('obj'), 'export-glb': () => ctx.exportMesh('glb'), 'export-ply': () => ctx.exportMesh('ply'),   // 0.14 MW.169 (export-mesh.js)
+    'export-obj': () => ctx.exportMesh('obj'), 'export-glb': () => ctx.exportMesh('glb'), 'export-ply': () => ctx.exportMesh('ply'), 'export-bdf': () => ctx.exportMesh('bdf'),   // 0.14 MW.169 (export-mesh.js)
     'export-ifc': () => ctx.exportIfc(),
     'export-usd': () => ctx.exportUsd(),   // 0.7 XF.8 (session usd)
     'export-brep': () => ctx.exportBrep(),   // 0.13 MW.3 (brep-file/write.js)
@@ -272,8 +276,10 @@ export function mountToolbar(ctx) {
     'export-original': async () => (await import('./convert/original.js')).saveOriginal({ t, app: 'PartCraft', download, say: (x) => status(x, true) }),   // 0.14 CVT.1: the opened file, byte for byte
     'export-ifc-engine': async () => (await import('./engine-export.js')).writeEngineIfc({ part: ST.part, status, ask, download }),   // 0.14 CVT.1
     'export-step214': () => ctx.exportStep('AP214'),
+    'export-step203': () => ctx.exportStep('AP203'),
     'export-step-faceted': () => ctx.exportMesh('step'),
     'export-step214-faceted': () => ctx.exportMesh('step214'),
+    'export-step203-faceted': () => ctx.exportMesh('step203'),
     'export-sw-step': () => ctx.exportForSw(false),
     'export-sw-macro': () => ctx.exportForSw(true),
     'fillet': () => newFeature('fillet', {}),
@@ -321,6 +327,7 @@ export function mountToolbar(ctx) {
     'gear-herringbone': () => newFeature('gear', { kind: 'herringbone' }),
     'gear-ring': () => newFeature('gear', { kind: 'ring' }),
     'gear-rack': () => newFeature('gear', { kind: 'rack' }),
+    'gear-ratchet': () => newFeature('gear', { kind: 'ratchet' }),   // MW.903
     'knurl': () => newFeature('knurl', {}),
     'edgeprofile': () => newFeature('edgeprofile', {}),   // 0.15 MW.335
     'dome': () => newFeature('dome', {}),   // 0.13 MW.43
@@ -503,6 +510,7 @@ export function mountToolbar(ctx) {
     'asm-stacks': () => { ST.asmStacks.toggle(); updateTools(); },   // 0.15 MW.747
     'asm-edit': () => ctx.asmEditPart(),
     'asm-close': () => ctx.closeAssembly(),
+    'code-view': () => ST.codeView.toggle(),   // 0.16 MW.936
     'view-fit': () => { if (ST.mode === 'sketch') editor.fit(); else ST.view.fit(); },
     'view-body-next': () => ctx.stepBody(1),   // 0.14 MW.175: one body at a time
     'view-body-prev': () => ctx.stepBody(-1),

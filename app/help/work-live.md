@@ -1,6 +1,6 @@
 ---
-title: Model one part together with Live TeamWork
-summary: What changes in PartCraft while you are in a Live TeamWork session from CadCraft Studio: everyone's features in one tree, each window building the same solid, your own undo, and joining from a browser on the same network.
+title: Model one part together with TeamWork
+summary: What changes in PartCraft while you are in a TeamWork session from CadCraft Studio: everyone's features in one tree, each window building the same solid, your own undo, and joining from a browser on the same network.
 section: tasks
 order: 199
 keywords: live, camera, show cameras, follow, live teamwork, studio live, together, collaborate, session, share live, join, feature tree, history, rebuild, cursor, pointer, see each other, names, color, selection, undo, host
@@ -8,7 +8,7 @@ keywords: live, camera, show cameras, follow, live teamwork, studio live, togeth
 
 ## What you will learn
 
-What happens to a part while several people model it at the same time. CadCraft Studio starts and joins the Live TeamWork session (Share, Join); this page is about the part itself.
+What happens to a part while several people model it at the same time. CadCraft Studio starts and joins the TeamWork session (Share, Join); this page is about the part itself.
 
 ## Everyone models at once
 

@@ -38,6 +38,7 @@
   "why.profile": "Le noyau exact n'a pas pu créer un solide fermé à partir de ce profil.",
   "why.fillet_variable": "Un congé dont le rayon varie le long de l'arête n'est pas encore disponible sur le noyau exact.",
   "why.chamfer_mode": "Un chanfrein à deux distances ou à un angle n'est disponible sur le noyau exact que sur une arête droite entre deux faces planes, et qui se termine là où la pièce se termine.",
+  "why.fill_surface": "Le remplissage par contour ne découpe exactement que les surfaces planes et cylindriques ; ces surfaces sont donc découpées à partir de leurs triangles.",
   "why.handover": "Le solide n'a pas pu être transmis au moteur SMLib comme topologie exacte.",
   "why.display_open": "L'image du solide exact ne s'est pas refermée.",
   "why.shell_failed": "Le moteur SMLib n'a pas pu créer une coque à partir de ce solide.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Une âme issue d'un cercle, d'une ellipse, d'une spline ou d'une conique n'est pas construite sur le noyau exact (les lignes et arcs le sont).",
   "why.web_bodies": "Une âme n'est pas construite sur le noyau exact lorsque la pièce comporte plusieurs corps.",
   "why.web_corner": "Un angle de la courbe de l'âme où un arc ne rejoint pas son voisin de façon tangente n'est pas construit sur le noyau exact.",
-  "why.web_offset": "L'âme est plus épaisse que le rayon d'un arc de sa courbe : sa paroi se retournerait à l'intérieur."
+  "why.web_offset": "L'âme est plus épaisse que le rayon d'un arc de sa courbe : sa paroi se retournerait à l'intérieur.",
+  "tool.summary.title": "Ce que la construction exacte a produit",
+  "tool.summary.desc": "Indique si la pièce ouverte a été construite en dernier lieu comme solide exact, combien de faces elle comporte et les compteurs de construction. Ne modifie rien."
 }

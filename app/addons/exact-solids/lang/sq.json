@@ -38,6 +38,7 @@
   "why.profile": "Kerneli i saktë nuk mundi të bëjë një solid të mbyllur nga ky profil.",
   "why.fillet_variable": "Një rrumbullakim me rreze që ndryshon përgjatë skajit nuk është ndërtuar ende në kernelin e saktë.",
   "why.chamfer_mode": "Një teheqje cepi me dy distanca ose me një kënd ndërtohet në kernelin e saktë vetëm në një skaj të drejtë midis dy sipërfaqesh të sheshta që mbaron aty ku mbaron pjesa.",
+  "why.fill_surface": "Mbushja e kufirit pritet saktë vetëm me sipërfaqe të sheshta dhe cilindrike, prandaj këto sipërfaqe priten nga trekëndëshat e tyre.",
   "why.handover": "Solidi nuk mund t’i jepej motorit SMLib si topologji e saktë.",
   "why.display_open": "Figura e solidit të saktë nuk u mbyll.",
   "why.shell_failed": "Motori SMLib nuk mundi ta bëjë guaskë këtë solid.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Një shpirt nga një rreth, elips, spline ose konik nuk ndërtohet në bërthamën e saktë (vijat dhe harqet po).",
   "why.web_bodies": "Një shpirt nuk ndërtohet në bërthamën e saktë kur pjesa ka disa trupa.",
   "why.web_corner": "Një qoshe e kurbës së shpirtit ku një hark nuk takohet tangjencialisht me fqinjin e vet nuk ndërtohet në bërthamën e saktë.",
-  "why.web_offset": "Shpirti është më i trashë se sa është i rrumbullakët një hark i kurbës së tij: muri i tij do të kthehej nga brenda jashtë."
+  "why.web_offset": "Shpirti është më i trashë se sa është i rrumbullakët një hark i kurbës së tij: muri i tij do të kthehej nga brenda jashtë.",
+  "tool.summary.title": "Çfarë krijoi ndërtimi i saktë",
+  "tool.summary.desc": "Nëse pjesa e hapur u ndërtua së fundmi si solid i saktë, sa faqe ka dhe numrat e ndërtimit. Nuk ndryshon asgjë."
 }

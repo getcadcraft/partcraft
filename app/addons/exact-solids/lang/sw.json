@@ -38,6 +38,7 @@
   "why.profile": "Kiini sahihi hakikuweza kutengeneza kigumu kilichofungwa kutoka wasifu huu.",
   "why.fillet_variable": "Mviringo ambao radius yake hubadilika kando ya kingo bado haujajengwa kwenye kiini sahihi.",
   "why.chamfer_mode": "Chamfa yenye umbali mbili au pembe imejengwa kwenye kiini sahihi tu kwenye kingo iliyonyooka kati ya nyuso mbili bapa, inayoishia pale sehemu inapoishia.",
+  "why.fill_surface": "Kujaza kwa mipaka hukata kwa usahihi kwenye nyuso bapa na za silinda pekee, kwa hiyo nyuso hizi hukatwa kutoka pembetatu zake.",
   "why.handover": "Kigumu hakikuweza kukabidhiwa kwa injini ya SMLib kama topolojia sahihi.",
   "why.display_open": "Picha ya kigumu sahihi haikufungwa.",
   "why.shell_failed": "Injini ya SMLib haikuweza kutengeneza ganda la kigumu hiki.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web kutoka duara, ellipse, spline au conic haijajengwa kwenye kernel sahihi (mistari na arc vinajengwa).",
   "why.web_bodies": "Web haijajengwa kwenye kernel sahihi wakati sehemu ina miili kadhaa.",
   "why.web_corner": "Pembe ya mkunjo wa web ambapo arc haikutani na jirani yake kwa mguso laini haijajengwa kwenye kernel sahihi.",
-  "why.web_offset": "Web ni nene kuliko arc ya mkunjo wake ilivyo duara: ukuta wake ungegeuka ndani nje."
+  "why.web_offset": "Web ni nene kuliko arc ya mkunjo wake ilivyo duara: ukuta wake ungegeuka ndani nje.",
+  "tool.summary.title": "Kilichotengenezwa na ujenzi sahihi",
+  "tool.summary.desc": "Kama sehemu iliyofunguliwa ilijengwa mara ya mwisho kama kigumu sahihi, idadi ya nyuso zake, na hesabu za ujenzi. Haibadilishi chochote."
 }

@@ -14,6 +14,7 @@
  * writes as before; no file version (an older build ignores the key).
  */
 
+import { goodLine } from './lineage.js';   // MW.946
 export const MAX_SETS = 200, NAME_MAX = 80, MAX_ITEMS = 20000;
 const ID = /^s[1-9]\d{0,8}$/;
 const KINDS = new Set(['f', 'e', 'p', 'b', 'i']);
@@ -36,12 +37,12 @@ export function cleanItem(raw) {
   if (raw.k === 'f') {
     const r = raw.ref;
     if (!r || typeof r.name !== 'string' || !r.name || r.name.length > 300 || (r.at !== undefined && !num3(r.at))) return null;
-    return { k: 'f', ref: { name: r.name, ...(r.at ? { at: [...r.at] } : {}) } };
+    return { k: 'f', ref: { name: r.name, ...(r.at ? { at: [...r.at] } : {}), ...(goodLine(r.line) ? { line: r.line } : {}) } };
   }
   if (raw.k === 'e') {
     const r = raw.ref;
     if (!r || !Array.isArray(r.faces) || r.faces.length < 1 || r.faces.length > 8 || !r.faces.every((x) => typeof x === 'string' && x.length <= 300) || (r.at !== undefined && !num3(r.at))) return null;
-    return { k: 'e', ref: { faces: [...r.faces], ...(r.at ? { at: [...r.at] } : {}) } };
+    return { k: 'e', ref: { faces: [...r.faces], ...(r.at ? { at: [...r.at] } : {}), ...(Array.isArray(r.lines) && r.lines.length === 2 && r.lines.every((x) => x === null || goodLine(x)) ? { lines: [...r.lines] } : {}) } };
   }
   if (raw.k === 'p') return num3(raw.p) ? { k: 'p', p: [...raw.p] } : null;
   return typeof raw.id === 'string' && raw.id && raw.id.length <= 300 ? { k: raw.k, id: raw.id } : null;

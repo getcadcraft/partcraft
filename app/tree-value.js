@@ -42,7 +42,8 @@ export function treeValue(f, fmt = (v) => String(+v.toFixed(3)), len = null) {  
       if (f.mode === 'angle' && num(f.angle)) return deg(f.angle);
       return '';
     case 'hardware': return t('hardware.ui.kind.' + f.kind);   // 0.13 MW.30
-    case 'gear': if (f.kind === 'face') return num(f.teeth) ? t('tree.val.face', { z: f.teeth }) : '';
+    case 'gear': if (f.kind === 'ratchet') return num(f.outer) && num(f.teeth) ? t('tree.val.ratchet', { d: L(f.outer), z: f.teeth }) : '';
+      if (f.kind === 'face') return num(f.teeth) ? t('tree.val.face', { z: f.teeth }) : '';
       return num(f.module) && num(f.teeth) ? t(f.kind === 'rack' ? 'tree.val.rack' : 'tree.val.gear', { m: L(f.module), z: f.teeth }) : '';   // 0.13 MW.18
     case 'qrcode': return num(f.size) ? t('tree.val.qrcode', { v: L(f.size), mode: t('qrcode.ui.mode.' + f.op) }) : '';   // 0.15 MW.648
     case 'emboss': return num(f.depth) ? t('tree.val.emboss', { v: L(f.depth), mode: t('emboss.ui.mode.' + f.mode) }) : '';   // 0.13 ORS4.26

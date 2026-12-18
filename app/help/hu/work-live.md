@@ -1,13 +1,13 @@
 ---
-title: Egy alkatrész modellezése a Live TeamWork-kel
-summary: Mi változik a PartCraftban, amíg a CadCraft Studio Live TeamWork munkamenetében van: mindenki jellemzői egy fában, minden ablak ugyanazt a testet építi, a saját visszavonás, és csatlakozás böngészőből ugyanazon a hálózaton.
+title: Egy alkatrész modellezése a TeamWork-kel
+summary: Mi változik a PartCraftban, amíg a CadCraft TeamWork TeamWork munkamenetében van: mindenki jellemzői egy fában, minden ablak ugyanazt a testet építi, a saját visszavonás, és csatlakozás böngészőből ugyanazon a hálózaton.
 keywords: live, live teamwork, studio live, együtt, együttműködés, munkamenet, megosztás, csatlakozás, jellemzőfa, előzmények, újraépítés, kurzor, mutató, egymás látása, nevek, szín, kijelölés, visszavonás, házigazda
 from: 1809b96c
 ---
 
 ## Mit fog megtudni
 
-Mi történik egy alkatrésszel, amíg többen egyszerre modellezik. A CadCraft Studio indítja és csatlakoztatja a Live TeamWork munkamenetet (Megosztás, Csatlakozás); ez az oldal magáról az alkatrészről szól.
+Mi történik egy alkatrésszel, amíg többen egyszerre modellezik. A CadCraft Studio indítja és csatlakoztatja a TeamWork munkamenetet (Megosztás, Csatlakozás); ez az oldal magáról az alkatrészről szól.
 
 ## Mindenki egyszerre modellez
 

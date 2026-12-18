@@ -1,0 +1,12 @@
+% SPDX-License-Identifier: Apache-2.0
+% Strut lattice — a library example (run it with F5; "Make a copy" to change it)
+%
+% A cube filled with round struts. Try 'bcc', 'fcc' or 'octet' for the kind, and change the cell size or strut
+% radius below. Units: mm.
+clf
+L = 30; cell = 10; r = 1;
+B = lattice_beams('bcc', [0 0 0 L L L], cell);
+body = lattice(B, r);
+m = to_body(body, 0.5);
+show(m, 'name', 'Strut lattice', 'edges', false);
+fprintf('%d struts\n', size(B, 1));

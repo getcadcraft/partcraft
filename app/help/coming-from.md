@@ -32,7 +32,7 @@ If you design parts in SolidWorks, most of PartCraft's ideas will be familiar: s
 | Fillet and chamfer on edges | {{ui:Fillet}} / {{ui:Chamfer}}: click an edge, {{key:Shift}}+click more, then the button. One radius; equal, two-distance or distance-angle chamfers. In this version only straight edges between two flat faces, and rounds that meet at a corner are mitered. Round or bevel curved edges in the sketch ({{ui:Fillet}} in a sketch, {{key:F}}) |
 | Shell | {{ui:Shell}}: click the flat faces to open, then the button. One wall thickness |
 | Open a STEP file | {{ui:Open}}: read as triangles, a solid body to build on ([Open a STEP file](topic:import-step)) |
-| Open your part or assembly files | {{ui:Open}} reads `.sldprt` and `.sldasm` files: the shapes come in as triangles, without the feature history or mates ([Open .sldprt and .sldasm files](topic:open-solidworks-files)) |
+| Open your part or assembly files | {{ui:Open}} reads `.sldprt` and `.sldasm` files: the shapes come in as triangles, without an editable feature history or mates; the file's steps and the sketches that can be read are kept to look at and reuse, in the lab ([Open .sldprt and .sldasm files](topic:open-solidworks-files)) |
 | Edit feature, then OK | Click the feature; change numbers on the right; it rebuilds as you type. No OK, no Cancel: use {{key:Mod+Z}} |
 | Edit sketch | Double-click the sketch in the history |
 | Rebuild | Automatic after every change. There is no rebuild key |

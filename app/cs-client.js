@@ -49,10 +49,10 @@ export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () =>
     get lost() { return lost.slice(); },
     get stub() { return !!(info && info.stub); },
     /** Run source; print/display arrive through onPrint/onDisplay while it runs. */
-    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params } = {}) {
+    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params, typeCheck } = {}) {
       running++;
       try {
-        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(part !== undefined ? { part } : {}), ...(params ? { params } : {}) }, {
+        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(typeCheck === false ? { typeCheck } : {}), ...(part !== undefined ? { part } : {}), ...(params ? { params } : {}) }, {
           onProgress: (m) => {
             if (!m || typeof m !== 'object') return;
             if (typeof m.print === 'string') onPrint(m.print);
@@ -68,6 +68,8 @@ export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () =>
       if (w) { try { w.terminate(); } catch { /* gone */ } }
       w = null; fresh = true; running = 0;
     },
+    /** Check a script without running it (MW.932) → { ok, error?, diagnostics? }. */
+    async check(source, { lang = 'ts', file = '', files, libBase } = {}) { return call('csCheck', { source: String(source), lang, file, files, libBase }); },
     async list() { return call('csWorkspace', { op: 'list' }); },
     async get(name) { return readValue(await call('csWorkspace', { op: 'get', name })); },
     async set(name, value) { await call('csWorkspace', { op: 'set', name, value }); if (sizeBytes(value) <= mirrorLimit) mirror[name] = value; return true; },
@@ -93,6 +95,7 @@ export function normResult(r) {
   if (!r.ok) {
     const e = r.error && typeof r.error === 'object' ? r.error : { message: String(r.error || t('script.client.failed')) };
     out.error = { message: String(e.message || t('script.client.failed')).slice(0, 2000), line: Number.isInteger(e.line) && e.line > 0 ? e.line : 0, col: Number.isInteger(e.col) && e.col > 0 ? e.col : 0, file: typeof e.file === 'string' ? e.file.slice(0, 120) : '', stack: Array.isArray(e.stack) ? e.stack.slice(0, 20).map(frameText) : null };
+    if (Array.isArray(r.diagnostics)) out.diagnostics = r.diagnostics.slice(0, 50);
     if (e.stopped || /^Stopped/.test(out.error.message) || out.error.message.startsWith(t('script.rt.stopped').replace(/[.:]$/, ''))) out.stopped = true;
   }
   return out;

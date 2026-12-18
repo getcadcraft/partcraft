@@ -19,11 +19,13 @@ export const TARGETS = {
   bimcraft: path.join(APPS, 'bimcraft/dev/step'),
 };
 export const FILES = ['read.js', 'geom.js', 'tess.js'];
+/** Files only one app takes. */
+export const ONLY = { partcraft: ['pmi.js'] };
 
 /** The text each copy must hold: name → contents. */
-export function expected() {
+export function expected(app = null) {
   const out = new Map();
-  for (const f of FILES) {
+  for (const f of [...FILES, ...(ONLY[app] || [])]) {
     let t = fs.readFileSync(path.join(LIB, f), 'utf8');
     if (f === 'read.js') {
       if (!t.includes("from '../ifc/step.js'")) throw new Error("lib/step/read.js no longer imports '../ifc/step.js': update tools/step/sync.mjs");
@@ -39,11 +41,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const check = args.includes('--check');
   const names = args.filter((a) => !a.startsWith('--'));
-  const want = expected();
   let bad = 0;
   for (const name of names.length ? names : Object.keys(TARGETS)) {
     const dir = TARGETS[name];
     if (!dir) { console.error(name + ': not a target (' + Object.keys(TARGETS).join(', ') + ')'); bad++; continue; }
+    const want = expected(name);
     const changed = [];
     for (const [f, text] of want) {
       const dst = path.join(dir, f);

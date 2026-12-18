@@ -38,6 +38,7 @@
   "why.profile": "Presné jadro z tohto profilu nevedelo vytvoriť uzavreté teleso.",
   "why.fillet_variable": "Zaoblenie, ktorého polomer sa mení pozdĺž hrany, ešte nie je vytvorené na presnom jadre.",
   "why.chamfer_mode": "Skosenie s dvoma vzdialenosťami alebo uhlom je na presnom jadre vytvorené len na rovnej hrane medzi dvoma rovinnými plochami, ktorá končí tam, kde končí súčiastka.",
+  "why.fill_surface": "Vyplnenie hraníc reže presne iba s rovinnými a valcovými plochami, preto sa tieto plochy vyrezávajú z ich trojuholníkov.",
   "why.handover": "Teleso sa nedalo odovzdať motoru SMLib ako presná topológia.",
   "why.display_open": "Obraz presného telesa sa neuzavrel.",
   "why.shell_failed": "Motor SMLib nedokázal vytvoriť škrupinu z tohto telesa.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Stojina z kružnice, elipsy, splajnu alebo kužeľosečky nie je zostavovaná na exaktnom jadre (čiary a oblúky áno).",
   "why.web_bodies": "Stojina nie je zostavovaná na exaktnom jadre, keď má súčiastka viac telies.",
   "why.web_corner": "Roh krivky stojiny, kde sa oblúk nestretáva so susedom dotyčnicovo, nie je zostavovaný na exaktnom jadre.",
-  "why.web_offset": "Stojina je hrubšia, než je oblúk jej krivky okrúhly; jej stena by sa obrátila naopak."
+  "why.web_offset": "Stojina je hrubšia, než je oblúk jej krivky okrúhly; jej stena by sa obrátila naopak.",
+  "tool.summary.title": "Čo vytvorila presná stavba",
+  "tool.summary.desc": "Či bola otvorená súčiastka naposledy zostavená ako presné teleso, koľko má plôch a počty zostavení. Nič nemení."
 }

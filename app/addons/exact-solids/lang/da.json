@@ -38,6 +38,7 @@
   "why.profile": "Den eksakte kerne kunne ikke lave et lukket legeme ud fra denne profil.",
   "why.fillet_variable": "En afrunding, hvis radius ændrer sig langs kanten, er ikke bygget på den eksakte kerne endnu.",
   "why.chamfer_mode": "En affasning med to afstande eller en vinkel er kun bygget på den eksakte kerne på en lige kant mellem to plane flader, der ender, hvor delen ender.",
+  "why.fill_surface": "Udfyldning af grænser skærer kun præcist med flade og cylindriske flader, så disse flader skæres ud fra deres trekanter.",
   "why.handover": "Legemet kunne ikke overdrages til SMLib-motoren som eksakt topologi.",
   "why.display_open": "Det eksakte legemes billede blev ikke lukket.",
   "why.shell_failed": "SMLib-motoren kunne ikke skalle dette legeme.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Et steg fra en cirkel, en ellipse, en spline eller et keglesnit bygges ikke på exact kernel (linjer og buer gør).",
   "why.web_bodies": "Et steg bygges ikke på exact kernel, når delen har flere legemer.",
   "why.web_corner": "Et hjørne på stegets kurve, hvor en bue ikke møder sin nabo tangentielt, bygges ikke på exact kernel.",
-  "why.web_offset": "Stegget er tykkere, end en bue i kurven er rund: dens væg ville vende vrangen ud."
+  "why.web_offset": "Stegget er tykkere, end en bue i kurven er rund: dens væg ville vende vrangen ud.",
+  "tool.summary.title": "Hvad den præcise build lavede",
+  "tool.summary.desc": "Om den åbne del sidst blev bygget som et præcist massivt legeme, hvor mange flader den har, og antallet af builds. Ændrer intet."
 }

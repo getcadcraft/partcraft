@@ -38,6 +38,7 @@
   "why.profile": "Tačni kernel nije mogao napraviti zatvoreno tijelo od ovog profila.",
   "why.fillet_variable": "Zaobljenje čiji se radijus mijenja duž ivice još nije izgrađeno na tačnom kernelu.",
   "why.chamfer_mode": "Skošenje sa dvije udaljenosti ili uglom izgrađeno je na tačnom kernelu samo na ravnoj ivici između dvije ravne plohe koja završava tamo gdje završava dio.",
+  "why.fill_surface": "Popunjavanje granica reže precizno samo ravne i cilindrične površine, zato se ove površine režu iz svojih trouglova.",
   "why.handover": "Tijelo nije moglo biti predato SMLib motoru kao tačna topologija.",
   "why.display_open": "Prikazna slika tačnog tijela se nije zatvorila.",
   "why.shell_failed": "SMLib motor nije mogao napraviti ljusku ovog tijela.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Rebro iz kruga, elipse, splajna ili konike nije izgrađeno na tačnom jezgru (linije i lukovi jesu).",
   "why.web_bodies": "Rebro nije izgrađeno na tačnom jezgru kada dio ima više tijela.",
   "why.web_corner": "Ugao krive rebra na mjestu gdje luk tangencijalno ne spaja svog susjeda nije izgrađen na tačnom jezgru.",
-  "why.web_offset": "Rebro je deblje nego što je luk njegove krive okrugao: njegov zid bi se okrenuo naopako."
+  "why.web_offset": "Rebro je deblje nego što je luk njegove krive okrugao: njegov zid bi se okrenuo naopako.",
+  "tool.summary.title": "Šta je napravila precizna izgradnja",
+  "tool.summary.desc": "Da li je otvoreni dio posljednji put izgrađen kao precizno tijelo, koliko ima površina i brojače izgradnje. Ništa ne mijenja."
 }

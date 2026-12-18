@@ -38,6 +38,7 @@
   "why.profile": "Precīzais kodols nevarēja izveidot slēgtu cietķermeni no šā profila.",
   "why.fillet_variable": "Noapaļojums, kura rādiuss mainās pa malu, vēl nav izveidots uz precīzā kodola.",
   "why.chamfer_mode": "Nošķelšana ar diviem attālumiem vai leņķi uz precīzā kodola tiek veidota tikai uz taisnas malas starp divām plakanām virsmām, kas beidzas tur, kur beidzas detaļa.",
+  "why.fill_surface": "Robežas aizpildījums precīzi darbojas tikai ar plakanām un cilindriskām virsmām, tāpēc šīs virsmas tiek izgrieztas no to trijstūriem.",
   "why.handover": "Cietķermeni nevarēja nodot SMLib dzinējam kā precīzu topoloģiju.",
   "why.display_open": "Precīzā cietķermeņa attēls nesaslēdzās.",
   "why.shell_failed": "SMLib dzinējs nevarēja izveidot šo cietķermeni kā čaulu.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Sieniņa no riņķa, elipses, splaina vai koniskas līnijas precīzajā kodolā netiek veidota (taisnes un loki tiek).",
   "why.web_bodies": "Sieniņa, ja detaļai ir vairāki ķermeņi, precīzajā kodolā netiek veidota.",
   "why.web_corner": "Sieniņas līknes stūris, kur loks nesaskaras ar blakus esošo tangenciāli, precīzajā kodolā netiek veidots.",
-  "why.web_offset": "Sieniņa ir biezāka par lokas rādiusu: tās siena apgriezīsies uz iekšu."
+  "why.web_offset": "Sieniņa ir biezāka par lokas rādiusu: tās siena apgriezīsies uz iekšu.",
+  "tool.summary.title": "Ko radīja precīzā veidošana",
+  "tool.summary.desc": "Tas, vai atvērtā detaļa pēdējo reizi tika veidota kā precīzs cietais ķermenis, cik tai ir virsmu un veidošanas skaitļi. Neko nemaina."
 }

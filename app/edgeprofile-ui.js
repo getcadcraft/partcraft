@@ -4,7 +4,6 @@
  * edgeprofile-ui.js — 0.15 MW.335: the Edge profile's Properties rows (bit, sizes, depth, the section drawing), the preview of the
  * cut while the edges are picked, and the router bit list in the Manufacture tool library.
  */
-import * as THREE from 'three';
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import * as P from './part.js';
@@ -58,6 +57,9 @@ export function edgeprofileRows(f, grid, out, { field, selectInput, numInput, ch
   out.push(el('p', { className: 'pc-note' }, t('edgeprofile.ui.note')));
 }
 
+// the 3D library is asked for, not imported: the command line reads this module (ws-manufacture.js) and has no renderer
+let THREE = null;
+import('three').then((m) => { THREE = m; }, () => { /* no renderer: nothing is drawn */ });
 const OVERLAY = 'edgeprofile-preview';
 /** While the edges of an Edge profile are picked, what will be cut away is shaded on the part as it is before the step. */
 export function edgeprofilePreview(ST) {
@@ -66,7 +68,7 @@ export function edgeprofilePreview(ST) {
   const f = ST.mode === 'pick' && ST.editing ? P.featureById(ST.part, ST.editing) : null;
   const g = ST.regen;
   let mesh = null;
-  if (f?.type === 'edgeprofile' && f.edges.length && ST.M && g?.mesh?.triFace && g.faces && g.edges) {
+  if (THREE && f?.type === 'edgeprofile' && f.edges.length && ST.M && g?.mesh?.triFace && g.faces && g.edges) {
     const live = [], T = (x) => { live.push(x); return x; };
     try {
       const r = cutTools(f, { M: ST.M, T, B: { mesh: g.mesh, triFace: g.mesh.triFace, faces: g.faces, edges: g.edges }, seg: ST.part.resolution || 64 });

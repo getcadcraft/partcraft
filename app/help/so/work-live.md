@@ -1,13 +1,13 @@
 ---
-title: Qayb mid ah oo wada samee Live TeamWork
-summary: Waxa ka beddelmaya PartCraft intaad ku jirto fadhi Live TeamWork oo ka timid CadCraft Studio: geedka astaamaha oo keliya, daaqad kasta oo dhisaya isla jidhka, undo-gaaga, iyo ku biirida browser isku shabakad.
+title: Qayb mid ah oo wada samee TeamWork
+summary: Waxa ka beddelmaya PartCraft intaad ku jirto fadhi TeamWork oo ka timid CadCraft Studio: geedka astaamaha oo keliya, daaqad kasta oo dhisaya isla jidhka, undo-gaaga, iyo ku biirida browser isku shabakad.
 keywords: live, live teamwork, studio live, wada, wada-shaqeyn, fadhi, la wadaag nool, ku biir, geedka astaamaha, taariikhda, dib u dhis, cursor, tilmaame, isku arag, magacyada, midab, xulasho, undo, martiqaade
 from: 1809b96c
 ---
 
 ## Waxa aad baran doontid
 
-Waxa dhaca qayb intii dad dhowr ah ay wada moodeelayaan isla waqtiga. CadCraft Studio wuxuu bilaabaa oo ku biiraa fadhiga Live TeamWork (La wadaag, Ku biir); bogan wuxuu ku saabsan yahay qaybta laftiisa.
+Waxa dhaca qayb intii dad dhowr ah ay wada moodeelayaan isla waqtiga. CadCraft Studio wuxuu bilaabaa oo ku biiraa fadhiga TeamWork (La wadaag, Ku biir); bogan wuxuu ku saabsan yahay qaybta laftiisa.
 
 ## Dhammaantood isla markaa moodeelaan
 

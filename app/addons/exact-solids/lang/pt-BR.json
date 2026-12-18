@@ -38,6 +38,7 @@
   "why.profile": "O kernel exato não conseguiu criar um sólido fechado a partir deste perfil.",
   "why.fillet_variable": "Uma concordância cujo raio muda ao longo da aresta ainda não é criada no kernel exato.",
   "why.chamfer_mode": "Um chanfro com duas distâncias ou um ângulo é criado no kernel exato apenas em uma aresta reta entre duas faces planas e que termina onde a peça termina.",
+  "why.fill_surface": "O preenchimento por contorno só corta com precisão superfícies planas e cilíndricas; por isso, essas superfícies são cortadas a partir dos seus triângulos.",
   "why.handover": "O sólido não pôde ser entregue ao motor SMLib como topologia exata.",
   "why.display_open": "A imagem do sólido exato não fechou.",
   "why.shell_failed": "O motor SMLib não conseguiu criar a casca deste sólido.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Uma alma a partir de um círculo, elipse, spline ou cônica ainda não é construída no núcleo exato (linhas e arcos são).",
   "why.web_bodies": "Uma alma ainda não é construída no núcleo exato quando a peça tem vários corpos.",
   "why.web_corner": "Um canto da curva da alma em que um arco não encontra o vizinho de forma tangente ainda não é construído no núcleo exato.",
-  "why.web_offset": "A alma é mais espessa do que o arco da sua curva é arredondado: a parede dela se inverteria."
+  "why.web_offset": "A alma é mais espessa do que o arco da sua curva é arredondado: a parede dela se inverteria.",
+  "tool.summary.title": "Resultado da construção exata",
+  "tool.summary.desc": "Indica se a peça aberta foi construída por último como sólido exato, quantas faces ela tem e as contagens da construção. Não altera nada."
 }

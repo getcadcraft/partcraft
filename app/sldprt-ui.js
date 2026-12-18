@@ -47,25 +47,33 @@ export function reportRows(report) {
   const features = report.features.map((x) => (x.dims.length
     ? t('ccsw.row.feature_dims', { name: x.name, type: x.type, dims: x.dims.map((d) => `${d.name} = ${d.value}`).join(', ') })
     : t('ccsw.row.feature', { name: x.name, type: x.type })));
+  const found = report.sketches || [];
+  const sketches = found.map((s) => (!s.read ? t('ccsw.row.sketch_left', { name: s.name })
+    : t(s.splines ? 'ccsw.row.sketch_splines' : 'ccsw.row.sketch', { name: s.name, lines: s.lines, circles: s.circles, arcs: s.arcs, splines: s.splines })));
+  if (found.length) sketches.unshift(t('ccsw.row.sketches_total', { n: found.filter((s) => s.read).length, m: found.length }));
+  const KIND = { spline: 'ccsw.kind.spline', ellipse: 'ccsw.kind.ellipse', parabola: 'ccsw.kind.parabola', text: 'ccsw.kind.text' };
+  if (report.skipped?.length) sketches.push(t('ccsw.row.kinds', { kinds: report.skipped.map((k) => t(KIND[k])).join(', ') }));
   const left = report.left.map((l) => t('ccsw.row.left', { name: l.name, why: say(l.why) }));
   const notes = report.notes.map(say);
-  notes.push(t(report.kind === 'assembly' ? 'ccsw.note.always_asm' : 'ccsw.note.always'));
-  return { about, bodies, parts, missing, features, left, notes };
+  notes.push(t(report.kind === 'assembly' ? 'ccsw.note.always_asm' : report.features.length ? 'ccsw.note.always_history' : 'ccsw.note.always'));
+  return { about, bodies, parts, missing, features, sketches, left, notes };
 }
 
-const SECTIONS = [['about', 'ccsw.ui.about'], ['bodies', 'ccsw.ui.bodies'], ['missing', 'ccsw.ui.missing'], ['parts', 'ccsw.ui.parts'], ['left', 'ccsw.ui.left'], ['notes', 'ccsw.ui.notes'], ['features', 'ccsw.ui.features']];
+const SECTIONS = [['about', 'ccsw.ui.about'], ['bodies', 'ccsw.ui.bodies'], ['missing', 'ccsw.ui.missing'], ['parts', 'ccsw.ui.parts'], ['left', 'ccsw.ui.left'], ['notes', 'ccsw.ui.notes'], ['features', 'ccsw.ui.features'], ['sketches', 'ccsw.ui.sketches']];
 
 const reportText = (name, rows) => [t('ccsw.ui.title', { name }), '', ...SECTIONS.flatMap(([k, h]) => (rows[k].length ? [t(h), ...rows[k].map((x) => '- ' + x), ''] : []))].join('\n');
 
-/** 0.15 MW.391: the same facts as one Open report, kept with the part. */
-async function keepSwReport(ctx, file, report, rows) {
+/** The Open report of a .sldprt or .sldasm (MW.391; the command line prints it too, MW.950). */
+export function swOpenReport(file, report, rows = reportRows(report)) {
   const read = report.bodies.filter((b) => b.how === 'shape');
   const lost = report.bodies.map((b, i) => (b.how === 'shape' ? null : rows.bodies[i])).filter(Boolean);
-  const r = reportFromLists({ format: 'SLDPRT', version: String(report.file.format ?? ''), name: file.name, size: file.size || 0, unit: 'mm' }, {
+  return reportFromLists({ format: 'SLDPRT', version: String(report.file.format ?? ''), name: file.name, size: file.size || 0, unit: 'mm' }, {
     counts: { bodies: read.length, faces: read.reduce((n, b) => n + b.faces, 0), triangles: read.reduce((n, b) => n + b.triangles, 0) },
     warnings: [...lost, ...report.parts.map((p, i) => (p.why ? rows.parts[i] : null)).filter(Boolean), ...rows.left, ...rows.missing],
-    notes: [...rows.about, ...rows.notes], closed: read.length });
-  await (await import('./open-report-ui.js')).keepOpenReport(ctx, r);
+    notes: [...rows.about, ...rows.notes, ...rows.sketches], closed: read.length });
+}
+async function keepSwReport(ctx, file, report, rows) {
+  await (await import('./open-report-ui.js')).keepOpenReport(ctx, swOpenReport(file, report, rows));
 }
 
 const bytesOf = async (f) => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer()));   // a host file (host.js) or a File

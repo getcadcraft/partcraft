@@ -23,7 +23,7 @@
  *
  * Written from the published schemas only (ISO 10303-21, -42, AP214 / AP242 product structure). No STEP library's code read.
  *
- *   stepExact(regen, name, { material: { name, density g/cm³ } (step-material.js; absent = the file is what it was without it), date, schema: 'AP242'|'AP214', zUp: true, segments: 64 (the part's Curves setting),
+ *   stepExact(regen, name, { material: { name, density g/cm³ } (step-material.js; absent = the file is what it was without it), date, schema: 'AP242'|'AP214'|'AP203' (step-ap203.js), zUp: true, segments: 64 (the part's Curves setting),
  *                            map: (p) => p' (a rigid motion into the file's coordinates instead of zUp, e.g. cam.js's
  *                            machineModel().toM: the Manufacture setup's work coordinates),
  *                            moveMax (a corner's longest move onto its exact surfaces, relative to the part's size; default MOVE_MAX), checkMax (the check's limit, default
@@ -48,6 +48,7 @@
  */
 import * as V from './vec.js';
 import { materialRecords } from './step-material.js';
+import { asAp203 } from './step-ap203.js';
 import { interpolate, params as fitParams } from './nurbs/fit.js';
 import { point as curvePoint } from './nurbs/curve.js';
 import * as BR from './nurbs/brep.js';   // cc-nurbs: brep.measure, the divergence theorem over exact faces and their trim edges (measureWritten below)
@@ -751,7 +752,8 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     'ENDSEC;', 'DATA;',
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
-  return { ok: true, out: { text: [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n'), counts, maxDev, demoted: demotedNames, check: chk, ...(wroteMaterial ? { material: wroteMaterial } : {}), ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
+  const text = [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
+  return { ok: true, out: { text: schema === 'AP203' ? asAp203(text) : text, counts, maxDev, demoted: demotedNames, check: chk, ...(wroteMaterial ? { material: wroteMaterial } : {}), ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
 }
 
 // ------------------------------------------------------------------------------------------------ measuring what is written

@@ -41,7 +41,7 @@
 import { openboxExtrasSolid, openboxWalls } from './openbox.js';   // 0.15
 import * as MF from './meshfaces.js';
 import * as V from './vec.js';
-import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketHole, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, clampSecond, handleGeometry, strapGeometry } from './hardware.js';
+import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketHole, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, clampSecond, slotPlaces, handleGeometry, strapGeometry } from './hardware.js';
 import { ribFaceProblem } from './hardware-ribface.js';   // ORS4.29: ribs against the face under them
 import { cellOutlines } from './cellgrid-mesh.js';
 import { seatpadTools } from './seatpad-mesh.js';   // 0.14 MW.525
@@ -117,6 +117,17 @@ export function pocketWalls(P, I, g, s) {
   return { beside: beside < Infinity ? beside : 0, under };
 }
 
+/** 0.16 MW.904: solids that touch, kept as separate shells: their triangles side by side, no boolean. */
+function sideBySide(M, list) {
+  const P = [], I = [];
+  for (const m of list) {
+    const g = m.getMesh(), np = g.numProp, base = P.length / 3;
+    for (let i = 0; i < g.vertProperties.length; i += np) P.push(g.vertProperties[i], g.vertProperties[i + 1], g.vertProperties[i + 2]);
+    for (const v of g.triVerts) I.push(base + v);
+  }
+  return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(P), triVerts: new Uint32Array(I) }));
+}
+
 export function installHardwareMesh(FEATURES, lib) {
   const { fail, resolvePlane } = lib;
 
@@ -139,7 +150,7 @@ export function installHardwareMesh(FEATURES, lib) {
     /** A box from its lower corner. */
     const box = (x0, y0, z0, x1, y1, z1) => T(T(M.Manifold.cube([x1 - x0, y1 - y0, z1 - z0])).translate([x0, y0, z0]));
     const warns = [];
-    let m, info = null, cutM = null;
+    let m, info = null, cutM = null, solids = null;
     let places = [f.at];   // 0.15 MW.741: a magnet pocket with Four corners goes to four
 
     if (FANPLATE_KINDS.includes(f.kind)) {   // 0.15 MW.646: fan mount, fan blank, monitor plate
@@ -154,22 +165,40 @@ export function installHardwareMesh(FEATURES, lib) {
     } else if (f.kind === 'clamp' && f.clampStyle === 'strap') {   // 0.15: the wall strap: a U band, two flat ears on the wall, pushed `width` up
       const g = strapGeometry(f), ri = g.ri, Ro = g.Ro, th = f.thick, W = f.width;
       const rect = (x0, y0, x1, y1) => poly([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
-      const disc = (r) => T(poly([circle(r)]).translate([0, ri]));
-      const outside = T(M.CrossSection.union([rect(-Ro, 0, Ro, ri), T(disc(Ro).intersect(rect(-Ro - 1, ri, Ro + 1, ri + Ro + 1))), rect(-g.half, 0, g.half, th)]));
-      let body = up(T(outside.subtract(T(M.CrossSection.union([rect(-ri, -1, ri, ri), disc(ri)])))), W);
-      /** A cylinder along y from y0 to y1 at (x, z = the middle of the width). */
-      const cylY = (r, y0, y1, x) => T(T(T(poly([circle(r)]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, W / 2]));
-      for (const x of [-g.holeAt, g.holeAt]) {
-        body = T(body.subtract(cylY(g.hole / 2, -E, th + E, x)));
-        if (g.cbore) body = T(body.subtract(cylY(g.cboreD / 2, th - g.cboreDepth, th + E, x)));
+      // one band per pipe (0.16 MW.904: the second at x = apart) on the flat that makes the ears
+      const bands = [[0, ri, Ro, (r) => T(poly([circle(r)]).translate([0, ri]))]];
+      if (g.apart) bands.push([g.apart, g.ri2, g.Ro2, (r) => T(poly([circle(r)]).translate([g.apart, g.ri2]))]);
+      const outside = T(M.CrossSection.union([...bands.flatMap(([c, a, b, at]) => [rect(c - b, 0, c + b, a), T(at(b).intersect(rect(c - b - 1, a, c + b + 1, a + b + 1)))]), rect(g.x0, 0, g.x1, th)]));
+      let body = up(T(outside.subtract(T(M.CrossSection.union(bands.flatMap(([c, a, , at]) => [rect(c - a, -1, c + a, a), at(a)]))))), W);
+      /** A cylinder along y from y0 to y1 at (x, z). */
+      const cylY = (r, y0, y1, x, z) => T(T(T(poly([circle(r)]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, z]));
+      for (const x of g.holesX) for (const z of g.zs) {
+        body = T(body.subtract(cylY(g.hole / 2, -E, th + E, x, z)));
+        if (g.cbore) body = T(body.subtract(cylY(g.cboreD / 2, th - g.cboreDepth, th + E, x, z)));
       }
       m = body;
+      if (g.plateT > 0) {   // 0.16 MW.904: the stand-off plate between wall and strap, a body of its own that touches the ears
+        let plate = box(g.x0, 0, 0, g.x1, g.plateT, W);
+        for (const x of g.holesX) for (const z of g.zs) plate = T(plate.subtract(cylY(g.hole / 2, -E, g.plateT + E, x, z)));
+        const strap = T(body.translate([0, g.plateT, 0]));
+        m = T(sideBySide(M, [strap, plate]));   // not a union (nor compose, which joins touching faces): the two stay apart
+        if (f.op !== 'cut' && !ctx.hasBody()) solids = [strap, plate].map((x, i) => ({ id: i ? f.id + ':2' : f.id, name: '', colour: null, volume: x.volume() }));
+      }
     } else if (f.kind === 'clamp') {   // 0.14 MW.459
       const g = clampGeometry(f), two = clampSecond(f), W = f.width, h = f.gap / 2, et = g.earT;   // two: 0.15 MW.741, the second pipe's ring
       const rect = (x0, y0, x1, y1) => poly([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);
       /** A cylinder along y from y0 to y1 at (x, z). */
       const cylY = (r, y0, y1, x, z) => T(T(T(poly([circle(r)]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, z]));
       const hexY = (y0, y1, x, z) => T(T(T(poly([Array.from({ length: 6 }, (_, k) => [g.rh * Math.cos(k * Math.PI / 3), g.rh * Math.sin(k * Math.PI / 3)])]).extrude(y1 - y0)).rotate([-90, 0, 0])).translate([x, y0, z]));
+      /** The bore's outline: the circle, or (0.16 MW.904, Slotted bore) the circle with its grooves, cut as one outline. */
+      const boreOf = (q) => {
+        const round = poly([circle(q.ri)]);
+        if (f.slots !== true) return round;
+        const R = q.ri + f.slotDepth, y = f.slotW / 2, a = Math.asin(y / R), x0 = Math.max(0, Math.sqrt(Math.max(0, q.ri * q.ri - y * y)) - 0.5);
+        const one = [[x0, -y], ...Array.from({ length: 9 }, (_, i) => [R * Math.cos(a * (i - 4) / 4), R * Math.sin(a * (i - 4) / 4)]), [x0, y]];
+        const grooves = slotPlaces(f, q.ri, q.Ro).angles.map((t0) => poly([one.map(([u, v]) => [u * Math.cos(t0) - v * Math.sin(t0), u * Math.sin(t0) + v * Math.cos(t0)])]));
+        return T(M.CrossSection.union([round, ...grooves]));
+      };
       const ringOf = (q) => T(poly([circle(q.Ro)]).subtract(poly([circle(q.ri)])));
       const xa = (q, y) => { const mid = q.ri + f.wall / 2; return Math.sqrt(Math.max(0, mid * mid - y * y)); };
       /** A screw hole and, with `pocket` (the ear face it opens on: +1 or -1), its nut pocket, at each place along the pipe. */
@@ -193,11 +222,11 @@ export function installHardwareMesh(FEATURES, lib) {
       /** One piece: a ring with its slit and two ears on +x, about the origin. */
       const slitRing = (q) => {
         const cs = T(M.CrossSection.union([ringOf(q), rect(xa(q, h + et), h, q.xe, h + et), rect(xa(q, h + et), -h - et, q.xe, -h)]));
-        return T(cs.subtract(poly([circle(q.ri)])).subtract(rect(0, -h, q.xe + 1, h)));
+        return T(cs.subtract(boreOf(q)).subtract(rect(0, -h, q.xe + 1, h)));
       };
       if (two && f.foot && f.pieces === 2 && two.back < et - 1e-9) fail(t('hardware.err.clamp_two_foot', { min: String(+(2 * et - f.play).toFixed(3)) }));
       if (!two) {
-        const bore = poly([circle(g.ri)]);
+        const bore = boreOf(g);
         const foot = f.foot ? footPlate(g.ri, -g.footHalf, g.footHalf, [g.footHoleAt, -g.footHoleAt]) : null;   // on -x; with halves on +y, on the first half
         if (f.pieces === 1) {
           let body = up(slitRing(g), W);
@@ -217,7 +246,7 @@ export function installHardwareMesh(FEATURES, lib) {
         }
       } else if (f.pieces === 1) {   // 0.15 MW.741: two slit rings along y, both bores against the foot's plane
         const g2 = two.g2, back = two.back, D = two.apart, c1 = g.ri - back, c2 = g2.ri - back;
-        const bores = T(M.CrossSection.union([T(poly([circle(g.ri)]).translate([c1, 0])), T(poly([circle(g2.ri)]).translate([c2, D]))]));
+        const bores = T(M.CrossSection.union([T(boreOf(g).translate([c1, 0])), T(boreOf(g2).translate([c2, D]))]));
         const link = f.foot ? footPlate(back, -g.footHalf, D + g2.footHalf, [-g.footHoleAt, D + g2.footHoleAt]) : box(-back - f.wall, 0, 0, -back, D, W);
         let body = T(M.Manifold.union([up(T(slitRing(g).translate([c1, 0])), W), up(T(slitRing(g2).translate([c2, D])), W), link]));
         body = T(body.subtract(up(bores, W + 2 * E, -E)));
@@ -226,7 +255,7 @@ export function installHardwareMesh(FEATURES, lib) {
         m = screwsAt(body, c2 + g2.xs, D - h - et, D + h + et, -1);
       } else {   // 0.15 MW.741: two halves, the pipes side by side along x; the ears between them are one, clamping both
         const g2 = two.g2, back = two.back, D = two.apart;
-        const bores = T(M.CrossSection.union([poly([circle(g.ri)]), T(poly([circle(g2.ri)]).translate([D, 0]))]));
+        const bores = T(M.CrossSection.union([boreOf(g), T(boreOf(g2).translate([D, 0]))]));
         const upper = (q) => T(ringOf(q).intersect(rect(-q.Ro - 1, 0, q.Ro + 1, q.Ro + 1)));
         const half = (foot) => {
           const parts = [upper(g), T(upper(g2).translate([D, 0])), rect(-g.xe, 0, -xa(g, et), et), rect(xa(g, et), 0, D - xa(g2, et), et), rect(D + xa(g2, et), 0, D + g2.xe, et)];
@@ -639,6 +668,6 @@ export function installHardwareMesh(FEATURES, lib) {
     }
     ctx.candidates.set(f.id, cands);
     const place = (x) => T(T(T(x.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
-    return { tools: [...(cutM ? [{ m: place(cutM), op: 'cut', surfs: [] }] : []), { m: placed, op: cut ? 'cut' : 'add', surfs }], ...(warns.length ? { warning: warns.join(' ') } : {}), ...(info ? { info } : {}) };
+    return { tools: [...(cutM ? [{ m: place(cutM), op: 'cut', surfs: [] }] : []), { m: placed, op: cut ? 'cut' : 'add', surfs }], ...(warns.length ? { warning: warns.join(' ') } : {}), ...(info ? { info } : {}), ...(solids ? { solids } : {}) };
   };
 }

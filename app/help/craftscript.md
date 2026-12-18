@@ -8,7 +8,7 @@ keywords: script, scripting, script while modelling, pop out, second screen, sec
 
 **Preview.** Scripting is new in PartCraft 0.3 and is a preview: the language, the library and the way scripts are saved may still change, and scripts written now may need small edits later. Tell us what breaks.
 
-The Script workspace runs your own calculations next to the part: small sums, whole analyses, or the scripts in the [analysis library](topic:craftscript-library). Scripts are written in **CraftScript** (a matrix language much like MATLAB, see [The CraftScript language](topic:craftscript-language)) or in **Lua** (see [Scripts in Lua](topic:craftscript-lua)) or **Python** (see [Scripts in Python](topic:craftscript-python)).
+The Script workspace runs your own calculations next to the part: small sums, whole analyses, or the scripts in the [analysis library](topic:craftscript-library). Scripts are written in **CraftScript** (a matrix language much like MATLAB, see [The CraftScript language](topic:craftscript-language)) or in **Lua** (see [Scripts in Lua](topic:craftscript-lua)), **Python** (see [Scripts in Python](topic:craftscript-python)) or **TypeScript** (see [Scripts in TypeScript](topic:craftscript-typescript), which also writes one part in all four languages).
 
 If you write parts as code in another tool, start with [Coming from other code CAD](topic:coming-from-code-cad).
 
@@ -52,7 +52,7 @@ What a script **shows** (meshes, fields, plots, tables) is not drawn over your m
 
 ## Variables carry from script to script
 
-Every top-level variable a script makes lands in the **Variables** tab (name, type, size, smallest and largest value) and stays there for the next script, in either language. That is how one script meshes, the next solves, and a third plots.
+Every top-level variable a script makes lands in the **Variables** tab (name, type, size, smallest and largest value) and stays there for the next script, in any of the languages. That is how one script meshes, the next solves, and a third plots.
 
 - Click a variable to show it: meshes, fields and models in the 3D view, arrays as a table (plus a line plot for a vector or a color map for a matrix) in the sub-displays.
 - {{ui:Save as JSON}}, {{ui:Save as CSV}} (a table of numbers) and {{ui:Save as HDF5}} download it; {{ui:Delete}} removes it; {{ui:Clear all}} empties the workspace.
@@ -70,7 +70,7 @@ Every top-level variable a script makes lands in the **Variables** tab (name, ty
 
 ## Files
 
-- {{ui:Open}} in the Script group (or drop files on the view or the panel): `.craft`, `.lua` and `.py` files open as new scripts (they do not run); data files (STL, OBJ, CSV, JSON, NPY, HDF5) load into the variables under their file name.
+- {{ui:Open}} in the Script group (or drop files on the view or the panel): `.craft`, `.lua`, `.py` and `.ts` files open as new scripts (they do not run); data files (STL, OBJ, CSV, JSON, NPY, HDF5) load into the variables under their file name.
 - {{ui:Save}} in the Script group downloads the current script as a file.
 - {{ui:New}} in the Script group (or {{ui:+}} by the tabs) starts another script. Double-click a tab to rename it; its {{ui:×}} removes it (you can undo that).
 
@@ -105,6 +105,7 @@ The library examples (example_cantilever, example_capacitor, example_channel) ar
 - [The CraftScript language](topic:craftscript-language)
 - [Scripts in Lua](topic:craftscript-lua)
 - [Scripts in Python](topic:craftscript-python)
+- [Scripts in TypeScript](topic:craftscript-typescript)
 - [Script feature: a script as a step of the part](topic:script-feature)
 - [The analysis library](topic:craftscript-library)
 - [Write your own analysis](topic:craftscript-own-analysis)

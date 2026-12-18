@@ -38,6 +38,7 @@
   "why.profile": "Přesné jádro z tohoto profilu nedokázalo vytvořit uzavřené těleso.",
   "why.fillet_variable": "Zaoblení, jehož poloměr se mění podél hrany, zatím není vytvořeno na přesném jádru.",
   "why.chamfer_mode": "Sražení hrany se dvěma vzdálenostmi nebo úhlem je na přesném jádru vytvořeno jen na přímé hraně mezi dvěma rovinnými plochami, která končí tam, kde díl končí.",
+  "why.fill_surface": "Výplň hranice přesně řeže pouze s rovinnými a válcovými plochami, proto se tyto plochy řežou z jejich trojúhelníků.",
   "why.handover": "Těleso nelze předat enginu SMLib jako přesnou topologii.",
   "why.display_open": "Obraz přesného tělesa se neuzavřel.",
   "why.shell_failed": "Engine SMLib nedokázal tuto skořepinu vytvořit.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Stojina z kružnice, elipsy, splinu nebo kuželosečky není sestavována na přesném jádře (přímky a oblouky ano).",
   "why.web_bodies": "Stojina není sestavována na přesném jádře, pokud má díl více těles.",
   "why.web_corner": "Roh křivky stojiny, kde oblouk nenavazuje na sousední tečně, není sestavován na přesném jádře.",
-  "why.web_offset": "Stojina je tlustší, než jsou oblouky její křivky zaoblené: její stěna by se obrátila naruby."
+  "why.web_offset": "Stojina je tlustší, než jsou oblouky její křivky zaoblené: její stěna by se obrátila naruby.",
+  "tool.summary.title": "Výsledek přesného sestavení",
+  "tool.summary.desc": "Zda byl otevřený díl naposledy sestaven jako přesné těleso, kolik má ploch a počty sestavení. Nic nemění."
 }

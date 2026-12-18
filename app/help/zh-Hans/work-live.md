@@ -1,13 +1,13 @@
 ---
-title: 与Live TeamWork一起为单个零件建模
-summary: 在CadCraft Studio的Live TeamWork会话中，PartCraft会发生哪些变化：所有人的特征位于同一棵树中，每个窗口构建相同的实体，各自的撤销，以及从同一网络的浏览器加入。
+title: 与TeamWork一起为单个零件建模
+summary: 在CadCraft Studio的TeamWork会话中，PartCraft会发生哪些变化：所有人的特征位于同一棵树中，每个窗口构建相同的实体，各自的撤销，以及从同一网络的浏览器加入。
 keywords: live, live teamwork, studio live, 一起, 协作, 会话, 共享live, 加入, 特征树, 历史, 重建, 光标, 指针, 相互查看, 名称, 颜色, 选择, 撤销, 主持人
 from: 1809b96c
 ---
 
 ## 本页内容
 
-当多人同时为一个零件建模时，零件会发生什么变化。CadCraft Studio负责启动并加入Live TeamWork会话（共享、加入）；本页说明的是零件本身的变化。
+当多人同时为一个零件建模时，零件会发生什么变化。CadCraft Studio负责启动并加入TeamWork会话（共享、加入）；本页说明的是零件本身的变化。
 
 ## 所有人同时建模
 

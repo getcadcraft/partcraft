@@ -1,13 +1,13 @@
 ---
-title: Live TeamWork bilan detalni birgalikda modellashtirish
-summary: CadCraft Studio dagi Live TeamWork sessiyasida PartCraft da nima oʻzgarishi: hamma elementlari bitta daraxtda, har bir oyna bir xil jismni quradi, oʻzingizning bekor qilishingiz va bir tarmoqdagi brauzerdan qoʻshilish.
+title: TeamWork bilan detalni birgalikda modellashtirish
+summary: CadCraft Studio dagi TeamWork sessiyasida PartCraft da nima oʻzgarishi: hamma elementlari bitta daraxtda, har bir oyna bir xil jismni quradi, oʻzingizning bekor qilishingiz va bir tarmoqdagi brauzerdan qoʻshilish.
 keywords: live, live teamwork, studio live, birga, hamkorlik, sessiya, jonli ulashish, qoʻshilish, elementlar daraxti, tarix, qayta qurish, kursor, koʻrsatkich, bir-birini koʻrish, nomlar, rang, tanlov, bekor qilish, xost
 from: 1809b96c
 ---
 
 ## Nimalarni oʻrganasiz
 
-Bir necha kishi bir vaqtning oʻzida detalni modellashtirganda unga nima boʻladi. CadCraft Studio Live TeamWork sessiyasini boshlaydi va unga qoʻshiladi (Ulashish, Qoʻshilish); bu sahifa detalning oʻzi haqida.
+Bir necha kishi bir vaqtning oʻzida detalni modellashtirganda unga nima boʻladi. CadCraft TeamWork TeamWork sessiyasini boshlaydi va unga qoʻshiladi (Ulashish, Qoʻshilish); bu sahifa detalning oʻzi haqida.
 
 ## Hamma bir vaqtda modellashtiradi
 

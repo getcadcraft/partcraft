@@ -22,12 +22,12 @@ import { OWNER, KIND, MAX_TEXT, isScriptStep, makeStep, parseDeclared, valuesFor
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const bad = (m) => { throw new Error(m); };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const LANG = { craftscript: 'craft', craft: 'craft', lua: 'lua', python: 'python' };
-const BACK = { craft: 'craftscript', lua: 'lua', python: 'python' };
+const LANG = { craftscript: 'craft', craft: 'craft', lua: 'lua', python: 'python', typescript: 'ts', ts: 'ts' };
+const BACK = { craft: 'craftscript', lua: 'lua', python: 'python', ts: 'typescript' };
 const FEATURE_REF = 'The Script step: its id ("f3") or its name ("Script").';
 const ALLOW = { allow_failure: { type: 'boolean', default: false, description: 'true keeps the step even when its script fails (it is then shown as failing); the default undoes the change and returns the error with its line.' } };
 const VALUES = { type: 'object', maxProperties: 30, additionalProperties: { type: ['number', 'string', 'boolean'], maxLength: 200 },
-  description: 'Values for the inputs the script declares (python: the keyword defaults of def part(width=40, ...); craftscript/lua: "% input" / "-- input" comment lines). A name the script does not declare, or a value outside its range, is refused.' };
+  description: 'Values for the inputs the script declares (python: the keyword defaults of def part(width=40, ...); craftscript/lua/typescript: "% input" / "-- input" / "// input" comment lines). A name the script does not declare, or a value outside its range, is refused.' };
 const TEXT = { type: 'string', minLength: 1, maxLength: MAX_TEXT, description: 'The script text. Python: define def part(width=40.0, height=(10, 2, 50), ...): the keyword defaults are the inputs (a tuple is (default, min, max)). It is data: it runs only in the sealed runner (no network, no files, no page).' };
 
 const stepOf = (part, ref) => {
@@ -108,11 +108,11 @@ const nameFree = (part, base) => { let n = String(base || 'Script').replace(/[\u
 
 export const SCRIPT_STEP_TOOL_DEFS = [
   { name: 'script_step_add', group: 'edit', untrusted: true, rollbackPreview: true, title: 'Add a Script step to the history',
-    description: 'Leave a parametric Script step in the history (at the rollback bar, else at the end): the same step the Script workspace makes. language is craftscript, lua or python; the inputs the script declares (python keyword defaults) show in the step\'s dialog and can be changed later. mode: add (union), cut or new. The script runs in the sealed runner (no network, no files); the step is built, the checks kept in the part are measured again and returned as `checks`. If the script fails and allow_failure is false the change is undone and the error comes back with its line. One undo step. Window only (the headless CLI has no sealed script runner for a step).',
-    inputSchema: obj({ language: { type: 'string', enum: ['craftscript', 'lua', 'python'] }, text: TEXT, values: VALUES, name: { type: 'string', maxLength: 60, description: 'The step\'s name (default Script).' },
+    description: 'Leave a parametric Script step in the history (at the rollback bar, else at the end): the same step the Script workspace makes. language is craftscript, lua, python or typescript; the inputs the script declares (python keyword defaults) show in the step\'s dialog and can be changed later. mode: add (union), cut or new. The script runs in the sealed runner (no network, no files); the step is built, the checks kept in the part are measured again and returned as `checks`. If the script fails and allow_failure is false the change is undone and the error comes back with its line. One undo step. Window only (the headless CLI has no sealed script runner for a step).',
+    inputSchema: obj({ language: { type: 'string', enum: ['craftscript', 'lua', 'python', 'typescript'] }, text: TEXT, values: VALUES, name: { type: 'string', maxLength: 60, description: 'The step\'s name (default Script).' },
       mode: { type: 'string', enum: ['add', 'cut', 'new'], default: 'add', description: 'What the script\'s shapes do to the part.' }, ...ALLOW }, ['language', 'text']),
     exec: async (ctx, a, client) => {
-      const lang = LANG[a.language] || bad('language is craftscript, lua or python.');
+      const lang = LANG[a.language] || bad('language is craftscript, lua, python or typescript.');
       if (typeof a.text !== 'string' || !a.text.trim()) bad('The script text is empty.');
       if (a.text.length > MAX_TEXT) bad('The script is longer than ' + MAX_TEXT + ' characters.');
       const mode = a.mode || 'add';

@@ -7,6 +7,7 @@
  *            normal), method: 'project' | 'wrap', angle (° round the axis from the reference direction; wrap only), shift (mm along the face's
  *            axis or slant from the middle of the face; wrap only), centre (the pattern's box centre goes to the placement point, else the
  *            sketch origin) }
+ *   spot ([x, y, z], free-form faces only, MW.944): the picked point the pattern is laid from
  * project: on a flat face the pattern is projected along the sketch's normal onto the face and raised or cut by `depth` along the face's normal.
  * wrap: on a cylinder or a cone the sketch's x runs along the arc and y along the axis (cylinder) or the slant (cone), lengths kept: the
  *       developed (flat pattern) mapping, never a radial projection. Built by the mesh kernel (emboss-mesh.js).
@@ -50,6 +51,8 @@ export function readEmboss(f, g, c) {
     return { name: r.name, ...(r.at ? { at: [...r.at] } : {}) };
   });
   Object.assign(g, { mode: f.mode, ...(f.fillColor !== undefined ? { fillColor: f.fillColor.toLowerCase() } : {}), depth: f.depth, method: f.method, angle: f.angle ?? 0, shift: f.shift ?? 0, centre: f.centre !== false, mirrored: f.mirrored === true, way: f.way ?? 'tube', chain: f.chain === true });
+  need(f.spot === undefined || (Array.isArray(f.spot) && f.spot.length === 3 && f.spot.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e9)), 'model.file.bad.a_face_position');
+  if (f.spot !== undefined) g.spot = [...f.spot];   // MW.944: the picked point a free-form face's pattern is laid from
   need(embossProblem(g) === null, 'emboss.file.bad.size');
 }
 /** 0.14 MW.414: the inlay pieces of a rebuild: [{ id, name, color, positions, indices, volume }], one per Flush face that built. Carried beside the part's solid, for the view and the files only. */

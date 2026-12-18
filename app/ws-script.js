@@ -15,6 +15,7 @@ import { createEngine } from './cs-client.js';
 import { createEditor, DEFAULT_GRAMMARS } from './cs-editor.js';
 import { createDock } from './cs-dock.js';
 import * as C from './cs-ui.js';
+import { examplesOf, galleryCards, scriptLink } from './script-gallery.js';
 import { typeOf, valueText, isTensor, fmtNum } from './cs-values.js';
 import { colorsFor, gradientCss, sig } from './sim-ui.js';
 import { t } from './i18n.js';
@@ -33,7 +34,7 @@ const S = {
   tabs: [], active: 0, seq: 0, studyJson: null, partRef: null,
   engine: null, busy: false, runSeq: 0, runStart: 0, timer: 0,
   vars: [], varSel: null, shown: [], shownSeq: 0, partShown: true,
-  info: null, panel: 'editor', lib: { state: 'idle', groups: [], sel: null, doc: '', text: '' },
+  info: null, panel: 'editor', lib: { state: 'idle', groups: [], sel: null, doc: '', text: '', view: 'list', note: '', docs: new Map(), link: null, loading: null },
   ui: null, host: null, flushTimer: 0, pending: { prints: [], displays: [], raf: 0 }, history: [], histPos: 0,
   budget: 2e9, savedVars: null, varsOffered: false,
   docked: false, dockNoted: 0,   // the editor in the Design workspace's Script tab (0.5 WL.31)
@@ -101,7 +102,7 @@ function syncFromPart(host) {
     say('note', t('script.ws.part_scripts', { n: st.scripts.length }));
   }
 }
-const newTab = (name, lang, text, extra = {}) => ({ id: ++S.seq, name, lang: lang === 'lua' || lang === 'python' ? lang : 'craft', text: text || '', view: null, err: 0, ...extra });
+const newTab = (name, lang, text, extra = {}) => ({ id: ++S.seq, name, lang: lang === 'lua' || lang === 'python' || lang === 'ts' ? lang : 'craft', text: text || '', view: null, err: 0, ...extra });
 
 // ---------------------------------------------------------------- engine, running
 
@@ -176,7 +177,7 @@ async function run(host, { selection = false, source = null, repl = false } = {}
   const lang = tab ? tab.lang : 'craft', file = tab ? tab.name : '';
   const id = ++S.runSeq;
   S.busy = true; S.runStart = Date.now();
-  if (!repl && S.ui) { S.ui.editor.markError(0); tab.err = 0; }
+  if (!repl && S.ui) { S.ui.editor.markError(0); tab.err = 0; S.ui.editor.setDiagnostics([]); clearTimeout(checkTimer); checkSeq++; }
   const from = offset + 1, to = offset + text.split('\n').length, lib = !!(tab && tab.lib);
   say('cmd', repl ? `>> ${text}` : selection ? (lib ? t('script.ws.run.lines_lib', { file, from, to }) : t('script.ws.run.lines', { file, from, to })) : lib ? t('script.ws.run.file_lib', { file }) : t('script.ws.run.file', { file }));
   host.status(repl ? t('script.ws.running') : t('script.ws.running_file', { file }), true);
@@ -193,6 +194,7 @@ async function run(host, { selection = false, source = null, repl = false } = {}
     const secs = ((Date.now() - S.runStart) / 1000).toFixed(r.ms !== null && r.ms < 1000 ? 2 : 1);
     if (r.ok) { say('ok', t('script.ws.done', { secs })); host.status(repl ? t('script.ws.ran_line', { secs }) : t('script.ws.ran_file', { file, secs })); }
     else {
+      if (!repl && !selection && r.diagnostics && tab && tabOf() === tab) S.ui.editor.setDiagnostics(r.diagnostics);
       const line = r.error.line ? r.error.line + (repl ? 0 : offset) : 0;
       if (!repl && line && tab && (!r.error.file || r.error.file === file)) { tab.err = line; S.ui.editor.markError(line); }
       say(r.stopped ? 'stop' : 'err', r.error.message, !repl && line ? { line, col: r.error.col, tab: tab.id } : null, r.error.stack);
@@ -522,6 +524,7 @@ function loadTab() {
   applyGrammar();
   renderTabs();
   renderTabNote();
+  checkSoon(S.host);
 }
 function selectTab(i) {
   if (i === S.active || !S.tabs[i]) return;
@@ -587,6 +590,23 @@ function renderTabs() {
 /** The tab note (the parameters a script reads) follows the text as it is typed, a moment after typing stops. */
 let noteTimer = 0;
 function noteSoon() { clearTimeout(noteTimer); noteTimer = setTimeout(renderTabNote, 400); }
+// MW.932: a TypeScript script is type-checked a moment after typing stops; other languages never ask for it
+let checkTimer = 0, checkSeq = 0;
+const partFiles = () => partTabs().map((x) => ({ name: x.name, lang: x.lang, text: x.text }));
+function checkSoon(host, ms = 700) {
+  clearTimeout(checkTimer);
+  const seq = ++checkSeq, tab = tabOf();
+  if (!tab || tab.lang !== 'ts') { S.ui?.editor.setDiagnostics([]); return; }
+  checkTimer = setTimeout(async () => {
+    if (seq !== checkSeq || S.busy) return;
+    const text = S.ui.editor.getText();
+    try {
+      const r = text.trim() ? await engine(host).check(text, { lang: 'ts', file: tab.name, files: partFiles(), libBase: libUrl('') }) : { ok: true };
+      if (seq !== checkSeq || tabOf() !== tab || S.ui.editor.getText() !== text) return;
+      S.ui.editor.setDiagnostics(r.diagnostics || []);
+    } catch { /* stopped, or the checker is unreachable: the run says so */ }
+  }, ms);
+}
 function renderTabNote() {
   if (!S.ui) return;
   const { el } = S.host, tab = tabOf(), n = S.ui.tabNote;
@@ -715,8 +735,12 @@ async function saveVars(host, names, format) {
 // ---------------------------------------------------------------- library (craftlib/, builder D)
 
 const libUrl = (f) => { try { return new URL('./craftlib/' + f, import.meta.url).href; } catch { return 'craftlib/' + f; } };
-async function loadLibrary(host) {
-  if (S.lib.state === 'loading' || S.lib.state === 'ok') return;
+function loadLibrary(host) {
+  if (S.lib.state === 'ok') return Promise.resolve();
+  if (S.lib.state !== 'loading') S.lib.loading = readLibrary(host);
+  return S.lib.loading;
+}
+async function readLibrary(host) {
   S.lib.state = 'loading';
   try {
     const r = await fetch(libUrl('index.json'), { cache: 'no-cache' });
@@ -733,6 +757,61 @@ async function libText(item) {
   if (text.length > C.LIMITS.text) throw new Error(t('script.ws.lib.too_long'));
   return text;
 }
+/** Open an example as a read-only tab (the one already open, if any) and show the editor. */
+function openExample(host, it, text) {
+  const at = S.tabs.findIndex((tab) => tab.lib && tab.name === it.name);
+  if (at >= 0) selectTab(at); else addTab(host, it.name, C.langOfFile(it.file), text, { lib: { file: it.file } });
+  showPane('editor');
+}
+/** The gallery's texts, read once. */
+async function loadExampleDocs(host) {
+  const want = examplesOf(S.lib.groups).filter((it) => !S.lib.docs.has(it.name));
+  if (!want.length || S.lib.reading) return;
+  S.lib.reading = true;   // a re-render meanwhile must not ask for the same files again
+  await Promise.all(want.map(async (it) => {
+    try { const text = await libText(it); S.lib.docs.set(it.name, { text, doc: C.headerDoc(text) || t('script.ws.lib.no_doc') }); }
+    catch (e) { S.lib.docs.set(it.name, { error: e.message || String(e) }); }
+  }));
+  S.lib.reading = false;
+  renderLib(host);
+}
+function showGallery(host, note = '') {
+  Object.assign(S.lib, { view: 'gallery', note, link: null });
+  showPane('lib');
+  renderLib(host);
+}
+async function copyLink(host, it) {
+  const url = scriptLink(globalThis.location.href, it.name);
+  let copied = false;
+  try { await navigator.clipboard.writeText(url); copied = true; } catch { /* no clipboard here: the address is shown to copy by hand */ }
+  S.lib.link = copied ? null : { name: it.name, url };
+  renderLib(host);
+  if (!copied) S.ui.libPane.querySelector('[data-cs-card-url]')?.focus();
+  host.status(copied ? t('script.gallery.copied', { name: it.summary || it.name }) : t('script.gallery.copy_by_hand'));
+}
+/** ?ws=script&example=<name> (script-gallery.js parseScriptLink): the named example's code, or the gallery and one sentence. */
+export async function openScriptLink(host, link) {
+  if (!S.ui || !link || !link.example) return;
+  await loadLibrary(host);
+  const it = examplesOf(S.lib.groups).find((x) => x.name === link.example);
+  if (!it) { if (S.lib.state === 'ok') showGallery(host, t('script.gallery.unknown', { name: link.example })); else showPane('lib'); return; }
+  try { openExample(host, it, await libText(it)); host.status(t('script.gallery.opened', { name: it.summary || it.name })); }
+  catch (e) { showGallery(host, t('script.ws.named_err', { name: it.name, why: e.message || String(e) })); }
+}
+function renderGallery(host) {
+  const { el } = host, box = S.ui.libPane, items = examplesOf(S.lib.groups);
+  const top = box.scrollTop, open = new Set([...box.querySelectorAll('.cs-card-code[open] [data-cs-card-code]')].map((p) => p.dataset.csCardCode));
+  const kids = [el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csGalleryBack: '1' }, onclick: () => { S.lib.view = 'list'; S.lib.note = ''; renderLib(host); } }, t('script.gallery.back')))];
+  if (S.lib.note) kids.push(el('p', { className: 'pc-msg', role: 'status', dataset: { csGalleryNote: '1' } }, S.lib.note));
+  kids.push(galleryCards({ el, items, docs: S.lib.docs, urlOf: libUrl, busy: S.busy, linkShown: S.lib.link,
+    open: (it) => openExample(host, it, S.lib.docs.get(it.name).text),
+    run: (it) => { if (S.busy) { host.status(t('script.ws.busy')); return; } openExample(host, it, S.lib.docs.get(it.name).text); run(host); },
+    copy: (it) => copyLink(host, it) }));
+  box.replaceChildren(...kids);
+  for (const p of box.querySelectorAll('[data-cs-card-code]')) if (open.has(p.dataset.csCardCode)) p.parentElement.open = true;
+  box.scrollTop = top;
+  loadExampleDocs(host);
+}
 function renderLib(host) {
   if (!S.ui) return;
   const { el } = host, box = S.ui.libPane, L = S.lib;
@@ -740,7 +819,9 @@ function renderLib(host) {
   if (L.state === 'loading' || L.state === 'idle') kids.push(el('p', { className: 'pc-note' }, t('script.ws.lib.reading')));
   else if (L.state === 'missing' || (L.state === 'ok' && !L.groups.length)) kids.push(el('p', { className: 'pc-note', dataset: { csLibEmpty: '1' } }, t('script.ws.lib.empty')));
   else if (L.state === 'error') kids.push(el('div', { className: 'pc-msg is-error' }, el('p', {}, t('script.ws.lib.error', { why: L.error }))));
+  else if (L.view === 'gallery') { renderGallery(host); return; }
   else {
+    kids.push(el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csGalleryShow: '1' }, onclick: () => showGallery(host) }, t('script.gallery.show'))));
     for (const g of L.groups) {
       kids.push(el('p', { className: 'pc-props-sub' }, g.label));
       kids.push(el('div', { className: 'pc-list cs-lib-list', role: 'listbox', 'aria-label': g.label }, ...g.items.map((it) => el('button', { type: 'button', role: 'option', className: 'pc-node', 'aria-selected': String(L.sel === it), dataset: { csLib: it.name },
@@ -751,14 +832,25 @@ function renderLib(host) {
       const it = L.sel;
       kids.push(el('div', { className: 'pc-block cs-lib-doc' }, el('p', { className: 'pc-props-sub' }, it.name), el('pre', { className: 'cs-doc', dataset: { csLibDoc: it.name } }, L.doc || t('script.ws.reading')),
         el('div', { className: 'pc-actions' },
-          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibOpen: it.name }, onclick: () => { const ex = S.tabs.findIndex((tab) => tab.lib && tab.name === it.name); if (ex >= 0) selectTab(ex); else addTab(host, it.name, C.langOfFile(it.file), L.text, { lib: { file: it.file } }); showPane('editor'); } }, t('script.ws.lib.open')),
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibOpen: it.name }, onclick: () => openExample(host, it, L.text) }, t('script.ws.lib.open')),
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', disabled: !L.text, dataset: { csLibCopy: it.name }, onclick: () => { makeCopy(host, it.name, L.text, C.langOfFile(it.file)); showPane('editor'); } }, t('script.ws.lib.copy')))));
     }
   }
+  // MW.582: the same list as TypeScript declarations, for a person's own editor
+  kids.unshift(el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csTypesSave: '1' }, onclick: () => saveTypes(host) }, t('script.ws.types.save'))),
+    el('p', { className: 'pc-note' }, t('script.ws.types.note')));
   // every function a script may call, as a text file (the same lines an assistant reads with script_reference)
   kids.unshift(el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { csRefSave: '1' }, onclick: () => saveReference(host) }, t('script.ws.ref.save'))),
     el('p', { className: 'pc-note' }, t('script.ws.ref.note')));
   box.replaceChildren(...kids);
+}
+async function saveTypes(host) {
+  try {
+    const i = await info(host), name = 'partcraft.d.ts';
+    const text = (await import('./cs-ts-types.js')).dtsFor((i && i.builtins) || S.info.builtins);
+    host.downloadBlob(name, new Blob([text], { type: 'text/plain' }), 'text/plain');
+    host.status(t('script.ws.types.saved', { name }));
+  } catch (e) { host.status(t('script.ws.ref.failed', { why: e.message || String(e) })); }
 }
 async function saveReference(host) {
   try {
@@ -795,7 +887,7 @@ async function openFiles(host, files) {
 }
 function pickFiles(host) {
   const { el } = host;
-  const input = el('input', { type: 'file', multiple: true, accept: '.craft,.lua,.py,.m,.stl,.obj,.csv,.json,.npy,.h5,.hdf5,.txt' });
+  const input = el('input', { type: 'file', multiple: true, accept: '.craft,.lua,.py,.ts,.m,.stl,.obj,.csv,.json,.npy,.h5,.hdf5,.txt' });
   input.addEventListener('change', () => { if (input.files && input.files.length) openFiles(host, input.files); });
   input.click();
 }
@@ -856,12 +948,12 @@ function buildUi(host) {
     onRun: () => run(host),
     onRunSelection: () => run(host, { selection: true }),
     onFlush: () => { saveTabText(); flush(host); },
-    onChange: (v) => { const tab = tabOf(); if (tab && !tab.lib) { tab.text = v; tab.touched = true; flushSoon(host); noteSoon(); } },
+    onChange: (v) => { const tab = tabOf(); if (tab && !tab.lib) { tab.text = v; tab.touched = true; flushSoon(host); noteSoon(); checkSoon(host); } },
     words: () => (S.vars || []).map((v) => v.name),   // autocomplete: the workspace's variables (0.4 P7)
   });
   editor.textarea.addEventListener('focusout', () => { setTimeout(() => { saveTabText(); flush(host); }, 0); });
   const lang = el('select', { className: 'pc-select pc-select-sm', 'aria-label': t('script.ws.language'), dataset: { csLang: '1' } }, ...C.LANGS.map(([id, name]) => el('option', { value: id }, name)));
-  lang.addEventListener('change', () => { const tab = tabOf(); if (tab && !tab.lib) { tab.lang = lang.value; applyGrammar(); renderTabs(); flush(host, t('script.ws.undo.language')); } });
+  lang.addEventListener('change', () => { const tab = tabOf(); if (tab && !tab.lib) { tab.lang = lang.value; applyGrammar(); renderTabs(); flush(host, t('script.ws.undo.language')); checkSoon(host, 0); } });
   const btn = (label, icon, title, fn, data) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title, onclick: fn, dataset: data }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' }), ' ', label);   // i18n-ignore: class names
   const runBtn = btn(t('script.ws.cmd.run'), 'play-fill', t('script.ws.cmd.run.title'), () => run(host), { csRun: '1' });
   const selBtn = btn(t('script.ws.cmd.sel'), 'play', t('script.ws.cmd.sel.title'), () => run(host, { selection: true }), { csRunSel: '1' });
@@ -875,7 +967,7 @@ function buildUi(host) {
     saveTabText();
     const tab = tabOf();
     if (!tab || !host.scriptFeature) return;
-    if (tab.lang !== 'python' && tab.lang !== 'craft' && tab.lang !== 'lua') { host.status(t('scriptfeat.use_here.lang'), true); return; }
+    if (tab.lang !== 'python' && tab.lang !== 'craft' && tab.lang !== 'lua' && tab.lang !== 'ts') { host.status(t('scriptfeat.use_here.lang'), true); return; }
     if (host.scriptFeature.useIn) host.scriptFeature.useIn({ lang: tab.lang, text: tab.text, name: tab.name });
   }, { csUseFeature: '1' });
   const runState = el('span', { className: 'cs-run-state', role: 'status' });

@@ -21,6 +21,10 @@ A geometry kernel is the engine that turns your history into a solid. This versi
 
 The chip near the right end of the status bar says **Mesh kernel** while it builds your part.
 
+## Name the kernel in a part
+
+A part can name its kernel, so it builds the same way wherever it is opened. In a [part script](topic:scripts-and-cli) the first line is `kernel exact` or `kernel mesh`; in Python it is `cadcraft.part.kernel("exact")`; on the command line it is `--kernel exact` or `--kernel mesh`. For a part that names a kernel, the status bar's menu changes the part (one undo step). A part that names `exact` switches the Exact Solids add-on on when it is off; the add-on then stays on until you switch it off in the menu or in Settings.
+
 ## What waits for an exact kernel
 
 An exact (B-rep) kernel keeps true circles, cylinders and cones, and smooth fillets on any edge, sweeps, lofts, surfaces, ribs, several bodies and STEP import with curved faces kept exact are built on one. (Exact STEP export does not wait for it: the mesh kernel knows each face's true surface from the sketch, and the export writes those.) Earlier lab builds of PartCraft used OpenCascade for that. Its license (the LGPL) does not fit this release, where every app is Apache-2.0 and uses only permissively licensed libraries, so it is not included. Nothing here has a date.

@@ -1,13 +1,13 @@
 ---
-title: Mô hình một chi tiết cùng Live TeamWork
-summary: Điều gì thay đổi trong PartCraft khi bạn ở trong phiên Live TeamWork từ CadCraft Studio: các đặc trưng của mọi người trong một cây, mỗi cửa sổ dựng cùng một khối đặc, hoàn tác của riêng bạn, và tham gia từ trình duyệt trong cùng mạng.
+title: Mô hình một chi tiết cùng TeamWork
+summary: Điều gì thay đổi trong PartCraft khi bạn ở trong phiên TeamWork từ CadCraft Studio: các đặc trưng của mọi người trong một cây, mỗi cửa sổ dựng cùng một khối đặc, hoàn tác của riêng bạn, và tham gia từ trình duyệt trong cùng mạng.
 keywords: live, live teamwork, studio live, cùng nhau, cộng tác, phiên, chia sẻ live, tham gia, cây đặc trưng, lịch sử, dựng lại, con trỏ, thấy nhau, tên, màu, vùng chọn, hoàn tác, máy chủ
 from: 1809b96c
 ---
 
 ## Bạn sẽ học được
 
-Điều xảy ra với một chi tiết khi nhiều người cùng mô hình hóa nó. CadCraft Studio bắt đầu và tham gia phiên Live TeamWork (Chia sẻ, Tham gia); trang này nói về chính chi tiết.
+Điều xảy ra với một chi tiết khi nhiều người cùng mô hình hóa nó. CadCraft Studio bắt đầu và tham gia phiên TeamWork (Chia sẻ, Tham gia); trang này nói về chính chi tiết.
 
 ## Mọi người cùng mô hình hóa
 

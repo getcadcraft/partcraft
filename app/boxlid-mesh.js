@@ -14,6 +14,7 @@
  * The two pieces are added to the part as two disjoint tools; the part's volume is the sum. Round shapes are facets (Curves setting).
  */
 import * as V from './vec.js';
+import { cellsOf, hasDividers, separateLids, dividerRects, lidPieces, LEAST_ROW_GAP } from './boxlid-cells.js';   // 0.16 MW.908
 import { boxlidProblem, postCentres, postTop, mountCentres, headD, sealRoom } from './boxlid.js';
 import { snapOf, slideOf, slideFacts, sealDims, latchFacts, stackOf, STACK_RIM, LATCH_SLIT } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
 import { SCREWS } from './hardware.js';
@@ -149,8 +150,16 @@ export function installBoxlidMesh(FEATURES, lib) {
       const bb = ctx.body.boundingBox();
       rimBox = { min: [...bb.min], max: [...bb.max] };
     }
+    // 0.16 MW.908: the walls between compartments, from just inside the floor to `top`, running a little into the box's walls
+    const box2 = (x0, x1, y0, y1) => cs([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    const addDividers = (solid, top) => {
+      if (!hasDividers(f)) return solid;
+      const over = Math.min(f.wall, f.floor) / 2, keep = off(opening, over);
+      const walls = dividerRects(f, over).map((q) => T(T(T(box2(...q).intersect(keep)).extrude(top - f.floor + over)).translate([0, 0, f.floor - over])));
+      return T(M.Manifold.union([solid, ...walls]));
+    };
     if (CAP_STYLES.includes(f.style)) {   // 0.15: the neck on the box and the cap over it, beside each other like every lid
-      const hollow = T(T(outer.extrude(f.height)).subtract(T(T(opening.extrude(f.height - f.floor + 1)).translate([0, 0, f.floor]))));
+      const hollow = addDividers(T(T(outer.extrude(f.height)).subtract(T(T(opening.extrude(f.height - f.floor + 1)).translate([0, 0, f.floor])))), f.height);
       const made = capSolids(M, T, f, hollow, { res });
       if (made.box.status() !== 'NoError' || made.lid.status() !== 'NoError' || made.box.isEmpty() || made.lid.isEmpty()) fail(t('boxlid.err.not_solid'));
       const q = made.lid.boundingBox();
@@ -189,8 +198,29 @@ export function installBoxlidMesh(FEATURES, lib) {
     }
     const plateOut = (f.style === 'cap' || f.style === 'both') ? off(outer, c + wallT) : screw ? gripOutline(M, T, outer, f, sd.rPlug[1])
       : snap ? off(outer, c + snap.skirtWall) : slide ? slidePlate : outer;
-    parts.push(ext(plateOut, T0, 0));
-    if (screw) {
+    // 0.16 MW.908: a lid for each compartment (or each group), in a row in their order, turned over like the one lid (so y is mirrored)
+    const lidRow = () => {
+      const flipped = ([x0, x1, y0, y1]) => box2(x0, x1, -y1, -y0);
+      const row = [], space = Math.max(f.gap / 2, LEAST_ROW_GAP);
+      let at = 0;
+      for (const piece of lidPieces(f)) {
+        const bits = [ext(T(flipped(piece.foot).intersect(outer)), T0, 0)];
+        if (f.style === 'plug') for (const cell of piece.cells) {
+          const room = T(flipped(cell).intersect(opening)), core = off(room, -c), inside = off(room, -c - wallT);
+          if (core.isEmpty()) fail(t('boxlid.err.clearance'));
+          bits.push(ext(inside.isEmpty() ? core : T(core.subtract(inside)), D, T0));
+        }
+        const one = bits.length === 1 ? bits[0] : T(M.Manifold.union(bits));
+        const q = one.boundingBox();
+        row.push(T(one.translate([at - q.min[0], -(q.min[1] + q.max[1]) / 2, 0])));
+        at += q.max[0] - q.min[0] + space;
+      }
+      return T(M.Manifold.union(row));
+    };
+    const rowLid = !opening2 && separateLids(f) ? lidRow() : null;
+    parts.push(rowLid || ext(plateOut, T0, 0));
+    if (rowLid) { /* complete: the refusals leave only plate and step for separate lids */ }
+    else if (screw) {
       const plug = T(screwPlug(M, T, sd, { z0: T0, res, ext: 0.4 }));
       parts.push(T(plug.translate([plugC[0], plugC[1], 0])));
     } else if (f.style === 'plug') {
@@ -290,6 +320,11 @@ export function installBoxlidMesh(FEATURES, lib) {
       }
       lid = T(lid.subtract(T(M.Manifold.union(holes))));
     }
+    // 0.16 MW.908: the one lid's step (and core) is cut where the dividers stand, the clearance on each side
+    if (!rowLid && !opening2 && hasDividers(f) && (f.style === 'plug' || f.style === 'both')) {
+      const zones = dividerRects(f, 1).map(([x0, x1, y0, y1], i) => (i < cellsOf(f).nL - 1 ? box2(x0 - c, x1 + c, -y1, -y0) : box2(x0, x1, -y1 - c, -y0 + c)));
+      lid = T(lid.subtract(ext(T(T(M.CrossSection.union(zones)).intersect(opening)), D + 2, T0)));
+    }
     if (lid.status() !== 'NoError' || lid.isEmpty()) fail(t('boxlid.err.not_solid'));
     // 0.15 MW.740: a flat lid with a stacking rim and no hooks is turned over, rim up, so it prints without support
     let lidUp = 0;
@@ -298,7 +333,7 @@ export function installBoxlidMesh(FEATURES, lib) {
       if (f.style === 'flat' && !latch) lid = T(T(lid.rotate([180, 0, 0])).translate([0, 0, T0]));
       else lid = T(lid.translate([0, 0, lidUp]));
     }
-    const lb = latch ? (() => { const q = lid.boundingBox(); return { min: q.min, max: q.max }; })() : plateOut.bounds();
+    const lb = latch || rowLid ? (() => { const q = lid.boundingBox(); return { min: q.min, max: q.max }; })() : plateOut.bounds();
     const lidW = lb.max[0] - lb.min[0], lidCx = (lb.max[0] + lb.min[0]) / 2, lidCy = (lb.max[1] + lb.min[1]) / 2;
     const tools = [];
     if (!opening2) {
@@ -327,6 +362,7 @@ export function installBoxlidMesh(FEATURES, lib) {
       }
       if (adds.length) boxM = T(M.Manifold.union([boxM, ...adds]));
       if (subs.length) boxM = T(boxM.subtract(T(M.Manifold.union(subs))));
+      boxM = addDividers(boxM, slide ? slide.sill : h);   // MW.908 (a sliding lid runs above them)
       if (snap) {   // the groove the bead clicks into, round the box's outside (the bead's shape, the clearance away)
         const b = snap.bead, z = h - D;
         boxM = T(boxM.subtract(ringSolid(M, T, L, f.width, f.radius, n, [[0, z], [-b, z + b], [-b, z + 2 * b], [0, z + 3 * b], [1, z + 3 * b], [1, z]])));

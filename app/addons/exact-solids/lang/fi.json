@@ -38,6 +38,7 @@
   "why.profile": "Tarkka ydin ei voinut tehdä suljettua kiintokappaletta tästä profiilista.",
   "why.fillet_variable": "Pyöristystä, jonka säde muuttuu reunaa pitkin, ei ole vielä rakennettu tarkalle ytimelle.",
   "why.chamfer_mode": "Viistoa, jossa on kaksi etäisyyttä tai kulma, rakennetaan tarkalle ytimelle vain suoralle reunalle kahden tasaisen pinnan välillä, joka päättyy osan päähän.",
+  "why.fill_surface": "Rajatäyttö leikkaa tarkasti vain tasoja ja sylinteripintoja, joten nämä pinnat leikataan niiden kolmioista.",
   "why.handover": "Kiintokappaletta ei voitu siirtää SMLib-moottorille tarkkana topologiana.",
   "why.display_open": "Tarkan kiintokappaleen kuva ei sulkeutunut.",
   "why.shell_failed": "SMLib-moottori ei voinut tehdä tästä kiintokappaleesta kuorta.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Uumaa ympyrästä, ellipsistä, splinistä tai kartioleikkauksesta ei ole rakennettu tarkalla ytimellä (suorat viivat ja kaaret ovat).",
   "why.web_bodies": "Uumaa ei ole rakennettu tarkalla ytimellä, kun osassa on useita kappaleita.",
   "why.web_corner": "Uuman käyrän kulmaa, jossa kaari ei liity naapuriinsa tangentiaalisesti, ei ole rakennettu tarkalla ytimellä.",
-  "why.web_offset": "Uuma on paksumpi kuin sen käyrän kaari on pyöreä: sen seinä kääntyisi sisäpuolelleen."
+  "why.web_offset": "Uuma on paksumpi kuin sen käyrän kaari on pyöreä: sen seinä kääntyisi sisäpuolelleen.",
+  "tool.summary.title": "Mitä tarkka rakennus tuotti",
+  "tool.summary.desc": "Onko avoin osa viimeksi rakennettu tarkkana kiintokappaleena, kuinka monta pintaa sillä on ja rakennusmäärät. Ei muuta mitään."
 }

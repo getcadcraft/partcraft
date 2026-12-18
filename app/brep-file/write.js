@@ -104,7 +104,8 @@ function mkSurf(spec, z, xHint) {
 }
 
 // ------------------------------------------------------------------------------------------------ the writer
-export function writeBrep(model, { name = 'part' } = {}) {   // (name: a BREP file holds none; kept so callers pass the part's)
+export function writeBrep(model, { name = 'part', topology = false } = {}) {   // (name: a BREP file holds none; kept so callers pass the part's) topology: the
+  // faces, wires and pcurves as worked out here, as plain data and no text (MW.948: the .3dm writer's B-reps, ../3dm-out.js)
   if (!model || !model.solids || !model.solids.length) throw new BrepWriteError('no_solid');
   edgeSeq = 0;
   const notes = [];
@@ -497,6 +498,8 @@ export function writeBrep(model, { name = 'part' } = {}) {   // (name: a BREP fi
       give(items[lowN + 2], lineRec([0, v1], [0, 1]), se.t0, se.t1, [0, v1], [0, vTop]);
     }
   }
+
+  if (topology) return { vertices: verts, faces: mdlFaces, solids: model.solids, counts, notes };
 
   // ---- the records
   const curves3 = [], curveOf = new Map();

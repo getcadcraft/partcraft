@@ -9,8 +9,8 @@
  * square to the face); any other curved neighbor is refused. The body is then warped with the same fold, self-cut and solid checks
  * as Scale face and Move face. Walls keep their surfaces; the moved faces' planes are shifted.
  *
- * Merge faces: nothing about the solid changes. The surface records under the faces of one group (flat, one plane, one outward
- * direction, joined by edges) take one name and a common `join` tag, so meshfaces.js reads their triangles as one face and draws no
+ * Merge faces: nothing about the solid changes. The surface records under the faces of one group (on one surface — a plane,
+ * cylinder, cone, sphere or torus —, facing the same way, joined by edges) take one name and a common `join` tag, so meshfaces.js reads their triangles as one face and draws no
  * edge between them. The names that went are kept on the face (`was`), so a later step that points at one finds the merged face.
  *
  * Results: { body, info: { offsetFace: … } } and { info: { mergedFaces: { groups, faces, into, gone } } }.
@@ -204,12 +204,63 @@ function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
   return { movedTri, indices: triVerts, cut, body, before };
 }
 
-/** The surface records lying under a face: of its name, and (planes) containing its centre. */
+/** The surface records lying under a flat face: of its name, and containing its centre. */
 function recordsOf(ctx, byName, name, m, tol) {
   return (byName.get(name) || []).filter(({ oid, k }) => {
     const s = ctx.toolSurfs.get(oid)[k];
     return s.type === 'plane' && Math.abs(V.dot(s.n, m.n)) > 1 - 1e-6 && Math.abs(V.dot(V.sub(m.cen, s.o), s.n)) <= tol * 20;
   });
+}
+
+/** The round surfaces Merge faces knows. */
+const ROUND = new Set(['cylinder', 'cone', 'sphere', 'torus']);
+
+/** A round face's exact surface as one plain record (from a face record of meshfaces.js, or a tool's surface record). */
+export function surfOfFace(f) {
+  if (f.type === 'cylinder') return { type: 'cylinder', o: f.axis.o, d: f.axis.d, r: f.r };
+  const s = f.surf || f;
+  if (f.type === 'cone') return { type: 'cone', o: s.o || s.axis.o, d: s.d || s.axis.d, k: s.k };
+  if (f.type === 'sphere') return { type: 'sphere', c: s.c, r: s.r };
+  if (f.type === 'torus') return { type: 'torus', c: s.c || s.axis.o, d: s.d || s.axis.d, R: s.R, r: s.r };
+  return null;
+}
+
+/**
+ * Do two records (surfOfFace) describe one surface? tol: a length in model units (the file's own where it says one); size: how
+ * far the faces reach, which turns tol into an angle for the axes. A cylinder's axis and a torus's may run either way; its origin
+ * may sit anywhere along the axis. A cone opens one way from one apex, so both must agree.
+ */
+export function sameSurface(a, b, tol, size) {
+  if (!a || !b || a.type !== b.type) return false;
+  const close = (x, y) => Math.abs(x - y) <= tol;
+  const parallel = (u, v) => V.len(V.cross(V.norm(u), V.norm(v))) * size <= tol;
+  if (a.type === 'cylinder') {
+    const w = V.sub(b.o, a.o), d = V.norm(a.d);
+    return close(a.r, b.r) && parallel(a.d, b.d) && V.len(V.sub(w, V.mul(d, V.dot(w, d)))) <= tol;
+  }
+  if (a.type === 'cone') return V.len(V.sub(b.o, a.o)) <= tol && parallel(a.d, b.d) && V.dot(a.d, b.d) > 0 && Math.abs(Math.atan(a.k) - Math.atan(b.k)) * size <= tol;
+  if (a.type === 'sphere') return V.len(V.sub(b.c, a.c)) <= tol && close(a.r, b.r);
+  if (a.type === 'torus') return V.len(V.sub(b.c, a.c)) <= tol && parallel(a.d, b.d) && close(a.R, b.R) && close(a.r, b.r);
+  return false;
+}
+
+/** Which way a round face looks: + away from its axis or centre (a boss), − toward it (a hole). Summed over its triangles. */
+function facing(B, s, j, tris) {
+  const P = B.mesh.positions, I = B.mesh.indices;
+  let sum = 0;
+  for (const ti of tris[j]) {
+    const r = triNormal(P, I, ti), mid = V.mul(V.add(V.add(r.a, r.b), r.c), 1 / 3);
+    let out;
+    if (s.type === 'sphere') out = V.sub(mid, s.c);
+    else {
+      const d = V.norm(s.d), w = V.sub(mid, s.o || s.c), h = V.dot(w, d), radial = V.sub(w, V.mul(d, h));
+      if (s.type === 'cylinder') out = radial;
+      else if (s.type === 'cone') out = V.sub(V.norm(radial), V.mul(d, s.k));
+      else out = V.sub(w, V.mul(V.norm(radial), s.R));
+    }
+    sum += r.area * V.dot(r.n, V.norm(out));
+  }
+  return Math.sign(sum);
 }
 
 function offsetStep(f, ctx, { fail, bodyFaces }) {
@@ -347,12 +398,23 @@ function mergeStep(f, ctx, { fail, bodyFaces }) {
   const picks = [...new Set(refs.map((ref) => {
     const j = findFace(B.faces, ref);
     if (j < 0) fail(t('mergefaces.err.face_gone', { face: ref.name }));
-    if (B.faces[j].type !== 'plane') fail(t('mergefaces.err.not_flat', { face: ref.name }));
+    if (B.faces[j].type !== 'plane' && !ROUND.has(B.faces[j].type)) fail(t('mergefaces.err.not_flat', { face: ref.name }));
     return j;
   }))];
-  const { tol, byName } = surfTables(ctx);
+  const { tol, byName, size } = surfTables(ctx);
   const onePlane = (a, b) => B.faces[a].type === 'plane' && B.faces[b].type === 'plane' && M[a].area > 0 && M[b].area > 0
     && V.dot(M[a].n, M[b].n) > 1 - 1e-9 && Math.abs(V.dot(V.sub(M[b].cen, M[a].cen), M[a].n)) <= tol * 4;
+  // round faces: one surface within the file's own tolerance where it says one (never under the mesh's 32-bit rounding, never
+  // over a thousandth of the body however loose a file claims to be), looking the same way
+  const tris = B.faces.map(() => []);
+  for (let ti = 0; ti < nt; ti++) if (B.triFace[ti] >= 0) tris[B.triFace[ti]].push(ti);
+  const recsNamed = (name) => (byName.get(name) || []).map(({ oid, k }) => ({ oid, k, rec: ctx.toolSurfs.get(oid)[k] }));
+  const surf = B.faces.map((fc) => (ROUND.has(fc.type) ? surfOfFace(fc) : null));
+  const fileTol = B.faces.map((fc) => Math.max(0, ...recsNamed(fc.name).map((x) => x.rec.tol || 0)));
+  const tolOf = (a, b) => Math.max(tol, Math.min(Math.max(fileTol[a], fileTol[b]), 1e-3 * size));
+  const way = new Map(), looks = (j) => { if (!way.has(j)) way.set(j, facing(B, surf[j], j, tris)); return way.get(j); };
+  const oneRound = (a, b) => surf[a] && sameSurface(surf[a], surf[b], tolOf(a, b), size) && looks(a) === looks(b);
+  const oneFace = (a, b) => onePlane(a, b) || !!oneRound(a, b);
 
   // which faces meet along an edge, and which belong to one piece of the part
   const edges = new Map(), meet = [], body = sets(B.faces.length);
@@ -366,7 +428,7 @@ function mergeStep(f, ctx, { fail, bodyFaces }) {
   if (!f.all) wanted = new Set(picks);
   else if (picks.length) wanted = new Set(B.faces.map((_, j) => j).filter((j) => picks.some((p) => body.find(p) === body.find(j))));
   const flat = sets(B.faces.length);
-  for (const [a, b] of meet) if ((!wanted || (wanted.has(a) && wanted.has(b))) && onePlane(a, b)) flat.join(a, b);
+  for (const [a, b] of meet) if ((!wanted || (wanted.has(a) && wanted.has(b))) && oneFace(a, b)) flat.join(a, b);
   const groups = new Map();
   B.faces.forEach((_, j) => { if (!wanted || wanted.has(j)) { const r = flat.find(j); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(j); } });
   const joins = [...groups.values()].filter((g) => g.length > 1);
@@ -374,7 +436,7 @@ function mergeStep(f, ctx, { fail, bodyFaces }) {
     const alone = picks.filter((j) => !joins.some((g) => g.includes(j)));
     if (alone.length) {
       const j = alone[0];
-      fail(t(picks.some((o) => o !== j && onePlane(j, o)) ? 'mergefaces.err.apart' : 'mergefaces.err.planes', { face: B.faces[j].name }));
+      fail(t(picks.some((o) => o !== j && oneFace(j, o)) ? 'mergefaces.err.apart' : 'mergefaces.err.planes', { face: B.faces[j].name }));
     }
   }
   if (!joins.length) return { info: { mergedFaces: { groups: 0, faces: 0, into: [], gone: [] } }, warning: t('mergefaces.warn.nothing') };
@@ -390,7 +452,9 @@ function mergeStep(f, ctx, { fail, bodyFaces }) {
       for (const w of B.faces[j].was || []) if (w !== name) was.add(w);
     }
     for (const j of g) {
-      const recs = recordsOf(ctx, byName, B.faces[j].name, M[j], tol);
+      const recs = surf[j]
+        ? recsNamed(B.faces[j].name).filter((x) => x.rec.type === surf[j].type && sameSurface(surf[j], surfOfFace(x.rec), tolOf(j, j), size))
+        : recordsOf(ctx, byName, B.faces[j].name, M[j], tol);
       if (!recs.length) fail(t('mergefaces.err.face_gone', { face: B.faces[j].name }));
       for (const { oid, k } of recs) changes.set(oid + ':' + k, { ...ctx.toolSurfs.get(oid)[k], name, join, was: [...was] });
     }

@@ -1,8 +1,8 @@
 {
     "app": "partcraft",
-    "version": "0.15",
-    "released_at": "2026-12-16 00:51 UTC",
-    "git": "9c00ba58c (dev had uncommitted changes)",
+    "version": "0.15.1",
+    "released_at": "2026-12-17 18:13 UTC",
+    "git": "dcbd4a1f26 (dev had uncommitted changes)",
     "libs": {
         "alfa-slab-one-font": "1",
         "arvo-font": "1",
@@ -32,8 +32,9 @@
         "three": "0.186.1",
         "three-gpu-pathtracer": "0.0.26",
         "three-mesh-bvh": "0.9.15",
+        "typescript": "5.9.3",
         "varela-round-font": "1",
         "wasmoon": "1.16.0"
     },
-    "notes": "CadCraft 0.15.0"
+    "notes": "CadCraft 0.15.1"
 }

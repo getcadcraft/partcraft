@@ -11,6 +11,7 @@ import { duplicateSheet } from './drawing-sheet-copy.js';   // MW.737
 import { listViews, findView } from './named-views.js';   // MW.737: saved views as view orientations
 const FONT_KEYS = M.FONT_KEYS;
 import { composeSheets, sheetLabel, scaleLabel, LINE_GROUP_THIN, SCALES_ALL as SCALES } from './drawing.js';
+import { wrongSideViews, backPlace } from './drawing-view-side.js';   // MW.897
 import { sectionSight, basisOf, turnFrame, frameFromCamera, PROJ_SIDES } from './drawing-views.js';
 import * as G from './gdt.js';   // 0.14 MW.405
 import { forDrawingView } from './part-annotations.js';
@@ -161,6 +162,26 @@ export function mountDrawingViews(h) {
     if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) { composeShow(); return; }
     move(id, sx, sy, g.sheet);
     status(t('draw.status.moved', { view: viewName(id) }));
+  }
+
+  // ------------------------------------------------ MW.897: a view on the wrong side of the view it was taken from
+  const sideWords = (f, d) => t(`mw897.${f.angle}.${f.from}`, { view: viewName(f.parent, d) });
+  function putBack(id) {
+    const sheet = st()?.sheet, d = drawingOf();
+    const f = sheet && wrongSideViews(d, sheet).find((q) => q.view === id);
+    const place = f && backPlace(d, sheet, f);
+    if (!place) return;
+    commitDrawing(t('mw897.undo'), (dd) => {
+      const out = pinned(dd, sheet, id, 0, 0);
+      const [dx, dy] = place.move;
+      for (const k of place.views) {
+        const m = sheet.maps[k];
+        M.setLayout(out, k, { at: [r3(m.x + m.w / 2 + dx), r3(m.y + m.h / 2 + dy)] });
+      }
+      M.setLayout(out, id, { align: place.align, free: null });
+      Object.assign(dd, out);
+    });
+    status(t('mw897.status.back', { view: viewName(id) }));
   }
 
   // ------------------------------------------------ tools: points clicked on a view
@@ -715,9 +736,11 @@ export function mountDrawingViews(h) {
   }
 
   /** Messages about this sheet: views left out, and why the flat pattern is not there. */
-  function sheetMessages(d, sheet) {
+  function sheetMessages(d, sheet, shown = null) {
     const out = [];
     if (!sheet) return out;
+    // MW.897: one line for each view on the wrong side (the selected view says it in its own panel)
+    for (const f of wrongSideViews(d, sheet)) if (f.view !== shown) out.push(msg(t('mw897.line', { view: viewName(f.view, d), why: sideWords(f, d) })));
     const flatIds = (d.views || []).filter((v) => v.type === 'flat').map((v) => v.id);
     if (sheet.omitted.some((k) => flatIds.includes(k))) out.push(msg(t('draw.err.flat', { why: st().data?.flatError || '' }), 'is-error'));
     const noRoom = sheet.omitted.filter((k) => !flatIds.includes(k) && !st().data?.missing?.includes(k));
@@ -812,6 +835,11 @@ export function mountDrawingViews(h) {
       for (const [k, key] of [[0, 'draw.panel.pos_x'], [1, 'draw.panel.pos_y']]) rows.push(field(t(key), named('pos-' + 'xy'[k], numInput(r3(centre[k]), (x) => move(id, k ? 0 : x - centre[0], k ? x - centre[1] : 0)))));
     }
     const out = [el('p', { className: 'pc-props-sub', dataset: { drawView: id } }, m ? t('draw.panel.view_is', { view: viewName(id, d), scale: scaleLabel(m.s) }) : t('draw.panel.view_not_shown', { view: viewName(id, d) })), grid(...rows)];
+    const wrong = sheet ? wrongSideViews(d, sheet).find((f) => f.view === id) : null;   // MW.897
+    if (wrong) {
+      out.push(el('div', { className: 'pc-block', dataset: { sideWarnPanel: id } }, msg(sideWords(wrong, d)),
+        el('div', { className: 'pc-actions' }, named('view-put-back', btn(t('mw897.put_back'), () => putBack(id), 'pc-btn btn-line btn-xs-cc')))));
+    }
     // breaks and broken-out sections of this view
     const breaks = (d.breaks || []).filter((b) => b.of === id);
     if (breaks.length) {

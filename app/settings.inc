@@ -44,6 +44,9 @@
     <output class="tabular" for="pcHoverEdge" data-pc-hover-out></output>
   </div>
   <p class="shell-hint-text"><?= Lang::e('mw856.hover.hint') ?></p>
+  <?php /* 0.16 MW.898 */ ?>
+  <label class="shell-check"><input type="checkbox" name="pcHiddenHover"> <?= Lang::e('mw898.label') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('mw898.hint') ?></p>
 </fieldset>
 <?php /* 0.14 MW.185: view-turn-ui.js fills and stores these */ ?>
 <fieldset data-sec-group="view" class="shell-set" data-pc-move>
@@ -213,6 +216,22 @@
   </select>
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.threads.hint') ?> <span data-pc-threads-state></span></p>
+</fieldset>
+<?php /* 0.16 MW.995: gfx-card.js; partcraft.js fills the lines */ ?>
+<fieldset data-sec-group="machine" class="shell-set" data-pc-gfx>
+  <legend><?= Lang::e('ui.settings.gfx') ?></legend>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.gfx.hint') ?></p>
+  <div class="shell-row">
+  <label for="pcGfx"><?= Lang::e('ui.settings.gfx.label') ?></label>
+  <select id="pcGfx" name="pcGfx" class="select-cc">
+    <option value="auto"><?= Lang::e('ui.settings.gfx.auto') ?></option>
+    <option value="high"><?= Lang::e('ui.settings.gfx.high') ?></option>
+    <option value="low"><?= Lang::e('ui.settings.gfx.low') ?></option>
+  </select>
+  </div>
+  <p class="shell-hint-text" data-pc-gfx-state style="overflow-wrap:anywhere"></p>
+  <p class="shell-hint-text" data-pc-gfx-reload role="status" hidden><?= Lang::e('app.settings.gfx_reload') ?></p>
+  <p class="shell-hint-text" data-pc-gfx-declined hidden><?= Lang::e('app.settings.gfx_declined') ?></p>
 </fieldset>
 <fieldset data-sec-group="machine" class="shell-set">
   <legend><?= Lang::e('ui.settings.bed') ?></legend>

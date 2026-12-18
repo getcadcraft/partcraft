@@ -1,0 +1,16 @@
+% SPDX-License-Identifier: Apache-2.0
+% Bolted flange — a library example (run it with F5; "Make a copy" to change it)
+%
+% A round flange 60 mm across and 6 mm thick with a hub, a bore, and n screw holes spaced evenly on a bolt circle.
+% Change n, R, bc or r below and run it again. Units: mm.
+clf
+R = 30; t = 6; n = 6; bc = 23; r = 2.75;   % radius, thickness, hole count, bolt circle radius, hole radius
+body = field_blend(field_cylinder([0 0 0], [0 0 t], R), field_cylinder([0 0 0], [0 0 18], 13), 2);
+body = field_subtract(body, field_cylinder([0 0 -1], [0 0 20], 8));
+for k = 1:n
+  a = 2 * pi * (k - 1) / n;
+  body = field_subtract(body, field_cylinder([bc*cos(a) bc*sin(a) -1], [bc*cos(a) bc*sin(a) t+1], r));
+end
+m = to_body(body, 0.8);
+show(m, 'name', 'Bolted flange', 'edges', false);
+fprintf('%d screw holes, volume %.0f mm^3\n', n, field_volume(body, 0.8));

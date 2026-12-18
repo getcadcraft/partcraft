@@ -358,6 +358,7 @@ The list also offers every view you saved by name with {{ui:Views}} (**Saved vie
 
 - **Drag** a view to move it. Click it to select it; the arrow keys then move it 1 mm, and {{key:Delete}} removes it (with the views made from it). {{ui:Undo}} brings it back.
 - A **projected view** (top and right from front; a section or auxiliary view from the view it was taken from) only moves along its projection line, and moving its parent takes it along. In the view's panel, **Line up** can break that (**Not lined up**), restore it (**Projected from …**), or set the view **Level with** or **Above or below** another view.
+- A view that is not lined up can end up on the wrong side of the view it was taken from: a view seen from the right belongs to the right of it in third angle, and to the left in first angle. A small warning triangle then stands beside its name on the screen (never in an exported file), and the view's panel says which side it belongs on. **Put it back** sets it on its projection line on that side with **Line up** on again, and one **Undo** returns it to where you had it.
 - **View scale** gives a view its own scale, written under it. **Middle across (mm)** and **Middle up (mm)** place it exactly.
 - A main view you delete is listed in the panel as removed, with **Show** to bring it back.
 

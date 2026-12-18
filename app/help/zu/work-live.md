@@ -1,13 +1,13 @@
 ---
-title: Yenza ingxenye ehlanganyelwe ne-Live TeamWork
-summary: Yini eshintsha ku-PartCraft lapho useseseshini ye-Live TeamWork kusuka ku-CadCraft Studio: izakhiwo zonke ogqinisweni olulodwa, wonke amawindi akha isolidi efanayo, ukuhlehlisa kwakho, nokujoyina usebhulawuzeni kunethiwekhi efanayo.
+title: Yenza ingxenye ehlanganyelwe ne-TeamWork
+summary: Yini eshintsha ku-PartCraft lapho useseseshini ye-TeamWork kusuka ku-CadCraft Studio: izakhiwo zonke ogqinisweni olulodwa, wonke amawindi akha isolidi efanayo, ukuhlehlisa kwakho, nokujoyina usebhulawuzeni kunethiwekhi efanayo.
 keywords: live, live teamwork, studio live, ndawonye, sebenzisana, iseshini, yabelana live, joyina, ihlahla lezakhiwo, umlando, ukwakha kabusha, isikhombi, ukhetho, bona omunye nomunye, amagama, umbala, ukukhetha, ukuhlehlisa, umphathi
 from: 1809b96c
 ---
 
 ## Okuzofunda
 
-Yini eyenzeka engxenyeni lapho abantu abaningana bemodela ngesikhathi esisodwa. I-CadCraft Studio iqala futhi ijoyine iseshini ye-Live TeamWork (Yabelana, Joyina); leli khasi lingokwengxenye ngokwayo.
+Yini eyenzeka engxenyeni lapho abantu abaningana bemodela ngesikhathi esisodwa. I-CadCraft Studio iqala futhi ijoyine iseshini ye-TeamWork (Yabelana, Joyina); leli khasi lingokwengxenye ngokwayo.
 
 ## Wonke umuntu umodela ngesikhathi esisodwa
 

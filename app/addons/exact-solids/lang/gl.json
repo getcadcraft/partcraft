@@ -38,6 +38,7 @@
   "why.profile": "O núcleo exacto non puido crear un sólido pechado a partir deste perfil.",
   "why.fillet_variable": "Un redondeo cuxo raio cambia ao longo da aresta aínda non se constrúe no núcleo exacto.",
   "why.chamfer_mode": "Un chafrán con dúas distancias ou cun ángulo só se constrúe no núcleo exacto nunha aresta recta entre dúas caras planas que remata onde remata a peza.",
+  "why.fill_surface": "O recheo de límite só corta con exactitude superficies planas e cilíndricas, así que estas superficies córtanse a partir dos seus triángulos.",
   "why.handover": "O sólido non se puido pasar ao motor SMLib como topoloxía exacta.",
   "why.display_open": "A imaxe do sólido exacto non se pechou.",
   "why.shell_failed": "O motor SMLib non puido crear o casco deste sólido.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Unha alma a partir dun círculo, unha elipse, unha spline ou unha cónica non se constrúe no núcleo exacto (si as liñas e os arcos).",
   "why.web_bodies": "Unha alma non se constrúe no núcleo exacto cando a peza ten varios corpos.",
   "why.web_corner": "Unha esquina na curva da alma onde un arco non se une tanxencialmente co seu veciño non se constrúe no núcleo exacto.",
-  "why.web_offset": "A alma é máis grosa do que o arco da súa curva é redondo: a súa parede volvería do revés."
+  "why.web_offset": "A alma é máis grosa do que o arco da súa curva é redondo: a súa parede volvería do revés.",
+  "tool.summary.title": "Que produciu a construción exacta",
+  "tool.summary.desc": "Se a peza aberta se construíu por último como sólido exacto, cantas caras ten e os contadores da construción. Non cambia nada."
 }

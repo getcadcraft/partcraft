@@ -81,6 +81,8 @@ export function mountWorkspaceUi(ctx) {
     both: () => settings.measureBoth !== false, setBoth: (v) => { settings.measureBoth = v; ctx.persistSettings(); },   // 0.15 MW.736
     curves: () => (ST.mode === 'assembly' ? ST.traces?.curves() || [] : ST.ws.id === 'surfaces' ? surfaceCurves() : []),   // 0.14 MW.262; 0.15: the Surfaces curves
     ownUnit: () => (ST.mode !== 'assembly' && ST.part?.sizeUnits?.unit === 'own' ? ST.part.sizeUnits : null),   // 0.15 MW.620
+    keeper: () => (ST.mode === 'assembly' ? null : ST.measured),   // 0.16 MW.899: Make parameter
+    partBuild: () => (ST.mode === 'assembly' ? null : ST.regen),
     selected: () => plateSelection(),   // 0.15: the edge or body the height label is for
     // 0.14 MW.256: Measure's own choice is kept in the part or assembly file; until one is made it follows the drawing's unit
     units: () => { const d = ST.mode === 'assembly' ? ST.asm : ST.part; return d?.measureUnits || (d?.drawing?.units ? { ...d.drawing.units, dual: undefined } : null) || (ST.mode !== 'assembly' && d?.sizeUnits ? { ...d.sizeUnits } : null); },   // 0.15 MW.620: until one is made, Measure answers in the part's unit
@@ -374,7 +376,7 @@ export function mountWorkspaceUi(ctx) {
     study: (key) => P.study(ST.part, key),
     setStudy: (key, value, label = t('app.undo.change_study')) => (host.commit(label, () => P.setStudy(ST.part, key, value), { rebuild: false }), ST.problemsSync?.()),
     downloadBlob: (name, blob, mime) => download(blob, name, mime || blob.type || 'application/octet-stream'),
-    openText: async (types) => { const [hf] = await fileHost.openFile({ types }); return hf ? { name: hf.name, text: await hf.text() } : null; },   // SU.891: a CalculiX .frd
+    openText: async (types) => { const [hf] = await fileHost.openFile({ types }); return hf ? { name: hf.name, text: /\.3dm$/i.test(hf.name) ? '' : await hf.text(), file: hf } : null; },   // MW.947: a .3dm is read as bytes; SU.891: a CalculiX .frd
     ask,
     confirm: async (title, text, yes = t('app.btn.ok')) => (await ask({ title, text, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['yes', yes, 'pc-btn btn-plot btn-xs-cc is-primary']] })) === 'yes',
     computeWorker: (modules, opts = {}) => {   // opts.threads: every call's args get the Settings thread count (compute-worker.js)

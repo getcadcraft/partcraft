@@ -3,7 +3,7 @@ title: Make toolpaths and G-code (Manufacture)
 summary: Set up stock and a work origin, choose tools, add face, pocket, contour, drill and chamfer operations by picking faces (pocket and contour also from the shapes of a sketch or a DXF, with no solid), finish the whole model in 3D (parallel, scallop), simulate the stock against the model for gouges and cycle time, and download G-code from one of the three built-in posts or one you edit yourself.
 section: tasks
 order: 140
-keywords: tool holder, holder collision, stickout, shank, holder from part, collet chuck, pattern of the setup, pattern of toolpaths, several parts, multiple parts, vise row, parts in a row, nest of the same part, places, cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time, simulator window, simulation window, pop out, second window
+keywords: fixture, fixtures, workholding, vise, vice, clamp, step clamp, block, vise around the stock, fixture library, fixture collision, tool holder, holder collision, stickout, shank, holder from part, collet chuck, pattern of the setup, pattern of toolpaths, several parts, multiple parts, vise row, parts in a row, nest of the same part, places, cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time, simulator window, simulation window, pop out, second window
 ---
 
 The Manufacture workspace turns the part into toolpaths and writes them as G-code. Most operations are **2.5-axis** milling: the tool stays vertical, walls are cut straight down and floors flat. **3D rough** and **Rest** clear curved parts in 3D ([3D roughing and rest machining](topic:rough-3d)); **Parallel** and **Scallop** finish them ([3D finishing](topic:finish-3d)). On a machine with rotary axes any operation can have a tilted tool, and two operations move the rotary axes while cutting ([4- and 5-axis machining](topic:multi-axis)). There are operations for a lathe ([Turning](topic:turning)) and for a touch probe ([Probing](topic:probing)). It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
@@ -66,7 +66,31 @@ Every cutting and linking move of each 3-axis milling and drilling operation (3D
 - A tilted or 5-axis operation says **not checked**.
 - Material over the tool counts as a hit. A path that runs under an overhang is never reported clear.
 - A very long path is sampled more coarsely, and the warning says at what spacing.
-- The check does not change the toolpath, and the holder is taken to carry on upward: the spindle, the machine, clamps and vises are not modelled. Run the program in the air first.
+- The check does not change the toolpath, and the holder is taken to carry on upward: the spindle and the machine are not modelled. Vises and clamps you add to the setup are checked ([Vises, clamps and blocks](topic:manufacture#vises-clamps-and-blocks)). Run the program in the air first.
+
+## Vises, clamps and blocks
+
+Add what holds the work to the setup, see it around the stock, and be told before posting when a toolpath would run into it. Open the {{ui:Setup}} tab; **Fixtures** is under the stock.
+
+- {{ui:Vise around the stock}} adds a vise with its jaws touching the two Y faces of the stock. {{ui:Grip depth}} is how far below the stock top the jaws end.
+- {{ui:Add vise}}, {{ui:Add clamp}} and {{ui:Add block}} add one with first sizes: a clamp on top of the stock at a corner, a block beside it. A step clamp has a length, width and height, and its bolt is a cylinder with a diameter and a height above the clamp.
+- Each has a name, its middle (X, Y) and its underside (Z) measured from the work origin, an angle about Z and its sizes, in the part's unit. {{ui:Remove}} takes it away. Each change is one undo step, and fixtures are saved in the part. Choosing another work origin does not move them off the stock; the numbers shown change.
+- {{ui:Save to library}} keeps a fixture by name in this browser, {{ui:Add from library}} puts it in another part and {{ui:Delete from library}} forgets it. While the library is empty it offers vises 100, 125 and 150 mm wide as starting points: they are round sizes, not any particular vise, so measure yours.
+- The fixtures are listed on the [setup sheet](topic:manufacture#setup-sheet-for-the-operator).
+
+### What is checked
+
+No move may touch a fixture. The cutter, and with a [holder](topic:manufacture#tool-holders) the shank and holder, are tested along every cutting move and every fast move of each 3-axis milling, drilling and probing operation, with no allowance at the sides. The warning names the fixture, the worst place and the depth; the moves are drawn red, also in the simulation window; and posting is held ([When the check finds problems](topic:manufacture#when-the-check-finds-problems)). A fixture stands once on the table: with [a pattern of the setup](topic:manufacture#the-same-part-at-more-places) the moves at every place are checked against it.
+
+The cutter, shank and holder are taken to carry on upward for ever, so a tool that passes under an overhang of a fixture is reported too. The spindle and the machine are not modelled. Fixtures are not stock: they do not change the simulation or the gouge count. Manual G-code lines, the control's own moves to and from a tool change, turning, two-sided setups, machines with rotary axes and tilted operations are not checked; the Setup tab says so, and the fixtures are still drawn. Fixtures are boxes and the bolt a cylinder: a shape of your own cannot be used as a fixture. A part cut from a sketch with no solid has no fixtures. A setup holds up to 24 fixtures. A very long toolpath is checked at wider spacing; where that spacing could step over a thin fixture, the operation says so and is not shown as clear.
+
+### Try it: a contour and a vise
+
+1. Make a block 60 × 40 × 20 mm, choose **Manufacture** and {{ui:New setup}}. On the {{ui:Setup}} tab, with {{ui:Grip depth}} at 8, choose {{ui:Vise around the stock}}. Two jaws and a base appear, the jaws against the sides of the stock.
+2. Add a {{ui:Contour}} on the block's top face, set its {{ui:Bottom Z (empty: from the model)}} to -20 and choose {{ui:Simulate}}. The operation warns that the cutter runs into the vise, gives the place and the depth, and the moves that hit are red. {{ui:Post}} would be held.
+3. Set {{ui:Bottom Z (empty: from the model)}} to -6, above the top of the jaws, and {{ui:Simulate}} again. The warning is gone.
+
+The cut at -6 does not go round the whole height of the block. To finish it, you would turn the part over or hold it another way.
 
 ## Add operations
 
@@ -83,7 +107,7 @@ Each toolbar button adds an operation and, where it needs geometry, starts picki
 | {{ui:Parallel}} | nothing (the whole model) | 3D finishing in parallel lines at any angle, following the surface with a ball, bull-nose or flat end mill. See [3D finishing](topic:finish-3d) |
 | {{ui:Scallop}} | nothing (the whole model) | 3D finishing in passes a set distance apart over the surface, so the ridge between them has the height you ask for |
 
-Select an operation in the list to change its tool, heights (clearance, retract, feed height, top, bottom), step-down, stepover, stock to leave, finishing pass, entry (helix, ramp or plunge), climb milling, tabs or cycle. {{ui:Up}} and {{ui:Down}} move it one place ({{ui:Order by tool}}, below, reorders the whole list), {{ui:Suppress}} leaves it out, {{ui:Delete}} removes it. Everything is in the undo history and saved in the part file.
+Select an operation in the list to change its tool, heights (clearance, retract, feed height, top, bottom), step-down, stepover, stock to leave, finishing pass, entry (helix, ramp or plunge), climb milling, tabs or cycle. {{ui:Up}} and {{ui:Down}} move it one place ({{ui:Order by tool}}, below, reorders the whole list), {{ui:Suppress}} leaves it out, {{ui:Delete}} removes it; to copy one or add one behind it, see **Copy, paste and reuse operations** below. Everything is in the undo history and saved in the part file.
 
 ### Order by tool
 
@@ -99,7 +123,7 @@ To stop the machine and move a clamp between two operations, or to write anythin
 
 The posted program holds, at that place, the step's name as a comment and then your lines as typed: up to 40 lines of 120 characters, with control characters taken out. The next operation then states again what it needs, as after a tool change: units and work offset, tool, spindle, coolant, positions and feed. A stop to change tools is written only when the next tool differs from the one before the step. Nothing is added around your lines, so the spindle and coolant stay as the operation before left them: put `M5` and `M9` before a stop if you reach into the machine.
 
-**Nothing reads your lines back.** They are not in the simulation or the time estimate, and they are not checked against the stock, the clamps or your machine's travel. When a line holds a movement, tool change or spindle word, the panel says **The simulation and the time do not read these lines.** A wrong line can crash a machine: read the posted file, and run it in the air first. A lathe (turning) program with a manual step, and these lines on a real machine, have not been tried.
+**Nothing reads your lines back.** They are not in the simulation or the time estimate, and they are not checked against the stock, the fixtures or your machine's travel. When a line holds a movement, tool change or spindle word, the panel says **The simulation and the time do not read these lines.** A wrong line can crash a machine: read the posted file, and run it in the air first. A lathe (turning) program with a manual step, and these lines on a real machine, have not been tried.
 
 A part that holds a manual step needs this version of PartCraft or newer to open.
 
@@ -118,7 +142,7 @@ A pocket's stepover is at most half the tool diameter, so every point of its flo
 - **Tangent line**: a straight line in line with the cut, the same length setting.
 - **None**: the tool goes down, or lifts, on the path itself.
 
-A lead stays on the air side. When you choose a kind or a start point, each lead is checked against the outline (never nearer than the tool radius plus **Stock to leave**) and against anything of the part standing higher than the cut under the tool. A lead that would cut into the part is halved up to three times and then left out, and a warning says which. It is not checked against clamps, the vise or stock left by other operations.
+A lead stays on the air side. When you choose a kind or a start point, each lead is checked against the outline (never nearer than the tool radius plus **Stock to leave**) and against anything of the part standing higher than the cut under the tool. A lead that would cut into the part is halved up to three times and then left out, and a warning says which. The lead is not shortened for a vise, a clamp or stock left by other operations; the finished toolpath is checked against the fixtures of the setup.
 
 **Start point.** **Pick start point**, then click on an outline in the view: the green dot shows where the tool goes down. Or type **Start point (% along the outline)**. **Automatic start** forgets the picked points. A picked start is kept as a share of the outline's length, so it stays put in proportion when the part changes size; when an outline is gone, the automatic start is used and a warning says so. A start picked in a corner may leave no room for a lead. With no start picked and a chosen kind that does not fit at the nearest point, the path starts mid-way along its longest side.
 
@@ -154,6 +178,17 @@ Not tested: open lines that cross themselves, and very short lines. Not built: c
 **Finish pass: leave on the wall (mm)** on a Contour is 0 (off) by default. With a value, the depth passes stand that far off the wall, then one more pass at full depth runs on the true outline at **Finish pass feed** (0 = the cutting feed), with the tabs kept. This is a different thing from **Stock to leave**, which leaves material for a later operation. It works on outside and inside cuts, not on **On the line**.
 
 **Adaptive clearing** keeps the cutter's engagement near one value. An engagement of 0.15 of the diameter is an engagement angle of about 46°: the arc of the cutter's edge in the material. An offset pocket, by contrast, cuts full width on its first pass and wraps further round in every inside corner. Between passes the tool stays down where it moves through cut air, and lifts and comes down in cut air elsewhere. The passes are worked out on a fine grid over the region (cells about a twelfth of the tool radius), so the engagement can run up to about a cell wider than set; the walls are finished exactly. A big open region makes a long program with many short moves.
+
+## Copy, paste and reuse operations
+
+Under the list of operations are {{ui:Copy}}, {{ui:Paste}}, {{ui:New operation after…}} and {{ui:Copy settings from…}}.
+
+- **Copy and paste.** Select an operation and choose {{ui:Copy}}, or press {{key:Ctrl+C}} while the operation list has the focus. Select another and choose {{ui:Paste}} ({{key:Ctrl+V}}): the copy goes after it, as **Pocket 1 (2)** if the name is taken. Elsewhere on the screen these keys keep their usual meaning. One undo takes a paste away.
+- **Into another part.** Copy in one browser window, then paste in a second window of the same site with the other part open (or open the other part in the same window). The tool comes along: a tool the part already has (same kind, diameter, flutes, lengths, holder and feed settings) is used, otherwise it is added, under the next free number if its own is taken. Your existing tools are never changed. The picked faces, edges and sketch shapes belong to the first part, so they are left behind: the status line names the operations to pick geometry for. The browser may ask to let the page read the clipboard; if you refuse, the copy made in this browser is pasted.
+- **A whole setup.** On the {{ui:Setup}} tab, {{ui:Copy setup}} takes every operation with the machine, stock and work origin. On paste, tick {{ui:Use this setup's machine, stock and origin too}} to take those as well; unticked, only the operations arrive. Ticked, this part's setup is replaced (undo brings it back). Dowel pin positions are not taken into another part.
+- **New operation after…** adds an operation of the kind you choose right behind the selected one instead of at the end.
+- **Copy settings from…** gives the selected operation the tool, heights, step-down and every other setting that both kinds have, from the operation you choose. Its geometry, name and side stay, and so does a setting the other value does not fit; the status line says how many were taken. A tool of a kind that cannot make this cut is not taken.
+- A detail bit operation copied by itself arrives as an ordinary operation on the main one's shapes. A **Manual G-code** step is copied with its lines.
 
 ## From a sketch or a DXF, with no solid
 
@@ -293,6 +328,45 @@ Every file starts with comments for the program, stock, work offset and tools. C
 
 **Check the output in your machine's own simulator before cutting, and run it in the air above the stock first.** The three built-in posts are starting points that follow the controls' documented behavior; they have not been proven on any particular machine. A post you change is yours to prove. How to write one: [Post processors](topic:post-processors).
 
+### When the check finds problems
+
+{{ui:Download G-code}}, {{ui:Post}} and {{ui:Send}} do not write a program that the checks found something in. A box says what was found, operation by operation:
+
+- **Gouges**: the tool cuts into the part, with the depth and the number of cells of the stock simulation.
+- **Holder hits**: the holder or the shank of the tool touches the stock or the part ([Tool holders](topic:manufacture#tool-holders)).
+- **Fixtures**: the tool, shank or holder runs into a vise, clamp or block ([Vises, clamps and blocks](topic:manufacture#vises-clamps-and-blocks)).
+- **Fast moves through stock**: a rapid move passes through material.
+- **Beyond the machine**: with a machine chosen, a move leaves its travel or a rotary limit ([The travel check](topic:manufacture#the-travel-check)).
+
+{{ui:Show}} selects the first operation with a problem. {{ui:Post anyway}} writes the program as usual, with one comment at its top saying how many findings were open. Operations with an error are left out of the program, as before, and switched off operations are not counted.
+
+If the operations, tools, setup or part changed after the toolpaths were made and they are still being made again (or could not be), the box says the toolpaths are older than the operations, with {{ui:Make toolpaths}} and {{ui:Post anyway}}. A program the simulation did not check (cut from a sheet with no solid, for one) is not held; the message after posting says it was not checked.
+
+The switch **Hold the G-code when the check finds problems** on the **Setup** tab is on unless you turn it off. It is saved with the part. With it off, Post and Send write the program whatever the checks found.
+
+The check works on a grid of cells and is not a proof: a program it passes still has to be tried in the air first.
+
+## Setup sheet for the operator
+
+{{ui:Setup sheet}}, beside {{ui:Download G-code}} on the **Operations** tab and beside {{ui:Post}} on the toolbar, makes a page the person at the machine can read without the CAD file. It needs toolpaths: it shows the same operations Post writes, so a switched off operation or one with an error is not in it (an operation left out for an error is named at the top).
+
+The sheet holds:
+
+- the part's name, the date, the material, the machine, the control and the program number;
+- the stock size and how far it goes beyond the part above, around and below, and the work origin in words with G54;
+- two pictures of the part in its stock, from a corner and from the top, with the origin marked;
+- the tools in the order they are first used: number, name, kind, diameter, corner radius, flutes, stick-out and holder, and which operations use them;
+- the operations in order: tool, spindle speed, cutting and plunge feed, stepdown and stepover, the deepest Z, coolant and time, with a mark where the check found something;
+- the total time, the number of tool changes, and the lowest and highest X, Y and Z the program reaches, in work coordinates.
+
+Open findings of the check (gouges, holder hits, fast moves through stock, moves beyond the machine) are listed at the top. If the toolpaths are older than the operations or the part, a line at the top says so. Each operation's time includes the tool change before it, so the times add up to the total. Lengths and feeds are in the part's unit, rounded as in the panel.
+
+Type **Notes for the operator** on the **Setup** tab (up to 400 characters: a clamp to watch, a face to check) and it is printed on the sheet. It is saved with the part.
+
+With a two-sided job each side is a page of its own. Side B starts with how to turn the stock over and lists the pin holes with their positions, diameter and depth.
+
+The sheet opens in a window of its own with {{ui:Print}} and {{ui:Save}}; Save downloads `<part> setup sheet.html`, one file that opens in any browser. In CadCraft Studio, or where the browser blocks the window, the file is downloaded at once.
+
 ## Exact STEP for the shop
 
 Under the G-code buttons on the **Operations** tab, {{ui:Exact STEP (work coordinates)}} downloads `<part>-work.step`: the part as an exact solid (true cylinders for holes and bosses, true circles for their edges) with its origin at this setup's work origin and Z along the tool axis. Those are the coordinates the G-code uses, so a shop's own CAM program or checker lines the model up with the program without moving it. The file holds the part only, not the stock or the toolpaths.
@@ -303,6 +377,7 @@ Under the G-code buttons on the **Operations** tab, {{ui:Exact STEP (work coordi
 
 - Pockets, contours, drilling and chamfers are 2.5-axis. Curved parts are roughed and finished in 3D by their own operations ([3D roughing and rest machining](topic:rough-3d), [3D finishing](topic:finish-3d)). Adaptive clearing is 2D (flat floors).
 - Tilted tools, 5-axis and 4th-axis finishing, turning and probing are there, each with limits of its own, and **none of them has been run on a machine**: see [4- and 5-axis machining](topic:multi-axis), [Turning](topic:turning) and [Probing](topic:probing).
+- [Blend](topic:finish-3d#blend) finishing runs between lines of picked edges, not sketch curves; its stepover is measured seen from the tool, and lines one above the other are refused.
 - Holders and shanks are checked for 3-axis milling and drilling with a tool that has a holder ([Tool holders](topic:manufacture#tool-holders)). Tilted, 4- and 5-axis operations, lathe holders, the spindle and the machine are not checked. A warning also appears when a cut is deeper than the flute length.
 - Feeds and speeds are starting values. A post is text you can edit, but it only decides how the moves are written; it cannot change the toolpath, add axes or know your machine ([Post processors](topic:post-processors) lists what it cannot do).
 

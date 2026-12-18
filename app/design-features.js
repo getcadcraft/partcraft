@@ -36,6 +36,7 @@
 import { readHoleShape } from './hole-shape.js';   // 0.15 MW.649
 import { t as tr } from './i18n.js';
 import { inchFormOf, threadDims, THREAD_TABLES, TAPER_FORMS, gaugeLength, threadCallout as inchCallout } from './threads.js';   // 0.14 MW.254
+import { readCurveItem } from './path-joined.js';   // 0.16 MW.943: a Surfaces curve as part of a Sweep's path
 import { readSpot } from './named-spots.js';   // 0.14 MW.270
 import { goodBody, bodyFeatures } from './bodies.js';   // 0.15 MW.723
 import { SCREW_SIZES, isSize, FITS, SCREW_FIELDS, NEW_KINDS, nutDefaults, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
@@ -262,7 +263,7 @@ export function readDesign(f, g, c) {
       need(num(f.scale ?? 1, 1e-3, 1e3), 'model.file.bad.the_end_scale');
       need(f.twist === undefined || num(f.twist, -3600, 3600), 'model.file.bad.the_twist');   // 0.14 MW.226
       need(f.helix === undefined || (typeof f.helix === 'string' && c.types.get(f.helix) === 'helix'), 'model.file.bad.the_helix_path');   // 0.14 MW.536
-      Object.assign(g, { sketch: f.sketch, path: wrap(() => R.list(f.path, R.pathItem, 200, 'model.file.list.the_path'), 'model.file.in.its_path'), op: f.op, orient: f.orient,
+      Object.assign(g, { sketch: f.sketch, path: wrap(() => R.list(f.path, (it) => (it && typeof it.curve === 'string' ? readCurveItem(it) : R.pathItem(it)), 200, 'model.file.list.the_path'), 'model.file.in.its_path'), op: f.op, orient: f.orient,
         binormal: opt(f.binormal, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), guide: opt(f.guide, (v) => R.list(v, R.pathItem, 200, 'model.file.list.the_guide'), 'model.file.in.its_guide'), scale: f.scale ?? 1 });
       if (f.twist) g.twist = f.twist;   // written only when used
       if (f.helix) g.helix = f.helix;   // 0.14 MW.536: written only when used
@@ -282,6 +283,13 @@ export function readDesign(f, g, c) {
       }, 100, 'model.file.list.the_section_list'), 'model.file.in.its_sections');
       Object.assign(g, { op: f.op, ruled: f.ruled === true });
       if (f.rails !== undefined && f.rails !== null) { const r = wrap(() => R.list(f.rails, R.pathItem, 200, 'model.file.list.the_rail_list'), 'model.file.in.its_guide_rails'); if (r.length) g.rails = r; }
+      for (const k of ['startCond', 'endCond']) {   // how the loft leaves its first and last section (loft-guided.js)
+        const c = f[k];
+        if (c === undefined || c === null) continue;
+        need(c.kind === 'square' || c.kind === 'tangent', 'model.file.bad.the_loft_end');
+        need(num(c.strength ?? 1, 0.05, 10), 'model.file.bad.the_loft_end');
+        g[k] = { kind: c.kind, strength: c.strength ?? 1 };
+      }
       if (f.railTol !== undefined) { need(num(f.railTol, 1e-7, 10), 'model.file.bad.the_rail_tolerance'); g.railTol = f.railTol; }
       return true;
     case 'draft':
@@ -404,6 +412,7 @@ export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'f
 /** 0.14 MW.549: an extrude or cut along a line (an older reader would build it square to the sketch). */
 export const usesExtrudeDir = (part) => part.features.some((f) => f.type === 'extrude' && !!f.dir);
 /** 0.14 MW.536: a sweep whose path is a Helix feature (an older reader would not know the field and build the sweep along nothing). */
+export const usesSweepCurve = (part) => part.features.some((f) => f.type === 'sweep' && (f.path || []).some((it) => typeof it.curve === 'string'));   // 0.16 MW.943
 export const usesSweepHelix = (part) => part.features.some((f) => f.type === 'sweep' && !!f.helix);
 export const usesTwist = (part) => part.features.some((f) => (f.type === 'extrude' || f.type === 'sweep') && !!f.twist);
 

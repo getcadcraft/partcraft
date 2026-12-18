@@ -3,7 +3,7 @@ title: Measure distances, angles and mass
 summary: Click two things in the view for the minimum distance, angle and ΔX ΔY ΔZ; measure from any spot on a face; read an edge's length, a hole's diameter, a face's area and boundary lengths, an arc in a section cut or a point's coordinates, in metric and inches; get volume, mass, center of mass and inertia of a part or an assembly; in the lab, slice a part at a height for the outlines and area of the cut.
 section: tasks
 order: 125
-keywords: spot on a face, boundary length, outline length, hole perimeter, both units, metric and inches, arc in a section, section arc, point across, angle to axis, angle to x, above plate, below plate, height over the plate, how high is an edge, height of a body, above the plate, below the plate, slice, slice at a height, cross section, cross-sectional area, section area, area of a cut, outline of a cut, perimeter, heights table, sliceAt, slice_at, measure, distance, minimum distance, angle, length, radius, diameter, area, coordinates, delta, inspect, mass properties, mass, weight, center of mass, centre of mass, inertia, moment of inertia, density, material, inches, fractions, feet and inches, imperial, units, total length, several edges, add up edges
+keywords: spot on a face, boundary length, outline length, hole perimeter, both units, metric and inches, arc in a section, section arc, point across, angle to axis, angle to x, above plate, below plate, height over the plate, how high is an edge, height of a body, above the plate, below the plate, slice, slice at a height, cross section, cross-sectional area, section area, area of a cut, outline of a cut, perimeter, heights table, sliceAt, slice_at, measure, distance, minimum distance, angle, length, radius, diameter, area, coordinates, delta, inspect, mass properties, mass, weight, center of mass, centre of mass, inertia, moment of inertia, density, material, inches, fractions, feet and inches, imperial, units, total length, several edges, add up edges, make parameter, keep a measurement, measured parameter, stop measuring
 ---
 
 **Measure** works on the model in every workspace (Design, Form, Simulation, Generative, Manufacture) and in an assembly. It is in the **View** group's {{ui:Views}} menu, or press {{key:M}}. A card opens over the top left of the view.
@@ -45,6 +45,25 @@ Click a second item. The card adds:
 - **ΔX, ΔY, ΔZ** from the first closest point to the second.
 - **Angle** between two flat faces (between their normals, 0–180°), between two straight edges or axes (0–90°), or between an edge and a face.
 - **Gap between the planes** for two parallel flat faces, **Center to center** for two circles or holes, **Axis to axis** for two parallel holes or cylinders.
+
+## Keep a measurement as a parameter
+
+In the lab. A size you measured can stay in the [parameter table](topic:parameters) and follow the part.
+
+1. Measure it: click an edge (its length, or a circle's diameter or radius), two faces (the distance or the angle between them), or two corners, edge middles or circle centers.
+2. Press {{ui:Make parameter}} under the result. Choose what to keep in {{ui:Keep}}, give it a name such as `gap`, and press {{ui:Make parameter}}. {{key:Mod+Z}} takes it back in one step.
+3. Use the name in any size box or formula: an extrude can be `gap - 0.4`.
+
+After every rebuild PartCraft measures it again. When the part changes so that the value moves, the new number is written and the part is built once more, so what uses it follows in the same step.
+
+- In the table it is marked {{ui:measured on the part}} and has no box to type in. {{ui:Show}} highlights what it measures; {{ui:Stop measuring}} makes it a typed parameter with its last value.
+- Because it follows the part, a typed value, a slider, a configuration, a design table or a sweep cannot set it. Change what it measures.
+- Two faces are kept, not the places you clicked on them. A single spot on a flat face has no size to keep. A whole body, an arc of a section cut and parts in an assembly cannot be kept.
+- If a feature that the measurement depends on also uses the parameter, the value may never settle. PartCraft stops after three extra rebuilds, keeps the last number and says so in Problems.
+- If what was measured is deleted, the parameter keeps its last value and Problems says so.
+- Values are measured in millimeters (degrees for angles) to the nearest millionth. Without Exact Solids, a distance that involves a curved face is taken from the facets.
+- Measuring happens in PartCraft as you work on the part. The command line and a parameter sweep build with the last measured number.
+- A part with a measured parameter is saved as a newer file version, so an older PartCraft does not open it.
 
 ## Arcs in a section cut
 

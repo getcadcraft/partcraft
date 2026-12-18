@@ -1,0 +1,12 @@
+% SPDX-License-Identifier: Apache-2.0
+% Gyroid block — a library example (run it with F5; "Make a copy" to change it)
+%
+% A gyroid (a smooth surface that repeats in all three directions) with a wall, cut to a 30 mm cube: a light filling
+% that drains and prints without supports in many directions. Change the cell size or the wall. Units: mm.
+clf
+L = 30; cell = 15; wall = 1.6;
+box = field_box([0 0 0], [L L L] / 2);
+body = field_intersect(tpms('gyroid', cell, wall), box);
+m = to_body(body, 0.6);
+show(m, 'name', 'Gyroid block', 'edges', false);
+fprintf('%.0f %% of the cube is material\n', 100 * field_volume(body, 0.6) / L^3);

@@ -44,6 +44,9 @@ const cell = (items) => ({ t: 'cell', shape: [items.length ? 1 : 0, items.length
 /** Paths are written with /current/ so bin/release-app.php pins them to the version of the day. */
 export const VENDOR = {
   h5wasm: '/assets/vendor/h5wasm/0.10.3/hdf5_hl.js',
+  manifold: '/assets/vendor/manifold-3d/3.5.4/manifold.js',             // MW.932: cut() in scripts
+  typescript: '/assets/vendor/typescript/5.9.3/typescript.mjs',        // MW.932: the type check (about 9 MB, only when a TypeScript script is checked)
+  typescriptLib: '/assets/vendor/typescript/5.9.3/lib.script.d.ts',
   wasmoonJs: '/assets/vendor/wasmoon/1.16.0/index.js',
   wasmoonWasm: '/assets/vendor/wasmoon/1.16.0/glue.wasm',
   cpythonWasm: '/assets/vendor/cpython-wasi/3.14.7/python.wasm',          // Python (0.5: CPython for WASI, cs-lang-python.js)
@@ -65,6 +68,13 @@ export function vendorUrl(key) {
   const u = new URL('../../../..' + p, base);   // dev/ → partcraft/ → apps/ → assets/ → public_html/
   if (u.protocol === 'file:') return { url: u.href, path: decodeURIComponent(u.pathname) };
   return { url: u.href, path: u.href };
+}
+
+let solids = null;
+/** manifold-3d for cut(), loaded once. */
+export function loadSolids() {
+  if (!solids) solids = import(vendorUrl('manifold').url).then(async (mod) => { const m = await mod.default(); m.setup(); return m; }).catch((e) => { solids = null; throw e; });
+  return solids;
 }
 
 let H5 = null, h5Loading = null;

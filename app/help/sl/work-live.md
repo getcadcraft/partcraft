@@ -1,13 +1,13 @@
 ---
-title: Model enega dela skupaj s Live TeamWork
-summary: Kaj se spremeni v PartCraft med sejo Live TeamWork iz CadCraft Studio: vse značilke v enem drevesu, vsako okno izdela isto telo, vaša lastna razveljavitev in pridružitev iz brskalnika v istem omrežju.
+title: Model enega dela skupaj s TeamWork
+summary: Kaj se spremeni v PartCraft med sejo TeamWork iz CadCraft Studio: vse značilke v enem drevesu, vsako okno izdela isto telo, vaša lastna razveljavitev in pridružitev iz brskalnika v istem omrežju.
 keywords: v živo, live teamwork, studio v živo, skupaj, sodelovanje, seja, deli v živo, pridružitev, drevo značilk, zgodovina, ponovna izdelava, kazalec, drug drugega, imena, barva, izbor, razveljavitev, gostitelj
 from: 1809b96c
 ---
 
 ## Kaj se boste naučili
 
-Kaj se zgodi z delom, ko ga več ljudi modelira hkrati. CadCraft Studio začne in se pridruži seji Live TeamWork (**Deli**, **Pridruži se**); ta stran govori o samem delu.
+Kaj se zgodi z delom, ko ga več ljudi modelira hkrati. CadCraft Studio začne in se pridruži seji TeamWork (**Deli**, **Pridruži se**); ta stran govori o samem delu.
 
 ## Vsi modelirajo hkrati
 

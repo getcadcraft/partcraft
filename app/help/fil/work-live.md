@@ -1,13 +1,13 @@
 ---
-title: I-model ang isang part kasama ang Live TeamWork
-summary: Ano ang nagbabago sa PartCraft habang nasa Live TeamWork session ka mula sa CadCraft Studio: lahat ng feature sa iisang tree, bawat window ay bumubuo ng parehong solid, sarili mong undo, at pagsali mula sa browser sa parehong network.
+title: I-model ang isang part kasama ang TeamWork
+summary: Ano ang nagbabago sa PartCraft habang nasa TeamWork session ka mula sa CadCraft Studio: lahat ng feature sa iisang tree, bawat window ay bumubuo ng parehong solid, sarili mong undo, at pagsali mula sa browser sa parehong network.
 keywords: live, live teamwork, studio live, magkasama, collaborate, session, share live, join, feature tree, history, rebuild, cursor, pointer, makita ang isa't isa, pangalan, kulay, selection, undo, host
 from: 1809b96c
 ---
 
 ## Ano ang matututunan mo
 
-Ano ang nangyayari sa isang part habang sabay-sabay itong minomodelo ng ilang tao. Sinisimulan at sinasalihan ng CadCraft Studio ang Live TeamWork session (Share, Join); tungkol sa mismong part ang pahinang ito.
+Ano ang nangyayari sa isang part habang sabay-sabay itong minomodelo ng ilang tao. Sinisimulan at sinasalihan ng CadCraft Studio ang TeamWork session (Share, Join); tungkol sa mismong part ang pahinang ito.
 
 ## Lahat ay nagmo-model nang sabay
 

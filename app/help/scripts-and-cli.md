@@ -3,16 +3,19 @@ title: Scripts and the command line
 summary: The PartCraft script format (.pcscript) that writes a whole part as readable text, the grammar of that format for a language model, and the partcraft command line tool that builds, changes, rolls back and checks parts without the screen.
 section: reference
 order: 60
-keywords: script, pcscript, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output, script guides, craftscript examples
+keywords: script, pcscript, one line, one-line chain, pipe, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output, script guides, craftscript examples
 ---
 
 Careful modeling is more about discipline than about buttons. A part written as text can be read, reviewed, compared line by line and rebuilt by a script. PartCraft goes both ways: any part can be written as a script, and a script builds the part. If you write parts as code in another tool, see [Coming from other code CAD](topic:coming-from-code-cad).
 
 ## In the app
 
+To see and edit the open part as text while you model, use the [Code view](topic:code-view): the same script, in step with the model both ways.
+
 On the {{ui:Parameters}} tab, under **Script**:
 
 - {{ui:Save as script}} downloads the open part as `<name>.pcscript`.
+- {{ui:Save as one line}} downloads a simple part as a one-line chain (see **One-line chains** below); for any other part it says why not.
 - {{ui:Open script}} builds a part from a `.pcscript` file. A mistake is reported with its line number and nothing is replaced.
 - {{ui:Record}} starts recording; see **Record steps** below.
 - {{ui:Save the grammar…}} downloads two files that describe the script language: see **A grammar for language models** below.
@@ -27,9 +30,19 @@ Press {{ui:Record}} under **Script**, model as usual, then press {{ui:Stop}}. Th
 - {{ui:Save steps}} saves a `.pcscript` file that opens on its own with {{ui:Open script}}: it holds the steps the recording needs and everything those need, then the recorded steps. Steps nothing recorded leans on (a hole in the box, say) are left out. Comment lines at the top say which is which.
 - {{ui:Discard}} closes the box. Opening another part ends a recording with no box. A recording is not saved in the part file.
 
-Not recorded: view moves and selections. The text is for reading, keeping and pasting; it is not played back onto another part.
+Not recorded: view moves and selections. The part script text is for reading, keeping and pasting.
+
+### The steps as Python
+
+Choose {{ui:Python}} under {{ui:Language}} in the box to get the same steps as a Python script for the Python panel (the Python scripting add-on): parameters first, then the steps in history order with their names. {{ui:Copy}} copies it, and {{ui:Save as .py}} saves it as a file. Paste it into the panel and press Run: on an empty part, steps recorded from an empty part give the same body.
+
+- Steps from before {{ui:Record}} that the script needs, or changes, have to be in the part already. The script finds them by name.
+- A step the Python tools cannot make (a sketch with splines, ellipses or text, an imported body, an add-on step) becomes a line `# not recorded: <kind> <name>`, and so does every step that needs it. The box says how many there are.
+- Reference dimensions, sketch colors and parameter notes are not written.
 
 ## The script format
+
+A script can name the kernel it is built on, in its first line: `kernel exact` or `kernel mesh` (after `pcscript 1` when that line is there). `exact` is [Exact Solids](topic:solid-kernels), `mesh` the default kernel. Opening a script that says `kernel exact` switches the Exact Solids add-on on if it is off, says so in the status line, and the add-on stays on afterwards. `kernel mesh` builds that part on the default kernel even while the add-on is on. The line is saved with the part, and the kernel menu in the status bar changes it. A script without the line follows the menu. In Python, `cadcraft.part.kernel("exact")` sets the same line.
 
 ```
 pcscript 1
@@ -91,6 +104,80 @@ The rules:
 - Settings the format has no words for are written `json` and a value; they are read back as they are.
 
 Saved from the app, the script includes every setting, so it opens as the same part. An imported STEP solid is written inside the script from the app, and as a separate `.step` file named by `step-file` from the command line.
+
+## One-line chains
+
+A simple part fits on one line: a start shape, then operations, read left to right (in the lab). Type the line in a text editor, save it as a `.pcscript` file, then on the {{ui:Parameters}} tab, under **Script**, press {{ui:Open script}} and pick the file.
+
+```
+box 40 30 10 | round 2 | shell 1.5 | cut (cylinder 5 20 | move 10 0 0)
+```
+
+This makes a box with rounded edges, hollows it with the top open and drills it. Each link is an ordinary step in the history (Shape, Fillet, Shell, Shape), so you can select a step and change its numbers in {{ui:Properties}} as usual.
+
+| Write | What it does |
+|---|---|
+| `box L W H`, `cube S` | Start shapes. Sizes are millimeters; a parameter or an equation without spaces (`w/2`), or one in brackets (`(w - 4)`), works too. |
+| `cylinder D H`, `cone D D2 H`, `sphere D`, `torus D d`, `tube D wall H`, `pyramid sides D H`, `wedge L W H`, `ellipsoid D D2 H` | The other start shapes. `D` is a diameter. |
+| `prism x,z x,z x,z H` | A start shape from your own outline: corner points on the ground, then the height. It makes a sketch and an Extrude. |
+| `move x y z`, `turn a`, `scale s` | Place and size the shape before it: millimeters along X, Y (up) and Z, degrees about the up axis, and a factor on its sizes (its place stays). They add no step. |
+| `hole d x z` | A hole right through, along the up axis, at `x z` (the middle when left out). It makes a sketch and a Hole. |
+| `round r`, `bevel d` | Fillet or chamfer all sharp edges. Name some with a rule: `round 2 top`, `bevel 1 vertical`, `round 1 where of top and straight`. |
+| `shell t` | Hollow to wall thickness `t`, open at the top. `shell 1.5 open bottom` or `shell 1.5 open facing +x` opens another face instead; `out` at the end builds the wall outward. |
+| `cut (shape)`, `add (shape)`, `common (shape)` | Subtract, join, or keep what overlaps. The shape inside the brackets takes `move`, `turn`, `scale`, `row` and `ring`. To round or hollow a cut, do it after the cut. It stands where it would stand on its own, so a cylinder rises from its point. |
+| `mirror x` | Mirror the body across the plane that flips that axis. |
+| `row n spacing x`, `ring n` | Repeat the last cut, add, common or hole in a line, or around the up axis (`ring 6 180` covers 180 degrees). |
+
+- The picks are the rules in **Pick faces and edges by rule** below.
+- A shell needs an opening, so `shell` with no `open` opens the top.
+- A step may end with a name in quotes: `box 40 30 10 "Base"`. A bar inside quotes does not split the line.
+- `part` and `param` lines may stand above a chain, and chain lines may stand beside steps written out in full. A chain takes no indented settings.
+- A mistake names the step, the column and the word, and suggests the nearest word the chain knows.
+
+{{ui:Save as one line}} and `partcraft to-script <part> -o part.pcscript --chain` write a part as one line. They do so only when a chain can say everything the part keeps: a part with sketches, edges picked one by one, tables or expectations is refused with the reason, and nothing is lost.
+
+`partcraft build` writes a STEP file from a chain. The exact (OpenCascade) build has no ready shapes, so such a part is built with Exact Solids, which uses the default kernel for the shapes it cannot make: the STEP is then faceted, and the command says so.
+
+## Components
+
+A component is a named piece of model with its own inputs. A script writes it once and places it as often as it likes (in the lab).
+
+```
+pcscript 1
+component Standoff(height = 10 in 2..80, bore = 3.4)
+sketch Ring
+  on top
+  point c 0, 0
+  circle outer c 4
+  circle inner c bore / 2
+extrude Body
+  sketch Ring
+  depth = height
+end
+use Standoff(height = 8) at (0, 0, 0)
+use Standoff(height = 8) at (30, 0, 0)
+use Standoff(height = 16) at (0, 0, 30)
+use Standoff(height = 16) at (30, 0, 30)
+```
+
+- `component Name(…)` starts a definition and `end` closes it. The words `component`, `use`, `import` and `end` count only at the left edge of a line.
+- An input is `name = number`, `name = number in low..high`, `name = yes` / `no`, or a choice such as `style = round in round|square` (the first word is the value it has unless `use` gives another). The steps inside use the names in numbers and expressions. For a choice, `style` is the position of the picked word (0, 1, 2 …) and `style_square` is 1 when `square` is picked, so `buildWhen "style_square"` switches a step on for it. A step with `buildWhen "name"` is switched off when a yes/no input is `no`. A component sees its inputs only, not the part's parameters.
+- `use Name(input = value)` places it. Inputs left out keep their values. A value may be an expression of the part's parameters; when those change, the instance is built again.
+- `at (x, y, z)` moves it, in millimeters (Y is up). `turned (a, b, c)` turns it first, in degrees about X, then Y, then Z. `as Label` names it; otherwise the names are `Standoff1`, `Standoff2` and so on.
+- A component may use another component. It may not use itself.
+- `import "library.pcscript"` takes the components written in that file. With {{ui:Open script}}, select the script and the files it names together.
+
+In the history, each `use` is one folded step with the instance's name. Open it to see the steps inside; their names, and so the names of their faces, start with the instance's name. Select the folder or a step in it, and {{ui:Properties}} shows the instance's inputs, position and turn. Changing one rebuilds that instance only. **This replaces changes made by hand to the steps inside it.** {{ui:Ungroup}} turns an instance into ordinary steps.
+
+{{ui:Save as script}} writes the components and `use` lines back. An instance whose steps were changed by hand is written out step by step instead, so nothing is lost.
+
+To change a definition, edit its text in the [Code view](topic:code-view) or in your script file; there is no on-screen editor for it. A script holds up to 100 components, each with up to 30 inputs, and components may use each other up to eight levels deep. Components add no setting and change none. For a worked example with pictures, see [Build a mounting deck from script components](topic:script-components).
+
+Identical components are built once. Instances of the same component with the same input values share one built body, each placed at its own position under its own step names. A part with 200 standoffs in three heights builds three. After a rebuild the status line says how many were built and how many were reused. Changing one instance builds that one; changing the definition builds every distinct one again. An instance is built step by step when it cannot be copied, for example when a later step refers to it, when you changed its steps by hand, or when a cut in it reaches material made before it. Select a step of an instance to find, in Properties, {{ui:Reuse identical components}} and {{ui:Clear cache}}. Reuse works with the standard kernel and lasts until you close the page. Switching {{ui:Reuse identical components}} off builds every instance on its own and gives the same part; {{ui:Clear cache}} forgets the built bodies and builds them again. The switch is on again when the page is next opened.
+
+What reuse does not do: the exact kernels build every instance on its own. A component used inside another component is built as part of the outer one, so the same inner component in two different outer components is built in each. An instance that an equation refers to is built step by step too. At most 200 different builds are kept, fewer when they are very detailed; the oldest are dropped first. Reuse shortens building the steps only: naming the faces, drawing the part and listing the history still take longer the more instances there are.
+
+Limits of a moved or turned instance: it may hold sketches, extrudes, revolves, holes, linear and circular patterns, mirrors, fillets, chamfers and shells. A sketch in it may sit on a base plane, a fixed plane, or the start or end face of an extrude that adds material. Its sketches keep their shape but not their relations, because the inputs drive them. A through cut, and a fillet or shell picked by rule, act on the whole part, not only on the instance.
 
 ## Pick faces and edges by rule
 
@@ -174,25 +261,76 @@ The grammar and the schema are checked here against PartCraft's own scripts. The
 
 The tool runs on a computer with Node.js 24, from a copy of the CadCraft source: `node tools/partcraft-cli/partcraft.mjs <command>`. It is a developer tool and uses the same modules as the app. Parts are `.partcraft.json` files or `.pcscript` scripts.
 
+`build`, `run`, `check` and `variants` take `--kernel exact` or `--kernel mesh`; an unknown name is refused and the kernels are listed. Without the option, the part's own `kernel` line holds, and a part without one is built as before (OpenCascade, or the mesh kernel when that does not load). `mesh` writes a faceted STEP; `exact` writes true surfaces. A part that Exact Solids cannot build is built whole on the mesh kernel, and the output says which feature and why.
+
 | Command | What it does |
 |---|---|
 | `info <part>` | Features, parameters, rollback bar, the built solid's volume and size, and each `expect` line met or not |
 | `params <part>` | Every parameter and equation with its value |
 | `set <part> width=150 Base.depth==thick` | Forward: change parameters, link numbers (`==` or an expression), set plain numbers |
 | `drive <part> Base.depth=12` | Backward: solve the parameter behind a driven number (`--prefer width` picks one) |
-| `build <part> --out x.step` | Writes `.step`, `.stl`, `.3mf`, `.json`, `.pcscript` or a macro (`.swb`) |
+| `build <part> --out x.step` | Writes `.step`, `.stl`, `.3mf`, `.glb`, `.json`, `.pcscript` or a macro (`.swb`) |
+| `run part.py --out x.step` | Runs a [Python part script](topic:craftscript-python) and writes `.step`, `.stl`, `.3mf`, `.glb` (meters, Y up), `.json` or `.pcscript`; repeat `--out` for several files. Several scripts at once: `run a.py b.py --out-dir d --format step,stl` (Python is loaded once). `--part file` starts from a part, `--kernel` picks the kernel |
 | `build <part> --table sizes.csv --out-dir sizes [--strict-rules]` | One file per design table row. Each row is checked against the part's [rules](topic:design-tables); with `--strict-rules` a row that breaks one fails instead of being built |
 | `variants <part> --out-dir d` or `--zip f.zip` | Every configuration as STEP, IFC, DWG and a preview, a variants table and a library item (`--only "A,B"`, `--formats step,ifc,dwg,preview`, `--no-item`); see [Make a variant pack](topic:variant-pack) |
 | `script <in.pcscript> -o part.json` | Script to part |
 | `to-script <part> -o part.pcscript` | Part to script |
 | `grammar --out-dir d` | Writes `pcscript.gbnf` and `pcscript.schema.json`, the same two files as {{ui:Save the grammar…}} |
 | `guides [<name>]` | Four short guides for writing a script: profile and extrude, patterns, holes and rounds, checking the result. With no name it lists them; with a name it prints the advice and an example script. Save that output as a `.craft` file and `run` it |
-| `run <script.craft>` | Runs a [CraftScript](topic:craftscript) file without the screen (`--part <file>` opens a part for it) |
+| `run <script.craft>` | Runs a [CraftScript](topic:craftscript) file without the screen (`--part <file>` opens a part for it). `.lua` and [`.ts`](topic:craftscript-typescript) files run the same way (a TypeScript file is type-checked first; `--no-check` skips that); several files run one after another in one workspace; `--lang craft`, `lua` or `ts` names the language when the ending does not |
 | `rollback <part> [<feature>]`, `forward <part> [--end]` | Move the rollback bar in the file |
-| `report <file> [--json]` | The [Open report](topic:open-report) of an STL, OBJ, 3MF, STEP, B-rep, 3DM or DXF file, or the one kept in a part file: prints it, exits 1 when there are errors, 0 otherwise |
+| `report <file> [--json]` | The [Open report](topic:open-report) of any file PartCraft opens (see [the formats](topic:scripts-and-cli#formats-the-command-line-reads-and-writes)), with the format's support level: what was read, what was left out, what is wrong with the result. For a part file, the report kept in it. Exits 1 when there are errors, 0 otherwise. `--json` carries the report and `support` |
+| `convert <in> <out>` | Writes a readable part file as `.step`, `.stl`, `.3mf`, `.glb`, `.3dm` or `.partcraft.json`; the ending of `<out>` names the format. Exits 1 when the file cannot be read or has no body to write, 2 for an ending it does not write |
+| `formats [--json]` | Every format with its support level, for reading and writing |
 | `check <part> [--strict] [--report dir]` | The discipline check (below), including the part's `expect` lines. With `--report dir` it also writes a report, four pictures and a STEP file (see [The report](topic:scripts-and-cli#the-report)) |
 
 `build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong. A script is never rewritten in place: give `-o` to save a changed copy.
+
+## Formats the command line reads and writes
+
+`report` and `convert` open a file the way {{ui:File}} › {{ui:Open}} does. To check or convert a folder of files, call them in a loop, for example `for f in supplier/*.ipt; do node tools/partcraft-cli/partcraft.mjs convert "$f" "${f%.*}.step"; done`. `formats` prints this table:
+
+| Format | Extensions | Support level | Testing | Written by `convert` |
+|---|---|---|---|---|
+| PartCraft part | `.partcraft.json` | Bodies with their history | Good | PartCraft part |
+| PartCraft script | `.pcscript` | Bodies with their history | Good |  |
+| STEP (AP203, AP214, AP242) | `.step` `.stp` `.p21` `.stpz` | Bodies with colors | Good | Exact surfaces where the source has them |
+| STL | `.stl` | Bodies only | Good | Triangles |
+| 3MF | `.3mf` | Bodies only | Good | Triangles |
+| GLB (binary glTF) | `.glb` | Not read |  | Triangles |
+| 3DM (Rhino) | `.3dm` | Bodies only | Partial | Exact surfaces where the source has them |
+| OBJ | `.obj` | Bodies only | Good |  |
+| PLY | `.ply` | Bodies only | Early |  |
+| BREP (OpenCASCADE) | `.brep` `.brp` | Bodies only | Early |  |
+| NASTRAN bulk data | `.nas` `.bdf` `.dat` | Bodies only | Early |  |
+| DXF | `.dxf` | A sketch | Partial |  |
+| DWG (3D content) | `.dwg` | Bodies only | Partial |  |
+| .sc design | `.sc` `.solidcraft` | Bodies with colors | Early |  |
+| KiCad board | `.kicad_pcb` | Bodies only | Partial |  |
+| FreeCAD | `.fcstd` | Bodies only | Good |  |
+| SolidWorks part and assembly | `.sldprt` `.sldasm` | Bodies only | Partial |  |
+| Fusion design | `.f3d` `.f3z` | Bodies with colors | Good |  |
+| Solid Edge | `.par` `.psm` `.asm` | Bodies only | Partial |  |
+| Inventor | `.ipt` `.iam` | Bodies with names | Early |  |
+| CATIA V5 part | `.CATPart` | Bodies only | Early |  |
+| Creo part | `.prt` `.asm` | Bodies only | Early |  |
+| NX part | `.prt` | Bodies only | Early |  |
+| Alibre part | `.ad_prt` | Bodies only | Early |  |
+| IGES | `.igs` `.iges` | Bodies only | Partial |  |
+| OpenUSD | `.usd` `.usda` `.usdc` `.usdz` | Bodies only | Partial |  |
+| ACIS / ShapeManager | `.sat` `.sab` `.smt` `.smb` | Bodies only | Early |  |
+| Parasolid transmit | `.x_t` `.x_b` `.xmt_txt` `.xmt_bin` | Bodies only | Early |  |
+| IronCAD | `.ics` | Bodies only | Early |  |
+| 3D XML | `.3dxml` | Bodies only | Early |  |
+| Creo View | `.pvz` | Bodies only | Early |  |
+| eDrawings | `.eprt` `.easm` | Bodies only | Partial |  |
+
+**Support level** and **Testing** mean what they mean in [Parts from other CAD programs](topic:file-formats#parts-from-other-cad-programs-support-levels).
+
+- The CAD formats read through the conversion engine use reader modules kept in `tmp/convert-wasm` of the source folder (or the folder named by `PARTCRAFT_ENGINE_DIR`). A module that is not there is downloaded once and kept.
+- A `.step` or `.3dm` written from a STEP file or a conversion engine format has exact surfaces where the source has them, and keeps every body of the file, open surfaces too. From a mesh it is flat triangles. Either way it keeps the file's own axes.
+- A file that opens as a part (FreeCAD, `.sldprt`, `.sc`, KiCad, DWG or DXF solids) is written as {{ui:File}} › {{ui:Export}} writes that part with the mesh kernel: faceted, and a STEP is Y up.
+- A 2D drawing and an assembly can be reported but not converted. Add-on readers are not used on the command line.
 
 ## The report
 

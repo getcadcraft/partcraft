@@ -38,6 +38,7 @@
   "why.profile": "Natančno jedro iz tega profila ni moglo narediti zaprtega telesa.",
   "why.fillet_variable": "Zaokrožitev, katere polmer se vzdolž roba spreminja, še ni zgrajena na natančnem jedru.",
   "why.chamfer_mode": "Posnetje z dvema razdaljama ali kotom je na natančnem jedru zgrajeno samo na ravnem robu med dvema ravnima ploskvama, ki se konča tam, kjer se konča del.",
+  "why.fill_surface": "Mejno polnilo se natančno izreže le pri ravnih in valjastih ploskvah, zato se te ploskve izrežejo iz svojih trikotnikov.",
   "why.handover": "Telesa ni bilo mogoče predati mehanizmu SMLib kot natančne topologije.",
   "why.display_open": "Slika natančnega telesa se ni sklenila.",
   "why.shell_failed": "Mehanizem SMLib ni mogel narediti lupine tega telesa.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Stojina iz kroga, elipse, zlepka ali stožnice še ni zgrajena na natančnem jedru (črte in loki so).",
   "why.web_bodies": "Stojina še ni zgrajena na natančnem jedru, kadar ima del več teles.",
   "why.web_corner": "Vogal krivulje stojine, kjer lok ne stika sosednjega tangentno, še ni zgrajen na natančnem jedru.",
-  "why.web_offset": "Stojina je debelejša, kot je lok njene krivulje okrogel: njena stena bi se obrnila navznoter."
+  "why.web_offset": "Stojina je debelejša, kot je lok njene krivulje okrogel: njena stena bi se obrnila navznoter.",
+  "tool.summary.title": "Kaj je ustvarila natančna gradnja",
+  "tool.summary.desc": "Ali je bil odprti del nazadnje zgrajen kot natančno telo, koliko ploskev ima in števila gradnje. Ničesar ne spremeni."
 }

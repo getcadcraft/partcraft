@@ -1,13 +1,13 @@
 ---
-title: Koos Live TeamWorkiga ühe detaili modelleerimine
-summary: Mis muutub PartCrafti detailis, kui oled CadCraft Studio Live TeamWorki seansis: kõigi elemendid ühes puus, iga aken ehitab sama tahkise, sinu enda tagasivõtmine ning liitumine brauserist samas võrgus.
+title: Koos TeamWorkiga ühe detaili modelleerimine
+summary: Mis muutub PartCrafti detailis, kui oled CadCraft TeamWork TeamWorki seansis: kõigi elemendid ühes puus, iga aken ehitab sama tahkise, sinu enda tagasivõtmine ning liitumine brauserist samas võrgus.
 keywords: live, live teamwork, studio live, koos, koostöö, seanss, jaga reaalajas, liitu, elemendipuu, ajalugu, uuesti ehitamine, kursor, osuti, teineteise nägemine, nimed, värv, valik, tagasivõtmine, korraldaja
 from: 1809b96c
 ---
 
 ## Mida sa õpid
 
-Mis juhtub detailiga, kui mitu inimest modelleerivad seda samal ajal. CadCraft Studio alustab ja liitub Live TeamWorki seansiga (Jaga, Liitu); see lehekülg käsitleb detaili ennast.
+Mis juhtub detailiga, kui mitu inimest modelleerivad seda samal ajal. CadCraft Studio alustab ja liitub TeamWorki seansiga (Jaga, Liitu); see lehekülg käsitleb detaili ennast.
 
 ## Kõik modelleerivad korraga
 

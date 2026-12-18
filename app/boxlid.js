@@ -20,6 +20,8 @@ import { BOXLID_GRIPS, SCREW_DEFAULTS, SCREW_KEYS, screwDims } from './boxlid-sc
 import { SNAP_KEYS, SLIDE_KEYS, SEAL_KEYS, SEAL_STYLES, closureFieldsOk, closureProblem, snapOf, snapFacts, slideFacts, sealDims, offsetArea, beadVolume, LATCH_KEYS, STACK_KEYS, LATCH_STYLES, STACK_RIM, extrasProblem, latchFacts, stackOf } from './boxlid-closures.js';   // 0.15 MW.644: snap-on, sliding, seal; MW.740: latches, stacking
 import { CAP_STYLES, CAP_LUGS, CAP_DEFAULTS, SCREWCAP_KEYS, BAYONET_KEYS, TETHER_KEYS, CAP_ALL_KEYS, capDims, capFacts } from './boxlid-caps.js';   // 0.15: screw-on and bayonet caps
 
+import { BOXLID_LIDS, CELL_KEYS, CELLS_MAX, LEAST_DIVIDER, cellsOf, cellsProblem, cellsFacts, dividerVolume, hasDividers, separateLids } from './boxlid-cells.js';   // 0.16 MW.908: compartments and a lid for each
+
 export const BOXLID_MODES = ['sizes', 'opening'];
 export const BOXLID_STYLES = ['plug', 'cap', 'both', 'flat', 'screw', 'snap', 'slide', ...CAP_STYLES];   // 0.14 MW.462: screw (round openings only); 0.15 MW.644: snap, slide
 export { BOXLID_GRIPS, LATCH_STYLES, CAP_STYLES, CAP_LUGS, CAP_DEFAULTS, SCREWCAP_KEYS, BAYONET_KEYS, TETHER_KEYS, CAP_ALL_KEYS, capFacts };
@@ -50,6 +52,7 @@ registerParamField('boxlid', 'height', { ...label('height'), kind: 'length', min
 registerParamField('boxlid', 'wall', { ...label('wall'), kind: 'length', min: 1e-6, max: 1e5, when: sizes });
 registerParamField('boxlid', 'floor', { ...label('floor'), kind: 'length', min: 1e-6, max: 1e5, when: sizes });
 registerParamField('boxlid', 'radius', { ...label('radius'), kind: 'length', min: 0, max: 1e5, when: sizes });
+registerParamField('boxlid', 'divider', { ...label('divider'), kind: 'length', min: 0.6, max: 1e5, when: (f) => hasDividers(f) });   // 0.16 MW.908
 registerParamField('boxlid', 'thick', { ...label('thick'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'depth', { ...label('depth'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'clearance', { ...label('clearance'), kind: 'length', min: 0, max: 100 });
@@ -106,6 +109,8 @@ export function boxlidProblem(f) {
   if (2 * f.wall >= short) return ['boxlid.err.wall', { max: +(short / 2).toPrecision(6) }];
   if (f.radius > short / 2) return ['boxlid.err.radius', { max: +(short / 2).toPrecision(6) }];
   if (f.floor >= f.height) return ['boxlid.err.floor'];
+  const cells = cellsProblem(f, postCentres(f));   // 0.16 MW.908
+  if (cells) return cells;
   if (f.style === 'screw') return screwProblem(f) || extrasProblem(f);
   if (CAP_STYLES.includes(f.style)) return capProblem(f);
   if (f.style !== 'flat' && f.style !== 'slide' && f.depth > f.height - f.floor) return ['boxlid.err.depth', { max: +(f.height - f.floor).toPrecision(6) }];
@@ -234,6 +239,11 @@ export const roundedArea = (L, W, r) => L * W - (4 - Math.PI) * r * r;
  */
 export function boxlidFacts(f) {
   const F = baseFacts(f);
+  if (hasDividers(f) || separateLids(f)) {   // 0.16 MW.908: the dividers add to the box; a lid cut or divided has no closed form here
+    Object.assign(F, cellsFacts(f));
+    F.box += dividerVolume(f, f.style === 'slide' ? slideFacts(f).sill : f.height);
+    if (separateLids(f) || (hasDividers(f) && (f.style === 'plug' || f.style === 'both'))) F.lid = NaN;
+  }
   if ((!f.latch && !f.stack) || extrasProblem(f)) return F;
   let box = F.box, lid = F.lid;
   const { length: L, width: W, radius: r, wall: w, thick: T, clearance: c } = f;
@@ -349,6 +359,16 @@ export function readBoxlid(f, g, c, goodName, nameFeatures) {
   need((f.latch === undefined || f.latch === true) && (f.stack === undefined || f.stack === true), 'boxlid.file.bad.closure');
   for (const k of ['seal', 'latch', 'stack', ...SNAP_KEYS, ...SLIDE_KEYS, ...SEAL_KEYS, ...LATCH_KEYS, ...STACK_KEYS]) delete g[k];
   Object.assign(g, cl);
+  // 0.16 MW.908: compartments and their lids (typed sizes only; a key left out is at its start value)
+  const ce = {};
+  for (const k of CELL_KEYS) if (f[k] !== undefined) ce[k] = f[k];
+  const whole = (v, lo) => v === undefined || (Number.isInteger(v) && v >= lo && v <= CELLS_MAX);
+  need(f.mode === 'sizes' || !Object.keys(ce).length, 'boxlid.file.bad.cells');
+  need(whole(ce.cellsL, 1) && whole(ce.cellsW, 1) && whole(ce.lidGroup, 2) && (ce.divider === undefined || num(ce.divider, LEAST_DIVIDER, 1e5))
+    && (ce.lids === undefined || BOXLID_LIDS.includes(ce.lids)) && (ce.lidGroup === undefined || ce.lids === 'group')
+    && (ce.lids !== 'group' || (ce.lidGroup ?? 2) <= (ce.cellsL ?? 1)), 'boxlid.file.bad.cells');
+  for (const k of CELL_KEYS) delete g[k];
+  Object.assign(g, ce);
   // 0.13 MW.94: screw posts and board mounts; a file from before them has none (a reader that does not know them ignores them)
   const dflt = BOXLID_DEFAULTS.boxlid();
   const px = {};
@@ -382,5 +402,7 @@ export const usesBoxScrew = (part) => part.features.some((f) => f.type === 'boxl
 export const usesBoxClosure = (part) => part.features.some((f) => f.type === 'boxlid' && (f.style === 'snap' || f.style === 'slide' || !!f.seal));
 /** 0.15 MW.740: latches or a stacking rim (an older PartCraft would drop them, so the file says its version). */
 export const usesBoxLatch = (part) => part.features.some((f) => f.type === 'boxlid' && (!!f.latch || !!f.stack));
+/** 0.16 MW.908: compartments or separate lids (an older PartCraft would drop them and build one open box with one lid). */
+export const usesBoxCompartments = (part) => part.features.some((f) => f.type === 'boxlid' && CELL_KEYS.some((k) => f[k] !== undefined));
 /** The screw fields with their starting values filled in. */
 export const screwOf = (f) => ({ ...SCREW_DEFAULTS, ...Object.fromEntries(SCREW_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });

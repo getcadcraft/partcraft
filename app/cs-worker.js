@@ -83,18 +83,23 @@ const ws = rt.ws;
 
 const plain = (v) => toPlain(v);
 
+/** The open tabs' functions and the library folder a run or a check reads. */
+function useFiles(args) {
+  userFiles = new Map();
+  for (const f of Array.isArray(args.files) ? args.files.slice(0, 500) : []) {
+    if (!f || typeof f.text !== 'string' || f.lang === 'python' || f.lang === 'ts') continue;   // a Python or TypeScript tab's functions are its own (0.4 P10, MW.582)
+    const base = String(f.name || '').replace(/^.*\//, '').replace(/\.(craft|m|lua)$/i, '');
+    if (NAME_RE.test(base)) userFiles.set(base, { source: f.text, file: String(f.name), lang: f.lang === 'lua' ? 'lua' : 'craft' });
+  }
+  if (typeof args.libBase === 'string' && /^(https?:|blob:|file:)/.test(args.libBase)) libBase = args.libBase.endsWith('/') ? args.libBase : args.libBase + '/';
+}
+
 addOps({
   async csRun(args, ctx) {
     const source = String(args.source ?? '');
     if (source.length > 4 * 1024 * 1024) throw new Error(t('script.worker.too_long'));
     rt.budget = Number.isFinite(args.budget) && args.budget > 0 ? Math.min(args.budget, 1e13) : 2e9;
-    userFiles = new Map();
-    for (const f of Array.isArray(args.files) ? args.files.slice(0, 500) : []) {
-      if (!f || typeof f.text !== 'string' || f.lang === 'python') continue;   // a Python tab's functions are Python's own (0.4 P10)
-      const base = String(f.name || '').replace(/^.*\//, '').replace(/\.(craft|m|lua)$/i, '');
-      if (NAME_RE.test(base)) userFiles.set(base, { source: f.text, file: String(f.name), lang: f.lang === 'lua' ? 'lua' : 'craft' });
-    }
-    if (typeof args.libBase === 'string' && /^(https?:|blob:|file:)/.test(args.libBase)) libBase = args.libBase.endsWith('/') ? args.libBase : args.libBase + '/';
+    useFiles(args);
     // the part's parameters (plain numbers by name; param() / params(), 0.5 WL.30) come with every run
     const params = () => (args.params && typeof args.params === 'object' && !Array.isArray(args.params) ? args.params : {});
     if (args.part !== undefined || args.bodies !== undefined) {
@@ -104,7 +109,7 @@ addOps({
     if (args.packs !== undefined) installFromPage(args.packs);
     current = ctx;
     try {
-      return await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null });
+      return await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null, typeCheck: args.typeCheck !== false });
     } finally { current = null; }
   },
   csWorkspace(args) {
@@ -171,6 +176,7 @@ addOps({
   async csCheck(args) {
     const lang = typeof args.lang === 'string' ? args.lang : 'craft';
     const a = await loadLanguage(lang);
-    return typeof a.check === 'function' ? a.check(String(args.source ?? ''), args.file || null) : { ok: true };
+    useFiles(args);
+    return typeof a.check === 'function' ? a.check(String(args.source ?? ''), args.file || null, { ws, library }) : { ok: true };
   },
 });

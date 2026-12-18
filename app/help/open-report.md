@@ -26,6 +26,8 @@ Meshes (STL, OBJ, 3MF), STEP and B-rep, .3dm, IGES and the other files the conve
 
 An item that has a place (the open edges, for example) is a button: click it, close the report, and a red cross marks the place on the part. The mark goes away when you open the next file.
 
+For a part from another CAD program (Inventor, Fusion, CATIA, Creo, NX, Solid Edge, Alibre) the report also gives the **support level** of the format and how far it was tested ([what they mean](topic:file-formats#parts-from-other-cad-programs-support-levels)). It warns when bodies or shapes are missing, and when a part is more than 5 m across, which is how a unit read wrong shows. A file that is cut short does not open, so it has no report.
+
 ## Keep it
 
 {{ui:Save as text}} and {{ui:Save as JSON}} write the report next to your files. The latest report is also **saved in the part file**, so it travels with the part; an older file without one opens as before.
@@ -34,7 +36,7 @@ Opening a mesh repairs what it can (see [Open an STL, OBJ or 3MF as a solid body
 
 ## From the command line
 
-`partcraft report <file>` prints the same text for an STL, OBJ, 3MF, STEP, B-rep, .3dm or DXF file, or the report kept in a part file, and exits 1 when there are errors, 0 otherwise. `--json` prints the object. See [Scripts and the command line](topic:scripts-and-cli). The assistant can read the open report of the part too.
+`partcraft report <file>` prints the report for any file format PartCraft opens, or the report kept in a part file, with the format's support level, and exits 1 when there are errors, 0 otherwise (in the lab). `--json` prints the object. See [Scripts and the command line](topic:scripts-and-cli#formats-the-command-line-reads-and-writes), which also covers `partcraft convert`. The assistant can read the open report of the part too.
 
 ## A circuit board (.kicad_pcb) and its parts' models
 

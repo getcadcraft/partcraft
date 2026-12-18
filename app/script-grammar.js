@@ -22,6 +22,7 @@ import { SCRIPT_VERSION } from './script.js';
 import { PARAM_FIELDS } from './params-part.js';
 import { EXPECT_KINDS } from './expect.js';
 import { t } from './i18n.js';
+import { CHAIN_SHAPES } from './script-chain.js';
 
 /** Feature types, each a statement `<type> <name>`. */
 export const GRAMMAR_FEATURES = Object.freeze([
@@ -33,7 +34,7 @@ export const GRAMMAR_FEATURES = Object.freeze([
   'gear', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'member', 'generated',
 ]);
 /** Statements that are not features. */
-export const GRAMMAR_TOP = Object.freeze(['pcscript', 'part', 'param', 'expect', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'props']);
+export const GRAMMAR_TOP = Object.freeze(['pcscript', 'kernel', 'part', 'param', 'expect', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'props', 'component', 'use', 'end']);
 export const GRAMMAR_ENTITIES = Object.freeze(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
 export const GRAMMAR_SKETCH_WORDS = Object.freeze(['on', 'seq']);
 /** Relations that join geometry (no value) and dimensions (an optional value). */
@@ -67,13 +68,14 @@ function gbnfText() {
     '',
   );
 
-  const statements = ['st-part', 'st-param', 'st-expect', 'st-rollback', 'st-drawing', 'st-study', 'st-material', 'st-configs', 'st-rules', 'st-props', ...GRAMMAR_FEATURES.map((k) => 'ft-' + k)];
-  rule('root', 'filler st-pcscript? statement+');
+  const statements = ['st-part', 'st-param', 'st-expect', 'st-rollback', 'st-drawing', 'st-study', 'st-material', 'st-configs', 'st-rules', 'st-props', 'st-component', 'st-use', 'st-library', 'st-chain', ...GRAMMAR_FEATURES.map((k) => 'ft-' + k)];
+  rule('root', 'filler st-pcscript? st-kernel? statement+');
   rule('statement', statements.join(' | '));
   out.push('');
 
   // ---- statements that are not features
   rule('st-pcscript', `"pcscript" sp "${SCRIPT_VERSION}" eol`);
+  rule('st-kernel', '"kernel" sp ("exact" | "mesh") eol');
   rule('st-part', '"part" (sp name)? eol (ind part-set eol)*');
   rule('part-set', '"resolution" sp [0-9]+ | "units" sp "mm" | "print-clearance" sp number');
   rule('st-param', '"param" sp pname ws "=" ws expr eol (ind "note" sp note eol)*');
@@ -84,6 +86,27 @@ function gbnfText() {
   rule('st-rollback', '"rollback" sp name eol');
   for (const k of ['drawing', 'material', 'configs', 'rules', 'props']) rule('st-' + k, `"${k}" sp "json" sp jvalue eol`);
   rule('st-study', '"study" sp [a-z] [a-z0-9-]* sp "json" sp jvalue eol');
+  // ---- components (0.16 MW.933): a definition holds features and uses; `end` closes it
+  rule('st-component', '"component" sp cname (ws "(" ws (cinput (ws "," ws cinput)*)? ws ")")? eol (st-use | cfeature)+ st-end');
+  rule('st-end', '"end" eol');
+  rule('cinput', 'pname ws "=" ws ("yes" | "no" | number (sp "in" sp number ws ".." ws number)? | cword sp "in" sp cword (ws "|" ws cword)+)');
+  rule('cword', '[A-Za-z0-9_]+');
+  rule('cfeature', GRAMMAR_FEATURES.map((k) => 'ft-' + k).join(' | '));
+  rule('st-use', '"use" sp cname (ws "(" ws (carg (ws "," ws carg)*)? ws ")")? (ws "at" ws "(" ws vec3 ws ")")? (ws "turned" ws "(" ws vec3 ws ")")? (sp "as" sp cname)? eol (ind set-id eol)?');
+  rule('carg', 'pname ws "=" ws ("yes" | "no" | expr)');
+  rule('cname', '[A-Za-z] [A-Za-z0-9_-]*');
+  rule('st-library', '"import" sp "\\"" [^"\\x00-\\x1F]+ ".pcscript\\"" eol');
+  out.push('');
+
+  // ---- the one-line chain (0.16 MW.935)
+  rule('st-chain', 'chain-shape (ws "|" ws chain-step)* eol');
+  rule('chain-shape', `(${alt([...CHAIN_SHAPES])}) (chain-sep chain-size)+ (sp qstring)?`);
+  rule('chain-sep', 'sp | ws "," ws');
+  rule('chain-step', `chain-place | "hole" sp chain-size (sp number sp number)? (sp qstring)? | ("round" | "fillet" | "bevel" | "chamfer") sp chain-size (sp chain-pick)* (sp qstring)? | "shell" sp chain-size (sp "open" (sp chain-pick)+)? (sp "out")? (sp qstring)? | ("cut" | "add" | "common") ws "(" ws chain-shape (ws "|" ws (chain-place | chain-repeat))* ws ")" (sp qstring)? | "mirror" sp [xyz] (sp qstring)? | chain-repeat (sp qstring)?`);
+  rule('chain-place', '"move" sp number sp number sp number | ("turn" | "scale") sp number');
+  rule('chain-repeat', '"row" sp chain-size sp chain-size (sp [xyz])? | "ring" sp chain-size (sp chain-size)?');
+  rule('chain-size', '[^ \\t|()"#,\\x00-\\x1F]+ | "(" ws expr ws ")"');
+  rule('chain-pick', '[^ \\t|"#\\x00-\\x1F]+');
   out.push('');
 
   // ---- features: one rule per type
@@ -93,6 +116,7 @@ function gbnfText() {
       continue;
     }
     const sets = ['set-plain', 'set-edge', 'set-face'];
+    if (['fillet', 'chamfer', 'shell'].includes(type)) sets.push('set-where');   // edges / faces picked by rule
     const nums = numberFields(type);
     if (nums.length) { sets.unshift('num-' + type); }
     if (SEEDED.has(type)) sets.push('set-seeds');
@@ -114,6 +138,7 @@ function gbnfText() {
   rule('set-id', '"id" sp "f" [0-9]+');
   rule('set-suppressed', '"suppressed" (sp ("yes" | "no" | "true" | "false"))?');
   rule('set-edge', '"edge" sp facename sp facename (ws at-mod)?');
+  rule('set-where', '("edges" | "faces") sp "where" (sp [^ \\t#\\x00-\\x1F]+)+');
   rule('set-face', '"face" sp facename ws at-mod');
   rule('at-mod', '"[" ws "at" sp vec3 ws "]"');
   rule('set-seeds', '"seeds" sp name (list-sep name)+');
@@ -225,6 +250,7 @@ function schemaObject() {
     face: obj({ name: str('^[^\\s"=,\\[\\]]+$'), at: ref('vec3') }, ['name']),
     plain_value: { type: ['number', 'boolean', 'null', 'string', 'object', 'array'] },
 
+    kernel: statement('kernel', { enum: ['exact', 'mesh'] }, null, ['kind', 'name']),
     part: statement('part', ref('name'), obj({ resolution: { type: 'integer', minimum: 8, maximum: 512 }, units: { const: 'mm' }, printClearance: { type: 'number', minimum: 0, maximum: 2 } })),
     param: statement('param', str('^[A-Za-z_][A-Za-z0-9_]{0,39}$'), obj({ value: ref('number_or_expr'), note: { type: 'string' } }, ['value']), ['kind', 'name', 'settings']),
     expect: statement('expect', { enum: [...EXPECT_KINDS] }, obj({ op: { enum: ['<', '<=', '>', '>=', '=', 'between'] }, value: ref('number_or_expr'), value2: ref('number_or_expr'), tol: { type: 'number', minimum: 0 }, note: { type: 'string' }, id: str('^[A-Za-z0-9_-]{1,24}$') }, ['op', 'value']), ['kind', 'name', 'settings']),
@@ -269,7 +295,7 @@ function schemaObject() {
     defs['feature_' + type] = statement(type, ref('name'), settings, NEEDS_SKETCH.has(type) ? ['kind', 'name', 'settings'] : ['kind', 'name']);
   }
 
-  const kinds = ['part', 'param', 'expect', 'rollback', 'drawing', 'material', 'configs', 'rules', 'props', 'study', ...GRAMMAR_FEATURES.map((k) => 'feature_' + k)];
+  const kinds = ['kernel', 'part', 'param', 'expect', 'rollback', 'drawing', 'material', 'configs', 'rules', 'props', 'study', ...GRAMMAR_FEATURES.map((k) => 'feature_' + k)];
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     title: `PartCraft script (pcscript ${SCRIPT_VERSION})`,
@@ -399,7 +425,10 @@ export function scriptFromJson(obj) {
     if (!plain(st)) throw bad('statement');
     const kind = st.kind, s = plain(st.settings) ? st.settings : {};
     out.push('');
-    if (kind === 'part') {
+    if (kind === 'kernel') {
+      if (st.name !== 'exact' && st.name !== 'mesh') throw bad(st.name);
+      out.push(`kernel ${st.name}`);   // i18n-ignore: script file text
+    } else if (kind === 'part') {
       out.push(`part${st.name !== undefined ? ' ' + quoted(st.name) : ''}`);   // i18n-ignore: script file text
       if (s.resolution !== undefined) { if (!Number.isInteger(s.resolution)) throw bad('resolution'); out.push(`  resolution ${s.resolution}`); }   // i18n-ignore: script file text
       if (s.printClearance !== undefined) { if (!(typeof s.printClearance === 'number' && s.printClearance >= 0 && s.printClearance <= 2)) throw bad('printClearance'); out.push(`  print-clearance ${s.printClearance}`); }   // i18n-ignore: script file text

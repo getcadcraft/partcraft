@@ -1,13 +1,13 @@
 ---
-title: Modeliranje jednog dijela zajedno uz Live TeamWork
-summary: Što se mijenja u PartCraft-u dok ste u sesiji Live TeamWork iz CadCraft Studija: stablo značajki svih na jednom mjestu, svaki prozor gradi isto tijelo, vaše vlastito poništavanje i pridruživanje iz preglednika na istoj mreži.
+title: Modeliranje jednog dijela zajedno uz TeamWork
+summary: Što se mijenja u PartCraft-u dok ste u sesiji TeamWork iz CadCraft Studija: stablo značajki svih na jednom mjestu, svaki prozor gradi isto tijelo, vaše vlastito poništavanje i pridruživanje iz preglednika na istoj mreži.
 keywords: live, live teamwork, studio live, zajedno, suradnja, sesija, dijeli uživo, pridruži se, stablo značajki, povijest, ponovna izgradnja, kursor, pokazivač, vidite jedni druge, imena, boja, odabir, poništi, domaćin
 from: 1809b96c
 ---
 
 ## Što ćete naučiti
 
-Što se događa s dijelom dok ga više ljudi modelira istodobno. CadCraft Studio pokreće i pridružuje se sesiji Live TeamWork (Dijeli, Pridruži se); ova stranica govori o samom dijelu.
+Što se događa s dijelom dok ga više ljudi modelira istodobno. CadCraft Studio pokreće i pridružuje se sesiji TeamWork (Dijeli, Pridruži se); ova stranica govori o samom dijelu.
 
 ## Svi modeliraju istodobno
 

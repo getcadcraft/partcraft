@@ -38,6 +38,7 @@
   "why.profile": "Die presiese kern kon nie 'n geslote soliede liggaam uit hierdie profiel maak nie.",
   "why.fillet_variable": "'n Afronding waarvan die radius langs die rand verander, is nog nie op die presiese kern gebou nie.",
   "why.chamfer_mode": "'n Skuins kant met twee afstande of 'n hoek is net op die presiese kern gebou op 'n reguit rand tussen twee plat vlakke wat eindig waar die onderdeel eindig.",
+  "why.fill_surface": "Begrensingsvulling sny net presies met plat en silindriese oppervlaktes, dus word hierdie oppervlaktes uit hul driehoeke gesny.",
   "why.handover": "Die liggaam kon nie as presiese topologie aan die SMLib-enjin oorhandig word nie.",
   "why.display_open": "Die presiese liggaam se prentjie het nie gesluit nie.",
   "why.shell_failed": "Die SMLib-enjin kon hierdie liggaam nie dop nie.",
@@ -133,5 +134,7 @@
   "why.web_curve": "'n Web uit 'n sirkel, ellips, spline of kegelsnit word nie op die presiese kern gebou nie (lyne en boë wel).",
   "why.web_bodies": "'n Web word nie op die presiese kern gebou nie wanneer die onderdeel verskeie liggame het.",
   "why.web_corner": "'n Hoek van die web se kromme waar 'n boog nie raaklyn by sy buurboog aansluit nie, word nie op die presiese kern gebou nie.",
-  "why.web_offset": "Die web is dikker as wat 'n boog van sy kromme rond is: sy wand sou binne-uit draai."
+  "why.web_offset": "Die web is dikker as wat 'n boog van sy kromme rond is: sy wand sou binne-uit draai.",
+  "tool.summary.title": "Wat die presiese bou gemaak het",
+  "tool.summary.desc": "Of die oop onderdeel laas as 'n presiese soliede liggaam gebou is, hoeveel vlakke dit het, en die boutellings. Verander niks nie."
 }

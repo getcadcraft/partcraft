@@ -1,13 +1,13 @@
 ---
-title: Modelo një pjesë së bashku me Live TeamWork
-summary: Çfarë ndryshon në PartCraft ndërsa je në një sesion Live TeamWork nga CadCraft Studio: të gjitha veçoritë në një pemë, çdo dritare ndërton të njëjtin solid, zhbërja jote, dhe bashkimi nga një shfletues në të njëjtin rrjet.
+title: Modelo një pjesë së bashku me TeamWork
+summary: Çfarë ndryshon në PartCraft ndërsa je në një sesion TeamWork nga CadCraft Studio: të gjitha veçoritë në një pemë, çdo dritare ndërton të njëjtin solid, zhbërja jote, dhe bashkimi nga një shfletues në të njëjtin rrjet.
 keywords: live, live teamwork, studio live, së bashku, bashkëpunim, sesion, ndaj live, bashkohu, pema e veçorive, histori, ri-ndërto, kursor, tregues, shiko njëri-tjetrin, emra, ngjyrë, përzgjedhje, zhbërje, pritës
 from: 1809b96c
 ---
 
 ## Çfarë do të mësosh
 
-Çfarë ndodh me një pjesë kur disa persona e modelojnë në të njëjtën kohë. CadCraft Studio nis dhe bashkohet me sesionin Live TeamWork (Share, Join); kjo faqe merret vetëm me vetë pjesën.
+Çfarë ndodh me një pjesë kur disa persona e modelojnë në të njëjtën kohë. CadCraft Studio nis dhe bashkohet me sesionin TeamWork (Share, Join); kjo faqe merret vetëm me vetë pjesën.
 
 ## Të gjithë modelojnë njëkohësisht
 

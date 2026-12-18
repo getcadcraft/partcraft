@@ -38,6 +38,7 @@
   "why.profile": "Nákvæmi kjarninn gat ekki búið til lokaðan fastan hlut úr þessu sniði.",
   "why.fillet_variable": "Ávali sem breytist meðfram brúninni er ekki smíðaður á nákvæma kjarnanum enn.",
   "why.chamfer_mode": "Skáskurður með tvær fjarlægðir eða horn er smíðaður á nákvæma kjarnanum einungis á beinni brún milli tveggja sléttra fleta sem endar þar sem hlutinn endar.",
+  "why.fill_surface": "Fylling á mörkum sker nákvæmlega aðeins slétta fleti og sívalningsfleti, þannig að þessir fletir eru skornir út frá þríhyrningum sínum.",
   "why.handover": "Ekki tókst að afhenda fasta hlutinn SMLib-vélinni sem nákvæma tengslamynd.",
   "why.display_open": "Mynd nákvæma fasta hlutarins lokaðist ekki.",
   "why.shell_failed": "SMLib-vélin gat ekki gert skel úr þessum fasta hlut.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Vefur úr hring, sporbaug, splínu eða keilusniði er ekki búinn til á nákvæma kjarnanum (línur og bogar eru það).",
   "why.web_bodies": "Vefur er ekki búinn til á nákvæma kjarnanum þegar hluturinn hefur marga búka.",
   "why.web_corner": "Horn á sveigju vefsins þar sem bogi mætir ekki nágranna sínum sléttlega er ekki búið til á nákvæma kjarnanum.",
-  "why.web_offset": "Vefurinn er þykkari en bogi sveigjunnar er kringlóttur: veggur hans myndi snúast við."
+  "why.web_offset": "Vefurinn er þykkari en bogi sveigjunnar er kringlóttur: veggur hans myndi snúast við.",
+  "tool.summary.title": "Það sem nákvæma smíðin gerði",
+  "tool.summary.desc": "Hvort opni hlutinn var síðast smíðaður sem nákvæmt fast líkan, hversu marga fleti hann hefur og fjölda smíðanna. Breytir engu."
 }

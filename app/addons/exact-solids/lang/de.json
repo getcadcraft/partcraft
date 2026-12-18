@@ -38,6 +38,7 @@
   "why.profile": "Der exakte Kernel konnte aus diesem Profil keinen geschlossenen Volumenkörper erstellen.",
   "why.fillet_variable": "Eine Verrundung, deren Radius sich entlang der Kante ändert, ist im exakten Kernel noch nicht umgesetzt.",
   "why.chamfer_mode": "Eine Fase mit zwei Abständen oder einem Winkel wird im exakten Kernel nur auf einer geraden Kante zwischen zwei ebenen Flächen erstellt, die dort enden, wo das Bauteil endet.",
+  "why.fill_surface": "Die Randfüllung schneidet nur bei ebenen und zylindrischen Flächen exakt, daher werden diese Flächen aus ihren Dreiecken geschnitten.",
   "why.handover": "Der Volumenkörper konnte der SMLib-Engine nicht als exakte Topologie übergeben werden.",
   "why.display_open": "Das Bild des exakten Volumenkörpers hat sich nicht geschlossen.",
   "why.shell_failed": "Die SMLib-Engine konnte diesen Volumenkörper nicht schalen.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Ein Steg aus einem Kreis, einer Ellipse, einem Spline oder einem Kegelschnitt wird über den exakten Kern nicht erstellt (Linien und Bögen schon).",
   "why.web_bodies": "Ein Steg wird über den exakten Kern nicht erstellt, wenn das Bauteil mehrere Körper hat.",
   "why.web_corner": "Eine Ecke der Kurve des Stegs, an der ein Bogen nicht tangential an seinen Nachbarn anschließt, wird über den exakten Kern nicht erstellt.",
-  "why.web_offset": "Der Steg ist dicker, als ein Bogen seiner Kurve rund ist: Seine Wand würde sich nach innen stülpen."
+  "why.web_offset": "Der Steg ist dicker, als ein Bogen seiner Kurve rund ist: Seine Wand würde sich nach innen stülpen.",
+  "tool.summary.title": "Ergebnis des exakten Aufbaus",
+  "tool.summary.desc": "Gibt an, ob das geöffnete Bauteil zuletzt als exakter Volumenkörper erstellt wurde, wie viele Flächen es hat und die Anzahl der Erstellungen. Ändert nichts."
 }

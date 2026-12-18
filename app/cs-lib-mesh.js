@@ -29,6 +29,7 @@ import { buildLattice as kBuildLattice, makeState as kMakeState, step as kLbmSte
 
 import { mat, tensor, asTensor, scalarOf, optsOf, size2, typeName, indexList } from './cs-lib-linalg.js';
 
+import { earcut } from './usd/earcut.js';   // ISC (after mapbox/earcut), already in this build
 import * as SQ from './slice-query.js';   // 0.14 MW.279
 import { registerBuiltin as rtRegisterBuiltin } from './cs-runtime.js';
 import { CsError, cell } from './cs-values.js';
@@ -329,8 +330,128 @@ function sliceValue(a) {
     loops: cell(r.loops.map(pairs)) });
 }
 
+/** A closed loop for extrude(): an n×2 array of [x, y] corners; a repeated last corner is dropped. */
+function loopOf(v, what) {
+  const a = asTensor(v, what), [r, c] = a.shape;
+  if (a.shape.length !== 2 || c !== 2 || r < 3) throw err(t('script.mesh.extrude_loop', { what }));
+  const p = [];
+  for (let i = 0; i < r; i++) {
+    const x = a.data[i], y = a.data[i + r];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw err(t('script.mesh.extrude_loop', { what }));
+    const l = p[p.length - 1];
+    if (!l || Math.hypot(l[0] - x, l[1] - y) > 1e-9) p.push([x, y]);
+  }
+  if (p.length > 3 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) <= 1e-9) p.pop();
+  if (p.length < 3) throw err(t('script.mesh.extrude_loop', { what }));
+  if (p.length > 4000) throw err(t('script.mesh.extrude_big'));
+  return p;
+}
+const areaOf = (p) => p.reduce((s, q, i) => { const n = p[(i + 1) % p.length]; return s + (q[0] * n[1] - n[0] * q[1]) / 2; }, 0);
+/** MW.582: a flat profile in the XY plane (with holes) pulled along +Z by `height` → a closed triangle mesh. */
+export function extrudeSurface(profile, height, holes) {
+  const h = typeof height === 'string' && height.trim() !== '' && Number.isFinite(Number(height)) ? Number(height) : N(height, 'height');   // "6" goes as 6
+  if (!(h > 0) || !Number.isFinite(h)) throw err(t('script.mesh.extrude_height'));
+  const rings = [loopOf(profile, 'profile')];
+  const list = holes === undefined ? [] : holes && holes.t === 'cell' ? holes.items : asTensor(holes, 'holes').data.length ? [holes] : [];
+  if (list.length > 500) throw err(t('script.mesh.extrude_big'));
+  for (const q of list) rings.push(loopOf(q, 'holes'));
+  if (rings.reduce((s, r) => s + r.length, 0) > 8000) throw err(t('script.mesh.extrude_big'));
+  const P2 = [], idx = rings.map((r, k) => {
+    if ((areaOf(r) > 0) !== (k === 0)) r.reverse();   // outer counter-clockwise, holes clockwise
+    return r.map((q) => P2.push(q) - 1);
+  });
+  const flat = earcut(P2.flat(), idx.slice(1).map((r) => r[0])), caps = [];
+  for (let i = 0; i < flat.length; i += 3) caps.push(areaOf([P2[flat[i]], P2[flat[i + 1]], P2[flat[i + 2]]]) < 0 ? [flat[i], flat[i + 2], flat[i + 1]] : [flat[i], flat[i + 1], flat[i + 2]]);
+  // a corner lying on a cap triangle's side (corners in a straight line) splits that triangle, so the walls meet it edge to edge
+  for (let t0 = 0; t0 < caps.length && caps.length < 40000; t0++) {
+    const tri = caps[t0];
+    for (let e = 0; e < 3; e++) {
+      const a = tri[e], b = tri[(e + 1) % 3], c = tri[(e + 2) % 3], A = P2[a], dx = P2[b][0] - A[0], dy = P2[b][1] - A[1], L = dx * dx + dy * dy;
+      const q = P2.findIndex((p, i) => {
+        if (i === a || i === b || i === c) return false;
+        const u = ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L;
+        return u > 1e-9 && u < 1 - 1e-9 && Math.abs((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) <= 1e-9 * L;
+      });
+      if (q >= 0) { caps[t0] = [a, q, c]; caps.push([q, b, c]); t0--; break; }
+    }
+  }
+  const net = caps.reduce((s, [a, b, c]) => s + areaOf([P2[a], P2[b], P2[c]]), 0), want = rings.reduce((s, r) => s + areaOf(r), 0);
+  if (!(want > 0) || Math.abs(net - want) > 1e-6 * want) throw err(t('script.mesh.extrude_cross'));
+  const n = P2.length, X = new Float64Array(6 * n), I = [], tf = [];
+  P2.forEach((q, i) => { X.set([q[0], q[1], 0], 3 * i); X.set([q[0], q[1], h], 3 * (n + i)); });
+  for (const [a, b, c] of caps) { I.push(a, c, b); tf.push(0); I.push(n + a, n + b, n + c); tf.push(1); }
+  let face = 2;
+  for (const r of idx) r.forEach((a, i) => { const b = r[(i + 1) % r.length]; I.push(a, b, n + b, a, n + b, n + a); tf.push(face, face); face++; });
+  return meshValue('tri', X, Int32Array.from(I), { triFace: Int32Array.from(tf) });
+}
+
+/** MW.932: a flat profile ([x = distance from the axis, y = height]) turned about the axis → a closed triangle mesh, axis along +Z. */
+export function revolveSurface(profile, angle, segments) {
+  const deg = angle === undefined ? 360 : N(angle, 'angle'), n = segments === undefined ? 64 : N(segments, 'segments');
+  if (!(deg > 0 && deg <= 360)) throw err(t('script.mesh.revolve_angle'));
+  if (!(Number.isInteger(n) && n >= 3 && n <= 720)) throw err(t('script.mesh.revolve_segments'));
+  const pts = loopOf(profile, 'profile');
+  if (pts.some((p) => p[0] < -1e-9)) throw err(t('script.mesh.revolve_side'));
+  if (pts.length * n > 400000) throw err(t('script.mesh.extrude_big'));
+  const flat = extrudeSurface(tensor([pts.length, 2], Float64Array.from([...pts.map((p) => p[0]), ...pts.map((p) => p[1])])), 1);   // checks the loop and gives its cap triangles
+  const m = flat.nodes.length / 6, ring = Array.from({ length: m }, (_, i) => [Math.max(0, flat.nodes[3 * i]), flat.nodes[3 * i + 1]]);
+  const full = deg === 360, steps = full ? n : Math.max(1, Math.ceil((n * deg) / 360)), rings = full ? steps : steps + 1;
+  const X = [], ids = [];
+  for (let k = 0; k < rings; k++) {
+    const a = ((deg * Math.PI) / 180) * (k / steps), c = Math.cos(a), s = Math.sin(a);
+    ids.push(ring.map(([r, z], i) => {
+      if (k && r <= 1e-9) return ids[0][i];   // a point on the axis is one node
+      X.push(r * c, r * s, z); return X.length / 3 - 1;
+    }));
+  }
+  const I = [], tri = (a, b, c) => { if (a !== b && b !== c && a !== c) I.push(a, b, c); };
+  for (let k = 0; k < steps; k++) {
+    const A = ids[k], B = ids[(k + 1) % rings];
+    for (let p = 0; p < m; p++) { const q = (p + 1) % m; tri(A[p], B[q], A[q]); tri(A[p], B[p], B[q]); }   // the outline is counter-clockwise: extrudeSurface keeps it so
+  }
+  if (!full) {
+    const F = flat.triFace;
+    for (let f = 0; f < F.length; f++) {
+      if (F[f] !== 1) continue;
+      const [a, b, c] = [0, 1, 2].map((j) => flat.elems[3 * f + j] - m);   // counter-clockwise in (r, z)
+      tri(ids[0][a], ids[0][b], ids[0][c]); tri(ids[steps][a], ids[steps][c], ids[steps][b]);
+    }
+  }
+  return meshValue('tri', Float64Array.from(X), Int32Array.from(I));
+}
+
+let SOLID = null;   // the manifold module, loaded before a run that names cut() (cs-lib-io.js loadSolids)
+export const setSolidEngine = (m) => { SOLID = m; };
+/** MW.932: `profile` removed from a solid: from its top (largest z) down by `depth`, or right through without one. */
+export function cutSurface(solid, profile, depth) {
+  const m = triArg(solid, 'cut');
+  if (!SOLID) throw err(t('script.mesh.cut_engine'));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 2; i < m.nodes.length; i += 3) { lo = Math.min(lo, m.nodes[i]); hi = Math.max(hi, m.nodes[i]); }
+  const d = depth === undefined ? undefined : N(depth, 'depth');
+  if (d !== undefined && !(d > 0)) throw err(t('script.mesh.cut_depth'));
+  const margin = 1 + (hi - lo) * 0.01, from = d === undefined ? lo - margin : hi - d;
+  const bar = extrudeSurface(profile, hi + margin - from);
+  for (let i = 2; i < bar.nodes.length; i += 3) bar.nodes[i] += from;
+  const solidOf = (x) => { const g = new SOLID.Mesh({ numProp: 3, vertProperties: Float32Array.from(x.nodes), triVerts: Uint32Array.from(x.elems) }); g.merge(); return new SOLID.Manifold(g); };
+  let a = null, b = null, out = null;
+  try {
+    a = solidOf(m); b = solidOf(bar); out = a.subtract(b);
+    const g = out.getMesh(), P = new Float64Array(g.numVert * 3);
+    for (let v = 0; v < g.numVert; v++) for (let k = 0; k < 3; k++) P[3 * v + k] = g.vertProperties[v * g.numProp + k];
+    if (!g.triVerts.length) throw err(t('script.mesh.cut_nothing'));
+    return meshValue('tri', P, Int32Array.from(g.triVerts));
+  } catch (e) {
+    if (e instanceof CsError) throw e;
+    throw err(t('script.mesh.cut_open'));
+  } finally { for (const x of [a, b, out]) x?.delete(); }
+}
+
 /** name → [fn, signature]. The one-line help is the language file's script.doc.<name> (cs-runtime.js docKey), looked up when shown. */
 export const BUILTINS = {
+  extrude: [(a) => extrudeSurface(a[0], a[1], a[2]), 'm = extrude(profile, height, holes)'],
+  revolve: [(a) => revolveSurface(a[0], a[1], a[2]), 'm = revolve(profile, angle, segments)'],
+  cut: [(a) => cutSurface(a[0], a[1], a[2]), 'm2 = cut(m, profile, depth)'],
   meshBox: [(a) => boxSurface(N(a[0], 'lx'), N(a[1], 'ly'), N(a[2], 'lz'), a[3] ? Array.from(vecOf(a[3])) : undefined), 'm = meshBox(lx, ly, lz, origin)'],
   meshCylinder: [(a) => cylinderSurface(N(a[0], 'r'), N(a[1], 'h'), optNum(a[2], 32)), 'm = meshCylinder(r, h, n)'],
   meshSphere: [(a) => sphereSurface(N(a[0], 'r'), optNum(a[1], 16)), 'm = meshSphere(r, n)'],

@@ -1,9 +1,9 @@
 ---
 title: Gears and knurl: toothed gears from a module and a tooth count
-summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift and belts are not built; V, rope and timing belt pulleys are in Printed hardware.
+summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels, ratchet wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift and belts are not built; V, rope and timing belt pulleys are in Printed hardware.
 section: tasks
 order: 66
-keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
+keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, ratchet, ratchet wheel, pawl, saw teeth, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
 ---
 
 A **gear** here is a feature in the history, like Extrude: you type a module and a tooth count and PartCraft builds the toothed solid. This page shows a pair of meshing gears and a knurled shaft first, then every setting. In the lab build only.
@@ -119,6 +119,21 @@ Both bodies belong to the one feature. **Add** adds both, **Cut** cuts both, and
 
 - Spiral bevel, hypoid and globoid worms, profile shift and belts are not built. V, rope and timing belt [pulleys](topic:printed-hardware) are a Printed hardware kind.
 - No torque, strength, wear or life is worked out. A printed or cut pair under load has not been tried; only that the two bodies seat in the model without overlap, with the backlash typed.
+
+## Ratchet wheel
+
+A ratchet wheel has saw teeth: a **pawl** (a small hinged finger) lets the wheel turn one way and stops it the other. In the Features group, open **More** and choose {{ui:Ratchet wheel}} under Gears and knurl, or change the **Kind** of a gear to it. It starts as outside diameter 40, 16 teeth, tooth depth 3, bore 6, width 8, locking clockwise. It has no module and no pressure angle.
+
+- **Outer diameter**: across the tips of the teeth. **Teeth**: 3 to 200.
+- **Tooth depth**: from the outside circle in to the root circle, at most 40 % of the outside radius, and it must leave a rim round the bore.
+- **Lean of the steep face**: how far the steep face leans from the radius, -10 to 30 degrees. 0 is radial. A positive lean undercuts the face, so the pawl is pulled into the tooth.
+- **Tip flat**: a small flat (along the outside circle) left on each tip so it prints. **Root rounding radius**: the rounding at the bottom of each tooth; if it does not fit, it is cut down and you are told.
+- **Locks**: which way the pawl **holds** the wheel, **clockwise** or **counter-clockwise**, seen from the front of the plane it stands on (from above on the top plane). The wheel turns freely the other way. Tooth 0 is on the plane's first axis.
+- **Bore**, shape, flat and clearance are the same as on a spur gear.
+
+Under the properties you read the pitch at the tips (the distance round the outside circle from one tip to the next) and the angle one click turns (360 degrees divided by the teeth). Add, Cut, Intersect and New body work as for the other gears. With Exact Solids on, the part is built by the mesh kernel and you are told why.
+
+**The pawl** is not made for you: draw it yourself with a sketch and Extrude. Give it a tip that fits into the gap between two teeth and rests flat on the steep face, and put its pivot outside the wheel, so that the free direction lifts it over the back of each tooth and the other direction pushes it deeper in. A light spring or its own weight keeps it in the teeth. No strength or wear is worked out.
 
 ## Face coupling: two discs that lock at every tooth
 

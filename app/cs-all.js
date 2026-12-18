@@ -14,6 +14,7 @@ import { registerBuiltin, registerMethod, createRuntime } from './cs-runtime.js'
 import './cs-lang-craft.js';
 import './cs-lang-lua.js';           // builder B: registers 'lua' (wasmoon loads only when a Lua script runs)
 import './cs-lang-python.js';        // 0.4 P10: registers 'python' (CPython for WASI loads only when a Python script runs; 0.5)
+import './cs-lang-ts.js';            // MW.582: registers 'ts' (TypeScript, read and run by our own interpreter)
 import './cs-lib-core.js';
 import * as LINALG from './cs-lib-linalg.js';
 import * as MESH from './cs-lib-mesh.js';
@@ -40,9 +41,14 @@ function registerAll() {
 }
 registerAll();
 
+async function prepare(src) {
+  await IO.prepareIo(src);
+  if (/\bcut\b/.test(src)) MESH.setSolidEngine(await IO.loadSolids());   // MW.932
+}
+
 /** createRuntime with the io module's prepare step (HDF5 preload) unless the caller gives its own. */
 export function makeRuntime(opts = {}) {
-  return createRuntime({ prepare: (src) => IO.prepareIo(src), ...opts });
+  return createRuntime({ prepare, ...opts });
 }
 
 export { IO, LINALG, MESH, FIELD, ENG };

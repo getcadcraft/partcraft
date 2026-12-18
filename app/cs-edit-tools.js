@@ -115,11 +115,28 @@ export function completions(prefix, { keywords = [], builtins = [], vars = [], t
   const seen = new Set([prefix]), out = [];
   const add = (label, kind, detail = '') => { if (seen.has(label) || !label.toLowerCase().startsWith(prefix.toLowerCase())) return; seen.add(label); out.push({ label, kind, detail }); };
   for (const v of vars) add(v, 'var');
-  for (const b of builtins) { const sig = !b.args ? '' : String(b.args).startsWith(b.name + '(') ? String(b.args) : `${b.name}(${b.args})`; add(b.name, 'builtin', sig && b.doc ? sig + ' — ' + b.doc : sig || b.doc || ''); }
+  for (const b of builtins) { const sig = !b.args ? '' : String(b.args).includes(b.name + '(') ? String(b.args) : `${b.name}(${b.args})`; add(b.name, 'builtin', sig && b.doc ? sig + ' — ' + b.doc : sig || b.doc || ''); }
   for (const k of keywords) add(k, 'keyword');
   for (const w of new Set(stripMarkers(text).match(/[A-Za-z_][A-Za-z0-9_]{2,}/g) || [])) add(w, 'word');
   const rank = (c) => (c.label.startsWith(prefix) ? 0 : 1) * 10 + { var: 0, builtin: 1, keyword: 2, word: 3 }[c.kind];
   return out.sort((a, b) => rank(a) - rank(b) || a.label.length - b.label.length || (a.label < b.label ? -1 : 1)).slice(0, max);
+}
+
+/** The call the caret stands inside → { name } or null (MW.582: the editor shows that tool's arguments). Looks back a short way; brackets in texts are skipped. */
+export function signatureAt(text, pos) {
+  const s = stripMarkers(String(text).slice(Math.max(0, pos - 2000), pos)).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '0').replace(/\/\/.*$/gm, '');
+  let depth = 0;
+  for (let i = s.length - 1; i >= 0; i--) {
+    const c = s[i];
+    if (c === ')' || c === ']' || c === '}') depth++;
+    else if (c === '(' || c === '[' || c === '{') {
+      if (depth) { depth--; continue; }
+      if (c !== '(') continue;   // inside a list or object written as an argument
+      const m = /([A-Za-z_]\w*)\s*$/.exec(s.slice(0, i));
+      return m ? { name: m[1] } : null;
+    } else if (c === ';' && !depth) return null;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- fold markers

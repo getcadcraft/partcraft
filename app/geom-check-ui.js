@@ -27,7 +27,15 @@ export function bodiesOf(part, regen) {
   const nt = m.indices.length / 3, fb = regen.faceBody, tf = m.triFace;
   const groups = new Map();
   if (fb && tf && fb.length) { for (let k = 0; k < nt; k++) { const id = fb[tf[k]] ?? '_'; (groups.get(id) || groups.set(id, []).get(id)).push(k); } }
-  else groups.set('_', null);
+  else if (regen.bodies?.length === 2 && part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp' && f.standoff === true)) {
+    // 0.16 MW.904: a strap and its stand-off plate touch but are two solids: each is checked alone (welded by position they would read as broken)
+    const up = new Int32Array(m.positions.length / 3).map((_, i) => i);
+    const find = (a) => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; };
+    for (let k = 0; k < nt; k++) for (let c = 1; c < 3; c++) up[find(m.indices[k * 3 + c])] = find(m.indices[k * 3]);
+    const byRoot = new Map();
+    for (let k = 0; k < nt; k++) { const r = find(m.indices[k * 3]); (byRoot.get(r) || byRoot.set(r, []).get(r)).push(k); }
+    [...byRoot.values()].forEach((list, i) => groups.set(regen.bodies[i]?.id ?? '_' + i, list));
+  } else groups.set('_', null);
   const out = [];
   for (const [id, list] of groups) {
     if (!list) { out.push({ id, name: part.name || t('app.geom.body'), mesh: { positions: m.positions, indices: m.indices }, tris: null }); continue; }

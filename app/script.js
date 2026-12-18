@@ -30,6 +30,9 @@
  *                                     the right side is a number or an expression of the parameters (size x <= width + 20)
  *   rollback Extrude1                the rollback bar sits above Extrude1 (it and later features are not built)
  *
+ * A part that is a start shape and a few operations also has a one-line form (0.16 MW.935, script-chain.js):
+ *   box 40 30 10 | round 2 | shell 1.5 | cut (cylinder 5 20 | move 10 0 0)
+ *
  * Optional settings of a geometry or relation line go in [ ] at its end, separated by ";": [construction],
  * [side -1; label 5, 3] (side = which side a signed dimension was made on; label = where its text sits). A "#" at the
  * start of a line or after a space starts a comment. Names with spaces go in "double quotes". Feature ids count the
@@ -49,6 +52,8 @@ import { settleScrew, screwValues, isTyped } from './screw-sizes.js';   // 0.14 
 import { EXPECT_KINDS, EXPECT_OPS, MAX_EXPECTS, MAX_NOTE } from './expect.js';
 import { parseRule, RuleError } from './select-rules.js';   // 0.14 MW.309
 import { t } from './i18n.js';
+import * as SC from './script-components.js';   // 0.16 MW.933: component / use / end
+import * as CH from './script-chain.js';   // 0.16 MW.935: the one-line chain form
 
 export const SCRIPT_VERSION = 1;
 export const SCRIPT_EXT = '.pcscript';
@@ -61,7 +66,8 @@ export class ScriptError extends Error {
   }
 }
 
-const TOP = new Set(['pcscript', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'expect', 'props']);
+const COMPONENT_WORDS = ['component', 'use', 'end'];
+const TOP = new Set(['pcscript', 'kernel', 'part', 'param', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'expect', 'props']);
 const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
 const BARE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9-]{0,40}$/;
@@ -69,7 +75,7 @@ const WORD_RE = /^[A-Za-z0-9_.:@~#+-]+$/;
 const RESERVED_WORDS = new Set(['yes', 'no', 'true', 'false', 'none', 'null', 'json']);
 
 /** Every kind of line the reader takes (0.14 MW.135): script-grammar.js must list them all; its test compares the two. */
-export const statementKinds = () => ({ top: [...TOP], features: Object.keys(P.FEATURE_LABELS), entities: [...ENTITY_KW], sketchWords: ['on', 'seq'], relations: Object.keys(S.CONSTRAINTS) });
+export const statementKinds = () => ({ top: [...TOP, ...COMPONENT_WORDS], features: Object.keys(P.FEATURE_LABELS), entities: [...ENTITY_KW], sketchWords: ['on', 'seq'], relations: Object.keys(S.CONSTRAINTS) });
 
 // ================================================================= lexing
 
@@ -173,28 +179,56 @@ function splitTopCommas(s) {
  * import: "step-file x.step"). → { part, warnings: [{ line, message }] }. Throws ScriptError ({ errors }) when the script
  * cannot be read.
  */
-export function scriptToPart(text, { readFile = null } = {}) {
+export function scriptToPart(text, { readFile = null, ids = null, _sub = null } = {}) {   // ids: Map(header line → id) for steps with no id line (0.16 MW.936, the Code view)
   const errors = [];
   const fail = (line, message) => { errors.push({ line, message }); if (errors.length >= SCRIPT_LIMITS.errors) throw new ScriptError(errors); };
-  const lines = lexLines(text, errors);
+  const allLines = _sub ? _sub.lines : lexLines(text, errors);
+
+  // ---- components (0.16 MW.933): the blocks come out first, so a script may use one before it is written
+  const split = SC.splitComponents(allLines, fail);
+  const lines = split.rest;
+  const defs = new Map(_sub ? _sub.defs : []);
+  const libraries = new Set();
+  const takeLibrary = (path, line, depth) => {
+    if (libraries.has(path)) return;
+    libraries.add(path);
+    if (depth > SC.COMPONENT_LIMITS.depth) { fail(line, t('xch.script.comp.deep', { n: SC.COMPONENT_LIMITS.depth })); return; }
+    if (!readFile) { fail(line, t('xch.script.comp.needs_file', { file: clip(path) })); return; }
+    let txt;
+    try { txt = readFile(path); } catch (e) { fail(line, t('xch.script.cannot_read', { file: clip(path), why: e.message })); return; }
+    const inner = [];
+    const lib = SC.splitComponents(lexLines(txt, inner), (n, message) => fail(line, `${clip(path)}: ${message}`));
+    for (const e of inner) fail(line, `${clip(path)}: ${e.message}`);
+    for (const im of lib.imports) takeLibrary(im.path, line, depth + 1);
+    for (const [name, def] of lib.defs) if (!split.defs.has(name)) defs.set(name, def);
+  };
+  for (const im of split.imports) takeLibrary(im.path, im.n, 1);
+  for (const [name, def] of split.defs) defs.set(name, def);
 
   // ---- pass 1: statements (a line at the left edge) and their indented settings
   const stmts = [];
   for (const L of lines) {
     if (L.indent) {
       if (!stmts.length) { fail(L.n, t('xch.script.orphan')); continue; }
+      if (stmts[stmts.length - 1].chain) { fail(L.n, t('xch.script.chain.indented')); continue; }
       stmts[stmts.length - 1].props.push(L);
       continue;
     }
     let tk;
     try { tk = token(L.body); } catch (e) { fail(L.n, e.message); continue; }
     const kw = tk.tok;
-    if (!TOP.has(kw) && !P.FEATURE_LABELS[kw]) { fail(L.n, t('xch.script.not_statement', { word: clip(kw), statements: [...TOP].join(', '), types: Object.keys(P.FEATURE_LABELS).join(', ') })); stmts.push({ kw: null, rest: '', line: L.n, props: [] }); continue; }
+    if (!TOP.has(kw) && !P.FEATURE_LABELS[kw] && kw !== 'use' && CH.looksLikeChain(L.body)) {   // 0.16 MW.935: a chain line stands for several steps
+      const steps = CH.readChain(L.body, L.n, fail);
+      stmts.push(...(steps || [{ kw: null, rest: '', line: L.n, props: [], chain: true }]));
+      continue;
+    }
+    if (!TOP.has(kw) && !P.FEATURE_LABELS[kw] && kw !== 'use') { fail(L.n, t('xch.script.not_statement', { word: clip(kw), statements: [...TOP].join(', '), types: Object.keys(P.FEATURE_LABELS).join(', ') })); stmts.push({ kw: null, rest: '', line: L.n, props: [] }); continue; }
     stmts.push({ kw, rest: tk.rest.trim(), line: L.n, props: [] });
   }
 
   const raw = { format: P.FORMAT, version: P.VERSION, name: 'Part1', units: 'mm', resolution: 64, seq: 1, rollback: null, features: [] };
   const params = emptyParams();
+  if (_sub) params.vars.push(..._sub.params);   // a component's inputs are its parameters
   const paramLine = new Map();
   let rollbackStmt = null;
   const expectStmts = [];
@@ -204,10 +238,16 @@ export function scriptToPart(text, { readFile = null } = {}) {
   for (const st of stmts) {
     if (!st.kw) continue;
     try {
+      if (_sub && !P.FEATURE_LABELS[st.kw] && st.kw !== 'use') { fail(st.line, t('xch.script.comp.not_inside', { word: st.kw })); continue; }
       if (st.kw === 'pcscript') {
         const v = Number(st.rest);
         if (!Number.isInteger(v) || v < 1) fail(st.line, t('xch.script.version_word'));
         else if (v > SCRIPT_VERSION) fail(st.line, t('xch.script.newer', { v, reads: SCRIPT_VERSION }));
+        noProps(st, fail);
+      } else if (st.kw === 'kernel') {
+        if (raw.kernel) fail(st.line, t('xch.script.kernel_twice'));
+        else if (!P.KERNEL_CHOICES.includes(st.rest)) fail(st.line, t('xch.script.kernel_unknown', { word: clip(st.rest), kernels: P.KERNEL_CHOICES.join(', ') }));
+        else raw.kernel = st.rest;
         noProps(st, fail);
       } else if (st.kw === 'part') {
         const tk = token(st.rest);
@@ -344,17 +384,57 @@ export function scriptToPart(text, { readFile = null } = {}) {
   const tmp = P.newPart();
   let maxN = 0;
   const metas = [];
+  const instances = [];   // 0.16 MW.933: what each `use` made
+  const instanceNames = new Set();
+  const uses = new Map();   // statement → { use, features }: built before ids are handed out
+  let steps = 0;
+  for (const st of featStmts) {
+    if (st.kw !== 'use') continue;
+    try {
+      const use = SC.parseUse(st.rest);
+      const def = defs.get(use.comp);
+      const values = SC.valuesOf(use, def, calc), place = SC.placeOf(use, calc);
+      const chain = _sub ? _sub.chain : [];
+      const made = SC.expand(def, values, place, { defs, chain, read: (l, sub) => scriptToPart('', { readFile, _sub: { ...sub, lines: l } }) });
+      steps += made.features.length;
+      if (steps > SC.COMPONENT_LIMITS.steps) throw new Error(t('xch.script.max_features'));
+      uses.set(st, { use, features: made.features, vals: SC.stateKey(values, place) });
+    } catch (e) {
+      const inner = e instanceof ScriptError ? e.errors : null;
+      if (inner) for (const x of inner) fail(x.line || st.line, x.message);
+      else fail(st.line, e.message);
+    }
+  }
+  const takenIds = new Set();
+  const readId = (prop) => {
+    const v = prop.body.slice(2).trim();
+    if (!/^f\d{1,16}$/.test(v)) { fail(prop.n, t('xch.script.feature_id')); return null; }
+    if (takenIds.has(v)) { fail(prop.n, t('xch.script.id_twice', { id: v })); return null; }
+    return v;
+  };
+  const nextId = () => { let id = 'f' + (maxN + 1); while (takenIds.has(id)) id = 'f' + (+id.slice(1) + 1); return id; };
+  const claim = (id) => { takenIds.add(id); maxN = Math.max(maxN, +id.slice(1)); return id; };
   for (const st of featStmts) {
     const idProp = st.props.find((pr) => /^id\s/.test(pr.body));
-    let id = null;
-    if (idProp) {
-      const v = idProp.body.slice(2).trim();
-      if (!/^f\d{1,16}$/.test(v)) fail(idProp.n, t('xch.script.feature_id'));
-      else if (metas.some((m) => m.id === v)) fail(idProp.n, t('xch.script.id_twice', { id: v }));
-      else id = v;
+    const given = idProp ? readId(idProp) : (ids?.get(st.line) && !takenIds.has(ids.get(st.line)) ? ids.get(st.line) : null);
+    if (st.kw === 'use') {
+      const u = uses.get(st);
+      if (!u) continue;
+      for (const pr of st.props) if (pr !== idProp) fail(pr.n, t('xch.script.comp.use_setting'));
+      const label = u.use.as || SC.autoName(u.use.comp, instanceNames);
+      if (instanceNames.has(label)) fail(st.line, t('xch.script.comp.name_twice', { name: label }));
+      instanceNames.add(label);
+      let first = given ? +given.slice(1) : +nextId().slice(1);
+      const ids = u.features.map((f, i) => {
+        const id = 'f' + (first + i);
+        if (takenIds.has(id)) fail(st.line, t('xch.script.id_twice', { id }));
+        return claim(id);
+      });
+      for (const f of SC.settle(u.features, ids, label)) metas.push({ st, id: f.id, f, made: true });
+      instances.push({ use: u.use, label, ids, vals: u.vals });
+      continue;
     }
-    if (!id) { id = 'f' + (maxN + 1); while (metas.some((m) => m.id === id)) id = 'f' + (+id.slice(1) + 1); }
-    maxN = Math.max(maxN, +id.slice(1));
+    const id = claim(given || nextId());
     let name = null;
     try { const tk = token(st.rest); if (tk) { name = String(tk.tok); if (tk.rest.trim()) fail(st.line, t('xch.script.after_name', { text: clip(tk.rest.trim()) })); } } catch (e) { fail(st.line, e.message); }
     const f = P.addFeature(tmp, st.kw, name ? { name } : {});   // defaults of the type, a free name
@@ -376,9 +456,12 @@ export function scriptToPart(text, { readFile = null } = {}) {
   const listed = new WeakMap();   // feature → list keys (edges, faces) started by edge/face lines
   const sketchLines = new Map();   // feature id → header line
   const featLine = new Map();
-  for (const { st, id, f } of metas) {
+  for (const { st, id, f, made } of metas) {
     featLine.set(id, st.line);
+    if (made) { raw.features.push(f); continue; }
     const feat = { ...f };
+    if (st.seedOf) feat.seeds = [metas.find((m) => m.st === st.seedOf).id];   // 0.16 MW.935: a chain's row / ring repeats the step before
+    if (st.sketchOf) feat.sketch = metas.find((m) => m.st === st.sketchOf).id;   // … and its prism / hole stands on the sketch made with it
     const done = new Set();
     for (const pr of st.props) {
       try {
@@ -391,7 +474,7 @@ export function scriptToPart(text, { readFile = null } = {}) {
         if (once && done.has(k)) throw new Error(t('xch.script.set_twice', { key: k }));
         done.add(k);
         featureProp(feat, k, v, pr.n);
-      } catch (e) { fail(pr.n, e.message); }
+      } catch (e) { fail(pr.n, pr.where ? pr.where(e.message) : e.message); }
     }
     if (f.type === 'sketch') {
       try { finishSketch(feat, st.line); } catch (e) { fail(st.line, e.message); }
@@ -654,6 +737,8 @@ export function scriptToPart(text, { readFile = null } = {}) {
     }
   }
   params.links = links.map(({ target, expr }) => ({ target, expr }));
+  if (instances.length) raw.folders = instances.map((x, i) => ({ id: 'd' + (i + 1), name: x.label, first: x.ids[0], last: x.ids[x.ids.length - 1], open: false, use: { comp: x.use.comp, args: x.use.args, ...(x.use.at ? { at: x.use.at } : {}), ...(x.use.turned ? { turned: x.use.turned } : {}), ids: x.ids, vals: x.vals } }));
+  if (defs.size && !_sub) raw.components = [...defs.values()].map((d) => ({ name: d.name, text: d.text }));
   if (params.vars.length || params.links.length || params.precise) raw.params = params;
   if (expects.length) raw.expects = expects;
   if (errors.length) throw new ScriptError(errors);
@@ -718,7 +803,8 @@ const clip = (s) => String(s).slice(0, 40);
  * written beside the script and named by "step-file" (with { inlineStep: true } the STEP goes inside the script).
  * { exact: true } writes every number with all its digits (default: 12 significant digits).
  */
-export function partToScript(part, { exact = false, inlineStep = false, comment = true, only = null, leanOn = null, paramsOnly = null, notes = null } = {}) {
+export function partToScript(part, { exact = false, inlineStep = false, comment = true, only = null, leanOn = null, paramsOnly = null, notes = null, chain = false } = {}) {
+  if (chain) return partToChain(part, { exact });   // 0.16 MW.935
   // 0.14 MW.402 (Record steps, script-record.js): { only: Set of feature ids } writes just those features in history order (no expectations,
   // rollback or part-level tables); { leanOn: Set } adds one "needs:" comment per feature from before; { paramsOnly: Set of names } limits
   // the parameters written; { notes: [text] } adds comment lines at the top. All absent → the whole part, as always.
@@ -775,6 +861,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
   if (comment) out.push(`# ${part.name} — a PartCraft script. A line at the left edge starts a statement; indented lines are its settings.`);
   for (const n of notes || []) out.push(`# ${String(n).replace(/[\r\n]+/g, ' ')}`);
   out.push(`pcscript ${SCRIPT_VERSION}`);   // i18n-ignore: pcscript file text
+  if (part.kernel && !only) out.push(`kernel ${part.kernel}`);   // i18n-ignore: pcscript file text
   out.push(`part ${JSON.stringify(part.name)}`, `  resolution ${part.resolution}`);   // i18n-ignore: pcscript file text
   if (part.printClearance !== undefined) out.push(`  print-clearance ${part.printClearance}`);   // i18n-ignore: pcscript file text
   if (part.params?.precise) out.push('  #@precise');   // i18n-ignore: pcscript file text
@@ -791,10 +878,30 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       if (v.scale === false) out.push(`  #@keeps ${v.name}`);   // i18n-ignore: pcscript file text
     }
   }
+  // 0.16 MW.933: the components, then one `use` line for each instance whose steps are still what its definition makes
+  const useAt = new Map(), inUse = new Set(), edited = new Set();
+  if (!only && (part.components || []).length) {
+    for (const c of part.components) out.push('', c.text);
+    const taken = new Set();
+    for (const fo of SC.instanceFolders(part)) {
+      if (!SC.isFaithful(part, fo, componentIo)) { edited.add(fo.use.ids[0]); continue; }
+      useAt.set(fo.use.ids[0], { fo, auto: SC.autoName(fo.use.comp, taken) });
+      taken.add(fo.name);
+      for (const id of fo.use.ids) inUse.add(id);
+    }
+  }
   let maxN = 0;
   if (leanOn && leanOn.size) { out.push(''); for (const f of part.features) if (leanOn.has(f.id)) out.push(`# ${t('xch.script.needs', { name: f.name })}`); }
   for (const f of part.features) {
     if (only && !only.has(f.id)) continue;
+    const u = useAt.get(f.id);
+    if (u) {
+      out.push('', SC.useLine(u.fo, u.auto));
+      if (f.id !== 'f' + (maxN + 1)) out.push(`  id ${f.id}`);   // i18n-ignore: pcscript file text
+      maxN = Math.max(maxN, ...u.fo.use.ids.map((id) => +id.slice(1)));
+    }
+    if (inUse.has(f.id)) continue;
+    if (edited.has(f.id)) out.push('', '# The next steps were changed by hand, so they are written out in full.');   // i18n-ignore: pcscript file text
     out.push('');
     out.push(`${f.type} ${tok(f.name)}`);
     const want = 'f' + (maxN + 1);
@@ -805,7 +912,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
     if (f.type === 'sketch') { writeSketch(f); continue; }
     const tabled = f.type === 'hole' ? screwValues(f) || {} : {};   // 0.14 MW.159: the table's own sizes are not written
     for (const [k, v] of Object.entries(f)) {
-      if (['id', 'type', 'name', 'suppressed', 'buildWhen'].includes(k)) continue;
+      if (['id', 'type', 'name', 'suppressed', 'buildWhen', 'codeNote'].includes(k)) continue;   // codeNote: the Code view's kept comments (0.16 MW.936)
       const key = f.id + '.' + k;
       if (k in tabled && !isTyped(f, k) && !links.has(key)) continue;
       if (links.has(key)) { out.push(`  ${k} = ${links.get(key)}`); continue; }
@@ -910,6 +1017,67 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
   }
 }
 
+// ================================================================= the one-line chain (0.16 MW.935)
+
+/**
+ * A part as a chain, with its name and parameters on lines of their own above it when it has them. The text is read back
+ * and compared: a part that keeps anything a chain cannot say throws ScriptError instead of losing it. Ids are counted
+ * again from f1.
+ */
+function partToChain(part, { exact = false } = {}) {
+  const num = (v) => (exact ? String(Object.is(v, -0) ? 0 : v) : formatNumber(v));
+  const made = CH.writeChain(part, { num });
+  if (made.why) throw new ScriptError([{ message: made.why }]);
+  const out = [];
+  const settings = [...(part.resolution !== 64 ? [`  resolution ${part.resolution}`] : []), ...(part.printClearance !== undefined ? [`  print-clearance ${part.printClearance}`] : [])];   // i18n-ignore: pcscript file text
+  if (part.name !== 'Part1' || settings.length) out.push(`part ${JSON.stringify(part.name)}`, ...settings);   // i18n-ignore: pcscript file text
+  if (part.kernel) out.push(`kernel ${part.kernel}`);   // i18n-ignore: pcscript file text
+  for (const v of part.params ? flatParams(part.params).vars : []) out.push(`param ${v.name} = ${v.expr}`);   // i18n-ignore: pcscript file text
+  out.push(made.text);
+  const text = out.join('\n') + '\n';
+  let back;
+  try { back = scriptToPart(text).part; } catch (e) { throw new ScriptError([{ message: t('xch.script.chain.not_same', { what: e.message.slice(0, 160) }) }]); }
+  const diff = chainDifference(part, back, exact);
+  if (diff) throw new ScriptError([{ message: t('xch.script.chain.not_same', { what: diff }) }]);
+  return { text, files: [] };
+}
+
+/** The first top-level key two parts differ in, with feature ids counted again and numbers to 12 digits, else null. */
+function chainDifference(a, b, exact) {
+  const norm = (part) => {
+    const ids = new Map(part.features.map((f, i) => [f.id, `f${i + 1}`]));
+    const walk = (v, k) => {
+      if (typeof v === 'number') return exact ? v : Number(v.toPrecision(12));
+      if (typeof v === 'string') return ids.has(v) && k !== 'name' ? ids.get(v) : k === 'target' ? v.replace(/^[^.]+/, (id) => ids.get(id) || id) : v;
+      if (Array.isArray(v)) return v.map((x) => walk(x, k));
+      if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((key) => [key, walk(v[key], key)]));
+      return v;
+    };
+    const { seq, ...rest } = part;
+    return walk(rest, '');
+  };
+  const x = norm(a), y = norm(b);
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].find((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k])) || null;
+}
+
+// ================================================================= components in a part (0.16 MW.933)
+
+const lexOnly = (text) => { const errors = []; const lines = lexLines(text, errors); if (errors.length) throw new ScriptError(errors); return lines; };
+export const componentIo = { lex: lexOnly, read: (lines, sub) => scriptToPart('', { _sub: { ...sub, lines } }), check: (raw) => P.readPart(raw) };
+/** Change one instance's inputs or place (expression texts) and build its steps again. */
+export const setComponentInstance = (part, folderId, changes) => SC.setInstance(part, folderId, changes, componentIo);
+/** After a parameter change: instances whose inputs now come to other numbers are built again → [{ name, error }]. */
+export const refreshComponents = (part) => SC.refresh(part, componentIo);
+/** An instance's component and its values as they are now: { def, values } or null. */
+export function componentInstanceInfo(part, folderId) {
+  const fo = SC.instanceFolders(part).find((f) => f.id === folderId);
+  const def = fo && SC.defsOf(part, lexOnly).get(fo.use.comp);
+  if (!def) return null;
+  let values = null;
+  try { values = SC.valuesOf({ comp: fo.use.comp, args: fo.use.args }, def, SC.calcFor(part.params)); } catch { /* a bad input: the boxes show what was written */ }
+  return { folder: fo, def, values };
+}
+
 /** Does this text look like a script (rather than a part file)? */
 export function looksLikeScript(text) {
   const s = String(text ?? '').replace(/^\uFEFF/, '');
@@ -918,7 +1086,7 @@ export function looksLikeScript(text) {
     const b = stripComment(line).trim();
     if (!b) continue;
     const kw = b.split(/\s/)[0];
-    return TOP.has(kw) || !!P.FEATURE_LABELS[kw];
+    return TOP.has(kw) || !!P.FEATURE_LABELS[kw] || COMPONENT_WORDS.includes(kw) || CH.looksLikeChain(b);
   }
   return false;
 }

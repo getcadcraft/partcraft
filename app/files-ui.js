@@ -333,7 +333,8 @@ export function mountFiles(mc) {
       await (await import('./sldprt-ui.js')).openSwFile({ ST, ui, status, ask, ready, openText, download, fileHost }, f);
       return;
     }
-    if (/\.(stl|obj|3mf)$/i.test(f.name)) { await importMesh(f); return; }
+    if (/\.(stl|obj|ply|3mf)$/i.test(f.name)) { await importMesh(f); return; }
+    if (/\.(nas|bdf|dat)$/i.test(f.name)) { await importMesh(f, { nas: true }); return; }   // NASTRAN bulk data (nas-part.js)
     if (/\.kicad_pcb$/i.test(f.name)) { await importKicadBoard(f); return; }   // 0.8 SU.897: a KiCad board, parts as boxes (kicad.js)
     if (/\.3dm$/i.test(f.name)) { await importMesh(f, { threedm: true }); return; }   // 0.7 SU.810: a .3dm's meshes and surfaces as one body (mesh3dm.js)
     if (engineKind(f.name) === 'primary') { await ST.engineOpen(f); return; }   // 0.13 CVT.1: IGES, USD, Fusion, Inventor, CATIA, NX, Creo, ACIS and more: the conversion engine (engine-import.js)

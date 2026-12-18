@@ -38,6 +38,7 @@
   "why.profile": "Ikhenali eqondile ayikwazanga ukwenza isolidi evaliwe kule phrofayili.",
   "why.fillet_variable": "I-fillet ububanzi bayo obushintsha ngomphetho akukakwakhiwa kukhenali eqondile.",
   "why.chamfer_mode": "I-chamfer enamakhaladi amabili noma i-engeli yakhiwa kukhenali eqondile kuphela emphethweni oqondile phakathi kwezindawo ezilingile, oqeda lapho ingxenye iqeda khona.",
+  "why.fill_surface": "Ukugcwalisa umngcele kusika ngokunembile kuphela izindawo ezintsalela nezindawo ezijikelezayo, ngakho lezi zindawo zisikwa kusuka kuma-triangle azo.",
   "why.handover": "Isolidi alikwazanga ukudluliselwa kunjini ye-SMLib njengesakhiwo esiqondile.",
   "why.display_open": "Isithombe sesolidi eliqondile asivalekanga.",
   "why.shell_failed": "Injini ye-SMLib ayikwazanga ukwenza igobolondo kulesi solidi.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Iwebhu esuka emjikelezweni, ku-ellipse, ku-splayini noma ku-conic akukakhiwa ku-exact kernel (imigqa neminsalo kuyakhiwa).",
   "why.web_bodies": "Iwebhu akukakhiwa ku-exact kernel uma ingxenye inemizimba eminingi.",
   "why.web_corner": "Ikhona ejikeni leweb lapho umnsalo ungahlanganisi ngobumnene nomakhelwane wawo akukakhiwa ku-exact kernel.",
-  "why.web_offset": "Iwebhu ijiyile kunokugoqeka kwe-arc yejika lalo: udonga lwayo lwaliphenduka luphume ngaphakathi."
+  "why.web_offset": "Iwebhu ijiyile kunokugoqeka kwe-arc yejika lalo: udonga lwayo lwaliphenduka luphume ngaphakathi.",
+  "tool.summary.title": "Okwakhiwe ngokunembile kokugcina",
+  "tool.summary.desc": "Ukuthi ipart evulekile yakhiwa ngaphambili njengesolid esinembile yini, inani lobuso bayo, nezibalo zokwakhiwa. Akushintshi lutho."
 }

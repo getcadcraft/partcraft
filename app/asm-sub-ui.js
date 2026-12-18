@@ -299,7 +299,11 @@ export function createAsmLinks(ctx) {
     if (!world || asm().instances.some((i) => !ST.asmBuilds.get(i.part)?.mesh)) { status(t('ui.asm.export.building')); return; }
     const mod = await import('./asm-robot.js');
     const bare = Object.values(asm().parts).filter((p) => !p.material).map((p) => p.name);
-    const d = { urdf: true, mjcf: true, sdf: true, density: '', effort: mod.DEFAULTS.effort, velocity: mod.DEFAULTS.velocity, packageName: '' };
+    const d = { urdf: true, mjcf: true, sdf: true, density: '', effort: mod.DEFAULTS.effort, velocity: mod.DEFAULTS.velocity, packageName: '', srdf: false };
+    // MW.919: the planning groups the SRDF would hold, so they can be renamed before the export
+    let chains = [], chainsWhy = '';
+    try { chains = mod.srdfGroups(mod.robotModel(asm(), ST.asmBuilds)); } catch (err) { chainsWhy = err.message; }
+    const groupNames = {};
     let error = '';
     for (;;) {
       const text = (key, label, attr, type = 'text') => {
@@ -308,18 +312,32 @@ export function createAsmLinks(ctx) {
         return field(label, i);
       };
       const boxes = mod.FORMATS.map((f) => { const c = check(t('asm.robot.format.' + f), d[f], (v) => { d[f] = v; }); c.dataset.robotFormat = f; return c; });
+      const groups = el('div', { dataset: { robotGroups: '' }, hidden: !d.srdf },
+        el('p', { className: 'pc-note' }, t('asm.robot.srdf_note')),
+        chains.length ? el('table', { className: 'table table-sm align-middle' },
+          el('thead', {}, el('tr', {}, el('th', {}, t('asm.robot.group')), el('th', {}, t('asm.robot.chain')))),
+          el('tbody', {}, ...chains.map((g) => {
+            const i = el('input', { type: 'text', className: 'pc-input', value: groupNames[g.chain.tip] ?? g.name, maxLength: 64, dataset: { robotGroup: g.chain.tip } });
+            i.setAttribute('aria-label', t('asm.robot.group'));
+            i.addEventListener('input', () => { groupNames[g.chain.tip] = i.value; });
+            return el('tr', {}, el('td', {}, i), el('td', {}, t('asm.robot.chain_ends', { base: g.chain.base, tip: g.chain.tip })));
+          }))) : el('p', { className: 'pc-note' }, chainsWhy || t('asm.robot.note.srdf_no_groups')));
+      const srdfBox = check(t('asm.robot.srdf'), d.srdf, (v) => { d.srdf = v; groups.hidden = !v; });
+      srdfBox.dataset.robotSrdf = ''; srdfBox.classList.add('span');
       const body = el('div', { dataset: { robotDialog: '' } },
         el('p', { className: 'pc-note' }, t('asm.robot.intro')),
         el('div', { className: 'pc-props' }, ...boxes,
           ...(bare.length ? [...text('density', t('asm.robot.density'), 'robotDensity', 'number'), el('p', { className: 'span pc-note' }, t('asm.robot.density_note', { parts: bare.join(', ') }))] : []),
           ...text('effort', t('asm.robot.effort'), 'robotEffort', 'number'), ...text('velocity', t('asm.robot.velocity'), 'robotVelocity', 'number'),
           el('p', { className: 'span pc-note' }, t('asm.robot.effort_note')),
-          ...text('packageName', t('asm.robot.package'), 'robotPackage')),
+          ...text('packageName', t('asm.robot.package'), 'robotPackage'), srdfBox),
+        groups,
         error ? el('p', { className: 'pc-msg is-error', role: 'alert', dataset: { robotError: '' } }, error) : '');
       if (await ask({ title: t('asm.robot.title'), body, buttons: okCancel(t('asm.robot.go')) }) !== 'ok') return;
       let out;
+      if (d.srdf) { status(t('asm.robot.srdf_working'), true); await new Promise((r) => setTimeout(r, 30)); }   // the sampling holds the page for a moment
       try {
-        out = mod.exportRobot(asm(), ST.asmBuilds, { formats: mod.FORMATS.filter((f) => d[f]), density: d.density === '' ? null : Number(d.density), effort: Number(d.effort), velocity: Number(d.velocity), packageName: d.packageName.trim(), stl: ctx.stl });
+        out = mod.exportRobot(asm(), ST.asmBuilds, { formats: mod.FORMATS.filter((f) => d[f]), density: d.density === '' ? null : Number(d.density), effort: Number(d.effort), velocity: Number(d.velocity), packageName: d.packageName.trim(), stl: ctx.stl, srdf: d.srdf ? { M: ST.M, names: groupNames } : null });
       } catch (err) { error = err.message; continue; }
       const file = safeName(asm().name) + ' - robot.zip';   // i18n-ignore: download file name
       download(new Blob([ctx.zip(out.files)], { type: 'application/zip' }), file, 'application/zip');

@@ -38,6 +38,7 @@
   "why.profile": "Tačno jezgro nije moglo da napravi zatvoreno telo od ovog profila.",
   "why.fillet_variable": "Zaobljenje čiji se poluprečnik menja duž ivice još nije izgrađeno na tačnom jezgru.",
   "why.chamfer_mode": "Obaranje ivice sa dva rastojanja ili uglom je na tačnom jezgru izgrađeno samo na pravoj ivici između dve ravne površi koja se završava tamo gde se završava deo.",
+  "why.fill_surface": "Ispuna granice seče tačno samo ravne i cilindrične površine, zato se ove površine seku iz svojih trouglova.",
   "why.handover": "Telo nije moglo da se preda SMLib motoru kao tačna topologija.",
   "why.display_open": "Slika tačnog tela se nije zatvorila.",
   "why.shell_failed": "SMLib motor nije mogao da napravi ljusku od ovog tela.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web iz kruga, elipse, splajna ili konike nije izgrađen na egzaktnom kernelu (linije i lukovi jesu).",
   "why.web_bodies": "Web nije izgrađen na egzaktnom kernelu kada deo ima više tela.",
   "why.web_corner": "Ugao krive weba u kome se luk ne spaja tangentno sa susednim nije izgrađen na egzaktnom kernelu.",
-  "why.web_offset": "Web je deblji nego što je luk njegove krive zaobljen: njegov zid bi se okrenuo naopako."
+  "why.web_offset": "Web je deblji nego što je luk njegove krive zaobljen: njegov zid bi se okrenuo naopako.",
+  "tool.summary.title": "Šta je tačna izrada napravila",
+  "tool.summary.desc": "Da li je otvoreni deo poslednji put izrađen kao tačno telo, koliko ima strana i brojače izrade. Ništa ne menja."
 }

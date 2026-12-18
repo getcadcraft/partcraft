@@ -38,6 +38,7 @@
   "why.profile": "Tikslusis branduolys negalėjo sukurti uždaro kūno iš šio profilio.",
   "why.fillet_variable": "Suapvalinimas, kurio spindulys kinta palei briauną, dar nėra realizuotas tiksliajame branduolyje.",
   "why.chamfer_mode": "Nuožulna su dviem atstumais ar kampu tiksliajame branduolyje realizuota tik tiesiai briaunai tarp dviejų plokščių paviršių, kuri baigiasi ten, kur baigiasi detalė.",
+  "why.fill_surface": "Ribos užpildymas tiksliai pjaunamas tik su plokščiais ir cilindriniais paviršiais, todėl šie paviršiai iškerpami iš savo trikampių.",
   "why.handover": "Kūno nepavyko perduoti SMLib varikliui kaip tikslios topologijos.",
   "why.display_open": "Tikslaus kūno vaizdas neužsidarė.",
   "why.shell_failed": "SMLib variklis negalėjo padaryti šio kūno apvalkalo.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Sienelė iš apskritimo, elipsės, splaino ar konikos dar nekuriama tiksliuoju branduoliu (linijos ir lankai – taip).",
   "why.web_bodies": "Sienelė dar nekuriama tiksliuoju branduoliu, kai detalėje yra keli kūnai.",
   "why.web_corner": "Sienelės kreivės kampas, kur lankas nesiliečia su kaimynu liestine, dar nekuriamas tiksliuoju branduoliu.",
-  "why.web_offset": "Sienelė storesnė, nei lanko kreivė yra apvali: jos siena apsiverstų į vidų."
+  "why.web_offset": "Sienelė storesnė, nei lanko kreivė yra apvali: jos siena apsiverstų į vidų.",
+  "tool.summary.title": "Ką sukūrė tiksli konstrukcija",
+  "tool.summary.desc": "Ar atidaryta detalė paskutinį kartą sukurta kaip tikslus kietasis kūnas, kiek ji turi paviršių ir konstrukcijos skaičius. Nieko nekeičia."
 }

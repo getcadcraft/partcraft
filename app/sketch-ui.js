@@ -227,6 +227,7 @@ export function mountSketch(ctx) {
     const dv = ctx.DUI.refsForView(ST.sel?.kind === 'feature' ? ST.sel.id : null, ST.view.size);
     if (dv.regionSketch) { const sf = P.featureById(ST.part, dv.regionSketch); if (sf) lines.push(...sketchPolylines(sf, T.sel)); }
     lines.push(...dv.lines);
+    lines.push(...(ctx.imported?.lines(T.sel) || []));   // the selected sketch of an opened file's history
     ST.view.setRefs([...dv.refs, ...(ctx.SH?.refsForView() || [])]);   // 0.14 MW.137: a flange waiting for its point
     ST.view.setSketchLines(lines);
   }

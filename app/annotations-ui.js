@@ -119,10 +119,12 @@ export function createAnnotations(ctx) {
   function draw() {
     const lay = ensureLayer();
     const rows = shown(), bad = new Set(A.issues(part() || {}).map((i) => i.id));
-    const key = JSON.stringify([rows.map((a) => ({ ...a, at: 0 })), st.sel, [...bad]]);   // the symbols do not depend on the pinned point: it only places them
+    const drawnNow = fileLines();
+    const key = JSON.stringify([rows.map((a) => ({ ...a, at: 0 })), st.sel, [...bad], drawnNow.length, drawnNow.reduce((n, c) => n + c.strokes.length, 0), drawnNow[0]?.strokes[0]?.slice(0, 3)]);   // the symbols do not depend on the pinned point: it only places them
     if (key === st.shownKey && !st.force) { update(); return; }
     st.shownKey = key; st.force = false;
     lay.replaceChildren();
+    if (drawnNow.length) lay.append(sv('g', { class: 'pc-pmi-lines', 'data-pmi-lines': '' }, ...drawnNow.map((c) => { const p = sv('path', { class: 'pc-pmi-line', 'data-pmi-callout': c.name }), tip = sv('title'); tip.textContent = c.name; p.append(tip); return p; })));
     for (const a of rows) {
       let g;
       try { g = symbol(a, a.off); } catch { continue; }   // a record gdt.js refuses is left out of the view (the list still has it)
@@ -140,12 +142,57 @@ export function createAnnotations(ctx) {
     update();
   }
 
+  // ---------------------------------------------------------------- MW.952: the callouts the opened file draws, as it draws them
+  /** Those shown now: by default only the ones no symbol stands for. */
+  function fileLines() {
+    const p = part()?.pmi;
+    if (!p || p.hidden || !st.show || !inModel()) return [];
+    return p.drawn.filter((c) => p.all || !c.meaning);
+  }
+  function layoutLines(group) {
+    const rows = fileLines(), r = view.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+    [...group.children].forEach((path, i) => {
+      let d = '';
+      for (const s of rows[i]?.strokes || []) {
+        let pen = 'M';
+        for (let k = 0; k + 2 < s.length; k += 3) {
+          v.set(s[k], s[k + 1], s[k + 2]).project(view.camera);
+          if (v.z < -1 || v.z > 1) { pen = 'M'; continue; }
+          d += pen + ((v.x + 1) / 2 * r.width).toFixed(1) + ' ' + ((1 - v.y) / 2 * r.height).toFixed(1);
+          pen = 'L';
+        }
+      }
+      path.setAttribute('d', d);
+    });
+  }
+  function filePmi(change) {
+    chg(t('ui.pmi.undo'), () => { const p = part().pmi; for (const [k, val] of Object.entries(change)) if (val) p[k] = true; else delete p[k]; });
+    st.force = true; draw(); ctx.renderTree?.();
+  }
+  let fileOpen = true;
+  function fileLis() {
+    const p = inModel() ? part()?.pmi : null;
+    if (!p || (!p.drawn.length && !p.left.length && !p.list?.length)) return [];
+    const head = el('button', { type: 'button', role: 'treeitem', className: 'pc-node pc-annot-head', dataset: { pmiFolder: '1' }, 'aria-expanded': String(fileOpen), onclick: () => { fileOpen = !fileOpen; ctx.renderTree?.(); } },
+      el('i', { className: 'bi bi-file-earmark-ruled', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, t('ui.pmi.folder')), el('span', { className: 'pc-node-val' }, String(p.drawn.length + (p.list?.length || 0))),
+      el('span', { className: 'pc-node-flag' }, el('i', { className: 'bi bi-chevron-' + (fileOpen ? 'down' : 'up'), 'aria-hidden': 'true' })));
+    const btn = (icon, label, on, act, fn) => el('button', { type: 'button', className: 'pc-fbtn pc-annot-show', 'data-pmi-act': act, title: label, 'aria-label': label, 'aria-pressed': String(on), onclick: (e) => { e.stopPropagation(); fn(); } }, el('i', { className: 'bi ' + icon, 'aria-hidden': 'true' }));
+    const buttons = p.drawn.length ? [btn(p.all ? 'bi-layers-fill' : 'bi-layers', t('ui.pmi.show_all'), !!p.all, 'all', () => filePmi({ all: !p.all, hidden: false })),
+      btn(p.hidden ? 'bi-eye-slash' : 'bi-eye', t('ui.pmi.show'), !p.hidden, 'show', () => filePmi({ hidden: !p.hidden }))] : [];
+    const rows = p.drawn.map((c, i) => el('li', { role: 'none' }, el('div', { className: 'pc-node', role: 'treeitem', dataset: { pmiItem: String(i) } },
+      el('i', { className: 'bi bi-vector-pen', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, c.name || t('ui.pmi.unnamed', { n: i + 1 })), el('span'), el('span', { className: 'pc-node-flag' }))));
+    for (const text of p.list || []) rows.push(el('li', { role: 'none' }, el('div', { className: 'pc-node', role: 'treeitem', title: text, dataset: { pmiCallout: '' } }, el('i', { className: 'bi bi-card-text', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, text), el('span'), el('span', { className: 'pc-node-flag' }))));
+    if (p.left.length) rows.unshift(el('li', { role: 'none' }, el('p', { className: 'pc-note', 'data-pmi-left': '' }, t('pmi.left.line', { list: p.left.map((x) => t('pmi.left.' + x.code, { n: x.n })).join('; ') }))));
+    return [el('li', { role: 'none', className: 'pc-folder-li' }, el('div', { className: 'pc-folder-row' }, head, ...buttons), el('ul', { role: 'group', className: 'pc-fgroup', hidden: !fileOpen }, ...rows))];
+  }
+
   /** After the camera moved: only each symbol's place changes. The dimming is worked out once the camera rests. */
   function update() {
     if (!layer) return;
     layer.classList.toggle('is-picking', !!st.tool);   // while a command waits for a click, the symbols do not take it
     const have = new Map(list().map((a) => [a.id, a]));
     for (const g of layer.children) {
+      if (g.hasAttribute('data-pmi-lines')) { layoutLines(g); continue; }   // MW.952
       const a = have.get(g.dataset.annotId);
       if (a && A.isDim(a)) { g.removeAttribute('transform'); layoutDim(g, a); continue; }   // MW.456: its lines are in the view's own pixels
       const s = a && project(a.at);
@@ -161,7 +208,7 @@ export function createAnnotations(ctx) {
     const eps = (view.viewHalf || 10) * 0.01;
     let n = 0;
     for (const g of layer.children) {
-      if (g.style.display === 'none' || n++ > 120) continue;
+      if (g.style.display === 'none' || g.hasAttribute('data-pmi-lines') || n++ > 120) continue;
       const a = list().find((x) => x.id === g.dataset.annotId), s = a && !A.isDim(a) && project(a.at);
       if (!s) continue;
       let behind = false;
@@ -534,7 +581,7 @@ export function createAnnotations(ctx) {
   // ---------------------------------------------------------------- the tree: an Annotations folder
   function treeLis() {
     const rows = inModel() ? list() : [];
-    if (!rows.length) return [];
+    if (!rows.length) { const file = fileLis(); return file.length ? [el('li', { role: 'none', className: 'pc-tree-sep' }), ...file] : []; }
     const bad = new Map(); for (const i of A.issues(part())) if (!bad.has(i.id)) bad.set(i.id, A.issueText(i));
     const head = el('button', { type: 'button', role: 'treeitem', className: 'pc-node pc-annot-head' + (bad.size ? ' is-warn' : ''), dataset: { annotFolder: '1' }, 'aria-expanded': String(treeOpen), onclick: () => { treeOpen = !treeOpen; ctx.renderTree?.(); } },
       el('i', { className: 'bi bi-border-outer', 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, t('ui.annot.folder')), el('span', { className: 'pc-node-val' }, String(rows.length)),
@@ -553,7 +600,7 @@ export function createAnnotations(ctx) {
       el('span', { className: 'pc-node-flag' }, warn ? '⚠' : a.lost ? t('ui.annot.flag_lost') : a.hidden ? t('ui.annot.flag_hidden') : ''));
       return el('li', { role: 'none' }, b);
     }));
-    return [el('li', { role: 'none', className: 'pc-tree-sep' }), el('li', { role: 'none', className: 'pc-folder-li' }, el('div', { className: 'pc-folder-row' }, head, checkBtn, showBtn), kids)];
+    return [el('li', { role: 'none', className: 'pc-tree-sep' }), el('li', { role: 'none', className: 'pc-folder-li' }, el('div', { className: 'pc-folder-row' }, head, checkBtn, showBtn), kids), ...fileLis()];
   }
 
   // ---------------------------------------------------------------- following a rebuild, an undo, a mode change

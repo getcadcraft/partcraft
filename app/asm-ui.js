@@ -38,6 +38,7 @@ import { exactWhy } from './exact-client.js';
 import * as PUI from './asm-print-ui.js';   // 0.13 MW.62: Parts for printing
 import * as PPL from './asm-print-plate.js';
 import { stepFaceted } from './export.js';   // MW.782
+import { stepSchemaOf } from './step-ap203.js';
 import * as PKU from './asm-pack-ui.js';   // 0.14 MW.442: Pack in a volume
 import { annotateRows } from './fastener-check-asm.js';   // 0.14 MW.569
 import { createBomTreeUi } from './bom-tree-ui.js';   // 0.14 MW.373: parts list marks and the folding tree
@@ -636,23 +637,23 @@ export function createAsmTools(ctx) {
     // 0.12 ORS4.14: the assembly drawing is a sheet of its own, made from the placed parts on the mesh kernel (asm-sheet.js)
     if (cmd === 'export-drawing') { await ctx.exportDrawingSheet(); return; }
     // MW.782: exact STEP is written from the parts, which an assembly cut does not change: say so, and offer the facets with the cuts
-    if ((cmd === 'export-step' || cmd === 'export-step214') && X.cuts) {
+    if (/^export-step(203|214)?$/.test(cmd) && X.cuts) {
       const ch = ctx.useExact() ? await ctx.ask({ title: t('mw782.step.title'), text: t('mw782.step.text', { n: X.cuts }), buttons: [['faceted', t('mw782.step.faceted'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['exact', t('mw782.step.exact'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] }) : 'faceted';
       if (ch !== 'faceted' && ch !== 'exact') return;
       if (ch === 'faceted') {
         const solids = X.a.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) }]) }));
-        ctx.download(stepFaceted(null, a.name, { solids, schema: cmd === 'export-step214' ? 'AP214' : 'AP242' }).text, name + '.step', 'model/step');
+        ctx.download(stepFaceted(null, a.name, { solids, schema: stepSchemaOf(cmd) }).text, name + '.step', 'model/step');
         ctx.status(t('mw782.step.done', { file: name + '.step', n: solids.length }) + said);
         return;
       }
     }
     if (!ctx.useExact()) { ctx.status(exactWhy(t('kernel.what.asm_step'), t('ui.asm.export.no_exact'))); return; }
-    if (cmd === 'export-step' || cmd === 'export-step214') {
+    if (/^export-step(203|214)?$/.test(cmd)) {
       ctx.status(t('ui.asm.export.writing_step'), true);
       try {
-        const r = await ctx.exact.call('asmStep', { name: a.name, schema: cmd === 'export-step214' ? 'AP214' : 'AP242', items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: world.get(i.id) })) });
+        const r = await ctx.exact.call('asmStep', { name: a.name, schema: stepSchemaOf(cmd), items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: world.get(i.id) })) });
         ctx.download(r.text, name + '.step', 'model/step');
-        ctx.status(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: cmd === 'export-step214' ? 'AP214' : 'AP242' }));
+        ctx.status(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: stepSchemaOf(cmd) }));
       } catch (err) { ctx.status(t('ui.asm.export.step_failed', { error: err.message })); }
       return;
     }

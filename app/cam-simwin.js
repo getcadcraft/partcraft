@@ -9,6 +9,7 @@
  *
  * Top level is DOM-free (Node imports it for the position → operation mapping); the page is touched only in openSimWindow.
  */
+import { makeRenderer } from './gfx-card.js';
 import { t } from './i18n.js';
 
 export const SPEEDS = [5, 20, 60, 200, 600];   // moves per second
@@ -50,13 +51,13 @@ export function toolObject(THREE, p, color, opacity) {
   const up = new THREE.Vector3(...p.up), turn = (o) => o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
   const mat = (c, o) => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: o, side: THREE.DoubleSide });
   if (!p.body) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.rad, p.rad, p.h, 24), mat(color, opacity));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(p.rad, p.rad, p.h, 24), mat(p.fixtureHit ? '#e0302a' : color, opacity));
     m.position.set(p.tip[0] + up.x * p.h / 2, p.tip[1] + up.y * p.h / 2, p.tip[2] + up.z * p.h / 2);
     turn(m);
     return m;
   }
   const g = new THREE.Group();
-  for (const [name, c, o] of [['cut', color, opacity], ['shank', '#aab2bf', opacity], ['holder', p.hit ? '#e0302a' : '#d9b44a', p.hit ? 0.75 : 0.55]]) {
+  for (const [name, c, o] of [['cut', p.fixtureHit ? '#e0302a' : color, opacity], ['shank', '#aab2bf', opacity], ['holder', p.hit ? '#e0302a' : '#d9b44a', p.hit ? 0.75 : 0.55]]) {
     if (!p.body[name]) continue;
     const m = new THREE.Mesh(new THREE.LatheGeometry(p.body[name].map(([r, h]) => new THREE.Vector2(r, h)), 32), mat(c, o));
     m.userData.part = name;
@@ -112,7 +113,7 @@ export function openSimWindow(host, io) {
 
   // ---- own 3D view (WebGL; where it cannot start the window says so)
   let gl = true;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); } catch { gl = false; }
+  try { renderer = makeRenderer((p) => new THREE.WebGLRenderer(p), { canvas, antialias: true, preserveDrawingBuffer: true }); } catch { gl = false; }   // MW.995: the same card as the view
   if (renderer) {
     renderer.setClearColor(0x1b2330, 1);
     scene = new THREE.Scene();
@@ -137,11 +138,11 @@ export function openSimWindow(host, io) {
     renderer.render(scene, camera);
   };
   const dispose = (o) => { if (!o) return; scene.remove(o); freeObject(o); };
-  let redLines = null;
+  let redLines = null, fixtureMesh = null;
   /** The scene from the snapshot: the stock colored against the model, the path cut so far, the tool. */
   const build = () => {
     if (!renderer) return;
-    dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); stockMesh = trail = toolMesh = redLines = null; sideMeshes = [];
+    dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); fixtureMesh = null; stockMesh = trail = toolMesh = redLines = null; sideMeshes = [];
     if (!snap) { paint(); return; }
     const meshOf = (g) => {
       const geo = new THREE.BufferGeometry();
@@ -169,6 +170,16 @@ export function openSimWindow(host, io) {
       scene.add(redLines);
     }
     canvas.dataset.holderHits = String(snap.red ? snap.red.length / 6 : 0);
+    if (snap.fixtures) {   // 0.16 MW.993: vises, clamps and blocks, plain gray
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.BufferAttribute(snap.fixtures.pos, 3));
+      fg.setIndex(new THREE.BufferAttribute(snap.fixtures.idx, 1));
+      const flat = fg.toNonIndexed(); flat.computeVertexNormals(); fg.dispose();
+      fixtureMesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ color: '#8d939c', side: THREE.DoubleSide }));
+      scene.add(fixtureMesh);
+    }
+    canvas.dataset.fixtures = String(snap.fixtures ? snap.fixtures.n : 0);
+    canvas.dataset.fixtureHits = String(snap.fixtureHits || 0);
     const lo = snap.bbox[0], hi = snap.bbox[1];
     center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
     dist = Math.max(20, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 1.5);
@@ -291,7 +302,7 @@ export function openSimWindow(host, io) {
     if (closed) return;
     closed = true; stop(); cancelAnimationFrame(painting);
     if (ro) ro.disconnect();
-    if (renderer) { dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); renderer.dispose(); }
+    if (renderer) { dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); renderer.dispose(); }
     const r = root.getBoundingClientRect();
     io.save({ open: !!keepOpenFlag, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
     root.remove();

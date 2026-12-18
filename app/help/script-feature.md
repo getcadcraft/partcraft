@@ -29,6 +29,8 @@ def part(count=5, hole=4.0, pitch=(12, 6, 30), side=['left', 'right'], on=True, 
 
 A number, true or false, or a text is the default. `(default, min, max)` or `(default, min, max, step)` gives a range. A list of texts is a choice; the first is the default. `part` returns a mesh or a list of meshes.
 
+TypeScript: the same leading lines, written `// input pitch = 12 in 6..30 step 1` (handles: `// handle …`); add `declare const pitch: number;` for your editor. See [Scripts in TypeScript](topic:craftscript-typescript).
+
 CraftScript and Lua: leading comment lines, one per value.
 
 ```

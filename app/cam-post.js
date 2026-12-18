@@ -155,8 +155,8 @@ export function postLegacy(program, { post: kind = 'grbl', name = 'Part' } = {})
  * G-code from a program. `post` is a built-in (fanuc, grbl, linuxcnc), `custom:<id>` (a post in `posts`
  * [{id, text}], the study's own), or a post definition text. The text posts run in cam-postdef.js.
  */
-export function post(program, { post: kind = 'grbl', name = 'Part', posts = [] } = {}) {
-  return renderPost(resolvePost(kind, posts), program, { name });
+export function post(program, { post: kind = 'grbl', name = 'Part', posts = [], note = null } = {}) {
+  return renderPost(resolvePost(kind, posts), program, { name, note });
 }
 /**
  * 0.14 MW.476: a two-sided job posted once for each side → [{side 'a'|'b', suffix '-side-a'|'-side-b', text, ext, post}].

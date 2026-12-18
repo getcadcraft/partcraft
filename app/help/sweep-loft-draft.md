@@ -3,7 +3,7 @@ title: Sweep, pipe, loft and draft
 summary: Sweep a closed profile along a sketched path, make a round pipe with bends and a wall in one step, and loft through sections on different planes with Exact Solids, and add draft to faces; with the options, the results, and the messages.
 section: tasks
 order: 80
-keywords: twist, twisted sweep, end scale, sweep, swept boss, swept cut, pipe, tube, tubing, handrail, brake line, tube frame, bend radius, wall thickness, hollow, capped ends, path, loft, lofted boss, blend sections, ruled, draft, draft angle, taper faces, neutral plane, pull direction, molding
+keywords: fixed up, spiral, spline path, closed path, 3D path, orientation, level profile, handrail trim, guide curve, guide rail, loft tangent, loft end condition, square end, twist, twisted sweep, end scale, sweep, swept boss, swept cut, pipe, tube, tubing, handrail, brake line, tube frame, bend radius, wall thickness, hollow, capped ends, path, loft, lofted boss, blend sections, ruled, self-crossing section, crosses itself, figure eight, twisted loft, draft, draft angle, taper faces, neutral plane, pull direction, molding
 ---
 
 :::note
@@ -14,26 +14,55 @@ All of these are in the Features group's {{ui:More}} menu (see [The mesh kernel]
 
 ## Sweep
 
-A sweep moves a closed profile along a path: handles, rails, moldings. (For a round tube use **Pipe**, below, which needs no profile sketch.) (A sweep can follow a Helix too: see [Helix and Coil](topic:helix-and-coil), Sweeping along a helix. Twist and End scale do not apply there.)
+A sweep moves a closed profile along a path: handles, rails, moldings. (For a round tube use **Pipe**, below, which needs no profile sketch.) (A sweep can follow a Helix too: see [Helix and Coil](topic:helix-and-coil), Sweeping along a helix. Twist and End scale do not apply there; **Fixed up** and a guide curve do, see below.)
 
-1. Draw the **path** in one sketch: lines and arcs joined end to end, all in that sketch's plane.
-2. Draw the **profile** in another sketch whose plane passes through one end of the path and is square to it, for example a circle on the top plane at the start of a path drawn on the front plane.
+1. Draw the **path**: lines, arcs, circles and splines joined end to end. It can be one sketch, or several sketches on different planes whose curves meet end to end, so the path can leave its plane. It can be open or closed.
+2. Draw the **profile** in another sketch whose plane passes through one end of the path, for example a circle on the top plane at the start of a path drawn on the front plane. On a closed path, draw it anywhere the path crosses the profile's plane. The profile is carried as drawn, so a profile drawn square to the path gives the true cross section.
 3. Select the profile sketch and choose {{ui:More}}, then {{ui:Sweep}}. The most recent other sketch becomes the path.
 
 In the panel:
 
 | Setting | What it does |
 |---|---|
-| **Path** | Tick the sketches that make the path (several sketches join end to end) |
+| **Path** | Tick the sketches and Surfaces curves (3D splines) that make the path; they join end to end. {{ui:Pick model edges}} adds edges of the part |
+| **Orientation** | How the profile is held along the path, see below |
 | **Operation** | Join, cut, keep the overlap, or make a new body |
 | **End scale** | The size of the profile at the end of the path, 1 = unchanged; it changes evenly along the path, about the path |
 | **Twist (°)** | The profile turns evenly about the path, from 0° at the start to this angle at the end, counterclockwise seen looking back along the path; −3600° to 3600°, or `=` and a parameter name |
 
-Sharp corners between straight pieces of the path are mitered. A circle of radius 5 swept along a 100 mm line measures 2500π mm³; along a quarter arc of radius 50 it measures 625π² mm³ to within 0.001 mm³ (a bent sweep is a fitted surface).
+Sharp corners of the path are mitered. A circle of radius 5 swept along a 100 mm line measures 2500π mm³; along a quarter arc of radius 50 it measures 625π² mm³ to within 0.001 mm³.
 
-With an **End scale** other than 1 or a **Twist**, the sides are spline surfaces fitted through copies of the profile placed along the path, so they are approximate. Lines and arcs of the path must run into each other without a sharp corner, and the profile, at its largest, must be smaller than the radius of every bend. A part with a twisted sweep is saved as a newer file version, which older versions of PartCraft refuse with a message. **Twist**, and an **End scale** other than 1, are new in 0.14 and are in the lab.
+### Splines, closed paths and paths in space
 
-**Not built:** an **End scale** or a **Twist** on a path with sharp corners, the **Fixed** and **Along a guide curve** orientations, a path along model edges, a closed path, a spline or full-circle path, and a path that leaves its plane. (Springs of wire are a [Coil](topic:helix-and-coil).) A sweep set to one of these stays in the history; the part is then built on the mesh kernel without it, and the status bar says why.
+Splines, closed paths, paths in space and the Fixed up and guide choices described here are new in 0.16 and are in the lab.
+
+A closed path (a circle, or a rectangle with rounded corners) makes a ring: one body with no end faces. A closed path takes no **End scale**, and only whole turns of **Twist**, because its two ends have to meet.
+
+Straight pieces and arcs that need no turning are exact. Splines, and any piece where the profile has to roll, twist or change size, are spline surfaces fitted through copies of the profile placed along the path, so they are approximate.
+
+| Orientation | The profile |
+|---|---|
+| **Follow the path (least turning)** | Turns with the path and never rolls on its own. In a closed path in space, what is left over is spread along the whole loop so the ends meet |
+| **Frenet** | On a path in space this is the same as least turning |
+| **Fixed (sections stay parallel)** | Stays parallel to how you drew it. The path may not turn back on it |
+| **Fixed up (stays level)** | Its sideways direction stays square to the **Up direction** (Y, the Top plane's normal, to start with): a stair rail or a spiral ramp stays level. The path may not run straight up or down |
+| **Along a guide curve** | Leans toward the **Guide sketch** all the way along |
+
+With **Fixed up** or a guide curve, a Helix path is built by Exact Solids too: draw the profile where the Helix starts.
+
+**Self-hit check.** When the path bends or corners more sharply than the profile is wide, or two stretches of the sweep run into each other, the sweep is not built. The message says how far along the path and at which point, and a red ring marks the place.
+
+With an **End scale** other than 1 or a **Twist**, the sides are fitted too; on a path with sharp corners the corners stay mitered. A part with a twisted sweep, or with a Surfaces curve in its path, is saved as a newer file version, which older versions of PartCraft refuse with a message.
+
+**Not built:** thin-wall and surface sweeps, a guide curve that also sets the size of the profile, and two guide curves. Model edges that are splines or ellipses cannot be part of a path. (Springs of wire are a [Coil](topic:helix-and-coil).)
+
+### Try it: a level spiral ramp
+
+1. Switch **Exact Solids** on in the kernel menu of the status bar.
+2. Start a sketch on the Front plane. Draw a rectangle from x 24, y −2 to x 36, y 2 (12 mm wide, 4 mm thick). Leave the sketch.
+3. Choose {{ui:Helix}}. Set **Axis** to the Y axis, **Radius** 30, **Pitch** 20 and **Turns** 2.
+4. With the Helix selected, choose {{ui:More}}, then {{ui:Sweep}}. The rectangle is the profile and the Helix is the path.
+5. Set **Orientation** to **Fixed up (stays level)**. The strip stays level across its width all the way up, from y −2 at the bottom to y 42 at the top. {{ui:Mass properties}} gives a volume close to 18,096 mm³ (the 48 mm² section times two turns round a 30 mm radius).
 
 ## Pipe
 
@@ -90,7 +119,34 @@ The panel lists the sections in order (**Up** reorders, **Remove** drops one); *
 
 A circle beside a section with sides (a square to a circle) is cut level with that section's corners. Straight-sided sections with different numbers of sides (a square to a triangle) get a warning: their edges are split so the corners match, and the side faces may twist. Sections with the same number of sides, drawn from matching corners, loft cleanest.
 
-**Not built:** guide rails, and a point or a face of the part as a section.
+A section whose outline crosses or touches itself (a figure eight, or two outlines that overlap) is refused: the Loft step says **Section 2 crosses itself**, with the sketch's name and the X and Y of the place, and a red ring marks it on the sketch. Fix the outline and the loft builds. Splines and ellipses are checked as fine polylines, so a place on a curve is close, not exact.
+
+If two neighboring sections cross each other in between, as a twisted band does (corners joined in the wrong order, or a half turn), the message names the pair and the ring marks the place. This is checked when a loft fails to build, and also when two flat, parallel sections have the same number of sides and the loft is **Ruled** or has two sections.
+
+### Guide curves
+
+A guide curve steers the side of a loft between its sections: a bow, a waist, a swept-back edge.
+
+1. Draw the guide in its own sketch, on a plane that passes through the same spot of every section, for example through one corner of each square. Lines, arcs, splines and chains of them work. It runs from the first section to the last.
+2. In the Loft panel, under **Guide rails**, tick the sketch.
+
+The guide must touch every section within 0.01 mm. A guide along a corner moves that corner line, and the two sides that meet there follow it. A guide along the middle of a side divides the side there, and both halves follow it. The other corners stay as they were. Each separate chain in a sketch is a guide of its own. The panel says how closely the sides follow the guides.
+
+The sections need the same number of sides (a circle beside a square is cut to match). A model edge cannot be a guide here: draw the curve in a sketch.
+
+### Start and end: free, square or tangent
+
+In the Loft panel set **Start** and **End**:
+
+| Choice | How the loft leaves (or arrives at) that section |
+|---|---|
+| **Free** | No condition |
+| **Square to the section** | Straight out from the section's plane |
+| **Tangent to the faces** | Runs on smoothly from the faces of the part beside the section, with no crease: draw the section on the outline of an extruded neck, for example |
+
+**Strength** (0.05 to 10, 1 to start with) sets how far the condition reaches before the loft turns towards the other section. A guide on the same end has to set off the same way (within 0.5°). **Tangent** matches the slope, not the curvature. **Ruled** cannot be combined with guide curves or an end condition.
+
+**Not built:** a point or a face of the part as a section, model edges as guide curves, and curvature-continuous ends.
 
 ## Draft
 
@@ -112,8 +168,15 @@ A positive angle leans the face inward along the pull and removes material; a ne
 | "A bend radius of … mm is too tight …" | Use more than half the outside diameter, or 0 |
 | "A wall of … mm leaves no bore …" | Make the wall thinner than half the diameter, or 0 for a solid rod |
 | "The path has a gap: its curves do not join end to end …" | Join the path's curves; in separate sketches their ends must meet exactly |
-| "A sweep that twists or changes size needs a path without sharp corners." | Join the path's lines with tangent arcs, or set **Twist** to 0 and **End scale** to 1 |
+| "The profile runs into itself at a tight bend or corner, … mm along the path …" | Use a smaller profile or a gentler bend at the ringed place |
+| "Two stretches of the sweep run into each other …" | Move the path apart there, or use a smaller profile |
+| "The profile's plane has to cross the closed path …" | Draw the profile where the path crosses its plane |
+| "A closed path takes no End scale, and only whole turns of Twist …" | Set **End scale** to 1 and **Twist** to 0 or a multiple of 360 |
+| "The path runs straight along the up direction …" | Choose another **Up direction**, or **Follow the path** |
 | "A loft section needs exactly one closed loop" | Split the sketch, or remove the extra loop |
+| "Guide … misses section … by … mm." | Move the guide's end or the point where it passes so it lies on that section's outline |
+| "Guide … leaves section … at …° to the square or tangent end …" | Start the guide in the direction the end asks for, or set that end to **Free** |
+| "A tangent end needs a face of the part beside section …" | Draw the section on the outline of a face, or use **Square to the section** |
 | "… cannot be drafted about this neutral plane …" | The face is parallel to the neutral plane or does not meet it |
 | "Draft: this face cannot be drafted: only flat faces, cylinders and cones can be." | A picked face is freeform. Remove it |
 | "… is a sphere or a torus, which cannot be drafted …" | Remove that face from the pick |
@@ -121,5 +184,5 @@ A positive angle leans the face inward along the pull and removes material; a ne
 | "… the wall would cross its own axis before its far end …" | Use a smaller angle |
 
 :::note
-Not built yet: thin-wall and surface sweeps, loft guide rails and end tangency, draft on freeform and spherical faces. With Exact Solids on, a draft of a cylinder or cone, or one with Tangent chain, is built on the mesh kernel (the part falls back to it for that step). See [What is not built yet](topic:not-built-yet).
+Not built yet: thin-wall and surface sweeps, curvature-continuous loft ends, draft on freeform and spherical faces. With Exact Solids on, a draft of a cylinder or cone, or one with Tangent chain, is built on the mesh kernel (the part falls back to it for that step). See [What is not built yet](topic:not-built-yet).
 :::

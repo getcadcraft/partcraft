@@ -1,13 +1,13 @@
 ---
-title: Modellera en del tillsammans med Live TeamWork
-summary: Vad som ändras i PartCraft när du är i en Live TeamWork-session från CadCraft Studio: allas funktioner i ett träd, varje fönster bygger samma solid, din egen ångra och att ansluta från en webbläsare på samma nätverk.
+title: Modellera en del tillsammans med TeamWork
+summary: Vad som ändras i PartCraft när du är i en TeamWork-session från CadCraft Studio: allas funktioner i ett träd, varje fönster bygger samma solid, din egen ångra och att ansluta från en webbläsare på samma nätverk.
 keywords: live, live teamwork, studio live, tillsammans, samarbeta, session, dela live, gå med, funktionsträd, historik, bygga om, markör, pekare, se varandra, namn, färg, markering, ångra, värd
 from: 1809b96c
 ---
 
 ## Vad du lär dig
 
-Vad som händer med en del när flera personer modellerar den samtidigt. CadCraft Studio startar och ansluter till Live TeamWork-sessionen (Dela, Gå med); den här sidan handlar om delen själv.
+Vad som händer med en del när flera personer modellerar den samtidigt. CadCraft Studio startar och ansluter till TeamWork-sessionen (Dela, Gå med); den här sidan handlar om delen själv.
 
 ## Alla modellerar samtidigt
 

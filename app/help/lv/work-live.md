@@ -1,13 +1,13 @@
 ---
-title: Modelēt vienu detaļu kopā ar Live TeamWork
-summary: Kas mainās PartCraft, kamēr atrodaties Live TeamWork sesijā no CadCraft Studio: visu elementi vienā kokā, katrs logs veido to pašu cieto ķermeni, jūsu pašu atsaukšana un pievienošanās no pārlūkprogrammas tajā pašā tīklā.
+title: Modelēt vienu detaļu kopā ar TeamWork
+summary: Kas mainās PartCraft, kamēr atrodaties TeamWork sesijā no CadCraft Studio: visu elementi vienā kokā, katrs logs veido to pašu cieto ķermeni, jūsu pašu atsaukšana un pievienošanās no pārlūkprogrammas tajā pašā tīklā.
 keywords: live, live teamwork, studio live, kopā, sadarboties, sesija, kopīgot tiešsaistē, pievienoties, elementu koks, vēsture, pārbūvēt, kursors, rādītājs, redzēt viens otru, vārdi, krāsa, atlase, atsaukt, saimnieks
 from: 1809b96c
 ---
 
 ## Ko jūs uzzināsiet
 
-Kas notiek ar detaļu, kad vairāki cilvēki to modelē vienlaikus. CadCraft Studio sāk un pievieno Live TeamWork sesiju (Kopīgot, Pievienoties); šī lapa ir par pašu detaļu.
+Kas notiek ar detaļu, kad vairāki cilvēki to modelē vienlaikus. CadCraft Studio sāk un pievieno TeamWork sesiju (Kopīgot, Pievienoties); šī lapa ir par pašu detaļu.
 
 ## Visi modelē vienlaikus
 

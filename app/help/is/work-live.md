@@ -1,13 +1,13 @@
 ---
-title: Móta einn hluta saman með Live TeamWork
-summary: Hvað breytist í PartCraft meðan þú ert í Live TeamWork-lotu úr CadCraft Studio: eiginleikar allra í einu tré, hver gluggi byggir sama fasta hlutann, þín eigin afturköllun, og að tengjast úr vafra á sama neti.
+title: Móta einn hluta saman með TeamWork
+summary: Hvað breytist í PartCraft meðan þú ert í TeamWork-lotu úr CadCraft Studio: eiginleikar allra í einu tré, hver gluggi byggir sama fasta hlutann, þín eigin afturköllun, og að tengjast úr vafra á sama neti.
 keywords: live, live teamwork, studio live, saman, samvinna, lota, deila, taka þátt, eiginleikatré, saga, endurbyggja, bendill, litur, val, afturköllun, gestgjafi, sjá hvert annað
 from: 1809b96c
 ---
 
 ## Hvað þú lærir
 
-Hvað gerist við hlut meðan nokkrir móta hann samtímis. CadCraft Studio byrjar og tekur þátt í Live TeamWork-lotunni (Deila, Taka þátt); þessi síða fjallar um hlutinn sjálfan.
+Hvað gerist við hlut meðan nokkrir móta hann samtímis. CadCraft Studio byrjar og tekur þátt í TeamWork-lotunni (Deila, Taka þátt); þessi síða fjallar um hlutinn sjálfan.
 
 ## Allir móta í einu
 

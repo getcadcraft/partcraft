@@ -1,0 +1,15 @@
+% SPDX-License-Identifier: Apache-2.0
+% Vase — a library example (run it with F5; "Make a copy" to change it)
+%
+% A wavy outline turned about the y axis, then hollowed to a 1.6 mm wall and cut open at the top.
+% Change the outline (radius against height) or the wall below and run it again. Units: mm.
+clf
+H = 60; wall = 1.6;
+z = linspace(0, H, 25)';
+rad = 16 + 6 * sin(z / H * 2 * pi * 1.1) + 2 * z / H;    % radius at each height
+profile = [z rad];                                       % (position along the axis, radius) points
+solid = field_rotate(field_revolve(profile), [0 0 1], 90);    % revolve turns about x: stand it up on y
+body = field_intersect(field_shell(solid, wall, 'in'), field_plane([0 1 0], H - 2));
+m = to_body(body, 0.7);
+show(m, 'name', 'Vase', 'edges', false);
+fprintf('%.0f mm tall, wall %.1f mm\n', H - 2, wall);

@@ -1,13 +1,13 @@
 ---
-title: Modeliuokite vieną detalę kartu su Live TeamWork
-summary: Kas pasikeičia PartCraft programoje, kai esate Live TeamWork sesijoje iš CadCraft Studio: visų elementai viename medyje, kiekvienas langas kuria tą patį kietąjį kūną, jūsų pačių anuliavimas ir prisijungimas iš naršyklės tame pačiame tinkle.
+title: Modeliuokite vieną detalę kartu su TeamWork
+summary: Kas pasikeičia PartCraft programoje, kai esate TeamWork sesijoje iš CadCraft Studio: visų elementai viename medyje, kiekvienas langas kuria tą patį kietąjį kūną, jūsų pačių anuliavimas ir prisijungimas iš naršyklės tame pačiame tinkle.
 keywords: live, live teamwork, studio live, kartu, bendradarbiauti, sesija, dalintis tiesiogiai, prisijungti, elementų medis, istorija, perstatymas, žymeklis, matyti vieni kitus, vardai, spalva, pasirinkimas, anuliavimas, šeimininkas
 from: 1809b96c
 ---
 
 ## Ką sužinosite
 
-Kas nutinka detalei, kai keli žmonės ją modeliuoja tuo pačiu metu. CadCraft Studio pradeda ir prisijungia prie Live TeamWork sesijos (Dalintis, Prisijungti); šis puslapis apie pačią detalę.
+Kas nutinka detalei, kai keli žmonės ją modeliuoja tuo pačiu metu. CadCraft Studio pradeda ir prisijungia prie TeamWork sesijos (Dalintis, Prisijungti); šis puslapis apie pačią detalę.
 
 ## Visi modeliuoja vienu metu
 

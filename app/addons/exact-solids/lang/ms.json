@@ -38,6 +38,7 @@
   "why.profile": "Kernel tepat tidak dapat membuat pepejal tertutup daripada profil ini.",
   "why.fillet_variable": "Fillet yang jejarinya berubah sepanjang tepi belum dibina pada kernel tepat.",
   "why.chamfer_mode": "Chamfer dengan dua jarak atau sudut hanya dibina pada kernel tepat pada tepi lurus antara dua muka rata yang berakhir di hujung bahagian.",
+  "why.fill_surface": "Isian sempadan hanya dipotong dengan tepat pada permukaan rata dan silinder, jadi permukaan ini dipotong daripada segi tiganya.",
   "why.handover": "Pepejal tidak dapat diserahkan kepada enjin SMLib sebagai topologi tepat.",
   "why.display_open": "Gambar pepejal tepat tidak tertutup.",
   "why.shell_failed": "Enjin SMLib tidak dapat membuat cangkerang pepejal ini.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web daripada bulatan, elips, splin atau konik belum dibina pada kernel tepat (garisan dan lengkok dibina).",
   "why.web_bodies": "Web tidak dibina pada kernel tepat apabila bahagian mempunyai beberapa jasad.",
   "why.web_corner": "Penjuru lengkung web yang mana lengkok tidak bertemu jirannya secara tangen belum dibina pada kernel tepat.",
-  "why.web_offset": "Web lebih tebal daripada kebulatan lengkok lengkungnya: dindingnya akan terbalik ke dalam."
+  "why.web_offset": "Web lebih tebal daripada kebulatan lengkok lengkungnya: dindingnya akan terbalik ke dalam.",
+  "tool.summary.title": "Apa yang dihasilkan oleh pembinaan tepat",
+  "tool.summary.desc": "Sama ada bahagian terbuka kali terakhir dibina sebagai pepejal tepat, berapa banyak muka yang dimilikinya, dan kiraan pembinaan. Tiada apa-apa diubah."
 }

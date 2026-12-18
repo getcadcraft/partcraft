@@ -27,6 +27,7 @@
  *   chamfer chamfer mill along an outline, offset so the cone cuts the asked width.
  *   face    zig-zag over the stock, overhanging its edges, down to the model top.
  *   parallel, scallop   3D finishing of the whole model (cam-finish.js).
+ *   blend               3D finishing between lines of picked edges (cam-blend.js).
  *
  * 0.11 Track CAM. More operations live in their own modules: rough3d, rest3d (cam-rough3d.js), five, rotary (cam-multiaxis.js),
  * turnface … turndrill (cam-turn.js), probe (cam-probe.js). An opPath may now also carry:
@@ -44,12 +45,14 @@ import { stockLoop, machineModel, sideLimits, pinProblem, pinDiaOf, defaultParam
 import { placeSections } from './cam-pattern.js';   // 0.15 MW.727
 import { adaptivePasses } from './cam-adaptive.js';
 import { opParallel, opScallop } from './cam-finish.js';
+import { opBlend } from './cam-blend.js';
 import { ROUGH_OPS } from './cam-rough3d.js';
 import { MULTI_OPS } from './cam-multiaxis.js';
 import { TURN_OPS } from './cam-turn.js';
 import { relieveLoop } from './cam-relief.js';   // 0.13 MW.19: dogbone / T-bone corner reliefs in the toolpath
 import { loopsOf, placeLoop, scanRows, zigzag, beyond, clipLoops } from './cam-2d.js';   // 0.14 MW.275: drawings, back and forth, detail bit
 import { PROBE_OPS } from './cam-probe.js';
+import { checkProgramFixtures, fixtureRefusal } from './cam-fixtures.js';   // 0.16 MW.993: vises, clamps and blocks
 import { createCheck, holderWarnings } from './cam-holder.js';   // 0.15 MW.822: shank and holder against the part
 import { pointAtShare, shareOfPoint, arcOf, checkTab, cornerSpans, zonesOf, tabPieces } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand, ramp with tabs
 import { canTilt, OP_GROUPS } from './cam.js';
@@ -1046,7 +1049,7 @@ function opAdaptive(op, ctx, P) {
   if (P.pos) P.rapidZ(model.stock.max[2] + p.clearance);
 }
 
-const OPS = { face: opFace, pocket: opPocket, adaptive: opAdaptive, contour: opContour, drill: opDrill, chamfer: opChamfer, parallel: opParallel, scallop: opScallop, ...ROUGH_OPS, ...MULTI_OPS, ...TURN_OPS, ...PROBE_OPS };
+const OPS = { face: opFace, pocket: opPocket, adaptive: opAdaptive, contour: opContour, drill: opDrill, chamfer: opChamfer, parallel: opParallel, scallop: opScallop, blend: opBlend, ...ROUGH_OPS, ...MULTI_OPS, ...TURN_OPS, ...PROBE_OPS };
 
 /** Can the machine in Setup hold the tool the way this path asks? → a message, or null when it can. */
 export function kinProblem(path, machine) {
@@ -1122,7 +1125,7 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
         // each side cuts no deeper than the split plus the overlap: the operation's own bottom, when it is higher, stays
         const floor = b ? lim.floorB : lim.floorA;
         // a ball only clears round the part's side if each cut goes its radius past the split: say so (the two cuts leave a web)
-        if (tool.kind === 'ball' && (op.type === 'parallel' || op.type === 'scallop') && study.setup.sides.overlap < tool.d / 2 - 1e-9) warnings.push(t('mfg.sides.overlap_ball', { r: tool.d / 2, overlap: study.setup.sides.overlap }));
+        if (tool.kind === 'ball' && (op.type === 'parallel' || op.type === 'scallop' || op.type === 'blend') && study.setup.sides.overlap < tool.d / 2 - 1e-9) warnings.push(t('mfg.sides.overlap_ball', { r: tool.d / 2, overlap: study.setup.sides.overlap }));
         if (OP_GROUPS[op.type] === 'mill' && op.type !== 'drill' && (op.params.bottom === null || op.params.bottom === undefined || op.params.bottom < floor)) opx = { ...op, params: { ...op.params, bottom: floor, bottomOff: 0 } };
       }
       // 0.14 MW.275: with no solid there are only the drawing's shapes to cut
@@ -1160,6 +1163,8 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
   }
   // 0.15 MW.727: the same part at more places: the finished sections are copied, and the program's stock is the whole plate
   if (model.places) { paths = placeSections(paths, model.places, model.order); model = { ...model, stock: model.plate, one: model.stock }; }
+  // 0.16 MW.993: every move, at every place, against the fixtures, which stand once
+  if (!model.sheet) checkProgramFixtures(paths, { fixtures: study.setup.fixtures, origin: model.origin, groups: OP_GROUPS, segmentsOf: segments, refused: fixtureRefusal(study, OP_GROUPS) });
   return { model, paths, setup: study.setup, tools: study.tools, tilted, lathe: shared.lathe || null, sideB };
 }
 /** What keeps two paths' coordinates apart: a tilted frame or a lathe path has coordinates of its own. */

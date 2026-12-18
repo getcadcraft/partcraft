@@ -29,6 +29,7 @@
  * A triangle no surface claims (e.g. a whole-body mirror, whose surfaces are not tracked) keeps face −1; its edges are not listed.
  */
 import * as V from './vec.js';
+import { setLines, edgeLines } from './lineage.js';   // MW.946: the pieces of a split face
 import { sub3 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 export const plane = (name, n, o) => ({ name, type: 'plane', n: V.norm(n), o: [...o] });
@@ -99,7 +100,7 @@ function onSurface(s, P, nt, tol, sag) {
   return false;
 }
 
-export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = null } = {}) {
+export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = null, order = null } = {}) {
   const sag = 1.5 * (1 - Math.cos(Math.PI / Math.max(8, segments)));   // segments: the part's facets per full turn
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3;
   const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
@@ -213,6 +214,15 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
     // (rec.surf: the exact surface the tet mesher projects onto, in surfaces.js's form, as brep-surf.js writes it)
     return rec;
   });
+  if (order) {   // MW.946: which piece of a split face each one is
+    const adj = faceRecs.map(() => new Set());
+    for (const tris of edgeTris.values()) {
+      if (tris.length !== 2) continue;
+      const fa = triFace[tris[0]], fb = triFace[tris[1]];
+      if (fa >= 0 && fb >= 0 && fa !== fb) { adj[fa].add(fb); adj[fb].add(fa); }
+    }
+    setLines(faceRecs, adj, order);
+  }
   // 3. edges: mesh edges between two different faces, chained into polylines per face pair
   const pairs = new Map();   // "fa|fb" → [[u, v] …]
   for (const [key, tris] of edgeTris) {
@@ -255,6 +265,8 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
       const at = V.add(V.mul(pts[mi - 1], f0), V.mul(pts[mi], 1 - f0));
       const names = [faceRecs[fa].name || '?', faceRecs[fb].name || '?'].sort();
       const rec = { faces: names, key: names.join('|'), at, a: pts[0], b: pts[pts.length - 1], len, type: 'curve' };
+      const lines = edgeLines(faceRecs[fa], faceRecs[fb], names);
+      if (lines) rec.lines = lines;
       if (faceRecs[fa].was || faceRecs[fb].was) {   // 0.15 ORS4.27: the keys this edge went by before a merge
         const known = (j) => [faceRecs[j].name || '?', ...(faceRecs[j].was || [])];
         rec.alt = known(fa).flatMap((x) => known(fb).map((y) => [x, y].sort().join('|'))).filter((k) => k !== rec.key);

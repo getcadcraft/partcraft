@@ -38,6 +38,7 @@
   "why.profile": "Kernel-ka sax ah ma samayn karo jirmo xidhan qaabkan.",
   "why.fillet_variable": "Wareeg balaadhiisu ka isbeddelo geeska weli lama dhisin kernel-ka sax ah.",
   "why.chamfer_mode": "Jarista leh laba masaafo ama xagasha waxaa kernel-ka sax ah lagu dhisaa kaliya geeska toosan ee u dhexeeya laba wejiga sagxadda ah oo ku dhammaada meesha qaybta ku dhammaanayso.",
+  "why.fill_surface": "Buuxinta xuduudda waxay si sax ah u gooysaa oo keliya dusha fidsan iyo dusha silinda, sidaas darteed dusha waxaa laga gooyaa saddexagalladooda.",
   "why.handover": "Jirmada looma gudbin karin matoorka SMLib sida topology sax ah.",
   "why.display_open": "Sawirka jirmada sax ah ma xidhmin.",
   "why.shell_failed": "Matoorka SMLib jirmadan qolof uma samayn karin.",
@@ -133,5 +134,7 @@
   "why.web_curve": "Web ka wareega, ellipse, spline ama conic kernel-ka saxda ah lama dhisi (khadadka iyo qaansooyinka way dhisaan).",
   "why.web_bodies": "Web ma dhisma kernel-ka saxda ah marka qaybtu jidh ka badan leedahay.",
   "why.web_corner": "Geeska khadka web-ka halka qaansoo aan si siman ugu xirmin xigeenkiisa weli kernel-ka saxda ah lama dhisi.",
-  "why.web_offset": "Web-ka wuu ka qaro weyn yahay intii qaansoo khadkiisa ka wareegsan tahay: darbigiisa ayaa dhex-dhex u soo rogmanaya."
+  "why.web_offset": "Web-ka wuu ka qaro weyn yahay intii qaansoo khadkiisa ka wareegsan tahay: darbigiisa ayaa dhex-dhex u soo rogmanaya.",
+  "tool.summary.title": "Waxa dhabta ah ee hadda la dhisay",
+  "tool.summary.desc": "Haddii qaybta furan ugu dambayntii la dhisay sida jidh dhab ah, iyo inta wejiga ay leedahay iyo tirooyinka dhismaha. Wax ma beddelayso."
 }

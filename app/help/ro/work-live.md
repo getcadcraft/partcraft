@@ -1,13 +1,13 @@
 ---
-title: Modelarea unei piese împreună cu Live TeamWork
-summary: Ce se schimbă în PartCraft cât timp se lucrează într-o sesiune Live TeamWork din CadCraft Studio: arborele comun de funcții, fiecare fereastră construiește același solid, anularea proprie și alăturarea dintr-un browser din aceeași rețea.
+title: Modelarea unei piese împreună cu TeamWork
+summary: Ce se schimbă în PartCraft cât timp se lucrează într-o sesiune TeamWork din CadCraft Studio: arborele comun de funcții, fiecare fereastră construiește același solid, anularea proprie și alăturarea dintr-un browser din aceeași rețea.
 keywords: live, live teamwork, studio live, împreună, colaborare, sesiune, partajare live, alăturare, arbore de funcții, istoric, reconstruire, cursor, indicator, a se vedea reciproc, nume, culoare, selecție, anulare, gazdă
 from: 1809b96c
 ---
 
 ## Ce veți învăța
 
-Ce se întâmplă cu o piesă când mai mulți oameni o modelează în același timp. CadCraft Studio pornește și alătură sesiunea Live TeamWork (Partajare, Alăturare); această pagină este despre piesa în sine.
+Ce se întâmplă cu o piesă când mai mulți oameni o modelează în același timp. CadCraft Studio pornește și alătură sesiunea TeamWork (Partajare, Alăturare); această pagină este despre piesa în sine.
 
 ## Toți modelează în același timp
 

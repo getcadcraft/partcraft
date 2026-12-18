@@ -1,0 +1,307 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * loft-guided.js — a loft that follows guide curves and leaves its ends square or tangent (DOM-free; our own construction).
+ *
+ * The sections arrive as the exact loft gets them: per section a closed ring of 3-D pieces (lines, arcs), the same number in each.
+ * Every piece becomes one side face: a skin through that piece of each section (cc-nurbs loftEnds when an end has a condition).
+ * The lines where neighboring faces meet run along the corners; a guide curve takes over one of them. A face with a guided edge is
+ *   S(u, v) = B(u, v) + (1 − u) δ0(v) + u δ1(v)
+ * where B is the skin and δ is how far the guide is from the skin's own edge. The faces and the two flat caps share their edges exactly.
+ *
+ *   loftGuided(N, { sections: [[curve]], guides: [{ name, f(t), breaks }], start, end, names: [section name], name, tol })
+ *     curve = { kind: 'line', a, b } | { kind: 'arc', c, x, y, r, t0, t1 } | { kind: 'circle', c, x, y, r }
+ *     start / end = null | { kind: 'square' | 'tangent', strength, dir(point, sectionTangent) → unit vector (either sense) }
+ *   → { topo, pieces: [index of the piece of the sections each face came from], dev (largest distance guide ↔ edge) }
+ * Throws LoftRefuse(code, vars): gap {guide, section, gap} · corner {guide} · crossed {guide, other} · order {guide} ·
+ *   leave {guide, section, angle} · flat {section}.
+ */
+import * as V from './vec.js';
+import { solve as solveRows } from './nurbs/vec.js';
+
+export class LoftRefuse extends Error { constructor(code, vars = {}) { super('loft: ' + code); this.code = code; this.vars = vars; } }
+const refuse = (code, vars) => { throw new LoftRefuse(code, vars); };
+
+const lerp = (a, b, u) => V.add(a, V.mul(V.sub(b, a), u));
+
+/** A section's pieces as cc-nurbs curves; a lone circle is cut into four arcs (a face closed on itself would have a seam). */
+function piecesOf(N, ring) {
+  const C = N.curve;
+  if (ring.length === 1 && ring[0].kind === 'circle') {
+    const g = ring[0];
+    return [0, 1, 2, 3].map((k) => C.arc(g.c, g.x, g.y, g.r, (k * Math.PI) / 2, ((k + 1) * Math.PI) / 2));
+  }
+  return ring.map((g) => (g.kind === 'line' ? C.polyline([g.a, g.b]) : C.arc(g.c, g.x, g.y, g.r, g.kind === 'circle' ? 0 : g.t0, g.kind === 'circle' ? 2 * Math.PI : g.t1)));
+}
+const dom = (N, c) => N.curve.domain(c);
+const endsOf = (N, c) => { const [a, b] = dom(N, c); return [N.curve.point(c, a), N.curve.point(c, b)]; };
+
+/** Where guide g passes closest to the ring: { d, s (guide parameter), piece, u (piece parameter), point }. */
+function meet(N, ring, g) {
+  const near = (s) => {
+    const p = g.f(s);
+    let best = null;
+    ring.forEach((c, i) => {
+      const hit = N.curve.closestParam(c, p), d = V.len(V.sub(p, hit.point));
+      if (!best || d < best.d) best = { d, s, piece: i, u: hit.u, point: hit.point };
+    });
+    return best;
+  };
+  const n = 200, coarse = [];
+  for (let k = 0; k <= n; k++) coarse.push(near(k / n));
+  let best = null;
+  for (let k = 0; k <= n; k++) {
+    if ((k && coarse[k - 1].d < coarse[k].d) || (k < n && coarse[k + 1].d < coarse[k].d)) continue;
+    // golden section between the two neighbors of a low sample
+    let a = Math.max(0, (k - 1) / n), b = Math.min(1, (k + 1) / n);
+    const R = (Math.sqrt(5) - 1) / 2;
+    let x = b - R * (b - a), y = a + R * (b - a), fx = near(x), fy = near(y);
+    for (let it = 0; it < 48; it++) {
+      if (fx.d < fy.d) { b = y; y = x; fy = fx; x = b - R * (b - a); fx = near(x); } else { a = x; x = y; fx = fy; y = a + R * (b - a); fy = near(y); }
+    }
+    for (const h of [coarse[k], fx, fy]) if (!best || h.d < best.d) best = h;
+  }
+  return best;
+}
+
+/** Monotone cubic through (x, y); `m0`, `m1`: the slopes wanted at the two ends (kept when given). */
+function monotone(x, y, m0 = null, m1 = null) {
+  const n = x.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (x[i + 1] - x[i]));
+  for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]));
+  if (m0 !== null) m[0] = m0;
+  if (m1 !== null) m[n - 1] = m1;
+  return (t) => {
+    let i = 0;
+    while (i < n - 2 && t > x[i + 1]) i++;
+    const h = x[i + 1] - x[i], s = (t - x[i]) / h, s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * y[i] + (s3 - 2 * s2 + s) * h * m[i] + (3 * s2 - 2 * s3) * y[i + 1] + (s3 - s2) * h * m[i + 1];
+  };
+}
+
+/** The surface s with B(u, v) + (1 − u) δ0(v) + u δ1(v): v is rewritten as a fine cubic, the u direction stays as it is. */
+function bendSurface(N, s, d0, d1, breaks) {
+  const degV = 3, B = N.basis;
+  const [ua, ub] = N.surface.domainU(s), [va, vb] = N.surface.domainV(s);
+  // knots: the skin's own (raised to cubic exactly), 24 even spans for the guide, and its joints as creases
+  const mult = new Map();
+  const put = (k, m) => { if (k <= va + 1e-9 || k >= vb - 1e-9) return; for (const have of mult.keys()) if (Math.abs(have - k) < 1e-7) { mult.set(have, Math.max(mult.get(have), m)); return; } mult.set(k, m); };
+  const own = new Map();
+  for (const k of s.knotsV) own.set(k, (own.get(k) || 0) + 1);
+  for (const [k, m] of own) put(k, Math.min(degV, m + degV - s.degV));
+  for (const k of breaks) put(k, degV);
+  for (let i = 1; i < 24; i++) { const k = va + ((vb - va) * i) / 24; if (![...mult.keys()].some((h) => Math.abs(h - k) < (vb - va) / 200)) put(k, 1); }
+  const W = [va, va, va, va];
+  for (const k of [...mult.keys()].sort((a, b) => a - b)) for (let i = 0; i < mult.get(k); i++) W.push(k);
+  W.push(vb, vb, vb, vb);
+  const n = W.length - degV - 1;
+  const greville = Array.from({ length: n }, (_, i) => (W[i + 1] + W[i + 2] + W[i + 3]) / 3);
+  const A = greville.map((g) => {
+    const span = B.findSpan(n - 1, degV, g, W), Nf = B.basisFuns(span, g, degV, W), row = new Array(n).fill(0);
+    Nf.forEach((x, j) => { row[span - degV + j] = x; });
+    return row;
+  });
+  const solve = (values) => { const out = solveRows(A, values); if (!out) refuse('solve'); return out; };
+  const column = (cvs) => solve(greville.map((g) => N.curve.point({ deg: s.degV, knots: s.knotsV, cvs, w: null }, g)));
+  const cols = s.cvs.map(column);
+  const D0 = solve(greville.map(d0)), D1 = solve(greville.map(d1));
+  const nu = cols.length, U = s.knotsU, p = s.degU;
+  const cvs = cols.map((col, i) => {
+    let xi = 0;
+    for (let k = 1; k <= p; k++) xi += U[i + k];
+    xi = (xi / p - ua) / (ub - ua);
+    xi = Math.min(1, Math.max(0, nu === 1 ? 0 : xi));
+    return col.map((q, k) => V.add(q, V.add(V.mul(D0[k], 1 - xi), V.mul(D1[k], xi))));
+  });
+  return { degU: s.degU, degV, knotsU: s.knotsU.slice(), knotsV: W, cvs, w: null };
+}
+
+/**
+ * The solid as the exact engines read it ('krn.smlib' / plain topology): every face is its own B-spline skin and every edge is
+ * the skin's own edge curve, so nothing is fitted or sewn by nearness. Faces share their corner lines; the two ends are planes.
+ *   u runs round the section, v from the first section to the last.
+ */
+function topology(N, faces, name, names) {
+  const S = N.surface, m = faces.length;
+  const vertices = [], edges = [];
+  const edge = (curve, a, b) => {
+    const [t0, t1] = dom(N, curve);
+    const c = { kind: 'nurbs', degree: curve.deg, knots: curve.knots.slice(), cps: curve.cvs.flatMap((p) => [p[0], p[1], p[2]]) };
+    if (curve.w) c.w = curve.w.slice();
+    edges.push({ c, t: [t0, t1], v: [a, b] });
+    return edges.length;   // + 1 already: a loop names an edge by ±(index + 1)
+  };
+  const low = faces.map((s) => vertices.push(S.point(s, 0, 0)) - 1), high = faces.map((s) => vertices.push(S.point(s, 0, 1)) - 1);
+  const bottom = faces.map((s, i) => edge(S.edgeCurve(s, 'v0'), low[i], low[(i + 1) % m]));
+  const top = faces.map((s, i) => edge(S.edgeCurve(s, 'v1'), high[i], high[(i + 1) % m]));
+  const rise = faces.map((s, i) => edge(S.edgeCurve(s, 'u0'), low[i], high[i]));
+  // which way round the sections run, seen from the last section: that says whether a skin's own normal points out
+  const ring = (curves) => curves.flatMap((c) => { const [a, b] = dom(N, c); return Array.from({ length: 16 }, (_, k) => N.curve.point(c, a + ((b - a) * k) / 16)); });
+  const areaOf = (pts) => {
+    const o = V.mul(pts.reduce((t, p) => V.add(t, p), [0, 0, 0]), 1 / pts.length);
+    let n = [0, 0, 0];
+    for (let i = 0; i < pts.length; i++) n = V.add(n, V.cross(V.sub(pts[i], o), V.sub(pts[(i + 1) % pts.length], o)));
+    return { o, n };
+  };
+  const ends = ['v0', 'v1'].map((e, k) => {
+    const pts = ring(faces.map((s) => S.edgeCurve(s, e))), A = areaOf(pts);
+    if (!(V.len(A.n) > 0)) refuse('flat', { section: names[k] });
+    const n = V.norm(A.n), size = Math.max(...pts.map((p) => V.len(V.sub(p, A.o))));
+    if (pts.some((p) => Math.abs(V.dot(V.sub(p, A.o), n)) > 1e-7 * size + 1e-7)) refuse('flat', { section: names[k] });
+    return { o: A.o, n, x: V.norm(V.sub(pts[0], A.o)) };
+  });
+  const along = V.sub(ends[1].o, ends[0].o);
+  // across the middle of the loft the section turns the same way as at the start, unless the start faces sideways to the way it goes
+  const lead = V.dot(ends[0].n, along) !== 0 ? ends[0] : ends[1];
+  const ccw = V.dot(lead.n, along) > 0;
+  const flip = (loop) => loop.map((c) => -c).reverse();
+  const out = faces.map((s, i) => {
+    const loop = [bottom[i], rise[(i + 1) % m], -top[i], -rise[i]];
+    const rec = { kind: 'nurbs', du: s.degU, dv: s.degV, nu: s.cvs.length, nv: s.cvs[0].length, ku: s.knotsU.slice(), kv: s.knotsV.slice(), cps: s.cvs.flatMap((row) => row.flatMap((p) => [p[0], p[1], p[2]])) };
+    if (s.w) rec.w = s.w.flatMap((row) => row.slice());
+    return { name: `${name}.side:${i}`, s: rec, out: ccw ? 1 : -1, loops: [ccw ? loop : flip(loop)] };
+  });
+  const flat = (e, n) => ({ kind: 'plane', o: e.o, x: e.x, y: V.cross(n, e.x), n });
+  // the start cap looks back against the loft, the end cap on along it
+  const n0 = V.mul(ends[0].n, ccw ? -1 : 1), n1 = V.mul(ends[1].n, ccw ? 1 : -1);
+  const first = ccw ? flip(bottom) : bottom.slice(), lastLoop = ccw ? top.slice() : flip(top);
+  out.push({ name: `${name}.start`, s: flat(ends[0], n0), out: 1, loops: [first] });
+  out.push({ name: `${name}.end`, s: flat(ends[1], n1), out: 1, loops: [lastLoop] });
+  return { vertices, edges, faces: out };
+}
+
+export function loftGuided(N, { sections, guides = [], start = null, end = null, names = [], name = 'loft', tol = 0.01 }) {
+  const C = N.curve, ns = sections.length, last = ns - 1;
+  let rings = sections.map((r) => piecesOf(N, r));
+  const m = rings[0].length;
+  if (rings.some((r) => r.length !== m)) refuse('sides', { counts: rings.map((r) => r.length).join(', ') });
+  const sectionName = (k) => names[k] || String(k + 1);
+
+  // ---- where every guide meets every section
+  const met = guides.map((g) => rings.map((ring, k) => {
+    const h = meet(N, ring, g);
+    if (!(h.d <= tol)) refuse('gap', { guide: g.name, section: sectionName(k), gap: +h.d.toFixed(3) });
+    return h;
+  }));
+  const where = guides.map((g, j) => {
+    const place = met[j].map((h, k) => {
+      const [p0, p1] = endsOf(N, rings[k][h.piece]), [a, b] = dom(N, rings[k][h.piece]);
+      if (V.len(V.sub(h.point, p0)) <= tol) return { corner: h.piece };
+      if (V.len(V.sub(h.point, p1)) <= tol) return { corner: (h.piece + 1) % m };
+      return { piece: h.piece, t: (h.u - a) / (b - a) };
+    });
+    const first = place[0], same = (p) => (first.corner !== undefined ? p.corner === first.corner : p.piece === first.piece);
+    if (!place.every(same)) refuse('corner', { guide: g.name });
+    const s = met[j].map((h) => h.s), up = s[last] > s[0];
+    for (let k = 1; k < ns; k++) if (!(up ? s[k] > s[k - 1] + 1e-9 : s[k] < s[k - 1] - 1e-9)) refuse('order', { guide: g.name });
+    return { first, place };
+  });
+
+  // ---- cut the pieces where a guide meets the middle of one, and give every guide its corner
+  const cuts = Array.from({ length: m }, (_, i) => where.map((w, j) => ({ w, j })).filter(({ w }) => w.first.piece === i).sort((a, b) => a.w.place[0].t - b.w.place[0].t));
+  const split = rings.map((ring, k) => ring.map((c, i) => {
+    const [a, b] = dom(N, c);
+    let rest = c, prev = 0;
+    const out = [];
+    for (const { w, j } of cuts[i]) {
+      const t = w.place[k].t;
+      if (!(t > prev + 1e-9)) refuse('crossed', { guide: guides[j].name, other: sectionName(k) });
+      prev = t;
+      const [left, right] = C.split(rest, a + (b - a) * t);
+      out.push(left);
+      rest = right;
+    }
+    out.push(rest);
+    return out;
+  }));
+  const cornerGuide = new Map(), from = [];
+  let at = 0;
+  const firstOf = [];
+  for (let i = 0; i < m; i++) {
+    firstOf[i] = at;
+    cuts[i].forEach(({ j }, q) => cornerGuide.set(at + q + 1, j));
+    for (let q = 0; q <= cuts[i].length; q++) from.push(i);
+    at += cuts[i].length + 1;
+  }
+  const total = at;
+  where.forEach((w, j) => {
+    if (w.first.corner === undefined) return;
+    const J = firstOf[w.first.corner] % total;
+    if (cornerGuide.has(J)) refuse('crossed', { guide: guides[j].name, other: guides[cornerGuide.get(J)].name });
+    cornerGuide.set(J, j);
+  });
+  rings = split.map((r) => r.flat());
+
+  // ---- the loft parameters and the speed the ends leave at are the sections' own, so neighboring faces agree
+  const mids = rings.map((ring) => {
+    let sum = [0, 0, 0], len = 0;
+    for (const c of ring) {
+      const [a, b] = dom(N, c);
+      for (let q = 0; q < 16; q++) {
+        const p = C.point(c, a + ((b - a) * q) / 16), r = C.point(c, a + ((b - a) * (q + 1)) / 16), l = V.len(V.sub(r, p));
+        sum = V.add(sum, V.mul(lerp(p, r, 0.5), l));
+        len += l;
+      }
+    }
+    return V.mul(sum, 1 / len);
+  });
+  const t = [0];
+  for (let k = 1; k < ns; k++) t.push(t[k - 1] + Math.max(V.len(V.sub(mids[k], mids[k - 1])), 1e-9));
+  for (let k = 1; k < ns; k++) t[k] /= t[last] || 1;
+  t[last] = 1;
+  // an end condition is a derivative: two sections then need a cubic
+  const degree = start || end ? 3 : Math.min(3, last);
+  const endSpec = (cond, k, other) => {
+    if (!cond) return null;
+    const along = k === 0 ? V.sub(mids[other], mids[k]) : V.sub(mids[k], mids[other]);
+    const speed = ((cond.strength ?? 1) * V.len(V.sub(mids[other], mids[k]))) / Math.abs(t[k] - t[other]);
+    const dir = (p, tan) => { const d = V.norm(cond.dir(p, tan, k)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; };
+    return { kind: 'field', speed, at: dir };
+  };
+  const sa = endSpec(start, 0, 1), sb = endSpec(end, last, last - 1);
+  const skins = [];
+  for (let i = 0; i < total; i++) {
+    let secs = rings.map((r) => r[i]);
+    // a guided face is added to pole by pole, which needs a plain (not rational) skin
+    const guided = cornerGuide.has(i) || cornerGuide.has((i + 1) % total);
+    if (guided) secs = secs.map((c) => {
+      if (!c.w) return c;
+      const [a, b] = dom(N, c);
+      return N.fit.interpolate(Array.from({ length: 33 }, (_, q) => C.point(c, a + ((b - a) * q) / 32)), 3);
+    });
+    const r = sa || sb ? N.loftends.loftEnds(secs, { start: sa, end: sb, degree, params: t.slice() }) : N.construct.loft(secs, { degree, params: t.slice() });
+    skins.push(N.surface.reparam(r.surface, [0, 1], [0, 1]));
+  }
+
+  // ---- bend the faces along the guides
+  let dev = 0;
+  const bent = new Map();
+  for (const [J, j] of cornerGuide) {
+    const g = guides[j], edge = N.surface.edgeCurve(skins[J], 'u0'), s = met[j].map((h) => h.s), up = s[last] > s[0];
+    const gp = (x) => g.f(Math.min(1, Math.max(0, x)));
+    const slope = (x) => { const h = 1e-6, a = Math.max(0, x - h), b = Math.min(1, x + h); return V.mul(V.sub(gp(b), gp(a)), 1 / (b - a)); };
+    const ends = [null, null];
+    [[sa, 0, 0], [sb, last, 1]].forEach(([spec, k, e]) => {
+      if (!spec) return;
+      const want = V.norm(C.derivs(edge, k === 0 ? 0 : 1, 1)[1]), gd = slope(s[k]), l = V.len(gd);
+      const angle = (Math.acos(Math.min(1, Math.abs(V.dot(want, gd)) / l)) * 180) / Math.PI;
+      if (!(angle <= 0.5)) refuse('leave', { guide: g.name, section: sectionName(k), angle: +angle.toFixed(1) });
+      ends[e] = (up ? 1 : -1) * (V.len(C.derivs(edge, k === 0 ? 0 : 1, 1)[1]) / l);
+    });
+    const r = monotone(t, s, ends[0], ends[1]);
+    const delta = (v) => V.sub(gp(r(v)), C.point(edge, v));
+    // the guide's joints between the end sections become creases of the face
+    const inv = (x) => { let a = 0, b = 1; for (let it = 0; it < 60; it++) { const c = (a + b) / 2; if ((r(c) < x) === up) a = c; else b = c; } return a; };
+    const lo = Math.min(s[0], s[last]), hi = Math.max(s[0], s[last]);
+    bent.set(J, { delta, breaks: (g.breaks || []).filter((x) => x > lo + 1e-6 && x < hi - 1e-6).map(inv), r, j });
+  }
+  const zero = () => [0, 0, 0];
+  const faces = skins.map((s, i) => {
+    const a = bent.get(i), b = bent.get((i + 1) % total);
+    return a || b ? bendSurface(N, s, a ? a.delta : zero, b ? b.delta : zero, [...(a ? a.breaks : []), ...(b ? b.breaks : [])]) : s;
+  });
+  for (const [J, b] of bent) {
+    const edge = N.surface.edgeCurve(faces[J], 'u0'), g = guides[b.j];
+    for (let q = 0; q <= 64; q++) dev = Math.max(dev, V.len(V.sub(g.f(Math.min(1, Math.max(0, b.r(q / 64)))), C.point(edge, q / 64))));
+  }
+  return { topo: topology(N, faces, name, [sectionName(0), sectionName(last)]), pieces: from, dev };
+}

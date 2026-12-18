@@ -30,7 +30,7 @@ const fail = (key, vars) => { throw new MeshError(key, vars); };
 
 /** The file's format by name, then by its first bytes; null when it is none of the three. */
 export function meshFormat(name, bytes) {
-  const m = /\.(stl|obj|3mf)$/i.exec(name || '');
+  const m = /\.(stl|obj|ply|3mf)$/i.exec(name || '');
   if (m) return m[1].toLowerCase();
   if (bytes && bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) return '3mf';
   return null;
@@ -42,8 +42,57 @@ export async function readMeshFile(bytes, name = '') {
   const format = meshFormat(name, bytes);
   if (format === 'stl') return { format, ...readStl(bytes) };
   if (format === 'obj') return { format, ...readObj(bytes) };
+  if (format === 'ply') return { format, ...readPly(bytes) };
   if (format === '3mf') return { format, ...(await read3mf(bytes)) };
   fail('mesh.err.unknown_kind');
+}
+
+// ---- PLY (MW.941) -------------------------------------------------------------------------------------------------------
+
+const PLY_TYPE = { char: ['getInt8', 1], int8: ['getInt8', 1], uchar: ['getUint8', 1], uint8: ['getUint8', 1], short: ['getInt16', 2], int16: ['getInt16', 2], ushort: ['getUint16', 2], uint16: ['getUint16', 2],
+  int: ['getInt32', 4], int32: ['getInt32', 4], uint: ['getUint32', 4], uint32: ['getUint32', 4], float: ['getFloat32', 4], float32: ['getFloat32', 4], double: ['getFloat64', 8], float64: ['getFloat64', 8] };
+
+/** A PLY file, text or binary of either byte order: the vertex x, y, z and the faces' corner lists (a polygon is fanned). */
+export function readPly(bytes) {
+  const head = latin1(bytes.subarray(0, Math.min(bytes.length, 65536))), end = /(^|\n)end_header[ \t]*\r?\n/.exec(head);
+  if (!/^ply\r?\n/.test(head) || !end) fail('mesh.err.ply_bad');
+  let format = null; const elements = [];
+  for (const line of head.slice(0, end.index).split(/\r?\n/)) {
+    const w = line.trim().split(/\s+/);
+    if (w[0] === 'format') format = w[1];
+    else if (w[0] === 'element') elements.push({ name: w[1], count: Number(w[2]), props: [] });
+    else if (w[0] === 'property' && elements.length) elements.at(-1).props.push(w[1] === 'list' ? { list: PLY_TYPE[w[2]], type: PLY_TYPE[w[3]], name: w[4] } : { type: PLY_TYPE[w[1]], name: w[2] });
+  }
+  if (!['ascii', 'binary_little_endian', 'binary_big_endian'].includes(format)) fail('mesh.err.ply_bad');
+  for (const e of elements) if (!Number.isInteger(e.count) || e.count < 0 || e.count > bytes.length || !e.props.length || e.props.some((p) => !p.type || ('list' in p && !p.list))) fail('mesh.err.ply_bad');
+  const start = end.index + end[0].length, little = format === 'binary_little_endian';
+  let next;
+  if (format === 'ascii') {
+    const words = latin1(bytes.subarray(start)).split(/\s+/).filter(Boolean); let at = 0;
+    next = () => { const v = Number(words[at++]); if (!Number.isFinite(v)) fail('mesh.err.ply_bad'); return v; };
+  } else {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let at = start;
+    next = ([get, n]) => { if (at + n > bytes.length) fail('mesh.err.ply_bad'); const v = dv[get](at, little); at += n; return v; };
+  }
+  const pos = [], idx = [];
+  for (const e of elements) for (let i = 0; i < e.count; i++) {
+    const at = {}; let corners = null;
+    for (const p of e.props) {
+      if (p.list) {
+        const n = next(p.list); if (!(n >= 0 && n <= 1000)) fail('mesh.err.ply_bad');
+        const list = []; for (let k = 0; k < n; k++) list.push(next(p.type));
+        if (p.name === 'vertex_indices' || p.name === 'vertex_index') corners = list;
+      } else at[p.name] = next(p.type);
+    }
+    if (e.name === 'vertex') { if (!Number.isFinite(at.x) || !Number.isFinite(at.y) || !Number.isFinite(at.z)) fail('mesh.err.ply_bad'); pos.push(at.x, at.y, at.z); }
+    else if (e.name === 'face' && corners) {
+      for (let k = 1; k + 1 < corners.length; k++) idx.push(corners[0], corners[k], corners[k + 1]);
+      if (idx.length / 3 > MAX_TRIS) fail('mesh.err.too_many', { max: MAX_TRIS });
+    }
+  }
+  if (!idx.length) fail('mesh.err.empty');
+  if (idx.some((v) => !Number.isInteger(v) || v < 0 || v >= pos.length / 3)) fail('mesh.err.ply_bad');
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), unit: null };
 }
 
 // ---- STL --------------------------------------------------------------------------------------------------------------
@@ -534,7 +583,7 @@ function compact(P, I) {
 export const HOLE_MAX_EDGES = 2000;    // holes up to this many edges are filled
 export const HOLE_MAX_SPAN = 0.25;     // … and no wider than this share of the mesh's size
 
-export function repairMesh({ positions, indices, triTag = null, surfs = null }, { gap = null } = {}) {
+export function repairMesh({ positions, indices, triTag = null, surfs = null, tol = 0 }, { gap = null } = {}) {
   let P = positions, I = indices;
   // 0.9.1: each triangle's exact surface (a STEP file's round faces, meshFromStep) follows it through the repair; −1 = none
   let tag = triTag && surfs && surfs.length && triTag.length === indices.length / 3 ? Int32Array.from(triTag) : null;
@@ -637,7 +686,7 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null }, 
   report.vertices = P.length / 3; report.triangles = I.length / 3;
   report.closed = !census.open.length && !census.nonManifold;
   const round = tag && tag.length === I.length / 3 && tag.some((x) => x >= 0) ? { surfs, triSurf: tag } : null;
-  return { positions: P, indices: I, report, ...(round ? { round } : {}) };
+  return { positions: P, indices: I, report, ...(round ? { round } : {}), ...(tol > 0 ? { tol } : {}) };
 }
 
 // ---- flat faces -------------------------------------------------------------------------------------------------------
@@ -750,12 +799,12 @@ function leBytes(typed) {
   return out;
 }
 
-export function encodeMesh({ positions, indices, round = null }) {
+export function encodeMesh({ positions, indices, round = null, tol = 0 }) {   // tol: the length the source file says its geometry is good to (mm)
   const out = { nv: positions.length / 3, nt: indices.length / 3, v: toB64(leBytes(Float32Array.from(positions))), i: toB64(leBytes(Uint32Array.from(indices))) };
   // 0.9.1: the exact surfaces a STEP file gave (s) and each triangle's (f, −1 = none), so the body keeps true planes, cylinders,
   // cones, spheres and tori; a reader that does not know them reads the triangles alone
   const r = round && readRound({ s: round.surfs, n: indices.length / 3 }, round.triSurf);
-  if (r) { out.s = r.surfs; out.f = toB64(leBytes(Int32Array.from(r.triSurf))); }
+  if (r) { out.s = r.surfs; out.f = toB64(leBytes(Int32Array.from(r.triSurf))); if (posOk(tol)) out.t = tol; }
   return out;
 }
 
@@ -801,7 +850,7 @@ export function decodeMesh(m) {
       if (fb.length === m.nt * 4) { const df = new DataView(fb.buffer), tf = new Int32Array(m.nt); for (let k = 0; k < m.nt; k++) tf[k] = df.getInt32(k * 4, true); round = readRound({ s: m.s, n: m.nt }, tf); }
     } catch { round = null; }
   }
-  return { positions, indices, ...(round ? { round } : {}) };
+  return { positions, indices, ...(round ? { round, ...(posOk(m.t) ? { tol: m.t } : {}) } : {}) };
 }
 
 /** decodeMesh plus its flat faces, kept for the last few meshes (a rebuild decodes nothing it decoded before). */
@@ -811,10 +860,10 @@ export function meshOf(m) {
   let d = decoded.get(key);
   // (the kept surfaces are part of what was decoded: the same triangles with other surfaces, or none, are another mesh)
   const sj = () => (Array.isArray(m.s) ? JSON.stringify(m.s) : '');
-  if (d && d.i === m.i && d.f === m.f && (d.s === m.s || d.sj === sj())) { decoded.delete(key); decoded.set(key, d); return d.mesh; }
+  if (d && d.i === m.i && d.f === m.f && d.t === m.t && (d.s === m.s || d.sj === sj())) { decoded.delete(key); decoded.set(key, d); return d.mesh; }
   const mesh = decodeMesh(m);
   mesh.flats = planarRegions(mesh.positions, mesh.indices);
-  decoded.set(key, { i: m.i, f: m.f, s: m.s, sj: sj(), mesh });
+  decoded.set(key, { i: m.i, f: m.f, t: m.t, s: m.s, sj: sj(), mesh });
   while (decoded.size > 4) decoded.delete(decoded.keys().next().value);
   return mesh;
 }
@@ -851,7 +900,7 @@ export function reportLines(report, notes = []) {
 /** A mesh that arrives closed (an add-on's STEP reader gives each solid as a watertight shell, meshFromStep's shape): checked, not repaired. The points stay
  *  as they are (no welding, no hole filling, no turning of shells); the report says what the check found, as repairMesh's does. closed = every edge is used by
  *  exactly two triangles, once in each direction. */
-export function sealedMesh({ positions, indices, triTag = null, surfs = null }) {
+export function sealedMesh({ positions, indices, triTag = null, surfs = null, tol = 0 }) {
   const nt = indices.length / 3, nv = positions.length / 3;
   if (!nt) fail('mesh.err.empty');
   // every directed edge as one number (a * nv + b), sorted: closed = the list equals the list of the reversed edges, no edge twice (sorting typed arrays keeps a 2 M triangle mesh at about a second)
@@ -872,7 +921,7 @@ export function sealedMesh({ positions, indices, triTag = null, surfs = null }) 
   for (let t = 0; t < nt; t++) roots.add(find(indices[t * 3]));
   const report = { vertices: nv, triangles: nt, welded: 0, degenerate: 0, duplicates: 0, gapsClosed: 0, holesFilled: 0, holesLeft: 0, openEdges, nonManifold, flipped: 0, shells: roots.size, closed: !openEdges && !nonManifold };
   const round = triTag && surfs && surfs.length && triTag.length === nt && triTag.some((x) => x >= 0) ? { surfs, triSurf: Int32Array.from(triTag) } : null;
-  return { positions, indices, report, ...(round ? { round } : {}) };
+  return { positions, indices, report, ...(round ? { round } : {}), ...(tol > 0 ? { tol } : {}) };
 }
 
 /** 0.12: what an add-on's STEP reader says about each placed solid, as an import feature keeps it (part.js `solids`, `fcol`; kernel.js meshImport draws it).
@@ -880,7 +929,7 @@ export function sealedMesh({ positions, indices, triTag = null, surfs = null }) 
  *  → { solids: [{ name, colour?: '#rrggbb', tris }] in mesh order, fcol?: { p: ['#rrggbb'], r: [count, paletteIndex | -1, …] } per triangle } | null when the
  *  file gives no colour and no name. A face colour equal to its body's colour is not kept apart. */
 const hex2 = (c) => '#' + c.map((x) => Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2, '0')).join('');
-export const cleanSolidName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
+export const cleanSolidName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 1000);   // MW.922: a long solid name is kept whole
 export function stepStyles(step) {
   if (!step || !Array.isArray(step.solids)) return null;
   const solids = [], pal = [], palIx = new Map(), r = [];
@@ -983,7 +1032,7 @@ export function meshFromStep(r) {
     for (let k = 0; k < nt; k++) triTag[tt + k] = tf && tf.length === nt && tf[k] < of.length ? of[tf[k]] : -1;
     tt += nt;
   }
-  return { positions, indices, format: 'step', unit: 'mm', notes: r.notes.slice(), step: r, ...(surfs.length ? { surfs, triTag } : {}) };
+  return { positions, indices, format: 'step', unit: 'mm', notes: r.notes.slice(), step: r, ...(surfs.length ? { surfs, triTag } : {}), ...(r.uncertainty > 0 ? { tol: r.uncertainty } : {}) };
 }
 
 function latin1(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return s; }

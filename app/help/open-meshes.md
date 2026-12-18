@@ -1,21 +1,52 @@
 ---
-title: Open an STL, OBJ or 3MF as a solid body
+title: Open an STL, OBJ, PLY or 3MF as a solid body
 summary: Turn a mesh from a scanner, a 3D-printing site or another program into a solid you can cut, add to and sketch on; what PartCraft repairs on the way, and what it cannot.
 section: tasks
 order: 88
-keywords: stl, obj, 3mf, mesh, mesh to solid, convert mesh, scan, watertight, repair, holes, gaps, units, up axis, imported body, flat faces
+keywords: stl, obj, ply, 3mf, step from mesh, part script from mesh, feature recognition, mesh, mesh to solid, convert mesh, scan, watertight, repair, holes, gaps, units, up axis, imported body, flat faces, nastran, nas, bdf, analysis mesh, finite element
 ---
 
-PartCraft opens STL, OBJ and 3MF meshes as **solid bodies**. The body works like any other solid: cut it, add to it, drill it, pattern it, use it in an assembly or for machining, and sketch on its flat faces. It has no history of its own: a mesh is only triangles, so its sizes cannot be changed, only added to or cut from.
+PartCraft opens STL, OBJ, PLY (in the lab) and 3MF meshes as **solid bodies**. The body works like any other solid: cut it, add to it, drill it, pattern it, use it in an assembly or for machining, and sketch on its flat faces. It has no history of its own: a mesh is only triangles, so its sizes cannot be changed, only added to or cut from.
 
 ## Open a mesh
 
-1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.stl`, `.obj` or `.3mf` file. Or drop it on the 3D view.
+1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.stl`, `.obj`, `.ply` or `.3mf` file. Or drop it on the 3D view.
 2. PartCraft reads it, repairs what it safely can and shows what it found: how many triangles and points, each repair, and whether the mesh now **closes**.
 3. Check **Units in the file** and **Up in the file**. STL and OBJ do not say their units, so millimeters is the guess; a 3MF file says its own. The **Size here** line shows the body's size with your choice, so a part that comes in 25.4 times too small is easy to spot (it was in inches).
 4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh.
 
 An **Imported1** feature appears in the history. The status bar says, for example, "bracket.stl is a solid body: 15200.512 mm³, 14 flat faces to sketch on."
+
+## Mesh to solid: exact faces, a STEP file and a script (0.16, in the lab)
+
+Open the mesh, go to the Surfaces workspace and choose {{ui:Mesh to solid}}. It does in one step what you would otherwise do by hand: it fits flat and round faces to the mesh, stitches them into a solid and shows a report with what it found and how far, as measured, the mesh lies from the faces; {{ui:Each face}} lists every face with its surface and its largest distance.
+
+It then tries to read the faces as simple features:
+
+- a box, along the axes or turned, or a round bar;
+- round bosses;
+- round holes square to a face, through or blind;
+- rounds of one radius along the box's edges.
+
+The features are built again and compared with the mesh. They are kept only when the volume agrees within 0.1 % and the checked points lie on the rebuilt surface. Where two or more rounds meet at a corner, the built-in kernel miters them and your mesh may round them like a ball; those corners are left out of the point check, and the report says so.
+
+The box then offers:
+
+- {{ui:Download STEP}}: with features, exact planes, cylinders and rounds; without them, the fitted faces, or the mesh's own flat triangles when fitted faces do not close up. The report says which.
+- {{ui:Download script}}: a part script. With features it is the box, the rounds, the bosses and the holes as steps. Without them it is one import line that names the STEP file (keep the two files together), and its first line says why. Running that script needs {{ui:Exact Solids}}.
+- {{ui:Open the script as the part}} (with features): the part's history, the mesh body among it, is replaced by the steps in one undo step. The command reads the solid as built, so anything you added to the mesh is read with it.
+
+{{ui:Run again}} takes another tolerance. An open mesh is not turned into features. Not read as features: pockets and steps, slanted faces, chamfers, countersinks, rounded rims of holes, different radii on different edges, and free-form surfaces.
+
+From a command line: `partcraft mesh-to-solid scan.stl --step out.step --script out.pcscript --report`. `--up y` when the file's up is Y (Z is assumed), `--tol 0.05` sets the tolerance.
+
+## NASTRAN meshes (.nas, .bdf)
+
+Open an analysis mesh the same way: pick or drop the `.nas`, `.bdf` or `.dat` file. Read are nodes (`GRID`), shell elements (`CTRIA3`, `CTRIA6`, `CQUAD4`, `CQUAD8`), solid elements (`CTETRA`, `CPENTA`, `CHEXA`, with or without midside nodes) and property numbers (`PSHELL`, `PSOLID`), in short, long and comma-separated lines. The format states no unit and no up axis, so check **Units in the file** (millimeters is the guess) and **Up in the file**.
+
+With solid elements the body is their outer surface (up to 50 solid elements: one closed piece each), and shell elements are counted but not shown. With shell elements only, the shells must close to make a solid body. The elements themselves are not kept: the body is a mesh body, and a study on it makes its own mesh.
+
+The [Open report](topic:open-report) always opens for these files. It lists the number of nodes and of each element type, and every card that was not read, by name (materials, loads and supports among them). Coordinate systems are not applied. Include files are not followed and superelements are not read; their cards are named in the report. Files can be up to 200 MB, with up to 5 million nodes and 5 million elements. This is in the lab build.
 
 ## What PartCraft repairs
 

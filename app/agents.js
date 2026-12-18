@@ -247,7 +247,7 @@ export async function exportBytes(regen, kind, name = 'part', part = null, opts 
   if (kind === 'stl') return { bytes: stlBinary(regen.mesh, name), ...EXPORT_KINDS.stl };
   if (kind === '3mf') { const { threeMfObjects } = await import('./export-mesh.js'); return { bytes: threeMf(regen.mesh, name, { objects: threeMfObjects(part, regen, regen.mesh, name) }), ...EXPORT_KINDS['3mf'] }; }   // 0.14 MW.319
   if (kind === 'step') {   // FX.1024: the exact writer File › Export uses (true planes, cylinders, cones, spheres, tori); facets only as the stated fallback
-    const schema = opts.schema === 'AP214' ? 'AP214' : 'AP242';
+    const schema = opts.schema === 'AP214' || opts.schema === 'AP203' ? opts.schema : 'AP242';
     try {
       const SE = await import('./step-exact.js');
       const o = SE.stepExact(regen, (part && part.name) || name, { schema, segments: (part && part.resolution) || 64, material: part?.material });
@@ -361,8 +361,8 @@ export async function illustrateFiles(m, meshes, { as = 'pdf', what = 'views', v
 // ---------------------------------------------------------------- the live tools
 
 const PATH = { type: 'string', minLength: 1, maxLength: 4096, description: 'Studio: a file inside the folders the person allowed (Settings › Assistants › Folders); without it the file downloads as the app\'s own Export does.' };
-const SCRIPT_SCHEMA = obj({ source: { type: 'string', minLength: 1, maxLength: 1000000, description: 'The script source (use path instead to run a file).' }, path: { ...PATH, description: 'Studio: a .craft, .lua or .py file inside the allowed folders.' },
-  language: { type: 'string', enum: ['craft', 'lua', 'python'], description: 'craft (CraftScript), lua or python.' }, budget: { type: 'number', minimum: 1e3, maximum: 1e11, default: 2e9, description: 'Most steps the script may take.' } });
+const SCRIPT_SCHEMA = obj({ source: { type: 'string', minLength: 1, maxLength: 1000000, description: 'The script source (use path instead to run a file).' }, path: { ...PATH, description: 'Studio: a .craft, .lua, .py or .ts file inside the allowed folders.' },
+  language: { type: 'string', enum: ['craft', 'lua', 'python', 'ts'], description: 'craft (CraftScript), lua, python or ts (TypeScript).' }, budget: { type: 'number', minimum: 1e3, maximum: 1e11, default: 2e9, description: 'Most steps the script may take.' } });
 
 /**
  * Register PartCraft's live tools. `app` = {part(), regen(), mode(), commit(label, fn) (one undo step + rebuild),
@@ -382,6 +382,7 @@ export function installAgents(app) {
     app.download(bytes, name, mime);
     return { downloaded: name };
   };
+  if (app.uiHooks) C.configure({ ui: app.uiHooks });   // ui_run / ui_type / ui_screenshot (host.js): the sketch's own Line, and a fresh draw before a picture
   C.configure({
     title: 'PartCraft',
     rollback: undoRollback(async () => { app.undo(); await app.built(); }),   // previews of edit tools (AI-CONNECT-SPEC § 2.3)
@@ -595,6 +596,18 @@ export function installAgents(app) {
       try { return HYDRO.describe(app.regen(), a); }
       catch (e) { if (e.code) throw new ToolError(e.code, e.message, { next: e.next || [] }); throw e; }
     } });
+  T({ name: 'part_kernel', group: 'edit', title: 'Name the part\'s kernel', description: 'The kernel the part is built on: "exact" (the Exact Solids add-on, switched on when needed) or "mesh" (the default kernel). With kernel: the part names it from now on, one undo step labeled "Assistant: kernel …", and it is saved with the part. Without: what the part names (null: it names none, the person\'s own choice holds).',
+    inputSchema: { type: 'object', properties: { kernel: { type: 'string', enum: ['exact', 'mesh'] } }, additionalProperties: false },
+    run: async (a) => {
+      partMode();
+      if (a.kernel === undefined) return { kernel: app.part().kernel || null };
+      if (!['exact', 'mesh'].includes(a.kernel)) throw new Error('There is no kernel "' + a.kernel + '". The kernels are: exact, mesh.');   // i18n-ignore: a tool's answer to the assistant
+      const label = PREFIX + 'kernel ' + a.kernel;
+      app.commit(label, () => { app.part().kernel = a.kernel; });
+      await app.built();
+      const d = describePart(app.part(), app.regen());
+      return { kernel: a.kernel, undo: label, failing: d.failing, solid: d.solid };
+    } });
   T({ name: 'param_set', group: 'edit', rollbackPreview: true, title: 'Set a parameter and rebuild', description: 'Set a parameter (a number or an expression) or one of the part\'s numbers ("Extrude1.depth", "Sketch1.D2"), apply the equations and rebuild: one undo step labeled "Assistant: set …". Returns what failed to build, if anything, and the new solid.',
     inputSchema: PARAM_SET_SCHEMA,
     run: async (a) => {
@@ -658,14 +671,14 @@ export function installAgents(app) {
       await app.built();
       return { undone };
     } });
-  T({ name: 'script_run', group: 'edit', rollbackPreview: true, title: 'Run a script', description: 'Run a CraftScript, Lua or Python script in the same sealed worker the Script workspace uses (no network, no files, no page): `part` is the built solid and param()/params() the parameters. Returns what it printed and displayed. It does not change the part.',
+  T({ name: 'script_run', group: 'edit', rollbackPreview: true, title: 'Run a script', description: 'Run a CraftScript, Lua, Python or TypeScript script in the same sealed worker the Script workspace uses (no network, no files, no page): `part` is the built solid and param()/params() the parameters. Returns what it printed and displayed. It does not change the part.',
     inputSchema: SCRIPT_SCHEMA,
     run: async (a) => {
       partMode();
       if (!a.source === !a.path) throw new Error('Give the script text or a path, one of them.');
       let source = a.source, file = 'assistant.craft';
       if (a.path) { if (!F.available) throw new Error('File paths work only in CadCraft Studio.'); const full = F.resolve(a.path); file = full.replace(/^.*[\\/]/, ''); source = new TextDecoder().decode(await F.read(full)); }
-      const lang = a.language || (/\.lua$/i.test(file) ? 'lua' : /\.py$/i.test(file) ? 'python' : 'craft');
+      const lang = a.language || (/\.lua$/i.test(file) ? 'lua' : /\.py$/i.test(file) ? 'python' : /\.ts$/i.test(file) ? 'ts' : 'craft');
       await app.built();
       const { model, params } = scriptPart(app.part(), app.regen());
       const prints = [], displays = {};
@@ -695,8 +708,8 @@ export function installAgents(app) {
       const { pdfBytes, ...info } = r;
       return { ...info, undo: PREFIX + t('draw.onestep.undo'), ...(pdfBytes ? { bytes: pdfBytes.length, ...(await out(pdfBytes, app.fileBase() + ' - drawing.pdf', 'application/pdf', a)) } : {}) };
     } });
-  T({ name: 'part_export', group: 'export', title: 'Export the part', description: 'The built solid as STL, 3MF, STEP (exact solids, as File › Export writes it: true planes, cylinders, cones and tori where the kernel knows them; AP242 by default, AP214 with schema; the reply says how many faces came out exact and how many faceted), OBJ, GLB, PLY (one object in the part\'s color; OBJ and PLY in millimeters, GLB in meters, all Y up; OBJ without a material file) or OpenUSD (.usdz, .usda, .usdc, with its material and mass), as File › Export writes them. With a path (Studio) it is written there, else it downloads.',
-    inputSchema: obj({ format: { description: 'stl, 3mf, step (exact), obj, glb, ply, usdz, usda or usdc.', type: 'string', enum: Object.keys(EXPORT_KINDS) }, schema: { description: 'STEP only: AP242 (default) or AP214.', type: 'string', enum: ['AP242', 'AP214'], default: 'AP242' }, path: PATH, overwrite: { description: 'true replaces an existing file at the path (default false: an existing file is never overwritten).', type: 'boolean', default: false } }, ['format']),
+  T({ name: 'part_export', group: 'export', title: 'Export the part', description: 'The built solid as STL, 3MF, STEP (exact solids, as File › Export writes it: true planes, cylinders, cones and tori where the kernel knows them; AP242 by default, AP214 or AP203 (edition 2) with schema; the reply says how many faces came out exact and how many faceted), OBJ, GLB, PLY (one object in the part\'s color; OBJ and PLY in millimeters, GLB in meters, all Y up; OBJ without a material file) or OpenUSD (.usdz, .usda, .usdc, with its material and mass), as File › Export writes them. With a path (Studio) it is written there, else it downloads.',
+    inputSchema: obj({ format: { description: 'stl, 3mf, step (exact), obj, glb, ply, usdz, usda or usdc.', type: 'string', enum: Object.keys(EXPORT_KINDS) }, schema: { description: 'STEP only: AP242 (default), AP214 or AP203 (edition 2).', type: 'string', enum: ['AP242', 'AP214', 'AP203'], default: 'AP242' }, path: PATH, overwrite: { description: 'true replaces an existing file at the path (default false: an existing file is never overwritten).', type: 'boolean', default: false } }, ['format']),
     run: async (a) => {
       partMode();
       await app.built();

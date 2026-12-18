@@ -21,6 +21,13 @@ Ambos formatos son **Z hacia arriba**, como lo esperan las impresoras y los lami
 
 Para comprobar primero que la pieza está cerrada, cabe en la plataforma de su impresora y se apoya sobre una cara plana, use {{ui:Exportar}} › {{ui:Comprobar para impresión 3D (STL o 3MF)…}}: vea [Prepare una pieza para impresión 3D](topic:print-3d).
 
+## Malla NASTRAN (.nas, .bdf)
+
+Datos NASTRAN en milímetros con Z hacia arriba.
+
+- **La superficie de la pieza:** {{ui:Exportar}} › {{ui:Malla NASTRAN (.bdf)}} escribe los triángulos como cáscaras (`CTRIA3`). Es para una pieza, no para un ensamble.
+- **La malla sólida de un estudio:** en el espacio Simulación, {{ui:Guardar malla (.bdf)}} escribe elementos sólidos con su tipo: `CTETRA` de 10 nodos, `CHEXA` de 20 (hexaedros curvos) o de 8 (vóxeles), con el material del estudio. No se escriben cargas ni apoyos.
+
 ## Para otros programas CAD: STEP
 
 Elija {{ui:Exportar}}, luego {{ui:STEP AP242 (sólido exacto)}}. Escribe la pieza como un solo sólido exacto, en milímetros, girado a Z hacia arriba. Las caras redondas se escriben como cilindros, conos, esferas y toros verdaderos, con círculos verdaderos como aristas, para que el otro programa pueda reconocer un agujero como agujero. Un cuerpo abierto desde un archivo STEP conserva las caras planas, cilindros, conos, esferas y toros de ese archivo, así que también salen exactos. Las caras sin esa superficie (el lado de una spline, una rosca modelada, un cuerpo de una malla STL, OBJ o 3MF, una spline de un archivo STEP, y caras barridas o de revolución) quedan como facetas planas dentro del mismo sólido, y la barra de estado indica cuántas. La barra de estado dice, por ejemplo: "Exportado Flange.step (AP242, sólido exacto, mm, Z hacia arriba): 14 caras en sus superficies verdaderas (10 cilíndricas, 1 cónica, 0 esféricas, 0 toroidales), 0 curvas de arista ajustadas." Solo contiene el sólido: sin historial, sin croquis, sin dibujo. Si el otro programa lee solo AP214, elija {{ui:STEP AP214 (sólido exacto)}}: el mismo sólido en ese esquema más antiguo.

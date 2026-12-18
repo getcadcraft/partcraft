@@ -43,6 +43,16 @@ const SECTIONS = [['bodies', 'ccfc.ui.bodies'], ['sketches', 'ccfc.ui.sketches']
 
 const reportText = (name, rows) => [t('ccfc.ui.title', { name }), '', ...SECTIONS.flatMap(([k, h]) => (rows[k].length ? [t(h), ...rows[k].map((x) => '- ' + x), ''] : []))].join('\n');
 
+/** The Open report of an opened .FCStd (MW.391; the command line prints it too, MW.950). */
+export function fcstdOpenReport(file, report, rows = reportRows(report)) {
+  const built = report.bodies.filter((b) => b.how === 'shape' || b.how === 'history');
+  const sk = report.sketches, short = sk.curvesLeft || sk.relationsLeft || sk.brought < sk.found;
+  return reportFromLists({ format: 'FCStd', name: file.name, size: file.size || 0, unit: 'mm' }, {
+    counts: { bodies: built.length, sketches: sk.brought },
+    warnings: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? null : rows.bodies[i])).filter(Boolean), ...rows.left, ...(short ? rows.sketches : [])],
+    notes: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? rows.bodies[i] : null)).filter(Boolean), ...(short ? [] : rows.sketches), ...rows.notes], closed: built.length });
+}
+
 export async function openFcstdFile({ ST, ui, status, ask, ready, openText, download }, file) {
   const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (err) => {
@@ -88,12 +98,7 @@ export async function openFcstdFile({ ST, ui, status, ask, ready, openText, down
     ST.dirty = true;   // a new part, not yet a file of its own
     status(t(report.history ? 'ccfc.ui.opened_history' : 'ccfc.ui.opened_shapes', { name: file.name, n: ST.part.features.length }), true);
     {   // 0.15 MW.391: the same facts as one Open report, kept with the part
-      const built = report.bodies.filter((b) => b.how === 'shape' || b.how === 'history');
-      const sk = report.sketches, short = sk.curvesLeft || sk.relationsLeft || sk.brought < sk.found;
-      const r = reportFromLists({ format: 'FCStd', name: file.name, size: file.size || 0, unit: 'mm' }, {
-        counts: { bodies: built.length, sketches: sk.brought },
-        warnings: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? null : rows.bodies[i])).filter(Boolean), ...rows.left, ...(short ? rows.sketches : [])],
-        notes: [...report.bodies.map((b, i) => (b.how === 'shape' || b.how === 'history' ? rows.bodies[i] : null)).filter(Boolean), ...(short ? [] : rows.sketches), ...rows.notes], closed: built.length });
+      const r = fcstdOpenReport(file, report, rows);
       await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, r);
     }
     return;
