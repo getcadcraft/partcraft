@@ -12,11 +12,14 @@
 import { partModules, PartSession } from '../tools/cli/headless/part.mjs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import fs from 'node:fs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const m = await partModules();
 const FE = await import(pathToFileURL(path.join(ROOT, 'public_html/assets/apps/partcraft/dev/feature-edit.js')).href);
-const { checkSchema } = await import(pathToFileURL(path.join(ROOT, 'lib/pyhost/schema.js')).href);
+// The argument checker is the Python add-on's (lib/pyhost): a public clone does not carry it, so there the schema refusals are not checked.
+const SCHEMA = path.join(ROOT, 'lib/pyhost/schema.js'), HAS_SCHEMA = fs.existsSync(SCHEMA);
+const checkSchema = HAS_SCHEMA ? (await import(pathToFileURL(SCHEMA).href)).checkSchema : () => [];
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (c) pass++; else { fail++; console.log('  FAIL ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); } };
 const near = (a, b, rel, msg) => ok(Math.abs(a - b) <= rel * Math.max(1, Math.abs(b)), msg + ' (' + a + ' vs ' + b + ')');
@@ -126,6 +129,51 @@ section('faces and edges: pick by geometry, add a hole, a fillet, a chamfer');
   await T.call('feature_edit', { feature: 'Extrude1', inputs: { depth: 15 } });
   ok(T.s.regen().results.get(T.s.part.features.find((x) => x.type === 'fillet').id).status === 'ok' && T.s.regen().results.get(T.s.part.features.find((x) => x.type === 'chamfer').id).status === 'ok', 'fillet and chamfer follow a change of the depth (the refs are re-found)');
   ok((await T.call('features_list')).features.every((x) => x.state === 'ok'), 'every feature is still ok after the depth change');
+}
+
+section('MW.1032: faces and edges found by a rule, one pick');
+{
+  const T = fresh();
+  await T.call('sketch_add', { plane: 'front', entities: rect('r', 60, 40) });
+  await T.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 20 } });   // 60 wide, 40 up (y), 20 deep
+  const top0 = await T.call('faces_list', { where: 'top' });
+  ok(top0.faces.length === 1 && top0.count === 1, 'where top: one face, count 1', top0);
+  await T.call('sketch_add', { plane: top0.faces[0].ref, entities: [{ type: 'point', at: [30, -10], name: 'c' }] });
+  await T.call('feature_add', { kind: 'hole', inputs: { sketch: 'Sketch2', d: 10, through: true } });
+  const holeName = T.s.part.features.find((x) => x.type === 'hole').name;
+  const holeId = T.s.part.features.find((x) => x.type === 'hole').id;
+  const rim = await T.call('edges_list', { where: 'round and of top' });
+  ok(rim.edges.length === 1 && rim.edges[0].type === 'circle' && rim.count === 1, 'round and of top: the hole rim only', rim.edges.map((e) => e.type));
+  const sideOne = async (w) => { const st = T.s.hist.undoStack.length; let e = null; try { await T.call('faces_list', { where: w, one: true }); } catch (x) { e = x; } return { e, same: T.s.hist.undoStack.length === st }; };
+  let r = await sideOne('flat and sides');
+  ok(r.e && /^4 faces match; give a narrower rule: /.test(r.e.message) && (r.e.message.match(/F\d+ /g) || []).length === 4 && r.same, 'flat and sides, one: refused with four candidates', r.e && r.e.message);
+  r = await sideOne('flat and sides and largest');
+  ok(r.e && /^2 faces match/.test(r.e.message), 'and largest: the two long sides, still refused', r.e && r.e.message);
+  const px = await T.call('faces_list', { where: 'facing +x', one: true });
+  ok(px.face && px.face.handle === px.faces[0].handle && px.faces.length === 1, 'facing +x, one: returned as face');
+  r = await sideOne('facing +q'); ok(r.e && r.e.message.length > 0, 'a bad rule is refused', r.e && r.e.message);
+  let e0 = null; try { await T.call('faces_list', { where: 'top and not top', one: true }); } catch (x) { e0 = x; }
+  ok(e0 && /^Nothing matches \(where "top and not top"\)/.test(e0.message), 'none: nothing matches names the filter', e0 && e0.message);
+  const fh = await T.call('faces_list', { feature: holeName });
+  ok(fh.faces.length === 1 && fh.faces[0].type === 'cylinder' && fh.count === 1, 'feature: the hole wall only', fh.faces.map((f) => f.name));
+  const fid = await T.call('faces_list', { feature: holeId });
+  ok(fid.faces.length === 1, 'feature by id');
+  const eh = await T.call('edges_list', { feature: holeName });
+  ok(eh.edges.length === 2 && eh.edges.every((e) => e.type === 'circle'), 'edges of the hole: its two rims', eh.edges.length);
+  // a fillet on one top edge, then beside top
+  const te = (await T.call('edges_list', { where: 'straight and of top and parallel x' })).edges;
+  ok(te.length === 2, 'two straight top edges parallel to x', te.length);
+  await T.call('feature_add', { kind: 'fillet', inputs: { edges: [te[0].handle], r: 3 } });
+  const bs = await T.call('faces_list', { where: 'beside top and round' });
+  ok(bs.faces.length === 2 && bs.faces.every((f) => f.type === 'cylinder'), 'beside top and round: the fillet face and the hole wall', bs.faces.map((f) => f.type));
+  const bt = await T.call('faces_list', { where: 'beside top' });
+  const topH = (await T.call('faces_list', { where: 'top' })).faces[0].handle;
+  ok(bt.faces.length >= 2 && !bt.faces.some((f) => f.handle === topH), 'beside top leaves the top face out');
+  await T.fails('faces_list', { where: 'tpo' }, /tpo/i, 'unknown rule word');
+  await T.fails('faces_list', { feature: 'Nope' }, /Nope/, 'unknown feature');
+  await T.fails('faces_list', { where: 'x'.repeat(400) }, /schema/, 'a rule over 300 characters');
+  ok((await T.call('faces_list', { type: 'plane', facing: [0, 1, 0] })).count === undefined, 'the old call has no count');
+  ok((await T.call('edges_list', { face: 'f2.end' })).edges !== undefined, 'the old edges call answers');
 }
 
 section('shell, patterns, mirror');
@@ -331,7 +379,7 @@ section('a failing feature leaves the part unchanged; schema refusals; one imple
   await T.fails('feature_add', { kind: 'extrude', inputs: { sketch: 'Nope', depth: 3 } }, /no feature/i, 'an unknown sketch');
   await T.fails('feature_add', { kind: 'hole', inputs: { sketch: 'Sketch1', d: 6 } }, /./, 'a hole in a sketch without points still builds or says why');
   const bad = [['feature_add', { kind: 'cube' }], ['feature_add', {}], ['feature_move', { feature: 'x', to: -1 }], ['feature_suppress', { feature: 'x', suppressed: 'yes' }], ['param_add', { name: 'a' }], ['sketch_add', { plane: 'front', entities: [{ type: 'blob' }] }], ['feature_delete', { feature: 'x', extra: 1 }]];
-  for (const [n, a] of bad) { const d = FE.TOOL_DEFS.find((x) => x.name === n); ok(checkSchema(d.inputSchema, a).length > 0, 'schema refuses ' + n + ' ' + JSON.stringify(a)); }
+  for (const [n, a] of HAS_SCHEMA ? bad : []) { const d = FE.TOOL_DEFS.find((x) => x.name === n); ok(checkSchema(d.inputSchema, a).length > 0, 'schema refuses ' + n + ' ' + JSON.stringify(a)); }
   // headless tools: the same defs are registered, with the same names
   const { createRequire } = await import('node:module');
   void createRequire;

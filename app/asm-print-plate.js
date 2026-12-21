@@ -8,6 +8,7 @@
  *   downRot(down, turns = 0) → 3x3 (row major, 9 numbers): part axes (Y up) → print axes (Z up) with `down` pointing to −Z, then turned about Z
  *   orientMesh(mesh, rot, extraTurns = 0) → { positions, indices }   Z up, lowest point at Z 0, box starting at 0,0
  *   layPlates(items [{ id, w, d, count }], { bedW, bedD, gap, edge }) → { plates: [[{ id, copy, x, y, turned }]], tooBig: [id] }
+ *   fillPlate({ w, d }, { bedW, bedD, gap, edge, most }) → { items: [{ copy, x, y, turned }], rows }   one part as many times as fit (0.16 MW.1113)
  *   plate3mf(objects [{ name, mesh, x, y }], { name }) → 3MF bytes, one object per entry placed by its build item transform
  *   partsZip(parts [{ name, mesh, count?, color?, size? }], format 'stl' | '3mf' | 'obj' | 'glb') → zip bytes with `<name>.<ext>` per part
  *       (mm and Z up; GLB in meters, Y up), and print-list.txt when the parts carry `count` (0.14 MW.215)
@@ -18,6 +19,7 @@ import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { zipStored, stlBinary } from './print3d.js';
 import { objText, glbBinary } from './export.js';   // 0.14 MW.215
+import { upPref, turnMeshToY } from './mesh-up.js';   // 0.16 MW.1142
 import { cleanChoice, cleanMaterial, cleanPrinter } from './print-lists.js';   // 0.14 MW.369: the printer and material an assembly (and each of its parts) is meant for
 
 const IDENT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -146,6 +148,43 @@ export function layPlates(items, { bedW = 220, bedD = 220, gap = 5, edge = 0 } =
   return { plates: plates.map((p) => p.items), tooBig };
 }
 
+/**
+ * 0.16 MW.1113: one part, as many copies as fit on one bed. Boxes only (w across, d deep as the part lies).
+ * Takes the best of: all upright, all turned, k rows of one way with the strip left over in the other (every k, both orders),
+ * and the same split along the width. Ties: fewer turned copies, then the first found. → { items: [{ copy, x, y, turned }], rows }
+ */
+export function fillPlate({ w, d }, { bedW = 220, bedD = 220, gap = 5, edge = 0, most = 2000 } = {}) {
+  const W = bedW - 2 * edge, D = bedD - 2 * edge, EPS = 1e-9, cap = Math.max(0, most | 0);
+  const n = (len, s) => (s > 0 && s <= len + EPS ? Math.floor((len + gap + EPS) / (s + gap)) : 0);
+  const up = { w, d, turned: false }, tu = { w: d, d: w, turned: true };
+  const blk = (o, x0, y0, len, wid) => ({ o, x0, y0, cols: n(len, o.w), rows: n(wid, o.d) });   // a block of boxes o in a region len wide, wid deep
+  const cands = [[blk(up, 0, 0, W, D)], [blk(tu, 0, 0, W, D)]];
+  for (const [A, B] of [[up, tu], [tu, up]]) {
+    const ra = n(D, A.d);
+    for (let k = 1; k < ra; k++) {   // k rows of A across the width; the strip left in depth for B
+      const used = k * (A.d + gap), a = blk(A, 0, 0, W, 0); a.rows = k;
+      cands.push([a, blk(B, 0, used, W, D - used)]);
+    }
+    const ca = n(W, A.w);
+    for (let k = 1; k < ca; k++) {   // the same split along the width: k columns of A over the depth
+      const used = k * (A.w + gap), a = blk(A, 0, 0, 0, D); a.cols = k;
+      cands.push([a, blk(B, used, 0, W - used, D)]);
+    }
+  }
+  let best = null;
+  for (const c of cands) {
+    let count = 0, turned = 0;
+    for (const b of c) { const m = b.cols * b.rows; count += m; if (b.o.turned) turned += m; }
+    if (!best || count > best.count || (count === best.count && turned < best.turned)) best = { c, count, turned };
+  }
+  if (!best || !best.count || !cap) return { items: [], rows: 0 };
+  const items = [];
+  for (const b of best.c) for (let r = 0; r < b.rows; r++) for (let q = 0; q < b.cols; q++) items.push({ x: edge + b.x0 + q * (b.o.w + gap), y: edge + b.y0 + r * (b.o.d + gap), turned: b.o.turned });
+  items.sort((p, q) => p.y - q.y || p.x - q.x);
+  const out = items.slice(0, cap).map((it, i) => ({ copy: i + 1, x: it.x, y: it.y, turned: it.turned }));
+  return { items: out, rows: new Set(out.map((it) => it.y)).size };
+}
+
 // ---------------------------------------------------------------- files
 
 const xmlEsc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -176,10 +215,12 @@ export function plate3mf(objects, { name = 'plate', app = 'PartCraft' } = {}) {
 }
 
 export const PART_FORMATS = ['stl', '3mf', 'obj', 'glb'];
+/** 0.16 MW.1142: this zip's STL and OBJ are Z up as they always were (As each format expects); the Up axis choice may say Y. */
+const zipUp = () => (upPref.get() === 'y' ? 'y' : 'z');
 const WRITE = {
-  stl: (p, n) => stlBinary(p.mesh, n),
+  stl: (p, n) => stlBinary(zipUp('stl') === 'y' ? turnMeshToY(p.mesh) : p.mesh, n),   // 0.16 MW.1142: the parts here are held Z up; Y up turns them back
   '3mf': (p, n) => plate3mf([{ name: n, mesh: p.mesh, x: 0, y: 0 }], { name: n }),
-  obj: (p, n) => objText(p.mesh, n),
+  obj: (p, n) => objText(zipUp('obj') === 'y' ? turnMeshToY(p.mesh) : p.mesh, n, { up: zipUp('obj') }),
   glb: (p, n) => glbBinary(p.mesh, n, { color: p.color }),
 };
 const mm1 = (v) => String(Math.round(v * 100) / 100);

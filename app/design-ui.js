@@ -20,6 +20,9 @@ import { refForName, edgeRef, faceRef, findFace, findEdge } from './brep.js';
 import { planeQuad } from './refgeom.js';
 import { ISO_COARSE, THREAD_SOURCE, threadCallout, holeThread, holeForm, REF_TYPES } from './design-features.js';
 import { THREAD_TABLES, THREAD_SOURCES, INCH_FORMS, TAPER_FORMS, nearestSize } from './threads.js';
+import * as PM from './params-measure.js';   // 0.16 MW.1191: a depth taken from the part
+import * as PR from './params.js';
+import { chasingNames, namesOfMeasureRef } from './extrude-dir.js';
 import { typeOver } from './screw-sizes.js';   // 0.14 MW.159
 import { bodyLabel } from './bodies.js';   // 0.15 MW.723
 import { sizedLabel } from './screw-ui.js';
@@ -39,11 +42,12 @@ const AXIS_MODE_OPTIONS = lazyOptions('ui.design.axis_mode.', ['2pt', 'cyl', 'pl
 const POINT_MODE_OPTIONS = lazyOptions('ui.design.point_mode.', ['xyz', 'at', 'center', 'mid', 'meet', 'planes3', 'mass']);
 const REVOLVE_END_OPTIONS = lazyOptions('ui.design.revolve_end.', ['angle', 'face', 'plane', 'point']);
 // slot kinds → status key ui.design.slot.<kind> ("Click … in the view for {name}. Esc cancels.")
-const SLOT_KEYS = { plane: 'plane', point: 'point', face: 'face', edge: 'edge', axis: 'axis', pathEdge: 'path_edge', loftFace: 'loft_face', region: 'region' };
+const SLOT_KEYS = { plane: 'plane', point: 'point', face: 'face', edge: 'edge', axis: 'axis', pathEdge: 'path_edge', loftFace: 'loft_face', region: 'region', length: 'length' };
 
 export function installDesignUI(host) {
   const { el } = host;
   let slot = null;   // { id, key, kind, index? }
+  let lenPicks = [];   // 0.16 MW.1191: the faces or edges a depth is being taken from
 
   const feats = () => host.part.features;
   const before = (f) => feats().slice(0, P.indexOf(host.part, f.id));
@@ -57,7 +61,7 @@ export function installDesignUI(host) {
     host.renderProps();
     host.focusStage();
   }
-  const cancel = () => { if (!slot) return false; slot = null; host.status(t('ui.design.pick_cancelled')); host.renderProps(); return true; };
+  const cancel = () => { if (!slot) return false; slot = null; lenPicks = []; host.status(t('ui.design.pick_cancelled')); host.renderProps(); return true; };
   const pickBtn = (f, key, kind, index, label = t('ui.design.pick')) => host.btn(isSlot(f, key, index) ? t('ui.design.picking') : label, () => arm(f, key, kind, index), isSlot(f, key, index) ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { slot: key + (index !== undefined ? index : '') } });
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
 
@@ -143,7 +147,8 @@ export function installDesignUI(host) {
       const { key, index } = slot;
       slot = null;
       set(f, t('ui.design.put.' + what), (g) => {
-        if (key === 'path') g.path = [...g.path, val];
+        if (key.startsWith('dir.')) g.dir = { ...g.dir, [key.slice(4)]: val };   // 0.16 MW.1191: Direction: Normal to a face / Through two points
+        else if (key === 'path') g.path = [...g.path, val];
         else if (key === 'sections') g.sections = [...g.sections, val];
         else if (key === 'rails') g.rails = [...(g.rails || []), val];
         else if (key === 'regions') g.regions = [...(g.regions || []), val];
@@ -155,6 +160,19 @@ export function installDesignUI(host) {
     // every refusal ends "Esc cancels." inside its own text (ui.design.nope.*)
     const nope = (key) => { host.status(t('ui.design.nope.' + key), true); return true; };
     switch (slot.kind) {
+      case 'length': {   // 0.16 MW.1191: collect up to two faces or edges that the depth is measured between
+        const hit = face ? { kind: 'face', index: h.face, local: face.at } : edge ? { kind: 'edge', index: h.edge, at: edge.at, local: edge.at } : null;
+        if (!hit) return nope('length_pick');
+        const pick = { ...hit, target: { build: regen }, matrix: null };
+        const ref = PM.refFor(regen, pick);
+        if (!ref) return nope('length_unnamed');
+        const chased = chasingNames(namesOfMeasureRef(ref), f.id, feats().map((g) => g.id));
+        if (chased) { host.status(t('app.extrude.length_chases', { name: host.faceWords(chased) }), true); return true; }
+        lenPicks = [...lenPicks, pick].slice(-2);
+        host.renderProps();
+        host.status(t('app.extrude.length_picked', { n: lenPicks.length }), true);
+        return true;
+      }
       case 'plane':
         if (h && h.kind === 'plane') return put('plane', { kind: 'base', name: h.name }), true;
         if (refHit && refHit.type === 'plane' && refHit.id !== f.id) return put('plane', { kind: 'ref', feature: refHit.id }), true;
@@ -162,7 +180,7 @@ export function installDesignUI(host) {
         return nope('plane');
       case 'point': {
         if (refHit && refHit.type === 'point') return put('point', { kind: 'ref', feature: refHit.id }), true;
-        if (edge) { const p = nearestEnd(edge, h, f.type === 'lpattern' ? ev : null); return put('point', { kind: 'vertex', edge: edgeRef(edge), p: p.map((v) => +v.toFixed(6)) }), true; }
+        if (edge) { const p = nearestEnd(edge, h, ev && Number.isFinite(ev.clientX) ? ev : null)   /* 0.16 MW.1191: always the end nearest the click (a straight edge's hit segment is the whole edge, so its middle told nothing and the first end won) */; return put('point', { kind: 'vertex', edge: edgeRef(edge), p: p.map((v) => +v.toFixed(6)) }), true; }
         if (h && h.kind === 'face') return put('point', { kind: 'fixed', p: h.point.map((v) => +v.toFixed(6)) }), true;
         return nope('point');
       }
@@ -392,6 +410,56 @@ export function installDesignUI(host) {
   }
 
   // ---------------------------------------------------------------- extra rows of the older features
+  // ---------------------------------------------------------------- 0.16 MW.1191: Direction picks, and a Length taken from the part
+  /** A label and a slot, not a k / v row: the property grid of an Extrude would turn that into read-only text and lose the button. */
+  const slotRow = (label, ...kids) => [el('label', {}, label), el('span', { className: 'pc-slot' }, ...kids)];
+  /** The pick rows under Direction for Normal to a face and Through two points. */
+  function dirRows(f, grid) {
+    const d = f.dir;
+    if (d?.kind === 'normal') grid.push(...slotRow(t('app.extrude.dir_face'), el('span', { className: 'grow', dataset: { dirFace: d.face ? d.face.name : '' } }, d.face ? faceWordsR(d.face) : t('app.extrude.dir_none')), pickBtn(f, 'dir.face', 'face')));
+    if (d?.kind === 'points') for (const k of ['a', 'b']) grid.push(...slotRow(t('app.extrude.dir_point_' + k),   // i18n-keys: app.extrude.dir_point_a app.extrude.dir_point_b
+       el('span', { className: 'grow', dataset: { dirPoint: k } }, d[k] ? pointWords(d[k]) : t('app.extrude.dir_none')), pickBtn(f, 'dir.' + k, 'point')));
+  }
+  /** The measured parameter that sets this feature's depth, or null. */
+  function lengthVar(f) {
+    const p = host.part.params, l = p?.links.find((x) => x.target === f.id + '.depth');
+    const v = l && PR.varByName(p, l.expr.trim());
+    return v?.measure ? v : null;
+  }
+  const refWords = (r) => (!r ? '' : r.kind === 'edge' ? edgeWords(r) : r.kind === 'vertex' ? host.faceWords(r.name.split('|')[0]) : host.faceWords(r.name));
+  const pickWords = (pk) => { const r = PM.refFor(host.regen, pk); return r ? refWords(r) : ''; };
+  async function takeLength(f) {
+    if (!lenPicks.length) { host.status(t('app.extrude.length_none'), true); return; }
+    const keeper = host.measured;
+    let offer;
+    try { offer = await keeper.offers(lenPicks); } catch { offer = { list: [], why: 'unnamed' }; }
+    const o = offer.list.find((x) => (x.kind === 'distance' || x.kind === 'length') && x.value > 0);
+    if (!o) { host.status(t('app.extrude.length_why', { why: t('measured.why.' + (offer.list.length ? 'pair' : offer.why || 'pair')) }), true); return; }
+    const chased = chasingNames([...namesOfMeasureRef(o.a), ...namesOfMeasureRef(o.b)], f.id, feats().map((g) => g.id));
+    if (chased) { host.status(t('app.extrude.length_chases', { name: host.faceWords(chased) }), true); return; }
+    const r = keeper.makeLength(f, o);
+    if (!r.ok) { host.status(r.error, true); return; }
+    slot = null; lenPicks = [];
+    host.renderProps();
+  }
+  /** Length: From the part (a typed depth: Blind or Mid-plane): the chip, or the picks and the button that take it. */
+  function lengthRows(f, grid) {
+    if (!host.measured || (f.end !== 'blind' && f.end !== 'mid')) return;
+    const v = lengthVar(f);
+    if (v) {
+      const m = v.measure;
+      // i18n-keys: app.extrude.length_kind.distance app.extrude.length_kind.length app.extrude.length_kind.diameter app.extrude.length_kind.radius app.extrude.length_kind.angle
+      const chip = el('span', { className: 'pc-chip', dataset: { lengthChip: v.name }, title: v.name }, t(m.b ? 'app.extrude.length_chip' : 'app.extrude.length_chip_one', { what: t('app.extrude.length_kind.' + m.kind), a: refWords(m.a), b: refWords(m.b) }),
+        host.btn('×', () => { const r = host.measured.lengthOff(f); host.status(r.ok ? t(r.removed ? 'app.extrude.length_off_removed' : 'app.extrude.length_off', { value: String(+r.value.toFixed(6)), name: v.name }) : r.error, !r.ok); host.renderProps(); }, 'pc-btn btn-line btn-xs-cc', { title: t('app.extrude.length_x'), dataset: { lengthOff: '' } }));
+      grid.push(...slotRow(t('app.extrude.length'), chip), el('span', { className: 'span pc-muted', dataset: { lengthNote: '' } }, t('app.extrude.length_note')));
+      return;
+    }
+    const armed = isSlot(f, 'length');
+    const words = armed && lenPicks.length ? lenPicks.map(pickWords).join(' · ') : t('app.extrude.length_typed');
+    grid.push(...slotRow(t('app.extrude.length'), el('span', { className: 'grow', dataset: { lengthPicks: String(armed ? lenPicks.length : 0) } }, words), pickBtn(f, 'length', 'length', undefined, t('ui.design.pick')),
+      armed ? host.btn(t('app.extrude.length_pick'), () => takeLength(f), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { lengthTake: '' } }) : null));
+  }
+
   /** 0.13 MW.6: where an extrude, cut or revolve starts: the sketch plane, an offset from it, or (extrude, cut) a face or plane. */
   function startRows(f, grid) {
     const rev = f.type === 'revolve';
@@ -468,6 +536,7 @@ export function installDesignUI(host) {
     if (f.type === 'revolve') { revolveEndRows(f, grid); startRows(f, grid); thinRows(f, grid); return; }
     if (f.type === 'extrude') {
       startRows(f, grid);
+      lengthRows(f, grid);   // 0.16 MW.1191
       if (f.end === 'upto' || f.end === 'offset') grid.push(...planeSlot(f, 'upto', undefined, t('ui.design.up_to')));
       if (f.end === 'offset') grid.push(...host.field(t('ui.design.offset_mm'), host.numInput(f.offset ?? 0, (v) => set(f, t('ui.design.undo.offset'), (g) => { g.offset = v; }), { key: f.id + '.offset' })));
       if (f.end === 'vertex') grid.push(...pointSlot(f, 'vertex', undefined, t('ui.design.up_to_vertex')));
@@ -703,7 +772,7 @@ export function installDesignUI(host) {
   }
 
   return {
-    panel, extra, onPick, refsForView, create, cancel,
+    panel, extra, onPick, refsForView, create, cancel, dirRows,
     planeSlot, pointSlot,   // 0.14 MW.171: a linear pattern's up-to ends use the same pickers
     get slot() { return slot; },
     clearIfGone() { if (slot && !P.featureById(host.part, slot.id)) slot = null; },

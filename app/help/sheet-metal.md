@@ -34,6 +34,20 @@ Under {{ui:Bend table}} in the Base flange or Convert panel, paste your shop's f
 - A bend with no row (another radius, or an angle outside the rows) uses the K-factor. The feature and the flat pattern both say so.
 - A deduction cannot be given for 180° or more. Use an allowance or a K-factor there.
 
+### One bend with its own figure
+
+In the lab. Sometimes one bend comes out differently from the rest, for example when it is made with other tooling or your shop has measured it. Select that edge flange and choose under {{ui:Unfold this bend by}}:
+
+- {{ui:The sheet's setting}}: the sheet's K-factor or bend table, as for every other bend.
+- {{ui:K-factor of its own}}: a K-factor from 0 to 0.5 for this flange.
+- {{ui:Bend allowance}}: the length of the neutral layer through this bend, in the part's length unit. It belongs to the angle the flange has. If you change the angle later, the typed length stays as it is, so check it.
+
+With a figure of its own the bend does not read the bend table. The folded part does not change: only the flat length across this bend, the place of everything beyond it and the figure in the bend list, which says where it came from. Both numbers can be driven by a parameter. A flange split into segments uses the one K-factor for every piece; one typed allowance is refused when the pieces have different angles.
+
+In the tab example under **Try it: a tab with a round end and two holes** below the blank is 100 × 94.524 mm with the sheet's K of 0.44. A K-factor of 0.33 for the flange makes it 100 × 94.178 mm, and a bend allowance of 5 mm makes it 100 × 95 mm.
+
+Only edge flanges take a figure of their own. Hems, contour and miter flanges, jogs, sketched bends, joined bends, converted solids and the bends of a bent base flange use the sheet's setting. An older PartCraft does not open a part that has such a flange.
+
 ## Edge flange
 
 1. Click an edge of the sheet: a straight edge or a circular one, on a face of the sheet (the flat, a flange's leg, or a bent base flange's leg).
@@ -276,7 +290,7 @@ A sketch outline that crosses a bend line is refused ("the field reaches into a 
 
 A part with a Perforate, or with a grid sized by pitch, cannot be opened by an older PartCraft.
 
-## Formed shapes: dimple, round emboss, louver, bridge
+## Formed shapes: dimple, emboss, louver, bridge, knockout, lance, flanged hole, own outline
 
 Choose **Formed shape** in the Sheet metal list to put a shape at every point of a sketch drawn on a flat wall of the sheet. The sketch holds only free points (a point used by a line, arc or circle is not a place). Pick the kind and type the sizes; the part rebuilds at once, and the panel says how many places it found.
 
@@ -286,6 +300,10 @@ Choose **Formed shape** in the Sheet metal list to put a shape at every point of
 | Round emboss | diameter, depth, flat top diameter | a bump with sloping sides and a flat top. |
 | Louver | length, width, height, turn | a tab pressed out, cut open along one long side; the other side and the two ends slope into the wall. |
 | Bridge | length, width, height, turn | the same, cut open along both long sides. |
+| Knockout | diameter, tabs (1 to 6), tab width, offset | a disc standing out of the wall by the offset, held by its tabs, with a thin slit through the wall round the rest of its rim. The offset is at most nine tenths of the thickness, so the disc stays held; it starts at half. |
+| Lance | length, width, height, turn | a tongue cut on three sides and bent up along the fourth (the hinge, at the start of its length) to the height at its free end. The height is at most half the length. |
+| Flanged hole | hole diameter, collar height | a through hole whose rim stands out of one side as a collar with the thickness of the sheet and a rounded foot. |
+| Own outline | outline, depth, side lean, open top | an outline you draw, raised by the depth with sides that lean in by the lean angle (5 to 60 degrees) at every point. With **Open top** on, the top is cut away and only the leaning rim stays. |
 
 The shape stands out on the side the sketch is drawn on; **Flip to the other side** presses it the other way. **Turn** rotates a louver or bridge about its middle, in degrees from the sketch's x direction. The wall keeps the sheet thickness straight through the shape (measured across the wall), and the part stays one solid.
 
@@ -295,7 +313,23 @@ Each shape is refused when its footprint plus the thickness would reach an edge 
 
 **Lay it flat** fills each footprint back in as sheet (the sheet is whole there before it is formed), so the outline and the area are those of the same part without the shapes. The flat view draws each footprint in a thin line with a cross at its centre, and the DXF has them on the layer FORMS beside the bend layers. **Check sheet metal** warns when a footprint is nearer a bend line than the factor times thickness plus bend radius, as it does for a hole.
 
-Not built: forms of your own, shapes that cross a bend, shapes along a curved wall, and a flat that shows the stretch of the metal inside a shape.
+### Knockout, lance and flanged hole
+
+A knockout leaves the sheet whole in the flat pattern: the footprint is drawn as a thin circle with a mark at each tab and a cross at the center. The slit is as wide as five hundredths of the thickness (at least 0.02 mm) and stops at each tab; the tabs together may take at most three quarters of the rim.
+
+A lance is a real cut in the flat sheet: its three free sides are cut lines (on the outline layer of the DXF), and the hinge side is a mark on the layer FORMS. The tongue keeps the sheet thickness measured across the wall, as the other shapes do.
+
+A flanged hole has a real hole in the flat pattern, smaller than the finished hole. The size is our own rule, not a standard: the metal of the ring between the pre-punch hole and the finished hole, and as much again drawn in from around it, makes the collar. So the pre-punch radius squared is the finished radius squared less (twice the finished radius plus the thickness) times the collar height, divided by two. A collar higher than a pre-punch hole of a quarter of the thickness allows is refused, and so is one lower than the thickness. The finished hole is drawn as a circle on the layer FORMS. Check your shop's own figures before cutting metal from this flat.
+
+### Own outline and Your forms
+
+Choose **Own outline**, then **Outline from** a second sketch holding one closed outline (an outline that crosses itself, or with inner outlines, is refused). The outline is placed at every point with its own origin: the origin of its sketch, as seen from the front of that sketch. Depth is how far it stands out; the top is the outline moved in by depth times the tangent of the lean, and a shape whose top would be empty or split in two is refused. A convex outline is built exactly; any other outline is built in ten thin steps.
+
+**Save as a form** keeps the outline, depth, lean and open top under a name in **Your forms**, where its origin is the middle of its box. Your forms are kept in this browser (not on any server), at most 100 forms and 400 points each. A saved form is listed in the **Shape** list by its name and places like any shape. A part that uses a form carries it, so it opens on a computer without your list; a form in the part and one in your list with the same name use the part's numbers. **Save list** writes a file (`.pcforms.json`), **Read list** reads one back and asks what to do with names that clash, and **Remove** takes a form out of the list (parts that use it keep their own copy). A file is checked number by number and its names are cleaned; nothing in it is ever run.
+
+An older PartCraft opening a part with one of these shapes says that a number in the shape is out of range and does not open the part. With Exact Solids on, formed shapes are built by the mesh kernel as before.
+
+Not built: forms from a solid body, shapes that cross a bend, shapes along a curved wall, an outline with inner outlines, and a flat that shows the stretch of the metal inside a shape.
 
 ## Lay it flat
 
@@ -331,6 +365,8 @@ The order is saved with the sheet (on the base flange or the Convert feature). A
 
 PartCraft does not check that your order can be bent without a collision, and it does not suggest an order or give tool or back-gauge positions. On a drawing the numbers follow the order when the drawing is refreshed.
 
+A flat pattern view on a drawing takes dimensions on its holes, slot ends, edges and bend lines; see [Dimensions on a drawing](topic:drawing-dimensions), "On a flat pattern view".
+
 ## Check sheet metal
 
 In the lab. Before a part goes to the shop, press {{ui:Check sheet metal}} in the Sheet metal group (the Surfaces tab in the PRO-cad1 Ribbon layout). A panel opens on the model and lists what a shop would send back or what will not bend or lay flat. The list runs again after every change while the panel is open; {{ui:Run}} runs it by hand. It never stops you saving, exporting or laying the part flat.
@@ -358,7 +394,7 @@ Not checked: press brake tooling or collisions with the tool, assemblies, and th
 
 ## Not built
 
-Ending a flange at a face or a plane; ending hems, jogs, miter and contour flanges at a point; forms of your own and shapes across a bend (a dimple, louver, bridge and round emboss are built: see Formed shapes), lofted bends, flanges added to a curved flange's leg, hems on curved edges, a sketched outline on a curved edge or on miter and contour flanges, holes across a bend drawn in an outline, rounded and obround flange reliefs, a slit with a width, and unfolding a selected bend in the 3D view.
+Ending a flange at a face or a plane; ending hems, jogs, miter and contour flanges at a point; forms from a solid body and shapes across a bend (a dimple, louver, bridge, round emboss, knockout, lance, flanged hole and an outline of your own are built: see Formed shapes), lofted bends, flanges added to a curved flange's leg, hems on curved edges, a sketched outline on a curved edge or on miter and contour flanges, holes across a bend drawn in an outline, rounded and obround flange reliefs, a slit with a width, and unfolding a selected bend in the 3D view.
 
 ## Messages
 

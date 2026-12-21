@@ -145,7 +145,7 @@ export function pasteOps(study, packet, afterId = null, { samePart = true, withS
 // keys that say what is cut or where it lies on this part: they stay with the operation that has them
 const STAYS = new Set(['side', 'holes', 'openSide', 'reverse', 'diameter', 'z', 'zFrom', 'zTo', 'zStart', 'stopZ', 'xFrom', 'xTo', 'axisY', 'axisZ', 'angleFrom', 'angleTo', 'length']);
 // settings written only when used (cam.js readParams); they follow their kind
-const EXTRAS = { contour: ['finish', 'finishFeed', 'leadIn', 'leadOut', 'leadInLen', 'leadOutLen'], drill: ['dwell', 'peckReduce', 'diaMin', 'diaMax', 'peckMin'] };
+const EXTRAS = { contour: ['finish', 'finishFeed', 'leadIn', 'leadOut', 'leadInLen', 'leadOutLen'], face: ['oneWay'], drill: ['dwell', 'peckReduce', 'diaMin', 'diaMax', 'peckMin', 'order', 'chamferDia'] };
 const HOLE_PICK = new Set(['diaMin', 'diaMax']);
 const lathe = (type) => type.startsWith('turn');
 const fits = (spec, v) => {

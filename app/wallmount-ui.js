@@ -7,7 +7,7 @@ import { t } from './i18n.js';
 import { SCREW_NAMES, SCREWS, HARDWARE_DEFAULTS, bracketHole } from './hardware.js';
 import { boardPlan, BOARD_HOLE_SHAPES, BOARD_HOLE_MODES, BOARD_HOLE_KINDS } from './boardpanel.js';
 import { loadLists } from './print-lists.js';
-import { CLEAT_SIDES, ZIP_STYLES, PEG_STYLES, JOIN_STYLES, joinPlateGeometry, joinClipGeometry, wallmountOps, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, wireGeometry, tongueGeometry, SLOT_BOARD_DEFAULTS, TONGUE_DEFAULTS, TURN_DIRS, WALLMOUNT_DEFAULTS } from './wallmount.js';
+import { CLEAT_SIDES, ZIP_STYLES, PEG_STYLES, JOIN_STYLES, JOIN_SLOT_DEFAULTS, joinSlotGeometry, joinPlateGeometry, joinClipGeometry, wallmountOps, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, wireGeometry, tongueGeometry, SLOT_BOARD_DEFAULTS, TONGUE_DEFAULTS, TURN_DIRS, WALLMOUNT_DEFAULTS } from './wallmount.js';
 
 const R = (v) => String(+Number(v).toFixed(4));
 const R2 = (v) => String(+Number(v).toFixed(2));
@@ -53,6 +53,10 @@ export function wallmountRows(f, grid, { field, selectInput, check, set }) {
     choice('hardware.ui.zipstyle', ZIP_STYLES.map((x) => [x, t('hardware.ui.zipstyle.' + x)]), f.zipStyle, (g, v) => { g.zipStyle = v; g.op = v === 'slots' ? 'cut' : 'add'; });
   } else if (f.kind === 'boardjoiner') {   // 0.15 MW.805
     choice('hardware.ui.joinstyle', JOIN_STYLES.map((x) => [x, t('hardware.ui.joinstyle.' + x)]), f.joinStyle, (g, v) => { g.joinStyle = v; });
+    if (f.joinStyle !== 'clip') choice('hardware.ui.joinfor', [['round', t('hardware.ui.joinfor.round')], ['slots', t('hardware.ui.joinfor.slots')]], f.joinFor === 'slots' ? 'slots' : 'round', (g, v) => {   // 0.16 MW.1066: written only for slots
+      if (v === 'slots') Object.assign(g, JOIN_SLOT_DEFAULTS);
+      else { for (const k of ['joinFor', 'slotW', 'slotH', 'spacingUp']) delete g[k]; g.spacing = WALLMOUNT_DEFAULTS.boardjoiner.spacing; g.holeEdge = WALLMOUNT_DEFAULTS.boardjoiner.holeEdge; }
+    });
   } else if (f.kind === 'boardpegs') {   // 0.15 MW.794
     choice('hardware.ui.pegstyle', PEG_STYLES.map((x) => [x, t('hardware.ui.pegstyle.' + x)]), f.pegStyle, (g, v) => {
       if (v === 'slots') Object.assign(g, TONGUE_DEFAULTS);
@@ -125,6 +129,15 @@ function joinerNotes(f, note) {
     note('hardware.ui.facts.join_clip', { inside: R(g.inside), board: R(f.boardT), fit: R(f.clearance), w: R(g.outW), h: R(g.outH), len: R(g.length) }, { joinInside: String(g.inside), joinOutW: String(g.outW), joinOutH: String(g.outH) });
     return;
   }
+  if (f.joinFor === 'slots') {   // 0.16 MW.1066
+    const s = joinSlotGeometry(f);
+    if (!(s.w > 0 && s.h > 0 && s.apart > 0 && s.tongues.length)) return;
+    note('hardware.ui.facts.join_tongue', { w: R(s.w), h: R(s.h), fit: R(f.clearance), len: R(s.tongueL), lead: R(s.lead), n: String(s.tongues.length) }, { joinTongueW: String(s.w), joinTongueH: String(s.h), joinTongueLength: String(s.tongueL), joinTongues: String(s.tongues.length) });
+    note('hardware.ui.facts.join_slot_plate', { apart: R(s.apart), edge: R(f.holeEdge), seam: R(f.seam), w: R(s.width), h: R(s.height), t: R(s.thick), up: R(f.spacingUp) }, { joinApart: String(s.apart), joinWidth: String(s.width), joinHeight: String(s.height) });
+    const cols = Math.round(s.grid);
+    if (Math.abs(s.grid - cols) < 1e-6 && cols >= 1) note('hardware.ui.facts.join_slot_grid', { n: String(cols), spacing: R(f.spacing) });
+    return;
+  }
   const g = joinPlateGeometry(f);
   if (!(g.d > 0 && g.apart > 0 && g.pegs.length)) return;
   note('hardware.ui.facts.join_peg', { d: R(g.d), hole: R(f.holeD), fit: R(f.clearance), len: R(g.pegL), n: String(g.pegs.length) }, { joinPeg: String(g.d), joinPegLength: String(g.pegL) });
@@ -148,6 +161,6 @@ export function wallmountNotes(f, r, el) {
   else if (f.kind === 'boardpanel') boardPanelNotes(f, note);
   else if (f.kind === 'boardjoiner') joinerNotes(f, note);   // 0.15 MW.805
   if (info && info.left !== undefined) note('hardware.ui.facts.mount_skin', { thick: R(info.thick), left: R(info.left) }, { mountThick: String(info.thick), mountLeft: String(info.left) });
-  note('hardware.ui.' + f.kind + (f.kind === 'boardpegs' && f.pegStyle !== 'pegs' ? '_' + f.pegStyle : '') + (f.kind === 'boardpanel' && f.boardHoles === 'slot' ? '_slot' : '') + (f.kind === 'boardjoiner' && f.joinStyle === 'clip' ? '_clip' : '') + '_note');
+  note('hardware.ui.' + f.kind + (f.kind === 'boardpegs' && f.pegStyle !== 'pegs' ? '_' + f.pegStyle : '') + (f.kind === 'boardpanel' && f.boardHoles === 'slot' ? '_slot' : '') + (f.kind === 'boardjoiner' && f.joinStyle === 'clip' ? '_clip' : f.kind === 'boardjoiner' && f.joinFor === 'slots' ? '_slots' : '') + '_note');
   return out;
 }

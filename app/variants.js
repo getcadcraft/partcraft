@@ -165,7 +165,7 @@ export function previewSvg(mesh, { title = '' } = {}) {
     + (title ? `<title>${esc(title)}</title>` : '') + `<path d="${d}" fill="none" stroke="#1b1f24" stroke-width="${f(lw)}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
 }
 
-const sizeOf = (mesh) => {
+export const sizeOf = (mesh) => {
   const P = mesh.positions, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], P[i + k]); max[k] = Math.max(max[k], P[i + k]); }
   return [max[0] - min[0], max[2] - min[2], max[1] - min[1]].map((x) => Number(x.toFixed(4)));   // width (x), depth (z), height (y) of the Y-up model

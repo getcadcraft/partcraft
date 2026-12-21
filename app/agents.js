@@ -16,7 +16,7 @@
  * kernel (manifold): volumes are those of the triangle mesh (a little under a true curved solid) and STEP is faceted.
  */
 import { FEATURE_LABELS, builtCount, addFeature } from './part.js';
-import { evaluateVars, cloneParams, emptyParams, setVar, guesses, allVars, unsourced } from './params.js';
+import { evaluateVars, cloneParams, emptyParams, setVar, guesses, allVars, unsourced, isText, setTextValue } from './params.js';
 import { partAdapter, applyPartParams, tidyParams, resolveTarget, linkOf } from './params-part.js';
 import { solveSketch } from './solver.js';
 import { meshMass, placeMass, combineMass } from './measure.js';
@@ -42,6 +42,7 @@ import { renderMarked } from './note-marks.js';   // 0.15 MW.700
 import { MAKE_TOOL_DEFS as MAKE_TOOLS } from './make-tools.js';   // 0.14 MW.361: Check for machining / molding as data
 import { DRAWING_TOOL_DEFS as DRAWING_TOOLS } from './drawing-tools.js';   // FX.1027: views, dimensions and sheets of the part's drawing
 import { CHECK_TOOL_DEFS as CHECK_TOOLS } from './check-tools.js';
+import { SIM_TOOL_DEFS as SIM_TOOLS } from './sim-tools.js';   // FX.1217: set up and run a stress, heat or flow study
 import { SCRIPT_STEP_TOOL_DEFS as SCRIPT_STEP_TOOLS } from './script-step-tools.js';   // 0.15 MW.635: an assistant adds and edits Script steps   // 0.14 MW.397: the checks kept in the part (the headless CLI runs the same)
 export { FEATURE_TOOLS };
 import * as LOOK from './look-tools.js';   // 0.14 MW.253: measure, and the assembly asked what is in it
@@ -49,7 +50,7 @@ export const LOOK_TOOLS = LOOK.LOOK_TOOL_DEFS;
 import { VERSION_TOOL_DEFS as VERSION_TOOLS } from './version-tools.js';   // 0.14 MW.398: versions of the part offered as tiles (the headless CLI runs the same)
 import { RESTORE_TOOL_DEFS as RESTORE_TOOLS } from './restore-tools.js';   // 0.14 MW.357: the part's restore points (the window runs them)
 import { CODE_TOOL_DEFS as CODE_TOOLS } from './code-tools.js';   // 0.14 MW.454: the code templates of Part from a code
-export { NOTE_TOOLS, CHECK_TOOLS, MAKE_TOOLS, VERSION_TOOLS, RESTORE_TOOLS, CODE_TOOLS };
+export { NOTE_TOOLS, CHECK_TOOLS, SIM_TOOLS, MAKE_TOOLS, VERSION_TOOLS, RESTORE_TOOLS, CODE_TOOLS };
 import { SCRIPT_REF_TOOL_DEFS as SCRIPT_REF_TOOLS } from './script-ref-tools.js';   // the script library's function list and guides, read only
 const PHOTO = () => import('./photo-sketch.js');   // 0.8 EG.38: loaded when a photo is imported (it brings the raster readers with it)
 import * as HYDRO from './hydrostatics.js';   // 0.8 EG.26
@@ -147,6 +148,13 @@ export function setParameter(part, name, value) {
   const p = part.params ? cloneParams(part.params) : emptyParams();
   const isVar = p.vars.some((v) => v.name === name);
   const key = isVar ? null : resolveTarget(part, name);
+  if (isVar && isText(p.vars.find((v) => v.name === name))) {   // 0.16 MW.1149: a word or choice takes its text; a word is no number
+    const r = setTextValue(p, name, String(value));
+    if (!r.ok) return { ok: false, error: r.error };
+    part.params = p;
+    const applied = applyPartParams(part);
+    return { ok: true, kind: 'variable', name, errors: applied.errors || [] };
+  }
   if (isVar) {
     const r = setVar(p, name, String(value));
     if (!r.ok) return { ok: false, error: r.error };
@@ -245,7 +253,7 @@ export async function exportBytes(regen, kind, name = 'part', part = null, opts 
     return { bytes: writeMesh(kind, partScene(part, regen.mesh, name), name).data, ...EXPORT_KINDS[kind] };
   }
   if (kind === 'stl') return { bytes: stlBinary(regen.mesh, name), ...EXPORT_KINDS.stl };
-  if (kind === '3mf') { const { threeMfObjects } = await import('./export-mesh.js'); return { bytes: threeMf(regen.mesh, name, { objects: threeMfObjects(part, regen, regen.mesh, name) }), ...EXPORT_KINDS['3mf'] }; }   // 0.14 MW.319
+  if (kind === '3mf') { const { threeMfObjects, propsOf } = await import('./export-mesh.js'); return { bytes: threeMf(regen.mesh, name, { objects: threeMfObjects(part, regen, regen.mesh, name), props: propsOf(part) }), ...EXPORT_KINDS['3mf'] }; }   // 0.14 MW.319
   if (kind === 'step') {   // FX.1024: the exact writer File › Export uses (true planes, cylinders, cones, spheres, tori); facets only as the stated fallback
     const schema = opts.schema === 'AP214' || opts.schema === 'AP203' ? opts.schema : 'AP242';
     try {
@@ -448,6 +456,16 @@ export function installAgents(app) {
   T({ name: 'assembly_clearance', group: 'read', untrusted: true, title: 'Which parts come too close', description: 'The pairs of parts of the open assembly that are closer than a gap without touching, tightest first, with the distance in mm and the two closest points: the app\'s own Clearance check. Pairs that touch or overlap are listed apart (see assembly_clashes); pairs the person hid are left out (hiddenByFilters counts them). It checks the parts where they stand now. Changes nothing.',
     inputSchema: obj({ gap: { description: 'List pairs closer than this many mm (default: the gap saved with the assembly, 0.3 when none).', type: 'number', exclusiveMinimum: 0, maximum: 10000 }, chosen: { description: 'Check only the pairs the person chose, each against its own gap.', type: 'boolean', default: false }, limit: { description: 'Most pairs to list of each sort.', type: 'integer', minimum: 1, maximum: 2000, default: 500 } }),
     run: async (a) => { const asm = await assembly(); return LOOK.assemblyClearance(asm, app.asmBuilds(), app.asmPlace()?.world, app.manifold(), a); } });
+  T({ name: 'assembly_near', group: 'read', untrusted: true, title: 'Which parts are near a part', description: 'Every other part of the open assembly within a distance of one part, nearest first, with the gap in mm between the surfaces and the two closest points (the first on the given part): the app\'s Find nearby, a question put to the Clearance check, so the numbers are the same. Parts that touch or overlap come first with touching true and distance 0. Hidden parts are left out unless includeHidden. Changes nothing.',
+    inputSchema: obj({ part: { description: 'The placed part: its id or its name (assembly_describe lists them).', type: ['string', 'number'] }, distance: { description: 'List parts within this many mm of it.', type: 'number', exclusiveMinimum: 0, maximum: 10000 }, includeHidden: { description: 'Also look at hidden parts.', type: 'boolean', default: false }, limit: { description: 'Most parts to list.', type: 'integer', minimum: 1, maximum: 2000, default: 500 } }, ['part', 'distance']),
+    run: async (a) => { const asm = await assembly(); return LOOK.assemblyNear(asm, app.asmBuilds(), app.asmPlace()?.world, app.manifold(), a); } });
+  T({ name: 'assembly_measure', group: 'read', untrusted: true, title: 'Measure between two parts', description: 'Measure in the open assembly, between things of two placed parts, as measure does in a part. a and b are each { part, thing }: part is a placed part\'s id or name, thing a face or edge of it (a name or handle from its faces_list and edges_list) or [x, y, z] in that part\'s own coordinates; a side may also be [x, y, z] in assembly coordinates. With both: the least distance and the two closest points, the angle between two flat faces (between their outward normals, 0 to 180 degrees), and planeGap only when the two faces are parallel. Leave thing out on both sides for the least distance between the two whole parts (the figure the Clearance check lists for the pair); leave thing out on one side for the distance from a thing to the whole other part. With a alone: its size where the part stands. Points, directions and boxes are in assembly coordinates; hidden parts are measured too and the answer says so. Millimeters and degrees. Changes nothing, selects nothing.',
+    inputSchema: obj({ a: { type: ['object', 'array'], maxItems: 3, items: { type: 'number' }, description: 'First side: { part, thing? } or [x, y, z] in assembly coordinates.' }, b: { type: ['object', 'array'], maxItems: 3, items: { type: 'number' }, description: 'Second side, the same ways. Leave it out to size a alone.' } }, ['a']),
+    run: async (x) => {
+      if (app.mode() !== 'assembly' || !app.asm()) throw new Error('Not an assembly: a part is open. Use measure for a part; this tool measures between parts of an assembly.');
+      const asm = await assembly();
+      return LOOK.assemblyMeasure(asm, app.asmBuilds(), app.asmPlace()?.world, x.a, x.b);
+    } });
   // 0.14 MW.366: make, change and dissolve a Rigid group (group-tools.js): one undo step, the assembly rebuilds
   if (app.commitAsm) {
     const GT = { prefix: PREFIX, asm: () => assembly(), liveAsm: () => app.asm(), world: () => app.asmPlace()?.world || null, commit: (l, fn) => app.commitAsm(l, fn),
@@ -624,7 +642,7 @@ export function installAgents(app) {
     } });
   for (const d of partLinkTools(app)) T(d);
   // PY.2: the feature history as tools (feature-edit.js). One implementation; Python (cadcraft), assistants and the CLI call it.
-  const FE = { prefix: PREFIX, part: () => app.part(), regen: () => app.regen(), built: () => app.built(), commit: (l, fn) => app.commit(l, fn),
+  const FE = { prefix: PREFIX, buildPart: app.buildPart ? (p) => app.buildPart(p) : null, part: () => app.part(), regen: () => app.regen(), built: () => app.built(), commit: (l, fn) => app.commit(l, fn),
     check: () => { partMode(); if (app.mode() === 'sketch') throw new Error('A sketch is open for editing in the window; finish it first.'); },
     revert: async () => { app.undo(); if (app.dropRedo) app.dropRedo(); }, rebuild: app.rebuild ? () => app.rebuild() : null };
   for (const d of FEATURE_TOOLS) T({ ...d, run: (a) => d.exec(FE, a) });
@@ -637,12 +655,25 @@ export function installAgents(app) {
   // 0.14 MW.397: the checks kept in the part (check-tools.js): measured with measureOf and massOf, one undo step, no rebuild.
   const CT = { ...NT, massOf };
   for (const d of CHECK_TOOLS) T({ ...d, run: (a, ctx) => d.exec(CT, a, ctx && ctx.client) });
+  // FX.1217: set up and run a stress, heat or flow study (sim-tools.js). The solve is the Simulation workspace's own (a compute worker, the op its Solve button picks);
+  // a picture of the result comes back as an image. study_setup is one undo step without a rebuild; study_run changes nothing and stores nothing.
+  const SMT = { ...NT, solve: async (op, job) => {
+    const w = app.computeWorker(op === 'flowSolve' ? ['flow-worker.js'] : ['sim-worker.js', 'thermal-worker.js', 'tet-worker.js'], { name: 'PartCraft assistant study', threads: true });
+    try { const tr = []; if (job.mesh) { tr.push(job.mesh.positions.buffer, job.mesh.indices.buffer); if (job.mesh.triFace) tr.push(job.mesh.triFace.buffer); } return await w.call(op, job, { transfer: tr }); } finally { try { w.terminate(); } catch (e) { /* already gone */ } }
+  } };
+  for (const d of SIM_TOOLS) T({ ...d, run: async (a, ctx) => {
+    partMode();
+    const r = await d.exec(SMT, a || {}, ctx && ctx.client);
+    if (!r || !r.images || !r.images.length) return r;
+    const { images, ...rest } = r;
+    return toolResult(images.map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType })), { ...rest, picture: images.map((i) => ({ shows: i.shows, bar: i.bar, width: i.width, height: i.height })) });
+  } });
   // 0.15 MW.635: Script steps in the history. One undo step each; the page's sealed runner runs the text; the checks are measured again after.
   const SST = { ...FE, massOf, keepChecks: true, dirty: () => app.dirty?.(), scriptsDone: () => (app.scriptsDone ? app.scriptsDone() : Promise.resolve()) };
   for (const d of SCRIPT_STEP_TOOLS) T({ ...d, run: (a, ctx) => d.exec(SST, a, ctx && ctx.client) });
   // FX.1027: the drawing's views, dimensions and sheets: one undo step, no rebuild; an open sheet redraws
   const DT = { ...NT, built: () => app.built(), refresh: app.drawingRefresh || null,
-    compose: app.drawingCompose ? (d) => app.drawingCompose(d) : null, files: app.drawingFiles ? (f, sid) => app.drawingFiles(f, sid) : null, allowed: (g) => C.groups.includes(g),
+    compose: app.drawingCompose ? (d) => app.drawingCompose(d) : null, files: app.drawingFiles ? (f, sid, o) => app.drawingFiles(f, sid, o) : null, allowed: (g) => C.groups.includes(g),
     write: async (f, a) => out(f.bytes, f.name, f.mime, a) };   // 0.15 FX.1027: balloons, notes, weld symbols, alignment lines and drawing_export
   for (const d of DRAWING_TOOLS) T({ ...d, run: (a) => { partMode(); return d.exec(DT, a); } });
   // 0.14 MW.361: the machining and molding checks (make-tools.js): read only, nothing changes in the part
@@ -708,7 +739,7 @@ export function installAgents(app) {
       const { pdfBytes, ...info } = r;
       return { ...info, undo: PREFIX + t('draw.onestep.undo'), ...(pdfBytes ? { bytes: pdfBytes.length, ...(await out(pdfBytes, app.fileBase() + ' - drawing.pdf', 'application/pdf', a)) } : {}) };
     } });
-  T({ name: 'part_export', group: 'export', title: 'Export the part', description: 'The built solid as STL, 3MF, STEP (exact solids, as File › Export writes it: true planes, cylinders, cones and tori where the kernel knows them; AP242 by default, AP214 or AP203 (edition 2) with schema; the reply says how many faces came out exact and how many faceted), OBJ, GLB, PLY (one object in the part\'s color; OBJ and PLY in millimeters, GLB in meters, all Y up; OBJ without a material file) or OpenUSD (.usdz, .usda, .usdc, with its material and mass), as File › Export writes them. With a path (Studio) it is written there, else it downloads.',
+  T({ name: 'part_export', group: 'export', title: 'Export the part', description: 'The built solid as STL, 3MF, STEP (exact solids, as File › Export writes it: true planes, cylinders, cones and tori where the kernel knows them; AP242 by default, AP214 or AP203 (edition 2) with schema; the reply says how many faces came out exact and how many faceted), OBJ, GLB, PLY (one object in the part\'s color; OBJ and PLY in millimeters, GLB in meters; OBJ, PLY and GLB Y up unless the Up axis setting says Z up (GLB is always Y up, 3MF always Z up); STL Z up unless that setting says Y up; the Facets setting applies; OBJ without a material file) or OpenUSD (.usdz, .usda, .usdc, with its material and mass), as File › Export writes them. With a path (Studio) it is written there, else it downloads.',
     inputSchema: obj({ format: { description: 'stl, 3mf, step (exact), obj, glb, ply, usdz, usda or usdc.', type: 'string', enum: Object.keys(EXPORT_KINDS) }, schema: { description: 'STEP only: AP242 (default), AP214 or AP203 (edition 2).', type: 'string', enum: ['AP242', 'AP214', 'AP203'], default: 'AP242' }, path: PATH, overwrite: { description: 'true replaces an existing file at the path (default false: an existing file is never overwritten).', type: 'boolean', default: false } }, ['format']),
     run: async (a) => {
       partMode();

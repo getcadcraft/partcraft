@@ -211,6 +211,11 @@ export function mountFeatures(ctx) {
       // reference geometry, sweep, loft: made from the selection, finished in the panel (design-ui.js)
       const dp = GEN_TYPES.has(type) ? ctx.GU.create() : WELD_TYPES.has(type) ? ctx.WU.create() : RIB_TYPES.has(type) ? ctx.RB.create() : SHEET_TYPES.has(type) ? ctx.SH.create(type) : BODY_TYPES.has(type) ? ctx.BUI.create(type) : SURFACE_TYPES.has(type) ? ctx.SUI.create(type) : ctx.DUI.create(type);
       if (!dp) return;
+      if (type === 'combine' && !props.__apply && ctx.BUI.previewOn()) {   // 0.16 MW.1152: the menu path shows a preview first; Apply makes the step below (scripts, assistant tools and the Code view add it at once)
+        ctx.BUI.startDraft({ ...dp, ...props }, label, (final) => newFeature('combine', { ...final, __apply: true }));
+        return;
+      }
+      if (props.__apply) { props = { ...props }; delete props.__apply; ctx.BUI.clearDraft?.(); }
       const f = commit(label, () => { const g = P.addFeature(ST.part, type, { ...dp, ...props }); placeRip(ST.part, g, ST.regen); return g; });   // MW.277: placeRip
       ST.sel = { kind: 'feature', id: f.id }; ST.pick = null; ST.multi = []; ST.view.setHighlight(null); showMarks();
       if (SHEET_TYPES.has(type) && sheetNeedsEdge(f)) { renderAll(); ctx.SH.pickEdge(f); return; }   // no edge picked yet: wait for one
@@ -220,6 +225,7 @@ export function mountFeatures(ctx) {
       built().then(() => {
         const r = ST.regen.results.get(f.id);
         if (r?.status === 'error') status(t('app.feature.error', { name: f.name, error: r.message }));
+        else if (type === 'separate') status(r?.count > 0 ? t('ui.bodies.separate.made', { name: f.name, n: r.count }) : r?.warning || t('app.feature.added_refs', { name: f.name }));   // 0.16 MW.1207
         else if (type === 'member') status(t('weld.ui.added', { name: f.name, n: f.segs.length, section: SECTION_NAME(f.section) }));   // D7.50
         else status(t('app.feature.added_refs', { name: f.name }));
       });

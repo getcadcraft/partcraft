@@ -20,6 +20,7 @@ Or pick a finish yourself:
 - **Anodized**: clear, black, or any color.
 - **Painted**: gloss, satin, matte, metallic and powder coat, in any color.
 - **Plastic**, **Oak** and **Plain gray**.
+- **Glowing**, in any color: the surface shines as a light of its own. A {{ui:Glow brightness (cd/m²)}} field appears (10 to 100,000; 1,500 to start). In the high-quality render the part lights the ground and anything near it in its color, and twice the number lights them about twice as much; the fast render shows it bright and lights nothing else, and a line under the field says so.
 
 A finish changes only how the part looks. It does not change the material, the mass or any calculation. The colors and shine are our own choices of how a surface looks, not measured values, so do not match real paint or anodizing by them. The finish is saved in the part file; in an assembly, in that part inside the assembly file. {{ui:Undo}} steps it back.
 
@@ -39,6 +40,12 @@ A sky picture surrounds the part with light from every direction, and the part's
 - {{ui:Your sky picture}}: click {{ui:Choose a sky picture…}} and pick a panorama in the .hdr or .exr format, twice as wide as it is high (up to 256 MB). PartCraft holds it until you close the page. After a reload, choose it again; a saved lighting keeps only its file name, not the picture.
 
 A sky picture brings its own sun, so the lighting set's sun and lamps are not used with it. Your own lamps are added.
+
+### A picture at the horizon
+
+With a sky picture under {{ui:Lighting}} and High quality, {{ui:Horizon picture}} (below the sky rows) sets a picture of hills or a skyline around the part, where the sky meets the ground. Click {{ui:Choose a picture…}} and take a PNG, JPEG or WebP file (not SVG, up to 64 MB). A wide, low picture works best, for example 6000 × 500 pixels, with the sky part transparent so the sky shows through. {{ui:Turn}} says where its left edge starts around the part and {{ui:Height}} (2° to 45°) how high above the horizon it reaches; {{ui:Remove}} brings the plain horizon back.
+
+The picture is lit like the sky and shows in reflections. The sun is a separate light, so the picture never hides it, and it does not cast shadows. Fast does not show it. PartCraft holds the picture until you close the page; after a reload choose the file again. The band is as fine as the sky is stored, so it looks soft in a close view.
 
 ## Lamps of your own (0.15)
 
@@ -79,6 +86,12 @@ Pick a {{ui:Size}}, an {{ui:Engine}} and a {{ui:Quality}}, then {{ui:Render pict
 {{ui:All render settings}} opens the full render dialog on the same model and finishes: camera lens and depth of field, denoising, picture adjustments, video queue and other render engines. Lamps and sun stay as chosen in this panel. Pictures made in that dialog are saved from the dialog; they are not listed for Illustrate.
 
 A section cut that is on in the view is applied to the picture; the cut faces are left open. Hidden bodies are left out. Shapes that add-ons place in the view are not rendered.
+
+## Keep a picture and compare, copy, and a background picture
+
+{{ui:Keep this picture}} holds the finished picture while you change the settings and render again. After the next render {{ui:Compare}} shows the kept picture on the left and the new one on the right with a sliding divider: drag it, or use the arrow keys, to see what changed. Pictures of different sizes are compared at the new picture's shape, and the dialog says so. {{ui:Copy picture}} puts the shown picture on the clipboard (the browser may ask first).
+
+{{ui:Background picture}}, in {{ui:All render settings}} under {{ui:Ground under the model}}, puts a photo or drawing behind the model. Choose a PNG, JPEG or WebP; it is cropped to the shape of the rendered picture, never stretched. The render's sky and ground are replaced by it, the model is drawn over it, and the shadow the model throws on the ground is kept: {{ui:Ground shadow strength}} sets how dark it falls on your picture. It works with Fast and with High quality. The picture is used by this dialog only and is not saved in the file; choose {{ui:Remove}} to go back to the sky. Glass keeps what it shows of the rendered sky, and if you switch {{ui:Ground under the model}} off there is no shadow to keep.
 
 ## Turntable
 

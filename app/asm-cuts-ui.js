@@ -13,6 +13,7 @@ import * as PU from './part-units.js';
 import * as A from './assembly.js';
 import * as C from './asm-cuts.js';
 import { cutSizes, MAX_CUTS } from './asm-cuts-read.js';
+import { dropCutFromMounts } from './asm-mount-read.js';   // MW.1082
 import { THREE } from './view3d.js';
 import { el } from './ui-util.js';
 
@@ -156,7 +157,7 @@ export function createAsmCuts(ctx) {
   function remove(id) {
     const c = asm().cuts?.find((x) => x.id === id);
     if (!c) return;
-    commitAsm(t('mw782.undo.delete'), () => { asm().cuts = asm().cuts.filter((x) => x.id !== id); if (!asm().cuts.length) delete asm().cuts; });
+    commitAsm(t('mw782.undo.delete'), () => { asm().cuts = asm().cuts.filter((x) => x.id !== id); if (!asm().cuts.length) delete asm().cuts; dropCutFromMounts(asm(), id); });
     status(t('mw782.deleted', { name: c.name }));
   }
 
@@ -245,6 +246,7 @@ export function createAsmCuts(ctx) {
     get active() { return !!live(); },
     start, stop, pick, panel, rootNodes, instNodes, meshFor, split,
     run: () => (ST.asm?.cuts?.length && run() ? run()(ST.asm, ST.asmBuilds, ST.asmPlace.world) : null),
+    runWith: (a, b, w) => (run() ? run()(a, b, w) : null),   // MW.1082: the cut copies of an assembly not yet kept
     buildOf: (inst, build) => ST.asmCut?.builds.get(inst.id) || build,
   };
 }

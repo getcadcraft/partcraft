@@ -17,9 +17,9 @@ export const WORKER_MODULES = ['cs-worker.js'];
 const MAX_NODES = 3_000_000, MAX_SHOWN = 600;
 export const PREVIEW_MS = 400;   // the live preview's time limit (a run over it is dropped); the setting in the code
 
-export function makeRunner({ makeWorker, paramsOf = () => ({}), engineFor = null, timeoutMs = 20000 } = {}) {
+export function makeRunner({ makeWorker, paramsOf = () => ({}), engineFor = null, timeoutMs = 20000, onNote = () => {} } = {}) {
   let eng = null, busy = false, again = null, shown = [], warm = false, pvRun = false, pvSeq = 0, pvWait = null;
-  const engine = () => (eng ||= (engineFor ? engineFor() : createEngine({ makeWorker, onDisplay: (d) => { if (shown.length < MAX_SHOWN) shown.push(d); } })));
+  const engine = () => (eng ||= (engineFor ? engineFor() : createEngine({ makeWorker, onNote, onDisplay: (d) => { if (shown.length < MAX_SHOWN) shown.push(d); } })));
   /** runner(source, { lang, timeoutMs }) → { ok, error?, meshes? } for planRuns */
   async function run(source, { lang, timeoutMs: ms = timeoutMs, typeCheck }) {
     const e = engine();

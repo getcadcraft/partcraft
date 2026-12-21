@@ -1308,7 +1308,8 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-cost.mjs'))).runC
 await (await import(path.join(REPO, 'tools/partcraft-test/test-photo-sketch.mjs'))).runPhotoSketchTests({ ok, section, M });   // 0.8 EG.38 (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-hydrostatics.mjs'))).runHydrostaticsTests({ ok, section });   // 0.8 EG.26 (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-configs.mjs'))).runConfigTests({ ok, section });   // 0.4 P18
-await (await import(path.join(REPO, 'tools/partcraft-test/test-config-rules.mjs'))).runConfigRuleTests({ ok, section });   // 0.14 MW.145: configuration rules
+await (await import(path.join(REPO, 'tools/partcraft-test/test-config-rules.mjs'))).runConfigRuleTests({ ok, section });
+await (await import(path.join(REPO, 'tools/partcraft-test/test-config-build-check.mjs'))).runConfigBuildCheckTests({ ok, section });   // 0.16 MW.1123   // 0.14 MW.145: configuration rules
 await (await import(path.join(REPO, 'tools/partcraft-test/test-web-page.mjs'))).runWebPageTests({ ok, section });   // 0.14 MW.157: Save as a web page
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stdparts.mjs'))).runStdPartsTests({ ok, section, M });   // 0.5 MQ.4
 await (await import(path.join(REPO, 'tools/partcraft-test/test-joints.mjs'))).runJointTests({ ok, section, M });   // 0.4 P19
@@ -1366,6 +1367,7 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-tet.mjs'))).runTe
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sim08.mjs'))).runSim08Tests({ ok, section, near, log: () => {} });   // 0.8 SU.891 nonlinear, contact, CalculiX, magnets (part-sim-08's solvers; ~26 s)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-nl-mount.mjs'))).runNlMountTests({ ok, section, M });   // 0.8 SU.891 mounted (part_PART_3): study kinds, worker ops, CalculiX, Problems
 await (await import(path.join(REPO, 'tools/partcraft-test/test-asm-contact.mjs'))).runAsmContactTests({ ok, section, M });   // 0.8 SU.891 assembly contact study (dec-su_PART_3)
+await (await import(path.join(REPO, "tools/partcraft-test/test-asm-slide.mjs"))).runAsmSlideTests({ ok, section, M });   // 0.16 MW.1034 slide until it touches
 await (await import(path.join(REPO, 'tools/partcraft-test/test-magnet-study.mjs'))).runMagnetStudyTests({ ok, section });   // 0.8 SG.7+: the Magnet study of a sketch (oltl-su_PART_3)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-estatic-study.mjs'))).runEstaticStudyTests({ ok, section });   // 0.14 MW.429: the Electrostatic study of a section
 await (await import(path.join(REPO, 'tools/partcraft-test/test-live-where.mjs'))).runLiveWhereTests({ ok, section, skip });   // 0.8 EG.41 PartCraft live adapter (part_PART_3)

@@ -39,6 +39,8 @@ Drag the letters with {{ui:Select}} to move the text; or type the anchor. Delete
 Choose the button beside {{ui:Font}} to open the list. Each row writes your own words in that font, with the font's name beside them, so you can compare the lettering before you emboss or cut it. The box at the top searches the names.
 
 - The rows follow the box with the words while you type, and the list stays open. Words you have typed but not applied are applied when the list closes.
+- While the list is open, moving the pointer or the arrow keys over a font draws the selected text in that font in the view after a short pause. Nothing is written: no undo step, and the part is not marked changed.
+- Escape or a click outside puts the text back as it was; choosing a font (Enter or a click) keeps it as one undo step. Typing in the words box clears the picture shown until you move to a row again. A font that cannot be drawn is named once in the status line.
 - Only the first 24 characters are shown, on one line.
 - With no words in the box, each row shows the font's name in its own font.
 - Not tested: right-to-left scripts in the list.
@@ -110,6 +112,10 @@ A line under the settings says how many insides were bridged and how many were l
 - Bridge height works in a Cut with a depth or Through all. Part built with Exact Solids that uses a bridge height is built by the mesh kernel instead, and says so.
 - In an Emboss cut on a curved face the bars are full depth only.
 - Not tested: text along a curve, stencil bridges on the script fonts and on computer fonts, text on a curved face with a bridge height, a printed or cut sample.
+
+## Words and font from a parameter
+
+The words and the font of a text can follow a parameter. With the text selected, pick a word or choice parameter under **Words follow**, or a choice of fonts under **Font follows**. The letters are made again whenever the parameter changes. See [Drive a part with parameters](topic:parameters), Words and choices.
 
 ## Good to know
 

@@ -12,6 +12,7 @@
  */
 import { chordPref, chordShape, chordWords, chordWorst, cleanChord } from './export-chord.js';   // 0.15 MW.856
 import { t } from './i18n.js';
+import { runSlide } from './asm-slide-ui.js';   // 0.16 MW.1034
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import * as BOM from './bom.js';
@@ -34,6 +35,7 @@ import { createAsmParamsUi } from './asm-params-ui.js';   // 0.14 MW.556: Update
 import { createTableUi } from './asm-table-ui.js';   // 0.14 MW.493: configurations of the assembly in a table
 import { createPatternUi } from './asm-pattern-ui.js';   // 0.13 MW.9: component patterns
 import { assemblyMesh, assembly3mf } from './asm-drawing.js';
+import { upWords, upSay } from './mesh-up.js';   // 0.16 MW.1142
 import { exactWhy } from './exact-client.js';
 import * as PUI from './asm-print-ui.js';   // 0.13 MW.62: Parts for printing
 import * as PPL from './asm-print-plate.js';
@@ -41,6 +43,7 @@ import { stepFaceted } from './export.js';   // MW.782
 import { stepSchemaOf } from './step-ap203.js';
 import * as PKU from './asm-pack-ui.js';   // 0.14 MW.442: Pack in a volume
 import { annotateRows } from './fastener-check-asm.js';   // 0.14 MW.569
+import { createBomViewUi } from './bom-view-ui.js';   // MW.1012
 import { createBomTreeUi } from './bom-tree-ui.js';   // 0.14 MW.373: parts list marks and the folding tree
 
 const DIRS = { x: [1, 0, 0], '-x': [-1, 0, 0], y: [0, 1, 0], '-y': [0, -1, 0], z: [0, 0, 1], '-z': [0, 0, -1] };
@@ -49,7 +52,7 @@ const dirLabels = () => [['x', '+X'], ['-x', '−X'], ['y', '+Y'], ['-y', '−Y'
 
 export function createAsmTools(ctx) {
   const { el, view, THREE, A, V } = ctx;
-  const st = { stateId: null, viewId: null, t: 1, draft: null, awaitFace: null, printPick: null, gizmo: null, pivot: null, pivotPick: null, line: null, linePick: null, bomView: 'parts', bomFast: '', bomProps: [], bomScroll: 0 };
+  const st = { stateId: null, viewId: null, t: 1, draft: null, awaitFace: null, printPick: null, gizmo: null, pivot: null, pivotPick: null, line: null, linePick: null, bomView: 'parts', bomFast: '', bomProps: [], bomScroll: 0, bomSort: null, bomFilter: '' };
   const f3 = (v) => V.fmt(v, 3);
   const asm = () => ctx.asm;
   const instName = (id) => asm().instances.find((i) => i.id === id)?.name || id;
@@ -60,6 +63,7 @@ export function createAsmTools(ctx) {
   const numbering = createNumberingUi(ctx);   // 0.14 MW.170
   const bomUi = createBomTreeUi(ctx, st);   // 0.14 MW.373
   ctx.bomUi = bomUi;
+  const viewUi = createBomViewUi(ctx, st);   // MW.1012: sort, filter, rows of your own
   const activeView = () => (st.viewId ? (asm().views || []).find((v) => v.id === st.viewId) || null : null);
 
   // ---------------------------------------------------------------- what is drawn
@@ -144,13 +148,17 @@ export function createAsmTools(ctx) {
   }
 
   // ---------------------------------------------------------------- moving by hand
-  function moveBy(id, opts, label) {
+  function moveBy(id, opts, label, quiet = false) {
     const inst = asm().instances.find((i) => i.id === id);
     try {
       const np = A.movePlace(inst.place, opts);
       ctx.commitAsm(label, () => A.moveInstance(asm(), id, np));
-      ctx.status(t('ui.asm.move.done', { name: inst.name }));
+      if (!quiet) ctx.status(t('ui.asm.move.done', { name: inst.name }));
     } catch (err) { ctx.status(err.message); }
+  }
+  /** 0.16 MW.1034: Slide until it touches: the typed move, cut where the part first meets another (one undo step; the same call Move makes). */
+  function slideBy(inst, move) {
+    return runSlide({ asm, builds: () => ctx.builds, M: () => ctx.M?.(), status: ctx.status }, { id: inst.id, name: inst.name, move, apply: (m) => moveBy(inst.id, { move: m }, t('ui.asm.slide.go'), true) });
   }
   /** 0.14 MW.328: the point the handle (and the typed Turn) turns the part about; remembered for this part until another is picked or Reset. */
   const pivotOf = (inst) => (st.pivot && st.pivot.id === inst.id ? st.pivot.p : null);
@@ -232,7 +240,8 @@ export function createAsmTools(ctx) {
       out.push(el('div', { className: 'pc-block pc-props' },
         el('span', { className: 'pc-props-sub' }, t('ui.asm.move.title')),
         ...ctx.field(t('ui.asm.move.delta', { axis: 'X' }), ins[0]), ...ctx.field(t('ui.asm.move.delta', { axis: 'Y' }), ins[1]), ...ctx.field(t('ui.asm.move.delta', { axis: 'Z' }), ins[2]),
-        el('span', { className: 'span pc-actions' }, ctx.btn(t('ui.asm.move.go'), () => { ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; }); moveBy(inst.id, { move: [...d] }, t('ui.asm.move.go')); }, 'pc-btn btn-line btn-xs-cc', { 'data-move-go': '' })),
+        el('span', { className: 'span pc-actions' }, ctx.btn(t('ui.asm.move.go'), () => { ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; }); moveBy(inst.id, { move: [...d] }, t('ui.asm.move.go')); }, 'pc-btn btn-line btn-xs-cc', { 'data-move-go': '' }),
+          ctx.btn(t('ui.asm.slide.go'), () => { ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; }); slideBy(inst, [...d]); }, 'pc-btn btn-line btn-xs-cc', { 'data-slide-go': '' })),
         el('span', { className: 'pc-props-sub' }, t('mw328.pivot.title')),
         ...ctx.field(t('mw328.pivot.at', { axis: 'X' }), pvIn[0]), ...ctx.field(t('mw328.pivot.at', { axis: 'Y' }), pvIn[1]), ...ctx.field(t('mw328.pivot.at', { axis: 'Z' }), pvIn[2]),
         el('span', { className: 'span pc-actions' },
@@ -291,22 +300,46 @@ export function createAsmTools(ctx) {
   /** 0.14 MW.569: the screws' Class, Torque and Engagement ok, read from the placed parts (none until they are placed). */
   const annotateChecks = (rows) => (ctx.place?.world ? annotateRows(asm(), ctx.builds, ctx.place.world, rows) : rows);
   function bomSection() {
+    if (!asm().subs?.length && st.bomView !== 'tree') st.bomView = 'parts';
+    const listed = st.bomView === 'parts';   // MW.1012: sort, filter and rows of your own are this form's
     const all = annotateChecks(BOM.bomRows(asm(), ctx.builds)), anyFast = all.some((r) => r.fastener);
-    const fv = BOM.fastenerView(all, anyFast ? st.bomFast : ''), rows = fv.rows;   // 0.14 MW.142
+    const fv = BOM.fastenerView(listed ? [...all, ...BOM.extraRows(asm(), all.length)] : all, anyFast ? st.bomFast : ''), rows = fv.rows;   // 0.14 MW.142
     const withCheck = rows.some((r) => r.check);
     const checkTds = (r) => [r.check?.cls || '', r.check ? (r.check.torque === null ? '' : t('fcheck.torque_cell', { t: f3(r.check.torque) })) : '', r.check && r.check.engage ? t('fcheck.engage_cell.' + r.check.engage) : ''].map((x, k) => el('td', { 'data-bom-check': ['class', 'torque', 'engage'][k] }, x));
     const shared = sharedNumbers(all);   // 0.14 MW.170: a number two parts have is allowed, and marked on each
     const dup = () => el('i', { className: 'bi bi-exclamation-triangle-fill pc-bom-dup', role: 'img', tabIndex: 0, title: t('pnum.shared'), 'aria-label': t('pnum.shared'), 'data-bom-dup': '' });
-    const head = el('tr', {}, ...[t('ui.asm.bom.item'), t('ui.asm.bom.qty'), t('ui.asm.part.number'), t('ui.asm.bom.name'), t('ui.asm.part.description'), t('pnum.supplier'), t('part.material'), t('ui.asm.bom.mass_each'), ...st.bomProps, ...(withCheck ? ['class', 'torque', 'engage'].map((k) => t('fcheck.col.' + k)) : []), t('mw373.col.marks')].map((h) => el('th', { scope: 'col' }, h)));
-    const subRow = (r) => el('tr', { 'data-bom-row': r.pid, 'data-bom-sub': '' }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, bomUi.numberCell(r)), el('td', {}, el('i', { className: 'bi bi-box-seam', role: 'img', title: t('mw373.mark.one'), 'aria-label': t('mw373.mark.one') }), ' ', r.name), el('td', {}, ''), el('td', {}, ''), el('td', {}, ''), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map(() => el('td', {}, '')), ...(withCheck ? [0, 1, 2].map(() => el('td', {}, '')) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r)));   // 0.14 MW.373: a sub-assembly listed as one item
-    const body = rows.map((r) => r.sub ? subRow(r) : el('tr', { 'data-bom-row': r.pid }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, el('span', { className: 'pc-bom-num' }, ...numbering.cell(r, 'number', rows), shared.has(r.pid) ? dup() : '')), el('td', {}, r.name), ...['description', 'supplier'].map((f) => el('td', { className: 'pc-bom-edit' }, ...numbering.cell(r, f, rows))), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map((c) => el('td', { 'data-bom-prop': c, className: BOM.propField(asm().parts[r.pid].part, c) ? 'pc-bom-edit' : '' }, ...(BOM.propField(asm().parts[r.pid].part, c) ? numbering.cell(r, 'p:' + c, rows) : [BOM.propCell(r, c)]))), ...(withCheck ? checkTds(r) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r))));   // 0.14 MW.553: typed in the list
-    if (fv.from >= 0) body.splice(fv.from, 0, el('tr', { 'data-bom-fasteners': '' }, el('th', { colSpan: 9 + st.bomProps.length + (withCheck ? 3 : 0), scope: 'rowgroup' }, t('fast.heading'))));
-    const total = rows.length && rows.every((r) => r.massTotal !== null) ? rows.reduce((s, r) => s + r.massTotal, 0) : null;
+    const wide = el('div', { style: 'overflow-x:auto' });   // 0.14 MW.170: drawing the panel again keeps the place scrolled to
+    const under = el('div', {}), sums = el('div', {});
+    const nChecks = withCheck ? 3 : 0;
+    /** MW.1012: the table of the rows shown and what is said under it; a sort or a typed filter draws just these again. */
+    function fill() {
+      const view = listed ? BOM.viewRows(fv, { text: st.bomFilter, columns: st.bomProps, sort: st.bomSort }) : fv, shown = view.rows;
+      const parts = shown.filter((r) => !r.own), numbered = parts;   // rows of your own are not parts: not weighed, counted or numbered through
+      const col = (k, words) => viewUi.heading(k, words, fill);
+      const plainTh = (h) => el('th', { scope: 'col' }, h);
+      const head = el('tr', {}, col('item', t('ui.asm.bom.item')), col('qty', t('ui.asm.bom.qty')), col('number', t('ui.asm.part.number')), col('name', t('ui.asm.bom.name')), col('description', t('ui.asm.part.description')), col('supplier', t('pnum.supplier')), col('material', t('part.material')), col('massEach', t('ui.asm.bom.mass_each')),
+        ...st.bomProps.map((c) => col('p:' + c, c)), ...(withCheck ? ['class', 'torque', 'engage'].map((k) => plainTh(t('fcheck.col.' + k))) : []), plainTh(t('mw373.col.marks')));
+      const subRow = (r) => el('tr', { 'data-bom-row': r.pid, 'data-bom-sub': '' }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, bomUi.numberCell(r)), el('td', {}, el('i', { className: 'bi bi-box-seam', role: 'img', title: t('mw373.mark.one'), 'aria-label': t('mw373.mark.one') }), ' ', r.name), el('td', {}, ''), el('td', {}, ''), el('td', {}, ''), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map(() => el('td', {}, '')), ...(withCheck ? [0, 1, 2].map(() => el('td', {}, '')) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r)));   // 0.14 MW.373: a sub-assembly listed as one item
+      const body = shown.map((r) => r.own ? viewUi.ownRow(r, { props: st.bomProps.length, checks: nChecks }) : r.sub ? subRow(r) : el('tr', { 'data-bom-row': r.pid }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, el('span', { className: 'pc-bom-num' }, ...numbering.cell(r, 'number', numbered), shared.has(r.pid) ? dup() : '')), el('td', {}, r.name), ...['description', 'supplier'].map((f) => el('td', { className: 'pc-bom-edit' }, ...numbering.cell(r, f, numbered))), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map((c) => el('td', { 'data-bom-prop': c, className: BOM.propField(asm().parts[r.pid].part, c) ? 'pc-bom-edit' : '' }, ...(BOM.propField(asm().parts[r.pid].part, c) ? numbering.cell(r, 'p:' + c, numbered) : [BOM.propCell(r, c)]))), ...(withCheck ? checkTds(r) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r))));   // 0.14 MW.553: typed in the list
+      if (view.from >= 0) body.splice(view.from, 0, el('tr', { 'data-bom-fasteners': '' }, el('th', { colSpan: 9 + st.bomProps.length + nChecks, scope: 'rowgroup' }, t('fast.heading'))));
+      const left = wide.scrollLeft;
+      if (listed) {
+        wide.replaceChildren(el('table', { className: 'pc-bom has-edit' + (st.bomProps.length ? ' has-props' : ''), 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body, ...bomUi.leftRows(9 + st.bomProps.length + nChecks))));
+        wide.scrollLeft = left || st.bomScroll;
+        viewUi.afterDraw();
+      }
+      const filtered = listed && !!st.bomFilter.trim(), own = parts.length < shown.length;
+      under.replaceChildren(...(filtered ? [el('p', { className: 'pc-note', 'data-bom-shown': '', role: 'status' }, t('mw1012.shown', { shown: shown.length, total: rows.length }))] : []));
+      const total = parts.length && parts.every((r) => r.massTotal !== null) ? parts.reduce((s, r) => s + r.massTotal, 0) : null;
+      const key = (parts.every((r) => r.exact) ? 'total_exact' : 'total');
+      const say = !parts.length && (own || filtered) ? '' : total === null ? t('ui.asm.bom.no_mass') : t((filtered ? 'mw1012.' : 'ui.asm.bom.') + key, { mass: f3(total), n: parts.reduce((s, r) => s + r.qty, 0) });
+      sums.replaceChildren(...(say ? [el('p', { className: 'pc-note', 'data-bom-total': '' }, say)] : []), ...(own ? [el('p', { className: 'pc-note', 'data-bom-own-note': '' }, t('mw1012.own_note'))] : []));
+    }
+    fill();
+    let table = wide.firstChild;
     // ORS4.4: with sub-assemblies the list can also show them as lines (one level, or indented)
-    let table = el('table', { className: 'pc-bom has-edit' + (st.bomProps.length ? ' has-props' : ''), 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body, ...bomUi.leftRows(9 + st.bomProps.length + (withCheck ? 3 : 0))));
     let pickView = null;
     {   // 0.15 MW.765: the tree is there without sub-assemblies too (its line menu makes the first one)
-      if (!asm().subs?.length && st.bomView !== 'tree') st.bomView = 'parts';
       const sel = ctx.selectInput((asm().subs?.length ? ['parts', 'top', 'indented', 'tree'] : ['parts', 'tree']).map((v) => [v, t('asm.sub.bom.' + v)]), st.bomView, (v) => { st.bomView = v; ctx.renderAll(); });
       sel.dataset.bomView = '';
       pickView = el('div', { className: 'pc-props' }, ...ctx.field(t('asm.sub.bom.view'), sel));
@@ -328,18 +361,24 @@ export function createAsmTools(ctx) {
       fastChecks.push(el('p', { className: 'span pc-note' }, t('fast.bom_note')));
       if (fv.left) fastChecks.push(el('p', { className: 'span pc-note', 'data-bom-left': '' }, t('fast.bom_left', { n: fv.left })));
     }
-    const wide = el('div', { style: 'overflow-x:auto' }, table);   // 0.14 MW.170: drawing the panel again keeps the place scrolled to
+    if (!listed) wide.replaceChildren(table);
     wide.addEventListener('scroll', () => { st.bomScroll = wide.scrollLeft; });
+    const filterRow = listed ? viewUi.filterBox(fill) : '';
     if (st.bomScroll) queueMicrotask(() => { wide.scrollLeft = st.bomScroll; });
-    return [el('div', { className: 'pc-block' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.bom.title')), pickView || '',
-      wide, ...bomUi.leftNote(), fastChecks.length ? el('div', { className: 'pc-props' }, ...fastChecks) : '',
-      el('p', { className: 'pc-note' }, total === null ? t('ui.asm.bom.no_mass') : t(rows.every((r) => r.exact) ? 'ui.asm.bom.total_exact' : 'ui.asm.bom.total', { mass: f3(total), n: rows.reduce((s, r) => s + r.qty, 0) })),
+    return [el('div', { className: 'pc-block' }, el('span', { className: 'pc-props-sub' }, t('ui.asm.bom.title')), pickView || '', filterRow,
+      wide, under, ...bomUi.leftNote(), fastChecks.length ? el('div', { className: 'pc-props' }, ...fastChecks) : '',
+      sums,
       rows.some((r) => r.inPatterns) ? el('p', { className: 'pc-note', 'data-bom-patterns': '' }, t('mw9.bom_note', { n: rows.reduce((x, r) => x + r.inPatterns, 0) })) : '',
-      el('div', { className: 'pc-actions' }, ...(st.bomView === 'parts' ? numbering.actions() : []), ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn btn-line btn-xs-cc', { 'data-bom-csv': '' }), st.bomView === 'parts' ? ctx.btn(t('pprops.cols.open'), bomColumns, 'pc-btn btn-line btn-xs-cc', { 'data-bom-columns': '' }) : '', ctx.btn(t('fast.open'), () => ctx.findFasteners(), 'pc-btn btn-line btn-xs-cc', { 'data-fast-open': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn btn-plot btn-xs-cc is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn btn-line btn-xs-cc', { 'data-asm-drawing': '' })))];   // ORS4.14
+      el('div', { className: 'pc-actions' }, ...(st.bomView === 'parts' ? [...numbering.actions(), ctx.btn(t('mw1012.add'), viewUi.addRow, 'pc-btn btn-line btn-xs-cc', { 'data-bom-addrow': '' })] : []), ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn btn-line btn-xs-cc', { 'data-bom-csv': '' }), st.bomView === 'parts' ? ctx.btn(t('pprops.cols.open'), bomColumns, 'pc-btn btn-line btn-xs-cc', { 'data-bom-columns': '' }) : '', ctx.btn(t('fast.open'), () => ctx.findFasteners(), 'pc-btn btn-line btn-xs-cc', { 'data-fast-open': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn btn-plot btn-xs-cc is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn btn-line btn-xs-cc', { 'data-asm-drawing': '' })))];   // ORS4.14
   }
 
   /** 0.14 MW.142: the saved parts list follows Group fasteners / Leave out fasteners. */
-  const bomCsvView = (a) => { const fv = BOM.fastenerView(annotateChecks(BOM.bomRows(a, ctx.builds)), st.bomFast); return BOM.bomCsv(fv.rows, { fastenersFrom: fv.from, columns: st.bomProps }); };
+  const bomCsvView = (a) => {   // MW.1012: the Parts only form is saved as shown (filtered, sorted, with the rows of your own)
+    const all = annotateChecks(BOM.bomRows(a, ctx.builds)), listed = st.bomView === 'parts';
+    let v = BOM.fastenerView(listed ? [...all, ...BOM.extraRows(a, all.length)] : all, st.bomFast);
+    if (listed) v = BOM.viewRows(v, { text: st.bomFilter, columns: st.bomProps, sort: st.bomSort });
+    return BOM.bomCsv(v.rows, { fastenersFrom: v.from, columns: st.bomProps });
+  };
 
   /** 0.14 MW.146: the parts' own fields as columns of the list shown here. Like the fastener ticks, not saved with the assembly. */
   async function bomColumns() {
@@ -501,7 +540,7 @@ export function createAsmTools(ctx) {
     if (e.key === 'Escape' && st.gizmo) { stopGizmo(); ctx.showInstances(); ctx.renderAll(); ctx.status(t('ui.asm.stopped')); return true; }
     return false;
   }
-  function reset() { numbering.reset(); stopGizmo(); st.stateId = null; st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; if (st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); } view.setOverlay('asm-trails', null); }
+  function reset() { numbering.reset(); viewUi.reset(); stopGizmo(); st.stateId = null; st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; if (st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); } view.setOverlay('asm-trails', null); }
 
   // ---------------------------------------------------------------- exports of the whole assembly
   // i18n-ignore: download file name
@@ -541,14 +580,14 @@ export function createAsmTools(ctx) {
     }
     // MW.248: the files below hold the copies without their reference bodies (asked first when there are some)
     let X = leaving(a);
-    if (X.left && ['export-usd', 'export-ifc', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-3mf'].includes(cmd)) {
+    if (X.left && ['export-usd', 'export-ifc', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd)) {
       const choice = await askReference({ ask: ctx.ask, el }, X.left);
       if (!choice) return;
       if (choice.includeReference) X = leaving(a, true);
     }
     // 0.15 MW.856: with a chord tolerance typed, mesh files are written from builds as fine as it asks (export-chord.js)
-    const tol = ['export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-3mf'].includes(cmd) ? cleanChord(chordPref.get()) : null;
-    let fine = '';
+    const tol = ['export-asm-print', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd) ? cleanChord(chordPref.get()) : null;
+    let fine = '', chordMade = null;   // chordMade (0.16 MW.1142): the finer builds, for the parts-for-printing zip
     if (tol) {
       ctx.status(t('mw856.working'), true);
       const made = new Map(ctx.builds), all = [];
@@ -560,7 +599,7 @@ export function createAsmTools(ctx) {
           made.set(pid, r.regen); all.push(r);
         }
       } catch (e) { ctx.status(t('app.export.failed', { error: e && e.message ? e.message : String(e) }), true); return; }
-      X = leaving(a, !!X.includeReference, made);
+      X = leaving(a, !!X.includeReference, made); chordMade = made;
       if (all.length) fine = ' ' + chordWords(tol, chordWorst(all));
     }
     const said = (X.left ? ' ' + t('refbody.left_out', { n: X.left }) : '') + fine;
@@ -586,7 +625,7 @@ export function createAsmTools(ctx) {
     if (cmd === 'export-stl') {
       const m = assemblyMesh(X.a.instances.map((i) => ({ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) })));
       ctx.download(ctx.X.stlBinary(m, name), name + '.stl', 'model/stl');
-      ctx.status(t('ui.asm.export.stl', { file: name + '.stl', n: m.indices.length / 3 }) + said);
+      ctx.status(t('ui.asm.export.stl', { file: name + '.stl', n: m.indices.length / 3 }) + ' ' + upWords('stl') + said);
       window.ccLessons?.emit('print.export');
       return;
     }
@@ -597,16 +636,16 @@ export function createAsmTools(ctx) {
       ctx.status(t('ui.asm.export.fbx', { file: name + '.fbx', parts: Object.keys(a.parts).length, copies: X.a.instances.length, n: r.report.triangles }) + said);
       return;
     }
-    if (cmd === 'export-obj' || cmd === 'export-glb' || cmd === 'export-ply') {   // 0.14 MW.169: a named object per shown copy (export-mesh.js)
+    if (cmd === 'export-obj' || cmd === 'export-glb' || cmd === 'export-ply' || cmd === 'export-wrl' || cmd === 'export-amf' || cmd === 'export-scad') {   // 0.14 MW.169: a named object per shown copy (export-mesh.js)
       const { assemblyScene, writeMesh } = await import('./export-mesh.js');
       const kind = cmd.slice('export-'.length), scene = assemblyScene(X.a, X.builds, world, name), left = a.instances.filter((i) => i.hidden).length;
       if (!scene.objects.length) { ctx.status(t('mw169.nothing')); return; }
       const r = writeMesh(kind, scene, name), file = name + '.' + r.ext;
       ctx.download(r.data, file, r.mime);
-      ctx.status(t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles }) + (left ? ' ' + t('mw169.hidden_copies', { n: left }) : '') + said);
+      ctx.status((kind === 'wrl' || kind === 'amf' || kind === 'scad' ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + (left ? ' ' + t('mw169.hidden_copies', { n: left }) : '') + upSay(kind) + said);
       return;
     }
-    if (cmd === 'export-asm-print') { await partsForPrinting(name); return; }
+    if (cmd === 'export-asm-print') { if (fine) ctx.status(fine.trim()); await partsForPrinting(name, chordMade); return; }
     if (cmd === 'export-print-overview') {   // 0.15 MW.758
       const [UI, O] = await Promise.all([import('./print-overview-ui.js'), import('./print-overview.js')]);
       const out = leaving(asm()), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
@@ -630,7 +669,7 @@ export function createAsmTools(ctx) {
       for (const i of items) i.color = c.of(/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color);
       for (const p of parts.values()) p.color = c.of(p.color);
       ctx.download(assembly3mf(a.name, parts, items, c.names, c.filaments), name + '.3mf', 'model/3mf');
-      ctx.status(t('ui.asm.export.3mf', { file: name + '.3mf', n: parts.size, copies: X.a.instances.length }) + said);
+      ctx.status(t('ui.asm.export.3mf', { file: name + '.3mf', n: parts.size, copies: X.a.instances.length }) + ' ' + upWords('3mf') + said);
       window.ccLessons?.emit('print.export');
       return;
     }
@@ -668,8 +707,8 @@ export function createAsmTools(ctx) {
   }
 
   /** Export › Parts for printing…: the window; Pick the face goes out to the view and comes back (0.13 MW.62). */
-  async function partsForPrinting(name) {
-    const out = leaving(asm()), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
+  async function partsForPrinting(name, from = null) {   // from (0.16 MW.1142): builds made for the Facets choice
+    const out = leaving(asm(), false, from || ctx.builds), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
     if (out.left) ctx.status(t('refbody.left_out', { n: out.left }), true);
     for (let go = true; go;) {
       const r = await PUI.openPartsForPrinting(ctx, { baseName: name, buildPart });

@@ -8,10 +8,11 @@
  * feature takes them unchanged. A rule is read again at every rebuild, so it keeps finding the right faces when the part changes.
  *
  * Face rules:  top | bottom | sides [along x|y|z] · facing <+-x|y|z> · flat · round · largest · smallest · at z = n (x, y too) · area > n | area < n
+ *              · beside <face rule> (the faces that share an edge with a face the rule picks, those faces left out)
  * Edge rules:  sharp [> n | < n] (the faces meet at a turn of over n degrees, default 30; flat-to-flat edges, and any edge when the body carries its mesh) | tangent (the faces run on smoothly: a turn of 1 degree, 5 against a curved face)
  *              · vertical | horizontal · parallel x|y|z · round [radius = n | < n | > n] · straight · length > n | < n · of <face rule>
  *              · outer | inner (the outside loop of a face, or its holes) · convex | concave (between two flat faces)
- * Joining:     and, or, not, ( ). "and" binds tighter than "or"; "of" takes the one face rule right after it (a word, "not" + a word, or a bracket).
+ * Joining:     and, or, not, ( ). "and" binds tighter than "or"; "of" and "beside" take the one face rule right after it (a word, "not" + a word, or a bracket).
  * Tolerances (fixed, written in the help): angle 0.5 degrees; length and position 1e-6 of the part's size.
  *   The part's up axis is y (the view's up; the Top plane looks down it), unless a rule says `along x|y|z`.
  *   top / bottom: the up-facing flat faces at the highest (lowest) level; sides: flat faces square to the up axis and cylinders along it.
@@ -49,7 +50,7 @@ function lex(text) {
   return out;
 }
 
-const FACE_WORDS = new Set(['top', 'bottom', 'sides', 'facing', 'flat', 'round', 'largest', 'smallest', 'at', 'area']);
+const FACE_WORDS = new Set(['top', 'bottom', 'sides', 'facing', 'flat', 'round', 'largest', 'smallest', 'at', 'area', 'beside']);
 const EDGE_WORDS = new Set(['vertical', 'horizontal', 'parallel', 'round', 'straight', 'length', 'of', 'outer', 'inner', 'convex', 'concave', 'sharp', 'tangent']);
 
 /** Text → a tree. kind: 'faces' | 'edges'. Throws RuleError with words a person can act on. */
@@ -92,6 +93,7 @@ export function parseRule(text, kind) {
         if (punct('-')) { sign = -1; i++; } else if (punct('+')) i++;
         return { k: 'facing', axis: axisWord(), sign };
       }
+      if (w === 'beside') return { k: 'beside', face: unary('faces') };   // MW.1032
       if (w === 'at') { const axis = axisWord(); const c = compare('='); if (c.op !== '=') fail('rule.err.at_equals'); return { k: 'at', axis, v: c.v }; }
       if (w === 'area') { const c = compare('area'); if (c.op === '=') fail('rule.err.area_cmp'); return { k: 'area', ...c }; }
       return { k: w };   // flat round largest smallest
@@ -166,6 +168,12 @@ function faceFn(node, ctx) {
     case 'at': {
       const ax = AXES[node.axis], k = { x: 0, y: 1, z: 2 }[node.axis];
       return (f) => (isFlat(f) ? angleBetween(f.n, ax) <= ANG || angleBetween(f.n, ax.map((v) => -v)) <= ANG : false) && Math.abs((f.o || f.at)[k] - node.v) <= tolL;
+    }
+    case 'beside': {   // MW.1032: faces that share an edge with a picked face, the picked ones left out
+      const picked = new Set([...faceIndices(node.face, ctx)].map((i) => faces[i].name));
+      const near = new Set();
+      for (const e of ctx.body.edges) { const [a, b] = e.faces || []; if (picked.has(a) && !picked.has(b)) near.add(b); if (picked.has(b) && !picked.has(a)) near.add(a); }
+      return (f) => near.has(f.name);
     }
     case 'area': return (f) => (node.op === '<' ? (f.area || 0) < node.v : (f.area || 0) > node.v);
     default: throw new RuleError(t('rule.err.unknown_word', { word: node.k, kind: t('rule.kind.faces') }));

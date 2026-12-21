@@ -150,10 +150,10 @@ export function mountSketchProps(mc) {
       out.push(el('div', { className: 'pc-actions', style: 'margin-top:.6rem' }, ...geoActions));
       const mine = sk.constraints.filter((c) => ents.some((id) => c.refs.includes(id)));
       out.push(...shapeBlocks({ sk, ids: ents.filter((id) => !S.byId(sk, id).derived), editor, numInput, renderProps, status }));   // ORS4.20: linked pattern, spline shape, conic rho
-      if (textIds.length) out.push(...textBlocks({ sk, ids: textIds, editor, numInput, selectInput }));
+      if (textIds.length) out.push(...textBlocks({ sk, ids: textIds, editor, numInput, selectInput, textLink: (rid, field) => ctx.textLink?.(f.id, rid, field) }));
       if (mine.length) out.push(constraintList(sk, mine, t('app.sketch.relations_on_selection')));
     } else if (textIds.length) {
-      out.push(...textBlocks({ sk, ids: textIds, editor, numInput, selectInput }));
+      out.push(...textBlocks({ sk, ids: textIds, editor, numInput, selectInput, textLink: (rid, field) => ctx.textLink?.(f.id, rid, field) }));
     } else if (cons.length) {
       out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.selected_relations')), el('div', { className: 'pc-actions' }, ctx.btn(t('app.btn.delete'), () => editor.deleteSelection(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))));
       out.push(constraintList(sk, sk.constraints.filter((c) => cons.includes(c.id)), ''));

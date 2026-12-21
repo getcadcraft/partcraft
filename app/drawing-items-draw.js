@@ -4,7 +4,7 @@
  * parts list and balloons, and of revision tags. DOM-free. CadCraft's own code does the text codes (draftkit/mtext.js), the
  * tables (draftkit/tables.js) and the hatch patterns and areas (draftkit/hatch.js).
  *
- *   composeItems(drawing, { maps, sheetId, home(sheetRef) → sheet id, viewHome(viewId) → sheet id, model, paper:[W,H], asm })
+ *   composeItems(drawing, { maps, sheetId, home(sheetRef) → sheet id, viewHome(viewId) → sheet id, model, paper:[W,H], asm, fill(text, isNote) })
  *     → { strokes:[{width,dash,segs}], fills, texts, images:[{id,x,y,w,h,data}], items:[{id,kind,view,box,lost,anchor?}] }
  *   asm (assembly drawings): { rows: partsRows(…), numberOf(inst) → item number | null, pointOn(item, map) → [x,y] | null,
  *       tableFloor: the y the parts list stands on by default }
@@ -111,6 +111,16 @@ export function partsRecord(rows, cols) {
   return rec;
 }
 
+/** MW.1021: a typed table with the codes in its cells filled; formulas are left alone and a value never becomes one. */
+function filledTable(rec, fill) {
+  const cell = (s) => {
+    if (typeof s !== 'string' || !s.includes('{') || s.startsWith('=')) return s;
+    const out = fill(s, false);
+    return out.startsWith('=') ? ' ' + out : out;
+  };
+  return { ...rec, cells: rec.cells.map((row) => row.map((x) => (typeof x === 'string' ? cell(x) : x && typeof x === 'object' ? { ...x, s: cell(x.s) } : x))) };
+}
+
 // ---------------------------------------------------------------- hatching
 /** The closed area round `p` made by the straight lines `segs` [[x1,y1,x2,y2]], islands included, or null. */
 export function hatchAreaAt(segs, p) {
@@ -147,7 +157,7 @@ const boxOfSegs = (segs) => {
 };
 export const BALLOON_R = 4;
 
-export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10 }) {
+export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10, fill = null }) {
   const strokes = new Map(), fills = [], texts = [], images = [], items = [], guides = [];
   let ink = null;   // MW.178: the color of the item being drawn (null = black)
   const layer = (width, dash = null) => { const k = width + '|' + (dash || '') + (ink ? '|' + ink : ''); if (!strokes.has(k)) strokes.set(k, { width, dash, segs: [], ...(ink ? { color: ink } : {}) }); return strokes.get(k).segs; };
@@ -162,6 +172,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
   for (const q of drawing.items || []) {
     const at = here(q);
     if (!at) continue;
+    const said = (s) => (fill ? fill(s, true) : s);   // MW.1021: the words as shown; the item keeps its codes
     if (at.onView && !at.map) { items.push({ id: q.id, kind: q.kind, view: q.view, box: null, missing: true }); continue; }
     const m = at.map, toSheet = (p) => (m ? m.toSheet(p[0], p[1]) : p);
     const entry = { id: q.id, kind: q.kind, view: q.view || null, box: null };
@@ -176,7 +187,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       continue;
     }
     if (q.kind === 'note') {
-      const lines = textLines(q.s, q.h, { w: q.w || null, bold: q.bold });
+      const lines = textLines(said(q.s), q.h, { w: q.w || null, bold: q.bold });
       const g = drawText(lines, q.at[0], q.at[1]);
       texts.push(...g.texts); layer(0.18).push(...g.segs);
       const w = q.w || g.w, box = [q.at[0], q.at[1] - g.h, q.at[0] + w, q.at[1]];
@@ -186,7 +197,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       const held = noteAt(q, model, m);   // a leader put on an edge goes where the edge goes
       const a = m.toSheet(held.at[0], held.at[1]);
       const P = [a[0] + q.off[0], a[1] + q.off[1]];
-      const lines = textLines(q.s, q.h, { bold: q.bold });
+      const lines = textLines(said(q.s), q.h, { bold: q.bold });
       const right = q.off[0] >= 0;
       const size = drawText(lines, 0, 0);
       const x = right ? P[0] : P[0] - size.w, y = P[1] + lines[0].h * 0.5;
@@ -200,7 +211,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       Object.assign(entry, { box, anchor: a }, held.lost ? { lost: true } : {});
     } else if (q.kind === 'table') {
       const made = q.cfg?.asm ? (asm?.bom ? assemblyRecord(asm.bom, q.cfg, { measure }) : null) : q.cfg && model?.part ? configRecord(model.part, q.cfg, { measure }) : null;   // 0.14 MW.245: from the part as it is now
-      const g = tableGeometry(made?.rec || q.table, q.at[0], q.at[1]);
+      const g = tableGeometry(made?.rec || (fill ? filledTable(q.table, fill) : q.table), q.at[0], q.at[1]);
       texts.push(...g.texts); layer(0.25).push(...g.segs);
       if (made && made.marked >= 0) { frame(q.at[0], q.at[1] + g.geo.rowY[made.marked + 1], q.at[0] + g.w, q.at[1] + g.geo.rowY[made.marked], layer(0.6)); entry.marked = made.marked; }
       entry.box = [q.at[0], q.at[1] - g.h, q.at[0] + g.w, q.at[1]];

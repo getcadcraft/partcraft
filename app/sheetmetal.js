@@ -17,6 +17,8 @@
  *              toward the side of the picked edge's face (flip: the other side). offsets shorten it from each end of the
  *              edge; with an offset, a rectangular bend relief (reliefWidth wide, r + t deep) is cut into the plate there ('rect'), or
  *              the sheet is only slit ('slit': nothing is cut from the solid; the flat has an open cut line r + t long).
+ *              0.16: unfold?: 'k' | 'allowance' with ownK (0…0.5) or ownBa (mm, above 0): this flange's bend unfolds by its own
+ *              figure instead of the sheet's K-factor or bend table (absent: the sheet's setting). Written only when used.
  *              0.15: segments?: [{ start, width, length, angle }] — several flange pieces on the one straight edge instead of one
  *              (start and width along the edge from its start, mm). Then offsets, angle, length and upTo are not used to
  *              build. Reliefs go beside every segment end that is not an end of the edge; segments that overlap or touch
@@ -39,11 +41,12 @@
  *   0.14 MW.277:
  *   sheetrip    { edge: EdgeRef | null, sketch: id | null (one line across a wall), gap: mm | null (the smallest) }
  *              opens the corner between two walls of a thin solid (before Convert), or parts one wall of a sheet along a line
- *   sheetform   { sketch (its points are the places), face?, shape: 'dimple'|'louver'|'bridge'|'emboss', diameter, depth, top (emboss), length, width, height (louver, bridge), angle, flip }  0.15: a formed shape at every point (sheet-form.js)
+ *   sheetform   { sketch (its points are the places), face?, shape: 'dimple'|'louver'|'bridge'|'emboss' (0.16: 'knockout' tabs, tabWidth, offset; 'lance'; 'flange'; 'own' outline (a sketch id), form, loops, lean, open), diameter, depth, top (emboss), length, width, height (louver, bridge), angle, flip }  0.15: a formed shape at every point (sheet-form.js)
  *   sheetjoin   { edges: [EdgeRef, EdgeRef] (the end edges of two separate walls), r (null = the sheet's) }   0.15 MW.484
  *   sheetseam   { edges: [EdgeRef, EdgeRef] (the two walls' end edges), seam: 'first'|'second'|'half', gap, relief: 'none'|'round'|'square', size }
  *
  *   bendAllowance(angleRad, r, t, k) = θ·(r + k·t)   the length of the neutral layer through a bend (flat pattern)
+ *   bendOf(sheet, θ, r, own?)   own = { k } or { ba }: one flange's own figure (ownBendOf), the bend table is not read
  *   bentProfile(pts, { t, r, side }) → { loop: { segs, poly } (profileFaces' form, sketch units), bends: [{ i, c, theta,
  *              rIn, rOut, rPath, rOff, d }], straights: [flat run of each line] } (side +1: thickness to the left of the
  *              path's direction, −1 right); refuses a leg too short for its bends
@@ -63,6 +66,9 @@ registerParamField('sheetflange', 'angle', { get label() { return tr('sheet.para
 registerParamField('sheetflange', 'length', { get label() { return tr('sheet.param.length'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => !f.segments });
 registerParamField('sheetflange', 'upOffset', { get label() { return tr('sheet.param.up_offset'); }, kind: 'length', min: -1e5, max: 1e5, when: (f) => !!f.upTo });   // 0.14 MW.137
 registerParamField('sheetflange', 'reliefWidth', { get label() { return tr('sheet.param.relief_width'); }, kind: 'length', min: 0.01, max: 100, when: (f) => f.relief === 'rect' });
+
+registerParamField('sheetflange', 'ownK', { get label() { return tr('sheet.param.own_k'); }, kind: 'number', min: 0, max: 0.5, when: (f) => f.unfold === 'k' });   // 0.16
+registerParamField('sheetflange', 'ownBa', { get label() { return tr('sheet.param.own_ba'); }, kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.unfold === 'allowance' });
 
 // the types' names for people, read when shown (getters: never translated at import)
 export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert'];
@@ -145,7 +151,8 @@ export const RELIEFS = ['rect', 'slit', 'none'];
 export const usesRebend = (part) => part.features.some((f) => f.type === 'sheetconvert' && ((f.bendR !== undefined && f.bendR !== null) || (Array.isArray(f.bends) && f.bends.length > 0)));
 export const usesSlitRelief = (part) => part.features.some((f) => f.type === 'sheetflange' && f.relief === 'slit');
 export const LIMITS = { t: [0.01, 100], r: [0, 1000], k: [0, 0.5], depth: [0.01, 1e5], angle: [1, 180], length: [0.01, 1e5], offset: [0, 1e5],
-  upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170] };
+  upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170], ownBa: [1e-6, 1e5] };
+const UNFOLDS = ['k', 'allowance'];   // 0.16: a flange's own unfold figure
 
 const num = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -210,6 +217,10 @@ export function upToLength(f, measure) {
 }
 /** An edge flange with its leg's outline from a sketch (an older PartCraft would build a rectangle: the file is versioned). */
 export const usesFlangeProfile = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.profile);
+/** 0.16: an edge flange whose bend unfolds by its own figure (an older PartCraft would lay it flat by the sheet's). */
+export const usesSheetOwnBend = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.unfold);
+/** A flange's own unfold figure for bendOf: { k } | { ba } | undefined (the sheet's setting). */
+export const ownBendOf = (f) => (f.type !== 'sheetflange' || !f.unfold ? undefined : f.unfold === 'k' ? { k: f.ownK } : { ba: f.ownBa });
 export const usesFlangeUpTo = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.upTo);
 
 /**
@@ -237,6 +248,11 @@ export function readSheet(f, g, c, R) {
       if (f.profile !== undefined && f.profile !== null) {   // written only when used
         need(c.ids.has(f.profile) && c.types.get(f.profile) === 'sketch', 'model.file.bad.its_sketch');
         g.profile = f.profile;
+      }
+      if (f.unfold !== undefined && f.unfold !== null) {   // 0.16: written only when used
+        need(UNFOLDS.includes(f.unfold), 'sheet.file.bad_values');
+        if (f.unfold === 'k') { need(num(f.ownK, LIMITS.k), 'sheet.file.bad_own_k'); Object.assign(g, { unfold: 'k', ownK: f.ownK }); }
+        else { need(num(f.ownBa, LIMITS.ownBa), 'sheet.file.bad_own_ba'); Object.assign(g, { unfold: 'allowance', ownBa: f.ownBa }); }
       }
       if (f.segments !== undefined && f.segments !== null) {   // 0.15: written only when used
         need(Array.isArray(f.segments) && f.segments.length >= 1 && f.segments.length <= SEGMENTS_MAX
@@ -281,6 +297,11 @@ export function readSheet(f, g, c, R) {
       need(formNumbersOk(f), 'sheet.file.bad_values');
       Object.assign(g, { sketch: sketchRef(), face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), shape: f.shape, diameter: f.diameter, depth: f.depth, top: f.top, length: f.length, width: f.width,
         height: f.height, angle: f.angle, flip: f.flip === true });
+      if (f.shape === 'knockout') Object.assign(g, { tabs: f.tabs, tabWidth: f.tabWidth, offset: f.offset });   // 0.16: only the new shapes carry their own numbers (a file of the four old shapes reads and writes as before)
+      if (f.shape === 'own') {
+        need(f.outline === null || (typeof f.outline === 'string' && c.ids.has(f.outline) && c.types.get(f.outline) === 'sketch'), 'model.file.bad.its_sketch');
+        Object.assign(g, { outline: f.outline, form: f.form, loops: f.loops.map((l) => l.map((p) => [p[0], p[1]])), lean: f.lean, open: f.open });
+      }
       return true;
     case 'sheetjoin':   // 0.15 MW.484
       need((f.r === null || num(f.r, LIMITS.r)) && Array.isArray(f.edges) && f.edges.length <= 2, 'sheet.file.bad_values');
@@ -412,11 +433,14 @@ export const outsideSetback = (theta, r, t) => Math.tan(theta / 2) * (r + t);
 
 /**
  * The allowance of one bend of a sheet { t, k, table? } with inner radius r through theta (radians):
- * → { ba, from: 'k' | 'table', missing (a table is there but has no row for this bend), deduction (under 180°, else null) }.
+ * → { ba, from: 'k' | 'table' | 'own-k' | 'own-ba', missing (a table is there but has no row for this bend), deduction (under 180°, else null) }.
+ * own = { k } or { ba } (0.16): that one bend's own figure; the table is not read.
  */
-export function bendOf(sheet, theta, r) {
+export function bendOf(sheet, theta, r, own) {
   const t = sheet.t, deg = theta * 180 / Math.PI;
   const done = (ba, from, missing = false) => ({ ba, from, missing, deduction: deg < 180 - 1e-9 ? 2 * outsideSetback(theta, r, t) - ba : null });
+  if (own?.ba !== undefined) return done(own.ba, 'own-ba');
+  if (own?.k !== undefined) return done(bendAllowance(theta, r, t, own.k), 'own-k');
   const tb = sheet.table;
   if (tb) {
     const near = (a, b) => Math.abs(a - b) <= 1e-6;

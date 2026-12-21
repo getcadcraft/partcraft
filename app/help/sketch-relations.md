@@ -34,13 +34,17 @@ Relations fix how geometry sits relative to other geometry. Dimensions fix sizes
 | {{ui:= Equal}} | = | Two curves | Same radius |
 | {{ui:◎ Concentric}} | ◎ | Two curves | Same center |
 | {{ui:◎ Concentric}} | ◎ | A point and a curve | The point sits at the curve's center |
-| {{ui:M Midpoint}} | M | A point and a line | The point sits at the line's middle |
+| {{ui:M Midpoint}} | M | A point and a line or arc | The point sits at the middle of the line, or of the arc as drawn (with an arc: in the lab) |
+| {{ui:M Midpoint}} | M | Two lines | Their middles meet (in the lab) |
+| {{ui:M Midpoint}} | M | A line or arc and an arc | Their middles meet (in the lab). A full circle, an ellipse, a spline or a conic has no middle and is refused |
 | {{ui:↔ Symmetric}} | ↔ | Two points and a line | The points are mirror images about the line (Mirror adds these) |
 | {{ui:⚓ Fix}} | ⚓ | A point, a line, a curve or a spline | Holds it exactly where it is now (a spline: its points) |
 
 Lines here include centerlines. Drawing adds some relations for you: snapping to a point makes it coincident, snapping to a curve puts the point on it, nearly level or upright lines get H or V, and a rectangle comes with its four corners joined, two H and two V.
 
 **Fix** is a quick way to stop something moving, but the part then cannot follow a dimension change elsewhere. Prefer dimensions to the origin.
+
+The **M** beside Midpoint is its symbol in the sketch, not a key ({{key:M}} is Mirror). Apply it from the buttons in the right panel, or with **Add the relation that fits the selection**, which proposes Midpoint when two lines' middles are already close (within 5% of the longer line) or a point is near an arc's middle. With two curves one M shows where the middles meet. A part that uses the new pairs is saved as a newer file version (136), which older versions of PartCraft refuse with a message.
 
 ## Dimensions
 

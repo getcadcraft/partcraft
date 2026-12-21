@@ -27,13 +27,16 @@ import * as P from './part.js';
 import { settleScrew } from './screw-sizes.js';   // 0.14 MW.159
 import * as S from './sketch.js';
 import { solveSketch } from './solver.js';
-import { refForName, findFace } from './brep.js';
+import { refForName, findFace, nameFeatures } from './brep.js';
+import { faceIndicesOf, edgeIndicesOf, RuleError } from './select-rules.js';   // MW.1032
 import { namedTopology, faceByName, edgeByNames, edgeLabel, namer, internalNames } from './topo-names.js';   // MW.922
 import { bodyLabel } from './bodies.js';
 import { faceRefAt } from './kernel.js';
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import * as CF from './configs.js';
+import * as CR from './config-rules.js';   // 0.16 MW.1123
+import { rowBuilds } from './config-build-check.js';
 import { formatNumber, parse } from './expr.js';
 import { rewriteWhen } from './build-when.js';   // 0.14 MW.227
 import { renameInValues, namesInValues } from './pattern-values.js';   // 0.15 MW.783
@@ -182,11 +185,12 @@ export function bodiesOf(part, regen) {
 
 const dirOf = (n) => (Array.isArray(n) ? v3(n) : null);
 /** The pickable faces of the build, each: handle, ref (what the history stores), name, type, area, centroid, normal (flat), axis and radius (round). */
-export function facesOf(regen, { type = null, facing = null, limit = 200 } = {}) {
+export function facesOf(regen, { type = null, facing = null, limit = 200, only = null } = {}) {
   const out = [];
   const want = Array.isArray(facing) && facing.length === 3 ? facing.map(Number) : null;
   const wl = want ? Math.hypot(...want) : 0;
   (regen?.faces || []).forEach((f, i) => {
+    if (only && !only.has(i)) return;
     if (type && f.type !== type) return;
     if (want && wl > 0 && !(f.n && (f.n[0] * want[0] + f.n[1] * want[1] + f.n[2] * want[2]) / (Math.hypot(...f.n) * wl) > 0.999)) return;
     out.push({ handle: 'F' + i, ref: { name: f.name, at: v3(f.at) }, name: f.name, type: f.type, area: r6(f.area), centroid: v3(f.at),
@@ -195,9 +199,10 @@ export function facesOf(regen, { type = null, facing = null, limit = 200 } = {})
   return out.slice(0, limit);
 }
 /** The pickable edges: handle, ref ({ faces, at }), type, length, midpoint, direction (straight), circle centre / radius / normal. */
-export function edgesOf(regen, { type = null, limit = 400, face = null } = {}) {
+export function edgesOf(regen, { type = null, limit = 400, face = null, only = null } = {}) {
   const out = [];
   (regen?.edges || []).forEach((e, i) => {
+    if (only && !only.has(i)) return;
     if (type && e.type !== type) return;
     if (face && !e.faces.includes(face)) return;
     const d = e.type === 'line' && e.a && e.b ? (() => { const v = [e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]], l = Math.hypot(...v); return l > 0 ? v.map((x) => r6(x / l)) : null; })() : null;
@@ -205,6 +210,43 @@ export function edgesOf(regen, { type = null, limit = 400, face = null } = {}) {
       ...(d ? { direction: d } : {}), ...(e.circ ? { circle: { centre: v3(e.circ.c), normal: v3(e.circ.n), radius: r6(e.circ.r) } } : {}) });
   });
   return out.slice(0, limit);
+}
+
+/** MW.1032: faces / edges found by a rule, a feature, or both; `one` wants exactly one. Rows are built from the same regen the rule ran on. */
+const cleanName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 80);
+export function queryOf(kind, part, regen, a = {}) {
+  const used = ['where', 'feature', 'one'].filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== false);
+  const list = kind === 'faces' ? facesOf : edgesOf, key = kind === 'faces' ? 'face' : 'edge';
+  if (!used.length) return { [kind]: list(regen, a) };
+  const faces = regen?.faces || [], edges = regen?.edges || [];
+  let only = null;
+  const narrow = (set) => { only = only ? new Set([...only].filter((i) => set.has(i))) : set; };
+  if (a.where !== undefined && a.where !== null) {
+    if (typeof a.where !== 'string' || a.where.length > 300) bad('where is a rule of at most 300 characters, as after "' + kind + ' where".');
+    const m = regen?.mesh, body = { faces, edges, ...(m?.triFace ? { mesh: m, triFace: m.triFace } : {}) };
+    try { narrow(new Set(kind === 'faces' ? faceIndicesOf(body, a.where) : edgeIndicesOf(body, a.where))); }
+    catch (e) { if (e instanceof RuleError) bad(e.message); throw e; }
+  }
+  if (a.feature !== undefined && a.feature !== null) {
+    const f = part.features.find((x) => x.id === a.feature) || part.features.find((x) => x.name === a.feature);
+    if (!f) bad('No feature "' + cleanName(a.feature) + '" in this part. feature_list gives the ids and names.');
+    const mine = new Set(faces.map((x, i) => (nameFeatures(x.name)[0] === f.id ? i : -1)).filter((i) => i >= 0));
+    if (kind === 'faces') narrow(mine);
+    else { const names = new Set([...mine].map((i) => faces[i].name)); narrow(new Set(edges.map((e, i) => ((e.faces || []).some((n) => names.has(n)) ? i : -1)).filter((i) => i >= 0))); }
+  }
+  const rows = list(regen, { ...a, limit: Infinity, only });
+  const used2 = [a.where !== undefined && a.where !== null ? 'where "' + cleanName(a.where) + '"' : '', a.feature !== undefined && a.feature !== null ? 'feature "' + cleanName(a.feature) + '"' : '', a.type ? 'type ' + a.type : '', a.facing ? 'facing' : '', a.face ? 'face ' + cleanName(a.face) : ''].filter(Boolean).join(', ');
+  const count = rows.length;
+  if (a.one) {
+    if (!count) bad('Nothing matches (' + used2 + ').');
+    if (count > 1) {
+      const sz = (r) => (kind === 'faces' ? 'area ' + r6(r.area) + ' at ' + JSON.stringify(r.centroid) : 'length ' + r6(r.length) + ' at ' + JSON.stringify(r.midpoint));
+      const lines = rows.slice(0, 20).map((r) => r.handle + ' ' + cleanName(kind === 'faces' ? r.name : r.faces.join(' | ')) + ' ' + r.type + ' ' + sz(r));
+      bad(count + ' ' + kind + ' match; give a narrower rule: ' + lines.join('; ') + (count > 20 ? '; +' + (count - 20) + ' more' : '') + '. Nothing was selected or changed.');
+    }
+    return { [kind]: rows, [key]: rows[0], count };
+  }
+  return { [kind]: rows.slice(0, a.limit ?? (kind === 'faces' ? 200 : 400)), count };
 }
 
 /** MW.922: parts, bodies, faces and edges by name (topo-names.js). */
@@ -302,6 +344,7 @@ function normalizeInputs(part, type, inputs, ctx) {
   if (type === 'extrude' && o.startFace !== undefined && o.startFace !== null) o.startFace = planeRefOf(o.startFace, part, ctx);   // 0.13 MW.6
   if (type === 'hole' && o.nutSlot !== undefined && o.nutSlot !== null) o.nutSlot = planeRefOf(o.nutSlot, part, ctx);   // 0.15 MW.741
   if (type === 'lpattern' && o.dir !== undefined) o.dir = dirRefOf(o.dir, part);
+  if (type === 'lpattern' && o.layerDir !== undefined && o.layerDir !== null) o.layerDir = dirRefOf(o.layerDir, part);   // MW.1020
   if (type === 'extrude' && o.dir !== undefined && o.dir !== null) o.dir = dirRefOf(o.dir, part);   // 0.14 MW.549
   if (type === 'cpattern' && o.axis !== undefined) o.axis = dirRefOf(o.axis, part);
   if (type === 'revolve' && o.axis !== undefined && o.axis !== null && typeof o.axis === 'object') o.axis = dirRefOf(o.axis, part);
@@ -377,6 +420,17 @@ async function runEdit(ctx, { label, apply, allow = false, strict = true }) {
   }
   void probe;
   return { ...result, undo: ctx.prefix + label, failing: [...now].map(([id, m]) => ({ id, name: part.features.find((f) => f.id === id)?.name, message: m.message || m.status })), solid: solidOf(regen) };
+}
+
+/** 0.16 MW.1123: after a configuration is saved it is built off to the side (the open part is not touched): the answer says builds true / false
+ * (with fails: { feature, message }), or builds null when this context has no builder. The row stays saved when it does not build. */
+async function saveConfigChecked(ctx, a, save) {
+  const out = await save();
+  const name = CF.cleanName(a.name), part = ctx.part(), row = (part.configs?.rows || []).find((r) => r.name === name);
+  if (!ctx.buildPart || !row) return { ...out, builds: null, note: 'The row was saved; whether the part builds with it could not be tried here.' };
+  const res = await rowBuilds(part, row, { build: ctx.buildPart });
+  if (res.ok) return { ...out, builds: true };
+  return { ...out, builds: false, fails: { feature: res.feature || null, message: res.message }, note: 'The configuration was saved, but the part does not build with it: change the values or turn the feature off, then save it again.' };
 }
 
 const ALLOW = { allow_failure: { type: 'boolean', default: false, description: 'Keep the change even when a feature then fails to build (it is listed in failing). Default false: a change that breaks a feature is undone and the reason returned.' } };
@@ -509,13 +563,13 @@ export const TOOL_DEFS = [
       } catch (e) { return bad(e.message); }
     } },
   { name: 'faces_list', group: 'read', untrusted: true, title: 'Pickable faces',
-    description: 'The faces of the built solid you can pick (for a sketch plane, a shell, a draft): handle ("F3"), ref ({ name, at }: what the history stores), type (plane, cylinder …), area, centroid, normal (flat faces; points out of the solid), axis and radius (round ones). Choose by geometry: facing: [0,0,1] keeps faces whose normal points that way. Handles are positions in the current build and stay valid until the next edit; the ref is re-found by name after a rebuild, so it survives a parameter change but not a change that removes the feature or sketch line the name is made from.',
-    inputSchema: obj({ type: { type: 'string', enum: ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'thread', 'other'], description: 'Only faces of this surface type.' }, facing: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Only flat faces whose outward normal points this way (within about 2.5 degrees).' }, limit: { type: 'integer', minimum: 1, maximum: 2000, default: 200 } }),
-    exec: async (ctx, a) => { ctx.check?.(); await ctx.built(); return { faces: facesOf(ctx.regen(), a) }; } },
+    description: 'The faces of the built solid you can pick (for a sketch plane, a shell, a draft): handle ("F3"), ref ({ name, at }: what the history stores), type (plane, cylinder …), area, centroid, normal (flat faces; points out of the solid), axis and radius (round ones). Choose by geometry: facing: [0,0,1] keeps faces whose normal points that way. Handles are positions in the current build and stay valid until the next edit; the ref is re-found by name after a rebuild, so it survives a parameter change but not a change that removes the feature or sketch line the name is made from. Find by rule: where takes the rule words of Select by rule (top, bottom, sides, facing, flat, round, largest, smallest, at, area, beside; joined with and, or, not, brackets), e.g. { where: "flat and facing +x", one: true } or { where: "beside top and round" }; feature keeps the faces made by one feature (id or name); one: true refuses unless exactly one matches and names every candidate (up to 20); count is the number matched before limit. Without the mesh (Node, CLI) `sharp` judges flat faces only.',
+    inputSchema: obj({ where: { type: 'string', maxLength: 300, description: 'A rule, the words after "faces where" in Select by rule.' }, feature: { type: 'string', description: 'A feature id or name: only the faces it made.' }, one: { type: 'boolean', description: 'Exactly one must match, else refused with the candidates named.' }, type: { type: 'string', enum: ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'thread', 'other'], description: 'Only faces of this surface type.' }, facing: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Only flat faces whose outward normal points this way (within about 2.5 degrees).' }, limit: { type: 'integer', minimum: 1, maximum: 2000, default: 200 } }),
+    exec: async (ctx, a) => { ctx.check?.(); await ctx.built(); return queryOf('faces', ctx.part(), ctx.regen(), a); } },
   { name: 'edges_list', group: 'read', untrusted: true, title: 'Pickable edges',
-    description: 'The edges of the built solid you can pick (for a fillet or a chamfer): handle ("E7"), ref ({ faces: [name, name], at }: what the history stores), type (line, circle …), length, midpoint, direction (straight edges) and center, normal, radius (circles). face: a face name keeps the edges around it. Same handle and survival rules as faces_list: an edge is re-found after a rebuild by its two face names, nearest its point.',
-    inputSchema: obj({ type: { type: 'string', enum: ['line', 'circle', 'arc', 'curve'], description: 'Only edges of this type.' }, face: { type: 'string', description: 'Only edges of the face with this name ("f2.end").' }, limit: { type: 'integer', minimum: 1, maximum: 2000, default: 400 } }),
-    exec: async (ctx, a) => { ctx.check?.(); await ctx.built(); return { edges: edgesOf(ctx.regen(), a) }; } },
+    description: 'The edges of the built solid you can pick (for a fillet or a chamfer): handle ("E7"), ref ({ faces: [name, name], at }: what the history stores), type (line, circle …), length, midpoint, direction (straight edges) and center, normal, radius (circles). face: a face name keeps the edges around it. Same handle and survival rules as faces_list: an edge is re-found after a rebuild by its two face names, nearest its point. Find by rule: where takes the rule words of Select by rule (sharp, tangent, vertical, horizontal, parallel, round, straight, length, of <face rule>, outer, inner, convex, concave; joined with and, or, not, brackets), e.g. { where: "round and of top" } or { where: "straight and not vertical", feature: "Extrude1" }; feature keeps the edges made by one feature (id or name); one: true refuses unless exactly one matches and names every candidate (up to 20); count is the number matched before limit. Without the mesh (Node, CLI) `sharp` judges flat edges only.',
+    inputSchema: obj({ where: { type: 'string', maxLength: 300, description: 'A rule, the words after "edges where" in Select by rule.' }, feature: { type: 'string', description: 'A feature id or name: only the edges it made.' }, one: { type: 'boolean', description: 'Exactly one must match, else refused with the candidates named.' }, type: { type: 'string', enum: ['line', 'circle', 'arc', 'curve'], description: 'Only edges of this type.' }, face: { type: 'string', description: 'Only edges of the face with this name ("f2.end").' }, limit: { type: 'integer', minimum: 1, maximum: 2000, default: 400 } }),
+    exec: async (ctx, a) => { ctx.check?.(); await ctx.built(); return queryOf('edges', ctx.part(), ctx.regen(), a); } },
   { name: 'part_rebuild', group: 'read', title: 'Rebuild',
     description: 'Rebuild the part from its history and return the state of every feature (ok, failed with its message, skipped, suppressed, rolled back) and the solid. Changes nothing in the file.',
     inputSchema: obj({}), exec: async (ctx) => { ctx.check?.(); if (ctx.rebuild) await ctx.rebuild(); await ctx.built(); const part = ctx.part(); return { features: featureRowsFull(part, ctx.regen()), failing: [...troubles(part, ctx.regen())].map(([id, m]) => ({ id, name: P.featureById(part, id)?.name, message: m.message || m.status })), solid: solidOf(ctx.regen()) }; } },
@@ -569,7 +623,7 @@ export const TOOL_DEFS = [
       return { feature: { id: f.id, name: f.name, status: solve.status, freedom: solve.dof }, ...(errors.length ? { equationErrors: errors } : {}) };
     } }) },
   { name: 'feature_add', group: 'edit', rollbackPreview: true, title: 'Add a feature',
-    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap"|"rivetnut" (a rivet nut hole, screw "M3"…"M10"; grip 0|1 picks the short or long range by hand, absent = from the wall), d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", nutAF, nutDepth, gap, turn, printShape: "teardrop"|"flatroof"|"auto" (a simple sideways hole that prints without supports, roof up the part\'s Y), roofTip (60 to 120 degrees, 90), roundUpTo (mm, 16, auto only), corners: true with cornerU, cornerV (mm from the edges of the rectangular face under the sketch: the hole is made in all four corners), and for a nut pocket nutThin: true (a thin nut), nutSink (mm the pocket starts below the face), nutSlot (a side face the nut slides in from) } · fillet { edges, r } (or by: "width", w: the distance in mm straight across each round) · chamfer { edges, d } (or a corner cut: mode: "corner", edges: [], corners: [{ faces: [the three face names that meet there], at: [x, y, z] }], d; with three: true also d2 and d3) · shell { faces, t } · lpattern { seeds, dir, count, spacing } · cpattern { seeds, axis, count, angle } · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point); or segments: [{ start, width, length, angle }] (several flange pieces on the one straight edge: start and width in mm along the edge; they may not overlap or touch); or profile: a sketch id (the flat leg takes its closed outline and holes: sketch X along the edge from its left end seen from inside the bend, Y out from the end of the bend, one straight side on Y = 0; straight edges only) } · sheetcorner { flanges: [two edge flanges], corner: "miter"|"overlap"|"underlap"|"trim" (trim: both walls cut back to the bend), gap } · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
+    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap"|"rivetnut" (a rivet nut hole, screw "M3"…"M10"; grip 0|1 picks the short or long range by hand, absent = from the wall), d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", nutAF, nutDepth, gap, turn, printShape: "teardrop"|"flatroof"|"auto" (a simple sideways hole that prints without supports, roof up the part\'s Y), roofTip (60 to 120 degrees, 90), roundUpTo (mm, 16, auto only), corners: true with cornerU, cornerV (mm from the edges of the rectangular face under the sketch: the hole is made in all four corners), and for a nut pocket nutThin: true (a thin nut), nutSink (mm the pocket starts below the face), nutSlot (a side face the nut slides in from) } · fillet { edges, r } (or by: "width", w: the distance in mm straight across each round) · chamfer { edges, d } (or a corner cut: mode: "corner", edges: [], corners: [{ faces: [the three face names that meet there], at: [x, y, z] }], d; with three: true also d2 and d3) · shell { faces, t } · lpattern { seeds, dir, count, spacing } · cpattern { seeds, axis, count, angle } (both may add layers, layerSpacing (mm, not 0, minus = the other way): the pattern stacked along the axis, or square to two directions; a one-direction lpattern may give layerDir) · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point); or segments: [{ start, width, length, angle }] (several flange pieces on the one straight edge: start and width in mm along the edge; they may not overlap or touch); or profile: a sketch id (the flat leg takes its closed outline and holes: sketch X along the edge from its left end seen from inside the bend, Y out from the end of the bend, one straight side on Y = 0; straight edges only) } · sheetcorner { flanges: [two edge flanges], corner: "miter"|"overlap"|"underlap"|"trim" (trim: both walls cut back to the bend), gap } · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
     inputSchema: obj({ kind: { type: 'string', enum: FEATURE_TYPES(), description: 'The feature type (feature_kinds). A sketch is added with sketch_add.' }, inputs: { type: 'object', description: 'The feature\'s fields.' },
       name: { type: 'string', maxLength: 60, description: 'The feature\'s name (default Extrude1 …).' }, equations: { type: 'object', additionalProperties: { type: 'string' }, description: 'Equations for numeric inputs: { "depth": "thickness * 2" }.' }, ...ALLOW }, ['kind']),
     exec: async (ctx, a) => runEdit(ctx, { label: 'add ' + a.kind, allow: a.allow_failure, apply: (part) => {
@@ -722,17 +776,18 @@ export const TOOL_DEFS = [
 
   // ------------------------------------------------ editing: configurations
   { name: 'config_save', group: 'edit', rollbackPreview: true, title: 'Add or change a configuration',
-    description: 'Save a configuration (a named row of parameter values): the parameters\' current values, with values: { width: 80 } overriding some, and off: [features] it turns off (a row that lists any makes every configuration control the features: those not listed in a row are on). A row of that name is replaced. It becomes the active one. One undo step.',
+    description: 'Save a configuration (a named row of parameter values): the parameters\' current values, with values: { width: 80 } overriding some, and off: [features] it turns off (a row that lists any makes every configuration control the features: those not listed in a row are on). A row of that name is replaced. It becomes the active one. One undo step. Rules are checked first: a row that breaks one is refused with the message of the rule. Then the row is built off to the side: the answer has builds: true or false (with fails: { feature, message }); a row that does not build is still saved, so you can fix it.',
     inputSchema: obj({ name: { type: 'string', minLength: 1, maxLength: 60 }, values: { type: 'object', additionalProperties: { type: 'number' }, description: 'Parameter values for the row (driving parameters: plain numbers).' }, off: { type: 'array', items: { type: 'string' }, description: 'Features this configuration turns off (id or name).' } }, ['name']),
-    exec: async (ctx, a) => runEdit(ctx, { label: 'save configuration ' + a.name, strict: false, apply: (part) => {
-      if (!part.params || !part.params.vars.some(PR.isDriving)) bad('A configuration holds parameter values: add parameters first (param_add).');
+    exec: async (ctx, a) => saveConfigChecked(ctx, a, () => runEdit(ctx, { label: 'save configuration ' + a.name, strict: false, apply: (part) => {
+      if (!part.params || !part.params.vars.some((v) => PR.isDriving(v) || PR.isText(v))) bad('A configuration holds parameter values: add parameters first (param_add).');
       const name = CF.cleanName(a.name); if (!name) bad('A configuration needs a name.');
       const row = CF.rowFromCurrent(part.params, name, part.features);
       for (const [k, v] of Object.entries(a.values || {})) { const w = PR.varByName(part.params, k); if (!w || !PR.isDriving(w)) bad('"' + k + '" is not a parameter that holds a plain number.'); row.values[k] = v; }
       if (a.off) { const ids = a.off.map((x) => featureOf(part, x).id); if (ids.length) row.off = ids; else delete row.off; }
+      if (part.rules?.length) { const res = CR.checkRow(part.rules, part.params, part.features, row); if (res.breaches.length) bad('The configuration "' + name + '" breaks a rule: ' + [...new Set(res.breaches.map((b) => b.message))].join(' ') + ' Nothing was saved.'); }   // 0.16 MW.1123: as the panel\'s strict save refuses
       part.configs = { ...CF.saveRow(part.configs || null, row), active: name };
       return { configuration: { name, values: clone(row.values), off: (row.off || []).map((id) => P.featureById(part, id).name) } };
-    } }) },
+    } })) },
   { name: 'config_switch', group: 'edit', rollbackPreview: true, title: 'Switch configuration',
     description: 'Make a configuration the active one: its values go into the parameters (equations follow), and when configurations control features, its features are turned off and the rest on. The part is rebuilt. One undo step.',
     inputSchema: obj({ name: { type: 'string' }, ...ALLOW }, ['name']),

@@ -28,6 +28,13 @@ const MAX_BUILDS = 4;
 
 export const chordPref = { get: () => null, set: () => {}, env: () => ({}) };
 
+/** 0.16 MW.1142: the Facets choice: a grade is a chord tolerance (mm); '' = Own tolerance (the typed value, none = the part as built). */
+export const FACET_GRADES = { coarse: 0.2, normal: 0.05, fine: 0.01 };
+export const FACET_CHOICES = ['', 'coarse', 'normal', 'fine'];
+export const cleanFacets = (v) => (Object.prototype.hasOwnProperty.call(FACET_GRADES, v) ? v : '');
+/** The tolerance a mesh export uses: the grade's, else the typed one (null = as built). */
+export const effectiveChord = (own, grade) => { const g = cleanFacets(grade); return g ? FACET_GRADES[g] : cleanChord(own); };
+
 export function cleanChord(v) {
   const x = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof x === 'number' && Number.isFinite(x) && x >= CHORD_MIN && x <= CHORD_MAX ? x : null;

@@ -3,7 +3,7 @@ title: Open a STEP file and build on it
 summary: Bring a supplier's or another CAD program's STEP model into PartCraft as a solid body, as a new part or added to the current one, set which way is up, and add sketches and features to it.
 section: tasks
 order: 87
-keywords: step, stp, import, open step, ap203, ap214, ap242, supplier model, dumb solid, imported solid, up axis, z up, y up, triangles, faceted, assembly step, pmi, tolerances, datum, feature control frame, gd&t, material, density, mass
+keywords: step, stp, shapes and combines, csg, block, cylinder, cone, sphere, torus, boolean, import, open step, ap203, ap214, ap242, supplier model, dumb solid, imported solid, up axis, z up, y up, triangles, faceted, assembly step, pmi, tolerances, datum, feature control frame, gd&t, material, density, mass
 ---
 
 PartCraft opens STEP files (`.step` or `.stp`, AP203, AP214 and AP242) as **solid bodies** you can sketch on, cut, drill and combine with your own features. The body has no history of its own: you cannot change the dimensions it was made with, only add to it or cut from it.
@@ -80,13 +80,30 @@ An AP242 file can carry the designer's datums, geometric tolerances and toleranc
 
 The status line says how many of each were placed and what was not read, and the [Open report](topic:open-report) keeps those lines. The symbols are listed in the **Annotations** folder of the tree; the drawn callouts are listed under **From the file**, with one button to hide them and one to draw them also for items that already have a symbol. Everything is saved with the part. See [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part) to edit them or send them to a drawing.
 
-Limits: the body must close to be opened at all. An assembly's tolerances are placed only for the first copy of a part. A body brought in as a reference body gets none. Tolerances are read when a file is opened as a body with PartCraft's own STEP reader, not when a converter reads the file for it, and not from {{ui:Open many STEP files}}. Writing STEP does not write them back.
+Limits: the body must close to be opened at all. An assembly's tolerances are placed only for the first copy of a part. A body brought in as a reference body gets none. For STEP, tolerances are read when a file is opened as a body with PartCraft's own STEP reader, not when a converter reads the file for it (Inventor and Creo parts have their own reading of toleranced dimensions: [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)), and not from {{ui:Open many STEP files}}. Writing STEP does not write them back.
+
+## A solid given as shapes and combines (0.16, in the lab)
+
+Some STEP files do not describe a solid by its faces. They describe it the way you would build it: a block, a cylinder, a cone, a sphere or a torus, joined, cut or intersected with each other. When you open such a file, PartCraft builds it as **steps** you can edit:
+
+- each shape becomes a **Shape** step (Box, Cylinder, Cone, Sphere or Torus), named as the file names it where the file gives a name;
+- each union, difference or intersection becomes a **Combine** step (Join, Cut or Intersect), in the order of the file;
+- the whole file opens as **one undo step**, and the part is set to Exact Solids, which builds Combine. The status line says so.
+
+Change a size in {{ui:Properties}} and the part rebuilds: a cylinder cut through a block, its diameter changed from 10 to 16, makes a bigger hole. A file in inches comes in in millimeters with the sizes right.
+
+If the file also holds the solid by its faces, the window asks **Open as**: **Shapes and combines (editable steps)** or **Faces (as one body)**, which is how every other STEP file opens.
+
+What does not come in as steps: a file with a shape this version does not read (a half space, a wedge, an extruded or revolved face solid, an unlimited plane) is not built from the tree. If the file also has the solid by its faces, it opens by its faces as before; if it has not, the window says in words which shape stopped it. A tree nested more than 200 deep, with more than 5,000 parts, or one that refers to itself is refused in words. A cone whose half angle is 90 degrees or more, or that narrows past its point, is refused too.
+
+To write a part back this way, see **Solid as** in [Export for printing, STEP and DXF](topic:export-files).
 
 ## Limits
 
 - Curved faces are drawn and measured as flat facets, as in every part this version builds. PartCraft keeps the file's own flat faces, cylinders, cones, spheres and tori with the body, so {{ui:Export}} › {{ui:STEP AP242 (exact solid)}} writes them back as true surfaces, holes as holes, together with the features you add. Faces the file gives as splines, sweeps or surfaces of revolution stay facets in the export. A part saved before 0.9.1 has no kept surfaces: open the STEP file again to get them.
 - {{ui:Export}} › {{ui:DXF of the sketch or flat face}} with a flat face picked writes a round hole of the file as a true circle.
 - {{ui:Open}} does not keep the file's product names or assembly structure; {{ui:Open many STEP}} does keep product names and where each part sits: [Open many STEP files at once](topic:open-many-step-files).
+- A STEP file also opens **With exact surfaces**: the import box has a button that puts its faces on their true surfaces, with their trims, into the Surfaces workspace. See [Open IGES or STEP with exact surfaces](topic:open-other-cad-files).
 - Besides STEP, PartCraft opens STL, OBJ and 3MF meshes ([Open an STL, OBJ or 3MF](topic:open-meshes)) and `.3dm` files ([Open a .3dm model](topic:open-3dm-files)) as solid bodies. FreeCAD `.FCStd` files open as a new part ([Open a FreeCAD file](topic:open-fcstd-files)), and `.sc` and `.solidcraft` designs from their saved solids ([Open a .sc design file](topic:open-sc-files)). `.sldprt` and `.sldasm` files open too ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and several other programs' own files open as solid bodies through the conversion engine: [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files).
 - A part with a STEP solid imported by a build that had the exact kernel keeps the STEP text; this version skips that feature ("not built"). Open the STEP file again to bring it in as triangles.
 

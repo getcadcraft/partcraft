@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * cam-machcheck.js — the travel check of PartCraft's named machines (DOM-free; 0.14 MW.372).
- *   travelCheck(paths, setup, stock) → [{kind: 'travel'|'rotary'|'pockets'|'rpm'|'feed', op, seg, ...}], [] with no machine chosen
+ *   travelCheck(paths, setup, stock, fixtures) → [{kind: 'travel'|'rotary'|'pockets'|'rpm'|'feed'|'table', op, seg, ...}], [] with no machine chosen
  * Machine coordinates run from 0 to the travel on each axis; a work-frame point p is at p + workOriginAt(def, machine). Limits: the tool
  * tip's work-frame position against the travel (a rotary table moves the part too: not modelled); a lathe path is not checked.
  * `seg` is the index of the first offending move in segments(paths with moves): the view marks it.
@@ -9,24 +9,37 @@
 import { segments, segPoints } from './cam-paths.js';
 import { solveAngles, mulMV } from './cam-kin.js';
 import { workOriginAt } from './cam-machlib.js';
+import { machineShapes } from './cam-machview.js';
+import { feedFix, pocketFix } from './cam-fixes.js';   // 0.16 MW.1039
 
 /**
  * Where a program leaves the machine. `paths` are the program's paths (op, tool, speeds, moves, frame, kind); `setup` its setup. No machine
  * chosen: []. Each entry names the operation `op` (id) and the index `seg` of the first offending move in the program's move list.
  */
 const kindOfPath = (live, id) => { const p = live.find((x) => x.op.id === id); return p && p.kind; };
-export function travelCheck(paths, setup, stock = null) {
+/**
+ * Where the work frame sits on the machine, per axis: the typed work origin, and for an axis not typed the stock centred on the table (X, Y)
+ * and the program's highest point (clearance planes included) at the top of Z. A machine point is a work-frame point plus this. null with no machine.
+ */
+export function machinePlace(paths, setup, stock = null) {
   const mc = setup && setup.machine, def = mc && mc.def;
-  if (!def) return [];
-  const out = [], at = workOriginAt(def, mc);
-  const live = paths.filter((p) => p.moves && p.moves.length);
-  const segs = segments(live);
+  if (!def) return null;
+  const at = workOriginAt(def, mc), live = paths.filter((p) => p.moves && p.moves.length);
   for (const k of [0, 1]) if (at[k] === null) at[k] = def.travel[k] / 2 - (stock && stock.min && stock.max ? (stock.min[k] + stock.max[k]) / 2 : 0);   // the stock centred on the table
-  if (at[2] === null) {   // Z not typed: the program's highest point (clearance planes included) sits at the top of the Z travel
+  if (at[2] === null) {
     let hi = 0;
-    for (const s of segs) if (kindOfPath(live, s.op) !== 'lathe') for (const q of segPoints(s, 0.5)) hi = Math.max(hi, (s.fr && s.fr.Q ? mulMV(s.fr.Q, q) : q)[2]);
+    for (const s of segments(live)) if (kindOfPath(live, s.op) !== 'lathe') for (const q of segPoints(s, 0.5)) hi = Math.max(hi, (s.fr && s.fr.Q ? mulMV(s.fr.Q, q) : q)[2]);
     at[2] = def.travel[2] - hi;
   }
+  return at;
+}
+const fixOf = (f) => (f ? { fix: f } : {});
+
+/** `fixtures`: [{name, min, max}] in the work frame (cam-fixtures obstacles) → warnings {kind: 'table', what, side, by, seg: 0} where the stock or a fixture overhangs the table; the picture only. */
+export function travelCheck(paths, setup, stock = null, fixtures = []) {
+  const mc = setup && setup.machine, def = mc && mc.def;
+  if (!def) return [];
+  const out = [], live = paths.filter((p) => p.moves && p.moves.length), segs = segments(live), at = machinePlace(paths, setup, stock);
   const firstSeg = (op) => Math.max(0, segs.findIndex((s) => s.op === op));
   const kindOf = new Map(live.map((p) => [p.op.id, p.kind]));
   // travel, per operation, axis and side: the worst overshoot, the first move that does it
@@ -74,9 +87,11 @@ export function travelCheck(paths, setup, stock = null) {
   const seenTool = new Set();
   for (const p of live) {
     if (p.copy) continue;   // 0.15 MW.727: one line per operation, not one per place
-    if (def.pockets > 0 && p.tool && p.tool.number > def.pockets && !seenTool.has(p.op.id)) { seenTool.add(p.op.id); out.push({ kind: 'pockets', op: p.op.id, tool: p.tool.number, pockets: def.pockets, seg: firstSeg(p.op.id) }); }
+    if (def.pockets > 0 && p.tool && p.tool.number > def.pockets && !seenTool.has(p.op.id)) { seenTool.add(p.op.id); out.push({ kind: 'pockets', op: p.op.id, tool: p.tool.number, pockets: def.pockets, seg: firstSeg(p.op.id), ...fixOf(pocketFix(p, def.pockets)) }); }
     if (p.speeds && p.speeds.clamped === 'max') out.push({ kind: 'rpm', op: p.op.id, rpm: p.speeds.rpm, seg: firstSeg(p.op.id) });
-    if (p.speeds && def.feedMax && p.speeds.feed > Math.max(def.feedMax, 0) + 1e-6) out.push({ kind: 'feed', op: p.op.id, feed: p.speeds.feed, max: def.feedMax, seg: firstSeg(p.op.id) });
+    if (p.speeds && def.feedMax && p.speeds.feed > Math.max(def.feedMax, 0) + 1e-6) out.push({ kind: 'feed', op: p.op.id, feed: p.speeds.feed, max: def.feedMax, seg: firstSeg(p.op.id), ...fixOf(feedFix(p, def.feedMax)) });
   }
+  const shapes = machineShapes(def, at, { stock, fixtures });   // 0.16 MW.1036: warnings only; the hold of posting does not list them
+  if (shapes) for (const o of shapes.over) out.push({ kind: 'table', what: o.what, side: o.side, by: o.by, seg: 0 });
   return out;
 }

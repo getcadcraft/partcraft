@@ -732,6 +732,7 @@ function renderPanel(host, box) {
     pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; draw(); host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([text], { type: type || 'application/octet-stream' }), type),
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
+    exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
     threedmOut: async (objects) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects }),   // MW.948
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
@@ -760,6 +761,43 @@ export function receive(host, other, label) {
   ensure(host);
   if (host.workspace !== 'surfaces') fromPart(host);
   return S.session.importDoc(other, label);
+}
+/**
+ * MW.1050: the part's picked edges (stable references, no second click) become one curve and a surface stands on it, as ONE step of the panel's own undo list.
+ * o = { refs: [edge references], kind: 'extrude' | 'revolve', dir: [x, y, z] mm (the extrusion, its length is the distance), label }.
+ * Revolve takes the one straight edge that does not chain with the others as its axis; no such edge: nothing is made.
+ * The edges must make one curve (they chain end to end); more than one: nothing is made, the answer says how many. → { ok } | { ok: false, error: { key, vars } }
+ */
+export function fromEdges(host, o) {
+  ensure(host);
+  S.host = host;
+  if (host.workspace !== 'surfaces') fromPart(host);
+  const R = host.regen;
+  if (!R?.edges || !named()) return { ok: false, error: { key: 'surf.edges.gone' } };
+  const idx = (o.refs || []).map((r) => findEdge(R.edges, r));
+  if (!idx.length || idx.some((i) => i < 0)) return { ok: false, error: { key: 'surf.edges.gone' } };
+  const run = (doc, cmd, args, geos) => N.tools.run(doc, cmd, args, geos ? { ...S.session.env, edges: { edges: geos } } : S.session.env);
+  const count = (list) => { try { return run(S.session.doc, 'curve.edges', { tol: 0.01 }, list.map(edgeGeometry)).ids.length; } catch { return 0; } };
+  try {
+    let use = idx, axis = null;
+    if (o.kind === 'revolve') {
+      const all = count(idx), cand = idx.filter((i) => R.edges[i].type === 'line' && idx.length > 1 && all === 2 && count(idx.filter((k) => k !== i)) === 1);
+      if (cand.length !== 1) return { ok: false, error: { key: 'app.edge.axis_needed_surface' } };
+      axis = R.edges[cand[0]]; use = idx.filter((k) => k !== cand[0]);
+    }
+    const r1 = run(S.session.doc, 'curve.edges', { tol: 0.01 }, use.map(edgeGeometry));
+    if (r1.ids.length !== 1) return { ok: false, error: { key: 'app.edge.curves_left', vars: { n: r1.ids.length } } };
+    let r2;
+    if (o.kind === 'revolve') {
+      const d = [0, 1, 2].map((k) => axis.b[k] - axis.a[k]), l = Math.hypot(...d) || 1;
+      r2 = run(r1.doc, 'surface.revolve', { curves: [r1.ids[0]], origin: [...axis.a], axis: d.map((v) => v / l), angle: 360 });
+    } else r2 = run(r1.doc, 'surface.extrude', { curves: [r1.ids[0]], dir: o.dir });
+    S.session.push(r2.doc, o.label || 'surface');
+    return { ok: true, curve: r1.ids[0], surface: r2.ids[0] };
+  } catch (e) {
+    if (e && typeof e.code === 'string') return { ok: false, error: { key: e.code, vars: e.vars || {} } };
+    return { ok: false, error: { key: 'nurbs.ui.err.failed', vars: { error: String(e && e.message || e) } } };
+  }
 }
 export function snapshot(host) {
   if (S.session && host.workspace === 'surfaces') return JSON.parse(N.doc.toJSON(S.session.doc));

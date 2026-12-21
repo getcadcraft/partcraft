@@ -41,14 +41,18 @@
  */
 import * as O from './cam-offset.js';
 import { speeds, profile, KINDS } from './cam-tools.js';
+import { materialOf } from './cam-materials.js';
 import { stockLoop, machineModel, sideLimits, pinProblem, pinDiaOf, defaultParams, effectiveSetup } from './cam.js';
 import { placeSections } from './cam-pattern.js';   // 0.15 MW.727
+import { stickoutFix, fluteFix, overlapFix } from './cam-fixes.js';   // 0.16 MW.1039: the record beside a warning that names its remedy
 import { adaptivePasses } from './cam-adaptive.js';
 import { opParallel, opScallop } from './cam-finish.js';
 import { opBlend } from './cam-blend.js';
 import { ROUGH_OPS } from './cam-rough3d.js';
 import { MULTI_OPS } from './cam-multiaxis.js';
 import { TURN_OPS } from './cam-turn.js';
+import { orderHoles, travelOf, inDiameterRange } from './cam-holes.js';
+export { inDiameterRange };   // 0.16 MW.1013: the order the holes are drilled in
 import { relieveLoop } from './cam-relief.js';   // 0.13 MW.19: dogbone / T-bone corner reliefs in the toolpath
 import { loopsOf, placeLoop, scanRows, zigzag, beyond, clipLoops } from './cam-2d.js';   // 0.14 MW.275: drawings, back and forth, detail bit
 import { PROBE_OPS } from './cam-probe.js';
@@ -297,7 +301,7 @@ function outlineSets(op, ctx, sideParam, withHoles) {
     for (const l of g.picked) {
       // by itself ('auto'): round an outline, inside a hole, outside again for a shape inside the hole
       const side = src.side?.[l.id] || (sideParam === 'auto' ? (l.depth % 2 ? 'inside' : 'outside') : sideParam);
-      out.push({ loops: [l.prims], side, z: g.z, bottom: g.bottom, through: g.through, depth: l.depth, use: src.use?.[l.id], tabs: side === 'outside' || (side === 'on' && l.depth % 2 === 0) });
+      out.push({ loops: [l.prims], side, z: g.z, bottom: g.bottom, through: g.through, depth: l.depth, use: src.use?.[l.id], tabs: side === 'outside' || (side === 'inside' && !!g.through) || (side === 'on' && l.depth % 2 === 0) });   // 0.16 MW.1157: a window cut right through keeps its piece by tabs too
     }
     return out.sort((a, b) => b.depth - a.depth);   // what is inside is cut before what holds it (stable within one depth)
   }
@@ -330,7 +334,12 @@ function outlineSets(op, ctx, sideParam, withHoles) {
     if (r.open) {
       const v = op.geo.sides?.[oi++];
       out.push({ open: true, chain: r.chain, loops: [], side: v === 'left' || v === 'right' || v === 'on' ? v : op.params.openSide || 'left', z: r.z, bottom: r.z, through: Math.abs(r.z - model.bottom) < model.tol });
-    } else out.push({ loops: O.orientRegion([r.loop]), side: own() || (sideParam === 'auto' ? 'outside' : sideParam), z: r.z, bottom: r.z, through: Math.abs(r.z - model.bottom) < model.tol });
+    } else {
+      const side = own() || (sideParam === 'auto' ? 'outside' : sideParam);
+      // 0.16 MW.1157: an inside cut on picked edges that goes down to the part's bottom lets a piece fall, so it takes the operation's tabs like an outside one
+      const lowest = (op.params.bottom ?? r.z) + (op.params.bottom === null || op.params.bottom === undefined ? op.params.bottomOff || 0 : 0);
+      out.push({ loops: O.orientRegion([r.loop]), side, z: r.z, bottom: r.z, through: Math.abs(r.z - model.bottom) < model.tol, tabs: side === 'outside' || (side === 'inside' && lowest <= model.bottom + model.tol) });
+    }
   }
   return out;
 }
@@ -344,7 +353,9 @@ function opFace(op, ctx, P) {
   const s = model.stock;
   const zs = levels(h.top, h.bottom, p.stepdown);
   if (!zs.length) { ctx.warn(t('mfg.face.nothing')); return; }
-  const swap = p.direction === 'y';
+  // 0.16 MW.1013: 'long' = the rows run along the longer side of the stock (X when the two are alike)
+  const swap = p.direction === 'y' || (p.direction === 'long' && s.max[1] - s.min[1] > s.max[0] - s.min[0] + 1e-9);
+  ctx.info.along = swap ? 'y' : 'x';
   const a0 = swap ? s.min[1] : s.min[0], a1 = swap ? s.max[1] : s.max[0];
   const b0 = swap ? s.min[0] : s.min[1], b1 = swap ? s.max[0] : s.max[1];
   const step = p.stepover * tool.d;
@@ -352,6 +363,25 @@ function opFace(op, ctx, P) {
   const rows = Array.from({ length: n + 1 }, (_, i) => b0 + ((b1 - b0) * i) / n);
   const xa = a0 - R - p.overhang, xb = a1 + R + p.overhang;
   const at = (u, v, z) => (swap ? [v, u, z] : [u, v, z]);
+  if (p.oneWay) {
+    // 0.16 MW.1013: every row from the low end to the high end; between rows the tool lifts, goes back and feeds down
+    // again outside the stock. The retract height, or the clearance height when the retract is not above the stock.
+    const safe = h.retract > s.max[2] + 1e-6 ? h.retract : h.clearance;
+    let first = true;
+    for (const z of zs) {
+      for (const v of rows) {
+        const b = at(xa, v, z), e = at(xb, v, z);
+        if (first) { P.rapid(b[0], b[1], h.clearance); first = false; }
+        else { P.rapidZ(Math.max(safe, h.feed)); P.rapid(b[0], b[1], Math.max(safe, h.feed)); }
+        P.rapidZ(h.feed);
+        P.feedZ(z, sp.plunge);
+        P.feed(e[0], e[1], z, sp.feed);
+      }
+    }
+    P.rapidZ(h.clearance);
+    ctx.info.rows = rows.length; ctx.info.levels = zs.length;
+    return;
+  }
   let order = rows.slice(), side = 0;   // side 0: the tool is at the low end of a row, 1: the high end
   const s0 = at(xa, order[0], 0);
   P.rapid(s0[0], s0[1], h.clearance);
@@ -435,7 +465,7 @@ function opPocket(op, ctx, P) {
           P.feed(near.p[0], near.p[1], h.bottom, sp.feed);
         }
       }
-      if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.pocket.finish_deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
+      if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.pocket.finish_deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }), fluteFix(tool, h.top - h.bottom));
     }
     P.rapidZ(h.retract);
   }
@@ -604,11 +634,12 @@ function opContour(op, ctx, P) {
     }
     // 0.14 MW.472: what the finished-part view draws: the outline, the cut channel (to the tool's width), the heights, the tab size
     const ptsOf = (loops) => loops.map((l) => l.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]));
-    if (!onLine) (ctx.info.cutView ||= []).push({ grow, z: [h.bottom, set.z ?? h.top], tabTop: h.bottom + p.tabHeight, tabW: p.tabWidth, tabH: p.tabHeight, R, outline: ptsOf(set.loops), channel: ptsOf(O.offsetRegion(set.loops, grow ? -(d + R) : d + R)) });
+    // 0.16 MW.1157: an inside cut gets a view too, marked `inside`: its outline is the opening, its channel the part left to drop
+    if (!onLine) (ctx.info.cutView ||= []).push({ grow, inside: !grow, z: [h.bottom, set.z ?? h.top], tabTop: h.bottom + p.tabHeight, tabW: p.tabWidth, tabH: p.tabHeight, R, outline: ptsOf(set.loops), channel: ptsOf(O.offsetRegion(set.loops, grow ? -(d + R) : d + R)) });
     const hand = Array.isArray(p.tabAt) && p.tabAt.length ? p.tabAt : null;
     const tabsOn = (set.tabs ?? set.side === 'outside') && (hand || p.tabs > 0);
     const wTab = p.tabWidth + tool.d;
-    if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
+    if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }), fluteFix(tool, h.top - h.bottom));
     for (const [pi0, path0] of paths.entries()) {
       const pi = pathNo++, raw = rawPaths[pi0];
       // 0.15 MW.742: a picked start point, kept as a share of this path as the offset makes it (like a hand-placed tab)
@@ -621,7 +652,7 @@ function opContour(op, ctx, P) {
         const mine = hand.filter((e) => e[0] === pi).map((e) => e[1]);
         const view = mine.map((sh) => { const why = checkTab(raw, sh, wTab, shares); if (!why) shares.push(sh); return { s: sh, why }; });
         for (const v of view) if (v.why) ctx.warn(t('mfg.tab.refused.' + v.why, { at: fmt(v.s * 100, 1) }));
-        (ctx.info.tabView ||= []).push({ i: pi, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: view, pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
+        (ctx.info.tabView ||= []).push({ i: pi, cv: onLine ? -1 : ctx.info.cutView.length - 1, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: view, pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
       }
       const pass = (path, zsL, spd, rawX, roX, isFinish, record, dWall = d) => {
         let { loop } = O.startNearest(path, startPt || (P.pos ? [P.pos[0], P.pos[1]] : [model.stock.min[0], model.stock.min[1]]));
@@ -651,7 +682,7 @@ function opContour(op, ctx, P) {
         else if (tabsOn && ramps && !lead && wTab * p.tabs < O.loopLength(loop)) spec = { pts: Array.from({ length: p.tabs }, (_, k) => pointAtShare(loop, (k + 0.5) / p.tabs)), w: wTab };
         if (record && tabsOn && !shares) {   // by count: say where they fall, as shares of the offset path, so the view can show them and a drag can start from them
           const L = O.loopLength(loop);
-          if (wTab * p.tabs < L) (ctx.info.tabView ||= []).push({ i: pi, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: Array.from({ length: p.tabs }, (_, k) => ({ s: shareOfPoint(raw, pointAtShare(loop, (k + 0.5) / p.tabs)), why: null })), pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
+          if (wTab * p.tabs < L) (ctx.info.tabView ||= []).push({ i: pi, cv: onLine ? -1 : ctx.info.cutView.length - 1, w: wTab, L: O.loopLength(raw), corners: cornerSpans(raw).map((c) => [+c[0].toFixed(4), +c[1].toFixed(4)]), tabs: Array.from({ length: p.tabs }, (_, k) => ({ s: shareOfPoint(raw, pointAtShare(loop, (k + 0.5) / p.tabs)), why: null })), pts: raw.flatMap((q) => O.samplePrim(q, 0.02, 1).slice(0, -1)).map((q) => [+q[0].toFixed(3), +q[1].toFixed(3)]) });
         }
         const tabTop = h.bottom + p.tabHeight;
         if (steadyOn) {
@@ -875,8 +906,6 @@ function cutWithTabs(P, loop, z, set, h, p, tool, sp, ro = null, ctx = null, spe
 
 /** 0.15 MW.742: the least peck of a shrinking peck when none is typed (mm). */
 export const PECK_MIN = 1;
-/** Is a hole of diameter d in [lo, hi]? 0 leaves that end open (1 µm of slack: the diameters come from the exact model). */
-export const inDiameterRange = (d, lo, hi) => d >= lo - 1e-3 && (!(hi > 0) || d <= hi + 1e-3);
 function opDrill(op, ctx, P) {
   const { model, tool, sp } = ctx;
   const p = op.params;
@@ -898,25 +927,26 @@ function opDrill(op, ctx, P) {
   }
   if (!list.length && p.diameter > 0) list = model.holes().filter((x) => Math.abs(x.d - p.diameter) < 1e-3);
   if (!list.length) throw new Error(t('mfg.drill.pick'));
-  const sizes = [...new Set(list.map((x) => fmt(x.d)))];
-  for (const s of sizes) if (Math.abs(+s - tool.d) > 0.01) ctx.warn(t('mfg.drill.size', { hole: s, d: fmt(tool.d) }));
-  // order: nearest neighbour from the stock's front-left corner
-  const order = [];
-  let cur = [model.stock.min[0], model.stock.min[1]];
-  const left = list.slice();
-  while (left.length) {
-    let bi = 0, bd = Infinity;
-    left.forEach((x, i) => { const d = O.dist(cur, x.c); if (d < bd - 1e-9) { bd = d; bi = i; } });
-    const x = left.splice(bi, 1)[0];
-    order.push(x); cur = x.c;
-  }
-  const h = heights(op, ctx, null, null);
   const tip = profile(tool).tip || 0;
+  // 0.16 MW.1013: a chamfer at the rim: the point goes in until it is this wide at the hole's top (a plain cycle, no pecks)
+  let cham = p.chamferDia > 0 ? p.chamferDia : 0;
+  if (cham && !(tip > 0)) { ctx.warn(t('mfg.drill.chamfer_flat')); cham = 0; }
+  if (cham > tool.d + 1e-9) throw new Error(t('mfg.drill.chamfer_wide', { dia: fmt(cham), d: fmt(tool.d) }));
+  const sizes = [...new Set(list.map((x) => fmt(x.d)))];
+  if (!cham) for (const s of sizes) if (Math.abs(+s - tool.d) > 0.01) ctx.warn(t('mfg.drill.size', { hole: s, d: fmt(tool.d) }));
+  // the order: nearest neighbour from the stock's front-left corner unless another one is chosen (cam-holes.js)
+  let how = p.order || 'near';
+  if (how === 'picked' && (op.pinHoles || !op.geo.faces.length)) { how = 'near'; ctx.info.noPickOrder = true; }
+  const order = orderHoles(list, how, [model.stock.min[0], model.stock.min[1]]);
+  ctx.info.order = how; ctx.info.travel = travelOf(order);
+  const h = heights(op, ctx, null, null);
+  const kind = cham ? 'drill' : p.cycle;
   const holes = order.map((x) => {
-    const bottom = x.through ? x.bottom - p.breakthrough - (p.fullDiameter ? tip : 0) : x.bottom;
+    const bottom = cham ? x.top - (tip * cham) / tool.d : x.through ? x.bottom - p.breakthrough - (p.fullDiameter ? tip : 0) : x.bottom;
     const above = Math.max(x.top, ctx.stockAt(x.c[0], x.c[1], tool.d / 2 + 1));
-    return { at: x.c.slice(), top: x.top, z: bottom, r: Math.min(h.retract, above + p.rPlane), q: p.cycle === 'drill' ? 0 : p.peck, ret: 'r' };
+    return { at: x.c.slice(), top: x.top, z: bottom, r: Math.min(h.retract, above + p.rPlane), q: kind === 'drill' ? 0 : p.peck, ret: 'r' };
   });
+  if (cham) ctx.info.chamferDepth = (tip * cham) / tool.d;
   // return to R between holes only when the move at R clears the part and the stock
   for (let i = 0; i < holes.length - 1; i++) {
     const a = holes[i], b = holes[i + 1];
@@ -927,17 +957,17 @@ function opDrill(op, ctx, P) {
   P.rapid(first.at[0], first.at[1], h.clearance);
   P.rapidZ(h.retract);
   // 0.15 MW.742: a dwell at the bottom, and pecks that get shorter (no control has a canned cycle for those: the posts write them out)
-  const dwell = p.dwell > 0 ? p.dwell : 0, reduce = p.cycle !== 'drill' && p.peckReduce > 0 ? p.peckReduce : 0;
+  const dwell = p.dwell > 0 ? p.dwell : 0, reduce = kind !== 'drill' && p.peckReduce > 0 ? p.peckReduce : 0;
   const qmin = reduce ? p.peckMin ?? Math.min(PECK_MIN, p.peck) : 0;
   if (reduce && qmin > p.peck) ctx.warn(t('mfg.drill.peck_min_over', { min: fmt(qmin), peck: fmt(p.peck) }));
-  P.moves.push({ k: 'cycle', kind: p.cycle, init: h.retract, f: sp.plunge, holes, ...(dwell ? { dwell } : {}), ...(reduce ? { reduce, qmin } : {}) });
+  P.moves.push({ k: 'cycle', kind, init: h.retract, f: sp.plunge, holes, ...(dwell ? { dwell } : {}), ...(reduce ? { reduce, qmin } : {}) });
   if (reduce) ctx.info.pecks = peckSteps(p.peck, reduce, qmin, Math.max(...holes.map((x) => x.r - x.z))).map((v) => +v.toFixed(3));
   const last = holes[holes.length - 1];
   P.pos = [last.at[0], last.at[1], last.ret === 'r' ? last.r : h.retract];
   P.rapidZ(h.clearance);
   ctx.info.holes = holes.length;
   const deep = Math.max(...holes.map((x) => x.r - x.z));
-  if (deep > tool.fluteLen) ctx.warn(t('mfg.drill.deep', { depth: fmt(deep), flute: fmt(tool.fluteLen) }));
+  if (deep > tool.fluteLen) ctx.warn(t('mfg.drill.deep', { depth: fmt(deep), flute: fmt(tool.fluteLen) }), fluteFix(tool, deep));
 }
 /** The pin holes of a two-sided job as drill holes through the stock and pinDepth into the board; a pin that cannot be there stops the operation. */
 function pinHoleList(ctx) {
@@ -1099,7 +1129,10 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     else if (check) for (const s of segs) check.step(s);
     if (check) {
       res.holder = check.done();
+      const base = res.warnings.length;
       res.warnings.push(...holderWarnings(res.holder));
+      const sf = stickoutFix(tl, res.holder);   // 0.16 MW.1039: the first sentence is the stickout one when the status is a hit
+      if (sf && res.holder.status === 'hit') (res.fixes ||= []).push({ at: base, fix: sf });
     } else if (!tl.holder) res.holder = { status: 'none' };
     else if (tilted) { res.holder = { status: 'unchecked', reason: 'tilted' }; res.warnings.push(t('mfg.holder.tilted')); }
     if (!tilted && segs && segs.length) before = { tool: tl.id, m, at: segs[segs.length - 1].b };
@@ -1113,8 +1146,9 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     if (op.type === 'manual') { paths.push({ op, kind: 'manual', name: op.name, lines: op.lines || [], moves: [], warnings: [] }); continue; }
     const tool = study.tools.find((t) => t.id === op.tool);
     if (!tool) { paths.push({ op, error: t('mfg.op.choose_tool'), moves: [], warnings: [] }); continue; }
-    const warnings = [];
-    const sp = speeds(tool, study.setup.material, study.setup.machine);
+    const warnings = [], fixes = [];
+    const ctx0 = { warn: (msg, fix) => { warnings.push(msg); if (fix) fixes.push({ at: warnings.length - 1, fix }); } };
+    const sp = speeds(tool, materialOf(study.setup), study.setup.machine);
     if (sp.clamped === 'max' && !sp.lathe) warnings.push(t('mfg.speed.clamped', { rpm: study.setup.machine.maxRpm }));
     let m = model, sm = sim, frame = null, opx = op;
     try {
@@ -1125,7 +1159,7 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
         // each side cuts no deeper than the split plus the overlap: the operation's own bottom, when it is higher, stays
         const floor = b ? lim.floorB : lim.floorA;
         // a ball only clears round the part's side if each cut goes its radius past the split: say so (the two cuts leave a web)
-        if (tool.kind === 'ball' && (op.type === 'parallel' || op.type === 'scallop' || op.type === 'blend') && study.setup.sides.overlap < tool.d / 2 - 1e-9) warnings.push(t('mfg.sides.overlap_ball', { r: tool.d / 2, overlap: study.setup.sides.overlap }));
+        if (tool.kind === 'ball' && (op.type === 'parallel' || op.type === 'scallop' || op.type === 'blend') && study.setup.sides.overlap < tool.d / 2 - 1e-9) { ctx0.warn(t('mfg.sides.overlap_ball', { r: tool.d / 2, overlap: study.setup.sides.overlap }), overlapFix(tool, study.setup.sides.overlap)); }
         if (OP_GROUPS[op.type] === 'mill' && op.type !== 'drill' && (op.params.bottom === null || op.params.bottom === undefined || op.params.bottom < floor)) opx = { ...op, params: { ...op.params, bottom: floor, bottomOff: 0 } };
       }
       // 0.14 MW.275: with no solid there are only the drawing's shapes to cut
@@ -1141,7 +1175,7 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     const stockTop = m.stock.max[2];
     const simNow = sm;
     const ctx = {
-      model: m, mainModel: model, tool, sp, op: opx, twoSided: !!lim, info: {}, warn: (msg) => warnings.push(msg), setup: study.setup, shared, cell3d, study, sketches: regen?.sketches || [],
+      model: m, mainModel: model, tool, sp, op: opx, twoSided: !!lim, info: {}, warn: ctx0.warn, setup: study.setup, shared, cell3d, study, sketches: regen?.sketches || [],
       hasSim: !!simNow, simCell: simNow ? simNow.cell : 0, stockAt: (x, y, r) => (simNow ? simNow.maxIn(x, y, r) : stockTop),
     };
     const P = new Path();
@@ -1149,7 +1183,7 @@ export function generateProgram(study, regen, { sim = null, model = null, only =
     try {
       if (!fn) throw new Error(t('mfg.op.not_built'));
       fn(opx, ctx, P);
-      const res = { op, tool, speeds: ctx.sp, moves: P.moves, warnings, info: ctx.info };
+      const res = { op, tool, speeds: ctx.sp, moves: P.moves, warnings, info: ctx.info, ...(fixes.length ? { fixes } : {}) };
       if (ctx.pathKind) res.kind = ctx.pathKind;
       if (frame) res.frame = frame; else if (ctx.frame) res.frame = ctx.frame;
       if (ctx.tip) res.tip = ctx.tip;
@@ -1242,7 +1276,7 @@ function contourOpen(set, op, ctx, P) {
   const h = heights(op, ctx, null, set.bottom - (set.through ? p.breakthrough : 0));
   const zs = levels(h.top, h.bottom, p.stepdown);
   if (!zs.length) { ctx.warn(t('mfg.contour.nothing')); return; }
-  if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }));
+  if (h.top - h.bottom > tool.fluteLen) ctx.warn(t('mfg.contour.deep', { depth: fmt(h.top - h.bottom), flute: fmt(tool.fluteLen) }), fluteFix(tool, h.top - h.bottom));
   // lead-in and lead-out arcs at the two ends, curving away from the line (not with a ramp, and not on the line itself)
   const away = set.side === 'left' ? 1 : -1, own = !!(p.leadIn || p.leadOut), none = set.side === 'on' || p.steady || p.ramp;
   if (own && none) warnOnce(ctx, t(set.side === 'on' ? 'mfg.lead.on_line' : 'mfg.lead.steady'));

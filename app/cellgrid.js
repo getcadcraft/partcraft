@@ -8,6 +8,8 @@
  *              slotLength (slot only: end to end), wall (material between two cells), margin (material kept to the outline),
  *              layout: 'straight' | 'staggered' (a hexagon is always staggered: a honeycomb), angle (° the grid is turned),
  *              at: [u, v] (shift of the grid), edge: 'whole' | 'clip', end: 'through' | 'depth', depth, side: 'in' | 'out' | 'both' }
+ *   0.16 MW.1107 (written only when used, file version 151): perRow, rowCount (whole numbers; layouts straight and staggered; absent or 0 = as many as fit):
+ *            the block of perRow x rowCount cells is centred on the area inside the margin; staggered rows 2, 4 ... hold perRow - 1 cells half a step in
  *   0.14 MW.144 (Perforate; both written only when used, file version 12):
  *            pitch (centre to centre; the wall is then pitch − size and `wall` is not read; a slot: between rows),
  *            sheet: true (started from Sheet metal › Perforate: the outline lies on a face of the sheet, the cut goes through the sheet's
@@ -51,6 +53,10 @@ registerParamField('cellgrid', 'angle', { ...label('angle'), kind: 'angle', min:
 /** What Sheet metal › Perforate starts with, over the Cell grid's own defaults. */
 export const PERFORATE_DEFAULTS = () => ({ sheet: true, shape: 'circle', size: 5, pitch: 8, wall: 3, margin: 5, layout: 'staggered', end: 'through', side: 'in' });
 
+/** 0.16 MW.1107: Holes per row and Rows typed (whole numbers; absent or 0 = as many as fit). */
+export const hasCounts = (f) => (f.perRow > 0 || f.rowCount > 0) && f.layout !== 'random' && f.layout !== 'voronoi';
+export const countsLayout = (f) => f.layout === 'straight' || f.layout === 'staggered';
+
 /** The material between two cells: typed, or what the pitch leaves. */
 export const wallOf = (f) => (f.pitch === undefined ? f.wall : f.pitch - f.size);
 
@@ -75,6 +81,8 @@ export function cellgridProblem(f) {
   if (f.shape === 'slot' && f.slotLength < f.size) return ['cellgrid.err.slot_length', { min: +f.size.toPrecision(6) }];
   if (!fin(f.margin, 0, 1e5)) return ['cellgrid.err.margin_neg'];
   if (!CELL_LAYOUTS.includes(f.layout)) return ['cellgrid.err.layout'];
+  for (const k of ['perRow', 'rowCount']) if (f[k] !== undefined && !(Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= MAX_CELLS)) return ['cellgrid.err.count', { max: MAX_CELLS }];
+  if ((f.perRow > 0 || f.rowCount > 0) && !countsLayout(f)) return ['cellgrid.err.count_layout'];
   if (!CELL_EDGES.includes(f.edge)) return ['cellgrid.err.edge'];
   if (!CELL_ENDS.includes(f.end)) return ['cellgrid.err.end'];
   if (!CELL_SIDES.includes(f.side)) return ['cellgrid.err.side'];
@@ -177,12 +185,15 @@ export function readCellgrid(f, g, c) {
     at: Array.isArray(f.at) ? [...f.at] : f.at, edge: f.edge, end: f.end, depth: f.depth ?? 1, side: f.side,
   });
   if (f.pitch !== undefined) g.pitch = f.pitch;   // 0.14 MW.144
+  for (const k of ['perRow', 'rowCount']) if (f[k] !== undefined) { need(Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= MAX_CELLS, 'cellgrid.file.bad.size'); if (f[k] > 0) g[k] = f[k]; }   // 0.16 MW.1107
   const more = CELLGRID_MORE();   // 0.14 MW.293
   for (const k of Object.keys(more)) { if (f[k] !== undefined) { need(typeof f[k] === typeof more[k], 'cellgrid.file.bad.size'); g[k] = f[k]; } else g[k] = more[k]; }
   if (f.sheet !== undefined) { need(typeof f.sheet === 'boolean', 'cellgrid.file.bad.size'); if (f.sheet) g.sheet = true; }
   need(cellgridProblem(g) === null, 'cellgrid.file.bad.size');
 }
 
+/** 0.16 MW.1107: a grid with Holes per row or Rows typed (an older reader would fill the whole outline). */
+export const usesCellgridCounts = (part) => part.features.some((f) => f.type === 'cellgrid' && (f.perRow > 0 || f.rowCount > 0));
 export const usesCellgrid = (part) => part.features.some((f) => f.type === 'cellgrid');
 /** 0.14 MW.144: a grid sized by pitch or made by Perforate (an older reader would drop both and could build another part). */
 export const usesPerforate = (part) => part.features.some((f) => f.type === 'cellgrid' && (f.pitch !== undefined || f.sheet === true));

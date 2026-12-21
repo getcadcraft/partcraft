@@ -8,11 +8,15 @@
  * file version change). Values: text a string ('' empty); number a finite 64-bit number or '' (no unit, no expression); yesno true /
  * false; date 'YYYY-MM-DD' or ''; pick one of `choices` or ''. A pick value whose choice was taken away is kept with `stale: true`
  * until it is changed; without that mark a value that is not a choice is refused. Names are unique without regard to case.
+ * formula (0.16 MW.1021): the value is a line of words with {codes} (prop-codes.js); a part with one has its own file version.
  * Limits: 100 fields, name 40 characters, text 200, 60 choices of 60 characters.
  */
 import { t } from './i18n.js';
+import { valueTextOf } from './prop-codes.js';   // 0.16 MW.1021
 
-export const KINDS = ['text', 'number', 'yesno', 'date', 'pick'];
+export { valueTextOf };
+
+export const KINDS = ['text', 'number', 'yesno', 'date', 'pick', 'formula'];   // formula: shown as Worked out (MW.1021)
 export const MAX_FIELDS = 100, MAX_NAME = 40, MAX_TEXT = 200, MAX_CHOICES = 60, MAX_CHOICE = 60;
 export const TEMPLATE_KIND = 'part-property-fields';
 /** The three names the editor offers ready-made; they are ordinary text fields. */
@@ -49,7 +53,7 @@ function cleanValue(field, value) {
   }
   if (typeof value !== 'string') bad('text', { name });
   const s = strip(value);
-  if (kind === 'text') { if (s.length > MAX_TEXT) bad('text_long', { name, max: MAX_TEXT }); return s; }
+  if (kind === 'text' || kind === 'formula') { if (s.length > MAX_TEXT) bad('text_long', { name, max: MAX_TEXT }); return s; }
   if (kind === 'date') { if (s !== '' && !isDate(s)) bad('date', { name }); return s; }
   if (s !== '' && !field.choices.includes(s)) bad('pick', { name, value: s.slice(0, MAX_CHOICE) });
   return s;
@@ -211,12 +215,12 @@ export function loadTemplate(part, fields) {
 
 // ------------------------------------------------------------------------------------------------ reading for lists
 
-/** A field's value as words in a list or a CSV. */
+/** A field's value as words in a list or a CSV. A worked-out one needs its part: valueTextOf(part, f). */
 export const valueText = (f) => (f.kind === 'yesno' ? t(f.value ? 'pprops.yes' : 'pprops.no') : String(f.value));
 
 /** The part's own "Part number" or "Description" ('number' | 'description'), by the English name or the name in the app's language. */
 export function standardText(part, key) {
   const names = [low(ENGLISH[key]), low(readyName(key))];
   const f = fieldsOf(part).find((x) => x.kind !== 'yesno' && names.includes(low(x.name)));
-  return f ? valueText(f) : '';
+  return f ? valueTextOf(part, f) : '';
 }

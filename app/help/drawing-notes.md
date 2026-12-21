@@ -3,7 +3,7 @@ title: Notes, tables, hatching, pictures and symbols on a drawing
 summary: Put notes and leader notes, tables, hatched areas, pictures, welding and surface texture symbols and free lines on a drawing sheet, then copy, paste, align and space them.
 section: tasks
 order: 142
-keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line, favorites, favourites, saved symbol, reuse a symbol, line color, color of hidden lines, visible edges, center lines, section hatching color, print in black
+keywords: note, text, leader note, annotation, annotate, table, formula, hatch, hatching, pattern, picture, image, logo, weld symbol, welding symbol, surface texture, surface finish, roughness, line, sketch on the sheet, rectangle, circle, copy symbols, paste, duplicate, align, space evenly, alignment line, guide line, balloon row, snap to a line, favorites, favourites, saved symbol, reuse a symbol, line color, color of hidden lines, visible edges, center lines, section hatching color, print in black, move table column, column width, row height, cell alignment, header row
 ---
 
 On the drawing sheet the {{ui:Annotate}} menu in the toolbar adds things to the sheet. Choose one, click on the sheet as the status line says, then set it in the right panel. Every change is one step of {{ui:Undo}}. It all works with the mesh kernel, and is printed in the PDF.
@@ -15,14 +15,38 @@ Something that belongs to a view moves with it when you drag the view, change it
 ## Notes and leader notes
 
 - {{ui:Note}}: click where it starts, then type in the panel. Set the text height, a width to wrap at, **Bold** and **Frame**.
-- {{ui:Note with a leader}}: click what it points at on a view, then where the text goes. A leader put on a corner or an edge holds it: when the part changes the leader goes with it. If that edge is gone the note is outlined in red and {{ui:Check drawing}} lists it. The end can be an arrow, a dot or nothing.
+- {{ui:Note with a leader}}: click what it points at on a view, then where the text goes. A leader put on a corner or an edge holds it: when the part changes the leader goes with it. If that edge is gone the note is outlined in red and {{ui:Check drawing}} lists it. The end can be an arrow, a dot or nothing. A leader note, and a symbol on a part's drawing, has {{ui:Attach again}} in its panel (in the lab): click another corner, edge middle or round edge of its view and it holds that, with its text and offset kept. See [Dimensions](topic:drawing-dimensions).
 - Text codes work as in CadCraft: `%%d` degrees, `%%c` diameter, `%%p` plus or minus, `\L` … `\l` underline, `\S1/2;` a stacked fraction, `\H0.7x;` a smaller height. Fonts, colors and italic codes are ignored: the sheet has one font. A whole note has one color (below). Write a backslash as `\\`.
+
+## Codes for values
+
+In the lab. A note, a note with a leader and a typed table cell can show values that follow the part. Type a code in braces, or pick it from {{ui:Insert a value}} under the note's text. The sheet, and the PDF, SVG, PNG, DXF and DWG made from it, show the value; the file keeps the code.
+
+- The title block's values: `{title}`, `{drawn_by}`, `{date}`, `{scale}`, `{sheet}`, `{material}`, `{number}`, `{revision}`, `{company}`, `{checked_by}`, `{approved_by}`, `{size}`, `{mass}`, `{tolerance}`, `{finish}`.
+- `{volume}` and `{area}` (the surface area) of the part's bodies, reference bodies left out, in the drawing's unit with the unit written: to 3 places in millimeters, 4 in inches, or the places set for another unit. They match Measure for the same bodies.
+- `{prop:Name}`: the part's own [field](topic:part-properties), as the Properties panel shows it.
+- `{param:name}`: a parameter's value; a length is in the drawing's unit.
+- `{dia}` and `{sdia}` show the diameter and spherical diameter signs. The other symbol names of a feature control frame are not drawn in a note; they stay as typed.
+
+A code that names nothing stays as typed, braces and all. The sheet shows new values the way the title block's mass does: they are worked out again when the drawing is shown or exported. On an assembly drawing only the title block's values and `{mass}` are filled; property, parameter, volume and area codes stay as typed. Dimension text takes no codes.
 
 ## Tables
 
 {{ui:Table}}: click where its top left corner goes. Give the number of rows and columns and a title, or paste cells from a spreadsheet or a CSV file. Select the table and type in its cells in the panel. A cell that starts with `=` is a formula, for example `=SUM(A2:A4)`. Click in a cell, then add or delete a row or a column there, or set that column's width. The table code is CadCraft's. A drawing table keeps up to 1,500 cells.
 
 On the drawing of a part with [configurations](topic:design-tables), **Table of** can also be **The part’s configurations**: the rows come from the part and the one the sheet shows is marked. The part's own properties can be ticked as columns after the parameters; they read the same in every row. On an assembly drawing the choice is **The placed parts and their configurations**: a row for each part placed, with its quantity and the configuration in use ([Assembly drawing](topic:assembly-drawing)).
+
+**The table on a new drawing by itself.** In the right panel with nothing selected, tick {{ui:New drawings start with the configuration table}}, then make the drawing. The table is put on sheet 1 above the title block, in the same {{ui:Undo}} step as the drawing: a row for each configuration, the parameters that differ between configurations as columns, the one the sheet shows marked. A part with no configurations (or an assembly with no parts placed) gets no table and no message. An assembly drawing gets the table of the placed parts. Only a drawing made after the tick gets it; a drawing that exists is never given one, also when you apply a template. {{ui:Use as my default}} keeps the tick for new drawings in this browser, and a saved template carries it. A template saved without the tick leaves a drawing's own tick as it is. This is in the lab.
+
+In the lab. More for the cell you clicked in:
+
+- {{ui:Move column left}} and {{ui:Move column right}}: the column changes places with its neighbor, with its cells and width. Formulas follow the cells they name.
+- A move is refused, and nothing changes, when it would split a merged cell, or when a formula adds up a range such as `A2:B2` whose columns would no longer stand side by side in the same order. Change the formula first, then move the column.
+- **Height of this row (mm)**: a row is never lower than its text needs.
+- **Alignment of this cell**: nine places from top left to bottom right. **As the table** goes back to the table's own.
+- **Header row**: the row is drawn as a header (centered and bold). The title row is left as it is.
+
+Each is one undo step. The sheet, the PDF and the SVG show the same.
 
 ## Hatching
 
@@ -67,7 +91,7 @@ An alignment line keeps balloons, notes, leader notes, revision tags and symbols
 
 ## Free lines
 
-{{ui:Line}}, {{ui:Joined lines}}, {{ui:Rectangle}} and {{ui:Circle}} draw on the sheet. Choose thick, thin, dashed or chain lines, and arrowheads on a line. A line started on a view snaps to the view's lines. These are drawing lines only: they have no relations or dimensions and do not change the part.
+{{ui:Line}}, {{ui:Joined lines}}, {{ui:Rectangle}} and {{ui:Circle}} draw on the sheet. Choose thick, thin, dashed or chain lines, and arrowheads on a line. A line started on a view snaps to the view's lines. These are drawing lines only: they have no relations and do not change the part. A shape drawn on a view takes dimensions (see [Dimensions to lines you draw](topic:drawing-dimensions)) and they follow it when it moves; a shape drawn on bare paper takes none.
 
 ## Copy, paste, align and space
 

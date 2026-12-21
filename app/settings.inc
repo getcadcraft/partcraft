@@ -47,6 +47,9 @@
   <?php /* 0.16 MW.898 */ ?>
   <label class="shell-check"><input type="checkbox" name="pcHiddenHover"> <?= Lang::e('mw898.label') ?></label>
   <p class="shell-hint-text"><?= Lang::e('mw898.hint') ?></p>
+  <?php /* 0.16 MW.1069 */ ?>
+  <label class="shell-check"><input type="checkbox" name="pcSizesOnClick"> <?= Lang::e('mw1069.label') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('mw1069.hint') ?></p>
 </fieldset>
 <?php /* 0.14 MW.185: view-turn-ui.js fills and stores these */ ?>
 <fieldset data-sec-group="view" class="shell-set" data-pc-move>
@@ -156,6 +159,8 @@
   <legend><?= Lang::e('ui.settings.history') ?></legend>
   <label class="shell-check"><input type="checkbox" name="pcStepPreview"> <?= Lang::e('ui.settings.steppreview') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.steppreview.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcCombinePreview"> <?= Lang::e('ui.settings.combinepreview') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.combinepreview.hint') ?></p>
 </fieldset>
 <fieldset data-sec-group="edit" class="shell-set">
   <legend><?= Lang::e('openlink.set.title') ?></legend>

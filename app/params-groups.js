@@ -11,6 +11,8 @@
  *
  *   readGroups(raw, vars, rawVars)      the file's list, cleaned, and each parameter's `group` taken from the file's own
  *                                       variables (params.js keeps none); a group a parameter names but the list lacks is added
+ *   0.16 MW.1119: a group may carry `parent` (another group's name; written only when set), up to 3 levels. It is for order and
+ *       finding only: a parameter keeps its one plain name. parentOf / childrenOf / depthOf / pathOf / within / setParent / treeOrder.
  *   nameError(part, name, self?)        null, or 'empty' | 'twice' | 'many'
  *   addGroup / renameGroup / removeGroup / moveGroup / setFolded / setGroup   (part, …) change the part; false = nothing to do
  */
@@ -28,6 +30,8 @@ export function readGroups(raw, vars = [], rawVars = []) {
     if (out.length < MAX_GROUPS && name && !out.some((g) => same(g.name, name))) out.push(folded ? { name, folded: true } : { name });
   };
   for (const g of Array.isArray(raw) ? raw.slice(0, MAX_GROUPS * 2) : []) add(cleanName(g?.name), g?.folded === true);
+  const parentWords = new Map();   // group name -> the parent the file wrote (cleaned below)
+  for (const g of Array.isArray(raw) ? raw.slice(0, MAX_GROUPS * 2) : []) { const n = cleanName(g?.name), p = cleanName(g?.parent); if (n && p) parentWords.set(n.toLowerCase(), p); }
   const said = new Map((Array.isArray(rawVars) ? rawVars : []).map((v) => [v?.name, v?.group]));
   for (const v of vars) {
     const name = cleanName(said.get(v.name) ?? v.group);
@@ -36,15 +40,80 @@ export function readGroups(raw, vars = [], rawVars = []) {
     const g = out.find((x) => same(x.name, name));
     if (g) v.group = g.name; else delete v.group;
   }
+  // 0.16 MW.1119: keep a parent only if it names a group of the list and the tree stays loop-free and 3 levels deep at most
+  for (const g of out) {
+    const w = parentWords.get(g.name.toLowerCase()), p = w && out.find((x) => same(x.name, w));
+    if (!p || p === g) continue;
+    g.parent = p.name;
+    if (!treeOk(out)) delete g.parent;
+  }
   return out;
 }
+export const MAX_DEPTH = 3;
+const parentIn = (groups, g) => (g.parent && groups.find((x) => x.name === g.parent)) || null;
+/** true when no group is its own ancestor and no chain is deeper than MAX_DEPTH. */
+function treeOk(groups) {
+  for (const g of groups) {
+    let n = 1, c = g;
+    while ((c = parentIn(groups, c))) { n++; if (c === g || n > MAX_DEPTH) return false; }
+  }
+  return true;
+}
+export const parentOf = (part, name) => { const g = groupsOf(part).find((x) => x.name === name); return (g && parentIn(groupsOf(part), g)?.name) || null; };
+export const childrenOf = (part, name) => groupsOf(part).filter((g) => g.parent === name).map((g) => g.name);
+/** 1 for a top group, 2 inside one, 3 inside that; 0 for a name that is no group. */
+export function depthOf(part, name) {
+  let g = groupsOf(part).find((x) => x.name === name), n = 0;
+  while (g && n <= MAX_DEPTH + 1) { n++; g = parentIn(groupsOf(part), g); }
+  return n;
+}
+/** ['Frame', 'Legs'] for Legs inside Frame (the group last). */
+export function pathOf(part, name) {
+  const out = [];
+  let g = groupsOf(part).find((x) => x.name === name);
+  while (g && out.length <= MAX_DEPTH) { out.unshift(g.name); g = parentIn(groupsOf(part), g); }
+  return out;
+}
+/** The group and every group inside it. */
+export function within(part, name) {
+  const out = [], todo = [name];
+  while (todo.length) { const n = todo.shift(); if (out.includes(n)) continue; out.push(n); todo.push(...childrenOf(part, n)); }
+  return groupsOf(part).some((g) => g.name === name) ? out : [];
+}
+const heightOf = (part, name) => 1 + Math.max(0, ...childrenOf(part, name).map((c) => heightOf(part, c)));
+/** null, or why `name` may not go inside `parent`: 'unknown' | 'same' | 'loop' | 'deep'. parent null / '' = to the top. */
+export function parentError(part, name, parent) {
+  const gs = groupsOf(part);
+  if (!gs.some((g) => g.name === name)) return 'unknown';
+  if (!parent) return parentOf(part, name) ? null : 'same';
+  if (!gs.some((g) => g.name === parent)) return 'unknown';
+  if (parentOf(part, name) === parent) return 'same';
+  if (within(part, name).includes(parent)) return 'loop';
+  if (depthOf(part, parent) + heightOf(part, name) > MAX_DEPTH) return 'deep';
+  return null;
+}
+export function setParent(part, name, parent) {
+  if (parentError(part, name, parent)) return false;
+  const g = groupsOf(part).find((x) => x.name === name);
+  if (parent) g.parent = parent; else delete g.parent;
+  return true;
+}
+/** The groups depth first: each top group in list order, its children after it in list order. A group whose parent is missing is a top one. */
+export function treeOrder(groups) {
+  const names = new Set(groups.map((g) => g.name)), out = [], seen = new Set();
+  const walk = (g) => { if (seen.has(g)) return; seen.add(g); out.push(g); for (const c of groups) if (c.parent === g.name) walk(c); };
+  for (const g of groups) if (!g.parent || !names.has(g.parent)) walk(g);
+  for (const g of groups) walk(g);   // never lose one (a loop that came in by hand)
+  return out;
+}
+const depthIn = (groups, g) => { let n = 1, c = g; while ((c = parentIn(groups, c)) && n <= MAX_DEPTH + 1) n++; return n; };
 
 export function arrange(vars, groups) {
   const favFirst = (list) => [...list.filter((v) => v.fav), ...list.filter((v) => !v.fav)];
   const names = new Set(groups.map((g) => g.name));
   return {
     main: favFirst(vars.filter((v) => !v.group || !names.has(v.group))),
-    groups: groups.map((g) => ({ name: g.name, folded: !!g.folded, vars: favFirst(vars.filter((v) => v.group === g.name)) })),
+    groups: treeOrder(groups).map((g) => ({ name: g.name, folded: !!g.folded, ...(g.parent ? { parent: g.parent } : {}), depth: depthIn(groups, g), vars: favFirst(vars.filter((v) => v.group === g.name)) })),
   };
 }
 /** The variables in listing order. */
@@ -78,20 +147,25 @@ export function renameGroup(part, from, to) {
   const g = groupsOf(part).find((x) => x.name === from), n = cleanName(to);
   if (!g || n === from || nameError(part, n, from)) return false;
   g.name = n;
+  for (const c of groupsOf(part)) if (c.parent === from) c.parent = n;
   for (const v of part.params?.vars || []) if (v.group === from) v.group = n;
   return true;
 }
 /** Delete a group: its parameters become main ones. */
 export function removeGroup(part, name) {
   if (!has(groupsOf(part), name)) return false;
+  const up = parentOf(part, name);   // 0.16 MW.1119: the groups inside it move up one level
+  for (const c of groupsOf(part)) if (c.parent === name) { if (up) c.parent = up; else delete c.parent; }
   const rest = groupsOf(part).filter((g) => g.name !== name);
   if (rest.length) part.paramGroups = rest; else delete part.paramGroups;
   for (const v of part.params?.vars || []) if (v.group === name) delete v.group;
   return true;
 }
 export function moveGroup(part, name, delta) {
-  const list = [...groupsOf(part)], i = list.findIndex((g) => g.name === name), j = i + delta;
-  if (i < 0 || j < 0 || j >= list.length) return false;
+  const list = [...groupsOf(part)], i = list.findIndex((g) => g.name === name);
+  if (i < 0) return false;
+  const sib = list.map((g, k) => k).filter((k) => (list[k].parent || null) === (list[i].parent || null)), si = sib.indexOf(i), j = sib[si + delta];   // among its siblings only
+  if (j === undefined) return false;
   [list[i], list[j]] = [list[j], list[i]];
   part.paramGroups = list;
   return true;

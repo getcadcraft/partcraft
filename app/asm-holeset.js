@@ -21,6 +21,7 @@ import * as A from './assembly.js';
 import * as F from './fastener-stack.js';
 import { makePart } from './shapes/parts.js';
 import { MAX_HOLES, MAX_HOLESETS, forgetHoleSet, readOpts } from './asm-holeset-read.js';
+import { cutView } from './asm-mount-view.js';   // MW.1082: a mount's screws are planned through the member as it is cut
 
 export { holeSetOf } from './asm-holeset-read.js';
 
@@ -101,11 +102,12 @@ function holesNow(asm, builds, world, set) {
 
 const without = (asm, set) => ({ ...asm, instances: asm.instances.filter((i) => !set.id || i.hs !== set.id) });
 
-export function planSet(asm, builds, world, set) {
+/** `cutBuilds` (MW.1082, a mount's set): the copies as the assembly cuts leave them; the stack then reads their holes and may cross a hollow member. */
+export function planSet(asm, builds, world, set, cutBuilds = null) {
   const holes = holesNow(asm, builds, world, set);
   if (!holes) return null;
-  const bare = without(asm, set);
-  return holes.map((h) => ({ key: h.key, plan: F.planStack(bare, builds, world, h, set.opts) }));
+  const v = cutView(without(asm, set), builds, world, cutBuilds);
+  return holes.map((h) => ({ key: h.key, plan: F.planStack(v.asm, v.builds, world, cutBuilds ? { ...h, bridge: true } : h, set.opts) }));
 }
 
 const itemSig = (plan) => plan.items.map((i) => [i.role, i.family, i.size, i.length || '', i.thread || '', i.clearance ?? ''].join(',')).join(';');
@@ -169,10 +171,10 @@ function apply(asm, world, set, plans) {
   return changed;
 }
 
-export function addHoleSet(asm, builds, world, { inst, seed, holes = 'pattern', off = [], opts = {}, name = '' }) {
+export function addHoleSet(asm, builds, world, { inst, seed, holes = 'pattern', off = [], opts = {}, name = '', cutBuilds = null }) {
   if ((asm.holeSets?.length || 0) >= MAX_HOLESETS) throw new Error(t('mw232.holes.err_too_many', { max: MAX_HOLESETS }));
   const set = { id: 'h' + asm.seq++, name: '', inst, seed, holes, off: [...off], opts: readOpts(opts), items: [] };
-  const plans = planSet(asm, builds, world, set);
+  const plans = planSet(asm, builds, world, set, cutBuilds);
   if (!plans?.some((p) => p.plan.ok && !set.off.includes(p.key))) throw new Error(t('mw232.holes.err_none'));
   set.name = name || t('mw232.holes.default_name', { name: asm.instances.find((i) => i.id === inst).name }).slice(0, 60);
   (asm.holeSets ||= []).push(set);
@@ -186,23 +188,24 @@ const buildId = (b) => { if (!buildIds.has(b)) buildIds.set(b, ++serial); return
 const seen = new WeakMap();   // set → what its last plan was made from
 
 /** What a set's plan depends on: its choices and every other part's shape and place seen from the part with the holes. */
-function signature(asm, builds, world, set) {
+function signature(asm, builds, world, set, cutBuilds = null) {
   const W = world.get(set.inst);
   if (!W) return null;
   const inv = A.rigidInverse(W), out = [JSON.stringify([set.opts, set.off, set.holes, set.items.map((i) => i.insts)])];
   for (const i of asm.instances) {
     if (i.hs === set.id) continue;
-    const b = builds.get(i.part);
+    const b = (cutBuilds && cutBuilds.get(i.id)) || builds.get(i.part);
     if (!b?.mesh || !world.get(i.id)) { if (asm.parts[i.part]?.part.stdPart) continue; return null; }
     out.push(i.id + ':' + buildId(b) + ':' + V.matMul(inv, world.get(i.id)).map((v) => v.toFixed(6)).join(','));
   }
   return out.join('|');
 }
 
-export function syncHoleSets(asm, builds, world) {
+export function syncHoleSets(asm, builds, world, cutBuilds = null) {
   let changed = false;
   for (const set of asm.holeSets || []) {
-    const sig = signature(asm, builds, world, set);
+    const cb = cutBuilds && asm.mounts?.some((m) => m.set === set.id) ? cutBuilds : null;   // MW.1082
+    const sig = signature(asm, builds, world, set, cb);
     if (sig === null || seen.get(set) === sig) continue;
     if (set.repeat) {   // 0.14 MW.557
       const now = repeatHoles(asm, builds, set);
@@ -210,7 +213,7 @@ export function syncHoleSets(asm, builds, world) {
       if (applyRepeat(asm, world, set, now)) changed = true; else seen.set(set, sig);
       continue;
     }
-    const plans = planSet(asm, builds, world, set);
+    const plans = planSet(asm, builds, world, set, cb);
     if (!plans) continue;
     if (apply(asm, world, set, plans)) changed = true; else seen.set(set, sig);
   }

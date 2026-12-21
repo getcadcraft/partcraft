@@ -3,7 +3,7 @@ title: Make toolpaths and G-code (Manufacture)
 summary: Set up stock and a work origin, choose tools, add face, pocket, contour, drill and chamfer operations by picking faces (pocket and contour also from the shapes of a sketch or a DXF, with no solid), finish the whole model in 3D (parallel, scallop), simulate the stock against the model for gouges and cycle time, and download G-code from one of the three built-in posts or one you edit yourself.
 section: tasks
 order: 140
-keywords: fixture, fixtures, workholding, vise, vice, clamp, step clamp, block, vise around the stock, fixture library, fixture collision, tool holder, holder collision, stickout, shank, holder from part, collet chuck, pattern of the setup, pattern of toolpaths, several parts, multiple parts, vise row, parts in a row, nest of the same part, places, cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time, simulator window, simulation window, pop out, second window
+keywords: one way facing, unidirectional, long side, hole order, drilling sequence, spot drill, chamfer diameter, countersink with a drill, fixture, fixtures, workholding, vise, vice, clamp, step clamp, block, vise around the stock, fixture library, fixture collision, tool holder, holder collision, stickout, shank, holder from part, collet chuck, pattern of the setup, pattern of toolpaths, several parts, multiple parts, vise row, parts in a row, nest of the same part, places, cut from a drawing, DXF, sketch, 2D, sheet, sign, letters, cut out, back and forth, raster, zigzag, detail bit, corner cleanup, two tools, exact step, step for the shop, work coordinates, cam handoff, parallel, scallop, 3d finishing, finishing, ball nose, tool library, edit post, custom post, post editor, adaptive, adaptive clearing, constant engagement, trochoidal, hsm, high speed machining, manufacture, CAM, toolpath, G-code, NC, CNC, mill, milling, pocket, contour, profile, facing, drill, peck, G83, G81, G73, chamfer, stock, work offset, G54, post processor, GRBL, LinuxCNC, feeds and speeds, simulation, gouge, cycle time, simulator window, simulation window, pop out, second window
 ---
 
 The Manufacture workspace turns the part into toolpaths and writes them as G-code. Most operations are **2.5-axis** milling: the tool stays vertical, walls are cut straight down and floors flat. **3D rough** and **Rest** clear curved parts in 3D ([3D roughing and rest machining](topic:rough-3d)); **Parallel** and **Scallop** finish them ([3D finishing](topic:finish-3d)). On a machine with rotary axes any operation can have a tilted tool, and two operations move the rotary axes while cutting ([4- and 5-axis machining](topic:multi-axis)). There are operations for a lathe ([Turning](topic:turning)) and for a touch probe ([Probing](topic:probing)). It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
@@ -33,6 +33,18 @@ To test a part for machinability before you start (inside corners against the cu
 
 Spindle speed and feed come from the material: n = 1000 × cutting speed / (π × diameter), feed = n × flutes × chip load (drills: n × feed per rev). The numbers are conservative starting values from published ranges, not tuned for your machine; type your tool maker's cutting speed, chip load, rpm or feed to override them. When the speed passes the machine's maximum it is held there and the feed follows, keeping the chip load.
 
+## Your cutting materials
+
+In the lab build: if your shop cuts a material faster or slower than our starting values, keep your own. On the {{ui:Setup}} tab, **Your cutting materials** keeps a list in this browser, like your machines:
+
+- {{ui:New}} starts from the ready material you choose in **New one starts from**; {{ui:Copy}}, {{ui:Edit}} and {{ui:Delete}} work on the list. {{ui:Save to file}} and {{ui:Read file}} move the list to another computer; reading merges by name and asks before it replaces a material with the same name. A file with a value out of range or a missing name is refused entry by entry, with a message, and a file of more than 200 entries is cut at 200.
+- **Cutting speed** is the speed of a carbide end mill in meters per minute (HSS tools use 0.35 of it). **Chip load per tool diameter** times the tool's diameter gives the chip load per tooth, kept between **smallest** and **largest**. **Drilling speed** is a share of the cutting speed, and **Drill feed per turn per diameter** gives the feed per revolution of a drill. The boxes use the part's unit, like the Tools tab.
+- Pick it under **Material**, after the ready six. Every operation's spindle speed and feed, the Tools tab and the setup sheet follow it, and the note under the speeds says "From your cutting material". A tool's own typed rpm, cutting speed or feed still wins, and the machine's highest speed and feed still apply.
+- The values are your own: we do not check them against any tool maker's chart. They drive a real spindle, so try them on scrap first.
+- The part keeps a copy, so it opens and cuts the same on a colleague's computer. There the list shows "(name), from this part" and **Keep in my list** saves it. Editing a material the open part uses asks **Use the changed values in this part**: Yes changes the part in one {{ui:Undo}} step; No leaves the part as it is. An older version of the app opens the part and cuts with the ready material it started from.
+
+This is the cutting table only; it is not the material of the part (density, strength).
+
 ## Tool holders
 
 On the **Tools** tab a milling tool or a drill can carry a holder. {{ui:Add holder}} starts one; give it:
@@ -55,6 +67,8 @@ A new holder starts as one cylinder 40 mm across and 40 mm long, with a stickout
 3. Add a {{ui:Pocket}} operation on the pocket's floor with that tool, set its step-down to 10 and choose {{ui:Simulate}}.
 4. The operation warns that the holder hits, and names a stickout that clears it (about 41 mm here: the pocket depth plus the stock on top). The moves that hit are red.
 5. Set the stickout to that figure and {{ui:Simulate}} again: the warning is gone.
+
+The warning has a **Set stickout to …** button with that figure: one click sets it and makes the toolpaths again ([Fix buttons](topic:manufacture#fix-buttons)).
 
 A real tool may not stick out that far safely. If it cannot, use a longer or thinner holder, or a longer tool.
 
@@ -98,7 +112,7 @@ Each toolbar button adds an operation and, where it needs geometry, starts picki
 
 | Operation | Pick | What it does |
 |---|---|---|
-| {{ui:Face}} | nothing | Zig-zag passes over the whole stock, past its edges, down to the model's top |
+| {{ui:Face}} | nothing | Zig-zag passes over the whole stock, past its edges, down to the model's top. **Direction**: **Along X**, **Along Y** or **Along the long side** (X when the stock is at least as long in X as in Y, else Y; it follows a changed stock). Tick **One way** to cut every pass the same way, from the low end toward the high end (toward +X or +Y): after each pass the tool lifts to the retract height (the clearance height when the retract height is not above the stock), goes back and feeds down again outside the stock. It takes longer |
 | {{ui:Pocket}} | a flat floor face, a round hole, a closed chain of edges, or shapes of a sketch | Clears the region in offset passes inside-out (or back and forth), at each step-down; islands (faces standing up inside the floor) are left; a floor open all round (nothing higher outside it) is cleared out to the stock edge |
 | {{ui:Adaptive}} | the same as Pocket | Clears the same region in passes that each cut a set width (**Engagement**, a fraction of the diameter), so the cutter never takes a full-width slot, even in corners; it goes in by a helix and finishes the walls at each level. Narrow cuts allow a deeper step-down and a higher feed |
 | {{ui:Contour}} | a flat face (its outline), a round face, edges, or shapes of a sketch | Follows the outline offset by the tool radius, outside or inside (or on the line, for a sketch shape or by setting **Side**), with a lead-in and lead-out (see "Lead-in, lead-out and the start point" below) and optional tabs. A line of edges that does not close is cut on its left or right, or on the line: see "Open outlines, steady ramp and sides" below |
@@ -148,6 +162,18 @@ A lead stays on the air side. When you choose a kind or a start point, each lead
 
 A job saved earlier, with both leads left at **Arc** and no picked start, is cut as before. The two settings have no effect with **Ramp all the way down** or on a cut **On the line**.
 
+### Drill every hole of the part
+
+**Drill all holes** (beside Drill in the toolbar, and at the top of the Add operation list) makes the Drill operations a part's holes call for, one per hole size, in one step.
+
+1. Press **Drill all holes**. A box lists each size of round hole along the tool axis: how many there are, whether they go through and how deep the deepest is, the thread sizes whose tap drill that size is, and the drill that will be used.
+2. Leave a size ticked to make its operation, or untick it. A size that already has a Drill operation (its diameter range holds the size, or its picked holes are all of that size) says **has an operation** and starts unticked.
+3. Press **Make**. Each ticked size becomes a Drill operation named with the size ("Drill 6.8"), set to every hole of that size, after the last operation of the side that is open. The first new operation is selected. One Undo takes back the operations and the new drills together.
+
+The drill is the first of these: a drill of that diameter (within 0.01 mm) already in this part (**from this part**), then one in your tool library (**from your library**, a copy that keeps its name and feeds), then **new**, a drill of that size with flutes long enough for the deepest hole. A line marked with a warning has a drill whose flutes are shorter than the hole; the operation is still made and shows the usual note.
+
+It does not make center drilling, tapping or counterbores, and it does not list holes on other sides of the part: choose the side first. A counterbored or countersunk hole is two or more round faces on one axis, and each diameter is listed as a size of its own.
+
 ### Drilling: dwell, pecks and hole sizes
 
 - **Dwell at the bottom (s)**: the drill waits at the bottom of each hole. 0, the default, writes the program as before. How each post writes it: the Fanuc-style post uses G82 with P in milliseconds for plain drilling and G4 P in milliseconds after a written-out hole; LinuxCNC uses G82 with P in seconds, or G4 P in seconds; GRBL writes G4 P in seconds; the conversational post puts the seconds in the cycle definition (Q211), or calls CYCL DEF 9 after a written-out hole. These follow the controls' published manuals and **have not been run on a machine**: check the unit of P on your control before you cut.
@@ -155,7 +181,10 @@ A job saved earlier, with both leads left at **Arc** and no picked start, is cut
 - **Tip through.** With **Full diameter through** ticked (the default), a through hole is drilled past the breakthrough by the length of the drill point, half the diameter divided by the tangent of half the point angle, so the full diameter comes out the far side. The panel says how far that is. A blind hole is drilled to its floor and no further; make any older program with blind holes again, since it could run deeper than the model.
 - **Holes from diameter** and **Holes up to diameter** drill every round hole along the tool in that range (0 leaves that end open). Faces you picked take their place. **Hole sizes in the part** lists each diameter, how many there are, which are in range and the threads that diameter is the tap drill for (metric coarse, UNC, UNF and BSW; inch sizes by the major diameter less one pitch, within 0.1 mm).
 
-A part that uses a lead kind, a picked start, a dwell, a shrinking peck or a diameter range cannot be opened by an older PartCraft, which would drop them.
+- **Hole order.** **Shortest travel** (the default) takes the nearest hole next, starting from the stock's front-left corner. **Rows along X** and **Rows along Y** run one row (or column), then the next one the other way; holes within 0.5 mm of each other across the row count as one row. **As picked** follows the order you clicked the holes; holes chosen by a diameter or a range, and dowel holes, have no picked order, so the shortest travel is used and the panel says so. **Travel between holes** adds up the straight moves for the order chosen.
+- **Chamfer diameter** (0, the default, is off) is for a spot drill or another drill with a point: each hole is cut only until the point is that wide at the hole's top, so the depth below the top is the length of the drill point times the chamfer diameter divided by the tool diameter (a 10 mm 90° spot drill and 6 mm: 3 mm deep). It is a plain cycle (G81, or G82 with a dwell): the cycle choice, pecks and **Full diameter through** are not used. Make it wider than the hole to leave a chamfer on the rim. A tool with a flat end gets a warning and drills as usual; a chamfer wider than the tool is refused. This **has not been run on a machine**.
+
+A part that uses a lead kind, a picked start, a dwell, a shrinking peck, a diameter range, **Along the long side**, **One way**, a hole order or a chamfer diameter cannot be opened by an older PartCraft as it is: it refuses it or drops the setting.
 
 ### Tabs where you want them
 
@@ -234,7 +263,7 @@ Toolpaths are made again after every change (the part's too). {{ui:Simulate}} al
 
 ### See the finished part
 
-With the playback at the end, **Show finished part** draws the part's own surface, the board's frame round the cut channel and the tab bridges as clean solids. It shows the model, not a measure of the cut. **Play**, the slider or any change brings the simulated stock back. It is shown for contours cut outside.
+With the playback at the end, **Show finished part** draws the part's own surface, the board's frame round the cut channel and the tab bridges as clean solids. It shows the model, not a measure of the cut. **Play**, the slider or any change brings the simulated stock back. It is shown for contours cut outside and inside. A contour cut inside the part shows as an opening through the part, with its own tab bridges; the piece that drops out is not drawn. In a two-sided job, each pin that was accepted shows as a round hole of the pin diameter through the frame and as a dark ring down to the pin depth below the stock; a refused pin is not drawn.
 
 The stock is a height map of the top (a Z-map), so it cannot show undercuts. Drag **Playback** to move the tool along the program. In the view, feed moves are solid and rapids dashed, one color per operation.
 
@@ -270,6 +299,8 @@ There can be up to 200 places, each no further than 5000 mm from the first. X an
 In the G-code each copy stands under the operation's comment and one naming its place, for example `(Place 2 of 4, X60 Y0)`. The moves are the ones worked out for one part, shifted: nothing is calculated again, so tabs, rest machining and corner reliefs come along. {{ui:Order by tool}} orders the operations of one part; its count of tool changes does not include the places.
 
 **Probing** is run once, on the part where it stands, even if that place is switched off. A **manual G-code step** is written once with every operation at all places, and once for each place with each place finished first.
+
+When two places overlap, the warning has a **Set spacing to …** button for rows and columns: the part's box, the largest cutter of the program and 1 mm. Typed places have no button. See [Fix buttons](topic:manufacture#fix-buttons).
 
 **Stock and work zero.** With **Offsets round the part** the stock grows to one box round every place, switched off ones too. A typed (fixed) stock keeps the size you typed and is centered on the places; if a part lies outside it, a warning names the places, and {{ui:Post}} still works. Toolpaths such as facing are worked out for one part's piece of stock (the part and the Side offset) and repeated. A work zero taken from the stock (a corner or the middle of it) is that of the whole stock, the one you can touch off on the plate; **Model origin** and **Model top, center** stay on the first part. A warning also appears when two places overlap.
 
@@ -338,6 +369,20 @@ Every file starts with comments for the program, stock, work offset and tools. C
 - **Fast moves through stock**: a rapid move passes through material.
 - **Beyond the machine**: with a machine chosen, a move leaves its travel or a rotary limit ([The travel check](topic:manufacture#the-travel-check)).
 
+### Fix buttons
+
+A few warnings name the value that clears them. Beside such a warning stands a small button with the words and the figure, shown in the part's unit. Press it and the change is made and the toolpaths are made again, the status line says what changed, and one {{ui:Undo}} brings the old value back. Nothing is changed without your click, and there is no button that fixes everything at once.
+
+- **Set stickout to …**: the holder hits ([Tool holders](topic:manufacture#tool-holders)). The figure is the one the warning names, rounded up to 0.5 mm. The line that says a holder cannot be set that long, and the one about the shank, have no button.
+- **Set flute length to …**: a hole, contour or pocket is deeper than the tool's flutes. The app asks first, with Cancel as the way out: change the length only when the real tool has flutes that long, or the toolpaths will tell you something untrue.
+- **Set spacing to …**: places of a pattern overlap ([The same part at more places](topic:manufacture#the-same-part-at-more-places)). Rows and columns only.
+- **Set overlap to …**: a two-sided job with a ball cutter ([Cut a part from both sides](topic:manufacture#cut-a-part-from-both-sides)).
+- **Use the machine's … mm/min** and **Move to pocket …**: the travel check ([The travel check](topic:manufacture#the-travel-check)). The pocket is the lowest number that no tool of the part uses; with none free there is no button.
+
+A tool change is made to the tool in this part only, never to your library. When other operations use the same tool, the button's tip names them. If you changed the tool or the setup after the warning was made, the button says the warning is out of date: make the toolpaths again.
+
+A **gouge** and a **hit on a vise, clamp or block** have no button: the right change is yours to judge.
+
 {{ui:Show}} selects the first operation with a problem. {{ui:Post anyway}} writes the program as usual, with one comment at its top saying how many findings were open. Operations with an error are left out of the program, as before, and switched off operations are not counted.
 
 If the operations, tools, setup or part changed after the toolpaths were made and they are still being made again (or could not be), the box says the toolpaths are older than the operations, with {{ui:Make toolpaths}} and {{ui:Post anyway}}. A program the simulation did not check (cut from a sheet with no solid, for one) is not held; the message after posting says it was not checked.
@@ -395,6 +440,7 @@ Choose a machine in **My machine**, above the material and post. It fills the po
 
 With a machine chosen, {{ui:Simulate}} also checks the program against it, under the simulation. Machine coordinates run from 0 to the travel on each axis. Say where the work origin sits on the machine in the **Work origin on the machine** fields; left blank, the stock is centred on the table in X and Y and the highest point the program reaches sits at the top of Z. The check lists:
 
+- A line about a feed above the machine's highest has **Use the machine's … mm/min**, and a line about a tool number above the tool pockets has **Move to pocket …** ([Fix buttons](topic:manufacture#fix-buttons)).
 - each operation whose moves leave the travel, with the axis and by how much (arcs are followed along their length);
 - tool numbers above the number of pockets;
 - spindle speeds above the machine's highest (the program already holds them at it: this adds the line) and feeds above its highest;
@@ -403,6 +449,16 @@ With a machine chosen, {{ui:Simulate}} also checks the program against it, under
 Click a line and the playback goes to the first move that does it. With no machine chosen there is no check and no message. The posted G-code is not changed by any of this beyond what the chosen post already does.
 
 The check looks at where the tool tip is in work coordinates. It does not model a table that turns and carries the part with it, the holder, the spindle or the machine itself, and **none of it has been run on a machine**.
+
+### The table in the picture
+
+With a machine chosen, the simulation also draws that machine's **table** under the stock, in the picture and in the simulation window: a gray slab, a little see-through, as big as the machine's X and Y travel and at least 20 mm thick, with a thin box above it as high as the Z travel. The table's top is at the lowest point of the stock and of any vise, clamp or block, so a vise stands on it and with no fixture the stock lies on it. The stock is put where the travel check puts it: centred on the table in X and Y unless you typed a work origin on the machine, and the picture follows what you type.
+
+When the stock or a fixture hangs over the table edge, a line under the simulation says what, which side (X-, X+, Y- or Y+) and how far, for instance "The stock is 12 mm over the table edge at X+." It is a warning only: it does not hold back posting.
+
+The switch **Show the machine table**, with the other simulation switches, turns the table and the box off in both views. It is on at first, it is kept in this browser and not in the part, and turning it on again needs no new simulation. With no machine chosen, or a lathe, nothing is drawn. The views still fit the stock, not the table, so a large table runs past the edge of the picture.
+
+This is a picture, not a check. The spindle head, columns, rotary tables and the machine's enclosure are not drawn, and nothing is checked against them. A rotary table on the table side is not drawn either: the table is flat. With a two-sided setup the table is hidden while side B is shown turned over.
 
 ## Send the program to a machine
 

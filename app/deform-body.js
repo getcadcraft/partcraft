@@ -34,6 +34,7 @@ const label = (key) => ({ get label() { return t('deform.field.' + key); } });
 registerParamField('deform', 'lo', { ...label('lo'), kind: 'length', min: -1e5, max: 1e5 });
 registerParamField('deform', 'hi', { ...label('hi'), kind: 'length', min: -1e5, max: 1e5 });
 registerParamField('deform', 'amount', { ...label('amount'), kind: 'number', min: -1e5, max: 1e5 });
+registerParamField('deform', 'radius', { ...label('radius'), kind: 'length', min: 1e-3, max: 1e6 });   // 0.16 MW.1094: a bend given by its radius
 registerParamField('deform', 'fineness', { ...label('fineness'), kind: 'length', min: 0, max: 1e5 });
 
 const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -43,13 +44,62 @@ export const DEFORM_AMOUNT = {
   taper: { unit: 'factor', min: 0.01, max: 100 }, bulge: { unit: 'factor', min: 0.05, max: 100 }, stretch: { unit: 'factor', min: 0.55, max: 100 },
   flow: { unit: 'deg', min: -3600, max: 3600 },   // 0.15 MW.614: the twist from the start of the curve to its end
 };
+/** 0.16 MW.1094: a bend given by its radius (by: 'radius')? */
+export const bendByRadius = (f) => f.kind === 'bend' && f.by === 'radius';
+const BEND_MAX = DEFORM_AMOUNT.bend.max;
+/** 0.16 MW.1094: the angle (degrees, signed like `amount`) a bend by radius takes: (hi − lo) / radius in radians; symmetric halves take half each, the whole is the same.
+ * A bend by angle: its amount. NaN when the radius or limits are not numbers. */
+export function bendAngle(f) {
+  if (!bendByRadius(f)) return f.amount;
+  const deg = (((f.hi - f.lo) / f.radius) * 180) / Math.PI;
+  return f.amount < 0 ? -deg : deg;
+}
+/** 0.16 MW.1094: the radius that gives `angle` (degrees, sign ignored) over lo…hi, kept inside the field's range. */
+export const radiusForAngle = (lo, hi, angle) => Math.min(1e6, Math.max(1e-3, ((hi - lo) / ((Math.abs(angle) * Math.PI) / 180))));
+/** 0.16 MW.1094: the feature with `amount` taken from the radius when the bend is by radius (the map, the reach and the handles read amount). Same object otherwise. */
+export function deformEff(f) {
+  if (!bendByRadius(f)) return f;
+  const a = bendAngle(f);
+  return Number.isFinite(a) ? { ...f, amount: a } : f;
+}
+/** 0.16 MW.1094: keep `amount` in step with a bend by radius (so an earlier release reads a plain angle bend). Call after changing lo, hi or radius. */
+export function syncBend(g) { if (bendByRadius(g)) { const a = bendAngle(g); if (Number.isFinite(a)) g.amount = a; } }
+/** 0.16 MW.1094: what the step refuses on top of the numbers being valid: { key, vars } or null. A radius that needs more than the bend's largest angle. */
+export function deformRefusal(f) {
+  const key = deformProblem(f);
+  if (key) return { key, vars: {} };
+  if (bendByRadius(f)) {
+    const ang = Math.abs(bendAngle(f));
+    if (ang > BEND_MAX + 1e-9) return { key: 'deform.err.radius_turn', vars: { radius: String(+f.radius.toFixed(4)), angle: String(+ang.toFixed(2)), max: String(BEND_MAX), least: String(+(Math.ceil(radiusForAngle(f.lo, f.hi, BEND_MAX) * 1000) / 1000).toFixed(3)) } };
+  }
+  return null;
+}
+/**
+ * 0.16 MW.1094: wrap round a picked line. axis = { origin, axis } the deform's own axis line; line = { p, d } the picked line. The line must be square to the axis
+ * (within 1°) and not cross it. → { radius, turn } (turn: degrees about the axis from the frame's own `a` to the side the line lies, −180…180) or { error: 'square' | 'cross' }.
+ */
+export function wrapFromLine({ origin, axis }, { p, d }) {
+  const w = unit(axis), dl = unit(d);
+  if (Math.abs(dot(w, dl)) > Math.sin(Math.PI / 180)) return { error: 'square' };
+  const q = sub(p, origin), v = sub(q, [w[0] * dot(q, w), w[1] * dot(q, w), w[2] * dot(q, w)]);   // the line's anchor, across the axis
+  const dp = unit(sub(dl, [w[0] * dot(dl, w), w[1] * dot(dl, w), w[2] * dot(dl, w)]));
+  const c = sub(v, [dp[0] * dot(v, dp), dp[1] * dot(v, dp), dp[2] * dot(v, dp)]), radius = Math.hypot(c[0], c[1], c[2]);
+  if (!(radius > 1e-6)) return { error: 'cross' };
+  const fr = deformFrame(w, 0), b0 = cross(w, fr.a);
+  let turn = (Math.atan2(dot(c, b0), dot(c, fr.a)) * 180) / Math.PI;
+  if (turn <= -180) turn += 360;
+  return { radius, turn };
+}
+
 /** The one thing wrong with the numbers, as a language key, or null. */
 export function deformProblem(f) {
   if (!DEFORM_KINDS.includes(f.kind)) return 'deform.err.kind';
   if (!fin(f.lo, -1e5, 1e5) || !fin(f.hi, -1e5, 1e5)) return 'deform.err.limits';
   if (!(f.hi > f.lo)) return 'deform.err.limits_order';
   const a = DEFORM_AMOUNT[f.kind];
-  if (!fin(f.amount, a.min, a.max)) return a.unit === 'deg' ? 'deform.err.angle' : 'deform.err.factor_' + f.kind;
+  if (f.by !== undefined && f.by !== 'angle' && !(f.by === 'radius' && f.kind === 'bend')) return 'deform.err.by';
+  if (bendByRadius(f)) { if (!fin(f.radius, 1e-3, 1e6)) return 'deform.err.radius'; }   // the angle it gives is checked by deformRefusal (a refused radius can be saved)
+  else if (!fin(f.amount, a.min, a.max)) return a.unit === 'deg' ? 'deform.err.angle' : 'deform.err.factor_' + f.kind;
   if (f.turn !== undefined && !fin(f.turn, -3600, 3600)) return 'deform.err.turn';
   if (f.fineness !== undefined && f.fineness !== 0 && !fin(f.fineness, 1e-3, 1e5)) return 'deform.err.fineness';
   if (f.kind === 'flow') {   // 0.15 MW.614
@@ -68,6 +118,7 @@ export function readDeform(f, g, c) {
     g.curve = f.curve === undefined || f.curve === null ? [] : R.list(f.curve, R.pathItem, 200, 'model.file.list.the_path');
     g.fit = f.fit === 'stretch' ? 'stretch' : 'keep';
   }
+  if (f.kind === 'bend' && f.by === 'radius') { g.by = 'radius'; g.radius = f.radius; const a = bendAngle(g); if (Number.isFinite(a)) g.amount = a; }   // 0.16 MW.1094
   need(deformProblem(g) === null, 'deform.file.bad.values');
 }
 export const usesDeform = (part) => part.features.some((f) => f.type === 'deform');

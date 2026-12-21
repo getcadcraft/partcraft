@@ -155,6 +155,14 @@ These three are in the lab build. They follow no standard and have no size list:
 
 A thread cannot be built when the groove is as wide as the pitch, when it is too narrow for the flanks, or when the depth is half the face's radius or more. The panel says which, with the number.
 
+### Print 90°: a thread that prints without supports
+
+**Print 90°** is a fourth shape of this kind, made for printing. It is a symmetric V whose two flanks are each 45° to the axis, so the steepest overhang of the printed thread is 45° whichever way up the part is printed, and a printer draws it without supports. Empty boxes take PartCraft's own proportions: a depth of 0.375 × the pitch, and a crest flat and a root flat of an eighth of the pitch each. The panel reads the depth and the two flats. This shape follows no standard.
+
+- **Depth** typed moves the flats (they stay equal unless you also type a **Groove width**). A depth the pitch cannot hold, because the two flanks would need more than the pitch, is refused with the numbers.
+- The diameter comes from the face and a bore is the hole to be threaded, as for the shapes above: a Ø20 shaft with a pitch of 3 takes a bore of Ø17.75, whose thread is Ø20.
+- The **Clearance** moves a 45° flank sideways as it moves the profile in or out, so a printed pair has a gap on both flanks: the clearance times the square root of 2 measured square to the flank (0.1 mm of clearance on both parts leaves a gap of 0.14 mm).
+
 ### Example: a vise screw
 
 1. Sketch a circle of ⌀20 mm and extrude it 40 mm.
@@ -165,6 +173,8 @@ A thread cannot be built when the groove is as wide as the pitch, when it is too
 ## Several starts
 
 **Starts** works with every form. The thread then has that many grooves side by side, and one turn moves the screw by the **lead**: pitch × starts. A jar lid with four starts closes in a quarter of the turns. The drawing note says both, such as "M20×2.5 (2 starts, lead 5) - 6g, thread 40 long".
+
+**How steep:** the lead angle at the outside diameter, atan(lead ÷ (π × diameter)), may be at most 45°, so the lead may be at most π × the diameter (62.8 mm on a Ø20 thread). A worm-like thread of Ø20, pitch 5 and 8 starts has a lead of 40 mm (about 32°) and builds, with the matching bore. Pitch 8 with 8 starts (lead 64) is refused, in words that name the lead, the diameter and the largest lead allowed. Every form (metric, trapezoidal, square, buttress and round), shaft and bore, right and left hand, builds up to the limit, and a shaft and its bore with the same clearance do not overlap. A size of your own is refused at the same lead.
 
 ## End a thread in a relief groove
 
@@ -192,6 +202,18 @@ A modeled thread follows the standard basic profile: ISO 68-1 for metric threads
 - **0** is the standard profile, for parts that are machined or for checking a fit.
 
 A bolt and a nut with the same clearance never touch along their flanks: the gap between them is twice the clearance, all round. On a square or buttress thread, whose flanks stand square or nearly square to the axis, a modeled bore also moves each flank by the clearance along the axis; the shaft keeps the groove width as given. A printed pair of these shapes has not been tried yet.
+
+### Model to the class
+
+For an ISO metric size (a size from the list, or a size of your own of the metric form), tick **Model to the class** under **Modeled thread**. The thread is then made at the middle of its tolerance class instead of at the basic profile: the pitch diameter at the middle of its limits (the whole profile moves), and the crest flat adjusted so that the major diameter of a shaft, or the minor diameter of a bore, is at the middle of its own limits. Type the class in **Class** (shaft: 6g, 6h, 4h, 6e, 8g; bore: 6H, 5H, 7H, 6G; a class of two parts, such as 4g6g, is read as pitch diameter then crest). Left empty it is 6g for a shaft and 6H for a bore, or the class of your own size. A class the table does not know is refused in words that list what can be typed. A shaft class given to a bore is turned to the bore's letter (6g becomes 6G).
+
+The panel shows the limits used and the diameters made, for example for an M10 shaft in 6g: major diameter 9.968 to 9.735 and pitch diameter 8.994 to 8.861, made at 9.852 and 8.928; for a bore in 6H: minor diameter 8.376 to 8.682 and pitch diameter 9.026 to 9.202, made at 8.529 and 9.114. All are in millimeters, whatever the unit shown.
+
+- The limits are worked out from the standard's formulas; they were not checked against the standard's tables and can differ from them by a few micrometers. For inspection use the standard's tables.
+- The **Clearance** (print gap) is applied on top of the class, after it. A part meant for machining wants a clearance of 0: nothing changes it for you.
+- The rounded root of a real thread is not modeled; the minor diameter of a shaft follows the profile.
+- Off, the thread is the basic profile as before. The switch is saved with the part; an older PartCraft that does not know it reads the part and builds the basic profile.
+- It is not available for the other families or the shapes above. Exact Solids does not model threads; its cosmetic thread keeps the callout.
 
 A part can have one **Print clearance** (**Export › Check for 3D printing**): threads with **Follow the part** ticked, as new ones are, take it, and a number you type on a thread is that thread's own. See [Get a part ready for 3D printing](topic:print-3d), which also has the gap ladder that finds the number.
 
@@ -223,8 +245,9 @@ It applies to STL, 3MF, STEP, OBJ, GLB, PLY and FBX from the Export menu, one bo
 
 For a size the lists do not have, click **Your sizes…** beside **Size** in the Thread panel.
 
-- **Add:** give the size a **Name**, a **Form** (ISO metric, trapezoidal, UNC, UNF, Whitworth or Acme), the **Major diameter** in mm, the **Pitch** (in mm, or in threads per inch), the number of **Starts** and, if you like, a **Note**. Names must be different from each other and from the built-in sizes. **Change** and **Remove** are on each row.
-- **Refused with the reason:** a pitch that is not smaller than the diameter (the lead, pitch times starts, too), and a thread depth that leaves too little core.
+- **Add:** give the size a **Name**, a **Form** (ISO metric, trapezoidal, UNC, UNF, Whitworth or Acme), the **Major diameter** in mm, the **Pitch** (in mm, or in threads per inch), the number of **Starts**, a **Class on a shaft** and a **Class in a bore** (each is optional) and, if you like, a **Note**. Names must be different from each other and from the built-in sizes. **Change** and **Remove** are on each row.
+- **Class:** an empty class box keeps the usual class of the form (6g and 6H for ISO metric), shown in the box as a hint. Type a class of your own, such as 4g6g or 5H (1 to 12 letters, digits, spaces, slashes, dots or hyphens), and the callout and the drawing's thread note write it on a shaft or in a bore. Type **none** to write no class. The class is written, not modeled. A PartCraft older than 0.16 opens the size and writes the usual class.
+- **Refused with the reason:** a pitch that is not smaller than the diameter, a lead (pitch times starts) steeper than 45° at the diameter (above π × the diameter), and a thread depth that leaves too little core.
 - **Use:** your sizes are listed in **Size** under their form, after the built-in ones, marked *(yours)*. **Fit to the face** considers them. The thread's note on the drawing writes the name you gave. Picking a size with several starts sets the starts of the thread.
 - **With the part:** a size a thread uses is copied into the part file, so the part builds on a computer that does not have your list. Opened there, the size shows as *(kept in the part)*. If the part and your list have a size with the same name but different numbers, the part's numbers are used for that part. Removing or changing a size in your list changes the threads that use it; the part saved afterwards carries the new numbers.
 - **The list:** it is kept in this browser, like other PartCraft settings. It is not on an account or a server.

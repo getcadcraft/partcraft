@@ -39,6 +39,12 @@ With a random or Voronoi layout, **Pointed tops** gives every cell a point at th
 
 Pick the outside or inside wall of a tube and choose {{ui:Cell grid}}. The wall is unrolled to a rectangle (once round by the height), less the margin at both ends, the layout is laid on it, and every cell is put back on the wall and cut along the radial direction through the wall (or to the **Pocket depth**). Used all the way round, the step between cells round the wall is made a little larger so a whole number of cells fits and no seam shows. **From angle** and **To angle** (degrees round the wall) and **From height** and **To height** (0 = to the top) limit the band. Round cells are built from facets that follow the Curves setting. The walls of these cells are not named. A cone is refused in words, as is a turned grid, a random layout or a Voronoi layout over a full turn (limit the band with the angles first); a band that would cut the part in two is refused as before. Cells wider than a third of the way round the wall are refused: use a smaller size.
 
+## A set number of holes
+
+Under **Layout**, **Holes per row** and **Rows** (shown for straight and staggered layouts; 0 = as many as fit) set the count yourself. The block of that many cells, at the same steps as always, is centered on the middle of the area inside the margin, then turned by **Angle** and shifted by the position fields. A staggered grid with **Holes per row** 6 and **Rows** 3 has rows of 6, 5 and 6 (17 holes): the shorter rows sit half a step in so the sides of the block are even. A straight one has 18. A honeycomb of hexagons takes the counts the same way.
+
+Type only one and the other is as many as fit with the block centered. Every cell of a typed block is whole; *Cut cells off at the margin* has no meaning for it. If a cell would reach past the margin or land on a hole in the outline, the grid is refused in words that say how many holes fit in a row and how many rows fit. On a Perforate face the margin to the sheet's edges and bend lines is kept too. The counts are not used on a round wall or with a random or Voronoi layout. Saving a part with them writes file version 151, which older versions refuse.
+
 ## What the panel tells you
 
 Under the panel: the number of cells, the percent of the outline that is open, and the smallest wall in millimeters. The open share is the cell area over the area left after the margin.

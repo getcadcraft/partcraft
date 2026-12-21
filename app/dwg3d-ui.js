@@ -50,6 +50,15 @@ export function has3d(model, extra) {
   return false;
 }
 
+/** MW.1075: does the drawing have flat curves a sketch can take (in its layers as they are chosen first)? */
+export function hasFlatCurves(DS, model) {
+  try {
+    const names = DS.describeDxf(model).layers.map((l) => l.name);
+    const m = DS.importSketch(model, { layers: names }).report.made;
+    return m.line + m.arc + m.circle + m.spline + m.point > 0;
+  } catch { return false; }
+}
+
 export async function openDrawing3d({ ST, ui, status, ask, openText, download, importDxf }, file) {
   const isDxf = /\.dxf$/i.test(file.name);
   const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
@@ -58,11 +67,12 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
     status(t('ccd3.cannot', { name: file.name, why }), true);
     await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
-  let model, extra = null, read, acis;
+  let model, extra = null, read, acis, flatOk = false, fileSize = 0;
   try {
     await busy(t('ccd3.reading', { name: file.name }));
     if ((file.size || 0) > MAX_FILE) throw Object.assign(new Error(), { code: 'ccd3.err.too_big' });
     const bytes = await bytesOf(file);
+    fileSize = bytes.length;
     acis = await import('./acis/index.js');
     if (isDxf) {
       const DS = await import('./dxf-sketch.js');
@@ -77,6 +87,11 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
       if (!model.blocks || !model.blocks.length) throw Object.assign(new Error(), { code: 'ccd3.err.unreadable', vars: { why: model.report?.notes?.[0] || '' } });
     }
     if (isDxf && !has3d(model, extra)) { ui.busy.hidden = true; return false; }
+    if (!isDxf && importDxf) {   // MW.1075: a DWG's flat curves open in the sketch dialog, with the model already read
+      const DS = await import('./dxf-sketch.js');
+      flatOk = hasFlatCurves(DS, model);
+      if (flatOk && !has3d(model, null)) { ui.busy.hidden = true; await importDxf(file, { model, binary: false, size: bytes.length, format: 'DWG' }); return true; }
+    }
     await busy(t('ccd3.working', { name: file.name }));
     read = D.gather(model, { acis, extra });
   } catch (err) {
@@ -102,10 +117,10 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
     result ? el('div', { className: 'pc-mesh-picks' },
       el('label', { className: 'pc-mesh-row' }, el('span', {}, t('app.mesh.units')), sel, fileUnit ? el('small', {}, t('app.mesh.units_from_file')) : el('small', {}, t('ccd3.unit_asked')))) : null);
   const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']];
-  if (isDxf && importDxf) buttons.push(['sketch', t('ccd3.as_sketch'), 'pc-btn btn-line btn-xs-cc']);
+  if (importDxf && (isDxf || flatOk)) buttons.push(['sketch', t('ccd3.as_sketch'), 'pc-btn btn-line btn-xs-cc']);
   if (result) buttons.push(['open', t(first.assembly ? 'ccd3.open_asm' : 'ccd3.open'), 'pc-btn btn-plot btn-xs-cc is-primary']);
   const pick = await ask({ title: t('ccd3.title', { name: file.name }), body, buttons, wide: true });
-  if (pick === 'sketch') { await importDxf(file); return true; }
+  if (pick === 'sketch') { await (isDxf ? importDxf(file) : importDxf(file, { model, binary: false, size: fileSize, format: 'DWG' })); return true; }
   if (pick !== 'open' || !result) return true;
   let plan = first;
   if (mmOf(choice.unit) !== (fileUnit ? fileUnit.mm : 1)) plan = D.plan(read, { name: base, unit: mmOf(choice.unit) });

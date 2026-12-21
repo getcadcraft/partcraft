@@ -28,6 +28,8 @@ import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { typeOver, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
 import { isScriptStep, declaredOf } from './script-feature.js';   // 0.14 MW.434: a script step's number values take =expressions
 import { syncSketchPictures } from './picture-params.js';   // 0.15 MW.690
+import { FAMILIES } from './sketch-text.js';   // 0.16 MW.1149
+import { fontIfLoaded, layoutText, fitStyle } from './text-font.js';
 import { t as tr } from './i18n.js';
 
 const POS = 1e-6;   // the smallest size readPart accepts for a depth / diameter / radius
@@ -60,10 +62,16 @@ export const PARAM_FIELDS = {
     countBack2: lbl('pattern.field.count_back2', { kind: 'count', min: 0, max: 999, integer: true, when: (f) => f.count2 > 1 && !!f.both2 }),
     length2: lbl('pattern.field.length2', { kind: 'length', min: POS, max: MAXL, when: (f) => f.count2 > 1 && f.extent2 === 'length' }),
     gap2: lbl('pattern.field.gap2', { kind: 'length', min: 0, max: MAXL, when: (f) => f.count2 > 1 && (f.extent2 === 'face' || f.extent2 === 'point') }),
+    layers: lbl('pattern.field.layers', { kind: 'count', min: 1, max: 1000, integer: true, when: (f) => f.layers !== undefined }),   // 0.16 MW.1020
+    layerSpacing: lbl('pattern.field.layer_spacing', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.layers !== undefined }),
   },
   cpattern: {
+    rings: lbl('pattern.field.rings', { kind: 'count', min: 1, max: 20, integer: true, when: (f) => f.rings !== undefined }),   // 0.16 MW.1107
+    ringSpacing: lbl('pattern.field.ring_spacing', { kind: 'length', min: POS, max: MAXL, when: (f) => f.rings !== undefined }),
     count: lbl('model.params_part.field.count', { kind: 'count', min: 1, max: 1000, integer: true }),
     angle: lbl('model.params_part.field.angle', { kind: 'angle', min: 0.001, max: 360 }),
+    layers: lbl('pattern.field.layers', { kind: 'count', min: 1, max: 1000, integer: true, when: (f) => f.layers !== undefined }),   // 0.16 MW.1020
+    layerSpacing: lbl('pattern.field.layer_spacing', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.layers !== undefined }),
   },
   fillet: { r: lbl('model.params_part.field.radius', { kind: 'length', min: POS, max: 1e5 }) },
   chamfer: { d: lbl('model.params_part.field.distance', { kind: 'length', min: POS, max: 1e5 }) },
@@ -132,6 +140,8 @@ export function registerParamField(type, field, spec = {}) {
   for (const k of ['min', 'max']) if (spec[k] !== undefined) { if (!Number.isFinite(spec[k])) throw new Error(`registerParamField: ${k} must be a number.`); s[k] = spec[k]; }   // i18n-ignore: developer error
   if (spec.integer || kind === 'count') s.integer = true;
   if (typeof spec.when === 'function') s.when = spec.when;
+  if (typeof spec.limits === 'function') s.limits = spec.limits;   // limits that depend on the feature: → { min, max, exact } or null
+  if (typeof spec.def === 'function') s.def = spec.def;            // the number a field in use has while the feature holds none
   (PARAM_FIELDS[type] ||= {})[field] = s;
   return s;
 }
@@ -155,11 +165,12 @@ function targets(part) {
     const fields = PARAM_FIELDS[f.type];
     if (fields) {
       for (const [field, s] of Object.entries(fields)) {
-        if (typeof f[field] !== 'number' || !Number.isFinite(f[field])) continue;
-        const key = f.id + '.' + field;
+        const now = () => f[field] ?? (s.def && s.when?.(f) ? s.def(f) : undefined);
+        if (typeof now() !== 'number' || !Number.isFinite(now())) continue;
+        const key = f.id + '.' + field, lim = s.limits?.(f);
         out.set(key, {
-          label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: !!s.integer, feature: f.id, field, idle: idle.has(f.id),
-          get: () => f[field], set: (v) => {
+          label: `${f.name} ${s.label}`, kind: s.kind, min: lim?.min ?? s.min, max: lim?.max ?? s.max, integer: !!s.integer, exact: !!lim?.exact, feature: f.id, field, idle: idle.has(f.id),
+          get: now, set: (v) => {
             remember(part, key, f[field]); f[field] = v;
             if (f.type === 'hole' && f.screw) { typeOver(f, field); if (field === 'gap') applyScrew(f); }   // 0.14 MW.159: an equation's number is not the table's to replace
           },
@@ -202,6 +213,54 @@ function targets(part) {
   return out;
 }
 
+// ---------------------------------------------------------------- words into sketch text (0.16 MW.1149)
+
+/**
+ * The letters of a text record made again after its words or font changed. Returns null when done (or the font is not loaded yet: the
+ * outlines are then left empty, "stale", and the caller makes them with script-text.js bakeStale before it rebuilds), or a plain message.
+ * Tests and workers may put their own baker here (setTextBaker).
+ */
+let baker = (rec) => {
+  const font = fontIfLoaded(rec.font, !!rec.bold, !!rec.italic, rec.family || '', rec.file || '');
+  if (!font) { rec.loops = []; return null; }
+  const loops = layoutText(font, rec);
+  if (!loops.length) return tr('model.sketch.text.no_letters');
+  rec.loops = loops;
+  return null;
+};
+export function setTextBaker(fn) { baker = typeof fn === 'function' ? fn : baker; }
+
+/** Set the words or the font of a record and bake; on a failure the record is as it was. → null | message. */
+function setRecord(rec, field, value) {
+  const before = { text: rec.text, font: rec.font, bold: rec.bold, italic: rec.italic, family: rec.family, file: rec.file, fileName: rec.fileName, loops: rec.loops };
+  const put = (o) => { for (const k of ['text', 'font', 'bold', 'italic', 'family', 'file', 'fileName', 'loops']) { if (o[k] === undefined) delete rec[k]; else rec[k] = o[k]; } };
+  if (field === 'text') rec.text = value;
+  else {
+    rec.font = FAMILIES.find((f) => f.toLowerCase() === String(value).toLowerCase()) || value;
+    const st = fitStyle(rec.font, !!rec.bold, !!rec.italic);
+    if (st.bold) rec.bold = true; else delete rec.bold;
+    if (st.italic) rec.italic = true; else delete rec.italic;
+    delete rec.family; delete rec.file; delete rec.fileName;   // a font the person picked from the computer gives way to the choice (the panel asks first)
+  }
+  let why = null;
+  try { why = baker(rec); } catch (e) { why = e.message || String(e); }
+  if (why) put(before);
+  return why;
+}
+
+/** The sketch texts a word or a choice may drive: key "f1.t3.text" (the words) and "f1.t3.font" (the font; only a choice of fonts of the app fits). */
+function textTargets(part) {
+  const out = new Map();
+  for (const f of part.features || []) {
+    if (f.type !== 'sketch' || !f.sketch?.texts) continue;
+    for (const rec of f.sketch.texts) {
+      out.set(`${f.id}.${rec.id}.text`, { label: tr('param.text_target_words', { feature: f.name, id: rec.id }), kind: 'text', feature: f.id, record: rec.id, rec, get: () => rec.text, set: (v) => setRecord(rec, 'text', v) });
+      out.set(`${f.id}.${rec.id}.font`, { label: tr('param.text_target_font', { feature: f.name, id: rec.id }), kind: 'font', allowed: FAMILIES, feature: f.id, record: rec.id, rec, get: () => rec.font, set: (v) => setRecord(rec, 'font', v), same: (v) => rec.font.toLowerCase() === String(v).toLowerCase() });
+    }
+  }
+  return out;
+}
+
 /** Re-solve the sketches whose dimensions changed; put back the dimensions of one that cannot solve. */
 function afterApply(part, changed) {
   const errors = [];
@@ -235,7 +294,7 @@ function dimLabel(f, c) {
   return `${f.name} D${i + 1}`;
 }
 
-export const partAdapter = { targets, afterApply, sync: (part) => applyPartParams(part) };   // sync: a part with picture parameters and no table (0.15 MW.690)
+export const partAdapter = { targets, textTargets, afterApply, sync: (part) => applyPartParams(part) };   // sync: a part with picture parameters and no table (0.15 MW.690)
 
 /** "f3.depth" → ["f3", "depth"]. */
 export function splitKey(key) {
@@ -245,10 +304,11 @@ export function splitKey(key) {
 
 /** The keys a file's params may target (part.js readPart: after the features are read). */
 export const paramTargetKeys = (part) => new Set(targets(part).keys());
+export const paramTextKeys = (part) => new Set(textTargets(part).keys());   // 0.16 MW.1149
 
 /** Validate a file's params against the part just read → clean params (or throws). Absent/empty → null. */
 export function readPartParams(raw, part) {
-  const p = readParams(raw, { targetKeys: paramTargetKeys(part) });
+  const p = readParams(raw, { targetKeys: paramTargetKeys(part), textKeys: paramTextKeys(part) });
   return hasParams(p) ? p : null;
 }
 
@@ -305,20 +365,25 @@ export function pruneDeleted(partBefore, partAfter) {
   const labels = targets(partBefore);
   const gone = partAfter.params.links.filter((l) => !keep.has(l.target));
   partAfter.params.links = partAfter.params.links.filter((l) => keep.has(l.target));
+  const tAfter = textTargets(partAfter), tBefore = textTargets(partBefore);   // 0.16 MW.1149
+  const tGone = (partAfter.params.wlinks || []).filter((l) => !tAfter.has(l.target));
+  if (tGone.length) { partAfter.params.wlinks = partAfter.params.wlinks.filter((l) => tAfter.has(l.target)); if (!partAfter.params.wlinks.length) delete partAfter.params.wlinks; }
   tidyParams(partAfter);
-  return gone.map((l) => labels.get(l.target)?.label || l.target);
+  return [...gone.map((l) => labels.get(l.target)?.label || l.target), ...tGone.map((l) => tBefore.get(l.target)?.label || l.target)];
 }
 
 /** Variables, their values/errors and every equation, for panels and the CLI. */
 export function paramsReport(part) {
   const p = part.params || emptyParams();
   const ev = evaluateVars(p);
-  const row = (v) => ({ name: v.name, expr: v.expr, note: v.note || '', from: v.from || null, value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null });
+  const row = (v) => ({ ...(v.kind ? { kind: v.kind, text: v.text, ...(v.choices ? { choices: [...v.choices] } : {}) } : {}), name: v.name, expr: v.expr, note: v.note || '', from: v.from || null, value: ev.values.has(v.name) ? ev.values.get(v.name) : null, error: ev.errors.get(v.name) || null });
   const vars = p.vars.map((v) => ({ ...row(v), fav: !!v.fav, group: v.group || '', measure: v.measure || null }));   // group: 0.15 MW.673
   const shared = sharedOnly(p).map(row);   // 0.14 MW.227
   const all = targets(part), byId = new Map(part.features.map((f) => [f.id, f]));   // once, not once per equation (0.7 D7.51: 558 equations took 370 ms)
   const links = describeLinks(part, p, partAdapter, all).map((l) => ({ ...l, name: targetName(part, l.target, all, byId) }));
-  return { vars, links, shared };
+  const tt = textTargets(part);
+  const wlinks = (p.wlinks || []).map((l) => ({ target: l.target, name: l.name, label: tt.get(l.target)?.label || l.target }));   // 0.16 MW.1149
+  return { vars, links, shared, wlinks };
 }
 
 // ---------------------------------------------------------------- rollback (both ways)

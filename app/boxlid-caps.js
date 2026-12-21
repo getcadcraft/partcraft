@@ -15,14 +15,14 @@
  * capPrint = (x, -y, H + thick - z). DOM-free.
  */
 import { boltSolid } from './threads.js';
-import { screwCorners, autoScrewPitch, gripOutline } from './boxlid-screw.js';
+import { screwCorners, autoScrewPitch, gripOutline, notchDims } from './boxlid-screw.js';
 
 export const CAP_STYLES = ['screwcap', 'bayonet'];
 export const CAP_LUGS = [2, 3];
 export const CAP_DEFAULTS = { turns: 2.5, grip: 'plain', flats: 6, lugs: 2, lugW: 5, lugH: 2, lugD: 1.2, tetherLen: 0, tetherW: 6, tetherT: 1 };
 /** The fields each cap style writes to a file. */
-export const SCREWCAP_KEYS = ['pitch', 'threadDepth', 'turns', 'grip', 'flats'];
-export const BAYONET_KEYS = ['lugs', 'lugW', 'lugH', 'lugD', 'grip', 'flats'];
+export const SCREWCAP_KEYS = ['pitch', 'threadDepth', 'turns', 'grip', 'flats', 'notches', 'notchW', 'notchD'];
+export const BAYONET_KEYS = ['lugs', 'lugW', 'lugH', 'lugD', 'grip', 'flats', 'notches', 'notchW', 'notchD'];
 export const TETHER_KEYS = ['tetherLen', 'tetherW', 'tetherT'];
 export const CAP_ALL_KEYS = ['lugs', 'lugW', 'lugH', 'lugD', 'tether', ...TETHER_KEYS];   // those no other style has
 const RING_GAP = 0.25, BEAD = 0.8, MOUTH = 0.5, MIN_WALL = 0.8, SLOT_LAND = 1.2;
@@ -53,6 +53,7 @@ export function capDims(f) {
     zone = 3 * d.lugH + c;   // lug top one lug height under the rim, a ledge one lug height under the slot
   }
   const keep = R + out + c, Ro = keep + w;
+  if (f.grip === 'notches') { const nd = notchDims(f, Ro, keep); if (nd.error) return { error: nd.error }; }
   const skirtBottom = H - zone;
   let tether = null, lowest = skirtBottom;
   if (f.tether) {

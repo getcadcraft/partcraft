@@ -11,7 +11,7 @@
  * end, named `<feature>.relief:<i>` (the floor) and `<feature>.rwall:<i>`; the thread itself stays cosmetic.
  */
 import * as V from './vec.js';
-import { threadDims, resolveSize, startsOf, threadCallout, reliefSpec, threadName } from './threads.js';
+import { threadDims, resolveSize, startsOf, threadCallout, reliefSpec, threadName, leadOk, maxLead } from './threads.js';
 import { t } from './i18n.js';
 
 export function installThread(FEATURES, lib) {
@@ -69,6 +69,7 @@ export function installThread(FEATURES, lib) {
       if (fit.error) fail(fit.error);
       const size = fit.size;
       const g = threadDims(f.form, size, external);
+      if (!leadOk(g.d, g.p * startsOf(f))) { const r2 = (v) => String(+v.toFixed(2)); fail(t('thread.err.lead_steep', { lead: r2(g.p * startsOf(f)), d: r2(g.d), max: r2(maxLead(g.d)) })); }   // 0.16 MW.1105: 45° at the outside diameter
       const [v0, v1] = fc.v[0] <= fc.v[1] ? fc.v : [fc.v[1], fc.v[0]];
       const full = v1 - v0, run = Math.min(full, f.length ?? full);
       let len = run;

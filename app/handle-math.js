@@ -51,7 +51,7 @@ export function extrudeHandle(f, frame, sk) {
 /** 0.13 MW.17: a Box, Cylinder or Cone's height: an arrow from the middle of its footprint along the side it rises to (a Cut goes into the part,
  *  Reverse flips it); `frame` is the plane it stands on. Same shape as an Extrude's handle, so the view drags it the same way. */
 export function shapeHandle(f, frame) {
-  if (!f || f.type !== 'shape' || !frame || !['box', 'cylinder', 'cone', 'tube', 'pyramid', 'wedge', 'ellipsoid'].includes(f.kind) || !(f.height > 0)) return null;
+  if (!f || f.type !== 'shape' || !frame || !['box', 'cylinder', 'cone', 'tube', 'pyramid', 'wedge', 'ellipsoid', 'dome'].includes(f.kind) || !(f.height > 0)) return null;
   const a = (f.angle || 0) * Math.PI / 180, ex = add(mul(frame.x, Math.cos(a)), mul(frame.y, Math.sin(a))), ey = add(mul(frame.x, -Math.sin(a)), mul(frame.y, Math.cos(a)));
   let base = world(frame, f.at[0], f.at[1]);
   if (f.kind === 'box' && f.centred === false) base = add(base, add(mul(ex, f.length / 2), mul(ey, f.width / 2)));

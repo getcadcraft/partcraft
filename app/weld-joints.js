@@ -241,7 +241,7 @@ export function findJoints(bodies, { gap = 0.5, leg = 4, width = 6, height = 2, 
               let J = byKey.get(key);
               if (!J) {
                 if (joints.length >= WELD_MAX_JOINTS) { capped = true; continue; }
-                J = { key, kind: s.kind, bodies: [bodies[i].id, bodies[j].id], stretches: [], length: 0 };
+                J = { key, kind: s.kind, bodies: [bodies[i].id, bodies[j].id], faces: [Fa.name, Fb.name], stretches: [], length: 0 };
                 byKey.set(key, J); joints.push(J);
               }
               const x = { ...s, t0, t1 };
@@ -260,6 +260,74 @@ export function tackSpans(L, size, pitch, most = WELD_MAX_BEADS) {
   if (!(L > size + TOL)) return [[0, L]];
   const step = Math.max(pitch, size), n = Math.min(most, Math.floor((L - size) / step + 1e-9) + 1), lead = (L - ((n - 1) * step + size)) / 2;
   return Array.from({ length: n }, (_, k) => [lead + k * step, lead + k * step + size]);
+}
+
+/**
+ * Intermittent welds along one stretch (t0 to t1 on the joint's line): welds of `length` start at origin + shift, + pitch, …,
+ * measured from the JOINT's start (`origin`, default this stretch's start), so a joint broken by something in the way keeps its
+ * rhythm. Each is clipped to the stretch and dropped when less than SHORT is left. → [[from, to]] in mm from t0 (as beadTopo
+ * takes them). A joint (origin to `end`) no longer than one weld gets one weld over its whole length.
+ */
+export function stitchSpans(t0, t1, length, pitch, shift = 0, origin = t0, end = t1, most = WELD_MAX_BEADS) {
+  if (!(t1 - t0 > SHORT)) return [];
+  if (end - origin <= length + TOL) return [[0, t1 - t0]];
+  const step = Math.max(pitch, length), out = [];
+  for (let k = 0; out.length < most; k++) {
+    const a = origin + shift + k * step;
+    if (a >= t1 - SHORT) break;
+    const lo = Math.max(a, t0), hi = Math.min(a + length, t1);
+    if (hi - lo > SHORT) out.push([lo - t0, hi - t0]);
+  }
+  return out;
+}
+
+/** Where a joint runs along its own line: [first, last] of its stretches. */
+const jointRange = (J) => [Math.min(...J.stretches.map((s) => s.t0)), Math.max(...J.stretches.map((s) => s.t1))];
+
+/**
+ * The two sides of a plate: pairs of fillet joints that join the same two bodies, run parallel, overlap along their direction,
+ * and lie on the two parallel, opposite faces of ONE of the bodies (its two sides, between them inside that body).
+ * `bodies`: as given to findJoints. → Map jointKey → { origin, side } where origin is where the welds start (in that joint's own
+ * t) and side is 0 for the earlier joint of a pair, 1 for the later (it takes the stagger). A joint with no partner is absent.
+ */
+export function pairSides(joints, bodies) {
+  const out = new Map(), taken = new Set(), byId = new Map(bodies.map((b) => [b.id, b]));
+  const fil = joints.filter((J) => J.kind === 'fillet' && J.faces && J.stretches.length);
+  for (let i = 0; i < fil.length; i++) {
+    const A = fil[i];
+    if (taken.has(A.key)) continue;
+    const sa = A.stretches[0], ra = jointRange(A);
+    for (let j = i + 1; j < fil.length; j++) {
+      const B = fil[j];
+      if (taken.has(B.key) || B.bodies[0] !== A.bodies[0] || B.bodies[1] !== A.bodies[1]) continue;
+      const sb = B.stretches[0];
+      if (len(cross(sa.e, sb.e)) > 1e-6 || dot(sa.e, sb.e) < 0) continue;
+      const d = sub(sb.q, sa.q), k = dot(d, sa.e), rb = jointRange(B), lo = Math.max(ra[0], k + rb[0]), hi = Math.min(ra[1], k + rb[1]);
+      if (!(hi - lo > SHORT)) continue;
+      const off = sub(d, mul(sa.e, k));   // from A's line to B's, across
+      let sides = false;
+      for (let w = 0; w < 2 && !sides; w++) {
+        const body = byId.get(A.bodies[w]);
+        const FA = body?.faces.find((f) => f.name === A.faces[w]), FB = body?.faces.find((f) => f.name === B.faces[w]);
+        if (!FA || !FB || dot(FA.n, FB.n) > -1 + 1e-6) continue;
+        const slab = dot(FA.n, sub(FA.o, FB.o));
+        if (!(slab > TOL)) continue;
+        const mid = add(add(sa.q, mul(sa.e, (lo + hi) / 2)), mul(off, 0.5));
+        const [mn, mx] = body.box || (body.box = boxOf(body.tris.flat()));
+        const th = Math.max(...[0, 1, 2].map((c) => Math.abs(FA.n[c]) * (mx[c] - mn[c])));
+        const g = norm(cross(FA.n, sa.e));
+        if (slab > th + 2e-3 || !(inside(body, add(mid, mul(g, 0.05))) || inside(body, sub(mid, mul(g, 0.05))))) continue;
+        sides = true;
+      }
+      if (!sides) continue;
+      const x0 = Math.min(ra[0], k + rb[0]);
+      out.set(A.key, { origin: x0, side: 0 });
+      out.set(B.key, { origin: x0 - k, side: 1 });
+      taken.add(A.key); taken.add(B.key);
+      break;
+    }
+  }
+  return out;
 }
 
 /** The exact solid of one bead: stretch s from `from` to `to` (mm along it), as plain topology. name(kind, i) names its faces. */

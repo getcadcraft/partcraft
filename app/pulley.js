@@ -6,7 +6,7 @@
  *
  *   od (outside diameter), width (the wheel, along the axis)
  *   groove   'v' (vTop: width at the rim, vAngle: included angle, grooveDepth) | 'round' (ropeD: width of the groove and diameter of its bottom, grooveDepth)
- *   centre   'bore' (bore, flat for a D, clearance per side, shaft 'round' | 'd' | 'hex'; hub hubOd x hubLen on the top face, 0 = none; setScrew
+ *   centre   'bore' (bore, flat for a D, clearance per side, shaft 'round' | 'd' | 'hex' | 'spline' (0.16 MW.1116: splines 4 to 60 and splineRoot, the shaft's diameter at the groove bottoms; clearance per side along the radius); hub hubOd x hubLen on the top face, 0 = none; setScrew
  *            'none' | 'tap' (screw) | 'typed' (setD) at setH above the wheel's top face, on +x) |
  *            'bearing' (seatD x seatW: the typed outside diameter and width of the bearing, seatFit added per side, lipW: how far the stop lip
  *            reaches inward; the pocket opens at the top, the lip is what is left under it; no hub)
@@ -18,24 +18,53 @@
  * Local frame: the axis is z, the lowest face on the plane (z = 0).
  */
 export const PULLEY_GROOVES = ['v', 'round', 'teeth'];
-export const PULLEY_FORMS = ['round', 'flat'];   // MW.35
+export const PULLEY_FORMS = ['round', 'flat', 'curved'];   // MW.35; 0.16 MW.1130: curved (three arcs)
 export const PULLEY_TEETH = { min: 10, max: 200 };
 export const PULLEY_CENTRES = ['bore', 'bearing'];
 export const PULLEY_COLLARS = ['none', 'one', 'both'];
-export const PULLEY_NUMBERS = ['vTop', 'vAngle', 'grooveDepth', 'ropeD', 'seatD', 'seatW', 'lipW', 'seatFit', 'collarD', 'collarH', 'beltTeeth', 'beltPitch', 'toothR', 'grooveBottomW', 'toothAngle', 'pitchOffset', 'toothFit', 'mateTeeth', 'centreDist', 'beltT', 'mateBore'];
+export const PULLEY_NUMBERS = ['splineRoot', 'vTop', 'vAngle', 'grooveDepth', 'ropeD', 'seatD', 'seatW', 'lipW', 'seatFit', 'collarD', 'collarH', 'beltTeeth', 'beltPitch', 'toothR', 'grooveBottomW', 'toothAngle', 'pitchOffset', 'toothFit', 'mateTeeth', 'centreDist', 'beltT', 'mateBore', 'curveR', 'flankR', 'tipR'];
 export const PULLEY_DRIVE_FITS = ['typed', 'belt'];   // MW.889
 export const PULLEY_BELT_FORMS = ['teeth', 'plain'];
 export const PULLEY_DEFAULTS = {
   od: 40, width: 10, groove: 'v', vTop: 6, vAngle: 40, grooveDepth: 6, ropeD: 4,
-  centre: 'bore', bore: 8, flat: 7, clearance: 0.1, shaft: 'round', setScrew: 'none', setH: 4, setD: 3, hubOd: 16, hubLen: 8,
+  centre: 'bore', bore: 8, flat: 7, clearance: 0.1, splines: 25, splineRoot: 7.2, shaft: 'round', setScrew: 'none', setH: 4, setD: 3, hubOd: 16, hubLen: 8,
   seatD: 22, seatW: 7, lipW: 1.5, seatFit: 0, collar: 'none', collarD: 20, collarH: 1,
   // MW.35: our own round starting numbers for a 2 mm pitch; they are not a belt maker's numbers
   beltTeeth: 20, beltPitch: 2, toothForm: 'round', toothR: 0.6, grooveBottomW: 0.8, toothAngle: 40, pitchOffset: 0.25, toothFit: 0.1, mateTeeth: 0, centreDist: 60,
   // MW.889: the belt drive is off unless ticked; the numbers are our own round ones
   beltT: 1.5, mateBore: 5, driveFit: 'typed', beltForm: 'teeth',
 };
-export const PULLEY_FIELDS = ['od', 'width', 'vTop', 'vAngle', 'ropeD', 'grooveDepth', 'bore', 'flat', 'clearance', 'hubOd', 'hubLen', 'setH', 'setD', 'seatD', 'seatW', 'seatFit', 'lipW', 'collarD', 'collarH', 'wall',
-  'beltTeeth', 'beltPitch', 'toothR', 'grooveBottomW', 'toothAngle', 'pitchOffset', 'toothFit', 'mateTeeth', 'centreDist', 'beltT', 'mateBore'];
+export const PULLEY_FIELDS = ['od', 'width', 'vTop', 'vAngle', 'ropeD', 'grooveDepth', 'bore', 'flat', 'clearance', 'splines', 'splineRoot', 'hubOd', 'hubLen', 'setH', 'setD', 'seatD', 'seatW', 'seatFit', 'lipW', 'collarD', 'collarH', 'wall',
+  'beltTeeth', 'beltPitch', 'toothR', 'curveR', 'flankR', 'tipR', 'grooveBottomW', 'toothAngle', 'pitchOffset', 'toothFit', 'mateTeeth', 'centreDist', 'beltT', 'mateBore'];
+
+/**
+ * 0.16 MW.1130: the Curved tooth form's ready profiles, in millimetres: the belt tooth's own measures, named by pitch and shape. They are written
+ * here from memory of public belt data and are starting values (see PULLEY_PROFILES_CHECKED). Not in PULLEY_DEFAULTS: a file with another form never carries them.
+ */
+export const PULLEY_PROFILE_KEYS = ['beltPitch', 'grooveDepth', 'curveR', 'flankR', 'tipR', 'pitchOffset'];
+export const PULLEY_PROFILES = {
+  c2: { beltPitch: 2, grooveDepth: 0.75, curveR: 0.555, flankR: 1.0, tipR: 0.15, pitchOffset: 0.254 },
+  c3: { beltPitch: 3, grooveDepth: 1.14, curveR: 0.85, flankR: 1.52, tipR: 0.25, pitchOffset: 0.381 },
+};
+export const PULLEY_PROFILES_CHECKED = false;   // set true only after each number is read off a belt maker's data sheet
+export const PULLEY_CURVE_DEFAULTS = { profile: 'c2', curveR: PULLEY_PROFILES.c2.curveR, flankR: PULLEY_PROFILES.c2.flankR, tipR: PULLEY_PROFILES.c2.tipR };
+/** Which ready profile the numbers equal ('c2', 'c3'), else 'typed'. */
+export function profileOf(f) {
+  for (const [name, P] of Object.entries(PULLEY_PROFILES)) if (PULLEY_PROFILE_KEYS.every((k) => Math.abs(f[k] - P[k]) < 1e-9)) return name;
+  return 'typed';
+}
+/** Choosing a profile writes its numbers; 'typed' leaves the numbers as they are. */
+export function pulleyProfileSet(g, name) {
+  const P = PULLEY_PROFILES[name];
+  g.profile = name;
+  if (P) Object.assign(g, P);
+}
+/** Choosing the Curved form brings the curve numbers in (the starting profile) when the feature has none; leaving it removes them, so other forms keep their file as before. */
+export function pulleyFormSwitch(g, v) {
+  g.toothForm = v;
+  if (v === 'curved') { if (g.curveR === undefined) pulleyProfileSet(g, 'c2'); else g.profile = profileOf(g); }
+  else { delete g.curveR; delete g.flankR; delete g.tipR; delete g.profile; }
+}
 
 /** MW.35: choosing Teeth (or leaving it) moves the sizes that mean another thing there. The depth always; the others only while they still are the starting ones. */
 export function pulleyGrooveSwitch(g, v) {
@@ -58,12 +87,14 @@ export function pulleyShows(f, k) {
     case 'vTop': case 'vAngle': return f.groove !== 'round' && !teeth;
     case 'ropeD': return f.groove === 'round';
     case 'beltTeeth': case 'beltPitch': case 'pitchOffset': case 'toothFit': case 'mateTeeth': return teeth;
-    case 'toothR': return teeth && f.toothForm !== 'flat';
+    case 'toothR': return teeth && f.toothForm !== 'flat' && f.toothForm !== 'curved';
+    case 'curveR': case 'flankR': case 'tipR': return teeth && f.toothForm === 'curved';
     case 'grooveBottomW': case 'toothAngle': return teeth && f.toothForm === 'flat';
     case 'centreDist': return teeth && f.mateTeeth > 0;
     case 'beltT': case 'mateBore': return teeth && f.mateTeeth > 0 && f.drive === true;
     case 'bore': case 'clearance': case 'hubOd': case 'hubLen': return bore;
     case 'flat': return bore && f.shaft === 'd';
+    case 'splines': case 'splineRoot': return bore && f.shaft === 'spline';   // 0.16 MW.1116
     case 'setH': return bore && f.setScrew !== 'none';
     case 'setD': return bore && f.setScrew === 'typed';
     case 'seatD': case 'seatW': case 'seatFit': case 'lipW': return !bore;
@@ -87,6 +118,11 @@ export function toothGroove(f) {
   if (!(Ro > 0 && floor > 0)) return out;
   const cap = (u) => Ro * Ro * Math.asin(Math.min(1, u / Ro)) - u * Math.sqrt(Math.max(0, Ro * Ro - u * u));   // the circle above its chord of half width u
   let u, v, body;
+  if (f.toothForm === 'curved') {
+    const ch = curveChain(Ro, f);
+    if (!ch.ok) return out;
+    return { ...out, ...ch, beta: Math.atan2(ch.u, ch.v), area: ch.half * 2 };
+  }
   if (f.toothForm === 'flat') {
     const a = f.grooveBottomW / 2 + f.toothFit, tn = Math.tan(f.toothAngle * Math.PI / 360);
     const c = a * a + floor * floor - Ro * Ro;
@@ -109,6 +145,57 @@ export function toothGroove(f) {
     }
   }
   return { ...out, u, v, beta: Math.atan2(u, v), area: body + cap(u) };
+}
+
+const arcArea = (cx, cy, r, a0, a1) => 0.5 * (r * r * (a1 - a0) + r * cx * (Math.sin(a1) - Math.sin(a0)) - r * cy * (Math.cos(a1) - Math.cos(a0)));   // half of the loop integral of (x dy - y dx), along an arc
+
+/**
+ * 0.16 MW.1130: the Curved groove's three arcs, in the groove's frame (the right-hand side; the left is its mirror), from the middle of the floor out to the rim:
+ *   bottom  centre (0, cv), radius curveR + fit, from straight down to the join at CURVE_JOIN below the horizontal (its lowest point is the floor);
+ *   flank   centre on that ray, curveR + flankR from the bottom's centre (so the two touch from outside and share the direction at the join: no corner), radius flankR - fit,
+ *           bending out to meet the rounding;
+ *   tip     the rounding, radius tipR (0 = none: the flank meets the rim itself), tangent to the flank and to the rim circle.
+ * The fit widens and deepens the bottom and flank arcs (their centres stay); the rounding keeps its size. `ok` false with `why` ('shallow' | 'reach') when the chain cannot reach the rim.
+ * Returns the arcs ({ cx, cy, r, a0, a1 }, angles in radians), `u`, `v` where it meets the rim, `half` (area of the half groove, under the rim circle).
+ */
+export const CURVE_JOIN = -5 * Math.PI / 180;   // where the bottom arc ends and the side arc begins: a little below its widest, so the groove flares to the rim
+export function curveChain(Ro, f, depth = f.grooveDepth) {
+  const fit = f.toothFit, rb = f.curveR + fit, rf = f.flankR - fit, rt = f.tipR;
+  const cv = Ro - depth + f.curveR, sc = f.curveR + f.flankR, cu = sc * Math.cos(CURVE_JOIN), cy = cv + sc * Math.sin(CURVE_JOIN), floor = cv - rb;
+  const bad = (why) => ({ ok: false, why });
+  if (!(rb > 0 && rf > rt && rf > 0 && cv > 0 && floor > 0)) return bad('shallow');
+  const a = Ro - rt, b = rf - rt, d = Math.hypot(cu, cy);
+  if (!(d <= a + b + 1e-12 && d >= Math.abs(a - b) - 1e-12)) return bad(depth - f.curveR > 0 ? 'reach' : 'shallow');
+  const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+  const ex = cu / d, ey = cy / d;                                    // along the line from the wheel's centre to the flank's centre
+  const c1 = [x * ex - h * ey, x * ey + h * ex], c2 = [x * ex + h * ey, x * ey - h * ex], C3 = c1[0] < c2[0] ? c1 : c2;   // the one nearer the groove
+  const nl = Math.hypot(C3[0] - cu, C3[1] - cy), dir = nl > 0 ? [(C3[0] - cu) / nl, (C3[1] - cy) / nl] : [-1, 0];
+  const Q = [cu + dir[0] * rf, cy + dir[1] * rf];                    // flank to rounding
+  const aq = Math.atan2(dir[1], dir[0]);
+  if (!(aq > 0 && aq <= Math.PI + CURVE_JOIN + 1e-9 && C3[1] > 0)) return bad(aq > 0 ? 'reach' : 'shallow');   // the flank must run on from the join, not back
+  const hc = Math.hypot(C3[0], C3[1]);
+  const S = rt > 0 ? [C3[0] * Ro / hc, C3[1] * Ro / hc] : Q;          // where it meets the rim
+  const as = Math.atan2(C3[1], C3[0]);
+  const arcs = [{ cx: 0, cy: cv, r: rb, a0: -Math.PI / 2, a1: CURVE_JOIN }, { cx: cu, cy: cy, r: rf, a0: Math.PI + CURVE_JOIN, a1: aq }];
+  if (rt > 0) arcs.push({ cx: C3[0], cy: C3[1], r: rt, a0: aq, a1: as });
+  const ph = Math.atan2(S[1], S[0]);
+  if (!(S[0] > rb - 1e-9 && ph < Math.PI / 2)) return bad('reach');
+  let half = 0;
+  for (const A of arcs) half += arcArea(A.cx, A.cy, A.r, A.a0, A.a1);
+  half += arcArea(0, 0, Ro, ph, Math.PI / 2);
+  return { ok: true, arcs, u: S[0], v: S[1], cv, half };
+}
+
+/** The smallest and largest grooveDepth the curved chain works for (scanned, then bisected), or null. For the refusal's words. */
+export function curveDepthRange(f) {
+  const Ro = (f.beltTeeth * f.beltPitch / Math.PI) / 2 - f.pitchOffset;
+  const ok = (d) => curveChain(Ro, f, d).ok;
+  const lo0 = f.curveR * 0.5, hi0 = f.curveR + 2 * f.flankR + 1, steps = 600, at = (i) => lo0 + (hi0 - lo0) * i / steps;
+  let first = -1, last = -1;
+  for (let i = 0; i <= steps; i++) if (ok(at(i))) { if (first < 0) first = i; last = i; }
+  if (first < 0) return null;
+  const edge = (bad, good) => { for (let k = 0; k < 60; k++) { const m = (bad + good) / 2; if (ok(m)) good = m; else bad = m; } return good; };
+  return { min: first === 0 ? at(0) : edge(at(first - 1), at(first)), max: last === steps ? at(steps) : edge(at(last + 1), at(last)) };
 }
 
 /** MW.35: the length of an open belt round two pulleys of pitch radii r1, r2 at centre distance C (two arcs and two tangents). */
@@ -184,13 +271,26 @@ export function pulleyProblem(f, pos, nn, screws, shafts, screwModes) {
   if (!((teeth || pos(f.od)) && pos(f.width) && pos(f.grooveDepth))) return ['hardware.err.positive'];
   const round = f.groove === 'round', bearing = f.centre === 'bearing';
   if (teeth) {
-    const flat = f.toothForm === 'flat';
+    const flat = f.toothForm === 'flat', curved = f.toothForm === 'curved';
     if (!PULLEY_FORMS.includes(f.toothForm)) return ['hardware.err.kind'];
     if (!(Number.isInteger(f.beltTeeth) && f.beltTeeth >= PULLEY_TEETH.min && f.beltTeeth <= PULLEY_TEETH.max)) return ['hardware.err.pulley_teeth', PULLEY_TEETH];
-    if (!(pos(f.beltPitch) && nn(f.pitchOffset) && nn(f.toothFit) && (flat ? pos(f.grooveBottomW) : pos(f.toothR)))) return ['hardware.err.positive'];
+    if (!(pos(f.beltPitch) && nn(f.pitchOffset) && nn(f.toothFit) && (curved ? pos(f.curveR) && pos(f.flankR) && nn(f.tipR) : flat ? pos(f.grooveBottomW) : pos(f.toothR)))) return ['hardware.err.positive'];
     if (flat && !(f.toothAngle >= 0 && f.toothAngle <= 60)) return ['hardware.err.pulley_tooth_angle'];
     const pitchD = f.beltTeeth * f.beltPitch / Math.PI;
     if (!(pitchD - 2 * f.pitchOffset > 0)) return ['hardware.err.pulley_no_od', { pitch: R6(pitchD), max: R6(pitchD / 2) }];
+    if (curved) {   // 0.16 MW.1130: the three arcs must make a tangent chain from the floor to the rim
+      const fit = f.toothFit;
+      if (!(f.flankR > f.curveR && f.flankR > fit)) return ['hardware.err.pulley_curve_flank', { min: R6(Math.max(f.curveR, fit)) }];
+      const room = f.grooveDepth - f.curveR;
+      if (!(room > 0)) return ['hardware.err.pulley_curve_shallow', { min: R6(f.curveR), depth: R6(f.grooveDepth) }];
+      if (!(f.tipR < f.flankR - 1e-12 && f.tipR < room)) return ['hardware.err.pulley_curve_tip', { max: R6(Math.min(f.flankR, room)) }];
+      const ch = curveChain(pitchD / 2 - f.pitchOffset, f);
+      if (!ch.ok) {
+        const rg = curveDepthRange(f);
+        if (!rg) return ['hardware.err.pulley_curve_none'];
+        return f.grooveDepth < rg.min ? ['hardware.err.pulley_curve_shallow', { min: R6(rg.min), depth: R6(f.grooveDepth) }] : ['hardware.err.pulley_curve_reach', { max: R6(rg.max), depth: R6(f.grooveDepth) }];
+      }
+    }
   } else {
     if (round ? !pos(f.ropeD) : !(pos(f.vTop) && Number.isFinite(f.vAngle))) return ['hardware.err.positive'];
     if (!round && !(f.vAngle >= 10 && f.vAngle <= 150)) return ['hardware.err.pulley_angle'];
@@ -200,6 +300,8 @@ export function pulleyProblem(f, pos, nn, screws, shafts, screwModes) {
   } else {
     if (!shafts.includes(f.shaft) || !screwModes.includes(f.setScrew)) return ['hardware.err.kind'];
     if (!(pos(f.bore) && nn(f.clearance) && nn(f.hubLen) && (f.hubLen === 0 || pos(f.hubOd)))) return ['hardware.err.positive'];
+    if (f.shaft === 'spline' && !(Number.isInteger(f.splines) && f.splines >= 4 && f.splines <= 60)) return ['gear.err.spline_count'];   // 0.16 MW.1116
+    if (f.shaft === 'spline' && !(f.splineRoot > f.bore / 2 && f.splineRoot < f.bore)) return ['gear.err.spline_root'];
     if (f.shaft === 'd' && !(f.flat < f.bore - 1e-9 && f.flat >= f.bore / 2 - 1e-9)) return ['hardware.err.knob_flat', { min: R6(f.bore / 2), max: R6(f.bore) }];
   }
   if (f.collar !== 'none' && !(pos(f.collarD) && pos(f.collarH))) return ['hardware.err.positive'];
@@ -209,7 +311,7 @@ export function pulleyProblem(f, pos, nn, screws, shafts, screwModes) {
     if (g.wallLeft < f.wall - 1e-9) return [bearing ? 'hardware.err.pulley_teeth_wall_seat' : 'hardware.err.pulley_teeth_wall_bore', { depth: R6(g.depth), od: R6(g.od), have: R6(Math.max(g.wallLeft, 0)), wall: R6(f.wall), max: R6(Math.max(room - f.toothFit, 0)) }];
     const T = g.teethGroove, pitch = 2 * Math.PI * g.R / f.beltTeeth;
     if (!(T.beta < Math.PI / f.beltTeeth - 1e-9)) {
-      const wide = Number.isFinite(T.u) ? 2 * T.beta * g.R : f.toothForm === 'flat' ? f.grooveBottomW + 2 * f.toothFit : 2 * (f.toothR + f.toothFit);
+      const wide = Number.isFinite(T.u) ? 2 * T.beta * g.R : f.toothForm === 'curved' ? 2 * (f.curveR + f.toothFit) : f.toothForm === 'flat' ? f.grooveBottomW + 2 * f.toothFit : 2 * (f.toothR + f.toothFit);
       return ['hardware.err.pulley_teeth_wide', { groove: R6(wide), pitch: R6(pitch) }];
     }
   }
@@ -285,6 +387,7 @@ export function pulleyFacts(f, screws) {
   else {
     let area = P * g.bR * g.bR;
     if (f.shaft === 'hex') area = Math.sqrt(3) / 2 * (f.bore + 2 * f.clearance) ** 2;
+    else if (f.shaft === 'spline') area = f.splines * g.bR * (f.splineRoot / 2 + f.clearance) * Math.sin(Math.PI / f.splines);   // 0.16 MW.1116: a 2N star, N R r sin(π/N)
     else if (f.shaft === 'd') { const x = -f.bore / 2 + f.flat; area -= g.bR * g.bR * Math.acos(Math.min(1, x / g.bR)) - x * Math.sqrt(Math.max(0, g.bR * g.bR - x * x)); }
     v -= area * g.height;
   }

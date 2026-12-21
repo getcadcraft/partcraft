@@ -37,6 +37,7 @@
  * the holder, the turret or the chuck; nothing here has been run on a lathe.
  */
 import { latheSpeeds, speeds as millSpeeds, KINDS } from './cam-tools.js';
+import { materialOf } from './cam-materials.js';
 import { t } from './i18n.js';
 
 const hyp = Math.hypot;
@@ -219,9 +220,9 @@ function setup(op, ctx, kinds) {
   if (!kinds.includes(tool.kind)) throw new Error(t(kinds[0] === 'groove' ? 'mfg.turn.tool_groove' : kinds[0] === 'drill' ? 'mfg.turn.tool_drill' : 'mfg.turn.tool_turn'));
   const L = latheState(ctx);
   if (tool.kind === 'drill') {
-    const m = millSpeeds(tool, ctx.setup.material, ctx.setup.machine);
+    const m = millSpeeds(tool, materialOf(ctx.setup), ctx.setup.machine);
     ctx.sp = { rpm: m.rpm, feed: m.fz, plunge: m.fz, ramp: m.fz, vc: m.vc, fz: m.fz, clamped: m.clamped, source: m.source, lathe: true, css: null, fixedRpm: m.rpm, maxRpm: ctx.setup.machine.maxRpm, refD: tool.d };
-  } else ctx.sp = latheSpeeds(tool, ctx.setup.material, ctx.setup.machine, 2 * L.rStock);
+  } else ctx.sp = latheSpeeds(tool, materialOf(ctx.setup), ctx.setup.machine, 2 * L.rStock);
   return L;
 }
 /** rc for a shape, kept per program (the drop is the same for every operation that uses the same tool and stock to leave). */

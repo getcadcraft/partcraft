@@ -219,7 +219,7 @@ export function mountSketch(ctx) {
     const lines = [];
     const T = tokens();
     for (const f of ST.part.features) {
-      if (f.type !== 'sketch' || ST.regen.results.get(f.id)?.status !== 'ok') continue;
+      if (f.type !== 'sketch' || f.hidden === true || ST.regen.results.get(f.id)?.status !== 'ok') continue;   // 0.16 MW.1132: a hidden sketch is not drawn
       const selected = ST.sel?.kind === 'feature' && ST.sel.id === f.id;
       if (selected || !used.has(f.id)) lines.push(...sketchPolylines(f, selected ? T.sel : f.color).map((l) => ({ ...l, sketch: f.id, nopick: f.nopick === true })));   // 0.14 MW.162: its own color; selected wins
     }

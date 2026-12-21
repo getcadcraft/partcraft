@@ -3,7 +3,7 @@ title: Export for printing, STEP and DXF
 summary: Export the part as STL or 3MF for 3D printing, as GLB, OBJ or PLY for web pages and renderers, as an exact STEP solid for other CAD and CAM programs, and a sketch or a flat face as DXF for laser and waterjet cutting.
 section: tasks
 order: 130
-keywords: export, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, colors in 3mf, multi color print, multicolor, filament, one color, merge colors, filament number, face color, color a face, color one face, paint a face, step, stp, brep, opencascade, exact step, material in step, density, b-rep, ap242, ap214, ap203, ap203 edition 2, config control design, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks, nastran, nas, bdf, analysis mesh, finite element
+keywords: export, vrml, wrl, amf, scad, script, additive manufacturing file, save a package, package, zip, send to a supplier, share, save as, glb, gltf, obj, ply, web page, renderer, game engine, ifc, bim, property sets, stl, 3mf, 3d print, slicer, colors in 3mf, multi color print, multicolor, filament, one color, merge colors, filament number, face color, color a face, color one face, paint a face, step, stp, brep, opencascade, exact step, material in step, density, b-rep, ap242, ap214, ap203, ap203 edition 2, config control design, cam, machine shop, milling, dxf, laser, waterjet, cnc, flat pattern, profile, mesh, faceted, template, full size, 1:1, print at 100 percent, tiled pdf, poster, registration marks, nastran, nas, bdf, analysis mesh, finite element
 ---
 
 Exports are copies in other formats. Keep the `.partcraft.json` file too: it is the only file PartCraft can open again and edit.
@@ -94,6 +94,8 @@ Choose {{ui:Export}} › {{ui:FBX, with materials and names (.fbx)}}. The file d
 
 ## For web pages, renderers and game engines: GLB, OBJ or PLY
 
+(VRML and AMF are described in the next section.)
+
 Choose {{ui:Export}}, then {{ui:GLB (glTF), for web pages and game engines (.glb)}}, {{ui:OBJ, for renderers and other 3D programs (.obj)}} or {{ui:PLY, for scanning and research tools (.ply)}}. The file downloads and the status bar says, for example, "Saved Part1.glb: 12 triangles (meters, the glTF unit; Y up)." All three are **Y up**, as PartCraft draws.
 
 | Format | Units | Holds |
@@ -110,6 +112,45 @@ Choose {{ui:Export}}, then {{ui:GLB (glTF), for web pages and game engines (.glb
 - One body alone: with two or more bodies, choose OBJ, GLB or PLY in that body's {{ui:Export…}} menu in the body list ([Bodies](topic:bodies)). It is written in the part's color.
 - Textures, gloss, metal and glass looks, and motion are not written.
 - The files have not been tried in every viewer, renderer or game engine.
+
+## For viewers and other 3D programs: VRML or AMF
+
+Choose {{ui:Export}}, then {{ui:VRML, for viewers and other 3D programs (.wrl)}} or {{ui:AMF, for 3D printing and other 3D programs (.amf)}}. The file downloads and the status bar says, for example, "Saved Part1.wrl: 24 triangles in 2 shapes, numbers in millimeters (Y up)."
+
+- **One named shape for each body**, in the body's color: the color most of its triangles were painted with the Render workspace ([Render](topic:render)), else the part's finish. A part with one body is one shape. In an assembly every shown part is a shape named after it, where the assembly puts it; hidden parts are left out and the status bar says how many.
+- **The unit** is the choice **Unit of VRML and AMF files** in the part's properties, under the chord tolerance: millimeters (the default), inches or meters. It changes the numbers in the files, not the part. Both files name their unit inside; the unit is not in the part file.
+- **VRML** (`.wrl`, VRML 97) is Y up, as PartCraft draws, so the shapes are written as they are. The standard says meters: a program that does not read the note in the file's second line takes millimeter numbers as meters, so choose **Meters** for such a program. ModelCraft reads the note, so a model comes back the same size.
+- **AMF** (`.amf`) is plain XML, **not zipped**: AMF files in a zip (common for reading) are not written. Each body is an object with its color.
+- Not written: normals (the program that reads the file works them out), textures, looks and motion. A face painted another color than its body's main color has the body's main color in these two files.
+
+## For script-based modelers: a .scad script
+
+Choose {{ui:Export}}, then {{ui:SCAD script, for script-based modelers (.scad)}}. The file is text: one `module` for each body, in the body's color, each holding one `polyhedron`, then the calls. In an assembly there is one module for each part and one `multmatrix` call for each placed copy, so a part used four times is written once. The first lines say the name, "millimeters, Z up" and the counts.
+
+- **The shape, not the steps.** The file holds the triangles of each body: the chord tolerance (the field the other mesh files use) sets how fine they are. It does not hold the history, sketches or dimensions.
+- **Always millimeters and Z up**, the unit choice of VRML and AMF files does not apply, and the up-axis choice does not change it. The part's Y up is turned for the file; sizes and volume do not change.
+- **Colors.** The file has them; ModelCraft's Import reads the shape and size but does not apply `color`, so they do not come back there.
+- {{ui:Export}} on one body in the body list has the same entry.
+
+
+## Which way is up in the files, and how fine the facets are
+
+In the part's properties, under the chord tolerance, two choices apply to every mesh file you save (and to the zip of parts for printing):
+
+- **Facets** (mesh kernel) is {{ui:Own tolerance}} (the chord tolerance typed above it; empty means the part as built), {{ui:Coarse}} (0.2 mm), {{ui:Normal}} (0.05 mm) or {{ui:Fine}} (0.01 mm). Fine gives more triangles than Coarse in STL, 3MF, OBJ, GLB, PLY, VRML and AMF. The status line says how close the facets are to the true surface.
+- **Up axis of mesh files** is {{ui:As each format expects}}, {{ui:Y up}} or {{ui:Z up}}. It turns the file, never the part, and never mirrors it: the volume and the way out of every face stay the same. An assembly is turned as one, so the parts keep their places. The status line names the axis.
+
+| Format | As each format expects | Follows the choice |
+|---|---|---|
+| STL | Z up | yes |
+| OBJ, PLY, VRML, AMF | Y up | yes |
+| SCAD script | Z up | no (always Z) |
+| 3MF | Z up | no, the 3MF rules say Z up |
+| GLB | Y up (meters) | no, the glTF rules say Y up |
+
+With {{ui:As each format expects}} every file is the same as it was before these choices existed. The choice is kept with your settings; export on save and the assistant's export tool use it too.
+- The chord tolerance above applies to both. A part with no solid, or a shape with no triangles, gives a message and no file.
+- Not tried in every viewer or program.
 
 ## For other CAD programs: STEP
 
@@ -129,6 +170,15 @@ What is exact and what is not:
 It was checked by reading the files back in OpenCascade, which reports valid solids with the volumes worked out by hand. It has not been opened yet in every CAD or CAM program; if one refuses a file, {{ui:STEP (faceted, mesh kernel)}} writes the same shape as flat faces (in PartCraft's own axes, Y up), and please tell us through {{ui:Help}} › {{ui:Report a problem}}.
 
 For machining, the Manufacture workspace also writes the exact solid in the setup's own work coordinates: see [Make toolpaths and G-code](topic:manufacture#exact-step-for-the-shop).
+
+## Solid as: faces, or shapes and combines (0.16, in the lab)
+
+When the part's history has a Shape or a Combine step, {{ui:Export}} › {{ui:STEP AP242 (exact solid)}} (and the AP214 and AP203 ones) first asks **Solid as**:
+
+- **Faces (as today)** writes the solid as its faces.
+- **Shapes and combines** writes the history itself: each Box, Cylinder, Cone, Sphere and Torus as such, joined, cut and intersected the way the Combine steps say, in millimeters and turned to Z up. The product structure and units are the same as in the other STEP files. Open the file again and the same steps come back, with the same sizes and the same volume.
+
+**Shapes and combines** is off when the history cannot be written that way, and the tip says which step is the first to prevent it: a step that is not a Shape or a Combine (a sketch, an extrude, a fillet), a shape of another kind or with options (a corner radius, a frame, a slice, a flare), a shape placed on a face, a suppressed step, a Combine that keeps its tools, or a part that ends in more than one body.
 
 ## Material and density in a STEP file (0.15, in the lab)
 

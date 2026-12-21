@@ -279,7 +279,9 @@ export function fitRelation(sk, ids) {
   const dir = (l) => { const a = S.pointXY(sk, l.p1), b = S.pointXY(sk, l.p2); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
   const fold = (d) => { d = Math.abs(d) % Math.PI; return Math.min(d, Math.PI - d); };
   if (kinds === 'L') return fold(dir(es[0])) <= fold(dir(es[0]) - Math.PI / 2) ? 'horizontal' : 'vertical';
-  if (kinds === 'LL') {
+  if (kinds === 'LL') {   // MW.1017: middles already close = Midpoint, ahead of the direction relations
+    const len = es.map((l) => dist(S.pointXY(sk, l.p1), S.pointXY(sk, l.p2)));
+    if (dist(S.middleOf(sk, es[0]), S.middleOf(sk, es[1])) <= 0.05 * Math.max(...len)) return 'midpoint';
     const d = fold(dir(es[0]) - dir(es[1]));
     if (d > Math.PI / 4) return 'perpendicular';
     const a = S.pointXY(sk, es[0].p1), b = S.pointXY(sk, es[0].p2), q = S.pointXY(sk, es[1].p1);
@@ -302,6 +304,10 @@ export function fitRelation(sk, ids) {
   }
   if (kinds === 'PR' || kinds === 'RP') {
     const [p, r] = es[0].type === 'point' ? es : [es[1], es[0]];
+    if (r.type === 'arc' && !S.pointsOf(r).includes(p.id)) {   // MW.1017: near the arc's middle, as the point-and-line case
+      const { r: rad, sweep } = S.arcAngles(sk, r);
+      if (dist([p.x, p.y], S.middleOf(sk, r)) <= 0.05 * rad * sweep) return 'midpoint';
+    }
     return dist([p.x, p.y], S.pointXY(sk, r.c)) <= 0.5 * S.radiusOf(sk, r) ? 'concentric' : 'coincident';
   }
   return null;

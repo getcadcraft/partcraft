@@ -64,6 +64,7 @@ After every rebuild PartCraft measures it again. When the part changes so that t
 - Values are measured in millimeters (degrees for angles) to the nearest millionth. Without Exact Solids, a distance that involves a curved face is taken from the facets.
 - Measuring happens in PartCraft as you work on the part. The command line and a parameter sweep build with the last measured number.
 - A part with a measured parameter is saved as a newer file version, so an older PartCraft does not open it.
+- To take a depth straight from the part, use **Length: From the part** in the [Extrude and Cut](topic:extrude-and-cut) panel: it makes this kind of parameter and sets the depth to it in one step.
 
 ## Arcs in a section cut
 

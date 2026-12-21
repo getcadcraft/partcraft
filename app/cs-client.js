@@ -17,7 +17,7 @@ import { CAPS, sizeBytes, readValue } from './cs-values.js';
 import { t } from './i18n.js';
 import { packsForWorker } from './engineer/material-pack.js';
 
-export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () => {}, onFile = () => {}, mirrorLimit = CAPS.workspace } = {}) {
+export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () => {}, onFile = () => {}, onNote = () => {}, mirrorLimit = CAPS.workspace } = {}) {
   let w = null, fresh = true, running = 0, info = null;
   let mirror = {};            // name → value: the copy that survives Stop
   let lost = [];              // names too big to keep a copy of (gone after a Stop)
@@ -49,15 +49,16 @@ export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () =>
     get lost() { return lost.slice(); },
     get stub() { return !!(info && info.stub); },
     /** Run source; print/display arrive through onPrint/onDisplay while it runs. */
-    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params, typeCheck } = {}) {
+    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params, typeCheck, partApplies } = {}) {
       running++;
       try {
-        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(typeCheck === false ? { typeCheck } : {}), ...(part !== undefined ? { part } : {}), ...(params ? { params } : {}) }, {
+        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(typeCheck === false ? { typeCheck } : {}), ...(partApplies ? { partApplies: true } : {}), ...(part !== undefined ? { part } : {}), ...(params ? { params } : {}) }, {
           onProgress: (m) => {
             if (!m || typeof m !== 'object') return;
             if (typeof m.print === 'string') onPrint(m.print);
             else if (m.display) onDisplay(m.display);
             else if (m.file) onFile(m.file);
+            else if (typeof m.note === 'string') onNote(m.note);
           },
         });
         const list = await refreshMirror();
@@ -92,6 +93,7 @@ const frameText = (f) => (f && typeof f === 'object' ? (Number.isInteger(f.line)
 export function normResult(r) {
   if (!r || typeof r !== 'object') return { ok: false, error: { message: t('script.client.no_answer'), line: 0, col: 0 } };
   const out = { ok: !!r.ok, ms: Number.isFinite(r.ms) ? r.ms : null, vars: Array.isArray(r.vars) ? r.vars.filter((x) => typeof x === 'string') : [], stopped: !!r.stopped };
+  if (r.ok && Array.isArray(r.partSteps) && r.partSteps.length) out.partSteps = r.partSteps.slice(0, 200);   // MW.1096: the steps a TypeScript script gathered (applied by ws-script-part.js)
   if (!r.ok) {
     const e = r.error && typeof r.error === 'object' ? r.error : { message: String(r.error || t('script.client.failed')) };
     out.error = { message: String(e.message || t('script.client.failed')).slice(0, 2000), line: Number.isInteger(e.line) && e.line > 0 ? e.line : 0, col: Number.isInteger(e.col) && e.col > 0 ? e.col : 0, file: typeof e.file === 'string' ? e.file.slice(0, 120) : '', stack: Array.isArray(e.stack) ? e.stack.slice(0, 20).map(frameText) : null };

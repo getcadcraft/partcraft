@@ -25,6 +25,26 @@ export const BIT_DEFAULT_SIZES = {
   rabbet: { w: 10, d: 6 }, chamfer: { a: 45, h: 6 }, vgroove: { a: 90, d: 4 },
 };
 export const isAngle = (name) => name === 'a';
+/** 0.16: the bit kinds an Outward step takes: it adds a foot or brim instead of cutting. */
+export const OUTWARD_KINDS = ['cove', 'chamfer'];
+/**
+ * The region an Outward step ADDS, in the edge's frame (x into the part from the side face, y down from the base face's plane): it lies at
+ * x from -W to 0 and y from 0 to H. cove: the concave quarter round of radius r tangent to both faces (W = H = r); chamfer: the straight line
+ * from (-W, 0) to (0, H) with `a` the angle at the base and `h` = H. → { W, H, poly (the corners, the round in `seg` steps), pieces (the line from (-W,0) to (0,H)) }
+ */
+export function outwardShape(bit, seg = 16) {
+  if (!OUTWARD_KINDS.includes(bit?.kind)) throw new Error(t('edgeprofile.err.outward_kind'));
+  checkBit(bit.kind, bit);
+  if (bit.kind === 'cove') {
+    const r = bit.r, pts = [];
+    const n = Math.max(2, Math.floor(seg));
+    for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (Math.PI / 2) * i / n; pts.push([-r + r * Math.cos(a), r + r * Math.sin(a)]); }
+    return { W: r, H: r, poly: [[0, 0], [-r, 0], ...pts.slice(1)], pieces: [arc([-r, r], r, -Math.PI / 2, 0)] };
+  }
+  const H = bit.h, W = H / Math.tan(bit.a * Math.PI / 180);
+  return { W, H, poly: [[0, 0], [-W, 0], [0, H]], pieces: [line([-W, 0], [0, H])] };
+}
+
 const MAX = 1e4;
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -241,7 +261,12 @@ export function readEdgeprofile(f, g, c) {
     return { faces: [...e.faces], ...(e.at ? { at: [...e.at] } : {}) };
   });
   need(f.bit && typeof f.bit === 'object' && !bitProblem(f.bit), 'edgeprofile.file.bad.bit');
+  need(f.outward === undefined || (f.outward === true && OUTWARD_KINDS.includes(f.bit.kind)), 'edgeprofile.file.bad.outward');
   need(num(f.depth ?? 0, 0, MAX), 'model.file.bad.the_depth');
   Object.assign(g, { bit: cleanBit(f.bit), depth: f.depth ?? 0, flip: f.flip === true });
+  delete g.outward;
+  if (f.outward === true) g.outward = true;
 }
 export const usesEdgeprofile = (part) => part.features.some((f) => f.type === 'edgeprofile');
+/** A step with Outward: an older PartCraft would CUT the edge, so it refuses the file (file version 152). */
+export const usesOutwardEdge = (part) => part.features.some((f) => f.type === 'edgeprofile' && f.outward === true);

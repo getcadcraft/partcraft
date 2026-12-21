@@ -38,7 +38,7 @@ A link can open a model: add `?open=` and the address of a file to the address o
 
 ## Saving
 
-{{ui:Close}} in the {{ui:File}} group closes the open part and leaves a new, empty one, asking first when there are unsaved changes.
+{{ui:Close}} in the {{ui:File}} group closes the open part and leaves a new, empty one, asking first when there are unsaved changes. With several files open, it closes the tab in front: see [Several files open at once](topic:several-files-open).
 
 {{ui:Save}} or {{key:Mod+S}} saves what is on screen:
 

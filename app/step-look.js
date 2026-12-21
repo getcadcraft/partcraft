@@ -118,10 +118,10 @@ export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, open
   async function menu(e, id) {
     if (ST.mode !== 'model') return;
     e.preventDefault();
-    const f = P.featureById(ST.part, id);
+    const f = P.featureById(ST.part, id), at = { x: e.clientX, y: e.clientY };
     const anchor = el('span', { style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:0;height:0` });
     document.body.append(anchor);
-    const m = await openAt(anchor, f?.name || '', [[t('stepcopy.save'), 'bi-save', () => saveStep(id)], [t('stepcopy.export'), 'bi-box-arrow-up', () => exportMenu(anchor, id)]]);
+    const m = await openAt(anchor, f?.name || '', [[t('stepcopy.save'), 'bi-save', () => saveStep(id)], [t('stepcopy.export'), 'bi-box-arrow-up', () => exportMenu(anchor, id)], ...(ST.notes?.addOn && f ? [[t('ui.notes.add_feature'), 'bi-chat-square-text', () => ST.notes.addOn({ kind: 'feature', ref: { feature: id } }, { x: at.x, y: at.y })]] : [])]);   // 0.16 MW.1148: Add note
     m.ul.dataset.stepMenu = id;
     m.onClose = () => setTimeout(() => anchor.remove(), 500);
   }

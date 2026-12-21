@@ -40,6 +40,7 @@ import { cleanTabAt } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by han
 import { LEAD_KINDS } from './cam-lead.js';   // 0.15 MW.742
 import { sheetOf } from './cam-2d.js';   // 0.14 MW.275: a job cut straight from a drawing, with no solid
 import { readFixtures } from './cam-fixtures.js';   // 0.16 MW.993
+import { readMaterial } from './cam-materials.js';
 import { cleanPattern, placesOf } from './cam-pattern.js';   // 0.15 MW.727: the same part at more places
 
 export const STUDY_VERSION = 1;
@@ -142,7 +143,7 @@ const H = { clearance: [0, 500, 10], retract: [0, 500, 5], feedHeight: [0.1, 100
 const HF = { clearance: H.clearance, retract: H.retract, bottom: H.bottom };
 export const OP_PARAMS = {
   manual: {},
-  face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y'] },
+  face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y', 'long'] },
   pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], pattern: ['offset', 'raster'], angle: [-180, 180, 0] },
   // 0.4 P24: engagement = the radial width each pass cuts, as a fraction of the diameter; helixR × D the entry helix
   adaptive: { ...H, engagement: [0.05, 0.45, 0.15], stepdown: [0.05, 100, 6], leave: [0, 20, 0], leaveAxial: [0, 20, 0], helixR: [0.05, 1, 0.25], rampAngle: [0.5, 45, 2], breakthrough: [0, 20, 1] },
@@ -172,6 +173,8 @@ export const OP_PARAMS = {
   // 0.11 CAM.6, probing (cam-probe.js): approach = how far from the surface the probing move starts, over = how far past it may go
   probe: { clearance: H.clearance, retract: H.retract, action: ['set', 'measure'], approach: [0.5, 100, 5], over: [0.5, 100, 5], depth: [0.5, 200, 5] },
 };
+/** 0.16 MW.1013: the orders a Drill operation can visit its holes in; the first is the default and is not written. */
+export const HOLE_ORDERS = ['near', 'x', 'y', 'picked'];
 export function defaultParams(type) {
   const s = OP_PARAMS[type], out = {};
   for (const [k, v] of Object.entries(s)) out[k] = typeof v === 'boolean' ? v : v.length === 1 ? null : typeof v[0] === 'string' ? v[0] : v[2];
@@ -341,6 +344,7 @@ export function readSetup(j) {
   if (typeof j.note === 'string') { const n = j.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, 400); if (n.trim()) s.note = n; }   // 0.16 MW.902: notes for the operator, written only when typed
   if (j.holdPost === false) s.holdPost = false;   // 0.16 MW.901: written only when the hold is switched off
   if (j.sides !== undefined && j.sides !== null) s.sides = readTwoSides(j.sides);   // 0.14 MW.476: written only when used
+  if (j.materialOwn !== undefined && j.materialOwn !== null) { const mo = readMaterial(j.materialOwn); if (mo) { s.materialOwn = mo; s.material = mo.base; } }   // 0.16 MW.1038: the person's own cutting material, written only when used; the ready key stays its base
   if (j.pattern !== undefined && j.pattern !== null) s.pattern = cleanPattern(j.pattern);   // 0.15 MW.727: written only when used
   if (j.fixtures !== undefined && j.fixtures !== null) { const f = readFixtures(j.fixtures); if (f.length) s.fixtures = f; }   // 0.16 MW.993: written only when used
   return s;
@@ -373,7 +377,13 @@ export function readParams(type, p) {
       if (a.length) out.startAt = a;
     }
   }
+  if (type === 'face' && p.oneWay) out.oneWay = true;   // 0.16 MW.1013: written only when used
   if (type === 'drill') {   // 0.15 MW.742: written only when used
+    if (p.order !== undefined && p.order !== 'near') {   // 0.16 MW.1013
+      if (!HOLE_ORDERS.includes(p.order)) throw new Error(t('mfg.study.choice', { name: 'order', list: HOLE_ORDERS.join(', ') }));
+      out.order = p.order;
+    }
+    if (p.chamferDia !== undefined) { const v = numIn(p.chamferDia, 0, 250, 'chamferDia'); if (v > 0) out.chamferDia = v; }
     for (const [k, hi] of [['dwell', 600], ['peckReduce', 100], ['diaMin', 250], ['diaMax', 250]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
     if (p.peckMin !== undefined) out.peckMin = numIn(p.peckMin, 0.05, 100, 'peckMin');
   }

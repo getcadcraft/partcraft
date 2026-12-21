@@ -3,7 +3,7 @@ title: Drive a part with parameters
 summary: Name the sizes that matter (width, thickness, bolt size), link any feature number or sketch dimension to them with =, and change the whole part from one table.
 section: tasks
 order: 102
-keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box, measured on the part, make parameter, stop measuring
+keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box, measured on the part, make parameter, stop measuring, word parameter, text parameter, choice parameter, picker, text box, sketch text link, font choice, arrange groups, drag a group
 ---
 
 A parameter is a named number, such as `width = 120` or `margin = bolt * 1.5`. Link a depth, a hole diameter, a pattern count or a sketch dimension to it, and changing the parameter changes all of them in one step. This is how you keep design intent in the part instead of in your head.
@@ -33,7 +33,40 @@ The parameters in no group stay on top, under **Main**. Favorites (the star on a
 - {{ui:Favorites only}} and {{ui:Guesses only}} keep the group headings and leave out a group with nothing to show.
 - Name completion, the parameter CSV, the design table and the lists in the sweep, size and web page dialogs use the same order. A [part script](topic:scripts-and-cli) does not carry groups.
 
+## Groups inside groups
+
+A group can sit inside another group, up to three levels, such as **Frame › Legs › Feet**. This is for order and for finding a name: a parameter keeps its one plain name, which stays unique in the part, so no formula, link or configuration changes. Nesting is in the lab build (0.16); nothing changes until you put a group inside another.
+
+1. On a group's line, open the list **Put inside…** and pick the group it should go into. Groups that would make a loop, or go past three levels, are not listed. The groups are named by their path.
+2. The groups are shown as an indented tree, and the parameters of a group under its line. To bring a group back to the top, click the **Take out** button on its line.
+3. Fold a group and everything in it is hidden: the line says how many parameters it holds, those of the groups inside it too.
+
+The arrows on a group's line move it among the groups at its level. Deleting a group moves the groups inside it up one level and keeps every parameter. Each change is one step for {{key:Mod+Z}}. An older PartCraft shows the groups of such a part in a flat list, with every parameter in its own group.
+
+### Name completion by group
+
+When you type a name in a number box, each parameter in a group shows the group's path in small letters after its name, and a line such as **Legs (group, 3)** follows the parameters. Move to that line and press {{key:Tab}} (or click it): nothing is written into the box, and the list shows the parameters of that group and the groups inside it. Typing narrows them, **‹ All parameters** goes back, and {{key:Esc}} ends it. Pick a parameter and its plain name is written, as always.
+
 Groups are saved with the part and do not change what is built. An older PartCraft opens the part and lists the parameters ungrouped; a part it saves again no longer has the groups.
+
+## Find a parameter
+
+Type in the search box above the table (the one labeled **Search parameters**) to keep only the parameters whose name, formula, note, source text or group name holds every word you typed. Words are not case sensitive, and a word may be part of a name: `wal` finds `wall`. A group that holds a match is shown open, even if you folded it; its saved fold state is not changed. A line under the box says how many are shown, such as "2 of 30 shown", or "Nothing matches". Press {{key:Esc}} in the box to clear it.
+
+- The search works together with {{ui:Guesses only}} and {{ui:Favorites only}}: a row must pass all that are on.
+- The text is kept in this window only. It is not saved with the part, and typing in it is no undo step.
+- A group's line has a small **+** button, **Add a parameter to** the group's name: it adds a parameter in that group and puts the cursor in its name box. One {{key:Mod+Z}} takes it out.
+
+## Every size of the part in one list
+
+Under the table, **Model sizes** lists every size of every feature in the order of the history: depths, diameters, radii, counts, spacings and each sketch dimension. It starts folded, and it is only worked out while it is open.
+
+1. Click {{ui:Model sizes}}. Each feature is a heading; click its name to select it in the history. A suppressed feature, or one after the rollback bar, is grayed and says so.
+2. Type a number in a size's box and press {{key:Enter}}. The part is rebuilt as one step, so {{key:Mod+Z}} puts it back. A value the feature does not allow is not made, and the status line says why. If a sketch cannot be solved with the new number, it keeps its old numbers and the status line says which.
+3. Type `=wall*2` to link the size to a parameter, as in the Properties boxes. A linked box shows the **ƒ** button: click it to unlink, and the parameter's **Used by** line names the feature. A size that rests on a guessed parameter carries the guess mark.
+4. The search box above the table narrows this list too: `depth` keeps the depth rows under their features, and a feature's name keeps all of its sizes.
+
+At most 300 rows are drawn; a line under them says how many more there are. Type in the search box to narrow the list. The boxes show the part's own unit, such as inches. The assembly's parameters are a separate panel and do not have this list.
 
 ## Where a size came from
 
@@ -203,6 +236,27 @@ Type a formula in the {{ui:Follows}} box that gives the number of the drawing, 1
 In {{ui:Sweep…}} a picture parameter with two or more drawings can be picked like a number parameter: every drawing is built and gets its own row and picture. {{ui:Apply}} chooses that drawing. A [configuration](topic:design-tables) holds numbers only, so {{ui:Save as configuration}} is off for such rows; use a Follows formula to tie a drawing to a configuration.
 
 A picture parameter is not a number: a formula that names it is refused. A [part script](topic:scripts-and-cli) does not carry picture parameters. A part can have up to 20 picture parameters with 30 drawings each. A drawing can be up to 2 MB and 4,000 curves, and all drawings of a part 12 MB. A part with a picture parameter needs this version or a later one.
+
+## Words and choices
+
+A parameter does not have to be a number. {{ui:Add parameter}} has a **Kind** list: **number**, **word** or **choice**. Words and choices are in the lab build (0.16).
+
+- A **word** is a piece of text, up to 200 characters, such as `ACME`. Its row shows a text box instead of a formula: type the word and press {{key:Enter}} (leaving the box does the same), or press {{key:Esc}} to keep the old one.
+- A **choice** is one entry picked from a list. Type the entries one per line (1 to 50, each up to 60 characters, none twice). The row shows a picker; under it, {{ui:Choices}} lets you change the list. The first entry is chosen to begin with.
+- The **Kind** list on a parameter's source line is offered while nothing uses the parameter.
+
+To use one, open a sketch, select a text, and under **Words follow** or **Font follows** pick the parameter. The text then follows it: type `BOLT 7` in the word's box and the engraving reads BOLT 7 after one rebuild, and {{key:Mod+Z}} gives `ACME` back in one step. A **Font** can follow a choice whose every entry is one of the fonts of the app (sans, serif, mono and the others in the font list, in capitals or not); another entry is refused when you link, and the message names the fonts. A text set in a font from your computer keeps it until you link its Font, and then asks first. The ƒ mark beside the link unlinks it; the text keeps what it says.
+
+- Words and choices are not numbers: a formula that uses one, such as `label * 2`, is refused. They have no slider, are not solved backward and are left out of a sweep.
+- Each configuration keeps its own words and choices; applying one changes the engraving.
+- The search box finds a word by its value and a choice by its current choice or any entry.
+- The part script writes a word as `param label = 0` with a `#@word` line and each link as a `#@textlink` line, so an older version opens the part with a plain 0 and the text as it was last made.
+- A connected assistant can set a word or a choice by its name; a value that is not allowed is refused in words.
+- Not tested: words in a language that needs shaping, a text in a part's sketch block, and a word set at the same moment from two links.
+
+## Arrange groups by dragging
+
+Drag a group by the grip at the left of its heading and drop it on another heading of the same level: it takes that place, the fold state of every group stays, and {{key:Mod+Z}} puts it back in one step. A line shows where it will land. The up and down arrows on the heading do the same and stay the way to do it with the keyboard; on a touch screen use them too. Dragging a parameter into a group works as before; a parameter cannot be dropped as a group. Dragging a heading onto another level does nothing: use {{ui:Inside}}.
 
 ## Expressions
 

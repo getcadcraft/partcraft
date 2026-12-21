@@ -14,6 +14,10 @@
  * `ai: true` the note is ticked For the assistant; `replies: [{ text, by, date }]` answers under it (20 at most, 2,000 characters
  * each; `date` is a UTC time "2026-12-07T14:03:00Z"). The assistant's tools are note-tools.js.
  *
+ * 0.16 MW.1148 four kinds that need no place: `feature` (ref { feature: 'fN' }), `body` (ref { body: <body id> }), `param` (ref { name })
+ * and `part` (ref {}: the whole part, never lost). For these `at` may be absent (no marker is drawn); the other kinds keep `at` as before.
+ * Lost: the feature, the body (among the bodies of the build) or the parameter is gone; found again when it is back. An older release
+ * drops these kinds when it reads the file and loses them on its next save.
  * 0.15 MW.604 `pic`: a small JPEG of the view. 0.15 MW.700 `marks`: what was drawn on it, optional and only with a `pic`
  * (absent when nothing is drawn): [{ kind: 'pen'|'arrow'|'oval'|'box', color, width, points: [[x, y], …] }] in picture pixels.
  * A pen stroke has 2 points or more, the others exactly 2 (tail and head, or opposite corners). note-marks.js draws them.
@@ -25,7 +29,11 @@ import { t } from './i18n.js';
 export const MAX_TEXT = 2000;
 export const MAX_NOTES = 2000;
 export const MAX_REPLIES = 20;
-export const KINDS = ['face', 'edge', 'point', 'sketch'];
+export const KINDS = ['face', 'edge', 'point', 'sketch', 'feature', 'body', 'param', 'part'];
+/** 0.16 MW.1148: kinds of a note about a thing that has no place in the view: `at` is optional. */
+export const NO_AT = ['feature', 'body', 'param', 'part'];
+const BODY_ID = /^f\d{1,16}(:\d{1,4})?(@f\d{1,16}#\d{1,4}){0,24}$/;   // the body id of bodies.js (not imported: that file pulls in the kernel)
+const PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
 const REF_KIND = { face: 'face', edge: 'edge', point: 'vertex' };
 
 const r6 = (v) => +v.toFixed(6);
@@ -51,7 +59,12 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The `on` of an untrusted note → clean, or null. */
 export function cleanOn(on) {
-  if (!on || typeof on !== 'object' || !KINDS.includes(on.kind) || !on.ref || typeof on.ref !== 'object') return null;
+  if (!on || typeof on !== 'object' || !KINDS.includes(on.kind)) return null;
+  if (on.kind === 'part') return { kind: 'part', ref: {} };
+  if (!on.ref || typeof on.ref !== 'object') return null;
+  if (on.kind === 'feature') return typeof on.ref.feature === 'string' && /^f\d+$/.test(on.ref.feature) ? { kind: 'feature', ref: { feature: on.ref.feature } } : null;
+  if (on.kind === 'body') return typeof on.ref.body === 'string' && on.ref.body.length <= 300 && BODY_ID.test(on.ref.body) ? { kind: 'body', ref: { body: on.ref.body } } : null;
+  if (on.kind === 'param') return typeof on.ref.name === 'string' && PARAM_NAME.test(on.ref.name) ? { kind: 'param', ref: { name: on.ref.name } } : null;
   if (on.kind === 'sketch') {
     if (typeof on.ref.feature !== 'string' || !/^f\d+$/.test(on.ref.feature)) return null;
     const out = { kind: 'sketch', ref: { feature: on.ref.feature, ...(typeof on.ref.item === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(on.ref.item) ? { item: on.ref.item } : {}) } };
@@ -97,11 +110,12 @@ export function cleanNotes(raw) {
     if (out.length >= MAX_NOTES) break;
     if (!r || typeof r !== 'object' || typeof r.text !== 'string') continue;
     const on = cleanOn(r.on);
-    if (!on || !pt3(r.at)) continue;
+    const free = !!on && NO_AT.includes(on.kind);
+    if (!on || (!pt3(r.at) && !(free && r.at === undefined))) continue;
     let id = typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(r.id) && !ids.has(r.id) ? r.id : null;
     let n = Number.isInteger(r.n) && r.n > 0 && !ns.has(r.n) ? r.n : null;
     const replies = cleanReplies(r.replies);
-    out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, at: r.at.map(r6), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost,
+    out.push({ id, n, text: clean1(r.text, MAX_TEXT), on, ...(pt3(r.at) ? { at: r.at.map(r6) } : {}), by: clean1(r.by, 60), date: isoDay(r.date), done: !!r.done, lost: !!r.lost,
       ...(r.ai === true ? { ai: true } : {}), ...picKeys(r.pic, r.marks), ...(replies.length ? { replies } : {}) });
     if (id) ids.add(id); if (n) ns.add(n);
   }
@@ -123,8 +137,8 @@ export function addNote(part, { text, on, at, by = '', date, ai = false, pic = '
   if (!tx) return { error: 'notes.err.empty' };
   if (list(part).length >= MAX_NOTES) return { error: 'notes.err.many' };
   const o = cleanOn(on);
-  if (!o || !pt3(at)) return { error: 'notes.err.where' };
-  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, at: at.map(r6), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}), ...picKeys(pic, marks) };
+  if (!o || (!pt3(at) && !(NO_AT.includes(o.kind) && at == null))) return { error: 'notes.err.where' };
+  const note = { id: nextId(part), n: nextN(part), text: tx, on: o, ...(pt3(at) ? { at: at.map(r6) } : {}), by: clean1(by, 60), date: isoDay(date) || today(), done: false, lost: false, ...(ai ? { ai: true } : {}), ...picKeys(pic, marks) };
   (part.notes = list(part).slice()).push(note);
   return note;
 }
@@ -238,6 +252,11 @@ export function resolveItems(part, own, regen, only = null) {
       if (lost !== nt.lost) { nt.lost = lost; changed++; }
       continue;
     }
+    if (NO_AT.includes(nt.on.kind)) {   // 0.16 MW.1148: held by the feature id, the body id or the parameter name; the whole part is never judged
+      const lost = heldGone(part, nt.on, regen);
+      if (lost !== null && lost !== nt.lost) { nt.lost = lost; changed++; }
+      continue;
+    }
     if (!named) continue;
     const kind = REF_KIND[nt.on.kind];
     const rec = TR.find(kind, tbl, nt.on.ref);
@@ -248,6 +267,25 @@ export function resolveItems(part, own, regen, only = null) {
     nt.on.ref = { ...nt.on.ref, at: [...rec.at] };
   }
   return changed;
+}
+
+/** 0.16 MW.1148: a parameter was renamed: the notes on it follow the new name (called inside the rename's own undo step). → the number of notes changed. */
+export function renameParam(part, from, to) {
+  let n = 0;
+  for (const nt of list(part)) if (nt.on.kind === 'param' && nt.on.ref.name === from && !nt.on.inst) { nt.on.ref = { name: to }; n++; }
+  return n;
+}
+
+/** 0.16 MW.1148: is what a feature, body or parameter note is on gone? → true / false, or null when it cannot be judged (a part note; a body with no list of bodies). */
+function heldGone(part, on, regen) {
+  if (on.kind === 'feature') return !(part.features || []).some((f) => f.id === on.ref.feature);
+  if (on.kind === 'param') return !(part.params?.vars || []).some((v) => v.name === on.ref.name);
+  if (on.kind === 'body') {
+    const bs = regen && Array.isArray(regen.bodies) ? regen.bodies : null;
+    if (!bs || (!bs.length && !regen.exact)) return null;   // the default kernel has one solid and no bodies: not judged
+    return !bs.some((b) => b.id === on.ref.body);
+  }
+  return null;
 }
 
 /**
@@ -293,6 +331,10 @@ export function partNotesIn(asm) {
 export function onLabel(part, note, nameOf = null) {
   const featName = (id) => { const g = (part.features || []).find((x) => x.id === id); return g ? (g.name || g.type) : id; };
   const o = note.on;
+  if (o.kind === 'part') return t('notes.on.part');
+  if (o.kind === 'feature') return t('notes.on.feature', { name: featName(o.ref.feature) });
+  if (o.kind === 'param') return t('notes.on.param', { name: o.ref.name });
+  if (o.kind === 'body') return t('notes.on.body', { name: nameOf ? nameOf(o.ref.body) : bodyWords(part, o.ref.body, featName) });
   if (o.kind === 'sketch') return t('notes.on.sketch', { feature: featName(o.ref.feature) });
   const ref = o.ref;
   if (o.kind === 'point') return t('notes.on.point', { feature: featName(TR.featuresOf(ref.name)[0] || '') });
@@ -302,6 +344,9 @@ export function onLabel(part, note, nameOf = null) {
   }
   return t('notes.on.face', { feature: featName(TR.featuresOf(ref.name)[0] || '') });
 }
+
+/** A body's name: its own (part.bodyInfo), else the name of the feature that made it. */
+export const bodyWords = (part, id, featName = null) => part.bodyInfo?.[id]?.name || (featName ? featName((String(id).match(/f\d+/) || [''])[0]) : id);
 
 const csvCell = (s) => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 /** Save as CSV: number, text, on what, by, date, state. */

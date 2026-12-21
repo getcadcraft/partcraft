@@ -18,7 +18,7 @@ export const TARGETS = {
   modelcraft: path.join(APPS, 'modelcraft/dev/io/step'),
   bimcraft: path.join(APPS, 'bimcraft/dev/step'),
 };
-export const FILES = ['read.js', 'geom.js', 'tess.js'];
+export const FILES = ['read.js', 'geom.js', 'tess.js', 'csg.js'];
 /** Files only one app takes. */
 export const ONLY = { partcraft: ['pmi.js'] };
 

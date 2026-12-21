@@ -39,6 +39,47 @@ Or select the pattern, pick an edge, and choose "Picked edge (use the one picked
 
 A linear pattern can repeat in a second direction too. In its panel, give **Second direction: copies** a number above 1 (1 means none). Then choose the **Second direction** (the first direction's choices) and its **spacing**; a negative spacing goes the other way. A 3 x 2 grid has six places, the original included. Copies are numbered along the first direction and then along the second: copy 4 of a 3 x 2 grid is the first one in the second row, and the skip list below uses these numbers. It works the same on the default kernel and on Exact Solids; with **Copy bodies** on (Exact Solids) every place is a new body. A pattern with a second direction is saved as file version 8, so an older PartCraft says so instead of building one row; a pattern without it is unchanged.
 
+## Layers
+
+This is in the lab. A **Linear** or **Circular** pattern can stack itself in layers, so one pattern makes several rows above one another or several rings up an axis. In the pattern's panel, set **Layers** to the number of layers, the first one included (1 means none), and **Layer spacing (mm)** to the distance between them. A minus spacing goes the other way.
+
+| Pattern | Which way the layers go |
+|---|---|
+| **Circular** | Along the pattern's axis |
+| **Linear** with a second direction | Square to both directions (first crossed with second: X and Y give Z). **Reverse direction** turns the row round, not the layers |
+| **Linear** with one direction | The **Layer direction** you choose. It starts as the world axis most square to the pattern direction |
+
+A 3 x 2 grid with 3 layers has eighteen places. Copies are numbered through the first layer (which keeps the numbers it had without layers), then the second, and so on, so copy 8 of that grid is in the second layer, and a skip list still means what it meant. **Layers** and **Layer spacing** take parameters and equations.
+
+A pattern with layers may have 1000 places at most. Two parallel directions leave no direction square to both, and the pattern says so. A part that uses layers is saved as file version 140, so an older PartCraft says so instead of building one layer. A SolidWorks macro leaves such a pattern out and says so.
+
+Not built: layers for **Point**, **Path** and assembly patterns, dragging the layer spacing in the view, and **How far** choices for the layer direction.
+
+## Rings
+
+A circular pattern can repeat outward in **Rings**. Set **Rings** to 2 or more (1 = one ring, as before) and give the **Ring spacing** in millimeters. Ring 0 is the pattern as it is; ring 1 is the same pattern moved outward from the axis by one spacing, ring 2 by two, and so on. Each copy moves along the line from the axis through the middle of the box round the features to copy (the point it already turns about the axis), then turns as before.
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Rings** | How many rings, 1 to 20 | 1 |
+| **Ring spacing (mm)** | How far each ring is moved out; must be above 0; a parameter or equation can drive it | 10 |
+| **Copies on each ring** | **Same number on every ring**, or **More copies on longer rings** | Same number |
+
+**More copies on longer rings** gives ring k about the Count times its radius over ring 0's radius, never fewer than the Count, spread evenly over the same angle. The spacing along a longer ring stays close to ring 0's. When the **Angle** is less than 360 the first and last copies of every ring stay on the end angles (the count is then 1 plus the Count less 1 times the radius ratio, rounded).
+
+### Example
+A plate with one 4 mm hole 15 mm from the middle: Circular pattern about the Z axis, Count 6, **Rings** 3, **Ring spacing** 10, **More copies on longer rings**. The holes lie at radius 15, 25 and 35 with 6, 10 and 14 holes, 30 in all. With **Same number on every ring** there are 18.
+
+### A feature on the axis
+When the feature to copy stands on the axis, ring 0 is that feature alone, and rings 1 to the number of Rings lie that many spacings out along the world X direction made square to the axis (the world Y direction when the axis is X). With **More copies** ring k has Count times k copies. For a boss on the axis, Count 6, 2 rings, spacing 12, more: the boss alone in the middle, 6 at 12 mm and 12 at 24 mm.
+
+### Copy numbers and the limit
+The numbers used by **Skip copies** and by values per copy run through ring 0 first (as they do without rings), then ring 1, and so on; with **Layers**, the rings of the first layer come first. Places across all rings and layers are at most 1,000; more is refused in words. A copy of a cut that lands off the part cuts nothing, as ever. With **More copies** the total is known after the part builds, so the note under the rows shows the Count times the rings until then.
+
+A part that uses rings is saved as file version 149, which older versions refuse.
+
+**Not built:** rings for sketch, point, path and assembly patterns; dragging the ring spacing in the view.
+
 ## Both sides
 
 This is in the lab. A linear pattern can put copies on both sides of the original, for example a row of slots around one in the middle of a plate. Tick **Both sides** in its panel. **Copies the other way** says how many go back; it starts the same as **Count** minus 1 and follows **Count** while the two match. **Count** still means the original and the copies ahead of it, so **Count** 3 with 2 the other way makes five.
@@ -112,7 +153,9 @@ A **Path pattern** puts copies of features or bodies along sketch curves and mod
 3. In the right panel, under the path, choose the curve in **Surfaces curve**. It is then the whole path: ticking a sketch or picking an edge replaces it again.
 4. The copies start where the path passes nearest the original. If the message says the original sits at the end of the path, tick **Reverse direction**.
 
-**Equal**, **A set distance** and **Over a length** spacing and both orientations work along it as along any path, measured by arc length on the exact curve. A joined curve does not change when the curves or edges it was joined from change: join them again and choose the new curve. Editing the curve itself in Surfaces moves the copies. If the curve is deleted, the pattern says that it is missing and builds no copies; **Undo** in Surfaces brings it back, or choose another path. A part that uses a Surfaces curve this way is refused by an older PartCraft.
+A **set distance** is measured along the path. **Straight-line distance** (in the lab) is measured straight from each copy to the next, so the gap you would measure between neighbors is the number you type: on an arc of 50 mm radius, a set distance of 20 leaves copies 19.867 mm apart, while a straight-line distance of 20 leaves them 20 mm apart. The distance is taken between the points of the path where the copies sit, so copies that keep a **fixed** direction are that far apart everywhere. If the copies do not fit on an open path, or would pass the first one on a closed path, the pattern says so and builds none. A part that uses it is saved as file version 141, so an older PartCraft refuses it.
+
+**Equal**, **A set distance**, **Straight-line distance** and **Over a length** spacing and both orientations work along it as along any path, measured by arc length on the exact curve. A joined curve does not change when the curves or edges it was joined from change: join them again and choose the new curve. Editing the curve itself in Surfaces moves the copies. If the curve is deleted, the pattern says that it is missing and builds no copies; **Undo** in Surfaces brings it back, or choose another path. A part that uses a Surfaces curve this way is refused by an older PartCraft.
 
 ## Skip single copies
 

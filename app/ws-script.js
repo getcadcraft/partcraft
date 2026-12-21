@@ -187,12 +187,23 @@ async function run(host, { selection = false, source = null, repl = false } = {}
   try {
     const eng = engine(host);
     if (!S.info) await info(host);
-    const r = await eng.run(text, { lang, file, budget: S.budget, files: partTabs().map((x) => ({ name: x.name, lang: x.lang, text: x.text })), libBase: libUrl(''), part: /\b(part|bodies)\b/.test(text) ? partModel(host) : undefined, params: paramValues(host.part) });
+    const r = await eng.run(text, { lang, file, budget: S.budget, files: partTabs().map((x) => ({ name: x.name, lang: x.lang, text: x.text })), libBase: libUrl(''), part: /\b(part|bodies)\b/.test(text) ? partModel(host) : undefined, params: paramValues(host.part), ...(lang === 'ts' && !repl && !lib && host.scriptFeature && host.scriptFeature.applyPart ? { partApplies: true } : {}) });
     if (id !== S.runSeq) return null;
     drain(host);
     S.vars = r.list || S.vars;
     const secs = ((Date.now() - S.runStart) / 1000).toFixed(r.ms !== null && r.ms < 1000 ? 2 : 1);
-    if (r.ok) { say('ok', t('script.ws.done', { secs })); host.status(repl ? t('script.ws.ran_line', { secs }) : t('script.ws.ran_file', { file, secs })); }
+    // 0.16 MW.1096: the steps a TypeScript script gathered with `part`: all of them as one undo step, or none
+    let partFail = null;
+    if (r.ok && Array.isArray(r.partSteps) && r.partSteps.length) {
+      try { const a = await host.scriptFeature.applyPart(r.partSteps); if (a.ok) say('note', t('script.ws.part.added', { n: a.count })); else partFail = { message: a.message, line: a.line ? a.line + offset : 0 }; }
+      catch (e) { partFail = { message: e && e.message ? e.message : String(e), line: 0 }; }
+    }
+    if (partFail) {
+      const line = partFail.line;
+      if (line && tab && tabOf() === tab) { tab.err = line; S.ui.editor.markError(line); }
+      say('err', t('script.ws.part.refused', { why: partFail.message }), line ? { line, col: 0, tab: tab.id } : null);
+      host.status(line ? t('script.ws.named_err_line', { name: file || t('script.ws.script'), why: partFail.message, line }) : t('script.ws.named_err', { name: file || t('script.ws.script'), why: partFail.message }), true);
+    } else if (r.ok) { say('ok', t('script.ws.done', { secs })); host.status(repl ? t('script.ws.ran_line', { secs }) : t('script.ws.ran_file', { file, secs })); }
     else {
       if (!repl && !selection && r.diagnostics && tab && tabOf() === tab) S.ui.editor.setDiagnostics(r.diagnostics);
       const line = r.error.line ? r.error.line + (repl ? 0 : offset) : 0;

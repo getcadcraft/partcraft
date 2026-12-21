@@ -3,7 +3,7 @@ title: Assembly drawings, balloons, parts list and revisions
 summary: Draw an assembly with several views, place balloons by hand or automatically, reorder, renumber and edit the parts list, tie revision tags to the revision table and issue a revision.
 section: tasks
 order: 143
-keywords: assembly drawing, balloon, balloons, auto balloon, item number, parts list, bill of materials, renumber, edit parts list, exploded view, revision, revision tag, revision table, issue revision, drawing sheet of an assembly
+keywords: assembly drawing, balloon, balloons, auto balloon, item number, parts list, bill of materials, renumber, edit parts list, exploded view, revision, revision tag, revision table, issue revision, drawing sheet of an assembly, revision table columns, column headings, column width
 ---
 
 In an assembly choose {{ui:Drawing sheet}} (in the toolbar, or in the **Bill of materials** panel). The first time, PartCraft makes a drawing with the front, top, right and isometric views and the parts list. It is saved in the assembly file with {{ui:Save}}. {{ui:Back}} returns to the assembly. Making and changing the drawing are steps of the assembly's {{ui:Undo}}.
@@ -38,7 +38,7 @@ A part left uncut is shown whole when the cut leaves any of it; one that lies en
 - {{ui:Place a balloon}}: click a part on a view, then click where the balloon goes.
 - Drag a balloon to move it. It keeps its place: it stays the same distance from the point it points at when you move the view or the part.
 - A balloon shows its part's item number from the parts list.
-- If its part is removed from the assembly, the balloon stays, shows **?** and is outlined in red. Select it and choose {{ui:Point at another part}}, or delete it.
+- If its part is removed from the assembly, the balloon stays, shows **?** and is outlined in red. Select it and choose {{ui:Point at another part}}, or delete it. On a part's own drawing a balloon on a body (a line of the bodies list) has {{ui:Point at another body}} in its panel (in the lab): click the other body on a view and the number becomes its line.
 
 Balloons go on standard, isometric, auxiliary and detail views, not on sections. A balloon points at a place on one part; it does not check afterwards that the place is still visible.
 
@@ -68,6 +68,17 @@ These work on a part's drawing too.
 
 A tag follows its row: change the row's letter and the tag changes. If you delete the row, the tag shows **?**. An issued row has a lock mark; you can still correct its words. Issuing is not a signature or an approval workflow, and PartCraft does not keep a copy of the drawing as it was: keep the PDF.
 
+## Columns of the revision table
+
+In the lab. Under the list of revisions, on a part's drawing or an assembly drawing, open {{ui:Columns}}. There is a line for each column:
+
+- the tick shows or leaves out the column (the revision letter is always shown);
+- the first box is your own heading, up to 24 characters; empty means the usual word, in the drawing's language;
+- the second box is the width in mm, from 4 to 120; empty means the usual width, and the description takes what is left, at least 20 mm;
+- the arrows change the order.
+
+The table is as wide as its columns need. When the typed widths do not fit the sheet, the description column gives way first and the panel says so. {{ui:Reset columns}} brings the usual table back. A drawing template keeps the columns with the drawing's look. A file with its own columns is opened only by this PartCraft or a newer one.
+
 ## Show other states in a view
 
 Select a view and tick a saved state under {{ui:Also show these saved states in phantom lines}}. Every part that sits elsewhere in that state is drawn again, in thin long-dash two-short-dash lines over the view: a lid shut, and open in phantom. Parts that did not move are not drawn twice. Nothing in the assembly changes: the state is only looked at, and the tick is one step of Undo.
@@ -78,6 +89,8 @@ Select a view and tick a saved state under {{ui:Also show these saved states in 
 - Phantom lines go to the PDF, SVG and DXF like other phantom lines (DWG not checked in the lab). No dimensions are made to them.
 
 ## Print
+
+{{key:Mod+P}} or {{ui:Print}} in the toolbar opens the print window on the assembly drawing's PDF: see [Print the drawing](topic:drawing-pdf#print-the-drawing).
 
 {{ui:PDF}} saves one page for each sheet. {{ui:Drawing (PDF)}} in the assembly's export menu opens the sheet and saves the same PDF. {{ui:SVG}}, {{ui:DXF}} and {{ui:DWG}} save the sheet with its balloons and parts list: see [Other formats](topic:drawing-pdf).
 

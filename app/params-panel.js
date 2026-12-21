@@ -46,21 +46,28 @@
 import { el, swapChildren } from './ui-util.js';
 import * as PR from './params.js';
 import * as PG from './params-groups.js';   // 0.15 MW.673
+import * as PF from './params-find.js';   // 0.16 MW.1033
 import * as PP from './params-part.js';
 import { literal, formatNumber, parse as parseExpr } from './expr.js';
 import * as CR from './config-rules.js';   // 0.14 MW.145
 import { partToScript, scriptToPart, ScriptError } from './script.js';
+import { staleTexts, bakeStale } from './script-text.js';   // 0.16 MW.1098
+import * as TF from './text-font.js';
 import { startRecording, recorded, stepCount, recordedText, recordedFile } from './script-record.js';   // 0.14 MW.402
 import { stepsToPython } from './script-python.js';   // MW.913: the same steps as Python
 import { grammarFiles } from './script-grammar.js';   // 0.14 MW.135
 import * as CF from './configs.js';
 import * as CS from './config-scale.js';   // 0.14 MW.378
+import * as CB from './config-build-check.js';   // 0.16 MW.1123
+import { previewCard } from './config-preview-ui.js';   // 0.16 ORS4.38
+import { failedFeatures } from './variants.js';
 import { openScaledSize } from './config-scale-ui.js';
 import { sweepable, configRow, configName } from './param-sweep.js';   // 0.14 MW.263
 import { followColumns } from './drawing-config-table.js';   // 0.14 MW.245
 import * as EX from './expect.js';   // 0.13 MW.52
 import { paramUses, usesCount } from './params-uses.js';
 import { rewriteWhen } from './build-when.js';   // 0.14 MW.227
+import { renameParam as renameParamNotes } from './part-notes.js';   // 0.16 MW.1148: notes on a parameter follow its new name
 import { renameInValues } from './pattern-values.js';   // 0.15 MW.783
 import { mountShare } from './params-share-ui.js';   // 0.14 MW.227
 import { t } from './i18n.js';
@@ -85,6 +92,12 @@ export function mountParams(host) {
   let guessOnly = false;            // 0.14 MW.127: the table shows only guessed rows (this window, not saved)
   let favOnly = false;              // 0.14 MW.227: only favourites (this window, not saved)
   let renaming = null;              // 0.15 MW.673: the group whose name box is open
+  let findText = '';                // 0.16 MW.1033: the search box's text (this window, not saved, no undo step)
+  let sizesOpen = false;            // 0.16 MW.1033: Model sizes is open (this window, not saved)
+  const previewOpen = new Set();    // 0.16 ORS4.38: the configurations whose Preview card is open (this window, not saved, no undo step)
+  const previewCache = new Map();   // the readings kept for the visit (config-preview-ui.js previewKey)
+  let findTimer = 0, findKept = null;
+  const findBox = el('input', { type: 'search', className: 'pc-input pc-pfind-box', autocomplete: 'off', spellcheck: false, maxLength: 200, dataset: { find: '' } });   // one box for good: the table is rebuilt around it
   const share = mountShare({ host, edit, render });   // 0.14 MW.227: Export, Import, the shared file
   const asking = new Map();         // name → { value, from, part }: the value changed since its source was recorded
   const sliderForm = new Map();     // 0.14 MW.177: name → the open slider settings (this window, not saved)
@@ -157,7 +170,7 @@ export function mountParams(host) {
       // 0.14 MW.227: conditions follow a renamed parameter, and take the value of one written out on delete
       if (r && r.inlined) { rewriteWhen(p.features, r.inlined.name, r.inlined.value); renameInValues(p.features, r.inlined.name, r.inlined.value); }
       const had = before?.vars || [];
-      if (had.length === trial.vars.length) had.forEach((v, i) => { const now = trial.vars[i].name; if (v.name !== now && !trial.vars.some((x) => x.name === v.name)) { rewriteWhen(p.features, v.name, now); renameInValues(p.features, v.name, now); renameInFollows(p, v.name, now); } });
+      if (had.length === trial.vars.length) had.forEach((v, i) => { const now = trial.vars[i].name; if (v.name !== now && !trial.vars.some((x) => x.name === v.name)) { rewriteWhen(p.features, v.name, now); renameInValues(p.features, v.name, now); renameInFollows(p, v.name, now); renameParamNotes(p, v.name, now); } });
       if (r && r.inlined) renameInFollows(p, r.inlined.name, `(${formatNumber(r.inlined.value)})`);   // 0.15 MW.690
       if (r && r.nozzle !== undefined) { if (r.nozzle === PR.NOZZLE.std) delete p.nozzle; else p.nozzle = r.nozzle; }   // 0.14 MW.177
       PP.tidyParams(p);
@@ -262,7 +275,7 @@ export function mountParams(host) {
       entries: () => {
         const p = PG.orderedParams(host.part());   // the listing order (0.15 MW.673)
         const ex = typeof exclude === 'function' ? exclude() : exclude;
-        return entriesFor(p, p && p.vars.length ? PR.evaluateVars(p).values : null, { exclude: ex });
+        return entriesFor(p, p && p.vars.length ? PR.evaluateVars(p).values : null, { exclude: ex, groups: host.part().paramGroups });   // 0.16 MW.1119: name completion knows the groups
       },
     });
   }
@@ -324,7 +337,7 @@ export function mountParams(host) {
     if (!spec || !onchange || s.startsWith('=')) return false;
     const r = PU.read(s, spec.integer ? 'count' : spec.kind);
     const why = r.ok ? PR.valueProblem({ ...spec, min: min ?? spec.min, max: max ?? spec.max }, r.value) : t('ui.params.target_error', { label: `${f.name} ${spec.label}`, error: r.why });
-    if (why) { host.status(why, true); return false; }
+    if (why) { host.status(why + outwardHint(f.type, field, r.value), true); return false; }
     onchange(r.value);
     return { value: r.value };
   }
@@ -363,10 +376,13 @@ export function mountParams(host) {
       return PR.driveBack(pp, PP.partAdapter, host.part(), key, lit, { prefer });
     });
     const vp = PR.valueProblem({ ...tg, min: min ?? tg.min, max: max ?? tg.max }, lit);
-    if (vp) { host.status(vp); return false; }
+    if (vp) { host.status(vp + outwardHint(host.part().features.find((x) => x.id === tg.feature)?.type, tg.field, lit)); return false; }
     if (onchange) onchange(lit);
     return { value: lit };
   }
+
+  /** 0.16 MW.1112: a negative Fillet radius or Chamfer distance: one more sentence says where the outward one is (Edge profile › Outward). */
+  const outwardHint = (type, field, v) => (v < 0 && ((type === 'fillet' && field === 'r') || (type === 'chamfer' && field === 'd')) ? ' ' + t('model.fillet.outward_hint') : '');
 
   // ---------------------------------------------------------------- a name that is no parameter yet (0.15 MW.830, name-offer.js)
   let picked = null;    // { key, name } taken from the completion list, for the typed() that follows at once
@@ -471,6 +487,14 @@ export function mountParams(host) {
     if (!g || !!g.folded === folded) return;
     host.adopt(() => PG.setFolded(host.part(), name, folded));
   }
+  /** 0.16 MW.1119: put a group inside another (or with null / '' out to the top): one undo step. */
+  function putInside(name, parent) {
+    if (PG.parentError(host.part(), name, parent)) return;
+    if (parent) fold(parent, false);   // the group stays in sight
+    groupStep(t(parent ? 'pgroup.undo.inside' : 'pgroup.undo.out'), (p) => PG.setParent(p, name, parent), headSel(name, 'inside') + ',' + headSel(name, 'out'));
+    host.status(parent ? t('pgroup.put_inside', { name, parent }) : t('pgroup.took_out', { name }));
+  }
+  const pathText = (name) => PG.pathOf(host.part(), name).join(' \u203a ');
   const headSel = (name, part) => `[data-group-head="${CSS.escape(name)}"] [data-group-${part}]`;
   function addGroup(input) {
     const name = PG.cleanName(input.value), bad = PG.nameError(host.part(), name);
@@ -499,8 +523,97 @@ export function mountParams(host) {
     groupStep(t('pgroup.undo.set'), (p) => PG.setGroup(p, name, group), `[data-group-of="${CSS.escape(name)}"]`);
     host.status(group ? t('pgroup.moved_to', { name, group }) : t('pgroup.moved_main', { name }));
   }
+  /** 0.16 MW.1033: a new parameter in group `name`: one undo step, its name box ready. */
+  function addParamTo(name) {
+    const taken = new Set((host.part().params ? PR.allVars(host.part().params) : []).map((v) => v.name));
+    const base = t('pgroup.new_param');
+    let n = 1;
+    while (taken.has(base + n)) n++;
+    const made = base + n;
+    fold(name, false);
+    if (findText) { findText = ''; findBox.value = ''; }
+    const r = edit(t('ui.params.undo.add'), (p) => {
+      const x = PR.setVar(p, made, '0');
+      if (x.ok === false) return x;
+      PR.varByName(p, made).group = name;
+      return x;
+    });
+    if (r.ok === false) { host.status(r.error, true); return; }
+    host.status(t('pgroup.added_param', { name: made, group: name }));
+    setTimeout(() => { const box = panel.querySelector(`[data-var="${CSS.escape(made)}"] input`); box?.focus({ preventScroll: true }); box?.select(); }, 0);
+  }
+
+  // ---------------------------------------------------------------- search and Model sizes (0.16 MW.1033, params-find.js)
+  /** The search box's row; the box itself is kept for good, so it keeps its focus and caret while the table is rebuilt around it. */
+  function findRow() {
+    findKept = findBox.ownerDocument.activeElement === findBox ? [findBox.selectionStart, findBox.selectionEnd] : null;
+    findBox.setAttribute('aria-label', t('pfind.label'));
+    findBox.placeholder = t('pfind.ph');
+    if (findBox.value !== findText) findBox.value = findText;
+    if (!findBox.pcWired) {
+      findBox.pcWired = true;
+      findBox.addEventListener('input', () => {
+        findText = findBox.value;
+        clearTimeout(findTimer);
+        findTimer = setTimeout(render, 150);
+      });
+      findBox.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && (findBox.value || findText)) { e.preventDefault(); e.stopPropagation(); clearTimeout(findTimer); findBox.value = findText = ''; render(); }
+      });
+    }
+    return el('label', { className: 'pc-guess-only pc-pfind' }, t('pfind.label'), ' ', findBox);
+  }
+
+  /** A size typed in the list: one undo step with a rebuild; a sketch that cannot solve gets its numbers back and says so (afterApply). */
+  function setSize(key, v) {
+    const tg = PP.partAdapter.targets(host.part()).get(key);
+    if (!tg) return;
+    let errors = [];
+    host.commit(t('msz.undo', { label: tg.label }), () => {
+      const part = host.part(), now = PP.partAdapter.targets(part).get(key);
+      if (!now) return;
+      now.set(v);
+      errors = PP.partAdapter.afterApply(part, [key]).errors;
+    });
+    if (errors.length) host.status(errors.map((e) => e.message).join(' '), true);
+  }
+
+  /** The Model sizes block: built only while open. */
+  function sizesBlock(part, words) {
+    const head = el('button', { type: 'button', className: 'pc-linkbtn pc-msizes-head', 'aria-expanded': String(sizesOpen), dataset: { msizesToggle: '' },
+      onclick: () => { sizesOpen = !sizesOpen; render(); panel.querySelector('[data-msizes-toggle]')?.focus({ preventScroll: true }); } },
+      el('i', { className: 'bi ' + (sizesOpen ? 'bi-chevron-down' : 'bi-chevron-right'), 'aria-hidden': 'true' }), ' ', t('msz.title'));
+    if (!sizesOpen) return el('div', { className: 'pc-block', dataset: { msizes: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, head));
+    const list = PF.modelSizes(part), flat = [];
+    for (const m of list) for (const s of m.sizes) if (PF.matchSize({ ...s, feature: m.feature }, words)) flat.push({ m, s });
+    const { shown, more } = PF.cut(flat, PF.ROWS_MAX);
+    const body = [];
+    let last = null;
+    for (const { m, s } of shown) {
+      if (m !== last) {
+        last = m;
+        const off = m.suppressed || m.rolledBack;
+        body.push(el('div', { className: 'pc-msize-feature' + (off ? ' is-off' : ''), dataset: { msizeFeature: m.feature.id } },
+          host.selectFeature ? el('button', { type: 'button', className: 'pc-linkbtn', title: t('msz.select', { name: m.feature.name }), onclick: () => host.selectFeature(m.feature.id), dataset: { msizeSelect: m.feature.id } }, m.feature.name) : el('span', {}, m.feature.name),
+          m.suppressed ? el('span', { className: 'pc-muted' }, ' ' + t('msz.suppressed')) : null, m.rolledBack ? el('span', { className: 'pc-muted' }, ' ' + t('msz.rolled_back')) : null));
+      }
+      const lab = el('label', { className: 'pc-msize-label' }, s.label);
+      const box = numInput(s.value, (v) => setSize(s.key, v), { min: s.min, max: s.max }, s.key);
+      lab.htmlFor = box.id;
+      if (!s.link && s.guess) lab.append(' ', guessMark(s.guesses));
+      body.push(el('div', { className: 'pc-msize' + (m.suppressed || m.rolledBack ? ' is-off' : ''), dataset: { msize: s.key } }, lab, box));
+    }
+    return el('div', { className: 'pc-block', dataset: { msizes: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, head),
+      !list.length ? el('p', { className: 'pc-muted', dataset: { msizeEmpty: '' } }, t('msz.empty'))
+        : !flat.length ? el('p', { className: 'pc-muted', dataset: { msizeEmpty: '' } }, t('msz.none'))
+        : el('div', { className: 'pc-msizes', dataset: { msizeList: String(flat.length) } }, ...body),
+      more ? el('p', { className: 'pc-muted', dataset: { msizeMore: String(more) } }, t('msz.more', { n: more })) : null);
+  }
+
   function groupHead(g, i, count, last) {
     const open = !g.folded, name = g.name;
+    const sibs = PG.groupsOf(host.part()).filter((x) => (x.parent || null) === (PG.parentOf(host.part(), name) || null)).map((x) => x.name), si = sibs.indexOf(name);   // 0.16 MW.1119: moves are among siblings
+    const inside = PG.groupsOf(host.part()).filter((x) => x.name !== name && !PG.parentError(host.part(), name, x.name));
     const toggle = () => { fold(name, open); render(); panel.querySelector(headSel(name, 'toggle'))?.focus({ preventScroll: true }); };
     const btn = (key, icon, label, act, disabled = false, more = '') => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm' + more, title: label, 'aria-label': label, disabled, onclick: act, dataset: { [key]: '' } }, icon ? el('i', { className: 'bi ' + icon, 'aria-hidden': 'true' }) : '\u00d7');   // i18n-ignore: class names
     let title;
@@ -509,10 +622,21 @@ export function mountParams(host) {
       title.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); renameDone(name, title.value); } else if (e.key === 'Escape') { e.preventDefault(); renameDone(name, null); } });
       title.addEventListener('blur', () => { if (title.isConnected) renameDone(name, title.value); });
     } else title = el('button', { type: 'button', className: 'pc-linkbtn pc-pgroup-name', 'aria-expanded': String(open), onclick: toggle, dataset: { groupToggle: '' } }, name, el('span', { className: 'pc-muted' }, ` (${count})`));
-    return el('tr', { className: 'pc-pgroup', dataset: { groupHead: name, dropGroup: name, open: open ? '1' : '0' } }, el('td', { colSpan: 6 }, el('div', { className: 'pc-pgroup-box' }, title,
+    const insideSel = inside.length ? el('select', { className: 'pc-select pc-pgroup-inside', 'aria-label': t('pgroup.inside_of', { name }), title: t('pgroup.inside_of', { name }), dataset: { groupInside: '' } },
+      el('option', { value: '', selected: true }, t('pgroup.inside')), ...PG.treeOrder(inside).map((x) => el('option', { value: x.name }, pathText(x.name)))) : null;
+    insideSel?.addEventListener('change', () => { if (insideSel.value) putInside(name, insideSel.value); });
+    const depth = g.depth || 1;
+    // 0.16 MW.1149: the heading's own grip drags the group among its siblings (its own drag type: a parameter cannot be dropped as a group); the buttons stay the keyboard way
+    const headGrip = el('span', { className: 'pc-pgrip pc-pgrip-group', draggable: true, title: t('pgroup.drag_group', { name }), dataset: { groupGrip: name } }, el('i', { className: 'bi bi-grip-vertical', 'aria-hidden': 'true' }));
+    headGrip.addEventListener('dragstart', (e) => { e.stopPropagation(); dragGroup = name; e.dataTransfer.setData(DRAG_GROUP, name); e.dataTransfer.effectAllowed = 'move'; });
+    headGrip.addEventListener('dragend', () => { dragGroup = ''; for (const r of document.querySelectorAll('tr.is-drop-up, tr.is-drop-down')) r.classList.remove('is-drop-up', 'is-drop-down'); });
+    return el('tr', { className: 'pc-pgroup', dataset: { groupHead: name, dropGroup: name, open: open ? '1' : '0', ...(depth > 1 ? { depth: String(depth) } : {}) } }, el('td', { colSpan: 6 }, el('div', { className: 'pc-pgroup-box', style: depth > 1 ? `padding-inline-start:${(depth - 1) * 1.1}rem` : '', ...(depth > 1 ? { title: t('pgroup.level', { n: depth }) } : {}) }, headGrip, title,
       el('span', { className: 'pc-pgroup-acts' },
-        btn('groupUp', 'bi-arrow-up', t('pgroup.up', { name }), () => groupStep(t('pgroup.undo.move'), (p) => PG.moveGroup(p, name, -1), headSel(name, 'up')), i === 0),
-        btn('groupDown', 'bi-arrow-down', t('pgroup.down', { name }), () => groupStep(t('pgroup.undo.move'), (p) => PG.moveGroup(p, name, 1), headSel(name, 'down')), i === last),
+        btn('groupAddParam', 'bi-plus-lg', t('pgroup.add_param', { name }), () => addParamTo(name)),   // 0.16 MW.1033
+        ...(insideSel ? [insideSel] : []),
+        ...(PG.parentOf(host.part(), name) ? [btn('groupOut', 'bi-box-arrow-up-left', t('pgroup.out_of', { name }), () => putInside(name, null))] : []),
+        btn('groupUp', 'bi-arrow-up', t('pgroup.up', { name }), () => groupStep(t('pgroup.undo.move'), (p) => PG.moveGroup(p, name, -1), headSel(name, 'up')), si <= 0),
+        btn('groupDown', 'bi-arrow-down', t('pgroup.down', { name }), () => groupStep(t('pgroup.undo.move'), (p) => PG.moveGroup(p, name, 1), headSel(name, 'down')), si < 0 || si >= sibs.length - 1),
         btn('groupRename', 'bi-pencil', t('pgroup.rename', { name }), () => { renaming = name; render(); panel.querySelector('[data-group-name-box]')?.select(); }),
         btn('groupDelete', '', t('pgroup.delete', { name }), () => deleteGroup(name), false, ' btn-danger is-danger'),
         el('button', { type: 'button', className: 'pc-linkbtn pc-pgroup-caret', tabIndex: -1, 'aria-hidden': 'true', onclick: toggle, dataset: { groupCaret: '' } }, el('i', { className: 'bi ' + (open ? 'bi-chevron-down' : 'bi-chevron-right') }))))));
@@ -520,13 +644,49 @@ export function mountParams(host) {
   /** The drag grip and the "Group" list at the end of a parameter's "Used by" line. */
   function mover(name, group) {
     const sel = el('select', { className: 'pc-select', 'aria-label': t('pgroup.select', { name }), title: t('pgroup.select', { name }), dataset: { groupOf: name } },
-      el('option', { value: '', selected: !group }, t('pgroup.none')), ...PG.groupsOf(host.part()).map((g) => el('option', { value: g.name, selected: g.name === group }, g.name)));
+      el('option', { value: '', selected: !group }, t('pgroup.none')), ...PG.treeOrder(PG.groupsOf(host.part())).map((g) => el('option', { value: g.name, selected: g.name === group }, pathText(g.name))));   // 0.16 MW.1119: by path
     sel.addEventListener('change', () => moveToGroup(name, sel.value));
     const grip = el('span', { className: 'pc-pgrip', draggable: true, title: t('pgroup.drag', { name }), dataset: { grip: name } }, el('i', { className: 'bi bi-grip-vertical', 'aria-hidden': 'true' }));
     grip.addEventListener('dragstart', (e) => { e.stopPropagation(); e.dataTransfer.setData(DRAG, name); e.dataTransfer.effectAllowed = 'move'; });
     return el('span', { className: 'pc-pmove' }, grip, sel);
   }
   const DRAG = 'text/x-pc-param';   // i18n-ignore: the drag data's type
+  const DRAG_GROUP = 'text/x-pc-group';   // i18n-ignore: the drag data's type of a group heading (0.16 MW.1149)
+  /** Group headings: a heading may be dropped on another heading of the same level; the group lands where that one is (one undo step). */
+  function takeGroupDrops(body) {
+    const at = (e) => (e.dataTransfer?.types.includes(DRAG_GROUP) ? e.target.closest('tr[data-group-head]') : null);
+    const clear = () => { for (const r of body.querySelectorAll('tr.is-drop-up, tr.is-drop-down')) r.classList.remove('is-drop-up', 'is-drop-down'); };
+    const plan = (e, row) => {   // → delta among the siblings, or null
+      const src = e.dataTransfer.getData(DRAG_GROUP) || dragGroup, part = host.part(), to = row.dataset.groupHead;
+      if (!src || src === to) return null;
+      const up = PG.parentOf(part, src) || null;
+      const sibs = PG.groupsOf(part).filter((x) => (PG.parentOf(part, x.name) || null) === up).map((x) => x.name);
+      const a = sibs.indexOf(src), b = sibs.indexOf(to);
+      return a < 0 || b < 0 ? null : { src, delta: b - a };
+    };
+    body.addEventListener('dragend', () => { dragGroup = ''; clear(); });
+    body.addEventListener('dragover', (e) => {
+      const row = at(e);
+      clear();
+      if (!row) return;
+      const pl = plan(e, row);
+      if (!pl) return;
+      e.preventDefault(); e.stopPropagation();
+      row.classList.add(pl.delta < 0 ? 'is-drop-up' : 'is-drop-down');
+    });
+    body.addEventListener('dragleave', (e) => { if (!body.contains(e.relatedTarget)) clear(); });
+    body.addEventListener('drop', (e) => {
+      const row = at(e);
+      clear();
+      if (!row) return;
+      const pl = plan(e, row);
+      if (!pl) return;
+      e.preventDefault(); e.stopPropagation();
+      dragGroup = '';
+      groupStep(t('pgroup.undo.move'), (p) => PG.moveGroup(p, pl.src, pl.delta), headSel(pl.src, 'up'));
+    });
+  }
+  let dragGroup = '';
   /** A parameter may be dropped on a group head or on any row of a block. */
   function takeDrops(body) {
     const at = (e) => (e.dataTransfer?.types.includes(DRAG) ? e.target.closest('tr[data-drop-group]') : null);
@@ -546,6 +706,36 @@ export function mountParams(host) {
     if (r.ok === false) { host.status(r.error, true); render(); return; }
     host.status(t(scales ? 'mw378.marked_scales' : 'mw378.marked_keeps', { n: list.length, names: list.join(', ') }));
   }
+  // 0.16 MW.1123: rows that came in are built off to the side, one after the other, after the window has been drawn. Nothing is written to the file.
+  const buildResults = new Map();   // stamp -> { ok, feature, message, outside }: for this visit only
+  const BUILD_FIRST = 40;
+  let buildRun = 0;
+  const buildWhy = (r) => (r.feature ? t('cbuild.why', { feature: r.feature, why: r.message }) : r.message);
+  function tryRows(names) {
+    if (!host.buildPart) return;
+    const part = host.part(), mine = ++buildRun;   // a newer request replaces this one
+    const rows = names.map((n) => (cfgOf()?.rows || []).find((r) => r.name === n)).filter(Boolean);
+    const some = rows.slice(0, BUILD_FIRST);
+    if (!some.length) return;
+    setTimeout(async () => {
+      const found = [];
+      try {
+        for (const row of some) {
+          if (mine !== buildRun || host.part() !== part) return;
+          const cur = (cfgOf()?.rows || []).find((r) => r.name === row.name) || row;
+          const key = CB.stampOf(part, cur);
+          let res = buildResults.get(key);
+          if (!res) { res = await CB.rowBuilds(part, cur, { build: host.buildPart }); if (mine !== buildRun || host.part() !== part) return; buildResults.set(key, res); }
+          if (!res.ok) found.push({ name: cur.name, why: buildWhy(res) });
+        }
+      } catch { return; }
+      render();
+      const lines = [];
+      if (found.length) lines.push(t(found.length === 1 ? 'cbuild.status.one' : 'cbuild.status.many', { bad: found.length, n: some.length, list: found.map((x) => x.name + ': ' + x.why).join('; ') }));
+      if (rows.length > some.length) lines.push(t('cbuild.status.limit', { n: some.length }));
+      if (lines.length) host.status(lines.join(' '), found.length > 0);
+    }, 0);
+  }
   function addScaledSizes(sizes, base) {
     const good = sizes.filter((s) => !s.refused), bad = sizes.filter((s) => s.refused);
     const said = bad.length ? ' ' + t('mw378.not_added', { list: bad.map((s) => t('mw378.refused', { name: s.name, why: s.refused })).join(' ') }) : '';
@@ -553,6 +743,7 @@ export function mountParams(host) {
     const r = edit(t('mw378.undo.add', { n: good.length }), () => { let cfg = cfgOf(); for (const s of good) cfg = CF.saveRow(cfg, base.off && base.off.length ? { name: s.name, values: s.values, off: base.off } : { name: s.name, values: s.values }); return { ok: true, configs: cfg }; });
     if (r.ok === false) { host.status(r.error, true); return; }
     host.status(t('mw378.added', { n: good.length, names: good.map((s) => s.name).join(', ') }) + said, bad.length > 0);
+    tryRows(good.map((s) => s.name));
   }
   function scaledOpen() {
     openScaledSize({ part: () => host.part(), marks: marksNow, ask: (o) => host.ask(o), status: (m, bad) => host.status(m, bad), fmt,
@@ -577,13 +768,100 @@ export function mountParams(host) {
     const r = edit(t('ui.params.undo.delete'), (p) => PR.removeVar(p, name));
     if (r.ok === false) host.status(r.error, true); else host.status(t('ui.params.delete.done', { name }));
   }
-  function addVar(nameIn, exprIn) {
-    const name = nameIn.value.trim(), expr = exprIn.value.trim() || '0';
+  function addVar(nameIn, exprIn, kindIn = null, choicesIn = null) {
+    const name = nameIn.value.trim(), kind = kindIn?.value || 'number';
+    const first = kind === 'choice' ? String(choicesIn?.value || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? '' : '';
+    const expr = kind === 'number' ? exprIn.value.trim() || '0' : kind === 'choice' ? first : exprIn.value;
     if (!name) { host.status(t('ui.params.need_name')); nameIn.focus(); return; }
-    const r = edit(t('ui.params.undo.add'), (p) => PR.setVar(p, name, expr));
+    const r = edit(t('ui.params.undo.add'), (p) => (kind === 'number' ? PR.setVar(p, name, expr) : PR.setTextVar(p, name, { kind, text: expr, choices: kind === 'choice' ? String(choicesIn?.value || '').split(/\r?\n/) : undefined })));
     if (r.ok === false) { host.status(r.error, true); return; }
     host.status(t('ui.params.added', { name, expr }));
     setTimeout(() => panel.querySelector('[data-new-name]')?.focus(), 0);
+  }
+
+  // ---------------------------------------------------------------- words and choices (0.16 MW.1149)
+  /** Fonts the new text needs are loaded first (a text is laid out at once inside one undo step). `change`: Map(name → new value). */
+  async function warmTexts(change) {
+    const part = host.part();
+    if (!part.params?.wlinks?.length) return;
+    const tt = PP.partAdapter.textTargets(part);
+    for (const l of part.params.wlinks) {
+      if (!change.has(l.name)) continue;
+      const tg = tt.get(l.target), rec = tg?.rec;
+      if (!rec) continue;
+      const fields = tg.kind === 'font' ? { font: String(change.get(l.name)).toLowerCase(), bold: !!rec.bold, italic: !!rec.italic } : { font: rec.font, family: rec.family || '', file: rec.file || '', fileName: rec.fileName || '', bold: !!rec.bold, italic: !!rec.italic };
+      try { await TF.resolveText(fields); } catch { /* the bake reports it as an error on that link */ }
+    }
+  }
+  /** After a commit: letters that could not be made at once (a computer font) are made, then the part is built again. */
+  async function settleText() {
+    const part = host.part();
+    if (!staleTexts(part).length) return;
+    try { await bakeStale(part, TF); host.rebuild(); } catch (e) { host.status(e.message, true); }
+  }
+  async function setTextFrom(name, value) {
+    await warmTexts(new Map([[name, value]]));
+    const r = edit(t('param.undo.text', { name }), (p) => PR.setTextValue(p, name, value));
+    if (r.ok === false) { host.status(r.error, true); render(); return false; }
+    host.status(t('param.text_set', { name, value: String(value).slice(0, 60) }));
+    await settleText();
+    return true;
+  }
+  /** Kind of a parameter: number, word or choice (only while nothing depends on it). */
+  function setKind(name, kind) {
+    const part = host.part(), v = part.params && PR.varByName(part.params, name);
+    if (!v || (v.kind || 'number') === kind) return;
+    const shown = v.kind ? v.text : fmt(PR.evaluateVars(part.params).values.get(name));
+    const r = edit(t('param.undo.kind', { name }), (p) => (kind === 'number' ? PR.setNumberKind(p, name, '0') : PR.setTextVar(p, name, { kind, text: shown ?? '', choices: kind === 'choice' ? [shown || name] : undefined })));
+    if (r.ok === false) { host.status(r.error, true); render(); return; }
+    host.status(t('param.kind_set', { name, kind: t('param.kind.' + kind) }));
+  }
+  function setChoices(name, raw) {
+    const part = host.part(), v = part.params && PR.varByName(part.params, name);
+    if (!v) return;
+    const list = String(raw).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const keep = list.includes(v.text) ? v.text : list[0] ?? '';
+    const r = edit(t('param.undo.choices', { name }), (p) => PR.setTextVar(p, name, { kind: 'choice', text: keep, choices: list }));
+    if (r.ok === false) { host.status(r.error, true); render(); return; }
+    host.status(t('param.choices_set', { name, n: list.length }));
+    settleText();
+  }
+  /** The link control of a sketch text's words or font (sketch panel): a picker of the words and choices, or the mark of the link. */
+  function textLink(featureId, recId, field) {
+    const part = host.part(), key = `${featureId}.${recId}.${field}`;
+    const tg = PP.partAdapter.textTargets(part).get(key);
+    if (!tg) return null;
+    const link = PR.textLinkFor(part.params || PR.emptyParams(), key);
+    if (link) {
+      const fx = el('button', { type: 'button', className: 'pc-fx btn-icon-cc', title: t('param.link.title', { name: link.name }), 'aria-label': t('param.link.unlink', { label: tg.label, name: link.name }), dataset: { textUnlink: key }, onclick: () => unlinkText(key) }, 'ƒ');
+      return el('span', { className: 'pc-textlink', dataset: { textLinked: key, linked: '1', name: link.name } }, fx, ' ', el('span', { className: 'pc-muted' }, link.name));
+    }
+    const pool = (part.params ? PR.allVars(part.params) : []).filter((v) => PR.isText(v) && (field !== 'font' || v.kind === 'choice'));
+    if (!pool.length) return null;
+    const sel = el('select', { className: 'pc-select', 'aria-label': t('param.link.pick', { label: tg.label }), title: t('param.link.pick', { label: tg.label }), dataset: { textLinkPick: key } },
+      el('option', { value: '', selected: true }, t('param.link.none')), ...pool.map((v) => el('option', { value: v.name }, v.name)));
+    sel.addEventListener('change', () => { if (sel.value) linkText(key, sel.value).then(() => { if (sel.isConnected) sel.value = ''; }); });
+    return el('span', { className: 'pc-textlink', dataset: { textLinkFor: key } }, sel);
+  }
+  async function linkText(key, name) {
+    const part = host.part(), tg = PP.partAdapter.textTargets(part).get(key), v = part.params && PR.varByName(part.params, name);
+    if (!tg || !v) return;
+    const bad = PR.textLinkProblem(tg, v);
+    if (bad) { host.status(bad, true); render(); return; }
+    if (tg.kind === 'font' && (tg.rec.family || tg.rec.file)) {   // a font from the computer or a file gives way only on a yes
+      const ch = await host.ask({ title: t('param.link.family_title'), text: t('param.link.family_text', { name: tg.rec.family || tg.rec.fileName || tg.rec.file }), buttons: [['cancel', t('ui.params.cancel'), 'pc-btn btn-line btn-xs-cc'], ['yes', t('param.link.family_yes'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      if (ch !== 'yes') { render(); return; }
+    }
+    await warmTexts(new Map([[name, v.text]]));
+    const r = edit(t('param.undo.link_text'), (p, pt) => PR.setTextLink(p, PP.partAdapter, pt, key, name));
+    if (r.ok === false) { host.status(r.error, true); render(); return; }
+    host.status(t('param.linked_text', { label: tg.label, name }));
+    await settleText();
+  }
+  function unlinkText(key) {
+    const r = edit(t('param.undo.unlink_text'), (p) => ({ ok: PR.removeTextLink(p, key) }));
+    if (r.ok === false) { render(); return; }
+    host.status(t('param.unlinked_text'));
   }
 
   // ---------------------------------------------------------------- sliders (0.14 MW.177)
@@ -755,7 +1033,7 @@ export function mountParams(host) {
 
   // ---------------------------------------------------------------- configurations (design-table rows saved in the part)
   const cfgOf = () => host.part().configs || null;
-  const valuesText = (row) => Object.entries(PG.orderedRows({ rows: [row] }, host.part()).rows[0].values).map(([k, v]) => `${k} ${fmt(v)}`).join(', ');
+  const valuesText = (row) => [...Object.entries(PG.orderedRows({ rows: [row] }, host.part()).rows[0].values).map(([k, v]) => `${k} ${fmt(v)}`), ...Object.entries(row.texts || {}).map(([k, v]) => `${k} ${v}`)].join(', ');   // 0.16 MW.1149: words and choices too
   /** The names of the features a row turns off (0.6 LC.14), in the part's order. */
   const offNames = (row) => { const off = new Set(row.off || []); return host.part().features.filter((f) => off.has(f.id)).map((f) => f.name); };
   const rowText = (row) => { const off = offNames(row); return off.length ? t('configs.values_off', { values: valuesText(row), off: off.join(', ') }) : valuesText(row); };
@@ -798,6 +1076,7 @@ export function mountParams(host) {
       if (breaking.length) lines.push(t('rules.import.breach', { rows: breaking.join(' ') }));
       if (adjusted.length || breaking.length) { ruleNote = { text: lines.slice(1).join(' '), bad: breaking.length > 0, sig: null }; render(); }
       host.status(lines.join(' '), adjusted.length + breaking.length > 0);
+      tryRows(rows.map((x) => x.name));
     }
   }
   /** 0.14 MW.245: rows copied in a spreadsheet. Names already there are updated after a question; empty cells keep what the row had. */
@@ -854,17 +1133,44 @@ export function mountParams(host) {
     if (r.ok === false) { host.status(r.error, true); return null; }
     return names;
   }
-  function applyRow(row) {
+  async function applyRow(row) {
     const off = CF.featuresOff(cfgOf(), row);
+    if (row.texts) await warmTexts(new Map(Object.entries(row.texts)));   // 0.16 MW.1149: the fonts of the words it sets
     const r = edit(t('configs.undo.apply', { name: row.name }), (p) => { CF.applyRow(p, row); return { ok: true, configs: { ...cfgOf(), active: row.name }, off, strict: true }; });
     if (r.ok === false) host.status(r.error, true);
     else if (!r.applied?.errors?.length) host.status(t('configs.applied', { name: row.name, values: rowText(row) }));
+    await settleText();
   }
-  function saveCurrent(name, label) {
+  // 0.16 MW.1123: does the part build at the sizes it has now? Read from the last build; else the sizes are built off to the side.
+  async function currentBuildProblem(part, name) {
+    try {
+      if (host.regen) {
+        await host.built?.();
+        if (host.part() !== part) return null;
+        const regen = host.regen(), bad = failedFeatures(part, regen);
+        if (bad.length) return { feature: bad[0].name, message: bad[0].message };
+        if (part.features.some((f) => !f.suppressed) && (!regen?.mesh || !regen.mesh.indices.length)) return { feature: '', message: t('variants.err.no_solid') };
+        return null;
+      }
+      if (host.buildPart) {
+        const res = await CB.rowBuilds(part, CF.rowFromCurrent(part.params, name, part.features), { build: host.buildPart });
+        return res.ok ? null : { feature: res.feature, message: res.message };
+      }
+    } catch { /* the check is a help: a build that cannot run does not stop the save */ }
+    return null;
+  }
+  async function saveCurrent(name, label) {
     const part = host.part();
     const clean = CF.cleanName(name);
     if (!clean) { host.status(t('configs.need_name'), true); return false; }
-    if (!part.params || !part.params.vars.some(PR.isDriving)) { host.status(t('configs.need_params'), true); return false; }
+    if (!part.params || !part.params.vars.some((v) => PR.isDriving(v) || PR.isText(v))) { host.status(t('configs.need_params'), true); return false; }   // 0.16 MW.1149: a word or choice is kept by a configuration too
+    const bad = await currentBuildProblem(part, clean);
+    if (host.part() !== part) return false;
+    if (bad) {
+      const ch = await host.ask({ title: t('cbuild.ask.title'), text: bad.feature ? t('cbuild.ask.text', { feature: bad.feature, why: bad.message }) : t('cbuild.ask.text_plain', { why: bad.message }),
+        buttons: [['cancel', t('ui.params.cancel'), 'pc-btn btn-line btn-xs-cc', { cbuildCancel: '' }], ['anyway', t('cbuild.ask.anyway'), 'pc-btn btn-plot btn-xs-cc is-primary', { cbuildAnyway: '' }]] });
+      if (ch !== 'anyway' || host.part() !== part) return false;
+    }
     let row = null;
     // 0.14 MW.145: values a rule refuses are not saved as a configuration
     const r = edit(label || t('configs.undo.save', { name: clean }), () => ({ ok: true, strict: true, after: (trial, features) => {
@@ -873,6 +1179,7 @@ export function mountParams(host) {
     } }));
     if (r.ok === false) { host.status(r.error, true); return false; }
     host.status(t('configs.saved', { name: clean, values: rowText(row) }));
+    if (bad) tryRows([clean]);   // 0.16 MW.1123: the row that was kept anyway carries its mark
     return true;
   }
   function renameRow(row, to) {
@@ -963,6 +1270,34 @@ export function mountParams(host) {
     for (const row of part.configs?.rows || []) judge(row.name, CR.checkRow(part.rules, part.params, part.features, row));
     ruleReport = { lines: lines.length ? lines : [t('rules.check.none')], sig: partSig() };
     render();
+    checkBuilds(part, ruleReport);
+  }
+  /** 0.16 MW.1123: after the rule lines, every row is built (progress shown, Stop ends it) and the ones that do not build are listed. */
+  async function checkBuilds(part, report) {
+    const rows = part.configs?.rows || [];
+    if (!host.buildPart || !rows.length) return;
+    const mine = ++buildRun;
+    const base = report.lines.length === 1 && report.lines[0] === t('rules.check.none') ? [] : report.lines.slice();
+    let stopped = false;
+    const set = (extra, busy) => { if (host.part() !== part || ruleReport !== report) return; report.lines = [...base, ...extra]; report.busy = busy; render(); };
+    report.stop = () => { stopped = true; };
+    const found = [];
+    let done = 0;
+    for (const row of rows) {
+      if (stopped || mine !== buildRun || host.part() !== part || ruleReport !== report) break;
+      set([...found, t('cbuild.check.progress', { i: done + 1, n: rows.length, name: row.name })], true);
+      const key = CB.stampOf(part, row);
+      let res = buildResults.get(key);
+      if (!res) { try { res = await CB.rowBuilds(part, row, { build: host.buildPart }); } catch { break; } buildResults.set(key, res); }
+      done++;
+      if (!res.ok) found.push(res.feature ? t('cbuild.check.line', { row: row.name, feature: res.feature, why: res.message }) : t('cbuild.check.line_plain', { row: row.name, why: res.message }));
+    }
+    if (host.part() !== part || ruleReport !== report) return;
+    const tail = stopped ? [t('cbuild.check.stopped', { done, n: rows.length })] : found.length ? [] : [t('cbuild.check.none', { n: rows.length })];
+    report.stop = null;
+    report.lines = [...base, ...found, ...tail];
+    report.busy = false;
+    render();
   }
   /** The Rules block under Configurations. */
   function rulesBlock() {
@@ -1024,7 +1359,7 @@ export function mountParams(host) {
         d.helper === 'range' ? box('b', t('rules.range.to'), { ruleHelperB: '' }, { enter: put }) : null,
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: put, dataset: { ruleHelperPut: '' } }, t('rules.helper.put')));
     }
-    const report = ruleReport && ruleReport.sig === partSig() ? el('ul', { className: 'pc-rule-report', dataset: { ruleReport: '' } }, ...ruleReport.lines.map((l) => el('li', {}, l))) : null;
+    const report = ruleReport && ruleReport.sig === partSig() ? el('ul', { className: 'pc-rule-report', dataset: { ruleReport: '' } }, ...ruleReport.lines.map((l) => el('li', {}, l)), ruleReport.busy && ruleReport.stop ? el('li', {}, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => ruleReport.stop?.(), dataset: { cbuildStop: '' } }, t('cbuild.check.stop'))) : null) : null;
     return el('div', { className: 'pc-block', dataset: { rules: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('rules.title')),
       el('p', { className: 'pc-muted' }, t('rules.intro')),
       noteLine(),
@@ -1035,7 +1370,7 @@ export function mountParams(host) {
         d.editing ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => { draft = null; render(); }, dataset: { ruleCancel: '' } }, t('ui.params.cancel')) : null),
       helper,
       el('p', { className: 'pc-muted' }, t('rules.side')),
-      items.length ? el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: checkAll, dataset: { ruleCheck: '' } }, t('rules.check'))) : null,
+      items.length || (host.buildPart && part.configs?.rows?.length) ? el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: checkAll, dataset: { ruleCheck: '' } }, t('rules.check'))) : null,
       report);
   }
   function noteLine() {
@@ -1129,6 +1464,9 @@ export function mountParams(host) {
         await host.ask({ title: t('ui.params.script.cannot_title', { file: file.name }), text: msg, buttons: [['cancel', t('ui.params.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
         return;
       }
+      if (staleTexts(r.part).length) {   // 0.16 MW.1098: a text typed by hand has no outlines yet: make them (the font may have to load)
+        try { await bakeStale(r.part, TF); } catch (e) { host.status(t('ui.params.script.cannot', { file: file.name, error: e.message }), true); return; }
+      }
       await host.openText(JSON.stringify(r.part), file.name);
       if (r.warnings.length) host.status(r.warnings.map((w) => (w.line ? t('ui.params.script.line', { line: w.line, message: w.message }) : w.message)).join(' '), true);
   }
@@ -1193,17 +1531,22 @@ export function mountParams(host) {
       for (const x of u?.values || []) items.push(featureBtn({ feature: x.feature, target: x.feature + '.values' }, t('patternvals.use', { name: x.label })));   // 0.15 MW.783
       for (const x of u?.via || []) items.push(featureBtn(x, t('ui.params.uses.via', { label: x.label, through: x.through.join(', ') })));
       for (const n of u?.vars || []) items.push(el('span', { dataset: { useVar: n } }, t('ui.params.uses.var', { name: n })));
+      const tgs = PP.partAdapter.textTargets(part);
+      for (const l of (part.params?.wlinks || []).filter((x) => x.name === name)) items.push(featureBtn({ feature: tgs.get(l.target)?.feature, target: l.target }, tgs.get(l.target)?.label || l.target));   // 0.16 MW.1149: the sketch texts that follow a word or choice
       for (const c of u?.configs || []) items.push(el('span', { dataset: { useConfig: c } }, t('ui.params.uses.config', { name: c })));
       for (const sc of u?.scripts || []) items.push(el('span', { dataset: { useScript: sc.name } }, t(sc.all ? 'ui.params.uses.script_all' : 'ui.params.uses.script', { name: sc.name })));
       const list = [];
       items.forEach((it, i) => { if (i) list.push('; '); list.push(it); });
-      return el('tr', { className: 'pc-puses', dataset: { usesOf: name, uses: String(usesCount(u)) } },
-        el('td', { colSpan: 6 }, el('span', { className: 'pc-muted' }, usesCount(u) ? t('ui.params.uses.by') + ' ' : t('ui.params.uses.none')), ...list,
+      const nUses = usesCount(u) + (part.params?.wlinks || []).filter((x) => x.name === name).length;
+      return el('tr', { className: 'pc-puses', dataset: { usesOf: name, uses: String(nUses) } },
+        el('td', { colSpan: 6 }, el('span', { className: 'pc-muted' }, nUses ? t('ui.params.uses.by') + ' ' : t('ui.params.uses.none')), ...list,
           groups.length && group !== undefined ? mover(name, group) : null));
     };
-    const shown = rep.vars.filter((v) => (!guessOnly || v.from?.kind === 'guess') && (!favOnly || v.fav));
+    const words = PF.findWords(findText), searching = words.length > 0;   // 0.16 MW.1033
+    const shown = rep.vars.filter((v) => (!guessOnly || v.from?.kind === 'guess') && (!favOnly || v.fav) && (!searching || PF.matchVar(v, v.group || '', words)));
     // 0.14 MW.227: the shared file's names first, read-only
-    const sharedRows = guessOnly || favOnly ? [] : rep.shared.flatMap((v) => [
+    const sharedShown = guessOnly || favOnly ? [] : rep.shared.filter((v) => !searching || PF.matchVar(v, '', words));
+    const sharedRows = sharedShown.flatMap((v) => [
       el('tr', { className: 'pc-pshared' + (v.error ? ' is-error' : ''), dataset: { sharedVar: v.name } },
         el('td', {}, el('i', { className: 'bi bi-link-45deg', role: 'img', 'aria-label': t('share.from', { file: part.params.shared.name }), title: t('share.from', { file: part.params.shared.name }) }), ' ', el('span', {}, v.name)),
         el('td', {}, v.expr), el('td', {}, el('span', { dataset: { sharedValue: v.name } }, fmt(v.value)), v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, v.note), el('td', {}), el('td', {})),
@@ -1225,6 +1568,22 @@ export function mountParams(host) {
       });
       const note = el('input', { type: 'text', className: 'pc-input', value: v.note, maxLength: 200, 'aria-label': t('ui.params.var.note_on', { name: v.name }), placeholder: t('ui.params.col.note') });
       note.addEventListener('change', () => setVarFrom(v.name, { note: note.value }));
+      const isTxt = !!v.kind;   // 0.16 MW.1149: a word or choice: a text box or a picker, no formula, no slider
+      let textBox = null, kindMark = null;
+      if (isTxt) {
+        kindMark = el('span', { className: 'pc-muted', dataset: { kindMark: v.name } }, t('param.kind.' + v.kind));
+        if (v.kind === 'word') {
+          textBox = el('input', { type: 'text', className: 'pc-input pc-pval pc-ptext', value: v.text, autocomplete: 'off', spellcheck: false, 'aria-label': t('param.text_of', { name: v.name }), title: t('param.text_title'), dataset: { textValue: v.name } });
+          let last = v.text;
+          const apply = () => { if (textBox.value === last) return; last = textBox.value; setTextFrom(v.name, textBox.value).then((ok) => { if (!ok) last = v.text; }); };
+          textBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') { textBox.value = v.text; last = v.text; textBox.blur(); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); apply(); textBox.blur(); } });
+          textBox.addEventListener('change', apply);
+          textBox.addEventListener('blur', apply);
+        } else {
+          textBox = el('select', { className: 'pc-select pc-ptext', 'aria-label': t('param.choice_of', { name: v.name }), dataset: { textValue: v.name } }, ...v.choices.map((c) => el('option', { value: c, selected: c === v.text }, c)));
+          textBox.addEventListener('change', () => setTextFrom(v.name, textBox.value).then((ok) => { if (!ok && textBox.isConnected) textBox.value = v.text; }));
+        }
+      }
       const guess = v.from?.kind === 'guess';
       const m = v.measure;   // 0.16 MW.899: measured on the part: no box to type in, its own line instead of the source line
       const shownValue = !m ? '' : m.kind === 'angle' ? vshow(v.value) + '°' : vshow(v.value);
@@ -1260,12 +1619,28 @@ export function mountParams(host) {
         el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('ui.params.col.source')), kind, how,
           // 0.14 MW.177: only a plain value can be dragged; a formula keeps its slider for when it is a number again
           PR.isDriving(v) ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm pc-pslider-open', 'aria-expanded': String(sliderForm.has(v.name)), 'aria-label': t('slider.button_of', { name: v.name }), title: t('slider.button_title'), onclick: () => { if (sliderForm.has(v.name)) sliderForm.delete(v.name); else sliderForm.set(v.name, formFor(v)); render(); }, dataset: { sliderOpen: v.name } }, t('slider.button')) : null)));
+      // 0.16 MW.1149: Kind (number, word, choice) in the source line, offered while nothing depends on the parameter; a choice has its list below
+      const dependsOn = usesCount(uses.get(v.name)) + (part.params?.wlinks || []).filter((x) => x.name === v.name).length > 0;
+      if (!m && !dependsOn) {
+        const ksel = el('select', { className: 'pc-select pc-pkind', 'aria-label': t('param.kind_of', { name: v.name }), title: t('param.kind_title'), dataset: { kindOf: v.name } },
+          ...['number', 'word', 'choice'].map((k) => el('option', { value: k, selected: k === (v.kind || 'number') }, t('param.kind.' + k))));
+        ksel.addEventListener('change', () => setKind(v.name, ksel.value));
+        source.querySelector('.pc-psource-box').append(' ', ksel);
+      }
+      const choicesRow = v.kind === 'choice' ? (() => {
+        const ta = el('textarea', { className: 'pc-input', rows: Math.min(6, Math.max(3, v.choices.length)), 'aria-label': t('param.choices_of', { name: v.name }), spellcheck: false, dataset: { choicesBox: v.name } });
+        ta.value = v.choices.join('\n');
+        ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { ta.value = v.choices.join('\n'); ta.blur(); } });
+        return el('tr', { className: 'pc-psource pc-pchoices', dataset: { choicesOf: v.name } }, el('td', { colSpan: 6 }, el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('param.choices')), ta,
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { choicesSave: v.name }, onclick: () => setChoices(v.name, ta.value) }, t('param.choices_apply')))));
+      })() : null;
       const driving = PR.isDriving(v);
       const slide = driving && PR.cleanSlider(PR.varByName(part.params, v.name).slider) ? sliderRow(v, val) : null;
       const settings = driving && sliderForm.has(v.name) ? sliderFormRow(v) : null;
       return [el('tr', { className: [v.error ? 'is-error' : '', guess ? 'is-guess' : ''].filter(Boolean).join(' '), dataset: { var: v.name } },
-        el('td', {}, name, guess ? guessMark([v.name]) : null), el('td', {}, m ? mark : expr, rests.length ? guessMark(rests) : null), el('td', {}, m ? el('span', { className: 'pc-pmval', dataset: { measuredValue: v.name } }, shownValue) : val, v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, note),
+        el('td', {}, name, guess ? guessMark([v.name]) : null), el('td', {}, isTxt ? kindMark : m ? mark : expr, rests.length ? guessMark(rests) : null), el('td', {}, isTxt ? textBox : m ? el('span', { className: 'pc-pmval', dataset: { measuredValue: v.name } }, shownValue) : val, v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, note),
         el('td', { className: 'pc-pscalecol' }, (() => {   // 0.14 MW.378: Scales or Keeps (a length only); the reason on hover when it cannot be switched
+          if (isTxt) return el('span', {});   // 0.16 MW.1149: a word or choice has no size to scale
           const m = marks.get(v.name) || { mark: 'keeps', locked: true, why: 'nolength' }, on = m.mark === 'scales';
           const tip = m.locked ? t('mw378.why.' + m.why) : t(on ? 'mw378.tip_scales' : 'mw378.tip_keeps', { name: v.name });
           const pick = m.locked ? null : el('input', { type: 'checkbox', checked: scalePick.has(v.name), 'aria-label': t('mw378.pick', { name: v.name }), dataset: { scalePick: v.name }, onchange: (e) => { if (e.target.checked) scalePick.add(v.name); else scalePick.delete(v.name); } });
@@ -1274,34 +1649,53 @@ export function mountParams(host) {
           return el('span', {}, pick, ' ', btn);
         })()),
         el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', title: t('ui.params.var.delete', { name: v.name }), 'aria-label': t('ui.params.var.delete', { name: v.name }), onclick: () => deleteVar(v.name) }, '×'),
-          el('button', { type: 'button', className: 'pc-linkbtn pc-pfav' + (v.fav ? ' is-on' : ''), title: t('share.fav', { name: v.name }), 'aria-label': t('share.fav', { name: v.name }), 'aria-pressed': String(v.fav), onclick: () => setVarFrom(v.name, { fav: !v.fav }), dataset: { fav: v.name } }, el('i', { className: 'bi bi-star' + (v.fav ? '-fill' : ''), 'aria-hidden': 'true' })))),
+          el('button', { type: 'button', className: 'pc-linkbtn pc-pfav' + (v.fav ? ' is-on' : ''), title: t('share.fav', { name: v.name }), 'aria-label': t('share.fav', { name: v.name }), 'aria-pressed': String(v.fav), onclick: () => setVarFrom(v.name, { fav: !v.fav }), dataset: { fav: v.name } }, el('i', { className: 'bi bi-star' + (v.fav ? '-fill' : ''), 'aria-hidden': 'true' })),
+          host.addNote ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('ui.notes.add_param', { name: v.name }), 'aria-label': t('ui.notes.add_param', { name: v.name }), onclick: (e) => host.addNote(v.name, e), dataset: { addNote: v.name } }, el('i', { className: 'bi bi-chat-square-text', 'aria-hidden': 'true' })) : null)),   // 0.16 MW.1148
       ...(slide ? [slide] : []),
       ...(settings ? [settings] : []),
       measuredRow || source,
+      ...(choicesRow ? [choicesRow] : []),
       ...(refs ? [refs] : []),
       ...(ask ? [ask] : []),
       usedRow(v.name, v.group)];
     };
     // 0.15 MW.673: main ones first, then each group under its head; while a filter is on, a block with no match is left out
-    const listed = PG.arrange(shown, groups), filtered = guessOnly || favOnly;
-    const inBlock = (name, list) => list.flatMap((v) => rowsFor(v).map((tr) => { if (groups.length) tr.dataset.dropGroup = name; return tr; }));
+    const listed = PG.arrange(shown, groups), filtered = guessOnly || favOnly || searching;
+    if (searching) for (const g of listed.groups) g.folded = false;   // 0.16 MW.1033: a group with a match is shown open; its saved fold state is not touched
+    const nested = groups.some((g) => g.parent);   // 0.16 MW.1119: indent only when a group is inside another
+    const inBlock = (name, list, depth = 0) => list.flatMap((v) => rowsFor(v).map((tr) => { if (groups.length) tr.dataset.dropGroup = name; if (nested && depth) { tr.classList.add('pc-pg-indent'); tr.style.setProperty('--pg-depth', String(depth)); } return tr; }));
+    // a folded group hides the groups inside it; its line counts every parameter within
+    const shownGroups = [], countOf = new Map();
+    for (const g of listed.groups) countOf.set(g.name, g.vars.length);
+    for (const g of [...listed.groups].reverse()) if (g.parent && countOf.has(g.parent)) countOf.set(g.parent, countOf.get(g.parent) + countOf.get(g.name));   // children come after their parent: the deepest is added first
+    for (let k = 0, hide = 0; k < listed.groups.length; k++) {
+      const g = listed.groups[k];
+      if (hide && g.depth > hide) continue;
+      hide = g.folded ? g.depth : 0;
+      shownGroups.push([g, k]);
+    }
     const vrows = [
       ...(groups.length && (!filtered || listed.main.length) ? [el('tr', { className: 'pc-pgroup pc-pmain', dataset: { mainHead: '', dropGroup: '' } }, el('td', { colSpan: 6 }, el('div', { className: 'pc-pgroup-box' }, el('span', {}, t('pgroup.main'), el('span', { className: 'pc-muted' }, ` (${listed.main.length})`)))))] : []),
       ...inBlock('', listed.main),
-      ...listed.groups.flatMap((g, i) => (filtered && !g.vars.length ? [] : [groupHead(g, i, g.vars.length, listed.groups.length - 1), ...(g.folded ? [] : inBlock(g.name, g.vars))])),
+      ...shownGroups.flatMap(([g, i]) => (filtered && !countOf.get(g.name) ? [] : [groupHead(g, i, countOf.get(g.name), listed.groups.length - 1), ...(g.folded ? [] : inBlock(g.name, g.vars, g.depth))])),
       ...(filtered ? [] : pictureRows({ host, render, complete })),   // 0.15 MW.690
     ];
     const newName = el('input', { type: 'text', className: 'pc-input', placeholder: t('ui.params.new.name_ph'), maxLength: 40, 'aria-label': t('ui.params.new.name'), spellcheck: false, dataset: { newName: '' } });
     const newExpr = el('input', { type: 'text', className: 'pc-input', placeholder: t('ui.params.new.value_ph'), 'aria-label': t('ui.params.new.value'), spellcheck: false, dataset: { newExpr: '' } });
     complete(newExpr, () => newName.value.trim());
-    const onEnter = (e) => { if (e.key === 'Enter') { e.preventDefault(); addVar(newName, newExpr); } };
+    // 0.16 MW.1149: the Kind of a new parameter; a choice takes its entries one per line
+    const newKind = el('select', { className: 'pc-select pc-pkind', 'aria-label': t('param.new.kind'), title: t('param.kind_title'), dataset: { newKind: '' } }, ...['number', 'word', 'choice'].map((k) => el('option', { value: k }, t('param.kind.' + k))));
+    const newChoices = el('textarea', { className: 'pc-input', rows: 3, hidden: true, placeholder: t('param.new.choices_ph'), 'aria-label': t('param.new.choices'), spellcheck: false, dataset: { newChoices: '' } });
+    newKind.addEventListener('change', () => { newChoices.hidden = newKind.value !== 'choice'; newExpr.disabled = newKind.value === 'choice'; newExpr.placeholder = newKind.value === 'word' ? t('param.new.word_ph') : t('ui.params.new.value_ph'); });
+    const onEnter = (e) => { if (e.key === 'Enter') { e.preventDefault(); addVar(newName, newExpr, newKind, newChoices); } };
     newName.addEventListener('keydown', onEnter); newExpr.addEventListener('keydown', onEnter);
     const only = el('input', { type: 'checkbox', checked: guessOnly, dataset: { guessOnly: '' } });
     only.addEventListener('change', () => { guessOnly = only.checked; render(); });
     const favBox = el('input', { type: 'checkbox', checked: favOnly, dataset: { favOnly: '' } });
     favBox.addEventListener('change', () => { favOnly = favBox.checked; render(); });
-    const tbody = el('tbody', {}, ...sharedRows, ...vrows, filtered && !shown.length ? el('tr', {}, el('td', { colSpan: 6, className: 'pc-muted' }, t(favOnly ? 'share.no_favs' : 'guess.none_left'))) : null);
+    const tbody = el('tbody', {}, ...sharedRows, ...vrows, filtered && !shown.length && !sharedShown.length ? el('tr', {}, el('td', { colSpan: 6, className: 'pc-muted', dataset: { findNone: '' } }, t(searching ? 'pfind.none' : favOnly ? 'share.no_favs' : 'guess.none_left'))) : null);
     takeDrops(tbody);
+    takeGroupDrops(tbody);
     const newGroup = el('input', { type: 'text', className: 'pc-input', placeholder: t('pgroup.new'), maxLength: PG.NAME_MAX, 'aria-label': t('pgroup.new'), spellcheck: false, dataset: { newGroup: '' } });
     newGroup.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addGroup(newGroup); } });
     const preciseBox = el('input', { type: 'checkbox', checked: !!part.params?.precise, dataset: { precise: '' } });
@@ -1316,12 +1710,14 @@ export function mountParams(host) {
       noteLine(),
       el('label', { className: 'pc-guess-only', title: t('src.precise_title') }, preciseBox, ' ', t('src.precise')),
       share.banner(),
+      findRow(),
+      searching ? el('p', { className: 'pc-muted pc-pfind-count', role: 'status', dataset: { findCount: '' } }, sharedShown.length + shown.length ? t('pfind.count', { n: sharedShown.length + shown.length, m: rep.shared.length + rep.vars.length }) : t('pfind.none')) : null,
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, only, ' ', t('guess.only')) : null,
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, favBox, ' ', t('share.fav_only')) : null,
       el('table', { className: 'pc-ptable', dataset: { vars: '' } },
         el('thead', {}, el('tr', {}, el('th', {}, t('ui.params.col.name')), el('th', {}, t('ui.params.col.expr')), el('th', {}, t('ui.params.col.value')), el('th', {}, t('ui.params.col.note')), el('th', { title: t('mw378.col_title'), dataset: { scaleHead: '' } }, t('mw378.col')), el('th', {}, el('span', { className: 'visually-hidden' }, t('configs.delete'))))),
         tbody,
-        el('tfoot', {}, el('tr', {}, el('td', {}, newName), el('td', { colSpan: 4 }, newExpr), el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', onclick: () => addVar(newName, newExpr), dataset: { addVar: '' } }, t('touch.add')))), pictureNew({ host })),
+        el('tfoot', {}, el('tr', {}, el('td', {}, newName), el('td', { colSpan: 4 }, newKind, ' ', newExpr, newChoices), el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', onclick: () => addVar(newName, newExpr, newKind, newChoices), dataset: { addVar: '' } }, t('touch.add')))), pictureNew({ host })),
       ),
       rep.vars.length || groups.length ? el('div', { className: 'pc-config-new', dataset: { groupAdd: '' } }, newGroup, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => addGroup(newGroup), dataset: { addGroup: '' } }, t('pgroup.add'))) : null,
       [...marks.values()].some((m) => !m.locked) ? el('div', { className: 'pc-actions', dataset: { scaleBulk: '' } }, el('span', { className: 'pc-muted' }, t('mw378.bulk')),
@@ -1432,6 +1828,7 @@ export function mountParams(host) {
       const res = part.rules && params ? CR.checkRow(part.rules, params, feats, r) : null;
       const broken = res ? [...res.breaches.map((b) => b.message), ...res.setBy.map((x) => t('rules.did.set', { name: x.target, value: fmt(x.value), why: CR.messageOf(x.rule) })), ...res.conflicts.map((c) => t('rules.did.conflict', { name: c.target }))] : [];
       const ruleOff = new Set(res?.off || []);
+      const built = buildResults.get(CB.stampOf(part, r));   // 0.16 MW.1123: a result of the build check, kept for the visit
       const active = cfg.active === r.name, same = active && params && CF.rowMatches(params, r, feats.filter((f) => !ruleOff.has(f.id)), cfg);
       const nameIn = el('input', { type: 'text', className: 'pc-input pc-config-name', value: r.name, maxLength: CF.CONFIG_NAME_MAX, 'aria-label': t('configs.name_label'), dataset: { configName: r.name } });
       nameIn.addEventListener('change', () => { if (CF.cleanName(nameIn.value) !== r.name) renameRow(r, nameIn.value); });
@@ -1441,18 +1838,22 @@ export function mountParams(host) {
         active ? el('span', { className: 'pc-config-state', dataset: { configState: same ? 'active' : 'changed' } }, t(same ? 'configs.active' : 'configs.active_changed')) : null,
         el('span', { className: 'pc-muted pc-prow-vals', dataset: { configOff: (r.off || []).length ? offNames(r).join(', ') : '' } }, rowText(r)),
         broken.length ? el('div', { className: 'pc-perr pc-rule-line', title: broken.join(' '), dataset: { configBreach: r.name } }, t('rules.row.mark', { why: [...new Set(broken)].join(' ') })) : null,
+        built && !built.ok ? el('div', { className: 'pc-perr pc-rule-line', role: 'note', title: buildWhy(built), 'aria-label': t('cbuild.mark', { why: buildWhy(built) }), dataset: { configNoBuild: r.name } }, t('cbuild.mark', { why: buildWhy(built) })) : null,
         el('span', { className: 'pc-actions' },
+          host.buildPart ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'aria-pressed': String(previewOpen.has(r.name)), onclick: () => { if (previewOpen.has(r.name)) previewOpen.delete(r.name); else previewOpen.add(r.name); render(); }, dataset: { configPreviewBtn: r.name }, title: t('cprev.title') }, t('cprev.button')) : null,
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => applyRow(r), dataset: { configApply: r.name }, title: t('configs.apply_title') }, t('configs.apply')),
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => saveCurrent(r.name, t('configs.undo.update', { name: r.name })), dataset: { configUpdate: r.name }, title: t('configs.update_title') }, t('configs.update')),
-          el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', onclick: () => deleteRow(r), dataset: { configDelete: r.name }, title: t('configs.delete_title') }, t('configs.delete'))));
+          el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', onclick: () => deleteRow(r), dataset: { configDelete: r.name }, title: t('configs.delete_title') }, t('configs.delete'))),
+        host.buildPart && previewOpen.has(r.name) ? previewCard({ el, part, row: r, regen: host.regen?.(), build: host.buildPart, cache: previewCache }) : null);   // 0.16 ORS4.38
     });
     const cfgName = el('input', { type: 'text', className: 'pc-input', maxLength: CF.CONFIG_NAME_MAX, placeholder: t('configs.new_placeholder'), 'aria-label': t('configs.new_label'), dataset: { configNew: '' } });
-    const saveNew = () => { if (saveCurrent(cfgName.value)) cfgName.value = ''; };
+    const saveNew = async () => { if (await saveCurrent(cfgName.value)) cfgName.value = ''; };
     cfgName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNew(); } e.stopPropagation(); });
     // 0.14 MW.245: the table takes Ctrl+V while it has the focus (a name box keeps its own paste)
     const table = el('div', { tabIndex: 0, role: 'group', 'aria-label': t('mw245.paste.table'), dataset: { configTable: '' } }, crows.length ? el('ul', { className: 'pc-prows', dataset: { rows: '' } }, ...crows) : el('p', { className: 'pc-muted' }, t('configs.empty')));
     table.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') e.stopPropagation(); });
     table.addEventListener('paste', (e) => { if (e.target.closest('input, textarea')) return; const text = e.clipboardData?.getData('text/plain'); if (!text) return; e.preventDefault(); e.stopPropagation(); pasteRows(text); });
+    out.push(sizesBlock(part, words));   // 0.16 MW.1033
     out.push(el('div', { className: 'pc-block', dataset: { configs: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('configs.title')),
       table,
       el('p', { className: 'pc-muted', dataset: { configsHint: '' } }, t('configs.features_hint')),
@@ -1485,8 +1886,10 @@ export function mountParams(host) {
     const a = panel.ownerDocument.activeElement;
     const all = a && panel.contains(a) ? [...panel.querySelectorAll('input, button, select')] : [];
     const i = all.indexOf(a);
+    const sel = findKept; findKept = null;   // 0.16 MW.1033: the caret stays where it was typed (taken in findRow, before the box moves into the new table)
     swapChildren(panel, out);
-    if (i >= 0) [...panel.querySelectorAll('input, button, select')][i]?.focus({ preventScroll: true });
+    if (sel) { findBox.focus({ preventScroll: true }); try { findBox.setSelectionRange(sel[0], sel[1]); } catch { /* a search box always allows it */ } }
+    else if (i >= 0) [...panel.querySelectorAll('input, button, select')][i]?.focus({ preventScroll: true });
   }
 
   function updateRollButtons() {
@@ -1499,5 +1902,5 @@ export function mountParams(host) {
     }
   }
 
-  return { render, numInput, complete, dimTyped, key, roll, showTab, showParam, setNozzle, get table() { return cfgOf(); } };
+  return { render, numInput, textLink, complete, dimTyped, key, roll, showTab, showParam, setNozzle, get table() { return cfgOf(); } };
 }

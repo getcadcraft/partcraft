@@ -8,7 +8,8 @@
  */
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
-import { readStudy, newStudy, newOp, OP_TYPES, OP_PARAMS, canTilt, AXES, ORIGINS, POSTS, POST_LIMITS, originLabel, machineModel, proposePins, pinTwin, pinProblem, pinDiaOf, cleanManualLines, manualNotRead, MANUAL_LIMITS, patternRefusal, effectiveSetup , OP_GROUPS } from './cam.js';
+import { finishedParts, pinHoles, usableView, mergeHoles } from './cam-finished.js';
+import { readStudy, newStudy, newOp, OP_TYPES, OP_PARAMS, canTilt, AXES, ORIGINS, POSTS, POST_LIMITS, originLabel, machineModel, proposePins, pinTwin, pinProblem, pinDiaOf, cleanManualLines, manualNotRead, MANUAL_LIMITS, patternRefusal, effectiveSetup , OP_GROUPS, HOLE_ORDERS } from './cam.js';
 import { PATTERN_LIMITS, cleanPattern, placesOf, parsePlaces } from './cam-pattern.js';   // 0.15 MW.727
 import { KINEMATICS, orientFromVector, toolVector, isTilted, mulMV } from './cam-kin.js';
 import { parsePost } from './cam-postdef.js';
@@ -24,15 +25,20 @@ import { openSimWindow, cleanPlace, toolObject, STORE_KEY as SIMWIN_KEY } from '
 import { readHolder, newHolder, toolOutline, profileFromMesh, flipSegments, namedHolders, saveHolder, HOLDER_SEGMENTS } from './cam-holder.js';   // 0.15 MW.822
 import { checkShare } from './cam-tabs.js';   // 0.14 MW.472: tabs placed by hand
 import { LEAD_KINDS, LEAD_LENGTH } from './cam-lead.js';   // 0.15 MW.742: lead kinds, picked start
+import { holeGroups, holeOps } from './cam-holeops.js';   // 0.16 MW.1037: one Drill operation per hole size
 import { holeSizes } from './cam-holes.js';   // 0.15 MW.742: hole sizes and their tap drill threads
 import { toolChanges, orderByTool } from './cam-order.js';   // 0.15 MW.721
 import { post, postSides, toolpathCsv, toolpathJson, resolvePost } from './cam-post.js';
 import { machineList, machineApply, machinePostCode } from './cam-machines.js';
+import { materialPick, renderMaterials } from './cam-materials-ui.js';   // 0.16 MW.1038: cutting materials of your own
+import { materialOf, materialLabel } from './cam-materials.js';
 import { newMachineDef, readMachineDef, EXAMPLES, exportMachines, readMachines, savedMachines, saveMachine, saveMachines, removeMachine, applyMachineDef, changedFromMachine, workOriginAt, MACHINE_KINDS } from './cam-machlib.js';   // 0.14 MW.372: named machines
-import { readFixture, newFixture, fixtureName, fixturesMesh, viseAroundStock, fixtureRefusal, libraryFixtures, savedFixtures, saveFixture, deleteFixture, FIXTURES_MAX, FIXTURE_SIZES, sizeKey } from './cam-fixtures.js';   // 0.16 MW.993
+import { readFixture, newFixture, fixtureName, fixturesMesh, obstacles, viseAroundStock, fixtureRefusal, libraryFixtures, savedFixtures, saveFixture, deleteFixture, FIXTURES_MAX, FIXTURE_SIZES, sizeKey } from './cam-fixtures.js';   // 0.16 MW.993
 import { holdNote, postProblems } from './cam-hold.js';   // 0.16 MW.901
 import { sheetData, sheetHtml } from './cam-setup-sheet.js';   // 0.16 MW.902
-import { travelCheck } from './cam-machcheck.js';   // 0.14 MW.428
+import { travelCheck, machinePlace } from './cam-machcheck.js';
+import { fixButton } from './cam-fixes-ui.js';   // 0.16 MW.1039: a Fix button after a warning that names its remedy
+import { machineShapes } from './cam-machview.js';   // 0.16 MW.1036: the machine table in the picture   // 0.14 MW.428
 import { openPostEditor, readPostFile } from './cam-post-editor.js';
 import { postCopy, blankPost } from './cam-posts-builtin.js';
 import { GOUGE_RGB, ON_RGB, THIN_RGB, MID_RGB, STOCK_RGB } from './cam-sim.js';
@@ -47,7 +53,7 @@ import { distToLoops, inside, samplePrim } from './cam-offset.js';
 registerStudyReader('manufacture', (raw) => readStudy(raw));
 
 const KEY = 'manufacture';
-const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null, window: null, pinSel: null, pinDrag: null, pinUp: 0, note: null, tabSel: null, tabDrag: null, tabUp: 0, finished: false, mach: { draft: null, old: '', pick: '' }, pickStart: null, crib: '', listFocus: false, listAway: null, said: null };
+const S = { tab: 'ops', op: null, tool: null, picking: false, pickOrient: false, adding: false, result: null, resultFor: null, busy: false, req: 0, worker: null, timer: 0, play: 0, showPaths: true, showStock: false, error: null, window: null, pinSel: null, pinDrag: null, pinUp: 0, note: null, tabSel: null, tabDrag: null, tabUp: 0, finished: false, machTable: machTableOn(), mach: { draft: null, old: '', pick: '' }, pickStart: null, crib: '', listFocus: false, listAway: null, said: null };
 const COLORS = ['#2f7fd8', '#d8772f', '#2fa36b', '#a34fd8', '#c9a227', '#d83f6b', '#3fb8c9', '#7a8a2f'];
 const fmt = (v, dp = 3) => (Number.isFinite(v) ? String(+Number(v).toFixed(dp)) : '');
 // 0.15 MW.745: words only, in the part's unit. Millimeters write exactly what they always wrote.
@@ -87,7 +93,7 @@ const LABEL_KEYS = {
   openSide: 'mfg.param.open_side', reverse: 'mfg.param.reverse', steady: 'mfg.param.steady',   // 0.14 MW.308
 };
 const label = (k) => (LABEL_KEYS[k] ? t(LABEL_KEYS[k]) : k);
-const CHOICES = { direction: ['x', 'y'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside', 'on'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around', 'offset', 'raster'], action: ['set', 'measure'], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], openSide: ['left', 'right', 'on'] };
+const CHOICES = { order: HOLE_ORDERS, direction: ['x', 'y', 'long'], entry: ['helix', 'ramp', 'plunge'], side: ['auto', 'outside', 'inside', 'on'], cycle: ['peck', 'drill', 'chipbreak'], from: ['edge', 'top'], pattern: ['along', 'around', 'offset', 'raster'], action: ['set', 'measure'], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], openSide: ['left', 'right', 'on'] };
 const choice = (k, v) => ((CHOICES[k] || []).includes(v) ? t(`mfg.choice.${k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())}.${v}`) : v);
 const TOOL_FOR = { face: ['face', 'flat'], pocket: ['flat', 'bull', 'ball'], adaptive: ['flat', 'bull'], contour: ['flat', 'bull'], drill: ['drill'], chamfer: ['chamfer'], parallel: ['ball', 'bull', 'flat'], scallop: ['ball', 'bull'], blend: ['ball', 'bull', 'flat'],
   rough3d: ['flat', 'bull', 'ball'], rest3d: ['flat', 'bull', 'ball'], five: ['ball'], rotary: ['ball'],
@@ -342,6 +348,8 @@ function edit(host, label, fn) {
   schedule(host);
 }
 const opOf = (st, id) => (st ? st.ops.find((o) => o.id === id) : null);
+/** 0.16 MW.1039: what a Fix button needs from the panel (the button itself is in cam-fixes-ui.js). */
+const fixCtx = (host, opId) => ({ el: host.el, study: () => study(host), resultFor: () => S.resultFor, opId, edit: (label, fn) => edit(host, label, fn), said: (txt) => { S.said = txt; }, status: (txt, warn) => host.status(txt, !!warn), confirm: (a, b, c) => host.confirm(a, b, c) });
 
 function schedule(host, delay = 150) {
   clearTimeout(S.timer);
@@ -635,8 +643,9 @@ function removePin(host, i) {
 function draw(host) {
   const { view, THREE } = host;
   const r = S.result;
-  for (const id of ['manufacture-pins', 'manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned', 'manufacture-plate', 'manufacture-start', 'manufacture-holderhits', 'manufacture-fixtures']) view.setOverlay(id, null);
-  drawFixtures(host);   // 0.16 MW.993: shown with or without toolpaths
+  for (const id of ['manufacture-pins', 'manufacture-paths', 'manufacture-stock', 'manufacture-gouges', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned', 'manufacture-plate', 'manufacture-start', 'manufacture-holderhits', 'manufacture-fixtures', 'manufacture-machine']) view.setOverlay(id, null);
+  drawFixtures(host);
+  drawMachine(host);   // 0.16 MW.1036   // 0.16 MW.993: shown with or without toolpaths
   drawTabs(host);
   drawStarts(host);
   if (!r) { view.setPartVisible(true); return; }
@@ -746,6 +755,46 @@ function fixtureHitAt(s) {
   }
   return set.has(hitKey(s.op, s.b));
 }
+/** 0.16 MW.1036: the switch "Show the machine table" is kept in the browser (on at first); nothing goes into the part. */
+const MACHTABLE_KEY = 'pc.mfg.machtable';
+function machTableOn() { try { return localStorage.getItem(MACHTABLE_KEY) !== '0'; } catch { return true; } }
+function machTableSet(v) { S.machTable = !!v; try { localStorage.setItem(MACHTABLE_KEY, v ? '1' : '0'); } catch { /* private mode: not kept */ } }
+/** The machine's table and travel box of the result now shown, in world space: {table: {pos, idx}, lines: Float32Array, over} or null (no machine, a lathe, the switch off, side B turned over). */
+function machineWorld(host, st, rg, { force = false, turned = false } = {}) {
+  const def = st && st.setup.machine && st.setup.machine.def, r = S.result;
+  if ((!S.machTable && !force) || !def || !r || !r.stock || !rg || !rg.mesh || turned) return null;
+  const pg = program(host);
+  if (!pg) return null;
+  let model;
+  try { model = machineModel(rg, st.setup); } catch { return null; }
+  const place = machinePlace(pg.paths, st.setup, r.stock);
+  const sh = machineShapes(def, place, { stock: r.stock, fixtures: (st.setup.fixtures || []).length ? obstacles(st.setup.fixtures, model.origin) : [] });
+  if (!sh) return null;
+  const pos = new Float32Array(sh.table.positions.length);
+  for (let i = 0; i < pos.length; i += 3) pos.set(model.toWorld([sh.table.positions[i], sh.table.positions[i + 1], sh.table.positions[i + 2]]), i);
+  const lines = new Float32Array(sh.outline.length * 3);
+  sh.outline.forEach((q, i) => lines.set(model.toWorld(q), i * 3));
+  return { table: { pos, idx: sh.table.indices }, lines, over: sh.over };
+}
+function drawMachine(host) {
+  const { view, THREE } = host;
+  view.setOverlay('manufacture-machine', null);
+  if (view.canvas) delete view.canvas.dataset.machtable;
+  const m = machineWorld(host, S.resultFor, S.resultRg, { turned: turnedView(S.resultFor) });
+  if (!m) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(m.table.pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(m.table.idx, 1));
+  geo.computeVertexNormals();
+  const g = new THREE.Group();
+  const tm = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#9aa1ab', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+  tm.renderOrder = -1;
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(m.lines, 3));
+  g.add(tm, new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#7d8794' })));
+  view.setOverlay('manufacture-machine', g);
+  if (view.canvas) view.canvas.dataset.machtable = '1';
+}
 /** 0.16 MW.993: the setup's fixtures in world space → {pos, idx, n} or null. */
 function fixtureWorld(host, st, rg) {
   const list = st && st.setup.fixtures;
@@ -836,7 +885,7 @@ function simData(host) {
   return {
     segs: all, nameOf: (id) => (opOf(st, id) || {}).name || '',
     stock, ...(T ? { turn, stockA: inView(r.zmapA, false), stockB: inView(r.zmap, true) } : {}), trail: { pos: new Float32Array(flat), ends }, bbox: [lo, hi],
-    pose: (k) => toolPose(host, all[Math.min(all.length, k) - 1], !!T), red: new Float32Array(holderRed(host)), fixtures: fixtureWorld(host, st, S.resultRg), fixtureHits: fixtureRed(host).length / 6,
+    pose: (k) => toolPose(host, all[Math.min(all.length, k) - 1], !!T), red: new Float32Array(holderRed(host)), fixtures: fixtureWorld(host, st, S.resultRg), machine: (() => { const m = T ? null : machineWorld(host, st, S.resultRg); return m ? { table: m.table, lines: m.lines } : null; })(), fixtureHits: fixtureRed(host).length / 6,
     cycle: r.time.sides ? t('mfg.sides.times', { a: time(r.time.sides.a), b: time(r.time.sides.b), total: time(r.time.seconds) }) : time(r.time.seconds), sheet: !!r.sheet, gougeTotal: r.report.gouges, deepest: fmt(r.report.deepest), gouges,
   };
 }
@@ -853,6 +902,8 @@ function openSim(host) {
 }
 /** Close the window with the workspace; its place stays saved and it comes back open with the workspace. */
 function closeSim(keepOpen) { if (S.simWin) { S.simWin.close(keepOpen); S.simWin = null; } }
+/** The window takes the table with a new picture of the result (no new simulation). */
+const simRefresh = () => { if (S.simWin && S.simWin.isOpen() && S.simWin.refresh) S.simWin.refresh(); };
 const simNote = () => { if (S.simWin && S.simWin.isOpen()) S.simWin.update(); };
 
 // ---------------------------------------------------------------- 0.14 MW.472: holding tabs by hand, the finished part
@@ -1116,13 +1167,25 @@ function drillBlock(host, st, op, p, K) {
   const { el } = host, out = [];
   const set = (label, fn) => edit(host, label, (s) => fn(opOf(s, op.id)));
   const opt = (key, name, max, shown, keepZero = false) => {
-    const num = K.num(shown, (x) => { set(t(name), (o) => { if (x > 0 || keepZero) o.params[key] = x; else delete o.params[key]; }); host.renderPanel(); }, { min: keepZero ? 0.05 : 0, max, q: /^(peck|dia)/.test(key) ? 'len' : null });
+    const num = K.num(shown, (x) => { set(t(name), (o) => { if (x > 0 || keepZero) o.params[key] = x; else delete o.params[key]; }); host.renderPanel(); }, { min: keepZero ? 0.05 : 0, max, q: /^(peck|dia|chamferDia)/.test(key) ? 'len' : null });
     num.dataset.mparam = key;
     out.push(...K.field(t(name), num));
   };
   const note = (key, vars, mark, kinds) => out.push(el('p', { className: 'pc-note span', dataset: { [mark]: '1' } }, kinds ? PU.say(t, key, vars, kinds) : t(key, vars)));
   const tl = st.tools.find((x) => x.id === op.tool), tip = tl && toolProfile(tl).tip;
   if (tip && op.params.fullDiameter) note('mfg.drill.tip_note', { tip: fmt(tip) }, 'mtipnote', { tip: 'len' });
+  {   // 0.16 MW.1013: the order of the holes and a chamfer at the rim, both written only when not the default
+    const how = K.sel(HOLE_ORDERS.map((c) => [c, choice('order', c)]), op.params.order || 'near', (v) => { set(t('mfg.param.hole_order'), (o) => { if (v === 'near') delete o.params.order; else o.params.order = v; }); host.renderPanel(); });
+    how.dataset.mparam = 'order';
+    out.push(...K.field(t('mfg.param.hole_order'), how));
+    if (p && p.info && p.info.noPickOrder) note('mfg.drill.no_pick_order', {}, 'mnopickorder');
+    if (p && p.info && p.info.travel !== undefined) note('mfg.drill.travel', { len: fmt(p.info.travel, 0) }, 'mtravel', { len: 'len' });
+    opt('chamferDia', 'mfg.param.chamfer_dia', 250, op.params.chamferDia || 0);
+    if (op.params.chamferDia > 0) {
+      if (tl && !tip) note('mfg.drill.chamfer_flat', {}, 'mchamflat');
+      else if (p && p.info && p.info.chamferDepth !== undefined) { note('mfg.drill.chamfer_depth', { depth: fmt(p.info.chamferDepth) }, 'mchamdepth', { depth: 'len' }); note('mfg.drill.chamfer_cycle', {}, 'mchamcycle'); }
+    }
+  }
   opt('dwell', 'mfg.param.dwell', 600, op.params.dwell || 0);
   if (op.params.dwell > 0) note('mfg.drill.dwell_note', {}, 'mdwellnote');
   if (op.params.cycle !== 'drill') {
@@ -1146,8 +1209,9 @@ function drillBlock(host, st, op, p, K) {
   return out;
 }
 /** A solid from a flat outline (and holes), between two heights, in the work frame → world. */
+let finTurn = null;   // 0.16 MW.1157: set while the finished view is drawn in the turned view
 function solid(host, outer, holes, z0, z1, color, opacity = 1) {
-  const { THREE } = host, W = toWorldFn(S.result);
+  const { THREE } = host, W0 = toWorldFn(S.result), W = finTurn ? (q) => W0(finTurn.p(q)) : W0;
   const shape = new THREE.Shape(outer.map((q) => new THREE.Vector2(q[0], q[1])));
   for (const h of holes) shape.holes.push(new THREE.Path(h.map((q) => new THREE.Vector2(q[0], q[1]))));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(1e-3, z1 - z0), bevelEnabled: false, curveSegments: 1 });
@@ -1158,9 +1222,9 @@ function solid(host, outer, holes, z0, z1, color, opacity = 1) {
   g2.computeVertexNormals();
   return new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: opacity < 1, opacity }));
 }
-/** What the finished view can show: the contours' cut shapes from the toolpaths. */
-const cutViews = () => (S.result ? S.result.paths.flatMap((p) => (p.info && p.info.cutView) || []).filter((c) => c.grow && c.channel.length) : []);
-/** The finished part: the model itself, the stock frame round the cut channel, the tab bridges. Clean solids; not a measure of the cut. */
+/** What the finished view can show: the contours' cut shapes from the toolpaths (0.16 MW.1157: an inside cut too). */
+const cutViews = () => (S.result ? S.result.paths.flatMap((p) => (p.info && p.info.cutView) || []).filter(usableView) : []);
+/** The finished part: the model itself, the stock frame round the cut channel (and the openings and pin holes), the tab bridges. Clean solids; not a measure of the cut. */
 function drawFinished(host) {
   const { view, THREE } = host, r = S.result;
   view.setOverlay('manufacture-finished', null);
@@ -1169,20 +1233,31 @@ function drawFinished(host) {
   const g = new THREE.Group();
   const zt = r.stock.max[2], z0 = r.stock.min[2];
   const box = [[r.stock.min[0], r.stock.min[1]], [r.stock.max[0], r.stock.min[1]], [r.stock.max[0], r.stock.max[1]], [r.stock.min[0], r.stock.max[1]]];
-  for (const cv of cvs) {
-    g.add(solid(host, box, cv.channel, z0, zt, '#c9a46a'));   // the board's frame, the channel through it
-    if (r.sheet) for (const o of cv.outline) g.add(solid(host, o, [], cv.z[0], cv.z[1], '#9fb4cc'));   // a drawing has no model of its own: its outline raised; a solid's own surface is the model the view already shows
+  const st = S.resultFor, T = st && turnedView(st) ? turnFn(r, st) : null;   // the turned view of side B: the same turn the pins and the model get
+  const parts = finishedParts(r.paths, r.stock, !!r.sheet);
+  const sd = st && st.setup.sides && study(host)?.setup.sides;
+  let pins = [], pd = 0;
+  if (sd && sd.pins && sd.pins.length) {
+    let model = null;
+    try { model = machineModel(host.regen, st.setup); } catch { model = null; }
+    const sz = pinSizes(st, sd);
+    pd = sz.pd;
+    pins = sd.pins.filter((q) => !model || !pinProblem(model, sd, q, sz.tr || 3, pd));   // a refused pin (one with a reason) is not drawn
   }
-  const op = r.paths.find((p) => p.info && p.info.tabView);
-  for (const v of (op && op.info.tabView) || []) {
-    const cv = cvs[0], half = cv.tabW / 2;
-    for (const x of v.tabs) {
-      if (x.why) continue;
-      const c = onLoop(v, x.s), n = [-c.dir[1], c.dir[0]], R = cv.R;
-      const q = (a, b) => [c.p[0] + c.dir[0] * a + n[0] * b, c.p[1] + c.dir[1] * a + n[1] * b];
-      g.add(solid(host, [q(-half, -R), q(half, -R), q(half, R), q(-half, R)], [], Math.max(z0, cv.tabTop - cv.tabH), cv.tabTop, '#d9822b'));
+  const holes = pinHoles(pins, pd, 32), dz = sd ? (sd.pinDepth ?? 6) : 0;
+  finTurn = T;
+  try {
+    g.add(solid(host, box, mergeHoles([...parts.frameHoles, ...holes]), z0, zt, '#c9a46a'));   // a pin hole that reaches over the channel is one hole with it   // the board's frame, the channel and the openings through it, the pin holes
+    for (const rs of parts.raised) g.add(solid(host, rs.outline, rs.holes, rs.z[0], rs.z[1], '#9fb4cc'));   // a drawing has no model of its own: its outline raised, with its openings cut out
+    for (const tb of parts.tabs) g.add(solid(host, tb.poly, [], tb.z0, tb.z1, '#d9822b'));
+    if (dz > 0) for (const h of holes) {   // the part of each hole below the stock: a thin dark wall down to the pin depth
+      const cx = h.reduce((a, q) => a + q[0], 0) / h.length, cy = h.reduce((a, q) => a + q[1], 0) / h.length;
+      const ring = solid(host, h, [h.map((q) => [cx + (q[0] - cx) * 0.85, cy + (q[1] - cy) * 0.85])], z0 - dz, z0, '#3a3228');
+      ring.material.opacity = 0.55; ring.material.transparent = true; ring.userData.pinWall = true;
+      g.add(ring);
     }
-  }
+  } finally { finTurn = null; }
+  g.userData.pinHoles = holes.length;
   view.setOverlay('manufacture-finished', g);
 }
 function marks(host) {
@@ -1228,6 +1303,62 @@ function addOp(host, type, afterId = null) {
   S.tab = 'ops'; S.op = made.id; S.picking = !!NEEDS_GEO[type]; S.pickOrient = false;
   host.renderPanel();
   if (S.picking) host.status(type === 'drill' ? t('mfg.pick.start_drill') : type === 'probe' ? t('mfg.pick.start_probe') : flatJob ? t('mfg.sk.pick') : t('mfg.pick.start'), true);
+}
+/**
+ * 0.16 MW.1037: Drill the part's holes. A table of the hole sizes with the drill each would use; Make adds one Drill operation per
+ * ticked size (and the drills that are new) in one undo step, after the last operation of the side that is open.
+ */
+async function drillHoles(host) {
+  const flatJob = sheetJob(host);
+  if (flatJob) { host.status(t('mfg.sk.needs_solid')); return; }
+  if (!(host.regen?.exact || host.regen?.named)) { host.status(exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact_loading'))); return; }
+  const st0 = study(host) || newStudy();
+  let groups;
+  try {
+    const side = st0.setup.sides && opOf(st0, S.op)?.side === 'b' ? 'b' : 'a';   // the side that is open: the one the selected operation is on
+    const model = machineModel(host.regen, st0.setup, null, side);
+    groups = holeGroups(model.holes(), st0.tools, savedLibrary(), st0.ops, { stockTop: model.stock.max[2], faceOf: (ref) => model.faceIndex(ref), side });
+  } catch (e) { host.status(e && e.message ? e.message : String(e), true); return; }
+  if (!groups.length) { host.status(t('mfg.holes.none')); return; }
+  const { el } = host, ticks = [];
+  const rows = groups.map((g, i) => {
+    const box = el('input', { type: 'checkbox', checked: !g.done, id: 'pc-mholes-' + i, dataset: { mholetick: String(i) } });
+    ticks.push(box);
+    const tl = g.tool.tool, src = t('mfg.holes.src.' + g.tool.from);
+    const depth = dim(g.depth);
+    return el('li', { dataset: { mholeline: fmt(g.d), mholedone: g.done ? '1' : '0', mholefrom: g.tool.from, mholedeep: g.deep ? '1' : '0' } },
+      el('label', { htmlFor: 'pc-mholes-' + i }, box, ' ', t('mfg.drill.size_row', { d: dim(g.d), n: g.n })),
+      el('div', { className: 'pc-note' }, t('mfg.holes.depth_' + g.through, { depth }) + (g.threads.length ? ' · ' + t('mfg.drill.taps', { list: g.threads.join(', ') }) : '')),
+      el('div', { className: 'pc-note' }, t('mfg.holes.drill', { name: tl.name, src })),
+      ...(g.done ? [el('div', { className: 'pc-note', dataset: { mholehas: '1' } }, '✓ ' + t('mfg.holes.done'))] : []),
+      ...(g.deep ? [el('div', { className: 'pc-msg is-warn', role: 'status' }, '⚠ ' + t('mfg.holes.deep', { need: dim(g.reach), flute: dim(tl.fluteLen) }))] : []));
+  });
+  const body = el('div', { dataset: { mholes: String(groups.length) } }, el('p', {}, t('mfg.holes.intro')),
+    el('ul', { className: 'pc-list', style: 'list-style:none;padding:0;margin:0' }, ...rows),
+    ...(groups.left ? [el('p', { className: 'pc-note' }, t('mfg.holes.left', { n: groups.left }))] : []));
+  const plain = 'pc-btn btn-line btn-xs-cc';
+  const answer = host.ask({ title: t('mfg.holes.title'), body, buttons: [['cancel', t('app.btn.cancel'), plain], ['make', t('mfg.holes.make'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+  const sync = () => { const b = body.closest('dialog')?.querySelector('button[data-key="make"]'); if (b) b.disabled = !ticks.some((x) => x.checked); };
+  for (const x of ticks) x.addEventListener('change', sync);
+  sync();
+  if ((await answer) !== 'make') return;
+  const picked = ticks.map((x, i) => (x.checked ? i : -1)).filter((i) => i >= 0);
+  if (!picked.length) return;
+  let made = null;
+  edit(host, t('mfg.undo.holes'), (s) => {
+    made = holeOps(groups, picked, s);
+    s.tools.push(...made.tools);
+    // after the last operation of the side that is open (the side of the selected operation; side A with none)
+    const side = s.setup.sides && opOf(s, S.op)?.side === 'b' ? 'b' : 'a';
+    if (side === 'b') for (const o of made.ops) o.side = 'b';
+    let at = s.ops.length;
+    if (side === 'a' && s.setup.sides) { at = 0; s.ops.forEach((o, i) => { if (o.side !== 'b') at = i + 1; }); }
+    s.ops.splice(at, 0, ...made.ops);
+  });
+  S.tab = 'ops'; S.op = made.ops[0].id; S.picking = false; S.pickOrient = false;
+  host.renderPanel();
+  const said = t('mfg.holes.made', { ops: made.ops.length, tools: made.tools.length });
+  host.status(said); S.note = said;   // said again when the toolpaths are ready
 }
 // 0.15 MW.725: a step of the person's own G-code. It needs no tool, no geometry and no solid.
 function addManual(host, afterId = null) {
@@ -1516,12 +1647,12 @@ function pinBlock(host, g, st, K, sd) {
   g.append(K.btn(t('mfg.sides.pin_add'), () => { editPins(host, t('mfg.sides.pin_add')); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mpinadd: '1' } }), el('p', { className: 'pc-note span' }, t('mfg.sides.pins_note')));
 }
 /** 0.15 MW.727: what the program has to say about its places: typed stock too small, parts that overlap. */
-function patternWarnings(el, r) {
+function patternWarnings(el, r, host) {
   const p = r && r.pattern;
   if (!p) return [];
-  const say = (kind, text) => el('div', { className: 'pc-msg is-warn span', role: 'status', dataset: { mpatternwarn: kind } }, el('p', {}, text));
+  const say = (kind, text, fixBtn = null) => el('div', { className: 'pc-msg is-warn span', role: 'status', dataset: { mpatternwarn: kind } }, el('p', {}, text), ...(fixBtn ? [fixBtn] : []));
   return [...(p.outside.length ? [say('outside', t('mfg.pattern.outside', { list: p.outside.slice(0, 20).join(', ') + (p.outside.length > 20 ? ' …' : ''), n: p.outside.length }))] : []),
-    ...(p.overlap ? [say('overlap', t('mfg.pattern.overlap'))] : [])];
+    ...(p.overlap ? [say('overlap', t('mfg.pattern.overlap'), p.fix && host ? fixButton(fixCtx(host, null), p.fix) : null)] : [])];
 }
 /** 0.15 MW.727: Pattern of the setup: the same part at more places (rows and columns, or typed offsets). */
 function patternBlock(host, g, st, K) {
@@ -1592,7 +1723,7 @@ function patternBlock(host, g, st, K) {
   g.append(el('p', { className: 'pc-note span', dataset: { mplacecount: on + '/' + places.length } }, t('mfg.pattern.count', { on, of: places.length })), list,
     el('p', { className: 'pc-note span' }, t('mfg.pattern.note')));
   if (st.ops.some((o) => o.type === 'probe' || o.type === 'manual')) g.append(el('p', { className: 'pc-note span', dataset: { mpatternsteps: '1' } }, t('mfg.pattern.steps_note')));
-  g.append(...patternWarnings(el, S.result));
+  g.append(...patternWarnings(el, S.result, host));
 }
 /**
  * 0.16 MW.993: the Fixtures group of the Setup tab. Numbers are shown from the work origin; the setup keeps them about the part's
@@ -1702,7 +1833,7 @@ function renderSetup(host, box, st, K) {
   patternBlock(host, g, st, K);   // 0.15 MW.727
   g.append(
     el('p', { className: 'pc-props-sub' }, t('mfg.setup.material_machine')),
-    ...K.field(t('mfg.setup.material'), K.sel(Object.entries(MATERIALS).map(([k, v]) => [k, v.label]), s.material, (v) => set(t('mfg.setup.material'), (x) => { x.material = v; }))),
+    ...materialPick(host, s, K, set, MAT_HELP),   // 0.16 MW.1038: the ready six, then the person's own cutting materials
     ...machinePick(host, s, K, set),
     ...K.field(t('mfg.machine'), (() => { const e = K.sel([['', t('mfg.machine.own')], ...machineList().map((k) => [k, t('mfg.machine.' + k)])], s.machine.preset || '', (v) => set(t('mfg.machine'), (x) => { machineApply(x.machine, v); })); e.dataset.mmachine = '1'; return e; })()),
     el('p', { className: 'pc-note span' }, t('mfg.machine.note')),
@@ -1748,6 +1879,7 @@ function renderSetup(host, box, st, K) {
     el('p', { className: 'pc-note span' }, t('mfg.hold.switch_note')));
   box.append(el('div', { className: 'pc-block' }, g));
   renderMachines(host, box, st, K);   // 0.14 MW.372
+  renderMaterials(host, box, st, K, MAT_HELP);   // 0.16 MW.1038
   const r = S.result;
   if (r) box.append(el('div', { className: 'pc-block' }, el('dl', { className: 'pc-dl' },
     el('dt', {}, t('mfg.stock')), el('dd', {}, PU.sentence(r.stock.kind === 'cylinder' ? `⌀${fmt(2 * r.stock.r)} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm` : `${fmt(r.stock.max[0] - r.stock.min[0])} × ${fmt(r.stock.max[1] - r.stock.min[1])} × ${fmt(r.stock.max[2] - r.stock.min[2])} mm`)),   // i18n-ignore: numbers and units
@@ -1803,9 +1935,10 @@ function renderTools(host, box, st, K) {
     ...K.field(tl.kind === 'drill' || KINDS[tl.kind].lathe ? t('mfg.tools.fpr') : t('mfg.tools.fz'), K.num(tl.fz, (v) => set(t('mfg.tools.chip_load'), (x) => { x.fz = v; }), { min: 0.000001, max: 100, nullable: true, q: 'feed' })),
     ...K.field(t('mfg.tools.rpm'), K.num(tl.rpm, (v) => set(t('mfg.undo.spindle'), (x) => { x.rpm = v; }), { min: 1, max: 200000, nullable: true })),
     ...K.field(t('mfg.tools.feed_mm'), K.num(tl.feed, (v) => set(t('mfg.feed'), (x) => { x.feed = v; }), { min: 0.1, max: 100000, nullable: true, q: 'feed' })));
-  const sp = speeds(tl, st.setup.material, st.setup.machine);
+  const sp = speeds(tl, materialOf(st.setup), st.setup.machine);
   box.append(el('div', { className: 'pc-block' }, g),
     el('div', { className: 'pc-block' }, el('dl', { className: 'pc-dl' },
+      ...(st.setup.materialOwn ? [el('dt', {}, t('mfg.cutmat.row')), el('dd', { dataset: { mmatrow: '1' } }, materialLabel(materialOf(st.setup)))] : []),   // 0.16 MW.1038
       ...(sp.lathe ? [
         // a lathe tool: a surface speed the control holds (or the tool's own rpm), and a feed per revolution
         el('dt', {}, t('mfg.spindle')), el('dd', {}, sp.css != null ? `${sp.css} m/min (≤ ${sp.maxRpm} rpm)` : `${sp.rpm} rpm`),   // i18n-ignore: numbers and units
@@ -1815,7 +1948,7 @@ function renderTools(host, box, st, K) {
         el('dt', {}, t('mfg.feed')), el('dd', {}, feedW(sp.feed, 1, '/min')), el('dt', {}, t('mfg.plunge')), el('dd', {}, feedW(sp.plunge, 1, '/min')),   // i18n-ignore: numbers and units
         el('dt', {}, t('mfg.tools.cutting_speed')), el('dd', {}, speedW(sp.vc)), el('dt', {}, tl.kind === 'drill' ? t('mfg.tools.feed_per_rev') : t('mfg.tools.chip_load')), el('dd', {}, feedW(sp.fz, 4))])),   // i18n-ignore: numbers and units
     ...(KINDS[tl.kind].lathe || KINDS[tl.kind].probe ? [] : [holderBlock(host, st, tl, K)]),
-    el('p', { className: 'pc-note' }, t('mfg.tools.formula', { source: speedsSource() })),
+    el('p', { className: 'pc-note' }, t('mfg.tools.formula', { source: sp.source })),
     el('div', { className: 'pc-actions' }, K.btn(t('mfg.tools.delete'), () => {
       const users = st.ops.filter((o) => o.tool === tl.id);
       if (users.length) { host.status(t('mfg.tools.in_use', { n: users.length, names: users.map((o) => o.name).join(', ') })); return; }
@@ -1918,6 +2051,7 @@ function renderOps(host, box, st, K) {
   if (S.adding) {
     // the toolbar's More button: the other operations by family, to add with one click each
     const blk = el('div', { className: 'pc-block', dataset: { madding: '1' } }, el('p', { className: 'pc-props-sub' }, t('mfg.add.title')));
+    blk.append(el('div', { className: 'pc-actions' }, K.btn(t('mfg.tb.holes'), () => drillHoles(host), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.tb.holes.title'), dataset: { madd: 'holes' } })));   // 0.16 MW.1037
     for (const [label, types] of FAMILIES) blk.append(el('p', { className: 'pc-note' }, t(label)),
       el('div', { className: 'pc-actions' }, ...types.map((type) => K.btn(t('mfg.tb.' + type), () => addOp(host, type), 'pc-btn btn-line btn-xs-cc', { title: t('mfg.tb.' + type + '.title'), dataset: { madd: type } }))));
     blk.append(el('div', { className: 'pc-actions' }, K.btn(t('mfg.add.close'), () => { S.adding = false; host.renderPanel(); }, 'pc-btn btn-line btn-xs-cc', { dataset: { maddclose: '1' } })));
@@ -2027,10 +2161,14 @@ function renderOpEditor(host, box, st, op, p, K) {
     if (typeof v === 'boolean') { g.append(K.check(label(k), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { dataset: { mparam: k } })); continue; }
     let input;
     if (v.length === 1) input = K.num(op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }), { min: -10000, max: 10000, nullable: true, q: NOT_LENGTH.has(k) ? null : 'len' });
-    else if (typeof v[0] === 'string') input = K.sel(v.map((c) => [c, choice(k, c)]), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }));
+    else if (typeof v[0] === 'string') input = K.sel(v.map((c) => [c, c === 'long' && op.params[k] === 'long' && p && p.info && p.info.along ? t('mfg.choice.direction.long_is', { axis: p.info.along.toUpperCase() }) : choice(k, c)]), op.params[k], (x) => set(label(k), (o) => { o.params[k] = x; }));
     else input = K.num(op.params[k], (x) => { if (k === 'tabs' && !Number.isInteger(x)) { host.status(t('mfg.op.tabs_whole')); return; } set(label(k), (o) => { o.params[k] = x; }); }, { min: v[0], max: v[1], q: NOT_LENGTH.has(k) ? null : 'len' });
     input.dataset.mparam = k;
     g.append(...K.field(label(k), input));
+    if (k === 'direction' && op.type === 'face') {   // 0.16 MW.1013: written only when ticked
+      g.append(K.check(t('mfg.param.one_way'), !!op.params.oneWay, (x) => set(t('mfg.param.one_way'), (o) => { if (x) o.params.oneWay = true; else delete o.params.oneWay; }), { dataset: { mparam: 'oneWay' } }),
+        el('p', { className: 'pc-note span', dataset: { monewaynote: '1' } }, t('mfg.face.one_way_note')));
+    }
   }
   if (op.type === 'contour' && !op.restOf) g.append(...leadBlock(host, op, p, K));   // 0.15 MW.742
   if (op.type === 'drill') g.append(...drillBlock(host, st, op, p, K));
@@ -2060,7 +2198,7 @@ function renderOpEditor(host, box, st, op, p, K) {
   if (p) {
     const rows = [];
     if (p.error) rows.push(el('div', { className: 'pc-msg is-error' }, el('p', {}, PU.sentence(p.error))));
-    for (const w of p.warnings) rows.push(el('div', { className: 'pc-msg is-warn' }, el('p', {}, PU.sentence(w))));
+    p.warnings.forEach((w, wi) => { const fb = (p.fixes || []).find((f) => f.at === wi); rows.push(el('div', { className: 'pc-msg is-warn' }, el('p', {}, PU.sentence(w)), ...(fb ? [fixButton(fixCtx(host, p.op), fb.fix)].filter(Boolean) : []))); });
     const dl = el('dl', { className: 'pc-dl' });
     const add = (k, v) => { if (v !== '' && v !== null && v !== undefined) dl.append(el('dt', {}, k), el('dd', {}, String(v))); };
     if (p.speeds && p.speeds.lathe) { add(t('mfg.spindle'), p.speeds.css != null ? `${PU.sentence(p.speeds.css + ' m/min')} (≤ ${p.speeds.maxRpm} rpm)` : p.speeds.rpm + ' rpm'); add(t('mfg.op.feed_rev'), feedW(p.speeds.feed, 3)); }   // i18n-ignore: numbers and units
@@ -2115,7 +2253,7 @@ function renderProgram(host, box, st, r, K) {
     // 0.15 MW.727: the program cuts more places than the part shown
     ...(r.pattern ? [el('p', { className: 'pc-note', dataset: { mpatternsum: '1' } }, t('mfg.pattern.count', { on: r.pattern.places.filter((x) => x.on).length, of: r.pattern.places.length }))] : []),
     ...(r.patternRefused ? [el('p', { className: 'pc-note', dataset: { mpatternrefused: r.patternRefused } }, t('mfg.pattern.no.' + r.patternRefused))] : []),
-    ...patternWarnings(el, r),
+    ...patternWarnings(el, r, host),
     ...(tm.sides ? [el('p', { className: 'pc-note', dataset: { msidessim: '1' } }, t('mfg.sides.sim_note'))] : []),
     el('p', { className: 'pc-note' }, PU.say(t, 'mfg.sim.note', { cell: fmt(rep.cell), nx: rep.nx, ny: rep.ny, tolv: fmt(rep.tolV), tollat: fmt(rep.tolLat), rapid: tm.rapidRate, change: tm.toolChangeTime }, { cell: 'len', tolv: 'len', tollat: 'len', rapid: 'feed' })));
     const all = segs(host), turn = turnAt(host);
@@ -2130,7 +2268,7 @@ function renderProgram(host, box, st, r, K) {
     };
     b.append(K.btn(t('mfg.simwin.open'), () => openSim(host), 'pc-btn btn-line btn-xs-cc', { dataset: { msimwinOpen: '1' }, title: t('mfg.simwin.open.title') }));
     const fbtn = K.btn(t('mfg.sim.finished_show'), () => { S.finished = !S.finished; S.play = S.finished ? all.length : S.play; fbtn.setAttribute('aria-pressed', String(S.finished)); fnote.hidden = !S.finished; draw(host); }, 'pc-btn btn-line btn-xs-cc', { dataset: { mfinished: '1' }, 'aria-pressed': String(S.finished) });
-    const fnote = el('p', { className: 'pc-note', dataset: { mfinishednote: '1' } }, t('mfg.sim.finished_note'));
+    const fnote = el('p', { className: 'pc-note', dataset: { mfinishednote: '1' } }, t('mfg.sim.finished_note2'));   // 0.16 MW.1157: the old key stays in the file
     const atEnd = () => Number(slider.value) >= all.length && all.length > 0 && !r.pattern && cutViews().length > 0;   // the finished view shows one part only
     const showEnd = () => { fbtn.hidden = !atEnd(); fnote.hidden = !S.finished; };
     slider.addEventListener('input', () => {
@@ -2146,7 +2284,8 @@ function renderProgram(host, box, st, r, K) {
     b.append(el('div', { className: 'pc-props' }, ...K.field(t('mfg.sim.playback'), slider)), ...(turn === null ? [] : [turnMark(el, turn, all.length)]), where, fbtn, fnote,
       el('div', { className: 'pc-checks' },
         K.check(t('mfg.sim.show_paths'), S.showPaths, (v) => { S.showPaths = v; draw(host); }, { dataset: { mshowpaths: '1' } }),
-        K.check(t('mfg.sim.show_stock'), S.showStock, (v) => { S.showStock = v; draw(host); host.renderPanel(); }, { dataset: { mshowstock: '1' } })),
+        K.check(t('mfg.sim.show_stock'), S.showStock, (v) => { S.showStock = v; draw(host); host.renderPanel(); }, { dataset: { mshowstock: '1' } }),
+        ...(S.resultFor.setup.machine.def && S.resultFor.setup.machine.def.kind !== 'lathe' ? [K.check(t('mfg.mach.table.show'), S.machTable, (v) => { machTableSet(v); draw(host); simRefresh(); }, { dataset: { mshowtable: '1' }, title: t('mfg.mach.table.show.title') })] : [])),
       ...(S.showStock && !r.sheet ? [legend(el)] : []));
   } else if (!S.busy && !S.error) b.append(el('p', { className: 'pc-note' }, st.ops.length ? t('mfg.sim.appear') : t('mfg.sim.add_op')));
   if (r) renderTravel(host, b, st, r, K);   // 0.14 MW.372
@@ -2346,11 +2485,18 @@ function renderTravel(host, b, st, r, K) {
   if (!st.setup.machine.def) return;
   const pg = program(host);
   if (!pg) return;
-  const lines = travelCheck(pg.paths, st.setup, pg.model.stock), all = segs(host), nameOf = (id) => (opOf(st, id) || {}).name || id;
+  let fx = [];
+  try { if ((st.setup.fixtures || []).length) fx = obstacles(st.setup.fixtures, machineModel(host.regen, st.setup).origin); } catch { fx = []; }
+  const found = travelCheck(pg.paths, st.setup, pg.model.stock, fx), lines = found.filter((l) => l.kind !== 'table'), tableLines = found.filter((l) => l.kind === 'table'), all = segs(host), nameOf = (id) => (opOf(st, id) || {}).name || id;
   const words = (l) => travelWords(l, nameOf);
   const box = el('div', { dataset: { mtravel: String(lines.length) } }, el('p', { className: 'pc-props-sub' }, t('mfg.mach.chk.title', { name: st.setup.machine.def.name })));
   if (!lines.length) box.append(el('p', { className: 'pc-note', dataset: { mtravelok: '1' } }, t('mfg.mach.chk.ok')));
-  else lines.forEach((l) => box.append(el('button', { type: 'button', className: 'pc-node is-warn', dataset: { mtravelline: l.kind, mtravelseg: String(l.seg) }, onclick: () => { S.play = Math.min(all.length, l.seg + 1); S.finished = false; host.renderPanel(); draw(host); } }, el('span', { className: 'pc-node-name' }, words(l)))));
+  else lines.forEach((l) => {
+    const line = el('button', { type: 'button', className: 'pc-node is-warn', dataset: { mtravelline: l.kind, mtravelseg: String(l.seg) }, onclick: () => { S.play = Math.min(all.length, l.seg + 1); S.finished = false; host.renderPanel(); draw(host); } }, el('span', { className: 'pc-node-name' }, words(l)));
+    const fb = l.fix ? fixButton(fixCtx(host, l.op), l.fix) : null;   // 0.16 MW.1039: the line is a button, so the Fix button stands beside it, not inside
+    box.append(fb ? el('div', { className: 'pc-fixrow', dataset: { mtravelrow: l.kind } }, line, fb) : line);
+  });
+  tableLines.forEach((l) => box.append(el('p', { className: 'pc-note is-warn', dataset: { mtableover: l.side, mtablewhat: l.what } }, PU.say(t, 'mfg.mach.table.over', { what: l.what === 'stock' ? t('mfg.mach.table.stock') : l.what, by: fmt(l.by, 1), side: l.side }, { by: 'len' }))));
   b.append(box);
 }
 
@@ -2487,6 +2633,7 @@ async function doStepWork(host) {
     host.status(t(out.counts.faceted ? 'mfg.step_work.done_part' : 'mfg.step_work.done', { file: name, origin: originLabel(st.setup.origin), faces: out.counts.faces, exact: out.counts.exact, faceted: out.counts.faceted }));
   } catch (e) { host.status(t('mfg.step_work.failed', { error: e.code === 'open' ? t('app.export.step_open') : e.message }), true); }
 }
+const MAT_HELP = { edit: (host, label, fn) => edit(host, label, (s) => fn(s)), pickFile: (...a) => pickFile(...a), baseName: (h) => baseName(h) };   // 0.16 MW.1038
 const baseName = (host) => String(host.part.name || 'Part').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') || 'Part';   // i18n-ignore: file name
 // 0.8 EG.40 (part_PART_3): "Send to a machine…". Studio's desktop shell offers `window.ccSendToMachine({ app, kind, files: [{ name, bytes }], note })
 // → Promise<{ ok, sent, cancelled?, error? }>` (studio_PART_3's dialog, the same one DetailCraft calls) over the bridge `cadcraftDesktop.machines`; without
@@ -2642,7 +2789,7 @@ function doSheet(host) {
   const made = S.resultFor, cur = study(host) || made, found = openFindings(host, pg), mc = cur.setup.machine;
   const data = sheetData(made, { paths: pg.paths, stock: pg.model.stock, partBox: S.result.partBox, origin: S.result.origin, time: S.result.time }, {
     partName: host.part.name || 'Part', date: new Date().toLocaleDateString('sv-SE'), units: PU.current(), setupNow: cur.setup,   // i18n-ignore: an ISO-style date
-    material: host.part.material?.name || MATERIALS[cur.setup.material]?.label || '', control: postName(cur, mc.post),
+    material: cur.setup.materialOwn ? materialLabel(materialOf(cur.setup)) : host.part.material?.name || MATERIALS[cur.setup.material]?.label || '', control: postName(cur, mc.post),
     machine: mc.def?.name || (mc.preset ? t('mfg.machine.' + mc.preset) : ''), note: cur.setup.note || '',
     stale: found.stale || S.busy, findings: found.list.map(findingWords), flagged: found.list.map((f) => f.op), toolName: toolWords,
   });
@@ -2683,6 +2830,7 @@ lazyLabels(registerWorkspace({
       { cmd: 'manufacture-adaptive', icon: 'tornado', label: 'cam.adaptive.label', title: 'cam.adaptive.title' },
       { cmd: 'manufacture-contour', icon: 'bezier2', label: 'mfg.tb.contour', title: 'mfg.tb.contour.title' },
       { cmd: 'manufacture-drill', icon: 'record-circle', label: 'mfg.tb.drill', title: 'mfg.tb.drill.title' },
+      { cmd: 'manufacture-holes', icon: 'bullseye', label: 'mfg.tb.holes', title: 'mfg.tb.holes.title' },
       { cmd: 'manufacture-chamfer', icon: 'triangle', label: 'mfg.tb.chamfer', title: 'mfg.tb.chamfer.title' },
       { cmd: 'manufacture-parallel', icon: 'list-nested', label: 'mfg.tb.parallel', title: 'mfg.tb.parallel.title' },
       { cmd: 'manufacture-scallop', icon: 'water', label: 'mfg.tb.scallop', title: 'mfg.tb.scallop.title' },
@@ -2713,7 +2861,7 @@ lazyLabels(registerWorkspace({
     stopWindow(); closeSim(true);
     if (S.tabHooks) { window.removeEventListener('pointerdown', S.tabHooks.down, true); window.removeEventListener('pointermove', S.tabHooks.move); window.removeEventListener('pointerup', S.tabHooks.up); S.tabHooks = null; }
     S.tabDrag = null; S.tabSel = null; S.pinDrag = null; S.pinSel = null; S.finished = false;
-    host.view.setOverlay('manufacture-tabs', null); host.view.setOverlay('manufacture-finished', null); host.view.setOverlay('manufacture-turned', null); host.view.setOverlay('manufacture-pins', null); host.view.setOverlay('manufacture-start', null); host.view.setOverlay('manufacture-fixtures', null); delete host.view.canvas?.dataset.fixtures; delete host.view.canvas?.dataset.fixtureHits; host.view.setPartVisible(true);
+    host.view.setOverlay('manufacture-tabs', null); host.view.setOverlay('manufacture-finished', null); host.view.setOverlay('manufacture-turned', null); host.view.setOverlay('manufacture-pins', null); host.view.setOverlay('manufacture-start', null); host.view.setOverlay('manufacture-fixtures', null); host.view.setOverlay('manufacture-machine', null); delete host.view.canvas?.dataset.machtable; delete host.view.canvas?.dataset.fixtures; delete host.view.canvas?.dataset.fixtureHits; host.view.setPartVisible(true);
     S.pickStart = null;
     if (S.worker) { S.worker.terminate(); S.worker = null; }
     S.picking = false; S.busy = false;
@@ -2722,6 +2870,7 @@ lazyLabels(registerWorkspace({
   command(cmd, host) {
     const m = /^manufacture-(face|pocket|adaptive|contour|drill|chamfer|parallel|scallop|blend)$/.exec(cmd);
     if (m) { addOp(host, m[1]); return true; }
+    if (cmd === 'manufacture-holes') { drillHoles(host); return true; }
     if (cmd === 'manufacture-more') {
       if (!study(host)) edit(host, t('mfg.undo.new_setup'), () => {});
       S.adding = !S.adding; S.tab = 'ops';
@@ -2767,8 +2916,8 @@ lazyLabels(registerWorkspace({
   },
   toolState(cmd, host) {
     const flatJob = sheetJob(host);   // 0.14 MW.275
-    if (flatJob && /^manufacture-(face|adaptive|drill|chamfer|parallel|scallop|blend)$/.test(cmd)) return { ok: false, why: t('mfg.sk.needs_solid') };
-    if (!flatJob && /^manufacture-(face|pocket|contour|drill|chamfer|parallel|scallop|blend|more)$/.test(cmd) && !(host.regen?.exact || host.regen?.named)) return { ok: false, why: exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact')) };
+    if (flatJob && /^manufacture-(face|adaptive|drill|holes|chamfer|parallel|scallop|blend)$/.test(cmd)) return { ok: false, why: t('mfg.sk.needs_solid') };
+    if (!flatJob && /^manufacture-(face|pocket|contour|drill|holes|chamfer|parallel|scallop|blend|more)$/.test(cmd) && !(host.regen?.exact || host.regen?.named)) return { ok: false, why: exactWhy(t('kernel.what.manufacture'), t('mfg.need.exact')) };
     const st = study(host);
     if (cmd === 'manufacture-simulate' && !(st && st.ops.length)) return { ok: false, why: t('mfg.add_op_first') };
     if ((cmd === 'manufacture-post' || cmd === 'manufacture-sheet') && !S.result) return { ok: false, why: t('mfg.make_first') };

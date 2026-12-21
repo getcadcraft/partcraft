@@ -183,7 +183,11 @@ export function passes(f, q, ctx) {
   if (fl.has('suppressed') && !f.suppressed) return false;
   if (fl.has('sketch') && f.type !== 'sketch') return false;
   if (fl.has('param')) { const u = ctx.usesOf(f.id) || []; if (q.param ? !u.includes(q.param) : !u.length) return false; }
-  if (fl.has('body') && !ctx.inBody?.(f.id, q.body)) return false;   // 0.15 MW.802
+  if (fl.has('body') && !ctx.inBody?.(f.id, q.body)) return false;   // 0.15 MW.802 (0.16 MW.1046: q.body may be a list; the set from bodySteps holds the union)
+  if (fl.has('body') && q.deed) {   // 0.16 MW.1046: only the moves, or only the other changes
+    const d = ctx.deedOf?.(f.id);
+    if (q.deed === 'moves' ? !d?.moved : d && !(d.made || d.changed || d.removed)) return false;   // a step with no deed is a sketch or reference the others need: it stays for 'other'
+  }
   return true;
 }
 export const active = (q) => !!((q.text || '').trim() || (q.filters && q.filters.size));
@@ -197,15 +201,17 @@ export const knowsBodies = (results) => !!results && [...results.values()].some(
  * A step that changed no body (suppressed, rolled back, failed) is not one of them.  → Set of step ids
  */
 export function bodySteps(part, results, bodyId, depsOf) {
+  const picked = Array.isArray(bodyId) ? bodyId : [bodyId];   // 0.16 MW.1046: one id or a list: the union of each body's steps, the dependency pass once
   const hist = new Map(), builders = new Set();
   for (const f of part.features) {
-    const made = results.get(f.id)?.made;
-    if (!made?.length) continue;
+    const made = results.get(f.id)?.made, gone = results.get(f.id)?.gone || made?.gone || [];
+    if (!made?.length && !gone.length) continue;
     builders.add(f.id);
     const next = made.map((m) => [m.id, new Set([...m.from.flatMap((id) => [...(hist.get(id) || [])]), f.id])]);   // all from the state before the step
     for (const [id, steps] of next) hist.set(id, steps);
+    for (const id of gone) if (hist.has(id) && !next.some(([n]) => n === id)) hist.get(id).add(f.id);   // 0.16 MW.1046: the step that used a body up (or deleted it) is one of its steps
   }
-  const out = new Set(hist.get(bodyId) || []);
+  const out = new Set(picked.flatMap((id) => [...(hist.get(id) || [])]));
   if (!out.size) return out;
   const byId = new Map(part.features.map((f) => [f.id, f])), ok = (id) => byId.has(id) && results.get(id)?.status === 'ok';
   const stack = [...out];
@@ -216,5 +222,46 @@ export function bodySteps(part, results, bodyId, depsOf) {
     }
   }
   for (const f of part.features) if (f.type === 'thread' && !builders.has(f.id) && ok(f.id) && depsOf(f).some((d) => builders.has(d) && out.has(d))) out.add(f.id);
+  return out;
+}
+
+/** 0.16 MW.1046: the steps that only PLACE a body (a rigid move); every other step on a body is a change (a Scale is one). */
+export const MOVE_TYPES = ['movebody'];
+/** The order the words come in. */
+export const DEEDS = ['made', 'changed', 'moved', 'removed'];
+
+/**
+ * What each step did to the picked bodies and to the bodies that went into them: Map step id → { made, changed, moved, removed } (counts).
+ * made: a body that was not there before (a first Extrude, a pattern copy); changed: one that was, with its own faces in the result;
+ * moved: the same, when the step is a rigid move (MOVE_TYPES); removed: a body that was there and is in no later state (joined away by a
+ * Combine, deleted by Remove body). A step that made no body has no entry (sketches and reference features get no word).
+ */
+export function stepDeeds(part, results, bodyIds) {
+  const picked = Array.isArray(bodyIds) ? bodyIds : [bodyIds];
+  const anc = new Map(), live = new Set(), steps = [];
+  for (const f of part.features) {
+    const r = results.get(f.id), made = r?.made;
+    if (!made) continue;
+    const gone = r.gone || made.gone || [];
+    if (!made.length && !gone.length) continue;
+    const before = new Set(live), next = new Map();
+    for (const m of made) next.set(m.id, new Set([m.id, ...m.from.flatMap((id) => [...(anc.get(id) || [id])])]));
+    for (const [id, set] of next) { anc.set(id, set); live.add(id); }
+    for (const id of gone) live.delete(id);
+    steps.push({ f, made, gone, before });
+  }
+  const want = new Set();
+  for (const id of picked) for (const a of anc.get(id) || [id]) want.add(a);
+  const out = new Map();
+  const add = (id, k) => { const d = out.get(id) || { made: 0, changed: 0, moved: 0, removed: 0 }; d[k]++; out.set(id, d); };
+  for (const { f, made, gone, before } of steps) {
+    for (const m of made) {
+      if (!want.has(m.id)) continue;
+      if (!before.has(m.id)) add(f.id, 'made');
+      else if (MOVE_TYPES.includes(f.type) && m.from.includes(m.id) && m.from.length === 1) add(f.id, 'moved');
+      else add(f.id, 'changed');
+    }
+    for (const id of gone) if (want.has(id)) add(f.id, 'removed');
+  }
   return out;
 }

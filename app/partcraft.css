@@ -92,6 +92,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-jointrow .pc-jointpin { flex: none; }
 .pc-node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-node-flag { font-size: .8125rem; color: var(--ink-2); }
+.pc-node-deed { font-size: .75rem; font-weight: 400; color: var(--ink-2); }   /* 0.16 MW.1046: the word on a step while the body filter is on; it sits inside the name, so the row's columns do not move */
 .pc-tree .pc-node { grid-template-columns: 1.2rem minmax(0, 1fr) auto auto; }   /* icon, name, main value (0.6 PU.5), flag */
 .pc-node-val { font-size: .8125rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pc-tree li { position: relative; }
@@ -249,6 +250,8 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-chip { display: inline-block; padding: .05rem .45rem; font-size: .8125rem; font-weight: 700; border: var(--pen-1) solid var(--line); border-radius: var(--radius); white-space: nowrap; }
 .pc-chip:empty { display: none; }
 .pc-chip[data-pick] { cursor: pointer; }
+.pc-chip.pc-stop { cursor: pointer; background: transparent; color: inherit; font-family: inherit; }   /* 0.16 MW.1188: Stop in the status line */
+.pc-chip.pc-stop[hidden] { display: none; }
 .pc-chip[data-pick]::after { content: ""; display: inline-block; margin-inline-start: .35rem; vertical-align: middle; border-inline: .25rem solid transparent; border-top: .3rem solid currentColor; }
 .pc-chip[data-pick][aria-expanded="false"]:hover, .pc-chip[data-pick]:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); }
 .pc-chip.is-full { color: var(--ink); border-color: var(--ink); }
@@ -431,15 +434,35 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-psource-ask > td { font-size: .8125rem; }
 /* 0.15 MW.673: parameter groups (params-panel.js) */
 .pc-ptable tr.pc-pgroup > td { padding: .45rem 0 .2rem; font-weight: 600; border-bottom: var(--pen-1) solid var(--line); }
-.pc-pgroup-box { display: flex; align-items: center; gap: .35rem; min-height: 1.5rem; }
-.pc-pgroup-box > .pc-pgroup-name { font-size: inherit; font-weight: inherit; text-align: start; min-width: 0; overflow-wrap: anywhere; }
+.pc-pfind { display: flex; width: 100%; }
+.pc-pfind > .pc-pfind-box { flex: 1 1 8rem; min-width: 0; width: auto; }
+.pc-pfind-count { font-size: .8125rem; margin: 0 0 .3rem; }
+.pc-msizes-head { font-weight: 600; }
+.pc-msize-feature { margin-top: .4rem; font-weight: 600; }
+.pc-msize, .pc-msize-feature { overflow-wrap: anywhere; }
+.pc-msize { display: flex; align-items: center; gap: .4rem; }
+.pc-msize > .pc-msize-label { flex: 1 1 50%; min-width: 0; font-size: .8125rem; }
+.pc-msize > .pc-pnum { flex: 0 1 7rem; min-width: 0; width: auto; }
+.pc-msize.is-off, .pc-msize-feature.is-off { opacity: .55; }
+.pc-pgroup-box { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-height: 1.5rem; }   /* 0.16 MW.1119: in a narrow panel the buttons go under the name (the name never shrinks away) */
+.pc-pgroup-box > .pc-pgroup-name { font-size: inherit; font-weight: inherit; text-align: start; min-width: 5rem; flex: 0 1 auto; overflow-wrap: anywhere; }
 .pc-ptable .pc-pgroup-box > .pc-input { flex: 1 1 6rem; width: auto; min-width: 0; }
-.pc-pgroup-acts { display: flex; align-items: center; gap: .2rem; margin-inline-start: auto; }
+.pc-ptable tr.pc-pg-indent > td:first-child { padding-inline-start: calc(.4rem + var(--pg-depth, 0) * 1.1rem); }   /* 0.16 MW.1119 */
+.pc-ptable .pc-pgroup-acts .pc-pgroup-inside { width: 7rem; }
+.pc-pgroup-acts { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin-inline-start: auto; }
 .pc-pgroup-acts > .pc-pgroup-caret { padding: 0 .25rem; }
 .pc-pmove { display: inline-flex; float: inline-end; align-items: center; gap: .25rem; margin-inline-start: .35rem; }
 .pc-ptable .pc-pmove .pc-select { width: 8.5rem; }
 .pc-pgrip { cursor: grab; color: var(--ink-2); touch-action: none; }
 .pc-ptable tr.is-drop > td { box-shadow: inset 0 0 0 2px var(--action); }
+/* 0.16 MW.1149: a group heading dragged by its grip: a line where it will land; word and choice parameters */
+.pc-ptable tr.pc-pgroup.is-drop-up > td { box-shadow: inset 0 3px 0 0 var(--action); }
+.pc-ptable tr.pc-pgroup.is-drop-down > td { box-shadow: inset 0 -3px 0 0 var(--action); }
+.pc-pgrip-group { flex: none; }
+.pc-ptable .pc-ptext { width: 100%; min-width: 7rem; }
+.pc-ptable .pc-pkind { width: auto; max-width: 7rem; }
+.pc-pchoices textarea { flex: 1 1 8rem; min-width: 0; }
+.pc-textlink { display: inline-flex; align-items: center; gap: .3rem; }
 .pc-perr { color: var(--layer-red); font-size: .75rem; margin-top: .15rem; overflow-wrap: anywhere; }
 .pc-peqs, .pc-prows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .pc-peq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .4rem; align-items: center; font-size: .8125rem; }
@@ -705,6 +728,24 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-std { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; align-items: center; min-width: min(28rem, 80vw); }
 .pc-std .pc-muted, .pc-std .pc-std-wide { grid-column: 1 / -1; }
 .pc-std > [hidden] { display: none; }
+/* the gallery of standard parts (0.16 MW.1117) */
+.pc-std > .pc-sg { grid-column: 1 / -1; display: grid; gap: .35rem; min-width: 0; }
+.pc-sg-search { width: 100%; box-sizing: border-box; }
+.pc-sg-hint, .pc-sg-none { margin: 0; }
+.pc-sg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .5rem; max-height: min(22rem, 45vh); overflow-y: auto; padding: .15rem; }
+.pc-sg-list [hidden] { display: none; }
+.pc-sg-card { position: relative; display: grid; gap: .1rem; justify-items: start; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheet); color: var(--ink); cursor: pointer; min-width: 0; }
+.pc-sg-card:hover { border-color: var(--action); }
+.pc-sg-card:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.pc-sg-card.is-on { border: 2px solid var(--action); padding: calc(.4rem - 1px) calc(.5rem - 1px); background: var(--sheet-2); }
+.pc-sg-card .pc-sg-mark { display: none; position: absolute; top: .2rem; right: .35rem; font-weight: 700; color: var(--action); }
+.pc-sg-card.is-on .pc-sg-mark { display: inline; }
+.pc-sg-pic { width: 100%; height: 4.5rem; display: grid; place-items: center; color: var(--ink-2); }
+.pc-sg-pic svg { max-width: 100%; max-height: 100%; width: auto; height: 100%; }
+.pc-sg-name { font-size: .85rem; overflow-wrap: anywhere; }
+.pc-sg-std, .pc-sg-sizes { font-size: .75rem; overflow-wrap: anywhere; }
+.pc-std-famlabel { font-size: .8rem; }
+.pc-place .pc-sg-list { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); max-height: 16rem; }
 
 /* One toolbar row at 1440 px (0.5 final sweep, `closing`): File › Standard part (MQ.4) grew the File group by 80 px and the
    Design toolbar wrapped (groups 1489 px). Below 1600 px Standard part and Normal to show as their icons; the label stays in
@@ -832,6 +873,7 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 .pc-ac-item { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem .4rem; cursor: pointer; border-radius: var(--radius); }
 .pc-ac-item.is-active { color: var(--on-action); background: var(--action); }
 .pc-ac-name { font-weight: 600; }
+.pc-ac-path { margin-inline-start: .4rem; font-weight: 400; font-size: .72em; opacity: .7; }   /* 0.16 MW.1119 */
 .pc-ac-kind { opacity: .75; font-variant-numeric: tabular-nums; }
 /* a name that is no parameter yet: the question under the size box (0.15 MW.830, name-offer.js) */
 .pc-nameoffer { position: fixed; z-index: 2000; width: min(18rem, calc(100vw - 8px)); padding: .4rem .5rem; font-size: .8125rem; line-height: 1.35; overflow-wrap: anywhere; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
@@ -1040,6 +1082,15 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-bom-cell.is-from-part { color: var(--ink-2); }
 .pc-bom td .pc-bom-input { width: 9rem; min-width: 0; height: 1.5rem; padding: 0 .2rem; font: inherit; }
 .pc-bom-dup { color: var(--warn, #a15c00); }
+/* MW.1012: headings that sort, the filter box, rows of your own */
+.pc-bom-sort { display: inline-flex; align-items: center; gap: .2rem; padding: 0; font: inherit; color: inherit; background: transparent; border: 0; border-radius: 3px; text-align: left; cursor: pointer; }
+.pc-bom-sort:hover { color: var(--ink); text-decoration: underline; }
+.pc-bom-sort:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: 1px; }
+.pc-bom-filter { display: flex; align-items: center; gap: .35rem; margin: .35rem 0 0; font-size: .8125rem; }
+.pc-bom-filter label { margin: 0; }
+.pc-bom-filter .pc-input { flex: 1 1 auto; min-width: 0; }
+.pc-bom td .pc-bom-own-qty { width: 3.5rem; }
+.pc-bom td .pc-bom-own-unit { width: 3.5rem; }
 
 /* 0.14 MW.176: the gap ladder and the part's Print clearance */
 .pc-print-gap { border-top: 1px solid var(--rule, #8884); margin-top: .6rem; padding-top: .4rem; }
@@ -1349,3 +1400,60 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-repick-feature { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; }
 .pc-repick-lost { overflow-wrap: anywhere; }
 .pc-repick-cand { white-space: normal; overflow-wrap: anywhere; text-align: left; max-width: 100%; }
+
+/* 0.16 MW.1016: the revision table's Columns block (caret on the right: closed up, open down) */
+.pc-revcols { margin-top: .5rem; }
+.pc-revcols > summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; cursor: pointer; list-style: none; font-weight: 600; }
+.pc-revcols > summary::-webkit-details-marker { display: none; }
+.pc-revcols:not([open]) > summary i { transform: rotate(180deg); }
+.pc-revcol-list li { display: flex; align-items: center; gap: .25rem; }
+.pc-revcol-list [data-revcol-head] { flex: 1 1 4rem; min-width: 0; }
+.pc-revcol-list [data-revcol-width] { flex: 0 0 3.5rem; width: 3.5rem; }
+
+/* 0.16 MW.1132: the eye on a sketch's row */
+.pc-sk-li { display: flex; align-items: center; gap: .1rem; }
+.pc-sk-li > .pc-node { flex: 1 1 auto; min-width: 0; }
+.pc-sk-li .pc-fbtn { flex: 0 0 auto; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; font: inherit; color: var(--ink-2); background: none; border: var(--pen-1) solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pc-sk-li .pc-fbtn:focus-visible { outline: var(--pen-2) solid var(--action); }
+.pc-sk-li .pc-fbtn.is-off { opacity: .6; }
+
+/* 0.16 MW.1132: the Views panel */
+.pc-vp { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.pc-vp-row { display: flex; align-items: center; gap: .15rem; padding: .15rem; border: var(--pen-1) solid transparent; border-radius: var(--radius); }
+.pc-vp-row:focus-visible { outline: var(--pen-2) solid var(--action); }
+.pc-vp-pic { flex: 0 0 auto; width: 48px; height: 36px; border-radius: 3px; background: #fff; border: var(--pen-1) solid var(--ink-3, #bbb); object-fit: cover; }
+.pc-vp-num { display: inline-grid; place-items: center; color: var(--ink-2); font-size: .8125rem; }
+.pc-vp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-vp .pc-vp-btn { flex: 0 0 auto; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; font: inherit; color: var(--ink-2); background: none; border: var(--pen-1) solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pc-vp .pc-vp-btn:disabled { opacity: .4; cursor: default; }
+.pc-vp .pc-vp-btn:focus-visible { outline: var(--pen-2) solid var(--action); }
+
+/* a configuration's Preview card (0.16 ORS4.38): its picture and what it would change, read off to the side */
+.pc-cprev { flex: 1 1 100%; display: grid; gap: .35rem; padding: .35rem 0 .1rem; }
+.pc-cprev-body { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-start; }
+.pc-cprev-pic { flex: 0 1 9rem; min-width: 6rem; color: var(--ink); }
+.pc-cprev-pic svg { display: block; width: 100%; height: auto; }
+.pc-cprev-list { flex: 1 1 10rem; margin: 0; padding: 0; list-style: none; display: grid; gap: .15rem; font-size: .8125rem; }
+.pc-cprev-k { font-weight: 600; }
+.pc-cprev p { margin: 0; }
+
+/* several parts and assemblies open (part-tabs-ui.js): the tabs over the 3D view, shown from the second tab on */
+.pc-ptabs { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: var(--pc-tabs-h, 2.25rem); display: flex; align-items: stretch; padding: 0 .5rem; background: var(--sheet-2); border-bottom: var(--pen-1) solid var(--line); }
+.pc-ptabs[hidden] { display: none; }
+.pc-stage.has-ptabs > .pc-gl, .pc-stage.has-ptabs > .pc-sketch { top: var(--pc-tabs-h, 2.25rem); height: calc(100% - var(--pc-tabs-h, 2.25rem)); }
+.pc-ptab-list { display: flex; min-width: 0; flex: 1 1 auto; overflow-x: auto; scrollbar-width: thin; }
+.pc-ptab-wrap { display: flex; flex: 0 0 auto; align-items: stretch; border-top: var(--pen-3) solid transparent; touch-action: pan-x; }
+.pc-ptab-wrap.is-on { border-top-color: var(--action); background: var(--sheet); }
+.pc-ptab, .pc-ptab-x { font: inherit; font-size: .8125rem; font-weight: 600; color: var(--ink-2); background: transparent; border: 0; cursor: pointer; white-space: nowrap; }
+.pc-ptab { padding: .2rem .25rem .2rem .75rem; max-width: 16rem; display: flex; align-items: center; gap: .35rem; }
+.pc-ptab-name { overflow: hidden; text-overflow: ellipsis; }
+.pc-ptab-dirty { color: var(--layer-orange); font-size: .6rem; }
+.pc-ptab-wrap.is-on .pc-ptab { color: var(--ink); }
+.pc-ptab-x { padding: 0 .4rem; }
+.pc-ptab:hover, .pc-ptab-x:hover { color: var(--ink); }
+.pc-ptab:focus-visible, .pc-ptab-x:focus-visible { outline: var(--pen-2) solid var(--action); outline-offset: -2px; }
+.pc-ptab-list.is-reordering { overflow-x: hidden; }
+.pc-ptab-list.is-reordering .pc-ptab-wrap { user-select: none; }
+.pc-ptab-list.is-reordering .pc-ptab-wrap.is-dragging { background: var(--sheet); box-shadow: 0 2px 6px rgb(0 0 0 / .25); cursor: grabbing; position: relative; }
+/* what sits at the top of the view (the selection filter, the sketch bar, the hint) moves down under the strip; bottom-anchored items are not moved by a top margin */
+.pc-stage.has-ptabs > :not(.pc-ptabs):not(.pc-gl):not(.pc-sketch):not(dialog) { margin-top: var(--pc-tabs-h, 2.25rem); }

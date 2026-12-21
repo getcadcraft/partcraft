@@ -16,7 +16,8 @@ import { lookup as lookupFeatureType } from './addon-features.js';
 import { PARAM_FIELDS, partAdapter } from './params-part.js';
 import { paramUses } from './params-uses.js';
 import * as HF from './history-folders.js';
-import { bodyLabel } from './bodies.js';
+import { bodyLabel, setBodiesHidden } from './bodies.js';
+import { setSketchesHidden, folderBodies, folderHidden } from './sketch-hide.js';   // 0.16 MW.1132
 
 export function mountTree(ctx) {
   const { ST, ui, status, commit, ask, built, startPick, endPick, startSketchOn, editSketch, exitSketch, moveSelected, rollTo, renderAll, f3 } = ctx;
@@ -53,6 +54,8 @@ export function mountTree(ctx) {
       btn('folders.ungroup', () => { for (const id of inF) ungroupFolder(id, true); }, inF.length ? '' : t('folders.why.no_folder'), 'ungroup'),
       btn('folders.suppress', () => suppressIds(ids, true), '', 'suppress'),
       btn('folders.unsuppress', () => suppressIds(ids, false), '', 'unsuppress'),
+      btn('folders.move_up', () => moveMany(ids, -1), '', 'move-up'),   // 0.16 ORS4.35: move the picked steps together
+      btn('folders.move_down', () => moveMany(ids, 1), '', 'move-down'),
       btn('folders.delete', () => deleteSteps(ids), '', 'delete'),
       can.ok ? null : el('p', { className: 'pc-hbar-why', role: 'status', 'data-why': '' }, why(can)),
     ].filter(Boolean));
@@ -92,8 +95,25 @@ export function mountTree(ctx) {
     commit(t('folders.undo.ungroup'), () => HF.ungroup(ST.part, id));
     if (keepSel) ST.hsel = keep;
   }
+  /** 0.16 ORS4.35: the picked steps one place up or down together, in one undo step; refused whole (and says why) when any of them cannot go. */
+  function moveMany(ids, delta) {
+    const order = [...ids].sort((a, b) => (P.indexOf(ST.part, a) - P.indexOf(ST.part, b)) * (delta < 0 ? 1 : -1));
+    const trial = JSON.parse(JSON.stringify(ST.part));
+    for (const id of order) {
+      const r = P.moveFeature(trial, id, P.indexOf(trial, id) + delta);
+      if (!r.ok) { status(r.reason || t('folders.move_refused')); return; }
+    }
+    commit(t('folders.undo.move_steps'), () => { for (const id of order) P.moveFeature(ST.part, id, P.indexOf(ST.part, id) + delta); });
+    status(t(delta < 0 ? 'folders.moved_up' : 'folders.moved_down', { n: order.length }));
+  }
   function suppressIds(ids, on) {
     commit(on ? t('folders.undo.suppress') : t('folders.undo.unsuppress'), () => { for (const id of ids) { const f = P.featureById(ST.part, id); if (!f) continue; if (on) f.suppressed = true; else delete f.suppressed; } });
+  }
+  /** 0.16 MW.1132: hide or show the sketches and bodies of a folder: the same per-sketch and per-body flags, display only. */
+  function hideFolder(ids, on) {
+    const bodies = folderBodies(ids, ctx.bodyIds);
+    ctx.commitView(t(on ? 'folders.undo.hide' : 'folders.undo.show'), () => { setSketchesHidden(ST.part.features, ids, on); setBodiesHidden(ST.part, bodies, on); });
+    ctx.show3DSketches(); renderTree();
   }
   async function deleteSteps(ids, folderName) {
     const gone = new Set(ids), walk = (id) => { for (const g of P.dependents(ST.part, id)) if (!gone.has(g.id)) { gone.add(g.id); walk(g.id); } };
@@ -205,18 +225,22 @@ export function mountTree(ctx) {
       for (const [, tg] of partAdapter.targets(ST.part)) if (tg.constraint && tg.feature != null) { if (!dimNames.has(tg.feature)) dimNames.set(tg.feature, []); dimNames.get(tg.feature).push(tg.label); }
     }
     const ofBody = q.filters.has('body') ? HF.bodySteps(ST.part, ST.regen.results, q.body, P.dependsOn) : null;
-    const fctx = { result: (id) => ST.regen?.results.get(id), usesOf: (id) => usesBy?.get(id) || [], names: (id) => dimNames?.get(id) || [], inBody: (id) => !!ofBody?.has(id) };
+    const deeds = ofBody ? HF.stepDeeds(ST.part, ST.regen.results, q.body) : null;   // 0.16 MW.1046: the word on each listed step
+    const fctx = { result: (id) => ST.regen?.results.get(id), usesOf: (id) => usesBy?.get(id) || [], names: (id) => dimNames?.get(id) || [], inBody: (id) => !!ofBody?.has(id), deedOf: (id) => deeds?.get(id) };
     const pass = (f) => !asked || HF.passes(f, q, fctx);
     // the selection of several steps (Shift / Ctrl-click): only while the click that made it is still the selection
     if (ST.hsel?.length && !(ST.sel?.kind === 'feature' && ST.hsel.includes(ST.sel.id))) ST.hsel = [];
     ST.hsel = (ST.hsel || []).filter((id) => at.has(id));
     const multi = new Set(ST.hsel.length > 1 ? ST.hsel : []);
+    // 0.16 MW.1046: "made 2, changed" after the name while the body filter is on
+    const deedWords = (id) => { const d = deeds?.get(id); return d ? HF.DEEDS.filter((w) => d[w]).map((w) => (d[w] > 1 ? t('tree.deed.n', { word: t('tree.deed.' + w), n: d[w] }) : t('tree.deed.' + w))).join(', ') : ''; };
     const stepLis = (f, i) => {
       const out = [];
       if (i === built && ST.part.rollback !== null && ST.mode !== 'sketch') out.push(el('li', { role: 'none' }, el('button', { type: 'button', className: 'pc-rollbar', title: t('app.tree.rollbar_title'), onclick: () => rollTo(ST.part.features.length) }, t('app.tree.rollbar'))));
       const r = ST.regen?.results.get(f.id) || { status: 'ok' };
       const lost = r.addonState ? t(r.addonState === 'newer' ? 'addonfeat.flag_newer' : 'addonfeat.flag_missing') : '';   // 0.12 ORS4.18
-      const flag = lost ? lost : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : '';
+      const stoppedHere = ST.stopped?.id === f.id;   // 0.16 MW.1188: a build ended by Stop
+      const flag = lost ? lost : stoppedHere ? t('ui.combine.stopped_mark') : r.status === 'error' ?t('app.tree.flag_error') : r.status === 'suppressed' ? (r.when ? '' : t('app.tree.flag_off')) : r.status === 'skipped' ? t('app.tree.flag_not_built') : r.warning ? '⚠' : '';
       // MW.653: a sketch that is not fully defined is marked before its name: (−) under, (+) over
       const solve = f.type === 'sketch' && ctx.sketchMarks ? (ST.mode === 'sketch' && ST.editing === f.id && ST.lastSolve) || r.solve : null;
       const mark = solve && { under: '(−)', over: '(+)' }[solve.status];
@@ -233,9 +257,14 @@ export function mountTree(ctx) {
         onpointerenter: (e) => { if (e.pointerType !== 'touch') ctx.preview?.point(f.id); }, onpointerleave: () => ctx.preview?.hide(),
         oncontextmenu: (e) => ctx.look?.menu(e, f.id),   // 0.14 MW.324: Save this step as a new part · Export this step
       // i18n-ignore: icon class name
-      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.type === 'sketch' && f.color ? el('span', { className: 'pc-sk-dot', role: 'img', 'aria-label': t('skcolor.dot'), style: 'background:' + f.color, dataset: { skDot: f.color } }) : null, mark ? el('span', { className: 'pc-sk-mark', title: sketchStateWord(solve), dataset: { skMark: solve.status } }, mark + ' ') : null, f.name),
+      }, el('i', { className: 'bi bi-' + (r.status === 'error' ? 'exclamation-triangle-fill' : (f.type === 'addonfeature' && lookupFeatureType(f.addon, f.kind)?.def.icon) || ctx.ICONS[f.type]),'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, f.type === 'sketch' && f.color ? el('span', { className: 'pc-sk-dot', role: 'img', 'aria-label': t('skcolor.dot'), style: 'background:' + f.color, dataset: { skDot: f.color } }) : null, mark ? el('span', { className: 'pc-sk-mark', title: sketchStateWord(solve), dataset: { skMark: solve.status } }, mark + ' ') : null, f.name, deedWords(f.id) ? el('span', { className: 'pc-node-deed', dataset: { deed: HF.DEEDS.find((w) => deeds.get(f.id)[w]) } }, ' ' + deedWords(f.id)) : null),
       el('span', { className: 'pc-node-val', title: val && ctx.MAIN_NUMBER[f.type] ? t('app.tree.val_title') : null }, val), el('span', { className: 'pc-node-flag' }, f.type === 'sketch' && f.nopick ? el('i', { className: 'bi bi-cursor', role: 'img', 'aria-label': t('nopick.tree'), title: t('nopick.tree'), dataset: { noPickMark: f.id } }) : null, f.buildWhen ? el('i', { className: 'bi bi-question-diamond pc-when-mark', role: 'img', 'aria-label': t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), title: t(r.when ? 'when.tree.off' : 'when.tree.on', { when: f.buildWhen }), dataset: { whenMark: r.when ? 'off' : 'on' } }) : null, flag));   // i18n-ignore: icon class names
-      out.push(el('li', { role: 'none' }, b));
+      if (f.type === 'sketch' && ST.mode === 'model') {   // 0.16 MW.1132: an eye on the sketch's row hides it in the 3D view (display only)
+        const off = f.hidden === true, tip = t(off ? 'sketchhide.show' : 'sketchhide.hide', { name: f.name });
+        const eye = el('button', { type: 'button', className: 'pc-fbtn pc-sk-eye' + (off ? ' is-off' : ''), title: tip, 'aria-label': tip, 'aria-pressed': String(off), dataset: { skHide: f.id }, onclick: (e) => { e.stopPropagation(); ctx.commitView(t(off ? 'folders.undo.show' : 'folders.undo.hide'), () => setSketchesHidden(ST.part.features, [f.id], !off)); ctx.show3DSketches(); renderTree(); } }, el('i', { className: 'bi bi-' + (off ? 'eye-slash' : 'eye'), 'aria-hidden': 'true' }));   // i18n-ignore: icon class name
+        out.push(el('li', { role: 'none', className: 'pc-sk-li' }, b, eye));
+      } else out.push(el('li', { role: 'none' }, b));
+      if (stoppedHere) out.push(el('li', { role: 'none' }, el('button', { type: 'button', className: 'pc-rollbar', dataset: { retryStopped: f.id }, onclick: () => ST.retryStopped?.() }, t('ui.combine.retry'))));
       return out;
     };
     const shownIds = new Set(ST.part.features.filter(pass).map((f) => f.id));
@@ -246,6 +275,7 @@ export function mountTree(ctx) {
       if (row.kind === 'step') { if (row.in) continue; const f = P.featureById(ST.part, row.id); if (pass(f)) items.push(...stepLis(f, at.get(f.id))); continue; }
       const fo = row.folder, hit = row.ids.filter((id) => shownIds.has(id));
       if (asked && !hit.length) continue;
+      const gone = folderHidden(ST.part, row.ids, ctx.bodyIds);
       const bad = row.ids.some(issue), allOff = row.ids.every((id) => P.featureById(ST.part, id).suppressed);
       const kids = el('ul', { role: 'group', className: 'pc-fgroup', hidden: !row.open });
       if (row.open) for (const id of row.ids) { const f = P.featureById(ST.part, id); if (pass(f)) for (const li of stepLis(f, at.get(id))) kids.append(li); }
@@ -262,7 +292,8 @@ export function mountTree(ctx) {
         }, el('i', { className: 'bi bi-folder' + (row.open ? '2-open' : ''), 'aria-hidden': 'true' }), el('span', { className: 'pc-node-name' }, fo.name)),
         bad ? el('span', { className: 'pc-fflag', title: t('folders.flag_issue') }, '⚠') : null,
         el('span', { className: 'pc-fcount', title: t('folders.count', { n: row.ids.length }) }, String(row.ids.length)),
-        fb('pc-f-sup', allOff ? 'eye' : 'eye-slash', allOff ? t('folders.unsuppress_all') : t('folders.suppress_all'), () => suppressIds(row.ids, !allOff)),
+        fb('pc-f-hid', gone ? 'eye-slash' : 'eye', gone ? t('folders.show_all_view') : t('folders.hide_all_view'), () => hideFolder(row.ids, !gone)),   // 0.16 MW.1132
+        fb('pc-f-sup', allOff ? 'toggle-off' : 'toggle-on', allOff ? t('folders.unsuppress_all') : t('folders.suppress_all'), () => suppressIds(row.ids, !allOff)),
         fb('pc-f-ung', 'box-arrow-up', t('folders.ungroup_row'), () => ungroupFolder(fo.id)),
         fb('pc-f-del', 'trash', t('folders.delete_row'), () => deleteFolder(fo.id)));
       items.push(el('li', { role: 'none', className: 'pc-folder-li' }, head, kids));
@@ -290,11 +321,14 @@ export function mountTree(ctx) {
     return (ST.regen.bodies || []).map((b) => [b.id, bodyLabel(ST.part, b.id)]);
   }
   /** Right-click a body › Show its steps (the body list and the body's menu in the view). */
-  function showBodySteps(id) {
-    if (ST.mode !== 'model' || !bodyChoices().some(([b]) => b === id)) return;
+  function showBodySteps(id) {   // one id or a list (0.16 MW.1046)
+    const want = (Array.isArray(id) ? id : [id]).filter((x) => bodyChoices().some(([b]) => b === x));
+    if (ST.mode !== 'model' || !want.length) return;
     search.bodies(bodyChoices());
-    search.showBody(id);
-    status(t('tree.filter.body_on', { name: bodyLabel(ST.part, id) }));
+    if (want.length === 1) { search.showBody(want[0]); status(t('tree.filter.body_on', { name: bodyLabel(ST.part, want[0]) })); return; }
+    search.showBodies(want);
+    const names = want.map((x) => bodyLabel(ST.part, x)), shown = names.slice(0, 3).join(', ');
+    status(t('tree.filter.bodies_on', { names: names.length > 3 ? shown + t('tree.filter.bodies_more', { n: names.length - 3 }) : shown }));
   }
 
   const sketchStateWord = (s) => ({ full: () => t('app.sketch.state_full'), under: () => t('app.sketch.state_under_title', { n: s.dof }), over: () => t('app.sketch.state_over'), empty: () => t('app.sketch.state_empty') }[s.status]?.());

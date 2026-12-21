@@ -9,34 +9,49 @@
  * inside a rounded square follows it at the same center (an even wall in the corner) until the radius is used up.
  *
  * Fields of the feature (all optional; a tube with none of them is the round tube of 0.14):
- *   outer 'round'|'square'|'hex'|'oct'          across (across the flats, when flat-sided; a round tube uses `diameter`)
- *   inner 'same'|'round'|'square'|'hex'|'oct'|'none'   same = `wall` all round; a named profile = `bore` across (or bore diameter)
+ *   outer 'round'|'square'|'hex'|'oct'|'poly'          across (across the flats, when flat-sided; a round tube uses `diameter`)
+ *   inner 'same'|'round'|'square'|'hex'|'oct'|'poly'|'none'   same = `wall` all round; a named profile = `bore` across (or bore diameter)
  *   corner (the radius of a square outside's corners)
+ *   sides (0.16 MW.1026: 3 to 64, a polygon outside; 6 when absent)     boreSides (a polygon inside chosen by name; absent = the
+ *   outside's count when that is a polygon, else 6)
+ *   roundEnds (true: a round tube cut by angle ends in two half rounds of half the wall, outside the kept angle)
  */
-export const TUBE_OUTERS = ['round', 'square', 'hex', 'oct'];
+export const TUBE_OUTERS = ['round', 'square', 'hex', 'oct', 'poly'];
 export const TUBE_INNERS = ['same', ...TUBE_OUTERS, 'none'];
 /** The least wall (mm) a new size may leave. */
 export const TUBE_LEAST_WALL = 0.4;
 
+export const TUBE_MIN_SIDES = 3;
+export const TUBE_MAX_SIDES = 64;
 const SIDES = { square: 4, hex: 6, oct: 8 };
+/** The side count of a flat-sided spec. */
+const count = (spec) => (spec.kind === 'poly' ? spec.n : SIDES[spec.kind]);
 const TAU = 2 * Math.PI;
 
 export const tubeOuter = (f) => f.outer || 'round';
 export const tubeInner = (f) => f.inner || 'same';
 /** A tube that the round tube's fields cannot describe. */
-export const tubeProfiled = (f) => f.kind === 'tube' && (tubeOuter(f) !== 'round' || tubeInner(f) !== 'same');
+export const tubeProfiled = (f) => f.kind === 'tube' && (tubeOuter(f) !== 'round' || tubeInner(f) !== 'same' || tubeRounded(f));
+/** Round ends need an even round wall (a round outside, the same or a round inside); whether the angle is cut is a separate matter. */
+export const tubeEndsAllowed = (f) => tubeOuter(f) === 'round' && (tubeInner(f) === 'same' || tubeInner(f) === 'round');
+/** True when the tube is built with its two half-round ends (a whole ring has no ends). */
+export const tubeRounded = (f) => f.kind === 'tube' && f.roundEnds === true && tubeEndsAllowed(f) && (f.sweep ?? 360) < 360;
+export const tubePolygonal = (f) => f.kind === 'tube' && (tubeOuter(f) === 'poly' || tubeInner(f) === 'poly');
+/** The tubes Exact Solids builds: every whole one, and a polygon or rounded-end one cut by angle. */
+export const tubeExact = (f) => f.kind === 'tube' && ((f.sweep ?? 360) >= 360 || tubePolygonal(f) || tubeRounded(f));
 /** The outside's size: the diameter of a round one, across the flats else. */
 export const tubeOuterSize = (f) => (tubeOuter(f) === 'round' ? f.diameter : f.across);
 
 /** { outer: { kind, size, corner }, inner: the same or null for a solid bar } */
 export function tubeSpecs(f) {
   const kind = tubeOuter(f), size = tubeOuterSize(f), corner = kind === 'square' ? f.corner || 0 : 0;
-  const outer = { kind, size, corner };
+  const outer = { kind, size, corner, ...(kind === 'poly' ? { n: f.sides ?? 6 } : {}) };
   const ik = tubeInner(f);
   if (ik === 'none') return { outer, inner: null };
   const inKind = ik === 'same' ? kind : ik;
   const inSize = ik === 'same' ? size - 2 * f.wall : f.bore;
-  return { outer, inner: { kind: inKind, size: inSize, corner: inKind === 'square' ? Math.max(0, corner - (size - inSize) / 2) : 0 } };
+  const n = inKind !== 'poly' ? undefined : ik === 'same' ? outer.n : f.boreSides ?? (kind === 'poly' ? outer.n : 6);
+  return { outer, inner: { kind: inKind, size: inSize, corner: inKind === 'square' ? Math.max(0, corner - (size - inSize) / 2) : 0, ...(n !== undefined ? { n } : {}) } };
 }
 
 const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
@@ -48,9 +63,10 @@ const corners = (n, h) => Array.from({ length: n }, (_, k) => at(h / Math.cos(Ma
  * The outline counter-clockwise as sketch-style segments ({ type: 'line'|'arc'|'circle', … }), each with `id`: `tag` for a round
  * outline, `tag:s<k>` for flat side k, `tag:c<k>` for the rounded corner after it.
  */
-export function tubeOutline({ kind, size, corner }, tag) {
+export function tubeOutline(spec, tag) {
+  const { kind, size, corner } = spec;
   if (kind === 'round') return [{ type: 'circle', c: [0, 0], r: size / 2, id: tag }];
-  const n = SIDES[kind], h = size / 2;
+  const n = count(spec), h = size / 2;
   if (!(corner > 0)) {
     const P = corners(n, h);
     return P.map((b, k) => ({ type: 'line', a: P[(k + n - 1) % n], b, id: `${tag}:s${k}` }));
@@ -79,7 +95,8 @@ export function tubePoints(segs, res) {
       const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
       let turn = Math.atan2(s.b[1] - s.c[1], s.b[0] - s.c[0]) - a0;
       turn -= TAU * Math.floor(turn / TAU);
-      const q = Math.max(2, Math.ceil(res * turn / TAU - 1e-9));
+      if (s.cw) turn -= TAU;   // an arc walked clockwise (the inside of a cut or rounded loop)
+      const q = Math.max(2, Math.ceil(res * Math.abs(turn) / TAU - 1e-9));
       push(s.a);
       for (let i = 1; i < q; i++) push([s.c[0] + s.r * Math.cos(a0 + turn * i / q), s.c[1] + s.r * Math.sin(a0 + turn * i / q)]);
       push(s.b);
@@ -91,9 +108,10 @@ export function tubePoints(segs, res) {
 }
 
 /** A convex profile as core points swept by a disc of radius r (a circle: one point; a sharp polygon: r = 0). */
-function core({ kind, size, corner }) {
+function core(spec) {
+  const { kind, size, corner } = spec;
   if (kind === 'round') return { pts: [[0, 0]], r: size / 2 };
-  return { pts: corners(SIDES[kind], size / 2 - corner), r: corner };
+  return { pts: corners(count(spec), size / 2 - corner), r: corner };
 }
 
 /**
@@ -107,7 +125,7 @@ export function tubeWall(f) {
   const O = core(outer), I = core(inner);
   const h = (C, a) => Math.max(...C.pts.map((p) => p[0] * Math.cos(a) + p[1] * Math.sin(a))) + C.r;
   const dirs = [];
-  for (const s of [outer, inner]) if (s.kind !== 'round') for (let k = 0; k < SIDES[s.kind]; k++) dirs.push(faceAngle(SIDES[s.kind], k));
+  for (const s of [outer, inner]) if (s.kind !== 'round') for (let k = 0; k < count(s); k++) dirs.push(faceAngle(count(s), k));
   for (const v of [...I.pts, [0, 0]]) for (const w of [...O.pts, [0, 0]]) { const x = v[0] - w[0], y = v[1] - w[1]; if (Math.hypot(x, y) > 1e-12) dirs.push(Math.atan2(y, x)); }
   if (!dirs.length) dirs.push(0);
   return Math.min(...dirs.map((a) => h(O, a) - h(I, a)));
@@ -149,9 +167,68 @@ export function tubeArea(segs, a0 = 0, sweep = TAU) {
   return area;
 }
 
+/** Where the ray at angle th from the axis meets one segment of an outline. */
+function rayPoint(s, th) {
+  const ux = Math.cos(th), uy = Math.sin(th);
+  let rho;
+  if (s.type === 'circle') rho = s.r;
+  else if (s.type === 'line') {
+    const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], nx = dy, ny = -dx;
+    rho = (s.a[0] * nx + s.a[1] * ny) / (ux * nx + uy * ny);
+  } else { const along = s.c[0] * ux + s.c[1] * uy, side = s.c[0] * uy - s.c[1] * ux; rho = along + Math.sqrt(Math.max(0, s.r * s.r - side * side)); }
+  return [rho * ux, rho * uy];
+}
+
+/** The part of an outline between the rays at a0 and a0 + phi (radians), as segments counter-clockwise from a0. */
+function between(segs, a0, phi) {
+  const out = [], b0 = a0 - TAU * Math.floor(a0 / TAU);
+  for (const s of segs) {
+    let t0 = b0, t1 = b0 + phi;
+    if (s.type !== 'circle') {
+      t0 = Math.atan2(s.a[1], s.a[0]); t1 = Math.atan2(s.b[1], s.b[0]);
+      while (t1 <= t0) t1 += TAU;
+    }
+    for (const k of s.type === 'circle' ? [0] : [-2, -1, 0, 1, 2]) {
+      const lo = Math.max(t0 + k * TAU, b0), hi = Math.min(t1 + k * TAU, b0 + phi);
+      if (!(hi - lo > 1e-9)) continue;
+      const piece = { type: s.type === 'line' ? 'line' : 'arc', a: rayPoint(s, lo), b: rayPoint(s, hi), id: s.id };
+      if (piece.type === 'arc') Object.assign(piece, { c: s.c, r: s.r, mid: rayPoint(s, (lo + hi) / 2) });
+      out.push([lo, piece]);
+    }
+  }
+  return out.sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+}
+
+const back = (s) => ({ ...s, a: s.b, b: s.a, ...(s.type === 'arc' ? { cw: true } : {}) });
+
+/**
+ * A tube cut by angle as ONE closed outline, counter-clockwise (`sweep`° from `start`°, below 360): the outside, the end at the
+ * far angle (`cut1`), the inside walked back, the end at the start angle (`cut0`). The ends are straight lines, or with rounded
+ * ends half rounds of half the wall that lie outside the kept angle.
+ */
+export function tubeLoop(f, sweep = f.sweep ?? 360, start = f.start || 0) {
+  const { outer, inner } = tubeSpecs(f);
+  const a0 = start * Math.PI / 180, phi = sweep * Math.PI / 180, a1 = a0 + phi;
+  if (tubeRounded(f)) {
+    const R = outer.size / 2, r = inner.size / 2, m = (R + r) / 2, h = (R - r) / 2;
+    const arc = (c, rad, from, to, id, cw) => ({ type: 'arc', c, r: rad, a: [c[0] + rad * Math.cos(from), c[1] + rad * Math.sin(from)], mid: [c[0] + rad * Math.cos((from + to) / 2), c[1] + rad * Math.sin((from + to) / 2)], b: [c[0] + rad * Math.cos(to), c[1] + rad * Math.sin(to)], id, ...(cw ? { cw: true } : {}) });
+    return [arc([0, 0], R, a0, a1, 'side'), arc(at(m, a1), h, a1, a1 + Math.PI, 'cut1'), arc([0, 0], r, a1, a0, 'inner', true), arc(at(m, a0), h, a0 + Math.PI, a0 + TAU, 'cut0')];
+  }
+  const out = between(tubeOutline(outer, 'side'), a0, phi);
+  const hole = inner ? between(tubeOutline(inner, 'inner'), a0, phi).reverse().map(back) : [];
+  const line = (a, b, id) => ({ type: 'line', a, b, id });
+  const first = out[0].a, last = out[out.length - 1].b;
+  if (!hole.length) return [...out, line(last, [0, 0], 'cut1'), line([0, 0], first, 'cut0')];
+  return [...out, line(last, hole[0].a, 'cut1'), ...hole, line(hole[hole.length - 1].b, first, 'cut0')];
+}
+
 /** The volume (mm³) of a profiled tube `height` long, cut to `sweep`° from `start`°. */
 export function tubeVolume(f, sweep = 360, start = 0) {
   const { outer, inner } = tubeSpecs(f);
+  if (tubeRounded(f)) {   // the ring slice and one whole circle of half the wall (the two half rounds)
+    const R = outer.size / 2, r = inner.size / 2, h = (R - r) / 2;
+    return ((sweep * Math.PI / 180) * (R - r) * (R + r) / 2 + Math.PI * h * h) * f.height;
+  }
   const A = (spec, tag) => tubeArea(tubeOutline(spec, tag), start * Math.PI / 180, sweep * Math.PI / 180);
   return (A(outer, 'side') - (inner ? A(inner, 'inner') : 0)) * f.height;
 }
@@ -162,13 +239,21 @@ export function tubeProblem(f) {
   if (!TUBE_OUTERS.includes(tubeOuter(f)) || !TUBE_INNERS.includes(tubeInner(f))) return 'shape.err.kind';
   const size = tubeOuterSize(f);
   if (!(pos(size) && pos(f.height))) return 'shape.err.positive';
+  const sidesOk = (n) => Number.isInteger(n) && n >= TUBE_MIN_SIDES && n <= TUBE_MAX_SIDES;
+  if (tubeOuter(f) === 'poly' && !sidesOk(f.sides ?? 6)) return 'shape.err.tube_sides';
+  if (tubeInner(f) === 'poly' && !sidesOk(tubeSpecs(f).inner.n)) return 'shape.err.tube_sides';
   if (tubeOuter(f) === 'square' && !(Number.isFinite(f.corner || 0) && (f.corner || 0) >= 0 && 2 * (f.corner || 0) <= size)) return 'shape.err.tube_corner';
   if (tubeInner(f) === 'none') return null;
   if (tubeInner(f) === 'same') { if (!pos(f.wall)) return 'shape.err.positive'; if (!(2 * f.wall < size)) return 'shape.err.tube_inside'; }
   else if (!pos(f.bore)) return 'shape.err.positive';
   const wall = tubeWall(f);
   if (!(wall > 0)) return 'shape.err.tube_inside';
-  return wall < TUBE_LEAST_WALL - 1e-9 ? 'shape.err.tube_thin' : null;
+  if (wall < TUBE_LEAST_WALL - 1e-9) return 'shape.err.tube_thin';
+  if (tubeRounded(f)) {   // the two half rounds meet when the gap left between the ends is too small
+    const gap = (360 - f.sweep) * Math.PI / 180, { inner } = tubeSpecs(f), h = (size - inner.size) / 4, m = (size + inner.size) / 4;
+    if (gap < Math.PI && m * Math.sin(gap / 2) <= h * (1 + 1e-9)) return 'shape.err.tube_ends';
+  }
+  return null;
 }
 
 /** An inside size for a newly chosen inner profile: the typed wall's size, made smaller until that wall is left all round. */

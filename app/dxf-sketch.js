@@ -342,7 +342,7 @@ function pointMaker(sk, tol) {
   };
 }
 
-export function importSketch(model, { unit = 'auto', layers = null, join = 0.01, segFull = 64, openToConstruction = false } = {}) {
+export function importSketch(model, { unit = 'auto', layers = null, join = 0.01, segFull = 64, openToConstruction = false, origin = 'file' } = {}) {
   const notes = [], skipped = {};
   const info = describeDxf(model);
   const lay = layerInfo(model);
@@ -394,6 +394,15 @@ export function importSketch(model, { unit = 'auto', layers = null, join = 0.01,
       S.addPoint(sk, q.p[0] * mm, q.p[1] * mm, c); made.point++;
     }
   }
+  // MW.1075 Place: 'file' keeps the drawing's own coordinates; 'center' puts the middle of the bounds on 0, 0; 'corner' puts the lower left corner there
+  let shift = { x: 0, y: 0 };
+  if (origin === 'center' || origin === 'corner') {
+    const b = exactBounds(sk);
+    if (b) {
+      const dx = origin === 'center' ? -(b.x0 + b.x1) / 2 : -b.x0, dy = origin === 'center' ? -(b.y0 + b.y1) / 2 : -b.y0;
+      if (dx !== 0 || dy !== 0) { for (const e of sk.entities) if (e.type === 'point') { e.x += dx; e.y += dy; } shift = { x: dx, y: dy }; }
+    }
+  }
   // sanity: every id used exists (spline end swaps above remove only unshared points)
   const size = (() => { const b = S.bounds(sk); return b ? { w: b.x1 - b.x0, h: b.y1 - b.y0, x0: b.x0, y0: b.y0 } : null; })();
   let moved = 0;
@@ -404,7 +413,28 @@ export function importSketch(model, { unit = 'auto', layers = null, join = 0.01,
     if (pr.error) { open = openEnds(sk); if (pr.at && !open.length) open.push({ x: pr.at[0], y: pr.at[1] }); }
     else { loops = pr.loops.length; ready = loops > 0; }
   }
-  return { sketch: sk, report: { unit: { key: info.unit.key && from === 'file' ? info.unit.key : unit !== 'auto' ? unit : 'mm', mm, from, code: info.unit.code }, made, skipped, notes, loops, ready, open, moved, size, version: info.version } };
+  return { sketch: sk, report: { unit: { key: info.unit.key && from === 'file' ? info.unit.key : unit !== 'auto' ? unit : 'mm', mm, from, code: info.unit.code }, made, skipped, notes, loops, ready, open, moved, size, shift, origin: origin === 'center' || origin === 'corner' ? origin : 'file', version: info.version } };
+}
+
+/** The bounds of what is in the sketch: the sketch's own bounds, widened by the exact extremes of arcs (its sampling can miss them). */
+export function exactBounds(sk) {
+  const b = S.bounds(sk);
+  if (!b) return null;
+  const inc = (x, y) => { b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y); b.x1 = Math.max(b.x1, x); b.y1 = Math.max(b.y1, y); };
+  for (const e of sk.entities) {
+    if (e.type !== 'arc') continue;
+    const c = S.pointXY(sk, e.c), s = S.pointXY(sk, e.s), t = S.pointXY(sk, e.e);
+    if (!c || !s || !t) continue;
+    const r = Math.hypot(s[0] - c[0], s[1] - c[1]);
+    const a0 = Math.atan2(s[1] - c[1], s[0] - c[0]);
+    let sweep = Math.atan2(t[1] - c[1], t[0] - c[0]) - a0;
+    while (sweep <= 0) sweep += TAU;
+    for (let k = 0; k < 4; k++) {   // 0, 90, 180, 270 degrees: the arc's extreme points when the sweep holds them
+      let d = k * Math.PI / 2 - a0; while (d < 0) d += TAU; while (d >= TAU) d -= TAU;
+      if (d <= sweep) inc(c[0] + r * Math.cos(k * Math.PI / 2), c[1] + r * Math.sin(k * Math.PI / 2));
+    }
+  }
+  return b;
 }
 
 /** The ends of curves that meet no other curve (up to 50): why a loop does not close. */

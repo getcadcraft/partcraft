@@ -291,10 +291,18 @@ export function measureStack(asm, builds, world, hole) {
     chain.unshift(next); used.add(next); cur = next;
   }
   let low = start.bottom;
-  for (;;) {                  // down: every part that begins no lower than where the run has reached
-    const next = runs.filter((r) => !used.has(r) && r.top >= low - CONTACT && r.bottom < low - CONTACT && r.top <= start.top + CONTACT).sort((a, b) => b.top - a.top || a.bottom - b.bottom)[0];
-    if (!next || next.top < low - CONTACT) break;
-    chain.push(next); used.add(next); low = next.bottom;
+  const down = () => {        // down: every part that begins no lower than where the run has reached
+    for (;;) {
+      const next = runs.filter((r) => !used.has(r) && r.top >= low - CONTACT && r.bottom < low - CONTACT && r.top <= start.top + CONTACT).sort((a, b) => b.top - a.top || a.bottom - b.bottom)[0];
+      if (!next || next.top < low - CONTACT) break;
+      chain.push(next); used.add(next); low = next.bottom;
+    }
+  };
+  down();
+  if (hole.bridge) {          // MW.1082: a hollow member's far wall (the same copy, across its cavity) is part of the stack
+    const last = chain[chain.length - 1];
+    const far = runs.filter((r) => !used.has(r) && r.q.inst.id === last.q.inst.id && r.top < low - CONTACT).sort((p, q) => q.top - p.top)[0];
+    if (far) { chain.push(far); used.add(far); low = far.bottom; down(); }
   }
   let overlap = false;
   for (let k = 1; k < chain.length; k++) if (chain[k].top > chain[k - 1].bottom + CONTACT) overlap = true;
@@ -328,6 +336,13 @@ export function sizesFor(series, screw) {
   const nuts = new Map(partSizes(S.nut).map((z) => [z.size, z]));
   const washers = S.washer ? new Map(partSizes(S.washer).map((z) => [z.thread, z])) : new Map();
   return partSizes(screw).filter((z) => nuts.has(z.size)).map((z) => ({ size: z.size, label: z.label, d: nominal(z), P: z.P, s: z.s, e: z.s * 2 / Math.sqrt(3), k: z.k, nut: nuts.get(z.size), washer: washers.get(z.size) || null }));
+}
+
+/** 0.16 MW.1117: the size Fasten a hole takes for a hole of this diameter: the largest nominal size (of the series' screw with a nut) that is not larger than it. → the sizesFor row | null. */
+export function sizeForHole(series, screw, diameter) {
+  const S = SERIES[series];
+  if (!S || !(diameter > 0)) return null;
+  return sizesFor(series, S.screws.includes(screw) ? screw : S.screws[0]).filter((z) => z.d <= diameter + 1e-3).pop() || null;
 }
 
 /** The screw length for a stack. → { length, ok, why? }. x = from under the head to the far face of the clamped parts (+ washers). */

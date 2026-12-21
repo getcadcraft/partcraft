@@ -64,6 +64,7 @@ import * as BKU from './sketch-block-ui.js';   // 0.14 MW.334
 import * as ISU from './sketch-iso-ui.js';   // 0.15 MW.642: a U or V line of a surface
 import * as FHU from './sketch-freehand-ui.js';                            // 0.14 MW.273
 import * as LA from './sketch-line-arc.js';                                // 0.14 MW.465
+import * as GZ from './sketch-gizmo-ui.js';   // 0.16 MW.1120: handles for Move, Copy and Rotate
 import * as CB from './sketch-comb.js';                                    // 0.14 MW.535
 import { analyze } from './solver.js';
 import * as GD from './sketch-guides.js';   // 0.15 MW.738: guides from rested points
@@ -168,6 +169,7 @@ export class SketchEditor {
     this.clearGuides();   // MW.738
     if (tool !== 'paste') this.pasteClip = null;
     // mirror / patterns work on what was selected when they were chosen; offset keeps it as the chain's limit
+    this.gz = null; this.gzPivot = null;   // MW.1120: the pivot goes back to the middle
     this.toolSel = ['mirror', 'lpattern', 'cpattern', 'ppattern', 'offset'].includes(tool) || SHP.SEL_TOOLS.has(tool) ? [...this.sel].filter((id) => id !== S.ORIGIN && !BL.isCopyId(id) && S.byId(this.sk, id)) : [];
     this.tool = tool;
     this.step = null;
@@ -455,7 +457,7 @@ export class SketchEditor {
     c.addEventListener('pointerdown', (e) => this.down(e));
     c.addEventListener('pointermove', (e) => this.move(e));
     c.addEventListener('pointerup', (e) => this.up(e));
-    c.addEventListener('pointercancel', (e) => { if (FHU.cancel(this, e.pointerId)) this.draw(); this.pointers.delete(e.pointerId); this.drag = null; this.pan = null; this.cancelLongPress(); this.longPress = null; });
+    c.addEventListener('pointercancel', (e) => { if (FHU.cancel(this, e.pointerId)) this.draw(); this.pointers.delete(e.pointerId); this.drag = null; this.gz = null; this.pan = null; this.cancelLongPress(); this.longPress = null; });
     c.addEventListener('dblclick', (e) => this.dbl(e));
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.inputDone(true); }
@@ -495,7 +497,7 @@ export class SketchEditor {
     if (this.pointers.size === 2) {
       // pinch / two-finger pan: drop whatever the first finger began
       this.cancelLongPress();
-      this.drag = null; this.box = null;
+      this.drag = null; this.box = null; this.gz = null;   // MW.1120
       const [a, b] = [...this.pointers.values()];
       this.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
       return;
@@ -513,6 +515,7 @@ export class SketchEditor {
     this.noGuide = !!e.altKey;
     if (!GD.NO_GUIDE_TOOLS.has(this.tool)) { const on = this.snap(x, y, this.step?.exclude); if (on.ref) this.rememberGuide(on.ref); }   // MW.738: a touched point is remembered
     if (this.tool === 'line' && LA.down(this, e, x, y)) return;   // MW.465: press on the last point, drag: a tangent arc
+    GZ.down(this, x, y);   // MW.1120: a press on a handle of Move, Copy or Rotate (a short press stays the first click)
     if (e.pointerType === 'touch') {
       const at = [x, y];
       this.longPress = { at, fired: false, timer: setTimeout(() => this.fireLongPress(at), LONG_PRESS_MS) };
@@ -584,6 +587,7 @@ export class SketchEditor {
     this.noGuide = !!e.altKey;
     this.lastScreen = [x, y];
     this.host.coords(this.cursor);
+    if (this.gz && GZ.move(this, x, y, e)) return;   // MW.1120
     if (this.tool === 'select') { this.selectMove(x, y, e); return; }
     if (this.tool === 'trim' && this.downAt && (e.buttons & 1)) {   // 0.13 ORS4.23: drag across pieces to trim them all
       if (!this.trimStroke && Math.hypot(x - this.downAt[0], y - this.downAt[1]) > 6) { this.trimStroke = [this.toSketch(this.downAt[0], this.downAt[1])]; this.cancelLongPress(); }
@@ -618,6 +622,7 @@ export class SketchEditor {
     if (this.pan) { this.pan = null; return; }
     if (e.button !== 0) return;
     if (this.lineArc && LA.up(this, x, y)) return;   // MW.465
+    if ((this.gz || this.gzIgnoreUp) && GZ.up(this)) return;   // MW.1120
     if (this.tool === 'select') { this.selectUp(x, y, e); return; }
     if (this.trimStroke) {   // 0.13 ORS4.23: every piece the stroke crossed, one undo step
       const st = this.trimStroke;
@@ -649,6 +654,7 @@ export class SketchEditor {
     const k = e.key;
     if (this.step?.svg && !this.inputCb && SHP.svgKey(this, e)) return true;   // 0.14 MW.216: placing an SVG
     if (k === 'Escape') {
+      if (this.gz && GZ.cancel(this)) { this.draw(); return true; }   // MW.1120: a handle held is put back, the tool stays
       if (LA.cancel(this)) { this.draw(); return true; }   // MW.465: only the arc being dragged
       if (FHU.cancel(this)) { this.draw(); return true; }   // MW.273: only the stroke being drawn
       if (this.inputCb) { this.inputDone(false); return true; }
@@ -656,6 +662,7 @@ export class SketchEditor {
       else if (this.step) { this.finishStep(); } else if (this.tool !== 'select') this.setTool('select'); else if (this.sel.size) { this.sel.clear(); this.host.changed(); this.draw(); } else return false;
       return true;
     }
+    if (this.gz && GZ.typedKey(this, e)) return true;   // MW.1120: a number typed with a handle held
     if (k === 'Enter' && (this.step || this.tool === 'mirror')) { this.finishStep(); return true; }
     if ((k === 'Delete' || k === 'Backspace') && this.sel.size) { this.deleteSelection(); return true; }
     if (this.tool === 'offset' && k.toLowerCase() === 'b') { this.offsetBoth = !this.offsetBoth; this.host.status(this.offsetBoth ? t('ui.sketch.offset.both_on') : t('ui.sketch.offset.both_off')); this.draw(); return true; }
@@ -980,6 +987,7 @@ export class SketchEditor {
   async editText(id, changes) {
     const rec = TX.textById(this.sk, id);
     if (!rec) return null;
+    this.tryTextFont(id, null);   // MW.1118: a try showing is cleared before the choice is made
     if (Object.entries(changes).every(([k, v]) => (k === 'bold' || k === 'italic' || k === 'kern' || k === 'tabular' ? !!rec[k] === !!v : k === 'tracking' ? (rec.tracking || 0) === v : k === 'stencil' ? JSON.stringify(rec.stencil || null) === JSON.stringify(v || null) : k === 'family' ? (rec.family || '') === v : k === 'file' ? (rec.file || '') === v : rec[k] === v))) return {};   // nothing changed: no empty undo step
     let got = null, all = changes;
     if (Object.keys(changes).some((k) => !['x', 'y', 'angle', 'stencil'].includes(k))) {   // the letters are set again: load their font
@@ -991,6 +999,36 @@ export class SketchEditor {
     if (res) this.sayFont(got);
     if (res) { const r = TX.textById(this.sk, id); this.textDefaults = { ...(this.textDefaults || {}), text: r.text, font: r.font, family: r.family || '', file: r.file || '', fileName: r.fileName || '', size: r.size, bold: !!r.bold, italic: !!r.italic, align: r.align, angle: 0, kern: !!r.kern, tracking: r.tracking || 0, tabular: !!r.tabular }; this.draw(); }
     return res;
+  }
+
+  /** 0.16 MW.1118: show a font the list is on, drawn on the text in the view, with nothing written (no undo step, the part is not marked
+   *  changed, the sketch object is untouched, the 3D profile is not rebuilt). changes = font fields as the list gives them, or null to
+   *  clear. The font is made after 250 ms with no newer call; a call that is out of date when its font arrives is dropped. */
+  tryTextFont(id, changes) {
+    const n = (this.textTryN = (this.textTryN || 0) + 1);
+    clearTimeout(this.textTryTimer);
+    const rec = changes && TX.textById(this.sk, id);
+    if (!rec) { if (this.textTry) { this.textTry = null; this.draw(); } return; }
+    const same = Object.entries(changes).every(([k, v]) => (k === 'family' ? (rec.family || '') === v : k === 'file' ? (rec.file || '') === v : k === 'fileName' ? true : rec[k] === v));
+    if (same) { if (this.textTry) { this.textTry = null; this.draw(); } return; }   // the row of the font already in use
+    const sk = this.sk;
+    this.textTryTimer = setTimeout(async () => {
+      const next = { font: rec.font, family: rec.family || '', file: rec.file || '', fileName: rec.fileName || '', bold: !!rec.bold, italic: !!rec.italic, ...changes };
+      const stale = () => n !== this.textTryN || sk !== this.sk || !TX.textById(sk, id);
+      const fail = () => {
+        const name = changes.fileName || changes.family || (TF.BUNDLED[changes.font] || {}).name || changes.font || '';
+        const said = (this.textTrySaid ||= new Set());
+        if (!said.has(name)) { said.add(name); this.host.status(t('ui.sketch.text.try_failed', { name })); }
+      };
+      let got;
+      try { got = await TF.resolveText(next); } catch { if (!stale()) fail(); return; }
+      if (stale()) return;
+      if (got.missing) { fail(); return; }
+      let copy;
+      try { copy = TF.previewText(sk, id, { ...changes, ...got.fields }, got.font); } catch { if (!stale()) fail(); return; }
+      this.textTry = { id, loops: TX.textLoops(copy) };
+      this.draw();
+    }, 250);
   }
 
   /** 0.15 MW.708: set a text in a font file picked from disk. A file that cannot be read is refused with the reason and nothing changes. */
@@ -1009,7 +1047,7 @@ export class SketchEditor {
     for (const r of this.sk.texts || []) {
       const on = this.sel.has(r.id), hov = this.hover && this.hover.id === r.id;
       ctx.beginPath();
-      for (const loop of TX.textLoops(r)) { loop.forEach((q, i) => { const [x, y] = this.toScreen(q); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); }
+      for (const loop of (this.textTry && this.textTry.id === r.id ? this.textTry.loops : TX.textLoops(r))) { loop.forEach((q, i) => { const [x, y] = this.toScreen(q); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.closePath(); }
       ctx.globalAlpha = 0.18; ctx.fillStyle = on ? T.sel : hov ? T.hover : T.full; ctx.fill('evenodd'); ctx.globalAlpha = 1;
       ctx.strokeStyle = on ? T.sel : hov ? T.hover : T.full; ctx.lineWidth = on || hov ? 2.25 : 1.5; ctx.setLineDash([]); ctx.stroke();
       if (on) { const [ax, ay] = this.toScreen([r.x, r.y]); ctx.fillStyle = T.sel; ctx.beginPath(); ctx.arc(ax, ay, 3.5, 0, Math.PI * 2); ctx.fill(); }
@@ -1517,6 +1555,7 @@ export class SketchEditor {
     this.ddAt = null;
     if (tl === 'freehand') { FHU.preview(this, ctx, T); return; }   // MW.273
     if (tl === 'surfline') { ISU.preview(this, ctx, T); return; }   // MW.642: shown with or without the pointer
+    GZ.draw(this, ctx, T);   // MW.1120: the handles of Move, Copy and Rotate (before the pointer is over the canvas)
     if (!cur || tl === 'select') return;
     this.drawGuides(ctx, T);   // MW.738
     ctx.strokeStyle = T.sel; ctx.fillStyle = T.sel; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
@@ -1965,6 +2004,7 @@ function glyphAnchor(sk, c) {
     const ce = S.pointXY(sk, x.c), r = S.radiusOf(sk, x);
     return [ce[0] + r * 0.7071, ce[1] + r * 0.7071];
   };
+  if (c.type === 'midpoint' && e.type !== 'point') return S.middleOf(sk, e);   // MW.1017: two curves share one M, at their middles
   if (c.type === 'midpoint' || (c.type === 'concentric' && e.type === 'point')) return at(e);
   if ((c.type === 'tangent' || c.type === 'curvature') && c.refs.some((r) => S.isBSCurve(S.byId(sk, r)))) { const m = S.endMeet(sk, S.byId(sk, c.refs[0]), S.byId(sk, c.refs[1])); if (m) return S.pointXY(sk, m[1]); }
   if (c.type === 'symmetric') { const a = S.pointXY(sk, c.refs[0]), b = S.pointXY(sk, c.refs[1]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }

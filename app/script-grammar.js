@@ -28,7 +28,7 @@ import { CHAIN_SHAPES } from './script-chain.js';
 export const GRAMMAR_FEATURES = Object.freeze([
   'sketch', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'import', 'addonfeature',
   'plane', 'axis', 'point', 'sweep', 'pipe', 'loft', 'draft', 'form', 'patch', 'surfloft', 'stitch', 'thicken', 'offsetsurf', 'extendsurf',
-  'trimsurf', 'gordon', 'combine', 'offsetbody', 'slidepocket', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'boundaryfill', 'web', 'panels', 'weld',
+  'trimsurf', 'gordon', 'combine', 'offsetbody', 'slidepocket', 'movebody', 'scalebody', 'pathpattern', 'split', 'separate', 'removebody', 'envelope', 'cells', 'boundaryfill', 'web', 'panels', 'weld',
   'sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert',
   'rib', 'thread', 'helix', 'coil', 'defeature', 'cornerrelief', 'shape', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole', 'deform', 'boxlid', 'cutter', 'hardware', 'cellgrid', 'kerfbend', 'lipgroove', 'tabslot',
   'gear', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'member', 'generated',
@@ -36,7 +36,7 @@ export const GRAMMAR_FEATURES = Object.freeze([
 /** Statements that are not features. */
 export const GRAMMAR_TOP = Object.freeze(['pcscript', 'kernel', 'part', 'param', 'expect', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'props', 'component', 'use', 'end']);
 export const GRAMMAR_ENTITIES = Object.freeze(['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic']);
-export const GRAMMAR_SKETCH_WORDS = Object.freeze(['on', 'seq']);
+export const GRAMMAR_SKETCH_WORDS = Object.freeze(['on', 'seq', 'text', 'pattern']);
 /** Relations that join geometry (no value) and dimensions (an optional value). */
 export const GRAMMAR_RELATIONS = Object.freeze(['coincident', 'collinear', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'curvature', 'equal', 'concentric', 'midpoint', 'fix', 'symmetric', 'offsetlink', 'eminor']);
 export const GRAMMAR_DIMENSIONS = Object.freeze(['distance', 'hdistance', 'vdistance', 'radius', 'diameter', 'arclength', 'angle', 'offset', 'major', 'minor']);
@@ -151,9 +151,12 @@ function gbnfText() {
   out.push('');
 
   // ---- sketch lines: one rule per entity, relation and dimension
-  rule('sk-item', ['sk-on', 'sk-seq', ...GRAMMAR_ENTITIES.map((k) => 'ent-' + k), 'sk-relation'].join(' | '));
+  rule('sk-item', ['sk-on', 'sk-seq', 'sk-text', 'sk-pattern', ...GRAMMAR_ENTITIES.map((k) => 'ent-' + k), 'sk-relation'].join(' | '));
   rule('sk-on', '"on" sp ("front" | "top" | "right" | plane-form | "json" sp jvalue)');
   rule('sk-seq', '"seq" sp [0-9]+');
+  rule('sk-text', '"text" sp ident sp qstring sp ident sp expr sp vec2 text-mods?');   // 0.16 MW.1098: settings in [ ] as the reader takes them
+  rule('text-mods', 'ws "[" [^\\n\\]]* "]"');
+  rule('sk-pattern', '"pattern" sp ident sp ("linear" | "circular" | "curve") sp expr sp [^\\n\\[]+ text-mods?');
   rule('ent-point', '"point" sp ident sp vec2 plain-mods?');
   rule('ent-line', '"line" sp ident sp ident sp ident plain-mods?');
   rule('ent-circle', '"circle" sp ident sp ident sp expr plain-mods?');

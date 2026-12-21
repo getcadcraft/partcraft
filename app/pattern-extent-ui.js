@@ -6,7 +6,7 @@
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import * as V from './vec.js';
-import { extentOf, EXTENTS, BACK_MAX } from './pattern-extent.js';
+import { extentOf, EXTENTS, BACK_MAX, layersOf, places, basePlaces, squareAxis, LAYER_PLACES_MAX, ringsOf, RINGS_MAX } from './pattern-extent.js';
 import { removeLink } from './params.js';
 import { tidyParams } from './params-part.js';
 
@@ -63,4 +63,49 @@ export function bothRows(f, s, grid, { field, numInput, check, set, part }) {
   if (!f['both' + s]) return;
   const n = f['countBack' + s] ?? Math.max(0, (s ? f.count2 : f.count) - 1);
   grid.push(...field(label('count_back'), numInput(n, (v) => set(label('count_back'), (g) => { g['countBack' + s] = Math.max(0, Math.min(BACK_MAX, Math.round(v))); }), { min: 0, max: BACK_MAX, step: 1, key: f.id + '.countBack' + s })));
+}
+
+/** 0.16 MW.1020: the Layers rows of a linear or circular pattern: how many, the spacing, and for a one-direction row the direction. */
+export function layerRows(f, grid, { field, numInput, set, part, regen, status, renderAll, dirSelect }) {
+  const refuse = (text) => { renderAll(); status(text, true); };
+  grid.push(...field(t('pattern.layers'), numInput(f.layers ?? 1, (v) => {
+    const n = Math.max(1, Math.min(LAYER_PLACES_MAX, Math.round(v)));
+    if (n > 1 && basePlaces(f) * n > LAYER_PLACES_MAX) { refuse(t('pattern.err.layer_many', { n: basePlaces(f) * n, max: LAYER_PLACES_MAX })); return; }
+    set(t('pattern.layers'), (g) => {
+      if (n === 1) { dropFields(part, g, ['layers', 'layerSpacing']); delete g.layerDir; return; }
+      g.layers = n;
+      g.layerSpacing ??= (g.type === 'lpattern' && Math.abs(g.spacing)) || 10;
+      const d = g.type === 'lpattern' && !(g.count2 > 1) && !g.layerDir ? regen?.results.get(g.id)?.pattern?.dir : null;
+      if (d) g.layerDir = { kind: 'world', axis: squareAxis(d) };
+    });
+  }, { min: 1, max: LAYER_PLACES_MAX, step: 1, key: f.id + '.layers' })));
+  if (layersOf(f) === 1 && f.layerSpacing === undefined) return;
+  grid.push(...field(t('pattern.layer_spacing'), numInput(f.layerSpacing, (v) => {
+    if (!v) { refuse(t('pattern.err.layer_spacing')); return; }
+    set(t('pattern.layer_spacing'), (g) => { g.layerSpacing = v; });
+  }, { key: f.id + '.layerSpacing' })));
+  if (f.type === 'lpattern' && !(f.count2 > 1)) grid.push(...field(t('pattern.layer_dir'), dirSelect(f, 'layerDir')));
+  grid.push(el('span', { className: 'span pc-muted', dataset: { layerNote: f.id } }, t('pattern.layer_note', { n: places(f), layers: layersOf(f), per: basePlaces(f) })));
+}
+
+/** 0.16 MW.1107: the Rings rows of a circular pattern (under Layers): how many, the spacing, same or more copies on longer rings. */
+export function ringRows(f, grid, { field, numInput, selectInput, set, part, status, renderAll }) {
+  if (f.type !== 'cpattern') return;
+  const refuse = (text) => { renderAll(); status(text, true); };
+  grid.push(...field(t('pattern.rings'), numInput(f.rings ?? 1, (v) => {
+    const n = Math.max(1, Math.min(RINGS_MAX, Math.round(v)));
+    if (n > 1 && f.count * n * layersOf(f) > LAYER_PLACES_MAX) { refuse(t('pattern.err.ring_many', { n: f.count * n * layersOf(f), max: LAYER_PLACES_MAX })); return; }
+    set(t('pattern.rings'), (g) => {
+      if (n === 1) { dropFields(part, g, ['rings', 'ringSpacing']); delete g.ringCount; return; }
+      g.rings = n;
+      g.ringSpacing ??= 10;
+    });
+  }, { min: 1, max: RINGS_MAX, step: 1, key: f.id + '.rings' })));
+  if (ringsOf(f) === 1 && f.ringSpacing === undefined) return;
+  grid.push(...field(t('pattern.ring_spacing'), numInput(f.ringSpacing, (v) => {
+    if (!(v > 0)) { refuse(t('pattern.err.ring_spacing')); return; }
+    set(t('pattern.ring_spacing'), (g) => { g.ringSpacing = v; });
+  }, { min: 0.000001, key: f.id + '.ringSpacing' })));
+  grid.push(...field(t('pattern.ring_count'), selectInput([['same', t('pattern.ring_same')], ['more', t('pattern.ring_more')]], f.ringCount === 'more' ? 'more' : 'same', (v) => set(t('pattern.ring_count'), (g) => { if (v === 'more') g.ringCount = 'more'; else delete g.ringCount; }))));
+  grid.push(el('span', { className: 'span pc-muted', dataset: { ringNote: f.id } }, t('pattern.ring_note', { n: places(f), rings: ringsOf(f) })));
 }

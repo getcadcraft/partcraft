@@ -75,11 +75,18 @@ A gear (spur, helical, herringbone) or a face coupling can have a **Bore shape**
 - A hole whose round part, with the clearance, comes closer to the tooth roots than a round bore may (a face coupling: reaches the inner diameter of the teeth) is refused, with the reason.
 - A part with a D or double-D bore saves as file version 40; an older PartCraft refuses it instead of cutting a round hole. A round bore saves as before.
 
+**Splined.** For a shaft with splines all round, choose **Bore shape** **Splined**. **Bore** is the shaft's outside diameter D across the tips of its splines, **Splines** is how many there are (a whole number from 4 to 60, 25 to start) and **Spline root diameter** is the shaft's diameter across the bottoms of its grooves (more than half of D and less than D; when you first choose Splined it is filled as 0.9 of the bore). Measure your shaft or read its data sheet: the numbers are yours to type.
+
+- The shaft is a star of 2 times the number of straight sides. The hole is that star moved out by **Bore clearance** on every side, measured along the radius: a hole for a 6 mm shaft with 25 splines, root 5.4 and clearance 0.1 reaches 3.1 mm from the axis at its widest points and 2.8 mm at its narrowest. One of the widest points faces +x, so two gears made alike line up.
+- **Flat** is hidden for a splined bore. A splined hole prints tight: try the clearance on a test ring first.
+- A spur, helical or herringbone gear, a face coupling and the other kinds with a bore take it, in both the mesh and Exact Solids builds. The reach of the hole, with the clearance, is held to the same wall as the other bore shapes.
+- A part with a splined bore saves as file version 40, like a D bore; **Splines** and **Spline root diameter** are written only for a splined bore, so every other part saves as before.
+
 ### What it does not do
 
 - The flanks are facets exactly on the involute: how many follows the **Curves** setting, so a volume is a little under the exact one. No strength, wear or life of a gear is worked out; the numbers are geometry only.
 - Spiral bevel and hypoid gears, globoid worms, belts (V, rope and timing belt [pulleys](topic:printed-hardware) are in Printed hardware), and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
-- With Exact Solids on, a part with a gear is built by the mesh kernel as a whole, and the app says so.
+- With Exact Solids on, a part with a gear is built by the mesh kernel as a whole, and the app says so. The one exception is the [ratchet wheel](topic:gear-and-knurl#ratchet-wheel), which Exact Solids builds with true flat and round faces.
 
 ## Bevel, crown and worm gears, cycloidal teeth, and the meshing pair
 
@@ -131,7 +138,7 @@ A ratchet wheel has saw teeth: a **pawl** (a small hinged finger) lets the wheel
 - **Locks**: which way the pawl **holds** the wheel, **clockwise** or **counter-clockwise**, seen from the front of the plane it stands on (from above on the top plane). The wheel turns freely the other way. Tooth 0 is on the plane's first axis.
 - **Bore**, shape, flat and clearance are the same as on a spur gear.
 
-Under the properties you read the pitch at the tips (the distance round the outside circle from one tip to the next) and the angle one click turns (360 degrees divided by the teeth). Add, Cut, Intersect and New body work as for the other gears. With Exact Solids on, the part is built by the mesh kernel and you are told why.
+Under the properties you read the pitch at the tips (the distance round the outside circle from one tip to the next) and the angle one click turns (360 degrees divided by the teeth). Add, Cut, Intersect and New body work as for the other gears. With Exact Solids on, the wheel is built as an exact body: the steep faces and backs are flat faces, the tips, root rounds and bore are round faces, and Export STEP writes planes and cylinders. Its volume is the exact one, a little different from the faceted wheel's at the default Curves setting. A pattern, a mirror, a fillet on the rounded tooth edges or a wheel in a part of several bodies that Exact Solids cannot take is built by the mesh kernel, and you are told why. A fillet that names one tooth face is lost if you switch Exact Solids off, because the mesh kernel has one tooth surface; a fillet on the bore edge carries over.
 
 **The pawl** is not made for you: draw it yourself with a sketch and Extrude. Give it a tip that fits into the gap between two teeth and rests flat on the steep face, and put its pivot outside the wheel, so that the free direction lifts it over the back of each tooth and the other direction pushes it deeper in. A light spring or its own weight keeps it in the teeth. No strength or wear is worked out.
 
@@ -149,7 +156,7 @@ As a boss it stands on the picked face or plane; with **Cut** it cuts the tooth 
 
 ### What it does not do
 
-No torque, load or fit class is worked out. Curved teeth and a clamping bolt pattern are not built. A printed pair has not been checked, and with Exact Solids on the part is built by the mesh kernel as a whole, as with the other gears.
+No torque, load or fit class is worked out. Curved teeth and a clamping bolt pattern are not built. A printed pair has not been checked, and with Exact Solids on a part with any gear but the ratchet wheel is built by the mesh kernel as a whole.
 
 ## Standard spur gears
 

@@ -11,7 +11,7 @@
  */
 import { registerParamField } from './params-part.js';
 import { evaluateVars } from './params.js';
-import { fieldsOf } from './part-props.js';
+import { fieldsOf, valueTextOf } from './part-props.js';
 import { encodeQr, runsOf, maxBytes, MAX_VERSION } from './qr-encode.js';
 import { t } from './i18n.js';
 
@@ -41,7 +41,7 @@ export function qrcodeText(text, part) {
   const out = String(text).replace(NAMED, (m, name) => {
     if (vars.has(name)) return String(+vars.get(name).toPrecision(12));
     const p = fieldsOf(part).find((x) => x.name.toLowerCase() === name.toLowerCase());
-    const v = !p ? '' : typeof p.value === 'boolean' ? (p.value ? t('qrcode.text.yes') : t('qrcode.text.no')) : String(p.value);
+    const v = !p ? '' : typeof p.value === 'boolean' ? (p.value ? t('qrcode.text.yes') : t('qrcode.text.no')) : p.kind === 'formula' ? valueTextOf(part, p) : String(p.value);
     if (!v) { missing ??= name; return m; }
     return v;
   });

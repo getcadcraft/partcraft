@@ -23,6 +23,7 @@ import { regenerate } from './kernel.js';   // ORS4.3: laser flats from the mesh
 import { flatFromRegen } from './sheet-unfold.js';
 import { mountOpenLink } from './open-link-ui.js';   // 0.14 MW.292
 import { busy } from './app-busy.js';
+import { mountProjectPolicy } from './project-policy-ui.js';   // 0.16 MW.1080
 import { engineKind } from './engine-map.js';   // 0.13 CVT.1: DOM-free; the engine itself (engine-import.js, convert/) loads on the first file that needs it
 
 export function mountFiles(mc) {
@@ -87,9 +88,12 @@ export function mountFiles(mc) {
   // ---- the Documents panel (0.8 SU.1058, session vault-08; mounted by engineer): vault/vault-app.js, loaded on first use. A file opened from a
   // project folder is saved over only while it is checked out to you (the panel's saveBlocked), and check-in writes the open part's bytes.
   ST.vaultUi = null; ST.vaultRef = null;
+  // 0.16 MW.1080: the design policy kept in the chosen project folder (project-policy-ui.js)
+  ST.policy = mountProjectPolicy({ ST, el, t, ask, status, settings: mc.settings, getGrid: mc.getGrid, unitName: (u) => t('pc.units.' + PU.choiceOf(u)) });
   async function openVault() {
     if (!ST.vaultUi) {
       const { installVaultPanel } = await import('./vault/vault-app.js');
+      const { vaultFacts } = await import('./vault-facts.js');   // 0.16 MW.1076: what a file holds, for the file list
       ST.vaultUi = installVaultPanel({
         stage: ui.gl.parentElement, el, t, print: (m) => status(m), focusCommandLine: () => {}, fileHost, kinds: ['part', 'assembly'],
         kindIcon: (path) => ST.designKind?.fileIcon(path),   // 0.15 MW.392
@@ -100,8 +104,10 @@ export function mountFiles(mc) {
           if ((rec.kind === 'assembly') !== asmOpen) return { wrong: true };
           return { bytes: new TextEncoder().encode(asmOpen ? A.toJSON(ST.asm) : P.toJSON(ST.part)) };
         },
-        getRef: () => ST.vaultRef, setRef: (r) => { ST.vaultRef = r; }, afterCheckin: () => { ST.dirty = false; },
+        beforeCheckin: () => ST.policy.beforeCheckin(),   // 0.16 MW.1080
+        getRef: () => ST.vaultRef, setRef: (r) => { ST.vaultRef = r; ST.policy.opened(); }, afterCheckin: () => { ST.dirty = false; },
         saveBlob: (name, text, mime) => download(text, name, mime),
+        facts: vaultFacts,
       });
     }
     await ST.vaultUi.open();
@@ -168,11 +174,18 @@ export function mountFiles(mc) {
   }
 
   async function newPart(closing = false) {   // closing: File › Close (0.12 FX.666, m-1711): the same reset, its own words
-    if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return false; }
-    if (!(await confirmDiscard())) return false;
+    const inTab = ST.tabs?.on() && closing !== true;   // MW.1209: New makes a tab of its own (an untouched new part is reused)
+    if (inTab) {
+      if (!(await ST.tabs.parkForOpen())) return false;
+      if (ST.mode === 'assembly' || ST.editPartOf) await closeAssembly();   // its changes are in its tab now: nothing to ask
+    } else {
+      if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return false; }
+      if (!(await confirmDiscard())) return false;
+    }
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
     if (ST.mode === 'drawing') leaveDrawing();
+    await ST.policy.refresh();   // 0.16 MW.1080: a project folder's policy is the start of the design
     ST.part = ST.newDesign.start(PU.startIn(P.newPart()));   // 0.14 MW.358: the unit picked last; 0.15 MW.675: or the saved design settings
     ST.newDesign.toggles();
     hist.clear(); ST.dirty = false; ST.sel = null; ST.pick = null; ST.pendingSketch = false;
@@ -180,6 +193,7 @@ export function mountFiles(mc) {
     ST.view.setHighlight(null);
     rebuild(); renderAll(); ST.view.view('iso');
     ST.shellKit?.opened(); surfacesChanged(mc.host); nodesChanged(mc.host);
+    if (inTab) { ST.saveTarget = null; ST.docFile = null; ST.asmFile = null; ST.tabs.enter('part', ST.part.name); ST.tabs.markFresh?.(); }
     window.dispatchEvent(new CustomEvent('cc-doc-new'));   // DI.1: the shell starts the part's details today (created = today, author = the signed-in name)
     status(t(closing === true ? 'app.file.closed' : 'app.file.new_part'));
     return true;
@@ -187,7 +201,7 @@ export function mountFiles(mc) {
 
   /** File › Part from a code (0.14 MW.454): the ordering code typed in one line, its fields shown, the part made and the code kept with it. */
   async function openPartFromCodeCmd() {
-    if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return; }
+    if (!ST.tabs?.on() && (ST.mode === 'assembly' || ST.editPartOf)) { if (!(await closeAssembly())) return; }
     if (!(await confirmDiscard())) return;
     const U = await import('./code-part-ui.js');
     const kept = () => (ST.part?.codeTemplates || []).slice();   // the templates saved in the open file ride on to the part made
@@ -212,7 +226,7 @@ export function mountFiles(mc) {
    * as a new part with one configuration per size (Parameters › Configurations switches it).
    */
   async function openStandardPart() {
-    if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return; }
+    if (!ST.tabs?.on() && (ST.mode === 'assembly' || ST.editPartOf)) { if (!(await closeAssembly())) return; }
     if (!(await confirmDiscard())) return;
     const SP = await import('./stdparts.js');
     const fam = el('select', { className: 'pc-select', id: 'pc-std-fam' }, ...SP.ALL_TEMPLATES.map((x) => el('option', { value: x.id }, x.name + ' (' + x.standard + ')')));
@@ -225,6 +239,19 @@ export function mountFiles(mc) {
     const threadRow = el('label', { className: 'pc-check pc-std-wide' }, thread, el('span', {}, t('app.std.thread')));
     const lengthLabel = el('label', { htmlFor: 'pc-std-length' }, t('app.std.length')), clearLabel = el('label', { htmlFor: 'pc-std-clear' }, t('app.std.clearance'));
     const threadNote = el('p', { className: 'pc-muted', dataset: { stdThreadNote: '' } }, t('app.std.thread_note'));
+    // 0.16 MW.1105: the round nut's outside diameter and the hammer-head bolt's head sizes (empty: the starting values of the size)
+    const ownField = (key, name) => el('input', { type: 'number', className: 'pc-input', id: 'pc-std-' + key, min: '0', step: '0.1', dataset: { stdOwn: key } });
+    const ownBox = { D: ownField('D'), hl: ownField('hl'), hw: ownField('hw'), hk: ownField('hk') };
+    const ownLabel = (key, text) => el('label', { htmlFor: 'pc-std-' + key, dataset: { stdOwnLabel: key } }, t(text));
+    const ownLabels = { D: ownLabel('D', 'std.roundnut.od'), hl: ownLabel('hl', 'std.hammer.hl'), hw: ownLabel('hw', 'std.hammer.hw'), hk: ownLabel('hk', 'std.hammer.hk') };
+    const ownNote = el('p', { className: 'pc-muted', dataset: { stdOwnNote: '' } });
+    const ownKeys = () => fam.value === 'round-nut' ? ['D'] : fam.value === 'hammer-bolt' ? ['hl', 'hw', 'hk'] : [];
+    const ownSet = () => { const k = ownKeys(); for (const key of Object.keys(ownBox)) { ownBox[key].hidden = ownLabels[key].hidden = !k.includes(key); } ownNote.hidden = !k.length; ownNote.textContent = fam.value === 'round-nut' ? t('std.roundnut.note') : fam.value === 'hammer-bolt' ? t('std.hammer.note') : ''; };
+    const ownHints = () => {   // the field shows the size's starting value as its hint
+      const row = SP.templateValues(fam.value, size.value) || {};
+      for (const key of ownKeys()) { ownBox[key].placeholder = String(row[key] ?? ''); ownBox[key].value = ''; }
+    };
+    const ownTyped = () => Object.fromEntries(ownKeys().filter((k) => ownBox[k].value.trim() !== '').map((k) => [k, Number(ownBox[k].value)]));
     const note = el('p', { className: 'pc-muted', dataset: { stdNote: '' } });
     const lengths = () => {
       const list = SP.templateLengths(fam.value, size.value), was = Number(length.value);
@@ -243,25 +270,36 @@ export function mountFiles(mc) {
       const names = SP.templateSizes(fam.value);
       [...size.options].forEach((o, i) => { o.textContent = on && kind === 'screw' ? names[i].name.split(' × ')[0] : names[i].name; });
       if (kind === 'screw') lengths();
+      ownSet();
     };
-    fam.addEventListener('change', () => { fill(); show(); });
-    size.addEventListener('change', show);
+    // 0.16 MW.1117: the gallery of cards drives the family list (the two mirror each other); its pictures are built one at a time off the open part
+    const GAL = await import('./stdparts-gallery.js');
+    const gallery = GAL.galleryOf({ el, t, SP, value: fam.value, picture: mc.buildPart ? (id) => GAL.pictureOf(SP, id, mc.buildPart, P) : null,
+      onPick: (id) => { if (fam.value !== id) { fam.value = id; fam.dispatchEvent(new Event('change')); } } });
+    fam.addEventListener('change', () => { gallery.set(fam.value); fill(); show(); ownHints(); });
+    size.addEventListener('change', () => { show(); ownHints(); });
     thread.addEventListener('change', show);
     fill();
     show();
+    ownHints();
     const body = el('div', { className: 'pc-std' },
-      el('label', { htmlFor: 'pc-std-fam' }, t('app.std.part')), fam,
+      gallery.root,
+      el('label', { htmlFor: 'pc-std-fam', className: 'pc-std-famlabel' }, t('std.gallery.family')), fam,
       el('label', { htmlFor: 'pc-std-size' }, t('app.std.size')), size,
       threadRow, lengthLabel, length, clearLabel, clearance, threadNote,
+      ...Object.keys(ownBox).flatMap((k) => [ownLabels[k], ownBox[k]]), ownNote,
       note);
     const ch = await ask({ title: t('app.std.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['open', t('app.std.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    gallery.stop();
     if (ch !== 'open') return;
     const modelled = !!SP.THREADABLE[fam.value] && thread.checked;
     const gap = clearance.value.trim() === '' ? NaN : Number(clearance.value);
     if (modelled && !SP.goodClearance(gap)) { status(t('asm.fasten.block.clearance', { max: SP.MAX_CLEARANCE })); return; }
     if (SP.THREADABLE[fam.value]) stdKept.thread = thread.checked;
     if (modelled) stdKept.clearance = gap;
-    const made = SP.makeTemplate(fam.value, size.value, modelled ? { thread: 'modelled', clearance: gap, length: Number(length.value) || null } : {});
+    const typed = ownTyped(), problem = SP.ownProblem(fam.value, size.value, typed);
+    if (problem) { status(problem.error, true); await ask({ title: t('app.std.title'), text: problem.error, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }   // 0.16 MW.1105: refused in words
+    const made = SP.makeTemplate(fam.value, size.value, { ...typed, ...(modelled ? { thread: 'modelled', clearance: gap, length: Number(length.value) || null } : {}) });
     await openText(P.toJSON(made), made.name);
     ST.dirty = true;   // a new part, not a file on disk yet
     status(made.configs ? t('app.std.opened', { name: made.name, size: made.configs.active }) : t('app.std.opened_thread', { name: made.name, size: SP.templateSizes(fam.value).find((z) => z.size === size.value).name.split(' × ')[0] }));
@@ -316,7 +354,7 @@ export function mountFiles(mc) {
     if (/\.(brep|brp)$/i.test(f.name)) { await importMesh(f, { brep: true }); return; }   // 0.13 MW.3: OpenCASCADE's text B-rep, read by brep-file/read.js (no add-on is asked: the format is read in the app)
     try { if (await ST.addons?.openFromAddon(f)) return; } catch (e) { status(t('app.file.addon_failed', { name: f.name, error: e && e.message ? e.message : String(e) })); return; }   // an add-on's importer
     if (/\.dwg$/i.test(f.name) || /\.dxf$/i.test(f.name)) {   // MW.587: a DWG, or a DXF that holds 3D content: solids as bodies, blocks as parts (dwg3d-ui.js)
-      if (await (await import('./dwg3d-ui.js')).openDrawing3d({ ST, ui, status, ask, openText, download, importDxf: /\.dxf$/i.test(f.name) ? (x) => mc.importDxf(x) : null }, f)) return;
+      if (await (await import('./dwg3d-ui.js')).openDrawing3d({ ST, ui, status, ask, openText, download, importDxf: (x, r) => mc.importDxf(x, r) }, f)) return;
     }
     if (/\.dxf$/i.test(f.name)) { await mc.importDxf(f); return; }   // DC.125: a DXF opens as a sketch in the open part
     if (/\.(sc|solidcraft)$/i.test(f.name)) {   // ORS4.46: a .sc or .solidcraft design, from its saved solids (sc-ui.js, loaded on first use)
@@ -367,6 +405,13 @@ export function mountFiles(mc) {
   // document. Every undoable edit goes through hist / asmHist.push (and undo/redo), so those mark it changed; a copy is written a
   // moment later. Saving, New, Open and closing clear `dirty` / `asmDirty`, and the watcher below then drops the copy.
   const autosave = new Autosave({ app: 'partcraft' });
+  // MW.1212 (lab): the open part or assembly for About > Report a problem's "Attach a copy of the open file": the text Save writes now, built only at Send
+  window.ccAboutFile = {
+    name: () => (ST.mode === 'assembly' && ST.asm ? (ST.asm.name || 'assembly') + '.partcraft-asm.json' : fileBase() + '.partcraft.json'),   // i18n-ignore: a file name
+    size: () => null,
+    bytes: () => new Blob([ST.mode === 'assembly' && ST.asm ? A.toJSON(ST.asm) : P.toJSON(ST.part)], { type: 'application/json' }),
+  };
+  ST.autosave = autosave;   // MW.1209: a parked tab keeps a recovery copy of its own (part-tabs-ctl.js)
   const asmShown = () => !!ST.asm && !ST.editPartOf;
   // 0.10 PERF.24: the first copy is the whole document, then only the chunks each edit changed (lib/history); the history that is followed is the shown document's
   const adoc = autosave.doc({ id: 'open', name: fileBase(), journal: followJournal(() => (asmShown()
@@ -394,14 +439,15 @@ export function mountFiles(mc) {
     },
   }));
 
-  window.addEventListener('beforeunload', (e) => { if ((ST.dirty || ST.asmDirty) && !ST.leaving) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if ((ST.dirty || ST.asmDirty || ST.tabs?.anyParkedDirty()) && !ST.leaving) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('click', async (e) => {
     const a = e.target.closest?.('a[href]');
-    if (!a || !(ST.dirty || ST.asmDirty) || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
+    if (!a || !(ST.dirty || ST.asmDirty || ST.tabs?.anyParkedDirty()) || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.hasAttribute('download') || (a.target && a.target !== '_self')) return;
     const url = new URL(a.href, location.href);
     if (!/^https?:$/.test(url.protocol) || (url.hash && url.href.split('#')[0] === location.href.split('#')[0])) return;
     e.preventDefault();
-    if (!(await confirmDiscard())) return;
+    if (ST.tabs) ST.tabs.closing = true;
+    try { if (!(await confirmDiscard())) return; if (ST.tabs && !(await ST.tabs.confirmLeave())) return; } finally { if (ST.tabs) ST.tabs.closing = false; }
     if (ST.asmDirty) {
       const ch = await ask({ title: t('app.asm.unsaved_title'), text: t('app.asm.unsaved_text', { name: ST.asm.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['discard', t('app.asm.discard'), 'pc-btn btn-line btn-danger btn-xs-cc'], ['save', t('app.btn.save_first'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (ch === 'cancel') return;

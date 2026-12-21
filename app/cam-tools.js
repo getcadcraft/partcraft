@@ -57,6 +57,9 @@ export const MATERIALS = {
 export const SPEEDS_SOURCE = 'Starting values toward the conservative end of the ranges in Machinery’s Handbook and end-mill makers’ charts (Harvey Tool, Kennametal); check your tool maker’s numbers.';   // i18n-ignore: English constant kept for importers; text from speedsSource()
 export const speedsSource = () => t('mfg.tool.speeds_source');
 export const HSS_FACTOR = 0.35;
+// 0.16 MW.1038: a material is a ready key or a record of the person's own (has a name and a base); the source text then names it
+const matOf = (m) => (m && typeof m === 'object' ? m : MATERIALS[m] || MATERIALS.aluminum);
+const srcOf = (M) => (M && typeof M.name === 'string' && typeof M.base === 'string' ? t('mfg.cutmat.source', { name: M.name }) : speedsSource());
 
 let seq = 0;
 export function newTool(kind = 'flat', props = {}) {
@@ -143,7 +146,7 @@ export function readTool(j) {
 
 /** Spindle speed and feeds for a tool in a material on a machine {maxRpm, minRpm}. */
 export function speeds(tool, material = 'aluminum', machine = {}) {
-  const M = MATERIALS[material] || MATERIALS.aluminum;
+  const M = matOf(material);
   if (tool.kind === 'probe') {
     const feed = round1(tool.feed ?? PROBE_FEED);
     return { rpm: 0, feed, plunge: feed, ramp: feed, vc: 0, fz: 0, clamped: null, source: speedsSource(), probe: true };
@@ -162,7 +165,7 @@ export function speeds(tool, material = 'aluminum', machine = {}) {
   const feed = tool.feed ?? (drill ? rpm * fz : rpm * tool.flutes * fz);
   return {
     rpm, feed: round1(feed), plunge: round1(drill ? feed : feed / 3), ramp: round1(feed / 2),
-    vc: (Math.PI * tool.d * rpm) / 1000, fz, clamped, source: speedsSource(),
+    vc: (Math.PI * tool.d * rpm) / 1000, fz, clamped, source: srcOf(M),
   };
 }
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -172,13 +175,13 @@ const round1 = (v) => Math.round(v * 10) / 10;
  * tool has a fixed rpm), the rpm at that diameter, the feed per revolution (mm/rev). rpmAt(d) gives the rpm at any diameter.
  */
 export function latheSpeeds(tool, material = 'aluminum', machine = {}, refD = 50) {
-  const M = MATERIALS[material] || MATERIALS.aluminum;
+  const M = matOf(material);
   const hss = tool.material === 'hss' ? HSS_FACTOR : 1;
   const vc = tool.vc ?? M.vc * hss * (tool.kind === 'groove' ? 0.6 : 1);
   const maxRpm = machine.maxRpm || 24000;
   const fixed = tool.rpm ?? null;
   const fr = tool.fz ?? LATHE_FEED[tool.kind] ?? 0.1;
-  const sp = { feed: fr, plunge: Math.round(fr * 500) / 1000, ramp: fr, fz: fr, source: speedsSource(), lathe: true, css: fixed !== null ? null : Math.round(vc), fixedRpm: fixed !== null ? Math.min(fixed, maxRpm) : null, maxRpm, refD };
+  const sp = { feed: fr, plunge: Math.round(fr * 500) / 1000, ramp: fr, fz: fr, source: srcOf(M), lathe: true, css: fixed !== null ? null : Math.round(vc), fixedRpm: fixed !== null ? Math.min(fixed, maxRpm) : null, maxRpm, refD };
   sp.rpm = latheRpm(sp, refD);
   sp.vc = fixed !== null ? (Math.PI * refD * sp.rpm) / 1000 : vc;
   sp.clamped = sp.rpm >= maxRpm ? 'max' : null;

@@ -16,7 +16,7 @@
  *   bedCutLines(mesh, f) → the outlines of the bed grid's cut planes for split parameters f ([] when nothing is cut or the bed is no good)
  */
 import { scaleFactors, scaleTris, runSplit, PRINT_DEFAULTS, SCALE_ABOUT } from './print-features.js';
-import { splitFiles, jigsawSizes, CONNECTORS, gridForBed, gridPlanes } from './print-split.js';
+import { splitFiles, jigsawSizes, teethSizes, CONNECTORS, gridForBed, gridPlanes } from './print-split.js';
 import { planeLines } from './split-seethrough.js';
 import { zipStored, stlBinary, threeMF } from './print3d.js';
 import { SHRINK_MODES } from './scale-factors.js';
@@ -48,13 +48,38 @@ export async function splitZip(M, mesh, f, { format = 'stl', name = 'part' } = {
     none: res.joints.filter((j) => !j.connectors.length).map((j) => j.label), notes: res.notes };
 }
 
+/** See-through for Teeth: each cut plane drawn as the toothed line (the wave the cut will follow) on both faces of the part, [x, y, z, …] in pairs. */
+export function teethCutLines(lo, hi, planes, f, counts) {
+  const out = [], D = f.teethD > 0 ? f.teethD : 6, h = D / 2;
+  for (const p of planes) {
+    const k = p.n.indexOf(1);
+    if (k < 0) continue;
+    const others = [0, 1, 2].filter((i) => i !== k);
+    const cellLen = (i) => (hi[i] - lo[i]) / (counts[i] || 1);
+    const run = Number.isInteger(f.teethDir) && others.includes(f.teethDir) ? f.teethDir : others.reduce((a, i) => (cellLen(i) > cellLen(a) ? i : a), others[0]);
+    const thr = others.find((i) => i !== run);
+    const z = teethSizes(f, hi[run] - lo[run]), w = z.w, lev = (i) => (i % 2 === 0 ? h : -h);
+    const pts = [[lo[run], 0]];
+    for (let i = 0; i < z.n; i++) {
+      const l = lev(i);
+      if (f.teethShape === 'saw') { const c = lo[run] + (i + 0.5) * w; if (i === 0) pts.push([lo[run], l]); pts.push([c - 0.2, l], [c + 0.2, l]); if (i === z.n - 1) pts.push([hi[run], l]); }
+      else pts.push([lo[run] + i * w, l], [lo[run] + (i + 1) * w, l]);
+    }
+    pts.push([hi[run], 0]);
+    for (const tv of [lo[thr], hi[thr]]) for (let i = 0; i + 1 < pts.length; i++) for (const [u, v] of [pts[i], pts[i + 1]]) { const q = [0, 0, 0]; q[k] = p.d + v; q[run] = u; q[thr] = tv; out.push(...q); }
+  }
+  return out;
+}
+
 export function bedCutLines(mesh, f) {
   if (!f.bed.every((v) => v >= 20 && v <= 2000)) return [];
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const i of mesh.indices) for (let k = 0; k < 3; k++) { const v = mesh.positions[3 * i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
-  const male = f.connector === 'peg' ? f.pegL : f.connector === 'key' ? f.keyL : f.connector === 'dovetail' ? f.dovetailH : f.connector === 'jigsaw' ? jigsawSizes(f).len : 0;
+  const male = f.connector === 'peg' ? f.pegL : f.connector === 'key' ? f.keyL : f.connector === 'dovetail' ? f.dovetailH : f.connector === 'jigsaw' ? jigsawSizes(f).len : f.connector === 'teeth' ? (f.teethD > 0 ? f.teethD : 6) / 2 + (f.clearance || 0) : 0;
   const g = gridForBed(hi.map((v, k) => v - lo[k]), f.bed, { extra: male });
-  return g ? planeLines(lo, hi, gridPlanes(lo, hi, g.counts)) : [];
+  if (!g) return [];
+  const planes = gridPlanes(lo, hi, g.counts);
+  return f.connector === 'teeth' ? teethCutLines(lo, hi, planes, f, g.counts) : planeLines(lo, hi, planes);
 }
 
 // ---------------------------------------------------------------- the two dialogs (thin: the numbers are checked by the shared code)
@@ -134,18 +159,44 @@ export async function openSplitDialog(ctx) {
   reach.addEventListener('input', () => { reachTyped = reach.value !== ''; });
   for (const i of [conn, head, neck, reach, clear]) i.addEventListener('change', jigShow);
   jigShow();
+  // teeth along the cut (0.16): shown only for that connector; the line says how many and how wide before the run
+  const tShape = selIn(el, [['square', t('pexp.split.teeth.shape.square')], ['saw', t('pexp.split.teeth.shape.saw')]], d.teethShape);
+  const tN = numIn(el, d.teethN, 1), tW = numIn(el, d.teethW), tD = numIn(el, d.teethD), tDir = selIn(el, [['auto', t('pexp.split.teeth.dir.auto')]], 'auto');
+  const tLine = el('p', { className: 'pc-note', dataset: { splitTeethCount: '' } });
+  const teeth = el('div', { className: 'pc-form', dataset: { splitTeeth: '' } }, row(el, t('pexp.split.teeth.shape'), tShape), row(el, t('pexp.split.teeth.n'), tN), row(el, t('pexp.split.teeth.w'), tW),
+    row(el, t('pexp.split.teeth.d'), tD), row(el, t('pexp.split.teeth.dir'), tDir), tLine, el('p', { className: 'pc-muted' }, t('pexp.split.teeth.how')));
+  const teethOpts = () => ({ teethShape: tShape.value, teethN: Math.max(0, Math.min(200, Math.round(Number(tN.value)) || 0)), teethW: Math.max(2, Math.min(200, Number(tW.value) || d.teethW)),
+    teethD: Math.max(1, Math.min(100, Number(tD.value) || d.teethD)), teethDir: tDir.value === 'auto' ? 'auto' : Number(tDir.value) });
+  const teethShow = () => {
+    teeth.hidden = conn.value !== 'teeth';
+    if (teeth.hidden) return;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const i of mesh.indices) for (let k = 0; k < 3; k++) { const v = mesh.positions[3 * i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const size = hi.map((v, k) => v - lo[k]), bedV = [bx, by, bz].map((i) => Number(i.value));
+    const g = bedV.every((v) => v >= 20 && v <= 2000) ? gridForBed(size, bedV, { extra: teethOpts().teethD / 2 + (Number(clear.value) || 0) }) : null;
+    const lying = [0, 1, 2].filter((k) => !g || g.counts[k] <= 1);   // the axes that lie in the cuts
+    const was = tDir.value;
+    tDir.replaceChildren(el('option', { value: 'auto' }, t('pexp.split.teeth.dir.auto')), ...lying.map((k) => el('option', { value: String(k) }, 'XYZ'[k])));
+    tDir.value = [...tDir.options].some((o) => o.value === was) ? was : 'auto';
+    const cell = g ? g.cell : size, o = teethOpts();
+    const run = o.teethDir !== 'auto' ? o.teethDir : lying.reduce((a, k) => (cell[k] > cell[a] ? k : a), lying[0] ?? 0);
+    const z = teethSizes(o, cell[run] || 0);
+    tLine.textContent = t('pexp.split.teeth.count', { n: z.n, w: +z.w.toFixed(1) });
+  };
+  for (const i of [conn, tShape, tN, tW, tD, tDir, bx, by, bz, clear]) i.addEventListener('change', teethShow);
+  teethShow();
   // 0.15 MW.858: See-through: the part behind the window drawn see-through with the planes it will be cut on; put back on close
   const see = ctx.see ? el('input', { type: 'checkbox', checked: ctx.see.on, dataset: { splitSee: '1' } }) : null;
   const showSee = () => {
     if (!see) return;
     see.closest('dialog')?.classList.toggle('pc-dialog-aside', see.checked);   // the window steps aside so the part shows
-    ctx.see.dialog(see.checked ? { lines: bedCutLines(mesh, { ...d, ...jigOpts(), bed: [bx, by, bz].map((i) => Number(i.value)), connector: conn.value }) } : null);
+    ctx.see.dialog(see.checked ? { lines: bedCutLines(mesh, { ...d, ...jigOpts(), ...teethOpts(), clearance: Number(clear.value) || 0, bed: [bx, by, bz].map((i) => Number(i.value)), connector: conn.value }) } : null);
   };
-  if (see) { see.addEventListener('change', () => { ctx.see.set(see.checked); showSee(); }); for (const i of [bx, by, bz, conn, head, neck, reach]) i.addEventListener('change', showSee); }
+  if (see) { see.addEventListener('change', () => { ctx.see.set(see.checked); showSee(); }); for (const i of [bx, by, bz, conn, head, neck, reach, tShape, tN, tW, tD, tDir, clear]) i.addEventListener('change', showSee); }
   const body = el('div', { className: 'pc-form', dataset: { pexpSplit: '1' } },
     el('p', { className: 'pc-note' }, t('pexp.split.intro')),
     row(el, t('pexp.split.bed', { axis: 'X' }), bx), row(el, t('pexp.split.bed', { axis: 'Y' }), by), row(el, t('pexp.split.bed', { axis: 'Z' }), bz),
-    row(el, t('pexp.split.connector'), conn), jig, row(el, t('pexp.split.clearance'), clear),
+    row(el, t('pexp.split.connector'), conn), jig, teeth, row(el, t('pexp.split.clearance'), clear),
     own === undefined ? null : el('p', { className: 'pc-muted', dataset: { splitFromPart: '1' } }, t('pgap.split.from_part')),
     el('label', { className: 'pc-check' }, numbers, t('pexp.split.numbers')), row(el, t('pexp.format'), format), cut?.node,
     see && el('label', { className: 'pc-check', title: t('pexp.split.see_title') }, see, t('ui.bodies.split.see')));
@@ -157,6 +208,7 @@ export async function openSplitDialog(ctx) {
   if (!bed.every((v) => v >= 20 && v <= 2000)) { ctx.status(t('pexp.split.bad_bed'), true); return null; }
   const f = { ...d, mode: 'bed', bed, connector: conn.value, clearance: Math.max(0, Math.min(2, Number(clear.value) || 0)), numbers: numbers.checked };
   if (f.connector === 'jigsaw') Object.assign(f, jigOpts(), { jigsawH: Math.max(0, Number(depth.value) || 0), perFace: Math.max(1, Math.min(8, Math.round(Number(per.value)) || d.perFace)) });
+  if (f.connector === 'teeth') Object.assign(f, teethOpts());
   const from = await fromChoice(ctx, cut, mesh);
   if (!from) return null;
   ctx.status(t('pexp.split.working'), true);
@@ -166,7 +218,9 @@ export async function openSplitDialog(ctx) {
     const said = [t('pexp.split.saved', { file: out.name, n: out.pieces, j: out.joints })];
     if (f.connector === 'jigsaw' && out.none.length) said.push(t('pexp.split.jigsaw.small', { list: out.none.join(', ') }));
     if (out.notes.includes('jigsaw-directions')) said.push(t('pexp.split.jigsaw.dirs'));
-    ctx.status(said.join(' ') + from.note, f.connector === 'jigsaw' && said.length > 1);
+    if (f.connector === 'teeth' && out.none.length) said.push(t('pexp.split.teeth.small', { list: out.none.join(', ') }));
+    if (out.notes.includes('teeth-directions')) said.push(t('pexp.split.teeth.dirs'));
+    ctx.status(said.join(' ') + from.note, (f.connector === 'jigsaw' || f.connector === 'teeth') && said.length > 1);
     return out;
   } catch (err) {
     ctx.status(t('pexp.split.failed', { error: err && err.code ? err.code : String(err && err.message ? err.message : err) }), true);

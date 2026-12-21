@@ -9,7 +9,7 @@
  *             links: [link] }
  *   link  = { id 'l<n>', label, inst (assembly instance id | null), sign +1 | −1 (which way it adds round the loop),
  *             nominal (mm ≥ 0), up, lo (the deviations, mm: +0.1 / −0.05; up ≥ lo), sens (sensitivity, default 1),
- *             source 'typed' | 'gdt' | 'general' | 'interface' | 'measured', ref? (the GD&T note id or the general text) }
+ *             source 'typed' | 'gdt' | 'general' | 'interface' | 'measured' | 'dim', ref? (the GD&T note id or the general text) }
  *
  *   analyze(stack) → { nominal, mean, wc: {tol, min, max}, rss: {tol, sigma, min, max}, rows (ranked), spec checks }
  *     link i: a = sign·sens, mean m = nominal + (up + lo)/2, half tolerance t = (up − lo)/2.
@@ -36,7 +36,7 @@ import { cross3 as cross, dot3 as dot } from './geom-vec.js';   // shared helper
 import { csvCell as cell } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 export const LIMITS = { stacks: 50, links: 100, mm: 1e6, tol: 1e4, label: 80, name: 60, outputs: 8 };
-export const SOURCES = ['typed', 'gdt', 'general', 'interface', 'measured'];
+export const SOURCES = ['typed', 'gdt', 'general', 'interface', 'measured', 'dim'];   // 'dim' (0.16 MW.1128): tied to a drawing dimension, ref = its id (stack-follow.js); an older build reads it as typed
 
 // ------------------------------------------------------------------------------------------------ analysis
 
@@ -233,7 +233,7 @@ export function readStackups(raw, instIds = []) {
       links.push({
         id: /^l\d{1,6}$/.test(l.id) ? l.id : 'l' + (links.length + 1), label: text(l.label, LIMITS.label),
         inst: typeof l.inst === 'string' && ids.has(l.inst) ? l.inst : null, sign: l.sign === -1 ? -1 : 1, nominal, up, lo, sens,
-        source: SOURCES.includes(l.source) ? l.source : 'typed', ...(typeof l.ref === 'string' ? { ref: text(l.ref, 60) } : {}),
+        source: SOURCES.includes(l.source) && (l.source !== 'dim' || (typeof l.ref === 'string' && /^m[1-9]\d{0,5}$/.test(l.ref))) ? l.source : 'typed', ...(typeof l.ref === 'string' && (l.source !== 'dim' || /^m[1-9]\d{0,5}$/.test(l.ref)) ? { ref: text(l.ref, 60) } : {}),
         ...(vec3(l.dir) ? { dir: unit(l.dir) } : {}), ...(ang ? { ang } : {}),
       });
     }

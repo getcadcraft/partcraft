@@ -22,7 +22,7 @@ import { snapStep, steppedOk, outlinePoly, windowRound, MAX_STEP_POINTS, MAX_OUT
 import { SHEET_KEYS, SHEET_AUTO, DETAIL_SCALES } from './part.js';
 import { customDims, customKey, CUSTOM_MIN, CUSTOM_MAX } from './drawing-papers.js';   // MW.654
 import { t } from './i18n.js';
-import { DRAWING_LANGS, loadWords, langName, saveDefaults } from './drawing-lang.js';   // MW.385
+import { DRAWING_LANGS, loadWords, langName, saveDefaults, readDefaults } from './drawing-lang.js';   // MW.385
 import { el } from './ui-util.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -599,7 +599,44 @@ export function mountDrawingViews(h) {
 
   // ------------------------------------------------ panels
   const scaleOptions = (first) => [['', first], ...SCALES.map((s) => [String(s), scaleLabel(s)])];
-  const pickScale = (v) => (v === '' ? null : SCALES.find((s) => String(s) === v));
+  /** A scale list with Other… at the end (MW.1011): `cur` is the stored number or nothing, `apply(number | null)`. */
+  function scaleSelect(first, cur, name, apply) {
+    const std = cur ? SCALES.find((q) => M.sameScale(q, cur)) : undefined;
+    const options = [...scaleOptions(first), ...(cur && !std ? [[String(cur), scaleLabel(cur)]] : []), ['other', t('draw.panel.scale_other')]];
+    const value = cur ? String(std ?? cur) : '';
+    const select = named(name, selectInput(options, value, (v) => {
+      if (v === 'other') typeScale(select, cur, value, apply);
+      else apply(v === '' ? null : SCALES.find((s) => String(s) === v) ?? Number(v));
+    }));
+    return select;
+  }
+  /** The text box that takes the list's place: Enter or leaving it applies, Esc goes back to the list, nonsense applies nothing. */
+  function typeScale(select, cur, value, apply) {
+    const start = cur ? scaleLabel(cur) : '';
+    const input = el('input', { type: 'text', className: 'pc-input', id: select.id, value: start, maxLength: 24, placeholder: t('draw.panel.scale_other_hint'), autocomplete: 'off', spellcheck: false, 'aria-describedby': select.id + '-hint' });
+    named(select.getAttribute('data-draw'), input);
+    const hint = el('small', { className: 'pc-note', id: select.id + '-hint' }, t('draw.panel.scale_other_hint'));
+    const box = el('div', { 'data-scale-type': '' }, input, hint);
+    let done = false;
+    const back = () => { done = true; select.value = value; box.replaceWith(select); };
+    const take = () => {
+      if (done) return;
+      const typed = input.value.trim();
+      if (!typed || typed === start) { back(); return; }
+      const s = M.parseScale(typed);
+      if (s === null) { input.setAttribute('aria-invalid', 'true'); hint.classList.add('is-bad'); return; }
+      back();
+      if (!cur || !M.sameScale(s, cur)) apply(SCALES.find((q) => M.sameScale(q, s)) ?? s);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); take(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); select.focus(); }
+    });
+    input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); hint.classList.remove('is-bad'); });
+    input.addEventListener('blur', () => { if (input.isConnected) take(); });
+    select.replaceWith(box);
+    input.focus(); input.select();
+  }
   const grid = (...kids) => el('div', { className: 'pc-props' }, ...kids.flat());
   const block = (title, ...kids) => el('div', { className: 'pc-block' }, title ? el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, title) : null, ...kids);
   const named = (name, input) => { input.setAttribute('data-draw', name); return input; };
@@ -635,7 +672,7 @@ export function mountDrawingViews(h) {
       field(t('drawing.panel.sheet'), named('sheet-size', selectInput([...[SHEET_AUTO, ...SHEET_KEYS].map((k) => [k, k === 'auto' ? t('drawing.sheet.auto', { size: sh && s.size === 'auto' ? sheetLabel(sh.paper) : '' }) : sheetLabel(k)]), ['custom', t('draw.panel.size_custom')]], customDims(s.size) ? 'custom' : s.size, (v) => set(t('drawing.undo.sheet'), { size: v === 'custom' ? startCustom(sh) : v })))),
       ...(customDims(s.size) ? customRows(d, s, (size) => set(t('drawing.undo.sheet'), { size })) : []),   // MW.654: a size of one's own is width × height as typed
       ...(customDims(s.size) ? [] : [field(t('draw.panel.orientation'), named('orientation', selectInput([['', t('draw.panel.landscape')], ['p', t('draw.panel.portrait')]], s.portrait ? 'p' : '', (v) => set(t('draw.undo.orientation'), { portrait: !!v }))))]),
-      field(t('draw.panel.sheet_scale'), named('sheet-scale', selectInput(scaleOptions(id === 's1' ? t('draw.panel.scale_auto') : t('draw.panel.scale_as_first')), s.scale ? String(SCALES.find((q) => M.sameScale(q, s.scale))) : '', (v) => set(t('draw.undo.sheet_scale'), { scale: pickScale(v) })))),
+      field(t('draw.panel.sheet_scale'), scaleSelect(id === 's1' ? t('draw.panel.scale_auto') : t('draw.panel.scale_as_first'), s.scale, 'sheet-scale', (v) => set(t('draw.undo.sheet_scale'), { scale: v }))),
       field(t('draw.panel.projection'), named('projection', selectInput([['', t('draw.panel.third')], ['first', t('draw.panel.first')]], d.projection || '', (v) => commitDrawing(t('draw.undo.projection'), (dd) => {
         if (v) dd.projection = v; else delete dd.projection;
         // positions were chosen for the other side of the parent: let the layout place the views again
@@ -688,15 +725,23 @@ export function mountDrawingViews(h) {
       if (v) await loadWords(v);   // the words are read first, so the sheet is composed once in them
       commitDrawing(t('draw.settings.undo'), (dd) => { if (v) dd.language = v; else delete dd.language; });
     }))));
+    // MW.1136: new drawings of a part with configurations (or an assembly with parts) start with the configuration table
+    rows.push(named('auto-table', check(t('mw1136.settings.auto_table'), !!d.autoTable, (on) => {
+      if (!(ctx.asm ? ctx.asm.asm?.drawing : ctx.part.drawing)) { saveDefaults({ ...readDefaults(), autoTable: on ? true : undefined }); renderProps(); status(t('draw.settings.default_saved')); return; }   // no drawing yet: the drawing made next starts with it
+      commitDrawing(t('mw1136.settings.undo'), (dd) => { if (on) dd.autoTable = true; else delete dd.autoTable; }, { noTable: true });
+    })));
+    rows.push(el('p', { className: 'pc-note', style: wide }, t('mw1136.settings.auto_table_note')));
     const useDefault = named('use-default', btn(t('draw.settings.use_default'), () => { saveDefaults(d); status(t('draw.settings.default_saved')); }, 'pc-btn btn-line btn-xs-cc'));
     useDefault.style.cssText = 'grid-column:1 / -1; justify-self:start';
     rows.push(useDefault);
     rows.push(el('p', { className: 'pc-note', style: wide }, t('draw.settings.note')));
     // MW.161: tangent edges in every view of the drawing (a view can say otherwise, in its own panel)
-    if (!ctx.asm) {
-      rows.push(field(t('draw.tangent.label'), named('tangent', selectInput([['', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], d.tangent && d.tangent !== 'off' ? d.tangent : '', (v) => commitDrawing(t('draw.tangent.undo'), (dd) => { if (v) dd.tangent = v; else delete dd.tangent; })))));
+    {   // MW.1136: an assembly drawing has the setting too
+      rows.push(field(t('draw.tangent.label'), named('tangent', selectInput([['', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], d.tangent && d.tangent !== 'off' ? d.tangent : '', (v) => commitDrawing(t('draw.tangent.undo'), (dd) => { if (v) dd.tangent = v; else delete dd.tangent; }, { refetch: !!ctx.asm })))));
       if (d.tangent && st()?.data && !st().data.tangents) rows.push(tangentNone());
     }
+    // MW.1131: hidden (dashed) edges in every view of the drawing
+    if (!ctx.asm) rows.push(field(t('draw.hidden.label'), named('hidden-edges', selectInput([['', t('draw.hidden.on')], ['off', t('draw.hidden.off')]], d.hiddenEdges === 'off' ? 'off' : '', (v) => commitDrawing(t('draw.hidden.undo'), (dd) => { if (v) dd.hiddenEdges = 'off'; else delete dd.hiddenEdges; })))));
     // MW.256: the unit of every sheet of this drawing (part drawings; an assembly drawing stays in millimeters)
     const U = d.units || null, choice = DU.choiceOf(U);
     const own = U?.unit === 'own' ? U : DU.readOwnUnit(ctx.part?.ownUnit || (ctx.part?.sizeUnits?.unit === 'own' ? ctx.part.sizeUnits : null));   // 0.15 MW.745: the part's named unit
@@ -768,7 +813,7 @@ export function mountDrawingViews(h) {
       if (onCut) rows.push(el('p', { className: 'pc-note', style: 'grid-column:1 / -1' }, t('mw829.panel.no_label')));
     }
     if (v?.type === 'section' && v.line) rows.push(...crossRows(id, v));
-    if (!isDetail && !onCut) rows.push(field(t('draw.panel.view_scale'), named('view-scale', selectInput(scaleOptions(t('draw.panel.scale_sheet')), lay.scale ? String(SCALES.find((q) => M.sameScale(q, lay.scale))) : '', (x) => change(t('draw.undo.view_scale'), (dd) => M.setLayout(dd, id, { scale: pickScale(x), at: m ? [r3(m.x + m.w / 2), r3(m.y + m.h / 2)] : null }))))));
+    if (!isDetail && !onCut) rows.push(field(t('draw.panel.view_scale'), scaleSelect(t('draw.panel.scale_sheet'), lay.scale, 'view-scale', (x) => change(t('draw.undo.view_scale'), (dd) => M.setLayout(dd, id, { scale: x, at: m ? [r3(m.x + m.w / 2), r3(m.y + m.h / 2)] : null })))));
     if (v?.type === 'standard') rows.push(...orientationRows(id, v));   // MW.674
     if (parentOk(id, d) && basisOf(d, id)) {
       rows.push(field(t('mw674.panel.projected'), named('projected', selectInput([['', t('mw674.panel.projected_pick')], ...Object.keys(PROJ_SIDES).map((k) => [k, t('mw674.side.' + k)])], '', (x) => { if (x) addProjected(id, x); }))));
@@ -797,9 +842,17 @@ export function mountDrawingViews(h) {
       showSheet(x); selectView(made); status(t('draw.status.copied', { view: viewName(made) }));
     }))));
     // MW.161: tangent edges in this view (a flat pattern has none of its own to ask about)
-    if (!ctx.asm && v?.type !== 'flat' && !v?.cross) {
-      rows.push(field(t('draw.tangent.label'), named('view-tangent', selectInput([['', t('draw.tangent.sheet')], ['off', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], lay.tangent || '', (x) => change(t('draw.tangent.undo'), (dd) => M.setLayout(dd, id, { tangent: x || null }))))));
+    if (v?.type !== 'flat' && !v?.cross) {
+      rows.push(field(t('draw.tangent.label'), named('view-tangent', selectInput([['', t('draw.tangent.sheet')], ['off', t('draw.tangent.off')], ['thin', t('draw.tangent.thin')], ['on', t('draw.tangent.on')]], lay.tangent || '', (x) => change(t('draw.tangent.undo'), (dd) => M.setLayout(dd, id, { tangent: x || null }), !!ctx.asm)))));
       if (st().data && !st().data.tangents) rows.push(tangentNone());
+    }
+    // MW.1131: hidden (dashed) edges in this view (own key: layout.hidden means the view is off the sheet)
+    if (!ctx.asm && v?.type !== 'flat' && !v?.cross) {
+      rows.push(field(t('draw.hidden.label'), named('view-hidden-edges', selectInput([['', t('draw.hidden.sheet')], ['on', t('draw.hidden.on')], ['off', t('draw.hidden.off')]], lay.hiddenEdges || '', (x) => change(t('draw.hidden.undo'), (dd) => M.setLayout(dd, id, { hiddenEdges: x || null }))))));
+    }
+    // MW.1051: shown as lines, shaded with its lines, or shaded (a part's own views; a section, a detail or a flat pattern have no such choice)
+    if (!ctx.asm && M.canShade(d, id)) {
+      rows.push(field(t('draw.shade.label'), named('view-shade', selectInput([['', t('draw.shade.lines')], ['lines', t('draw.shade.with_lines')], ['only', t('draw.shade.only')]], M.shadeOf(d, id) || '', (x) => change(t('draw.undo.shade'), (dd) => M.setLayout(dd, id, { shade: x || null }))))));
     }
     // 0.14 MW.248: the part's reference bodies in this view, as phantom lines
     if (!ctx.asm && st().data?.references && st().data.views[id]?.reference) {

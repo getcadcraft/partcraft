@@ -4,7 +4,7 @@
  * krn-build.js calls it after every step and keeps the answer on the step's result (`made`); history-folders.js bodySteps reads it,
  * so that the history can show the steps of one body only. Nothing here touches the solids.
  *
- *   madeBy(f, before, after, look) → [{ id, from: [body ids] }]
+ *   madeBy(f, before, after, look) → [{ id, from: [body ids] }] with `.gone` = [ids of bodies that were before and are no more] (0.16 MW.1046)
  *     before / after: [{ id, b }] the bodies before and after step f (`b` is the solid: the same object = not touched)
  *     look(entry) → { names: [face names], volume, box: [..] } of its solid
  *
@@ -47,5 +47,8 @@ export function madeBy(f, before, after, look) {
     if (live.has(e.id) || used.has(e.id) || f.type === 'removebody') continue;
     for (const x of out) if (meet(look(e).box, look(after.find((a) => a.id === x.id)).box)) x.from.push(e.id);
   }
+  // 0.16 MW.1046: the ids that were there before and are in no later state (joined away, deleted, split off): `gone` is a property of the list
+  // (an array's own field, so what bodySteps reads, the entries, is the same); krn-build.js also keeps it on the result as `gone`
+  out.gone = before.filter((e) => !live.has(e.id)).map((e) => e.id);
   return out;
 }

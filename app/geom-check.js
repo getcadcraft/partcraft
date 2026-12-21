@@ -10,7 +10,7 @@
  *       fold        neighbour faces laid back over each other (angle between them under 1 degree, turned back)
  *       sliver      faces of no area, or so thin they are a line; worst = the smallest area
  *       loose       pieces (shells) not joined to the largest one; tris = every face of those pieces; count = pieces
- *       inverted    a closed piece turned inside out (negative volume and not a hollow inside another piece)
+ *       inverted    a closed piece turned inside out (negative volume and not a hollow inside another piece),
  *       open        edges with one face (edges = the edges; loops = the rims, each { edges, length })
  *       nonmanifold edges with more than two faces (as many faces one way as the other is not counted: parts meeting)
  *       flipped     edges whose two faces run the same way (a face turned the wrong way round)
@@ -105,20 +105,28 @@ export function checkBody(mesh, opts = {}) {
   out.closed = !openE.length && !nonman.length;
   let largest = 0; for (let s = 1; s < ns; s++) if (count[s] > count[largest]) largest = s;
 
-  const trisOf = (pred) => { const r = []; let n = 0; for (let t = 0; t < nt; t++) if (pred(t)) { n++; if (r.length < LIST_MAX) r.push(t); } return [n, r]; };
-  const add = (kind, n, extra) => { if (n) out.faults.push({ kind, count: n, ...extra }); };
+  const trisOf = (pred) => { const r = []; let n = 0, all = null; for (let t = 0; t < nt; t++) if (pred(t)) { n++; if (r.length < LIST_MAX) r.push(t); else (all || (all = r.slice())).push(t); } if (all) r.all = all; return [n, r]; };
+  // 0.16 MW.1141: the full triangle set of a fault stays on it (not listed, not copied) so groupByTag counts every one, not the first LIST_MAX
+  const add = (kind, n, extra) => {
+    if (!n) return;
+    const f = { kind, count: n, ...extra };
+    if (f.tris && f.tris.all) { Object.defineProperty(f, 'allTris', { value: f.tris.all, enumerable: false }); f.tris = f.tris.slice(0, LIST_MAX); }
+    out.faults.push(f);
+  };
   const listEdges = (hs) => hs.slice(0, LIST_MAX).map(edgeOf);
 
-  // loose pieces
-  if (ns > 1) {
-    const [, tl] = trisOf((t) => shellId[t] !== largest);
-    add('loose', ns - 1, { tris: tl, pieces: ns - 1 });
-  }
   // inverted: a closed piece with negative volume that is not a hollow inside another piece
   const invShells = [];
   for (let s = 0; s < ns; s++) if (!badShell[s] && vol[s] < -1e-12 * diag * diag * diag) invShells.push(s);
+  const hollow = (invShells.length && !quick && ns > 1) ? hollowShells(P, I, nt, shellId, invShells) : new Set();
+  // loose pieces (0.16 MW.1086: a hollow is a cavity of the body, not a loose piece). A right-way-out piece inside another stays loose here:
+  // geom-heal.js reads it as a hollow wound the wrong way and turns it.
+  if (ns > 1) {
+    const [, tl] = trisOf((t) => shellId[t] !== largest && !hollow.has(shellId[t]));
+    let nl = 0; for (let s = 0; s < ns; s++) if (s !== largest && !hollow.has(s)) nl++;
+    if (nl) add('loose', nl, { tris: tl, pieces: nl });
+  }
   if (invShells.length) {
-    const hollow = (!quick && ns > 1) ? hollowShells(P, I, nt, shellId, invShells) : new Set();
     const real = invShells.filter((s) => !hollow.has(s));
     if (real.length) { const set = new Set(real); const [, tl] = trisOf((t) => set.has(shellId[t])); add('inverted', real.length, { tris: tl }); }
   }
@@ -160,6 +168,21 @@ export function checkBody(mesh, opts = {}) {
   // order as listed
   out.faults.sort((x, y) => KINDS.indexOf(x.kind) - KINDS.indexOf(y.kind));
   return out;
+}
+
+/**
+ * Group a fault's triangles by a tag per triangle (0.16 MW.1141). tagOf(t) → any value (a face number, a string) or null/undefined/-1
+ * for a triangle with no tag; those go in one group with tag null. Counts every triangle of the fault (allTris when the fault kept the
+ * full set; otherwise its tris). Returns [{ tag, count, tris }] biggest first, the untagged group last; tris is the first LIST_MAX of the group.
+ */
+export function groupByTag(fault, tagOf) {
+  const all = fault.allTris || fault.tris || [], by = new Map();
+  for (const t of all) {
+    let g = tagOf(t); if (g === undefined || g === -1) g = null;
+    let e = by.get(g); if (!e) by.set(g, e = { tag: g, count: 0, tris: [] });
+    e.count++; if (e.tris.length < LIST_MAX) e.tris.push(t);
+  }
+  return [...by.values()].sort((a, b) => (a.tag === null) - (b.tag === null) || b.count - a.count);
 }
 
 /** Points equal within tol become one. Returns { P, I } with the triangle order kept (no triangle is dropped). */

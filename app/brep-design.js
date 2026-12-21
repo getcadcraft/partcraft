@@ -214,21 +214,32 @@ export function installDesign(FEATURES, lib) {
 
   // ---------------------------------------------------------------- shared OCCT helpers
   /** Boolean of A with tools keeping face names (same rule as brep.js applyTools). kind 'fuse' | 'cut' | 'common'. */
-  function combine(ctx, kind, A, namesA, tools) {
+  function combine(ctx, kind, A, namesA, tools, opts = null) {
     const { oc, T, H } = ctx;
     const mk = T(kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse() : kind === 'cut' ? new oc.BRepAlgoAPI_Cut() : new oc.BRepAlgoAPI_Common());
     mk.SetArguments(H.shapeList([A]));
     mk.SetTools(H.shapeList(tools.map((t) => t.shape)));
     mk.SetRunParallel(false);
+    if (opts && opts.tol > 0) mk.SetFuzzyValue(opts.tol);   // 0.16 MW.1188: Combine's Tolerance (mm); without it the boolean is built exactly as before
     try { mk.Build(H.prog()); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); }
     if (!mk.IsDone() || mk.HasErrors()) fail(t('model.brep_design.boolean_failed'));
+    // 0.16 MW.1188: Merge faces of the result: faces of one surface that touch become one (the history follows them, so a face keeps its name)
+    const merge = !!(opts && opts.merge);
+    if (merge) { try { mk.SimplifyResult(true, true, 1e-9); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); } }
     const shape = T(mk.Shape());
     const names = new SMap(H.hash);
+    const area = new SMap(H.hash);   // merge only: the area of the input face a result face's name came from (the larger part's name wins)
+    const areaOf = (face) => { const gp = T(new oc.GProp_GProps()); oc.BRepGProp.SurfaceProperties(face, gp, false, false); return gp.Mass(); };
+    const give = (m, name, a) => {
+      if (merge) { const had = area.get(m); if (had !== undefined && had >= a) return; area.set(m, a); }
+      names.set(m, name);
+    };
     for (const src of [namesA, ...tools.map((t) => t.names)]) {
       for (const [face, name] of src.entries()) {
         if (mk.IsDeleted(face)) continue;
+        const a = merge ? areaOf(face) : 0;
         const mods = H.list(mk.Modified(face));
-        if (mods.length) for (const m of mods) names.set(m, name); else names.set(face, name);
+        if (mods.length) for (const m of mods) give(m, name, a); else give(face, name, a);
       }
     }
     mk.Clear();

@@ -8,9 +8,11 @@ import { t } from './i18n.js';
 import * as TP from './drawing-template.js';
 import { MAX_BYTES } from './sketch-svg.js';
 import { loadWords } from './drawing-lang.js';
+import { mountBorderEdit } from './drawing-border-edit-ui.js';   // MW.1078
 
 export function mountTemplates({ ctx, el, btn, status, ask, download, drawingOf, commitDrawing, renderProps }) {
   let user = null, picked = '', typed = '', report = null;   // what the last border read said, shown in the panel
+  const BE = mountBorderEdit({ ctx, btn, status, drawingOf, commitDrawing, renderProps });   // MW.1078: Edit border…
   const list = () => (user ||= TP.loadUser());
   const keep = (l) => { user = l; return TP.saveUser(l); };
   const danger = 'pc-btn btn-line btn-danger btn-xs-cc';
@@ -130,6 +132,7 @@ export function mountTemplates({ ctx, el, btn, status, ask, download, drawingOf,
   }
 
   function removeBorder() {
+    BE.leave(true);
     report = null;
     commitDrawing(t('draw.border.undo_remove'), (d) => { delete d.border; });
     ctx.sheetView?.svg.focus({ preventScroll: true });   // this button is gone: keys (Undo) go to the sheet, not to whatever box took its place
@@ -162,7 +165,9 @@ export function mountTemplates({ ctx, el, btn, status, ask, download, drawingOf,
       el('p', { className: 'pc-note', dataset: { borderState: b ? (sheet?.ownBorder || 'drawn') : 'none' } }, b ? t(sheet?.ownBorder === 'shape' ? 'draw.border.other_shape' : 'draw.border.using', { name: b.name || 'SVG', w: +b.w.toFixed(1), h: +b.h.toFixed(1) }) : t('draw.border.none')),
       el('div', { className: 'pc-actions' },
         act('draw.border.from_svg', () => pickBorder(), null, { borderRead: '1' }),
-        ...(b ? [act('draw.border.remove', () => removeBorder(), null, { borderRemove: '1' })] : [])),
+        ...(b ? [act('draw.border.remove', () => removeBorder(), null, { borderRemove: '1' })] : []),
+        ...(b && BE.button() ? [BE.button()] : [])),
+      ...(BE.block() ? [BE.block()] : []),
       ...(report ? [el('p', { className: 'pc-note', dataset: { borderReport: '1' } }, report)] : []),
       el('p', { className: 'pc-note' }, t('draw.border.fields', { list: '{title} {drawn_by} {date} {scale} {sheet} {material} {number} {revision} {company}' })));
   }

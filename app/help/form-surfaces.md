@@ -39,7 +39,7 @@ The **Modify** buttons in the panel work on the selection:
 | Button | What it does |
 |---|---|
 | {{ui:Extrude}} | Picked faces move out by **Extrude distance**, along their normals, with new side faces. Picked open edges grow new faces outward. |
-| {{ui:Edge loop}} / Insert edge loop | Splits the ring of four-sided faces that crosses the picked edge, halfway along. More loops give tighter curves. |
+| {{ui:Edge loop}} / Insert edge loop | Splits the ring of four-sided faces that crosses the picked edge. Pick an edge, press the tool, then place the loop (see below). Press {{key:Enter}} at once to cut halfway. More loops give tighter curves. |
 | Insert point | Adds a corner in the middle of the picked edge. |
 | Subdivide | Splits each picked face into four-sided faces around its middle. |
 | Bridge | Joins two picked faces, or two openings (pick one open edge on each), with a tube of faces. Both need the same number of edges. |
@@ -60,6 +60,7 @@ The **Modify** buttons in the panel work on the selection:
   - Tick **Keep the other side** before choosing, to keep the side behind the plane.
   - A face of the cage that the plane crosses is split there, so it can end up with three or five corners. A corner very close to the plane is moved onto it. A plane that does not reach the cage is refused. A cage has one mirror plane at a time.
   - A part with a form mirrored about a reference plane, or about any plane other than X, Y or Z, needs this version of PartCraft or later to open.
+- **Placing an edge loop.** With one edge picked, {{ui:Edge loop}} shows the line the loop would follow over the cage and puts a dot at the end of the edge the distance is measured from. Move the pointer along the picked edge and the line slides with it; near the middle it snaps there, and it never gets closer than 2 % to an end. The box in the panel shows the distance in the part's unit. Click to cut where the line is, or type a number and press {{key:Enter}}: a plain number is a distance from the marked end, and a number with **%** (for example `25%`) is a share of the edge. A distance as long as the edge, or longer, is refused in words. {{key:Esc}} leaves the step and nothing is cut. The loop sits at the same share of every edge it crosses, not at the same distance, so on a ring of different edge lengths only the picked edge gets the typed distance. A ring stops at a face that is not four-sided; the line is drawn only as far as the cut will go. With symmetry on, the loop is made on both sides.
 - {{ui:Display}} switches between **Smooth** (the surface the feature will be) and **Box** (the cage faces themselves).
 - **Analysis**: **Zebra stripes** reflect a striped light from the current view. They bend smoothly across a smooth surface and break at a crease. **Mean curvature** shades convex areas red, concave areas blue and flat areas white. It is measured on the displayed mesh with the cotangent formula, so it is a guide, not a measurement.
 
@@ -68,7 +69,11 @@ The **Modify** buttons in the panel work on the selection:
 - **Check exact** converts the cage in the exact kernel without changing your part. It reports how many B-spline patches the cage makes, how many are exact, and whether the result is a closed, valid solid and its volume.
 - {{ui:Finish}} adds a *Form* feature to the history, or updates the form you were editing, and takes you back to Design. A closed cage becomes a solid. Its **Operation** in the Design panel can be New body, Join, Cut or Intersect. An open cage becomes a surface body.
 - To change a form later, select it in the history and click **Edit in Form**. The built body is hidden while you edit its cage.
-- **Discard** throws the cage away without touching the history.
+- **Discard** throws the cage away without touching the history. When you are editing a form that was already finished, the button reads **Cancel**: it asks only if you changed the cage, and then the part is exactly as it was (the same solid, no history step, the file not marked as changed).
+
+## Open a Form again
+
+Double-click any face a form made in Design, or select the form and click **Edit in Form**: the Form workspace opens with that cage. Change it and click {{ui:Finish}} to update the same form feature (no second one), or click **Cancel** to leave it as it was. Features built on the form, such as a fillet on one of its edges, are rebuilt when you finish. A double-click on a face of any other feature does what it always did.
 
 ## What is exact and what is approximated
 

@@ -15,7 +15,7 @@
  */
 import * as V from './vec.js';
 import { tubeProfiled } from './shape.js';
-import { tubeSpecs, tubeOutline, tubePoints } from './tube-profile.js';   // 0.15 MW.667
+import { tubeSpecs, tubeOutline, tubePoints, tubeRounded, tubeLoop } from './tube-profile.js';   // 0.15 MW.667
 
 const KIND_ORDER = ['corner', 'circle', 'mid', 'arcmid', 'face'];
 
@@ -110,7 +110,10 @@ export function shapeOutline(f) {
     case 'box': { const r = f.centred === false ? rect(f.length, f.width, 0, 0) : rect(f.length, f.width); return prism(r, r, H); }
     case 'cylinder': return round(f.diameter / 2, f.diameter / 2, H);
     case 'cone': return round(f.diameter / 2, f.diameter2 / 2, H);
-    case 'tube': if (tubeProfiled(f)) {   // 0.15 MW.667: each outline at both ends, and four uprights
+    case 'tube': if (tubeRounded(f)) {   // 0.16 MW.1026: the one loop at both ends
+      const p = tubePoints(tubeLoop(f), 48);
+      return [closedAt(p, 0), closedAt(p, H)];
+    } else if (tubeProfiled(f)) {   // 0.15 MW.667: each outline at both ends, and four uprights
       const { outer, inner } = tubeSpecs(f);
       return [outer, ...(inner ? [inner] : [])].flatMap((spec, i) => {
         const p = tubePoints(tubeOutline(spec, i ? 'inner' : 'side'), 48);
@@ -127,6 +130,12 @@ export function shapeOutline(f) {
     case 'sphere': case 'ellipsoid': {
       const a = f.diameter / 2, b = (f.kind === 'sphere' ? f.diameter : f.diameter2) / 2, c = (f.kind === 'sphere' ? f.diameter : f.height) / 2;
       return [ring(a, b), ring(a, c).map(([u, w]) => [u, 0, w]), ring(b, c).map(([v, w]) => [0, v, w])];
+    }
+    case 'dome': {   // 0.16 MW.1138: the base circle and two arcs up to the top, as the mesh builds them
+      const a = f.diameter / 2, R = f.form === 'ellipsoid' ? 0 : (a * a + H * H) / (2 * H), th0 = Math.atan2(a, R - H);
+      const arcAt = (ang) => Array.from({ length: 25 }, (_, i) => { const q = i / 24; return f.form === 'ellipsoid' ? [a * Math.cos(q * Math.PI / 2), H * Math.sin(q * Math.PI / 2)] : [R * Math.sin(th0 * (1 - q)), H - R + R * Math.cos(th0 * (1 - q))]; }).map(([u, w]) => (ang ? [0, u, w] : [u, 0, w]));
+      const mirror = (pts) => [...pts.map(([x, y, z]) => [-x, -y, z]), ...pts.slice(0, -1).reverse()];
+      return [ring(a, a, 0), mirror(arcAt(0)), mirror(arcAt(1))];
     }
     case 'torus': {
       const R = f.diameter / 2, r = f.diameter2 / 2;

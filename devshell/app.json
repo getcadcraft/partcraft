@@ -28,7 +28,6 @@
         "great-vibes-font": "1",
         "h5wasm": "0.10.3",
         "kalam-font": "1",
-        "kiri-moto": "4.7.3",
         "liberation-fonts": "2.1.5",
         "manifold-3d": "3.5.4",
         "noble-ciphers": "2.4.0",
@@ -53,7 +52,7 @@
     },
     "origin": "https://getcadcraft.com",
     "packed": {
-        "at": "2026-12-18T00:36:29Z",
-        "build": "0.15.1"
+        "at": "2026-12-21T21:20:28Z",
+        "build": "0.16"
     }
 }

@@ -60,7 +60,7 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     for (const t of stamp.texts) ents.push(textEnt(t, ent));
   }
   let phantom = null, center = null, cutting = null;
-  for (const s of sheet.strokes || []) {
+  for (const s of [...(sheet.strokes || []), ...(sheet.shadeLines || [])]) {   // MW.1051: a view shown as its picture only still has its lines here
     if (!s.segs || !s.segs.length) continue;
     if (s.tangent) {   // MW.161: tangent edges stay with the visible edges' layer, in their own thin phantom line
       const on = s.kind ? KIND_LAYER[s.kind] : KIND_LAYER.visible;   // MW.654: colored tangent edges have their own layer

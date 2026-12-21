@@ -27,7 +27,7 @@ A twist at one end only: a box 20 by 20 by 60, Twist 45° with **From** 40 and *
 |---|---|---|
 | Twist | Turns each section about the axis, a little more along the way. The section at **From** stays, the section at **To** is turned by the angle, and everything beyond turns with it | Angle in degrees, up to ±3600 |
 | Taper | The section shrinks (or grows) evenly from **From** to **To**; beyond it the section keeps its new size | Factor 0.01 to 100 (0.5 halves the far end) |
-| Bend | The axis becomes an arc between the limits and the part beyond goes on straight at the new angle. The part must be thinner than the bend radius | Angle in degrees, up to ±350; **Bend direction** turns the side it curls to |
+| Bend | The axis becomes an arc between the limits and the part beyond goes on straight at the new angle. The part must be thinner than the bend radius | Angle in degrees, up to ±350, or a radius (see "Bend by a radius, or round an axis"); **Bend direction** turns the side it curls to |
 | Bulge | The middle between the limits swells (or narrows) smoothly. Both limits keep their shape and there is no step | Factor 0.05 to 100 (1.5 is half as wide again in the middle) |
 | Stretch | The part between the limits is made longer or shorter and thinner or thicker so its volume stays; what lies beyond moves along | Length factor 0.55 to 100 |
 | Flow along a curve | The body is laid along a curve you pick instead of a straight axis, so a straight bar becomes a bent handle or a ring (see below) | Twist from the start of the curve to its end, in degrees (0 = none) |
@@ -57,16 +57,27 @@ With the Deform selected, three round markers show in the 3D view: two on the ax
 |---|---|
 | Kind | Twist, Taper, Bend, Bulge or Stretch. Changing it sets a usual amount for that kind |
 | Axis | A main axis, an Axis reference, a plane's normal or a sketch line. To use the normal of a flat face through its middle, click that face in the view first and then choose {{ui:Deform}}: the step starts with that axis (shown as the picked direction). Clicking the end face of a box and choosing Deform twists about the box's own length |
+| Bend by (Bend only) | **Angle** or **Radius**. On Radius the amount line is the radius, in the part's unit, and a quiet line under it shows the angle that follows. Switching keeps the body where it is: the radius that gives the present angle is filled in, and back |
 | Angle / Factor | By kind, see the table. Takes a parameter or an equation |
 | From, To | Where the change starts and ends, in mm along the axis from the near end of the body. Takes a parameter or an equation. Limits outside the body change nothing and the step says so |
 | Fineness | The longest edge along the axis inside the limits after the body is split so it can move smoothly. 0 chooses it from the size of the change (about 3° of twist or bend a step) |
+
+## Bend by a radius, or round an axis
+
+A bend can be given by its **radius** instead of its angle. Set **Bend by** to Radius and type the radius; the angle follows: the length between **From** and **To**, divided by the radius (a symmetric bend takes half the angle on each side and keeps the same radius). Changing **From** or **To** keeps the radius, so the bar bends over a shorter or longer stretch and the rest runs on straight. The radius takes a parameter or an equation like From and To.
+
+To wrap the body round something already in the model, press **Wrap around an axis** and click a straight model edge or an Axis reference in the view. It must be square to the bend's axis (within 1°) and beside the body, not through it. The radius becomes the distance to that line, and **Bend direction** turns so the bend curls toward it. This is one undo step. Esc leaves the pick with nothing changed. The line is used once: it is not stored, and the bend does not follow it if you move it later.
+
+Example: a strip 2 thick, 20 wide and 100 long, and a pin of 15 mm radius beside it. Add Deform, Bend, press Wrap around an axis and click the pin's center line: the strip curls round the pin and the radius reads the distance from the bend's axis to that line, 16 mm here. Radius 16 over To 100 needs a bend of 358.1°, which is refused, so set **To** 80: the strip wraps 286.5° and the last 20 mm run on straight. Change the radius to 25 and the strip opens up.
+
+A bend by radius has no amount marker in the view; **From** and **To** still have theirs and keep the radius when dragged. The saved step also holds the angle, so an earlier release opens it as a plain angle bend.
 
 ## What to know
 
 - The result is a **faceted** body. The step runs on the body as triangles and curved faces are not kept exact; later steps (a hole, a cut, another Deform) see an ordinary body. With the Exact Solids add-on on, this step is built by the default kernel and the history says so.
 - The body is split along the axis inside the limits, so it gets more triangles. A step that would pass 400 000 triangles is refused in words: raise the Fineness or shorten the limits.
 - Faces: an end face that is still flat (a turned or bent end) stays a flat face with its name. A wall that is no longer flat loses its name, so a later step that needs a flat face there is refused with a message.
-- Refused in words: a bend whose radius is smaller than the part, a result that folds through itself, a stretch below 0.55, limits in the wrong order.
+- Refused in words: a bend whose radius is smaller than the part (when you typed a radius, it says to use a larger radius or a thinner part), a radius that needs more than 350° (the words name the angle it would take and the shortest radius that fits), a wrap line that is not square to the bend's axis or that crosses it, a result that folds through itself, a stretch below 0.55, limits in the wrong order.
 - The step works on the body so far, one body a part.
 
 Not built: exact curved faces after a deform, deforming one face only, and a flow that pulls the body onto a surface instead of a curve. Flow along a curve whose curve passes through the body itself, and very long curves, are not tested. A body of several hundred thousand triangles and a fillet after a deform are not tested yet.

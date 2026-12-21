@@ -140,7 +140,7 @@ export function toggleDriven(editor, id) {
 
 /** 0.13 MW.7: the panel of each picked text: words, font, style, size, place, angle, alignment. Every change is one undo step and goes
  *  through editor.editText (the font loads first when the letters change). h: { sk, ids, editor, numInput, selectInput, renderProps }. */
-export function textBlocks({ sk, ids, editor, numInput, selectInput }) {
+export function textBlocks({ sk, ids, editor, numInput, selectInput, textLink = null }) {   // textLink(id, 'text' | 'font'): the link control of words / font (0.16 MW.1149)
   const out = [];
   for (const id of ids) {
     const r = TX.textById(sk, id);
@@ -153,14 +153,18 @@ export function textBlocks({ sk, ids, editor, numInput, selectInput }) {
     // MW.702: the font list writes these words and stays open while they are typed. Applying redraws the panel (and would take the
     // list with it), so words left with the list open are applied when it closes.
     let waiting = false;
-    const fonts = textFontPicker({ el, id: 'pc-text-font-' + id, label: t('app.sketch.text.font'), font: r.font, family: r.family || '', file: r.file || '', fileName: r.fileName || '', files: partFontFiles(), onPick: (changes) => editor.editText(id, changes),
+    const fonts = textFontPicker({ el, id: 'pc-text-font-' + id, label: t('app.sketch.text.font'), font: r.font, family: r.family || '', file: r.file || '', fileName: r.fileName || '', files: partFontFiles(), onPick: (changes) => editor.editText(id, changes), onTry: (c) => editor.tryTextFont?.(id, c),
       sample: () => words.value, keep: (n) => n === words, onClose: () => { if (waiting) { waiting = false; apply(); } } });
-    words.addEventListener('input', () => fonts.refreshSample());
+    words.addEventListener('input', () => { editor.tryTextFont?.(id, null); fonts.refreshSample(); });   // MW.1118: typing clears a try showing (the words it was made from changed)
     words.addEventListener('change', () => { if (fonts.isOpen()) waiting = true; else apply(); });
+    const wordsLink = textLink ? textLink(id, 'text') : null, fontLink = textLink ? textLink(id, 'font') : null;
+    if (wordsLink?.dataset.linked) { words.readOnly = true; words.title = t('param.link.words_follow', { name: wordsLink.dataset.name }); }
     const rows = [
       el('div', { className: 'pc-dimrow' }, el('label', { htmlFor: words.id }, t('app.sketch.text.words')), words),
+      ...(wordsLink ? [el('div', { className: 'pc-dimrow' }, el('span', { className: 'pc-muted' }, t('param.link.words')), wordsLink)] : []),
       el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { textApply: id }, onclick: apply }, t('app.sketch.text.apply'))),
       el('div', { className: 'pc-dimrow' }, el('label', { htmlFor: `pc-text-font-${id}-btn` }, t('app.sketch.text.font')), fonts.root),
+      ...(fontLink ? [el('div', { className: 'pc-dimrow' }, el('span', { className: 'pc-muted' }, t('param.link.font')), fontLink)] : []),
     ];
     // MW.708: a font file from disk, always offered (the answer where the browser cannot list the computer's fonts)
     const pickFile = el('input', { type: 'file', accept: '.ttf,.otf,font/ttf,font/otf', hidden: true, dataset: { textFontFile: id } });

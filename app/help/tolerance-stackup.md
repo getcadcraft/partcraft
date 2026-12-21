@@ -3,7 +3,7 @@ title: Tolerance stack-ups
 summary: Pick a chain of faces through the parts of an assembly and see how much the gap at its end can vary, worst case and RSS, with the dimensions that matter most ranked first.
 section: tasks
 order: 72
-keywords: tolerance stack-up, stackup, tolerance analysis, tolerance chain, dimension chain, loop, gap, clearance, worst case, rss, root sum square, statistical tolerancing, contributors, sensitivity, gd&t, general tolerance, iso 2768
+keywords: drawing dimension tie, follows the drawing, accept changes, tolerance stack-up, stackup, tolerance analysis, tolerance chain, dimension chain, loop, gap, clearance, worst case, rss, root sum square, statistical tolerancing, contributors, sensitivity, gd&t, general tolerance, iso 2768
 ---
 
 A **stack-up** adds up the dimensions along a chain through several parts to see how much a result — usually a gap — can vary when each part is made anywhere inside its tolerances.
@@ -26,6 +26,17 @@ Each link has an **upper** and a **lower** deviation (for example +0.1 and −0.
 - **General tolerance**: the part's title block Tolerance field (see [Drawing to PDF](topic:drawing-pdf)), when it reads ±0.1, +0.2/-0.1 or ISO 2768-f, -m, -c or -v (ISO 2768-1 linear tolerances, by the link's size). A part's general tolerance is used straight away when the chain is picked.
 - **GD&T**: any feature control frame on the part's drawing. Position, profile and runout zones give ± half the tolerance. An orientation or form tolerance usually lies inside the size tolerance already: add it only where the chain meets the controlled surface. With Ⓜ or Ⓛ the zone is taken at its stated size; the bonus tolerance is not counted.
 - **Typed**: any numbers you type.
+- **Drawing dimension**: one entry for each level, upright or aligned dimension of the part's drawing that carries a plus/minus, limits or ± tolerance, for example "Drawing dimension 40 +0.1 / −0.05". Choose it and the link takes that size and tolerance, and the row says **follows the drawing**.
+
+## Tie a link to a drawing dimension
+
+A link on a part (made by two picks on the same part) can follow a dimension on that part's drawing. Choose the dimension under {{ui:Source}}. If the dimension's size and the link's size differ by more than 0.01 mm the size of the dimension is taken and the status line says so; if they differ by more than 10 % it also warns that the dimension may not be the one the link runs along (you chose it, so it is not refused).
+
+- **What follows:** the size (measured by the drawing from the part as it is built in the assembly, in millimeters whatever unit the drawing shows) and the tolerance (± value, plus/minus deviations or limits). The link keeps its own sign and direction; angular tolerances are not read, and fit codes such as H7 are not read either.
+- **Looking changes nothing.** When the drawing or the part has changed since the stack was saved, a line above the table says what moved ("1 link changed since this stack was saved: …") and the results use the new numbers. The stored numbers are brought up to date with your next edit of that stack, or at once, as one step for {{key:Mod+Z}}, with {{ui:Accept changes}}.
+- **The dimension is gone** (deleted, or a different kind of tolerance now): the link keeps its last numbers and the row says so. Choose a source again, or type a number. **Cannot be measured** (the dimension has lost its place on the part): the tolerance follows, the size stays as stored, and the row says so.
+- **Typing a number** into the size or a deviation turns the link back to Typed.
+- **Not followed:** general tolerance and GD&T are copied once, as before. A part's drawing with the sheet-metal flat pattern view, or the exact-kernel test mode, does not give the size: then only the tolerance follows and the row says "tolerance follows the drawing". An older PartCraft opens a file with a tied link as a link with typed numbers.
 
 ## Read the results
 

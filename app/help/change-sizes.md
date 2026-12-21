@@ -55,6 +55,16 @@ Sizes move in the same steps of a tenth of their size (a pattern's spacing in wh
 
 Or click into the box beside an arrow, type a value (or `=` and an equation) and press {{key:Enter}}. There is no arrow on an Extrude that goes **Through all** or up to a face, or on a value an equation drives: change those on the right.
 
+## Show sizes on click
+
+In {{ui:Settings}}, tick {{ui:Show sizes on click}} (off at the start). Then a click on a face or an edge shows the sizes of the feature that made it, without selecting it: the arrows with their boxes (an Extrude's depth, a Fillet's radius, and so on, as above) and the dimensions of its sketch as boxes standing on the sketch plane, such as the **40** and **25** of a rectangle. Properties keeps showing the face you clicked.
+
+- Click a number, type a new one (or `=` and an equation) and press {{key:Enter}}. It goes the same way as a change in the Properties panel: the same limits, one undo step, and if the part cannot be built with it the old number comes back and the status line says why. {{key:Esc}} keeps the old number.
+- A dimension in brackets is a reference dimension: it shows a size and drives nothing, so its box cannot be edited.
+- When several features use one sketch, a change to its dimension moves all of them.
+- A click on a line of a finished sketch that no feature uses yet (one drawn in the model) shows that sketch's dimensions, such as the **30** and **12** of a rectangle, to change the same way. A sketch a feature uses is not drawn; click that feature's faces instead. A sketch set not to be picked shows nothing.
+- A click on empty space, or on a face of another feature, takes the sizes away or moves them. The boxes are hidden while a sketch is open or a command runs. A body that came from an imported file shows nothing.
+
 ## The numbers that drive a part
 
 | Where | What you can change |

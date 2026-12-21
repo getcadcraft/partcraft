@@ -14,11 +14,13 @@
  */
 import * as P from './part.js';
 import { edgeRef } from './brep.js';
-import { pointXY, newSketch } from './sketch.js';
+import { pointXY, newSketch, profile } from './sketch.js';
 import { outlineRectangle } from './sheet-profile.js';
 import * as V from './vec.js';
-import { SHEET_LABELS, SHEET_TYPE_LIST, RELIEFS, HEMS, CORNERS, SEAMS, SEAM_RELIEFS, TABLE_KINDS, SHEET_STARTS, sheetOf, parseTableText, tableText, cleanTable, orderBends, moveBend, bendTableCsv, LIMITS, freeSegment, SEGMENTS_MAX } from './sheetmetal.js';
+import { SHEET_LABELS, SHEET_TYPE_LIST, RELIEFS, HEMS, CORNERS, SEAMS, SEAM_RELIEFS, TABLE_KINDS, SHEET_STARTS, sheetOf, parseTableText, tableText, cleanTable, orderBends, moveBend, bendTableCsv, bendOf, LIMITS, freeSegment, SEGMENTS_MAX } from './sheetmetal.js';
 import { FORM_SHAPES, formDefaults } from './sheet-form.js';
+import { allForms, getForm } from './sheet-forms-own.js';   // 0.16
+import { saveAsForm, openFormsWindow } from './sheet-forms-own-ui.js';
 import { dxfFlat } from './export.js';
 import { dxf2000Flat } from './dxf2000-export.js';   // DC.125
 import { t } from './i18n.js';
@@ -51,7 +53,7 @@ export function installSheetUI(host) {
   function freeSketch() {
     const part = host.part, sel = host.sel;
     if (sel?.kind === 'feature') { const f = P.featureById(part, sel.id); if (f?.type === 'sketch') return f.id; }
-    const used = new Set(part.features.flatMap((f) => [f.sketch, f.profile]).filter((v) => typeof v === 'string'));
+    const used = new Set(part.features.flatMap((f) => [f.sketch, f.profile, f.outline]).filter((v) => typeof v === 'string'));
     const c = part.features.slice(0, P.builtCount(part)).filter((f) => f.type === 'sketch' && !used.has(f.id) && f.sketch.entities.some((e) => e.type !== 'point' && !e.construction));
     return c.length ? c[c.length - 1].id : null;
   }
@@ -88,7 +90,12 @@ export function installSheetUI(host) {
       return { sketch };
     }
     if (type === 'sheetform') {   // 0.15: a sketch of points on a flat wall
-      const pts = (g) => g.type === 'sketch' && g.sketch.entities.some((e) => e.type === 'point' && !e.construction);
+      const pts = (g) => {   // a sketch with a free point (one no line, arc or circle uses): a sketch of an outline is not a sketch of places
+        if (g.type !== 'sketch') return false;
+        const used = new Set();
+        for (const e of g.sketch.entities) if (e.type !== 'point') for (const v of Object.values(e)) if (typeof v === 'string') used.add(v);
+        return g.sketch.entities.some((e) => e.type === 'point' && !e.construction && !used.has(e.id));
+      };
       const sel = host.sel?.kind === 'feature' ? P.featureById(part, host.sel.id) : null;
       const c = part.features.slice(0, P.builtCount(part)).filter(pts);
       const sk = sel && pts(sel) ? sel : c[c.length - 1];
@@ -343,11 +350,39 @@ export function installSheetUI(host) {
       : host.btn(t('sheet.prof.new'), () => makeOutline(f), 'pc-btn btn-line btn-xs-cc', { dataset: { sheetOutlineNew: '1' } })));
   }
 
+  // ---------------------------------------------------------------- 0.16: one flange's own unfold figure
+  const anglesDiffer = (f) => !!f.segments && f.segments.some((s) => Math.abs(s.angle - f.segments[0].angle) > 1e-9);
+  function setUnfold(f, mode) {
+    if (mode === 'allowance' && anglesDiffer(f)) { host.status(t('sheet.ownbend.err.angles'), true); host.renderProps(); return; }
+    const part = host.part, sheet = sheetOf(part, P.indexOf(part, f.id));
+    set(f, t('sheet.ownbend.undo'), (g) => {
+      // equations on a figure that goes away go with it (the same undo step)
+      const links = host.part.params?.links;
+      if (links) host.part.params.links = links.filter((l) => !(mode !== 'k' && l.target === g.id + '.ownK') && !(mode !== 'allowance' && l.target === g.id + '.ownBa'));
+      if (mode !== 'k') delete g.ownK;
+      if (mode !== 'allowance') delete g.ownBa;
+      if (mode === 'sheet') { delete g.unfold; return; }
+      g.unfold = mode;
+      // the figure starts where the bend is now, so choosing changes (next to) nothing until it is typed over
+      if (mode === 'k') g.ownK = sheet?.k ?? 0.44;
+      else {
+        const theta = (g.segments ? g.segments[0].angle : g.angle) * Math.PI / 180;
+        g.ownBa = +(sheet ? bendOf(sheet, theta, sheet.r ?? 0).ba : theta).toFixed(4);
+      }
+    });
+  }
+  function ownBendRows(f, grid) {
+    grid.push(...host.field(t('sheet.ownbend.label'), host.selectInput(['sheet', 'k', 'allowance'].map((k) => [k, t('sheet.ownbend.' + k)]), f.unfold || 'sheet', (v) => setUnfold(f, v))));
+    if (f.unfold === 'k') grid.push(...host.field(t('sheet.ownbend.k_field'), host.numInput(f.ownK, (v) => set(f, t('sheet.ownbend.undo'), (g) => { g.ownK = v; }), { min: LIMITS.k[0], max: LIMITS.k[1], kind: 'number', key: f.id + '.ownK' })));
+    if (f.unfold === 'allowance') grid.push(...host.field(t('sheet.ownbend.ba_field'), host.numInput(f.ownBa, (v) => set(f, t('sheet.ownbend.undo'), (g) => { g.ownBa = v; }), { min: LIMITS.ownBa[0], max: LIMITS.ownBa[1], key: f.id + '.ownBa' })));
+  }
+
   // ---------------------------------------------------------------- the flat pattern (P17)
   let flat = null;   // { regen, result } | { regen, error } | { regen, busy }
   const fmt = (v) => String(+v.toFixed(3));
   const bendWords = (b) => t(b.up ? 'sheet.flat.bend_up' : 'sheet.flat.bend_down', { name: b.name, angle: fmt(b.angle), r: fmt(b.r) })
-    + (b.ba === undefined ? '' : ' ' + (b.deduction === null || b.deduction === undefined ? t('sheet.flat.bend_ba', { ba: fmt(b.ba) }) : t('sheet.flat.bend_ba_bd', { ba: fmt(b.ba), bd: fmt(b.deduction) })));
+    + (b.ba === undefined ? '' : ' ' + (b.deduction === null || b.deduction === undefined ? t('sheet.flat.bend_ba', { ba: fmt(b.ba) }) : t('sheet.flat.bend_ba_bd', { ba: fmt(b.ba), bd: fmt(b.deduction) })))
+    + (b.from === 'own-k' ? ' ' + t('sheet.flat.own_k', { k: String(+b.ownK.toFixed(4)) }) : b.from === 'own-ba' ? ' ' + t('sheet.flat.own_ba') : '');
   // 0.14 MW.399: the bend order is kept on the feature that starts the sheet; it changes no geometry, so a flat made before a
   // change of the order (or its undo or redo) is still the flat: the key is the part without its bend order.
   const startOf = () => host.part.features.find((f) => SHEET_STARTS.includes(f.type) && !f.suppressed) || null;
@@ -397,6 +432,7 @@ export function installSheetUI(host) {
       const [cx, cy] = fm.centre, k = 0.25 * Math.max(0.5, Math.min(8, fm.circle ? fm.circle.r : 4));
       g.append(fm.circle ? mk('circle', { cx: cx, cy: cy, r: fm.circle.r, class: 'pc-flat-form', 'data-form': fm.kind }) : mk('polygon', { points: fm.outline.map((p) => p.join(',')).join(' '), class: 'pc-flat-form', 'data-form': fm.kind }));
       g.append(mk('path', { d: `M${cx - k} ${cy}L${cx + k} ${cy}M${cx} ${cy - k}L${cx} ${cy + k}`, class: 'pc-flat-form', 'data-form-centre': '1' }));
+      for (const [a, b] of fm.marks || []) g.append(mk('path', { d: `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, class: 'pc-flat-form', 'data-form-mark': '1' }));   // 0.16: tab places, a hinge
     }
     for (const b of orderBends(fl.bends, startOf()?.bendOrder)) {
       if (!b.arc) { g.append(mk('line', { x1: b.a[0], y1: b.a[1], x2: b.b[0], y2: b.b[1], class: 'pc-flat-bend' })); tag(b, (b.a[0] + b.b[0]) / 2, (b.a[1] + b.b[1]) / 2); continue; }
@@ -559,6 +595,7 @@ export function installSheetUI(host) {
       }
       tick('flip', t('sheet.ui.flip'), t('sheet.ui.undo.flip'));
       if (!f.segments && !f.profile) offsets();
+      ownBendRows(f, grid);
       choose('relief', t('sheet.ui.relief'), t('sheet.ui.undo.relief'), RELIEFS, 'sheet.ui.relief.');
       if (f.relief === 'rect') grid.push(...num(f, 'reliefWidth', t('sheet.ui.relief_width'), t('sheet.ui.undo.relief'), LIMITS.t));
       if (sheet?.type === 'sheetbase') note = f.segments ? t('sheet.seg.note') : t(f.relief === 'slit' ? 'sheet.ui.from_base_slit' : 'sheet.ui.from_base', { name: sheet.name, t: sheet.t, r: sheet.r, k: sheet.k });
@@ -616,18 +653,56 @@ export function installSheetUI(host) {
       note = t('sheet.join.note');
     } else if (f.type === 'sheetform') {   // 0.15
       sketchRow();
-      choose('shape', t('sheet.form.shape'), t('sheet.form.undo'), FORM_SHAPES, 'sheet.form.shape.');
+      const th = sheetOf(host.part, P.indexOf(host.part, f.id))?.t ?? 1;
+      const NEW_KEYS = ['tabs', 'tabWidth', 'offset', 'outline', 'form', 'loops', 'lean', 'open'];
+      const NEWER = ['knockout', 'lance', 'flange', 'own'];
+      const forms = allForms();
+      const shapes = [...FORM_SHAPES.map((k) => [k, t('sheet.form.shape.' + k)]), ...forms.map((e) => ['form:' + e.name, t('sheet.form.own.from_form', { name: e.name })]),
+        ...(f.shape === 'own' && f.form && !forms.some((e) => e.name === f.form) ? [['form:' + f.form, t('sheet.form.own.from_form', { name: f.form })]] : [])];
+      grid.push(...host.field(t('sheet.form.shape'), host.selectInput(shapes, f.shape === 'own' && f.form ? 'form:' + f.form : f.shape, (v) => set(f, t('sheet.form.undo_switch'), (g) => {
+        if (v.startsWith('form:')) {   // a form of your own, placed as a shape
+          const e = getForm(v.slice(5));
+          if (!e) return;
+          for (const k of NEW_KEYS) delete g[k];
+          Object.assign(g, formDefaults('own', th), { shape: 'own', outline: null, form: e.name, loops: e.loops.map((l) => l.map((q) => [...q])), depth: e.depth, lean: e.lean, open: e.open });
+        } else if (NEWER.includes(v) || NEWER.includes(g.shape)) {   // the shapes of 0.16 start from their own numbers; the four older shapes keep theirs as before
+          for (const k of NEW_KEYS) delete g[k];
+          Object.assign(g, formDefaults(v, th));
+        } else g.shape = v;
+      }))));
       const fnum = (key, label, lim) => grid.push(...num(f, key, t(label), t('sheet.form.undo'), lim));
       if (f.shape === 'dimple' || f.shape === 'emboss') {
         fnum('diameter', 'sheet.form.diameter', [0.1, 1000]); fnum('depth', 'sheet.form.depth', [0.01, 1000]);
         if (f.shape === 'emboss') fnum('top', 'sheet.form.top', [0, 1000]);
+      } else if (f.shape === 'knockout') {
+        fnum('diameter', 'sheet.form.diameter', [0.1, 1000]);
+        grid.push(...host.field(t('sheet.form.tabs'), host.selectInput([1, 2, 3, 4, 5, 6].map((k) => [String(k), String(k)]), String(f.tabs), (v) => set(f, t('sheet.form.undo'), (g) => { g.tabs = +v; }))));
+        fnum('tabWidth', 'sheet.form.tab_width', [0.1, 1000]); fnum('offset', 'sheet.form.offset', [0.01, 1000]);
+      } else if (f.shape === 'lance') {
+        fnum('length', 'sheet.ui.length', [0.1, 1000]); fnum('width', 'sheet.form.width', [0.1, 1000]); fnum('height', 'sheet.form.height', [0.01, 1000]); fnum('angle', 'sheet.form.angle', [-360, 360]);
+      } else if (f.shape === 'flange') {
+        fnum('diameter', 'sheet.form.hole_diameter', [0.1, 1000]); fnum('height', 'sheet.form.collar', [0.01, 1000]);
+      } else if (f.shape === 'own') {
+        const sketches = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => g.type === 'sketch' && g.id !== f.sketch && g.sketch.entities.some((e) => e.type !== 'point' && !e.construction));
+        if (!f.form) grid.push(...host.field(t('sheet.form.own.outline'), host.selectInput([['', t('sheet.form.own.none')], ...sketches.map((g) => [g.id, t('sheet.form.own.from_sketch', { name: g.name })])], f.outline || '', (v) => set(f, t('sheet.form.undo'), (g) => { g.outline = v || null; g.loops = []; }))));
+        fnum('depth', 'sheet.form.depth', [0.01, 1000]); fnum('lean', 'sheet.form.lean', [5, 60]); fnum('angle', 'sheet.form.angle', [-360, 360]);
+        tick('open', t('sheet.form.open_top'), t('sheet.form.undo'));
+        const saveBtn = host.btn(t('sheet.form.own.save'), async () => {
+          let loops = f.loops;
+          if (f.outline) { const sk = P.featureById(host.part, f.outline), pr = sk ? profile(sk.sketch, 64) : null; loops = pr && !pr.error && pr.loops.length === 1 ? [pr.loops[0].map((q) => [q[0], q[1]])] : []; }
+          if (!loops?.length) { host.status(t(f.outline ? 'sheet.form.err.own_inner' : 'sheet.form.err.own_none')); return; }
+          const said = await saveAsForm(host, { loops, depth: f.depth, lean: f.lean, open: f.open });
+          if (said) { host.status(said); host.renderProps?.(); }
+        }, 'pc-btn btn-line btn-xs-cc span', { title: t('sheet.form.own.save_title'), dataset: { formSave: '' } });
+        grid.push(saveBtn);
       } else {
         fnum('length', 'sheet.ui.length', [0.1, 1000]); fnum('width', 'sheet.form.width', [0.1, 1000]); fnum('height', 'sheet.form.height', [0.01, 1000]); fnum('angle', 'sheet.form.angle', [-360, 360]);
       }
+      if (f.shape === 'own') grid.push(host.btn(t('sheet.form.own.your'), () => openFormsWindow(host), 'pc-btn btn-line btn-xs-cc span', { dataset: { formYours: '' } }));
       tick('flip', t('sheet.form.flip'), t('sheet.form.undo'));
       const n = host.regen?.results.get(f.id)?.info?.forms;
       if (n) grid.push(el('span', { className: 'k' }, t('sheet.form.places', { n })), el('span', { className: 'v', dataset: { formPlaces: String(n) } }, '✓'));
-      note = t('sheet.form.help');
+      note = f.shape === 'own' ? t('sheet.form.own.note') : NEWER.includes(f.shape) ? t('sheet.form.help_new') : t('sheet.form.help');
     } else if (f.type === 'sheetseam') {   // 0.14 MW.277
       const picking = slot && slot.id === f.id;
       grid.push(el('span', { className: 'k' }, t('sheet.seam.walls')), el('span', { className: 'v pc-slot' }, el('span', {}, t('sheet.seam.walls_n', { n: picking && slot.first ? 1 : f.edges.length })),

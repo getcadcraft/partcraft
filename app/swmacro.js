@@ -1135,7 +1135,7 @@ export function partToSwb(input, opts = {}) {
       case 'concentric':
         if (kinds === 'PR') return rel('sgCOINCIDENT', k[0], keyOf(ents[1].c));
         return rel('sgCONCENTRIC', k[0], k[1]);
-      case 'midpoint': return rel('sgATMIDDLE', k[0], k[1]);
+      case 'midpoint': return kinds[0] === 'P' ? rel('sgATMIDDLE', k[0], k[1]) : null;   // MW.1017: two curves have no macro form
       case 'fix': return rel('sgFIXED', k[0]);
       case 'symmetric': return rel('sgSYMMETRIC', k[0], k[1], k[2]);
       case 'distance': case 'hdistance': case 'vdistance': case 'radius': case 'diameter': case 'angle':
@@ -1415,6 +1415,8 @@ export function partToSwb(input, opts = {}) {
   function emitPattern(f, i) {
     const lin = f.type === 'lpattern';
     if (usesExtent(f)) return skip(f, t('xch.swm.why.pattern_extent'));   // 0.14 MW.171
+    if (f.layers > 1) return skip(f, t('xch.swm.why.pattern_layers'));   // 0.16 MW.1020
+    if (f.rings > 1) return skip(f, t('xch.swm.why.pattern_layers'));   // 0.16 MW.1107
     const dl = dirLines(lin ? f.dir : f.axis, 'MarkPatternDir');
     if (!dl.lines) return skip(f, dl.why);
     if (dl.why2) note(t('xch.swm.note.named', { name: f.name, text: dl.why2 }));

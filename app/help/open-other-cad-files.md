@@ -76,6 +76,26 @@ For a file the conversion engine opened, {{ui:Export}} > **IFC from the opened f
 
 Each of Fusion, Solid Edge, Inventor, CATIA V5, Creo, NX and Alibre has a support level (what comes in) and a testing mark (Good, Partial or Early). The import box and the [Open report](topic:open-report) name both, with the version of the program that saved the file when the file says it: [the table of levels](topic:file-formats#parts-from-other-cad-programs-support-levels).
 
+## Open IGES or STEP with exact surfaces
+
+{{ui:File}} › {{ui:Open}} of an IGES or STEP file shows the import box it always did, with one more button, **With exact surfaces**. It puts the file's faces into the Surfaces workspace on their true surfaces instead of making one body of triangles. The same read is used by {{ui:Import…}} in the Surfaces panel when its own reader cannot take an IGES file whole (the answer "holds no B-spline curve or surface") or refuses a STEP file. One Undo step takes the whole import back.
+
+What comes in:
+
+- **Faces** on planes, cylinders, cones, spheres, tori and B-spline surfaces, each with its trim. A hole stays a true cylinder of the file's diameter, not facets.
+- **Solids**: faces that close come in as a solid, so it can be used in Subtract, Union and Intersect with another solid, made part of the part, and written by {{ui:Export}} › {{ui:STEP}} with its true surfaces (a cylinder is written as a cylinder).
+- **Sizes** in millimeters: the file's unit is converted (an inch file is multiplied by 25.4).
+- **Limit of making it part of the part:** when you make the solid part of the part (Bake), it becomes a body of triangles, so the part's own {{ui:Export}} › {{ui:STEP}} writes facets. To keep the cylinders, export STEP or IGES from the Surfaces panel instead.
+
+What is left out, and said:
+
+- A face on a kind of surface the reader does not know, or a face that will not read, comes in no further. The rest comes in as separate exact faces, and the status line and the [Open report](topic:open-report) say "Read with exact surfaces: n faces, m left out." Faces that do not close are not called a solid.
+- The panel's limits: 5,000 curves and surfaces in one set, and 500 faces sewn into one solid (a larger solid stays as separate faces). The count over the limit is said.
+- Trims come in as fine polygons drawn on the exact surface, as every trim in the Surfaces workspace is. They are not exact trim curves.
+- The feature history, sketches, colors and names are not carried (the same as for the triangle body).
+
+An IGES file is read through the conversion engine (the same reader that makes the triangle body; a first open downloads its reader, and a panel over the drawing has **Cancel**). A STEP file is read by PartCraft's own STEP reader and goes through the engine only if that reader refuses it. A file that cannot be read at all says so, and the triangle body is still offered.
+
 ## What does not come
 
 - The feature history, sketches, materials and drawings, and names and colors except where the reader reads them. Export STEP from the program that made the file if you need more.

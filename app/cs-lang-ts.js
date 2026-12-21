@@ -10,9 +10,12 @@
  * cs.name(…); cs.call('eig', 2, A) → an array of results; cs.tensor/struct/cell; ws.name (the workspace); print / console.log;
  * Math, JSON, the everyday array, string and object methods. Arrays of numbers arrive at a tool as arrays; results come back as
  * arrays (0-based) and plain objects; meshes, fields and models stay as they are (m.nodes, m.elems read as arrays).
+ * `part` (MW.1096, cs-ts-part.js) gathers steps for the history (sketch, extrude, hole, pattern, fillet …) as plain records the
+ * Script workspace applies after a good run; nothing is applied or read from the part while the script runs.
  */
 import { registerLanguage, hasBuiltin, builtinList } from './cs-runtime.js';
 import * as PF from './cs-ts-profile.js';
+import { createPartGather, cleanRecords } from './cs-ts-part.js';
 import { typeCheck } from './cs-ts-check.js';
 import { CsError, StopError, CALL, typeOf, valueText, tensor, isTensor, struct, cell, func } from './cs-values.js';
 import { parseTs } from './cs-ts-parse.js';
@@ -391,6 +394,7 @@ function compile(body, rt) {
           if (n.optional && (fn === null || fn === undefined)) throw SHORT;
           if (!(fn instanceof Fn)) throw err('not_function', { name: name || toText(fn).slice(0, 40) });
           rt.step();
+          if (rt.at) rt.at(n.line);   // MW.1096: the line of the call, for the steps `part` gathers
           return fn.call(args(s));
         };
       }
@@ -630,6 +634,12 @@ export const adapter = {
     for (const [name, make] of [['draw', PF.draw], ['rect', PF.rect], ['circle', PF.circle], ['polygon', PF.polygon]]) {
       if (!hasBuiltin(name) && !lib.has(name)) g.set(name, new Fn((args) => profileValue(make(...args)), name));
     }
+    // MW.1096: `part` gathers the steps a script adds to the history (cs-ts-part.js); it stays callable as the tool part() too
+    let callLine = 0;
+    const gather = createPartGather({ fn: (name, impl) => new Fn((a) => impl(...a), name), dict, fail: (code, params) => { throw err(code, params); }, line: () => callLine });
+    const partValue = new Fn((a) => fromCs(callAny('part', a, 1)), 'part');
+    partValue.members = gather.table;
+    g.set('part', partValue);
     g.set('cs', new Ns((k) => {
       if (k === 'call') return hostFn((name, n, ...a) => { const w = Math.max(1, Math.min(16, num(n) | 0)); const r = callAny(toText(name), a, w); return (w > 1 ? r : [r]).map((x) => fromCs(x)); }, 'call');
       if (k === 'tensor') return hostFn((v) => toCs(v), 'tensor');
@@ -644,6 +654,7 @@ export const adapter = {
       global: (name) => (g.has(name) ? g.get(name) : ws.has(name) ? fromCs(ws.get(name)) : isTool(name) ? tool(name) : undefined),
       assign: (name, v) => { if (!ws.has(name)) return false; ws.set(name, toCs(v)); return true; },
       step: () => { if (++pending >= 1000) flush(); },
+      at: (line) => { callLine = Number.isInteger(line) ? line : 0; },
     };
 
     const top = scopeOf(null);
@@ -660,7 +671,7 @@ export const adapter = {
     try {
       compile(parsed.body, rt).run(top);
       flush();
-      return { ok: true, vars: save() };
+      return { ok: true, vars: save(), ...(gather.records.length ? { partSteps: cleanRecords(gather.records) } : {}) };
     } catch (e) {
       if (e instanceof Thrown) {
         const v = e.value;

@@ -40,6 +40,16 @@ The ribbon names here are those of the PRO-cad1 Ribbon layout. In other layouts,
 
 The part keeps its own copy of the bit. Changing or deleting the bit in the library later does not change this board.
 
+## Outward: a foot or a brim
+
+Tick **Outward (add a foot or brim)** and the step adds material along the picked edges instead of cutting it. The shape list then holds **Cove** and **Wedge** only, the router bit list and **Profile depth** are not used.
+
+1. Make a box 60 × 40 × 30 and choose {{ui:Edge profile}}. Hold {{key:Alt}} and click the bottom face to pick its four edges.
+2. Tick **Outward (add a foot or brim)**, choose **Cove** and type a radius of 5. The box stands on a foot 70 × 50 that sweeps up into the walls in a concave round, mitered at the four corners.
+3. Choose **Wedge** and a height of 5 for a 45 degree slope instead (the angle at the base is typed too). Pick the top edges for a brim.
+
+The bottom face grows by the width of the foot and keeps its name, so later steps can still pick it. On one picked edge the foot ends square; where two picked edges meet the sweeps are cut to a miter, outside corners and inside corners alike. **Base rides on the other face** turns the foot into a collar on the wall. An inside (concave) edge is refused: there is no outside to add to, use Fillet there. A file with Outward is refused by an older PartCraft, which would cut the edge instead.
+
 ## Good to know
 
 - Edge profile takes straight edges between flat faces. Curved edges are not built yet, and an inside corner edge is refused.

@@ -109,16 +109,24 @@ const moveFrame = (fr, M) => (M ? V.frameFor(V.norm(dirOf(M, fr.n)), V.applyMat(
 function buildEntry(part, def, values, defs, make) {
   const none = { body: null, tris: 0 };
   let features;
-  try { ({ features } = SC.expand(def, values, { at: null, turned: null }, { defs, read: componentIo.read })); } catch { return none; }
+  let nested = null;
+  try { ({ features, nested } = SC.expand(def, values, { at: null, turned: null }, { defs, read: componentIo.read })); } catch { return none; }
+  if (nested === null) return none;
   if (!features.length || !features.every((f) => SC.PLACEABLE.includes(f.type))) return none;
   for (const f of features) if (f.type === 'sketch') solveSketch(f.sketch);
   const mini = { format: part.format, version: part.version, name: part.name, units: part.units, resolution: part.resolution, seq: features.length + 1, rollback: null, params: { vars: [], links: [] }, features };
+  // 0.16 MW.1070: the components this one uses are instances of the mini part too: the build of it plans them against the same cache
+  if (nested.length) {
+    mini.components = part.components;
+    mini.folders = nested.map((n, i) => ({ id: 'd' + (i + 1), name: n.name, first: n.ids[0], last: n.ids[n.ids.length - 1], open: false, use: { comp: n.comp, args: n.args, ...(n.at ? { at: n.at } : {}), ...(n.turned ? { turned: n.turned } : {}), ids: n.ids, vals: '' } }));
+  }
   const r = make(mini);
   if (!r) return none;
   const results = [...r.results.values()];
   if (!r.body || results.some((x) => (x.status !== 'ok' && x.status !== 'suppressed') || x.warning) || [...r.tools.values()].some((ts) => ts.some((tl) => tl.op !== 'add' && tl.op !== 'cut' || tl.surfs?.near)) || r.refGeom.size) { r.free(); return none; }
   const cuts = [];
   for (const ts of r.tools.values()) for (const tl of ts) if (tl.op === 'cut') { const b = tl.m.boundingBox(); cuts.push({ min: [...b.min], max: [...b.max] }); }
+  cuts.push(...(r.placedCuts || []));   // the cuts of the components placed inside
   const through = features.filter((f) => !f.suppressed && (f.type === 'hole' ? f.through : f.op === 'cut' && f.end !== 'blind' && f.end !== 'mid'));   // these run as far as the body does
   const everywhere = through.length && features.some((f) => f.type === 'cpattern' || f.type === 'mirror');
   const reach = everywhere ? [[1, 1, 1]] : through.map((f) => r.frames.get(f.type === 'sketch' ? f.id : f.sketch)?.n || [1, 1, 1]);
@@ -132,6 +140,7 @@ function buildEntry(part, def, values, defs, make) {
 function place(ctx, origin, faceHints, e, run) {
   const M = run.matrix;
   const ids = run.ids;
+  if (e.cuts.length) (ctx.placedCuts ||= []).push(...e.cuts.map((c) => moveBox(c, M)));   // an outer component's entry keeps them
   const local = new Map(e.features.map((f, i) => [f.id, ids[i]]));
   const rename = (s) => (typeof s === 'string' ? s.replace(/(^|[@~.])(f\d+)(?=$|[.:@~#])/g, (all, pre, id) => pre + (local.get(id) ?? id)) : s);
   const surfsOf = (surfs) => (surfs ? (M ? MF.moveSurfs(surfs, M, '') : surfs).map((s) => ({ ...s, name: rename(s.name) })) : surfs);
@@ -166,10 +175,14 @@ function place(ctx, origin, faceHints, e, run) {
  * The instances of this build. → null when the part has none, else { at(index, ctx), report }.
  * built = how many steps the rebuild goes to; when = conditionStates(part); make = the kernel's own build of a mini part.
  */
-export function plan(part, M, { built, when, make }) {
+export function plan(part, M, { built, when, make, parent = null, depth = 0 }) {
   const folders = SC.instanceFolders(part);
-  if (!folders.length) return null;
-  const report = { on: CACHE.on, total: folders.length, built: 0, reused: 0, stepwise: 0 };
+  if (!folders.length || depth > SC.COMPONENT_LIMITS.depth) return null;
+  // 0.16 MW.1070: inside a component's own build (parent = the report of the whole build) the counts go to that report, and to its `nested`
+  const report = parent || { on: CACHE.on, total: 0, built: 0, reused: 0, stepwise: 0, nested: { total: 0, built: 0, reused: 0 } };
+  report.total += folders.length;
+  if (parent) report.nested.total += folders.length;
+  const tally = (k) => { report[k]++; if (parent && report.nested[k] !== undefined) report.nested[k]++; };
   if (CACHE.M !== M) { clearComponentCache(); CACHE.M = M; }
   const index = new Map(part.features.map((f, i) => [f.id, i]));
   const owner = new Map();
@@ -210,7 +223,7 @@ export function plan(part, M, { built, when, make }) {
   const entryFor = (run) => {
     let e = CACHE.map.get(run.key);
     if (e) { CACHE.map.delete(run.key); CACHE.map.set(run.key, e); return { e, made: false }; }
-    e = buildEntry(part, run.def, run.values, defs, make);
+    e = buildEntry(part, run.def, run.values, defs, (mini) => make(mini, report, depth + 1));
     CACHE.map.set(run.key, e);
     CACHE.tris += e.tris;
     for (const k of CACHE.map.keys()) { if (CACHE.map.size <= CACHE_LIMITS.entries && CACHE.tris <= CACHE_LIMITS.tris) break; if (k !== run.key) drop(k); }
@@ -225,7 +238,7 @@ export function plan(part, M, { built, when, make }) {
     at(i, ctx, origin, faceHints, others) {
       const run = runs.get(i);
       if (!run) return null;
-      const stepwise = () => { report.stepwise++; return null; };
+      const stepwise = () => { tally('stepwise'); return null; };
       if (!run.ok) return stepwise();
       try {
         const { e, made } = entryFor(run);
@@ -239,7 +252,7 @@ export function plan(part, M, { built, when, make }) {
           for (const o of others()) if (cuts.some((c) => overlaps(c, o))) return stepwise();
         }
         const body = place(ctx, origin, faceHints, e, run);
-        if (made) report.built++; else report.reused++;
+        tally(made ? 'built' : 'reused');
         return { end: run.end, ids: run.ids, body, box: moveBox(e.box, run.matrix) };
       } catch (err) {
         console.warn('component reuse: built step by step', err);   // i18n-ignore: a developer's console line

@@ -19,8 +19,8 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { shapeProblem, shapeSweep, shapeTubeSweep, tubeProfiled } from './shape.js';
-import { tubeSpecs, tubeOutline, tubePoints, tubeSides } from './tube-profile.js';   // 0.15 MW.667
+import { shapeProblem, shapeSweep, shapeTubeSweep, tubeProfiled, shapeFlares, flareOutline, flareLevels } from './shape.js';
+import { tubeSpecs, tubeOutline, tubePoints, tubeSides, tubeRounded, tubeLoop } from './tube-profile.js';   // 0.15 MW.667
 import { t } from './i18n.js';
 
 export function installShapeMesh(FEATURES, lib) {
@@ -46,19 +46,20 @@ export function installShapeMesh(FEATURES, lib) {
     const cand = [], surfs = [];
     const flat = (face, outward, p, entity) => cand.push({ ref: { face, ...(entity ? { entity } : {}) }, frame: V.frameFor(V.mul(outward, flip), p) });
     const profile = (pts) => [pts.filter((p, i) => { const q = pts[(i + pts.length - 1) % pts.length]; return !(p[0] === q[0] && p[1] === q[1]); })];   // a corner on the axis: no doubled point
-    let m;
+    let m, fo = null;
     if (f.kind === 'box') {
       const L = f.length, W = f.width, H = f.height;
       const u0 = f.centred === false ? 0 : -L / 2, v0 = f.centred === false ? 0 : -W / 2, z0 = dirSign < 0 ? -H : 0;
+      const rr = (w, l, r) => {   // a rounded rectangle, counter-clockwise, centred; the corners are arcs of the Curves setting
+        if (!(r > 0)) return [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]];
+        const q = Math.max(4, Math.round(res / 4)), pts = [];
+        [[w / 2 - r, l / 2 - r, 0], [-w / 2 + r, l / 2 - r, 90], [-w / 2 + r, -l / 2 + r, 180], [w / 2 - r, -l / 2 + r, 270]].forEach(([cx, cy, a0]) => {
+          for (let i = 0; i <= q; i++) { const a = (a0 + 90 * i / q) * Math.PI / 180; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+        });
+        return pts;
+      };
+      fo = { pts: rr(L, W, f.radius || 0).map(([a, b]) => [a + u0 + L / 2, b + v0 + W / 2]), H, sides: [] };   // 0.16 MW.1049: the outline the flares grow from
       if (f.frame === true || (f.radius || 0) > 0) {   // 0.14 MW.458: rounded uprights, or an open frame (the outside minus an opening each way)
-        const rr = (w, l, r) => {   // a rounded rectangle, counter-clockwise, centred; the corners are arcs of the Curves setting
-          if (!(r > 0)) return [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]];
-          const q = Math.max(4, Math.round(res / 4)), pts = [];
-          [[w / 2 - r, l / 2 - r, 0], [-w / 2 + r, l / 2 - r, 90], [-w / 2 + r, -l / 2 + r, 180], [w / 2 - r, -l / 2 + r, 270]].forEach(([cx, cy, a0]) => {
-            for (let i = 0; i <= q; i++) { const a = (a0 + 90 * i / q) * Math.PI / 180; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
-          });
-          return pts;
-        };
         const cx = u0 + L / 2, cy = v0 + W / 2;
         let body = T(T(M.Manifold.extrude([rr(L, W, f.radius || 0)], H)).translate([cx, cy, 0]));
         if (f.frame === true) {
@@ -76,11 +77,12 @@ export function installShapeMesh(FEATURES, lib) {
       const sides = [['x0', V.mul(ex, -1), c(u0, v0 + W / 2, H / 2)], ['x1', ex, c(u0 + L, v0 + W / 2, H / 2)], ['y0', V.mul(ey, -1), c(u0 + L / 2, v0, H / 2)], ['y1', ey, c(u0 + L / 2, v0 + W, H / 2)]];
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), at(0, 0, 0)), MF.plane(`${f.id}.end`, up, at(0, 0, H * dirSign))); // i18n-ignore: mesh face-group identifier, not shown
       flat('start', V.mul(up, -1), at(0, 0, 0)); flat('end', up, at(0, 0, H * dirSign));
-      for (const [e, nn, p] of sides) { surfs.push(MF.plane(`${f.id}.side:${e}`, nn, p)); flat('side', nn, p, e); } // i18n-ignore: mesh face-group identifier, not shown
+      for (const [e, nn, p] of sides) { fo.sides.push({ n: nn, p }); surfs.push(MF.plane(`${f.id}.side:${e}`, nn, p)); flat('side', nn, p, e); } // i18n-ignore: mesh face-group identifier, not shown
     } else if (f.kind === 'cylinder' || f.kind === 'cone') {
       const r1 = f.diameter / 2, r2 = f.kind === 'cone' ? f.diameter2 / 2 : r1, H = f.height;
       if (shapeSweep(f) < 360) m = place(T(T(M.Manifold.revolve(profile([[0, 0], [r1, 0], [r2, H], [0, H]]), res, shapeSweep(f))).rotate([0, 0, f.start || 0])), dirSign < 0 ? -H : 0);   // 0.14 MW.458: kept by angle, flat faces through the axis
       else m = place(T(M.Manifold.cylinder(H, r1, r2, res, false)), dirSign < 0 ? -H : 0);
+      if (f.kind === 'cylinder') fo = { H, r1 };
       const base = at(0, 0, 0), top = at(0, 0, H * dirSign);
       if (f.kind === 'cylinder') surfs.push(MF.cylinder(`${f.id}.side`, base, up, r1)); // i18n-ignore: mesh face-group identifier, not shown
       else if (Math.abs(r1 - r2) < 1e-12) surfs.push(MF.cylinder(`${f.id}.side`, base, up, r1)); // i18n-ignore: mesh face-group identifier, not shown
@@ -96,19 +98,22 @@ export function installShapeMesh(FEATURES, lib) {
       surfs.push(MF.sphere(`${f.id}.side`, at(0, 0, 0), r)); // i18n-ignore: mesh face-group identifier, not shown
     } else if (f.kind === 'tube' && tubeProfiled(f)) {   // 0.15 MW.667: other profiles, or a solid bar: the flat outline, drawn up
       const H = f.height, { outer, inner } = tubeSpecs(f);
-      const rings = [tubePoints(tubeOutline(outer, 'side'), res)];
-      if (inner) rings.push(tubePoints(tubeOutline(inner, 'inner'), res).reverse());
+      const ends = tubeRounded(f);   // 0.16 MW.1026: a cut tube with half-round ends is one loop
+      const rings = ends ? [tubePoints(tubeLoop(f), res)] : [tubePoints(tubeOutline(outer, 'side'), res)];
+      if (inner && !ends) rings.push(tubePoints(tubeOutline(inner, 'inner'), res).reverse());
       let cs = T(new M.CrossSection(rings, 'EvenOdd'));
-      if (shapeSweep(f) < 360) {   // the angle cut: the part of the outline between two rays from the axis, so the wall keeps its section
+      if (shapeSweep(f) < 360 && !ends) {   // the angle cut: the part of the outline between two rays from the axis, so the wall keeps its section
         const far = 10 * outer.size, a0 = (f.start || 0) * Math.PI / 180, phi = shapeSweep(f) * Math.PI / 180, k = Math.ceil(shapeSweep(f) / 30), wedge = [[0, 0]];
         for (let i = 0; i <= k; i++) wedge.push([far * Math.cos(a0 + phi * i / k), far * Math.sin(a0 + phi * i / k)]);
         cs = T(cs.intersect(T(new M.CrossSection([wedge], 'NonZero'))));
       }
       m = place(T(M.Manifold.extrude(cs, H)), dirSign < 0 ? -H : 0);
+      fo = { pts: rings[0], H, sides: [] };
       const base = at(0, 0, 0), top = at(0, 0, H * dirSign);
+      if (ends) for (const s of tubeLoop(f)) if (s.id === 'cut0' || s.id === 'cut1') surfs.push(MF.cylinder(`${f.id}.${s.id}`, at(s.c[0], s.c[1], 0), up, s.r)); // i18n-ignore: mesh face-group identifier, not shown
       for (const s of tubeSides(f, { O, ex, ey, n }, dirSign)) {
         if (s.axis) surfs.push(MF.cylinder(`${f.id}.${s.name}`, s.axis.o, up, s.axis.r)); // i18n-ignore: mesh face-group identifier, not shown
-        else { surfs.push(MF.plane(`${f.id}.${s.name}`, s.plane.n, s.plane.p)); if (s.outer) flat('side', s.plane.n, s.plane.p, s.entity); } // i18n-ignore: mesh face-group identifier, not shown
+        else { surfs.push(MF.plane(`${f.id}.${s.name}`, s.plane.n, s.plane.p)); if (s.outer) { fo.sides.push({ n: s.plane.n, p: s.plane.p }); flat('side', s.plane.n, s.plane.p, s.entity); } } // i18n-ignore: mesh face-group identifier, not shown
       }
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), base), MF.plane(`${f.id}.end`, up, top)); // i18n-ignore: mesh face-group identifier, not shown
       flat('start', V.mul(up, -1), base); flat('end', up, top);
@@ -152,6 +157,17 @@ export function installShapeMesh(FEATURES, lib) {
         if (V.dot(nn, V.sub(p, heart)) < 0) nn = V.mul(nn, -1);
         surfs.push(MF.plane(`${f.id}.side:${names[i]}`, nn, p)); flat('side', nn, p, names[i]); // i18n-ignore: mesh face-group identifier, not shown
       }
+    } else if (f.kind === 'dome') {   // 0.16 MW.1138: a Dome shape: a slice of a sphere or half an ellipsoid standing on the plane, a revolved arc
+      const a = f.diameter / 2, H = f.height, ell = f.form === 'ellipsoid';
+      const R = (a * a + H * H) / (2 * H), th0 = Math.atan2(a, R - H);   // the sphere form: radius and the half angle the arc spans
+      const steps = Math.max(6, ell ? Math.ceil(res / 4) : Math.ceil(res * th0 / (2 * Math.PI)));   // the facets of the arc it really spans, never fewer than 6 rings (3 is the least that is round at all)
+      const arc = [[a, 0]];
+      for (let i = 1; i < steps; i++) { const q = i / steps; arc.push(ell ? [a * Math.cos(q * Math.PI / 2), H * Math.sin(q * Math.PI / 2)] : [R * Math.sin(th0 * (1 - q)), H - R + R * Math.cos(th0 * (1 - q))]); }
+      arc.push([0, H]);
+      m = place(T(M.Manifold.revolve([[[0, 0], ...arc]], res)), dirSign < 0 ? -H : 0);
+      if (ell) surfs.push(a === H ? MF.sphere(`${f.id}.side`, at(0, 0, 0), a) : MF.ellipsoid(`${f.id}.side`, at(0, 0, 0), [ex, ey, n], [a, a, H])); // i18n-ignore: mesh face-group identifier, not shown
+      else surfs.push(MF.sphere(`${f.id}.side`, at(0, 0, (H - R) * dirSign), R)); // i18n-ignore: mesh face-group identifier, not shown
+      surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), at(0, 0, 0))); flat('start', V.mul(up, -1), at(0, 0, 0)); // i18n-ignore: mesh face-group identifier, not shown
     } else if (f.kind === 'ellipsoid') {
       const a = f.diameter / 2, b = f.diameter2 / 2, c = f.height / 2;
       m = place(T(T(M.Manifold.sphere(1, res)).scale([a, b, c])), 0);
@@ -172,7 +188,37 @@ export function installShapeMesh(FEATURES, lib) {
       if (w > 0) surfs.push(MF.torus(`${f.id}.inner`, at(0, 0, 0), n, R, ri)); // i18n-ignore: mesh face-group identifier, not shown
       surfs.push(MF.torus(`${f.id}.side`, at(0, 0, 0), n, R, r)); // i18n-ignore: mesh face-group identifier, not shown
     }
-    if (['cylinder', 'cone', 'tube', 'torus'].includes(f.kind) && shapeSweep(f) < 360) {   // 0.14 MW.458: the two flat faces of a slice, through the axis
+    // 0.16 MW.1049: foot and top flares: a ring of material outside the wall, built as hulls of neighbouring pushed outlines (each slab
+    // between two levels of a convex outline is convex, so the hull is exact), joined to the body before it is placed
+    const fl = fo ? shapeFlares(f) : { foot: null, top: null };
+    for (const [which, spec] of [['foot', fl.foot], ['top', fl.top]]) {
+      if (!spec) continue;
+      const H = fo.H, atPlane = (which === 'foot') === (dirSign > 0);   // the flare at the shape's z = 0 end, else at z = H
+      const q = spec.kind === 'chamfer' ? 1 : Math.max(4, Math.round(res / 8)), lv = flareLevels(spec, q);
+      let rings;
+      if (f.kind === 'cylinder') rings = lv.map((l) => ({ z: l.z, pts: Array.from({ length: res }, (_, i) => [(fo.r1 + l.d) * Math.cos(2 * Math.PI * i / res), (fo.r1 + l.d) * Math.sin(2 * Math.PI * i / res)]) }));
+      else {
+        const base = T(new M.CrossSection([fo.pts], 'NonZero')), join = flareOutline(f).join;
+        rings = lv.map((l) => ({ z: l.z, pts: (l.d > 0 ? T(base.offset(l.d, join, 10, res)) : base).toPolygons()[0] }));
+      }
+      for (let i = 0; i + 1 < rings.length; i++) {
+        const pts3 = [];
+        for (const r of [rings[i], rings[i + 1]]) for (const p of r.pts) pts3.push([p[0], p[1], atPlane ? r.z : H - r.z]);
+        const slab = T(M.Manifold.hull(pts3));
+        m = T(m.add(place(slab, dirSign < 0 ? -H : 0)));
+      }
+      // its face: <id>.foot / <id>.top (one face each: every piece carries the same join name)
+      const name = `${f.id}.${which}`, floor = which === 'foot' ? at(0, 0, 0) : at(0, 0, H * dirSign), inward = which === 'foot' ? up : V.mul(up, -1);
+      if (f.kind === 'cylinder') {
+        const R = fo.r1;
+        if (spec.kind === 'chamfer') { const zA = (R + spec.size) * spec.height / spec.size, k = spec.size / spec.height; surfs.push({ ...MF.cone(name, V.add(floor, V.mul(inward, zA)), V.mul(inward, -1), k), join: name }); } // i18n-ignore: mesh face-group identifier, not shown
+        else surfs.push({ ...MF.torus(name, V.add(floor, V.mul(inward, spec.size)), n, R + spec.size, spec.size), join: name }); // i18n-ignore: mesh face-group identifier, not shown
+      } else {   // box and bar: each flat side's flare is its profile run along the side; corners join their neighbors
+        const prof = lv.map((l) => [l.d, l.z]);
+        for (const sd of fo.sides) { const o = V.sub(sd.p, V.mul(up, V.dot(V.sub(sd.p, at(0, 0, 0)), up))); surfs.push({ ...MF.extruded(name, which === 'foot' ? o : V.add(o, V.mul(up, H * dirSign)), sd.n, inward, prof), join: name }); } // i18n-ignore: mesh face-group identifier, not shown
+      }
+    }
+    if (['cylinder', 'cone', 'tube', 'torus'].includes(f.kind) && shapeSweep(f) < 360 && !tubeRounded(f)) {   // 0.14 MW.458: the two flat faces of a slice, through the axis
       const a0 = (f.start || 0) * Math.PI / 180, a1 = a0 + shapeSweep(f) * Math.PI / 180, dir = (x, y) => V.add(V.mul(ex, x), V.mul(ey, y));
       surfs.push(MF.plane(`${f.id}.cut0`, dir(Math.sin(a0), -Math.cos(a0)), at(0, 0, 0)), MF.plane(`${f.id}.cut1`, dir(-Math.sin(a1), Math.cos(a1)), at(0, 0, 0))); // i18n-ignore: mesh face-group identifier, not shown
     }

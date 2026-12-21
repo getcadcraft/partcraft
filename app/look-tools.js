@@ -11,7 +11,8 @@
  */
 import * as ME from './measure.js';
 import * as A from './assembly.js';
-import { checkClearance, viewClearance, clearanceOf, goodGap } from './asm-clearance.js';   // 0.14 MW.174
+import { checkClearance, viewClearance, clearanceOf, goodGap, closestPoints, MAX_GAP } from './asm-clearance.js';   // 0.14 MW.174
+import { nearParts } from './asm-near.js';   // 0.16 MW.1196
 import { stateMatches } from './asm-states.js';
 import { ToolError } from './host.js';
 
@@ -98,6 +99,12 @@ export function measureOf(regen, a, b) {
   const out = { units: 'mm, degrees; model Y up', a: factsOf(regen, picks[0], infos[0], geos[0]) };
   if (picks.length < 2) return out;
   out.b = factsOf(regen, picks[1], infos[1], geos[1]);
+  out.between = betweenOf(picks, infos, geos);
+  return out;
+}
+
+/** The figures between two picks (the part tool's and the assembly tool's alike). */
+function betweenOf(picks, infos, geos) {
   const [pa, pb] = picks, points = ME.isPointPick(pa) && ME.isPointPick(pb);
   const size = (g) => g.pts.length + g.segs.length + g.tris.length;
   if (!points && size(geos[0]) * size(geos[1]) > MAX_PAIRS) bad('These two are too finely divided to search for the nearest distance. Measure edges or points of them instead.');
@@ -112,8 +119,7 @@ export function measureOf(regen, a, b) {
   if (r.planeGap !== undefined) t.planeGap = num(r.planeGap);
   if (r.centre !== undefined) t.centerToCenter = num(r.centre);
   if (r.axisGap !== undefined) t.axisToAxis = num(r.axisGap);
-  out.between = t;
-  return out;
+  return t;
 }
 
 const THING = { type: ['string', 'object', 'array'], maxLength: 400, maxItems: 3, items: { type: 'number' } };
@@ -225,4 +231,98 @@ export function assemblyClearance(asm, builds, world, M, { gap, chosen = false, 
     hiddenByFilters: v.hidden,
     ...(found.skipped.length ? { notChecked: found.skipped.slice(0, 50).map((id) => names.get(id)) } : {}),
   };
+}
+
+/** 0.16 MW.1196: Find nearby, the rows of the app's panel: every other part within `distance` mm of one part, nearest first (rows come from the Clearance check). */
+export function assemblyNear(asm, builds, world, M, { part, distance, includeHidden = false, limit = 500 } = {}) {
+  if (!M || !world) bad('The assembly is still being built; try again in a moment.');
+  if (part === undefined || part === null || part === '') bad('part is the id or name of a placed part (assembly_describe lists them).');
+  const key = String(part);
+  let inst = asm.instances.find((i) => i.id === key);
+  if (!inst) {
+    const same = asm.instances.filter((i) => i.name === key);
+    if (same.length > 1) bad(same.length + ' parts are named "' + key.slice(0, 60) + '"; give the id: ' + same.slice(0, 12).map((i) => i.id).join(', ') + '.');
+    inst = same[0];
+  }
+  if (!inst) bad('there is no part "' + key.slice(0, 60) + '" in this assembly. assembly_describe lists the parts with their ids and names.');
+  if (typeof distance !== 'number' || !(distance > 0)) bad('distance is a number of mm above 0.');
+  const shown = includeHidden ? null : new Set(asm.instances.filter((i) => !i.hidden).map((i) => i.id));
+  let r;
+  try { r = nearParts(asm, builds, world, M, inst.id, distance, { only: shown }); } catch (e) { bad('Find nearby could not run: ' + (e?.message || e)); }
+  if (r.error === 'toofar') bad('distance is at most ' + MAX_GAP + ' mm (the limit of the Clearance check).');
+  if (r.error) bad('distance is a number of mm above 0.');
+  return {
+    units: 'distance and points in mm (model Y up); the distance is the gap between surfaces', part: { id: inst.id, name: inst.name }, distance, checked: r.checked,
+    near: r.rows.slice(0, limit).map((x) => ({ id: x.id, name: x.name, distance: num(x.distance), touching: x.touching, pointA: x.pointA && vec(x.pointA), pointB: x.pointB && vec(x.pointB) })),
+    total: r.rows.length,
+    ...(r.skipped.length ? { notChecked: r.skipped.slice(0, 50) } : {}),
+  };
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1133: measure between things of two placed parts
+
+const SIDE = 'A side is { part, thing } (the part\'s id or name; thing a face or edge name or handle, or [x, y, z] in that part\'s own coordinates; leave thing out for the whole part), or [x, y, z] in assembly coordinates.';
+
+/**
+ * → { units, a, b?, between?, notes? } for one or two things of the placed parts of an assembly. Every point, direction and box is in
+ * assembly coordinates: each part's own world matrix (place.world) is the pick's matrix, so mirrored, patterned and sub-assembly copies work.
+ */
+export function assemblyMeasure(asm, builds, world, a, b) {
+  if (!world) bad('The assembly is still being built; try again in a moment.');
+  const notes = [];
+  const sideOf = (v, which) => {
+    if (Array.isArray(v)) {
+      if (v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1e9)) bad(which + ': a point is [x, y, z] in millimeters.');
+      return { pick: { kind: 'point', local: [...v] }, build: null, part: null };
+    }
+    if (!v || typeof v !== 'object' || (typeof v.part !== 'string' && typeof v.part !== 'number')) bad(which + ': ' + SIDE);
+    const key = String(v.part);
+    let inst = asm.instances.find((i) => i.id === key);
+    if (!inst) {
+      const same = asm.instances.filter((i) => i.name === key);
+      if (same.length > 1) bad(which + ': ' + same.length + ' parts are named "' + key.slice(0, 60) + '"; give the id: ' + same.slice(0, 12).map((i) => i.id).join(', ') + '.');
+      inst = same[0];
+    }
+    if (!inst) bad(which + ': there is no part "' + key.slice(0, 60) + '" in this assembly. assembly_describe lists the parts with their ids and names.');
+    const build = builds.get(inst.part), m = world.get(inst.id) || inst.place;
+    if (!build?.mesh) bad(which + ': part "' + inst.name + '" has no solid yet, so it cannot be measured.');
+    const part = { id: inst.id, name: inst.name, ...(inst.hidden ? { hidden: true } : {}) };
+    if (inst.hidden) notes.push(which + ': part "' + inst.name + '" is hidden; it is measured all the same.');
+    let pick;
+    if (v.thing === undefined || v.thing === null) pick = { kind: 'body', local: [0, 0, 0] };
+    else {
+      if (!build.faces || !build.edges) bad(which + ': part "' + inst.name + '" has no named faces and edges to measure; leave thing out to measure the whole part.');
+      try { pick = pickOf(build, v.thing, which); } catch (e) {
+        if (!(e instanceof ToolError)) throw e;
+        const names = [...new Set((build.faces || []).map((f) => f && f.name).filter(Boolean))].slice(0, 12);
+        bad(e.message + ' This is part "' + inst.name + '"' + (names.length ? '; some of its face names: ' + names.join(', ') : '') + '. Its faces_list shows them all (open the part, or its file, to see them).');
+      }
+    }
+    return { pick: { ...pick, matrix: m, inst: inst.id }, build, part, whole: pick.kind === 'body' };
+  };
+  const sides = [sideOf(a, 'a'), ...(b === undefined || b === null ? [] : [sideOf(b, 'b')])];
+  const infos = sides.map((s) => (s.build ? ME.info(s.build, s.pick) : { kind: 'point', p: s.pick.local }));
+  const geos = sides.map((s) => (s.build ? ME.geometryOf(s.build, s.pick) : { pts: [s.pick.local], segs: [], tris: [] }));
+  const facts = (s, i) => {
+    const o = s.whole ? { kind: 'part', ...(infos[i].volume != null ? { volume: num(infos[i].volume) } : {}), ...(boxOf(geos[i]) ? { box: boxOf(geos[i]) } : {}) }
+      : s.build ? factsOf(s.build, s.pick, infos[i], geos[i]) : factsOf(null, s.pick, infos[i], geos[i]);
+    return s.part ? { part: s.part, ...o } : o;
+  };
+  const out = { units: 'mm, degrees; model Y up; assembly coordinates', a: facts(sides[0], 0) };
+  if (sides.length > 1) {
+    out.b = facts(sides[1], 1);
+    if (sides[0].whole && sides[1].whole) {
+      if (sides[0].pick.inst === sides[1].pick.inst) bad('a and b are the same part. Give two different parts, or leave b out.');
+      const r = closestPoints(sides[0].build, sides[0].pick.matrix, sides[1].build, sides[1].pick.matrix, 0);
+      if (!r) bad('The two parts have no facets to measure between.');
+      const pa = r.pointA, pb = r.pointB;
+      out.between = { distance: num(r.distance), method: 'facets', delta: vec(pb.map((v, k) => v - pa[k])), closest: [vec(pa), vec(pb)] };
+      if (r.distance < 1e-6) out.between.note = 'The two parts touch or overlap; see assembly_clashes.';
+    } else {
+      out.between = betweenOf(sides.map((s) => s.pick), infos, geos);
+      if (sides.some((s) => s.whole)) out.between.note = 'The distance to a whole part is measured on its facets.';
+    }
+  }
+  if (notes.length) out.notes = notes;
+  return out;
 }

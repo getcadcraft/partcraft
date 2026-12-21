@@ -7,7 +7,7 @@
 import { picList, picByName } from './picture-params.js';   // 0.15 MW.690
 import { seatBumperRows, seatBumperNotes } from './seatpad-ui.js';   // 0.15 MW.649
 import { openboxRows, openboxNotes } from './openbox-ui.js';   // 0.15
-import { cellsRows, cellsNotes, greyOptions, greyTick } from './boxlid-cells-ui.js';   // 0.16 MW.908
+import { cellsRows, cellsNotes, greyOptions, greyTick, lidsSeparate } from './boxlid-cells-ui.js';   // 0.16 MW.908
 import { separateLids } from './boxlid-cells.js';
 import { wallmountRows, wallmountNotes, wallmountSwitch, wallmountOpChoices } from './wallmount-ui.js';   // 0.15 MW.645
 import { cableSwitch, cableRows, cableNotes } from './cable-parts-ui.js';   // 0.15 MW.650
@@ -28,6 +28,7 @@ import { setHoleKind, typeOver, SCREW_KINDS } from './screw-sizes.js';   // 0.14
 import { rivetNut } from './rivet-nut.js';
 import { sizedLabel, screwRows, nutRows, screwNotes, cornerRows, offers } from './screw-ui.js';
 import { farRows } from './hole-far-ui.js';   // 0.14 MW.189
+import * as HL from './geom-heal.js';   // 0.16 MW.1086: Heal
 import { GEN_TYPES } from './gen-ui.js';
 import { WELD_TYPES } from './weld-ui.js';
 import { RIB_TYPES } from './rib-ui.js';
@@ -38,7 +39,7 @@ import { findEdge, findFace } from './brep.js';
 import { boltCircle } from './face-rect.js';   // 0.15 MW.844
 import { holeThread } from './design-features.js';
 import * as V from './vec.js';
-import { extentRows, bothRows, followCount, dropFields, SECOND_FIELDS } from './pattern-extent-ui.js';   // 0.14 MW.171
+import { extentRows, bothRows, followCount, dropFields, SECOND_FIELDS, layerRows, ringRows } from './pattern-extent-ui.js';   // 0.14 MW.171
 import { places, usesExtent } from './pattern-extent.js';
 import { patternPoints } from './pattern-points.js';   // 0.14 MW.540
 import { sizesRows } from './pattern-values-ui.js';   // 0.15 MW.783
@@ -46,21 +47,22 @@ import { addonFeaturePanel } from './addon-features-ui.js';
 import { scriptFeaturePanel } from './script-feature-ui.js';   // 0.14 MW.434
 import { isScriptStep } from './script-feature.js';
 import { componentBlock } from './script-components-ui.js';   // 0.16 MW.933
-import { SHAPE_KINDS_17, shapeFields, shapeZeroOk, shapeProblem, shapeFieldKey, shapeVolume, shapeSweep, shapeTubeSweep, usesShape41, TUBE_OUTERS, TUBE_INNERS, TUBE_LEAST_WALL, tubeOuter, tubeInner, tubeProfiled } from './shape.js';   // 0.13 MW.17
-import { tubeWall, tubeFitBore } from './tube-profile.js';   // 0.15 MW.667
+import { SHAPE_KINDS_17, DOME_FORMS, domeForm, shapeFields, shapeZeroOk, shapeProblem, shapeFieldKey, shapeVolume, shapeSweep, shapeTubeSweep, usesShape41, shapeFlareKind, shapeHasFlare, FLARE_MAX, TUBE_OUTERS, TUBE_INNERS, TUBE_LEAST_WALL, tubeOuter, tubeInner, tubeProfiled } from './shape.js';   // 0.13 MW.17
+import { tubeWall, tubeFitBore, tubeSpecs, tubeEndsAllowed, tubeExact } from './tube-profile.js';   // 0.15 MW.667
 import { planeFrame } from './kernel.js';
 import { followRows } from './wallrule-ui.js';   // ORS4.29
 import { hingeNotes, hingeCheckBox, clearHingePlace } from './hinge-check-ui.js';   // 0.14 MW.460
 import { CUTTER_SIDES, fieldKey as cutterFieldKey } from './cutter.js';   // 0.13 MW.56
 import { BOXLID_STYLES, LATCH_STYLES, BOXLID_FITS, BOXLID_POSTS, BOXLID_POST_HOLES, BOXLID_LID_HOLES, BOXLID_GRIPS, fitOf, boxlidFacts, screwOf, sealRoom, CAP_STYLES, CAP_LUGS, CAP_DEFAULTS, CAP_ALL_KEYS, TETHER_KEYS, capFacts } from './boxlid.js';   // 0.13 MW.21, MW.94
-import { SEAL_STYLES, SNAP_KEYS, SLIDE_KEYS, SEAL_KEYS, snapOf, snapFacts, slideOf, slideFacts, sealOf, sealDims, LATCH_KEYS, STACK_KEYS, LATCH_SIDES, latchOf, latchFacts, stackOf } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
+import { SCREW_DEFAULTS as NOTCH_DEFAULTS, defaultNotches } from './boxlid-screw.js';   // 0.16: finger notches
+import { SEAL_STYLES, SNAP_KEYS, SLIDE_KEYS, SEAL_KEYS, snapOf, snapFacts, slideOf, slideFacts, SLIDEOVER_KEYS, slideOverOf, slideOverFacts, sealOf, sealDims, LATCH_KEYS, STACK_KEYS, LATCH_SIDES, latchOf, latchFacts, stackOf } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
 import { TAB_LAYOUTS, TAB_STYLES, MAX_TABS, isFinger } from './tab-slot.js';   // 0.15 MW.753
 import { LIP_MODES, LIP_SIDES, LIP_FITS, MAX_TAPER, SIZE_KEYS, wallBeside, sizesOf } from './lipgroove.js';   // 0.14 MW.148
 import { copySizes, storeSizes, storedSizes } from './clipboard.js';
 import { fitOf as lipFitOf } from './boxlid.js';
 import { gearFieldsShown, GEAR_KINDS, BORE_SHAPES, USUAL_SHAFTS, GEAR_DEFAULTS, PAIR_KINDS } from './gear.js';   // 0.13 MW.18
 import { gearReadout, faceReadout, faceProblem, kindReadout, gearProblem, pairPlan, NEW_KINDS } from './gear-math.js';
-import { STANDOFF_DEFAULT_T, SLOT_BORE_DEFAULTS, CLAMP_LEAST_WALL, hardwareFields, HARDWARE_KINDS, HARDWARE_SHAPES, HARDWARE_MODES, HINGE_RELIEFS, hingeShows, SCREW_NAMES, clipFacts, hingeFacts, standoffFacts, knobFacts, knobShows, KNOB_GRIPS, KNOB_EDGES, KNOB_SHAFTS, KNOB_SCREWS, bracketFacts, bracketShows, hookFacts, hookShows, HOOK_SHAPES, BRACKET_MODES, BRACKET_SHAPES, BRACKET_GUSSETS, bearingFacts, splineFacts, splineShows, BEARING_RACES, SPLINE_PIECES, CLIP_BASES, CELL_TURNS, cableclipShows, cableclipFacts, magnetFacts, honeyFacts, openboxFacts, CLAMP_PIECES, CLAMP_SCREWS, HANDLE_MOUNTS, clampFacts, handleFacts, seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES, HARDWARE_DEFAULTS, ribTopT, pulleyShows, pulleyFacts, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, pulleyGrooveSwitch, beltFacts, driveFacts, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS, clampShows, CLAMP_STYLES, STRAP_DEFAULTS, openboxShows } from './hardware.js';   // 0.13 MW.30
+import { STANDOFF_DEFAULT_T, SLOT_BORE_DEFAULTS, PCLIP_EAR, CLAMP_LEAST_WALL, hardwareFields, HARDWARE_KINDS, HARDWARE_SHAPES, HARDWARE_MODES, HINGE_RELIEFS, hingeShows, SCREW_NAMES, clipFacts, hingeFacts, standoffFacts, knobFacts, knobShows, KNOB_GRIPS, KNOB_EDGES, KNOB_SHAFTS, PULLEY_SHAFTS, KNOB_SCREWS, bracketFacts, bracketShows, hookFacts, hookShows, HOOK_SHAPES, BRACKET_MODES, BRACKET_SHAPES, BRACKET_GUSSETS, bearingFacts, splineFacts, splineShows, BEARING_RACES, SPLINE_PIECES, CLIP_BASES, CELL_TURNS, cableclipShows, cableclipFacts, magnetFacts, honeyFacts, openboxFacts, CLAMP_PIECES, CLAMP_SCREWS, HANDLE_MOUNTS, clampFacts, handleFacts, seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES, HARDWARE_DEFAULTS, ribTopT, pulleyShows, pulleyFacts, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, pulleyGrooveSwitch, beltFacts, driveFacts, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS, PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES_CHECKED, clampShows, CLAMP_STYLES, STRAP_DEFAULTS, openboxShows } from './hardware.js';   // 0.13 MW.30
 import { springSwitch, springRows, springFieldShown, springNotes, SPRING_MAY_BE_ZERO } from './spring-ui.js';   // 0.15 MW.677
 import { NFC_SIZES, NFC_SIZE_KEYS, NFC_SHAPES, nfcGeometry, nfcPauseWords, nfcMetalWords } from './nfc-pocket.js';   // 0.15 MW.671
 import { FANPLATE_KINDS, FAN_SIZES, FAN_GRILLES, PLATE_SQUARES, fanSizes, fanblankFacts, monitorFacts, fanplateShows } from './fanplate.js';   // 0.15 MW.646
@@ -71,7 +73,7 @@ import { MOVEFACE_DIRS } from './moveface.js';   // 0.15 MW.790
 import { CUTPICK } from './splitface.js';   // 0.15 MW.820
 import { WALLPICK } from './shell-walls.js';   // 0.15 MW.894
 import { moveAxes } from './resizehole.js';   // 0.15 MW.811
-import { DEFORM_KINDS, DEFORM_AMOUNT } from './deform-body.js';   // 0.14 MW.288
+import { DEFORM_KINDS, DEFORM_AMOUNT, bendByRadius, bendAngle, radiusForAngle, syncBend } from './deform-body.js';   // 0.14 MW.288
 import { QR_ECC, QR_OPS, QR_QUIET, QR_TEXT_MAX, qrcodeFacts, qrcodeText, usesNames } from './qrcode.js';   // 0.15 MW.648
 import { EMBOSS_MODES, EMBOSS_METHODS, EMBOSS_WAYS } from './emboss.js';   // 0.13 ORS4.26
 import { KERF_KINDS, KERF_SIZE_BY } from './kerfbend.js';   // 0.14 MW.184
@@ -83,6 +85,7 @@ import { allVars } from './params.js';
 import { toolDiameters } from './corner-relief.js';   // 0.13 MW.19
 import { KEEP_ID } from './keep-place.js';
 import { starterLibrary } from './cam-tools.js';
+import { healLines as HE_LINES } from './heal-exact.js';   // 0.16 MW.1187: the report of Heal on exact faces
 
 export function mountFeatureProps(mc) {
   const { setFeature, field, planeLabel, sketchStateWord, editSketch, selectInput, numInput, check, rollTo, moveSelected, deleteSelected, named, endPick, startPick, exactWhy, propGridBlock, sketchDimsBlock, GRID_FEATURES, patternSkip, status, ctx } = mc;
@@ -143,8 +146,9 @@ export function mountFeatureProps(mc) {
       if (f.end === 'blind' || f.end === 'mid') grid.push(...field(t('app.props.depth_mm'), numInput(f.depth, (v) => set(t('app.undo.depth'), (g) => { g.depth = v; }), { min: 0.000001, key: f.id + '.depth' })));
       if (f.end !== 'mid') grid.push(check(t('app.props.reverse'), f.reverse, (v) => set(t('app.undo.reverse'), (g) => { g.reverse = v; })));
       // 0.14 MW.549: Direction: Square to the sketch, or Along a line (the same picker as a linear pattern's Direction)
-      grid.push(...field(t('app.extrude.direction'), selectInput([['square', t('app.extrude.dir_square')], ['line', t('app.extrude.dir_line')]], f.dir ? 'line' : 'square', (v) => set(t('app.undo.direction'), (g) => {
+      grid.push(...field(t('app.extrude.direction'), selectInput([['square', t('app.extrude.dir_square')], ['line', t('app.extrude.dir_line')], ['normal', t('app.extrude.dir_normal')], ['points', t('app.extrude.dir_points')]], f.dir ? (f.dir.kind === 'normal' || f.dir.kind === 'points' ? f.dir.kind : 'line') : 'square', (v) => set(t('app.undo.direction'), (g) => {
         if (v === 'square') { delete g.dir; delete g.depthSq; return; }
+        if (v === 'normal' || v === 'points') { g.dir = { kind: v }; return; }   // 0.16 MW.1191: the face or the two points are picked in the rows below
         const own = P.indexOf(ctx.part, g.id);
         let first = null;   // start from a construction line of an earlier sketch, else its first line, else an axis
         for (const h of ctx.part.features.slice(0, own)) { if (h.type !== 'sketch' || h.id === g.sketch) continue; for (const l of h.sketch.entities) { if (l.type === 'line' && (!first || (l.construction && !first.c))) first = { kind: 'line', sketch: h.id, entity: l.id, c: !!l.construction }; } }
@@ -152,9 +156,10 @@ export function mountFeatureProps(mc) {
         g.dir = first || { kind: 'world', axis: 'x' };
       }))));
       if (f.dir) {
-        grid.push(...field(t('app.extrude.line'), dirSelect(f, 'dir')));
+        if (f.dir.kind === 'normal' || f.dir.kind === 'points') ctx.DUI.dirRows(f, grid);   // 0.16 MW.1191
+        else grid.push(...field(t('app.extrude.line'), dirSelect(f, 'dir')));
         grid.push(check(t('app.extrude.depth_square'), f.depthSq === true, (v) => set(t('app.undo.depth_square'), (g) => { if (v) g.depthSq = true; else delete g.depthSq; })));
-        grid.push(el('span', { className: 'span pc-muted', dataset: { extrudeDirNote: '' } }, t('app.extrude.dir_note')));
+        grid.push(el('span', { className: 'span pc-muted', dataset: { extrudeDirNote: '' } }, t(f.dir.kind === 'normal' ? 'app.extrude.dir_note_normal' : f.dir.kind === 'points' ? 'app.extrude.dir_note_points' : 'app.extrude.dir_note')));
       }
     } else if (f.type === 'revolve') {
       grid.push(...sketchRow(f.sketch));
@@ -219,7 +224,7 @@ export function mountFeatureProps(mc) {
       if (f.type === 'lpattern') {   // 0.13 ORS4.28: a second direction in the same pattern (1 = off)
         grid.push(...field(t('app.pattern.count2'), numInput(f.count2 ?? 1, (v) => set(t('app.undo.count2'), (g) => {
           const n = Math.max(1, Math.min(1000, Math.round(v)));
-          if (n <= 1) { dropFields(ctx.part, g, ['count2', 'spacing2', ...SECOND_FIELDS]); delete g.dir2; } else { followCount(g, '2', n); g.count2 = n; g.dir2 ||= { kind: 'world', axis: 'y' }; g.spacing2 ??= g.spacing; }
+          if (n <= 1) { dropFields(ctx.part, g, ['count2', 'spacing2', ...SECOND_FIELDS]); delete g.dir2; } else { delete g.layerDir; followCount(g, '2', n); g.count2 = n; g.dir2 ||= { kind: 'world', axis: 'y' }; g.spacing2 ??= g.spacing; }
         }), { min: 1, max: 1000, step: 1, key: f.id + '.count2' })));
         if (f.count2 > 1) {
           grid.push(...field(t('app.pattern.direction2'), dirSelect(f, 'dir2')));
@@ -228,6 +233,8 @@ export function mountFeatureProps(mc) {
           grid.push(el('span', { className: 'span pc-muted' }, t('app.pattern.grid_note', { n: places(f) })));
         }
       }
+      layerRows(f, grid, { ...ph, status, renderAll: () => ctx.renderAll(), dirSelect });   // 0.16 MW.1020
+      ringRows(f, grid, { ...ph, status, renderAll: () => ctx.renderAll() });   // 0.16 MW.1107
       patternSkip.rows(f, grid);   // 0.13 MW.5: skip single copies
     } else if (f.type === 'pointpattern') {   // 0.14 MW.540: copies at the points of a sketch
       grid.push(...seedsField(f));
@@ -299,17 +306,27 @@ export function mountFeatureProps(mc) {
       grid.push(...field(t('shape.ui.at_u'), numInput(f.at[0], (v) => set(t('shape.undo.at'), (g) => { g.at = [v, g.at[1]]; }), { key: null })));
       grid.push(...field(t('shape.ui.at_v'), numInput(f.at[1], (v) => set(t('shape.undo.at'), (g) => { g.at = [g.at[0], v]; }), { key: null })));
       grid.push(...field(t('shape.field.angle'), numInput(f.angle, (v) => set(t('shape.undo.at'), (g) => { g.angle = v; }), { min: -3600, max: 3600, key: f.id + '.angle' })));
-      const later = SHAPE_KINDS_17.includes(f.kind);   // 0.14 MW.166
+      const later = SHAPE_KINDS_17.includes(f.kind) || f.kind === 'dome';   // 0.14 MW.166
       if (f.kind === 'pyramid') grid.push(...field(t('shape.ui.base'), selectInput([['polygon', t('shape.ui.base_polygon')], ['rect', t('shape.ui.base_rect')]], f.base, (v) => set(t('shape.undo.kind'), (g) => { g.base = v; }))));
+      if (f.kind === 'dome') grid.push(...field(t('shape.ui.form'), selectInput(DOME_FORMS.map((k) => [k, t('shape.ui.form_' + k)]), domeForm(f), (v) => {   // 0.16 MW.1138: a form the height does not fit is refused in words
+        const why = shapeProblem({ ...f, form: v });
+        if (why) { ctx.renderAll(); status(t(why)); return; }
+        set(t('shape.undo.kind'), (g) => { g.form = v; });
+      })));
       if (f.kind === 'tube') {   // 0.15 MW.667: the outside and inside profiles; an inside size that no longer fits is made to fit, and said
         const profile = (changes) => {
           const c = { ...f, ...changes };
+          // 0.16 MW.1026: a polygon outside starts with 6 sides; a polygon's count and the rounded ends go with what needs them
+          if (tubeOuter(c) === 'poly' && c.sides === undefined) c.sides = changes.sides = 6;
+          const dropEnds = c.roundEnds === true && !tubeEndsAllowed(c);
+          if (dropEnds) delete c.roundEnds;
           if (!['same', 'none'].includes(tubeInner(c)) && (!(c.bore > 0) || ['shape.err.tube_inside', 'shape.err.tube_thin'].includes(shapeProblem(c)))) { c.bore = changes.bore = tubeFitBore(c); }
           const why = shapeProblem(c);
           if (why) { ctx.renderAll(); status(t(why)); return; }
           const fitted = changes.bore !== undefined && f.bore > 0 && changes.bore !== f.bore;
-          set(t('shape.undo.kind'), (g) => { Object.assign(g, changes); if (g.inner === 'same') delete g.inner; });
+          set(t('shape.undo.kind'), (g) => { Object.assign(g, changes); if (g.inner === 'same') delete g.inner; if (tubeOuter(g) !== 'poly') delete g.sides; if (tubeInner(g) !== 'poly') delete g.boreSides; if (dropEnds) delete g.roundEnds; });
           if (fitted) status(t('shape.ui.bore_fitted', { e: changes.bore }));
+          if (dropEnds) status(t('shape.ui.round_ends_removed'));
         };
         grid.push(...field(t('shape.ui.outer'), selectInput(TUBE_OUTERS.map((k) => [k, t('shape.ui.profile.' + k)]), tubeOuter(f), (v) => {
           const size = tubeOuter(f) === 'round' ? f.diameter : f.across;   // the outside keeps its size
@@ -325,14 +342,20 @@ export function mountFeatureProps(mc) {
         set(t('shape.undo.kind'), (g) => { g[k] = v; });
       };
       for (const k of shapeFields(f)) {
-        grid.push(...field(t('shape.field.' + shapeFieldKey(f.kind, k, f)), numInput(f[k] ?? 0, size(k), { min: shapeZeroOk(f.kind, k) ? 0 : 0.000001, key: f.id + '.' + k })));
+        const sides = f.kind === 'tube' && (k === 'sides' || k === 'boreSides');   // 0.16 MW.1026: whole numbers; a polygon inside that names none shows the count it has
+        const value = !sides ? f[k] ?? 0 : f[k] ?? tubeSpecs(f)[k === 'sides' ? 'outer' : 'inner'].n;
+        grid.push(...field(t('shape.field.' + shapeFieldKey(f.kind, k, f)), numInput(value, size(k), sides ? { min: null, kind: 'count', key: f.id + '.' + k } : { min: shapeZeroOk(f.kind, k) ? 0 : 0.000001, key: f.id + '.' + k })));
+        if (k === 'across' && tubeOuter(f) === 'poly') {   // read only: the diameter over the corners
+          const corners = +(f.across / Math.cos(Math.PI / (f.sides ?? 6))).toPrecision(6);
+          grid.push(el('span', { className: 'k' }, t('shape.ui.across_corners')), el('span', { className: 'v', dataset: { acrossCorners: String(corners) } }, t('shape.ui.millimeters', { e: corners })));
+        }
       }
       if (f.kind === 'box') grid.push(check(t('shape.ui.centred'), f.centred !== false, (v) => set(t('shape.undo.centred'), (g) => { g.centred = v; })));
       // 0.14 MW.458: a frame, rounded uprights, a slice by angle, a hollow torus. Each is one undo step; a size that cannot work is refused in words and kept as it was.
       const opt = (k, key, lo, hi, dflt) => grid.push(...field(t('shape.field.' + key), numInput(f[k] ?? dflt, (v) => {
         const why = shapeProblem({ ...f, [k]: v });
         if (why) { ctx.renderAll(); status(t(why)); return; }
-        set(t('shape.undo.kind'), (g) => { g[k] = v; });
+        set(t('shape.undo.kind'), (g) => { g[k] = v; if (k === 'sweep' && v >= 360) delete g.roundEnds; });   // a whole ring has no ends
       }, { min: lo, max: hi, key: f.id + '.' + k })));
       if (f.kind === 'box') {
         grid.push(check(t('shape.ui.frame'), f.frame === true, (v) => set(t('shape.undo.kind'), (g) => { g.frame = v; if (v && !(g.bar > 0)) g.bar = +(Math.min(g.length, g.width, g.height) / 10).toPrecision(3); })));
@@ -343,15 +366,47 @@ export function mountFeatureProps(mc) {
         opt('radius', 'corner_radius', 0, 10000000, 0);   // i18n-ignore: key suffix for t('shape.ui.' + key), not a label (scanner misread)
       }
       if (['cylinder', 'cone', 'tube', 'torus'].includes(f.kind)) { opt('sweep', 'sweep', 0.000001, 360, shapeSweep(f)); opt('start', 'start', -3600, 3600, 0); }   // i18n-ignore: key suffix for t('shape.ui.' + key), not a label (scanner misread)
+      let endsNote = null;
+      if (f.kind === 'tube') {   // 0.16 MW.1026: half-round ends on a round tube cut by angle
+        const allowed = tubeEndsAllowed(f) && shapeSweep(f) < 360;
+        const row = check(t('shape.ui.round_ends'), f.roundEnds === true && allowed, (v) => {
+          const why = shapeProblem({ ...f, roundEnds: v });
+          if (why) { ctx.renderAll(); status(t(why)); return; }
+          set(t('shape.undo.kind'), (g) => { if (v) g.roundEnds = true; else delete g.roundEnds; });
+        });
+        const box = row.matches?.('input') ? row : row.querySelector('input');
+        box.disabled = !allowed;
+        box.dataset.roundEnds = '';
+        grid.push(row);
+        if (!allowed) endsNote = el('p', { className: 'pc-note', dataset: { roundEndsOff: '' } }, t('shape.ui.round_ends_off'));
+      }
       if (f.kind === 'torus') { opt('wall', 'wall', 0, 10000000, 0); opt('tubeSweep', 'tube_sweep', 0.000001, 360, shapeTubeSweep(f)); opt('tubeStart', 'tube_start', -3600, 3600, 0); }   // i18n-ignore: key suffix for t('shape.ui.' + key), not a label (scanner misread)
+      if (shapeFlareKind(f)) {   // 0.16 MW.1049: foot and top flares (part of the shape; nothing is written while both are 0)
+        grid.push(el('span', { className: 'k', dataset: { flareHead: '' } }, t('shape.flare.head')), el('span', { className: 'v' }));
+        for (const w of ['foot', 'top']) {
+          const k = w + 'Flare', kk = k + 'Kind', kh = k + 'Height', size = f[k] ?? 0, chamfer = f[kk] === 'chamfer';
+          const trySet = (field, v, apply) => {
+            const why = shapeProblem({ ...f, [field]: v });
+            if (why) { ctx.renderAll(); status(t(why)); return; }
+            set(t('shape.undo.kind'), apply);
+          };
+          grid.push(...field(t('shape.field.' + w + '_flare'), numInput(size, (v) => trySet(k, v, (g) => { if (v > 0) g[k] = v; else { delete g[k]; delete g[kk]; delete g[kh]; } }), { min: 0, max: FLARE_MAX, key: f.id + '.' + k })));
+          if (!(size > 0)) continue;
+          grid.push(...field(t('shape.field.flare_kind'), selectInput([['round', t('shape.field.flare_round')], ['chamfer', t('shape.field.flare_chamfer')]], chamfer ? 'chamfer' : 'round', (v) => trySet(kk, v, (g) => { if (v === 'chamfer') g[kk] = 'chamfer'; else { delete g[kk]; delete g[kh]; } }))));
+          if (chamfer) grid.push(...field(t('shape.field.flare_height'), numInput(f[kh] ?? size, (v) => trySet(kh, v, (g) => { g[kh] = v; }), { min: 0.000001, max: FLARE_MAX, key: f.id + '.' + kh })));
+        }
+      }
       if (f.kind !== 'sphere' && f.kind !== 'torus' && f.kind !== 'ellipsoid') grid.push(check(t('app.props.reverse'), f.reverse, (v) => set(t('app.undo.reverse'), (g) => { g.reverse = v; })));
       out.push(...gridOut('feature'));
       grid.length = 0;
       out.push(el('p', { className: 'pc-note', dataset: { shapeVolume: String(shapeVolume(f)) } }, t('shape.ui.volume', { e: (+shapeVolume(f).toPrecision(12)).toLocaleString('en-US', { maximumFractionDigits: 6 }) })));
-      if (f.kind === 'tube' && !['same', 'none'].includes(tubeInner(f)) && !shapeProblem(f)) out.push(el('p', { className: 'pc-note', dataset: { tubeWall: String(tubeWall(f)) } }, t('shape.ui.thinnest', { e: +tubeWall(f).toPrecision(6) })));   // 0.15 MW.667
-      out.push(el('p', { className: 'pc-note' }, t(later ? 'shape.ui.note_more' : 'shape.ui.note')));
-      if ((later && !(f.kind === 'tube' && shapeSweep(f) === 360)) || usesShape41({ features: [f] })) out.push(el('p', { className: 'pc-note' }, t('shape.ui.mesh_note')));
+      if (f.kind === 'tube' && tubeInner(f) !== 'none' && (tubeInner(f) !== 'same' || tubeProfiled(f)) && !shapeProblem(f)) out.push(el('p', { className: 'pc-note', dataset: { tubeWall: String(tubeWall(f)) } }, t('shape.ui.thinnest', { e: +tubeWall(f).toPrecision(6) })));   // 0.15 MW.667
+      if (endsNote) out.push(endsNote);
+      out.push(el('p', { className: 'pc-note' }, t(f.kind === 'dome' ? 'shape.ui.note_dome' : later ? 'shape.ui.note_more' : 'shape.ui.note')));
+      if (shapeHasFlare(f)) out.push(el('p', { className: 'pc-note', dataset: { flareNote: '' } }, t('shape.ui.flare_note')));
+      if ((later && !tubeExact(f)) || usesShape41({ features: [f] }) || shapeHasFlare(f)) out.push(el('p', { className: 'pc-note' }, t('shape.ui.mesh_note')));
       if (f.op === 'new') out.push(el('p', { className: 'pc-note' }, t('shape.ui.new_body_note')));
+      if ((f.op === 'cut' || f.op === 'intersect') && ctx.combinePreviewOn !== false) out.push(el('p', { className: 'pc-note', dataset: { shapePreviewNote: f.op } }, t('ui.shape.preview_note')));   // 0.16 MW.1152
     } else if (f.type === 'tabslot') {   // 0.15 MW.753
       const num = (v) => String(+Number(v).toFixed(3));
       const row = (k, labelKey, opts) => grid.push(...field(t(labelKey), numInput(f[k], (v) => set(t('tabslot.undo.size'), (g) => { g[k] = v; }), { ...opts, key: f.id + '.' + k })));
@@ -441,17 +496,18 @@ export function mountFeatureProps(mc) {
       }
       grid.push(...field(t('boxlid.ui.style'), greyOptions(selectInput(BOXLID_STYLES.map((k) => [k, t('boxlid.ui.style.' + k)]), f.style, (v) => set(t('boxlid.undo.style'), (g) => {
         g.style = v;
-        for (const k of ['pitch', 'threadDepth', 'turns', 'ring', 'ringWall', 'grip', 'flats']) delete g[k];   // 0.14 MW.462: the screw fields only live with the screw style
+        for (const k of ['pitch', 'threadDepth', 'turns', 'ring', 'ringWall', 'grip', 'flats', 'notches', 'notchW', 'notchD']) delete g[k];   // 0.14 MW.462: the screw fields only live with the screw style
         if (!CAP_STYLES.includes(v)) for (const k of CAP_ALL_KEYS) delete g[k];
         else { g.posts = 0; g.mounts = []; delete g.latch; delete g.stack; for (const k of ['lugs', 'lugW', 'lugH', 'lugD']) if (v !== 'bayonet') delete g[k]; }   // 0.15: a cap takes no posts, mounts, latches or tray
         if (v === 'screw') { g.posts = 0; g.mounts = []; }   // a screw-in lid takes no posts or mounts (the note under the properties says so)
-        for (const k of [...SNAP_KEYS, ...SLIDE_KEYS]) delete g[k];   // 0.15 MW.644
+        for (const k of [...SNAP_KEYS, ...SLIDE_KEYS, ...SLIDEOVER_KEYS]) delete g[k];   // 0.15 MW.644, MW.1018
         if (!SEAL_STYLES.includes(v)) for (const k of ['seal', ...SEAL_KEYS]) delete g[k];
         if (v === 'snap' && g.depth === 4 && g.height - g.floor >= 8) g.depth = 8;   // a longer skirt bends more easily (the note under the properties says so)
-        if (v === 'slide') g.posts = 0;   // the posts would stand in the way of the plate
+        if (v === 'slide' || v === 'slideover') g.posts = 0;   // the posts would stand in the way of the plate
+        if (v === 'slideover') g.radius = 0;   // MW.1018: square corners only
       })), f, (v) => ({ style: v }))));
       grid.push(...field(t('boxlid.field.thick'), numInput(f.thick, (v) => set(t('boxlid.undo.size'), (g) => { g.thick = v; }), { min: 0.000001, key: f.id + '.thick' })));
-      if (f.style !== 'flat' && f.style !== 'screw' && f.style !== 'slide' && !CAP_STYLES.includes(f.style)) grid.push(...field(t(f.style === 'snap' ? 'boxlid.ui.skirt_length' : 'boxlid.field.depth'), numInput(f.depth, (v) => set(t('boxlid.undo.size'), (g) => { g.depth = v; }), { min: 0.000001, key: f.id + '.depth' })));
+      if (f.style !== 'flat' && f.style !== 'screw' && f.style !== 'slide' && f.style !== 'slideover' && !CAP_STYLES.includes(f.style)) grid.push(...field(t(f.style === 'snap' ? 'boxlid.ui.skirt_length' : 'boxlid.field.depth'), numInput(f.depth, (v) => set(t('boxlid.undo.size'), (g) => { g.depth = v; }), { min: 0.000001, key: f.id + '.depth' })));
       if (CAP_STYLES.includes(f.style) && sizesMode) {   // 0.15: the screw-on and bayonet caps and their tether
         const d = (k) => f[k] ?? CAP_DEFAULTS[k], put = (k) => (v) => set(t('boxlid.undo.cap'), (g) => { g[k] = v; });
         const num = (k, key, min) => grid.push(...field(t('boxlid.field.' + key), numInput(d(k), put(k), { min, key: f.id + '.' + k })));
@@ -464,8 +520,12 @@ export function mountFeatureProps(mc) {
           grid.push(...field(t('boxlid.ui.lugs'), selectInput(CAP_LUGS.map((k) => [String(k), String(k)]), String(d('lugs')), (v) => put('lugs')(Number(v)))));
           num('lugW', 'lug_w', 0.000001); num('lugH', 'lug_h', 0.000001); num('lugD', 'lug_d', 0.000001);
         }
-        grid.push(...field(t('boxlid.ui.grip'), selectInput(BOXLID_GRIPS.map((k) => [k, t('boxlid.ui.grip.' + k)]), d('grip'), put('grip'))));
+        grid.push(...field(t('boxlid.ui.grip'), selectInput(BOXLID_GRIPS.map((k) => [k, t('boxlid.ui.grip.' + k)]), d('grip'), (v) => set(t('boxlid.undo.cap'), (g) => { g.grip = v; if (v !== 'notches') for (const k of ['notches', 'notchW', 'notchD']) delete g[k]; }))));
         if (d('grip') === 'flats') grid.push(...field(t('boxlid.ui.flats'), numInput(d('flats'), (v) => set(t('boxlid.undo.cap'), (g) => { g.flats = Math.max(3, Math.min(24, Math.round(v))); }), { min: 3, max: 24, key: null })));
+        if (d('grip') === 'notches') {   // 0.16: finger notches (the numbers are plain, as the flats count is)
+          const cf = capFacts(f), rim = cf ? cf.capOutside / 2 : f.length / 2, nf = (k, key, lo, v) => grid.push(...field(t(key), numInput(v, (x) => set(t('boxlid.undo.cap'), (g) => { g[k] = k === 'notches' ? Math.max(3, Math.min(48, Math.round(x))) : x; }), { min: lo, max: k === 'notches' ? 48 : undefined, key: null })));
+          nf('notches', 'boxlid.ui.notches', 3, f.notches ?? defaultNotches(rim)); nf('notchW', 'boxlid.ui.notch_w', 0.000001, f.notchW ?? NOTCH_DEFAULTS.notchW); nf('notchD', 'boxlid.ui.notch_d', 0.000001, f.notchD ?? NOTCH_DEFAULTS.notchD);
+        }
         grid.push(check(t('boxlid.ui.tether'), !!f.tether, (v) => set(t('boxlid.undo.tether'), (g) => { for (const k of ['tether', ...TETHER_KEYS]) delete g[k]; if (v) g.tether = true; })));
         if (f.tether) { num('tetherLen', 'tether_len', 0); num('tetherW', 'tether_w', 0.000001); num('tetherT', 'tether_t', 0.000001); }
       }
@@ -477,8 +537,12 @@ export function mountFeatureProps(mc) {
         grid.push(...field(t('boxlid.ui.turns'), numInput(sw.turns, put('turns'), { min: 0.5, key: null })));
         grid.push(check(t('boxlid.ui.ring'), !!f.ring, put('ring')));
         if (f.ring) grid.push(...field(t('boxlid.field.ring_wall'), numInput(sw.ringWall, put('ringWall'), { min: 0.000001, key: f.id + '.ringWall' })));
-        grid.push(...field(t('boxlid.ui.grip'), selectInput(BOXLID_GRIPS.map((k) => [k, t('boxlid.ui.grip.' + k)]), sw.grip, put('grip'))));
+        grid.push(...field(t('boxlid.ui.grip'), selectInput(BOXLID_GRIPS.map((k) => [k, t('boxlid.ui.grip.' + k)]), sw.grip, (v) => set(t('boxlid.undo.screw'), (g) => { g.grip = v; if (v !== 'notches') for (const k of ['notches', 'notchW', 'notchD']) delete g[k]; }))));
         if (sw.grip === 'flats') grid.push(...field(t('boxlid.ui.flats'), numInput(sw.flats, (v) => set(t('boxlid.undo.screw'), (g) => { g.flats = Math.max(3, Math.min(24, Math.round(v))); }), { min: 3, max: 24, key: null })));
+        if (sw.grip === 'notches') {
+          const nf = (k, key, lo, v) => grid.push(...field(t(key), numInput(v, (x) => set(t('boxlid.undo.screw'), (g) => { g[k] = k === 'notches' ? Math.max(3, Math.min(48, Math.round(x))) : x; }), { min: lo, max: k === 'notches' ? 48 : undefined, key: null })));
+          nf('notches', 'boxlid.ui.notches', 3, f.notches ?? defaultNotches(f.length / 2)); nf('notchW', 'boxlid.ui.notch_w', 0.000001, f.notchW ?? NOTCH_DEFAULTS.notchW); nf('notchD', 'boxlid.ui.notch_d', 0.000001, f.notchD ?? NOTCH_DEFAULTS.notchD);
+        }
       }
       if (f.style === 'snap') {   // 0.15 MW.644: the bead and the skirt
         const sn = snapOf(f), put = (k) => (v) => set(t('boxlid.undo.snap'), (g) => { g[k] = v; });
@@ -489,6 +553,11 @@ export function mountFeatureProps(mc) {
         const sl = slideOf(f), put = (k) => (v) => set(t('boxlid.undo.slide'), (g) => { g[k] = v; });
         grid.push(...field(t('boxlid.field.groove'), numInput(sl.groove, put('groove'), { min: 0.000001, key: f.id + '.groove' })));
         grid.push(check(t('boxlid.ui.click'), sl.click, put('click')));
+      }
+      if (f.style === 'slideover') {   // 0.16 MW.1018
+        const so = slideOverOf(f), put = (k) => (v) => set(t('boxlid.undo.slide'), (g) => { g[k] = v; });
+        grid.push(...field(t('boxlid.field.groove'), numInput(so.groove, put('groove'), { min: 0.000001, key: f.id + '.groove' })));
+        grid.push(...field(t('boxlid.field.skirt_wall'), numInput(so.skirtWall, put('skirtWall'), { min: 0.000001, key: f.id + '.skirtWall' })));
       }
       if (SEAL_STYLES.includes(f.style)) {
         grid.push(greyTick(check(t('boxlid.ui.seal'), !!f.seal, (v) => set(t('boxlid.undo.seal'), (g) => { for (const k of ['seal', ...SEAL_KEYS]) delete g[k]; if (v) g.seal = true; })), f, 'seal'));
@@ -504,15 +573,17 @@ export function mountFeatureProps(mc) {
         if (f.latch || LATCH_STYLES.includes(f.style)) tick('latch', LATCH_KEYS, t('boxlid.ui.latch'));
         if (f.latch) {
           const l = latchOf(f), put = (k) => (v) => set(t('boxlid.undo.latch'), (g) => { g[k] = v; });
+          if (!lidsSeparate(f)) {   // 0.16 MW.1102: separate lids carry one latch on the free long side
           grid.push(...field(t('boxlid.ui.latch_sides'), selectInput(LATCH_SIDES.map((k) => [k, t('boxlid.ui.latch_sides.' + k)]), l.latchSides, put('latchSides'))));
           grid.push(...field(t('boxlid.ui.latch_count'), selectInput([[2, 'two'], [1, 'one']].map(([v, k]) => [String(v), t('boxlid.ui.latch_count.' + k)]), String(l.latchCount), (v) => put('latchCount')(+v))));
+          }
           grid.push(...field(t('boxlid.field.latch_width'), numInput(l.latchWidth, put('latchWidth'), { min: 1, key: f.id + '.latchWidth' })));
           grid.push(...field(t('boxlid.field.latch_length'), numInput(l.latchLength, put('latchLength'), { min: 0.000001, key: f.id + '.latchLength' })));
           grid.push(...field(t('boxlid.field.latch_thick'), numInput(l.latchThick, put('latchThick'), { min: 0.4, key: f.id + '.latchThick' })));
           grid.push(...field(t('boxlid.field.latch_catch'), numInput(l.latchCatch, put('latchCatch'), { min: 0.000001, key: f.id + '.latchCatch' })));
           grid.push(...field(t('boxlid.field.latch_allow'), numInput(l.latchAllow, put('latchAllow'), { min: 0, max: 100, key: f.id + '.latchAllow' })));
         }
-        if (f.stack || (f.style !== 'slide' && !CAP_STYLES.includes(f.style))) tick('stack', STACK_KEYS, t('boxlid.ui.stack'));
+        if (f.stack || (f.style !== 'slide' && f.style !== 'slideover' && !CAP_STYLES.includes(f.style))) tick('stack', STACK_KEYS, t('boxlid.ui.stack'));
         if (f.stack) {
           const s = stackOf(f), put = (k) => (v) => set(t('boxlid.undo.stack'), (g) => { g[k] = v; });
           grid.push(...field(t('boxlid.field.stack_depth'), numInput(s.stackDepth, put('stackDepth'), { min: 0.4, max: 100, key: f.id + '.stackDepth' })));
@@ -522,7 +593,7 @@ export function mountFeatureProps(mc) {
       grid.push(...field(t('boxlid.ui.fit'), selectInput([...Object.keys(BOXLID_FITS), 'custom'].map((k) => [k, t('boxlid.ui.fit.' + k)]), fitOf(f.clearance), (v) => { if (v !== 'custom') set(t('boxlid.undo.fit'), (g) => { g.clearance = BOXLID_FITS[v]; }); })));
       grid.push(...field(t('boxlid.field.clearance'), numInput(f.clearance, (v) => set(t('boxlid.undo.fit'), (g) => { g.clearance = v; }), { min: 0, key: f.id + '.clearance' })));
       grid.push(...field(t('boxlid.field.gap'), numInput(f.gap, (v) => set(t('boxlid.undo.size'), (g) => { g.gap = v; }), { min: 0, key: f.id + '.gap' })));
-      if (sizesMode) cellsRows(f, grid, { field, selectInput, numInput, set });   // MW.908
+      if (sizesMode) cellsRows(f, grid, { field, selectInput, numInput, set, check });   // MW.908
       if (sizesMode) {   // 0.13 MW.94: screw posts and board mounts
         grid.push(...field(t('boxlid.ui.posts'), greyOptions(selectInput(BOXLID_POSTS.map((k) => [String(k), k ? t('boxlid.ui.posts.n', { n: k }) : t('boxlid.ui.posts.none')]), String(f.posts | 0), (v) => set(t('boxlid.undo.posts'), (g) => { g.posts = +v; })), f, (v) => ({ posts: +v }))));
         if (f.posts > 0) {
@@ -588,6 +659,11 @@ export function mountFeatureProps(mc) {
           const F = slideFacts(f);
           line({ boxlidSlide: [F.plate[0], F.plate[1], F.groove, F.sill].join(',') }, t('boxlid.ui.slide_facts', { plate: R(F.plate[0]) + ' x ' + R(F.plate[1]), thick: R(f.thick), groove: R(F.groove), height: R(F.channel), lip: R(F.lip) }));
         }
+        if (f.style === 'slideover' && sizesMode && r.status === 'ok') {   // 0.16 MW.1018
+          const F = slideOverFacts(f);
+          line({ boxlidOver: [F.rail, F.play, F.travel, F.groove].join(',') }, t('boxlid.ui.over_facts', { rail: R(F.rail), c: R(F.play), travel: R(F.travel), groove: R(F.groove) }));
+          line({}, t('boxlid.ui.over_note'));
+        }
         if (f.seal && SEAL_STYLES.includes(f.style) && r.status === 'ok') {
           let S = null;
           try { S = sealDims(f, f.style === 'plug' || f.style === 'both' ? (sizesMode ? sealRoom(f, f.wall) : { ring: Infinity }) : sealRoom(f, f.wall, f.style === 'screw' ? boxlidFacts(f).screw : null)); } catch { S = null; }
@@ -596,7 +672,7 @@ export function mountFeatureProps(mc) {
       }
       if (sizesMode) {
         let F = null; try { F = boxlidFacts(f); } catch { F = null; }
-        if (f.style === 'snap' || f.style === 'slide') F = null;   // their own lines are above
+        if (f.style === 'snap' || f.style === 'slide' || f.style === 'slideover') F = null;   // their own lines are above
         const R = (v) => String(+Number(v).toFixed(4));
         const two = (a) => a.map(R).join(' x ');
         if (F && Number.isFinite(F.box) && !separateLids(f)) out.push(el('p', { className: 'pc-note', dataset: { boxlidBox: String(F.box), boxlidLid: String(F.lid) } }, t('boxlid.ui.facts', { open: two(F.opening), step: two(F.step), skirt: two(F.skirtInside), groove: R(F.groove) })));
@@ -699,7 +775,11 @@ export function mountFeatureProps(mc) {
         grid.push(el('span', { className: 'k' }, t('cellgrid.field.wall')), el('span', { className: 'v', dataset: { cellgridWallFrom: '1' } }, String(+(f.pitch - f.size).toFixed(4))));
       }
       grid.push(...field(t('cellgrid.field.margin'), numInput(f.margin, (v) => set(t('cellgrid.undo.size'), (g) => { g.margin = v; }), { min: 0, key: f.id + '.margin' })));
-      grid.push(...field(t('cellgrid.ui.layout'), selectInput(CELL_LAYOUTS.filter((k) => !(f.shape === 'hexagon' && k === 'straight') && !(f.shape === 'slot' && k === 'random')).map((k) => [k, t('cellgrid.ui.layout.' + k)]), f.layout, (v) => set(t('cellgrid.undo.layout'), (g) => { g.layout = v; }))));
+      grid.push(...field(t('cellgrid.ui.layout'), selectInput(CELL_LAYOUTS.filter((k) => !(f.shape === 'hexagon' && k === 'straight') && !(f.shape === 'slot' && k === 'random')).map((k) => [k, t('cellgrid.ui.layout.' + k)]), f.layout, (v) => set(t('cellgrid.undo.layout'), (g) => { g.layout = v; if (v === 'random' || v === 'voronoi') { delete g.perRow; delete g.rowCount; } }))));
+      if (f.layout === 'straight' || f.layout === 'staggered') {   // 0.16 MW.1107: a set number of holes (0 = as many as fit)
+        for (const k of ['perRow', 'rowCount']) grid.push(...field(t('cellgrid.ui.' + k), numInput(f[k] ?? 0, (v) => set(t('cellgrid.undo.counts'), (g) => { const n = Math.max(0, Math.min(5000, Math.round(v))); if (n) g[k] = n; else delete g[k]; }), { min: 0, max: 5000, step: 1, key: null, title: t('cellgrid.ui.counts_hint') })));
+        grid.push(el('span', { className: 'span pc-muted', dataset: { cellgridCountsHint: f.id } }, t('cellgrid.ui.counts_hint')));
+      }
       if (f.layout === 'random' || f.layout === 'voronoi') {   // 0.14 MW.293: the seed, a new one on a button
         grid.push(...field(t('cellgrid.ui.seed'), numInput(f.seed ?? 1, (v) => set(t('cellgrid.undo.layout'), (g) => { g.seed = Math.max(0, Math.round(v)); }), { min: 0, key: null })));
         const nb = el('button', { type: 'button', className: 'btn btn-sm btn-outline-secondary', dataset: { cellgridNewSeed: '1' } }, t('cellgrid.ui.newseed'));
@@ -776,9 +856,9 @@ export function mountFeatureProps(mc) {
             const u = USUAL_SHAFTS[Number(v)]; if (!u) return;
             set(t('gear.undo.bore'), (g) => { g.bore = u[1]; g.boreShape = u[0]; if (u[0] !== 'round') g.flat = u[2]; });
           })));
-          grid.push(...field(t('gear.field.bore_shape'), selectInput(BORE_SHAPES.map((x) => [x, t('gear.ui.bore.' + x)]), f.boreShape || 'round', (v) => set(t('gear.undo.bore'), (g) => { g.boreShape = v; if (v === 'dd' && g.flat >= g.bore) g.flat = Math.max(1e-6, +(g.bore * 0.8).toFixed(4)); }))));
+          grid.push(...field(t('gear.field.bore_shape'), selectInput(BORE_SHAPES.map((x) => [x, t('gear.ui.bore.' + x)]), f.boreShape || 'round', (v) => set(t('gear.undo.bore'), (g) => { g.boreShape = v; if (v === 'spline') { g.splines = g.splines ?? 25; g.splineRoot = +(0.9 * g.bore).toFixed(4); } if (v === 'dd' && g.flat >= g.bore) g.flat = Math.max(1e-6, +(g.bore * 0.8).toFixed(4)); }))));
         }
-        else grid.push(...field(t('gear.field.' + ({ boreClear: 'bore_clear', wormDia: 'worm_dia', tipLand: 'tip_land', rootR: 'root_r' }[k] || k)), numInput(f[k] ?? GEAR_DEFAULTS.gear(f.kind)[k] ?? 0, (v) => set(t('gear.undo.size'), (g) => { g[k] = k === 'teeth' || k === 'starts' ? Math.round(v) : v; }), { min: k === 'rake' ? -10 : ['bore', 'backlash', 'crest', 'rootflat', 'clearance', 'boreClear', 'roll', 'throat', 'tipLand', 'rootR'].includes(k) ? 0 : 0.000001, key: f.id + '.' + k })));
+        else grid.push(...field(t('gear.field.' + ({ boreClear: 'bore_clear', wormDia: 'worm_dia', tipLand: 'tip_land', rootR: 'root_r', splineRoot: 'spline_root' }[k] || k)), numInput(f[k] ?? GEAR_DEFAULTS.gear(f.kind)[k] ?? 0, (v) => set(t('gear.undo.size'), (g) => { g[k] = k === 'teeth' || k === 'starts' || k === 'splines' ? Math.round(v) : v; }), { min: k === 'rake' ? -10 : ['bore', 'backlash', 'crest', 'rootflat', 'clearance', 'boreClear', 'roll', 'throat', 'tipLand', 'rootR'].includes(k) ? 0 : 0.000001, key: f.id + '.' + k })));
       }
       if (f.kind === 'face') grid.push(check(t('gear.ui.mating'), f.mating === true, (v) => set(t('gear.undo.mating'), (g) => { g.mating = v; })));
       if (f.kind !== 'rack' && f.kind !== 'face' && f.kind !== 'wheel' && f.kind !== 'ratchet') grid.push(...field(t(['bevel', 'crown', 'worm'].includes(f.kind) ? 'gear.ui.mate_' + f.kind : 'gear.ui.mate'), numInput(f.mate || 0, (v) => set(t('gear.undo.mate'), (g) => { g.mate = Math.max(0, Math.round(v)); }), { min: 0, key: f.id + '.mate' })));
@@ -786,7 +866,8 @@ export function mountFeatureProps(mc) {
       grid.push(check(t('app.props.reverse'), f.reverse, (v) => set(t('app.undo.reverse'), (g) => { g.reverse = v; })));
       out.push(...gridOut('feature'));
       grid.length = 0;
-      if ((f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round') out.push(el('p', { className: 'pc-note', dataset: { gearBoreNote: '1' } }, t('gear.ui.usual.note')));
+      if ((f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round' && f.boreShape !== 'spline') out.push(el('p', { className: 'pc-note', dataset: { gearBoreNote: '1' } }, t('gear.ui.usual.note')));
+      if ((f.bore || 0) > 0 && f.boreShape === 'spline') out.push(el('p', { className: 'pc-note', dataset: { gearSplineNote: '1' } }, t('gear.ui.spline.note')));   // 0.16 MW.1116
       {
         let ro = null;
         if (f.kind === 'face') {
@@ -873,9 +954,10 @@ export function mountFeatureProps(mc) {
       } else if (f.kind === 'pulley') {   // 0.15 MW.774
         const pp = (k, list) => grid.push(...field(t('hardware.ui.' + k.toLowerCase()), selectInput(list.map((x) => [x, t('hardware.ui.' + k.toLowerCase() + '.' + x)]), f[k], (v) => set(t('hardware.undo.choice'), (g) => { g[k] = v; }))));
         grid.push(...field(t('hardware.ui.groove'), selectInput(PULLEY_GROOVES.map((x) => [x, t('hardware.ui.groove.' + x)]), f.groove, (v) => set(t('hardware.undo.choice'), (g) => { pulleyGrooveSwitch(g, v); }))));   // MW.35: Teeth brings its own starting sizes
-        if (f.groove === 'teeth') pp('toothForm', PULLEY_FORMS);
+        if (f.groove === 'teeth') grid.push(...field(t('hardware.ui.toothform'), selectInput(PULLEY_FORMS.map((x) => [x, t('hardware.ui.toothform.' + x)]), f.toothForm, (v) => set(t('hardware.undo.choice'), (g) => { pulleyFormSwitch(g, v); }))));   // 0.16 MW.1130: Curved brings its three radii
+        if (f.groove === 'teeth' && f.toothForm === 'curved') grid.push(...field(t('hardware.ui.profile'), selectInput(['c2', 'c3', 'typed'].map((x) => [x, t('hardware.ui.profile.' + x)]), profileOf(f), (v) => set(t('hardware.undo.choice'), (g) => { pulleyProfileSet(g, v); }))));
         pp('centre', PULLEY_CENTRES);
-        if (f.centre === 'bore') { pp('shaft', KNOB_SHAFTS); pp('setScrew', KNOB_SCREWS); }
+        if (f.centre === 'bore') { pp('shaft', PULLEY_SHAFTS); pp('setScrew', KNOB_SCREWS); }
         if (f.centre === 'bore' && f.setScrew === 'tap') grid.push(...field(t('hardware.ui.screw'), selectInput(SCREW_NAMES.map((k) => [k, k]), f.screw, (v) => set(t('hardware.undo.choice'), (g) => { g.screw = v; }))));
         pp('collar', PULLEY_COLLARS);
       } else if (f.kind === 'bracket') {   // 0.13 MW.92
@@ -897,8 +979,13 @@ export function mountFeatureProps(mc) {
         grid.push(...field(t('hardware.ui.clampstyle'), selectInput(CLAMP_STYLES.map((x) => [x, t('hardware.ui.clampstyle.' + x)]), f.clampStyle || 'ring', (v) => set(t('hardware.undo.choice'), (g) => {
           for (const k of ['clampStyle', ...Object.keys(STRAP_DEFAULTS), 'standoff', 'standoffT', 'slots', ...Object.keys(SLOT_BORE_DEFAULTS)]) delete g[k];
           if (v === 'strap') { Object.assign(g, { clampStyle: 'strap', ...STRAP_DEFAULTS, holeMode: 'clear' }); delete g.pipe2; delete g.screws; }
+          if (v === 'pclip') { Object.assign(g, { clampStyle: 'pclip', earLen: PCLIP_EAR, holeMode: 'clear', pieces: 1, foot: false }); delete g.pipe2; delete g.screws; }   // MW.1018
         }))));   // 0.15: the wall strap
-        if (f.clampStyle === 'strap') {
+        if (f.clampStyle === 'pclip') {   // MW.1018
+          pick('hole', ['clear', 'typed'], f.holeMode === 'typed' ? 'typed' : 'clear', 'hardware.undo.choice');
+          if (f.holeMode !== 'typed') grid.push(...field(t('hardware.ui.screw'), selectInput(['M3', 'M4', 'M5', 'M6', 'M8'].map((k) => [k, k]), f.screw, (v) => set(t('hardware.undo.choice'), (g) => { g.screw = v; }))));
+          grid.push(...field(t('hardware.ui.screws'), selectInput(CLAMP_SCREWS.map((x) => [String(x), String(x)]), String(f.screws || 1), (v) => set(t('hardware.undo.choice'), (g) => { if (Number(v) > 1) g.screws = Number(v); else delete g.screws; }))));
+        } else if (f.clampStyle === 'strap') {
           pick('hole', ['clear', 'typed'], f.holeMode === 'typed' ? 'typed' : 'clear', 'hardware.undo.choice');
           if (f.holeMode !== 'typed') grid.push(...field(t('hardware.ui.screw'), selectInput(['M3', 'M4', 'M5', 'M6', 'M8'].map((k) => [k, k]), f.screw, (v) => set(t('hardware.undo.choice'), (g) => { g.screw = v; }))));
           grid.push(check(t('hardware.ui.cbore'), f.cbore === true, (v) => set(t('hardware.undo.choice'), (g) => { g.cbore = v; })));
@@ -966,11 +1053,12 @@ export function mountFeatureProps(mc) {
         if (f.kind === 'spline' && !splineShows(f, k)) continue;
         if (f.kind === 'hinge' && !hingeShows(f, k)) continue;   // 0.14 MW.460
         if ((k === 'clearance' || k === 'gap' || k === 'wall') && f.kind === 'clip' && !f.catch) continue;
-        const cnt = k === 'knuckles' || k === 'holes' || k === 'flutes' || k === 'lobes' || k === 'holesA' || k === 'holesB' || k === 'rows' || k === 'balls' || k === 'teeth' || k === 'count' || k === 'links' || k === 'guard' || k === 'coverLayers' || k === 'spBends' || k === 'spArms' || k === 'columns' || k === 'beltTeeth' || k === 'mateTeeth';
-        const lo = k === 'ribAngle' ? -3600 : (f.kind === 'spring' && k.startsWith('sp') && !SPRING_MAY_BE_ZERO.includes(k)) || (cnt && k !== 'holesA' && k !== 'holesB' && k !== 'balls' && k !== 'guard' && k !== 'mateTeeth') || ['beltPitch', 'toothR', 'grooveBottomW', 'centreDist', 'size', 'height', 'length', 'width', 'thick', 'tip', 'hook', 'studH', 'flangeT', 'knuckle', 'pin', 'wall', 'lead', 'ret', 'fluteD', 'edgeS', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'gussetT', 'slot', 'plateH', 'reach', 'bend', 'tipH', 'arm', 'od', 'root', 'toothH', 'hubOd', 'hubLen', 'cable', 'baseT', 'pipe', 'gripLen', 'bar', 'magnetD', 'magnetH', 'cell', 'cellWall', 'rim', 'mouth', 'sink', 'boxD', 'labelW', 'labelH', 'labelT', 'gripW', 'gripD', 'slotW', 'slotH', 'spacingUp', 'tongueT', 'tongueW', 'turnL'].includes(k) && !(k === 'holes' && f.kind === 'cleat') && !(k === 'hubLen' && f.kind === 'pulley') && !(k === 'reach' && f.kind === 'boardjoiner') ? 0.000001 : 0;
+        const cnt = k === 'knuckles' || k === 'holes' || k === 'flutes' || k === 'lobes' || k === 'holesA' || k === 'holesB' || k === 'rows' || k === 'balls' || k === 'teeth' || k === 'count' || k === 'links' || k === 'guard' || k === 'coverLayers' || k === 'spBends' || k === 'spArms' || k === 'columns' || k === 'beltTeeth' || k === 'mateTeeth' || (k === 'splines' && f.kind === 'pulley');
+        const lo = k === 'ribAngle' ? -3600 : (f.kind === 'spring' && k.startsWith('sp') && !SPRING_MAY_BE_ZERO.includes(k)) || (cnt && k !== 'holesA' && k !== 'holesB' && k !== 'balls' && k !== 'guard' && k !== 'mateTeeth') || ['beltPitch', 'toothR', 'curveR', 'flankR', 'grooveBottomW', 'centreDist', 'size', 'height', 'length', 'width', 'thick', 'tip', 'hook', 'studH', 'flangeT', 'knuckle', 'pin', 'wall', 'lead', 'ret', 'fluteD', 'edgeS', 'skirtH', 'pointW', 'pointH', 'bore', 'flat', 'boreDepth', 'setH', 'setD', 'legA', 'legB', 'gussetT', 'slot', 'plateH', 'reach', 'bend', 'tipH', 'arm', 'od', 'root', 'toothH', 'hubOd', 'hubLen', 'cable', 'baseT', 'pipe', 'gripLen', 'bar', 'magnetD', 'magnetH', 'cell', 'cellWall', 'rim', 'mouth', 'sink', 'boxD', 'labelW', 'labelH', 'labelT', 'gripW', 'gripD', 'slotW', 'slotH', 'spacingUp', 'tongueT', 'tongueW', 'turnL'].includes(k) && !(k === 'holes' && f.kind === 'cleat') && !(k === 'hubLen' && f.kind === 'pulley') && !(k === 'reach' && f.kind === 'boardjoiner') ? 0.000001 : 0;
         const tw = f.kind === 'pulley' && f.groove === 'teeth' && (k === 'width' || k === 'collarD') ? '_teeth'   // MW.35: the belt width and the flanges
-          : k === 'spacing' && (f.boardHoles === 'slot' || f.pegStyle === 'slots') ? '_slots' : '';   // 0.15: across, for slots
-        grid.push(...field(t('hardware.label.' + f.kind + '.' + k.toLowerCase() + tw), numInput(f[k], (v) => set(t('hardware.undo.size'), (g) => { g[k] = cnt ? Math.round(v) : v; if (k === 'clearance') delete g.followClearance; if (k === 'tagD' || k === 'tagT') g.tagSize = 'custom'; }), { min: lo, key: f.id + '.' + k })));
+          : f.kind === 'clamp' && f.clampStyle === 'pclip' && (k === 'thick' || k === 'earLen' || k === 'gap') ? '_pclip'   // MW.1018
+          : k === 'spacing' && (f.boardHoles === 'slot' || f.pegStyle === 'slots' || f.joinFor === 'slots') ? '_slots' : '';   // 0.15: across, for slots
+        grid.push(...field(t('hardware.label.' + f.kind + '.' + k.toLowerCase() + tw), numInput(f[k], (v) => set(t('hardware.undo.size'), (g) => { g[k] = cnt ? Math.round(v) : v; if (k === 'clearance') delete g.followClearance; if (f.kind === 'pulley' && g.toothForm === 'curved' && (PULLEY_PROFILE_KEYS.includes(k))) g.profile = profileOf(g); if (k === 'tagD' || k === 'tagT') g.tagSize = 'custom'; }), { min: lo, key: f.id + '.' + k })));
       }
       if (f.kind === 'hinge' && f.mode !== 'living' && f.holes > 0) grid.push(...field(t('hardware.ui.screw'), selectInput(SCREW_NAMES.map((k) => [k, k]), f.screw, (v) => set(t('hardware.undo.choice'), (g) => { g.screw = v; }))));
       if (f.kind !== 'seatpad' && f.kind !== 'fanmount') grid.push(check(t('app.props.reverse'), f.reverse, (v) => set(t('app.undo.reverse'), (g) => { g.reverse = v; })));
@@ -1025,6 +1113,7 @@ export function mountFeatureProps(mc) {
           if (f.groove === 'teeth') {   // MW.35: the pitch and outside diameters always (they replace the typed one), the groove, and the belt length
             const T = Pf.teethGroove;
             if (Number.isFinite(T.od) && T.od > 0) out.push(el('p', { className: 'pc-note', dataset: { pulleyPitch: String(T.pitchD), pulleyOd: String(T.od) } }, t('hardware.ui.facts.pulley_pitch', { n: f.beltTeeth, p: R(f.beltPitch), pd: R(T.pitchD), od: R(T.od) })));
+            if (f.toothForm === 'curved') out.push(el('p', { className: 'pc-note', dataset: { pulleyProfile: profileOf(f), pulleyProfileChecked: PULLEY_PROFILES_CHECKED ? '1' : '0' } }, t('hardware.ui.profile.note')));
             if (Number.isFinite(T.u) && T.beta < Math.PI / f.beltTeeth && Pf.wallLeft >= 0) {
               out.push(el('p', { className: 'pc-note', dataset: { pulleyBottom: String(Pf.bottomD), pulleyWall: String(Pf.wallLeft), pulleyHeight: String(Pf.height), pulleyDepth: String(T.depth), pulleyVolume: Number.isFinite(Pf.volume) ? String(Pf.volume) : '' } },
                 t('hardware.ui.facts.pulley_teeth', { w: R(2 * T.beta * Pf.R), depth: R(T.depth), land: R((2 * Math.PI / f.beltTeeth - 2 * T.beta) * Pf.R), d: R(Pf.bottomD), wall: R(Pf.wallLeft), h: R(Pf.height) })));
@@ -1057,7 +1146,11 @@ export function mountFeatureProps(mc) {
           out.push(el('p', { className: 'pc-note' }, t(f.groove === 'teeth' ? 'hardware.ui.pulley_teeth_note' : 'hardware.ui.pulley_note')));
         } else if (f.kind === 'clamp') {   // 0.14 MW.459
           const Cl = clampFacts(f);
-          if (f.clampStyle === 'strap') {
+          if (f.clampStyle === 'pclip') {   // MW.1018
+            if (Number.isFinite(Cl.hole)) out.push(el('p', { className: 'pc-note', dataset: { pclip: [Cl.ringId, Cl.ringOd, f.thick, Cl.earLen, Cl.hole].map(R).join(',') } },
+              t('hardware.ui.facts.pclip', { id: R(Cl.ringId), thick: R(f.thick), ear: R(Cl.earLen), hole: R(Cl.hole) })));
+            out.push(el('p', { className: 'pc-note' }, t('hardware.ui.pclip_note')));
+          } else if (f.clampStyle === 'strap') {
             if (Number.isFinite(Cl.hole)) out.push(el('p', { className: 'pc-note', dataset: { strap: [Cl.ringId, Cl.long, Cl.high, Cl.hole, Cl.cbore ? Cl.cboreD : 0, Cl.cbore ? Cl.cboreDepth : 0].map(R).join(',') } },
               t('hardware.ui.facts.strap', { id: R(Cl.ringId), long: R(Cl.long), high: R(Cl.high), hole: R(Cl.hole) }) + (Cl.cbore ? ' ' + t('hardware.ui.facts.strap_cbore', { d: R(Cl.cboreD), depth: R(Cl.cboreDepth) }) : '')));
             out.push(el('p', { className: 'pc-note' }, t('hardware.ui.strap_note')));
@@ -1178,18 +1271,26 @@ export function mountFeatureProps(mc) {
       out.push(el('p', { className: 'pc-props-sub' }, t('knurl.ui.faces')), refList(f, 'faces'));
       for (const gr of ctx.regen?.results?.get(f.id)?.info?.grooves || []) out.push(el('p', { className: 'pc-note', dataset: { knurlGrooves: String(gr.count) } }, t('knurl.ui.result', { dia: String(+gr.dia.toFixed(3)), count: gr.count, pitch: String(+gr.pitch.toFixed(4)), ms: ctx.regen.results.get(f.id).info.ms })));
     } else if (f.type === 'deform') {   // 0.14 MW.288
-      grid.push(...field(t('deform.ui.kind'), selectInput(DEFORM_KINDS.map((k) => [k, t('deform.ui.kind.' + k)]), f.kind, (v) => set(t('deform.undo.kind'), (g) => { g.kind = v; g.amount = { twist: 90, bend: 90, taper: 0.5, bulge: 1.5, stretch: 1.5, flow: 0 }[v]; if (v === 'flow') { g.curve = g.curve || []; g.fit = g.fit || 'keep'; } }))));
+      grid.push(...field(t('deform.ui.kind'), selectInput(DEFORM_KINDS.map((k) => [k, t('deform.ui.kind.' + k)]), f.kind, (v) => set(t('deform.undo.kind'), (g) => { g.kind = v; delete g.by; delete g.radius; g.amount = { twist: 90, bend: 90, taper: 0.5, bulge: 1.5, stretch: 1.5, flow: 0 }[v]; if (v === 'flow') { g.curve = g.curve || []; g.fit = g.fit || 'keep'; } }))));
       grid.push(...field(t('app.props.axis'), dirSelect(f, 'dir')));
       const amt = DEFORM_AMOUNT[f.kind];
-      grid.push(...field(t(f.kind === 'flow' ? 'deform.field.twist' : amt.unit === 'deg' ? 'deform.field.angle' : 'deform.field.factor.' + f.kind), numInput(f.amount, (v) => set(t('deform.undo.amount'), (g) => { g.amount = v; }), { min: amt.min, max: amt.max, key: f.id + '.amount' })));
-      grid.push(...field(t('deform.field.lo'), numInput(f.lo, (v) => set(t('deform.undo.limits'), (g) => { g.lo = v; }), { min: -100000, max: 100000, key: f.id + '.lo' })));
-      grid.push(...field(t('deform.field.hi'), numInput(f.hi, (v) => set(t('deform.undo.limits'), (g) => { g.hi = v; }), { min: -100000, max: 100000, key: f.id + '.hi' })));
+      const byRadius = bendByRadius(f);   // 0.16 MW.1094
+      if (f.kind === 'bend') grid.push(...field(t('deform.ui.by'), selectInput([['angle', t('deform.ui.by.angle')], ['radius', t('deform.ui.by.radius')]], byRadius ? 'radius' : 'angle', (v) => set(t('deform.undo.by'), (g) => {
+        if (v === 'radius' && g.by !== 'radius') { if (Math.abs(g.amount) > 1e-9 && g.hi > g.lo) { g.by = 'radius'; g.radius = radiusForAngle(g.lo, g.hi, g.amount); } }   // the radius that gives the present angle: the body does not jump
+        else if (v === 'angle') { delete g.by; delete g.radius; }
+      }))));
+      if (byRadius) grid.push(...field(t('deform.field.radius'), numInput(f.radius, (v) => set(t('deform.undo.radius'), (g) => { g.radius = v; syncBend(g); }), { min: 0.001, max: 1000000, key: f.id + '.radius' })));
+      else grid.push(...field(t(f.kind === 'flow' ? 'deform.field.twist' : amt.unit === 'deg' ? 'deform.field.angle' : 'deform.field.factor.' + f.kind), numInput(f.amount, (v) => set(t('deform.undo.amount'), (g) => { g.amount = v; }), { min: amt.min, max: amt.max, key: f.id + '.amount' })));
+      if (byRadius) grid.push(el('span', { className: 'k' }), el('span', { className: 'v pc-note', dataset: { deformAngle: String(+bendAngle(f).toFixed(4)) } }, t('deform.ui.radius_angle', { angle: String(+bendAngle(f).toFixed(2)) })));
+      grid.push(...field(t('deform.field.lo'), numInput(f.lo, (v) => set(t('deform.undo.limits'), (g) => { g.lo = v; syncBend(g); }), { min: -100000, max: 100000, key: f.id + '.lo' })));
+      grid.push(...field(t('deform.field.hi'), numInput(f.hi, (v) => set(t('deform.undo.limits'), (g) => { g.hi = v; syncBend(g); }), { min: -100000, max: 100000, key: f.id + '.hi' })));
       if (f.kind === 'flow') grid.push(...field(t('deform.ui.flow.fit'), selectInput([['keep', t('deform.ui.flow.fit.keep')], ['stretch', t('deform.ui.flow.fit.stretch')]], f.fit || 'keep', (v) => set(t('deform.undo.fit'), (g) => { g.fit = v; }))));   // 0.15 MW.614
       else grid.push(check(t('deform.ui.symmetric'), f.symmetric === true, (v) => set(t('deform.undo.symmetric'), (g) => { g.symmetric = v; })));
       if (f.kind === 'bend') grid.push(...field(t('deform.field.turn'), numInput(f.turn ?? 0, (v) => set(t('deform.undo.turn'), (g) => { g.turn = v; }), { min: -3600, max: 3600, key: null })));
       grid.push(...field(t('deform.field.fineness'), numInput(f.fineness ?? 0, (v) => set(t('deform.undo.fineness'), (g) => { g.fineness = v; }), { min: 0, max: 100000, key: f.id + '.fineness' })));
       out.push(...gridOut('feature'));
       grid.length = 0;
+      if (f.kind === 'bend') out.push(el('div', { className: 'pc-block', dataset: { deformWrap: '1' } }, el('div', { className: 'pc-actions' }, ctx.BUI.pickBtn(f, 'wrap', 'wrap', t('deform.ui.wrap'))), el('p', { className: 'pc-note' }, t('deform.ui.wrap.note')), byRadius ? el('p', { className: 'pc-note' }, t('deform.ui.radius_note')) : null));   // 0.16 MW.1094
       if (f.kind === 'flow') {   // 0.15 MW.614: the curve: sketches ticked, model edges picked
         const inCurve = new Set((f.curve || []).filter((x) => x.sketch).map((x) => x.sketch));
         const sks = ctx.part.features.slice(0, P.indexOf(ctx.part, f.id)).filter((g) => g.type === 'sketch');
@@ -1402,6 +1503,23 @@ export function mountFeatureProps(mc) {
       out.push(el('p', { className: 'pc-props-sub' }, t('corner.ui.faces')), refList(f, 'faces'));
       const cinfo = ctx.regen?.results?.get(f.id)?.info;
       if (cinfo && cinfo.total) out.push(el('p', { className: 'pc-note', dataset: { cornerNeeded: String(cinfo.needed), cornerTotal: String(cinfo.total) } }, t('corner.ui.result', { needed: cinfo.needed, total: cinfo.total })));
+    } else if (f.type === 'heal') {   // 0.16 MW.1086
+      grid.push(...field(t('app.geom.heal.loose'), numInput(Math.round(f.loose * 1e6) / 1e4, (v) => set(t('heal.undo.edit'), (g) => { g.loose = Math.min(0.5, Math.max(0, v / 100)); }), { min: 0, key: f.id + '.loose' })));
+      grid.push(...field(t('app.geom.heal.sliver'), numInput(f.sliver, (v) => set(t('heal.undo.edit'), (g) => { g.sliver = v; }), { min: 0.000001, key: f.id + '.sliver' })));
+      grid.push(check(t('app.geom.heal.flip'), f.flip !== false, (v) => set(t('heal.undo.edit'), (g) => { g.flip = v; })));
+      grid.push(check(t('app.geom.heal.close'), f.close !== false, (v) => set(t('heal.undo.edit'), (g) => { g.close = v; })));
+      const ji = mc.textInput(f.join == null ? '' : String(f.join), (v) => {   // 0.16 MW.1141: empty = Automatic
+        if (v === '') { set(t('heal.undo.edit'), (g) => { g.join = null; }); return; }
+        const n = Number(v.replace(',', '.'));
+        if (Number.isFinite(n) && n > 0 && n <= 1e5) set(t('heal.undo.edit'), (g) => { g.join = n; }); else { status(t('app.geom.heal.join_bad'), true); ji.value = f.join == null ? '' : String(f.join); }
+      }, { max: 20, placeholder: t('app.geom.heal.join_auto'), attrs: { dataset: { healJoin: '' } } });
+      grid.push(...field(t('app.geom.heal.join'), ji));
+      out.push(el('p', { className: 'pc-note' }, t('app.geom.heal.join_note')));
+      out.push(el('p', { className: 'pc-note' }, t('heal.ui.note')));
+      const rep = ctx.regen?.results?.get(f.id)?.info?.report || f.report;
+      const exr = ctx.regen?.results?.get(f.id)?.info?.exact;   // 0.16 MW.1187: built by the exact kernel's own heal
+      if (exr) out.push(el('div', { dataset: { healReport: 'exact' } }, el('p', { className: 'pc-props-sub' }, t('app.heal.report')), el('ul', {}, ...(exr.why === 'engine' ? [el('li', { dataset: { healWhy: 'engine' } }, t('app.heal.exact.why_engine'))] : []), ...HE_LINES(exr).map((l) => el('li', {}, t(l.key, l.vars))))));
+      if (rep) out.push(el('div', { dataset: { healReport: 'step' } }, el('p', { className: 'pc-props-sub' }, t('app.heal.report')), el('ul', {}, ...HL.healLines(rep).map((l) => el('li', {}, t(l.key, l.vars))))));
     } else if (f.type === 'defeature') {   // 0.13 MW.14
       grid.push(check(t('defeature.ui.find'), f.find, (v) => set(t('defeature.undo.find'), (g) => { g.find = v; })));
       if (f.find) {
@@ -1616,7 +1734,7 @@ export function mountFeatureProps(mc) {
   }
 
   function dirSelect(f, key) {
-    const ref = f[key];
+    const ref = f[key] || { kind: 'auto' };   // MW.1020: an absent layerDir is worked out by the pattern
     const i = P.indexOf(ctx.part, f.id);
     const opts = [['world:x', t('app.dir.x')], ['world:y', t('app.dir.y')], ['world:z', t('app.dir.z')]];
     for (const g of ctx.part.features.slice(0, i)) {
@@ -1626,14 +1744,15 @@ export function mountFeatureProps(mc) {
       if (g.type === 'sketch') g.sketch.entities.filter((e) => e.type === 'line').slice(0, 30).forEach((l, k) => opts.push(['line:' + g.id + ':' + l.id, t(l.construction ? 'app.dir.centerline_of' : 'app.dir.line_of', { name: g.name, n: k + 1 })]));
     }
     if (ref.kind === 'fixed') opts.push(['fixed', t('app.dir.picked_fixed')]);
+    if (ref.kind === 'auto') opts.unshift(['auto', t('pattern.layer_dir_auto')]);
     if (ctx.pick?.kind === 'edge') opts.push(['pick', t('app.dir.picked_now')]);
-    const cur = ref.kind === 'world' ? 'world:' + ref.axis : ref.kind === 'axis' ? 'axis:' + ref.feature : ref.kind === 'ref' ? 'ref:' + ref.feature : ref.kind === 'line' ? 'line:' + ref.sketch + ':' + ref.entity : 'fixed';
+    const cur = ref.kind === 'auto' ? 'auto' : ref.kind === 'world' ? 'world:' + ref.axis : ref.kind === 'axis' ? 'axis:' + ref.feature : ref.kind === 'ref' ? 'ref:' + ref.feature : ref.kind === 'line' ? 'line:' + ref.sketch + ':' + ref.entity : 'fixed';
     return selectInput(opts, cur, (v) => {
       let nr;
       if (v === 'pick') nr = { kind: 'fixed', o: ctx.pick.a, d: V.norm(V.sub(ctx.pick.b, ctx.pick.a)) };
-      else if (v === 'fixed') return;
+      else if (v === 'fixed' || v === 'auto') return;
       else { const [k, a, b] = v.split(':'); nr = k === 'world' ? { kind: 'world', axis: a } : k === 'axis' ? { kind: 'axis', feature: a } : k === 'ref' ? { kind: 'ref', feature: a } : { kind: 'line', sketch: a, entity: b }; }
-      setFeature(f.id, key === 'dir' ? t('app.pattern.direction') : t('app.undo.axis'), (g) => { g[key] = nr; });
+      setFeature(f.id, key === 'dir' ? t('app.pattern.direction') : key === 'layerDir' ? t('pattern.layer_dir') : t('app.undo.axis'), (g) => { g[key] = nr; });
     });
   }
 

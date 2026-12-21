@@ -106,8 +106,8 @@ export function cellsProblem(f, posts) {
     if (f.style === 'screw') return ['boxlid.err.cells_screw'];
   }
   if (c.lids !== 'one') {
-    if (f.style !== 'plug' && f.style !== 'flat') return ['boxlid.err.lids_style'];
-    if (f.latch || f.stack || f.seal) return ['boxlid.err.lids_extras'];
+    if (f.style !== 'plug' && f.style !== 'flat' && f.style !== 'cap') return ['boxlid.err.lids_style_2'];   // 0.16 MW.1102: cap too
+    if (f.stack || f.seal) return ['boxlid.err.lids_extras_2'];   // 0.16 MW.1102: a latch is allowed (one for each lid)
     if ((f.posts | 0) > 0) return ['boxlid.err.lids_posts'];
   } else if (f.seal && (f.style === 'plug' || f.style === 'both')) return ['boxlid.err.cells_seal'];
   return walls ? throughProblem(f, posts) : null;

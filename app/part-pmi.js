@@ -10,6 +10,8 @@
  *   applyPmi(part, regen, pmi, solids, { up, scale, source }) → { datum, fcf, dim, note, drawn, left: [{ code, n }] }
  *       regen = the part's rebuild with the imported body; up 'z' | 'y' and scale as the import feature has them.
  *   cleanPmi(raw) → the stored form, checked (a file is untrusted), or null
+ *   applyNative(part, regen, got, { source }) → { dim, note, listed, unread, gtol, datums, left } (MW.953)
+ *       got = native-pmi/ creo.js or inventor.js: toleranced dimensions with no face named. A face is found by size alone.
  */
 import * as A from './part-annotations.js';
 import * as G from './gdt.js';
@@ -189,7 +191,7 @@ export function listCallouts(part, got, source = '.sldprt') {
   return list.length;
 }
 
-const CODES = ['sw_plain', 'no_face', 'letter', 'refused', 'too_many_lines', 'no_value', 'no_lines', 'unread', 'sw_unread'];
+const CODES = ['nofit', 'gtol', 'datum', 'sw_plain', 'no_face', 'letter', 'refused', 'too_many_lines', 'no_value', 'no_lines', 'unread', 'sw_unread'];
 export function cleanPmi(raw) {
   if (!raw || typeof raw !== 'object') return null;
   let points = 0;
@@ -208,4 +210,90 @@ export function cleanPmi(raw) {
   const list = (Array.isArray(raw.list) ? raw.list : []).slice(0, 500).filter((x) => typeof x === 'string').map((x) => x.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80));
   if (!drawn.length && !left.length && !list.length && !raw.source) return null;
   return { source: String(raw.source || '').slice(0, 30), drawn, ...(list.length ? { list } : {}), left, ...(raw.hidden === true ? { hidden: true } : {}), ...(raw.all === true ? { all: true } : {}) };
+}
+
+// ------------------------------------------------------------------------------------------------ MW.953: dimensions that name no face
+
+const TOL = ['plus', 'minus', 'upper', 'lower'];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
+
+/** The round faces of one radius, one per axis line (a hole read as two half faces is one hole). */
+function holes(faces, r, near) {
+  const out = [];
+  for (const f of faces) {
+    if (f.type !== 'cylinder' || !f.axis || Math.abs(f.r - r) > near) continue;
+    const d = unit(f.axis.d);
+    if (!out.some((g) => { const u = unit(g.axis.d), w = sub(f.axis.o, g.axis.o), along = dot(w, u); return Math.abs(Math.abs(dot(d, u)) - 1) < 1e-3 && Math.hypot(...sub(w, u.map((x) => x * along))) < 0.01; })) out.push(f);
+  }
+  return out;
+}
+/** Pairs of parallel flat faces that lie `gap` apart, one pair per pair of planes. */
+function slabs(faces, gap, near) {
+  const planes = [];
+  for (const f of faces) {
+    if (f.type !== 'plane' || !f.n) continue;
+    let n = unit(f.n);
+    if (n.find((x) => Math.abs(x) > 1e-4) < 0) n = n.map((x) => -x);
+    const at = dot(n, f.at);
+    if (!planes.some((g) => dot(g.n, n) > 0.9999995 && Math.abs(g.at - at) < 1e-3)) planes.push({ n, at, f });
+  }
+  const out = [];
+  for (let i = 0; i < planes.length; i++) for (let j = i + 1; j < planes.length; j++) {
+    const a = planes[i], b = planes[j];
+    if (dot(a.n, b.n) > 0.99999 && Math.abs(Math.abs(a.at - b.at) - gap) <= near) out.push([a.f, b.f]);
+  }
+  return out;
+}
+
+const tolText = (d) => (d.upper !== undefined ? `${num(d.lower)} … ${num(d.upper)}` : d.plus === -d.minus ? `±${num(Math.abs(d.plus))}` : `+${num(d.plus)}/${d.minus === 0 ? '-0' : num(d.minus)}`);
+const lead = (d) => (d.type === 'diameter' ? '⌀' : d.type === 'radius' ? 'R' : '');
+const said = (d) => `${lead(d)}${num(d.value)}${d.type === 'angle' ? '°' : ''} ${tolText(d)}`;
+
+/** One stored dimension as words: "⌀35 +0.2/-0". */
+export const dimText = (d) => said(d);
+
+/**
+ * A stored dimension goes on a face only when its size says which: a round face of that diameter or radius, or the one pair of
+ * parallel flat faces that far apart. A size that carries two different tolerances cannot be told apart and is only listed, as is
+ * a size that fits nothing (or several pairs of faces). Listed dimensions keep their numbers in part.pmi.list.
+ */
+export function applyNative(part, regen, got, { source = '' } = {}) {
+  const made = { datum: 0, fcf: 0, dim: 0, note: 0, drawn: 0, listed: 0, unread: got.unread || 0, gtol: got.gtol || 0, datums: got.datums || 0, left: [] };
+  const faces = TR.tables(regen).faces, list = [], key = (d) => `${d.type} ${Math.round(d.value * 20)}`;
+  const kinds = new Map();
+  for (const d of got.dims) kinds.set(key(d), (kinds.get(key(d)) || new Set()).add(TOL.map((k) => d[k]).join()));
+  const used = new Map();
+  let n = 0;
+  for (const d of got.dims) {
+    let refs = null, mode = d.type;
+    if (kinds.get(key(d)).size === 1 && d.type !== 'angle') {
+      const near = Math.max(0.02, Math.abs(d.value) * 6e-3);   // the file rounds what it shows (.438 in as .44)
+      const round = d.type === 'diameter' || d.type === 'radius';
+      const at = used.get(key(d)) || 0;
+      if (round) {   // one entry per hole: the same stored tolerance again goes on the next hole of that size
+        const found = holes(faces, d.type === 'radius' ? d.value : d.value / 2, d.type === 'radius' ? near : near / 2);
+        if (at < found.length) refs = [found[at]];
+      } else {   // 'distance', or a size the file gives no diameter or radius sign for: a length
+        const pairs = slabs(faces, d.value, near);
+        if (pairs.length === 1 && !at) { mode = 'distance'; refs = pairs[0]; }
+      }
+      if (refs) used.set(key(d), at + 1);
+    }
+    if (refs) {
+      const tol = {};
+      for (const k of TOL) if (d[k] !== undefined) tol[k] = d[k];
+      const a = A.addDimension(part, regen, { mode, refs: refs.map((f) => ({ kind: 'face', ref: TR.refOf('face', f) })), ...tol });
+      if (!a.error) { a.from = 'file'; made.dim++; continue; }
+      const off = [46 + (++n % 4) * 26, -34 - (n % 6) * 24];
+      const note = A.addAnnotation(part, { kind: 'size', on: { kind: 'face', ref: TR.refOf('face', refs[0]) }, at: [...refs[0].at], off, text: (lead(d) + num(d.value)).slice(0, 40), ...tol });
+      if (!note.error) { note.from = 'file'; made.note++; continue; }
+    }
+    list.push(said(d).slice(0, 80));
+    made.listed++;
+  }
+  made.left = [['nofit', made.listed], ['unread', made.unread], ['gtol', made.gtol], ['datum', made.datums]].filter(([, k]) => k > 0).map(([code, k]) => ({ code, n: k }));
+  if (made.dim + made.note + made.left.length) part.pmi = { source, drawn: [], ...(list.length ? { list: list.slice(0, 500) } : {}), left: made.left };
+  return made;
 }

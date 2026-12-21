@@ -38,6 +38,20 @@ export const cone = (name, apex, d, k) => ({ name, type: 'cone', axis: { o: [...
 export const sphere = (name, c, r) => ({ name, type: 'sphere', c: [...c], r });
 export const torus = (name, c, d, R, r) => ({ name, type: 'torus', axis: { o: [...c], d: V.norm(d) }, R, r });
 export const other = (name) => ({ name, type: 'other' });
+/** MW.944: the side a free curve sweeps round an axis (o, d): pts is its meridian as [radius, height] corners. The face record says 'other'. */
+export const revolved = (name, o, d, pts) => ({ name, type: 'revolved', axis: { o: [...o], d: V.norm(d) }, pts });
+/** MW.944: the side a free curve sweeps straight from its sketch plane (origin o, unit x and y): pts its corners in that plane. */
+export const extruded = (name, o, x, y, pts) => ({ name, type: 'extruded', o: [...o], x: [...x], y: [...y], pts });
+/** Distance from q to the polyline pts (both 2-D). */
+function toLine(q, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], dx = pts[i][0] - a[0], dy = pts[i][1] - a[1], l = dx * dx + dy * dy;
+    const u = l > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l)) : 0;
+    best = Math.min(best, Math.hypot(q[0] - a[0] - u * dx, q[1] - a[1] - u * dy));
+  }
+  return best;
+}
 /** 0.14 MW.166: an ellipsoid (centre, three unit axes, three half sizes). It names its face; the face record says 'other' (curved). */
 export const ellipsoid = (name, c, axes, radii) => ({ name, type: 'ellipsoid', c: [...c], axes: axes.map((a) => V.norm(a)), radii: [...radii] });
 export const thread = (name, o, d, r0, r1, t0, t1) => ({ name, type: 'thread', axis: { o: [...o], d: V.norm(d) }, r0, r1, t0, t1 });
@@ -59,8 +73,9 @@ export function moveSurfs(surfs, M, suffix) {
     if (s.span) moved.span = { ...s.span, a: V.applyMat(M, s.span.a), d: V.norm(dirOf(M, s.span.d)) };
     s = { ...s, ...moved };
     if (s.type === 'plane') return { ...s, name, n: V.norm(dirOf(M, s.n)), o: V.applyMat(M, s.o) };
-    if (s.type === 'cylinder' || s.type === 'cone' || s.type === 'torus' || s.type === 'thread') return { ...s, name, axis: { o: V.applyMat(M, s.axis.o), d: V.norm(dirOf(M, s.axis.d)) } };
+    if (s.type === 'cylinder' || s.type === 'cone' || s.type === 'torus' || s.type === 'thread' || s.type === 'revolved') return { ...s, name, axis: { o: V.applyMat(M, s.axis.o), d: V.norm(dirOf(M, s.axis.d)) } };
     if (s.type === 'sphere') return { ...s, name, c: V.applyMat(M, s.c) };
+    if (s.type === 'extruded') return { ...s, name, o: V.applyMat(M, s.o), x: V.norm(dirOf(M, s.x)), y: V.norm(dirOf(M, s.y)) };
     if (s.type === 'ellipsoid') return { ...s, name, c: V.applyMat(M, s.c), axes: s.axes.map((a) => V.norm(dirOf(M, a))) };
     return { ...s, name };
   });
@@ -90,6 +105,11 @@ function onSurface(s, P, nt, tol, sag) {
     const t0 = tol / Math.min(...s.radii);
     return P.every((p) => { const v = sub(p, s.c); const d = Math.hypot(...s.axes.map((a, i) => V.dot(v, a) / s.radii[i])) - 1; return d <= t0 && d >= -(t0 + sag); });
   }
+  if (s.type === 'revolved') {   // the facets sag inside the true surface by up to one sag of the radius
+    if (nt && Math.abs(V.dot(nt, s.axis.d)) > 0.999) return false;
+    return P.every((p) => { const [rho, h] = radial(p, s.axis); return toLine([rho, h], s.pts) <= tol + sag * rho; });
+  }
+  if (s.type === 'extruded') return P.every((p) => { const v = sub(p, s.o); return toLine([V.dot(v, s.x), V.dot(v, s.y)], s.pts) <= tol; });
   if (s.type === 'torus') {
     return P.every((p) => { const [rho, h] = radial(p, s.axis); const d = Math.hypot(rho - s.R, h) - s.r; return d <= tol && d >= -(tol + sag * (s.R + s.r)); });
   }
@@ -135,7 +155,7 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
     let hit = -1;
     // 0.14 MW.144: a tool with thousands of surfaces may say which of them can hold a point (surfs.near)
     const near = surfs.near ? surfs.near([triCen[t * 3], triCen[t * 3 + 1], triCen[t * 3 + 2]], surfs.length) : null;
-    for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'thread']) {
+    for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'thread', 'revolved', 'extruded']) {
       hit = near ? near.find((k) => surfs[k].type === want && onSurface(surfs[k], [a, b, c], n, tol, sag)) ?? -1
         : surfs.findIndex((s) => s.type === want && onSurface(s, [a, b, c], n, tol, sag));
       if (hit >= 0) break;
@@ -199,7 +219,7 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   }
   const faceRecs = faces.map((f) => {
     const s = f.s, at = f.area > 0 ? [f.cx / f.area, f.cy / f.area, f.cz / f.area] : [0, 0, 0];
-    const rec = { name: s.name || null, type: s.type === 'ellipsoid' ? 'other' : s.type, area: f.area, at };
+    const rec = { name: s.name || null, type: s.type === 'ellipsoid' || s.type === 'revolved' || s.type === 'extruded' ? 'other' : s.type, area: f.area, at };
     if (s.split) rec.split = true;   // 0.15 MW.820: one half of a Split face (Move face and Scale face look for it)
     if (s.was?.length) rec.was = [...s.was];   // 0.15 ORS4.27: the names this face took in (Merge faces); references to them find it
     if (s.type === 'plane') {

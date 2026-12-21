@@ -93,7 +93,9 @@ export function sheetData(study, result, opts = {}) {
         tool: tool ? tool.number : null,
         rpm: sp && !sp.probe && !sp.lathe ? sp.rpm : null, css: sp?.lathe && sp.css != null ? sp.css : null, latheRpm: sp?.lathe && sp.css == null ? sp.rpm : null,
         feed: sp ? sp.feed : null, perRev: !!sp?.lathe, plunge: sp && !sp.probe && !sp.lathe ? sp.plunge : null,
-        stepdown: p.kind === 'manual' ? null : isNum(prm.stepdown) ? prm.stepdown : isNum(prm.peck) && prm.cycle !== 'drill' ? prm.peck : null,
+        stepdown: p.kind === 'manual' || p.info?.chamferDepth !== undefined ? null : isNum(prm.stepdown) ? prm.stepdown : isNum(prm.peck) && prm.cycle !== 'drill' ? prm.peck : null,
+        // 0.16 MW.1013: a Drill operation's hole order (when not the usual one) and its chamfer at the rim
+        order: p.info?.order && p.info.order !== 'near' ? p.info.order : null, chamferDia: p.info?.chamferDepth !== undefined ? prm.chamferDia : null,
         stepover: p.kind === 'manual' ? null : over,
         deepest: ext ? ext.min[2] : (() => { const all = segments(list).flatMap((s) => [s.a[2], s.b[2]]); return all.length ? Math.min(...all) : null; })(),
         tilted: list.some((x) => !!x.frame?.Q),
@@ -238,7 +240,9 @@ export function sheetHtml(data, { pictures = [] } = {}) {
       + '</tbody></table>');
     out.push(`<h2>${e(t('mfg.tb.ops'))}</h2><table data-s="ops"><thead><tr><th>#</th>${th('mfg.sheet.operation')}${th('mfg.sheet.tool_no')}${th('mfg.sheet.rpm')}${th('mfg.feed', fu + '/min')}${th('mfg.plunge', fu + '/min')}${th('mfg.sheet.stepdown', lu)}${th('mfg.sheet.stepover', lu)}${th('mfg.sheet.deepest', lu)}${th('mfg.setup.coolant')}${th('mfg.op.time')}</tr></thead><tbody>`
       + sd.ops.map((o) => {
-        const head = `<td>${o.n}${o.warn ? ' <strong data-s="warn" title="' + e(t('mfg.sheet.warn')) + '">⚠</strong>' : ''}</td><td><span data-s="name">${e(o.name)}</span><br><span class="sub">${e(o.kind)}</span></td>`;
+        const head = `<td>${o.n}${o.warn ? ' <strong data-s="warn" title="' + e(t('mfg.sheet.warn')) + '">⚠</strong>' : ''}</td><td><span data-s="name">${e(o.name)}</span><br><span class="sub">${e(o.kind)}</span>`
+          + (o.order ? `<br><span class="sub" data-s="order">${e(t('mfg.sheet.order', { order: t('mfg.choice.order.' + o.order) }))}</span>` : '')
+          + (o.chamferDia ? `<br><span class="sub" data-s="chamfer">${e(t('mfg.sheet.chamfer', { dia: L(o.chamferDia) }))}</span>` : '') + '</td>';
         if (o.manual !== null) return `<tr data-op>${head}<td colspan="8">${e(t('mfg.sheet.own_lines', { n: o.manual }))}</td><td class="r" data-s="time">${e(timeWords(o.seconds))}</td></tr>`;
         const rpm = o.rpm !== null ? e(o.rpm) : o.latheRpm !== null ? e(o.latheRpm) : o.css !== null ? e(PU.sentence(o.css + ' m/min', u)) : '–';
         const f = o.perRev ? e(feed(o.feed, 3)) + ' ' + e(fu) + '/' + e(t('mfg.sheet.rev')) : e(feed(o.feed));

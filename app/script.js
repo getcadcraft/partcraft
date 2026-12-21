@@ -18,6 +18,10 @@
  *     point p1 0, 0                  geometry: point <id> x, y · line <id> <p> <p> · circle <id> <centre> <r>
  *     point p2 100, 0                  · arc <id> <centre> <start> <end> (counter-clockwise)
  *     line l1 p1 p2                    · spline <id> fit|control <points…> [closed; a0 <rad>; a1 <rad>; knots …]
+ *     text t1 "FRONT" sans 10 5, 20    text: <id> "<words>" <font> <size> <x>, <y> [angle <deg>; align center; bold; italic; kern; tracking <n>; tabular;
+ *       [align center]                   family "<name>"; file <id> "<file>"; stencil <width> <count> <angle> <height?>]; its outlines follow as `#@loops <id> …` data
+ *     pattern n1 linear 5 20, 0 of l1 p1 p2 -> l2 p3 p4 | …   linked pattern: linear <count> <dx>, <dy> [grid <count2> <dx2>, <dy2>] | circular <count> <center> <angle>
+ *                                      | curve <count> <path> [at; rev; spacing; align], then `of` the originals, `->` the copies of each step (`-` = none)
  *     coincident p1 O                relations: <type> <ids…> (O is the sketch origin)
  *     horizontal l1
  *     distance l1 = width            dimensions: <type> <ids…> <number> — or = <expression>, which makes an equation
@@ -46,14 +50,18 @@ import { solveSketch } from './solver.js';
 import * as P from './part.js';
 import { readColor } from './sketch-color.js';
 import { parse as parseExpr, evaluate, literal, formatNumber, ExprError } from './expr.js';
-import { evaluateVars, nameProblem, emptyParams, valueProblem, cleanFrom, cleanSlider, flatParams, LIMITS as PLIMITS } from './params.js';
+import { evaluateVars, nameProblem, emptyParams, valueProblem, cleanFrom, cleanSlider, flatParams, checkWord, checkChoices, isText, LIMITS as PLIMITS } from './params.js';
 import { PARAM_FIELDS, partAdapter, applyPartParams, paramTargetKeys } from './params-part.js';
 import { settleScrew, screwValues, isTyped } from './screw-sizes.js';   // 0.14 MW.159
 import { EXPECT_KINDS, EXPECT_OPS, MAX_EXPECTS, MAX_NOTE } from './expect.js';
 import { parseRule, RuleError } from './select-rules.js';   // 0.14 MW.309
 import { t } from './i18n.js';
+import { COMBINE_TOL_MAX } from './bodies.js';   // 0.16 MW.1188
 import * as SC from './script-components.js';   // 0.16 MW.933: component / use / end
 import * as CH from './script-chain.js';   // 0.16 MW.935: the one-line chain form
+import * as ST from './script-text.js';   // 0.16 MW.1098: sketch text and its outline data lines
+import * as TX from './sketch-text.js';
+import * as LK from './sketch-link.js';
 
 export const SCRIPT_VERSION = 1;
 export const SCRIPT_EXT = '.pcscript';
@@ -72,10 +80,11 @@ const ENTITY_KW = new Set(['point', 'line', 'circle', 'arc', 'spline', 'ellipse'
 const BARE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9-]{0,40}$/;
 const WORD_RE = /^[A-Za-z0-9_.:@~#+-]+$/;
+const COMBINE_WORDS = ['tolerance', 'merge-faces', 'tool-order'];   // 0.16 MW.1188: a Combine's Options, written as settings
 const RESERVED_WORDS = new Set(['yes', 'no', 'true', 'false', 'none', 'null', 'json']);
 
 /** Every kind of line the reader takes (0.14 MW.135): script-grammar.js must list them all; its test compares the two. */
-export const statementKinds = () => ({ top: [...TOP, ...COMPONENT_WORDS], features: Object.keys(P.FEATURE_LABELS), entities: [...ENTITY_KW], sketchWords: ['on', 'seq'], relations: Object.keys(S.CONSTRAINTS) });
+export const statementKinds = () => ({ top: [...TOP, ...COMPONENT_WORDS], features: Object.keys(P.FEATURE_LABELS), entities: [...ENTITY_KW], sketchWords: ['on', 'seq', 'text', 'pattern'], relations: Object.keys(S.CONSTRAINTS) });
 
 // ================================================================= lexing
 
@@ -86,6 +95,9 @@ const SOURCEREF_LINE = /^[ \t]*#@sourceref[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\
 const PRECISE_LINE = /^[ \t]*#@precise[ \t]*\r?$/m;
 const KEEPS_LINE = /^[ \t]*#@keeps[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?$/gm;   // 0.14 MW.378: a parameter that keeps its value when a size is made by a factor
 const SLIDER_LINE = /^[ \t]*#@slider[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
+/** 0.16 MW.1149: a word or choice is `param <name> = 0` plus "#@word <name> {json}" (kind, text, choices), and a link of sketch text to it "#@textlink <target> <name>"; an older reader passes over both and reads the number. */
+const WORD_LINE = /^[ \t]*#@word[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(\{.*\})[ \t]*\r?$/gm;
+const TEXTLINK_LINE = /^[ \t]*#@textlink[ \t]+([A-Za-z0-9_.:@#-]{1,120})[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?$/gm;
 const NOZZLE_LINE = /^[ \t]*#@nozzle[ \t]+([0-9]*\.?[0-9]+)[ \t]*\r?$/m;
 const unquoteSafe = (s) => { try { const x = JSON.parse(s); return typeof x === 'string' ? x : s; } catch { return s; } };
 
@@ -183,6 +195,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
   const errors = [];
   const fail = (line, message) => { errors.push({ line, message }); if (errors.length >= SCRIPT_LIMITS.errors) throw new ScriptError(errors); };
   const allLines = _sub ? _sub.lines : lexLines(text, errors);
+  const loopScan = _sub ? new Map() : ST.scanLoops(text);   // 0.16 MW.1098: the outlines of the sketch texts (data lines)
 
   // ---- components (0.16 MW.933): the blocks come out first, so a script may use one before it is written
   const split = SC.splitComponents(allLines, fail);
@@ -317,6 +330,23 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
     let slider = null;
     try { slider = v && cleanSlider(JSON.parse(m[2])); } catch { /* a damaged line is skipped */ }
     if (slider) v.slider = slider;
+  }
+  for (const m of String(text).matchAll(WORD_LINE)) {   // 0.16 MW.1149
+    const v = params.vars.find((x) => x.name === m[1]);
+    if (!v) continue;
+    let j = null;
+    try { j = JSON.parse(m[2]); } catch { fail(paramLine.get(m[1]), t('param.word_file_bad', { name: m[1] })); continue; }
+    const w = j && (j.kind === 'word' || j.kind === 'choice') && typeof j.text === 'string' ? checkWord(j.text) : null;
+    const c = w && j.kind === 'choice' ? checkChoices(j.choices) : null;
+    const why = !w ? t('param.word_file_bad', { name: m[1] }) : !w.ok ? w.error : c && !c.ok ? c.error : c && !c.choices.includes(w.text) ? t('param.choice_not_listed', { name: m[1], value: w.text.slice(0, 40) }) : null;
+    if (why) { fail(paramLine.get(m[1]), `${m[1]}: ${why}`); continue; }
+    v.expr = '0'; v.kind = j.kind; v.text = w.text; delete v.slider;
+    if (c) v.choices = c.choices;
+  }
+  for (const m of String(text).matchAll(TEXTLINK_LINE)) {
+    const v = params.vars.find((x) => x.name === m[2]);
+    if (!v || !isText(v)) { fail(paramLine.get(m[2]), t('param.link_needs_word', { label: m[1], name: m[2] })); continue; }
+    (params.wlinks ||= []).push({ target: m[1], name: m[2] });
   }
   for (const m of String(text).matchAll(KEEPS_LINE)) { const v = params.vars.find((x) => x.name === m[1]); if (v) v.scale = false; }
   const nz = NOZZLE_LINE.exec(String(text));
@@ -529,9 +559,28 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
       return;
     }
     if (k === 'file' && type === 'import') { feat.file = unquote(v); feat._file = true; return; }
+    if (type === 'combine' && COMBINE_WORDS.includes(k)) { combineOption(feat, k, v); return; }   // 0.16 MW.1188
     const spec = PARAM_FIELDS[type]?.[k];
     if (spec) { numberProp(feat, k, v, line, spec); return; }
     feat[k] = genericValue(v, k);
+  }
+
+  /** 0.16 MW.1188: a Combine's options by name: `tolerance auto | <mm>`, `merge-faces yes | no`, `tool-order all | one-at-a-time`. A wrong value is refused with what can be given. */
+  function combineOption(feat, k, v) {
+    const o = { ...(feat.opts && typeof feat.opts === 'object' ? feat.opts : {}) };
+    const word = v.trim();
+    const refuse = () => { throw new Error(t('xch.script.combine_option', { key: k, got: clip(word), list: t('xch.script.combine_list.' + k, { max: COMBINE_TOL_MAX }) })); };
+    if (k === 'tolerance') {
+      if (word === 'auto') delete o.tol;
+      else { const n = literal(word); if (n === null || !(n > 0) || n > COMBINE_TOL_MAX) refuse(); o.tol = n; }
+    } else if (k === 'merge-faces') {
+      const b = boolWord(word);
+      if (b === null) refuse();
+      if (b) o.merge = true; else delete o.merge;
+    } else {
+      if (word === 'one-at-a-time') o.each = true; else if (word === 'all') delete o.each; else refuse();
+    }
+    if (Object.keys(o).length) feat.opts = o; else delete feat.opts;
   }
 
   function numberProp(feat, k, v, line, spec) {
@@ -595,6 +644,102 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
     return parts.map((x, i) => calc(x, t('xch.script.what.number', { n: i + 1 })));
   }
 
+  // ---- sketch text and linked patterns (0.16 MW.1098)
+  function sketchExtra(sk, id, n) {   // ids of texts and patterns live in the sketch's id space
+    if (!/^[A-Za-z][A-Za-z0-9_:-]{0,40}$/.test(id) || id === 'O') throw new Error(t('xch.script.bad_geometry_name', { name: clip(id) }));
+    if (sk.ids.has(id) || sk.extra?.has(id)) throw new Error(t('xch.script.geometry_twice', { name: id }));
+    (sk.extra ||= new Set()).add(id);
+  }
+  function splitModsQ(s) {   // like splitMods, but a ";" inside a "quoted" word does not split
+    const [head, inner] = (() => {
+      let q = false;
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (q) { if (c === '\\') i++; else if (c === '"') q = false; continue; }
+        if (c === '"') q = true;
+        else if (c === '[') { if (!s.endsWith(']')) throw new Error(t('xch.script.mods_end')); return [s.slice(0, i), s.slice(i + 1, -1)]; }
+      }
+      return [s, ''];
+    })();
+    const mods = [];
+    let cur = '', q = false;
+    for (let i = 0; i < inner.length; i++) {
+      const c = inner[i];
+      if (q) { cur += c; if (c === '\\') cur += inner[++i] ?? ''; else if (c === '"') q = false; continue; }
+      if (c === '"') { q = true; cur += c; } else if (c === ';') { if (cur.trim()) mods.push(cur.trim()); cur = ''; } else cur += c;
+    }
+    if (cur.trim()) mods.push(cur.trim());
+    return [head.trim(), mods];
+  }
+  function readTextLine(sk, body, n) {
+    const form = 'text <id> "<words>" <font> <size> <x>, <y> [angle <deg>; align center; bold; italic; …]';
+    const [head, mods] = splitModsQ(body);
+    const a = token(head), w = a && token(a.rest), f = w && token(w.rest);
+    if (!a || !w || !w.quoted || !f) throw new Error(t('xch.script.text_form', { form }));
+    const nums = tokens(f.rest);
+    if (nums.length !== 3) throw new Error(t('xch.script.text_form', { form }));
+    sketchExtra(sk, String(a.tok), n);
+    const [size, x, y] = nums.map((v, i) => calc(v, t('xch.script.what.number', { n: i + 1 })));
+    const rec = { id: String(a.tok), text: w.tok, font: f.tok, size, x, y, angle: 0, align: 'left' };
+    if (!TX.FAMILIES.includes(rec.font)) throw new Error(t('xch.script.text_font', { word: clip(rec.font), list: TX.FAMILIES.join(', ') }));
+    for (const m of mods) {
+      const [mk, mv] = keyValue(m);
+      if (mk === 'angle') rec.angle = calc(mv, mk);
+      else if (mk === 'align') { if (!TX.ALIGNS.includes(mv)) throw new Error(t('xch.script.text_align', { list: TX.ALIGNS.join(', ') })); rec.align = mv; }
+      else if ((mk === 'bold' || mk === 'italic' || mk === 'kern' || mk === 'tabular') && !mv) rec[mk] = true;
+      else if (mk === 'tracking') rec.tracking = calc(mv, mk);
+      else if (mk === 'family') rec.family = unquote(mv);
+      else if (mk === 'file') { const fa = token(mv), fb = fa && token(fa.rest); if (!fa || !fb || !fb.quoted || token(fb.rest)) throw new Error(t('xch.script.text_file', { form: 'file <id> "<file name>"' })); rec.file = fa.tok; rec.fileName = fb.tok; }
+      else if (mk === 'stencil') { const k = tokens(mv).map((v) => calc(v, mk)); if (k.length < 3 || k.length > 4) throw new Error(t('xch.script.text_stencil', { form: 'stencil <width> <count> <angle> <height>' })); rec.stencil = { width: k[0], count: k[1], angle: k[2], ...(k[3] !== undefined ? { height: k[3] } : {}) }; }
+      else throw new Error(t('xch.script.not_geometry_setting', { word: clip(m), kw: 'text' }));
+    }
+    const found = loopScan.get(n);
+    if (found) {
+      if (found.bad || found.id !== rec.id) throw new Error(t('model.sketch.text.bad_outlines'));
+      rec.loops = found.stamp === ST.textStamp(rec) ? found.loops : [];
+    } else rec.loops = [];
+    try { TX.readTexts({}, [rec], (id) => id); } catch (e) { throw new Error(e.message); }
+    (sk.texts ||= []).push({ rec, line: n });
+  }
+  function readPatternLine(sk, body, n) {
+    const form = 'pattern <id> linear <count> <dx>, <dy> of <ids…> -> <copy ids> | <copy ids> …';
+    const [head, mods] = splitModsQ(body);
+    const arrow = head.indexOf('->');
+    const left = tokens(arrow < 0 ? head : head.slice(0, arrow)), right = arrow < 0 ? [] : tokens(head.slice(arrow + 2));
+    const of = left.indexOf('of');
+    if (arrow < 0 || of < 0 || left.length < 4) throw new Error(t('xch.script.pattern_form', { form }));
+    const id = left[0], kind = left[1], count = calc(left[2], t('xch.script.what.number', { n: 1 }));
+    if (!/^n\d+$/.test(id)) throw new Error(t('xch.script.pattern_id'));
+    sketchExtra(sk, id, n);
+    const items = left.slice(of + 1), set = left.slice(3, of), val = (v, i) => calc(v, t('xch.script.what.number', { n: i + 1 }));
+    const p = { id, kind, count, items };
+    if (kind === 'linear') {
+      p.step = [val(set[0], 0), val(set[1], 1)];
+      if (set.length > 2) { if (set[2] !== 'grid' || set.length !== 6) throw new Error(t('xch.script.pattern_form', { form })); p.count2 = val(set[3], 2); p.step2 = [val(set[4], 3), val(set[5], 4)]; }
+    } else if (kind === 'circular') {
+      if (set.length === 2 && (set[0] === 'O' || sk.entities.some((e) => e.id === set[0] && e.type === 'point'))) { p.center = set[0]; p.angle = val(set[1], 0); }
+      else if (set.length === 3) { p.center = [val(set[0], 0), val(set[1], 1)]; p.angle = val(set[2], 2); }
+      else if (set.length === 2) { p.center = set[0]; p.angle = val(set[1], 0); }
+      else throw new Error(t('xch.script.pattern_form', { form: 'pattern <id> circular <count> <center id or x, y> <angle> of <ids…> -> …' }));
+    } else if (kind === 'curve') {
+      if (set.length !== 1) throw new Error(t('xch.script.pattern_form', { form: 'pattern <id> curve <count> <path id> of <ids…> -> … [at <0..1>; rev; spacing <mm>; align]' }));
+      p.path = set[0]; p.at = 0; p.rev = false; p.spacing = null; p.align = false;
+      for (const m of mods) {
+        const [mk, mv] = keyValue(m);
+        if (mk === 'at') p.at = calc(mv, mk); else if (mk === 'rev' && !mv) p.rev = true; else if (mk === 'align' && !mv) p.align = true; else if (mk === 'spacing') p.spacing = calc(mv, mk);
+        else throw new Error(t('xch.script.not_geometry_setting', { word: clip(m), kw: 'pattern' }));
+      }
+      mods.length = 0;
+    } else throw new Error(t('xch.script.pattern_form', { form }));
+    if (mods.length) throw new Error(t('xch.script.not_geometry_setting', { word: clip(mods[0]), kw: 'pattern' }));
+    p.rows = [[]];
+    for (const tok of right) { if (tok === '|') p.rows.push([]); else p.rows[p.rows.length - 1].push(tok === '-' ? null : tok); }
+    const want = p.count * (p.count2 || 1) - 1;
+    if (!Number.isInteger(p.count) || p.count < 2 || (p.count2 !== undefined && (!Number.isInteger(p.count2) || p.count2 < 2))) throw new Error(t('xch.script.pattern_count', { n: p.rows.length + 1 }));
+    if (p.rows.length !== want) throw new Error(t('xch.script.pattern_count', { n: p.rows.length + 1 }));
+    (sk.patterns ||= []).push({ p, line: n });
+  }
+
   // ---- sketches
   function sketchProp(feat, pr) {
     const sk = (feat._sk ||= { entities: [], constraints: [], ids: new Set(['O']), lines: new Map() });
@@ -606,6 +751,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
     const kw = tk.tok, rest = tk.rest.trim();
     if (kw === 'on') { if (label || mods.length) throw new Error(t('xch.script.on_plane_only')); feat.plane = readPlane(rest, pr.n); return; }
     if (kw === 'seq') return;
+    if (kw === 'text' || kw === 'pattern') { if (label) throw new Error(t('xch.script.geometry_label')); if (kw === 'text') readTextLine(sk, pr.body.slice(kw.length), pr.n); else readPatternLine(sk, pr.body.slice(kw.length), pr.n); return; }
     if (kw === 'color') { const c = readColor('#' + rest); if (c) feat.color = c; return; }   // 0.14 MW.162 (written without the #, which starts a comment)
     if (ENTITY_KW.has(kw)) {
       if (label) throw new Error(t('xch.script.geometry_label'));
@@ -693,13 +839,14 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
     delete feat._sk;
     // ids for unlabelled relations: k<n> after the highest number any id uses
     let n = 0;
-    for (const id of sk.ids) { const m = /(\d+)$/.exec(id); if (m) n = Math.max(n, +m[1]); }
-    const used = new Set(sk.ids);
+    for (const id of [...sk.ids, ...(sk.extra || [])]) { const m = /(\d+)$/.exec(id); if (m) n = Math.max(n, +m[1]); }
+    const used = new Set([...sk.ids, ...(sk.extra || [])]);
     for (const c of sk.constraints) if (!c.id) { do { n++; } while (used.has('k' + n)); c.id = 'k' + n; used.add(c.id); }
     const geo = { seq: n + 1, entities: sk.entities.map((e) => ({ ...e })), constraints: [] };
     for (const c of sk.constraints) {
       const ln = c._line;
       const m = S.matchSig(geo, c.type, c.refs);
+      if (!m && c.type === 'midpoint' && S.midpointRefused(geo, c.refs)) { fail(ln, t('model.sketch.midpoint_needs')); continue; }
       if (!m) { fail(ln, c.refs.length ? t('xch.script.not_apply', { label: S.CONSTRAINTS[c.type].label, refs: c.refs.join(', ') }) : t('xch.script.not_apply_nothing', { label: S.CONSTRAINTS[c.type].label })); continue; }
       const k = { id: c.id, type: c.type, refs: m.refs };
       if (c.side && S.isEdgeDim(c.type, m.sig)) {   // MW.719: the ends follow their items into the solver's order
@@ -724,6 +871,16 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
       if (c._link !== undefined) links.push({ target: feat.id + '.' + c.id, expr: c._link, line: ln });
       geo.constraints.push(k);
     }
+    if (sk.texts?.length) {   // 0.16 MW.1098: texts and linked patterns go through the same checks as a file
+      try { TX.readTexts({}, sk.texts.map((x) => x.rec), (id) => id); } catch (e) { fail(sk.texts[0].line, e.message); }
+      geo.texts = sk.texts.map((x) => x.rec);
+    }
+    if (sk.patterns?.length) {
+      const tmp = { entities: geo.entities, seq: geo.seq };
+      LK.readPatterns(tmp, sk.patterns.map((x) => x.p));
+      for (const x of sk.patterns) if (!tmp.patterns?.some((q) => q.id === x.p.id)) fail(x.line, t('xch.script.pattern_refused', { id: x.p.id }));
+      if (tmp.patterns) geo.patterns = sk.patterns.map((x) => x.p).filter((p) => tmp.patterns.some((q) => q.id === p.id));
+    }
     feat.sketch = geo;
   }
 
@@ -739,7 +896,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
   params.links = links.map(({ target, expr }) => ({ target, expr }));
   if (instances.length) raw.folders = instances.map((x, i) => ({ id: 'd' + (i + 1), name: x.label, first: x.ids[0], last: x.ids[x.ids.length - 1], open: false, use: { comp: x.use.comp, args: x.use.args, ...(x.use.at ? { at: x.use.at } : {}), ...(x.use.turned ? { turned: x.use.turned } : {}), ids: x.ids, vals: x.vals } }));
   if (defs.size && !_sub) raw.components = [...defs.values()].map((d) => ({ name: d.name, text: d.text }));
-  if (params.vars.length || params.links.length || params.precise) raw.params = params;
+  if (params.vars.length || params.links.length || params.precise) raw.params = params;   // wlinks ride along (0.16 MW.1149)
   if (expects.length) raw.expects = expects;
   if (errors.length) throw new ScriptError(errors);
 
@@ -871,12 +1028,14 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
     out.push('');
     for (const v of vars) {
       out.push(`param ${v.name} = ${v.expr}`);
+      if (isText(v)) out.push(`  #@word ${v.name} ${JSON.stringify({ kind: v.kind, text: v.text, ...(v.choices ? { choices: v.choices } : {}) })}`);   // i18n-ignore: pcscript file text
       if (v.note) out.push(`  note ${/[#"\\]|^\s|\s$/.test(v.note) ? JSON.stringify(v.note) : v.note}`);   // i18n-ignore: pcscript file text
       if (v.from) out.push(`  #@source ${v.name} ${v.from.kind}${v.from.how ? ' ' + JSON.stringify(v.from.how) : ''}`);   // i18n-ignore: pcscript file text
       if (v.from && (v.from.link || v.from.page || v.from.quote)) out.push(`  #@sourceref ${v.name} ${JSON.stringify({ ...(v.from.link ? { link: v.from.link } : {}), ...(v.from.page ? { page: v.from.page } : {}), ...(v.from.quote ? { quote: v.from.quote } : {}) })}`);   // i18n-ignore: pcscript file text
       if (v.slider) out.push(`  #@slider ${v.name} ${JSON.stringify(v.slider)}`);   // i18n-ignore: pcscript file text
       if (v.scale === false) out.push(`  #@keeps ${v.name}`);   // i18n-ignore: pcscript file text
     }
+    for (const l of part.params?.wlinks || []) if (vars.some((v) => v.name === l.name)) out.push(`  #@textlink ${l.target} ${l.name}`);   // i18n-ignore: pcscript file text
   }
   // 0.16 MW.933: the components, then one `use` line for each instance whose steps are still what its definition makes
   const useAt = new Map(), inUse = new Set(), edited = new Set();
@@ -992,8 +1151,29 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
       else body = `# unknown geometry ${e.type}`;
       out.push(`  ${body}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }
-    if (sk.texts?.length) out.push('  # text is not written here: a script keeps the geometry only');   // i18n-ignore: pcscript file text (0.13 MW.7)
-    if (sk.patterns?.length) out.push('  # linked patterns are not written here: their copies are listed as plain geometry');   // i18n-ignore: pcscript file text (ORS4.20)
+    for (const r of sk.texts || []) {   // 0.16 MW.1098: a text is a line, its outlines data lines after it (script-text.js)
+      const m = [];
+      if (r.angle) m.push(`angle ${num(r.angle)}`);   // i18n-ignore: pcscript file text
+      if (r.align !== 'left') m.push(`align ${r.align}`);   // i18n-ignore: pcscript file text
+      if (r.bold) m.push('bold');
+      if (r.italic) m.push('italic');
+      if (r.family) m.push(`family ${JSON.stringify(r.family)}`);   // i18n-ignore: pcscript file text
+      if (r.file) m.push(`file ${r.file} ${JSON.stringify(r.fileName)}`);   // i18n-ignore: pcscript file text
+      if (r.kern) m.push('kern');
+      if (r.tracking) m.push(`tracking ${num(r.tracking)}`);   // i18n-ignore: pcscript file text
+      if (r.tabular) m.push('tabular');
+      if (r.stencil) m.push(`stencil ${[r.stencil.width, r.stencil.count, r.stencil.angle, ...(r.stencil.height !== undefined ? [r.stencil.height] : [])].map(num).join(' ')}`);   // i18n-ignore: pcscript file text
+      out.push(`  text ${r.id} ${JSON.stringify(r.text)} ${r.font} ${pos(r.size)} ${pos(r.x)}, ${pos(r.y)}${m.length ? ` [${m.join('; ')}]` : ''}`);   // i18n-ignore: pcscript file text
+      out.push(...ST.loopLines(r));
+    }
+    for (const p of sk.patterns || []) {
+      const rows = p.rows.map((row) => row.map((id) => id ?? '-').join(' ')).join(' | ');
+      let set, tail = '';
+      if (p.kind === 'linear') set = `${num(p.step[0])}, ${num(p.step[1])}${p.count2 !== undefined ? ` grid ${p.count2} ${num(p.step2[0])}, ${num(p.step2[1])}` : ''}`;
+      else if (p.kind === 'circular') set = `${Array.isArray(p.center) ? `${pos(p.center[0])}, ${pos(p.center[1])}` : p.center} ${num(p.angle)}`;
+      else { set = p.path; tail = ` [at ${num(p.at)}${p.rev ? '; rev' : ''}${p.spacing !== null && p.spacing !== undefined ? `; spacing ${num(p.spacing)}` : ''}${p.align ? '; align' : ''}]`; }
+      out.push(`  pattern ${p.id} ${p.kind} ${p.count} ${set} of ${p.items.join(' ')} -> ${rows}${tail}`);   // i18n-ignore: pcscript file text
+    }
     for (const c of sk.constraints) {
       const def = S.CONSTRAINTS[c.type];
       let body = `${labelled.has(c.id) ? c.id + ': ' : ''}${c.type} ${c.refs.join(' ')}`;

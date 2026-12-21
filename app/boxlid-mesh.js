@@ -16,10 +16,12 @@
 import * as V from './vec.js';
 import { cellsOf, hasDividers, separateLids, dividerRects, lidPieces, LEAST_ROW_GAP } from './boxlid-cells.js';   // 0.16 MW.908
 import { boxlidProblem, postCentres, postTop, mountCentres, headD, sealRoom } from './boxlid.js';
-import { snapOf, slideOf, slideFacts, sealDims, latchFacts, stackOf, STACK_RIM, LATCH_SLIT } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
+import { snapOf, slideOf, slideFacts, slideOverFacts, sealDims, latchFacts, stackOf, STACK_RIM, LATCH_SLIT } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
 import { SCREWS } from './hardware.js';
 import { screwDims, screwPlug, screwSocket, gripOutline, loopCircle } from './boxlid-screw.js';   // 0.14 MW.462
 import { CAP_STYLES, capSolids } from './boxlid-caps.js';   // 0.15: screw-on and bayonet caps
+import { lidSpots } from './boxlid-lids.js';   // 0.16 MW.1102
+import { capLip, capSkirt, hingeHalves, magnetPockets, labelRecess, latchParts, lidToPrint } from './boxlid-lids-mesh.js';
 import { t } from './i18n.js';
 
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
@@ -190,6 +192,10 @@ export function installBoxlidMesh(FEATURES, lib) {
     const snap = f.style === 'snap' ? snapOf(f) : null;
     const slide = f.style === 'slide' ? { ...slideFacts(f), ...slideOf(f) } : null;
     const rectCs = (x0, x1, y0, y1) => cs([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    // 0.16 MW.1018: the lid that slides on over the box. The grooves open at the box's low end (-x), where the lid's end skirt is.
+    const over = f.style === 'slideover' ? slideOverFacts(f) : null;
+    /** A (y, z) outline pushed along x from x0 to x1. */
+    const alongX = (poly, x0, x1) => T(T(T(cs(poly).extrude(x1 - x0)).rotate([90, 0, 90])).translate([x0, 0, 0]));
     let slidePlate = null;
     if (slide) {
       const L = f.length, hw = f.width / 2 - w + slide.groove - c;
@@ -197,20 +203,31 @@ export function installBoxlidMesh(FEATURES, lib) {
       slidePlate = T(T(reach.intersect(rectCs(-L / 2, L / 2 - w - c, -hw, hw))).intersect(outer));
     }
     const plateOut = (f.style === 'cap' || f.style === 'both') ? off(outer, c + wallT) : screw ? gripOutline(M, T, outer, f, sd.rPlug[1])
-      : snap ? off(outer, c + snap.skirtWall) : slide ? slidePlate : outer;
+      : snap ? off(outer, c + snap.skirtWall) : slide ? slidePlate
+      : over ? rectCs(-f.length / 2 - c - over.skirtWall, f.length / 2, -f.width / 2 - c - over.skirtWall, f.width / 2 + c + over.skirtWall) : outer;
     // 0.16 MW.908: a lid for each compartment (or each group), in a row in their order, turned over like the one lid (so y is mirrored)
+    const lidBox = { add: [], cut: [] };   // 0.16 MW.1102: what the box gets for its lids (clips, catches, pockets)
     const lidRow = () => {
       const flipped = ([x0, x1, y0, y1]) => box2(x0, x1, -y1, -y0);
       const row = [], space = Math.max(f.gap / 2, LEAST_ROW_GAP);
       let at = 0;
-      for (const piece of lidPieces(f)) {
+      const kit = { M, T, res, n, outer, off }, spots = lidSpots(f);   // 0.16 MW.1102: what each lid carries
+      for (const [pi, piece] of lidPieces(f).entries()) {
+        const spot = spots[pi];
         const bits = [ext(T(flipped(piece.foot).intersect(outer)), T0, 0)];
+        if (f.style === 'cap') bits.push(ext(T(capSkirt(kit, f, spot).mirror([0, 1])), f.depth, T0));
         if (f.style === 'plug') for (const cell of piece.cells) {
           const room = T(flipped(cell).intersect(opening)), core = off(room, -c), inside = off(room, -c - wallT);
           if (core.isEmpty()) fail(t('boxlid.err.clearance'));
           bits.push(ext(inside.isEmpty() ? core : T(core.subtract(inside)), D, T0));
         }
-        const one = bits.length === 1 ? bits[0] : T(M.Manifold.union(bits));
+        const cuts = [];
+        if (f.lidHinge) { const hh = hingeHalves(kit, f, spot); bits.push(lidToPrint(kit, f, hh.lid)); lidBox.add.push(hh.box); }
+        if (f.latch) { const lp = latchParts(kit, f, spot); bits.push(lp.lid); lidBox.add.push(lp.box); }
+        if (f.lidMagnet) { const mp = magnetPockets(kit, f, spot); cuts.push(lidToPrint(kit, f, mp.lid)); lidBox.cut.push(mp.box); }
+        if (f.lidLabel) cuts.push(lidToPrint(kit, f, labelRecess(kit, f, spot)));
+        let one = bits.length === 1 ? bits[0] : T(M.Manifold.union(bits));
+        if (cuts.length) one = T(one.subtract(T(M.Manifold.union(cuts))));
         const q = one.boundingBox();
         row.push(T(one.translate([at - q.min[0], -(q.min[1] + q.max[1]) / 2, 0])));
         at += q.max[0] - q.min[0] + space;
@@ -233,6 +250,14 @@ export function installBoxlidMesh(FEATURES, lib) {
       const skirt = T(off(outer, c + wallT).subtract(off(outer, c)));
       parts.push(ext(skirt, D, T0));
       if (f.style === 'both') { const core = off(opening, -c); if (core.isEmpty()) fail(t('boxlid.err.clearance')); parts.push(ext(core, D, T0)); }
+    } else if (over) {   // skirts down both sides and the low end, a rail inside each side skirt (built plate down: z' = height + c + thick - z)
+      const L = f.length, hw = f.width / 2, sw = over.skirtWall, x0 = -L / 2 - c - sw, up = f.height + c + T0;
+      const hk = f.height + c - over.skirtFoot;
+      for (const side of [-1, 1]) parts.push(ext(rectCs(x0, L / 2, ...[side * (hw + c), side * (hw + c + sw)].sort((a, b) => a - b)), hk, T0));
+      parts.push(ext(rectCs(x0, -L / 2 - c, -hw - c - sw, hw + c + sw), hk, T0));
+      const q = Math.SQRT2 * c, e = c + 0.02, tip = over.groove - c;
+      const rail = [[-e, over.foot + q - e], [tip, over.foot + q + tip], [tip, over.top - q - tip], [-e, over.top - q + e]];   // (d, z)
+      for (const side of [-1, 1]) parts.push(alongX(rail.map(([d, z]) => [side * (hw - d), up - z]), -L / 2 - c - 0.02, L / 2 - w - c));
     } else if (snap) {
       parts.push(ext(T(off(outer, c + snap.skirtWall).subtract(off(outer, c))), D, T0));
       const b = snap.bead, z = T0 + D - 3 * b, e = c + snap.skirtWall / 2;   // the bead reaches into the skirt's wall so the two are one solid
@@ -266,7 +291,7 @@ export function installBoxlidMesh(FEATURES, lib) {
       lid = T(lid.subtract(ext(band, sl.width, T0 + (D - sl.width) / 2)));
     }
     // 0.15 MW.740: latches (the hooks on the lid) and the stacking rim; typed sizes only (boxlidProblem refused the rest)
-    const latch = f.latch && !opening2 ? latchFacts(f) : null;
+    const latch = f.latch && !opening2 && !rowLid ? latchFacts(f) : null;   // separate lids carry their own (boxlid-lids-mesh.js)
     const stack = f.stack && !opening2 ? stackOf(f) : null;
     // a prism of a (d, z) profile, `wide` along a side: d is measured outwards from the wall face of side (axis, sign)
     const onSide = (profile, wide, sign) => {
@@ -363,9 +388,20 @@ export function installBoxlidMesh(FEATURES, lib) {
       if (adds.length) boxM = T(M.Manifold.union([boxM, ...adds]));
       if (subs.length) boxM = T(boxM.subtract(T(M.Manifold.union(subs))));
       boxM = addDividers(boxM, slide ? slide.sill : h);   // MW.908 (a sliding lid runs above them)
+      if (rowLid) {   // 0.16 MW.1102: the lip for cap lids, the hinge clips and latch catches, then the magnet pockets
+        const adds = [...lidBox.add];
+        if (f.style === 'cap') adds.push(ext(capLip({ M, T, res, n, outer, off }, f), f.depth + 0.01, h - 0.01));
+        if (adds.length) boxM = T(M.Manifold.union([boxM, ...adds]));
+        if (lidBox.cut.length) boxM = T(boxM.subtract(T(M.Manifold.union(lidBox.cut))));
+      }
       if (snap) {   // the groove the bead clicks into, round the box's outside (the bead's shape, the clearance away)
         const b = snap.bead, z = h - D;
         boxM = T(boxM.subtract(ringSolid(M, T, L, f.width, f.radius, n, [[0, z], [-b, z + b], [-b, z + 2 * b], [0, z + 3 * b], [1, z + 3 * b], [1, z]])));
+      }
+      if (over) {   // the two outside grooves, open at the low end and stopping a wall short of the far end
+        const hw = f.width / 2, g = over.groove;
+        const section = [[-1, over.foot - 1], [g, over.foot + g], [g, over.top - g], [-1, over.top + 1]];   // (d, z)
+        for (const side of [-1, 1]) boxM = T(boxM.subtract(alongX(section.map(([d, z]) => [side * (hw - d), z]), -L / 2 - 1, L / 2 - w)));
       }
       if (slide) {
         const hw = f.width / 2 - w + slide.groove, far = L / 2 - w;

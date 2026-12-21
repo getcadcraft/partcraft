@@ -20,6 +20,11 @@
  */
 export const SNAP_DEFAULTS = { bead: 0.6, skirtWall: 1.2, allow: 0 };
 export const SLIDE_DEFAULTS = { groove: 1, click: false };
+/** 0.16 MW.1018: the lid that slides on over the box. Its groove is the sliding lid's field, its skirt the snap lid's. */
+export const SLIDEOVER_DEFAULTS = { groove: 1, skirtWall: 1.2 };
+export const SLIDEOVER_KEYS = Object.keys(SLIDEOVER_DEFAULTS);
+/** The least wall left behind an outside groove, the rim above it and the skirt below it, mm. */
+export const OVER_WALL = 0.8, OVER_RIM = 1.5, OVER_BELOW = 1;
 export const SEAL_DEFAULTS = { cord: 2, squeeze: 20, fill: 80 };
 export const SNAP_KEYS = Object.keys(SNAP_DEFAULTS);
 export const SLIDE_KEYS = Object.keys(SLIDE_DEFAULTS);
@@ -41,6 +46,7 @@ const round = (v) => +v.toPrecision(4);
 /** The style's fields with their starting values filled in. */
 export const snapOf = (f) => ({ ...SNAP_DEFAULTS, ...Object.fromEntries(SNAP_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const slideOf = (f) => ({ ...SLIDE_DEFAULTS, ...Object.fromEntries(SLIDE_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
+export const slideOverOf = (f) => ({ ...SLIDEOVER_DEFAULTS, ...Object.fromEntries(SLIDEOVER_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const sealOf = (f) => ({ ...SEAL_DEFAULTS, ...Object.fromEntries(SEAL_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const latchOf = (f) => ({ ...LATCH_DEFAULTS, ...Object.fromEntries(LATCH_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const stackOf = (f) => ({ ...STACK_DEFAULTS, ...Object.fromEntries(STACK_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
@@ -85,7 +91,7 @@ export function extrasProblem(f) {
     if (F.over) return ['boxlid.err.latch_strain', { strain: +F.strain.toFixed(2), allow: F.allow }];
   }
   if (f.stack) {
-    if (f.style === 'slide') return ['boxlid.err.stack_slide'];
+    if (f.style === 'slide' || f.style === 'slideover') return ['boxlid.err.stack_slide'];
     const s = stackOf(f), inset = STACK_RIM + s.stackGap;
     if (s.stackDepth > f.height / 2 + EPS) return ['boxlid.err.stack_deep', { max: round(f.height / 2) }];
     if (Math.min(f.length, f.width) <= 2 * inset + 1) return ['boxlid.err.stack_small', { min: round(2 * inset + 1) }];
@@ -110,6 +116,20 @@ export function slideFacts(f) {
   const g = slideOf(f).groove, c = f.clearance, T = f.thick, inW = f.width - 2 * f.wall;
   const channel = T + 2 * c, lip = T, sill = f.height - lip - channel;
   return { groove: g, channel, lip, sill, plate: [f.length - f.wall - c, inW + 2 * (g - c)], bump: 2 * c + 0.3 };
+}
+
+/**
+ * 0.16 MW.1018: the outside grooves and the rails in them. In (d, z), d measured into the wall from its outer face: the groove is `groove`
+ * deep, `mouth` high at the face and `flat` high at its deepest, both faces at 45°, so neither the box (upright) nor the lid (upside down)
+ * has an overhang past 45°. `top` is the groove's upper edge at the face, `foot` its lower edge, `skirtFoot` the skirt's lower edge.
+ * The rail is the groove less `clearance` on every face: `rail` deep beyond the wall's face. `travel` is how far the lid slides to come off.
+ */
+export function slideOverFacts(f) {
+  const s = slideOverOf(f), g = s.groove, c = f.clearance;
+  const flat = Math.max(1, 2 * c + 0.6), mouth = flat + 2 * g, top = f.height - OVER_RIM, foot = top - mouth;
+  const L = f.length, W = f.width;
+  return { groove: g, skirtWall: s.skirtWall, play: c, flat, mouth, top, foot, skirtFoot: foot - OVER_BELOW, rail: g - c, travel: L - f.wall - c,
+    plate: [L + c + s.skirtWall, W + 2 * (c + s.skirtWall)], railArea: g * (mouth - 2 * Math.SQRT2 * c) - g * (g - 2 * c) };
 }
 
 /** The groove for the cord: { depth (gland), width }. */
@@ -141,7 +161,15 @@ export function sealDims(f, room) {
 /** [message key, values] when a snap or slide lid typed in sizes cannot be made, else null. */
 export function closureProblem(f) {
   if (f.latch && !LATCH_STYLES.includes(f.style)) return ['boxlid.err.latch_style'];   // MW.740: a style that takes neither is said first
-  if (f.stack && f.style === 'slide') return ['boxlid.err.stack_slide'];
+  if (f.stack && (f.style === 'slide' || f.style === 'slideover')) return ['boxlid.err.stack_slide'];
+  if (f.style === 'slideover') {
+    const s = slideOverOf(f), F = slideOverFacts(f);
+    if (f.radius > 1e-9) return ['boxlid.err.over_square'];
+    if ((f.posts | 0) > 0) return ['boxlid.err.slide_posts'];
+    if (f.wall - s.groove < OVER_WALL - EPS) return ['boxlid.err.over_wall', { min: OVER_WALL, max: round(Math.max(f.wall - OVER_WALL, 0)) }];
+    if (!(s.groove - f.clearance >= 0.3 - EPS)) return ['boxlid.err.slide_fit', { min: round(f.clearance + 0.3) }];
+    if (F.skirtFoot < 0.5 - EPS) return ['boxlid.err.over_low', { min: round(F.mouth + OVER_RIM + OVER_BELOW + 0.5) }];
+  }
   if (f.style === 'snap') {
     const s = snapOf(f);
     if (!(s.bead > f.clearance + EPS)) return ['boxlid.err.snap_no_catch', { min: round(f.clearance) }];

@@ -202,12 +202,30 @@ export function installBodies(FEATURES, lib) {
     const rest = others(ctx, [...tgt, ...toolSolids]);
     const suffixed = (solids) => { const m = new SMap(H.hash); for (const so of solids) for (const fc of H.unique(so, 'FACE')) { const n = ctx.names.get(fc); if (n) m.set(fc, n + '@' + f.id); } return m; };
     let res = { shape: tgt.length === 1 ? tgt[0] : compound(ctx, tgt), names: ctx.names };
+    // 0.16 MW.1188: Options (a tolerance, Merge faces of the result, One at a time); with none set every line below is what it was
+    const O = BD.combineOpts(f), co = O.tol || O.merge ? { tol: O.tol, merge: O.merge } : null;
+    if (O.tol) {
+      let size = 0;
+      for (const so of [...tgt, ...toolSolids]) { const bb = ctx.bbox(so); size = Math.max(size, bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]); }
+      if (O.tol > BD.combineTolMax(size)) fail(tr('model.brep_bodies.combine.tol_big', { tol: O.tol, max: +BD.combineTolMax(size).toPrecision(4) }));
+    }
     const keeping = BD.keepsRemoved(f);   // 0.15 MW.680: the common part, taken before the cut
     const taken = keeping ? lib.removedBy(ctx, f, { body: res.shape, names: res.names }, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }]) : null;
+    /** One tool at a time: a failure names the tool (and marks it: the result's `tool`). */
+    const emptyWhy = () => (f.op === 'cut' ? tr('model.brep_bodies.combine.cut_all') : f.op === 'intersect' ? tr('model.brep_bodies.combine.no_overlap') : tr('model.brep_bodies.combine.no_solid'));
+    const oneTool = (g, kind) => {
+      const named = (why) => { try { fail(tr('model.brep_bodies.combine.tool_failed', { body: word(ctx, g.id), why })); } catch (e2) { e2.tool = g.id; throw e2; } };
+      let out;
+      try { out = lib.combine(ctx, kind, res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }], co); }
+      catch (e) { named(e.message); }
+      if (!H.explore(out.shape, 'SOLID').length) named(emptyWhy());
+      return out;
+    };
     if (f.op === 'intersect') {
       // SolidWorks' "common": what all of them share, one tool after another
-      for (const g of groups) res = lib.combine(ctx, 'common', res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }]);
-    } else res = lib.combine(ctx, f.op === 'join' ? 'fuse' : 'cut', res.shape, res.names, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }]);
+      for (const g of groups) res = O.each ? oneTool(g, 'common') : lib.combine(ctx, 'common', res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }], co);
+    } else if (O.each) for (const g of groups) res = oneTool(g, f.op === 'join' ? 'fuse' : 'cut');
+    else res = lib.combine(ctx, f.op === 'join' ? 'fuse' : 'cut', res.shape, res.names, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }], co);
     if (!H.explore(res.shape, 'SOLID').length) fail(f.op === 'cut' ? tr('model.brep_bodies.combine.cut_all') : f.op === 'intersect' ? tr('model.brep_bodies.combine.no_overlap') : tr('model.brep_bodies.combine.no_solid'));
     const parts = [{ shape: res.shape, names: res.names, id: f.target }];
     if (f.keep) for (const g of groups) for (const so of g.solids) {
@@ -219,7 +237,8 @@ export function installBodies(FEATURES, lib) {
     if (taken) parts.push({ ...taken, id: f.id });
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
-    return { replace: out, ...(keeping && !taken ? { warning: tr('model.bodies.removed_none') } : {}) };
+    const used = O.tol || O.merge || O.each ? { info: { combine: { tol: O.tol, merge: O.merge, each: O.each } } } : {};   // the figure used is always in the report
+    return { replace: out, ...used, ...(keeping && !taken ? { warning: tr('model.bodies.removed_none') } : {}) };
   };
 
   // ---------------------------------------------------------------- Split (0.13 MW.16)
@@ -399,6 +418,7 @@ export function installBodies(FEATURES, lib) {
 
   // ---------------------------------------------------------------- Remove body (0.13 ORS4.28)
   /** The bodies leave the part: everything after this step is built without them (what made them stays in the history). */
+  FEATURES.separate = () => fail(tr('model.brep_bodies.reference_only', { label: tr('model.feature.separate') }));   // 0.16 MW.1207: Exact Solids (krn-build.js) only
   FEATURES.removebody = (f, ctx) => {
     if (!f.bodies.length) fail(tr('model.bodies.remove.pick_bodies'));
     const used = f.bodies.flatMap((id) => solidsOf(ctx, [id], 'body'));
@@ -650,7 +670,7 @@ export function installBodies(FEATURES, lib) {
     const bb = ctx.bbox(compound(ctx, seedShapes.flatMap((s) => H.explore(s, 'SOLID'))));
     const centre = V.mul(V.add(bb.min, bb.max), 0.5);
     const s0 = pc.nearestS(centre);
-    const st = BD.pathStations({ L: pc.L, s0, closed: path.closed, count: f.count, spacing: f.spacing, d: f.d, reverse: f.reverse });
+    const st = BD.pathStations({ L: pc.L, s0, closed: path.closed, count: f.count, spacing: f.spacing, d: f.d, reverse: f.reverse, pointAt: (s) => pc.at(s).p });
     if (st.error) fail(st.error);
     const base = pc.at(s0);
     // the turn of each copy: the tangent carried along the path without twisting (exact for flat paths)

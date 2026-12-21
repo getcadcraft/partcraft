@@ -19,6 +19,19 @@ Select what to change first (the {{ui:Select}} tool; {{key:Shift}}+click adds to
 | {{ui:Rotate}} | Click the point to turn about, then type the angle in degrees (counter-clockwise; a negative angle turns clockwise) |
 | {{ui:Scale}} | Click the point to scale about, then type the factor (2 doubles it, 0.5 halves it). Dimensions inside the selection scale with it |
 
+### Drag handles for Move, Copy and Rotate
+
+With something selected, {{ui:Move}} and {{ui:Copy to}} show handles at the middle of the selection, and {{ui:Rotate}} shows its turn ring at once. They are a pointer way of doing what the typed `@` amounts and the typed angle already do: nothing about the keys changes, and the two-point way still works. A short press on a handle that does not move is the first click of the two-point way.
+
+- **Arrows** (X and Y): drag one to move along that direction only. A tag shows the distance. The distance snaps to the projection of a snap point.
+- **Square**: drag it to move both ways; the pivot snaps to the sketch's points.
+- **Ring**: drag it to turn about the pivot in 15° steps; hold {{key:Shift}} for any angle. The tag shows the angle (counter-clockwise).
+- **Dot** (the pivot): drag it onto a point (it snaps) to turn about that point. This moves only the dot: nothing in the sketch changes and there is no undo step. It goes back to the middle when you choose the tool again.
+- **Typed amounts**: type a number while a handle is held. For an arrow it is the distance along it, for the ring the angle, for the square type `dx, dy`. {{key:Enter}} makes it.
+- Letting go makes the change as one undo step, with the same words and the same selection afterwards as the two-point way. {{key:Esc}} while dragging puts everything back and keeps the tool.
+- A sketch that is fully defined, or a selection tied to fixed geometry, cannot move: the drag still draws, and letting go says why nothing moved. Scale has no handles.
+- The handles are drawn on the flat sketch view only.
+
 What happens to relations:
 
 - Relations and dimensions **inside** the selection go with it.

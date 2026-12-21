@@ -11,14 +11,18 @@
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { findEdge } from './brep.js';
-import { bitProblem, cuttingLine, cutRegion, linePoints, sizeLabel } from './edgeprofile.js';
+import { bitProblem, cuttingLine, cutRegion, linePoints, sizeLabel, outwardShape, OUTWARD_KINDS } from './edgeprofile.js';
 import { t } from './i18n.js';
 
 const mm = (v) => String(+(+v).toFixed(3));
 const MITER_LAP = 1e-4;   // mm
 
 /** The removed solid for feature f on the body `B` = { mesh, triFace, faces, edges }: { m, surfs } or { error: words }. */
-export function cutTools(f, { M, T, B, seg = 64 }) {
+export function cutTools(f, ctx) { return edgeTools(f, ctx, false); }
+/** 0.16 MW.1112 Outward: the ADDED solid (a foot or brim) for feature f on the body `B`: { m, surfs } or { error: words }. Same frame and miter as cutTools. */
+export function addTools(f, ctx) { return edgeTools(f, ctx, true); }
+
+function edgeTools(f, { M, T, B, seg = 64 }, outward) {
   const err = (key, fills) => ({ error: t(key, fills) });
   const prob = bitProblem(f.bit);
   if (prob) return err(prob.key, prob.size ? { size: sizeLabel(f.bit?.kind, prob.size) } : {});
@@ -26,8 +30,10 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
   const P = B.mesh.positions, I = B.mesh.indices;
   const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
   const quarter = Math.max(8, Math.ceil(seg / 4));
-  const line = cuttingLine(f.bit), region = cutRegion(f.bit, f.depth, quarter);
-  const { W, H } = line, side = region.side, top = region.top, dy = side - H;
+  if (outward && !OUTWARD_KINDS.includes(f.bit.kind)) return err('edgeprofile.err.outward_kind');
+  const ow = outward ? outwardShape(f.bit, quarter) : null;   // the added region: x -W..0, y 0..H
+  const line = ow ? { pieces: ow.pieces, W: ow.W, H: ow.H } : cuttingLine(f.bit), region = ow ? { side: ow.H, top: ow.W } : cutRegion(f.bit, f.depth, quarter);
+  const { W, H } = line, side = region.side, top = region.top, dy = ow ? 0 : side - H;
   if (!(top > 1e-6 && side > 1e-6)) return err('edgeprofile.err.nothing');
   const faceNamed = (n) => B.faces.find((x) => x.name === n);
   const areaNamed = (n) => B.faces.reduce((s, x) => s + (x.name === n ? x.area || 0 : 0), 0);
@@ -73,14 +79,15 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
     const a = e.a, d = V.norm(V.sub(e.b, e.a)), L = V.len(V.sub(e.b, e.a));
     const inA = faceAt(fA.name, a, d, L, fA.n), inB = faceAt(fB.name, a, d, L, fB.n);
     if (!inA || !inB) return err('edgeprofile.err.curved', { n });
-    if (V.dot(inA.u, fB.n) > -1e-6) return err('edgeprofile.err.inside', { n });
+    if (V.dot(inA.u, fB.n) > -1e-6) return err(outward ? 'edgeprofile.err.outward_inside' : 'edgeprofile.err.inside', { n });
     const X = inA.u, Y = V.mul(V.norm(fA.n), -1);
     const haveA = reach(inA.pieces, X, a), haveB = reach(inB.pieces, Y, a);
-    if (top > haveA * (1 + 1e-9) + 1e-6) return err('edgeprofile.err.too_wide', { n, need: mm(top), have: mm(haveA) });
+    if (!outward && top > haveA * (1 + 1e-9) + 1e-6) return err('edgeprofile.err.too_wide', { n, need: mm(top), have: mm(haveA) });
     if (side > haveB * (1 + 1e-9) + 1e-6) return err('edgeprofile.err.too_deep', { n, need: mm(side), have: mm(haveB) });
     // a side face leaning outward runs away from the guide line: the outline reaches out far enough to take its nib
     const cos = V.dot(inB.u, X), sin = V.dot(inB.u, Y);
-    const lean = cos < -1e-9 && sin > 1e-6 ? (-cos / sin) * side : 0;
+    if (outward && Math.abs(cos) > 1e-6) return err('edgeprofile.err.outward_square', { n });
+    const lean = !outward && cos < -1e-9 && sin > 1e-6 ? (-cos / sin) * side : 0;
     items.push({ k, a, b: e.b, d, L, A: fA.name, side: fB.name, X, Y, lean });
   }
 
@@ -88,6 +95,7 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
   const solids = [], surfs = [];
   for (const it of items) {
     const eps = Math.max(0.01, 0.002 * Math.max(W, H)), x0 = -eps - it.lean, y0 = Math.min(0, dy) - eps;
+    const lap = Math.min(0.05, 0.25 * Math.min(W, H));   // an outward step reaches this far INTO the body: one solid, the outside faces stay as drawn
     // the corners this edge shares with other picked edges: run past them, then trim to the plane halfway
     const ext = [0, 0], trims = [];
     [[it.a, it.d], [it.b, V.mul(it.d, -1)]].forEach(([p, dir], end) => {
@@ -98,14 +106,14 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
         const c = V.dot(dir, od);
         if (Math.abs(c) > 1 - 1e-7) continue;
         const th = Math.acos(Math.max(-1, Math.min(1, c)));
-        ext[end] = Math.max(ext[end], (W + side - x0) / Math.tan(th / 2) + 1);
+        ext[end] = Math.max(ext[end], (outward ? W + lap : W + side - x0) / Math.tan(th / 2) + 1);
         const nrm = V.norm(V.sub(dir, od));
         // a hair past the miter plane: two sweeps meeting exactly on it leave a paper-thin fin of the old corner where rounding parts
         // them. At an outside corner the other sweep already cuts all of that overlap.
         trims.push([nrm, V.dot(p, nrm) - MITER_LAP]);
       }
     });
-    let loop = [[x0, y0], [W, y0], ...linePoints(line.pieces, quarter, dy), [x0, side]];
+    let loop = outward ? [...ow.poly.slice(1), [0, H], [lap, H], [lap, 0]].filter((q, i, a) => !(i && Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) < 1e-9)) : [[x0, y0], [W, y0], ...linePoints(line.pieces, quarter, dy), [x0, side]];
     let ar = 0; for (let i = 0; i < loop.length; i++) { const q = loop[i], r = loop[(i + 1) % loop.length]; ar += q[0] * r[1] - r[0] * q[1]; }
     if (ar < 0) loop = loop.reverse();
     const Z = V.cross(it.X, it.Y), ahead = V.dot(Z, it.d) > 0;
@@ -118,6 +126,7 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
     // the faces the cut leaves, named (cylinders for the round pieces, planes for the straight ones)
     const at = (x, y) => V.add(it.a, V.add(V.mul(it.X, x), V.mul(it.Y, y)));
     const pieces = dy > 1e-9 ? [{ type: 'line', a: [W, -dy], b: [W, 0] }, ...line.pieces] : line.pieces;
+    if (outward) surfs.push(MF.plane(it.A, V.mul(V.norm(it.Y), -1), at(0, 0)));   // the base face grown by W keeps its name
     pieces.forEach((p, j) => {
       if (p.type === 'arc') surfs.push(MF.cylinder(`${f.id}.blend:${it.k}-${j}`, at(p.c[0], p.c[1] + dy), it.d, p.r));
       else {
@@ -126,6 +135,7 @@ export function cutTools(f, { M, T, B, seg = 64 }) {
       }
     });
   }
+  if (outward && solids.length > 1) { const u = T(M.Manifold.union(solids)); if (u.status() !== 'NoError' || u.isEmpty()) return err('edgeprofile.err.not_solid', { n: 1 }); return { m: u, surfs }; }
   return { m: solids.length === 1 ? solids[0] : T(M.Manifold.union(solids)), surfs };
 }
 
@@ -133,8 +143,8 @@ export function installEdgeprofileMesh(FEATURES, { fail, bodyFaces }) {
   FEATURES.edgeprofile = (f, ctx) => {
     if (!ctx.body) fail(t('edgeprofile.err.no_body'));
     const B = bodyFaces(ctx);
-    const r = cutTools(f, { M: ctx.M, T: ctx.T, B, seg: ctx.part.resolution || 64 });
+    const r = (f.outward ? addTools : cutTools)(f, { M: ctx.M, T: ctx.T, B, seg: ctx.part.resolution || 64 });
     if (r.error) fail(r.error);
-    return { tools: [{ m: r.m, op: 'cut', surfs: r.surfs }] };
+    return { tools: [{ m: r.m, op: f.outward ? 'add' : 'cut', surfs: r.surfs }] };
   };
 }

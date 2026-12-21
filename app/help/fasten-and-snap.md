@@ -152,3 +152,23 @@ A part that remembers snaps only while no joint holds it, and only to a free pla
 Snapping makes an ordinary joint that you can change or remove. A drag and its snap are one step to undo.
 
 An assembly that uses either tool is saved as version 8, and one with a set of fasteners on matching holes as version 12. Earlier PartCraft versions refuse to open it instead of losing the information.
+
+## Mount a part on a frame member
+
+A bracket or a plate sits on a tube of a frame. {{ui:Mount on this part}} cuts the holes of the bracket in the tube under it and fastens each one, in one step.
+
+1. Put the part on the member with {{ui:Place a part on a face…}} (or any way that leaves a flat face of the part against a flat face of the member).
+2. Select the part and choose {{ui:Mount on this part}} in the {{ui:Assembly}} tab, or right-click the part and choose it there. Nothing is moved.
+3. Choose {{ui:Holes}}: {{ui:Through}} cuts every wall of the member under each hole (both walls of a tube) and places a screw with washers and a nut in each; {{ui:One wall}} cuts the first wall only.
+4. Choose {{ui:Hole diameter}} ({{ui:As the part's holes}} or a typed one) and whether {{ui:Screws}} are placed. The screw series, kind and washers are the ones of {{ui:Fasten a hole}}. The window counts the holes and screws before you press {{ui:Mount}}.
+
+The count and the result line say how many holes were cut and how many screws were placed. {{ui:Mount}} is one step to undo. The holes follow the part: slide it along the member and the holes and screws are under it again, and the old places are whole. {{ui:Remove mount}} in the part's panel takes the holes and screws away and leaves the part placed.
+
+Good to know:
+
+- The holes are a cut made in the assembly only ([assembly cuts](topic:fasten-and-snap)); the member's own part file is never changed.
+- With {{ui:One wall}} no screws are placed: one wall has no room for a nut, and rivet nuts and tapped threads are not made here. The result line says so.
+- The screws are a group that follows the part with the holes. As with {{ui:All matching holes}} in {{ui:Fasten a hole}}, they cannot be moved by hand.
+- If the part is moved off its member, the panel says its mount makes no holes there.
+- Not made: socket head and countersunk screws, rivet nuts, tapped threads, and placing at the nearest end of the member. For a row or grid of mounted parts, make the copies with the component pattern first and mount each one.
+- A mount adds no new file version: it ties assembly cuts and a set of screws that an older PartCraft already reads, so an older version shows the holes and screws as they are and ignores the mount.

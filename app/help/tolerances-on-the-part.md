@@ -3,7 +3,7 @@ title: Datum flags and tolerance frames on the part
 summary: Stand datum flags and tolerance frames, and size notes, on the faces of the 3D part while you model; see them in the view and in an Annotations list, and send them to a drawing view in one step.
 section: tasks
 order: 127
-keywords: datum, flag, tolerance, frame, feature control frame, flatness, position, gd&t, gdt, size, annotation, annotations, pmi, model based, drawing, lost
+keywords: datum, flag, tolerance, frame, feature control frame, flatness, position, gd&t, gdt, size, annotation, annotations, pmi, model based, drawing, lost, ipt, prt
 ---
 
 Put a **datum flag** on a face, a **tolerance frame** such as "flatness 0.05" or "position 0.1 to A" on another, and a **size note** on a face or an edge, while you model. They show in the 3D view, they are listed under **Annotations** in the history tree, and **Add annotations** puts them on a drawing view without typing them again. The symbols are the same ones the drawing sheet uses.
@@ -48,6 +48,21 @@ The face kind is judged only when the model tells it; when it cannot be told, no
 
 Opening a STEP AP242 file that stores tolerances fills this list for you: datum flags, tolerance frames, toleranced dimensions and size notes on the faces the file names. They are ordinary annotations: edit, hide, delete and check them like your own. See [Open a STEP file and build on it](topic:import-step#tolerances-stored-in-the-file-016-in-the-lab).
 
+## Toleranced dimensions of .ipt and .prt parts (0.16, in the lab)
+
+Opening an Inventor `.ipt` or a Creo `.prt` part also reads the dimensions that carry a tolerance: plus and minus, one value plus or minus, and upper and lower limits, in millimeters or inches (shown in millimeters). Creo tolerances come from the model's own records; Inventor ones from what its 3D annotations draw.
+
+These two formats do not tell PartCraft which face a dimension belongs to, so **a face is found by size only**:
+
+- a diameter or radius goes on a round face of that size, a distance on the only pair of parallel flat faces that far apart;
+- when the same size carries two different tolerances, fits no face, or fits several pairs of faces, and for every angle, the dimension is **listed under From the file** with its numbers and is put on no face.
+
+Where several faces have the same size, check that the dimension sits on the one you mean: it may be a different hole of that size than the designer marked. The status line and the [Open report](topic:open-report) say how many toleranced dimensions were read, how many are on faces, how many are only listed and how many could not be read.
+
+All of this needs the converter to read the shape as a closed solid. Some `.ipt` and Creo parts are not read that way and are refused; a refused Creo part names its toleranced dimensions in the message, so the numbers are not lost.
+
+Geometric tolerances and datums are not read from these two formats (for Inventor the report says how many the file names). Assemblies are not read for tolerances.
+
 ## When the model changes
 
 After each rebuild an annotation finds its face again and moves with it: make the block taller and a frame on the top face rides up. If the face is gone (you deleted the hole), the annotation is marked **Lost**: it stays where it was, dashed, and is still listed. It is found again if the face comes back (undo, for example). A pinned point on a round face may settle on that face's own reference point after a rebuild.
@@ -58,7 +73,7 @@ Select a view on the drawing sheet and press {{ui:Add annotations}}. Each datum 
 
 ## Files
 
-Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files (they are read from STEP AP242), and a part placed in an assembly does not show its annotations there.
+Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files (they are read from STEP AP242, and toleranced dimensions from Inventor and Creo parts), and a part placed in an assembly does not show its annotations there.
 
 ## Not built
 

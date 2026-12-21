@@ -120,6 +120,56 @@ export function readViews(raw) {
   return { views: doc.savedViews, bad: false };
 }
 
+// ---------------------------------------------------------------- views to a file and into another document (0.16 MW.1132)
+/*
+ * { format: 'partcraft-views', version: 1, print, views: [...] }. `print` says which document the views were made in: a hash of
+ * its step ids, kinds and names (an assembly: its instance ids). Nothing in a part names it for good, so the print is the best
+ * test there is: only when it equals the target's print are the hidden ids kept (otherwise the same id could hide another body).
+ */
+export const FILE_FORMAT = 'partcraft-views', FILE_VERSION = 1;
+export function docPrint(doc) {
+  const rows = doc?.features ? doc.features.map((f) => f.id + ':' + f.type + ':' + (f.name || '')) : (doc?.instances || []).map((i) => i.id + ':' + (i.name || i.part || ''));
+  let h = 0x811c9dc5;
+  for (const ch of rows.join('|')) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return (doc?.features ? 'p' : 'a') + rows.length + '-' + h.toString(16);
+}
+export function viewsFile(doc) {
+  return { format: FILE_FORMAT, version: FILE_VERSION, print: docPrint(doc), views: listViews(doc).map((v) => ({ id: v.id, name: v.name, cam: copyCam(v.cam), hide: copyHide(v.hide) })) };
+}
+/** An opened views file (parsed JSON) → { ok: true, views, print } or { ok: false, why: lang key }. Nothing is half read. */
+export function readViewsFile(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.format !== FILE_FORMAT) return { ok: false, why: 'namedviews.file.not_views' };
+  if (raw.version !== FILE_VERSION) return { ok: false, why: 'namedviews.file.version' };
+  if (!Array.isArray(raw.views)) return { ok: false, why: 'namedviews.file.damaged' };
+  if (raw.views.length > MAX_VIEWS) return { ok: false, why: 'namedviews.file.too_many' };
+  const r = readViews(raw.views);
+  if (r.bad) return { ok: false, why: 'namedviews.file.damaged' };
+  const print = typeof raw.print === 'string' && raw.print.length <= 80 ? raw.print : '';
+  return { ok: true, views: r.views, print };
+}
+/**
+ * Add views (as read by readViews / readViewsFile) to a document. Names that exist get " 2"; ids are new. `same` = the views
+ * were made in this very document: only then are the hidden lists kept (ids the document does not have are left out and
+ * counted); otherwise they are dropped and the cameras and the planes flag come through.
+ * body / sketch: id → boolean, the document's own ids. → { added, left, dropped, full } (full = views not added: the list is at MAX_VIEWS).
+ */
+export function mergeViews(doc, views, { body = () => false, sketch = () => false, same = false } = {}) {
+  const out = { added: [], left: 0, dropped: false, full: 0 };
+  for (const v of views) {
+    if (listViews(doc).length >= MAX_VIEWS) { out.full++; continue; }
+    let bodies = [], sketches = [];
+    if (same) {
+      bodies = v.hide.bodies.filter(body); sketches = v.hide.sketches.filter(sketch);
+      out.left += (v.hide.bodies.length - bodies.length) + (v.hide.sketches.length - sketches.length);
+    } else if (v.hide.bodies.length || v.hide.sketches.length) out.dropped = true;
+    const made = addView(doc, { name: v.name, cam: v.cam, hide: { bodies, sketches, planes: v.hide.planes } });
+    if (made) out.added.push(made.id);
+  }
+  return out;
+}
+/** Take views added by mergeViews away again (an undo done by hand in tests). */
+export const removeMany = (doc, ids) => { for (const id of ids) removeView(doc, id); };
+
 // ---------------------------------------------------------------- the home view (MW.664)
 /*
  * doc.homeView = { cam } (a camera of its own) or { view: 'v1' } (a saved view: the home view follows it). No key = the

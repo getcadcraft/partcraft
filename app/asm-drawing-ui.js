@@ -9,6 +9,11 @@
  */
 import * as S from './asm-sheet.js';
 import * as EX from './explode.js';
+import { asksTangent } from './drawing-tangent.js';   // MW.1136
+import { readDefaults } from './drawing-lang.js';
+import { autoTableItem } from './drawing-config-table.js';
+import { addItem as addSheetItem } from './drawing-items.js';
+import { textWidth as tableTextWidth } from './drawing-items-draw.js';
 import * as V from './vec.js';
 
 export function mountAsmDrawing(ST, { commitAsm }) {
@@ -31,6 +36,10 @@ export function mountAsmDrawing(ST, { commitAsm }) {
       const made = S.asmDrawingNew(ST.asm, ST.asmBuilds, ST.asmPlace.world, ST.M);
       const shown = ST.asmTools?.state?.viewId;   // an exploded view that is on screen is what the isometric view shows
       if (shown && this.explodeViews().some((v) => v.id === shown)) made.explode = shown;
+      if (readDefaults().autoTable) {   // MW.1136: "New drawings start with the configuration table": the placed parts and their configurations
+        made.autoTable = true;
+        try { const def = autoTableItem(null, made, { bom: this.info(made).bom, measure: (x, h) => tableTextWidth(x, h) }); if (def) addSheetItem(made, def); } catch { /* the drawing is made without it */ }
+      }
       commitAsm(label, () => { ST.asm.drawing = made; });
       return true;
     },
@@ -53,14 +62,14 @@ export function mountAsmDrawing(ST, { commitAsm }) {
     },
     /** What the views are made of: the parts, where they are, and which exploded view the isometric one shows. */
     key(drawing = ST.asm?.drawing) {
-      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => ST.asmBuilds.get(pid)?.mesh?.indices.length || 0), this.explodeView(drawing), this.stateKey(drawing), ST.asm.cuts || 0]);   // MW.782: a cut redraws the views
+      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => ST.asmBuilds.get(pid)?.mesh?.indices.length || 0), this.explodeView(drawing), this.stateKey(drawing), ST.asm.cuts || 0, asksTangent(drawing)]);   // MW.782: a cut redraws the views
     },
     /** The parts placed, ready for views and balloons (made again only when something moved or changed). */
     refreshScene(drawing = ST.asm.drawing) {
       const key = this.key(drawing);
       if (key !== this.sceneKey || !this.scene) {
         this.sceneKey = key;
-        this.scene = S.asmScene(ST.asm, ST.asmBuilds, ST.asmPlace.world, this.shownWorld(drawing), (i, mesh) => ST.cuts.meshFor(i, mesh));
+        this.scene = S.asmScene(ST.asm, ST.asmBuilds, ST.asmPlace.world, this.shownWorld(drawing), (i, mesh) => ST.cuts.meshFor(i, mesh), asksTangent(drawing));
         this.regen = { mesh: this.scene.mesh, edges: [], faces: [], threads: [], stats: { bbox: this.scene.bbox }, results: new Map() };
       }
       return this.scene;

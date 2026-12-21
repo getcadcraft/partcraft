@@ -8,6 +8,10 @@ keywords: home view, set as home view, reset home view, opens at, roll view, lev
 
 The view cube sits at the top right of the 3D view (not while sketching or on the drawing sheet). It turns with the view, so it always shows which way you are looking: {{ui:Top}} is the part's +Y side (the Top plane), {{ui:Front}} the +Z side (the Front plane faces you when you look at it), {{ui:Right}} the +X side. It stays see-through until you point at it.
 
+## How the part is drawn {#display-style}
+
+The {{ui:View}} menu (and the View tab's three dots) chooses how the part is drawn: {{ui:Shaded with edges}} (the usual picture), {{ui:Shaded, no edges}}, {{ui:Hidden line}} (the edges only, with the faces hiding the edges behind them), {{ui:Wireframe}} (every edge, nothing hidden) and {{ui:See-through}} (the faces about two thirds transparent, with their edges). Clicking and hovering work the same in every style: in a wireframe you can still click the middle of a face to pick it. The style is a view setting: it stays while you work and while the part rebuilds, it is not saved in the file, and PartCraft opens in {{ui:Shaded with edges}} again next time.
+
 ## Look from a side, an edge or a corner
 
 1. Point at the cube. The part under the pointer lights up: the middle of a face, an edge (it lights on both faces that share it) or a corner (on all three faces).
@@ -88,7 +92,14 @@ A view keeps the camera, which bodies were hidden and whether {{ui:Base planes}}
 
 The list that changes saved views is in the {{ui:Views}} menu of the CadCraft classic layout (choose the layout under {{ui:Settings}}, {{ui:Interface style}}). Right-click a name there, or press the {{ui:⋯}} beside it, to {{ui:Rename}}, {{ui:Update to what I see now}}, {{ui:Move up}}, {{ui:Move down}} or {{ui:Delete}} it. These and {{ui:Save view…}} change the file, and {{ui:Undo}} takes them back.
 
-Views are saved in the file, up to 100 of them, with names up to 80 characters. An assembly keeps its own list, with the parts hidden in it. A body or part that has since been deleted is passed over. An older PartCraft opens the file without the views, and drops them if it saves it. There is no hiding of a single sketch for a view to keep, and the list of views cannot be exported or shared between files.
+Views are saved in the file, up to 100 of them, with names up to 80 characters. An assembly keeps its own list, with the parts hidden in it. A body or part that has since been deleted is passed over. An older PartCraft opens the file without the views, and drops them if it saves it. A view also keeps which **sketches** are hidden. Hide a sketch with the eye at the end of its row in the history; the eye on a folder row hides every sketch and body in that folder (it sets the same hidden mark on each, nothing else), and shows them again. Hiding is for the 3D view only: the build, exports and drawings do not change. A sketch that is open for editing is always shown. An older PartCraft shows the sketch again (it ignores the mark).
+
+### The Views panel, views in a file and views from another part
+
+{{ui:Views panel}} (in the {{ui:Views}} menu) opens a list in the left panel with a small picture of each view (a number until a picture has been taken: the picture is made when a view is saved or updated and is not kept in the file), its name, and the buttons Go, Rename, Update, Move up, Move down and Delete. With a row selected: the arrow keys move, Enter goes to the view, F2 renames it and Delete asks before deleting. The panel and the menu show the same list.
+
+{{ui:Save views to a file}} writes `<part> - views.pcviews.json`. In another part, {{ui:Load views from a file}} adds them: a name that already exists gets " 2", and one Undo takes the added views away. {{ui:Copy views from…}} lists the other parts open in other tabs of this browser that have saved views and does the same without a file. The cameras and the {{ui:Base planes}} tick always come along. What the views hid comes along only when they were made in this same part (the file records a fingerprint of the part's steps); for another part it is left out, because a body number there could be a different body, and the status line says so. Hidden items the part does not have are left out and counted. A file that is damaged is refused whole, in words. A part holds at most 100 views.
+
 
 :::note
 Hiding a single body of a part needs a kernel that tells bodies apart (the Exact Solids add-on); hiding parts in an assembly works with every kernel.

@@ -21,10 +21,27 @@ A part can carry fields you make up, such as **Finish** or **Coating**. A field 
 | {{ui:Yes or no}} | A tick |
 | {{ui:Date}} | A date, kept as year-month-day |
 | {{ui:Pick from a list}} | One of up to 60 choices of up to 60 characters, or empty |
+| {{ui:Worked out}} | A line of up to 200 characters with codes in braces; the value follows the part |
 
 A part holds up to 100 fields. Names have up to 40 characters and cannot repeat, whatever their capitals.
 
 Fill the values in the panel. Every change is one {{ui:Undo}} step. Fields and values are saved in the part file and travel with the part into an assembly. They never change the shape.
+
+## Worked-out fields
+
+In the lab. A {{ui:Worked out}} field takes its value from the part. Add it, then type its {{ui:Line}} in the field editor: the value shows under it, and the {{ui:Insert}} list puts a parameter's or another field's code where the cursor is. For example, a field **Cut size** with the line `{width} x {height} x {thickness}` reads `120 x 80 x 3`, and `150 x 80 x 3` once `width` is 150.
+
+A code in braces is, in this order:
+
+- the name of a [parameter](topic:parameters), such as `{width}` (capitals count);
+- a sum over parameters, such as `{width*height/1e6}`;
+- another field: `{prop:Cut size}`, or just `{Cut size}` (any capitals).
+
+A length (a parameter on its own) is written in the part's unit with its decimal places, without the unit's name: millimeters to 4 places, inches to 4 places or as a fraction with its mark. A sum is written as a plain number to 6 significant digits, worked in millimeters and degrees, so `{width*height/1e6} m2` is the area in square meters. A parameter counts as a count or an angle, not a length, when its own line has `deg` or `rad`, when it is measured as an angle, or when it alone drives a count or angle box; another angle or count typed as a plain number is written as a length, which shows when the part is in inches.
+
+A code that names nothing stays as typed, so a typing slip such as `{widht}` shows. Fields that use each other show **Circular** instead of a value. Renaming a field or a parameter does not rewrite the lines that name it: the old code then shows as typed.
+
+A worked-out value is shown, not typed, in a parts list; it fills the parts list, the configuration table and, on a drawing, `{prop:Name}` ([Codes for values](topic:drawing-notes#codes-for-values)). A file with a worked-out field needs a PartCraft this new: an older one says the file is newer.
 
 ## Change the fields
 
@@ -58,6 +75,10 @@ Once a number is in, new features start from it and are ticked **Follow the wall
 
 Changing the rule changes only the features still ticked, including a number you typed into one since. Untick a feature to keep its own numbers; features made before the rule are not ticked. The rule is saved in the part file. An older PartCraft opens the part with the features' numbers as they were and leaves the rule out when it saves. A script of the part does not carry the rule.
 
+## In exported files
+
+OBJ and PLY files carry each field as a header line (`# property Part number: 1042-B`), a GLB file as `asset.extras.properties`, and a 3MF file as metadata (`pc:Part_number`; a field named Description is also written as the file's Description). A field with no value is left out, and so are the lines of an assembly's files.
+
 ## Not built
 
-One field takes one pick, not several. Fields do not fill the drawing's title block, are not written to STEP or IFC, and cannot be set on an assembly as a whole. An older PartCraft opens the part without the fields and leaves them out when it saves.
+One field takes one pick, not several. Fields do not fill the built-in title block fields (they do fill your own border's `{prop:Name}` and drawing notes), are not written to STEP or IFC, and cannot be set on an assembly as a whole. An older PartCraft opens the part without the fields and leaves them out when it saves.

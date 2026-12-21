@@ -41,7 +41,7 @@ export const TURN_PASSES = [4, 16, 64];
 export const TURN_FORMATS = ['webm', 'mp4', 'png', 'gif'];
 export const GIF_WIDTHS = [320, 480, 640];   // MW.158: the longer side of a GIF
 export const GIF_MAX_FPS = 15;
-export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, frame: 'fill', exploded: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480, sky: '', skyTurn: 0, skyFile: '', lamps: Object.freeze([]), set: '' });
+export const DEFAULTS = Object.freeze({ lighting: 'softbox', engine: 'fast', quality: 'good', size: 'view', lens: 'perspective', brightness: 0, ground: true, frame: 'fill', exploded: true, minutes: 5, seconds: 8, fps: 24, passes: 16, format: 'webm', gifWidth: 480, sky: '', skyTurn: 0, skyFile: '', horizonFile: '', horizonTurn: 0, horizonTop: 10, lamps: Object.freeze([]), set: '' });
 
 export function cleanChoices(raw) {
   const o = raw && typeof raw === 'object' ? raw : {};
@@ -57,6 +57,9 @@ export function cleanChoices(raw) {
     gifWidth: one(o.gifWidth, GIF_WIDTHS, DEFAULTS.gifWidth),
     sky: RL.cleanSky(o.sky), skyTurn: Math.round(Math.min(180, Math.max(-180, Number(o.skyTurn) || 0))),
     skyFile: typeof o.skyFile === 'string' ? o.skyFile.slice(0, 120) : '', lamps: RL.cleanLamps(o.lamps), set: typeof o.set === 'string' ? o.set.slice(0, 60) : '',
+    // MW.1090: a picture at the horizon (kept for this visit only; the choices keep its name, turn and height)
+    horizonFile: typeof o.horizonFile === 'string' ? o.horizonFile.replace(/[\u0000-\u001f]/g, '').slice(0, 120) : '',
+    horizonTurn: ((Math.round(Number(o.horizonTurn) || 0) % 360) + 360) % 360, horizonTop: Math.round(Math.min(45, Math.max(2, Number(o.horizonTop) || DEFAULTS.horizonTop))),
   };
 }
 /** The shared renderer's settings for these choices (looks.js cleanSettings), on top of what the full dialog kept. `sky`: a sky
@@ -65,7 +68,7 @@ export function renderSettingsFor(c, base = {}, { sky = false, az = 0 } = {}) {
   const s = RF.lightingSettings(c.lighting, { ...base, mode: c.engine === 'hq' ? 'hq' : 'fast', engine: '', quality: c.quality, size: SIZES[c.size] ? c.size : 'view', minutes: c.minutes });
   const exposure = (v) => Math.min(3, Math.max(-3, v + c.brightness));
   if (!sky) return { ...s, exposure: exposure(s.exposure), ground: s.ground && c.ground };
-  return { ...s, sky: 'hdri', envRotation: RL.skyRotation(az, c.skyTurn), envExposure: 0, exposure: exposure(RL.skyExposure(c.sky)), ground: c.ground };
+  return { ...s, sky: 'hdri', horizonName: c.horizonFile, horizonTurn: c.horizonTurn, horizonTop: c.horizonTop, envRotation: RL.skyRotation(az, c.skyTurn), envExposure: 0, exposure: exposure(RL.skyExposure(c.sky)), ground: c.ground };
 }
 export function pictureSize(c, view) {
   return c.size === 'small' ? { ...SMALL } : sizeFor({ size: c.size }, view.w, view.h);
@@ -78,7 +81,7 @@ export function gifPlan(c, size) {
   return { w: Math.max(1, Math.round(size.w * k)), h: Math.max(1, Math.round(size.h * k)), fps, frames: Math.round(c.seconds * fps) };
 }
 
-const S = { host: null, choices: null, dialogSettings: null, running: null, progress: '', result: null, card: null, focus: null, override: null, last: null, sets: null, skyPicture: null, setName: '' };
+const S = { host: null, choices: null, dialogSettings: null, running: null, progress: '', result: null, card: null, focus: null, override: null, last: null, sets: null, skyPicture: null, horizonPicture: null, setName: '' };
 S.decals = DU._state;   // tests
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } };
 const choices = () => S.choices || (S.choices = cleanChoices(load().choices));
@@ -95,6 +98,8 @@ export const MAX_SKY_BYTES = 256 * 1024 * 1024;
 const skyName = (id) => (id === RL.OWN_SKY ? choices().skyFile || t('pcrender.sky.own') : t('pcrender.sky.' + id));
 const skyImg = (id) => (id === RL.OWN_SKY ? S.skyPicture?.img || null : RL.skyImage(id));
 /** Does a sky picture light this engine's picture? Only High quality reads one; an own picture must be loaded. */
+/** The horizon picture with its turn and height when this visit holds the one the choices name (MW.1090). */
+const horizonOf = (c) => (S.horizonPicture && c.horizonFile === S.horizonPicture.name ? { img: S.horizonPicture.img, turn: c.horizonTurn, top: c.horizonTop } : null);
 export const skyActive = (c, engine = c.engine) => !!c.sky && engine === 'hq' && (c.sky !== RL.OWN_SKY || !!S.skyPicture);
 const lightingName = (c, engine = c.engine) => c.set || (skyActive(c, engine) ? skyName(c.sky) : lightName(c.lighting));
 const azimuth = (host) => { const d = viewDir(host); return Math.hypot(d[0], d[2]) > 1e-6 ? Math.atan2(d[0], d[2]) : 0; };
@@ -111,6 +116,20 @@ export async function loadSkyPicture(host, file) {
     return true;
   } catch (e) { host.status(t('pcrender.sky.bad', { file: file.name, error: String(e?.message || e) }), true); return false; }
 }
+export async function loadHorizonPicture(host, file) {
+  if (!file) return false;
+  try {
+    const { readHorizonFile } = await import('./render/horizon-file.js');
+    S.horizonPicture = { name: file.name, img: await readHorizonFile(file) };
+    change(host, { horizonFile: file.name });
+    host.status(t('render.horizon.loaded', { file: file.name, w: S.horizonPicture.img.width, h: S.horizonPicture.img.height }));
+    return true;
+  } catch (e) {
+    host.status(e && ['too_big', 'bad_type'].includes(e.code) ? t('render.horizon.' + e.code) : t('render.horizon.bad', { error: e && e.code === 'pixels' ? t('render.horizon.pixels') : String(e?.message || e) }), true);
+    return false;
+  }
+}
+function removeHorizonPicture(host) { S.horizonPicture = null; change(host, { horizonFile: '' }); host.status(t('render.horizon.removed')); }
 function applySet(host, set) {
   const { name, ...rest } = set;
   change(host, { ...rest, set: name });
@@ -285,7 +304,7 @@ export async function renderPicture(host) {
     let r;
     if (c.engine === 'hq') {
       const PT = await import('./render/render-pt.js');
-      r = await PT.pathTraceStill(scene, settings, { w, h, signal: ctrl.signal, onProgress, seconds: c.minutes * 60, hdri: sky ? skyImg(c.sky) : null, webglHdri: true });
+      r = await PT.pathTraceStill(scene, settings, { w, h, signal: ctrl.signal, onProgress, seconds: c.minutes * 60, hdri: sky ? skyImg(c.sky) : null, horizon: sky ? horizonOf(c) : null, webglHdri: true });
       r.release?.();
     } else {
       const RC = await import('./render/render-core.js');
@@ -408,6 +427,7 @@ async function openSettings(host) {
   const c = choices(), sky = skyActive(c);
   let settings = renderSettingsFor(c, dialogSettings(), { sky, az: azimuth(host) });
   if (sky) { SESSION.hdri = { name: skyName(c.sky), img: skyImg(c.sky) }; settings = { ...settings, hdriName: SESSION.hdri.name }; }
+  SESSION.horizon = S.horizonPicture;
   UI.openRenderDialog({
     scene: () => build(),
     viewSize: () => viewSize(host),
@@ -457,6 +477,11 @@ function renderPanel(host, box) {
       const col = el('input', { type: 'color', className: 'pc-input', id: 'pc-render-c-' + (s.pid ?? 'part'), value: a.color, dataset: { pcrenderColor: s.pid ?? '' } });
       col.addEventListener('change', () => setAppearance(host, s.pid, { color: col.value }));
       g.append(...field(t('pcrender.color'), col));
+    }
+    if (a.glow) {   // MW.1127: Glowing: a brightness in cd/m² and what the fast render does with it
+      const gl = el('input', { type: 'number', className: 'pc-input', min: '10', max: '100000', step: '10', value: String(a.glow), id: 'pc-render-g-' + (s.pid ?? 'part'), 'aria-label': t('pcrender.glow'), title: t('pcrender.glow.tip'), dataset: { pcrenderGlow: s.pid ?? '' } });
+      gl.addEventListener('change', () => setAppearance(host, s.pid, { glow: Number(gl.value) }));
+      g.append(...field(t('pcrender.glow'), gl), el('p', { className: 'pc-note span' }, t('pcrender.glow.fast')));
     }
     look.append(g);
   }
@@ -530,6 +555,12 @@ function skyRows(host, K, c) {
       S.skyPicture ? note('pcrender.sky.using', { file: S.skyPicture.name }, 'pcrenderSkyFile')
         : note(c.skyFile ? 'pcrender.sky.again' : 'pcrender.sky.none', { file: c.skyFile, set: lightName(c.lighting) }, 'pcrenderSkyFile'));
   }
+  out.push(...K.field(t('render.horizon'), el('span', { className: 'pc-note' }, S.horizonPicture && S.horizonPicture.name === c.horizonFile ? S.horizonPicture.name : c.horizonFile ? t('render.horizon.again', { file: c.horizonFile }) : t('render.horizon.none'))),
+    ...K.field(t('render.horizon.turn'), K.num(c.horizonTurn, (v) => choose(host, 'horizonTurn', v), { min: 0, max: 360, data: { pcrenderHorizonTurn: '' } })),
+    ...K.field(t('render.horizon.height'), K.num(c.horizonTop, (v) => choose(host, 'horizonTop', v), { min: 2, max: 45, data: { pcrenderHorizonTop: '' } })),
+    el('div', { className: 'pc-actions span' }, ...filePick(host, K, t('render.horizon.pick'), '.png,.jpg,.jpeg,.webp', (f) => loadHorizonPicture(host, f), 'pcrenderHorizonPick'),
+      ...(c.horizonFile || S.horizonPicture ? [K.btn(t('render.horizon.remove'), () => removeHorizonPicture(host), 'pc-btn btn-line btn-xs-cc', { dataset: { pcrenderHorizonClear: '' } })] : [])),
+    note('render.horizon.note', {}, 'pcrenderHorizonNote'));
   out.push(c.engine === 'hq' ? note('pcrender.sky.hq_note', {}, 'pcrenderSkyNote') : note('pcrender.sky.fast_note', { set: lightName(c.lighting) }, 'pcrenderSkyNote'));
   return out;
 }

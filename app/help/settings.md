@@ -3,7 +3,7 @@ title: PartCraft settings
 summary: Choose how the view turns and how fast, which mouse buttons turn it, make a trackpad swipe turn and pan the part, turn automatic relations while sketching on or off, and set how many threads the simulation solvers use.
 section: reference
 order: 15
-keywords: graphics card, GPU, video card, discrete, integrated, battery, profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, hidden edges, show hidden edges under the pointer, see the back of the part, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
+keywords: project policy, design policy, project defaults, team defaults, enforced, required settings, project template, graphics card, GPU, video card, discrete, integrated, battery, profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, hidden edges, show hidden edges under the pointer, see the back of the part, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
 ---
 
 Open {{ui:Settings}} with the gear in the app bar or {{key:Mod+,}}. The first tab, {{ui:PartCraft}}, holds the settings that belong to this app; {{ui:General}} holds the ones every CadCraft app shares (theme, toolbar, panels). PartCraft's settings exist only in the app: you change them here, and this browser remembers them. {{ui:Reset PartCraft settings}} puts everything back to the start.
@@ -22,7 +22,7 @@ The {{ui:Moving the view}} group is in the lab build of PartCraft. It changes th
 ### Turning style
 
 - **Upright** (the start): the part's up direction stays up while you turn.
-- **Free**: the view turns like a ball under your hand. Drag across the middle of the view to turn about the line square to your drag; drag round the rim of the view (its outer part) to roll the picture. No direction is kept up.
+- **Free**: the view turns like a ball under your hand. Drag across the middle of the view to turn about the line square to your drag; drag round the rim of the view (its outer part) to roll the picture. No direction is kept up. Turn over the top and the model keeps turning (Upright stops at the pole). The view cube, Alt+1 to Alt+4, Home and going to a saved view work in both styles, and a view saved while rolled comes back rolled. Choosing Upright levels the view.
 
 The [view cube](topic:view-cube) and the standard views stand the part upright again, and choosing {{ui:Upright}} levels the view at once. To look at the underside of a part and turn it level on the screen, choose {{ui:Free}}, turn to the underside, then drag round the rim.
 
@@ -60,6 +60,8 @@ A right click without a drag still does what it did: it opens the [marking menu]
 {{ui:Hover edge width}} makes the edge highlighted under the pointer thicker, by 1 to 14 screen pixels, at every zoom. At {{ui:Standard}} (the start) it looks as it always did. Faces and what you have picked are drawn as before. This browser remembers the value.
 
 {{ui:Show hidden edges under the pointer}} (off at the start) draws the edges that lie behind the part's faces as thin faint lines while the pointer is over the part, and takes them away when it leaves. Picking, the hover highlight and snapping work as before. With several bodies only the edges of the body under the pointer are drawn; when bodies cannot be told apart (an imported mesh), the whole part's. Hidden bodies show no edges. There are no lines in a sketch, while a mouse button is down (turning or moving the view), in a machining simulation, in an assembly or on touch without a mouse. This browser remembers the choice.
+
+{{ui:Show sizes on click}} (off at the start): a click on a face or an edge shows the sizes of the feature that made it, with its arrows and the dimensions of its sketch on the sketch plane, to change in place. It selects nothing, so Properties still shows the face. See [Change the sizes of a part](topic:change-sizes#show-sizes-on-click). Kept in this browser.
 
 ## Scrolling: mouse wheel or trackpad
 
@@ -174,3 +176,17 @@ In the lab build. To start every new design the way one you have set up is, open
 {{ui:Reset to standard defaults}} forgets it: new designs start in millimeters, with no material and no {{ui:Print clearance}}, with the sketch grid off and its spacing {{ui:Automatic}}. The Sketching ticks stay as they are. {{ui:Reset PartCraft settings}} forgets it too.
 
 The default is kept in this browser with the other settings, and a profile (above) carries it: export the profile to keep a copy or to move it to another computer, then import it there and choose {{ui:Apply}}. If you are signed in and use {{ui:Account sync}} (in {{ui:Settings}}, then {{ui:Global}}), the saved default also goes to your account with PartCraft's other settings, so your other devices start new designs the same way.
+
+## A policy for a project folder
+
+In the lab build. A project folder you chose in {{ui:Documents}} can carry a policy: the units, material, {{ui:Print clearance}} and grid spacing every design in that folder should start with. It is one small file, `partcraft-policy.json`, at the top of the folder, so it travels with the folder (a team that tracks files in {{ui:Documents}} sees it in the list and gets its history). Your own {{ui:Use as default for new designs}} stays as it is, on your computer.
+
+Choose the project folder, set up a design the way the project wants it, clear the selection, and under {{ui:New designs}} in {{ui:Properties}} choose {{ui:Save as the policy of this project}}. It asks for the mode (and, if the folder already has a policy, whether to replace it):
+
+- **Suggested:** {{ui:New}} and {{ui:Close}} start from the project's policy instead of your own default, while that folder is chosen. Nothing else is asked.
+- **Required:** the same, and a design opened from the folder that differs shows a line under the app bar naming what differs (the first two, then how many more) with {{ui:Apply policy}} and {{ui:Not now}}. Checking in a design that still differs asks {{ui:Apply policy and check in}}, {{ui:Check in anyway}} or {{ui:Cancel}}. Saving is never blocked, and a policy is never applied by itself.
+
+{{ui:Apply policy to this design}} works like {{ui:Apply to this design}}: one Undo returns units, material, clearance and grid spacing. {{ui:Remove the policy}} asks first and deletes the file. Choose no folder and {{ui:New}} follows your own default again.
+
+What stays personal: the Sketching ticks and the sketch grid switch are settings of your computer. Applying a policy sets them as {{ui:Apply to this design}} does, but a required policy never reports them as a difference. A file that cannot be read (damaged, or made by a newer version) is named in the block; nothing else changes, and nothing is overwritten without the replace question. A policy needs a folder on the computer; a cloud folder cannot hold one yet. If the folder is read-only, the block says the file could not be changed.
+

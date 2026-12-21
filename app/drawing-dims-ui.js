@@ -68,11 +68,19 @@ export function mountDrawingDims(h) {
   }
   const usesPoints = (map) => !map.basis || map.unfold || !model().ix.edges.length;
   /** What a click takes hold of in a view → { type, anchor (as stored), uv, closed, face, edgeOn, ends } or null. */
-  function pickAt(map, x, y, want = ['point', 'circle', 'line']) {
+  const CARRY_MM = 60;   // MW.1136: how far past its end (on the sheet) an edge's line is still taken
+  function pickAt(map, x, y, want = ['point', 'circle', 'line'], drawn = false) {
     const uv = map.fromSheet(x, y), tol = 2.5 / map.s;
     if (!usesPoints(map)) {
       const hit = A.pickAnchor(candidates(map), uv, tol, want);
       if (hit) return { ...hit, anchor: A.stored(hit.anchor) };
+    }
+    const own = drawn && !ctx.asm ? drawnShapeAt(map, uv, tol, want) : null;   // MW.1057: after the part's own points, before the free snap
+    if (own) return own;
+    if (map.kind === 'flat' && !map.basis && !ctx.asm && st().data.flat) {   // MW.1109: its circles and arcs, straight edges and bend lines
+      if (!st().data.flatSegs) composeShow();
+      const hit = A.pickFlat(DD.flatParts(st().data), DD.viewSegments(st().data, map.id, map), drawingOf().items, map.id, uv, tol, want);
+      if (hit) return hit;
     }
     if (!want.includes('point')) return null;
     // a flat pattern, an aligned section, or a drawn line that is no edge of the part: a point of the view itself
@@ -81,8 +89,51 @@ export function mountDrawingDims(h) {
     return snap ? { type: 'point', anchor: { k: 'uv', uv: snap.uv.map((v) => Math.round(v * 1e4) / 1e4) }, uv: snap.uv, free: true } : null;
   }
 
+  /**
+   * MW.1057: what a click takes hold of on the shapes drawn in the view → a pick like pickAt's, or null: a point of a shape
+   * (vertex, side middle, circle center), the rim of a drawn circle, or (when a line is wanted) a side of a drawn line.
+   */
+  function drawnShapeAt(map, uv, tol, want) {
+    let best = null, d = tol;
+    for (const q of drawingOf().items || []) {
+      if (q.kind !== 'sketch' || q.view !== map.id) continue;
+      for (const p of A.itemPoints(q)) {
+        if (!want.includes('point') && !(p.r && want.includes('circle'))) continue;
+        const e = Math.hypot(p.uv[0] - uv[0], p.uv[1] - uv[1]);
+        if (e <= d) { d = e; best = { type: 'point', anchor: A.stored({ k: 'sk', item: q.id, i: p.i, uv: p.uv, ...(p.r ? { r: p.r } : {}) }), uv: [...p.uv], drawn: true }; }
+      }
+    }
+    if (best) return best;
+    if (want.includes('circle')) {   // the rim of a drawn circle
+      for (const q of drawingOf().items || []) {
+        if (q.kind !== 'sketch' || q.view !== map.id || q.shape !== 'circle') continue;
+        const p = A.itemPoints(q)[0];
+        if (!p) continue;
+        const e = Math.abs(Math.hypot(p.uv[0] - uv[0], p.uv[1] - uv[1]) - p.r);
+        if (e <= d) { d = e; best = { type: 'circle', anchor: A.stored({ k: 'sk', item: q.id, i: 0, uv: p.uv, r: p.r }), uv: [...uv], closed: true, face: true, drawn: true }; }
+      }
+      if (best) return best;
+    }
+    if (want.includes('line')) {   // a side of a drawn line, away from its ends: the length of that one line
+      const hit = A.drawnLineAt(drawingOf().items, map.id, [], uv, tol);
+      if (hit) { const anchor = A.stored(hit.anchor); return { type: 'line', anchor, uv: hit.near, pts: anchor.uv, drawn: true }; }
+    }
+    return null;
+  }
+
+  /** MW.1011: a straight line drawn in the view that is no edge of the part, for an angle. Near its ends a click still takes the point. */
+  function drawnAt(map, x, y) {
+    if (ctx.asm) return null;
+    const uv = map.fromSheet(x, y), tol = 2.5 / map.s;
+    if (map.kind === 'flat' && st().data.flat && !st().data.flatSegs) composeShow();
+    const hit = A.drawnLineAt(drawingOf().items, map.id, DD.viewSegments(st().data, map.id, map), uv, tol, 4 / map.s);
+    if (!hit || hit.anchor.uv.some((p) => Math.hypot(p[0] - hit.near[0], p[1] - hit.near[1]) <= tol * 0.6)) return null;
+    const anchor = A.stored(hit.anchor);
+    return { type: 'line', anchor, uv: hit.near, pts: anchor.uv };
+  }
+
   // MW.188: ordinate dimensions (drawing-ordinate-ui.js)
-  const ORD = mountOrdinate(h, { model, mapAt, pickAt, commit, heightInput: (value, usual, onSet) => mmInput(value, usual, DD.TEXT_HEIGHT_LIMITS, onSet), named: (name, input) => { input.setAttribute('data-dim', name); return input; } });
+  const ORD = mountOrdinate(h, { model, mapAt, pickAt, commit, attach: (id) => attach(id), heightInput: (value, usual, onSet) => mmInput(value, usual, DD.TEXT_HEIGHT_LIMITS, onSet), named: (name, input) => { input.setAttribute('data-dim', name); return input; } });
 
   // ------------------------------------------------ MW.165: rings of holes and bolt circles
   /** The ring of holes the circle anchor `a` is one of, in a view, or null. */
@@ -142,6 +193,9 @@ export function mountDrawingDims(h) {
     return Math.abs(a[0] * b[1] - a[1] * b[0]) <= 1e-6 * Math.hypot(...a) * Math.hypot(...b);
   };
 
+  /** MW.1109: is the click over a round face seen end-on (a hole looked into)? Then the Angle tool says it needs the face from the side. */
+  const endOn = (map, x, y) => !!map.basis && !usesPoints(map) && !!A.pickAnchor(candidates(map), map.fromSheet(x, y), 2.5 / map.s, ['circle'])?.face;
+  const DRAWN_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline'];   // MW.1057: tools that take shapes drawn in the view
   /** A click while a dimension tool is on. */
   function click(tool, x, y) {
     const S = st();
@@ -152,9 +206,17 @@ export function mountDrawingDims(h) {
     const map = P ? S.sheet.maps[P.view] : mapAt(x, y);
     if (!map) { status(t('app.drawing.click_on_view'), true); return; }
     const miss = (key = 'draw.dim.err.nothing') => status(t(key), true);
-    const keep = (list, words) => { S.pts = { view: map.id, list }; composeShow(); status(t(words), true); };
+    let carriedNote = '';   // MW.1136
+    const keep = (list, words) => { S.pts = { view: map.id, list }; composeShow(); status(carriedNote + t(words), true); };
     const inside = !!mapAt(x, y) && mapAt(x, y).id === map.id;
-    const take = (want) => (inside ? pickAt(map, x, y, want) : null);
+    /** MW.1136: the line of an edge a click lies in line with, past its end (not for a flat pattern or a free point) */
+    const carried = () => {
+      if (!inside || usesPoints(map)) return null;
+      const hit = A.pickCarried(candidates(map), map.fromSheet(x, y), 2.5 / map.s, CARRY_MM / map.s);
+      if (hit) carriedNote = t('mw1136.dim.status.carried') + ' ';
+      return hit ? { ...hit, anchor: A.stored(hit.anchor) } : null;
+    };
+    const take = (want) => (inside ? pickAt(map, x, y, want, DRAWN_TOOLS.includes(tool)) : null);   // MW.1057
 
     if (tool === 'boltcircle') {
       const hit = take(['circle', 'point']);
@@ -194,7 +256,8 @@ export function mountDrawingDims(h) {
       if (!P) {
         let hit = take(['circle', 'point']);
         if (tool !== 'callout' && inside && hit?.anchor.k !== 'c') hit = ringAt(map, x, y) || hit;   // MW.165
-        if (!hit || (hit.anchor.k !== 'c' && hit.anchor.k !== 'ring')) { miss('draw.dim.err.need_circle'); return; }
+        if (!hit || (hit.anchor.k !== 'c' && hit.anchor.k !== 'ring' && hit.anchor.k !== 'fc' && !(hit.anchor.k === 'sk' && hit.anchor.r > 0))) { miss('draw.dim.err.need_circle'); return; }
+        if (tool === 'callout' && hit.anchor.k === 'fc') { miss('draw.dim.err.need_circle'); return; }
         if (tool === 'callout' && !DD.holeInfo(model(), hit.anchor, map.basis)) { miss('draw.dim.err.not_hole'); return; }
         keep([hit], 'draw.dim.click.place');
         return;
@@ -205,9 +268,9 @@ export function mountDrawingDims(h) {
     if (tool === 'dimchain' || tool === 'dimbaseline') {
       const hit = take(['point', 'circle']);
       const list = P ? P.list : [];
-      if (hit && (hit.type === 'point' || hit.anchor.k === 'c')) {
+      if (hit && (hit.type === 'point' || hit.anchor.k === 'c' || hit.drawn)) {
         if (list.some((q) => Math.hypot(q.uv[0] - hit.uv[0], q.uv[1] - hit.uv[1]) < 1e-6)) { status(t('draw.err.same_point'), true); return; }
-        const point = hit.type === 'point' ? hit : { ...hit, uv: map.project(hit.anchor.o) };
+        const point = hit.type === 'point' ? hit : hit.drawn ? { ...hit, type: 'point', anchor: { ...hit.anchor, i: 0 }, uv: [...hit.anchor.uv] } : { ...hit, uv: map.project(hit.anchor.o) };
         S.pts = { view: map.id, list: [...list, point] }; composeShow();
         status(t('draw.dim.click.chain_more', { n: S.pts.list.length }), true);
         return;
@@ -219,15 +282,16 @@ export function mountDrawingDims(h) {
     if (tool === 'dimangle') {
       const list = P ? P.list : [];
       if (!list.length) {
-        const hit = take(['line']) || take(['point']);
-        if (!hit) { miss('draw.dim.err.need_edge'); return; }
-        keep([hit], hit.type === 'line' ? 'draw.dim.click.angle_line2' : 'draw.dim.click.angle_point2');
+        const hit = take(['line']) || (inside ? drawnAt(map, x, y) : null) || take(['axis']) || take(['point']) || carried();   // MW.1109: an edge wins over the round face behind it; MW.1136: the line of an edge, carried on
+        if (!hit) { miss(endOn(map, x, y) ? 'draw.dim.err.angle_end_on' : 'draw.dim.err.need_edge'); return; }
+        keep([hit], hit.type === 'axis' ? 'draw.dim.click.angle_leg2' : hit.type === 'line' ? 'draw.dim.click.angle_line2' : 'draw.dim.click.angle_point2');
         return;
       }
-      const three = list[0].type !== 'line';
+      const leg = (q) => q.type === 'line' || q.type === 'axis';
+      const three = !leg(list[0]);
       if (list.length < (three ? 3 : 2)) {
-        const hit = take(three ? ['point'] : ['line']);
-        if (!hit) { miss(three ? 'draw.dim.err.nothing' : 'draw.dim.err.need_edge'); return; }
+        const hit = take(three ? ['point'] : ['line']) || (!three && inside ? drawnAt(map, x, y) : null) || (!three ? take(['axis']) : null) || (!three ? carried() : null);
+        if (!hit) { miss(three ? 'draw.dim.err.nothing' : endOn(map, x, y) ? 'draw.dim.err.angle_end_on' : 'draw.dim.err.need_edge'); return; }
         if (!three && parallel(list[0], hit)) { miss('draw.dim.err.parallel'); return; }
         keep([...list, hit], list.length + 1 === (three ? 3 : 2) ? 'draw.dim.click.place' : 'draw.dim.click.angle_point3');
         return;
@@ -302,42 +366,82 @@ export function mountDrawingDims(h) {
     status(t('draw.dim.status.series', { n: made.length }));
   }
 
-  // ------------------------------------------------ attaching a lost dimension again
-  const NEEDS = (m, i) => (m.refs[i].k === 'ring' ? 'ring' : m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : m.refs[i].k === 'ring' ? 'ring' : 'point');
-  function attach(id) {
-    const d = drawingOf(), item = DD.dimById(d, id) || DD.markById(d, id);
-    if (!item || item.type === 'model') return;
-    const it = [...(st().sheet.dims || []), ...(st().sheet.marks || [])].find((q) => q.id === id);
-    const lost = it?.lostRefs?.length ? it.lostRefs : item.refs.map((_, i) => i);
-    st().tool = 'attach'; st().attach = { id, todo: [...lost], got: {} }; st().pts = null; st().sel = null;
-    composeShow(); updateTools(); renderProps();
-    askAttach(item, lost[0]);
+  /** MW.1011: the angle dimension moves to the other angle of the pair (its figure's place only; one undo step). */
+  function flip(id) {
+    const m = DD.dimById(drawingOf(), id), map = m && st().sheet.maps[m.view];
+    const g = map && DD.measureDim(m, model(), map, st().data);
+    const off = g && DD.flipAngle(m, { lines: g.lines.map((l) => l.map((p) => map.toSheet(...p))) });
+    if (!off) return;
+    commitDrawing(t('draw.dim.flip_undo'), (dd) => { const x = DD.dimById(dd, id); if (x) x.off = off; });
+    const now = st().sheet.dims.find((q) => q.id === id);
+    status(t('draw.dim.flipped', { value: now?.text || '' }));
   }
-  const askAttach = (item, i) => status(t('draw.dim.click.attach_' + NEEDS(item, i), { n: st().attach.todo.length }), true);
+
+  // ------------------------------------------------ attaching a lost dimension again
+  const NEEDS = (m, i) => (m.refs[i].k === 'ring' ? 'ring' : m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' || m.refs[i].k === 'il' || m.refs[i].k === 'fb' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : m.refs[i].k === 'ring' ? 'ring' : 'point');
+  /** MW.1056: what is held by an id: a dimension, center mark, ordinate series, symbol or leader note → { hd, kind, need(i) } or null. */
+  function heldBy(d, id) {
+    const hd = RA.holderById(d, id);
+    if (!hd) return null;
+    if (hd.list === 'dims' || hd.list === 'marks') return hd.model ? null : { hd, kind: 'dim', need: (i) => NEEDS(hd.item, i) };
+    if (hd.list === 'ordinates') return { hd, kind: 'ord', need: () => 'point' };
+    return ctx.asm ? null : { hd, kind: 'note', need: () => 'edge' };
+  }
+  /** The sheet's entry (with lost flags) of the holder → the indexes the hand tool asks for. */
+  function lostIndexes(hd) {
+    const sheet = st().sheet, all = hd.get().map((_, i) => i);
+    const it = [...(sheet.dims || []), ...(sheet.marks || []), ...(sheet.ordinates || []), ...(sheet.notes || []), ...(sheet.items || [])].find((q) => q.id === hd.id);
+    if (it?.lostRefs?.length) return [...it.lostRefs];
+    if (it?.lost && (hd.list === 'notes' || hd.list === 'items')) return [0];
+    return all;
+  }
+  function attach(id) {
+    const held = heldBy(drawingOf(), id);
+    if (!held) return;
+    const lost = lostIndexes(held.hd);
+    st().tool = 'attach'; st().attach = { id, todo: [...lost], got: {}, total: held.hd.get().length }; st().pts = null; st().sel = null;
+    composeShow(); updateTools(); renderProps();
+    askAttach(held, lost[0]);
+  }
+  function askAttach(held, i) {
+    const job = st().attach;
+    if (held.kind === 'ord') status(t(i === 0 ? 'draw.ord.click.attach_origin' : 'draw.ord.click.attach_point', { n: i, of: job.total - 1 }), true);
+    else if (held.kind === 'note') status(t('draw.note.click.attach'), true);
+    else status(t('draw.dim.click.attach_' + held.need(i), { n: job.todo.length }), true);
+  }
   function attachClick(x, y) {
-    const S = st(), job = S.attach, d = drawingOf(), item = job && (DD.dimById(d, job.id) || DD.markById(d, job.id));
-    if (!item) { S.tool = null; renderProps(); return; }
-    const map = S.sheet.maps[item.view];
+    const S = st(), job = S.attach, d = drawingOf(), held = job && heldBy(d, job.id);
+    if (!held) { S.tool = null; renderProps(); return; }
+    const item = held.hd.item, map = S.sheet.maps[item.view];
     if (!map || mapAt(x, y)?.id !== item.view) { status(t('draw.dim.err.attach_view', { view: h.viewName(item.view) }), true); return; }
-    const i = job.todo[0], need = NEEDS(item, i);
-    let hit = pickAt(map, x, y, need === 'line' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' || need === 'ring' ? ['circle', 'point'] : ['point', 'circle']);
-    if (need === 'ring') {   // MW.165: a hole of the ring, or (for a dimension) the bolt circle itself
-      const ring = hit?.anchor.k === 'c' ? ringWith(map, hit.anchor) : null;
-      const ref = ring ? AU.ringAnchor(ring) : ringAt(map, x, y)?.anchor;
-      if (!ref) { askAttach(item, i); return; }
-      hit = { anchor: ref };
+    const i = job.todo[0], need = held.need(i);
+    if (held.kind === 'note') {   // a corner, an edge middle or a round edge of the view the thing is on, by the rule of placing
+      const uv = map.fromSheet(x, y).map((v) => +v.toFixed(4)), ref = noteRef(item.view, uv);
+      const r = ref && model().ix.edges.length ? A.resolveAnchor(model().ix, ref, map.basis.dir) : null;
+      if (!r) { askAttach(held, i); return; }
+      job.got[i] = ref; job.at = map.project(r.pt).map((v) => Math.round(v * 1e4) / 1e4);
+    } else {
+      let hit = pickAt(map, x, y, need === 'line' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' || need === 'ring' ? ['circle', 'point'] : ['point', 'circle'], held.kind === 'dim' && need !== 'axis' && need !== 'ring');
+      if (need === 'line' && item.type === 'angle') hit ||= drawnAt(map, x, y);   // MW.1011: a drawn line, deleted and drawn again
+      if (need === 'ring') {   // MW.165: a hole of the ring, or (for a dimension) the bolt circle itself
+        const ring = hit?.anchor.k === 'c' ? ringWith(map, hit.anchor) : null;
+        const ref = ring ? AU.ringAnchor(ring) : ringAt(map, x, y)?.anchor;
+        if (!ref) { askAttach(held, i); return; }
+        hit = { anchor: ref };
+      }
+      if (!hit || (need === 'circle' && hit.anchor.k !== 'c' && hit.anchor.k !== 'fc' && !(hit.anchor.k === 'sk' && hit.anchor.r > 0)) || (held.kind === 'ord' && hit.type !== 'point' && hit.anchor.k !== 'c') || (item.type === 'callout' && !DD.holeInfo(model(), hit.anchor, map.basis))) { askAttach(held, i); return; }
+      job.got[i] = need === 'axis' ? A.stored(hit.anchor) : hit.anchor;
     }
-    if (!hit || (need === 'circle' && hit.anchor.k !== 'c') || (item.type === 'callout' && !DD.holeInfo(model(), hit.anchor, map.basis))) { askAttach(item, i); return; }
-    job.got[i] = need === 'axis' ? A.stored(hit.anchor) : hit.anchor;
     job.todo.shift();
-    if (job.todo.length) { askAttach(item, job.todo[0]); return; }
+    if (job.todo.length) { askAttach(held, job.todo[0]); return; }
     commit(t('draw.dim.undo.attach'), (dd) => {
-      const q = DD.dimById(dd, job.id) || DD.markById(dd, job.id);
-      q.refs = q.refs.map((a, k) => job.got[k] || a);
-      delete q.last;
+      const q = RA.holderById(dd, job.id);
+      if (!q) return;
+      q.get().forEach((a, k) => { if (job.got[k]) q.set(k, job.got[k], held.kind === 'note' ? job.at : undefined); });
+      delete q.item.last;
     });
     S.tool = null; S.attach = null; S.sel = job.id; updateTools(); composeShow(); renderProps();
-    const now = [...st().sheet.dims, ...st().sheet.marks].find((q) => q.id === job.id);
+    const sh = S.sheet, now = [...(sh.dims || []), ...(sh.marks || []), ...(sh.ordinates || []), ...(sh.notes || []), ...(sh.items || [])].find((q) => q.id === job.id);
     status(t(now?.lost ? 'draw.dim.status.still_lost' : 'draw.dim.status.attached', { text: now?.text || '' }));
   }
 
@@ -573,7 +677,8 @@ export function mountDrawingDims(h) {
       if (it?.rounded) out.push(el('p', { className: 'pc-note', dataset: { dimExact: '1' } }, t('draw.units.exact', it.rounded)));
       if (m.tol && m.tol.kind !== 'fit' && DU.isInch(DU.unitsOfDim(d, m).units)) out.push(el('p', { className: 'pc-note' }, t('draw.units.tol_note')));
       if (m.type === 'model') out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.from_part', { name: ctx.part.features.find((f) => f.id === m.src.f)?.name || m.src.f })));
-      else if (m.refs.some((a) => a.k === 'uv')) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.free')));
+      else if (m.refs.some((a) => a.k === 'uv' || (a.k === 'il' && !a.item))) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.free')));
+      else if (m.refs.some((a) => a.k === 'sk' || (a.k === 'il' && a.item))) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.drawn')));   // MW.1057
       if (it?.foreshortened) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.foreshortened')));
       out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.drag')));
     } else {
@@ -582,6 +687,7 @@ export function mountDrawingDims(h) {
       out.push(grid(field(t('draw.center.past'), named('mark-past', mmInput(mark.past, sheetPast, DD.CENTER_LIMITS.past, (v) => commitDrawing(t('draw.center.undo'), (dd) => { const x = DD.markById(dd, id); if (!x) return; if (v === null) delete x.past; else x.past = v; }))))));
     }
     const actions = [named('delete', btn(t('app.btn.delete'), () => remove(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))];
+    if (m?.type === 'angle') actions.push(named('flip', btn(t('draw.dim.flip'), () => flip(id), 'pc-btn btn-line btn-xs-cc')));   // MW.1011
     if (q.type !== 'model') actions.push(named('attach', btn(t('draw.dim.panel.attach'), () => attach(id), it?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc')));
     actions.push(named('done', btn(t('app.btn.done'), () => { st().sel = null; composeShow(); renderProps(); })));
     out.push(el('div', { className: 'pc-block pc-actions' }, ...actions));

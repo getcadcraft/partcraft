@@ -41,7 +41,7 @@
 import { openboxExtrasSolid, openboxWalls } from './openbox.js';   // 0.15
 import * as MF from './meshfaces.js';
 import * as V from './vec.js';
-import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketHole, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, clampSecond, slotPlaces, handleGeometry, strapGeometry } from './hardware.js';
+import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketHole, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, clampSecond, slotPlaces, handleGeometry, strapGeometry, pclipGeometry } from './hardware.js';
 import { ribFaceProblem } from './hardware-ribface.js';   // ORS4.29: ribs against the face under them
 import { cellOutlines } from './cellgrid-mesh.js';
 import { seatpadTools } from './seatpad-mesh.js';   // 0.14 MW.525
@@ -184,6 +184,19 @@ export function installHardwareMesh(FEATURES, lib) {
         m = T(sideBySide(M, [strap, plate]));   // not a union (nor compose, which joins touching faces): the two stay apart
         if (f.op !== 'cut' && !ctx.hasBody()) solids = [strap, plate].map((x, i) => ({ id: i ? f.id + ':2' : f.id, name: '', colour: null, volume: x.volume() }));
       }
+    } else if (f.kind === 'clamp' && f.clampStyle === 'pclip') {   // 0.16 MW.1018: an open band, two tabs, pushed `width` along the pipe
+      const g = pclipGeometry(f), { ri, Ro, Y, round: r, cx, x1 } = g, th = f.thick;
+      const rect = (x0, y0, xb, yb) => poly([[[x0, y0], [xb, y0], [xb, yb], [x0, yb]]]);
+      // the inside round at each tab: from the tab's face (below the centre) round to the point where it touches the band
+      const a0 = -Math.PI / 2, a1 = Math.atan2(-(Y + r), -cx), sweep = a1 - a0 < 0 ? a1 - a0 : a1 - a0 - 2 * Math.PI;
+      const n = Math.max(6, Math.ceil(res / 8));
+      const arc = Array.from({ length: n + 1 }, (_, i) => { const a = a0 + sweep * i / n; return [cx + r * Math.cos(a), Y + r + r * Math.sin(a)]; });
+      const t2 = arc[n], k = (Ro - th / 2) / Ro;
+      const fill = [...arc, [t2[0] * k, t2[1] * k], [cx, Y - th / 2]];
+      const outside = T(M.CrossSection.union([poly([circle(Ro)]), rect(0, -Y, x1, Y), poly([fill]), poly([fill.map(([x, y]) => [x, -y]).reverse()])]));
+      let body = up(T(outside.subtract(T(M.CrossSection.union([poly([circle(ri)]), rect(0, -g.slit / 2, x1 + 1, g.slit / 2)])))), f.width);
+      for (const z of g.zs) body = T(body.subtract(T(T(T(poly([circle(g.hole / 2)]).extrude(2 * Y + 2)).rotate([-90, 0, 0])).translate([g.holeAt, -Y - 1, z]))));
+      m = body;
     } else if (f.kind === 'clamp') {   // 0.14 MW.459
       const g = clampGeometry(f), two = clampSecond(f), W = f.width, h = f.gap / 2, et = g.earT;   // two: 0.15 MW.741, the second pipe's ring
       const rect = (x0, y0, x1, y1) => poly([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]);

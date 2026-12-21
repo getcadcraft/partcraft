@@ -44,3 +44,5 @@ The dome is built from flat facets like every curve in the mesh kernel, so the v
 With the Exact Solids add-on on, a part with a Dome is built by the mesh kernel as a whole, and the status chip says so; it is never called exact. A part with a Dome saves as file version 8: older PartCraft versions refuse it rather than leave it out.
 
 Each dome face is named after the face it came from, so a later feature can refer to it. A Dome goes on flat faces; a dome that follows a curved face is not available.
+
+To make a dome of your own that stands on a plane (a slice of a sphere or half an ellipsoid, set by its diameter and height) and not on a face, use the Dome shape: see [Ready shapes](topic:ready-shapes).

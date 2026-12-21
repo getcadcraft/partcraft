@@ -3,7 +3,7 @@ title: Parts list, exploded views and moving parts
 summary: Give assembly parts a number, description, supplier and material, number them all in one step, type into the parts list, read and download the bill of materials, make exploded views with steps or automatically, move parts that are not joined by hand, set joint limits, and export the whole assembly as STL, 3MF or a bill of materials.
 section: tasks
 order: 115
-keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, pivot, turn about a point, hinge, joint limits, assembly export, assembly step, assembly drawing, balloons
+keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, pivot, turn about a point, hinge, joint limits, assembly export, assembly step, assembly drawing, balloons, sort bom, filter parts list, grease, paint, consumables, unmodeled item, bulk item
 ---
 
 These tools are in the right panel of an assembly (see [Build an assembly](topic:build-assembly)).
@@ -32,6 +32,12 @@ A [mirrored component](topic:build-assembly#mirror-a-component) made as the **op
 Once a part is [marked as a fastener](topic:check-assembly#find-fasteners), two ticks appear under the list in the Parts only view: {{ui:Group fasteners}} puts the fasteners after the other parts under a heading, and {{ui:Leave out fasteners}} takes them off the list and its total. {{ui:Download CSV}} saves the list as shown. Item numbers count again from 1. These ticks are not saved with the assembly.
 
 {{ui:Columns…}} (Parts only view) adds the parts' [own fields](topic:part-properties) as columns, also in {{ui:Download CSV}}; a part without the field has an empty cell, and a list wider than the panel scrolls sideways. These columns are not saved with the assembly. The parts list on a [drawing sheet](topic:assembly-drawing) has its own {{ui:Columns…}}, saved with the drawing.
+
+**Sort** (Parts only view): click a column heading, such as **Name**, to sort from A to Z; click it again for Z to A, and a third time for the list's own order. Quantity and mass sort as numbers, and empty cells stay at the bottom. Item numbers do not change, so they still match the balloons on the drawing. While fasteners are grouped, each group is sorted by itself. With the keyboard, {{key:Tab}} goes to a heading and {{key:Enter}} sorts.
+
+**Filter** (Parts only view): type words in **Filter** and only the rows holding every word stay, whatever the capitals; a row's words can be in different cells. The line under the list says how many rows are shown, and the mass total and part count are then of those rows. {{ui:Clear the filter}} (or {{key:Esc}} in the box) shows them all. The sort and the filter are not saved with the assembly. {{ui:Download CSV}} saves the rows as shown.
+
+**Rows of your own** (Parts only view): {{ui:Add row}} adds a line for something that is not modeled, such as grease, paint or a fluid. Type its quantity (0 to 1,000,000, up to 3 decimals), unit, part number, name, description and supplier in place; the button at the end of the row removes it. Each change is one Undo step, and the rows are saved in the assembly file (at most 200; an older PartCraft ignores them). They are numbered after the parts. They have no mass and are not in the mass total or the part count. The CSV has them, with a **Unit** column at the end when a row has a unit. A row with nothing typed in it yet shows whatever the filter says. The Top level, Indented and Tree forms of the list do not show them. The parts list on a [drawing sheet](topic:assembly-drawing) has its own **Add row**.
 
 For one list over several assemblies and parts, see [Several files](topic:several-files).
 
@@ -103,6 +109,7 @@ An exploded view pulls the parts apart for pictures. It never changes the joints
 Only a part with no joint to the grounded part moves by hand (the grounded part is fixed; joints place the rest). Select it and, under **Move by hand**:
 
 - Type **ΔX, ΔY, ΔZ** and choose {{ui:Move}}, or choose an axis and an **Angle** and {{ui:Turn}} (about the part's middle).
+- Or type a direction and the farthest distance and choose **Slide until it touches**: the part stops where it first meets another part. See [Slide a part until it touches](topic:build-assembly#slide-a-part-until-it-touches).
 - {{ui:Drag to move}} shows arrows on the part: drag an arrow to move along that axis, or a square to move in a plane. {{ui:Drag to turn}} shows rings to turn it. Each drag is one undo step. {{key:Esc}} hides the arrows.
 - **Pivot for turning** (under the move fields of a free part): type X, Y, Z in [the assembly's unit](topic:part-units#an-assembly-has-its-own-unit) and press {{ui:Set pivot}}, or press {{ui:Pick pivot}} and click a point on a part's face. The rings and the typed {{ui:Turn}} then turn the part about that point; {{ui:Reset pivot}} puts it back at the part's center. {{ui:About a line}} (next to the pivot buttons) takes two clicks on a part's faces: the turn handle is then one ring round the line through those two points, and dragging it turns the part about that line (one undo step). {{ui:Reset line}} (or {{ui:Reset pivot}}) goes back to the three rings. The pivot is kept while the same part stays selected, and it is not saved in the file (the turn it made is). The point is the spot you click, not a snapped corner or hole center: type a hole's center for that. Parts held by joints are unchanged.
 

@@ -3,7 +3,7 @@ title: Dimension a drawing, and keep it with the part
 summary: Add dimensions with size tolerances to any view, bring the part's own dimensions onto the sheet, call out holes, add center marks and center lines, tidy them, and keep the drawing right when the part changes.
 section: tasks
 order: 141
-keywords: near side, far side, tangent dimension, edge to hole, dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units, text height, dimension text size, bigger dimensions, arrowhead size
+keywords: near side, far side, tangent dimension, edge to hole, dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units, text height, dimension text size, bigger dimensions, arrowhead size, supplementary angle, flip angle, other angle, angle to a drawn line
 ---
 
 ## Drawing in one step
@@ -43,11 +43,24 @@ What you get depends on what you click:
 - A circle, then a place: its diameter (an arc: its radius). Click a second point instead to measure from the circle's center.
 - A circle seen from the side: the distance between its two ends, marked Ø.
 
-{{ui:Level dimension}}, {{ui:Upright dimension}} and {{ui:Aligned dimension}} fix the direction. {{ui:Angle dimension}} takes two edges, or a corner and then a point on each side; where you put the figure picks which of the angles is read. {{ui:Radius}} and {{ui:Diameter}} take a circle.
+{{ui:Level dimension}}, {{ui:Upright dimension}} and {{ui:Aligned dimension}} fix the direction. {{ui:Angle dimension}} takes two edges, or a corner and then a point on each side; where you put the figure picks which of the angles is read. One of the two lines may also be a straight line drawn in the view: one you drew with {{ui:Line}}, {{ui:Polyline}} or {{ui:Rectangle}} on that view, or a drawn line that is no edge of the part. Click it away from its ends. With the dimension selected, {{ui:Flip to the other angle}} shows the other angle of the pair (60° becomes 120°) on the neighboring side, and {{ui:Undo}} puts it back. When an edge stops short of the corner, you can also click empty space in line with it, past its end and within a few millimeters of its line (about 60 mm on the sheet at most): the edge is taken, and the angle sits where the two lines meet, with the edges carried on to the corner as extension lines. Click right on an edge and that edge is taken as before; a click near no edge's line still says to click an edge. Two parallel lines are refused. An angle to a drawn line makes a file that an older PartCraft cannot open. {{ui:Radius}} and {{ui:Diameter}} take a circle.
 
 On the isometric view an aligned dimension reads the true length. On a flat pattern, on an aligned section, and on a drawn line that is no edge of the part (the outline of a round face seen from the side, for example), the dimension holds a point of the view. It is flagged if the drawn lines move.
 
+**To the axis of a round face (in the lab).** For {{ui:Angle dimension}}, a leg may also be a round face seen from the side: a hole, a boss or a cone. Click anywhere over the face and its axis is taken (the same axis a center line is drawn on, but no center line is added to the sheet). Click a straight edge, or the axis of another round face, for the second leg. Where an edge crosses the round face, the edge is taken; click away from the edge to take the face. A hole drilled at 30° to the top face, taken with the top edge, reads 30°; change the hole to 40° and choose {{ui:Update drawing}}, and the same dimension reads 40°. A round face seen end-on (looking into the hole) has no axis in that view: the tool says so, and you can take it from a view that sees it from the side. The smart {{ui:Dimension}} tool is not changed: a round face seen from the side still gives its diameter. If the face is deleted, the dimension is flagged and can be attached again by a click on another round face.
+
 Press {{key:Esc}} to give up a tool.
+
+### On a flat pattern view (in the lab)
+
+A flat pattern view takes the same dimensions as the other views, and its figures are the true sizes in millimeters at any view scale.
+
+- **A hole or a slot end:** with {{ui:Dimension}}, {{ui:Radius}} or {{ui:Diameter}} click on the circle or arc (a small hole may be clicked inside). A hole gives its diameter (Ø6) and an arc such as a slot end its radius.
+- **A straight outer edge:** one click gives its length. A click close to a corner still takes the corner, so a corner to corner dimension works as before.
+- **A bend line:** click the bend line. An edge and then a bend line that run parallel give the distance between them; two lines that do not run parallel give the angle (also with {{ui:Angle dimension}}). A hole and then a bend line give the distance from the hole's center to the line.
+- **Not offered:** a bend along a curved edge, the marks of a formed shape such as a dimple or louver, and slit reliefs. {{ui:Hole callout}}, {{ui:Center mark}} and the automatic dimension commands do not work on a flat pattern view and say so.
+
+A flat pattern has no named edges. A dimension on a circle, arc or edge holds only while the pattern still has a circle or arc of that center and size (within 0.01 mm), or a bend line with the same ends; a bend that has a number keeps its dimension when it moves. Make a hole larger and choose {{ui:Update drawing}}: the dimension is flagged **(?)**; choose {{ui:Attach again}} and click the hole to clear the flag. A drawing with these dimensions opens in this PartCraft or a newer one; an older PartCraft says the file is newer.
 
 ### Center, near side or far side of a circle
 
@@ -58,6 +71,19 @@ A distance between a circle or arc and a straight edge or another circle goes to
 - **Far side**: to the far side; larger by the radius (or by both radii).
 
 The figure and its extension line follow the part, so a bigger hole gives a new figure. The choice is offered where the circle is seen face on and, against an edge, where the dimension runs square to that edge.
+
+## Dimensions to lines you draw
+
+A {{ui:Line}}, {{ui:Joined lines}}, {{ui:Rectangle}} or {{ui:Circle}} you drew on a view (a parting line, a label area) takes dimensions like the part's own edges (in the lab). With a dimension tool, the pointer snaps to the ends and the middle of a drawn line, to the four corners and four side middles of a drawn rectangle, and to the center of a drawn circle. A corner of the part wins when both are within reach; the free snap to a view's lines is used only where no drawn point is near.
+
+- Click two points for a level, upright or aligned dimension, between drawn points or between a drawn point and a point of the part. A click on a drawn line away from its ends gives the length of that one line. {{ui:Chain dimensions}} and {{ui:Baseline dimensions}} take drawn points too.
+- {{ui:Radius dimension}} and {{ui:Diameter dimension}} take the rim of a drawn circle.
+- The figure is a true size in the view, so it stays the same when the view's scale changes.
+- When you move the drawn shape, the dimension follows it at once, and one {{key:Ctrl+Z}} puts both back. A dimension to a drawn point and a corner of the part follows the part when the part changes and the shape when it moves.
+- Delete the shape and its dimensions stay, marked (?) at their last place, and are counted in the status bar. {{ui:Attach again}} takes a point of the part, or a point of a shape you draw again, for each lost end.
+- Copying a drawn shape does not copy its dimensions.
+
+A drawn shape on the paper itself (started outside every view) has no scale and takes no dimensions. Ordinate series, hole callouts, center marks and angle dimensions between a point and two lines do not take drawn points; an angle takes a drawn line as before. Hatch outlines are not offered either. A part with such a dimension opens in this version of PartCraft or newer: an older one says the file is from a newer version and does not open it.
 
 ## Chain and baseline dimensions
 
@@ -97,6 +123,8 @@ An inch is exactly 25.4 mm. The choice is for every sheet of the drawing: the di
 To set one dimension apart, select it and choose {{ui:Units of this dimension}}. A dimension in a unit other than the sheet's is written with that unit after it (mm, cm or m); inches on a metric sheet carry ".
 
 **A fraction is a rounding.** When a size is not on the step, rest the pointer on the figure to see the exact size, or select the dimension. Pick a finer step, or decimals, when the figure must state the size.
+
+A level, upright or aligned dimension with a tolerance can feed a tolerance stack-up: see [Tolerance stack-up](topic:tolerance-stackup). The link follows the dimension's size and tolerance when the drawing or the part changes.
 
 **Tolerances are always decimals.** In inches they are printed to four decimals (±0.0039"), and limits of size the same way. A size with a size tolerance or a fit code is never shown as a rounded fraction: if it is not on the step, it is written in decimal inches. The tolerance boxes are millimeters; you can type `0.005in`.
 
@@ -158,7 +186,7 @@ The views are drawn from the part as it is each time, so their lines are always 
 
 **Changed views are named.** From your first dimension or symbol, the drawing remembers how its views looked. After the part changes, the panel names the views that look different and the sheet outlines them. Look them over, then choose {{ui:Update drawing}} to accept the part as it is.
 
-**A dimension whose edge is gone is kept.** If you delete or suppress what a dimension holds, it stays where it was with its last figure marked **(?)**, outlined in red on screen. It is never moved to another edge. The PDF prints the **(?)** too and the status bar says how many there are. Bring the feature back and the dimension attaches itself again. Or select it, choose {{ui:Attach again}} and click what it should hold now. Center marks and lines, and GD&T symbols placed on a corner, an edge or a round edge, work the same way. A symbol made in an earlier version stays at its spot on the view.
+**A dimension whose edge is gone is kept.** If you delete or suppress what a dimension holds, it stays where it was with its last figure marked **(?)**, outlined in red on screen. It is never moved to another edge. The PDF prints the **(?)** too and the status bar says how many there are. Bring the feature back and the dimension attaches itself again. Or select it, choose {{ui:Attach again}} and click what it should hold now. Center marks and lines work the same way. So does an ordinate series: its panel has {{ui:Attach again}}, which asks only for the lost points (the origin first when it is lost), or for the origin and every point in order when nothing is lost. A point must be a corner or a circle center of the same view; the other numbers, the row and the tolerances stay. GD&T and finish symbols and leader notes (in the lab) have {{ui:Attach again}} in their panels too: click a corner, an edge middle or a round edge of their view; the text, the size and the offset stay, so the symbol moves with its new place, and one that held nothing gains an anchor. A symbol made in an earlier version stays at its spot on the view until you do. Escape leaves it as it was.
 
 PartCraft knows a face by the feature and sketch line that made it. Redrawing a sketch line (delete it and draw a new one) makes new faces, so what held the old ones is flagged.
 
@@ -171,7 +199,8 @@ PartCraft knows a face by the feature and sketch line that made it. Redrawing a 
 ## Limits
 
 - No geometric tolerance is worked out from a size tolerance, and no fit table is built in.
-- No arc-length dimensions. An ordinate series stays on one view; it has no {{ui:Attach again}} and no size tolerances, and {{ui:Tidy dimensions}} does not move it.
+- No arc-length dimensions. An ordinate series stays on one view and has no size tolerances, and {{ui:Tidy dimensions}} does not move it.
 - Bolt circles (in the lab) are for a part's drawing and for holes seen face-on. There are none on assembly drawings or across several parts, and none for slots.
 - The variant pack's DWG shows sheet 1's dimensions on the front, top and right views, drawn as lines and text, not as dimension objects.
 - An older PartCraft opens the part but does not show the dimensions.
+- A dimension to a line, rectangle or circle you drew follows the shape it was made to; the shape's own sides cannot be stretched point by point, only moved.

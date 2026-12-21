@@ -74,6 +74,10 @@ To arrange parts in the whole build volume or in a shipping box instead of on a 
 
 In **Parts for printing**, **Printer** and **Print material** (from your lists) are kept in the assembly as copies. Choosing a printer fills in its bed. A part can have its own material in the **Material** column of the list (a flexible filament for a gasket, say): the plates are then made for each material, one set apiece, and the window shows volume, weight and cost per material. The files say the material in their names when there is more than one. See [Get a part ready for 3D printing](topic:print-3d).
 
+## Fill one plate with one part
+
+In **Copies**, {{ui:Fill one plate with one part}} shows a list of the assembly's parts. The chosen part is laid as many times as fit on one plate of its own printer's bed, and the other parts are left out. {{ui:Download}} saves that plate with objects named `<part> 1`, `<part> 2` and so on. This choice is for this window only: the file keeps {{ui:As many as are placed}} or {{ui:One of each part}}. To do the same for a single part outside an assembly, see [Several copies on a plate](topic:print-3d).
+
 ## Limits
 
 Parts are packed by the box each one fills as it lies, not by its true outline, so the plate has some spare room. Parts for printing adds no supports and does not slice. OBJ and GLB files carry no textures, there is no STEP file per part, and not every slicer has been tried with a GLB. Assemblies of more than 200 parts and sub-assemblies deeper than three levels are untested, and each slicer may read several objects in one 3MF in its own way. See also [Get a part ready for 3D printing](topic:print-3d).

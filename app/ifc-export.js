@@ -194,7 +194,7 @@ function parameterProps(part, evaluate) {
   const ev = evaluate(part.params);
   return vars.map((v) => {
     const val = ev.values.get(v.name);
-    const desc = [String(v.expr) !== String(val) ? '= ' + v.expr : '', v.note || ''].filter(Boolean).join('; ');
+    const desc = [v.kind ? v.text : String(v.expr) !== String(val) ? '= ' + v.expr : '', v.note || ''].filter(Boolean).join('; ');   // 0.16 MW.1149: a word or choice reads as its text
     return [v.name, Number.isFinite(val) ? val : null, desc];
   });
 }

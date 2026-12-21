@@ -3,8 +3,9 @@
  * cs-worker.js — the CraftScript worker's ops (compute-worker.js: host.computeWorker(['cs-worker.js'])). DOM-free; one
  * runtime and one workspace per worker, kept between runs. Protocol (docs/apps/craftscript.md "Worker protocol"):
  *
- *   csRun { source, lang, file, budget, files: [{ name, lang, text }], libBase, part?, bodies?, packs? }   (packs: [{ pack, hash }], material-pack.js packsForWorker)
- *         → { ok, error?: { message, line, col, file, stack?, stopped? }, vars, steps, ms }
+ *   csRun { source, lang, file, budget, files: [{ name, lang, text }], libBase, part?, bodies?, packs?, partApplies? }   (packs: [{ pack, hash }], material-pack.js packsForWorker)
+ *         → { ok, error?: { message, line, col, file, stack?, stopped? }, vars, steps, ms, partSteps? }   (partSteps: a TypeScript script's `part` calls, only
+ *         handed back when partApplies is true: the Script workspace applies them, MW.1096; any other run prints one line saying so)
  *         while running, progress messages: { print: text } · { display: cmd } · { file: { name, bytes, mime } } (a script
  *         saved a file: the page offers it as a download)
  *   csWorkspace { op: 'list' } → [{ name, type, size, bytes, min?, max? }] · { op: 'get', name } → value · { op: 'set', name,
@@ -109,7 +110,9 @@ addOps({
     if (args.packs !== undefined) installFromPage(args.packs);
     current = ctx;
     try {
-      return await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null, typeCheck: args.typeCheck !== false });
+      const r = await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null, typeCheck: args.typeCheck !== false, partApplies: args.partApplies === true });
+      if (r.partNote) ctx.progress({ note: r.partNote });   // MW.1096: a run that is not the Script workspace's: the one line says why nothing was added
+      return r;
     } finally { current = null; }
   },
   csWorkspace(args) {

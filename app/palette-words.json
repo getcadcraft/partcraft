@@ -323,6 +323,13 @@
   "break corner",
   "corner rip"
  ],
+ "feature.separate": [
+  "separate bodies",
+  "loose pieces",
+  "disconnected solids",
+  "break apart",
+  "lumps"
+ ],
  "feature.shell": [
   "hollow",
   "thin wall",

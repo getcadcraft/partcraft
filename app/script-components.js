@@ -269,7 +269,7 @@ export function transform(features, { at, turned }) {
       f.plane = { kind: 'fixed', o: G.o.map(clean), n: G.n.map(clean) };
       return f;
     }
-    if (f.type === 'lpattern') { f.dir = dirRef(f.dir); if (f.dir2) f.dir2 = dirRef(f.dir2); }
+    if (f.type === 'lpattern') { f.dir = dirRef(f.dir); if (f.dir2) f.dir2 = dirRef(f.dir2); if (f.layerDir) f.layerDir = dirRef(f.layerDir); }
     if (f.type === 'cpattern') f.axis = dirRef(f.axis);
     if (f.type === 'revolve' && f.axis && typeof f.axis === 'object') f.axis = dirRef(f.axis);
     if (f.type === 'mirror' && f.plane) { if (f.plane.kind === 'base' || f.plane.kind === 'fixed') f.plane = fixedOf(localPlane(f.plane, f.name)); else fail('xch.script.comp.cannot_place_plane', { name: f.name }); }
@@ -321,8 +321,23 @@ export function expand(def, values, place, { defs, read, chain = [] }) {
     if (!on) g.suppressed = true;
     return g;
   });
-  features = renumber(features, new Map(features.map((f, i) => [f.id, 'f' + (i + 1)])));
-  return { features: transform(features, place), warnings };
+  const local = new Map(features.map((f, i) => [f.id, 'f' + (i + 1)]));
+  features = renumber(features, local);
+  // 0.16 MW.1070: the components this one uses, with their values and places as numbers (in this component's own frame, steps by local id)
+  const nested = [];
+  for (const fo of part.folders || []) {
+    if (!fo.use) continue;
+    try {
+      const child = defs.get(fo.use.comp);
+      const values = valuesOf(fo.use, child, scope), at = placeOf(fo.use, scope);
+      const args = {};
+      for (const i of child.inputs) args[i.key] = i.type === 'boolean' ? (values[i.key] ? 'yes' : 'no') : String(values[i.key]);
+      const ids = fo.use.ids.map((id) => local.get(id));
+      if (ids.some((id) => !id)) throw new Error('gone');
+      nested.push({ name: fo.name, comp: fo.use.comp, args, at: at.at ? at.at.map(String) : null, turned: at.turned ? at.turned.map(String) : null, ids });
+    } catch { nested.length = 0; nested.broken = true; break; }
+  }
+  return { features: transform(features, place), warnings, nested: nested.broken ? null : nested };
 }
 
 /** Give local steps their ids in the part and the instance's name in front of theirs. */

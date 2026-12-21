@@ -13,7 +13,9 @@ import { el } from './ui-util.js';
 import { partToScript, scriptToPart, ScriptError, statementKinds } from './script.js';
 import * as P from './part.js';
 import { t } from './i18n.js';
-import { compose, takeNotes, idHints, mergeText, modelOf, mapOffset, changedLines, statements } from './code-view-text.js';
+import { compose, takeNotes, idHints, mergeText, modelOf, mapOffset, changedLines, statements, withLoops } from './code-view-text.js';
+import { staleTexts, bakeStale, textStamp } from './script-text.js';   // 0.16 MW.1098
+import * as TF from './text-font.js';
 
 const DOCKS = ['bottom', 'right', 'left'];
 const PAUSES = [300, 600, 1000, 2000, 0];   // ms; 0 = only when asked
@@ -87,23 +89,36 @@ export function mountCodeView(ctx) {
   }
   function flush() { if (timer) apply(); }
 
+  const bakedLoops = new Map();   // text stamp → outlines made for it (so the second pass of apply finds them)
+
   /** The text into the part: one undo step, or nothing when it cannot be read. */
   function apply() {
     clearTimeout(timer); timer = 0;
     if (!open || !dirty() || ed.textarea.readOnly || stale) return false;
     const text = ed.getText(), live = ST.part;
-    let merged, problem = null;
+    let merged, problem = null, back = (n) => n, baking = null;
     try {
       const gen = generate(live);
       const before = scriptToPart(gen.canon, { readFile: gen.readFile }).part;
-      const after = scriptToPart(text, { readFile: gen.readFile, ids: idHints(text, live, P.FEATURE_LABELS) }).part;
+      const full = withLoops(text, gen.canon);   // the letters' outline data is not shown: put back what still fits
+      back = full.back;
+      const after = scriptToPart(full.text, { readFile: gen.readFile, ids: idHints(text, live, P.FEATURE_LABELS) }).part;
+      for (const { rec } of staleTexts(after)) { const hit = bakedLoops.get(textStamp(rec)); if (hit) rec.loops = hit; }   // words or font changed: the letters are made again
+      if (staleTexts(after).length) baking = after;
       merged = mergeText(live, before, after);
       takeNotes(text, partToScript(after, { comment: false }).text, merged);
       merged = P.readPart(JSON.parse(JSON.stringify(merged)));
     } catch (e) { problem = e; }
+    if (!problem && baking) {   // the font may have to be fetched: make the letters, then apply again
+      say(t('codeview.waiting'));
+      bakeStale(baking, TF).then(() => { for (const f of baking.features) for (const r of f.sketch?.texts || []) if (r.loops?.length) bakedLoops.set(textStamp(r), r.loops); if (open && dirty()) apply(); }, (e) => {
+        ed.setDiagnostics([{ line: 1, col: 1, length: 1, message: e.message }]); say(e.message, true);
+      });
+      return false;
+    }
     if (problem) {
       const lines = text.split('\n');
-      const list = (problem instanceof ScriptError ? problem.errors : [{ message: problem.message }]).map((x) => ({ line: x.line || 1, col: 1, length: Math.max(1, (lines[(x.line || 1) - 1] || '').length), message: x.message }));
+      const list = (problem instanceof ScriptError ? problem.errors : [{ message: problem.message }]).map((x) => ({ line: back(x.line || 1), col: 1, length: Math.max(1, (lines[back(x.line || 1) - 1] || "").length), message: x.message }));
       ed.setDiagnostics(list);
       say(t('codeview.errors'), true);
       return false;

@@ -448,6 +448,15 @@ export function addText(sk, opts, font) {
 }
 
 /** Change a text record. `font` is needed (loaded) when words, family, style, size or alignment change; moving and turning need none. */
+/** MW.1118: the letters a text would have after changeText(sk, id, changes, font), made on a COPY: the sketch is not touched.
+ *  Returns the copy's record (its loops are the letters). Same function as the edit, so a try and a choice cannot differ. */
+export function previewText(sk, id, changes, font) {
+  const rec = textById(sk, id);
+  if (!rec) throw new Error(tr('model.sketch.text.gone'));
+  const copy = JSON.parse(JSON.stringify(rec));
+  return changeText({ texts: [copy] }, id, changes, font);
+}
+
 export function changeText(sk, id, changes, font) {
   const rec = textById(sk, id);
   if (!rec) throw new Error(tr('model.sketch.text.gone'));

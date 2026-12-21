@@ -22,6 +22,7 @@ import { curvature, zebra } from './surface.js';
 import { describeReport } from './form-brep.js';
 import { exactWhy } from './exact-client.js';
 import { t } from './i18n.js';
+import * as PU from './part-units.js';   // MW.1106: the loop's value box reads and shows the part's unit
 
 registerStudyReader('form', (raw, { ids }) => {
   if (!raw || typeof raw !== 'object') throw new Error(t('form.file.study_bad'));
@@ -31,7 +32,7 @@ registerStudyReader('form', (raw, { ids }) => {
 
 const S = {
   sel: { verts: [], edges: [], faces: [] }, mode: 'translate', soft: 0, display: 'smooth', analysis: 'none', size: 100, divs: 2,
-  dist: 20, crease: FM.SHARP, symPick: false, symTyped: false, symAt: [0, 0, 0], symDir: [1, 0, 0], symOther: false, held: '', drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null,
+  dist: 20, crease: FM.SHARP, symPick: false, symTyped: false, symAt: [0, 0, 0], symDir: [1, 0, 0], symOther: false, held: '', drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null, openMark: null, loop: null, loopSaid: false,
 };
 const PRIMS = {
   box: () => FM.box(S.divs, S.divs, S.divs, S.size, S.size, S.size),
@@ -56,12 +57,112 @@ function save(host, cage, label) {
 /** Run a pure edit on the selection; a refusal becomes a status message. */
 function edit(host, label, fn, { keepSel = false } = {}) {
   const cage = cageOf(host);
-  if (!cage) { host.status(t('form.start_first')); return; }
+  if (!cage) { host.status(t('form.start_first')); return false; }
   let next;
-  try { next = fn(cage); } catch (e) { host.status(t('form.status.failed', { label, msg: e.message })); return; }
+  try { next = fn(cage); } catch (e) { host.status(t('form.status.failed', { label, msg: e.message })); return false; }
   if (!keepSel) clearSel();
   save(host, next, label);
   host.status(t('form.status.done', { label }));
+  return true;
+}
+
+// ---------------------------------------------------------------- edge loop: the placing step (MW.1106)
+
+const LOOP_END = 0.02;   // never closer than 2 % to an end
+const clampT = (x) => Math.max(LOOP_END, Math.min(1 - LOOP_END, x));
+const lenWords = (mm) => { const m = PU.markOf(); return PU.show(mm, 'length') + (m ? ' ' + m : ''); };
+
+/** Share along the picked edge (from its first end) nearest the pointer's ray; snaps to the middle within 6 px. */
+function loopAt(host, x, y) {
+  const cage = cageOf(host);
+  const { first, last } = FM.loopEnds(cage, S.loop.key);
+  const ray = host.view.ray(x, y).ray, o = ray.origin, d = ray.direction;
+  const u = V.sub(last, first), w = [first[0] - o.x, first[1] - o.y, first[2] - o.z], dv = [d.x, d.y, d.z];
+  const a = V.dot(u, u), b = V.dot(u, dv), c = V.dot(dv, dv), dd = V.dot(u, w), e = V.dot(dv, w);
+  const den = a * c - b * b;
+  let tt = Math.abs(den) < 1e-12 * a * c ? 0.5 : (b * e - c * dd) / den;
+  tt = clampT(tt);
+  const at = (q) => project(host, [0, 1, 2].map((i) => first[i] + u[i] * q));
+  const p = at(tt), m = at(0.5);
+  if (Math.hypot(p[0] - m[0], p[1] - m[1]) < 6) tt = 0.5;
+  return tt;
+}
+/** The preview line over the cage, the dot at the marked end. */
+function drawLoop(host) {
+  const { view, THREE } = host;
+  const cage = cageOf(host);
+  if (!S.loop || !cage) { view.setOverlay('form-loop', null); return; }
+  let pv;
+  try { pv = FM.loopPreview(cage, S.loop.key, S.loop.t); } catch (e) { view.setOverlay('form-loop', null); return; }
+  const tk = host.tokens();
+  const g = new THREE.Group();
+  for (const ln of pv.lines) {
+    const pts = pv.closed ? [...ln, ln[0]] : ln;
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+    const l = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: tk.sel, depthTest: false })); l.renderOrder = 6; g.add(l);
+  }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(FM.loopEnds(cage, S.loop.key).first, 3));
+  const dot = new THREE.Points(dg, new THREE.PointsMaterial({ size: 12, sizeAttenuation: false, color: tk.under, depthTest: false })); dot.renderOrder = 7; g.add(dot);
+  view.setOverlay('form-loop', g);
+}
+function loopShow(host) {
+  const cage = cageOf(host);
+  if (S.loop?.input && cage) S.loop.input.value = PU.show(S.loop.t * FM.loopEnds(cage, S.loop.key).length, 'length');
+  if (S.loop?.pct) S.loop.pct.textContent = Math.round(S.loop.t * 1000) / 10 + ' %';
+  drawLoop(host);
+}
+function onLoopMove(ev) {
+  if (!S.loop || !S.host || !cageOf(S.host)) return;
+  S.loop.t = loopAt(S.host, ev.clientX, ev.clientY);
+  loopShow(S.host);
+}
+function loopStart(host) {
+  if (!cageOf(host)) { host.status(t('form.start_first')); return; }
+  if (!S.sel.edges.length) { host.status(t('form.loop.pick')); return; }
+  const key = S.sel.edges[0];
+  try { FM.loopPreview(cageOf(host), key, 0.5); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.loop'), msg: e.message })); return; }
+  loopStop(host, true);
+  S.loop = { key, t: 0.5, input: null, pct: null };
+  placeGizmo(host);
+  host.view.canvas.addEventListener('pointermove', onLoopMove);
+  host.renderPanel();
+  host.status(S.loopSaid ? t('form.loop.placing') : t('form.loop.placing') + ' ' + t('form.loop.share_note'), true);
+  S.loopSaid = true;
+  loopShow(host);
+  S.loop.input?.focus(); S.loop.input?.select();
+}
+function loopStop(host, quiet = false) {
+  if (!S.loop) return;
+  S.loop = null;
+  placeGizmo(host);
+  host.view?.canvas?.removeEventListener('pointermove', onLoopMove);
+  host.view?.setOverlay('form-loop', null);
+  if (!quiet) { host.renderPanel(); host.status(t('form.loop.stopped')); }
+}
+/** Read the value box: a number is a distance in the part's unit, a number with % a share → t, or null (said in words). */
+function loopRead(host, text) {
+  const cage = cageOf(host);
+  const raw = String(text ?? '').trim().replace(/(\d),(\d)/g, '$1.$2');   // a decimal comma, as the other value boxes of the app take it (the shared reader itself reads a point only)
+  try {
+    if (/%$/.test(raw)) {
+      const r = PU.read(raw.slice(0, -1).trim(), 'number');
+      if (!r.ok) { host.status(r.why); return null; }
+      return FM.loopShare(cage, S.loop.key, { percent: r.value });
+    }
+    const r = PU.read(raw, 'length');
+    if (!r.ok) { host.status(r.why); return null; }
+    const len = FM.loopEnds(cage, S.loop.key).length;
+    if (r.value >= len - 1e-9 * Math.max(1, len) || r.value <= 0) { host.status(t('form.loop.too_long', { len: lenWords(len) })); return null; }
+    return FM.loopShare(cage, S.loop.key, { distance: r.value });
+  } catch (e) { host.status(e.message); return null; }
+}
+/** Cut the loop at share tt (or at the typed text when the box holds something other than the pointer's value). */
+function loopCut(host, tt) {
+  if (!S.loop) return false;
+  const key = S.loop.key;
+  const ok = edit(host, t('form.act.loop'), (cg) => FM.insertEdgeLoop(cg, key, tt));
+  if (ok) loopStop(host, true), host.renderPanel();
+  return ok;
 }
 
 // ---------------------------------------------------------------- symmetry about any plane
@@ -275,7 +376,7 @@ function colorize(host, geo, lm) {
 function placeGizmo(host) {
   const tc = S.tc, cage = cageOf(host);
   if (!tc || S.drag) return;
-  if (!cage || !selCount()) { tc.detach(); tc.getHelper().visible = false; host.view.render(); return; }
+  if (!cage || !selCount() || S.loop) { tc.detach(); tc.getHelper().visible = false; host.view.render(); return; }   // no handle over the edge while a loop is placed
   const c = FM.selCenter(cage, S.sel);
   S.pivot.position.set(c[0], c[1], c[2]); S.pivot.rotation.set(0, 0, 0); S.pivot.scale.set(1, 1, 1); S.pivot.updateMatrixWorld(true);
   tc.attach(S.pivot); tc.setMode(S.mode); tc.getHelper().visible = true;
@@ -431,7 +532,7 @@ function finish(host) {
     else { const g = P.addFeature(host.part, 'form', { cage: s.cage, op: 'new' }); id = g.id; }
     P.setStudy(host.part, 'form', null);
   });
-  clearSel();
+  clearSel(); loopStop(host, true); S.openMark = null;
   const f = host.P.featureById(host.part, id);
   window.partcraft?.setWorkspace?.('design');
   host.built().then(() => {
@@ -441,8 +542,9 @@ function finish(host) {
 }
 
 function command(cmd, host) {
-  if (cmd === 'undo' || cmd === 'redo') { clearSel(); return false; }
+  if (cmd === 'undo' || cmd === 'redo') { clearSel(); loopStop(host, true); return false; }
   if (!cmd.startsWith('form-')) return false;
+  if (cmd !== 'form-loop') loopStop(host, true);
   const c = cmd.slice(5);
   if (PRIMS[c]) { startPrim(host, c); return true; }
   switch (c) {
@@ -455,9 +557,7 @@ function command(cmd, host) {
       return true;
     }
     case 'extrude': extrude(host); return true;
-    case 'loop':
-      if (!S.sel.edges.length) { host.status(t('form.loop.pick')); return true; }
-      edit(host, t('form.act.loop'), (cg) => FM.insertEdgeLoop(cg, S.sel.edges[0], 0.5)); return true;
+    case 'loop': loopStart(host); return true;
     case 'crease':
       if (!S.sel.edges.length) { host.status(t('form.crease.pick')); return true; }
       edit(host, t('form.act.crease'), (cg) => FM.crease(cg, S.sel.edges, S.crease), { keepSel: true }); return true;
@@ -514,6 +614,21 @@ function renderPanel(host, box) {
   row(t('form.row.extraordinary'), String(stx.extraordinary));
   row(t('form.row.picked'), selCount() ? ['verts', 'edges', 'faces'].filter((k) => S.sel[k].length).map((k) => t('form.count.' + k, { n: S.sel[k].length })).join(', ') : t('form.row.nothing'));
   box.append(dl);
+  if (S.loop) {
+    const inp = el('input', { type: 'text', className: 'pc-input', value: '', inputMode: 'decimal', autocomplete: 'off', 'aria-label': t('form.loop.value'), dataset: { loopValue: '' } });
+    const pct = el('span', { className: 'pc-muted', dataset: { loopShare: '' } }, '');
+    inp.addEventListener('input', () => { const tt = loopRead(host, inp.value); if (tt !== null) { S.loop.t = tt; drawLoop(host); pct.textContent = Math.round(tt * 1000) / 10 + ' %'; } });
+    inp.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); const tt = loopRead(host, inp.value); if (tt !== null) loopCut(host, tt); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); loopStop(host); }
+    });
+    S.loop.input = inp; S.loop.pct = pct;
+    loopShow(host);
+    box.append(el('div', { className: 'pc-props', dataset: { loopBox: '' } }, el('label', {}, t('form.loop.value') + ' (' + (PU.markOf() || t('form.loop.unit_ftin')) + ')'), inp, el('span', {}, t('form.loop.share')), pct),
+      el('p', { className: 'pc-note' }, t('form.loop.note')),
+      el('div', { className: 'pc-actions' }, btn(t('form.loop.cut'), () => { const tt = loopRead(host, inp.value); if (tt !== null) loopCut(host, tt); }, 'pc-btn btn-plot btn-xs-cc is-primary', { loopCut: '' }), btn(t('form.loop.stop'), () => loopStop(host), 'pc-btn btn-line btn-xs-cc', { loopStop: '' })));
+  }
   // gizmo
   box.append(el('div', { className: 'pc-actions', role: 'group', 'aria-label': t('form.gizmo') },
     ...[['translate', t('form.gizmo.btn.move')], ['rotate', t('form.gizmo.btn.rotate')], ['scale', t('form.gizmo.btn.scale')]].map(([m, l]) => btn(l, () => { S.mode = m; placeGizmo(host); host.renderPanel(); }, S.mode === m ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { gizmo: m }))));
@@ -527,7 +642,7 @@ function renderPanel(host, box) {
   const one = (kind, n, what, fn) => () => { if (S.sel[kind].length < n) { host.status(n > 1 ? t('form.pick_n.' + kind, { what, n }) : t('form.pick_one.' + kind, { what })); return; } fn(); };
   box.append(el('h3', { className: 'pc-h3' }, t('form.modify')), el('div', { className: 'pc-actions pc-wrap' },
     T(t('form.act.extrude'), () => extrude(host), 'extrude'),
-    T(t('form.act.loop'), one('edges', 1, t('form.act.loop'), run(t('form.act.loop'), (c) => FM.insertEdgeLoop(c, S.sel.edges[0], 0.5))), 'loop'),
+    T(t('form.act.loop'), one('edges', 1, t('form.act.loop'), () => loopStart(host)), 'loop'),
     T(t('form.act.point'), one('edges', 1, t('form.act.point'), run(t('form.act.point'), (c) => FM.insertPoint(c, S.sel.edges[0], 0.5))), 'point'),
     T(t('form.act.subdivide'), one('faces', 1, t('form.act.subdivide'), run(t('form.act.subdivide'), (c) => FM.subdivideFaces(c, S.sel.faces))), 'subdivide'),
     T(t('form.act.bridge'), () => {
@@ -592,10 +707,27 @@ function renderPanel(host, box) {
       host.exact.call('formCheck', { cage }).then((r) => { S.check = r.closed ? t('form.check.closed', { report: describeReport(r.report), v: r.report.volume.toFixed(2) }) : t('form.check.open', { report: describeReport(r.report) }); host.renderPanel(); }, (e) => { S.check = t('form.check.fail', { msg: e.message }); host.renderPanel(); });
     }, 'pc-btn btn-line btn-xs-cc', { formAct: 'check' }),
     btn(t('form.finish'), () => finish(host), 'pc-btn btn-plot btn-xs-cc is-primary', { formAct: 'finish' }),
-    btn(t('form.discard'), () => host.confirm(t('form.discard.title'), t('form.discard.body'), t('form.discard')).then((y) => { if (y) { clearSel(); host.setStudy('form', null, t('form.undo.discard')); } }), 'pc-btn btn-line btn-danger btn-xs-cc', { formAct: 'discard' })));
+    s.editing
+      ? btn(t('form.cancel'), () => cancelEdit(host), 'pc-btn btn-line btn-danger btn-xs-cc', { formAct: 'cancel' })
+      : btn(t('form.discard'), () => host.confirm(t('form.discard.title'), t('form.discard.body'), t('form.discard')).then((y) => { if (y) { clearSel(); host.setStudy('form', null, t('form.undo.discard')); } }), 'pc-btn btn-line btn-danger btn-xs-cc', { formAct: 'discard' })));
   draw(host);
   host.view.setPartVisible(!s.editing);
   return s.editing ? t('form.heading.editing', { name: host.P.featureById(host.part, s.editing)?.name || '' }) : t('form.ws.label');
+}
+
+/** Cancel while a form that was opened again is edited: asks only when the cage changed; the part goes back exactly as it was. */
+async function cancelEdit(host) {
+  const s = st(host);
+  if (!s || !s.editing) return;
+  const f = host.P.featureById(host.part, s.editing);
+  const changed = !f || JSON.stringify(f.cage) !== JSON.stringify(s.cage);
+  if (changed && !(await host.confirm(t('form.cancel.title'), t('form.cancel.body'), t('form.cancel')))) return;
+  const m = S.openMark && S.openMark.id === s.editing ? S.openMark : null;
+  loopStop(host, true); clearSel();
+  if (!(m && host.rollback?.(m.at))) host.setStudy('form', null, t('form.undo.discard'));
+  S.openMark = null;
+  window.partcraft?.setWorkspace?.('design');
+  host.status(t('form.cancel.done', { name: f?.name || '' }));
 }
 
 /** Open a form feature's cage for editing (from Design's panel or this panel). */
@@ -603,6 +735,7 @@ function editFeature(id, host) {
   const f = host.P.featureById(host.part, id);
   if (!f || f.type !== 'form') return;
   clearSel();
+  if (st(host)?.editing !== id) S.openMark = { id, at: host.mark?.() };   // Cancel takes this step and every later one back
   host.setStudy('form', { cage: f.cage, editing: id }, t('form.edit_feature', { name: f.name }));
   if (window.partcraft?.workspace !== 'form') window.partcraft?.setWorkspace?.('form');
   host.status(t('form.editing', { name: f.name }));
@@ -652,7 +785,7 @@ lazyLabels(registerWorkspace({
   exit(host) {
     if (S.onCam) host.view.controls.removeEventListener('change', S.onCam);
     if (S.tc) { S.tc.detach(); S.tc.dispose(); }
-    S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.symPick = false; S.symTyped = false; S.held = ''; S.host = null; S.drawn = '';
+    loopStop(host, true); S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.symPick = false; S.symTyped = false; S.held = ''; S.host = null; S.drawn = '';
     host.view.controls.enabled = true;
   },
   command,
@@ -662,6 +795,7 @@ lazyLabels(registerWorkspace({
   onPick(hit, host, ev) {
     if (S.tc && (S.tc.axis !== null || S.tc.dragging)) return;
     if (!ev) return;
+    if (S.loop && cageOf(host)) { const tt = loopAt(host, ev.clientX, ev.clientY); S.loop.t = tt; loopCut(host, tt); return; }
     if (S.faceDots) { faceClick(host, ev.clientX, ev.clientY); return; }
     if (S.symPick) { pickSymFace(host, hit, ev); return; }
     const h = pickCage(host, ev.clientX, ev.clientY);
@@ -676,6 +810,8 @@ lazyLabels(registerWorkspace({
     draw(host); host.renderAll();
   },
   keydown(ev, host) {
+    if (S.loop && ev.key === 'Escape') { loopStop(host); return true; }
+    if (S.loop && ev.key === 'Enter') { const tt = S.loop.input ? loopRead(host, S.loop.input.value) : S.loop.t; if (tt !== null) loopCut(host, tt); return true; }
     if (S.symPick && ev.key === 'Escape') { S.symPick = false; host.status(t('form.sym.stopped')); host.renderPanel(); return true; }
     if (S.faceDots) {
       if (ev.key === 'Escape') { S.faceDots = null; drawDots(host); host.status(t('form.face.stopped')); return true; }

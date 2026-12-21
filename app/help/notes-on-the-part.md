@@ -56,14 +56,25 @@ Notes are saved in the part file (and an assembly's in the assembly file), in an
 
 While you edit a sketch, {{ui:Note}} also works there: click a line, an arc, a circle or a point of the sketch and type. The note stays on that sketch item. It shows while that sketch is open, and in the model view while the sketch is drawn there (a sketch that a feature uses is drawn only when you select it). If the item or the sketch step is deleted, the note is marked **Lost**, like a note on a deleted face.
 
+## Notes on a feature, a body, a parameter or the whole part
+
+A note does not have to sit on a face. Four more kinds have no place in the view, so they have no marker; they are listed in the {{ui:Notes panel}} with what they are about, and they have the same tick, {{ui:For the assistant}}, answers and picture as any other note.
+
+- **Feature:** right-click a step in the feature tree and choose {{ui:Add note}}. The note reads "Feature: " and the step's name; a click on it selects that step in the tree.
+- **Parameter:** in the Parameters tab, the small note button on a parameter's row. The note reads "Parameter: " and the name; a click on it opens the Parameters tab with that row marked. If you rename the parameter, the note follows the new name in the same undo step.
+- **Whole part:** {{ui:Note on the whole part}} at the bottom of the Notes panel. The note reads "Whole part". It is never lost.
+- **Body:** with the Exact Solids add-on and a part of two bodies or more, each body in the list of bodies has {{ui:Add note}}. The note reads "Body: " and the body's name; a click on it marks that body. A part with one body has no such button: use the whole-part note.
+
+If the step, parameter or body is deleted, its note stays and reads Lost, as a note on a vanished face does; undo and it is found again. Adding, ticking, answering, deleting each note is one undo step, and the numbers run on with the other notes. Notes are not available in an assembly for these four kinds. A release of PartCraft older than this one drops these four kinds when it opens the file and loses them on its next save.
+
 ## Notes in an assembly
 
 In an assembly, {{ui:Note}} pins a note to a face of a placed part. The note is kept on the assembly, not in the part, and it rides with the part: when a joint, a drag or a typed move turns or moves the part, the marker goes with it. The {{ui:Notes panel}} lists the assembly's notes, and below them the notes saved in each placed part's own file, read-only, with the part's name in front (change those in the part). The panel's search also looks at part names, and {{ui:Save as CSV}} includes both. If a placed part is deleted, or the face is gone from the part, the note is marked **Lost** and stays listed. Assembly notes are saved in the assembly file in an extra key that older versions ignore. The assistant's note tools read and write the notes of the part that is open, not the assembly's.
 
 ## Tools for an assistant
 
-A connected assistant can list the notes (`notes_list`), add one (`note_add`, on a face, an edge or a corner it names, or on the face nearest to a spot x, y, z), change its words (`note_update`), answer it (`note_reply`), mark it done or open (`note_done`) and delete it (`note_remove`). Each change is one undo step, the same as by hand.
+A connected assistant can list the notes (`notes_list`), add one (`note_add`, on a face, an edge or a corner it names, on the face nearest to a spot x, y, z, or on a `feature` (id or name), a `body` (id or name), a `parameter` (name) or the whole `part`; `notes_list` says what each is about), change its words (`note_update`), answer it (`note_reply`), mark it done or open (`note_done`) and delete it (`note_remove`). Each change is one undo step, the same as by hand.
 
 ## Not built yet
 
-Notes on a whole body or feature, on a parameter, on an edge or a corner of a placed part, and on sketch geometry inside an assembly are not in this version. Replies from several people, notes shared live between people, and notes in STEP or on drawings are not built either.
+Notes on an edge or a corner of a placed part, on a feature, a body or a parameter in an assembly, and on sketch geometry inside an assembly are not in this version. Replies from several people, notes shared live between people, and notes in STEP or on drawings are not built either.

@@ -20,15 +20,6 @@ const browser = await launch({ webgl: true });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, serviceWorkers: 'block' });
 await ctx.addCookies(labCookie());
 await ctx.addInitScript(() => { try { localStorage.setItem('cc-newhere', 'skipped'); localStorage.setItem('bimcraft.model.units', 'mm'); localStorage.setItem('bimcraft.settings', JSON.stringify({ assistants: { enabled: true, groups: ['read'] } })); } catch (e) { /* private window */ } delete window.showSaveFilePicker; performance.setResourceTimingBufferSize(20000); });
-// 2026-12-18: another lane's MW.1008 work in progress stops the lab page at load (ifc-save-unit-ui.js takes `settings` before bimcraft.js
-// has made it). While that is so, THIS test's browser gets that one file reading it late instead; nothing on disk is touched, and it says so.
-await ctx.route('**/bimcraft/dev/ifc-save-unit-ui.js*', async (route) => {
-  const res = await route.fetch(), body = await res.text();
-  const sig = 'export function mountSaveUnit({ ST, ui, status, cur, schemaPick, settings, showElements }) {';
-  if (!body.includes(sig)) return route.fulfill({ response: res });
-  console.log('  note ifc-save-unit-ui.js (MW.1008, not this row) served patched to this browser only');
-  return route.fulfill({ response: res, body: body.replace(sig, 'export function mountSaveUnit(__o) { const { ST, ui, status, cur, schemaPick, showElements } = __o;').replace(/(?<![\w.'])settings\./g, '__o.settings.') });
-});
 const problems = [];
 const only = process.argv[2] || '';
 let page;
@@ -220,7 +211,7 @@ try {
     await page.locator('[data-undo]').first().click(); await settled();
     const u = await pipesNow();
     ok(u.every((n) => n === 2), 'ONE Undo takes all six back', u);
-    await page.locator('[data-redo]').first().click(); await settled();
+    await page.evaluate(() => document.querySelector('[data-act="redo"]')?.click()); await waitStatus(/^Redid/); await settled();
     ok((await pipesNow()).every((n) => n > 2), 'Redo fixes them again', await pipesNow());
 
     console.log('== two of them share an elbow');

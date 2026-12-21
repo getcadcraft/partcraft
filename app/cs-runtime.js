@@ -179,7 +179,7 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
   rt.languages = languageList;
   rt.ctx = { print, display, check, call, invoke, ws, library: lib, runtime: rt, nargout: 1 };
   /** Run a script; resolves { ok, error?, vars, steps, ms } — never rejects for script errors. */
-  rt.run = async (source, { lang = null, file = null, typeCheck = true } = {}) => {
+  rt.run = async (source, { lang = null, file = null, typeCheck = true, partApplies = false } = {}) => {
     const id = lang || (file && languageForFile(file)) || 'craft';
     const t0 = Date.now();
     rt.steps = 0;
@@ -190,7 +190,11 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
       if (prepare) await prepare(String(source), { lang: id, file });   // e.g. cs-lib-io.js prepareIo (HDF5 preload)
       const r = await adapter.run(String(source), { ws, call, ctx: { ...rt.ctx, file, lang: id, typeCheck } });
       // a language with a type check names every place it found (MW.932)
-      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), ...(r.diagnostics ? { diagnostics: r.diagnostics } : {}), vars: r.vars || [], steps: rt.steps, ms: Date.now() - t0 };
+      // MW.1096: a TypeScript script's `part` calls are handed back only to the Script workspace (partApplies); any other run prints one line and adds nothing
+      const gathered = r.ok && Array.isArray(r.partSteps) && r.partSteps.length ? r.partSteps : null;
+      const partNote = gathered && !partApplies ? t('script.ts.part_only_workspace', { n: gathered.length }) : null;
+      if (partNote) print(partNote + '\n');
+      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), ...(r.diagnostics ? { diagnostics: r.diagnostics } : {}), vars: r.vars || [], ...(gathered && partApplies ? { partSteps: gathered } : {}), ...(partNote ? { partNote } : {}), steps: rt.steps, ms: Date.now() - t0 };
     } catch (e) {
       return { ok: false, error: { message: e && e.message ? e.message : String(e), line: e?.line ?? null, col: e?.col ?? null, file, stopped: e instanceof StopError }, vars: [], steps: rt.steps, ms: Date.now() - t0 };
     } finally { rt.running = false; }

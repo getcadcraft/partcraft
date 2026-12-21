@@ -3,7 +3,7 @@ title: Use PartCraft with an AI assistant
 summary: Let your own AI assistant or script work with the open part: read its features, parameters and mass, change a parameter and rebuild, run a script, export and save. Off until you turn it on.
 section: tasks
 order: 60
-keywords: ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference, suggest, suggestions, kept suggestions, drafts, reopen, closed the app, come back later
+keywords: find by rule, pick one, faces where, ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference, suggest, suggestions, kept suggestions, drafts, reopen, closed the app, come back later
 ---
 
 ## What you will learn
@@ -44,6 +44,8 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 | `assembly_describe` | Read | In an assembly: the parts (name, where each came from, how many copies, position and turn, fixed, joined or free), the joints with their two parts and values, couplings and named states |
 | `assembly_clashes` | Read | In an assembly: the pairs of parts that run into each other with the shared volume, and the pairs that only touch, as the assembly's Clash check finds them. Pairs and kinds you hid are counted, not listed |
 | `assembly_clearance` | Read | In an assembly: the pairs of parts closer than a gap, with the distance and the two closest points, as the assembly's [Clearance check](topic:check-assembly) finds them. Pairs that touch or overlap are listed apart |
+| `assembly_near` | Read | In an assembly: every other part within a distance of one part, nearest first, with the gap between surfaces and the two closest points; parts that touch come first. The rows are the Clearance check's |
+| `assembly_measure` | Read | In the lab (0.16). In an assembly: measure between a face, edge or point of one part and one of another, or the least distance between two whole parts, with the distance, the two closest points, the angle and, for parallel faces, the gap. Hidden parts are measured too. Everything is in assembly coordinates; a point given as `[x, y, z]` with a part is in that part's own coordinates. Nothing is selected, changed or added to undo |
 | `assembly_joints`, `assembly_motion_study` | Read | In the lab (0.15). In an assembly: the joints with their limits, and a [motion study](topic:check-assembly) of one joint with the settings of the Motion card: a row for each step and a summary with the first clash. Nothing in the assembly changes |
 | `assembly_motion_show`, `assembly_joint_set` | Read, Edit | In the lab (0.15). Open the Motion card with those settings and play them, without writing them to the file; set a joint to a value, which moves the parts and can be undone. A value past the joint's limits is refused |
 | `assembly_explodes`, `animation_get`, `animation_play` | Read | In the lab (0.15). List the exploded views of the assembly, read the manual's [animation](topic:illustrate-animation), play it |
@@ -51,7 +53,7 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 | `animation_video`, `assembly_motion_video` | Export | In the lab (0.15). Save the animation or a motion study as a video: WebM, MP4 where the browser can, or pictures in a ZIP |
 | `versions_propose`, `versions_picked` | Edit, Read | The assistant offers two to four versions of the part, each with other values of its parameters. A card opens over the 3D view with one tile per version: a picture, the values that differ from the part, the overall size, the volume and the mass. A version that cannot be built is greyed with its reason and cannot be picked. Click a picture for a larger one. {{ui:Use this one}} puts that version's values into the part as one step you can undo; {{ui:Close}} keeps the part as it was. The part does not change until you pick, and editing the part yourself closes the card. `versions_picked` tells the assistant whether you picked one, closed the card, or are still looking. Only parameters that hold a plain number can be set; versions that differ in features or sketches are not offered. See [Sweep a parameter](topic:parameter-sweep) for stepping a parameter yourself |
 | `param_set` | Edit | Sets a parameter or a feature's number and rebuilds. One step you can undo |
-| `feature_get`, `feature_kinds`, `sketches_list`, `sketch_get`, `configs_list`, `bodies_list`, `faces_list`, `edges_list`, `part_rebuild` | Read | One feature in full, the kinds of feature, the sketches and one sketch's geometry, dimensions and relations, the configurations, the separate bodies with volume and bounding box, the faces and edges you can pick (with a handle for each), and a rebuild that reports every feature's state. `features_list` can also return each feature's inputs |
+| `feature_get`, `feature_kinds`, `sketches_list`, `sketch_get`, `configs_list`, `bodies_list`, `faces_list`, `edges_list`, `part_rebuild` | Read | One feature in full, the kinds of feature, the sketches and one sketch's geometry, dimensions and relations, the configurations, the separate bodies with volume and bounding box, the faces and edges you can pick (with a handle for each; by rule, by feature, or exactly one: see Find by rule, pick one), and a rebuild that reports every feature's state. `features_list` can also return each feature's inputs |
 | `sketch_add`, `sketch_edit`, `feature_add`, `feature_edit` | Edit | Add a sketch (lines, rectangles, circles, arcs, dimensions and relations), add a feature of any kind the history holds with the inputs its panel takes, change a sketch or a feature's inputs. A change that leaves a feature failing is undone and the reason returned, unless `allow_failure` is true. One undo step each |
 | `feature_rename`, `feature_suppress`, `feature_move`, `feature_delete`, `history_rollback` | Edit | Rename, turn off or on, reorder (refused with the reason when something would come before what it needs), delete (refused while other features need it, unless `cascade` is true) and move the rollback bar. One undo step each |
 | `param_add`, `param_rename`, `param_delete`, `param_link`, `config_save`, `config_switch`, `config_delete` | Edit | Add, rename and delete parameters (a parameter in use is not deleted), drive a number with an equation, and add, switch and delete configurations. One undo step each |
@@ -59,11 +61,22 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 | `script_guide` | Read | Short guides for writing a script (profile and extrude, patterns, holes and rounds, checking the result), each with a script that runs |
 | `script_run` | Edit | Runs a CraftScript, Lua or Python script the way the {{ui:Script}} workspace does: sealed, no files and no network. The part does not change |
 | `drawing_make` | Edit | A drawing of the part, as {{ui:One-step drawing}} makes it: sheet, views, the part's dimensions, hole callouts and center marks. You may give the sheet size, scale and views. A part with a drawing gets a new sheet. With `pdf: true` it also writes the PDF, which needs Export too ([Drawing in one step](topic:drawing-dimensions)) |
+| `drawing_export` | Export | The part's drawing as a file: `format` pdf, svg, dxf or dwg (`sheet`, `path`, `overwrite`). With `view` (an id from `drawing_describe`, for example `front`) an svg, dxf or dwg holds that one view alone at the part's true size, with no border, title block or dimensions; `hidden_lines: false` leaves its hidden edges out and `tangent` (off, thin, on) sets its tangent edges, for that file only, without changing the drawing. A PDF with `view` is refused. |
 | `part_export` | Export | STL, 3MF, STEP or OpenUSD (.usdz, .usda, .usdc), as {{ui:File}} › {{ui:Export}} writes them; with the app's window open also GLB, OBJ or PLY |
 | `link_push` | Edit | Updates a model linked from another program (see [Keep a .3dm model live](topic:live-3dm-link)) |
 | `link_status` | Read | Says whether a linked model is still here and when it last updated |
 | `part_save` | Save | PartCraft's own {{ui:Save}} |
 | `illustrate_export` | Export | A manual from the {{ui:Illustrate}} workspace as PDF or SVG line art of its views, as the interactive 3D file, or its instructions as PDF or a web page, as the workspace's {{ui:Export}} and {{ui:Instructions}} menus write them ([Manuals](topic:illustrate)) |
+
+## Find by rule, pick one
+
+`faces_list` and `edges_list` take three more optional inputs, joined with `type`, `facing` and `face` (every one must hold):
+
+- `where`: a rule, the words you would type after `faces where` or `edges where` in {{ui:Select by rule}} (up to 300 characters; see [Part scripts and the command line](topic:scripts-and-cli)). `edges_list` with `where: "round and of top"` gives the rim edges of the top face in one call. `faces_list` with `where: "beside top and round"` gives the fillet and hole faces that meet the top. A rule that is not understood is refused in the words {{ui:Select by rule}} uses.
+- `feature`: a feature's id or name. Faces the feature made, or the edges round them. An unknown feature is refused by name.
+- `one`: true means exactly one must match. Nothing matching is refused. Several are refused, with the count and up to 20 candidates named, so the assistant can narrow the rule: `2 faces match; give a narrower rule: F4 f2.side:l3 plane area 800 at [60,20,10]; F9 …`. When exactly one matches, the reply also has it as `face` (or `edge`), and its `ref` goes straight into `sketch_add` or a feature.
+
+The reply carries `count` (how many matched before `limit` cut the list) whenever one of these is used. Without the 3D mesh (the command line, Node) the rule word `sharp` judges flat faces only. Nothing is selected or changed by these calls and there is no undo step.
 
 Faces and edges are named the way the history keeps them. `faces_list` and `edges_list` give each one a handle such as `F3` or `E7` and a `ref` (the name and a point). A handle is a position in the current build and is good until the next change; the `ref` is what a fillet, chamfer, shell or sketch keeps, and it is found again after a rebuild by its name and nearest point. It survives a change of a size or a parameter. It does not survive deleting the feature or the sketch line the name comes from, or a change that removes the face.
 
@@ -83,7 +96,7 @@ For example, for a block with a pocket cut into its top, `pick_ray` with a point
 
 ## Let it check its own work
 
-`view_screenshot`, `pick_ray`, `measure`, `assembly_describe`, `assembly_clashes` and `assembly_clearance` only read: they change nothing, leave no undo step, and your view and selection stay as they are. For example, you ask for a block 40 mm wide. After building it the assistant:
+`view_screenshot`, `pick_ray`, `measure`, `assembly_describe`, `assembly_clashes`, `assembly_clearance` and `assembly_near` only read: they change nothing, leave no undo step, and your view and selection stay as they are. For example, you ask for a block 40 mm wide. After building it the assistant:
 
 1. Calls `faces_list` with `facing: [1, 0, 0]` and again with `facing: [-1, 0, 0]` to get the two side faces, say `F2` and `F4`.
 2. Calls `measure` with `a: "F2"` and `b: "F4"`. The answer says `distance: 40`, `planeGap: 40` and `angle: 180`. The angle between two flat faces is taken between the directions they face, so opposite sides read 180 and faces at a corner read 90.
@@ -95,7 +108,7 @@ To keep what it said, the assistant records it as a check. Continuing the exampl
 
 Limits:
 
-- `measure` works in a part, not in an assembly.
+- `measure` works in a part; in an assembly use `assembly_measure`, which measures between things of two parts where they stand. For example `a: { part: "Base", thing: "f2" }`, `b: { part: "Lid", thing: "f4" }` answers with the distance (10 for two facing faces 10 mm apart) and the closest points; with no `thing` on either side it gives the least distance between the two parts.
 - The picture is of the 3D view, not of a drawing sheet. While you edit a sketch it is taken as shown and cannot be turned to a side. It can cut that one picture by a section plane ([Point into the part](topic:use-with-ai-assistants#point-into-the-part)).
 - `assembly_clashes` lists parts that overlap or touch; `assembly_clearance` lists parts that come closer than a gap without touching.
 - Assemblies of more than a few hundred parts have not been tried with these tools.

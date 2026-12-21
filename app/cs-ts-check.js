@@ -39,7 +39,7 @@ export async function typeCheck(source, { builtins = [], functions = [], variabl
   const taken = new Set(builtins.map((b) => b.name));
   const extra = 'declare const console: { log(...values: any[]): void; info(...values: any[]): void; warn(...values: any[]): void; error(...values: any[]): void };\n'
     + functions.filter((n) => !taken.has(n)).map((n) => `declare function ${n}(...args: any[]): any;\n`).join('')
-    + variables.filter((n) => !taken.has(n) && !['ws', 'cs', 'console', 'print', 'display', 'draw', 'rect', 'circle', 'polygon'].includes(n)).map((n) => `declare var ${n}: any;\n`).join('');
+    + variables.filter((n) => !taken.has(n) && !['ws', 'cs', 'console', 'part', 'print', 'display', 'draw', 'rect', 'circle', 'polygon'].includes(n)).map((n) => `declare var ${n}: any;\n`).join('');
   const dts = dtsFor(builtins) + extra;
   const make = (name, text, module = false) => ts.createSourceFile(name, text, { languageVersion: ts.ScriptTarget.ES2022, ...(module ? { setExternalModuleIndicator: (f) => { f.externalModuleIndicator = f; } } : {}) }, true);
   if (!libFile) libFile = make(LIB, lib);

@@ -46,6 +46,7 @@ function widen(material, r, px) {
 // 0.16 MW.898: the hidden-edge lines' strength, and the Manufacture simulation's scene objects they stay out of
 const PEEK_OPACITY = 0.28;
 const SIM_OVERLAYS = ['manufacture-stock', 'manufacture-tool', 'manufacture-finished', 'manufacture-turned', 'manufacture-gouges'];
+export const DISPLAY_STYLES = ['shaded', 'plain', 'hidden', 'wire', 'see'];   // 0.16 ORS4.33
 
 export { THREE };   // workspaces get it as host.THREE (their modules stay importable in Node)
 
@@ -115,6 +116,7 @@ export class View3D {
     this.scene.add(this.overlayRoot);
     this.overlays = new Map();
     this.partVisible = true;
+    this.displayStyle = 'shaded';   // 0.16 ORS4.33: shaded | plain | hidden | wire | see (setDisplayStyle)
     this.mesh = null; this.edges = null; this.hl = null; this.hover = null;
     this.hoverHidden = false; this.peek = null; this.peekBody = null;   // 0.16 MW.898: the hidden edges under the pointer
     this.groups = null;
@@ -142,6 +144,7 @@ export class View3D {
   applyTheme() {
     const c = (n, d) => new THREE.Color(this.token(n, d));
     this.colors = { bg: c('--sheet', '#f3f6f8'), ink: c('--ink', '#1d232b'), body: c('--grid', '#c9d1d9'), pick: c('--layer-orange', '#d9822b'), pin: c('--layer-magenta', '#9a1f86'), hover: c('--layer-cyan', '#1a9fb5'), plane: c('--layer-blue', '#2f6fd6'), sk: c('--layer-blue', '#2f6fd6') };
+    this.tintAxes();
     const dark = document.documentElement.getAttribute('data-space') === 'model';
     this.dark = dark;
     this.scene.background = this.colors.bg;
@@ -218,12 +221,21 @@ export class View3D {
     // origin triad
     const axes = new THREE.Group();
     const L = this.size * 0.15;
-    for (const [d, col] of [[[1, 0, 0], '#c0392b'], [[0, 1, 0], '#2e9e5b'], [[0, 0, 1], '#2f6fd6']]) {
-      axes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), tv(d).multiplyScalar(L)]), new THREE.LineBasicMaterial({ color: col })));
+    // the triad takes the theme's red, green and blue: the same three as the view cube's edge colors (viewcube.js), so cube and scene agree (owner 2026-12-20)
+    this.axisLines = [];
+    for (const d of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), tv(d).multiplyScalar(L)]), new THREE.LineBasicMaterial({ color: 0x888888 }));
+      axes.add(ln); this.axisLines.push(ln);
     }
+    this.tintAxes();
     axes.userData.axes = true;
     this.planes.add(axes);
     this.planes.visible = this.showPlanes;
+  }
+
+  /** The origin triad in the theme's colors (X --layer-red, Y --layer-green, Z --layer-blue), also after a theme change. */
+  tintAxes() {
+    (this.axisLines || []).forEach((ln, i) => ln.material.color.set(this.token(['--layer-red', '--layer-green', '--layer-blue'][i], ['#c0392b', '#2e9e5b', '#2f6fd6'][i])));
   }
 
   tintPlane(g) {
@@ -252,10 +264,10 @@ export class View3D {
     this.floor = null;
     if (spec && spec.step > 0) {
       const { step } = spec, every = Math.max(1, spec.every), n = Math.min(200, every * Math.max(2, Math.ceil(200 / (step * every)))), half = n * step;
-      const minor = [], major = [];
+      const minor = [], major = [], dy = -step * 0.006;   // a hair below the Top plane: the grid's center lines lay exactly on the X and Z axis lines and fought them for depth (the red axis looked dithered)
       for (let i = -n; i <= n; i++) {
         const v = i * step;
-        (i % every === 0 ? major : minor).push(tv([v, 0, -half]), tv([v, 0, half]), tv([-half, 0, v]), tv([half, 0, v]));
+        (i % every === 0 ? major : minor).push(tv([v, dy, -half]), tv([v, dy, half]), tv([-half, dy, v]), tv([half, dy, v]));
       }
       this.floor = new THREE.Group();
       for (const [points, opacity] of [[minor, 0.35], [major, 0.8]]) this.floor.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: this.colors.body, transparent: true, opacity, depthWrite: false })));
@@ -306,6 +318,7 @@ export class View3D {
     // PERF.81: build the trees in an idle moment after the rebuild, so the first hover does not pay for them
     { const m = this.mesh, e = this.edges; (window.requestIdleCallback || setTimeout)(() => { try { warm(m); warm(e); } catch { /* the first hover builds them */ } }); }
     this.mesh.visible = this.edges.visible = this.partVisible;
+    this.applyDisplayStyle();
     this.plotted = false;
     this.baseColors = null;
     this.ownTri = null;   // 0.15 MW.746: face colors (setOwnColors) are given again after every rebuild
@@ -573,7 +586,34 @@ export class View3D {
     this.partVisible = !!on;
     if (!on) this.hidePeek();
     for (const o of [this.mesh, this.edges, this.wireLines, ...(this.clearParts || [])]) if (o) o.visible = this.partVisible;
+    this.applyDisplayStyle();
     this.render();
+  }
+
+  /**
+   * 0.16 ORS4.33: how the part is drawn. shaded = faces and edges (as always) · plain = faces only · hidden = hidden line (edges, with the faces
+   * hiding what is behind them but not drawn) · wire = edges only · see = faces see-through (about a third) with edges. Picking is unchanged in
+   * every style. Kept across rebuilds; a view setting, not saved in the file.
+   */
+  setDisplayStyle(style) {
+    this.displayStyle = DISPLAY_STYLES.includes(style) ? style : 'shaded';
+    this.applyDisplayStyle();
+    this.render();
+    return this.displayStyle;
+  }
+  applyDisplayStyle() {
+    const st = this.displayStyle || 'shaded', m = this.mesh, mat = m && m.material;
+    if (!m || !mat || Array.isArray(mat) || m.isInstancedMesh) return;
+    mat.colorWrite = st !== 'hidden';
+    mat.transparent = st === 'see';
+    mat.opacity = st === 'see' ? 0.32 : 1;
+    mat.depthWrite = st !== 'see';
+    mat.needsUpdate = true;
+    if (this.partVisible) {
+      m.visible = st !== 'wire';
+      if (this.edges) this.edges.visible = st !== 'plain';
+    }
+    this.canvas.dataset.displayStyle = st;
   }
 
   /** Marks: exact edges and faces picked for a fillet, chamfer or shell ({ edges: [i], faces: [i] } or null). */
@@ -631,6 +671,35 @@ export class View3D {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(m.lines, 3));
       lines(geo);
+    }
+    this.render();
+  }
+
+  /**
+   * 0.16 MW.1152: the Combine / ready-shape preview: parts = [{ kind: 'added'|'removed'|'kept'|'tool', positions, indices, outline? }] drawn over the scene
+   * (green, red, blue; the tool as a thin outline). Display only: not picked, saved, exported or measured. null takes it away.
+   * this.previewInfo = { tris, kinds } is what a test reads.
+   */
+  setCombinePreview(parts) {
+    for (const o of this.previewObjs || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.previewObjs = []; this.previewInfo = { tris: 0, kinds: {} };
+    const look = { added: ['--layer-green', '#2e9b4e', 0.5], removed: ['--layer-red', '#c0392b', 0.82], kept: ['--layer-blue', '#1e48c8', 0.62], tool: ['--layer-ochre', '#b7791f', 0.0] };
+    for (const p of parts || []) {
+      if (!p?.indices?.length) continue;
+      const [tok, fb, op] = look[p.kind] || look.added;
+      const color = this.token(tok, fb);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p.positions), 3));
+      geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(p.indices), 1));
+      const add = (o, order) => { o.renderOrder = order; o.raycast = () => {}; o.frustumCulled = false; o.userData.combinePreview = p.kind; this.scene.add(o); this.previewObjs.push(o); };
+      if (op > 0) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        add(m, 13);
+      }
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op > 0 ? 1 : 0.9 }));
+      add(edges, 14);
+      this.previewInfo.tris += p.indices.length / 3;
+      this.previewInfo.kinds[p.kind] = (this.previewInfo.kinds[p.kind] || 0) + p.indices.length / 3;
     }
     this.render();
   }

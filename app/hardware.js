@@ -55,13 +55,13 @@
  * disjoint shells of one manifold: volume, STL and the print check see all of them.
  */
 import { registerParamField } from './params-part.js';
-import { pulleyProblem, pulleyShows, pulleyFacts, usesPulley, PULLEY_FIELDS, PULLEY_DEFAULTS, PULLEY_NUMBERS, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS } from './pulley.js';   // 0.15 MW.774, MW.35
+import { pulleyProblem, pulleyShows, pulleyFacts, usesPulley, PULLEY_FIELDS, PULLEY_DEFAULTS, PULLEY_NUMBERS, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS, PULLEY_CURVE_DEFAULTS, PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES, PULLEY_PROFILES_CHECKED } from './pulley.js';   // 0.15 MW.774, MW.35
 import { t } from './i18n.js';
 import { seatpadProblem, seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES, BUMPERS } from './seatpad.js';   // 0.14 MW.525
 export { seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES };
 import { channelProblem, chainProblem, CABLE_FITTINGS, CABLE_KINDS, CHAIN_MAX_LINKS } from './cable-parts.js';   // 0.15 MW.650
 import { fanplateProblem, FANPLATE_KINDS, FANPLATE_DEFAULTS, FANPLATE_FIELDS, FAN_SIZES, FAN_GRILLES, PLATE_SQUARES, GUARD_MAX } from './fanplate.js';   // 0.15 MW.646
-import { WALLMOUNT_KINDS, WALLMOUNT_FIELDS, WALLMOUNT_DEFAULTS, WALLMOUNT_NUMBERS, CLEAT_SIDES, ZIP_STYLES, BEVEL_MIN, BEVEL_MAX, wallmountProblem, PEG_STYLES, PEG_MAX_COLUMNS, JOIN_STYLES, JOIN_MAX_ROWS } from './wallmount.js';
+import { WALLMOUNT_KINDS, WALLMOUNT_FIELDS, WALLMOUNT_DEFAULTS, WALLMOUNT_NUMBERS, CLEAT_SIDES, ZIP_STYLES, BEVEL_MIN, BEVEL_MAX, wallmountProblem, PEG_STYLES, PEG_MAX_COLUMNS, JOIN_STYLES, JOIN_MAX_ROWS, JOIN_SLOT_DEFAULTS } from './wallmount.js';
 import { BOARD_HOLE_MODES, BOARD_HOLE_SHAPES, BOARD_HOLE_KINDS } from './boardpanel.js';   // 0.15 MW.645
 import { TONGUE_DEFAULTS, SLOT_BOARD_DEFAULTS, TURN_DIRS } from './wallmount.js';
 import { BOX_NUMBERS, BOX_WALLS, openboxShows, openboxExtrasProblem, readOpenboxExtras, cupArea, labelVolume, notchGeometry } from './openbox.js';   // 0.15
@@ -70,9 +70,13 @@ import { SPRING_KINDS, SPRING_FORMS, SPRING_FIELDS, SPRING_DEFAULTS, SPRING_MAX,
 import { NFC_KINDS, NFC_FIELDS, NFC_DEFAULTS, NFC_SIZE_KEYS, NFC_SHAPES, NFC_MAX_LAYERS, nfcProblem } from './nfc-pocket.js';   // 0.15 MW.671
 
 export const HARDWARE_KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'pulley', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', ...WALLMOUNT_KINDS, ...FANPLATE_KINDS, ...CABLE_KINDS, ...NFC_KINDS, ...SPRING_KINDS];
+export { PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES, PULLEY_PROFILES_CHECKED };   // 0.16 MW.1130
 export { pulleyShows, pulleyFacts, usesPulley, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS };
 export const CLAMP_PIECES = [1, 2];   // 0.14 MW.459
-export const CLAMP_STYLES = ['ring', 'strap'];   // 0.15: strap = one U band over the pipe with two flat ears on the wall
+export const CLAMP_STYLES = ['ring', 'strap', 'pclip'];   // 0.15: strap = one U band over the pipe with two flat ears on the wall; 0.16 MW.1018: pclip = a thin open band whose two tabs one screw pulls together
+export const PCLIP_EAR = 12, PCLIP_LEAST_THICK = 0.8, PCLIP_ROUND_WALL = 2;
+/** 0.16 MW.1018: what a band with tabs does not take (a ring's or a wall strap's own settings). */
+export const pclipStrays = (f) => f.pipe2 > 0 || f.pieces === 2 || f.foot === true || f.standoff === true || f.slots === true || f.cbore === true;
 export const STRAP_DEFAULTS = { earLen: 12, cbore: false, cboreD: 0, cboreDepth: 0 };   // cboreD / cboreDepth 0 = worked out
 export const CLAMP_SCREWS = [1, 2, 3];   // 0.15 MW.741: screws side by side along the pipe, in each ear
 /** 0.16 MW.904: the wall strap's Stand-off plate and the ring's Slotted bore (their keys are written only when ticked). */
@@ -92,6 +96,7 @@ export const HINGE_RELIEFS = ['flat', 'v', 'round'];
 export const KNOB_GRIPS = ['round', 'fluted', 'lobed', 'pointer'];
 export const KNOB_EDGES = ['none', 'chamfer', 'round'];
 export const KNOB_SHAFTS = ['round', 'd', 'hex'];
+export const PULLEY_SHAFTS = [...KNOB_SHAFTS, 'spline'];   // 0.16 MW.1116: a pulley's bore may also be splined; a knob's may not
 export const KNOB_SCREWS = ['none', 'tap', 'typed'];
 export const BRACKET_MODES = ['clear', 'typed'];   // 0.13 MW.92
 export const BRACKET_SHAPES = ['plain', 'countersunk', 'slot'];
@@ -181,6 +186,7 @@ export function cableclipShows(f, k) { return k === 'hole' ? f.baseStyle === 'sc
 export function clampShows(f, k) {
   if (k === 'slotW' || k === 'slotPitch' || k === 'slotDepth') return f.clampStyle !== 'strap' && f.slots === true;   // MW.904
   if (k === 'standoffT') return f.clampStyle === 'strap' && f.standoff === true;
+  if (f.clampStyle === 'pclip') return k === 'hole' ? f.holeMode === 'typed' : !['wall', 'clearance', 'cboreD', 'cboreDepth'].includes(k);   // MW.1018
   if (f.clampStyle !== 'strap') return !['thick', 'earLen', 'hole', 'cboreD', 'cboreDepth'].includes(k);
   if (k === 'wall' || k === 'gap' || k === 'clearance') return false;
   if (k === 'hole') return f.holeMode === 'typed';
@@ -242,8 +248,8 @@ const on = (...ks) => (f) => ks.includes(f.kind);
 const L = (key, kinds, min = 1e-6, max = 1e6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max, when: on(...kinds) });
 L('size', ['standoff', 'knob', 'seatpad']); L('height', ['standoff', 'knob', 'openbox', 'seatpad', 'cleat', 'fanblank', 'cablechannel', 'cablechain', 'boardpanel']); L('depth', ['standoff', 'seatpad', 'adhesive', 'fanmount'], 0); L('stud', ['standoff'], 0); L('studH', ['standoff']);
 L('flange', ['standoff'], 0); L('flangeT', ['standoff']); L('fillet', ['standoff', 'clip', 'bracket', 'seatpad'], 0); L('sink', ['seatpad']);
-registerParamField('hardware', 'hole', { ...label('hole'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => ((f.kind === 'standoff' || f.kind === 'bracket' || f.kind === 'hook' || f.kind === 'seatpad') && f.holeMode === 'typed') || ((f.kind === 'cableclip' || f.kind === 'cablechannel') && f.baseStyle === 'screw') || (f.kind === 'boardpanel' && f.holeMode === 'typed' && f.screwHoles === true) || (f.kind === 'clamp' && f.clampStyle === 'strap' && f.holeMode === 'typed') });
-for (const [k, min] of [['earLen', 1e-6], ['cboreD', 0], ['cboreDepth', 0]]) registerParamField('hardware', k, { ...label(k), kind: 'length', min, max: 1e6, when: (f) => f.kind === 'clamp' && f.clampStyle === 'strap' });
+registerParamField('hardware', 'hole', { ...label('hole'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => ((f.kind === 'standoff' || f.kind === 'bracket' || f.kind === 'hook' || f.kind === 'seatpad') && f.holeMode === 'typed') || ((f.kind === 'cableclip' || f.kind === 'cablechannel') && f.baseStyle === 'screw') || (f.kind === 'boardpanel' && f.holeMode === 'typed' && f.screwHoles === true) || (f.kind === 'clamp' && (f.clampStyle === 'strap' || f.clampStyle === 'pclip') && f.holeMode === 'typed') });
+for (const [k, min] of [['earLen', 1e-6], ['cboreD', 0], ['cboreDepth', 0]]) registerParamField('hardware', k, { ...label(k), kind: 'length', min, max: 1e6, when: (f) => f.kind === 'clamp' && (f.clampStyle === 'strap' || (k === 'earLen' && f.clampStyle === 'pclip')) });
 L('length', ['clip', 'hinge', 'spline', 'honeypanel', 'openbox', 'seatpad', 'cleat', 'adhesive', 'zipslot', 'zipanchor', 'monitorplate', 'cablechannel', 'boardjoiner']); L('width', ['clip', 'hinge', 'bracket', 'hook', 'bearing', 'pulley', 'cableclip', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', 'adhesive', 'monitorplate', 'cablechannel', 'cablechain', 'boardpegs', 'boardpanel']); L('thick', ['clip', 'hinge', 'bracket', 'hook', 'honeypanel', 'cleat', 'monitorplate', 'cablechannel', 'spring', 'boardjoiner', 'clamp']); L('tip', ['clip', 'hook']); L('hook', ['clip', 'cablechannel']);
 registerParamField('hardware', 'lead', { ...label('lead'), kind: 'angle', min: 5, max: 85, when: on('clip') });
 registerParamField('hardware', 'ret', { ...label('ret'), kind: 'angle', min: 20, max: 90, when: on('clip') });
@@ -302,7 +308,7 @@ registerParamField('hardware', 'ribs', { ...label('ribs'), kind: 'count', min: 0
 registerParamField('hardware', 'ribAngle', { ...label('ribangle'), kind: 'angle', min: -3600, max: 3600, when: (f) => f.kind === 'standoff' && f.ribs > 0 });
 // 0.15: slots on the perforated board and the tongues for them; the open box's cup, label holder and grip notch (listed only while used)
 const only = (key, when, min = 1e-6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max: 1e6, when });
-const slotted = (f) => (f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots');
+const slotted = (f) => (f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots') || (f.kind === 'boardjoiner' && f.joinFor === 'slots');   // 0.16 MW.1066: the joiner's slot plate
 for (const k of ['slotH', 'spacingUp']) only(k, slotted);
 const slottedBore = (f) => f.kind === 'clamp' && f.clampStyle !== 'strap' && f.slots === true;   // 0.16 MW.904: the clamp shares the name slotW
 only('slotW', (f) => slotted(f) || slottedBore(f));
@@ -315,9 +321,11 @@ registerParamField('hardware', 'guard', { ...label('guard'), kind: 'count', min:
 registerParamField('hardware', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600 });
 // 0.15 MW.774: the pulley's own sizes (od, width, bore, flat, hubOd, hubLen, setH, setD, clearance and wall are shared, see their lists).
 for (const [k, min] of [['vTop', 1e-6], ['grooveDepth', 1e-6], ['ropeD', 1e-6], ['seatD', 1e-6], ['seatW', 1e-6], ['lipW', 1e-6], ['seatFit', 0], ['collarD', 1e-6], ['collarH', 1e-6]]) registerParamField('hardware', k, { ...label(k), kind: 'length', min, max: 1e6, when: (f) => f.kind === 'pulley' && pulleyShows(f, k) });
+registerParamField('hardware', 'splines', { ...label('splines'), kind: 'count', min: 4, max: 60, when: (f) => f.kind === 'pulley' && pulleyShows(f, 'splines') });   // 0.16 MW.1116
+registerParamField('hardware', 'splineRoot', { ...label('splineRoot'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'pulley' && pulleyShows(f, 'splineRoot') });
 registerParamField('hardware', 'vAngle', { ...label('vAngle'), kind: 'angle', min: 10, max: 150, when: (f) => f.kind === 'pulley' && f.groove === 'v' });
 // MW.35: the toothed pulley's sizes. Their names are their own: `teeth`, `toothW` and `clearance` already mean other things (spline, shaft hole).
-for (const [k, kind, min, max] of [['beltTeeth', 'count', 10, 200], ['beltPitch', 'length', 1e-6, 1e6], ['toothR', 'length', 1e-6, 1e6], ['grooveBottomW', 'length', 1e-6, 1e6], ['toothAngle', 'angle', 0, 60], ['pitchOffset', 'length', 0, 1e6], ['toothFit', 'length', 0, 1e6], ['mateTeeth', 'count', 0, 200], ['centreDist', 'length', 1e-6, 1e6], ['beltT', 'length', 1e-6, 1e6], ['mateBore', 'length', 1e-6, 1e6]]) registerParamField('hardware', k, { ...label(k), kind, min, max, when: (f) => f.kind === 'pulley' && pulleyShows(f, k) });
+for (const [k, kind, min, max] of [['beltTeeth', 'count', 10, 200], ['beltPitch', 'length', 1e-6, 1e6], ['toothR', 'length', 1e-6, 1e6], ['grooveBottomW', 'length', 1e-6, 1e6], ['toothAngle', 'angle', 0, 60], ['pitchOffset', 'length', 0, 1e6], ['toothFit', 'length', 0, 1e6], ['mateTeeth', 'count', 0, 200], ['centreDist', 'length', 1e-6, 1e6], ['beltT', 'length', 1e-6, 1e6], ['mateBore', 'length', 1e-6, 1e6], ['curveR', 'length', 1e-6, 1e6], ['flankR', 'length', 1e-6, 1e6], ['tipR', 'length', 0, 1e6]]) registerParamField('hardware', k, { ...label(k), kind, min, max, when: (f) => f.kind === 'pulley' && pulleyShows(f, k) });
 
 /** The hole diameter of a standoff (mm): the table's clearance or tap drill for the screw, or the typed one; 0 for none. */
 export function holeDiameter(f) {
@@ -351,7 +359,7 @@ export function hardwareProblem(f) {
   if (f.kind === 'openbox') return openboxProblem(f, pos, nn);
   if (f.kind === 'knob') return knobProblem(f, pos, nn);
   if (f.kind === 'pulley') {   // 0.15 MW.774
-    const bad = pulleyProblem(f, pos, nn, SCREWS, KNOB_SHAFTS, KNOB_SCREWS);
+    const bad = pulleyProblem(f, pos, nn, SCREWS, PULLEY_SHAFTS, KNOB_SCREWS);
     return bad && bad[0] === 'hardware.err.pulley_drive_second' ? [bad[0], { why: t(bad[1].why[0], bad[1].why[1] || {}) }] : bad;   // MW.889: the second pulley's own refusal, in words
   }
   if (f.kind === 'bracket') return bracketProblem(f, pos, nn);
@@ -1144,7 +1152,8 @@ export function readHardware(f, g, c) {
   if (f.kind === 'boardjoiner') {   // 0.15 MW.805: the kind's own words for a bad value
     need(f.joinStyle === undefined || JOIN_STYLES.includes(f.joinStyle), 'hardware.file.bad.boardjoiner');
     need(f.rows === undefined || (Number.isInteger(f.rows) && f.rows >= 1 && f.rows <= JOIN_MAX_ROWS), 'hardware.file.bad.boardjoiner');
-    for (const k of ['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'thick', 'reach', 'length', 'wall']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.boardjoiner');
+    for (const k of ['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'thick', 'reach', 'length', 'wall', 'slotW', 'slotH', 'spacingUp']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.boardjoiner');
+    need(f.joinFor === undefined || f.joinFor === 'slots', 'hardware.file.bad.boardjoiner');   // 0.16 MW.1066: written only for slots; an older reader keeps its known fields only, so it reads the joiner as round holes
   }
   need(Array.isArray(f.at) && f.at.length === 2 && f.at.every((v) => num(v, -1e9, 1e9)), 'hardware.file.bad.at');
   need(f.angle === undefined || num(f.angle, -3600, 3600), 'hardware.file.bad.at');
@@ -1190,7 +1199,8 @@ export function readHardware(f, g, c) {
   need(f.lobes === undefined || (Number.isInteger(f.lobes) && f.lobes >= 3 && f.lobes <= 8), 'hardware.file.bad.size');
   need(f.grip === undefined || KNOB_GRIPS.includes(f.grip), 'hardware.file.bad.choice');
   need(f.edge === undefined || KNOB_EDGES.includes(f.edge), 'hardware.file.bad.choice');
-  need(f.shaft === undefined || KNOB_SHAFTS.includes(f.shaft), 'hardware.file.bad.choice');
+  need(f.shaft === undefined || (f.kind === 'pulley' ? PULLEY_SHAFTS : KNOB_SHAFTS).includes(f.shaft), 'hardware.file.bad.choice');
+  need(f.splines === undefined || (Number.isInteger(f.splines) && f.splines >= 4 && f.splines <= 60), 'hardware.file.bad.pulley');   // 0.16 MW.1116
   need(f.setScrew === undefined || KNOB_SCREWS.includes(f.setScrew), 'hardware.file.bad.choice');
   need(f.corner === undefined || num(f.corner, 45, 135), 'hardware.file.bad.size');
   need(f.gussetSize === undefined || num(f.gussetSize, 0.2, 1), 'hardware.file.bad.size');
@@ -1254,6 +1264,12 @@ export function readHardware(f, g, c) {
     out.clampStyle = 'strap';
     for (const k of Object.keys(STRAP_DEFAULTS)) out[k] = f[k] === undefined ? STRAP_DEFAULTS[k] : f[k];
   }
+  if (f.kind === 'clamp' && f.clampStyle === 'pclip') {   // 0.16 MW.1018: the band with tabs takes none of the ring's or the strap's extras
+    need(!pclipStrays(f), 'hardware.file.bad.pclip');
+    need(f.earLen === undefined || num(f.earLen, 0, BIG), 'hardware.file.bad.size');
+    out.clampStyle = 'pclip';
+    out.earLen = f.earLen === undefined ? PCLIP_EAR : f.earLen;
+  }
   // 0.16 MW.904: written only when ticked. A value out of its limits opens and is refused in words by the feature.
   if (f.kind === 'clamp' && f.clampStyle === 'strap' && f.standoff !== undefined && typeof f.standoff !== 'number') {
     need(typeof f.standoff === 'boolean', 'hardware.file.bad.choice');
@@ -1266,6 +1282,10 @@ export function readHardware(f, g, c) {
     if (f.slots) { out.slots = true; for (const k of Object.keys(SLOT_BORE_DEFAULTS)) out[k] = f[k] ?? SLOT_BORE_DEFAULTS[k]; }
   }
   if (f.kind === 'cablechain' && f.followClearance === true) out.followClearance = true;   // 0.15 MW.650
+  if (f.kind === 'pulley' && f.groove === 'teeth' && f.toothForm === 'curved') {   // 0.16 MW.1130: written only for the Curved form, so a file with the other forms is as before
+    need(f.profile === undefined || f.profile === 'typed' || Object.hasOwn(PULLEY_PROFILES, f.profile), 'hardware.file.bad.pulley');
+    for (const k of Object.keys(PULLEY_CURVE_DEFAULTS)) out[k] = f[k] === undefined ? PULLEY_CURVE_DEFAULTS[k] : f[k];
+  } else if (f.kind === 'pulley') for (const k of ['profile', 'curveR', 'flankR', 'tipR']) delete out[k];
   if (f.kind === 'pulley' && f.drive === true) out.drive = true;   // MW.889: written only when on, so a part without it keeps its file as before
   if (f.kind === 'seatpad' && f.bumper !== undefined && f.bumper !== null) {   // 0.15 MW.649: written only when used
     need(Object.hasOwn(BUMPERS, f.bumper), 'hardware.file.bad.choice');
@@ -1280,6 +1300,11 @@ export function readHardware(f, g, c) {
   const take = (d) => { for (const k of Object.keys(d)) { out[k] = f[k] === undefined ? d[k] : f[k]; if (typeof d[k] === 'number') need(size(out[k]), 'hardware.file.bad.size'); } };
   choice(f.boardHoles === undefined || BOARD_HOLE_KINDS.includes(f.boardHoles));
   if (f.kind === 'boardpanel' && f.boardHoles === 'slot') { out.boardHoles = 'slot'; take({ slotW: SLOT_BOARD_DEFAULTS.slotW, slotH: SLOT_BOARD_DEFAULTS.slotH, spacingUp: SLOT_BOARD_DEFAULTS.spacingUp }); }
+  if (f.kind === 'boardjoiner' && f.joinFor === 'slots') {   // 0.16 MW.1066: the slot plate takes the slot grid's starting sizes where the file has none
+    out.joinFor = 'slots';
+    take({ slotW: JOIN_SLOT_DEFAULTS.slotW, slotH: JOIN_SLOT_DEFAULTS.slotH, spacingUp: JOIN_SLOT_DEFAULTS.spacingUp });
+    out.spacing = f.spacing ?? JOIN_SLOT_DEFAULTS.spacing; out.holeEdge = f.holeEdge ?? JOIN_SLOT_DEFAULTS.holeEdge;
+  }
   if (f.kind === 'boardpegs' && f.pegStyle === 'slots') { const { spacing, ...d } = TONGUE_DEFAULTS; take(d); choice(TURN_DIRS.includes(out.turnDir)); }
   if (f.kind === 'openbox') readOpenboxExtras(f, out, choice, size);
   Object.assign(g, out);
@@ -1306,7 +1331,7 @@ export const usesHardware187 = (part) => part.features.some((f) => f.type === 'h
 /** 0.14 MW.525: the seating pad. Older readers do not know the kind, so such a file says a newer version. */
 export const usesWallmount = (part) => part.features.some((f) => f.type === 'hardware' && WALLMOUNT_KINDS.includes(f.kind));   // 0.15 MW.645
 /** 0.15: slots, tongues, a cup, a label holder or a grip notch: an older PartCraft would build the part without them. */
-export const usesSlotsBoxExtras = (part) => part.features.some((f) => f.type === 'hardware' && ((f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots')
+export const usesSlotsBoxExtras = (part) => part.features.some((f) => f.type === 'hardware' && ((f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots') || (f.kind === 'boardjoiner' && f.joinFor === 'slots')
   || (f.kind === 'openbox' && (f.boxShape === 'round' || f.labelOn === true || f.gripOn === true))));
 export const usesSeatpad = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'seatpad');
 export const usesFanPlate = (part) => part.features.some((f) => f.type === 'hardware' && FANPLATE_KINDS.includes(f.kind));   // 0.15 MW.646
@@ -1317,6 +1342,8 @@ export const usesCornersNutPipes = (part) => part.features.some((f) => (f.type =
 
 /** 0.15: a pipe clamp as a wall strap: an older PartCraft would drop the style and build a ring, so the file says its version. */
 export const usesWallStrap = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp' && f.clampStyle === 'strap');
+/** 0.16 MW.1018: a band with tabs: an older PartCraft does not know the style, so the file says a newer version. */
+export const usesBandClip = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp' && f.clampStyle === 'pclip');
 /** 0.16 MW.904: a stand-off plate, a slotted bore, or a wall strap with two pipes or more screws: an older PartCraft would drop them. */
 export const usesClampPlateSlots = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'clamp'
   && (f.clampStyle === 'strap' ? f.standoff === true || f.screws > 1 || f.pipe2 > 0 : f.slots === true));
@@ -1422,8 +1449,38 @@ function slotsProblem(f, pos) {
   return null;
 }
 
+/**
+ * 0.16 MW.1018: the band with tabs' sizes (mm). The pipe's axis is z at the origin; the band opens toward +x, where the two tabs run out
+ * to x1 (earLen past the band's outside), `gap` apart and `thick` thick, so their outer faces are y = ±Y. `round` is the inside round
+ * where a tab leaves the band, its centre at (cx, ±(Y + round)); the screws run along y at x = holeAt, at `zs` along the pipe.
+ */
+export function pclipGeometry(f) {
+  const ri = (f.pipe + f.play) / 2, Ro = ri + f.thick, s = SCREWS[f.screw], hole = f.holeMode === 'typed' ? f.hole : s ? s.clear : NaN;
+  const earLen = f.earLen === undefined ? PCLIP_EAR : f.earLen, Y = f.gap / 2 + f.thick, round = f.thick;
+  const n = f.screws || 1, e = CLAMP_LEAST_WALL + hole / 2, zs = n === 1 ? [f.width / 2] : Array.from({ length: n }, (_, i) => e + i * (f.width - 2 * e) / (n - 1));
+  return { ri, Ro, hole, earLen, Y, round, cx: Math.sqrt((Ro + round) ** 2 - (Y + round) ** 2), x1: Ro + earLen, holeAt: Ro + earLen / 2,
+    slit: Math.max(f.gap, 0.02), screws: n, zs };   // a gap of 0: the faces touch but stay two faces
+}
+
+function pclipProblem(f, pos, nn) {
+  if (!(pos(f.pipe) && nn(f.play) && pos(f.width) && pos(f.thick) && nn(f.gap))) return ['hardware.err.positive'];
+  if (pclipStrays(f)) return ['hardware.err.pclip_stray'];
+  if (f.holeMode !== 'typed' && !NUTS[f.screw]) return ['hardware.err.clamp_screw'];
+  const g = pclipGeometry(f);
+  if (!(pos(g.earLen) && pos(g.hole))) return ['hardware.err.positive'];
+  if (!CLAMP_SCREWS.includes(f.screws ?? 1)) return ['hardware.err.positive'];
+  if (f.thick < PCLIP_LEAST_THICK - 1e-9) return ['hardware.err.pclip_thick', { min: PCLIP_LEAST_THICK }];
+  if (f.gap > f.pipe / 2 + 1e-9) return ['hardware.err.pclip_gap', { max: R6(f.pipe / 2) }];
+  const ear = g.hole + 2 * PCLIP_ROUND_WALL;
+  if (g.earLen < ear - 1e-9) return ['hardware.err.pclip_ear', { min: R6(ear) }];
+  const need = g.screws * g.hole + (g.screws + 1) * CLAMP_LEAST_WALL;
+  if (f.width < need - 1e-9) return ['hardware.err.pclip_width', { min: R6(need) }];
+  return null;
+}
+
 function clampProblem(f, pos, nn) {
   if (f.clampStyle === 'strap') return strapProblem(f, pos, nn);
+  if (f.clampStyle === 'pclip') return pclipProblem(f, pos, nn);
   if (!(pos(f.pipe) && nn(f.play) && pos(f.width) && nn(f.clearance))) return ['hardware.err.positive'];
   if (!NUTS[f.screw]) return ['hardware.err.clamp_screw'];
   if (!CLAMP_PIECES.includes(f.pieces)) return ['hardware.err.kind'];
@@ -1445,6 +1502,10 @@ export function clampFacts(f) {
   if (f.clampStyle === 'strap') {
     const s = strapGeometry(f);
     return { ...s, ringId: f.pipe + f.play, long: s.x1 - s.x0, high: s.plateT + Math.max(s.ri + s.Ro, s.ri2 + s.Ro2), ...(s.apart ? { ringId2: f.pipe2 + f.play } : {}), total: s.holesX.length * s.screws };
+  }
+  if (f.clampStyle === 'pclip') {
+    const p = pclipGeometry(f);
+    return { ...p, ringId: f.pipe + f.play, ringOd: 2 * p.Ro };
   }
   const g = clampGeometry(f);
   const two = clampSecond(f);

@@ -117,6 +117,7 @@ export function installGearMesh(FEATURES, lib) {
         surfs.push(MF.plane(`${f.id}.boreflat`, V.mul(ex, -1), V.add(ax, V.mul(ex, bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
         if (bh.shape === 'dd') surfs.push(MF.plane(`${f.id}.boreflat2`, ex, V.add(ax, V.mul(ex, -bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
       }
+      if (bh.shape === 'spline') { surfs.push(MF.other(`${f.id}.bore`)); return; } // i18n-ignore: mesh face-group identifier, not shown; 0.16 MW.1116: a star has no one cylinder
       surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, bh.r)); // i18n-ignore: mesh face-group identifier, not shown
     };
     const rt = f.kind === 'ratchet';   // MW.903: no module; rp/ha/m only give the tip and root cylinders of the face names

@@ -586,10 +586,12 @@ function ringWalk(form, key) {
   if (!e0) fail('form.err.edge_gone');
   const steps = [];
   const edges = [{ key, A: e0.a }];
+  const sides = [];   // the edges met walking each way from the picked one, in walking order
   let closed = false;
   for (let side = 0; side < e0.f.length && !closed; side++) {
     let fi = e0.f[side], ekey = key, A = e0.a;
     const seen = new Set();
+    const mine = []; sides.push(mine);
     for (let guard = 0; guard < 10000; guard++) {
       const f = form.faces[fi];
       if (f.length !== 4 || seen.has(fi)) break;
@@ -599,14 +601,14 @@ function ringWalk(form, key) {
       const okey = ek(f[(k + 2) % 4], f[(k + 3) % 4]);
       steps.push({ face: fi, entry: ekey, exit: okey, A, Aout });
       if (okey === key) { closed = true; break; }
-      edges.push({ key: okey, A: Aout });
+      edges.push({ key: okey, A: Aout }); mine.push({ key: okey, A: Aout });
       const oe = t.E.get(okey);
       if (oe.f.length < 2) break;
       fi = oe.f[0] === fi ? oe.f[1] : oe.f[0];
       ekey = okey; A = Aout;
     }
   }
-  return { steps, edges, closed };
+  return { steps, edges, closed, sides };
 }
 
 /** The edge ring through an edge (the edges an inserted loop would cross). */
@@ -1008,9 +1010,60 @@ function insertSplitPoints(f, splits, skip = new Set()) {
   });
 }
 
-/** Insert an edge loop across the ring of quads through an edge, at fraction t (0–1) along it. */
+/** The picked edge's two ends and length: `first` is the end the view marks (the lower corner number). */
+export function loopEnds(form, key) {
+  const [a, b] = keyPair(key);
+  const pa = form.verts[a], pb = form.verts[b];
+  if (!pa || !pb) fail('form.err.edge_gone');
+  return { first: [...pa], last: [...pb], length: V.len(V.sub(pb, pa)) };
+}
+
+/** The share t (0–1) along the picked edge, from its first end, for a typed { distance } (cage units) or { percent }. */
+export function loopShare(form, key, { distance, percent } = {}) {
+  const { length } = loopEnds(form, key);
+  let t;
+  if (percent !== undefined) t = Number(percent) / 100;
+  else if (distance !== undefined) {
+    const d = Number(distance);
+    if (!Number.isFinite(d)) fail('form.err.loop_t');
+    if (d >= length - 1e-9 * Math.max(1, length) || d <= 0) fail('form.err.loop_dist', { len: length });
+    t = d / length;
+  } else t = 0.5;
+  if (!(t > 0 && t < 1)) fail('form.err.loop_t');
+  return t;
+}
+
+/**
+ * Where an edge loop at share t would run, with no change to the form: { lines: [[point, …]], closed } — the point at
+ * share t (from the picked edge's first end) on every edge of the ring, in order; with symmetry on, the mirrored line too.
+ */
+export function loopPreview(form, key, t = 0.5) {
+  if (!(t > 0 && t < 1)) fail('form.err.loop_t');
+  const { k, flip } = loopKept(form, key);
+  const tt = flip ? 1 - t : t;
+  const { steps, edges, closed, sides } = ringWalk(form, k);
+  if (!steps.length) fail('form.err.loop_none');
+  const at = (e) => { const [a, b] = keyPair(e.key); const B = e.A === a ? b : a; return lerp(form.verts[e.A], form.verts[B], tt); };
+  const seq = [...sides[1] ? [...sides[1]].reverse() : [], edges[0], ...sides[0]];
+  const line = seq.map(at);
+  const lines = [line];
+  if (form.sym) lines.push(line.map((p) => mirrorP(form.sym, p)));
+  return { lines, closed, t };
+}
+
+/** With symmetry on, the loop is cut on the kept side: the edge it uses, and whether its first end is the picked edge's last. */
+function loopKept(form, key) {
+  if (!form.sym) return { k: key, flip: false };
+  const k = toKept(form, { edges: [key] }).edges[0];
+  if (k === key) return { k, flip: false };
+  const [pa] = keyPair(key), [ka] = keyPair(k);
+  return { k, flip: partners(form)[pa] !== ka };
+}
+
+/** Insert an edge loop across the ring of quads through an edge, at fraction t (0–1) along it from its first end. */
 export function insertEdgeLoop(form, key, t = 0.5) {
   if (!(t > 0 && t < 1)) fail('form.err.loop_t');
+  if (form.sym && loopKept(form, key).flip) t = 1 - t;
   return symEdit(form, { edges: [key] }, (f, sel) => {
     const { steps, edges } = ringWalk(f, sel.edges[0]);
     if (!steps.length) fail('form.err.loop_none');

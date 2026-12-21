@@ -6,6 +6,8 @@
  *     { rows: [{ name, values: { <parameter name>: number }, off?: [<feature id>] }], active: <row name> | null }
  *   A row holds values for the part's driving parameters (plain numbers, params.js isDriving); applying it sets those
  *   parameters (applyOverrides) and marks it active. Equations and formula parameters follow as usual.
+ *   0.16 MW.1149: a row may also hold `texts: { <word or choice name>: string }` (written only when the part has words or choices), its own
+ *   value for each; applying the row sets them, and an older reader ignores the key.
  *   0.6 LC.14 (round 2): a row may also turn features off (`off`, written only when it has some). Once any row turns a
  *   feature off, the configurations control features: applying a row turns its `off` features off and every other
  *   feature on (a row without `off` = everything on). Such a part is file version 4 (part.js fileVersion).
@@ -30,7 +32,7 @@
  *   configsCsv(cfg, params)        the rows as CSV (name + one column per parameter any row sets; then, for each parameter
  *                                  of `params` with a recorded source, "<name> source", "… source note", "… source link", "… source page" and "… source quote")
  */
-import { readDesignTable, isDriving, evaluateVars, splitCsv } from './params.js';
+import { readDesignTable, isDriving, isText, checkTextValue, evaluateVars, splitCsv } from './params.js';
 import { formatNumber } from './expr.js';
 import { t } from './i18n.js';
 
@@ -41,7 +43,7 @@ const CONTROL = /[\u0000-\u001f\u007f]/g;
 export const cleanName = (s) => String(s ?? '').replace(CONTROL, '').trim().slice(0, CONFIG_NAME_MAX);
 const varNames = (params) => new Set((params?.vars || []).map((v) => v.name));
 
-const copyRow = (r) => (r.off && r.off.length ? { name: r.name, values: { ...r.values }, off: [...r.off] } : { name: r.name, values: { ...r.values } });
+const copyRow = (r) => ({ name: r.name, values: { ...r.values }, ...(r.off && r.off.length ? { off: [...r.off] } : {}), ...(r.texts && Object.keys(r.texts).length ? { texts: { ...r.texts } } : {}) });
 const offNow = (features) => (features || []).filter((f) => f.suppressed).map((f) => f.id);
 
 export function readConfigs(raw, params, features = null) {
@@ -60,6 +62,18 @@ export function readConfigs(raw, params, features = null) {
       values[k] = v;
     }
     const row = { name, values };
+    if (r.texts !== undefined) {   // 0.16 MW.1149
+      if (!r.texts || typeof r.texts !== 'object' || Array.isArray(r.texts)) throw new Error(t('configs.err.values', { name }));
+      const texts = {};
+      for (const [k, v] of Object.entries(r.texts)) {
+        const w = (params?.vars || []).find((x) => x.name === k);
+        if (!w || !isText(w)) throw new Error(t('configs.err.unknown', { name, param: String(k).slice(0, 40) }));
+        const c = typeof v === 'string' ? checkTextValue(w, v) : { ok: false, error: t('configs.err.values', { name }) };
+        if (!c.ok) throw new Error(`${name}: ${c.error}`);
+        texts[k] = c.text;
+      }
+      if (Object.keys(texts).length) row.texts = texts;
+    }
     // turned-off features: ids of the part's own features, once each, in the part's order (unknown ones dropped)
     if (Array.isArray(r.off) && features) {
       const want = new Set(r.off.filter((x) => typeof x === 'string'));
@@ -76,14 +90,15 @@ export function readConfigs(raw, params, features = null) {
 export function rowFromCurrent(params, name, features = null) {
   const vals = evaluateVars(params).values, values = {};
   for (const v of params?.vars || []) if (isDriving(v) && Number.isFinite(vals.get(v.name))) values[v.name] = vals.get(v.name);
-  const off = offNow(features);
-  return off.length ? { name: cleanName(name), values, off } : { name: cleanName(name), values };
+  const off = offNow(features), texts = {};
+  for (const v of params?.vars || []) if (isText(v)) texts[v.name] = v.text;   // 0.16 MW.1149
+  return { name: cleanName(name), values, ...(off.length ? { off } : {}), ...(Object.keys(texts).length ? { texts } : {}) };
 }
 
 export function saveRow(cfg, row, { keepOff = false } = {}) {
   const out = cfg ? { rows: cfg.rows.map(copyRow), active: cfg.active } : { rows: [], active: null };
   const i = out.rows.findIndex((r) => r.name.toLowerCase() === row.name.toLowerCase());
-  if (i >= 0) out.rows[i] = copyRow({ name: out.rows[i].name, values: row.values, off: keepOff ? out.rows[i].off : row.off });
+  if (i >= 0) out.rows[i] = copyRow({ name: out.rows[i].name, values: row.values, off: keepOff ? out.rows[i].off : row.off, texts: keepOff ? out.rows[i].texts : row.texts });
   else { if (out.rows.length >= CONFIG_MAX_ROWS) throw new Error(t('configs.err.many', { n: CONFIG_MAX_ROWS })); out.rows.push(copyRow(row)); }
   return out;
 }
@@ -97,11 +112,19 @@ export function applyRow(params, row) {
     if (!w) throw new Error(t('configs.err.missing', { name: row.name, param: k }));
     w.expr = formatNumber(v);
   }
+  for (const [k, v] of Object.entries(row.texts || {})) {   // 0.16 MW.1149
+    const w = (params?.vars || []).find((x) => x.name === k);
+    if (!w || !isText(w)) throw new Error(t('configs.err.missing', { name: row.name, param: k }));
+    const c = checkTextValue(w, v);
+    if (!c.ok) throw new Error(`${row.name}: ${c.error}`);
+    w.text = c.text;
+  }
 }
 
 export function rowMatches(params, row, features = null, cfg = null) {
   const vals = evaluateVars(params).values;
-  const same = Object.entries(row.values).every(([k, v]) => { const c = vals.get(k); return Number.isFinite(c) && Math.abs(c - v) <= 1e-12 * Math.max(1, Math.abs(v)); });
+  const sameText = Object.entries(row.texts || {}).every(([k, v]) => (params?.vars || []).find((x) => x.name === k)?.text === v);   // 0.16 MW.1149
+  const same = sameText && Object.entries(row.values).every(([k, v]) => { const c = vals.get(k); return Number.isFinite(c) && Math.abs(c - v) <= 1e-12 * Math.max(1, Math.abs(v)); });
   const off = features && featuresOff(cfg, row);
   return same && (!off || (features || []).every((f) => !!f.suppressed === off.has(f.id)));
 }
@@ -128,7 +151,9 @@ export function followParams(cfg, before, after) {
   const rows = cfg.rows.map((r) => {
     const values = {};
     for (const [k, v] of Object.entries(r.values)) { const n = ren.get(k) || k; if (names.has(n)) values[n] = v; }
-    return copyRow({ name: r.name, values, off: r.off });
+    const texts = {};
+    for (const [k, v] of Object.entries(r.texts || {})) { const n = ren.get(k) || k; if (names.has(n)) texts[n] = v; }
+    return copyRow({ name: r.name, values, off: r.off, texts });
   });
   return { rows, active: cfg.active };
 }

@@ -13,9 +13,12 @@
  */
 import * as NV from './named-views.js';
 import { setBodiesHidden, bodyFeatures } from './bodies.js';
+import { setSketchesHidden, hiddenSketchIds } from './sketch-hide.js';   // 0.16 MW.1132
 import { reducedMotion } from './viewcube.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
+import { mountViewShare } from './named-views-share.js';   // 0.16 MW.1132: views to a file, from a file, from another open part
+import { mountViewsPanel } from './named-views-panel.js';
 
 export const MOVE_MS = 300;
 
@@ -24,6 +27,21 @@ export function mountNamedViews(ctx) {
   const list = ui.tools.querySelector('[data-saved-views]');
   const menu = list?.closest('details');
   let openRow = null, drawn = '';
+  const pics = new WeakMap();   // 0.16 MW.1132: a small picture per view, in memory only (never in the file)
+  const thumbOf = (id) => pics.get(doc())?.get(id) || null;
+  const setThumb = (id, url) => { const d = doc(); if (!pics.has(d)) pics.set(d, new Map()); if (url) pics.get(d).set(id, url); else pics.get(d).delete(id); };
+  /** The 3D view as a small JPEG (96 x 72), or null. */
+  function picture() {
+    try {
+      const c = ST.view?.renderer?.domElement; if (!c || !c.width || !c.height) return null;
+      ST.view.render();
+      const w = 96, h = 72, o = document.createElement('canvas'); o.width = w; o.height = h;
+      const g = o.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+      const k = Math.max(w / c.width, h / c.height), dw = c.width * k, dh = c.height * k;
+      g.drawImage(c, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      return o.toDataURL('image/jpeg', 0.6);
+    } catch { return null; }
+  }
 
   const inAsm = () => ST.mode === 'assembly';
   const doc = () => (inAsm() ? ST.asm : ST.part);
@@ -35,7 +53,7 @@ export function mountNamedViews(ctx) {
     const bodies = inAsm()
       ? ST.asm.instances.filter((i) => i.hidden).map((i) => i.id)
       : Object.keys(ST.part.bodyInfo || {}).filter((id) => ST.part.bodyInfo[id].hidden === true);
-    return { cam: ST.view.camState(), hide: { bodies, sketches: [], planes: inAsm() ? false : !settings.planes } };
+    return { cam: ST.view.camState(), hide: { bodies, sketches: inAsm() ? [] : hiddenSketchIds(ST.part.features), planes: inAsm() ? false : !settings.planes } };
   }
 
   /** Hide and show what the view had hidden. A body or part that is gone is passed over. */
@@ -53,9 +71,13 @@ export function mountNamedViews(ctx) {
     const now = Object.keys(ST.part.bodyInfo || {}).filter((id) => ST.part.bodyInfo[id].hidden === true);
     const show = now.filter((id) => !want.has(id));
     const hide = [...want].filter((id) => !now.includes(id) && bodyFeatures(id).length && bodyFeatures(id).every((x) => ids.has(x)));
-    if (show.length || hide.length) {
-      hist.adopt(ST.part, () => { if (show.length) setBodiesHidden(ST.part, show, false); if (hide.length) setBodiesHidden(ST.part, hide, true); });
+    // 0.16 MW.1132: sketches the same way: the ones the view hid are hidden, the others shown; ids that are gone are skipped
+    const skWant = new Set(view.hide.sketches), skNow = new Set(hiddenSketchIds(ST.part.features));
+    const skShow = [...skNow].filter((id) => !skWant.has(id)), skHide = [...skWant].filter((id) => !skNow.has(id) && ST.part.features.some((f) => f.id === id && f.type === 'sketch'));
+    if (show.length || hide.length || skShow.length || skHide.length) {
+      hist.adopt(ST.part, () => { if (show.length) setBodiesHidden(ST.part, show, false); if (hide.length) setBodiesHidden(ST.part, hide, true); setSketchesHidden(ST.part.features, skShow, false); setSketchesHidden(ST.part.features, skHide, true); });
       refreshHidden();
+      if (skShow.length || skHide.length) { ctx.show3DSketches?.(); ctx.renderTree?.(); }
     }
     if (settings.planes === view.hide.planes) {   // View › Base planes follows the view
       settings.planes = !view.hide.planes;
@@ -97,13 +119,13 @@ export function mountNamedViews(ctx) {
     if (refuse() || notInDesign()) return;
     const target = doc();
     if (NV.listViews(target).length >= NV.MAX_VIEWS) { status(t('namedviews.status.full', { max: NV.MAX_VIEWS }), true); return; }
-    const seen = capture();   // as it looked when asked
+    const seen = capture(), pic = picture();   // as it looked when asked
     const offered = NV.defaultName(target, (n) => t('namedviews.default', { n }));
     const typed = await askName(t('namedviews.save.title'), offered, t('namedviews.save.hint'));
     if (typed === null || doc() !== target) return;
     let made = null;
     edit(t('namedviews.undo.save'), () => { made = NV.addView(target, { name: NV.cleanName(typed) || offered, ...seen }); });
-    if (made) status(t('namedviews.status.saved', { name: made.name }));
+    if (made) { setThumb(made.id, pic); status(t('namedviews.status.saved', { name: made.name })); panel.sync(); }
   }
   async function rename(id) {
     const target = doc(), view = NV.findView(target, id);
@@ -117,9 +139,9 @@ export function mountNamedViews(ctx) {
   function update(id) {
     const view = NV.findView(doc(), id);
     if (!view || refuse() || notInDesign()) return;
-    const seen = capture();
+    const seen = capture(), pic = picture();
     edit(t('namedviews.undo.update'), () => NV.updateView(doc(), id, seen));
-    status(t('namedviews.status.updated', { name: view.name }));
+    setThumb(id, pic); status(t('namedviews.status.updated', { name: view.name })); panel.sync();
   }
   function move(id, by) {
     const i = NV.listViews(doc()).findIndex((v) => v.id === id);
@@ -129,7 +151,7 @@ export function mountNamedViews(ctx) {
   function remove(id) {
     const view = NV.findView(doc(), id);
     if (!view || notInDesign()) return;
-    openRow = null;
+    openRow = null; setThumb(id, null);
     edit(t('namedviews.undo.delete'), () => NV.removeView(doc(), id));
     status(t('namedviews.status.deleted', { name: view.name }));
   }
@@ -138,6 +160,7 @@ export function mountNamedViews(ctx) {
   const item = (label, attrs, fn) => el('button', { type: 'button', role: 'menuitem', ...attrs, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
 
   function sync() {
+    panel.sync();
     if (!list) return;
     const views = ST.mode === 'assembly' && !ST.asm ? [] : NV.listViews(doc());
     const on = usable();
@@ -163,6 +186,8 @@ export function mountNamedViews(ctx) {
     }));
   }
 
+  const share = mountViewShare({ ST, doc, status, edit, ask, el, notInDesign, fileBase: (() => (doc()?.name || 'part').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'part') });
+  const panel = mountViewsPanel({ ST, ui, el, doc, usable, ask, thumbOf, actions: { go, rename, update, move, remove } });
   sync();
-  return { save, go, goIndex, sync, capture };
+  return { save, go, goIndex, sync, capture, rename, update, move, remove, panel, share, saveFile: share.saveFile, loadFile: share.loadFile, copyFrom: share.copyFrom };
 }

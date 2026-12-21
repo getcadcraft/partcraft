@@ -19,7 +19,8 @@ import { rowMatches } from './configs.js';
 import { checkRow } from './config-rules.js';
 import { isDriving } from './params.js';
 import { formatNumber } from './expr.js';
-import { fieldsOf, valueText } from './part-props.js';
+import { fieldsOf, valueTextOf } from './part-props.js';
+import { paperOf } from './drawing-papers.js';
 import { t } from './i18n.js';
 
 export const TABLE_MAX_COLS = 14, TABLE_MAX_ROWS = 90;
@@ -62,7 +63,7 @@ export function configRecord(part, cfg, { measure = null } = {}) {
   const own = fieldsOf(part), wanted = cfg.props || [];
   const mine = wanted.map((n) => own.find((f) => f.name.toLowerCase() === n.toLowerCase()) || null);   // 0.14 MW.553
   const shownProps = wanted.filter((n, i) => mine[i]);
-  const propText = mine.filter(Boolean).map((f) => words(valueText(f)));
+  const propText = mine.filter(Boolean).map((f) => words(valueTextOf(part, f)));
   const blank2 = [...blank, ...shownProps.map(() => '')];
   const body = rows.slice(0, TABLE_MAX_ROWS).map((r, i) => [words((i === shown ? '» ' : '') + r.name), ...cols.map((c) => (r.values[c] === undefined ? '–' : formatNumber(r.values[c]))), ...propText]);
   if (rows.length > TABLE_MAX_ROWS) body.push([t('mw245.table.more', { n: rows.length - TABLE_MAX_ROWS }), ...blank2]);
@@ -96,4 +97,35 @@ export function assemblyRecord(bom, cfg, { measure = null } = {}) {
   if (!rows.length) body.push([t('mw553.table.none'), '', '', ...shown.map(() => '')]);
   const rec = tableFromRows([[t('mw553.table.part'), t('mw553.table.qty'), t('mw245.table.name'), ...shown.map(words)], ...body], { h: cfg.h, header: true, measure });
   return { rec, marked: -1, gone: wanted.filter((n) => !here.has(n.toLowerCase())) };
+}
+
+/**
+ * MW.1136: the table item a NEW drawing starts with when `drawing.autoTable` is on, or null (a part with no configurations, an
+ * assembly with no parts placed: nothing, and no message). Columns: the ones the setting names, else the driving parameters whose
+ * values differ between configurations. It sits above the title block, its right edge on the border. Sheet y runs up from the
+ * bottom (the title block is the lowest 40 mm), `at` is the top left corner.
+ */
+export function autoTableItem(part, drawing, { bom = null, measure = null } = {}) {
+  const a = drawing?.autoTable;
+  if (!a) return null;
+  const set = typeof a === 'object' ? a : {};
+  let cfg, made;
+  if (bom) {
+    if (!bom.length) return null;
+    cfg = { cols: [], ...(set.props?.length ? { props: set.props } : {}), asm: true, h: 2.5 };
+    made = assemblyRecord(bom, cfg, { measure });
+  } else {
+    const rows = part?.configs?.rows || [];
+    if (!rows.length) return null;
+    const cols = Array.isArray(set.cols) ? set.cols
+      : parameterChoices(part).map((p) => p.name).filter((n) => new Set(rows.map((r) => (r.values[n] === undefined ? '–' : formatNumber(r.values[n])))).size > 1);
+    cfg = { cols: cols.slice(0, TABLE_MAX_COLS), ...(set.props?.length ? { props: set.props.slice(0, TABLE_MAX_COLS - Math.min(cols.length, TABLE_MAX_COLS)) } : {}), h: 2.5 };
+    made = configRecord(part, cfg, { measure });
+  }
+  const rec = made.rec;
+  if (!rec) return null;
+  const [W] = paperOf(drawing.sheet || 'a3', !!drawing.portrait);
+  const w = rec.cols.reduce((x, c) => x + c, 0), h = rec.rows.reduce((x, c) => x + c, 0);
+  const BORDER = 10, TITLE_H = 40;
+  return { kind: 'table', sheet: 's1', at: [Math.round((W - BORDER - w) * 1e4) / 1e4, Math.round((BORDER + TITLE_H + 4 + h) * 1e4) / 1e4], table: rec, cfg };
 }

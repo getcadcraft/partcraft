@@ -114,6 +114,15 @@ export function mountToolbar(ctx) {
    *  RUN_FIRST is looked up before the mode guards (as the if-chain was), RUN_CMDS after them (as the switch was). */
   const RUN_FIRST = {
     'view-save': () => ST.namedViews?.save(),   // 0.14 MW.160
+    'view-panel': () => ST.namedViews?.panel.toggle(),   // 0.16 MW.1132
+    'view-save-file': () => ST.namedViews?.saveFile(),
+    'view-load-file': () => ST.namedViews?.loadFile(),
+    'view-copy-from': () => ST.namedViews?.copyFrom(),
+    'view-style-shaded': () => ctx.displayStyle('shaded'),   // 0.16 ORS4.33
+    'view-style-plain': () => ctx.displayStyle('plain'),
+    'view-style-hidden': () => ctx.displayStyle('hidden'),
+    'view-style-wire': () => ctx.displayStyle('wire'),
+    'view-style-see': () => ctx.displayStyle('see'),
     'view-home': () => ST.homeView?.go(),   // MW.664
     'view-home-set': () => ST.homeView?.set(),
     'view-home-reset': () => ST.homeView?.reset(),
@@ -150,7 +159,7 @@ export function mountToolbar(ctx) {
     },
     'view-mass': () => { if (ST.mode === 'sketch' || ST.mode === 'drawing') { status(t('app.measure.mass_model_only')); return; } ST.measure.mass(); updateTools(); },
     'export-print': () => ctx.checkPrint(),
-    'export-geom': async () => { const GU = await import('./geom-check-ui.js'); return GU.openCheckGeometry({ ST, settings, persistSettings, status, built, ask, el }); },   // 0.14 MW.228: Check geometry
+    'export-geom': async () => { const GU = await import('./geom-check-ui.js'); return GU.openCheckGeometry({ ST, settings, persistSettings, status, built, ask, el, commit, exactOff }); },   // 0.14 MW.228: Check geometry
     'export-make-machining': () => ST.makeCheck.open('machining'),   // 0.14 MW.361
     'export-make-molding': () => ST.makeCheck.open('molding'),
     'export-nest': () => openNest(),
@@ -185,6 +194,8 @@ export function mountToolbar(ctx) {
   const RUN_CMDS = {
     'my-objects': () => myObjects().open(),   // 0.13 PO.3
     'deleted-items': () => ctx.deletedItems.open(),   // 0.14 MW.295
+    'rebuild-all': () => ctx.rebuildEverything(),   // 0.16 ORS4.35
+    'history-play': () => ctx.historyPlay.toggle(),
     'body-copy': () => ST.fixedBody.copy(),   // 0.15 MW.743
     'body-paste': () => ST.fixedBody.paste(),
     'body-save-part': () => ST.fixedBody.savePart(),
@@ -194,7 +205,7 @@ export function mountToolbar(ctx) {
     'link-save-back': () => ST.bimLink?.saveBack(),   // 0.10 SU.1814
     'new': () => (ST.designKind ? ST.designKind.onNew(ctx.newPart) : ctx.newPart()),   // 0.15 MW.392: then Part, Assembly or both
     'design-kind': () => ST.designKind?.openDialog(),
-    'close': () => ctx.newPart(true),   // 0.12 FX.666 (m-1711): close = back to an empty part (asks about unsaved changes)
+    'close': () => (ST.tabs?.on() ? ST.tabs.close() : ctx.newPart(true)),   // MW.1209: with several files open, Close closes the tab in front;   // 0.12 FX.666 (m-1711): close = back to an empty part (asks about unsaved changes)
     'std-part': () => ctx.openStandardPart(),
     'code-part': () => ctx.openPartFromCode(),   // 0.14 MW.454
     'documents': () => ctx.openVault(),   // 0.8 SU.1058 (vault-08)
@@ -223,6 +234,34 @@ export function mountToolbar(ctx) {
       if (bodies.length < (choice.includeReference || !out.reference ? 2 : 1)) { status(t('mw215.need_asm_or_bodies')); return; }
       const PUI = await import('./asm-print-ui.js');
       await PUI.openBodiesForPrinting({ el, ask, status, download }, { baseName: fileBase(), bodies, left: out.hidden || 0, reference: out.reference });
+    },
+    'export-print-copies': async () => {   // 0.16 MW.1113: the part (all shown bodies as one piece) on a plate, as many times as fit; an assembly does not take it
+      if (ST.mode === 'sketch') exitSketch();
+      await built();
+      const regen = ST.regen, B = await import('./bodies.js');
+      const R = await import('./refbody-ui.js'), choice = await R.askReference({ ask, el }, regen ? B.exportBodies(ST.part, regen).reference : 0);
+      if (!choice) return;
+      const out = regen ? B.exportBodies(ST.part, regen, choice) : { skip: [] }, left = new Set(out.skip);
+      const parts = (regen?.faceBody ? regen.bodies || [] : []).filter((b) => !left.has(b.id)).map((b) => B.bodyMesh(regen, b.id)).filter((m) => m && m.indices?.length);
+      let mesh = parts.length ? null : regen?.mesh;
+      if (parts.length) { const pos = [], idx = []; let o = 0; for (const m of parts) { for (const v of m.positions) pos.push(v); for (const i of m.indices) idx.push(i + o); o += m.positions.length / 3; } mesh = { positions: new Float32Array(pos), indices: new Uint32Array(idx) }; }
+      if (!mesh?.indices?.length) { status(t('mw1113.nothing')); return; }
+      const [UI, LM] = await Promise.all([import('./print-copies-ui.js'), import('./print-lists.js')]), name = ST.part.name || fileBase();
+      const own = LM.cleanPrinter(ST.part.printChoice?.printer);
+      for (let go = true; go;) {
+        go = false;
+        const r = await UI.openPrintCopies({ el, ask, status, download }, { baseName: fileBase(), name, mesh, printer: own, key: name });
+        if (r?.pick) {   // the window is modal: it closes, one click on a face of the part, then it opens again
+          status(t('mw1113.pick_prompt', { name }), true);
+          const normal = await new Promise((done) => {
+            const esc = (e) => { if (e.key === 'Escape' && ST.printCopiesPick) { ST.printCopiesPick = null; done(null); } };
+            ST.printCopiesPick = { done: (n) => { document.removeEventListener('keydown', esc, true); done(n); } };
+            document.addEventListener('keydown', esc, true);
+          });
+          if (normal) UI.setDown(normal);
+          go = true;
+        }
+      }
     },
     'export-print-overview': async () => {   // 0.15 MW.758: the bodies of a part (an assembly answers in asm-ui.js)
       if (ST.mode === 'sketch') exitSketch();
@@ -265,7 +304,8 @@ export function mountToolbar(ctx) {
       await PK.openPackInVolume({ el, ask, status, download, bed: () => settings.bed || null }, { baseName: fileBase(), entries: PK.bodyEntries(bodies) });
     },
     'export-fbx': () => ctx.exportMesh('fbx'),   // 0.13 ORS5.2 (fbx-partcraft.js over lib/fbx)
-    'export-obj': () => ctx.exportMesh('obj'), 'export-glb': () => ctx.exportMesh('glb'), 'export-ply': () => ctx.exportMesh('ply'), 'export-bdf': () => ctx.exportMesh('bdf'),   // 0.14 MW.169 (export-mesh.js)
+    'export-obj': () => ctx.exportMesh('obj'), 'export-glb': () => ctx.exportMesh('glb'), 'export-ply': () => ctx.exportMesh('ply'), 'export-wrl': () => ctx.exportMesh('wrl'), 'export-amf': () => ctx.exportMesh('amf'), 'export-scad': () => ctx.exportMesh('scad'),   // 0.16 MW.1087
+     'export-bdf': () => ctx.exportMesh('bdf'),   // 0.14 MW.169 (export-mesh.js)
     'export-ifc': () => ctx.exportIfc(),
     'export-usd': () => ctx.exportUsd(),   // 0.7 XF.8 (session usd)
     'export-brep': () => ctx.exportBrep(),   // 0.13 MW.3 (brep-file/write.js)
@@ -350,6 +390,7 @@ export function mountToolbar(ctx) {
     'shape-pyramid': () => newFeature('shape', { kind: 'pyramid' }),
     'shape-wedge': () => newFeature('shape', { kind: 'wedge' }),
     'shape-ellipsoid': () => newFeature('shape', { kind: 'ellipsoid' }),
+    'shape-dome': () => newFeature('shape', { kind: 'dome' }),   // 0.16 MW.1138
     'plane': (cmd) => newFeature(cmd, {}),
     'axis': (cmd) => newFeature(cmd, {}),
     'point': (cmd) => newFeature(cmd, {}),
@@ -376,6 +417,7 @@ export function mountToolbar(ctx) {
     'scalebody': (cmd) => newFeature(cmd, {}),
     'pathpattern': (cmd) => newFeature(cmd, {}),
     'split': (cmd) => newFeature(cmd, {}),   // 0.13 MW.16
+    'separate': (cmd) => newFeature(cmd, {}),   // 0.16 MW.1207
     'offsetbody': (cmd) => newFeature(cmd, {}),   // 0.15
     'removebody': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
     'envelope': (cmd) => newFeature(cmd, {}),   // 0.13 ORS4.28
@@ -431,6 +473,7 @@ export function mountToolbar(ctx) {
     // ORS4.11 dimensions and marks, ORS4.15 following the part (drawing-dims-ui.js)
     ...Object.fromEntries(['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'dimordinate', 'callout', 'centremark', 'centreline', 'boltcircle', 'modeldims', 'autocallouts', 'automarks', 'tidy', 'checkdrawing', 'updatedrawing', 'replacemodel'].map((k) => ['dr-' + k, (cmd) => ctx.drawingTool(cmd.slice(3))])),
     'dr-pdf': () => ctx.exportDrawing(),
+    'dr-print': () => ctx.printDrawing(),   // MW.1011
     'dr-svg': () => ctx.exportDrawing(null, '', 'svg'),   // MW.167: the sheet in the other formats
     'dr-dxf': () => ctx.exportDrawing(null, '', 'dxf'),
     'dr-dwg': () => ctx.exportDrawing(null, '', 'dwg'),
@@ -441,7 +484,7 @@ export function mountToolbar(ctx) {
     'export-dxf2000': () => ctx.exportDxf(undefined, true),   // DC.125
     'export-template': () => ctx.exportTemplate(),   // MW.61: template at full size over several pages
     'export-outline': () => ctx.exportOutline(),   // MW.231: SVG or DXF outline for a laser, with stencil bridges
-    'import-dxf': async () => { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'DXF', extensions: ['.dxf'] }] }); if (hf) await ctx.importDxf(hf); },   // DC.125 // i18n-ignore: a file type label the OS shows
+    'import-dxf': async () => { const [hf] = await ctx.fileHost.openFile({ types: [{ description: 'DXF, DWG', extensions: ['.dxf', '.dwg'] }] }); if (!hf) return; if (!/\.dwg$/i.test(hf.name)) await ctx.importDxf(hf); else if (await confirmDiscard()) await ctx.openFromHost(hf); },   // DC.125; MW.1075: a DWG goes the way Open takes it (flat curves: the sketch dialog; solids: a new part) // i18n-ignore: a file type label the OS shows
     'export-drawing': () => ctx.exportDrawing(),
     'sketch': () => startSketch(),
     'sketch-replane': () => startSketch('replane'),   // 0.13 ORS4.23: put the sketch on another plane or face
@@ -483,10 +526,11 @@ export function mountToolbar(ctx) {
     'select-sharp': () => ctx.selectSharp(),
     'select-free': (cmd) => ctx.editAct(cmd),   // 0.14 MW.539
     'select-surplus': (cmd) => ctx.editAct(cmd),
+    'face-sketch': () => ST.faceSketch?.command(),   // 0.16 MW.1017
     'asm-new': () => ctx.enterAssembly(),
     'asm-back': () => ctx.backToAssembly(),
     'asm-insert-copy': () => ctx.asmInsertCopy(),
-    'asm-insert-file': () => { ui.insertFile.click(); },
+    'asm-insert-file': () => { if (ST.asmBatch) status(t('app.asm.many.busy'), true); else ui.insertFile.click(); },   // MW.1019
     'asm-insert-sub': () => ST.asmLinks.pickInsert(),   // ORS4.4
     'asm-place': () => ST.placer.toggle(),   // 0.14 MW.281
     'asm-couple': () => ST.asmLinks.couplingDialog(),   // ORS4.4
@@ -498,6 +542,7 @@ export function mountToolbar(ctx) {
     'asm-group': () => ST.groupsUi?.start([]),   // 0.14 MW.366: Rigid group
     'asm-check': () => ctx.asmCheck(),
     'asm-clearance': () => { ST.asmClear.toggle(); updateTools(); },   // 0.14 MW.174
+    'asm-near': () => { ST.asmNear.toggle(); updateTools(); },   // 0.16 MW.1196
     'asm-socket-reach': () => { ST.socketReach.toggle(); updateTools(); },   // 0.14 MW.121
     'asm-stackup': () => { ST.stackup.toggle(); updateTools(); },
     'asm-motion': () => { ST.motion.toggle(); updateTools(); },
@@ -506,6 +551,7 @@ export function mountToolbar(ctx) {
     'asm-simplify': () => { ST.asmSimplify.toggle(); updateTools(); },   // 0.14 MW.154
     'asm-envelope': () => { ST.asmEnvelope.toggle(); updateTools(); },   // 0.15 MW.632
     'asm-cut': () => { if (ST.mode === 'assembly') ST.cuts.start(); },   // MW.782
+    'asm-mount': () => { if (ST.mode === 'assembly') ST.mountUi.open(); },   // MW.1082
     'asm-fasteners': () => { ST.asmFasteners.toggle(); updateTools(); },   // 0.14 MW.142
     'asm-stacks': () => { ST.asmStacks.toggle(); updateTools(); },   // 0.15 MW.747
     'asm-edit': () => ctx.asmEditPart(),

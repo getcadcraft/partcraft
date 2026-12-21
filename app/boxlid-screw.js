@@ -13,13 +13,27 @@
  */
 import { boltSolid } from './threads.js';
 
-export const BOXLID_GRIPS = ['plain', 'knurl', 'flats'];
+export const BOXLID_GRIPS = ['plain', 'knurl', 'flats', 'notches'];   // 0.16: notches = finger notches (round lids)
 export const SCREW_FORM = 'trapezoid-45';
-export const SCREW_DEFAULTS = { turns: 2.5, ring: false, ringWall: 2, grip: 'plain', flats: 6 };
+export const SCREW_DEFAULTS = { turns: 2.5, ring: false, ringWall: 2, grip: 'plain', flats: 6, notchW: 10, notchD: 1.5 };
 /** The screw-only fields: written to a file only with the screw style (an older reader refuses the style). */
-export const SCREW_KEYS = ['pitch', 'threadDepth', 'turns', 'ring', 'ringWall', 'grip', 'flats'];
+export const SCREW_KEYS = ['pitch', 'threadDepth', 'turns', 'ring', 'ringWall', 'grip', 'flats', 'notches', 'notchW', 'notchD'];
 export const autoScrewPitch = (dia) => (dia <= 40 ? 2 : dia <= 80 ? 3 : 4);
 const COLLAR_WALL = 0.6, OVERLAP = 0.3, MIN_CORE = 1;
+
+/** The finger notches' count when none is typed: one per about 18 mm of the rim's edge, at least 4. */
+export const defaultNotches = (rim) => Math.max(4, Math.round(2 * Math.PI * rim / 18));
+/** The finger-notch numbers of a round plate of radius `rim` whose thread stands on radius `keep`: { n, w, d, rc } or { error: [key, values] }. Only for grip 'notches'. */
+export function notchDims(f, rim, keep) {
+  const n = f.notches ?? defaultNotches(rim), w = f.notchW ?? SCREW_DEFAULTS.notchW, d = f.notchD ?? SCREW_DEFAULTS.notchD;
+  if (!(Number.isInteger(n) && n >= 3 && n <= 48 && Number.isFinite(w) && w > 0 && Number.isFinite(d) && d > 0)) return { error: ['boxlid.err.notch_size'] };
+  const maxN = Math.floor(0.85 * 2 * Math.PI * rim / w + 1e-9);
+  if (n > maxN) return { error: ['boxlid.err.notch_many', { max: Math.max(0, maxN) }] };
+  const maxD = rim - keep - 0.4;
+  if (d > maxD + 1e-9) return { error: ['boxlid.err.notch_depth', { max: +Math.max(0, maxD).toPrecision(4) }] };
+  if (!(d < w / 2)) return { error: ['boxlid.err.notch_deep', { max: +(w / 2).toPrecision(4) }] };
+  return { n, w, d, rc: (w * w / 4 + d * d) / (2 * d) };
+}
 
 /** The profile over one pitch as (u, r) corners, crest first, with `r0` the minor radius (the crest of a socket's ridge). */
 export function screwCorners(pitch, depth, rMinor) {
@@ -107,6 +121,18 @@ export function gripOutline(M, T, outline, f, keep = 0) {
     const n = f.flats ?? SCREW_DEFAULTS.flats, rp = span / 2, ap = Math.min(rp, Math.max(rp * (1 + Math.cos(Math.PI / n)) / 2, keep + 0.4)), rc = ap / Math.cos(Math.PI / n);
     const pts = Array.from({ length: n }, (_, i) => { const a = Math.PI / n + 2 * Math.PI * i / n; return [cx + rc * Math.cos(a), cy + rc * Math.sin(a)]; });
     return T(outline.intersect(T(new M.CrossSection([pts], 'Positive'))));
+  }
+  if (grip === 'notches') {
+    // finger notches: a circle through two rim points `w` apart and `d` inside the rim at the middle, n evenly spaced; the first on +x
+    // (half a step on when a tether strip lies on +x, so a ridge sits there)
+    const rim = span / 2, nd = notchDims(f, rim, keep);
+    if (nd.error) throw new Error(nd.error[0]);
+    const seg = 48, cuts = [], off0 = f.tether ? Math.PI / nd.n : 0;
+    for (let k = 0; k < nd.n; k++) {
+      const a = off0 + 2 * Math.PI * k / nd.n, rho = rim - nd.d + nd.rc;
+      cuts.push(T(T(M.CrossSection.circle(nd.rc, seg)).translate([cx + rho * Math.cos(a), cy + rho * Math.sin(a)])));
+    }
+    return T(outline.subtract(T(M.CrossSection.union(cuts))));
   }
   // knurl: about one groove every 2.5 mm of edge, 0.8 mm deep (less on a small plate)
   const polys = outline.toPolygons().map((p) => p.map(([x, y]) => [x - cx, y - cy]));

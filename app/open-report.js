@@ -168,11 +168,23 @@ export function reportFromImport({ name, size, read, lines = [], rep, box = null
   return r;
 }
 
+/** MW.1210: the report of an IGES or STEP file read with exact surfaces (convert/exact.js): the faces that came in, the count left out, and the line that says so.
+ *  r: exactFromEngine's answer; lines: [{ text }] one per kind left out; t: the language system. */
+export function reportFromExact({ name, size, format, r, lines = [], t: tr }) {
+  const left = (r.left || []).reduce((n, x) => n + x.n, 0);
+  const rep = newReport({ format, name, size, unit: 'mm' });
+  setCount(rep, 'bodies', r.solids); setCount(rep, 'faces', r.faces);
+  addItem(rep, left ? 'warning' : 'note', 'exact.read', tr('openreport.exact_line', { n: r.faces, m: left }));
+  for (const x of lines) addItem(rep, 'warning', 'exact.left_out', x);
+  rep.check = { closed: r.solids, open: 0, openEdges: 0, flipped: 0, box: null };
+  return rep;
+}
+
 /** A DXF read as a sketch (the dialog and the command line): what came in (`rep` of importSketch), what was skipped, the layers left off.
  *  info: describeDxf's answer; off: [{ name, count }] layers not brought in; unit: the unit picked, or 'auto'; t: the language system. */
-export function reportFromDxf({ name, size, info, rep, off = [], unit = 'auto', t: tr }) {
+export function reportFromDxf({ format = 'DXF', name, size, info, rep, off = [], unit = 'auto', t: tr }) {
   const m = rep.made, skipped = Object.entries(rep.skipped);
-  return reportFromLists({ format: 'DXF', version: info.version || '', name, size, unit: unit === 'auto' ? info.unit.key || null : unit }, {
+  return reportFromLists({ format, version: info.version || '', name, size, unit: unit === 'auto' ? info.unit.key || null : unit }, {
     counts: { sketches: 1, lines: m.line, arcs: m.arc, circles: m.circle, splines: m.spline, points: m.point },
     warnings: skipped.length ? [tr('dxf.sk.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })] : [],
     notes: [...off.map((l) => tr('openreport.layer_off', { name: l.name, n: l.count })), ...rep.notes.map((n) => tr(n.key, { ...n.vars, dev: n.vars.dev !== undefined ? n.vars.dev.toPrecision(2) : '' })),

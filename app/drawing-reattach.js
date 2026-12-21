@@ -20,7 +20,7 @@ const best = (list, score, tol) => { let b = null, s = tol; for (const x of list
 /** The anchor of the part as it is now that stands where stored anchor `a` stood, or null. tol in mm. */
 export function findAnchor(ix, a, tol = 0.1, viewDir = null) {
   let c = null;
-  if (a.k === 'uv') return null;
+  if (a.k === 'uv' || a.k === 'sk') return null;   // MW.1057: nothing of the part stands where a drawn shape's point stood
   if (a.k === 'ring') {
     const holes = a.holes.map((h) => findAnchor(ix, h, tol, viewDir));
     return holes.every(Boolean) ? { k: 'ring', holes, o: a.o, n: a.n, r: a.r } : null;
@@ -47,16 +47,21 @@ export function findAnchor(ix, a, tol = 0.1, viewDir = null) {
   return r ? A.stored(r) : null;
 }
 
-/** Every anchor-holding thing of a drawing that can be lost: [{ kind, item, refs(): anchors, set(i, anchor), view }]. */
-function holders(drawing) {
+/**
+ * Every anchor-holding thing of a drawing that can be lost: [{ id, kind, item, refs(): anchors, set(i, anchor, at?), view }].
+ * `all` also lists symbols and leaders that hold nothing yet (they gain an anchor by hand); the sheet-wide edge symbol never holds one.
+ */
+function holders(drawing, all = false) {
   const out = [];
-  for (const item of drawing.dims || []) out.push({ item, list: 'dims', view: item.view, model: item.type === 'model', get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
-  for (const item of drawing.marks || []) out.push({ item, list: 'marks', view: item.view, get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
-  for (const s of drawing.ordinates || []) out.push({ item: s, list: 'ordinates', view: s.view, get: () => [s.origin, ...s.points], set: (i, a) => { if (i === 0) s.origin = a; else s.points[i - 1] = a; } });
-  for (const n of drawing.notes || []) if (n.ref) out.push({ item: n, list: 'notes', view: n.view, get: () => [n.ref], set: (i, a) => { n.ref = a; delete n.at; } });
-  for (const n of (drawing.items || []).filter((q) => q.kind === 'leader' && q.ref)) out.push({ item: n, list: 'items', view: n.view, get: () => [n.ref], set: (i, a) => { n.ref = a; } });
+  for (const item of drawing.dims || []) out.push({ id: item.id, item, list: 'dims', view: item.view, model: item.type === 'model', get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
+  for (const item of drawing.marks || []) out.push({ id: item.id, item, list: 'marks', view: item.view, get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
+  for (const s of drawing.ordinates || []) out.push({ id: s.id, item: s, list: 'ordinates', view: s.view, get: () => [s.origin, ...s.points], set: (i, a) => { if (i === 0) s.origin = a; else s.points[i - 1] = a; } });
+  for (const n of drawing.notes || []) if (n.ref || (all && n.view && !(n.kind === 'edge' && n.general))) out.push({ id: n.id, item: n, list: 'notes', view: n.view, get: () => [n.ref], set: (i, a, at) => { n.ref = a; if (at) n.at = at; else delete n.at; } });
+  for (const n of (drawing.items || []).filter((q) => q.kind === 'leader' && (q.ref || (all && q.view)))) out.push({ id: n.id, item: n, list: 'items', view: n.view, get: () => [n.ref], set: (i, a, at) => { n.ref = a; if (at) n.at = at; } });
   return out;
 }
+/** The holder with this id (a dimension, center mark, ordinate series, symbol or leader note) or null. */
+export function holderById(drawing, id) { return holders(drawing, true).find((q) => q.id === id) || null; }
 const lostOf = (hd, model, map, data) => {
   if (hd.model) { const g = measureDim(hd.item, model, map, data); return !g || g.lost ? [0] : []; }
   const refs = hd.get();

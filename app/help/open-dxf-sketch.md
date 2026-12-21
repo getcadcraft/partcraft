@@ -1,5 +1,5 @@
 ---
-title: Open a DXF drawing as a sketch
+title: Open a DXF or DWG drawing as a sketch
 summary: Bring a DXF drawing into the open part as a sketch on the plane you choose, or keep its heights and get curves in space; the unit comes from the file or your own choice, and you are told what is approximated and what is left out.
 section: tasks
 order: 91
@@ -10,17 +10,22 @@ A DXF drawing opens in PartCraft as a **sketch**: the lines, arcs, circles, poly
 
 ## Open the file
 
-1. Open or start a part. In the File group open the {{ui:Import}} menu and choose {{ui:Open DXF}}. Or choose {{ui:Open}} and pick a `.dxf` file, or drop one on the 3D view.
+1. Open or start a part. In the File group open the {{ui:Import}} menu and choose {{ui:Open DXF}}. Or choose {{ui:Open}} and pick a `.dxf` file, or drop one on the 3D view. A `.dwg` with only flat linework opens the same way, in the same dialog, and so does {{ui:Open DXF}} on a `.dwg`. A DWG that also holds solids goes to [Open a DWG or DXF with 3D content](topic:open-dwg-3d), where **Open as a sketch** takes its flat curves instead.
 2. Choose the **Sketch plane**: Front, Top or Right. If you picked a flat face, or selected a reference plane, that is offered too.
 3. Check the **Drawing unit**. The first choice is the unit the file names, for example inches. A file that names none is read as millimeters, and the dialog says so. Pick another unit if that is wrong; the **Size** line shows the result in millimeters.
-4. If the drawing has several layers, tick the ones to bring in. Layers that are off or frozen in the file start unticked.
-5. **Join ends closer than** says how far apart two ends may be and still become one point, in millimeters. The default is 0.01. A loop closes only where its ends join.
-6. Read the summary. It lists what comes in, what is left out, and whether the curves close into loops. Tick **Put curves that do not close into construction geometry** to keep stray lines (leaders, center lines) out of the way of the loops.
-7. Choose {{ui:Add as a sketch}}. One Sketch feature is added to the part, one undo step. Select it and choose {{ui:Extrude}}.
+4. Choose **Place**: **As drawn** keeps the coordinates the file has; **By its middle on 0, 0** puts the middle of the drawing's bounds on the sketch origin; **By its lower left corner on 0, 0** puts the smallest x and y on the origin, ready to extrude from the corner. The bounds are those of the layers you tick, after the unit, and every curve moves together, construction geometry too. When the drawing moves, the summary says "Moved by X, Y mm". Place is not offered with **Keep heights**: those curves stay where the file has them.
+5. If the drawing has several layers, tick the ones to bring in. Layers that are off or frozen in the file start unticked.
+6. **Join ends closer than** says how far apart two ends may be and still become one point, in millimeters. The default is 0.01. A loop closes only where its ends join.
+7. Read the summary. It lists what comes in, what is left out, and whether the curves close into loops. Tick **Put curves that do not close into construction geometry** to keep stray lines (leaders, center lines) out of the way of the loops.
+8. Choose {{ui:Add as a sketch}}. One Sketch feature is added to the part, one undo step. Select it and choose {{ui:Extrude}}.
 
 Opening a DXF never replaces the part: it only adds a sketch. In an assembly or a drawing sheet, go back to a part first.
 
 To cut the shapes on a router or mill you do not have to extrude them: see [Cut a name plate straight from a drawing](topic:cut-from-a-drawing).
+
+## Place the drawing
+
+A drawing often sits far from 0, 0 (a site plan at its survey coordinates, a part drawn in the middle of a sheet). **Place** moves the whole drawing as one piece before it is added. The move is worked from the bounds of the curves that come in, arcs and circles included, so a corner at 0, 0 is the drawing's real corner. Changing the unit changes the move with it. Choose **As drawn** to get exactly the file's coordinates.
 
 ## What is read
 

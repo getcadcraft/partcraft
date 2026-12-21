@@ -54,12 +54,22 @@ export const undercutLimit = (alphaDeg) => 2 * GEAR_RACK.addendum / Math.sin(alp
 /** 0.14 MW.461: the shaft hole of an external gear or a face coupling. `bore` is the shaft's diameter; boreShape 'round' | 'd' | 'dd';
  *  D: `flat` is the distance from the flat to the far side of the shaft (the flat stays as typed; the round part and the far side take boreClear);
  *  double D: `flat` is across the two flats (each flat moves out by boreClear). Round ignores boreClear (older files unchanged). */
-export const BORE_SHAPES = ['round', 'd', 'dd'];
+export const BORE_SHAPES = ['round', 'd', 'dd', 'spline'];
 export const boreShapeOf = (p) => (BORE_SHAPES.includes(p.boreShape) ? p.boreShape : 'round');
 /** The hole's round radius (mm) and, for a D / double D, where its flat(s) sit on x. */
+/** 0.16 MW.1116: the splined bore's count and root diameter as typed (defaults: 25 splines, a root at 0.9 of the bore). */
+export const splineCount = (p) => p.splines ?? 25;
+export const splineRootOf = (p) => p.splineRoot ?? 0.9 * (p.bore || 0);
+/** 0.16 MW.1116: the 2N corners of a splined hole, counter-clockwise, each [x, y, angle in [0, 2π)]. The shaft is a star of 2N straight sides, tips on D/2 and valleys on d/2
+ *  (`splineRoot`); the hole is that star moved out by `boreClear` along the radius. A groove of the hole (a far corner) faces +x. Shared by the mesh kernel, Exact Solids and the pulley cutter. */
+export function splineStar(p) {
+  const N = splineCount(p), c = p.boreClear || 0, R = (p.bore || 0) / 2 + c, r = splineRootOf(p) / 2 + c, TAU = 2 * Math.PI;
+  return Array.from({ length: 2 * N }, (_, i) => { const a = i * Math.PI / N, rr = i % 2 ? r : R; return [rr * Math.cos(a), rr * Math.sin(a), a - Math.floor(a / TAU) * TAU]; });
+}
 export function boreHole(p) {
   const sh = boreShapeOf(p), bR = (p.bore || 0) / 2;
   if (sh === 'round' || !(bR > 0)) return { shape: 'round', r: bR, xf: null };
+  if (sh === 'spline') return { shape: 'spline', r: bR + (p.boreClear || 0), xf: null };
   const c = p.boreClear || 0, r = bR + c;
   return { shape: sh, r, xf: sh === 'd' ? -bR + (p.flat || 0) : (p.flat || 0) / 2 + c };
 }
@@ -68,6 +78,7 @@ export function boreLoop(p, res) {
   const h = boreHole(p), TAU = 2 * Math.PI, n = Math.max(8, Math.round(res));
   const pt = (r, a) => { const th = a - Math.floor(a / TAU) * TAU; return [r * Math.cos(a), r * Math.sin(a), th]; };
   if (h.shape === 'round') return Array.from({ length: n }, (_, i) => pt(h.r, i * TAU / n));
+  if (h.shape === 'spline') return splineStar(p);
   const tf = Math.acos(Math.max(-1, Math.min(1, h.xf / h.r)));
   // an arc from a0 to a1 with a vertex at every quarter turn inside it, so the far side and the widest points are exact
   const arc = (a0, a1) => {
@@ -84,7 +95,12 @@ function boreProblem(p, wallR) {
   const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!BORE_SHAPES.includes(p.boreShape ?? 'round')) return ['gear.err.bore_shape'];
   if (!fin(p.boreClear ?? 0, 0, 5)) return ['gear.err.bore_clear'];
-  if (boreShapeOf(p) !== 'round' && (p.bore || 0) > 0 && !(fin(p.flat, 1e-6, 1e6) && p.flat < p.bore)) return ['gear.err.bore_flat'];
+  if (boreShapeOf(p) === 'spline' && (p.bore || 0) > 0) {   // 0.16 MW.1116
+    if (!(Number.isInteger(splineCount(p)) && splineCount(p) >= 4 && splineCount(p) <= 60)) return ['gear.err.spline_count'];
+    const d = splineRootOf(p);
+    if (!(typeof d === 'number' && Number.isFinite(d) && d > p.bore / 2 && d < p.bore)) return ['gear.err.spline_root'];
+  }
+  if (boreShapeOf(p) !== 'round' && boreShapeOf(p) !== 'spline' && (p.bore || 0) > 0 && !(fin(p.flat, 1e-6, 1e6) && p.flat < p.bore)) return ['gear.err.bore_flat'];
   const h = boreHole(p);
   if (h.r >= wallR) return ['gear.err.bore'];
   return null;
@@ -696,6 +712,75 @@ export function ratchetOutline(p, res = 64) {
   for (let k = 0; k < q.n; k++) { const c = Math.cos(k * pitch), s = Math.sin(k * pitch); for (const [x, y] of tooth) pts.push([x * c - y * s, x * s + y * c]); }
   if ((p.hand ?? 'right') === 'left') return pts;
   return pts.map(([x, y]) => [x, -y]).reverse();
+}
+
+/**
+ * MW.1072: the same outline as exact pieces, for the Exact Solids build: segments in the form tube-profile.js uses ({ type: 'line', a, b } or
+ * { type: 'arc', c, r, a, mid, b }, each with an `id`), counter-clockwise, closed (every piece ends where the next begins). Per tooth: the tip land
+ * (an arc on the outside circle, none when the land is 0), the steep face (a line), the root fillet (an arc, none when its radius is 0), an arc on
+ * the root circle when the back follows it, and the straight back. Same numbers as ratchetTooth; call ratchetProblem first. No `res`.
+ */
+export function ratchetSegs(p) {
+  const q = ratchetNums(p), r = ratchetFillet(q, 64);
+  if (r === null) return null;
+  const { Ro, n, h, g, land } = q, Rr = Ro - h, pitch = TAU / n, beta = land / (2 * Ro);
+  const P = [Ro * Math.cos(beta), Ro * Math.sin(beta)], er = [Math.cos(beta), Math.sin(beta)], et = [-er[1], er[0]];
+  const d = [-Math.cos(g) * er[0] - Math.sin(g) * et[0], -Math.cos(g) * er[1] - Math.sin(g) * et[1]];
+  const nn = [Math.cos(g) * et[0] - Math.sin(g) * er[0], Math.cos(g) * et[1] - Math.sin(g) * er[1]];
+  const P0 = [P[0] + r * nn[0], P[1] + r * nn[1]], pd = P0[0] * d[0] + P0[1] * d[1], disc = pd * pd - (P0[0] ** 2 + P0[1] ** 2 - (Rr + r) ** 2);
+  const tt = -pd - Math.sqrt(disc), C = [P0[0] + tt * d[0], P0[1] + tt * d[1]];
+  const A = [Ro * Math.cos(pitch - beta), Ro * Math.sin(pitch - beta)], thA = pitch - beta;
+  const thT = Math.atan2(C[1], C[0]), thU = thA - Math.acos(Math.min(1, Rr / Ro));
+  const aF = Math.atan2(-nn[1], -nn[0]), aT = thT + Math.PI, sweepT = wrap(aF - aT);
+  const polar = (c, rad, a) => [c[0] + rad * Math.cos(a), c[1] + rad * Math.sin(a)];
+  const arc = (c, rad, a0, sweep, id) => ({ type: 'arc', c, r: rad, a: polar(c, rad, a0), mid: polar(c, rad, a0 + sweep / 2), b: polar(c, rad, a0 + sweep), id });   // sweep > 0 counter-clockwise
+  const tooth = [];   // the pieces of the tooth at tip 0, in order; ends are fixed up when the teeth are joined
+  if (land > 0) tooth.push(arc([0, 0], Ro, -beta, 2 * beta, 'tip'));
+  const foot = [P[0] + tt * d[0], P[1] + tt * d[1]];
+  tooth.push({ type: 'line', a: P, b: foot, id: 'flank' });
+  if (thU > thT + 1e-9) {   // few teeth: fillet, root circle, back
+    if (r > 0 && sweepT > 1e-9) tooth.push(arc(C, r, aF, -sweepT, 'fillet'));
+    tooth.push(arc([0, 0], Rr, thT, thU - thT, 'root'));
+    tooth.push({ type: 'line', a: polar([0, 0], Rr, thU), b: A, id: 'back' });
+  } else if (r > 0) {
+    const vx = A[0] - C[0], vy = A[1] - C[1], D = Math.hypot(vx, vy), u = [vx / D, vy / D];
+    let w = [-u[1], u[0]];
+    if (w[0] * C[0] + w[1] * C[1] > 0) w = [-w[0], -w[1]];
+    const c = r / D, s = Math.sqrt(1 - c * c), S = [C[0] + r * (c * u[0] + s * w[0]), C[1] + r * (c * u[1] + s * w[1])];
+    const sweepS = wrap(aF - Math.atan2(S[1] - C[1], S[0] - C[0]));
+    tooth.push(arc(C, r, aF, -sweepS, 'fillet'));
+    tooth.push({ type: 'line', a: S, b: A, id: 'back' });
+  } else tooth.push({ type: 'line', a: foot, b: A, id: 'back' });
+  const turn = (pt, a) => [pt[0] * Math.cos(a) - pt[1] * Math.sin(a), pt[0] * Math.sin(a) + pt[1] * Math.cos(a)];
+  const all = [];
+  for (let k = 0; k < n; k++) for (const s of tooth) {
+    const o = { type: s.type, a: turn(s.a, k * pitch), b: turn(s.b, k * pitch), id: `${s.id}:${k}` };
+    if (s.type === 'arc') Object.assign(o, { c: turn(s.c, k * pitch), r: s.r, mid: turn(s.mid, k * pitch) });
+    all.push(o);
+  }
+  const m = all.length;
+  for (let i = 0; i < m; i++) all[i].b = all[(i + 1) % m].a;   // closed exactly
+  if ((p.hand ?? 'right') === 'left') return all;
+  const fl = (pt) => [pt[0], -pt[1]];
+  return all.map((s) => {
+    const o = { ...s, a: fl(s.b), b: fl(s.a) };
+    if (s.type === 'arc') Object.assign(o, { c: fl(s.c), mid: fl(s.mid) });
+    return o;
+  }).reverse();
+}
+
+/** MW.1072: the shaft hole as exact pieces, counter-clockwise, the flat on +x: a whole circle, or arcs ('bore', 'bore2') and lines ('boreflat', 'boreflat2') for a D / double D. */
+export function boreSegs(p) {
+  const h = boreHole(p);
+  if (!(h.r > 0)) return null;
+  if (h.shape === 'round') return [{ type: 'circle', c: [0, 0], r: h.r, id: 'bore' }];
+  if (h.shape === 'spline') { const s = splineStar(p); return s.map((q, i) => ({ type: 'line', a: [q[0], q[1]], b: [s[(i + 1) % s.length][0], s[(i + 1) % s.length][1]], id: 'bore' + i })); }   // 0.16 MW.1116
+  const pt = (a) => [h.r * Math.cos(a), h.r * Math.sin(a)];
+  const tf = Math.acos(Math.max(-1, Math.min(1, h.xf / h.r)));
+  const arc = (a0, a1, id) => ({ type: 'arc', c: [0, 0], r: h.r, a: pt(a0), mid: pt((a0 + a1) / 2), b: pt(a1), id });
+  if (h.shape === 'd') { const a = arc(tf, TAU - tf, 'bore'); return [a, { type: 'line', a: a.b, b: a.a, id: 'boreflat' }]; }
+  const a1 = arc(tf, Math.PI - tf, 'bore'), a2 = arc(Math.PI + tf, TAU - tf, 'bore2');
+  return [a1, { type: 'line', a: a1.b, b: a2.a, id: 'boreflat2' }, a2, { type: 'line', a: a2.b, b: a1.a, id: 'boreflat' }];
 }
 
 /** Why a ratchet wheel cannot be: [key, vars] or null. */

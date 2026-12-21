@@ -16,13 +16,26 @@
  *   { k:'ring', holes:[3+ 'c'], o, n, r } the circle through the centers of a ring of holes (a bolt circle, MW.165)
  *   { k:'uv', uv:[u,v] }                  a point of the view itself (flat pattern, aligned section, unnamed mesh): it holds
  *                                         only while a drawn line still passes through it
+ *   { k:'il', uv:[[u,v],[u,v]], item?, seg? }   MW.1011: a straight line drawn in the view. With `item`: side `seg` of a line
+ *                                         the person drew on the view (it is followed when moved, lost when deleted);
+ *                                         without: a drawn line that is no edge of the part, held while it is still drawn
+ *   { k:'sk', item, i, uv:[u,v], r? }     MW.1057: point `i` of a shape the person drew on the view (item 'a<n>'); `uv` is where it
+ *                                         was when attached (drawn when the shape is gone), `r` the radius when the shape is a circle.
+ *                                         i: a line, polyline, rectangle: its vertices 0..n-1 (a rectangle: the four corners in
+ *                                         order lower-left, lower-right, upper-right, upper-left, as typed); 1000+j the middle of side j
+ *                                         (side j runs from vertex j to j+1); a circle: 0 its center. It follows the shape when moved
+ *                                         and is lost when the shape is deleted, is no longer on this view, or has no such point.
+ *   { k:'fc', c:[u,v], r, arc? }          MW.1109: a circle (or, with arc, an arc) of a flat pattern view: held while the flat pattern still has
+ *                                         one with that center and radius within 0.01 mm (read from the pattern's own segments)
+ *   { k:'fb', uv:[[u,v],[u,v]], no? }     MW.1109: a straight bend line of a flat pattern view: held while a bend with those ends, or the
+ *                                         bend with that number, is still there
  * p, o, n, a, b, d, side are model coordinates (mm) as they were when attached or last accepted (Update drawing).
  */
 import * as V from './vec.js';
 import { onOneCircle, MAX_RING } from './drawing-bolt-circle.js';   // MW.165
 
 const dist = (a, b) => V.len(V.sub(a, b));
-const KINDS = ['v', 'm', 'l', 'c', 'q', 'on', 'axis', 'ring', 'uv'];
+const KINDS = ['v', 'm', 'l', 'c', 'q', 'on', 'axis', 'ring', 'uv', 'il', 'sk', 'fc', 'fb'];
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const r3d = (p) => p.map(r6);
 
@@ -170,6 +183,10 @@ export function storedPoint(a, viewDir = null) {
 /** The anchor as the file keeps it. */
 export function stored(a) {
   if (a.k === 'uv') return { k: 'uv', uv: [r6(a.uv[0]), r6(a.uv[1])] };
+  if (a.k === 'il') return { k: 'il', uv: a.uv.map((p) => [r6(p[0]), r6(p[1])]), ...(a.item ? { item: a.item, seg: a.seg } : {}) };
+  if (a.k === 'fc') return { k: 'fc', c: [r6(a.c[0]), r6(a.c[1])], r: r6(a.r), ...(a.arc ? { arc: true } : {}) };
+  if (a.k === 'fb') return { k: 'fb', uv: a.uv.map((p) => [r6(p[0]), r6(p[1])]), ...(a.no ? { no: a.no } : {}) };
+  if (a.k === 'sk') return { k: 'sk', item: a.item, i: a.i, uv: [r6(a.uv[0]), r6(a.uv[1])], ...(a.r > 0 ? { r: r6(a.r) } : {}) };
   if (a.k === 'v') return { k: 'v', faces: [...a.faces], p: r3d(a.p) };
   if (a.k === 'ring') return { k: 'ring', holes: a.holes.map(stored), o: r3d(a.o), n: r3d(a.n), r: r6(a.r) };
   if (a.k === 'm') return { k: 'm', faces: [...a.faces], p: r3d(a.p) };
@@ -189,6 +206,23 @@ const NAME = (s) => typeof s === 'string' && s.length > 0 && s.length <= 300 && 
 export function readAnchor(a) {
   if (!a || typeof a !== 'object' || !KINDS.includes(a.k)) return null;
   if (a.k === 'uv') return vec(a.uv, 2) ? { k: 'uv', uv: [...a.uv] } : null;
+  if (a.k === 'il') {   // MW.1011
+    if (!Array.isArray(a.uv) || a.uv.length !== 2 || !a.uv.every((p) => vec(p, 2)) || Math.hypot(a.uv[1][0] - a.uv[0][0], a.uv[1][1] - a.uv[0][1]) <= 1e-9) return null;
+    const line = { k: 'il', uv: a.uv.map((p) => [...p]) };
+    if (a.item === undefined) return line;
+    return typeof a.item === 'string' && /^a[1-9]\d{0,8}$/.test(a.item) && Number.isInteger(a.seg) && a.seg >= 0 && a.seg < 10000 ? { ...line, item: a.item, seg: a.seg } : null;
+  }
+  if (a.k === 'fc') return vec(a.c, 2) && finite(a.r) && a.r > 0 ? { k: 'fc', c: [...a.c], r: a.r, ...(a.arc ? { arc: true } : {}) } : null;   // MW.1109
+  if (a.k === 'fb') {   // MW.1109
+    if (!Array.isArray(a.uv) || a.uv.length !== 2 || !a.uv.every((p) => vec(p, 2)) || Math.hypot(a.uv[1][0] - a.uv[0][0], a.uv[1][1] - a.uv[0][1]) <= 1e-9) return null;
+    if (a.no !== undefined && !(Number.isInteger(a.no) && a.no > 0 && a.no < 100000)) return null;
+    return { k: 'fb', uv: a.uv.map((p) => [...p]), ...(a.no !== undefined ? { no: a.no } : {}) };
+  }
+  if (a.k === 'sk') {   // MW.1057
+    if (typeof a.item !== 'string' || !/^a[1-9]\d{0,8}$/.test(a.item) || !Number.isInteger(a.i) || a.i < 0 || a.i >= 11000 || !vec(a.uv, 2)) return null;
+    if (a.r !== undefined && !(finite(a.r) && a.r > 0)) return null;
+    return { k: 'sk', item: a.item, i: a.i, uv: [...a.uv], ...(a.r !== undefined ? { r: a.r } : {}) };
+  }
   if (a.k === 'ring') {   // MW.165
     if (!Array.isArray(a.holes) || a.holes.length < 3 || a.holes.length > MAX_RING || !vec(a.o, 3) || !vec(a.n, 3) || !finite(a.r) || a.r <= 0) return null;
     const holes = a.holes.map((h) => (h?.k === 'c' ? readAnchor(h) : null));
@@ -318,11 +352,32 @@ export function pickAnchor(cand, uv, tol, want = ['point', 'circle', 'line']) {
       const across = Math.abs((uv[0] - mid[0]) * (a.pts[1][1] - a.pts[0][1]) - (uv[1] - mid[1]) * (a.pts[1][0] - a.pts[0][0])) / len;
       const along = Math.abs((uv[0] - mid[0]) * (a.pts[1][0] - a.pts[0][0]) + (uv[1] - mid[1]) * (a.pts[1][1] - a.pts[0][1])) / len;
       const d = along <= len / 2 + tol && across <= a.anchor.r + tol ? Math.min(s.d, tol) : s.d;
-      take(d, 0, 0, { type: 'axis', anchor: a.anchor, uv: s.q });
+      take(d, 0, 0, { type: 'axis', anchor: a.anchor, uv: s.q, pts: a.pts });
     }
     if (best) return best;
   }
   return null;
+}
+
+/**
+ * MW.1136: a click in empty space in line with a straight edge, past its end → the same pick a direct click on that edge gives
+ * (same anchor, `carried: true`), or null. The endless line of the edge must pass within `tol` of the click, and the nearer end
+ * lie within `limit` of it (view mm). Several: the nearer line wins, then the nearer end. Tried after everything else.
+ */
+export function pickCarried(cand, uv, tol, limit) {
+  let best = null;
+  for (const c of cand.curves) {
+    if (c.type !== 'line') continue;
+    const [a, b] = c.pts, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (!(L > 1e-9)) continue;
+    const along = ((uv[0] - a[0]) * dx + (uv[1] - a[1]) * dy) / L, across = Math.abs((uv[0] - a[0]) * dy - (uv[1] - a[1]) * dx) / L;
+    if (across > tol) continue;
+    const past = along < 0 ? -along : along > L ? along - L : 0;
+    if (past <= 0 || past > limit) continue;
+    const end = along < 0 ? a : b;
+    if (!best || across < best.across - tol * 0.05 || (Math.abs(across - best.across) <= tol * 0.05 && past < best.past)) best = { across, past, w: c.w, hit: { type: 'line', anchor: c.anchor, uv: end.slice(), closed: undefined, face: undefined, edgeOn: false, pts: c.pts, ends: undefined, carried: true } };
+  }
+  return best ? best.hit : null;
 }
 
 /** The anchor for a point along a picked edge (GD&T symbols that are not on a corner or a middle). */
@@ -354,6 +409,60 @@ export function onCircle(anchor, basis, uv) {
 export function uvHolds(segs, uv, tol = 0.05) {
   return segs.some((g) => segDist(uv, [g[0], g[1]], [g[2], g[3]]).d <= tol);
 }
+/** The straight sides of a line, polyline or rectangle a person drew on a view → [[p, q], …] in view millimetres. */
+export function itemSides(q) {
+  if (q?.kind !== 'sketch' || !q.view || q.shape === 'circle') return [];
+  if (q.shape === 'rect') { const [[x0, y0], [x1, y1]] = q.pts, c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; return c.map((p, i) => [p, c[(i + 1) % 4]]); }
+  const out = q.pts.slice(1).map((p, i) => [q.pts[i], p]);
+  if (q.closed && q.pts.length > 2) out.push([q.pts[q.pts.length - 1], q.pts[0]]);
+  return out;
+}
+/**
+ * MW.1057: the points of a shape drawn on a view that a dimension can take hold of → [{ i, uv, r? }] (see the head comment for i).
+ * A circle gives its center (with r); a line, polyline or rectangle its vertices and the middles of its sides.
+ */
+export function itemPoints(q) {
+  if (q?.kind !== 'sketch' || !q.view || !Array.isArray(q.pts)) return [];
+  if (q.shape === 'circle') {
+    const r = q.pts.length > 1 ? Math.hypot(q.pts[1][0] - q.pts[0][0], q.pts[1][1] - q.pts[0][1]) : 0;
+    return r > 1e-9 ? [{ i: 0, uv: [...q.pts[0]], r }] : [];
+  }
+  const corners = q.shape === 'rect' ? (q.pts.length > 1 ? [[q.pts[0][0], q.pts[0][1]], [q.pts[1][0], q.pts[0][1]], [q.pts[1][0], q.pts[1][1]], [q.pts[0][0], q.pts[1][1]]] : []) : q.pts;
+  const out = corners.map((p, i) => ({ i, uv: [p[0], p[1]] }));
+  itemSides(q).forEach(([a, b], j) => out.push({ i: 1000 + j, uv: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }));
+  return out;
+}
+/** MW.1057: point `i` of a drawn shape as it is now → { uv, r? } or null. */
+export const itemPoint = (q, i) => itemPoints(q).find((p) => p.i === i) || null;
+
+/**
+ * MW.1011: the straight drawn line under a click that is no edge of the part → an 'il' anchor with `near` (the point on
+ * it), or null. Lines the person drew on the view come first; then the view's own segments, leaving out short pieces and
+ * the pieces of a curve (a segment that goes on into another at a slight angle).
+ */
+export function drawnLineAt(items, viewId, segs, uv, tol, minLen = 0) {
+  let best = null, d = tol;
+  for (const q of items || []) {
+    if (q.view !== viewId) continue;
+    itemSides(q).forEach(([a, b], seg) => { const s = segDist(uv, a, b); if (s.d <= d) { d = s.d; best = { anchor: { k: 'il', uv: [[...a], [...b]], item: q.id, seg }, near: s.q }; } });
+  }
+  if (best) return best;
+  for (const g of segs) {
+    const a = [g[0], g[1]], b = [g[2], g[3]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len <= Math.max(minLen, 1e-9)) continue;
+    const s = segDist(uv, a, b);
+    if (s.d > d) continue;
+    const bends = segs.some((h) => {
+      if (h === g) return false;
+      const c = [h[0], h[1]], e = [h[2], h[3]], l2 = Math.hypot(e[0] - c[0], e[1] - c[1]);
+      if (l2 <= 1e-9 || ![c, e].some((p) => [a, b].some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1e-6))) return false;
+      const turn = Math.abs((b[0] - a[0]) * (e[1] - c[1]) - (b[1] - a[1]) * (e[0] - c[0])) / (len * l2);
+      return turn > 0.009 && turn < 0.42 && l2 < len * 3;
+    });
+    if (!bends) { d = s.d; best = { anchor: { k: 'il', uv: [a, b] }, near: s.q }; }
+  }
+  return best;
+}
 /** Snap a view point to a drawn segment's end (else onto a segment) within tol → { uv } or null. */
 export function snapUv(segs, uv, tol) {
   let end = null, on = null, de = tol, dd = tol;
@@ -362,4 +471,85 @@ export function snapUv(segs, uv, tol) {
     const s = segDist(uv, [g[0], g[1]], [g[2], g[3]]); if (s.d <= dd) { dd = s.d; on = s.q; }
   }
   return end ? { uv: end } : on ? { uv: on } : null;
+}
+
+// ---------------------------------------------------------------- MW.1109: a flat pattern view's own circles, arcs and bend lines
+/**
+ * What a flat pattern holds that dimensions can take (read from its own `segs` and `bends`, never from the short lines a
+ * circle is drawn with) → { circles: [{ c, r, arc?, a0?, a1? }], bends: [{ a, b, no? }], corners: [uv] }. Straight bends only.
+ * `corners` are the real corners of the outline (the ends of lines and polylines and of arcs), no point along a circle.
+ */
+export function flatPartsOf(fl) {
+  const circles = [], bends = [], corners = [];
+  const arcEnd = (g, deg) => [g.c[0] + g.r * Math.cos(deg * Math.PI / 180), g.c[1] + g.r * Math.sin(deg * Math.PI / 180)];
+  for (const g of fl?.segs || []) {
+    if (g.type === 'line') corners.push([g.a[0], g.a[1]], [g.b[0], g.b[1]]);
+    else if (g.type === 'poly') for (const p of g.pts) corners.push([p[0], p[1]]);
+    else if (g.type === 'circle') circles.push({ c: [g.c[0], g.c[1]], r: g.r });
+    else if (g.type === 'arc') { circles.push({ c: [g.c[0], g.c[1]], r: g.r, arc: true, a0: g.a0, a1: g.a1 }); corners.push(arcEnd(g, g.a0), arcEnd(g, g.a1)); }
+  }
+  for (const s of fl?.slits || []) corners.push([s.a[0], s.a[1]], [s.b[0], s.b[1]]);
+  for (const b of fl?.bends || []) if (!b.arc && b.a && b.b) bends.push({ a: [b.a[0], b.a[1]], b: [b.b[0], b.b[1]], ...(b.no ? { no: b.no } : {}) });
+  return { circles, bends, corners };
+}
+const onSweep = (g, p) => {
+  if (!g.arc) return true;
+  const a = ((Math.atan2(p[1] - g.c[1], p[0] - g.c[0]) * 180 / Math.PI) % 360 + 360) % 360;
+  const sw = (((g.a1 - g.a0) % 360) + 360) % 360 || 360;
+  return ((a - g.a0) % 360 + 360) % 360 <= sw + 1e-6;
+};
+/** The circle or arc of the flat pattern an 'fc' anchor stands for → its numbers, or null (center and radius within 0.01 mm). */
+export function fcFind(parts, a) {
+  return parts?.circles.find((g) => !!g.arc === !!a.arc && Math.hypot(g.c[0] - a.c[0], g.c[1] - a.c[1]) <= 0.01 && Math.abs(g.r - a.r) <= 0.01) || null;
+}
+/** The straight bend an 'fb' anchor stands for: the one with that number, else the one with those ends → { a, b, no? } or null. */
+export function fbFind(parts, a) {
+  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 0.01;
+  const byEnds = parts?.bends.find((b) => (same(b.a, a.uv[0]) && same(b.b, a.uv[1])) || (same(b.a, a.uv[1]) && same(b.b, a.uv[0])));
+  if (byEnds) return byEnds;
+  return (a.no && parts?.bends.find((b) => b.no === a.no)) || null;
+}
+/**
+ * What is under a flat pattern view point, within tol, in the order of `want` ('point', 'circle', 'line') → a pick like pickAnchor's
+ * ({ type, anchor, uv, pts?, closed?, face? }) or null. Points are the outline's real corners and any point of a line the
+ * person drew; a circle or arc is taken on its rim (a small hole also from inside); a line is a straight edge ('il') or a bend line ('fb').
+ */
+export function pickFlat(parts, segs, items, viewId, uv, tol, want = ['point', 'circle', 'line']) {
+  for (const kind of want) {
+    if (kind === 'point') {
+      let best = null, d = tol;
+      for (const p of parts.corners) { const e = Math.hypot(p[0] - uv[0], p[1] - uv[1]); if (e <= d) { d = e; best = p; } }
+      if (!best && !want.includes('line') && !want.includes('circle')) { const snap = snapUv(segs, uv, tol); if (snap) best = snap.uv; }
+      if (best) return { type: 'point', anchor: { k: 'uv', uv: best.map((v) => Math.round(v * 1e4) / 1e4) }, uv: best, free: true };
+    }
+    if (kind === 'circle') {
+      let best = null, d = Infinity;
+      for (const g of parts.circles) {
+        const dc = Math.hypot(uv[0] - g.c[0], uv[1] - g.c[1]);
+        if (!onSweep(g, uv)) continue;
+        let e = Math.abs(dc - g.r);
+        if (!g.arc && dc < g.r && g.r <= 4 * tol) e = Math.min(e, tol * 0.5);   // inside a small hole
+        if (e <= tol && e < d) {
+          d = e;
+          const a = Math.atan2(uv[1] - g.c[1], uv[0] - g.c[0]);
+          best = { type: 'circle', anchor: { k: 'fc', c: g.c.map((v) => Math.round(v * 1e6) / 1e6), r: Math.round(g.r * 1e6) / 1e6, ...(g.arc ? { arc: true } : {}) }, uv: [g.c[0] + g.r * Math.cos(a), g.c[1] + g.r * Math.sin(a)], closed: !g.arc, face: true };
+        }
+      }
+      if (best) return best;
+    }
+    if (kind === 'line') {
+      let best = null, d = tol;
+      for (const b of parts.bends) {
+        const s = segDist(uv, b.a, b.b);
+        if (s.d <= d) { d = s.d; best = { type: 'line', anchor: { k: 'fb', uv: [[...b.a], [...b.b]], ...(b.no ? { no: b.no } : {}) }, uv: s.q, pts: [[...b.a], [...b.b]] }; }
+      }
+      const edge = drawnLineAt(items, viewId, segs, uv, d, 0);
+      if (edge) {
+        const s = edge.anchor.uv ? segDist(uv, edge.anchor.uv[0], edge.anchor.uv[1]) : null;
+        if (!best || (s && s.d < d - 1e-9)) best = { type: 'line', anchor: edge.anchor, uv: edge.near, pts: edge.anchor.uv, ...(edge.anchor.item ? { drawn: true } : {}) };
+      }
+      if (best) return best;
+    }
+  }
+  return null;
 }

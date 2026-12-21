@@ -8,6 +8,8 @@ import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import { BOXLID_LIDS, CELL_KEYS, CELLS_MAX, LEAST_DIVIDER, cellsOf, cellsProblem, cellsFacts, hasDividers, separateLids } from './boxlid-cells.js';
 import { postCentres } from './boxlid.js';
+import { LID_KEYS, LID_DEFAULTS, lidOf, lidsProblem, lidFacts, lidSpots } from './boxlid-lids.js';   // 0.16 MW.1102
+export const lidsSeparate = separateLids;
 
 const R = (v) => String(+Number(v).toFixed(4));
 let foldOpen = null;   // what the person last did with the fold (null: open when the box has compartments)
@@ -23,13 +25,19 @@ function tidy(g) {
   if (g.lids !== 'group') delete g.lidGroup;
   else if ((g.lidGroup ?? 2) > g.cellsL) g.lidGroup = g.cellsL;
   if (g.lidGroup === 2) delete g.lidGroup;
+  // 0.16 MW.1102: the lids' extras only with separate lids, and none of their sizes at their start values
+  if (g.lids === undefined) for (const k of LID_KEYS) delete g[k];
+  if (!g.lidMagnet) for (const k of ['lidMagnet', 'magnetD', 'magnetT', 'magnetFit']) delete g[k];
+  if (!g.lidLabel) for (const k of ['lidLabel', 'labelL', 'labelW', 'labelDepth']) delete g[k];
+  if (!g.lidHinge) delete g.lidHinge;
+  for (const k of Object.keys(LID_DEFAULTS)) if (g[k] === LID_DEFAULTS[k]) delete g[k];
 }
 
 /** Why a change to the feature would be refused because of compartments or separate lids: the sentence, or ''. */
 function why(f, change) {
   const g = { ...f, ...change };
   if (!hasDividers(g) && !separateLids(g)) return '';
-  const p = cellsProblem(g, postCentres(g));
+  const p = cellsProblem(g, postCentres(g)) || lidsProblem(g);
   return p ? t(p[0], p[1] || {}) : '';
 }
 
@@ -54,7 +62,7 @@ export function greyTick(label, f, key) {
   return label;
 }
 
-export function cellsRows(f, grid, { field, selectInput, numInput, set }) {
+export function cellsRows(f, grid, { field, selectInput, numInput, set, check }) {
   const c = cellsOf(f), rows = [];
   const put = (change) => set(t('boxlid.undo.cells'), (g) => { change(g); tidy(g); });
   const whole = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
@@ -68,6 +76,22 @@ export function cellsRows(f, grid, { field, selectInput, numInput, set }) {
     rows.push(...field(t('boxlid.ui.lids'), sel));
     if (c.lids === 'group') num('boxlid.ui.lid_group', c.group, { min: 2, max: Math.max(2, c.nL), step: 1, key: null }, (v) => put((g) => { g.lidGroup = whole(v, 2, Math.max(2, g.cellsL ?? 1)); }), 'group');
   }
+  if (separateLids(f) && check) {   // 0.16 MW.1102: magnets, label and hinge on the lids (the latch is the Latches tick above)
+    const D = lidOf(f), tick = (key, label, undo) => {
+      const box = check(t(label), !!f[key], (v) => set(t(undo), (g) => { if (v) g[key] = true; else delete g[key]; tidy(g); }));
+      box.dataset.boxlidTick = key; if (!f[key]) { const r = why(f, { [key]: true }); if (r) { box.querySelector('input').disabled = true; box.title = t('boxlid.ui.not_with_cells', { why: r }); } }
+      rows.push(box);
+    };
+    const size = (label, key, min, data) => { const i = numInput(f[key] ?? D[key] ?? (key === 'labelL' ? +R(lidSpots(f)[0]?.label?.L) : key === 'labelW' ? +R(lidSpots(f)[0]?.label?.W) : undefined), (v) => set(t('boxlid.undo.lid_' + data), (g) => { g[key] = v; tidy(g); }), { min, key: f.id + '.' + key }); i.dataset.boxlidLid = key; rows.push(...field(t(label), i)); };
+    tick('lidMagnet', 'boxlid.ui.lid_magnet', 'boxlid.undo.lid_magnet');
+    if (f.lidMagnet) {
+      size('boxlid.field.magnet_d', 'magnetD', 1e-6, 'magnet'); size('boxlid.field.magnet_t', 'magnetT', 1e-6, 'magnet'); size('boxlid.field.magnet_fit', 'magnetFit', 0, 'magnet');
+      rows.push(el('p', { className: 'pc-note span' }, t('boxlid.ui.magnet_note')));
+    }
+    tick('lidLabel', 'boxlid.ui.lid_label', 'boxlid.undo.lid_label');
+    if (f.lidLabel) { size('boxlid.field.label_l', 'labelL', 1e-6, 'label'); size('boxlid.field.label_w', 'labelW', 1e-6, 'label'); size('boxlid.field.label_depth', 'labelDepth', 1e-6, 'label'); }
+    tick('lidHinge', 'boxlid.ui.lid_hinge', 'boxlid.undo.lid_hinge');
+  }
   const fold = el('details', { className: 'span', open: foldOpen ?? (hasDividers(f) || separateLids(f)), dataset: { boxlidFold: '' } },
     el('summary', {}, t('boxlid.ui.compartments')), el('div', { className: 'pc-props' }, ...rows));
   fold.addEventListener('toggle', () => { foldOpen = fold.open; });
@@ -79,6 +103,8 @@ export function cellsNotes(f) {
   const F = cellsFacts(f), out = [];
   if (F.inside[0] > 0 && F.inside[1] > 0) out.push(el('p', { className: 'pc-note', dataset: { boxlidInside: F.inside.map(R).join(','), boxlidCount: String(F.compartments), boxlidLids: String(F.lids) } },
     t('boxlid.ui.cells_facts', { n: F.compartments, l: R(F.inside[0]), w: R(F.inside[1]), lids: F.lids })));
-  out.push(el('p', { className: 'pc-note' }, t('boxlid.ui.cells_note')));
+  const LF = lidFacts(f);
+  if (LF && (LF.magnets || LF.open)) out.push(el('p', { className: 'pc-note', dataset: { boxlidMagnets: String(LF.magnets), boxlidOpen: String(LF.open) } }, t('boxlid.ui.lids_facts', { magnets: LF.magnets, open: LF.open })));
+  out.push(el('p', { className: 'pc-note' }, t('boxlid.ui.cells_note_2')));
   return out;
 }

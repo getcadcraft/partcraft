@@ -175,6 +175,7 @@ export function solveElectrostatic(mesh, spec) {
   }
   // the field at a conductor surface from the charge of its nodes: node charge over its share of the surface
   const surfaceE = new Float64Array(n);
+  const surfList = [];   // node, signed surface field, region (three numbers a node) of the nodes on a conductor surface
   let best = { value: ep, at: epe >= 0 ? [cx[epe], cy[epe]] : [0, 0], region: epe >= 0 ? region[epe] : 0, where: 'bulk' };
   const bound = new Float64Array(n), eAt = new Float64Array(n), eCnt = new Float64Array(n);
   for (let e = 0; e < m; e++) {
@@ -191,6 +192,7 @@ export function solveElectrostatic(mesh, spec) {
     if (!(nodeCond[i] >= 0) || !(bound[i] > 0) || !eCnt[i]) continue;
     const E = Math.abs(qOfNode(i)) / bound[i] / (eAt[i] / eCnt[i]);
     surfaceE[i] = E;
+    surfList.push(i, qOfNode(i) / bound[i] / (eAt[i] / eCnt[i]), inc[i][0] !== undefined ? region[inc[i][0]] : 0);   // the signed value too (phased studies combine two solves)
     if (E > best.value) {
       const e0 = inc[i][0];
       best = { value: E, at: [X[2 * i], X[2 * i + 1]], region: e0 !== undefined ? region[e0] : 0, where: 'surface' };
@@ -198,7 +200,7 @@ export function solveElectrostatic(mesh, spec) {
   }
   const charge = conds.map((_, i) => { let s = 0; for (let j = 0; j < nc; j++) s += Cfull[i][j] * Vc[j]; return s; });
   return { V, Ex, Ey, Emag, C: Cred, Cindex: idxOf, Cfull, floating: floating.map((i) => ({ index: i, region: conds[i].region, volts: Vc[i] })), volts: Vc, energy, peak: best, elementPeak: { value: ep, at: epe >= 0 ? [cx[epe], cy[epe]] : [0, 0] },
-    geom: { area, wt, cx, cy, gx, gy, er }, region, charge, surfaceE, nodeCond, iterations: 1 };
+    surfList, geom: { area, wt, cx, cy, gx, gy, er }, region, charge, surfaceE, nodeCond, iterations: 1 };
 }
 
 /**

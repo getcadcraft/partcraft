@@ -6,7 +6,7 @@
  *   mountRestorePc({ ST, hist, root, el, ask, status, rebuild, renderAll }) → { open, add, look, leave, bring, revert, beforeSave, noteSaved, canRevert, list }
  *
  * Adding, renaming, deleting and the "every save" switch are no undo steps (the list is kept in the file like other add-on data);
- * Restore and Revert are each ONE undo step, and the points stay. Look draws the point's solid as a pale ghost over the empty view and
+ * Restore and Revert are each ONE undo step, and the points stay. Rows can be ticked and deleted together (MW.1025, one step). Look draws the point's solid as a pale ghost over the empty view and
  * changes nothing until Restore is pressed.
  */
 import { t, locale } from './i18n.js';
@@ -168,6 +168,22 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
     return true;
   }
 
+  /** MW.1025: the ticked points away, after asking with the count and the room they take, as ONE undo step (built as removeAll builds its). */
+  async function removeTicked(ticked) {
+    const gone = RP.readData(part()).list.filter((p) => ticked.has(p.id));
+    if (!gone.length) return false;
+    const n = gone.length, size = RP.sizeText(RP.RC.pointsBytes(gone));
+    const ch = await ask({ title: t('restore.pc.del_sel_h'), text: t('restore.pc.del_sel_ask', { n, size }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['remove', t('restore.pc.delete'), 'pc-btn btn-line btn-danger btn-xs-cc']] });
+    if (ch !== 'remove') return false;
+    const ids = gone.map((p) => p.id);
+    if (looking && ids.includes(looking.id)) leave();   // the point shown is one of them
+    hist.push(part(), t('restore.pc.del_sel_undo', { n }));
+    RP.removeMany(part(), ids);
+    ST.dirty = true; renderAll();
+    status(t('restore.pc.del_sel_done', { n }));
+    return true;
+  }
+
   // ---- the list
   function open() {
     if (modelOnly()) return null;
@@ -179,15 +195,65 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
     const autoBox = el('input', { type: 'checkbox', dataset: { restoreAuto: '' } });
     autoBox.addEventListener('change', () => { hist.adopt(part(), () => RP.setAuto(part(), autoBox.checked)); ST.dirty = true; status(t(autoBox.checked ? 'restore.pc.auto_on' : 'restore.pc.auto_off')); draw(); });
     const btn = (cls, data, label, fn) => el('button', { type: 'button', className: 'pc-btn btn-xs-cc ' + cls, dataset: data, onclick: fn }, label);
+    // MW.1025: the ticks are view state of this window only (not saved). `order` = the ids as shown, `anchor` = the box ticked last.
+    const ticked = new Set();
+    let order = [], anchor = null, spaceShift = false, sayTimer = 0, said = 0;
+    const headBox = el('input', { type: 'checkbox', dataset: { restoreTickAll: '' } });
+    const headRow = el('label', { style: 'display:flex;gap:.4rem;align-items:center;margin-top:.4rem' }, headBox, t('restore.pc.tick_all'));
+    const live = el('span', { className: 'pc-asl-sr', role: 'status', 'aria-live': 'polite', dataset: { restoreTickSay: '' } });
+    const selB = btn('btn-line btn-danger', { restoreRemoveSelected: '' }, t('restore.pc.del_sel'), async () => {
+      if (!(await removeTicked(ticked))) return;
+      draw();
+      (headRow.hidden ? addB : headBox).focus();   // the button is disabled now
+    });
+    function showTicks() {
+      for (const b of list.querySelectorAll('[data-restore-tick]')) b.checked = ticked.has(b.dataset.restoreTick);
+      const n = ticked.size;
+      headBox.checked = n > 0 && n === order.length;
+      headBox.indeterminate = n > 0 && n < order.length;
+      selB.textContent = n ? t('restore.pc.del_sel_n', { n }) : t('restore.pc.del_sel');
+      selB.disabled = !n;
+      clearTimeout(sayTimer);
+      if (n !== said) sayTimer = setTimeout(() => { said = n; live.textContent = t('restore.pc.ticked', { n }); }, 400);   // one reading for a run of ticks
+    }
+    function tickClick(id, box, range) {
+      const a = order.indexOf(anchor), b = order.indexOf(id);
+      if (range && a >= 0) { for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) ticked.add(x); anchor = id; }
+      else if (box.checked) { ticked.add(id); anchor = id; }
+      else ticked.delete(id);
+      showTicks();
+    }
+    const tickBox = (p) => {
+      const box = el('input', { type: 'checkbox', 'aria-label': t('restore.pc.tick', { name: p.name }), style: 'flex:none', dataset: { restoreTick: p.id } });
+      box.addEventListener('keydown', (e) => { if (e.key === ' ') spaceShift = e.shiftKey; });
+      box.addEventListener('click', (e) => { tickClick(p.id, box, e.shiftKey || spaceShift); spaceShift = false; });
+      return box;
+    };
+    const nameClick = (p) => (e) => {   // Ctrl or Cmd with a click on the name: that row's box only
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const box = list.querySelector('[data-restore-tick="' + CSS.escape(p.id) + '"]');
+      box.checked = !box.checked;
+      tickClick(p.id, box, false);
+    };
+    headBox.addEventListener('change', () => {
+      ticked.clear();
+      if (headBox.checked) for (const id of order) ticked.add(id);
+      anchor = null;
+      showTicks();
+    });
     function draw() {
       const d = RP.readData(part());
+      order = d.list.map((p) => p.id).reverse();
+      for (const id of [...ticked]) if (!order.includes(id)) ticked.delete(id);
       autoBox.checked = d.auto;
       note.textContent = d.list.length ? t('restore.pc.note', { n: d.list.length, max: RP.LIMITS.maxPoints, size: RP.sizeText(RP.RC.pointsBytes(d.list)) }) : t('restore.pc.empty');
       stopped.textContent = d.stopped ? t('restore.pc.stopped', { when: stamp(d.stopped), max: RP.LIMITS.maxPoints }) : '';
       const rows = [...d.list].reverse().map((p) => el('div', { className: 'pc-restore-row', dataset: { restoreRow: p.id }, style: 'display:flex;gap:.6rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--line, #8884)' },
+        tickBox(p),
         p.img ? el('img', { src: p.img, width: 80, height: 60, alt: '', style: 'flex:none;border-radius:3px;background:#fff', dataset: { restorePic: '' } }) : el('span', { style: 'width:80px;height:60px;flex:none' }),
         el('div', { style: 'min-width:0;flex:1' },
-          el('strong', { dataset: { restoreRowName: '' } }, p.name), p.auto ? el('span', { className: 'pc-note' }, ' · ' + t('restore.pc.auto_tag')) : null,
+          el('strong', { dataset: { restoreRowName: '' }, onclick: nameClick(p) }, p.name), p.auto ? el('span', { className: 'pc-note' }, ' · ' + t('restore.pc.auto_tag')) : null,
           el('div', { className: 'pc-note', dataset: { restoreRowWhen: '' } }, stamp(p.at) + ' · ' + RP.sizeText(p.z.length + (p.img ? p.img.length : 0)))),
         el('div', { style: 'display:flex;gap:.3rem;flex:none;flex-wrap:wrap;justify-content:flex-end' },
           btn('btn-line', { restoreLook: p.id }, t('restore.pc.look'), async () => { dlg.close(); await look(p.id); }),
@@ -196,6 +262,9 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
           btn('btn-line btn-danger', { restoreDelete: p.id }, t('restore.pc.delete'), () => { hist.adopt(part(), () => RP.remove(part(), p.id)); ST.dirty = true; draw(); }))));
       list.replaceChildren(...rows);
       wipeB.hidden = !d.list.length;
+      selB.hidden = headRow.hidden = !d.list.length;
+      headRow.style.display = d.list.length ? 'flex' : 'none';
+      showTicks();
     }
     const addB = btn('btn-plot is-primary', { restoreAdd: '' }, t('restore.pc.add'), async () => { await add(); draw(); });
     const revB = btn('btn-line', { restoreRevert: '' }, t('restore.pc.revert.h'), async () => { dlg.close(); await revert(); });
@@ -203,13 +272,13 @@ export function mountRestorePc({ ST, hist, root, el, ask, status, rebuild, rende
     const closeB = btn('btn-line', { restoreClose: '' }, t('app.btn.close'), () => dlg.close());
     dlg.append(
       el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'pc-rp-h' }, t('restore.pc.title'))),
-      el('div', { className: 'pc-dialog-text', style: 'max-height:60vh;overflow:auto' }, note, stopped, el('label', { style: 'display:flex;gap:.4rem;align-items:center' }, autoBox, t('restore.pc.auto_label')), el('p', { className: 'pc-note' }, t('restore.pc.auto_note')), list),
-      el('div', { className: 'pc-dialog-foot' }, wipeB, revB, addB, closeB));
+      el('div', { className: 'pc-dialog-text', style: 'max-height:60vh;overflow:auto' }, note, stopped, el('label', { style: 'display:flex;gap:.4rem;align-items:center' }, autoBox, t('restore.pc.auto_label')), el('p', { className: 'pc-note' }, t('restore.pc.auto_note')), headRow, list, live),
+      el('div', { className: 'pc-dialog-foot' }, wipeB, selB, revB, addB, closeB));
     dlg.addEventListener('close', () => { dlg.remove(); if (back?.isConnected && back.focus) back.focus({ preventScroll: true }); });
     draw();
     root.append(dlg); dlg.showModal(); addB.focus();
     return dlg;
   }
 
-  return { open, add, removeAll, look, picture, leave, bring, revert, beforeSave, noteSaved, noteNew, canRevert, list: () => RP.readData(part()).list, isLooking: () => !!looking };
+  return { open, add, removeAll, removeTicked, look, picture, leave, bring, revert, beforeSave, noteSaved, noteNew, canRevert, list: () => RP.readData(part()).list, isLooking: () => !!looking };
 }

@@ -32,7 +32,7 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 | Depth (mm) | Above 0, up to 1,000,000 | 10 | 10 |
 | Reverse direction | Off / on | Off | Off |
 | Twist (°) | −3600 to 3600: the outline turns from the sketch to the end ([how](topic:extrude-and-cut)); Blind and Mid-plane only (in the lab) | 0 | 0 |
-| Direction | Square to the sketch, or Along a line: an axis, a line of an earlier sketch, a revolve axis or a straight edge; Depth is then along the line, or square to the sketch when "Depth square to the sketch" is ticked ([how](topic:extrude-and-cut)); Blind, Mid-plane, Through all, no twist or taper (in the lab) | Square to the sketch | Square to the sketch |
+| Direction | Square to the sketch, or Along a line: an axis, a line of an earlier sketch, a revolve axis or a straight edge; Depth is then along the line, or square to the sketch when "Depth square to the sketch" is ticked ([how](topic:extrude-and-cut)); Blind, Mid-plane, Through all, Up to a face, a vertex, the next face or an Offset (flat faces), no twist or taper (in the lab) | Square to the sketch | Square to the sketch |
 | Start | From the sketch plane, Offset from the sketch plane (Start offset in mm, positive the way the feature runs), From a face or plane (flat, parallel to the sketch); depth and every end are measured from it | From the sketch plane | From the sketch plane |
 
 - Profile: every closed loop of solid lines, circles and arcs in the sketch. Loops inside loops are holes.

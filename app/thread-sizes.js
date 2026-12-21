@@ -13,7 +13,7 @@
  *   the file  `.pcthreads.json`: { format, version, sizes }.
  * Inch sizes are stored as threads per inch (unit 'tpi'); pitchMm is the one place that turns that into mm.
  */
-import { THREAD_TABLES, USER_SIZES, MAX_STARTS, tableDims } from './threads.js';
+import { THREAD_TABLES, USER_SIZES, MAX_STARTS, tableDims, leadOk, maxLead } from './threads.js';
 import { t } from './i18n.js';
 
 export const SIZE_FORMS = ['iso', 'tr', 'unc', 'unf', 'bsw', 'acme'];
@@ -25,6 +25,13 @@ export const FILE_EXT = '.pcthreads.json';
 export const MAX_SIZES = 200;
 export const MAX_NAME = 40;
 export const MAX_NOTE = 120;
+export const MAX_CLASS = 12;
+/** 0.16: clsExt / clsInt are optional strings; absent = the form's usual class; NO_CLASS ('-') = called out with no class (typed as the word none). */
+export const NO_CLASS = '-';
+const CLASS_RE = /^[A-Za-z0-9][A-Za-z0-9 \/.\-]*$/;
+const CLASS_KEYS = ['clsExt', 'clsInt'];
+/** The class fields an entry has, as an object to spread: only those set. */
+const clsOf = (e) => Object.fromEntries(CLASS_KEYS.filter((k) => typeof e[k] === 'string' && e[k]).map((k) => [k, e[k]]));
 
 const fmt = (v) => String(+Number(v).toFixed(4));
 /** The one place threads per inch become millimetres. */
@@ -59,9 +66,20 @@ export function checkSize(raw, others = []) {
   const note = raw.note === undefined || raw.note === null ? '' : raw.note;
   if (typeof note !== 'string' || note.length > MAX_NOTE) return no('thread.sizes.err.note', { max: MAX_NOTE });
   const entry = { name, form: raw.form, d, pitch, unit, starts, note: note.trim() };
+  for (const k of CLASS_KEYS) {
+    const v = raw[k];
+    if (v === undefined || v === null) continue;
+    const label = t(k === 'clsExt' ? 'thread.sizes.cls_ext' : 'thread.sizes.cls_int');
+    if (typeof v !== 'string') return no('thread.sizes.err.class_bad', { label, max: MAX_CLASS });
+    const c = v.trim();
+    if (!c) continue;
+    if (c.toLowerCase() === 'none' || c === NO_CLASS) { entry[k] = NO_CLASS; continue; }
+    if (c.length > MAX_CLASS || !CLASS_RE.test(c)) return no('thread.sizes.err.class_bad', { label, max: MAX_CLASS });
+    entry[k] = c;
+  }
   const p = pitchMm(entry);
   if (!(p < d)) return no('thread.sizes.err.pitch_large', { pitch: fmt(p), d: fmt(d) });
-  if (!(p * starts < d)) return no('thread.sizes.err.lead_large', { lead: fmt(p * starts), d: fmt(d) });
+  if (!leadOk(d, p * starts)) return no('thread.sizes.err.lead_steep', { lead: fmt(p * starts), d: fmt(d), max: fmt(maxLead(d)) });   // 0.16 MW.1105: 45° at the outside diameter (was: lead below d)
   const g = tableDims(entry.form, d, p);
   if (!(g.depth < d / 4)) return no('thread.sizes.err.core', { depth: fmt(g.depth), max: fmt(d / 4), d: fmt(d) });
   return { entry };
@@ -127,7 +145,7 @@ export function removeSize(index) {
 
 // ---------------------------------------------------------------- the file
 
-export const listText = (list = LIST) => JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, sizes: list.map(({ name, form, d, pitch, unit, starts, note }) => ({ name, form, d, pitch, unit, starts, note })) }, null, 1);
+export const listText = (list = LIST) => JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, sizes: list.map((e) => ({ name: e.name, form: e.form, d: e.d, pitch: e.pitch, unit: e.unit, starts: e.starts, note: e.note, ...clsOf(e) })) }, null, 1);
 
 /** Read file text → { sizes } (checked) or { error } (words). A file that is not a list is refused. */
 export function readListText(text) {
@@ -179,7 +197,7 @@ export function usedSizes(part) {
     for (const e of f.size === 'auto' ? [...USER_SIZES.values()].filter((x) => x.form === f.form) : [USER_SIZES.get(f.size)]) {
       if (!e || e.form !== f.form || seen.has(e.name)) continue;
       seen.add(e.name);
-      out.push({ name: e.name, form: e.form, d: e.d, pitch: e.pitch, unit: e.unit, starts: e.starts, note: e.note });
+      out.push({ name: e.name, form: e.form, d: e.d, pitch: e.pitch, unit: e.unit, starts: e.starts, note: e.note, ...clsOf(e) });
     }
   }
   return out;
@@ -203,6 +221,6 @@ export function adoptPartSizes(raw) {
 export function resetSizes() { PART.clear(); LIST = []; applyTables(); }
 
 /** Every size now in use (list and part), as plain data, for a worker that builds the part away from the page. */
-export const allSizes = () => [...USER_SIZES.values()].map(({ name, form, d, pitch, unit, starts, note }) => ({ name, form, d, pitch, unit, starts, note }));
+export const allSizes = () => [...USER_SIZES.values()].map((e) => ({ name: e.name, form: e.form, d: e.d, pitch: e.pitch, unit: e.unit, starts: e.starts, note: e.note, ...clsOf(e) }));
 /** In a worker: take the page's sizes (already checked there) as this worker's own tables. */
 export function setWorkerSizes(entries) { LIST = []; PART.clear(); for (const e of entries || []) PART.set(e.name, e); applyTables(); }

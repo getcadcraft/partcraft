@@ -19,7 +19,7 @@ import * as PL from './asm-place.js';
 import * as MR from './mate-rules.js';
 import * as CFG from './asm-config.js';
 import * as WS from './workspaces.js';
-import { faceEnd } from './fastener-stack.js';
+import { faceEnd, holeAt, sizeForHole, SERIES } from './fastener-stack.js';
 import { planeFrame } from './kernel.js';
 import { isAssemblyText } from './asm-sub-ui.js';
 import { el } from './ui-util.js';
@@ -58,6 +58,8 @@ export function createPlacer(ctx) {
     if (st.move) stop();
     st.active = true; st.mode = 'place'; st.draft = null; st.turn = 0; st.flip = false; st.face = null; st.hover = null;
     const sel = ST.asmSel?.kind === 'inst' ? instById(ST.asmSel.id) : null;
+    st.hole = holeDiameter(sel);
+    if (st.hole) st.std.size = null;   // the size starts from the hole when the source becomes a standard part
     const first = pid || sel?.part || asm().instances[asm().instances.length - 1]?.part;
     render();
     if (first) usePart(first); else useStandard();
@@ -69,7 +71,7 @@ export function createPlacer(ctx) {
     const moving = st.move, lifted = !!moving?.drag?.lifted;
     if (moving) { endDrag(); st.move = null; }
     st.active = false; st.draft = null; st.gridId = null; st.hover = null; st.src = null; st.build = null; seq++;
-    card?.remove(); card = null; info = null;
+    card?.remove(); card = null; info = null; st.gallery?.stop(); st.gallery = null; st.hole = null;
     dropGhost(); view().setOverlay('asm-place-grid', null); view().setOverlay('asm-place-planes', null);
     ctx.updateTools();
     if (lifted && inAsm()) ctx.showInstances();   // the lifted part is drawn where it really is again
@@ -92,11 +94,31 @@ export function createPlacer(ctx) {
     const p = asm().parts[pid];
     if (p) use({ kind: 'asm', pid, part: p.part, name: p.name }, ST.asmBuilds.get(pid)?.src === p.part ? ST.asmBuilds.get(pid) : null);
   }
+  /** 0.16 MW.1117: the diameter (mm) of the hole whose cylindrical wall was the last face picked on the selected part, or null. */
+  function holeDiameter(sel) {
+    const hit = ST.asmHit;
+    if (!sel || !hit || hit.inst !== sel.id || !ready()) return null;
+    const type = ST.asmBuilds.get(asm().instances.find((i) => i.id === sel.id)?.part)?.faces?.[hit.face]?.type;
+    if (type !== 'cylinder' && type !== 'thread') return null;
+    try { const h = holeAt(asm(), ST.asmBuilds, world(), hit); return h && h.r > 0 ? 2 * h.r : null; } catch { return null; }
+  }
+  /** The size of a family from the hole: a screw as Fasten a hole sizes it, a nut or washer the size of that same thread, anything else none. */
+  function holeSize(SP, family) {
+    if (!st.hole) return null;
+    const series = Object.keys(SERIES).find((k) => SERIES[k].screws.includes(family) || SERIES[k].nut === family || SERIES[k].washer === family);
+    if (!series) return null;
+    const z = sizeForHole(series, SERIES[series].screws[0], st.hole);
+    const size = z && (SERIES[series].screws.includes(family) ? sizeForHole(series, family, st.hole)?.size : z.size);
+    return size && SP.templateSizes(family).some((q) => q.size === size) ? size : null;
+  }
   async function useStandard() {
     const SP = await import('./stdparts.js');
     if (!st.active) return;
     st.templates = SP;
+    st.galleryMod ||= await import('./stdparts-gallery.js');
+    if (!st.active) return;
     const sizes = SP.templateSizes(st.std.family);
+    if (!sizes.some((z) => z.size === st.std.size)) st.std.size = holeSize(SP, st.std.family);
     if (!sizes.some((z) => z.size === st.std.size)) st.std.size = sizes[Math.min(5, sizes.length - 1)].size;
     const part = P.readPart(P.toJSON(SP.makeTemplate(st.std.family, st.std.size)));
     use({ kind: 'std', part, name: part.name });
@@ -668,7 +690,7 @@ export function createPlacer(ctx) {
     const parts = Object.entries(asm().parts).filter(([, p]) => !p.part.mirrored);
     const now = !s ? 'std' : s.kind === 'asm' ? s.pid : s.kind;
     const srcSel = selectInput([...parts.map(([pid, p]) => [pid, p.name]), ['std', t('mw281.src.std')], ['file', t('mw281.src.file')]], now, (v) => {
-      if (v === 'std') useStandard();
+      if (v === 'std') { if (st.hole) st.std.size = null; useStandard(); }
       else if (v === 'file') { file.click(); render(); }
       else usePart(v);
     });
@@ -678,11 +700,18 @@ export function createPlacer(ctx) {
     const rows = [...field(t('mw281.src'), srcSel)];
     if (s?.kind === 'std' && st.templates) {
       const SP = st.templates;
+      if (!st.gallery) {
+        const G = st.galleryMod;
+        st.gallery = G.galleryOf({ el, t, SP, value: st.std.family, picture: (id) => G.pictureOf(SP, id, buildPart, P), onPick: (id) => { st.std.family = id; st.std.size = null; useStandard(); } });
+      }
+      st.gallery.set(st.std.family);
+      rows.push(st.gallery.root);
       const fam = selectInput(SP.ALL_TEMPLATES.map((x) => [x.id, x.name + ' (' + x.standard + ')']), st.std.family, (v) => { st.std.family = v; st.std.size = null; useStandard(); });
       fam.dataset.placeFamily = '';
       const size = selectInput(SP.templateSizes(st.std.family).map((z) => [z.size, z.name]), st.std.size, (v) => { st.std.size = v; useStandard(); });
       size.dataset.placeSize = '';
-      rows.push(...field(t('app.std.part'), fam), ...field(t('app.std.size'), size));
+      rows.push(...field(t('std.gallery.family'), fam), ...field(t('app.std.size'), size));
+      if (st.hole && size.value && holeSize(SP, st.std.family) === st.std.size) rows.push(el('p', { className: 'pc-note', dataset: { placeHoleSize: '' } }, t('std.gallery.hole', { d: Number(st.hole.toFixed(3)) })));
     }
     if (st.build) {
       const base = selectInput([['', t('mw281.base.auto')], ...PL.flatFaces(st.build).slice(0, 40).map((f, k) => [String(k), baseLabel(f)])], st.face === null ? '' : String(st.face), (v) => { st.face = v === '' ? null : Number(v); st.flip = false; rebase(); setTimeout(render, 0); update(); });
@@ -705,7 +734,9 @@ export function createPlacer(ctx) {
       el('p', { className: 'pc-note' }, t('mw281.keys')),
       hardware() ? el('p', { className: 'pc-note' }, t('mw281.hardware_note')) : '',
       info, ...gridNodes()];
+    const had = st.gallery && st.gallery.root.contains(document.activeElement) ? document.activeElement : null;
     card.replaceChildren(...kids);
+    if (had && document.activeElement !== had) had.focus();   // the gallery's nodes were moved, not remade
   }
   /** The card while a placed part is being dragged: the joint, the planes, Turn and Flip. */
   function renderMove() {

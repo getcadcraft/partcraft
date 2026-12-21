@@ -7,7 +7,7 @@
  * part at the face (else the footprint is off the face) and reads the material up to where it leaves it (the wall).
  */
 import * as V from './vec.js';
-import { wallmountProblem, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, tongueGeometry, wireGeometry, joinPlateGeometry, joinClipGeometry } from './wallmount.js';
+import { wallmountProblem, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, tongueGeometry, wireGeometry, joinPlateGeometry, joinSlotGeometry, joinClipGeometry } from './wallmount.js';
 import { boardPlan, boardSides, BOARD_PIECE_GAP } from './boardpanel.js';
 import { lineHits } from './seatpad.js';
 import { t } from './i18n.js';
@@ -216,6 +216,15 @@ export function wallmountTools(f, ctx, lib) {
     m = union(list);
   } else if (f.kind === 'boardpanel') {   // 0.15: a perforated board, lying as it prints (front face on the plane, bosses up)
     m = boardSolid();
+  } else if (f.kind === 'boardjoiner' && f.joinStyle === 'plate' && f.joinFor === 'slots') {   // 0.16 MW.1066: the plate flat on the plane, a flat tongue standing square on it for each slot, its tip chamfered
+    const g = joinSlotGeometry(f), x = g.width / 2, y = g.height / 2, c = g.lead, body = g.tongueL - c;
+    const tongue = ([u, v]) => {
+      const base = T(T(rect(u - g.w / 2, v - g.h / 2, u + g.w / 2, v + g.h / 2).extrude(body + E)).translate([0, 0, g.thick - E]));
+      if (!(c > 0)) return base;
+      const tip = T(T(rect(-g.w / 2, -g.h / 2, g.w / 2, g.h / 2).extrude(c, 0, 0, [(g.w - 2 * c) / g.w, (g.h - 2 * c) / g.h])).translate([u, v, g.thick + body]));
+      return union([base, tip]);
+    };
+    m = union([prism(rect(-x, -y, x, y), 0, g.thick), ...g.tongues.map(tongue)]);
   } else if (f.kind === 'boardjoiner' && f.joinStyle === 'plate') {   // 0.15 MW.805: the plate flat on the plane, the pegs standing on it
     const g = joinPlateGeometry(f), r = g.d / 2, x = g.width / 2, y = g.height / 2;
     m = union([prism(rect(-x, -y, x, y), 0, g.thick), ...g.pegs.map(([u, v]) => T(T(M.Manifold.cylinder(g.pegL + E, r, r, res)).translate([u, v, g.thick - E])))]);

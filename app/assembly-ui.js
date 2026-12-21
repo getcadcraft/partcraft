@@ -35,6 +35,7 @@ import { syncMirrors } from './asm-mirror.js';
 import { syncHoleSets } from './asm-holeset.js';
 import { createMirrorUi } from './asm-mirror-ui.js';
 import { createAsmCuts } from './asm-cuts-ui.js';   // MW.782: assembly cuts
+import { createMountUi } from './asm-mount-ui.js';   // MW.1082: Mount on this part
 import { createCenter } from './asm-center-ui.js';   // 0.14 MW.395: the Center joint
 import { createTangent } from './asm-tangent-ui.js';   // MW.82: the Tangent joint
 import { createFrames } from './asm-frames-ui.js';   // MW.781: Frame to frame between parts
@@ -59,6 +60,7 @@ import { triangleColors } from './face-colors.js';   // 0.15 MW.881: a part's co
 import * as AC from './asm-connectors.js';   // 0.14 MW.370: joints pick connectors
 import { createAsmConnectors } from './asm-connectors-ui.js';
 import { missingConfigs, hasName } from './asm-config-read.js';
+import * as IM from './asm-insert-many.js';   // 0.16 MW.1019: Insert with several files
 
 export function mountAssembly(ctx) {
   const { ST, ui, hist, asmHist, status, exact, rebuild, keepFocus, endPick, exitSketch, field, numInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, ask, notInDesign, f3 } = ctx;
@@ -238,7 +240,7 @@ export function mountAssembly(ctx) {
       for (const pid of [...ST.asmBuilds.keys()]) if (!ST.asm.parts[pid]) ST.asmBuilds.delete(pid);
       const tp = performance.now();
       ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { prev: ST.asmPlace }); ST.asmPlaceMs = performance.now() - tp;   // only what moved is placed again (0.9 SU.749); 0.13 MW.119: and how long it took
-      if (round >= 3 || !(syncPathPatterns(ST.asm, ST.asmBuilds, ST.asmPlace.world) | syncHoleSets(ST.asm, ST.asmBuilds, ST.asmPlace.world))) break;
+      if (round >= 3 || !(syncPathPatterns(ST.asm, ST.asmBuilds, ST.asmPlace.world) | syncHoleSets(ST.asm, ST.asmBuilds, ST.asmPlace.world, ST.asm.mounts?.length ? ST.cuts.runWith(ST.asm, ST.asmBuilds, ST.asmPlace.world)?.builds : null))) break;   // MW.1082: a mount's screws are planned through the cut member
     }
     ST.asmCut = ST.cuts.run();   // MW.782: the copies an assembly cut changes, worked out again from the parts where they stand
     ST.asmBuilds.cutRemoved = ST.asmCut?.removed;   // the parts list weighs them as cut (bom.js)
@@ -249,7 +251,7 @@ export function mountAssembly(ctx) {
     const bad = ST.asmPlace.problems.filter((x) => !x.free).length;
     ui.build.textContent = bad ? t('app.asm.joint_problems', { n: bad }) : t('app.asm.placed', { ms: Math.round(performance.now() - t0) });
     ui.build.className = 'pc-chip ' + (bad ? 'is-error' : 'is-ok');
-    if (ST.mode === 'assembly') { renderAsmTree(); renderAsmFacts(); keepFocus(() => renderProps()); }
+    if (ST.mode === 'assembly' && ST.asmBatch !== ST.asm) { renderAsmTree(); renderAsmFacts(); keepFocus(() => renderProps()); }
     ST.asmSlow?.refresh(true);   // 0.13 MW.119: an open report shows the new times
     ST.asmSimplify?.refresh();   // 0.14 MW.154: a simplified copy worked out before a change is dropped
     ST.asmFasteners?.refresh(true);   // 0.14 MW.142: the found list follows the assembly (Accept, a hand mark, Undo)
@@ -364,7 +366,7 @@ export function mountAssembly(ctx) {
     CP.applyCouplings(ST.asm);   // ORS4.4
     syncMirrors(ST.asm);   // 0.14 MW.232
     ST.asmDirty = true; ST.clashes = null;
-    rebuildAsm(); renderAll();
+    rebuildAsm(); if (ST.asmBatch !== ST.asm) renderAll();   // MW.1019: several files going in: the panels are drawn once at the end
     return r;
   }
 
@@ -440,6 +442,9 @@ export function mountAssembly(ctx) {
     }
     const boxId = !(h && h.kind === 'face' && h.inst) && e ? unloadedBoxAt(e.clientX, e.clientY) : null;   // 0.14 MW.575: an unloaded part's box is picked like the part
     ST.asmSel = boxId ? { kind: 'inst', id: boxId } : h && h.kind === 'face' && h.inst ? { kind: 'inst', id: h.inst } : null;
+    // 0.16 MW.1117: the face a plain click picked (Place reads a hole's wall from it); the camera is kept for the side of the hole
+    const cam = ST.view?.camera?.position, to = ST.view?.controls?.target;
+    ST.asmHit = h && h.kind === 'face' && h.inst && h.worldPoint && cam && to ? { inst: h.inst, point: h.point, normal: h.normal, face: h.face, toward: V.add(h.worldPoint, [cam.x - to.x, cam.y - to.y, cam.z - to.z]) } : null;
     renderAll(); highlightAsm();
   }
 
@@ -511,27 +516,85 @@ export function mountAssembly(ctx) {
   ST.copyNewMenu = (instId) => (canCopyNew(instId) ? [t('mw850.menu'), 'bi-files', () => asmCopyAsNew(instId)] : null);
 
   ui.insertFile.addEventListener('change', () => {
-    const f = ui.insertFile.files[0]; ui.insertFile.value = '';
-    if (f && ST.asm) insertPartFile(f);
+    const files = [...ui.insertFile.files]; ui.insertFile.value = '';   // copied first: the reset empties the list
+    if (!files.length || !ST.asm) return;
+    if (ST.asmBatch) { status(t('app.asm.many.busy'), true); return; }
+    if (files.length === 1) insertPartFile(files[0]); else insertPartFiles(files);
   });
 
-  ST.insertPartFile = (f, into) => insertPartFile(f, into);
+  /** MW.1019: every copy of the open assembly built and placed (so placeBeside sees it). False: the assembly went away. */
+  async function placed(owner) {
+    const ready = () => owner.instances.every((i) => UL.skipsPart(owner, i.part) || (ST.asmBuilds.get(i.part)?.src === owner.parts[i.part].part && ST.asmPlace?.world.has(i.id)));
+    for (let k = 0; ST.asm === owner && !ready(); k++) {
+      if (k > 6000) return false;
+      await new Promise((res) => setTimeout(res, 15));
+    }
+    return ST.asm === owner;
+  }
+
+  /** MW.1019: several files from one choice, one after another, each beside the one before; one undo step for all of them. */
+  async function insertPartFiles(files) {
+    const owner = ST.asm, { take, left } = IM.splitBatch(files), n = take.length, skipped = [];
+    const gone = () => ST.asm !== owner || !!ST.editPartOf;   // closed, another file opened, or Edit part: nothing more goes in
+    const before = asmHist.undoStack.at(-1);
+    let parts = 0, subs = 0, last = null;
+    ST.asmBatch = owner;
+    try {
+      if (!await placed(owner)) return;
+      for (let k = 0; k < n; k++) {
+        const f = take[k];
+        status(t('app.asm.many.progress', { i: k + 1, n, name: IM.partName(f.name) }), true);
+        await new Promise((res) => setTimeout(res, 0));   // the counter is painted, the page stays responsive
+        if (gone()) return;
+        let out;
+        try { out = await insertPartFile(f, undefined, { i: k + 1, n, gone }); } catch (err) { out = { why: err?.message || String(err) }; }
+        if (out?.why) { skipped.push({ file: f.name, why: out.why }); if (gone()) return; continue; }
+        if (!out) return;
+        if (out.sub) subs++; else parts++;
+        last = ST.asmSel;
+        if (gone() || !await placed(owner)) return;
+      }
+    } finally {
+      ST.asmBatch = null;
+      if (ST.asm === owner) {
+        // the batch's steps become one, unless something else went into the history meanwhile (then they stay one per file)
+        const made = parts + subs, st = asmHist.undoStack, from = before ? st.indexOf(before) : -1;
+        if (made > 1 && st.length - 1 - from === made && (!before || from >= 0)) asmHist.squash(ST.asm, made, t('app.undo.insert_parts'));
+        if (last && !ST.editPartOf) ST.asmSel = last;
+        renderAll(); highlightAsm();
+      }
+    }
+    status(IM.summary(t, { parts, subs, skipped, left }), true);
+  }
+
+  ST.insertPartFile = (f, into) => (ST.asmBatch ? status(t('app.asm.many.busy'), true) : insertPartFile(f, into));
   /** A part file put into the assembly; `into` (0.15 MW.765, the parts list tree) = the sub-assembly it lands in, null = the top,
-   *  undefined = the plain Insert command (which also takes an assembly, as a sub-assembly). */
-  async function insertPartFile(f, into) {
+   *  undefined = the plain Insert command (which also takes an assembly, as a sub-assembly). `batch` (MW.1019, one file of
+   *  several) = { i, n, gone() }: no click-to-place, and the answer is {} or { sub: true } when it went in, { why } when it was
+   *  skipped, undefined when the assembly went away. */
+  async function insertPartFile(f, into, batch = null) {
     let p;
+    const skip = (why) => (batch ? { why } : undefined);
     const text = await f.text();
+    if (batch?.gone()) return;
     if (isAssemblyText(text) && into !== undefined) { status(t('mw765.part_only'), true); return; }
+    if (isAssemblyText(text) && batch) {
+      A.readAssembly(text);   // a file that cannot be read is skipped with the reader's message, no dialog of its own
+      const had = ST.asm.subs?.length || 0, why = await links.insertText(text, f.name, () => !batch.gone());
+      if (batch.gone()) return;
+      return (ST.asm.subs?.length || 0) > had ? { sub: true } : skip(why || t('app.asm.many.canceled'));
+    }
     if (isAssemblyText(text)) { await links.insertText(text, f.name); return; }   // ORS4.4: an assembly comes in as a sub-assembly
-    try { p = P.readPart(text); } catch (err) { status(err.message); return; }
+    try { p = P.readPart(text); } catch (err) { if (!batch) status(err.message); return skip(err.message); }
     let config = null;
     if (CFG.canPick(p)) {   // 0.14 MW.245
-      config = await pickConfig(p, t('mw245.place.title', { name: p.name }), t('mw245.place.ok'));
-      if (config === null || !ST.asm) return;
+      config = await pickConfig(p, batch ? t('app.asm.many.config_title', { file: IM.cut(f.name, 60), i: batch.i, n: batch.n }) : t('mw245.place.title', { name: p.name }), t('mw245.place.ok'));
+      if (!ST.asm || batch?.gone()) return;
+      if (config === null) return skip(t('app.asm.many.canceled'));
     }
     const r = await buildPart(config ? CFG.configure(p, config).part : p);
-    if (!r.mesh) { status(t('app.asm.no_solid', { file: f.name })); return; }
-    if (!ST.asm) return;
+    if (!ST.asm || batch?.gone()) return;
+    if (!r.mesh) { if (!batch) status(t('app.asm.no_solid', { file: f.name })); return skip(t('app.asm.many.no_solid')); }
     const dx = placeBeside() + 20 - r.stats.bbox.min[0];
     // MW.765: from a line of the tree, a part already in the assembly is used again (its line's quantity goes up), and the move is the same undo step
     const content = (x) => { try { const c = JSON.parse(P.toJSON(x)); delete c.formatVersion; return JSON.stringify(c); } catch { return null; } };   // formatVersion: added by the reader, not part of the content
@@ -539,8 +602,9 @@ export function mountAssembly(ctx) {
     const put = (i) => { if (into) movePart(ST.asm, ST.asmBuilds, i.id, into); return i; };
     const inst = config === null ? commitAsm(t('app.undo.insert_part'), () => put(A.insertPart(ST.asm, same ? null : p, { pid: same || null, place: V.translation([dx, 0, 0]) })))
       : placeConfigured(t('app.undo.insert_part'), { name: p.name, part: p }, config, V.translation([dx, 0, 0]), put);
-    if (!inst) return;
+    if (!inst) return skip(ui.status.textContent);   // placeConfigured said why
     ST.asmSel = { kind: 'inst', id: inst.id };
+    if (batch) return {};
     renderAll(); highlightAsm();
     status(t('app.asm.inserted_from', { name: inst.name, file: f.name }));
     fasten.startPlace(inst.id);   // ORS4.16
@@ -625,7 +689,7 @@ export function mountAssembly(ctx) {
     loadForUse([ST.asmSel.id]);   // 0.14 MW.575
     const inst = instById(ST.asmSel.id);
     ST.asmFrames?.clear();   // MW.781
-    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.placer?.stop();
+    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop();
     ST.editPartOf = { pid: inst.part, stash: { part: ST.part, dirty: ST.dirty, undo: hist.undoStack, redo: hist.redoStack }, before: JSON.stringify(ST.asm.parts[inst.part].part) };
     ST.part = JSON.parse(JSON.stringify(ST.asm.parts[inst.part].part));
     hist.undoStack = []; hist.redoStack = []; ST.dirty = false;
@@ -668,7 +732,7 @@ export function mountAssembly(ctx) {
       if (ch === 'save') saveAssembly();
     }
     ST.asmFrames?.clear();   // MW.781
-    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.placer?.stop();
+    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop();
     ST.asm = null; ST.asmBuilds = new Map(); ST.asmSel = null; ST.jointPick = null; ST.asmDirty = false; ST.clashes = null; asmHist.clear();
     conMarks.sync();   // 0.14 MW.370
     ST.mode = 'model';
@@ -686,14 +750,15 @@ export function mountAssembly(ctx) {
     status(t('app.asm.saved', { file: name + '.partcraft-asm.json' }));
   }
 
-  async function openAssemblyText(text, name) {
+  async function openAssemblyText(text, name, tab = null) {   // tab: an assembly coming back to the front (part-tabs-ctl.js), kept as it was
     // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused) (ST.refuseOpen, files-ui.js)
     let a;
-    try { a = A.readAssembly(text); } catch (err) { status(err.message); await ST.refuseOpen?.(ST.opening); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
+    if (tab) a = tab.obj;
+    else try { a = A.readAssembly(text); } catch (err) { status(err.message); await ST.refuseOpen?.(ST.opening); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     if (ST.mode === 'sketch') exitSketch();
     if (ST.editPartOf) backToAssembly();
-    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.placer?.stop();
-    if (UL.offerOpen(a)) {   // 0.14 MW.575: a big file or one with unloaded marks: how to open it
+    ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop();
+    if (!tab && UL.offerOpen(a)) {   // 0.14 MW.575: a big file or one with unloaded marks: how to open it
       const ch = await ask({ title: t('mw575.open.title'), text: t('mw575.open.text', { n: a.instances.length, u: UL.unloadedCount(a) }), buttons: [['saved', t('mw575.open.saved'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['loaded', t('mw575.open.loaded'), 'pc-btn btn-line btn-xs-cc'], ['unloaded', t('mw575.open.unloaded'), 'pc-btn btn-line btn-xs-cc'], ...(a.subs?.length ? [['tick', t('mw575.open.tick'), 'pc-btn btn-line btn-xs-cc']] : []), ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] });
       if (ch === 'cancel' || !ch) return;
       if (ch === 'loaded') UL.loadAll(a); else if (ch === 'unloaded') UL.unloadAllBut(a, []);
@@ -706,11 +771,15 @@ export function mountAssembly(ctx) {
         UL.unloadAllBut(a, a.instances.filter((i) => i.sub && SUB.subPath(a, i.sub).some((x) => keep.has(x.id))).map((i) => i.id));
       }
     }
-    ST.asm = a; ST.asmBuilds = new Map(); asmHist.clear(); ST.asmDirty = false; ST.asmSel = null; ST.jointPick = null; ST.clashes = null;
+    if (!tab && ST.tabs && !(await ST.tabs.parkForOpen())) return;   // the file in front waits in its own tab
+    ST.asm = a; ST.asmBuilds = new Map(); if (tab) asmHist.h = tab.history; else asmHist.clear(); ST.asmDirty = false; ST.asmSel = null; ST.jointPick = null; ST.clashes = null;
     ST.asmTreeLimit = 300; ST.asmFlipsFor = null; ST.asmFit = true;   // the view fits the parts once they are placed
     ST.mode = 'assembly';
     ST.view.setPlanesVisible(false);
-    rebuildAsm(); renderAll(); if (ST.homeView) ST.homeView.show(); else ST.view.view('iso');   // MW.664
+    rebuildAsm(); renderAll();
+    if (tab) { ST.partLinks?.onOpen(); ST.tabs.back(tab); return; }   // its own view and marks come back; a linked part changed on disk is said as it is on any open
+    if (ST.homeView) ST.homeView.show(); else ST.view.view('iso');   // MW.664
+    ST.tabs?.enter('assembly', name);
     status(t('app.asm.opened', { name, parts: ST.asm.instances.length, joints: ST.asm.joints.length }));
     ST.designKind?.note(ST.opening?.name || name, ST.designKind.current());   // 0.15 MW.392
     if (A.lastSavedViewsDropped()) status(t('namedviews.open.dropped'), true);   // 0.14 MW.160
@@ -760,7 +829,7 @@ export function mountAssembly(ctx) {
     const rows = tree.map((r, n) => [r, n]).filter(([, n]) => n < limit || n === selIdx);
     // 0.14 MW.142: the word of a row whose parts are all marked as one kind of fastener, and the Mark as fastener menu
     const fastOf = (ids) => { const k = new Set(ids.map((id) => ST.asm.parts[byId.get(id).part].fastener?.kind || '')); return k.size === 1 && !k.has('') ? t('fast.flag.' + [...k][0]) : ''; };
-    const markMenu = (node, pid, instId = null, ids = null) => node.addEventListener('contextmenu', (e) => { e.preventDefault(); ST.asmFasteners?.menu(node, pid, instId ? [ST.copyNewMenu(instId), ST.configMenu(instId), ST.noPickMenu(instId), replace.menuItem(instId), groupsUi.menuItem(instId), ...ST.unloadMenus([instId]), ST.asmTools?.bomUi?.partItem(pid)].filter(Boolean) : [...(pid && ids ? [ST.copyNewMenu(ids[0])] : []), ...ST.unloadMenus(ids || []), ...(pid && ids ? [ST.asmTools?.bomUi?.partItem(pid)] : [])].filter(Boolean)); });   // 0.14 MW.181
+    const markMenu = (node, pid, instId = null, ids = null) => node.addEventListener('contextmenu', (e) => { e.preventDefault(); ST.asmFasteners?.menu(node, pid, instId ? [ST.copyNewMenu(instId), ST.configMenu(instId), ST.noPickMenu(instId), replace.menuItem(instId), groupsUi.menuItem(instId), ST.asmNear?.menuItem(instId), ST.mountUi?.menuItem(instId), ...ST.unloadMenus([instId]), ST.asmTools?.bomUi?.partItem(pid)].filter(Boolean) : [...(pid && ids ? [ST.copyNewMenu(ids[0])] : []), ...ST.unloadMenus(ids || []), ...(pid && ids ? [ST.asmTools?.bomUi?.partItem(pid)] : [])].filter(Boolean)); });   // 0.14 MW.181
     const flip = (id) => { if (!ST.asmFlips.delete(id)) ST.asmFlips.add(id); renderAsmTree(); ui.tree.querySelector(`[data-twist="${CSS.escape(id)}"]`)?.focus(); };
     /** One row: [fold arrow] the row's button [eye]. The eye shows or hides every part the row stands for, in one undo step. */
     const line = (row, node) => {
@@ -878,7 +947,7 @@ export function mountAssembly(ctx) {
   }
 
   function renderAsmFacts() {
-    ST.asmClear?.refresh();   // 0.14 MW.174: a stale result or mark goes
+    ST.asmClear?.refresh();   // 0.14 MW.174: a stale result or mark goes ST.asmNear?.refresh();   // 0.16 MW.1196
     const free = ST.asmPlace ? ST.asmPlace.problems.filter((x) => x.free).length : 0;
     const L = ST.asmPlace?.loops, nLoops = L ? L.equations / 6 : 0;
     const loops = !L || L.status === 'none' ? '' : L.status === 'over' ? t('app.asm.loops_over', { loops: nLoops, n: L.conflicts.length }) : L.status === 'under' ? t('app.asm.loops_under', { loops: nLoops, n: L.mobility }) : t('app.asm.loops_full', { loops: nLoops });
@@ -1025,6 +1094,7 @@ export function mountAssembly(ctx) {
       fillDl(dl, [[t('app.props.part'), ST.asm.parts[i.part].name], [t('app.inst.copies'), ST.asm.instances.filter((x) => x.part === i.part).length], [t('app.facts.volume'), b ? PU.measureWords(b.volume, 3, f3) : ''], [t('app.asm.tree_joints'), ST.asm.joints.filter((j) => j.a.inst === i.id || j.b.inst === i.id).length], [t('app.inst.position'), n === 0 ? t('app.inst.grounded') : ST.asmPlace?.problems.some((x) => x.inst === i.id) ? t('app.inst.not_joined') : F_placementOf(ST.asm, i.id) ? t('mw781.by_frame') : t('app.inst.by_joints')]]);
       out.push(dl);
       out.push(...ST.cuts.instNodes(i));   // MW.782
+      out.push(...ST.mountUi.instNodes(i));   // MW.1082
       const nameIn = el('input', { type: 'text', className: 'pc-input', id: 'pc-inst-name', value: i.name, maxLength: 80 });
       nameIn.addEventListener('change', () => { const v = nameIn.value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80); if (v) commitAsm(t('app.undo.rename'), () => { instById(i.id).name = v; }); });
       out.push(el('div', { className: 'pc-block pc-props' }, ...field(t('app.props.name'), nameIn)));
@@ -1071,6 +1141,7 @@ export function mountAssembly(ctx) {
       out.push(...partLinks.rootNodes());   // 0.14 MW.359
       out.push(...groupsUi.rootNodes());   // 0.14 MW.366
       out.push(...ST.cuts.rootNodes());   // MW.782
+      out.push(...ST.mountUi.rootNodes());   // MW.1082
       out.push(...setsUi.rootNodes());   // 0.14 MW.448
       out.push(ST.attach.block());   // 0.15 MW.691
       for (const g of missingConfigs(ST.asm)) out.push(msg(missingText(g.pid), 'is-error'));   // 0.14 MW.245
@@ -1096,6 +1167,7 @@ export function mountAssembly(ctx) {
   ST.pose = createPosePull({ ST, ui, btn, numInput, selectInput, check, msg, status, commitAsm, instById, showInstances, renderAll: () => renderAll(), sets: () => setsUi });   // 0.14 MW.455
   const mirrors = createMirrorUi({ ST, ask, status, btn, field, numInput, selectInput, check, msg, commitAsm, instById, mateFromHit, highlightAsm, renderAll: () => renderAll() });   // 0.14 MW.232
   ST.cuts = createAsmCuts({ ST, btn, field, numInput, selectInput, check, msg, status, commitAsm, instById, mateFromHit, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // MW.782
+  ST.mountUi = createMountUi({ ST, ask, status, btn, field, numInput, selectInput, check, msg, commitAsm, instById, renderAll: () => renderAll(), highlightAsm });   // MW.1082
   ST.mirrorUi = mirrors;   // 0.14 MW.557: the sub-assembly panel offers Mirror sub-assembly
   const center = createCenter({ ST, status, btn, msg, commitAsm, instById, jointById, mateFromHit, highlightAsm, renderAll: () => renderAll(), updateTools: () => updateTools() });   // 0.14 MW.395
   ST.center = center;

@@ -160,6 +160,18 @@ export class ExactKernel {
     return this.send(op, args, opts);
   }
 
+  /** 0.16 MW.1188: Stop. Ends the worker at once (a boolean cannot be interrupted part-way) and rejects every request waiting on it with an
+   *  error that has `stopped: true`; the next call starts the worker again and loads what it needs. Does nothing unless the kernel is ready. */
+  stop() {
+    if (this.state !== 'ready') return false;
+    const err = new Error(t('ui.combine.stopped')); err.stopped = true;
+    const waiting = [...this.pending.values()];
+    this.pending.clear();
+    this.restart();
+    for (const p of waiting) p.reject(err);
+    return true;
+  }
+
   restart() {
     try { this.worker?.terminate(); } catch { /* gone */ }
     this.worker = null; this.ready = null; this.heap = 0;

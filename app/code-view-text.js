@@ -35,7 +35,7 @@ const unquote = (s) => { if (!s?.startsWith('"')) return s; try { return JSON.pa
 /** What names a line inside a statement, so a note stays by it when its values change. */
 function innerKey(body) {
   const w = words(body);
-  if (['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic'].includes(w[0])) return w.slice(0, 2).join(' ');
+  if (['point', 'line', 'circle', 'arc', 'spline', 'ellipse', 'conic', 'text', 'pattern'].includes(w[0])) return w.slice(0, 2).join(' ');
   if (w[1] && /^[A-Za-z]/.test(w[1]) && /^[a-z]+$/.test(w[0]) && w.length >= 3) return w.slice(0, 3).join(' ');
   return w[0] || '';
 }
@@ -132,7 +132,33 @@ export function compose(canonical, part) {
     for (const [k, lines] of inner) if (k) out.push(...lines.filter((l) => l.trim()));   // the line they sat above is gone: kept at the step's end
   }
   out.push(...(other['\nend']?.lead || gen.tail));
-  return out.join('\n') + '\n';
+  return out.filter((l) => !LOOPS.test(l)).join('\n') + '\n';   // 0.16 MW.1098: the letters' outline data is kept out of the editor; apply puts it back (withLoops)
+}
+
+const LOOPS = /^\s*#@loops[ \t]/;
+
+/** 0.16 MW.1098: typed text + the generated script → { text, back(line) }: the text with the `#@loops` data lines of each `text` line put back after it
+ *  (the editor does not show them). The reader keeps them only for a text whose words and font still fit (script-text.js stamp). */
+export function withLoops(text, canonical) {
+  const gen = statements(canonical), user = statements(text);
+  const data = new Map();   // sketch key → text id → lines
+  for (const st of gen.list) {
+    for (const l of gen.raw.slice(st.line, st.end)) {
+      const m = /^\s*#@loops[ \t]+(\S+)/.exec(l);
+      if (m) { const by = data.get(st.key) || data.set(st.key, new Map()).get(st.key); (by.get(m[1]) || by.set(m[1], []).get(m[1])).push(l); }
+    }
+  }
+  if (!data.size) return { text, back: (n) => n };
+  const out = [], origin = [];
+  const stOf = (n) => user.list.find((s) => n >= s.line && n <= s.end);
+  user.raw.forEach((l, i) => {
+    if (LOOPS.test(l)) return;
+    out.push(l); origin.push(i + 1);
+    const m = /^\s+text[ \t]+(\S+)/.exec(l), st = m && stOf(i + 1);
+    const lines = st && data.get(st.key)?.get(m[1]);
+    if (lines) for (const x of lines) { out.push(x); origin.push(i + 1); }
+  });
+  return { text: out.join('\n') + (/\n$/.test(text) ? '\n' : ''), back: (n) => origin[n - 1] ?? n };
 }
 
 export function idHints(text, part, types) {
@@ -176,7 +202,6 @@ export function mergeText(live, before, after) {
     const l = liveBy.get(f.id), w = wasBy.get(f.id);
     if (!l || !w || l.type !== f.type) return clone(f);
     const g = overlay(l, w, f);
-    if (f.type === 'sketch' && !eq(w.sketch, f.sketch)) for (const k of ['texts', 'patterns']) if (l.sketch?.[k] && !g.sketch[k]) g.sketch[k] = clone(l.sketch[k]);   // a script writes neither
     return g;
   });
   if (!eq(before.params, after.params) && after.params) {

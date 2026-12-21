@@ -29,8 +29,8 @@ import { activeSkips, second } from './pattern-skip.js';   // 0.13 MW.5: copies 
 import * as V from './vec.js';
 import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { copyPlan, holdNotes, copiesFailed, variableValues, valuesKey } from './pattern-values.js';   // 0.15 MW.783
-import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171: both sides, up to a face or a point
-import { profile, insideLoops, loosePoints, byId, pointXY, tessCircle } from './sketch.js';
+import { patternPlaces, ringCopies } from './pattern-extent.js';   // 0.14 MW.171: both sides, up to a face or a point
+import { profile, insideLoops, loosePoints, byId, pointXY, tessCircle, tessSpline, tessCurve } from './sketch.js';
 import { followsPart, followSketch } from './sketch-follow.js';   // ORS4.20
 import { followsMore, followGroups, followRefs } from './sketch-section.js';   // 0.14 MW.360
 import { solveSketch } from './solver.js';
@@ -49,7 +49,8 @@ import { withDerived } from './sketch-block.js';   // 0.15 MW.713
 import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { taperLoops, taperSolid, taperSurfs, taperPoints } from './taper-mesh.js';   // 0.14 MW.168: taper on the mesh kernel
 import { twistSolid, polyGroups } from './twist-mesh.js';   // 0.14 MW.226: Twist
-import { leanOf, shearMatrix } from './extrude-dir.js';   // 0.14 MW.549: Direction: Along a line
+import { leanOf, shearMatrix, isTakenKind, takenDir } from './extrude-dir.js';
+import * as TR from './topo-refs.js';   // 0.16 MW.1191: a face's normal by its stable name   // 0.14 MW.549: Direction: Along a line
 import { revolveSpin, sweepStart } from './revolve-end.js';   // 0.15 MW.652: end a revolve at a face, a plane or a point
 import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6: start an extrude, cut or revolve off its sketch plane
 import { fourCorners } from './face-rect.js';   // 0.15 MW.741: the same hole in all four corners
@@ -57,7 +58,7 @@ import { slotPlan } from './nut-slot.js';   // 0.15 MW.741: a nut fed from a sid
 import { holeThread, holeForm, holeMinor, threadCallout as holeCallout, faceAngle, filletRadiusForWidth } from './design-features.js';
 import { farApplies, farExit, sinkDepth } from './hole-far.js';   // 0.14 MW.189
 import { holeShapeProblem, holeShapeAt, holeOutline } from './hole-shape.js';   // 0.15 MW.649: the Print shape
-import { threadTool, threadDims, resolveSize, startsOf, threadCallout, DEFAULT_CLEARANCE, CUSTOM_FORMS, reliefSpec, reliefRing, holeMade, taperOf, threadName } from './threads.js';
+import { leadOk, maxLead, threadTool, threadDims, resolveSize, startsOf, threadCallout, DEFAULT_CLEARANCE, classWanted, profileCorners, CUSTOM_FORMS, reliefSpec, reliefRing, holeMade, taperOf, threadName } from './threads.js';
 import { rivetProblem, rivetCheck } from './rivet-nut.js';   // 0.15 MW.734
 import { t } from './i18n.js';
 import { conditionStates } from './build-when.js';   // 0.14 MW.227
@@ -96,6 +97,7 @@ import { installTabSlotMesh } from './tab-slot-mesh.js';   // 0.15 MW.753: tab a
 import { installShapeMesh } from './shape-mesh.js';   // 0.13 MW.17: ready shapes
 import { installHelixMesh } from './helix-mesh.js';   // 0.13 MW.2: the Helix curve and the Coil feature
 import { installDefeatureMesh } from './defeature-mesh.js';   // 0.13 MW.14: Defeature
+import { installHealMesh } from './heal-mesh.js';   // 0.16 MW.1086: Heal
 import { addonFeatureTools } from './addon-features-kernel.js';   // 0.12 ORS4.18
 import { plan as planComponents } from './script-components-cache.js';   // 0.16 MW.934: identical component instances built once
 
@@ -247,6 +249,20 @@ function pointOf(ref, ctx) {
   fail(t('model.kernel.point_feature_not_built'));
 }
 
+/** 0.16 MW.1191: the world direction of an extrude / cut: a line, an axis, the normal of a named flat face, or the line through two points. */
+function extrudeDirOf(f, ctx) {
+  if (!isTakenKind(f.dir)) return resolveDir(f.dir, ctx).d;
+  const faceNormal = (ref) => {
+    const names = ctx.namesNow();
+    if (!names) return null;
+    const rec = TR.find('face', TR.tables(names), ref);
+    return !rec ? null : rec.type !== 'plane' || !rec.n ? 'curved' : rec.n;
+  };
+  const r = takenDir(f.dir, f.id, ctx.part.features.map((g) => g.id), { faceNormal, pointOf: (p) => pointOf(p, ctx) });
+  if (r.why) fail(t(r.why, r.vars));
+  return r.d;
+}
+
 function crossSection(ctx, loops) {
   const cs = ctx.T(new ctx.M.CrossSection(loops, 'EvenOdd'));
   if (cs.isEmpty() || cs.area() < 1e-12) fail(t('model.kernel.profile_no_area'));
@@ -268,6 +284,9 @@ function sideCandidates(sk, loops, frame, curves, op, extra) {
   }
   return out;
 }
+
+/** MW.944: the corners of a spline, ellipse or conic as profile() cuts it, in the sketch plane. */
+const freeCurve = (sk, e, res = 64) => (e.type === 'spline' ? tessSpline(sk, e, Math.max(4, Math.ceil(res / 8))) : tessCurve(sk, e, res));
 
 /** Triangles of a body made from a mesh (D7.49) know their flat face from manifold's faceID: below the tool's plane count it is
  *  the plane, above it a triangle on no flat face. → Int32Array (surface index in its tool's list | −1 none | −2 not known), or
@@ -434,7 +453,7 @@ function edgeTools(f, ctx, kind) {
   if (kind === 'chamfer' && f.mode === 'corner') return cornerTools(f, ctx);
   const byWidth = kind === 'fillet' && f.by === 'width';
   let size = kind === 'fillet' ? (byWidth ? f.w : f.r) : f.d;
-  if (!(size > 0)) fail(t(byWidth ? 'model.fillet.width_positive' : kind === 'fillet' ? 'model.brep.radius_positive' : 'model.brep.distance_positive'));
+  if (!(size > 0)) fail(t(byWidth ? 'model.fillet.width_positive' : size < 0 && !byWidth ? (kind === 'fillet' ? 'model.brep.radius_negative' : 'model.brep.distance_negative') : kind === 'fillet' ? 'model.brep.radius_positive' : 'model.brep.distance_positive'));
   if (!f.edges.length && !hasRules(f)) fail(t('model.brep.pick_edges'));
   if (kind === 'fillet' && typeof f.r2 === 'number') fail(t('kernel.mesh.fillet_variable'));
   const radii = [];   // 0.14 MW.136: the radius each edge of a by-width fillet got
@@ -970,6 +989,7 @@ function threadFeature(f, ctx) {
     if (fit.error) fail(fit.error);
     const size = fit.size, starts = startsOf(f);
     const g = threadDims(f.form, size, external);   // a tapered thread: the diameters at its start
+    if (!leadOk(g.d, g.p * starts)) fail(t('thread.err.lead_steep', { lead: fmtMm(g.p * starts), d: fmtMm(g.d), max: fmtMm(maxLead(g.d)) }));   // 0.16 MW.1105: 45° at the outside diameter
     if (f.size !== 'auto' && !CUSTOM_FORMS.includes(f.form)) {
       // a size that does not fit the face: said, built anyway (the thread is cut to the face)
       const want = external ? g.d : g.d1;
@@ -996,11 +1016,12 @@ function threadFeature(f, ctx) {
     if (relief) len -= relief.width;
     const ext0 = startOpen ? g.p : 0, ext1 = endOpen && wholeFace && !relief ? g.p : 0;
     const c = f.modelled ? f.clearance ?? DEFAULT_CLEARANCE : 0;
+    const cls = classWanted(f, size, external);   // 0.16 MW.1135: made at the middle of its tolerance class (null: the basic profile)
     const through = !external && open0 && open1 && wholeFace && !relief;
     list.push({ external, name: threadName(f.form, size, external), hand: f.hand === 'left' ? 'left' : 'right', modelled: !!f.modelled, starts, face: r, bore: full, open: open0 && open1,   // Inspect holes (hole-inspect.js)
       o: origin, d: dz, r: external ? g.d1 / 2 : g.d / 2, r0: Math.min(g.d1 / 2, r), r1: Math.max(g.d / 2, external ? r : 0), depth: len, pitch: g.p, minor: g.d1, major: g.d,
       ...(relief ? { relief: { at: len, width: relief.width, r: relief.radius, dia: relief.dia, ...(reliefStart.error ? {} : { start: reliefStart }) } } : {}),
-      callout: threadCallout(f.form, size, { external, length: len, through, modelled: f.modelled, hand: f.hand, starts, relief }) });
+      callout: threadCallout(f.form, size, { external, length: len, through, modelled: f.modelled, hand: f.hand, starts, relief, toClass: cls }) });
     const X = V.norm(Math.abs(dz[0]) < 0.9 ? V.cross(dz, [1, 0, 0]) : V.cross(dz, [0, 1, 0])), Y = V.cross(dz, X), nm = (k) => `${f.id}.${k}:${i}`;   // i18n-ignore: face names (identifiers)
     if (relief) {
       // the ring, always (modelled or cosmetic); past an open end it carries on so the cut is clean
@@ -1012,11 +1033,12 @@ function threadFeature(f, ctx) {
     }
     if (!f.modelled) return;
     // a shaft's groove: a tube just outside the shaft's facets (a wider one leaves a ring on the shoulder it ends at)
-    const local = threadTool(ctx.M, ctx.T, { form: f.form, size, external, len, clearance: c, hand: f.hand, segments: res, outer: (Math.max(r, g.d / 2) + 1e-4 * r) / Math.cos(Math.PI / res), ext0, ext1, face: { r, segments: ctx.part.resolution || 64 }, starts });
+    const local = threadTool(ctx.M, ctx.T, { form: f.form, size, external, len, clearance: c, hand: f.hand, segments: res, outer: (Math.max(r, g.d / 2) + 1e-4 * r) / Math.cos(Math.PI / res), ext0, ext1, face: { r, segments: ctx.part.resolution || 64 }, starts, cls });
     const m = ctx.T(local.transform(V.basisMatrix(X, Y, dz, origin)));
     const shift = external ? -c : c;
     const lean = [-ext0, len + ext1].map((z) => taperOf(f.form, external) * z);   // a tapered thread's radii over its run
-    const surfs = [MF.thread(nm('thread'), origin, dz, g.d1 / 2 + shift + Math.min(...lean), g.d / 2 + shift + Math.max(...lean), -ext0, len + ext1)];
+    const cc = cls ? profileCorners(f.form, size, shift, external, cls)?.map((q) => q[1]) : null;   // a class moves the diameters: the thread's surface follows
+    const surfs = [MF.thread(nm('thread'), origin, dz, (cc ? Math.min(...cc) : g.d1 / 2 + shift) + Math.min(...lean), (cc ? Math.max(...cc) : g.d / 2 + shift) + Math.max(...lean), -ext0, len + ext1)];
     if (!ext1 && !relief) surfs.push(MF.within(MF.plane(nm('tend'), dz, V.add(origin, V.mul(dz, len))), origin, dz, Math.max(r, g.d / 2) * 1.01 + 1e-3));
     tools.push({ m, op: 'cut', surfs });
   });
@@ -1108,8 +1130,7 @@ const FEATURES = {
     if (f.dir) {
       if (f.twist) fail(t('model.extrude_dir.twist'));
       if (f.taper) fail(t('model.extrude_dir.taper'));
-      if (upTo) fail(t('model.extrude_dir.end'));
-      lean = leanOf(resolveDir(f.dir, ctx).d, frame.n);
+      lean = leanOf(extrudeDirOf(f, ctx), frame.n);
       if (lean.why) fail(t(lean.why));
     }
     const kd = lean && !f.depthSq ? lean.cos : 1;
@@ -1125,10 +1146,12 @@ const FEATURES = {
       // MW.1: up to a face, an offset from it, a vertex, the next face (krn-build.js / brep-design.js extrudeExt: the same rules and messages).
       // A target plane parallel to the sketch is a blind depth; a slanted one cuts a long prism back to its half space.
       const u = V.mul(frame.n, sign);
+      // MW.1073: along a line the outline point climbs along n + s per unit of height (sign flips it for a cut); the height at a plane is the same t
+      const w = lean ? V.mul(V.add(frame.n, lean.s), sign) : u;
       const polyPts = loops.flat().map((p) => V.toWorld(frame, p[0], p[1]));
       let b = 0;
       const toPlane = (o, n, which) => {
-        const un = V.dot(u, n);
+        const un = V.dot(w, n);
         if (Math.abs(un) < 1e-9) fail(t(which === 'next' ? 'model.brep_design.next_parallel' : 'model.brep_design.upto_parallel'));
         const ts = polyPts.map((x) => V.dot(V.sub(o, x), n) / un), lo = Math.min(...ts), hi = Math.max(...ts);
         const sc = Math.max(1, ...polyPts.map((x) => V.len(V.sub(x, frame.o))));
@@ -1141,7 +1164,7 @@ const FEATURES = {
         if (!f.upto) fail(t('model.brep_design.upto_pick'));
         const tp = resolvePlane(f.upto, ctx);
         let o = tp.o;
-        if (f.end === 'offset') { const side = Math.sign(V.dot(u, tp.n)) || 1; o = V.sub(tp.o, V.mul(tp.n, side * f.offset)); }
+        if (f.end === 'offset') { const side = Math.sign(V.dot(w, tp.n)) || 1; o = V.sub(tp.o, V.mul(tp.n, side * f.offset)); }
         toPlane(o, tp.n, 'upto');
       } else if (f.end === 'vertex') {
         if (!f.vertex) fail(t('model.brep_design.vertex_pick'));
@@ -1153,7 +1176,9 @@ const FEATURES = {
         const far = (sign > 0 ? r[1] : -r[0]) + 1 + 0.01 * (r[1] - r[0]);
         if (far <= 1e-9) fail(t('model.brep_design.next_nothing_side'));
         // the nearest flat face of the body that a long prism meets: the body triangles inside the prism, the one that starts nearest the sketch
-        const probe = ctx.T(ctx.T(ctx.T(ctx.T(cs.extrude(far)).translate([0, 0, sign > 0 ? 0 : -far])).transform(V.frameMatrix(frame))).asOriginal());
+        let probe = ctx.T(ctx.T(ctx.T(cs.extrude(far)).translate([0, 0, sign > 0 ? 0 : -far])).transform(V.frameMatrix(frame)));
+        if (lean) probe = ctx.T(probe.transform(shearMatrix(frame, lean.s)));   // MW.1073: the long prism leans too
+        probe = ctx.T(probe.asOriginal());
         const probeId = probe.originalID();
         const names = ctx.namesNow();
         if (!names) fail(t('model.brep_design.next_no_body'));
@@ -1175,7 +1200,7 @@ const FEATURES = {
         const tn = V.norm(V.cross(V.sub(best.P3[1], best.P3[0]), V.sub(best.P3[2], best.P3[0])));
         const tol = 1e-5 * sc;
         const face = names.faces.find((fc) => fc.type === 'plane' && Math.abs(V.dot(tn, fc.n)) > 1 - 1e-6 && best.P3.every((x) => Math.abs(V.dot(V.sub(x, fc.o), fc.n)) <= tol));
-        if (!face) fail(t('model.brep_design.next_curved'));
+        if (!face) fail(t(lean ? 'model.extrude_dir.end_curved' : 'model.brep_design.next_curved'));
         toPlane(face.o, face.n, 'next');
       }
       if (!(b > 0)) fail(t('model.brep.depth_positive'));
@@ -1245,7 +1270,7 @@ const FEATURES = {
       // start = the cap at the sketch, end = the face it stops at (the exact kernel's names)
       const u = V.mul(frame.n, sign);
       cand.push({ ref: { face: 'start' }, frame: V.frameFor(V.mul(u, -flip), frame.o) });
-      cand.push({ ref: { face: 'end' }, frame: clip ? V.frameFor(V.mul(clip.n, flip), clip.o) : V.frameFor(V.mul(u, flip), at(ze)) });
+      cand.push({ ref: { face: 'end' }, frame: clip ? V.frameFor(V.mul(clip.n, flip), clip.o) : V.frameFor(V.mul(u, flip), atL(ze)) });
     } else {
       cand.push({ ref: { face: 'start' }, frame: V.frameFor(V.mul(frame.n, -flip), atL(zs)) });
       cand.push({ ref: { face: 'end' }, frame: V.frameFor(V.mul(frame.n, flip), atL(ze)) });
@@ -1267,7 +1292,7 @@ const FEATURES = {
         const c = V.toWorld(frame, ...pointXY(sk, e.c));
         const r = e.type === 'circle' ? e.r : V.len(V.sub(V.toWorld(frame, ...pointXY(sk, e.s)), c));
         surfs.push(MF.cylinder(nm, c, frame.n, r));
-      } else surfs.push(MF.other(nm));
+      } else surfs.push(MF.extruded(nm, frame.o, frame.x, frame.y, freeCurve(sk, e, ctx.part.resolution)));   // MW.944: a spline's side is a face
     }
     return { tools: [{ m: tool, op: f.op, surfs }] };
   },
@@ -1342,7 +1367,7 @@ const FEATURES = {
         surfs.push(Math.abs(rc) <= 1e-9 * scale ? MF.sphere(nm, C3, ra) : MF.torus(nm, C3, U3, rc, ra));
         continue;
       }
-      if (e.type !== 'line') { surfs.push(MF.other(nm)); continue; }
+      if (e.type !== 'line') { surfs.push(MF.revolved(nm, A, U3, freeCurve(sk, e, ctx.part.resolution).map(rz))); continue; }   // MW.944: a spline's side is a face
       const [r1, z1] = rz(pointXY(sk, e.p1)), [r2, z2] = rz(pointXY(sk, e.p2));
       const eps = 1e-9 * scale;
       if (Math.abs(z2 - z1) <= eps) surfs.push(MF.plane(nm, U3, V.add(A, V.mul(U3, z1))));
@@ -1539,7 +1564,7 @@ const FEATURES = {
     const seeds = seedTools(f, ctx);
     const { d } = resolveDir(f.dir, ctx);
     const tools = [];
-    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null,   // 0.13 ORS4.28: a second direction
+    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null, layerDir: f.layers > 1 && !second(f) && f.layerDir ? resolveDir(f.layerDir, ctx).d : null,   // 0.13 ORS4.28: a second direction
       plane: (r) => resolvePlane(r, ctx), point: (r) => pointOf(r, ctx), boxes: () => seeds.map((sd) => sd.m.boundingBox()) });
     if (pl.error) fail(pl.error);
     const skip = activeSkips(f);
@@ -1589,13 +1614,14 @@ const FEATURES = {
     if (f.bodies?.length) fail(t('kernel.mesh.pattern_bodies'));
     const seeds = seedTools(f, ctx);
     const { o, d } = resolveDir(f.axis, ctx);
-    const full = Math.abs(f.angle - 360) < 1e-9;
-    const step = (full ? 360 / f.count : f.count > 1 ? f.angle / (f.count - 1) : 0) * (f.reverse ? -1 : 1);
+    const ring = ringCopies(f, o, d, () => seeds.map((sd) => sd.m.boundingBox()));   // MW.1020: layers along the axis; MW.1107: rings
+    if (ring.error) fail(ring.error);
+    const step = ring.step;
     const tools = [];
     const skip = activeSkips(f);
-    for (let i = 1; i < f.count; i++) {
+    for (let i = 1; i < ring.total; i++) {
       if (skip.has(i)) continue;   // 0.13 MW.5
-      const M4 = V.rotationAbout(o, d, step * i);
+      const M4 = ring.at(i);
       for (const sd of seeds) tools.push({ m: ctx.T(sd.m.transform(M4)), op: sd.op, surfs: MF.moveSurfs(sd.surfs, M4, `@${f.id}#${i}`) });
     }
     return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540: where the spacing arrow stands
@@ -1665,6 +1691,7 @@ installSheetMesh(FEATURES, { fail, sketchOf, bodyFaces, pointOf, describeName: (
 // 0.13 MW.2: the Helix reference curve and the Coil feature (helix-mesh.js)
 installHelixMesh(FEATURES, { fail, resolveDir, pointOf, sketchOf });
 installDefeatureMesh(FEATURES, { fail, bodyFaces });   // 0.13 MW.14
+installHealMesh(FEATURES, { fail });   // 0.16 MW.1086
 installShapeMesh(FEATURES, { fail, resolvePlane });   // 0.13 MW.17
 installBoxlidMesh(FEATURES, { fail, resolvePlane, bodyFaces, findFace });   // 0.13 MW.21
 installLipgrooveMesh(FEATURES, { fail, bodyFaces, findFace });   // 0.14 MW.148
@@ -2056,7 +2083,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
   let late = false;
   const when = conditionStates(part);   // 0.14 MW.227
   // 0.16 MW.934: identical component instances are built once and placed (script-components-cache.js)
-  const comps = proto ? null : planComponents(part, M, { built, when, make: (mini) => build(mini, M, { checkpoints: false, proto: true }) });
+  const comps = planComponents(part, M, { built, when, parent: proto ? proto.top : null, depth: proto ? proto.depth : 0, make: (mini, top, depth) => build(mini, M, { checkpoints: false, proto: { top, depth } }) });   // 0.16 MW.1070: inside a component's own build too (proto = { the whole build's report, depth })
   comps?.resumed(first);
   let skipTo = 0;
   part.features.forEach((f, i) => {
@@ -2093,7 +2120,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
     if (refs && ctx.hasBody() && !aborted) {
       try { const c = checkRefs(f, ...((b) => [b.faces, b.edges])(ctx.namesNow())); if (c.stamps.length) r.stamps = c.stamps; if (c.lost.length) r.lost = c.lost; } catch { /* the step itself says what is wrong */ }
     }
-    if (EXACT_ONLY.has(f.type) && !MESH_BUILT.has(f.type) && !(f.type === 'import' && f.mesh) && !(f.type === 'sweep' && f.helix)) { r.status = 'skipped'; r.message = f.type === 'split' ? t('kernel.feature.split_needs_exact') : f.type === 'offsetbody' || cutGap(f) ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : f.type === 'sweep' || f.type === 'pipe' || f.type === 'loft' ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : t('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }); return; }   // MW.16: Split says Exact Solids
+    if (EXACT_ONLY.has(f.type) && !MESH_BUILT.has(f.type) && !(f.type === 'import' && f.mesh) && !(f.type === 'sweep' && f.helix)) { r.status = 'skipped'; r.message = f.type === 'split' ? t('kernel.feature.split_needs_exact') : f.type === 'separate' ? t('kernel.feature.separate_needs_exact') : f.type === 'offsetbody' || cutGap(f) ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : f.type === 'sweep' || f.type === 'pipe' || f.type === 'loft' ? t('kernel.feature.needs_exact_solids', { label: FEATURE_LABELS[f.type] }) : t('kernel.feature.not_built', { label: FEATURE_LABELS[f.type] }); return; }   // MW.16: Split says Exact Solids
     try {
       const out = FEATURES[f.type](f, ctx) || {};
       if (out.solve) r.solve = out.solve;
@@ -2167,7 +2194,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
   if (proto) {
     const body = ctx.body;
     const free = (but) => { for (const m of live) if (m !== but) { try { m.delete(); } catch { /* already gone */ } } };
-    return { body, origin, toolSurfs, faceHints, results: ctx.results, tools: ctx.tools, toolBoxes: ctx.toolBoxes, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, threads: ctx.threads, refGeom: ctx.refGeom, keep: () => free(body), free: () => free(null) };
+    return { body, placedCuts: ctx.placedCuts, origin, toolSurfs, faceHints, results: ctx.results, tools: ctx.tools, toolBoxes: ctx.toolBoxes, frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, threads: ctx.threads, refGeom: ctx.refGeom, keep: () => free(body), free: () => free(null) };
   }
 
   let mesh = null, stats = null, faces = null, edges = null, styleOut = null;
@@ -2249,7 +2276,7 @@ const NEEDS_KEY = { error: 'model.kernel.needs.failing', skipped: 'model.kernel.
 /** 0.12 KRN.1 phase 3 (the Exact Solids add-on, krn-build.js): the parts of this file that do not depend on the mesh engine, so the
  *  exact build resolves sketch planes, directions and reference geometry with the same code and gives a sketch the same frame.
  *  Nothing here is used by the mesh kernel's own build. */
-export const KRN_SHARED = { FEATURES, FeatureError, NEEDS_KEY, resolvePlane, resolveDir, sketchOf, sideCandidates, bodyRange, prefixKeys };   // prefixKeys (phase 3c): the exact build keeps checkpoints under the same keys
+export const KRN_SHARED = { extrudeDirOf, FEATURES, FeatureError, NEEDS_KEY, resolvePlane, resolveDir, sketchOf, sideCandidates, bodyRange, prefixKeys };   // prefixKeys (phase 3c): the exact build keeps checkpoints under the same keys
 
 /** The stable face reference for a picked planar triangle (feature-made faces), else a fixed plane. */
 export function faceRefAt(regen, featureId, normal, point) {

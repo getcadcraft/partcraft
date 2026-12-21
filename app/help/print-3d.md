@@ -3,7 +3,7 @@ title: Get a part ready for 3D printing
 summary: Check that a part or assembly is closed, fits your printer and stands on a base, then download it as STL or 3MF for your slicer.
 section: tasks
 order: 131
-keywords: jigsaw, puzzle, interlocking tabs, split for printing, printer list, print material, printer profile, bed size list, nozzle, material, weight, cost, layer by layer, mid-air, floating island, tip over, warping, first layer, brim, weakest layer, bridge, layer height, gap ladder, print clearance, printer gap, filament, calibration, fit test piece, did it fit, test print, tolerance, clearance test, 3d print, 3d printing, printer, print, slicer, stl, 3mf, watertight, closed, manifold, bed, bed size, build plate, overhang, supports, base, millimeters, export, threads, clearance
+keywords: several copies on a plate, fill the bed, as many as fit, copies of one part, jigsaw, puzzle, interlocking tabs, split for printing, printer list, print material, printer profile, bed size list, nozzle, material, weight, cost, layer by layer, mid-air, floating island, tip over, warping, first layer, brim, weakest layer, bridge, layer height, gap ladder, print clearance, printer gap, filament, calibration, fit test piece, did it fit, test print, tolerance, clearance test, 3d print, 3d printing, printer, print, slicer, stl, 3mf, watertight, closed, manifold, bed, bed size, build plate, overhang, supports, base, millimeters, export, threads, clearance
 ---
 
 A slicer needs a closed shape: no holes, every face pointing out, nothing passing through itself. Parts PartCraft builds are closed by construction, so the check mostly tells you the size, whether the part fits your printer's bed, whether it stands on a flat face, and how much of it overhangs.
@@ -52,6 +52,8 @@ STL and 3MF are made of triangles. For smoother round faces, click empty space s
 Tick {{ui:See-through}} in the Split for printing window (0.15, in the lab) to see the part see-through behind it, with the planes it will be cut on drawn in blue; the window moves to the right side. Connectors are made when you save, so none show in the view. The tick is off until you set it, this browser remembers it, and it only changes the view: closing the window puts the normal look back and nothing is saved in the file.
 
 **Jigsaw tabs** (0.15, in the lab), one of the choices under **Connectors** in the Split for printing window: a rounded tab (a neck and a round head) on one piece and the matching pocket in the other, cut straight through the thickness of a flat part. The pieces slide together from the face and lie locked flat. Set the **tab head diameter** (8 mm to start), the **neck width** (0.55 × the head until you type one), the **tab length** across the cut (head plus neck until you type one), the **tab depth** (0 goes all the way through; a number stops the tab that deep, sliding in from the top face) and the **tabs per joint** (2 to start). The clearance is the gap all round the tab. A joint too narrow or a piece too short for the head with a wall round it gets no tab, and the line after saving names those joints: glue them. Tabs are made for flat parts; on thick or round shapes use pegs or dowels.
+
+**Teeth** (0.16, in the lab), another choice under **Connectors**: the cut becomes a toothed line along the whole joint, so the two pieces mesh like the fingers of a box joint. Pick the **teeth shape** (**Square fingers** or **Sawtooth**; a sawtooth tip is cut flat at 0.4 mm), the number of **teeth** (counting both pieces' teeth together; 0 works it out from the **tooth width**, 10 mm to start), the **tooth depth** (6 mm to start; half goes each side of the cut) and which way they **run along** the cut (Automatic is the long way of the joint; only axes that lie in the cut are offered). The line under the numbers says how many teeth of what width you get before you save. The clearance is the gap at every flank and tooth tip. The teeth go straight through the part in the direction the pieces slide together, so neither piece has an overhang when it lies with that direction up. A joint too short for two teeth at least a wall wide stays flat, and the line after saving names it: glue it. **See-through** draws the toothed line on each cut. When the cuts run in three directions only the first direction gets teeth.
 
 ## Walls too thin to print
 
@@ -139,6 +141,19 @@ Setting it changes the part (one Undo step) and is saved in the file:
 
 Plain holes, slots and printed hardware keep the sizes you gave them: only threads and the split joints take the gap. An older PartCraft opens the part, leaves the Print clearance out and builds each thread with the number it had.
 
+## Several copies on a plate
+
+{{ui:Export}} › {{ui:Several copies on a plate…}} lays one part on the print bed as many times as you choose and saves them as one 3MF file. Open the part (a part with several bodies goes as one piece, the bodies keeping their places to each other), choose the command, and set:
+
+- **Printer** and **Print material**, from your lists (the part's own printer is the first choice when it has one). The material is only for the weight and cost line. Without a printer, type the **Bed width** and **Bed depth**.
+- **Gap between parts**, 5 mm to start with.
+- **Face down**: the window picks the flattest face. {{ui:Turn 90°}}, {{ui:Flip}} and {{ui:Pick the face…}} (then click a face of the part in the view; Esc goes back) change how it lies.
+- **Copies**: {{ui:As many as fit}}, or {{ui:This many}} and a number. A number larger than what fits gives all that fit and says so ("Only 31 fit"); a smaller number fills the bed from one corner, row by row.
+
+The picture shows the plate and the line under it says how many copies and rows. For a block 40 × 30 × 10 on a 220 × 220 bed with a 5 mm gap it says 31: five rows of five as modeled, and one row of six turned a quarter turn in the strip that is left (all one way gives 30). No two copies touch, and all lie inside the bed. A copy that does not fit even turned is said to be too big and nothing is saved. On a round bed the copies fill the largest square that fits inside the circle. A part taller than the printer says is flagged; the plate is still made.
+
+{{ui:Download}} saves `<part> x<n>.3mf` with one object for each copy, named `<part> 1` to `<part> n`. The part itself is not changed and nothing is added to the undo list; the window keeps its settings until you close the page. The 3MF is always in millimeters, while lengths on screen follow the part's unit.
+
 ## Printers and print materials
 
 Keep your printers and filaments as named lists in {{ui:Settings}} › PartCraft › **Printers and print materials**, then say once which ones a part is meant for.
@@ -161,7 +176,7 @@ Nothing is sent to a printer, and no slicer file is written.
 
 The part can also keep a set of print settings saved under a name. In the lab build:
 
-1. Open the **Print stage** and set quality, infill, supports, brim and the rest under **Print settings**. {{ui:Save as 3MF}} there writes the bed with these settings inside the file.
+1. Open the **Print stage** and set quality, infill, supports, brim and the rest under **Print settings**. {{ui:Save as 3MF}} there writes the bed with these settings inside the file. Open {{ui:Advanced}} there to set layer height, speeds, retraction, lift on travel, line width and temperatures yourself; an empty box follows the material and quality.
 2. Type a name in **Name these settings** and press **Save settings as**. The list is kept in this browser and holds up to 100 sets.
 3. Press **Keep with the part** beside the set, then save the part (or assembly).
 4. When the file is opened again, the card shows the name and values. **Use these settings** applies them; nothing changes until you press it.
@@ -170,7 +185,7 @@ The file carries a copy of the values, so it works without your list. It never c
 
 ## Not checked
 
-Faces that cross each other inside one body and loose pieces are listed and painted by [Check geometry](topic:check-geometry).
+Faces that cross each other inside one body and loose pieces are listed and painted by [Check geometry](topic:check-geometry); [Heal a body](topic:check-geometry#heal-a-body) removes the loose pieces and slivers.
 
 Details smaller than your nozzle can draw, thin gaps between walls, and how the slicer will place supports. Your slicer shows those.
 

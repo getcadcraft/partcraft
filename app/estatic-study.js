@@ -23,7 +23,7 @@ export { sketchesOf, loopsOfSketches, fieldColour };
 export const EPS0 = 8.8541878128e-12;
 export const ROLES = ['insulator', 'conductor'];
 export const OUTERS = ['ground', 'far', 'insulated'];
-export const LIMITS = { loops: MAG_LIMITS.loops, epsr: 1e5, volts: 1e9, bd: 1e4, depth: 1e6 };
+export const LIMITS = { loops: MAG_LIMITS.loops, epsr: 1e5, volts: 1e9, bd: 1e4, depth: 1e6, phase: 360 };
 /** Ready insulators: typical relative permittivity at room temperature and low frequency; every value can be typed over. */
 export const MATERIALS = [['air', 1], ['ptfe', 2.1], ['pe', 2.3], ['fr4', 4.4], ['glass', 6], ['alumina', 9.8], ['oil', 2.2], ['water', 80]];
 const MM = 1e-3;
@@ -35,8 +35,13 @@ export const defaultSpecs = (n) => Array.from({ length: n }, () => ({ role: 'ins
 export function cleanSpec(s) {
   const d = defaultSpecs(1)[0];
   if (!s || typeof s !== 'object') return d;
-  return { role: ROLES.includes(s.role) ? s.role : d.role, epsr: clamp(s.epsr, 1e-3, LIMITS.epsr, 1), volts: clamp(s.volts, -LIMITS.volts, LIMITS.volts, 0), floating: !!s.floating, bd: clamp(s.bd, 0, LIMITS.bd, 0), force: !!s.force };
+  const o = { role: ROLES.includes(s.role) ? s.role : d.role, epsr: clamp(s.epsr, 1e-3, LIMITS.epsr, 1), volts: clamp(s.volts, -LIMITS.volts, LIMITS.volts, 0), floating: !!s.floating, bd: clamp(s.bd, 0, LIMITS.bd, 0), force: !!s.force };
+  const ph = clamp(s.phase, -LIMITS.phase, LIMITS.phase, 0);
+  if (ph !== 0) o.phase = ph;   // written only when not 0: a study without phases reads and saves exactly as before
+  return o;
 }
+/** A phase that is typed but is not a number or lies outside -360…360 degrees (empty means 0). */
+export const phaseBad = (s) => !!s && typeof s === 'object' && s.phase !== undefined && s.phase !== null && String(s.phase).trim() !== '' && !(Number.isFinite(Number(s.phase)) && Math.abs(Number(s.phase)) <= LIMITS.phase);
 
 // ---------------------------------------------------------------------------------------------------- geometry
 const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2; };
@@ -73,6 +78,7 @@ export function buildJob(loops, specs, { depth = 100, pad = 1, fine = 1, outer =
   if (!OUTERS.includes(outer)) outer = 'ground';
   for (const [i, j] of crossingPairs(loops)) problems.push(t('study.mag.err.cross', { a: i + 1, b: j + 1 }));
   const sp = loops.map((_, i) => cleanSpec(specs[i]));
+  loops.forEach((_, i) => { if (phaseBad(specs[i])) problems.push(t('study.es.err.phase', { n: i + 1 })); });
   const cond = sp.map((s, i) => (s.role === 'conductor' ? i : -1)).filter((i) => i >= 0);
   if (!cond.length) problems.push(t('study.es.err.no_conductor'));
   else if (outer === 'insulated' && cond.length < 2) problems.push(t('study.es.err.need_two'));
@@ -108,6 +114,90 @@ export function buildJob(loops, specs, { depth = 100, pad = 1, fine = 1, outer =
   });
   const job = { box: domain.map(m), loops: jobLoops, size: { base, grow: 0.3, zones }, epsr, conductors, outer: outer === 'insulated' ? 'insulated' : 'ground', axisym: !!axisym, contours: meta.contours.map((c) => ({ id: c.id, region: c.region, box: c.box })), maxPoints: 60000 };
   return { job, meta, problems };
+}
+
+// ---------------------------------------------------------------------------------------------------- alternating voltages (a phase on a conductor)
+const DEG = Math.PI / 180;
+const tidy = (v) => (Math.abs(v) < 1e-12 ? 0 : v);
+/** The potential of a conductor at angle θ of the cycle is V cos(θ + phase) = (V cos phase) cos θ + (-V sin phase) sin θ. */
+export const phasedVolts = (volts, phase) => [tidy(volts * Math.cos(phase * DEG)), tidy(-volts * Math.sin(phase * DEG))];
+/** Does any driven conductor carry a phase other than 0? */
+export const hasPhases = (specs, n) => Array.from({ length: n }, (_, i) => cleanSpec(specs[i])).some((s) => s.role === 'conductor' && !s.floating && s.phase);
+/** buildJob, and with phases a second job: { job (the cos part, A), jobB (the sin part), meta, problems }. The problem is linear (a floating conductor's zero-charge condition too), so A cos θ + B sin θ is the answer at any θ. */
+export function buildPhased(loops, specs, opts) {
+  const built = buildJob(loops, specs, opts);
+  if (!built.job || built.problems.length || !hasPhases(specs, loops.length)) return { ...built, jobB: null };
+  const sp = loops.map((_, i) => cleanSpec(specs[i]));
+  const part = (k) => built.job.conductors.map((c) => { const s = sp[c.region - 1]; return c.volts === null ? { ...c } : { region: c.region, volts: phasedVolts(s.volts, s.phase || 0)[k] }; });
+  built.meta.phased = true;
+  return { job: { ...built.job, conductors: part(0) }, jobB: { ...built.job, conductors: part(1) }, meta: built.meta, problems: built.problems };
+}
+/** The answer at angle θ (degrees) from the two solves, in the shape the pictures and summarize take (a field a Float64Array). */
+export function frameAt(A, B, deg) {
+  const c = tidy(Math.cos(deg * DEG)), s = tidy(Math.sin(deg * DEG)), n = A.V.length, m = A.E.mag.length;
+  const V = new Float64Array(n), x = new Float64Array(m), y = new Float64Array(m), mag = new Float64Array(m);
+  for (let i = 0; i < n; i++) V[i] = A.V[i] * c + B.V[i] * s;
+  let ep = -1, epe = -1;
+  for (let e = 0; e < m; e++) { x[e] = A.E.x[e] * c + B.E.x[e] * s; y[e] = A.E.y[e] * c + B.E.y[e] * s; mag[e] = Math.hypot(x[e], y[e]); if (mag[e] > ep) { ep = mag[e]; epe = e; } }
+  const { nodes, tris } = A.mesh, at = (e) => [(nodes[2 * tris[3 * e]] + nodes[2 * tris[3 * e + 1]] + nodes[2 * tris[3 * e + 2]]) / 3, (nodes[2 * tris[3 * e] + 1] + nodes[2 * tris[3 * e + 1] + 1] + nodes[2 * tris[3 * e + 2] + 1]) / 3];
+  let best = { value: ep, at: epe >= 0 ? at(epe) : [0, 0], region: epe >= 0 ? A.mesh.region[epe] : 0, where: 'bulk' };
+  for (let k = 0; k < A.surf.length; k += 3) {
+    const v = Math.abs(A.surf[k + 1] * c + B.surf[k + 1] * s);
+    if (v > best.value) best = { value: v, at: [nodes[2 * A.surf[k]], nodes[2 * A.surf[k] + 1]], region: A.surf[k + 2], where: 'surface' };
+  }
+  const volts = A.volts.map((v, i) => v * c + B.volts[i] * s), Cf = A.Cfull;
+  let energy = 0; for (let i = 0; i < volts.length; i++) for (let j = 0; j < volts.length; j++) energy += 0.5 * Cf[i][j] * volts[i] * volts[j];
+  return { ...A, V, E: { x, y, mag }, volts, floating: A.floating.map((f, i) => ({ ...f, volts: f.volts * c + B.floating[i].volts * s })), peak: best, elementPeak: { value: ep, at: epe >= 0 ? at(epe) : [0, 0] }, energy, forces: undefined, angle: deg };
+}
+/** What the whole cycle reaches, exactly: an element's field vector is a cos θ + b sin θ, so |E|² = (aa+bb)/2 + (aa-bb)/2 cos 2θ + ab sin 2θ and its largest is at θ = ½ atan2(2ab, aa-bb);
+ *  a surface value is sA cos θ + sB sin θ, its largest magnitude hypot(sA, sB). Returns the envelope as a result (E.mag the largest of each element, forces and energy the mean over the cycle),
+ *  the angle of the largest field, the fixed color limits and lam (the largest |E|² of each element, for the arrows' places). */
+export function cycleEnvelope(A, B) {
+  const m = A.E.mag.length, lam = new Float64Array(m), mag = new Float64Array(m), { nodes, tris } = A.mesh;
+  let ep = -1, epe = -1, epAng = 0;
+  for (let e = 0; e < m; e++) {
+    const ax = A.E.x[e], ay = A.E.y[e], bx = B.E.x[e], by = B.E.y[e], aa = ax * ax + ay * ay, bb = bx * bx + by * by, ab = ax * bx + ay * by;
+    lam[e] = (aa + bb) / 2 + Math.hypot((aa - bb) / 2, ab); mag[e] = Math.sqrt(lam[e]);
+    if (mag[e] > ep) { ep = mag[e]; epe = e; epAng = 0.5 * Math.atan2(2 * ab, aa - bb) / DEG; }
+  }
+  const cen = (e) => [(nodes[2 * tris[3 * e]] + nodes[2 * tris[3 * e + 1]] + nodes[2 * tris[3 * e + 2]]) / 3, (nodes[2 * tris[3 * e] + 1] + nodes[2 * tris[3 * e + 1] + 1] + nodes[2 * tris[3 * e + 2] + 1]) / 3];
+  let best = { value: ep, at: epe >= 0 ? cen(epe) : [0, 0], region: epe >= 0 ? A.mesh.region[epe] : 0, where: 'bulk' }, ang = epAng;
+  for (let k = 0; k < A.surf.length; k += 3) {
+    const v = Math.hypot(A.surf[k + 1], B.surf[k + 1]);
+    if (v > best.value) { best = { value: v, at: [nodes[2 * A.surf[k]], nodes[2 * A.surf[k] + 1]], region: A.surf[k + 2], where: 'surface' }; ang = Math.atan2(B.surf[k + 1], A.surf[k + 1]) / DEG; }
+  }
+  ang = ((ang % 180) + 180) % 180;   // the field repeats after half a cycle with its direction reversed
+  let H = 0; for (let i = 0; i < A.V.length; i++) H = Math.max(H, Math.hypot(A.V[i], B.V[i]));
+  const fr = frameAt(A, B, ang);
+  const forces = (A.forces || []).map((f, i) => ({ ...f, fx: (f.fx + B.forces[i].fx) / 2, fy: (f.fy + B.forces[i].fy) / 2 }));
+  const env = { ...A, V: fr.V, E: { x: fr.E.x, y: fr.E.y, mag }, peak: best, elementPeak: { value: ep, at: cen(Math.max(0, epe)) }, energy: (A.energy + B.energy) / 2, forces, floating: fr.floating, volts: fr.volts };
+  return { env, angle: ang, vlim: [-H, H], elim: ep, lam };
+}
+/** The numbers of a phased study: the usual summary of the cycle's envelope, with `cycle` { angle, vlim, elim } (energy and force are means over the cycle). */
+export function cycleSummary(A, B, meta) {
+  const c = cycleEnvelope(A, B), sum = summarize(c.env, meta);
+  sum.vmin = c.vlim[0]; sum.vmax = c.vlim[1];
+  sum.peak.angle = c.angle;
+  sum.cycle = { angle: c.angle, vlim: c.vlim, elim: c.elim };
+  return sum;
+}
+/** One place per square of side `spacing` (mm) for the arrows through the cycle: the element with the largest field over the cycle, so the arrows stay put and only length and direction change. */
+export function arrowSites(env, lam, spacing, minE = 0) {
+  const { nodes, tris } = env.mesh, best = new Map(), s = Math.max(1e-6, spacing);
+  for (let e = 0; e < tris.length / 3; e++) {
+    const mag = Math.sqrt(lam[e]) * MM;
+    if (!(mag > 0) || mag < minE) continue;
+    const a = tris[3 * e], b = tris[3 * e + 1], c = tris[3 * e + 2];
+    const x = (nodes[2 * a] + nodes[2 * b] + nodes[2 * c]) / 3 / MM, y = (nodes[2 * a + 1] + nodes[2 * b + 1] + nodes[2 * c + 1]) / 3 / MM, key = Math.floor(x / s) + ',' + Math.floor(y / s), o = best.get(key);
+    if (!o || mag > o.m) best.set(key, { e, x, y, m: mag });
+  }
+  return [...best.values()];
+}
+/** The arrows of a frame at those places (mm; a unit direction, e in V/mm); none where the field now is under minE. */
+export function arrowsAt(frame, sites, minE = 0) {
+  const out = [];
+  for (const q of sites) { const m = frame.E.mag[q.e] * MM; if (!(m > 0) || m < minE) continue; out.push({ x: q.x, y: q.y, ex: frame.E.x[q.e] / frame.E.mag[q.e], ey: frame.E.y[q.e] / frame.E.mag[q.e], e: m }); }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------- the answer
@@ -160,14 +250,15 @@ export function resultCsv(sum) {
   // i18n-ignore: column names of the CSV file the study writes, read by spreadsheets and scripts
   const rows = [['quantity', 'value', 'unit'], ['energy', q(sum.energy), 'J'], ['Emax', q(sum.peak.value), 'V/m'], ['Emax at x', q(sum.peak.at[0]), 'mm'], ['Emax at y', q(sum.peak.at[1]), 'mm'], ['triangles', q(sum.tris), '']];
   sum.C.forEach((r, i) => r.forEach((v, j) => rows.push([`C ${sum.names[i]} ${sum.names[j]}`, q(v), 'F'])));
-  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N']);   // i18n-ignore: CSV row names of the file the study writes, read by spreadsheets and scripts
+  for (const b of sum.bodies) rows.push([`region ${b.loop} Fx`, q(b.fx), 'N'], [`region ${b.loop} Fy`, q(b.fy), 'N']);
+  if (sum.cycle) rows.push(['Emax over the cycle at angle', q(sum.cycle.angle), 'deg'], ['energy and force', '"mean over the cycle"', '']);   // i18n-ignore: CSV row names of the file the study writes   // i18n-ignore: CSV row names of the file the study writes, read by spreadsheets and scripts
   return '﻿' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n';
 }
 
 // ---------------------------------------------------------------------------------------------------- pictures
 /** Equipotential segments: n levels strictly between the lowest and highest voltage → [{ v, a: [x, y], b: [x, y] }] in metres. */
-export function isolines(res, n = 12) {
-  const V = res.V, { nodes, tris } = res.mesh, lo = Math.min(...V), hi = Math.max(...V), out = [];
+export function isolines(res, n = 12, range = null) {
+  const V = res.V, { nodes, tris } = res.mesh, lo = range ? range[0] : Math.min(...V), hi = range ? range[1] : Math.max(...V), out = [];
   if (!(hi - lo > 1e-12 * (Math.abs(hi) + Math.abs(lo) + 1e-300)) || n < 1) return out;
   for (let k = 1; k <= n; k++) {
     const lv = lo + (hi - lo) * k / (n + 1);
@@ -256,12 +347,13 @@ function cleanResult(r) {
   if (!Cm.length || Cm.some((row) => row.length !== Cm.length)) return null;
   const pk = r.peak && typeof r.peak === 'object' ? r.peak : {};
   return { C: Cm, names: nums(r.names, 1e6).map((v) => Math.round(v)), between: r.between === null ? null : clamp(r.between, -1e30, 1e30, 0), energy: clamp(r.energy, 0, 1e30, 0),
-    peak: { value: clamp(pk.value, 0, 1e30, 0), at: nums(pk.at, 1e9, 2), loop: Math.round(clamp(pk.loop, 0, 1e6, 0)), where: pk.where === 'surface' ? 'surface' : 'bulk' },
+    peak: { value: clamp(pk.value, 0, 1e30, 0), at: nums(pk.at, 1e9, 2), loop: Math.round(clamp(pk.loop, 0, 1e6, 0)), where: pk.where === 'surface' ? 'surface' : 'bulk', ...(pk.angle === undefined ? {} : { angle: clamp(pk.angle, -360, 360, 0) }) },
     elementPeak: clamp(r.elementPeak, 0, 1e30, 0), peak2: r.peak2 === null || r.peak2 === undefined ? null : clamp(r.peak2, 0, 1e30, 0),
     breakdown: (Array.isArray(r.breakdown) ? r.breakdown : []).slice(0, 50).map((b) => ({ region: Math.round(clamp(b && b.region, 0, 1e6, 0)), loop: Math.round(clamp(b && b.loop, 0, 1e6, 0)), emax: clamp(b && b.emax, 0, 1e30, 0), limit: clamp(b && b.limit, 0, 1e30, 0), ratio: clamp(b && b.ratio, 0, 1e30, 0) })),
     bodies: (Array.isArray(r.bodies) ? r.bodies : []).slice(0, 50).map((b) => ({ id: String((b && b.id) || '').slice(0, 20), loop: Math.round(clamp(b && b.loop, 0, 1e6, 0)), fx: clamp(b && b.fx, -1e30, 1e30, 0), fy: clamp(b && b.fy, -1e30, 1e30, 0), force: clamp(b && b.force, 0, 1e30, 0), thin: !!(b && b.thin) })),
     volts: nums(r.volts, 1e12), floating: (Array.isArray(r.floating) ? r.floating : []).slice(0, 8).map((f) => ({ loop: Math.round(clamp(f && f.loop, 0, 1e6, 0)), volts: clamp(f && f.volts, -1e12, 1e12, 0) })),
-    vmin: clamp(r.vmin, -1e12, 1e12, 0), vmax: clamp(r.vmax, -1e12, 1e12, 0), tris: Math.round(clamp(r.tris, 0, 1e9, 0)), depthMm: clamp(r.depthMm, 0.001, LIMITS.depth, 100), axisym: !!r.axisym };
+    vmin: clamp(r.vmin, -1e12, 1e12, 0), vmax: clamp(r.vmax, -1e12, 1e12, 0), tris: Math.round(clamp(r.tris, 0, 1e9, 0)), depthMm: clamp(r.depthMm, 0.001, LIMITS.depth, 100), axisym: !!r.axisym,
+    ...(r.cycle && typeof r.cycle === 'object' ? { cycle: { angle: clamp(r.cycle.angle, -360, 360, 0), vlim: nums(r.cycle.vlim, 1e12, 2), elim: clamp(r.cycle.elim, 0, 1e30, 0) } } : {}) };
 }
 export function readEstatic(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('study.es.file_bad'));

@@ -41,7 +41,12 @@ export async function readViaEngine(file, { cue, fallback = false, client = null
   if (typeof document !== 'undefined') rememberSource(file, got.module, file.name.slice(0, 200));   // Export > IFC from the opened file (engine-export.js); the key is the import feature's file name
   await cue?.paint();   // "building the shapes" is on screen before the page is busy with it
   const { readStep } = await import('./step/read.js');
-  const mapped = mapEngineResult({ stepBytes: got.stepBytes, readStep, summary: got.summary, measure: got.measure, module: got.module, label: got.label });
+  let mapped;
+  try { mapped = mapEngineResult({ stepBytes: got.stepBytes, readStep, summary: got.summary, measure: got.measure, module: got.module, label: got.label }); } catch (e) {
+    // MW.953: a Creo part whose shape cannot be built has no faces to put its tolerances on: the refusal names them, so they are not lost silently
+    if (got.module === 'creo') try { e.also = await creoRefused(file, t); } catch { /* the refusal stands as it is */ }
+    throw e;
+  }
   const notes = [...(fallback ? [{ key: 'open.convert.note.fallback', vars: { name: got.label } }] : []), ...mapped.notes, ...capabilityNotes(got.module)];
   const losses = Object.keys((got.summary && got.summary.losses) || {});
   if (losses.length && typeof document !== 'undefined') console.info('conversion engine, not carried over from ' + file.name + ':', losses.join(', '));   // i18n-ignore: console detail
@@ -52,7 +57,17 @@ export async function readViaEngine(file, { cue, fallback = false, client = null
     source.line = t('open.level.line', { label: source.label, level: t('open.level.' + source.level), tested: t('open.tested.' + source.tested) });
     texts.unshift(source.line);   // said in the import box; the Open report has a line of its own for it
   }
-  return { partcraft: mapped.partcraft, format: got.label, repair: true, noteTexts: texts, source };
+  const native = got.module === 'inventor' || got.module === 'creo' ? got.module : '';   // MW.953: the file's stored tolerances are read after its body is built
+  return { partcraft: mapped.partcraft, format: got.label, repair: true, noteTexts: texts, source, native };
+}
+
+/** The sentence about the toleranced dimensions of a Creo part that was refused, or ''. */
+async function creoRefused(file, say) {
+  const { readCreoPmi } = await import('./native-pmi/creo.js');
+  const got = readCreoPmi(file.bytes ? await file.bytes() : new Uint8Array(await file.arrayBuffer()));
+  if (!got?.dims.length) return '';
+  const { dimText } = await import('./part-pmi.js');
+  return say('pmi.native.refused', { n: got.dims.length, list: got.dims.slice(0, 12).map(dimText).join('; ') + (got.dims.length > 12 ? '; …' : '') });
 }
 
 export async function openWithEngine({ ui, importMesh }, file, { fallback = false } = {}) {

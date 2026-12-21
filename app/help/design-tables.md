@@ -56,6 +56,12 @@ Copy cells in a spreadsheet, with `name` and parameter names in the first row an
 
 If the browser does not let the page read the clipboard, {{ui:Paste}} opens a box to paste the cells into.
 
+### Rows are tried when they come in
+
+Rows from a pasted table, a CSV file, {{ui:Add scaled size…}} or the Parameter sweep come in whole. A moment after, each new row is built off to the side with its own sizes and its own list of turned-off features, one after the other, while you go on working. A row that does not build gets a mark under it: "Does not build:" and the feature that fails with its reason, and the status line counts them, for example "1 of 3 rows does not build: B: Fillet 1, the radius is too large". The mark is a note, not a refusal, and it is not saved in the file: it is tried again when you open the part. Only the first 40 new rows are tried at once; {{ui:Check all}} under the rules does the rest.
+
+{{ui:Save}} under **Configurations** does the same for the sizes the part has now: when the part does not build at them, a question names the feature and the reason, with {{ui:Save anyway}} and {{ui:Cancel}}. {{ui:Update}} on a row asks in the same way.
+
 ## Configurations in an assembly and on a drawing
 
 - An assembly can place one part in several of its configurations side by side: see [Build an assembly](topic:build-assembly).
@@ -146,6 +152,10 @@ The preview has one column per new size, with the values that changed in bold. {
 **Only parameters scale.** A sketch dimension that is not a named parameter keeps its value in every size: link it to a parameter first, or the family will not follow it. A formula that mixes a scaling parameter and a kept one is worked out from both, as it always is. Different factors for different directions are not offered.
 
 **In a design table.** The exported CSV has a `<name> scales` column for each parameter marked Keeps, with `no` on every row. A table with `yes` or `no` in such a column sets the mark when it is imported; a table without the column leaves the marks as they are.
+
+## Look at a configuration without applying it
+
+{{ui:Preview}} on a configuration's row builds it off to the side and shows a small picture of the part, its size, volume and mass, each beside what the part has now, and the features the configuration turns off. A configuration a rule refuses, or one that does not build, says why. Nothing is applied, saved or added to Undo; press {{ui:Preview}} again to close the card.
 
 ## Every size at once
 

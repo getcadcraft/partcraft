@@ -15,7 +15,7 @@ import * as PU from './part-units.js';   // 0.14 MW.358
 import { wallRuleBlock } from './wallrule-ui.js';   // ORS4.29: the part's Wall rule
 import { mountPartProps } from './partprops-ui.js';   // 0.14 MW.146: a person's own properties on the part
 import { fitView } from './print-fit.js';   // 0.13 MW.68: the Fit line of the part
-import { nameFeatures } from './brep.js';
+import { nameFeatures, refForName } from './brep.js';
 import * as V from './vec.js';
 import { planeFrame } from './kernel.js';
 import * as S from './sketch.js';
@@ -32,7 +32,9 @@ import { mountSketchProps } from './sketch-props-ui.js';
 import { mountFeatureProps } from './feature-props-ui.js';
 import { mountPatternSkip } from './pattern-skip-ui.js';   // 0.13 MW.5
 import { krnAddon, krnNote } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on's note on the part
-import { chordPref, cleanChord, CHORD_MIN, CHORD_MAX } from './export-chord.js';   // 0.15 MW.856
+import { chordPref, cleanChord, CHORD_MIN, CHORD_MAX, FACET_GRADES, FACET_CHOICES } from './export-chord.js';   // 0.15 MW.856
+import { UP_SETTINGS, upPref } from './mesh-up.js';   // 0.16 MW.1142
+import { MESH_UNITS, meshUnitPref } from './export-mesh.js';   // 0.16 MW.1087
 import { readSize } from './typed-size.js';
 
 export function mountProps(ctx) {
@@ -138,7 +140,7 @@ export function mountProps(ctx) {
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
     // 0.15 MW.856: beside Curves, the chord tolerance of mesh exports (export-chord.js; kept with the settings, not in the part)
     const chordRows = () => {
-      const have = cleanChord(chordPref.get());
+      const have = cleanChord(chordPref.own ? chordPref.own() : chordPref.get());
       const inp = ctx.textInput(have === null ? '' : String(have), (v) => {
         const text = String(v).trim().replace(/^(\d+),(\d+)$/, '$1.$2');
         const r = text === '' ? null : readSize(text);
@@ -149,7 +151,16 @@ export function mountProps(ctx) {
         status(next === null ? t('mw856.status.off') : t('mw856.status.on', { tol: next }));
         renderProps();
       }, { max: 24, placeholder: t('mw856.field.ph'), attrs: { 'data-chord-tol': '', inputmode: 'decimal', autocomplete: 'off' } });
-      return [...field(t('mw856.field'), inp), el('p', { className: 'pc-note span', dataset: { chordNote: '' } }, t('mw856.field.note'))];
+      const meshUnit = selectInput(MESH_UNITS.map((u) => [u, t('mw1087.opt.' + u)]), meshUnitPref.get(), (v) => { meshUnitPref.set(v); status(t('mw1087.unit.' + meshUnitPref.get())); });   // 0.16 MW.1087
+      meshUnit.dataset.meshUnit = '';
+      // 0.16 MW.1142: Facets (a grade of the chord tolerance) and Up axis of the mesh files, beside the two fields above
+      const facetWords = (g) => (g ? t('mw1142.facets.opt.' + g, { tol: FACET_GRADES[g] }) : t('mw1142.facets.opt.own'));
+      const facets = selectInput(FACET_CHOICES.map((g) => [g, facetWords(g)]), chordPref.facets ? chordPref.facets() : '', (v) => { chordPref.setFacets(v); status(t('mw1142.facets.set', { what: facetWords(chordPref.facets()) })); });
+      facets.dataset.meshFacets = '';
+      const upWord = (u) => t('mw1142.up.opt.' + u);
+      const meshUp = selectInput(UP_SETTINGS.map((u) => [u, upWord(u)]), upPref.get(), (v) => { upPref.set(v); status(t('mw1142.up.set', { what: upWord(upPref.get()) })); });
+      meshUp.dataset.meshUp = '';
+      return [...field(t('mw856.field'), inp), el('p', { className: 'pc-note span', dataset: { chordNote: '' } }, t('mw856.field.note')), ...field(t('mw1087.field'), meshUnit), el('p', { className: 'pc-note span' }, t('mw1087.field.note')), ...field(t('mw1142.facets.field'), facets), el('p', { className: 'pc-note span' }, t('mw1142.facets.note')), ...field(t('mw1142.up.field'), meshUp), el('p', { className: 'pc-note span' }, t('mw1142.up.note'))];
     };
     // 0.14 MW.358: the unit sizes are shown and typed in (no geometry changes: one undo step, no rebuild)
     const setUnits = (c, s, p) => ctx.chooseUnit(c, s, p);   // 0.15 MW.620: one place (partcraft.js), also used by the status bar's unit switch
@@ -273,6 +284,95 @@ export function mountProps(ctx) {
     });
   }
 
+  // ---- MW.1050: Extrude / Revolve straight from the edges picked on the part ----
+  /** The records of the picked edges (the Shift-picked set, else the one picked edge) in a build that names its edges. */
+  function pickedEdgeRecords() {
+    if (ctx.mode !== 'model' || !named() || !ctx.regen?.edges) return [];
+    const list = ctx.multi?.length ? ctx.multi : ctx.pick?.kind === 'edge' ? [ctx.pick] : [];
+    return list.filter((m) => m.kind === 'edge' && m.edge !== undefined && ctx.regen.edges[m.edge]).map((m) => ctx.regen.edges[m.edge]);
+  }
+  const edgeSizeOf = () => { const bb = ctx.regen?.stats?.bbox; return bb ? Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) || 100 : 100; };
+  /** What the picked edges would make, worked out on a scratch sketch that is never added to the part. → null | { edges, kind: 'solid' | 'open' | 'notflat' | 'line', pl, ref, frame, skipped } */
+  function edgeAnalysis() {
+    const edges = pickedEdgeRecords();
+    if (!edges.length) return null;
+    const pl = FA.edgesPlane(edges, { size: edgeSizeOf(), faces: ctx.regen.faces });
+    if (pl.why) return { edges, kind: pl.why === 'line' ? 'line' : 'notflat', pl, skipped: 0 };
+    const face = pl.face ? ctx.regen.faces.find((f) => f.name === pl.face && f.type === 'plane') : null;
+    const ref = face ? refForName(face.name) : { kind: 'fixed', o: pl.frame.o.map((v) => +v.toFixed(9)), n: pl.frame.n.map((v) => +v.toFixed(12)) };
+    const frame = planeFrame(ref, ctx.regen, ctx.part);
+    if (!frame) return { edges, kind: 'notflat', pl, skipped: 0 };
+    const sk = S.newSketch(), r = FA.edgesOutline(sk, frame, edges);
+    const closed = !r.skipped && r.made && !S.profile(sk).error;
+    const axis = !closed && !r.skipped && edges.length > 1 ? edgeAxisIndex(edges, frame) : -1;   // a closed loop and one straight edge beside it
+    return { edges, kind: closed || axis >= 0 ? 'solid' : 'open', axis, pl, ref, frame, skipped: r.skipped };
+  }
+  /** The straight edge that is the axis of a Revolve: exactly one straight edge whose removal leaves a closed loop (so it is not needed to close it). -1 for none. */
+  function edgeAxisIndex(edges, frame) {
+    const cand = [];
+    edges.forEach((e, i) => {
+      if (e.type !== 'line' || edges.length < 2) return;
+      const sk = S.newSketch(), r = FA.edgesOutline(sk, frame, edges.filter((_, k) => k !== i));
+      if (!r.skipped && r.made && !S.profile(sk).error) cand.push(i);
+    });
+    return cand.length === 1 ? cand[0] : -1;
+  }
+  /** The line under the edge buttons: what the picked edges will make. */
+  function edgeBlock() {
+    const A = edgeAnalysis();
+    if (!A) return null;
+    const n = A.edges.length;
+    const says = el('p', { className: 'pc-note', dataset: { edgeSays: A.kind } }, t({ solid: A.axis >= 0 ? 'app.edge.says.axis' : 'app.edge.says.solid', open: 'app.edge.says.open', notflat: 'app.edge.says.notflat', line: 'app.edge.says.line' }[A.kind], { n }));
+    const eb = (key, kind) => { const b = ctx.btn(t(key), () => edgeAction(kind)); b.title = t(key + '.title'); b.dataset.edgeAction = kind; return b; };
+    return el('div', { className: 'pc-block', dataset: { edgeActions: String(n) } }, says,
+      el('div', { className: 'pc-actions' }, eb('app.edge.extrude_from', 'extrude'), eb('app.edge.revolve_from', 'revolve')));
+  }
+  /** Extrude from these edges / Revolve from these edges. A flat closed loop: a sketch (on the face they share, else a fixed plane) holding the edges that follow the part,
+   *  then the feature, one undo step. Otherwise a surface in Surfaces (its own undo list). */
+  function edgeAction(kind) {
+    const A = edgeAnalysis();
+    if (!A) return;
+    document.activeElement?.blur();
+    if (A.kind === 'solid' || (A.kind === 'open' && A.skipped)) {
+      let axis = A.axis >= 0 ? A.axis : -1;
+      if (kind === 'revolve' && axis < 0 && A.kind === 'solid') axis = edgeAxisIndex(A.edges, A.frame);
+      const sk = S.newSketch();
+      const body = axis < 0 ? A.edges : A.edges.filter((_, i) => i !== axis);
+      const r = FA.edgesOutline(sk, A.frame, body);
+      if (axis >= 0 && kind === 'revolve') FA.edgesOutline(sk, A.frame, [A.edges[axis]], { construction: true });
+      const fixedNote = A.ref.kind === 'fixed' ? ' ' + t('app.edge.fixed_note') : '';
+      if (A.skipped || r.skipped || S.profile(sk).error) {
+        const f = commit(t('app.undo.new_sketch'), () => P.addFeature(ctx.part, 'sketch', { plane: A.ref, sketch: sk }));
+        editSketch(f.id);
+        status(t('app.edge.outline_open', { n: r.skipped || A.skipped || 1 }) + fixedNote, true);
+        return;
+      }
+      let s = null;
+      const f = commit(t(kind === 'revolve' ? 'app.undo.edge_revolve' : 'app.undo.edge_extrude'), () => {
+        s = P.addFeature(ctx.part, 'sketch', { plane: A.ref, sketch: sk });
+        return kind === 'revolve' ? P.addFeature(ctx.part, 'revolve', { sketch: s.id, op: 'add', angle: 360 }) : P.addFeature(ctx.part, 'extrude', { sketch: s.id, op: 'add', end: 'blind', depth: 10 });
+      });
+      ctx.sel = { kind: 'feature', id: f.id }; ctx.pick = null; ctx.multi = []; ctx.view.setHighlight(null); showMarks();
+      renderAll();
+      built().then(() => {
+        const res = ctx.regen.results.get(f.id);
+        if (kind === 'revolve' && axis < 0) { status(t('app.edge.axis_needed', { name: f.name, sketch: s.name }) + fixedNote, true); return; }
+        status((res?.status === 'error' ? t('app.feature.error', { name: f.name, error: res.message })
+          : kind === 'revolve' ? t('app.edge.added_revolve', { name: f.name, sketch: s.name }) : t('app.edge.added_extrude', { name: f.name, depth: ctx.f3(10) })) + fixedNote, true);
+      });
+      return;
+    }
+    // a surface: the edges go to Surfaces as one curve, then a surface stands on it
+    const mean = FA.faceNormalMean(A.edges, ctx.regen.faces);
+    let dir = A.kind === 'open' ? A.frame.n : mean;
+    if (A.pl?.frame && A.kind === 'open') dir = A.pl.frame.n;
+    if (!dir) dir = [0, 1, 0];
+    const picks = ctx.multi?.length ? ctx.multi : [ctx.pick];
+    const res = ctx.surfaceFromEdges({ refs: picks.map((m) => m.ref), kind, dir: dir.map((v) => v * 10), label: t(kind === 'revolve' ? 'app.undo.edge_revolve_surface' : 'app.undo.edge_extrude_surface') });
+    if (!res || !res.ok) { status(res?.error ? t(res.error.key, res.error.vars || {}) : t('app.edge.surface_failed'), true); return; }
+    status(t('app.edge.surface_made', { n: A.edges.length }), true);
+  }
+
   const { sketchDimsBlock, sketchProps } = mountSketchProps({
     numInput, selectInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx,
   });
@@ -298,5 +398,5 @@ export function mountProps(ctx) {
     return t('app.entity.named', { kind, id });
   }
 
-  return { addonSections, partProps, faceProps, faceColorBlock, featureProps, faceWords, refList, sketchProps, entityName, patternSkip };
+  return { sketchDimsBlock, edgeBlock, addonSections, partProps, faceProps, faceColorBlock, featureProps, faceWords, refList, sketchProps, entityName, patternSkip };
 }

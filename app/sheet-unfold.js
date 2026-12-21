@@ -409,17 +409,32 @@ export function flatFromRegen(part, regen) {
   }
   // 0.15: formed shapes. The wall inside a footprint is not face A any more (it stands out or sinks), but the sheet was whole there
   // before it was formed: fill each footprint back in the panel's own flat frame, with the same outline the tools were cut by.
-  const forms = [];
+  const forms = [], formCuts = [];
   for (const pc of state.pieces) {
     if (pc.k !== 'panel' || !pc.forms?.length) continue;
     for (const fm of pc.forms) {
       const c = fm.centre, pts = fm.outline;
       if (!insideLoops(pc.region, c) && !nearLoops(pc.region, c, 4e-3)) continue;
       const cen = pts.reduce((q, p) => [q[0] + p[0] / pts.length, q[1] + p[1] / pts.length], [0, 0]);
-      for (let i = 0; i < pts.length; i++) addTri([panelFlat(pc, ...cen), panelFlat(pc, ...pts[i]), panelFlat(pc, ...pts[(i + 1) % pts.length])]);
-      const centre = panelFlat(pc, ...c);
+      if (fm.hole) {   // 0.16: a flanged hole: the sheet round the pre-punch hole only (a real hole of the flat outline)
+        const inner = pts.map((p) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1; return [c[0] + (p[0] - c[0]) * fm.hole.r / d, c[1] + (p[1] - c[1]) * fm.hole.r / d]; });
+        for (let i = 0; i < pts.length; i++) {
+          const j = (i + 1) % pts.length;
+          addTri([panelFlat(pc, ...pts[i]), panelFlat(pc, ...pts[j]), panelFlat(pc, ...inner[j])]); addTri([panelFlat(pc, ...pts[i]), panelFlat(pc, ...inner[j]), panelFlat(pc, ...inner[i])]);
+        }
+      } else if (fm.fill) {   // 0.16: a knockout: the disc and the slit's ring (the tabs keep their own metal)
+        for (const tri of fm.fill) addTri(tri.map((p) => panelFlat(pc, ...p)));
+      } else if (fm.shape === 'own') {   // 0.16: a shape of your own: any simple outline, cut into triangles by ears
+        for (const tri of earClip(pts)) addTri(tri.map((p) => panelFlat(pc, ...p)));
+      } else {
+        for (let i = 0; i < pts.length; i++) addTri([panelFlat(pc, ...cen), panelFlat(pc, ...pts[i]), panelFlat(pc, ...pts[(i + 1) % pts.length])]);
+      }
+      const centre = panelFlat(pc, ...c), seg2 = (sg) => sg.map((p) => panelFlat(pc, ...p));
+      for (const [pa, pb] of fm.cuts || []) formCuts.push({ a: panelFlat(pc, ...pa), b: panelFlat(pc, ...pb), fid: fm.fid });
       forms.push({ kind: fm.shape, name: fm.name, fid: fm.fid, centre, angle: fm.angle, up: fm.up, outline: pts.map((p) => panelFlat(pc, ...p)),
-        ...(fm.circle ? { circle: { c: centre, r: fm.circle.r } } : {}) });
+        ...(fm.circle ? { circle: { c: centre, r: fm.circle.r } } : {}),
+        ...(fm.marks ? { marks: fm.marks.map(seg2) } : {}), ...(fm.tabs ? { tabs: fm.tabs.map((p) => panelFlat(pc, ...p)) } : {}),
+        ...(fm.hole ? { hole: { c: centre, r: fm.hole.r } } : {}) });
     }
   }
   // converted sharp corners have no bend in the solid: the strip is as wide as the allowance, along each edge on the cut line
@@ -464,7 +479,7 @@ export function flatFromRegen(part, regen) {
   // the bend lines: the middle of each strip, as far as there is metal
   const bends = [];
   for (const b of state.pieces.filter((p) => p.k === 'bend')) {
-    const facts = { angle: +(b.theta * DEG).toFixed(9), r: b.r, up: !!b.up, name: b.bendName, ba: b.ba, deduction: b.deduction ?? null, from: b.from, fid: b.fid };
+    const facts = { angle: +(b.theta * DEG).toFixed(9), r: b.r, up: !!b.up, name: b.bendName, ba: b.ba, deduction: b.deduction ?? null, from: b.from, fid: b.fid, ...(b.ownK !== undefined ? { ownK: b.ownK } : {}) };
     if (b.fm.arc) {
       const rr = b.fm.R + b.fm.sg * b.ba / 2, p0 = bendFlat(b.fm, b.s0, b.ba / 2), p1 = bendFlat(b.fm, b.s1, b.ba / 2);
       const ang = (p) => (Math.atan2(p[1] - b.fm.fc[1], p[0] - b.fm.fc[0]) * DEG + 360) % 360;
@@ -486,7 +501,7 @@ export function flatFromRegen(part, regen) {
     && ((['extrude', 'revolve'].includes(f.type) && f.op !== 'cut') || ['sweep', 'pipe', 'loft', 'rib', 'member', 'import', 'mirror', 'shell', 'draft'].includes(f.type)));
   if (added.length) notes.push(t('sheet.flat.added', { names: added.map((f) => f.name).join(', ') }));
   bendIds(bends);
-  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, slits: slitLines(part, regen, state), forms, box, area, notes, overlap };
+  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, slits: [...slitLines(part, regen, state), ...formCuts], forms, box, area, notes, overlap };
 }
 
 /** Slit bend reliefs: at each offset end of a slit edge flange, an open cut line from the plate's edge inward, square to the
@@ -527,3 +542,25 @@ function overlaps(polys, M) {
   return false;
 }
 
+
+/** 0.16: a simple polygon (counter-clockwise or not) cut into triangles by ear clipping: [[p, q, r]]. */
+function earClip(pts) {
+  let idx = pts.map((_, i) => i);
+  const A = pts.reduce((s, p, i) => s + (p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1]), 0);
+  if (A < 0) idx.reverse();
+  const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const out = [];
+  let guard = idx.length * idx.length + 10;
+  while (idx.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let k = 0; k < idx.length; k++) {
+      const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], a = pts[i0], b = pts[i1], c = pts[i2];
+      if (cr(a, b, c) <= 1e-12) continue;
+      if (idx.some((j) => j !== i0 && j !== i1 && j !== i2 && cr(a, b, pts[j]) >= -1e-12 && cr(b, c, pts[j]) >= -1e-12 && cr(c, a, pts[j]) >= -1e-12)) continue;
+      out.push([a, b, c]); idx.splice(k, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) out.push(idx.map((i) => pts[i]));
+  return out;
+}

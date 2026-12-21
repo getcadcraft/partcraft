@@ -161,6 +161,8 @@ In the lab. {{ui:Edge profile}} cuts straight edges the way a router bit would, 
 2. While you pick, the material that will be cut away is shaded on the part. Change the bit in the right panel and the shading follows.
 3. Choose {{ui:Done picking}} to make the cut.
 
+To add a foot or brim instead of cutting, tick **Outward** (see [Outward: a foot or a brim](topic:router-bit-edges#outward-a-foot-or-a-brim)); a negative radius or distance typed in Fillet or Chamfer is refused and the message points there.
+
 **Router bit** lists the bits of your [tool library](topic:tool-library): round-over, cove, ogee, Roman ogee, bead, rabbet, chamfer and V-groove. Under it are the bit's sizes, which you can also type here. The part keeps its own copy of the bit, so changing the library later does not change the part. A small drawing shows the section across the edge.
 
 **Profile depth (mm)** is how far the bit is lowered from the face its base rides on. At the bit's full height the profile is complete. A smaller depth raises the bit and leaves a flat on the side face; a larger one cuts a step on the base face. The base rides on the larger of the two faces at each edge; tick **Base rides on the other face** to turn it round.

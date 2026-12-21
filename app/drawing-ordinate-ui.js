@@ -14,7 +14,7 @@ export const ORD_TOOL = 'dimordinate';
 const r2 = (v) => Math.round(v * 100) / 100;
 const ORD_ID = /^(o\d+)(?:#(\d+))?$/;
 
-export function mountOrdinate(h, { model, mapAt, pickAt, commit, named, heightInput }) {
+export function mountOrdinate(h, { model, mapAt, pickAt, commit, attach, named, heightInput }) {
   const { ctx, drawingOf, composeShow, status, renderProps, updateTools, field, selectInput, btn, msg, ask } = h;
   const st = () => ctx.drawingState;
   const placing = () => (st()?.tool === ORD_TOOL ? st().pts : null);
@@ -197,7 +197,7 @@ export function mountOrdinate(h, { model, mapAt, pickAt, commit, named, heightIn
     const series = seriesOf(id);
     if (!series) { st().sel = null; return null; }
     const it = entryOf(id), n = pickOf(id), out = [];
-    if (it?.lost) out.push(msg(t('draw.ord.lost'), 'is-error'));
+    if (it?.lost) out.push(msg(t('draw.ord.lost_attach'), 'is-error'));
     out.push(el('p', { className: 'pc-props-sub', dataset: { dimId: id } }, t('draw.ord.panel.reads', { axis: axisWord(series.axis), view: h.viewName(series.view), text: words(it) })));
     if (n !== null) out.push(el('p', { className: 'pc-note', dataset: { ordPick: String(n) } }, t(n ? 'draw.ord.panel.picked' : 'draw.ord.panel.picked_origin', { text: it?.numbers.find((q) => q.i === n)?.text || '' })));
     out.push(el('div', { className: 'pc-props' }, ...field(t('draw.dim.panel.height'), named('height', heightInput(series.th, drawingOf().textHeight || 2.5, (v) => commit(t('draw.dim.undo.height'), (d) => {   // MW.654
@@ -211,7 +211,8 @@ export function mountOrdinate(h, { model, mapAt, pickAt, commit, named, heightIn
     }))))));
     out.push(el('p', { className: 'pc-note' }, t('draw.ord.panel.drag')));
     out.push(el('div', { className: 'pc-block pc-actions' },
-      named('ord-add', btn(t('draw.ord.panel.add'), () => addPoints(id), 'pc-btn btn-plot btn-xs-cc is-primary')),
+      named('ord-add', btn(t('draw.ord.panel.add'), () => addPoints(id), it?.lost ? 'pc-btn btn-line btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary')),
+      named('attach', btn(t('draw.dim.panel.attach'), () => attach(id), it?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc')),   // MW.1056
       n !== null ? named('ord-del-number', btn(t('draw.ord.panel.delete_number'), () => remove(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger')) : null,
       named('delete', btn(t('draw.ord.panel.delete_series'), () => removeSeries(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger')),
       named('done', btn(t('app.btn.done'), () => { st().sel = null; st().ordPick = null; composeShow(); renderProps(); }))));

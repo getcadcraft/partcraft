@@ -36,8 +36,19 @@ The first part is **grounded**: it never moves, and everything else is placed re
 - {{ui:Add copy}} inserts another copy of the selected part (or of the last one). Copies share one part: edit it and every copy changes.
 - {{ui:Copy as new part}} (beside {{ui:Add copy}}, or right-click the part) makes a separate part from the selected one, so it can be changed on its own. The new part takes the features, parameters, configurations, material and colors, gets the next free name (`Bracket (2)`) and its own line in the parts list, and is placed once beside the others with no joints. It does not take over the part number (with automatic numbering it gets the next one). {{ui:Undo}} removes the part and its placement in one step. The copy of a part linked to a file is stored in this assembly and is not linked. Cuts made at assembly level belong to the placed copy they were made on and are not carried over; cuts made inside the part are. A mirrored part cannot be copied this way: copy the part it was mirrored from. Only one part is copied at a time; joints between parts are not copied.
 - {{ui:Duplicate}} ({{key:Mod+D}}) in the Edit group does the same for the selected part. {{key:Mod+C}} and {{key:Mod+V}} copy a part and paste it beside the others, in this assembly or another one; {{key:Mod+Shift+V}} pastes it in the same place. See [Copy, paste and duplicate](topic:copy-paste).
-- {{ui:Insert}} inserts a part from a `.partcraft.json` file on your computer. The part is copied into the assembly.
+- {{ui:Insert}} inserts a part from a `.partcraft.json` file on your computer. The part is copied into the assembly. Several files can be chosen at once: see **Insert several files at once** below.
 - {{ui:Place}} shows a part on a face before you click: see **Place a part on a face with a preview** below.
+
+**Insert several files at once** (in the lab build). In the file chooser, hold {{key:Mod}} and click each file, or click the first and {{key:Shift}} + click the last, then confirm. The parts go in one after another, in the order the chooser gives them (which is not always the order you clicked), each 20 mm to the right of the one before. The status line counts them, {{ui:Insert}} waits until they are all in, and the last one is left selected.
+
+- A part with configurations asks which one, naming the file and its place in the batch. {{ui:Cancel}} leaves that file out.
+- A file that cannot be read, or has no solid, is left out and the others still go in. The status line names each one with the reason.
+- An assembly file among them asks its usual question and comes in as a sub-assembly.
+- No click-to-place step starts, even for a part that remembers how it mates. Join those afterwards.
+- One {{ui:Undo}} takes the whole batch out. (If you change the assembly yourself while files are still going in, each file is its own step.)
+- At most 50 files go in at once. Choose more and the first 50 are taken; the status line says how many were left out.
+
+{{ui:Insert part here}} on a line of the parts list takes one file.
 
 New parts appear 20 mm to the right of everything already there, and stay there until a joint places them. A part with no joint can also be moved by hand: typed values or arrows you drag (see [Parts list, exploded views and moving parts](topic:assembly-bom-explode)).
 
@@ -237,6 +248,17 @@ A group is one body. A joint from another part to any member places the whole gr
 ### Drag a joined set when nothing is fixed
 
 When none of the parts of a set joined to each other is the grounded part, moving one of them by hand (the move fields or the drag handles in the part's panel) moves the whole set by the same motion, so a slider or a hinge between them keeps its value. When the set contains a part that is tied to the grounded part, nothing changes: the joints place it.
+
+### Slide a part until it touches
+
+Under **Move by hand**, the three boxes can also be a direction and the farthest distance: type ΔX, ΔY, ΔZ (in the assembly's unit) and press **Slide until it touches** instead of Move. The part moves along that line and stops where it first meets another part. The status line says which one and how far: "Bracket met Plate after 37.5 mm". If nothing is in the way it moves the whole typed distance and says so. One Undo puts it back. A sub-assembly's panel has the same button; it slides as one. This is in the lab build.
+
+- **What it moves.** The same parts Move moves: the part and everything joined to it by a rigid joint, a rigid group or a sub-assembly. A part tied to the grounded part has no Move, so no Slide either.
+- **What stops it.** The first part outside that set that it touches (faces within a thousandth of a millimeter). It stops just short, so the two never end up inside each other. The ratio of the three typed boxes is kept, so a slanted move slides along its own line.
+- **What does not.** A part that already touches the moving one at the start does not stop it unless the move goes into it (it then does not move, and the status says it already rests on that part; a move away from it, or along its face, is free). A threaded hole and its screw, where the Clash check lists the pair as a thread, are never a stop. Parts you hid from Clash results are left out the same way.
+- **Overlapping at the start.** If the part already overlaps another one, nothing moves: the status names it, so move it clear first.
+- **A long search.** The search stops after two seconds with nothing moved and says so; the working card has Stop (Esc), which leaves everything as it was. A part thinner than a thousandth of a millimeter is not a case this handles.
+- Nothing new is stored in the file: a slide is an ordinary move.
 
 Not tested yet: groups inside a component pattern, and assemblies of several thousand parts.
 

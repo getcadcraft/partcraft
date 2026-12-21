@@ -9,7 +9,7 @@ import * as WS from './workspaces.js';
 import * as P from './part.js';
 
 export function mountInput(ctx) {
-  const { ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall, viewKey, drawingNudge } = ctx;
+  const { ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall, viewKey, drawingNudge, printDrawing } = ctx;
 
   // ---------------------------------------------------------------- keys
   // ---------------------------------------------------------------- touch (0.4 S.8)
@@ -69,6 +69,7 @@ export function mountInput(ctx) {
       if (k === 'y' || (k === 'z' && e.shiftKey)) { if (typing && !noText && tgt !== ui.dimInput) return; e.preventDefault(); undoRedo(false); return; }
       if (k === 's') { e.preventDefault(); if (ST.ws !== WS.DESIGN && wsCall('command', 'save', host) === true) return; savePart(); return; }
       if (k === 'o') { e.preventDefault(); run('open'); return; }
+      if (k === 'p' && !e.shiftKey) { e.preventDefault(); if (!e.repeat) printDrawing(); return; }   // MW.1011: the drawing, never the app page
       const EDIT_KEYS = { c: 'copy', x: 'cut', v: e.shiftKey ? 'paste-in-place' : 'paste', d: 'duplicate', a: 'select-all' };
       if (EDIT_KEYS[k]) {
         if (typing) return;   // text fields keep their own copy and paste
@@ -105,6 +106,7 @@ export function mountInput(ctx) {
     if (ST.stackup?.active && ST.stackup.keydown(e)) { e.preventDefault(); return; }
     if (ST.motion?.active && ST.motion.keydown(e)) { e.preventDefault(); return; }
     if (ST.asmClear?.active && ST.asmClear.keydown(e)) { e.preventDefault(); return; }
+    if (ST.asmNear?.active && ST.asmNear.keydown(e)) { e.preventDefault(); return; }   // 0.16 MW.1196
     if (ST.contactStudy?.active && ST.contactStudy.keydown(e)) { e.preventDefault(); return; }
     if (ST.measure?.active && ST.measure.keydown(e)) { e.preventDefault(); return; }
     if (ST.spots?.picking && ST.spots.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.270

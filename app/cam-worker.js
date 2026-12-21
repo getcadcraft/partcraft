@@ -10,6 +10,7 @@
 import { addOps } from './worker-ops.js';
 import { readStudy, machineModel, effectiveSetup, patternRefusal } from './cam.js';
 import { placedModel, placedCell, placeProblems } from './cam-pattern.js';
+import { spacingFix } from './cam-fixes.js';   // 0.16 MW.1039
 import { generateProgram } from './cam-paths.js';
 import { Sim, cycleTime, bothSides } from './cam-sim.js';
 
@@ -35,6 +36,8 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
       ctx.progress(0.5 + (0.45 * (i + 1)) / prog.paths.length);
     });
     pattern = { places: model.places, order: model.order, cell: all.cell, ...placeProblems(model.box, model.plate, model.places) };
+    // 0.16 MW.1039: the spacing that clears the overlap, for rows and columns only (the largest cutter of the program plus 1 mm apart)
+    if (pattern.overlap) { const dia = Math.max(0, ...prog.paths.filter((p) => p.tool && p.moves && p.moves.length).map((p) => p.tool.d)); const f = spacingFix(st.setup.pattern, model.box, dia); if (f) pattern.fix = f; }
     sim = all;
   }
   const report = sim.report();
@@ -68,7 +71,7 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
     report.deepest = Math.max(report.deepest, simB.report().deepest);
   }
   return {
-    paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, ...(p.place ? { place: p.place } : {}), ...(p.copy ? { copy: true } : {}), kind: p.kind || null, ...(p.holder ? { holder: p.holder } : {}), ...(p.fixture ? { fixture: p.fixture } : {}), frame: p.frame || null, tip: p.tip || null, ...(p.kind === 'manual' ? { name: p.name, lines: p.lines } : {}) })),
+    paths: prog.paths.map((p) => ({ op: p.op.id, tool: p.tool ? p.tool.id : null, speeds: p.speeds || null, moves: p.moves, warnings: p.warnings || [], ...(p.fixes ? { fixes: p.fixes } : {}), info: p.info || {}, error: p.error || null, suppressed: !!p.suppressed, sim: p.sim || null, ...(p.place ? { place: p.place } : {}), ...(p.copy ? { copy: true } : {}), kind: p.kind || null, ...(p.holder ? { holder: p.holder } : {}), ...(p.fixture ? { fixture: p.fixture } : {}), frame: p.frame || null, tip: p.tip || null, ...(p.kind === 'manual' ? { name: p.name, lines: p.lines } : {}) })),
     report, time, stock: model.places ? model.plate : model.stock, partBox: model.places || model.sheet ? null : model.box, ...(pattern ? { pattern } : {}), ...(st.setup.pattern && !model.places ? { patternRefused: patternRefusal(st) } : {}), origin: model.origin, axis: model.axis, zmap, ...(zmapA ? { zmapA } : {}), gouges,
     sheet: model.sheet, frame: { x: model.frame.x, y: model.frame.y, z: model.frame.z },
   };

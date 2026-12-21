@@ -18,22 +18,29 @@ export function mountDxfSketch(mc) {
   const { ST, ui, status, ask, commit, built, renderAll, exitSketch, endPick, download, addCurves } = mc;
   let busy = false;
 
-  async function importDxf(f) {
+  /** `read` (MW.1075): a drawing already read by the caller ({ model, binary, size, format: 'DWG' }), so the file is not read twice. */
+  async function importDxf(f, read) {
     if (busy) return;
     if (ST.mode === 'assembly' || ST.mode === 'drawing') { status(t('dxf.sk.mode_blocked'), true); return; }
     busy = true;
-    try { await run(f); } finally { busy = false; }
+    try { await run(f, read); } finally { busy = false; }
   }
 
-  async function run(f) {
+  async function run(f, read) {
     const DS = await import('./dxf-sketch.js');
     const SP = await import('./dxf-space.js');
     let model, binary, size = 0;
+    const isDwg = !!(read && read.format === 'DWG');
     try {
+      if (read && read.model) {
+        if ((read.size || 0) > 200 * 1024 * 1024) throw Object.assign(new Error('big'), { code: 'dxf.sk.too_big' });
+        ({ model, binary } = read); size = read.size || 0;
+      } else {
       const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());
       if (bytes.length > 200 * 1024 * 1024) throw Object.assign(new Error('big'), { code: 'dxf.sk.too_big' });
       size = bytes.length;
       ({ model, binary } = DS.dxfModelOf(bytes));
+      }
     } catch (err) {
       await ST.refuseOpen?.(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
       await ask({ title: t('dxf.sk.cannot_open', { name: f.name }), text: err && err.code && /^dxf\.sk\./.test(err.code) ? t(err.code) : String(err && err.message ? err.message : err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
@@ -49,7 +56,7 @@ export function mountDxfSketch(mc) {
     const heights = SP.fileHeights(model);
     const level = !heights.varies && Math.abs(heights.min) > 1e-9 ? heights.min : null;   // one height, not 0 (file units)
     if (level !== null) choices.set('height', null);
-    const o = { keep: false, unit: 'auto', join: 0.01, openToConstruction: false, plane: flat ? 'face' : refPlane ? 'ref' : 'front', layers: new Set(info.layers.filter((l) => !l.hidden).map((l) => l.name)) };
+    const o = { keep: false, origin: 'file', unit: 'auto', join: 0.01, openToConstruction: false, plane: flat ? 'face' : refPlane ? 'ref' : 'front', layers: new Set(info.layers.filter((l) => !l.hidden).map((l) => l.name)) };
     let result = null;
     const summary = el('div', { className: 'pc-dxf-summary', dataset: { dxfSummary: '' }, 'aria-live': 'polite' });
     const unitMm = () => (o.unit !== 'auto' ? DS.unitByKey(o.unit) : info.unit.mm) || 1;
@@ -72,6 +79,7 @@ export function mountDxfSketch(mc) {
         return el('label', { className: 'form-check' }, cb, ' ', l.name, ' ', el('span', { className: 'pc-muted' }, '(' + l.count + (l.hidden ? ', ' + t('dxf.sk.layer_hidden') : '') + ')'));
       }));
 
+    const originRow = sel(t('dxf.sk.origin'), [['file', t('dxf.sk.origin_file')], ['center', t('dxf.sk.origin_center')], ['corner', t('dxf.sk.origin_corner')]], 'origin', 'dxfOrigin');
     const planeRow = sel(t('dxf.sk.plane'), [...choices.keys()].map((k) => [k, k === 'height' ? '' : planeLabel(k)]), 'plane', 'dxfPlane');
     const openRow = el('label', { className: 'form-check' }, openBox, ' ', t('dxf.sk.open_to_construction'));
     const keepBox = heights.varies ? el('input', { type: 'checkbox', dataset: { dxfKeepHeights: '' } }) : null;
@@ -79,7 +87,7 @@ export function mountDxfSketch(mc) {
     let dialog = null;
     /** The dialog's head and main button say what will be added. */
     const words = () => {
-      planeRow.hidden = openRow.hidden = o.keep;
+      planeRow.hidden = openRow.hidden = originRow.hidden = o.keep;   // Keep heights: the curves stay where the file has them
       const h = dialog?.querySelector('#pc-ask-h'), b = dialog?.querySelector('button[data-key="ok"]');
       if (h) h.textContent = t(o.keep ? 'dxf.sp.title' : 'dxf.sk.title', { name: f.name });
       if (b) b.textContent = t(o.keep ? 'dxf.sp.add' : 'dxf.sk.add');
@@ -107,7 +115,7 @@ export function mountDxfSketch(mc) {
       const atHeight = planeRow.querySelector('option[value="height"]');
       if (atHeight) atHeight.textContent = planeLabel('height');
       if (o.keep) { refreshSpace(); return; }
-      try { result = DS.importSketch(model, { unit: o.unit, layers: [...o.layers], join: o.join, openToConstruction: o.openToConstruction }); }
+      try { result = DS.importSketch(model, { unit: o.unit, layers: [...o.layers], join: o.join, openToConstruction: o.openToConstruction, origin: o.origin }); }
       catch (err) { result = null; summary.replaceChildren(el('p', { className: 'text-danger' }, String(err && err.message ? err.message : err))); return; }
       const r = result.report, m = r.made, lines = [];
       const bits = [];
@@ -123,18 +131,20 @@ export function mountDxfSketch(mc) {
       if (skipped.length) lines.push(el('p', { className: 'pc-muted', dataset: { dxfSkipped: '' } }, t('dxf.sk.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })));
       lines.push(el('p', { className: r.ready ? 'text-success' : 'text-warning', dataset: { dxfLoops: r.ready ? 'ready' : 'open' } },
         r.ready ? t('dxf.sk.loops_ready', { n: r.loops }) : bits.length ? t('dxf.sk.loops_open', { n: r.open.length }) : ''));
+      if (r.shift && (r.shift.x !== 0 || r.shift.y !== 0)) lines.push(el('p', { className: 'pc-muted', dataset: { dxfShift: '' } }, t('dxf.sk.shift', { x: ctxF3(r.shift.x), y: ctxF3(r.shift.y) })));
       if (r.moved) lines.push(el('p', { className: 'pc-muted' }, t('dxf.sk.moved', { n: r.moved })));
       for (const n of r.notes) lines.push(noteLine(n));
       summary.replaceChildren(...lines);
     }
     const ctxF3 = (v) => String(+v.toFixed(3));
     const body = el('div', { className: 'pc-mesh', dataset: { dxfImport: '' } },
-      el('p', { dataset: { dxfFacts: '' } }, t('dxf.sk.facts', { version: info.version || '?', kind: binary ? t('dxf.sk.binary') : t('dxf.sk.text'), n: Object.values(info.counts).reduce((a, b) => a + b, 0), layers: info.layers.length })),
+      el('p', { dataset: { dxfFacts: '' } }, t(isDwg ? 'dxf.sk.facts_dwg' : 'dxf.sk.facts', { version: info.version || '?', kind: binary ? t('dxf.sk.binary') : t('dxf.sk.text'), n: Object.values(info.counts).reduce((a, b) => a + b, 0), layers: info.layers.length })),
       keepBox ? el('label', { className: 'form-check' }, keepBox, ' ', t('dxf.sp.keep')) : null,
       keepBox ? el('p', { className: 'pc-muted' }, t('dxf.sp.keep_note')) : null,
       el('div', { className: 'pc-mesh-picks' },
         planeRow,
         sel(t('dxf.sk.unit'), unitOpts, 'unit', 'dxfUnit'),
+        originRow,
         el('label', { className: 'pc-mesh-row' }, el('span', {}, t('dxf.sk.join')), joinIn),
         openRow),
       info.layers.length > 1 ? el('details', { open: info.layers.length <= 8 }, el('summary', {}, t('dxf.sk.layers', { n: info.layers.length })), layerBox) : null,
@@ -144,7 +154,7 @@ export function mountDxfSketch(mc) {
     dialog = body.closest('dialog');
     words();
     if ((await asked) !== 'ok' || !result) return;
-    if (o.keep) { await addSpace(f, { result, info, size, o }); return; }
+    if (o.keep) { await addSpace(f, { result, info, size, o, format: isDwg ? 'DWG' : 'DXF' }); return; }
     if (!Object.values(result.report.made).some((n) => n)) { status(t('dxf.sk.nothing'), true); return; }
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
@@ -164,12 +174,12 @@ export function mountDxfSketch(mc) {
     renderAll();
     status(rep.ready ? t('dxf.sk.done_ready', { name: feat.name, file: f.name, n: rep.loops }) : t('dxf.sk.done_open', { name: feat.name, file: f.name }), true);
     // 0.15 MW.391: the Open report: what came into the sketch, what was skipped, the layers left off
-    const r = reportFromDxf({ name: f.name, size, info, rep, off: info.layers.filter((l) => !o.layers.has(l.name)), unit: o.unit, t });
+    const r = reportFromDxf({ format: isDwg ? 'DWG' : 'DXF', name: f.name, size, info, rep, off: info.layers.filter((l) => !o.layers.has(l.name)), unit: o.unit, t });
     await (await import('./open-report-ui.js')).keepOpenReport({ ST, ask, download, status }, r);
   }
 
   /** Keep heights: the curves join the part's Surfaces set as one step of its own history, and Surfaces opens. */
-  async function addSpace(f, { result, info, size, o }) {
+  async function addSpace(f, { result, info, size, o, format = 'DXF' }) {
     const { curves, report: rep } = result;
     if (rep.over) { status(t(rep.over.key, rep.over.vars), true); return; }
     if (!curves.length) { status(t('dxf.sp.nothing'), true); return; }
@@ -186,7 +196,7 @@ export function mountDxfSketch(mc) {
     renderAll();
     status(t('dxf.sp.done', { file: f.name, n: curves.length }), true);
     const skipped = Object.entries(rep.skipped);
-    const report = reportFromLists({ format: 'DXF', version: info.version || '', name: f.name, size, unit: o.unit === 'auto' ? info.unit.key || null : o.unit }, {
+    const report = reportFromLists({ format, version: info.version || '', name: f.name, size, unit: o.unit === 'auto' ? info.unit.key || null : o.unit }, {
       counts: { curves: curves.length, lines: rep.made.line, polylines: rep.made.polyline, arcs: rep.made.arc, circles: rep.made.circle, ellipses: rep.made.ellipse, splines: rep.made.spline },
       warnings: skipped.length ? [t('dxf.sp.skipped', { what: skipped.map(([k, n]) => n + ' ' + k).join(', ') })] : [],
       notes: [...info.layers.filter((l) => !o.layers.has(l.name)).map((l) => t('openreport.layer_off', { name: l.name, n: l.count })), ...rep.notes.map((n) => t(n.key, n.vars)),

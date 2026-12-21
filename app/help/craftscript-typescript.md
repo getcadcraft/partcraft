@@ -122,9 +122,50 @@ show(cut(block, rect(10, 10, [25, 15]), 5)); // 5 mm down from the top
 
 The results are triangle meshes, so circles, arcs and turned faces are flat facets. `cut` goes through the mesh engine, which keeps points in single precision: about 0.0001 mm on a part 1 m across.
 
+## Add steps to the history
+
+`extrude`, `revolve` and `cut` above make meshes you show. The name `part` is different: its calls add ordinary steps to the part's own history, the same ones the toolbar and a connected assistant make. Each step can be clicked and edited like any other.
+
+```
+const s = part.sketch('top');
+s.rect(0, 0, 60, 40);
+const plate = part.extrude(s, 6, { name: 'Plate' });
+const h = part.hole({ on: plate, face: 'end', at: [10, 10], diameter: 5 });
+part.pattern(h, { kind: 'linear', count: 3, step: [20, 0] });
+part.fillet({ where: 'vertical', radius: 3 });
+```
+
+Run on an empty part from the Script workspace, this adds a sketch, the extrude named Plate, a hole, a pattern and a fillet. The plate has three holes and rounded upright edges. All of them are one undo step, "Script: 6 steps" (the hole's own sketch counts as a step): one {{ui:Undo}} takes them all away and {{ui:Redo}} brings them back.
+
+| Call | Adds |
+|---|---|
+| `part.sketch(plane)` | a sketch. `plane` is `'front'`, `'top'`, `'right'`, the name of a face such as `'Plate.end'`, a step, or `{ on: step, face: 'end' }`. The sketch it returns draws with `line(x1, y1, x2, y2)`, `rect(x, y, width, height)`, `circle(x, y, radius)`, `arc(x, y, start, end)`, `point(x, y)`, `polyline(points, { closed })`, `dim(kind, names, value)` and `constrain(kind, names)`; give an entity `{ name }` to refer to it. `finish()` ends it, and so does using it in `extrude` or `revolve`. |
+| `part.extrude(sketch, depth, options)` | an extrude. Options: `name`, `op` (`'add'` or `'cut'`), `end`, `reverse`, `two`, `depth2`, `taper`, `twist`, `thin`, `start`, `startOffset`, `equations`. |
+| `part.revolve(sketch, options)` | a revolve: `angle`, `axis`, `op`, `thin`, `name`. |
+| `part.hole({ on, face, at, diameter, … })` | a sketch of points on that face and a hole. `at` is `[x, y]` or a list of points. Also `depth` (otherwise it goes through), `kind` (`'simple'`, `'cbore'`, `'csink'`, `'tapped'` …), `cboreD`, `cboreDepth`, `screw`, `fit`, `name`. Use `plane` instead of `on` and `face` for a hole from a base plane. |
+| `part.pattern(step, options)` | a linear pattern (`count`, and `step: [20, 0]` in x, y, z millimeters along ONE axis, or `dir` and `spacing`) or `kind: 'circular'` (`count`, `axis`, `angle`). |
+| `part.mirror(steps, { plane })` | a mirror of one step or a list of them. |
+| `part.fillet({ where, radius })`, `part.chamfer({ where, distance })` | rounds or bevels the edges a rule picks. |
+| `part.shell({ where, thickness })` | a shell, with the faces a rule picks removed. |
+| `part.add(kind, inputs, options)` | any other kind of step in the history, with its inputs as the panel takes them. |
+
+A call returns a step. Pass it to the call that builds on it: `part.extrude(s, …)`, `part.pattern(h, …)`.
+
+Edges and faces are named by rule or by name, as text, because the part is not built while the script runs. A rule is the one a Fillet's rule box takes: `'vertical'`, `'of top and not round'`. By name: `edges: [['Plate.end', 'Plate.side:L1']]` is the edge between those two faces; `faces: ['Plate.end']` for a shell. A step found by rule is found again at every rebuild.
+
+If a step is refused (a fillet of radius 300, a hole that falls off the plate), nothing is added, the console shows the tool's own message and the line of that call, and the line is marked in the editor. A misspelled option (`diametre`) is stopped by the check before the run, at its line.
+
+What this does not do:
+
+- It is TypeScript only, and only the {{ui:Script}} workspace adds the steps. A script in a Script step of the history, on the command line or in an add-on adds nothing and prints one line saying so.
+- The script cannot read what it built in the same run: the part is built after the script ends. Read a part that is already built with `part()` before the script runs.
+- At most 200 steps a run. Each step is built as it is added, so a long list takes as long as that many edits.
+- Nothing is added when the script fails: the run applies all of its steps or none.
+
 ## What a TypeScript script sees
 
 - Every built-in tool by its name (`extrude`, `meshBox`, `show`, `param`), and the same as `cs.name(…)`. A variable of your own with the same name wins.
+- `part` adds steps to the history (see Add steps to the history). The old `part()` call, which reads the open part as a mesh, still works.
 - `cs.call('eig', 2, A)` for a tool with several results, as an array: `const [V, D] = cs.call('eig', 2, A);`
 - Lists of numbers go to a tool as they are, and results come back as arrays counted from 0. A mesh stays a mesh; `m.nodes` and `m.elems` read it.
 - `ws.name` reads and writes the workspace; the script's top-level variables land there. `print` and `console.log` write to the console.

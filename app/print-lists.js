@@ -126,7 +126,9 @@ export function saveLists(l, storage = globalThis.localStorage) { try { storage.
 /** MW.788: the named print settings a file may carry: the same rules as the print stage's printstage/ps-sets.js, so no other key gets through. */
 const oneOf = (...a) => (v) => a.includes(v);
 const flag = (v) => typeof v === 'boolean';
-const SETTING_RULES = { quality: oneOf('draft', 'normal', 'fine'), infill: (v) => num(v, 0, 100), supports: flag, supportStyle: oneOf('columns', 'tree'), skirt: flag, brim: (v) => num(v, 0, 20), bridges: flag, seam: oneOf('aligned', 'nearest') };
+const SETTING_RULES = { quality: oneOf('draft', 'normal', 'fine'), infill: (v) => num(v, 0, 100), supports: flag, supportStyle: oneOf('columns', 'tree'), skirt: flag, brim: (v) => num(v, 0, 20), bridges: flag, seam: oneOf('aligned', 'nearest'),
+  layer: (v) => num(v, 0.05, 0.8), top: (v) => num(v, 0, 20), bottom: (v) => num(v, 0, 20), nozzle_temp: (v) => num(v, 150, 300), bed_temp: (v) => num(v, 0, 120), fan: (v) => num(v, 0, 100), retract: (v) => num(v, 0, 8), speed: (v) => num(v, 5, 300),
+  firstSpeed: (v) => num(v, 5, 100), outerSpeed: (v) => num(v, 5, 300), infillSpeed: (v) => num(v, 5, 300), travel: (v) => num(v, 20, 500), retractSpeed: (v) => num(v, 5, 120), zhop: (v) => num(v, 0, 2), lineWidth: (v) => num(v, 0.06, 2.4), infillAngle: (v) => num(v, 0, 180) };
 export function cleanNamedSettings(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || !raw.settings || typeof raw.settings !== 'object' || Array.isArray(raw.settings)) return null;
   const name = clean(raw.name), settings = {};

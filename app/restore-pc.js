@@ -11,7 +11,7 @@
  *   readData(part) → { list, auto, stopped }          writeData(part, data)        (null clears; use inside hist.adopt)
  *   snapshotText(part) → string                        makePoint(part, name, { img, auto, at }) → Promise<point>
  *   addTo(part, point) → { ok, code?, dropped? }       (sets data.stopped when an automatic point is refused for the limit)
- *   rename(part, id, name) · remove(part, id)
+ *   rename(part, id, name) · remove(part, id) · removeMany(part, ids)
  *   textOf(point) → Promise<string>                    putBack(part, text) → the part, replaced in place, the points kept
  */
 import * as P from './part.js';
@@ -69,6 +69,7 @@ export function addTo(part, point) {
   return { ok: true, dropped: r.dropped || 0, point };
 }
 export function remove(part, id) { const d = readData(part); d.list = RC.removePoint(d.list, id); d.stopped = 0; writeData(part, d); }
+export function removeMany(part, ids) { const d = readData(part); d.list = RC.removePoints(d.list, ids); d.stopped = 0; writeData(part, d); }
 export function rename(part, id, name) { const d = readData(part); d.list = RC.renamePoint(d.list, id, String(name).slice(0, 80)); writeData(part, d); }
 export function setAuto(part, on) { const d = readData(part); d.auto = !!on; writeData(part, d); }
 

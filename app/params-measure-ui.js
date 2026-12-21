@@ -19,6 +19,7 @@ import * as PM from './params-measure.js';
 import * as PP from './params-part.js';
 import * as PR from './params.js';
 import * as ME from './measure.js';
+import { paramUses, usesCount } from './params-uses.js';   // 0.16 MW.1191
 import { t } from './i18n.js';
 
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -95,6 +96,48 @@ export function createMeasured(ctx) {
     return { ok: true };
   }
 
+  /** 0.16 MW.1191: the depth of an Extrude or Cut taken from the part: a measured parameter named after the step, and the depth is set to it. */
+  function makeLength(f, offer) {
+    const part = ctx.part(), p = part.params || PR.emptyParams();
+    const root = (f.name || f.id).replace(/[^A-Za-z0-9_]/g, '') + '_length', base = /^[A-Za-z_]/.test(root) ? root : 'L' + root;
+    let name = base, n = 1;
+    while (PR.nameProblem(name, { vars: PR.allVars(p) }) && n < 100) name = base + '_' + (++n);
+    const bad = PR.nameProblem(name, { vars: PR.allVars(p) });
+    if (bad) return { ok: false, error: bad };
+    if (p.vars.length >= PR.LIMITS.vars) return { ok: false, error: t('param.part_holds_parameters_most', { vars: PR.LIMITS.vars }) };
+    const measure = PR.cleanMeasure(offer);
+    if (!measure) return { ok: false, error: t('measured.why.unnamed') };
+    const key = f.id + '.depth';
+    ctx.commit(t('app.undo.length_part'), () => {
+      const q = ctx.part();
+      if (!q.params) q.params = PR.emptyParams();
+      q.params.vars.push({ name, expr: String(offer.value), from: { kind: 'measured' }, measure });
+      PR.setLink(q.params, PP.partAdapter, q, key, name);
+      return PP.applyPartParams(q);
+    });
+    ctx.status(t('app.extrude.length_set', { name, value: String(offer.value) }));
+    return { ok: true, name };
+  }
+
+  /** The measured depth back to the number it shows; its parameter goes when nothing else uses it. */
+  function lengthOff(f) {
+    const part = ctx.part(), key = f.id + '.depth', link = part.params?.links.find((l) => l.target === key);
+    const v = link && PR.varByName(part.params, link.expr.trim());
+    if (!v?.measure) return { ok: false, error: t('param.there_no_parameter_called', { name: link?.expr || key }) };
+    const name = v.name, value = Number(part.features.find((g) => g.id === f.id)?.depth);
+    let removed = false;
+    ctx.commit(t('app.undo.length_typed'), () => {
+      const q = ctx.part();
+      PR.removeLink(q.params, key);
+      const u = paramUses(q).get(name);   // params-uses.js: equations, other parameters, configurations, scripts and Build when
+      if (!u || usesCount(u) === 0) removed = PR.removeVar(q.params, name).ok;
+      PP.tidyParams(q);
+      return PP.applyPartParams(q);
+    });
+    setTrouble(trouble.filter((x) => x.name !== name));
+    return { ok: true, value, removed };
+  }
+
   function stop(params, name) {
     const v = PR.varByName(params, name);
     if (!v?.measure) return { ok: false, error: t('param.there_no_parameter_called', { name }) };
@@ -132,7 +175,7 @@ export function createMeasured(ctx) {
   }
 
   return {
-    after, make, stop, show, hide, describe, kindWords,
+    after, make, makeLength, lengthOff, stop, show, hide, describe, kindWords,
     get busy() { return busy > 0; },
     get shown() { return shown; },
     problems: () => trouble.filter((x) => ctx.part().params?.vars.some((v) => v.name === x.name && v.measure)),

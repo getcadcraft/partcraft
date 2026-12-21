@@ -4,7 +4,7 @@
  * DOM-free: the record, applying it, the browser list, the file (.pctemplate.json) and a border read from an SVG file
  * or from a DWG / DXF drawing.
  *
- *   template { name, sheet, portrait, settings, title, border? }
+ *   template { name, sheet, portrait, settings, title, border?, revTable? }
  * `settings` are the drawing's own keys in SETTING_KEYS, `title` the title block cells in TITLE_KEYS (the ones that are the
  * same from part to part), `border` a drawing-border.js record. Every record is checked by the part file's own reader.
  */
@@ -14,7 +14,7 @@ import { cleanDxfText, cleanMtext } from './strokefont.js';
 import { readSvg, MAX_BYTES } from './sketch-svg.js';
 import { t } from './i18n.js';
 
-export const SETTING_KEYS = ['projection', 'standard', 'lineGroup', 'font', 'language', 'textHeight', 'labelHeight', 'lineColors', 'colors', 'units', 'tangent', 'centers'];
+export const SETTING_KEYS = ['projection', 'standard', 'lineGroup', 'font', 'language', 'textHeight', 'labelHeight', 'lineColors', 'colors', 'units', 'tangent', 'centers', 'autoTable'];
 export const TITLE_KEYS = ['company', 'drawnBy', 'checkedBy', 'approvedBy', 'tolerance', 'finish'];
 export const STORE_KEY = 'partcraft.drawingTemplates';
 export const FILE_EXT = '.pctemplate.json';
@@ -37,28 +37,30 @@ export function readTemplate(raw) {
   if (raw.sheet !== undefined) d.sheet = raw.sheet;
   if (raw.portrait) d.portrait = true;
   if (raw.border) d.border = raw.border;
+  if (raw.revTable) d.revTable = raw.revTable;
   let r;
   try { r = readDrawing(copy(d)); } catch { return null; }
   const settings = {};
   for (const k of SETTING_KEYS) if (r[k] !== undefined) settings[k] = r[k];
-  return { name, sheet: r.sheet || 'a3', portrait: !!r.portrait, settings, title: r.title || {}, ...(r.border ? { border: r.border } : {}) };
+  return { name, sheet: r.sheet || 'a3', portrait: !!r.portrait, settings, title: r.title || {}, ...(r.border ? { border: r.border } : {}), ...(r.revTable ? { revTable: r.revTable } : {}) };
 }
 
 /** The template this drawing makes, under `name`. */
-export const fromDrawing = (d, name) => readTemplate({ name, sheet: d.sheet || 'a3', portrait: !!d.portrait, settings: d, title: d.title || {}, border: d.border });
+export const fromDrawing = (d, name) => readTemplate({ name, sheet: d.sheet || 'a3', portrait: !!d.portrait, settings: d, title: d.title || {}, border: d.border, revTable: d.revTable });
 
 /** Put a template's look on drawing `d` (changed in place). Settings and border are replaced; title cells it has are filled. */
 export function applyTemplate(d, tpl) {
-  for (const k of SETTING_KEYS) { delete d[k]; if (tpl.settings[k] !== undefined) d[k] = copy(tpl.settings[k]); }
+  for (const k of SETTING_KEYS) { if (k === 'autoTable' && tpl.settings[k] === undefined) continue; delete d[k]; if (tpl.settings[k] !== undefined) d[k] = copy(tpl.settings[k]); }   // MW.1136: a template without the table setting leaves the drawing's own
   if (tpl.sheet === 'a3') delete d.sheet; else d.sheet = tpl.sheet;
   if (tpl.portrait) d.portrait = true; else delete d.portrait;
   if (Object.keys(tpl.title).length) d.title = { ...(d.title || {}), ...tpl.title };
   if (tpl.border) d.border = copy(tpl.border); else delete d.border;
+  if (tpl.revTable) d.revTable = copy(tpl.revTable);   // MW.1016: a template without a layout leaves the drawing's own
 }
 
 /** `d` started again from a template (in place): views, dimensions, notes and added sheets go; title block and revisions stay. */
 export function newFromTemplate(d, tpl) {
-  const keep = { title: d.title, revisions: d.revisions, status: d.status };
+  const keep = { title: d.title, revisions: d.revisions, revTable: d.revTable, status: d.status };
   for (const k of Object.keys(d)) delete d[k];
   Object.assign(d, { section: null, detail: null, notes: [], rings: true });
   for (const [k, v] of Object.entries(keep)) if (v !== undefined) d[k] = v;
@@ -143,7 +145,7 @@ const CAD_UNIT_MM = { 1: 25.4, 2: 304.8, 3: 1609344, 4: 1, 5: 10, 6: 1000, 7: 1e
 const CAP = 0.718;            // cap height of the sheet font as a part of its size: a drawing's text height is the cap height
 const CAD_MARGIN = 10;        // mm left round a border that has to be scaled
 const TAU = 2 * Math.PI;
-const FIELD_RE = new RegExp('(?<!\\\\)\\{(' + FIELDS.join('|') + ')\\}', 'g');
+const FIELD_RE = new RegExp('(?<!\\\\)\\{(' + FIELDS.join('|') + '|(?:prop|param):[^{}\\\\;]*)\\}', 'g');   // MW.1021: property and parameter codes too
 const mulM = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const apM = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const isFrame = (e) => !e.invisible && e.type !== 'VIEWPORT';

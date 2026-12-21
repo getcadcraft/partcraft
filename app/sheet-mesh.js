@@ -28,10 +28,10 @@ import { frameOf, wallReach, refusal, reachOf, maxRadius, rebendTools, applyTool
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile, pointXY, insideLoops } from './sketch.js';
-import { bentProfile, sheetOf, bendOf, lineChain, flangeLengthTo, upToLength, segmentPlan, segmentReliefs, LIMITS } from './sheetmetal.js';
+import { bentProfile, sheetOf, bendOf, ownBendOf, lineChain, flangeLengthTo, upToLength, segmentPlan, segmentReliefs, LIMITS } from './sheetmetal.js';
 import { findEdge, findFace } from './brep.js';
 import { flangeOutline } from './sheet-profile.js';
-import { formSizeProblem, formFootprint, formTools, FORM_MAX } from './sheet-form.js';
+import { formSizeProblem, formFootprint, formTools, FORM_MAX, TURNS } from './sheet-form.js';
 import { t } from './i18n.js';
 
 export const RMIN = 0.02;   // of the thickness
@@ -159,8 +159,8 @@ export function installSheetMesh(FEATURES, lib) {
     return warnings.length ? [...new Set(warnings)].join(' ') : undefined;
   }
   /** The allowance of a bend, saying it when the bend table has no row for it. */
-  function allowance(st, theta, r, warnings) {
-    const b = bendOf(st, theta, r);
+  function allowance(st, theta, r, warnings, own) {
+    const b = bendOf(st, theta, r, own);
     if (b.missing) {
       const msg = t('sheet.warn.no_row', { t: +st.t.toFixed(4), r: +r.toFixed(4), angle: +(theta / DEG).toFixed(3), k: st.k });
       warnings.push(msg);
@@ -306,7 +306,7 @@ export function installSheetMesh(FEATURES, lib) {
   function attach(ctx, f, st, edge, { theta, r, L, miter = null, tag = '', name = f.name, outline = null }, warnings) {
     const { panel, S0, e, u, v, run } = edge, th = st.t;
     const r3 = Math.max(r, RMIN * th), res = ctx.part.resolution || 64, nseg = segCount(theta, res), eps = 2e-5 * Math.max(1, th);
-    const al = allowance(st, theta, r, warnings);
+    const own = ownBendOf(f), al = allowance(st, theta, r, warnings, own);
     const aIsV = V.dot(v, panel.nB) < 0;   // face A's outward normal is −nB
     const SA = aIsV ? S0 : V.sub(S0, V.mul(v, th));
     const sec = { o: S0, e, u, v };
@@ -320,7 +320,7 @@ export function installSheetMesh(FEATURES, lib) {
     const centre = cut ? [0, 1].map((k) => { const x = nseg / 2, a = cut.bounds[Math.floor(x)][k], b = cut.bounds[Math.ceil(x)][k]; return (a + b) / 2; }) : null;
     const up = aIsV === panel.aUp;
     const mid = V.add(S0, V.mul(e, run / 2));
-    const bend = st.add({ k: 'bend', parent: panel.id, j: mid, sec, r3, r, theta, aIsV, ba: al.ba, deduction: al.deduction, from: al.from, s0, s1, centre, fm, nseg, up, bendName: name, fid: f.id });
+    const bend = st.add({ k: 'bend', parent: panel.id, j: mid, sec, r3, r, theta, aIsV, ba: al.ba, deduction: al.deduction, from: al.from, ...(own?.k !== undefined ? { ownK: own.k } : {}), s0, s1, centre, fm, nseg, up, bendName: name, fid: f.id });
     const C = V.add(S0, V.mul(v, r3));
     const radial = V.sub(V.mul(u, Math.sin(theta)), V.mul(v, Math.cos(theta)));   // from the axis to the bend's end
     const tan = V.add(V.mul(u, Math.cos(theta)), V.mul(v, Math.sin(theta)));
@@ -385,7 +385,7 @@ export function installSheetMesh(FEATURES, lib) {
   function attachArc(ctx, f, st, edge, { theta, r, L }, warnings) {
     const { panel, c, a0, v, R, sg, phi } = edge, th = st.t;
     const r3 = Math.max(r, RMIN * th), res = ctx.part.resolution || 64, nseg = segCount(theta, res), eps = 2e-5 * Math.max(1, th);
-    const al = allowance(st, theta, r, warnings);
+    const own = ownBendOf(f), al = allowance(st, theta, r, warnings, own);
     const aIsV = V.dot(v, panel.nB) < 0;
     const poly = sectionPoly(r3, th, theta, L, nseg, eps).map(([pu, pv]) => [R + sg * pu, pv]);
     const rhoMin = Math.min(...poly.map((p) => p[0])), rhoMax = Math.max(...poly.map((p) => p[0]));
@@ -403,7 +403,7 @@ export function installSheetMesh(FEATURES, lib) {
     // segments round the arc: enough that a facet's sag stays under a tenth of the thickness
     const nArc = Math.min(720, Math.max(res, Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - th / (10 * rhoMax))))));
     const common = { sec, r3, theta, aIsV, ba: al.ba, s0: 0, s1: phi, fm, nseg, nArc, up, r };
-    const bend = st.add({ k: 'bend', parent: panel.id, j: jm, ...common, deduction: al.deduction, from: al.from, bendName: f.name, fid: f.id });
+    const bend = st.add({ k: 'bend', parent: panel.id, j: jm, ...common, deduction: al.deduction, from: al.from, ...(own?.k !== undefined ? { ownK: own.k } : {}), bendName: f.name, fid: f.id });
     if (L > 1e-9) st.add({ k: 'cleg', parent: bend.id, j: jm, ...common, length: L });
     const full = phi >= 2 * Math.PI - 1e-9;
     const steps = Math.max(2, Math.ceil(nArc * phi / (2 * Math.PI) - 1e-9));
@@ -623,6 +623,7 @@ export function installSheetMesh(FEATURES, lib) {
   function segmented(ctx, f, st, ed, warnings) {
     let order;
     try { order = segmentPlan(f.segments, ed.len, minGap(st.t)); } catch (e) { fail(e.message); }
+    if (f.unfold === 'allowance' && f.segments.some((s) => Math.abs(s.angle - f.segments[0].angle) > 1e-9)) fail(t('sheet.ownbend.err.angles'));   // one length cannot fit two angles
     const tools = [], eps = 1e-6 * Math.max(1, ed.len);
     if (f.relief === 'rect') segmentReliefs(f.segments, order, ed.len, f.reliefWidth).forEach(([a, b], i) => tools.push(relief(ctx, f, st, ed, a, b, st.r, i)));
     const bends = [];
@@ -1129,13 +1130,24 @@ export function installSheetMesh(FEATURES, lib) {
     needBody(ctx);
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const th = st.t, res = ctx.part.resolution || 64, M = ctx.M, T = ctx.T;
+    if (f.shape === 'own' && f.outline) {   // 0.16: the outline of a shape of your own: the one closed loop of another sketch, about that sketch's origin
+      const o = sketchOf(ctx, f.outline), pr = profile(o.sk, res);
+      if (pr.error || !pr.loops.length) fail(pr.error || t('sheet.form.err.own_none'));
+      if (pr.loops.length > 1) fail(t('sheet.form.err.own_inner'));
+      f = { ...f, loops: [pr.loops[0].map((q) => [q[0], q[1]])] };
+    }
     const bad = formSizeProblem(f, th);
     if (bad) fail(bad);
     const places = formPlaces(sk);
     if (!places.length) fail(t('sheet.form.err.no_points'));
     if (places.length > FORM_MAX) fail(t('sheet.form.err.many', { max: FORM_MAX }));
     const tol = 1e-3 * Math.max(1, sizeOf(st) / 100);
-    const tools = formTools(M, T, f, th, res), adds = [], cuts = [];
+    const toolsBy = new Map();   // a shape of your own is drawn as seen from the sketch's front: on the back it is mirrored, so the two sides have their own tools
+    const toolsFor = (g, key) => {
+      if (!toolsBy.has(key)) { try { toolsBy.set(key, formTools(M, T, g, th, res)); } catch (e) { fail(e.message); } }
+      return toolsBy.get(key);
+    };
+    const adds = [], cuts = [];
     const made = new Map();   // panel id → the forms this feature put on it
     const cs = (loops, rule = 'EvenOdd') => T(new M.CrossSection(loops, rule));
     for (let i = 0; i < places.length; i++) {
@@ -1150,15 +1162,19 @@ export function installSheetMesh(FEATURES, lib) {
       if (!panel) fail(t('sheet.form.err.off_wall', { n: i + 1, name: f.name }));
       const raise = V.mul(panel.nB, (onA ? -1 : 1) * (f.flip ? -1 : 1));   // the side the shape stands out on
       const sgn = V.dot(raise, panel.nB) > 0 ? 1 : -1;
-      const ang = ((f.shape === 'louver' || f.shape === 'bridge' ? f.angle : 0) * Math.PI) / 180;
+      const ang = ((TURNS.includes(f.shape) ? f.angle : 0) * Math.PI) / 180;
       // the form's +y is the sketch's +y turned by `angle` (a louver is open on that long side, whichever side it stands out on)
       const Y = V.norm(V.add(V.mul(frame.x, -Math.sin(ang)), V.mul(frame.y, Math.cos(ang)))), X = V.cross(Y, raise);
       const l0 = panelLocal(panel, w), centre = [l0[0], l0[1]];
       // the back face (the one the shape does not rise from) is where the tools start
       const origin = V.add(w, V.mul(panel.nB, sgn > 0 ? -l0[2] : th - l0[2]));
-      const fpw = formFootprint({ ...f, angle: 0 }, [0, 0], res).loop.map(([x, y]) => V.add(w, V.add(V.mul(X, x), V.mul(Y, y))));
-      const loop = ccw(fpw.map((q) => { const l = panelLocal(panel, q); return [l[0], l[1]]; }));
-      const fp = formFootprint(f, [0, 0], res);
+      const mirrored = f.shape === 'own' && V.dot(raise, frame.n) < 0;
+      const fm = mirrored ? { ...f, loops: [[...f.loops[0]].reverse().map(([x, y]) => [-x, y])] } : f;
+      const tools = toolsFor(fm, mirrored ? 'm' : 'p');
+      const fp0 = formFootprint({ ...fm, angle: 0 }, [0, 0], res, th);
+      const toPanel = ([x, y]) => { const l = panelLocal(panel, V.add(w, V.add(V.mul(X, x), V.mul(Y, y)))); return [l[0], l[1]]; };
+      const loop = ccw(fp0.loop.map(toPanel));
+      const fp = formFootprint(fm, [0, 0], res, th);
       const around = T(cs([loop]).offset(th, 'Round', 2, Math.max(16, res / 2)));
       // 1) the wall must be whole, clear of the edges and bends, within the footprint and the thickness
       let wall = panel.region;
@@ -1182,9 +1198,12 @@ export function installSheetMesh(FEATURES, lib) {
       const mat = V.basisMatrix(X, Y, raise, origin);
       adds.push({ m: T(tools.add.transform(mat)), op: 'add', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
       cuts.push({ m: T(tools.cut.transform(mat)), op: 'cut', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
+      for (const k of ['slit', 'cut2']) if (tools[k]) cuts.push({ m: T(tools[k].transform(mat)), op: 'cut', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
       const list = made.get(panel.id) || [];
       list.push({ id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, centre, outline: loop, circle: fp.circle ? { c: centre, r: fp.circle.r } : null,
-        angle: f.shape === 'louver' || f.shape === 'bridge' ? f.angle : 0, up: sgn < 0 });
+        angle: TURNS.includes(f.shape) ? f.angle : 0, up: sgn < 0,
+        ...(fp0.cuts ? { cuts: fp0.cuts.map((sg) => sg.map(toPanel)) } : {}), ...(fp0.marks ? { marks: fp0.marks.map((sg) => sg.map(toPanel)) } : {}),
+        ...(fp0.tabs ? { tabs: fp0.tabs.map(toPanel) } : {}), ...(fp0.fill ? { fill: fp0.fill.map((tr) => tr.map(toPanel)) } : {}), ...(fp0.hole ? { hole: { c: toPanel(fp0.hole.c), r: fp0.hole.r } } : {}) });
       made.set(panel.id, list);
     }
     st.pieces = st.pieces.map((p) => (made.has(p.id) ? { ...p, forms: [...(p.forms || []), ...made.get(p.id)] } : p));

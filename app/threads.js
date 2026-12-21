@@ -43,15 +43,27 @@
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
+import { parseClass, classFor, classLimits, classCorners, classList } from './thread-class.js';   // 0.16 MW.1135
 
 // the type's name for people, read when shown (a getter: never translated at import)
 export const THREAD_LABELS = { get thread() { return t('model.feature.thread'); } };
 export const THREAD_BASE = { thread: 'Thread' };
-export const THREAD_FORMS = ['iso', 'tr', 'unc', 'unf', 'bsw', 'g', 'r', 'rc', 'npt', 'acme', 'photo', 'sq', 'buttress', 'round'];
+export const THREAD_FORMS = ['iso', 'tr', 'unc', 'unf', 'bsw', 'g', 'r', 'rc', 'npt', 'acme', 'photo', 'sq', 'buttress', 'round', 'p90'];
 /** The shapes with no table: pitch, depth and groove width typed or by our proportions (0.14 MW.194). */
-export const CUSTOM_FORMS = ['sq', 'buttress', 'round'];
+export const CUSTOM_FORMS = ['sq', 'buttress', 'round', 'p90'];
 export const MAX_STARTS = 8;
 export const startsOf = (f) => f.starts || 1;
+/**
+ * 0.16 MW.1105: the steepest thread allowed: the lead angle at the outside diameter, atan(lead / (π d)), is at most 45°, so the
+ * lead (pitch × starts) is at most π × d. Measured on the helical solid (boltSolid), every form builds closed and a shaft and its
+ * bore with the same clearance do not overlap up to exactly this angle, so no form has a lower limit of its own.
+ */
+export const MAX_LEAD_ANGLE = 45;
+export const maxLead = (d) => Math.PI * d;
+/** The lead angle in degrees at the outside diameter `d` (mm) for a lead (mm). */
+export const leadAngle = (d, lead) => Math.atan(lead / (Math.PI * d)) * 180 / Math.PI;
+/** True when the lead is no steeper than 45° at the outside diameter (a hair of slack for rounding of typed numbers). */
+export const leadOk = (d, lead) => lead <= maxLead(d) * (1 + 1e-9);
 /** The families with inch names and threads per inch (0.14 MW.254; 'g' 0.15 MW.730, whose diameters are listed in mm; 'r', 'rc', 'npt' 0.15 MW.761, tapered). */
 export const INCH_FORMS = ['unc', 'unf', 'bsw', 'g', 'r', 'rc', 'npt', 'acme'];
 export const TAPER_FORMS = ['r', 'rc', 'npt'];
@@ -253,8 +265,9 @@ export const sizeLabel = (form, size) => (form === 'tr' && !isUserSize(form, siz
 
 // flanks of the three shapes, from square to the axis: how far they lean along it over the whole depth, per mm of depth
 const STEEP = Math.tan(7 * Math.PI / 180), ROUND_HALF = 15 * Math.PI / 180;
-const FLANKS = { sq: 0, buttress: STEEP + 1, round: 2 * Math.tan(ROUND_HALF) };
-const DEPTH_OF_PITCH = { sq: 0.5, buttress: 0.6, round: 0.5 };
+// p90 (0.16 MW.1135): a symmetric V, each flank 45° to the axis, so the lean over both flanks is twice the depth; crest and root flats p/8
+const FLANKS = { sq: 0, buttress: STEEP + 1, round: 2 * Math.tan(ROUND_HALF), p90: 2 };
+const DEPTH_OF_PITCH = { sq: 0.5, buttress: 0.6, round: 0.5, p90: 0.375 };
 
 /** "Fit to the face" pitch of a shape with no table: the trapezoidal pitch of the nearest diameter, else 0.1 d (to 0.5). */
 export function autoPitch(d) {
@@ -316,11 +329,12 @@ function customCorners(form, s, shift) {
   const R = s.d / 2 + shift, r = s.d / 2 - s.depth + shift, p = s.p, h = s.depth;
   // square and (nearly square) buttress flanks gain nothing from a radial move: a bore's thread also moves them along
   // the axis, so a printed pair has play on both flanks. A shaft keeps the groove as typed.
-  const along = shift > 0 && form !== 'round' ? Math.min(shift, 0.49 * (s.groove - h * FLANKS[form])) : 0;
+  const along = shift > 0 && form !== 'round' && form !== 'p90' ? Math.min(shift, 0.49 * (s.groove - h * FLANKS[form])) : 0;
   const a = Math.max(0, along), c = p - s.groove + a;   // the crest runs a past each side of its own width
   let out;
   if (form === 'sq') out = [[0, R], [c, R], [c, r], [p - a, r], [p - a, R], [p, R]];
   else if (form === 'buttress') out = [[0, R], [c, R], [c + h * STEEP, r], [p - h - a, r], [p - a, R], [p, R]];
+  else if (form === 'p90') out = [[0, R], [c, R], [c + h, r], [p - h, r], [p, R]];   // the groove is root flat + 2 × depth: both flanks at 45°
   else out = roundCorners(R, r, p, p - s.groove, s.groove, h);
   out = distinct(out, p);
   // buttress: the steep flank faces away from the start on a shaft, toward it on a bore, so the same settings pair up
@@ -379,10 +393,12 @@ export function sizeFor(form, dia, external) {
  * The profile over one pitch as (u, r) corners, u ∈ [0, P] along the axis, r the radius; crest first. `shift` moves it
  * radially (− for a shaft's clearance, + for a bore's).
  */
-export function profileCorners(form, size, shift = 0, external) {
+export function profileCorners(form, size, shift = 0, external, cls = null) {
   const g = threadDims(form, size, external);   // external: a tapered thread's profile at its start
   if (!g) return null;
   if (CUSTOM_FORMS.includes(form)) return customCorners(form, size, shift);
+  // 0.16 MW.1135: an ISO metric thread made at the middle of its tolerance class (cls absent: the basic profile, as before)
+  if (cls && form === 'iso') { const lim = classLimits(g.d, g.p, classFor(cls, external !== false), external !== false); const c = lim && classCorners(g.d, g.p, lim, shift); if (c) return c; }
   const R = g.d / 2 + shift, r = g.d1 / 2 + shift, p = g.p;
   if (form === 'bsw' || form === 'g' || form === 'r' || form === 'rc') return whitworthCorners(R, r, p);
   // iso, unc, unf: crest P/8, flank 5P/16, root P/4, flank 5P/16 · tr: crest 0.366P, flank, root 0.366P, flank
@@ -506,9 +522,9 @@ export function taperSolid(M, T, corners, h, { hand = 'right', segments = 96, st
  * (outward by `clearance`), a shaft's = a tube of radius `outer` less the bolt's shape (inward by `clearance`).
  * ext0 / ext1: how far it carries on past z = 0 / z = len (past an open end, so the cut is clean). → Manifold
  */
-export function threadTool(M, T, { form, size, external, len, clearance = 0, hand = 'right', segments = 96, outer = 0, ext0 = 0, ext1 = 0, face = null, starts = 1 }) {
+export function threadTool(M, T, { form, size, external, len, clearance = 0, hand = 'right', segments = 96, outer = 0, ext0 = 0, ext1 = 0, face = null, starts = 1, cls = null }) {
   const taper = taperOf(form, external);
-  const corners = profileCorners(form, size, external ? -clearance : clearance, external);
+  const corners = profileCorners(form, size, external ? -clearance : clearance, external, cls);
   if (!corners) return null;
   // face { r, segments }: the faceted round face the thread is cut into. A shaft's crest (a bore's root) lying on those
   // facets would leave hundreds of slivers of them, so it moves just inside the facets (a hair, at most their sag)
@@ -556,6 +572,23 @@ export function reliefRing(M, T, { external, faceR, dia, radius, z0, z1, rounded
   return T(T(new M.CrossSection([pts], 'EvenOdd')).revolve(Math.max(24, segments)));
 }
 
+/**
+ * 0.16 MW.1135: the class a thread is made to, as the side's own class ("6g" typed, a bore reads it as "6G"), or null when it
+ * is not made to a class (off, or not an ISO metric thread). A class not typed: the size of your own's class when it has one, else 6g / 6H.
+ */
+export function classWanted(f, size, external) {
+  if (f.toClass !== true || f.form !== 'iso') return null;
+  const own = isUserSize(f.form, size) ? USER_SIZES.get(size)[external ? 'clsExt' : 'clsInt'] : null;
+  return classFor(f.cls ?? (own && own !== '-' ? own : external ? '6g' : '6H'), external);
+}
+/** The limits the thread is made to (classLimits for the size of a feature) or null. */
+export function classFactsOf(f, size, external) {
+  const cls = classWanted(f, size, external), g = cls && threadDims(f.form, size, external);
+  return g ? classLimits(g.d, g.p, cls, external) : null;
+}
+/** The classes that can be typed, for a message. */
+export const classesTypable = classList;
+
 /** A thread's designation alone ("M8×1.25", "1/4-20 UNC"), without class or length. */
 export function threadName(form, size, external = false) {
   const g = threadDims(form, size);
@@ -571,7 +604,7 @@ export function threadName(form, size, external = false) {
  * "1-5 ACME - 2G …", "1/2 BSW, thread …", "G 1/2 A, thread …" (a shaft's G thread is class A, a bore's "G 1/2") (an inch left-hand thread says LH), "Square Ø20 × 4 …"; several starts say
  * how many and the lead; modelled ones say so.
  */
-export function threadCallout(form, size, { external, length, through = false, modelled = false, hand = 'right', starts = 1, relief = null } = {}) {
+export function threadCallout(form, size, { external, length, through = false, modelled = false, hand = 'right', starts = 1, relief = null, toClass = null } = {}) {
   const g = threadDims(form, size);   // the listed diameters (a tapered callout names none of them)
   if (!g) return '';
   const custom = CUSTOM_FORMS.includes(form), inch = INCH_FORMS.includes(form) || custom;
@@ -579,6 +612,9 @@ export function threadCallout(form, size, { external, length, through = false, m
   if (starts > 1) name = t('thread.callout.starts', { size: name, n: starts, lead: fmt(g.p * starts) });
   // i18n-ignore: tolerance classes (ISO, ASME); Whitworth and filter threads are called out without one
   let cls = custom || form === 'photo' ? '' : form === 'tr' ? (external ? '7e' : '7H') : form === 'unc' || form === 'unf' ? (external ? '2A' : '2B') : form === 'acme' ? '2G' : form === 'bsw' || form === 'g' || TAPER_FORMS.includes(form) ? '' : (external ? '6g' : '6H');
+  // 0.16: a size of your own may carry its own class for a shaft and a bore ('-' = none)
+  if (isUserSize(form, size)) { const own = USER_SIZES.get(size)[external ? 'clsExt' : 'clsInt']; if (own) cls = own === '-' ? '' : own; }
+  if (toClass && form === 'iso') cls = classFor(toClass, external !== false) || cls;   // 0.16 MW.1135: the class the thread is made to
   const lh = inch && hand === 'left' ? ' LH' : '';   // i18n-ignore: the left-hand mark of a thread designation
   const which = through ? 'through' : external ? 'long' : 'deep';
   const text = cls
@@ -629,6 +665,14 @@ export function readThread(f, g, c, R) {
     g.relief = Object.fromEntries(RELIEF_KEYS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
   }
   if (f.form === 'buttress' && f.flipFlank === true) g.flipFlank = true;
+  // 0.16 MW.1135: made to the middle of its tolerance class; written only when on (only an ISO metric thread has one)
+  need(f.toClass === undefined || f.toClass === true, 'thread.file.bad.toclass');
+  need(f.cls === undefined || (f.toClass === true && typeof f.cls === 'string' && !!parseClass(f.cls)), 'thread.file.bad.class');
+  if (f.toClass === true) {
+    if (f.form !== 'iso') throw new Error(t('thread.file.bad.toclass', { name: g.name }));
+    g.toClass = true;
+    if (f.cls !== undefined) g.cls = parseClass(f.cls).text;
+  }
   return true;
 }
 
@@ -649,7 +693,7 @@ export const usesPipeThread = (part) => part.features.some((f) => (f.type === 't
 export const usesTaperThread = (part) => part.features.some((f) => (f.type === 'thread' && TAPER_FORMS.includes(f.form)) || (f.type === 'hole' && !!f.size && TAPER_FORMS.includes(inchFormOf(f.size))));
 
 /** 0.14 MW.194: a square, buttress or round thread, or several starts (an older PartCraft would refuse or drop them). */
-export const usesShapedThread = (part) => part.features.some((f) => f.type === 'thread' && (CUSTOM_FORMS.includes(f.form) || f.starts > 1));
+export const usesShapedThread = (part) => part.features.some((f) => f.type === 'thread' && (CUSTOM_FORMS.includes(f.form) || f.starts > 1 || f.toClass === true));
 
 /** 0.15 MW.665: a photographic filter thread (an older PartCraft does not know the family and would refuse the thread as bad). */
 export const usesPhotoThread = (part) => part.features.some((f) => f.type === 'thread' && f.form === 'photo');

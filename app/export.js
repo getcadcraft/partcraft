@@ -21,12 +21,13 @@ import { planarGroupsMesh as planarGroups, boundaryLoops } from './faces.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 import { filamentSlots } from './print3d.js';   // 0.15 MW.746
 import { asAp203 } from './step-ap203.js';
+import { upFor, stlPoint } from './mesh-up.js';   // 0.16 MW.1142
 
 const zUp = (x, y, z) => [x, -z, y];   // rotate +90° about X: model Y-up → Z-up
 
 function triCount(mesh) { return mesh.indices.length / 3; }
 
-export function stlBinary(mesh, name = 'part') {
+export function stlBinary(mesh, name = 'part', { up = upFor('stl') } = {}) {   // 0.16 MW.1142: up 'z' (the usual) or 'y' (the model's own axis)
   const nt = triCount(mesh);
   const buf = new ArrayBuffer(84 + nt * 50);
   const dv = new DataView(buf);
@@ -36,7 +37,7 @@ export function stlBinary(mesh, name = 'part') {
   const P = mesh.positions, I = mesh.indices;
   let o = 84;
   for (let t = 0; t < nt; t++) {
-    const v = [0, 1, 2].map((k) => zUp(P[I[t * 3 + k] * 3], P[I[t * 3 + k] * 3 + 1], P[I[t * 3 + k] * 3 + 2]));
+    const v = [0, 1, 2].map((k) => stlPoint(up, P[I[t * 3 + k] * 3], P[I[t * 3 + k] * 3 + 1], P[I[t * 3 + k] * 3 + 2]));
     const u = [v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]], w = [v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]];
     let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     const l = Math.hypot(...n) || 1;
@@ -117,7 +118,7 @@ export function colourGroups(mesh) {
 }
 
 /** `objects` [{ name, color '#rrggbb' | null, positions, indices }] (0.14 MW.154): one named, colored object each; `mesh` is then not read. */
-export function threeMf(mesh, name = 'part', { objects = null, colorNames = null, filaments = null } = {}) {   // colorNames (0.14 MW.319) { '#rrggbb' lower case: the name typed for it }
+export function threeMf(mesh, name = 'part', { objects = null, colorNames = null, filaments = null, props = null } = {}) {   // colorNames (0.14 MW.319) { '#rrggbb' lower case: the name typed for it }
   const groups = objects && objects.length ? null : colourGroups(mesh);   // 0.14 MW.418: the file's colours, one object each
   const list = objects && objects.length ? objects : groups ? groups.map((g) => ({ name, ...g })) : [{ name, color: null, positions: mesh.positions, indices: mesh.indices }];
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : null);
@@ -132,8 +133,11 @@ export function threeMf(mesh, name = 'part', { objects = null, colorNames = null
   const { slots: palette, at } = filamentSlots([...used].map(([color, n]) => ({ color, n })), filaments && Object.fromEntries(Object.entries(filaments).map(([k, v]) => [k.toUpperCase(), v])));
   const base = palette.length ? 1 : 0;
   const out = [];
-  out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
+  const own = cleanProps(props), descr = own.find((p) => /^description$/i.test(p.name)), usedNames = new Set(['title', 'application', 'description']);   // 0.16 ORS4.39: the part's own properties
+  out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"${own.length ? ' xmlns:pc="https://getcadcraft.com/ns/partcraft-properties"' : ''}>\n`);
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n`);
+  if (descr) out.push(` <metadata name="Description">${xmlEsc(descr.value)}</metadata>\n`);
+  for (const p of own) out.push(` <metadata name="${metaName(p.name, usedNames)}">${xmlEsc(p.value)}</metadata>\n`);
   out.push(' <resources>\n');
   if (base) out.push('  <basematerials id="1">\n', ...palette.map((c, i) => (c ? `   <base name="${xmlEsc(colorNames?.[c.toLowerCase()] || c)}" displaycolor="${c}FF"/>\n` : `   <base name="unused filament ${i + 1}" displaycolor="#C8C8C8FF"/>\n`)), '  </basematerials>\n');   // i18n-ignore: written into the file
   list.forEach((o, n) => {
@@ -164,9 +168,35 @@ export function compactMesh(mesh) {
 
 export const oneLine = (s) => String(s).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim() || 'part';
 
-export function objText(mesh, name = 'part') {
+/**
+ * 0.16 ORS4.39: the part's own properties as they go into a mesh file: [{ name, value }] cleaned to one line each (a name 40 characters, a value
+ * 200, at most 100 of them), one pair per name. A name or value with no text is left out.
+ */
+export function cleanProps(props) {
+  const out = [], seen = new Set();
+  for (const p of Array.isArray(props) ? props : []) {
+    const name = String(p?.name ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim().slice(0, 40), value = String(p?.value ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim().slice(0, 200);
+    if (!name || !value || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push({ name, value });
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+/** The lines a text header (OBJ '#', PLY 'comment') carries for the properties: "<lead> property <name>: <value>". */
+export const propLines = (props, lead) => cleanProps(props).map((p) => `${lead} property ${p.name}: ${p.value}`);
+/** A 3MF metadata name for a property (a name with no spaces or marks the format cannot take): pc:Part_number; the same name twice gets -2. */
+export function metaName(name, used) {
+  let base = String(name).normalize('NFKD').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^[^A-Za-z_]+/, (m) => 'p' + m.replace(/[^A-Za-z0-9_]/g, '')) || 'property';
+  let n = base, k = 2;
+  while (used.has(n.toLowerCase())) n = base + '-' + k++;
+  used.add(n.toLowerCase());
+  return 'pc:' + n;
+}
+
+export function objText(mesh, name = 'part', { props = null, up = 'z' } = {}) {
   const P = mesh.positions, I = mesh.indices, nm = oneLine(name).replace(/\\+$/, '') || 'part';   // a trailing backslash would join the next line on
-  const out = [`# PartCraft OBJ: ${nm}`, '# millimeters, Z up', `o ${nm}`];
+  const out = [`# PartCraft OBJ: ${nm}`, `# millimeters, ${up === 'y' ? 'Y' : 'Z'} up`, ...propLines(props, '#'), `o ${nm}`];
   for (let i = 0; i < P.length; i += 3) out.push(`v ${num(P[i])} ${num(P[i + 1])} ${num(P[i + 2])}`);
   for (let f = 0; f < I.length; f += 3) out.push(`f ${I[f] + 1} ${I[f + 1] + 1} ${I[f + 2] + 1}`);
   return out.join('\n') + '\n';
@@ -209,7 +239,7 @@ const srgbLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2
  *   meshes    [{ name, geom, material }]         several meshes may share one geom
  *   nodes     [{ name, mesh, matrix? }]          matrix column-major, translation in meters
  */
-export function glbScene({ geoms, materials, meshes, nodes }) {
+export function glbScene({ geoms, materials, meshes, nodes, props = null }) {
   const bytes = [], views = [], accessors = [];
   let total = 0;
   const view = (a, target) => { views.push({ buffer: 0, byteOffset: total, byteLength: a.byteLength, target }); bytes.push(a); total += a.byteLength; return views.length - 1; };   // all 4-byte numbers: no padding between them
@@ -223,7 +253,7 @@ export function glbScene({ geoms, materials, meshes, nodes }) {
     return at;
   });
   const json = {
-    asset: { version: '2.0', generator: 'PartCraft' }, scene: 0, scenes: [{ nodes: nodes.map((_, k) => k) }],
+    asset: { version: '2.0', generator: 'PartCraft', ...(cleanProps(props).length ? { extras: { properties: Object.fromEntries(cleanProps(props).map((p) => [p.name, p.value])) } } : {}) }, scene: 0, scenes: [{ nodes: nodes.map((_, k) => k) }],
     nodes: nodes.map((n) => ({ mesh: n.mesh, name: oneLine(n.name), ...(n.matrix ? { matrix: n.matrix } : {}) })),
     meshes: meshes.map((m) => ({ name: oneLine(m.name), primitives: [{ attributes: { POSITION: first[m.geom], NORMAL: first[m.geom] + 1 }, indices: first[m.geom] + 2, material: m.material }] })),
     materials: materials.map((m) => {
@@ -385,7 +415,7 @@ export function dxfFlat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.angl
       for (const [x, y] of fm.outline) { w(0, 'VERTEX'); w(8, 'FORMS'); w(10, f(x)); w(20, f(y)); w(30, '0.0'); }
       w(0, 'SEQEND'); w(8, 'FORMS'); counts.polyline++;
     }
-    for (const [a, b] of [[[cx - k, cy], [cx + k, cy]], [[cx, cy - k], [cx, cy + k]]]) { w(0, 'LINE'); w(8, 'FORMS'); w(10, f(a[0])); w(20, f(a[1])); w(30, '0.0'); w(11, f(b[0])); w(21, f(b[1])); w(31, '0.0'); counts.line++; }
+    for (const [a, b] of [[[cx - k, cy], [cx + k, cy]], [[cx, cy - k], [cx, cy + k]], ...(fm.marks || [])]) { w(0, 'LINE'); w(8, 'FORMS'); w(10, f(a[0])); w(20, f(a[1])); w(30, '0.0'); w(11, f(b[0])); w(21, f(b[1])); w(31, '0.0'); counts.line++; }
   }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
   for (const b of flat.bends) {

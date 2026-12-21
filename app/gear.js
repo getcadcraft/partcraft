@@ -10,6 +10,7 @@
  *          helix (° helical and herringbone), hand 'right'|'left' (helical; herringbone is one of each),
  *          0.14 MW.461: boreShape 'round'|'d'|'dd', flat (D: flat to the far side of the shaft; double D: across the flats), boreClear (mm per side; round ignores it);
  *          written only when boreShape is not round (file version 40),
+ *          0.16 MW.1116: boreShape 'spline' + splines (4 to 60) and splineRoot (mm, the shaft's diameter at the groove bottoms); the same file version,
  *          0.14 MW.356 (file version 52, written only when set): form 'involute'|'cycloidal' + roll (mm, the rolling circle's diameter; 0 = 6 modules) on spur, helical, herringbone and rack;
  *          kind 'bevel' (mate = the mate's teeth, shaft = shaft angle °, width = face width along the cone), 'crown' (mate = the pinion's teeth, base = thickness under the teeth),
  *          'worm' (starts 1 to 4, wormDia = pitch diameter, mate = the wheel's teeth, hand) and 'wheel' (teeth, starts, wormDia, hand, throat = rim hollow radius, 0 = none);
@@ -31,17 +32,17 @@ export const GEAR_LABELS = { get gear() { return t('model.feature.gear'); } };
 export const GEAR_BASE = { gear: 'Gear' };
 export const GEAR_ICONS = { gear: 'gear' };
 const KIND_FIELDS = {
-  spur: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'form', 'roll'],
-  helical: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'helix', 'hand', 'form', 'roll'],
-  herringbone: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'helix', 'form', 'roll'],
+  spur: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'form', 'roll'],
+  helical: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'helix', 'hand', 'form', 'roll'],
+  herringbone: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'helix', 'form', 'roll'],
   ring: ['module', 'teeth', 'pressure', 'width', 'rim', 'backlash'],
   rack: ['module', 'teeth', 'pressure', 'width', 'rim', 'backlash', 'form', 'roll'],
-  face: ['teeth', 'outer', 'inner', 'tooth', 'crest', 'rootflat', 'base', 'clearance', 'bore', 'boreShape', 'flat', 'boreClear'],   // 0.13 MW.39: the involute fields are hidden
-  bevel: ['module', 'teeth', 'pressure', 'width', 'shaft', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash'],   // 0.14 MW.356 (the mate's teeth is its own row)
-  crown: ['module', 'teeth', 'pressure', 'width', 'base', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash'],
-  worm: ['module', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'hand'],
-  wheel: ['module', 'teeth', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'backlash', 'hand', 'throat'],
-  ratchet: ['outer', 'teeth', 'depth', 'rake', 'tipLand', 'rootR', 'hand', 'width', 'bore', 'boreShape', 'flat', 'boreClear'],   // MW.903: no module, no pressure angle
+  face: ['teeth', 'outer', 'inner', 'tooth', 'crest', 'rootflat', 'base', 'clearance', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot'],   // 0.13 MW.39: the involute fields are hidden
+  bevel: ['module', 'teeth', 'pressure', 'width', 'shaft', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash'],   // 0.14 MW.356 (the mate's teeth is its own row)
+  crown: ['module', 'teeth', 'pressure', 'width', 'base', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash'],
+  worm: ['module', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'hand'],
+  wheel: ['module', 'teeth', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'hand', 'throat'],
+  ratchet: ['outer', 'teeth', 'depth', 'rake', 'tipLand', 'rootR', 'hand', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot'],   // MW.903: no module, no pressure angle
 };
 /** 0.14 MW.356: the kinds with a tooth-form choice, and the ones with a Pair tick. */
 export const FORM_KINDS = ['spur', 'helical', 'herringbone', 'rack'];
@@ -52,7 +53,9 @@ export const gearFields = (kind) => KIND_FIELDS[kind] || KIND_FIELDS.spur;
 export const gearFieldsShown = (f) => gearFields(f.kind).filter((k) => {
   if (k === 'roll') return f.form === 'cycloidal';
   if (k === 'boreShape') return (f.bore || 0) > 0;
-  if (k === 'flat' || k === 'boreClear') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round';
+  if (k === 'flat') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round' && f.boreShape !== 'spline';
+  if (k === 'boreClear') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round';
+  if (k === 'splines' || k === 'splineRoot') return (f.bore || 0) > 0 && f.boreShape === 'spline';   // 0.16 MW.1116
   return true;
 });
 /** "Usual shafts": [shape, bore, flat] (mm). Data only: check them against the motor's data sheet. */
@@ -70,7 +73,7 @@ export const GEAR_DEFAULTS = {
       ...(k === 'bevel' ? { shaft: 90 } : k === 'crown' ? { base: 4 } : k === 'worm' || k === 'wheel' ? { starts: 1, wormDia: 20, ...(k === 'wheel' ? { throat: 0 } : {}) } : {}),
       ...(k === 'ratchet' ? { teeth: 16, width: 8, bore: 6, ...RATCHET_DEFAULTS } : {}),
       outer: 40, inner: 20, tooth: 60, crest: 0, rootflat: 0, base: 4, clearance: 0, mating: false,
-      boreShape: 'round', flat: 7, boreClear: 0,   // 0.14 MW.461 (written to a file only when the shape is not round)
+      boreShape: 'round', flat: 7, boreClear: 0, splines: 25, splineRoot: +(0.9 * (k === 'ring' || k === 'rack' ? 0 : k === 'face' ? 6 : 8)).toFixed(4),   // 0.16 MW.1116: splines and splineRoot likewise; 0.14 MW.461 (written to a file only when the shape is not round)
     };
   },
 };
@@ -85,6 +88,8 @@ registerParamField('gear', 'width', { ...label('width'), kind: 'length', min: 1e
 registerParamField('gear', 'bore', { ...label('bore'), kind: 'length', min: 0, max: 1e6, when: on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet') });
 registerParamField('gear', 'flat', { ...label('flat'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
 registerParamField('gear', 'boreClear', { get label() { return t('gear.field.bore_clear'); }, kind: 'length', min: 0, max: 5, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
+registerParamField('gear', 'splines', { get label() { return t('gear.field.splines'); }, kind: 'count', min: 4, max: 60, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && f.boreShape === 'spline' });
+registerParamField('gear', 'splineRoot', { get label() { return t('gear.field.spline_root'); }, kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && f.boreShape === 'spline' });
 registerParamField('gear', 'backlash', { ...label('backlash'), kind: 'length', min: 0, max: 500, when: toothed });
 registerParamField('gear', 'helix', { ...label('helix'), kind: 'angle', min: 0.5, max: 45, when: on('helical', 'herringbone') });
 registerParamField('gear', 'rim', { ...label('rim'), kind: 'length', min: 1e-3, max: 1e6, when: on('ring', 'rack') });
@@ -125,6 +130,8 @@ export function readGear(f, g, c) {
   need(f.boreShape === undefined || BORE_SHAPES.includes(f.boreShape), 'gear.file.bad.bore');
   need(f.flat === undefined || num(f.flat, 1e-6, 1e6), 'gear.file.bad.bore');
   need(f.boreClear === undefined || num(f.boreClear, 0, 5), 'gear.file.bad.bore');
+  need(f.splines === undefined || (Number.isInteger(f.splines) && f.splines >= 4 && f.splines <= 60), 'gear.file.bad.bore');
+  need(f.splineRoot === undefined || num(f.splineRoot, 1e-6, 1e6), 'gear.file.bad.bore');
   need(f.helix === undefined || num(f.helix, 0.5, 45), 'gear.file.bad.helix');
   need(f.hand === undefined || GEAR_HANDS.includes(f.hand), 'gear.file.bad.hand');
   const fnum = (k, lo, hi, dflt) => f[k] === undefined ? dflt : (num(f[k], lo, hi) ? f[k] : null);
@@ -153,6 +160,7 @@ export function readGear(f, g, c) {
     rootflat: fnum('rootflat', 0, 1e5, 0) ?? 0, base: fnum('base', 1e-6, 1e5, 4) ?? 4, clearance: fnum('clearance', 0, 1e5, 0) ?? 0, mating: f.mating === true,
   });
   // 0.14 MW.356: written only when set, so a part from before reads back the same
+  if (f.boreShape === 'spline') { g.splines = f.splines ?? 25; g.splineRoot = f.splineRoot ?? +(0.9 * (f.bore ?? 0)).toFixed(4); }   // 0.16 MW.1116
   for (const k of ['form', 'roll', 'shaft', 'starts', 'wormDia', 'throat', 'depth', 'rake', 'tipLand', 'rootR']) if (f[k] !== undefined) g[k] = f[k];
   if (f.pair === true) g.pair = true;
 }

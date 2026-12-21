@@ -89,3 +89,7 @@ Changing a sketch (a height from 500 to 600) rebuilds everything: lengths, panel
 - The joints are cut, not welded: the frame is one solid and no beads are made along its joints. [Weld beads](topic:bodies#weld-beads-015-in-the-lab) are made between separate bodies of a part.
 - The sections are drawn from the table's dimensions: W shapes with their root fillet, S and channels with parallel flanges, tubes with corner radii; holes, end preparations and weld gaps are not made for you.
 - Structural members are built by the mesh kernel. With the exact kernel on (developers only), they say so and are not built.
+
+### Put a part on a member
+
+To bolt a bracket or a plate to a tube of the frame, place it on the member and choose {{ui:Mount on this part}}: the holes of the part are cut in the member and screws are placed, as one step. See [Mount a part on a frame member](topic:fasten-and-snap#mount-a-part-on-a-frame-member).

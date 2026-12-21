@@ -132,7 +132,7 @@ export function assemblySheet(data, rows, { name = 'Assembly', date = new Date()
 
 // ---------------------------------------------------------------- meshes of the whole assembly
 /** items: [{ mesh, matrix }] → { positions, indices } in world coordinates. */
-export function assemblyMesh(items) {
+export function assemblyMesh(items, { faces = false } = {}) {   // faces (MW.1136): keep which face of its part each triangle is (the numbers of one part never meet another's), for tangent edges
   let nv = 0, ni = 0;
   for (const it of items) { nv += it.mesh.positions.length; ni += it.mesh.indices.length; }
   const positions = new Float32Array(nv), indices = new Uint32Array(ni);
@@ -141,6 +141,16 @@ export function assemblyMesh(items) {
     const P = it.mesh.positions, base = pv / 3;
     for (let i = 0; i < P.length; i += 3) { const q = V.applyMat(it.matrix, [P[i], P[i + 1], P[i + 2]]); positions[pv++] = q[0]; positions[pv++] = q[1]; positions[pv++] = q[2]; }
     for (const k of it.mesh.indices) indices[pi++] = base + k;
+  }
+  if (faces && items.length && items.every((it) => it.mesh.triFace)) {
+    const triFace = new Int32Array(ni);
+    let at = 0, shift = 0;
+    for (const it of items) {
+      let top = -1;
+      for (const f of it.mesh.triFace) { triFace[at++] = f >= 0 ? f + shift : -1; if (f > top) top = f; }
+      shift += top + 1;
+    }
+    return { positions, indices, triFace };
   }
   return { positions, indices };
 }

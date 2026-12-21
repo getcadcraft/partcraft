@@ -14,6 +14,12 @@ export const TANGENT_WIDTH = 0.18;
 /** How view `id` of drawing `d` draws tangent edges. */
 export const tangentMode = (d, id) => d?.layout?.[id]?.tangent || d?.tangent || 'off';
 
+/** MW.1136: does drawing `d` ask for tangent edges anywhere (its sheet setting or one view's)? Only then are they worked out. */
+export const asksTangent = (d) => !!(d && ((d.tangent && d.tangent !== 'off') || Object.values(d.layout || {}).some((l) => l?.tangent && l.tangent !== 'off')));
+
+/** MW.1131: are view `id`'s hidden (dashed) edges drawn? layout[id].hiddenEdges ('on'|'off') over drawing.hiddenEdges ('off'); absent = drawn. */
+export const hiddenEdgesOn = (d, id) => (d?.layout?.[id]?.hiddenEdges || d?.hiddenEdges || 'on') !== 'off';
+
 /**
  * The tangent edges of a mesh as 3D segments [[x1,y1,z1,x2,y2,z2]]: edges between two different faces of the part
  * (mesh.triFace) whose triangles meet at less than the sharp limit (info = drawing.js meshEdges(mesh)). Two flat faces are

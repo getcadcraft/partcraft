@@ -9,6 +9,9 @@
  *       ("5mm", "1e3", "2.5in"): a name never starts right after a digit or a point, so typing numbers never opens the list.
  *   entriesFor(params, values, { exclude }) → [{ name, kind: 'parameter'|'function'|'constant', value?, insert }]   what an
  *       expression may use here: the part's parameters (not the one being defined), the functions and pi.
+ *       0.16 MW.1119: with `groups` (part.paramGroups) a parameter entry also carries `group` and `path` ('Frame › Legs'), and each
+ *       group that holds a usable parameter has an entry { kind: 'group', name, count, within: [group names], insert: '' }.
+ *       No groups: the entries are exactly what they were.
  *   suggest(token, entries, limit) → entries best first
  *   attach(input, { entries: () => [...], label, status? }) → { close(), destroy() }   the list under a text box.
  *       Down/Up move (the first Down opens it), Tab takes the best match or the one moved to, Enter takes only a match
@@ -19,6 +22,7 @@
 import { FUNCTION_NAMES, CONSTANTS } from './expr.js';
 import { allVars } from './params.js';
 import { t } from './i18n.js';
+import * as PG from './params-groups.js';
 
 const isWord = (c) => /[A-Za-z0-9_]/.test(c);
 
@@ -52,12 +56,19 @@ export function tokenAt(text, caret = text.length) {
   return { start: a, end, text: s.slice(a, end) };
 }
 
-export function entriesFor(params, values, { exclude = null } = {}) {
-  const out = [];
+export const PATH_SEP = ' \u203a ';
+export function entriesFor(params, values, { exclude = null, groups = null } = {}) {
+  const out = [], list = Array.isArray(groups) ? groups : [], fake = { paramGroups: list };
+  const known = new Set(list.map((g) => g.name));
   for (const v of params && params.vars ? allVars(params) : []) {
     if (v.name === exclude) continue;
     const val = values && values.get ? values.get(v.name) : undefined;
-    out.push({ name: v.name, kind: 'parameter', value: Number.isFinite(val) ? val : undefined, insert: v.name, ...(v.fav ? { fav: true } : {}) });
+    const inG = v.group && known.has(v.group);
+    out.push({ name: v.name, kind: 'parameter', value: Number.isFinite(val) ? val : undefined, insert: v.name, ...(v.fav ? { fav: true } : {}), ...(inG ? { group: v.group, path: PG.pathOf(fake, v.group).join(PATH_SEP) } : {}) });
+  }
+  for (const g of PG.treeOrder(list)) {
+    const within = PG.within(fake, g.name), count = out.filter((e) => e.kind === 'parameter' && e.group && within.includes(e.group)).length;
+    if (count) out.push({ name: g.name, kind: 'group', count, within, insert: '' });
   }
   for (const f of FUNCTION_NAMES) out.push({ name: f, kind: 'function', insert: f + '(' });
   for (const c of Object.keys(CONSTANTS)) out.push({ name: c, kind: 'constant', value: CONSTANTS[c], insert: c });
@@ -66,11 +77,11 @@ export function entriesFor(params, values, { exclude = null } = {}) {
 
 export function suggest(token, entries, limit = 8) {
   const q = typeof token === 'string' ? token : token.text;
-  const rank = { parameter: 2, constant: 1, function: 0 };
+  const rank = { parameter: 2, group: 2, constant: 1, function: 0 };
   const scored = [];
   for (const e of entries) {
     const s = fuzzyScore(q, e.name);
-    if (s !== null) scored.push({ e, s: s + rank[e.kind] * 4 + (e.fav ? 1000 : 0) });   // 0.14 MW.227: favourites first
+    if (s !== null) scored.push({ e, s: s + rank[e.kind] * 4 + (e.fav ? 1000 : 0) - (e.kind === 'group' ? 3 : 0) });   // MW.1119: a group row sits after the parameters of an equal score   // 0.14 MW.227: favourites first
   }
   scored.sort((x, y) => y.s - x.s || x.e.name.length - y.e.name.length || (x.e.name < y.e.name ? -1 : 1));
   return scored.slice(0, limit).map((x) => x.e);
@@ -87,7 +98,7 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', label || t('ui.params.complete.label'));
   list.hidden = true;
-  let items = [], active = -1, moved = false, tok = null, taking = false;
+  let items = [], active = -1, moved = false, tok = null, taking = false, view = null;   // view: the group row taken (0.16 MW.1119)
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'false');
@@ -96,7 +107,7 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
 
   function close() {
     if (list.hidden) return;
-    list.hidden = true; active = -1; moved = false; items = [];
+    list.hidden = true; active = -1; moved = false; items = []; view = null;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
     list.remove();
@@ -111,9 +122,16 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
       li.setAttribute('aria-selected', String(i === active));
       li.dataset.name = e.name;
       if (e.create) li.dataset.create = '';
-      const nm = doc.createElement('span'); nm.className = 'pc-ac-name'; nm.textContent = e.create ? t('nameoffer.entry', { name: e.name }) : e.kind === 'function' ? e.name + '()' : e.name;
+      const nm = doc.createElement('span'); nm.className = 'pc-ac-name'; nm.textContent = e.create ? t('nameoffer.entry', { name: e.name }) : e.kind === 'function' ? e.name + '()' : e.kind === 'group' ? t('ac.group_row', { name: e.name, n: e.count }) : e.kind === 'back' ? t('ac.back') : e.name;
       const kd = doc.createElement('span'); kd.className = 'pc-ac-kind';
-      kd.textContent = e.value !== undefined ? (e.kind === 'parameter' ? '= ' : '') + short(e.value) : e.create ? t('nameoffer.entry_kind') : t('ui.params.complete.kind.' + e.kind);
+      if (e.kind === 'group') { li.dataset.group = e.name; li.setAttribute('aria-label', t('ac.group_row', { name: e.name, n: e.count })); }
+      if (e.kind === 'back') li.dataset.back = '';
+      if (e.path) {
+        const pa = doc.createElement('small'); pa.className = 'pc-ac-path'; pa.textContent = e.path;
+        nm.append(' ', pa);
+        li.setAttribute('aria-label', t('ac.path_of', { name: e.name, path: e.path }) + (e.value !== undefined ? ', ' + short(e.value) : ''));
+      }
+      kd.textContent = e.kind === 'group' || e.kind === 'back' ? '' : e.value !== undefined ? (e.kind === 'parameter' ? '= ' : '') + short(e.value) : e.create ? t('nameoffer.entry_kind') : t('ui.params.complete.kind.' + e.kind);
       li.append(nm, kd);
       li.addEventListener('mousedown', (ev) => { ev.preventDefault(); take(i); });
       li.addEventListener('mousemove', () => { if (active !== i) { active = i; moved = true; mark(); } });
@@ -134,11 +152,22 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
   function update(force = false) {
     if (doc.activeElement !== input) { close(); return; }
     tok = tokenAt(input.value, input.selectionStart ?? input.value.length);
-    if (!tok && !force) { close(); return; }
+    if (!tok && !force && !view) { close(); return; }
     const all = entries();
     const q = tok ? tok.text : '';
+    if (view) {   // 0.16 MW.1119: inside one group: its parameters (and those of the groups in it), typing narrows them
+      const inside = all.filter((e) => e.kind === 'parameter' && e.group && view.within.includes(e.group));
+      const qv = q && view.skip && q.startsWith(view.skip) ? q.slice(view.skip.length) : q;   // typing narrows from what comes after the words that found the group
+      const hit = qv ? suggest(qv, inside, 12) : inside.slice(0, 12);
+      items = [{ name: '', kind: 'back' }, ...hit]; active = hit.length ? 1 : 0; moved = false;
+      list.setAttribute('aria-label', t('ac.in_group', { name: view.name }));
+      if (!isOpen()) { list.hidden = false; input.setAttribute('aria-expanded', 'true'); (doc.body).append(list); }
+      paint(); place();
+      return;
+    }
+    list.setAttribute('aria-label', label || t('ui.params.complete.label'));
     let found = q ? suggest(q, all) : all.filter((e) => e.fav).concat(all.filter((e) => e.kind === 'parameter' && !e.fav), all.filter((e) => e.kind !== 'parameter')).slice(0, 8);
-    if (tok && found.length === 1 && found[0].name === q) found = [];   // already typed in full
+    if (tok && found.length === 1 && found[0].name === q && found[0].kind !== 'group') found = [];   // already typed in full
     const fresh = tok && create ? create(tok.text) : null;   // 0.15 MW.830
     if (fresh) found = found.slice(0, 7).concat({ name: fresh, kind: 'create', create: true });
     if (!found.length) { close(); return; }
@@ -150,6 +179,8 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
     const e = items[i];
     if (!e) return;
     if (e.create) { close(); onCreate?.(e.name); return; }
+    if (e.kind === 'group') { tok = tok || tokenAt(input.value, input.selectionStart ?? input.value.length); view = { name: e.name, within: e.within, skip: tok ? tok.text : '' }; update(true); return; }   // skip: what was typed to find the group does not narrow the list inside it   // does not write into the box
+    if (e.kind === 'back') { view = null; update(true); return; }
     const t0 = tok || { start: input.selectionStart ?? input.value.length, end: input.selectionStart ?? input.value.length };
     const v = input.value;
     const next = v.slice(0, t0.start) + e.insert + v.slice(t0.end);

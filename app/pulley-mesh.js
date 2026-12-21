@@ -5,10 +5,19 @@
  * from the top with its stop lip) and the set screw cut out. Sizes are checked before (pulley.js pulleyProblem).
  */
 import { pulleyGeometry, toothGroove, driveFacts, matePulley } from './pulley.js';
+import { splineStar } from './gear-math.js';   // 0.16 MW.1116: one star for gears and pulleys
 
 /** The groove's +u side from the middle of its floor out to the rim, as [u, v] points (T: toothGroove's numbers); arcs follow `res` per full turn. */
 export function grooveSide(f, T, res) {
   const side = [[0, T.floor]];
+  if (f.toothForm === 'curved') {   // 0.16 MW.1130: the three arcs, each with at least 4 points (the small rounding too), ending exactly on the rim
+    for (const A of T.arcs) {
+      const sweep = Math.abs(A.a1 - A.a0), n = Math.max(4, Math.ceil(res * sweep / (2 * Math.PI)));
+      for (let i = 1; i <= n; i++) { const a = A.a0 + (A.a1 - A.a0) * i / n; side.push([A.cx + A.r * Math.cos(a), A.cy + A.r * Math.sin(a)]); }
+    }
+    side[side.length - 1] = [T.u, T.v];
+    return side;
+  }
   if (f.toothForm === 'flat') side.push([f.grooveBottomW / 2 + f.toothFit, T.floor], [T.u, T.v]);
   else {
     const top = T.u < T.r - 1e-12 || T.v < T.cv ? Math.asin(Math.max(-1, Math.min(1, (T.v - T.cv) / T.r))) : 0;   // the arc's last angle: its widest, or the rim
@@ -136,6 +145,7 @@ function pulleyOne(f, { M, T, res, E, poly, up, circle, union, screws }) {
   } else {
     const h = g.height + 2 * E, bR = g.bR;
     if (f.shaft === 'round') cutters.push(cyl(bR, h, -E));
+    else if (f.shaft === 'spline') cutters.push(up(poly([splineStar({ bore: f.bore, boreClear: f.clearance, splines: f.splines, splineRoot: f.splineRoot }).map((q) => [q[0], q[1]])]), h, -E));   // 0.16 MW.1116
     else if (f.shaft === 'hex') cutters.push(up(poly([Array.from({ length: 6 }, (_, k) => [bR * Math.cos(Math.PI / 6 + k * Math.PI / 3), bR * Math.sin(Math.PI / 6 + k * Math.PI / 3)])]), h, -E));
     else {
       const half = T(M.CrossSection.square([2 * bR + 2, 2 * bR + 2], true).translate([-f.bore / 2 + f.flat - (bR + 1), 0]));   // the flat, on the +x side

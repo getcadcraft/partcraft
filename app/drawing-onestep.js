@@ -208,7 +208,7 @@ function attempt(plan, choice, data, model, compose, wanted) {
  */
 export function fill(plan, data, model, { compose, size = null, scale = null, views = null } = {}) {
   if (size && !PAPERS[size]) throw new Error('Unknown sheet size: ' + size);   // i18n-ignore: only an assistant or a script can send it
-  if (scale && !DM.validScale(scale)) throw new Error('Not a standard scale: ' + scale);   // i18n-ignore: as above
+  if (scale && !DM.standardScale(scale)) throw new Error('Not a standard scale: ' + scale);   // i18n-ignore: as above
   const wanted = views && views.length ? ONE_STEP_VIEWS.filter((v) => views.includes(v)) : ONE_STEP_VIEWS;
   const boxes = Object.fromEntries(ONE_STEP_VIEWS.map((k) => [k, (data.views[plan.ids[k]] || data.views[k]).box]));
   const revs = Math.min((plan.drawing.revisions || []).length, 10), revH = revs ? 7 + 5 * revs : 0;

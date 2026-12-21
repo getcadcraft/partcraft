@@ -44,13 +44,13 @@ export function createNotes(ctx) {
   /** What is drawn now: all of them in the model (a sketch note when its sketch is drawn) and the assembly, a sketch's own in a sketch. */
   const visible = () => {
     const m = mode();
-    if (m === 'assembly') return [...list(), ...extra()].filter((n) => n.on.kind !== 'sketch');
+    if (m === 'assembly') return [...list(), ...extra()].filter((n) => n.on.kind !== 'sketch' && n.at);
     if (m === 'sketch') return list().filter((n) => n.on.kind === 'sketch' && n.on.ref.feature === ctx.sketch?.editing());
-    return list().filter((n) => n.on.kind !== 'sketch' || ctx.sketchShown?.(n.on.ref.feature));
+    return list().filter((n) => n.at && (n.on.kind !== 'sketch' || ctx.sketchShown?.(n.on.ref.feature)));   // 0.16 MW.1148: a note with no place has no marker
   };
   const mul = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
   /** Where a note is in the view: a note on a placed part is in that part's axes. */
-  const worldAt = (n) => { if (!n.on.inst) return n.at; const M = ctx.instMatrix?.(n.on.inst); return M ? mul(M, n.at) : null; };
+  const worldAt = (n) => { if (!n.at) return null; if (!n.on.inst) return n.at; const M = ctx.instMatrix?.(n.on.inst); return M ? mul(M, n.at) : null; };
   const chg = (label, fn) => (mode() === 'assembly' ? ctx.changeAsm(label, fn) : ctx.change(label, fn));
   const ensureLayer = () => {
     if (layer) return layer;
@@ -144,14 +144,23 @@ export function createNotes(ctx) {
     else if (n.on.kind === 'point') { view.setHighlight({ kind: 'point', p: [...n.at] }); return; }
     view.setHighlight(null);
   }
-  function select(id, { zoom = true } = {}) {
+  function select(id, { zoom = true, act = false } = {}) {
     st.sel = id;
     const n = byKey(id);
     highlight(n);
+    if (act && n && !n.ro && mode() === 'model') reveal(n);
     const w = n && worldAt(n);
     if (w && zoom && mode() !== 'sketch') zoomTo(w);
     markers(); renderCard();
     if (n) ctx.status(n.n + ': ' + n.text);
+  }
+  /** 0.16 MW.1148: a click on a note about a feature, a parameter or a body shows it: the feature is selected in the tree, the Parameters tab opens with the row marked, the body is marked. */
+  function reveal(n) {
+    if (n.lost) return;
+    const r = n.on.ref;
+    if (n.on.kind === 'feature') ctx.showFeature?.(r.feature);
+    else if (n.on.kind === 'param') ctx.showParam?.(r.name);
+    else if (n.on.kind === 'body') ctx.showBody?.(r.body);
   }
   function zoomTo(p) {
     const c = view.controls, cam = view.camera;
@@ -322,10 +331,28 @@ export function createNotes(ctx) {
     return true;
   }
 
+  /** 0.16 MW.1148: a note on a feature, a body, a parameter or the whole part, from its own Add note entry. `at` = the pointer place for the box. */
+  function addOn(on, at = null) {
+    if (mode() !== 'model') { ctx.status(t('ui.notes.model_only')); return false; }
+    if (st.box?.dataset.dirty) { ctx.status(t('ui.notes.draw.busy'), true); return false; }
+    const r = ctx.stage.getBoundingClientRect();
+    openBox({ x: at?.x ?? r.left + r.width / 3, y: at?.y ?? r.top + 80, picture: true, onKeep: (v, pic, marks) => {
+      if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
+      let made = null;
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on, by: ctx.author(), pic, marks }); });
+      if (made?.error) { ctx.status(t(made.error), true); return; }
+      st.panel = true;
+      select(made.id, { zoom: false });
+    } });
+    return true;
+  }
+  /** The name a body note shows: its own, else the feature that made it. */
+  const bodyName = (id) => N.bodyWords(part(), id, (fid) => { const g = (part()?.features || []).find((x) => x.id === fid); return g ? (g.name || g.type) : fid; });
+
   // ---------------------------------------------------------------- the panel
   const whatOn = (n) => {
     if (n.ro) return n.label;
-    if (mode() !== 'assembly' || !n.on.inst) return N.onLabel(part(), n);
+    if (mode() !== 'assembly' || !n.on.inst) return N.onLabel(part(), n, n.on.kind === 'body' ? bodyName : null);
     const b = ctx.instBuild(n.on.inst);
     return (b?.name ? b.name + ': ' : '') + N.onLabel(b?.part || { features: [] }, n);
   };
@@ -380,13 +407,14 @@ export function createNotes(ctx) {
       const li = el('li', { className: 'pc-notes-row' + (n.done ? ' is-done' : '') + (n.lost ? ' is-lost' : '') + (n.ro ? ' is-ro' : '') + (st.sel === key ? ' is-sel' : ''), 'data-note-row': n.ro ? n.partName + ' ' + n.n : String(n.n), 'data-note-key': key, tabindex: '0' },
         tick, el('span', { className: 'pc-notes-n' }, n.ro ? n.partName + ' ' + n.n : String(n.n)),
         el('span', { className: 'pc-notes-text' }, el('span', { className: 'pc-notes-words' }, n.text), el('small', {}, whatOn(n) + (n.lost ? ' · ' + t('notes.state.lost') : '') + (n.by || n.date ? ' · ' + [n.by, n.date].filter(Boolean).join(' ') : '')), ...(n.ro ? [] : more(n))), del);
-      li.addEventListener('click', () => select(key));
+      li.addEventListener('click', () => select(key, { act: true }));
       li.addEventListener('dblclick', () => { if (!n.ro) editBox(key); });
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === li) select(key); });
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === li) select(key, { act: true }); });
       ul.append(li);
     }
     const empty = !p.notes?.length && !ex.length ? el('p', { className: 'pc-note' }, t('ui.notes.empty')) : !rows.length ? el('p', { className: 'pc-note' }, t('ui.notes.none_shown')) : null;
     const actions = el('div', { className: 'pc-actions' },
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-whole': '', disabled: mode() !== 'model', title: t('ui.notes.whole.title'), onclick: (e) => addOn({ kind: 'part', ref: {} }, { x: e.clientX, y: e.clientY }) }, t('ui.notes.whole')),
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-renumber': '', disabled: !p.notes?.length, onclick: renum }, t('ui.notes.renumber')),
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-notes-csv': '', disabled: !p.notes?.length && !ex.length, onclick: csv }, t('ui.notes.csv')));
     card.replaceChildren(head, el('div', { className: 'pc-notes-bar' }, filter, search, show), ...(empty ? [empty] : []), ul, actions);
@@ -445,7 +473,7 @@ export function createNotes(ctx) {
     state: st, get cmdActive() { return st.cmd; }, get panelOpen() { return st.panel; },
     pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); syncPicture(); },
     hover: (h) => (h && h.kind === 'edge' && h.edge !== undefined && ctx.named() ? { kind: 'edges', edges: [h.edge] } : h && h.kind === 'face' ? { tris: h.tris } : null),
-    api: { edit, remove, renum, csv, editBox, openPicture },
-    target, openBox,   // 0.14 MW.270: named spots pick the same way and name in the same box
+    api: { edit, remove, renum, csv, editBox, openPicture, addOn },
+    addOn, bodyName, target, openBox,   // 0.14 MW.270: named spots pick the same way and name in the same box
   };
 }

@@ -22,7 +22,7 @@ export const SKIP_MAX = 1000;
 /** 0.13 ORS4.28: a linear pattern may have a second direction (count2 > 1, dir2, spacing2): copy k = i + j * count sits i steps along dir and j along dir2. */
 export const second = (f) => f.type === 'lpattern' && Number.isInteger(f.count2) && f.count2 > 1;
 /** How many places the pattern has, the original included: count, or count x count2, with the copies behind when Both sides is on. */
-export const copyTotal = (f) => (f.type === 'lpattern' ? places(f) : Number.isFinite(f.count) ? f.count : 1);
+export const copyTotal = (f) => (f.type === 'lpattern' || f.type === 'cpattern' ? places(f) : Number.isFinite(f.count) ? f.count : 1);
 export const usesPattern2 = (part) => part.features.some((f) => second(f));   // file version 8: an older PartCraft would build one row
 export const hasSkip = (f) => Array.isArray(f.skip) && f.skip.length > 0;
 export const usesPatternSkip = (part) => part.features.some((f) => (f.type === 'lpattern' || f.type === 'cpattern') && hasSkip(f));

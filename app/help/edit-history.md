@@ -28,6 +28,10 @@ Double-click the feature in the history, or select it and choose {{ui:Pick edges
 
 To change only a size, you do not need to open the sketch. Select the feature or the sketch and change the number under **Sketch dimensions** (or **Driving dimensions**) in the right panel. See [Change sizes without opening the sketch](topic:change-sizes).
 
+## Open the sketch of a face
+
+In the lab build. Right-click a face of the part and choose **Edit the sketch of this face**: the sketch the face's feature was made from opens (the sketch an extrude, cut or revolve reads). A sweep or loft reads several, so each is listed by name. {{key:Shift}} + double-click a face does the same, and so does **Edit the sketch of the selected face** in the Edit menu and the command search. A face made by a feature with no sketch, such as a fillet, a chamfer, a shell, a ready shape or an opened file, has no menu entry, and Shift + double-click says which feature it comes from. Where a part's faces carry no names, the status line says they cannot be traced.
+
 ## When a feature fails
 
 If a change makes a feature impossible, PartCraft builds everything else and marks the problem:
@@ -96,6 +100,14 @@ Undo only reaches back through this visit. {{ui:Deleted items}} (Edit menu, unde
 
 The list is saved in the file, so a feature deleted yesterday can come back today without undoing the work done since. It holds the last 50 deletions. An older version of PartCraft opens the file and simply does not show the list. If an item needs a feature that was deleted earlier, Restore says which one to bring back first. A very large feature (a big imported mesh) is not kept in the list: undo still brings it back in the same visit.
 
+## Play the history, and rebuild everything
+
+{{ui:Play the history}} (Edit menu, under the three dots) shows how the part was made: the rollback bar goes back to nothing built and walks forward one step about every second, and the part grows in the view. The status line says which step it is on. Choose {{ui:Play the history}} again to stop: the bar stays at that step, so you can drag it from there, or play on from it. When the last step is built the bar returns to "everything built". Playing is one undo step, so {{key:Ctrl+Z}} puts the bar back where it was before.
+
+{{ui:Rebuild everything}} (same menu) forgets every part built earlier, including the saved results of unchanged steps, and builds the whole history again from the first step. Use it when something looks wrong and you want to be sure the picture comes from the steps alone. The part and its file do not change, and the status line says how many steps were built.
+
+Playing moves the rollback bar and the bar is saved in the file: stop or finish before you save if you want the file to open with everything built.
+
 ## Rename
 
 Select the feature and type a new **Name** at the bottom of the right panel (up to 60 characters). The part's own name is in the right panel when nothing is selected.
@@ -109,6 +121,8 @@ A long history is easier to read when steps that belong together sit in one fold
 3. Type a name and press {{key:Enter}}. To rename later, double-click the folder or press {{key:F2}} on it.
 
 The folder row has an arrow that folds it, the number of steps inside, and buttons to switch every step inside off or on, to ungroup (the steps stay, the folder goes) and to delete (the steps go too: PartCraft asks first). If a step inside has an error or a warning, the folder row shows a flag, so a folded folder never hides a failure. Fold and unfold also work with {{key:Left}} and {{key:Right}}.
+
+With several steps selected, the bar also has {{ui:Move up}} and {{ui:Move down}}: the selected steps move one place together, in one undo step. If any of them cannot go there (a later step uses it), nothing moves and the bar says why.
 
 A folder only changes how the list looks. It never changes the order the part is built in, and the volume and the model are the same with a folder open, folded or removed. To move a step into a folder, drag it onto the folder when it is right beside it; to take the first or last step out, drag it onto its own folder. Moving, deleting or adding steps near a folder keeps the folder to the steps that still follow one another. Every one of these is one undo step; folding is not.
 
@@ -141,6 +155,23 @@ Right-click a body in the view, or its row in the part panel's body list, and ch
 - If a later change joins the body into another or deletes it, the filter lets go and says so.
 
 The list is worked out from what the last rebuild did, not from names.
+
+### Several bodies, and a word on each step
+
+This is in the lab build, for 0.16. Ctrl-click (⌘-click on a Mac) a face of each body you want, then right-click one of them in the view and choose {{ui:Show their steps}}. The same button is above the body list while two or more bodies are picked. The list holds the steps of all of them together, and the line under the search box names up to three of the bodies and says "and n more". If a picked body is later joined away or deleted, the filter keeps the others and lets go only when none is left.
+
+While this filter is on, each step carries a short word after its name, so you can tell what it did to those bodies. A step that did the same to several of them says how many ("made 2"), and a step that did different things lists them ("made, changed"). Next to the line, the list **Which steps** keeps **All steps**, **Moves only** (only the Move body steps) or **Other changes only** (everything that makes, changes or removes the bodies, with the sketches those steps need). The words go away with the filter; nothing in the part changes, and it is not an undo step.
+
+- **made**: the step made a body that was not there before, such as the first extrude of a body or a copy.
+- **changed**: the step changed a body that was already there: a cut, a hole, a fillet, a scale, a join into it.
+- **moved**: the step only placed a body, with Move body (a Scale is a change, not a move).
+- **removed**: the body was there and is gone after the step, because a Combine used it up or Remove body deleted it.
+
+Edge cases:
+
+- A copy made by a pattern is made by the pattern step, and the steps of the body it came from are listed too.
+- A Combine marks its target changed and each body it used up removed; picking a body that was used up lists the Combine as the step that removed it.
+- A Scale is a change, so it stays under Other changes only.
 
 ## Parts with hundreds of features
 

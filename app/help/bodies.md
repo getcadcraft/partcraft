@@ -10,7 +10,7 @@ keywords: offset body, offset solid, grow a body, shrink a body, make a part big
 **Bodies need the Exact Solids add-on.** Switch it on in the kernel menu of the status bar (or {{ui:Settings}} › {{ui:General}} › {{ui:Add-ons}}). The default kernel keeps one solid: with it off the tools below say "needs Exact Solids", a part that has them still builds, and those steps are left out. [What is not built yet](topic:not-built-yet) lists what Exact Solids does not build. [Boundary fill](topic:bodies#boundary-fill-015-in-the-lab) (in the lab) also works without it.
 :::
 
-A part can hold more than one solid. Each separate solid is a **body**. Most features add to or cut from every body they touch; the tools on this page work on whole bodies you choose. They are in the Features group's {{ui:More}} menu: {{ui:Combine}}, {{ui:Offset body}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Cells}}, {{ui:Web}}, {{ui:Bounding body}} and {{ui:Remove body}} (Bodies group of the ribbon too). {{ui:Path pattern}} copies along a curve.
+A part can hold more than one solid. Each separate solid is a **body**. Most features add to or cut from every body they touch; the tools on this page work on whole bodies you choose. They are in the Features group's {{ui:More}} menu: {{ui:Combine}}, {{ui:Offset body}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Separate bodies}}, {{ui:Cells}}, {{ui:Web}}, {{ui:Bounding body}} and {{ui:Remove body}} (Bodies group of the ribbon too). {{ui:Path pattern}} copies along a curve.
 
 ## Copy a body, save it as a part, or drop the history
 
@@ -91,6 +91,32 @@ The lock is checked while the **Exact Solids** add-on is on; with it off the sta
 | Intersect | Only what the target and every tool share is kept |
 
 **Target body** is the one that keeps its name. Tick or untick **Tool bodies**, or use **Pick in the view** and click their faces. **Keep the tool bodies** leaves the tools in place as well (handy for a mold and its core). If a tool body was already used up by an earlier Combine, the panel says so instead of picking another body.
+
+## Preview before Combine
+
+This is in the lab build, for 0.16. With **Preview Combine and ready shapes before applying** ticked in Settings (it is on by default), {{ui:More}}, then {{ui:Combine}} does not make a step yet. The panel opens with the Operation, Target body, Tool bodies and Keep the tool bodies, and two buttons at the foot: **Apply** and **Cancel**. The History has no new step, nothing is saved or marked as changed, and the bodies it concerns are drawn see-through with the preview over them:
+
+- **Join:** the parts of the tool bodies that stand out of the target, in green.
+- **Cut:** the part of the target that the tools take away, in red. With **Keep the tool bodies** ticked the tool stays see-through; with it off, the tool is drawn as a thin outline because it goes away.
+- **Intersect:** the part that the target and every tool share, in blue, and what is cut away, in red.
+
+The colors differ in lightness as well as hue, so they can be told apart without color. Change the Operation, the Target body or the Tools and the preview follows. **Apply** (or Enter in the panel) makes one step, with the choices shown, and one Undo removes it. **Cancel** or Escape leaves everything as it was, and the selection stays. A change to the part (Undo, opening a file) or selecting another step also ends the preview.
+
+The preview is worked out from the bodies' triangles (facets), so it differs from the exact result by about the facet size, and a body that only touches the target by a face shows nothing for that contact. The result you get is always the exact one from Apply. If the bodies are too large to preview quickly (about 300,000 triangles in all), the panel says "Too large to preview; Apply to see the result" and the bodies are only see-through. A Cut with a **Cut gap** shows the cut without the gap; the gap is added on Apply.
+
+Clicking an existing Combine step in the History edits it live as before, with no Apply, and without the preview colors. Combine steps made by the assistant, a script or the Code view are still made at once. Turn the setting off and Combine makes its step at once, as in earlier versions. Without the Exact Solids add-on, Combine refuses as before.
+
+## Combine options
+
+This is in the lab build, for 0.16. At the foot of the Combine panel, the fold **Options** is closed. Leave it alone and the step is built, and saved in the file, exactly as before. It holds three choices:
+
+- **Merge faces of the result.** Faces of the result that lie on one surface and touch become one face and the seam line goes. Use it after a Join of two bodies that share a face, so the top is one face. The merged face keeps the name of the larger part, so a sketch on it or a later fillet still finds it.
+- **Tools: All at once / One at a time.** One at a time combines the tool bodies one after another. When one of them cannot be combined, the error names that tool and the tool is painted in the view, so you can see which one to fix. All at once says what it said before.
+- **Tolerance (mm).** Empty means Automatic, which is exactly as before. A number lets gaps and overlaps up to that size count as touching: two boxes 0.005 mm apart become one piece with a Tolerance of 0.01. The most you can type is one hundredth of the bodies' largest size, and the line under the fold always says the figure used, because a tolerance hides real gaps. The Exact Solids add-on, which builds the bodies, builds a combine exactly and takes no tolerance: there the box is greyed out with a tip, and a file that carries one builds without it and says so.
+
+**Stop.** A build that runs longer than a second shows **Stop** in the status line, next to the build chip. Click it and the build ends at once: the part on screen stays as it was before the step, and the step is marked "stopped" in the history with **Retry**. The kernel is started again by the next build, which takes a few seconds. Nothing half-built is shown or saved.
+
+In a script, a Combine takes the options by name: `tolerance auto` or a number, `merge-faces yes|no`, `tool-order all|one-at-a-time`. A wrong value is refused with the list of what can be given.
 
 ## Cut with a gap
 
@@ -225,6 +251,22 @@ Piece 1 is the lowest along the arrow. Every piece keeps its id ("Extrude1, piec
 The starting sizes are the same as in Split for printing ([Print in 3D](topic:print-3d)). A cut face that cannot hold the connectors with that wall, or a piece too thin for the hole, gets none: the step still builds and the warning names the pieces that meet there. The exported file of one piece carries its pegs and holes. The connectors are added and cut after the pieces are made, so their faces are named after the Split. Look over the pieces before you print when a piece is thinner than a connector, a cut runs through a hole where a peg would sit, or a cut face has a notch.
 
 What is not in Split: a closed shape as the cutter, a curved face or another body as the cutter, and setting the spacing of equal pieces by dragging. To cut one face in two and leave the solid whole, use [Split face](topic:split-face). Hiding a piece changes only the view. The file of a part with a Split is saved as a newer version (8), so an older PartCraft says so instead of dropping the feature; a Split into pieces or with a connector is saved as version 56, a Split with an {{ui:Offset}} other than 0 as version 78 (in the lab), and a Split with a {{ui:Depth (0 = through)}} other than 0 as version 82 (in the lab), for the same reason.
+
+## Separate bodies
+
+A body can hold pieces that do not touch: a slot cut right through a block leaves one body in two lumps, for example. {{ui:More}}, then {{ui:Separate bodies}} (Bodies group of the ribbon too) breaks it into one body for each lump, and keeps the step in the history. It needs Exact Solids (0.16, in the lab).
+
+1. Choose {{ui:More}}, then {{ui:Separate bodies}}. Shift+click a face first and its body is the one to separate; with nothing picked, every body that is in several pieces is separated.
+2. In the panel, tick the bodies to separate, or tick none for every body in several pieces. A body in one piece is left alone, with its own name, so nothing after the step loses it. The status line says how many bodies the step made, for example "2 bodies".
+3. The pieces are named after the body with a number: "Extrude1, piece 1", "Extrude1, piece 2". The largest is first; pieces of equal volume go by the x of the middle of their box, then y, then z. A body's color, material and hidden mark go to every piece.
+
+Each piece can then be renamed, hidden, moved, used in Combine, exported alone and filleted. Change the slot and the pieces follow: names and later steps stay on the same piece. Faces keep their names; a name that two pieces share (one flat face the slot cut in two) is told apart with the step and piece number, as Split does.
+
+**Pieces that touch.** Solids that share a face are one lump and stay one body. Exact Solids does not build solids that meet only along an edge or at a point, so there is nothing to separate there. A closed hollow stays with the solid around it; a loose block inside the hollow becomes a body of its own.
+
+**Limits.** One body is separated into at most 200 pieces; a body in more says so and the step fails. A locked body that you tick is refused; locked bodies and weld beads are left out when nothing is ticked. If no body is in several pieces the step stays in the history with the note "Every body is already in one piece" and builds nothing. Undo takes the step away; suppress it and the one body comes back.
+
+**On the default kernel.** The body list there already shows each loose solid as its own row, so choosing Separate bodies says so in words and adds no step. A file with the step opened on the default kernel leaves it out and builds the rest. A PartCraft from before this step refuses the file and says it is newer; the file is marked newer only when the step is used.
 
 ## Move or copy a body
 
@@ -368,6 +410,7 @@ The **Cut list** under the steps shows each board's name, length, width (the lon
 - **Fillet weld:** where two flat faces meet at an angle, a triangular bead with the {{ui:Fillet leg (mm)}} you type on each face.
 - **Edge weld:** where two plates lie in one plane and meet edge to edge, a rounded bead of the {{ui:Edge weld width (mm)}} and {{ui:Edge weld height (mm)}} you type, along the seam on each face. The height is at most half the width.
 - **{{ui:Bead}}:** {{ui:Continuous}}, or {{ui:Tacks}} of a {{ui:Tack length (mm)}} at a {{ui:Tack pitch (mm)}}, spread evenly over each joint. The panel gives the number of beads or tacks and their total length.
+- **{{ui:Intermittent}}** (0.16): welds of the {{ui:Weld length (mm)}} you type, one every {{ui:Pitch (mm)}} (center to center, never less than the length), starting at the start of each joint. A joint shorter than one weld gets one weld over its whole length. Under {{ui:On both sides of a plate}}, {{ui:In line}} puts the welds on the two sides of a web opposite each other; {{ui:Staggered}} moves the welds on the second side half a pitch along, so none faces another through the web. A joint with nothing on its other side runs from its own start. Example: a 200 mm web on a plate, 50 mm welds at a 100 mm pitch, gives four welds and 200 mm in all, at 0 to 50 and 100 to 150 on one side and, when staggered, 50 to 100 and 150 to 200 on the other. The step is saved as file version 152, so an older PartCraft refuses it rather than weld it continuous.
 - **{{ui:Largest gap (mm)}}:** bodies this far apart or closer are still joined. Across a gap the bead is made that much larger, so it reaches both.
 - **Something in the way:** where another body covers part of a joint, only the free stretches are welded.
 - With {{ui:Bodies to weld}} none ticked, every body counts. Beads are never taken as parts to weld.
@@ -387,7 +430,7 @@ With Exact Solids the path is made of sketch lines, arcs and circles and of stra
 | **Copy** | Bodies (each copy a new body) or Features (joined or cut like the original) |
 | **Path** | Tick sketches, or **Pick model edges**; the pieces must join end to end |
 | **Count** | Total number, including the original |
-| **Spacing** | Equal (spread to the end of an open path, or all round a closed one), a set distance, or **Over a length**: type how far along the path the last copy sits and the copies between are spread evenly, measured along the curve. The length takes parameters and equations, and the panel shows the spacing in use. A length longer than the path is refused with the path length named; on a closed path the whole way round is refused too (use Equal for that) |
+| **Spacing** | Equal (spread to the end of an open path, or all round a closed one), a set distance (measured along the path), **Straight-line distance** (in the lab: measured straight from each copy to the next; see [Path pattern](topic:patterns-mirror#path-pattern-along-a-surfaces-curve)), or **Over a length**: type how far along the path the last copy sits and the copies between are spread evenly, measured along the curve. The length takes parameters and equations, and the panel shows the spacing in use. A length longer than the path is refused with the path length named; on a closed path the whole way round is refused too (use Equal for that) |
 | **Orientation** | Follow the path (each copy turns with it) or Fixed (copies stay parallel) |
 | **Reverse direction** | Go the other way along the path |
 

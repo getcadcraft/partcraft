@@ -56,7 +56,7 @@ export function dimModel(part, regen, holes = null) {
   let bl = null;   // 0.15 FX.1026: the bodies list and what a balloon on a body needs, made when a balloon first asks
   const bodies = { numberOf: (id) => { bl ||= bodyNumbers(part, regen); return bl.get(id) ?? null; },
     pointOn: (q, map) => (map.basis && Array.isArray(q.p) ? map.modelToSheet(q.p) : null) };
-  return { part, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces), bodies };
+  return { part, regen, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces), bodies };
 }
 
 /** The segments a view draws (what a 'uv' anchor must still lie on). */
@@ -67,11 +67,37 @@ export function viewSegments(data, viewId, map) {
   return v ? [...v.visible, ...(v.hidden || []), ...(v.cut || [])] : [];
 }
 
+/** MW.1109: the circles, arcs and straight bend lines of a flat pattern view (made with the view's segments; here when not yet). */
+export function flatParts(data) {
+  if (!data.flatParts && data.flat) data.flatParts = A.flatPartsOf(data.flat);
+  return data.flatParts || null;
+}
+
 /** The refs of a dimension or mark as the part is now → { refs (resolved, or null), lost: [index] }. */
 export function resolveRefs(item, model, map, data) {
   let segs = null;
   const refs = item.refs.map((a) => {
     if (a.k === 'uv') { segs ||= viewSegments(data, item.view, map); return A.uvHolds(segs, a.uv, 0.05) ? { ...a } : null; }
+    if (a.k === 'sk') {   // MW.1057: a point of a shape drawn in the view, as the shape is now
+      const q = (model.part?.drawing?.items || []).find((x) => x.id === a.item && x.view === item.view);
+      const pt = q && A.itemPoint(q, a.i);
+      return pt ? { ...a, uv: [...pt.uv], ...(pt.r ? { r: pt.r } : {}) } : null;
+    }
+    if (a.k === 'fc' || a.k === 'fb') {   // MW.1109: a circle, arc or bend line of the flat pattern, as it is now
+      if (map.kind !== 'flat') return null;
+      const parts = flatParts(data);
+      if (a.k === 'fc') { const g = parts && A.fcFind(parts, a); return g ? { ...a, c: [...g.c], r: g.r } : null; }
+      const b = parts && A.fbFind(parts, a);
+      return b ? { ...a, uv: [[...b.a], [...b.b]], ...(b.no ? { no: b.no } : {}) } : null;
+    }
+    if (a.k === 'il') {   // MW.1011: a drawn line
+      if (a.item) {
+        const side = A.itemSides((model.part?.drawing?.items || []).find((q) => q.id === a.item && q.view === item.view))[a.seg];
+        return side ? { ...a, uv: side.map((p) => [...p]) } : null;
+      }
+      segs ||= viewSegments(data, item.view, map);
+      return [a.uv[0], a.uv[1], [(a.uv[0][0] + a.uv[1][0]) / 2, (a.uv[0][1] + a.uv[1][1]) / 2]].every((p) => A.uvHolds(segs, p, 0.05)) ? { ...a } : null;
+    }
     return model.ix.edges.length ? A.resolveAnchor(model.ix, a, map.basis?.dir || null) : null;
   });
   return { refs, lost: refs.map((r, i) => (r ? -1 : i)).filter((i) => i >= 0) };
@@ -81,13 +107,18 @@ const uvOfPoint = (map, p) => map.project(p);
 /** An anchor's place in view coordinates (resolved, or from its stored numbers). */
 export function anchorUv(map, a, was) {
   if (was.k === 'uv') return [...was.uv];
+  if (was.k === 'sk') return [...(a || was).uv];   // MW.1057
+  if (was.k === 'fc') return [...(a || was).c];   // MW.1109: a circle of the flat pattern stands for its center
   const p = a ? a.pt : A.storedPoint(was, map.basis?.dir || null);
   return map.basis ? uvOfPoint(map, p) : null;
 }
-const point3 = (map, a, was) => (was.k === 'uv' ? null : a ? a.pt : A.storedPoint(was, map.basis?.dir || null));
+const point3 = (map, a, was) => (was.k === 'uv' || was.k === 'sk' || was.k === 'fc' ? null : a ? a.pt : A.storedPoint(was, map.basis?.dir || null));
+const isLn = (w) => w.k === 'l' || w.k === 'il' || w.k === 'fb';
 /** An edge's two ends in view coordinates. */
 function lineUv(map, a, was) {
   const q = a || was;
+  if (q.k === 'il' || q.k === 'fb') return q.uv.map((p) => [...p]);
+  if (q.k === 'axis') return q.ends && map.basis ? q.ends.map((p) => map.project(p)) : null;   // MW.1109: same two points the center line is drawn through
   return [map.project(q.a), map.project(q.b)];
 }
 const footOn = (p, [a, b]) => { const d = unit2(sub2(b, a)); return add2(a, mul2(d, dot2(sub2(p, a), d))); };
@@ -107,6 +138,14 @@ export function measureDim(m, model, map, data, resolved = null) {
   const base = { lost: lost.length > 0, lostRefs: lost };
   if (m.type === 'radius' || m.type === 'diameter' || m.type === 'callout') {
     const a = q(0) || was[0];
+    if (a.k === 'sk') {   // MW.1057: a drawn circle (true size: the shape's own numbers)
+      if (!(a.r > 0) || m.type === 'callout') return null;
+      return { ...base, shape: 'radial', c: [...a.uv], r: a.r, value: m.type === 'radius' ? a.r : 2 * a.r, mode: m.type };
+    }
+    if (a.k === 'fc') {   // MW.1109: a circle or arc of the flat pattern: its true size at any scale
+      if (m.type === 'callout' || !(a.r > 0)) return null;
+      return { ...base, shape: 'radial', c: [...a.c], r: a.r, value: m.type === 'radius' ? a.r : 2 * a.r, mode: m.type };
+    }
     if (!a.o || !map.basis) return null;
     const c = map.project(a.o);
     if (m.type === 'callout') {
@@ -123,25 +162,29 @@ export function measureDim(m, model, map, data, resolved = null) {
       if (!o || !a || !b) return null;
       lines = [[o, a], [o, b]];
     } else {
-      if (was.some((w) => w.k !== 'l') || !map.basis) return null;
+      if (was.some((w) => w.k !== 'l' && w.k !== 'il' && w.k !== 'axis' && w.k !== 'fb') || (!map.basis && was.some((w) => w.k === 'l' || w.k === 'axis'))) return null;
       lines = [0, 1].map((i) => lineUv(map, q(i), was[i]));
+      if (lines.some((l) => !l || !l[0] || !l[1])) return null;
+      // MW.1109: an axis that points at the viewer shows as a point: no angle to take
+      if (was.some((w, i) => w.k === 'axis' && len2(sub2(lines[i][1], lines[i][0])) < 0.01)) return null;
     }
     // MW.674: an angle between edges that leave a turned view's plane is not the true angle
-    const ntl = !!map.basis?.turned && was.length === 2 && was.every((w, i) => { const e = q(i) || w; return e.a && e.b; })
-      && [0, 1].some((i) => { const e = q(i) || was[i]; return Math.abs(V.dot(V.norm(V.sub(e.b, e.a)), map.basis.dir)) > 1e-6; });
+    const legEnds = (e) => (e.k === 'axis' ? (e.ends || null) : e.a && e.b ? [e.a, e.b] : null);   // MW.1109: an axis leg: its two ends
+    const ntl = !!map.basis?.turned && was.length === 2 && was.every((w, i) => legEnds(q(i) || w))
+      && [0, 1].some((i) => { const g = legEnds(q(i) || was[i]); return Math.abs(V.dot(V.norm(V.sub(g[1], g[0])), map.basis.dir)) > 1e-6; });
     return { ...base, shape: 'angle', lines, ...(ntl ? { ntl, foreshortened: true } : {}) };
   }
   // linear
   let a, b, a3 = null, b3 = null, along = null;
   if (was.length === 1) {
-    if (was[0].k !== 'l' || !map.basis) return null;
+    if (!(was[0].k === 'l' ? !!map.basis : was[0].k === 'il' ? !!was[0].item || map.kind === 'flat' : was[0].k === 'fb' && map.kind === 'flat')) return null;   // MW.1057: or a line drawn in the view
     [a, b] = lineUv(map, q(0), was[0]);
-    a3 = (q(0) || was[0]).a; b3 = (q(0) || was[0]).b;
-  } else if (was[0].k === 'l' || was[1].k === 'l') {
-    if (!map.basis) return null;
-    const li = was[0].k === 'l' ? 0 : 1, line = lineUv(map, q(li), was[li]);
+    if (was[0].k === 'l') { a3 = (q(0) || was[0]).a; b3 = (q(0) || was[0]).b; }
+  } else if (isLn(was[0]) || isLn(was[1])) {
+    if (!map.basis && (was[0].k === 'l' || was[1].k === 'l')) return null;
+    const li = isLn(was[0]) ? 0 : 1, line = lineUv(map, q(li), was[li]);
     const other = 1 - li;
-    const p = was[other].k === 'l' ? mid2(...lineUv(map, q(other), was[other])) : anchorUv(map, q(other), was[other]);
+    const p = isLn(was[other]) ? mid2(...lineUv(map, q(other), was[other])) : anchorUv(map, q(other), was[other]);
     if (!p) return null;
     a = p; b = footOn(p, line);
     along = unit2(sub2(line[1], line[0]));
@@ -443,6 +486,20 @@ export function angleOf(lines, at) {
 }
 
 /**
+ * MW.1011: Flip to the other angle. measured = { lines } in sheet millimetres (the two edges or legs, as picked) → the new
+ * `off`: the figure turned about the vertex into the neighboring sector (the first line, and the second one carried on
+ * past the corner), at the same distance, on that sector's bisector (so the value goes θ → 180 − θ → θ). null when there is no corner.
+ */
+export function flipAngle(dim, measured) {
+  const x = vertexOf(measured.lines);
+  if (!x) return null;
+  const a = angleOf(measured.lines, add2(x, dim.off));
+  const mid = sub2(a.u1, a.u2), l = len2(mid), rad = len2(dim.off);
+  if (!(l > 1e-9) || !(rad > 1e-9)) return null;
+  return mul2(mid, rad / l).map((v) => Math.round(v * 1e4) / 1e4);
+}
+
+/**
  * One dimension drawn on the sheet → { segs, fills, texts, box (its figure), ref, text, value, shape, s (the two sheet
  * points of a linear one), dir } or null.
  */
@@ -503,7 +560,8 @@ export function drawDim(m, g, map, height = TXT) {
     // witness lines out to the arc where the edges stop short of it
     for (const [i, u] of [[0, a.u1], [1, a.u2]]) {
       const reach = Math.max(...lines[i].map((p) => dot2(sub2(p, a.x), u)));
-      if (reach < rad) extension(segs, add2(a.x, mul2(u, Math.max(0, reach))), add2(a.x, mul2(u, rad)), k);
+      // MW.1011: an edge that lies wholly on the other side is carried on through the corner to the arc
+      if (reach < rad) extension(segs, add2(a.x, mul2(u, reach)), add2(a.x, mul2(u, rad)), k);
     }
     const placed = lv || placeText(text, add2(L, [out[0] * 2 * k, out[1] * 2 * k - k]), 0, k);
     return { segs, fills, texts: placed.texts, box: placed.box, ref, text: textLine(text), value: m.type === 'model' ? g.value : a.value, shape: 'angle', w: placed.w, h: placed.h };
@@ -591,7 +649,9 @@ export function drawMark(mark, resolved, map, set = null, round = null) {
  * Every dimension and mark of a drawing that belongs on the composed sheet (`maps`, its views).
  * → { thin: [segs], chain: [segs], fills, texts, items: [{ id, view, box, ref, text, value, shape, lost, lostRefs, … }], marks: [{ id, view, lost, segs }] }
  */
-export function sheetDims(drawing, maps, data, model, marksWords = null) {   // marksWords (MW.674): { length, angle }, in the drawing's language
+export function sheetDims(drawing, maps, data, model0, marksWords = null) {   // marksWords (MW.674): { length, angle }, in the drawing's language
+  // MW.1057: the shapes drawn in the view are those of the drawing being composed (a drawing in the middle of a drag, a clone), not only the saved one
+  const model = model0 && model0.part?.drawing !== drawing ? { ...model0, part: { ...model0.part, drawing } } : model0;
   const out = { thin: [], chain: [], round: [], fills: [], texts: [], items: [], marks: [] };
   const rules = DU.dimRules(drawing, locale());   // MW.385
   for (const mark of drawing.marks || []) {

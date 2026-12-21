@@ -36,18 +36,18 @@ export function readBorder(b) {
 /** Do a W × H sheet and a w × h one have the same shape (within 2 %)? */
 export const sameShape = (w, h, W, H) => Math.abs((w / h) / (W / H) - 1) <= ASPECT_TOL;
 
-/** The words with each {field} that is in `values` filled in; other braces stay as written. */
-export const fillFields = (text, values) => String(text).replace(/\{([a-z_]+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k] ?? '') : m));
+/** The words with each {field} that is in `values` filled in, then {prop:Name} and {param:name} through `lookup` (MW.1021); other braces stay as written. */
+export const fillFields = (text, values, lookup = null) => String(text).replace(/\{([a-z_]+|(?:prop|param):[^{}]*)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k] ?? '') : lookup?.(k) ?? m));
 
 /** The border on a W × H sheet → { thin, heavy, texts }, or null when the sheet's shape is another. */
-export function placeBorder(border, W, H, values) {
+export function placeBorder(border, W, H, values, lookup = null) {
   if (!border || !sameShape(border.w, border.h, W, H)) return null;
   const kx = W / border.w, ky = H / border.h, k = Math.min(kx, ky);
   const thin = [], heavy = [];
   for (const g of border.lines) (g[4] ? heavy : thin).push([g[0] * kx, g[1] * ky, g[2] * kx, g[3] * ky]);
   const texts = [];
   for (const q of border.texts) {
-    const text = fillFields(q.text, values);
+    const text = fillFields(q.text, values, lookup);
     if (text.trim()) texts.push({ x: q.x * kx, y: q.y * ky, size: q.size * k, text, anchor: q.anchor, ...(q.bold ? { bold: true } : {}), ...(q.rot ? { rot: q.rot } : {}) });
   }
   return { thin, heavy, texts };

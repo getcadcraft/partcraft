@@ -11,7 +11,7 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { deformProblem, deformPoints, deformFrame, bendReach, refine, autoFineness, DEFORM_MAX_TRIS } from './deform-body.js';
+import { deformRefusal, deformEff, deformPoints, deformFrame, bendReach, refine, autoFineness, DEFORM_MAX_TRIS } from './deform-body.js';
 import { arcPoints, edgePoints, chain, curveOf, flowPoints } from './flow-curve.js';   // 0.15 MW.614
 import { pointXY, curveBS } from './sketch.js';
 import * as SP from './sketch-spline.js';
@@ -53,9 +53,10 @@ function flowPieces(f, ctx, { fail, bodyFaces, sketchOf, findEdge }) {
 }
 
 export function installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir, sketchOf, findEdge }) {
-  FEATURES.deform = (f, ctx) => {
-    const prob = deformProblem(f);
-    if (prob) fail(t(prob));
+  FEATURES.deform = (f0, ctx) => {
+    const prob = deformRefusal(f0);   // 0.16 MW.1094: a bend by radius is refused in words when it needs more than the largest angle
+    if (prob) fail(t(prob.key, prob.vars));
+    const f = deformEff(f0);   // and its amount is the angle the radius gives
     if (!ctx.body) fail(t('deform.err.no_body'));
     const M = ctx.M, T = ctx.T;
     const ax = resolveDir(f.dir, ctx), axis = V.norm(ax.d);
@@ -90,7 +91,7 @@ export function installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir, sketc
     catch (e) { if (e.tooMany) fail(t('deform.err.too_many', { tris: String(Math.round(e.tris)), cap: String(DEFORM_MAX_TRIS), edge: String(+maxEdge.toFixed(3)) })); throw e; }
     if (f.kind === 'bend') {
       const { R: rad, reach } = bendReach(R.positions, o);
-      if (reach >= rad * 0.999) fail(t('deform.err.bend_radius', { radius: String(+rad.toFixed(3)), reach: String(+reach.toFixed(3)) }));
+      if (reach >= rad * 0.999) fail(t(f0.by === 'radius' ? 'deform.err.bend_radius_by' : 'deform.err.bend_radius', { radius: String(+rad.toFixed(3)), reach: String(+reach.toFixed(3)) }));
     }
     if (flow) {   // the curve must not turn tighter than the body is thick (where the body is laid along it)
       const fr = o.flow;

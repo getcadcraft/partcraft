@@ -56,6 +56,7 @@ const STEPS = {
 export function hint(ed) {
   if (ed.tool === 'formula') return t(formulaOf(ed) ? 'ui.sketch.from.formula_edit' : 'ui.sketch.shape.formula_at');
   if (SEL_TOOLS.has(ed.tool) && !ed.toolSel.length) return t('ui.sketch.edit.select_first');
+  if ((ed.tool === 'emove' || ed.tool === 'ecopy' || ed.tool === 'erotate') && !ed.step?.pts?.length) return t('ui.sketch.gizmo.hint_' + (ed.tool === 'emove' ? 'move' : ed.tool === 'ecopy' ? 'copy' : 'rotate'));   // 0.16 MW.1120: the handles
   if (ed.tool === 'svgfile') return t(ed.step?.svg ? 'ui.sketch.shape.svg_corner' : 'ui.sketch.shape.svg_pick');   // 0.14 MW.216
   const keys = STEPS[ed.tool] || [];
   const n = ed.step?.pts?.length || 0;

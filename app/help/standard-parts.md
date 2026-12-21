@@ -68,6 +68,24 @@ Each size is a configuration (see [Configurations and design tables](topic:desig
 
 The part's material is steel, so the mass panel shows its weight. The spur gear is a Gear feature with involute teeth (module, 20 teeth, a face width of 10 modules, one configuration per module): see [Gears and knurl](topic:gear-and-knurl).
 
+## Round nut and hammer-head bolt
+
+**Round nut** and **Hammer-head bolt** are PartCraft's own sizes, not a standard's, and are listed with the line "PartCraft's own sizes". They take their thread, height and lengths from the hex nut and hex screw of the same size, M5 to M12.
+
+- **Round nut:** a ring with a thread inside. Its height is the hex nut's, and its **Outside diameter (mm)** starts at that nut's width across flats (13 mm for M8); type another, such as 20, to make the ring that wide. PartCraft refuses a diameter that leaves less than 1 mm of wall round the thread (for M8, under 10 mm) and says so in words.
+- **Hammer-head bolt:** a rectangular head, no drive, and a round shank. The head sizes are starting values of our own, from the thread's size *d*: width 1.15 × *d* (so it passes the slot), length 2 × *d* and height 0.8 × *d*; an M5 head is 10 × 5.75 × 4 mm. They are not a standard's: check them against the slot of your own profile, and type **Head length**, **Head width** or **Head height** to change one (the others stay). The head lies across the slot lengthwise and locks when the bolt is turned a quarter. Print the bolt lying flat, so the layers run along the head.
+- **Without a modeled thread** each is a parametric part with one configuration per size, like the hex parts. **With Modeled thread (for printing)** each is one size with a real thread, the bolt's over the whole shank, and the lengths are the ones the hex screw of that size offers. A typed outside diameter or head size is used when the part is made; the thread then holds it as one size.
+
+## The gallery: pick a part by its picture
+
+{{ui:File}} › {{ui:Standard part…}} opens a gallery of cards. Each card has a small line picture of the part, its name, its standard and the sizes it covers (read from the table, for example M3 to M24). Click a card to choose it; the {{ui:Size}} list below then holds that part's sizes. The pictures are drawn from our own built parts one after the other, so a card shows a plain icon for a moment until its picture arrives.
+
+- **Search:** type a word, a standard or a size. `nut` keeps the nuts and the rivet nut, `4032` keeps one card, `M8` keeps the parts that have an M8 size ("m 8" works too). Case and spaces do not matter. Clear the box to see all cards. When nothing matches, the gallery says so.
+- **Keyboard:** Tab goes from the search box to the cards; the arrow keys, {{ui:Home}} and {{ui:End}} move between them; {{ui:Enter}} or the space bar chooses the card. The chosen card has a check mark and a heavier border, not only a color.
+- **The plain list stays:** the {{ui:Part (list)}} drop-down under the gallery is the same choice. Changing one changes the other. The thread, length, clearance and {{ui:Open}} work as before.
+
+In an assembly, {{ui:Place}} with the source {{ui:Standard part}} shows the same gallery above its two lists. If the last click in the assembly picked the wall of a round hole, the size is chosen from that hole when you choose a screw, a nut or a washer: a screw gets the largest size that is not larger than the hole (the same rule {{ui:Fasten a hole}} uses), a nut or washer the size of that thread, and a line under the size says so, for example "Size chosen for the 9 mm hole". Other parts take no size from the hole. You can still pick any size by hand.
+
 ## Type its code instead
 
 {{ui:Part from a code}} makes the same parts from a line such as `ISO 4017 M8x30`, with the length you type and the code kept as the part number: see [Part from a code](topic:part-from-a-code).

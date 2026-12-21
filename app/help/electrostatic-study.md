@@ -25,6 +25,19 @@ You can also pick a ready case in {{ui:Ready case}} and press {{ui:Load case}}: 
 - The force on each conductor you ticked, from the Maxwell stress on a path round it, for the depth you gave (a turned part: along the axis).
 - {{ui:Save results (CSV)}} writes the numbers. The study is saved with the part, with its inputs and the numbers of the last run; run it again to draw the picture.
 
+## Alternating voltages and playing a cycle
+
+Each conductor has {{ui:Phase (degrees)}} beside {{ui:Voltage}}; empty means 0, and a number from -360 to 360 is accepted (anything else is refused in words). With every phase 0 nothing changes. With a phase, the conductor's voltage at an angle of the cycle is V cos(angle + phase): a conductor at phase 90 is at 0 V at angle 0 and at +V at angle 270.
+
+1. Give three conductors 100 V and the phases 0, 120 and 240, then {{ui:Run}}. The study solves the problem twice (the cosine part and the sine part), so the wait is about twice as long. The picture shows angle 0.
+2. Under the picture, {{ui:Play}} runs the cycle round and round (about 100 degrees a second); the slider sets an angle and stops it, and the arrow keys on the slider step 5 degrees. "Largest field now" follows the angle. The color scale is fixed over the whole cycle and its legend does not change, so frames can be compared. The arrows stay where they are and change length and direction.
+3. The numbers give {{ui:Largest field over the cycle}} with its angle and place; a breakdown strength is checked against that value. Stored energy and force are the mean over the cycle. The capacitance matrix does not depend on the voltages, so no phase changes it.
+4. {{ui:Save as GIF}} paints 36 frames (one for each 10 degrees) at the size of the picture, with the angle in a corner, into a looping GIF file that opens in a browser as a moving picture. {{ui:Cancel}} stops it.
+5. A floating conductor works too: its voltage at each moment follows from zero net charge.
+6. If the system asks for reduced motion, Play is still offered but nothing moves until you press it.
+
+This is slow alternation: every moment is the steady field of the voltages at that moment. It says nothing of losses, currents or radiation, and there is no frequency box.
+
 ## Good to know
 
 - It is a steady, linear model with no charge in the insulators. A flat model is per meter of depth, times the depth you give.

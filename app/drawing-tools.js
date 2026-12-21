@@ -274,16 +274,23 @@ export const DRAWING_TOOL_DEFS = [
       return { removed: a.item };
     }) },
   { name: 'drawing_export', group: 'export', title: 'Export the open drawing',
-    description: 'The part\'s drawing as it is now (open or not) as a file: pdf (every sheet in one file), svg, dxf or dwg (one sheet: sheet, default s1; a DXF or DWG holds no pictures and no alignment lines). With a path (Studio) it is written there, else it downloads. Needs the Export permission.',
+    description: 'The part\'s drawing as it is now (open or not) as a file: pdf (every sheet in one file), svg, dxf or dwg (one sheet: sheet, default s1; a DXF or DWG holds no pictures and no alignment lines). With view (an id from drawing_describe) the file holds that one view alone, at the part\'s true size, with no border, title block or dimensions (svg, dxf, dwg); hidden_lines false leaves its hidden edges out and tangent (off, thin, on) sets its tangent edges, for that file only. With a path (Studio) it is written there, else it downloads. Needs the Export permission.',
     inputSchema: obj({ format: { type: 'string', enum: ['pdf', 'svg', 'dxf', 'dwg'] }, sheet: { type: 'string', maxLength: 6, description: 'svg, dxf, dwg: the sheet id (default s1).' }, path: { type: 'string', maxLength: 1000, description: 'Where to write the file (Studio only), ending in the format\'s extension.' },
-      overwrite: { type: 'boolean', default: false, description: 'true replaces an existing file at the path.' } }, ['format']),
+      overwrite: { type: 'boolean', default: false, description: 'true replaces an existing file at the path.' },
+      view: { ...VIEW, description: 'svg, dxf, dwg: save this one view alone at true size (a view id from drawing_describe).' }, hidden_lines: { type: 'boolean', description: 'With view: false leaves the hidden edges out of the file, true draws them; the drawing itself is not changed.' },
+      tangent: { type: 'string', enum: ['off', 'thin', 'on'], description: 'With view: how the file draws tangent edges; the drawing itself is not changed.' } }, ['format']),
     exec: async (ctx, a) => {
       if (ctx.allowed && !ctx.allowed('export')) throw new Error('A drawing file needs the Export permission, which the person has not allowed.');
       drawingOf(ctx);
       if (a.path && !new RegExp('\\.' + a.format + '$', 'i').test(a.path)) bad('A ' + a.format.toUpperCase() + ' file ends in .' + a.format + '.');
       if (!ctx.files) bad('This window cannot write drawing files.');
       if (a.sheet && !sheetKnown(drawingOf(ctx), a.sheet)) bad('There is no sheet "' + a.sheet + '". drawing_describe lists them.');
-      const [f] = await ctx.files(a.format, a.sheet || 's1');
-      return { format: a.format, bytes: f.bytes.length, ...(ctx.write ? await ctx.write(f, a) : {}) };
+      if (a.view === undefined && (a.hidden_lines !== undefined || a.tangent !== undefined)) bad('hidden_lines and tangent go with view: they change one view\'s file.');
+      if (a.view !== undefined) {
+        if (a.format === 'pdf') bad('A view alone is saved as svg, dxf or dwg, not as a PDF.');
+        if (!viewKnown(drawingOf(ctx), a.view)) bad('There is no view "' + a.view + '". drawing_describe lists them.');
+      }
+      const [f] = await ctx.files(a.format, a.sheet || 's1', a.view !== undefined ? { view: a.view, hiddenLines: a.hidden_lines, tangent: a.tangent } : undefined);
+      return { format: a.format, ...(a.view !== undefined ? { view: a.view } : {}), bytes: f.bytes.length, ...(ctx.write ? await ctx.write(f, a) : {}) };
     } },
 ];

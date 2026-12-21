@@ -3,7 +3,7 @@ title: Make a drawing with views, a section and GD&T
 summary: Open the drawing sheet, add sections, details, auxiliary, broken and flat pattern views, move them, use more sheets, place GD&T symbols, fill in the title block and the revisions, mark the drawing with a status and stamp, and export it as a PDF, SVG, DXF or DWG file, or the sheets you pick as PNG pictures.
 section: tasks
 order: 140
-keywords: rename view, view name, snap to grid, drawing grid, duplicate sheet, copy sheet, box select, select several, saved view on a drawing, turned view, rotate drawing view, view from 3d view, any orientation, custom view, projected view, not true length, export drawing as svg, export drawing as dxf, export drawing as dwg, drawing sheet dxf, drawing sheet dwg, save sheet, all sheets zip, removed section, revolved section, cross section, cross-section, rib section, aligned section, stepped section, offset section, broken-out section, broken-out rectangle, broken-out outline, view on a face, true shape of a sloped face, auxiliary view, break view, broken view, flat pattern view, first angle, third angle, portrait, landscape, sheets, multiple sheets, move view, align views, back view, copy view, hole table, hole chart, hole positions, tags, drawing, 2d drawing, sheet, sheet size, a4, a3, a2, a1, a0, ansi, title block, revision, revision block, drawing number, material, pdf, views, orthographic, third angle, isometric, section view, detail view, rectangle detail, outline detail, detail region, detail border, gd&t, datum, feature control frame, tolerance, position, flatness, surface finish, roughness, title block, print, status, stamp, watermark, in work, for review, released, obsolete, draft stamp, tangent edges, tangent lines, fillet lines, smooth edges, rounded edges, phantom line, long sheet, elongated sheet, a4x3, a3x3, custom sheet size, own sheet size, edge symbol, edge break, burr, deburr, chamfer edges, broken edges, state of edges, iso 13715, export chosen sheets, export png, drawing as a picture, dpi, drawing template, save drawing as template, company border, own title block, title block from svg, title block from dwg, title block from dxf, import drawing template, border from dwg, border from dxf, pctemplate, view label height, view name size, section letter size, detail letter size, bigger view names
+keywords: title block editor, edit title block, edit border, move text, align text, label height, border fields, shaded, shaded view, shaded drawing view, shown as, view without lines, filled view, rename view, view name, snap to grid, drawing grid, duplicate sheet, copy sheet, box select, select several, saved view on a drawing, turned view, rotate drawing view, view from 3d view, any orientation, custom view, projected view, not true length, export drawing as svg, export drawing as dxf, export drawing as dwg, drawing sheet dxf, drawing sheet dwg, save sheet, all sheets zip, removed section, revolved section, cross section, cross-section, rib section, aligned section, stepped section, offset section, broken-out section, broken-out rectangle, broken-out outline, view on a face, true shape of a sloped face, auxiliary view, break view, broken view, flat pattern view, first angle, third angle, portrait, landscape, sheets, multiple sheets, move view, align views, back view, copy view, hole table, hole chart, hole positions, tags, drawing, 2d drawing, sheet, sheet size, a4, a3, a2, a1, a0, ansi, title block, revision, revision block, drawing number, material, pdf, views, orthographic, third angle, isometric, section view, detail view, rectangle detail, outline detail, detail region, detail border, gd&t, datum, feature control frame, tolerance, position, flatness, surface finish, roughness, title block, print, status, stamp, watermark, in work, for review, released, obsolete, draft stamp, tangent edges, tangent lines, fillet lines, smooth edges, rounded edges, phantom line, long sheet, elongated sheet, a4x3, a3x3, custom sheet size, own sheet size, edge symbol, edge break, burr, deburr, chamfer edges, broken edges, state of edges, iso 13715, export chosen sheets, export png, drawing as a picture, dpi, drawing template, save drawing as template, company border, own title block, title block from svg, title block from dwg, title block from dxf, import drawing template, border from dwg, border from dxf, pctemplate, view label height, view name size, section letter size, detail letter size, bigger view names, print drawing, Ctrl+P, custom scale, typed scale, own scale
 ---
 
 PartCraft makes a drawing from the part: front, top and right views, an isometric view, overall sizes and a title block on a sheet from A4 to A0 or ANSI A to E. On top of that you can add as many sections and details as you need, auxiliary, broken and standard views, more sheets, and GD&T symbols. The drawing updates when the part changes, and its views, sheets and settings are saved in the part file.
@@ -78,8 +78,49 @@ A tangent edge is the line where a rounded surface runs smoothly into the face b
 - A line seen end-on, or lying on the outline of the view, shows nothing extra.
 - Drawing them adds nothing for a dimension or a symbol to snap to. A dimension takes hold of the part's own edges and corners, as before.
 - Where the part has none, a view's panel says "This part has no tangent edges to draw.", and so does the drawing's panel once {{ui:Thin}} or {{ui:Like other edges}} is chosen. That is so for a part with no rounds and for an imported triangle mesh, which does not say which of its triangles make a rounded surface.
-- Inside a broken-out section no tangent edges are drawn. Assembly drawings have no setting for them.
+- A broken-out section keeps the tangent edges that the cut leaves: a line runs up to the window and stops where the cut removes the round. Inside the window only what can be seen after the cut is drawn, so a round the floor covers shows nothing there. This holds for a part drawing; a window cut out of an assembly drawing, or one on a section view, still draws none inside.
+- An assembly drawing has {{ui:Tangent edges}} too, for the sheet and for each view, with the same three choices. The rounded edges of each placed part are drawn, never one that another part hides. A drawing that does not ask for them is made as before, and nothing is worked out for it. This is in the lab.
 - The choices are saved in the part file and are one step of {{ui:Undo}} each. They are in the PDF and in the SVG. In a DXF or DWG of a sheet (and in the DWG of the [variant pack](topic:variant-pack)), thin tangent edges are on the layer PC-VISIBLE with the linetype PC_PHANTOM.
+
+## Hidden lines
+
+The dashed lines of edges hidden behind other parts can be left out. They are drawn by default.
+
+- **For the whole drawing:** with nothing selected, {{ui:Drawing settings}} has {{ui:Hidden lines}}: {{ui:Shown}} or {{ui:Left out}}.
+- **For one view:** select the view; {{ui:Hidden lines}} sits beside {{ui:Tangent edges}} with {{ui:As the sheet}}, {{ui:Shown}} and {{ui:Left out}}. A view's own choice wins over the drawing's, so one view can lose its dashed edges while the others keep theirs. Section and detail views take the setting too; a view that has no hidden edges by its kind does not change.
+- The PDF, SVG, DXF and DWG of the sheet follow what the screen shows. The choice is saved in the part file and is one step of {{ui:Undo}} each. A drawing saved before this setting opens and looks as it did.
+
+## Save one view alone
+
+With a view selected, the {{ui:Save this view}} buttons in the drawing's right panel write that one view as **SVG, DXF or DWG** at the part's true size, whatever the sheet's scale is: the 80 mm length of a part measures 80 when the file is opened in CadCraft. The file has no border, title block, notes, tables or dimensions, only the view's lines, on the same layers as the sheet's DXF. The file's lower left corner is 0, 0 and an SVG's width and height in millimeters are the view's size. The name is the part's name, a dash and the view's name, such as `Block - Front.dxf`.
+
+- Dashes keep their length from 20 to 400 mm of view size; a smaller or larger view takes them ten times shorter or longer for each factor of ten outside that range, so they never turn into a solid line. The thin pen of tangent edges is kept.
+- A view with break lines is not at true size along the break, so it cannot be saved this way: remove the break first.
+- With no single view selected the buttons are off.
+- An assistant does the same with `drawing_export` and a `view` (see [the assistant tools](topic:use-with-ai-assistants)), and the command line with `partcraft drawing` (see [scripts and the command line](topic:scripts-and-cli)).
+
+## Shaded views
+
+A view can be filled in, like the part in the 3D view, instead of being lines only. This is in the lab. Click a view and set {{ui:Shown as}} in the right panel, next to {{ui:Tangent edges}}:
+
+| Choice | What the view shows |
+|---|---|
+| {{ui:Lines}} | Lines only. This is how every view starts |
+| {{ui:Shaded with lines}} | The part filled in its color, with faces toward the upper left lighter and faces away from it darker, and the view's lines over it |
+| {{ui:Shaded}} | The filled picture alone: the view's visible and hidden lines are not drawn. Its center lines, dimensions, notes and name stay |
+
+**Which views:** the front, top, right and isometric views, and the standard, free and projected views you add. A section, detail, auxiliary, broken-out or flat pattern view has no {{ui:Shown as}}. A view with breaks shows lines only.
+
+**Try it:** open a drawing of a part with one colored face, click the isometric view and choose {{ui:Shaded with lines}}: the picture lies under the lines and the colored face keeps its color. Choose {{ui:Shaded}}: the lines of that view go and the picture stays. The other views do not change. Add a hole and open the drawing again: the picture shows it. Change the view's scale or drag the view: the picture goes with it.
+
+- **PDF, SVG and PNG** hold the picture under the lines. The picture is a JPEG at up to 200 dots per inch of paper, never more than 2400 pixels on its longer side, so a very large view is a little soft.
+- **DXF and DWG** are written without pictures. The status bar says how many shaded pictures were left out. For a view set to {{ui:Shaded}} the lines are written anyway, so the file is not empty there.
+- The picture has a white background. A view placed over another view covers it with white where it has no part, as a picture put on the sheet would.
+- The picture is made again by itself when the part, the view's direction, the scale or the part's colors change, and the first time a drawing is opened. It is kept in memory only: it is not in the part file, which holds just the choice. Moving a view does not make it again.
+- Dimensions still take hold of the part's own edges and corners in a shaded view.
+- The choice is one step of {{ui:Undo}} and is saved in the part file. An older PartCraft refuses a file with a shaded view instead of showing it as lines.
+
+Not built yet: shading in assembly drawings (the views there are lines only), a color for each part of an assembly, shadows, a light you can move, a view with breaks, and shaded views in the exports of other pages (the variant pack and the package files show lines).
 
 ## Drawing settings
 
@@ -149,7 +190,7 @@ A template keeps a drawing's look under a name. With nothing selected, scroll th
 
 **From a DWG or DXF.** A file whose layout (paper space) holds the frame or a title block is read from that layout; otherwise model space is read. Lines, polylines, arcs, circles, text, multiline text and inserted blocks with their attributes are read. The file's units are used (millimeters when it names none). A drawing that fits the sheet keeps its real size: it stays where it was drawn when that leaves a margin from the lower left corner, and is centered otherwise. A larger one (or a very small one in a file without units) is scaled to fit inside a 10 mm margin. The message and the panel say the scale. A line of 0.4 mm lineweight or width or more takes the border pen. Arcs and circles become short straight pieces within 0.02 mm. Colors and line types are not kept. Hatches, pictures, dimensions, solid fills, viewports, splines, ellipses, leaders, tables, other object types and anything on a layer that is off, frozen or not plotted are left out, and the message counts them. An attribute whose tag is one of the names below (such as `TITLE` or `DRAWN_BY`) is filled from the title block. A file larger than 20 MB, or a border with more than 6000 line pieces or 200 text objects, is refused with the reason. Not tried: files saved by other CAD programs.
 
-Write these as text in the file and they are filled from the title block: `{title}`, `{drawn_by}`, `{date}`, `{scale}`, `{sheet}`, `{material}`, `{number}`, `{revision}`, and also `{company}`, `{checked_by}`, `{approved_by}`, `{size}`, `{mass}`, `{tolerance}` and `{finish}`. Each name must be written inside one text object.
+Write these as text in the file and they are filled from the title block: `{title}`, `{drawn_by}`, `{date}`, `{scale}`, `{sheet}`, `{material}`, `{number}`, `{revision}`, and also `{company}`, `{checked_by}`, `{approved_by}`, `{size}`, `{mass}`, `{tolerance}` and `{finish}`. In the lab, `{prop:Name}` shows the part's own field of that name and `{param:name}` a parameter (not on an assembly drawing). Each name must be written inside one text object.
 
 **From an SVG.**
 
@@ -177,6 +218,20 @@ Write these as text in the file and they are filled from the title block: `{titl
 4. {{ui:Remove own border}} brings the built-in one back.
 
 The border is saved in the part file and is drawn on the sheet, in the PDF, SVG, DXF, DWG and PNG. An older PartCraft does not open a part with its own border. The list holds up to 40 templates, and saving under a name already there asks before replacing it. A border can hold up to 6000 line pieces and 200 text objects. Not tried: DWG or DXF files saved by other CAD programs, SVG files with pictures or embedded fonts made by other drawing programs, and templates on assembly drawings.
+
+### Edit your border and title block
+
+Once the drawing has its own border (read from a file, or from a template), a word 2 mm too low or a cell too narrow can be fixed on the sheet. Under {{ui:Drawing templates}}, next to {{ui:Remove own border}}, choose {{ui:Edit border…}}. The drawing is dimmed and only the border's words and lines can be picked. A drawing with the built-in border has no such button.
+
+- **Pick and move.** Click a word or a line (Shift adds another). Drag to move. A picked line shows two end grips; a picked line that closes a box shows four corner grips. A curve of an imported file is many short lines, so a click picks one piece.
+- **Snap.** With {{ui:Snap to the border}} ticked (the default), a moved word or line end snaps to line ends, line middles, the base line of another word and the start of another word; a small mark names the snap. Untick it to move freely.
+- **Resize a box.** Pick a line of a cell and drag a corner grip. The two lines at the corner stay square, and every line end that sat on a moved side follows, so the cells stay joined.
+- **Keys.** Arrow keys nudge the pick by 0.5 mm, with Shift by 5 mm. Delete removes it. Esc drops the pick, then leaves the mode. {{ui:Pick next word}} and {{ui:Pick next line}} pick with the keyboard.
+- **A word.** Its text, {{ui:Height (mm)}}, {{ui:Alignment}} (left, middle, right) and {{ui:Bold}} are in the block. {{ui:Insert field}} puts a field such as the title into the text. A turned word can be moved and deleted; its alignment is not edited.
+- **A line.** {{ui:Heavy line}} draws it with the border pen. {{ui:Add line}}, {{ui:Add box}} and {{ui:Add words}} add one in the middle of the view, ready to drag.
+- **Fields.** The {{ui:Fields}} list names every field a word may hold, how many words use it and what it shows on this drawing. An unused field is marked.
+
+Every change is one Undo step, and Undo and Redo work inside the mode. A change the border cannot hold (an empty word, a number out of range, more than 6000 lines or 200 words) is refused in words and nothing is saved. {{ui:Done}} leaves the mode; the drawing keeps the border, a saved drawing template carries it, and the PDF and other exports show it. The border is stored for its own sheet size and stretched to the sheet, so an edit made on an A3 border shown on A2 lands where you pointed.
 
 ## Add revisions
 
@@ -359,7 +414,7 @@ The list also offers every view you saved by name with {{ui:Views}} (**Saved vie
 - **Drag** a view to move it. Click it to select it; the arrow keys then move it 1 mm, and {{key:Delete}} removes it (with the views made from it). {{ui:Undo}} brings it back.
 - A **projected view** (top and right from front; a section or auxiliary view from the view it was taken from) only moves along its projection line, and moving its parent takes it along. In the view's panel, **Line up** can break that (**Not lined up**), restore it (**Projected from …**), or set the view **Level with** or **Above or below** another view.
 - A view that is not lined up can end up on the wrong side of the view it was taken from: a view seen from the right belongs to the right of it in third angle, and to the left in first angle. A small warning triangle then stands beside its name on the screen (never in an exported file), and the view's panel says which side it belongs on. **Put it back** sets it on its projection line on that side with **Line up** on again, and one **Undo** returns it to where you had it.
-- **View scale** gives a view its own scale, written under it. **Middle across (mm)** and **Middle up (mm)** place it exactly.
+- **View scale** gives a view its own scale, written under it. Pick {{ui:Other…}} at the end of the list to type one: `1:3`, `3:1`, `1/3` or `0.3`, from 1:1000 to 100:1. {{key:Enter}} or leaving the box applies it and {{key:Esc}} goes back to the list. A view with a scale of its own that differs from its parent's no longer lines up with it. **Middle across (mm)** and **Middle up (mm)** place it exactly.
 - A main view you delete is listed in the panel as removed, with **Show** to bring it back.
 
 ## Rename a view
@@ -382,7 +437,7 @@ A part that has a named view cannot be opened by an older PartCraft, which would
 ## Use more than one sheet
 
 - Choose {{ui:Add sheet}} (in the panel or in the {{ui:Add view}} menu). **Showing** picks the sheet you are working on.
-- Each sheet has its own **Sheet** size, **Orientation** (landscape or portrait) and **Sheet scale**.
+- Each sheet has its own **Sheet** size, **Orientation** (landscape or portrait) and **Sheet scale**. {{ui:Other…}} at the end of **Sheet scale** takes a typed scale, such as `1:2.54`; every view without a scale of its own follows it, and the title block says it. {{ui:One-step drawing}} and the automatic scale keep to the standard series. A file with a typed scale cannot be opened by an older PartCraft.
 - Select a view and use **On sheet** to move it, or **Copy to** to put a second copy on a sheet (the same sheet works too). A copy of a section or detail keeps its letter: it is the same view shown again, and you can give it its own scale.
 - {{ui:Delete sheet}} removes a sheet; its views go back to sheet 1.
 - {{ui:Duplicate sheet}} makes a second copy of the sheet shown, right after it, with everything on it: views with their breaks and broken-out sections, dimensions, center marks, symbols, notes, tables, pictures and lines. A copied section, detail or projected view belongs to the copied view it comes from, and both sheets follow the part. One {{ui:Undo}} removes the copy. A view whose parent is on another sheet keeps that parent. The title block, revision table, hole table, hole dimensions and an assembly's parts list exist once per drawing and are not copied.
@@ -472,6 +527,14 @@ With nothing selected, the panel lists **Notes on the sheet**, each with **Selec
 Choose {{ui:PDF}} in the toolbar, {{ui:Export PDF}} in the panel, or {{ui:Export}}, then {{ui:Drawing (PDF): views, section, detail, GD&T}} from the model. The PDF downloads as `<part name> - drawing.pdf` with one page for each sheet, each at its own size, and the status bar lists what is on it.
 
 Print it at "Actual size" on paper of the sheet's size to keep the scale true.
+
+## Print the drawing
+
+Press {{key:Mod+P}}, or choose {{ui:Print}} in the toolbar beside {{ui:PDF}}. The browser's print window opens on the same PDF that {{ui:PDF}} saves, with every sheet, in black when **Print in black** is on. {{key:Mod+P}} also works outside the drawing sheet when the open part or assembly has a drawing; a part without one says so in the status bar.
+
+In the print window set the printer to actual size (100%) and to the sheet's paper. PartCraft cannot check what the printer does with the page.
+
+In SuperCad Studio the drawing goes to the system's default printer after a question, or is saved as a PDF to print where the system cannot take a PDF directly. This has not yet been checked in Studio.
 
 ## Export chosen sheets, and PNG pictures
 

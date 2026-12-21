@@ -195,6 +195,7 @@ export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.
     const [cx, cy] = fm.centre, k = Math.max(0.5, Math.min(2, 0.25 * Math.sqrt(fm.outline.reduce((s, p) => Math.max(s, (p[0] - cx) ** 2 + (p[1] - cy) ** 2), 0))));
     if (fm.circle) { ents.push(circle('FORMS', fm.circle.c, fm.circle.r)); counts.circle++; } else { ents.push(lwpoly('FORMS', fm.outline, true)); counts.polyline++; }
     ents.push(line('FORMS', [cx - k, cy], [cx + k, cy]), line('FORMS', [cx, cy - k], [cx, cy + k])); counts.line += 2;
+    for (const [a, b] of fm.marks || []) { ents.push(line('FORMS', a, b)); counts.line++; }   // 0.16: tab places, a hinge
   }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
   for (const b of flat.bends) {

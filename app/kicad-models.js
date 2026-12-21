@@ -7,12 +7,20 @@
  * and with the Exact Solids add-on), each distinct file once, a copy placed per part.
  *
  *   modelKey(path)                       → the match key: file name, lower case, no extension
- *   matchModels(board, names)            → { rows: [{ ref, status: 'match' | 'none', key, name?, why? }] } (no file is read)
- *   loadModels(board, files, { thickness? }) → async { models: Map ref → { file, mesh, solids?, fcol? }, placed: [ref], boxes: [{ ref, why: { key, vars } }], notes: [{ key, vars }] }
+ *   matchModels(board, names)            → { rows: [{ ref, status: 'match' | 'none', kind?: 'step' | 'vrml', key, name?, why? }] } (no file is read)
+ *   loadModels(board, files, { thickness?, vrmlUnit? }) → async { models: Map ref → { file, mesh, solids?, fcol? }, placed: [ref], boxes: [{ ref, why: { key, vars } }], notes: [{ key, vars }] }
  *     files = [{ name, size, bytes() }]
  */
 import * as MI from './meshimport.js';
 import { modelPoint } from './kicad.js';
+import { readVrml, readX3d } from './io/meshfmt/read-vrml.js';
+import { mergeMeshes } from './io/meshfmt/core.js';
+
+/* 0.16: a part with no STEP file takes the .wrl (then .x3d) file of the same name. A VRML file is read with the meshfmt reader (the same one ModelCraft uses):
+ * only its raw numbers are used, times `vrmlUnit` millimeters per file unit (the reader's own unit and axis labels are not applied), then the same modelPoint
+ * as a STEP model. It gives a display mesh (no exact solid). Inlines, textures and scripts are skipped and counted; an Inline is never fetched. */
+export const VRML_UNITS = [2.54, 1, 25.4];   // mm per file unit offered: a tenth of an inch (the start value), a millimeter, an inch
+export const SIZE_RATIO = 4;                  // a model box this many times larger or smaller than the part's own box gets a note
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;     // one STEP file
 export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;   // all the STEP files read together
@@ -25,37 +33,99 @@ const baseName = (p) => String(p).split(/[\\/]/).pop();
 export const modelKey = (p) => baseName(p).replace(/\.(step|stp|wrl|x3d|stpz)$/i, '').replace(/[\u0000-\u001f]/g, '').trim().toLowerCase();
 const isStep = (n) => /\.(step|stp)$/i.test(n);
 const isWrl = (n) => /\.(wrl|x3d)$/i.test(n);
+const isX3d = (n) => /\.x3d$/i.test(n);
 
 /** For each part: the model block to use (the first one shown that has a matching STEP file) or why none. */
 export function matchModels(board, names) {
-  const step = new Map(), wrl = new Set();
+  const step = new Map(), wrl = new Map(), x3d = new Map();
   for (const n of names.slice(0, MAX_FILES)) {
     const k = modelKey(n);
-    if (isStep(n) && !step.has(k)) step.set(k, n);
-    else if (isWrl(n)) wrl.add(k);
+    if (isStep(n)) { if (!step.has(k)) step.set(k, n); }
+    else if (isX3d(n)) { if (!x3d.has(k)) x3d.set(k, n); }
+    else if (isWrl(n)) { if (!wrl.has(k)) wrl.set(k, n); }
   }
   const rows = board.parts.map((p) => {
     const shown = (p.models || []).filter((m) => !m.hidden);
     if (!shown.length) return { ref: p.ref, status: 'none', why: { key: 'kicad.models.why.none' } };
-    for (const m of shown) { const k = modelKey(m.path); if (step.has(k)) return { ref: p.ref, status: 'match', key: k, name: step.get(k), model: m }; }
-    const m = shown[0], k = modelKey(m.path), nm = baseName(m.path).slice(0, 80);
-    return { ref: p.ref, status: 'none', why: wrl.has(k) ? { key: 'kicad.models.why.wrl_only', vars: { name: nm } } : { key: 'kicad.models.why.missing', vars: { name: nm } } };
+    for (const m of shown) {   // the STEP file when there is one, else the .wrl, else the .x3d, of that name
+      const k = modelKey(m.path);
+      if (step.has(k)) return { ref: p.ref, status: 'match', kind: 'step', key: k, name: step.get(k), model: m };
+      const w = wrl.get(k) || x3d.get(k);
+      if (w) return { ref: p.ref, status: 'match', kind: 'vrml', key: k, name: w, model: m };
+    }
+    const m = shown[0], nm = baseName(m.path).slice(0, 80);
+    return { ref: p.ref, status: 'none', why: { key: 'kicad.models.why.missing', vars: { name: nm } } };
   });
   return { rows };
 }
 
 /** Read the picked STEP files that the board's parts need (once each) and make a model per part. */
-export async function loadModels(board, files, { thickness = board.thickness } = {}) {
+export async function loadModels(board, files, { thickness = board.thickness, vrmlUnit = 2.54 } = {}) {
   const byName = new Map(files.map((f) => [f.name, f]));
   const { rows } = matchModels(board, files.map((f) => f.name));
   const notes = [];
   if (files.length > MAX_FILES) notes.push({ key: 'kicad.models.note.many_files', vars: { n: MAX_FILES } });
-  const cache = new Map();   // key → { mesh, styles } | { why }
+  const cache = new Map();   // key → { positions, indices, styles } | { why }
+  const unit = Number.isFinite(vrmlUnit) && vrmlUnit > 0 ? vrmlUnit : 2.54;
   let total = 0, tris = 0, placedN = 0;
-  const models = new Map(), placed = [], boxes = [];
+  const models = new Map(), placed = [], boxes = [], byKind = { step: 0, vrml: 0 };
   const partOf = new Map(board.parts.map((p) => [p.ref, p]));
+  const readVrmlModel = async (row, bytes) => {
+    const name = baseName(row.name).slice(0, 200);
+    let scene;
+    try { scene = await (isX3d(row.name) ? readX3d(bytes) : readVrml(bytes)); } catch (err) { if (/no geometry/.test(String(err && err.message))) return { why: { key: 'kicad.models.why.no_faces', vars: { name } } }; return { why: { key: 'kicad.models.why.vrml_unreadable', vars: { name, error: String(err && err.message ? err.message : err).slice(0, 80) } } }; }
+    const skipped = Object.values(scene.notes || {}).reduce((a, b) => a + b, 0) + (scene.points ? 1 : 0);
+    if (skipped) notes.push({ key: 'kicad.models.note.vrml_skipped', vars: { name, n: skipped } });
+    const meshes = scene.meshes.filter((m) => m && m.counts && m.counts.length);
+    if (!meshes.length) return { why: { key: 'kicad.models.why.no_faces', vars: { name } } };
+    let m = meshes.length > 1 ? mergeMeshes(meshes, name) : meshes[0];
+    let nt = 0; for (const c of m.counts) nt += c - 2;
+    if (nt > MAX_FILE_TRIS) return { why: { key: 'kicad.models.why.big_tris', vars: { name, n: MAX_FILE_TRIS } } };
+    const P = new Float64Array(m.P.length); for (let i = 0; i < P.length; i++) P[i] = m.P[i] * unit;   // the file's own numbers, times millimeters per unit
+    const I = new Uint32Array(nt * 3), hex = []; let q = 0, s = 0;
+    for (let f = 0; f < m.counts.length; f++) {
+      const n = m.counts[f];
+      for (let k = 1; k + 1 < n; k++) {
+        I[q * 3] = m.idx[s]; I[q * 3 + 1] = m.idx[s + k]; I[q * 3 + 2] = m.idx[s + k + 1]; q++;
+        if (m.faceColors) hex.push(m.faceColors.subarray(f * 4, f * 4 + 3));
+      }
+      s += n;
+    }
+    const fixed = MI.repairMesh({ positions: P, indices: I });
+    const lo3 = [Infinity, Infinity, Infinity], hi3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < fixed.positions.length; i += 3) for (let q = 0; q < 3; q++) { lo3[q] = Math.min(lo3[q], fixed.positions[i + q]); hi3[q] = Math.max(hi3[q], fixed.positions[i + q]); }
+    if (!fixed.report.closed || !fixed.indices.length || hi3.some((h, q) => !(h - lo3[q] > 1e-9))) return { why: { key: 'kicad.models.why.open', vars: { name } } };   // an open surface, or a flat one a hole-filling would close into nothing
+    if (fixed.indices.length / 3 > MAX_FILE_TRIS) return { why: { key: 'kicad.models.why.big_tris', vars: { name, n: MAX_FILE_TRIS } } };
+    let styles = null;
+    if (hex.length) {
+      if (fixed.indices.length / 3 === hex.length) {
+        const pal = [], ix = new Map(), r = []; let last = -2, run = 0;
+        for (const c of hex) {
+          const h = '#' + [c[0], c[1], c[2]].map((x) => Math.max(0, Math.min(255, Math.round(x * 255))).toString(16).padStart(2, '0')).join('');
+          let i = ix.get(h); if (i === undefined) { i = pal.length; ix.set(h, i); pal.push(h); }
+          if (i === last) run++; else { if (run) r.push(run, last); last = i; run = 1; }
+        }
+        if (run) r.push(run, last);
+        if (pal.length <= 4096) styles = { solids: [{ name: '', tris: hex.length }], fcol: { p: pal, r } };
+      } else notes.push({ key: 'kicad.models.note.vrml_nocolor', vars: { name } });   // the repair changed the triangles: the colors would not line up
+    }
+    // the size check: the model's box in the part's frame (X, Y) against the part's own box
+    const bb = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < fixed.positions.length; i += 3) { bb[0] = Math.min(bb[0], fixed.positions[i]); bb[1] = Math.min(bb[1], fixed.positions[i + 1]); bb[2] = Math.max(bb[2], fixed.positions[i]); bb[3] = Math.max(bb[3], fixed.positions[i + 1]); }
+    return { positions: fixed.positions, indices: fixed.indices, styles, file: name, dims: [bb[2] - bb[0], bb[3] - bb[1]] };
+  };
+  const sizeNote = (row, part, m, got) => {   // a note, never a refusal: the model is placed all the same
+    if (row.kind !== 'vrml' || !got.dims || !part.size) return;
+    const turn = Math.round(Math.abs(m.rotate[2]) / 90) % 2 === 1;
+    let [w, h] = [Math.abs(got.dims[0] * m.scale[0]), Math.abs(got.dims[1] * m.scale[1])];
+    if (turn) [w, h] = [h, w];
+    let worst = 1;
+    for (const [a, b] of [[w, part.size[0]], [h, part.size[1]]]) if (a > 0 && b > 0) { const r = a / b; if (Math.max(r, 1 / r) > Math.max(worst, 1 / worst)) worst = r; }
+    if (worst > SIZE_RATIO || worst < 1 / SIZE_RATIO) notes.push({ key: worst > 1 ? 'kicad.models.note.too_large' : 'kicad.models.note.too_small', vars: { name: got.file, n: Math.round((worst > 1 ? worst : 1 / worst) * 10) / 10 } });
+  };
+  const sized = new Set();
   const readOne = async (row) => {
-    if (cache.has(row.key)) return cache.get(row.key);
+    if (cache.has(row.key + '|' + row.kind)) return cache.get(row.key + '|' + row.kind);
     const f = byName.get(row.name);
     let got;
     try {
@@ -65,6 +135,7 @@ export async function loadModels(board, files, { thickness = board.thickness } =
         const bytes = await f.bytes();
         total += bytes.length;
         if (bytes.length > MAX_FILE_BYTES) got = { why: { key: 'kicad.models.why.big', vars: { name: row.name, mb: MAX_FILE_BYTES / 1048576 } } };
+        else if (row.kind === 'vrml') got = await readVrmlModel(row, bytes);
         else if (!/^\s*ISO-10303-21;/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 64)))) got = { why: { key: 'kicad.models.why.not_step', vars: { name: row.name } } };
         else {
           const read = MI.meshFromStep((await import('./step/read.js')).readStep(bytes));
@@ -79,7 +150,7 @@ export async function loadModels(board, files, { thickness = board.thickness } =
         }
       }
     } catch (err) { got = { why: { key: 'kicad.models.why.unreadable', vars: { name: row.name, error: String(err && err.code ? err.code : err && err.message ? err.message : err).slice(0, 80) } } }; }
-    cache.set(row.key, got);
+    cache.set(row.key + '|' + row.kind, got);
     return got;
   };
   for (const row of rows) {
@@ -91,12 +162,13 @@ export async function loadModels(board, files, { thickness = board.thickness } =
     const nt = got.indices.length / 3;
     if (placedN >= MAX_PLACED || tris + nt > MAX_TRIS) { boxes.push({ ref: row.ref, why: { key: 'kicad.models.why.cap' } }); if (!notes.some((n) => n.key === 'kicad.models.note.capped')) notes.push({ key: 'kicad.models.note.capped', vars: { parts: MAX_PLACED, tris: MAX_TRIS } }); continue; }
     const part = partOf.get(row.ref);
+    if (!sized.has(row.key)) { sized.add(row.key); sizeNote(row, part, m, got); }
     const P = new Float64Array(got.positions.length);
     for (let i = 0; i < P.length; i += 3) { const q = modelPoint(part, m, thickness, [got.positions[i], got.positions[i + 1], got.positions[i + 2]]); P[i] = q[0]; P[i + 1] = q[1]; P[i + 2] = q[2]; }
     let I = got.indices;
     if (m.scale[0] * m.scale[1] * m.scale[2] < 0) { I = Uint32Array.from(got.indices); for (let k = 0; k < I.length; k += 3) { const x = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = x; } }   // a mirroring scale turns the triangles inside out
     models.set(row.ref, { file: got.file, mesh: MI.encodeMesh({ positions: P, indices: I }), ...(got.styles && I === got.indices ? { solids: got.styles.solids, fcol: got.styles.fcol } : {}) });
-    placed.push(row.ref); placedN++; tris += nt;
+    placed.push(row.ref); placedN++; tris += nt; byKind[row.kind]++;
   }
-  return { models, placed, boxes, notes, files: cache.size };
+  return { models, placed, boxes, notes, files: cache.size, byKind, unit, vrmlUnit: unit };
 }

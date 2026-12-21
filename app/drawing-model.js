@@ -12,6 +12,8 @@
  *   projection: 'first'          the whole drawing (absent = third angle)
  *   tangent: 'thin'|'on'         tangent edges in every view (MW.161, drawing-tangent.js; absent = not drawn);
  *                                one view says otherwise in layout[id].tangent ('off'|'thin'|'on')
+ *   hiddenEdges: 'off'           hidden (dashed) edges left out of every view (MW.1131; absent = drawn);
+ *                                one view says otherwise in layout[id].hiddenEdges ('on'|'off'). (layout[id].hidden is another thing: the view is off the sheet)
  *   layout[id].states: [id…]    assembly drawings (MW.396): saved states of the assembly drawn over that view in phantom lines
  *   standard: 'asme'             ASME's view names, level dimension text, inch figures (absent = ISO) (MW.385)
  *   dimText: 'aligned'|'level', viewNames: 'iso'|'asme'   (absent = as the standard); decimal: 'comma'|'lang' (absent = point);
@@ -98,7 +100,32 @@ const pt = (p) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
 const apart = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-6;
 const isViewRef = (s) => typeof s === 'string' && (BUILTIN_VIEWS.includes(s) || VIEW_ID.test(s));
 export const sameScale = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(a, b);
-export const validScale = (s) => num(s) && VIEW_SCALES.some((q) => sameScale(q, s));
+export const standardScale = (s) => num(s) && VIEW_SCALES.some((q) => sameScale(q, s));
+// MW.1011: a typed scale. The file reader keeps any number inside these limits.
+export const SCALE_MIN = 0.001, SCALE_MAX = 100;
+export const validScale = (s) => num(s, SCALE_MIN * (1 - 1e-9), SCALE_MAX * (1 + 1e-9));
+/** What a person types as a scale: 1:3, 3:1, 1/3, 0.3 or 3 (a comma or a point as the decimal mark) → the number, or null. */
+export function parseScale(text) {
+  const n = '(\\d+(?:[.,]\\d+)?|[.,]\\d+)';
+  const m = new RegExp('^\\s*' + n + '\\s*(?:[:/]\\s*' + n + '\\s*)?$').exec(String(text ?? ''));
+  if (!m) return null;
+  const v = (q) => Number(q.replace(',', '.'));
+  const s = m[2] === undefined ? v(m[1]) : v(m[1]) / v(m[2]);
+  return validScale(s) ? s : null;
+}
+/** MW.1051: how a view is shown: 'lines' (shaded with its lines), 'only' (shaded, no lines), or null (lines). Built-in front, top,
+ *  right and the pictorial view, and added standard and projected views; any other kind of view ignores the setting. */
+export const SHADE_MODES = ['lines', 'only'];
+export const canShade = (d, id) => { const v = addedView(d, id); return v ? (v.type === 'standard' || v.type === 'proj') : ['front', 'top', 'right', 'iso'].includes(id); };
+export const shadeOf = (d, id) => { const m = d?.layout?.[id]?.shade; return SHADE_MODES.includes(m) && canShade(d, id) ? m : null; };
+/** MW.1051: true when a view is shown shaded (part.js: an older PartCraft would drop the setting, so it refuses the file). */
+export const usesShadedViews = (d) => !!d && Object.keys(d.layout || {}).some((id) => shadeOf(d, id));
+
+/** MW.1011: true when a sheet or a view has a scale outside the standard list, or an angle takes a drawn line (an older PartCraft refuses it: the file says a newer version). */
+export const usesTypedScale = (d) => !!d && (d.dims || []).some((m) => m.refs?.some((a) => a.k === 'il' || a.k === 'sk'))   /* MW.1057: a point of a drawn shape needs the same file version as a drawn line */ || !!d && [d.scale, ...(d.sheets || []).map((s) => s.scale), ...Object.values(d.layout || {}).map((l) => l?.scale)].some((s) => s !== undefined && s !== null && !standardScale(s));
+
+/** MW.1109: true when a dimension is on the axis of a round face (an angle) or on a circle, arc or bend line of a flat pattern view (part.js: an older PartCraft would refuse the anchor as damaged). */
+export const usesFlatDims = (d) => !!d && (d.dims || []).some((m) => m.refs?.some((a) => a.k === 'fc' || a.k === 'fb' || (a.k === 'axis' && m.type === 'angle')));
 
 /** MW.654: a long or custom sheet, a dimension text height (the drawing's or one dimension's) or model line colors; MW.724: a view label height. */
 /** MW.726: an edge symbol on the sheet (part.js: an older PartCraft would refuse the note as unknown). */
@@ -119,7 +146,7 @@ export const snapMove = (p, dx, dy, step) => (step > 0 ? [snapTo(p[0] + dx, step
 export const usesSheetCopyGrid = (d) => !!(d && (d.grid || d.dims?.some((m) => m.tan) || d.views?.some((v) => v.main)));
 
 /** True when a drawing uses anything of this model (part.js: the file then says version 3). */
-export const usesViewSet = (d) => !!(d && (usesSheetControls(d) || usesSheetCopyGrid(d) || d.border || d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.status || d.statusStamp || d.projection || d.standard || d.dimText || d.decimal || d.zeros || d.viewNames || d.lineGroup || d.font || d.language || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
+export const usesViewSet = (d) => !!(d && (usesSheetControls(d) || usesSheetCopyGrid(d) || d.border || d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.hiddenEdges || d.status || d.statusStamp || d.projection || d.standard || d.dimText || d.decimal || d.zeros || d.viewNames || d.lineGroup || d.font || d.language || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
   || d.dims?.length || d.marks?.length || d.ordinates?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
   || d.favorites?.length || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.kind === 'edge' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
 
@@ -291,6 +318,7 @@ export function copyView(d, id, sheetId = 's1') {
   const l = layoutOf(d, id);
   if (l.scale) setLayout(d, made, { scale: l.scale });
   if (l.tangent) setLayout(d, made, { tangent: l.tangent });   // MW.161
+  if (l.hiddenEdges) setLayout(d, made, { hiddenEdges: l.hiddenEdges });   // MW.1131
   if (l.name) setLayout(d, made, { name: l.name });   // MW.829
   for (const b of (d.breaks || []).filter((q) => q.of === id)) addBreak(d, { of: made, axis: b.axis, from: b.from, to: b.to });
   for (const b of (d.breakouts || []).filter((q) => q.of === id)) addBreakout(d, { ...JSON.parse(JSON.stringify(b)), of: made });
@@ -411,6 +439,16 @@ export function readViewSet(d, out) {
   if (d.grid !== undefined && d.grid !== null) { need(typeof d.grid === 'object' && num(d.grid.step, GRID_MIN, GRID_MAX)); out.grid = { step: d.grid.step }; }   // MW.737
   if (d.portrait) out.portrait = true;
   if (d.tangent !== undefined && d.tangent !== null) { need(TANGENT_MODES.includes(d.tangent)); if (d.tangent !== 'off') out.tangent = d.tangent; }   // MW.161
+  if (d.autoTable !== undefined && d.autoTable !== null && d.autoTable !== false) {   // MW.1136: new drawings start with the configuration table (absent = off)
+    if (d.autoTable === true) out.autoTable = true;
+    else {
+      need(typeof d.autoTable === 'object' && !Array.isArray(d.autoTable));
+      const names = (v) => (Array.isArray(v) ? [...new Set(v.filter((c) => typeof c === 'string' && /^[A-Za-z_]\w{0,63}$/.test(c)))].slice(0, 14) : []);
+      const cols = names(d.autoTable.cols), props = (Array.isArray(d.autoTable.props) ? d.autoTable.props.filter((c) => typeof c === 'string' && c.length >= 1 && c.length <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(c)) : []).slice(0, 14);
+      out.autoTable = { ...(Array.isArray(d.autoTable.cols) ? { cols } : {}), ...(props.length ? { props } : {}) };
+    }
+  }
+  if (d.hiddenEdges !== undefined && d.hiddenEdges !== null) { need(d.hiddenEdges === 'off' || d.hiddenEdges === 'on'); if (d.hiddenEdges === 'off') out.hiddenEdges = 'off'; }   // MW.1131: absent = hidden edges drawn
   if (d.scale !== undefined && d.scale !== null) { need(validScale(d.scale)); out.scale = d.scale; }
   if (d.sheets !== undefined && d.sheets !== null) {
     const ss = list(d.sheets, MAX_SHEETS - 1).map((s) => {
@@ -484,6 +522,8 @@ export function readViewSet(d, out) {
       if (l.scale !== undefined) { need(validScale(l.scale)); o.scale = l.scale; }
       if (l.hidden) o.hidden = true;
       if (l.tangent !== undefined) { need(TANGENT_MODES.includes(l.tangent)); o.tangent = l.tangent; }   // MW.161
+      if (l.hiddenEdges !== undefined) { need(l.hiddenEdges === 'on' || l.hiddenEdges === 'off'); o.hiddenEdges = l.hiddenEdges; }   // MW.1131
+      if (l.shade !== undefined) { need(SHADE_MODES.includes(l.shade)); if (canShade(out, k)) o.shade = l.shade; }   // MW.1051: ignored on a view that cannot be shaded, never written
       if (l.reference) o.reference = true;   // MW.248
       if (l.states !== undefined) { need(Array.isArray(l.states) && l.states.length <= 200 && l.states.every((q) => typeof q === 'string' && /^q\d{1,9}$/.test(q))); if (l.states.length) o.states = [...new Set(l.states)]; }   // MW.396: assembly states drawn in phantom lines
       if (l.labelOffset !== undefined) { need(pt(l.labelOffset) && Math.abs(l.labelOffset[0]) <= 5000 && Math.abs(l.labelOffset[1]) <= 5000); if (l.labelOffset[0] || l.labelOffset[1]) o.labelOffset = [...l.labelOffset]; }   // MW.439: the view's label moved from its place, sheet mm

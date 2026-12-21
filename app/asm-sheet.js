@@ -20,6 +20,7 @@ import { assemblyMesh } from './asm-drawing.js';
 import { meshViews, meshEdges, projectView, VIEWS, SCALES, composeSheet } from './drawing.js';
 import { newPartsList, partsRows, syncPartsList } from './asm-parts-list.js';
 import { partsRecord, tableGeometry, BALLOON_R } from './drawing-items-draw.js';
+import { tangentSegments } from './drawing-tangent.js';   // MW.1136
 import { hatchOf, uncutFor } from './drawing-cut.js';   // 0.14 MW.178
 import { kindOf } from './socket-reach.js';
 import { exportMesh } from './bodies.js';   // 0.14 MW.248
@@ -32,21 +33,21 @@ const boxOfMesh = (m) => {
 };
 
 /** The whole assembly as one mesh with its parts kept apart in .pieces (for cuts). */
-function meshOf(instances, builds, world, cut) {   // cut (MW.782): (copy, mesh) → the mesh with its assembly cuts
+function meshOf(instances, builds, world, cut, faces = false) {   // cut (MW.782): (copy, mesh) → the mesh with its assembly cuts
   const items = instances.map((i) => ({ mesh: cut ? cut(i, builds.get(i.part).mesh) : builds.get(i.part).mesh, matrix: world.get(i.id) }));
-  const mesh = assemblyMesh(items);
-  mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it]), part: instances[k].part }));   // MW.178: whose each piece is
+  const mesh = assemblyMesh(items, { faces });
+  mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it], { faces }), part: instances[k].part }));   // MW.178: whose each piece is
   return mesh;
 }
 
-export function asmScene(asm, builds, world, shown = null, cut = null) {
+export function asmScene(asm, builds, world, shown = null, cut = null, tangent = false) {   // tangent (MW.1136): keep the faces so tangent edges can be found
   const instances = asm.instances.filter((i) => builds.get(i.part)?.mesh && world.get(i.id));
   // MW.248: the parts' reference bodies are not drawn
   const drawn = new Map(builds);
   for (const [pid, p] of Object.entries(asm.parts || {})) { const b = builds.get(pid); if (b?.mesh && b.faceBody) drawn.set(pid, { ...b, mesh: exportMesh(p.part, b, { hidden: false }) }); }
-  const mesh = meshOf(instances, drawn, world, cut);
+  const mesh = meshOf(instances, drawn, world, cut, tangent);
   const moved = shown && instances.some((i) => shown.get(i.id) !== world.get(i.id));
-  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown, cut) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
+  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown, cut, tangent) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
 }
 
 /** 0.14 MW.178: the parts the assembly knows as standard screws, nuts and washers (marked as such, or from the standard parts). */
@@ -55,7 +56,10 @@ export const fastenerParts = (asm) => Object.entries(asm.parts || {}).filter(([,
 export function asmViewData(scene, drawing, M) {
   const mesh = drawing.cut ? { ...scene.mesh, cut: (viewId) => uncutFor(drawing.cut, viewId, scene.fasteners) } : scene.mesh;
   const data = meshViews(mesh, { M, section: drawing.section, drawing });
-  if (scene.shownMesh !== scene.mesh) data.views.iso = projectView(scene.shownMesh, meshEdges(scene.shownMesh), VIEWS.iso, { hidden: false });
+  if (scene.shownMesh !== scene.mesh) {
+    const info = meshEdges(scene.shownMesh), tangent = scene.shownMesh.triFace ? tangentSegments(scene.shownMesh, info) : null;   // MW.1136
+    data.views.iso = projectView(scene.shownMesh, info, VIEWS.iso, { hidden: false, tangent });
+  }
   data.threads = [];
   addStateLines(scene, drawing, data);
   return data;

@@ -14,11 +14,15 @@
  *   0.14 MW.146: a row's number and description fall back to the part's own Part number / Description fields when the assembly has
  *       none typed; row.props = { field name in lower case: words }, row.fields = [field name] (part-props.js).
  *   propColumns(rows) → the field names found on the placed parts, once each. bomCsv(rows, { columns: [name] }) adds them.
+ *   MW.1012: asm.bomExtra = [{ id: 'x1', qty, unit, number, name, description, supplier }] rows of your own for things that are not
+ *       modeled (at most 200; written only when there is one). bomRows(asm, builds, { extra: true }) appends them as { own: true, pid: 'x:x1' }.
+ *   sortRows(rows, { col, dir }) · filterRows(rows, words, columns) · viewRows(fastenerView(…), { text, columns, sort }) change only the
+ *       order and what is shown; item numbers are never changed.
  *   bomCsv(rows) → CSV text (RFC 4180: CRLF, fields with , " CR LF or edge spaces quoted, quotes doubled; text cells
  *       starting with = + - @ tab or CR get a leading ' so a spreadsheet does not run them as formulas; UTF-8 BOM).
  */
 import { MATERIALS as SIM } from './materials.js';
-import { fieldsOf, standardText, valueText, setValue } from './part-props.js';   // 0.14 MW.146
+import { fieldsOf, standardText, valueTextOf, setValue } from './part-props.js';   // 0.14 MW.146
 import { labelOf } from './asm-config-read.js';   // 0.14 MW.245
 import { outSet } from './asm-out.js';
 import { subPath, subById } from './asm-sub-read.js';   // 0.14 MW.373
@@ -129,7 +133,89 @@ export function leftOutItems(asm) {
   return out;
 }
 
-export function bomRows(asm, builds, { raw = false } = {}) {
+// ---------------------------------------------------------------- MW.1012: rows of your own (not modeled: grease, paint, fluids)
+export const MAX_EXTRA_ROWS = 200;
+export const EXTRA_TEXT = { unit: 12, number: 40, name: 120, description: 200, supplier: 60 };
+/** A quantity, 0 to 1e6 with up to 3 decimals, or null. Accepts what was typed (a comma as the decimal mark too). */
+function extraQty(v) {
+  const s = typeof v === 'string' ? v.trim().replace(',', '.') : v;
+  const n = typeof s === 'number' ? s : typeof s === 'string' && /^(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > 1e6 || Math.abs(n * 1000 - Math.round(n * 1000)) > 1e-6) return null;
+  return Math.round(n * 1000) / 1000;
+}
+/** Untrusted input (a file) → the rows that are well formed. */
+export function cleanExtra(raw) {
+  const out = [], ids = new Set();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_EXTRA_ROWS) break;
+    if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !/^x[1-9]\d{0,8}$/.test(r.id) || ids.has(r.id)) continue;
+    const qty = extraQty(r.qty);
+    if (qty === null || Object.keys(EXTRA_TEXT).some((k) => r[k] !== undefined && typeof r[k] !== 'string')) continue;
+    ids.add(r.id);
+    out.push({ id: r.id, qty, ...Object.fromEntries(Object.entries(EXTRA_TEXT).map(([k, max]) => [k, clean(r[k], max)])) });
+  }
+  return out;
+}
+/** → the new row. Throws when the list is full. */
+export function addExtra(asm) {
+  const list = asm.bomExtra || [];
+  if (list.length >= MAX_EXTRA_ROWS) throw new Error(t('mw1012.err.max', { max: MAX_EXTRA_ROWS }));
+  const row = { id: 'x' + (list.reduce((m, r) => Math.max(m, Number(r.id.slice(1)) || 0), 0) + 1), qty: 1, unit: '', number: '', name: '', description: '', supplier: '' };
+  asm.bomExtra = [...list, row];
+  return row;
+}
+/** → true when the row changed. Throws on a quantity that cannot be one (nothing changes). */
+export function setExtra(asm, id, field, value) {
+  const row = (asm.bomExtra || []).find((r) => r.id === id);
+  if (!row || (field !== 'qty' && !(field in EXTRA_TEXT))) return false;
+  const v = field === 'qty' ? extraQty(value) : clean(value, EXTRA_TEXT[field]);
+  if (v === null) throw new Error(t('mw1012.err.qty'));
+  if (row[field] === v) return false;
+  row[field] = v;
+  return true;
+}
+export function removeExtra(asm, id) {
+  const list = (asm.bomExtra || []).filter((r) => r.id !== id);
+  if (list.length) asm.bomExtra = list; else delete asm.bomExtra;
+}
+/** The rows of your own as parts-list rows, numbered on from `after`. */
+export const extraRows = (asm, after = 0) => (asm.bomExtra || []).map((r, i) => ({ own: true, pid: 'x:' + r.id, id: r.id, item: after + i + 1, qty: r.qty, unit: r.unit, number: r.number, name: r.name, description: r.description, supplier: r.supplier,
+  material: '', density: null, volume: null, massEach: null, massTotal: null, exact: true, fastener: '', inPatterns: 0 }));
+
+// ---------------------------------------------------------------- MW.1012: the order and the filter of the list shown
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const NUMERIC = new Set(['item', 'qty', 'massEach']);
+const cellOf = (r, col) => (col.startsWith('p:') ? propCell(r, col.slice(2)) : r[col]);
+/** A new array in the order asked for. Empty cells are last in both directions; equal cells keep the order they had. */
+export function sortRows(rows, { col, dir = 1 } = {}) {
+  if (!col) return [...rows];
+  const empty = (v) => v === null || v === undefined || v === '';
+  return [...rows].sort((a, b) => {
+    const x = cellOf(a, col), y = cellOf(b, col);
+    if (empty(x) || empty(y)) return (empty(x) ? 1 : 0) - (empty(y) ? 1 : 0);
+    const nx = Number(x), ny = Number(y);
+    const c = NUMERIC.has(col) || (Number.isFinite(nx) && Number.isFinite(ny)) && col.startsWith('p:') ? nx - ny : collator.compare(String(x), String(y));
+    return dir < 0 ? -c : c;
+  });
+}
+/** The rows where every word of `text` is in at least one shown cell. A row of your own with nothing typed yet always shows. */
+export function filterRows(rows, text, columns = []) {
+  const words = String(text ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...rows];
+  return rows.filter((r) => {
+    if (r.own && !r.number && !r.name && !r.description && !r.supplier) return true;
+    const cells = [r.item, r.qty, r.unit, r.number, r.name, r.description, r.supplier, r.material, ...columns.map((c) => propCell(r, c))].map((v) => String(v ?? '').toLocaleLowerCase());
+    return words.every((w) => cells.some((c) => c.includes(w)));
+  });
+}
+/** What the panel and its CSV show of a fastenerView: filtered and sorted, inside each group while fasteners are grouped. → { rows, from } */
+export function viewRows({ rows, from }, { text = '', columns = [], sort = null } = {}) {
+  const groups = from >= 0 ? [rows.filter((r) => !r.own && !r.fastener), rows.filter((r) => !r.own && r.fastener), rows.filter((r) => r.own)] : [rows];
+  const out = groups.map((g) => sortRows(filterRows(g, text, columns), sort || {}));
+  return { rows: out.flat(), from: from >= 0 && out[1].length ? out[0].length : -1 };
+}
+
+export function bomRows(asm, builds, { raw = false, extra = false } = {}) {
   const rows = [], byPid = new Map(), gone = outSet(asm);   // 0.14 MW.493: a part a configurations row leaves out is not listed (nor weighed)
   const L = raw ? { gone: new Set(), one: new Map(), lines: [], keyOf: new Map() } : listing(asm);   // 0.14 MW.373 (raw: every part, marks ignored)
   const lineRows = new Map();
@@ -162,7 +248,7 @@ export function bomRows(asm, builds, { raw = false } = {}) {
       const mixed = ownBodies(p, builds?.get(inst.part));   // MW.798
       const density = mixed ? mixed.density : p.material ? p.material.density : null;
       const own = fieldsOf(p.part);
-      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: p.description || standardText(p.part, 'description'), supplier: p.supplier || '', material: mixed ? mixed.names.join(' + ') : p.material ? p.material.name : '', density: mixed && mixed.names.length > 1 ? null : density, ...(mixed ? { weighed: density } : {}), volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueText(x)])) } : {}) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
+      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: p.description || standardText(p.part, 'description'), supplier: p.supplier || '', material: mixed ? mixed.names.join(' + ') : p.material ? p.material.name : '', density: mixed && mixed.names.length > 1 ? null : density, ...(mixed ? { weighed: density } : {}), volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueTextOf(p.part, x)])) } : {}) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
       byPid.set(inst.part, r); rows.push(r);
     }
     r.qty++; r.off = (r.off || 0) + off;
@@ -171,6 +257,7 @@ export function bomRows(asm, builds, { raw = false } = {}) {
   // MW.782: a line with cut copies weighs what they weigh together; Mass each is their average
   for (const r of rows) { if (r.off && r.massEach !== null) r.massEach -= massOf(r.off / r.qty, r.weighed ?? r.density); delete r.off; delete r.weighed; }
   for (const r of rows) { delete r.first; r.massTotal = r.massEach === null ? null : r.massEach * r.qty; }
+  if (extra && !raw) rows.push(...extraRows(asm, rows.length));
   return rows;
 }
 
@@ -181,8 +268,8 @@ export function bomRows(asm, builds, { raw = false } = {}) {
  */
 export function fastenerView(rows, mode = '') {
   if (mode !== 'group' && mode !== 'omit') return { rows, from: -1, left: 0 };
-  const plain = rows.filter((r) => !r.fastener), fast = rows.filter((r) => r.fastener);
-  const out = (mode === 'omit' ? plain : [...plain, ...fast]).map((r, i) => ({ ...r, item: i + 1 }));
+  const plain = rows.filter((r) => !r.fastener && !r.own), fast = rows.filter((r) => r.fastener), own = rows.filter((r) => r.own);   // MW.1012: rows of your own stay last
+  const out = (mode === 'omit' ? [...plain, ...own] : [...plain, ...fast, ...own]).map((r, i) => ({ ...r, item: i + 1 }));
   return { rows: out, from: mode === 'group' && fast.length ? plain.length : -1, left: mode === 'omit' ? fast.reduce((s, r) => s + r.qty, 0) : 0 };
 }
 
@@ -200,10 +287,11 @@ export const propCell = (row, name) => row.props?.get(name.toLowerCase()) ?? '';
  */
 const fieldNamed = (part, name) => fieldsOf(part).find((f) => f.name.toLowerCase() === String(name).toLowerCase()) || null;
 const asValue = (f, raw) => (f.kind === 'yesno' ? (raw === true || raw === 'yes') : raw);
-export const propField = (part, name) => fieldNamed(part, name);
+export const propField = (part, name) => { const f = fieldNamed(part, name); return f?.kind === 'formula' ? null : f; };   // MW.1021: a worked-out one is shown, not typed
 export function checkPropValue(part, name, raw) {
   const f = fieldNamed(part, name);
   if (!f) throw new Error(t('mw553.err.gone', { name }));
+  if (f.kind === 'formula') throw new Error(t('pprops.err.formula_typed', { name: f.name }));
   const probe = { props: { fields: structuredClone(fieldsOf(part)) } };
   return setValue(probe, f.id, asValue(f, raw)).value;
 }
@@ -211,6 +299,7 @@ export function checkPropValue(part, name, raw) {
 export function setPropValue(part, name, raw) {
   const f = fieldNamed(part, name);
   if (!f) throw new Error(t('mw553.err.gone', { name }));
+  if (f.kind === 'formula') throw new Error(t('pprops.err.formula_typed', { name: f.name }));
   const was = JSON.stringify([f.value, f.stale]);
   setValue(part, f.id, asValue(f, raw));
   return JSON.stringify([f.value, f.stale]) !== was;
@@ -233,14 +322,16 @@ export const checkCells = (r) => (r.check ? [r.check.cls, r.check.torque === nul
 
 export function bomCsv(rows, { fastenersFrom = -1, columns = [] } = {}) {
   const withCheck = rows.some((r) => r.check);
-  const lines = [[...BOM_HEADER, ...columns, ...(withCheck ? CHECK_HEADER : [])].map((h) => csvCell(h)).join(',')];
-  const blank = [...columns, ...(withCheck ? CHECK_HEADER : [])].map(() => '');
+  const withUnit = rows.some((r) => r.own && r.unit);   // MW.1012: last, so the other columns stay where they were
+  const lines = [[...BOM_HEADER, ...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? ['Unit'] : [])].map((h) => csvCell(h)).join(',')];   // i18n-ignore: CSV column header (file content)
+  const blank = [...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? [''] : [])].map(() => '');
   for (const [n, r] of rows.entries()) {
     if (n === fastenersFrom) lines.push(['', '', '', csvCell('Fasteners'), '', '', '', '', '', '', '', ...blank].join(','));   // i18n-ignore: file content, like BOM_HEADER
     lines.push([csvCell(r.item, { text: false }), csvCell(r.qty, { text: false }), csvCell(r.number), csvCell(r.name), csvCell(r.description), csvCell(r.supplier), csvCell(r.material),
-      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }), ...columns.map((c) => csvCell(propCell(r, c), { text: !/^-?[\d.]+(e[+-]?\d+)?$/i.test(propCell(r, c)) })), ...(withCheck ? checkCells(r).map((v, k) => csvCell(v, { text: k !== 1 })) : [])].join(','));
+      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }), ...columns.map((c) => csvCell(propCell(r, c), { text: !/^-?[\d.]+(e[+-]?\d+)?$/i.test(propCell(r, c)) })), ...(withCheck ? checkCells(r).map((v, k) => csvCell(v, { text: k !== 1 })) : []), ...(withUnit ? [csvCell(r.unit || '')] : [])].join(','));
   }
-  const total = rows.every((r) => r.massTotal !== null) && rows.length ? rows.reduce((s, r) => s + r.massTotal, 0) : null;
-  lines.push(['', csvCell(rows.reduce((s, r) => s + r.qty, 0), { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(total), { text: false }), ...blank].join(','));
+  const parts = rows.filter((r) => !r.own);   // MW.1012: rows of your own are not weighed or counted
+  const total = parts.every((r) => r.massTotal !== null) && parts.length ? parts.reduce((s, r) => s + r.massTotal, 0) : null;
+  lines.push(['', csvCell(parts.reduce((s, r) => s + r.qty, 0), { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(total), { text: false }), ...blank].join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }

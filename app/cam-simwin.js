@@ -77,7 +77,7 @@ const freeObject = (o) => o.traverse((x) => { x.geometry && x.geometry.dispose()
  *   key(): a string that changes when the operations change,
  *   rerun(): Promise (make the toolpaths and the simulation again, the newest request wins),
  *   place(): saved place, save(place) }
- * → { close(), update(), isOpen() }
+ * → { close(), update(), isOpen(), refresh() }   (refresh: take the machine table again, 0.16 MW.1036)
  */
 export function openSimWindow(host, io) {
   const { el, THREE } = host;
@@ -138,11 +138,29 @@ export function openSimWindow(host, io) {
     renderer.render(scene, camera);
   };
   const dispose = (o) => { if (!o) return; scene.remove(o); freeObject(o); };
-  let redLines = null, fixtureMesh = null;
+  let redLines = null, fixtureMesh = null, machineObj = null;
+  /** 0.16 MW.1036: the machine's table (gray, a little see-through) and travel box (thin line), kept apart from the stock so the switch can change them alone. */
+  const buildMachine = () => {
+    dispose(machineObj); machineObj = null;
+    const m = snap && snap.machine;
+    if (m) {
+      const g = new THREE.Group(), tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.BufferAttribute(m.table.pos, 3));
+      tg.setIndex(new THREE.BufferAttribute(m.table.idx, 1));
+      tg.computeVertexNormals();
+      const tm = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: '#9aa1ab', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      tm.renderOrder = -1;
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.BufferAttribute(m.lines, 3));
+      g.add(tm, new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#7d8794' })));
+      machineObj = g; scene.add(g);
+    }
+    canvas.dataset.machtable = machineObj ? '1' : '';
+  };
   /** The scene from the snapshot: the stock colored against the model, the path cut so far, the tool. */
   const build = () => {
     if (!renderer) return;
-    dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); fixtureMesh = null; stockMesh = trail = toolMesh = redLines = null; sideMeshes = [];
+    dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); fixtureMesh = null; buildMachine(); stockMesh = trail = toolMesh = redLines = null; sideMeshes = [];
     if (!snap) { paint(); return; }
     const meshOf = (g) => {
       const geo = new THREE.BufferGeometry();
@@ -302,7 +320,7 @@ export function openSimWindow(host, io) {
     if (closed) return;
     closed = true; stop(); cancelAnimationFrame(painting);
     if (ro) ro.disconnect();
-    if (renderer) { dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); renderer.dispose(); }
+    if (renderer) { dispose(stockMesh); sideMeshes.forEach(dispose); dispose(trail); dispose(toolMesh); dispose(redLines); dispose(fixtureMesh); dispose(machineObj); renderer.dispose(); }
     const r = root.getBoundingClientRect();
     io.save({ open: !!keepOpenFlag, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
     root.remove();
@@ -311,5 +329,5 @@ export function openSimWindow(host, io) {
   root.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(false); });
 
   build(); say(); showFacts(); showAt(); showMark(); update();
-  return { close, update, isOpen: () => !closed, root };
+  return { close, update, isOpen: () => !closed, root, refresh: () => { if (closed || !snap) return; const d = io.data(); if (d) { snap.machine = d.machine; buildMachine(); paint(); } } };
 }

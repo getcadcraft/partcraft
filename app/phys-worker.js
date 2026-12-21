@@ -149,8 +149,8 @@ export function estaticSolve(job, ctx = { progress() {}, transfer() {} }) {
   const r = ES.solveElectrostatic(mesh, { region: mesh.region, epsr: job.epsr || {}, conductors: job.conductors || [], outer: job.outer || 'ground', axisym: !!job.axisym });
   const forces = (job.contours || []).map((c) => ({ id: c.id, region: c.region, ...ES.maxwellForce(mesh, r, (x, y) => x > c.box[0] && x < c.box[2] && y > c.box[1] && y < c.box[3], !!job.axisym) }));
   const out = { kind: 'estatic', stats: mesh.stats, C: r.C, Cindex: r.Cindex, Cfull: r.Cfull, volts: r.volts, floating: r.floating, charge: r.charge, energy: r.energy, peak: r.peak, elementPeak: r.elementPeak, forces,
-    mesh: { nodes: mesh.nodes, tris: mesh.tris, region: mesh.region }, V: Float32Array.from(r.V), E: { x: Float32Array.from(r.Ex), y: Float32Array.from(r.Ey), mag: Float32Array.from(r.Emag) }, ms: Date.now() - t0 };
-  ctx.transfer && ctx.transfer(out.mesh.nodes.buffer, out.mesh.tris.buffer, out.mesh.region.buffer, out.V.buffer, out.E.x.buffer, out.E.y.buffer, out.E.mag.buffer);
+    mesh: { nodes: mesh.nodes, tris: mesh.tris, region: mesh.region }, V: Float32Array.from(r.V), E: { x: Float32Array.from(r.Ex), y: Float32Array.from(r.Ey), mag: Float32Array.from(r.Emag) }, surf: Float64Array.from(r.surfList), ms: Date.now() - t0 };
+  ctx.transfer && ctx.transfer(out.mesh.nodes.buffer, out.mesh.tris.buffer, out.mesh.region.buffer, out.V.buffer, out.E.x.buffer, out.E.y.buffer, out.E.mag.buffer, out.surf.buffer);
   return out;
 }
 

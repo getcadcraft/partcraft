@@ -549,6 +549,7 @@ function orient(P, I) {
     shellTris.push(list);
   }
   // signed volume of each shell (about its own first point, so far-off coordinates keep their digits)
+  const negative = [];
   for (const list of shellTris) {
     const o = I[list[0] * 3];
     const ox = P[o * 3], oy = P[o * 3 + 1], oz = P[o * 3 + 2];
@@ -560,8 +561,35 @@ function orient(P, I) {
       const cx = P[c * 3] - ox, cy = P[c * 3 + 1] - oy, cz = P[c * 3 + 2] - oz;
       vol += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     }
-    if (vol < 0) for (const t of list) flipT(t);
+    if (vol < 0) negative.push(list);
   }
+  // 0.16 MW.1086: a closed piece with negative volume that lies inside another piece is a hollow (a cavity): its faces already point
+  // out of the material, so it is left as it came. A ray from the middle of one of its faces meets the other pieces an odd number of times.
+  const hollowOf = (list) => {
+    if (shells < 2 || negative.length > 50 || nt * negative.length > 2e7) return false;
+    const mine = new Set(list);
+    let t0 = list.find((t) => I[t * 3] !== I[t * 3 + 1] && I[t * 3 + 1] !== I[t * 3 + 2] && I[t * 3] !== I[t * 3 + 2]);
+    if (t0 === undefined) return false;
+    const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], A = pt(I[t0 * 3]), B = pt(I[t0 * 3 + 1]), C = pt(I[t0 * 3 + 2]);
+    const o = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3], d = [0.000123, 0.000457, 1];
+    let hits = 0;
+    for (let t = 0; t < nt; t++) {
+      if (mine.has(t)) continue;
+      const a = pt(I[t * 3]), b = pt(I[t * 3 + 1]), c = pt(I[t * 3 + 2]);
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+      const det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+      if (Math.abs(det) < 1e-18) continue;
+      const f = 1 / det, sv = [o[0] - a[0], o[1] - a[1], o[2] - a[2]], u = f * (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]);
+      if (u < 0 || u > 1) continue;
+      const q = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+      const v = f * (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]);
+      if (v < 0 || u + v > 1) continue;
+      if (f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) > 1e-9) hits++;
+    }
+    return hits % 2 === 1;
+  };
+  for (const list of negative) if (!hollowOf(list)) for (const t of list) flipT(t);
   let flipped = 0;
   for (let t = 0; t < nt; t++) flipped += turned[t];
   return { flipped, shells };

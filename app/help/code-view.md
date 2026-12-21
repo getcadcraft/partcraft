@@ -24,6 +24,10 @@ Type in the text. After a short pause the part is rebuilt, and the whole change 
 - With nothing waiting to be applied, Ctrl+Z in the text is the app's Undo.
 - If the model changes while your text has not been applied, your text is kept; {{ui:Reload from model}} drops it.
 
+## Text and linked patterns
+
+A sketch's text and its linked patterns are lines of the sketch: `text t1 "FRONT" sans 10 5, 20 [align center]` and `pattern n1 linear 5 20, 0 of l1 p1 p2 -> l2 p3 p4 | …`. Change the words, the font, the size or where it sits and the letters are made again when the change is applied; one {{ui:Undo}} brings the old words back. The outlines of the letters are not shown in the panel (they are data the app keeps and puts back). In a pattern you can change the step, the center, the angle or the path in the text, and the copies follow. A changed count is refused with a note: change the count in the pattern's own dialog. The line formats are in [Scripts and the command line](topic:scripts-and-cli).
+
 ## Comments
 
 A line starting with `#` is a comment. Comments and blank lines are kept with the step they stand above (or inside), stay there when the step is changed with the mouse, and are saved in the part file.

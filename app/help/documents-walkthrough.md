@@ -3,7 +3,7 @@ title: Documents and revisions (the vault)
 summary: A step-by-step walk through one real job: put a project folder of parts and assemblies under control, check a part out, change it, check it in with a note, release it, see what uses it and the bill of materials, what a second person sees while it is locked, and how it works with cloud folders.
 section: tasks
 order: 118
-keywords: move to folder, move files, copy to another project, copy files, new folder, select several, organize, back up, backup, restore, zip, copy of the project, archive, archived, put away, bring back, find a file, search, filter, vault, documents, walkthrough, tutorial, check out, check in, revision, release, approve, lock, history, where used, bill of materials, bom, assembly, cloud folder, project folder, two people, shared folder
+keywords: project policy, design policy, project defaults, team defaults, required settings, move to folder, move files, copy to another project, copy files, new folder, select several, organize, back up, backup, restore, zip, copy of the project, archive, archived, put away, bring back, find a file, search, filter, vault, documents, walkthrough, tutorial, check out, check in, revision, release, approve, lock, history, where used, bill of materials, bom, assembly, cloud folder, project folder, two people, shared folder, file list, list of files, file register, csv, spreadsheet
 ---
 
 ## What you will do
@@ -104,6 +104,16 @@ With a project folder chosen, the panel can put the whole folder into one zip an
 
 If the folder already holds a different history, the history in the backup is left out, so two histories are never mixed. A zip with a path that would leave the folder is refused as a whole. A backup can hold up to 1 GB and 60,000 files; a larger folder gets a message and no zip. Restore reads the uncompressed zips that {{ui:Back up folder…}} writes: a zip that was unpacked and packed again with compression is refused. A cloud folder has no backup button. In the desktop apps an empty folder is not recreated by a restore.
 
+## Save a list of the files
+
+*In the lab, 0.16.*
+
+With a project folder chosen, {{ui:Save file list…}} saves `<folder>-files-YYYY-MM-DD.csv`: a file register with one line for every file in the folder and its subfolders, to open in a spreadsheet. A vault is not needed; a cloud folder has no such button.
+
+The columns are Name, Folder, Kind, Size (bytes), Last changed, Added to Documents, Revision, State, Checked out by, Note, Objects and Sheets. Dates are in your computer's local time. The `.ccvault` folder and lock files are not listed. A file the vault tracks shows its revision, state, who holds it, and the note of its last revision, and archived files are listed with the state archived; a file that is not tracked leaves those cells empty. **Added to Documents** is the time of the file's first revision; it is empty for a file with no history, because the first-made time of a file is not known here.
+
+**Objects** is filled for PartCraft's own files: the number of steps in a part's history, or the number of placed parts in an assembly. **Sheets** stays empty for them. A file that cannot be read, or one over 20 MB, still has its line, with those cells empty, and the notice says how many were not read. A name or note that starts with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet does not run it as a formula. The file starts with a byte order mark so accents and other letters read right. Some folders in desktop apps give no size or time; those cells are then empty.
+
 ## Move files into a folder
 
 *In the lab, 0.15.*
@@ -142,6 +152,8 @@ Limits: the folder you copy from needs a vault (Documents history), and you cann
 Now check the file out again, and ask Ben to open the same project folder on his computer and open the panel. On the file's row he sees **Checked out by Ana on** your computer **since** the time, and no {{ui:Check out}} button. If he tries anyway the vault refuses: the lock is a file the system will not make twice, so two people cannot both hold the file, even in the same split second, when the folder is on disk in Studio. (In a browser the folder only allows a best effort, and the panel says so under **Folder**.)
 
 If Ana is away and Ben needs the file, {{ui:Break check-out}} frees it. He must type a reason; it goes in the log with whose check-out it was. When the project lists admins, only they can. A check-out older than the stale limit (14 days by default) is marked *a long time*. After the break, Ana's late check-in is refused, so the two of you cannot overwrite each other.
+
+A project folder can also carry a design policy: new designs start in the folder's units, material and clearance, and in the required mode a design that differs is flagged when opened and at check-in. See [A policy for a project folder](topic:settings#a-policy-for-a-project-folder).
 
 ## 8. Cloud folders
 

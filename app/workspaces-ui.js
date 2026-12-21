@@ -24,12 +24,14 @@ import { createContinuity } from './continuity-ui.js';   // 0.15 MW.641
 import { createCompare } from './compare-ui.js';   // 0.14 MW.147: Compare with a file
 import * as WS from './workspaces.js';
 import { createStackup } from './stackup-ui.js';
+import { createMeasurer } from './stack-follow-ui.js';   // 0.16 MW.1128: a stack link's size follows its part's drawing
 import { createMotion } from './motion-ui.js';
 import { createTraces } from './trace-ui.js';   // 0.14 MW.262: kept motion paths
 import * as A from './assembly.js';
 import { createContact } from './asm-contact-ui.js';
 import { createSlow } from './asm-slow-ui.js';   // 0.13 MW.119: What makes it slow?
 import { createClearance } from './asm-clearance-ui.js';   // 0.14 MW.174: Clearance check
+import { createNear } from './asm-near-ui.js';   // 0.16 MW.1196: Find nearby
 import { createSimplify } from './asm-simplify-ui.js';   // 0.14 MW.154: Simplified copy
 import { createEnvelope } from './asm-envelope-ui.js';   // 0.15 MW.632: Envelope body
 import { createFasteners } from './asm-fasteners-ui.js';   // 0.14 MW.142: Find fasteners
@@ -105,6 +107,7 @@ export function mountWorkspaceUi(ctx) {
   ST.notes = createNotes({   // 0.13 MW.65: numbered notes pinned to the part
     view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools,
     part: () => ST.part, regen: () => ST.regen, named: () => !!(ST.regen?.exact || ST.regen?.named), inModel: () => ST.mode === 'model',
+    showFeature: (id) => ST.noteReveal?.feature(id), showParam: (name) => ST.noteReveal?.param(name), showBody: (id) => ST.noteReveal?.body(id),   // 0.16 MW.1148: a click on a note about one of them shows it
     author: () => settings.noteAuthor || '',
     // 0.15 MW.604: a small picture of the 3D view as it stands (a JPEG, 480 px on the long side), kept on a note when the person ticks it
     shot: () => { try { return ST.view.frame((c) => { const k = Math.min(1, 480 / Math.max(c.width, c.height)), p = document.createElement('canvas'); p.width = Math.max(1, Math.round(c.width * k)); p.height = Math.max(1, Math.round(c.height * k)); const g = p.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, p.width, p.height); g.drawImage(c, 0, 0, p.width, p.height); return p.toDataURL('image/jpeg', 0.7); }); } catch { return ''; } },
@@ -214,7 +217,10 @@ export function mountWorkspaceUi(ctx) {
     color: (tok) => { const v = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(v); const n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; },
   });
   // Tolerance stack-ups (0.6 LC.18, stackup-ui.js): Assembly › Stack-up, a card over the stage; edits are assembly undo steps
+  const stackMeasure = createMeasurer({ M: () => ST.M, exact: () => ST.useExact, again: () => ST.stackup?.active && ST.stackup.refresh(),
+    partOf: (id) => { const i = ST.asm && instById(id); return i ? ST.asm.parts[i.part]?.part : null; }, buildOf: (id) => { const i = ST.asm && instById(id); return i ? ST.asmBuilds.get(i.part) : null; } });
   ST.stackup = createStackup({
+    measureOf: (inst, dim) => stackMeasure.measureOf(inst, dim),
     el, btn, view: ST.view, THREE, stage: ui.gl.parentElement, tokens, status,
     asm: () => (ST.mode === 'assembly' ? ST.asm : null), world: () => ST.asmPlace?.world || new Map(),
     instName: (id) => (ST.asm && instById(id)?.name) || '', partOf: (id) => { const i = ST.asm && instById(id); return i ? ST.asm.parts[i.part]?.part : null; },
@@ -289,6 +295,20 @@ export function mountWorkspaceUi(ctx) {
     only: () => { const s = ST.asm && ST.clashSet && (ST.asm.contactSets || []).find((x) => x.id === ST.clashSet); return s ? new Set(ST.asm.contactSets && s.parts ? s.parts : ST.asm.instances.map((i) => i.id)) : null; },   // 0.14 MW.448: "Only parts of" a contact set
     copyText: async (text) => { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } },
   });
+  // Find nearby (0.16 MW.1196, asm-near-ui.js): a card over the stage that only reads
+  ST.asmNear = createNear({
+    el, btn, stage: ui.gl.parentElement, status, view: ST.view, THREE,
+    asm: () => (ST.mode === 'assembly' ? ST.asm : null), builds: () => ST.asmBuilds, world: () => ST.asmPlace?.world, M: () => ST.M,
+    shown: (world) => (ST.asmTools ? ST.asmTools.displayWorld(world) : world),
+    instName: (id) => (ST.asm && instById(id)?.name) || '',
+    selectPair: (pair) => {
+      const had = !!ST.asmPair;
+      ST.asmPair = pair;
+      if (pair) { ST.asmSel = null; ST.jointPick = null; renderAll(); highlightAsm(); } else if (had) queueMicrotask(() => renderAll());
+    },
+    selectedPart: () => (ST.asmSel?.kind === 'inst' ? ST.asmSel.id : null),
+    selectedElsewhere: () => !!(ST.asmSel || ST.jointPick),
+  });
   // Find fasteners (0.14 MW.142, asm-fasteners-ui.js): a card over the stage; only Accept and a hand mark change the assembly
   ST.asmFasteners = createFasteners({
     el, btn, stage: ui.gl.parentElement, status,
@@ -351,7 +371,7 @@ export function mountWorkspaceUi(ctx) {
     cuts: () => ST.cuts,   // MW.782: exports take the cut copies
     idle: () => ST.mode === 'assembly' && !ST.jointPick && !document.querySelector('dialog[open], .modal.show'),   // 0.14 MW.556: Follow the file may rebuild now
     openDrawing: () => ctx.openAsmDrawing(), exportDrawingSheet: async () => { await ctx.openAsmDrawing(); if (ST.asmDraw?.active) await ctx.exportDrawing(); },   // ORS4.14: the assembly drawing
-    get asm() { return ST.asm; }, get builds() { return ST.asmBuilds; }, get place() { return ST.asmPlace; },
+    get asm() { return ST.asm; }, get builds() { return ST.asmBuilds; }, get place() { return ST.asmPlace; }, M: () => ST.M,   // 0.16 MW.1034: Slide until it touches
     useExact: () => ST.useExact, status, download, ask, bed: () => settings.bed || null,   // 0.14 MW.442: the printer's build volume
     computeWorker: (modules, opts) => host.computeWorker(modules, opts),   // 0.14 MW.442: Pack in a volume runs in a worker
     commitAsm, showInstances: () => { if (ST.asm && ST.asmPlace) showInstances(); }, renderAll,
@@ -371,6 +391,20 @@ export function mountWorkspaceUi(ctx) {
     /** One undo step on the part: fn() changes host.part. rebuild false = data only (studies), no kernel run. */
     commit: (label, fn, { rebuild: rb = true } = {}) => { if (rb) return commit(label, fn); hist.push(ST.part, label); const r = fn(); ST.dirty = true; renderAll(); return r; },
     buildPart,   // a copy of the part built with the kernel in use (design studies)
+    /** 0.16 MW.1106: where the history stands (and whether the file was marked changed) before a step the person may cancel as a whole. */
+    mark: () => ({ depth: hist.undoStack.length, dirty: ST.dirty }),
+    /** Take every step since the mark back (as if never made: no redo left, the changed mark as it was). false when the history moved past it. */
+    rollback: (m) => {
+      if (!m) return false;
+      if (hist.undoStack.length < m.depth) return false;
+      while (hist.undoStack.length > m.depth) { const u = hist.undo(ST.part); if (!u) break; ST.part = u.part; }
+      hist.redoStack.length = 0;
+      ST.dirty = m.dirty;
+      ST.problemsSync?.(); rebuild(); renderAll();
+      ST.dirty = m.dirty;
+      built().then(() => { ST.dirty = m.dirty; });   // the rebuild's own bookkeeping is not a change of the file
+      return true;
+    },
     refreshProblems: () => ST.problemsSync?.(),
     markDirty: () => { ST.dirty = true; },   // data kept outside the part's undo (the Surfaces patch set)
     study: (key) => P.study(ST.part, key),

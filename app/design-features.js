@@ -123,6 +123,8 @@ export function refDeps(r, add, nameFeatures) {
   if (r.kind === 'face' && r.name) nameFeatures(r.name).forEach(add);
   if (r.kind === 'line' || r.kind === 'sketch') add(r.sketch);
   if (r.kind === 'vertex') refDeps(r.edge, add, nameFeatures);
+  if (r.kind === 'normal') refDeps(r.face, add, nameFeatures);   // 0.16 MW.1191: an extrude's Direction: Normal to a face
+  if (r.kind === 'points') { refDeps(r.a, add, nameFeatures); refDeps(r.b, add, nameFeatures); }   // ... Through two points
   if (Array.isArray(r.faces) && r.faces.every((n) => typeof n === 'string')) r.faces.forEach((n) => nameFeatures(n).forEach(add));   // EdgeRef
   if (typeof r.name === 'string' && !r.kind) nameFeatures(r.name).forEach(add);                                                        // FaceRef
   if (!r.kind && typeof r.sketch === 'string') add(r.sketch);                                                                           // PathItem / section
@@ -306,7 +308,7 @@ export function readDesign(f, g, c) {
       need(f.regions === undefined || f.regions === null || (Array.isArray(f.regions) && f.regions.length <= 200 && f.regions.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v)))), 'model.file.bad.the_picked_regions');
       const extra = { upto: opt(f.upto, (p) => c.readPlane(p, c.ids, c.types), 'model.file.in.the_face_it_goes_up_to'), vertex: opt(f.vertex, R.pointRef, 'model.file.in.its_vertex'),
         offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, taper2: f.taper2 ?? null, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null, twist: f.twist ?? 0,
-        dir: opt(f.dir, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false };   // 0.14 MW.549
+        dir: opt(f.dir, (a) => (a && a.kind === 'normal' ? { kind: 'normal', ...(a.face ? { face: R.faceRef(a.face) } : {}) } : a && a.kind === 'points' ? { kind: 'points', ...(a.a ? { a: R.pointRef(a.a) } : {}), ...(a.b ? { b: R.pointRef(a.b) } : {}) } : c.readDir(a, c.ids, c.types)), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false };   // 0.14 MW.549; 0.16 MW.1191: normal to a face, through two points
       // only written back when used, so an old part reads back byte-for-byte the same
       for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v) !== JSON.stringify(EXTRUDE_EXTRA[k])) g[k] = v;
       readStart(f, g, c);
@@ -411,6 +413,8 @@ export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'f
 /** 0.14 MW.226: a twist on an extrude or a sweep (an older reader would build it straight). */
 /** 0.14 MW.549: an extrude or cut along a line (an older reader would build it square to the sketch). */
 export const usesExtrudeDir = (part) => part.features.some((f) => f.type === 'extrude' && !!f.dir);
+/** 0.16 MW.1191: a direction normal to a face or through two points (an older reader would not find the line and fail the step). */
+export const usesExtrudeDirTaken = (part) => part.features.some((f) => f.type === 'extrude' && (f.dir?.kind === 'normal' || f.dir?.kind === 'points'));
 /** 0.14 MW.536: a sweep whose path is a Helix feature (an older reader would not know the field and build the sweep along nothing). */
 export const usesSweepCurve = (part) => part.features.some((f) => f.type === 'sweep' && (f.path || []).some((it) => typeof it.curve === 'string'));   // 0.16 MW.943
 export const usesSweepHelix = (part) => part.features.some((f) => f.type === 'sweep' && !!f.helix);

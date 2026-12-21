@@ -15,7 +15,7 @@ import { THREE } from './view3d.js';
 import * as V from './vec.js';
 import * as P from './part.js';
 import { linkOf } from './params-part.js';
-import { DEFORM_AMOUNT, deformProblem } from './deform-body.js';
+import { DEFORM_AMOUNT, deformProblem, bendByRadius, syncBend } from './deform-body.js';
 import { deformPreview } from './deform-mesh.js';
 import { t } from './i18n.js';
 
@@ -62,7 +62,7 @@ export class DeformHandles {
     const f = c.f, m = [], k = this.clampS(c, f.hi), j = this.clampS(c, f.lo), a = f.amount;
     if (this.free(c, 'lo')) m.push({ key: 'lo', p: this.at(c, j) });
     if (this.free(c, 'hi')) m.push({ key: 'hi', p: this.at(c, k) });
-    if (this.free(c, 'amount')) {
+    if (this.free(c, 'amount') && !bendByRadius(f)) {   // 0.16 MW.1094: a bend by radius has no amount marker (its radius is typed or picked); From and To keep the radius
       let p;
       if (TURNS.includes(f.kind)) { const r = a * Math.PI / 180; p = V.add(this.at(c, k), V.mul(V.add(V.mul(c.u0, Math.cos(r)), V.mul(c.w, Math.sin(r))), c.R * 1.25)); }
       else if (f.kind === 'taper') p = this.at(c, k, c.R * a);
@@ -194,7 +194,7 @@ export class DeformHandles {
     const swallow = (ev) => { ev.stopImmediatePropagation(); ev.preventDefault(); };   // the click that ends a drag picks nothing
     this.view.canvas.addEventListener('click', swallow, { capture: true, once: true });
     setTimeout(() => this.view.canvas.removeEventListener('click', swallow, { capture: true }), 400);
-    if (now !== old) this.commit(t(key === 'amount' ? 'deform.undo.amount' : 'deform.undo.limits'), () => { f[key] = now; });
+    if (now !== old) this.commit(t(key === 'amount' ? 'deform.undo.amount' : 'deform.undo.limits'), () => { f[key] = now; syncBend(f); });
     else { this.rebuild(); this.renderAll(); }
     this.built().then(() => {
       const r = this.ST.regen.results.get(f.id);

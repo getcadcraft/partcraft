@@ -8,7 +8,7 @@ import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import * as P from './part.js';
 import * as E from './edgeprofile.js';
-import { cutTools } from './edgeprofile-mesh.js';
+import { cutTools, addTools } from './edgeprofile-mesh.js';
 
 const fmt = (v) => String(+(+v).toFixed(3));
 const SVG = 'http://www.w3.org/2000/svg';
@@ -30,6 +30,27 @@ export function sectionDrawing(bit, depth) {
 }
 
 export function edgeprofileRows(f, grid, out, { field, selectInput, numInput, check, set, ctx }) {
+  // 0.16 MW.1112: Outward adds a foot or brim (Cove or Wedge) instead of cutting; the bit library and the depth are not used
+  grid.push(check(t('edgeprofile.ui.outward'), f.outward === true, (v) => set(t('edgeprofile.undo.outward'), (g) => {
+    if (v) { g.outward = true; g.depth = 0; if (!E.OUTWARD_KINDS.includes(g.bit.kind)) g.bit = E.cleanBit({ kind: 'cove', ...E.BIT_DEFAULT_SIZES.cove }); } else delete g.outward;
+  })));
+  if (f.outward === true) {
+    const shape = selectInput([['cove', t('edgeprofile.kind.cove')], ['chamfer', t('edgeprofile.ui.outward_wedge')]], f.bit.kind, (v) => set(t('edgeprofile.undo.outward'), (g) => {
+      g.bit = E.cleanBit(v === 'cove' ? { kind: 'cove', ...E.BIT_DEFAULT_SIZES.cove, r: 5 } : { kind: 'chamfer', a: 45, h: 5 });
+    }));
+    shape.dataset.epOutwardShape = f.id;
+    grid.push(...field(t('edgeprofile.ui.outward_shape'), shape));
+    for (const n of E.BIT_KINDS[f.bit.kind]) {
+      const inp = numInput(f.bit[n] ?? 0, (v) => set(t('edgeprofile.undo.size'), (g) => { g.bit = { ...g.bit, [n]: v, name: '' }; delete g.bit.id; }), { min: 0.001, max: n === 'a' ? 85 : 10000, key: null });
+      inp.dataset.epSize = n;
+      grid.push(...field(n === 'a' ? t('edgeprofile.ui.outward_angle') : E.sizeLabel(f.bit.kind, n), inp));
+    }
+    grid.push(check(t('edgeprofile.ui.flip'), f.flip === true, (v) => set(t('edgeprofile.undo.flip'), (g) => { g.flip = v; })));
+    grid.push(el('span', { className: 'k' }, t('edgeprofile.ui.edges')), el('span', { className: 'v' }, String(f.edges.length)));
+    if (ctx.mode === 'pick' && ctx.editing === f.id && f.edges.length) out.push(el('p', { className: 'pc-note', dataset: { epPreview: '' } }, t('edgeprofile.ui.preview')));
+    out.push(el('p', { className: 'pc-note' }, t('edgeprofile.ui.outward_note')));
+    return;
+  }
   const bits = E.savedBits();
   const hit = bits.find((b) => E.sameShape(b, f.bit) && b.name === f.bit.name);
   const opts = bits.map((b) => [b.id, E.bitName(b)]);
@@ -71,7 +92,7 @@ export function edgeprofilePreview(ST) {
   if (THREE && f?.type === 'edgeprofile' && f.edges.length && ST.M && g?.mesh?.triFace && g.faces && g.edges) {
     const live = [], T = (x) => { live.push(x); return x; };
     try {
-      const r = cutTools(f, { M: ST.M, T, B: { mesh: g.mesh, triFace: g.mesh.triFace, faces: g.faces, edges: g.edges }, seg: ST.part.resolution || 64 });
+      const r = (f.outward ? addTools : cutTools)(f, { M: ST.M, T, B: { mesh: g.mesh, triFace: g.mesh.triFace, faces: g.faces, edges: g.edges }, seg: ST.part.resolution || 64 });
       if (r.m) {
         const gm = r.m.getMesh(), np = gm.numProp;
         const pos = new Float32Array(gm.triVerts.length * 3);

@@ -244,7 +244,7 @@ export function createReplace(ctx) {
     pop?.close();
     const anchor = el('button', { type: 'button', tabIndex: -1, 'aria-label': instById(hit.inst).name, style: `position:fixed;left:${x}px;top:${y}px;width:0;height:0;padding:0;border:0;opacity:0` });
     document.body.append(anchor);
-    pop = openMenu(anchor, instById(hit.inst).name, [ST.copyNewMenu?.(hit.inst), ST.configMenu?.(hit.inst), ST.noPickMenu?.(hit.inst), menuItem(hit.inst), ...(ST.unloadMenus?.([hit.inst]) || [])].filter(Boolean));   // 0.14 MW.245: Change configuration
+    pop = openMenu(anchor, instById(hit.inst).name, [ST.copyNewMenu?.(hit.inst), ST.configMenu?.(hit.inst), ST.noPickMenu?.(hit.inst), menuItem(hit.inst), ST.mountUi?.menuItem(hit.inst), ...(ST.unloadMenus?.([hit.inst]) || [])].filter(Boolean));   // 0.14 MW.245: Change configuration
     pop.onClose = () => anchor.remove();
   });
 

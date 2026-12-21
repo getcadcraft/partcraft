@@ -48,6 +48,8 @@ Black long,1500,2
 
 Under **Configurations**, press {{ui:Import CSV}} and pick the file. All three rows come in. `Black long` is marked with the rule it breaks, and {{ui:Apply}} on it is refused. {{ui:Check all}} under the rules lists the same.
 
+Rules judge the values; the build check judges the part. A rule can allow a size that the part still cannot be built at (a fillet whose radius no longer fits an edge). {{ui:Check all}} also builds every configuration and lists the ones that do not build, with the feature and the reason, beside the rule findings; {{ui:Stop}} ends it early.
+
 ## Where to go next
 
 [Configurations and design tables](topic:design-tables), [Make a variant pack](topic:variant-pack) (a row a rule refuses is left out and named).

@@ -36,7 +36,7 @@ import { asAp203 } from './step-ap203.js';
 import { mirrorMaps } from './mirror-build.js';   // 0.14 MW.232
 import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { copyPlan, holdNotes, copiesFailed, variableValues } from './pattern-values.js';   // 0.15 MW.783
-import { patternPlaces } from './pattern-extent.js';   // 0.14 MW.171
+import { patternPlaces, ringCopies } from './pattern-extent.js';   // 0.14 MW.171
 import { revolveSpin } from './revolve-end.js';   // 0.15 MW.652
 import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6
 import { byId, pointXY, arcAngles, extent, insideLoops, tessArc, tessCircle, loosePoints, splineCurve, curveBS } from './sketch.js';
@@ -688,7 +688,7 @@ const FEATURES = {
   lpattern(f, ctx) {
     const { d } = resolveDir(f.dir, ctx);
     const seeds = f.bodies?.length ? null : seedTools(f, ctx);
-    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null,   // 0.13 ORS4.28: a second direction
+    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null, layerDir: f.layers > 1 && !second(f) && f.layerDir ? resolveDir(f.layerDir, ctx).d : null,   // 0.13 ORS4.28: a second direction
       plane: (r) => resolvePlane(r, ctx), point: (r) => LIB.pointOf(r, ctx), boxes: () => (seeds ? seeds.map((t) => ctx.H.bbox(t.shape)) : LIB.bodyBoxes(ctx, f.bodies)) });
     if (pl.error) fail(pl.error);
     const pattern = { spacing: pl.spacing, spacing2: pl.spacing2, dir: pl.dir };
@@ -732,12 +732,13 @@ const FEATURES = {
 
   cpattern(f, ctx) {
     const { o, d } = resolveDir(f.axis, ctx);
-    const full = Math.abs(f.angle - 360) < 1e-9;
-    const step = (full ? 360 / f.count : f.count > 1 ? f.angle / (f.count - 1) : 0) * (f.reverse ? -1 : 1);
-    if (f.bodies?.length) return LIB.bodyCopies(ctx, f, f.count, (i) => V.rotationAbout(o, d, step * i));   // brep-bodies.js
-    const seeds = seedTools(f, ctx);
+    const seeds = f.bodies?.length ? null : seedTools(f, ctx);
+    const ring = ringCopies(f, o, d, () => (seeds ? seeds.map((t) => ctx.H.bbox(t.shape)) : LIB.bodyBoxes(ctx, f.bodies)));   // MW.1020: layers along the axis; MW.1107: rings
+    if (ring.error) fail(ring.error);
+    const step = ring.step;
+    if (f.bodies?.length) return LIB.bodyCopies(ctx, f, ring.total, ring.at);   // brep-bodies.js
     const tools = [];
-    for (let i = 1; i < f.count; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, V.rotationAbout(o, d, step * i), `@${f.id}#${i}`)));
+    for (let i = 1; i < ring.total; i++) if (!activeSkips(f).has(i)) tools.push(...seeds.map((t) => moveTool(ctx, t, ring.at(i), `@${f.id}#${i}`)));
     return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540
   },
 
@@ -848,7 +849,7 @@ function edgeFeature(f, ctx, kind) {
   if (!ctx.body) fail(kind === 'fillet' ? tr('model.brep.no_body_round') : tr('model.brep.no_body_chamfer'));
   const byWidth = kind === 'fillet' && f.by === 'width';
   const size = kind === 'fillet' ? (byWidth ? f.w : f.r) : f.d;
-  if (!(size > 0)) fail(byWidth ? tr('model.fillet.width_positive') : kind === 'fillet' ? tr('model.brep.radius_positive') : tr('model.brep.distance_positive'));
+  if (!(size > 0)) fail(byWidth ? tr('model.fillet.width_positive') : size < 0 ? tr(kind === 'fillet' ? 'model.brep.radius_negative' : 'model.brep.distance_negative') : kind === 'fillet' ? tr('model.brep.radius_positive') : tr('model.brep.distance_positive'));
   f = ruled(f, ctx);   // 0.14 MW.309
   if (!f.edges.length) fail(tr('model.brep.pick_edges'));
   const radii = [];   // 0.14 MW.136: by width, each straight edge between two flat faces gets its own radius
@@ -1232,6 +1233,7 @@ export function regenerateBrep(part, oc, { upTo = null, keep = false, mesh: mesh
       r.status = 'error';
       r.message = e instanceof FeatureError ? e.message : tr('model.brep.feature_failed', { why: occtMessage(oc, e) });
       if (e instanceof FeatureError && e.at) r.at = e.at;   // MW.920
+      if (e instanceof FeatureError && e.tool) r.tool = e.tool;   // 0.16 MW.1188: the tool body a Combine, one at a time, failed on
       if (f.type === 'sketch' && ctx.solveInfo) r.solve = ctx.solveInfo;
     }
   });

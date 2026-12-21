@@ -17,7 +17,7 @@
  *   floorLook(id) → { color, rough, metal } | null   the floor a lighting set gives itself (Dark studio), else null
  *   lightingRig(id, camAz) → { sun: [x,y,z] | null, lamps }    Y up, the part inside a sphere of radius 1 on the ground
  */
-import { cleanSettings } from './render/looks.js';
+import { cleanSettings, parseGlow, GLOW_DEFAULT } from './render/looks.js';
 import { hexToAp1 } from './render/pt-spec.js';
 import { presetOf } from './bom.js';
 
@@ -50,6 +50,7 @@ export const FINISHES = Object.freeze([
   F('plastic-matte', 'plastic', '#8b9096', { rough: 0.8, colorable: true }),
   F('oak', 'other', '#a97c4f', { rough: 0.55, lib: 'wood-oak' }),
   F('neutral', 'other', '#b9bcc0', { rough: 0.55, colorable: true }),
+  F('glowing', 'other', '#ffd9a0', { rough: 0.6, colorable: true, glow: true }),   // MW.1127: a surface that is a light (brightness in cd/m², part.studies.render.glow)
 ]);
 const BY_ID = new Map(FINISHES.map((f) => [f.id, f]));
 export const finishById = (id) => BY_ID.get(id) || null;
@@ -83,6 +84,8 @@ export function readAppearance(raw) {
   if (typeof raw.finish === 'string' && BY_ID.has(raw.finish)) out.finish = raw.finish;
   const c = hexOf(raw.color);
   if (c) out.color = c;
+  const g = parseGlow(raw.glow);
+  if (g !== null) out.glow = g;
   return Object.keys(out).length ? out : null;
 }
 
@@ -91,11 +94,11 @@ export function resolveAppearance(part, material = part?.material) {
   const chosen = readAppearance(part?.studies?.render);
   const byMaterial = finishForMaterial(material);
   const f = BY_ID.get(chosen?.finish || byMaterial.finish);
-  return { finish: f.id, color: f.colorable && chosen?.color ? chosen.color : f.color, from: chosen ? 'chosen' : byMaterial.from };
+  return { finish: f.id, color: f.colorable && chosen?.color ? chosen.color : f.color, ...(f.glow ? { glow: chosen?.glow ?? GLOW_DEFAULT } : {}), from: chosen ? 'chosen' : byMaterial.from };
 }
 
-const entryId = (a) => 'pcf-' + a.finish + '-' + a.color.slice(1);
-export function lookKey(a) { const f = BY_ID.get(a.finish) || BY_ID.get('neutral'); return 'mat:' + (f.lib || entryId({ finish: f.id, color: a.color })); }
+const entryId = (a) => 'pcf-' + a.finish + '-' + a.color.slice(1) + (a.glow ? '-g' + a.glow : '');
+export function lookKey(a) { const f = BY_ID.get(a.finish) || BY_ID.get('neutral'); return 'mat:' + (f.lib || entryId({ finish: f.id, color: a.color, glow: f.glow ? a.glow : 0 })); }
 
 /** The material entry the renderer reads (render/materials.js): the plain numbers for the fast engine, OpenPBR for the path tracer. */
 export function materialEntry(a, name = a.finish) {
@@ -104,8 +107,9 @@ export function materialEntry(a, name = a.finish) {
   const color = hexOf(a.color) || f.color, ap1 = hexToAp1(color);
   const pbr = { base_color: ap1, base_metalness: f.metal, specular_roughness: f.rough };
   if (f.coat > 0) Object.assign(pbr, { coat_weight: f.coat, coat_roughness: f.coatRough, coat_ior: 1.5 });
+  if (f.glow) Object.assign(pbr, { emission_color: ap1, emission_luminance: a.glow || GLOW_DEFAULT });   // MW.1127: the tracer turns it into lights
   if (f.glass > 0) Object.assign(pbr, { transmission_weight: f.glass, transmission_color: ap1, specular_ior: 1.58 });
-  return { id: entryId({ finish: f.id, color }), cat: 'mine', name, color, rough: f.rough, metal: f.metal, glass: f.glass, tex: null, bump: 0, pbr };
+  return { id: entryId({ finish: f.id, color, glow: f.glow ? a.glow || GLOW_DEFAULT : 0 }), cat: 'mine', name, color, rough: f.rough, metal: f.metal, glass: f.glass, tex: null, bump: 0, pbr };
 }
 
 // ---------------------------------------------------------------- lighting sets

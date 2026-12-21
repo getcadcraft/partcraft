@@ -3,7 +3,7 @@
  * pmi-ui.js — what an opened file stores about tolerances, after its body is in the part: the annotations are made
  * (part-pmi.js), and the words for the person are put together (the status line and the Open report). Loaded on first use.
  */
-import { applyPmi } from './part-pmi.js';
+import { applyPmi, applyNative } from './part-pmi.js';
 import { addItem } from './open-report.js';
 
 /** The "Not read: …" sentence of part.pmi.left, or ''. */
@@ -29,4 +29,18 @@ export async function importStepPmi({ part, regen, bytes, solids, up, scale, rep
   const pmi = readStepPmi(bytes);
   if (!hasPmi(pmi) && !pmi.unread.length) return '';
   return say(applyPmi(part, regen, pmi, solids, { up, scale, source: 'STEP AP242' }), report, t);
+}
+
+/** MW.953: after an Inventor or Creo part's body is built: the toleranced dimensions the file stores → words for the person. */
+export async function importNativePmi({ part, regen, bytes, module, report, t }) {
+  const got = module === 'creo' ? (await import('./native-pmi/creo.js')).readCreoPmi(bytes) : await (await import('./native-pmi/inventor.js')).readInventorPmi(bytes);
+  if (!got || !(got.dims.length || got.unread || got.gtol || got.datums)) return '';
+  const made = applyNative(part, regen, got, { source: module === 'creo' ? 'Creo' : 'Inventor' });
+  const head = t('pmi.native.read', { n: got.dims.length, faces: made.dim + made.note, listed: made.listed });
+  const missed = leftText(made.left, t);
+  if (report) {
+    addItem(report, 'note', 'reader.note', head);
+    if (missed) addItem(report, 'note', 'reader.note', missed);
+  }
+  return [head, missed].filter(Boolean).join(' ');
 }

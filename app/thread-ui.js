@@ -9,6 +9,7 @@ import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, TAPER_FORMS, CUSTOM_FORMS, MAX
 // host.part(): the part, for its Print clearance (0.14 MW.176)
 import { t } from './i18n.js';
 import { readSize } from './typed-size.js';
+import { parseClass, classFor, classLimits, classList } from './thread-class.js';   // 0.16 MW.1135
 import { USER_SIZES } from './threads.js';   // 0.14 MW.508
 import { openSizesWindow } from './thread-sizes-ui.js';
 
@@ -93,10 +94,53 @@ export function installThreadUI(host) {
     if (pitches.length) grid.push(el('span', { className: 'span pc-muted', dataset: { threadLead: pitches.join(',') } }, t('thread.ui.lead', { lead: pitches.join(', ') })));
   }
 
+  /** 0.16 MW.1135: the Print 90° shape's depth and flats (from what was built), our own shape, no standard. */
+  function p90Rows(f, grid) {
+    const built = host.regen?.threads?.get?.(f.id)?.list || [];
+    const facts = [...new Set(built.map((x) => { const depth = (x.major - x.minor) / 2, p = x.pitch, groove = f.groove ?? (p + 2 * depth) / 2; return [fmt(depth), fmt(p - groove), fmt(groove - 2 * depth)].join('|'); }))];
+    for (const q of facts) { const [depth, crest, root] = q.split('|'); grid.push(el('span', { className: 'span pc-muted', dataset: { threadP90Depth: depth, threadP90Crest: crest, threadP90Root: root } }, t('thread.ui.p90_facts', { depth, crest, root }))); }
+    grid.push(el('span', { className: 'span pc-muted', dataset: { threadP90Note: '1' } }, t('thread.ui.p90_note')));
+  }
+
+  /** 0.16 MW.1135: Model to the class (an ISO metric thread only): the switch, the class, the limits used. */
+  function classRows(f, grid) {
+    grid.push(host.check(t('thread.ui.class_on'), f.toClass === true, (v) => set(f, t('thread.ui.undo.class_on'), (g) => { if (v) g.toClass = true; else { delete g.toClass; delete g.cls; } })));
+    if (f.toClass !== true) return;
+    const i = el('input', { type: 'text', className: 'pc-input', id: 'pc-thread-class', value: f.cls ?? '', placeholder: t('thread.ui.auto'), autocomplete: 'off', spellcheck: false, dataset: { threadField: 'cls' } });
+    i.addEventListener('change', () => {
+      const typed = i.value.trim();
+      if (!typed) return set(f, t('thread.ui.undo.class'), (g) => { delete g.cls; });
+      const c = parseClass(typed);
+      if (!c) { host.status(t('thread.err.class', { cls: typed, list: classList() })); i.value = f.cls ?? ''; return undefined; }
+      return set(f, t('thread.ui.undo.class'), (g) => { g.cls = c.text; });
+    });
+    grid.push(...host.field(t('thread.ui.class_field'), i));
+    const built = host.regen?.threads?.get?.(f.id)?.list || [];
+    const sides = built.length ? built.map((x) => ({ external: x.external, d: x.major, p: x.pitch, name: x.name })) : [{ external: true, d: f.size !== 'auto' ? threadDims(f.form, f.size)?.d : 0, p: f.size !== 'auto' ? threadDims(f.form, f.size)?.p : 0, name: f.size }];
+    const seen = new Set();
+    for (const x of sides) {
+      const key = x.external + '|' + x.d + '|' + x.p; if (seen.has(key) || !(x.d > 0)) continue; seen.add(key);
+      const user = USER_SIZES.get(f.size !== 'auto' ? f.size : x.name);
+      const cls = classFor(f.cls ?? (user && user[x.external ? 'clsExt' : 'clsInt'] && user[x.external ? 'clsExt' : 'clsInt'] !== '-' ? user[x.external ? 'clsExt' : 'clsInt'] : x.external ? '6g' : '6H'), x.external);
+      const L = cls && classLimits(x.d, x.p, cls, x.external);
+      if (!L) continue;
+      const r3 = (v) => String(Math.ceil(v * 1000 - 0.5 - 1e-7) / 1000), pair = (a) => a.map(r3).join('|');
+      const ds = { threadClass: L.cls, threadClassKind: x.external ? 'shaft' : 'bore', threadClassPitch: pair(L.pitch), threadClassPitchMid: r3(L.mid.pitch) };
+      if (x.external) Object.assign(ds, { threadClassMajor: pair(L.major), threadClassMajorMid: r3(L.mid.major) });
+      else Object.assign(ds, { threadClassMinor: pair(L.minor), threadClassMinorMid: r3(L.mid.minor) });
+      const vars = x.external ? { cls: L.cls, majMax: r3(L.major[0]), majMin: r3(L.major[1]), pMax: r3(L.pitch[0]), pMin: r3(L.pitch[1]), majMid: r3(L.mid.major), pMid: r3(L.mid.pitch) }
+        : { cls: L.cls, minMax: r3(L.minor[0]), minMin: r3(L.minor[1]), pMax: r3(L.pitch[0]), pMin: r3(L.pitch[1]), minMid: r3(L.mid.minor), pMid: r3(L.mid.pitch) };
+      grid.push(el('span', { className: 'span pc-muted', dataset: ds }, t(x.external ? 'thread.ui.class_facts_ext' : 'thread.ui.class_facts_int', vars)));
+    }
+    grid.push(el('span', { className: 'span pc-muted', dataset: { threadClassNote: '1' } }, t('thread.ui.class_note')));
+    grid.push(el('span', { className: 'span pc-muted', dataset: { threadClassWorked: '1' } }, t('thread.ui.class_worked')));
+  }
+
   function panel(f, grid, out) {
     grid.push(...host.field(t('thread.ui.form'), host.selectInput(THREAD_FORMS.map((k) => [k, t('thread.ui.form.' + k)]), f.form, (v) => set(f, t('thread.ui.undo.form'), (g) => {
       g.form = v; g.size = 'auto';
       delete g.depth; delete g.groove; delete g.flipFlank;
+      if (v !== 'iso') { delete g.toClass; delete g.cls; }
       if (!CUSTOM_FORMS.includes(v)) delete g.pitch;
     }))));
     if (CUSTOM_FORMS.includes(f.form)) {
@@ -104,6 +148,7 @@ export function installThreadUI(host) {
       grid.push(...optional(f, 'depth', t('thread.ui.depth'), t('thread.ui.undo.depth')));
       grid.push(...optional(f, 'groove', t('thread.ui.groove'), t('thread.ui.undo.groove')));
       grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.custom_note')));
+      if (f.form === 'p90') p90Rows(f, grid);
       if (f.form === 'buttress') grid.push(host.check(t('thread.ui.flip_flank'), !!f.flipFlank, (v) => set(f, t('thread.ui.undo.flip_flank'), (g) => { if (v) g.flipFlank = true; else delete g.flipFlank; })));
     } else {
       const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === f.form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, f.form === 'photo' ? k : f.form === 'tr' ? sizeLabel(f.form, k) : f.form === 'bsw' || f.form === 'g' || f.form === 'r' || f.form === 'rc' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt(25.4 / g.p) }) : INCH_FORMS.includes(f.form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
@@ -136,6 +181,7 @@ export function installThreadUI(host) {
     grid.push(...host.field(t('thread.ui.hand'), host.selectInput(THREAD_HANDS.map((k) => [k, t('thread.ui.hand.' + k)]), f.hand, (v) => set(f, t('thread.ui.undo.hand'), (g) => { g.hand = v; }))));
     reliefRows(f, grid);
     modelledRows(f, grid);
+    if (f.form === 'iso') classRows(f, grid);
     if (f.modelled && (f.form === 'sq' || f.form === 'buttress')) grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.axial_note')));
     // what was built: each face's callout
     const th = host.regen?.threads?.get?.(f.id);

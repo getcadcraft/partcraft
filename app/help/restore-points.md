@@ -3,7 +3,7 @@ title: Restore points: named versions of a part
 summary: Name the part as it is before a risky change, carry on, and bring that version back later from a list with pictures, without saving copies of the file.
 section: tasks
 order: 93
-keywords: restore point, version, versions, named version, snapshot, revert, go back, look at an earlier version, every save, version history, open without restore points, remove all points, smaller file
+keywords: restore point, delete several restore points, version, versions, named version, snapshot, revert, go back, look at an earlier version, every save, version history, open without restore points, remove all points, smaller file
 ---
 
 A restore point is a named version of the whole part, kept inside the part's own file with a small picture and the time. You can add one before a risky change, carry on, and a day later bring that state back, without keeping five copies of the file.
@@ -40,6 +40,17 @@ Tick **A point at every save** in the list. Each time you save, the file then ca
 - "A point at every save" stays as the file had it, so new points begin again from here.
 - The points are limited in size (about 3 MB in all), so this makes a file a few megabytes smaller at most. It does not remove an unlimited history: the part's feature history, attached files and other contents all stay.
 - It takes a PartCraft part file only. Use {{ui:Open}} for assemblies, STEP files, meshes and other kinds. Parts from a cloud folder or the Documents panel, autosave copies and very large files have not been tried with it.
+
+## Delete several at once
+
+In the {{ui:Restore points}} list (in the lab, 0.16), each row has a tick box.
+
+- Tick a box, then hold {{key:Shift}} and click another: every row between the two is ticked too. {{key:Mod}} with a click on a point's name ticks or unticks that one row.
+- **Tick all** above the list ticks every row, or none. It shows a dash while only some are ticked.
+- **Delete selected (n)** asks first and says how much room the points take: "Delete 6 restore points? The file becomes about 410 KB smaller." The figure is the sum of the sizes of the ticked rows, so it can differ by a few KB from adding up the rounded figures, and from the saved file.
+- By keyboard: {{key:Tab}} to a box, {{key:Space}} ticks it, {{key:Shift+Space}} ticks the range from the box ticked last.
+
+The whole deletion is one undo step: {{ui:Undo}} brings all of them back while the part is open. The file changes only when you save. If you are looking at one of the ticked points, the app leaves **Look** first. The ticks are not saved.
 
 ## Remove all
 

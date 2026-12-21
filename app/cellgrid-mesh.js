@@ -17,7 +17,7 @@
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile, insideLoops } from './sketch.js';
-import { cellgridProblem, pitchOf, cellReach, cellShape, wallOf, MAX_CELLS, poissonPoints, voronoiPolys, pointedTop } from './cellgrid.js';
+import { cellgridProblem, hasCounts, pitchOf, cellReach, cellShape, wallOf, MAX_CELLS, poissonPoints, voronoiPolys, pointedTop } from './cellgrid.js';
 import { panelLocal } from './sheet-mesh.js';
 import { t } from './i18n.js';
 
@@ -80,7 +80,9 @@ export function cellOutlines(M, loops, f, opts = {}) {
     if ((f.angle || 0) % 360 !== 0) fail('cellgrid.err.wrap_angle');
     const k = opts.wrapU / wrapN / pu; pu *= k; off *= k;
   }
-  const est = opts.wrapU ? 0 : Math.round(insetArea / (pu * pv));
+  const typed = hasCounts(f);   // 0.16 MW.1107: a block of Holes per row x Rows, not the whole outline
+  if (typed && opts.wrapU) fail('cellgrid.err.count_wrap');
+  const est = opts.wrapU || typed ? 0 : Math.round(insetArea / (pu * pv));
   if (est > 4 * MAX_CELLS) fail('cellgrid.err.too_many', { n: est.toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
 
   // the middle of the area is the grid's centre; the lattice is turned by angle about it
@@ -99,7 +101,7 @@ export function cellOutlines(M, loops, f, opts = {}) {
   const rowOff = (j) => ((((j % 2) + 2) % 2) ? off : 0);
   let nCand = 0;
   if (opts.wrapU) nCand = wrapN * Math.max(0, jhi - jlo + 1);
-  else for (let j = jlo; j <= jhi; j++) { const o = rowOff(j); nCand += Math.max(0, Math.floor((x1 + rc - o) / pu) - Math.ceil((x0 - rc - o) / pu) + 1); if (nCand > CAND_CAP) break; }
+  else if (!typed) for (let j = jlo; j <= jhi; j++) { const o = rowOff(j); nCand += Math.max(0, Math.floor((x1 + rc - o) / pu) - Math.ceil((x0 - rc - o) / pu) + 1); if (nCand > CAND_CAP) break; }
   if (nCand > CAND_CAP) fail('cellgrid.err.too_many', { n: Math.max(est, nCand).toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
 
   // classification by distance to the edge: sure inside, sure outside, or near (decided by a 2D intersection)
@@ -192,6 +194,44 @@ export function cellOutlines(M, loops, f, opts = {}) {
       q.walls = q.loops[0].map((p, k2) => ({ seg: [p, q.loops[0][(k2 + 1) % q.loops[0].length]] }));
       q.area = Math.abs(shoelace(q.loops[0]));
     }
+  } else if (typed) {
+    // 0.16 MW.1107: perRow x rowCount cells at the lattice steps, the block centred on the middle of the area (turned, shifted by `at`);
+    // staggered rows 2, 4 ... hold one fewer, half a step in. A count left at 0 is as many as fit at that centring. All cells are whole.
+    const stag = off > 0, cap = (a, b) => Math.max(1, Math.floor((b - a) / Math.min(pu, pv)) + 3);
+    const spots = (P, R) => {
+      const out = [];
+      for (let j = 0; j < R; j++) {
+        const n = stag && j % 2 ? P - 1 : P;
+        for (let i = 0; i < n; i++) out.push([i, j, (i - (n - 1) / 2) * pu, (j - (R - 1) / 2) * pv]);
+      }
+      return out;
+    };
+    const world = (s) => [ax + s[2] * ca - s[3] * sa, ay + s[2] * sa + s[3] * ca];
+    const whole = (c) => {
+      const pl = place(c[0], c[1]);
+      if (!pl.inside) return false;
+      if (pl.dist >= rc + tolR) return true;
+      const poly = shape.poly.map((p) => toWorld(c, p)), cs = new M.CrossSection([poly], 'Positive'), inter = cs.intersect(inset);
+      const a = inter.isEmpty() ? 0 : inter.area();
+      del(inter); del(cs);
+      return a >= shapeArea * (1 - 1e-9);
+    };
+    const ok = (P, R) => P * R <= MAX_CELLS && spots(P, R).every((s) => whole(world(s)));
+    const wantP = f.perRow > 0 ? f.perRow : 0, wantR = f.rowCount > 0 ? f.rowCount : 0;
+    if (wantP * wantR > MAX_CELLS) fail('cellgrid.err.too_many', { n: (wantP * wantR).toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
+    const biggest = (fixed, byRow) => {   // how many fit when the other count is `fixed` (0: one row or one column): scan up, stop at the first that does not fit
+      let best = 0;
+      for (let n = 1; n <= cap(byRow ? x0 : y0, byRow ? x1 : y1) && n * Math.max(1, fixed) <= MAX_CELLS; n++) { if (ok(byRow ? n : fixed || 1, byRow ? fixed || 1 : n)) best = n; else break; }
+      return best;
+    };
+    let P = wantP, R = wantR;
+    if (!P) P = biggest(R, true);
+    if (!R) R = biggest(P, false);
+    if (!(P >= 1 && R >= 1) || !ok(P, R)) {
+      const inRow = biggest(1, true), rows = biggest(1, false);
+      fail('cellgrid.err.count_fit', { perRow: wantP || P, rows: wantR || R, inRow, nRows: rows });
+    }
+    for (const s of spots(P, R)) { const c = world(s); tryCell(s[0], s[1], c); }
   } else {
     for (let j = jlo; j <= jhi; j++) {
       const o = rowOff(j);

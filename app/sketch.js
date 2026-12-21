@@ -57,7 +57,7 @@ export const CONSTRAINTS = {
   curvature: { get label() { return tr('model.sketch.rel.curvature'); }, sigs: ['LE', 'RE', 'EE', 'LS', 'RS', 'ES', 'SS'], glyph: 'G2' },   // ORS4.20
   equal: { get label() { return tr('model.sketch.rel.equal'); }, sigs: ['LL', 'RR'], glyph: '=' },
   concentric: { get label() { return tr('model.sketch.rel.concentric'); }, sigs: ['RR', 'PR', 'RE', 'EE'], glyph: '◎' },
-  midpoint: { get label() { return tr('model.sketch.rel.midpoint'); }, sigs: ['PL'], glyph: 'M' },
+  midpoint: { get label() { return tr('model.sketch.rel.midpoint'); }, sigs: ['PL', 'PR', 'LL', 'LR', 'RR'], glyph: 'M' },   // MW.1017: R here is an arc only (matchSig)
   fix: { get label() { return tr('model.sketch.rel.fix'); }, sigs: ['P', 'L', 'R', 'E', 'S'], glyph: '⚓' },
   symmetric: { get label() { return tr('model.sketch.rel.symmetric'); }, sigs: ['PPL'], glyph: '↔' },
   offsetlink: { get label() { return tr('model.sketch.rel.offsetlink'); }, sigs: ['LL', 'RR'], glyph: 'O', auto: true },
@@ -356,6 +356,7 @@ export function matchSig(sk, type, refs) {
   if (!def.sigs.includes(sig)) return null;
   if (new Set(refs).size !== refs.length) return null;
   if (type === 'arclength' && ents[0].type !== 'arc') return null;   // MW.718: a full circle has no ends
+  if (type === 'midpoint' && ents.some((e) => e.type === 'circle')) return null;   // MW.1017: a full circle has no middle
   if (type === 'distance' || type === 'hdistance' || type === 'vdistance') {   // MW.719: a circle against its own centre measures nothing
     const [a, b] = pairs.map((p) => byId(sk, p.r));
     if (sig === 'PR' && b.c === a.id) return null;
@@ -464,6 +465,20 @@ export function setSides(sk, c, side) {
   if (now.over) c.over = now.over; else delete c.over;
 }
 
+/** MW.1017: do these picks hold a curve that has no middle for Midpoint (a full circle, an ellipse, a spline or a conic)? */
+export const midpointRefused = (sk, refs) => refs.some((r) => { const t = byId(sk, r)?.type; return !!t && !['point', 'line', 'arc'].includes(t); });
+
+/** MW.1017: the middle of a line (mean of its ends) or of an arc (the point half its counter-clockwise sweep from the start). */
+export function middleOf(sk, e) {
+  if (e.type === 'line') { const a = pointXY(sk, e.p1), b = pointXY(sk, e.p2); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+  return arcMiddle(pointXY(sk, e.c), pointXY(sk, e.s), pointXY(sk, e.e));
+}
+function arcMiddle(c, s, q) {
+  const a0 = Math.atan2(s[1] - c[1], s[0] - c[0]), m = a0 + arcSweep(a0, Math.atan2(q[1] - c[1], q[0] - c[0])) / 2;
+  const r = Math.hypot(s[0] - c[0], s[1] - c[1]);
+  return [c[0] + r * Math.cos(m), c[1] + r * Math.sin(m)];
+}
+
 /** Relations and dimensions that apply to a selection of entity ids. */
 export function applicable(sk, refs) {
   const out = [];
@@ -474,6 +489,7 @@ export function applicable(sk, refs) {
     if (needsMeet(sk, t, m) && !endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) continue;
     if (t === 'coincident' && m.sig !== 'PP' && pointsOf(byId(sk, m.refs[1])).includes(m.refs[0])) continue;
     if (t === 'symmetric' && m.refs[0] === ORIGIN && m.refs[1] === ORIGIN) continue;
+    if (t === 'midpoint' && m.sig === 'PR' && pointsOf(byId(sk, m.refs[1])).includes(m.refs[0])) continue;   // MW.1017: not an arc's own centre or end
     if (t === 'distance' && m.sig === 'LL' && !nearlyParallel(sk, m.refs)) continue;
     if (t === 'angle' && nearlyParallel(sk, m.refs)) continue;
     if (t === 'coincident' && m.sig === 'PP' && refs.includes(ORIGIN) && false) continue;
@@ -510,6 +526,7 @@ function nearlyParallel(sk, [l1, l2]) {
 export function addConstraint(sk, type, refs, value, extra = {}) {
   const m = matchSig(sk, type, refs);
   if (!m && type === 'arclength') throw new Error(tr('model.sketch.arclength_arc'));
+  if (!m && type === 'midpoint' && midpointRefused(sk, refs)) throw new Error(tr('model.sketch.midpoint_needs'));
   if (!m) throw new Error(tr('model.sketch.not_apply', { relation: CONSTRAINTS[type]?.label || type }));
   if ((type === 'tangent' || type === 'curvature') && atEnds(sk, type, m, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) {
     const a = byId(sk, m.refs[0]), b = byId(sk, m.refs[1]);
@@ -1056,9 +1073,16 @@ export function equations(sk, x, vars) {
         push(c.id, deps, () => P(ca)[0] - P(cb)[0], () => P(ca)[1] - P(cb)[1]);
         break;
       }
-      case 'midpoint':
-        push(c.id, deps, () => { const [a, b] = L(r[1]); return P(r[0])[0] - (a[0] + b[0]) / 2; }, () => { const [a, b] = L(r[1]); return P(r[0])[1] - (a[1] + b[1]) / 2; });
+      case 'midpoint': {   // MW.1017: first item's middle (or the point) on the second's
+        const middle = (id) => {
+          const e = E(id);
+          if (e.type === 'arc') return arcMiddle(P(e.c), P(e.s), P(e.e));
+          const [a, b] = L(id); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        };
+        const first = sig[0] === 'P' ? () => P(r[0]) : () => middle(r[0]);
+        push(c.id, deps, () => first()[0] - middle(r[1])[0], () => first()[1] - middle(r[1])[1]);
         break;
+      }
       case 'fix': {
         const e = E(r[0]) || byId(sk, r[0]);
         const v = c.value || [];

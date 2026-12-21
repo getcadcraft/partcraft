@@ -399,7 +399,7 @@ export function writeChain(part, { num }) {
     }
     if (i === 0 && !(f.type === 'shape' && f.op === 'add')) return { why: t('xch.script.chain.start') };
     if (f.type === 'shape') {
-      if (!SHAPE_KINDS.includes(f.kind) || f.op === 'new' || f.reverse !== (f.op === 'cut')) return no(f, 'step');
+      if (!SHAPE_KINDS.includes(f.kind) || f.kind === 'dome' || f.op === 'new' || f.reverse !== (f.op === 'cut')) return no(f, 'step');
       const word = f.kind;
       let fields = CHAIN_SIZES[word];
       if (word === 'wedge' && f.topLength === 0 && f.topWidth === f.width && !links.has(f.id + '.topLength') && !links.has(f.id + '.topWidth')) fields = fields.slice(0, 3);
@@ -426,7 +426,7 @@ export function writeChain(part, { num }) {
       if (f.seeds !== 'body' || !axis) return no(f, 'step');
       out.push(`mirror ${axis}${quoted}`);
     } else if (f.type === 'lpattern' || f.type === 'cpattern') {
-      if (!last || f.seeds?.length !== 1 || f.seeds[0] !== last) return no(f, 'step');
+      if (!last || f.seeds?.length !== 1 || f.seeds[0] !== last || f.layers !== undefined || f.rings !== undefined) return no(f, 'step');
       if (f.type === 'lpattern' && f.dir?.kind === 'world') out.push(`row ${val(f, 'count')} ${val(f, 'spacing')} ${f.dir.axis}${quoted}`);
       else if (f.type === 'cpattern' && f.axis?.kind === 'world' && f.axis.axis === 'y') out.push(`ring ${val(f, 'count')}${f.angle === 360 && !links.has(f.id + '.angle') ? '' : ` ${val(f, 'angle')}`}${quoted}`);
       else return no(f, 'step');

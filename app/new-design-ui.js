@@ -3,7 +3,8 @@
  * new-design-ui.js — 0.15 MW.675: "New designs" in the part's Properties (two buttons) and the start of a new design. The
  * record and its rules are new-design-defaults.js; partcraft.js keeps the settings and the sketch grid.
  *   mountNewDesign({ part(), change(label, fn), settings, persist(), applySettings(), getGrid(), setGrid(on), status, redraw() })
- *     → { start(part) → part, toggles(), block() }
+ *     → { start(part) → part, toggles(), block(), applyRec(rec, undoKey, statusKey) }
+ *   0.16 MW.1080: ctx.policyRec() → the project policy's record or null; ctx.policyBlock() → its block (project-policy-ui.js)
  *   start(part)  the part's own settings (units, material, Print clearance, a grid spacing of one's own) onto a new part
  *   apply()      0.15 MW.796: the saved default onto the open design: its settings as one undo step (ctx.change), then the toggles
  *   toggles()    the sketch grid and the Sketching ticks, for New and Close (not for the page's first design: what the
@@ -18,11 +19,13 @@ import { stepWords } from './sketch-grid.js';
 import { setPrintClearance } from './threads.js';
 
 export function mountNewDesign(ctx) {
-  const rec = () => N.clean(ctx.settings.newDesignDefaults);
+  const rec = () => N.clean(ctx.settings.newDesignDefaults);   // the person's own default (this computer's settings)
+  // 0.16 MW.1080: while a project folder holds a policy, New and Close start from its record; the person's own default is not changed
+  const startRec = () => (ctx.policyRec && ctx.policyRec()) || rec();
 
-  function start(part) { return N.applyPart(part, rec(), readMaterial); }
+  function start(part) { return N.applyPart(part, startRec(), readMaterial); }
   function toggles() {
-    const r = rec();
+    const r = startRec();
     if (!r) return;
     if (r.grid !== undefined) ctx.setGrid(r.grid);
     let changed = false;
@@ -41,16 +44,17 @@ export function mountNewDesign(ctx) {
     ctx.setGrid(false);
     ctx.persist(); send(); ctx.redraw(); ctx.status(t('ndd.status.reset'));
   }
-  function apply() {
-    const r = rec();
+  function apply() { applyRec(rec(), 'ndd.apply.undo', 'ndd.status.apply'); }
+  /** A record onto the open design: its settings as one undo step, then the toggles (the saved default and the project policy both). */
+  function applyRec(r, undoKey, statusKey) {
     if (!r) return;
-    ctx.change(t('ndd.apply.undo'), () => {
+    ctx.change(t(undoKey), () => {
       const part = ctx.part();
       N.applyPart(part, r, readMaterial);
       if (r.printClearance !== undefined) setPrintClearance(part, r.printClearance);   // the threads and holes that follow it too
     });
     toggles();
-    ctx.redraw(); ctx.status(t('ndd.status.apply'));
+    ctx.redraw(); ctx.status(t(statusKey));
   }
   function savedWords(r) {
     const u = t('pc.units.' + PU.choiceOf(r.sizeUnits));
@@ -67,7 +71,8 @@ export function mountNewDesign(ctx) {
       el('p', { className: 'pc-props-sub' }, t('ndd.title')),
       el('div', { className: 'pc-actions' }, button(t('ndd.use'), use, { newDesignUse: '' }), button(t('ndd.apply'), apply, { newDesignApply: '' }, !r), button(t('ndd.reset'), reset, { newDesignReset: '' }, !r)),
       el('p', { className: 'pc-note', dataset: { newDesignSaved: r ? 'yes' : 'no' } }, r ? t('ndd.saved', { list: savedWords(r) }) : t('ndd.none')),
-      el('p', { className: 'pc-note' }, t('ndd.note')));
+      el('p', { className: 'pc-note' }, t('ndd.note')),
+      ...(ctx.policyBlock ? [ctx.policyBlock()] : []));
   }
-  return { start, toggles, block };
+  return { start, toggles, block, applyRec };
 }

@@ -54,6 +54,17 @@ The gap and the chosen pairs are saved with the assembly, and each change is one
 
 The distance is measured on the triangles the parts are drawn with, so a gap between curved faces reads to the fineness of those triangles: a 9.6 mm pin in a 10 mm hole reads within 0.01 mm of 0.2 mm. A box test skips pairs that are too far apart to matter. For a worked example with pictures see [Check the clearance between a pin and its hole](topic:check-clearance). The gaps between the bodies of one part are not checked. Assemblies of several hundred parts have not been tried.
 
+## Find nearby: what is within a distance of one part
+
+**Find nearby** answers a different question from the Clearance check: not which pairs are close, but what is near *this* part. Right-click a part (in the parts list or the view) and choose **Find nearby…**, or choose **Assembly › Find nearby** (**Find nearby** on the ribbon and in the command search), pick the **Part**, type **Within (mm)** and choose **Find**.
+
+- **What counts as near.** The gap between surfaces, measured exactly as the Clearance check measures it: the rows are the Clearance check's own, for the chosen part against every other part with one gap, so the numbers agree.
+- **Touching.** A part that touches or overlaps the chosen one is listed first as touching (distance 0), where the Clearance check counts it apart.
+- **What is left out.** With **Only parts shown** ticked, hidden parts are not looked at. A part with no solid yet is skipped and named. The distance can be at most 10,000 mm, the limit of the Clearance check; a larger one is refused with a message.
+- Click a row to select both parts and draw a line between the two closest points. Nothing is saved and nothing changes: no undo step.
+
+The assistant can ask the same question with the tool `assembly_near`; it only reads.
+
 ## Save the results as CSV
 
 **Save CSV** and **Copy**, under the Clearance check's list and under the **Interference** results, write the rows shown (hidden ones are left out): part A, part B, the kind of result, the shared volume in mm³ or the distance in mm, and x, y, z of a point. The point is the one on part A for a clearance, a place where the faces touch, or the middle of the box around the shared volume for an overlap (for a ring-shaped overlap that is inside the ring). Numbers use a point as the decimal mark in every language.

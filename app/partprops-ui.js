@@ -44,7 +44,29 @@ export function mountPartProps(ctx) {
     return result ?? true;
   }
 
+  /** MW.1021: a worked-out value as words; it follows the part, so it is shown and never typed here. */
+  const worked = (f, id) => el('output', { className: 'pc-pp-worked', id: id || uid(), 'data-pp-worked': f.id }, PP.valueTextOf(ctx.part, f));
+
+  /** The box for a worked-out property's line, its value under it, and the codes that can be put in. */
+  function lineRows(f, act) {
+    const line = el('input', { type: 'text', className: 'pc-input', id: uid(), value: String(f.value), maxLength: PP.MAX_TEXT, spellcheck: false, 'data-pp-line': '' });
+    const names = (ctx.part.params?.vars || []).map((v) => ['{' + v.name + '}', v.name]);
+    const others = PP.fieldsOf(ctx.part).filter((x) => x.id !== f.id).map((x) => ['{prop:' + x.name + '}', t('pprops.formula.prop', { name: x.name })]);
+    const insert = selectInput([['', t('pprops.formula.pick')], ...names, ...others], '', (code) => {
+      if (!code) return;
+      const at = line.selectionStart ?? line.value.length, end = line.selectionEnd ?? at;
+      line.value = line.value.slice(0, at) + code + line.value.slice(end);
+      insert.value = '';
+      line.dispatchEvent(new Event('change'));
+    });
+    insert.dataset.ppInsert = '';
+    const out = worked(f);
+    line.addEventListener('change', () => act(line.value, out));
+    return [...field(t('pprops.formula.line'), line), ...field(t('pprops.formula.value'), out), ...field(t('pprops.formula.insert'), insert)];
+  }
+
   function control(f) {
+    if (f.kind === 'formula') return worked(f);
     const set = (v) => change(t('pprops.undo.value', { name: f.name }), (p) => PP.setValue(p, f.id, v));
     if (f.kind === 'pick') {
       const opts = [['', t('pprops.none')], ...f.choices.map((c) => [c, c])];
@@ -106,6 +128,11 @@ export function mountPartProps(ctx) {
         ch.addEventListener('change', () => act(t('pprops.undo.choices'), (p) => PP.setChoices(p, f.id, ch.value.split('\n'))));
         rows.push(...field(t('pprops.edit.choices'), ch));
       }
+      if (f.kind === 'formula') rows.push(...lineRows(f, (text) => {   // the editor is not redrawn: the Insert list stays in reach
+        message.textContent = '';
+        change(t('pprops.undo.value', { name: f.name }), (p) => { try { return PP.setValue(p, f.id, text); } catch (e) { message.textContent = e.message; throw e; } });
+        for (const o of body.querySelectorAll('[data-pp-worked]')) { const g = PP.fieldById(ctx.part, o.dataset.ppWorked); if (g) o.textContent = PP.valueTextOf(ctx.part, g); }
+      }));
       return el('div', { className: 'pc-pp-field', 'data-pp-field': f.name }, el('div', { className: 'pc-props' }, ...rows),
         el('div', { className: 'pc-actions' },
           ctx.btn(t('pprops.edit.up'), () => act(t('pprops.undo.order'), (p) => PP.moveField(p, f.id, -1)), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { disabled: i === 0, 'data-pp-up': '' }),

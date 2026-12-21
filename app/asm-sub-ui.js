@@ -15,6 +15,7 @@ import * as SUB from './asm-sub.js';
 import * as CP from './asm-couple.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import { runSlide } from './asm-slide-ui.js';   // 0.16 MW.1034
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { readSize } from './typed-size.js';   // 0.14 MW.164
 
@@ -60,16 +61,17 @@ export function createAsmLinks(ctx) {
     return Number.isFinite(lo) ? lo : 0;
   }
 
-  async function insertText(text, name) {
+  async function insertText(text, name, still = () => true) {   // → why nothing went in (MW.1019), else undefined
     const src = await read(text, name);
     if (!src) return;
     const how = await ask({ title: t('asm.sub.insert.title', { name: src.name }), text: t('asm.sub.insert.text', { file: name, parts: src.instances.length, joints: src.joints.length }),
       buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['link', t('asm.sub.insert.linked'), 'pc-btn btn-line btn-xs-cc'], ['copy', t('asm.sub.insert.copy'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (how !== 'copy' && how !== 'link') return;
+    if (!still()) return;
     status(t('asm.sub.insert.building'), true);
     const at = V.translation([ctx.placeBeside() + 20 - await minX(src), 0, 0]);
-    if (!asm()) return;
-    try { SUB.insertSub(JSON.parse(JSON.stringify(asm())), src, { at }); } catch (err) { status(err.message); return; }   // tried on a copy first: a refusal changes nothing
+    if (!asm() || !still()) return;
+    try { SUB.insertSub(JSON.parse(JSON.stringify(asm())), src, { at }); } catch (err) { status(err.message); return err.message; }   // tried on a copy first: a refusal changes nothing
     const g = ctx.commitAsm(t('asm.sub.undo.insert'), () => SUB.insertSub(asm(), src, { at, linked: how === 'link', file: name }));
     select('sub', g.id);
     status(t(how === 'link' ? 'asm.sub.insert.done_linked' : 'asm.sub.insert.done', { name: g.name, n: SUB.subMembers(asm(), g.id).length, file: name }) + (src.cuts?.length ? ' ' + t('mw782.sub_cuts', { n: src.cuts.length }) : ''), true);   // MW.782: a file's own cuts are not brought in
@@ -162,7 +164,14 @@ export function createAsmLinks(ctx) {
             ctx.commitAsm(t('ui.asm.move.go'), () => A.moveInstance(asm(), g.root, to));
             status(t('ui.asm.move.done', { name: g.name }));
           } catch (err) { status(err.message); }
-        }, 'pc-btn btn-line btn-xs-cc', { dataset: { subMoveGo: '' } }))));
+        }, 'pc-btn btn-line btn-xs-cc', { dataset: { subMoveGo: '' } }),
+        btn(t('ui.asm.slide.go'), () => {
+          ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; });
+          const root = ctx.instById(g.root);
+          runSlide({ asm: () => ST.asm, builds: () => ST.asmBuilds, M: () => ST.M, status }, { id: g.root, name: g.name, move: [...d], apply: (m) => {   // 0.16 MW.1034
+            try { ctx.commitAsm(t('ui.asm.slide.go'), () => A.moveInstance(asm(), g.root, A.movePlace(root.place, { move: m }))); } catch (err) { status(err.message); }
+          } });
+        }, 'pc-btn btn-line btn-xs-cc', { dataset: { subSlideGo: '' } }))));
     }
     if (ST.mirrorUi?.subSection) nodes.push(ST.mirrorUi.subSection(g));   // 0.14 MW.557
     nodes.push(el('div', { className: 'pc-block pc-actions' },

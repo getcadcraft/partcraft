@@ -16,6 +16,7 @@ General notes about keys in the browser, and on keyboards without function keys:
 |---|---|
 | {{key:Mod+S}} | Save the part (in an assembly: the assembly). Closes an open sketch first |
 | {{key:Mod+O}} | Open a part or assembly file (asks first if there are unsaved changes) |
+| {{key:Mod+P}} | Print the drawing of the part or assembly, every sheet (see [Print the drawing](topic:drawing-pdf#print-the-drawing)) |
 | {{key:Mod+Z}} | Undo |
 | {{key:Mod+Y}} or {{key:Mod+Shift+Z}} | Redo |
 | {{key:F1}} | Open or close this help (also {{ui:Help}} in the app bar). {{key:Esc}} closes it too. On many laptops and Mac keyboards, hold Fn |
@@ -76,6 +77,7 @@ Click in the view first so it has the keyboard focus.
 
 | Mouse | Action |
 |---|---|
+| {{key:Shift}} + double-click a face | Open the sketch that made the face (in the lab). See [Open the sketch of a face](topic:edit-history#open-the-sketch-of-a-face) |
 | Drag with the left button | Turn (orbit) the view |
 | Drag with the right or middle button | Pan |
 | {{key:Shift}}, {{key:Ctrl}} or ⌘ held while dragging with the left button | Pan |
@@ -215,6 +217,7 @@ See [Write and run scripts](topic:craftscript).
 
 - {{key:Mod+Y}} in Safari may open the history: use {{key:Mod+Shift+Z}} to redo.
 - {{key:Mod+D}} is the browser's bookmark key: PartCraft takes it while the app has the focus, and leaves it alone while you type in a box.
+- {{key:Mod+P}} is the browser's print key: PartCraft takes it and prints the drawing, not the app page. While a dialog is open it stays the browser's.
 - {{key:F11}} and {{key:Mod+Plus}} / {{key:Mod+Minus}} are the browser's full screen and page zoom, not PartCraft's. Use {{key:Ctrl+Shift+F}} for full screen and the wheel for the model.
 - Function keys on many laptops and Macs need the Fn key: press Fn+{{key:F1}} for help, or use the {{ui:Help}} button.
 

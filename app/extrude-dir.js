@@ -42,3 +42,57 @@ export function shearMatrix(frame, s) {
 
 /** The point of the solid's level z (along n above the start plane) that the sketch point `p` (on the plane) moves to. */
 export const leanedPoint = (frame, s, p, z) => V.add(V.add(p, V.mul(frame.n, z)), V.mul(s, z));
+
+// ---------------------------------------------------------------- 0.16 MW.1191: a direction normal to a face, or through two points
+import * as TR from './topo-refs.js';
+
+/** The two kinds beside a line / axis / world reference: { kind: 'normal', face: FaceRef } and { kind: 'points', a: PointRef, b: PointRef }. */
+export const isTakenKind = (dir) => !!dir && (dir.kind === 'normal' || dir.kind === 'points');
+
+/** The names of the faces a picked reference stands on (a face, or the two faces of the edge a corner was found on). */
+export function namesOfDirRef(dir) {
+  const out = [];
+  const edgeOf = (p) => { if (p && p.kind === 'vertex' && p.edge && Array.isArray(p.edge.faces)) out.push(...p.edge.faces); };
+  if (dir.kind === 'normal' && dir.face) out.push(dir.face.name);
+  if (dir.kind === 'points') { edgeOf(dir.a); edgeOf(dir.b); }
+  return out.filter((n) => typeof n === 'string');
+}
+
+/** The face names a measured reference (topo-refs.js) stands on: a face's own name, an edge's two faces, a corner's faces. */
+export function namesOfMeasureRef(ref) {
+  if (!ref) return [];
+  if (ref.kind === 'edge' && Array.isArray(ref.faces)) return [...ref.faces];
+  if (ref.kind === 'vertex' && typeof ref.name === 'string') return ref.name.split('|');
+  return typeof ref.name === 'string' ? [ref.name] : [];
+}
+
+/** The first of `names` that this feature or a later one makes (or that no earlier feature makes), or null. */
+export function chasingNames(names, ownId, order) {
+  const own = order.indexOf(ownId);
+  for (const n of names) for (const id of TR.featuresOf(n)) { const i = order.indexOf(id); if (i < 0 || i >= own) return n; }
+  return null;
+}
+
+/** A picked face or corner that this extrude makes, or a later step makes, would chase itself: → the first such name, or null. */
+export function chasing(dir, ownId, order) { return chasingNames(namesOfDirRef(dir), ownId, order); }
+
+/**
+ * The world direction of a normal / points direction. `io` gives the build's own lookups:
+ *   io.faceNormal(faceRef) → unit normal | null (gone) | 'curved'      io.pointOf(pointRef) → [x, y, z]
+ * Returns { d } or { why, vars } (a language key and its words).
+ */
+export function takenDir(dir, ownId, order, io, words = (r) => r) {
+  const c = chasing(dir, ownId, order);
+  if (c) return { why: 'model.extrude_dir.chases', vars: { name: words(c) } };
+  if (dir.kind === 'normal' && !dir.face) return { why: 'model.extrude_dir.face_pick' };
+  if (dir.kind === 'points' && (!dir.a || !dir.b)) return { why: 'model.extrude_dir.points_pick' };
+  if (dir.kind === 'normal') {
+    const n = io.faceNormal(dir.face);
+    if (n === 'curved') return { why: 'model.extrude_dir.face_curved', vars: { name: words(dir.face.name) } };
+    if (!n) return { why: 'model.extrude_dir.face_gone', vars: { name: words(dir.face.name) } };
+    return { d: V.norm(n) };
+  }
+  const a = io.pointOf(dir.a), b = io.pointOf(dir.b), d = V.sub(b, a), sc = Math.max(1, V.len(a), V.len(b));
+  if (!(V.len(d) > 1e-9 * sc)) return { why: 'model.extrude_dir.points_same' };
+  return { d };
+}

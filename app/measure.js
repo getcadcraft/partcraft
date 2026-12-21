@@ -572,6 +572,7 @@ const wordsOf = (units) => {
 };
 export const lengthWords = (mm, units = null) => words(units).len(mm);   // 0.14 MW.262
 export const areaWords = (mm2, units = null) => words(units).area(mm2, 3);   // 0.14 MW.279
+export const volumeWords = (mm3, units = null) => words(units).volume(mm3, 3);   // 0.16 MW.1021
 const KIND = { spacecurve: 'model.measure.kind.spacecurve', arc: 'model.measure.kind.arc', spot: 'model.measure.kind.spot', curve: 'model.measure.kind.curve', vertex: 'model.measure.kind.vertex', midpoint: 'model.measure.kind.midpoint', center: 'model.measure.kind.center', point: 'model.measure.kind.point', edge: 'model.measure.kind.edge', face: 'model.measure.kind.face', body: 'model.measure.kind.body' };
 export const kindLabel = (k) => (KIND[k] ? tr(KIND[k]) : k);
 

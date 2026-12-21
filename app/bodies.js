@@ -79,6 +79,7 @@ export const BODY_LABELS = {
   get combine() { return t('model.feature.combine'); }, get movebody() { return t('model.feature.movebody'); },
   get scalebody() { return t('model.feature.scalebody'); }, get pathpattern() { return t('model.feature.pathpattern'); },
   get split() { return t('model.feature.split'); },
+  get separate() { return t('model.feature.separate'); },   // 0.16 MW.1207
   get removebody() { return t('model.feature.removebody'); },
   get offsetbody() { return t('model.feature.offsetbody'); },   // 0.15
   get envelope() { return t('model.feature.envelope'); },   // 0.13 ORS4.28
@@ -89,9 +90,11 @@ export const BODY_LABELS = {
   get slidepocket() { return t('model.feature.slidepocket'); },   // 0.15 MW.735
   get boundaryfill() { return t('model.feature.boundaryfill'); },   // 0.15
 };
-export const BODY_BASE = { combine: 'Combine', movebody: 'Move', scalebody: 'Scale', pathpattern: 'PathPattern', split: 'Split', removebody: 'RemoveBody', offsetbody: 'OffsetBody', envelope: 'Envelope', cells: 'Cells', web: 'Web', panels: 'Panels', slidepocket: 'SlidePocket', boundaryfill: 'BoundaryFill', weld: 'Weld' };
+export const BODY_BASE = { combine: 'Combine', movebody: 'Move', scalebody: 'Scale', pathpattern: 'PathPattern', split: 'Split', separate: 'Separate', removebody: 'RemoveBody', offsetbody: 'OffsetBody', envelope: 'Envelope', cells: 'Cells', web: 'Web', panels: 'Panels', slidepocket: 'SlidePocket', boundaryfill: 'BoundaryFill', weld: 'Weld' };
 /** Only OpenCascade builds these (kernel.js skips them with the reason): the mesh kernel has one solid, no bodies. */
-export const BODY_EXACT_ONLY = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'removebody', 'envelope', 'cells', 'web', 'panels', 'slidepocket', 'weld', 'offsetbody'];
+export const BODY_EXACT_ONLY = ['combine', 'movebody', 'scalebody', 'pathpattern', 'split', 'separate', 'removebody', 'envelope', 'cells', 'web', 'panels', 'slidepocket', 'weld', 'offsetbody'];
+/** 0.16 MW.1207: Separate bodies: the most pieces one body is cut into (the same limit as Split's equal pieces). */
+export const SEPARATE_MAX_PIECES = 200;
 export const SPLIT_KEEP = ['both', 'positive', 'negative'];
 /** 0.15 MW.640: Split into equal pieces: how many, and what joins them (the sizes are print-split.js's SPLIT_DEFAULTS: pegD 5, pegL 6, dowelD 5, dowelL 20, clearance 0.2, wall 2, perFace 2). */
 export const SPLIT_MAX_PIECES = 10;
@@ -102,7 +105,8 @@ export const COMBINE_OPS = ['join', 'cut', 'intersect'];
 export const MOVE_MODES = ['translate', 'points', 'rotate', 'align', 'frames', 'space'];
 export const FRAME_KINDS = ['corner', 'face', 'points'];
 export const FRAME_NUMBERS = ['ox', 'oy', 'oz', 'rx', 'ry', 'rz'];
-export const PATH_SPACING = ['equal', 'distance', 'length'];   // 'length' (0.14 MW.544): d is how far along the path the last copy sits
+export const PATH_SPACING = ['equal', 'distance', 'length', 'chord'];   // 'chord' (MW.1020): d is the straight distance between neighboring copies
+//   // 'length' (0.14 MW.544): d is how far along the path the last copy sits
 export const PATH_ORIENT = ['path', 'fixed'];
 
 export const BODY_DEFAULTS = {
@@ -112,6 +116,7 @@ export const BODY_DEFAULTS = {
   pathpattern: () => ({ seeds: [], bodies: [], path: [], count: 4, spacing: 'equal', d: 20, orient: 'path', reverse: false }),
   split: () => ({ body: null, tool: { kind: 'base', name: 'front' }, keep: 'both', offset: 0 }),   // 0.13 MW.16 (0.15 MW.640: pieces, connector and their sizes are written only when used; 0.15 MW.703: offset = mm the cutting plane is moved along its normal, 0 = on the picked plane)
   removebody: () => ({ bodies: [] }),   // 0.13 ORS4.28
+  separate: () => ({ bodies: [] }),   // 0.16 MW.1207: [] = every body that is in several pieces
   offsetbody: () => ({ bodies: [], d: 0.5 }),   // 0.15
   slidepocket: () => ({ target: null, tools: [], dir: { kind: 'world', axis: 'z' }, flip: false, gap: 0.2, back: 'flat' }),   // 0.15 MW.735
   cells: () => ({ body: null, planes: [] }),   // 0.13 ORS4.28
@@ -124,13 +129,18 @@ export const BODY_DEFAULTS = {
 
 /** The Weld feature's numbers: [field, language key, smallest, largest]. */
 export const WELD_NUMBERS = [['leg', 'ui.bodies.weld.leg', 0.1, 1000], ['width', 'ui.bodies.weld.width', 0.1, 1000], ['height', 'ui.bodies.weld.height', 0.1, 500], ['tackLength', 'ui.bodies.weld.tack_length', 0.1, 1e5], ['pitch', 'ui.bodies.weld.pitch', 0.1, 1e5], ['gap', 'ui.bodies.weld.gap', 0, 100]];
+/** 0.16: Intermittent welds (written only when `stitch` is true): [field, language key, smallest, largest]. */
+export const WELD_STITCH_NUMBERS = [['stitchLength', 'ui.bodies.weld.stitch_length', 0.1, 1e5], ['stitchPitch', 'ui.bodies.weld.stitch_pitch', 0.1, 1e5]];
+export const WELD_STITCH_DEFAULTS = { stitch: true, stitchLength: 50, stitchPitch: 150, stitchSides: 'chain' };
 export const WELD_MAX_OFF = 1000;
 /** Is this body a weld bead (made by a Weld feature, or a copy of one)? Beads are never parties of a joint. */
 export const isWeldBody = (part, id) => part.features.find((f) => f.id === bodyFeatures(id)[0])?.type === 'weld';
 export const usesWeld = (part) => part.features.some((f) => f.type === 'weld');
+/** Does a Weld step make intermittent welds? (An older PartCraft would weld those continuous, so the file version says so.) */
+export const usesWeldStitch = (part) => part.features.some((f) => f.type === 'weld' && f.stitch === true);
 
 // equations may drive these numbers (params-part.js)
-for (const [k, key, min, max] of WELD_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max });
+for (const [k, key, min, max] of [...WELD_NUMBERS, ...WELD_STITCH_NUMBERS]) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max, ...(WELD_STITCH_NUMBERS.some((x) => x[0] === k) ? { when: (f) => f.stitch === true } : {}) });
 // 0.15: Offset body's distance and Combine's cut gap
 export const OFFSET_MAX = 10;
 registerParamField('offsetbody', 'd', { get label() { return t('ui.bodies.offset.d'); }, kind: 'length', min: -OFFSET_MAX, max: OFFSET_MAX });
@@ -139,6 +149,28 @@ registerParamField('combine', 'gap', { get label() { return t('ui.bodies.combine
 export const cutGap = (f) => (f?.type === 'combine' && f.op === 'cut' && f.gap > 0 ? f.gap : 0);
 /** 0.15: an older PartCraft does not know Offset body, and would cut without the gap. */
 export const usesOffsetBody = (part) => part.features.some((f) => f.type === 'offsetbody' || cutGap(f) > 0 || (f.type === 'combine' && !!linkOf(part, f.id + '.gap')));
+/**
+ * 0.16 MW.1188: Combine options, `opts = { tol?: mm, merge?: true, each?: true }`, each written only when it is not the default
+ * (Automatic tolerance, faces not merged, all the tools at once). A file without `opts` builds exactly as before; an older PartCraft
+ * would ignore them and build something else, so the file version says "newer" (part.js).
+ */
+export const COMBINE_TOL_MAX = 1000;
+export const COMBINE_OPT_KEYS = ['tol', 'merge', 'each'];
+export const combineOpts = (f) => {
+  const o = f && f.type === 'combine' && f.opts && typeof f.opts === 'object' ? f.opts : {};
+  return { tol: o.tol > 0 ? o.tol : 0, merge: o.merge === true, each: o.each === true };
+};
+export const usesCombineOpts = (part) => part.features.some((f) => { const o = combineOpts(f); return o.tol > 0 || o.merge || o.each; });
+/** The largest tolerance a Combine may take for bodies this big: one hundredth of the largest size (mm). */
+export const combineTolMax = (size) => Math.max(1e-9, 0.01 * size);
+/** The options as the file writes them: only what is set. Returns null when nothing is set. */
+export function cleanCombineOpts(o) {
+  const out = {};
+  if (o && o.tol > 0) out.tol = o.tol;
+  if (o && o.merge === true) out.merge = true;
+  if (o && o.each === true) out.each = true;
+  return Object.keys(out).length ? out : null;
+}
 registerParamField('slidepocket', 'gap', { get label() { return t('ui.bodies.pocket.gap'); }, kind: 'length', min: 0, max: 100 });
 registerParamField('movebody', 'dx', { label: 'ΔX', kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'translate' });
 registerParamField('movebody', 'dy', { label: 'ΔY', kind: 'length', min: -1e6, max: 1e6, when: (f) => f.mode === 'translate' });
@@ -164,7 +196,7 @@ registerParamField('web', 't', { get label() { return t('ui.bodies.web.t'); }, k
 registerParamField('panels', 't', { get label() { return t('ui.bodies.panels.t'); }, kind: 'length', min: 1e-6, max: 1e6 });   // 0.14 MW.427
 registerParamField('envelope', 'margin', { get label() { return t('ui.bodies.envelope.margin'); }, kind: 'length', min: 0, max: 1e5 });
 registerParamField('pathpattern', 'count', { get label() { return t('model.params_part.field.count'); }, kind: 'count', min: 1, max: 1000, integer: true });
-registerParamField('pathpattern', 'd', { get label() { return t('model.params_part.field.spacing'); }, kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.spacing === 'distance' || f.spacing === 'length' });
+registerParamField('pathpattern', 'd', { get label() { return t('model.params_part.field.spacing'); }, kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.spacing === 'distance' || f.spacing === 'length' || f.spacing === 'chord' });
 
 // ---------------------------------------------------------------- 0.15 MW.680: a cut that keeps the removed material
 export const canKeepRemoved = (f) => (f?.type === 'extrude' || f?.type === 'revolve' || f?.type === 'combine') && f.op === 'cut';
@@ -229,6 +261,7 @@ export function autoBodyLabel(part, id) {
   for (const k of m[3].matchAll(/@(f\d+)#(\d+)/g)) {
     const mk = part.features.find((f) => f.id === k[1]);
     if (mk && mk.type === 'panels') { s = panelWords(mk, k[2], s); continue; }   // 0.14 MW.427: a board is called by its step
+    if (mk && mk.type === 'separate') { s += t('model.bodies.separate_n', { i: k[2], name: nm(k[1]) }); continue; }   // 0.16 MW.1207
     s += mk && mk.type === 'cells' ? t('model.bodies.cell_n', { i: k[2], name: nm(k[1]) }) : mk && mk.type === 'split' ? ((mk.tool && mk.tool.kind === 'sketch') || mk.pieces > 1 ? t('model.bodies.piece_n', { i: k[2], name: nm(k[1]) }) : t(k[2] === '1' ? 'model.bodies.piece_positive' : 'model.bodies.piece_negative', { name: nm(k[1]) })) : t('model.bodies.copy_of', { i: k[2], name: nm(k[1]) });   // 0.13 MW.16
   }
   return s;
@@ -320,6 +353,13 @@ export function readBodies(f, g, c, R) {
       Object.assign(g, { op: f.op, target: f.target === null || f.target === undefined ? null : wrap(() => body(f.target), 'model.file.in.its_target'), tools: bodies(f.tools), keep: f.keep === true });
       if (f.keepRemoved === true && f.op === 'cut') g.keepRemoved = true;
       if (f.gap !== undefined && f.gap !== 0) { need(num(f.gap, 0, OFFSET_MAX), 'model.file.bad.field', { field: 'gap' }); if (f.op === 'cut') g.gap = f.gap; }   // 0.15
+      if (f.opts !== undefined && f.opts !== null) {   // 0.16 MW.1188: tolerance, merge faces, one tool at a time
+        need(typeof f.opts === 'object' && !Array.isArray(f.opts) && Object.keys(f.opts).every((k) => COMBINE_OPT_KEYS.includes(k)), 'model.file.bad.field', { field: 'opts' });
+        if (f.opts.tol !== undefined) need(num(f.opts.tol, 1e-9, COMBINE_TOL_MAX) && f.opts.tol > 0, 'model.file.bad.field', { field: 'opts.tol' });
+        for (const k of ['merge', 'each']) if (f.opts[k] !== undefined) need(typeof f.opts[k] === 'boolean', 'model.file.bad.field', { field: 'opts.' + k });
+        const o = cleanCombineOpts(f.opts);
+        if (o) g.opts = o;
+      }
       return true;
     case 'slidepocket': {   // 0.15 MW.735
       need(POCKET_BACKS.includes(f.back), 'model.file.bad.field', { field: 'back' });
@@ -395,6 +435,9 @@ export function readBodies(f, g, c, R) {
     case 'removebody':   // 0.13 ORS4.28
       Object.assign(g, { bodies: bodies(f.bodies) });
       return true;
+    case 'separate':   // 0.16 MW.1207: [] = every body in several pieces
+      Object.assign(g, { bodies: bodies(f.bodies ?? []) });
+      return true;
     case 'web':   // 0.13 ORS4.28
       need(c.ids.has(f.sketch) && c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_sketch'); need(num(f.t, 1e-4, 1e5), 'model.file.bad.its_thickness'); need(['mid', 'left', 'right', 'both'].includes(f.side), 'model.file.bad.its_side');
       Object.assign(g, { sketch: f.sketch, t: f.t, side: f.side, join: f.join !== false });
@@ -422,6 +465,11 @@ export function readBodies(f, g, c, R) {
       for (const [k, , min, max] of WELD_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
       need(Array.isArray(f.off) && f.off.length <= WELD_MAX_OFF && f.off.every((k) => typeof k === 'string' && k.length <= 700), 'model.file.bad.field', { field: 'off' });
       Object.assign(g, { bodies: bodies(f.bodies ?? []), off: [...f.off], leg: f.leg, width: f.width, height: f.height, tacks: f.tacks === true, tackLength: f.tackLength, pitch: f.pitch, gap: f.gap });
+      if (f.stitch === true) {   // 0.16: intermittent welds
+        for (const [k, , min, max] of WELD_STITCH_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        need(f.stitchPitch >= f.stitchLength && ['chain', 'staggered'].includes(f.stitchSides) && f.tacks !== true, 'model.file.bad.field', { field: 'stitch' });
+        Object.assign(g, { stitch: true, stitchLength: f.stitchLength, stitchPitch: f.stitchPitch, stitchSides: f.stitchSides });
+      }
       return true;
     case 'envelope':   // 0.13 ORS4.28
       need(['box', 'cylinder'].includes(f.shape), 'model.file.bad.the_shape'); need(['x', 'y', 'z'].includes(f.axis), 'model.file.bad.the_axis'); need(num(f.margin, 0, 1e5), 'model.file.bad.the_margin');
@@ -714,6 +762,8 @@ export function lockBroken(part, regen, prints) {
 
 /** 0.13 MW.16: a Split feature in the history (the released reader, version 7, would drop it quietly: so the file says version 8). */
 /** 0.15 MW.640: a Split into several pieces or with a connector (an older build would make one cut and say nothing: version 56 makes it refuse the file). */
+/** 0.16 MW.1207: a Separate bodies step (an older PartCraft does not know the feature: version 158 makes it refuse the file in words). */
+export const usesSeparate = (part) => part.features.some((f) => f.type === 'separate');
 export const usesBoundaryFill = (part) => part.features.some((f) => f.type === 'boundaryfill');   // 0.15: an older PartCraft does not know the step
 export const usesSlidePocket = (part) => part.features.some((f) => f.type === 'slidepocket');   // 0.15 MW.735
 export const usesSplitPieces = (part) => part.features.some((f) => f.type === 'split' && ((f.pieces ?? 1) > 1 || (f.connector ?? 'none') !== 'none'));
@@ -721,7 +771,7 @@ export const usesSplitPieces = (part) => part.features.some((f) => f.type === 's
 export const usesSplitOffset = (part) => part.features.some((f) => f.type === 'split' && (!!f.offset || !!linkOf(part, f.id + '.offset')));
 /** 0.15 MW.715: a Split along a sketch to a depth (an older build would cut right through). */
 export const usesSplitDepth = (part) => part.features.some((f) => f.type === 'split' && (f.depth > 0 || !!linkOf(part, f.id + '.depth')));
-export const usesSplit = (part) => part.exportVisibleOnly === true || part.features.some((f) => f.type === 'split' || f.type === 'removebody' || f.type === 'envelope' || f.type === 'cells' || f.type === 'web' || f.type === 'panels');   // 0.13 ORS4.28: Remove body is the same kind of new data (version 8)
+export const usesSplit = (part) => part.exportVisibleOnly === true || part.features.some((f) => f.type === 'split' || f.type === 'separate' || f.type === 'removebody' || f.type === 'envelope' || f.type === 'cells' || f.type === 'web' || f.type === 'panels');   // 0.13 ORS4.28: Remove body is the same kind of new data (version 8)
 
 /**
  * 0.13 ORS4.45: part.exportVisibleOnly (optional, version 8): true = STL, 3MF and STEP leave out the bodies that are hidden. Off (the
@@ -735,7 +785,7 @@ export const isReferenceBody = (part, id) => part?.bodyInfo?.[id]?.ref === true 
 /** Does the part mark any body? (Its file then says version 35: an older PartCraft would drop the mark and export the body.) */
 export const usesReferenceBodies = (part) => Object.values(part?.bodyInfo || {}).some((e) => e.ref === true) || usesReferenceImport(part);   // (an import ticked "as a reference body" is the same mark, kept on its feature)
 /** Features after which a body that is gone was not joined into another one (it was used up, taken out or renamed). */
-const NOT_A_JOIN = new Set(['boundaryfill', 'slidepocket', 'offsetbody', 'removebody', 'split', 'cells', 'movebody', 'scalebody', 'envelope', 'web', 'panels', 'weld']);
+const NOT_A_JOIN = new Set(['boundaryfill', 'slidepocket', 'offsetbody', 'removebody', 'split', 'separate', 'cells', 'movebody', 'scalebody', 'envelope', 'web', 'panels', 'weld']);
 /**
  * Where the rebuild made one body out of several: [{ feature (id), into (the body that is left, or null), from: [ids joined, `into`
  * included] }]. A Combine join names its bodies; another feature that fused bodies is read from the finished faces: the faces the
@@ -1097,17 +1147,51 @@ export const unmove = (M, p) => { const q = [p[0] - M[12], p[1] - M[13], p[2] - 
 
 /** 0.14 MW.183: a Move body an older reader would refuse or, worse, build without its gap or its lines (the file then says so). */
 export const usesPathLength = (part) => part.features.some((f) => f.type === 'pathpattern' && f.spacing === 'length');   // 0.14 MW.544: an older PartCraft would spread the copies to the end of the path
+export const usesPathChord = (part) => part.features.some((f) => f.type === 'pathpattern' && f.spacing === 'chord');   // MW.1020: an older PartCraft refuses the word
 export const usesMoveFrames = (part) => part.features.some((f) => (f.type === 'scalebody' && !!f.match) || f.type === 'movebody' && (f.mode === 'frames' || f.mode === 'space' || f.align !== undefined || !!f.gap || !!f.fromFrame || !!f.toFrame || !!f.lines));
+
+/**
+ * MW.1020: stations spaced by the STRAIGHT distance d between neighboring copies' points (`pointAt(s)` → [x, y, z] at arc length
+ * s). Each next station is the first arc length past the last one where the straight distance to the last point reaches d:
+ * march in steps of L / 2000 (so a tight loop is not jumped over), then bisect to 1e-9 of L. `walked` counts arc length from
+ * the seed, so a closed path refuses a copy that would pass the first.
+ */
+function chordStations({ L, s0, closed, count, d, dir, room, pointAt }) {
+  if (!(d > 0) || !Number.isFinite(d)) return { error: t('model.bodies.path.chord_zero') };
+  const at = (w) => { let s = s0 + dir * w; if (closed) s = ((s % L) + L) % L; else s = Math.max(0, Math.min(L, s)); return s; };
+  const dist = (p, w) => { const q = pointAt(at(w)); return Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); };
+  const step = L / 2000, tol = 1e-9 * Math.max(1, L), reach = d - 1e-9 * Math.max(1, d), out = [s0];
+  let walked = 0;
+  while (out.length < count) {
+    const p = pointAt(at(walked));
+    let lo = walked, hi = null;
+    while (lo < room - tol) {
+      const w = Math.min(room, lo + step);
+      if (dist(p, w) >= reach) { hi = w; break; }
+      lo = w;
+    }
+    if (hi !== null) for (let k = 0; k < 60 && hi - lo > tol; k++) { const m = (lo + hi) / 2; if (dist(p, m) >= d) hi = m; else lo = m; }
+    // on a closed path a copy that comes all the way round would sit on the first one, or pass it
+    if (hi === null && !closed && d * (count - 1) > room * (1 + 1e-9)) return { error: t('model.bodies.path.too_short', { count, d: +d.toFixed(6), need: +(d * (count - 1)).toFixed(6), left: +room.toFixed(6) }) };
+    if (hi === null || (closed && hi >= L - tol)) {
+      return { error: closed ? t('model.bodies.path.chord_round', { count, d: +d.toFixed(6), fit: out.length }) : t('model.bodies.path.chord_short', { count, d: +d.toFixed(6), left: +room.toFixed(6), fit: out.length }) };
+    }
+    walked = hi;
+    out.push(at(walked));
+  }
+  return out;
+}
 
 /**
  * Where the instances of a path pattern sit, along a path of total length L, the seed's own spot at arc length s0.
  * → [arc lengths] (instance 0 = the seed), or { error } in words. Closed paths wrap; equal spacing on an open path
  * spreads the count from the seed to the end it points at, on a closed one round the whole loop.
  */
-export function pathStations({ L, s0, closed, count, spacing, d, reverse }) {
+export function pathStations({ L, s0, closed, count, spacing, d, reverse, pointAt }) {
   const dir = reverse ? -1 : 1;
   const room = closed ? L : dir > 0 ? L - s0 : s0;
   if (count < 2) return spacing === 'length' ? { error: t('model.bodies.path.length_count') } : [s0];
+  if (spacing === 'chord') return chordStations({ L, s0, closed, count, d, dir, room, pointAt });
   let step;
   if (spacing === 'equal') {
     if (!closed && room <= 1e-9 * Math.max(1, L)) return { error: dir > 0 ? t('model.bodies.path.seed_at_end') : t('model.bodies.path.seed_at_start') };

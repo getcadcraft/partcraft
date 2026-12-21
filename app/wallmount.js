@@ -40,9 +40,13 @@ export const BEVEL_MIN = 30, BEVEL_MAX = 60;
 export const PEG_STYLES = ['pegs', 'wire', 'slots'];   // 0.15 MW.794
 /** Our own least sizes (mm): the thinnest peg we make, and the thinnest wall round a wire slot. Printability, not strength. */
 export const PEG_MIN_D = 2, WIRE_MIN_WALL = 0.8, PEG_MAX_COLUMNS = 6;
+export const JOIN_FOR = ['round', 'slots'];   // 0.16 MW.1066: Made for; 'slots' is written (as joinFor) only when chosen
 export const JOIN_STYLES = ['plate', 'clip'];   // 0.15 MW.805
 /** Our own least plate and channel wall (mm), the most rows of pegs, and the share of the board's thickness a joiner peg is long. */
 export const JOIN_MIN_WALL = 0.8, JOIN_MAX_ROWS = 6, JOIN_PEG_SHARE = 0.8;
+/** 0.16 MW.1066: the values a slot plate takes when Made for: Slots is chosen. holeEdge is half the slot spacing, so the grid carries on over a closed seam. Our own sizes: measure your boards. */
+export const JOIN_SLOT_DEFAULTS = { joinFor: 'slots', slotW: 5, slotH: 15, spacing: 40, spacingUp: 40, holeEdge: 20 };
+export const JOIN_LEAD_IN = 0.6;   // mm, the chamfer at a tongue's tip
 export const WALLMOUNT_FIELDS = {
   keyhole: ['keyD', 'keyS', 'travel', 'lip', 'pocket', 'clearance', 'wall'],
   cleat: ['length', 'height', 'thick', 'bevel', 'holes', 'gap', 'wall'],
@@ -50,7 +54,7 @@ export const WALLMOUNT_FIELDS = {
   zipslot: ['tieW', 'tieT', 'clearance', 'spacing', 'length', 'wall'],
   zipanchor: ['tieW', 'tieT', 'clearance', 'length', 'wall'],
   boardpegs: ['holeD', 'wireD', 'slotW', 'slotH', 'tongueT', 'tongueW', 'spacing', 'spacingUp', 'boardT', 'clearance', 'columns', 'tipH', 'turnL', 'width', 'wall'],
-  boardjoiner: ['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'reach', 'length', 'wall'],   // 0.15 MW.805
+  boardjoiner: ['holeD', 'slotW', 'slotH', 'spacing', 'spacingUp', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'reach', 'length', 'wall'],   // 0.15 MW.805; slotW, slotH, spacingUp are shown only for joinFor: 'slots' (0.16 MW.1066)
   boardpanel: ['width', 'height', 'boardT', 'holeD', 'slotW', 'slotH', 'spacing', 'spacingUp', 'wall', 'margin', 'radius', 'hole', 'screwSpacing', 'bossD', 'standoff', 'bedW', 'bedD'],
 };
 /** The number fields only these kinds have (the file reader checks them). */
@@ -81,6 +85,7 @@ export function wallmountShows(f, k) {
   if (f.kind === 'boardpanel' && ['holeD', 'slotW', 'slotH', 'spacingUp', 'wall'].includes(k)) return f.boardHoles === 'slot' ? k !== 'holeD' : k === 'holeD';
   if (f.kind === 'boardpegs' && f.pegStyle === 'slots') return ['slotW', 'slotH', 'tongueT', 'tongueW', 'spacing', 'spacingUp', 'boardT', 'clearance', 'columns', 'turnL'].includes(k);
   if (f.kind === 'boardpanel') return k === 'hole' ? f.screwHoles === true && f.holeMode === 'typed' : ['screwSpacing', 'bossD', 'standoff'].includes(k) ? f.screwHoles === true : WALLMOUNT_FIELDS.boardpanel.includes(k);
+  if (f.kind === 'boardjoiner' && f.joinStyle !== 'clip' && f.joinFor === 'slots') return ['slotW', 'slotH', 'spacing', 'spacingUp', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'wall'].includes(k);   // 0.16 MW.1066
   if (f.kind === 'boardjoiner') return (f.joinStyle === 'clip' ? ['boardT', 'clearance', 'reach', 'length', 'wall'] : ['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'wall']).includes(k);   // 0.15 MW.805
   if (f.kind === 'boardpegs') return f.pegStyle === 'wire' ? ['wireD', 'spacing', 'clearance', 'width', 'wall'].includes(k) : ['holeD', 'spacing', 'boardT', 'clearance', 'columns', 'tipH'].includes(k);   // 0.15 MW.794
   if (f.kind === 'zipslot') return f.zipStyle === 'bridge' ? k !== 'spacing' : k !== 'length';
@@ -181,6 +186,17 @@ export function joinPlateGeometry(f) {
   return { d, apart, pegL: JOIN_PEG_SHARE * f.boardT, width: apart + d + 2 * f.wall, height: (n - 1) * f.spacing + d + 2 * f.wall, thick: f.thick,
     pegs: rowsAt.flatMap((v) => [[-apart / 2, v], [apart / 2, v]]) };
 }
+/**
+ * 0.16 MW.1066: the slot plate's sizes (mm): each tongue is a flat block `w` (across the seam, the slot's width less the fit) by `h` (up, the slot's height less the
+ * fit), `tongueL` long (0.8 x the board's thickness), with a lead-in chamfer `lead` at its tip. The two columns are `apart` = 2 x holeEdge + seam apart.
+ */
+export function joinSlotGeometry(f) {
+  const w = f.slotW - f.clearance, h = f.slotH - f.clearance, apart = 2 * f.holeEdge + f.seam, n = Number.isInteger(f.rows) && f.rows > 0 ? Math.min(f.rows, JOIN_MAX_ROWS) : 0;
+  const tongueL = JOIN_PEG_SHARE * f.boardT, lead = Math.max(0, Math.min(JOIN_LEAD_IN, tongueL / 2, w / 4, h / 4));
+  const rowsAt = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * f.spacingUp);
+  return { w, h, apart, tongueL, lead, width: apart + w + 2 * f.wall, height: (n - 1) * f.spacingUp + h + 2 * f.wall, thick: f.thick,
+    tongues: rowsAt.flatMap((v) => [[-apart / 2, v], [apart / 2, v]]), grid: f.spacing > 0 ? apart / f.spacing : NaN };
+}
 /** 0.15 MW.805: the edge clip's sizes (mm): the channel's inside width and depth, its outside width and height, its length. */
 export function joinClipGeometry(f) {
   const inside = f.boardT + f.clearance;
@@ -193,6 +209,21 @@ function joinerProblem(f, pos, nn) {
     if (!nn(f.clearance)) return ['hardware.err.join_fit', { board: R6(f.boardT) }];
     if (!(f.reach > 0)) return ['hardware.err.join_reach'];
     if (!(f.wall >= JOIN_MIN_WALL - 1e-9)) return ['hardware.err.join_wall', { min: JOIN_MIN_WALL }];
+    return null;
+  }
+  if (f.joinFor !== undefined && f.joinFor !== 'slots') return ['hardware.err.kind'];
+  if (f.joinFor === 'slots') {   // 0.16 MW.1066
+    if (!(pos(f.slotW) && pos(f.slotH) && pos(f.spacing) && pos(f.spacingUp) && pos(f.boardT) && pos(f.holeEdge) && pos(f.thick) && nn(f.seam) && Number.isFinite(f.clearance))) return ['hardware.err.positive'];
+    if (!(Number.isInteger(f.rows) && f.rows >= 1 && f.rows <= JOIN_MAX_ROWS)) return ['hardware.err.join_rows', { max: JOIN_MAX_ROWS }];
+    if (!(f.clearance > 0)) return ['hardware.err.tongue_fit'];
+    const s = joinSlotGeometry(f), thin = Math.min(s.w, s.h);
+    if (thin < PEG_MIN_D - 1e-9) return ['hardware.err.tongue_thin', { d: R6(Math.max(0, thin)), min: PEG_MIN_D }];
+    if (!(f.thick >= JOIN_MIN_WALL - 1e-9)) return ['hardware.err.join_thin', { min: JOIN_MIN_WALL }];
+    if (!(f.wall >= JOIN_MIN_WALL - 1e-9)) return ['hardware.err.join_margin', { min: JOIN_MIN_WALL }];
+    const edge = R6(f.slotW / 2 + JOIN_MIN_WALL);
+    if (f.holeEdge < f.slotW / 2 + JOIN_MIN_WALL - 1e-9) return ['hardware.err.join_slot_edge', { edge: R6(f.holeEdge), min: edge, slot: R6(f.slotW), wall: JOIN_MIN_WALL }];
+    if (s.apart <= s.w + 1e-9) return ['hardware.err.join_slot_touch', { apart: R6(s.apart), w: R6(s.w) }];
+    if (f.rows > 1 && f.spacingUp <= s.h + 1e-9) return ['hardware.err.tongue_close', { min: R6(s.h) }];
     return null;
   }
   if (!(pos(f.holeD) && pos(f.spacing) && pos(f.boardT) && pos(f.holeEdge) && pos(f.thick) && nn(f.seam) && Number.isFinite(f.clearance))) return ['hardware.err.positive'];
@@ -284,6 +315,10 @@ export function wallmountVolume(f, screws, thick = NaN) {
   if (f.kind === 'adhesive') return f.length * f.width * f.depth;
   if (f.kind === 'boardjoiner') {   // 0.15 MW.805: the whole piece, with round (not faceted) pegs
     if (f.joinStyle === 'clip') { const g = joinClipGeometry(f); return g.length * (g.outW * g.outH - g.inside * g.reach); }
+    if (f.joinFor === 'slots') {   // 0.16 MW.1066: the plate and each tongue: a box with its tip chamfered all round
+      const s = joinSlotGeometry(f), c = s.lead, w2 = s.w - 2 * c, h2 = s.h - 2 * c, a1 = s.w * s.h;   // the tip: a frustum whose width and height shrink by different shares
+      return s.width * s.height * s.thick + s.tongues.length * (a1 * (s.tongueL - c) + c * (a1 + w2 * h2) / 3 + c * (s.w * h2 + w2 * s.h) / 6);
+    }
     const g = joinPlateGeometry(f);
     return g.width * g.height * g.thick + g.pegs.length * Math.PI * g.d * g.d / 4 * g.pegL;
   }
