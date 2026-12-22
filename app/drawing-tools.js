@@ -16,7 +16,7 @@
 import * as DM from './drawing-model.js';
 import * as DD from './drawing-dim-store.js';
 import * as A from './drawing-anchors.js';
-import { readPart } from './part.js';
+import { readPart, TITLE_FIELDS } from './part.js';
 import { t } from './i18n.js';
 import * as I from './drawing-items.js';
 import * as G from './gdt.js';
@@ -99,13 +99,13 @@ const weldSide = (v) => (v ? { type: v.type, size: v.size || '', length: v.lengt
 
 export const DRAWING_TOOL_DEFS = [
   { name: 'drawing_describe', group: 'read', title: 'Describe the drawing',
-    description: 'The part\'s drawing: its sheets (size, scale), every view (id, kind, sheet, place, scale), the dimensions (id, view, type, what they are attached to), the notes, balloons, leaders, alignment lines and welding symbols (id, kind, where), the bodies list (item number, quantity, body ids, name) and the counts of other things. Read this for the ids the other drawing tools take.',
+    description: 'The part\'s drawing: the title block fields filled in, its sheets (size, scale), every view (id, kind, sheet, place, scale), the dimensions (id, view, type, what they are attached to), the notes, balloons, leaders, alignment lines and welding symbols (id, kind, where), the bodies list (item number, quantity, body ids, name) and the counts of other things. Read this for the ids the other drawing tools take.',
     inputSchema: obj({}),
     exec: async (ctx) => {
       await ctx.built?.();
       const d = ctx.part().drawing;
       if (!d) return { drawing: false, note: 'The part has no drawing yet. drawing_make makes the first one.' };
-      return { drawing: true, sheets: DM.sheetsOf(d).map((s) => ({ ...s, ...(s.scale ? { scale: s.scale } : {}) })), views: DM.viewIds(d).map((id) => viewRow(d, id)),
+      return { drawing: true, title: d.title || {}, sheets: DM.sheetsOf(d).map((s) => ({ ...s, ...(s.scale ? { scale: s.scale } : {}) })), views: DM.viewIds(d).map((id) => viewRow(d, id)),
         dimensions: (d.dims || []).map((q) => ({ id: q.id, view: q.view, type: q.type, ...(q.src ? { from: q.src } : {}), refs: (q.refs || []).map((r) => r.k), ...(q.last?.text ? { text: q.last.text } : {}) })),
         items: (d.items || []).map((q) => ({ id: q.id, kind: q.kind, ...(q.view ? { view: q.view } : { sheet: q.sheet }), ...(q.s ? { text: String(q.s).replace(/\\P/g, ' / ').slice(0, 80) } : {}), ...(q.body ? { body: q.body } : {}), ...(q.kind === 'guide' ? { a: q.a, b: q.b, spacing: q.spacing } : {}), ...(q.on ? { on: q.on, t: q.t } : {}) })),
         symbols: (d.notes || []).map((n) => ({ id: n.id, kind: n.kind, view: n.view, ...(n.on ? { on: n.on, t: n.t } : {}) })),
@@ -202,6 +202,15 @@ export const DRAWING_TOOL_DEFS = [
       if (id === 's1') delete patch.name;
       DM.setSheet(d, id, patch);
       return { sheet: DM.sheetsOf(d).find((s) => s.id === id) };
+    }) },
+  { name: 'drawing_title_set', group: 'edit', title: 'Fill in the title block',
+    description: 'Fill in fields of the drawing\'s title block, the same on every sheet. Only the fields given change; "" clears one, which then shows what it does by itself (the title the part\'s name, the material and mass the part\'s own). drawing_describe returns the fields as they are.',
+    inputSchema: obj(Object.fromEntries(Object.entries(TITLE_FIELDS).map(([k, max]) => [k, { type: 'string', maxLength: max, ...(k === 'date' ? { description: 'YYYY-MM-DD.' } : {}) }]))),
+    exec: async (ctx, a) => edit(ctx, 'set title block', (d) => {
+      const title = { ...d.title };
+      for (const [k, v] of Object.entries(a)) { if (v.trim()) title[k] = v.trim(); else delete title[k]; }
+      if (Object.keys(title).length) d.title = title; else delete d.title;
+      return { title };
     }) },
   { name: 'drawing_item_add', group: 'edit', title: 'Add a note, balloon, weld symbol or alignment line',
     description: 'Put one thing on the drawing. kind: "note" (text on a sheet at a place, sheet mm from its lower left corner to the note\'s top left), "leader" (text with an arrow to a point of a view; at = the point in the view\'s own mm from its middle, off = where the text starts, sheet mm from the point), "balloon" (a numbered circle pointing at a body of the part: give body, an id from the bodies list of drawing_describe; its number is that body\'s line of the bodies list; it needs a view that shows the body), "weld" (a welding symbol on a view: arrow side and/or other side, around, field, tail), "guide" (an alignment line on a sheet, from a to b; never printed), "bodies_list" (the bodies list as a table on a sheet: identical bodies counted, with size, material and mass). A note, leader, balloon or weld symbol can sit on an alignment line (on = the line\'s id, t = 0 to 1 along it from a to b); an open sheet and this tool put it there.',
