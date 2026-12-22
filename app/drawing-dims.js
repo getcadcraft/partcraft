@@ -37,7 +37,7 @@ import { profile, pointXY, byId, matchSig, ellipseOf, radiusOf, isEdgeDim, edgeE
 
 export * from './drawing-dim-store.js';
 import { CENTER_PATTERN, TEXT_HEIGHT } from './drawing-dim-store.js';
-import { bodyNumbers } from './drawing-body-list.js';   // 0.15 FX.1026
+import { bodyNumbers, bodyListRows } from './drawing-body-list.js';   // 0.15 FX.1026
 const TXT = TEXT_HEIGHT, SMALL = 2.5;   // MW.654: at the usual height; another height scales the small figures, arrows and gaps with it
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -53,8 +53,10 @@ export const textWidth = (s, size) => [...String(s)].reduce((a, ch) => a + charA
 // ---------------------------------------------------------------- the part as dimensions see it
 /** What dimensions are worked out from. holes = drawing.js partHoles(part, regen). */
 export function dimModel(part, regen, holes = null) {
-  let bl = null;   // 0.15 FX.1026: the bodies list and what a balloon on a body needs, made when a balloon first asks
-  const bodies = { numberOf: (id) => { bl ||= bodyNumbers(part, regen); return bl.get(id) ?? null; },
+  let bl = null, rows = null, was = null;   // 0.15 FX.1026: the bodies list and what a balloon on a body needs, made when a balloon or the list's table first asks
+  const fresh = () => { const now = JSON.stringify([part.material, part.bodyInfo, part.features.map((f) => f.name)]); if (now !== was) { was = now; bl = rows = null; } };   // a material or a name changes without a rebuild
+  const bodies = { numberOf: (id) => { fresh(); bl ||= bodyNumbers(part, regen); return bl.get(id) ?? null; },
+    rows: () => { fresh(); return (rows ||= bodyListRows(part, regen)); },
     pointOn: (q, map) => (map.basis && Array.isArray(q.p) ? map.modelToSheet(q.p) : null) };
   return { part, regen, ix: A.anchorIndex(regen), frames: regen?.frames || new Map(), results: regen?.results || null, holes: holes || [], named: !!(regen?.edges && regen?.faces), bodies };
 }

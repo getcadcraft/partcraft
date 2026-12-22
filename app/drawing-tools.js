@@ -17,12 +17,10 @@ import * as DM from './drawing-model.js';
 import * as DD from './drawing-dim-store.js';
 import * as A from './drawing-anchors.js';
 import { readPart } from './part.js';
-import { t } from './i18n.js';
 import * as I from './drawing-items.js';
 import * as G from './gdt.js';
 import * as BL from './drawing-body-list.js';
 import { basisOf } from './drawing-views.js';
-import { tableFromRows } from './draftkit/tables.js';
 
 const bad = (m) => { throw new Error(m); };
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -204,7 +202,7 @@ export const DRAWING_TOOL_DEFS = [
       return { sheet: DM.sheetsOf(d).find((s) => s.id === id) };
     }) },
   { name: 'drawing_item_add', group: 'edit', title: 'Add a note, balloon, weld symbol or alignment line',
-    description: 'Put one thing on the drawing. kind: "note" (text on a sheet at a place, sheet mm from its lower left corner to the note\'s top left), "leader" (text with an arrow to a point of a view; at = the point in the view\'s own mm from its middle, off = where the text starts, sheet mm from the point), "balloon" (a numbered circle pointing at a body of the part: give body, an id from the bodies list of drawing_describe; its number is that body\'s line of the bodies list; it needs a view that shows the body), "weld" (a welding symbol on a view: arrow side and/or other side, around, field, tail), "guide" (an alignment line on a sheet, from a to b; never printed), "bodies_list" (the bodies list as a table on a sheet: identical bodies counted, with size, material and mass). A note, leader, balloon or weld symbol can sit on an alignment line (on = the line\'s id, t = 0 to 1 along it from a to b); an open sheet and this tool put it there.',
+    description: 'Put one thing on the drawing. kind: "note" (text on a sheet at a place, sheet mm from its lower left corner to the note\'s top left), "leader" (text with an arrow to a point of a view; at = the point in the view\'s own mm from its middle, off = where the text starts, sheet mm from the point), "balloon" (a numbered circle pointing at a body of the part: give body, an id from the bodies list of drawing_describe; its number is that body\'s line of the bodies list; it needs a view that shows the body), "weld" (a welding symbol on a view: arrow side and/or other side, around, field, tail), "guide" (an alignment line on a sheet, from a to b; never printed), "bodies_list" (the bodies list as a table on a sheet: identical bodies counted, with size, material and mass; its lines follow the part). A note, leader, balloon or weld symbol can sit on an alignment line (on = the line\'s id, t = 0 to 1 along it from a to b); an open sheet and this tool put it there.',
     inputSchema: obj({ kind: { type: 'string', enum: ['note', 'leader', 'balloon', 'weld', 'guide', 'bodies_list'] },
       sheet: { type: 'string', maxLength: 6, description: 'note, guide, bodies_list: the sheet id (default s1).' }, view: { ...VIEW, description: 'leader, balloon, weld: the view it is on.' },
       at: { ...PT2, description: 'note, bodies_list: the place on the sheet (mm). leader, weld: the point in the view (view mm). balloon: not needed, the point on the body is found.' },
@@ -251,9 +249,9 @@ export const DRAWING_TOOL_DEFS = [
       } else {
         const rows = BL.bodyListRows(ctx.part(), ctx.regen());
         if (!rows.length) bad('The part holds fewer than two bodies, so there is no bodies list to place.');
-        const rec = tableFromRows(rows, { h: 2.5, header: true, title: t('draw.bl.title'), measure: (str, hh) => str.length * hh * 0.55 });
+        const rec = BL.bodyListRecord(rows, { measure: (str, hh) => str.length * hh * 0.55 });
         if (!rec) bad('The bodies list could not be made into a table.');
-        id = I.addItem(d, { kind: 'table', sheet: where(), at: a.at || [20, 120], table: rec });
+        id = I.addItem(d, { kind: 'table', sheet: where(), at: a.at || [20, 120], table: rec, bodies: true });
         return { item: id, kind: 'bodies_list', lines: rows.length - 1 };
       }
       if (a.on !== undefined) {

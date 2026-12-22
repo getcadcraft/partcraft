@@ -114,8 +114,27 @@ section('FX.1026: balloons that point at bodies');
   let err = null; try { m.P.readPart(bad); } catch (e) { err = e; }
   ok(err, 'a balloon with a bad body id is refused by the file reader');
   // the bodies list as a table
+  const one0 = fresh();
+  await one0.call('sketch_add', { plane: 'front', entities: [{ type: 'rect', corner: [0, 0], opposite: [10, 10] }] });
+  await one0.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 10 } });
   const tl = await T.call('drawing_item_add', { kind: 'bodies_list', at: [10, 200] });
   ok(tl.lines === 3, 'bodies list placed as a table with 3 lines', tl);
+  // the table follows the part: another length, a material (no rebuild), fewer than two bodies
+  const tq = T.s.part.drawing.items.find((q) => q.id === tl.item), stored = JSON.stringify(tq.table);
+  ok(tq.bodies === true && m.P.readPart(JSON.parse(JSON.stringify(T.s.part))).drawing.items.find((q) => q.id === tl.item).bodies === true, 'the table is marked as the bodies list and the file reader keeps the mark');
+  const model = () => DDM.dimModel(T.s.part, T.s.regen(), null);
+  const shown = (dr, md) => { const sh = D.composeSheet(D.meshViews(T.s.regen().mesh, { M: m.man }), { name: 'T', drawing: dr, model: md }); return { words: sh.texts.map((x) => x.text), item: sh.items.find((q) => q.id === tl.item) }; };
+  ok(shown(T.s.part.drawing, model()).words.includes('60 x 20 x 5'), 'the 60 x 20 x 5 plate is a line', shown(T.s.part.drawing, model()).words);
+  await T.call('feature_edit', { feature: 'Extrude3', inputs: { depth: 7 } });
+  const md = model(), a1 = shown(T.s.part.drawing, md);
+  ok(a1.words.includes('60 x 20 x 7') && !a1.words.includes('60 x 20 x 5') && !a1.item.lost, 'a thicker plate changes its line', a1.words);
+  ok(JSON.stringify(T.s.part.drawing.items.find((q) => q.id === tl.item).table) === stored, 'the cells in the file are as they were');
+  T.s.part.material = { name: 'Steel', density: 7.85 };
+  ok(shown(T.s.part.drawing, md).words.includes('Steel'), 'a material given without a rebuild is in the list');
+  const plain = JSON.parse(JSON.stringify(T.s.part.drawing)); delete plain.items.find((q) => q.id === tl.item).bodies;
+  ok(shown(plain, md).words.includes('60 x 20 x 5'), 'a list placed before (no mark) keeps its cells');
+  const gone = shown(T.s.part.drawing, DDM.dimModel(one0.s.part, one0.s.regen(), null));
+  ok(gone.item.lost === true && gone.words.includes('60 x 20 x 5'), 'fewer than two bodies: the saved lines, marked lost');
   const one = fresh();
   await one.call('sketch_add', { plane: 'front', entities: [{ type: 'rect', corner: [0, 0], opposite: [10, 10] }] });
   await one.call('feature_add', { kind: 'extrude', inputs: { sketch: 'Sketch1', depth: 10 } });

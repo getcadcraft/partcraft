@@ -324,8 +324,9 @@ export function mountDrawingItems(h) {
       st().cutNext = false;
       const got = bodies ? BL.bodyListRows(ctx.part, ctx.regen) : cutTableRows(ctx.part, ctx.regen);
       if (got.length) {
-        const rec = tableFromRows(got, { h: 2.5, header: true, title: t(bodies ? 'draw.bl.title' : 'weld.ui.cut_list'), measure: (s, hh) => D.textWidth(s, hh) });
-        if (rec) { add(t(bodies ? 'draw.bl.undo' : 'draw.pl.undo.part'), { kind: 'table', sheet: sheetNow(), at: [r4(x), r4(y)], table: rec }, t(bodies ? 'draw.bl.placed' : 'draw.pl.part_placed', { n: got.length - 1 })); return; }
+        const measure = (s, hh) => D.textWidth(s, hh);
+        const rec = bodies ? BL.bodyListRecord(got, { measure }) : tableFromRows(got, { h: 2.5, header: true, title: t('weld.ui.cut_list'), measure });
+        if (rec) { add(t(bodies ? 'draw.bl.undo' : 'draw.pl.undo.part'), { kind: 'table', sheet: sheetNow(), at: [r4(x), r4(y)], table: rec, ...(bodies ? { bodies: true } : {}) }, t(bodies ? 'draw.bl.placed' : 'draw.pl.part_placed', { n: got.length - 1 })); return; }
       }
     }
     const body = el('div', { className: 'pc-props' });
@@ -860,7 +861,7 @@ export function mountDrawingItems(h) {
       for (const k of ['bold', 'frame']) { const c = check(t('draw.item.' + k), !!q[k], (v) => set(null, (x) => { if (v) x[k] = true; else delete x[k]; })); c.dataset.itemField = k; grid.push(c); }
       out.push(el('div', { className: 'pc-props' }, ...grid), el('p', { className: 'pc-note' }, t('draw.item.codes')), el('p', { className: 'pc-note' }, t(ctx.asm ? 'draw.item.value_codes_asm' : 'draw.item.value_codes')));
     } else if (q.kind === 'table') {
-      out.push(...(q.cfg && (!ctx.asm || q.cfg.asm) ? configTablePanel(q, set) : tablePanel(q, set)));
+      out.push(...(q.cfg && (!ctx.asm || q.cfg.asm) ? configTablePanel(q, set) : q.bodies && !ctx.asm ? bodiesTablePanel(q, set, entry) : tablePanel(q, set)));
     } else if (q.kind === 'hatch') {
       choose(t('draw.item.pattern'), D.patternNames().map((k) => [k, k]), q.pattern, (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.pattern = v; }), 'pattern');
       number(t('draw.item.scale'), q.scale, (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.scale = v; }), { min: 0.01, max: 1000, kind: 'number' }, 'scale');
@@ -935,6 +936,17 @@ export function mountDrawingItems(h) {
     return [el('div', { className: 'pc-block pc-props', dataset: { configTablePanel: '' } }, ...(ticks.length ? [el('span', { className: 'span pc-props-sub' }, t('mw245.table.columns')), ...ticks] : []), ...(propTicks.length ? [el('span', { className: 'span pc-props-sub' }, t('mw553.table.props')), ...propTicks] : []), ...field(t('draw.item.height'), h)),
       gone.length ? msg(t('mw245.table.gone', { names: gone.join(', ') }), 'is-error') : '',
       el('p', { className: 'pc-note' }, t(bom ? 'mw553.table.note_asm' : 'mw553.table.note'))];
+  }
+
+  /** The bodies list: its text height, and a way to make it a table of one's own. The lines come from the part. */
+  function bodiesTablePanel(q, set, entry) {
+    const now = (h) => { const rows = BL.bodyListRows(ctx.part, ctx.regen); return BL.bodyListRecord(rows.length ? rows : q.table.cells.slice(1).map((r) => r.map(cellText)), { h, measure: (s, hh) => D.textWidth(s, hh) }); };
+    const height = numInput(q.table.style.data.h, (v) => set(null, (x) => { x.table = now(v); }), { min: 1, max: 20 });
+    height.dataset.itemField = 'h';
+    return [el('div', { className: 'pc-block pc-props', dataset: { bodiesTablePanel: '' } }, ...field(t('draw.item.height'), height)),
+      entry?.lost ? msg(t('draw.bl.few'), 'is-error') : '',
+      el('p', { className: 'pc-note' }, t('draw.bl.follows')),
+      el('div', { className: 'pc-block pc-actions' }, btn(t('draw.bl.own'), () => set(t('draw.bl.undo.own'), (x) => { x.table = now(q.table.style.data.h); delete x.bodies; }), 'pc-btn btn-line btn-xs-cc', { dataset: { bodiesTableOwn: '1' } }))];
   }
 
   const cellRef = { id: null, r: 0, c: 0 };
