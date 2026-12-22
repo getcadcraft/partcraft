@@ -11,7 +11,7 @@
  */
 import * as V from './vec.js';
 import * as A from './drawing-anchors.js';
-import { findRings } from './drawing-bolt-circle.js';   // MW.165
+import { findRings, plainRing } from './drawing-bolt-circle.js';   // MW.165
 import { CONSTRAINTS } from './sketch.js';
 import { addDim, addMark, modelShape, dimText, textLine, holeInfo, drawMark } from './drawing-dims.js';
 
@@ -134,7 +134,7 @@ export function autoMarks(drawing, maps, model, only = null) {
       else if (m.kind === 'boltCircle') { const r = A.resolveAnchor(model.ix, m.refs[0], map.basis.dir) || m.refs[0]; for (const h of r.holes) centers.push(map.project(h.o)); }
       else places.push(keyOf(drawMark({ ...m, past: undefined }, { refs: [A.resolveAnchor(model.ix, m.refs[0], map.basis.dir)] }, map)));
     }
-    for (const ring of drawing.rings ? ringsIn(model, map) : []) {   // MW.165
+    for (const ring of drawing.rings ? ringsIn(model, map).filter(plainRing) : []) {   // MW.165
       const a = !ring.holes.some((h) => taken(h.uv)) && ringAnchor(ring);
       if (!a) continue;
       added.push(addMark(drawing, { view: map.id, kind: 'boltCircle', refs: [a] }));
