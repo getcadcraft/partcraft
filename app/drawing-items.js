@@ -253,6 +253,7 @@ export function readItem(m) {
     q.at = [...m.at]; q.table = tb;
     const cfg = readTableCfg(m.cfg);   // 0.14 MW.245: a configuration table (an older PartCraft keeps the cells as they were)
     if (cfg) q.cfg = cfg;
+    else if (m.bodies === true) q.bodies = true;   // the bodies list: its lines come from the part (an older PartCraft keeps the cells as they were)
   } else if (m.kind === 'hatch') {
     if (!host() || !Array.isArray(m.loops) || !m.loops.length || m.loops.length > 200 || !num(m.scale, 1000) || !(m.scale >= 0.01) || !num(m.angle, 360)) return null;
     if (!m.loops.every((l) => Array.isArray(l) && l.length >= 6 && l.length % 2 === 0 && l.every((v) => num(v))) || m.loops.reduce((s, l) => s + l.length / 2, 0) > MAX_POINTS) return null;

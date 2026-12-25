@@ -20,6 +20,7 @@ import { noteAt } from './drawing-dims.js';
 import { t } from './i18n.js';
 import { withFastenerHeading, listCols } from './asm-parts-list.js';
 import { configRecord, assemblyRecord } from './drawing-config-table.js';   // 0.14 MW.245
+import { bodyListRecord } from './drawing-body-list.js';
 
 export { patternNames };
 export const textWidth = (s, h, bold = false) => [...String(s)].reduce((a, ch) => a + charAdvance(ch), 0) * h / 1000 * (bold ? 1.08 : 1);
@@ -211,7 +212,10 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       Object.assign(entry, { box, anchor: a }, held.lost ? { lost: true } : {});
     } else if (q.kind === 'table') {
       const made = q.cfg?.asm ? (asm?.bom ? assemblyRecord(asm.bom, q.cfg, { measure }) : null) : q.cfg && model?.part ? configRecord(model.part, q.cfg, { measure }) : null;   // 0.14 MW.245: from the part as it is now
-      const g = tableGeometry(made?.rec || (fill ? filledTable(q.table, fill) : q.table), q.at[0], q.at[1]);
+      const lines = q.bodies && model?.regen?.mesh ? model.bodies.rows() : null;   // the bodies list, from the part as it is now
+      const list = lines?.length ? bodyListRecord(lines, { h: q.table.style.data.h, measure }) : null;
+      if (lines && !list) entry.lost = true;   // fewer than two bodies: the saved lines are drawn and the panel says so
+      const g = tableGeometry(made?.rec || list || (fill ? filledTable(q.table, fill) : q.table), q.at[0], q.at[1]);
       texts.push(...g.texts); layer(0.25).push(...g.segs);
       if (made && made.marked >= 0) { frame(q.at[0], q.at[1] + g.geo.rowY[made.marked + 1], q.at[0] + g.w, q.at[1] + g.geo.rowY[made.marked], layer(0.6)); entry.marked = made.marked; }
       entry.box = [q.at[0], q.at[1] - g.h, q.at[0] + g.w, q.at[1]];

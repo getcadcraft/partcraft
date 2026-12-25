@@ -7,6 +7,7 @@
  *                               Identical bodies are one line with a quantity: the same volume (0.1 %), the same box (0.01 mm), the same
  *                               material and, when both were renamed by hand, the same name. Hidden and reference bodies are not listed.
  *   bodyListRows(part, regen)   → [[header…], [row…]…] for a drawing table ([] when the part holds fewer than two bodies)
+ *   bodyListRecord(rows, { h, measure }) → those rows as a table record, with its title
  *   bodyNumbers(part, regen)    → Map(body id → item number) for the balloons
  *   bodyPointFor(part, regen, id) → a point on the body in model axes (its box center, moved to the nearest vertex of the body's own faces
  *                               when the center is outside) for a balloon placed without a click
@@ -15,6 +16,7 @@
 import { listBodies } from './body-shells.js';
 import { bodyRows, materialOfBody } from './body-material.js';
 import { bodyLabel } from './bodies.js';
+import { tableFromRows } from './draftkit/tables.js';
 import { t } from './i18n.js';
 
 const r1 = (v) => Math.round(v * 1e4) / 1e4;
@@ -58,6 +60,8 @@ export function bodyListRows(part, regen) {
     ...groups.map((g) => [String(g.item), String(g.qty), g.name, g.size.map(fmt).join(' x '), g.material, massText(g.grams)]),
   ];
 }
+
+export const bodyListRecord = (rows, { h = 2.5, measure = null } = {}) => tableFromRows(rows, { h, header: true, title: t('draw.bl.title'), measure });
 
 export function bodyNumbers(part, regen) {
   const m = new Map();
