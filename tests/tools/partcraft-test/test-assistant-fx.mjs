@@ -123,6 +123,12 @@ section('FX.1027: the drawing tools');
   ok(sh.sheet.size === 'a2' && sh.sheet.scale === 0.5, 'sheet 1 set to A2, 1:2');
   const ns = await T.call('drawing_sheet_set', { add: true, size: 'a4', name: 'Details' });
   ok(ns.sheet.id !== 's1' && ns.sheet.name === 'Details', 'a second sheet');
+  await T.call('drawing_title_set', { title: 'Spreader bar', number: 'D1', drawnBy: 'DS', date: '2026-12-23' });
+  const tb = await T.call('drawing_title_set', { drawnBy: '', rev: 'A' });
+  ok(JSON.stringify(tb.title) === JSON.stringify({ title: 'Spreader bar', number: 'D1', date: '2026-12-23', rev: 'A' }), 'title block: only the fields given change, "" clears one', tb.title);
+  ok((await T.call('drawing_describe')).title.number === 'D1' && m.P.readPart(JSON.parse(JSON.stringify(T.s.part))).drawing.title.rev === 'A', 'describe returns the title block and the file reader keeps it');
+  await T.fails('drawing_title_set', { date: '23/12/2026' }, /not valid/, 'a date that is not YYYY-MM-DD');
+  await T.fails('drawing_title_set', { scale: '1:10' }, /schema/, 'a field the title block does not have');
   await T.call('drawing_view_edit', { view: det.view.id, sheet: ns.sheet.id });
   ok((await T.call('drawing_describe')).views.find((q) => q.id === det.view.id).sheet === ns.sheet.id, 'a view moved to the new sheet');
   await T.call('drawing_view_delete', { view: sec.view.id });
@@ -130,6 +136,30 @@ section('FX.1027: the drawing tools');
   const n = T.s.hist.undoStack.length;
   T.s.undo(1, { any: true });
   ok(T.s.hist.undoStack.length === n - 1, 'each change is one undo step');
+}
+
+section('material_set: the part\'s material and a body\'s own');
+{
+  const T = fresh();
+  for (const [x, depth] of [[0, 10], [50, 20]]) {
+    const s = await T.call('sketch_add', { plane: 'front', entities: [{ type: 'rect', corner: [x, 0], opposite: [x + 30, 20] }] });
+    await T.call('feature_add', { kind: 'extrude', inputs: { sketch: s.feature.id, depth } });
+  }
+  const steps = T.s.hist.undoStack.length;
+  const st = await T.call('material_set', { material: 'grade 300', density: 7.85 });
+  ok(st.material.name === 'grade 300' && T.s.part.material.density === 7.85 && T.s.hist.undoStack.length === steps + 1, 'a name with its density, one undo step', st);
+  const BOM = await imp('bom.js'), BM = await imp('body-material.js'), al = BOM.MATERIALS[1];
+  const ids = BM.bodyRows(T.s.part, T.s.regen()).map((r) => r.id);
+  const own = await T.call('material_set', { material: al.name.toUpperCase(), body: ids[1] });
+  ok(own.body === ids[1] && T.s.part.material.name === 'grade 300' && BM.materialOfBody(T.s.part, T.s.regen(), ids[1]).density === al.density, 'a body gets one of PartCraft\'s own, by its name', own);
+  ok(m.P.readPart(JSON.parse(JSON.stringify(T.s.part))).bodyInfo[ids[1]].material.name === al.name, 'the file reader keeps it');
+  await T.call('material_set', { material: '', body: ids[1] });
+  ok(BM.materialOfBody(T.s.part, T.s.regen(), ids[1]).name === 'grade 300', '"" gives the body the part\'s material again');
+  await T.fails('material_set', { material: 'Unobtainium' }, /no material "Unobtainium".*density too/, 'a name PartCraft does not have, without a density');
+  await T.fails('material_set', { material: 'x', density: 1, body: 'f99' }, /no body "f99".*The bodies: /, 'a body that is not there');
+  await T.fails('material_set', { material: '', density: 1 }, /needs a material name/, 'a density alone');
+  await T.call('material_set', { material: '' });
+  ok(!T.s.part.material, '"" takes the part\'s material away');
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed.');

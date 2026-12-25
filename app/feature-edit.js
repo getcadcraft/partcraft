@@ -30,7 +30,9 @@ import { solveSketch } from './solver.js';
 import { refForName, findFace, nameFeatures } from './brep.js';
 import { faceIndicesOf, edgeIndicesOf, RuleError } from './select-rules.js';   // MW.1032
 import { namedTopology, faceByName, edgeByNames, edgeLabel, namer, internalNames } from './topo-names.js';   // MW.922
-import { bodyLabel } from './bodies.js';
+import { bodyLabel, setBodyMaterial } from './bodies.js';
+import { MATERIALS, MAX_DENSITY, readMaterial } from './bom.js';
+import { bodyRows } from './body-material.js';
 import { faceRefAt } from './kernel.js';
 import * as PR from './params.js';
 import * as PP from './params-part.js';
@@ -156,6 +158,13 @@ export function configRows(part) {
   return { active: cfg.active ?? null, drivers: (part.params?.vars || []).filter(PR.isDriving).map((v) => v.name),
     rows: cfg.rows.map((r) => ({ name: r.name, values: clone(r.values), off: (r.off || []).map((id) => P.featureById(part, id)?.name || id), active: r.name === cfg.active,
       matches: CF.rowMatches(part.params, r, part.features, cfg) })) };
+}
+
+/** The id of a body of the built part, from its id or its name. */
+function bodyIdOf(part, regen, ref) {
+  const rows = bodyRows(part, regen).filter((r) => r.separate), named = rows.filter((r) => bodyLabel(part, r.id) === ref);
+  const hit = rows.find((r) => r.id === ref) || (named.length === 1 ? named[0] : null);
+  return hit ? hit.id : bad((named.length ? 'Several bodies are called "' : 'There is no body "') + ref + '". The bodies: ' + rows.map((r) => r.id + ' (' + bodyLabel(part, r.id) + ')').join(', ') + '.');
 }
 
 /** The bodies of the built solid: its connected pieces, each with volume, area, centre, bounding box and (with a material) mass. From the triangle mesh. */
@@ -573,6 +582,23 @@ export const TOOL_DEFS = [
   { name: 'part_rebuild', group: 'read', title: 'Rebuild',
     description: 'Rebuild the part from its history and return the state of every feature (ok, failed with its message, skipped, suppressed, rolled back) and the solid. Changes nothing in the file.',
     inputSchema: obj({}), exec: async (ctx) => { ctx.check?.(); if (ctx.rebuild) await ctx.rebuild(); await ctx.built(); const part = ctx.part(); return { features: featureRowsFull(part, ctx.regen()), failing: [...troubles(part, ctx.regen())].map(([id, m]) => ({ id, name: P.featureById(part, id)?.name, message: m.message || m.status })), solid: solidOf(ctx.regen()) }; } },
+
+  { name: 'material_set', group: 'edit', rollbackPreview: true, title: 'Set the material',
+    description: 'Give the part a material, or one body a material of its own (body); the mass, the bodies list and the title block follow. material: one of PartCraft\'s own names (a name it does not have is refused with the list), or any name together with density. "" takes the material away: a body then has the part\'s again.',
+    inputSchema: obj({ material: { type: 'string', maxLength: 60 }, density: { type: 'number', exclusiveMinimum: 0, maximum: MAX_DENSITY, description: 'g/cm³ (steel 7.85).' },
+      body: { type: 'string', maxLength: 300, description: 'A body\'s id or name; left out: the part.' } }, ['material']),
+    exec: async (ctx, a) => {
+      const name = a.material.trim(), preset = MATERIALS.find((m) => m.name.toLowerCase() === name.toLowerCase());
+      if (!name && a.density !== undefined) bad('A density needs a material name.');
+      if (name && !preset && a.density === undefined) bad('There is no material "' + name + '". Give its density too, or use one of: ' + MATERIALS.map((m) => m.name).join(', ') + '.');
+      const material = name ? readMaterial({ name: preset ? preset.name : name, density: a.density ?? preset.density }) : null;
+      return runEdit(ctx, { label: 'set material', apply: (part) => {
+        const body = a.body === undefined ? null : bodyIdOf(part, ctx.regen(), a.body);
+        if (body) setBodyMaterial(part, body, material);
+        else if (material) part.material = material; else delete part.material;
+        return { material, ...(body ? { body } : {}) };
+      } });
+    } },
 
   // ------------------------------------------------ editing: features
   { name: 'sketch_add', group: 'edit', rollbackPreview: true, title: 'Add a sketch',
