@@ -31,6 +31,10 @@ ok(rings.length === 1 && rings[0].holes.length === 5, 'uneven spacing is still a
 rings = BC.findRings([...onRing(30, [0, 90, 180, 270], 4), ...onRing(45, [45, 135, 225, 315], 6)]);
 ok(rings.length === 2 && rings.every((q) => q.holes.length === 4) && near(rings.reduce((s, q) => s + q.r, 0), 75, 1e-9), 'two rings of different hole sizes on one center');
 ok(BC.findRings(onRing(30, [0, 180])).length === 0, 'two holes are never a ring');
+const plain4 = (w, h) => BC.findRings([hole(0, 0), hole(w, 0), hole(w, h), hole(0, h)]);
+ok(BC.plainRing(plain4(40, 40)[0]) && plain4(2400, 330).length === 1 && !BC.plainRing(plain4(2400, 330)[0]) && !BC.plainRing(plain4(40, 41)[0]), 'four at the corners of a square are marked as a ring, of a rectangle not');
+ok(BC.plainRing(BC.findRings(onRing(30, [0, 120, 240]))[0]) && !BC.plainRing(BC.findRings(onRing(30, [0, 90, 200]))[0]), 'three holes only when evenly spaced');
+ok(BC.plainRing(BC.findRings(onRing(30, [0, 50, 170, 260]))[0]) && BC.plainRing(BC.findRings(onRing(30, [0, 17, 95, 200, 333]))[0]), 'four that are no rectangle, and five, at any spacing');
 rings = BC.findRings([hole(0, 0), hole(40, 0), hole(40, 40), hole(0, 40)]);
 ok(rings.length === 1 && rings[0].holes.length === 4 && near(rings[0].r, Math.SQRT2 * 20, 1e-9), 'a four-hole square is a ring');
 const six = onRing(30, [0, 60, 120, 180, 240, 300]);
@@ -81,6 +85,17 @@ ok(oldD.marks.every((m) => m.kind !== 'boltCircle') && oldD.marks.filter((m) => 
 const newD = fresh({ rings: true }); AU.autoMarks(newD, b.maps, b.model, 'top');
 ok(newD.marks.filter((m) => m.kind === 'boltCircle').length === 1 && newD.marks.filter((m) => m.kind === 'center').length === 1, 'a new drawing: one bolt circle and the middle\'s own mark ' + JSON.stringify(newD.marks.map((m) => m.kind)));
 ok(AU.autoMarks(newD, b.maps, b.model, 'top').added.length === 0, 'a second run adds nothing');
+
+// four holes at the corners of a rectangle: a mark on each hole, and a click still finds their circle
+{
+  const corners = P.newPart('Base plate'), sk = S.newSketch(); S.addRect(sk, [0, 0], [120, 60]);
+  for (const [x, y] of [[15, 15], [105, 15], [105, 45], [15, 45]]) S.addCircle(sk, [x, y], 5);
+  P.addFeature(corners, 'extrude', { sketch: P.addFeature(corners, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk }).id, depth: 10 });
+  const d4 = fresh({ rings: true }), b4 = build(corners, d4);
+  AU.autoMarks(d4, b4.maps, b4.model, 'top');
+  ok(d4.marks.filter((m) => m.kind === 'center').length === 4 && !d4.marks.some((m) => m.kind === 'boltCircle'), 'a base plate: four center marks and no bolt circle ' + JSON.stringify(d4.marks.map((m) => m.kind)));
+  ok(AU.ringsIn(b4.model, b4.maps.top).length === 1, 'the Bolt circle tool still finds the four');
+}
 
 // ------------------------------------------------ the mark, the dimension, following the part
 const ref = AU.ringAnchor(found[0]);

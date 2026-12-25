@@ -5,6 +5,9 @@
  * A ring is three or more holes of one diameter (within 0.01 mm) in one plane whose centers lie on one circle (every
  * center within 0.01 mm of it). They need not be evenly spaced. A hole belongs to one ring at most; where holes fit more
  * than one way the ring with the most holes is taken (then the smaller circle). Two holes are never a ring.
+ *
+ * Any three holes, and any four at the corners of a rectangle, have a circle through them. plainRing tells the rings that
+ * are more than that: the ones center marks are given by themselves. A click on a hole still takes any ring.
  */
 export const RING_TOL = 0.01;   // mm
 export const MAX_RING = 200;    // holes one bolt circle can hold (also the file's limit)
@@ -60,6 +63,15 @@ function circlesOf(pts) {
     if (q.r <= MAX_SWELL * spread) out.set(key, { members, r: q.r });
   }
   return [...out.values()];
+}
+
+/** Is a ring of findRings one without asking? Three holes, or four at the corners of a rectangle, only when evenly spaced. */
+export function plainRing({ holes, c }) {
+  const n = holes.length, at = (i) => holes[i % n].uv, dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const middle = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  if (n > 4 || (n === 4 && ![0, 1].every((i) => dist(middle(at(i), at(i + 2)), c) <= RING_TOL))) return true;
+  const gaps = holes.map((h, i) => dist(h.uv, at(i + 1)));
+  return Math.max(...gaps) - Math.min(...gaps) <= 2 * RING_TOL;
 }
 
 /**
