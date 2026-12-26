@@ -202,13 +202,17 @@ function loopUV(S, pts, seam2 = -1) {
     if (S.periodV) uv[i][1] = wrapNear(uv[i][1], uv[j][1], S.periodV);
   }
   // a seam's second pass is on the other side of the seam: when the loop seems to run round a period, move that pass (and
-  // what follows it) back by the turn
+  // what follows it) back by the turn. In u, a loop with a pole is moved from its pole on, not from the seam's second pass: u
+  // is free at a pole and the unwrap carried it across, so the turn is missing there, whichever edge the loop is listed from
+  // and however many edges its seam is in. Listed from the pole the loop closes across it, and nothing is moved (FX.648: half
+  // a ball as one B-spline face, its loop listed from the pole, came in open and a quarter short, 1,606 mm3 for 2,094)
   if (seam2 >= 0) for (const [k, P] of [[0, S.periodU], [1, S.periodV]]) {
     if (!P) continue;
     let tot = 0;
     for (let i = 0; i < n; i++) { const a = uv[i][k], b = uv[(i + 1) % n][k]; tot += wrapNear(b, a, P) - a; }
     const turn = Math.round(tot / P);
-    if (turn) for (let i = seam2; i < n; i++) uv[i][k] -= turn * P;
+    const pole = k === 0 ? sing.indexOf(true) : -1;
+    if (turn && pole !== 0) for (let i = pole < 0 ? seam2 : pole; i < n; i++) uv[i][k] -= turn * P;
   }
   // a closed surface written as one face whose loop runs pole → pole along the seam and back along the same seam (a revolved
   // profile from axis to axis: two edges with the same points, not one seam edge used twice): the pass after the pole is one
