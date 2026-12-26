@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * test-partcraft-form-bridge.mjs: MW.1732, Bridge in the Form workspace (form.js bridge): rows, twist, blend and openings
+ * with different numbers of edges.
+ *   node bin/test-partcraft-form-bridge.mjs [--build dev] [--verbose]
+ * The cage edits only (no browser, no kernel). Ends with one line "N passed, M failed".
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const APP = path.join(ROOT, 'public_html/assets/apps/partcraft', opt('--build', 'dev'));
+const VERBOSE = args.includes('--verbose');
+const load = (f) => import(pathToFileURL(path.join(APP, f)).href);
+const I18n = await load('i18n.js');
+I18n.init({ strings: JSON.parse(fs.readFileSync(path.join(APP, 'lang/en.json'), 'utf8')) });
+const F = await load('form.js');
+
+let pass = 0, fail = 0;
+const ok = (c, name, extra = '') => { if (c) { pass++; if (VERBOSE) console.log('  ok  ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' - ' + extra : '')); } };
+const section = (s) => console.log('\n' + s);
+const tried = (fn) => { try { return fn(); } catch (e) { return e; } };
+
+/** A closed body moved by d, and several of them as one cage. */
+const moved = (c, d) => ({ ...c, verts: c.verts.map((p) => p.map((x, i) => x + d[i])) });
+function join(...cages) {
+  const out = { ...F.emptyForm(), verts: [], faces: [] };
+  for (const c of cages) { const n = out.verts.length; out.verts.push(...c.verts.map((p) => [...p])); out.faces.push(...c.faces.map((f) => f.map((v) => v + n))); }
+  return out;
+}
+const mid = (cage, f) => f.reduce((s, v) => s.map((x, i) => x + cage.verts[v][i] / f.length), [0, 0, 0]);
+/** The face whose centre is at `at`. */
+const faceAt = (cage, at) => cage.faces.findIndex((f) => mid(cage, f).every((x, i) => Math.abs(x - at[i]) < 1e-6));
+const same = (p, q) => p.every((x, i) => Math.abs(x - q[i]) < 1e-9);
+const hasPoint = (cage, p) => cage.verts.findIndex((q) => same(p, q));
+/** The faces that hold vertices from both heights y0 and y1, or lie between them. */
+const between = (cage, y0, y1) => cage.faces.filter((f) => { const ys = f.map((v) => cage.verts[v][1]); return Math.min(...ys) >= y0 - 1e-9 && Math.max(...ys) <= y1 + 1e-9 && Math.max(...ys) - Math.min(...ys) > 1e-9; });
+const closed = (cage) => F.formStats(cage).boundary === 0;
+const edgeBetween = (cage, p, q) => { const a = hasPoint(cage, p), b = hasPoint(cage, q); return a >= 0 && b >= 0 && cage.faces.some((f) => f.some((v, i) => { const w = f[(i + 1) % f.length]; return (v === a && w === b) || (v === b && w === a); })); };
+
+// a box under a box (both 4-sided), and a box under a cylinder with `n` sides; the gap runs from y = 5 to y = 25
+const boxes = () => join(F.box(1, 1, 1, 10, 10, 10), moved(F.box(1, 1, 1, 10, 10, 10), [0, 30, 0]));
+const boxCyl = (n) => join(F.box(1, 1, 1, 10, 10, 10), moved(F.cylinder(n, 1, 7, 10), [0, 30, 0]));
+const low = (c) => ({ face: faceAt(c, [0, 5, 0]) });
+const high = (c) => ({ face: faceAt(c, [0, 25, 0]) });
+const sizes = (faces) => faces.map((f) => f.length).join('');
+
+section('Equal numbers of edges, as before');
+{
+  const c = boxes(), r = F.bridge(c, low(c), high(c)), tube = between(r, 5, 25);
+  ok(tube.length === 4 && tube.every((f) => f.length === 4) && closed(r), 'four faces join the two openings', sizes(tube));
+  ok([[-5, -5], [-5, 5], [5, -5], [5, 5]].every(([x, z]) => edgeBetween(r, [x, 5, z], [x, 25, z])), 'each corner meets the corner above it');
+  const rows = F.bridge(c, low(c), high(c), { segments: 4 });
+  ok(rows.verts.length === c.verts.length + 12 && between(rows, 5, 25).length === 16 && closed(rows), 'four rows add three rings of points');
+}
+
+section('Twist');
+{
+  const c = boxes(), r = F.bridge(c, low(c), high(c), { twist: 1 });
+  const corners = [[-5, -5], [-5, 5], [5, 5], [5, -5]];
+  const step = corners.map(([x, z]) => corners.findIndex(([u, v]) => edgeBetween(r, [x, 5, z], [u, 25, v])));
+  ok(step.every((s, i) => s >= 0 && s !== i) && new Set(step).size === 4 && new Set(step.map((s, i) => (s - i + 4) % 4)).size === 1, 'one step: every corner meets the next one round', String(step));
+  ok(JSON.stringify(F.bridge(c, low(c), high(c), { twist: 4 })) === JSON.stringify(F.bridge(c, low(c), high(c))), 'a whole turn is no twist');
+}
+
+section('Different numbers of edges');
+for (const [n, triangles] of [[8, 4], [6, 2], [7, 3]]) {
+  const c = boxCyl(n);
+  for (const [a, b, order] of [[low(c), high(c), 'box first'], [high(c), low(c), 'cylinder first']]) {
+    const r = tried(() => F.bridge(c, a, b)), of = ' (4 and ' + n + ', ' + order + ')';
+    if (r instanceof Error) { ok(false, 'joined' + of, r.message); continue; }
+    const tube = between(r, 5, 25);
+    ok(tube.length === n && tube.filter((f) => f.length === 3).length === triangles && tube.filter((f) => f.length === 4).length === 4 && closed(r), 'one face for each edge of the larger side, ' + triangles + ' of them triangles' + of, sizes(tube));
+    ok(r.verts.length === c.verts.length && c.faces.length - 2 + n === r.faces.length, 'no point is added with one row' + of);
+  }
+}
+{
+  // spread evenly: going round the tube, the triangles are as far apart as the count allows
+  const c = boxCyl(8), r = F.bridge(c, low(c), high(c));
+  const tube = between(r, 5, 25).map((f) => ({ n: f.length, a: Math.atan2(mid(r, f)[2], mid(r, f)[0]) })).sort((p, q) => p.a - q.a);
+  ok(tube.every((x, i) => x.n !== tube[(i + 1) % tube.length].n), 'triangles and squares take turns', tube.map((x) => x.n).join(''));
+}
+{
+  const c = boxCyl(8), r = F.bridge(c, low(c), high(c), { segments: 3 });
+  const tube = between(r, 5, 25);
+  ok(r.verts.length === c.verts.length + 16 && tube.length === 24 && tube.filter((f) => f.length === 3).length === 4 && closed(r), 'three rows: two rings of eight points, the triangles in the last row', sizes(tube));
+  ok(tried(() => (F.patches(r), F.limitMesh(r, 2), true)) === true, 'the smooth surface and its patches are made');
+}
+
+section('Openings, named by one open edge each');
+{
+  const edgeKey = (a, b) => Math.min(a, b) + ',' + Math.max(a, b);
+  /** The cage with those faces taken away, and one open edge of each hole. */
+  const opened = (c, ...faces) => ({ cage: { ...c, faces: c.faces.filter((_, i) => !faces.includes(i)) }, picks: faces.map((i) => ({ edge: edgeKey(c.faces[i][0], c.faces[i][1]) })) });
+  const b = boxes(), o = opened(b, low(b).face, high(b).face), r = F.bridge(o.cage, ...o.picks), tube = between(r, 5, 25);
+  ok(tube.length === 4 && tube.every((f) => f.length === 4) && closed(r), 'two openings of four edges are joined', sizes(tube));
+  ok([[-5, -5], [-5, 5], [5, -5], [5, 5]].every(([x, z]) => edgeBetween(r, [x, 5, z], [x, 25, z])), 'corner to corner');
+  const c = boxCyl(7), p = opened(c, low(c).face, high(c).face), u = tried(() => F.bridge(p.cage, ...p.picks));
+  const odd = u instanceof Error ? [] : between(u, 5, 25);
+  ok(odd.length === 7 && odd.filter((f) => f.length === 3).length === 3 && closed(u), 'openings of four and seven edges: three triangles', u instanceof Error ? u.message : sizes(odd));
+  const s = join(F.box(1, 1, 1, 10, 10, 10), moved(F.box(1, 1, 1, 10, 10, 10), [30, 0, 0]));
+  const q = opened(s, faceAt(s, [0, 5, 0]), faceAt(s, [30, 5, 0])), bent = F.bridge(q.cage, ...q.picks, { segments: 4, blend: 1 });
+  ok(bent.verts.slice(q.cage.verts.length).every((v) => v[1] > 5 + 1e-6) && closed(bent), 'with blend the tube rises out of the openings, not into the boxes');
+}
+
+section('Blend: the tube leaves each opening straight on');
+{
+  // two openings that face the same way: the tops of two boxes side by side
+  const c = join(F.box(1, 1, 1, 10, 10, 10), moved(F.box(1, 1, 1, 10, 10, 10), [30, 0, 0]));
+  const a = { face: faceAt(c, [0, 5, 0]) }, b = { face: faceAt(c, [30, 5, 0]) };
+  const ring = (r) => r.verts.slice(c.verts.length);   // the points the rows add
+  const flat = F.bridge(c, a, b, { segments: 4 });
+  ok(ring(flat).length === 12 && ring(flat).every((p) => Math.abs(p[1] - 5) < 1e-9), 'with no blend the rows run straight across');
+  const bent = F.bridge(c, a, b, { segments: 4, blend: 1 });
+  ok(ring(bent).every((p) => p[1] > 5 + 1e-6) && closed(bent), 'with blend they rise from the openings before they cross', String(Math.min(...ring(bent).map((p) => p[1]))));
+  const half = F.bridge(c, a, b, { segments: 4, blend: 0.5 });
+  ok(ring(half).every((p, i) => Math.abs(p[1] - (5 + (ring(bent)[i][1] - 5) / 2)) < 1e-9), 'half blend goes half as far');
+  ok(JSON.stringify(F.bridge(c, a, b, { blend: 1 })) === JSON.stringify(F.bridge(c, a, b)), 'one row has nothing to bend');
+  const s = boxes();
+  const straight = F.bridge(s, low(s), high(s), { segments: 4 }), facing = F.bridge(s, low(s), high(s), { segments: 4, blend: 1 });
+  ok(facing.verts.every((p, i) => same(p, straight.verts[i])), 'openings that face each other stay straight');
+}
+
+section('Symmetry and refusals');
+{
+  // boxes to the right of x = 0, mirrored: a bridge on one side is made on both
+  const half = join(moved(F.box(1, 1, 1, 10, 10, 10), [20, 0, 0]), moved(F.cylinder(8, 1, 7, 10), [20, 30, 0]), moved(F.box(1, 1, 1, 10, 10, 10), [-20, 0, 0]));
+  const c = F.setSymmetry(half, 'x', 0, 1);   // keeps the right side and mirrors it
+  const a = { face: faceAt(c, [20, 5, 0]) }, b = { face: faceAt(c, [20, 25, 0]) };
+  const r = F.bridge(c, a, b, { segments: 2 });
+  ok(r.verts.every((p) => hasPoint(r, [-p[0], p[1], p[2]]) >= 0) && between(r, 5, 25).length === 32 && closed(r), 'both halves are bridged, mirrored', String(between(r, 5, 25).length));
+  const box = F.box(1, 1, 1, 10, 10, 10);
+  const e = tried(() => F.bridge(box, { face: 0 }, { face: box.faces.findIndex((f, i) => i && f.some((v) => box.faces[0].includes(v))) }));
+  ok(e instanceof Error && e.message === I18n.t('form.err.bridge_share'), 'two sides that share a point are still refused', String(e.message));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

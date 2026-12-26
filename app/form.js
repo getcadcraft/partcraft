@@ -1194,8 +1194,23 @@ export function fillHole(form, key) {
   });
 }
 
-/** Bridge two faces or two open loops (A, B: { face } | { edge }) of equal size with `segments` rows of quads. */
-export function bridge(form, A, B, { segments = 1 } = {}) {
+/** A point at share t of the way from p to q; `bend` (0–1) draws it towards a curve that leaves p along np and arrives at q against nq. */
+function tubePoint(p, q, np, nq, t, bend) {
+  const straight = lerp(p, q, t);
+  if (!bend) return straight;
+  const h = V.len(V.sub(q, p)) / 3;
+  const ctrl = [p, comb([[1, p], [h, np]]), comb([[1, q], [h, nq]]), q];
+  return lerp(straight, comb(bern(t).map((w, k) => [w, ctrl[k]])), bend);
+}
+
+/**
+ * Bridge two faces or two open loops (A, B: { face } | { edge }) with a tube of `segments` rows of faces.
+ * The points of one loop meet the points of the other the shortest way, and `twist` turns that pairing by so many
+ * points. With different numbers of edges the rows have the larger number of points, and the row at the smaller loop
+ * has a triangle for each edge of difference, spread evenly round the tube. `blend` (0–1) bends the rows so that the
+ * tube leaves each opening straight on, along that opening's normal, before it curves across (from 2 rows up).
+ */
+export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
   return symEdit(form, sel, (f, s) => {
     let fi = 0, ei = 0;
@@ -1203,20 +1218,33 @@ export function bridge(form, A, B, { segments = 1 } = {}) {
     const a = take(A), b = take(B);
     const loopOf = (X) => (X.face !== undefined ? (f.faces[X.face] || fail('form.err.bridge_gone')) : boundaryLoop(f, X.edge));
     const la = [...loopOf(a)], lb = [...loopOf(b)];
-    if (la.length !== lb.length) fail('form.err.bridge_count', { a: la.length, b: lb.length });
     if (la.some((v) => lb.includes(v))) fail('form.err.bridge_share');
-    const n = la.length;
+    // the loop with more points leads round the tube; both run the way a face filling them would, so the other is met backwards
+    const [lead, met] = lb.length > la.length ? [lb, la] : [la, lb];
+    const n = lead.length, m = met.length;
+    const along = (o, i) => ((((o - i) * m) / n) % m + m) % m;   // where the lead's point i lands, counted in the other loop's edges
+    const onMet = (o, i) => { const u = along(o, i), k = Math.floor(u); return lerp(f.verts[met[k % m]], f.verts[met[(k + 1) % m]], u - k); };
     let best = 0, bd = Infinity;
-    for (let o = 0; o < n; o++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[la[i]], f.verts[lb[((o - i) % n + n) % n]])) ** 2; if (d < bd) { bd = d; best = o; } }
+    for (let o = 0; o < n; o++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[lead[i]], onMet(o, i))) ** 2; if (d < bd) { bd = d; best = o; } }
+    const o = best + (Math.round(twist) || 0);
+    const segs = Math.max(1, Math.min(32, Math.round(segments)));
+    const bend = Math.max(0, Math.min(1, blend || 0));
+    const outward = (loop) => V.norm(newell(loop.map((v) => f.verts[v])));
+    const nl = outward(lead), nm = outward(met);
     const gone = new Set([a.face, b.face].filter((x) => x !== undefined));
     f.faces = f.faces.filter((_, i) => !gone.has(i));
-    const segs = Math.max(1, Math.min(32, Math.round(segments)));
-    const rows = [la];
-    for (let r = 1; r < segs; r++) rows.push(la.map((v, i) => { f.verts.push(lerp(f.verts[v], f.verts[lb[((best - i) % n + n) % n]], r / segs)); return f.verts.length - 1; }));
-    rows.push(la.map((_, i) => lb[((best - i) % n + n) % n]));
-    for (let r = 0; r < segs; r++) for (let i = 0; i < n; i++) {
+    const rows = [lead];
+    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend)); return f.verts.length - 1; }));
+    for (let r = 0; r + 1 < segs; r++) for (let i = 0; i < n; i++) {
       const i1 = (i + 1) % n;
       f.faces.push([rows[r][i], rows[r][i1], rows[r + 1][i1], rows[r + 1][i]]);
+    }
+    // the last row reaches the other loop's own points: a triangle where two neighbours meet the same one
+    const last = rows[segs - 1];
+    const meets = (i) => met[Math.floor(along(o, i) + 0.5) % m];
+    for (let i = 0; i < n; i++) {
+      const i1 = (i + 1) % n, p = meets(i), q = meets(i1);
+      f.faces.push(p === q ? [last[i], last[i1], p] : [last[i], last[i1], q, p]);
     }
     return compact(f);
   });
