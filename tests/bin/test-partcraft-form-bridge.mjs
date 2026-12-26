@@ -248,14 +248,20 @@ section('Symmetry and refusals');
   const dented = { ...rim, verts: rim.verts.map((p, i) => (i === kept || i === image ? [0, 5, 0] : p)), faces: rim.faces.map((f) => f.map((v) => (v === image ? kept : v))) };
   const back = tried(() => F.bridge(dented, keptAt(dented, 5), keptAt(dented, 25), { segments: 2 }));
   ok(back instanceof Error && back.message === I18n.t('form.err.bridge_mirror_shape'), 'an opening that meets the mirror between its ends is refused', back instanceof Error ? back.message : F.formStats(back).boundary + ' open edges');
-  // two of a face's points on the mirror meet the one the other face has there: the triangle between them would lie in
-  // the mirror and be dropped with its image, which left a cage with no open edge, pinched and a face short
+  // two of a face's points on the mirror and one of the other face's there: a triangle between them would lie in the
+  // mirror and be dropped with its image, which left a cage with no open edge, pinched and a face short. The pairing
+  // passes over joins that would run in the mirror, and a Twist that asks for that face is refused
   const cut = F.setSymmetry(F.box(2, 2, 2, 100, 100, 100), 'x', 0, 1);
   const peak = F.weld(cut, [hasPoint(cut, [0, 50, 0]), hasPoint(cut, [0, 50, -50])]);
   const footed = pointOn(pointOn(peak, [0, -50, -50], [50, -50, -50]), [50, -50, -50], [50, -50, 0]);
   const faceWith = (c, ...pts) => ({ face: c.faces.findIndex((f) => pts.every((p) => f.includes(hasPoint(c, p)))) });
-  const walled = tried(() => F.bridge(footed, faceWith(footed, [25, -50, -50], [50, -50, -25]), faceWith(footed, [0, 50, -25], [50, 50, 0], [50, 50, -50])));
-  ok(walled instanceof Error && walled.message === I18n.t('form.err.bridge_mirror_shape'), 'a tube that needs a face in the mirror is refused', walled instanceof Error ? walled.message : walled.faces.length + ' faces');
+  const ends = [faceWith(footed, [25, -50, -50], [50, -50, -25]), faceWith(footed, [0, 50, -25], [50, 50, 0], [50, 50, -50])];
+  for (const [segments, faces] of [[1, 32], [2, 44]]) {
+    const r = tried(() => F.bridge(footed, ...ends, { segments }));
+    ok(!(r instanceof Error) && closed(r) && r.faces.length === faces, `an edge on the mirror and a point on it, ${segments} rows: the joins keep out of the mirror`, r instanceof Error ? r.message : r.faces.length + ' faces, ' + F.formStats(r).boundary + ' open edges');
+  }
+  const walled = tried(() => F.bridge(footed, ...ends, { twist: -2 }));
+  ok(walled instanceof Error && walled.message === I18n.t('form.err.bridge_mirror_face'), 'a Twist that needs a face in the mirror is refused', walled instanceof Error ? walled.message : walled.faces.length + ' faces');
   // a hole across the mirror and a face off to one side of it cannot be joined symmetrically
   const apart = without(F.setSymmetry(join(boxAt(0, 0), boxAt(20, 30)), 'x', 0, 1), [2.5, 5, 0]);
   const lone = tried(() => F.bridge(apart, pick(apart, [0, 5, -5], [5, 5, -5]), { face: faceAt(apart, [20, 25, 0]) }, { segments: 4 }));
