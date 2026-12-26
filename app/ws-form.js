@@ -311,7 +311,7 @@ function chooseSym(host, v) {
   if (!v) { edit(host, t('form.sym.off'), (c) => FM.clearSymmetry(c)); S.held = ''; return; }
   if (v === 'x' || v === 'y' || v === 'z') { const n = [0, 0, 0]; n['xyz'.indexOf(v)] = 1; mirrorAbout(host, [0, 0, 0], n); return; }
   if (v.startsWith('ref:')) { const id = v.slice(4), fr = refFrame(host, id); if (fr) mirrorAbout(host, [...fr.o], [...fr.n], { feature: id }); return; }
-  if (v === 'face') { S.symPick = true; host.status(t('form.sym.pick_face'), true); host.focusStage(); }
+  if (v === 'face') { S.symPick = true; host.renderPanel(); host.status(t('form.sym.pick_face'), true); host.focusStage(); }   // drawn again: closing a bridge panel drew the list before the pick was on
   if (v === 'points') {
     if (S.sel.verts.length !== 3) { host.status(t('form.sym.pick_points')); host.renderPanel(); return; }
     let pl;

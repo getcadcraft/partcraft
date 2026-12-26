@@ -191,6 +191,52 @@ section('Symmetry and refusals');
   const ridge = F.setSymmetry({ ...two, verts: two.verts.map((p) => (p[0] === 0 && p[1] === 5 ? [0, 5.5, p[2]] : p)) }, 'x', 0, 1);
   const seamed = F.bridge(ridge, { face: faceAt(ridge, [5, 5.25, 0]) }, { face: faceAt(ridge, [5, 15, 0]) }, { segments: 8, blend: 1 });
   ok(seamed.faces.length === 64 && closed(seamed), 'openings on the mirror: blend leaves no wall along it', seamed.faces.length + ' faces');
+  // two openings on the mirror: a box above a box, both cut by it
+  const twin = F.setSymmetry(join(boxAt(0, 0), boxAt(0, 30)), 'x', 0, 1);
+  const pick = (cage, p, q) => ({ edge: F.ek(hasPoint(cage, p), hasPoint(cage, q)) });
+  const pointOn = (cage, p, q) => F.insertPoint(cage, pick(cage, p, q).edge, 0.5);
+  const without = (cage, at) => F.deleteFaces(cage, [faceAt(cage, at)]);
+  const whole = (r) => closed(r) && r.verts.length - F.formStats(r).edges + r.faces.length === 2 && r.verts.every((p) => hasPoint(r, [-p[0], p[1], p[2]]) >= 0);
+  const joins = (cage, a, b, faces, name) => {
+    for (const segments of [1, 4]) {
+      const r = tried(() => F.bridge(cage, a, b, { segments }));
+      ok(!(r instanceof Error) && whole(r) && r.faces.length === 16 + faces * segments, `${name}, ${segments} rows: one closed tube, mirrored`, r instanceof Error ? r.message : r.faces.length + ' faces, ' + F.formStats(r).boundary + ' open edges');
+    }
+  };
+  // holes across it (the facing sides taken away): six edges each, then eight and ten against six
+  const holes = without(without(twin, [2.5, 5, 0]), [2.5, 25, 0]);
+  const more = pointOn(holes, [5, 5, -5], [5, 5, 5]), most = pointOn(more, [0, 5, 5], [5, 5, 5]);
+  for (const [c, n] of [[holes, 6], [more, 8], [most, 10]]) joins(c, pick(c, [0, 5, -5], [5, 5, -5]), pick(c, [0, 25, -5], [5, 25, -5]), n, `holes across the mirror, ${n} and 6 edges`);
+  const turned = tried(() => F.bridge(holes, pick(holes, [0, 5, -5], [5, 5, -5]), pick(holes, [0, 25, -5], [5, 25, -5]), { twist: 1 }));
+  ok(turned instanceof Error && turned.message === I18n.t('form.err.bridge_mirror_twist'), 'a twist between openings on the mirror is refused', turned instanceof Error ? turned.message : F.formStats(turned).boundary + ' open edges');
+  // through one box, top to bottom, eight edges against ten
+  const cube = F.box(1, 1, 1, 10, 10, 10);
+  const bored = without(without(F.setSymmetry(cube, 'x', 0, 1), [2.5, 5, 0]), [2.5, -5, 0]);
+  const uneven = pointOn(pointOn(pointOn(bored, [5, 5, -5], [5, 5, 5]), [5, -5, -5], [5, -5, 5]), [0, -5, -5], [5, -5, -5]);
+  const bore = tried(() => F.bridge(uneven, pick(uneven, [0, 5, -5], [5, 5, -5]), pick(uneven, [0, -5, 5], [5, -5, 5]), { segments: 4 }));
+  ok(!(bore instanceof Error) && closed(bore) && bore.verts.length - F.formStats(bore).edges + bore.faces.length === 0, 'a tunnel through the body with eight and ten edges stays closed', bore instanceof Error ? bore.message : F.formStats(bore).boundary + ' open edges');
+  // the upper box turned about the mirror's own axis: the shortest pairing of the points would not be the mirrored one
+  const angle = 135 * Math.PI / 180, turn = ([x, y, z]) => [x, y * Math.cos(angle) - z * Math.sin(angle), y * Math.sin(angle) + z * Math.cos(angle)];
+  const up = (p) => turn(p).map((x, i) => x + [0, 30, 0][i]);
+  const tipped = F.setSymmetry(join(cube, moved({ ...cube, verts: cube.verts.map(turn) }, [0, 30, 0])), 'x', 0, 1);
+  const facing = without(without(tipped, [2.5, 5, 0]), up([2.5, -5, 0]));
+  joins(facing, pick(facing, [0, 5, -5], [5, 5, -5]), pick(facing, up([0, -5, -5]), up([5, -5, -5])), 6, 'holes turned against each other');
+  // faces with an edge on it, with points added: on an edge that leaves the mirror, on the edge lying on it, and one on each face
+  const beside = [[0, 5, 5], [5, 5, 5]], along = [[0, 5, -5], [0, 5, 5]], above = [[0, 25, -5], [5, 25, -5]];
+  const keptAt = (c, y) => ({ face: c.faces.findIndex((f) => f.every((v) => Math.abs(c.verts[v][1] - y) < 1e-9 && c.verts[v][0] > -1e-9)) });
+  for (const [edges, n, what] of [[[beside], 8, 'a point beside the mirror'], [[along], 6, 'a point on the mirror'], [[beside, above], 8, 'points on opposite sides']]) {
+    const c = edges.reduce((cage, [p, q]) => pointOn(cage, p, q), twin);
+    joins(c, keptAt(c, 5), keptAt(c, 25), n, `faces on the mirror, ${what}`);
+  }
+  // a face that comes back to the mirror between its two ends: the point added on its far edge, moved onto it (and welded)
+  const rim = pointOn(twin, [5, 5, -5], [5, 5, 5]), kept = hasPoint(rim, [5, 5, 0]), image = hasPoint(rim, [-5, 5, 0]);
+  const dented = { ...rim, verts: rim.verts.map((p, i) => (i === kept || i === image ? [0, 5, 0] : p)), faces: rim.faces.map((f) => f.map((v) => (v === image ? kept : v))) };
+  const back = tried(() => F.bridge(dented, keptAt(dented, 5), keptAt(dented, 25), { segments: 2 }));
+  ok(back instanceof Error && back.message === I18n.t('form.err.bridge_mirror_shape'), 'an opening that meets the mirror between its ends is refused', back instanceof Error ? back.message : F.formStats(back).boundary + ' open edges');
+  // a hole across the mirror and a face off to one side of it cannot be joined symmetrically
+  const apart = without(F.setSymmetry(join(boxAt(0, 0), boxAt(20, 30)), 'x', 0, 1), [2.5, 5, 0]);
+  const lone = tried(() => F.bridge(apart, pick(apart, [0, 5, -5], [5, 5, -5]), { face: faceAt(apart, [20, 25, 0]) }, { segments: 4 }));
+  ok(lone instanceof Error && lone.message === I18n.t('form.err.bridge_mirror'), 'a hole across the mirror needs a partner on it', lone instanceof Error ? lone.message : F.formStats(lone).boundary + ' open edges');
   const box = F.box(1, 1, 1, 10, 10, 10);
   const e = tried(() => F.bridge(box, { face: 0 }, { face: box.faces.findIndex((f, i) => i && f.some((v) => box.faces[0].includes(v))) }));
   ok(e instanceof Error && e.message === I18n.t('form.err.bridge_share'), 'two sides that share a point are still refused', String(e.message));
