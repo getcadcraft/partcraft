@@ -15,6 +15,8 @@ const REPO = path.resolve(HERE, '../..');
 const DEV = path.join(REPO, 'public_html/assets/apps/partcraft/dev/');
 
 export async function runSketchCurveTests({ ok, section, M, oc = null }) {
+  const I18N = await import(DEV + 'i18n.js'), { readFileSync } = await import('node:fs');
+  I18N.init({ locale: 'en', strings: JSON.parse(readFileSync(DEV + 'lang/en.json', 'utf8')) });   // this run reads English sentences; test-sketch-tools.mjs, before it, leaves message keys
   const S = await import(DEV + 'sketch.js');
   const SP = await import(DEV + 'sketch-spline.js');
   const T = await import(DEV + 'sketch-tools.js');
@@ -125,7 +127,7 @@ export async function runSketchCurveTests({ ok, section, M, oc = null }) {
     ok(dist(d1, num) < 1e-5, 'a weighted spline’s derivative matches a difference quotient');
     const k = SP.insertKnot(c, 0.7);
     ok([0.2, 0.7, 1.4, 1.9].every((u) => dist(SP.pointAt(k, u), SP.pointAt(c, u)) < 1e-10), 'knot insertion keeps a weighted curve');
-    ok(throws(() => S.setSplineShape(S.byId(sk, s.id), 9, null)) && throws(() => S.setSplineShape(S.byId(sk, s.id), null, [1, 1])), 'degree 9 and a short weight list are refused');
+    ok(throws(() => S.setSplineShape(S.byId(sk, s.id), SP.MAX_DEG + 1, null)) && throws(() => S.setSplineShape(S.byId(sk, s.id), null, [1, 1])), 'a degree over the limit and a short weight list are refused');
     const sc = S.newSketch(), cl = S.addSpline(sc, [[10, 0], [0, 10], [-10, 0], [0, -10]], { kind: 'control', closed: true, deg: 2, w: [1, 2, 1, 2] });
     ok(Number.isFinite(area(sc)) && S.splineCurve(sc, S.byId(sc, cl.id)).deg === 2, 'a closed weighted spline of degree 2 makes a profile');
     if (oc) {
@@ -582,7 +584,7 @@ export async function runSketchCurveTests({ ok, section, M, oc = null }) {
       const part = P.newPart('t'); P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
       const text = P.toJSON(part), j = JSON.parse(text), back = P.readPart(text).features[0].sketch;
       const b = back.constraints.find((x) => x.id === k.id);
-      ok(j.version === P.VERSION && b.side.join() === 'center,near' && near(b.value, 5) && solved(back), 'file round trip: the newest version, the side is kept and drives');
+      ok(j.version === 84 && b.side.join() === 'center,near' && near(b.value, 5) && solved(back), 'file round trip: the version that added it (84), the side is kept and drives');
       sk.constraints.splice(sk.constraints.indexOf(k), 1);
       ok(JSON.parse(P.toJSON(part)).version < P.VERSION, 'without it the file keeps its older version');
       sk.constraints.push(k);

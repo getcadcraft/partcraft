@@ -12,7 +12,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as FX from './sldprt-fixtures.mjs';
-import { expected, TARGETS } from '../sldprt/sync.mjs';
+// the library's own copy script is not in a one-app clone (npm test): there the byte-identical check is skipped
+const SYNC = new URL('../sldprt/sync.mjs', import.meta.url);
+const { expected, TARGETS } = fs.existsSync(SYNC) ? await import(SYNC) : { expected: () => [], TARGETS: {} };
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEV = path.join(REPO, 'public_html/assets/apps/partcraft/dev/');

@@ -106,7 +106,7 @@ export async function runGdtTests({ ok, section, near }) {
     const gen = G.annotationGeometry(edge({ general: true, off: [320, 60] }), [0, 0]);
     ok(gen.strokes[1].segs.length === 0 && gen.fills.length === 0 && gen.box[0] >= 319 && gen.box[2] < 350, 'the general form has no leader and stands at its place');
     const part = P.newPart('e'); part.drawing = P.readDrawing({ notes: [edge({})] });
-    ok(P.fileVersion(part) === P.VERSION && P.fileVersion(P.newPart('f')) === 2, 'only a part with an edge symbol takes the newest file version');
+    ok(P.fileVersion(part) === 87 && P.fileVersion(P.newPart('f')) === 2, 'only a part with an edge symbol takes the file version that added it (87)');
     const read = P.readPart(P.toJSON(part));
     ok((read.part || read).drawing.notes[0].kind === 'edge', 'the part file round-trips it');
   }

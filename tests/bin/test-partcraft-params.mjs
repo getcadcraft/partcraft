@@ -139,10 +139,13 @@ section('where a size came from (0.14 MW.127): clean, set, rename, delete, guess
 
   // the released reader
   const CUR = path.join(REPO, 'public_html/assets/apps/partcraft/current/');
+  if (!fs.existsSync(CUR)) console.log('  note the released build (partcraft/current) is not here (a one-app clone): opening the part and script in it is skipped');
+  else {
   const OP = await import(CUR + 'part.js'), OS = await import(CUR + 'script.js');
   const op = OP.readPart(P.toJSON(pt));
   ok(op.params.vars.length === 4 && op.params.vars.every((v) => !v.from), 'the released reader opens the saved part and ignores the sources');
   ok(OS.scriptToPart(sc).part.params.vars.length === 4, 'the released reader opens the script too');
+  }
 
   // read-out and Problems
   const pr = AG.paramRows(pt), d = AG.describePart(pt, null);

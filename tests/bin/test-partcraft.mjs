@@ -764,7 +764,7 @@ section('drawings (PDF)');
   const tb = DR.composeSheet(data, { name: 'Block', drawing: { sheet: 'a2', title, revisions: revs }, material: 'Aluminium 6061-T6', date: new Date('2026-10-12T00:00:00Z') });
   const words = tb.texts.map((q) => q.text);
   ok(['Bracket, left hand', 'BR-1001', 'Acme Fabrication', 'J. Doe', 'R. Roe', 'K. Lee', '2026-10-01', 'Aluminium 6061-T6', 'A2', 'General tolerance: ISO 2768-m', 'Finish: Ra 3.2 all over', 'Hole moved 5 mm left'].every((w) => words.some((x) => x.includes(w))), 'the title block carries every field typed, the material and the size; tolerance and finish above it; the revision rows');
-  ok(words.filter((x) => x === 'B').length >= 1 && tb.revisions === 2 && Object.keys(tb.titleCells).length === 11, 'Rev. shows the latest revision (B) when none is typed; 11 labelled cells; 2 revision rows');
+  ok(words.filter((x) => x === 'B').length >= 1 && tb.revisions === 2 && Object.keys(tb.titleCells).length === 12, 'Rev. shows the latest revision (B) when none is typed; 12 labelled cells (with Mass); 2 revision rows');
   const plain = DR.composeSheet(data, { name: 'Block', date: new Date('2026-10-12T00:00:00Z') });
   ok(plain.paper === 'a3' && plain.texts.some((q) => q.text === 'Block' && q.bold) && plain.texts.some((q) => q.text === '2026-10-12') && !plain.revisions, 'nothing typed: A3, the part\'s name as the title, today as the date, no revision block');
   const long = DR.composeSheet(data, { name: 'x'.repeat(200), drawing: { sheet: 'a4' } });
@@ -982,7 +982,7 @@ section('clipboard: copy, paste, duplicate (sketch geometry, features, assembly 
   bi((j) => { j.place = j.place.slice(0, 15); }, /position/, 'tampered part: a 15-number placement is refused');
   bi((j) => { j.place[12] = Infinity; }, /position/, 'tampered part: a non-finite placement is refused');
   bi((j) => { j.part.features[1].sketch = 'f99'; }, /bad/, 'tampered part: a broken part inside is refused like a bad file');
-  bi((j) => { j.part.version = 99; }, /newer PartCraft/, 'tampered part: a newer part version is refused');
+  bi((j) => { j.part.version = P.VERSION + 1; }, /newer PartCraft/, 'tampered part: a newer part version is refused');
 }
 
 section('exact kernel (OpenCascade): load');
@@ -1284,6 +1284,7 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });
+(await import(DEV + 'i18n.js')).init({ locale: 'en', strings: {} });   // that run loads the English words; the sections after it read message keys
 await (await import(path.join(REPO, 'tools/partcraft-test/test-part13-sketch.mjs'))).runPart13SketchTests({ ok, section, M });   // 0.13 ORS4.22 (part-13): more rectangles, circles, polygons, slots, chamfers, endless lines   // 0.12 ORS4.20 (lane sketch): ellipses, conics, NURBS, reference dimensions, linked patterns, projected edges, typed coordinates
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-arcs.mjs'))).runSketchArcTests({ ok, section, near });   // 0.9 FX.137
 await (await import(path.join(REPO, 'tools/partcraft-test/test-assembly-tools.mjs'))).runAssemblyToolsTests({ ok, section, oc, skip });

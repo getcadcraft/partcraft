@@ -18,6 +18,7 @@ const FIX = path.join(REPO, 'tools/addons-test/partcraft/zz-features');
 const ID = 'zz-test.features';
 
 export async function runAddonFeatureTests({ ok, section, M = null }) {
+  if (!fs.existsSync(FIX)) { console.log('  note tools/addons-test/partcraft/zz-features is not here (a one-app clone): the add-on feature tests are skipped'); return; }
   const I18N = await import(DEV + 'i18n.js');
   I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
   const [P, S, K, AF, A, PA, SC] = await Promise.all(['part.js', 'sketch.js', 'kernel.js', 'addon-features.js', 'addons.js', 'addons/partcraft-api.js', 'script.js'].map((f) => import(DEV + f)));

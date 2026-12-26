@@ -10,7 +10,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as FX from './fcstd-fixtures.mjs';
-import { expected, TARGETS } from '../fcstd/sync.mjs';
+// the library's own copy script is not in a one-app clone (npm test): there the byte-identical check is skipped
+const SYNC = new URL('../fcstd/sync.mjs', import.meta.url);
+const { expected, TARGETS } = fs.existsSync(SYNC) ? await import(SYNC) : { expected: () => [], TARGETS: {} };
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEV = path.join(REPO, 'public_html/assets/apps/partcraft/dev/');
