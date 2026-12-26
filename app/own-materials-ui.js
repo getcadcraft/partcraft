@@ -164,6 +164,7 @@ export function openMyMaterials({ root = document.body, download, onSaved = () =
       paintWhere(from || '');
       for (const [k, unit] of NUM_ROWS) {
         F[k] = inp(k, { value: c[k] === undefined ? '' : String(c[k]) });
+        F[k].dataset.comma = '';   // MW.1746
         F['src_' + k] = inp('src_' + k, { value: c.src?.[k] || '', placeholder: t('mat.own.source'), 'aria-label': t('mat.own.source_for', { what: t('mat.own.f.' + k.toLowerCase()) }), maxLength: 300 });
         F['src_' + k].classList.add('pc-mym-src');
         const r = row(t('mat.own.f.' + k.toLowerCase()) + (unit ? ' (' + unit + ')' : ''), F[k], F['src_' + k]);

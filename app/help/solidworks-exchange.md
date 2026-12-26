@@ -48,7 +48,7 @@ The dialog and the top of the macro list everything not carried over, with the r
 
 ## Send a named STEP
 
-Not built yet in this version: {{ui:STEP for SolidWorks (named, AP214)}} needs an exact kernel, and choosing it says "STEP for SolidWorks: not built yet. …". With an exact kernel, the file carries the part's name, millimeters and the part color, and stands Y up, the way SolidWorks shows parts (the plain {{ui:STEP AP214 (exact solid)}} export stands Z up). Letters with accents lose them in the name, and other characters outside plain ASCII become `_`.
+Not built yet in this version: {{ui:STEP for SolidWorks (named, AP214)}} needs an exact kernel, and choosing it says "STEP for SolidWorks: not built yet. …". With an exact kernel, the file carries the part's name and the part color, is written in [the part's unit](topic:part-units#step-files-follow-the-unit), and stands Y up, the way SolidWorks shows parts (the plain {{ui:STEP AP214 (exact solid)}} export stands Z up). Letters with accents lose them in the name, and other characters outside plain ASCII become `_`.
 
 ## Bring a part back
 

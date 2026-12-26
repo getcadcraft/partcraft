@@ -13,6 +13,7 @@
 import * as P from './part.js';
 import { el } from './ui-util.js';
 import { stepCopy } from './step-copy.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 
 export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, openText, confirmDiscard, fileBase, preview }) {
   const slider = el('input', { type: 'range', min: '1', max: '1', step: '1', value: '1', className: 'pc-hslider-in', dataset: { stepSlider: '' }, 'aria-label': t('stepcopy.slider') });
@@ -94,14 +95,14 @@ export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, open
       if (kind === 'step' && ST.useExact) {
         const pt = structuredClone(ST.part); pt.rollback = at + 1 >= pt.features.length ? null : at + 1;
         const { text } = await exact.call('step', { part: pt, schema: 'AP242' });
-        download(text, file + '.step', 'model/step'); status(t('stepcopy.exported', { file: file + '.step', name: f.name })); return;
+        download(inStepUnit(text, ST.part), file + '.step', 'model/step'); status(t('stepcopy.exported', { file: file + '.step', name: f.name })); return;
       }
       const r = await preview.build(f.id, 0);
       if (!r?.mesh) { status(t('stepcopy.no_solid', { name: f.name })); return; }
       const mesh = r.mesh;
       if (kind === 'stl') download(X.stlBinary(mesh, file), file + '.stl', 'model/stl');
       else if (kind === '3mf') download(X.threeMf(mesh, file), file + '.3mf', 'model/3mf');
-      else download(X.stepFaceted(mesh, file).text, file + '.step', 'model/step');
+      else download(inStepUnit(X.stepFaceted(mesh, file).text, ST.part), file + '.step', 'model/step');
       status(t('stepcopy.exported', { file: file + '.' + (kind === 'step' ? 'step' : kind), name: f.name }));
     } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
   }

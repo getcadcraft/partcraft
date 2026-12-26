@@ -14,6 +14,7 @@ import { PATTERN_LIMITS, cleanPattern, placesOf, parsePlaces } from './cam-patte
 import { KINEMATICS, orientFromVector, toolVector, isTilted, mulMV } from './cam-kin.js';
 import { parsePost } from './cam-postdef.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 import * as PU from './part-units.js';   // 0.15 MW.745: boxes and readouts in the part's unit; stored values and G-code stay millimeters
 import { newTool, KINDS, MATERIALS, speeds, describeTool, validateTool, speedsSource, exportLibrary, readLibrary, mergeTools, savedLibrary, saveToLibrary, removeFromLibrary, savedCribs, saveCrib, renameCrib, deleteCrib, importCrib, CRIB_MAX, profile as toolProfile } from './cam-tools.js';
 import { routerBitsBlock } from './edgeprofile-ui.js';   // 0.15 MW.335
@@ -49,6 +50,7 @@ import { renderCost } from './cost-ui.js';   // 0.8 EG.76: the Cost tab
 import { dot3 as d } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
 import { loopsOf } from './cam-2d.js';   // 0.14 MW.275: shapes of a sketch or a DXF as geometry
 import { distToLoops, inside, samplePrim } from './cam-offset.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 
 registerStudyReader('manufacture', (raw) => readStudy(raw));
 
@@ -1701,11 +1703,12 @@ function patternBlock(host, g, st, K) {
     area.style.setProperty('width', '100%');
     area.addEventListener('change', () => {
       if (area.value === typed) return;
-      const r = parsePlaces(PU.isMm() ? area.value : area.value.replace(/-?(\d+(\.\d*)?|\.\d+)/g, (n) => String(Number((Number(n) * PU.perUnit()).toPrecision(15)))));
+      const typedPlaces = commaRows(area.value);   // MW.1746
+      const r = parsePlaces(PU.isMm() ? typedPlaces : typedPlaces.replace(/-?(\d+(\.\d*)?|\.\d+)/g, (n) => String(Number((Number(n) * PU.perUnit()).toPrecision(15)))));
       if (r.line) { host.status(t('mfg.pattern.err.line', { n: r.line }), true); return; }   // the typed text stays, to be put right
       if (JSON.stringify(r.list) !== JSON.stringify(p.list)) change((q) => { q.list = r.list; q.off = []; });
     });
-    g.append(el('p', { className: 'pc-note span' }, PU.words(t('mfg.pattern.typed'))), el('div', { className: 'span' }, area));
+    g.append(el('p', { className: 'pc-note span' }, says(PU.words(t('mfg.pattern.typed')))), el('div', { className: 'span' }, area));
   }
   const order = K.sel([['op', t('mfg.pattern.order_op')], ['place', t('mfg.pattern.order_place')]], p.order, (v) => change((q) => { q.order = v; }));
   order.dataset.mpattern = 'order';
@@ -2629,7 +2632,7 @@ async function doStepWork(host) {
     const SE = await import('./step-exact.js');
     const out = SE.stepExact(rg, host.part.name || 'Part', { map: model.toM, segments: host.part.resolution || 64 });   // i18n-ignore: the solid's name in the file
     const name = baseName(host) + '-work.step';
-    host.downloadBlob(name, new Blob([out.text], { type: 'model/step' }), 'model/step');
+    host.downloadBlob(name, new Blob([inStepUnit(out.text, host.part)], { type: 'model/step' }), 'model/step');   // MW.1740
     host.status(t(out.counts.faceted ? 'mfg.step_work.done_part' : 'mfg.step_work.done', { file: name, origin: originLabel(st.setup.origin), faces: out.counts.faces, exact: out.counts.exact, faceted: out.counts.faceted }));
   } catch (e) { host.status(t('mfg.step_work.failed', { error: e.code === 'open' ? t('app.export.step_open') : e.message }), true); }
 }

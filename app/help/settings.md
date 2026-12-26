@@ -89,6 +89,16 @@ The setting changes only what new drawing adds. Relations already in a sketch st
 
 **Dimension as you draw** (on at the start): while a line, rectangle, circle or arc is being drawn, typing a number fills the size box beside the pointer ({{key:Tab}} goes to the next box) and {{key:Enter}} draws the shape at that size, with a driving dimension for each size you typed. Off: typing a number while you draw does nothing, and shapes are drawn by clicks only. See [Type the size as you draw](topic:sketch-basics#type-the-size-as-you-draw).
 
+## Typing a decimal comma
+
+**Read a decimal comma** (on at the start) is for when the app is in a language that writes decimals with a comma, such as German, French or Spanish (Spain). A box that takes a size, an angle or a factor then reads a single number typed as `2,5` as 2.5; a point still works.
+
+- A box for several values (a point, a list, a table row) takes a semicolon between them, as in `10,5; 20`. In the surfaces panel's points box a semicolon separates whole points, so put spaces between the numbers of one point.
+- In a sum or a formula, write decimals with a point: a comma there still separates the arguments of a function.
+- Files, scripts and assistants are not affected, and the numbers the app shows do not change.
+
+Off: the boxes read what you type as they do in English.
+
 ## Corner indicator
 
 What shows in the corner of the 3D view: **View cube** (the start; top right — click a face, edge or corner to look from there, drag it to orbit, drag its compass ring to turn the model), **Axis icon** (a small X, Y, Z marker at the bottom left that turns with the view: X red, Y green, Z blue) or **None**. Neither shows while you sketch or on the drawing sheet. See [The view cube](topic:view-cube).

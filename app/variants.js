@@ -36,6 +36,7 @@ import * as CR from './config-rules.js';   // 0.14 MW.145
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import { stepFaceted, zipStored } from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import { partIfc } from './ifc-export.js';
 import { exportInSchema, noteLines } from './ifc/export-schema.js';
 import { composeSheet, meshViews, partHoles } from './drawing.js';
@@ -214,7 +215,7 @@ export async function buildPack(part, opts = {}) {
       if (want.has('step')) {
         let text = step ? await step(ap.part, regen) : null;
         if (!text) { text = stepFaceted(regen.mesh, part.name, { date: now }).text; faceted = true; }
-        add('step', 'step', text);
+        add('step', 'step', inStepUnit(text, ap.part));   // MW.1740
       }
       if (want.has('ifc')) {
         let text = partIfc({ ...ap.part, name: title }, regen, { evaluate: PR.evaluateVars, fileName: `${stem}.ifc`, now }).text;   // i18n-ignore: a file name

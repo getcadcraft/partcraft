@@ -58,6 +58,7 @@ import { faceLoops2D, loopCircles } from './faces.js';
 import * as MI from './meshimport.js';
 import { addStepMaterial } from './step-material.js';   // MW.722
 import { asAp203, stepSchemaOf } from './step-ap203.js';
+import { inStepUnit, inUnit, stepUnitOf, unitWords } from './step-unit.js';   // MW.1740
 import { MATERIALS as PRESET_MATERIALS, readMaterial } from './bom.js';
 import { loadCards, shelf } from './own-materials.js';
 import * as OR from './open-report.js';   // 0.14 MW.391: the Open report
@@ -751,7 +752,7 @@ export function mountDrawingExport(ctx) {
       import('./export-mesh.js').then(({ partScene, bodyScene, writeMesh }) => { const solo = kind === 'wrl' || kind === 'amf' || kind === 'scad', r = writeMesh(kind, solo ? bodyScene(src.part, src.regen, outMesh, name, inlays) : partScene(src.part, outMesh, name, kind === 'ply' ? [] : inlays), name), file = name + '.' + r.ext; download(r.data, file, r.mime); status((solo ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + upSay(kind) + note2); })
         .catch((e) => status(t('app.export.failed', { error: e && e.message ? e.message : String(e) })));
     }
-    else { const s = X.stepFaceted(outMesh, name, { schema: stepSchemaOf(kind) }); download(s.text, name + '.step', 'model/step'); status(t('app.export.step_faceted', { file: name + '.step', n: s.counts.faces }) + note2); }
+    else { const s = X.stepFaceted(outMesh, name, { schema: stepSchemaOf(kind) }); download(inStepUnit(s.text, ctx.part), name + '.step', 'model/step'); status(t('app.export.step_faceted', { file: name + '.step', n: s.counts.faces }) + note2); }
   }
 
   /**
@@ -1211,10 +1212,11 @@ export function mountDrawingExport(ctx) {
       status(macro ? t('app.sw.writing_macro') : t('app.export.writing_step'), true);
       try { res = await exact.call('swExport', { part: ctx.part, name: ctx.part.name || name }); } catch (err) { status(t('app.export.failed', { error: err.message })); return; }
     } else if (!macro) { status(exactWhy(t('kernel.what.sw_step'), exact.state === 'loading' ? t('app.sw.step_needs_exact_loading') : t('app.sw.step_needs_exact_off'))); return; }
-    const getStep = () => { if (res?.step) { download(res.step.text, name + '.step', 'model/step'); return true; } return false; };
+    const getStep = () => { if (!res?.step) return null; const r = inUnit(res.step.text, stepUnitOf(ctx.part)); download(r.text, name + '.step', 'model/step'); return r; };   // MW.1740: in the part's unit
     if (!macro) {
-      if (!getStep()) { status(t('app.sw.step_failed', { reason: res?.stepError || t('app.sw.no_solid') })); return; }
-      status(t('app.sw.step_done', { file: name + '.step', name: ctx.part.name }));
+      const got = getStep();
+      if (!got) { status(t('app.sw.step_failed', { reason: res?.stepError || t('app.sw.no_solid') })); return; }
+      status(t(got.unit && got.unit !== 'mm' ? 'app.sw.step_done_unit' : 'app.sw.step_done', { file: name + '.step', name: ctx.part.name, unit: got.unit }) + (got.why ? ' ' + t('app.export.step_mm_kept', { why: got.why }) : ''));
       return;
     }
     const swb = res ? res.swb : SWM.partToSwb(ctx.part, { name: ctx.part.name || name });
@@ -1229,8 +1231,10 @@ export function mountDrawingExport(ctx) {
   }
 
   async function exportStep(schema, { sink = null, choice: given = null } = {}) {   // sink: 0.14 CVT.1, the STEP text goes to the IGES export instead of a download
-    const put = (text, file) => { const named = src ? nameStepSolids(text, src.part, src.regen) : text; return sink ? sink(named) : download(named, file, 'model/step'); };   // MW.922: a renamed body's name on its solid
-    const said = (...a) => { if (!sink) status(...a); };
+    let wrote = 'mm', kept = '';   // MW.1740: the unit the saved file is in, and what kept it in millimeters
+    const save = (text, file) => { const r = inUnit(text, stepUnitOf(ctx.part)); wrote = r.unit || 'mm'; kept = r.unit === 'mm' ? r.why || '' : ''; return download(r.text, file, 'model/step'); };   // the last thing done to it
+    const put = (text, file) => { const named = src ? nameStepSolids(text, src.part, src.regen) : text; return sink ? sink(named) : save(named, file); };   // MW.922: a renamed body's name on its solid
+    const said = (line, ...a) => { if (!sink) status(unitWords(line, wrote) + (kept ? ' ' + t('app.export.step_mm_kept', { why: kept }) : ''), ...a); };
     if (ctx.mode === 'sketch') exitSketch();
     await built();
     if (!sink) {   // 0.16 MW.1189: Solid as: Faces (as today) / Shapes and combines, for a part with Shape or Combine steps
@@ -1240,8 +1244,8 @@ export function mountDrawingExport(ctx) {
         const out = (await import('./step-tree.js')).stepTree(ctx.part, ctx.part.name || ctx.fileBase(), { schema });
         if (!out.text) { status(t('step.out.shapes_off', { why: t(out.why, out.vars || {}) }), true); return; }
         const name = ctx.fileBase();
-        download(out.text, name + '.step', 'model/step');
-        status(t('step.out.shapes_done', { file: name + '.step', shapes: out.counts.shapes, combines: out.counts.combines }), true);
+        save(out.text, name + '.step');
+        said(t('step.out.shapes_done', { file: name + '.step', shapes: out.counts.shapes, combines: out.counts.combines }), true);
         return;
       }
     }

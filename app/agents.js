@@ -25,6 +25,7 @@ import * as PU from './part-units.js';   // 0.15 MW.620
 import { slicePart, slicePlane } from './slice-query.js';   // 0.14 MW.279
 import { exportMesh, exportRegen } from './bodies.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import { getHost, undoRollback, ToolError, toolResult, UNTRUSTED_NOTE } from "./host.js";
 import { PICK_RAY_TOOL, SHOT_PROPS, pickRay, screenshot } from './shot-tools.js';   // 0.15 MW.744: ray pick, section and names in the picture
 import * as DI from './design-it.js';
@@ -172,6 +173,10 @@ export function setParameter(part, name, value) {
   if ((t.min !== undefined && v < t.min) || (t.max !== undefined && v > t.max) || (t.integer && !Number.isInteger(v))) return { ok: false, error: t.label + ' must be ' + (t.integer ? 'a whole number ' : '') + 'between ' + t.min + ' and ' + t.max + '.' };
   const old = t.get();
   t.set(v);
+  if (t.surface) {   // 0.16 MW.1749: a kept control point move shapes its surface again
+    const r = partAdapter.afterApply(part, [key]);
+    if (r.errors.length) return { ok: false, error: r.errors[0].message };
+  }
   if (t.constraint) {
     const f = part.features.find((g) => g.id === t.feature);
     const s = solveSketch(f.sketch);
@@ -260,11 +265,11 @@ export async function exportBytes(regen, kind, name = 'part', part = null, opts 
       const SE = await import('./step-exact.js');
       const o = SE.stepExact(regen, (part && part.name) || name, { schema, segments: (part && part.resolution) || 64, material: part?.material });
       const c = o.counts;
-      return { bytes: new TextEncoder().encode(o.text), ...EXPORT_KINDS.step, schema, faces: { total: c.faces, exact: c.exact, faceted: c.faceted, cylinders: c.cylinder, cones: c.cone, spheres: c.sphere, tori: c.torus },
+      return { bytes: new TextEncoder().encode(inStepUnit(o.text, part)), ...EXPORT_KINDS.step, schema, faces: { total: c.faces, exact: c.exact, faceted: c.faceted, cylinders: c.cylinder, cones: c.cone, spheres: c.sphere, tori: c.torus },
         note: 'Exact STEP (' + schema + '): ' + c.faces + ' faces, ' + c.exact + ' exact (' + c.plane + ' planes, ' + c.cylinder + ' cylinders, ' + c.cone + ' cones, ' + c.sphere + ' spheres, ' + c.torus + ' tori), ' + c.faceted + ' faceted.' };
     } catch (e) {
       const s = stepFaceted(regen.mesh, name, { schema });
-      return { bytes: new TextEncoder().encode(s.text), ...EXPORT_KINDS.step, schema, faces: { total: s.counts.faces, exact: 0, faceted: s.counts.faces },
+      return { bytes: new TextEncoder().encode(inStepUnit(s.text, part)), ...EXPORT_KINDS.step, schema, faces: { total: s.counts.faces, exact: 0, faceted: s.counts.faces },
         note: 'Faceted STEP (' + s.counts.faces + ' triangles as faces): the exact writer could not write this solid (' + String((e && e.message) || e).slice(0, 160) + ').' };
     }
   }

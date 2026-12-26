@@ -8,6 +8,7 @@
  * becomes it the first time the lists open. Removing an entry never changes a part that kept it (the part holds its own copy).
  */
 import * as L from './print-lists.js';
+import { listParts, says } from './decimal-comma.js';   // MW.1746
 
 const FLEX = 'display:flex;flex-wrap:wrap;align-items:center;gap:.4rem';
 const num = (s) => (String(s).trim() === '' ? NaN : Number(s));
@@ -52,7 +53,7 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
     kind: mk('select', { className: 'field-cc', dataset: { plField: 'kind' } }, opt('filament', t('pl.kind.filament')), opt('resin', t('pl.kind.resin'))),
     nozzles: input('text', 'nozzles', '8rem', { placeholder: '0.4, 0.6' }), nozzle: input('number', 'nozzle', '4.5rem', { min: 0.1, max: 2, step: 0.05 }) };
   const saveHand = btn(t('pl.add_hand'), { plAddHand: '' }, () => {
-    const nozzles = f.nozzles.value.split(/[;,\s]+/).filter(Boolean).map(Number);
+    const nozzles = listParts(f.nozzles.value, /[;,\s]+/).filter(Boolean).map(Number);   // MW.1746
     const e = { name: f.name.value, bed: [num(f.x.value), num(f.y.value), num(f.z.value)], shape: f.shape.value, origin: f.origin.value, nozzles: nozzles.length ? nozzles : [0.4], kind: f.kind.value };
     if (num(f.nozzle.value) > 0) e.nozzle = num(f.nozzle.value);
     const clean = L.cleanPrinter(e);
@@ -120,7 +121,7 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
     mk('p', { className: 'shell-hint-text' }, t('pl.starter.hint')),
     row(field(t('pl.name'), f.name), field(t('pl.bed_x'), f.x), field(t('pl.bed_y'), f.y), field(t('pl.bed_z'), f.z)),
     row(field(t('pl.shape'), f.shape), field(t('pl.origin'), f.origin), field(t('pl.kind'), f.kind)),
-    row(field(t('pl.nozzles'), f.nozzles), field(t('pl.nozzle_default'), f.nozzle), saveHand),
+    row(field(says(t('pl.nozzles')), f.nozzles), field(t('pl.nozzle_default'), f.nozzle), saveHand),
     mk('h4', { className: 'pc-h' }, t('pl.materials')), mList,
     row(field(t('pl.starter'), mStarterSel), addMStarter),
     row(field(t('pl.name'), g.name), field(t('pl.kind'), g.kind), field(t('pl.density'), g.density), field(t('pl.price'), g.price)),

@@ -13,6 +13,7 @@ export * as continuity from './continuity.js';
 export * as match from './match.js';
 export * as analysis from './analysis.js';
 export * as doc from './doc.js';
+export * as moves from './moves.js';   // MW.1749: control point moves kept on their surface
 export * as step from './step.js';
 export * as iges from './iges.js';
 export * as trim from './trim.js';

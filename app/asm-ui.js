@@ -40,6 +40,7 @@ import { exactWhy } from './exact-client.js';
 import * as PUI from './asm-print-ui.js';   // 0.13 MW.62: Parts for printing
 import * as PPL from './asm-print-plate.js';
 import { stepFaceted } from './export.js';   // MW.782
+import { inStepUnit, inUnit, stepUnitOf, unitWords } from './step-unit.js';   // MW.1740
 import { stepSchemaOf } from './step-ap203.js';
 import * as PKU from './asm-pack-ui.js';   // 0.14 MW.442: Pack in a volume
 import { annotateRows } from './fastener-check-asm.js';   // 0.14 MW.569
@@ -681,7 +682,7 @@ export function createAsmTools(ctx) {
       if (ch !== 'faceted' && ch !== 'exact') return;
       if (ch === 'faceted') {
         const solids = X.a.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) }]) }));
-        ctx.download(stepFaceted(null, a.name, { solids, schema: stepSchemaOf(cmd) }).text, name + '.step', 'model/step');
+        ctx.download(inStepUnit(stepFaceted(null, a.name, { solids, schema: stepSchemaOf(cmd) }).text, a), name + '.step', 'model/step');
         ctx.status(t('mw782.step.done', { file: name + '.step', n: solids.length }) + said);
         return;
       }
@@ -691,8 +692,9 @@ export function createAsmTools(ctx) {
       ctx.status(t('ui.asm.export.writing_step'), true);
       try {
         const r = await ctx.exact.call('asmStep', { name: a.name, schema: stepSchemaOf(cmd), items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: world.get(i.id) })) });
-        ctx.download(r.text, name + '.step', 'model/step');
-        ctx.status(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: stepSchemaOf(cmd) }));
+        const out = inUnit(r.text, stepUnitOf(a));   // MW.1740: in the assembly's unit
+        ctx.download(out.text, name + '.step', 'model/step');
+        ctx.status(unitWords(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: stepSchemaOf(cmd) }), out.unit) + (out.why ? ' ' + t('app.export.step_mm_kept', { why: out.why }) : ''));
       } catch (err) { ctx.status(t('ui.asm.export.step_failed', { error: err.message })); }
       return;
     }

@@ -455,7 +455,7 @@ section('the file');
 {
   const o = lying(15);
   const { d, r } = under(o, round);
-  ok(P.fileVersion(o.part) === 160 && P.VERSION >= 160, 'a part with such a draft says file version 160', P.fileVersion(o.part));
+  ok(P.fileVersion(o.part) === 161 && P.VERSION >= 161, 'a part with such a draft says file version 161', P.fileVersion(o.part));
   const back = P.readPart(P.toJSON(o.part));
   ok(back.features.at(-1).kind === 'under' && rel(build(back).stats.volume, r.stats.volume, 1e-9), 'the type is saved and builds the same');
   const bad = JSON.parse(P.toJSON(o.part));
@@ -464,7 +464,7 @@ section('the file');
   try { P.readPart(bad); } catch (e) { said = e.message; }
   ok(/draft type is bad/.test(said), 'an unknown type is refused', said);
   delete d.kind;
-  ok(P.fileVersion(o.part) < 160 && !('kind' in JSON.parse(P.toJSON(o.part)).features.at(-1)), 'the Neutral plane type writes no field and keeps its version');
+  ok(P.fileVersion(o.part) < 161 && !('kind' in JSON.parse(P.toJSON(o.part)).features.at(-1)), 'the Neutral plane type writes no field and keeps its version');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

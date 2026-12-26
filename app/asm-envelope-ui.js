@@ -11,6 +11,7 @@ import * as SP from './asm-simplify.js';
 import * as E from './asm-envelope.js';
 import { readInstances } from './asm-simplify-ui.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
@@ -135,7 +136,7 @@ export function createEnvelope(ctx) {
     const list = [{ name: base, color: HEX, positions: mesh.positions, indices: mesh.indices }], file = base + '.' + (kind === 'step' ? 'step' : kind);
     if (kind === 'stl') ctx.download(stlBinary(mesh, base), file, 'model/stl');
     else if (kind === '3mf') ctx.download(threeMf(null, base, { objects: list }), file, 'model/3mf');
-    else ctx.download(stepFaceted(null, base, { solids: list }).text, file, 'model/step');
+    else ctx.download(inStepUnit(stepFaceted(null, base, { solids: list }).text, ctx.asm()), file, 'model/step');
     ctx.status(t('asm.env.saved', { file }));
   }
 

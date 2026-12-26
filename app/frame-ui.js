@@ -13,6 +13,7 @@ import { GRADES, DEFAULT_GRADE } from './frame/frame-design.js';
 import { findSection, outline } from './shapes/sections.js';
 import { isSlot } from './slotted.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 
 const shapes = { findSection, outline };
 const FIX = ['pinned', 'fixed', 'roller'];
@@ -123,8 +124,8 @@ export async function openFrameCheck(H) {
         el('input', { type: 'text', value: e.name, size: 14, 'aria-label': t('pcframe.eq_name'), placeholder: t('pcframe.eq_name'), onchange: (ev) => { e.name = ev.target.value; } }),
         num(e.mass, (v) => { e.mass = v; }, { 'aria-label': t('pcframe.eq_mass'), placeholder: t('pcframe.eq_mass') }),
         el('button', { type: 'button', className: 'pc-btn btn-icon-cc pcframe-x', onclick: () => { st.equipment.splice(i, 1); drawEquipment(); }, 'aria-label': t('pcframe.remove'), title: t('pcframe.remove') }, el('i', { className: 'bi bi-x-lg', 'aria-hidden': 'true' }))),
-      field(t('pcframe.eq_cg'), el('input', { type: 'text', value: e.cg, size: 22, onchange: (ev) => { e.cg = ev.target.value; } })),
-      field(t('pcframe.eq_mounts'), el('textarea', { className: 'field-cc', rows: 3, cols: 26, value: e.mounts, onchange: (ev) => { e.mounts = ev.target.value; } })))));
+      field(says(t('pcframe.eq_cg')), el('input', { type: 'text', value: e.cg, size: 22, onchange: (ev) => { e.cg = commaRows(ev.target.value); } })),
+      field(says(t('pcframe.eq_mounts')), el('textarea', { className: 'field-cc', rows: 3, cols: 26, value: e.mounts, onchange: (ev) => { e.mounts = commaRows(ev.target.value); } })))));
   };
   drawGrade(); drawSupports(); drawEquipment();
 
