@@ -180,6 +180,11 @@
   <label class="shell-check"><input type="checkbox" name="pcNewAsk"> <?= Lang::e('mw392.setting') ?></label>
   <p class="shell-hint-text"><?= Lang::e('mw392.setting.hint') ?></p>
 </fieldset>
+<fieldset data-sec-group="edit" class="shell-set">
+  <legend><?= Lang::e('ui.settings.typing') ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcDecimalComma"> <?= Lang::e('ui.settings.decimal_comma') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.decimal_comma.hint') ?></p>
+</fieldset>
 <fieldset data-sec-group="edit" class="shell-set" data-pc-markmenu>
   <legend><?= Lang::e('ui.settings.markmenu') ?></legend>
   <label class="shell-check"><input type="checkbox" name="pcMarkMenu"> <?= Lang::e('ui.settings.markmenu.on') ?></label>

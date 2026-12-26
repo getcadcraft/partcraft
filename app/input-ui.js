@@ -5,6 +5,7 @@
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
 import { t } from './i18n.js';
+import { active as commaRule } from './decimal-comma.js';   // MW.1746
 import * as WS from './workspaces.js';
 import * as P from './part.js';
 
@@ -84,7 +85,7 @@ export function mountInput(ctx) {
     if (typing) return;
     // 0.5 usability pass: with a feature selected, typing a number starts editing its main value (an Extrude's depth, a Hole's
     // diameter …) in the panel; Enter sets it. Digits are no shortcut anywhere else
-    if (/^[0-9.]$/.test(e.key) && !e.altKey && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature') {
+    if ((/^[0-9.]$/.test(e.key) || (e.key === ',' && commaRule())) && !e.altKey && ST.mode === 'model' && ST.ws === WS.DESIGN && ST.sel?.kind === 'feature') {
       const f = P.featureById(ST.part, ST.sel.id), main = f && ctx.MAIN_NUMBER[f.type];
       const inp = main && ui.props.querySelector(`[data-param-key="${f.id}.${main}"]`);
       if (inp && !inp.disabled) {

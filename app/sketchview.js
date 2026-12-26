@@ -52,6 +52,7 @@ import * as Arcs from './arcs/arcs.js';
 import * as SA from './sketch-arcs.js';
 import * as LK from './sketch-link.js';                                    // ORS4.20
 import * as DC from './sketch-draw-curves.js';                             // ORS4.20
+import { namesPoint, active as commaRule } from './decimal-comma.js';   // MW.1746
 import * as SHP from './sketch-draw-shapes.js';                            // 0.13 ORS4.22
 import { trimAlong, strokeCrossings } from './sketch-edit.js';             // 0.13 ORS4.23: trim by dragging
 import * as CV from './sketch-curves.js';                                  // ORS4.20
@@ -666,9 +667,9 @@ export class SketchEditor {
     if (k === 'Enter' && (this.step || this.tool === 'mirror')) { this.finishStep(); return true; }
     if ((k === 'Delete' || k === 'Backspace') && this.sel.size) { this.deleteSelection(); return true; }
     if (this.tool === 'offset' && k.toLowerCase() === 'b') { this.offsetBoth = !this.offsetBoth; this.host.status(this.offsetBoth ? t('ui.sketch.offset.both_on') : t('ui.sketch.offset.both_off')); this.draw(); return true; }
-    if ((/^[0-9.(]$/.test(k) || (k === '-' && this.step?.gm)) && this.ddStart(k)) return true;   // 0.6 PU.1: a size typed while drawing
+    if ((/^[0-9.(]$/.test(k) || (k === ',' && commaRule()) || (k === '-' && this.step?.gm)) && this.ddStart(k)) return true;   // 0.6 PU.1: a size typed while drawing
     // ORS4.20: a coordinate typed while drawing ("@", "#" at any point; a number or "-" where there is no size to type)
-    if (DC.POINT_TOOLS.has(this.tool) && !this.inputCb && (k === '@' || k === '#' || (/^[0-9.-]$/.test(k) && !this.ddFields()))) { DC.openCoordBox(this, k); return true; }
+    if (DC.POINT_TOOLS.has(this.tool) && !this.inputCb && (k === '@' || k === '#' || ((/^[0-9.-]$/.test(k) || (k === ',' && commaRule())) && !this.ddFields()))) { DC.openCoordBox(this, k); return true; }
     if (k.toLowerCase() === LA.KEY && !e.shiftKey && !this.inputCb && LA.toggle(this)) return true;   // MW.465: A and L pick tools, so G
     const tools = { l: 'line', n: 'centerline', r: 'rect', c: 'circle', a: 'arc', p: 'point', d: 'dimension', f: 'fillet', s: 'select', b: 'spline', t: 'trim', e: 'extend', o: 'offset', m: 'mirror' };
     if (tools[k.toLowerCase()] && !e.shiftKey) { this.setTool(tools[k.toLowerCase()]); return true; }
@@ -1350,7 +1351,7 @@ export class SketchEditor {
     const keep = () => { const r = PU.read(this.input.value, kind); if (r.ok) this.ddSet(k, r.value); };
     this.inputBlur = () => { keep(); this.hideInput(); this.draw(); };
     this.inputTab = (back) => { keep(); if (f.length > 1) this.ddOpen((i + (back ? f.length - 1 : 1)) % f.length); };
-    this.inputRaw = (raw) => (/[,<@#]/.test(raw) ? DC.typedPoint(this, raw) : false);   // ORS4.20: "x, y" or "d<a" in a size box
+    this.inputRaw = (raw) => (namesPoint(raw) ? DC.typedPoint(this, raw) : false);   // ORS4.20: "x, y" or "d<a" in a size box
     this.input.dataset.dd = k;
     this.host.status(t('ui.sketch.dd.typing', { what: label }));
     this.draw();
