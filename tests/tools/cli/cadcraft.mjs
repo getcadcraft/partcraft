@@ -58,8 +58,9 @@ const USAGE = `cadcraft ${PACKAGE_VERSION} — the CadCraft apps from the comman
   cadcraft convert <model.ifc|.ifczip|.ifcxml> <out.sqlite|.h5>   IFC in SQLite or HDF5
   cadcraft convert <model.sqlite|.h5> <out.ifc>        and back to IFC
   cadcraft convert <city.json|.cityjson> <out.ifc> [--buildings masses|surfaces]   a CityJSON city model as IFC: classes, attributes, colors
-  cadcraft convert <part.partcraft.json> <out.stl|.3mf|.step|.usdz|.usda|.usdc> [--ap 203|214|242]
-                                             a PartCraft part, built (STEP: AP242 unless --ap says AP203 edition 2 or AP214)
+  cadcraft convert <part.partcraft.json> <out.stl|.3mf|.step|.usdz|.usda|.usdc> [--ap 203|214|242] [--step-mm]
+                                             a PartCraft part, built (STEP: AP242 unless --ap says AP203 edition 2 or AP214;
+                                             in the part's unit unless --step-mm)
   cadcraft convert <manual.partcraft-manual.json> <out.pdf|.svg|.html> [--instructions] [--view <name>] [--paper a4|a3|letter|tabloid] [--layout sheet]
                                              a PartCraft manual: its views as line art, the interactive 3D file, or its instructions
   cadcraft count <drawing> (--block <name> | --text <text> | --layer <layer> [--type CIRCLE]) [--sheet <name>] [--drawing]
@@ -117,7 +118,7 @@ function parse(argv) {
   return { pos, f };
 }
 
-const KNOWN = { render: ['-o', '--width', '--height', '--samples', '--seconds', '--threads', '--scene', '--no-denoise'], info: [], run: ['-o', '--in-place', '--version', '--format', '--to'], convert: ['--version', '--format', '--to', '--as', '--instructions', '--view', '--paper', '--layout', '--ap', '--buildings'], count: ['--block', '--text', '--layer', '--type', '--sheet', '--drawing', '--include-hidden'], plot: ['--layout', '--all', '--paper', '--portrait', '--scale', '--color', '--pen', '--dpi', '--to', '--level', '--all-levels', '--levels', '--skip-empty', '--prefix', '--start', '--setup'], check: ['--rules'], tools: [], merge: ['-o'], bim: ['-o', '--from', '--usd', '--png', '--plan', '--view', '--level', '--all-levels', '--levels', '--skip-empty', '--prefix', '--start', '--overwrite', '--dry-run', '--setup', '--step', '--args'], query: ['--class', '--level', '--name', '--where', '--show', '--limit', '--offset', '--all', '--csv'], props: [], serve: ['--port', '--root', '--allow', '--token', '--print-token', '--host', '--cors', '--timeout', '--max-body', '--max-store'], fixup: ['--inputs', '--overwrite'], prerender: ['--size', '--color'] };
+const KNOWN = { render: ['-o', '--width', '--height', '--samples', '--seconds', '--threads', '--scene', '--no-denoise'], info: [], run: ['-o', '--in-place', '--version', '--format', '--to'], convert: ['--version', '--format', '--to', '--as', '--instructions', '--view', '--paper', '--layout', '--ap', '--step-mm', '--buildings'], count: ['--block', '--text', '--layer', '--type', '--sheet', '--drawing', '--include-hidden'], plot: ['--layout', '--all', '--paper', '--portrait', '--scale', '--color', '--pen', '--dpi', '--to', '--level', '--all-levels', '--levels', '--skip-empty', '--prefix', '--start', '--setup'], check: ['--rules'], tools: [], merge: ['-o'], bim: ['-o', '--from', '--usd', '--png', '--plan', '--view', '--level', '--all-levels', '--levels', '--skip-empty', '--prefix', '--start', '--overwrite', '--dry-run', '--setup', '--step', '--args'], query: ['--class', '--level', '--name', '--where', '--show', '--limit', '--offset', '--all', '--csv'], props: [], serve: ['--port', '--root', '--allow', '--token', '--print-token', '--host', '--cors', '--timeout', '--max-body', '--max-store'], fixup: ['--inputs', '--overwrite'], prerender: ['--size', '--color'] };
 
 function readIn(p) {
   if (!fs.existsSync(p)) throw new Problem('There is no file ' + p + '.');
@@ -570,10 +571,16 @@ const commands = {
       const schema = f['--ap'] === undefined ? undefined : /^(AP)?(203|214|242)$/i.test(f['--ap']) ? 'AP' + String(f['--ap']).replace(/^AP/i, '') : null;
       if (schema === null) throw new Usage('--ap is 203, 214 or 242.');
       if (schema && fmt !== 'step') throw new Usage('--ap goes with a .step file.');
+      if (f['--step-mm'] && fmt !== 'step') throw new Usage('--step-mm goes with a .step file.');
       const PT = await import('./headless/part.mjs');
       let s;
       try { s = await PT.PartSession.open(readIn(file), file); } catch (e) { throw new Problem(e.message); }
-      const x = await (await PT.partModules()).A.exportBytes(s.regen(), fmt, s.part.name || 'part', s.part, { schema });
+      const A = (await PT.partModules()).A;
+      // MW.1740: a STEP file is in the part's unit; --step-mm keeps this one in millimeters
+      const pref = f['--step-mm'] ? (await (await import('./headless/apps.mjs')).load('partcraft', 'step-unit.js')).stepUnitPref : null, was = pref?.keepMm;
+      if (pref) pref.keepMm = () => true;
+      let x;
+      try { x = await A.exportBytes(s.regen(), fmt, s.part.name || 'part', s.part, { schema }); } finally { if (pref) pref.keepMm = was; }
       writeFileAtomic(path.resolve(target), x.bytes);
       out.json = { ok: true, from: file, out: path.resolve(target), format: fmt, bytes: x.bytes.length, ...(x.note ? { note: x.note } : {}) };
       out.text.push('Wrote ' + target + ' (' + fmt.toUpperCase() + ', ' + kb(x.bytes.length) + ').' + (x.note ? ' ' + x.note : ''));
@@ -611,6 +618,7 @@ const commands = {
       return 0;
     }
     if (f['--ap'] !== undefined) throw new Usage('--ap goes with a .partcraft.json part written to a .step file.');
+    if (f['--step-mm'] !== undefined) throw new Usage('--step-mm goes with a .partcraft.json part written to a .step file.');
     const tf = targetFormat(target, f);
     const s = await openDrawing(file);
     const saved = s.save(tf.format, { version: tf.version });
