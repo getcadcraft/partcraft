@@ -11,6 +11,7 @@ import * as P from './part.js';
 import { ANCHORS, CORNERS, CONNECTORS, cutList, cutListCsv, plateHoles, memberSection, memberFamilies, memberFamilyRows, memberDisplay } from './weldment.js';
 import { findBays } from './slot-frame.js';
 import { JOINT_SIDES, JOINT_DEFAULTS } from './joint-plate.js';   // MW.1743
+import { pruneDeleted } from './params-part.js';
 import { SLOT_FAMILY } from './slotted.js';
 import { t } from './i18n.js';
 
@@ -135,7 +136,7 @@ export function installWeldUI(host) {
   function jointRows(f, info, grid) {
     const q = f.jointPlates, undo = t('weld.ui.undo.joint_plates');
     const setQ = (fn) => set(f, undo, (g) => { const c = JSON.parse(JSON.stringify(g.jointPlates)); c.over ||= {}; fn(c); g.jointPlates = c; });
-    grid.push(host.check(t('weld.ui.joint_plates'), !!q, (on) => set(f, undo, (g) => { if (on) g.jointPlates = JOINT_DEFAULTS(); else delete g.jointPlates; })));
+    grid.push(host.check(t('weld.ui.joint_plates'), !!q, (on) => set(f, undo, (g) => { if (on) g.jointPlates = JOINT_DEFAULTS(); else { delete g.jointPlates; pruneDeleted(host.part, host.part); } })));   // an equation on a plate's number goes with the plates
     if (!q) return;
     const num = (label, value, apply, min, max, key) => grid.push(...host.field(label, host.numInput(value, (v) => setQ((c) => apply(c, v)), { min, max, key })));
     num(t('weld.ui.joint_t'), q.t, (c, v) => { c.t = v; }, 0.1, 1000, f.id + '.jointT');

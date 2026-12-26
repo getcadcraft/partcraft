@@ -162,5 +162,19 @@ PP.partAdapter.targets(g.part).get(g.m.id + '.jointReach').set(200);
 ok(near(plates(build(g).info)[0]?.w, 400, 1e-6), 'and a reach set through one rebuilds the plate');
 
 K.clearCheckpoints();
+// the panel: unticking Joint plates takes an equation on their thickness with it, so the file still opens
+const WUI = await load(DEV + 'weld-ui.js');
+const f0 = frame([['front', [[-300, 0, 300, 0], [0, 0, 0, 250]]]], JP());
+const raw = JSON.parse(P.toJSON(f0.part));
+raw.params = { vars: [{ name: 'thk', expr: '8' }], links: [{ target: f0.m.id + '.jointT', expr: 'thk' }] };
+const linked = P.readPart(JSON.stringify(raw)), member = linked.features.find((x) => x.type === 'member');
+const ticks = [], stub = () => ({});
+WUI.installWeldUI({ el: stub, check: (label, value, onchange) => { ticks.push({ label, onchange }); return {}; }, field: () => [], numInput: stub, selectInput: stub, btn: stub, status: () => {},
+  setFeature: (id, label, fn) => fn(member), fmt: String, download: () => {}, part: linked, regen: null, sel: null, pick: null }).panel(member, [], []);
+ticks.find((c) => c.label === I18N.t('weld.ui.joint_plates')).onchange(false);
+let reopens = '';
+try { P.readPart(P.toJSON(linked)); } catch (e) { reopens = e.message; }
+ok(!member.jointPlates && !reopens, 'unticked in the panel: the equation goes too and the file opens', reopens);
+
 console.log(`\ntest-partcraft-joint-plate: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
