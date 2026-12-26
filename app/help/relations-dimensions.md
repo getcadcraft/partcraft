@@ -70,10 +70,10 @@ Sums, fractions and units in size boxes are in the lab.
 - A whole number, a space and a fraction is a mixed number: `1 1/2` is one and a half. With a minus sign it is a subtraction: `1-1/2` is 0.5, and `1'-6"` is one foot **less** six inches.
 - The units are `mm`, `cm`, `m`, `in` or `"`, and `ft` or `'`. A number without a unit is millimeters. A unit under a fraction belongs to the whole fraction.
 - Angle boxes take `°` or `deg`. Count boxes, such as the number of copies, take whole results only: `2+2` is accepted, `5/2` is not.
-- Write decimals with a point. A leading `⌀`, `Ø` or `R` is ignored.
+- A point always works as the decimal mark. Where the app's language writes 2,5, you can type a single number with a comma as well; in a sum or a formula, write decimals with a point. See [Typing a decimal comma](topic:settings#typing-a-decimal-comma). A leading `⌀`, `Ø` or `R` is ignored.
 - If the text cannot be read, the box in the sketch stays open and says why under it; {{key:Esc}} keeps the old value. Clicking elsewhere also keeps the old value.
 - The boxes for feature sizes in the right panel, the value typed in the history, the value boxes of the sketch tools and [sizes typed while you draw](topic:sketch-basics) read text the same way. A feature box shows the result afterwards (millimeters for a length); what you typed is not kept. If it cannot read the text, it keeps the old value and the status bar says why.
-- Coordinate entry, the parameter table and the assembly's move and turn boxes read what you type as they did before. So do add-on panels with boxes of their own.
+- Coordinate entry and the parameter table do not work out sums in the box as these do. They, and the assembly's move and turn boxes, read a decimal comma as above.
 
 To change a dimension later, double-click its number in the sketch, or choose **Edit** beside it in the list in the right panel.
 
