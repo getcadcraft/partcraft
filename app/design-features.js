@@ -296,8 +296,10 @@ export function readDesign(f, g, c) {
       return true;
     case 'draft':
       need(num(f.angle, -89, 89), 'model.file.bad.the_angle');
+      need(f.kind === undefined || f.kind === 'under', 'model.file.bad.the_draft_type');
       Object.assign(g, { faces: wrap(() => R.list(f.faces, R.faceRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces'), neutral: wrap(() => c.readPlane(f.neutral, c.ids, c.types), 'model.file.in.its_neutral_plane'),
-        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle, ...(f.chain === true ? { chain: true } : {}) });   // 0.14 MW.355: chain = Tangent chain
+        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle,
+        ...(f.kind === 'under' ? { kind: 'under' } : f.chain === true ? { chain: true } : {}) });   // 0.14 MW.355: chain = Tangent chain; 0.16 MW.1737: Fill under round sides
       return true;
     case 'extrude': {
       need(f.offset === undefined || num(f.offset, -1e6, 1e6), 'model.file.bad.the_offset'); need(f.depth2 === undefined || num(f.depth2, 1e-6, 1e6), 'model.file.bad.the_second_depth');

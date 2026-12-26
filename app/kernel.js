@@ -38,6 +38,7 @@ import { fillMesh, matchKept, fillInfo } from './boundaryfill.js';
 import { fillSheets, surfacesKey } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
 import { builtCount, buildDeps, EXACT_ONLY, FEATURE_LABELS } from './part.js';
 import { refName, findEdge, findFace } from './brep.js';
+import { draftUnder } from './draft-under.js';   // 0.16 MW.1737
 import { orderOf, checkRefs, walkRefs, edgeScore } from './lineage.js';   // MW.946
 import { edgeRun, runsOn } from './edge-run.js';   // 0.15 MW.817
 import { refFeature } from './refgeom.js';
@@ -885,6 +886,7 @@ function draftTools(f, ctx) {
   const pull = f.pull ? V.norm(resolveDir(f.pull, ctx).d) : neutral.n;
   const B = bodyFaces(ctx);
   const P = B.mesh.positions, I = B.mesh.indices;
+  if (f.kind === 'under') return draftUnder(f, ctx, { B, neutral, pull, fail });   // 0.16 MW.1737: Fill under round sides
   const bb = ctx.body.boundingBox(), size = Math.max(1, V.len(V.sub([...bb.max], [...bb.min])));
   const a = f.angle * Math.PI / 180, cuts = [], adds = [], surfs = [], seen = new Set();
   // 0.14 MW.355: Tangent chain: every wall that meets a picked one smoothly joins it (picked faces first, then what they pull in)

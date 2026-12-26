@@ -442,6 +442,7 @@ export function installDesign(FEATURES, lib) {
   const DRAFT_KIND = { other: 'model.brep_design.draft_curved', sphere: 'model.brep_design.draft_sphere', torus: 'model.brep_design.draft_torus', spline: 'model.brep_design.draft_spline' };
   FEATURES.draft = (f, ctx) => {
     const { oc, T, H } = ctx;
+    if (f.kind === 'under') fail(t('model.brep_design.draft_under'));   // 0.16 MW.1737
     if (!ctx.body) fail(t('model.brep_design.no_body_draft'));
     if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));
     if (!(Math.abs(f.angle) > 0)) fail(t('model.brep_design.draft_angle_zero'));

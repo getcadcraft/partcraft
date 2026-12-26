@@ -3,11 +3,11 @@ title: Sweep, pipe, loft and draft
 summary: Sweep a closed profile along a sketched path, make a round pipe with bends and a wall in one step, and loft through sections on different planes with Exact Solids, and add draft to faces; with the options, the results, and the messages.
 section: tasks
 order: 80
-keywords: fixed up, spiral, spline path, closed path, 3D path, orientation, level profile, handrail trim, guide curve, guide rail, loft tangent, loft end condition, square end, twist, twisted sweep, end scale, sweep, swept boss, swept cut, pipe, tube, tubing, handrail, brake line, tube frame, bend radius, wall thickness, hollow, capped ends, path, loft, lofted boss, blend sections, ruled, self-crossing section, crosses itself, figure eight, twisted loft, draft, draft angle, taper faces, neutral plane, pull direction, molding
+keywords: fixed up, spiral, spline path, closed path, 3D path, orientation, level profile, handrail trim, guide curve, guide rail, loft tangent, loft end condition, square end, twist, twisted sweep, end scale, sweep, swept boss, swept cut, pipe, tube, tubing, handrail, brake line, tube frame, bend radius, wall thickness, hollow, capped ends, path, loft, lofted boss, blend sections, ruled, self-crossing section, crosses itself, figure eight, twisted loft, draft, draft angle, taper faces, neutral plane, pull direction, molding, undercut, fill under round sides
 ---
 
 :::note
-**Sweep, Pipe and Loft need Exact Solids.** Switch it on in the kernel menu of the status bar (the chip that reads **Mesh kernel**); the Exact Solids add-on's own help says what is exact. With it off, choosing Sweep, Pipe or Loft says so and adds nothing, and a part that already has one keeps it in the history, left out of the solid. **Draft** needs no add-on: the mesh kernel builds it on flat faces, cylinders and cones.
+**Sweep, Pipe and Loft need Exact Solids.** Switch it on in the kernel menu of the status bar (the chip that reads **Mesh kernel**); the Exact Solids add-on's own help says what is exact. With it off, choosing Sweep, Pipe or Loft says so and adds nothing, and a part that already has one keeps it in the history, left out of the solid. **Draft** needs no add-on: the mesh kernel tilts flat faces, cylinders and cones, and fills under round sides.
 :::
 
 All of these are in the Features group's {{ui:More}} menu (see [The mesh kernel](topic:solid-kernels)). Each can join material, cut it, keep only the overlap (**Intersect**) or make a **New body** (sweep and loft: **Operation** in the panel).
@@ -156,7 +156,15 @@ Draft tilts faces so a part comes out of a mold.
 2. Set **Angle (°)**, the **Neutral plane** (where the faces keep their size) and the **Pull direction** (the neutral plane's normal by default). Tick **Tangent chain** to take every wall that meets a picked face smoothly (a flat wall, a rounded corner, the next wall) in one pick.
 3. With the Draft selected in the tree, an arrow stands on its first drafted face with the angle beside it. Drag it out to lean the wall out, in to lean it in; the angle moves in steps of 0.5° (hold {{key:Shift}} or {{key:Alt}} to move freely), and the part follows while you drag. Release to keep it, {{key:Esc}} puts it back. Type a number in the box beside the arrow and press {{key:Enter}} for an exact value.
 
-A positive angle leans the face inward along the pull and removes material; a negative one adds it. The neutral plane starts as the Top plane. Flat faces, cylinders and cones can be drafted. A cylinder or cone whose axis runs along the pull becomes a cone leaning the angle you set (a cone is set to that angle, not changed by it); each point of the wall moves sideways by its height above the neutral plane × tan(angle), and the cap or floor next to it follows the new rim. A Ø30 × 40 boss drafted 5° about the plate top is 30 − 2·40·tan 5° = 23.00 mm across at the top; −5° makes it 37.00 mm. On a hole or a pocket wall the same angle narrows it going away from the neutral plane. A wall whose axis is not along the pull, a sphere, a torus, a freeform face, or an angle so large that the wall would cross its own axis is refused, naming the face. The four sides of a 100 × 100 × 50 block drafted 5° about its bottom become a frustum of exactly h/3·(a² + b² + ab), with b = a − 2h·tan 5°.
+**Type** starts as **Neutral plane**, which tilts the picked faces about the neutral plane; the other type, **Fill under round sides**, is described below. A positive angle leans the face inward along the pull and removes material; a negative one adds it. The neutral plane starts as the Top plane. Flat faces, cylinders and cones can be drafted. A cylinder or cone whose axis runs along the pull becomes a cone leaning the angle you set (a cone is set to that angle, not changed by it); each point of the wall moves sideways by its height above the neutral plane × tan(angle), and the cap or floor next to it follows the new rim. A Ø30 × 40 boss drafted 5° about the plate top is 30 − 2·40·tan 5° = 23.00 mm across at the top; −5° makes it 37.00 mm. On a hole or a pocket wall the same angle narrows it going away from the neutral plane. A wall whose axis is not along the pull, a sphere, a torus, a freeform face, or an angle so large that the wall would cross its own axis is refused, naming the face. The four sides of a 100 × 100 × 50 block drafted 5° about its bottom become a frustum of exactly h/3·(a² + b² + ab), with b = a − 2h·tan 5°.
+
+### Fill under round sides
+
+For a round side that lies across the pull direction, such as a cylinder on its side, set **Type** to **Fill under round sides**. Below the line where such a side reaches the angle it would hang in the mold. The Draft fills that room with walls that touch the side along that line and run down to the neutral plane at the angle. It only adds material, and only above the neutral plane. It takes cylinders and cones in any position, spheres, and rings whose axis is the pull direction. A flat end of a cylinder, a cone or part of a ring that does not face down stays flat: the fill stops at it and becomes part of it. Under an end that faces down, such as the lower end of a tilted cylinder, the fill runs on, so that end releases too. A rounded or chamfered end is filled up to the flat face past it. A Ø20 cylinder lying with its axis 15 mm above the neutral plane, filled at 5°, is 2 · (10 + 15·sin 5°) ÷ cos 5° = 22.70 mm wide at the neutral plane.
+
+What the side goes round stays open: a bore along it, and a hole or a slot cut through it. It is still best to cut such a hole or slot after the Draft: one cut before can leave a thin web of fill beside it below the line, and one that would leave the fill in pieces is refused. Holes and pockets of other features in the room under the side, and a bore that opens in an end facing down, are closed by the fill, so make those after the Draft too.
+
+A flat or freeform face, the inside of a hole or a pocket, a ring on another axis, a pull direction that is not square to the neutral plane, an angle of zero or less, and a side with nothing left to fill are refused in words. There is no drag arrow for this type: type the angle in the panel.
 
 ## Messages
 
@@ -179,10 +187,14 @@ A positive angle leans the face inward along the pull and removes material; a ne
 | "A tangent end needs a face of the part beside section …" | Draw the section on the outline of a face, or use **Square to the section** |
 | "… cannot be drafted about this neutral plane …" | The face is parallel to the neutral plane or does not meet it |
 | "Draft: this face cannot be drafted: only flat faces, cylinders and cones can be." | A picked face is freeform. Remove it |
-| "… is a sphere or a torus, which cannot be drafted …" | Remove that face from the pick |
-| "… is round but its axis is not along the pull direction …" | Set the pull direction along the cylinder's axis, or remove the face |
+| "… is a sphere or a torus, which cannot be drafted …" | Remove that face from the pick, or set **Type** to **Fill under round sides** (a ring's axis has to run along the pull) |
+| "… is round but its axis is not along the pull direction …" | Set the pull direction along the cylinder's axis, set **Type** to **Fill under round sides**, or remove the face |
 | "… the wall would cross its own axis before its far end …" | Use a smaller angle |
+| "… is flat: Fill under round sides is for round sides. …" | Set **Type** to **Neutral plane** for a flat face |
+| "Fill under round sides needs a pull direction square to the neutral plane." | Pull along the neutral plane's normal, or choose another neutral plane |
+| "Nothing under … needs filling above the neutral plane." | The side already reaches the angle there, or it lies below the neutral plane |
+| "A hole or a slot cut through … would leave the fill in pieces …" | Add the Draft before that hole or slot, and cut it afterwards |
 
 :::note
-Not built yet: thin-wall and surface sweeps, curvature-continuous loft ends, draft on freeform and spherical faces. With Exact Solids on, a draft of a cylinder or cone, or one with Tangent chain, is built on the mesh kernel (the part falls back to it for that step). See [What is not built yet](topic:not-built-yet).
+Not built yet: thin-wall and surface sweeps, curvature-continuous loft ends, draft on freeform faces, and tilting a spherical face about the neutral plane. With Exact Solids on, a draft of a cylinder or cone, one with Tangent chain, or one that fills under round sides is built on the mesh kernel (the part falls back to it for that step). See [What is not built yet](topic:not-built-yet).
 :::
