@@ -274,11 +274,33 @@ section('holes stay open');
     const x = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-20, y], 2), { depth: 60 }), round);
     ok(x.state.status === 'ok' && near(added(x), plain, 0.5) && x.r.stats.bodies === 1 && empty(x.r, [-30, y - 1, 19], [30, y + 1, 21]), `a hole drilled across ${what}: the fill as without it`, [x.state, x.state.status === 'ok' && added(x), plain]);
   }
+  // drilled across with its lower edge on the touch line: refused or whole, never a torn mesh
+  const edge = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-20, 16 + 10 * Math.SQRT1_2], 1), { depth: 60 }), round, { angle: 45 });
+  ok(edge.state.status === 'error' || (edge.r.stats.genus === edge.before.stats.genus && shells(edge.r) === 1), 'a hole whose edge lies on the touch line', edge.state.status === 'ok' && edge.r.stats);
+  // drilled across a cylinder turned in plan: the mouths face slantwise, and are cleared that way
+  const th = Math.PI / 6, axis = [Math.sin(th), 0, Math.cos(th)], across = [Math.cos(th), 0, -Math.sin(th)];
+  const disc = S.newSketch(); S.addCircle(disc, [0, 15], 10);
+  const turned = made(disc, 'extrude', { depth: 40 }, { kind: 'fixed', n: axis, o: axis.map((v) => -20 * v) });
+  const skew = under(cut(turned, { kind: 'fixed', n: across, o: across.map((v) => 30 * v) }, (c) => S.addCircle(c, [0, 15], 4), { depth: 60 }), round);
+  const sideDown = (r) => {   // area of the round side itself that still faces down
+    const { positions: q, indices: I } = r.mesh, off = (p) => { const d = [p[0], p[1] - 15, p[2]], a = d[0] * axis[0] + d[2] * axis[2]; return Math.hypot(d[0] - a * axis[0], d[1], d[2] - a * axis[2]) - 10; };
+    let area = 0;
+    for (let i = 0; i < I.length / 3; i++) {
+      const tri = FA.triNormal(q, I, i);
+      const v = [0, 1, 2].map((j) => [0, 1, 2].map((k) => q[I[3 * i + j] * 3 + k]));
+      if (tri.n[1] < -0.06 && v.every((p) => Math.abs(off(p)) < 0.02) && off([0, 1, 2].map((k) => (v[0][k] + v[1][k] + v[2][k]) / 3)) > -0.1) area += tri.area2 / 2;
+    }
+    return area;
+  };
+  ok(skew.state.status === 'ok' && skew.r.stats.bodies === 1 && sideDown(skew.r) < 3, 'a hole across a turned cylinder leaves no undercut beside its mouths', [skew.state, skew.state.status === 'ok' && sideDown(skew.r)]);
   const keyed = cut(lying(15), { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 50] }, (k) => S.addRect(k, [-2, 0], [2, 8]), { depth: 80 });
   const k = under(cut(keyed, above, (c) => S.addCircle(c, [0, -20], 3), { depth: 60 }), round);
   ok(k.state.status === 'ok' && k.r.stats.bodies === 1 && empty(k.r, [-2, 0.01, 18], [2, 30, 22]) && full(k.r, [-1, 1, 2], [1, 7, 10]), 'a hole over a keyway: the keyway filled, the hole right through', [k.state, k.r.stats]);
-  const p = under(cut(lying(15), above, (k) => S.addCircle(k, [0, -20], 3), { depth: 32 }), round);
-  ok(p.state.status === 'ok' && p.r.stats.genus === 0 && empty(p.r, [-2, 9, 18], [2, 24, 22]) && shells(p.r) === 1, 'a pocket from above stays open', [p.state, p.r.stats]);
+  // its floor below the touch line, and near it; the cylinder about its middle, where a sliver of fill was once left inside
+  for (const depth of [32, 28]) {
+    const p = under(cut(made(circle(0, 15, 10), 'extrude', { depth: 40 }, { kind: 'fixed', n: [0, 0, 1], o: [0, 0, -20] }), above, (k) => S.addCircle(k, [0, 0], 3), { depth }), round);
+    ok(p.state.status === 'ok' && p.r.stats.genus === 0 && empty(p.r, [-2, 41 - depth, -2], [2, 24, 2]) && shells(p.r) === 1 && down(p.r) === 0, `a pocket from above ${depth} deep stays open, no fill left in it`, [p.state, p.r.stats, down(p.r)]);
+  }
   const boss = cut(made(circle(0, 0, 10), 'extrude', { depth: 20 }, TOP), { kind: 'fixed', n: [0, 1, 0], o: [0, 20, 0] }, (k) => S.addCircle(k, [0, 0], 4), { depth: 10 });
   const q = under(boss, (x) => x.type === 'cylinder' && Math.abs(x.r - 10) < 1e-6);
   ok(q.state.status === 'ok' && empty(q.r, [-2, 11, -2], [2, 19.99, 2]) && shells(q.r) === 1, 'no skin of fill over the pocket of an upright boss', [q.state, shells(q.r)]);
