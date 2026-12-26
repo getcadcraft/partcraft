@@ -1267,7 +1267,7 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
       // (else where the triangles fall on it would hang on which of its edges was picked). A join that would run in the
       // mirror is passed over: its own mirror image lies on it, so that tube can't be built
       const onMirror = (p) => Math.abs(planeDist(mirror, p)) <= seam;
-      const joinsInMirror = (k) => !!mirror && lead.some((v, i) => onMirror(f.verts[v]) && onMirror(segs > 1 ? onMet(k, i) : f.verts[meets(k, i)]));
+      const joinsInMirror = (k) => !!mirror && lead.some((v, i) => onMirror(f.verts[v]) && onMirror(f.verts[meets(k, i)]));
       let bd = Infinity, bt = 0;
       for (let t = 0; t < (n === m ? 1 : m); t++) {
         turn = t;
