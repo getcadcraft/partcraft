@@ -13,6 +13,7 @@ import { sourceHash } from './asm-sub.js';
 import { exportRegen } from './bodies.js';
 import { t } from './i18n.js';
 import { stepFaceted } from './export.js';   // MW.782
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import { assemblyMesh } from './asm-drawing.js';
 
 const frame = () => new Promise((done) => setTimeout(done, 0));
@@ -73,18 +74,18 @@ export async function openPackage(ctx) {
         let text = null;
         await ctx.exportStep('AP242', { sink: (s) => { text = s; }, choice: { includeReference: false } });
         if (!text) throw new Error(t('mw224.why.step'));
-        return text;
+        return inStepUnit(text, part);   // MW.1740: a sink's text is in millimeters; the file in the package is in the part's unit
       }
       const p = asm.parts[pid];
-      if (exact) return (await exact.call('step', { part: p.part, schema: 'AP242' })).text;
+      if (exact) return inStepUnit((await exact.call('step', { part: p.part, schema: 'AP242' })).text, P.readPart(p.part));
       const regen = ST.asmBuilds.get(pid), own = P.readPart(p.part);
       const { stepExact } = await import('./step-exact.js');
-      return stepExact(exportRegen(own, regen), p.name || 'part', { segments: own.resolution || 64 }).text;
+      return inStepUnit(stepExact(exportRegen(own, regen), p.name || 'part', { segments: own.resolution || 64 }).text, own);
     },
     split: isAsm && asm.cuts?.length ? (a, builds) => ST.cuts.split(a, builds, ST.asmPlace.world) : null,   // MW.782
     // MW.782: with assembly cuts the whole STEP is written from the facets, so the cuts are in it
-    asmStep: isAsm && asm.cuts?.length ? async () => stepFaceted(null, asm.name, { solids: asm.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: ST.asmPlace.world.get(i.id) }]) })) }).text
-      : isAsm && exact ? async () => (await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: asm.instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text : null,
+    asmStep: isAsm && asm.cuts?.length ? async () => inStepUnit(stepFaceted(null, asm.name, { solids: asm.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: ST.asmPlace.world.get(i.id) }]) })) }).text, asm)
+      : isAsm && exact ? async () => inStepUnit((await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: asm.instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text, asm) : null,
     exactViews: exact ? (p, drawing) => exact.call('drawing', { part: p, drawing }) : null,
     flat: exact ? (p) => exact.call('sheetFlat', { part: p }) : null,
   };

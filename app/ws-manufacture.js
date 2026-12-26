@@ -49,6 +49,7 @@ import { renderCost } from './cost-ui.js';   // 0.8 EG.76: the Cost tab
 import { dot3 as d } from './geom-vec.js';   // shared helpers (0.11 PERF.74)
 import { loopsOf } from './cam-2d.js';   // 0.14 MW.275: shapes of a sketch or a DXF as geometry
 import { distToLoops, inside, samplePrim } from './cam-offset.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 
 registerStudyReader('manufacture', (raw) => readStudy(raw));
 
@@ -2629,7 +2630,7 @@ async function doStepWork(host) {
     const SE = await import('./step-exact.js');
     const out = SE.stepExact(rg, host.part.name || 'Part', { map: model.toM, segments: host.part.resolution || 64 });   // i18n-ignore: the solid's name in the file
     const name = baseName(host) + '-work.step';
-    host.downloadBlob(name, new Blob([out.text], { type: 'model/step' }), 'model/step');
+    host.downloadBlob(name, new Blob([inStepUnit(out.text, host.part)], { type: 'model/step' }), 'model/step');   // MW.1740
     host.status(t(out.counts.faceted ? 'mfg.step_work.done_part' : 'mfg.step_work.done', { file: name, origin: originLabel(st.setup.origin), faces: out.counts.faces, exact: out.counts.exact, faceted: out.counts.faceted }));
   } catch (e) { host.status(t('mfg.step_work.failed', { error: e.code === 'open' ? t('app.export.step_open') : e.message }), true); }
 }

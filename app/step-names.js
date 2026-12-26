@@ -15,11 +15,29 @@ export const stepString = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, 
 export const fromStepString = (s) => String(s).replace(/''/g, "'").replace(/\\X2\\((?:[0-9A-Fa-f]{4})+)\\X0\\|\\X\\([0-9A-Fa-f]{2})|\\\\/g,
   (m, two, one) => (two ? two.match(/.{4}/g).map((h) => String.fromCharCode(parseInt(h, 16))).join('') : one ? String.fromCharCode(parseInt(one, 16)) : '\\'));
 
-/** The solids of a STEP text: [{ id, name, points }] (up to 24 corner points each, in the file's own axes). */
+/** Millimeters in the file's length unit (MW.1740: our own files are written in the part's unit); 1 when its context names none. */
+function fileUnitMm(recs) {
+  const PREFIX = { $: 1000, '.DECI.': 100, '.CENTI.': 10, '.MILLI.': 1, '.MICRO.': 0.001 };
+  const size = (id, depth = 0) => {
+    const body = recs.get(id) || '';
+    const si = /\bSI_UNIT\s*\(\s*(\$|\.[A-Z]+\.)\s*,\s*\.METRE\.\s*\)/.exec(body);
+    if (si) return PREFIX[si[1]] || 1;
+    const cb = /\bCONVERSION_BASED_UNIT\s*\(\s*'(?:[^']|'')*'\s*,\s*#(\d+)/.exec(body);
+    const of = cb && /\(\s*(?:LENGTH_MEASURE\s*\(\s*)?([-+0-9.Ee]+)\s*\)?\s*,\s*#(\d+)/.exec(recs.get(cb[1]) || '');
+    return of && depth < 4 ? Number(of[1]) * size(of[2], depth + 1) : 1;
+  };
+  for (const body of recs.values()) {
+    const list = /\bGLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)/.exec(body);
+    for (const m of (list?.[1] || '').matchAll(/#(\d+)/g)) if (/\bLENGTH_UNIT\b/.test(recs.get(m[1]) || '')) return size(m[1]);
+  }
+  return 1;
+}
+
+/** The solids of a STEP text: [{ id, name, points }] (up to 24 corner points each, in the file's own axes, millimeters). */
 export function stepSolids(text) {
   const recs = new Map();
   for (const m of String(text).matchAll(RECORD)) recs.set(m[1], m[2].trim());
-  const out = [];
+  const out = [], mm = fileUnitMm(recs);
   for (const [id, body] of recs) {
     const m = SOLID.exec(body);
     if (!m) continue;
@@ -28,7 +46,7 @@ export function stepSolids(text) {
       const at = stack.pop(), r = recs.get(at);
       if (!r) continue;
       const v = /^VERTEX_POINT\s*\(\s*'(?:[^']|'')*'\s*,\s*#(\d+)/.exec(r);
-      if (v) { const p = /\(\s*([-+0-9.Ee]+)\s*,\s*([-+0-9.Ee]+)\s*,\s*([-+0-9.Ee]+)\s*\)/.exec(recs.get(v[1]) || ''); if (p) corners.push([+p[1], +p[2], +p[3]]); continue; }
+      if (v) { const p = /\(\s*([-+0-9.Ee]+)\s*,\s*([-+0-9.Ee]+)\s*,\s*([-+0-9.Ee]+)\s*\)/.exec(recs.get(v[1]) || ''); if (p) corners.push([p[1] * mm, p[2] * mm, p[3] * mm]); continue; }
       for (const k of r.replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g)) if (!seen.has(k[1])) { seen.add(k[1]); stack.push(k[1]); }
     }
     const step = Math.max(1, Math.floor(corners.length / 24));

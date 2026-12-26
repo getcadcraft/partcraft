@@ -13,6 +13,7 @@ import * as SF from './several-files.js';
 import * as A from './assembly.js';
 import * as P from './part.js';
 import * as X from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import * as G from './gdt.js';
 import { regenerate } from './kernel.js';
 import { solveSketch } from './solver.js';
@@ -70,7 +71,11 @@ export function openSeveralFiles(ctx) {
   }
 
   // ---------------------------------------------------------------- the writers: the same ones the single exports call
-  async function step(d) {
+  async function step(d) {   // MW.1740: each file in its own part's or assembly's unit
+    const r = await stepInMm(d), doc = d.kind === 'assembly' ? d.asm : d.part;
+    return { ...r, files: r.files.map((f) => ({ ...f, data: inStepUnit(f.data, doc) })) };
+  }
+  async function stepInMm(d) {
     if (d.kind === 'assembly') {
       const w = written(d);
       if (ST.useExact && !w.cuts) {
