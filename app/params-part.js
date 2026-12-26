@@ -188,6 +188,15 @@ function targets(part) {
         out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: false, feature: f.id, field, idle: false, get, set: (v) => { remember(part, key, get()); set(v); } });
       }
     }
+    if (f.type === 'member' && f.jointPlates) {   // MW.1743: the numbers of a member's joint plates
+      const q = f.jointPlates;
+      for (const [field, own] of [['jointT', 't'], ['jointReach', 'reach'], ['jointMargin', 'margin'], ['jointRadius', 'radius']]) {
+        const s = PARAM_FIELDS.member?.[field];
+        if (!s) continue;
+        const key = f.id + '.' + field;
+        out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: false, feature: f.id, field, idle: false, get: () => q[own], set: (v) => { remember(part, key, q[own]); q[own] = v; } });
+      }
+    }
     if (isScriptStep(f)) {   // 0.14 MW.434: the numbers a script step declares
       for (const d of declaredOf(f)) {
         if (d.type !== 'number' && d.type !== 'integer') continue;
