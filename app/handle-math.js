@@ -63,7 +63,7 @@ export function shapeHandle(f, frame) {
 /** 0.14 MW.355: a Draft's angle: an arrow on the first drafted face, along the way that face points out of the solid (`face` = { at, n? , axis? }
  *  of the built face): dragging it out leans the wall out (angle down), in leans it in. `at` is where it stands, `dir` the way it points. */
 export function draftHandle(f, face) {
-  if (!f || f.type !== 'draft' || !face || !Number.isFinite(f.angle)) return null;
+  if (!f || f.type !== 'draft' || f.kind || !face || !Number.isFinite(f.angle)) return null;   // Fill under round sides: a wider angle moves its walls the other way, so no arrow
   let dir = face.n;
   if (!dir && face.axis) {   // a cone: away from its axis at the face's centre
     const d = norm(face.axis.d), v = sub(face.at, face.axis.o);

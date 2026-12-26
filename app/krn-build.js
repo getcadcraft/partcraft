@@ -1125,6 +1125,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       return {};
     },
     async draft(f) {
+      if (f.kind === 'under') throw new Fallback(f.id, 'feature_type', { label: t('ui.design.draft.type_under') });   // 0.16 MW.1737: the mesh kernel builds the fill
       owner(f, 'faces');
       if (!body) fail(t('model.brep_design.no_body_draft'));
       if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));

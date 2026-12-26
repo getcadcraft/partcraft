@@ -38,6 +38,7 @@ import { fillMesh, matchKept, fillInfo } from './boundaryfill.js';
 import { fillSheets, surfacesKey } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
 import { builtCount, buildDeps, EXACT_ONLY, FEATURE_LABELS } from './part.js';
 import { refName, findEdge, findFace } from './brep.js';
+import { draftUnder } from './draft-under.js';   // 0.16 MW.1737
 import { orderOf, checkRefs, walkRefs, edgeScore } from './lineage.js';   // MW.946
 import { edgeRun, runsOn } from './edge-run.js';   // 0.15 MW.817
 import { refFeature } from './refgeom.js';
@@ -885,6 +886,7 @@ function draftTools(f, ctx) {
   const pull = f.pull ? V.norm(resolveDir(f.pull, ctx).d) : neutral.n;
   const B = bodyFaces(ctx);
   const P = B.mesh.positions, I = B.mesh.indices;
+  if (f.kind === 'under') return draftUnder(f, ctx, { B, neutral, pull, fail });   // 0.16 MW.1737: Fill under round sides
   const bb = ctx.body.boundingBox(), size = Math.max(1, V.len(V.sub([...bb.max], [...bb.min])));
   const a = f.angle * Math.PI / 180, cuts = [], adds = [], surfs = [], seen = new Set();
   // 0.14 MW.355: Tangent chain: every wall that meets a picked one smoothly joins it (picked faces first, then what they pull in)
@@ -2151,11 +2153,11 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
             if (tl.faceHint !== undefined) faceHints.set(e.oid, tl.faceHint);
             styleOf.set(e.oid, { oid, body: e.body, colour: e.colour });
           }
-          return { m, op: tl.op, surfs: tl.surfs || null };
+          return { m, op: tl.op, surfs: tl.surfs || null, ...(tl.after ? { after: tl.after } : {}) };   // after: tidies the body once the tool is in (MW.1737)
         });
         ctx.tools.set(f.id, tools);
         ctx.toolBoxes.set(f.id, tools.map((tl) => { const bb = tl.m.boundingBox(); return { min: [...bb.min], max: [...bb.max] }; }));   // 0.14 MW.270: which step reaches a spot
-        if (batch && tools.every((tl) => tl.op === 'add' || tl.op === 'cut')) {
+        if (batch && tools.every((tl) => (tl.op === 'add' || tl.op === 'cut') && !tl.after)) {
           // validate the way the one-at-a-time path does, then queue
           let has = ctx.hasBody();
           for (const tl of tools) { if (tl.op === 'add') has = true; else if (!has) fail(t('model.kernel.nothing_to_cut')); }
@@ -2174,6 +2176,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
               if (!body) fail(t('model.kernel.nothing_to_cut'));
               body = ctx.T(body.subtract(tl.m));
             }
+            if (tl.after) body = tl.after(body);
           }
           const st = body.status();
           if (st !== 'NoError') fail(t('model.kernel.kernel_failed', { status: String(st) }));

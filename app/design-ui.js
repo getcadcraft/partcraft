@@ -395,15 +395,18 @@ export function installDesignUI(host) {
       return true;
     }
     if (f.type === 'draft') {
-      grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.draft_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: -89, max: 89 })));
+      const under = f.kind === 'under';   // 0.16 MW.1737: Fill under round sides
+      grid.push(...host.field(t('ui.design.type'), host.selectInput([['', t('ui.design.draft.type_neutral')], ['under', t('ui.design.draft.type_under')]], f.kind || '',
+        (v) => set(f, t('ui.design.undo.draft_type'), (g) => { if (!v) { delete g.kind; return; } g.kind = v; delete g.chain; if (!(g.angle > 0)) g.angle = 3; }))));
+      grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.draft_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: under ? 0.1 : -89, max: 89 })));
       grid.push(...planeSlot(f, 'neutral', undefined, t('ui.design.neutral_plane')));
       grid.push(...dirSlot(f, 'pull', t('ui.design.pull_direction'), { allowNull: t('ui.design.neutral_normal') }));
       grid.push(...followRows(f, { check: host.check, set: (label, fn) => set(f, label, fn), part: () => host.part }));   // ORS4.29
-      grid.push(host.check(t('ui.design.draft.chain'), !!f.chain, (v) => set(f, t('ui.design.undo.draft_chain'), (g) => { if (v) g.chain = true; else delete g.chain; })));   // 0.14 MW.355
+      if (!under) grid.push(host.check(t('ui.design.draft.chain'), !!f.chain, (v) => set(f, t('ui.design.undo.draft_chain'), (g) => { if (v) g.chain = true; else delete g.chain; })));   // 0.14 MW.355
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       out.push(host.refList(f, 'faces'));
       if (f.chain) out.push(el('p', { className: 'pc-note', dataset: { draftChainNote: '' } }, t('ui.design.draft.chain_note')));
-      out.push(el('p', { className: 'pc-note' }, t('ui.design.draft.note')));
+      out.push(el('p', { className: 'pc-note' }, t(under ? 'ui.design.draft.under_note' : 'ui.design.draft.note')));
       return true;
     }
     return false;
