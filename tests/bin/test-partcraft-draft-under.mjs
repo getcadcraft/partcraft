@@ -84,6 +84,31 @@ function inBox(r, lo, hi) {
   mesh.merge();
   return new M.Manifold(mesh).intersect(M.Manifold.cube(hi.map((v, k) => v - lo[k])).translate(lo)).volume();
 }
+const full = (r, lo, hi) => rel(inBox(r, lo, hi), hi.reduce((v, x, k) => v * (x - lo[k]), 1), 1e-4);
+const empty = (r, lo, hi) => inBox(r, lo, hi) < 1e-6;
+const added = (x) => x.r.stats.volume - x.before.stats.volume;
+/** The closed surfaces of a build: one more for every cavity or loose piece. */
+function shells(r) {
+  const mesh = new M.Mesh({ numProp: 3, vertProperties: new Float32Array(r.mesh.positions), triVerts: new Uint32Array(r.mesh.indices) });
+  mesh.merge();
+  return new M.Manifold(mesh).decompose().length;
+}
+/** Triangles above the neutral plane that face down: an undercut. */
+function down(r) {
+  const { positions: q, indices: I } = r.mesh;
+  let bad = 0;
+  for (let i = 0; i < I.length / 3; i++) {
+    const tri = FA.triNormal(q, I, i);
+    if (tri.area2 > 1e-4 && (q[I[3 * i] * 3 + 1] + q[I[3 * i + 1] * 3 + 1] + q[I[3 * i + 2] * 3 + 1]) / 3 > 1e-3 && tri.n[1] < -1e-3) bad++;
+  }
+  return bad;
+}
+/** Add another feature on a sketch of its own. */
+function grow(o, plane, sketch, inputs, type = 'extrude') {
+  const s2 = P.addFeature(o.part, 'sketch', { plane, sketch });
+  P.addFeature(o.part, type, { sketch: s2.id, ...inputs });
+  return o;
+}
 /** The flat faces that hold a triangle off their plane. */
 function astray(r) {
   const { positions: q, indices: I, triFace } = r.mesh, bad = new Set();
@@ -210,8 +235,10 @@ section('refused in words');
   refused(lying(15), round, /square to the neutral plane/, 'a pull direction that is not square to the neutral plane', { pull: { kind: 'world', axis: 'z' } });
   refused(lying(15), round, /angle above zero/, 'a negative angle', { angle: -5 });
   refused(lying(15), round, /must not be zero/, 'no angle', { angle: 0 });
-  const holed = cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (sk) => S.addCircle(sk, [-20, 15], 4), { depth: 60 });
-  refused(holed, round, /would leave the fill in pieces/, 'a hole through the side below the line');
+  const t = 40 * Math.PI / 180, n = [Math.sin(t), Math.cos(t), 0];   // a hole slanting through the cylinder's axis
+  const slant = cut(lying(15), { kind: 'fixed', n, o: [25 * n[0], 15 + 25 * n[1], 20] }, (sk) => S.addCircle(sk, [-20, 15 * Math.sin(t)], 3), { depth: 60 });   // the sketch starts at the world origin, projected
+  ok(build(slant.part).stats.genus === 1, 'the slanting hole goes through', build(slant.part).stats);
+  refused(slant, round, /would be closed by the fill/, 'a slanting hole whose lower mouth the fill would cover');
 }
 
 section('what the side goes round stays open');
@@ -229,12 +256,83 @@ section('what the side goes round stays open');
   ok(v.state.status === 'ok' && inBox(v.r, [-2, 9, 18], [2, 15, 22]) < 1e-6 && v.r.stats.genus === 0 && astray(v.r).length === 0, 'a slot cut into the side stays a slot', [v.state, astray(v.r)]);
 }
 
+section('holes stay open');
+{
+  const above = { kind: 'fixed', n: [0, 1, 0], o: [0, 40, 0] };   // sketch (u, v) → world (u, 40, −v)
+  const side = cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (k) => S.addCircle(k, [-20, 15], 4), { depth: 60 });
+  const h = under(side, round);
+  ok(h.state.status === 'ok' && h.r.stats.genus === 1 && h.r.stats.bodies === 1 && empty(h.r, [-30, 13, 18], [30, 17, 22]), 'a hole through the widest of the side goes on through the fill', [h.state, h.r.stats]);
+  const low = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (k) => S.addCircle(k, [-20, 10], 2), { depth: 60 }), round);
+  ok(low.state.status === 'error' && /would be closed by the fill/.test(low.state.message), 'a hole drilled through the side lower down is refused', low.state);
+  for (const [x, what] of [[0, 'in the middle'], [8, 'breaking out of the side']]) {
+    const v = under(cut(lying(15), above, (k) => S.addCircle(k, [x, -20], 3), { depth: 60 }), round);
+    ok(v.state.status === 'ok' && v.r.stats.genus === v.before.stats.genus && v.r.stats.bodies === 1 && empty(v.r, [x - 2, 0.01, 18], [x + 2, 30, 22]), `a hole along the pull, ${what}: on down to the plane`, [v.state, v.r.stats, inBox(v.r, [x - 2, 0.01, 18], [x + 2, 30, 22])]);
+  }
+  const keyed = cut(lying(15), { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 50] }, (k) => S.addRect(k, [-2, 0], [2, 8]), { depth: 80 });
+  const k = under(cut(keyed, above, (c) => S.addCircle(c, [0, -20], 3), { depth: 60 }), round);
+  ok(k.state.status === 'ok' && k.r.stats.bodies === 1 && empty(k.r, [-2, 0.01, 18], [2, 30, 22]) && full(k.r, [-1, 1, 2], [1, 7, 10]), 'a hole over a keyway: the keyway filled, the hole right through', [k.state, k.r.stats]);
+  const p = under(cut(lying(15), above, (k) => S.addCircle(k, [0, -20], 3), { depth: 32 }), round);
+  ok(p.state.status === 'ok' && p.r.stats.genus === 0 && empty(p.r, [-2, 9, 18], [2, 24, 22]) && shells(p.r) === 1, 'a pocket from above stays open', [p.state, p.r.stats]);
+  const boss = cut(made(circle(0, 0, 10), 'extrude', { depth: 20 }, TOP), { kind: 'fixed', n: [0, 1, 0], o: [0, 20, 0] }, (k) => S.addCircle(k, [0, 0], 4), { depth: 10 });
+  const q = under(boss, (x) => x.type === 'cylinder' && Math.abs(x.r - 10) < 1e-6);
+  ok(q.state.status === 'ok' && empty(q.r, [-2, 11, -2], [2, 19.99, 2]) && shells(q.r) === 1, 'no skin of fill over the pocket of an upright boss', [q.state, shells(q.r)]);
+  const tube = (y) => { const sk = S.newSketch(); S.addCircle(sk, [0, y], 10); S.addCircle(sk, [0, y], 6); return sk; };
+  const two = grow(made(tube(15), 'extrude', { depth: 40 }), FRONT, tube(40), { depth: 40 });
+  const outer = build(two.part).faces.filter((x) => x.type === 'cylinder' && Math.abs(x.r - 10) < 1e-6);
+  const w = under(two, round, { faces: outer.map((x) => ({ name: x.name, at: x.at })) });
+  ok(outer.length === 2 && w.state.status === 'ok' && empty(w.r, [-3, 12, 1], [3, 18, 39]) && empty(w.r, [-3, 37, 1], [3, 43, 39]), 'two tubes picked at once: both bores stay empty', [w.state, inBox(w.r, [-3, 12, 1], [3, 18, 39])]);
+}
+
+section('cuts in the underside are filled');
+{
+  for (const [what, plane, draw, lo, hi] of [
+    ['a keyway the whole length', { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 50] }, (k) => S.addRect(k, [-2, 0], [2, 8]), [-1.5, 1, 2], [1.5, 7.9, 38]],
+    ['a flat over the last 10', { kind: 'fixed', n: [1, 0, 0], o: [40, 0, 0] }, (k) => S.addRect(k, [-50, 0], [-30, 7]), [-2, 5.2, 31], [2, 6.8, 39]],
+  ]) {
+    const u = under(cut(lying(15), plane, draw, { depth: 80 }), round);
+    ok(u.state.status === 'ok' && u.r.stats.bodies === 1 && u.r.stats.genus === 0 && down(u.r) === 0 && full(u.r, lo, hi), `${what}: filled, nothing faces down`, [u.state, down(u.r), inBox(u.r, lo, hi)]);
+  }
+}
+
+section('leaning bosses, rounded ends, flat ends, a tip, far from the origin');
+{
+  for (const tilt of [30, 60]) {
+    const t = tilt * Math.PI / 180, plate = S.newSketch(); S.addRect(plate, [-60, -40], [60, 40]);
+    const o = grow(made(plate, 'extrude', { depth: 10 }, { kind: 'fixed', n: [0, 1, 0], o: [0, -10, 0] }), { kind: 'fixed', n: [Math.sin(t), Math.cos(t), 0], o: [0, -3, 0] }, circle(0, 0, 8), { depth: 30 });
+    const u = under(o, round);
+    ok(u.state.status === 'ok' && u.r.stats.bodies === 1 && u.r.stats.genus === 0 && down(u.r) === 0, `a boss leaning ${tilt}° out of a plate: one body`, [u.state, u.r.stats.bodies, down(u.r)]);
+  }
+  /** Round the edge of the round face that the picker finds. */
+  const blend = (o, kind, pick) => {
+    const b = build(o.part), face = b.faces.find((q) => q.type === 'cylinder'), edge = b.edges.find((e) => e.faces.includes(face.name) && pick(e.at));
+    P.addFeature(o.part, kind, { edges: [{ faces: edge.faces, at: edge.at }], ...(kind === 'fillet' ? { r: 3 } : { d: 3 }) });
+    return o;
+  };
+  for (const kind of ['fillet', 'chamfer']) {
+    const wall = S.newSketch(); S.addRect(wall, [-25, 0], [25, 35]);
+    const o = grow(made(wall, 'extrude', { depth: 5 }, { kind: 'fixed', n: [0, 0, 1], o: [0, 0, -5] }), FRONT, circle(0, 15, 8), { depth: 30 });
+    const u = under(blend(o, kind, (at) => Math.abs(at[2]) < 0.5), (q) => q.type === 'cylinder');
+    ok(u.state.status === 'ok' && u.r.stats.bodies === 1 && down(u.r) === 0 && full(u.r, [-2, 1, 0.2], [2, 6, 2.8]), `a boss with a ${kind} at its root: filled to the wall`, [u.state, down(u.r), inBox(u.r, [-2, 1, 0.2], [2, 6, 2.8])]);
+    const n = [0, 0.5, Math.sqrt(3) / 2], tilted = made(circle(0, 0, 8), 'extrude', { depth: 30 }, { kind: 'fixed', n, o: [0, 40, 0] });
+    const v = under(blend(tilted, kind, (at) => (at[1] - 40) * n[1] + at[2] * n[2] < 15), (q) => q.type === 'cylinder');
+    ok(v.state.status === 'ok' && v.r.stats.bodies === 1 && down(v.r) === 0, `a tilted cylinder with a ${kind} on its lower end: nothing faces down`, [v.state, down(v.r)]);
+  }
+  const flat = cut(ring(true), { kind: 'fixed', n: [0, 1, 0], o: [0, 40, 0] }, (k) => S.addRect(k, [10, -40], [40, 40]), { depth: 80 });
+  const f = under(flat, round);
+  ok(f.state.status === 'ok' && f.r.stats.bbox.max[0] < 10.01 && down(f.r) === 0, 'a ring cut off flat: the fill does not run past the flat', [f.state, f.r.stats.bbox.max[0]]);
+  const sk = S.newSketch(); S.addLine(sk, [-40, 40], [60, 40], { construction: true }); S.addLine(sk, [0, 40], [30, 40]); S.addLine(sk, [30, 40], [30, 48]); S.addLine(sk, [30, 48], [0, 40]);
+  const cone = under(made(sk, 'revolve', {}, { kind: 'fixed', n: [1, 0, 0], o: [0, 0, 0] }), (q) => q.type === 'cone');
+  const stands = cone.state.status === 'ok' ? walls(cone.r, cone.d).filter((q) => q.type === 'plane' && q.n[2] > 0.99 && q.area > 1) : null;
+  ok(stands && !stands.length, 'a pointed cone: no upright face under its tip', [cone.state, stands?.map((q) => [q.n, q.area])]);
+  const here = under(lying(15), round), far = under(made(circle(2000, 15, 10), 'extrude', { depth: 40 }), round);
+  ok(far.state.status === 'ok' && rel(added(far), added(here), 1e-3) && full(far.r, [1999, 1, 2], [2001, 3, 38]), 'at x = 2000 the same fill', [far.state, added(far), added(here)]);
+}
+
 section('a ring with a piece cut off its top');
 {
   const notch = (o) => cut(o, FRONT, (k) => { S.addLine(k, [0, 0], [0, 10], { construction: true }); S.addRect(k, [12, 17], [28, 25]); }, { angle: 30 }, 'revolve');
   for (const sweep of [360, 90]) {
     const turned = () => { const o = ring(true); if (sweep < 360) o.f.angle = sweep; return o; };
-    const added = (x) => x.r.stats.volume - x.before.stats.volume;
     const whole = under(turned(), round), part = under(notch(turned()), round);
     ok(part.state.status === 'ok' && rel(added(part), added(whole), 1e-3), `${sweep}°: the same fill as under the whole ring`, [part.state, added(part), added(whole)]);
     ok(part.r.faces.every((q) => q.area > 1e-2) && !unnamed(part.r) && astray(part.r).length === 0, `${sweep}°: no sliver faces`, part.r.faces.filter((q) => !(q.area > 1e-2)));
@@ -270,6 +368,36 @@ section('ends and sizes');
   P.addFeature(big.part, 'extrude', { sketch: s2.id, depth: 1 });
   const tiny = under(big, round);
   ok(tiny.state.status === 'ok' && tiny.r.stats.volume > tiny.before.stats.volume, 'a pin of 1 on a plate of 500 is filled under', tiny.state);
+}
+
+{
+  const sk = S.newSketch(), at = (w) => [10 * Math.cos(w * Math.PI / 180), 15 + 10 * Math.sin(w * Math.PI / 180)];
+  S.addArc(sk, [0, 15], at(240), at(300)); S.addLine(sk, at(300), at(240));
+  const v = under(made(sk, 'extrude', { depth: 40 }), round);
+  ok(v.state.status === 'ok' && v.r.stats.genus === 0 && !unnamed(v.r) && added(v) > 2000, 'a thin section flat on top is filled, not taken to hold a room', [v.state, added(v)]);
+}
+
+{
+  const sk = S.newSketch();
+  S.addLine(sk, [0, 0], [0, 10], { construction: true });
+  S.addCircle(sk, [20, 15], 5); S.addCircle(sk, [20, 15], 2);
+  const tube = under(made(sk, 'revolve'), (q) => q.type === 'torus' && q.area > 3000);
+  ok(tube.state.status === 'ok' && tube.r.stats.genus === 1 && empty(tube.r, [19.3, 14.3, -0.7], [20.7, 15.7, 0.7]), 'a ring of tube stays hollow', [tube.state, tube.r.stats]);
+}
+
+{
+  // a pipe elbow: the bore stays open from end to end, and no skin of no thickness is left on a flat end
+  const sk = S.newSketch();
+  S.addLine(sk, [0, 0], [0, 10], { construction: true });
+  S.addCircle(sk, [20, 15], 5); S.addCircle(sk, [20, 15], 2);
+  const bend = under(made(sk, 'revolve', { angle: 90 }), (q) => q.type === 'torus' && q.area > 700);
+  const { positions: q, indices: I, triFace } = bend.r.mesh;
+  let back = 0;   // the area of the flat faces that faces the wrong way
+  for (let i = 0; i < triFace.length; i++) {
+    const f = bend.r.faces[triFace[i]], tri = FA.triNormal(q, I, i);
+    if (f?.type === 'plane' && tri.n.reduce((sum, x, k) => sum + x * f.n[k], 0) < 0) back += tri.area2 / 2;
+  }
+  ok(bend.state.status === 'ok' && bend.r.stats.genus === 1 && empty(bend.r, [13.5, 14.3, -14.8], [14.8, 15.7, -13.5]) && back < 0.5, 'a pipe elbow is filled, its bore open and its ends clean', [bend.state, bend.r.stats, back]);
 }
 
 section('every flat face holds only its own triangles');

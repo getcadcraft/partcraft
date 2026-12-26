@@ -2153,11 +2153,11 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
             if (tl.faceHint !== undefined) faceHints.set(e.oid, tl.faceHint);
             styleOf.set(e.oid, { oid, body: e.body, colour: e.colour });
           }
-          return { m, op: tl.op, surfs: tl.surfs || null };
+          return { m, op: tl.op, surfs: tl.surfs || null, ...(tl.after ? { after: tl.after } : {}) };   // after: tidies the body once the tool is in (MW.1737)
         });
         ctx.tools.set(f.id, tools);
         ctx.toolBoxes.set(f.id, tools.map((tl) => { const bb = tl.m.boundingBox(); return { min: [...bb.min], max: [...bb.max] }; }));   // 0.14 MW.270: which step reaches a spot
-        if (batch && tools.every((tl) => tl.op === 'add' || tl.op === 'cut')) {
+        if (batch && tools.every((tl) => (tl.op === 'add' || tl.op === 'cut') && !tl.after)) {
           // validate the way the one-at-a-time path does, then queue
           let has = ctx.hasBody();
           for (const tl of tools) { if (tl.op === 'add') has = true; else if (!has) fail(t('model.kernel.nothing_to_cut')); }
@@ -2176,6 +2176,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, dead
               if (!body) fail(t('model.kernel.nothing_to_cut'));
               body = ctx.T(body.subtract(tl.m));
             }
+            if (tl.after) body = tl.after(body);
           }
           const st = body.status();
           if (st !== 'NoError') fail(t('model.kernel.kernel_failed', { status: String(st) }));
