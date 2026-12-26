@@ -32,7 +32,7 @@ registerStudyReader('form', (raw, { ids }) => {
 
 const S = {
   sel: { verts: [], edges: [], faces: [] }, mode: 'translate', soft: 0, display: 'smooth', analysis: 'none', size: 100, divs: 2,
-  dist: 20, crease: FM.SHARP, symPick: false, symTyped: false, symAt: [0, 0, 0], symDir: [1, 0, 0], symOther: false, held: '', drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null, openMark: null, loop: null, loopSaid: false,
+  dist: 20, crease: FM.SHARP, symPick: false, symTyped: false, symAt: [0, 0, 0], symDir: [1, 0, 0], symOther: false, held: '', drawn: '', tc: null, pivot: null, drag: null, check: null, faceDots: null, onCam: null, host: null, openMark: null, loop: null, loopSaid: false, br: null, brRows: 1, brBlend: 0,
 };
 const PRIMS = {
   box: () => FM.box(S.divs, S.divs, S.divs, S.size, S.size, S.size),
@@ -121,7 +121,7 @@ function loopStart(host) {
   if (!S.sel.edges.length) { host.status(t('form.loop.pick')); return; }
   const key = S.sel.edges[0];
   try { FM.loopPreview(cageOf(host), key, 0.5); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.loop'), msg: e.message })); return; }
-  loopStop(host, true);
+  loopStop(host, true); bridgeStop(host, true);
   S.loop = { key, t: 0.5, input: null, pct: null };
   placeGizmo(host);
   host.view.canvas.addEventListener('pointermove', onLoopMove);
@@ -163,6 +163,77 @@ function loopCut(host, tt) {
   const ok = edit(host, t('form.act.loop'), (cg) => FM.insertEdgeLoop(cg, key, tt));
   if (ok) loopStop(host, true), host.renderPanel();
   return ok;
+}
+
+// ---------------------------------------------------------------- bridge: the panel before the join (MW.1732)
+
+/** The two openings the selection names, or null. */
+function bridgePicks() {
+  if (S.sel.faces.length === 2) return S.sel.faces.map((face) => ({ face }));
+  if (S.sel.edges.length === 2) return S.sel.edges.map((edge) => ({ edge }));
+  return null;
+}
+const bridged = (cage, br) => FM.bridge(cage, br.a, br.b, { segments: br.segments, twist: br.twist, blend: br.blend / 100 });
+/** The bridge being set; dropped once the cage or the picks are no longer the ones it was started on. */
+function bridgeNow(host) {
+  if (S.br && S.br.cage !== JSON.stringify(cageOf(host))) S.br = null;   // an edit says itself what it did
+  else if (S.br && S.br.sel !== JSON.stringify(S.sel)) { S.br = null; host.status(t('form.bridge.stopped')); }
+  return S.br;
+}
+function bridgeStart(host) {
+  const cage = cageOf(host), picks = bridgePicks();
+  if (!picks) { host.status(t('form.bridge.pick')); return; }
+  const br = { a: picks[0], b: picks[1], segments: S.brRows, twist: 0, blend: S.brBlend, cage: JSON.stringify(cage), sel: JSON.stringify(S.sel), input: null };
+  // a pair that one row cannot join (some on neighbouring sides of a box) may join with two: the panel opens on that then
+  let why = null;
+  for (const segments of [S.brRows, 2]) { br.segments = segments; try { bridged(cage, br); why = null; break; } catch (e) { why ??= e; } }
+  if (why) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: why.message })); return; }
+  loopStop(host, true);
+  S.br = br;
+  host.renderPanel();
+  host.status(t('form.bridge.placing'), true);
+  br.input?.focus(); br.input?.select();
+}
+function bridgeStop(host, quiet = false) {
+  if (!S.br) return;
+  S.br = null;
+  draw(host); host.renderPanel();   // the preview and the panel go with it, whatever runs next
+  if (!quiet) host.status(t('form.bridge.stopped'));
+}
+/** Join with what the panel shows, as one undo step. */
+function bridgeApply(host) {
+  const br = bridgeNow(host);
+  if (!br) return;
+  S.br = null;   // before the save: the panel and the view are drawn again from inside it
+  if (edit(host, t('form.act.bridge'), (c) => bridged(c, br))) { S.brRows = br.segments; S.brBlend = br.blend; }
+  else S.br = br;
+  host.renderPanel();
+}
+function bridgePanel(host, box, cage, btn) {
+  const { el } = host;
+  const br = S.br;
+  const field = (key, label, min, max) => {
+    const i = el('input', { type: 'number', className: 'pc-input', value: String(br[key]), step: '1', min: String(min), max: String(max), 'aria-label': label, dataset: { bridge: key } });
+    const read = () => { const v = Number(i.value); return i.value.trim() !== '' && Number.isInteger(v) && v >= min && v <= max ? v : null; };
+    i.addEventListener('input', () => { const v = read(); if (v !== null) { br[key] = v; draw(host); } });
+    i.addEventListener('change', () => { if (read() === null) { host.status(t('mfg.num.range', { min, max })); i.value = String(br[key]); } });
+    i.addEventListener('keydown', (ev) => {
+      if (!ev.ctrlKey && !ev.metaKey) ev.stopPropagation();   // Ctrl+S and the like still reach the app
+      if (ev.key === 'Enter') { ev.preventDefault(); if (read() !== null) bridgeApply(host); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); bridgeStop(host); }
+    });
+    if (key === 'segments') br.input = i;
+    return [el('label', {}, label), i];
+  };
+  const edges = (x) => (x.face !== undefined ? cage.faces[x.face] : FM.boundaryLoop(cage, x.edge)).length;
+  const a = edges(br.a), b = edges(br.b);
+  box.append(el('h3', { className: 'pc-h3' }, t('form.act.bridge')),
+    el('div', { className: 'pc-props', dataset: { bridgeBox: '' } }, ...field('segments', t('form.bridge.segments'), 1, 32), ...field('twist', t('form.bridge.twist'), -64, 64), ...field('blend', t('form.bridge.blend'), 0, 100)),
+    ...(a === b ? [] : [el('p', { className: 'pc-note', dataset: { bridgeCounts: '' } }, t('form.err.bridge_count', { a, b }) + ' ' + t('form.bridge.triangles'))]),
+    el('p', { className: 'pc-note' }, t('form.bridge.blend_note')),
+    el('div', { className: 'pc-actions' },
+      btn(t('form.act.bridge'), () => bridgeApply(host), 'pc-btn btn-plot btn-xs-cc is-primary', { bridgeApply: '' }),
+      btn(t('form.bridge.stop'), () => bridgeStop(host), 'pc-btn btn-line btn-xs-cc', { bridgeStop: '' })));
 }
 
 // ---------------------------------------------------------------- symmetry about any plane
@@ -238,11 +309,12 @@ function pickSymFace(host, hit, ev) {
 /** The Symmetry list's choice. */
 function chooseSym(host, v) {
   S.symPick = false; S.symTyped = false;
+  bridgeStop(host, true);   // a bridge being set would take the face pick's click
   const cage = cageOf(host);
   if (!v) { edit(host, t('form.sym.off'), (c) => FM.clearSymmetry(c)); S.held = ''; return; }
   if (v === 'x' || v === 'y' || v === 'z') { const n = [0, 0, 0]; n['xyz'.indexOf(v)] = 1; mirrorAbout(host, [0, 0, 0], n); return; }
   if (v.startsWith('ref:')) { const id = v.slice(4), fr = refFrame(host, id); if (fr) mirrorAbout(host, [...fr.o], [...fr.n], { feature: id }); return; }
-  if (v === 'face') { S.symPick = true; host.status(t('form.sym.pick_face'), true); host.focusStage(); }
+  if (v === 'face') { S.symPick = true; host.renderPanel(); host.status(t('form.sym.pick_face'), true); host.focusStage(); }   // drawn again: closing a bridge panel drew the list before the pick was on
   if (v === 'points') {
     if (S.sel.verts.length !== 3) { host.status(t('form.sym.pick_points')); host.renderPanel(); return; }
     let pl;
@@ -278,8 +350,12 @@ function drawSymPlane(host, cage) {
 // ---------------------------------------------------------------- drawing
 
 function draw(host, force = false, preview = null) {
-  const cage = preview || cageOf(host);
-  const key = cage ? JSON.stringify(cage) + S.display + S.analysis + JSON.stringify(S.sel) : '';
+  const br = preview ? null : bridgeNow(host);
+  let tube = null;   // MW.1732: the cage as the bridge being set would leave it
+  if (br) { try { tube = bridged(cageOf(host), br); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: e.message })); } }
+  const cage = preview || tube || cageOf(host);
+  const sel = tube ? { verts: [], edges: [], faces: [] } : S.sel;   // the picks number the cage before the join
+  const key = cage ? JSON.stringify(cage) + S.display + S.analysis + JSON.stringify(sel) : '';
   if (!force && key === S.drawn) return;
   S.drawn = key;
   const { view, THREE } = host;
@@ -320,7 +396,7 @@ function draw(host, force = false, preview = null) {
   lines.renderOrder = 2;
   view.setOverlay('form-cage', lines);
   // vertices
-  const sv = new Set(FM.selVerts(cage, { verts: S.sel.verts })), corners = new Set(cage.corners || []);
+  const sv = new Set(FM.selVerts(cage, { verts: sel.verts })), corners = new Set(cage.corners || []);
   const vp = [], vc = [];
   const cs = new THREE.Color(tk.sel), cc = new THREE.Color(tk.under);
   cage.verts.forEach((p, i) => { vp.push(...p); const c = sv.has(i) ? cs : corners.has(i) ? cc : ink; vc.push(c.r, c.g, c.b); });
@@ -332,15 +408,15 @@ function draw(host, force = false, preview = null) {
   view.setOverlay('form-verts', pts);
   // selection: picked edges as lines on top, picked faces tinted
   const g = new THREE.Group();
-  if (S.sel.edges.length) {
+  if (sel.edges.length) {
     const ep = [];
-    for (const k of S.sel.edges) { const [a, b] = k.split(',').map(Number); if (cage.verts[a] && cage.verts[b]) ep.push(...cage.verts[a], ...cage.verts[b]); }
+    for (const k of sel.edges) { const [a, b] = k.split(',').map(Number); if (cage.verts[a] && cage.verts[b]) ep.push(...cage.verts[a], ...cage.verts[b]); }
     const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
     const l = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: tk.sel, depthTest: false })); l.renderOrder = 4; g.add(l);
   }
-  if (S.sel.faces.length) {
+  if (sel.faces.length) {
     const fp = [];
-    for (const fi of S.sel.faces) { const f = cage.faces[fi]; if (!f) continue; for (let k = 1; k < f.length - 1; k++) for (const v of [f[0], f[k], f[k + 1]]) fp.push(...cage.verts[v]); }
+    for (const fi of sel.faces) { const f = cage.faces[fi]; if (!f) continue; for (let k = 1; k < f.length - 1; k++) for (const v of [f[0], f[k], f[k + 1]]) fp.push(...cage.verts[v]); }
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
     const m = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: tk.sel, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthTest: false })); m.renderOrder = 4; g.add(m);
   }
@@ -376,7 +452,7 @@ function colorize(host, geo, lm) {
 function placeGizmo(host) {
   const tc = S.tc, cage = cageOf(host);
   if (!tc || S.drag) return;
-  if (!cage || !selCount() || S.loop) { tc.detach(); tc.getHelper().visible = false; host.view.render(); return; }   // no handle over the edge while a loop is placed
+  if (!cage || !selCount() || S.loop || S.br) { tc.detach(); tc.getHelper().visible = false; host.view.render(); return; }   // no handle over the edge while a loop is placed
   const c = FM.selCenter(cage, S.sel);
   S.pivot.position.set(c[0], c[1], c[2]); S.pivot.rotation.set(0, 0, 0); S.pivot.scale.set(1, 1, 1); S.pivot.updateMatrixWorld(true);
   tc.attach(S.pivot); tc.setMode(S.mode); tc.getHelper().visible = true;
@@ -542,9 +618,10 @@ function finish(host) {
 }
 
 function command(cmd, host) {
-  if (cmd === 'undo' || cmd === 'redo') { clearSel(); loopStop(host, true); return false; }
+  if (cmd === 'undo' || cmd === 'redo') { clearSel(); loopStop(host, true); bridgeStop(host, true); return false; }
   if (!cmd.startsWith('form-')) return false;
   if (cmd !== 'form-loop') loopStop(host, true);
+  if (cmd !== 'form-display') bridgeStop(host, true);
   const c = cmd.slice(5);
   if (PRIMS[c]) { startPrim(host, c); return true; }
   switch (c) {
@@ -629,6 +706,7 @@ function renderPanel(host, box) {
       el('p', { className: 'pc-note' }, t('form.loop.note')),
       el('div', { className: 'pc-actions' }, btn(t('form.loop.cut'), () => { const tt = loopRead(host, inp.value); if (tt !== null) loopCut(host, tt); }, 'pc-btn btn-plot btn-xs-cc is-primary', { loopCut: '' }), btn(t('form.loop.stop'), () => loopStop(host), 'pc-btn btn-line btn-xs-cc', { loopStop: '' })));
   }
+  if (bridgeNow(host)) bridgePanel(host, box, cage, btn);
   // gizmo
   box.append(el('div', { className: 'pc-actions', role: 'group', 'aria-label': t('form.gizmo') },
     ...[['translate', t('form.gizmo.btn.move')], ['rotate', t('form.gizmo.btn.rotate')], ['scale', t('form.gizmo.btn.scale')]].map(([m, l]) => btn(l, () => { S.mode = m; placeGizmo(host); host.renderPanel(); }, S.mode === m ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { gizmo: m }))));
@@ -645,11 +723,7 @@ function renderPanel(host, box) {
     T(t('form.act.loop'), one('edges', 1, t('form.act.loop'), () => loopStart(host)), 'loop'),
     T(t('form.act.point'), one('edges', 1, t('form.act.point'), run(t('form.act.point'), (c) => FM.insertPoint(c, S.sel.edges[0], 0.5))), 'point'),
     T(t('form.act.subdivide'), one('faces', 1, t('form.act.subdivide'), run(t('form.act.subdivide'), (c) => FM.subdivideFaces(c, S.sel.faces))), 'subdivide'),
-    T(t('form.act.bridge'), () => {
-      if (S.sel.faces.length === 2) return edit(host, t('form.act.bridge'), (c) => FM.bridge(c, { face: S.sel.faces[0] }, { face: S.sel.faces[1] }));
-      if (S.sel.edges.length === 2) return edit(host, t('form.act.bridge'), (c) => FM.bridge(c, { edge: S.sel.edges[0] }, { edge: S.sel.edges[1] }));
-      host.status(t('form.bridge.pick'));
-    }, 'bridge'),
+    T(t('form.act.bridge'), () => bridgeStart(host), 'bridge'),
     T(t('form.act.fill'), one('edges', 1, t('form.act.fill'), run(t('form.act.fill'), (c) => FM.fillHole(c, S.sel.edges[0]))), 'fill'),
     T(t('form.act.weld'), () => { const vs = S.sel.verts; if (vs.length < 2) { host.status(t('form.weld.pick')); return; } edit(host, t('form.act.weld'), (c) => FM.weld(c, vs)); }, 'weld'),
     T(t('form.act.flatten'), () => edit(host, t('form.act.flatten'), (c) => FM.flatten(c, S.sel), { keepSel: true }), 'flatten'),
@@ -785,7 +859,7 @@ lazyLabels(registerWorkspace({
   exit(host) {
     if (S.onCam) host.view.controls.removeEventListener('change', S.onCam);
     if (S.tc) { S.tc.detach(); S.tc.dispose(); }
-    loopStop(host, true); S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.symPick = false; S.symTyped = false; S.held = ''; S.host = null; S.drawn = '';
+    loopStop(host, true); S.br = null; S.tc = null; S.pivot = null; S.drag = null; S.faceDots = null; S.symPick = false; S.symTyped = false; S.held = ''; S.host = null; S.drawn = '';
     host.view.controls.enabled = true;
   },
   command,
@@ -796,6 +870,7 @@ lazyLabels(registerWorkspace({
     if (S.tc && (S.tc.axis !== null || S.tc.dragging)) return;
     if (!ev) return;
     if (S.loop && cageOf(host)) { const tt = loopAt(host, ev.clientX, ev.clientY); S.loop.t = tt; loopCut(host, tt); return; }
+    if (bridgeNow(host)) { host.status(t('form.bridge.placing'), true); return; }   // the picks stay while the tube is set
     if (S.faceDots) { faceClick(host, ev.clientX, ev.clientY); return; }
     if (S.symPick) { pickSymFace(host, hit, ev); return; }
     const h = pickCage(host, ev.clientX, ev.clientY);
@@ -811,6 +886,8 @@ lazyLabels(registerWorkspace({
   },
   keydown(ev, host) {
     if (S.loop && ev.key === 'Escape') { loopStop(host); return true; }
+    if (bridgeNow(host) && ev.key === 'Escape') { bridgeStop(host); return true; }
+    if (S.br && ev.key === 'Enter' && !ev.target?.closest?.('button, a, summary, select, [role="button"]')) { bridgeApply(host); return true; }   // Enter on a button or menu works that
     if (S.loop && ev.key === 'Enter') { const tt = S.loop.input ? loopRead(host, S.loop.input.value) : S.loop.t; if (tt !== null) loopCut(host, tt); return true; }
     if (S.symPick && ev.key === 'Escape') { S.symPick = false; host.status(t('form.sym.stopped')); host.renderPanel(); return true; }
     if (S.faceDots) {

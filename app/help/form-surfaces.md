@@ -42,11 +42,23 @@ The **Modify** buttons in the panel work on the selection:
 | {{ui:Edge loop}} / Insert edge loop | Splits the ring of four-sided faces that crosses the picked edge. Pick an edge, press the tool, then place the loop (see below). Press {{key:Enter}} at once to cut halfway. More loops give tighter curves. |
 | Insert point | Adds a corner in the middle of the picked edge. |
 | Subdivide | Splits each picked face into four-sided faces around its middle. |
-| Bridge | Joins two picked faces, or two openings (pick one open edge on each), with a tube of faces. Both need the same number of edges. |
+| Bridge | Joins two picked faces, or two openings (pick one open edge on each), with a tube of faces. A panel opens first (see "Set a bridge"). |
 | Fill hole | Closes the opening through the picked open edge with one face. |
 | Weld | Merges the picked corners into one, at their middle. |
 | Flatten | Moves the picked corners onto the plane that fits them best. |
 | Delete | Removes the picked faces, edges (two faces merge) or corners. |
+
+### Set a bridge
+
+The tube is shown while you set it in the right panel, and nothing changes until you join it.
+
+- **Segments**: how many rows of faces run along the tube.
+- **Twist**: turns which point of one opening meets which point of the other, one point at a time. At 0 they are paired the shortest way. With symmetry on, that is the shortest way whose joins do not run in the mirror, and a Twist that would put a face of the tube in the mirror is refused.
+- **Blend**: how far the tube leaves each opening straight on, square to it, before it curves across. Between two sides of a body that face well apart, such as the top of a box and its bottom or its side, it leaves inwards and runs through the body. With symmetry on it keeps to its own side of the mirror. It needs two segments or more.
+- The two openings may have different numbers of edges. The tube then has triangles to make up the difference, spread evenly round it.
+- With symmetry on, two openings on the mirror (a hole across it, or a face with an edge on it) are not paired the shortest way: they are joined half to half, from the mirror back to it, and the mirror makes the other half. **Twist** must then be 0. A hole across the mirror needs its partner on the mirror too.
+
+Press {{ui:Bridge}} or {{key:Enter}} to join, or {{key:Esc}} to leave.
 
 ## Sharp edges, symmetry and display
 
