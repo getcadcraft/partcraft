@@ -18,7 +18,8 @@
  *     end plates, `over` past the section's box on every side (or a width and height centred on it), drilled with a grid of round holes
  *     (`edge` = hole centre to plate edge); the member is shortened by `t` at a plated end; a plated end gets no cap; mitred, butt or
  *     coped ends are skipped (listed in info.plates.skipped); a T end's plate sits between the member and the face of the other.
- *   cutList(info) → rows [{ kind: 'member'|'cap'|'gusset'|'plate', section, length, angles: [a0, a1], ends: [kind0, kind1], qty, items }]
+ *   jointPlates (MW.1743): null | { t, reach, margin, radius, side, all, over } — a flat plate at each joint of three or more members (joint-plate.js)
+ *   cutList(info) → rows [{ kind: 'member'|'cap'|'gusset'|'plate'|'joint', section, length, angles: [a0, a1], ends: [kind0, kind1], qty, items }]
  *   cutListCsv(rows, labels) → CSV text (formula cells escaped)
  */
 import * as V from './vec.js';
@@ -26,6 +27,7 @@ import { byId, pointXY } from './sketch.js';
 import { findSection, outline, displayName, FAMILIES, familyRows } from './shapes/sections.js';
 import { SLOT_FAMILY, SLOT_SIZES, findSlot, isSlot, slotOutline, slotSizeText } from './slotted.js';
 import { slotFrame, slotRows, nodeKey } from './slot-frame.js';
+import { jointPlates, samePlate, JOINT_SIDES, MAX_JOINT_OVERRIDES } from './joint-plate.js';   // MW.1743
 import { registerParamField } from './params-part.js';
 import * as MF from './meshfaces.js';
 import { t } from './i18n.js';
@@ -50,6 +52,9 @@ for (const [field, key, min] of [['plateT', 'weld.param.plate_t', 0.1], ['plateO
   registerParamField('member', field, { get label() { return t(key); }, kind: 'length', min, max: 1e5 });
 }
 registerParamField('member', 'rotate', { get label() { return t('weld.param.rotate'); }, kind: 'angle', min: -360, max: 360 });
+for (const [field, key, min, max] of [['jointT', 'weld.param.joint_t', 0.1, 1000], ['jointReach', 'weld.param.joint_reach', 1, 1e5], ['jointMargin', 'weld.param.joint_margin', 0, 1e4], ['jointRadius', 'weld.param.joint_radius', 0, 1e4]]) {   // MW.1743
+  registerParamField('member', field, { get label() { return t(key); }, kind: 'length', min, max });
+}
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -79,11 +84,17 @@ export function readMember(f, g, c) {
     && (q.ends == null || (Array.isArray(q.ends) && q.ends.length <= 2 * MAX_SEGS && q.ends.every((x) => x && Number.isInteger(x.seg) && x.seg >= 0 && x.seg < f.segs.length && (x.end === 0 || x.end === 1))))
     && (q.holes == null || (typeof q.holes === 'object' && Number.isInteger(q.holes.rows) && q.holes.rows >= 1 && q.holes.rows <= 20 && Number.isInteger(q.holes.cols) && q.holes.cols >= 1 && q.holes.cols <= 20 && num(q.holes.d, 0.1, 1000) && num(q.holes.edge, 0, 1e5)));
   need(pq == null || okPlates(pq), 'model.file.bad.its_plates');
+  const jp = f.jointPlates;
+  const may = (v, lo, hi) => v == null || num(v, lo, hi);
+  const okOwn = ([k, o]) => k.length <= 80 && !!o && typeof o === 'object' && (o.on == null || typeof o.on === 'boolean') && may(o.t, 0.1, 1000) && may(o.reach, 1, 1e5) && may(o.margin, 0, 1e4);
+  need(jp == null || (typeof jp === 'object' && num(jp.t, 0.1, 1000) && num(jp.reach, 1, 1e5) && may(jp.margin, 0, 1e4) && may(jp.radius, 0, 1e4) && JOINT_SIDES.includes(jp.side ?? 'mid')
+    && (jp.over == null || (typeof jp.over === 'object' && Object.keys(jp.over).length <= MAX_JOINT_OVERRIDES && Object.entries(jp.over).every(okOwn)))), 'model.file.bad.its_joint_plates');
   Object.assign(g, {
     segs: f.segs.map((s) => ({ sketch: s.sketch, line: s.line, ...(s.f0 ? { f0: clone(s.f0) } : {}), ...(s.f1 ? { f1: clone(s.f1) } : {}) })), section: memberSection(f.section).name, rotate: f.rotate ?? 0, anchor: f.anchor ?? 'c',
     corner: f.corner ?? 'miter', caps: f.caps ? { t: f.caps.t } : null, gussets: f.gussets ? { size: f.gussets.size, t: f.gussets.t } : null,
   });
   if (pq) g.plates = { t: pq.t, over: typeof pq.over === 'number' ? pq.over : { w: pq.over.w, h: pq.over.h }, where: pq.where ?? 'free', ...(pq.ends && pq.ends.length ? { ends: pq.ends.map((x) => ({ seg: x.seg, end: x.end })) } : {}), holes: pq.holes ? { rows: pq.holes.rows, cols: pq.holes.cols, d: pq.holes.d, edge: pq.holes.edge } : null }; else delete g.plates;
+  if (jp) g.jointPlates = { t: jp.t, reach: jp.reach, margin: jp.margin ?? 0, radius: jp.radius ?? 0, side: jp.side ?? 'mid', all: jp.all !== false, over: Object.fromEntries(Object.entries(jp.over || {}).map(([k, o]) => [k, clone({ on: o.on ?? undefined, t: o.t ?? undefined, reach: o.reach ?? undefined, margin: o.margin ?? undefined })])) }; else delete g.jointPlates;
   if (f.solid === true) g.solid = true; else delete g.solid;
   if (f.runs && Object.keys(f.runs).length) g.runs = { ...f.runs }; else delete g.runs;
   if (cn && (cn.all && cn.all !== 'none' || cn.show || (cn.over && Object.keys(cn.over).length))) g.conn = { all: cn.all ?? 'none', over: { ...(cn.over || {}) }, show: !!cn.show }; else delete g.conn;
@@ -94,6 +105,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 export const usesMember = (part) => part.features.some((f) => f.type === 'member');
 /** 0.14 MW.305: a member with end plates (an older PartCraft would build none, so it refuses the file). */
 export const usesMemberPlates = (part) => part.features.some((f) => f.type === 'member' && f.plates);
+/** MW.1743: a member with joint plates (an older PartCraft would drop them, so it refuses the file). */
+export const usesMemberJointPlates = (part) => part.features.some((f) => f.type === 'member' && f.jointPlates);
 /** The sketches a member feature needs. */
 export const memberDeps = (f) => (f.type === 'member' && Array.isArray(f.segs) ? [...new Set(f.segs.map((s) => s.sketch))] : []);
 
@@ -442,6 +455,9 @@ export function memberTools(f, ctx, lib) {
     tools.push({ m: g, op: 'add' });
     gussets.push({ size: s, t: f.gussets.t, angle: Math.acos(Math.max(-1, Math.min(1, V.dot(x, dOut)))) * 180 / Math.PI });
   }
+  // MW.1743: joint plates, a flat plate at each joint of three or more members, or where members land on one that runs through
+  const joint = f.jointPlates ? jointPlates({ f, prof, mem, nodes, tol, M, T, fail: (code, values) => fail(t('weld.err.' + code, values)) }) : null;
+  if (joint) tools.push(...joint.tools);
   // the cut list: each member's length along its line (its long point to long point) and its end cuts
   const members = mem.map((m) => {
     const gm = m.solid.getMesh();
@@ -456,7 +472,7 @@ export function memberTools(f, ctx, lib) {
   return {
     tools,
     count: mem.length,
-    info: { section: p.name, display: memberDisplay(p.name), slot: p.family === SLOT_FAMILY, joints: sf.joints, hardware: sf.hardware, panels: sf.panels, warnings: sf.warnings, w: prof.w, h: prof.h, members, caps: caps.map((c) => ({ ...c, t: f.caps.t, w: prof.w, h: prof.h })), gussets, ...(plateInfo ? { plates: plateInfo } : {}) },
+    info: { section: p.name, display: memberDisplay(p.name), slot: p.family === SLOT_FAMILY, joints: sf.joints, hardware: sf.hardware, panels: sf.panels, warnings: sf.warnings, w: prof.w, h: prof.h, members, caps: caps.map((c) => ({ ...c, t: f.caps.t, w: prof.w, h: prof.h })), gussets, ...(plateInfo ? { plates: plateInfo } : {}), ...(joint ? { jointPlates: joint.info } : {}) },
   };
 }
 
@@ -476,13 +492,19 @@ export function cutList(info) {
   for (const c of info.caps) add(['c', c.t, c.w.toFixed(1), c.h.toFixed(1)].join('|'), { kind: 'cap', section: '', length: 0, t: c.t, w: c.w, h: c.h }, c.member + 1);
   for (const q of info.plates?.items || []) add(['p', q.w.toFixed(1), q.h.toFixed(1), q.t, q.holes ? `${q.holes.rows}x${q.holes.cols}x${q.holes.d}` : ''].join('|'), { kind: 'plate', section: '', length: 0, t: q.t, w: q.w, h: q.h, holes: q.holes }, q.member + 1);
   for (const g of info.gussets) add(['g', g.size, g.t, g.angle.toFixed(1)].join('|'), { kind: 'gusset', section: '', length: 0, t: g.t, size: g.size, angle: g.angle }, 0);
+  const joints = [];   // MW.1743: joint plates, the equal ones on one line
+  for (const q of info.jointPlates?.items || []) {
+    let k = joints.findIndex((x) => samePlate(x, q));
+    if (k < 0) k = joints.push(q) - 1;
+    add('j' + k, { kind: 'joint', section: '', length: 0, t: q.t, radius: q.radius, w: q.w, h: q.h, area: q.area, shape: q.shape }, q.members.map((i) => i + 1).join('+'));
+  }
   return [...rows.values(), ...slotRows(info)];
 }
 
 /** "4 x Ø18": the hole pattern of a plate. */
 export const plateHoles = (h) => `${h.rows * h.cols} x Ø${h.d}`;   // i18n-ignore: a size written into a list and a CSV
 const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-/** CSV of the cut list. labels: { head: [7 column names], member, cap, gusset, square, angle, fit } (the page's words). */
+/** CSV of the cut list. labels: { head: [7 column names], member, cap, gusset, joint, area, square, angle, fit } (the page's words). */
 export function cutListCsv(rows, labels) {
   const out = [labels.head.map(csvCell).join(',')];
   rows.forEach((r, n) => {
@@ -490,6 +512,7 @@ export function cutListCsv(rows, labels) {
     const size = r.kind === 'member' ? r.length.toFixed(1) : r.kind === 'cap' || r.kind === 'panel' || r.kind === 'plate' ? `${(r.w ?? 0).toFixed(1)} x ${(r.h ?? 0).toFixed(1)} x ${r.t}` : r.kind === 'hardware' ? r.size : `${r.size} x ${r.size} x ${r.t}`;   // i18n-ignore: a size written into a CSV
     const work = r.kind === 'member' ? [r.tapped === 2 ? labels.tapped2 : r.tapped === 1 ? labels.tapped1 : '', r.cross?.length ? `${labels.cross} ${r.cross.join(' / ')}` : ''].filter(Boolean) : [];   // i18n-ignore
     if (r.kind === 'plate') { out.push([n + 1, r.qty, labels.plate, '', size, r.holes ? plateHoles(r.holes) : '', r.items.filter(Boolean).join(' ')].map(csvCell).join(',')); return; }
+    if (r.kind === 'joint') { out.push([n + 1, r.qty, labels.joint, '', `${r.w.toFixed(1)} x ${r.h.toFixed(1)} x ${r.t}, ${labels.area} ${Math.round(r.area)} mm2`, '', r.items.join(' ')].map(csvCell).join(',')); return; }   // i18n-ignore: a size written into a CSV
     const ends = r.kind === 'member' ? [r.ends.map((e, k) => (e === 'fit' ? labels.fit : e === 'angle' ? `${r.angles[k]}°` : labels.square)).join(' / '), ...work].join('; ') : '';
     out.push([n + 1, r.qty, labels[r.kind], what, size, ends, r.items.filter(Boolean).join(' ')].map(csvCell).join(','));
   });

@@ -3,7 +3,7 @@ title: Frames from steel sections
 summary: Put steel sections along the lines of one or more sketches to make a welded frame: mitered, butt or coped corners, members cut to fit where they meet, end caps, gussets and a cut list with lengths and end angles.
 section: tasks
 order: 93
-keywords: weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, cut list
+keywords: weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, joint plate, gusset plate, node plate, truss, cut list
 ---
 
 A **Structural member** puts a steel section along every line of the sketches you choose. Draw the frame as lines (each line is one member), then choose the section: the members are built, their corners trimmed and extended, and a cut list says how long to cut each piece and at what angle.
@@ -51,9 +51,22 @@ The first member is the one whose line comes first: lines keep the order they we
 - Thickness, overhang or width and height, hole diameter and edge distance take **parameters** like other fields. End plates are made on steel and EN sections, not on slotted aluminium profile. Not built: plates on mitered ends, matching holes in the other member, bolts, welds, a strength check.
 - A file with end plates opens only in a PartCraft that knows them; files without them are unchanged.
 
+## Joint plates
+
+A **joint plate** is one flat plate that joins the members at a point: where three or more members end at one point, or where members land on one that runs through (a chord with its diagonals, a post on a beam). Two members that only meet at a corner are not a joint here; use **Gussets** for those. Tick **Joint plates**:
+
+- The plate's outline follows the members. Each one is covered for the **Reach along each member** from the joint (less where the member stops sooner), with the **Margin beside each member** on both sides of its section, and the pieces are one plate. A **Corner radius** rounds its inside and outside corners; it can be at most half the width of the narrowest strip (a member's section and both margins) and half the reach, over all the plates.
+- **Plate thickness** and **Plate position**: on the middle plane of the members (the plate passes through them), or against their **+ face** or their **− face**. The + face is the one toward the positive direction of the axis the joint's plane faces most. Where members stand out by different amounts, the plate lies against the one that stands out furthest.
+- **Joints** chooses **Every joint** or **Only the joints ticked**. The panel lists each joint with the numbers of its members; tick or untick a joint, and tick **own sizes** to give it its own thickness, reach and margin.
+- A joint gets no plate when its members do not lie in one plane or are all in one line, or when their strips do not meet (a rotated section held well off its line can do that); the panel says why.
+- Joints close together get separate plates, which can overlap; the panel says which. Shorten the reach there, or give one joint its own sizes.
+- The reach, margin, thickness and corner radius take **parameters** like other fields. A joint's own sizes are typed numbers. A joint is remembered by where it is: if you move it in the sketch, its own settings start again.
+- The plate is a shape in the model and a line in the cut list. It has no holes or welds, the members are not slotted or trimmed for it, and its strength is not checked.
+- A file with joint plates opens only in a PartCraft that knows them; files without them are unchanged.
+
 ## The cut list
 
-The panel lists every piece, with identical pieces grouped: the section, the length (long point to long point, as you would mark it for the saw), how each end is cut (square, an angle from square, or cut to fit), and which members they are. End caps, end plates and gussets are listed with their sizes; an end plate line also shows its hole pattern ("4 x Ø18") and the members it belongs to. {{ui:Save the cut list (CSV)}} saves it for a spreadsheet.
+The panel lists every piece, with identical pieces grouped: the section, the length (long point to long point, as you would mark it for the saw), how each end is cut (square, an angle from square, or cut to fit), and which members they are. End caps, end plates and gussets are listed with their sizes; an end plate line also shows its hole pattern ("4 x Ø18") and the members it belongs to. A joint plate is listed with the smallest rectangle it can be cut from, its thickness and its area; identical plates, mirrored ones too, are one line. {{ui:Save the cut list (CSV)}} saves it for a spreadsheet.
 
 A member cut to fit against a round-cornered tube reaches a little into that tube's corner radius, so its long-point length is a few millimeters more than the gap between the faces.
 
