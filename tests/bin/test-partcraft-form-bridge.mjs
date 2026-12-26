@@ -162,6 +162,15 @@ section('Blend: the tube leaves each opening straight on');
     }
     ok(tried > 0 && worst < 1e-9, `blend keeps a tube through a ${sx}×${sy}×${sz} box inside it (${tried} pairs)`, String(worst));
   }
+  // sides of a twelve-sided cylinder that are exactly 60° apart: every such pair goes through, none left to rounding
+  const drum = F.cylinder(12, 3, 50, 100), apo = 50 * Math.cos(Math.PI / 12);
+  const reach = (p) => Math.max(...Array.from({ length: 12 }, (_, i) => p[0] * Math.cos((i + 0.5) * Math.PI / 6) + p[2] * Math.sin((i + 0.5) * Math.PI / 6)));
+  let out = 0;
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 12; i++) {
+    const made = F.bridge(drum, { face: j * 12 + i }, { face: j * 12 + (i + 2) % 12 }, { segments: 8, blend: 1 });
+    if (made.verts.slice(drum.verts.length).some((p) => reach(p) > apo + 1e-9)) out++;
+  }
+  ok(out === 0, 'faces 60° apart on a cylinder are all treated alike: through it', out + ' of 36 leave it');
 }
 
 section('Symmetry and refusals');
