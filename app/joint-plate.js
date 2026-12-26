@@ -8,7 +8,7 @@
  *   all: every joint gets a plate unless its `over.on` is false; otherwise only the joints with `over.on` true.
  * Each member at a joint is covered for `reach` from the joint (less where the member stops sooner), as wide as its section
  * across the plate's plane plus `margin` on each side. The pieces are one outline; `radius` rounds its corners, and must
- * be no more than half the narrowest of those strips and half the reach, over every plate.
+ * be no more than half the narrowest of those strips, half the reach and half the longest strip of a joint, over every plate.
  * The plate lies on the middle of the members or against one of their faces; 'plus' is the face toward the positive direction
  * of the axis the plane faces most.
  *
@@ -111,12 +111,16 @@ export function smallestRect(loop) {
   return best ? [Math.max(...best), Math.min(...best)] : [0, 0];
 }
 
-/** An outline whatever way it lies: how far each corner (a point where it turns) is from the middle of its area, sorted. */
+/**
+ * An outline whatever way it lies: how far each corner is from the middle of its area, sorted. The union can leave edges a
+ * hundred-millionth long, so points closer than 0.01 mm are one, and a corner is more than 0.01 mm off its neighbours' line.
+ */
 function cornerDistances(loop) {
-  const pts = loop.filter((p, i) => {
-    const a = loop[(i + loop.length - 1) % loop.length], b = loop[(i + 1) % loop.length];
-    const u = [p[0] - a[0], p[1] - a[1]], v = [b[0] - p[0], b[1] - p[1]];
-    return Math.abs(cross2(u, v)) > 1e-6 * Math.hypot(...u) * Math.hypot(...v);
+  const apart = loop.filter((p, i) => { const q = loop[(i + 1) % loop.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.01; });
+  const pts = apart.filter((p, i) => {
+    const a = apart[(i + apart.length - 1) % apart.length], b = apart[(i + 1) % apart.length];
+    const u = [b[0] - a[0], b[1] - a[1]];
+    return Math.abs(cross2([p[0] - a[0], p[1] - a[1]], u)) > 0.01 * Math.hypot(...u);
   });
   let k = 0, x = 0, y = 0;
   pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], c = cross2(p, q); k += c; x += (p[0] + q[0]) * c; y += (p[1] + q[1]) * c; });
@@ -127,7 +131,7 @@ function cornerDistances(loop) {
  * Whether two listed plates are one piece (either may be turned over): the same thickness, corner radius and outline. The
  * outline is compared before rounding, so how the arcs fall into points does not count.
  */
-export const samePlate = (a, b) => Math.abs(a.t - b.t) < 1e-6 && Math.abs(a.radius - b.radius) < 1e-6 && Math.abs(a.shape.area - b.shape.area) <= 1e-6 * a.shape.area + 1e-3
+export const samePlate = (a, b) => Math.abs(a.t - b.t) < 1e-6 && Math.abs(a.radius - b.radius) < 1e-6 && Math.abs(a.shape.area - b.shape.area) <= 1e-4 * a.shape.area + 1
   && a.shape.corners.length === b.shape.corners.length && a.shape.corners.every((v, i) => Math.abs(v - b.shape.corners[i]) <= 0.05);
 
 /** The settings of one joint: the plate's own, with what the joint sets for itself. */
@@ -167,7 +171,8 @@ export function jointPlates(c) {
   }
   // one radius for every plate: it has to fit all of them, so the largest radius named does work
   const radius = jp.radius || 0;
-  const max = plated.reduce((m, p) => p.arms.reduce((k, a) => Math.min(k, (a.hi - a.lo) / 2), Math.min(m, p.s.reach / 2)), Infinity);
+  // (half the longest strip too: where every member at a joint is very short, a larger radius would leave nothing)
+  const max = plated.reduce((m, p) => p.arms.reduce((k, a) => Math.min(k, (a.hi - a.lo) / 2), Math.min(m, p.s.reach / 2, Math.max(...p.arms.map((a) => a.r)) / 2)), Infinity);
   if (radius > max + 1e-9) fail('joint_radius', { r: radius, max: Math.floor(max * 10 + 1e-6) / 10 });
   const r = Math.min(radius, max - 1e-3);   // a strip exactly twice the radius wide would vanish when it is shrunk
   for (const p of plated) {

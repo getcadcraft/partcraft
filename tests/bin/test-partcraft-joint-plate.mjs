@@ -115,6 +115,16 @@ ok(build(frame(TWO, JP({ radius: 27.4, over: narrow }))).r.status === 'ok', 'and
 const mirrored = build(frame([['front', [[-600, 0, 600, 0], [-300, 0, -300, 250], [-300, 0, -520, 260], [300, 0, 520, 260], [300, 0, 300, 250]]]], JP({ radius: 10 })));
 ok(plates(mirrored.info).length === 2 && jointRows(mirrored.info).length === 1 && jointRows(mirrored.info)[0].qty === 2, 'mirrored rounded plates are one line, quantity 2', JSON.stringify(jointRows(mirrored.info).map((x) => [x.qty, x.area, x.w, x.h])));
 
+// a joint and a turned copy of it, their points rounded to 0.001 mm: still one line
+const turned = build(frame([['front', [[-3000, 0, -2930.552, 120.045], [2896.79, 92.635, 3000, 0], [-3000, 0, -2807.091, 392.32], [3000, 0, 2655.698, 269.416], [2980.426, -218.833, 3000, 0], [-3218.185, -25.816, -3000, 0]]]], JP({ margin: 5, reach: 290.428 }), { section: 'PIPE2STD' }));
+ok(plates(turned.info).length === 2 && jointRows(turned.info).length === 1 && jointRows(turned.info)[0].qty === 2, 'a turned copy with rounded points is the same plate', JSON.stringify(jointRows(turned.info).map((x) => [x.qty, x.area])));
+
+// members shorter than the plate is wide: the radius named still builds
+const stubs = (radius) => build(frame([['front', [[-30, 0, 30, 0], [0, 0, 0, 30]]]], JP({ radius }), { section: 'HSS4X4X1/4' }));
+const tooRound = stubs(100);
+ok(tooRound.r.status !== 'ok' && /most 15\./.test(tooRound.r.message || ''), 'very short members: a smaller largest radius', tooRound.r.message);
+ok(stubs(15).r.status === 'ok', 'and it builds');
+
 // joints close together: their plates overlap, and that is told
 const close = build(frame([['front', [[-600, 0, 600, 0], [-320, 250, -20, 0], [320, 250, 20, 0]]]], JP()));
 ok(plates(close.info).length === 2 && close.info.jointPlates.overlaps.length === 1 && close.info.jointPlates.overlaps[0].join(' | ') === '0,1 | 0,2', 'two overlapping plates are told', JSON.stringify(close.info?.jointPlates?.overlaps));
