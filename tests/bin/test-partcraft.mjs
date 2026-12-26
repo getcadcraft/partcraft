@@ -43,6 +43,7 @@ const K = await import(DEV + 'kernel.js');
 const X = await import(DEV + 'export.js');
 const FA = await import(DEV + 'faces.js');
 const SV = await import(DEV + 'sketchview.js');
+const { readSize } = await import(DEV + 'typed-size.js');
 const F = await import(path.join(REPO, 'tools/partcraft-test/fixtures.mjs'));
 const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module();
@@ -337,7 +338,8 @@ section('sketch: dragging, fillet, profiles');
   S.addRect(sk3, [0, 0], [40, 40]); S.addCircle(sk3, [20, 20], 5);
   const pr = S.profile(sk3, 64);
   ok(!pr.error && pr.loops.length === 2, 'rectangle with a circle inside → two loops (outer + hole)');
-  ok(SV.parseNumber('25.4') === 25.4 && SV.parseNumber('⌀12') === 12 && SV.parseNumber('R3') === 3 && SV.parseNumber('1e2') === 100 && SV.parseNumber('2+2') === null && SV.parseNumber('') === null, 'typed values: plain numbers (⌀/R prefixes allowed), no expressions');
+  const num = (text) => { const r = readSize(text); return r.ok ? r.value : null; };
+  ok(num('25.4') === 25.4 && num('⌀12') === 12 && num('R3') === 3 && num('1e2') === 100 && num('2+2') === 4 && num('') === null && num('2,5') === null, 'typed values: numbers (⌀/R prefixes allowed) and sums; the reader itself takes a point only');
 }
 {
   // dimension-tool choice: label position decides aligned / horizontal / vertical
