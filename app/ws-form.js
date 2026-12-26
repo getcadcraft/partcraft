@@ -184,7 +184,10 @@ function bridgeStart(host) {
   const cage = cageOf(host), picks = bridgePicks();
   if (!picks) { host.status(t('form.bridge.pick')); return; }
   const br = { a: picks[0], b: picks[1], segments: S.brRows, twist: 0, blend: S.brBlend, cage: JSON.stringify(cage), sel: JSON.stringify(S.sel), input: null };
-  try { bridged(cage, br); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: e.message })); return; }
+  // a pair that one row cannot join (some on neighbouring sides of a box) may join with two: the panel opens on that then
+  let why = null;
+  for (const segments of [S.brRows, 2]) { br.segments = segments; try { bridged(cage, br); why = null; break; } catch (e) { why ??= e; } }
+  if (why) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: why.message })); return; }
   loopStop(host, true);
   S.br = br;
   host.renderPanel();

@@ -1232,7 +1232,8 @@ function mirrorRun(f, loop) {
  * or inwards from both where each has the other behind it and they face 60° apart or more (a tube through the body).
  * With symmetry it keeps to its side of the mirror. Two openings on the mirror (a hole across it, a face with an edge
  * on it) are joined half to half, from the mirror back to it, and the mirror makes the other half: Twist is refused
- * there, and so is a hole across the mirror with a partner that is not on it.
+ * there, and so are a hole across the mirror with a partner that is not on it and openings that would need a face of
+ * the tube in the mirror itself.
  */
 export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
@@ -1254,14 +1255,23 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
     const [lead, met] = pb.length > pa.length ? [pb, pa] : [pa, pb];
     const n = lead.length - (half ? 1 : 0), m = met.length - (half ? 1 : 0);   // edges
     const back = half ? [...met].reverse() : null;   // a chain is met from the other end: the two ends on the mirror pair up
-    const at = (k) => (half ? back[k] : met[k % m]);
+    let turn = 0;   // the point the other loop is counted from
+    const at = (k) => (half ? back[k] : met[(k + turn) % m]);
     const along = (o, i) => (half ? (i * m) / n : ((((o - i) * m) / n) % m + m) % m);   // where the lead's point i lands, counted in the other's edges
     const onMet = (o, i) => { const u = along(o, i), k = Math.min(Math.floor(u), m - 1); return lerp(f.verts[at(k)], f.verts[at(k + 1)], u - k); };
     const meets = (o, i) => at(Math.floor(along(o, i) + 0.5));   // the point of the other loop it is joined to
     let o = 0;
     if (!half) {
-      let bd = Infinity;
-      for (let k = 0; k < n; k++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[lead[i]], f.verts[meets(k, i)])) ** 2; if (d < bd) { bd = d; o = k; } }
+      // the shortest way: each turn of the leading loop and, with unequal counts, each point the other is counted from
+      // (else where the triangles fall on it would hang on which of its edges was picked)
+      let bd = Infinity, bt = 0;
+      for (let t = 0; t < (n === m ? 1 : m); t++) {
+        turn = t;
+        let td = Infinity, tk = 0;
+        for (let k = 0; k < n; k++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[lead[i]], f.verts[meets(k, i)])) ** 2; if (d < td) { td = d; tk = k; } }
+        if (td < bd * (1 - 1e-9)) { bd = td; bt = t; o = tk; }
+      }
+      turn = bt;
       o += Math.round(twist) || 0;
     }
     const segs = Math.max(1, Math.min(32, Math.round(segments)));
@@ -1296,6 +1306,8 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
       const i1 = (i + 1) % lead.length, p = meets(o, i), q = meets(o, i1);
       f.faces.push(p === q ? [last[i], last[i1], p] : [last[i], last[i1], q, p]);
     }
+    // resym drops a face that lies in the mirror, and its image with it: a tube that needs one would pinch the cage there
+    if (mirror && f.faces.slice(-segs * n).some((g) => planeDist(mirror, avg(g.map((v) => f.verts[v]))) * f.sym.side <= seam)) fail('form.err.bridge_mirror_shape');
     return compact(f);
   });
 }

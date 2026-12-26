@@ -102,6 +102,21 @@ for (const [n, triangles] of [[8, 4], [6, 2], [7, 3]]) {
   const all = [-4, -3, -2, -1, 0, 1, 2, 3].map(spans);
   ok(all.every((d) => spans(0) <= d + 1e-9), 'unequal counts: no twist gives shorter joins than twist 0', all.map((d) => d.toFixed(1)).join(' '));
 }
+{
+  // nor does it hang on where a loop starts: whichever open edge names each hole, the joins are as short (4 and 5 edges)
+  const turn = 10 * Math.PI / 180, cyl = F.cylinder(5, 1, 7, 10);
+  const c = join(F.box(1, 1, 1, 10, 10, 10), moved({ ...cyl, verts: cyl.verts.map(([x, y, z]) => [x * Math.cos(turn) + z * Math.sin(turn), y, z * Math.cos(turn) - x * Math.sin(turn)]) }, [0, 30, 0]));
+  const taken = [low(c).face, high(c).face], cage = { ...c, faces: c.faces.filter((_, i) => !taken.includes(i)) };
+  const edgesOf = (i) => c.faces[i].map((v, k) => F.ek(v, c.faces[i][(k + 1) % c.faces[i].length]));
+  const lengths = (r) => {
+    const seen = new Map();
+    for (const f of between(r, 5, 25)) f.forEach((v, i) => { const w = f[(i + 1) % f.length], p = r.verts[v], q = r.verts[w]; if (Math.abs(p[1] - q[1]) > 1) seen.set(F.ek(v, w), p.reduce((s, x, k) => s + (x - q[k]) ** 2, 0)); });
+    return [...seen.values()].reduce((s, d) => s + d, 0);
+  };
+  const got = new Set();
+  for (const a of edgesOf(taken[0])) for (const b of edgesOf(taken[1])) got.add(lengths(F.bridge(cage, { edge: a }, { edge: b })).toFixed(6));
+  ok(got.size === 1, 'unequal counts: any edge of either hole gives the same joins', [...got].join(' '));
+}
 
 section('Openings, named by one open edge each');
 {
@@ -233,6 +248,14 @@ section('Symmetry and refusals');
   const dented = { ...rim, verts: rim.verts.map((p, i) => (i === kept || i === image ? [0, 5, 0] : p)), faces: rim.faces.map((f) => f.map((v) => (v === image ? kept : v))) };
   const back = tried(() => F.bridge(dented, keptAt(dented, 5), keptAt(dented, 25), { segments: 2 }));
   ok(back instanceof Error && back.message === I18n.t('form.err.bridge_mirror_shape'), 'an opening that meets the mirror between its ends is refused', back instanceof Error ? back.message : F.formStats(back).boundary + ' open edges');
+  // two of a face's points on the mirror meet the one the other face has there: the triangle between them would lie in
+  // the mirror and be dropped with its image, which left a cage with no open edge, pinched and a face short
+  const cut = F.setSymmetry(F.box(2, 2, 2, 100, 100, 100), 'x', 0, 1);
+  const peak = F.weld(cut, [hasPoint(cut, [0, 50, 0]), hasPoint(cut, [0, 50, -50])]);
+  const footed = pointOn(pointOn(peak, [0, -50, -50], [50, -50, -50]), [50, -50, -50], [50, -50, 0]);
+  const faceWith = (c, ...pts) => ({ face: c.faces.findIndex((f) => pts.every((p) => f.includes(hasPoint(c, p)))) });
+  const walled = tried(() => F.bridge(footed, faceWith(footed, [25, -50, -50], [50, -50, -25]), faceWith(footed, [0, 50, -25], [50, 50, 0], [50, 50, -50])));
+  ok(walled instanceof Error && walled.message === I18n.t('form.err.bridge_mirror_shape'), 'a tube that needs a face in the mirror is refused', walled instanceof Error ? walled.message : walled.faces.length + ' faces');
   // a hole across the mirror and a face off to one side of it cannot be joined symmetrically
   const apart = without(F.setSymmetry(join(boxAt(0, 0), boxAt(20, 30)), 'x', 0, 1), [2.5, 5, 0]);
   const lone = tried(() => F.bridge(apart, pick(apart, [0, 5, -5], [5, 5, -5]), { face: faceAt(apart, [20, 25, 0]) }, { segments: 4 }));

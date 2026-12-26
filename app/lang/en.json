@@ -20629,7 +20629,7 @@
   "form.err.bridge_gone": "A face to bridge is gone.",
   "form.err.bridge_share": "The two sides share a vertex.",
   "form.err.bridge_mirror": "With symmetry, an opening across the mirror can only be bridged to another opening on the mirror.",
-  "form.err.bridge_mirror_shape": "With symmetry, this opening meets the mirror too often to be bridged.",
+  "form.err.bridge_mirror_shape": "With symmetry, these openings meet the mirror in a way that cannot be bridged.",
   "form.err.bridge_mirror_twist": "With symmetry, Twist must be 0 between two openings on the mirror.",
   "form.err.pick_weld": "Pick two or more vertices to weld.",
   "form.err.pick_crease": "Pick edges to crease.",
