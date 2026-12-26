@@ -1196,13 +1196,13 @@ export function fillHole(form, key) {
 
 /**
  * A point at share t of the way from p to q; `bend` (0–1) draws it towards a curve that leaves p along np and arrives at
- * q against nq. `handle(end, normal, length)` places that curve's control point by an end.
+ * q against nq. `handle(end, normal, length, otherEnd)` places that curve's control point by an end.
  */
 function tubePoint(p, q, np, nq, t, bend, handle) {
   const straight = lerp(p, q, t);
   if (!bend) return straight;
   const h = V.len(V.sub(q, p)) / 3;
-  const ctrl = [p, handle(p, np, h), handle(q, nq, h), q];
+  const ctrl = [p, handle(p, np, h, q), handle(q, nq, h, p), q];
   return lerp(straight, comb(bern(t).map((w, k) => [w, ctrl[k]])), bend);
 }
 
@@ -1212,8 +1212,8 @@ function tubePoint(p, q, np, nq, t, bend, handle) {
  * points. With different numbers of edges the rows have the larger number of points, and the row at the smaller loop
  * has a triangle for each edge of difference, spread evenly round the tube. `blend` (0–1) bends the rows so that the
  * tube leaves each opening straight on, along that opening's normal, before it curves across (from 2 rows up): outwards,
- * or inwards from both where each has the other clearly behind it (a tube through the body). With symmetry it keeps to
- * its side of the mirror, and points on the mirror stay on it.
+ * or inwards from both where each has the other behind it and they face more than 60° apart (a tube through the body).
+ * With symmetry it keeps to its side of the mirror, and points on the mirror stay on it.
  */
 export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
@@ -1238,12 +1238,13 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
     const normalOf = (loop) => V.norm(newell(loop.map((v) => f.verts[v])));
     const across = V.norm(V.sub(avg(met.map((v) => f.verts[v])), avg(lead.map((v) => f.verts[v]))));
     let nl = normalOf(lead), nm = normalOf(met);
-    // how far each opening is turned from the other (-1: straight away). It takes a real angle: a slight tilt must not count
-    const la0 = V.dot(nl, across), lb0 = -V.dot(nm, across);
-    if ((la0 < -0.5 && lb0 < -0.5) || (la0 < -0.05 && lb0 < -0.05 && V.dot(nl, nm) < -0.5)) { nl = V.mul(nl, -1); nm = V.mul(nm, -1); }
+    // through the body: each has the other behind it and they face well apart (much the same way arches over, tilted or not)
+    const inward = V.dot(nl, across) < -1e-6 && -V.dot(nm, across) < -1e-6 && V.dot(nl, nm) < 0.5;
+    if (inward) { nl = V.mul(nl, -1); nm = V.mul(nm, -1); }
     // only the kept side outlives resym: with symmetry a handle stops short of the mirror, and one that starts on it stays in it
     const mirror = f.sym ? symPlane(f.sym) : null, seam = mirror ? 1e-6 * sizeOf(f) : 0;
-    const handle = (p, dir, h) => {
+    const handle = (p, dir, h, other) => {
+      if (inward) h = Math.min(h, Math.max(0, V.dot(dir, V.sub(other, p))));   // no deeper than the other end lies
       if (!mirror) return comb([[1, p], [h, dir]]);
       const d = planeDist(mirror, p) * f.sym.side, toward = -V.dot(dir, mirror.n) * f.sym.side;
       if (Math.abs(d) <= seam) return comb([[1, p], [h, V.norm(V.sub(dir, V.mul(mirror.n, V.dot(dir, mirror.n))))]]);

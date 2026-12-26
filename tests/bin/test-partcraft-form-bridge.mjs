@@ -148,6 +148,20 @@ section('Blend: the tube leaves each opening straight on');
   const tilted = { ...pair, verts: pair.verts.map((p) => (p[1] > 0 && (p[0] === 5 || p[0] === 25) ? [p[0], p[1] + 0.002, p[2]] : p)) };
   const arch = F.bridge(tilted, { face: faceAt(tilted, [0, 5.001, 0]) }, { face: faceAt(tilted, [30, 5.001, 0]) }, { segments: 8, blend: 1 });
   ok(arch.verts.slice(tilted.verts.length).every((p) => p[1] > 5), 'a slight tilt apart does not send the tube into the boxes', String(Math.min(...arch.verts.slice(tilted.verts.length).map((p) => p[1]))));
+  // every pair of faces on two sides of a box, right angles included, and on long and thin ones: blend keeps inside it
+  for (const [nx, ny, nz, sx, sy, sz] of [[2, 2, 2, 100, 100, 100], [4, 1, 1, 200, 10, 10], [4, 1, 2, 200, 4, 40]]) {
+    const b = F.box(nx, ny, nz, sx, sy, sz), half = [sx / 2, sy / 2, sz / 2];
+    const mids = b.faces.map((face) => [0, 1, 2].map((k) => face.reduce((s, v) => s + b.verts[v][k], 0) / face.length));
+    const side = (m) => [0, 1, 2].find((k) => Math.abs(Math.abs(m[k]) - half[k]) < 1e-9) * 2 + (m.some((x, k) => x >= half[k] - 1e-9) ? 1 : 0);
+    let tried = 0, worst = 0;
+    for (let i = 0; i < b.faces.length; i++) for (let j = i + 1; j < b.faces.length; j++) {
+      if (side(mids[i]) === side(mids[j]) || b.faces[i].some((v) => b.faces[j].includes(v))) continue;
+      const made = F.bridge(b, { face: i }, { face: j }, { segments: 8, blend: 1 });
+      for (const p of made.verts) for (let k = 0; k < 3; k++) worst = Math.max(worst, Math.abs(p[k]) - half[k]);
+      tried++;
+    }
+    ok(tried > 0 && worst < 1e-9, `blend keeps a tube through a ${sx}×${sy}×${sz} box inside it (${tried} pairs)`, String(worst));
+  }
 }
 
 section('Symmetry and refusals');
