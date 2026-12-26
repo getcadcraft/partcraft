@@ -52,11 +52,17 @@ A new part starts in the unit you picked last, kept in this browser (or this Stu
 ## What does not change
 
 - Angles stay in degrees and thread sizes keep their standard names.
-- Scripts and G-code keep millimeters, and the assistant's tools take and give millimeters (the part information they read also says which unit and places you see). Measure, drawings and the printed sheets keep their own unit settings; see [Dimension a drawing](topic:drawing-dimensions).
+- Scripts and G-code keep millimeters, and the assistant's tools take and give millimeters (the part information they read also says which unit and places you see); a STEP file they export is in the part's unit, as below. Measure, drawings and the printed sheets keep their own unit settings; see [Dimension a drawing](topic:drawing-dimensions).
 - Mass in the properties stays metric (grams and kilograms).
 - A part drawing keeps its own unit: millimeters, centimeters, meters, decimal feet, inches, feet and inches, or your own unit (offered when the part has one). An assembly drawing stays in millimeters.
-- Exported files (STL, STEP, 3MF, CSV lists) keep millimeters.
+- Exported files (STL, 3MF, CSV lists) keep millimeters. A STEP file is written in the unit of the part or assembly: see below.
 - Parts of an add-on panel, the Simulation workspace and a few notes outside an operation's own panel may still show millimeters.
+
+## STEP files follow the unit
+
+A STEP file names its length unit and holds its numbers in it. A part in inches gives a file that says inches and holds inch values, so the program that opens it shows the numbers you typed; centimeters, meters and decimal feet work the same way. Feet and inches is written in inches. A part in a unit of your own is written in millimeters, and so is the STEP file a saved web page writes.
+
+To keep millimeters in every STEP file, tick **Write STEP files in millimeters** in Settings. From the command line, `partcraft build` and `cadcraft convert` take `--step-mm`. STEP for SolidWorks is a STEP file and follows the same rule. IGES, FreeCAD, Fusion, Rhino, USD and SolidWorks part files are not changed by any of this.
 
 ## Manufacture follows the unit
 

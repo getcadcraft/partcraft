@@ -80,9 +80,9 @@ The {{ui:Export}} menu writes other formats. Each is a download, named after the
 |---|---|---|
 | {{ui:STL, for 3D printing}} | `<name>.stl` | Binary STL of the solid's triangles, millimeters, **Z up** |
 | {{ui:3MF, for 3D printing}} | `<name>.3mf` | 3MF with the solid as one object, millimeters, **Z up** |
-| {{ui:STEP AP242 (exact solid)}} | `<name>.step` | One exact solid, millimeters, Z up: round faces as true cylinders, cones, spheres and tori. The STEP to use for other CAD and CAM programs |
+| {{ui:STEP AP242 (exact solid)}} | `<name>.step` | One exact solid, in [the part's unit](topic:part-units#step-files-follow-the-unit), Z up: round faces as true cylinders, cones, spheres and tori. The STEP to use for other CAD and CAM programs |
 | {{ui:STEP AP214 (exact solid)}} | `<name>.step` | The same exact solid in the older AP214 schema |
-| {{ui:STEP (faceted, mesh kernel)}} | `<name>.step` | A solid made of flat faces from the mesh: **round surfaces are many small flat facets**. Millimeters, in PartCraft's own axes (Y up). For a program that refuses the exact file |
+| {{ui:STEP (faceted, mesh kernel)}} | `<name>.step` | A solid made of flat faces from the mesh: **round surfaces are many small flat facets**. In the part's unit, in PartCraft's own axes (Y up). For a program that refuses the exact file |
 | {{ui:DXF of the sketch or flat face}} | `<name> - <sketch>.dxf` or `<name> - face.dxf` | DXF R12. A sketch: lines, arcs, circles and points in the sketch's own coordinates, on layers PROFILE, CONSTRUCTION and POINTS. A picked flat face: its outlines as closed polylines (round edges as their facets) |
 | {{ui:Drawing (PDF): views, section, detail, GD&T}} | `<name> - drawing.pdf` | The A3 drawing sheet: three views, isometric, section and detail if set, overall sizes, GD&T symbols, title block |
 
