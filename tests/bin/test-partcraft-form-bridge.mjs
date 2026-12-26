@@ -139,6 +139,15 @@ section('Blend: the tube leaves each opening straight on');
   const big = F.box(1, 1, 1, 100, 100, 100), top = { face: faceAt(big, [0, 50, 0]) }, bottom = { face: faceAt(big, [0, -50, 0]) };
   const hole = F.bridge(big, top, bottom, { segments: 8 }), bentHole = F.bridge(big, top, bottom, { segments: 8, blend: 1 });
   ok(bentHole.verts.every((p, i) => same(p, hole.verts[i])) && closed(bentHole), 'a tube through the body is not turned outwards by blend', String(Math.max(...bentHole.verts.map((p) => Math.abs(p[1])))));
+  // from the left half of a flat slab's top to the right half of its bottom: still through the body, so blend stays inside
+  const slab = F.box(2, 1, 1, 100, 10, 100);
+  const inside = F.bridge(slab, { face: faceAt(slab, [-25, 5, 0]) }, { face: faceAt(slab, [25, -5, 0]) }, { segments: 8, blend: 1 });
+  ok(inside.verts.every((p) => Math.abs(p[1]) < 5 + 1e-9) && closed(inside), 'offset openings on opposite sides: blend stays inside the slab', String(Math.max(...inside.verts.map((p) => Math.abs(p[1])))));
+  // two tops tilted a hundredth of a degree away from each other still arch over: only a real angle turns a tube inwards
+  const pair = join(F.box(1, 1, 1, 10, 10, 10), moved(F.box(1, 1, 1, 10, 10, 10), [30, 0, 0]));
+  const tilted = { ...pair, verts: pair.verts.map((p) => (p[1] > 0 && (p[0] === 5 || p[0] === 25) ? [p[0], p[1] + 0.002, p[2]] : p)) };
+  const arch = F.bridge(tilted, { face: faceAt(tilted, [0, 5.001, 0]) }, { face: faceAt(tilted, [30, 5.001, 0]) }, { segments: 8, blend: 1 });
+  ok(arch.verts.slice(tilted.verts.length).every((p) => p[1] > 5), 'a slight tilt apart does not send the tube into the boxes', String(Math.min(...arch.verts.slice(tilted.verts.length).map((p) => p[1]))));
 }
 
 section('Symmetry and refusals');
@@ -154,6 +163,11 @@ section('Symmetry and refusals');
   const near = F.setSymmetry(join(boxAt(10, 0), boxAt(10, 40), boxAt(-10, 0)), 'x', 0, 1);
   const bent = F.bridge(near, { face: faceAt(near, [5, 0, 0]) }, { face: faceAt(near, [5, 40, 0]) }, { segments: 8, blend: 1 });
   ok(bent.faces.length === 84 && closed(bent) && bent.verts.every((p) => Math.abs(p[0]) > 1), 'with blend the tube stops short of the mirror and stays whole', bent.faces.length + ' faces, ' + F.formStats(bent).boundary + ' open edges');
+  // openings that touch the mirror and lean away from it (a raised ridge): the seam stays on the mirror, so no inner wall is left
+  const two = join(F.box(2, 1, 1, 20, 10, 10), moved(F.box(2, 1, 1, 20, 10, 10), [0, 20, 0]));
+  const ridge = F.setSymmetry({ ...two, verts: two.verts.map((p) => (p[0] === 0 && p[1] === 5 ? [0, 5.5, p[2]] : p)) }, 'x', 0, 1);
+  const seamed = F.bridge(ridge, { face: faceAt(ridge, [5, 5.25, 0]) }, { face: faceAt(ridge, [5, 15, 0]) }, { segments: 8, blend: 1 });
+  ok(seamed.faces.length === 64 && closed(seamed), 'openings on the mirror: blend leaves no wall along it', seamed.faces.length + ' faces');
   const box = F.box(1, 1, 1, 10, 10, 10);
   const e = tried(() => F.bridge(box, { face: 0 }, { face: box.faces.findIndex((f, i) => i && f.some((v) => box.faces[0].includes(v))) }));
   ok(e instanceof Error && e.message === I18n.t('form.err.bridge_share'), 'two sides that share a point are still refused', String(e.message));

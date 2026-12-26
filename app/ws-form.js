@@ -121,7 +121,7 @@ function loopStart(host) {
   if (!S.sel.edges.length) { host.status(t('form.loop.pick')); return; }
   const key = S.sel.edges[0];
   try { FM.loopPreview(cageOf(host), key, 0.5); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.loop'), msg: e.message })); return; }
-  loopStop(host, true); S.br = null;
+  loopStop(host, true); bridgeStop(host, true);
   S.loop = { key, t: 0.5, input: null, pct: null };
   placeGizmo(host);
   host.view.canvas.addEventListener('pointermove', onLoopMove);
@@ -194,7 +194,8 @@ function bridgeStart(host) {
 function bridgeStop(host, quiet = false) {
   if (!S.br) return;
   S.br = null;
-  if (!quiet) { host.renderPanel(); host.status(t('form.bridge.stopped')); }
+  draw(host); host.renderPanel();   // the preview and the panel go with it, whatever runs next
+  if (!quiet) host.status(t('form.bridge.stopped'));
 }
 /** Join with what the panel shows, as one undo step. */
 function bridgeApply(host) {
@@ -305,7 +306,7 @@ function pickSymFace(host, hit, ev) {
 /** The Symmetry list's choice. */
 function chooseSym(host, v) {
   S.symPick = false; S.symTyped = false;
-  if (S.br) { bridgeStop(host, true); host.renderPanel(); }   // a bridge being set would take the face pick's click
+  bridgeStop(host, true);   // a bridge being set would take the face pick's click
   const cage = cageOf(host);
   if (!v) { edit(host, t('form.sym.off'), (c) => FM.clearSymmetry(c)); S.held = ''; return; }
   if (v === 'x' || v === 'y' || v === 'z') { const n = [0, 0, 0]; n['xyz'.indexOf(v)] = 1; mirrorAbout(host, [0, 0, 0], n); return; }
@@ -617,7 +618,7 @@ function command(cmd, host) {
   if (cmd === 'undo' || cmd === 'redo') { clearSel(); loopStop(host, true); bridgeStop(host, true); return false; }
   if (!cmd.startsWith('form-')) return false;
   if (cmd !== 'form-loop') loopStop(host, true);
-  if (cmd !== 'form-display' && S.br) { bridgeStop(host, true); host.renderPanel(); }
+  if (cmd !== 'form-display') bridgeStop(host, true);
   const c = cmd.slice(5);
   if (PRIMS[c]) { startPrim(host, c); return true; }
   switch (c) {

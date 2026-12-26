@@ -1196,13 +1196,13 @@ export function fillHole(form, key) {
 
 /**
  * A point at share t of the way from p to q; `bend` (0–1) draws it towards a curve that leaves p along np and arrives at
- * q against nq. `room(point, along)` caps how far that curve's handle may reach from an end.
+ * q against nq. `handle(end, normal, length)` places that curve's control point by an end.
  */
-function tubePoint(p, q, np, nq, t, bend, room) {
+function tubePoint(p, q, np, nq, t, bend, handle) {
   const straight = lerp(p, q, t);
   if (!bend) return straight;
   const h = V.len(V.sub(q, p)) / 3;
-  const ctrl = [p, comb([[1, p], [Math.min(h, room(p, np)), np]]), comb([[1, q], [Math.min(h, room(q, nq)), nq]]), q];
+  const ctrl = [p, handle(p, np, h), handle(q, nq, h), q];
   return lerp(straight, comb(bern(t).map((w, k) => [w, ctrl[k]])), bend);
 }
 
@@ -1212,7 +1212,8 @@ function tubePoint(p, q, np, nq, t, bend, room) {
  * points. With different numbers of edges the rows have the larger number of points, and the row at the smaller loop
  * has a triangle for each edge of difference, spread evenly round the tube. `blend` (0–1) bends the rows so that the
  * tube leaves each opening straight on, along that opening's normal, before it curves across (from 2 rows up): outwards,
- * or inwards from both where each lies behind the other (a tube through the body). With symmetry it stops short of the mirror.
+ * or inwards from both where each has the other clearly behind it (a tube through the body). With symmetry it keeps to
+ * its side of the mirror, and points on the mirror stay on it.
  */
 export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
@@ -1235,20 +1236,23 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
     const segs = Math.max(1, Math.min(32, Math.round(segments)));
     const bend = Math.max(0, Math.min(1, blend || 0));
     const normalOf = (loop) => V.norm(newell(loop.map((v) => f.verts[v])));
-    const across = V.sub(avg(met.map((v) => f.verts[v])), avg(lead.map((v) => f.verts[v])));
-    const behind = (nrm, d) => V.dot(nrm, d) < -1e-6 * V.len(d);
+    const across = V.norm(V.sub(avg(met.map((v) => f.verts[v])), avg(lead.map((v) => f.verts[v]))));
     let nl = normalOf(lead), nm = normalOf(met);
-    if (behind(nl, across) && behind(nm, V.mul(across, -1))) { nl = V.mul(nl, -1); nm = V.mul(nm, -1); }
-    // only the kept side outlives resym, so with symmetry no handle may reach the mirror
-    const mirror = f.sym ? symPlane(f.sym) : null;
-    const room = (p, dir) => {
-      const toward = mirror ? -V.dot(dir, mirror.n) * f.sym.side : 0;
-      return toward > 1e-9 ? (0.9 * Math.max(0, planeDist(mirror, p) * f.sym.side)) / toward : Infinity;
+    // how far each opening is turned from the other (-1: straight away). It takes a real angle: a slight tilt must not count
+    const la0 = V.dot(nl, across), lb0 = -V.dot(nm, across);
+    if ((la0 < -0.5 && lb0 < -0.5) || (la0 < -0.05 && lb0 < -0.05 && V.dot(nl, nm) < -0.5)) { nl = V.mul(nl, -1); nm = V.mul(nm, -1); }
+    // only the kept side outlives resym: with symmetry a handle stops short of the mirror, and one that starts on it stays in it
+    const mirror = f.sym ? symPlane(f.sym) : null, seam = mirror ? 1e-6 * sizeOf(f) : 0;
+    const handle = (p, dir, h) => {
+      if (!mirror) return comb([[1, p], [h, dir]]);
+      const d = planeDist(mirror, p) * f.sym.side, toward = -V.dot(dir, mirror.n) * f.sym.side;
+      if (Math.abs(d) <= seam) return comb([[1, p], [h, V.norm(V.sub(dir, V.mul(mirror.n, V.dot(dir, mirror.n))))]]);
+      return comb([[1, p], [toward > 1e-9 ? Math.min(h, (0.9 * Math.max(0, d)) / toward) : h, dir]]);
     };
     const gone = new Set([a.face, b.face].filter((x) => x !== undefined));
     f.faces = f.faces.filter((_, i) => !gone.has(i));
     const rows = [lead];
-    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend, room)); return f.verts.length - 1; }));
+    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend, handle)); return f.verts.length - 1; }));
     for (let r = 0; r + 1 < segs; r++) for (let i = 0; i < n; i++) {
       const i1 = (i + 1) % n;
       f.faces.push([rows[r][i], rows[r][i1], rows[r + 1][i1], rows[r + 1][i]]);
