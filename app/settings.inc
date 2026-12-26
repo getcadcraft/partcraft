@@ -11,6 +11,7 @@
  *             in a sketch two fingers pan)
  *   autorel   add relations while sketching (default on): coincident where a click snaps to a point or a curve,
  *             horizontal / vertical for nearly level lines
+ *   stepMm    (MW.1740, default off) STEP files stay in millimeters instead of the part's or assembly's unit (step-unit.js)
  *   dimdraw   dimension as you draw (default on; 0.6 PU.1): sizes typed while drawing a line, rectangle, circle or arc become
  *             driving dimensions (sketchview.js dimDraw)
  *   steppreview  pointing at a history step shows the part as that step left it (default on with a mouse, off on touch; 0.14 MW.257)
@@ -184,6 +185,12 @@
   <legend><?= Lang::e('ui.settings.typing') ?></legend>
   <label class="shell-check"><input type="checkbox" name="pcDecimalComma"> <?= Lang::e('ui.settings.decimal_comma') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.decimal_comma.hint') ?></p>
+</fieldset>
+<?php /* MW.1740: step-unit.js */ ?>
+<fieldset data-sec-group="edit" class="shell-set">
+  <legend><?= Lang::e('ui.settings.stepmm') ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcStepMm"> <?= Lang::e('ui.settings.stepmm.label') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.stepmm.hint') ?></p>
 </fieldset>
 <fieldset data-sec-group="edit" class="shell-set" data-pc-markmenu>
   <legend><?= Lang::e('ui.settings.markmenu') ?></legend>

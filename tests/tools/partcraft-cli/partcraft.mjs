@@ -14,6 +14,7 @@
  *                       [--set k=v …] [--upto <feature>] [--table t.csv --out-dir <dir> [--format step]]
  *                       with --table, each row is checked against the part's rules and breaches are printed; set and off
  *                       rules are applied; --strict-rules makes a row that breaks a rule fail instead of being built
+ *                       A .step or .stp is written in the part's unit (mm, cm, m, ft or in); --step-mm keeps millimeters
  *   partcraft variants  <part> --out-dir <dir> | --zip <f.zip>   the variant pack: every configuration (or --only "A,B") as
  *                       STEP, IFC, DWG and a preview, a variants table (CSV + JSON) and a LibraryCraft item with the variants
  *                       [--formats step,ifc,dwg,preview] [--no-item]
@@ -83,6 +84,7 @@ const EX = await import(DEV + 'expect.js');   // 0.13 MW.52
 const S = await import(DEV + 'sketch.js');
 const { solveSketch } = await import(DEV + 'solver.js');
 const { literal, formatNumber } = await import(DEV + 'expr.js');
+const SU = await import(DEV + 'step-unit.js');   // MW.1740: STEP files in the part's unit
 // the workspaces' study readers (part.js refuses a file whose study data nobody reads): a part with scripts, a simulation, a
 // CAM setup … opens here as in the app (0.5 WL.30 found `run --part` refusing a part with scripts)
 await Promise.all(['ws-script.js', 'ws-simulation.js', 'ws-manufacture.js', 'ws-generative.js', 'ws-form.js'].map((m) => import(DEV + m)));
@@ -110,7 +112,7 @@ function parseArgs(argv) {
       if (v === undefined) throw new Usage(`--${k} needs a value.`);
       if (k === 'set' || k === 'load') opt[k].push(v); else opt[k === 'o' ? 'out' : k] = v;
       if (k === 'out' || k === 'o') opt.outs.push(v);
-    } else if (['json', 'strict', 'end', 'exact', 'chain', 'no-build', 'no-item', 'help', 'h', 'quiet', 'strict-rules', 'no-step', 'no-pictures', 'no-check', 'no-hidden', 'overwrite'].includes(k)) opt[k === 'h' ? 'help' : k] = true;
+    } else if (['json', 'strict', 'end', 'exact', 'chain', 'no-build', 'no-item', 'help', 'h', 'quiet', 'strict-rules', 'no-step', 'no-pictures', 'no-check', 'no-hidden', 'overwrite', 'step-mm'].includes(k)) opt[k === 'h' ? 'help' : k] = true;
     else throw new Usage(`Unknown option --${k}. Try partcraft --help.`);
   }
   return { pos, opt };
@@ -929,8 +931,8 @@ async function writeOutput(part, file, opt, upTo) {
   const X = await import(DEV + 'export.js');
   if (ext === '.step' || ext === '.stp') {
     const exactText = k.step ? await k.step(pt, opt.format === 'ap214' ? 'AP214' : 'AP242') : null;
-    if (exactText !== null) fs.writeFileSync(file, (await import(DEV + 'step-names.js')).nameStepSolids(exactText, pt, r));   // MW.922
-    else { if (!r.mesh) throw new Error('There is no solid to export.'); fs.writeFileSync(file, X.stepFaceted(r.mesh, part.name).text); notes.push('The STEP is faceted (flat triangles), not exact surfaces.'); }
+    if (exactText !== null) fs.writeFileSync(file, SU.inStepUnit((await import(DEV + 'step-names.js')).nameStepSolids(exactText, pt, r), pt));   // MW.922
+    else { if (!r.mesh) throw new Error('There is no solid to export.'); fs.writeFileSync(file, SU.inStepUnit(X.stepFaceted(r.mesh, part.name).text, pt)); notes.push('The STEP is faceted (flat triangles), not exact surfaces.'); }
   } else if (ext === '.3dm') {
     // MW.948: exact surfaces where the kernel knows them (the model the STEP and BREP writers use), else one mesh
     if (!r.mesh) throw new Error('There is no solid to export.');
@@ -1074,6 +1076,7 @@ const HELP = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').match(/\/\*
 // ---------------------------------------------------------------- main
 try {
   const { pos, opt } = parseArgs(process.argv.slice(2));
+  SU.stepUnitPref.keepMm = () => !!opt['step-mm'];   // MW.1740
   JSON_OUT = !!opt.json;
   const cmd = pos.shift();
   if (!cmd || opt.help || cmd === 'help') { process.stdout.write(HELP + '\n'); process.exitCode = cmd || opt.help ? 0 : 2; }

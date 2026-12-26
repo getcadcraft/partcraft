@@ -12,6 +12,7 @@ import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import { newGenStudy, readGenStudy, genJob, MATERIALS, materialOf, autoSize, AUTO_ELEMENTS, LIMITS } from './sim.js';
 import { stlBinary, stepFaceted } from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import * as U from './sim-ui.js';
 import { exactWhy, noExactKernel } from './exact-client.js';
 import { t } from './i18n.js';
@@ -87,7 +88,7 @@ function download(host, kind) {
   if (kind === 'stl') host.downloadBlob(name + '.stl', new Blob([stlBinary(mesh, name)], { type: 'model/stl' }), 'model/stl');
   else {
     const step = stepFaceted(mesh, name).text;
-    if (kind === 'step') host.downloadBlob(name + '.step', new Blob([step], { type: 'model/step' }), 'model/step');
+    if (kind === 'step') host.downloadBlob(name + '.step', new Blob([inStepUnit(step, host.part)], { type: 'model/step' }), 'model/step');
     else {
       const p = host.P.newPart(name.slice(0, 120));
       host.P.addFeature(p, 'import', { file: name + '.step', step, up: 'y' });
