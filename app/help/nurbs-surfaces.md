@@ -321,6 +321,16 @@ Click a line of a list to mark it in the view. **Remove spare knots** takes out 
 - A face of a solid is refused: ungroup the solid first.
 - Picking waits while a surface command is collecting its picks. Curves drawn on the surface earlier and surfaces that meet it are not rebuilt: check the continuity table afterwards.
 
+### Kept moves
+
+(0.16, in the lab) Each **Move** and each drag of an arrow is also kept on the surface, as a list in the **Control net** card, so it can be changed later.
+
+- Type a new distance for a move: the surface is shaped again from the net it had before the first move, with every move made again in order.
+- In PartCraft the distance box takes a formula with the parameters of the part, for example `=width/10`. When a parameter changes, the surface is shaped again and the features built on it, such as a Boundary fill, are built again. Curves and surfaces made from it in this panel are not. A part with such a formula opens only in this version of PartCraft or newer; without one, older versions open it and keep the shape.
+- **Delete** takes one move out. **Bake in** keeps the shape and forgets the moves.
+- Any other change to the shape, such as a rebuild, a knot inserted or the surface stitched into a solid, bakes the list in. Its formulas go with it; **Undo** (or **Redo**) in this panel brings the moves and their formulas back, as long as no parameter has changed since.
+- A list holds at most 200 moves; after that the oldest becomes part of the starting net.
+
 ## Unfold a whole body
 
 **Unfold body** (in the lab; in the Surfaces group) lays the whole body flat for paper, card or sheet: joined pieces with cut lines, fold lines, glue tabs and matching numbers. It reads the built part (PartCraft) or the selected mesh, or everything shown (ModelCraft), in millimeters. Nothing in the model is changed.
