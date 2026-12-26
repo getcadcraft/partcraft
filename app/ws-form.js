@@ -174,15 +174,16 @@ function bridgePicks() {
   return null;
 }
 const bridged = (cage, br) => FM.bridge(cage, br.a, br.b, { segments: br.segments, twist: br.twist, blend: br.blend / 100 });
-/** The bridge being set; dropped when the cage is no longer the one it was started on (the picks would name other things). */
+/** The bridge being set; dropped once the cage or the picks are no longer the ones it was started on. */
 function bridgeNow(host) {
-  if (S.br && S.br.cage !== JSON.stringify(cageOf(host))) S.br = null;
+  if (S.br && S.br.cage !== JSON.stringify(cageOf(host))) S.br = null;   // an edit says itself what it did
+  else if (S.br && S.br.sel !== JSON.stringify(S.sel)) { S.br = null; host.status(t('form.bridge.stopped')); }
   return S.br;
 }
 function bridgeStart(host) {
   const cage = cageOf(host), picks = bridgePicks();
   if (!picks) { host.status(t('form.bridge.pick')); return; }
-  const br = { a: picks[0], b: picks[1], segments: S.brRows, twist: 0, blend: S.brBlend, cage: JSON.stringify(cage), input: null };
+  const br = { a: picks[0], b: picks[1], segments: S.brRows, twist: 0, blend: S.brBlend, cage: JSON.stringify(cage), sel: JSON.stringify(S.sel), input: null };
   try { bridged(cage, br); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: e.message })); return; }
   loopStop(host, true);
   S.br = br;
@@ -213,7 +214,7 @@ function bridgePanel(host, box, cage, btn) {
     i.addEventListener('input', () => { const v = read(); if (v !== null) { br[key] = v; draw(host); } });
     i.addEventListener('change', () => { if (read() === null) { host.status(t('mfg.num.range', { min, max })); i.value = String(br[key]); } });
     i.addEventListener('keydown', (ev) => {
-      ev.stopPropagation();
+      if (!ev.ctrlKey && !ev.metaKey) ev.stopPropagation();   // Ctrl+S and the like still reach the app
       if (ev.key === 'Enter') { ev.preventDefault(); if (read() !== null) bridgeApply(host); }
       else if (ev.key === 'Escape') { ev.preventDefault(); bridgeStop(host); }
     });
@@ -882,7 +883,7 @@ lazyLabels(registerWorkspace({
   keydown(ev, host) {
     if (S.loop && ev.key === 'Escape') { loopStop(host); return true; }
     if (bridgeNow(host) && ev.key === 'Escape') { bridgeStop(host); return true; }
-    if (S.br && ev.key === 'Enter' && !ev.target?.closest?.('button, a, [role="button"]')) { bridgeApply(host); return true; }   // Enter on a button presses that button
+    if (S.br && ev.key === 'Enter' && !ev.target?.closest?.('button, a, summary, select, [role="button"]')) { bridgeApply(host); return true; }   // Enter on a button or menu works that
     if (S.loop && ev.key === 'Enter') { const tt = S.loop.input ? loopRead(host, S.loop.input.value) : S.loop.t; if (tt !== null) loopCut(host, tt); return true; }
     if (S.symPick && ev.key === 'Escape') { S.symPick = false; host.status(t('form.sym.stopped')); host.renderPanel(); return true; }
     if (S.faceDots) {

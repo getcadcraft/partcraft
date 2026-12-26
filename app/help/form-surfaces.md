@@ -54,7 +54,7 @@ The tube is shown while you set it in the right panel, and nothing changes until
 
 - **Segments**: how many rows of faces run along the tube.
 - **Twist**: turns which point of one opening meets which point of the other, one point at a time. At 0 they are paired the shortest way.
-- **Blend**: the tube leaves each opening straight on before it curves across. It needs two segments or more, and does little between openings that already face each other.
+- **Blend**: the tube leaves each opening straight on, square to it, before it curves across. Where it runs through the body, as from the top of a box to its bottom, it leaves inwards. With symmetry on it reaches no further than the mirror. It needs two segments or more. Between two like openings that face each other squarely, with no twist, there is nothing to curve.
 - The two openings may have different numbers of edges. The tube then has triangles to make up the difference, spread evenly round it.
 
 Press {{ui:Bridge}} or {{key:Enter}} to join, or {{key:Esc}} to leave.

@@ -1194,12 +1194,15 @@ export function fillHole(form, key) {
   });
 }
 
-/** A point at share t of the way from p to q; `bend` (0–1) draws it towards a curve that leaves p along np and arrives at q against nq. */
-function tubePoint(p, q, np, nq, t, bend) {
+/**
+ * A point at share t of the way from p to q; `bend` (0–1) draws it towards a curve that leaves p along np and arrives at
+ * q against nq. `room(point, along)` caps how far that curve's handle may reach from an end.
+ */
+function tubePoint(p, q, np, nq, t, bend, room) {
   const straight = lerp(p, q, t);
   if (!bend) return straight;
   const h = V.len(V.sub(q, p)) / 3;
-  const ctrl = [p, comb([[1, p], [h, np]]), comb([[1, q], [h, nq]]), q];
+  const ctrl = [p, comb([[1, p], [Math.min(h, room(p, np)), np]]), comb([[1, q], [Math.min(h, room(q, nq)), nq]]), q];
   return lerp(straight, comb(bern(t).map((w, k) => [w, ctrl[k]])), bend);
 }
 
@@ -1208,7 +1211,8 @@ function tubePoint(p, q, np, nq, t, bend) {
  * The points of one loop meet the points of the other the shortest way, and `twist` turns that pairing by so many
  * points. With different numbers of edges the rows have the larger number of points, and the row at the smaller loop
  * has a triangle for each edge of difference, spread evenly round the tube. `blend` (0–1) bends the rows so that the
- * tube leaves each opening straight on, along that opening's normal, before it curves across (from 2 rows up).
+ * tube leaves each opening straight on, along that opening's normal, before it curves across (from 2 rows up): outwards,
+ * or inwards from both where each lies behind the other (a tube through the body). With symmetry it stops short of the mirror.
  */
 export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
@@ -1224,26 +1228,35 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
     const n = lead.length, m = met.length;
     const along = (o, i) => ((((o - i) * m) / n) % m + m) % m;   // where the lead's point i lands, counted in the other loop's edges
     const onMet = (o, i) => { const u = along(o, i), k = Math.floor(u); return lerp(f.verts[met[k % m]], f.verts[met[(k + 1) % m]], u - k); };
+    const meets = (o, i) => met[Math.floor(along(o, i) + 0.5) % m];   // the point of the other loop it is joined to
     let best = 0, bd = Infinity;
-    for (let o = 0; o < n; o++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[lead[i]], onMet(o, i))) ** 2; if (d < bd) { bd = d; best = o; } }
+    for (let o = 0; o < n; o++) { let d = 0; for (let i = 0; i < n; i++) d += V.len(V.sub(f.verts[lead[i]], f.verts[meets(o, i)])) ** 2; if (d < bd) { bd = d; best = o; } }
     const o = best + (Math.round(twist) || 0);
     const segs = Math.max(1, Math.min(32, Math.round(segments)));
     const bend = Math.max(0, Math.min(1, blend || 0));
-    const outward = (loop) => V.norm(newell(loop.map((v) => f.verts[v])));
-    const nl = outward(lead), nm = outward(met);
+    const normalOf = (loop) => V.norm(newell(loop.map((v) => f.verts[v])));
+    const across = V.sub(avg(met.map((v) => f.verts[v])), avg(lead.map((v) => f.verts[v])));
+    const behind = (nrm, d) => V.dot(nrm, d) < -1e-6 * V.len(d);
+    let nl = normalOf(lead), nm = normalOf(met);
+    if (behind(nl, across) && behind(nm, V.mul(across, -1))) { nl = V.mul(nl, -1); nm = V.mul(nm, -1); }
+    // only the kept side outlives resym, so with symmetry no handle may reach the mirror
+    const mirror = f.sym ? symPlane(f.sym) : null;
+    const room = (p, dir) => {
+      const toward = mirror ? -V.dot(dir, mirror.n) * f.sym.side : 0;
+      return toward > 1e-9 ? (0.9 * Math.max(0, planeDist(mirror, p) * f.sym.side)) / toward : Infinity;
+    };
     const gone = new Set([a.face, b.face].filter((x) => x !== undefined));
     f.faces = f.faces.filter((_, i) => !gone.has(i));
     const rows = [lead];
-    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend)); return f.verts.length - 1; }));
+    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend, room)); return f.verts.length - 1; }));
     for (let r = 0; r + 1 < segs; r++) for (let i = 0; i < n; i++) {
       const i1 = (i + 1) % n;
       f.faces.push([rows[r][i], rows[r][i1], rows[r + 1][i1], rows[r + 1][i]]);
     }
     // the last row reaches the other loop's own points: a triangle where two neighbours meet the same one
     const last = rows[segs - 1];
-    const meets = (i) => met[Math.floor(along(o, i) + 0.5) % m];
     for (let i = 0; i < n; i++) {
-      const i1 = (i + 1) % n, p = meets(i), q = meets(i1);
+      const i1 = (i + 1) % n, p = meets(o, i), q = meets(o, i1);
       f.faces.push(p === q ? [last[i], last[i1], p] : [last[i], last[i1], q, p]);
     }
     return compact(f);

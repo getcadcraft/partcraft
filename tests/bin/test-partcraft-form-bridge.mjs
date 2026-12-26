@@ -90,6 +90,18 @@ for (const [n, triangles] of [[8, 4], [6, 2], [7, 3]]) {
   ok(r.verts.length === c.verts.length + 16 && tube.length === 24 && tube.filter((f) => f.length === 3).length === 4 && closed(r), 'three rows: two rings of eight points, the triangles in the last row', sizes(tube));
   ok(tried(() => (F.patches(r), F.limitMesh(r, 2), true)) === true, 'the smooth surface and its patches are made');
 }
+{
+  // twist 0 is the shortest pairing of the points that are really joined: an eight-sided opening turned by 25 degrees
+  const turn = 25 * Math.PI / 180, cyl = F.cylinder(8, 1, 12, 10);
+  const c = join(F.box(1, 1, 1, 10, 10, 10), moved({ ...cyl, verts: cyl.verts.map(([x, y, z]) => [x * Math.cos(turn) + z * Math.sin(turn), y, z * Math.cos(turn) - x * Math.sin(turn)]) }, [0, 30, 0]));
+  const spans = (twist) => {
+    const r = F.bridge(c, low(c), high(c), { twist }), seen = new Map();
+    for (const f of between(r, 5, 25)) f.forEach((v, i) => { const w = f[(i + 1) % f.length], p = r.verts[v], q = r.verts[w]; if (Math.abs(p[1] - q[1]) > 1) seen.set(F.ek(v, w), p.reduce((s, x, k) => s + (x - q[k]) ** 2, 0)); });
+    return [...seen.values()].reduce((s, d) => s + d, 0);
+  };
+  const all = [-4, -3, -2, -1, 0, 1, 2, 3].map(spans);
+  ok(all.every((d) => spans(0) <= d + 1e-9), 'unequal counts: no twist gives shorter joins than twist 0', all.map((d) => d.toFixed(1)).join(' '));
+}
 
 section('Openings, named by one open edge each');
 {
@@ -123,6 +135,10 @@ section('Blend: the tube leaves each opening straight on');
   const s = boxes();
   const straight = F.bridge(s, low(s), high(s), { segments: 4 }), facing = F.bridge(s, low(s), high(s), { segments: 4, blend: 1 });
   ok(facing.verts.every((p, i) => same(p, straight.verts[i])), 'openings that face each other stay straight');
+  // top to bottom of one box: the tube runs through the body, so blend leaves inwards and nothing folds
+  const big = F.box(1, 1, 1, 100, 100, 100), top = { face: faceAt(big, [0, 50, 0]) }, bottom = { face: faceAt(big, [0, -50, 0]) };
+  const hole = F.bridge(big, top, bottom, { segments: 8 }), bentHole = F.bridge(big, top, bottom, { segments: 8, blend: 1 });
+  ok(bentHole.verts.every((p, i) => same(p, hole.verts[i])) && closed(bentHole), 'a tube through the body is not turned outwards by blend', String(Math.max(...bentHole.verts.map((p) => Math.abs(p[1])))));
 }
 
 section('Symmetry and refusals');
@@ -133,6 +149,11 @@ section('Symmetry and refusals');
   const a = { face: faceAt(c, [20, 5, 0]) }, b = { face: faceAt(c, [20, 25, 0]) };
   const r = F.bridge(c, a, b, { segments: 2 });
   ok(r.verts.every((p) => hasPoint(r, [-p[0], p[1], p[2]]) >= 0) && between(r, 5, 25).length === 32 && closed(r), 'both halves are bridged, mirrored', String(between(r, 5, 25).length));
+  // sides 5 from the mirror and 40 apart: a blend handle of a third of that would cross it, and the far faces would be lost
+  const boxAt = (x, y) => moved(F.box(1, 1, 1, 10, 10, 10), [x, y, 0]);
+  const near = F.setSymmetry(join(boxAt(10, 0), boxAt(10, 40), boxAt(-10, 0)), 'x', 0, 1);
+  const bent = F.bridge(near, { face: faceAt(near, [5, 0, 0]) }, { face: faceAt(near, [5, 40, 0]) }, { segments: 8, blend: 1 });
+  ok(bent.faces.length === 84 && closed(bent) && bent.verts.every((p) => Math.abs(p[0]) > 1), 'with blend the tube stops short of the mirror and stays whole', bent.faces.length + ' faces, ' + F.formStats(bent).boundary + ' open edges');
   const box = F.box(1, 1, 1, 10, 10, 10);
   const e = tried(() => F.bridge(box, { face: 0 }, { face: box.faces.findIndex((f, i) => i && f.some((v) => box.faces[0].includes(v))) }));
   ok(e instanceof Error && e.message === I18n.t('form.err.bridge_share'), 'two sides that share a point are still refused', String(e.message));
