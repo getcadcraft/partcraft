@@ -15,6 +15,7 @@ import * as SUB from './asm-sub.js';
 import * as CP from './asm-couple.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 import { runSlide } from './asm-slide-ui.js';   // 0.16 MW.1034
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { readSize } from './typed-size.js';   // 0.14 MW.164
@@ -202,7 +203,7 @@ export function createAsmLinks(ctx) {
   const values = () => asm().joints.flatMap((j) => A.dofOf(j).map((k) => [j.id + '|' + k, endWords({ joint: j.id, key: k })]));
   const parseEnd = (s) => { const [joint, key] = s.split('|'); return { joint, key }; };
   const camText = (pts) => pts.map((p) => p[0] + ' ' + p[1]).join('\n');
-  const parseCam = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[\s,;]+/).map(Number));
+  const parseCam = (s) => commaRows(s).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[\s,;]+/).map(Number));
 
   /** The inputs for a kind's numbers, writing into `d`. */
   function numberFields(type, d, changed) {
@@ -216,7 +217,7 @@ export function createAsmLinks(ctx) {
       ta.value = d.cam;
       ta.addEventListener('input', () => { d.cam = ta.value; });
       ta.addEventListener('change', () => changed?.('cam', ta.value));
-      out.push(...field(t('asm.couple.cam_table'), ta));
+      out.push(...field(says(t('asm.couple.cam_table')), ta));
       const c = check(t('asm.couple.smooth'), d.smooth, (v) => { d.smooth = v; changed?.('smooth', v); });
       c.dataset.coupleSmooth = '';
       out.push(c);

@@ -10,6 +10,7 @@ import { el } from './ui-util.js';
 import * as SW from './param-sweep.js';
 import { formatNumber } from './expr.js';
 import { t } from './i18n.js';
+import { commaRows, says, shownList } from './decimal-comma.js';   // MW.1746
 import { orderedParams } from './params-groups.js';
 
 const COL = () => ({ volume: t('psweep.col.volume'), mass: t('psweep.col.mass'), area: t('psweep.col.area'), sizeX: t('psweep.col.sizex'), sizeY: t('psweep.col.sizey'), sizeZ: t('psweep.col.sizez'), comX: t('psweep.col.comx'), comY: t('psweep.col.comy'), comZ: t('psweep.col.comz') });
@@ -48,9 +49,9 @@ export function openParamSweep(h) {
     mode.value = had?.mode || 'range';
     const box = (key, value, extra = {}) => el('input', { type: 'text', className: 'pc-input', value, autocomplete: 'off', spellcheck: false, dataset: { [key]: String(n) }, ...extra });
     const start = box('pswStart', had?.start ?? '', { inputMode: 'decimal' }), end = box('pswEnd', had?.end ?? '', { inputMode: 'decimal' });
-    const steps = box('pswSteps', had?.steps || '5', { inputMode: 'numeric' }), list = box('pswList', had?.list ?? '', { placeholder: t('psweep.list_ph'), maxLength: 2000 });
+    const steps = box('pswSteps', had?.steps || '5', { inputMode: 'numeric' }), list = box('pswList', shownList(had?.list), { placeholder: t('psweep.list_ph'), maxLength: 2000 });
     const range = el('div', { className: 'pc-psw-range' }, field(t('psweep.start'), start), field(t('psweep.end'), end), field(t('psweep.steps'), steps));
-    const listBox = el('div', { className: 'pc-psw-range' }, field(t('psweep.list'), list));
+    const listBox = el('div', { className: 'pc-psw-range' }, field(says(t('psweep.list')), list));
     const rest = el('div', { className: 'pc-psw-rest' }, field(t('psweep.mode'), mode), range, listBox);
     const picOf = () => params.find((x) => x.name === sel.value)?.pictures;   // 0.15 MW.690: a picture parameter steps through its drawings
     const picNote = el('p', { className: 'pc-muted', hidden: true, dataset: { pswPictures: String(n) } });
@@ -62,7 +63,7 @@ export function openParamSweep(h) {
     mode.addEventListener('change', () => { sync(); plan(); });
     for (const i of [start, end, steps, list]) i.addEventListener('input', () => plan());
     suggest(); sync();
-    return { row: el('div', { className: 'pc-psw-line' }, field(t(first ? 'psweep.param1' : 'psweep.param2'), sel), rest), spec: () => (sel.value ? { name: sel.value, mode: mode.value, start: start.value, end: end.value, steps: steps.value, list: list.value } : null), inputs: [sel, mode, start, end, steps, list] };
+    return { row: el('div', { className: 'pc-psw-line' }, field(t(first ? 'psweep.param1' : 'psweep.param2'), sel), rest), spec: () => (sel.value ? { name: sel.value, mode: mode.value, start: start.value, end: end.value, steps: steps.value, list: commaRows(list.value) } : null), inputs: [sel, mode, start, end, steps, list] };
   };
 
   const countLine = el('p', { className: 'pc-psw-count', role: 'status', dataset: { pswCount: '' } });

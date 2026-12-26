@@ -12,6 +12,7 @@ import { el } from './ui-util.js';
 import * as CS from './config-scale.js';
 import { rowFromCurrent } from './configs.js';
 import { t } from './i18n.js';
+import { listParts, says } from './decimal-comma.js';   // MW.1746
 import { orderedVars } from './params-groups.js';
 
 const STEPS = ['0', '0.1', '0.5', '1'];
@@ -32,15 +33,18 @@ export async function openScaledSize(h) {
   const modeSel = el('select', { className: 'pc-select', 'aria-label': t('mw378.mode'), dataset: { scaledMode: '' } },
     el('option', { value: 'factor' }, t('mw378.mode.factor')), el('option', { value: 'target' }, t('mw378.mode.target')));
   const input = (key, ph, label, value = '') => el('input', { type: 'text', className: 'pc-input', value, placeholder: ph, 'aria-label': label, spellcheck: false, dataset: { [key]: '' } });
-  const factors = input('scaledFactors', '0.5 0.75 1.5 2', t('mw378.factors'), '0.5 1.5 2');
+  const factorsLabel = says(t('mw378.factors'));
+  const factors = input('scaledFactors', '0.5 0.75 1.5 2', factorsLabel, '0.5 1.5 2');
   const paramSel = el('select', { className: 'pc-select', 'aria-label': t('mw378.param'), dataset: { scaledParam: '' } }, ...scalable.map((n) => el('option', { value: n }, n)));
   const target = input('scaledTarget', '', t('mw378.target'));
+  target.dataset.comma = '';
   const stepSel = el('select', { className: 'pc-select', 'aria-label': t('mw378.round'), dataset: { scaledStep: '' } },
     ...STEPS.map((s) => el('option', { value: s }, s === '0' ? t('mw378.round.none') : s)), el('option', { value: 'typed' }, t('mw378.round.typed')));
   const stepTyped = input('scaledStepTyped', '', t('mw378.round_typed'));
+  stepTyped.dataset.comma = '';
   const pattern = input('scaledPattern', CS.DEFAULT_PATTERN, t('mw378.pattern'), CS.DEFAULT_PATTERN);
   const out = el('div', { className: 'pc-scaled-preview', role: 'status', 'aria-live': 'polite', dataset: { scaledPreview: '' } });
-  const factorRow = el('label', { className: 'pc-field' }, t('mw378.factors'), ' ', factors);
+  const factorRow = el('label', { className: 'pc-field' }, factorsLabel, ' ', factors);
   const targetRow = el('span', { className: 'pc-field', hidden: true }, paramSel, ' = ', target);
 
   let plan = null;
@@ -61,7 +65,7 @@ export async function openScaledSize(h) {
       if (!f.ok) { say(problem(f.error, f.arg)); return; }
       list = [f.factor];
     } else {
-      const f = CS.parseFactors(factors.value);
+      const f = CS.parseFactors(listParts(factors.value).join(' '));
       if (!f.ok) { say(problem(f.error, f.arg)); return; }
       list = f.factors;
     }

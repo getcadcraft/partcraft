@@ -14,6 +14,7 @@ import { PATTERN_LIMITS, cleanPattern, placesOf, parsePlaces } from './cam-patte
 import { KINEMATICS, orientFromVector, toolVector, isTilted, mulMV } from './cam-kin.js';
 import { parsePost } from './cam-postdef.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 import * as PU from './part-units.js';   // 0.15 MW.745: boxes and readouts in the part's unit; stored values and G-code stay millimeters
 import { newTool, KINDS, MATERIALS, speeds, describeTool, validateTool, speedsSource, exportLibrary, readLibrary, mergeTools, savedLibrary, saveToLibrary, removeFromLibrary, savedCribs, saveCrib, renameCrib, deleteCrib, importCrib, CRIB_MAX, profile as toolProfile } from './cam-tools.js';
 import { routerBitsBlock } from './edgeprofile-ui.js';   // 0.15 MW.335
@@ -1701,11 +1702,12 @@ function patternBlock(host, g, st, K) {
     area.style.setProperty('width', '100%');
     area.addEventListener('change', () => {
       if (area.value === typed) return;
-      const r = parsePlaces(PU.isMm() ? area.value : area.value.replace(/-?(\d+(\.\d*)?|\.\d+)/g, (n) => String(Number((Number(n) * PU.perUnit()).toPrecision(15)))));
+      const typedPlaces = commaRows(area.value);   // MW.1746
+      const r = parsePlaces(PU.isMm() ? typedPlaces : typedPlaces.replace(/-?(\d+(\.\d*)?|\.\d+)/g, (n) => String(Number((Number(n) * PU.perUnit()).toPrecision(15)))));
       if (r.line) { host.status(t('mfg.pattern.err.line', { n: r.line }), true); return; }   // the typed text stays, to be put right
       if (JSON.stringify(r.list) !== JSON.stringify(p.list)) change((q) => { q.list = r.list; q.off = []; });
     });
-    g.append(el('p', { className: 'pc-note span' }, PU.words(t('mfg.pattern.typed'))), el('div', { className: 'span' }, area));
+    g.append(el('p', { className: 'pc-note span' }, says(PU.words(t('mfg.pattern.typed')))), el('div', { className: 'span' }, area));
   }
   const order = K.sel([['op', t('mfg.pattern.order_op')], ['place', t('mfg.pattern.order_place')]], p.order, (v) => change((q) => { q.order = v; }));
   order.dataset.mpattern = 'order';

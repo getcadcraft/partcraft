@@ -13,6 +13,7 @@
  */
 import { sketchesOf, loopsOfSketches, defaultSpecs, buildJob, summarize, magnetProblems, resultCsv, fieldColour, ROLES } from './magnet-study.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 
 const KEY = 'partcraft.magnet';
 const M = { specs: {}, picked: null, result: null, sum: null, meta: null, used: null, busy: false, worker: null, view: null };
@@ -81,13 +82,13 @@ export async function openMagnetDialog(ctx) {
       return el('label', { className: 'pc-field-inline' }, el('span', {}, label), inp, unit ? ' ' + unit : '');
     };
     const curve = el('textarea', { className: 'pc-input', rows: 3, placeholder: t('study.mag.ui.curve_ph'), dataset: { magCurve: String(i + 1) } }, s.curve || '');
-    curve.addEventListener('change', () => upd({ curve: curve.value }));
+    curve.addEventListener('change', () => upd({ curve: commaRows(curve.value) }));
     const force = el('input', { type: 'checkbox', checked: !!s.force, dataset: { magForce: String(i + 1) } });
     force.addEventListener('change', () => upd({ force: force.checked }));
     const params = el('span', { className: 'pc-mag-params' });
     const fill = () => {
       const kids = [];
-      if (s.role === 'iron') kids.push(numIn('μr', 'mur', '1'), el('details', {}, el('summary', {}, t('study.mag.ui.curve')), el('p', { className: 'pc-note' }, t('study.mag.ui.curve_note')), curve));
+      if (s.role === 'iron') kids.push(numIn('μr', 'mur', '1'), el('details', {}, el('summary', {}, says(t('study.mag.ui.curve'))), el('p', { className: 'pc-note' }, t('study.mag.ui.curve_note')), curve));
       if (s.role === 'magnet') kids.push(numIn('Br', 'br', '0.01', 'T'), numIn(t('study.mag.ui.angle'), 'angle', '1', '°'), numIn('μr', 'murMag', '0.01'));
       if (s.role === 'coil') kids.push(numIn(t('study.mag.ui.current'), 'current', '1', 'A'));
       if (s.role !== 'air') kids.push(el('label', { className: 'pc-check' }, force, ' ', t('study.mag.ui.force')));
