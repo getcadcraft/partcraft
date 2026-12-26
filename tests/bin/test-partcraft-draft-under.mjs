@@ -267,6 +267,12 @@ section('holes stay open');
   for (const [x, what] of [[0, 'in the middle'], [8, 'breaking out of the side']]) {
     const v = under(cut(lying(15), above, (k) => S.addCircle(k, [x, -20], 3), { depth: 60 }), round);
     ok(v.state.status === 'ok' && v.r.stats.genus === v.before.stats.genus && v.r.stats.bodies === 1 && empty(v.r, [x - 2, 0.01, 18], [x + 2, 30, 22]), `a hole along the pull, ${what}: on down to the plane`, [v.state, v.r.stats, inBox(v.r, [x - 2, 0.01, 18], [x + 2, 30, 22])]);
+    ok(full(v.r, [x + 0.5, 1, 15.5], [x + 1.5, 8, 16]) && full(v.r, [x + 0.5, 1, 24], [x + 1.5, 8, 24.5]), `… and the fill beside it stays`, [inBox(v.r, [x + 0.5, 1, 15.5], [x + 1.5, 8, 16])]);
+  }
+  const plain = added(under(lying(15), round));
+  for (const [y, what] of [[20, 'above the touch line'], [17, 'that dips just under it']]) {   // drilled across: nothing to fill or to close
+    const x = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-20, y], 2), { depth: 60 }), round);
+    ok(x.state.status === 'ok' && near(added(x), plain, 0.5) && x.r.stats.bodies === 1 && empty(x.r, [-30, y - 1, 19], [30, y + 1, 21]), `a hole drilled across ${what}: the fill as without it`, [x.state, x.state.status === 'ok' && added(x), plain]);
   }
   const keyed = cut(lying(15), { kind: 'fixed', n: [0, 0, 1], o: [0, 0, 50] }, (k) => S.addRect(k, [-2, 0], [2, 8]), { depth: 80 });
   const k = under(cut(keyed, above, (c) => S.addCircle(c, [0, -20], 3), { depth: 60 }), round);
@@ -281,6 +287,8 @@ section('holes stay open');
   const outer = build(two.part).faces.filter((x) => x.type === 'cylinder' && Math.abs(x.r - 10) < 1e-6);
   const w = under(two, round, { faces: outer.map((x) => ({ name: x.name, at: x.at })) });
   ok(outer.length === 2 && w.state.status === 'ok' && empty(w.r, [-3, 12, 1], [3, 18, 39]) && empty(w.r, [-3, 37, 1], [3, 43, 39]), 'two tubes picked at once: both bores stay empty', [w.state, inBox(w.r, [-3, 12, 1], [3, 18, 39])]);
+  const pipe = (() => { const sk = S.newSketch(); S.addCircle(sk, [0, 15], 10); S.addCircle(sk, [0, 15], 8); return under(made(sk, 'extrude', { depth: 600 }), (x) => x.type === 'cylinder' && Math.abs(x.r - 10) < 1e-6); })();
+  ok(pipe.state.status === 'ok' && pipe.r.stats.genus === 1 && empty(pipe.r, [-3, 12, 1], [3, 18, 599]), 'a long pipe with a thin wall: its bore is not taken to be covered', pipe.state);
 }
 
 section('cuts in the underside are filled');
@@ -400,6 +408,17 @@ section('ends and sizes');
   ok(bend.state.status === 'ok' && bend.r.stats.genus === 1 && empty(bend.r, [13.5, 14.3, -14.8], [14.8, 15.7, -13.5]) && back < 0.5, 'a pipe elbow is filled, its bore open and its ends clean', [bend.state, bend.r.stats, back]);
 }
 
+{   // a boss drooping out of a leaning wall, its root rounded and dipping under the neutral plane: nothing is added below it
+  const t = Math.PI / 6, n = [0, -Math.sin(t), Math.cos(t)], at = (d) => ({ kind: 'fixed', n, o: n.map((x) => x * d) });
+  const sk = S.newSketch(); S.addRect(sk, [-25, -8], [25, 40]);
+  const o = grow(made(sk, 'extrude', { depth: 5 }, at(-5)), at(-3), circle(0, 8, 6), { depth: 43 });
+  const b = build(o.part), face = b.faces.find((x) => x.type === 'cylinder');
+  const root = b.edges.find((e) => e.faces.includes(face.name) && Math.abs(e.at[1] * n[1] + e.at[2] * n[2]) < 0.5);
+  P.addFeature(o.part, 'fillet', { edges: [{ faces: root.faces, at: root.at }], r: 3 });
+  const x = under(o, (q) => q.type === 'cylinder'), lo = [-40, -40, -20], hi = [40, -0.01, 60];
+  ok(x.state.status === 'ok' && added(x) > 1 && inBox(x.r, lo, hi) - inBox(x.before, lo, hi) < 1e-3, 'nothing is added below the neutral plane', [x.state, inBox(x.r, lo, hi) - inBox(x.before, lo, hi)]);
+}
+
 section('every flat face holds only its own triangles');
 {
   const q = 0.3 * Math.PI / 180;
@@ -414,7 +433,7 @@ section('the file');
 {
   const o = lying(15);
   const { d, r } = under(o, round);
-  ok(P.fileVersion(o.part) === 159 && P.VERSION >= 159, 'a part with such a draft says file version 159', P.fileVersion(o.part));
+  ok(P.fileVersion(o.part) === 160 && P.VERSION >= 160, 'a part with such a draft says file version 160', P.fileVersion(o.part));
   const back = P.readPart(P.toJSON(o.part));
   ok(back.features.at(-1).kind === 'under' && rel(build(back).stats.volume, r.stats.volume, 1e-9), 'the type is saved and builds the same');
   const bad = JSON.parse(P.toJSON(o.part));
@@ -423,7 +442,7 @@ section('the file');
   try { P.readPart(bad); } catch (e) { said = e.message; }
   ok(/draft type is bad/.test(said), 'an unknown type is refused', said);
   delete d.kind;
-  ok(P.fileVersion(o.part) < 159 && !('kind' in JSON.parse(P.toJSON(o.part)).features.at(-1)), 'the Neutral plane type writes no field and keeps its version');
+  ok(P.fileVersion(o.part) < 160 && !('kind' in JSON.parse(P.toJSON(o.part)).features.at(-1)), 'the Neutral plane type writes no field and keeps its version');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

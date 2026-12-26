@@ -406,12 +406,21 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     const lo = from ?? box.min[2] - near, hi = to ?? box.max[2] + near;
     if (!(hi > lo)) return [];
     const outline = ctx.T(ctx.T(ctx.T(flat.project()).simplify(flatTol / 4)).offset(2e-6 * size, 'Miter'));   // off the walls it copies by a hair, so no folds
+    if (!(outline.area() > near * near)) return [];   // seen edge-on, a skin has no outline to draw
     const drawn = ctx.T(ctx.T(ctx.M.Manifold.extrude(outline, hi - lo)).translate([0, 0, lo]));
     return [moved(drawn, (p) => V.add(o, V.add(V.add(V.mul(X, p[0]), V.mul(Y, p[1])), V.mul(Z, p[2]))))];
   };
   const farthest = (solid, d) => { const b = solid.boundingBox(); return Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => V.dot(V.sub([0, 1, 2].map((k) => (i >> k & 1 ? b.max : b.min)[k]), middle), d))); };
   const footprint = (v) => ctx.T(moved(v, (p) => { const q = V.sub(p, middle); return [V.dot(q, X0), V.dot(q, Y0), V.dot(q, pull)]; }).project());
-  const reaches = (room, shape, d) => ctx.T(ctx.T(footprint(room).translate([V.dot(d, X0) * near, V.dot(d, Y0) * near])).subtract(shape)).area() > 0.1 * near * near;
+  /** An outline of footprint() drawn along the pull again, from height lo to hi. */
+  const stood = (outline, lo, hi) => moved(ctx.T(ctx.T(ctx.M.Manifold.extrude(outline, hi - lo)).translate([0, 0, lo])), (p) => V.add(middle, V.add(V.add(V.mul(X0, p[0]), V.mul(Y0, p[1])), V.mul(pull, p[2]))));
+  /** What of a passage lies at the side's outline where that faces d: its mouth there, if it breaks out of the side. */
+  const mouthAt = (column, shape, d) => {
+    const rim = ctx.T(shape.subtract(ctx.T(shape.translate([-V.dot(d, X0) * near, -V.dot(d, Y0) * near])))), at = ctx.T(footprint(column).intersect(rim));
+    if (!(at.area() > 0.1 * near * near)) return null;
+    const part = ctx.T(column.intersect(stood(ctx.T(at.offset(near / 4, 'Miter')), V.dot(V.sub(neutral.o, middle), pull) - 2 * near, farthest(column, pull) + near)));
+    return part.volume() > 0 ? part : null;
+  };
   /** The passages along the pull through `env`: where it is seen right through, each drawn down to the neutral plane at the
    *  outline of what of `env` is outside the part there (the hole's own wall, so that the part's faces stay where they are). */
   const passages = (env, shape) => {
@@ -419,8 +428,7 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     const see = ctx.T(ctx.T(ctx.T(shape.subtract(seen)).offset(-4 * flatTol, 'Miter')).offset(4 * flatTol, 'Miter'));   // no slivers along the outline
     const lo = V.dot(V.sub(neutral.o, middle), pull) - near, hi = farthest(env, pull) + near, outside = ctx.T(env.subtract(ctx.body));
     return see.decompose().map((x) => ctx.T(x)).filter((x) => x.area() > near * near && hi > lo).flatMap((x) => {
-      const drawn = ctx.T(ctx.T(ctx.M.Manifold.extrude(ctx.T(x.offset(hair, 'Miter')), hi - lo)).translate([0, 0, lo]));
-      const through = ctx.T(outside.intersect(moved(drawn, (p) => V.add(middle, V.add(V.add(V.mul(X0, p[0]), V.mul(Y0, p[1])), V.mul(pull, p[2]))))));
+      const through = ctx.T(outside.intersect(stood(ctx.T(x.offset(hair, 'Miter')), lo, hi)));
       return through.volume() > 0 ? shadow(through, [X0, Y0, pull], neutral.o, -near) : [];
     });
   };
@@ -479,7 +487,7 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     // The fill. A ring's is one section turned round its axis; any other is the hull of the side's lower points with the points of
     // the neutral plane that their circles reach. `spread`: [radius, height] of those lower points, for the round walls.
     const normals = axis && !upright ? wallNormals(axis, fc.type === 'cone' ? Math.atan(fc.surf.k) : 0, pull, a) : [];
-    let solid, around, exact, lean = tan, spread = [];   // around: all that lies inside the side itself, to find its rooms
+    let solid, around, exact, clean, lean = tan, spread = [];   // around: all that lies inside the side itself, to find its rooms
     if (ring) {
       const faced = tris.flatMap((q) => {
         const n = normalOf(q), flat = across(n, pull);
@@ -505,13 +513,15 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       solid = (end.trims || []).reduce(behind, revolved(spread));
       const whole = unique(body.points(fi).map(section));
       // facet by facet round the axis: what a cut has taken off the side is then not taken to be inside it
-      const facets = () => {
+      const facets = (by_ = 0) => {
         const by = new Map();
         for (const q of tris) { const i = below(angle(centroid(q))) % meridians.length; if (!by.has(i)) by.set(i, []); by.get(i).push(...q); }
-        return union([...by.values()].map((points) => hull(unique(points))));
+        const drawn = (p) => { const o = outward(p), l = V.len(o); return l > by_ ? V.sub(p, V.mul(o, by_ / l)) : p; };
+        return union([...by.values()].map((points) => hull(unique(points).map(drawn))));
       };
       around = (end.trims || []).reduce(behind, revolved(inward(whole, flatTol)));
-      exact = facets;
+      exact = () => facets();
+      clean = () => facets(flatTol / 8);
     } else {
       // round a sphere or an upright side the circles are thrown through every one of its corners too
       const own = turned ? body.points(fi).filter((p) => V.len(radial(p)) > tol).map(angle) : [];
@@ -534,11 +544,13 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       const mid = middleOf(whole);
       exact = () => hull(whole);
       // drawn in (see inward) and kept within the side's own hull: toward the axis is not inward where the side meets a flat
-      around = ctx.T(hull(whole.map((p) => {
+      const drawn = (by) => ctx.T(hull(whole.map((p) => {
         const o = outward(p), l = V.len(o), along = axis ? V.dot(V.sub(p, mid), axis) : 0;
-        const q = l > flatTol ? V.sub(p, V.mul(o, flatTol / l)) : p;
-        return Math.abs(along) > flatTol ? V.sub(q, V.mul(axis, flatTol * Math.sign(along))) : q;
+        const q = l > by ? V.sub(p, V.mul(o, by / l)) : p;
+        return Math.abs(along) > by ? V.sub(q, V.mul(axis, by * Math.sign(along))) : q;
       })).intersect(exact()));
+      around = drawn(flatTol);
+      clean = () => drawn(flatTol / 8);
       spread = groups.flatMap((g) => g.points.map((p) => [V.len(radial(p)), h(p)]));
     }
     // part of a ring: nothing past its ends (`into`: by so much of a turn short of them)
@@ -563,20 +575,25 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     const short = wedges(1e-4), drawnIn = ring ? rooms.map((x) => without(short, x)) : [];
     const gone = [], filled = [];
     if (rooms.length) {   // taken again from the side's exact shape: its mouths are then on the side itself, no skin over them
-      const env = without(gaps, exact());
+      // by a hair inside: on its own facets the exact shape can leave doubled faces of no volume in a room, which tear the fill
+      const env = without(gaps, clean());
       const shape = footprint(env), columns = passages(env, shape);
       const fall = Math.max(0, ...body.points(fi).map(h)) * lean + near;   // how far the fill can stand out from the side
       for (const column of columns) {
         gone.push(column);
         // one that breaks out of the side is open there all the way down
-        for (const d of sides) if (reaches(column, shape, d)) gone.push(...shadow(column, [pull, V.cross(d, pull), d], middle, undefined, farthest(column, d) + fall));
+        for (const d of sides) {
+          const out = mouthAt(column, shape, d);
+          if (out) gone.push(...shadow(out, [pull, V.cross(d, pull), d], middle, undefined, farthest(out, d) + fall));
+        }
       }
       rooms = roomsIn(columns.length ? ctx.T(env.subtract(union(columns))) : env);
     }
     for (const room of rooms) {
       const floor = against(room, V.mul(pull, -1));
       if (!floor && against(room, pull)) { filled.push(room); continue; }
-      gone.push(room, ...drawnIn.filter((x) => ctx.T(x.intersect(room)).volume() > x.volume() / 2));
+      // that hair further out too, so that no film of fill stays on a mouth
+      gone.push(room, moved(room, (p) => { const o = outward(p), l = V.len(o); return l > 0 ? V.add(p, V.mul(o, flatTol / 4 / l)) : p; }), ...drawnIn.filter((x) => ctx.T(x.intersect(room)).volume() > x.volume() / 2));
       shut.push({ room, outward, face: ref.name });
       // a mouth on a flat end is carried a hair past it, or a skin of no thickness can stay across it
       for (const c of end.cuts) {
@@ -590,6 +607,8 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       solid = union([solid, all, ...shadow(all, [X0, Y0, pull], neutral.o, 0)]);
     }
     if (gone.length) solid = ctx.T(solid.subtract(grown(gone)));
+    // the fill stops at the neutral plane, as what reaches round a root's blend might not
+    if (h(middle) - farthest(solid, V.mul(pull, -1)) < -flatTol) solid = ctx.T(solid.trimByPlane(pull, V.dot(neutral.o, pull) - flatTol / 4));
     if (!(ctx.T(solid.subtract(ctx.body)).volume() > 1e-4 * fc.area)) fail(t('kernel.mesh.draft_under_nothing', { face: ref.name }));
     // the round walls as the surfaces they are: the widest reach (and, for a ring, the innermost) of the lower points, carried down
     let outer = 0, inner = Infinity;
@@ -600,21 +619,29 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     ];
     picked.push({ solid, rooms: gone, face: ref.name, surfaced: (part) => surfaces(part, { cones, normals, caps: end.cuts, radial, pull, a, res, name }) });
   }
-  const total = union(picked.map((side, i) => {   // one side's fill does not close another's rooms; then its faces are named
+  const carved = picked.map((side, i) => {   // one side's fill does not close another's rooms
     const theirs = picked.flatMap((o, j) => (j === i ? [] : o.rooms));
-    const solid = theirs.length ? ctx.T(side.solid.subtract(grown(theirs))) : side.solid;
+    return theirs.length ? ctx.T(side.solid.subtract(grown(theirs))) : side.solid;
+  });
+  // A room that stays open must not have the fill across its mouth: it is drawn outward to see, and what of the fill it then meets
+  // right against itself covers it (farther off, as past the wall of a thin tube, is another matter). A thin skin there is cleared.
+  const all = union(carved), skins = [];
+  for (const { room, outward, face } of shut) {
+    const wide = moved(room, (p) => { const o = outward(p), l = V.len(o); return l > 0 ? V.add(p, V.mul(o, 4 * near / l)) : p; });
+    const over = ctx.T(ctx.T(ctx.T(wide.subtract(room)).subtract(ctx.body)).intersect(all));
+    const against = over.decompose().map((x) => ctx.T(x)).filter((x) => x.volume() > near ** 3 && x.minGap(room, near) < near / 8);
+    const covered = against.reduce((v, x) => v + x.volume(), 0);
+    if (covered > 0.05 * near * Math.cbrt(room.volume()) ** 2) fail(t('kernel.mesh.draft_under_closed', { face }));
+    if (covered > 20 * near ** 3) skins.push(wide);   // cleared clean through, not along the skin itself
+  }
+  const total = union(picked.map((side, i) => {   // then each side's faces are named
+    const solid = skins.length ? ctx.T(carved[i].subtract(grown(skins))) : carved[i];
     const made = side.surfaced(solid);
     walls.push(...made.walls);
     rest.push(...made.rest);
     return solid;
   }));
   const holed = picked.find((o) => o.rooms.length)?.face;
-  // a room that stays open must not have the fill across its mouth: it is drawn outward (past what was cleared above) to see
-  const closed = shut.find(({ room, outward }) => {
-    const wide = moved(room, (p) => { const o = outward(p), l = V.len(o); return l > 0 ? V.add(p, V.mul(o, 4 * near / l)) : p; });
-    return ctx.T(ctx.T(ctx.T(wide.subtract(room)).subtract(ctx.body)).intersect(total)).volume() > 0.05 * near * Math.cbrt(room.volume()) ** 2;
-  });
-  if (closed) fail(t('kernel.mesh.draft_under_closed', { face: closed.face }));
   // a hole or a slot cut through a side can leave the wall across its mouth torn or hanging, or a closed cavity behind it:
   // each shows as a further piece (the fill itself always reaches the side)
   if (holed && pieces(ctx, ctx.T(ctx.body.add(total))).real.length > pieces(ctx, ctx.body).real.length) fail(t('kernel.mesh.draft_under_cut', { face: holed }));

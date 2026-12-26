@@ -49,7 +49,7 @@ export async function runSeparateTests({ ok, section }) {
       const { part, A } = slotted();
       const sep = P.addFeature(part, 'separate', {});
       ok(Array.isArray(sep.bodies) && sep.bodies.length === 0 && sep.name.startsWith('Separate'), `a new step: no bodies = every body, named ${sep.name}`);
-      ok(P.fileVersion(part) === 158 && P.VERSION === 158, 'a file with the step says version 158 (an older build says the file is newer)');
+      ok(P.fileVersion(part) === 158 && P.VERSION >= 158, 'a file with the step says version 158 (an older build says the file is newer)');
       const back = P.readPart(JSON.parse(P.toJSON(part)));
       ok(back.features.at(-1).type === 'separate' && back.features.at(-1).bodies.length === 0, 'the step reads back');
       sep.bodies = [A.id];
