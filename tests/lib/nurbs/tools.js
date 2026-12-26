@@ -43,6 +43,7 @@ import * as AN from './analysis.js';   // MW.349
 import * as FM from './formula.js';   // MW.424
 import * as OS from './onsurface.js';   // MW.755
 import { greville } from './basis.js';   // MW.772
+import * as MV from './moves.js';   // MW.1749
 
 const { fail } = C;
 
@@ -513,10 +514,13 @@ export function run(doc, id, args = {}, env = {}) {
       const s = geo(doc, o.surface, 'surface'), it = D.item(doc, o.surface), hit = B.solidOf(doc, o.surface);
       if (hit) fail('nurbs.err.pole_solid', { id: it.name || it.id, solid: hit.name || hit.id });
       const r = movePoles(s, o.poles, o.dir, o.distance);
-      out = replaced(doc, o.surface, r.surface); report = { poles: r.report }; break;
+      out = replaced(doc, o.surface, r.surface); report = { poles: r.report };
+      if (r.report.distance) out = MV.record(out, o.surface, it, { poles: o.poles, dir: o.dir, distance: r.report.distance }, movedNet);   // MW.1749: kept
+      break;
     }
     default: fail('nurbs.err.no_command', { id });
   }
+  out = MV.tidy(out, movedNet).doc;   // MW.1749: a kept list that is no longer true of its surface is baked in
   const cont = D.continuity(out);
   return { doc: out, ids, report, problems: cont.problems };
 }
@@ -579,6 +583,12 @@ export function poleFrame(s, poles) {
  * → { surface, report: { picked, moved, dir, distance, max (mm, the furthest the surface itself moved, at the same u, v) } }
  */
 export function movePoles(s, poles, dir, distance) {
+  const { surface, groups, moved, distance: d } = movedNet(s, poles, dir, distance);
+  return { surface, report: { picked: groups.reduce((n, g) => n + g.picked.length, 0), moved: moved.length, dir, distance: d, max: maxMove(s, surface, moved) } };
+}
+
+/** The move itself, not measured (MW.1749: a kept move is made again with it, moves.js). → { surface, groups, moved, distance } */
+export function movedNet(s, poles, dir, distance) {
   if (!POLE_DIRS.includes(dir)) fail('nurbs.err.pole_bad');
   const d = Number(distance);
   if (!Number.isFinite(d) || Math.abs(d) > 1e6) fail('nurbs.err.pole_value');
@@ -589,8 +599,7 @@ export function movePoles(s, poles, dir, distance) {
     if (!u) fail('nurbs.err.pole_dir', { dir: dir.toUpperCase() });
     for (const [i, j] of g.members) { cvs[i][j] = V.add(s.cvs[i][j], V.mul(u, d)); moved.push([i, j]); }
   }
-  const surface = { ...s, cvs };
-  return { surface, report: { picked: groups.reduce((n, g) => n + g.picked.length, 0), moved: moved.length, dir, distance: d, max: maxMove(s, surface, moved) } };
+  return { surface: { ...s, cvs }, groups, moved, distance: d };
 }
 
 /** The furthest a point of the surface moved: sampled over the part the moved poles reach, then the best place searched again. */

@@ -6,7 +6,8 @@
  * PartCraft's part file) under one key, or saves it alone as `.ccnurbs` (the same JSON).
  *
  *   { format: 'cadcraft-nurbs', version: 1, unit: 'mm',
- *     items: [{ id, name, kind: 'curve' | 'surface', curve | surface, trim? (surface only: { outer, holes }, trim.js), hidden? }],
+ *     items: [{ id, name, kind: 'curve' | 'surface', curve | surface, trim? (surface only: { outer, holes }, trim.js), moves? (surface
+ *              only: control point moves kept on it, moves.js), hidden? }],
  *     links: [{ a, edgeA, b, edgeB, want: 'G0' | 'G1' | 'G2' }],      (a, b = item ids; edge names as in surface.js)
  *     solids?: [{ id, name, faces: [surface ids], brep? }] }             (0.9 DC.54: solids bounded by the faces, solid.js; the key is
  *                                                                         left out when there are none, so older readers open it.
@@ -28,6 +29,7 @@ import * as T from './trim.js';
 import * as B from './solid.js';
 import * as FM from './formula.js';   // MW.424
 import * as OS from './onsurface.js';   // MW.755
+import * as MV from './moves.js';   // MW.1749
 
 const { fail } = C;
 export const FORMAT = 'cadcraft-nurbs';
@@ -72,7 +74,8 @@ export function cleanDoc(x, caps = CAPS) {
       const key = typeof it.key === 'string' && /^[A-Za-z0-9]{1,40}$/.test(it.key) ? it.key : null;   // 0.15: the mark a host keeps on a surface it refers to (PartCraft's Boundary fill)
       // aka (0.12 KRN.1 phase 3c): the other names a face of a solid answers to (faces that merged into it in a Boolean)
       const aka = Array.isArray(it.aka) ? [...new Set(it.aka.slice(0, 64).map((n) => cleanName(n, caps.name)).filter((n) => n && n !== name))] : [];
-      out.items.push({ id, name, kind: 'surface', surface: s, ...(key ? { key } : {}), ...(trim ? { trim } : {}), ...(aka.length ? { aka } : {}), ...(it.hidden === true ? { hidden: true } : {}) });
+      const moves = it.moves == null ? null : MV.clean(it.moves, s);   // MW.1749
+      out.items.push({ id, name, kind: 'surface', surface: s, ...(key ? { key } : {}), ...(trim ? { trim } : {}), ...(aka.length ? { aka } : {}), ...(moves ? { moves } : {}), ...(it.hidden === true ? { hidden: true } : {}) });
     } else fail('nurbs.err.item', { index: k });
     if (total > caps.cvs) fail('nurbs.err.too_many', { max: caps.cvs });
   });
@@ -119,8 +122,8 @@ export function replace(doc, id, geom) {
   const it = item(doc, id);
   if (!it) fail('nurbs.err.no_item');
   const g = it.kind === 'curve' ? C.cleanCurve(geom) : S.cleanSurface(geom);
-  // MW.424: a curve edited by hand no longer is the formula it was made from
-  return { ...doc, items: doc.items.map((i) => { if (i.id !== id) return i; const c = { ...i, [i.kind]: g }; delete c.formula; delete c.on; return c; }) };
+  // MW.424: a curve edited by hand no longer is the formula it was made from; MW.1749: nor is a surface its kept moves
+  return { ...doc, items: doc.items.map((i) => { if (i.id !== id) return i; const c = { ...i, [i.kind]: g }; delete c.formula; delete c.on; delete c.moves; return c; }) };
 }
 
 /** MW.755: keep on a curve which surface it was drawn on, and the places clicked (onsurface.cleanOn). */

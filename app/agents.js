@@ -172,6 +172,10 @@ export function setParameter(part, name, value) {
   if ((t.min !== undefined && v < t.min) || (t.max !== undefined && v > t.max) || (t.integer && !Number.isInteger(v))) return { ok: false, error: t.label + ' must be ' + (t.integer ? 'a whole number ' : '') + 'between ' + t.min + ' and ' + t.max + '.' };
   const old = t.get();
   t.set(v);
+  if (t.surface) {   // 0.16 MW.1749: a kept control point move shapes its surface again
+    const r = partAdapter.afterApply(part, [key]);
+    if (r.errors.length) return { ok: false, error: r.errors[0].message };
+  }
   if (t.constraint) {
     const f = part.features.find((g) => g.id === t.feature);
     const s = solveSketch(f.sketch);

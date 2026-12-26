@@ -23,6 +23,7 @@ export const NURBS_KEYS = {
   'nurbs.err.pole_value': ['The distance must be a number of at most 1,000,000 mm.', 'Move control points: bad distance.', 'La distancia debe ser un número de 1 000 000 mm como máximo.'],
   'nurbs.err.pole_dir': ['The net has no {dir} direction at that point. Choose another direction.', 'Move control points at a collapsed row. {dir} = U, V or N.', 'La red no tiene dirección {dir} en ese punto. Elija otra dirección.'],
   'nurbs.err.pole_solid': ['“{id}” is a face of the solid “{solid}”: ungroup it first.', 'Move control points refused on a face of a solid.', '«{id}» es una cara del sólido «{solid}»: desagrúpelo primero.'],
+  'nurbs.err.kept_direction': ['At that distance one of the kept moves has no direction. Nothing was changed.', 'Surfaces: changing or deleting a kept control point move, refused.', 'A esa distancia, uno de los movimientos guardados no tiene dirección. No se cambió nada.'],
   'nurbs.err.not_surface': ['That is not a surface.', 'A NURBS surface could not be read.', 'Eso no es una superficie.'],
   'nurbs.err.degree': ['The degree must be a whole number from 1 to {max}.', 'Curve or surface degree out of range.', 'El grado debe ser un número entero de 1 a {max}.'],
   'nurbs.err.cv_count': ['At least {min} control points are needed.', 'Too few control points for the degree.', 'Se necesitan al menos {min} puntos de control.'],

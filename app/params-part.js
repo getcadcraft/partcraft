@@ -7,6 +7,7 @@
  *
  *   Target keys   "<featureId>.<field>"         a feature number from PARAM_FIELDS          f3.depth, f5.count
  *                 "<sketchFeatureId>.<constraintId>"  a sketch dimension (CONSTRAINTS[type].dim)   f1.k7
+ *                 "surfmove:<moveId>"           the distance of a kept control point move of a surface (kept-moves.js, MW.1749)
  *   Labels        what the user sees: "Extrude1 depth", "Sketch1 D3 (distance)" (D-numbers count the sketch's
  *                 dimensions in order, from 1).
  *
@@ -157,6 +158,34 @@ const dimsOf = (sk) => sk.constraints.filter((c) => CONSTRAINTS[c.type]?.dim && 
 const journal = new WeakMap();
 const remember = (doc, key, old) => { let j = journal.get(doc); if (!j) journal.set(doc, (j = new Map())); if (!j.has(key)) j.set(key, old); };
 
+// ---------------------------------------------------------------- kept control point moves of the Surfaces set (0.16 MW.1749)
+// The distance of a move kept on a surface (part.studies.nurbs) is a target "surfmove:<move id>". The targets and the replay are in
+// kept-moves.js, which registers them here when the Surfaces adapter loads it, so this module needs no surface library.
+export const MOVE_KEY = 'surfmove:';
+export const isMoveKey = (k) => typeof k === 'string' && k.startsWith(MOVE_KEY);
+export const hasMoveLinks = (part) => !!part?.params?.links?.some((l) => isMoveKey(l.target));
+let surfaceMoves = null;
+/** { targets(part, out, remember), apply(part, changedKeys, old) → errors, stale(part, study) → [surface names] } */
+export function registerSurfaceMoves(m) { surfaceMoves = m; }
+export const staleMoveSurfaces = (part, study) => surfaceMoves?.stale(part, study) || [];
+/** A part script carries the equation of a kept move beside its move, in the study line. `links`: Map target → expression. */
+export function withEquations(study, links) {
+  const has = (m) => links.has(MOVE_KEY + m.id);
+  if (!study?.items?.some((i) => i.moves?.list.some(has))) return study;
+  const move = (m) => (has(m) ? { ...m, formula: links.get(MOVE_KEY + m.id) } : m);
+  return { ...study, items: study.items.map((i) => (i.moves ? { ...i, moves: { ...i.moves, list: i.moves.list.map(move) } } : i)) };
+}
+/** …and back: the `formula` beside a move of a script's study becomes an equation in `links`. */
+export function liftEquations(study, links) {
+  for (const i of Array.isArray(study?.items) ? study.items : []) {
+    for (const m of Array.isArray(i?.moves?.list) ? i.moves.list : []) {
+      if (m?.formula == null) continue;
+      links.push({ target: MOVE_KEY + m.id, expr: String(m.formula) });
+      delete m.formula;
+    }
+  }
+}
+
 /** Every drivable number of the part (see the header). */
 function targets(part) {
   const out = new Map();
@@ -210,6 +239,7 @@ function targets(part) {
       });
     }
   }
+  surfaceMoves?.targets(part, out, remember);   // 0.16 MW.1749
   return out;
 }
 
@@ -286,6 +316,7 @@ function afterApply(part, changed) {
     solveSketch(f.sketch);
     errors.push({ where: f.name, message: tr('model.params_part.cannot_solve', { name: f.name, values: names.join(', '), n: names.length }) });
   }
+  if (surfaceMoves) errors.push(...surfaceMoves.apply(part, changed, j));   // 0.16 MW.1749: surfaces shaped again from their kept moves
   return { errors };
 }
 
@@ -308,7 +339,10 @@ export const paramTextKeys = (part) => new Set(textTargets(part).keys());   // 0
 
 /** Validate a file's params against the part just read → clean params (or throws). Absent/empty → null. */
 export function readPartParams(raw, part) {
-  const p = readParams(raw, { targetKeys: paramTargetKeys(part), textKeys: paramTextKeys(part) });
+  const targetKeys = paramTargetKeys(part);
+  // 0.16 MW.1749: a kept move can be gone (the surfaces were changed elsewhere): its equation is left out and the part opens
+  const links = surfaceMoves && Array.isArray(raw?.links) ? raw.links.filter((l) => !isMoveKey(l?.target) || targetKeys.has(l.target)) : null;
+  const p = readParams(links ? { ...raw, links } : raw, { targetKeys, textKeys: paramTextKeys(part) });
   return hasParams(p) ? p : null;
 }
 
@@ -336,6 +370,8 @@ export function resolveTarget(part, text) {
   const s = String(text ?? '').trim();
   const all = targets(part);
   if (all.has(s)) return s;
+  const kept = [...all].filter(([, t]) => t.surface && t.label === s);   // MW.1749: a kept move, named as targetName names it
+  if (kept.length) return kept.length === 1 ? kept[0][0] : null;
   const m = /^(.+?)[ .]([A-Za-z][A-Za-z0-9 ]*)$/.exec(s);
   if (!m) return null;
   const [, fname, field] = m;
@@ -355,7 +391,7 @@ export function targetName(part, key, all = targets(part), byId = null) {
   const t = all.get(key);
   if (!t) return key;
   const f = byId ? byId.get(t.feature) : part.features.find((g) => g.id === t.feature);
-  return `${f.name}.${t.field || t.dim}`;
+  return f ? `${f.name}.${t.field || t.dim}` : t.label;   // MW.1749: a kept move belongs to no feature
 }
 
 /** Links whose targets are gone (after deleting features) are dropped → their labels (from before). */

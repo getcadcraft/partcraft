@@ -6,6 +6,8 @@
  * Studio gets its own. What is PartCraft's here, and only here:
  *   - the patch set is kept in the part file as a study (`part.studies.nurbs`, cc-nurbs' doc.js shape; untrusted on the way in: cc-nurbs
  *     cleans it), outside the part's undo like ModelCraft's — the panel has its own Undo / Redo (one step per command);
+ *   - a kept control point move takes an equation for its distance (MW.1749, kept-moves.js): a changed parameter shapes the surface
+ *     again here, and a move that goes takes its equation with it;
  *   - PartCraft works in millimetres, as cc-nurbs does (display scale 1);
  *   - picking in 3D: a click on the view while a command waits for a curve, surface, edge or end (capture phase, before the part's own
  *     picking), and points clicked on the part's faces or, off the part, on the ground plane (y = 0); Enter or a double click ends them;
@@ -39,6 +41,9 @@ import { pointXY, splineCurve } from './sketch.js';   // MW.739: sketch points a
 import * as SP from './sketch-spline.js';
 import { toWorld } from './vec.js';
 import { faceSurface } from './surface-face.js';   // MW.755
+import { followLinks, takeMoves } from './kept-moves.js';   // 0.16 MW.1749: loading it also makes each kept move's distance a parameter target
+import { MOVE_KEY, hasMoveLinks, applyPartParams } from './params-part.js';
+import * as PU from './part-units.js';
 import { hasJoined, curvesKey } from './path-joined.js';   // 0.15
 import { surfacesKey } from './fill-surfaces.js';   // 0.15: Boundary fill
 
@@ -60,7 +65,7 @@ if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', ()
 /** The panel's words: a key that starts with xs. is the add-on's own. */
 const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : t(k, v); };
 
-const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null, edges: [], hints: null, top: null };
+const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null, edges: [], hints: null, top: null, of: null, stash: new Map() };   // of: the part the set was read from; stash: equations of moves that are gone
 
 function ensure(host) {
   if (S.session) return;
@@ -76,10 +81,15 @@ function ensure(host) {
         const p = S.host.part, paths = () => p.features.filter((f) => (f.type === 'pathpattern' || f.type === 'sweep') && hasJoined(f.path)).map((f) => curvesKey(p, f.path)).join('|');
         const fills = () => p.features.filter((f) => f.type === 'boundaryfill' && f.surfaces?.length).map((f) => surfacesKey(p, f.surfaces)).join('|');
         const before = paths(), filled = fills();
+        S.session.doc = N.moves.tidy(S.session.doc, N.tools.movedNet).doc;   // 0.16 MW.1749: a kept list that is no longer true is baked in,
+        const dropped = followLinks(p, S.session.doc, S.stash);   // and the equation of a move that is gone is dropped (Undo brings it back)
         if (S.session.doc.items.length) (p.studies ||= {})[KEY] = JSON.parse(N.doc.toJSON(S.session.doc));
         else if (p.studies) { delete p.studies[KEY]; if (!Object.keys(p.studies).length) delete p.studies; }
+        S.of = p;
+        if (hasMoveLinks(p)) followParams(p);
         S.host.markDirty?.();
         if (paths() !== before || fills() !== filled) S.host.rebuild?.();   // 0.15: a Boundary fill follows its surfaces too   // 0.15: a Path pattern follows a curve of this set: it was edited, deleted or brought back
+        if (dropped.length) later(t('model.params_part.kept_dropped', { list: dropped.join(', ') }));
       }
       if (why === 'cmd' && S.session.cmd !== S.edgesFor && S.edges.length) { S.edges = []; showEdgeMarks(); }
       draw();
@@ -90,9 +100,34 @@ function ensure(host) {
   });
   problems(host);
 }
+// ---- 0.16 MW.1749: kept control point moves and the part's equations ----
+/** A status line said after the panel's own (the panel writes its line right after a change). */
+const later = (text) => { setTimeout(() => S.host?.status(text, true), 0); };
+/** The equations of kept moves over the set just written to the part, and the shapes back into the session. */
+function followParams(p) {
+  const bad = applyPartParams(p).errors.find((e) => e.kept);
+  S.session.doc = takeMoves(S.session.doc, p);
+  if (bad) later(bad.message);
+}
+/** Surfaces the equations shaped again (a parameter changed) come into the session's set. → did any. */
+function takeKept(part) {
+  if (!S.session || part !== S.of) return false;
+  const doc = takeMoves(S.session.doc, part);
+  if (doc === S.session.doc) return false;
+  S.session.doc = doc; S.src?.invalidate();
+  return true;
+}
+/** A kept move's distance as a parameter number box (sums, units, =equations), its label in the part's unit; null = the panel's own. */
+function keptBox(host, move, set, label) {
+  const box = host.numInput?.(move.distance, set, { min: -1e6, max: 1e6, key: MOVE_KEY + move.id });
+  return box ? { box, label: PU.unitLabel(label) } : null;
+}
+
 /** The part's patch set into the session (a part opened, New, or another file). */
 function fromPart(host) {
   const j = host.part?.studies?.[KEY];
+  S.of = host.part; S.stash.clear();
+  if (S.net) Object.assign(S.net, { sel: null, picked: null, check: null });   // in place: the mounted panel holds this object
   S.quiet = true;
   try { S.session.load(j && typeof j === 'object' ? j : null); } catch (e) { S.session.load(null); host.status(t(e && e.code ? e.code : 'nurbs.ui.err.failed', (e && e.vars) || { error: String(e?.message || e) }), true); }
   finally { S.quiet = false; }
@@ -118,8 +153,9 @@ function problems(host) {
     S.src = CP.source({ id: 'partcraft.nurbs', kind: 'check', label: t('nurbs.ui.title'),
       run: () => [...(S.session.doc.items.some((i) => i.kind === 'surface') ? N.doc.continuity(S.session.doc).problems : []), ...HULL.fairProblems(N, S.session.doc, { source: 'partcraft.nurbs' })],
       fix: async (p, f) => {
+        if (f.action !== 'hull.fair' && f.action !== 'nurbs.match') return false;
+        if (host.workspace !== 'surfaces') fromPart(host);   // MW.1749: a parameter may have shaped the surfaces while another workspace showed
         if (f.action === 'hull.fair') return fairIds(host, [f.args.id], 1) > 0;
-        if (f.action !== 'nurbs.match') return false;
         const r = S.session.match(f.args, t('nurbs.ui.undo.label') + ': ' + t('nurbs.cmd.match_surface'));
         if (!r.ok) host.status(t(r.error.key, r.error.vars), true);
         return r.ok;
@@ -721,6 +757,7 @@ function exit(host) {
 
 function renderPanel(host, box) {
   ensure(host);
+  if (takeKept(host.part)) draw();   // MW.1749
   S.panel?.dispose?.();
   { const X = xs(); if (X) X.startSurfaces = (cmd) => { if (!S.session || S.host?.workspace !== 'surfaces') return false; const ok = S.session.start(cmd); S.host.renderPanel?.(); return ok; }; }
   S.panel = mountSurfacesPanel(box, {
@@ -742,6 +779,8 @@ function renderPanel(host, box) {
     groups: () => { const X = xs(); return X && X.surfaces.groups ? X.surfaces.groups() : []; },   // 0.12: the Exact Solids add-on's buttons (Chamfer edges, Shell)
     edges: bodyEdgeHost,   // MW.259: Curve from edges on the part's own edges and faces
     onSurface: onSurfaceHost,   // MW.755: Curve on surface and Offset along surface
+    keptBox: (move, set, label) => keptBox(host, move, set, label),   // MW.1749: a formula for a kept move's distance
+    netState: (S.net ||= { sel: null, tol: 0.001, check: null }),   // MW.1749: the Control net card's choice outlives a redraw of the panel
     // 0.9 SU.1082: the part's built mesh (mm, Y up as drawn, the same space as the surfaces) is the scan to fit planes, cylinders and free-form patches to
     cloud: (map, tol) => { S.display.setCloud(map, tol); host.view.render(); },   // the scan fit's deviation map (0.9 round 2)
     scan: { get: () => { const m = host.regen?.mesh; return m && m.indices && m.indices.length >= 3 ? { positions: m.positions, indices: m.indices } : null; } },
@@ -853,7 +892,7 @@ const ws = registerWorkspace({
     if (S.points && ev.key === 'Escape') { finishPoints(true); return true; }
     return false;
   },
-  rebuilt() { draw(); showEdgeMarks(); },
+  rebuilt(host) { const moved = takeKept(host.part); draw(); showEdgeMarks(); if (moved) S.panel?.refresh(); },
   onPick(h) { if (collectingEdges()) togglePick(h); },   // MW.259
   onHover(h, host) { host.view.setHover(collectingEdges() && h && (h.kind === 'face' ? h.face !== undefined : h.edge !== undefined) ? (h.kind === 'edge' ? { kind: 'edges', edges: [h.edge] } : h) : null); },
 });

@@ -2269,6 +2269,61 @@
     "Result line. {n} = count, {d} = distance, {dir} = U V N X Y Z, {max} = greatest movement of the surface.",
     "Puntos de control movidos: {n}, {d} mm en {dir}. La superficie se movió como máximo {max} mm."
   ],
+  "nurbs.ui.kept.title": [
+    "Kept moves",
+    "Surfaces, Control net card: the heading of the list of kept moves.",
+    "Movimientos guardados"
+  ],
+  "nurbs.ui.kept.hint": [
+    "Moves of the net, in order. Change a distance, delete a move, or bake them in. Any other change to the shape bakes them in.",
+    "A note under that heading.",
+    "Movimientos de la red, en orden. Cambie una distancia, elimine un movimiento o fíjelos en la forma. Cualquier otro cambio a la forma los fija."
+  ],
+  "nurbs.ui.kept.move": [
+    "Move {n} (mm, {p} picked along {dir})",
+    "The label of the distance box of a kept move; {n} its number, {p} the points picked, {dir} the direction (U, V, N, X, Y or Z).",
+    "Movimiento {n} (mm, {p} elegidos en {dir})"
+  ],
+  "nurbs.ui.kept.delete": [
+    "Delete",
+    "Button: take one kept move out.",
+    "Eliminar"
+  ],
+  "nurbs.ui.kept.delete_n": [
+    "Delete move {n}",
+    "The spoken name of the Delete button of kept move {n}.",
+    "Eliminar el movimiento {n}"
+  ],
+  "nurbs.ui.kept.bake": [
+    "Bake in",
+    "Button: keep the shape and forget the moves.",
+    "Fijar en la forma"
+  ],
+  "nurbs.ui.kept.bake_hint": [
+    "Keep the shape as it is and forget the moves",
+    "Tooltip of that button.",
+    "Conservar la forma tal como está y olvidar los movimientos"
+  ],
+  "nurbs.ui.kept.undo_change": [
+    "Change a kept move",
+    "Name of the undo step.",
+    "Cambiar un movimiento guardado"
+  ],
+  "nurbs.ui.kept.undo_delete": [
+    "Delete a kept move",
+    "Name of the undo step.",
+    "Eliminar un movimiento guardado"
+  ],
+  "nurbs.ui.kept.undo_bake": [
+    "Bake in the kept moves",
+    "Name of the undo step.",
+    "Fijar los movimientos guardados"
+  ],
+  "nurbs.ui.kept.stale": [
+    "The surface was changed another way, so its kept moves are baked in.",
+    "Shown when a kept list is no longer true.",
+    "La superficie se cambió de otra manera, así que sus movimientos guardados quedan fijos en la forma."
+  ],
   "nurbs.ui.opt.passes": [
     "Most passes",
     "Fair surface option: the most smoothing passes.",

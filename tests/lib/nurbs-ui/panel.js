@@ -462,8 +462,37 @@ export function mountSurfacesPanel(box, host) {
         h('button', { type: 'button', class: 'btn-line btn-sm-cc', data: { nurbsMoveClear: '' }, onclick: () => S.clearPoles() }, t('nurbs.ui.poles.clear'))) : null);
   }
 
+  // MW.1749: the control point moves kept on the shown surface: change a distance, delete a move, or bake them all in. A host may give
+  // the distance box (host.keptBox, e.g. one that takes a formula).
+  function keptChange(r, label) {
+    if (r.error) { error = r.error; render(); return; }
+    error = null;
+    S.push(r.doc, label);
+    if (r.stale) say(t('nurbs.ui.kept.stale')); else render();
+  }
+  function keptSection(it) {
+    const list = it.moves?.list;
+    if (!list) return null;
+    const set = (m) => (d) => keptChange(N.moves.setDistance(S.doc, it.id, m.id, d, N.tools.movedNet), t('nurbs.ui.kept.undo_change'));
+    const row = (m, k) => {
+      const words = t('nurbs.ui.kept.move', { n: k + 1, p: m.poles.length, dir: m.dir.toUpperCase() });
+      const given = host.keptBox?.(m, set(m), words);
+      const box = given ? given.box : h('input', { id: 'nui-kept-' + m.id, class: 'nui-input', type: 'text', inputmode: 'decimal', value: fmt(m.distance, 6),
+        onchange: (e) => { const s = String(e.target.value).trim(), d = Number(s.replace(',', '.')); if (!s || !Number.isFinite(d)) { error = { key: 'nurbs.err.pole_value' }; render(); return; } set(m)(d); } });
+      box.dataset.nurbsKeptDistance = m.id;
+      return [h('label', { for: box.id, text: given ? given.label : words }),
+        h('div', { class: 'nui-row', data: { nurbsKeptMove: m.id } }, box,
+          h('button', { type: 'button', class: 'btn-line btn-sm-cc', 'aria-label': t('nurbs.ui.kept.delete_n', { n: k + 1 }), data: { nurbsKeptDelete: m.id }, onclick: () => keptChange(N.moves.remove(S.doc, it.id, m.id, N.tools.movedNet), t('nurbs.ui.kept.undo_delete')) }, t('nurbs.ui.kept.delete')))];
+    };
+    return h('div', { class: 'nui-kept', data: { nurbsKept: String(list.length) } },
+      h('h4', { class: 'nui-h', text: t('nurbs.ui.kept.title') }),
+      h('p', { class: 'nui-note', text: t('nurbs.ui.kept.hint') }),
+      h('div', { class: 'nui-fields' }, ...list.flatMap(row)),
+      h('div', { class: 'nui-row' }, h('button', { type: 'button', class: 'btn-line btn-sm-cc', title: t('nurbs.ui.kept.bake_hint'), data: { nurbsKeptBake: '' }, onclick: () => keptChange({ doc: N.moves.bake(S.doc, it.id) }, t('nurbs.ui.kept.undo_bake')) }, t('nurbs.ui.kept.bake'))));
+  }
+
   // 0.14 MW.349: Control net. The ticks and the Show all box live in the view (host.view.net), the numbers and the check here.
-  const net = { sel: null, tol: 0.001, check: null };
+  const net = host.netState || { sel: null, tol: 0.001, check: null };   // MW.1749: a host that keeps it keeps the chosen surface
   const netView = (patch) => host.setView({ ...host.view, net: { on: [], all: false, ...(host.view.net || {}), tol: net.tol, ...patch } });
   const netOn = (id) => !!(host.view.net && (host.view.net.all || (host.view.net.on || []).includes(id)));
   function netCsv(sf) {
@@ -528,6 +557,7 @@ export function mountSurfacesPanel(box, host) {
         } }, t('nurbs.ui.net.remove')),
         h('button', { type: 'button', class: 'btn-line btn-sm-cc', data: { nurbsNetCsv: '' }, onclick: () => { host.save((host.base() || 'surface') + '-' + (it.name || it.id) + '-net.csv', netCsv(it.surface), 'text/csv'); say(t('nurbs.ui.net.saved', { n: c.points.length })); } }, t('nurbs.ui.net.csv'))),
       poleSection(it),
+      keptSection(it),   // MW.1749
       ...lists);
   }
 
