@@ -12,6 +12,7 @@
  * faces down: then the end is undercut too and the fill runs on under it.
  */
 import * as V from './vec.js';
+import { weldIndex } from './geom-check.js';
 import * as MF from './meshfaces.js';
 import { planarGroupsMesh } from './faces.js';
 import { findFace } from './brep.js';
@@ -370,6 +371,38 @@ function flipped(ctx, shell) {
   return ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp, vertProperties, triVerts, faceID, runIndex, runOriginalID })));
 }
 
+/** The body with points that lie on one spot made one, and with what that folds flat taken out: triangles of no size, and two
+ *  lying back to back, the sides of a slit of no width. The booleans here work on faces lying almost on one another and can leave
+ *  both, which the geometry check reads as loose pieces. Faces keep their numbers and runs. */
+function closeUp(ctx, body, off) {
+  const bb = body.boundingBox(), tol = 4e-7 * Math.max(1, off, V.len(V.sub([...bb.max], [...bb.min])));   // past the check's own weld
+  const gm = body.getMesh(), { numProp, vertProperties, triVerts, faceID, runIndex, runOriginalID } = gm;
+  const points = new Float64Array(vertProperties.length / numProp * 3);
+  for (let i = 0; i < points.length; i++) points[i] = vertProperties[(i - i % 3) / 3 * numProp + i % 3];
+  const welded = weldIndex(points, triVerts, tol).I, first = [];
+  welded.forEach((w, i) => { first[w] ??= triVerts[i]; });
+  const corners = (t) => [0, 1, 2].map((k) => first[welded[3 * t + k]]);
+  const gone = new Set(), seen = new Map(), count = triVerts.length / 3;
+  for (let t = 0; t < count; t++) {
+    const [a, b, c] = corners(t);
+    if (a === b || b === c || c === a) { gone.add(t); continue; }
+    const key = [a, b, c].sort((x, y) => x - y).join(), turn = (a < b) + (b < c) + (c < a);   // 2 one way round, 1 the other
+    const other = seen.get(key);
+    if (other && other.turn !== turn) { gone.add(t).add(other.t); seen.delete(key); } else seen.set(key, { t, turn });
+  }
+  if (!gone.size) return body;
+  const tris = [], ids = [], starts = [];   // starts[t]: where a run that began at triangle t now begins
+  for (let t = 0; t < count; t++) {
+    starts.push(tris.length);
+    if (!gone.has(t)) { tris.push(...corners(t)); ids.push(faceID[t]); }
+  }
+  let closed;
+  try {
+    closed = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp, vertProperties, triVerts: Uint32Array.from(tris), faceID: Uint32Array.from(ids), runIndex: Uint32Array.from(runIndex, (i) => starts[i / 3] ?? tris.length), runOriginalID })));
+  } catch { return body; }   // the surface would pinch: the body as it was
+  return closed.status() === 'NoError' && !closed.isEmpty() ? closed : body;
+}
+
 /** The draft's tools for f.kind 'under': one solid to add. `B` = the body's faces at this step; `fail` throws in words. */
 export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
   if (!(f.angle > 0)) fail(t('kernel.mesh.draft_under_angle'));
@@ -379,10 +412,14 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
   const thrown = (p, u) => { const up = Math.max(0, h(p)); return V.add(V.sub(p, V.mul(pull, up)), V.mul(u, up * tan)); };   // p's circle, on the plane
   const res = ctx.part.resolution || 64, steps = 4 * Math.ceil(Math.max(48, res) / 4);
   const uniform = Array.from({ length: steps }, (_, i) => i * TAU / steps);
-  const bb = ctx.body.boundingBox(), size = Math.max(1, V.len(V.sub([...bb.max], [...bb.min])));
+  const bb = ctx.body.boundingBox();
   const off = Math.max(...[...bb.min, ...bb.max].map(Math.abs));   // single precision is coarser far from the origin
-  const tol = 1e-7 * size, flatTol = 1e-5 * size + 4e-7 * off;
   const body = bodyMesh(ctx, B), walls = [], rest = [], seen = new Set();
+  // the tolerances go by the size of the picked sides: what stands elsewhere in the body has no say in how closely they are filled
+  const span = f.faces.map((ref) => findFace(B.faces, ref)).filter((i) => i >= 0).flatMap((i) => body.points(i));
+  const reachOf = (k) => span.reduce((m, p) => [Math.min(m[0], p[k]), Math.max(m[1], p[k])], [Infinity, -Infinity]);
+  const size = span.length ? Math.max(1, Math.hypot(...[0, 1, 2].map((k) => reachOf(k)[1] - reachOf(k)[0]))) : 1;
+  const tol = 1e-7 * size, flatTol = 1e-5 * size + 4e-7 * off;
   let count = 0;
   const name = () => `${f.id}.draft:${count++}`;   // i18n-ignore: face names (identifiers)
   const middle = V.mul(V.add([...bb.min], [...bb.max]), 0.5);   // hulls are taken about here: far from the origin they collapse
@@ -660,5 +697,5 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
   // a hole or a slot cut through a side can leave the wall across its mouth torn or hanging, or a closed cavity behind it:
   // each shows as a further piece (the fill itself always reaches the side)
   if (holed && pieces(ctx, ctx.T(ctx.body.add(total))).real.length > pieces(ctx, ctx.body).real.length) fail(t('kernel.mesh.draft_under_cut', { face: holed }));
-  return { tools: [{ m: total, op: 'add', surfs: [...walls, ...rest], after: (body) => dropShells(ctx, body) }] };
+  return { tools: [{ m: total, op: 'add', surfs: [...walls, ...rest], after: (body) => closeUp(ctx, dropShells(ctx, body), off) }] };
 }

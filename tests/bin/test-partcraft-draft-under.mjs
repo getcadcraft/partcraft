@@ -103,6 +103,9 @@ function down(r) {
   }
   return bad;
 }
+const G = await load(DEV + 'geom-check.js');
+/** No warning from the app's own geometry check after a rebuild: a triangle of no size reads there as a loose piece. */
+const sound = (r) => !G.checkBody(r.mesh, { quick: true }).faults.some((f) => f.kind === 'loose' || f.kind === 'open' || f.kind === 'nonmanifold');
 /** Add another feature on a sketch of its own. */
 function grow(o, plane, sketch, inputs, type = 'extrude') {
   const s2 = P.addFeature(o.part, 'sketch', { plane, sketch });
@@ -272,11 +275,16 @@ section('holes stay open');
   const plain = added(under(lying(15), round));
   for (const [y, what] of [[20, 'above the touch line'], [17, 'that dips just under it']]) {   // drilled across: nothing to fill or to close
     const x = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-20, y], 2), { depth: 60 }), round);
-    ok(x.state.status === 'ok' && near(added(x), plain, 0.5) && x.r.stats.bodies === 1 && empty(x.r, [-30, y - 1, 19], [30, y + 1, 21]), `a hole drilled across ${what}: the fill as without it`, [x.state, x.state.status === 'ok' && added(x), plain]);
+    ok(x.state.status === 'ok' && near(added(x), plain, 0.5) && x.r.stats.bodies === 1 && sound(x.r) && empty(x.r, [-30, y - 1, 19], [30, y + 1, 21]), `a hole drilled across ${what}: the fill as without it`, [x.state, x.state.status === 'ok' && added(x), plain]);
   }
   // drilled across with its lower edge on the touch line: refused or whole, never a torn mesh
   const edge = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-20, 16 + 10 * Math.SQRT1_2], 1), { depth: 60 }), round, { angle: 45 });
   ok(edge.state.status === 'error' || (edge.r.stats.genus === edge.before.stats.genus && shells(edge.r) === 1), 'a hole whose edge lies on the touch line', edge.state.status === 'ok' && edge.r.stats);
+  const notch = under(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-40, 15], 4), { depth: 60 }), round, { angle: 45 });
+  ok(notch.state.status === 'ok' && sound(notch.r), 'a notch across a flat end: nothing for the geometry check to warn of', notch.state);
+  const block = S.newSketch(); S.addRect(block, [200, 200], [210, 210]);
+  const apart = under(grow(cut(lying(15), { kind: 'fixed', n: [1, 0, 0], o: [30, 0, 0] }, (c) => S.addCircle(c, [-40, 15], 4), { depth: 60 }), TOP, block, { depth: 10 }), round, { angle: 45 });
+  ok(apart.state.status === 'ok' && rel(added(apart), added(notch), 1e-3), 'the same beside a block that stands far off', [apart.state, added(apart), added(notch)]);
   // drilled across a cylinder turned in plan: the mouths face slantwise, and are cleared that way
   const th = Math.PI / 6, axis = [Math.sin(th), 0, Math.cos(th)], across = [Math.cos(th), 0, -Math.sin(th)];
   const disc = S.newSketch(); S.addCircle(disc, [0, 15], 10);
@@ -342,10 +350,10 @@ section('leaning bosses, rounded ends, flat ends, a tip, far from the origin');
     const wall = S.newSketch(); S.addRect(wall, [-25, 0], [25, 35]);
     const o = grow(made(wall, 'extrude', { depth: 5 }, { kind: 'fixed', n: [0, 0, 1], o: [0, 0, -5] }), FRONT, circle(0, 15, 8), { depth: 30 });
     const u = under(blend(o, kind, (at) => Math.abs(at[2]) < 0.5), (q) => q.type === 'cylinder');
-    ok(u.state.status === 'ok' && u.r.stats.bodies === 1 && down(u.r) === 0 && full(u.r, [-2, 1, 0.2], [2, 6, 2.8]), `a boss with a ${kind} at its root: filled to the wall`, [u.state, down(u.r), inBox(u.r, [-2, 1, 0.2], [2, 6, 2.8])]);
+    ok(u.state.status === 'ok' && u.r.stats.bodies === 1 && down(u.r) === 0 && u.r.faces.every((q) => q.area > 1e-6) && full(u.r, [-2, 1, 0.2], [2, 6, 2.8]), `a boss with a ${kind} at its root: filled to the wall`, [u.state, down(u.r), inBox(u.r, [-2, 1, 0.2], [2, 6, 2.8])]);
     const n = [0, 0.5, Math.sqrt(3) / 2], tilted = made(circle(0, 0, 8), 'extrude', { depth: 30 }, { kind: 'fixed', n, o: [0, 40, 0] });
     const v = under(blend(tilted, kind, (at) => (at[1] - 40) * n[1] + at[2] * n[2] < 15), (q) => q.type === 'cylinder');
-    ok(v.state.status === 'ok' && v.r.stats.bodies === 1 && down(v.r) === 0, `a tilted cylinder with a ${kind} on its lower end: nothing faces down`, [v.state, down(v.r)]);
+    ok(v.state.status === 'ok' && v.r.stats.bodies === 1 && down(v.r) === 0 && v.r.faces.every((q) => q.area > 1e-6) && sound(v.r), `a tilted cylinder with a ${kind} on its lower end: nothing faces down, no face of no area`, [v.state, down(v.r)]);
   }
   const flat = cut(ring(true), { kind: 'fixed', n: [0, 1, 0], o: [0, 40, 0] }, (k) => S.addRect(k, [10, -40], [40, 40]), { depth: 80 });
   const f = under(flat, round);
@@ -448,7 +456,7 @@ section('every flat face holds only its own triangles');
   ok(lean.state.status === 'ok' && astray(lean.r).length === 0, 'a cylinder 0.3° off upright', [lean.state, astray(lean.r)]);
   const sk = S.newSketch(); S.addArc(sk, [0, 0], [0, -10], [0, 10]); S.addLine(sk, [0, 10], [0, -10]);
   const flat = under(made(sk, 'extrude', { depth: 20 }, { kind: 'fixed', n: [0, 1, 0], o: [0, 5, 0] }), round);
-  ok(flat.state.status === 'ok' && astray(flat.r).length === 0 && !unnamed(flat.r), 'an upright side with a flat on it', [flat.state, astray(flat.r)]);
+  ok(flat.state.status === 'ok' && astray(flat.r).length === 0 && !unnamed(flat.r) && sound(flat.r), 'an upright side with a flat on it', [flat.state, astray(flat.r)]);
 }
 
 section('the file');
