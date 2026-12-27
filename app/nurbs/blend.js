@@ -462,7 +462,8 @@ function prepare(doc, solidId, faceA, faceB, { radius = 5, radius2 = null, tol =
       const e = at(s0), ends = pts[k].ends;
       const flat = ends.find((fi) => faces[fi].surface.cvs.every((row) => row.every((p) => Math.abs(V.dot(V.sub(p, pts[k].p), e.T)) <= 1e-7 * size)));
       if (flat === undefined) { const fi = ends[0]; fail('nurbs.err.fillet_end', { name: fi === undefined ? nameA : faces[fi].name || faces[fi].id }); }
-      capLooks.push(B.lookFrom(doc, faces[flat]));
+      // where the round tapers out (radius 0 at this end) the cap stops short of that face and takes the round's look
+      capLooks.push(lawPts && (s0 ? lawPts.zeroEnd : lawPts.zeroStart) ? undefined : B.lookFrom(doc, faces[flat]));
     }
   }
   if (two) {   // two distances are measured along a flat face; on a curved one the touch distance is not the typed one: refused

@@ -294,9 +294,15 @@ await section('commands keep the look', () => {
   const at = facesAt(L, L.solids[0].id), green = at(2, 5), side = at(1, 0);
   const dyed = { ...L, items: L.items.map((i) => ({ ...i, ...(i.id === green ? { color: '#00ff00' } : i.id === side ? { color: '#ff0000' } : {}) })) };
   const inner = N.tools.run(dyed, 'solid.fillet', { a: green, b: at(0, 5), radius: 2 }, { manifold: M });
-  const inPlane = (y) => N.solid.facesOf(inner.doc, inner.doc.solids.at(-1).id).filter((f) => f.surface.cvs.every((row) => row.every((p) => Math.abs(p[1] - y) < 1e-6)));
+  const inPlane = (y, r = inner) => N.solid.facesOf(r.doc, r.doc.solids.at(-1).id).filter((f) => f.surface.cvs.every((row) => row.every((p) => Math.abs(p[1] - y) < 1e-6)));
   const looks = [inPlane(0), inPlane(10)].map((list) => list.map((f) => f.color || '-').join());
   ok(looks.join('|') === '#ff0000,#ff0000|-,-' && inner.report.fillet.face.every((id) => D.item(inner.doc, id).color === '#00ff00'), 'a concave round\'s end caps look like the faces they lie in', looks);
+  // radius 0 at one end (t 0 is at y=10, t 1 at y=0): the round tapers out, and the cap there stops short of the end face
+  for (const [t, short, want] of [[0, 9.2, '#ff0000,#ff0000|-|#00ff00'], [1, 0.8, '#ff0000|-,-|#00ff00']]) {
+    const tapered = N.tools.run(dyed, 'solid.fillet', { a: green, b: at(0, 5), radius: 2, points: [{ t, radius: 0 }] }, { manifold: M });
+    const got = [0, 10, short].map((y) => inPlane(y, tapered).map((f) => f.color || '-').join()).join('|');
+    ok(got === want, 'where the round tapers out its cap looks like the round, radius 0 at t = ' + t, got);
+  }
   // the spherical corner where three rounds meet looks like them
   const block = N.solid.box(D.newDoc(), { size: [100, 60, 40] }), of = facesAt(block.doc, block.id);
   const picked = [of(2, 40), of(1, 0), of(0, 100)];
